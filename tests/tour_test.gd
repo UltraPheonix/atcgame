@@ -16,15 +16,15 @@ func run() -> Array:
 	main._start_from_args(); Sim.time_scale = 0.0
 	cam = Camera3D.new(); main.add_child(cam); cam.near = 0.05; cam.far = 90000.0
 	var tw = Game.tower
-	tw.set_room_light(0.55, "cab"); tw.set_room_light(0.6, "radar"); tw.set_lamps("warm")
+	tw.set_room_light(1.0, "cab"); tw.set_room_light(0.6, "radar"); tw.set_lamps("warm")
 	for i in 2400: Sim.step(0.1)
 	# ---- 1. a landing, from the grass beside the runway
-	var ac := _next_landing(0.75)
+	var ac := _next_landing(0.13)
 	Sim.time_scale = 1.0
 	if ac:
 		var r: String = ac.approach_runway; var d := Units.dir(Airport.RWY[r].hdg); var p: Vector3 = Airport.RWY[r].thr + d * 420.0
-		var side := Vector3(p.x, 3.2, p.z + 75.0)
-		await _shot(7.0, func(_k): cam.global_position = side; cam.fov = clampf(2600.0 / maxf(cam.global_position.distance_to(ac.pos), 40.0), 14.0, 58.0); cam.look_at(ac.pos + Vector3(0, 3, 0) + d * 6.0), [[0.7, "landing"]])
+		var side := Vector3(p.x, 2.4, p.z + 62.0)
+		await _shot(9.0, func(_k): cam.global_position = side; cam.fov = clampf(3300.0 / maxf(cam.global_position.distance_to(ac.pos), 40.0), 9.0, 50.0); cam.look_at(ac.pos + Vector3(0, 3, 0) + d * 6.0), [[0.62, "landing"]])
 	# ---- 2. over the gates
 	var a0 := Vector3(330, 46, -20); var a1 := Vector3(190, 60, 30)
 	await _shot(5.0, func(k): cam.fov = 52.0; cam.global_position = a0.lerp(a1, k); cam.look_at(Vector3(-120, 6, -160).lerp(Vector3(-200, 12, -260), k)), [[0.5, "gates"]])
@@ -43,10 +43,10 @@ func run() -> Array:
 	todo = [[2.2, func(): asde.set_fault(0.5)], [2.5, func(): asde.set_fault(0.1)], [2.7, func(): asde.set_fault(0.8)], [3.0, func(): asde.set_fault(0.0); asde.machine.feed = "Ground radar"; asde.machine.lose_signal(1.8)]]
 	await _shot(6.2, func(k): cam.global_transform = on_radar.interpolate_with(on_asde, smoothstep(0.0, 0.2, k)), [[0.33, "ground_radar"], [0.62, "no_signal"]])
 	# ---- 5. night and rain
-	Sim.hour = 21.4; Sim.wx = WeatherState.from_preset("rain"); Bus.weather_changed.emit(Sim.wx); tw.set_room_light(0.12, "cab")
+	Sim.hour = 21.4; Sim.wx = WeatherState.from_preset("rain"); Bus.weather_changed.emit(Sim.wx); tw.set_room_light(0.25, "cab")
 	for i in 90: Sim.time_scale = 0.0; cam.global_transform = desk; cam.make_current(); await tree.process_frame     # let the light and the wet ground settle (cut out of the film)
 	Sim.time_scale = 1.0; ac = _next_landing(1.6); Sim.time_scale = 1.0
-	print("CUT %.2f" % t)
+	print("CUT %.2f to %.2f" % [t, t + 90.0 * main.get_process_delta_time()])
 	var stand: Transform3D = tw.seat_transform(&"TWR", false); var look := stand.looking_at(stand.origin + Vector3(0.45, -0.13, -1.0) * 10.0)
 	await _shot(5.5, func(k): cam.fov = 60.0; cam.global_transform = stand.looking_at(stand.origin + Vector3(0.1, -0.16, -1.0) * 10.0).interpolate_with(look, smoothstep(0.0, 1.0, k)), [[0.6, "night_rain"]])
 	Sim.running = false
@@ -61,7 +61,7 @@ func _next_landing(nm: float) -> Aircraft:
 		for a: Aircraft in Sim.aircraft:
 			if a.phase == Aircraft.Phase.FINAL and a.approach_runway != "":
 				var d := -Airport.rwy_local(a.approach_runway, a.pos).x / Units.M_PER_NM
-				if d < nm and d > nm - 0.1: a.cleared_land = true; return a
+				if d < nm and d > nm - 0.05: a.cleared_land = true; return a
 		Sim.step(0.1)
 	return null
 
