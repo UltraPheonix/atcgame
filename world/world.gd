@@ -118,7 +118,7 @@ static func _vis_metres(wx: WeatherState) -> float:
 func _blend_weather(wx: WeatherState, dt: float, snap: bool) -> void:
 	var st := smoothstep(0.60, 0.86, wx.cover); var ceil_m := clampf(wx.ceiling_ft * 0.3048, 70.0, 3600.0); var storm := 1.0 if wx.thunder else clampf((wx.precip_rate - 0.6) * 1.5, 0.0, 0.6)
 	var raining := wx.precip_rate if wx.precip == "rain" else 0.0; var snowing := wx.precip_rate if wx.precip == "snow" else 0.0
-	var tgt := {"cover": wx.cover, "stratus": st, "base": lerpf(1250.0, minf(ceil_m, 2200.0), st), "thick": lerpf(1450.0, lerpf(650.0, 2600.0, storm), st), "vis": 1.0 / _vis_metres(wx), "rain": raining, "snowfall": snowing, "wetness": wx.wetness, "storm": storm,
+	var tgt := {"cover": wx.cover, "stratus": st, "base": lerpf(1250.0, minf(ceil_m, 2200.0), st), "thick": lerpf(1180.0, lerpf(650.0, 2600.0, storm), st), "vis": 1.0 / _vis_metres(wx), "rain": raining, "snowfall": snowing, "wetness": wx.wetness, "storm": storm,
 		"snow": 1.0 if wx.precip == "snow" or wx.temp_c < -1.0 else 0.0, "wx_x": wx.wind_vec().x, "wx_z": wx.wind_vec().z, "gust": maxf(0.0, wx.gust_kt - wx.wind_kt), "cirrus": lerpf(0.55, 0.2, st) if wx.cover > 0.2 else 0.42, "alto": 0.55 * smoothstep(0.2, 0.35, wx.cover) * (1.0 - st), "fogbank": 1.0 if wx.vis_sm < 1.5 and wx.precip == "none" else 0.0, "ceil": ceil_m if st > 0.5 else 9000.0}
 	var fast := {"rain": 5.0, "snowfall": 5.0, "wetness": 3.0, "wx_x": 8.0, "wx_z": 8.0}
 	for k in tgt:

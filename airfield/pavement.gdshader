@@ -56,7 +56,7 @@ void fragment() {
 		float lane = floor((z + 22.5) / 7.5);
 		float lseen = 1.0 - smoothstep(3.0, 9.0, px.y);
 		vec2 seg = vec2(floor((x + hash(vec2(lane, 3.0)) * 400.0) / 430.0), lane);
-		col = vec3(0.122, 0.121, 0.119) * (1.0 + tone * 0.8 + (hash(seg) - 0.5) * 0.17 * lseen);
+		col = vec3(0.074, 0.074, 0.075) * (1.0 + tone * 0.8 + (hash(seg) - 0.5) * 0.17 * lseen);
 		float seam = joint(z, 7.5, 0.05, px.y) + 0.5 * joint(x, 430.0, 0.06, px.x);
 		col *= 1.0 - 0.5 * seam;
 		// touchdown rubber: two wheel bands fading into the grooves, streaked along the runway
@@ -79,13 +79,13 @@ void fragment() {
 	} else if (kind == 1) { // taxiway asphalt
 		vec2 pc = floor(p / vec2(47.0, 23.0) + 0.37);
 		float seen = 1.0 - smoothstep(4.0, 16.0, max(px.x, px.y));
-		col = vec3(0.108, 0.107, 0.104) * (1.0 + tone * 0.85 + (hash(pc) - 0.5) * 0.10 * seen);
+		col = vec3(0.086, 0.085, 0.083) * (1.0 + tone * 0.85 + (hash(pc) - 0.5) * 0.10 * seen);
 		float patch = step(0.978, hash(floor(p / vec2(11.0, 7.0)) + 5.0)) * seen;
 		col = mix(col, vec3(0.055, 0.055, 0.057) * (1.0 + tone), patch * 0.7);
 		col = mix(col, vec3(0.022), near.a * 0.5 * smoothstep(0.42, 0.6, mid.g));
 		grime = smoothstep(0.35, 0.95, mid.g) * 0.14;
 	} else if (kind == 3) { // shoulders: older, paler, stained by grass and dust
-		col = vec3(0.158, 0.151, 0.134) * (1.0 + tone * 0.95);
+		col = vec3(0.118, 0.114, 0.103) * (1.0 + tone * 0.95);
 		col = mix(col, vec3(0.04), near.a * 0.35 * smoothstep(0.45, 0.6, mid.g));
 		col = mix(col, vec3(0.115, 0.118, 0.066), smoothstep(0.40, 1.0, near.g) * 0.40);
 		rough = 0.96;
@@ -115,5 +115,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = max(col, vec3(0.012));
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.28, 0.5, wet);
+	SPECULAR = mix(0.12, 0.5, wet);
 }

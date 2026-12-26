@@ -91,9 +91,9 @@ float shell(vec3 rd, float alt) { // distance to a spherical shell above the vie
 
 // Local cloud amount (0..1) from the drifting weather map: 0 at the rim of a cloud, 1 in the middle of a big one
 float local_cover(vec2 xz) {
-	vec4 m = textureLod(cloud_map, (xz + cloud_offset) / MAP_SIZE, 0.0);
+	vec4 m = textureLod(cloud_map, (xz + cloud_offset) / MAP_SIZE, 2.2);      // smooth cells: the volume noise adds the small shapes
 	float th = 1.0 - cover;
-	float cu = remap01(m.r, th - 0.07, th + 0.36);
+	float cu = remap01(m.r, th - 0.05, th + 0.34);
 	float st = clamp(cover * 1.25 - 0.18 + (m.g - 0.5) * 0.75 + (m.r - 0.5) * 0.35, 0.0, 1.0);
 	return mix(cu, st, stratus);
 }
@@ -101,12 +101,12 @@ float local_cover(vec2 xz) {
 // Cumulus: every cloud stands on the same flat base (the height where rising air starts to condense) and grows a dome whose height follows
 // the size of the cell; the noise only shapes its surface, so nothing floats loose above the base.
 float cumulus_d(vec3 q, float h, float lc, float fine) {
-	float topk = mix(0.20, 1.0, lc * sqrt(lc)); float hh = h / topk;
+	float topk = mix(0.26, 1.0, lc * lc); float hh = h / topk;
 	if (hh > 1.25) return 0.0;
 	float up = smoothstep(0.0, 0.22, hh);
-	float body = lc * 1.55 - 0.10 - 0.95 * hh * hh * (0.45 + 0.55 * lc);
+	float body = pow(lc, 0.7) * 1.34 - 0.10 - 1.18 * hh * hh;
 	float n = textureLod(cloud_vol, q / 2300.0, 0.0).r;
-	float s = body + (n - 0.52) * mix(0.35, 1.15, up);
+	float s = body + (n - 0.52) * mix(0.30, 0.86, up);
 	if (s <= 0.0) return 0.0;
 	if (fine > 0.01) {      // cauliflower on the flanks, torn wisps underneath
 		vec3 e1 = textureLod(cloud_vol, q / 790.0 + vec3(0.0, cloud_time * 0.004, 0.0), 0.0).rgb;

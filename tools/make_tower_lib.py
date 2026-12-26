@@ -167,6 +167,9 @@ class Scene:
                 if flip: q.reverse()
                 fc = bm.faces.new([a[0] for a in q])
                 for l, a in zip(fc.loops, q): l[lay].uv = (a[1] / nu, a[2] / nv)
+        if closed_u and not thick:      # a closed body must face outwards, whichever way round it was described
+            c = sum((v.co for v in bm.verts), Vector()) / len(bm.verts); bm.normal_update()
+            if sum(f.calc_area() * f.normal.dot(f.calc_center_median() - c) for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
         if thick:
             bm.normal_update()
             bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=thick)

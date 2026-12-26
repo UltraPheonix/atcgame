@@ -36,7 +36,7 @@ func _place() -> void:
 	for i in q.size():
 		ok(Rect2(-0.4775, -0.285, 0.955, 0.57).encloses(rects[q[i]]), "%s is on the plate: %s" % [q[i], rects[q[i]]])
 		for j in i: ok(not rects[q[i]].grow(-0.0015).intersects(rects[q[j]]), "%s and %s do not touch: %s %s" % [q[i], q[j], rects[q[i]], rects[q[j]]])
-	var seat := Airport.TOWER_POS + Vector3(5.1, 51.0, -0.82); ok(d.to_local(seat).z > 0.5, "its user stands in front of it"); ok(d.position.y + 0.96 < Airport.CAB_FLOOR_Y + 1.0, "it is low enough to see over")
+	var seat := Airport.TOWER_POS + Vector3(5.1, 51.0, -0.82); ok(d.to_local(seat).z > 0.5, "its user stands in front of it"); ok(d.position.y + 0.96 < Airport.CAB_WORLD_Y + 1.0, "it is low enough to see over")
 
 func _beams() -> void:
 	eq(d.controls.beam_north.value, "27R", "the selector shows the end with the beam"); eq(d.controls.tx1_north.describe() != "", true, "a lamp can say what it is")

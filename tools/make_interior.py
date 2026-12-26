@@ -459,7 +459,7 @@ def raft(sc, x, z, W, D, y=2.80, C=3.10):
             ins = Vector((0, 0, -.07 if c.z > 0 else .07)) if ax else Vector((-.07 if c.x > 0 else .07, 0, 0)); g = c + ins
             sc.box((L - .2 if ax else .02, .006, .02 if ax else L - .2), "downlight", T(g.x, y + .092, g.z), 0, tess=0)
             q = sc.M() @ Vector((g.x, y + .11, g.z)); xx = sc.M().to_3x3() @ d; OUT["STRIPS"].append(["g", tuple(q), tuple(xx), (0, 1, 0), L - .2, .04, 26.0 * L])
-        sc.box((W * .82, .012, .05), "alu", T(0, y + .006, 0), .002, tess=0); strip(sc, (-W * .40, y - .002, 0), (W * .40, y - .002, 0), .034, power=30.0 * W, mat="downlight", chan="g")
+        sc.box((W * .82, .012, .05), "alu", T(0, y + .006, 0), .002, tess=0); strip(sc, (-W * .40, y - .002, 0), (W * .40, y - .002, 0), .034, power=9.0 * W, mat="downlight", chan="g")
         for sx in (-1, 1):
             for sz in (-1, 1): sc.rod((sx * W * .42, y + .08, sz * D * .36), (sx * W * .42, C, sz * D * .36), .003, "steel", 6, tess=0)
 

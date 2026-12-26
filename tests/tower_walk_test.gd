@@ -34,7 +34,7 @@ func run() -> Array:
 	t = Game.tower; p = Game.player; Game.start_shift({"seed": 3}); load("res://core/mock_traffic.gd").populate(); Sim.running = false
 	for i in 20: await tree.physics_frame
 	# the service console is the one screen that is not ours: systems/room/ hangs it into its server rack and adds it to tower.panels
-	var ours := PanelRegistry.P.keys(); var room := main.mods.has("systems") and is_instance_valid(t.panels.get("console"))
+	var ours := PanelRegistry.P.keys(); var room: bool = main.mods.has("systems") and is_instance_valid(t.panels.get("console"))
 	if not room: ours.erase("console"); print("note: no equipment room loaded, \"console\" not expected")
 	for id in ours: check(t.panels.has(id), "panel missing: " + id)
 	check(t.panels.size() == ours.size(), "panel count %d, expected %d" % [t.panels.size(), ours.size()])

@@ -36,7 +36,7 @@ void fragment() {
 	float v = (a1.r - 0.5) * 0.42 * near_k + (a2.g - 0.5) * 0.34 + (a3.g - 0.5) * 0.24 + (a4.r - 0.5) * 0.30 * (1.0 - smoothstep(150.0, 700.0, d));
 	col *= 1.0 + v * mix(0.8, 1.05, air);
 	if (air > 0.01) {
-		float lum = dot(col, vec3(0.30, 0.59, 0.11)); col = mix(col, mix(vec3(lum), col, 0.70) * vec3(1.04, 0.97, 1.02), air);      // autumn grass: olive, not emerald
+		float lum = dot(col, vec3(0.30, 0.59, 0.11)); col = mix(col, mix(vec3(lum), col, 0.96) * vec3(0.94, 1.0, 0.92), air);      // autumn grass: olive, not emerald
 		// tufts and bare specks close to the tower, tyre tracks and worn edges further out
 		vec4 a5 = texture(detail, rot(p, 0.2) / 2.3); float close = 1.0 - smoothstep(60.0, 380.0, d); col *= 1.0 + ((a5.r - 0.5) * 0.45 + (a5.b - 0.5) * 0.25) * close * air;
 		float tk = p.y + (a3.b - 0.5) * 26.0 + (a2.g - 0.5) * 4.0; float tw = max(0.35, fwidth(tk) * 0.75); float tr = (1.0 - smoothstep(0.0, tw, abs(abs(mod(tk, 97.0) - 48.5) - 1.1))) * smoothstep(0.42, 0.60, a3.r) * min(1.0, 0.6 / tw); col = mix(col, col * vec3(1.16, 1.02, 0.88), tr * 0.55 * air);

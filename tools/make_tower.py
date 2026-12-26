@@ -358,7 +358,7 @@ def radar():
     sc.boxa((4.075, .96, zf - .002), (4.120, 1.16, zf + .005), "steel", .002); sc.rod((4.098, 1.06, zf + .004), (4.098, 1.06, zf - .050), .009, "steel", 14); sc.rod((4.092, 1.06, zf - .046), (4.215, 1.06, zf - .046), .009, "steel", 14)
     sc.group = "radar"
     dl = [(-3.0, -1.5), (0, -1.5), (3.0, -1.5), (-4.2, 1.5), (-1.2, 1.5), (1.8, 1.5), (4.6, 1.2), (-1.8, -4.5), (1.8, -4.5)]
-    for x, z in dl: props.downlight(sc, x, RCEIL, z); OUT["DOWNLIGHTS"].append([x, RAD + RCEIL - .02, z, 95])
+    for x, z in dl: props.downlight(sc, x, RCEIL, z); OUT["DOWNLIGHTS"].append([x, RAD + RCEIL - .02, z, 58])
     for x, z in ((-.4, 0.3), (5.2, -.6)): props.diffuser(sc, x, RCEIL, z)
     radar_console(); radar_furniture()
     sc.pop()
