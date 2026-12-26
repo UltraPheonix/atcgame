@@ -108,7 +108,7 @@ func effects() -> Array: # [text, colour level 0 plain 1 caution]
 	var tx := Sim.aircraft.filter(func(a): return not a.is_arrival and a.phase in [PH.TAXI_OUT, PH.HOLD_SHORT, PH.LINED_UP] and not a.assigned_runway in c.dep)
 	var cap := capacity(); out.append(["Room for about %d landings and %d departures an hour" % [cap.x, cap.y], 1 if cap.x + cap.y < 50 else 0])
 	if not fin.is_empty(): out.append(["%s on approach to the old runway: let them land or break them off" % ("%d aircraft are" % fin.size() if fin.size() > 1 else fin[0].callsign + " is"), 1])
-	if not tx.is_empty(): out.append(["%s already taxiing to the old runway and needs a new route" % ("%d departures are" % tx.size() if tx.size() > 1 else tx[0].callsign + " is"), 1])
+	if not tx.is_empty(): out.append(["%d departures already taxi to the old runway and need a new route" % tx.size() if tx.size() > 1 else "%s already taxis to the old runway and needs a new route" % tx[0].callsign, 1])
 	if c.arr.is_empty(): out.append(["Nobody can land", 1])
 	if c.dep.is_empty(): out.append(["Nobody can depart", 1])
 	if use.values().has("both"): out.append(["Leave gaps on final for the departures", 0])
@@ -148,7 +148,7 @@ func _strip_view(r: Rect2, p: String, shut: bool) -> void:
 	if use[p] in ["dep", "both"]: PanelCommon.arrow(self, Vector2(in0 + s * 96, y), Vector2(in0 + s * 166, y), UiKit.DEP, 5.0, 14.0)
 
 func _rose(r: Rect2) -> void:
-	UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1); var c := r.position + Vector2(r.size.x * 0.5, 116); var rad := 88.0; var w := wind()
+	UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1); var c := r.position + Vector2(r.size.x * 0.5, 112); var rad := 80.0; var w := wind()
 	draw_circle(c, rad, PanelCommon.WELL, true, -1.0, true); draw_arc(c, rad, 0, TAU, 64, UiKit.LINE2, 2.0, true)
 	for a in range(0, 360, 30): var v := Vector2(0, -1).rotated(deg_to_rad(a)); draw_line(c + v * rad, c + v * (rad - (12 if a % 90 == 0 else 6)), UiKit.LINE2, 2.0, true)
 	for q in [["N", 0], ["E", 90], ["S", 180], ["W", 270]]: UiKit.label(self, Rect2(c + Vector2(0, -1).rotated(deg_to_rad(q[1])) * (rad + 14) - Vector2(14, 13), Vector2(28, 26)), q[0], 20, UiKit.DIM, UiKit.CENTER)
@@ -156,7 +156,7 @@ func _rose(r: Rect2) -> void:
 	var s := -1.0 if flow == "WEST" else 1.0; PanelCommon.arrow(self, c + Vector2(-s * 26, 0), c + Vector2(s * 26, 0), UiKit.TEXT, 3.0, 10.0)
 	if w[1] >= 2.5:
 		var v := Vector2(0, -1).rotated(deg_to_rad(w[0])); PanelCommon.arrow(self, c + v * (rad + 2), c + v * 34, UiKit.ACCENT, 5.0, 16.0)
-	UiKit.label(self, Rect2(r.position + Vector2(8, 220), Vector2(r.size.x - 16, 32)), "Calm" if w[1] < 2.5 else "%s at %d%s" % [Units.hdg3(snappedf(w[0], 10.0)), roundi(w[1]), " gusting %d" % roundi(w[2]) if w[2] > 0.0 else ""], 23, UiKit.TEXT, UiKit.CENTER, true)
+	UiKit.label(self, Rect2(r.position + Vector2(8, 218), Vector2(r.size.x - 16, 32)), "Calm" if w[1] < 2.5 else "%s at %d%s" % [Units.hdg3(snappedf(w[0], 10.0)), roundi(w[1]), " gusting %d" % roundi(w[2]) if w[2] > 0.0 else ""], 23, UiKit.TEXT, UiKit.CENTER, true)
 
 func _wind_card(f: String, r: Rect2) -> void:
 	var p := parts(f); var on := f == flow; var bad := p.x > TAIL_MAX or p.y > cross_limit(); var meh := p.x > TAIL_WARN
@@ -183,5 +183,5 @@ func _effects(r: Rect2) -> void:
 	UiKit.label(self, Rect2(x, y, 900, 34), why if why != "" else ("Really change to this?" if review else "What would change"), 24, UiKit.ALERT if why != "" else UiKit.TEXT, UiKit.LEFT, true); y += 38
 	var e := effects()
 	for i in mini(e.size(), 5):
-		var w := r.size.x - 48 if y < r.end.y - 100 else 480.0
+		var w := r.size.x - 48 if y <= r.end.y - 100 else 480.0 # the buttons start below the third line
 		draw_circle(Vector2(x + 6, y + 16), 4.0, UiKit.WARN if e[i][1] == 1 else UiKit.DIM, true, -1.0, true); UiKit.label(self, Rect2(x + 22, y, w, 32), e[i][0], 21, UiKit.WARN if e[i][1] == 1 else UiKit.TEXT); y += 32

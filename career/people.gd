@@ -57,7 +57,7 @@ func make_person(rng: RandomNumberGenerator) -> Dictionary:
 	for d in DESKS:
 		if p.skills[d] >= N.RATING_SKILL: p.ratings.append(d)
 	if p.ratings.is_empty(): p.skills.DEL = maxf(p.skills.DEL, N.RATING_SKILL); p.ratings.append("DEL")
-	if best_skill(p) >= 50.0: p.level = 1
+	if best_skill(p) >= 50.0 or p.traits.has("veteran"): p.level = 1       # nobody is a trainee after thirty years
 	if best_skill(p) >= 74.0 and rng.randf() < 0.5: p.level = 2
 	return p
 
@@ -70,10 +70,10 @@ func hire_cost(p: Dictionary) -> int:
 func hire(id: int) -> Dictionary:
 	for p in co.s.pool:
 		if int(p.id) != id: continue
-		if co.s.staff.size() >= max_people(): return _no("There is room for %d employees at this stage." % max_people())
+		if co.s.staff.size() >= max_people(): return _no("There is room for %s at this stage." % ("no employees" if max_people() == 0 else Ledger.count(max_people(), "employee")))
 		var c := hire_cost(p)
 		# with empty desks the airport cannot earn its way out of trouble, so hiring may use the overdraft
-		if not co.ledger.can_pay(c) and co.bank.can_cover() < c * 3: return _no("Hiring costs %s and you have %s." % [Ledger.money(c), Ledger.money(co.s.cash)])
+		if not co.ledger.can_pay(c) and co.bank.can_cover() < c * 3: return _no(co.ledger.lack("Hiring costs", c))
 		co.ledger.book(-c, "staff", "Hiring %s" % p.name)
 		co.s.pool.erase(p); p.hired_day = co.s.day; co.s.staff.append(p)
 		auto_roster(true); co.count("hire"); co.touch("staff")
@@ -90,7 +90,7 @@ func dismiss(id: int) -> Dictionary:
 	co.ledger.book(-c, "staff", "Last pay for %s" % p.name)
 	_remove(p)
 	for q in co.s.staff: q.morale = maxf(q.morale - 5.0, 0.0)
-	co.touch("staff"); return {"ok": true, "text": "%s has left with two days' pay." % p.name}
+	co.touch("staff"); return {"ok": true, "text": "%s has left with %s." % [p.name, "two days' pay" if c == wage(p) * 2 else ("%s, all that was in the account" % Ledger.money(c) if c > 0 else "no last pay, because the account is empty")]}
 
 func _remove(p: Dictionary) -> void:
 	co.s.staff.erase(p)
@@ -119,7 +119,7 @@ func train_options(p: Dictionary) -> Array:
 	for d in co.growth.desks():
 		var rated: bool = p.ratings.has(d); var days := maxi(1, ceili((2.0 if rated else 3.0) / _learns(p)))
 		var c: int = co.ledger.price(N.DESK_WAGE[d] * days * 0.9 * [1.0, 1.0, 1.0, 1.4, 2.2][co.s.stage])
-		out.append({"desk": d, "name": N.DESK_NAMES[d], "days": days, "price": c, "rated": rated, "skill": roundi(p.skills[d]), "text": "%d days away. %s" % [days, "Skill at this desk rises by about 9." if rated else "Skill rises by about 14. From %d they may work alone." % int(N.RATING_SKILL)]})
+		out.append({"desk": d, "name": N.DESK_NAMES[d], "days": days, "price": c, "rated": rated, "skill": roundi(p.skills[d]), "text": "%s away. %s" % [Ledger.count(days, "day"), "Skill at this desk rises by about 9." if rated else "Skill rises by about 14. From %d they may work alone." % int(N.RATING_SKILL)]})
 	return out
 
 func train(id: int, desk: String) -> Dictionary:
@@ -128,10 +128,10 @@ func train(id: int, desk: String) -> Dictionary:
 	if not p.training.is_empty(): return _no("%s is already on a course." % p.name)
 	var o: Array = train_options(p).filter(func(x): return x.desk == desk)
 	if o.is_empty(): return _no("You do not have that desk yet.")
-	if not co.ledger.pay(o[0].price, "staff", "Course for %s: %s" % [p.name, N.DESK_NAMES[desk]]): return _no("The course costs %s and you have %s." % [Ledger.money(o[0].price), Ledger.money(co.s.cash)])
+	if not co.ledger.pay(o[0].price, "staff", "Course for %s: %s" % [p.name, N.DESK_NAMES[desk]]): return _no(co.ledger.lack("The course costs", o[0].price))
 	p.training = {"desk": desk, "days_left": o[0].days, "days": o[0].days}; p.morale = minf(p.morale + 4.0, 100.0)
 	auto_roster(true); co.touch("staff")
-	return {"ok": true, "text": "%s is away for %d days." % [p.name, o[0].days]}
+	return {"ok": true, "text": "%s is away for %s." % [p.name, Ledger.count(o[0].days, "day")]}
 
 func _learns(p: Dictionary) -> float:
 	var f := 1.0
@@ -157,7 +157,7 @@ func promote(id: int) -> Dictionary:
 	var why := can_promote(p)
 	if why != "": return _no(why)
 	p.level += 1; p.morale = minf(p.morale + 18.0, 100.0); p.wish = {}
-	co.touch("staff"); return {"ok": true, "text": "%s is now %s, for %s a day." % [p.name, String(N.LEVELS[p.level].name).to_lower(), Ledger.money(wage(p))]}
+	co.touch("staff"); return {"ok": true, "text": "%s is now a %s, for %s a day." % [p.name, Ledger.inside(N.LEVELS[p.level].name), Ledger.money(wage(p))]}
 
 ## Answers what somebody asked for (p.wish = {kind: "raise", percent} or {kind: "rest"}).
 func answer_wish(id: int, yes: bool) -> Dictionary:
@@ -234,9 +234,10 @@ func on_shift() -> Array:
 		if not p.is_empty(): out.append(p)
 	return out
 
-## Is a rested, Tower-rated person free to look after flights outside the player's shift?
-func spare_controller() -> Dictionary:
-	var at := on_shift()
+## Is a rested, Tower-rated person free to look after flights outside the player's shift? off: the player stays away, so whoever is on the roster can do it too.
+func spare_controller(off := false) -> Dictionary:
+	if co.calendar.on_strike(): return {}
+	var at := [] if off else on_shift()
 	for p in co.s.staff:
 		if available(p) and not at.has(p) and p.ratings.has("TWR") and p.tired < 70.0: return p
 	return {}
@@ -262,7 +263,7 @@ func temp_params() -> Dictionary: ## a controller from the agency, who does not 
 # ------------------------------------------------------------------ the end of the day
 ## ctx: {worked, minutes, hour, percent, incidents, paid (wages were paid), overtime, rush}. Returns [{id, name, text}] for the report.
 func end_day(ctx: Dictionary) -> Array:
-	var notes := []; var at := on_shift() if ctx.worked else []
+	var notes := []; var at := on_shift() if ctx.worked and not co.calendar.on_strike() else []
 	var friendly := 0.0
 	for p in at:
 		for t in p.traits: friendly += N.TRAITS.get(t, {}).get("team_morale", 0.0)
@@ -277,11 +278,11 @@ func end_day(ctx: Dictionary) -> Array:
 			if (ctx.get("hour", 10.0) < 6.0 or ctx.get("hour", 10.0) >= 21.0): f *= 1.25
 			if ctx.get("rush", false) and not ctx.get("overtime", false): f *= 1.4
 			if co.growth.has("tower_systems"): f *= 0.75
-			p.tired = clampf(p.tired + f - 9.0, 0.0, 100.0); p.shifts += 1
+			p.tired = clampf(p.tired + f - 9.0, 0.0, 100.0); p.shifts += int(ctx.get("counts", true))
 			for d in co.s.roster:
 				if int(co.s.roster[d]) != int(p.id): continue
 				for x in co.growth.covers().get(d, [d]):
-					if _gain(p, x, 0.9): notes.append({"id": p.id, "name": p.name, "text": "is now rated for %s" % N.DESK_NAMES[x]})
+					if _gain(p, x, 0.9 * clampf(ctx.get("minutes", 25.0) / 15.0, 0.0, 1.0)): notes.append({"id": p.id, "name": p.name, "text": "is now rated for %s" % N.DESK_NAMES[x]})
 			p.accuracy = minf(p.accuracy + 0.12, 97.0); p.speed = minf(p.speed + 0.12, 96.0); p.nerves = minf(p.nerves + 0.15, 98.0)
 			dm += friendly - (6.0 if p.tired > 75.0 else (2.0 if p.tired > 58.0 else 0.0)) + (1.0 if ctx.get("percent", 75.0) >= 85.0 else 0.0)
 		else: p.tired = maxf(p.tired - 44.0, 0.0); dm += 2.0
@@ -296,10 +297,10 @@ func end_day(ctx: Dictionary) -> Array:
 		dm += (66.0 - p.morale) * 0.05
 		if p.traits.has("ambitious") and p.level < 3 and can_promote(p) == "": dm -= 1.5
 		p.morale = clampf(p.morale + dm, 0.0, 100.0)
-		_moods(p, notes)
+		_moods(p, notes, at.has(p) and ctx.get("counts", true))
 	return notes
 
-func _moods(p: Dictionary, notes: Array) -> void:
+func _moods(p: Dictionary, notes: Array, worked: bool) -> void:
 	var loyal: bool = p.traits.has("loyal")
 	if p.notice_day > 0:
 		if p.morale > 45.0: p.notice_day = 0; notes.append({"id": p.id, "name": p.name, "text": "has decided to stay"})
@@ -308,7 +309,8 @@ func _moods(p: Dictionary, notes: Array) -> void:
 	if p.morale < (13.0 if loyal else 24.0): p.notice_day = co.s.day + 2; notes.append({"id": p.id, "name": p.name, "text": "wants to leave in 2 days: %s" % ("the wages were not paid" if p.unpaid > 0 else "too much work, too little rest")}); return
 	if not p.wish.is_empty(): return
 	if p.tired > 78.0: p.wish = {"kind": "rest"}; notes.append({"id": p.id, "name": p.name, "text": "asks for a day off"})
-	elif p.shifts > 0 and p.shifts % 14 == 0 and p.morale < 70.0: p.wish = {"kind": "raise", "percent": 8}; notes.append({"id": p.id, "name": p.name, "text": "asks for 8% more pay"})
+	elif worked and p.shifts > 0 and p.shifts % 14 == 0 and p.morale < 70.0 and p.raise < 1.6:       # once after every 14 shifts, not again on each day off that follows
+		p.wish = {"kind": "raise", "percent": 8}; notes.append({"id": p.id, "name": p.name, "text": "asks for 8% more pay"})
 
 ## For the staff page: every employee (or applicant) with words instead of bare numbers.
 func card(p: Dictionary) -> Dictionary:

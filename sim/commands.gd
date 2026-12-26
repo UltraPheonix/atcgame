@@ -149,6 +149,9 @@ func entered_runway(ac: Aircraft, st: Nav.AcState, pair: String) -> void:
 func left_runway(ac: Aircraft, st: Nav.AcState, pair: String) -> void:
 	st.cross_ok.erase(pair); ac.tags.cross_ok = false
 	sim.separation.left_runway(ac, st, pair)
+	if st.said.has("then_ground"): # was told to call Ground on the other side
+		st.said.erase("then_ground")
+		if ac.controller == &"TWR" and not _has_kind(st, "cross"): _set_controller(ac, st, &"GND")
 	if ac.phase == P.VACATING and (ac.is_arrival or ac.tags.has("rejected")):
 		st.said["vacated"] = sim.time
 		if ac.tags.get("gate_cleared", false): sim.set_phase(ac, P.TAXI_IN)
@@ -177,13 +180,10 @@ func unstuck(ac: Aircraft, _st: Nav.AcState) -> void:
 func after_tow(ac: Aircraft, st: Nav.AcState) -> void:
 	sim.clear_alert("stuck%d" % ac.id)
 	clear_request(ac, [&"STUCK"])
-	# take another way round if there is one that avoids the last obstruction
-	var goal := st.goal; var s: Dictionary = sim.ground.start_of(ac, st)
-	var best: Array = []; var bl := INF
-	for o in route_options(ac, st, goal, s):
-		var c: float = _opposition(ac, o.value) * 450.0 + float(o.cost)
-		if c < bl: bl = c; best = o.value
-	if best.size() > 1: sim.ground.new_route(ac, st, best, goal)
+	if st.tow.get("way", []).size() > 0: sim.ground.new_route(ac, st, st.tow.way, st.goal)
+	if str(st.tow.get("to", "")) != "" and sim.find(st.tow.to) != null: ac.give_way_to = st.tow.to; st.said.erase("gw_min")
+	else: ac.give_way_to = ""
+	st.tow = {}
 	for o: Aircraft in sim.aircraft: # whoever was in the way lets it go first now
 		if o != ac and o.on_ground and Units.dist_h(o.pos, ac.pos) < 600.0: sim.ground.prio["%d:%d" % [mini(ac.id, o.id), maxi(ac.id, o.id)]] = {"win": ac.id, "t": sim.time + 25.0}
 
@@ -222,10 +222,32 @@ func _set_controller(ac: Aircraft, st: Nav.AcState, pos: StringName, delay := -1
 func _ok() -> Dictionary: return {"ok": true, "reason": ""}
 func _no(why: String) -> Dictionary: return {"ok": false, "reason": why}
 
+func _alt_of(c: Dictionary) -> float: return float(c.alt) if c.get("alt") != null else -1.0
+
+## Mistakes in the finer blanks of an instruction that the crew cannot miss. Everything else is read back and flown as said.
+func _noticed(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> String:
+	match str(c.get("t", "")):
+		"CLEARANCE":
+			if str(c.get("dest", "")) != "" and ac.destination != "" and str(c.dest) != ac.destination: return "Our flight plan says %s" % (ac.dest_name if ac.dest_name != "" else ac.destination)
+		"ALTITUDE":
+			var d := float(c.get("ft", ac.alt())) - ac.alt()
+			if str(c.get("way", "")) == "climb" and d < -600.0 or str(c.get("way", "")) == "descend" and d > 600.0: return "We are at %d now, confirm the altitude?" % int(snappedf(ac.alt(), 100.0))
+		"LUAW", "TAKEOFF":
+			var at := str(c.get("at", ""))
+			if at == "" or ac.phase == P.LINED_UP or not Airport.RWY.has(ac.assigned_runway): return ""
+			for e in Airport.entries(ac.assigned_runway):
+				if e.node == st.goal and e.name != at: return "We are at %s" % e.name
+		"GO_AROUND":
+			if c.has("alt") and float(c.alt) < 1000.0: return "Confirm the altitude for the go-around?"
+	return ""
+
 func execute(ac: Aircraft, cmd: Dictionary) -> Dictionary:
 	var st: Nav.AcState = sim.state_of(ac)
 	if st == null: return _no("Not on this frequency")
 	if ac.phase == P.CRASHED: return _no("No answer")
+	cmd = InstructionBook.to_sim(cmd)
+	var doubt := _noticed(ac, st, cmd)
+	if doubt != "": return _no(doubt)
 	match str(cmd.get("t", "")):
 		"CLEARANCE": return _clearance(ac, st, cmd)
 		"PUSHBACK": return _pushback(ac, st, cmd)
@@ -260,7 +282,9 @@ func execute(ac: Aircraft, cmd: Dictionary) -> Dictionary:
 			if ac.on_ground or not ac.is_arrival: return _no("We are on the ground" if ac.on_ground else "We are not on approach")
 			if ac.phase == P.GO_AROUND: return _ok()
 			if ac.approach_runway == "": return _no("We are not on approach")
-			sim.flight.go_around(ac, st, ""); return _ok()
+			sim.flight.go_around(ac, st, "")
+			if _alt_of(cmd) > 0.0: ac.asg_alt = _alt_of(cmd)
+			return _ok()
 		"EXIT": return _exit(ac, st, cmd)
 		"HEADING": return _heading(ac, st, cmd)
 		"ALTITUDE": return _altitude(ac, st, cmd)
@@ -301,7 +325,9 @@ func _clearance(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 
 func _pushback(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	if ac.request == &"STUCK" and ac.phase != P.PARKED:
-		return _ok() if sim.ground.tow_back(ac, st) else _no("The tug can't reach us here")
+		if sim.ground.tow_back(ac, st): return _ok()
+		var o: Aircraft = sim.by_id(st.block_by)
+		return _no("The tug is moving %s already" % o.callsign if o != null and sim.state_of(o) != null and sim.state_of(o).pull_to >= 0.0 else "There is no room to pull us back")
 	if ac.is_arrival or ac.phase == P.ARRIVED: return _no("We just got here")
 	if ac.phase != P.PARKED or not Airport.stands.has(ac.stand): return _no("We are already off the stand")
 	if not ac.has_clearance: return _no("We don't have our clearance yet")
@@ -412,6 +438,7 @@ func _cross(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	for x in st.stops:
 		if x.kind == "cross" and not x.done and x.pair == pr: x.done = true; hit = true; break
 	if not hit: return _no("We are not crossing that runway")
+	if str(c.get("after", "")) == "ground": st.said["then_ground"] = true
 	st.cross_ok[pr] = true; ac.tags.cross_ok = true; st.hold_cmd = false; ac.holding = false
 	sim.ground.refresh_limit(ac, st)
 	clear_request(ac, [&"CROSS", &"HANDOFF"])
@@ -473,6 +500,7 @@ func _land(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 		ac.approach_runway = rw; ac.assigned_runway = rw; ac.approach_kind = "VIS" # side-step to the parallel runway
 	ac.cleared_land = true
 	clear_request(ac, [&"LANDING", &"CHECKIN", &"HANDOFF"])
+	if str(c.get("exit", "")) != "" and not _exit(ac, st, {"name": c.exit}).ok: call_in(ac, st, &"POSITION", {"text": "cleared to land, but we can't make %s" % c.exit})
 	return _ok()
 
 func _exit(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
@@ -576,6 +604,10 @@ func _approach(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 func _contact(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	var pos := StringName(str(c.get("pos", "")))
 	if not Airport.FREQ.has(pos) or pos == &"ATIS": return _no("Which frequency?")
+	if str(c.get("freq", "")) != "" and str(c.freq) != str(Airport.FREQ[pos]): # they dial what they were told
+		for p in Airport.FREQ:
+			if str(Airport.FREQ[p]) == str(c.freq): pos = p
+		if str(Airport.FREQ[pos]) != str(c.freq) or pos == &"ATIS": return _no("Nobody answers on that frequency, say it again?")
 	if pos == ac.controller: return _ok()
 	var bad := false
 	if ac.on_ground: bad = pos == &"APP" or pos == &"CTR" or (pos == &"DEL" and ac.phase != P.PARKED)
@@ -685,6 +717,9 @@ func route_options(ac: Aircraft, _st: Nav.AcState, goal: String, s: Dictionary) 
 			tries.append([c, "A"])
 			if tries.size() < 5: tries.append([c, "B"])
 		if absf(x1 - x0) > 600.0: tries.append(["A", "T" if x1 > x0 else "R"])
+		if stand_goal: # the connectors on either side of where it is now
+			near.sort_custom(func(a, b): return absf(Airport.CONNECTORS[a] - x0) < absf(Airport.CONNECTORS[b] - x0))
+			for c in near.slice(0, 2): tries.append([c]); tries.append([c, "B"])
 		for v in tries:
 			var r: Array = Airport.route(s.node, goal, {"heading": s.heading, "via": v})
 			if r.is_empty(): continue
@@ -698,7 +733,7 @@ func route_options(ac: Aircraft, _st: Nav.AcState, goal: String, s: Dictionary) 
 			var x: Array = Airport.route_crossings(r)
 			list.append({"value": r, "via": names, "label": ", ".join(names) if not names.is_empty() else "Direct", "note": "%.1f km" % (l / 1000.0) + ("" if x.is_empty() else ", crosses " + ", ".join(x)), "len": l, "cost": l + kl * 0.4 + turns * 0.8 + x.size() * 500.0})
 		list.sort_custom(func(a, b): return a.cost < b.cost)
-		_route_cache[key] = list.slice(0, 4)
+		_route_cache[key] = list.slice(0, 6)
 	var opts: Array = _route_cache[key].duplicate()
 	if opts.size() > 1:
 		var sc := {}
@@ -779,7 +814,14 @@ func _av_gnd(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 	_av_ground_common(ac, st, out)
 	var to_twr := _needs_tower(ac, st)
 	out.append(_d("CONTACT", "Contact Tower", "Handoff", {"pos": &"TWR"}, [], ac.phase != P.PUSHBACK, "Still on the pushback", to_twr))
-	if ac.request == &"STUCK": out.push_back(_d("PUSHBACK", "Pull back with a tug", "Movement", {"face": ""}, [], st.pull_to < 0.0, "The tug is on it", not out.any(func(d): return d.primary)))
+	if ac.request == &"STUCK":
+		var other: Aircraft = sim.by_id(st.block_by); var os: Nav.AcState = sim.state_of(other) if other != null else null
+		var plan: Dictionary = sim.ground.tow_plan(ac, st); var why := ""
+		if st.pull_to >= 0.0: why = "The tug is on it"
+		elif os != null and os.pull_to >= 0.0: why = "The tug is moving %s" % other.callsign
+		elif plan.is_empty(): why = "No room to pull it back"
+		var easier: bool = why == "" and (os == null or other.request != &"STUCK" or float(plan.cost) <= float(sim.ground.tow_plan(other, os).get("cost", INF)))
+		out.push_back(_d("PUSHBACK", "Pull back with a tug", "Movement", {"face": ""}, [], why == "", why, easier and not out.any(func(d): return d.primary)))
 
 func _stand_promised(id: String, except: Aircraft) -> bool:
 	for o: Aircraft in sim.aircraft:

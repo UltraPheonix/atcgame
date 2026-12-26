@@ -24,6 +24,8 @@ func _ready() -> void:
 	for one in a.get("set", "").split(";", false):
 		var q: PackedStringArray = one.split(":"); var ac: Aircraft = Sim.aircraft[int(q[0])]; var kv: PackedStringArray = q[1].split("="); var cur = ac.get(kv[0]); var val: Variant = str_to_var(kv[1]); ac.set(kv[0], val if val != null else kv[1])
 	var L = load("res://aircraft/aircraft_layer.gd").new(); add_child(L); cam.make_current()
+	if a.has("contrail"):
+		for k in 3: L.overflights._launch(.35 + .15 * k)
 	cam.look_at_from_position(v.call("cam", Vector3(0, 52, 95)), v.call("look", Vector3(0, 0, -100)))
 	_aim(a, cam)
 	Sim.running = true; Sim.time_scale = 1.0; Sim.set_process(false); Sim.set_physics_process(false); L.set_process(false)

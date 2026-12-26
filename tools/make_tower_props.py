@@ -257,6 +257,60 @@ def lift(sc, m):
 
 
 # ------------------------------------------------------------------ things that move: separate nodes around their own origin
+def shade_lamp(sc, m, h, r=.17, watt=4.0, floor=True):
+    """Lamp with a linen shade: brass stem, oak foot. The shade lets light through, so the bake makes it glow by itself."""
+    with sc.at(m):
+        sc.lathe([(0, 0), (.13 if floor else .065, 0), (.135 if floor else .07, .006), (.13 if floor else .065, .022), (.02, .026)], "oak", None, 40, tess=0)
+        sc.rod((0, .02, 0), (0, h - .10, 0), .008 if floor else .010, "brass", 14, tess=0); sc.lathe([(.012, h - .13), (.022, h - .125), (.022, h - .07), (.010, h - .065)], "brass", None, 20, tess=0)
+        sc.lathe([(r, h - .13), (r * .80, h + .13)], "linen", None, 44, tess=.05); sc.lathe([(r * .795, h + .13), (r * .995, h - .13)], "linen", None, 44, tess=.05)
+        for q, y in ((r, h - .13), (r * .80, h + .13)): sc.tube([(q * math.cos(a), y, q * math.sin(a)) for a in [2 * math.pi * i / 40 for i in range(40)]], .0022, "brass", seg=6, closed=True, tess=0)
+        OUT["SHADES"].append(wpos(sc, 0, h, 0) + [watt])
+
+def coat(sc, m, mat, w=.46, h=.78, seed=1, sleeves=True):
+    """A jacket on a hook: shoulders, loose folds towards the hem, sleeves hanging down."""
+    rr = random.Random(seed); ph = [rr.uniform(0, 6.3) for _ in range(5)]
+    def f(u, v):
+        a = 2 * math.pi * u; top = 1 - v; W = w * .5 * (1.0 - .82 * max(0, (top - .84) / .16) ** 1.5) * (1 + .06 * v); D = .075 * (1 - .55 * max(0, (top - .80) / .20)) * (1 + .5 * v)
+        k = .012 * v * (math.sin(a * 5 + ph[0]) + .7 * math.sin(a * 8 + ph[1] + v * 2)); y = -h * v + .05 * abs(math.cos(a)) * -max(0, (top - .8) / .2) + .012 * v * math.sin(a * 3 + ph[2])
+        return ((W + k) * math.cos(a), y, (D + k) * math.sin(a) * (1 if math.sin(a) > 0 else .55))
+    sc.surf(f, 48, 18, mat, m, closed_u=True, tess=0, smooth=80)
+    if sleeves:
+        for sx in (-1, 1): sc.tube([m @ Vector(q) for q in smooth([(sx * w * .40, -.09, .005), (sx * w * .55, -.22, .02), (sx * w * .585, -.42, .035), (sx * w * .57, -.60, .05)], 6)], [.060 - .0010 * i for i in range(19)][:19] if False else .052, mat, seg=14, tess=0)
+    sc.tube([m @ Vector(q) for q in ((-.02, -.02, 0), (0, .03, 0), (.02, -.02, 0))], .003, mat, seg=6, tess=0)
+
+def coat_stand(sc, m):
+    with sc.at(m):
+        sc.rod((0, .03, 0), (0, 1.72, 0), .019, "oak", 18, tess=.2); sc.lathe([(0, 1.71), (.024, 1.715), (.030, 1.74), (.018, 1.765), (0, 1.77)], "brass", None, 20, tess=0)
+        for i in range(3): sc.tube(smooth([(.0, .20, 0), (.12, .15, 0), (.24, .014, 0), (.27, .012, 0)], 5), .014, "oak", RY(120 * i + 20), seg=10, tess=0)
+        for i in range(6): sc.tube(smooth([(.012, 1.60, 0), (.07, 1.585, 0), (.12, 1.61, 0), (.135, 1.66, 0)], 5), .0055, "brass", RY(60 * i), seg=8, tess=0)
+        coat(sc, RY(0) @ T(.125, 1.60, 0) @ RY(90), "fabric_blue", seed=3); coat(sc, RY(180) @ T(.125, 1.60, 0) @ RY(90), "hivis", .42, .62, 5, False)
+        for y in (-.30, -.42): sc.surf(lambda u, v: (.236 * (u * 2 - 1), 1.60 + y - .045 * v, .125 + .098 * math.sqrt(max(0, 1 - (u * 2 - 1) ** 2)) + .012), 24, 1, "reflex", RY(180) @ RY(90), tess=0, smooth=80) if False else None
+        sc.tube(smooth([(-.03, 1.64, .125), (-.05, 1.40, .15), (-.02, 1.20, .16), (.03, 1.21, .16), (.05, 1.42, .15), (.03, 1.64, .125)], 6), .014, "fabric_warm", RY(60) @ T(0, 0, 0), seg=10, tess=0)
+
+def model_plane(sc, m):
+    """Desk model of an airliner on a stand."""
+    with sc.at(m):
+        sc.rbox((.16, .012, .08), .02, "oak", T(0, .006, 0), .003, tess=0) if False else sc.box((.16, .014, .08), "oak", T(0, .007, 0), .003, tess=0); sc.rod((0, .012, 0), (.012, .115, 0), .003, "brass", 10, tess=0)
+        with sc.at(T(.012, .135, 0) @ RZ(7)):
+            sc.lathe([(0, -.17), (.006, -.165), (.013, -.10), (.0165, -.05), (.017, .09), (.014, .125), (.007, .143), (0, .147)], "plastic_white", RZ(-90), 24, tess=0)
+            for sz in (-1, 1): sc.prism([(.035, 0), (.005, 0), (-.075, .155), (-.055, .155)], .003, "alu", T(0, -.007, 0) @ RX(90 * sz) @ T(0, .012, 0), .0008); sc.lathe([(.004, -.018), (.0075, -.014), (.008, .012), (.006, .018), (0, .018)], "marker_blue", T(.012, -.017, sz * .055) @ RZ(-90), 16, tess=0); sc.prism([(-.135, 0), (-.158, 0), (-.172, .055), (-.160, .055)], .002, "alu", T(0, .004, 0) @ RX(90 * sz) @ T(0, .008, 0), .0005)
+            sc.prism([(-.115, .012), (-.150, .012), (-.176, .075), (-.158, .075)], .003, "marker_blue", None, .0006)
+
+def photo_stand(sc, m, name, w):
+    h = w * uvr(name)[3] if False else w * .667
+    with sc.at(m @ RX(-14)): sc.box((w + .03, h + .03, .012), "brass", T(0, h / 2 + .015, 0), .003, tess=0); pic(name, w, T(0, h / 2 + .015, .0068), mat="print_gloss")
+    sc.rod(m @ Vector((0, .5 * h, -.02)), m @ Vector((0, .003, -.085)), .003, "brass", 8, tess=0)
+
+def side_table(sc, m, h=.46, r=.24):
+    with sc.at(m): sc.lathe([(0, h - .022), (r - .004, h - .022), (r, h - .016), (r, h - .004), (r - .005, h), (0, h)], "oak", None, 48, tess=.1); sc.cyl(.014, h - .03, "brass", T(0, h / 2, 0), 16, .001, tess=0); sc.lathe([(0, 0), (.14, 0), (.14, .008), (.02, .014)], "brass", None, 36, tess=0)
+
+def rug(sc, m, w, d):
+    with sc.at(m):
+        sc.box((w, .010, d), "rug", T(0, .006, 0), .003, tess=.18); sc.box((w - .16, .0105, d - .16), "rug_dark", T(0, .0065, 0), .002, tess=.18); sc.box((w - .22, .0110, d - .22), "rug", T(0, .007, 0), .002, tess=.18)
+        for z in (-.24, 0, .24): sc.box((w - .22, .0112, .05 if z else .09), "rug_dark" if z else "rug_light", T(0, .0072, z), .001, tess=.18)
+        for sx in (-1, 1):
+            for i in range(int(d / .025)): sc.box((.045, .003, .008), "linen", T(sx * (w / 2 + .02), .003, -d / 2 + .0125 + i * .025), 0, tess=0)
+
 def dynamics(sc):
     TESS[0] = 0; keep = sc.group
     # chair (front is -z)

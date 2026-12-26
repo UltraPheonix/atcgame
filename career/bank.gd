@@ -5,6 +5,7 @@ extends RefCounted
 
 const Ledger := preload("res://career/ledger.gd")
 const NAME := "Bay Credit Bank"
+const MOST_LOANS := 3                       ## at the same time
 const TERMS := [12, 20, 32]                 ## working days
 const OVERDRAFT_RATE := 0.008
 const LATE_FEE := 0.05                      ## of the payment that was missed
@@ -28,7 +29,7 @@ func daily_total() -> int:
 	return t
 
 func rate() -> float: ## per working day
-	return clampf(0.0068 - 0.003 * co.s.reputation / 100.0 + 0.0008 * co.s.bank.missed_ever, 0.0035, 0.012)
+	return clampf(0.0092 - 0.0035 * co.s.reputation / 100.0 + 0.0008 * co.s.bank.missed_ever, 0.005, 0.014)
 
 static func annuity(amount: float, r: float, days: int) -> int:
 	return ceili(amount * r / (1.0 - pow(1.0 + r, -days))) if r > 0.00001 else ceili(amount / maxi(days, 1))
@@ -47,7 +48,7 @@ func terms(amount: int, days: int) -> Dictionary:
 ## Up to three offers that make sense today. `project`: price of something the player wants to buy; the first offer then covers what is missing.
 func offers(need := 0) -> Array:
 	var room := headroom(); var out := []
-	if room < 200: return out
+	if room < 200 or co.s.loans.size() >= MOST_LOANS: return out
 	var amounts := []
 	if need > 0: amounts.append(int(ceil(maxf(need - co.s.cash, 200.0) / 100.0)) * 100)
 	for f in [0.3, 0.6, 1.0]: amounts.append(int(ceil(room * f / 100.0)) * 100)
@@ -63,7 +64,8 @@ func offers(need := 0) -> Array:
 	return out
 
 func borrow(amount: int, days: int, purpose := "") -> Dictionary:
-	if not co.s.bank.condition.is_empty(): return _no("The bank lends nothing more until %d payments have arrived on time." % co.s.bank.condition.left)
+	if not co.s.bank.condition.is_empty(): return _no("The bank lends nothing more until %s." % _still_due())
+	if co.s.loans.size() >= MOST_LOANS: return _no("You already have %d loans. Repay one first." % MOST_LOANS)
 	if amount < 100: return _no("The bank does not lend less than $100.")
 	if amount > headroom(): return _no("The bank would lend at most %s at the moment." % Ledger.money(headroom()))
 	days = clampi(days, 6, 40)
@@ -78,10 +80,10 @@ func repay(id: int, amount := 0) -> Dictionary:
 	var l := _loan(id)
 	if l.is_empty(): return _no("This loan has been repaid.")
 	var a := ceili(l.left) if amount <= 0 else mini(amount, ceili(l.left))
-	if not co.ledger.can_pay(a): return _no("You have %s and need %s." % [Ledger.money(co.s.cash), Ledger.money(a)])
+	if not co.ledger.can_pay(a): return _no(co.ledger.lack("Repaying this costs", a))
 	var saved := maxi(0, int(l.daily) * int(l.days_left) - ceili(l.left))
 	co.ledger.book(-a, "repayment", "Early repayment"); l.left -= a
-	if l.left < 1.0: co.s.loans.erase(l); co.touch("bank"); return {"ok": true, "text": "The loan is repaid. You save %s in interest." % Ledger.money(saved)}
+	if l.left < 1.0: co.s.loans.erase(l); co.touch("bank"); return {"ok": true, "text": "The loan is repaid.%s" % (" You save %s in interest." % Ledger.money(saved) if saved > 0 else "")}
 	l.daily = annuity(l.left, l.rate, maxi(int(l.days_left), 1)); co.touch("bank")
 	return {"ok": true, "text": "%s is still owed. The daily payment falls to %s." % [Ledger.money(l.left), Ledger.money(l.daily)]}
 
@@ -92,6 +94,10 @@ func _loan(id: int) -> Dictionary:
 
 func _no(t: String) -> Dictionary:
 	return {"ok": false, "text": t}
+
+func _still_due() -> String:
+	var n: int = co.s.bank.condition.left
+	return "%s arrived on time" % ("one more payment has" if n == 1 else "%d payments have" % n)
 
 # ------------------------------------------------------------------ the evening
 ## Takes today's repayments. Returns {paid, missed, forgiven, notes}. Called by settle.gd after income and wages. worked: there was a shift today.
@@ -124,7 +130,7 @@ func collect(worked := false) -> Dictionary:
 			b.condition.left -= 1
 			if b.condition.left <= 0: b.condition = {}; b.missed = 0; notes.append("The bank is satisfied. Its conditions no longer apply.")
 	if not b.condition.is_empty() and b.condition.chosen == "" and co.s.day > int(b.condition.since): notes.append(answer_condition("flights").text)
-	if co.s.loans.is_empty() and not b.condition.is_empty(): b.condition = {}; b.missed = 0
+	if co.s.loans.is_empty(): b.condition = {}; b.missed = 0        # nothing owed, nothing held against the player
 	return {"paid": paid, "missed": missed, "forgiven": forgiven, "notes": notes}
 
 ## Third missed payment: smaller payments over a longer time, nothing new until some have arrived, and one of two conditions.
@@ -132,8 +138,8 @@ func _set_condition() -> void:
 	for l in co.s.loans:
 		l.soft = l.left; l.rate = 0.0; l.days_left = clampi(int(l.days_left) * 2, 16, 60); l.days = l.days_left; l.daily = annuity(l.left, l.rate, l.days_left)
 	var sale: Dictionary = co.equipment.best_sale()
-	var opts := [{"id": "flights", "name": "Take the bank's post flights", "text": "Two post flights in every shift for 10 working days. Their fees go straight to the bank."}]
-	if not sale.is_empty(): opts.append({"id": "sell", "name": "Sell the %s" % String(sale.name).to_lower(), "text": "The bank finds a buyer for %s. You go back to the %s." % [Ledger.money(sale.value), String(sale.back_to).to_lower()], "kind": sale.kind})
+	var opts := [{"id": "flights", "name": "Take the bank's post flights", "text": "Two post flights in every shift for 10 working days. For every day you work, half a payment is taken off your debt."}]
+	if not sale.is_empty(): opts.append({"id": "sell", "name": "Sell the %s" % Ledger.inside(sale.name), "text": "The bank finds a buyer for %s. You go back to the %s." % [Ledger.money(sale.value), Ledger.inside(sale.back_to)], "kind": sale.kind})
 	co.s.bank.condition = {"since": co.s.day, "left": GOOD_NEEDED, "chosen": "", "options": opts,
 		"letter": "Three repayments are missing. We do not want to close your airport. These loans cost no more interest, and we have cut the daily payment to %s, over a longer time. Until %d payments have arrived on time you cannot start building projects or buy better equipment. We also ask for one of the following." % [Ledger.money(daily_total()), GOOD_NEEDED]}
 	co.news("The bank has set conditions for your loans.", "bank")
@@ -143,16 +149,17 @@ func answer_condition(id: String) -> Dictionary:
 	if c.is_empty() or c.chosen != "": return _no("There is nothing to answer.")
 	var o: Array = c.options.filter(func(x): return x.id == id)
 	if o.is_empty(): return _no("The bank did not offer that.")
-	c.chosen = id; var text := ""
+	var text := ""
 	if id == "sell":
-		var got: int = co.equipment.sell(o[0].kind).get("value", 0)
-		text = "The equipment is sold for %s." % Ledger.money(got)
+		var sold: Dictionary = co.equipment.sell(o[0].kind)          # the player may have sold it already
+		if not sold.ok: return _no("There is no buyer for this any more. Take the post flights instead.")
+		text = "The equipment is sold for %s." % Ledger.money(sold.value)
 	else: co.contracts.add_bank_flights(); text = "The bank's post flights begin with your next shift."
-	co.touch("bank"); return {"ok": true, "text": text}
+	c.chosen = id; co.touch("bank"); return {"ok": true, "text": text}
 
 ## While the bank's conditions apply only repairs and servicing are allowed. "" = free to buy.
 func blocks_buying() -> String:
-	if not co.s.bank.condition.is_empty(): return "The bank allows no new purchases until %d payments have arrived on time." % co.s.bank.condition.left
+	if not co.s.bank.condition.is_empty(): return "The bank allows no new purchases until %s." % _still_due()
 	return ""
 
 func overdraft_limit() -> int:

@@ -10,4 +10,46 @@ func run() -> Array:
 	if absf(a - 38.4) > 0.5: f.append("noon altitude %.1f" % a)
 	if absf(rad_to_deg(asin(WorldAtmos.sun(6.83).y))) > 1.0: f.append("sunrise is not at 6:50")
 	if WorldAtmos.sun(9.0).x < 0.0: f.append("the morning sun must be in the east")
+	await _module(f)
 	return f
+
+## The whole module, headless: loads, follows the weather smoothly, survives settings changes and lightning.
+func _module(f: Array) -> void:
+	for a in ["world.res", "cloud3d.png", "cloudmap.png", "detail.png", "land_near.png", "land_far.png", "mask_near.png", "mask_far.png", "sea.png", "waves.png", "trees.png", "trees_n.png", "moon.png"]:
+		if load("res://assets/world/" + a) == null: f.append("asset does not load: " + a)
+	for s in DirAccess.get_files_at("res://world"):
+		if s.ends_with(".gdshader") and load("res://world/" + s) == null: f.append("shader does not load: " + s)
+	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame
+	var hour0 := Sim.hour; var wx0 := Sim.wx; var preset0 = Settings.data.get("gfx/preset"); var state0 := Game.state
+	var w: Node3D = load("res://world/world.gd").new(); tree.root.add_child(w); await tree.process_frame
+	if w.hour < w.BACKDROP_HOUR - 0.01 or w.hour > w.BACKDROP_HOUR + w.BACKDROP_SPAN + 0.01: f.append("no golden hour behind the menu: %.2f" % w.hour)
+	Game.state = Game.State.SHIFT; Sim.hour = 12.0; Sim.wx = WeatherState.from_preset("clear"); w._snap = true; w._process(0.016)
+	if w.night > 0.01: f.append("noon is not day: night = %.2f" % w.night)
+	var seen := {}
+	for p in ["clear", "fair", "overcast", "rain", "fog", "storm"]:
+		Sim.wx = WeatherState.from_preset(p); w._snap = true; w._process(0.016); seen[p] = w.state.duplicate()
+	if seen.rain.wetness < 0.3 or seen.rain.rain < 0.1: f.append("rain is dry")
+	if not (seen.fog.vis_m < 2500.0 and seen.fog.vis_m < seen.rain.vis_m and seen.rain.vis_m < seen.clear.vis_m): f.append("visibility order is wrong")
+	if seen.storm.storm < 0.9: f.append("a storm is not a storm")
+	# storm to fair by itself: no jump from one frame to the next, and it gets there
+	Sim.wx = WeatherState.from_preset("fair"); var last: float = w.state.stratus; var step := 0.0
+	for i in 600: w._process(0.25); step = maxf(step, absf(w.state.stratus - last)); last = w.state.stratus
+	if step > 0.05: f.append("weather jumps: %.3f in one frame" % step)
+	if absf(w.state.stratus - seen.fair.stratus) > 0.05: f.append("weather never arrives")
+	Sim.hour = 23.0; w._process(0.25)
+	if w.night < 0.95 or w.sun.visible: f.append("23:00 is not night")
+	Bus.thunder.emit(Vector3(2000, 0, -5000)); w._process(0.016)
+	if w.flash < 0.2: f.append("no flash on thunder")
+	for i in 200: w._process(0.05)
+	if w.flash > 0.05: f.append("the flash never ends")
+	for q in ["low", "high", "ultra", "medium"]: Settings.data["gfx/preset"] = q; Bus.settings_changed.emit(); await tree.process_frame
+	# nothing solid of ours stands on the airfield
+	var bad := 0
+	for c in w.scenery.get_children():
+		if c is MultiMeshInstance3D and c != w.scenery._sail_mm and c.multimesh.mesh and c.multimesh.instance_count > 0 and c.multimesh.custom_aabb.size == Vector3.ZERO:
+			var b: PackedFloat32Array = c.multimesh.buffer; var st: int = b.size() / c.multimesh.instance_count
+			for i in c.multimesh.instance_count:
+				if absf(b[i * st + 3]) < 2300.0 and b[i * st + 11] > -1250.0 and b[i * st + 11] < 420.0: bad += 1
+	if bad > 0: f.append("%d scenery instances inside the airfield" % bad)
+	w.queue_free(); await tree.process_frame
+	Sim.hour = hour0; Sim.wx = wx0; Game.state = state0; if preset0 != null: Settings.data["gfx/preset"] = preset0

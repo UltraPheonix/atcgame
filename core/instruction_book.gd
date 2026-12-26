@@ -10,10 +10,17 @@ extends RefCounted
 ##   phrase(cmd, ac, pos)      the words, as a Phraseology.render template. blanks = true keeps [[key]] where something is missing
 ##   question(issue)           what the pilot asks when something needed was left out
 ##   grade(cmds, ac, pos, s)   points for one transmission
+##   known(cmd, ac, pos)       only what a computer in the tower could fill in by itself (help level "controller")
+##   tokens(cmd, ac, pos)      the sentence cut into words, filled blanks and open blanks, for the command screen
+##   why(cmd, key)             one line for a trainee: why the pilot needs this
+##   ESSENTIAL                 without these the crew cannot do anything and asks first
 ##
 ## A slot never gives the answer away: whether it is shown depends only on what the player chose, never on the truth.
 
 const HELP := ["trainee", "controller", "expert"]   ## Settings "game/help": filled in for you | you fill in every blank | no notes, more points
+## Without these the crew cannot carry the instruction out: they ask, and do nothing until they know.
+const ESSENTIAL := {"CLEARANCE": ["sid", "alt", "squawk"], "PUSHBACK": ["face"], "TAXI": ["runway", "entry", "route"], "TAXI_GATE": ["stand", "route"], "GIVE_WAY": ["to"], "CROSS": ["runway"], "LUAW": ["runway"],
+	"TAKEOFF": ["runway"], "LAND": ["runway"], "EXIT": ["name"], "HEADING": ["hdg"], "ALTITUDE": ["ft"], "SPEED": ["kt"], "DIRECT": ["fix"], "APPROACH": ["kind", "runway"], "CONTACT": ["pos"], "TRAFFIC": ["id"], "LIGHT": ["signal"]}
 const HELP_FACTOR := {"trainee": 1.0, "controller": 1.5, "expert": 2.0}
 const APPROACH := {"ILS": "ILS", "RNAV": "RNAV", "VIS": "visual"}
 const URGENT := ["GO_AROUND", "CANCEL_TAKEOFF", "HOLD_POSITION"]  ## one touch, always pre-filled: no form to fill in when seconds count
@@ -67,6 +74,7 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 				_s("freq", "Departure frequency", "choice", "card", _freqs(), true),
 				_s("squawk", "Squawk", "code", "strip")]
 		"PUSHBACK":
+			if ac.phase != P.PARKED: return []   # a tug pulls a stuck aircraft back: nothing to fill in
 			return [_s("face", "Nose will face", "choice", "surface", [_o("E", "East"), _o("W", "West")]),
 				_s("expect", "Expect runway", "runway", "runways", _rwys(ac), true),
 				_s("info", "ATIS information", "letter", "atis", _letters(), true)]
@@ -120,7 +128,7 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 			return [_s("way", "Go", "choice", "radar", [_o("climb", "Climb"), _o("descend", "Descend"), _o("stay", "Stay at")]), _s("ft", "Altitude", "altitude", "you"),
 				_s("altimeter", "Altimeter", "altimeter", "weather", [], true)]
 		"SPEED":
-			if float(cmd.get("kt", 0.0)) < 0.0: return []
+			if float(cmd.get("kt", 0.0)) < 0.0: return [_s("kt", "Speed", "speed", "you")]
 			return [_s("way", "Go", "choice", "radar", [_o("reduce", "Reduce"), _o("increase", "Increase"), _o("stay", "Stay at")]), _s("kt", "Speed", "speed", "you"),
 				_s("until", "Until", "choice", "you", [_o("advised", "Advised")] + ([_o("five", "Five mile final")] if ac.is_arrival else [_o("ten", "Leaving 10,000")]))]
 		"DIRECT":
@@ -138,6 +146,10 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 			return [_s("id", "About", "traffic", "radar", _others(ac, func(o): return not o.on_ground or ac.on_ground).map(func(o): return _o(Phraseology.find_aircraft(o.value).id, o.label, o.note))),
 				_s("clock", "O'clock", "clock", "radar", range(1, 13).map(func(n): return _o(n, str(n)))), _s("nm", "Miles", "miles", "radar"),
 				_s("dir", "Heading", "choice", "radar", Array(Phraseology.COMPASS).map(func(d): return _o(d, String(d).capitalize() + "bound"))), _s("alt", "Altitude", "altitude", "radar")]
+		"LIGHT":
+			var g := not ac.on_ground
+			return [_s("signal", "Light signal", "choice", "you", [_o("steady_green", "Steady green", "Cleared to land" if g else "Cleared for takeoff"), _o("flashing_green", "Flashing green", "Return for landing" if g else "Cleared to taxi"),
+				_o("steady_red", "Steady red", "Keep circling" if g else "Stop"), _o("flashing_red", "Flashing red", "Do not land" if g else "Clear the runway"), _o("flashing_white", "Flashing white", "No meaning in flight" if g else "Back to the stand")])]
 	return []
 
 static func _sorted(a: Array) -> Array:
@@ -312,7 +324,55 @@ static func complete(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictiona
 			"after": out.after = ""
 			"kind": out.kind = "VIS" if Sim.wx.is_vmc() else "ILS"
 			"approach": out.approach = "ILS"
+			"sequence": out.sequence = 1
 	return out
+
+## What a computer in the tower could fill in: the flight plan as printed on the strip (mistakes included), the runway the flight was given,
+## where the radar sees it, and whatever follows from a choice already made. Never a judgement, a look out of the window or a decision.
+static func known(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
+	var t := truth(cmd, ac, pos); var out := {}
+	var take := func(keys: Array) -> void:
+		for k in keys: if t.has(k): out[k] = t[k]
+	match str(cmd.get("t", "")):
+		"CLEARANCE": out = {"dest": ac.destination, "sid": ac.sid if ac.sid != "" else t.sid, "cruise": ac.cruise_fl, "squawk": ac.squawk}
+		"PUSHBACK": take.call(["expect"])
+		"TAXI": take.call(["runway"])
+		"TAXI_GATE": if ac.stand != "": out.stand = ac.stand
+		"GIVE_WAY": take.call(["side"])
+		"CROSS": take.call(["at"])
+		"LUAW": take.call(["runway", "at"])
+		"TAKEOFF": take.call(["runway", "at"]); out.heading = -1
+		"CONTINUE", "LAND":
+			take.call(["runway", "approach"])
+			var o := Phraseology.find_aircraft(str(cmd.get("follow", "")))
+			if o != null: out.follow_nm = Phraseology.distance_out(o, str(t.runway))
+		"EXIT": take.call(["side"])
+		"RADAR_CONTACT": take.call(["nm", "dir"])
+		"HEADING": if cmd.has("hdg"): take.call(["turn"])
+		"ALTITUDE": if cmd.has("ft"): take.call(["way"])
+		"SPEED": if cmd.has("kt"): take.call(["way"])
+		"APPROACH": take.call(["nm", "alt", "runway"])
+		"CONTACT": take.call(["freq"])
+		"TRAFFIC": take.call(["clock", "nm", "dir", "alt"])
+	return out
+
+const WHY := {
+	"dest": "Both of you check it is the same flight plan.", "sid": "The departure route keeps climbing traffic apart.", "alt": "The first level that is free for them.", "cruise": "What to plan for if the radio fails.",
+	"after": "When to climb by themselves if the radio fails.", "freq": "The next frequency, read from the card.", "squawk": "Radar finds the flight by this code.",
+	"face": "The way the nose points decides which way it can taxi.", "expect": "The crew sets up the aircraft for this runway.", "info": "Shows they heard the latest weather.",
+	"runway": "The one thing everybody must agree on.", "entry": "Closer entries leave less runway for takeoff.", "route": "Every taxiway in order, so nobody meets nose to nose.", "short": "They may not pass this line without you.",
+	"stand": "Where the ground crew is waiting.", "to": "Name one aircraft, so there is no doubt who goes first.", "side": "Tells them where to look.", "at": "Proves that you know where they are.",
+	"after_cross": "What happens on the other side.", "final": "Warns them that somebody is coming.", "wake": "Air behind a heavy aircraft can roll a smaller one over.", "heading": "Straight out unless you need them apart.",
+	"wind": "The crew needs it to keep straight on the runway.", "sequence": "How many land before them, plus one.", "follow": "They keep their own distance if they know whom to follow.", "follow_nm": "Helps them find it out of the window.",
+	"approach": "Must match what Approach cleared them for.", "traffic": "Tells them what they will see on the runway.", "exit": "Saves time if they know where to turn off.", "reason": "They fly better when they know why.",
+	"name": "The next taxiway they can still make.", "nm": "Lets them check that you mean them.", "dir": "Lets them check that you mean them.", "altimeter": "Sets their altitude scale. Wrong means flying too low.",
+	"turn": "The short way round, unless there is traffic.", "hdg": "The direction to fly from now on.", "way": "Climb or descend: said first so it is never mixed up.", "ft": "Keep 1,000 feet between two aircraft.",
+	"kt": "Slower at the back opens a gap.", "until": "When they may choose their own speed again.", "fix": "A point on the map to fly to.", "then": "What to do after that point.",
+	"sight": "A visual approach needs something to look at.", "kind": "In cloud only the ILS or RNAV will do.", "pos": "Whoever works the next part of the flight.", "id": "The one they could see or worry about.",
+	"clock": "Twelve is straight ahead, three is to the right.", "signal": "For a crew that cannot hear you.",
+}
+static func why(cmd: Dictionary, key: String) -> String:
+	return WHY.get("after_cross" if key == "after" and cmd.get("t") == "CROSS" else key, "")
 
 ## The command as Sim.execute wants it: the player names a runway from the side they see ("27L"), the simulation crosses the whole strip of tarmac.
 static func to_sim(cmd: Dictionary) -> Dictionary:
@@ -362,13 +422,15 @@ static func check(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 
 ## What the pilot asks when something they need was left out. "" = they would not ask.
 static func question(issue: Dictionary) -> String:
+	if issue.key == "freq" and issue.t == "CONTACT": return "confirm the frequency for {cs}?"   # left out, or not the one on their chart
 	if issue.level != "missing": return ""
 	return {
 		"runway": "say the runway for {cs}?", "expect": "which runway should we expect, {cs}?", "wind": "say the wind for {cs}?", "approach": "confirm which approach for {cs}?", "kind": "which approach are we cleared for, {cs}?",
 		"route": "say the taxi route for {cs}?", "entry": "which holding point for {cs}?", "short": "where do you want {cs} to hold short?", "at": "confirm the taxiway for {cs}?", "face": "which way should {cs} face?",
 		"squawk": "say the squawk for {cs}?", "freq": "say the frequency for {cs}?", "sid": "which departure for {cs}?", "alt": "say the altitude for {cs}?", "ft": "say the altitude for {cs}?", "dest": "confirm our destination, {cs}?",
 		"follow": "who are we following, {cs}?", "stand": "which stand for {cs}?", "hdg": "say the heading for {cs}?", "kt": "say the speed for {cs}?", "fix": "direct to where, {cs}?", "altimeter": "say the altimeter for {cs}?",
-		"until": "how long do you need that speed, {cs}?", "to": "give way to which one, {cs}?", "name": "which exit for {cs}?", "heading": "heading after departure for {cs}?", "traffic": "is that one clear of the runway for {cs}?",
+		"until": "how long do you need that speed, {cs}?", "to": "give way to which one, {cs}?", "name": "which exit for {cs}?", "heading": "heading after departure for {cs}?", "traffic": "is the runway clear for {cs}?",
+		"id": "which traffic for {cs}?", "pos": "who do you want {cs} to contact?",
 	}.get(issue.key, "")
 
 ## Points for one transmission. seconds = time from first touch to Transmit.
@@ -376,8 +438,9 @@ static func grade(cmds: Array, ac: Aircraft, pos: StringName, seconds := 0.0, he
 	var issues := []; var right := 0; var total := 0
 	for c in cmds:
 		var bad := check(c, ac, pos); issues.append_array(bad)
-		var n := slots(c, ac, pos).filter(func(s): return not s.optional or c.has(s.key)).size()
-		total += n; right += n - bad.size()
+		var l := slots(c, ac, pos).filter(func(s): return not s.optional or c.has(s.key))
+		var skipped := l.filter(func(s): return not c.has(s.key) and not bad.any(func(b): return b.key == s.key)).size() # left out with nothing to say: no harm, no points
+		total += l.size(); right += l.size() - bad.size() - skipped
 	var pts := right * 4.0
 	for i in issues: pts -= {"danger": 60.0, "wrong": 12.0, "missing": 6.0}[i.level]
 	var clean := issues.is_empty() and total > 0
@@ -387,16 +450,22 @@ static func grade(cmds: Array, ac: Aircraft, pos: StringName, seconds := 0.0, he
 	return {"points": roundi(pts * HELP_FACTOR.get(help, 1.0) if pts > 0.0 else pts), "right": right, "total": total, "clean": clean, "quick": quick, "issues": issues}
 
 # ------------------------------------------------------------------ the words
+const A := "\uE001"
+const B := "\uE002"
+const C := "\uE003"
 class Words:
 	var c: Dictionary
 	var blanks: bool
+	var marks: bool                       ## wraps every value as A key B text C, for tokens()
 	var out: PackedStringArray = []
-	func _init(cmd: Dictionary, b: bool) -> void: c = cmd; blanks = b
+	func _init(cmd: Dictionary, b: bool, m := false) -> void: c = cmd; blanks = b; marks = m
 	func has(k: String) -> bool: return c.has(k) and c[k] != null and not (c[k] is Array and c[k].is_empty())
 	## The value put through f, or the blank, or "" when it was left out.
 	func v(k: String, f := Callable()) -> String:
-		if has(k): return str(f.call(c[k])) if f.is_valid() else str(c[k])
-		return "[[%s]]" % k if blanks else ""
+		if has(k): return mark(k, str(f.call(c[k])) if f.is_valid() else str(c[k]))
+		return mark(k, "", true) if blanks and marks else ("[[%s]]" % k if blanks else "")
+	func mark(k: String, s: String, open := false) -> String:
+		return A + k + B + s + C if marks and (open or s != "") else s
 	## Adds "before VALUE after" as one clause, nothing at all if the value was left out or says nothing.
 	func add(before: String, k: String, f := Callable(), after := "") -> void:
 		var x := v(k, f)
@@ -417,9 +486,10 @@ static func _wind(w: Variant) -> String:
 	if int(w.kt) < 3: return "calm"
 	return "{hdg:%d} at {n:%d}" % [int(w.dir), int(w.kt)] + (" gusts {n:%d}" % int(w.gust) if int(w.gust) > 0 else "")
 
-static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := false) -> String:
-	var w := Words.new(cmd, blanks)
+static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := false, marks := false) -> String:
+	var w := Words.new(cmd, blanks, marks)
 	var via := Phraseology._via(cmd)
+	if via != "": via = w.mark("route", "{vias:%s}" % via)
 	match str(cmd.get("t", "")):
 		"CLEARANCE":
 			w.add("cleared to ", "dest", func(d): return (ac.dest_name if ac.dest_name != "" else str(d)) if str(d) == ac.destination else str(d), " airport")
@@ -430,6 +500,7 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 			w.add("departure frequency ", "freq", func(f): return "{freq:%s}" % f)
 			w.add("squawk ", "squawk", func(q): return "{sqk:%s}" % q)
 		"PUSHBACK":
+			if ac.phase != P.PARKED: return "stay where you are, the tug will pull you back"
 			w.lit("pushback approved")
 			w.add("face ", "face", func(f): return "east" if f == "E" else "west")
 			w.add("expect runway ", "expect", _rwy); w.add("information ", "info", func(l): return "{let:%s}" % l, " is current")
@@ -438,13 +509,13 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 			var full: bool = w.has("entry") and Phraseology._full_length(str(cmd.get("runway", "")), str(cmd.entry))
 			var r := w.v("runway", _rwy)
 			if r != "": w.lit("runway " + r + ("" if full or w.v("entry") == "" else " at " + w.v("entry", _twy)))
-			if via != "": w.lit("taxi via {vias:%s}" % via)
+			if via != "": w.lit("taxi via " + via)
 			else: w.add("taxi via ", "route", func(_r): return "the direct route")
 			w.add("hold short of runway ", "short", _rwy)
 		"TAXI_GATE":
 			w.add("taxi to ", "stand", func(s): return Phraseology._stand(str(s)))
-			if via != "": w.lit("via {vias:%s}" % via)
-			elif blanks and not w.has("route"): w.lit("via [[route]]")
+			if via != "": w.lit("via " + via)
+			elif blanks and not w.has("route"): w.lit("via " + w.v("route"))
 			w.add("", "short", func(r): return "" if str(r) == "" else "hold short of runway " + _rwy(r))
 		"GIVE_WAY":
 			var s := w.v("side", func(x): return {"ahead": "ahead", "left": "from your left", "right": "from your right"}.get(x, ""))
@@ -478,10 +549,10 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 				if where != "": w.lit(where)
 				w.add("wind ", "wind", _wind); w.lit("cleared to land")
 			w.add("", "traffic", func(x): return {"departing": "traffic departing ahead of you", "landing": "traffic rolling out ahead of you", "crossing": "traffic crossing the runway"}.get(x, ""))
-			if w.has("exit"): w.lit("plan %s at {twy:%s} if able" % [Phraseology._exit_side(str(cmd.exit)), cmd.exit])
+			if w.has("exit"): w.lit("plan %s at %s if able" % [Phraseology._exit_side(str(cmd.exit)), w.v("exit", _twy)])
 		"GO_AROUND":
 			w.lit("go around, fly runway heading"); w.add("climb and maintain ", "alt", _alt)
-			if w.has("reason"): w.lit({"runway": "traffic on the runway", "spacing": "too close to the traffic ahead", "unstable": "you are not lined up with the runway", "closed": "the runway is closed"}.get(cmd.reason, ""))
+			if w.has("reason"): w.lit(w.mark("reason", {"runway": "traffic on the runway", "spacing": "too close to the traffic ahead", "unstable": "you are not lined up with the runway", "closed": "the runway is closed"}.get(cmd.reason, "")))
 		"EXIT":
 			var s := w.v("side")
 			w.add("turn " + (s + " " if s != "" else "") + "at ", "name", _twy)
@@ -493,17 +564,16 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 				var a := w.v("approach", _app); var r := w.v("runway", _rwy)
 				if a != "" or r != "": w.lit("expect " + (a + " approach" if a != "" else "") + ((" " if a != "" else "") + "runway " + r if r != "" else ""))
 		"HEADING":
-			w.add("", "turn", func(x): return {"L": "turn left", "R": "turn right"}.get(x, "fly"))
+			var tn := w.v("turn", func(x): return {"L": "turn left", "R": "turn right"}.get(x, "fly"))
 			var h := w.v("hdg", func(x): return "{hdg:%f}" % float(x))
-			if h != "": w.lit("heading " + h)
+			if h != "" or tn != "": w.lit(tn + (" " if tn != "" and h != "" else "") + ("heading " + h if h != "" else ""))
 			w.add("", "reason", func(x): return {"final": "vectors to final", "climb": "for your climb", "spacing": "for spacing", "traffic": "for traffic", "weather": "around weather"}.get(x, ""))
-			return ", ".join(w.out).replace("turn left, heading", "turn left heading").replace("turn right, heading", "turn right heading").replace("fly, heading", "fly heading").replace("[[turn]], heading", "[[turn]] heading")
 		"ALTITUDE":
 			var a := w.v("ft", _alt)
 			if a != "": w.lit((w.v("way", func(x): return {"climb": "climb and maintain", "descend": "descend and maintain"}.get(x, "maintain")) + " " + a).strip_edges())
 			w.add("altimeter ", "altimeter", _altimeter)
 		"SPEED":
-			if w.has("kt") and float(cmd.kt) < 0.0: return "resume normal speed"
+			if w.has("kt") and float(cmd.kt) < 0.0: return "resume " + w.mark("kt", "normal speed")
 			var k := w.v("kt", func(x): return "{spd:%d} knots" % int(x))
 			if k != "": w.lit((w.v("way", func(x): return {"reduce": "reduce speed to", "increase": "increase speed to"}.get(x, "maintain")) + " " + k).strip_edges() + (" until " + w.v("until", func(x): return {"advised": "advised", "five": "five mile final", "ten": "leaving {alt:10000}"}.get(x, "")) if w.v("until") != "" else ""))
 		"DIRECT":
@@ -524,4 +594,42 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 			w.add("", "clock", func(n): return Phraseology._clock(int(n)), " o'clock"); w.add("", "nm", _nm); w.add("", "dir", Callable(), "bound")
 			w.add("", "id", func(_i): return "{typ:%s}" % o.type if o != null else "type unknown")
 			w.add("", "alt", _alt)
+		"LIGHT": w.add("light gun: ", "signal", func(x): return str(x).replace("_", " "))
 	return ", ".join(w.out)
+
+## Values that are true but not worth words on the air, so the player still sees what was chosen.
+const QUIET := {"sequence": "first in line", "traffic": "runway clear", "final": "nobody on final", "wake": "no wake warning", "heading": "fly the departure", "short": "no runway to cross", "at": "full length", "entry": "full length", "after": "then continue"}
+
+## The sentence for the command screen: [{text, key, state}], state: "" plain words | "set" a filled blank | "open" an empty one | "quiet" a value that is not spoken.
+static func tokens(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
+	var out := []; var seen := {}; var tpl := phrase(cmd, ac, pos, true, true)
+	if tpl == "": tpl = Phraseology._atc_part(cmd, pos, ac, [cmd])
+	while tpl != "":
+		var i := tpl.find(A)
+		if i != 0: out.append({"text": Phraseology.fill(tpl if i < 0 else tpl.substr(0, i), ac), "key": "", "state": ""})
+		if i < 0: break
+		var j := tpl.find(B, i); var k := tpl.find(C, j); var key := tpl.substr(i + 1, j - i - 1); var body := tpl.substr(j + 1, k - j - 1); seen[key] = true
+		out.append({"text": Phraseology.fill(body, ac), "key": key, "state": "open" if body == "" else "set"}); tpl = tpl.substr(k + 1)
+	for s in slots(cmd, ac, pos):
+		if seen.has(s.key): continue
+		if not cmd.has(s.key) or cmd[s.key] == null: out.append({"text": "", "key": s.key, "state": "extra" if s.optional else "open"})
+		else: out.append({"text": quiet_text(cmd, s), "key": s.key, "state": "quiet"})
+	return out
+
+static func quiet_text(cmd: Dictionary, s: Dictionary) -> String:
+	if s.key in ["at", "entry"]: return "%s, full length" % cmd[s.key]
+	return QUIET.get(s.key, "%s: %s" % [s.label, value_text(s, cmd.get(s.key))])
+
+## One value in plain words, for lists and buttons.
+static func value_text(s: Dictionary, v: Variant) -> String:
+	if v == null: return ""
+	for o in s.options: if typeof(o.value) == typeof(v) and o.value == v or str(o.value) == str(v): return str(o.label)
+	match str(s.kind):
+		"wind": return "calm" if int(v.kt) < 3 else "%03d at %d" % [int(v.dir), int(v.kt)] + (" gusts %d" % int(v.gust) if int(v.gust) > 0 else "")
+		"altimeter": return "%.2f" % (int(v) / 100.0)
+		"heading": return Units.hdg3(float(v))
+		"altitude": return Phraseology.altitude_text(float(v))
+		"speed": return "Normal speed" if float(v) < 0.0 else "%d kt" % int(v)
+		"miles": return "%d nm" % int(v)
+		"route": return ", ".join(Phraseology._names(v)) if v is Array else str(v)
+	return str(v)

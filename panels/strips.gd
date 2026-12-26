@@ -42,6 +42,7 @@ func build() -> void:
 func fresh() -> void:
 	for id in strips.keys(): strips[id].queue_free()
 	strips.clear(); _snap = true; conflict = ""; banner = {}
+	for b in bays: b.list = []; b.manual = false
 	_make_bays()
 
 func _make_bays() -> void:
@@ -52,13 +53,14 @@ func _make_bays() -> void:
 	for b in bays: old[b.id] = b
 	bays = StripLogic.bays(position_id)
 	for b in bays:
-		b.list = old.get(b.id, {}).get("list", []); b.manual = old.get(b.id, {}).get("manual", false); b.y = 0.0; b.h = 0.0
+		b.list = old.get(b.id, {}).get("list", []); b.manual = old.get(b.id, {}).get("manual", false); b.y = 0.0; b.sy = 0.0; b.h = 0.0
 		if b.has("pair") and not _btns.has(b.pair):
 			var k := UiKit.Btn.new("Block", UiKit.Btn.NORMAL, 20, Vector2(104, 34)); k.accent = UiKit.ALERT; k.tooltip_text = "Put a reminder on this runway"
 			k.pressed.connect(_toggle_block.bind(b.pair)); view.content.add_child(k); _btns[b.pair] = k
 		if not _auto.has(b.id):
 			var a := UiKit.Btn.new("Auto order", UiKit.Btn.GHOST, 20, Vector2(130, 28)); a.pressed.connect(_auto_order.bind(b.id)); a.visible = false; view.content.add_child(a); _auto[b.id] = a
 	board.queue_redraw()
+	_layout()
 
 func bay(id: String) -> Dictionary:
 	for b in bays:
@@ -222,7 +224,7 @@ func _while_drag(s: FlightStrip, y: float) -> void:
 	b.list.erase(s.ac.id)
 	var i := 0
 	for id in b.list:
-		if y > strips[id].target.y + _h * 0.5 + (_h + _gap if strips[id].target.y > s.target.y else 0.0) * 0.0: i += 1
+		if y > strips[id].target.y + _h * 0.5: i += 1
 	b.list.insert(i, s.ac.id); b.manual = true
 	_layout()
 
@@ -269,12 +271,12 @@ func _paint_runway(b: Dictionary, r: Rect2) -> void:
 	UiKit.label(board, Rect2(r.position.x + 14, b.y, 84, RWY_H), b.rwy, 32, UiKit.TEXT, UiKit.LEFT, true)
 	UiKit.label(board, Rect2(r.position.x + 98, b.y, 200, RWY_H), b.use, 20, UiKit.ARR if b.use.begins_with("Landing") else (UiKit.DEP if b.use == "Departing" else UiKit.DIM))
 	var tx := r.position.x + 104 + UiKit.width(b.use, 20) + 16; var w := X + W - 124 - tx - (134 if b.manual else 0)
-	PanelCommon.lamp(board, Vector2(tx + 6, b.y + RWY_H * 0.5), 7.0, UiKit.ALERT if red else st.col, true)
-	var words: String = st.text
+	var words: String = st.text; var tint: Color = st.col if st.level > 0 else UiKit.GOOD
 	if st.level < 2:
 		var wk := StripLogic.wake_behind(b.pair, "M")
-		if not wk.is_empty(): words = "Wake of %s, %s" % [wk.behind, UiKit.mmss(wk.left)]
-	UiKit.label(board, Rect2(tx + 24, b.y, w - 24, RWY_H), words, 21, UiKit.ALERT.lightened(0.2) if red and st.level == 3 else (st.col if st.level > 0 else UiKit.GOOD))
+		if not wk.is_empty(): words = "Wake of %s, %s" % [wk.behind, UiKit.mmss(wk.left)]; tint = UiKit.WARN
+	PanelCommon.lamp(board, Vector2(tx + 6, b.y + RWY_H * 0.5), 7.0, UiKit.ALERT if red else tint, true)
+	UiKit.label(board, Rect2(tx + 24, b.y, w - 24, RWY_H), words, 21, UiKit.ALERT.lightened(0.2) if red and st.level == 3 else tint)
 	if mark:
 		var q := Rect2(X, b.sy, W, _h); UiKit.box(board, q, Color("4a1613"), 4, UiKit.ALERT, 2)
 		var hx := q.position.x + 14

@@ -24,7 +24,7 @@ var _boxes: Array = []           ## [Rect2] of the checklist
 
 func build() -> void:
 	_seg = UiKit.Seg.new(KIND.keys().map(func(k): return {"value": k, "label": KIND[k][0]}), kind, 20, 42.0); _seg.position = Vector2(312, 266); _seg.size = Vector2(474, 42); _seg.picked.connect(func(v): kind = v; queue_redraw()); add_child(_seg)
-	PanelCommon.even(_seg, 474.0, 42.0)
+	PanelCommon.snug(_seg, 20, 474.0, 42.0)
 	var y := 434.0
 	for p in ["09L/27R", "09R/27L"]:
 		var r := PanelCommon.Rocker.new(p, UiKit.ALERT, Vector2(258, 58)); r.position = Vector2(26, y); r.pressed.connect(toggle_closed.bind(p)); add_child(r); _close[p] = r; y += 66.0
@@ -120,8 +120,16 @@ func paint() -> void:
 	if not hot:
 		UiKit.label(self, Rect2(r.position + Vector2(0, 50), Vector2(r.size.x, 40)), "No emergencies", 26, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(r.position + Vector2(0, 92), Vector2(r.size.x, 34)), "Aircraft in distress are listed here", 21, UiKit.FAINT, UiKit.CENTER)
 	for i in mini(l.size(), 2): _row(l[i], Rect2(r.position + Vector2(6, 6 + i * 88), Vector2(r.size.x - 12, 86)))
+	if l.size() == 1: para(r.position + Vector2(18, 100), r.size.x - 36, details(l[0]), 21, UiKit.TEXT, 1.3, 3)
 	if l.size() > 2: UiKit.label(self, Rect2(r.end.x - 90, r.position.y + 4, 80, 26), "+%d more" % (l.size() - 2), 20, UiKit.WARN, UiKit.RIGHT)
 	_checklist(Rect2(308, 318, 478, 268))
+
+## What the crew has told us, in words.
+func details(a: Aircraft) -> String:
+	var ev = Sim.get("events"); var c: Dictionary = ev.current if ev != null and ev.get("current") is Dictionary else {}
+	if not c.is_empty() and c.get("ac") == a and str(c.get("text", "")) != "": return str(c.text) + "."
+	return {"engine": "Lost an engine. Wants the shortest way back and a long runway.", "medical": "Somebody on board is seriously ill. Wants to land without delay.", "fuel": "Low on fuel. No delay and no go-around.",
+		"gear": "Landing gear not confirmed down. May ask for a low pass or time to run the checklist.", "radio": "Cannot hear or speak. Show a light signal.", "bird": "Flew into birds. Damage unknown.", "hydraulic": "Trouble with the hydraulics. Needs a long runway and may not steer after landing."}.get(a.emergency, "On fire." if a.on_fire else "")
 
 func _row(a: Aircraft, r: Rect2) -> void:
 	_rows.append([a, r]); var on := a == Game.selected; var b := UiKit.blink(1.2)
@@ -158,7 +166,7 @@ func _alarm_button() -> void:
 	draw_circle(o + Vector2(0, 5), 56, red.darkened(0.5), true, -1.0, true); draw_circle(o, 56, red, true, -1.0, true); draw_circle(o, 47, red.lightened(0.07), true, -1.0, true); draw_arc(o, 50, PI * 1.12, PI * 1.88, 32, Color(1, 1, 1, 0.35), 3.0, true)
 	UiKit.label(self, Rect2(o - Vector2(50, 30), Vector2(100, 32)), "CRASH", 24, Color.WHITE, UiKit.CENTER, true); UiKit.label(self, Rect2(o - Vector2(50, 2), Vector2(100, 30)), "ALARM", 22, Color.WHITE, UiKit.CENTER, true)
 	# the cover swings up around its top edge
-	var k := cos(lift * PI * 0.62); var top := well.position.y + 2; var h := (well.size.y - 4) * k
+	var k := cos(lift * PI * 0.55); var top := well.position.y + 2; var h := (well.size.y - 4) * k
 	var cov := Rect2(well.position.x + 4, top if h >= 0.0 else top + h, well.size.x - 8, absf(h))
 	if cov.size.y > 3.0:
 		UiKit.box(self, cov, Color(0.75, 0.88, 0.95, 0.13 if h > 0 else 0.22), 6, Color(0.85, 0.94, 1.0, 0.55), 2)

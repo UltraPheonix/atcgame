@@ -131,3 +131,10 @@ Buses: Master > Radio, Ambience, Effects, UI. `play_ui(name)`, `play_at(name, po
 
 ## Presentation
 Look: a believable late-2020s regional-hub airport in warm coastal light, seen from a quiet, dim, well-used tower cab. Restraint over spectacle: true scale, correct markings, soft haze, wet reflections, lived-in details. No neon, no sci-fi, no lens-flare soup.
+
+## Decisions by the owner
+- **First playable version: one full shift in the big tower**, with working buttons and desk screens. Career from the hut comes after it.
+- **A crash ends the shift with an investigation:** a replay shows what went wrong and which instruction led to it, the airport pays heavily in money and reputation, then the career goes on. Never "game over", never a silent rewind.
+- **Co-workers are people you can see:** 3D controllers at the other desks who turn their heads, speak on the radio and drink coffee. They step aside when the player takes their desk.
+- **The game opens on a golden sunset** over the gates.
+- Away from the desk there is no handheld command device: run back.

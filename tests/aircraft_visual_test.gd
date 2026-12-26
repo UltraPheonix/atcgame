@@ -51,6 +51,16 @@ func run() -> Array:
 	for i in 30: L._process(0.05)
 	Sim.remove_aircraft(Sim.aircraft[3]); await tree.process_frame
 	if L.visuals.size() != Sim.aircraft.size(): fails.append("visual not removed")
+	# cloud swallows what is above the ceiling, distance picks the level of detail
+	Sim.wx.cover = 1.0; Sim.wx.ceiling_ft = 300.0; L._process(.05);
+	for a in Sim.aircraft:
+		var en = L.visuals[a]
+		if a.pos.y > 250.0 and en.vis.model.visible: fails.append(a.callsign + " is visible inside cloud")
+		if a.pos.y < 1.0 and en.fade < 0.99 and en.px > 1.0: fails.append(a.callsign + " fades on the ground")
+	Sim.wx.cover = 0.1; Sim.wx.ceiling_ft = 99999.0; L._process(.05)
+	for a in Sim.aircraft:
+		var en = L.visuals[a]; var want := 0 if en.px > 210.0 else (1 if en.px > 46.0 else 2)
+		if Settings.quality() > 0 and en.vis.lod != want and not en.wrecked: fails.append("%s uses detail level %d at %d px" % [a.callsign, en.vis.lod, en.px])
 	# picking body on layer 5
 	await tree.physics_frame; await tree.physics_frame
 	var tgt: Aircraft = Sim.aircraft[7]; var q := PhysicsRayQueryParameters3D.create(tgt.pos + Vector3(0, 60, 0), tgt.pos - Vector3(0, 5, 0), 1 << 4); var hit: Dictionary = L.get_world_3d().direct_space_state.intersect_ray(q)

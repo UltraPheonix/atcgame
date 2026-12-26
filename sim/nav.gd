@@ -72,6 +72,7 @@ class AcState extends RefCounted:
 	var rejecting := false
 	var spool := 0.0
 	var roll_t := 0.0
+	var tow := {}                ## while a tug pulls it back: {way: the route afterwards, to: callsign to let pass first}
 	var pull_to := -1.0          ## arc length a tug is pulling it back to (a way out of nose-to-nose situations)
 	var fut := PackedVector3Array(); var fut_s := PackedFloat32Array() ## where it is about to go (every 10 m, up to its next stop)
 	var fut_box := Rect2()       ## box around `fut` (x, z)
@@ -91,7 +92,7 @@ class AcState extends RefCounted:
 	func setup(a_: Aircraft) -> AcState:
 		ac = a_
 		var p := ac.perf()
-		nose = p.nose; tail = p.len - p.nose; gear_l = p.nose_gear; half_span = p.span * 0.5; guide = maxf(0.8, gear_l * 0.4)
+		nose = p.nose; tail = p.len - p.nose; gear_l = p.nose_gear; half_span = p.span * 0.5; guide = maxf(2.2, gear_l * 0.4)
 		vr = p.vr; v2 = p.v2; vref = p.vref; climb = p.climb; climb_ias = p.climb_ias; acc = p.acc; dec = p.dec; size = p.size
 		jet = String(p.eng).begins_with("jet"); light = p.wake == "L"; heavy = p.wake == "H"
 		roll_rate = 4.0 if heavy else (7.0 if light else 5.0)
@@ -120,6 +121,7 @@ func min_altitude(p: Vector3) -> float:
 	if e < -8.0 and n > 14.0: return 5000.0
 	if e < -17.0 and n > 5.0: return 5000.0
 	if e * e + n * n < 144.0: return 1500.0
+	if e < 0.0 and e > -20.0 and absf(n) < 3.5: return 2000.0 # final approach to 09L and 09R
 	if n > -4.0 and e > -8.0: return 1500.0
 	return 3000.0
 

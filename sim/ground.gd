@@ -609,7 +609,7 @@ func _head_on(ac: Aircraft, st: Nav.AcState, o: Aircraft, os: Nav.AcState) -> bo
 		var j := other.find(st.ids[k], maxi(from - 1, 0))
 		if j >= 0 and j + 1 < other.size() and other[j + 1] == st.ids[k - 1] and (j + 1 >= from): k0 = k; j1 = j + 1; break
 	if k0 < 0: return false
-	if os.pull_to >= 0.0 and Units.dist_h(ac.pos, o.pos) < 420.0: # a tug is making room: stay where we are
+	if os.pull_to >= 0.0 and Units.dist_h(ac.pos, o.pos) < 470.0: # a tug is making room: stay where we are
 		_block(ac, st, st.s - 0.5, o, 0.0, "tow"); return true
 	var k1 := k0; var j0 := j1 - 1
 	while k1 + 1 < st.ids.size() and j0 - 1 >= 0 and st.ids[k1 + 1] == other[j0 - 1]: k1 += 1; j0 -= 1
@@ -658,7 +658,11 @@ func check_deadlocks(dt: float) -> void:
 		if st.stuck_t > 25.0 and not st.stuck_called:
 			st.stuck_called = true
 			sim.commands.stuck(ac, st, sim.by_id(st.block_by))
-		if st.stuck_t > 50.0 and not Game.is_player(&"GND"): tow_back(ac, st)
+		if st.stuck_t > 50.0 and not Game.is_player(&"GND"): # nobody does anything: the airport sends a tug to the one that is easier to move
+			var o: Aircraft = sim.by_id(st.block_by); var os: Nav.AcState = sim.state_of(o) if o != null else null
+			if os == null or os.pull_to >= 0.0: continue
+			var mine: float = tow_plan(ac, st).get("cost", INF)
+			if mine < INF and (os.block_by != ac.id or os.v > 0.1 or mine <= float(tow_plan(o, os).get("cost", INF))): tow_back(ac, st)
 
 func _give_way_done(ac: Aircraft, st: Nav.AcState) -> void:
 	var o: Aircraft = sim.find(ac.give_way_to)
@@ -668,43 +672,92 @@ func _give_way_done(ac: Aircraft, st: Nav.AcState) -> void:
 	st.said["gw_min"] = minf(last, d)
 	if d > last + 40.0 or (d > 500.0 and last < INF and d > last + 5.0): ac.give_way_to = ""; st.said.erase("gw_min")
 
+## How a tug could get this aircraft out of the way of the one it is blocked by. {} when it cannot help, else
+## {back: metres to pull, way: the route afterwards, yield: let the other one go first, cost}
+func tow_plan(ac: Aircraft, st: Nav.AcState) -> Dictionary:
+	var o: Aircraft = sim.by_id(st.block_by)
+	if st.pull_to >= 0.0 or st.path.size() < 2 or o == null: return {}
+	var os: Nav.AcState = sim.state_of(o)
+	if os == null: return {}
+	var ol: Array = os.chain if not os.chain.is_empty() else os.ids.slice(maxi(os.next_k - 1, 0))
+	# junctions behind us, nearest first: on the way we came, then straight on along the taxiway we stand on
+	var cand := []
+	for k in range(mini(st.next_k, st.ids.size()) - 1, -1, -1):
+		var id: String = st.ids[k]
+		if id == "": continue
+		if Airport.nodes[id].kind in ["runway", "hold", "stand"]: cand.append({}); break
+		var p := point_at(st, st.node_s[k]); var q := point_at(st, minf(st.node_s[k] + 60.0, st.cum[-1]))
+		cand.append({"id": id, "d": st.s - st.node_s[k], "h": Units.hdg_of(q - p)})
+	if cand.is_empty() or not cand[-1].is_empty():
+		var d := -Units.dir(Units.hdg_of(st.path[1] - st.path[0])); var p0 := st.path[0]
+		var room := _room_behind(ac, st, 520.0)
+		var more := []
+		if room > 0.0:
+			for id in Airport.nodes:
+				var n: Dictionary = Airport.nodes[id]
+				if n.kind in ["runway", "hold", "stand"] or absf(n.p.z - p0.z) > 2.0: continue
+				var along: float = (n.p - p0).dot(d)
+				if along > 1.0 and along < room: more.append({"id": id, "d": st.s + along, "h": Units.hdg_of(-d)})
+			more.sort_custom(func(x, y): return x.d < y.d)
+		cand.append_array(more)
+	var limit := st.s + _room_behind(ac, st, 520.0) - st.guide - 1.0
+	for x in st.stops: # never back onto a runway
+		if x.done and x.kind == "cross": limit = minf(limit, st.s - x.s - st.nose - st.tail - 190.0)
+	var best := {}
+	for c in cand:
+		if c.is_empty(): break
+		var opts: Array = sim.commands.route_options(ac, st, st.goal, {"node": c.id, "heading": c.h})
+		# let the other one turn off in front of us
+		var i := ol.find(c.id)
+		if i >= 0 and i + 1 < ol.size() and Airport.nodes.has(ol[i + 1]) and absf(Units.turn(c.h, Units.bearing(Airport.nodes[c.id].p, Airport.nodes[ol[i + 1]].p))) < 150.0 and not opts.is_empty():
+			var need: float = maxf(c.d + os.half_span + st.nose - st.guide + 32.0, 25.0)
+			if need < limit and need + 60.0 < best.get("cost", INF): best = {"back": need, "way": opts[0].value, "yield": true, "cost": need + 60.0}
+		# or leave by that junction ourselves
+		for x in opts:
+			if x.value.size() < 2 or absf(Units.turn(c.h, Units.bearing(Airport.nodes[x.value[0]].p, Airport.nodes[x.value[1]].p))) < 20.0 or _meets(x.value, ol): continue
+			var need: float = maxf(c.d + CORNER_R + 10.0, 25.0)
+			if need < limit and need < best.get("cost", INF): best = {"back": need, "way": x.value, "yield": false, "cost": need}
+			break
+	return best
+
+## Does this route use a stretch of the other list of nodes the opposite way?
+func _meets(r: Array, ol: Array) -> bool:
+	for i in range(1, r.size()):
+		var j := ol.find(r[i])
+		if j >= 0 and j + 1 < ol.size() and ol[j + 1] == r[i - 1]: return true
+	return false
+
 ## A tug pulls the aircraft back along the line it came on, far enough to let the other one past.
 func tow_back(ac: Aircraft, st: Nav.AcState) -> bool:
-	if st.pull_to >= 0.0 or st.path.size() < 2 or st.v > 0.1: return false
-	var back := INF
-	# to before the last junction it passed, at most 260 m
-	for k in range(st.next_k - 1, -1, -1):
-		if st.ids[k] == "" or Airport.nodes[st.ids[k]].names.size() < 2: continue
-		back = st.node_s[k] - st.half_span * 2.0 - st.nose - 25.0; break
-	if back == INF: back = st.s - 120.0
-	if back < st.guide + 1.0: # it has not come far: carry on straight back along the taxiway it stands on
-		var want := minf(st.guide + 1.0 - back, 200.0)
-		var room := _room_behind(ac, st, want)
-		if room > 5.0: _extend_back(ac, st, room); back += room
-	back = maxf(maxf(back, st.s - 260.0), st.guide + 1.0)
-	if st.s - back < 25.0: return false
-	for x in st.stops: # never back onto a runway
-		if x.done and x.kind == "cross" and back < x.s + st.nose + st.tail + 190.0: return false
+	if st.v > 0.1: return false
+	var o: Aircraft = sim.by_id(st.block_by)
+	if o != null and sim.state_of(o) != null and sim.state_of(o).pull_to >= 0.0: return false
+	var plan := tow_plan(ac, st)
+	if plan.is_empty(): return false
+	var back: float = st.s - plan.back
+	if back < st.guide + 1.0:
+		var l: float = st.guide + 1.0 - back
+		_extend_back(ac, st, l); back += l
 	st.pull_to = back; ac.tags.tug = true; st.push_t = 0.0
+	st.tow = {"way": plan.way, "to": o.callsign if plan.yield else ""}
 	return true
 
 ## How far straight back the pavement goes (0 when it stands on a corner).
 func _room_behind(ac: Aircraft, st: Nav.AcState, want: float) -> float:
-	var d := Units.dir(ac.heading); var room := 0.0
-	var p0 := st.path[0]
-	if absf(Units.turn(ac.heading, Units.hdg_of(st.path[1] - p0))) > 6.0: return 0.0
+	var p0 := st.path[0]; var d := Units.dir(Units.hdg_of(st.path[1] - p0)); var room := 0.0
+	if absf(d.z) > 0.1: return 0.0
 	while room < want:
 		var q := p0 - d * (room + st.tail + 10.0)
 		var ok := false
 		for k in Airport.PARALLELS:
 			var par: Array = Airport.PARALLELS[k]
-			if absf(q.z - par[0]) < 2.0 and q.x > par[1] and q.x < par[2] and absf(d.z) < 0.1: ok = true
+			if absf(q.z - par[0]) < 2.0 and q.x > par[1] and q.x < par[2]: ok = true
 		if not ok: break
 		room += 10.0
 	return room
 
 func _extend_back(ac: Aircraft, st: Nav.AcState, l: float) -> void:
-	var d := Units.dir(ac.heading); var p0 := st.path[0]; var n := int(ceilf(l / 10.0))
+	var p0 := st.path[0]; var d := Units.dir(Units.hdg_of(st.path[1] - p0)); var n := int(ceilf(l / 10.0))
 	var path := PackedVector3Array(); var cum := PackedFloat32Array(); var vl := PackedFloat32Array()
 	for i in n: path.append(p0 - d * l * (1.0 - float(i) / n)); cum.append(l * float(i) / n); vl.append(5.0)
 	for i in st.path.size(): path.append(st.path[i]); cum.append(st.cum[i] + l); vl.append(st.vlim[i])
@@ -731,7 +784,7 @@ func _pull_back(ac: Aircraft, st: Nav.AcState, dt: float) -> void:
 	ac.tags.tug = true
 	if st.push_t < 6.0: return
 	if _behind(ac, st): st.pull_to = maxf(st.pull_to, st.s - 0.3) # as far as there is room
-	st.v = move_toward(st.v, minf(1.8, 0.2 + maxf(0.0, st.s - st.pull_to) * 0.4), 0.3 * dt)
+	st.v = move_toward(st.v, minf(2.7, 0.2 + maxf(0.0, st.s - st.pull_to) * 0.4), 0.3 * dt)
 	advance(st, -st.v * dt)
 	var g := point_at(st, st.s); var m := point_at(st, st.s - st.guide)
 	ac.pos = ac.pos.move_toward(m, st.v * dt * 1.4); ac.pos.y = 0.0

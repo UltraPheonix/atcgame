@@ -66,15 +66,15 @@ func paint() -> void:
 	if _ask != &"": _briefing(r)
 	elif _ending:
 		UiKit.label(self, Rect2(r.position + Vector2(20, 12), Vector2(700, 40)), "End the shift now?", 28, UiKit.TEXT, UiKit.LEFT, true)
-		var air := Sim.aircraft.filter(func(a): return not a.on_ground).size(); para(r.position + Vector2(20, 60), 980, "The next crew takes over %d aircraft, %d of them in the air. Your report opens straight away." % [Sim.aircraft.size(), air], 23, UiKit.DIM, 1.35, 3)
+		var air := Sim.aircraft.filter(func(a): return not a.on_ground).size(); para(r.position + Vector2(20, 60), 980, "The next crew takes over %d aircraft, %d of them in the air. Your report opens at once." % [Sim.aircraft.size(), air], 23, UiKit.DIM, 1.35, 3)
 	else: _shift(r)
 
 func _card(p: StringName, r: Rect2) -> void:
 	var mine := Game.is_player(p); var v := PanelCommon.workload(p); var col := PanelCommon.load_color(v)
 	UiKit.box(self, r, Color("112735") if mine else PanelCommon.CARD, 6, UiKit.ACCENT if mine else UiKit.LINE, 2 if mine else 1); var x := r.position.x + 16; var w := r.size.x - 32; var y := r.position.y + 10
 	UiKit.label(self, Rect2(x, y, w, 36), {&"DEL": "Delivery"}.get(p, UiKit.pos_name(p)), 28, UiKit.TEXT, UiKit.LEFT, true); y += 38
-	PanelCommon.lamp(self, Vector2(x + 8, y + 15), 7.0, UiKit.ACCENT if mine else UiKit.DIM, mine); UiKit.label(self, Rect2(x + 26, y, 120, 30), "You" if mine else "AI controller", 22, UiKit.ACCENT if mine else UiKit.DIM)
-	UiKit.label(self, Rect2(x + 146, y, w - 146, 30), Airport.FREQ[p], 21, UiKit.DIM, UiKit.RIGHT, false, true); y += 36
+	PanelCommon.lamp(self, Vector2(x + 8, y + 15), 7.0, UiKit.ACCENT if mine else UiKit.DIM, mine); UiKit.label(self, Rect2(x + 26, y, 120, 30), "You" if mine else "AI", 22, UiKit.ACCENT if mine else UiKit.DIM)
+	UiKit.label(self, Rect2(x + 146, y, w - 146, 30), Airport.FREQ[p], 21, UiKit.DIM, UiKit.RIGHT); y += 36
 	para(Vector2(x, y), w, WHAT[p], 20, UiKit.DIM.lightened(0.1), 1.25, 2); y += 58
 	UiKit.label(self, Rect2(x, y, 130, 30), "Workload", 20, UiKit.DIM); UiKit.label(self, Rect2(x + 110, y, w - 110, 30), PanelCommon.load_word(v), 21, col if v >= 0.45 else UiKit.TEXT, UiKit.RIGHT); y += 32
 	PanelCommon.meter(self, Rect2(x, y, w, 14), v, col); y += 22
@@ -107,12 +107,15 @@ func _shift(r: Rect2) -> void:
 	UiKit.label(self, Rect2(r.position + Vector2(20, 108), Vector2(250, 30)), "%s on shift" % UiKit.mmss(Sim.time), 21, UiKit.DIM)
 	UiKit.label(self, Rect2(r.position + Vector2(20, 138), Vector2(250, 30)), ("%s left" % UiKit.mmss(left) if left > 0.0 else "Time is up") if mins > 0.0 else "No fixed end", 22, UiKit.WARN if mins > 0.0 and left < 300.0 else UiKit.TEXT)
 	if mins > 0.0: PanelCommon.meter(self, Rect2(r.position + Vector2(20, 178), Vector2(230, 12)), clampf(Sim.time / (mins * 60.0), 0.0, 1.0), UiKit.ACCENT)
-	var x := r.position.x + 300; draw_line(Vector2(x - 20, r.position.y + 18), Vector2(x - 20, r.end.y - 18), UiKit.LINE, 1.0)
+	var x := r.position.x + 300; draw_line(Vector2(x - 20, r.position.y + 18), Vector2(x - 20, r.end.y - 84), UiKit.LINE, 1.0)
 	UiKit.label(self, Rect2(x, r.position.y + 12, 200, 28), "Score", 21, UiKit.DIM); UiKit.label(self, Rect2(x, r.position.y + 38, 220, 64), PanelCommon.thousands(int(s.get("points", 0))), 58, UiKit.ALERT if int(s.get("points", 0)) < 0 else UiKit.TEXT, UiKit.LEFT, true)
 	var st := int(s.get("streak", 0)); UiKit.label(self, Rect2(x, r.position.y + 108, 230, 30), "%d clean in a row" % st if st > 1 else " ", 21, UiKit.GOOD)
 	x += 250
 	var losses := int(s.get("losses", 0)); var i := 0
 	for q in [["Landed", int(s.get("landings", Sim.get("landed") if Sim.get("landed") != null else 0)), UiKit.TEXT], ["Departed", int(s.get("takeoffs", Sim.get("departed") if Sim.get("departed") != null else 0)), UiKit.TEXT], ["Go-arounds", int(s.get("go_arounds", 0)), UiKit.TEXT], ["Separation lost", losses, UiKit.ALERT if losses > 0 else UiKit.GOOD]]:
 		var y := r.position.y + 14 + i * 38; UiKit.label(self, Rect2(x, y, 190, 34), q[0], 22, UiKit.DIM); UiKit.label(self, Rect2(x + 190, y, 70, 34), str(q[1]), 25, q[2], UiKit.RIGHT, true); i += 1
+	var soon := Sim.aircraft.filter(func(a): return not a.is_arrival and a.phase == PH.PARKED and a.sched_time > 0.0 and a.sched_time - Sim.time < 600.0).size(); var inb := Sim.aircraft.filter(func(a): return a.is_arrival and not a.on_ground).size()
+	UiKit.label(self, Rect2(r.position + Vector2(20, r.size.y - 68), Vector2(760, 34)), "Next: %d inbound, %d departures in 10 minutes" % [inb, soon], 22, UiKit.TEXT)
+	UiKit.label(self, Rect2(r.position + Vector2(20, r.size.y - 38), Vector2(760, 30)), "Landing %s, departing %s, wind %s" % [", ".join(Sim.rwy_config.arr) if not Sim.rwy_config.arr.is_empty() else "nowhere", ", ".join(Sim.rwy_config.dep) if not Sim.rwy_config.dep.is_empty() else "nowhere", Sim.wx.wind_text()], 21, UiKit.DIM)
 	var worst := ORDER.map(func(p): return [PanelCommon.workload(p), p]); worst.sort(); var w: Array = worst[-1]
-	para(Vector2(x + 300, r.position.y + 14), r.end.x - x - 320, "%s is %s. %s" % [UiKit.pos_name(w[1]), PanelCommon.load_word(w[0]), "It is yours." if Game.is_player(w[1]) else "Take it over for more to do."] if w[0] >= 0.45 else "All positions are coping.", 21, UiKit.DIM, 1.35, 6)
+	para(Vector2(x + 300, r.position.y + 14), r.end.x - x - 320, "%s is %s. %s" % [UiKit.pos_name(w[1]), PanelCommon.load_word(w[0]), "Hand a position back if it gets too much." if Game.is_player(w[1]) else "Take it over for more to do."] if w[0] >= 0.45 else "All positions are coping.", 21, UiKit.DIM, 1.35, 6)

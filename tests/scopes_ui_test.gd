@@ -1,6 +1,7 @@
 extends RefCounted
 ## Headless tests of the command builder, the taxi route builder, the data block layout and the scopes' pointer handling, on frozen traffic.
 var fails: Array = []
+var ended := 0   ## parts that ran to their last line: a script error stops a part without failing it
 var tree: SceneTree
 const Tags := preload("res://panels/radar_tags.gd")
 
@@ -8,13 +9,18 @@ func ok(cond: bool, what: String) -> void:
 	if not cond: fails.append(what)
 
 func run() -> Array:
+	await _all()
+	if ended < 8: fails.append("only %d of 8 parts ran to the end (script error?)" % ended)
+	return fails
+
+func _all() -> void:
 	tree = Engine.get_main_loop(); await _wait(2)
 	Game.start_shift({"seed": 7, "hour": 10.0, "weather": "fair", "staffing": {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}, "events": false, "dynamic_weather": false})
 	load("res://core/mock_traffic.gd").populate(); Sim.running = false
 	_routes(); _tags(); _weather()
 	await _composer(); await _desk(); await _radar(); await _surface()
 	Game.select(null)
-	return fails
+	ended += 1
 
 func _wait(n := 3) -> void:
 	for i in n: await tree.process_frame
@@ -47,6 +53,7 @@ func _routes() -> void:
 	ok(SurfaceRoute.taxiway_at(Airport.nodes["H_A1"].p).name == "A1", "taxiway_at a holding point")
 
 # ------------------------------------------------------------------ data blocks
+	ended += 1
 func _tags() -> void:
 	var t := Tags.new(); var rng := RandomNumberGenerator.new(); rng.seed = 5
 	var items := []
@@ -61,6 +68,7 @@ func _tags() -> void:
 			var q: Rect2 = rs[j] if rs[j] is Rect2 else rs[j].rect
 			if r.intersects(q): hit += 1
 	ok(hit <= 1, "%d of 14 crowded blocks overlap" % hit)
+	ended += 1
 
 func _weather() -> void:
 	var W: GDScript = load("res://panels/weather.gd"); Sim.wx = WeatherState.from_preset("fair"); Sim.wx.set_meta("storm", {})
@@ -72,6 +80,7 @@ func _weather() -> void:
 	Sim.wx = WeatherState.from_preset("fair"); Sim.wx.set_meta("storm", {})
 
 # ------------------------------------------------------------------ composer
+	ended += 1
 func _key(k: int) -> void:
 	var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); Input.flush_buffered_events()
 
@@ -123,6 +132,7 @@ func _composer() -> void:
 	ok(land != null, "no landing button")
 	if land: _click(tree.root, land.global_position + land.size * 0.5); await _wait(2); ok(not c.pending_cmd("LAND").is_empty(), "clicking the button adds it"); _click(tree.root, c.overlay.send.global_position + c.overlay.send.size * 0.5); await _wait(2); ok(c.stack.is_empty(), "clicking Transmit sends it")
 	c.queue_free(); Game.select(null); await _wait()
+	ended += 1
 
 ## The desk screens: two of them at once, always showing the same transmission.
 func _desk() -> void:
@@ -144,9 +154,15 @@ func _desk() -> void:
 	ok(land != null, "commands on the desk screen")
 	if land: _click(made[0][0], land.get_global_transform() * (land.size * 0.5)); await _wait(2); ok(not b.pending_cmd("LAND").is_empty(), "touching a command adds it")
 	ok(made[1][1].win.chips.get_child_count() == b.stack.size() and b.stack.size() > 0, "the other desk shows the same transmission")
+	# a screen that is switched on while an aircraft is already selected has to show its commands too
+	var lv := SubViewport.new(); lv.size = Vector2i(1000, 1300); lv.disable_3d = true; tree.root.add_child(lv)
+	var late = load("res://ui/composer_desk.gd").new(); late.size = Vector2(1000, 1300); late.setup({"position": &"GND"}); lv.add_child(late); await tree.create_timer(0.3).timeout
+	ok(late.win.grid.get_child_count() == d.win.grid.get_child_count() and d.win.grid.get_child_count() > 3, "late screen shows the commands (%d, not %d)" % [late.win.grid.get_child_count(), d.win.grid.get_child_count()])
+	ok(late.win.chips.get_child_count() == b.stack.size(), "late screen shows the transmission"); lv.queue_free()
 	_click(made[0][0], d.win.send.get_global_transform() * (d.win.send.size * 0.5)); await _wait(2); ok(b.stack.is_empty(), "Transmit works on the desk screen")
 	for m in made: m[0].queue_free()
 	b.queue_free(); Game.select(null); await _wait()
+	ended += 1
 
 func _click(v: Viewport, p: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	_mouse(v, p); _mouse(v, p, button, true); _mouse(v, p, button, false)
@@ -187,6 +203,7 @@ func _radar() -> void:
 	v.queue_free(); comp.queue_free(); await _wait()
 
 # ------------------------------------------------------------------ surface
+	ended += 1
 func _surface() -> void:
 	var comp = load("res://ui/composer.gd").new(); comp.overlay_mode = &"always"; tree.root.add_child(comp); comp.Fake.force = true
 	var q: Array = await _panel("asde_gnd"); var v: SubViewport = q[0]; var s = q[1]; var mv = s.main_view
@@ -204,3 +221,4 @@ func _surface() -> void:
 	v.queue_free(); comp.queue_free(); await _wait()
 	for id in ["asde_twr", "radar_twr", "weather", "weather_app"]:
 		q = await _panel(id); ok(q[1] != null, id); q[0].queue_free(); await _wait(1)
+	ended += 1

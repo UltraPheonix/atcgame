@@ -1,0 +1,182 @@
+class_name TowerConsole
+extends RefCounted
+## The service console in the equipment room: a real command line over Building (and AirportField when it exists). Pure logic; the screen is
+## systems/console_screen.gd. run("restart radar b") answers with lines [{text, kind "head|ok|warn|bad|dim|plain"}]. Every command can also be
+## chosen by touch: suggest() offers the ones that make sense now, worst trouble first.
+
+const STATES := ["off", "starting", "running", "HANGS", "TOO HOT", "installing"]
+const HELP := [["status", "all computers at a glance"], ["server radar b", "everything about one computer"], ["restart radar b", "off and on again: clears a hang"], ["start / stop radar b", "one computer"],
+	["switch radar", "let the other computer of the pair do the work"], ["update radar b", "install new software, away for a minute"], ["power", "supply, battery, generator, load"], ["breakers", "every circuit"],
+	["breaker lift off", "one circuit on or off"], ["radio tower standby", "change a desk's radio set"], ["airport", "runways, landing aids, teams"], ["ping", "test the network"], ["log", "what happened, newest last"], ["clear", "empty the screen"]]
+const DESKS := {"delivery": &"DEL", "ground": &"GND", "tower": &"TWR", "approach": &"APP", "del": &"DEL", "gnd": &"GND", "twr": &"TWR", "app": &"APP"}
+
+var b: Building
+var field: AirportField = null
+var history: PackedStringArray = []
+
+func _init(building: Building, airport: AirportField = null) -> void: b = building; field = airport
+
+func _l(text: String, kind := "plain") -> Dictionary: return {"text": text, "kind": kind}
+static func _pad(s: String, n: int) -> String: return s.left(n).rpad(n)
+
+# ------------------------------------------------------------------ names people type
+## "radar b", "RADAR_B", "radar tracking b" and "ground radar" all work. "" when nothing fits.
+func find_server(words: String) -> String:
+	var w := words.strip_edges().to_lower().replace("_", " ")
+	if w == "": return ""
+	for id in Building.SERVERS:
+		if w == id.replace("_", " ") or w == String(Building.SERVERS[id][0]).to_lower(): return id
+	for id in Building.SERVERS:                       # a pair without a letter means the one that does the work
+		if w == Building.job_of(id) or w == String(Building.SERVERS[id][0]).to_lower().trim_suffix(" a").trim_suffix(" b"): return b.server_for(Building.job_of(id)) if b.server_for(Building.job_of(id)) != "" else id
+	return ""
+func find_circuit(words: String) -> String:
+	var w := words.strip_edges().to_lower()
+	if w == "": return ""
+	for c in Building.CIRCUITS:
+		if w == c or w == c.replace("_", " ") or w == String(Building.CIRCUITS[c][0]).to_lower(): return c
+	var hit := Building.CIRCUITS.keys().filter(func(c): return w in String(Building.CIRCUITS[c][0]).to_lower())
+	return hit[0] if hit.size() == 1 else ""
+
+# ------------------------------------------------------------------ running a line
+func run(text: String) -> Array:
+	var t := " ".join(text.strip_edges().to_lower().split(" ", false)); if t == "": return []
+	history.append(t)
+	var cmd := t.get_slice(" ", 0); var rest := t.substr(cmd.length()).strip_edges()
+	match cmd:
+		"help", "?": return [_l("Commands", "head")] + HELP.map(func(h): return _l(_pad(h[0], 24) + h[1]))
+		"status", "servers": return _status()
+		"server", "show": return _server(rest)
+		"restart", "reboot": return _change(rest, "restart")
+		"start", "stop": return _change(rest, cmd)
+		"switch": return _switch(rest)
+		"update": return _change(rest, "update")
+		"power": return _power()
+		"breakers": return _breakers()
+		"breaker": return _breaker(rest)
+		"radio": return _radio(rest)
+		"airport", "field": return _airport()
+		"ping": return _ping()
+		"log": return _log(int(rest) if rest.is_valid_int() else 14)
+		"clear": return [_l("", "clear")]
+		"coffee": return [_l("The coffee machine is upstairs. It is not on this network, for good reasons.", "dim")]
+	return [_l("\"%s\" is not a command here. Type help." % cmd, "bad")]
+
+func _status() -> Array:
+	var out := [_l(_pad("COMPUTER", 20) + _pad("STATE", 12) + _pad("LOAD", 7) + _pad("TEMP", 8) + "DOES", "head")]
+	for id in Building.SERVERS:
+		var i: Dictionary = b.info[id]; var st: int = b.servers[id].state; var job := Building.job_of(id); var leads: bool = b.server_for(job) == id
+		var does := ("working" if leads or Building.partner(id) == "" else "standby, copy %d %%" % roundi(i.sync * 100.0)) if st == Building.Srv.RUN else ""
+		var kind: String = "bad" if st in [Building.Srv.FAULT, Building.Srv.HOT] else "warn" if st != Building.Srv.RUN or i.release < i.newest else "plain"
+		out.append(_l(_pad(Building.SERVERS[id][0], 20) + _pad(STATES[st], 12) + _pad("%d %%" % roundi(i.load * 100.0), 7) + _pad("%d C" % roundi(i.temp), 8) + does + (", update waiting" if i.release < i.newest and st == Building.Srv.RUN else ""), kind))
+	return out
+func _server(w: String) -> Array:
+	var id := find_server(w)
+	if id == "": return [_l("Which computer? For example: server radar b", "bad")]
+	var i: Dictionary = b.info[id]; var st: int = b.servers[id].state; var o := Building.partner(id)
+	var out := [_l(Building.SERVERS[id][0], "head"), _l("State        " + STATES[st], "ok" if st == Building.Srv.RUN else "bad"), _l("Runs since   %s" % _span(i.up)), _l("Load         %s %d %%" % [_bar(i.load), roundi(i.load * 100.0)]),
+		_l("Temperature  %s %d C" % [_bar(inverse_lerp(20.0, 90.0, i.temp)), roundi(i.temp)], "warn" if i.temp > 70.0 else "plain"), _l("Software     release %d%s" % [i.release, "" if i.release >= i.newest else ", release %d is waiting" % i.newest], "plain" if i.release >= i.newest else "warn")]
+	if o != "": out.append(_l("Partner      %s, %s, copy %d %%" % [Building.SERVERS[o][0], STATES[b.servers[o].state], roundi(b.info[o].sync * 100.0)]))
+	var r := b.hang_risk(id); out.append(_l("Risk         %s" % ("low" if r < 0.15 else "raised" if r < 0.45 else "high: restart or update it when its partner is ready"), "plain" if r < 0.15 else "warn"))
+	return out
+func _change(w: String, what: String) -> Array:
+	var id := find_server(w)
+	if id == "": return [_l("Which computer? For example: %s radar b" % what, "bad")]
+	var n: String = Building.SERVERS[id][0]; var o := Building.partner(id); var alone: bool = o == "" or not b.running(o); var working: bool = b.server_for(Building.job_of(id)) == id
+	if what != "start" and working and alone and b.running(id) and not w.ends_with("!") and _asked != what + id:
+		_asked = what + id; return [_l("%s is the only one doing this job. Its screens will go dark. Enter the same line again to do it anyway." % n, "warn")]
+	_asked = ""
+	match what:
+		"restart":
+			if not b.live(Building.SERVERS[id][1]): return [_l("%s has no power. Check the breaker \"%s\"." % [n, Building.CIRCUITS[Building.SERVERS[id][1]][0]], "bad")]
+			b.restart_server(id); return [_l("%s restarts. Ready in about %d seconds." % [n, roundi(Building.SERVERS[id][2])], "ok")]
+		"start": b.set_server(id, true); return [_l("%s starts." % n, "ok")]
+		"stop": b.set_server(id, false); return [_l("%s is off." % n, "warn")]
+	if b.info[id].release >= b.info[id].newest: return [_l("%s already has the newest software." % n, "dim")]
+	if not b.update_server(id): return [_l("%s must be running first." % n, "bad")]
+	return [_l("Installing release %d on %s. Back in about %d seconds." % [b.info[id].newest, n, roundi(Building.SERVERS[id][2] * 3.5)], "ok")]
+var _asked := ""
+func _switch(w: String) -> Array:
+	var id := find_server(w)
+	if id == "": return [_l("Which job? For example: switch radar", "bad")]
+	var job := Building.job_of(id); var now := b.server_for(job); var o := Building.partner(id)
+	if o == "": return [_l("%s has no second computer." % Building.SERVERS[id][0], "bad")]
+	var to := b.switch_lead(job)
+	if to != "": return [_l("%s does the work now. No picture was lost." % Building.SERVERS[to][0], "ok")]
+	var other := Building.partner(now) if now != "" else o
+	return [_l("%s is not running." % Building.SERVERS[other][0] if not b.running(other) else "%s is still copying: %d %%. Try again in a moment." % [Building.SERVERS[other][0], roundi(b.info[other].sync * 100.0)], "warn")]
+
+func _power() -> Array:
+	var src := "outside line" if b.mains and not b.on_gen else "generator" if b.on_gen and b.gen_volts > 300.0 else "nothing"
+	var kw: float = b.load_kw.ESS + b.load_kw.UPS if b.on_gen else b.load_kw.MAIN; var top := Building.GEN_LIMIT if b.on_gen else Building.MAINS_LIMIT
+	var out := [_l("Power", "head"), _l("Supply       %s, %d V" % [src, roundi(b.gen_volts if b.on_gen else b.mains_volts)], "ok" if src == "outside line" else "warn" if src == "generator" else "bad"),
+		_l("Load         %s %.1f of %.0f kW" % [_bar(kw / top), kw, top]),
+		_l("Battery      %s %d minutes%s" % [_bar(b.ups_kwh / Building.UPS_KWH), roundi(b.ups_minutes()), ", in use" if b.on_battery() else ""], "warn" if b.on_battery() else "plain"),
+		_l("Generator    %s, fuel %d %%, key on %s" % [["stopped", "cranking", "warming up", "running", "cooling down", "FAILED TO START"][b.gen], roundi(b.fuel / Building.TANK_L * 100.0), b.gen_mode], "bad" if b.gen == Building.Gen.FAILED else "plain"), _l("Racks        %.0f C" % b.rack_temp, "bad" if b.rack_temp > 36.0 else "plain")]
+	return out
+func _breakers() -> Array:
+	var out := [_l("Breakers", "head")]
+	for bd in [["MAIN", "Everyday"], ["ESS", "Essential, on the generator"], ["UPS", "Computers, on the battery"]]:
+		out.append(_l(bd[1], "dim"))
+		for c in Building.CIRCUITS:
+			if Building.CIRCUITS[c][1] == bd[0]: out.append(_l("  " + _pad(Building.CIRCUITS[c][0], 28) + _pad(String(b.breakers[c]).to_upper(), 9) + ("" if b.live(c) else "no power"), "plain" if b.live(c) else "bad" if b.breakers[c] == "tripped" else "warn"))
+	return out
+func _breaker(w: String) -> Array:
+	var on := w.ends_with(" on"); var off := w.ends_with(" off")
+	if not on and not off: return [_l("For example: breaker lift off", "bad")]
+	var c := find_circuit(w.trim_suffix(" on").trim_suffix(" off"))
+	if c == "": return [_l("I do not know that circuit. Type breakers for the list.", "bad")]
+	if c in ["rack_a", "rack_b"] and off and _asked != c: _asked = c; return [_l("That switches off half of the computers. Enter the same line again to do it anyway.", "warn")]
+	_asked = ""; b.set_breaker(c, on); return [_l("%s: %s." % [Building.CIRCUITS[c][0], "on" if on else "off"], "ok" if on else "warn")]
+func _radio(w: String) -> Array:
+	var p := w.split(" ", false)
+	if p.size() == 2 and DESKS.has(p[0]) and p[1] in ["main", "standby"]:
+		b.set_radio(DESKS[p[0]], p[1].to_upper()); var r := b.radio(DESKS[p[0]]); return [_l("%s talks on the %s radio.%s" % [Airport.POSITION_NAMES[DESKS[p[0]]], p[1], "" if r.ok else " But: " + r.why], "ok" if r.ok else "bad")]
+	return [_l("Radios", "head")] + Airport.POSITIONS.map(func(x): var r: Dictionary = b.radio(x); return _l("%s %s %s" % [_pad(Airport.POSITION_NAMES[x], 20), _pad(String(b.radio_sel[x]).to_lower(), 9), "ready" if r.ok else r.why], "plain" if r.ok else "bad")) + [_l("To change one: radio tower standby", "dim")]
+func _airport() -> Array:
+	if field == null: return [_l("The airport's systems are not connected.", "dim")]
+	return [_l("Airport", "head")] + field.overview().map(func(o): return _l(_pad(o.name, 24) + o.text, {"good": "plain", "watch": "warn", "bad": "bad"}[o.state])) + field.jobs.map(func(j): return _l("%s %s, %s" % [_pad(j.name, 24), AirportField.JOBS[j.kind][0].to_lower(), {"queued": "waiting for its turn", "driving": "on the way", "asks": "waiting for the controller", "working": "%d %% done" % roundi(j.done * 100.0), "leaving": "leaving"}[j.state]], "dim"))
+func _ping() -> Array:
+	var ms := b.network_ms()
+	if ms == INF: return [_l("No answer. Both network computers are down: nothing reaches the screens.", "bad"), _l("Try: restart net a", "dim")]
+	return [_l("Tower desk        %.0f ms" % ms, "ok" if ms < 30.0 else "warn"), _l("Radar aerial      %.0f ms" % (ms + 9.0), "plain"), _l("Runway lights     %.0f ms" % (ms + 4.0), "plain")] + ([] if ms < 30.0 else [_l("Only one network computer carries everything.", "warn")])
+func _log(n: int) -> Array:
+	var l: Array = b.journal.map(func(j): return {"t": j.t, "text": j.text}) + ([] if field == null else field.journal.map(func(j): return {"t": j.t, "text": j.text}))
+	l.sort_custom(func(x, y): return x.t < y.t)
+	if l.is_empty(): return [_l("Nothing has happened. Enjoy it.", "dim")]
+	return l.slice(-n).map(func(j): return _l("%s  %s" % [_pad("%d:%02d" % [int(j.t) / 60, int(j.t) % 60], 6), j.text]))
+
+# ------------------------------------------------------------------ help for people who do not like typing
+## Up to five lines that make sense now, the most useful first.
+func suggest() -> PackedStringArray:
+	var out: PackedStringArray = []
+	for id in Building.SERVERS:
+		var n: String = id.replace("_", " ")
+		if b.servers[id].state == Building.Srv.FAULT: out.append("restart " + n)
+	for c in b.breakers:
+		if b.breakers[c] == "tripped": out.append("breaker %s on" % String(Building.CIRCUITS[c][0]).to_lower())
+	for x in Airport.POSITIONS:
+		if not b.radio(x).ok and b.radio_sel[x] == "MAIN" and b.live("radio_stby"): out.append("radio %s standby" % String(DESKS.find_key(x)))
+	var calm: bool = out.is_empty() and b.mains and not b.on_gen          # nobody installs software in the middle of trouble
+	for id in Building.SERVERS:
+		if calm and b.running(id) and b.info[id].release < b.info[id].newest and Building.partner(id) != "" and b.running(Building.partner(id)):
+			out.append(("switch %s" % Building.job_of(id)) if b.server_for(Building.job_of(id)) == id else "update " + id.replace("_", " "))
+	if not b.mains: out.append("power")
+	for d in ["status", "power", "log", "airport", "help"]:
+		if not out.has(d): out.append(d)
+	return out.slice(0, 5)
+func complete(start: String) -> String:
+	var opts := []
+	for h in HELP: opts.append(String(h[0]).get_slice(" ", 0))
+	for v in ["server", "restart", "start", "stop", "update"]:
+		for id in Building.SERVERS: opts.append(v + " " + id.replace("_", " "))
+	for id in ["net", "radar", "flight", "voice"]: opts.append("switch " + id)
+	for c in Building.CIRCUITS: for o in [" on", " off"]: opts.append("breaker " + String(Building.CIRCUITS[c][0]).to_lower() + o)
+	for o in opts:
+		if start != "" and o.begins_with(start.to_lower()) and o != start: return o
+	return ""
+
+static func _bar(v: float) -> String: var n := clampi(roundi(v * 12.0), 0, 12); return "[" + "|".repeat(n) + ".".repeat(12 - n) + "]"
+static func _span(s: float) -> String:
+	if s < 120.0: return "%d seconds" % int(s)
+	if s < 7200.0: return "%d minutes" % int(s / 60.0)
+	return "%d hours" % int(s / 3600.0) if s < 172800.0 else "%d days" % int(s / 86400.0)

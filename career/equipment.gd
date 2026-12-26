@@ -52,7 +52,7 @@ func update_price(kind: String) -> int:
 func update(kind: String) -> Dictionary:
 	if behind(kind) == 0: return _no("The newest software is already installed.")
 	var c := update_price(kind)
-	if not co.ledger.pay(c, "equipment", "Software update, %s" % String(D.NAMES[kind]).to_lower()): return _no("This costs %s and you have %s." % [Ledger.money(c), Ledger.money(co.s.cash)])
+	if not co.ledger.pay(c, "equipment", "Software update, %s" % Ledger.inside(D.NAMES[kind])): return _no(co.ledger.lack("This costs", c))
 	st(kind).software = latest(kind); co.challenge_fixed(kind); co.count("update"); co.touch("equipment")
 	return {"ok": true, "text": "%s now runs version %s." % [D.NAMES[kind], version_text(kind)]}
 
@@ -79,7 +79,7 @@ func buy(kind: String, m: int) -> Dictionary:
 	var b := blockers(kind, m)
 	if not b.is_empty(): return _no(b[0])
 	var c := price(kind, m)
-	if not co.ledger.pay(c, "equipment", D.M[kind][m].name): return _no("This costs %s and you have %s." % [Ledger.money(c), Ledger.money(co.s.cash)]).merged({"need": c, "loan": co.bank.offers(c)})
+	if not co.ledger.pay(c, "equipment", D.M[kind][m].name): return _no(co.ledger.lack("This costs", c)).merged({"need": c, "loan": co.bank.offers(c)})
 	install(kind, m); co.count("equipment")
 	return {"ok": true, "text": "%s: installed and ready for the next shift." % D.M[kind][m].name}
 
@@ -100,7 +100,7 @@ func service(kind: String) -> Dictionary:
 	if st(kind).model == 0: return _no("You do not own this.")
 	if st(kind).condition >= best_condition(kind) - 2.0: return _no("It does not need a service yet.")
 	var c := service_price(kind)
-	if not co.ledger.pay(c, "equipment", "Service, %s" % String(model(kind).name).to_lower()): return _no("This costs %s and you have %s." % [Ledger.money(c), Ledger.money(co.s.cash)])
+	if not co.ledger.pay(c, "equipment", "Service, %s" % Ledger.inside(model(kind).name)): return _no(co.ledger.lack("This costs", c))
 	st(kind).condition = best_condition(kind); st(kind).serviced_day = co.s.day
 	co.challenge_fixed(kind); co.count("service"); co.touch("equipment")
 	return {"ok": true, "text": "%s: serviced, condition %d%%." % [model(kind).name, roundi(st(kind).condition)]}
@@ -123,8 +123,8 @@ func sell(kind: String) -> Dictionary:
 	if x.is_empty(): return _no("This cannot be sold: you would have nothing left to work with.")
 	co.ledger.book(x.value, "sale", x.name)
 	var m: int = st(kind).model - 1
-	co.s.equipment[kind] = {"model": m, "condition": 70.0, "software": latest(kind) - 1, "bought_day": co.s.day - 40, "serviced_day": co.s.day - 10}
-	co.touch("equipment"); return {"ok": true, "text": "Sold for %s. You are back to the %s." % [Ledger.money(x.value), String(x.back_to).to_lower()], "value": x.value}
+	co.s.equipment[kind] = {"model": m, "condition": 70.0, "software": maxi(latest(kind) - 1, 0), "bought_day": co.s.day - 40, "serviced_day": co.s.day - 10}
+	co.touch("equipment"); return {"ok": true, "text": "Sold for %s. You are back to the %s." % [Ledger.money(x.value), Ledger.inside(x.back_to)], "value": x.value}
 
 func _no(t: String) -> Dictionary:
 	return {"ok": false, "text": t}
@@ -160,7 +160,7 @@ func make_fault(kind: String, d: Dictionary, at_s: float, rng: RandomNumberGener
 	var lasts := rng.randf_range(d.min, d.max)
 	if co.contracts.has_effect("maintenance"): lasts *= 0.5
 	if model(kind).get("backup", false): lasts = minf(lasts, 4.0)
-	return {"id": "%s.%s" % [kind, d.id], "kind": kind, "at_s": at_s, "lasts_s": roundf(lasts), "title": d.title, "text": d.text, "fallback": d.fallback, "effects": d.effects.duplicate()}
+	return {"id": "%s.%s" % [kind, d.id], "kind": kind, "at_s": at_s, "lasts_s": roundf(lasts), "title": d.title, "text": d.text, "fallback": d.fallback, "effects": d.effects.duplicate(), "parts": _parts(kind, d.effects), "mains_off_s": 0.0}
 
 ## Decides before the shift what will fail and when. forced: kinds that fail for certain.
 func roll_faults(rng: RandomNumberGenerator, ctx: Dictionary, forced := []) -> Array:
@@ -177,14 +177,29 @@ func roll_faults(rng: RandomNumberGenerator, ctx: Dictionary, forced := []) -> A
 	if out.size() > 2 and forced.is_empty(): out.resize(2)   # a bad day, not an impossible one
 	return out
 
+const MAINS_OFF := 300.0                 ## s until the electricity company is done
+## What a complete failure means for the machine in systems/building.gd: names for Building.break_part() and fix_part().
+const PARTS := {"radio": ["radio_ok", ["radio_main"]], "display": ["display_ok", ["radar_a", "radar_b"]], "surface": ["surface_ok", ["surface"]], "phones": ["recorder", ["record"]]}
+
+func _parts(kind: String, fx: Dictionary) -> Array:
+	if fx.get("wind_frozen", false): return ["wx"]
+	if not PARTS.has(kind) or fx.get(PARTS[kind][0], true): return []
+	return PARTS[kind][1].slice(0, 1) if model(kind).get("backup", false) else PARTS[kind][1].duplicate()
+
+## The tower's power and computers at this size of airport, for whoever sets up systems/building.gd. simple: the hut and the small tower have no switchboard or server racks.
+## generator none | manual (somebody starts it by hand) | auto; start_s without power; batteries carry the screens over the gap; spare_servers: rack B exists; worn: chance 0..1 that the generator refuses to start
+func machine() -> Dictionary:
+	var g: int = st("generator").model
+	return {"simple": co.s.stage < 3, "generator": ["none", "manual", "auto", "auto"][g], "start_s": roundf(power_gap() * 10.0) / 10.0, "batteries": g >= 3, "spare_servers": co.growth.has("radar_room"), "standby_radio": st("radio").model >= 3, "worn": snappedf(risk("generator"), 0.01) if g > 0 else 0.0}
+
 ## The mains fail. With a generator the gap is short, without one it lasts until the electricity company is done.
 func power_fault(at_s: float, tested: bool) -> Dictionary:
 	var gap := power_gap() * (0.5 if tested else 1.0)
 	var p: Dictionary = D.POWER_CUT
-	return {"id": "power.cut", "kind": "power", "at_s": at_s, "lasts_s": gap, "title": p.title, "text": p.text + (" The generator starts in %d seconds." % roundi(gap) if st("generator").model > 0 else " It will be back in about %d minutes." % maxi(1, roundi(gap / 60.0))), "fallback": p.fallback, "effects": p.effects.duplicate()}
+	return {"id": "power.cut", "kind": "power", "at_s": at_s, "lasts_s": gap, "title": p.title, "text": p.text + " " + ("It will be back in about %s." % Ledger.count(maxi(1, roundi(gap / 60.0)), "minute") if st("generator").model == 0 else ("The batteries carry everything until the generator runs." if gap < 1.0 else "The generator starts in %s." % Ledger.count(roundi(gap), "second"))), "fallback": p.fallback, "effects": p.effects.duplicate(), "parts": [], "mains_off_s": MAINS_OFF}
 
 func power_gap() -> float:
-	if st("generator").model == 0: return 300.0
+	if st("generator").model == 0: return MAINS_OFF
 	return model("generator").gap_s * (1.0 + maxf(0.0, 60.0 - st("generator").condition) / 20.0)
 
 # ------------------------------------------------------------------ what it means
@@ -200,7 +215,7 @@ func effects(faults := []) -> Dictionary:
 	if behind("display") >= 3: e.display_conflict_alert = false
 	var sur := model("surface"); w = _wornness("surface")
 	e.surface_ok = st("surface").model > 0; e.surface_update_s = snappedf(sur.get("update_s", 0.0) + 3.0 * w, 0.1); e.surface_labels = clampf(sur.get("labels", 0.0) - 0.45 * w - 0.05 * behind("surface"), 0.0, 1.0); e.surface_runway_warning = sur.get("runway_warning", false)
-	var li := model("lights"); w = _wornness("lights")
+	var li := model("lights"); w = 0.0 if co.calendar.prepared("lamps") else _wornness("lights")
 	e.lights_ok = st("lights").model > 0; e.lights_out = snappedf(0.4 * w, 0.01); e.lights_max = maxi(li.get("levels", 0) - int(w > 0.4) - int(w > 0.75), 0)
 	e.papi = li.get("papi", false); e.approach_lights = li.get("approach", false); e.stopbars = li.get("stopbars", false)
 	var il := model("ils")
@@ -228,17 +243,17 @@ func _wornness(kind: String) -> float: ## 0 like new .. 1 falling apart; nothing
 func symptoms(kind: String) -> Array:
 	var out := []; var w := _wornness(kind); var e := effects()
 	if st(kind).model == 0: return out
-	if behind(kind) > 0: out.append("%d software update%s behind" % [behind(kind), "" if behind(kind) == 1 else "s"])
+	if behind(kind) > 0: out.append("%s behind" % Ledger.count(behind(kind), "software update"))
 	if w <= 0.02: return out
 	match kind:
 		"radio": out.append("More crackle; about %d of 100 calls are not understood" % roundi(e.radio_dropout * 100.0) if e.radio_dropout > 0.005 else "More crackle than there should be")
 		"display": out.append("A new position only every %.0f seconds" % e.display_update_s)
 		"surface": out.append("%d of 10 aircraft show a callsign" % roundi(e.surface_labels * 10.0))
-		"lights": out.append("%d of 100 lamps are dark" % roundi(e.lights_out * 100.0))
+		"lights" when e.lights_out > 0.005: out.append("%d of 100 lamps are dark" % roundi(e.lights_out * 100.0))
 		"ils": out.append("The landing signal wanders: more aircraft go around")
 		"weather": out.append("The wind reading is up to %d degrees off" % int(e.wind_error_deg))
 		"phones": out.append("Reaching the fire service takes %d seconds" % int(e.emergency_call_s))
-		"generator": out.append("Takes %d seconds to start" % roundi(power_gap()))
+		"generator": out.append("Takes %s to start" % Ledger.count(maxi(1, roundi(power_gap())), "second"))
 	return out
 
 ## Everything for the equipment page.

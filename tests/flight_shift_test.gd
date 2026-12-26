@@ -1,6 +1,6 @@
 extends RefCounted
 ## Whole shifts with every position worked by the AI controllers and the real traffic, weather and radio modules (whatever of them exists).
-## args: --shift_minutes=40 --shift_only=0
+## args: --shift_minutes=40 --shift_only=0 --shift_events=1 --shift_watch=CALLSIGN,CALLSIGN (prints what those aircraft on the ground wait for)
 const Kit := preload("res://tests/flight_kit_test.gd")
 const P := Aircraft.Phase
 
@@ -32,13 +32,19 @@ func shift(c: Dictionary, minutes: float) -> Array:
 		var s := "%s: %s" % [cm.t, why]; unable[s] = unable.get(s, 0) + 1
 		if _arg("shift_trace", "") == "1": print("   %5.0f %s refuses %s: %s (%s %s)" % [Sim.time, a.callsign, cm, why, a.phase_name(), a.pos.round()])
 	var on_alert := func(al):
-		if al.level != "alert": return
+		if al.level != "alert" and al.kind != "low altitude": return
 		var d := []
-		for a in al.ac: d.append("%s %s %s %d ft (goal %d) %d kt trk %d at (%.1f, %.1f) nm" % [a.callsign, a.phase_name(), a.controller, a.alt(), a.asg_alt, a.ias, a.track, a.pos.x / 1852.0, -a.pos.z / 1852.0])
+		for a in al.ac: d.append("%s %s %s %d ft (goal %d) %d kt trk %d at (%.1f, %.1f) nm" % [a.callsign, a.phase_name(), a.controller, a.alt(), a.asg_alt, a.ias, a.track, a.pos.x / 1852.0, -a.pos.z / 1852.0] + " lat %d hdg %d fix %s app %s mva %d" % [Sim.state_of(a).lat, a.asg_heading, a.direct_fix, a.approach_runway, Sim.nav.min_altitude(a.pos)])
 		print("    alert %5.0f s %s: " % [Sim.time, al.kind], d)
 	Bus.alert_raised.connect(on_alert)
 	Bus.phase_changed.connect(on_phase); Bus.command_rejected.connect(on_no)
+	var watch := _arg("shift_watch", "").split(",", false)
 	while Sim.time < minutes * 60.0:
+		if not watch.is_empty() and int(Sim.time * 10) % 200 == 0:
+			for a: Aircraft in Sim.aircraft:
+				if not a.callsign in watch or not a.on_ground or a.phase in [P.PARKED, P.ARRIVED]: continue
+				var q = Sim.state_of(a)
+				print("   %5.0f %s %s (%.0f %.0f) h%.0f %.1f kt %s lim %s %.0f, %s %.0f by %s, pull %.0f via %s" % [Sim.time, a.callsign, a.phase_name(), a.pos.x, a.pos.z, a.heading, a.gs, a.request, q.limit_kind, q.limit - q.s, q.block_why, q.block_s - q.s, Sim.by_id(q.block_by).callsign if Sim.by_id(q.block_by) else "-", q.pull_to, Airport.route_names(a.taxi_nodes)])
 		k.step(); pk = maxi(pk, Sim.aircraft.size())
 		if Sim.crashed: break
 		if int(Sim.time * 10) % 20 == 0:

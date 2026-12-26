@@ -31,6 +31,7 @@ var _clock: Array[Label3D] = []
 var _hands: Array[Node3D] = []
 var _door: Node3D
 var _door_body: AnimatableBody3D
+var _door_shape: CollisionShape3D
 var _door_a := 0.0
 var _door_idle := 0.0
 var _flash := 0.0
@@ -95,7 +96,7 @@ func light_at(local: Vector3) -> Vector3:
 	for i in _floor_v.size():
 		var d := _floor_v[i].distance_squared_to(Vector3(local.x, Airport.CAB_FLOOR_Y if local.y > Airport.CAB_FLOOR_Y - 0.5 else Airport.RADAR_FLOOR_Y, local.z))
 		if d < best and _floor_c[i].r + _floor_c[i].g > 0.02: best = d; c = _floor_c[i]
-	return Vector3(c.r * c.r, c.g * c.g, c.b * c.b) * 1.5
+	return Vector3(pow(c.r, 1.5), c.g * c.g, c.b * c.b) * 1.5 + Vector3(0.05, 0.03, 0.01)
 
 # ------------------------------------------------------------------ building
 func _load_model() -> void:
@@ -103,6 +104,7 @@ func _load_model() -> void:
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var bits: PackedStringArray = String(mi.name).split("__"); if bits.size() < 2: continue
 		var grp := bits[0]; var mat := bits[1]
+		if mat == "cove": mat = "downlight"; mi.name = grp + "__downlight_cove"   # the light strip shines with the ceiling lights
 		mi.owner = null; mi.get_parent().remove_child(mi); mi.transform = Transform3D.IDENTITY
 		if grp == "glass": _glass(mi, mat); continue
 		var outside := grp == "ext" or grp in ["dyn_radar", "dyn_beacon", "dyn_anemo", "dyn_vane"]
@@ -156,6 +158,10 @@ func _make_colliders() -> void:
 	for b in TowerLayout.BOXES:
 		var cs := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = Vector3(b[1][0], b[1][1], b[1][2]); cs.shape = s; cs.transform = xf(b[2])
 		(glass if b[0] == "glass" else solid).add_child(cs)
+	for h in TowerLayout.HULLS:
+		var cs := CollisionShape3D.new(); var s := ConvexPolygonShape3D.new(); var pts := PackedVector3Array()
+		for q in h: pts.append(Vector3(q[0], q[1], q[2]))
+		s.points = pts; cs.shape = s; solid.add_child(cs)
 
 func _spot(n: String) -> Transform3D:
 	return xf(TowerLayout.SPOTS[n][0])
@@ -176,7 +182,7 @@ func _make_things() -> void:
 	# door to the catwalk
 	var d := _spot("door"); _door = Node3D.new(); _door.transform = d; add_child(_door); _door.add_child(parts.door); _lit(parts.door, Vector3(0.35, 0.10, 0.03))
 	_door_body = AnimatableBody3D.new(); _door_body.collision_layer = 1; _door_body.collision_mask = 0; _door_body.sync_to_physics = false; parts.door.add_child(_door_body)
-	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(0.99, 2.08, 0.06); cs.shape = bx; cs.position = Vector3(-0.495, 1.04, 0); _door_body.add_child(cs)
+	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(0.99, 2.08, 0.06); cs.shape = bx; cs.position = Vector3(-0.495, 1.04, 0); _door_body.add_child(cs); _door_shape = cs
 	var di := _thing("Open the catwalk door", Transform3D.IDENTITY, Vector3(1.0, 2.08, 0.16), func(_p): open_door(not door_open), Vector3(-0.5, 1.04, 0), parts.door); di.set_meta("door", true)
 	# coffee
 	_thing("Pour a coffee", _spot("coffee"), Vector3(0.30, 0.40, 0.30), func(p): if p.has_method("drink_coffee"): p.drink_coffee())
@@ -195,6 +201,7 @@ func _make_things() -> void:
 	_thing("Room lights", _spot("dimmer"), Vector3(0.14, 0.14, 0.08), func(_p): _next_room("cab"))
 	_thing("Room lights", _spot("dimmer_radar"), Vector3(0.14, 0.14, 0.08), func(_p): _next_room("radar"))
 	for p in TowerLayout.LAMPS: _thing("Desk lamps", Transform3D(Basis(), Vector3(p[0], p[1] - 0.02, p[2])), Vector3(0.12, 0.10, 0.16), func(_p): _next_lamp())
+	for p in TowerLayout.SHADES: _thing("Lamps", Transform3D(Basis(), Vector3(p[0], p[1], p[2])), Vector3(0.36, 0.34, 0.36), func(_p): _next_lamp())
 	# roller shades with a bead chain at the right of each window
 	var bm := ShaderMaterial.new(); bm.shader = preload("res://tower/blind.gdshader")
 	for i in 8:
@@ -258,16 +265,14 @@ func _update_light(force := false) -> void:
 	if Sim.wx: cover = Sim.wx.cover; vis = Sim.wx.vis_sm
 	var n := _night_from_hour(hour)
 	if Game.world and Game.world.get("night") != null: n = Game.world.night
+	if Game.world and Game.world.get("hour") != null: hour = Game.world.hour # the menu has its own time of day
 	night = n
 	var day := 1.0 - n
 	var dusk := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0)
-	var sky := Color(0.62, 0.74, 0.92).lerp(Color(0.74, 0.77, 0.80), cover * 0.85)
-	sky = sky.lerp(Color(0.95, 0.62, 0.46), dusk * (1.0 - cover * 0.7) * 0.65)
-	var e := lerpf(1.0, 0.62, cover) * pow(day, 1.6) * lerpf(0.8, 1.0, clampf(vis / 6.0, 0.0, 1.0))
-	var sky_l := Vector3(sky.r, sky.g, sky.b) * e * 1.15 + Vector3(0.010, 0.014, 0.024)
+	var sky_l := _daylight(n, cover, vis)
 	var rc: float = room_level.cab; var rr: float = room_level.radar
-	if rc < 0.0: rc = lerpf(0.10, 0.045, n) + 0.10 * dusk + 0.12 * cover * day
-	if rr < 0.0: rr = 0.34
+	if rc < 0.0: rc = lerpf(0.30, 0.05, n) + 0.10 * dusk + 0.20 * cover * day
+	if rr < 0.0: rr = 0.75
 	var lamp := Vector3(1.0, 0.70, 0.42); var lv := smoothstep(0.35, 0.8, n) * 0.55 + 0.03
 	match lamp_mode:
 		"off": lv = 0.0
@@ -277,7 +282,7 @@ func _update_light(force := false) -> void:
 	mats.set_in("sky_l", sky_l); mats.set_in("lamp_l", lamp * lv * 1.6)
 	mats.set_glow("lamp_glow", lamp * lv * 5.0)
 	# both rooms share materials, so their ceiling lights are mixed by height in the shader
-	mats.set_in("room_l", room * rc); mats.set_in("room_l2", room * rr)
+	mats.set_in("room_l", room * rc); mats.set_in("room_l2", Vector3(0.80, 0.90, 1.0) * rr)
 	mats.set_glow("downlight", room * (0.25 + rc * 5.0))
 	mats.set_glow("slit", Vector3(0.9, 0.72, 0.45) * n * 0.55); mats.set_glow("obstruction", Vector3(3.0, 0.12, 0.06) * maxf(n, 0.12)); mats.set_glow("beacon_white", Vector3(6, 5.8, 5.2) * n); mats.set_glow("beacon_green", Vector3(0.8, 6.0, 2.2) * n)
 	for k in mats.clear: mats.clear[k].set_shader_parameter("light", sky_l * 0.5 + room * rc * 0.4)
@@ -299,6 +304,15 @@ func _update_light(force := false) -> void:
 		_light_key = key
 		for p in _probes: p.max_distance = 400.0 + randf() # any change makes a once-only probe draw again
 
+## Light that comes in through the windows. With world/ loaded it follows the real colour of the horizon; the eye gets used to dim light, so the room fades more slowly than the sky.
+func _daylight(n: float, cover: float, vis: float) -> Vector3:
+	var st: Variant = Game.world.get("state") if Game.world else null
+	if st is Dictionary and st.has("haze") and st.has("deck"):
+		var c: Vector3 = st.haze * 0.8 + st.deck * 0.25 + st.get("sun_col", Vector3.ZERO) * 0.10; var l := maxf(c.dot(Vector3(0.2126, 0.7152, 0.0722)), 0.0005)
+		return (c / l).lerp(Vector3(1.03, 1.0, 0.95), 0.35) * minf(1.45 * pow(l / 0.95, 0.72), 1.9)
+	var dusk := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0); var sky := Color(0.86, 0.92, 0.98).lerp(Color(0.84, 0.87, 0.90), cover * 0.85).lerp(Color(0.95, 0.62, 0.46), dusk * (1.0 - cover * 0.7) * 0.65)
+	return Vector3(sky.r, sky.g, sky.b) * lerpf(1.0, 0.62, cover) * pow(1.0 - n, 1.1) * lerpf(0.8, 1.0, clampf(vis / 6.0, 0.0, 1.0)) * 1.45 + Vector3(0.03, 0.04, 0.06)
+
 static func _night_from_hour(h: float) -> float:
 	return clampf(maxf(smoothstep(19.3, 21.4, h), 1.0 - smoothstep(4.6, 6.4, h)), 0.0, 1.0)
 
@@ -316,11 +330,14 @@ func _process(delta: float) -> void:
 	var vane_goal: float = deg_to_rad(180.0 - (Sim.wx.wind_dir if Sim.wx else 270.0)) + sin(_spin * 0.7) * 0.08 + sin(_spin * 1.9) * 0.04
 	parts.vane.rotation.y = lerp_angle(parts.vane.rotation.y, vane_goal + PI, delta * 1.5)
 	# door with a closer: shuts by itself when nobody stands in it
+	var pl := Game.player as Node3D; var pp := to_local(pl.global_position) if pl and pl.is_inside_tree() else Vector3(0, 0, 99)
+	if not door_open and _door_a > 0.05 and absf(pp.x) < 0.8 and absf(pp.z - 7.35) < 0.62 and pp.y > 48.0: door_open = true; _door_idle = 0.0 # somebody stands in the way
 	var goal := 1.0 if door_open else 0.0
 	if absf(goal - _door_a) > 0.001:
 		_door_a = move_toward(_door_a, goal, delta * (1.5 if door_open else 1.0)); parts.door.rotation.y = -smoothstep(0.0, 1.0, _door_a) * 1.75
+		_door_shape.disabled = _door_a > 0.12 # an open leaf must never trap anybody against the railing
 	if door_open:
-		var pl := Game.player as Node3D; var near := pl != null and Vector2(pl.global_position.x - _door.global_position.x + 0.5, pl.global_position.z - _door.global_position.z).length() < 1.7
+		var near := Vector2(pp.x, pp.z - 7.35).length() < 1.7 and pp.y > 48.0
 		_door_idle = 0.0 if near else _door_idle + delta
 		if _door_idle > 5.0: open_door(false)
 	for b in blinds:

@@ -31,7 +31,23 @@ func run() -> Array:
 	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; main.add_child(cam)
 	for i in int(a.get("wait", "40")): await tree.process_frame
 	var bad := []
-	for n in a.get("shots", "spawn").split(","):
+	for n in a.get("player", "").split(",", false): # what the player sees: bino, gun, mug, phone, focus-<panel>, view
+		var p := Game.player; if p == null: bad.append("no player"); break
+		p.unfocus(); p.set_binoculars(false); p.put_light_gun(); p.go_to_position(&"TWR"); await tree.create_timer(1.6).timeout
+		p.yaw = -0.12; p.pitch = -0.03
+		match n.get_slice("-", 0):
+			"bino": p.zoom = 9.0; p.set_binoculars(true); p.bino_readout = true
+			"gun": p.take_light_gun(); p.gun_signal = 2; p.shining = true
+			"mug": p.drink_coffee(); await tree.create_timer(1.9).timeout
+			"phone": p.crash_phone(); await tree.create_timer(0.6).timeout
+			"focus": p.focus_panel(n.get_slice("-", 1))
+		await tree.create_timer(1.1).timeout
+		if n == "gun": p.shining = true
+		p.camera.make_current(); RenderingServer.render_loop_enabled = true
+		for i in 4: await tree.process_frame
+		await RenderingServer.frame_post_draw
+		tree.root.get_texture().get_image().save_png("%s/p_%s.png" % [a.get("out", "user://"), n]); print("SHOT player ", n); RenderingServer.render_loop_enabled = false
+	for n in a.get("shots", "" if a.has("player") else "spawn").split(",", false):
 		if n.contains(":"):
 			var q: PackedStringArray = n.split(":"); cam.fov = 72.0
 			if q[0] == "focus": cam.fov = 60.0; cam.global_transform = Game.tower.panels[q[1]].focus_transform(60.0, 16.0 / 9.0)

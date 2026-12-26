@@ -96,7 +96,7 @@ func _on_selection(same: bool) -> void:
 	if ac == null: _shown_id = -1; _close(); return
 	var was := panel.visible and _shown_id >= 0; var other: bool = ac.id != _shown_id; _shown_id = ac.id
 	_on_editing(false)
-	if brain.descs.is_empty(): _build_grid()
+	if brain.descs.is_empty() or grid.get_child_count() == 0: _build_grid()
 	_rebuild_chips(); _show_hint(); head.queue_redraw(); foot.queue_redraw()
 	if not was: _open()
 	elif other and not same:

@@ -9,7 +9,7 @@ const PRESETS := {
 	"Day": {"rwy": 0, "als": 0, "papi": 4, "twy": 0, "rabbit": false, "stopbars": true, "apron": false, "beacon": false},
 	"Dusk": {"rwy": 3, "als": 3, "papi": 4, "twy": 2, "rabbit": true, "stopbars": true, "apron": true, "beacon": true},
 	"Night": {"rwy": 3, "als": 3, "papi": 3, "twy": 2, "rabbit": true, "stopbars": true, "apron": true, "beacon": true},
-	"Low vis": {"rwy": 5, "als": 5, "papi": 5, "twy": 4, "rabbit": true, "stopbars": true, "apron": true, "beacon": true}}
+	"Low vis": {"rwy": 5, "als": 5, "papi": 4, "twy": 4, "rabbit": true, "stopbars": true, "apron": true, "beacon": true}}
 
 var _knobs := {}                 ## "rwy:09L/27R" -> Knob, "twy" -> Knob
 var _rock := {}                  ## key -> Rocker
@@ -39,7 +39,7 @@ func build() -> void:
 	Bus.lighting_changed.connect(func(_l): tick(0.0))
 
 func _knob(key: String, pair: String, caption: String, p: Vector2) -> void:
-	var k := PanelCommon.Knob.new(caption, Vector2(122, 184)); k.position = p; k.accent = Color("ffd98a") if key != "twy" else UiKit.GOOD
+	var k := PanelCommon.Knob.new(caption, Vector2(122, 184)); k.position = p; k.words = ["Off", "Very low", "Low", "Medium", "High", "Full"]; k.accent = Color("ffd98a") if key != "twy" else UiKit.GOOD
 	k.changed.connect(func(v): _turn(key, pair, v)); add_child(k); _knobs[key + ":" + pair] = k
 
 # ------------------------------------------------------------------ levels
@@ -93,8 +93,8 @@ static func matches(s: Dictionary) -> bool:
 ## What is wrong with the current setting, "" when it is fine.
 func complaint() -> String:
 	var s := suggested()
-	for q in [["09L/27R", "Runway 09L/27R lights"], ["09R/27L", "Runway 09R/27L lights"], ["als", "Approach lights"], ["twy", "Taxiway lights"], ["beacon", "Beacon"]]:
-		if not PanelCommon.powered(q[0]): return "%s: no power. Check the breakers in the equipment room" % q[1]
+	for q in [["09L/27R", "Runway 09L/27R"], ["09R/27L", "Runway 09R/27L"], ["als", "Approach lights"], ["twy", "Taxiway lights"], ["beacon", "Beacon"]]:
+		if not PanelCommon.powered(q[0]): return "%s: no power, check the breakers" % q[1]
 	for p in PAIR_ORDER:
 		var used := StripLogic.active_end(p); var on: bool = used in Sim.rwy_config.arr or used in Sim.rwy_config.dep
 		if not on: continue
@@ -144,26 +144,26 @@ static func _glow(lv: int) -> float: return [0.0, 0.25, 0.4, 0.6, 0.8, 1.0][clam
 
 func _dot(p: Vector2, c: Color, k: float, r := 1.6) -> void:
 	if k <= 0.0: return
-	if k > 0.35: _lights.draw_circle(p, r * (1.6 + k * 1.5), Color(c, 0.10 + 0.14 * k))
+	_lights.draw_circle(p, r * (1.8 + k * 2.2), Color(c, 0.12 + 0.14 * k), true, -1.0, true)
 	_lights.draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), Color(c, 0.35 + 0.65 * k))
 
 func _draw_lights() -> void:
 	var t := Time.get_ticks_msec() / 1000.0; var warm := Color("fff0cf"); var green := Color("46e08a"); var red := Color("ff4a3c"); var amber := Color("ffc04a"); var g := _glow(burning("twy"))
 	if Game.lighting.get("apron", true) and (PanelCommon.night() > 0.25 or Sim.wx.vis_sm < 1.5 or not Game.lighting.get("auto", true)):
-		for i in 13: _lights.draw_circle(at(-1200 + i * 200, 20), 17.0, Color(1.0, 0.86, 0.6, 0.11))
+		for i in 13: for q in [16.0, 11.0, 6.0]: _lights.draw_circle(at(-1200 + i * 200, 20), q, Color(1.0, 0.86, 0.6, 0.07), true, -1.0, true)
 	if g > 0.0: # taxiway centreline lights
 		for k in Airport.edges:
 			var e: Dictionary = Airport.edges[k]
 			if e.a > e.b or e.kind == "stand" or e.kind == "runway": continue
 			var a := _p(e.a); var b := _p(e.b); var n := maxi(1, int(a.distance_to(b) / 9.0))
-			for i in n: _lights.draw_rect(Rect2(a.lerp(b, (i + 0.5) / n) - Vector2(1, 1), Vector2(2, 2)), Color(green, 0.25 + 0.6 * g))
+			for i in n: _lights.draw_rect(Rect2(a.lerp(b, (i + 0.5) / n) - Vector2(1.2, 1.2), Vector2(2.4, 2.4)), Color(green, 0.4 + 0.6 * g))
 	for p in PAIR_ORDER:
 		var q: Dictionary = Airport.PAIRS[p]; var e := _glow(burning("rwy", p)); var act := StripLogic.active_end(p); var west := act.begins_with("27")
 		if e > 0.0:
 			var x: float = q.x0
 			while x <= q.x1 + 1.0:
 				var late: bool = (x - q.x0 < 600.0) if west else (q.x1 - x < 600.0) # the last 600 m burn yellow
-				for s in [-8.0, 8.0]: _dot(at(x, q.z) + Vector2(0, s), amber if late else warm, e, 1.4)
+				for s in [-8.0, 8.0]: _dot(at(x, q.z) + Vector2(0, s), amber if late else warm, e, 1.6)
 				x += 60.0
 			for s in [-5.0, -1.5, 2.0, 5.5]: _dot(at(q.x1 if west else q.x0, q.z) + Vector2(3 if west else -3, s), green, e, 1.5); _dot(at(q.x0 if west else q.x1, q.z) + Vector2(-3 if west else 3, s), red, e, 1.5)
 		var als := _glow(burning("als", p)); var thr: float = q.x1 if west else q.x0; var sg := 1.0 if west else -1.0
@@ -207,4 +207,4 @@ func paint() -> void:
 	for q in [["Edge", s.rwy], ["Approach", s.als], ["PAPI", s.papi], ["Taxiways", s.twy]]:
 		var ix: int = ["Edge", "Approach", "PAPI", "Taxiways"].find(q[0]); var p := Vector2(d.position.x + 16 + (ix % 2) * 212, y + (ix / 2) * 36)
 		UiKit.label(self, Rect2(p, Vector2(120, 34)), q[0], 22, UiKit.DIM); UiKit.label(self, Rect2(p + Vector2(120, 0), Vector2(60, 34)), str(q[1]) if q[1] > 0 else "off", 24, UiKit.TEXT, UiKit.LEFT, true)
-	para(Vector2(d.position.x + 16, y + 80), 416, bad if bad != "" else "Suits the conditions" if not auto else "Set automatically", 21, UiKit.WARN if bad != "" else UiKit.GOOD, 1.25, 2)
+	UiKit.label(self, Rect2(d.position.x + 16, y + 78, 420, 34), bad if bad != "" else "Suits the conditions" if not auto else "Set automatically", 21, UiKit.WARN if bad != "" else UiKit.GOOD)

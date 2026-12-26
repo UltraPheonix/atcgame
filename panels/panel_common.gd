@@ -93,15 +93,24 @@ static func briefing(pos: StringName) -> PackedStringArray:
 		&"TWR":
 			for p in Airport.PAIRS: out.append("%s: %s." % [StripLogic.active_end(p), StripLogic.runway_state(p).text.to_lower() if StripLogic.runway_state(p).level == 0 else StripLogic.runway_state(p).text])
 		&"APP":
-			var fin := l.filter(func(a): return a.approach_runway != "" and a.is_arrival).size()
-			if not l.is_empty(): out.append("%d on final, %d still being vectored." % [fin, l.filter(func(a): return a.is_arrival).size() - fin])
+			var fin := l.filter(func(a): return a.approach_runway != "" and a.is_arrival); fin.sort_custom(func(a, b): return final_nm(a) < final_nm(b))
+			var vec := l.filter(func(a): return a.is_arrival and a.approach_runway == ""); vec.sort_custom(func(a, b): return Units.dist_h(a.pos, Vector3.ZERO) < Units.dist_h(b.pos, Vector3.ZERO))
+			if not fin.is_empty(): out.append("%d on final, %s leads at %d miles." % [fin.size(), fin[0].callsign, roundi(final_nm(fin[0]))])
+			if not vec.is_empty(): out.append("%d being vectored. Nearest is %s, %d miles out at %s feet." % [vec.size(), vec[0].callsign, roundi(Units.dist_h(vec[0].pos, Vector3.ZERO) / Units.M_PER_NM), thousands(int(snappedf(vec[0].alt(), 100.0)))])
 	for p in Airport.PAIRS:
 		if closed_reason(p) != "" and pos in [&"TWR", &"APP", &"GND"]: out.append("Runway %s is closed, %s." % [p, closed_reason(p)])
+	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 80), -1):
+		if Radio.log[i].pos == pos and Radio.log[i].from == "ATC": out.append("Last said: \"%s\"" % Radio.log[i].text); break
 	return out
 
 ## Gives the buttons of a row equal widths that always fit into `w`.
 static func even(row: HBoxContainer, w: float, h: float) -> void:
 	for c in row.get_children(): c.custom_minimum_size.x = 0.0; c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.size = Vector2(w, h)
+
+## Like even(), but each button is as wide as its own word needs, the rest shared out.
+static func snug(row: HBoxContainer, fs: int, w: float, h: float) -> void:
+	for c in row.get_children(): c.custom_minimum_size.x = UiKit.width(c.text, fs) + 18.0; c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.size = Vector2(w, h)
 
 ## A round indicator lamp with a soft glow when lit.
@@ -120,7 +129,7 @@ static func meter(ci: CanvasItem, r: Rect2, v: float, col := Color.TRANSPARENT) 
 	if v > 0.01: UiKit.box(ci, Rect2(r.position + Vector2(2, 2), Vector2(maxf((r.size.x - 4) * v, 3.0), r.size.y - 4)), col, 2)
 
 static func load_color(v: float) -> Color:
-	return UiKit.GOOD if v < 0.5 else (UiKit.WARN if v < 0.8 else UiKit.ALERT)
+	return UiKit.GOOD if v < 0.45 else (UiKit.WARN if v < 0.75 else UiKit.ALERT)
 
 ## Lines of wrapped text. Returns the y below the last line.
 func para(p: Vector2, w: float, s: String, fs := 20, col := UiKit.TEXT, lh := 1.35, max_lines := 99) -> float:
@@ -143,7 +152,7 @@ static func help() -> String:
 
 ## Clock time (hh:mm) at a moment of the shift.
 static func clock_at(t: float) -> String:
-	return UiKit.clock(Sim.hour + (t - Sim.time) / 3600.0)
+	return UiKit.clock(Sim.hour + (t - Sim.time + 0.05) / 3600.0)
 
 static func waited(ac: Aircraft) -> float:
 	return maxf(0.0, Sim.time - ac.request_time) if ac.request != &"" else 0.0
@@ -254,6 +263,7 @@ class Knob extends Control:
 		set(v):
 			if suggest != v: suggest = v; queue_redraw()
 	var accent := UiKit.ACCENT
+	var words: Array = []    ## a word for each step, written below the knob
 	var _ang := 0.0; var _drag_y := 0.0; var _drag_v := 0; var _down := false; var _moved := false; var _hot := false
 	func _init(c := "", size_px := Vector2(150, 176)) -> void:
 		caption = c; custom_minimum_size = size_px; size = size_px; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -261,7 +271,7 @@ class Knob extends Control:
 		_ang = _a(value); mouse_entered.connect(func(): _hot = true; queue_redraw()); mouse_exited.connect(func(): _hot = false; queue_redraw())
 	func _a(v: float) -> float: # degrees, 0 = up
 		return lerpf(-130.0, 130.0, v / steps)
-	func _c() -> Vector2: return Vector2(size.x * 0.5, 34.0 + _r() * 1.35)
+	func _c() -> Vector2: return Vector2(size.x * 0.5, 40.0 + _r() * 1.62)
 	func _r() -> float: return minf(size.x * 0.27, (size.y - 40.0) * 0.36)
 	func _process(d: float) -> void:
 		var t := _a(value)
@@ -306,6 +316,7 @@ class Knob extends Control:
 			var d := Vector2(0, -1).rotated(deg_to_rad(k * 20.0 + _ang)); draw_line(c + d * r * 0.84, c + d * r * 0.97, Color(0, 0, 0, 0.35), 2.0, true)
 		var p := Vector2(0, -1).rotated(deg_to_rad(_ang))
 		draw_line(c + p * r * 0.2, c + p * r * 0.92, accent if value > 0 and enabled else UiKit.DIM, 5.0, true)
+		if value < words.size(): UiKit.label(self, Rect2(0, size.y - 30, size.x, 28), words[value], 20, UiKit.TEXT if enabled and value > 0 else UiKit.DIM, UiKit.CENTER)
 
 ## A labelled rocker switch with a lamp.
 class Rocker extends BaseButton:

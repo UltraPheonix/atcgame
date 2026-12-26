@@ -108,11 +108,13 @@ func paint() -> void:
 	UiKit.label(self, Rect2(LETTER.position + Vector2(0, 14), Vector2(LETTER.size.x, 150)), l, 158, UiKit.TEXT if not stale else UiKit.WARN, UiKit.CENTER, true)
 	UiKit.label(self, Rect2(LETTER.position + Vector2(0, 172), Vector2(LETTER.size.x, 38)), word(l), 28, UiKit.TEXT, UiKit.CENTER)
 	var c := LETTER.position + Vector2(28, 240); PanelCommon.lamp(self, c, 8.0, UiKit.WARN if stale else UiKit.GOOD, not stale or UiKit.blink(1.0))
-	UiKit.label(self, Rect2(c + Vector2(20, -17), Vector2(210, 34)), "%s %s" % ["Out of date," if stale else "On the air,", PanelCommon.clock_at(Sim.atis.get("time", 0.0))], 21, UiKit.WARN if stale else UiKit.DIM)
+	UiKit.label(self, Rect2(c + Vector2(20, -17), Vector2(210, 34)), "Recorded %s" % PanelCommon.clock_at(Sim.atis.get("time", 0.0)), 21, UiKit.WARN if stale else UiKit.DIM)
 	_table(stale, why); _broadcast()
 	UiKit.box(self, NOTES, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(NOTES.position + Vector2(14, 6), Vector2(400, 30)), "Remarks for the next recording", 21, UiKit.DIM)
+	var said := REMARKS.filter(func(q): return has_note(q[0])).map(func(q): return q[2])
+	UiKit.label(self, Rect2(NOTES.position + Vector2(14, NOTES.size.y - 40), Vector2(NOTES.size.x - 28, 34)), ". ".join(said) + "." if not said.is_empty() else "No remarks", 20, UiKit.WARN if not said.is_empty() else UiKit.FAINT)
 	var r := Rect2(NOTES.end.x + 12, NOTES.position.y, size.x - 14 - NOTES.end.x - 12, NOTES.size.y); UiKit.box(self, r, PanelCommon.CARD, 6, edge if stale else UiKit.LINE, 1)
-	para(r.position + Vector2(16, 8), r.size.x - 32, why + "." if stale and why != "" else ("Recorded %s. Nothing important has changed" % PanelCommon.clock_at(Sim.atis.get("time", 0.0)) if Game.is_player(&"DEL") else "The AI on Delivery keeps this current"), 21, UiKit.WARN if stale else UiKit.DIM, 1.3, 3)
+	para(r.position + Vector2(16, 8), r.size.x - 32, why + "." if stale and why != "" else ("Nothing important has changed since the recording" if Game.is_player(&"DEL") else "The AI on Delivery keeps this current"), 21, UiKit.WARN if stale else UiKit.DIM, 1.3, 3)
 
 func _table(stale: bool, _why: String) -> void:
 	UiKit.box(self, TABLE, PanelCommon.CARD, 6, UiKit.LINE, 1); var x := TABLE.position.x; var y := TABLE.position.y + 6

@@ -14,7 +14,7 @@ signal changed(what)                 ## "power" | "breaker" | "server" | "radio"
 signal sound(name, where)            ## for tower/: "breaker_trip", "relay", "gen_crank", "gen_run", "gen_stop", "ups_alarm", "fan_down", "fan_up"
 
 enum Gen { OFF, CRANK, WARM, RUN, COOL, FAILED }
-enum Srv { OFF, BOOT, RUN, FAULT, HOT }
+enum Srv { OFF, BOOT, RUN, FAULT, HOT, UPDATE }
 
 ## id: [label on the panel, board, kW, what it feeds]
 const CIRCUITS := {
@@ -32,7 +32,7 @@ const SERVERS := {
 	"voice_a": ["Voice switch A", "rack_a", 12.0, 0.15], "voice_b": ["Voice switch B", "rack_b", 12.0, 0.15], "wx": ["Weather server", "rack_b", 14.0, 0.15], "record": ["Recorder", "rack_b", 10.0, 0.15],
 }
 ## panel id prefix: [jobs it needs]; the desk circuit follows from the position. A job runs on any server whose name starts with it.
-const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"]}
+const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": []}
 const JOB_NAME := {"radar": "Radar tracking", "surface": "Ground radar", "flight": "Flight data", "voice": "Voice switch", "wx": "Weather server", "net": "Network"}
 
 const MAINS_LIMIT := 95.0             ## kW
@@ -73,6 +73,10 @@ var faults := {}                      ## "gen_start", "radio_main", "cooling", "
 var alarms := {}                      ## id -> {text, level, t, ack}
 var outside_temp := 12.0
 var damp := 0.4
+# ---- the computers in more detail (systems/console.gd shows it)
+var lead := {}                         ## job -> server that does it by choice; empty = the first one that runs
+var info := {}                         ## server -> {temp, load 0..1, up s, sync 0..1 (the standby has a full copy), release, newest}
+var journal := []                      ## {t, text}: the last 120 things that happened to power and computers
 var _time := 0.0
 var _mains_off_t := 0.0
 var _mains_back_t := 0.0
@@ -81,7 +85,7 @@ var _over := {}
 
 func _init() -> void:
 	for c in CIRCUITS: breakers[c] = "on"
-	for s in SERVERS: server_switch[s] = true; servers[s] = {"state": Srv.RUN, "t": 0.0}
+	for s in SERVERS: server_switch[s] = true; servers[s] = {"state": Srv.RUN, "t": 0.0}; info[s] = {"temp": 38.0, "load": 0.4, "up": 86400.0 * (3 + SERVERS.keys().find(s) * 5 % 23), "sync": 1.0, "release": 12, "newest": 12}
 	_boards()
 
 # ================================================================== questions the rest of the game asks
@@ -93,6 +97,7 @@ func running(server: String) -> bool:
 
 ## Which server does this job now ("" when none can): A leads, B takes over.
 func server_for(job: String) -> String:
+	if lead.has(job) and running(lead[job]) and not (job != "net" and server_for("net") == ""): return lead[job]
 	for s in SERVERS:
 		if s.begins_with(job) and running(s) and not (job != "net" and server_for("net") == ""): return s
 	return ""
@@ -100,6 +105,7 @@ func server_for(job: String) -> String:
 static func desk_circuit(panel_id: String) -> String:
 	for p in ["del", "gnd", "twr", "app"]:
 		if panel_id.ends_with("_" + p): return "desk_" + p
+	if panel_id == "console": return "rack_a"
 	return "desk_del" if panel_id == "delivery" else ("alarms" if panel_id == "emergency" else "shared")
 
 ## {"state": "ok" | "dark" | "no_signal", "feed": what is missing}
@@ -133,9 +139,23 @@ func ups_minutes() -> float:
 func on_battery() -> bool:
 	return board.UPS and not live("ups_in")
 
+static func job_of(server: String) -> String: return server.get_slice("_", 0)
+## The other computer of the pair, "" for those that stand alone.
+static func partner(server: String) -> String:
+	var o := server.left(-1) + ("b" if server.ends_with("_a") else "a"); return o if SERVERS.has(o) and o != server else ""
+## 0..1 how likely this computer is to hang soon: old software, heat, a very long time without a restart.
+func hang_risk(server: String) -> float:
+	var i: Dictionary = info[server]
+	return clampf((i.newest - i.release) * 0.12 + maxf(0.0, i.temp - 62.0) * 0.03 + maxf(0.0, i.up / 86400.0 - 60.0) * 0.004, 0.0, 1.0)
+func recording() -> bool: return running("record") and server_for("net") != ""
+## Milliseconds a radar picture needs from the aerial to the screen.
+func network_ms() -> float:
+	if server_for("net") == "": return INF
+	return 14.0 + 22.0 * float(not (running("net_a") and running("net_b"))) + maxf(0.0, rack_temp - 30.0) * 3.0
+
 # ================================================================== switches
 func set_breaker(id: String, on: bool) -> void:
-	breakers[id] = "on" if on else "off"; _over.erase(id); sound.emit("breaker", id); _boards(); changed.emit("breaker")
+	breakers[id] = "on" if on else "off"; note("Breaker %s: %s" % ["on" if on else "off", CIRCUITS[id][0]]); _over.erase(id); sound.emit("breaker", id); _boards(); changed.emit("breaker")
 
 func set_main_breaker(on: bool) -> void:
 	main_breaker = on; sound.emit("breaker_big", "main"); _boards(); changed.emit("power")
@@ -165,6 +185,23 @@ func restart_server(id: String) -> void:
 	if not faults.has(id + "_dead"): faults.erase(id)
 	set_server(id, true)
 
+## Lets the other computer of a pair take over. The standby must have a full copy first, or the picture is lost for a moment.
+func switch_lead(job: String) -> String:
+	var now := server_for(job); var o := partner(now) if now != "" else ""
+	if o == "" or not running(o): return ""
+	if info[o].sync < 0.99: return ""
+	lead[job] = o; note("%s now runs on %s" % [JOB_NAME.get(job, job), SERVERS[o][0]]); sound.emit("relay", o); changed.emit("server"); return o
+
+## Installs the newest software. The computer is away for a while, so its partner should be running.
+func update_server(id: String) -> bool:
+	if not running(id) or info[id].release >= info[id].newest: return false
+	servers[id] = {"state": Srv.UPDATE, "t": 0.0}; note("Update of %s started" % SERVERS[id][0]); changed.emit("server"); return true
+
+func note(text: String) -> void:
+	if not journal.is_empty() and journal[-1].text == text and _time - journal[-1].t < 2.0: return
+	journal.append({"t": _time, "text": text})
+	if journal.size() > 120: journal.pop_front()
+
 func set_radio(pos: StringName, which: String) -> void:
 	radio_sel[pos] = which; sound.emit("relay", "radio"); changed.emit("radio")
 
@@ -180,14 +217,14 @@ func acknowledge() -> void:
 
 # ================================================================== trouble (events, career ageing and storms call these)
 func fail_mains(seconds := -1.0) -> void:
-	mains = false; _mains_back_t = seconds; _mains_off_t = 0.0; sound.emit("power_down", "building"); _boards(); changed.emit("power")
+	mains = false; _mains_back_t = seconds; _mains_off_t = 0.0; note("Electricity from outside is gone"); sound.emit("power_down", "building"); _boards(); changed.emit("power")
 
 func restore_mains() -> void:
-	mains = true; _mains_back_t = -1.0; _boards(); changed.emit("power")
+	mains = true; _mains_back_t = -1.0; note("Electricity from outside is back"); _boards(); changed.emit("power")
 
 func trip(id: String) -> void:
 	if breakers[id] != "on": return
-	breakers[id] = "tripped"; sound.emit("breaker_trip", id); _boards(); changed.emit("breaker")
+	breakers[id] = "tripped"; note("Breaker tripped: %s" % CIRCUITS[id][0]); sound.emit("breaker_trip", id); _boards(); changed.emit("breaker")
 
 func break_part(id: String) -> void:
 	faults[id] = true
@@ -290,8 +327,27 @@ func _computers(dt: float) -> void:
 			if faults.has(id): s.state = Srv.FAULT
 			elif rack_temp > 46.0: s.state = Srv.HOT        # protects itself
 		elif s.state == Srv.HOT and rack_temp < 34.0: s.state = Srv.BOOT; s.t = 0.0
+		elif s.state == Srv.UPDATE:
+			s.t += dt
+			if s.t > SERVERS[id][2] * 2.5: info[id].release = info[id].newest; s.state = Srv.BOOT; s.t = 0.0
+		_health(id, s, dt)
 		if s.state != was:
 			sound.emit("fan_down" if s.state in [Srv.OFF, Srv.HOT] else "server_beep", id); changed.emit("server")
+
+func _health(id: String, s: Dictionary, dt: float) -> void:
+	var i: Dictionary = info[id]; var was: int = i.get("last", Srv.RUN); i.last = s.state      # switches and faults change the state between two steps
+	var on: bool = s.state in [Srv.RUN, Srv.BOOT, Srv.UPDATE]
+	if s.state != was:
+		note("%s: %s" % [SERVERS[id][0], ["switched off", "starting", "running", "stopped answering", "shut down by itself, too hot", "installing software"][s.state]])
+		if s.state != Srv.RUN: i.up = 0.0; i.sync = 0.0
+	if s.state == Srv.RUN: i.up += dt
+	var o := partner(id); var leads := server_for(job_of(id)) == id
+	i.sync = 1.0 if leads or o == "" else move_toward(i.sync, 1.0 if running(o) and s.state == Srv.RUN else i.sync, dt / 40.0)
+	var goal := 0.0
+	if s.state == Srv.RUN: goal = (0.42 if leads else 0.14) + (0.25 if o != "" and not running(o) else 0.0) + 0.05 * sin(_time * 0.3 + id.hash() % 7)
+	elif on: goal = 0.9
+	i.load = move_toward(i.load, clampf(goal, 0.0, 1.0), dt * 0.2)
+	i.temp += ((rack_temp + 6.0 + i.load * 26.0 if on or s.state == Srv.FAULT else rack_temp) - i.temp) * minf(1.0, dt / 50.0)
 
 func _climate(dt: float) -> void:
 	var heat := 0.0
@@ -325,3 +381,4 @@ func _alarms() -> void:
 	_alarm("radio", faults.has("radio_main") or not live("radio_main"), "Main radio failed", "warning")
 	_alarm("runway_lights", not (live("lights_n") and live("lights_s")), "Runway lights off", "warning")
 	_alarm("network", server_for("net") == "", "Network down", "warning")
+	_alarm("recorder", not recording() and board.UPS and server_for("net") != "", "Nothing is being recorded", "info")

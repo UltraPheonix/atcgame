@@ -73,6 +73,7 @@ func _delivery() -> void:
 	if plan.get("squawk", a.squawk) != a.squawk: c._new_code()
 	ok(c.missing().is_empty(), "draft is not complete: %s" % [c.missing()])
 	ok(c.facts().slice(0, 3).all(func(f): return f.good), "a correct clearance still fails a check: %s" % [c.facts()])
+	var issues := InstructionBook.check(c.command(), a, &"DEL"); ok(issues.is_empty(), "the instruction book finds faults: %s" % [issues])
 	c.read(); ok(c.job().stage == "sent", "reading does not start")
 	_run_radio(60.0, func(): return c.job().stage == "heard"); ok(c.job().stage == "heard", "no readback arrives, stage " + str(c.job().stage))
 	_run_radio(12.0)
@@ -140,7 +141,8 @@ func _controls() -> void:
 	# staffing
 	q = await _panel("staffing"); q[0].ask(&"APP"); await _wait(); await _hit(q, "I have it"); ok(Game.is_player(&"APP"), "taking a position over"); q[0].ask(&"APP"); await _wait(); await _hit(q, "Hand it over"); ok(not Game.is_player(&"APP"), "handing back"); q[1].queue_free()
 	# radio
-	q = await _panel("voice_twr"); await _wait(); var b: Control = q[0]._listen[&"APP"]; var was: bool = Radio.monitored(&"APP"); await _click(q[1], b.get_global_rect().get_center()); ok(Radio.monitored(&"APP") != was, "listen switch"); await _click(q[1], q[0]._call[&"GND"].get_global_rect().get_center()); ok(q[0]._notes.size() == 1, "hotline"); q[1].queue_free()
+	q = await _panel("voice_twr"); await _wait(); var b: Control = q[0]._listen[&"APP"]; var was: bool = Radio.monitored(&"APP"); await _click(q[1], b.get_global_rect().get_center()); ok(Radio.monitored(&"APP") != was, "listen switch"); await _click(q[1], q[0]._call[&"GND"].get_global_rect().get_center()); ok(q[0]._notes.size() == 1, "hotline")
+	await _click(q[1], q[0]._listen[&"GND"].get_global_rect().get_center()); ok(Game.active_position == &"GND", "transmit on Ground"); await _click(q[1], q[0]._listen[&"TWR"].get_global_rect().get_center()); ok(Game.active_position == &"TWR", "transmit on Tower"); q[1].queue_free()
 	# strips: click selects, dragging down reorders, dragging sideways cocks, block button
 	q = await _panel("strips_twr"); c = q[0]; await _wait(30); a = _find(PH.HOLD_SHORT); var s: Control = c.strips[a.id]; Game.select(null); await _click(q[1], s.get_global_rect().position + Vector2(260, 20)); ok(Game.selected == a, "click on a strip does not select")
 	var hold: Dictionary = c.bay("hold")

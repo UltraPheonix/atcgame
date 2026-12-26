@@ -18,7 +18,7 @@ ALL = [0, 45, 90, 135, 180, 225, 270, 315]
 DECK = -0.95                                                                                # catwalk deck below the cab floor
 # stair: straight flight going down to the west, with a landing
 XT, SZ0, SZ1 = 2.9, 2.90, 4.05; RISE, TREAD = 0.18, 0.26; HOLE = (-1.55, SZ0, XT, SZ1)
-OUT = {"PANELS": {}, "SEATS": {}, "BOXES": [], "CHAIRS": [], "LAMPS": [], "SPOTS": {}, "DOWNLIGHTS": [], "PROPS": {}}
+OUT = {"PANELS": {}, "SEATS": {}, "BOXES": [], "CHAIRS": [], "LAMPS": [], "SPOTS": {}, "DOWNLIGHTS": [], "PROPS": {}, "COVES": [], "SHADES": []}
 
 
 def g3(m): return [round(v, 4) for v in (*m.translation, *m.to_3x3().transposed()[0], *m.to_3x3().transposed()[1], *m.to_3x3().transposed()[2])]   # origin, x, y, z axes
@@ -130,7 +130,17 @@ def rails():
 def cab():
     sc.group = "cab"; TESS[0] = 0.2; sc.push(T(0, CAB, 0))
     octa(sc, 7.24, 0.0, "carpet", True, HOLE)
-    collide((-7.5, -.3, -7.5), (7.5, 0, SZ0)); collide((-7.5, -.3, SZ1), (7.5, 0, 7.5)); collide((XT, -.3, SZ0), (7.5, 0, SZ1)); collide((-7.5, -.3, SZ0), (HOLE[0], 0, SZ1))
+    # the floor to stand on: the octagon in four convex pieces around the stair opening
+    R8 = 7.36 / math.cos(math.radians(22.5)); octo = [(R8 * math.cos(math.radians(22.5 + 45 * i)), R8 * math.sin(math.radians(22.5 + 45 * i))) for i in range(8)]
+    def clip(poly, ax, lim, keep_less):
+        out = []
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            ia, ib = ((a[ax] <= lim) == keep_less, (b[ax] <= lim) == keep_less)
+            if ia: out.append(a)
+            if ia != ib: t = (lim - a[ax]) / (b[ax] - a[ax]); out.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+        return out
+    mid = clip(clip(octo, 1, SZ0, False), 1, SZ1, True)
+    OUT["HULLS"] = [[[round(x, 4), CAB + y, round(z, 4)] for x, z in q for y in (0, -.3)] for q in (clip(octo, 1, SZ0, True), clip(octo, 1, SZ1, False), clip(mid, 0, HOLE[0], True), clip(mid, 0, XT, False))]
     # wall below the sill, skirting, sill
     nd = [h for h in ALL if h != 180]
     for f, rng in ((nd, (None, None)), ([180], (None, -0.575)), ([180], (0.575, None))):
@@ -174,14 +184,16 @@ def cab():
         d = Vector((b[0] - a[0], 0, b[1] - a[1])); m = Matrix.Translation(((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2)) @ RY(math.degrees(math.atan2(-d.z, d.x)))
         lo = -.40 if a[0] == HOLE[0] and b[0] == HOLE[0] else y0 + .02
         sc.quads([[(d.length / 2, lo, 0), (-d.length / 2, lo, 0), (-d.length / 2, 0, 0), (d.length / 2, 0, 0)][::-1]], "plaster", m)
-        sc.box((d.length + .05, .02, .05), "alu", m @ T(0, .004, 0), 0.004)
+        sc.box((d.length + .05, .02, .05), "brass", m @ T(0, .004, 0), 0.004)
     W0, W1, WH = -1.62, 1.00, 1.95
     sc.boxa((W0, 0, SZ0 - .12), (W1, WH, SZ0 - .005), "plaster", 0.006); sc.boxa((W0 - .015, WH, SZ0 - .135), (W1 + .015, WH + .025, SZ0 + .01), "oak", 0.004); sc.boxa((W0 - .01, 0, SZ0 - .135), (W1 + .01, .10, SZ0 - .1), "rubber", 0.003)
     collide((W0, -.3, SZ0 - .12), (W1, WH, SZ0))
     sc.boxa((W0, 0, SZ0 - .005), (W0 + .10, 1.02, SZ1 + .05), "plaster", 0.006); sc.boxa((W0 - .01, 1.02, SZ0 - .0), (W0 + .115, 1.045, SZ1 + .06), "oak", 0.004); collide((W0, -.3, SZ0), (W0 + .07, 1.1, SZ1 + .05))
     props.balustrade(sc, [(W1, 0, SZ0 - .05), (XT - .03, 0, SZ0 - .05)]); collide((W1, -.3, SZ0 - .09), (XT, 1.1, SZ0 - .01))
     props.balustrade(sc, [(XT - .03, 0, SZ1 + .05), (W0 + .12, 0, SZ1 + .05)]); collide((W0, -.3, SZ1 + .01), (XT, 1.1, SZ1 + .09))
-    with sc.at(T(0, 0, SZ0 - .12) @ RY(180)):      # the wall face, x runs west -> looking at it from the north x is mirrored
+    sc.boxa((W0 + .01, .10, SZ0 - .124), (W1 - .01, WH - .005, SZ0 - .1195), "rubber", 0); n = 49; pw = (W1 - W0 - .02) / n
+    for i in range(n): sc.boxa((W0 + .01 + i * pw + .006, .105, SZ0 - .138), (W0 + .01 + (i + 1) * pw - .006, WH - .004, SZ0 - .122), "oak", .003, tess=.25)
+    with sc.at(T(0, 0, SZ0 - .1385) @ RY(180)):      # the wall face, x runs west -> looking at it from the north x is mirrored
         panel("staffing", T(0.98, 1.44, .024), depth=.03)
         sc.box((1.36, .81, .012), "alu", T(-.17, 1.42, .004), .004); pic("whiteboard", 1.30, T(-.17, 1.42, .0112), mat="print_gloss"); sc.box((.9, .02, .05), "alu", T(-.17, 1.005, .03), .003)
         for i, c in enumerate(("plastic_black", "marker_blue", "red")): sc.rod((-.45 + i * .16, 1.023, .035), (-.33 + i * .16, 1.023, .035), .008, c, 8)
@@ -201,7 +213,7 @@ def consoles():
     top = [(DF, YL - .022), (DF, YL - .006), (DF + .006, YL), (DS - .004, YL), (DS + .004, YL + .003), (de - .004, ye - .002), (de + .004, ye), (7.07, ye), (7.075, ye - .005), (7.075, ye - .05)]
     for h, r in ((0, (None, None)), (315, (-2.25, None)), (45, (None, 2.35))):
         sc.ring(top, [h], "laminate", *r)
-        sc.ring([(DF + .02, YL - .022), (DF - .012, YL - .022), (DF - .016, YL - .016), (DF - .016, YL - .006), (DF - .010, YL + .001), (DF + .004, YL + .001)], [h], "rubber", *r)
+        sc.ring([(DF + .02, YL - .022), (DF - .012, YL - .022), (DF - .016, YL - .016), (DF - .016, YL - .006), (DF - .010, YL + .001), (DF + .004, YL + .001)], [h], "oak", *r)
         sc.ring([(7.075, ye - .05), (7.075, .56), (6.55, .56), (DF + .02, YL - .022)], [h], "metal_dark", *r)
         sc.ring([(7.02, 0), (7.02, .56)], [h], "metal_dark", *r)     # modesty panel
         lo, hi = (r[0] if r[0] else -2.55), (r[1] if r[1] else 2.55)
@@ -210,8 +222,8 @@ def consoles():
                 sc.prism([(-(DF + .1), 0), (-(DF + .1), .05), (-(DF + .16), YL - .03), (-(de + .02), ye - .03), (-7.05, ye - .03), (-7.05, 0)][::-1], .032, "metal_dark", T(t, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
             props.cable_tray(sc, lo + .3, hi - .2)
             collide((lo, -.2, -7.2), (hi, ye, -(de + .01))); collide((lo, -.2, -7.2), (hi, YL, -DF)); collide((lo, 0, -.25), (hi, SLEN, -.008), slope(0, 0))
-            if r[0]: sc.prism([(-DF, .04), (-DF, YL), (-DS, YL), (-de, ye), (-7.07, ye), (-7.07, .04)][::-1], .03, "laminate", T(r[0] - .012, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
-            if r[1]: sc.prism([(-DF, .04), (-DF, YL), (-DS, YL), (-de, ye), (-7.07, ye), (-7.07, .04)][::-1], .03, "laminate", T(r[1] + .012, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
+            if r[0]: sc.prism([(-DF, .04), (-DF, YL), (-DS, YL), (-de, ye), (-7.07, ye), (-7.07, .04)][::-1], .03, "oak", T(r[0] - .012, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
+            if r[1]: sc.prism([(-DF, .04), (-DF, YL), (-DS, YL), (-de, ye), (-7.07, ye), (-7.07, .04)][::-1], .03, "oak", T(r[1] + .012, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
     mid = SLEN / 2
     with sc.at(face(0)):
         for id, t, s in (("strips_gnd", -2.27, mid), ("asde_gnd", -1.56, mid), ("command_gnd", -.88, mid), ("voice_gnd", -.53, mid), ("strips_twr", .08, mid), ("asde_twr", .72, mid), ("command_twr", 1.33, mid), ("radar_twr", 1.80, mid), ("voice_twr", 2.22, mid)): panel(id, slope(t, s) @ T(0, 0, .006), .013, .02)
@@ -223,7 +235,7 @@ def consoles():
         props.mug(sc, T(-2.28, YL, -(DF + .12)), "plastic_white", 200); props.headset(sc, T(1.62, YL, -(DF + .13)) @ RY(20)); props.pen(sc, T(.49, YL, -(DF + .10)) @ RY(-30), "marker_blue")
         for n, w, t, r, q in (("stick_y", .075, -.27, -4, .42), ("stick_p", .075, -.26, 5, .30)): pic(n, w, slope(t, q) @ T(0, 0, .003) @ RZ(r), .006)
         pic("lightgun", .20, T(1.50, ye + .070, -7.045) @ RX(-14), .004); pic("wake", .13, T(1.24, ye + .068, -7.045) @ RX(-14), .003); props.stripstack(sc, T(-1.9, ye, -7.01), 5)
-        props.bottle(sc, T(.36, ye, -7.02))
+        props.bottle(sc, T(.36, ye, -7.02)); props.snake_plant(sc, T(-2.80, ye, -6.99), .52, 7)
     with sc.at(face(315)):
         for id, t in (("strips_del", -1.17), ("delivery", -.57), ("command_del", .01), ("voice_del", .36), ("atis", .76)): panel(id, slope(t, mid) @ T(0, 0, .006), .013, .02)
         props.keyboard(sc, T(-.55, YL, -(DF + .13))); props.trackball(sc, T(-.20, YL, -(DF + .13))); pic("n_DEL", .15, slope(.36, .075) @ T(0, 0, .002))
@@ -258,11 +270,11 @@ def furniture():
             n = 6; w = (t1 - t0) / n
             for i in range(n):
                 sc.boxa((t0 + i * w + .004, .10, -6.72), (t0 + (i + 1) * w - .004, .69, -6.702), "cabinet", .003); hx = t0 + (i + (1 if i % 2 == 0 else 0)) * w + (-.05 if i % 2 == 0 else .05)
-                sc.rod((hx, .50, -6.688), (hx, .62, -6.688), .005, "steel", 8)
+                sc.rod((hx, .50, -6.688), (hx, .62, -6.688), .005, "brass", 8)
     with sc.at(face(270)):
-        props.printer(sc, T(-1.2, .735, -6.96)); props.papers(sc, T(-.55, .735, -6.93)); props.books(sc, T(.55, .735, -6.98), 6); props.first_aid(sc, T(1.55, .735, -6.98))
+        props.printer(sc, T(-1.2, .735, -6.96)); props.papers(sc, T(-.55, .735, -6.93)); props.books(sc, T(.55, .735, -6.98), 6); props.first_aid(sc, T(1.55, .735, -6.98)); props.model_plane(sc, T(-1.95, .735, -6.95) @ RY(24)); props.shade_lamp(sc, T(2.15, .735, -6.95), .36, .12, 2.4, False)
     with sc.at(face(90)):
-        props.snake_plant(sc, T(-1.9, .735, -6.95)); props.binocase(sc, T(-.6, .735, -6.93) @ RY(14)); props.radio(sc, T(.7, .735, -6.98)); props.snake_plant(sc, T(1.95, .735, -6.98), .7, 5)
+        props.snake_plant(sc, T(-1.9, .735, -6.95)); props.binocase(sc, T(-.6, .735, -6.93) @ RY(14)); props.radio(sc, T(.7, .735, -6.98)); props.snake_plant(sc, T(1.95, .735, -6.98), .7, 5); props.photo_stand(sc, T(1.45, .735, -6.95) @ RY(-12), "photo", .17); props.model_plane(sc, T(.05, .735, -6.95) @ RY(-155))
     spot("binoculars", face(45) @ T(-2.62, .953, -6.99) @ RY(100) if False else face(0) @ T(2.72, .953, -7.02) @ RY(70))
     # kitchenette on the south-east side
     with sc.at(face(135)):
@@ -275,16 +287,18 @@ def furniture():
         w = (t1 - t0) / 8
         for i in range(8):
             if i == 1: props.fridge(sc, t0 + i * w + .004, t0 + (i + 1) * w - .004, -6.62); continue
-            sc.boxa((t0 + i * w + .004, .10, -6.62), (t0 + (i + 1) * w - .004, .85, -6.602), "cabinet", .003); hx = t0 + (i + (1 if i % 2 == 0 else 0)) * w + (-.05 if i % 2 == 0 else .05); sc.rod((hx, .66, -6.588), (hx, .78, -6.588), .005, "steel", 8)
+            sc.boxa((t0 + i * w + .004, .10, -6.62), (t0 + (i + 1) * w - .004, .85, -6.602), "cabinet", .003); hx = t0 + (i + (1 if i % 2 == 0 else 0)) * w + (-.05 if i % 2 == 0 else .05); sc.rod((hx, .66, -6.588), (hx, .78, -6.588), .005, "brass", 8)
         props.coffee_machine(sc, T(-.62, .90, -6.93)); spot("coffee", T(-.62, 1.08, -6.80)); props.kettle(sc, T(1.55, .90, -6.95)); props.microwave(sc, T(-1.75, .90, -6.94))
         for i, (x, z, m) in enumerate(((-.12, -6.93, "plastic_white"), (.02, -6.98, "marker_blue"), (.13, -6.90, "plastic_white"))): props.mug(sc, T(x, .90, z), m, 40 + i * 80)
-        props.fruit(sc, T(2.1, .90, -6.93)); props.towel(sc, T(1.27, .90, -7.05)); props.jar(sc, T(-1.05, .90, -7.0)); props.jar(sc, T(-.95, .90, -7.06), .8)
+        props.fruit(sc, T(2.1, .90, -6.93)); props.snake_plant(sc, T(-2.18, .90, -6.98), .6, 7); props.towel(sc, T(1.27, .90, -7.05)); props.jar(sc, T(-1.05, .90, -7.0)); props.jar(sc, T(-.95, .90, -7.06), .8)
         pic("fridge_note", .16, T(t0 + 1.5 * w, .62, -6.597) @ RZ(-4), .006)
     # south-west corner: coats, bins, extinguisher
     with sc.at(face(225)):
         sc.boxa((-2.2, .40, -7.15), (.6, .46, -6.65), "fabric_blue", .025, seg=3); sc.boxa((-2.2, .08, -7.18), (.6, .40, -6.68), "cabinet", .005); sc.boxa((-2.18, 0, -7.15), (.58, .08, -6.73), "rubber", 0); collide((-2.2, -.2, -7.2), (.6, .46, -6.65))
-        props.cushion(sc, T(-1.75, .60, -6.99) @ RX(-16) @ RZ(8), "fabric_warm"); props.bag(sc, T(.15, .46, -6.92))
-        props.ficus(sc, T(1.75, 0, -6.45)); collide((1.55, -.2, -6.65), (1.95, 1.0, -6.25))
+        props.cushion(sc, T(-1.75, .60, -6.99) @ RX(-16) @ RZ(8), "fabric_warm"); props.cushion(sc, T(-1.28, .595, -7.0) @ RX(-18) @ RZ(-6), "book_green"); props.bag(sc, T(.15, .46, -6.92))
+        props.coat_stand(sc, T(1.12, 0, -6.62) @ RY(25)); collide((1.0, -.2, -6.74), (1.24, 1.7, -6.50)); props.shade_lamp(sc, T(-2.55, 0, -6.70), 1.50, .19, 5.0); collide((-2.68, -.2, -6.83), (-2.42, 1.3, -6.57))
+        props.rug(sc, T(-.75, 0, -5.55), 2.5, 1.35); props.side_table(sc, T(-.62, .012, -6.12)); collide((-.80, -.2, -6.30), (-.44, .46, -5.94)); props.mug(sc, T(-.70, .472, -6.02), "plastic_white", 130); props.pad(sc, T(-.52, .472, -6.17) @ RY(24), "notam", .19); props.pad(sc, T(-.54, .478, -6.16) @ RY(12), "paper", .19)
+        props.ficus(sc, T(2.05, 0, -6.45)); collide((1.85, -.2, -6.65), (2.25, 1.0, -6.25))
     props.extinguisher(sc, T(-.92, 0, 6.98)); pic("extsign", .10, T(-.92, .64, 7.186) @ RY(180)); props.bin(sc, T(2.05, 0, 6.42)); props.bin(sc, T(2.42, 0, 6.42), "marker_blue"); collide((1.85, -.2, 6.25), (2.6, .5, 6.6))
     # light gun reel over the tower position
     with sc.at(T(2.55, CEIL, -4.55)):
@@ -329,6 +343,10 @@ def radar():
             for k in range(-2, 3): sc.boxa((k * 1.16 - .56, .22, -7.0), (k * 1.16 + .56, WY0 - .10, -6.965), "fabric_dark", .008) if h != 0 or True else None
     for h in ALL:
         with sc.at(face(h)): collide((-3.1, -.2, -7.4), (3.1, RCEIL, -6.96))
+    for h in (225, 270, 315, 0, 45, 90, 135):        # light cove: a lip that hides an LED strip washing the wall and the ceiling edge
+        with sc.at(face(h)):
+            sc.boxa((-2.76, RCEIL - .13, -6.80), (2.76, RCEIL - .002, -6.782), "alu", .003); sc.boxa((-2.76, RCEIL - .13, -6.86), (2.76, RCEIL - .118, -6.80), "alu", .002)
+            sc.boxa((-2.70, RCEIL - .117, -6.846), (2.70, RCEIL - .110, -6.812), "cove", 0); m = sc.M(); OUT["COVES"].append([list(m @ Vector((0, RCEIL - .095, -6.83))), list(m.to_3x3() @ Vector((1, 0, 0))), list((m.to_3x3() @ Vector((0, .15, -1))).normalized())])
     # south partition behind the stair, and the wall under the flight
     sc.quads([[(6.3, 0, SZ1), (-6.3, 0, SZ1), (-6.3, RCEIL, SZ1), (6.3, RCEIL, SZ1)]], "plaster_dark"); collide((-6.4, -.2, SZ1), (6.4, 4.45, SZ1 + .1))
     xl1 = XT - TREAD * 11; x_b = xl1 - 1.0 - TREAD * 12; off = .30
@@ -381,6 +399,7 @@ def radar_furniture():
         collide((-2.1, -.2, -6.97), (-.2, 1.85, -6.45)); props.water_cooler(sc, T(.45, 0, -6.68)); collide((.25, -.2, -6.95), (.65, 1.3, -6.45))
     sc.cyl(.42, .03, "oak", T(-4.1, .73, .3), 48, .006, tess=.12); sc.cyl(.035, .70, "metal_dark", T(-4.1, .37, .3), 20); sc.cyl(.24, .02, "metal_dark", T(-4.1, .012, .3), 36, .006); collide((-4.4, -.2, 0), (-3.8, .74, .6)); props.mug(sc, T(-4.22, .745, .2), "marker_blue", 10); props.pad(sc, T(-3.98, .745, .38) @ RY(30), "notam", .2)
     OUT["CHAIRS"].append(["SPARE2", g3(sc.M() @ T(-4.95, 0, .55) @ RY(-70)), g3(sc.M() @ T(-4.95, 0, .55) @ RY(-70))]); OUT["CHAIRS"].append(["SPARE3", g3(sc.M() @ T(-3.4, 0, -.35) @ RY(140)), g3(sc.M() @ T(-3.4, 0, -.35) @ RY(140))])
+    props.shade_lamp(sc, T(-5.35, 0, -.75), 1.50, .19, 5.0); collide((-5.48, -.2, -.88), (-5.22, 1.3, -.62)); props.rug(sc, T(-4.2, 0, .2) @ RY(8), 2.6, 1.9)
     with sc.at(T(1.35, 0, .55) @ RY(-14)):         # planning table: the airport under glass
         for x in (-.82, .82): sc.box((.07, .84, .74), "metal_dark", T(x, .42, 0), .006); sc.box((.10, .03, .84), "rubber", T(x, .015, 0), .004)
         sc.box((1.58, .10, .04), "metal_dark", T(0, .30, 0), .004); sc.box((1.98, .045, 1.24), "oak", T(0, .865, 0), .012, 3)
@@ -423,6 +442,8 @@ def bake(obs, samples):
     s.cycles.caustics_reflective = False; s.cycles.caustics_refractive = False
     for m in bpy.data.materials:
         m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); o = nt.nodes.new("ShaderNodeOutputMaterial"); b = nt.nodes.new("ShaderNodeBsdfDiffuse"); a = ALBEDO.get(m.name, .2); b.inputs[0].default_value = (a, a, a, 1); nt.links.new(b.outputs[0], o.inputs[0])
+        if m.name == "linen":      # lamp shades let half of the light through
+            tl = nt.nodes.new("ShaderNodeBsdfTranslucent"); mx = nt.nodes.new("ShaderNodeMixShader"); b.inputs[0].default_value = tl.inputs[0].default_value = (.75, .75, .75, 1); nt.links.new(b.outputs[0], mx.inputs[1]); nt.links.new(tl.outputs[0], mx.inputs[2]); nt.links.new(mx.outputs[0], o.inputs[0])
     w = bpy.data.worlds.new("w"); s.world = w; w.use_nodes = True; nt = w.node_tree; nt.nodes.clear()
     o = nt.nodes.new("ShaderNodeOutputWorld"); bg = nt.nodes.new("ShaderNodeBackground"); nt.links.new(bg.outputs[0], o.inputs[0])
     tc = nt.nodes.new("ShaderNodeTexCoord"); sep = nt.nodes.new("ShaderNodeSeparateXYZ"); ramp = nt.nodes.new("ShaderNodeMapRange"); nt.links.new(tc.outputs["Generated"], sep.inputs[0]); nt.links.new(sep.outputs["Z"], ramp.inputs["Value"])
@@ -433,6 +454,10 @@ def bake(obs, samples):
         else: l = bpy.data.lights.new("l", "AREA"); l.shape = "DISK"; l.size = r * 2
         l.energy = power; ob = bpy.data.objects.new("l", l); ob.location = (p[0], -p[2], p[1]); bpy.context.collection.objects.link(ob); lamps[ch].append(ob)
     for p in OUT["DOWNLIGHTS"]: disc("g", (p[0], p[1] - .02, p[2]), .07, 34, 130)
+    from mathutils import Matrix as Mx
+    for p, x, d in OUT["COVES"]:
+        l = bpy.data.lights.new("l", "AREA"); l.shape = "RECTANGLE"; l.size = 5.3; l.size_y = .04; l.energy = 15; f = lambda v: Vector((v[0], -v[2], v[1])); X, Z = f(x), -f(d); Y = Z.cross(X); r = Mx((X, Y, Z)).transposed().to_4x4(); r.translation = f(p); ob = bpy.data.objects.new("l", l); ob.matrix_world = r; bpy.context.collection.objects.link(ob); lamps["g"].append(ob)
+    for p in OUT["SHADES"]: l = bpy.data.lights.new("l", "POINT"); l.shadow_soft_size = .035; l.energy = p[3]; ob = bpy.data.objects.new("l", l); ob.location = (p[0], -p[2], p[1]); bpy.context.collection.objects.link(ob); lamps["b"].append(ob)
     for p in OUT["LAMPS"]: disc("b", (p[0], p[1] - .012, p[2]), .025, 2.4, 150)
     # bake one joined copy per set (every bake call rebuilds the whole scene, so calls are what costs time)
     def joined(name, objs):
@@ -472,6 +497,18 @@ def bake(obs, samples):
         for c in range(3): a[:, c] = (np.bincount(inv, a[:, c]) / cnt)[inv]
         a[:, 3] = 1.0; a[:, :3] = np.sqrt(np.clip(a[:, :3], 0, 1)); me.color_attributes[0].data.foreach_set("color", a.ravel())
         print(o.name, "mean", (a[:, :3] ** 2).mean(0).round(3), "max", (a[:, :3] ** 2).max(0).round(2))
+
+
+def denoise(obs):
+    """Evens out sampling noise: every point takes a weighted mean of its neighbours on the same flat surface (big surfaces reach further)."""
+    from scipy.spatial import cKDTree
+    for name, o in obs.items():
+        if name.startswith(("glass", "ext")): continue
+        me = o.data; nl = len(me.loops); vi = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)[vi]; nn = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
+        a = np.empty(nl * 4, np.float32); me.color_attributes[0].data.foreach_get("color", a); a = a.reshape(-1, 4); big = name.split("__")[1] in ("carpet", "ceiling", "ceiling_dark", "plaster", "plaster_dark", "wall_blue"); sig = .20 if big else .05
+        key = np.round(np.hstack([co * 500, nn * 4])).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); P = np.hstack([co[first], nn[first] * sig * 4]); lit = a[:, :3] ** 2; cnt = np.bincount(inv); V = np.stack([np.bincount(inv, lit[:, c]) / cnt for c in range(3)], 1); k = min(24, len(P))
+        if k < 3: continue
+        d, j = cKDTree(P).query(P, k=k, workers=2); w = np.exp(-(d / sig) ** 2); a[:, :3] = np.sqrt((V[j] * w[..., None]).sum(1) / w.sum(1)[:, None])[inv]; me.color_attributes[0].data.foreach_set("color", a.ravel())
 
 
 def reuse(obs, path):
@@ -515,6 +552,7 @@ def main():
     with open(ROOT + "/tower/layout.gd", "w") as f:
         f.write("class_name TowerLayout\nextends RefCounted\n## GENERATED by tools/make_tower.py, do not edit. Positions are relative to Airport.TOWER_POS; a transform is [origin, x axis, y axis, z axis] as 12 numbers.\n\n")
         for k, v in OUT.items():
+            if k in ("COVES", "PROPS"): continue
             if isinstance(v, dict): f.write(f"const {k} := {{\n" + "".join(f'\t"{a}": {fmt(b)},\n' for a, b in v.items()) + "}\n")
             else: f.write(f"const {k} := [\n" + "".join(f"\t{fmt(b)},\n" for b in v) + "]\n")
         f.write("\nstatic func xf(a: Array) -> Transform3D:\n\treturn Transform3D(Basis(Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8]), Vector3(a[9], a[10], a[11])), Vector3(a[0], a[1], a[2]))\n")
@@ -523,10 +561,10 @@ def main():
     n = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--samples=")), 192)
     old = next((a.split("=")[1] for a in sys.argv if a.startswith("--reuse=")), None)
     if old:
-        reuse(obs, old)
+        reuse(obs, old); denoise(obs)
         for o in obs.values():
             if not len(o.data.color_attributes): o.data.color_attributes.new("bake", "FLOAT_COLOR", "CORNER")
-    elif "--nobake" not in sys.argv: bake(obs, n)
+    elif "--nobake" not in sys.argv: bake(obs, n); denoise(obs)
     else:
         for o in obs.values(): o.data.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); o.data.color_attributes[0].data.foreach_set("color", np.tile(np.array([.6, .5, .3, 1], np.float32), len(o.data.loops))); o.data.color_attributes.active_color_index = 0; o.data.color_attributes.render_color_index = 0
     for o in obs.values(): o.hide_render = False

@@ -9,14 +9,15 @@ extends RefCounted
 ##   ga_types           {"C172": w, "C56X": w}
 ##   airlines           {code: weight} instead of `share` in airlines.json
 ##   types              [ids] aircraft types that may come at all
-##   contract_flights   [{contract, party, airline ("" = general aviation), type, arrival bool, at_s}] flights that must be part of the schedule (they are included in `rate`)
+##   contract_flights   [{contract, party, airline ("" = general aviation), type, arrival bool, at_s}] flights that must be part of the schedule (they are included in `rate`, and never more than `expected`)
 ##   turnround          factor on the time an aircraft stays on its stand
 ##   runways            ["09R/27L", ..] open runway pairs; runway_span {pair: [x0, x1]} paved part; runway_config {"WEST": {flow, arr, dep}, "EAST": {..}}, without EAST while the runway can only be used to the west
 ##   entries            {"27L": ["A3"], ..} departure entries; exits [names]; stands [ids]; closed_nodes [ids] for Airport.route(.., {"avoid": ..}); ils [pairs]
 ##   desks              ["TWR", ..]; covers {"TWR": [positions this desk works]}
 ##   staffing           position -> "PLAYER" | "AI" | "NONE" (nobody there: calls go unanswered until the player sits down)
 ##   ai                 position -> parameters of people.ai_params(), {} when nobody is there. Also given for the player's own desk when somebody can take over from them.
-##   equipment          equipment.effects() at the start of the shift; faults [{id, kind, at_s, lasts_s, title, text, fallback, effects}] (Company plays them and keeps Company.effects up to date)
+##   equipment          equipment.effects() at the start of the shift; faults [{id, kind, at_s, lasts_s, title, text, fallback, effects, parts, mains_off_s}] (Company plays them and keeps Company.effects up to date)
+##   machine            equipment.machine(): how to set up systems/building.gd for this airport
 ##   closures           [{pair, from_s, to_s, reason: "snow"}] times when a runway cannot be used
 ##   scheduled_events   [{kind, at_s}] for ShiftEvents.trigger(); Company calls it itself
 ##   event_gap          factor on the time between unplanned events (2 = half as many)
@@ -99,9 +100,11 @@ func _ordinary(d: int) -> String:
 func temperature(day := 0) -> float:
 	var d: int = day if day > 0 else co.s.day; var c := challenge(d)
 	if not c.is_empty() and c.id == "heat": return 36.0
-	var t: float = TEMP[month(d) - 1] + co.rng("temp", d).randf_range(-4.0, 4.0)
-	if weather(d) == "snow": return minf(t, -1.0)
-	return roundf(t)
+	var t := roundf(TEMP[month(d) - 1] + co.rng("temp", d).randf_range(-4.0, 4.0))
+	match weather(d):
+		"snow": return minf(t, -1.0)
+		"rain", "storm": return maxf(t, 2.0)            # colder than that it would be snow
+	return t
 
 ## The outlook the player reads: right 75 times in 100 (95 with a forecast contract), always right for today and for announced weather.
 func outlook(days := 3) -> Array:
@@ -154,7 +157,7 @@ func announce(id: String, day: int, rng: RandomNumberGenerator = null) -> Dictio
 	return c
 
 func warning(c: Dictionary) -> String:
-	return C.C[c.id].warning % ([String(Models.NAMES[c.kind]).to_lower(), date_text(c.day)] if c.id == "bulletin" else [date_text(c.day)])
+	return C.C[c.id].warning % ([Ledger.inside(Models.NAMES[c.kind]), date_text(c.day)] if c.id == "bulletin" else [date_text(c.day)])
 
 ## Cards for what is coming: {id, day, date, in_days, name, warning, expect, prepare: [{id, name, text, price, done}]}
 func challenges() -> Array:
@@ -171,12 +174,13 @@ func _prep_price(p: Dictionary) -> int: return co.ledger.price(p.cost * scale())
 
 func prepare(day: int, option: String) -> Dictionary:
 	var c := challenge(day)
-	if c.is_empty(): return {"ok": false, "text": "There is nothing to prepare for on that day."}
+	if day == co.s.day and co.s.phase == "shift": return {"ok": false, "text": "It is too late for that: the shift has begun."}
+	if c.is_empty() or day < co.s.day: return {"ok": false, "text": "There is nothing to prepare for on that day."}
 	var o: Array = C.C[c.id].prepare.filter(func(p): return p.id == option)
 	if o.is_empty(): return {"ok": false, "text": "That does not help here."}
-	if c.prepared.has(option): return {"ok": false, "text": "This is already arranged."}
+	if c.prepared.has(option) or option == "patch" and c.fixed: return {"ok": false, "text": "This is already arranged."}
 	var price := _prep_price(o[0])
-	if not co.ledger.pay(price, "prepare", o[0].name): return {"ok": false, "text": "This costs %s and you have %s." % [Ledger.money(price), Ledger.money(co.s.cash)]}
+	if not co.ledger.pay(price, "prepare", o[0].name): return {"ok": false, "text": co.ledger.lack("This costs", price)}
 	c.prepared.append(option)
 	if option == "patch": c.fixed = true
 	if option == "raise":
@@ -188,22 +192,43 @@ func prepared(option: String) -> bool:
 	return challenge().get("prepared", []).has(option)
 
 # ------------------------------------------------------------------ choosing the shift
-func set_option(key: String, value: Variant) -> void:
-	if co.s.options.has(key): co.s.options[key] = value; co.touch("plan")
+func set_option(key: String, value: Variant) -> Dictionary:
+	var o: Dictionary = co.s.options; var ok := false
+	match key:
+		"slot":
+			for x in SLOTS:
+				if x.id != str(value): continue
+				if not _open_at(x, o.minutes): return {"ok": false, "text": "The airfield is closed at %s." % clock(x.hour)}
+				o.slot = x.id; ok = true
+		"minutes": ok = (value is int or value is float) and LENGTHS.has(int(value)); if ok: o.minutes = float(value)
+		"workload": ok = WORKLOAD.has(str(value)); if ok: o.workload = str(value)
+	if not ok: return {"ok": false, "text": "That is not one of the choices."}
+	co.touch("plan"); return {"ok": true, "text": ""}
+
+## Choices from a damaged or older file, brought back to something that exists.
+func repair_options() -> void:
+	var o: Dictionary = co.s.options
+	if not LENGTHS.has(int(clampf(o.minutes, 0.0, 999.0))): o.minutes = 25.0
+	if not WORKLOAD.has(o.workload): o.workload = "normal"
+	if not SLOTS.any(func(x): return x.id == o.slot): o.slot = "morning"
+
+func _open_at(x: Dictionary, minutes: float) -> bool:
+	var h: Array = co.growth.hours()
+	return x.hour >= h[0] - 0.01 and x.hour + minutes / 60.0 <= h[1] + 0.01
 
 ## The shifts that can be worked today: {id, name, hour, from, to, rate, flights, contracts: [names], chosen}
 func slots() -> Array:
-	var out := []; var h: Array = co.growth.hours(); var len_h: float = co.s.options.minutes / 60.0
+	var out := []; var len_h: float = co.s.options.minutes / 60.0
 	for x in SLOTS:
-		if x.hour < h[0] - 0.01 or x.hour + len_h > h[1] + 0.01: continue
+		if not _open_at(x, co.s.options.minutes): continue
 		var r := rate(x)
 		out.append(x.merged({"from": clock(x.hour), "to": clock(x.hour + len_h), "rate": r, "flights": roundi(r * len_h), "contracts": co.contracts.flying(x.hour, x.hour + len_h).filter(func(c): return not co.contracts.template(c.key).hours.is_empty()).map(func(c): return c.party), "chosen": x.id == slot().id}))
 	return out
 
 func slot() -> Dictionary:
-	var h: Array = co.growth.hours(); var best: Dictionary = SLOTS[2]
+	var best: Dictionary = SLOTS[2]
 	for x in SLOTS:
-		if x.id == co.s.options.slot and x.hour >= h[0] - 0.01 and x.hour + co.s.options.minutes / 60.0 <= h[1] + 0.01: best = x
+		if x.id == co.s.options.slot and _open_at(x, co.s.options.minutes): best = x
 	return best
 
 func desks_attended() -> int:
@@ -228,7 +253,7 @@ func rate(x: Dictionary, notes := []) -> float:
 		if co.s.equipment.ils.model == 0: r *= 0.55 if prepared("fog_plan") else 0.42; notes.append("Fog and no instrument landing system: many flights stay away.")
 		elif not prepared("fog_plan"): r *= 0.8; notes.append("Fog: wider spacing, fewer flights.")
 	elif w in ["storm", "snow"]: r *= 0.9
-	if co.s.trust_days > 0: r *= 0.75; notes.append("Some airlines stay away after the accident, for %d more days." % co.s.trust_days)
+	if co.s.trust_days > 0: r *= 0.75; notes.append("Some airlines stay away after the accident, for %s." % ("one more day" if co.s.trust_days == 1 else "%d more days" % co.s.trust_days))
 	var cap: float = ATTENDED_CAP[clampi(_attended_today(), 1, 4)] * minf(WORKLOAD[co.s.options.workload].rate, 1.0); var all: int = co.growth.desks().size()
 	if _attended_today() < all and r > cap: r = cap; notes.append("Only %d of %d desks are staffed, so fewer flights can be accepted." % [_attended_today(), all])
 	if not co.growth.has("second_runway") and r > ONE_RUNWAY: r = ONE_RUNWAY; notes.append("One runway takes no more than %d movements an hour." % int(ONE_RUNWAY))
@@ -261,7 +286,8 @@ func _has_stand(type: String) -> bool:
 	var t := AircraftTypes.get_type(type); var cargo := type in ["B748", "B763"]
 	return co.growth.stands().any(func(i): var q: Dictionary = Airport.stands[i]; return q.size >= t.size and (q.kind == "cargo") == cargo and (q.kind == "ga") == (int(t.size) == 1))
 
-func _contract_flights(x: Dictionary, minutes: float, rng: RandomNumberGenerator) -> Array:
+## Flights the contracts promise. When there are more than the shift can take, the airline with the most flights gives one up, again and again.
+func _contract_flights(x: Dictionary, minutes: float, rng: RandomNumberGenerator, room: int) -> Array:
 	var out := []
 	for c in co.contracts.flying(x.hour, x.hour + minutes / 60.0):
 		var t: Dictionary = co.contracts.template(c.key); var arr := rng.randf() < 0.5; var types: Array = co.growth.types()
@@ -275,6 +301,15 @@ func _contract_flights(x: Dictionary, minutes: float, rng: RandomNumberGenerator
 				pick -= t.types[k]
 				if pick <= 0.0: ty = k; break
 			out.append({"contract": c.key, "party": c.party, "airline": t.airline, "type": ty, "arrival": arr if c.key != "northcoast" else true, "at_s": roundf(clampf(f, 0.03, 0.85) * minutes * 60.0)}); arr = not arr
+	while out.size() > room:
+		var n := {}; var most := ""
+		for f in out: n[f.contract] = n.get(f.contract, 0) + 1
+		var keys := n.keys(); var from := rng.randi() % keys.size()       # start somewhere else every day, so that it is not always the same one
+		for i in keys.size():
+			var k: String = keys[(from + i) % keys.size()]
+			if most == "" or n[k] > n[most]: most = k
+		for i in range(out.size() - 1, -1, -1):
+			if out[i].contract == most: out.remove_at(i); break
 	out.sort_custom(func(a, b): return a.at_s < b.at_s)
 	return out
 
@@ -290,21 +325,21 @@ func shift_config() -> Dictionary:
 	cfg.merge({"career": true, "day": co.s.day, "stage": co.s.stage, "seed": 1 + (hash([co.s.seed, co.s.day]) & 0x7ffffff) % 999983, "hour": x.hour, "weather": w, "traffic": clampf((r - 12.0) / 48.0, 0.0, 1.0), "rate": r, "minutes": minutes, "flow": "WEST" if id == "wind_shift" or not co.growth.has("runway_long") or rng.randf() < 0.72 else "EAST",
 		"title": "%s, %s" % [co.stage_data().title, date_text()], "events": g.is_empty(), "dynamic_weather": g.is_empty(), "arrival_share": 0.5, "turnround": 0.8 if co.contracts.has_effect("fast_turnround") else 1.0, "event_gap": [1.0, 2.4, 1.6, 1.1, 0.9][co.s.stage],
 		"closures": [], "scheduled_events": [], "wind_shift_at_s": -1.0, "wind_shift_warning_s": 0.0, "wx": {"temp_c": temp, "dew_c": temp - (0.0 if w == "fog" else 6.0)}, "trucks_ready": false, "guide": {}, "challenge": id, "briefing": []}, true)
-	cfg.merge(mix(x), true); cfg.contract_flights = _contract_flights(x, minutes, rng) if g.is_empty() else []
+	cfg.merge(mix(x), true); cfg.expected = maxi(2, roundi(r * minutes / 60.0)); cfg.contract_flights = _contract_flights(x, minutes, rng, cfg.expected) if g.is_empty() else []
 	for k in ["runways", "runway_span", "runway_config", "entries", "exits", "stands", "closed_nodes", "ils", "desks", "covers"]: cfg[k] = lay[k]
 	_staff(cfg, id)
 	# ---- weather this version of the simulation may not have a preset for
 	if w == "snow":
 		cfg.wx.merge({"precip": "snow", "precip_rate": 0.6, "vis_sm": 1.0, "ceiling_ft": 1400.0, "wetness": 1.0}, true)
 		if not WeatherState.PRESETS.has("snow"): cfg.weather = "overcast"
+		cfg.vis_sm = cfg.wx.vis_sm; cfg.ceiling_ft = cfg.wx.ceiling_ft          # Sim.reset reads these two directly
 	# ---- equipment
 	var ctx := {"weather": w, "temp_c": temp, "cooled": prepared("cooling"), "minutes": minutes}
 	var forced := [c.kind] if id == "bulletin" and not c.fixed else []
 	cfg.faults = co.equipment.roll_faults(co.rng("faults", co.s.day), ctx, forced) if g.is_empty() else []
 	if id == "power" or id == "storm" and rng.randf() < 0.55: cfg.faults.append(co.equipment.power_fault(roundf(rng.randf_range(0.3, 0.65) * minutes * 60.0), prepared("power_test")))
 	cfg.faults.sort_custom(func(a, b): return a.at_s < b.at_s)
-	cfg.equipment = co.equipment.effects()
-	if prepared("lamps"): cfg.equipment.lights_out = 0.0
+	cfg.equipment = co.equipment.effects(); cfg.machine = co.equipment.machine()
 	# ---- what makes this day different
 	match id:
 		"snow":
@@ -312,10 +347,12 @@ func shift_config() -> Dictionary:
 			cfg.closures.append({"pair": lay.runways[0], "from_s": from, "to_s": from + long, "reason": "snow"}); cfg.turnround *= 1.0 if prepared("deicing") else 1.3
 			notes.append("Runway %s closes for about %d minutes to be cleared." % [lay.runways[0], roundi(long / 60.0)])
 		"wind_shift":
-			cfg.wind_shift_at_s = roundf(rng.randf_range(0.35, 0.6) * minutes * 60.0); cfg.wind_shift_warning_s = 600.0 if prepared("wind_brief") else 0.0; cfg.weather = "fair"
+			cfg.wind_shift_at_s = roundf(maxf(rng.randf_range(0.35, 0.6) * minutes * 60.0, 660.0)); cfg.wind_shift_warning_s = 600.0 if prepared("wind_brief") else 0.0; cfg.weather = "fair"
 			notes.append("The wind will turn to the east. Change the runway direction when it does.")
 		"vip": cfg.scheduled_events.append({"kind": "vip", "at_s": roundf(rng.randf_range(0.2, 0.4) * minutes * 60.0)}); notes.append("A government aircraft is expected. Do not let it wait.")
-		"drill": cfg.scheduled_events.append({"kind": ["engine", "gear", "medical"][rng.randi() % 3], "at_s": roundf(rng.randf_range(0.25, 0.5) * minutes * 60.0)}); cfg.trucks_ready = prepared("drill")
+		"drill": # engine and landing gear trouble only happens to airliners in sim/events.gd
+			var kinds := ["medical", "fuel", "radio"] if cfg.airlines.is_empty() else ["engine", "gear", "medical"]
+			cfg.scheduled_events.append({"kind": kinds[rng.randi() % 3], "at_s": roundf(rng.randf_range(0.25, 0.5) * minutes * 60.0)}); cfg.trucks_ready = prepared("drill")
 		"rush": cfg.turnround *= 0.9 if prepared("stewards") else 1.15
 	if prepared("overtime"):
 		for p in cfg.ai:
@@ -323,7 +360,8 @@ func shift_config() -> Dictionary:
 	if not g.is_empty():
 		cfg.merge(g.cfg, true); cfg.guide = {"day": co.s.day, "title": g.title, "goal": g.goal, "intro": g.intro, "steps": g.steps}
 		cfg.title = g.title; notes = g.intro.duplicate()
-	cfg.expected = maxi(2, roundi(r * minutes / 60.0)); cfg.briefing = _briefing(cfg, notes, w)
+	if cfg.arrival_share == 1.0: cfg.expected = clampi(cfg.stands.filter(func(q): return Airport.stands[q].kind == "ga").size(), 2, cfg.expected)      # nobody leaves today, so only as many can come as there are stands
+	cfg.briefing = _briefing(cfg, notes, w)
 	return cfg
 
 func _staff(cfg: Dictionary, id: String) -> void:
@@ -345,13 +383,13 @@ func _briefing(cfg: Dictionary, notes: Array, w: String) -> Array:
 	out += notes
 	var parties := {}
 	for f in cfg.contract_flights: parties[f.party] = parties.get(f.party, 0) + 1
-	for p in parties: out.append("%s: %d flight%s." % [p, parties[p], "" if parties[p] == 1 else "s"])
+	for p in parties: out.append("%s: %s." % [p, Ledger.count(parties[p], "flight")])
 	for d in cfg.desks:
 		var pos: StringName = cfg.covers[d][0]
 		if cfg.staffing[pos] == "NONE": out.append("Nobody is at the %s desk. Aircraft wait there until you sit down." % co.people.N.DESK_NAMES[d])
 	for k in co.equipment.owned():
 		if co.equipment.risk(k) >= 0.12: out.append("%s: in poor condition. It may fail during the shift." % co.equipment.model(k).name)
-	for p in co.s.projects_active: out.append("%s: %d working day%s to go." % [co.growth.Projects.P[p.id].name, p.days_left, "" if int(p.days_left) == 1 else "s"])
+	for p in co.s.projects_active: out.append("%s: %s to go." % [co.growth.Projects.P[p.id].name, Ledger.count(p.days_left, "working day")])
 	return out
 
 ## The page the player sees before a shift.

@@ -16,9 +16,9 @@ func setup(c) -> void:
 func template(key: String) -> Dictionary:
 	return BANK_POST if key == "bank_post" else T.get(key, {})
 
-## The bank's condition: work without pay until the debt is smaller.
+## The bank's condition: flights that work off the debt.
 const BANK_POST := {"kind": "airline", "party": "Bay Credit post flights", "airline": "", "types": {"C172": 1.0}, "stage": 1, "until": 4, "needs": [], "rep": 0, "days": 10, "pay_day": 0, "pay_flight": 0, "on_time": 0.0, "flights": 2, "hours": [], "rate": 2.0, "penalty": 0, "bank": true,
-	"notice": "Two light post aircraft in every shift. The bank keeps their fees.", "they": "Your missed payments are forgiven step by step", "you": "2 flights in every shift"}
+	"notice": "Two light post aircraft in every shift. For every day you work, half a payment is taken off your debt.", "they": "Half a payment off your debt for every day you work", "you": "2 flights in every shift"}
 
 func active(key: String) -> Dictionary:
 	for c in co.s.contracts:
@@ -68,16 +68,18 @@ func suppliers() -> Array:
 	var out := []; var month: int = co.calendar.month()
 	for k in T:
 		var t: Dictionary = T[k]
-		if t.kind != "supplier" or co.s.stage < t.stage or not co.growth.has_all(t.needs) or not active(k).is_empty(): continue
+		if t.kind != "supplier" or co.s.stage < t.stage or not co.growth.has_all(t.needs) or not active(k).is_empty() or int(co.s.cooldown.get(k, 0)) > co.s.day: continue
 		if t.has("months") and not t.months.has(month): continue
 		out.append({"key": k, "party": t.party, "days": t.days, "cost_day": co.ledger.price(t.cost_day[co.s.stage]), "text": t.notice, "they": t.they})
 	return out
 
 func sign_supplier(key: String) -> Dictionary:
 	if not suppliers().any(func(x): return x.key == key): return _no("This is not on offer at the moment.")
-	var c := make(key); c.cost_day = co.ledger.price(template(key).cost_day[co.s.stage]); co.s.contracts.append(c)
+	var c := make(key); c.cost_day = co.ledger.price(template(key).cost_day[co.s.stage])
+	if not co.ledger.can_pay(c.cost_day): return _no(co.ledger.lack("The first day costs", c.cost_day))
+	co.s.contracts.append(c)
 	co.count("contract"); co.touch("contracts")
-	return {"ok": true, "text": "%s starts tomorrow: %s a day for %d days." % [c.party, Ledger.money(c.cost_day), c.days]}
+	return {"ok": true, "text": "%s starts today: %s a day for %d days." % [c.party, Ledger.money(c.cost_day), c.days]}
 
 ## The answers the player can give to an offer.
 func choices(id: int) -> Array:
@@ -119,14 +121,18 @@ func answer(id: int, choice: String) -> Dictionary:
 func _scale(o: Dictionary, f: float) -> void:
 	o.pay_day = roundi(o.pay_day * f); o.pay_flight = roundi(o.pay_flight * f); o.per_pax *= f; o.per_dep *= f
 
-## Ending a contract early costs three days' pay and some trust. Suppliers can be stopped for one day's fee.
+## Ending a contract early costs three days' pay and some trust. A supplier wants half of the days that are left, so that nobody signs
+## for one cheap service and leaves again.
+func end_cost(c: Dictionary) -> int:
+	return maxi(int(c.cost_day), roundi(c.cost_day * c.days_left * 0.5)) if c.kind == "supplier" else int(c.pay_day) * 3
+
 func end(id: int) -> Dictionary:
 	var c := _find(co.s.contracts, id)
 	if c.is_empty(): return _no("This contract has already ended.")
 	if template(c.key).get("bank", false): return _no("This is a condition of the bank.")
-	var fee: int = c.cost_day if c.kind == "supplier" else int(c.pay_day) * 3
-	if not co.ledger.pay(fee, "penalty", "Ending the contract with %s" % c.party): return _no("Ending it costs %s and you have %s." % [Ledger.money(fee), Ledger.money(co.s.cash)])
-	co.s.contracts.erase(c); co.s.cooldown[c.key] = co.s.day + (1 if c.kind == "supplier" else 12)
+	var fee := end_cost(c)
+	if not co.ledger.pay(fee, "penalty", "Ending the contract with %s" % c.party): return _no(co.ledger.lack("Ending it costs", fee))
+	co.s.contracts.erase(c); co.s.cooldown[c.key] = co.s.day + (3 if c.kind == "supplier" else 12)
 	if c.kind != "supplier": co.add_reputation(-1.0)
 	co.touch("contracts"); return {"ok": true, "text": "The contract with %s has ended." % c.party}
 
@@ -148,18 +154,19 @@ func rate(from: float, to: float) -> float:
 	return t
 
 # ------------------------------------------------------------------ the evening
-## ctx: {worked, own (0..1, share of the traffic the player worked), from, to (hours), moves [{airline, type, landing, on_time, pax}], on_time (overall share), pax, departures}
+## ctx: {worked, own (0..1, share of the traffic the player worked), full (0..1, how much of the shift was worked), quiet (no aircraft came at all), from, to (hours),
+##   moves [{airline, type, landing, on_time, pax}], on_time (overall share), pax, departures}
 ## Books pay and penalties. Returns [{party, text, good}] for the report.
 func settle_day(ctx: Dictionary) -> Array:
-	var notes := []; var spare: Dictionary = co.people.spare_controller()
+	var notes := []; var spare: Dictionary = co.people.spare_controller(not ctx.worked)
 	for c in co.s.contracts.duplicate():
 		var t := template(c.key); c.days_left = int(c.days_left) - 1
 		match c.kind:
 			"supplier":
 				if co.s.cash >= c.cost_day: co.ledger.book(-int(c.cost_day), "supplies", c.party)
-				else: co.s.contracts.erase(c); notes.append({"party": c.party, "text": "has stopped working for you: the fee was not paid", "good": false}); continue
+				else: co.s.contracts.erase(c); co.s.cooldown[c.key] = co.s.day + 3; notes.append({"party": c.party, "text": "has stopped working for you: the fee was not paid", "good": false}); continue
 			"tenant", "fuel":
-				var a: float = c.pay_day * (1.0 if ctx.worked else 0.5) + (c.per_pax * ctx.pax + c.per_dep * ctx.departures) * ctx.get("own", 1.0)
+				var a: float = c.pay_day * (lerpf(0.5, 1.0, ctx.get("full", 1.0)) if ctx.worked else 0.5) + (c.per_pax * ctx.pax + c.per_dep * ctx.departures) * ctx.get("own", 1.0)
 				_earn(c, roundi(a), "fuel" if c.kind == "fuel" else "rent", c.party)
 			_: _flights(c, t, ctx, spare, notes)
 		if not co.s.contracts.has(c): continue
@@ -170,37 +177,46 @@ func _earn(c: Dictionary, a: int, kind: String, text: String) -> void:
 	c.earned += a; co.ledger.book(a, kind, text)
 
 func _flights(c: Dictionary, t: Dictionary, ctx: Dictionary, spare: Dictionary, notes: Array) -> void:
-	var here: bool = ctx.worked and overlaps(t.hours, ctx.from, ctx.to)
+	var full: float = ctx.get("full", 1.0); var here: bool = ctx.worked and overlaps(t.hours, ctx.from, ctx.to)
 	if t.get("bank", false):
 		if here and not co.s.loans.is_empty():
-			var l: Dictionary = co.s.loans[0]; var cut: float = minf(l.left, l.daily * 0.5); l.left -= cut
+			var l: Dictionary = co.s.loans[0]; var cut: float = minf(l.left, l.daily * 0.5 * full); l.left -= cut
 			if l.left < 1.0: co.s.loans.erase(l)
 			notes.append({"party": c.party, "text": "took %s off your debt" % Ledger.money(cut), "good": true})
 		return
-	var ok := 0; var n := 0
+	var ok := 0; var n := 0; var left := false; var plan := _planned(c.key)
 	if here:
 		for m in ctx.moves:
 			if n >= int(t.flights) + 1: break
 			if m.airline == t.airline and t.types.has(m.type): n += 1; ok += int(m.on_time)
-		if n == 0: n = maxi(1, int(t.flights) - 1); ok = roundi(n * ctx.on_time)     # none finished within the shift: they fared like everybody else
-	elif not spare.is_empty(): # your staff look after them outside your shift, for less
+		if n == 0 and (plan == 0 or ctx.get("quiet", false)): # there was no room for its flights, or nobody flew: no flights, no blame
+			_earn(c, roundi(c.pay_day * 0.4 * full), "contract", "%s: none of its flights came today" % c.party); return
+		if n == 0 and ctx.get("counts", true): n = plan if plan > 0 else maxi(1, int(t.flights) - 1); ok = roundi(n * ctx.on_time)     # none finished within the shift: they fared like everybody else
+		elif n == 0: here = false; left = true       # the player left before they came
+	if n == 0 and not here and not spare.is_empty(): # your staff look after them outside your shift, for less
 		n = int(t.flights); var r: RandomNumberGenerator = co.rng("cover%d" % int(c.id), co.s.day)
 		for i in n: ok += int(r.randf() < lerpf(0.6, 0.93, co.people.strength(spare, "TWR") / 100.0))
 	if n == 0:
-		c.unserved += 1; c.below += 1; co.ledger.book(-int(c.penalty / 2), "penalty", "%s: nobody was there for its flights" % c.party)
-		notes.append({"party": c.party, "text": "had nobody at the tower%s" % ("" if t.hours.is_empty() else " between %s and %s" % [co.calendar.clock(t.hours[0]), co.calendar.clock(t.hours[1])]), "good": false})
+		c.unserved += 1; c.below += 1; co.ledger.charge(int(c.penalty / 2), "penalty", "%s: nobody was there for its flights" % c.party)
+		if left: notes.append({"party": c.party, "text": "had nobody at the tower, because the shift ended early", "good": false})
+		else: notes.append({"party": c.party, "text": "had nobody at the tower%s" % ("" if t.hours.is_empty() else " between %s and %s" % [co.calendar.clock(t.hours[0]), co.calendar.clock(t.hours[1])]), "good": false})
 	else:
 		for i in n: c.recent.append(i < ok)
 		while c.recent.size() > RECENT: c.recent.pop_front()
 		c.ok += ok; c.all += n
-		_earn(c, roundi((c.pay_day + c.pay_flight * ok) * (lerpf(0.4, 1.0, ctx.get("own", 1.0)) if here else 0.4)), "contract", "%s: %d of %d flights on time%s" % [c.party, ok, n, "" if here else ", handled by your staff"])
+		_earn(c, roundi((c.pay_day * (full if here else 1.0) + c.pay_flight * ok) * (lerpf(0.4, 1.0, ctx.get("own", 1.0)) if here else 0.4)), "contract", "%s: %d of %s on time%s" % [c.party, ok, Ledger.count(n, "flight"), "" if here else ", handled by your staff"])
 		if c.recent.size() >= 6 and share(c) < c.on_time - 0.001:
-			c.below += 1; co.ledger.book(-int(c.penalty), "penalty", "%s: %d%% on time, promised %d%%" % [c.party, roundi(share(c) * 100.0), roundi(c.on_time * 100.0)])
+			c.below += 1; co.ledger.charge(int(c.penalty), "penalty", "%s: %d%% on time, promised %d%%" % [c.party, roundi(share(c) * 100.0), roundi(c.on_time * 100.0)])
 			notes.append({"party": c.party, "text": "is unhappy: %d%% on time instead of %d%%" % [roundi(share(c) * 100.0), roundi(c.on_time * 100.0)], "good": false})
 		else: c.below = 0
 	if c.below >= AT_RISK:
 		co.s.contracts.erase(c); co.s.cooldown[c.key] = co.s.day + 9; co.add_reputation(-1.5)
 		notes.append({"party": c.party, "text": "has cancelled the contract", "good": false}); co.news("%s has cancelled its contract." % c.party, "contract")
+
+## How many of its flights the plan of today's shift had room for; -1 when there is no plan.
+func _planned(key: String) -> int:
+	if not co.shift.has("contract_flights") or int(co.shift.get("day", 0)) != co.s.day: return -1
+	return co.shift.contract_flights.filter(func(x): return x.contract == key).size()
 
 func share(c: Dictionary) -> float: ## on time, of the last flights
 	return 1.0 if c.recent.is_empty() else float(c.recent.count(true)) / c.recent.size()
@@ -211,10 +227,11 @@ func _expire(c: Dictionary, t: Dictionary, notes: Array) -> void:
 	if c.kind == "supplier": co.s.cooldown[c.key] = co.s.day; notes.append({"party": c.party, "text": "contract has ended. You can sign again", "good": true}); return
 	var kept: bool = c.on_time <= 0.0 or c.all == 0 or float(c.ok) / c.all >= c.on_time - 0.02
 	co.s.cooldown[c.key] = co.s.day + 10
+	var again: bool = kept and co.s.stage <= t.until
 	if kept:
 		co.add_reputation(1.5)
-		if co.s.stage <= t.until: var o := add_offer(c.key, 1.0, true); _scale(o, minf(float(maxi(c.pay_day, 1)) / maxf(t.pay_day, 1.0) * 1.06, 1.5)); o.on_time = c.on_time; o.penalty = c.penalty
-	notes.append({"party": c.party, "text": "contract has ended. %s" % ("They want to go on" if kept else "They do not renew it"), "good": kept})
+		if again: var o := add_offer(c.key, 1.0, true); _scale(o, minf(float(maxi(c.pay_day, 1)) / maxf(t.pay_day, 1.0) * 1.06, 1.5)); o.on_time = c.on_time; o.penalty = c.penalty
+	notes.append({"party": c.party, "text": "contract has ended. %s" % ("They want to go on" if again else ("They move to a smaller airfield, on good terms" if kept else "They do not renew it")), "good": kept})
 
 # ------------------------------------------------------------------ for the contract page
 func card(c: Dictionary) -> Dictionary:
@@ -226,7 +243,7 @@ func card(c: Dictionary) -> Dictionary:
 		if c.per_pax > 0.0: gives.append("$%.2f for each passenger" % c.per_pax)
 		if c.per_dep > 0.0: gives.append("%s for each departure" % Ledger.money(c.per_dep))
 	return {"id": c.id, "key": c.key, "party": c.party, "kind": c.kind, "days": c.days, "days_left": c.days_left, "money": gives, "they": t.they, "you": "%d%% on time" % roundi(c.on_time * 100.0) if c.on_time > 0.0 else t.you, "you_text": t.you, "notice": t.notice, "hours": t.get("hours", []), "flights": t.get("flights", 0), "airline": t.get("airline", ""),
-		"penalty": c.penalty, "share": share(c), "handled": c.all, "below": c.below, "risk_days": AT_RISK, "earned": c.earned, "expires": c.expires, "final": c.final, "renewal": c.renewal}
+		"penalty": c.penalty, "end_cost": end_cost(c), "share": share(c), "handled": c.all, "below": c.below, "risk_days": AT_RISK, "earned": c.earned, "expires": c.expires, "final": c.final, "renewal": c.renewal}
 
 func list() -> Array: return co.s.contracts.map(card)
 func open_offers() -> Array: return co.s.offers.map(card)

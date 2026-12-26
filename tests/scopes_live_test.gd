@@ -8,11 +8,18 @@ var seen := {}
 func ok(cond: bool, what: String) -> void:
 	if not cond and not fails.has(what): fails.append(what)
 
+var ended := false
+
 func run() -> Array:
+	await _play()
+	if not ended: fails.append("stopped before the end (script error?)")
+	return fails
+
+func _play() -> void:
 	tree = Engine.get_main_loop(); await tree.process_frame
 	var Fake: GDScript = load("res://ui/composer_fake.gd")
 	Fake.force = false
-	if Fake.sim_is_stub() or Fake.radio_is_stub(): print("skipped: simulation or radio is still a stub"); return []
+	if Fake.sim_is_stub() or Fake.radio_is_stub(): print("skipped: simulation or radio is still a stub"); ended = true; return
 	var mins := 40.0
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--minutes="): mins = float(a.substr(10))
 	Game.start_shift({"seed": 11, "hour": 9.0, "weather": "fair", "traffic": 1.0, "staffing": {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}, "events": false, "dynamic_weather": false})
@@ -50,4 +57,4 @@ func run() -> Array:
 	ok(sent > 40, "only %d transmissions" % sent); ok(Sim.landed > 0 and Sim.departed > 0, "nobody landed or departed")
 	var wait: int = c._replies.values().filter(func(r): return r.get("wait", false)).size(); ok(wait < 6, "%d still waiting for a reply" % wait)
 	c.queue_free(); Game.select(null)
-	return fails
+	ended = true

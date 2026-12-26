@@ -12,6 +12,7 @@ uniform sampler2D mask_far : filter_linear_mipmap, repeat_disable;
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float snow_cover = 0.0;
 uniform float shimmer_t = 0.0;
+uniform vec4 ceiling = vec4(0.5, 0.5, 0.5, 9000.0);   // colour of the cloud deck, its height: hilltops vanish into it
 uniform vec3 lamp_color : source_color = vec3(1.0, 0.68, 0.38);
 varying vec3 wp;
 
@@ -35,6 +36,10 @@ void fragment() {
 	float v = (a1.r - 0.5) * 0.42 * near_k + (a2.g - 0.5) * 0.34 + (a3.g - 0.5) * 0.24 + (a4.r - 0.5) * 0.30 * (1.0 - smoothstep(150.0, 700.0, d));
 	col *= 1.0 + v * mix(0.8, 1.05, air);
 	if (air > 0.01) {
+		float lum = dot(col, vec3(0.30, 0.59, 0.11)); col = mix(col, mix(vec3(lum), col, 0.70) * vec3(1.04, 0.97, 1.02), air);      // autumn grass: olive, not emerald
+		// tufts and bare specks close to the tower, tyre tracks and worn edges further out
+		vec4 a5 = texture(detail, rot(p, 0.2) / 2.3); float close = 1.0 - smoothstep(60.0, 380.0, d); col *= 1.0 + ((a5.r - 0.5) * 0.45 + (a5.b - 0.5) * 0.25) * close * air;
+		float tk = p.y + (a3.b - 0.5) * 26.0 + (a2.g - 0.5) * 4.0; float tw = max(0.35, fwidth(tk) * 0.75); float tr = (1.0 - smoothstep(0.0, tw, abs(abs(mod(tk, 97.0) - 48.5) - 1.1))) * smoothstep(0.42, 0.60, a3.r) * min(1.0, 0.6 / tw); col = mix(col, col * vec3(1.16, 1.02, 0.88), tr * 0.55 * air);
 		// airfield turf: mown in long passes along the runways, drier on the high spots, clover in the damp ones
 		vec3 V = normalize(CAMERA_POSITION_WORLD - wp);
 		float block = step(0.5, fract(p.x / 1370.0 + 0.13)); float w = 11.0; float s = (p.y + (a3.r - 0.5) * 5.0 + block * 5.5) / w; float fw = fwidth(s);
@@ -62,6 +67,7 @@ void fragment() {
 	ROUGHNESS = mix(0.95, 0.62, wet); SPECULAR = mix(0.25, 0.40, wet); 
 	AO = 1.0 - 0.35 * fo; AO_LIGHT_AFFECT = 0.4;
 	float lamps = mk.g; EMISSION = lamp_color * lamps * lamps * g_night * 0.060 * (0.6 + 0.8 * a2.r) * (0.4 + col * 4.0);
+	float inc = smoothstep(-40.0, 110.0, wp.y - ceiling.w + (a3.g - 0.5) * 150.0); if (inc > 0.0) { ALBEDO *= 1.0 - inc; SPECULAR *= 1.0 - inc; EMISSION = mix(EMISSION, ceiling.rgb, inc); }
 }
 
 void light() {

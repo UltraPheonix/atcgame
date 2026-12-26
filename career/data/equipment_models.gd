@@ -30,8 +30,8 @@ const M := {
 		{"name": "LED lights with stop bars", "price": 48000, "stage": 4, "wear": 0.9, "fault": 0.006, "upkeep": 90, "service": 1300, "maker": "Lumen", "object": "light_panel_3", "levels": 5, "papi": true, "approach": true, "stopbars": true, "text": "Red stop bars at every runway holding point, and lamps that last."}],
 	"ils": [
 		{"name": "None", "price": 0},
-		{"name": "Category I", "price": 7800, "stage": 2, "project": "ils_south", "wear": 1.5, "fault": 0.014, "upkeep": 45, "service": 460, "maker": "Norrby", "object": "ils_monitor", "min_ceiling_ft": 200.0, "min_vis_sm": 0.5, "text": "Landings down to 200 ft cloud and 1/2 mile."},
-		{"name": "Category III", "price": 74000, "stage": 4, "wear": 1.1, "fault": 0.006, "upkeep": 210, "service": 2600, "maker": "Norrby", "object": "ils_monitor_2", "min_ceiling_ft": 0.0, "min_vis_sm": 0.12, "text": "Landings in almost any fog."}],
+		{"name": "Category I landing system", "price": 7800, "stage": 2, "project": "ils_south", "wear": 1.5, "fault": 0.014, "upkeep": 45, "service": 460, "maker": "Norrby", "object": "ils_monitor", "min_ceiling_ft": 200.0, "min_vis_sm": 0.5, "text": "Landings down to 200 ft cloud and 1/2 mile."},
+		{"name": "Category III landing system", "price": 74000, "stage": 4, "wear": 1.1, "fault": 0.006, "upkeep": 210, "service": 2600, "maker": "Norrby", "object": "ils_monitor_2", "min_ceiling_ft": 0.0, "min_vis_sm": 0.12, "text": "Landings in almost any fog."}],
 	"weather": [
 		{"name": "None", "price": 0},
 		{"name": "Windsock and thermometer", "price": 60, "stage": 1, "wear": 0.8, "fault": 0.004, "upkeep": 0, "service": 15, "maker": "Skerry", "object": "windsock", "update_s": 0.0, "error_deg": 20.0, "error_kt": 4.0, "text": "You read the wind by eye: within about 20 degrees and 4 knots."},

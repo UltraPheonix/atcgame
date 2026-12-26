@@ -8,20 +8,26 @@ extends Node
 ## command -> pilot reads back what was accepted ("unable ..." for the rest). The channel stays reserved until the readback is over.
 ##
 ## Useful to other modules:
-##   transmit(pos, ac, cmds)            controller speaks (add {"t": "NEGATIVE"} or call correct(ac) to reject a wrong readback)
+##   transmit(pos, ac, cmds, opts)      controller speaks (add {"t": "NEGATIVE"} or call correct(ac) to reject a wrong readback)
+##                                      opts.book: the command screen's full sentences, said blank by blank (core/instruction_book.gd). The crew asks
+##                                      about what was left out, see pending_question(ac); opts.answer: this is the answer to that question
 ##   pilot_call(ac, kind, data)         kinds: CLEARANCE PUSH TAXI TAKEOFF CROSS LANDING TAXI_IN CHECKIN HANDOFF GOING_AROUND MAYDAY PAN
 ##                                      POSITION CLEAR_OF_RUNWAY VECTORS STUCK REJECTED_TAKEOFF MIN_FUEL FIELD_IN_SIGHT TRAFFIC_IN_SIGHT BIRD_STRIKE
 ##                                      WINDSHEAR RADIO_CHECK, or anything with data.text. data: reason, text, runway, pos, souls, intentions
-##   preview(pos, ac, cmds)             exact words the controller will say
+##   preview(pos, ac, cmds, opts)       exact words the controller will say
 ##   busy / queue_len / speaking / load_of   what a voice panel needs, by position
 ##   monitored(pos) / set_monitor(pos, on)   listen in on a position somebody else works; is_audible(pos) = staffed or monitored
 ##   pending_error(ac) / correct(ac)    a wrong readback waiting to be caught: {key, right, wrong, cmd, wrong_cmd, left}
 ##   needs_repeat(ac) / repeat_last(ac) the pilot asked "say again"
+##   pending_question(ac)               {} or {pos, t, key, keys, cmd, done, text}: the crew asked about a blank; done = they are doing the rest already
 ##   play_atis() / stop_atis()          the recorded information broadcast
+##   out_of_order(pos)                  "" while the desk's radio works, otherwise why not (power, transmitter: systems/building.gd). A dead desk neither
+##                                      sends nor hears; calls wait and are made when it is back. on_standby(pos): the thinner spare set is in use
 
 signal readback_error(ac, info)       ## a pilot has just read something back wrong
 signal readback_corrected(ac, info)   ## the controller caught it in time
 signal readback_missed(ac, info)      ## nobody did; the aircraft now flies the wrong value
+signal question_asked(ac, info)       ## something was left out and the crew wants to know, see pending_question()
 signal no_answer(ac, pos)             ## the aircraft is not on this frequency, or its radio is dead
 signal monitor_changed(pos, on)
 
@@ -31,6 +37,7 @@ const POSITION_KINDS := [&"LANDING", &"CHECKIN", &"POSITION", &"HANDOFF", &"TAXI
 const SOFT := ["ROGER", "STANDBY", "WIND", "TRAFFIC", "SAY_AGAIN", "RADAR_CONTACT", "NEGATIVE"] ## do not settle a request
 const CORRECTION_TIME := 8.0          ## seconds the player has after a wrong readback
 const LOG_MAX := 500
+const ASK_AGAIN := 28.0               ## s before the crew repeats its question
 
 class Channel:
 	var pos: StringName
@@ -43,6 +50,7 @@ class Channel:
 	var load := 0.0                   ## share of the last minute or so that was occupied
 	var blocked_at := -999.0
 	var speaker: RadioSpeaker
+	var dead := ""                    ## why this desk has no radio, "" while it works
 
 var log: Array = []
 var channels := {}
@@ -58,6 +66,7 @@ var _waiting := {}                    ## aircraft id -> request the controller h
 var _again := {}                      ## aircraft id -> {cmds, pos, t, n}: pilot asked "say again"
 var _contacted := {}                  ## aircraft id -> position it has already called
 var _greeted := {}                    ## aircraft id -> position that has already answered it
+var _asked := {}                      ## aircraft id -> open question about a blank
 var _last_cmds := {}                  ## aircraft id -> {pos, cmds}
 var _last_call := {}                  ## aircraft id -> last item the pilot spoke
 var _declared := {}                   ## aircraft ids that have declared an emergency on the radio
@@ -71,6 +80,8 @@ var _atis_speaker: RadioSpeaker
 var _atis_key := ""
 var _atis_left := 0.0
 var _live := false                    ## speech may be used in this run
+var _static: AudioStreamPlayer
+var _told_at := -99.0                 ## when the player was last told that the radio is dead
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -79,7 +90,7 @@ func _ready() -> void:
 	Bus.aircraft_removed.connect(_on_removed)
 	Bus.game_state_changed.connect(_on_state)
 	Bus.settings_changed.connect(_on_settings)
-	Bus.controller_changed.connect(func(ac, _o, _n): _waiting.erase(ac.id); _again.erase(ac.id))
+	Bus.controller_changed.connect(func(ac, _o, _n): _waiting.erase(ac.id); _again.erase(ac.id); _asked.erase(ac.id))
 	var args := OS.get_cmdline_user_args()
 	_live = "--voice" in args or (DisplayServer.get_name() != "headless" and not "--no-voice" in args and not Array(args).any(func(a): return a.begins_with("--shot")))
 	if _live: start_voices("--voice" in args)
@@ -95,7 +106,7 @@ func start_voices(force := false) -> void:
 
 # ------------------------------------------------------------------ public: talking
 ## A controller transmission, by the player or an AI controller.
-func transmit(pos: StringName, ac: Aircraft, cmds: Array) -> void:
+func transmit(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -> void:
 	_sync()
 	if ac == null or cmds.is_empty() or not channels.has(pos): return
 	var speech := []
@@ -105,11 +116,70 @@ func transmit(pos: StringName, ac: Aircraft, cmds: Array) -> void:
 		else: speech.append(c)
 	if speech.is_empty(): return
 	var player := Game.is_player(pos)
+	if player:
+		channels[pos].dead = out_of_order(pos)
+		if channels[pos].dead != "": _dead_air(channels[pos], ac, speech); return
 	var fixed := _settle_error(ac, speech) if player else {}
 	_again.erase(ac.id)
-	var r := Phraseology.controller(pos, ac, speech, {"first": _greeted.get(ac.id, &"") != pos})
+	var told := []; var q: Dictionary = _asked.get(ac.id, {})
+	if not q.is_empty() and speech.any(func(c): return c.t == q.t or c.t in ["GO_AROUND", "HOLD_POSITION", "CANCEL_TAKEOFF"]):
+		if q.done and opts.get("answer", false): speech = _short_answer(ac, speech); told.append(q.t)
+		_asked.erase(ac.id)
+	var book: bool = opts.get("book", false)
+	var r := Phraseology.controller(pos, ac, speech, {"first": _greeted.get(ac.id, &"") != pos, "book": book})
 	_greeted[ac.id] = pos
-	_enqueue(channels[pos], {"type": "ATC", "ac": ac, "cmds": r.cmds, "line": r, "player": player, "prio": 1, "wait": 0.0 if player else _rng.randf_range(0.2, 0.9), "fixed": fixed})
+	_enqueue(channels[pos], {"type": "ATC", "ac": ac, "cmds": r.cmds, "line": r, "player": player, "prio": 1, "wait": 0.0 if player else _rng.randf_range(0.2, 0.9), "fixed": fixed, "book": book, "told": told})
+
+## The crew is already doing it and only misses one detail: say just that ("wind 260 at 8, cleared to land").
+func _short_answer(ac: Aircraft, cmds: Array) -> Array:
+	var q: Dictionary = _asked.get(ac.id, {})
+	if q.is_empty() or not q.done: return cmds
+	return cmds.map(func(c):
+		if c.t != q.t: return c
+		var out := {"t": c.t}
+		for k in q.keys: if c.has(k): out[k] = c[k]
+		if c.t == "TAXI" and out.has("route") and c.has("via"): out.via = c.via
+		return out)
+
+## "" while this desk can talk and hear, otherwise one short reason.
+func out_of_order(pos: StringName) -> String:
+	if Game.building == null: return ""
+	var r: Dictionary = Game.building.radio(pos)
+	return "" if r.ok else str(r.why)
+
+func on_standby(pos: StringName) -> bool:
+	return Game.building != null and Game.building.radio_sel.get(pos, "MAIN") == "STANDBY"
+
+## The button is pressed and nothing goes out.
+func _dead_air(c: Channel, ac: Aircraft, cmds: Array) -> void:
+	_hiss()
+	for cmd in cmds: Bus.command_rejected.emit(ac, cmd, "No answer: " + _low(c.dead))
+	if Time.get_ticks_msec() / 1000.0 - _told_at < 3.0: return
+	_told_at = Time.get_ticks_msec() / 1000.0
+	var spare: bool = not on_standby(c.pos) and not c.dead.contains("standby") and Game.building.live("radio_stby") and not Game.building.faults.has("radio_stby")
+	Bus.toast.emit("Only static: the %s.%s" % [_low(c.dead), " Switch this desk to the standby radio." if spare else ""], "warn")
+
+static func _low(why: String) -> String: return why.substr(0, 1).to_lower() + why.substr(1)
+
+func _hiss() -> void:
+	if not Audio.live or Game.state != Game.State.SHIFT: return
+	if _static == null:
+		if not ResourceLoader.exists("res://assets/audio/sys_radio_static.wav"): return
+		_static = AudioStreamPlayer.new(); _static.stream = load("res://assets/audio/sys_radio_static.wav"); _static.bus = &"Radio"; _static.volume_db = -11.0; add_child(_static)
+	_static.play()
+
+## Power or transmitter gone: whatever was on the air stops in the middle of the word.
+func _go_dead(c: Channel) -> void:
+	if is_audible(c.pos): _hiss()
+	if c.cur.is_empty(): return
+	var m: Dictionary = c.cur; var it: Dictionary = c.item
+	c.cur = {}; c.item = {}; c.left = 0.0
+	if c.speaker != null: c.speaker.hush()
+	Bus.transmission_ended.emit(m)
+	if it.is_empty(): return
+	if it.type == "ATC":
+		for cmd in it.cmds: Bus.command_rejected.emit(it.ac, cmd, "No answer: " + _low(c.dead))
+	elif it.type == "PILOT": it.at = now + _rng.randf_range(1.0, 3.0); c.queue.append(it)      # calls again when there is somebody to hear it
 
 ## A call started by the pilot, on the frequency the aircraft is tuned to (or data.pos).
 func pilot_call(ac: Aircraft, kind: StringName, data := {}) -> void:
@@ -130,9 +200,10 @@ func pilot_call(ac: Aircraft, kind: StringName, data := {}) -> void:
 	_enqueue(ch, {"type": "PILOT", "ac": ac, "kind": kind, "data": data, "rep": rep, "prio": 0 if kind in URGENT else (2 if kind == &"LANDING" else 3), "wait": _rng.randf_range(0.3, 0.7) if kind in URGENT else _rng.randf_range(0.9, 2.4)})
 
 ## The exact words transmit() would send.
-func preview(pos: StringName, ac: Aircraft, cmds: Array) -> String:
+func preview(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -> String:
 	if ac == null or cmds.is_empty(): return ""
-	var r := Phraseology.controller(pos, ac, cmds.filter(func(c): return c.t != "LIGHT"), {"first": _greeted.get(ac.id, &"") != pos})
+	if opts.get("answer", false): cmds = _short_answer(ac, cmds)
+	var r := Phraseology.controller(pos, ac, cmds.filter(func(c): return c.t != "LIGHT"), {"first": _greeted.get(ac.id, &"") != pos, "book": opts.get("book", false)})
 	if r.cmds.is_empty(): return "Light gun: " + str(cmds[0].get("signal", "")).replace("_", " ")
 	if voices != null and Game.is_player(pos) and r.spoken != _preview.text: _preview = {"text": r.spoken, "t": 0.0}
 	return r.text
@@ -165,10 +236,10 @@ func waiting_time(ac: Aircraft) -> float:
 func stop_all() -> void:
 	for p in channels:
 		var c: Channel = channels[p]; var m: Dictionary = c.cur
-		c.queue.clear(); c.cur = {}; c.item = {}; c.reply = {}; c.left = 0.0; c.gap = 0.0; c.load = 0.0; c.blocked_at = -999.0
+		c.dead = ""; c.queue.clear(); c.cur = {}; c.item = {}; c.reply = {}; c.left = 0.0; c.gap = 0.0; c.load = 0.0; c.blocked_at = -999.0
 		if not m.is_empty(): Bus.transmission_ended.emit(m) # nobody may be left showing a lit transmit lamp
 		if c.speaker != null: c.speaker.hush()
-	for d in [_errors, _waiting, _again, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.clear()
+	for d in [_errors, _waiting, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.clear()
 	log.clear(); _seq = 0; _sim_time = 0.0; _over = false
 	_seed = int(Game.config.get("seed", 1)); _rng.seed = hash("radio%d" % _seed)
 	if voices != null: voices.drop_waiting()
@@ -194,15 +265,46 @@ func needs_repeat(ac: Aircraft) -> bool:
 func repeat_last(ac: Aircraft) -> bool:
 	if ac == null or not _last_cmds.has(ac.id): return false
 	var l: Dictionary = _last_cmds[ac.id]
-	transmit(l.pos, ac, l.cmds.duplicate(true))
+	transmit(l.pos, ac, l.cmds.duplicate(true), {"book": l.get("book", false)})
 	return true
+
+# ------------------------------------------------------------------ public: blanks that were left open
+func pending_question(ac: Aircraft) -> Dictionary:
+	return _asked.get(ac.id, {}) if ac != null else {}
+
+## What the crew has to ask about this instruction: {} or {t, key, keys, cmd, done, text}. done = false: they cannot start without it.
+func _question(pos: StringName, ac: Aircraft, cmd: Dictionary) -> Dictionary:
+	var keys := []; var need: Array = InstructionBook.ESSENTIAL.get(cmd.t, []); var stuck := false; var first := {}
+	for i in InstructionBook.check(cmd, ac, pos):
+		var w := InstructionBook.question(i)
+		if w == "" and not (i.level == "missing" and i.key in need): continue
+		var vital: bool = i.key in need or i.key == "freq"
+		if first.is_empty() or (vital and not stuck): first = {"key": i.key, "text": w}
+		stuck = stuck or vital; keys.append(i.key)
+	for k in need: # a blank whose right answer is "nothing" is no question; a missing instruction is
+		if not cmd.has(k) and not keys.has(k) and not InstructionBook.slots(cmd, ac, pos).is_empty(): keys.append(k); stuck = true; if first.is_empty(): first = {"key": k, "text": "say that again for {cs}?"}
+	if first.is_empty(): return {}
+	return {"t": cmd.t, "key": first.key, "keys": keys, "cmd": cmd, "done": not stuck, "text": first.text if first.text != "" else "say that again for {cs}?", "pos": pos, "left": ASK_AGAIN, "n": 0}
+
+func _step_questions(dt: float) -> void:
+	for id in _asked.keys():
+		var q: Dictionary = _asked[id]; var ac := Phraseology.find_aircraft(id)
+		if ac == null or ac.controller != q.pos: _asked.erase(id); continue
+		if in_conversation(ac): continue
+		q.left -= dt
+		if q.left > 0.0: continue
+		if q.n >= (1 if q.done else 4): _asked.erase(id); continue      # gives up on a detail, not on an instruction
+		q.n += 1; q.left = ASK_AGAIN
+		var line := Phraseology.readback(ac, [], {"seed": q.n, "ask": q.text}); var ch: Channel = channels[q.pos]
+		pilot_call(ac, &"QUESTION", {"text": "question"})
+		for it in ch.queue: if it.type == "PILOT" and it.ac == ac and it.kind == &"QUESTION": it.line = line
 
 # ------------------------------------------------------------------ time
 func step(dt: float) -> void:
 	_sync(); _sim_time = Sim.time
 	now += dt
 	for p in channels: _step_channel(channels[p], dt)
-	_step_errors(dt); _step_waiting(dt)
+	_step_errors(dt); _step_waiting(dt); _step_questions(dt)
 
 ## A new shift starts the clock again: everything still in the air belongs to the old one. The log survives until then.
 func _sync() -> void:
@@ -210,6 +312,17 @@ func _sync() -> void:
 
 func _step_channel(c: Channel, dt: float) -> void:
 	c.load += ((1.0 if not c.cur.is_empty() else 0.0) - c.load) * minf(1.0, dt / 45.0)
+	var why := out_of_order(c.pos)
+	if why != c.dead:
+		var was := c.dead; c.dead = why
+		if why != "" and was == "": _go_dead(c)
+		elif why == "": c.gap = maxf(c.gap, _rng.randf_range(0.6, 1.4))
+	if c.dead != "":
+		if not c.reply.is_empty():      # the instruction got through before the radio died: the crew follows it, but nobody hears the answer
+			c.reply.delay -= dt
+			if c.reply.delay <= 0.0: _answer(c)
+		for q in c.queue.duplicate(): if q.type == "PILOT" and q.kind == &"GOING_AROUND" and now - q.at > 30.0: c.queue.erase(q)
+		return
 	if not c.cur.is_empty():
 		c.left -= dt
 		if c.left <= 0.0: _finish(c)
@@ -271,6 +384,7 @@ func _say(c: Channel, line: Dictionary, from: String, ac: Aircraft, extra := {})
 	var m := {"time": Sim.time, "pos": c.pos, "freq": Airport.FREQ.get(c.pos, ""), "from": from, "callsign": ac.callsign if ac != null else "", "ac_id": ac.id if ac != null else -1,
 		"text": line.text, "spoken": line.spoken, "dur": Phraseology.duration(line.spoken), "kind": line.kind, "player": false, "error": false, "heard": is_audible(c.pos)}
 	m.merge(extra, true)
+	if c.dead != "": c.item = {}; return m
 	c.cur = m; c.left = m.dur
 	if ac != null: _count[ac.id] = _count.get(ac.id, 0) + 1
 	log.append(m)
@@ -292,7 +406,7 @@ func _finish(c: Channel) -> void:
 	elif it.type == "ANSWER" and _errors.has(it.ac.id) and _errors[it.ac.id].left < 0.0: _errors[it.ac.id].left = CORRECTION_TIME
 
 func _say_atc(c: Channel, it: Dictionary) -> void:
-	c.item = it; _last_cmds[it.ac.id] = {"pos": c.pos, "cmds": it.cmds}
+	c.item = it; _last_cmds[it.ac.id] = {"pos": c.pos, "cmds": it.cmds, "book": it.get("book", false)}
 	_say(c, it.line, "ATC", it.ac, {"player": it.player})
 
 func _say_pilot(c: Channel, it: Dictionary) -> void:
@@ -325,24 +439,32 @@ func _answer(c: Channel) -> void:
 		for cmd in it.cmds: Bus.command_rejected.emit(ac, cmd, "No answer on this frequency")
 		return
 	if Phraseology.has_cmd(it.cmds, "SAY_AGAIN") and it.cmds.size() == 1: _repeat_call(c, ac); return
-	if _wants_say_again(it): _ask_again(c, ac, it); return
+	if c.dead == "" and _wants_say_again(it): _ask_again(c, ac, it); return
 	_contacted[ac.id] = c.pos
-	var cmds: Array = it.cmds.duplicate(); var err := _roll_error(ac, it)
+	var cmds: Array = it.cmds.duplicate(); var err := _roll_error(ac, it) if c.dead == "" else {}
 	var line: Dictionary = it.get("answer", {})
-	var refused := []; var done := []
+	var refused := []; var done := []; var ask := {}
 	for cmd in cmds:
+		if it.get("told", []).has(cmd.t): continue                       # they were doing it already, this only filled a gap
+		if it.get("book", false) and (err.is_empty() or cmd != err.cmd):
+			var q := _question(c.pos, ac, cmd)
+			if not q.is_empty() and (ask.is_empty() or (ask.done and not q.done)): ask = q
+			if not q.is_empty() and not q.done: continue                 # nothing happens until they know
 		if not err.is_empty() and cmd == err.cmd: done.append(err.wrong_cmd); continue
 		var res: Variant = execute.call(ac, cmd)
 		if res is Dictionary and not res.get("ok", true): refused.append({"cmd": cmd, "reason": res.get("reason", "")})
 		else: done.append(cmd)
-	_after_execute(ac, cmds)
+	_after_execute(ac, done)
 	if not it.fixed.is_empty(): line = Phraseology.corrected_readback(ac, cmds[0], _count.get(ac.id, 0)) if refused.is_empty() and cmds.size() == 1 else {}
-	if not err.is_empty() or not refused.is_empty() or line.is_empty(): line = Phraseology.readback(ac, done, {"seed": _count.get(ac.id, 0), "refused": refused})
+	if not refused.is_empty() and ask.get("done", false): ask = {}
+	if not err.is_empty() or not refused.is_empty() or not ask.is_empty() or line.is_empty() or not it.get("told", []).is_empty():
+		line = Phraseology.readback(ac, done, {"seed": _count.get(ac.id, 0), "refused": refused, "ask": ask.get("text", "") if c.dead == "" else ""})
 	c.item = {"type": "ANSWER", "ac": ac}
 	if not err.is_empty(): err.pos = c.pos; err.left = -1.0; _errors[ac.id] = err
 	_prepare(c, line.spoken, _voice_for(c.pos, false, ac, true), 0)
 	_say(c, line, "PILOT", ac, {"error": not err.is_empty()})
 	if not err.is_empty(): readback_error.emit(ac, err)
+	if not ask.is_empty(): _asked[ac.id] = ask; question_asked.emit(ac, ask)
 
 func _after_execute(ac: Aircraft, cmds: Array) -> void:
 	if not _waiting.has(ac.id): return
@@ -487,7 +609,7 @@ func _on_removed(ac: Aircraft) -> void:
 		var c: Channel = channels[p]
 		c.queue = c.queue.filter(func(q): return q.ac != ac)
 		if c.reply.get("ac") == ac: c.reply = {}
-	for d in [_errors, _waiting, _again, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.erase(ac.id)
+	for d in [_errors, _waiting, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.erase(ac.id)
 
 # ------------------------------------------------------------------ sound (real time, optional)
 ## Does the player hear this frequency?
@@ -532,8 +654,23 @@ func _present(c: Channel, m: Dictionary, ac: Aircraft) -> void:
 	var key := "" if mute else _prepare(c, m.spoken, prof, 0)
 	c.speaker.open(key, float(prof.pitch), slot, own, not mute)
 
+## The spare radio is an older, smaller set: less bass, less treble. Its own bus in front of the normal one.
+func _thin(c: Channel) -> void:
+	if c.speaker == null: return
+	var rx := &"RadioRx"
+	if on_standby(c.pos):
+		rx = &"RadioStby"
+		if AudioServer.get_bus_index(rx) < 0:
+			var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, rx); AudioServer.set_bus_send(i, &"RadioRx")
+			var hp := AudioEffectHighPassFilter.new(); hp.cutoff_hz = 720.0; hp.db = AudioEffectFilter.FILTER_12DB; hp.resonance = 0.5
+			var lp := AudioEffectLowPassFilter.new(); lp.cutoff_hz = 2300.0; lp.db = AudioEffectFilter.FILTER_12DB; lp.resonance = 0.6
+			for e in [hp, lp]: AudioServer.add_bus_effect(i, e)
+	for p in c.speaker.get_children():
+		if p is AudioStreamPlayer and p.bus != rx and p.bus in [&"RadioRx", &"RadioStby"]: p.bus = rx
+
 func _process(delta: float) -> void:
 	if voices == null: return
+	if Game.building != null: for p in channels: _thin(channels[p])
 	# speech for the line in the composer is rendered while the player is still deciding
 	if _preview.text != "":
 		_preview.t += delta

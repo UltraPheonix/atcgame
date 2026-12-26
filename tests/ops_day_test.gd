@@ -6,8 +6,11 @@ var _done := 0
 
 func run() -> Array:
 	var f := []; _done = 0
-	_schedule(f); _vehicles(f); _events(f); _score(f); _hints(f); _tutorial(f)
-	if _done != 6: f.append("only %d of 6 parts ran to the end (script error above)" % _done)
+	var parts := {"schedule": _schedule, "vehicles": _vehicles, "events": _events, "score": _score, "hints": _hints, "tutorial": _tutorial}
+	for a in OS.get_cmdline_user_args(): # --part=events runs only that one
+		if a.begins_with("--part="): parts = {a.substr(7): parts[a.substr(7)]}
+	for p in parts: parts[p].call(f)
+	if _done != parts.size(): f.append("only %d of %d parts ran to the end (script error above)" % [_done, parts.size()])
 	return f
 
 func _start(extra := {}, ai := true) -> void:
@@ -68,7 +71,7 @@ func _vehicles(f: Array) -> void:
 				if absf(l.x) < 3.0 and l.z > -pf.nose - 2.0 and l.z < pf.len - pf.nose + 2.0: hits["%s %s %s" % [v.kind, a.callsign, a.phase_name()]] = hits.get("%s %s %s" % [v.kind, a.callsign, a.phase_name()], 0) + 1
 		for a in Sim.aircraft:
 			if a.phase == P.PUSHBACK and Sim.state_of(a).push_stage < 3:
-				var t := Sim.vehicles.filter(func(v): return v.kind == "tug" and v.get("ac", 0) == a.id)
+				var t := Sim.vehicles.filter(func(v): return v.kind == "tug" and v.get("ac_id", 0) == a.id)
 				if not t.is_empty(): tugs += 1
 	print("  vehicle kinds ", kinds.keys(), " tug samples ", tugs, " touching ", hits)
 	if tugs == 0: f.append("no tug at any pushback")

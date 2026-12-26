@@ -111,7 +111,11 @@ def compose():
                     if xb <= xa: continue
                     ya = max(0, y0); yb = min(Hh, y0 + q); sx = slice(xa - (x0 + ox - q // 2), xb - (x0 + ox - q // 2)); sy = slice(ya - y0, yb - y0); al = pa[sy, sx][..., None]
                     C[ya:yb, xa:xb] = C[ya:yb, xa:xb] * (1 - al) + pc[sy, sx] * sh * al; N[ya:yb, xa:xb] = N[ya:yb, xa:xb] * (1 - al) + pn[sy, sx] * al; A[ya:yb, xa:xb] = np.maximum(A[ya:yb, xa:xb], al[..., 0])
-        g = np.linspace(0, 1, Hh)[:, None]; A = np.maximum(A, (g > .86) * 1.0 * (A.max(0, keepdims=True) > .2)); C *= (1 - .45 * np.clip((g - .55) / .45, 0, 1))[..., None]   # dark undergrowth closes the bottom
+        # bracken and brambles close the gap between the trunks, with a ragged top
+        g = np.linspace(0, 1, Hh)[:, None]; tx = np.arange(W) / W * 2 * np.pi; top = .80 + sum(.022 / (1 + .35 * i) * np.sin(tx * f + rng.uniform(0, 6.28)) for i, f in enumerate([3, 7, 13, 29, 53, 97])) + rng.normal(0, .006, W)
+        ug = np.clip((g - top[None, :]) / .012, 0, 1); leaf = np.asarray(Image.fromarray((rng.random((Hh // 3, W // 3)) * 255).astype(np.uint8)).resize((W, Hh), Image.BICUBIC), float)[..., None] / 255 * .6 + rng.random((Hh, W))[..., None] * .4
+        uc = np.array([.088, .098, .040] if k < 4 else [.052, .068, .036]) * (.45 + 1.1 * leaf) * (1.15 - .75 * np.clip((g - .80) / .20, 0, 1))[..., None]
+        C = C * (1 - .35 * np.clip((g - .55) / .45, 0, 1))[..., None]; C = C + uc * ug[..., None] * (1 - A[..., None]); C /= np.maximum(A + ug * (1 - A), 1e-3)[..., None]; A = A + ug * (1 - A)
         put(1024 + (k // 2) * 341, (k % 2) * 1024, C, A, N)
     # colours were handled as linear values of roughly sRGB-looking picks: store as they are and read with source_color
     Image.fromarray((np.clip(at, 0, 1) * 255 + .5).astype(np.uint8), "RGBA").save(os.path.join(OUT, "trees.png")); Image.fromarray((np.clip(nm, 0, 1) * 255 + .5).astype(np.uint8), "RGB").save(os.path.join(OUT, "trees_n.png"))

@@ -25,7 +25,7 @@ func take(k: Kit, what: String) -> void:
 	for f in k.fails: out.append(what + ": " + f)
 
 func run() -> Array:
-	for f in [_no_clearance, _commanded, _occupied, _wind_limit, _behind_heavy, _reject, _too_late, _bad_intercept, _too_high, _conflict, _low, _incursion, _hold_line, _crash, _light_gun, _visual, _sidestep, _exits]:
+	for f in [_no_clearance, _commanded, _occupied, _wind_limit, _behind_heavy, _reject, _too_late, _bad_intercept, _too_high, _conflict, _low, _incursion, _hold_line, _crash, _light_gun, _visual, _sidestep, _exits, _details]:
 		var n := out.size()
 		f.call()
 		print("  %-16s %s" % [f.get_method().trim_prefix("_"), "ok" if out.size() == n else "FAILED"])
@@ -269,3 +269,36 @@ func _exits() -> void:
 		k.until(func(): dmax[0] = minf(dmax[0], Sim.state_of(a).a); dmax[1] = maxf(dmax[1], a.reverse); return a.phase == P.VACATING, 120.0, "to vacate")
 		print("    %s in %s: exit %s after %.0f s, braking %.1f m/s2, reverse %.0f" % [w[1], w[0], Sim.state_of(a).exit.name, Sim.time - t, -dmax[0], dmax[1]])
 		take(k, "exit")
+
+func refuses(k: Kit, a: Aircraft, c: Dictionary, what: String) -> void:
+	if Sim.execute(a, c).ok: k.bad("%s: accepted %s" % [what, c])
+
+## The finer blanks of an instruction (core/instruction_book.gd): what the crew does with right and wrong ones.
+func _details() -> void:
+	var k := Kit.new(); Kit.fresh()
+	var a := on_final("DET1", "A320", "27R", 5.0)
+	k.cmd(a, InstructionBook.complete({"t": "LAND", "runway": "27R", "exit": "C6"}, a, &"TWR"))
+	k.until(func(): return a.phase == P.VACATING, 260.0, "to leave the runway")
+	if Sim.state_of(a).exit.name != "C6": k.bad("left at %s although told C6" % Sim.state_of(a).exit.name)
+	k.until(func(): return a.request == &"CROSS", 200.0, "to ask to cross")
+	k.cmd(a, InstructionBook.complete({"t": "CROSS", "runway": "27L", "after": "ground"}, a, &"TWR"))
+	k.until(func(): return a.controller == &"GND" and a.request == &"TAXI_IN", 120.0, "to call Ground after crossing on its own")
+	take(k, "details of a landing")
+	k = Kit.new(); Kit.fresh()
+	a = holding("DET2", "A320"); k.step()
+	var at: String = Airport.entries("27L").filter(func(e): return e.node == Sim.state_of(a).goal)[0].name
+	refuses(k, a, {"t": "TAKEOFF", "runway": "27L", "at": "A5", "heading": -2}, "wrong taxiway")
+	k.cmd(a, {"t": "TAKEOFF", "runway": "27L", "at": at, "heading": -2})
+	k.until(func(): return a.pos.y > 700.0, 200.0, "to climb out")
+	if absf(Units.turn(a.track, 270.0)) > 4.0: k.bad("track %.0f although told to fly runway heading" % a.track)
+	refuses(k, a, {"t": "ALTITUDE", "way": "descend", "ft": 9000}, "descend to something higher")
+	k.cmd(a, {"t": "ALTITUDE", "way": "climb", "ft": 9000})
+	refuses(k, a, {"t": "CONTACT", "pos": &"APP", "freq": "119.000"}, "unknown frequency")
+	k.cmd(a, {"t": "CONTACT", "pos": &"APP", "freq": Airport.FREQ[&"CTR"]})
+	if a.controller != &"CTR": k.bad("called %s after being given Center's frequency" % a.controller)
+	a = on_final("DET3", "A320", "27R", 4.0)
+	k.cmd(a, {"t": "GO_AROUND", "alt": 2000, "reason": "spacing"})
+	k.until(func(): return a.phase == P.ARRIVAL and absf(a.alt() - 2000.0) < 80.0, 200.0, "to level at 2000 in the go-around")
+	a = Kit.departure("DET4", "A320", "4", "SALTY", {"destination": "KBOS", "dest_name": "Boston"})
+	refuses(k, a, {"t": "CLEARANCE", "dest": "KJFK", "sid": "SALTY2", "alt": 5000, "cruise": a.cruise_fl, "squawk": a.squawk}, "wrong destination")
+	take(k, "details")

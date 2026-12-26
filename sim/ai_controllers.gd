@@ -484,6 +484,9 @@ func _tower_arrival(a: Aircraft, pics: Dictionary, list: Array) -> void:
 		stuck = o
 	if stuck != null and t < 24.0 and d > 0.25: list.append(_act(a, [{"t": "GO_AROUND"}], "%s is still on the runway: send it around" % stuck.callsign, 120.0)); return
 	if a.cleared_land: return
+	if a.emergency == "radio": # no radio: a light is all it can see
+		if stuck == null and d < 5.0 and not refused(a, "LIGHT", 12.0): list.append(_act(a, [{"t": "LIGHT", "signal": "steady_green"}], "%s cannot hear us: steady green light, cleared to land" % a.callsign, 110.0))
+		return
 	var ahead: Aircraft = null; var gap := 99.0
 	for x in pic.arr:
 		if x[1] != a and x[0] < d and d - x[0] < gap: ahead = x[1]; gap = d - x[0]
@@ -550,7 +553,7 @@ func _depart(a: Aircraft, rw: String, pic: Dictionary, list: Array) -> void:
 	for g in pic.go: # a missed approach is climbing out over the departure end
 		if Units.dist_h(g.pos, Airport.RWY[rw].end) < 9000.0 and g.alt() < 4500.0: prev_ok = false
 	for o in sim.aircraft: # a slow one still straight ahead
-		if o != a and o.phase == P.CLIMB and o.alt() < 5000.0 and Units.dist_h(o.pos, a.pos) < 6500.0 and o.gs < 150.0: prev_ok = false
+		if o != a and o.phase == P.CLIMB and o.alt() < 5000.0 and Units.dist_h(o.pos, a.pos) < (6500.0 if ApproachGeometry.is_slow(a.type) else 9500.0) and o.gs < 150.0: prev_ok = false
 	var room: float = 3.0 if on_rwy else 4.6
 	var arr_ok: bool = d > room
 	if others.is_empty() and prev_ok and not crossing_soon and since > need and arr_ok and _advice("takeoff", a, rw):

@@ -51,6 +51,8 @@ class Entry:
 	var wrecked := false
 	var trail := 0.0
 	var pick_t := 0.0
+	var pose_sig := PackedFloat32Array()
+	var lamp_sig := Vector4(-1, -1, -1, -1)
 
 var visuals := {}                    # Aircraft -> Entry
 var puffs: AircraftPuffs
@@ -204,7 +206,9 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 	v.set_lod(lod)
 	if f > 0.01 and not e.wrecked:
 		var k: float = v.k; v.model.position = Vector3(0, e.heave * minf(k, 1.6) if ac.on_ground else 0.0, v.z_off); v.model.rotation.x = e.dive
-		v.gear(e.gear, e.steer, 0.26 * minf(k, 1.5) * e.droop + (e.heave * minf(k, 1.6) if ac.on_ground else 0.0)); v.flaps(e.flaps); v.spoilers(e.spoil); v.reversers(e.rev); v.spin(e.n1, sdt)
+		v.spin(e.n1, sdt)
+		var dr: float = 0.26 * minf(k, 1.5) * e.droop + (snappedf(e.heave * minf(k, 1.6), 0.002) if ac.on_ground else 0.0); var sig := PackedFloat32Array([e.gear, e.steer, dr, e.flaps, e.spoil, e.rev, lod])
+		if sig != e.pose_sig: e.pose_sig = sig; v.gear(e.gear, e.steer, dr); v.flaps(e.flaps); v.spoilers(e.spoil); v.reversers(e.rev)
 		if lod == 0:
 			if ac.on_ground: v.wheels(ac.gs * Units.MS_PER_KT * sdt * (-1.0 if absf(Units.turn(ac.track, ac.heading)) > 100.0 else 1.0))
 			_surfaces(e, sdt)
@@ -213,8 +217,8 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 	if v.model.visible:
 		var cruise := ac.phase in [Aircraft.Phase.LINED_UP, Aircraft.Phase.TAKEOFF_ROLL, Aircraft.Phase.CLIMB, Aircraft.Phase.FINAL, Aircraft.Phase.LANDING_ROLL, Aircraft.Phase.GO_AROUND]
 		var cab := night * (0.30 if cruise else 0.95); if ac.phase == Aircraft.Phase.CRASHED or (ac.airline == "" and not ac.engines_on): cab = 0.0
-		var nav := 1.0 if ac.lights.get("nav", false) else 0.0; v.mat.set_shader_parameter("cabin", cab * (1.0 if ac.lights.get("nav", false) or ac.engines_on or ac.phase == Aircraft.Phase.PARKED else 0.0)); v.mat.set_shader_parameter("logo", nav * (1.0 if ac.airline != "" else 0.0))
-		v.mat.set_shader_parameter("lens", Vector4(nav, nav, nav, _beacon(e)))
+		var nav := 1.0 if ac.lights.get("nav", false) else 0.0; cab *= 1.0 if nav > 0.0 or ac.engines_on or ac.phase == Aircraft.Phase.PARKED else 0.0; var bc := snappedf(_beacon(e), 0.02); var ls := Vector4(cab, nav, bc, 0.0)
+		if ls.distance_squared_to(e.lamp_sig) > 0.00002: e.lamp_sig = ls; v.mat.set_shader_parameter("cabin", cab); v.mat.set_shader_parameter("logo", nav * (1.0 if ac.airline != "" else 0.0)); v.mat.set_shader_parameter("lens", Vector4(nav, nav, nav, bc))
 
 func _surfaces(e: Entry, sdt: float) -> void:
 	if sdt <= 0.0: return
@@ -326,7 +330,7 @@ func _effects(e: Entry, sdt: float) -> void:
 		while e.smoke_acc > 1.0:
 			e.smoke_acc -= 1.0
 			for q in d.gear:
-				var p := g * Vector3(q[0], 0, q[1] - d.mlg); p.y = 0.35; puffs.spawn(p + Vector3(randf_range(-.6, .6), 0, randf_range(-.6, .6)) - fwd * randf() * gs * sdt, fwd * gs * 0.32 + Vector3(randf_range(-1, 1), randf_range(.4, 1.5), randf_range(-1, 1)), randf_range(1.4, 2.6), 0.9 * k, randf_range(5.0, 8.5) * k, Color(.80, .82, .85, .34 * minf(1.0, k + .2)), 0)
+				var p := g * Vector3(q[0], 0, q[1] - d.mlg); p.y = 0.35; puffs.spawn(p + Vector3(randf_range(-.6, .6), 0, randf_range(-.6, .6)) - fwd * randf() * gs * sdt, fwd * gs * 0.32 + Vector3(randf_range(-1, 1), randf_range(.4, 1.5), randf_range(-1, 1)), randf_range(1.4, 2.6), 0.9 * k, randf_range(5.0, 8.5) * k, Color(.82, .84, .87, .50 * minf(1.0, k + .2)), 0)
 		e.tyre -= sdt
 	var wet := Sim.wx.wetness
 	if ac.on_ground and wet > 0.25 and gs > 18.0 and near:
@@ -339,13 +343,13 @@ func _effects(e: Entry, sdt: float) -> void:
 	_vapour(e, sdt); _haze(e)
 	if ac.phase == Aircraft.Phase.CRASHED: _wreck(e, sdt); return
 	if ac.on_fire:
-		e.fire_acc += sdt * 16.0; v.mat.set_shader_parameter("glow", 0.10 + 0.06 * sin(t * 17.0) * sin(t * 11.3)); var src := Vector3(d.eng[1][0], d.eng[1][1], d.eng[1][2] + d.eng[1][4] * 0.8 - d.mlg) if d.eng.size() > 1 else Vector3(0, d.C, d.nlg - d.mlg)
+		e.fire_acc += sdt * (16.0 + gs * 0.30); v.mat.set_shader_parameter("glow", 0.10 + 0.06 * sin(t * 17.0) * sin(t * 11.3)); var src := Vector3(d.eng[1][0], d.eng[1][1], d.eng[1][2] + d.eng[1][4] * 0.8 - d.mlg) if d.eng.size() > 1 else Vector3(0, d.C, d.nlg - d.mlg)
 		while e.fire_acc > 1.0:
 			e.fire_acc -= 1.0; var p := g * src; var vel := fwd * gs * (0.62 if not ac.on_ground else 0.8)
 			puffs.spawn(p - fwd * randf() * gs * sdt, vel, randf_range(.22, .45), 0.9 * k, 2.2 * k, Color(1, 1, 1, .85), 2)
-			if randf() < .55: puffs.spawn(p, vel * .7 + Vector3(0, 1, 0), randf_range(3.5, 7.0), 1.4 * k, 9.0 * k, Color(.075, .070, .068, .50), 0)
+			if randf() < .7: puffs.spawn(p - fwd * (3.0 + randf() * gs * maxf(sdt, .03)), vel * .55 + Vector3(randf_range(-1, 1), randf_range(0, 2), randf_range(-1, 1)), randf_range(3.5, 7.0), 3.0 * k, randf_range(8.0, 12.0) * k, Color(.075, .070, .068, .45), 0)
 	elif ac.emergency == "engine" and ac.engines_on and d.eng.size() > 1 and not ac.on_ground:
-		e.fire_acc += sdt * 7.0
+		e.fire_acc += sdt * (6.0 + gs * 0.16)
 		while e.fire_acc > 1.0: e.fire_acc -= 1.0; puffs.spawn(g * Vector3(d.eng[1][0], d.eng[1][1], d.eng[1][2] + d.eng[1][4] - d.mlg) - fwd * randf() * gs * sdt, fwd * gs * .5, randf_range(1.5, 3.0), .9 * k, 5.0 * k, Color(.22, .21, .20, .30), 0)
 
 ## Moist air: vapour over the wings and streaming off the flap ends.
@@ -380,7 +384,7 @@ func _wreck(e: Entry, sdt: float) -> void:
 	var v := e.vis; var d: Dictionary = v.d; var ac := e.ac
 	if not e.wrecked:
 		e.wrecked = true; var side := 1.0 if e.seed_ > 0.5 else -1.0; var xf := Transform3D(Basis(Vector3.UP, Units.yaw(ac.heading + (e.seed_ - .5) * 50.0)), Vector3(ac.pos.x, maxf(ac.pos.y, 0.0), ac.pos.z)); v.transform = xf
-		v.set_lod(mini(v.lod, 1)); v.model.rotation = Vector3(deg_to_rad(-1.6), 0, deg_to_rad(5.5 * side)); v.model.position.y = -(d.C - d.R) * 0.80; v.gear(0.0, 0.0); v.flaps(0.6); v.spin(0.0, 0.0); v.mat.set_shader_parameter("soot", 0.62); v.mat.set_shader_parameter("cabin", 0.0)
+		v.set_lod(mini(v.lod, 1)); v.model.rotation = Vector3(deg_to_rad(-1.6), 0, deg_to_rad(5.5 * side)); v.model.position.y = -(d.C - d.R) * 0.80; v.gear(0.0, 0.0); v.flaps(0.6); v.spin(0.0, 0.0); v.mat.set_shader_parameter("soot", 0.85); v.mat.set_shader_parameter("cabin", 0.0)
 		v.add_child(AircraftPuffs.debris(d, e.seed_, v.mat))
 	v.mat.set_shader_parameter("glow", 0.22 + 0.10 * sin(t * 13.0) * sin(t * 7.7)); e.fire_acc += sdt * 22.0; var k: float = clampf(v.k, .3, 1.8)
 	while e.fire_acc > 1.0:

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Plays whole careers without flying them: a manager who makes ordinary decisions, and controllers of different skill (career/sample_report.gd).
-## Prints days and hours per stage, money and loans, and checks that controlling well is what makes the airport grow, and that nobody gets stuck.
+## Prints days and hours per stage, money and loans, and checks them against what was planned. Other ways to play and the way out of ruin: career_ways_test.gd.
 ## godot .. --suite=career_balance    environment CAREER_SEEDS=5 for a quick look
 
 const Company := preload("res://career/company.gd")
@@ -24,7 +24,6 @@ func run() -> Array:
 	for who in res:
 		for c in res[who]: ok(c.h3 > 0.0, "%s, seed %d is stuck in stage %d after %.0f h with $%d" % [who, c.seed, c.stage, c.hours, c.cash])
 		ok(res[who].filter(func(c): return c.h4 > 0.0).size() >= res[who].size() * (1.0 if who != "weak" else 0.8), "%s: only %d of %d reach stage 4" % [who, res[who].filter(func(c): return c.h4 > 0.0).size(), res[who].size()])
-	_strategies(mini(seeds, 8)); _rescue(mini(seeds, 20))
 	return f
 
 func ok(c: bool, text: String) -> void:
@@ -54,7 +53,7 @@ func _avg(l: Array, k: String) -> float:
 	return t / maxi(n, 1)
 
 # ------------------------------------------------------------------ one career
-## opts: days, loans (true), plan "steady" | "away" (hardly ever at the tower) | "office" (contracts and rent first, plays like the given player only every fourth day), never_learns
+## opts: days, loans (true, "max" = always as much as the bank gives), plan "steady" | "away" (never at the tower) | "office" (plays like the given player only every fourth day), hoard (every contract, promises more for more money), never_learns, setup, stop
 func career(who: String, sd: int, opts := {}) -> Dictionary:
 	var c: Node = Company.new(); c.autosave = false; c.new_game(3, {"seed": sd * 31, "guide": opts.get("guide", true)})
 	if opts.has("setup"): opts.setup.call(c)
@@ -89,7 +88,14 @@ func _manage(c: Node, opts: Dictionary) -> void:
 	for k in c.equipment.owned():
 		if s.equipment[k].condition < 58.0 and s.cash > c.equipment.service_price(k) * 1.5: c.equipment.service(k)
 		if c.equipment.behind(k) >= 2 and s.cash > c.equipment.update_price(k) * 3: c.equipment.update(k)
-	for o in s.offers.duplicate(): c.contracts.answer(o.id, "accept")
+	for o in s.offers.duplicate():
+		if opts.get("hoard", false): c.contracts.answer(o.id, "promise_more")
+		c.contracts.answer(o.id, "accept")
+	if opts.get("hoard", false):
+		for x in c.contracts.suppliers(): c.contracts.sign_supplier(x.key)
+	if opts.get("loans", true) is String and s.bank.condition.is_empty():
+		var most: Array = c.bank.offers()
+		if not most.is_empty(): c.bank.borrow(most[-1].amount, 32)
 	# ---- one person for each desk that is not the owner's, and one or two to take turns
 	var desks: Array = c.growth.desks(); var want: int = mini([0, 0, 1, 3, 5][desks.size()], c.people.max_people())
 	for d in desks:
@@ -120,7 +126,7 @@ func _manage(c: Node, opts: Dictionary) -> void:
 	todo.sort_custom(func(a, b): return a[0] < b[0])
 	for t in todo:
 		var x: Array = t[1]
-		if opts.get("loans", true) and s.cash - t[0] < reserve and s.loans.is_empty() and s.stats.shifts >= 4 and t[0] > s.cash * 0.8:
+		if opts.get("loans", true) is bool and opts.get("loans", true) and s.cash - t[0] < reserve and s.loans.is_empty() and s.stats.shifts >= 4 and t[0] > s.cash * 0.8:
 			var of: Array = c.bank.offers(roundi(t[0] + reserve)).filter(func(o): return o.affordable and o.amount >= t[0] + reserve - s.cash)
 			if not of.is_empty(): c.bank.borrow(of[-1].amount, of[-1].days)
 		if s.cash - t[0] < reserve: break
@@ -134,36 +140,3 @@ func _manage(c: Node, opts: Dictionary) -> void:
 	c.calendar.set_option("slot", pick)
 	var last: Array = s.history.filter(func(h): return h.worked).slice(-3)
 	c.calendar.set_option("workload", "calm" if last.size() >= 2 and last.reduce(func(a, h): return a + h.percent, 0.0) < 66.0 * last.size() else "normal")
-
-# ------------------------------------------------------------------ other ways to play
-func _strategies(seeds: int) -> void:
-	var rows := {"average": {}, "stays away": {"plan": "away"}, "office first": {"plan": "office"}, "watches the staff": {"who": "watcher"}, "does nothing": {"who": "idle"}, "no loans": {"loans": false}}
-	var v := {}
-	for k in rows:
-		var l := []
-		for sd in seeds: l.append(career(rows[k].get("who", "average"), sd + 100, rows[k].merged({"days": 60})))
-		v[k] = l; print("  60 days, %-18s stage %.1f, buildings %.1f, cash $%d, reputation %.0f, %.0f h played" % [k, _avg(l, "stage"), _avg(l, "projects"), roundi(_avg(l, "cash")), _avg(l, "reputation"), _avg(l, "hours")])
-	for k in ["stays away", "office first", "watches the staff", "does nothing"]:
-		ok(_avg(v[k], "projects") < _avg(v.average, "projects") * 0.75, "'%s' builds nearly as much as controlling every day" % k)
-	ok(_avg(v["stays away"], "stage") < 1.6 and _avg(v["does nothing"], "stage") < 1.6, "the airport grows without a controller")
-
-## The worst that can happen at every stage: overdraft used up, the bank unpaid, nobody left, everything worn out. Then an average player works.
-func _rescue(seeds: int) -> void:
-	for st in range(1, 5):
-		for who in ["average", "weak"]:
-			var need := []; var stuck := 0
-			for sd in seeds:
-				var r := career(who, sd + 200, {"guide": false, "days": 90, "loans": false, "never_learns": true, "setup": _ruin.bind(st), "stop": func(c): return c.s.cash > 0 and c.s.loans.is_empty() or c.s.cash > c.bank.debt() + c.bank.overdraft_limit() * 0.2})
-				if r.has("stopped"): need.append(r.stopped)
-				else: stuck += 1
-			need.sort(); print("  ruined at stage %d, %-7s player: out of debt after %s shifts (worst %s), never: %d of %d" % [st, who, str(need[need.size() / 2]) if not need.is_empty() else "-", str(need[-1]) if not need.is_empty() else "-", stuck, seeds])
-			ok(stuck == 0, "stage %d: %d of %d ruined airports are not saved by a %s player" % [st, stuck, seeds, who])
-
-func _ruin(c: Node, st: int) -> void:
-	c.s.day = 30; c.s.stats.shifts = 30
-	for id in c.growth.Projects.P:
-		if c.growth.Projects.P[id].stage < st: c.growth.finish(id)
-	c.s.stage = st; c.s.reputation = 12.0; c.s.cash = 0; c.s.bank.missed_ever = 5
-	for k in c.equipment.owned(): c.s.equipment[k].condition = 6.0
-	c.s.loans.append({"id": c.new_id(), "amount": c.stage_data().max_debt, "left": float(c.stage_data().max_debt), "rate": 0.009, "daily": c.bank.annuity(c.stage_data().max_debt, 0.009, 20), "days": 20, "days_left": 20, "purpose": "", "missed": 2, "start_day": 10, "soft": 0.0}); c.s.bank.missed = 2
-	c.s.cash = -c.bank.overdraft_limit()

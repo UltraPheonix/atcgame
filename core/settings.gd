@@ -17,6 +17,7 @@ const DEFAULTS := {
 	"control/mouse_sens": 1.0,
 	"control/invert_y": false,
 	"control/head_bob": true,
+	"game/help": "trainee",        # command screens: trainee (filled in and explained) | controller (only what a computer knows) | expert (empty, more points)
 	"game/tags": false,            # callsign tags on every aircraft out of the window (off: only the one you aim at or selected)
 	"game/helpers": false,         # flat status strip and callers list over the view (off: use the screens in the tower)
 	"game/hints": true,

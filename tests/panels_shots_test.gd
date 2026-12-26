@@ -15,7 +15,7 @@ func run() -> Array:
 	return []
 
 func _want(n: String) -> bool:
-	return only.is_empty() or only.any(func(o): return n.begins_with(o))
+	return only.is_empty() or only.any(func(o): return n.begins_with(o) or o.begins_with(n + "_"))
 
 func _wait(n := 12) -> void:
 	for i in n: await tree.process_frame
@@ -62,6 +62,13 @@ func _shot(name: String, id: String, steps := [], settle := 40) -> void:
 
 func _strips() -> void:
 	if not _want("strips"): return
+	if only != ["strips_ai"]: await _strips_mock()
+	if _want("strips_ai"): # everything staffed by the AI on a busy day, with the panels only watching
+		_start(false, {"traffic": 1.0, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}})
+		for i in 9000: Sim.step(0.1)
+		for id in ["strips_twr", "strips_gnd", "strips_app", "voice_app", "staffing"]: await _shot("strips_ai_" + id, id)
+
+func _strips_mock() -> void:
 	_start()
 	for a in Sim.aircraft: a.request_time = Sim.time - float((a.id * 37) % 150); a.sched_time = Sim.time + 60.0 * (a.id % 9)
 	await _shot("strips_del", "strips_del", [func(_c, _v): Game.select(_find(PH.PARKED, &"DEL"))])
@@ -75,12 +82,14 @@ func _strips() -> void:
 			var s: FlightStrip = c.strips[f.id]; click(v, s.global_position + Vector2(300, 20), 2)
 			var h: FlightStrip = c.strips[_find(PH.HOLD_SHORT).id]; h.cocked = true])
 	Sim.clear_alert("x1"); PanelCommon.blocked.clear()
+	var em := _find(PH.ARRIVAL, &"APP"); em.emergency = "engine"; em.request = &"CHECKIN"; em.request_time = Sim.time - 130.0
 	await _shot("strips_app", "strips_app")
 	for a in Sim.aircraft.duplicate(): Sim.remove_aircraft(a)
 	await _shot("strips_empty", "strips_twr")
 	if _want("strips_live"):
 		_start(false); _warp(900.0)
 		for id in ["strips_del", "strips_gnd", "strips_twr", "strips_app"]: await _shot("strips_live_" + id.substr(7), id)
+
 
 func _delivery() -> void:
 	if not _want("delivery"): return
@@ -93,17 +102,19 @@ func _delivery() -> void:
 		for x in Sim.aircraft: if x.request == &"CLEARANCE": a = x
 		var f: Dictionary = Airport.DEP_FIXES; for k in f: if k != a.fix: a.sid = f[k].sid
 	Game.select(a); await _shot("delivery_error", "delivery")
-	await _shot("delivery_heard", "delivery", [func(c, _v): c.read(); _run_radio(14.0), func(c, _v):
+	await _shot("delivery_heard", "delivery", [func(c, _v): c.read(); _run_radio(60.0, func(): return c.job().stage == "heard"); _run_radio(9.0), func(c, _v):
 		var w: Dictionary = c.job()
 		if w.stage != "heard": print("stage is ", w.stage)
 		w.heard["alt"] = 6000; w.text = w.text if w.text != "" else "cleared"; c.tick(0.1)])
 	await _shot("delivery_done", "delivery", [func(c, _v): c.read(); _run_radio(40.0), func(c, _v): c.accept()])
+	Settings.set_v("game/help", "controller", false); Game.select(Sim.aircraft.filter(func(x): return x.request == &"CLEARANCE")[0])
+	await _shot("delivery_blank", "delivery", [func(c, _v): c._set_value("sid", "SALTY2"); c._set_value("alt", 6000)]); Settings.set_v("game/help", "trainee", false)
 	for x in Sim.aircraft.duplicate(): Sim.remove_aircraft(x)
 	await _shot("delivery_empty", "delivery")
 
-func _run_radio(sec: float) -> void:
+func _run_radio(sec: float, until := func(): return false) -> void:
 	var t := 0.0
-	while t < sec: Sim.step(0.1); Radio._process(0.1); t += 0.1
+	while t < sec and not until.call(): Sim.step(0.1); Radio._process(0.1); t += 0.1
 
 func _voice() -> void:
 	if not _want("voice"): return

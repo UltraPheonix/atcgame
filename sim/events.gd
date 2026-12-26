@@ -220,7 +220,7 @@ func _run() -> void:
 	var el: float = sim.time - c.t0
 	if c.stage == 5: _run_closure(c); return
 	match c.kind:
-		"engine", "bird", "fuel": _run_emergency(c, a, el, 780.0 if c.kind != "fuel" else a.fuel_min * 60.0 + el)
+		"engine", "bird", "fuel": _run_emergency(c, a, el, 960.0 if c.kind != "fuel" else a.fuel_min * 60.0 + el)
 		"medical": _run_emergency(c, a, el, c.limit)
 		"vip": _run_vip(c, a, el)
 		"gear": _run_gear(c, a, el)

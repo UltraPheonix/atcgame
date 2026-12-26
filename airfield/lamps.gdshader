@@ -66,7 +66,7 @@ void vertex() {
 	vec3 wp;
 	if (UV2.x < 0.5) {
 		vec3 right = INV_VIEW_MATRIX[0].xyz, up = INV_VIEW_MATRIX[1].xyz;
-		wp = lp + (right * VERTEX.x + up * VERTEX.y) * rad + normalize(to) * min(0.15, d * 0.2);
+		wp = lp + (right * VERTEX.x + up * VERTEX.y) * rad + normalize(to) * min(grp == 18 || grp == 20 ? 1.1 : 0.15, d * 0.2); // floodlight and street-lamp heads are big: glow in front of them
 		if (VERTEX.y < -0.5 && lp.y < 3.0 && CAMERA_POSITION_WORLD.y > 1.0) {
 			// the lower half would be cut off by the pavement: slide it towards the eye until it lies on the surface
 			vec3 ray = wp - CAMERA_POSITION_WORLD;

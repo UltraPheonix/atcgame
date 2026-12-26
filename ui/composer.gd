@@ -1,40 +1,60 @@
-extends CanvasLayer
-## The brain behind the command screens: the unsent transmission for Game.selected, what may be said to it, the words, the pilot's
-## reply and the shortcuts. It draws nothing itself. The visible part is composer_window.gd, shown on the command touchscreen of every
-## desk (composer_desk.gd); only while the tower has no such screens yet does this node put one window over the view.
-## For the scopes: propose(cmd), pending(), pending_cmd(t), is_open(), signal draft_changed.
+extends Node
+## The brain behind the command touchscreens (panels/command.gd): the unsent call for Game.selected, sentence by sentence and blank by
+## blank, who still has to be answered, the pilot's reply, points for clean calls, and the shortcuts. It draws nothing itself.
+##
+## A call is a list of commands (`stack`). Every command is an ordinary instruction Dictionary whose blanks (InstructionBook.slots) are
+## simply absent until somebody fills them in: the player, the tower's computer (help level) or the memory of an earlier call.
+## For the scopes and strips: propose(cmd), pending(), pending_cmd(t), is_open(), signal draft_changed.
+## For co-workers and the shift: signal graded(result), streak, stats.
 
-signal draft_changed                    ## the unsent transmission changed (radar and surface draw it)
+signal draft_changed                    ## the unsent call changed (radar and surface draw it)
 signal selection_changed(same: bool)    ## another aircraft (or, same = true, its controller changed)
 signal commands_changed                 ## what can be said changed
-signal editing_changed(animate: bool)   ## a parameter page opened or closed
+signal editing_changed(animate: bool)   ## another blank or page is open
 signal parameters_changed               ## the scopes changed the command whose page is open
 signal reply_changed
 signal hint_changed
 signal calls_changed                    ## who is waiting
+signal graded(result: Dictionary)       ## one call was sent: {ac, points, clean, quick, right, total, issues, streak, seconds, touches, keys, types}
 
 const MAX_CMDS := 5
-const DESK := "res://panels/command.gd"
 const Fake := preload("res://ui/composer_fake.gd")
-const Wd := preload("res://ui/composer_widgets.gd")
-const Win := preload("res://ui/composer_window.gd")
 
 const KEYS := {"CLEARANCE": "C", "PUSHBACK": "P", "TAXI": "X", "TAXI_GATE": "X", "GIVE_WAY": "V", "HOLD_POSITION": "Z", "CONTINUE_TAXI": "U", "CROSS": "R", "LUAW": "L", "TAKEOFF": "K", "CANCEL_TAKEOFF": "X",
 	"CONTINUE": "U", "LAND": "L", "GO_AROUND": "G", "EXIT": "X", "HEADING": "V", "ALTITUDE": "L", "SPEED": "K", "DIRECT": "I", "APPROACH": "P", "CANCEL_APPROACH": "X", "CONTACT": "O", "RADAR_CONTACT": "R", "ROGER": "Y", "WIND": "I", "TRAFFIC": "J", "STANDBY": "M", "SAY_AGAIN": "N", "LIGHT": "P"}
 const KEY_POOL := "CGIJKLMNOPRUVXYZ" # not WASD, E, Q, B, F (next caller), H (help), T (transmit)
 const CONFLICTS := [["HEADING", "DIRECT"], ["LUAW", "TAKEOFF", "HOLD_POSITION", "CANCEL_TAKEOFF"], ["LAND", "CONTINUE", "GO_AROUND"], ["HOLD_POSITION", "CONTINUE_TAXI", "TAXI", "TAXI_GATE"], ["HOLD_POSITION", "CROSS"], ["APPROACH", "CANCEL_APPROACH"], ["CLEARANCE", "CONTACT"]]
 const ORDER := ["ROGER", "RADAR_CONTACT", "TRAFFIC", "WIND", "CANCEL_APPROACH", "HEADING", "DIRECT", "ALTITUDE", "SPEED", "APPROACH", "CLEARANCE", "PUSHBACK", "GIVE_WAY", "TAXI", "TAXI_GATE", "CROSS", "LUAW", "LAND", "TAKEOFF", "EXIT", "CONTACT"]
-const SHORT := {"HEADING": "Hdg", "ALTITUDE": "Alt", "SPEED": "Speed", "DIRECT": "Direct", "APPROACH": "App", "TAXI": "Taxi", "TAXI_GATE": "Stand", "LAND": "Land", "TAKEOFF": "Takeoff", "LUAW": "Line up", "CONTACT": "Contact", "CLEARANCE": "Clearance", "PUSHBACK": "Push", "CROSS": "Cross", "EXIT": "Exit", "GIVE_WAY": "Give way"}
+const SHORT := {"HEADING": "Heading", "ALTITUDE": "Altitude", "SPEED": "Speed", "DIRECT": "Direct", "APPROACH": "Approach", "TAXI": "Taxi", "TAXI_GATE": "Taxi in", "LAND": "Land", "TAKEOFF": "Takeoff", "LUAW": "Line up", "CONTACT": "Contact", "CLEARANCE": "Clearance", "PUSHBACK": "Pushback",
+	"CROSS": "Cross", "EXIT": "Exit", "GIVE_WAY": "Give way", "RADAR_CONTACT": "Radar contact", "TRAFFIC": "Traffic", "WIND": "Wind", "CONTINUE": "Continue", "LIGHT": "Light gun"}
+
+## The choice that shapes the rest of the sentence. It is asked first, and the scopes only see a command once it is made.
+const MAIN := {"HEADING": "hdg", "ALTITUDE": "ft", "SPEED": "kt", "EXIT": "name", "TRAFFIC": "id", "GIVE_WAY": "to", "DIRECT": "fix"}
+## Changing the first empties the others: [type: {key: [keys]}]. "!" = even when the player had filled them in.
+const DEPENDS := {"TAXI": {"runway": ["!entry", "!route", "!short"], "entry": ["!route", "!short"], "route": ["short"]}, "TAXI_GATE": {"stand": ["!route", "!short"], "route": ["short"]},
+	"LAND": {"sequence": ["!follow", "!follow_nm"], "follow": ["!follow_nm"], "runway": ["!exit"]}, "CONTINUE": {"sequence": ["!follow", "!follow_nm"], "follow": ["!follow_nm"]},
+	"HEADING": {"hdg": ["turn"]}, "ALTITUDE": {"ft": ["way"]}, "SPEED": {"kt": ["way"]}, "DIRECT": {"fix": ["then"]}, "APPROACH": {"kind": ["!alt", "!sight"]}, "CONTACT": {"pos": ["!freq"]}, "EXIT": {"name": ["side"]},
+	"TRAFFIC": {"id": ["!clock", "!nm", "!dir", "!alt"]}, "GIVE_WAY": {"to": ["side"]}, "CROSS": {"runway": ["at"]}, "LUAW": {"runway": ["at"]}, "TAKEOFF": {"runway": ["at"]}}
+## Decisions stay as they are once they stand in the sentence; measured values (distance, wind, who is on final) keep following the instruments.
+const DECISIONS := ["route", "entry", "stand", "hdg", "ft", "kt", "fix", "to", "id", "face", "signal", "kind", "reason", "until", "then", "after", "heading", "follow"]
+const CALL_WEIGHT := 0.25               ## share of InstructionBook.grade that goes into the shift's points
 
 var ac: Aircraft = null
 var pos: StringName = &""               ## the player's position this aircraft is worked from ("" = not ours)
-var stack: Array = []                   ## commands in the unsent transmission
-var editing := ""                       ## type of the command whose parameters are open
+var stack: Array = []                   ## commands in the unsent call. Keys starting with "_" are notes of ours: _by {key: "you" | "game" | "memory"}
+var editing := ""                       ## type of the command whose blanks are open, "" = the list of instructions
+var blank := ""                         ## key of the blank whose picker is open, "" = the overview of all blanks
+var entry := ""                         ## digits typed so far on the keyboard or a number pad
 var descs: Array = []
 var hint := ""                          ## a short-lived message, "" = none
-var overlay_mode := &"auto"             ## auto: a window over the view until a desk screen shows up | always | never
-var overlay: Control = null             ## the window over the view, only without desk screens
-var _memory := {}                       ## "POS/TYPE" -> last command sent
+var streak := 0                         ## clean calls in a row
+var best_streak := 0
+var stats: Array = []                   ## one entry per call this shift, see graded
+var last := {}                          ## the latest entry
+var touches := 0                        ## for the call being built
+var keys := 0
+var _t0 := -1.0
+var _memory := {}                       ## sticky blanks: key or "TYPE/key" -> value
 var _replies := {}                      ## aircraft id -> {text, atc, time, wait, can_correct, real}
 var _sig := ""
 var _t := 0.0
@@ -42,33 +62,43 @@ var _hint_until := 0
 var _speaking: Dictionary = {}          ## pos -> message on the air
 var _key_of := {}
 var _drafts := {}                       ## aircraft id -> unsent stack, so switching back and forth loses nothing
+var _slot_cache := {}
 
 # ------------------------------------------------------------------ public API
 func is_open() -> bool: return ac != null and _live()
 func _live() -> bool: return Game.state == Game.State.SHIFT
 
-## True while the player needs a mouse pointer for a window over the view. Desk screens have their own pointer.
-func wants_mouse() -> bool: return overlay != null and is_open()
+## The command screens have their own pointer: nothing is ever laid over the view.
+func wants_mouse() -> bool: return false
 
 func pending() -> Array: return stack
 
-func pending_cmd(t: String) -> Dictionary:
-	for c in stack:
-		if c.t == t: return c
+func cmd_of(t: String) -> Dictionary:
+	for c in stack: if c.t == t: return c
 	return {}
 
-## Adds or updates a command for the selected aircraft (called by the radar and the surface display). Opens its controls. False = not allowed now.
+## The command as far as others can use it: {} while its main choice is still open.
+func pending_cmd(t: String) -> Dictionary:
+	var c := cmd_of(t)
+	return {} if c.is_empty() or (MAIN.has(t) and not c.has(MAIN[t])) else c
+
+## Adds or updates a command for the selected aircraft (called by the radar, the surface display and the strips). False = not allowed now.
 func propose(cmd: Dictionary) -> bool:
 	if ac != Game.selected: _on_select(Game.selected)
 	if ac == null or pos == &"": return false
 	refresh()
 	var d := desc(cmd.t)
 	if d.is_empty() or not d.enabled: flash(d.get("reason", "") if not d.is_empty() else "Not possible for %s right now" % ac.callsign); return false
-	var c := pending_cmd(cmd.t)
-	if c.is_empty(): c = _add(d)
-	for k in cmd: c[k] = cmd[k]
-	if editing != cmd.t: open_editor(cmd.t, false)
-	else: parameters_changed.emit()
+	var c := cmd_of(cmd.t); var known: bool = not c.is_empty() and editing == cmd.t
+	if c.is_empty(): c = _add(d); if c.is_empty(): return false
+	for k in cmd:
+		if k == "t" or (k == "turn" and str(cmd[k]) == ""): continue
+		if c.get(k) == cmd[k] and c.has(k): continue
+		_drop_dependants(c, k); c[k] = cmd[k]
+		if not str(k).begins_with("_") and k != "via": c._by[k] = "you"
+	_fill(c); editing = c.t; blank = _next(c, "")
+	if known: parameters_changed.emit()
+	else: editing_changed.emit(false)
 	changed()
 	return true
 
@@ -79,17 +109,56 @@ func waiting(p := &"") -> Array:
 	return o
 
 func select_next() -> void:
-	var w := waiting().filter(func(a): return a != ac)
+	var w := []
+	for p in Airport.POSITIONS: if Game.is_player(p): w.append_array(due(p).filter(func(x): return x.ac != ac and x.calling))
 	if w.is_empty(): return
-	Game.set_active_position(w[0].controller); Game.select(w[0])
+	w.sort_custom(func(a, b): return a.rank > b.rank)
+	Game.set_active_position(w[0].ac.controller); Game.select(w[0].ac)
 
 func reply() -> Dictionary: return _replies.get(ac.id, {}) if ac else {}
 func busy() -> bool: return not _speaking.get(pos, {}).is_empty() or (pos != &"" and Radio.has_method("busy") and Radio.busy(pos))
+func on_air(p: StringName) -> Dictionary: return _speaking.get(p, {})
 func key_of(t: String) -> String: return key_label(_key_of.get(t, ""))
+static func help() -> String:
+	var h := str(Settings.get_v("game/help")); return h if h in InstructionBook.HELP else "trainee"
+
+# ------------------------------------------------------------------ who needs an answer
+const CALLS := {&"CLEARANCE": "Clearance", &"PUSH": "Pushback", &"TAXI": "Taxi", &"TAKEOFF": "Ready to go", &"CROSS": "Cross runway", &"LANDING": "On final", &"TAXI_IN": "Taxi to stand", &"CHECKIN": "Checking in", &"HANDOFF": "Next frequency",
+	&"STUCK": "Cannot move", &"VECTOR": "Wants a heading"}
+
+## Everybody who calls, or needs something soon, at one position: [{ac, text, calling, since (sim time), rank, tone}], most urgent first.
+func due(p: StringName) -> Array:
+	var P := Aircraft.Phase; var out := []
+	for a: Aircraft in Sim.aircraft:
+		if a.controller != p or a.phase == P.CRASHED: continue
+		var q := Radio.pending_question(a) if Radio.has_method("pending_question") else {}
+		var text := ""; var rank := 0.0; var calling := false; var since: float = a.request_time; var tone := "call"
+		var nm := _final_nm(a) if a.is_arrival and not a.on_ground and a.approach_runway != "" else 99.0
+		if not q.is_empty(): text = "Asks: " + _ask_word(q.key); rank = 420.0; calling = true; since = float(q.get("since", Sim.time)); tone = "ask"
+		elif a.request != &"":
+			text = CALLS.get(a.request, String(a.request).capitalize()); calling = true; rank = 100.0 + (Sim.time - a.request_time) * (0.5 if a.request != &"CLEARANCE" else 0.35)
+			if a.request == &"LANDING": text = "Final, %d nm" % maxi(1, roundi(nm)); rank = 150.0 + maxf(0.0, 10.0 - nm) * 34.0
+		elif p == &"TWR" and a.phase == P.FINAL and not a.cleared_land and nm < 9.0: text = "Final, %d nm" % maxi(1, roundi(nm)); rank = 60.0 + maxf(0.0, 9.0 - nm) * 34.0; tone = "due"
+		elif p == &"TWR" and a.phase == P.LINED_UP and not a.cleared_takeoff: text = "Lined up"; rank = 180.0; tone = "due"
+		elif p == &"TWR" and (a.phase == P.CLIMB and a.alt() > 900.0 or a.phase == P.GO_AROUND and a.alt() > 1500.0): text = "Hand to Approach"; rank = 45.0; tone = "due"
+		elif p == &"TWR" and a.is_arrival and a.phase in [P.VACATING, P.TAXI_IN] and Airport.pair_of(a.pos) == "" and a.pos.z > -300.0: text = "Hand to Ground"; rank = 45.0; tone = "due"
+		elif p == &"APP" and a.is_arrival and a.established: text = "Hand to Tower"; rank = 40.0; tone = "due"
+		elif p == &"APP" and not a.is_arrival and a.checked_in and a.alt() > 8500.0: text = "Hand to Center"; rank = 35.0; tone = "due"
+		if a.emergency != "": text = "Emergency" + (", " + text.to_lower() if text != "" else ""); rank += 900.0; tone = "emergency"
+		if text != "": out.append({"ac": a, "text": text, "calling": calling, "since": since if calling else -1.0, "rank": rank, "tone": tone})
+	out.sort_custom(func(x, y): return x.rank > y.rank if x.rank != y.rank else x.ac.id < y.ac.id)
+	return out
+
+static func _ask_word(key: String) -> String:
+	return {"wind": "the wind?", "runway": "which runway?", "approach": "which approach?", "route": "which way?", "entry": "which entry?", "short": "hold where?", "at": "which taxiway?", "freq": "the frequency?", "altimeter": "the altimeter?", "squawk": "the code?", "hdg": "which heading?",
+		"ft": "how high?", "kt": "how fast?", "fix": "direct where?", "traffic": "runway clear?", "follow": "follow whom?", "expect": "which runway?", "face": "face where?", "stand": "which stand?"}.get(key, "a detail")
+
+static func _final_nm(a: Aircraft) -> float:
+	return -Airport.rwy_local(a.approach_runway, a.pos).x / Units.M_PER_NM if Airport.RWY.has(a.approach_runway) else 99.0
 
 # ------------------------------------------------------------------ set-up
 func _ready() -> void:
-	layer = 20; UiKit.composer_node = self; process_mode = Node.PROCESS_MODE_ALWAYS
+	UiKit.composer_node = self; process_mode = Node.PROCESS_MODE_ALWAYS
 	Bus.selection_changed.connect(_on_select)
 	Bus.aircraft_removed.connect(func(a):
 		_drafts.erase(a.id); _replies.erase(a.id)
@@ -99,34 +168,52 @@ func _ready() -> void:
 	Bus.phase_changed.connect(func(a, _o, _n): if a == ac: refresh())
 	Bus.command_rejected.connect(func(a, _c, why):
 		var r: Dictionary = _replies.get(a.id, {})
-		if r.get("wait", false) and str(why).begins_with("No answer"): r.wait = false; r.text = "No answer. Is it on this frequency?"
+		if r.get("wait", false) and str(why).begins_with("No answer"): r.wait = false; r.text = "No answer. Is it on this frequency?" if str(why).contains("frequency") else str(why) + "."
 		if a == ac: flash(str(why)); reply_changed.emit())
 	Bus.radio_message.connect(_on_radio)
 	Bus.transmission_started.connect(func(m): _speaking[m.get("pos", &"")] = m; reply_changed.emit())
 	Bus.transmission_ended.connect(func(m): _speaking.erase(m.get("pos", &"")); reply_changed.emit())
 	Bus.staffing_changed.connect(func(): _on_select(ac, true); calls_changed.emit()); Bus.active_position_changed.connect(func(_p): calls_changed.emit())
-	Bus.game_state_changed.connect(_on_state)
-	if overlay_mode == &"always" or (overlay_mode == &"auto" and not ResourceLoader.exists(DESK)): overlay = Win.new(self, true); add_child(overlay)
-	_on_state(Game.state)
+	Bus.settings_changed.connect(_on_settings); Bus.game_state_changed.connect(_on_state); Bus.shift_started.connect(func(_c): _fresh())
+	if Radio.has_signal("question_asked"): Radio.question_asked.connect(_on_question)
+	_level = help(); _on_state(Game.state)
+
+func _exit_tree() -> void:
+	if UiKit.composer_node == self: UiKit.composer_node = null
 
 func _on_state(s) -> void:
-	if s == Game.State.MENU or s == Game.State.REPORT: _drafts.clear(); _replies.clear(); _memory.clear()
+	if s == Game.State.MENU or s == Game.State.REPORT: _fresh()
 	calls_changed.emit()
+
+func _fresh() -> void:
+	_drafts.clear(); _replies.clear(); _memory.clear(); _speaking.clear(); stats.clear(); last = {}; streak = 0; best_streak = 0; stack = []; editing = ""; blank = ""; entry = ""; _t0 = -1.0; touches = 0; keys = 0
+	calls_changed.emit(); draft_changed.emit(); editing_changed.emit(false); reply_changed.emit()
+
+var _level := "trainee"
+func _on_settings() -> void:
+	if help() == _level: return
+	_level = help()
+	for c in stack: _fill(c)
+	if editing != "": blank = _next(cmd_of(editing), "")
+	editing_changed.emit(false); changed()
 
 # ------------------------------------------------------------------ selection
 func _on_select(a, keep := false) -> void:
 	if ac != null and not keep:
 		if stack.is_empty(): _drafts.erase(ac.id)
 		else: _drafts[ac.id] = stack
-	ac = a
-	if ac == null: pos = &""; stack = []; descs = []; _sig = ""; editing = ""; selection_changed.emit(false); draft_changed.emit(); calls_changed.emit(); return
+	ac = a; entry = ""
+	if not keep: touches = 0; keys = 0; _t0 = -1.0
+	if ac == null: pos = &""; stack = []; descs = []; _sig = ""; editing = ""; blank = ""; selection_changed.emit(false); draft_changed.emit(); calls_changed.emit(); return
 	pos = ac.controller if Game.is_player(ac.controller) else &""
-	if not keep: stack = _drafts.get(ac.id, []); editing = ""
-	elif pos == &"": stack = []; editing = ""
+	if not keep: stack = _drafts.get(ac.id, []); editing = ""; blank = ""
+	elif pos == &"": stack = []; editing = ""; blank = ""
 	refresh()
 	if keep: # another desk's commands do not carry over
 		stack = stack.filter(func(c): return not desc(c.t).is_empty())
-		if editing != "" and pending_cmd(editing).is_empty(): editing = ""
+		if editing != "" and cmd_of(editing).is_empty(): editing = ""; blank = ""
+	elif stack.is_empty() and pos != &"": _open_question()
+	elif not stack.is_empty(): _fill_all(); editing = stack[-1].t; blank = _next(stack[-1], "")
 	selection_changed.emit(keep); draft_changed.emit(); calls_changed.emit()
 
 # ------------------------------------------------------------------ commands
@@ -135,8 +222,7 @@ func _available() -> Array:
 	return Fake.commands(ac, pos) if Fake.sim_is_stub() else Sim.available_commands(ac, pos)
 
 func desc(t: String) -> Dictionary:
-	for d in descs:
-		if d.t == t: return d
+	for d in descs: if d.t == t: return d
 	return {}
 
 ## What the tower thinks of a command that is possible but doubtful ("ALB416 is still rolling").
@@ -150,9 +236,16 @@ func warning(d: Dictionary) -> String:
 func refresh() -> void:
 	descs = _available().filter(func(d): return d.enabled or d.t != "RADAR_CONTACT")
 	var s := String(pos)
-	for d in descs: s += "|%s,%s,%s,%s,%s" % [d.t, d.label, d.enabled, d.get("primary", false), d.get("reason", "")]
+	for d in descs: s += "|%s,%s,%s,%s,%s,%s" % [d.t, d.label, d.enabled, d.get("primary", false), d.get("reason", ""), d.get("warning", "")]
+	if not stack.is_empty(): _fill_all()
 	if s == _sig: return
 	_sig = s; _assign_keys(); commands_changed.emit()
+
+## Measured values follow the instruments until the call is sent.
+func _fill_all() -> void:
+	_slot_cache.clear(); var was := hash(stack)
+	for c in stack: _fill(c)
+	if hash(stack) != was: draft_changed.emit()
 
 func _assign_keys() -> void:
 	_key_of.clear(); var used := {}; var late := []
@@ -170,27 +263,31 @@ static func key_label(k: String) -> String:
 	var s := OS.get_keycode_string(c) if c != KEY_NONE else ""
 	return s if s.length() == 1 else k
 
+## The player touches an instruction: into the sentence it goes, and the first open blank opens with it.
 func pick(t: String) -> void:
 	var d := desc(t)
 	if d.is_empty(): return
 	if not d.enabled: flash(str(d.get("reason", ""))); return
-	var c := pending_cmd(t); var has_params: bool = not d.get("params", []).is_empty()
+	var c := cmd_of(t)
 	if not c.is_empty():
-		if has_params: open_editor(t)
-		else: remove(t)
+		if slots(c).is_empty(): remove(t)
+		else: open_editor(t)
 		return
-	if stack.size() >= MAX_CMDS: flash("That is enough for one transmission"); return
-	_add(d)
-	if has_params: open_editor(t)
+	c = _add(d)
+	if c.is_empty(): return
+	if slots(c).is_empty(): editing = c.t; blank = ""; editing_changed.emit(true)
+	else: open_editor(t)
 	changed()
 
 func _add(d: Dictionary) -> Dictionary:
-	var c: Dictionary = d.cmd.duplicate(true); c.t = d.t
-	_recall(c, d)
+	if stack.size() >= MAX_CMDS: flash("That is enough for one call"); return {}
+	var c := {"t": d.t, "_by": {}}
 	for g in CONFLICTS:
 		if g.has(c.t): stack = stack.filter(func(q): return q.t == c.t or not g.has(q.t))
 	stack.append(c)
 	stack.sort_custom(func(a, b): return _rank(a.t) < _rank(b.t))
+	if _t0 < 0.0: _t0 = Sim.time
+	_fill(c)
 	return c
 
 func _rank(t: String) -> int:
@@ -198,87 +295,200 @@ func _rank(t: String) -> int:
 
 func remove(t: String) -> void:
 	stack = stack.filter(func(c): return c.t != t)
-	if editing == t: close_editor()
+	if editing == t: editing = ""; blank = ""; entry = ""; editing_changed.emit(true)
+	if stack.is_empty(): _t0 = -1.0
 	changed()
 
-## Re-use the last choice where the same answer is usually right again, and only if it is still offered.
-func _recall(c: Dictionary, d: Dictionary) -> void:
-	var m: Dictionary = _memory.get("%s/%s" % [pos, c.t], {})
-	if m.is_empty(): return
-	var keys: Array = {"APPROACH": ["runway", "kind"], "EXIT": ["name"], "LIGHT": ["signal"], "TAXI": ["entry"]}.get(c.t, [])
-	for k in keys:
-		if not m.has(k): continue
-		if c.t == "TAXI" and m.get("runway") != c.get("runway"): continue
-		if c.t == "APPROACH" and k == "runway" and not Sim.rwy_config.arr.has(m[k]): continue
-		for p in d.get("params", []):
-			if p.key == k and p.get("options", []).any(func(o): return str(o.value) == str(m[k])):
-				if c.t == "TAXI" and c.get(k) != m[k]: c.erase("route"); c.erase("via")
-				c[k] = m[k]
+func clear() -> void:
+	stack = []; editing = ""; blank = ""; entry = ""; _t0 = -1.0; editing_changed.emit(true); changed()
 
-func changed() -> void: draft_changed.emit(); hint_changed.emit()
+func changed() -> void: _slot_cache.clear(); draft_changed.emit(); hint_changed.emit()
 
-func open_editor(t: String, animate := true) -> void:
-	if desc(t).is_empty() or pending_cmd(t).is_empty(): return
-	editing = t; editing_changed.emit(animate); hint_changed.emit()
-
-func close_editor(animate := true) -> void:
-	if editing == "": return
-	editing = ""; editing_changed.emit(animate); hint_changed.emit()
-
-# ------------------------------------------------------------------ transmission
-func chip_text(c: Dictionary) -> String:
-	var n: String = SHORT.get(c.t, "")
-	match c.t:
-		"HEADING": return "%s %03d%s" % [n, int(c.hdg), " " + c.turn if str(c.get("turn", "")) != "" else ""]
-		"ALTITUDE": return Wd.Tape.fmt(float(c.ft)) + " ft"
-		"SPEED": return "Normal speed" if float(c.kt) < 0.0 else "%d kt" % int(c.kt)
-		"DIRECT": return "%s %s" % [n, c.fix]
-		"APPROACH": return "%s %s" % ["ILS" if c.get("kind") == "ILS" else "Visual", c.runway]
-		"TAXI": return "%s %s %s" % [n, c.runway, c.get("entry", "")]
-		"TAXI_GATE": return "%s %s" % [n, c.get("stand", "")]
-		"CONTACT": return "%s %s" % [n, c.get("pos", "")]
-		"PUSHBACK": return "Tug" if str(c.get("face", "")) == "" else "%s %s" % [n, "east" if c.get("face") == "E" else "west"]
-		"EXIT": return "%s %s" % [n, c.get("name", "")]
-		"GIVE_WAY": return "%s %s" % [n, c.get("to", "")]
-		"LAND", "LUAW", "TAKEOFF": return "%s %s" % [n, c.get("runway", "")]
-	if n != "": return n
-	var d := desc(c.t); return str(d.label) if not d.is_empty() else String(c.t).capitalize()
-
-func _clean(cmds: Array) -> Array:
-	var out := []
-	for c in cmds:
-		var q := {}
-		for k in c:
-			if not str(k).begins_with("_"): q[k] = c[k]
-		if _book() != null: q = _book().complete(q, ac, pos)
-		out.append(q)
+# ------------------------------------------------------------------ blanks
+## The blanks of a command with everything that can go into them. Options the book cannot know (stands, levels, codes) come from the simulation.
+func slots(c: Dictionary) -> Array:
+	if c.is_empty() or ac == null: return []
+	if _slot_cache.has(c.t): return _slot_cache[c.t]
+	var out := InstructionBook.slots(c, ac, pos)
+	for s in out:
+		if s.options.is_empty() or s.key in ["squawk"]:
+			for p in desc(c.t).get("params", []): if p.key == s.key: s.options = p.get("options", [])
+		elif s.key in ["to", "id", "name", "entry", "sid", "kt", "ft", "runway"]:   # the same choices, but the simulation knows more about them
+			for p in desc(c.t).get("params", []):
+				if p.key != s.key: continue
+				var notes := {}
+				for o in p.get("options", []): notes[str(o.value)] = str(o.get("note", ""))
+				for o in s.options: if notes.get(str(o.value), "") != "": o.note = notes[str(o.value)]
+		if s.kind == "altitude" and s.options.is_empty() and c.t == "APPROACH": s.options = ([1500] + range(2000, 11001, 1000)).map(func(a): return {"value": a, "label": "%d,%03d" % [a / 1000, a % 1000], "note": ""})
+	_slot_cache[c.t] = out
 	return out
 
-## The instruction book fills in what this window does not ask for (wind, taxiway, altimeter), once the game has help levels.
-static var _book_script: GDScript
-static func _book() -> GDScript:
-	if _book_script == null and Settings.DEFAULTS.has("game/help") and ResourceLoader.exists("res://core/instruction_book.gd"): _book_script = load("res://core/instruction_book.gd")
-	return _book_script
+func slot(c: Dictionary, key: String) -> Dictionary:
+	for s in slots(c): if s.key == key: return s
+	return {}
+
+func current_slot() -> Dictionary: return slot(cmd_of(editing), blank) if blank != "" else {}
+func by(c: Dictionary, key: String) -> String: return c.get("_by", {}).get(key, "")
+func open_blanks(c: Dictionary) -> Array: return slots(c).filter(func(s): return not s.optional and not c.has(s.key))
+func open_count() -> int:
+	var n := 0
+	for c in stack: n += open_blanks(c).size()
+	return n
+func ready_to_send() -> bool: return not stack.is_empty() and open_count() == 0
+
+## The next empty blank after `key`, going round once; first the choice the others follow from. "" when all are filled.
+func _next(c: Dictionary, key: String) -> String:
+	var l := open_blanks(c)
+	if l.is_empty(): return ""
+	if MAIN.has(c.t) and _level != "expert" and not c.has(MAIN[c.t]): return MAIN[c.t]
+	if c.has("_ask"): for s in l: if s.key in c._ask: return s.key
+	var all := slots(c); var from := -1
+	for i in all.size(): if all[i].key == key: from = i
+	for i in all.size():
+		var s: Dictionary = all[(from + 1 + i) % all.size()]
+		if not s.optional and not c.has(s.key): return s.key
+	return ""
+
+func open_editor(t: String, animate := true) -> void:
+	var c := cmd_of(t)
+	if c.is_empty(): return
+	editing = t; entry = ""; blank = _next(c, "")
+	if blank == "" and _level == "trainee" and MAIN.has(t) and t in ["HEADING", "ALTITUDE", "SPEED", "DIRECT"] and by(c, MAIN[t]) == "game": blank = MAIN[t]  # a suggestion, but the choice is the player's
+	editing_changed.emit(animate); hint_changed.emit()
+
+func open_blank(t: String, key: String) -> void:
+	if slot(cmd_of(t), key).is_empty(): return
+	editing = t; blank = key; entry = ""; editing_changed.emit(true)
+
+## Back to the list of instructions, keeping what is written.
+func close_editor(animate := true) -> void:
+	if editing == "" and blank == "": return
+	editing = ""; blank = ""; entry = ""; editing_changed.emit(animate); hint_changed.emit()
+
+func overview() -> void: blank = ""; entry = ""; editing_changed.emit(true)
+
+func step_blank(d: int) -> void:
+	var c := cmd_of(editing); var l := slots(c)
+	if l.is_empty(): return
+	var i := -1
+	for k in l.size(): if l[k].key == blank: i = k
+	open_blank(editing, l[posmod(i + d, l.size())].key if i >= 0 else (l[0].key if d > 0 else l[-1].key))
+
+## The player fills in a blank. next: go on to the next empty one (pickers with several parts stay open until done).
+func set_value(key: String, v: Variant, next := true) -> void:
+	var c := cmd_of(editing); var s := slot(c, key)
+	if c.is_empty() or s.is_empty(): return
+	if not c.has(key) or typeof(c[key]) != typeof(v) or c[key] != v: _drop_dependants(c, key)
+	c[key] = v; c._by[key] = "you"; entry = ""; hint = ""
+	if key == "route": c.via = SurfaceRoute.say_names(v)
+	if s.sticky: _memory[_mem_key(c.t, key)] = v
+	_slot_cache.clear(); _fill(c); _slot_cache.clear()
+	if next:
+		blank = _next(c, key)
+		if blank == "": for o in stack: if o != c and not open_blanks(o).is_empty(): editing = o.t; blank = _next(o, ""); break
+		editing_changed.emit(true)
+	changed()
+
+func _mem_key(t: String, key: String) -> String: return key if key in ["wind", "altimeter", "info"] else t + "/" + key
+
+func _drop_dependants(c: Dictionary, key: String) -> void:
+	for k in DEPENDS.get(c.t, {}).get(key, []):
+		var hard: bool = k.begins_with("!"); var n: String = k.trim_prefix("!")
+		if c.has(n) and (hard or by(c, n) != "you"): c.erase(n); c._by.erase(n); if n == "route": c.erase("via")
+
+## Fills in what the help level allows, and what was said before and does not change in between.
+func _fill(c: Dictionary) -> void:
+	var b: Dictionary = c._by; var lvl := "trainee" if c.t in InstructionBook.URGENT else _level
+	for k in b.keys():
+		if b[k] == "game" and not (k in DECISIONS and lvl != "expert"): c.erase(k); b.erase(k)
+	var add := {}
+	match lvl:
+		"trainee": add = _suggest(c)
+		"controller":
+			var trial := _public(c)
+			if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND"); trial.merge(add)
+			for i in 2:
+				var k := InstructionBook.known(trial, ac, pos)
+				for n in k: if not trial.has(n): trial[n] = k[n]; add[n] = k[n]
+		"expert": if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND")
+	var allowed := {}
+	var trial2 := _public(c); trial2.merge(add)
+	for s in InstructionBook.slots(trial2, ac, pos):
+		allowed[s.key] = true
+		if s.sticky and not c.has(s.key) and not add.has(s.key) and _memory.has(_mem_key(c.t, s.key)): c[s.key] = _memory[_mem_key(c.t, s.key)]; b[s.key] = "memory"
+	for k in add:
+		if c.has(k) or not (allowed.has(k) or k == "via"): continue
+		c[k] = add[k]
+		if k != "via": b[k] = "game"
+
+func _public(c: Dictionary) -> Dictionary:
+	var q := {}
+	for k in c: if not str(k).begins_with("_"): q[k] = c[k]
+	return q
+
+## Everything right, the way an instructor would fill it in.
+func _suggest(c: Dictionary) -> Dictionary:
+	var full := _public(c); var base: Dictionary = desc(c.t).get("cmd", {}).duplicate(true)
+	if c.t == "CROSS" and InstructionBook.truth(full, ac, pos).has("runway"): base.erase("runway")
+	if c.t == "TAXI":
+		if full.has("runway") and full.runway != base.get("runway"): base.erase("entry"); base.erase("route"); base.erase("via")
+		if full.has("entry") and full.entry != base.get("entry"): base.erase("route"); base.erase("via")
+	if c.t == "TAXI_GATE" and full.has("stand") and full.stand != base.get("stand"): base.erase("route"); base.erase("via")
+	if full.has("route"): base.erase("route"); base.erase("via")
+	full.merge(base)
+	if c.t == "TAXI" and not full.has("entry") and Airport.RWY.has(full.get("runway", "")): full.entry = Airport.entries(full.runway)[0].name
+	if c.t in ["TAXI", "TAXI_GATE"] and full.get("route", []).is_empty(): SurfaceRoute.fill(ac, full, [])
+	return InstructionBook.complete(full, ac, pos)
+
+# ------------------------------------------------------------------ the call
+func chip_text(c: Dictionary) -> String: return SHORT.get(c.t, str(desc(c.t).get("label", String(c.t).capitalize().to_lower().capitalize())))
+
+func _clean(cmds: Array) -> Array: return cmds.map(_public)
+
+func _opts() -> Dictionary: return {"book": true, "answer": stack.any(func(c): return c.has("_ask"))}
 
 func preview() -> String:
 	if stack.is_empty(): return ""
-	return Fake.preview(pos, ac, _clean(stack)) if Fake.radio_is_stub() else str(Radio.preview(pos, ac, _clean(stack)))
+	return Fake.preview(pos, ac, _clean(stack).map(func(c): return InstructionBook.complete(c, ac, pos))) if Fake.radio_is_stub() else str(Radio.preview(pos, ac, _clean(stack), _opts()))
+
+## The call as words, filled blanks and open blanks: [{t, words: [{text, key, state}]}]
+func sentence() -> Array:
+	var order := Phraseology.sorted(stack) if Phraseology else stack
+	return order.map(func(c): return {"t": c.t, "words": InstructionBook.tokens(_public(c), ac, pos)})
+
+func seconds() -> float: return maxf(0.0, Sim.time - _t0) if _t0 >= 0.0 else 0.0
 
 func transmit() -> void:
 	if ac == null or pos == &"" or stack.is_empty(): return
+	refresh()
 	for c in stack:
 		var d := desc(c.t)
-		if d.is_empty() or not d.enabled: flash("%s is no longer possible%s" % [str(d.get("label", chip_text(c))), ": " + str(d.reason).to_lower() if str(d.get("reason", "")) != "" else ""]); return
-	var cmds := _clean(stack)
-	for c in cmds: _memory["%s/%s" % [pos, c.t]] = c
-	var words := preview()
+		if (d.is_empty() or not d.enabled) and not c.has("_ask"): flash("%s is no longer possible%s" % [str(d.get("label", chip_text(c))), ": " + str(d.reason).to_lower() if str(d.get("reason", "")) != "" else ""]); return
+	var cmds := _clean(stack); var opts := _opts(); var words := preview(); var answer: bool = opts.answer
 	_replies[ac.id] = {"text": "", "atc": words, "time": Sim.time, "wait": true, "msg": {}, "can_correct": false, "any": cmds.size() == 1 and cmds[0].t == "SAY_AGAIN", "idle": 0.0}
 	Game.set_active_position(pos)
 	UiKit.click("confirm")
-	stack = []; _drafts.erase(ac.id); close_editor()
-	Radio.transmit(pos, ac, cmds)
+	_grade(cmds, answer)
+	stack = []; _drafts.erase(ac.id); editing = ""; blank = ""; entry = ""; _t0 = -1.0; touches = 0; keys = 0
+	Radio.transmit(pos, ac, cmds, opts)
 	if Fake.radio_is_stub(): Fake.pretend_radio(get_tree(), pos, ac, words)
-	changed()
+	editing_changed.emit(true); changed(); reply_changed.emit()
+
+## Clean calls in a row are worth more and more; one wrong or missing blank ends the row.
+func _grade(cmds: Array, answer: bool) -> void:
+	var g := InstructionBook.grade(cmds, ac, pos, maxf(seconds(), 0.1), _level)
+	var r := {"ac": ac, "ac_id": ac.id, "types": cmds.map(func(c): return c.t), "points": 0, "clean": g.clean, "quick": g.quick, "right": g.right, "total": g.total, "issues": g.issues, "seconds": seconds(), "touches": touches, "keys": keys, "help": _level, "streak": streak, "time": Sim.time, "real": Time.get_ticks_msec(), "answer": answer}
+	var routine: bool = g.total > 0 and not answer and not cmds.any(func(c): return c.t in InstructionBook.URGENT)
+	if routine:
+		if g.issues.is_empty(): streak += 1; best_streak = maxi(best_streak, streak)
+		else: streak = 0
+		r.streak = streak
+		r.points = roundi(g.points * CALL_WEIGHT * ((1.0 + minf(streak, 10) * 0.05) if g.points > 0 else 1.0))
+		if r.points != 0 and "scoring" in Sim and Sim.scoring != null and Sim.scoring.has_method("add"):
+			Sim.scoring.add(r.points, "Clean call to %s" % ac.callsign if g.issues.is_empty() else "%s: %s %s" % [ac.callsign, {"danger": "dangerously wrong", "wrong": "wrong", "missing": "left out"}[g.issues[0].level], str(g.issues[0].label).to_lower()], "call", ac)
+	last = r; stats.append(r)
+	if stats.size() > 600: stats.pop_front()
+	graded.emit(r)
 
 func _on_radio(m: Dictionary) -> void:
 	if m.get("from") != "PILOT": return
@@ -286,18 +496,32 @@ func _on_radio(m: Dictionary) -> void:
 	if str(m.get("kind", "")) == "BLOCKED": return
 	var r: Dictionary = _replies.get(id, {"atc": "", "wait": false})
 	# every readback can be challenged, right or wrong: spotting the bad ones is the player's job
-	var k := str(m.get("kind", "READBACK")); var answer: bool = k in ["READBACK", "UNABLE", "SAY_AGAIN"] or r.get("any", false)
+	var k := str(m.get("kind", "READBACK")); var answer: bool = k in ["READBACK", "UNABLE", "SAY_AGAIN", "QUESTION"] or r.get("any", false)
 	if r.get("wait", false) and not answer: r.text = str(m.text); _replies[id] = r; return # its own call crossed ours
 	r.can_correct = r.get("wait", false) and k == "READBACK"; r.wait = false; r.text = str(m.text); r.time = Sim.time; r.msg = m; r.real = Time.get_ticks_msec()
 	_replies[id] = r
 	if ac != null and id == ac.id: reply_changed.emit()
+
+## The crew misses a blank: the answer is written already, only that blank is open.
+func _on_question(a: Aircraft, q: Dictionary) -> void:
+	q.since = Sim.time
+	calls_changed.emit()
+	if a == ac and stack.is_empty() and pos != &"": _open_question(); editing_changed.emit(true); changed()
+
+func _open_question() -> void:
+	var q: Dictionary = Radio.pending_question(ac) if Radio.has_method("pending_question") else {}
+	if q.is_empty(): return
+	var c: Dictionary = q.cmd.duplicate(true); c._by = {}; c._ask = q.keys
+	for k in c: if not str(k).begins_with("_") and k != "t": c._by[k] = "you"
+	for k in q.keys: c.erase(k); c._by.erase(k)
+	stack = [c]; _t0 = Sim.time; _slot_cache.clear(); _fill(c); editing = c.t; blank = _next(c, "")
 
 ## "Correct" after any readback, "Repeat" when the pilot asked to hear it again.
 func correct() -> void:
 	var r: Dictionary = _replies.get(ac.id, {}) if ac else {}
 	if r.is_empty(): return
 	if wants_repeat():
-		if Radio.repeat_last(ac): r.wait = true; r.can_correct = false
+		if Radio.repeat_last(ac): r.wait = true; r.can_correct = false; UiKit.click("confirm")
 	elif r.get("can_correct", false):
 		r.can_correct = false
 		if Radio.has_method("correct") and Radio.correct(ac): r.wait = true; UiKit.click("confirm")
@@ -323,10 +547,9 @@ func advice() -> String:
 
 ## Command screens the player can reach from where they stand. The shortcuts only work at a desk: away from it, run back.
 var desks: Array = []
-func add_desk(d: Node) -> void:
-	desks.append(d)
-	if overlay and overlay_mode != &"always": overlay.queue_free(); overlay = null
-func at_desk() -> bool: return overlay != null or desks.any(func(d): return is_instance_valid(d) and d.in_reach())
+func add_desk(d: Node) -> void: desks.append(d)
+func at_desk() -> bool:
+	return desks.any(func(d): return is_instance_valid(d) and d.in_reach())
 
 # ------------------------------------------------------------------ frame, input
 func _process(d: float) -> void:
@@ -351,24 +574,120 @@ func _input(e: InputEvent) -> void:
 	if not (e is InputEventKey) or not e.pressed or e.echo or not _live() or not at_desk(): return
 	if e.ctrl_pressed or e.meta_pressed or e.alt_pressed or get_viewport().gui_get_focus_owner() is LineEdit: return
 	var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
-	if k == KEY_F and not (Game.main and "mods" in Game.main and Game.main.mods.has("hud")): select_next(); get_viewport().set_input_as_handled(); return
+	if k == KEY_F and not (blank != "" and current_slot().get("kind", "") == "letter") and not (Game.main and "mods" in Game.main and Game.main.mods.has("hud")): select_next(); get_viewport().set_input_as_handled(); return
 	if not is_open(): return
+	if type_key(k): keys += 1; get_viewport().set_input_as_handled()
+
+## One key of the keyboard. False = not for us.
+func type_key(k: int) -> bool:
+	var ch := OS.get_keycode_string(k).trim_prefix("Kp ")
 	match k:
-		KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, KEY_T:
-			if stack.is_empty(): return
+		KEY_SPACE, KEY_T:
+			if k == KEY_T and current_slot().get("kind", "") == "letter": return type_char("T")
+			if stack.is_empty(): return false
+			if entry != "": accept_entry()
 			transmit()
+		KEY_ENTER, KEY_KP_ENTER:
+			if stack.is_empty(): return false
+			if entry != "" and accept_entry(): return true
+			if blank == "": transmit(); return true
+			var c := cmd_of(editing); var s := current_slot(); var v: Variant = c.get(blank)
+			if v == null and not s.options.is_empty(): v = s.options[0].value
+			if v != null: set_value(blank, v); UiKit.click()
+		KEY_TAB:
+			if editing == "": return false
+			step_blank(1); UiKit.click("page")
 		KEY_ESCAPE:
-			if editing != "": close_editor()
-			elif overlay != null: Game.select(null)
-			else: return # leaves the desk screen
+			if entry != "": entry = ""; changed()
+			elif editing != "": close_editor(); UiKit.click("page")
+			else: return false # leaves the desk screen
 		KEY_BACKSPACE:
-			if editing != "": close_editor()
-			elif not stack.is_empty(): remove(stack[-1].t)
-			else: return
+			if entry != "": entry = entry.left(-1); changed()
+			elif editing != "": close_editor(); UiKit.click("page")
+			elif not stack.is_empty(): remove(stack[-1].t); UiKit.click()
+			else: return false
 		_:
-			var s := OS.get_keycode_string(k); var hit := ""
-			for t in _key_of:
-				if _key_of[t] == s: hit = t
-			if hit == "" or pos == &"": return
+			if ch.length() != 1: return false
+			if blank != "" and type_char(ch): UiKit.click(); return true
+			var hit := ""
+			for t in _key_of: if _key_of[t] == ch: hit = t
+			if hit == "" or pos == &"": return false
 			UiKit.click(); pick(hit)
-	get_viewport().set_input_as_handled()
+	return true
+
+## Digits (and letters for the ATIS) go straight into the open blank. True = used.
+func type_char(ch: String) -> bool:
+	var s := current_slot()
+	if s.is_empty(): return false
+	if s.kind == "letter": if ch >= "A" and ch <= "Z": set_value(blank, ch); return true
+	if not ch.is_valid_int(): return false
+	var n := int(ch)
+	match str(s.kind):
+		"choice", "runway", "traffic", "route":
+			var o: Array = s.options
+			if not o.is_empty() and o.all(func(x): return x.value is int) and s.kind == "choice" and s.key != "cruise": # numbers mean themselves
+				for x in o:
+					if entry + ch != str(x.value): continue
+					if o.any(func(y): return str(y.value).length() > (entry + ch).length() and str(y.value).begins_with(entry + ch)): entry += ch; changed(); return true
+					set_value(blank, x.value); return true
+				if entry != "" or not o.any(func(y): return str(y.value).begins_with(ch)): return false
+				entry = ch; changed(); return true
+			if s.kind == "route": o = route_options()
+			if n < 1 or n > o.size(): return false
+			set_value(blank, o[n - 1].value); return true
+	return _digit(s, ch)
+
+const PAD := {"heading": 3, "altitude": 3, "speed": 3, "wind": 7, "miles": 2, "altimeter": 4, "code": 4, "clock": 2}
+func _digit(s: Dictionary, ch: String) -> bool:
+	if not PAD.has(s.kind) or (s.kind == "code" and int(ch) > 7): return false
+	if entry.length() >= int(PAD[s.kind]): entry = ""
+	entry += ch
+	var full: bool = entry.length() == int(PAD[s.kind])
+	if s.kind == "altitude" and not s.options.is_empty() and entry != "1": full = true   # thousands: 4 = 4,000
+	if s.kind == "miles" and int(entry) > 4 or s.kind == "clock" and entry != "1": full = true
+	if s.kind == "wind" and entry.length() == 5: _take(s, false); return true
+	if full and not accept_entry(): entry = ""; flash("That is not possible here")
+	changed()
+	return true
+
+## What the typed digits mean, null when they make no sense.
+func entry_value(s: Dictionary) -> Variant:
+	if entry == "": return null
+	var n := int(entry)
+	match str(s.kind):
+		"heading": return null if n > 360 or entry.length() < 3 and n > 36 else ((360 if n == 0 else n) if entry.length() == 3 else n * 10)
+		"altitude":
+			if s.options.is_empty(): return n * 100 if n > 0 else null
+			for v in [n * 1000, n * 100]: if s.options.any(func(o): return int(o.value) == v): return v
+			return null
+		"speed": return n if n >= 100 and n <= 350 else null
+		"miles": return n if n > 0 else null
+		"clock": return n if n >= 1 and n <= 12 else null
+		"altimeter": return n if n >= 2800 and n <= 3100 else null
+		"code": return entry if entry.length() == 4 else null
+		"choice": return n
+		"wind":
+			if entry.length() < 5: return null
+			var d := int(entry.left(3)); if d > 360: return null
+			return {"dir": 360 if d == 0 else roundi(d / 10.0) * 10, "kt": int(entry.substr(3, 2)), "gust": int(entry.substr(5, 2)) if entry.length() == 7 else 0}
+	return null
+
+func accept_entry() -> bool:
+	var s := current_slot(); var v: Variant = entry_value(s)
+	if s.is_empty() or v == null: return false
+	set_value(s.key, v); return true
+
+func _take(s: Dictionary, next: bool) -> void:
+	var v: Variant = entry_value(s); var e := entry
+	if v == null: entry = ""; flash("That is not possible here"); return
+	set_value(s.key, v, next); entry = e; changed()
+
+## Ways to taxi, best first: [{value, via, label, note}]
+func route_options() -> Array:
+	var c := cmd_of(editing); var goal := SurfaceRoute.goal_of(c)
+	if ac == null or goal == "" or goal == "S": return []
+	var o := SurfaceRoute.suggestions(ac, goal)
+	if o.is_empty():
+		var q := {"t": c.t, "entry": c.get("entry", ""), "stand": c.get("stand", "")}
+		if SurfaceRoute.fill(ac, q, []): o = [{"value": q.route, "via": q.via, "label": ", ".join(q.via), "note": SurfaceRoute.describe(q.route)}]
+	return o

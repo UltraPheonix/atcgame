@@ -99,9 +99,11 @@ func _ready() -> void:
 # ------------------------------------------------------------------ careers and slots
 ## opts: name, owner, difficulty ("relaxed" "standard" "demanding"), guide (false skips the first three guided days), seed
 func new_game(slot_no := 1, opts := {}) -> Dictionary:
-	slot = slot_no; s = fresh()
+	if slot_no < 1 or slot_no > Save.SLOTS: return {"ok": false, "text": "There is room for %d careers." % Save.SLOTS}
+	slot = slot_no; s = fresh(); _still()
 	s.seed = int(opts.get("seed", randi() % 1000000 + 1)); s.difficulty = opts.get("difficulty", "standard") if DIFFICULTY.has(opts.get("difficulty", "standard")) else "standard"
-	s.name = opts.get("name", s.name); s.owner = opts.get("owner", ""); s.guide.on = opts.get("guide", true)
+	if str(opts.get("name", "")).strip_edges() != "": s.name = str(opts.name).strip_edges()
+	s.owner = str(opts.get("owner", "")); s.guide.on = opts.get("guide", true)
 	active = true; shift = {}; last_result = {}
 	ledger.book(DIFFICULTY[s.difficulty].cash, "start", "Your savings"); _morning()
 	effects = equipment.effects(); changed.emit("day"); return save()
@@ -115,15 +117,58 @@ func load_game(slot_no := 1) -> Dictionary:
 
 ## Takes over a state Dictionary (from a file or a test) after bringing it into the present shape.
 func use_state(raw: Dictionary) -> void:
-	s = Save.fit(fresh(), raw, ITEMS)
-	s.stage = clampi(s.stage, 1, 4); s.day = maxi(s.day, 1); s.reputation = clampf(s.reputation, 0.0, 100.0)
-	for k in Models.KINDS: s.equipment[k].model = clampi(s.equipment[k].model, 0, Models.M[k].size() - 1); s.equipment[k].condition = clampf(s.equipment[k].condition, 0.0, 100.0)
-	for l in ["staff", "pool"]: s[l] = s[l].filter(func(p): return p.name != "")
-	for l in ["contracts", "offers"]: s[l] = s[l].filter(func(c): return not contracts.template(c.key).is_empty())
-	s.challenges = s.challenges.filter(func(c): return calendar.C.C.has(c.id)); s.projects_done = s.projects_done.filter(func(p): return growth.Projects.P.has(p)); s.projects_active = s.projects_active.filter(func(p): return growth.Projects.P.has(p.id))
-	if not DIFFICULTY.has(s.difficulty): s.difficulty = "standard"
+	_still(); s = Save.fit(fresh(), raw, ITEMS); _repair()
 	for p in s.staff + s.pool + s.contracts + s.offers + s.loans: s.next_id = maxi(s.next_id, int(p.id) + 1)
+	for p in s.staff + s.pool + s.contracts + s.offers + s.loans:
+		if p.id == 0: p.id = new_id()          # files from before everything had a number
+	if not growth.desks().has(s.player_desk): s.player_desk = "TWR"
 	active = true; shift = {}; last_result = {}; effects = equipment.effects()
+
+## Nothing of a shift that was running in the career before may reach into this one.
+func _still() -> void:
+	rec = {"on": false, "moves": [], "scores": [], "counts": {}, "live": 0, "steps": []}; _faults = []; _events = []; _dirty = 0.0
+
+## Save.fit() makes sure that every value is of the right kind. This makes sure that it means something: a file can be damaged, edited or older.
+func _repair() -> void:
+	s.stage = clampi(s.stage, 1, 4); s.day = clampi(s.day, 1, 100000); s.reputation = clampf(s.reputation, 0.0, 100.0); s.trust_days = clampi(s.trust_days, 0, 9)
+	if not DIFFICULTY.has(s.difficulty): s.difficulty = "standard"
+	if not s.phase in ["office", "shift"]: s.phase = "office"
+	calendar.repair_options()
+	for d in [s.last_seen, s.cooldown, s.guide.office, s.stats.stage_days, s.stats.stage_minutes]:
+		for k in d.keys():
+			if not (d[k] is int or d[k] is float): d.erase(k)
+	for k in s.roster.keys():
+		if not Airport.POSITIONS.has(k): s.roster.erase(k)
+	for k in s.equipment.keys():
+		if not Models.KINDS.has(k): s.equipment.erase(k); continue
+		var e: Dictionary = s.equipment[k]; e.model = clampi(e.model, 0, Models.M[k].size() - 1); e.condition = clampf(e.condition, 0.0, 100.0); e.software = clampi(e.software, 0, equipment.latest(k))
+	for l in ["staff", "pool"]:
+		s[l] = s[l].filter(func(p): return p.name != "")
+		for p in s[l]:
+			p.level = clampi(p.level, 0, people.N.LEVELS.size() - 1); p.raise = clampf(p.raise, 0.5, 4.0)
+			p.traits = p.traits.filter(func(x): return x is String and people.N.TRAITS.has(x)); p.ratings = p.ratings.filter(func(x): return x is String and s.roster.has(x))
+			for k in ["speed", "accuracy", "nerves", "tired", "morale"]: p[k] = clampf(p[k], 0.0, 100.0)
+			for k in p.skills: p.skills[k] = clampf(Save._num(p.skills[k]), 0.0, 100.0)
+			if not s.roster.has(str(p.training.get("desk", ""))) or not (p.training.get("days_left") is float or p.training.get("days_left") is int): p.training = {}
+			if not p.wish.get("kind", "") is String or not p.wish.get("kind", "") in ["rest", "raise"] or p.wish.kind == "raise" and not (p.wish.get("percent") is float or p.wish.get("percent") is int): p.wish = {}
+	for l in ["contracts", "offers"]:
+		s[l] = s[l].filter(func(c): return not contracts.template(c.key).is_empty())
+		for c in s[l]:
+			c.kind = contracts.template(c.key).kind
+			for k in ["pay_day", "pay_flight", "penalty", "cost_day", "below", "unserved"]: c[k] = clampi(c[k], 0, 1000000)
+			c.per_pax = clampf(c.per_pax, 0.0, 100.0); c.per_dep = clampf(c.per_dep, 0.0, 10000.0); c.on_time = clampf(c.on_time, 0.0, 0.95)
+	s.challenges = s.challenges.filter(func(c): return calendar.C.C.has(c.id) and (c.id != "bulletin" or Models.KINDS.has(c.kind)))
+	var seen := []; s.projects_done = s.projects_done.filter(func(p): return p is String and growth.Projects.P.has(p))
+	for p in s.projects_done:
+		if not seen.has(p): seen.append(p)
+	s.projects_done = seen; s.projects_active = s.projects_active.filter(func(p): return growth.Projects.P.has(p.id) and not seen.has(p.id))
+	for p in s.projects_active: p.days_left = clampi(p.days_left, 1, 60); p.days = maxi(p.days, p.days_left)
+	s.loans = s.loans.filter(func(l): return l.left > 0.0)
+	for l in s.loans: l.daily = maxi(l.daily, 1); l.days = maxi(l.days, 1); l.days_left = clampi(l.days_left, 1, maxi(l.days, 60)); l.rate = clampf(l.rate, 0.0, 0.05); l.soft = maxf(l.soft, 0.0)
+	var q: Dictionary = s.bank.condition
+	if not q.is_empty():
+		var good: bool = q.get("letter") is String and q.get("chosen") is String and q.get("options") is Array and (q.get("left") is float or q.get("left") is int) and (q.get("since") is float or q.get("since") is int)
+		if not good or q.options.is_empty() or q.options.any(func(o): return not o is Dictionary or not o.get("id") is String or not o.get("name") is String or not o.get("text") is String or o.id == "sell" and not Models.KINDS.has(o.get("kind"))): s.bank.condition = {}
 
 func save() -> Dictionary:
 	if not active: return {"ok": false, "text": "No career is open."}
@@ -272,7 +317,7 @@ func count(what: String) -> void:
 		rec.counts[what] = rec.counts.get(what, 0) + 1
 		for st in shift.get("guide", {}).get("steps", []):
 			if not rec.steps.has(st.id) and _met(st.done, rec.counts): rec.steps.append(st.id); guide_step.emit(st)
-	elif s.guide.on or s.day <= 4: 
+	elif s.guide.on or s.day <= 4:
 		s.guide.office[what] = s.guide.office.get(what, 0) + 1; changed.emit("guide")
 
 func _met(want: Dictionary, have: Dictionary) -> bool:

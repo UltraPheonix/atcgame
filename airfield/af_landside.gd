@@ -113,8 +113,8 @@ func _cars() -> void:
 	for i in 30: put.call(Vector3(1206 + i * 4.8, 0, 94.0), 0.0 if i % 2 else PI)
 	for t in 3:
 		for i in xf[t].size(): # how much lamplight falls on it at night
-			var o: Vector3 = xf[t][i].origin; var lit := 0.03
-			for q in _lot_lamps(): lit += 0.30 * maxf(0.0, 1.0 - Units.dist_h(o, q) / 14.0)
+			var o: Vector3 = xf[t][i].origin; var lit := 0.035
+			for q in _lot_lamps(): lit += 0.30 * pow(1.0 + pow(Units.dist_h(o, q) / 9.0, 2.0), -1.35)
 			col[t][i].a = lit
 		var perm := range(xf[t].size()); rng.seed = 100 + t # shuffled, so thinning the count thins evenly
 		for i in range(perm.size() - 1, 0, -1): var j := rng.randi_range(0, i); var h: int = perm[i]; perm[i] = perm[j]; perm[j] = h
@@ -205,7 +205,7 @@ func _lamps() -> void:
 	for i in 16: pools.append(Vector3(-202.0 + i * 27.0, 0, 158.0)); pools.append(Vector3(-202.0 + i * 27.0, 0, 164.0)) # the lit hall spills onto the kerb
 	root.add_child(k.multi("StreetLamps", xf, [], 1500.0, false))
 	# soft pools of light under them
-	var pm := PlaneMesh.new(); pm.size = Vector2(26, 26); var mat := ShaderMaterial.new(); mat.shader = load("res://airfield/pool.gdshader"); pm.material = mat; mat.render_priority = -10
+	var pm := PlaneMesh.new(); pm.size = Vector2(64, 64); var mat := ShaderMaterial.new(); mat.shader = load("res://airfield/pool.gdshader"); pm.material = mat; mat.render_priority = -10
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = pm; mm.instance_count = pools.size()
 	for i in pools.size(): mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pools[i] + Vector3(0, 0.05, 0)))
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.name = "LampPools"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(mi)

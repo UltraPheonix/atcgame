@@ -150,7 +150,7 @@ vec4 clouds(vec3 rd, float dither, int n, int nl) {
 			float powder = 1.0 - 0.45 * exp(-d * sig * 260.0);
 			vec3 S = cloud_sun * (beer * ph * powder * 0.80 + exp(-od * 1.4) * ph_edge * 0.16);
 			S += mix(amb_bottom, amb_top, clamp(h * 0.9 + 0.08, 0.0, 1.0)) * mix(0.55 + 0.45 * h, 1.0, stratus * 0.5) * (1.0 - storm * 0.45 * (1.0 - h));
-			S *= mix(1.0, 1.42 - 0.80 * textureLod(cloud_map, (p.xz + cloud_offset) / 15000.0 + 0.3, 0.0).r, stratus * (1.0 - 0.3 * storm));   // mottled underside of a closed deck
+			float mo = textureLod(cloud_map, (p.xz + cloud_offset) / 15000.0 + 0.3, 0.0).r; if (storm > 0.01) mo = mix(mo, mo * 0.55 + 0.45 * textureLod(cloud_map, (p.zx - cloud_offset.yx * 0.6) / 5200.0, 0.0).g, storm); S *= mix(1.0, mix(1.42 - 0.80 * mo, 1.95 - 1.65 * mo, storm), stratus);   // mottled underside of a closed deck, ragged in a storm
 			float a = 1.0 - exp(-d * sig * st);
 			C += T * a * S; depth += T * a * t; dw += T * a; T *= 1.0 - a;
 			if (T < 0.015) { T = 0.0; break; }
@@ -220,9 +220,9 @@ vec3 stars(vec3 rd, float px) {
 		vec3 r = vec3(s & uvec3(0xffffu)) / 65535.0; vec2 c = (id + 0.15 + 0.7 * r.xy) / N; vec3 sd;
 		if (face < 2.0) sd = vec3(q.z, c); else if (face < 4.0) sd = vec3(c.x, q.z, c.y); else sd = vec3(c, q.z);
 		sd = normalize(sd); float ang = length(sd - d);
-		float mag = l == 0 ? pow(r.z, 5.0) * 2.2 + 0.10 : pow(r.z, 3.0) * 0.20;
+		float mag = l == 0 ? pow(r.z, 11.0) * 2.6 + pow(r.z, 3.0) * 0.16 : pow(r.z, 4.0) * 0.085;
 		if (l == 1 && fract(r.z * 91.7) > 0.55) mag = 0.0;
-		float w = max(px * 0.85, 0.00045); float k = exp(-ang * ang / (w * w)) * min(1.0, 0.0000011 / (w * w));
+		float w = max(px * 0.62, 0.00040); float k = exp(-ang * ang / (w * w)) * min(1.0, 0.0000011 / (w * w));
 		vec3 tint = mix(vec3(1.0, 0.80, 0.62), vec3(0.72, 0.84, 1.0), fract(r.z * 37.0 + r.x));
 		sum += mix(vec3(1.0), tint, 0.7) * mag * k;
 	}

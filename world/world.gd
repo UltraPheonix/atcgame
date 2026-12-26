@@ -150,7 +150,7 @@ func _relight() -> void:
 	if sun.visible: _aim(sun, sun_dir, ts / tm, se * direct)
 	sun.shadow_opacity = lerpf(0.35, 1.0, smoothstep(0.05, 0.6, direct)); sun.shadow_blur = lerpf(3.0, 1.0, direct)
 	var phase := 0.5 - 0.5 * sun_dir.dot(moon_dir); var mup := smoothstep(-0.02, 0.22, moon_dir.y); var dark := smoothstep(-4.0, -9.0, alt)
-	var me := 0.19 * phase * mup * dark; moon.visible = me * direct > 0.002 and not sun.visible
+	var me := 0.13 * phase * mup * dark; moon.visible = me * direct > 0.002 and not sun.visible
 	if moon.visible: _aim(moon, moon_dir, Vector3(0.58, 0.75, 1.0), me * direct)
 	moon.shadow_opacity = 0.9
 	# ---- what the sky looks like from here, in four directions
@@ -167,19 +167,19 @@ func _relight() -> void:
 	var cs := tc.lerp(Vector3.ONE * _lum(tc), 0.18) * E_SUN * minf(g, 2.1) * smoothstep(-3.0, 0.3, alt); var cdir := sun_dir
 	if alt < -3.0 or not sun.visible and dark > 0.0: cdir = moon_dir; cs = Vector3(0.70, 0.82, 1.0) * me * 1.3
 	cdir = Vector3(cdir.x, maxf(cdir.y, 0.035), cdir.z).normalized()
-	var deck_l := paper * lerpf(0.30, 0.12, s.storm) + _lum(sky_z) * lerpf(0.85, 0.45, s.storm) + 0.0035 * dark; var deck := Vector3(0.93, 0.98, 1.06) * deck_l + town * 0.55
+	var deck_l := paper * lerpf(0.30, 0.12, s.storm) + _lum(sky_z) * lerpf(0.85, 0.45, s.storm) + 0.011 * dark; var deck := Vector3(0.93, 0.98, 1.06) * deck_l + town * 0.55
 	var bounce := Vector3(0.10, 0.12, 0.08) * paper; var amb_t := sky_z * 0.75 + sky_h * 0.45; var amb_b := sky_h * 0.42 + bounce + sky_z * 0.2 + town * 0.8
 	amb_t = amb_t.lerp(deck * 1.35, st); amb_b = amb_b.lerp(deck * 0.92, st)
 	# ---- haze
 	var hz := sky_h.lerp(deck * lerpf(1.02, 1.12, smoothstep(4000.0, 900.0, s.vis_m)), clampf(st * 1.1, 0.0, 1.0)); hz = hz.lerp(Vector3.ONE * _lum(hz) * 1.02, 0.35 * smoothstep(20000.0, 3000.0, s.vis_m)); hz += town * 0.35
 	hz += ts * se * 0.05 * smoothstep(9000.0, 1500.0, s.vis_m) * maxf(0.0, 1.0 - st * 0.7)
-	haze_color = _c(hz)
+	haze_color = _c(hz); state.fog_top = lerpf(lerpf(520.0, 170.0, s.fogbank), 190.0, s.storm)      # clearer air under a thundercloud: the dark base shows above a pale horizon
 	var fl := flash * 0.9; var m := sky_mat
 	m.set_shader_parameter("sun_dir", sun_dir); m.set_shader_parameter("moon_dir", moon_dir); m.set_shader_parameter("sun_gain", gain if alt > -17.0 else 0.0); m.set_shader_parameter("moon_gain", mg if mg > 0.001 else 0.0)
 	m.set_shader_parameter("sun_disc", ts * minf(26.0 * g, 60.0)); m.set_shader_parameter("cloud_sun", cs); m.set_shader_parameter("cloud_dir", cdir); m.set_shader_parameter("amb_top", amb_t); m.set_shader_parameter("amb_bottom", amb_b)
 	m.set_shader_parameter("haze_color", hz); m.set_shader_parameter("ground_color", bounce * 0.8 + sky_h * 0.10 + deck * 0.08 * st + town * 0.3); m.set_shader_parameter("night_glow", air); m.set_shader_parameter("city_glow", town)
 	m.set_shader_parameter("turbidity", turb); m.set_shader_parameter("cover", s.cover); m.set_shader_parameter("stratus", st); m.set_shader_parameter("cloud_base", s.base); m.set_shader_parameter("cloud_top", s.base + s.thick); m.set_shader_parameter("cloud_density", lerpf(1.7, lerpf(0.9, 1.5, s.storm), st)); m.set_shader_parameter("storm", s.storm)
-	m.set_shader_parameter("cirrus", s.cirrus); m.set_shader_parameter("alto", s.alto); m.set_shader_parameter("fog_beta", 3.0 / s.vis_m); m.set_shader_parameter("fog_top", lerpf(520.0, 170.0, s.fogbank)); m.set_shader_parameter("cloud_offset", _cloud_off); m.set_shader_parameter("cirrus_offset", _cirrus_off); m.set_shader_parameter("cloud_time", _cloud_t)
+	m.set_shader_parameter("cirrus", s.cirrus); m.set_shader_parameter("alto", s.alto); m.set_shader_parameter("fog_beta", 3.0 / s.vis_m); m.set_shader_parameter("fog_top", state.fog_top); m.set_shader_parameter("cloud_offset", _cloud_off); m.set_shader_parameter("cirrus_offset", _cirrus_off); m.set_shader_parameter("cloud_time", _cloud_t)
 	m.set_shader_parameter("star_vis", smoothstep(-6.0, -13.0, alt) * smoothstep(3000.0, 20000.0, s.vis_m)); m.set_shader_parameter("celestial", WorldAtmos.celestial(hour)); m.set_shader_parameter("flash", Vector4(_flash_dir.x, _flash_dir.y, _flash_dir.z, fl))
 	# ---- engine fog matches the sky's haze layer
 	env.fog_density = 3.0 / s.vis_m; env.fog_light_color = _c(_srgb(hz)); env.fog_light_energy = 1.0 + fl * 0.5; env.fog_aerial_perspective = lerpf(0.55, 0.0, clampf(st * 1.3 + smoothstep(20000.0, 6000.0, s.vis_m), 0.0, 1.0)); env.fog_sun_scatter = 0.10 * direct
@@ -187,7 +187,7 @@ func _relight() -> void:
 	# a drop-shadow map of the cloud field for everything on the ground
 	var cy := maxf(cdir.y, 0.10); var slant: Vector2 = Vector2(cdir.x, cdir.z) / cy * (s.base + 150.0); var k := 0.80 * (1.0 - smoothstep(0.55, 0.85, s.cover)) * smoothstep(0.04, 0.10, s.cover) * smoothstep(0.02, 0.12, cdir.y)
 	var sh: Vector2 = _cloud_off + slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0)) if hour > 12.0 or hour < 4.8 else 0.55
-	state.deck = deck; state.fog_top = lerpf(520.0, 170.0, s.fogbank); state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h
+	state.deck = deck; state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h
 	_place_decals()
 	relit.emit()
 
@@ -209,7 +209,7 @@ func _shadow_texture(cover: float) -> Texture2D:
 	var tex: Texture2D = load("res://assets/world/cloudmap.png"); var img := tex.get_image()
 	if img == null: return null
 	img = img.duplicate(); if img.is_compressed(): img.decompress()
-	img.clear_mipmaps(); img.convert(Image.FORMAT_RGBA8); img.resize(256, 256, Image.INTERPOLATE_TRILINEAR if false else Image.INTERPOLATE_BILINEAR)
+	img.clear_mipmaps(); img.convert(Image.FORMAT_RGBA8); img.resize(256, 256, Image.INTERPOLATE_BILINEAR)
 	var b := img.get_data(); var lut := PackedByteArray(); lut.resize(256); var th := 1.0 - cover
 	for i in 256: lut[i] = int(255.0 * smoothstep(0.22, 0.72, clampf((i / 255.0 - th + 0.10) / 0.48, 0.0, 1.0)))
 	for i in range(0, b.size(), 4): b[i + 3] = lut[b[i]]; b[i] = 0; b[i + 1] = 0; b[i + 2] = 0

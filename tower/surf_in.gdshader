@@ -23,7 +23,9 @@ void vertex() { wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
 void fragment() {
 	vec2 uv = UV * uv_scale;
 	vec4 t = texture(tex_a, uv);
-	vec3 b = COLOR.rgb * COLOR.rgb * level;
+	// the eye gets used to the room: daylight is lifted most where there is little of it
+	vec3 k = max(COLOR.rgb, vec3(0.0)); // edges can extrapolate below zero
+	vec3 b = vec3(2.0 * k.r * sqrt(k.r), 5.0 * k.g * k.g, 3.0 * k.b * k.b) * level;
 	ALBEDO = t.rgb * tint.rgb;
 	NORMAL_MAP = texture(tex_n, uv).rgb;
 	NORMAL_MAP_DEPTH = bump;

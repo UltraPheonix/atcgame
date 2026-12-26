@@ -18,7 +18,9 @@ func run() -> Array:
 	if args.has("mock"): load("res://core/mock_traffic.gd").populate()
 	Sim.hour = {"day": 10.0, "dusk": 19.6, "night": 23.0, "rain": 11.0}[time]
 	Sim.wx = WeatherState.from_preset(args.get("wx", "rain" if time == "rain" else "fair"))
+	var fails := []; var shots := 0
 	var af = load("res://airfield/airfield.gd").new(); root.add_child(af)
+	if af.lights == null or af.landside == null: return ["the airfield did not build"]
 	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; root.add_child(cam); cam.make_current()
 	for i in 4: await tree.process_frame
 	for c in String(args.get("cams", "tower:0,51.7,92,0,-8,60")).split(";"):
@@ -27,10 +29,12 @@ func run() -> Array:
 		for i in int(args.get("frames", "2")): await tree.process_frame
 		await RenderingServer.frame_post_draw
 		var img := tree.root.get_texture().get_image()
-		img.save_png("%s/%s.png" % [args.get("out", "/tmp"), nm])
+		if img.save_png("%s/%s.png" % [args.get("out", "/tmp"), nm]) != OK: fails.append("cannot write " + nm)
+		shots += 1
 		print("SHOT ", nm, " draws=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " prims=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 	root.queue_free()
-	return []
+	if shots == 0: fails.append("no pictures were taken")
+	return fails
 
 func _env(time: String) -> void:
 	var night := {"day": 0.0, "dusk": 0.62, "night": 1.0, "rain": 0.1}.get(time, 0.0) as float

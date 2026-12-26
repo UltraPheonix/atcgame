@@ -52,3 +52,10 @@ The owner: "I want buttons around the tower that actually do things ... electric
 - A pilot in the middle of an approach does not wait while you fix this. That is the game.
 - Trouble comes from causes the player can see or prevent (storm, heat, age, overload), never at random without a hint, and never two big ones together before the third stage of the career.
 - Ordinary players must never get stuck: every alarm window can be aimed at, and tells in one sentence what is wrong and where to go.
+
+## Computers in depth (lead, done)
+- `Building.info[server]`: temperature, load, running since, `sync` (the standby must finish copying, 40 s, before it can take over without a gap), `release` / `newest` software. `hang_risk()`, `switch_lead(job)`, `update_server(id)`, `network_ms()`, `recording()`, `journal`. New server state `Srv.UPDATE` (LED: slow blue pulse).
+- **Service console:** `systems/console.gd` (class TowerConsole, a command line with help, completion and suggestions) and panel `console` in the registry (`systems/console_screen.gd`, 0.42 x 0.29 m, keyboard and touch). The rack's pull-out console must be this screen: `PanelScreen.new().setup("console")`.
+- `trouble` should prefer computers with a high `hang_risk`, so that updating and restarting in quiet moments really prevents trouble. Career sets `info[...].newest` from the age of the equipment.
+- A crash without `recording()` leaves the investigation with fewer facts.
+- `tests/runner.gd` now fails a suite when any script error happens while it runs.

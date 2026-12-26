@@ -78,6 +78,9 @@ func _growth() -> void:
 	ok(c.growth.start("runway_lights").ok, "start lights"); ok(not c.growth.start("runway_lights").ok, "started twice"); c.growth.start("stands_ga"); ok(not c.growth.start("waiting_room").ok, "two crews only")
 	ok(c.growth.hours()[1] == 18.0, "open late before the lights are ready")
 	shift(c); shift(c); ok(c.growth.has("runway_lights") and c.growth.hours()[1] == 21.0 and c.s.equipment.lights.model == 1, "lights after 2 days")
+	# public funds help whoever has worked long at the same stage, and nobody else
+	var full: int = c.growth.price("apron_regional"); c.s.stats.minutes = 60.0; ok(c.growth.price("apron_regional") == full, "public money too early")
+	c.s.stats.minutes = 6.0 * 60.0; ok(c.growth.price("apron_regional") < full and c.growth.price("apron_regional") >= full * 0.6 and c.growth.fund("stands_ga") == 0.0, "public money"); c.s.stats.minutes = 50.0
 	# the whole way, by rule
 	var guard := 0
 	while c.s.stage < 4 and guard < 200:
@@ -124,6 +127,11 @@ func _equipment() -> void:
 	ok(c.equipment.buy("radio", 2).ok and c.s.equipment.radio.model == 2 and not c.equipment.buy("radio", 1).ok and not c.equipment.buy("radio", 3).ok, "buying a radio")
 	ok(not c.equipment.buy("surface", 1).ok, "surface radar without the project")
 	var fl: Dictionary = c.equipment.make_fault("display", c.Models.FAULTS.display[0], 10.0, c.rng("x", 1)); ok(fl.lasts_s == 40.0 and not c.equipment.effects([fl]).display_ok, "the display goes blank for 40 s")
+	ok(fl.parts == ["radar_a", "radar_b"] and c.equipment.power_fault(5.0, false).mains_off_s == 300.0 and c.equipment.machine().simple and c.equipment.machine().generator == "none", "what a fault means for the building")
+	var bd := Building.new()
+	for k in c.Models.KINDS:
+		for d in c.Models.FAULTS[k]:
+			for part in c.equipment.make_fault(k, d, 1.0, c.rng("x", 1)).parts: ok(bd.SERVERS.has(part) or part == "radio_main", "the building has no part %s" % part)
 	# neglect against care, over a year of shifts
 	var faults := [0, 0]
 	for care in 2:
@@ -144,6 +152,9 @@ func _bank() -> void:
 	for i in 19: c.bank.collect()
 	ok(c.s.loans.is_empty(), "the loan is not repaid after its term: %s" % str(c.s.loans))
 	c.bank.borrow(1000, 20); var id: int = c.s.loans[0].id; var early: Dictionary = c.bank.repay(id); ok(early.ok and c.s.loans.is_empty(), "early repayment")
+	c.s.cash = 5000
+	for i in 3: c.bank.borrow(300, 20)
+	ok(c.s.loans.size() == 3 and not c.bank.borrow(300, 20).ok and c.bank.offers().is_empty(), "three loans at most"); c.s.loans.clear()
 	# three missed payments
 	c.s.cash = 0; c.bank.borrow(1200, 12); c.s.cash = 0; var daily: int = c.bank.daily_total()
 	for i in 3: c.bank.collect()

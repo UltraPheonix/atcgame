@@ -105,7 +105,7 @@ func _need(a: Aircraft, sa: Nav.AcState, b: Aircraft, sb: Nav.AcState, d: float,
 	# tower keeps departures, missed approaches and landing traffic apart by sight and by runway
 	var close: bool = ra < 5.0 or rb < 5.0
 	if da and db and sim.time - float(a.tags.get("airborne_time", -999.0)) < 200.0 and sim.time - float(b.tags.get("airborne_time", -999.0)) < 260.0: return 0.7 if dv < 600.0 else 0.0
-	if close and sim.wx.is_vmc() and absf(absf(a.pos.z - b.pos.z) - 400.0) < 160.0 and absf(Units.turn(a.track, b.track)) < 12.0 and ra < 6.0 and rb < 6.0: return 0.0 # side by side off the parallel runways, in sight of each other
+	if close and (sim.wx.is_vmc() or sim.time - maxf(sa.ga_t, sb.ga_t) < 100.0) and absf(absf(a.pos.z - b.pos.z) - 400.0) < 160.0 and absf(Units.turn(a.track, b.track)) < 12.0 and ra < 6.0 and rb < 6.0: return 0.0 # side by side off the parallel runways, in sight of each other
 	if close and (sa.loc or sb.loc or a.phase == P.GO_AROUND or b.phase == P.GO_AROUND or a.controller == &"TWR" or b.controller == &"TWR") and minf(a.alt(), b.alt()) < 3200.0:
 		return 0.5 if not (sa.loc and sb.loc) else 0.0
 	if a.vfr or b.vfr: return 1.5 if dv < 500.0 else 0.0

@@ -25,6 +25,18 @@ static func money(v: float) -> String:
 	while t.length() > 3: out = "," + t.right(3) + out; t = t.left(-3)
 	return ("-$" if v < -0.5 else "$") + t + out
 
+## "1 flight", "3 flights".
+static func count(n: int, word: String) -> String:
+	return "%d %s%s" % [n, word, "" if n == 1 else "s"]
+
+## A name in the middle of a sentence: "Desk radio" -> "desk radio", but "LED lights" and "ILS" stay as they are.
+static func inside(name: String) -> String:
+	return name if name.length() < 2 or name[1] == name[1].to_upper() else name[0].to_lower() + name.substr(1)
+
+## Why something cannot be paid. what: "This costs", "The course costs" ..
+func lack(what: String, amount: int) -> String:
+	return "%s %s and %s." % [what, money(amount), "the account is overdrawn" if co.s.cash < 0 else "you have %s" % money(co.s.cash)]
+
 static func fee(type: String, landing: bool) -> int:
 	return roundi((FEE_BASE + FEE_TONNE * TONNES.get(type, 50.0)) * (1.0 if landing else TAKEOFF_SHARE))
 
@@ -37,6 +49,11 @@ func book(amount: int, kind: String, text: String, clock := "") -> void:
 	co.s.cash += amount
 	co.s.today.append({"t": clock, "kind": kind, "text": text, "amount": amount})
 	co.money_changed.emit(co.s.cash, amount, text)
+
+## Costs nobody chose: fines and penalties. What the account and the overdraft cannot cover is let off, so the balance never falls
+## below the bank's floor. Returns what was taken.
+func charge(amount: int, kind: String, text: String) -> int:
+	var a: int = clampi(amount, 0, co.bank.can_cover()); book(-a, kind, text); return a
 
 func can_pay(amount: int) -> bool:
 	return amount <= 0 or co.s.cash >= amount

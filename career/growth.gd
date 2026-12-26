@@ -13,6 +13,8 @@ const SHORT_EXITS := ["A1", "A2", "A5"]
 const ENTRIES := {"27L": ["A1", "A2"], "09R": ["A8", "A7"], "27R": ["C1"], "09L": ["C8"]}
 
 var co
+var _closed_key := 0
+var _closed := []
 
 func setup(c) -> void:
 	co = c
@@ -29,14 +31,27 @@ func active(id: String) -> Dictionary:
 	return {}
 
 func price(id: String) -> int:
-	return co.ledger.price(Projects.P[id].cost)
+	return co.ledger.price(Projects.P[id].cost * (1.0 - fund(id)))
 
-## Every project with its state for the building page: {id, name, text, visible, price, days, status: done|building|open|locked, days_left, reasons, key, upkeep}
+## Public funds pay more of the key projects when a stage takes much longer than usual, so that a slow player keeps moving.
+## Only hours worked at the desk count. Returns the extra share, 0..FUND_MOST.
+const FUND_AFTER := [0.0, 4.5, 10.0, 18.0, 999.0]       ## hours in the stage; most players are through by then
+const FUND_STEP := 0.12                                  ## per hour beyond that, at stage 1; slower at the larger airports
+const FUND_MOST := 0.4
+
+func fund(id: String) -> float:
+	var n: int = co.s.stage
+	if not Projects.P[id].get("key", false) or Projects.P[id].stage != n: return 0.0
+	var hours: float = (co.s.stats.minutes - co.s.stats.stage_minutes.get(str(n), 0.0)) / 60.0
+	return snappedf(clampf((hours - FUND_AFTER[n]) * FUND_STEP / n, 0.0, FUND_MOST), 0.01)
+
+## Every project with its state for the building page: {id, name, text, visible, price, days, status: done|building|open|locked, days_left, reasons, key, upkeep, fund (0..1, extra public money), note}
 func list() -> Array:
 	var out := []
 	for id in Projects.P:
 		var p: Dictionary = Projects.P[id]
-		var e := {"id": id, "name": p.name, "stage": p.stage, "text": p.text, "visible": p.visible, "price": price(id), "days": p.days, "key": p.get("key", false), "upkeep": p.upkeep, "days_left": 0, "reasons": []}
+		var e := {"id": id, "name": p.name, "stage": p.stage, "text": p.text, "visible": p.visible, "price": price(id), "days": p.days, "key": p.get("key", false), "upkeep": p.upkeep, "days_left": 0, "reasons": [], "fund": fund(id), "note": ""}
+		if e.fund > 0.0 and not has(id): e.note = "Public funds pay %d%% of your share, because the airfield is needed." % roundi(e.fund * 100.0)
 		if has(id): e.status = "done"
 		elif not active(id).is_empty(): e.status = "building"; e.days_left = active(id).days_left
 		else: e.reasons = blockers(id); e.status = "open" if e.reasons.is_empty() else "locked"
@@ -62,10 +77,10 @@ func start(id: String) -> Dictionary:
 	var b := blockers(id)
 	if not b.is_empty(): return {"ok": false, "text": b[0]}
 	var c := price(id); var p: Dictionary = Projects.P[id]
-	if not co.ledger.pay(c, "project", p.name): return {"ok": false, "text": "This costs %s and you have %s." % [Ledger.money(c), Ledger.money(co.s.cash)], "need": c, "loan": co.bank.offers(c)}
+	if not co.ledger.pay(c, "project", p.name): return {"ok": false, "text": co.ledger.lack("This costs", c), "need": c, "loan": co.bank.offers(c)}
 	co.s.projects_active.append({"id": id, "days_left": int(p.days), "days": int(p.days), "paid": c})
 	co.count("project"); co.project_started.emit(id); co.touch("projects")
-	return {"ok": true, "text": "%s: work begins. It is ready in %d working %s." % [p.name, p.days, "day" if p.days == 1 else "days"]}
+	return {"ok": true, "text": "%s: work begins. It is ready in %s." % [p.name, Ledger.count(p.days, "working day")]}
 
 ## One working day passes. Returns the ids that were finished.
 func advance() -> Array:
@@ -149,6 +164,11 @@ func layout() -> Dictionary:
 
 ## Taxiway nodes of core/airport.gd that are not built yet, for Airport.route(.., {"avoid": closed_nodes}).
 func closed_nodes() -> Array:
+	var key: int = hash([co.s.projects_done, stands()])
+	if key != _closed_key: _closed_key = key; _closed = _find_closed()      # some 300 nodes, and asked for many times a day
+	return _closed.duplicate()
+
+func _find_closed() -> Array:
 	var long := has("runway_long"); var north := has("second_runway"); var open_stands := stands(); var x0 := 1200.0
 	for q in open_stands: x0 = minf(x0, Airport.stands[q].x)                       # how far west the aprons reach
 	var conn := Airport.CONNECTORS.keys().filter(func(c): return Airport.CONNECTORS[c] >= x0 - 130.0)
@@ -172,12 +192,12 @@ func closed_nodes() -> Array:
 ## {next, name, items: [{id, kind, text, done, now, need}], ready, share (0..1)}; next = 0 at the last stage.
 func stage_progress() -> Dictionary:
 	var n: int = co.s.stage + 1
-	if n > 4: 
+	if n > 4:
 		var left: Array = Projects.P.keys().filter(func(i): return not has(i))
 		return {"next": 0, "name": "", "items": left.map(func(i): return {"id": i, "kind": "project", "text": Projects.P[i].name, "done": false}), "ready": false, "share": 1.0 - float(left.size()) / Projects.P.size()}
 	var g: Dictionary = Stages.GOALS[n]; var items := []
 	for p in g.projects: items.append({"id": p, "kind": "project", "text": Projects.P[p].name, "done": has(p)})
-	for k in g.equipment: items.append({"id": k, "kind": "equipment", "text": "%s: %s or better" % [Models.NAMES[k], String(Models.M[k][g.equipment[k]].name).to_lower()], "done": co.s.equipment[k].model >= g.equipment[k], "now": co.s.equipment[k].model, "need": g.equipment[k]})
+	for k in g.equipment: items.append({"id": k, "kind": "equipment", "text": "%s: %s or better" % [Models.NAMES[k], Ledger.inside(Models.M[k][g.equipment[k]].name)], "done": co.s.equipment[k].model >= g.equipment[k], "now": co.s.equipment[k].model, "need": g.equipment[k]})
 	items.append({"id": "reputation", "kind": "reputation", "text": "Reputation %d" % int(g.reputation), "done": co.s.reputation >= g.reputation, "now": snappedf(co.s.reputation, 0.1), "need": g.reputation})
 	items.append({"id": "shifts", "kind": "shifts", "text": "%d shifts worked" % g.shifts, "done": co.s.stats.shifts >= g.shifts, "now": co.s.stats.shifts, "need": g.shifts})
 	var done: int = items.filter(func(i): return i.done).size()

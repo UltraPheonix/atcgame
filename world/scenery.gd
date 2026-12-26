@@ -170,7 +170,7 @@ func update(delta: float, s: Dictionary) -> void:
 	_t = fposmod(_t + delta, 7200.0)
 	for m in mats: m.set_shader_parameter("cloud_shadow", s.cloud_shadow)
 	for m in m_timed: m.set_shader_parameter("t", _t)
-	m_terrain.set_shader_parameter("shimmer_t", _t); m_terrain.set_shader_parameter("snow_cover", s.snow)
+	m_terrain.set_shader_parameter("shimmer_t", _t); m_terrain.set_shader_parameter("snow_cover", s.snow); m_terrain.set_shader_parameter("ceiling", Vector4(s.haze.x, s.haze.y, s.haze.z, s.ceil))
 	m_trees.set_shader_parameter("snow_cover", s.snow); m_build.set_shader_parameter("snow_cover", s.snow); m_build.set_shader_parameter("window_light", s.window_light)
 	_sway += delta * (0.5 + s.wind_ms * 0.16); m_trees.set_shader_parameter("sway", _sway)
 	m_sea.set_shader_parameter("t", _t); m_sea.set_shader_parameter("wind_dir", s.wind_dir); m_sea.set_shader_parameter("wind_ms", s.wind_ms); m_sea.set_shader_parameter("rain", s.rain)

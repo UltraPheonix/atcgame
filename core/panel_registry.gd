@@ -29,5 +29,6 @@ const P := {
 	"lighting": {"script": "res://panels/lighting.gd", "res": Vector2i(1280, 860), "size": Vector2(0.56, 0.37625), "ctx": {}, "title": "Airfield lighting"},
 	"runway_config": {"script": "res://panels/runway_config.gd", "res": Vector2i(1000, 760), "size": Vector2(0.44, 0.3344), "ctx": {}, "title": "Runways in use"},
 	"emergency": {"script": "res://panels/emergency.gd", "res": Vector2i(800, 600), "size": Vector2(0.34, 0.255), "ctx": {}, "title": "Crash alarm"},
+	"console": {"script": "res://systems/console_screen.gd", "res": Vector2i(1100, 760), "size": Vector2(0.42, 0.29), "ctx": {}, "title": "Service console"},
 	"staffing": {"script": "res://panels/staffing.gd", "res": Vector2i(1100, 760), "size": Vector2(0.62, 0.4284), "ctx": {}, "title": "Position board"},
 }

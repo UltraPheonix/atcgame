@@ -170,14 +170,20 @@ static func style_of(ac: Aircraft) -> int:
 
 # ------------------------------------------------------------------ rendering
 static func render(tpl: String, ac: Aircraft = null, facility := "") -> Dictionary:
+	var r := _raw(tpl, ac, facility)
+	return {"text": _sentence(r[0]), "spoken": _sentence(r[1].replace("ILS", "I L S").replace("RNAV", "R nav").replace("IFR", "I F R").replace("VFR", "V F R"))}
+
+## A piece of a sentence as it is written, spacing left alone (InstructionBook.tokens).
+static func fill(tpl: String, ac: Aircraft) -> String: return _raw(tpl, ac, "")[0]
+
+static func _raw(tpl: String, ac: Aircraft, facility: String) -> Array:
 	if _rx == null: _rx = RegEx.create_from_string("\\{(\\w+)(?::([^}]*))?\\}")
 	var t := ""; var s := ""; var at := 0
 	for m in _rx.search_all(tpl):
 		var lit := tpl.substr(at, m.get_start() - at); t += lit; s += lit; at = m.get_end()
 		var r := _token(m.get_string(1), m.get_string(2), ac, facility)
 		t += r[0]; s += r[1]
-	t += tpl.substr(at); s += tpl.substr(at)
-	return {"text": _sentence(t), "spoken": _sentence(s.replace("ILS", "I L S").replace("IFR", "I F R").replace("VFR", "V F R"))}
+	return [t + tpl.substr(at), s + tpl.substr(at)]
 
 static func _token(k: String, a: String, ac: Aircraft, facility: String) -> Array:
 	match k:
@@ -346,13 +352,15 @@ static func farewell(style: int, key: Variant) -> String:
 	return pick(["thank you, good day", "thank you", ""], key)
 
 # ------------------------------------------------------------------ controller
-## One natural transmission from any mix of commands. opts: first (use the facility name, first reply to this aircraft).
+## One natural transmission from any mix of commands. opts: first (use the facility name, first reply to this aircraft),
+## book (the full sentence as the player built it, blank by blank, from the instruction book; otherwise short standard wording).
 ## Returns {text, spoken, kind, cmds (in the order they are carried out)}.
 static func controller(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -> Dictionary:
 	var list := sorted(cmds)
 	var parts: PackedStringArray = []
 	for c in list:
-		var p := _atc_part(c, pos, ac, list)
+		var p := InstructionBook.phrase(c, ac, pos) if opts.get("book", false) else ""
+		if p == "": p = _atc_part(c, pos, ac, list)
 		if p != "": parts.append(p)
 	var urgent := has_cmd(list, "GO_AROUND") or has_cmd(list, "CANCEL_TAKEOFF")
 	var head := "{cs}, " + ("{fac}, " if opts.get("first", false) and not urgent else "")
@@ -521,7 +529,8 @@ static func _exit_side(name: String) -> String:
 	return "left" if south == west else "right"
 
 # ------------------------------------------------------------------ pilot readbacks
-## Reads back what the pilot heard. opts: seed (varies the wording), refused: Array of {cmd, reason} the pilot cannot do.
+## Reads back what the pilot heard. opts: seed (varies the wording), refused: Array of {cmd, reason} the pilot cannot do,
+## ask: a question to end with ("say the wind for {cs}?") because something was left out.
 static func readback(ac: Aircraft, cmds: Array, opts := {}) -> Dictionary:
 	var st := style_of(ac); var key := "%s|%s" % [ac.callsign, str(opts.get("seed", 0))]
 	var refused: Array = opts.get("refused", [])
@@ -531,6 +540,9 @@ static func readback(ac: Aircraft, cmds: Array, opts := {}) -> Dictionary:
 		var p := _readback_part(c, ac, list, st, key)
 		if p != "": parts.append(p)
 	for r in refused: parts.append(_unable(r.cmd, str(r.get("reason", "")), key))
+	if str(opts.get("ask", "")) != "":
+		var q := render((", ".join(parts) + ", and " if not parts.is_empty() else "") + str(opts.ask), ac); q.kind = "QUESTION"
+		return q
 	if parts.is_empty(): parts.append(pick(["roger", "roger", "copy"] if st <= Style.RELAXED else ["roger", "wilco"], key))
 	var bye := ""
 	if has_cmd(list, "CONTACT"): bye = farewell(st, key + "bye")
@@ -549,7 +561,8 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 	match String(c.t):
 		"CLEARANCE":
 			var cr := _cruise_fl(c.get("cruise", ac.cruise_fl)); var lvl := ("fl:%03d" % cr) if cr >= 180 else ("alt:%d" % (cr * 100))
-			var d := {"d": _destination(ac), "s": str(c.get("sid", ac.sid)), "a": int(c.get("alt", ac.initial_alt)), "l": lvl, "q": str(c.get("squawk", ac.squawk)), "f": Airport.FREQ[&"APP"]}
+			var d := {"d": _destination(ac), "s": str(c.get("sid", ac.sid)), "a": int(c.get("alt", ac.initial_alt)), "l": lvl, "q": str(c.get("squawk", ac.squawk)), "f": str(c.get("freq", Airport.FREQ[&"APP"]))}
+			if str(c.get("dest", ac.destination)) != ac.destination: d.d = str(c.dest)
 			return String(pick([
 				"cleared to <d>, {proc:<s>} departure, as filed. {alt:<a>}, expect {<l>} in ten. {freq:<f>}, squawk {sqk:<q>}",
 				"okay, <d> via the {proc:<s>}, then as filed. Maintain {alt:<a>}, {<l>} ten minutes after. Departure {freq:<f>}, and {sqk:<q>} on the squawk",
@@ -588,7 +601,7 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 			return pick(["continue, {rwy:%s}", "continuing, looking for the traffic, {rwy:%s}", "continue for {rwy:%s}"], k) % (ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway)
 		"LAND":
 			return pick(["cleared to land {rwy:%s}", "{rwy:%s}, cleared to land", "cleared to land, {rwy:%s}"] if not brit else ["cleared to land runway {rwy:%s}", "runway {rwy:%s}, cleared to land"], k) % str(c.get("runway", ac.approach_runway))
-		"GO_AROUND": return pick(["going around, runway heading, {alt:3000}", "going around, up to {alt:3000}", "on the go, runway heading, {alt:3000}"], k)
+		"GO_AROUND": return String(pick(["going around, runway heading, {alt:%d}", "going around, up to {alt:%d}", "on the go, runway heading, {alt:%d}"], k)) % int(c.get("alt", 3000))
 		"EXIT":
 			var t := "{twy:%s}" % str(c.get("name", ""))
 			return pick(["we'll plan %s", "%s if we can make it", "%s, wilco"] if not ac.on_ground else ["off at %s", "%s", "next at %s"], k) % t
@@ -617,7 +630,7 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 			return pick(["cleared ILS {rwy:%s}", "cleared ILS runway {rwy:%s} approach", "cleared the ILS, {rwy:%s}"], k) % rw
 		"CANCEL_APPROACH": return pick(["approach clearance cancelled", "cancel approach, breaking off", "breaking off the approach"], k)
 		"CONTACT":
-			var to := StringName(str(c.get("pos", ""))); var nm := _facility_short(to, ac); var fq: String = Airport.FREQ.get(to, "")
+			var to := StringName(str(c.get("pos", ""))); var nm := _facility_short(to, ac); var fq := str(c.get("freq", Airport.FREQ.get(to, "")))
 			var f := "{short:7}" if to == &"GND" and ac.controller == &"TWR" else "{freq:%s}" % fq
 			return pick(["%s on %s", "over to %s, %s", "%s, %s"] if not brit else ["contact %s %s", "%s on %s", "to %s, %s"], k) % [nm, f]
 		"RADAR_CONTACT": return "" if all.size() > 1 else pick(["roger", "thank you", "copy"], k)
