@@ -27,8 +27,27 @@ func run() -> Array:
 		_look(id, "from the front", p, near, func(at: Vector3) -> Vector3: return at + g.basis.z * 0.30)
 		var eye := _eye(t, p)
 		if eye != Vector3.INF: _look(id, "from the chair", p, near, func(at: Vector3) -> Vector3: return at + (eye - at) * minf(1.0, 0.7 / maxf(eye.distance_to(at), 0.01)))
+	_switches(main, all)
 	main.queue_free(); await tree.process_frame
 	return f
+
+## No switch may stick in a wall of its cabinet, in a neighbour or under a sheet of paper: looks at the whole front of each one from 12 cm.
+func _switches(main: Node, all: Array) -> void:
+	var n := 0; var boxes := []
+	for m: MeshInstance3D in all: if _solid(m): boxes.append([m, (m.global_transform * m.mesh.get_aabb()).grow(0.01)])
+	for h: Hw in main.find_children("*", "Hw", true, false) + Game.tower.find_children("*", "Hw", true, false):
+		if h.has_meta("seen"): continue
+		h.set_meta("seen", true); n += 1; var g := h.global_transform; var top: float = h.look.box.end.z; var c: Vector3 = h.look.box.get_center(); var half: Vector3 = h.look.box.size * 0.5; var hits := {}; var k := 0
+		var near := []; for b in boxes: if (b[1] as AABB).intersects(AABB(g.origin, Vector3.ZERO).grow(0.14)) and not h.is_ancestor_of(b[0]): near.append(b[0])
+		for iy in 9: for ix in 9:
+			var l := Vector3(c.x + half.x * 0.94 * (ix / 4.0 - 1.0), c.y + half.y * 0.94 * (iy / 4.0 - 1.0), maxf(0.002, minf(top, 0.004))); var at: Vector3 = g * l; var o: Vector3 = g * (l + Vector3(0, 0, 0.12))
+			for m: MeshInstance3D in near:
+				if not tris.has(m.mesh): tris[m.mesh] = m.mesh.generate_triangle_mesh()
+				if tris[m.mesh] == null: continue
+				var inv: Transform3D = m.global_transform.affine_inverse(); var r: Dictionary = (tris[m.mesh] as TriangleMesh).intersect_segment(inv * o, inv * at)
+				if not r.is_empty(): k += 1; var key := "%s/%s" % [m.get_parent().name, m.name]; hits[key] = hits.get(key, 0) + 1; break
+		if k > 4: f.append("switch %s (%s) is covered %d%% by %s at %s" % [h.get_meta("id", h.name), h.noun(), roundi(k / 0.81), hits, Game.tower.to_local(g.origin).snappedf(0.01)])
+	print("%d switches" % n)
 
 ## Glass, glow and pictures of light do not hide anything.
 func _solid(m: MeshInstance3D) -> bool:
@@ -46,7 +65,7 @@ func _eye(t: Node3D, p: PanelScreen) -> Vector3:
 func _look(id: String, how: String, p: PanelScreen, near: Array, from: Callable) -> void:
 	var hits := {}; var n := 0; var seen := {}
 	for iy in NY: for ix in NX:
-		var uv := Vector2((ix + 0.5) / NX, (iy + 0.5) / NY); var l := Vector3((uv.x - 0.5) * p.size_m.x, (0.5 - uv.y) * p.size_m.y, 0.0015); var at: Vector3 = p.global_transform * l; var o: Vector3 = from.call(at)
+		var uv := Vector2((ix + 0.5) / NX, (iy + 0.5) / NY); var l := Vector3((uv.x - 0.5) * p.size_m.x, (0.5 - uv.y) * p.size_m.y, 0.0001); var at: Vector3 = p.global_transform * l; var o: Vector3 = from.call(at)
 		for m: MeshInstance3D in near:
 			if not tris.has(m.mesh): tris[m.mesh] = m.mesh.generate_triangle_mesh()
 			var tm: TriangleMesh = tris[m.mesh]; if tm == null: continue
