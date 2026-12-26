@@ -468,8 +468,10 @@ def operations(sc):
         raft(sc, 0, -3.0, 4.6, 1.25); raft(sc, -3.4, 0, 2.7, 1.15); raft(sc, 2.5, 0, 3.0, 1.15)
         for h in (315, 0, 45):      # oak battens on dark felt behind the desks
             with sc.at(face(h)):
-                sc.boxa((-2.62, .12, -6.962), (2.62, 1.72, -6.950), "felt_night", 0, tess=.4)
-                for i in range(62): t = -2.60 + i * .0852; slat(sc, (1.60, .034, .028), "oak_mid", T(t, .92, -6.936) @ RZ(90), .0015, tess=.4)
+                sc.boxa((-2.86, .12, -6.962), (2.86, 1.72, -6.950), "felt_night", 0, tess=.4)
+                for i in range(67): t = -2.81 + i * .0852; slat(sc, (1.60, .034, .028), "oak_mid", T(t, .92, -6.936) @ RZ(90), .0015, tess=.4)
+        for h in (270, 315, 0, 45, 90):      # a line of light under the window sill washes down the wall
+            with sc.at(face(h)): strip(sc, (-2.78, 1.742, -6.865), (2.78, 1.742, -6.865), .016, power=20.0, mat="downlight", chan="g"); sc.box((5.68, .075, .018), "oak", T(0, 1.765, -6.835), .003, tess=.4)
         def flow_things(H, F): P.mug(sc, T(-.62, H, -(F + .22)), "marker_blue", 40); P.pad(sc, T(-.36, H, -(F + .19)) @ RY(6), "paper", .15); P.pen(sc, T(-.30, H, -(F + .08)) @ RY(70)); P.headset(sc, T(.66, H, -(F + .20)) @ RY(-25)); P.desk_lamp(sc, T(-1.10, H, -(F + .60)), 40); plantlet(sc, T(1.06, H, -(F + .58))); clipboard(sc, T(.98, H, -(F + .24)) @ RY(-12) @ RX(-90), "wx2"); candy(sc, T(-.95, H, -(F + .30)))
         def sys_things(H, F): P.mug(sc, T(.64, H, -(F + .20)), "terracotta", 200); P.laptop(sc, T(-.62, H, -(F + .26)) @ RY(14)); P.phone(sc, T(1.00, H, -(F + .28)) @ RY(-16)); P.desk_lamp(sc, T(1.12, H, -(F + .60)), -40); penpot(sc, T(-1.08, H, -(F + .56))); calc(sc, T(-.30, H, -(F + .10)) @ RY(8)); book_pile(sc, T(-1.10, H, -(F + .30)) @ RY(20)); glasses(sc, T(.50, H, -(F + .08)) @ RY(200))
         ops_desk(sc, 315, "FLOW", [("flow", 0, 0, .40), ("flow_field", -.80, 16, .33), ("flow_wx", .74, -16, .32)], "n_flow", flow_things); ops_desk(sc, 45, "SYS", [("sys_power", 0, 0, .40), ("sys_net", -.80, 16, .33), ("sys_log", .80, -16, .33)], "n_sys", sys_things)

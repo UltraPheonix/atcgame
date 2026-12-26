@@ -47,7 +47,7 @@ const T := {
 	"strip_blue": ["coat", Color(0.28, 0.48, 0.70), 8.0, 0.7, 0.0, 0.3],
 	"strip_amber": ["coat", Color(0.86, 0.66, 0.22), 8.0, 0.7, 0.0, 0.3],
 	"leather": ["coat", Color(0.165, 0.16, 0.16), 5.0, 1.0, 0.0, 2.2],
-	"fabric_blue": ["fabric", Color(0.62, 0.74, 0.88), 12.5, 1.0, 0.0, 0.8],
+	"fabric_blue": ["fabric", Color(0.27, 0.36, 0.43), 12.5, 1.0, 0.0, 0.8],
 	"fabric_warm": ["fabric", Color(0.78, 0.46, 0.22), 12.5, 1.0, 0.0, 0.9],
 	"fabric_dark": ["fabric", Color(0.27, 0.262, 0.25), 6.25, 1.0, 0.0, 0.8],
 	"cork": ["grain", Color(0.80, 0.60, 0.42), 4.0, 1.0, 0.0, 0.6],

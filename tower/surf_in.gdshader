@@ -25,8 +25,9 @@ void fragment() {
 	vec2 uv = UV * uv_scale;
 	vec4 t = texture(tex_a, uv);
 	// the eye gets used to the room: daylight is lifted most where there is little of it
+	// (and right under a lamp it closes down: bright spots are compressed)
 	vec3 k = max(COLOR.rgb, vec3(0.0)); // edges can extrapolate below zero
-	vec3 b = vec3(2.0 * k.r * sqrt(k.r), 5.0 * k.g * k.g, 3.0 * k.b * k.b) * level;
+	vec3 b = vec3(2.0 * k.r * sqrt(k.r), 5.0 * k.g * k.g / (1.0 + 2.2 * k.g * k.g), 3.0 * k.b * k.b) * level;
 	ALBEDO = t.rgb * tint.rgb;
 	NORMAL_MAP = texture(tex_n, uv).rgb;
 	NORMAL_MAP_DEPTH = bump;

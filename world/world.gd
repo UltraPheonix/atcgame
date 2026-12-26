@@ -72,7 +72,7 @@ func _setup_env() -> void:
 	env.ssao_radius = 1.6; env.ssao_intensity = 1.8; env.ssao_power = 1.5; env.ssao_light_affect = 0.08
 	env.ssil_radius = 4.0; env.ssil_intensity = 0.8
 	env.ssr_fade_in = 0.1; env.ssr_fade_out = 1.8; env.ssr_depth_tolerance = 0.6
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN; env.glow_intensity = 0.34; env.glow_strength = 0.95; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.35; env.glow_hdr_scale = 1.6; env.glow_hdr_luminance_cap = 9.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN; env.glow_intensity = 0.26; env.glow_strength = 0.90; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.9; env.glow_hdr_scale = 1.6; env.glow_hdr_luminance_cap = 9.0
 	for i in 7: env.set_glow_level(i, [0.0, 0.7, 1.0, 0.7, 0.35, 0.0, 0.0][i])
 	env.adjustment_enabled = true; env.adjustment_saturation = 1.10; env.adjustment_contrast = 1.04
 
