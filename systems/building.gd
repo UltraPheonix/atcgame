@@ -5,7 +5,9 @@ extends RefCounted
 ##
 ##   mains ──┬─ main breaker ─ MAIN board ── lights, sockets, heating, lifts
 ##           └─ transfer switch ─ ESSENTIAL board ── airfield lights, radios, cooling, desk lamps
-##   generator ──────┘                     └─ UPS (batteries) ─ CLEAN board ── computers, consoles, voice, alarms
+##   generator 1 ────┤                     └─ UPS (batteries) ─ CLEAN board ── computers, consoles, voice, alarms
+##   generator 2 ────┘  (only one source at a time; the small second one drops what it cannot carry)
+##   solar roof ─ into whatever carries the essential board, or into the batteries when nothing does
 ##
 ## A screen works when its console has power AND its server runs AND a network path exists. Nothing here is scripted: pull a breaker
 ## and everything behind it stops, for the same reason it would in a real tower.
@@ -21,23 +23,41 @@ const CIRCUITS := {
 	"cab_lights": ["Cab lights", "MAIN", 1.2], "radar_lights": ["Radar room lights", "MAIN", 0.9], "sockets": ["Kitchen and sockets", "MAIN", 2.4], "hvac_cab": ["Cab air conditioning", "MAIN", 6.5],
 	"glass_heat": ["Window heating", "MAIN", 5.0], "lift": ["Lift", "MAIN", 7.5], "outside": ["Outside lights", "MAIN", 0.8], "blinds": ["Sun shades", "MAIN", 0.3],
 	"lights_n": ["Runway 09L/27R lights", "ESS", 14.0], "lights_s": ["Runway 09R/27L lights", "ESS", 14.0], "lights_twy": ["Taxiway lights", "ESS", 9.0], "lights_als": ["Approach lights", "ESS", 11.0],
+	"big_screens": ["Table and wall screens", "MAIN", 2.6], "deck_lights": ["Deck and ring light", "MAIN", 0.4],
 	"beacon": ["Beacon and obstruction", "ESS", 1.1], "radio_main": ["Main radios", "ESS", 2.2], "radio_stby": ["Standby radios", "ESS", 1.2], "cooling": ["Equipment cooling", "ESS", 4.8], "lamps": ["Desk lamps", "ESS", 0.3], "ups_in": ["Battery charger", "ESS", 6.0],
-	"rack_a": ["Rack A", "UPS", 1.6], "rack_b": ["Rack B", "UPS", 1.6], "desk_del": ["Delivery desk", "UPS", 0.5], "desk_gnd": ["Ground desk", "UPS", 0.6], "desk_twr": ["Tower desk", "UPS", 0.6], "desk_app": ["Approach desk", "UPS", 0.8],
-	"shared": ["Weather and lighting desk", "UPS", 0.5], "alarms": ["Alarm panel", "UPS", 0.1], "sensors": ["Weather sensors", "UPS", 0.3],
+	"rack_a": ["Rack A", "UPS", 1.6], "rack_b": ["Rack B", "UPS", 1.6], "rack_c": ["Rack C", "UPS", 1.2], "desk_del": ["Delivery desk", "UPS", 0.5], "desk_gnd": ["Ground desk", "UPS", 0.6], "desk_twr": ["Tower desk", "UPS", 0.6], "desk_app": ["Approach desk", "UPS", 0.8],
+	"desk_ramp": ["Ramp desk", "UPS", 0.5], "desk_ops": ["Flow and systems desks", "UPS", 0.8], "shared": ["Weather and lighting desk", "UPS", 0.5], "alarms": ["Alarm panel", "UPS", 0.1], "sensors": ["Weather sensors", "UPS", 0.3],
 }
 ## id: [name, rack circuit, boot s, heat kW]. A pair shares a job; "A" leads while it runs.
 const SERVERS := {
 	"net_a": ["Network A", "rack_a", 9.0, 0.10], "net_b": ["Network B", "rack_b", 9.0, 0.10], "radar_a": ["Radar tracking A", "rack_a", 24.0, 0.35], "radar_b": ["Radar tracking B", "rack_b", 24.0, 0.35],
 	"surface": ["Ground radar", "rack_a", 20.0, 0.35], "flight_a": ["Flight data A", "rack_a", 18.0, 0.30], "flight_b": ["Flight data B", "rack_b", 18.0, 0.30],
 	"voice_a": ["Voice switch A", "rack_a", 12.0, 0.15], "voice_b": ["Voice switch B", "rack_b", 12.0, 0.15], "wx": ["Weather server", "rack_b", 14.0, 0.15], "record": ["Recorder", "rack_b", 10.0, 0.15],
+	"flow": ["Flow computer", "rack_c", 16.0, 0.12], "display": ["Display server", "rack_c", 12.0, 0.12], "camera": ["Camera recorder", "rack_c", 10.0, 0.12],
 }
 ## panel id prefix: [jobs it needs]; the desk circuit follows from the position. A job runs on any server whose name starts with it.
-const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": []}
-const JOB_NAME := {"radar": "Radar tracking", "surface": "Ground radar", "flight": "Flight data", "voice": "Voice switch", "wx": "Weather server", "net": "Network"}
+const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": [],
+	"ramp_map": ["surface"], "ramp_list": ["flight"], "ramp_cctv": ["camera"], "flow": ["flow", "radar", "flight"], "flow_wx": ["wx"], "flow_field": ["display"], "sys_power": [], "sys_net": ["net"], "sys_log": [], "boss_sys": [], "boss_cctv": ["camera"], "boss_staff": ["flight"],
+	"table": ["display", "surface"], "big_air": ["display", "radar"], "wall_wind": ["display", "wx"], "wall_rwy": ["display", "surface"], "wall_arr": ["display", "flight"], "wall_dep": ["display", "flight"], "wall_field": ["display"], "wall_sys": ["display"], "wall_cctv": ["display", "camera"]}
+const JOB_NAME := {"radar": "Radar tracking", "surface": "Ground radar", "flight": "Flight data", "voice": "Voice switch", "wx": "Weather server", "net": "Network", "record": "Recorder", "flow": "Flow computer", "display": "Display server", "camera": "Camera recorder"}
+## What stops when a job stops, in words for people.
+const JOB_LOSS := {"net": "every screen", "radar": "approach radar, flow desk, big picture", "surface": "ground radar, gate map, live table", "flight": "flight strips, orders, gate list", "voice": "main radios, orders, ATIS voice",
+	"wx": "weather, wind and ATIS", "record": "the recording for investigations", "flow": "the flow desk", "display": "wall screens, live table, big picture", "camera": "all camera pictures"}
 
-const MAINS_LIMIT := 95.0             ## kW
+const MAINS_LIMIT := 102.0            ## kW
 const GEN_LIMIT := 80.0
-const UPS_KWH := 3.2                  ## about half an hour of computers
+const GEN2_LIMIT := 60.0              ## the small one: not enough for everything on the essential board
+const UPS_KWH := 3.2                  ## the first cabinet; together with the second about half an hour of computers
+const UPS2_KWH := 1.3
+const SOLAR_KW := 18.0
+const SOLAR_TO_BATTERY := 2.5         ## all that the battery inverter can take from the roof
+const GEN2_LPH := 18.0
+const TANK2_L := 120.0
+const GEN2_AFTER := 15.0              ## s without the first generator before the second one starts
+## What generator 2 drops first when it cannot carry everything. Runway lights, radios and computers never.
+const SHED := ["lights_twy", "lights_als", "lamps"]
+const HISTORY_S := 5.0
+const HISTORY_N := 120                ## 10 minutes
 const FUEL_LPH := 24.0
 const TANK_L := 180.0
 
@@ -61,8 +81,21 @@ var gen_volts := 0.0
 var gen_hz := 0.0
 var gen_temp := 18.0
 var fuel := TANK_L
-var ups_kwh := UPS_KWH
-var on_gen := false                   ## which way the transfer switch lies now
+var gen2_mode := "AUTO"               ## OFF | AUTO | RUN
+var gen2: Gen = Gen.OFF
+var gen2_t := 0.0
+var gen2_volts := 0.0
+var gen2_hz := 0.0
+var gen2_temp := 18.0
+var fuel2 := TANK2_L
+var ups_kwh := UPS_KWH                ## the first cabinet. The second one hangs on the same rail, so both are always equally full
+var ups2_on := true                   ## the second cabinet is connected
+var ups2_charge := 1.0                ## 0..1; its own when disconnected
+var on_gen := false                   ## which way the transfer switch lies now: true = a generator
+var on_gen2 := false                  ## ... and that generator is the second one
+var shed := {}                        ## circuit -> kW dropped by itself because generator 2 is too small
+var solar_kw := 0.0
+var history: Array = []               ## [{t, mains, gen, gen2, solar kW, battery 0..1}], one every HISTORY_S, the last 10 minutes
 var board := {"MAIN": false, "ESS": false, "UPS": false}
 var load_kw := {"MAIN": 0.0, "ESS": 0.0, "UPS": 0.0}
 var servers := {}                     ## id -> {state, t}
@@ -73,6 +106,9 @@ var faults := {}                      ## "gen_start", "radio_main", "cooling", "
 var alarms := {}                      ## id -> {text, level, t, ack}
 var outside_temp := 12.0
 var damp := 0.4
+var hour := 12.0                      ## set by systems.gd: time of day, cloud 0..1. They decide what the solar roof gives
+var cover := 0.4
+var wet := 0.0                        ## 0..1: water on the panels takes a little more
 # ---- the computers in more detail (systems/console.gd shows it)
 var lead := {}                         ## job -> server that does it by choice; empty = the first one that runs
 var info := {}                         ## server -> {temp, load 0..1, up s, sync 0..1 (the standby has a full copy), release, newest}
@@ -82,15 +118,17 @@ var _mains_off_t := 0.0
 var _mains_back_t := 0.0
 var _swap_t := 0.0
 var _over := {}
+var _shed_t := 0.0
+var _hist_t := 0.0
 
 func _init() -> void:
 	for c in CIRCUITS: breakers[c] = "on"
 	for s in SERVERS: server_switch[s] = true; servers[s] = {"state": Srv.RUN, "t": 0.0}; info[s] = {"temp": 38.0, "load": 0.4, "up": 86400.0 * (3 + SERVERS.keys().find(s) * 5 % 23), "sync": 1.0, "release": 12, "newest": 12}
-	_boards()
+	solar_kw = sun_kw(); _boards()
 
 # ================================================================== questions the rest of the game asks
 func live(circuit: String) -> bool:
-	return breakers.get(circuit, "off") == "on" and board.get(CIRCUITS[circuit][1], false)
+	return breakers.get(circuit, "off") == "on" and not shed.has(circuit) and board.get(CIRCUITS[circuit][1], false)
 
 func running(server: String) -> bool:
 	return servers[server].state == Srv.RUN
@@ -106,15 +144,20 @@ static func desk_circuit(panel_id: String) -> String:
 	for p in ["del", "gnd", "twr", "app"]:
 		if panel_id.ends_with("_" + p): return "desk_" + p
 	if panel_id == "console": return "rack_a"
+	if panel_id == "table" or panel_id == "big_air" or panel_id.begins_with("wall_"): return "big_screens"
+	if panel_id.begins_with("ramp_"): return "desk_ramp"
+	if panel_id == "flow" or panel_id.begins_with("flow_") or panel_id.begins_with("sys_") or panel_id.begins_with("boss_"): return "desk_ops"
 	return "desk_del" if panel_id == "delivery" else ("alarms" if panel_id == "emergency" else "shared")
+
+## The jobs behind a screen: its own line in NEEDS, else the one of its family ("radar_twr" -> "radar")
+static func needs(panel_id: String) -> Array: return NEEDS.get(panel_id, NEEDS.get(panel_id.get_slice("_", 0), []))
 
 ## {"state": "ok" | "dark" | "no_signal", "feed": what is missing}
 func screen(panel_id: String) -> Dictionary:
 	if not live(desk_circuit(panel_id)): return {"state": "dark", "feed": ""}
-	var kind := panel_id.split("_")[0] if panel_id != "runway_config" else panel_id
-	for job in NEEDS.get(kind, []):
+	for job in needs(panel_id):
 		if server_for(job) == "": return {"state": "no_signal", "feed": JOB_NAME["net" if server_for("net") == "" else job]}
-	if kind == "weather" and not live("sensors"): return {"state": "no_signal", "feed": "Weather sensors"}
+	if panel_id in ["weather", "flow_wx", "wall_wind"] and not live("sensors"): return {"state": "no_signal", "feed": "Weather sensors"}
 	return {"state": "ok", "feed": ""}
 
 ## Can this desk talk to pilots, and if not, why
@@ -133,8 +176,34 @@ func airfield_light(key: String) -> bool:
 func emergency_lights() -> bool:
 	return knobs.emergency_lights == "ON" or (knobs.emergency_lights == "AUTO" and not board.MAIN)
 
+## Both cabinets, at the load of this moment. While they are in use the roof helps.
 func ups_minutes() -> float:
-	return ups_kwh / maxf(load_kw.UPS, 0.2) * 60.0
+	return ups_left_kwh() / maxf(load_kw.UPS - (solar_to_battery() if on_battery() else 0.0), 0.2) * 60.0
+func ups_left_kwh() -> float: return ups_kwh * (1.0 + (UPS2_KWH / UPS_KWH if ups2_on else 0.0))
+func ups_share() -> float: return ups_kwh / UPS_KWH
+
+## What the roof could give now: height of the sun, cloud, rain on the glass.
+func sun_kw() -> float:
+	var sun := maxf(0.0, sin((hour - 6.0) / 12.0 * PI)) if hour > 6.0 and hour < 18.0 else 0.0
+	return SOLAR_KW * pow(sun, 1.15) * (1.0 - 0.78 * clampf(cover, 0.0, 1.0)) * (1.0 - 0.15 * clampf(wet, 0.0, 1.0))
+func solar_to_battery() -> float: return minf(solar_kw, SOLAR_TO_BATTERY)
+
+static func turning(g: Gen) -> bool: return g == Gen.RUN or g == Gen.COOL
+## Which source carries the essential board now: "mains" | "gen" | "gen2" | "" (nothing: the computers live on the batteries)
+func source() -> String:
+	if not board.ESS: return ""
+	return ("gen2" if on_gen2 else "gen") if on_gen else "mains"
+func supply_volts() -> float: return (gen2_volts if on_gen2 else gen_volts) if on_gen else mains_volts
+## What each source delivers now. The roof takes its share first.
+func mains_kw() -> float: return maxf(0.0, load_kw.MAIN - solar_kw) if board.MAIN or source() == "mains" else 0.0
+func gen_kw() -> float: return maxf(0.0, load_kw.ESS - solar_kw) if source() == "gen" else 0.0
+func gen2_kw() -> float: return maxf(0.0, load_kw.ESS - solar_kw) if source() == "gen2" else 0.0
+## How much of the roof is used at all
+func solar_used() -> float:
+	if source() == "" and not board.MAIN: return minf(solar_to_battery(), load_kw.UPS) if on_battery() else 0.0
+	return minf(solar_kw, load_kw.MAIN if board.MAIN or source() == "mains" else load_kw.ESS)
+## The panels that lose their picture when this job stops, in words
+static func loss_of(server: String) -> String: return JOB_LOSS.get(job_of(server), "")
 
 func on_battery() -> bool:
 	return board.UPS and not live("ups_in")
@@ -173,8 +242,24 @@ func set_gen_mode(m: String) -> void:
 func reset_gen() -> void:
 	if gen == Gen.FAILED: gen = Gen.OFF; gen_t = 0.0; changed.emit("plant")
 
+func set_gen2_mode(m: String) -> void:
+	gen2_mode = m
+	if m == "OFF" and gen2 != Gen.OFF: _gen2_to(Gen.OFF, "gen_stop")
+	elif m == "RUN" and gen2 in [Gen.OFF, Gen.FAILED, Gen.COOL]: _gen2_to(Gen.CRANK, "gen_crank")
+	changed.emit("plant")
+
+func reset_gen2() -> void:
+	if gen2 == Gen.FAILED: gen2 = Gen.OFF; gen2_t = 0.0; changed.emit("plant")
+
 func set_ups(on: bool) -> void:
 	ups_on = on; sound.emit("relay", "ups"); _boards(); changed.emit("power")
+
+## The second battery cabinet. Connecting it again evens out the charge of the two.
+func set_ups2(on: bool) -> void:
+	if on == ups2_on: return
+	ups2_on = on
+	if on: ups_kwh = UPS_KWH * (ups_kwh + ups2_charge * UPS2_KWH) / (UPS_KWH + UPS2_KWH); ups2_charge = ups_share()
+	note("Battery 2 %s" % ("connected" if on else "disconnected")); sound.emit("relay", "ups"); _boards(); changed.emit("power")
 
 func set_server(id: String, on: bool) -> void:
 	server_switch[id] = on; servers[id] = {"state": Srv.BOOT if on and live(SERVERS[id][1]) else Srv.OFF, "t": 0.0}
@@ -245,10 +330,11 @@ func step(dt: float) -> void:
 		if _mains_back_t > 0.0:
 			_mains_back_t -= dt
 			if _mains_back_t <= 0.0: restore_mains()
-	mains_volts = move_toward(mains_volts, 400.0 - load_kw.MAIN * 0.12 + 1.5 * sin(_time * 0.7) if mains else 0.0, dt * (900.0 if not mains else 1600.0))
+	mains_volts = move_toward(mains_volts, 400.0 - mains_kw() * 0.12 + 1.5 * sin(_time * 0.7) if mains else 0.0, dt * (900.0 if not mains else 1600.0))
 	# ---- generator
 	if gen_mode == "AUTO":
 		if not mains and gen == Gen.OFF and _mains_off_t > 2.0: _gen_start()
+		if not mains and gen == Gen.COOL: gen = Gen.RUN; gen_t = 0.0; changed.emit("plant")      # gone again before it had cooled down
 		if mains and gen == Gen.RUN and not on_gen: _gen_cool()
 	gen_t += dt
 	match gen:
@@ -261,32 +347,90 @@ func step(dt: float) -> void:
 			gen_hz = move_toward(gen_hz, 50.0, dt * 14.0); gen_volts = gen_hz * 8.0
 			if gen_t > 5.0: gen = Gen.RUN; gen_t = 0.0; changed.emit("plant")
 		Gen.RUN:
-			var pull: float = (load_kw.ESS if on_gen else 0.0) / GEN_LIMIT
+			var pull: float = gen_kw() / GEN_LIMIT
 			gen_hz = 50.0 - pull * 0.8 + 0.08 * sin(_time * 3.0); gen_volts = 400.0 - pull * 6.0
 			fuel = maxf(0.0, fuel - dt * FUEL_LPH * (0.3 + 0.7 * pull) / 3600.0); gen_temp = move_toward(gen_temp, 78.0 + pull * 14.0, dt * 0.5)
 			if fuel <= 0.0: _gen_stop()
 		Gen.COOL:
 			if gen_t > 60.0: _gen_stop()
 		_: gen_hz = move_toward(gen_hz, 0.0, dt * 25.0); gen_volts = gen_hz * 8.0; gen_temp = move_toward(gen_temp, outside_temp, dt * 0.05)
+	_second_generator(dt)
 	# ---- transfer switch: a mechanical contactor, so there is always a short gap that the batteries cover
 	var want := on_gen
 	match transfer:
 		"MAINS": want = false
 		"GEN": want = true
-		_: want = gen == Gen.RUN if not mains else (on_gen and _mains_off_t > 0.0 and mains_volts < 380.0)
-	if want != on_gen:
+		_: want = gen == Gen.RUN or gen2 == Gen.RUN if not mains else (on_gen and _mains_off_t > 0.0 and mains_volts < 380.0)
+	var second := want and not turning(gen) and turning(gen2)      # the big one goes first; never both at once
+	if want != on_gen or want and second != on_gen2:
 		_swap_t += dt
-		if _swap_t > 0.6: on_gen = want; _swap_t = 0.0; sound.emit("relay_big", "transfer"); changed.emit("power")
+		if _swap_t > 0.6:
+			on_gen = want; on_gen2 = second; _swap_t = 0.0; sound.emit("relay_big", "transfer")
+			note("Generator 2 carries the essential board" if second else "Generator 1 carries the essential board" if want else "Back on the outside line" if mains else "No source for the essential board"); changed.emit("power")
 	else: _swap_t = 0.0
+	solar_kw = move_toward(solar_kw, sun_kw(), dt * 1.5)
 	# ---- batteries
-	if board.UPS:
-		if live("ups_in"): ups_kwh = minf(UPS_KWH, ups_kwh + dt * 2.5 / 3600.0)
-		else: ups_kwh = maxf(0.0, ups_kwh - dt * load_kw.UPS / 3600.0)
-	elif live("ups_in"): ups_kwh = minf(UPS_KWH, ups_kwh + dt * 2.5 / 3600.0)
+	var both := 1.0 + (UPS2_KWH / UPS_KWH if ups2_on else 0.0)      # the rail shares charge and load between the cabinets
+	if live("ups_in"): ups_kwh = minf(UPS_KWH, ups_kwh + dt * (1.0 if on_gen2 else 2.5) / 3600.0 / both)
+	elif board.UPS: ups_kwh = maxf(0.0, ups_kwh - dt * maxf(0.0, load_kw.UPS - solar_to_battery()) / 3600.0 / both)
+	if ups2_on: ups2_charge = ups_share()
+	_shedding(dt)
 	_boards()
 	_computers(dt)
 	_climate(dt)
 	_alarms()
+	_hist_t -= dt
+	if _hist_t <= 0.0:
+		_hist_t += HISTORY_S; history.append({"t": _time, "mains": mains_kw(), "gen": gen_kw(), "gen2": gen2_kw(), "solar": solar_used(), "battery": ups_share()})
+		if history.size() > HISTORY_N: history.pop_front()
+
+## The small generator in the shed: starts when the first one lets the tower down.
+func _second_generator(dt: float) -> void:
+	if gen2_mode == "AUTO":
+		if not mains and gen2 == Gen.OFF and _mains_off_t > 2.0 and gen != Gen.RUN and (gen == Gen.FAILED or _mains_off_t > GEN2_AFTER): _gen2_to(Gen.CRANK, "gen_crank")
+		if not mains and gen2 == Gen.COOL and gen != Gen.RUN: _gen2_to(Gen.RUN, "")
+		if gen2 == Gen.RUN and not on_gen2 and (mains or gen == Gen.RUN): _gen2_to(Gen.COOL, "")
+	gen2_t += dt
+	match gen2:
+		Gen.CRANK:
+			gen2_hz = 9.0 + 2.0 * sin(gen2_t * 9.0); gen2_volts = 0.0
+			if gen2_t > 3.0: _gen2_to(Gen.FAILED if faults.has("gen2_start") or fuel2 <= 0.0 else Gen.WARM, "gen_stop" if faults.has("gen2_start") or fuel2 <= 0.0 else "gen_run")
+		Gen.WARM:
+			gen2_hz = move_toward(gen2_hz, 50.0, dt * 14.0); gen2_volts = gen2_hz * 8.0
+			if gen2_t > 5.0: _gen2_to(Gen.RUN, "")
+		Gen.RUN:
+			var pull := gen2_kw() / GEN2_LIMIT
+			gen2_hz = 50.0 - pull * 0.9 + 0.1 * sin(_time * 3.4); gen2_volts = 400.0 - pull * 7.0
+			fuel2 = maxf(0.0, fuel2 - dt * GEN2_LPH * (0.3 + 0.7 * pull) / 3600.0); gen2_temp = move_toward(gen2_temp, 80.0 + pull * 14.0, dt * 0.5)
+			if fuel2 <= 0.0: _gen2_to(Gen.OFF, "gen_stop")
+		Gen.COOL:
+			if gen2_t > 60.0: _gen2_to(Gen.OFF, "gen_stop")
+		_: gen2_hz = move_toward(gen2_hz, 0.0, dt * 25.0); gen2_volts = gen2_hz * 8.0; gen2_temp = move_toward(gen2_temp, outside_temp, dt * 0.05)
+
+func _gen2_to(state: Gen, noise: String) -> void:
+	gen2 = state; gen2_t = 0.0
+	if state == Gen.FAILED: gen2_hz = 0.0
+	if state in [Gen.CRANK, Gen.FAILED, Gen.OFF]: note("Generator 2 %s" % {Gen.CRANK: "starts", Gen.FAILED: "did not start", Gen.OFF: "stopped"}[state])
+	if noise != "": sound.emit(noise, "gen2")
+	changed.emit("plant")
+
+## Generator 2 cannot carry the whole essential board: it drops lights nobody on final needs, and takes them back when there is room.
+func _shedding(dt: float) -> void:
+	for c in shed.keys(): if breakers[c] != "on": shed.erase(c)
+	if not (on_gen and on_gen2):
+		if not shed.is_empty(): shed.clear(); note("All circuits are back"); changed.emit("breaker")
+		return
+	var room := GEN2_LIMIT + solar_kw; var wish: float = load_kw.UPS * 1.08
+	for c in CIRCUITS: if CIRCUITS[c][1] == "ESS" and breakers[c] == "on" and not shed.has(c): wish += _draw(c)
+	var before := shed.size()
+	for c in SHED:
+		if wish > room and breakers[c] == "on" and not shed.has(c): shed[c] = _draw(c); wish -= shed[c]; note("Dropped to spare generator 2: %s" % CIRCUITS[c][0])
+	if shed.size() != before: _shed_t = 0.0; sound.emit("relay", "board"); changed.emit("breaker"); return
+	_shed_t += dt
+	if _shed_t < 12.0: return
+	for c in shed.keys():
+		if wish + shed[c] < room - 1.5:
+			shed.erase(c); _shed_t = 0.0; note("Back on generator 2: %s" % CIRCUITS[c][0]); sound.emit("relay", "board"); changed.emit("breaker"); return
 
 func _gen_start() -> void:
 	gen = Gen.CRANK; gen_t = 0.0; sound.emit("gen_crank", "gen"); changed.emit("plant")
@@ -298,7 +442,7 @@ func _gen_stop() -> void:
 func _boards() -> void:
 	var was := board.duplicate()
 	board.MAIN = mains and main_breaker
-	board.ESS = (gen == Gen.RUN or gen == Gen.COOL) if on_gen else (mains and main_breaker)
+	board.ESS = turning(gen2 if on_gen2 else gen) if on_gen else (mains and main_breaker)
 	board.UPS = ups_on and (live("ups_in") or ups_kwh > 0.0)
 	for b in load_kw: load_kw[b] = 0.0
 	for c in CIRCUITS:
@@ -311,7 +455,7 @@ func _draw(c: String) -> float:
 	var kw: float = CIRCUITS[c][2]
 	match c:
 		"glass_heat": return kw if knobs.glass_heat else 0.0
-		"ups_in": return 2.5 if ups_kwh < UPS_KWH - 0.01 else 0.2
+		"ups_in": return 0.2 if ups_kwh >= UPS_KWH - 0.01 else 1.0 if on_gen2 else 2.5      # charges slowly on the small generator
 		"hvac_cab": return kw * clampf(absf(knobs.cab_temp - outside_temp) / 14.0, 0.15, 1.0)
 	return kw
 
@@ -354,7 +498,7 @@ func _climate(dt: float) -> void:
 	for id in SERVERS:
 		if servers[id].state in [Srv.RUN, Srv.BOOT, Srv.FAULT]: heat += SERVERS[id][3]
 	var cool: bool = live("cooling") and not faults.has("cooling")
-	var goal := 21.0 if cool else outside_temp * 0.3 + 16.0 + heat * 14.5      # about six minutes from failure to shutdown
+	var goal := 21.0 if cool else outside_temp * 0.3 + 16.0 + heat * 12.65     # about six minutes from failure to shutdown
 	rack_temp += (goal - rack_temp) * minf(1.0, dt / (45.0 if cool else 260.0))
 	var cab_goal: float = knobs.cab_temp if live("hvac_cab") else lerpf(outside_temp, 24.0, 0.45)
 	cab_temp += (cab_goal - cab_temp) * minf(1.0, dt / 420.0)
@@ -371,10 +515,14 @@ func _alarm(id: String, on: bool, text: String, level := "caution") -> void:
 func _alarms() -> void:
 	_alarm("mains", not mains, "Mains power lost", "warning")
 	_alarm("gen_fail", gen == Gen.FAILED, "Generator did not start", "warning")
-	_alarm("gen_on", on_gen and board.ESS, "Running on generator", "info")
+	_alarm("gen2_fail", gen2 == Gen.FAILED, "Generator 2 did not start", "warning")
+	_alarm("gen_on", on_gen and not on_gen2 and board.ESS, "Running on generator", "info")
+	_alarm("gen2_on", on_gen and on_gen2 and board.ESS, "Running on generator 2", "info")
+	_alarm("shed", not shed.is_empty(), "Some lights are off to spare generator 2")
 	_alarm("battery", on_battery(), "Computers on battery")
 	_alarm("battery_low", on_battery() and ups_minutes() < 6.0, "Battery almost empty", "warning")
 	_alarm("fuel", fuel < TANK_L * 0.2, "Generator fuel low")
+	_alarm("fuel2", fuel2 < TANK2_L * 0.2, "Generator 2 fuel low")
 	_alarm("rack_hot", rack_temp > 36.0, "Equipment room too hot", "warning")
 	_alarm("breaker", breakers.values().has("tripped"), "Breaker tripped")
 	_alarm("server", servers.values().any(func(s): return s.state in [Srv.FAULT, Srv.HOT]), "Server fault")
@@ -382,3 +530,5 @@ func _alarms() -> void:
 	_alarm("runway_lights", not (live("lights_n") and live("lights_s")), "Runway lights off", "warning")
 	_alarm("network", server_for("net") == "", "Network down", "warning")
 	_alarm("recorder", not recording() and board.UPS and server_for("net") != "", "Nothing is being recorded", "info")
+	_alarm("cameras", server_for("camera") == "" and board.UPS and server_for("net") != "", "Cameras are not recorded", "info")
+	_alarm("display", server_for("display") == "" and board.UPS and server_for("net") != "", "Wall screens have no picture", "info")

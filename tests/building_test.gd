@@ -22,8 +22,11 @@ func run() -> Array:
 	go.call(120.0); ok.call(b.fuel < Building.TANK_L, "generator burns nothing")
 	b.restore_mains(); go.call(4.0); ok.call(b.live("cab_lights") and not b.on_gen, "does not go back to mains"); go.call(70.0); ok.call(b.gen == Building.Gen.OFF, "generator keeps running")
 	ok.call(b.alarms.is_empty(), "alarms left after recovery: %s" % [b.alarms.keys()])
-	# ---- generator refuses: batteries run down, the screens die, a person can save it
-	b.break_part("gen_start"); b.fail_mains(); go.call(20.0)
+	# ---- the first generator refuses: the second one in the shed takes over
+	b.break_part("gen_start"); b.fail_mains(); go.call(25.0); ok.call(b.gen == Building.Gen.FAILED and b.on_gen2 and b.live("lights_s") and b.radio(&"TWR").ok, "generator 2 does not take over")
+	b.restore_mains(); go.call(75.0); ok.call(b.source() == "mains" and b.gen2 == Building.Gen.OFF, "generator 2 keeps running"); b.fix_part("gen_start"); b.reset_gen(); go.call(1.0)
+	# ---- both generators refuse: batteries run down, the screens die, a person can save it
+	b.break_part("gen_start"); b.break_part("gen2_start"); b.fail_mains(); go.call(20.0)
 	ok.call(b.gen == Building.Gen.FAILED and b.alarms.has("gen_fail"), "a broken generator started"); ok.call(b.screen("radar_app").state == "ok", "battery should carry the radar")
 	var mins := b.ups_minutes(); ok.call(mins > 15.0 and mins < 45.0, "battery lasts %.0f min" % mins)
 	b.set_server("radar_b", false); b.set_breaker("rack_b", false); ok.call(b.ups_minutes() > 0.0 and b.ups_minutes() > mins - 1.0, "switching rack B off does not stretch the battery")

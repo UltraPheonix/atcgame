@@ -6,7 +6,7 @@ extends RefCounted
 
 const STATES := ["off", "starting", "running", "HANGS", "TOO HOT", "installing"]
 const HELP := [["status", "all computers at a glance"], ["server radar b", "everything about one computer"], ["restart radar b", "off and on again: clears a hang"], ["start / stop radar b", "one computer"],
-	["switch radar", "let the other computer of the pair do the work"], ["update radar b", "install new software, away for a minute"], ["power", "supply, battery, generator, load"], ["breakers", "every circuit"],
+	["switch radar", "let the other computer of the pair do the work"], ["update radar b", "install new software, away for a minute"], ["power", "supply, battery, generators, load"], ["generator 2 run", "or auto, off, reset; also generator 1"], ["breakers", "every circuit"],
 	["breaker lift off", "one circuit on or off"], ["radio tower standby", "change a desk's radio set"], ["airport", "runways, landing aids, teams"], ["ping", "test the network"], ["log", "what happened, newest last"], ["clear", "empty the screen"]]
 const DESKS := {"delivery": &"DEL", "ground": &"GND", "tower": &"TWR", "approach": &"APP", "del": &"DEL", "gnd": &"GND", "twr": &"TWR", "app": &"APP"}
 
@@ -51,6 +51,7 @@ func run(text: String) -> Array:
 		"switch": return _switch(rest)
 		"update": return _change(rest, "update")
 		"power": return _power()
+		"generator", "gen": return _generator(rest)
 		"breakers": return _breakers()
 		"breaker": return _breaker(rest)
 		"radio": return _radio(rest)
@@ -105,27 +106,46 @@ func _switch(w: String) -> Array:
 	var other := Building.partner(now) if now != "" else o
 	return [_l("%s is not running." % Building.SERVERS[other][0] if not b.running(other) else "%s is still copying: %d %%. Try again in a moment." % [Building.SERVERS[other][0], roundi(b.info[other].sync * 100.0)], "warn")]
 
+const GEN_SAYS := ["stopped", "cranking", "warming up", "running", "cooling down", "FAILED TO START"]
 func _power() -> Array:
-	var src := "outside line" if b.mains and not b.on_gen else "generator" if b.on_gen and b.gen_volts > 300.0 else "nothing"
-	var kw: float = b.load_kw.ESS + b.load_kw.UPS if b.on_gen else b.load_kw.MAIN; var top := Building.GEN_LIMIT if b.on_gen else Building.MAINS_LIMIT
-	var out := [_l("Power", "head"), _l("Supply       %s, %d V" % [src, roundi(b.gen_volts if b.on_gen else b.mains_volts)], "ok" if src == "outside line" else "warn" if src == "generator" else "bad"),
+	var from := b.source(); var src: String = {"mains": "outside line", "gen": "generator", "gen2": "generator 2", "": "nothing"}[from]
+	var kw: float = b.gen2_kw() if from == "gen2" else b.gen_kw() if from == "gen" else b.mains_kw(); var top: float = {"gen": Building.GEN_LIMIT, "gen2": Building.GEN2_LIMIT}.get(from, Building.MAINS_LIMIT)
+	var out := [_l("Power", "head"), _l("Supply       %s, %d V" % [src, roundi(b.supply_volts())], "ok" if from == "mains" else "bad" if from == "" else "warn"),
 		_l("Load         %s %.1f of %.0f kW" % [_bar(kw / top), kw, top]),
-		_l("Battery      %s %d minutes%s" % [_bar(b.ups_kwh / Building.UPS_KWH), roundi(b.ups_minutes()), ", in use" if b.on_battery() else ""], "warn" if b.on_battery() else "plain"),
-		_l("Generator    %s, fuel %d %%, key on %s" % [["stopped", "cranking", "warming up", "running", "cooling down", "FAILED TO START"][b.gen], roundi(b.fuel / Building.TANK_L * 100.0), b.gen_mode], "bad" if b.gen == Building.Gen.FAILED else "plain"), _l("Racks        %.0f C" % b.rack_temp, "bad" if b.rack_temp > 36.0 else "plain")]
+		_l("Solar roof   %s %.1f kW" % [_bar(b.solar_kw / Building.SOLAR_KW), b.solar_kw]),
+		_l("Batteries    %s %d minutes%s%s" % [_bar(b.ups_share()), roundi(b.ups_minutes()), ", in use" if b.on_battery() else "", "" if b.ups2_on else ", battery 2 is disconnected"], "warn" if b.on_battery() or not b.ups2_on else "plain"),
+		_l("Generator 1  %s, fuel %d %%, key on %s" % [GEN_SAYS[b.gen], roundi(b.fuel / Building.TANK_L * 100.0), b.gen_mode], "bad" if b.gen == Building.Gen.FAILED else "plain"),
+		_l("Generator 2  %s, fuel %d %%, key on %s" % [GEN_SAYS[b.gen2], roundi(b.fuel2 / Building.TANK2_L * 100.0), b.gen2_mode], "bad" if b.gen2 == Building.Gen.FAILED else "plain")]
+	if not b.shed.is_empty(): out.append(_l("Dropped      " + ", ".join(b.shed.keys().map(func(c): return String(Building.CIRCUITS[c][0]).to_lower())), "warn"))
+	out.append(_l("Racks        %.0f C" % b.rack_temp, "bad" if b.rack_temp > 36.0 else "plain"))
 	return out
+func _generator(w: String) -> Array:
+	var second := w.begins_with("2"); var what := w.trim_prefix("1").trim_prefix("2").strip_edges(); var n := "Generator %d" % (2 if second else 1)
+	if not what in ["run", "auto", "off", "reset"]: return [_l("For example: generator 2 run. You can also say auto, off or reset.", "bad")]
+	var carries := b.source() == ("gen2" if second else "gen")
+	if what == "off" and carries and not b.mains and _asked != n: _asked = n; return [_l("%s is carrying the tower now. Enter the same line again to switch it off anyway." % n, "warn")]
+	_asked = ""
+	if what == "reset":
+		if (b.gen2 if second else b.gen) != Building.Gen.FAILED: return [_l("%s has no fault to clear." % n, "dim")]
+		if second: b.reset_gen2()
+		else: b.reset_gen()
+		return [_l("%s may try again.%s" % [n, "" if (b.gen2_mode if second else b.gen_mode) == "AUTO" else " Its key is on %s." % (b.gen2_mode if second else b.gen_mode)], "ok")]
+	if second: b.set_gen2_mode(what.to_upper())
+	else: b.set_gen_mode(what.to_upper())
+	return [_l({"run": "%s starts. Ready in about 8 seconds.", "auto": "%s starts by itself when it is needed.", "off": "%s is off and stays off."}[what] % n, "warn" if what == "off" else "ok")]
 func _breakers() -> Array:
 	var out := [_l("Breakers", "head")]
 	for bd in [["MAIN", "Everyday"], ["ESS", "Essential, on the generator"], ["UPS", "Computers, on the battery"]]:
 		out.append(_l(bd[1], "dim"))
 		for c in Building.CIRCUITS:
-			if Building.CIRCUITS[c][1] == bd[0]: out.append(_l("  " + _pad(Building.CIRCUITS[c][0], 28) + _pad(String(b.breakers[c]).to_upper(), 9) + ("" if b.live(c) else "no power"), "plain" if b.live(c) else "bad" if b.breakers[c] == "tripped" else "warn"))
+			if Building.CIRCUITS[c][1] == bd[0]: out.append(_l("  " + _pad(Building.CIRCUITS[c][0], 28) + _pad(String(b.breakers[c]).to_upper(), 9) + ("" if b.live(c) else "dropped to spare generator 2" if b.shed.has(c) else "no power"), "plain" if b.live(c) else "bad" if b.breakers[c] == "tripped" else "warn"))
 	return out
 func _breaker(w: String) -> Array:
 	var on := w.ends_with(" on"); var off := w.ends_with(" off")
 	if not on and not off: return [_l("For example: breaker lift off", "bad")]
 	var c := find_circuit(w.trim_suffix(" on").trim_suffix(" off"))
 	if c == "": return [_l("I do not know that circuit. Type breakers for the list.", "bad")]
-	if c in ["rack_a", "rack_b"] and off and _asked != c: _asked = c; return [_l("That switches off half of the computers. Enter the same line again to do it anyway.", "warn")]
+	if c in ["rack_a", "rack_b", "rack_c"] and off and _asked != c: _asked = c; return [_l("That switches off %s." % ("the flow desk, the wall screens and the cameras" if c == "rack_c" else "half of the computers") + " Enter the same line again to do it anyway.", "warn")]
 	_asked = ""; b.set_breaker(c, on); return [_l("%s: %s." % [Building.CIRCUITS[c][0], "on" if on else "off"], "ok" if on else "warn")]
 func _radio(w: String) -> Array:
 	var p := w.split(" ", false)
@@ -152,6 +172,10 @@ func suggest() -> PackedStringArray:
 	for id in Building.SERVERS:
 		var n: String = id.replace("_", " ")
 		if b.servers[id].state == Building.Srv.FAULT: out.append("restart " + n)
+	if not b.mains and not b.board.ESS:
+		if b.gen == Building.Gen.FAILED: out.append("generator 1 reset")
+		if b.gen2 == Building.Gen.FAILED: out.append("generator 2 reset")
+		elif b.gen2 == Building.Gen.OFF: out.append("generator 2 run")
 	for c in b.breakers:
 		if b.breakers[c] == "tripped": out.append("breaker %s on" % String(Building.CIRCUITS[c][0]).to_lower())
 	for x in Airport.POSITIONS:
@@ -170,6 +194,7 @@ func complete(start: String) -> String:
 	for v in ["server", "restart", "start", "stop", "update"]:
 		for id in Building.SERVERS: opts.append(v + " " + id.replace("_", " "))
 	for id in ["net", "radar", "flight", "voice"]: opts.append("switch " + id)
+	for g in ["1", "2"]: for o in ["run", "auto", "off", "reset"]: opts.append("generator %s %s" % [g, o])
 	for c in Building.CIRCUITS: for o in [" on", " off"]: opts.append("breaker " + String(Building.CIRCUITS[c][0]).to_lower() + o)
 	for o in opts:
 		if start != "" and o.begins_with(start.to_lower()) and o != start: return o

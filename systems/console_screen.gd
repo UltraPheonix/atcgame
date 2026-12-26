@@ -108,7 +108,7 @@ func _process(delta: float) -> void:
 func _head() -> String:
 	if logic == null: return "offline"
 	var b := logic.b; var ms := b.network_ms()
-	return "%s   %s   racks %d C   %s" % ["OUTSIDE LINE" if b.mains and not b.on_gen else "GENERATOR" if b.board.ESS else "BATTERY %d MIN" % roundi(b.ups_minutes()), "network %d ms" % roundi(ms) if ms != INF else "NETWORK DOWN", roundi(b.rack_temp), "recording" if b.recording() else "NOT RECORDING"]
+	return "%s   %s   racks %d C   %s" % ["OUTSIDE LINE" if b.mains and not b.on_gen else ("GENERATOR 2" if b.on_gen2 else "GENERATOR") if b.board.ESS else "BATTERY %d MIN" % roundi(b.ups_minutes()), "network %d ms" % roundi(ms) if ms != INF else "NETWORK DOWN", roundi(b.rack_temp), "recording" if b.recording() else "NOT RECORDING"]
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, W, H), Color("050b09"))
