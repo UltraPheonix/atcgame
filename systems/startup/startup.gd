@@ -219,8 +219,20 @@ func status() -> Dictionary:
 	var n := 0; var nx := {}
 	for s in STEPS:
 		if done(s[0]): n += 1
-		elif nx.is_empty(): nx = {"id": s[0], "group": s[1], "text": s[2], "where": s[3]}
+		elif nx.is_empty(): nx = {"id": s[0], "group": s[1], "text": _words(s), "where": s[3]}
 	return {"done": n, "total": STEPS.size(), "next": nx}
+
+## The words of a step. Breakers and computers sit behind doors, and there are many of them, so say which ones.
+func _words(s: Array) -> String:
+	var room: Variant = sys.get("room") if sys != null else null
+	var shut := func(door: String) -> bool: return room != null and room.parts.has(door) and not room.parts[door].opened
+	match s[0]:
+		"breakers":
+			if shut.call("board_door"): return "Open the door of the grey breaker board"
+			var down := []
+			for k in b.breakers: if b.breakers[k] != "on": down.append(str(Building.CIRCUITS[k][0]) if Building.CIRCUITS.has(k) else str(k))
+			return "Push up: %s" % ", ".join(down.slice(0, 5))
+	return s[2]
 
 static func progress() -> Dictionary: return it.status() if it != null else {"done": STEPS.size(), "total": STEPS.size(), "next": {}}
 

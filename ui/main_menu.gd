@@ -225,8 +225,8 @@ func _page_guide() -> void:
 
 func _page_help() -> void:
 	_heading("How to play")
-	var a := _col(84, 136, 470, 7)
-	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["In a chair", "W A S D rolls it, E gets you up. Double-click a screen to lean in."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you are at a screen."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["B", "Binoculars. Wheel to zoom."], ["Space", "Transmit the instruction you built."], ["F", "Select whoever has waited longest."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time."]]:
+	var a := _col(84, 136, 470, 5)
+	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["Q and E", "On a dial: Q turns it left, E turns it right. Hold to keep turning."], ["In a chair", "W A S D rolls it, E gets you up. Double-click a screen to lean in."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you are at a screen."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["Pinch, + -", "Zoom in on a screen. Two fingers move it. Zooms the binoculars (B) too."], ["Space", "Transmit the instruction you built."], ["F", "Select whoever has waited longest."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time."]]:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); a.add_child(h)
 		var kb := _lbl(h, k[0], 17, UiKit.ACCENT, true); kb.add_theme_font_override("font", UiKit.font(true, true)); kb.custom_minimum_size.x = 104
 		_lbl(h, k[1], 17, UiKit.TEXT, false, 340)

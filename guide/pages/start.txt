@@ -33,9 +33,11 @@ Choose *Free shift* and pick one desk, clear weather and little traffic. Add a s
 = [Double click] | In a chair: lean in to a screen.
 = [Esc] | Lean back. Press it again to pause.
 = [Tab] | Free the mouse pointer while you stand or sit.
-= [B] | Binoculars. The mouse wheel zooms.
+= [Q] and [E] | On a dial: Q turns it left, E turns it right. Hold the key to keep turning. With the mouse, click its left or right half.
+= [Pinch] or [+] [-] | Zoom in on a screen you lean in to. Two fingers move the picture.
+= [B] | Binoculars. Pinch, two fingers or the mouse wheel zooms.
 = [R] | In the binoculars: show heading and distance.
-= [Q] | Put things down.
+= [Q] | Put down what you hold.
 = [1 2 3 4] | Go to Delivery, Ground, Tower or Approach at once.
 ## At the order screen
 = [Space] or [T] | Transmit.
