@@ -60,8 +60,9 @@ func _next_landing(nm: float) -> Aircraft:
 	for i in 6000:
 		for a: Aircraft in Sim.aircraft:
 			if a.phase == Aircraft.Phase.FINAL and a.approach_runway != "":
+				a.cleared_land = true          # nobody sits at the Tower desk while we film
 				var d := -Airport.rwy_local(a.approach_runway, a.pos).x / Units.M_PER_NM
-				if d < nm and d > nm - 0.05: a.cleared_land = true; return a
+				if d < nm and d > nm - 0.05: return a
 		Sim.step(0.1)
 	return null
 
