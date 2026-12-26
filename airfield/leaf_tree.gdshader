@@ -24,5 +24,5 @@ void fragment() {
 }
 void light() {
 	float nl = dot(NORMAL, LIGHT); float wrap = clamp((nl + 0.35) / 1.35, 0.0, 1.0); float thru = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 3.0) * 0.6 * clamp(0.5 - nl * 0.5, 0.0, 1.0);
-	DIFFUSE_LIGHT += (vec3(wrap * wrap * 0.35 + wrap * 0.60) + thru * vec3(1.15, 1.05, 0.55)) * mix(0.25, 1.0, ATTENUATION) * LIGHT_COLOR / PI;
+	DIFFUSE_LIGHT += (vec3(wrap * wrap * 0.35 + wrap * 0.60) + thru * vec3(1.15, 1.05, 0.55)) * (LIGHT_IS_DIRECTIONAL ? mix(0.25, 1.0, ATTENUATION) : ATTENUATION * 0.6) * LIGHT_COLOR / PI;
 }

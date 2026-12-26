@@ -5,7 +5,7 @@ extends CharacterBody3D
 ## Commands:    focus_panel(id), unfocus(), go_to_position(pos), set_cursor_mode(b), set_binoculars(b), take_light_gun(), put_light_gun(), sit(chair), stand_up()
 
 const EYE := 1.68
-const SIT_EYE := 1.22
+const SIT_EYE := 1.46
 const WALK := 1.9
 const ROLL := 1.35                 ## m/s in the chair
 const ROLL_FAST := 2.3

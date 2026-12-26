@@ -14,6 +14,9 @@ var _sent := -1
 var _k := 0.0
 var _tw: Tween
 
+## Godot switches _process on again when the node becomes ready, so it has to be switched off here, not only in setup().
+func _ready() -> void: set_process(false)
+
 func setup(p: Node, t: Node3D) -> void:
 	player = p; tower = t; name = "LightGun"
 	_beam = MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 1.6; c.bottom_radius = 0.05; c.height = 90.0; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 16; c.rings = 8; _beam.mesh = c

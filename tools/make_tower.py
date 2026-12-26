@@ -253,9 +253,9 @@ def consoles():
         for x in (-.36, .36): sc.rod((x, .09, -.01), (x, CEIL - 2.86, -.01), .009, "metal_dark", 10); sc.cyl(.03, .012, "metal_dark", T(x, CEIL - 2.866, -.01), 16, .003)
     for p, h, t, d in (("DEL", 315, -.30, 5.42), ("GND", 0, -1.32, 5.42), ("TWR", 0, 1.10, 5.42)):
         with sc.at(face(h)):
-            OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -d) @ RX(-7)), "sit": g3(sc.M() @ T(t, 1.22, -(d + .10)) @ RX(-7))}
+            OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -d) @ RX(-7)), "sit": g3(sc.M() @ T(t, 1.46, -(d + .10)) @ RX(-7))}
             OUT["CHAIRS"].append([p, g3(sc.M() @ T(t + .78, 0, -(d - .55)) @ RY({"DEL": 40, "GND": 28, "TWR": -24}[p])), g3(sc.M() @ T(t, 0, -(d + .06)))])
-    with sc.at(face(45)): OUT["CHAIRS"].append(["SPARE", g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.35) @ RY(-16)), g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.55))]); OUT["SEATS"]["SPARE"] = {"stand": g3(sc.M() @ T(.65, 1.68, -5.42) @ RX(-7)), "sit": g3(sc.M() @ T(.65, 1.22, -5.5) @ RX(-7))}
+    with sc.at(face(45)): OUT["CHAIRS"].append(["SPARE", g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.35) @ RY(-16)), g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.55))]); OUT["SEATS"]["SPARE"] = {"stand": g3(sc.M() @ T(.65, 1.68, -5.42) @ RX(-7)), "sit": g3(sc.M() @ T(.65, 1.46, -5.5) @ RX(-7))}
 
 
 def furniture():

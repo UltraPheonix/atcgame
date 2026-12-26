@@ -255,7 +255,7 @@ def consoles_more(sc):
                 for a, b in ((.045, .27), (.28, .45), (.46, .635)): slat(sc, (.424, b - a, .016), "oak", T(t + .20, (a + b) / 2, -6.232), .002, tess=.15); sc.rod((t + .13, (a + b) / 2 + .02, -6.212), (t + .27, (a + b) / 2 + .02, -6.212), .005, "brass", 8, tess=0)
     coaster = lambda t, z: sc.cyl(.048, .004, "cork", T(t, YL + .002, z), 26, .001, tess=0)
     with sc.at(face(0)):
-        clipboard(sc, slope(.40, .30) @ RZ(3), "wake"); calc(sc, T(-.42, YL, -6.27) @ RY(14)); coaster(2.36, -6.27); P.mug(sc, T(2.36, YL + .004, -6.27), "terracotta", 120)
+        calc(sc, T(-.42, YL, -6.27) @ RY(14)); coaster(2.36, -6.27); P.mug(sc, T(2.36, YL + .004, -6.27), "terracotta", 120)
         glasses(sc, T(-1.02, YL, -6.26) @ RY(-20)); tissue(sc, T(-.62, ye, -7.0)); candy(sc, T(.62, ye, -7.0)); penpot(sc, T(-1.62, ye, -7.0)); penpot(sc, T(.98, ye, -7.0), "terracotta")
         notes(sc, slope, [(-1.96, .59, "y"), (-.24, .52, "g"), (.37, .57, "p"), (1.58, .58, "y"), (2.02, .60, "b")])
         for i, t in enumerate((1.26, 1.36, 1.46)): spot("timer%d" % i, slope(t - .02, .045) @ T(0, 0, .001))

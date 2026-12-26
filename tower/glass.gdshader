@@ -32,7 +32,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL + (TANGENT * d.x - BINORMAL * d.y) * 0.55 * d.z);
 	ALBEDO = vec3(0.0);
 	METALLIC = 0.0;
-	SPECULAR = 0.5 * reflect_gain;
+	SPECULAR = 0.5 * reflect_gain * (glint > 0.0 ? 1.0 : 0.15);   // from inside the pane mirrors the dim room, not the open sky
 	ROUGHNESS = 0.03;
 	EMISSION = d.z * (vec3(0.10, 0.115, 0.125) * (1.0 - g_night) * (0.5 + 0.8 * clamp(-d.y, 0.0, 1.0)) + lamp * 0.05);
 	ALPHA = clamp(dim + fr + d.z * 0.32, 0.0, 1.0);

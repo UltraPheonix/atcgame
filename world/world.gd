@@ -151,7 +151,7 @@ func _relight() -> void:
 	if sun.visible: _aim(sun, sun_dir, ts / tm, se * direct)
 	sun.shadow_opacity = lerpf(0.35, 1.0, smoothstep(0.05, 0.6, direct)); sun.shadow_blur = lerpf(3.0, 1.0, direct)
 	var phase := 0.5 - 0.5 * sun_dir.dot(moon_dir); var mup := smoothstep(-0.02, 0.22, moon_dir.y); var dark := smoothstep(-4.0, -9.0, alt)
-	var me := 0.13 * phase * mup * dark; moon.visible = me * direct > 0.002 and not sun.visible
+	var me := 0.34 * phase * mup * dark; moon.visible = me * direct > 0.002 and not sun.visible
 	if moon.visible: _aim(moon, moon_dir, Vector3(0.58, 0.75, 1.0), me * direct)
 	moon.shadow_opacity = 0.9
 	# ---- what the sky looks like from here, in four directions
@@ -166,9 +166,9 @@ func _relight() -> void:
 	# ---- clouds
 	var tc := WorldAtmos.transmittance(s.base * 0.6 + 1400.0, sun_dir.y + 0.018, turb)      # the clouds see over the hill, their light is less red
 	var cs := tc.lerp(Vector3.ONE * _lum(tc), 0.18) * E_SUN * minf(g, 2.1) * smoothstep(-3.0, 0.3, alt); var cdir := sun_dir
-	if alt < -3.0 or not sun.visible and dark > 0.0: cdir = moon_dir; cs = Vector3(0.70, 0.82, 1.0) * me * 1.3
+	if alt < -3.0 or not sun.visible and dark > 0.0: cdir = moon_dir; cs = Vector3(0.70, 0.82, 1.0) * me * 0.50
 	cdir = Vector3(cdir.x, maxf(cdir.y, 0.035), cdir.z).normalized()
-	var deck_l := paper * lerpf(0.30, 0.12, s.storm) + _lum(sky_z) * lerpf(0.85, 0.45, s.storm) + 0.011 * dark; var deck := Vector3(0.93, 0.98, 1.06) * deck_l + town * 0.55
+	var deck_l := paper * lerpf(0.30, 0.12, s.storm) + _lum(sky_z) * lerpf(0.85, 0.45, s.storm) + 0.011 * dark; var deck := Vector3(0.93, 0.98, 1.06) * deck_l + town * lerpf(0.55, 1.35, st)
 	var bounce := Vector3(0.10, 0.12, 0.08) * paper; var amb_t := sky_z * 0.75 + sky_h * 0.45; var amb_b := sky_h * 0.42 + bounce + sky_z * 0.2 + town * 0.8
 	amb_t = amb_t.lerp(deck * 1.35, st); amb_b = amb_b.lerp(deck * 0.92, st)
 	# ---- haze
@@ -184,7 +184,7 @@ func _relight() -> void:
 	m.set_shader_parameter("star_vis", smoothstep(-6.0, -13.0, alt) * smoothstep(3000.0, 20000.0, s.vis_m)); m.set_shader_parameter("celestial", WorldAtmos.celestial(hour)); m.set_shader_parameter("flash", Vector4(_flash_dir.x, _flash_dir.y, _flash_dir.z, fl))
 	# ---- engine fog matches the sky's haze layer
 	env.fog_density = 3.0 / s.vis_m; env.fog_light_color = _c(_srgb(hz)); env.fog_light_energy = 1.0 + fl * 0.5; env.fog_aerial_perspective = lerpf(0.55, 0.0, clampf(st * 1.3 + smoothstep(20000.0, 6000.0, s.vis_m), 0.0, 1.0)); env.fog_sun_scatter = 0.10 * direct
-	env.ambient_light_energy = 1.0
+	env.ambient_light_energy = lerpf(1.0, 2.3, dark)      # eyes that have got used to the dark still make out the field
 	# a drop-shadow map of the cloud field for everything on the ground
 	var cy := maxf(cdir.y, 0.10); var slant: Vector2 = Vector2(cdir.x, cdir.z) / cy * (s.base + 150.0); var k := 0.80 * (1.0 - smoothstep(0.55, 0.85, s.cover)) * smoothstep(0.04, 0.10, s.cover) * smoothstep(0.02, 0.12, cdir.y)
 	var sh: Vector2 = _cloud_off + slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0)) if hour > 12.0 or hour < 4.8 else 0.55

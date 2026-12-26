@@ -186,7 +186,7 @@ func _flood(p: Vector3, hdg: float) -> void:
 func set_floods(level: float, quality: int) -> void:
 	for i in floods.size():
 		var on := level > 0.01 and (quality > 0 or i % 2 == 0)
-		floods[i].visible = on; floods[i].light_energy = level * (26.0 if quality > 0 else 40.0)
+		floods[i].visible = on; floods[i].light_energy = level * (95.0 if quality > 0 else 145.0)
 		floods[i].shadow_enabled = quality >= 3 and absf(floods[i].position.x) < 300.0
 
 func _radar() -> void:
