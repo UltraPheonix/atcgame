@@ -38,7 +38,7 @@ func run() -> Array:
 
 func words(src: String) -> void:
 	var n := 0; var seen := {}; var re := RegEx.create_from_string("\\*([^*]+)\\*"); var lit := {}
-	for m in RegEx.create_from_string("\"((?:[^\"\\\\\\n]|\\\\.)*)\"").search_all(src): lit[m.get_string(1)] = true
+	for m in RegEx.create_from_string("\"((?:[^\"\\\\\\n]|\\\\.)*)\"").search_all(src): lit[m.get_string(1).replace("|", " ")] = true
 	for id in Book.order():
 		var words_here := 0
 		for t in texts(id):

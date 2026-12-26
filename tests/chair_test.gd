@@ -32,9 +32,21 @@ func run() -> Array:
 		check(absf(p.global_position.y - floor_y) < 0.03, "%s: rolled off the floor" % id); check(Vector2(c.global_position.x - p.global_position.x, c.global_position.z - p.global_position.z).length() < 0.12, "%s: the chair stays behind" % id)
 		print("  %-6s rolls %.2f m, feet %+.0f mm" % [id, best, (a.y - floor_y) * 1000.0])
 		key(KEY_E, true); key(KEY_E, false); await wait(80); check(p.seated == null, "%s: E does not get up" % id)
-	await _dials()
+	await _bumps(); await _dials()
 	main.queue_free(); await tree.process_frame
 	return f
+
+## Somebody bumps into a chair: it rolls, and stays on the floor it stands on (the owner's desk is on a platform).
+func _bumps() -> void:
+	p.set_physics_process(false); p.global_position = t.to_global(Vector3(0, 300, 0)); await wait(3)
+	for id in t.chairs:
+		var c: TowerChair = t.chairs[id]
+		if not c.is_visible_in_tree() or c is FloorChair: continue
+		var home := c.position; var far := 0.0
+		for k in 8:
+			c.position = home; c.push(Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0)) * 1.6); await wait(70); c.set_physics_process(false)
+			far = maxf(far, home.distance_to(c.position)); check(absf(c._ground() - c.position.y) < 0.02 and absf(c.position.y - home.y) < 0.02, "%s: bumped towards %d it stands %.0f cm off its floor" % [id, k * 45, (c.position.y - c._ground()) * 100.0])
+		check(far > 0.15, "%s: a bump does not move it" % id); c.position = home
 
 func _dials() -> void:
 	var s := Game.main.mods.systems as Node; var bo: Node = s.boards; var n := 0
