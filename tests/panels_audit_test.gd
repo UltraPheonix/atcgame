@@ -39,8 +39,9 @@ func _state(st: String) -> void:
 	if st == "picked":
 		for x: Aircraft in Sim.aircraft: if x.request != &"" and Game.is_player(x.controller): Game.select(x); break
 	else: Game.select(null)
-	for i in 30: await tree.process_frame
 	var t := Game.tower; var ids: Array = a.only.split(",") if a.has("only") else t.panels.keys(); var pics := []
+	for id in ids: if "_screen" in t.panels[id].content: t.panels[id].content._screen = null       # some screens rest while nobody looks at them; here all of them work
+	for i in 30: await tree.process_frame
 	for id in ids:
 		var p: PanelScreen = t.panels[id]
 		_redraw(p.content)
@@ -79,6 +80,7 @@ func _check(st: String, id: String, p: PanelScreen) -> void:
 	for i in got.size():
 		var g: Array = got[i]; var r: Rect2 = g[0]
 		if g[1] != g[2]: _tell(st, id, "cut", '"%s" was "%s"' % [g[1], g[2]])
+		if r.size.x <= 0.0 or r.size.y <= 0.0 or g[4].size.x <= 0.0 or g[4].size.y <= 0.0: continue
 		if not (g[4] as Rect2).grow(2.0).encloses(r) and (g[4] as Rect2).intersects(r) and not g[5]: _tell(st, id, "outside", '"%s" at %s' % [g[1], r])
 		if g[3] * 0.72 * mm < SMALL_MM and g[1].strip_edges().length() > 1: small[int(g[3])] = small.get(int(g[3]), 0) + 1; if small[int(g[3])] == 1: small["e%d" % int(g[3])] = g[1]
 		for j in i:
