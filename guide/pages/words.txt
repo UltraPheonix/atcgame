@@ -1,0 +1,42 @@
+# Words
+=== words_a | Words, A to F
+= Altimeter | The instrument that shows height. It needs the right air pressure.
+= Apron | The area in front of the terminal where planes park.
+= ATIS | The recorded weather message for pilots.
+= Beam | See ILS.
+= Blank | An open part of an order that you fill in.
+= Breaker | A switch that falls out when too much current flows.
+= Callsign | The name of a flight, for example Meridian 214.
+= Clearance | Permission. Also the first message with the whole route.
+= Crosswind | Wind from the side.
+= Departure | A plane that leaves.
+= Final | The last straight part before the runway.
+= Flight level | Height in hundreds of feet. Flight level 340 is 34,000 feet.
+=== words_g | Words, G to P
+= Go-around | The landing is broken off. The plane climbs and tries again.
+= Heading | The direction a plane flies, as a number. 90 is east.
+= Headwind | Wind from the front. Good for landing.
+= Heavy | A very big plane with strong wake.
+= Hold short | Stop before the line. Do not enter the runway.
+= ILS | The landing beams that lead a plane to the runway.
+= Knot | Speed. 1 knot is 1.85 km an hour.
+= Line up and wait | Roll onto the runway and stop there.
+= Mayday | I am in danger. The word is said three times.
+= Mile | Here always a sea mile: 1.85 km.
+= PAPI | Four lamps beside the runway. Two white, two red: the height is right.
+= Pushback | A small tug pushes the plane away from the gate.
+=== words_r | Words, R to Z
+= Readback | The pilot repeats your order.
+= RVR | How far a pilot can see along the runway, in feet.
+= Roger | I have heard you. It does not mean yes.
+= Runway 27L | The left one of the two that point to 270, west.
+= Sequence | Who lands first, second, third.
+= SID | A planned way out, for example SALTY2.
+= Squawk | Four digits that name a plane on the radar.
+= Stand | A parking place. With a bridge it is called a gate.
+= STAR | A planned way in.
+= Strip | A small card with everything about one flight.
+= Tailwind | Wind from behind. Bad for landing.
+= Taxi | To roll on the ground.
+= Vectors | Headings from a controller, one after the other.
+= Wake | Whirls of air behind a plane.

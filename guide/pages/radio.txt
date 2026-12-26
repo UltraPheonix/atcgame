@@ -1,0 +1,89 @@
+# On the radio
+=== order | Giving an order
+Everything you tell a pilot goes through the *Command screen* at your desk.
+1. The most urgent caller is on top. Touch *Answer*.
+2. Choose what to say, for example *Cleared to land*.
+3. Fill in the blanks. Touch a blank and choose. The game can fill in what a computer would know.
+4. Want to say more in the same call? Touch *Add more*.
+5. Touch *Transmit*, or press Space.
+6. Listen. The answer stands at the bottom. Wrong? Touch *Correct* at once.
+> Example: the pilot says 27R and you said 27L. That sounds like a small thing. It is the wrong runway.
+## How much help?
+= *Trainee* | The blanks are filled in for you. You check and send.
+= *Controller* | You make the decisions. Half as many points again.
+= *Expert* | You fill in everything, without tips. Double points.
+-> rules
+=== rules | Good radio talk
+1. Say who you talk to first: Meridian 214.
+2. Say the thing they must do.
+3. Say numbers one by one: heading two six zero.
+4. Stop. Let them answer.
+## Letters have names
+@alphabet
+## Always listen to the readback
+Pilots repeat your order. Now and then one repeats a wrong number, and you are the only person who will notice.
+" You | Meridian 214, turn left heading 260.
+" Pilot | Left heading 280, Meridian 214.
+" You | Meridian 214, negative, turn left heading 260.
+=== say_del | Phrases: Delivery
+## A clearance
+It has five parts: where to, which departure, how high, which frequency, which code.
+" You | Meridian 214, cleared to Chicago, SALTY2 departure, then as filed. Climb and maintain 5,000, expect flight level 340 ten minutes after departure. Departure frequency [[freq_APP]], squawk 4271.
+" Pilot | Cleared to Chicago, SALTY2, 5,000, expecting flight level 340, [[freq_APP]], squawk 4271, Meridian 214.
+" You | Meridian 214, readback correct.
+## Hand over
+" You | Meridian 214, contact Ground [[freq_GND]].
+> The SID, here SALTY2, is a planned way out. It saves a lot of words.
+=== say_gnd | Phrases: Ground
+## Pushback
+" Pilot | Halden Ground, Meridian 214, stand 12, request pushback.
+" You | Meridian 214, pushback approved, face east, advise ready to taxi.
+## Taxi
+" You | Meridian 214, runway 27L, taxi via K, G, A, hold short runway 27L.
+" Pilot | 27L via K, G, A, hold short 27L, Meridian 214.
+The most important words are hold short. The pilot must say them back.
+## Two planes meet
+" You | Meridian 214, give way to the Airbus from your right.
+## After landing
+" You | Northcoast 312, taxi to gate 7 via A, F, K.
+> Name the taxiways in order, like streets on the way home. Leave none out.
+=== say_twr | Phrases: Tower
+## Take-off
+" You | Meridian 214, runway 27L, line up and wait.
+" You | Meridian 214, wind 260 at 8, runway 27L, cleared for takeoff.
+## Landing
+" You | Northcoast 312, number 2, follow the Boeing 737 on a 3 mile final, ILS runway 27R, wind 260 at 14, gusts 21, cleared to land.
+Say the number, whom to follow, the approach, the runway and the wind. A short call is fine if nobody is ahead.
+## When it does not work out
+" You | Northcoast 312, go around, fly runway heading, climb and maintain 3,000.
+" Pilot | Going around, runway heading, 3,000, Northcoast 312.
+## Crossing
+" You | Meridian 214, cross runway 27L at P.
+! Say cleared for takeoff only when you mean it. Never use the word takeoff for anything else.
+=== say_app | Phrases: Approach
+## Hello
+" Pilot | Halden Approach, Northcoast 312, 11,000, information B.
+" You | Northcoast 312, radar contact, altimeter 29.92, expect ILS runway 27R.
+## Guide
+" You | Northcoast 312, turn left heading 180.
+" You | Northcoast 312, descend and maintain 4,000.
+" You | Northcoast 312, reduce speed to 190 knots.
+" You | Northcoast 312, proceed direct BRYNE.
+## Let it land
+" You | Northcoast 312, 6 miles from the runway, turn right heading 240, maintain 3,000 until established, cleared ILS runway 27R approach.
+" You | Northcoast 312, contact Tower [[freq_TWR]].
+> Aim for 30 degrees between the plane and the beam. Runway 27 points to 270, so come in with 240 or 300.
+=== emergencies | A pilot needs help
+A plane in trouble goes first. Everybody else can wait.
+1. Answer at once and stay calm. Your voice helps.
+2. Ask what is wrong, how many people are on board and how much fuel is left.
+3. Offer the nearest runway and the wind. Keep that runway free.
+4. Press *Press to call* on the *Crash alarm* screen, or lift the cover and press the button if it looks bad.
+5. Send other planes around or into a waiting circle.
+6. After the landing, have the runway checked before anybody else uses it.
+" Pilot | Mayday, mayday, mayday, Northcoast 312, we've lost an engine.
+" You | Northcoast 312, roger, runway 27R is yours, wind 260 at 8, cleared to land, fire trucks are standing by.
+## A plane that cannot hear you
+It sends the code 7600. Show it a light with the light gun. The gun hangs above the Tower desk, and the keys 1 to 6 choose the signal. Steady green means: you may land.
+## The emergency frequency
+Every radio in the world listens to [[emergency]]. The set for it is on the station console.

@@ -1,7 +1,7 @@
 extends RefCounted
 ## Renders the world on its own for review. Does nothing headless. Needs a display:
 ##   godot --rendering-method forward_plus --resolution 640x360 res://tests/runner.tscn -- --suite=world_shots --out=/tmp/x --set="13|fair|0,-3,60;13|fair|90"
-## Options: --q=low|medium|high|ultra, --airfield (with the airport on it), --bolt (lightning), --glass (rain on a pane in front of the eye)
+## Options: --q=low|medium|high|ultra, --airfield (with the airport on it), --planes (with frozen traffic), --bolt (lightning), --glass (rain on a pane in front of the eye)
 ## Each item: hour|weather preset|yaw[,pitch[,fov]][|x,y,z of the eye]
 func run() -> Array:
 	if DisplayServer.get_name() == "headless": return []
@@ -12,6 +12,7 @@ func run() -> Array:
 	Settings.data["gfx/preset"] = a.get("q", "medium"); Settings.data["gfx/vsync"] = false
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var w: Node3D = load("res://world/world.gd").new(); tree.root.add_child(w)
 	if a.has("airfield") and ResourceLoader.exists("res://airfield/airfield.gd"): tree.root.add_child(load("res://airfield/airfield.gd").new())
+	if a.has("planes"): load("res://core/mock_traffic.gd").populate(); tree.root.add_child(load("res://aircraft/aircraft_layer.gd").new())   # frozen traffic at the stands, on the taxiways and on final
 	var cam := Camera3D.new(); tree.root.add_child(cam); cam.near = 0.05; cam.far = 90000.0; cam.make_current()
 	Game.set_state(Game.State.SHIFT); Sim.running = false
 	var pane: ShaderMaterial = null

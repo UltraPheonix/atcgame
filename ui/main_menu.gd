@@ -164,6 +164,7 @@ func _page_title() -> void:
 	_strip(m, "Shifts", "Eight set pieces, from calm to chaos", "SHIFT", UiKit.DEP, func(): show_page("shifts"))
 	_strip(m, "Free shift", "Pick the hour, the weather and your desks", "FREE", UiKit.DEP, func(): show_page("setup"))
 	_strip(m, "How to play", "Controls and the four positions", "BRIEF", UiKit.ARR, func(): show_page("help"))
+	_strip(m, "Guidebook", "Every desk, switch and problem explained", "BOOK", UiKit.ARR, func(): show_page("guide"))
 	_strip(m, "Settings", "", "SET", UiKit.ARR, func(): show_page("settings"), 52.0)
 	_strip(m, "Quit", "", "OFF", UiKit.FAINT, func(): get_tree().quit(), 52.0)
 
@@ -218,6 +219,10 @@ func _page_setup() -> void:
 	go.pressed.connect(func(): var c := _setup.duplicate(true); c["title"] = "Free shift"; Game.start_shift(c)); v.add_child(go)
 	_back("title")
 
+func _page_guide() -> void:
+	var g: Control = preload("res://guide/guide_view.gd").new(); g.set_anchors_preset(Control.PRESET_FULL_RECT); page.add_child(g)
+	g.closed.connect(func(): show_page("title" if in_menu() else "pause")); g.open("")
+
 func _page_help() -> void:
 	_heading("How to play")
 	var a := _col(84, 136, 470, 7)
@@ -266,6 +271,7 @@ func _page_pause() -> void:
 	var m := _col(84, 172, 500, 9)
 	_strip(m, "Back to the tower", "", "RESUME", UiKit.GOOD, func(): Game.set_paused(false), 56.0)
 	_strip(m, "How to play", "", "BRIEF", UiKit.ARR, func(): show_page("help"), 56.0)
+	_strip(m, "Guidebook", "", "BOOK", UiKit.ARR, func(): show_page("guide"), 56.0)
 	_strip(m, "Settings", "", "SET", UiKit.ARR, func(): show_page("settings"), 56.0)
 	_strip(m, "End shift", "See your report", "RELIEF", UiKit.WARN, func(): Game.end_shift(), 62.0)
 	_strip(m, "Leave without a report", "", "MENU", UiKit.FAINT, func(): Game.to_menu(), 56.0)

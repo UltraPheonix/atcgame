@@ -1,0 +1,51 @@
+# Start a dark tower
+=== dark | Before you start
+You arrive before sunrise. The tower is dark and silent. Choose *Dark tower, I start it* in *Free shift* to play this.
+## The way
+You go from bottom to top, like in a real tower: first electricity, then computers, then everything that needs them.
+1. Go to the equipment room and do the first two groups.
+2. Go to the station console on the west wall of the radar room and do the rest.
+3. Lift the red cover and open the tower. The first plane calls soon after.
+@plan radar | generator=Equipment room, console=Station console
+@steps
+> The first time takes five to eight minutes. The checklist on the wall ticks itself. The eight group lamps on the console turn green, one after the other.
+@@ power
+@@ computers
+@@ radios
+@@ weather
+@@ radar
+@@ lights
+@@ beams
+@@ checks
+~ isolator | The big lever on the wall beside the switchboard. *Volts* jumps to 400.
+~ main | It stands in the middle of the switchboard. It falls out again if the isolator is off.
+~ ups | Lift the cover first. From now on the computers can live for half an hour without the town.
+~ gen | You hear it crank, then run. Red *Failed*? Press *Reset* and try again.
+~ gen_auto | If you forget this, the next power cut will be dark.
+~ breakers | The evening crew pulled four of them down: Rack A, Rack B, Main radios and Equipment cooling.
+~ cooling | Before the computers, because they get warm at once.
+~ net | One in each rack, near the top. They need [[boot_net]] seconds.
+~ servers | Radar takes longest, [[boot_radar]] seconds. If you start one before the network, it stops with a fault. Hold its button to restart it.
+~ sets | Five switches in one column. They need [[radio_warm]] seconds to warm up.
+~ freq | The card hangs on the console. Turn MHz and kHz in the right window, then press the arrows: it moves to the left window and is in use.
+~ squelch | Too low hisses. Too high shuts out weak pilots.
+~ tx | On *Low* only planes nearby can hear you.
+~ aerial | One of the two has water in its plug. The needle *Returned* shows it.
+~ check | A driver on the field answers: Ops 1. Static means the frequency, the aerial or the power is wrong.
+~ sensors | The numbers appear after a moment.
+~ mast | Wind changes along the airport. Pilots need the wind where they touch down.
+~ alt | Turn both knobs until the lamp *Agree* is green. A wrong number makes planes fly too low.
+~ atis | It listens to the sensors for a few seconds and then plays on [[freq_ATIS]].
+~ turn | Look at *Aerial*: it climbs to [[rpm]] turns a minute.
+~ warm | It takes [[radar_warm]] seconds. Do something else meanwhile.
+~ air | Only when *Ready* is green. If it trips, turn it back, press *Reset*, wait.
+~ echo | Too little gain hides small planes. Too much fills the screen with snow.
+~ regs | Then the light desk upstairs decides how bright they are.
+~ beam | Where do planes land today? Only that end gets the beam. The other end stays locked.
+~ monitor | It climbs slowly. Below 60 for a long time means: this transmitter is weak.
+~ ident | Each beam has its own three letters. So a pilot can be sure to follow the right one.
+~ clock | The time signal comes over the network.
+~ recorder | Every word is kept, in case somebody asks later who said what.
+~ lamps | All lamps light up. A dark one is broken.
+~ red | On the roof. They keep low planes away from the tower.
+~ open | Everything green? Then this is your moment.

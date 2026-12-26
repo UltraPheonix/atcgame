@@ -1,0 +1,302 @@
+# When things go wrong
+@@now
+=== calm | Five rules for bad moments
+1. Planes first. Nobody falls out of the sky because a wall screen is dark.
+2. Look out of the window. It needs no electricity.
+3. Press *Acknowledge*. Think in silence.
+4. Fix one thing at a time. Start with the one that other things hang on: power, then network, then the rest.
+5. Send somebody. The technician and the crews are there for you.
+> Nobody is ever stuck. If you do nothing, somebody repairs it after a while. But you lose the points, and time.
+## Quiet at the start
+In the first [[grace]] minutes of a shift nothing breaks. Use them to look around.
+## Points
+You get full points if you are quick, fewer if you are slow. If you act on the warning, before it happens, you still get more than half.
+-> now
+-> alarm_list
+=== t_power_cut | Power cut
+## What you notice
+First the lights flicker. Then the cab goes dark, the horn sounds and *Mains power lost* lights up. Screens stay on.
+## What it costs
+For about [[gen_back]] seconds there are no runway lights and no main radios. Planes on final cannot see the runway well.
+## What to do
+1. Count to ten. The generator starts by itself.
+2. Does it not? Look at the key in the equipment room: it must be on *Auto* or *Run*. You can also lift the cover beside *Start* in the cab.
+3. Your radio is silent in these seconds. That is normal: it waits for the generator too.
+4. Use the time. Look out: who is close to a runway?
+> If everything was ready, you do nothing at all. That is the trick.
+## How to prevent it
+You cannot. But key and change-over on *Auto*, full batteries and a full tank turn it into a small thing.
+-> batteries
+=== t_power_cut_gen_fails | Power cut, no generator
+## What you notice
+The town fails, ten seconds pass, and nothing happens. *Generator did not start* lights up.
+## What it costs
+No runway lights, no cooling, and no radio: the standby radio hangs on the same board. The computers live on batteries, about half an hour.
+## What to do
+1. Is a plane close to the runway? Show it a light with the light gun: steady green means land, flashing red means do not land.
+2. Go to the equipment room, to the generator. Press *Reset*. If the key is on *Auto* it tries again. Otherwise turn it to *Run*.
+3. Still nothing? Power board 2 in the radar room: *Generator 2* to *Run*.
+4. Lights and radio back? Call the planes that waited, then look at the fuel.
+> A quicker way: type generator 1 reset at the service console, or press the red microphone button and let the technician run.
+## How to prevent it
+Test the generator when it is quiet: key to *Run*, wait for green, back to *Auto*. Leave generator 2 on *Auto*.
+-> batteries
+=== t_server_hang | Computer stopped
+## What you notice
+One kind of screen freezes or says that it has no connection. *Server fault* lights up. Shortly before, you were told that a computer sounds strained.
+## What it costs
+If its partner works: almost nothing. If it has none, for example Ground radar, you lose that screen.
+## What to do
+1. *Computers* at the systems desk shows which one.
+2. Touch *Restart*. Or go down and hold its button.
+3. Wait until it is green: between 9 and 24 seconds.
+4. Meanwhile work with your eyes and the strips.
+## How to prevent it
+Restart it as soon as you hear the warning, while its partner works. Install new software. Keep the room cool.
+-> computers
+=== t_radar_down | Radar tracking down
+## What you notice
+Both radar computers have stopped. The dots on the radar no longer move.
+## What it costs
+You cannot see planes in cloud. This is the worst fault for Approach.
+## What to do
+1. Tell every plane to keep its height and heading. Write down who is where.
+2. Ask pilots for their position and height.
+3. Restart *Radar tracking A* and then B, one in each rack. They need [[boot_radar]] seconds.
+4. Tower: use the window. It works in every weather above the clouds, and below them too.
+5. Take no new planes until the picture is back.
+## How to prevent it
+Never let both computers get old. Update one, wait for its full copy, then the other.
+-> computers
+-> radar
+=== t_radio_down | Main radio down
+## What you notice
+It crackles first. Then nobody answers, and the green lamp *Radio* at your desk is dark.
+## What it costs
+Pilots cannot hear you. A plane on final goes on and lands, or goes around by itself.
+## What to do
+1. Lift the red cover at your desk and flip to *Standby*.
+2. Call the most urgent plane first.
+3. Later, when it is quiet: in the equipment room press *Reset* on the main transmitter.
+4. Flip back to *Main*.
+@switch guard | Standby | Main, Standby | 1
+## How to prevent it
+You cannot. But practise the switch once, so that your hand finds it in the dark.
+-> radios
+=== t_cooling_fails | Cooling failed
+## What you notice
+A rattle from below. The amber lamp *Filter* lights up. Then it is quiet, and that is the bad sign. The room gets warmer.
+## What it costs
+Nothing for a few minutes. At [[hot_stop]] °C all computers switch off together.
+## What to do
+1. Go to the cooling unit in the equipment room, at the right end of the racks.
+2. Press *Reset*. Or switch *Cooling* off, wait a moment, switch it on.
+3. Does it not start? Look at the breaker Equipment cooling.
+4. Not enough time? Switch off one computer of each pair. Half the computers make half the heat.
+> Example: it rattles and you press *Reset* at once. Nothing stops, no screen goes dark, and you still get points.
+## How to prevent it
+Press *Reset* as soon as you hear the rattle.
+-> cooling
+=== t_breaker_trips | Breaker tripped
+## What you notice
+A dull click, one thing is dark, and *Breaker tripped* lights up. Often it is the kitchen, the cab lights or the taxiway lights.
+## What it costs
+Only what hangs on that breaker.
+## What to do
+1. *Electricity* at the systems desk shows it in red.
+2. Is too much switched on? Turn off the window heating or the air conditioning.
+3. Touch the circuit, or push the handle up in the equipment room.
+## How to prevent it
+When the warning comes, switch off something big. Window heating takes [[kw_glass_heat]] kW, the lift [[kw_lift]] kW, cab air conditioning [[kw_hvac_cab]] kW.
+-> breakers
+=== t_brownout | Low voltage
+## What you notice
+All lamps get dim and hum. The needle *Mains volts* drops well below 400.
+## What it costs
+Nothing, if it is short. Low voltage hurts motors and makes lights weak. It passes after one or two minutes.
+## What to do
+1. Generator key to *Run* and wait for green.
+2. Turn *Change-over* to *Generator*. Now the tower no longer needs the town.
+3. When *Mains volts* is steady again, turn it back to *Auto*, and the key too.
+> It gives few points, because it is over soon. But you learn the change-over in peace.
+-> power
+@@machines
+=== f_drain | Blocked drain
+## What you notice
+Heavy rain, and one third of a runway gets a shiny surface. The hotline tells you about water beside the runway.
+## What it costs
+Planes slide on water. They need a longer runway and may refuse to land.
+## What to do
+1. Look at the map at the airfield desk: which third is it?
+2. If you can, land on the other runway for a while.
+3. Touch *Repair*. The *Electrician* opens the drain from outside, without closing the runway.
+4. *Sweep* pushes the water away in the meantime. The crew asks you before it enters.
+5. Tell pilots what the braking is like.
+> Example: water in the last third of 27R. A small jet stops before it. A heavy one does not: send it to 27L.
+-> airfield
+=== f_frost | Ice on the runway
+## What you notice
+The temperature falls to zero and the runway is wet. You are warned that it may turn to ice.
+## What it costs
+On ice a plane has about a third of its brakes. Braking *poor* is close to the limit, *nil* means closed.
+## What to do
+1. Send planes to the other runway first.
+2. Order *De-ice* for the icy one. Before that, *Clear snow* if snow lies on it.
+3. The snow team drives to the runway and asks. Give them a gap of about five minutes.
+4. Then do the other runway.
+5. Have it inspected, so that pilots hear the new braking.
+> Do one runway at a time. The other one keeps the airport open.
+-> airfield
+=== f_birds | Birds at the runway
+## What you notice
+Gulls in the grass, mostly early in the morning and in the evening. The map shows a small flock.
+## What it costs
+A bird in an engine can stop it. Then you have an emergency.
+## What to do
+1. Warn pilots. Add birds to the *Remarks for the next recording* of the *ATIS*.
+2. Touch *Scare birds*. *Ops 1* drives out with a siren.
+3. Let the car on in a gap. It needs two and a half minutes.
+4. A flock right on the runway? Hold the next take-off.
+=== f_microburst | Microburst
+## What you notice
+A dark column of rain near the final. Air falls down from a cloud and spreads out at the ground. The screens say *Wind shear alert* or Microburst alert.
+## What it costs
+First the wind pushes a plane up, then it is suddenly gone. A plane can lose 30 knots, too much near the ground.
+## What to do
+1. Stop all take-offs on that side.
+2. Send planes on final around, early.
+3. Use the other runway, or let everybody wait. It is over after about seven minutes.
+4. Tell every pilot who comes: wind shear on final.
+" You | Northcoast 312, go around, wind shear alert on final.
+! Do not try to be quick here. Waiting is the right answer.
+=== f_power_line | Power line down
+## What you notice
+Lightning, then all lamps outside go dark. The tower itself stays bright: it has its own supply.
+## What it costs
+No runway lights, no landing beams, no fuel pumps.
+## What to do
+1. Airfield desk: turn *Line* to the other side, *North* or *South*. The two needles show which one is alive.
+2. Lights and beams come back at once. The beams check themselves for a few seconds.
+3. Planes on final in cloud: send them around, unless they see the runway.
+4. Order *Repair*. It takes about a quarter of an hour.
+> When the weather office talks about lightning near a line, put your hand on the switch.
+=== f_lights | Lights half dark
+## What you notice
+Every second approach lamp is dark. A regulator, the box that feeds the lamps, has tripped.
+## What it costs
+On a clear day nothing. In fog pilots need more sight to land, so some have to go around.
+## What to do
+1. Touch *Repair*. The electrician needs a few minutes and does not close the runway.
+2. In fog, use the other runway until then.
+3. At night, one step brighter helps.
+-> lights
+=== f_ils | Landing beam lost
+## What you notice
+The *Landing beam* line goes red at the airfield desk. Small errors come first.
+## What it costs
+Pilots lose the way down. In good weather they look out of the window, in cloud they must go around.
+## What to do
+1. Airfield desk: press *Change over*. The second transmitter takes over. It checks itself for a few seconds.
+2. Send planes around that are in cloud and close.
+3. Order *Repair* for the first one. It takes about nine minutes.
+4. Both dead? Land on the other runway.
+> The points are for speed: this is one press.
+-> beams
+=== f_debris | Debris on the runway
+## What you notice
+A crew or a pilot reports something: a piece of tire, a metal strip, a wheel cover.
+## What it costs
+It can cut a tire or fly into an engine. That runway is not safe.
+## What to do
+1. Stop landings and take-offs there. Send the next plane to the other runway.
+2. Touch *Pick up debris*.
+3. Let *Ops 1* on when they ask. It takes about a minute and a half.
+4. They report the runway clear. Then go on.
+" Ops 1 | Tower, Ops 1, holding short of runway 09L/27R, request to enter for debris pick-up.
+=== f_fire_engine | Fire engine out of service
+## What you notice
+The fire station reports that one of the three engines does not start.
+## What it costs
+Very big planes need all three. With two they may still land. With one they may not.
+## What to do
+1. Order *Repair*.
+2. Do not use the *Crash alarm* for small things now.
+3. Look at *Fire cover* at the airfield desk before you accept a heavy plane.
+> There are no points for this one, only peace of mind.
+=== f_fuel_pump | Fuel pump stopped
+## What you notice
+Pump A was hot, now it has stopped. Fuelling is slower.
+## What it costs
+Planes leave late if many need fuel at the same time.
+## What to do
+1. Order *Repair*. It takes about seven minutes.
+2. Do not promise pushback times that depend on fuel.
+=== f_fuel_spill | Fuel spill
+## What you notice
+The fuel line of the hotline rings at once: fuel is running out at a stand.
+## What it costs
+One spark is enough. After 45 seconds it is a big spill: two fire engines wash it away, and fire cover is lower.
+## What to do
+1. Airfield desk: lift the red cover, press the fuel stop.
+@switch mushroom | Fuel stop | Pull out, Press | 1
+2. All pumps are off now. Keep planes with running engines away from that stand.
+3. Wait for the word that the stand is clean. The staff starts the pumps again.
+! Do this first and ask questions later. You have less than a minute.
+=== f_bags | Baggage belt jammed
+## What you notice
+One of three belts has stopped. It squeaked before.
+## What it costs
+Suitcases come late. Some planes leave late.
+## What to do
+1. Order *Repair*. It takes about five minutes.
+2. At the ramp desk, *Hold 5 min* for flights whose bags are missing.
+=== f_bridge | Jet bridge stuck
+## What you notice
+The passenger bridge at one stand does not move.
+## What it costs
+The next plane for that stand cannot let people out.
+## What to do
+1. Ramp desk: choose the arrival, touch *Other stand*.
+2. *Close stand*, so that nobody is sent there.
+3. Order *Repair*. It takes eight minutes.
+4. Tell Ground about the new stand if somebody else works there.
+-> ramp
+=== f_wind_sensor | Wind sensor stuck
+## What you notice
+One wind dial does not move, while the windsock does.
+## What it costs
+You read out a wrong wind. With wind from behind, a landing gets long.
+## What to do
+1. Compare it with the other dials.
+2. Read out the wind of another mast. On the station console, turn *Wind mast*.
+3. Order *Repair*. It takes five minutes.
+> A needle that is perfectly still in stormy weather is broken, not calm.
+=== f_vis_sensor | Visibility sensor dirty
+## What you notice
+The visibility for one part of a runway is much lower than what you see.
+## What it costs
+Pilots think that the fog is thicker than it is, and wait without need.
+## What to do
+1. Look out: how many runway lamps can you count?
+2. Order *Repair*. It takes four minutes.
+3. Landings in thick fog need at least two good sensors on that runway.
+=== f_radar_head | Radar head stopped
+## What you notice
+The big aerial outside turned unevenly, now it stands still.
+## What it costs
+The backup radar helps: slower, with less detail.
+## What to do
+1. Leave a bit more room between planes.
+2. Order *Repair*. It takes more than ten minutes.
+3. Do not restart computers. They are not the reason.
+-> radar
+=== f_drone | Drone near the airport
+## What you notice
+A driver or a pilot sees a drone near a runway. The map shows it.
+## What it costs
+You cannot repair it. A drone can hit a plane.
+## What to do
+1. Warn all pilots.
+2. Stop using that runway while the drone is close to it.
+3. Answer the hotline: security is looking for the person.
+4. It passes after a few minutes.

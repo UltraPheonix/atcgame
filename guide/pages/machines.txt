@@ -1,0 +1,220 @@
+# Machines
+=== power | Electricity
+Everything in the tower needs electricity. It comes in from the town and splits into three boards.
+@chain Town > Main breaker > Main board, Change-over > Essential board, Batteries > Clean board
+= Main board | Comfort: lift, kitchen, air conditioning, room lights, wall screens. Dark in a power cut.
+= Essential board | Runway lights, main radios, cooling. The generator takes over after about [[gen_back]] seconds.
+= Clean board | Computers and desks. They run on batteries without a gap.
+## The switches, equipment room
+= *Isolator* | The big lever that joins the tower to the town.
+= *Main breaker* | Feeds everything. Falls out if the tower takes too much.
+= *Change-over* | *Mains*, *Auto* or *Generator*. Leave it on *Auto*.
+@switch rotary | Change-over | Mains, Auto, Generator | 1
+> The town can give [[mains_kw]] kW. The first generator makes [[gen_kw]] kW, the small second one [[gen2_kw]] kW.
+On a sunny day the solar roof adds up to [[solar_kw]] kW.
+-> breakers
+-> batteries
+=== breakers | Breakers
+A breaker is a switch that protects a cable. If too much current flows, it falls down by itself. We say: it has tripped.
+@plan radar | distribution=Breaker board, b2_gen2=Power board 2
+@breakers
+## A breaker has tripped
+1. Go to the equipment room and open the grey door of the breaker board.
+2. Find the handle that points down or stands in the middle.
+3. Too much switched on? Turn something off first, for example the window heating.
+4. Push the handle up.
+> From the systems desk it is one touch: open *Electricity* and touch the circuit.
+## Where to look
+= Top row | Everyday things
+= Middle row | Essential: lights, radios, cooling, battery charger
+= Bottom row | Computers and desks
+Power board 2, on the east wall of the radar room, has *Rack C*, *Ramp desk*, *Radar room desks*, *Big screens* and *Deck lights*.
+-> t_breaker_trips
+=== batteries | Batteries and generators
+## Batteries
+They carry the computers when the power fails. Full, they last about half an hour. The panel shows *Minutes left*.
+@plan radar | battery=Batteries, generator=Generator 1, b2_gen2=Generator 2
+## Generator 1
+A big diesel engine in the equipment room.
+@switch key | Generator | Off, Auto, Run | 1
+= *Auto* | Starts by itself when the town fails. This is where the key belongs.
+= *Run* | Starts now.
+= *Off* | Does not start. Nobody will help you in the dark.
+Green *Running*: all is well. Red *Failed*: press *Reset*, then it tries again.
+The tank holds [[gen_tank]] litres. At full load it burns up to [[gen_lph]] litres an hour.
+## Generator 2
+An old, smaller set. Its switch is on power board 2, marked *Generator 2*. On *Auto* it starts if the first one does not.
+! It is too weak for everything. It drops taxiway lights, approach lights and desk lamps to save itself. The amber lamp *Dropped* tells you.
+-> t_power_cut
+-> t_power_cut_gen_fails
+=== computers | Computers and network
+Fourteen computers stand in three racks. The important jobs have two: A works, B copies everything and waits.
+@plan radar | rack_a=Rack A, rack_b=Rack B
+@servers
+## Restart a computer
+1. In the equipment room, open the glass door of its rack.
+2. Hold its button until the lamp goes out, then let go.
+3. Wait for the green lamp.
+Or touch *Restart* on the systems desk.
+## Change from A to B
+B must have a full copy first. That takes about 40 seconds after a start. Then *Change over* loses no picture.
+> The network comes first. Without Network A or B, no screen in the tower gets a picture.
+## Keep them healthy
+Computers hang when they are hot, when their software is old, or when nobody has restarted them for months. Do one at a time while its partner works.
+-> console
+-> cooling
+-> t_server_hang
+=== console | Service console
+The keyboard and screen in the equipment room talk to every machine. Type a line and press Enter, or touch one of the big keys: they suggest what makes sense now.
+@terminal status ; restart radar b ; generator 2 run
+= status | All computers at a glance
+= restart radar b | Off and on again
+= switch radar | Let the other computer of the pair do the work
+= update radar b | Install new software
+= power | Supply, batteries, generators
+= breaker lift off | One circuit on or off
+= radio tower standby | Change the radio of a desk
+= ping | Test the network
+= log | What happened
+= help | The whole list
+> Be polite to the machine: it asks you to repeat a line when that line would switch off something important.
+=== radios | Radios
+There are two radio systems. *Main* is the good one. *Standby* is older and simpler and needs no computer.
+@switch guard | Standby | Main, Standby | 0
+## Your desk
+= *Standby* | Lift the red cover and flip the switch when the main radio is dead.
+= *Volume* | How loud the pilots are.
+= *Speaker* | *Headset* or *Speaker*.
+= *Radio* lamp | Green: your radio works.
+= *On air* lamp | Lit: you are talking now.
+## Frequencies
+= Delivery | [[freq_DEL]]
+= Ground | [[freq_GND]]
+= Tower | [[freq_TWR]]
+= Approach | [[freq_APP]]
+= Emergency | [[emergency]]
+= ATIS | [[freq_ATIS]]
+## The station console sets the main radios
+= *Squelch* | Stops the hissing. 3 to 6 is right. Too high shuts out weak pilots.
+= *Power* | *Low* or *High*. High for work.
+= *Aerial* | *Roof* or *Mast*. Choose the one where *Returned* stays under 20 %.
+> Returned means: power that comes back instead of going out. Water in a plug does that.
+-> t_radio_down
+=== weather | Weather and altimeter
+A plane does not know how high it is. It measures the air pressure and calculates. So every pilot needs the pressure here, now: the altimeter setting.
+## An example
+A pilot has set 29.92, but the right number today is 29.72. That is 0.20 too much, and 0.10 is about 100 feet. The plane flies 200 feet lower than the pilot thinks.
+## Where you see it
+= *Weather* | Wind, sight, clouds, pressure at your desk.
+= Dials in the cab | *Wind from*, *Wind speed*, *Air pressure*, *Outside air*. They need no electricity.
+## On the station console
+= *Sensors* | Switches the instruments on the roof on.
+= *Altimeter 1*, *Altimeter 2* | Turn both until they show the same as *Sensor*. The lamp *Agree* goes green.
+= *Wind mast* | Choose the mast where planes touch down.
+= *Record ATIS* | Records the weather message.
+## ATIS
+A recorded message on [[freq_ATIS]]. Each new one gets the next letter. A pilot who says "information B" has heard message B.
+> Record a new one when the wind turns, the pressure changes or the runway changes.
+=== radar | Radar
+## Two radars
+= Approach radar | A big aerial that turns [[rpm]] times a minute and sees planes in the air.
+= Surface radar | Sees everything that moves on the ground, even in fog.
+## Switch it on, station console
+@switch rotary | Transmitter | Off, Warm, On air | 1
+1. *Aerial* on: it must turn first.
+2. *Transmitter* to *Warm*. The lamp *Ready* is green after [[radar_warm]] seconds.
+3. *Transmitter* to *On air*.
+4. Turn *Gain* until the needle *Receiver* is in the green. *Rain filter* takes away rain.
+! Never send while the aerial stands still, or while it is cold. The set protects itself: *Tripped*. Then turn it back, press *Reset* and start again.
+## Is the picture gone?
+= Everything black | Power or network
+= Old picture, planes jump | Radar computer
+= Old, coarse picture | The aerial has stopped, the backup radar helps
+-> t_radar_down
+-> f_radar_head
+=== lights | Runway lights
+Pilots land on lights when they cannot see concrete.
+## Light desk, in the cab
+= *Edge lights* | White lamps along the runway, step 0 to 5.
+= *Approach* | The long row that points to the runway.
+= *Taxiways* | Blue and green lamps on the taxiways.
+= *Stop bars* | A red line before the runway. Leave it on.
+= *Flashers* | Running flashes that lead a pilot in.
+= *Beacon* | The turning light on the tower.
+= *Automatic* | The computer chooses all steps. This is right most of the time.
+The switch under the cover makes every lamp as bright as it goes. For a pilot who is lost.
+## Regulators, station console
+Six regulators feed the lamps. Turn them all to *Tower*, then the light desk is in charge. Steps 1 to 5 are for tests.
+@switch rotary | Regulator | Off, 1, 2, 3, 4, 5, Tower | 6
+*Dark lamps* shows how many are broken. More than 5%? Send the electrician with *Change lamps*.
+> Brighter is not better. On a clear night step 5 blinds the pilot.
+-> f_lights
+=== beams | Landing beams
+The ILS sends two beams. One tells the pilot left or right, the other too high or too low. With both, a plane finds the runway in cloud.
+@ils
+## Rules
+1. Only one end of a runway can have the beam. The end where planes land.
+2. After you switch it on, it checks itself. Pilots may use it when the needle *MONITOR* is at 90 or more.
+3. Each beam has two transmitters. If one fails, choose the other.
+4. Press *Listen*. You hear three Morse letters: the name of the beam.
+## How low may a plane come?
+= CAT III | Everything ready for fog: [[cat3]] feet of sight are enough
+= CAT I | Beam and lights work: clouds not below 200 feet
+= LOC | Left and right only: clouds not below 400 feet
+= VISUAL | No beam. The pilot must see the runway
+The airfield desk shows this for each runway under *Fog*.
+-> f_ils
+=== cooling | Cooling
+Computers make heat. One big air conditioner in the equipment room takes it away.
+@plan radar | cooling=Cooling
+@thermo
+## The unit
+= *Cooling* | Off or on.
+= *Set temperature* | Cooler costs more power.
+= *Reset* | Starts it again after a fault.
+= *Filter* lamp | Amber: it will soon stop. Press *Reset* now.
+= *Fault* lamp | Red: it has stopped.
+! After the cooling fails you have about six minutes. At [[hot_stop]] °C all racks switch off to protect themselves. They come back below [[hot_back]] °C.
+-> t_cooling_fails
+=== windows | Windows and lift
+## Fogged glass
+On cold, damp nights the windows fog over from the inside. The lamp *Fogged* lights up.
+1. Press *Heating*. The glass is clear after about half a minute.
+2. It needs a lot of power. Switch it off when the glass is clear.
+## Rain
+*Wipers* have two speeds: *Slow* and *Fast*. *Washer* sprays water. Do not wipe dry glass.
+## Low sun
+*Down* lowers the sun shades, *Up* raises them, *Stop* holds them where they are.
+## Lift
+It stops in a power cut. Take the stairs. *Emergency lights* on *Auto* light them for you.
+=== alarms | Alarms
+When something fails, a horn sounds and a window blinks on the alarm panel.
+@plan cab | alarm_panel=Alarm panel
+@alarm_tiles
+1. Press *Acknowledge*. The horn stops and the window stays lit. Now you can think.
+2. Read the window. Look it up here.
+3. Repair it. The window goes dark by itself.
+Once in every shift, press *Lamp test*: all lamps light up for three seconds. A lamp that stays dark is broken and would never warn you.
+> Silent does not mean solved. A lit window is a job that is still open.
+-> now
+-> alarm_list
+=== alarm_list | What each alarm means
+= *Mains power lost* > t_power_cut | The town has no power
+= *Generator did not start* > t_power_cut_gen_fails | Press *Reset* on it
+= *Generator 2 did not start* > batteries | Press *Reset* on power board 2
+= *Running on generator* > batteries | Fine. Watch the fuel
+= *Running on generator 2* > batteries | Works, but some lights are off
+= *Some lights are off to spare generator 2* > batteries | Start generator 1
+= *Computers on battery* > batteries | You have minutes, not hours
+= *Battery almost empty* > batteries | Less than 6 minutes. Get power now
+= *Generator fuel low* > batteries | Less than a fifth left
+= *Generator 2 fuel low* > batteries | Less than a fifth left
+= *Equipment room too hot* > t_cooling_fails | Look at the cooling
+= *Breaker tripped* > t_breaker_trips | Push it up again
+= *Server fault* > t_server_hang | A computer has stopped
+= *Main radio failed* > t_radio_down | Use the standby radio
+= *Runway lights off* > lights | Check breakers and regulators
+= *Network down* > computers | Start Network A or B
+= *Nothing is being recorded* > computers | Start the recorder
+= *Cameras are not recorded* > computers | Rack C has a problem
+= *Wall screens have no picture* > computers | Restart the display server
