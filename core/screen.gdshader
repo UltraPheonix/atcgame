@@ -1,11 +1,89 @@
 shader_type spatial;
-render_mode unshaded, cull_back;
-uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic;
-uniform float brightness = 1.0;
+// The front of a real monitor: a lit image behind a sheet of glass that also reflects the room.
+// Far away it is a clean picture; lean in and the pixels, fingerprints and dust appear.
+render_mode cull_back, specular_schlick_ggx;
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec2 res = vec2(1024.0, 768.0);
+uniform float brightness = 1.3;
 uniform float hover = 0.0;
+uniform float power = 1.0;      // 0 = switched off, 1 = warm
+uniform float age = 0.0;        // 0 = new .. 1 = worn out
+uniform float fault = 0.0;      // 0 = clean signal .. 1 = barely a picture
+uniform float seed = 0.0;
+uniform float smudge = 0.5;     // fingerprints: touchscreens collect them
+uniform int kind = 0;           // 0 modern LCD, 1 old LCD, 2 tube
+
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21) + seed * 0.013); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// One fingertip: an oval of fine ridges.
+float finger(vec2 p, vec2 at, float ang) {
+	vec2 d = p - at; d = vec2(cos(ang) * d.x + sin(ang) * d.y, cos(ang) * d.y - sin(ang) * d.x);
+	float r = length(d * vec2(1.0, 0.72));
+	return smoothstep(0.0075, 0.0045, r) * (0.55 + 0.45 * sin(length(d + vec2(0.0, 0.004)) * 9000.0));
+}
+
 void fragment() {
-	vec3 c = texture(tex, UV).rgb;
-	float edge = smoothstep(0.0, 0.004, min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y)));
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
-	ALBEDO = (c * edge + vec3(0.010, 0.012, 0.015)) * brightness + vec3(0.10, 0.13, 0.17) * fres * 0.35 + vec3(0.02, 0.05, 0.07) * hover * (1.0 - edge);
+	vec2 uv = UV;
+	vec2 c2 = uv - 0.5;
+	if (kind == 2) { uv += c2 * dot(c2, c2) * 0.10; c2 = uv - 0.5; }
+	float edge = smoothstep(0.0, 0.003, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+
+	// a bad cable or feed: rows slip sideways, colours drop out
+	if (fault > 0.001) {
+		float t = floor(TIME * 14.0); float row = floor(uv.y * mix(18.0, 60.0, hash(vec2(t, 3.0))));
+		float slip = step(1.0 - fault * 0.55, hash(vec2(row, t)));
+		uv.x += slip * (hash(vec2(row, t + 7.0)) - 0.5) * 0.16 * fault;
+	}
+	vec2 px = uv * res;
+	float texel = 1.0 / max(length(dFdx(px)), 1e-4);                    // screen pixels per monitor pixel
+	float close = smoothstep(2.5, 7.0, texel);
+	vec2 snap = (floor(px) + 0.5 + clamp((fract(px) - 0.5) * max(texel, 1.0), -0.5, 0.5) * (1.0 - close * 0.6)) / res;
+	vec3 c = texture(tex, mix(uv, snap, close)).rgb;
+	if (kind == 2) { // a tube glows past its edges and draws in lines
+		vec2 o = 1.6 / res;
+		c = c * 0.62 + (textureLod(tex, uv + vec2(o.x, 0.0), 1.5).rgb + textureLod(tex, uv - vec2(o.x, 0.0), 1.5).rgb + textureLod(tex, uv + vec2(0.0, o.y), 2.5).rgb) * 0.17;
+		c *= 1.0 - 0.28 * smoothstep(1.2, 3.0, texel) * (0.5 + 0.5 * cos(px.y * 6.2832));
+		c *= 0.97 + 0.03 * sin(TIME * 47.0 + uv.y * 5.0);
+	}
+	// red, green and blue stripes with the dark grid between them
+	vec2 cell = fract(px);
+	vec3 stripe = vec3(smoothstep(0.36, 0.26, abs(cell.x - 0.17) * 1.9), smoothstep(0.36, 0.26, abs(cell.x - 0.50) * 1.9), smoothstep(0.36, 0.26, abs(cell.x - 0.83) * 1.9));
+	stripe *= smoothstep(0.50, 0.40, abs(cell.y - 0.5));
+	c = mix(c, c * stripe * 2.6, close * smoothstep(5.0, 12.0, texel));
+
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float off = 1.0 - ndv;
+	float worn = kind == 0 ? age * 0.5 : mix(0.35, 1.0, age);
+	c *= mix(1.0, kind == 1 ? 0.45 : 0.78, off * off);                  // looking from the side
+	if (kind == 1) c = mix(c, c.brg * 0.5 + c * 0.5, off * off * 0.35);
+	c = mix(c, c * vec3(1.0, 0.95, 0.80), worn * 0.7);                  // an old backlight turns yellow
+	float corner = 1.0 - dot(c2, c2) * mix(0.10, 0.55, worn);
+	c *= corner * mix(1.0, 0.72, worn);
+	vec3 black = vec3(0.0035, 0.0045, 0.0065) * (1.0 + worn * 3.0) * (0.7 + 0.6 * noise(UV * 3.0 + seed)); // no monitor is truly black
+	if (age > 0.55 && hash(floor(px) + 17.0) > 1.0 - (age - 0.5) * 9e-6) c = vec3(0.0, 1.0, 0.25);          // a stuck pixel
+	if (fault > 0.001) {
+		float snow = hash(px * 0.5 + fract(TIME) * 91.0);
+		c = mix(c, vec3(snow * 0.35), fault * fault * 0.8);
+		c *= 1.0 - fault * 0.6 * step(0.93, hash(vec2(floor(TIME * 9.0), 1.0)));
+	}
+	EMISSION = (c * edge + black * edge) * brightness * power + vec3(0.02, 0.05, 0.07) * hover * (1.0 - edge) * power;
+
+	// the glass
+	vec2 m = UV * vec2(res.x / res.y, 1.0);
+	float prints = 0.0;
+	if (smudge > 0.01) {
+		for (int i = 0; i < 7; i++) {
+			vec2 at = vec2(hash(vec2(float(i), 2.0)), 0.25 + 0.7 * hash(vec2(float(i), 5.0))) * vec2(res.x / res.y, 1.0);
+			prints += finger(m * 0.4, at * 0.4, hash(vec2(float(i), 9.0)) * 2.0 - 1.0);
+		}
+		prints = clamp(prints + 0.55 * smoothstep(0.55, 0.85, noise(m * vec2(2.2, 5.0) + 3.0)) * noise(m * 38.0), 0.0, 1.0) * smudge;
+	}
+	float dust = step(0.9975, hash(floor(m * 420.0))) * (0.3 + age);
+	ALBEDO = vec3(0.012) + vec3(0.05) * dust + vec3(0.018) * prints;
+	ROUGHNESS = clamp((kind == 0 ? 0.24 : (kind == 1 ? 0.38 : 0.10)) + prints * 0.30 + 0.03 * noise(m * 900.0), 0.05, 1.0);
+	SPECULAR = 0.5;
+	METALLIC = 0.0;
 }

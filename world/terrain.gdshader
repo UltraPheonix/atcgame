@@ -1,0 +1,71 @@
+shader_type spatial;
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
+// Land from the flat airfield out to the mountains. Colours are baked (land_near/land_far); this adds grass, mowing, rows, rock, wetness, snow and lamp light.
+#include "res://world/land_common.gdshaderinc"
+global uniform float g_night;
+global uniform float g_wetness;
+global uniform vec2 g_wind;
+uniform sampler2D land_near : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D land_far : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D mask_near : filter_linear_mipmap, repeat_disable;
+uniform sampler2D mask_far : filter_linear_mipmap, repeat_disable;
+uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float snow_cover = 0.0;
+uniform float shimmer_t = 0.0;
+uniform vec3 lamp_color : source_color = vec3(1.0, 0.68, 0.38);
+varying vec3 wp;
+
+void vertex() { wp = VERTEX; v_sun = cloud_shade(VERTEX.xz); }
+
+vec2 rot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+
+void fragment() {
+	vec2 p = wp.xz; float d = length(wp - CAMERA_POSITION_WORLD); vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	float m = max(abs(p.x), abs(p.y)); float far_w = smoothstep(5400.0, 5950.0, m);
+	vec3 col = vec3(0.0); vec4 mk = vec4(0.0); vec4 mf = vec4(0.5, 0.5, 0.0, 0.0);
+	if (far_w < 1.0) { vec2 uv = p / 12000.0 + 0.5; col = texture(land_near, uv).rgb; mk = texture(mask_near, uv); }
+	if (far_w > 0.0) {
+		vec2 uv = p / 64000.0 + 0.5; col = mix(col, texture(land_far, uv).rgb, far_w); mf = texture(mask_far, uv); vec2 n2 = mf.rg * 2.0 - 1.0;
+		nw = normalize(mix(nw, vec3(n2.x, sqrt(max(0.05, 1.0 - dot(n2, n2))), n2.y), far_w * 0.85)); mk = mix(mk, vec4(mf.b, 0.0, 0.0, 0.0), far_w);
+	}
+	float air = mk.a * (1.0 - far_w);
+	// layered detail at unrelated scales and angles: nothing repeats visibly
+	vec4 a1 = texture(detail, rot(p, 0.4) / 31.0); vec4 a2 = texture(detail, rot(p, 1.9) / 173.0); vec4 a3 = texture(detail, rot(p, 2.7) / 1130.0); vec4 a4 = texture(detail, rot(p, 0.9) / 6.1);
+	float near_k = 1.0 - smoothstep(900.0, 4000.0, d);
+	float v = (a1.r - 0.5) * 0.42 * near_k + (a2.g - 0.5) * 0.34 + (a3.g - 0.5) * 0.24 + (a4.r - 0.5) * 0.30 * (1.0 - smoothstep(150.0, 700.0, d));
+	col *= 1.0 + v * mix(0.8, 1.05, air);
+	if (air > 0.01) {
+		// airfield turf: mown in long passes along the runways, drier on the high spots, clover in the damp ones
+		vec3 V = normalize(CAMERA_POSITION_WORLD - wp);
+		float block = step(0.5, fract(p.x / 1370.0 + 0.13)); float w = 11.0; float s = (p.y + (a3.r - 0.5) * 5.0 + block * 5.5) / w; float fw = fwidth(s);
+		float band = clamp(sin(s * 3.14159) * 2.2, -1.0, 1.0) * (1.0 - smoothstep(0.35, 0.95, fw));
+		float dirn = clamp(-V.x * 1.6 + 0.55 * sign(0.5 - block), -1.0, 1.0) * 0.6 + 0.4;
+		col *= 1.0 + band * 0.085 * dirn * (0.6 + 0.8 * a2.r);
+		float dry = smoothstep(0.52, 0.86, a3.g * 0.62 + a2.r * 0.40); col = mix(col, col * vec3(1.38, 1.14, 0.88), dry * 0.55 * air);
+		float lush = smoothstep(0.60, 0.88, a2.g * 0.55 + a3.b * 0.45); col = mix(col, col * vec3(0.74, 0.90, 0.72), lush * 0.6 * air);
+		float gust = texture(detail, (p - g_wind * shimmer_t * 1.0) / 210.0).g * texture(detail, (p - g_wind * shimmer_t * 1.4) / 87.0 + 0.3).r;
+		col *= 1.0 + (gust - 0.25) * 0.22 * clamp(length(g_wind) / 9.0, 0.0, 1.0) * air * (1.0 - g_wetness * 0.6);
+	}
+	// bare rock with triplanar detail on steep ground
+	float steep = smoothstep(0.30, 0.55, 1.0 - nw.y);
+	if (steep > 0.01) {
+		vec3 b = abs(nw); b /= b.x + b.y + b.z; float sc = mix(38.0, 310.0, far_w); float r = texture(detail, wp.zy / sc).b * b.x + texture(detail, wp.xz / sc).b * b.y + texture(detail, wp.xy / sc).b * b.z;
+		col *= mix(1.0, 0.55 + 0.9 * r, steep * 0.8);
+	}
+	// woods read as canopy rather than paint
+	float fo = mk.r; col *= 1.0 - fo * 0.30 * (1.0 - a1.b) * near_k; 
+	float bump = (a2.r - 0.5) * 0.7 * fo + (a1.r - 0.5) * 0.25 * near_k; nw = normalize(nw + vec3(bump, 0.0, (a2.b - 0.5) * 0.6 * fo));
+	float snow = clamp(max(mf.a * far_w, snow_cover * smoothstep(0.35, 0.65, nw.y) * (0.90 + 0.35 * (a2.g - 0.3)) * (1.0 - fo * 0.55)), 0.0, 1.0);
+	col = mix(col, vec3(0.78, 0.84, 0.92) * (0.92 + 0.16 * a2.r), snow_cover > 0.0 ? snow : 0.0);
+	float wet = g_wetness * (1.0 - snow); col *= 1.0 - 0.34 * wet;
+	ALBEDO = col; NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	ROUGHNESS = mix(0.95, 0.62, wet); SPECULAR = mix(0.25, 0.40, wet); 
+	AO = 1.0 - 0.35 * fo; AO_LIGHT_AFFECT = 0.4;
+	float lamps = mk.g; EMISSION = lamp_color * lamps * lamps * g_night * 0.060 * (0.6 + 0.8 * a2.r) * (0.4 + col * 4.0);
+}
+
+void light() {
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	DIFFUSE_LIGHT += nl * ATTENUATION * LIGHT_COLOR / PI * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0);
+	if (g_wetness > 0.01) { vec3 H = normalize(LIGHT + VIEW); SPECULAR_LIGHT += pow(clamp(dot(NORMAL, H), 0.0, 1.0), 40.0) * 0.10 * g_wetness * ATTENUATION * LIGHT_COLOR * nl; }
+}

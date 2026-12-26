@@ -2,6 +2,7 @@ class_name PanelScreen
 extends Node3D
 ## A touchscreen in the world. Its face looks along local +Z, centred on the origin. The content is a Control in a SubViewport.
 ## The player (tower/player.gd) raycasts layer 3 and forwards the pointer here.
+## Behind it sits a Machine (core/machine.gd): it can be switched on and off, hang, update or lose its feed, and an old one is slow.
 
 var id := ""
 var res := Vector2i(1024, 768)
@@ -9,6 +10,12 @@ var size_m := Vector2(0.4, 0.3)
 var title := ""
 var viewport: SubViewport
 var content: Control
+var machine: Machine
+var hz_idle := 8.0               ## how often the picture is redrawn while nobody uses it (an old machine: 3)
+var hz_max := 0.0                ## 0 = every frame while in use
+var _late: Array = []            ## touches still on their way through a slow machine: [when, call]
+var _clock := 0.0
+var _warm := 1.0
 var focused := false:
 	set(v):
 		focused = v
@@ -33,10 +40,12 @@ func setup(panel_id: String) -> PanelScreen:
 	add_child(viewport)
 	content = make_content(panel_id)
 	viewport.add_child(content)
+	machine = Machine.new().setup(title, d.ctx, Vector2(res)); viewport.add_child(machine)
 	_mesh = MeshInstance3D.new()
 	var q := QuadMesh.new(); q.size = size_m; _mesh.mesh = q
 	_mat = ShaderMaterial.new(); _mat.shader = preload("res://core/screen.gdshader")
 	_mat.set_shader_parameter("tex", viewport.get_texture())
+	_mat.set_shader_parameter("res", Vector2(res)); _mat.set_shader_parameter("seed", float(hash(panel_id) % 997))
 	_mesh.material_override = _mat
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh)
@@ -62,11 +71,36 @@ static func make_content(panel_id: String) -> Control:
 	if c.has_method("setup"): c.setup(d.ctx)
 	return c
 
+## Turns this screen into a particular piece of equipment. spec keys (all optional): kind "lcd" | "old" | "tube", age 0..1, speed 0.2..1,
+## lag s, touch bool, system, version, feed, brightness, smudge, hz_idle, hz_max
+func set_spec(spec: Dictionary) -> void:
+	for k in ["speed", "lag", "touch", "system", "version", "feed"]:
+		if spec.has(k): machine.set(k, spec[k])
+	for k in ["hz_idle", "hz_max"]:
+		if spec.has(k): set(k, spec[k])
+	if spec.has("kind"): _mat.set_shader_parameter("kind", ["lcd", "old", "tube"].find(spec.kind))
+	for k in ["age", "brightness", "smudge"]:
+		if spec.has(k): _mat.set_shader_parameter(k, spec[k])
+
+## 0 = clean picture .. 1 = barely readable (loose cable, lightning, a dying radar feed)
+func set_fault(f: float) -> void:
+	_mat.set_shader_parameter("fault", clampf(f, 0.0, 1.0))
+
 func _process(delta: float) -> void:
+	_clock += delta
+	while not _late.is_empty() and _late[0][0] <= _clock: _late.pop_front()[1].call()
+	var on := 0.0 if machine.dark() else 1.0
+	if _warm != on: _warm = move_toward(_warm, on, delta * (1.1 if on > 0.0 else 7.0)); _mat.set_shader_parameter("power", _warm * _warm)
 	_t -= delta
-	if _t <= 0.0 and on_screen.is_on_screen():
-		_t = 0.0 if (focused or hovered) else 0.12 # idle screens refresh about 8 times a second
+	if _t <= 0.0 and on_screen.is_on_screen() and machine.state != Machine.S.FROZEN:
+		var live := focused or hovered or machine.busy()
+		_t = (1.0 / hz_max if hz_max > 0.0 else 0.0) if live else 1.0 / hz_idle
 		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+## A slow machine reacts late.
+func _soon(f: Callable) -> void:
+	if machine.lag <= 0.0: f.call()
+	else: _late.append([_clock + machine.lag, f])
 
 func world_to_px(p: Vector3) -> Vector2:
 	var l := to_local(p)
@@ -75,11 +109,17 @@ func world_to_px(p: Vector3) -> Vector2:
 func set_hover(v: bool) -> void:
 	if hovered == v: return
 	hovered = v; _mat.set_shader_parameter("hover", 1.0 if v else 0.0)
+	if not v: machine.pointer_left()
 	if not v and _inside:
 		_inside = false
 		viewport.notify_mouse_exited()
 
 func pointer_move(px: Vector2, buttons := 0) -> void:
+	machine.pointer(px)
+	if machine.busy(): return
+	_soon(_send_move.bind(px, buttons))
+
+func _send_move(px: Vector2, buttons := 0) -> void:
 	if not _inside: _inside = true; viewport.notify_mouse_entered()
 	var e := InputEventMouseMotion.new()
 	e.position = px; e.global_position = px; e.relative = px - _last_px; e.button_mask = buttons
@@ -87,7 +127,14 @@ func pointer_move(px: Vector2, buttons := 0) -> void:
 	viewport.push_input(e, true)
 
 func pointer_button(px: Vector2, button: int, pressed: bool, double := false) -> void:
-	pointer_move(px, (1 << (button - 1)) if pressed else 0)
+	if button == MOUSE_BUTTON_LEFT and pressed:
+		var was := machine.busy(); machine.pointer(px, true)
+		if was: return
+	if machine.busy(): return
+	_soon(_send_button.bind(px, button, pressed, double))
+
+func _send_button(px: Vector2, button: int, pressed: bool, double := false) -> void:
+	_send_move(px, (1 << (button - 1)) if pressed else 0)
 	var e := InputEventMouseButton.new()
 	e.position = px; e.global_position = px; e.button_index = button; e.pressed = pressed; e.double_click = double
 	e.button_mask = (1 << (button - 1)) if pressed else 0

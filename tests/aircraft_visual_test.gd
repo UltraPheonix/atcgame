@@ -1,0 +1,65 @@
+extends RefCounted
+## Every type loads with all moving parts, matches the size tables, and the layer survives add / remove / reset / crash.
+
+func _bounds(n: Node, xf: Transform3D, out: Array) -> void:
+	for c in n.get_children():
+		if c is Node3D:
+			var t: Transform3D = xf * c.transform
+			if c is MeshInstance3D and c.mesh and not String(c.name).begins_with("propdisc"): out.append(t * c.get_aabb())
+			_bounds(c, t, out)
+
+func run() -> Array:
+	var fails := []
+	var tree: SceneTree = Engine.get_main_loop()
+	await tree.process_frame
+	for id in AircraftTypes.T:
+		var T: Dictionary = AircraftTypes.T[id]
+		if not AircraftData.D.has(id): fails.append(id + " has no model data"); continue
+		var v := AircraftVisual.new(); v.setup_static(id, "MBA"); tree.root.add_child(v)
+		for n in ["body", "flap1_L", "flap1_R", "ail_L", "ail_R", "elev_L", "elev_R", "rudder", "steer_N", "wheel_N0", "wheel_L0", "wheel_R0"]:
+			if not v.P[0].has(n): fails.append("%s lacks part %s" % [id, n])
+		for i in T.engines if T.eng.begins_with("jet") else 0:
+			for n in ["fan_%d", "fanblur_%d", "rev_%d"]:
+				if not v.P[0].has(n % (i + 1)): fails.append("%s lacks part %s" % [id, n % (i + 1)])
+		if T.eng in ["prop", "piston"]:
+			for i in T.engines:
+				if not v.P[0].has("prop_%d" % (i + 1)): fails.append(id + " lacks a propeller")
+		for l in 3:
+			var bs := []; _bounds(v.roots[l], Transform3D(Basis(), v.model.position) * v.roots[l].transform, bs)
+			var b: AABB = bs[0]
+			for q in bs: b = b.merge(q)
+			if absf(b.size.x - T.span) > T.span * 0.02 + 0.1: fails.append("%s L%d span %.1f, table %.1f" % [id, l, b.size.x, T.span])
+			if absf(b.size.z - T.len) > T.len * 0.03 + 0.1: fails.append("%s L%d length %.1f, table %.1f" % [id, l, b.size.z, T.len])
+			if absf(b.end.y - T.height) > 0.4: fails.append("%s L%d height %.2f, table %.2f" % [id, l, b.end.y, T.height])
+			if absf(b.position.y) > 0.05: fails.append("%s L%d does not stand on the ground: %.2f" % [id, l, b.position.y])
+			if absf(-b.position.z - T.nose) > 0.15: fails.append("%s L%d nose at %.2f, table %.2f" % [id, l, -b.position.z, T.nose])
+			v.set_lod(l); v.pose(0.5, 0.7, 0.5, 0.5, 0.8, true); v.wheels(3.0); v.controls(.1, .1, .1); v.pose(0.0); v.pose(1.0)
+		v.queue_free()
+	for code in Liveries.airlines():
+		if Liveries.material("A320", code, "N123AB", 0.4) == null: fails.append("no livery for " + code)
+	# the layer itself
+	var L = load("res://aircraft/aircraft_layer.gd").new(); tree.root.add_child(L)
+	Sim.running = false
+	load("res://core/mock_traffic.gd").populate()
+	for i in 4: await tree.process_frame
+	if L.visuals.size() != Sim.aircraft.size(): fails.append("visuals %d for %d aircraft" % [L.visuals.size(), Sim.aircraft.size()])
+	for ac in Sim.aircraft:
+		var n: Node3D = L.visual_of(ac)
+		if n == null: fails.append("no visual for " + ac.callsign); continue
+		if n.global_position.distance_to(ac.pos) > 0.3: fails.append("%s drawn %.1f m away" % [ac.callsign, n.global_position.distance_to(ac.pos)])
+	var ac: Aircraft = Sim.aircraft[11]; ac.phase = Aircraft.Phase.CRASHED; ac.on_fire = true; Bus.crash.emit(ac, Sim.aircraft[10], ac.pos)
+	for i in 30: L._process(0.05)
+	Sim.remove_aircraft(Sim.aircraft[3]); await tree.process_frame
+	if L.visuals.size() != Sim.aircraft.size(): fails.append("visual not removed")
+	# picking body on layer 5
+	await tree.physics_frame; await tree.physics_frame
+	var tgt: Aircraft = Sim.aircraft[7]; var q := PhysicsRayQueryParameters3D.create(tgt.pos + Vector3(0, 60, 0), tgt.pos - Vector3(0, 5, 0), 1 << 4); var hit: Dictionary = L.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or hit.collider.get_meta("aircraft") != tgt: fails.append("picking ray missed " + tgt.callsign)
+	Sim.aircraft.clear(); await tree.process_frame; await tree.process_frame
+	if L.visuals.size() != 0: fails.append("visuals left after a reset")
+	var t0 := Time.get_ticks_usec(); load("res://core/mock_traffic.gd").populate(); await tree.process_frame; print("  spawn of 21 aircraft: %.0f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	Sim.running = true; t0 = Time.get_ticks_usec()
+	for i in 100: L._process(0.016)
+	print("  layer update: %.2f ms per frame with %d aircraft" % [(Time.get_ticks_usec() - t0) / 100000.0, Sim.aircraft.size()]); Sim.running = false
+	L.queue_free()
+	return fails

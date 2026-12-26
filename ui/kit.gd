@@ -149,7 +149,9 @@ static func request_text(ac: Aircraft) -> String:
 		"": return ""
 	return String(ac.request).capitalize()
 
+static var composer_node: Node ## the command window registers itself here
 static func composer() -> Node:
+	if is_instance_valid(composer_node) and not composer_node.is_queued_for_deletion(): return composer_node
 	if Game.main == null or not ("mods" in Game.main): return null
 	return Game.main.mods.get("composer")
 
@@ -224,8 +226,9 @@ class Btn extends BaseButton:
 		if closable:
 			UiKit.cross(self, Vector2(r.end.x - fs * 0.85, r.size.y * 0.5), fs * 0.24, UiKit.mix(UiKit.DIM, UiKit.TEXT, _h), maxf(1.5, fs * 0.09)); ir.size.x -= fs * 0.9
 		if note != "":
-			UiKit.label(self, Rect2(ir.position.x, r.size.y * 0.5 - fs * 1.15, ir.size.x, fs * 1.2), text, fs, fg, align, bold or kind == PRIMARY)
-			UiKit.label(self, Rect2(ir.position.x, r.size.y * 0.5 + fs * 0.1, ir.size.x, fs), note, ns, UiKit.mix(UiKit.DIM, UiKit.TEXT, 0.3 if on else 0.0) if not disabled else UiKit.FAINT, align)
+			var lh := minf(fs * 1.2, (r.size.y - 3.0) * 0.56); var nh := minf(ns * 1.2, (r.size.y - 3.0) * 0.44); var ty := (r.size.y - lh - nh) * 0.5
+			UiKit.label(self, Rect2(ir.position.x, ty, ir.size.x, lh), text, fs, fg, align, bold or kind == PRIMARY)
+			UiKit.label(self, Rect2(ir.position.x, ty + lh, ir.size.x, nh), note, ns, UiKit.mix(UiKit.DIM, UiKit.TEXT, 0.3 if on else 0.0) if not disabled else UiKit.FAINT, align)
 		else: UiKit.label(self, ir, text, fs, fg, align, bold or kind == PRIMARY)
 		if deco.is_valid(): deco.call(self)
 		if badge > 0:

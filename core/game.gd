@@ -13,6 +13,7 @@ var player: Node = null          ## tower/player.gd
 var tower: Node = null
 var world: Node = null
 var lighting := {}
+var building: Building                 ## the tower's own power, computers and radios (systems/building.gd); a new one every shift
 
 const DEFAULT_CONFIG := {
 	"seed": 0, "hour": 9.0, "weather": "fair", "traffic": 0.5, "minutes": 30.0, "flow": "WEST",

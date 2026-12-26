@@ -1,0 +1,327 @@
+class_name Building
+extends RefCounted
+## The tower as a machine: electricity, computers, radios, cooling and airfield light circuits, and how each depends on the others.
+## Pure simulation, no nodes: switches (systems/hardware) call the setters, tower/ and the screens read the state.
+##
+##   mains ──┬─ main breaker ─ MAIN board ── lights, sockets, heating, lifts
+##           └─ transfer switch ─ ESSENTIAL board ── airfield lights, radios, cooling, desk lamps
+##   generator ──────┘                     └─ UPS (batteries) ─ CLEAN board ── computers, consoles, voice, alarms
+##
+## A screen works when its console has power AND its server runs AND a network path exists. Nothing here is scripted: pull a breaker
+## and everything behind it stops, for the same reason it would in a real tower.
+
+signal changed(what)                 ## "power" | "breaker" | "server" | "radio" | "plant" | "alarm"
+signal sound(name, where)            ## for tower/: "breaker_trip", "relay", "gen_crank", "gen_run", "gen_stop", "ups_alarm", "fan_down", "fan_up"
+
+enum Gen { OFF, CRANK, WARM, RUN, COOL, FAILED }
+enum Srv { OFF, BOOT, RUN, FAULT, HOT }
+
+## id: [label on the panel, board, kW, what it feeds]
+const CIRCUITS := {
+	"cab_lights": ["Cab lights", "MAIN", 1.2], "radar_lights": ["Radar room lights", "MAIN", 0.9], "sockets": ["Kitchen and sockets", "MAIN", 2.4], "hvac_cab": ["Cab air conditioning", "MAIN", 6.5],
+	"glass_heat": ["Window heating", "MAIN", 5.0], "lift": ["Lift", "MAIN", 7.5], "outside": ["Outside lights", "MAIN", 0.8], "blinds": ["Sun shades", "MAIN", 0.3],
+	"lights_n": ["Runway 09L/27R lights", "ESS", 14.0], "lights_s": ["Runway 09R/27L lights", "ESS", 14.0], "lights_twy": ["Taxiway lights", "ESS", 9.0], "lights_als": ["Approach lights", "ESS", 11.0],
+	"beacon": ["Beacon and obstruction", "ESS", 1.1], "radio_main": ["Main radios", "ESS", 2.2], "radio_stby": ["Standby radios", "ESS", 1.2], "cooling": ["Equipment cooling", "ESS", 4.8], "lamps": ["Desk lamps", "ESS", 0.3], "ups_in": ["Battery charger", "ESS", 6.0],
+	"rack_a": ["Rack A", "UPS", 1.6], "rack_b": ["Rack B", "UPS", 1.6], "desk_del": ["Delivery desk", "UPS", 0.5], "desk_gnd": ["Ground desk", "UPS", 0.6], "desk_twr": ["Tower desk", "UPS", 0.6], "desk_app": ["Approach desk", "UPS", 0.8],
+	"shared": ["Weather and lighting desk", "UPS", 0.5], "alarms": ["Alarm panel", "UPS", 0.1], "sensors": ["Weather sensors", "UPS", 0.3],
+}
+## id: [name, rack circuit, boot s, heat kW]. A pair shares a job; "A" leads while it runs.
+const SERVERS := {
+	"net_a": ["Network A", "rack_a", 9.0, 0.10], "net_b": ["Network B", "rack_b", 9.0, 0.10], "radar_a": ["Radar tracking A", "rack_a", 24.0, 0.35], "radar_b": ["Radar tracking B", "rack_b", 24.0, 0.35],
+	"surface": ["Ground radar", "rack_a", 20.0, 0.35], "flight_a": ["Flight data A", "rack_a", 18.0, 0.30], "flight_b": ["Flight data B", "rack_b", 18.0, 0.30],
+	"voice_a": ["Voice switch A", "rack_a", 12.0, 0.15], "voice_b": ["Voice switch B", "rack_b", 12.0, 0.15], "wx": ["Weather server", "rack_b", 14.0, 0.15], "record": ["Recorder", "rack_b", 10.0, 0.15],
+}
+## panel id prefix: [jobs it needs]; the desk circuit follows from the position. A job runs on any server whose name starts with it.
+const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"]}
+const JOB_NAME := {"radar": "Radar tracking", "surface": "Ground radar", "flight": "Flight data", "voice": "Voice switch", "wx": "Weather server", "net": "Network"}
+
+const MAINS_LIMIT := 95.0             ## kW
+const GEN_LIMIT := 80.0
+const UPS_KWH := 3.2                  ## about half an hour of computers
+const FUEL_LPH := 24.0
+const TANK_L := 180.0
+
+# ---- switches a person can move
+var main_breaker := true
+var transfer := "AUTO"                ## AUTO | MAINS | GEN
+var gen_mode := "AUTO"                ## OFF | AUTO | RUN
+var ups_on := true
+var breakers := {}                    ## id -> "on" | "off" | "tripped"
+var server_switch := {}               ## id -> bool
+var radio_sel := {&"DEL": "MAIN", &"GND": "MAIN", &"TWR": "MAIN", &"APP": "MAIN"}
+var knobs := {"cab_temp": 21.0, "wipers": 0, "glass_heat": false, "emergency_lights": "AUTO"}
+var silenced := false
+var lamp_test := 0.0
+# ---- the state of things
+var mains := true
+var mains_volts := 400.0
+var gen: Gen = Gen.OFF
+var gen_t := 0.0
+var gen_volts := 0.0
+var gen_hz := 0.0
+var gen_temp := 18.0
+var fuel := TANK_L
+var ups_kwh := UPS_KWH
+var on_gen := false                   ## which way the transfer switch lies now
+var board := {"MAIN": false, "ESS": false, "UPS": false}
+var load_kw := {"MAIN": 0.0, "ESS": 0.0, "UPS": 0.0}
+var servers := {}                     ## id -> {state, t}
+var rack_temp := 21.0
+var cab_temp := 21.0
+var fog_glass := 0.0                  ## 0 clear .. 1 the windows are fogged: no heating on a cold wet night
+var faults := {}                      ## "gen_start", "radio_main", "cooling", "<server>", ... -> true
+var alarms := {}                      ## id -> {text, level, t, ack}
+var outside_temp := 12.0
+var damp := 0.4
+var _time := 0.0
+var _mains_off_t := 0.0
+var _mains_back_t := 0.0
+var _swap_t := 0.0
+var _over := {}
+
+func _init() -> void:
+	for c in CIRCUITS: breakers[c] = "on"
+	for s in SERVERS: server_switch[s] = true; servers[s] = {"state": Srv.RUN, "t": 0.0}
+	_boards()
+
+# ================================================================== questions the rest of the game asks
+func live(circuit: String) -> bool:
+	return breakers.get(circuit, "off") == "on" and board.get(CIRCUITS[circuit][1], false)
+
+func running(server: String) -> bool:
+	return servers[server].state == Srv.RUN
+
+## Which server does this job now ("" when none can): A leads, B takes over.
+func server_for(job: String) -> String:
+	for s in SERVERS:
+		if s.begins_with(job) and running(s) and not (job != "net" and server_for("net") == ""): return s
+	return ""
+
+static func desk_circuit(panel_id: String) -> String:
+	for p in ["del", "gnd", "twr", "app"]:
+		if panel_id.ends_with("_" + p): return "desk_" + p
+	return "desk_del" if panel_id == "delivery" else ("alarms" if panel_id == "emergency" else "shared")
+
+## {"state": "ok" | "dark" | "no_signal", "feed": what is missing}
+func screen(panel_id: String) -> Dictionary:
+	if not live(desk_circuit(panel_id)): return {"state": "dark", "feed": ""}
+	var kind := panel_id.split("_")[0] if panel_id != "runway_config" else panel_id
+	for job in NEEDS.get(kind, []):
+		if server_for(job) == "": return {"state": "no_signal", "feed": JOB_NAME["net" if server_for("net") == "" else job]}
+	if kind == "weather" and not live("sensors"): return {"state": "no_signal", "feed": "Weather sensors"}
+	return {"state": "ok", "feed": ""}
+
+## Can this desk talk to pilots, and if not, why
+func radio(pos: StringName) -> Dictionary:
+	var set_name: String = radio_sel.get(pos, "MAIN"); var c := "radio_main" if set_name == "MAIN" else "radio_stby"
+	if not live(c): return {"ok": false, "why": "%s radio has no power" % set_name.capitalize()}
+	if faults.has(c): return {"ok": false, "why": "%s transmitter failed" % set_name.capitalize()}
+	if set_name == "MAIN" and server_for("voice") == "": return {"ok": false, "why": "Voice switch is down: use the standby radio"}
+	return {"ok": true, "why": ""}
+
+## 1 = full brightness; the runway lights die with their circuit. key: "09L/27R" | "09R/27L" | "twy" | "als" | "beacon"
+func airfield_light(key: String) -> bool:
+	return live({"09L/27R": "lights_n", "09R/27L": "lights_s", "twy": "lights_twy", "als": "lights_als", "beacon": "beacon"}[key])
+
+## Battery lights along the stairs and exits
+func emergency_lights() -> bool:
+	return knobs.emergency_lights == "ON" or (knobs.emergency_lights == "AUTO" and not board.MAIN)
+
+func ups_minutes() -> float:
+	return ups_kwh / maxf(load_kw.UPS, 0.2) * 60.0
+
+func on_battery() -> bool:
+	return board.UPS and not live("ups_in")
+
+# ================================================================== switches
+func set_breaker(id: String, on: bool) -> void:
+	breakers[id] = "on" if on else "off"; _over.erase(id); sound.emit("breaker", id); _boards(); changed.emit("breaker")
+
+func set_main_breaker(on: bool) -> void:
+	main_breaker = on; sound.emit("breaker_big", "main"); _boards(); changed.emit("power")
+
+func set_transfer(m: String) -> void:
+	transfer = m; sound.emit("relay", "transfer"); changed.emit("power")
+
+func set_gen_mode(m: String) -> void:
+	gen_mode = m
+	if m == "OFF" and gen != Gen.OFF: _gen_stop()
+	elif m == "RUN" and gen in [Gen.OFF, Gen.FAILED, Gen.COOL]: _gen_start()
+	changed.emit("plant")
+
+## Clears a failed start so that it may try again.
+func reset_gen() -> void:
+	if gen == Gen.FAILED: gen = Gen.OFF; gen_t = 0.0; changed.emit("plant")
+
+func set_ups(on: bool) -> void:
+	ups_on = on; sound.emit("relay", "ups"); _boards(); changed.emit("power")
+
+func set_server(id: String, on: bool) -> void:
+	server_switch[id] = on; servers[id] = {"state": Srv.BOOT if on and live(SERVERS[id][1]) else Srv.OFF, "t": 0.0}
+	sound.emit("fan_up" if on else "fan_down", id); changed.emit("server")
+
+## Hold the power button: off and on again. Clears a hung server.
+func restart_server(id: String) -> void:
+	if not faults.has(id + "_dead"): faults.erase(id)
+	set_server(id, true)
+
+func set_radio(pos: StringName, which: String) -> void:
+	radio_sel[pos] = which; sound.emit("relay", "radio"); changed.emit("radio")
+
+func set_knob(k: String, v: Variant) -> void:
+	knobs[k] = v; changed.emit("plant")
+
+func press_lamp_test() -> void: lamp_test = 3.0; changed.emit("alarm")
+
+func acknowledge() -> void:
+	silenced = true
+	for a in alarms: alarms[a].ack = true
+	changed.emit("alarm")
+
+# ================================================================== trouble (events, career ageing and storms call these)
+func fail_mains(seconds := -1.0) -> void:
+	mains = false; _mains_back_t = seconds; _mains_off_t = 0.0; sound.emit("power_down", "building"); _boards(); changed.emit("power")
+
+func restore_mains() -> void:
+	mains = true; _mains_back_t = -1.0; _boards(); changed.emit("power")
+
+func trip(id: String) -> void:
+	if breakers[id] != "on": return
+	breakers[id] = "tripped"; sound.emit("breaker_trip", id); _boards(); changed.emit("breaker")
+
+func break_part(id: String) -> void:
+	faults[id] = true
+	if SERVERS.has(id): servers[id] = {"state": Srv.FAULT, "t": 0.0}
+	changed.emit("server" if SERVERS.has(id) else "plant")
+
+func fix_part(id: String) -> void:
+	faults.erase(id)
+	if SERVERS.has(id) and server_switch[id]: servers[id] = {"state": Srv.BOOT, "t": 0.0}
+	changed.emit("server" if SERVERS.has(id) else "plant")
+
+# ================================================================== time
+func step(dt: float) -> void:
+	_time += dt; lamp_test = maxf(0.0, lamp_test - dt)
+	# ---- mains
+	if not mains:
+		_mains_off_t += dt
+		if _mains_back_t > 0.0:
+			_mains_back_t -= dt
+			if _mains_back_t <= 0.0: restore_mains()
+	mains_volts = move_toward(mains_volts, 400.0 - load_kw.MAIN * 0.12 + 1.5 * sin(_time * 0.7) if mains else 0.0, dt * (900.0 if not mains else 1600.0))
+	# ---- generator
+	if gen_mode == "AUTO":
+		if not mains and gen == Gen.OFF and _mains_off_t > 2.0: _gen_start()
+		if mains and gen == Gen.RUN and not on_gen: _gen_cool()
+	gen_t += dt
+	match gen:
+		Gen.CRANK:
+			gen_hz = 9.0 + 2.0 * sin(gen_t * 9.0); gen_volts = 0.0
+			if gen_t > 3.0:
+				if faults.has("gen_start") or fuel <= 0.0: gen = Gen.FAILED; gen_t = 0.0; gen_hz = 0.0; sound.emit("gen_stop", "gen"); changed.emit("plant")
+				else: gen = Gen.WARM; gen_t = 0.0; sound.emit("gen_run", "gen"); changed.emit("plant")
+		Gen.WARM:
+			gen_hz = move_toward(gen_hz, 50.0, dt * 14.0); gen_volts = gen_hz * 8.0
+			if gen_t > 5.0: gen = Gen.RUN; gen_t = 0.0; changed.emit("plant")
+		Gen.RUN:
+			var pull: float = (load_kw.ESS if on_gen else 0.0) / GEN_LIMIT
+			gen_hz = 50.0 - pull * 0.8 + 0.08 * sin(_time * 3.0); gen_volts = 400.0 - pull * 6.0
+			fuel = maxf(0.0, fuel - dt * FUEL_LPH * (0.3 + 0.7 * pull) / 3600.0); gen_temp = move_toward(gen_temp, 78.0 + pull * 14.0, dt * 0.5)
+			if fuel <= 0.0: _gen_stop()
+		Gen.COOL:
+			if gen_t > 60.0: _gen_stop()
+		_: gen_hz = move_toward(gen_hz, 0.0, dt * 25.0); gen_volts = gen_hz * 8.0; gen_temp = move_toward(gen_temp, outside_temp, dt * 0.05)
+	# ---- transfer switch: a mechanical contactor, so there is always a short gap that the batteries cover
+	var want := on_gen
+	match transfer:
+		"MAINS": want = false
+		"GEN": want = true
+		_: want = gen == Gen.RUN if not mains else (on_gen and _mains_off_t > 0.0 and mains_volts < 380.0)
+	if want != on_gen:
+		_swap_t += dt
+		if _swap_t > 0.6: on_gen = want; _swap_t = 0.0; sound.emit("relay_big", "transfer"); changed.emit("power")
+	else: _swap_t = 0.0
+	# ---- batteries
+	if board.UPS:
+		if live("ups_in"): ups_kwh = minf(UPS_KWH, ups_kwh + dt * 2.5 / 3600.0)
+		else: ups_kwh = maxf(0.0, ups_kwh - dt * load_kw.UPS / 3600.0)
+	elif live("ups_in"): ups_kwh = minf(UPS_KWH, ups_kwh + dt * 2.5 / 3600.0)
+	_boards()
+	_computers(dt)
+	_climate(dt)
+	_alarms()
+
+func _gen_start() -> void:
+	gen = Gen.CRANK; gen_t = 0.0; sound.emit("gen_crank", "gen"); changed.emit("plant")
+func _gen_cool() -> void:
+	gen = Gen.COOL; gen_t = 0.0; changed.emit("plant")
+func _gen_stop() -> void:
+	gen = Gen.OFF; gen_t = 0.0; sound.emit("gen_stop", "gen"); changed.emit("plant")
+
+func _boards() -> void:
+	var was := board.duplicate()
+	board.MAIN = mains and main_breaker
+	board.ESS = (gen == Gen.RUN or gen == Gen.COOL) if on_gen else (mains and main_breaker)
+	board.UPS = ups_on and (live("ups_in") or ups_kwh > 0.0)
+	for b in load_kw: load_kw[b] = 0.0
+	for c in CIRCUITS:
+		if live(c): load_kw[CIRCUITS[c][1]] += _draw(c)
+	if load_kw.UPS > 0.0 and live("ups_in"): load_kw.ESS += load_kw.UPS * 1.08
+	if not on_gen: load_kw.MAIN += load_kw.ESS
+	if was != board: changed.emit("power")
+
+func _draw(c: String) -> float:
+	var kw: float = CIRCUITS[c][2]
+	match c:
+		"glass_heat": return kw if knobs.glass_heat else 0.0
+		"ups_in": return 2.5 if ups_kwh < UPS_KWH - 0.01 else 0.2
+		"hvac_cab": return kw * clampf(absf(knobs.cab_temp - outside_temp) / 14.0, 0.15, 1.0)
+	return kw
+
+func _computers(dt: float) -> void:
+	for id in SERVERS:
+		var s: Dictionary = servers[id]; var was: int = s.state
+		if not server_switch[id] or not live(SERVERS[id][1]): s.state = Srv.OFF
+		elif s.state == Srv.OFF: s.state = Srv.BOOT; s.t = 0.0
+		elif s.state == Srv.BOOT:
+			s.t += dt
+			if s.t > SERVERS[id][2]: s.state = Srv.FAULT if faults.has(id) else Srv.RUN
+		elif s.state == Srv.RUN:
+			if faults.has(id): s.state = Srv.FAULT
+			elif rack_temp > 46.0: s.state = Srv.HOT        # protects itself
+		elif s.state == Srv.HOT and rack_temp < 34.0: s.state = Srv.BOOT; s.t = 0.0
+		if s.state != was:
+			sound.emit("fan_down" if s.state in [Srv.OFF, Srv.HOT] else "server_beep", id); changed.emit("server")
+
+func _climate(dt: float) -> void:
+	var heat := 0.0
+	for id in SERVERS:
+		if servers[id].state in [Srv.RUN, Srv.BOOT, Srv.FAULT]: heat += SERVERS[id][3]
+	var cool: bool = live("cooling") and not faults.has("cooling")
+	var goal := 21.0 if cool else outside_temp * 0.3 + 16.0 + heat * 14.5      # about six minutes from failure to shutdown
+	rack_temp += (goal - rack_temp) * minf(1.0, dt / (45.0 if cool else 260.0))
+	var cab_goal: float = knobs.cab_temp if live("hvac_cab") else lerpf(outside_temp, 24.0, 0.45)
+	cab_temp += (cab_goal - cab_temp) * minf(1.0, dt / 420.0)
+	var mist := clampf((damp - 0.72) * 3.2 + (12.0 - outside_temp) * 0.02, 0.0, 1.0)
+	if live("glass_heat") and knobs.glass_heat: mist = 0.0
+	fog_glass = move_toward(fog_glass, mist, dt / (70.0 if mist > fog_glass else 35.0))
+
+func _alarm(id: String, on: bool, text: String, level := "caution") -> void:
+	if on == alarms.has(id): return
+	if on: alarms[id] = {"text": text, "level": level, "t": _time, "ack": false}; silenced = false; sound.emit("alarm", id)
+	else: alarms.erase(id)
+	changed.emit("alarm")
+
+func _alarms() -> void:
+	_alarm("mains", not mains, "Mains power lost", "warning")
+	_alarm("gen_fail", gen == Gen.FAILED, "Generator did not start", "warning")
+	_alarm("gen_on", on_gen and board.ESS, "Running on generator", "info")
+	_alarm("battery", on_battery(), "Computers on battery")
+	_alarm("battery_low", on_battery() and ups_minutes() < 6.0, "Battery almost empty", "warning")
+	_alarm("fuel", fuel < TANK_L * 0.2, "Generator fuel low")
+	_alarm("rack_hot", rack_temp > 36.0, "Equipment room too hot", "warning")
+	_alarm("breaker", breakers.values().has("tripped"), "Breaker tripped")
+	_alarm("server", servers.values().any(func(s): return s.state in [Srv.FAULT, Srv.HOT]), "Server fault")
+	_alarm("radio", faults.has("radio_main") or not live("radio_main"), "Main radio failed", "warning")
+	_alarm("runway_lights", not (live("lights_n") and live("lights_s")), "Runway lights off", "warning")
+	_alarm("network", server_for("net") == "", "Network down", "warning")

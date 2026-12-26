@@ -99,9 +99,11 @@ class View extends Control:
 		var p := Game.player
 		var cursor: bool = p != null and p.get("cursor_mode") == true
 		var focus: bool = p != null and str(p.get("focused_panel_id") if p.get("focused_panel_id") != null else "") != ""
-		if Settings.get_v("game/tags") and not focus: _tags()
+		if not focus: _tags()
 		if not cursor and not focus: _crosshair(p)
-		_status(); _callers(); _subtitles(); _alerts(); _toasts(); _tip()
+		var helpers: bool = Settings.get_v("game/helpers")
+		if helpers: _status(); _callers(); _alerts()
+		_subtitles(); _toasts(); _tip()
 		if Settings.get_v("gfx/show_fps"): UiKit.text(self, Vector2(size.x - 90, size.y - 14), "%d fps" % Engine.get_frames_per_second(), 15, UiKit.DIM, false, true)
 
 	func _shadow_text(p: Vector2, s: String, sz: int, c: Color, bold := false, mono := false) -> void:
@@ -123,7 +125,8 @@ class View extends Control:
 		var now := Time.get_ticks_msec()
 		var space := cam.get_world_3d().direct_space_state
 		var used: Array[Rect2] = []
-		var list := Sim.aircraft.duplicate()
+		var list := Sim.aircraft.duplicate() if Settings.get_v("game/tags") else [Game.selected, Game.hovered].filter(func(a): return a != null)
+		if list.size() == 2 and list[0] == list[1]: list.pop_back()
 		list.sort_custom(func(a, b): return (a == Game.selected) or (b != Game.selected and a.pos.distance_squared_to(cam.global_position) < b.pos.distance_squared_to(cam.global_position)))
 		for ac: Aircraft in list:
 			var wp: Vector3 = ac.pos + Vector3(0, ac.perf().height + 3.0, 0)
@@ -223,7 +226,7 @@ class View extends Control:
 			UiKit.label(self, r, t, 19, Color("ffe9e5") if hot else UiKit.WARN, UiKit.CENTER, true); y += 44.0
 
 	func _toasts() -> void:
-		var y := 16.0 + minf(Sim.alerts.size(), 3) * 44.0
+		var y := 16.0 + (minf(Sim.alerts.size(), 3) * 44.0 if Settings.get_v("game/helpers") else 0.0)
 		for t in hud.toasts:
 			var a := clampf(t.t, 0.0, 1.0); var c: Color = {"good": UiKit.GOOD, "warn": UiKit.WARN, "bad": UiKit.ALERT}.get(t.kind, UiKit.ACCENT)
 			var w := UiKit.width(t.text, 16) + 40.0; var r := Rect2(size.x * 0.5 - w * 0.5, y, w, 32)

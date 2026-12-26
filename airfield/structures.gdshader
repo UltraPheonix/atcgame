@@ -1,0 +1,137 @@
+shader_type spatial;
+// Buildings and equipment. One material: COLOR = paint (sRGB) + night glow, UV2.x = surface pattern, UV2.y = its parameter.
+render_mode diffuse_burley;
+
+global uniform float g_night;
+global uniform float g_wetness;
+uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
+
+varying vec3 wp;
+varying vec3 wn;
+varying flat float pat;
+varying flat float par;
+varying flat vec4 inst;
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	pat = UV2.x; par = UV2.y;
+	inst = INSTANCE_CUSTOM; // zero for plain meshes; MultiMesh instances carry rgb = tint for painted parts
+}
+
+float cover(float x, float per, float w, float px) {
+	float d = abs(mod(x + per * 0.5, per) - per * 0.5);
+	float c = clamp(min(d + px * 0.5, w * 0.5) - max(d - px * 0.5, -w * 0.5), 0.0, px) / px;
+	return mix(c, w / per, smoothstep(per * 0.3, per * 0.9, px));
+}
+float hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+
+// What you see through a lit glass wall: floor, ceiling with light lines, columns, a back wall with shops, people.
+vec3 interior(vec3 p, vec3 dir, vec3 nrm, float fh, float px) {
+	vec3 t = normalize(cross(vec3(0.0, 1.0, 0.0), nrm));
+	vec3 r = vec3(dot(dir, t), dir.y, -dot(dir, nrm)); r.z = max(r.z, 0.02);
+	vec3 o = vec3(dot(p, t), p.y - 4.2, 0.0);
+	float floor_y = floor(o.y / fh) * fh; float cell = floor(o.y / fh);
+	float DEP = 17.0;
+	float ty = r.y > 0.0 ? (floor_y + fh - 0.35 - o.y) / r.y : (floor_y - o.y) / min(r.y, -0.001);
+	float tz = DEP / r.z;
+	float d = max(min(ty, tz), 0.0);
+	vec3 h = o + r * d;
+	vec3 c;
+	if (ty < tz) {
+		if (r.y > 0.0) c = vec3(0.62, 0.58, 0.52) + 1.9 * smoothstep(0.42, 0.47, abs(fract(h.x / 4.5) - 0.5)) + 0.9 * smoothstep(0.40, 0.46, abs(fract(h.z / 5.0) - 0.5));
+		else c = vec3(0.30, 0.27, 0.235) * (0.75 + 0.5 * hash(floor(vec2(h.x, h.z) / 0.9)));
+	} else {
+		vec2 sh = floor(vec2(h.x / 7.0, cell));
+		float k = hash(sh + 3.0);
+		c = mix(vec3(0.60, 0.50, 0.38), vec3(0.42, 0.50, 0.56), step(0.55, k)) * (0.6 + 0.8 * hash(sh + 11.0));
+		float sign_band = step(0.62, fract((h.y - floor_y) / fh)) * step(fract((h.y - floor_y) / fh), 0.76) * step(0.4, k);
+		c += sign_band * vec3(1.2, 1.0, 0.75) * step(0.12, abs(fract(h.x / 7.0) - 0.5));
+	}
+	// columns and people stand between the glass and the back wall
+	float tc = 6.0 / r.z;
+	if (tc < d) { float x = o.x + r.x * tc; if (abs(fract(x / 9.0) - 0.5) > 0.465) { c = vec3(0.62, 0.60, 0.57); d = tc; } }
+	if (px < 0.22) for (int i = 0; i < 2; i++) {
+		float tp = (2.4 + 3.1 * float(i)) / r.z;
+		if (tp < d) {
+			vec2 q = vec2(o.x + r.x * tp, o.y + r.y * tp - floor_y);
+			float id = floor(q.x / 0.75); float u = fract(q.x / 0.75) - 0.5;
+			if (hash(vec2(id, cell + float(i) * 7.0)) > 0.82 && q.y > 0.0 && q.y < 1.72 && abs(u) < (q.y > 1.45 ? 0.13 : 0.27))
+				c = mix(vec3(0.07, 0.075, 0.09), vec3(0.24, 0.13, 0.10), hash(vec2(id, 5.0)));
+		}
+	}
+	return c * exp(-d * 0.018);
+}
+
+void fragment() {
+	vec3 base = pow(COLOR.rgb, vec3(2.2));
+	float glow = COLOR.a;
+	if (inst.r + inst.g + inst.b > 0.01 && int(pat + 0.5) == 6) base *= pow(inst.rgb, vec3(2.2));
+	vec2 px = max(fwidth(UV), vec2(1e-4));
+	vec4 nz = texture(noise, wp.xz / 31.0 + wp.y * 0.013);
+	vec4 streak = texture(noise, vec2((wp.x + wp.z) / 9.0, wp.y / 70.0));
+	float rough = 0.8, metal = 0.0, spec = 0.4; vec3 emis = vec3(0.0); vec3 col = base; vec3 nw = normalize(wn);
+	if (!FRONT_FACING) nw = -nw;
+	float up = clamp(nw.y, 0.0, 1.0);
+	int k = int(pat + 0.5);
+	if (k == 1) { // standing seam roof
+		float s = cover(UV.x, 0.6, 0.05, px.x), sh = cover(UV.x + 0.05, 0.6, 0.06, px.x);
+		float sheet = hash(vec2(floor(UV.x / 0.6), 1.0)) - 0.5;
+		float lap = cover(UV.y, 9.0, 0.06, px.y);
+		col = base * (1.0 + 0.10 * s - 0.20 * sh - 0.12 * lap + sheet * 0.05 * (1.0 - smoothstep(0.3, 1.2, px.x)) + (nz.r - 0.5) * 0.22 - 0.14 * smoothstep(0.45, 0.9, nz.g));
+		rough = 0.46 + 0.2 * nz.b; spec = 0.5;
+	} else if (k == 2) { // ribbed cladding
+		float w = 0.33, a = fract(UV.x / w), f = 1.0 - smoothstep(0.08, 0.30, px.x);
+		col = base * (1.0 + (nz.r - 0.5) * 0.14 - 0.10 * smoothstep(0.5, 0.8, streak.r) - f * 0.22 * smoothstep(0.30, 0.0, abs(a - 0.12)));
+		col *= 1.0 - 0.35 * cover(UV.y, 6.0, 0.05, px.y);
+		rough = 0.55;
+	} else if (k == 3) { // curtain wall with a lit interior
+		vec3 dir = normalize(wp - CAMERA_POSITION_WORLD);
+		vec3 in_c = interior(wp, dir, nw, max(par, 2.5), px.x);
+		float m = max(cover(UV.x, 1.5, 0.07, px.x), cover(wp.y - 4.2, max(par, 2.5) * 0.5, 0.09, max(fwidth(wp.y), 1e-4)));
+		float slab = cover(wp.y - 4.2, max(par, 2.5), 0.55, max(fwidth(wp.y), 1e-4));
+		m = max(m, slab);
+		float tint = 0.9 + 0.2 * hash(floor(vec2(UV.x / 1.5, (wp.y - 4.2) / (max(par, 2.5) * 0.5))));
+		col = mix(in_c * 0.16 * base * 2.0, base * 0.55, m * 0.85);
+		emis = in_c * vec3(1.0, 0.74, 0.46) * (1.0 - m) * glow * (g_night * 0.62 + 0.030);
+		rough = mix(0.035 + 0.01 * tint, 0.5, m); spec = mix(1.0, 0.5, m); metal = mix(0.42 * tint, 0.0, m);
+	} else if (k == 4) { // precast panels
+		float j = max(cover(UV.x, 3.0, 0.03, px.x), cover(UV.y, 3.0, 0.03, px.y));
+		col = base * (1.0 + (hash(floor(UV / 3.0)) - 0.5) * 0.07 + (nz.r - 0.5) * 0.18 - 0.16 * smoothstep(0.55, 0.85, streak.r)) * (1.0 - 0.4 * j);
+	} else if (k == 5) { // luminous
+		col = base * 0.8; emis = base * mix(0.12, 1.0, g_night) * max(glow, 0.2) * 2.4; rough = 0.4;
+	} else if (k == 6) { // paint
+		col = base * (1.0 + (nz.r - 0.5) * 0.10); rough = 0.38; spec = 0.5;
+	} else if (k == 7) { // punched windows: random rooms lit at night
+		vec2 cell = floor(UV / vec2(1.8, max(par, 2.8))); vec2 q = fract(UV / vec2(1.8, max(par, 2.8)));
+		float win = smoothstep(0.10, 0.10 + px.x, q.x) * smoothstep(0.90, 0.90 - px.x, q.x) * smoothstep(0.25, 0.25 + px.y, q.y) * smoothstep(0.80, 0.80 - px.y, q.y);
+		win = mix(win, 0.42, smoothstep(0.6, 1.6, max(px.x, px.y)));
+		float lit = step(0.52, hash(cell + 17.0));
+		col = mix(base * (1.0 + (nz.r - 0.5) * 0.12), vec3(0.03, 0.04, 0.05), win);
+		emis = win * lit * vec3(1.0, 0.80, 0.52) * g_night * (0.35 + 0.5 * hash(cell)); rough = mix(0.8, 0.06, win); metal = win * 0.35; spec = mix(0.4, 0.9, win);
+	} else if (k == 8) { // flat roof membrane
+		float j = max(cover(wp.x, 6.0, 0.10, max(fwidth(wp.x), 1e-4)), cover(wp.z, 12.0, 0.10, max(fwidth(wp.z), 1e-4)));
+		col = base * (1.0 + (nz.r - 0.5) * 0.35 - 0.22 * smoothstep(0.45, 0.85, nz.g)) * (1.0 - 0.18 * j); rough = 0.9;
+	} else if (k == 9) { // skylight
+		float m = max(cover(UV.x, 1.75, 0.10, px.x), cover(UV.y, 1.5, 0.08, px.y));
+		col = mix(vec3(0.035, 0.05, 0.06), base, m); rough = mix(0.04, 0.5, m); metal = mix(0.5, 0.0, m); spec = 0.9;
+		emis = (1.0 - m) * vec3(1.0, 0.68, 0.36) * (0.16 + 0.26 * nz.r) * g_night * glow;
+	} else if (k == 10) { // louvres
+		float a = cover(UV.y, 0.25, 0.10, px.y); col = base * (1.0 - 0.6 * a); rough = 0.6;
+	} else if (k == 11) { // sectional doors
+		float j = max(cover(UV.y, 0.6, 0.03, px.y), cover(UV.x, max(par, 1.0), 0.12, px.x));
+		col = base * (1.0 - 0.45 * j) * (1.0 + (nz.r - 0.5) * 0.12 - 0.12 * smoothstep(0.5, 0.8, streak.r)); rough = 0.5;
+	} else if (k == 12) { // solar panels
+		float j = max(cover(UV.x, 1.0, 0.05, px.x), cover(UV.y, 1.7, 0.05, px.y));
+		col = mix(vec3(0.010, 0.016, 0.040), vec3(0.35), j); rough = 0.10; spec = 0.8;
+	} else if (k == 13) { rough = 0.22; metal = 0.9; }
+	else { col = base * (1.0 + (nz.r - 0.5) * 0.16); emis = base * glow * g_night; }
+	emis += col * inst.a * g_night * vec3(1.0, 0.72, 0.42);
+	float wet = g_wetness * up;
+	col *= mix(1.0, 0.62, wet * (k == 3 || k == 9 ? 0.0 : 1.0));
+	rough = mix(rough, min(rough, 0.18 + 0.2 * nz.b), wet);
+	ALBEDO = col; ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec; EMISSION = emis;
+}

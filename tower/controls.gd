@@ -1,0 +1,28 @@
+class_name Controls
+extends RefCounted
+## Every key the player uses, in one place. install() adds them to the InputMap (the project file has none), label() names them for the ui.
+
+const ACTIONS := {
+	"walk_forward": ["Walk forward", [KEY_W, KEY_UP]], "walk_back": ["Walk back", [KEY_S, KEY_DOWN]], "walk_left": ["Step left", [KEY_A, KEY_LEFT]], "walk_right": ["Step right", [KEY_D, KEY_RIGHT]],
+	"walk_fast": ["Walk faster", [KEY_SHIFT]], "use": ["Use / look closer", [KEY_E]], "leave": ["Step back from a screen", [KEY_ESCAPE]],
+	"cursor": ["Free the mouse pointer (tap or hold)", [KEY_TAB]], "binoculars": ["Binoculars", [KEY_B]], "bino_readout": ["Binoculars: heading and distance", [KEY_R]], "put_down": ["Put things down", [KEY_Q]],
+	"goto_del": ["Go to Delivery", [KEY_1]], "goto_gnd": ["Go to Ground", [KEY_2]], "goto_twr": ["Go to Tower", [KEY_3]], "goto_app": ["Go to Approach", [KEY_4]],
+}
+const MOUSE := {"Select an aircraft, press a button": "Left button", "Binoculars (hold)": "Right button", "Zoom / scroll": "Wheel", "Free the mouse pointer": "Middle button"}
+const GOTO := {"goto_del": &"DEL", "goto_gnd": &"GND", "goto_twr": &"TWR", "goto_app": &"APP"}
+
+static func install() -> void:
+	for a in ACTIONS:
+		if InputMap.has_action(a): continue
+		InputMap.add_action(a, 0.2)
+		for k in ACTIONS[a][1]:
+			var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
+
+## Name of the first key of an action as printed on the player's keyboard, for example "E".
+static func label(action: String) -> String:
+	if not ACTIONS.has(action): return "?"
+	var k: int = ACTIONS[action][1][0]
+	if DisplayServer.get_name() != "headless":
+		var l := DisplayServer.keyboard_get_label_from_physical(k as Key)
+		if l != KEY_NONE: k = l
+	return OS.get_keycode_string(k as Key)

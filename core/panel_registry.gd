@@ -17,6 +17,11 @@ const P := {
 	"voice_gnd": {"script": "res://panels/voice.gd", "res": Vector2i(720, 900), "size": Vector2(0.26, 0.325), "ctx": {"position": &"GND"}, "title": "Voice panel"},
 	"voice_twr": {"script": "res://panels/voice.gd", "res": Vector2i(720, 900), "size": Vector2(0.26, 0.325), "ctx": {"position": &"TWR"}, "title": "Voice panel"},
 	"voice_app": {"script": "res://panels/voice.gd", "res": Vector2i(720, 900), "size": Vector2(0.26, 0.325), "ctx": {"position": &"APP"}, "title": "Voice panel"},
+	# command touchscreens: where the player builds and sends every instruction. One per desk. There is no handheld version: away from the desk you have to run back.
+	"command_del": {"script": "res://panels/command.gd", "res": Vector2i(1000, 1300), "size": Vector2(0.36, 0.468), "ctx": {"position": &"DEL"}, "title": "Command screen"},
+	"command_gnd": {"script": "res://panels/command.gd", "res": Vector2i(1000, 1300), "size": Vector2(0.36, 0.468), "ctx": {"position": &"GND"}, "title": "Command screen"},
+	"command_twr": {"script": "res://panels/command.gd", "res": Vector2i(1000, 1300), "size": Vector2(0.36, 0.468), "ctx": {"position": &"TWR"}, "title": "Command screen"},
+	"command_app": {"script": "res://panels/command.gd", "res": Vector2i(1000, 1300), "size": Vector2(0.36, 0.468), "ctx": {"position": &"APP"}, "title": "Command screen"},
 	# shared equipment
 	"weather": {"script": "res://panels/weather.gd", "res": Vector2i(1024, 768), "size": Vector2(0.44, 0.33), "ctx": {}, "title": "Weather"},
 	"weather_app": {"script": "res://panels/weather.gd", "res": Vector2i(1024, 768), "size": Vector2(0.44, 0.33), "ctx": {}, "title": "Weather"},

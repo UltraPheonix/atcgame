@@ -1,0 +1,364 @@
+extends Node3D
+## The control tower: building, cab, radar room, every PanelScreen and everything the player can touch.
+## Geometry, light bake and positions come from tools/make_tower.py (assets/tower/tower.glb, tower/layout.gd).
+##
+##   panels: id -> PanelScreen            seat_transform(pos, seated := false), spawn_transform(): global eye points
+##   zone_of(p: Vector3) -> StringName    "cab" | "radar" | "outside" for a global position
+##   set_room_light(level 0..1 or -1 auto), set_lamps("auto"|"off"|"warm"|"red"), set_blind(face 0..7, amount 0..1), open_door(bool)
+
+const GLASS_LAYER := 32                     ## physics layer 6: windows and railings (the player collides, sight rays pass)
+const LAMP_MODES := ["auto", "off", "warm", "red"]
+const ROOM_NAMES := {-1.0: "automatic", 0.0: "off", 0.25: "low", 1.0: "full"}
+
+var panels := {}
+var chairs := {}                            ## position -> TowerChair
+var parts := {}                             ## movable meshes: door, gun, bino, handset...
+var mats: TowerMaterials
+var night := 0.0
+var lamp_mode := "auto"
+var room_level := {"cab": -1.0, "radar": -1.0}
+var door_open := false
+var blinds: Array[Dictionary] = []
+var light_gun: Node3D                       ## hangs from its reel; the player borrows it
+var binoculars: Node3D
+var gun_reel := Vector3.ZERO                ## global position of the cable outlet
+
+var _light_t := 0.0
+var _light_key := ""
+var _probes: Array[ReflectionProbe] = []
+var _glow: Array = []                       ## [OmniLight3D, radar room?]
+var _clock: Array[Label3D] = []
+var _hands: Array[Node3D] = []
+var _door: Node3D
+var _door_body: AnimatableBody3D
+var _door_a := 0.0
+var _door_idle := 0.0
+var _flash := 0.0
+var _spin := 0.0
+var _beams: Array[MeshInstance3D] = []
+var _obst: Array[Node3D] = []
+var _obst_t := 0.0
+var _cable: MeshInstance3D
+var _rain: Array[MeshInstance3D] = []
+var _wet := 0.0                              ## how wet the windows still are
+var _floor_v := PackedVector3Array()
+var _floor_c := PackedColorArray()
+
+func _ready() -> void:
+	name = "Tower"; position = Airport.TOWER_POS
+	mats = TowerMaterials.new()
+	if Game.world == null: _fallback_world()
+	_load_model(); _make_rain(); _make_panels(); _make_colliders(); _make_things(); _make_lights()
+	_update_light(true)
+	Bus.thunder.connect(func(_p): _flash = 1.0)
+	Bus.settings_changed.connect(_quality); _quality()
+
+static func xf(a: Array) -> Transform3D:
+	return TowerLayout.xf(a)
+
+# ------------------------------------------------------------------ public
+func seat_transform(pos: StringName, seated := false) -> Transform3D:
+	var s: Dictionary = TowerLayout.SEATS.get(String(pos), TowerLayout.SEATS["TWR"])
+	return global_transform * xf(s["sit" if seated else "stand"])
+
+## Where a shift begins: at the top of the stairs, looking across the cab at the runways.
+func spawn_transform() -> Transform3D:
+	var e := Vector3(1.7, Airport.CAB_FLOOR_Y + 1.68, 1.6)
+	return global_transform * Transform3D(Basis.looking_at(Vector3(-0.16, -0.10, -1.0)), e)
+
+func zone_of(p: Vector3) -> StringName:
+	var l := to_local(p); var d := 0.0
+	for i in 8: d = maxf(d, l.x * sin(i * PI / 4.0) - l.z * cos(i * PI / 4.0))
+	if l.y < Airport.CAB_FLOOR_Y - 0.9 and d < 7.2: return &"radar"
+	return &"cab" if d < 7.32 else &"outside"
+
+func set_room_light(v: float, room := "cab") -> void:
+	room_level[room] = v; _update_light(true)
+
+func set_lamps(m: String) -> void:
+	lamp_mode = m; _update_light(true)
+
+func set_blind(i: int, amount: float) -> void:
+	var b := blinds[i]; b.goal = clampf(amount, 0.0, 1.0); set_process(true)
+
+func open_door(o: bool) -> void:
+	if o == door_open: return
+	door_open = o; _door_idle = 0.0
+	sound("door_open" if o else "door_close", _door.global_position + Vector3(0, 1, 0))
+
+func sound(n: String, at: Vector3, vol := 0.0) -> void:
+	if Audio.has_method("play_at"): Audio.play_at(n, at, vol)
+
+## How much of each baked light reaches a point (for movable objects), read from the nearest bit of carpet.
+func light_at(local: Vector3) -> Vector3:
+	var best := INF; var c := Color(0.3, 0.3, 0.2)
+	for i in _floor_v.size():
+		var d := _floor_v[i].distance_squared_to(Vector3(local.x, Airport.CAB_FLOOR_Y if local.y > Airport.CAB_FLOOR_Y - 0.5 else Airport.RADAR_FLOOR_Y, local.z))
+		if d < best and _floor_c[i].r + _floor_c[i].g > 0.02: best = d; c = _floor_c[i]
+	return Vector3(c.r * c.r, c.g * c.g, c.b * c.b) * 1.5
+
+# ------------------------------------------------------------------ building
+func _load_model() -> void:
+	var root: Node = load("res://assets/tower/tower.glb").instantiate()
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var bits: PackedStringArray = String(mi.name).split("__"); if bits.size() < 2: continue
+		var grp := bits[0]; var mat := bits[1]
+		mi.owner = null; mi.get_parent().remove_child(mi); mi.transform = Transform3D.IDENTITY
+		if grp == "glass": _glass(mi, mat); continue
+		var outside := grp == "ext" or grp in ["dyn_radar", "dyn_beacon", "dyn_anemo", "dyn_vane"]
+		mi.material_override = mats.get_mat(mat, outside)
+		if mat in ["clear_glass", "water", "print", "print_gloss", "print_glow", "downlight", "lamp_glow"] or mat.begins_with("led_"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if grp.begins_with("dyn_"):
+			var k := grp.substr(4)
+			if not parts.has(k): parts[k] = Node3D.new(); parts[k].name = k
+			parts[k].add_child(mi)
+		else:
+			if grp != "ext":
+				mi.visibility_range_end = 900.0 if grp == "cab" else 250.0
+				mi.layers = 2 # interiors: no cloud-shadow decals (layer 1) in here
+			if mat == "carpet":
+				for s in mi.mesh.get_surface_count():
+					var a: Array = mi.mesh.surface_get_arrays(s); if a[Mesh.ARRAY_COLOR] != null: _floor_v.append_array(a[Mesh.ARRAY_VERTEX]); _floor_c.append_array(a[Mesh.ARRAY_COLOR])
+			add_child(mi)
+	root.queue_free()
+
+func _glass(mi: MeshInstance3D, kind: String) -> void:
+	var m := ShaderMaterial.new(); m.shader = preload("res://tower/glass.gdshader")
+	mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4
+	mi.sorting_offset = -5.0 if kind.begins_with("glass_out") else 0.0
+	m.set_shader_parameter("glint", 6.0 if kind.begins_with("glass_out") else 0.0); mats.glass.append(m); add_child(mi)
+
+## Rain on the cab windows: drops that bend the view (world/rain_glass.gdshader). Without that shader the glass draws its own simple drops.
+func _make_rain() -> void:
+	if not ResourceLoader.exists("res://world/rain_glass.gdshader"): return
+	var sh: Shader = load("res://world/rain_glass.gdshader"); var t := tan(PI / 8.0); var y0 := 0.75; var y1 := 3.85; var d0 := 7.28 + 0.02; var d1 := d0 + (y1 - y0) * tan(deg_to_rad(15.0)); var wide := d1 * t * 2.0
+	for i in 8:
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var parts_x := [[-1.0, 1.0, y0]] if i != 4 else [[-1.0, -0.575, y0], [0.575, 1.0, y0], [-0.575, 0.575, 2.18]]
+		for q in parts_x:
+			var c := []
+			for k in [[q[2], 0], [q[2], 1], [y1, 1], [y1, 0]]:
+				var dd := lerpf(d0, d1, (k[0] - y0) / (y1 - y0)); var x: float = q[k[1]]; if absf(x) == 1.0: x *= dd * t
+				c.append([Vector3(x, Airport.CAB_FLOOR_Y + k[0], -dd), Vector2(x / wide + 0.5, (y1 - k[0]) / (y1 - y0))])
+			for k in [0, 1, 2, 0, 2, 3]: st.set_normal(Vector3.BACK); st.set_uv(c[k][1]); st.add_vertex(c[k][0])
+		var m := ShaderMaterial.new(); m.shader = sh; m.render_priority = 2; m.set_shader_parameter("size_m", Vector2(wide, (y1 - y0) / cos(deg_to_rad(15.0)))); m.set_shader_parameter("seed", float(i) * 1.7)
+		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4; mi.basis = Basis(Vector3.UP, -i * PI / 4.0); mi.visible = false; add_child(mi); _rain.append(mi)
+
+func _make_panels() -> void:
+	for id in TowerLayout.PANELS:
+		var p := PanelScreen.new().setup(id); add_child(p); p.transform = xf(TowerLayout.PANELS[id]); panels[id] = p
+		# the bezel is a separate target: clicking it brings the panel close
+		var f := StaticBody3D.new(); f.collision_layer = 8; f.collision_mask = 0; f.set_meta("panel_frame", p); p.add_child(f)
+		var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(p.size_m.x + 0.05, p.size_m.y + 0.05, 0.006); cs.shape = b; cs.position.z = -0.005; f.add_child(cs)
+
+func _make_colliders() -> void:
+	var solid := StaticBody3D.new(); solid.name = "Solid"; solid.collision_layer = 1; solid.collision_mask = 0; add_child(solid)
+	var glass := StaticBody3D.new(); glass.name = "Glass"; glass.collision_layer = GLASS_LAYER; glass.collision_mask = 0; glass.set_meta("glass", true); add_child(glass)
+	for b in TowerLayout.BOXES:
+		var cs := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = Vector3(b[1][0], b[1][1], b[1][2]); cs.shape = s; cs.transform = xf(b[2])
+		(glass if b[0] == "glass" else solid).add_child(cs)
+
+func _spot(n: String) -> Transform3D:
+	return xf(TowerLayout.SPOTS[n][0])
+
+func _thing(prompt: String, t: Transform3D, size: Vector3, cb: Callable, offset := Vector3.ZERO, parent: Node = null) -> Interactable:
+	var i := Interactable.new(prompt); var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = size; cs.shape = b; cs.position = offset
+	i.add_child(cs); i.transform = t; (parent if parent else self).add_child(i); i.used.connect(cb); return i
+
+func _lit(n: Node, level: Vector3) -> void:
+	for mi in n.find_children("*", "MeshInstance3D", true, false): mi.set_instance_shader_parameter("level", level)
+
+func _make_things() -> void:
+	# chairs
+	for c in TowerLayout.CHAIRS:
+		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); chairs[StringName(c[0])] = ch
+		_lit(ch, light_at(ch.position))
+	parts.chair.queue_free(); parts.erase("chair")
+	# door to the catwalk
+	var d := _spot("door"); _door = Node3D.new(); _door.transform = d; add_child(_door); _door.add_child(parts.door); _lit(parts.door, Vector3(0.35, 0.10, 0.03))
+	_door_body = AnimatableBody3D.new(); _door_body.collision_layer = 1; _door_body.collision_mask = 0; _door_body.sync_to_physics = false; parts.door.add_child(_door_body)
+	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(0.99, 2.08, 0.06); cs.shape = bx; cs.position = Vector3(-0.495, 1.04, 0); _door_body.add_child(cs)
+	var di := _thing("Open the catwalk door", Transform3D.IDENTITY, Vector3(1.0, 2.08, 0.16), func(_p): open_door(not door_open), Vector3(-0.5, 1.04, 0), parts.door); di.set_meta("door", true)
+	# coffee
+	_thing("Pour a coffee", _spot("coffee"), Vector3(0.30, 0.40, 0.30), func(p): if p.has_method("drink_coffee"): p.drink_coffee())
+	# signal lamp on its reel
+	light_gun = parts.gun; add_child(light_gun); var gt := _spot("light_gun"); light_gun.transform = Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, -0.25), gt.origin - Vector3(0, 0.15, 0)); light_gun.set_meta("home", light_gun.transform)
+	_lit(light_gun, Vector3(0.45, 0.30, 0.08)); gun_reel = to_global(_spot("gun_reel").origin)
+	_thing("Take the signal lamp", light_gun.transform, Vector3(0.24, 0.32, 0.42), func(p): if p.has_method("take_light_gun"): p.take_light_gun()).set_meta("gun", true)
+	_cable = MeshInstance3D.new(); _cable.mesh = ImmediateMesh.new(); _cable.material_override = mats.get_mat("rubber", false); add_child(_cable); draw_gun_cable()
+	# binoculars
+	binoculars = parts.bino; add_child(binoculars); binoculars.transform = _spot("binoculars") * Transform3D(Basis(Vector3.RIGHT, 0.0), Vector3(0, 0.034, 0)); _lit(binoculars, Vector3(0.55, 0.15, 0.15))
+	_thing("Use the binoculars", binoculars.transform, Vector3(0.24, 0.14, 0.26), func(p): if p.has_method("set_binoculars"): p.set_binoculars(true))
+	# crash phone
+	var hs: Node3D = parts.handset; add_child(hs); hs.transform = _spot("handset"); hs.set_meta("home", hs.transform); _lit(hs, Vector3(0.5, 0.2, 0.25))
+	_thing("Crash phone: alert Rescue and Fire", _spot("crash_phone"), Vector3(0.21, 0.24, 0.12), func(p): if p.has_method("crash_phone"): p.crash_phone())
+	# light switches and desk lamps
+	_thing("Room lights", _spot("dimmer"), Vector3(0.14, 0.14, 0.08), func(_p): _next_room("cab"))
+	_thing("Room lights", _spot("dimmer_radar"), Vector3(0.14, 0.14, 0.08), func(_p): _next_room("radar"))
+	for p in TowerLayout.LAMPS: _thing("Desk lamps", Transform3D(Basis(), Vector3(p[0], p[1] - 0.02, p[2])), Vector3(0.12, 0.10, 0.16), func(_p): _next_lamp())
+	# roller shades with a bead chain at the right of each window
+	var bm := ShaderMaterial.new(); bm.shader = preload("res://tower/blind.gdshader")
+	for i in 8:
+		var h := i * 45.0; var f := Basis(Vector3.UP, -deg_to_rad(h)); var lean := deg_to_rad(15.0); var n := Node3D.new(); n.transform = Transform3D(f * Basis(Vector3.RIGHT, lean), f * Vector3(0, Airport.CAB_FLOOR_Y + 3.66, -7.86)); add_child(n)
+		var film := MeshInstance3D.new(); var q := PlaneMesh.new(); q.orientation = PlaneMesh.FACE_Z; q.size = Vector2(5.70 if i != 4 else 2.2, 1.0); film.mesh = q; film.material_override = bm; film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(film)
+		if i == 4: film.position.x = -1.75
+		var bar := MeshInstance3D.new(); var cy := BoxMesh.new(); cy.size = Vector3(q.size.x + 0.02, 0.03, 0.016); bar.mesh = cy; bar.material_override = mats.get_mat("alu", false); bar.position.x = film.position.x; n.add_child(bar); _lit(n, Vector3(0.5, 0.2, 0.05))
+		var chain := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.0035; cm.bottom_radius = 0.0035; cm.height = 1.5; cm.radial_segments = 6; cm.rings = 1; chain.mesh = cm; chain.material_override = mats.get_mat("plastic_white", false); add_child(chain)
+		var ct := Transform3D(f, f * Vector3(2.90, Airport.CAB_FLOOR_Y + 2.72, -7.50)); chain.transform = ct * Transform3D(Basis(Vector3.RIGHT, 0.0), Vector3.ZERO); _lit(chain, Vector3(0.5, 0.2, 0.05))
+		var b := {"film": film, "bar": bar, "now": -1.0, "goal": 0.0, "mat": bm}; blinds.append(b)
+		_thing("Sun shade", ct, Vector3(0.16, 1.5, 0.16), func(_p): _next_blind(i))
+	# working clocks
+	var cb := _spot("clock_bar")
+	for k in 2:
+		var x := -0.24 + 0.48 * k
+		for w in 2:
+			var lb := Label3D.new(); lb.font = load("res://assets/fonts/B612Mono-Bold.ttf") if w == 0 else load("res://assets/fonts/B612-Regular.ttf"); lb.font_size = 96 if w == 0 else 48; lb.pixel_size = 0.00092 if w == 0 else 0.0007; lb.outline_size = 0; lb.shaded = false; lb.double_sided = false
+			lb.modulate = Color(1.7, 0.42, 0.20) if w == 0 else Color(0.55, 0.58, 0.60); lb.text = "00:00:00" if w == 0 else ["UTC", "LOCAL"][k]; add_child(lb); lb.transform = cb * Transform3D(Basis(), Vector3(x, -0.012 if w == 0 else 0.078, 0.0015)); lb.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			if w == 0: _clock.append(lb)
+	for k in 3:
+		var hnd := Node3D.new(); hnd.transform = _spot("wall_clock"); add_child(hnd); var m := MeshInstance3D.new(); var bxm := BoxMesh.new(); bxm.size = Vector3([0.009, 0.006, 0.002][k], [0.085, 0.125, 0.14][k], 0.0015); m.mesh = bxm; m.material_override = mats.get_mat("red" if k == 2 else "rubber", false); m.position = Vector3(0, bxm.size.y * 0.42, 0.003 * k); hnd.add_child(m); _lit(hnd, Vector3(0.05, 0.25, 0.05)); _hands.append(hnd)
+	# on the roof
+	for n in [["radar", "radar_bar"], ["beacon", "beacon"], ["anemo", "anemometer"], ["vane", "vane"]]:
+		add_child(parts[n[0]]); parts[n[0]].transform = _spot(n[1])
+	parts.mug.visible = false; add_child(parts.mug)
+
+func _next_room(room: String) -> void:
+	var o := [-1.0, 0.0, 0.25, 1.0]; var v: float = o[(o.find(room_level[room]) + 1) % 4]; set_room_light(v, room); sound("switch", to_global(_spot("dimmer").origin)); Bus.toast.emit("Room lights: " + ROOM_NAMES[v], "info")
+
+func _next_lamp() -> void:
+	set_lamps(LAMP_MODES[(LAMP_MODES.find(lamp_mode) + 1) % 4]); sound("switch", to_global(Vector3(0, 51, -6))); Bus.toast.emit("Desk lamps: " + {"auto": "automatic", "off": "off", "warm": "warm white", "red": "red"}[lamp_mode], "info")
+
+func _next_blind(i: int) -> void:
+	var g: float = blinds[i].goal; set_blind(i, 0.32 if g < 0.1 else (0.62 if g < 0.5 else 0.0)); sound("switch", to_global(blinds[i].film.position))
+
+# ------------------------------------------------------------------ light
+func _make_lights() -> void:
+	for r in [[Vector3(0, 51.93, 0), Vector3(16.6, 3.9, 16.6)], [Vector3(0, 47.05, -1.5), Vector3(14.6, 3.08, 11.2)]]:
+		var p := ReflectionProbe.new(); p.position = r[0]; p.size = r[1]; p.box_projection = true; p.interior = false; p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; p.enable_shadows = false; p.update_mode = ReflectionProbe.UPDATE_ONCE
+		p.max_distance = 400.0; p.cull_mask = 0xFFFFF & ~4; p.blend_distance = 0.25; p.origin_offset = Vector3(0, 0.3, 0.5); add_child(p); _probes.append(p)
+	# screens throw a little light on whoever sits at them
+	for s in [["asde_gnd", 0.8], ["command_twr", 1.0], ["delivery", 0.7], ["emergency", 0.35], ["radar_app", 1.5]]:
+		var o := OmniLight3D.new(); o.light_color = Color(0.55, 0.80, 0.92); o.omni_range = 2.4; o.omni_attenuation = 1.6; o.light_specular = 0.15; o.shadow_enabled = false; o.light_cull_mask = 3
+		var t := xf(TowerLayout.PANELS[s[0]]); o.position = t.origin + t.basis.z * 0.42; o.set_meta("k", s[1]); o.set_meta("radar", s[0] == "radar_app"); add_child(o); _glow.append(o)
+	# rotating beacon beams, seen only at night
+	for k in 2:
+		var m := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 9.0; c.bottom_radius = 0.18; c.height = 260.0; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 20; c.rings = 6; m.mesh = c
+		var bm := ShaderMaterial.new(); bm.shader = preload("res://tower/beam.gdshader"); bm.set_shader_parameter("color", Color(1, 0.98, 0.92) if k == 0 else Color(0.25, 1.0, 0.5)); m.material_override = bm; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.transform = Transform3D(Basis(Vector3.UP, PI * k) * Basis(Vector3.RIGHT, -PI / 2.0 + 0.03), Vector3.ZERO); m.position = m.transform.basis.y * 130.3 + Vector3(0, 0.38, 0); parts.beacon.add_child(m); _beams.append(m)
+	for i in 4: # halo sprites on the obstruction lights
+		var s := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(1.5, 1.5); s.mesh = q; var gm := ShaderMaterial.new(); gm.shader = preload("res://tower/halo.gdshader"); gm.set_shader_parameter("color", Color(1.0, 0.10, 0.05)); s.material_override = gm; s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; s.position = _spot("obstruction%d" % i).origin; add_child(s); _obst.append(s)
+
+func _quality() -> void:
+	var q := Settings.quality()
+	for p in _probes: p.visible = true; p.intensity = 1.0
+	for o in _glow: o.set_meta("on", q >= 1)
+
+## Mixes the three baked light layers for the time of day, the weather and the switches.
+func _update_light(force := false) -> void:
+	var hour: float = Sim.hour; var cover := 0.3; var vis := 10.0
+	if Sim.wx: cover = Sim.wx.cover; vis = Sim.wx.vis_sm
+	var n := _night_from_hour(hour)
+	if Game.world and Game.world.get("night") != null: n = Game.world.night
+	night = n
+	var day := 1.0 - n
+	var dusk := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0)
+	var sky := Color(0.62, 0.74, 0.92).lerp(Color(0.74, 0.77, 0.80), cover * 0.85)
+	sky = sky.lerp(Color(0.95, 0.62, 0.46), dusk * (1.0 - cover * 0.7) * 0.65)
+	var e := lerpf(1.0, 0.62, cover) * pow(day, 1.6) * lerpf(0.8, 1.0, clampf(vis / 6.0, 0.0, 1.0))
+	var sky_l := Vector3(sky.r, sky.g, sky.b) * e * 1.15 + Vector3(0.010, 0.014, 0.024)
+	var rc: float = room_level.cab; var rr: float = room_level.radar
+	if rc < 0.0: rc = lerpf(0.10, 0.045, n) + 0.10 * dusk + 0.12 * cover * day
+	if rr < 0.0: rr = 0.34
+	var lamp := Vector3(1.0, 0.70, 0.42); var lv := smoothstep(0.35, 0.8, n) * 0.55 + 0.03
+	match lamp_mode:
+		"off": lv = 0.0
+		"warm": lv = 0.8
+		"red": lamp = Vector3(1.0, 0.10, 0.045); lv = 0.6
+	var room := Vector3(1.0, 0.88, 0.72)
+	mats.set_in("sky_l", sky_l); mats.set_in("lamp_l", lamp * lv * 1.6)
+	mats.set_glow("lamp_glow", lamp * lv * 5.0)
+	# both rooms share materials, so their ceiling lights are mixed by height in the shader
+	mats.set_in("room_l", room * rc); mats.set_in("room_l2", room * rr)
+	mats.set_glow("downlight", room * (0.25 + rc * 5.0))
+	mats.set_glow("slit", Vector3(0.9, 0.72, 0.45) * n * 0.55); mats.set_glow("obstruction", Vector3(3.0, 0.12, 0.06) * maxf(n, 0.12)); mats.set_glow("beacon_white", Vector3(6, 5.8, 5.2) * n); mats.set_glow("beacon_green", Vector3(0.8, 6.0, 2.2) * n)
+	for k in mats.clear: mats.clear[k].set_shader_parameter("light", sky_l * 0.5 + room * rc * 0.4)
+	var rain := 0.0
+	if Sim.wx and Sim.wx.precip == "rain": rain = Sim.wx.precip_rate
+	_wet = maxf(rain, move_toward(_wet, 0.0, 0.4 / 240.0)); var fine := not _rain.is_empty() and Settings.quality() > 0
+	for r in _rain:
+		r.visible = fine and _wet > 0.004
+		if r.visible: var a := r.basis.x; var wv: Vector3 = Sim.wx.wind_vec() if Sim.wx and Sim.wx.has_method("wind_vec") else Vector3.ZERO; r.material_override.set_shader_parameter("rain", rain); r.material_override.set_shader_parameter("wetness", _wet); r.material_override.set_shader_parameter("slant", clampf(a.dot(wv) * 0.03, -0.35, 0.35))
+	for g in mats.glass: g.set_shader_parameter("rain", 0.0 if fine else rain); g.set_shader_parameter("lamp", room * rc + lamp * lv * 0.4)
+	if not blinds.is_empty(): blinds[0].mat.set_shader_parameter("sky_l", sky_l)
+	for o in _glow:
+		var k: float = o.get_meta("k"); var amt := 1.0 if o.get_meta("radar") else smoothstep(0.15, 0.85, n)
+		o.light_energy = 0.16 * k * amt; o.visible = o.light_energy > 0.004 and o.get_meta("on", true)
+	for b in _beams: b.visible = n > 0.25 and Game.lighting.get("beacon", true); b.material_override.set_shader_parameter("power", n * lerpf(0.35, 1.0, clampf(1.0 - vis / 8.0, 0.0, 1.0)))
+	for s in _obst: s.material_override.set_shader_parameter("power", clampf(n * 1.4, 0.08, 1.0))
+	var key := "%d %d %s %s %s" % [roundi(n * 12.0), roundi(hour * 1.5), cover > 0.6, lamp_mode, room_level]
+	if key != _light_key or force:
+		_light_key = key
+		for p in _probes: p.max_distance = 400.0 + randf() # any change makes a once-only probe draw again
+
+static func _night_from_hour(h: float) -> float:
+	return clampf(maxf(smoothstep(19.3, 21.4, h), 1.0 - smoothstep(4.6, 6.4, h)), 0.0, 1.0)
+
+# ------------------------------------------------------------------ moving parts
+func _process(delta: float) -> void:
+	_light_t -= delta
+	if _light_t <= 0.0: _light_t = 0.4; _update_light(); _tick_clock()
+	if _flash > 0.0:
+		_flash = maxf(0.0, _flash - delta * 2.6); mats.set_in("flash", _flash * (0.6 + 0.4 * sin(_flash * 40.0)) * 0.8)
+	_spin += delta
+	parts.radar.rotation.y = -_spin * TAU / 1.0 if Settings.quality() > 0 else -_spin * 3.0
+	parts.beacon.rotation.y = -_spin * TAU / 6.0
+	var wk: float = Sim.wx.wind_kt if Sim.wx else 8.0
+	parts.anemo.rotation.y = fposmod(parts.anemo.rotation.y - delta * wk * 0.9, TAU)
+	var vane_goal: float = deg_to_rad(180.0 - (Sim.wx.wind_dir if Sim.wx else 270.0)) + sin(_spin * 0.7) * 0.08 + sin(_spin * 1.9) * 0.04
+	parts.vane.rotation.y = lerp_angle(parts.vane.rotation.y, vane_goal + PI, delta * 1.5)
+	# door with a closer: shuts by itself when nobody stands in it
+	var goal := 1.0 if door_open else 0.0
+	if absf(goal - _door_a) > 0.001:
+		_door_a = move_toward(_door_a, goal, delta * (1.5 if door_open else 1.0)); parts.door.rotation.y = -smoothstep(0.0, 1.0, _door_a) * 1.75
+	if door_open:
+		var pl := Game.player as Node3D; var near := pl != null and Vector2(pl.global_position.x - _door.global_position.x + 0.5, pl.global_position.z - _door.global_position.z).length() < 1.7
+		_door_idle = 0.0 if near else _door_idle + delta
+		if _door_idle > 5.0: open_door(false)
+	for b in blinds:
+		if absf(b.now - b.goal) > 0.0005:
+			b.now = b.goal if b.now < 0.0 else move_toward(b.now, b.goal, delta * 0.22)
+			var ln: float = 0.10 + b.now * 2.75; b.film.scale.y = ln; b.film.position.y = -ln * 0.5; b.bar.position.y = -ln
+
+func _tick_clock() -> void:
+	var s := int(Sim.hour * 3600.0) # local time; Halden Bay is eight hours behind UTC
+	for k in 2:
+		var t := (s + (28800 if k == 0 else 0)) % 86400; _clock[k].text = "%02d:%02d:%02d" % [t / 3600, t / 60 % 60, t % 60]
+	var h := Sim.hour as float
+	for k in 3: _hands[k].basis = _spot("wall_clock").basis * Basis(Vector3.BACK, -TAU * [fposmod(h, 12.0) / 12.0, fposmod(h, 1.0), fposmod(h * 60.0, 1.0)][k])
+
+## Cable from the ceiling reel to the signal lamp, straight when it hangs and slack while it is carried.
+func draw_gun_cable() -> void:
+	var im: ImmediateMesh = _cable.mesh; im.clear_surfaces()
+	var a := to_local(gun_reel) if is_inside_tree() else _spot("gun_reel").origin; var b := to_local(light_gun.global_transform * Vector3(0, 0.15, 0.10)) if light_gun.is_inside_tree() else a
+	var d := b - a; var sag := clampf(d.length() * 0.10, 0.0, 0.35) * (0.0 if Vector2(d.x, d.z).length() < 0.2 else 1.0)
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var pts := []
+	for i in 13: var t := i / 12.0; pts.append(a.lerp(b, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0))
+	for side in 4:
+		for i in 13:
+			var dir: Vector3 = (pts[mini(i + 1, 12)] - pts[maxi(i - 1, 0)]).normalized(); var x := dir.cross(Vector3(0.3, 0.1, 1)).normalized(); var y := x.cross(dir)
+			for s in 2: var an := (side + s) * PI / 2.0; var o := x * cos(an) + y * sin(an); im.surface_set_color(Color(0.6, 0.5, 0.3)); im.surface_set_normal(o); im.surface_set_uv(Vector2(s, i)); im.surface_add_vertex(pts[i] + o * 0.004)
+	im.surface_end()
+
+# ------------------------------------------------------------------ stand-in surroundings when world/ is not loaded (tests, previews)
+func _fallback_world() -> void:
+	var n := _night_from_hour(Sim.hour)
+	var we := WorldEnvironment.new(); var e := Environment.new(); var sk := Sky.new(); var pm := ProceduralSkyMaterial.new(); sk.sky_material = pm; e.background_mode = Environment.BG_SKY; e.sky = sk
+	pm.sky_top_color = Color(0.20, 0.38, 0.66).lerp(Color(0.006, 0.010, 0.022), n); pm.sky_horizon_color = Color(0.68, 0.76, 0.82).lerp(Color(0.035, 0.045, 0.065), n); pm.ground_bottom_color = Color(0.16, 0.19, 0.13).lerp(Color(0.004, 0.005, 0.006), n); pm.ground_horizon_color = pm.sky_horizon_color
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.ssao_enabled = true; e.ssao_radius = 0.6; e.ssao_intensity = 1.6; e.glow_enabled = true; e.glow_intensity = 0.4; we.environment = e; add_child(we)
+	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-38, 155, 0); sun.light_energy = 1.6 * (1.0 - n); sun.light_color = Color(1.0, 0.94, 0.85); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 120.0; add_child(sun)
+	var flat := func(c: Vector3, s: Vector2, col: Color):
+		var m := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = s; m.mesh = p; var sm := StandardMaterial3D.new(); sm.albedo_color = col; sm.roughness = 0.95; m.material_override = sm; m.position = c - Airport.TOWER_POS; add_child(m)
+	flat.call(Vector3(0, -0.5, 0), Vector2(30000, 30000), Color(0.26, 0.33, 0.18))
+	for k in Airport.PAIRS: var r: Dictionary = Airport.PAIRS[k]; flat.call(Vector3((r.x0 + r.x1) / 2.0, 0.0, r.z), Vector2(r.x1 - r.x0, 45), Color(0.16, 0.16, 0.17)); flat.call(Vector3((r.x0 + r.x1) / 2.0, 0.05, r.z), Vector2(r.x1 - r.x0 - 200, 0.9), Color(0.9, 0.9, 0.9))
+	for k in Airport.PARALLELS: var t: Array = Airport.PARALLELS[k]; flat.call(Vector3((t[1] + t[2]) / 2.0, -0.02, t[0]), Vector2(t[2] - t[1], 23), Color(0.30, 0.30, 0.31)); flat.call(Vector3((t[1] + t[2]) / 2.0, 0.03, t[0]), Vector2(t[2] - t[1], 0.3), Color(0.9, 0.7, 0.1))
+	flat.call(Vector3(0, -0.03, 0), Vector2(2700, 120), Color(0.42, 0.42, 0.41))

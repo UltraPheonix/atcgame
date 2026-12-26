@@ -212,7 +212,7 @@ func _page_setup() -> void:
 func _page_help() -> void:
 	_heading("How to play")
 	var a := _col(84, 136, 470, 7)
-	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you are looking at. On a screen, lean in."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse for the command window."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["B", "Binoculars. Wheel to zoom."], ["Space", "Transmit the instruction you built."], ["F", "Select whoever has waited longest."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time."]]:
+	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you are at a screen."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["B", "Binoculars. Wheel to zoom."], ["Space", "Transmit the instruction you built."], ["F", "Select whoever has waited longest."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time."]]:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); a.add_child(h)
 		var kb := _lbl(h, k[0], 17, UiKit.ACCENT, true); kb.add_theme_font_override("font", UiKit.font(true, true)); kb.custom_minimum_size.x = 104
 		_lbl(h, k[1], 17, UiKit.TEXT, false, 340)
@@ -238,7 +238,7 @@ func _page_settings() -> void:
 	_slide(w, "Master", "audio/master"); _slide(w, "Radio", "audio/radio"); _slide(w, "Ambience", "audio/ambience"); _slide(w, "Effects", "audio/effects")
 	_toggles(w, [["audio/voices", "Pilot voices"], ["audio/controller_voice", "Your own voice"]])
 	_gap(w, 8); _lbl(w, "Game", 15, UiKit.DIM)
-	_toggles(w, [["game/tags", "Callsign tags"], ["game/subtitles", "Radio subtitles"]]); _toggles(w, [["game/readback_errors", "Wrong readbacks"], ["game/hints", "Supervisor tips"]])
+	_toggles(w, [["game/subtitles", "Radio subtitles"], ["game/tags", "Tags on all planes"], ["game/helpers", "Floating lists"]]); _toggles(w, [["game/readback_errors", "Wrong readbacks"], ["game/hints", "Supervisor tips"]])
 	_back("title" if in_menu() else "pause")
 
 func _slide(p: Node, t: String, k: String, lo := 0.0, hi := 1.0, st := 0.05, f := Callable()) -> void:

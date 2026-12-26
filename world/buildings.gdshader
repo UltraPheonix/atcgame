@@ -1,0 +1,55 @@
+shader_type spatial;
+render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
+// City, suburbs, sheds, containers. COLOR = wall colour, INSTANCE_CUSTOM = seed, type, buried share of the height, lit share.
+// type: 0 house 1 flats 2 ribbon-window office 3 curtain wall 4 shed 5 plain
+#include "res://world/land_common.gdshaderinc"
+global uniform float g_night;
+global uniform float g_wetness;
+uniform float window_light = 1.0;   // evening .. small hours
+uniform float snow_cover = 0.0;
+varying vec3 lp; varying flat vec4 cu; varying flat vec3 wall; varying flat vec3 ln; varying flat vec3 sz;
+
+float h21(vec2 p, float s) { uvec2 q = uvec2(uint(int(p.x) + 4096), uint(int(p.y) + 4096)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y ^ uint(int(s * 65535.0) * 7919)) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; n ^= n >> 13u; return float(n & 0xffffffu) / 16777215.0; }
+
+void vertex() {
+	sz = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz)); cu = INSTANCE_CUSTOM; wall = COLOR.rgb; ln = NORMAL;
+	lp = VERTEX * sz; lp.y -= cu.z * sz.y; v_sun = cloud_shade(MODEL_MATRIX[3].xz);
+}
+
+void fragment() {
+	float seed = cu.x; int type = int(cu.y + 0.5); vec3 col = pow(wall, vec3(2.2)); float rough = 0.85; float spec = 0.35; vec3 em = vec3(0.0);
+	bool roof = ln.y > 0.3; float H = sz.y * (1.0 - cu.z); float px = max(length(dFdx(lp)), length(dFdy(lp)));
+	if (roof) {
+		if (type == 0) { float r = fract(seed * 7.3); col = r < 0.4 ? vec3(0.145, 0.045, 0.028) : (r < 0.7 ? vec3(0.060, 0.057, 0.058) : vec3(0.105, 0.060, 0.042)); col *= 0.85 + 0.3 * h21(floor(lp.xz * vec2(3.0, 1.0)), seed) * step(px, 0.3); }
+		else if (type == 4) col = mix(vec3(0.30, 0.31, 0.32), col, 0.4) * (0.9 + 0.1 * step(0.5, fract(lp.x / 6.0)));
+		else if (type != 5) { col = mix(vec3(0.16, 0.16, 0.16), vec3(0.34, 0.33, 0.31), fract(seed * 3.1)); vec2 q = floor(lp.xz / 7.0); col *= h21(q, seed) > 0.86 ? 1.7 : 1.0; }
+	} else {
+		float u = abs(ln.x) > 0.5 ? lp.z : lp.x; float face = abs(ln.x) > 0.5 ? (ln.x > 0.0 ? 1.0 : 2.0) : (ln.z > 0.0 ? 3.0 : 4.0); float v = lp.y;
+		vec2 cell = vec2(3.1, 3.2); vec2 wsz = vec2(0.42, 0.48);
+		if (type == 0) { cell = vec2(3.0, 2.8); wsz = vec2(0.36, 0.42); } else if (type == 2) { cell = vec2(1.6, 3.6); wsz = vec2(1.0, 0.52); } else if (type == 3) { cell = vec2(1.5, 3.7); wsz = vec2(0.93, 0.80); } else if (type == 4) { cell = vec2(9.0, 6.0); wsz = vec2(0.22, 0.16); }
+		if (type != 5) {
+			vec2 g = vec2(u, v) / cell; vec2 id = floor(g); vec2 f = fract(g) - vec2(0.5, 0.54); vec2 aa = max(fwidth(g), vec2(1e-4));
+			vec2 e = clamp((wsz * 0.5 - abs(f)) / aa + 0.5, vec2(0.0), vec2(1.0)); float win = mix(e.x * e.y, wsz.x * wsz.y, clamp(max(aa.x, aa.y) * 1.6 - 0.6, 0.0, 1.0)); win *= step(0.0, v) * step(v, H - 0.6);
+			if (type == 0) win *= step(v, 5.6);
+			vec3 glass = type == 3 ? vec3(0.028, 0.040, 0.050) : vec3(0.022, 0.026, 0.030); col *= 0.92 + 0.10 * h21(vec2(id.y, face), seed); col = mix(col, glass, win); rough = mix(rough, 0.12, win); spec = mix(spec, type == 3 ? 0.95 : 0.6, win);
+			if (g_night > 0.01) {
+				// groups of windows keep one state as they shrink below a pixel, so the city glitters without crawling
+				float lod = max(0.0, ceil(log2(max(px / cell.y * 1.1, 1e-3)))); vec2 gid = floor(id / exp2(lod)); float on = step(h21(gid + face * 131.0, seed + 0.01 * lod), cu.w * window_light * (type == 2 || type == 3 ? 0.55 : 0.75)); float tone = h21(gid + 17.0 + face * 57.0, seed);
+				vec3 lc = tone < 0.62 ? vec3(1.0, 0.63, 0.30) : (tone < 0.9 ? vec3(1.0, 0.82, 0.58) : vec3(0.72, 0.86, 1.0)); em = lc * on * win * g_night * (0.35 + 0.9 * h21(gid + 71.0, seed)) * mix(1.0, 1.5, clamp(lod, 0.0, 1.0));
+			}
+		}
+		if (type == 4 || type == 5) col *= 0.93 + 0.07 * step(0.5, fract(u / 1.1)) * step(px, 0.4);
+		col *= 0.70 + 0.30 * smoothstep(0.0, 9.0, v);
+		if (type == 1 || type == 2) col *= 1.0 + 0.12 * g_night;
+		em += pow(wall, vec3(2.2)) * vec3(1.0, 0.66, 0.36) * g_night * 0.055 * smoothstep(16.0, 0.0, v);   // street light on the lower walls
+	}
+	if (roof) col = mix(col, vec3(0.80, 0.84, 0.90), snow_cover * 0.9);
+	float wet = g_wetness; col *= 1.0 - 0.22 * wet; if (roof) rough = mix(rough, 0.35, wet);
+	ALBEDO = col; ROUGHNESS = rough; SPECULAR = spec; EMISSION = em;
+}
+
+void light() {
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); vec3 L = LIGHT_COLOR * ATTENUATION * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0); DIFFUSE_LIGHT += nl * L / PI;
+	vec3 H = normalize(LIGHT + VIEW); float a = max(ROUGHNESS * ROUGHNESS, 0.02); float a2 = a * a; float nh = clamp(dot(NORMAL, H), 0.0, 1.0); float q = nh * nh * (a2 - 1.0) + 1.0;
+	SPECULAR_LIGHT += min(a2 / (PI * q * q), 40.0) * 0.25 * (0.04 + 0.96 * pow(1.0 - clamp(dot(LIGHT, H), 0.0, 1.0), 5.0)) * nl * L / PI * SPECULAR_AMOUNT;
+}

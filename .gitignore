@@ -1,4 +1,6 @@
 .godot/
 build/
+.tools/
+.DS_Store
 *.tmp
 __pycache__/

@@ -7,6 +7,17 @@ through exactly the same command and radio system. **Realistic, but a game**: re
 
 Read before writing code: this file, `core/*.gd` (short, all of it), and the headers of modules you use.
 
+## What matters most
+In the owner's words: "the thing I care about the most is a beautiful game". Then the busy rush, emergencies and growing the airport. When two things compete, this is the order:
+1. **Beautiful.** Any moment, from any spot, in any weather, should be worth a screenshot. Light, colour and composition come before the number of objects. Nothing ships that looks unfinished: no bare grey surface, flat green field, black void, hard cut-off edge or placeholder.
+2. **Fun**, the rush above all (FUN.md).
+3. **True to life**, with detailed ATC as the main activity (instruction book).
+4. **Smooth**: 60 frames a second on an Apple M4 Max at high settings. Beauty that stutters is not beautiful.
+
+How beauty is judged: fixed viewpoints (listed in BEAUTY.md) are photographed in the running game at dawn, noon, golden hour, dusk, night, rain and fog after every visual change. Someone who did not build it compares them with photographs of real towers and airports and names the three weakest things in each picture. Those get fixed, and the round repeats until nothing weak is left.
+
+**Read with this:** FUN.md (it is a game first), DETAIL.md (how detailed), TOWERS.md (the four workplaces).
+
 ## Ground rules
 - **Own only your files.** Each builder owns the directories listed in its brief. Never edit `core/`, `project.godot`, `DESIGN.md` or another builder's files; if the contract blocks you, work around it and report it in your result.
 - Build scenes in code (GDScript), no hand-made .tscn needed. Tabs for indentation. Typed where cheap. Comments only where the why is not obvious.
@@ -32,12 +43,43 @@ Shader globals (project.godot), written by `world/` every frame: `g_night` 0 day
 | `aircraft/aircraft_layer.gd` | Node3D | one visual per `Sim.aircraft`; `visual_of(ac) -> Node3D`; ground vehicles from `Sim.vehicles`; pickable bodies on physics layer 5 with meta "aircraft" |
 | `tower/tower.gd` | Node3D | building shell, cab and radar room interiors, all `PanelScreen`s. `panels: Dictionary` id -> PanelScreen; `seat_transform(pos: StringName) -> Transform3D` (standing eye point, looking the working way); `spawn_transform()` |
 | `tower/player.gd` | CharacterBody3D | walking, looking, panel focus, binoculars, picking aircraft. `camera: Camera3D`, `focus_panel(id)`, `unfocus()`, `go_to_position(pos)`, `aim_aircraft: Aircraft` |
-| `ui/hud.gd` | CanvasLayer | crosshair, prompts, subtitles, toasts, tags, clock |
-| `ui/composer.gd` | CanvasLayer | the click-to-build command window for `Game.selected` |
+| `ui/hud.gd` | CanvasLayer | crosshair, prompts, subtitles; optional helpers |
+| `ui/composer.gd` | CanvasLayer | shared logic for the command screens for `Game.selected`; no visuals over the view |
 | `ui/main_menu.gd` | CanvasLayer | menu, shift setup, settings, pause, report, tutorial |
 
 `PanelScreen` (core) hosts a Control from `PanelRegistry.P[id].script`. **Panel scripts** `extends Control`, implement `setup(ctx: Dictionary)`, draw at the registry's pixel size with no 3D, and read `Sim`, `Radio`, `Game` directly. They must handle mouse input only through normal Control input (hover, click, wheel, drag). Text minimum 20 px at registry resolution. Fonts in `assets/fonts` (B612 = cockpit/ATC display face, B612 Mono for data).
 Panel palette: background #071018, raised #0f1c27, line #23394a, text #d7e4ea, dim #7f97a5, accent cyan #58c7e8, good #5fd38a, warn #f2b84b, alert #ff5d4d, departure blue #6fb3ff, arrival amber #ffcf70. Radar is dark with green/white targets as on real scopes.
+
+**Everything is worked on in-game screens.** The owner wants the player to work at the real screens in the tower, never on a flat window laid over the view.
+- Each desk has a command touchscreen (`command_del|gnd|twr|app`, `panels/command.gd`): the click-to-build command window lives there, next to the main scope, within the same glance.
+- There is no handheld device. If a pilot calls while the player is out on the walkway, they hear it on the cab speaker and have to run back to the desk. Pilots call again, then get impatient, so distance matters.
+- `ui/composer.gd` stays as the one shared brain (draft, `propose()`, `transmit()`, shortcuts, `draft_changed`) and draws nothing itself; every command screen is a view of that brain, so they always agree.
+- Over the view there is only a small crosshair, a use prompt, radio subtitles and the tutorial card, plus a tag on the aircraft being aimed at. Other floating helpers are off by default (`game/helpers`, `game/tags`).
+- Callers waiting and alerts must therefore be visible on the desk screens themselves.
+
+## Instructions in full detail
+The owner wants every part of an instruction to be the player's decision: runway, approach, wind, sequence, traffic, everything. `core/instruction_book.gd` defines each instruction as a sentence with blanks, and is the single source for what may go in a blank, where in the tower to find it, the right answer, the exact words and the points.
+- The command screen shows the sentence with its blanks; touching a blank opens its picker (choice, runway, route, heading, altitude, speed, wind, miles, altimeter, letter, clock, traffic, code). Wind, altimeter and ATIS letter stay as last entered, so they go out of date if the player stops checking.
+- Something needed is missing: the pilot asks for it. Something is wrong: the pilot reads it back and acts on it, unless they can tell it is wrong.
+- Urgent calls (`URGENT`) are one touch and pre-filled.
+- Help levels (`game/help`): trainee (filled in, you check it), controller (you fill in every blank), expert (no notes, double points).
+- `sim/commands.gd`, `radio/phraseology.gd`, the AI and the scoring all go through the book (AI uses `complete()`).
+
+## The company (career mode)
+**ATC is always the main game.** Every hour of play is mostly spent controlling aircraft; the business exists to give that work a purpose and to make it harder and richer. No office task may take long, interrupt a shift by force, or earn more than controlling well. When in doubt, put the detail into ATC.
+The player owns the airport and runs it from the controller's chair. One airport that grows; Halden Bay as built is the finished version. Money comes from planes handled, so good controlling is the business.
+1. **Airstrip**: a small hut by the runway, one runway, light aircraft. A basic laptop and a handheld radio. The player does every job alone, by looking out of the window.
+2. **Local airport**: a small tower, a real desk, runway lights, first scheduled turboprops, the first employee.
+3. **Regional airport**: the terminal and first gates, surface radar, ILS, jets, separate Ground and Tower desks.
+4. **International airport**: the full Halden Bay: second runway, cargo, heavy jets, the radar room, all four desks staffed.
+- **Income**: a fee per landing and departure by aircraft size, parking, and airline contracts. Bonuses for on-time, clean and safe work; delays, go-arounds and incidents cost money and reputation. Reputation decides which airlines come.
+- **Contracts** arrive as the airport gets better: airlines (daily flights, times, aircraft types, minimum on-time rate), terminal and gates (shops, lounges, handling companies, fuel, cargo), and suppliers (maintenance, weather data). Each has a term, a price, promises on both sides and penalties. Every one changes the traffic the player then has to control: a dawn cargo contract means heavies before sunrise.
+- **Bank**: running out of money is not the end. The bank offers a loan with an amount, interest and repayments; missed repayments cost reputation, then the bank sets conditions (sell equipment, take on certain flights). The airport can always be saved by controlling well.
+- **Walking**: the player can walk through the whole ATC building at every stage and work any station by hand: all desks, radar room, equipment room, lighting, weather, runway panel and the walkway. Taking a desk relieves whoever is there; leaving it hands back to them, or leaves it unattended if nobody is on shift.
+- **Systems** (radio, display, radar, lights, ILS, weather, generator) have a model, condition and software version. Neglected ones get slower and fail at bad moments, so the player falls back on older methods. Upgrades are visible objects in the tower.
+- **People**: hire, train, roster and promote controllers. Skill, speed, nerves and tiredness change how the AI works a desk (`Game.staffing`). The player can take any desk back at any time.
+- **Challenges**: storms, fog, snow, wind shifts, equipment failures, emergencies, inspections, VIP flights, strikes, holiday rushes. Each has something the player could have prepared.
+- The office part (buying, hiring, contracts) is done on the in-game laptop between and during shifts, not in a floating menu.
 
 ## Simulation (`sim/`, autoload `Sim`)
 Fields: `running, time` (s since shift start), `time_scale` (1, 2, 4), `hour` (0..24 clock), `aircraft: Array[Aircraft]`, `wx: WeatherState`, `atis {letter, text, spoken, stale: bool}`, `rwy_config {flow: "WEST"|"EAST", arr: [ids], dep: [ids]}`, `vehicles: Array` of `{id, kind: tug|fuel|baggage|bus|fire|ops|follow, pos, heading, speed, ac_id, lights}`, `alerts: Dictionary` id -> alert, `score: Dictionary`, `departed`, `landed`, `cfg`.

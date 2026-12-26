@@ -1,0 +1,234 @@
+extends Node3D
+## The environment module: light, sky, weather, land and sea. Follows Sim.hour and Sim.wx during a shift; behind the menu it runs its own slow golden hour.
+## Public: night (0..1), sun_dir, env, sun, moon, state (smoothed weather, see _state), haze_color, flash (0..1 lightning right now), environment_changed().
+
+signal relit                              ## light colours were recomputed (about 8 times a second, or at once after a jump)
+
+const BACKDROP_HOUR := 17.15
+const BACKDROP_SPAN := 0.75               ## hours the menu light drifts through, there and back
+const E_SUN := 3.0                        ## DirectionalLight energy of an unobstructed high sun
+
+var night := 0.0
+var sun_dir := Vector3(0.3, 0.6, 0.7)
+var env: Environment
+var sun: DirectionalLight3D
+var moon: DirectionalLight3D
+var haze_color := Color(0.6, 0.65, 0.7)
+var flash := 0.0
+var hour := 9.0
+var state := {}                           ## smoothed: cover stratus base thick vis_m rain snow wetness storm wind(Vector2) wind_ms wind_dir snow_ground ...
+
+var sky_mat: ShaderMaterial
+var scenery: WorldScenery
+var fx: WorldWeatherFx
+var _we: WorldEnvironment
+var _sky: Sky
+var _cloud_off := Vector2(3100, 5200)
+var _cirrus_off := Vector2.ZERO
+var _cloud_t := 0.0
+var _acc := 99.0
+var _backdrop_t := 0.0
+var _gust_t := 0.0
+var _decals: Array[Decal] = []
+var _decal_cover := -1.0
+var _backdrop_wx: WeatherState
+var _flash_dir := Vector3.FORWARD
+var _flashes: Array = []                  ## [delay, strength] pulses still to come
+var _snap := true
+var _last_hour := -1.0
+var _flicker_in := 4.0
+
+func _ready() -> void:
+	process_priority = -50                # globals are fresh before anybody draws
+	_backdrop_wx = WeatherState.from_preset("fair"); _backdrop_wx.wind_dir = 250.0
+	_we = WorldEnvironment.new(); env = Environment.new(); _we.environment = env; add_child(_we)
+	_sky = Sky.new(); sky_mat = ShaderMaterial.new(); _sky.sky_material = sky_mat
+	_setup_env()
+	sun = _light("Sun"); moon = _light("Moon")
+	scenery = WorldScenery.new(); scenery.name = "Scenery"; add_child(scenery); scenery.build()
+	for c in scenery.get_children():
+		if c is VisualInstance3D: c.layers = 1 << 10       # own layer: cloud shadows here come from the shaders, elsewhere from decals
+	fx = WorldWeatherFx.new(); fx.name = "Weather"; add_child(fx); fx.setup(self)
+	for i in 4:
+		var d := Decal.new(); d.size = Vector3(26000, 54, 26000); d.cull_mask = 1; d.normal_fade = 0.0; d.upper_fade = 0.01; d.lower_fade = 0.01; d.visible = false; add_child(d); _decals.append(d)
+	Bus.settings_changed.connect(_on_settings)
+	Bus.thunder.connect(_on_thunder)
+	Bus.shift_started.connect(func(_c): _snap = true)
+	Bus.game_state_changed.connect(func(s): if s == Game.State.MENU: _snap = true)
+	_on_settings(); WorldGraphics.apply_window()
+	_process(0.0)
+
+func _light(n: String) -> DirectionalLight3D:
+	var l := DirectionalLight3D.new(); l.name = n; l.shadow_enabled = true; l.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	l.shadow_bias = 0.06; l.shadow_normal_bias = 1.4; l.shadow_blur = 1.0; l.directional_shadow_blend_splits = false; l.directional_shadow_fade_start = 0.85; l.directional_shadow_pancake_size = 60.0
+	l.light_angular_distance = 0.0; l.light_specular = 1.0; add_child(l); return l
+
+func _setup_env() -> void:
+	env.background_mode = Environment.BG_SKY; env.sky = _sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.ambient_light_sky_contribution = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.0
+	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL; env.fog_sky_affect = 0.0; env.fog_height_density = 0.0
+	env.ssao_radius = 1.6; env.ssao_intensity = 1.8; env.ssao_power = 1.5; env.ssao_light_affect = 0.08
+	env.ssil_radius = 4.0; env.ssil_intensity = 0.8
+	env.ssr_fade_in = 0.1; env.ssr_fade_out = 1.8; env.ssr_depth_tolerance = 0.6
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN; env.glow_intensity = 0.34; env.glow_strength = 0.95; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.35; env.glow_hdr_scale = 1.6; env.glow_hdr_luminance_cap = 9.0
+	for i in 7: env.set_glow_level(i, [0.0, 0.7, 1.0, 0.7, 0.35, 0.0, 0.0][i])
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.10; env.adjustment_contrast = 1.04
+
+func _on_settings() -> void:
+	var q := Settings.quality()
+	WorldGraphics.apply(get_viewport(), env, sun, moon); WorldGraphics.apply_window()
+	sky_mat.shader = load("res://world/sky_half.gdshader" if q >= 1 else "res://world/sky_quarter.gdshader")
+	sky_mat.set_shader_parameter("cloud_map", load("res://assets/world/cloudmap.png")); sky_mat.set_shader_parameter("cloud_vol", load("res://assets/world/cloud3d.png")); sky_mat.set_shader_parameter("moon_tex", load("res://assets/world/moon.png"))
+	sky_mat.set_shader_parameter("steps", [18, 20, 30, 48][q])
+	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL; _sky.radiance_size = Sky.RADIANCE_SIZE_128 if q < 3 else Sky.RADIANCE_SIZE_256
+	if fx: fx.set_quality(q)
+	_acc = 99.0
+
+# ------------------------------------------------------------------ per frame
+func _process(delta: float) -> void:
+	var in_shift: bool = Game.state != Game.State.MENU
+	var wx: WeatherState = Sim.wx if in_shift and Sim.wx else _backdrop_wx
+	var speed: float = float(Sim.time_scale) if in_shift and Sim.running else 1.0
+	if in_shift: hour = Sim.hour
+	else:
+		_backdrop_t += delta; hour = BACKDROP_HOUR + BACKDROP_SPAN * (0.5 - 0.5 * cos(_backdrop_t * TAU / 1500.0))
+	var jump := _snap or absf(hour - _last_hour) > 0.2
+	_blend_weather(wx, delta * speed, _snap); _snap = false; _last_hour = hour
+	# drift
+	var wv: Vector2 = state.wind; var aloft := wv * 1.7 + (wv.normalized() if wv.length() > 0.1 else Vector2.RIGHT) * 3.0
+	_cloud_off -= aloft * delta * speed; _cloud_off = Vector2(fposmod(_cloud_off.x, 26000.0 * 34.0), fposmod(_cloud_off.y, 26000.0 * 34.0)); _cirrus_off -= aloft.rotated(0.35) * 1.6 * delta * speed; _cloud_t = fposmod(_cloud_t + delta * speed, 9000.0)
+	_run_flashes(delta)
+	_acc += delta
+	if _acc > 0.12 or jump or flash > 0.0:
+		_acc = 0.0; _relight()
+	_gust_t += delta
+	var gust := 1.0 + 0.16 * sin(_gust_t * 0.7) * sin(_gust_t * 0.23 + 1.0) + (0.22 * maxf(0.0, sin(_gust_t * 0.41) * sin(_gust_t * 0.13)) if state.gust > 0.0 else 0.0)
+	RenderingServer.global_shader_parameter_set("g_night", night); RenderingServer.global_shader_parameter_set("g_wetness", state.wetness)
+	RenderingServer.global_shader_parameter_set("g_wind", wv * gust); RenderingServer.global_shader_parameter_set("g_visibility_m", state.vis_m)
+	state.night = night; state.hour = hour
+	scenery.update(delta * speed, state); fx.update(delta * speed, state)
+
+static func _vis_metres(wx: WeatherState) -> float:
+	# "10 miles or more" is a reporting limit; clean air between the clouds goes on to the mountains
+	if wx.vis_sm < 9.5: return maxf(wx.vis_sm * 1609.0, 120.0)
+	return lerpf(105000.0, 62000.0, clampf(wx.cover * 1.2, 0.0, 1.0))
+
+func _blend_weather(wx: WeatherState, dt: float, snap: bool) -> void:
+	var st := smoothstep(0.60, 0.86, wx.cover); var ceil_m := clampf(wx.ceiling_ft * 0.3048, 70.0, 3600.0); var storm := 1.0 if wx.thunder else clampf((wx.precip_rate - 0.6) * 1.5, 0.0, 0.6)
+	var raining := wx.precip_rate if wx.precip == "rain" else 0.0; var snowing := wx.precip_rate if wx.precip == "snow" else 0.0
+	var tgt := {"cover": wx.cover, "stratus": st, "base": lerpf(1250.0, minf(ceil_m, 2200.0), st), "thick": lerpf(1450.0, lerpf(650.0, 2600.0, storm), st), "vis": 1.0 / _vis_metres(wx), "rain": raining, "snowfall": snowing, "wetness": wx.wetness, "storm": storm,
+		"snow": 1.0 if wx.precip == "snow" or wx.temp_c < -1.0 else 0.0, "wx_x": wx.wind_vec().x, "wx_z": wx.wind_vec().z, "gust": maxf(0.0, wx.gust_kt - wx.wind_kt), "cirrus": lerpf(0.55, 0.2, st) if wx.cover > 0.2 else 0.42, "alto": 0.55 * smoothstep(0.2, 0.35, wx.cover) * (1.0 - st), "fogbank": 1.0 if wx.vis_sm < 1.5 and wx.precip == "none" else 0.0, "ceil": ceil_m if st > 0.5 else 9000.0}
+	var fast := {"rain": 5.0, "snowfall": 5.0, "wetness": 3.0, "wx_x": 8.0, "wx_z": 8.0}
+	for k in tgt:
+		if snap or not state.has(k): state[k] = float(tgt[k])
+		else: state[k] = lerpf(state[k], tgt[k], 1.0 - exp(-dt / float(fast.get(k, 28.0))))
+	state.vis_m = 1.0 / state.vis; state.wind = Vector2(state.wx_x, state.wx_z); state.wind_ms = state.wind.length(); state.wind_dir = state.wind / state.wind_ms if state.wind_ms > 0.05 else Vector2.RIGHT
+
+## Eye adaptation, baked into the light instead of the exposure so that screens and lamps in the cab keep their own brightness.
+static func _adapt(alt: float) -> float:
+	const P := [[-18.0, 120.0], [-12.0, 100.0], [-9.0, 70.0], [-7.0, 45.0], [-5.0, 22.0], [-3.0, 9.0], [0.0, 2.8], [4.0, 1.6], [10.0, 1.15], [20.0, 1.0]]
+	if alt <= P[0][0]: return P[0][1]
+	for i in range(1, P.size()):
+		if alt < P[i][0]: return exp(lerpf(log(P[i - 1][1]), log(P[i][1]), (alt - P[i - 1][0]) / (P[i][0] - P[i - 1][0])))
+	return 1.0
+
+static func _c(v: Vector3) -> Color: return Color(v.x, v.y, v.z)
+static func _lum(v: Vector3) -> float: return v.dot(Vector3(0.2126, 0.7152, 0.0722))
+
+func _relight() -> void:
+	sun_dir = WorldAtmos.sun(hour); var moon_dir := WorldAtmos.moon(hour)
+	var alt := rad_to_deg(asin(sun_dir.y)); var s := state; var st: float = s.stratus
+	var turb := clampf(1.0 + 26000.0 / s.vis_m * 0.9, 1.0, 4.5) * 1.15
+	night = clampf(smoothstep(3.0, -8.0, alt) + 0.18 * s.storm + 0.10 * smoothstep(4000.0, 900.0, s.vis_m), 0.0, 1.0)
+	var g := _adapt(alt)
+	# ---- sun and moon light at the ground
+	var direct := 1.0 - 0.97 * smoothstep(0.58, 0.93, s.cover); direct *= exp(-1.2 * maxf(0.0, 9000.0 / s.vis_m - 0.4))
+	var ts := WorldAtmos.transmittance(60.0, maxf(sun_dir.y, -0.015), turb); var tm := maxf(ts.x, maxf(ts.y, ts.z))
+	var gs := minf(g, 1.7) * smoothstep(-0.9, 0.7, alt)
+	var se := E_SUN * tm * gs; sun.visible = se * direct > 0.002
+	if sun.visible: _aim(sun, sun_dir, ts / tm, se * direct)
+	sun.shadow_opacity = lerpf(0.35, 1.0, smoothstep(0.05, 0.6, direct)); sun.shadow_blur = lerpf(3.0, 1.0, direct)
+	var phase := 0.5 - 0.5 * sun_dir.dot(moon_dir); var mup := smoothstep(-0.02, 0.22, moon_dir.y); var dark := smoothstep(-4.0, -9.0, alt)
+	var me := 0.19 * phase * mup * dark; moon.visible = me * direct > 0.002 and not sun.visible
+	if moon.visible: _aim(moon, moon_dir, Vector3(0.58, 0.75, 1.0), me * direct)
+	moon.shadow_opacity = 0.9
+	# ---- what the sky looks like from here, in four directions
+	var gain := E_SUN * PI * 1.12 * g; var sky_h := Vector3.ZERO; var az := Vector3(sun_dir.x, 0, sun_dir.z).normalized()
+	for i in 4: sky_h += WorldAtmos.scatter((az.rotated(Vector3.UP, i * PI * 0.5) + Vector3(0, 0.035, 0)).normalized(), sun_dir, turb, 8) * 0.25
+	var sky_z := (WorldAtmos.scatter(Vector3(az.x * -0.5, 0.86, az.z * -0.5).normalized(), sun_dir, turb, 8)) * gain; sky_h *= gain
+	var mg := 0.42 * phase * mup * dark; var mz := WorldAtmos.scatter(Vector3(0.2, 0.9, -0.4).normalized(), moon_dir, turb, 6) * mg; var mh := WorldAtmos.scatter(Vector3(0.0, 0.05, -1.0).normalized(), moon_dir, turb, 6) * mg
+	sky_z += mz; sky_h += mh
+	var dusk := smoothstep(-0.5, -5.0, alt) * exp(-pow(maxf(0.0, -5.0 - alt) / 4.6, 2.0))      # blue hour: light scattered many times, which single scattering misses
+	var air := Vector3(0.0026, 0.0036, 0.0058) * dark + Vector3(0.020, 0.034, 0.068) * dusk; sky_z += air; sky_h += air * 1.4
+	var town := Vector3(1.0, 0.70, 0.46) * 0.020 * smoothstep(0.35, 1.0, night) * dark; var paper := se * maxf(sun_dir.y, 0.0)   # luminance of a white sheet on the ground
+	# ---- clouds
+	var tc := WorldAtmos.transmittance(s.base * 0.6 + 1400.0, sun_dir.y + 0.018, turb)      # the clouds see over the hill, their light is less red
+	var cs := tc.lerp(Vector3.ONE * _lum(tc), 0.18) * E_SUN * minf(g, 2.1) * smoothstep(-3.0, 0.3, alt); var cdir := sun_dir
+	if alt < -3.0 or not sun.visible and dark > 0.0: cdir = moon_dir; cs = Vector3(0.70, 0.82, 1.0) * me * 1.3
+	cdir = Vector3(cdir.x, maxf(cdir.y, 0.035), cdir.z).normalized()
+	var deck_l := paper * lerpf(0.30, 0.12, s.storm) + _lum(sky_z) * lerpf(0.85, 0.45, s.storm) + 0.0035 * dark; var deck := Vector3(0.93, 0.98, 1.06) * deck_l + town * 0.55
+	var bounce := Vector3(0.10, 0.12, 0.08) * paper; var amb_t := sky_z * 0.75 + sky_h * 0.45; var amb_b := sky_h * 0.42 + bounce + sky_z * 0.2 + town * 0.8
+	amb_t = amb_t.lerp(deck * 1.35, st); amb_b = amb_b.lerp(deck * 0.92, st)
+	# ---- haze
+	var hz := sky_h.lerp(deck * lerpf(1.02, 1.12, smoothstep(4000.0, 900.0, s.vis_m)), clampf(st * 1.1, 0.0, 1.0)); hz = hz.lerp(Vector3.ONE * _lum(hz) * 1.02, 0.35 * smoothstep(20000.0, 3000.0, s.vis_m)); hz += town * 0.35
+	hz += ts * se * 0.05 * smoothstep(9000.0, 1500.0, s.vis_m) * maxf(0.0, 1.0 - st * 0.7)
+	haze_color = _c(hz)
+	var fl := flash * 0.9; var m := sky_mat
+	m.set_shader_parameter("sun_dir", sun_dir); m.set_shader_parameter("moon_dir", moon_dir); m.set_shader_parameter("sun_gain", gain if alt > -17.0 else 0.0); m.set_shader_parameter("moon_gain", mg if mg > 0.001 else 0.0)
+	m.set_shader_parameter("sun_disc", ts * minf(26.0 * g, 60.0)); m.set_shader_parameter("cloud_sun", cs); m.set_shader_parameter("cloud_dir", cdir); m.set_shader_parameter("amb_top", amb_t); m.set_shader_parameter("amb_bottom", amb_b)
+	m.set_shader_parameter("haze_color", hz); m.set_shader_parameter("ground_color", bounce * 0.8 + sky_h * 0.10 + deck * 0.08 * st + town * 0.3); m.set_shader_parameter("night_glow", air); m.set_shader_parameter("city_glow", town)
+	m.set_shader_parameter("turbidity", turb); m.set_shader_parameter("cover", s.cover); m.set_shader_parameter("stratus", st); m.set_shader_parameter("cloud_base", s.base); m.set_shader_parameter("cloud_top", s.base + s.thick); m.set_shader_parameter("cloud_density", lerpf(1.7, lerpf(0.9, 1.5, s.storm), st)); m.set_shader_parameter("storm", s.storm)
+	m.set_shader_parameter("cirrus", s.cirrus); m.set_shader_parameter("alto", s.alto); m.set_shader_parameter("fog_beta", 3.0 / s.vis_m); m.set_shader_parameter("fog_top", lerpf(520.0, 170.0, s.fogbank)); m.set_shader_parameter("cloud_offset", _cloud_off); m.set_shader_parameter("cirrus_offset", _cirrus_off); m.set_shader_parameter("cloud_time", _cloud_t)
+	m.set_shader_parameter("star_vis", smoothstep(-6.0, -13.0, alt) * smoothstep(3000.0, 20000.0, s.vis_m)); m.set_shader_parameter("celestial", WorldAtmos.celestial(hour)); m.set_shader_parameter("flash", Vector4(_flash_dir.x, _flash_dir.y, _flash_dir.z, fl))
+	# ---- engine fog matches the sky's haze layer
+	env.fog_density = 3.0 / s.vis_m; env.fog_light_color = _c(_srgb(hz)); env.fog_light_energy = 1.0 + fl * 0.5; env.fog_aerial_perspective = lerpf(0.55, 0.0, clampf(st * 1.3 + smoothstep(20000.0, 6000.0, s.vis_m), 0.0, 1.0)); env.fog_sun_scatter = 0.10 * direct
+	env.ambient_light_energy = 1.0
+	# a drop-shadow map of the cloud field for everything on the ground
+	var cy := maxf(cdir.y, 0.10); var slant: Vector2 = Vector2(cdir.x, cdir.z) / cy * (s.base + 150.0); var k := 0.80 * (1.0 - smoothstep(0.55, 0.85, s.cover)) * smoothstep(0.04, 0.10, s.cover) * smoothstep(0.02, 0.12, cdir.y)
+	var sh: Vector2 = _cloud_off + slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0)) if hour > 12.0 or hour < 4.8 else 0.55
+	state.deck = deck; state.fog_top = lerpf(520.0, 170.0, s.fogbank); state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h
+	_place_decals()
+	relit.emit()
+
+static func _srgb(v: Vector3) -> Vector3: # Environment colours are given in sRGB
+	var c := Color(v.x, v.y, v.z).linear_to_srgb(); return Vector3(c.r, c.g, c.b)
+
+func _aim(l: DirectionalLight3D, d: Vector3, col: Vector3, e: float) -> void:
+	l.basis = Basis.looking_at(-d, Vector3.UP if absf(d.y) < 0.99 else Vector3.RIGHT); l.light_color = Color(col.x, col.y, col.z).linear_to_srgb(); l.light_energy = e
+
+# ------------------------------------------------------------------ cloud shadows on other modules' geometry
+func _place_decals() -> void:
+	var cs: Vector4 = state.cloud_shadow; var on := cs.w > 0.03 and night < 0.9 and Settings.quality() >= 1
+	if on and absf(_decal_cover - state.cover) > 0.04: _decal_cover = state.cover; var t := _shadow_texture(state.cover); for d in _decals: d.texture_albedo = t
+	for i in 4:
+		var d := _decals[i]; var c := Vector2(13000.0 - cs.x + (i % 2) * 26000.0, 13000.0 - cs.y + (i / 2) * 26000.0)
+		d.position = Vector3(c.x, 17.0, c.y); d.visible = on and absf(c.x) < 15400.0 and absf(c.y) < 15400.0; d.modulate = Color(1, 1, 1, 1); d.albedo_mix = cs.w * 0.72
+
+func _shadow_texture(cover: float) -> Texture2D:
+	var tex: Texture2D = load("res://assets/world/cloudmap.png"); var img := tex.get_image()
+	if img == null: return null
+	img = img.duplicate(); if img.is_compressed(): img.decompress()
+	img.clear_mipmaps(); img.convert(Image.FORMAT_RGBA8); img.resize(256, 256, Image.INTERPOLATE_TRILINEAR if false else Image.INTERPOLATE_BILINEAR)
+	var b := img.get_data(); var lut := PackedByteArray(); lut.resize(256); var th := 1.0 - cover
+	for i in 256: lut[i] = int(255.0 * smoothstep(0.22, 0.72, clampf((i / 255.0 - th + 0.10) / 0.48, 0.0, 1.0)))
+	for i in range(0, b.size(), 4): b[i + 3] = lut[b[i]]; b[i] = 0; b[i + 1] = 0; b[i + 2] = 0
+	img = Image.create_from_data(256, 256, false, Image.FORMAT_RGBA8, b); img.generate_mipmaps(); return ImageTexture.create_from_image(img)
+
+# ------------------------------------------------------------------ lightning
+func _on_thunder(pos: Variant) -> void:
+	var p: Vector3 = pos if pos is Vector3 else Vector3(randf_range(-9000, 9000), 0, randf_range(-14000, -2000))
+	_flash_dir = (Vector3(p.x, maxf(state.base, 400.0), p.z)).normalized(); fx.strike(p, state.base)
+	var close := clampf(6000.0 / maxf(Vector2(p.x, p.z).length(), 1500.0), 0.35, 1.6)
+	_flashes = [[0.0, close], [0.07, close * 0.25], [0.12, close * 0.9], [0.24, close * 0.45], [0.38, close * 0.15]]
+
+func _run_flashes(delta: float) -> void:
+	# distant sheet lightning inside a storm, silent
+	if state.storm > 0.8 and _flashes.is_empty() and delta > 0.0:
+		_flicker_in -= delta
+		if _flicker_in <= 0.0: _flicker_in = randf_range(5.0, 16.0); _flash_dir = Vector3(randf_range(-1, 1), 0.25, randf_range(-1, 1)).normalized(); _flashes = [[0.0, 0.16], [0.09, 0.05], [0.15, 0.12]]
+	for f in _flashes: f[0] -= delta
+	while not _flashes.is_empty() and _flashes[0][0] <= 0.0: flash = maxf(flash, _flashes[0][1]); _flashes.pop_front()
+	flash *= exp(-delta * 11.0)
+	if flash < 0.004: flash = 0.0
+	fx.flash_light(flash, _flash_dir)

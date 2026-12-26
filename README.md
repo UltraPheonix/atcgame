@@ -1,25 +1,17 @@
 # Halden Tower
 
-A first-person air traffic control tower game for Mac, made with [Godot 4.7](https://godotengine.org).
+A 3D air traffic control game for Mac, made with [Godot 4.7](https://godotengine.org). You work in a control tower at a fictional airport, Halden Bay: look out of the windows, use the screens and switches around you, and guide planes by radio.
 
-You walk around a control tower at Halden Bay International, a fictional airport, and work real positions: Clearance Delivery, Ground, Tower and Approach. You build instructions by clicking them together, pilots read them back, and AI controllers cover the desks you are not sitting at.
+**Unfinished.** This is work in progress, not a beta. What is here today:
 
-**Status:** in development. The airport layout, menus and on-screen display are here. The simulation, 3D world and control panels are being added.
+- the airport, land, weather, planes and control tower in 3D
+- simulated traffic, radio calls, radar, flight strips and clearance delivery
+- a working model of the tower's power, computers and radios (its physical switches are still being made)
 
-## Running it
+Not joined up yet: the instruction screens on the desks, career mode, and three of the four towers.
 
-1. Install Godot 4.7.2.
-2. Open `project.godot` in Godot.
-3. Press the play button.
+## Run it
+Open the folder in Godot 4.7.2 and press Play, or export with the "macOS" preset.
 
 ## Where things are
-
-| Folder | What is in it |
-|---|---|
-| `core/` | Airport map, shared data and the code that starts the game |
-| `ui/` | Menus, on-screen display and the guided first shift |
-| `tests/` | Automatic checks, run with `tools/gd.sh test all` |
-| `tools/` | Scripts that test the game and generate its art |
-| `DESIGN.md` | The rules every part of the game follows |
-
-Fonts: B612 by Airbus, under the SIL Open Font License (`assets/fonts/B612-OFL.txt`).
+`DESIGN.md` explains how it fits together. `BEAUTY.md`, `FUN.md`, `TOWERS.md`, `SYSTEMS.md` and `DETAIL.md` say what each part should become. Sources and licences are in `CREDITS.md`.

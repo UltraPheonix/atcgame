@@ -17,7 +17,8 @@ const DEFAULTS := {
 	"control/mouse_sens": 1.0,
 	"control/invert_y": false,
 	"control/head_bob": true,
-	"game/tags": true,             # floating callsign tags out of the window
+	"game/tags": false,            # callsign tags on every aircraft out of the window (off: only the one you aim at or selected)
+	"game/helpers": false,         # flat status strip and callers list over the view (off: use the screens in the tower)
 	"game/hints": true,
 	"game/readback_errors": true,
 	"game/subtitles": true,

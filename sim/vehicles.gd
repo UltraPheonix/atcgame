@@ -1,0 +1,369 @@
+class_name GroundVehicles
+extends RefCounted
+## Everything on wheels, as plain data in Sim.vehicles: {id, kind, pos, heading, speed (m/s), ac_id, lights, state}.
+## Vehicles keep to a head-of-stand service road (z = 56, right-hand traffic) and to lanes between neighbouring stands,
+## so they never drive through parked aircraft; fire and airfield trucks use the taxiways.
+
+const P := Aircraft.Phase
+const ROAD_Z := 56.0
+const HALF_LANE := 1.8
+const TAIL_Z := -33.0            ## between the tails and taxilane K
+const STATION := Vector3(-820, 0, 60)
+const WEST_DEPOT := Vector3(-668, 0, 40)
+const EAST_DEPOT := Vector3(684, 0, 34)
+const FLEET := {"tug": 7, "fuel": 4, "baggage": 7, "bus": 3}
+const CRUISE := {"tug": 6.5, "fuel": 7.0, "baggage": 5.5, "bus": 8.0, "fire": 23.0, "ops": 14.0, "follow": 9.0}
+const SERVICE_TIME := {"fuel": [420.0, 700.0], "baggage": [360.0, 620.0], "bus": [90.0, 160.0]}
+
+var sim
+var rng := RandomNumberGenerator.new()
+var list: Array = []
+var _by_id := {}
+var _lanes: Array = []           ## x of the free lanes between stands
+var _next_id := 1
+var _chk := 0.0
+var _jobs := {}                  ## aircraft id -> {kind: true} already served or being served
+var _emergency_ac: Aircraft = null
+var _inspection := {}            ## {pair, points, done: Callable, state}
+
+func setup(s) -> void:
+	sim = s
+	rng.seed = hash("vehicles") + int((sim.cfg if "cfg" in sim else {}).get("seed", 1))
+	list = sim.vehicles; list.clear(); _by_id.clear(); _jobs.clear(); _next_id = 1
+	_emergency_ac = null; _inspection = {}; _chk = 0.5
+	_make_lanes()
+	for kind in FLEET:
+		for i in FLEET[kind]:
+			var east: bool = i % 2 == 1
+			var row: int = ["tug", "fuel", "baggage", "bus"].find(kind)
+			var home := (EAST_DEPOT if east else WEST_DEPOT) + Vector3((i / 2) * (9.0 if kind != "baggage" else 14.0) * (1.0 if east else -1.0), 0, -row * 12.0)
+			_make(kind, home, 0.0)
+	for i in 3: _make("fire", STATION + Vector3((i - 1) * 9.0, 0, -14.0), 0.0)
+	_make("ops", STATION + Vector3(34.0, 0, -10.0), 0.0)
+	_initial()
+
+func _make(kind: String, home: Vector3, hdg: float) -> Dictionary:
+	var v := {"id": _next_id, "kind": kind, "pos": home, "heading": hdg, "speed": 0.0, "ac_id": 0, "lights": false,
+		"state": "idle", "home": home, "home_hdg": hdg, "path": PackedVector3Array(), "i": 0, "t": 0.0, "final_hdg": -1.0}
+	_next_id += 1; list.append(v); _by_id[v.id] = v
+	return v
+
+func _make_lanes() -> void:
+	_lanes.clear()
+	var xs := []
+	for id in Airport.stands: xs.append(Airport.stands[id].x)
+	xs.sort()
+	for i in xs.size() - 1:
+		var gap: float = xs[i + 1] - xs[i]
+		if gap < 100.0: _lanes.append((xs[i] + xs[i + 1]) * 0.5)
+		else: _lanes.append(xs[i] + 27.0); _lanes.append(xs[i + 1] - 27.0)
+	_lanes.append(xs[0] - 37.0); _lanes.append(xs[-1] + 18.0); _lanes.sort()
+
+func _lane_near(x: float, side: float) -> float:
+	var best: float = _lanes[0]; var bd := INF
+	for l in _lanes:
+		var d: float = (l - x) * side
+		if d > 4.0 and d < bd: bd = d; best = l
+	return best
+
+func _initial() -> void:
+	# a shift starts with work already going on
+	var n := 0
+	for a in sim.aircraft:
+		if a.phase != P.PARKED or Airport.stands[a.stand].kind == "ga": continue
+		if a.has_clearance or a.sched_time < 200.0:
+			var t := _free("tug")
+			if t.is_empty(): continue
+			_attach_ready(t, a); _jobs[a.id] = {"tug": true, "fuel": true, "baggage": true}
+		elif a.sched_time < 1500.0 and n < 7:
+			for k in (["baggage", "fuel"] if n % 2 == 0 else ["baggage"]):
+				var v := _free(k)
+				if v.is_empty(): continue
+				var sp := _spot(k, a)
+				v.pos = sp[0]; v.heading = sp[1]; v.ac_id = a.id; v.state = "service"; v.t = rng.randf_range(60.0, 400.0)
+				_jobs[a.id] = _jobs.get(a.id, {}).merged({k: true})
+			n += 1
+
+func _attach_ready(t: Dictionary, a: Aircraft) -> void:
+	var sp := _spot("tug", a)
+	t.pos = sp[0]; t.heading = sp[1]; t.ac_id = a.id; t.state = "ready"; t.path = PackedVector3Array(); t.speed = 0.0
+
+# ------------------------------------------------------------------ paths
+func _free(kind: String, near := Vector3.INF) -> Dictionary:
+	var best := {}; var bd := INF
+	for v in list:
+		if v.kind != kind or not (v.state == "idle" or v.state == "return"): continue
+		var d: float = 0.0 if near == Vector3.INF else v.pos.distance_squared_to(near)
+		if d < bd: bd = d; best = v
+	return best
+
+## Where a vehicle works on a parked aircraft (nose south, doors on its left = east): [position, heading, stand-side lane x]
+func _spot(kind: String, a: Aircraft) -> Array:
+	var t := a.perf(); var nose_z: float = a.pos.z + t.nose
+	match kind:
+		"tug": return [Vector3(a.pos.x, 0, a.pos.z + t.nose_gear + 4.2), 0.0, 0.0]
+		"fuel": return [Vector3(a.pos.x - t.span * 0.3, 0, nose_z - t.len * 0.33), 0.0, -1.0]
+		"baggage": return [Vector3(a.pos.x - t.fus_d * 0.5 - 3.2, 0, nose_z - t.len * 0.72), 0.0, -1.0]
+		"bus": return [Vector3(a.pos.x + t.fus_d * 0.5 + 5.0, 0, nose_z - 3.0), 180.0, 1.0]
+	return [a.pos, 0.0, 0.0]
+
+func _road_z(dx: float) -> float: # drive on the right: eastbound uses the southern half
+	return ROAD_Z + (HALF_LANE if dx > 0.0 else -HALF_LANE)
+
+func _to_road(from: Vector3) -> Array:
+	if absf(from.z - ROAD_Z) < 4.0: return []
+	if from.z > TAIL_Z - 2.0 and from.x > -600.0 and from.x < 1330.0 or from.z <= TAIL_Z - 2.0:
+		var l := _lane_near(from.x, -1.0 if absf(_lane_near(from.x, -1.0) - from.x) < absf(_lane_near(from.x, 1.0) - from.x) else 1.0)
+		var out := []
+		if from.z < TAIL_Z: out.append(Vector3(l, 0, TAIL_Z))
+		elif absf(l - from.x) > 1.0: out.append(Vector3(l, 0, from.z))
+		out.append(Vector3(l, 0, ROAD_Z)); return out
+	return [Vector3(from.x, 0, ROAD_Z)]
+
+func _drive(v: Dictionary, pts: Array) -> void:
+	var raw := [v.pos]
+	for p in pts:
+		if raw[-1].distance_to(p) <= 0.8: continue
+		if raw.size() > 1 and (raw[-1] - raw[-2]).normalized().dot((p - raw[-1]).normalized()) < -0.97: # straight back: make it a proper U-turn
+			var f: Vector3 = (raw[-1] - raw[-2]).normalized(); raw.append(raw[-1] + Vector3(-f.z, 0, f.x) * 7.0)
+		raw.append(p)
+	if raw.size() < 2: raw.append(raw[0] + Units.dir(v.heading) * 0.3)
+	v.path = Airport.smooth_path(raw, 7.0 if v.kind != "fire" else 16.0); v.i = 1
+
+func _to_stand(v: Dictionary, a: Aircraft) -> void:
+	var sp := _spot(v.kind, a); var goal: Vector3 = sp[0]
+	var pts := _to_road(v.pos)
+	var at: Vector3 = pts[-1] if not pts.is_empty() else v.pos
+	var enter: float = goal.x if v.kind == "tug" else _lane_near(goal.x, sp[2])
+	if v.kind == "baggage" or v.kind == "fuel": enter = _lane_near(a.pos.x, -1.0)
+	elif v.kind == "bus": enter = _lane_near(a.pos.x, 1.0)
+	var z := _road_z(enter - at.x)
+	if not pts.is_empty(): pts[-1].z = z
+	pts.append(Vector3(enter, 0, z))
+	if v.kind != "tug": pts.append(Vector3(enter, 0, goal.z))
+	pts.append(goal)
+	_drive(v, pts); v.final_hdg = sp[1]; v.ac_id = a.id; v.state = "to_stand"; v.lights = true
+
+func _go_home(v: Dictionary) -> void:
+	var pts := _to_road(v.pos); var h: Vector3 = v.home
+	var at: Vector3 = pts[-1] if not pts.is_empty() else v.pos
+	var z := _road_z(h.x - at.x)
+	if not pts.is_empty(): pts[-1].z = z
+	pts.append(Vector3(h.x, 0, z)); pts.append(h)
+	_drive(v, pts); v.ac_id = 0; v.state = "return"; v.final_hdg = v.home_hdg; v.lights = true
+
+# ------------------------------------------------------------------ running
+func step(dt: float) -> void:
+	_chk -= dt
+	if _chk <= 0.0: _chk = 1.0; _dispatch(); _run_emergency(); _run_inspection()
+	for v in list:
+		if v.state == "push": _follow_push(v)
+		elif not v.path.is_empty(): _move(v, dt)
+		elif v.state == "service":
+			v.t -= dt
+			if v.t <= 0.0: _go_home(v)
+
+func _move(v: Dictionary, dt: float) -> void:
+	var path: PackedVector3Array = v.path
+	var tgt: Vector3 = path[v.i]
+	var left := 0.0; var p: Vector3 = v.pos; var bend := 0.0
+	for k in range(v.i, mini(v.i + 7, path.size())):
+		left += p.distance_to(path[k])
+		if k > v.i: bend = maxf(bend, absf(Units.turn(Units.bearing(path[k - 1], path[k]), v.heading)))
+		p = path[k]
+	if v.i + 7 < path.size(): left += 60.0
+	var want: float = CRUISE[v.kind]
+	if bend > 12.0: want = minf(want, 3.4 if v.kind != "fire" else 8.0)
+	want = minf(want, sqrt(2.0 * 1.3 * maxf(left - 0.4, 0.0)) + 0.5)
+	if _blocked(v): want = 0.0
+	v.speed = move_toward(v.speed, want, dt * (3.5 if want < v.speed else 1.4))
+	var go: float = v.speed * dt
+	while go > 0.0:
+		var d: float = v.pos.distance_to(tgt)
+		if d <= go:
+			v.pos = tgt; go -= d; v.i += 1
+			if v.i >= path.size(): _arrived(v); return
+			tgt = path[v.i]
+		else:
+			v.pos += (tgt - v.pos) / d * go; go = 0.0
+	if v.pos.distance_to(tgt) > 0.05:
+		var h := Units.bearing(v.pos, tgt)
+		v.heading = fposmod(v.heading + clampf(Units.turn(v.heading, h), -150.0 * dt, 150.0 * dt), 360.0)
+
+## Gives way to moving aircraft and to whatever is directly ahead in the same direction.
+func _blocked(v: Dictionary) -> bool:
+	var d := Units.dir(v.heading); var look: float = 16.0 + v.speed * 1.8
+	for a in sim.aircraft:
+		if not a.on_ground or a == _emergency_ac: continue
+		var moving: bool = a.gs > 1.0 or a.phase in [P.PUSHBACK, P.LANDING_ROLL, P.TAKEOFF_ROLL, P.LINED_UP]
+		if not moving or a.id == v.ac_id: continue
+		var r: Vector3 = a.pos - v.pos; r.y = 0.0
+		var ahead := r.dot(d); var reach: float = a.perf().span * 0.5 + 9.0
+		if ahead > -4.0 and ahead < look + reach and (r - d * ahead).length() < reach: return true
+	for o in list:
+		if o == v or o.speed < 0.1 and o.state != "to_stand" and o.state != "return": continue
+		var r: Vector3 = o.pos - v.pos
+		if absf(r.x) > 14.0 or absf(r.z) > 14.0: continue
+		var ahead := r.dot(d)
+		if ahead > 0.5 and ahead < 11.0 and (r - d * ahead).length() < 1.6 and absf(Units.turn(o.heading, v.heading)) < 60.0 and (o.id < v.id or o.speed > 0.1): return true
+	return false
+
+func _arrived(v: Dictionary) -> void:
+	v.path = PackedVector3Array(); v.speed = 0.0
+	if v.final_hdg >= 0.0: v.heading = v.final_hdg
+	match v.state:
+		"to_stand":
+			if v.kind == "tug": v.state = "ready"
+			else:
+				var r: Array = SERVICE_TIME[v.kind]
+				v.state = "service"; v.t = rng.randf_range(r[0], r[1])
+		"return": v.state = "idle"; v.lights = false
+		"respond": v.state = "standby"
+		"inspect": v.state = "inspecting"
+
+func _aircraft(id: int) -> Aircraft:
+	for a in sim.aircraft:
+		if a.id == id: return a
+	return null
+
+func _dispatch() -> void:
+	for v in list:
+		if v.ac_id == 0: continue
+		var a := _aircraft(v.ac_id)
+		if v.kind == "tug" and v.state in ["ready", "to_stand"]:
+			if a == null: _go_home(v)
+			elif a.phase == P.PUSHBACK: v.state = "push"; v.path = PackedVector3Array()
+			elif a.phase != P.PARKED: _go_home(v)
+		elif v.state in ["service", "to_stand"] and v.kind != "tug":
+			if a == null or not a.phase in [P.PARKED, P.ARRIVED] or a.request == &"PUSH" or (a.phase == P.PARKED and a.has_clearance and a.sched_time - sim.time < 60.0):
+				if a == null and v.state == "service" and _same_stand(v): continue
+				_go_home(v)
+	for a in sim.aircraft:
+		if a.phase == P.PUSHBACK and not _has_tug(a):
+			var t := _free("tug", a.pos)
+			if not t.is_empty(): t.ac_id = a.id; t.state = "push"; t.path = PackedVector3Array(); t.lights = true
+			continue
+		if not a.phase in [P.PARKED, P.ARRIVED] or a.gs > 0.5 or a.stand == "" or Airport.stands[a.stand].kind == "ga": continue
+		var j: Dictionary = _jobs.get_or_add(a.id, {})
+		var due: float = a.sched_time - sim.time if a.phase == P.PARKED else 1e9
+		if a.phase == P.PARKED and not j.has("tug") and (a.request == &"PUSH" or due < 200.0): _send("tug", a, j)
+		if due > 330.0 and not a.has_clearance:
+			if not j.has("bus") and a.phase == P.ARRIVED and Airport.stands[a.stand].kind == "remote": _send("bus", a, j)
+			if not j.has("baggage") and (due < 1500.0 or a.phase == P.ARRIVED): _send("baggage", a, j)
+			elif not j.has("fuel") and due < 1500.0: _send("fuel", a, j)
+	if rng.randf() < 0.002: _jobs = _jobs.duplicate() # keep the dictionary compact over long shifts
+
+func _same_stand(v: Dictionary) -> bool: # an arrival that became the next departure keeps its crew
+	for a in sim.aircraft:
+		if a.phase == P.PARKED and absf(a.pos.x - v.pos.x) < 22.0 and absf(a.pos.z - v.pos.z) < 60.0:
+			v.ac_id = a.id; _jobs[a.id] = _jobs.get(a.id, {}).merged({v.kind: true}); return true
+	return false
+
+func _send(kind: String, a: Aircraft, j: Dictionary) -> void:
+	var v := _free(kind, a.pos)
+	if v.is_empty(): return
+	j[kind] = true; _to_stand(v, a)
+
+func _has_tug(a: Aircraft) -> bool:
+	for v in list:
+		if v.kind == "tug" and v.ac_id == a.id and v.state == "push": return true
+	return false
+
+func _follow_push(v: Dictionary) -> void:
+	var a := _aircraft(v.ac_id)
+	if a == null or a.phase != P.PUSHBACK: _go_home(v); return
+	v.lights = true; v.speed = a.gs * Units.MS_PER_KT
+	v.pos = a.pos + Units.dir(a.heading) * (a.perf().nose_gear + 4.2); v.pos.y = 0.0
+	v.heading = fposmod(a.heading + 180.0 + clampf(a.steer, -50.0, 50.0) * 0.6, 360.0)
+
+# ------------------------------------------------------------------ emergencies and inspections
+## Fire trucks roll and stand by at the runway; once the aircraft has slowed down they drive up to it.
+func respond(ac: Aircraft) -> void:
+	_emergency_ac = ac
+	var rwy: String = ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway
+	if ac.on_ground and ac.gs < 30.0: _trucks_to(ac.pos); return
+	var x := -500.0 if Airport.RWY.get(rwy, Airport.RWY["27R"]).hdg > 180.0 else 500.0
+	_trucks_to(Vector3(x, 0, -262.0))
+
+func recall() -> void:
+	_emergency_ac = null
+	for v in list:
+		if v.kind == "fire" and v.state != "idle": _taxiway_home(v)
+
+func trucks_ready() -> bool:
+	return list.any(func(v): return v.kind == "fire" and v.state == "standby")
+
+func _trucks_to(p: Vector3) -> void:
+	var k := 0
+	for v in list:
+		if v.kind != "fire": continue
+		_taxiway_drive(v, p + Vector3((k - 1) * 24.0, 0, 0)); v.state = "respond"; v.lights = true; k += 1
+
+func _taxiway_drive(v: Dictionary, goal: Vector3) -> void:
+	var pts := []
+	if v.pos.z > -40.0: pts.append(Vector3(v.pos.x, 0, -40.0)); pts.append(Vector3(v.pos.x, 0, -70.0))
+	var a := Airport.nearest_node(pts[-1] if not pts.is_empty() else v.pos, ["taxi", "apron"])
+	var b := Airport.nearest_node(goal, ["taxi"])
+	var r := Airport.route(a, b)
+	for n in r: pts.append(Airport.nodes[n].p)
+	pts.append(goal)
+	_drive(v, pts)
+
+func _taxiway_home(v: Dictionary) -> void:
+	var pts := []
+	var a := Airport.nearest_node(v.pos, ["taxi", "apron"])
+	for n in Airport.route(a, "K_S54"): pts.append(Airport.nodes[n].p)
+	pts.append(Vector3(v.home.x, 0, -70.0)); pts.append(v.home)
+	_drive(v, pts); v.state = "return"; v.final_hdg = v.home_hdg; v.lights = v.kind == "ops"
+
+func _run_emergency() -> void:
+	var a := _emergency_ac
+	if a == null: return
+	if not sim.aircraft.has(a): recall(); return
+	if a.on_ground and a.gs < 8.0 and not a.tags.has("trucks_at"):
+		if _runway_quiet(a): a.tags.trucks_at = true; _trucks_to(a.pos + Units.dir(a.heading + 90.0) * 38.0 - Units.dir(a.heading) * 20.0)
+
+func _runway_quiet(me: Aircraft) -> bool: # nobody is about to use the south runway that the trucks may have to cross
+	for o in sim.aircraft:
+		if o == me: continue
+		if o.phase in [P.TAKEOFF_ROLL, P.LANDING_ROLL] and Airport.pair_of(o.pos) == "09R/27L": return false
+		if o.phase == P.FINAL and o.approach_runway in ["27L", "09R"] and Units.dist_nm(o.pos, Airport.RWY[o.approach_runway].thr) < 2.0: return false
+	return true
+
+## Sends the airfield truck along a runway; `done` is called when the inspection is finished.
+func inspect_runway(pair: String, spot: Vector3, done: Callable) -> void:
+	_inspection = {"pair": pair, "spot": spot, "done": done, "state": "drive", "t": 0.0}
+	for v in list:
+		if v.kind == "ops":
+			_taxiway_drive(v, Vector3(clampf(spot.x, -1300.0, 1300.0), 0, -230.0 if pair == "09R/27L" else -610.0))
+			v.state = "inspect"; v.lights = true
+
+func _run_inspection() -> void:
+	if _inspection.is_empty(): return
+	for v in list:
+		if v.kind != "ops": continue
+		match _inspection.state:
+			"drive":
+				if v.state == "inspecting": _inspection.state = "enter"; _drive(v, [_inspection.spot]); v.state = "inspect"
+			"enter":
+				if v.state == "inspecting": _inspection.state = "work"; _inspection.t = sim.time + 45.0
+			"work":
+				if sim.time > _inspection.t:
+					var z: float = Airport.PAIRS[_inspection.pair].z
+					_inspection.state = "sweep"
+					_drive(v, [Vector3(v.pos.x + (600.0 if v.pos.x < 0.0 else -600.0), 0, z), Vector3(v.pos.x + (600.0 if v.pos.x < 0.0 else -600.0), 0, z + 190.0)]); v.state = "inspect"
+			"sweep":
+				if v.state == "inspecting":
+					var cb: Callable = _inspection.done
+					_inspection = {}; _taxiway_home(v)
+					if cb.is_valid(): cb.call()
+					return
+
+## True while a vehicle is on (or within 40 m of) this runway pair.
+func on_runway(pair: String) -> bool:
+	for v in list:
+		if v.kind in ["ops", "fire"] and v.state != "idle" and Airport.pair_of(v.pos, 20.0) == pair: return true
+	return false
+
+func report() -> Dictionary:
+	return {}
