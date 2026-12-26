@@ -9,6 +9,7 @@ uniform sampler2D land_near : source_color, filter_linear_mipmap_anisotropic, re
 uniform sampler2D land_far : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D mask_near : filter_linear_mipmap, repeat_disable;
 uniform sampler2D mask_far : filter_linear_mipmap, repeat_disable;
+uniform sampler2D edges : filter_linear, repeat_disable;   // distance to the pavement: sqrt(m / 40)
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float snow_cover;
 uniform float shimmer_t = 0.0;
@@ -36,20 +37,35 @@ void fragment() {
 	float v = (a1.r - 0.5) * 0.42 * near_k + (a2.g - 0.5) * 0.34 + (a3.g - 0.5) * 0.24 + (a4.r - 0.5) * 0.30 * (1.0 - smoothstep(150.0, 700.0, d));
 	col *= 1.0 + v * mix(0.8, 1.05, air);
 	if (air > 0.01) {
-		float lum = dot(col, vec3(0.30, 0.59, 0.11)); col = mix(col, mix(vec3(lum), col, 0.96) * vec3(0.94, 1.0, 0.92), air);      // autumn grass: olive, not emerald
-		// tufts and bare specks close to the tower, tyre tracks and worn edges further out
-		vec4 a5 = texture(detail, rot(p, 0.2) / 2.3); float close = 1.0 - smoothstep(60.0, 380.0, d); col *= 1.0 + ((a5.r - 0.5) * 0.45 + (a5.b - 0.5) * 0.25) * close * air;
-		float tk = p.y + (a3.b - 0.5) * 26.0 + (a2.g - 0.5) * 4.0; float tw = max(0.35, fwidth(tk) * 0.75); float tr = (1.0 - smoothstep(0.0, tw, abs(abs(mod(tk, 97.0) - 48.5) - 1.1))) * smoothstep(0.42, 0.60, a3.r) * min(1.0, 0.6 / tw); col = mix(col, col * vec3(1.16, 1.02, 0.88), tr * 0.55 * air);
-		// airfield turf: mown in long passes along the runways, drier on the high spots, clover in the damp ones
-		vec3 V = normalize(CAMERA_POSITION_WORLD - wp);
-		float block = step(0.5, fract(p.x / 1370.0 + 0.13)); float w = 11.0; float s = (p.y + (a3.r - 0.5) * 5.0 + block * 5.5) / w; float fw = fwidth(s);
-		float band = clamp(sin(s * 3.14159) * 2.2, -1.0, 1.0) * (1.0 - smoothstep(0.35, 0.95, fw));
+		// airfield turf in autumn: more straw than emerald, mown in long passes, bare and stained where wheels and exhaust reach it
+		vec3 V = normalize(CAMERA_POSITION_WORLD - wp); vec4 a5 = texture(detail, rot(p, 0.2) / 2.3); vec4 a6 = texture(detail, rot(p, 2.2) / 74.0); vec4 a7 = texture(detail, rot(p, 1.3) / 420.0);
+		float mott = a2.g * 0.42 + a7.g * 0.33 + a3.g * 0.25;                                  // damp hollows .. dry rises
+		vec3 green = vec3(0.070, 0.092, 0.030), olive = vec3(0.112, 0.116, 0.046), straw = vec3(0.205, 0.176, 0.092);
+		vec3 turf = mix(green, olive, smoothstep(0.30, 0.56, mott)); turf = mix(turf, straw, smoothstep(0.50, 0.80, mott + (a6.r - 0.5) * 0.30) * 0.62);
+		float grain = (a6.r - 0.5) * 0.62 + (a1.r - 0.5) * 0.46 * (1.0 - smoothstep(500.0, 1500.0, d)) + (a4.r - 0.5) * 0.42 * (1.0 - smoothstep(180.0, 700.0, d)) + ((a5.r - 0.5) * 0.55 + (a5.b - 0.5) * 0.30) * (1.0 - smoothstep(50.0, 300.0, d));
+		turf *= 1.0 + grain; turf = mix(turf, turf * vec3(1.30, 1.06, 0.76), clamp(grain * 1.4, 0.0, 0.55));                // tips are paler than the shade between them
+		vec2 eu = (p - vec2(-2350.0, -1280.0)) / vec2(4700.0, 1960.0); float ed = 40.0;
+		if (eu.x > 0.0 && eu.x < 1.0 && eu.y > 0.0 && eu.y < 1.0) { float q = texture(edges, eu).r; ed = q * q * 40.0; }
+		float rag = ed + (a1.g - 0.5) * 2.6 + (a4.g - 0.5) * 1.1;
+		// mower: laps around the pavement first, then long passes along the runways. The cut leans away or towards the eye, so the bands flip with the view
+		float lap = ed / 5.4; float lw = fwidth(lap); float along = 1.0 - smoothstep(21.0, 24.0, ed + (a3.r - 0.5) * 3.0);
+		float block = step(0.5, fract(p.x / 1370.0 + 0.13)); float sw = (p.y + (a3.r - 0.5) * 7.0 + block * 5.5) / 6.4; float fw = fwidth(sw);
+		float b1 = clamp(sin(lap * 6.28318) * 2.0, -1.0, 1.0) * (1.0 - smoothstep(0.25, 0.70, lw)); float b2 = clamp(sin(sw * 3.14159) * 2.6, -1.0, 1.0) * (1.0 - smoothstep(0.35, 0.95, fw));
 		float dirn = clamp(-V.x * 1.6 + 0.55 * sign(0.5 - block), -1.0, 1.0) * 0.6 + 0.4;
-		col *= 1.0 + band * 0.085 * dirn * (0.6 + 0.8 * a2.r);
-		float dry = smoothstep(0.52, 0.86, a3.g * 0.62 + a2.r * 0.40); col = mix(col, col * vec3(1.38, 1.14, 0.88), dry * 0.55 * air);
-		float lush = smoothstep(0.60, 0.88, a2.g * 0.55 + a3.b * 0.45); col = mix(col, col * vec3(0.74, 0.90, 0.72), lush * 0.6 * air);
+		turf *= 1.0 + (b1 * 0.10 * along + b2 * 0.115 * dirn * (1.0 - along)) * (0.45 + 1.1 * a7.r);
+		// thin rows of cut hay between the passes
+		float row = abs(fract(sw * 0.5 + 0.25) - 0.5) * 12.8; float rw = max(0.45, fw * 6.4); turf = mix(turf, straw * 1.12, (1.0 - smoothstep(0.0, rw, row)) * min(1.0, 0.8 / rw) * smoothstep(0.35, 0.75, a6.g) * 0.42 * (1.0 - along));
+		// ruts of the inspection car, and tractors cutting corners
+		float tk = p.y + (a3.b - 0.5) * 26.0 + (a2.g - 0.5) * 4.0; float tw = max(0.35, fwidth(tk) * 0.75); float tr = (1.0 - smoothstep(0.0, tw, abs(abs(mod(tk, 97.0) - 48.5) - 1.1))) * smoothstep(0.42, 0.60, a3.r) * min(1.0, 0.6 / tw);
+		float rut = (1.0 - smoothstep(0.0, max(0.30, lw * 4.0), abs(abs(ed - 4.6) - 0.95))) * smoothstep(0.35, 0.62, a7.b) * min(1.0, 0.7 / max(0.30, lw * 4.0)); vec3 soil = vec3(0.150, 0.118, 0.078) * (0.75 + 0.5 * a4.b);
+		turf = mix(turf, soil, max(tr * 0.40, rut * 0.45));
+		// beside the pavement: bare soil and grit, then a scorched strip, then a lush line fed by the run-off
+		float bare = 1.0 - smoothstep(0.15, 1.7, rag); float burnt = (1.0 - smoothstep(1.2, 5.5, rag)) * (1.0 - bare); float lush = smoothstep(4.0, 6.5, rag) * (1.0 - smoothstep(7.5, 12.0, rag));
+		turf = mix(turf, turf * vec3(0.74, 0.90, 0.72), lush * 0.55); turf = mix(turf, straw * (0.85 + 0.5 * (a4.r - 0.3)), burnt * 0.55); turf = mix(turf, soil * 1.05, bare * 0.82);
+		float patch_ = smoothstep(0.70, 0.86, a6.b * 0.55 + a2.b * 0.45); turf = mix(turf, soil, patch_ * 0.45);       // mole hills and thin spots
 		float gust = texture(detail, (p - g_wind * shimmer_t * 1.0) / 210.0).g * texture(detail, (p - g_wind * shimmer_t * 1.4) / 87.0 + 0.3).r;
-		col *= 1.0 + (gust - 0.25) * 0.22 * clamp(length(g_wind) / 9.0, 0.0, 1.0) * air * (1.0 - g_wetness * 0.6);
+		turf *= 1.0 + (gust - 0.25) * 0.26 * clamp(length(g_wind) / 9.0, 0.0, 1.0) * (1.0 - g_wetness * 0.6);
+		col = mix(col, max(turf, vec3(0.004)), air);
 	}
 	// bare rock with triplanar detail on steep ground
 	float steep = smoothstep(0.30, 0.55, 1.0 - nw.y);
@@ -71,7 +87,7 @@ void fragment() {
 }
 
 void light() {
-	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); nl = mix(nl, sqrt(nl) * 0.72, 0.45);   // blades stand up: low sun lights a meadow more than a flat sheet
 	DIFFUSE_LIGHT += nl * ATTENUATION * LIGHT_COLOR / PI * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0);
 	if (g_wetness > 0.01) { vec3 H = normalize(LIGHT + VIEW); SPECULAR_LIGHT += pow(clamp(dot(NORMAL, H), 0.0, 1.0), 40.0) * 0.10 * g_wetness * ATTENUATION * LIGHT_COLOR * nl; }
 }

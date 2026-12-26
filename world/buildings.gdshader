@@ -18,7 +18,8 @@ void vertex() {
 }
 
 void fragment() {
-	float seed = cu.x; int type = int(cu.y + 0.5); vec3 col = pow(wall, vec3(2.2)); float rough = 0.85; float spec = 0.35; float metal = 0.0; vec3 em = vec3(0.0);
+	float seed = cu.x; int type = int(cu.y + 0.5); vec3 col = pow(wall, vec3(2.2));
+	if (type >= 1 && type <= 3) { float k = fract(seed * 13.7); vec3 clad = k < 0.25 ? vec3(0.200, 0.110, 0.075) : (k < 0.45 ? vec3(0.300, 0.265, 0.215) : (k < 0.65 ? vec3(0.095, 0.098, 0.105) : (k < 0.82 ? vec3(0.215, 0.225, 0.230) : vec3(0.330, 0.320, 0.300)))); col = mix(col * 0.62, clad, 0.62); } float rough = 0.85; float spec = 0.35; float metal = 0.0; vec3 em = vec3(0.0);
 	bool roof = ln.y > 0.3; float glassy = 0.0; float H = sz.y * (1.0 - cu.z); float px = max(length(dFdx(lp)), length(dFdy(lp)));
 	if (roof) {
 		if (type == 0) { float r = fract(seed * 7.3); col = r < 0.4 ? vec3(0.145, 0.045, 0.028) : (r < 0.7 ? vec3(0.060, 0.057, 0.058) : vec3(0.105, 0.060, 0.042)); col *= 0.85 + 0.3 * h21(floor(lp.xz * vec2(3.0, 1.0)), seed) * step(px, 0.3); }
@@ -26,13 +27,13 @@ void fragment() {
 		else if (type != 5) { col = mix(vec3(0.16, 0.16, 0.16), vec3(0.34, 0.33, 0.31), fract(seed * 3.1)); vec2 q = floor(lp.xz / 7.0); col *= h21(q, seed) > 0.86 ? 1.7 : 1.0; }
 	} else {
 		float u = abs(ln.x) > 0.5 ? lp.z : lp.x; float face = abs(ln.x) > 0.5 ? (ln.x > 0.0 ? 1.0 : 2.0) : (ln.z > 0.0 ? 3.0 : 4.0); float v = lp.y;
-		vec2 cell = vec2(3.1, 3.2); vec2 wsz = vec2(0.42, 0.48);
+		vec2 cell = vec2(3.1, 3.2); vec2 wsz = vec2(0.42, 0.48); if (type == 1) { float k = fract(seed * 5.3); cell = k < 0.4 ? vec2(3.1, 3.2) : (k < 0.7 ? vec2(4.2, 3.1) : vec2(2.4, 3.3)); wsz = k < 0.4 ? vec2(0.42, 0.48) : (k < 0.7 ? vec2(0.62, 0.62) : vec2(0.50, 0.70)); }
 		if (type == 0) { cell = vec2(3.0, 2.8); wsz = vec2(0.36, 0.42); } else if (type == 2) { cell = vec2(1.6, 3.6); wsz = vec2(1.0, 0.52); } else if (type == 3) { cell = vec2(1.5, 3.7); wsz = vec2(0.93, 0.80); } else if (type == 4) { cell = vec2(9.0, 6.0); wsz = vec2(0.22, 0.16); }
 		if (type != 5) {
 			vec2 g = vec2(u, v) / cell; vec2 id = floor(g); vec2 f = fract(g) - vec2(0.5, 0.54); vec2 aa = max(fwidth(g), vec2(1e-4));
 			vec2 e = clamp((wsz * 0.5 - abs(f)) / aa + 0.5, vec2(0.0), vec2(1.0)); float win = mix(e.x * e.y, wsz.x * wsz.y, clamp(max(aa.x, aa.y) * 1.6 - 0.6, 0.0, 1.0)); win *= step(0.0, v) * step(v, H - 0.6);
 			if (type == 0) win *= step(v, 5.6);
-			vec3 glass = type == 3 ? vec3(0.028, 0.040, 0.050) : vec3(0.022, 0.026, 0.030); col *= 0.92 + 0.10 * h21(vec2(id.y, face), seed); glassy = win; vec3 mirror = mix(vec3(0.30, 0.36, 0.40), vec3(0.46, 0.50, 0.50), fract(seed * 9.1)); if (type == 2 || type == 3) glass = mix(glass, mirror, 0.65); col = mix(col, glass, win); rough = mix(rough, 0.12, win); spec = mix(spec, type == 3 ? 0.95 : 0.6, win);
+			vec3 glass = type == 3 ? vec3(0.028, 0.040, 0.050) : vec3(0.022, 0.026, 0.030); col *= 0.92 + 0.10 * h21(vec2(id.y, face), seed); glassy = win; vec3 mirror = mix(vec3(0.12, 0.155, 0.185), vec3(0.24, 0.275, 0.285), fract(seed * 9.1)); if (type == 2 || type == 3) glass = mix(glass, mirror, 0.65); col = mix(col, glass, win); rough = mix(rough, 0.12, win); spec = mix(spec, type == 3 ? 0.95 : 0.6, win);
 			if (g_night > 0.01) {
 				// groups of windows keep one state as they shrink below a pixel, so the city glitters without crawling
 				float lod = max(0.0, ceil(log2(max(px / cell.y * 1.1, 1e-3)))); vec2 gid = floor(id / exp2(lod)); float on = step(h21(gid + face * 131.0, seed + 0.01 * lod), cu.w * window_light * (type == 2 || type == 3 ? 0.55 : 0.75)); float tone = h21(gid + 17.0 + face * 57.0, seed);
@@ -46,6 +47,15 @@ void fragment() {
 			float fr = clamp((1.9 - cf) / ap + 0.5, 0.0, 1.0) * clamp((4.3 - v) / ap + 0.5, 0.0, 1.0) * has; float dr = clamp((1.4 - cf) / ap + 0.5, 0.0, 1.0) * clamp((3.7 - v) / ap + 0.5, 0.0, 1.0) * has;
 			col = mix(col, vec3(0.03), fr); col = mix(col, h21(vec2(ci, face + 9.0), seed) > 0.8 ? vec3(0.025) : vec3(0.42, 0.43, 0.43), dr);
 		}
+		if (type >= 1 && type <= 3) {   // floor edges, piers, a core without windows, a glazed ground floor, a dark cornice: what tells a building from a box
+			float ap = max(fwidth(u), fwidth(v)) + 1e-3; float wide = abs(ln.x) > 0.5 ? sz.z : sz.x; float fine = 1.0 - smoothstep(0.35, 1.2, ap);
+			float fl = abs(fract(v / cell.y) - 0.5) * cell.y; float slab = clamp((fl - cell.y * 0.5 + 0.16) / ap + 0.5, 0.0, 1.0); if (type != 3) col *= 1.0 - 0.38 * slab * fine;
+			if (type == 2) { float pier = clamp((0.20 - abs(fract(u / 6.4) - 0.5) * 6.4) / ap + 0.5, 0.0, 1.0); vec3 pc = pow(wall, vec3(2.2)) * 0.45; col = mix(col, pc, pier * step(0.35, fract(seed * 3.3))); glassy *= 1.0 - pier * step(0.35, fract(seed * 3.3)); }
+			float core = clamp((2.1 - abs(u - wide * (fract(seed * 7.7) - 0.5) * 0.6)) / ap + 0.5, 0.0, 1.0) * step(28.0, wide); vec3 cc = mix(vec3(0.12, 0.125, 0.13), vec3(0.24, 0.12, 0.08), step(0.6, fract(seed * 11.1))); col = mix(col, cc, core); glassy *= 1.0 - core; em *= 1.0 - core;
+			float base = clamp((4.4 - v) / ap + 0.5, 0.0, 1.0); float bay = clamp((abs(fract(u / 5.0) - 0.5) * 5.0 - 2.25) / ap + 0.5, 0.0, 1.0); col = mix(col, mix(vec3(0.018, 0.022, 0.026), vec3(0.11), bay), base); rough = mix(rough, 0.15, base * (1.0 - bay)); em = mix(em, vec3(1.0, 0.74, 0.44) * g_night * 0.55 * (1.0 - bay) * window_light, base);
+			col = mix(col, vec3(0.055), clamp((v - H + 0.9) / ap + 0.5, 0.0, 1.0));
+			float drip = texture(cloud_map, vec2(u / 90.0 + seed, v / 700.0)).r; col *= 1.0 - 0.10 * drip;
+		}
 		if (type == 2 || type == 3) metal = (type == 3 ? 0.62 : 0.42) * glassy;
 		if (type == 4 || type == 5) col *= 0.93 + 0.07 * step(0.5, fract(u / 1.1)) * step(px, 0.4);
 		col *= 0.70 + 0.30 * smoothstep(0.0, 9.0, v);
@@ -54,7 +64,7 @@ void fragment() {
 	}
 	if (roof) col = mix(col, vec3(0.80, 0.84, 0.90), snow_cover * 0.9);
 	float wet = g_wetness; col *= 1.0 - 0.22 * wet; if (roof) rough = mix(rough, 0.35, wet);
-	ALBEDO = col; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = em + col * (1.0 - metal) * fill * (roof ? 0.0 : 1.0);
+	ALBEDO = col; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = em + col * (1.0 - metal) * fill * (roof ? 0.0 : 0.6);
 }
 
 void light() {
