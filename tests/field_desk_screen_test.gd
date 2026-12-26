@@ -58,7 +58,9 @@ func _teams() -> void:
 	fresh(); c.open_page("Teams"); var t: Object = c.pages.Teams; t.pick(S); eq(c.map.selected, S, "picking a runway marks it on the map")
 	for k in t.btn:
 		if k == "repair": continue
-		fresh(); t.pick(S); press(t.btn[k]); ok(f.jobs.any(func(j): return j.kind == k and j.pair == S), "button %s orders it on the south runway" % k); look(); ok(t.btn[k].on, "%s is marked" % k)
+		fresh(); t.pick(S)
+		if k == "drain": press(t.btn[k]); eq(f.jobs.size(), 0, "no drain is blocked: nobody drives out"); f.break_part("drain_%s_1" % S); look()
+		press(t.btn[k]); ok(f.jobs.any(func(j): return j.kind == k and j.pair == S), "button %s orders it on the south runway" % k); look(); ok(t.btn[k].on, "%s is marked" % k)
 		var team: String = AirportField.JOBS[k][1]; ok(t.off[team].visible, "%s can be called back" % team); press(t.off[team]); ok(f.jobs.is_empty() or f.jobs[0].state == "leaving", "and turns round"); go(200)
 	fresh(); press(t.btn.repair); eq(f.jobs.size(), 0, "nothing to repair"); f.break_part("pump_A"); look(); press(t.btn.repair); ok(f.jobs.any(func(j): return j.kind == "repair" and j.target == "pump_A"), "repair takes the broken pump")
 
