@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_tower_lib import *
 from make_tower_tex import RECT, A as ATLAS
 import make_tower_props as props
+import make_interior as interior
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sc = Scene()
@@ -18,7 +19,7 @@ ALL = [0, 45, 90, 135, 180, 225, 270, 315]
 DECK = -0.95                                                                                # catwalk deck below the cab floor
 # stair: straight flight going down to the west, with a landing
 XT, SZ0, SZ1 = 2.9, 2.90, 4.05; RISE, TREAD = 0.18, 0.26; HOLE = (-1.55, SZ0, XT, SZ1)
-OUT = {"PANELS": {}, "SEATS": {}, "BOXES": [], "CHAIRS": [], "LAMPS": [], "SPOTS": {}, "DOWNLIGHTS": [], "PROPS": {}, "COVES": [], "SHADES": []}
+OUT = {"PANELS": {}, "SEATS": {}, "BOXES": [], "CHAIRS": [], "LAMPS": [], "SPOTS": {}, "DOWNLIGHTS": [], "PROPS": {}, "COVES": [], "SHADES": [], "STRIPS": []}
 
 
 def g3(m): return [round(v, 4) for v in (*m.translation, *m.to_3x3().transposed()[0], *m.to_3x3().transposed()[1], *m.to_3x3().transposed()[2])]   # origin, x, y, z axes
@@ -31,7 +32,7 @@ def uvr(n): x, y, w, h = RECT[n]; return ((x + 1) / ATLAS, (y + 1) / ATLAS, (x +
 def pic(n, w, m, curl=0.0, mat="print"): x, y, pw, ph = RECT[n]; sc.decal(w, w * ph / pw, uvr(n), mat, m, curl)
 props.setup(sc, uvr, pic, OUT, spot)
 
-PSIZE = {"delivery": (.68, .478), "strips_del": (.42, .56), "asde_gnd": (.92, .5175), "strips_gnd": (.42, .56), "asde_twr": (.78, .43875), "radar_twr": (.5, .5), "strips_twr": (.42, .56), "radar_app": (.86, .86), "strips_app": (.42, .56),
+PSIZE = {**{k: (.62, .34875) for k in ("wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv")}, "table": (2.0, 1.125), "boss_sys": (.56, .35), "boss_staff": (.56, .387), "boss_cctv": (.56, .35), "delivery": (.68, .478), "strips_del": (.42, .56), "asde_gnd": (.92, .5175), "strips_gnd": (.42, .56), "asde_twr": (.78, .43875), "radar_twr": (.5, .5), "strips_twr": (.42, .56), "radar_app": (.86, .86), "strips_app": (.42, .56),
          "voice_del": (.26, .325), "voice_gnd": (.26, .325), "voice_twr": (.26, .325), "voice_app": (.26, .325), "command_del": (.36, .468), "command_gnd": (.36, .468), "command_twr": (.36, .468), "command_app": (.36, .468), "weather": (.44, .33), "weather_app": (.44, .33), "atis": (.44, .3344), "lighting": (.56, .37625), "runway_config": (.44, .3344), "emergency": (.34, .255), "staffing": (.62, .4284)}
 def panel(id, m, border=0.016, depth=0.028, mat="plastic_black", housing=0.0):
     w, h = PSIZE[id]; OUT["PANELS"][id] = g3(sc.M() @ m)
@@ -172,12 +173,7 @@ def cab():
         spot("door", T(0.50, 0.014, -7.30), w=1.0, h=yt - .02)
         pic("doorsign", 0.13, T(.74, 0.98, -7.30) @ RX(-15)); sc.box((.34, .16, .045), "plastic_white", T(0, 2.40, -gd(2.40) + .07) @ RX(0), 0.006); pic("exit", 0.31, T(0, 2.40, -gd(2.40) + .0945), mat="print_glow")
     # ceiling
-    octa(sc, 7.66, CEIL, "ceiling", False, tess=0.3); sc.ring([(7.62, CEIL - .02), (7.62, CEIL)], ALL, "metal_dark"); sc.ring([(7.66, CEIL - .02), (7.60, CEIL - .02)], ALL, "metal_dark")
-    dl = [(0.62 * 1.0 + x * 1.2 - 0.02, z * 1.2 - 0.3) for x, z in ((-4, -3), (-2, -4), (1, -4), (3, -3), (-5, 0), (4, 0), (-2, -1), (1, -1), (-4, 3), (-1, 4), (2, 4), (4, 2))]
-    for x, z in dl: props.downlight(sc, x, CEIL, z); OUT["DOWNLIGHTS"].append([round(x, 3), CAB + CEIL - .02, round(z, 3)])
-    for x, z in ((-1.5, 0.9), (2.1, 0.9), (0.3, -2.7)): props.diffuser(sc, x, CEIL, z)
-    for x, z in ((0.3, 2.1), (-3.3, -1.5), (3.9, -1.5)): props.speaker(sc, x, CEIL, z)
-    props.smoke(sc, 0.9, CEIL, -0.3)
+    interior.ceiling_stub = None      # ceiling, deck, furniture: tools/make_interior.py
     # stair well: lining, high wall with the boards, glass balustrade
     y0 = RCEIL + RAD - CAB
     for a, b in (((HOLE[0], SZ0), (XT, SZ0)), ((XT, SZ0), (XT, SZ1)), ((XT, SZ1), (HOLE[0], SZ1)), ((HOLE[0], SZ1), (HOLE[0], SZ0))):
@@ -201,6 +197,7 @@ def cab():
         for n, w, x, y, r in (("roster", .27, .98, .98, 1), ("doodle", .22, .55, .80, -3), ("freqs", .19, -.62, .80, 1), ("notam", .19, -.36, .80, -1.5)): pic(n, w, T(x, y, .003) @ RZ(r), .01); props.pin(sc, T(x, y + w * RECT[n][3] / RECT[n][2] / 2 - .012, .006))
     consoles()
     furniture()
+    interior.build(sc, globals())
     sc.pop()
 
 
@@ -435,10 +432,20 @@ def glazing():
 
 
 # ================================================================== light baking
-ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .10, "plaster": .42, "plaster_dark": .22, "wall_blue": .12, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25}
+ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .10, "plaster": .42, "plaster_dark": .22, "wall_blue": .12, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55}
+def gpu():
+    """The graphics chip of a Mac bakes this in a minute or two; everything else uses the processor."""
+    import bpy
+    try:
+        c = bpy.context.preferences.addons["cycles"].preferences; c.compute_device_type = "METAL"; c.get_devices()
+        for d in c.devices: d.use = d.type == "METAL"
+        if any(d.use for d in c.devices): return "GPU"
+    except Exception as e: print("no graphics chip for the bake:", e)
+    return "CPU"
+
 def bake(obs, samples):
     import bpy
-    s = bpy.context.scene; s.render.engine = "CYCLES"; s.cycles.device = "CPU"; s.cycles.samples = samples; s.cycles.use_denoising = False; s.cycles.max_bounces = 5; s.cycles.diffuse_bounces = 5; s.cycles.use_adaptive_sampling = False; s.render.threads_mode = "FIXED"; s.render.threads = 4
+    s = bpy.context.scene; s.render.engine = "CYCLES"; s.cycles.device = gpu(); s.cycles.samples = samples; s.cycles.use_denoising = False; s.cycles.max_bounces = 5; s.cycles.diffuse_bounces = 5; s.cycles.use_adaptive_sampling = False; s.render.threads_mode = "FIXED"; s.render.threads = 4
     s.cycles.caustics_reflective = False; s.cycles.caustics_refractive = False
     for m in bpy.data.materials:
         m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); o = nt.nodes.new("ShaderNodeOutputMaterial"); b = nt.nodes.new("ShaderNodeBsdfDiffuse"); a = ALBEDO.get(m.name, .2); b.inputs[0].default_value = (a, a, a, 1); nt.links.new(b.outputs[0], o.inputs[0])
@@ -458,7 +465,9 @@ def bake(obs, samples):
     for p, x, d in OUT["COVES"]:
         l = bpy.data.lights.new("l", "AREA"); l.shape = "RECTANGLE"; l.size = 5.3; l.size_y = .04; l.energy = 15; f = lambda v: Vector((v[0], -v[2], v[1])); X, Z = f(x), -f(d); Y = Z.cross(X); r = Mx((X, Y, Z)).transposed().to_4x4(); r.translation = f(p); ob = bpy.data.objects.new("l", l); ob.matrix_world = r; bpy.context.collection.objects.link(ob); lamps["g"].append(ob)
     for p in OUT["SHADES"]: l = bpy.data.lights.new("l", "POINT"); l.shadow_soft_size = .035; l.energy = p[3]; ob = bpy.data.objects.new("l", l); ob.location = (p[0], -p[2], p[1]); bpy.context.collection.objects.link(ob); lamps["b"].append(ob)
-    for p in OUT["LAMPS"]: disc("b", (p[0], p[1] - .012, p[2]), .025, 2.4, 150)
+    for p in OUT["LAMPS"]: disc("b", (p[0], p[1] - .012, p[2]), .025, p[3] if len(p) > 3 else 2.4, 150)
+    for ch, p, x, d, L, w_, e in OUT["STRIPS"]:
+        l = bpy.data.lights.new("l", "AREA"); l.shape = "RECTANGLE"; l.size = L; l.size_y = w_; l.energy = e; f = lambda v: Vector((v[0], -v[2], v[1])).normalized(); X, Z = f(x), -f(d); Z = (Z - X * Z.dot(X)).normalized(); Y = Z.cross(X); r = Mx((X, Y, Z)).transposed().to_4x4(); r.translation = Vector((p[0], -p[2], p[1])); ob = bpy.data.objects.new("l", l); ob.matrix_world = r; bpy.context.collection.objects.link(ob); lamps[ch].append(ob)
     # bake one joined copy per set (every bake call rebuilds the whole scene, so calls are what costs time)
     def joined(name, objs):
         me = bpy.data.meshes.new(name); V, F, N, mi, off = [], [], [], [], 0
@@ -552,7 +561,7 @@ def main():
     with open(ROOT + "/tower/layout.gd", "w") as f:
         f.write("class_name TowerLayout\nextends RefCounted\n## GENERATED by tools/make_tower.py, do not edit. Positions are relative to Airport.TOWER_POS; a transform is [origin, x axis, y axis, z axis] as 12 numbers.\n\n")
         for k, v in OUT.items():
-            if k in ("COVES", "PROPS"): continue
+            if k in ("COVES", "PROPS", "STRIPS"): continue
             if isinstance(v, dict): f.write(f"const {k} := {{\n" + "".join(f'\t"{a}": {fmt(b)},\n' for a, b in v.items()) + "}\n")
             else: f.write(f"const {k} := [\n" + "".join(f"\t{fmt(b)},\n" for b in v) + "]\n")
         f.write("\nstatic func xf(a: Array) -> Transform3D:\n\treturn Transform3D(Basis(Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8]), Vector3(a[9], a[10], a[11])), Vector3(a[0], a[1], a[2]))\n")

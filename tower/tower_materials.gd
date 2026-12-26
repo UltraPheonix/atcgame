@@ -4,7 +4,21 @@ extends RefCounted
 ## Columns: texture, tint (sRGB), repeats per metre (0 = unique UVs), roughness multiplier, metallic, normal strength, extras.
 
 const T := {
-	"carpet": ["carpet", Color(0.50, 0.475, 0.45), 1.0, 1.0, 0.0, 0.9],
+	"carpet": ["carpet2", Color(0.45, 0.425, 0.405), 0.75, 1.0, 0.0, 0.8],
+	"soffit": ["coat", Color(0.70, 0.665, 0.60), 3.0, 1.5, 0.0, 0.5],
+	"felt_night": ["fabric", Color(0.085, 0.10, 0.135), 5.0, 1.2, 0.0, 0.8],
+	"oak_dark": ["oak", Color(0.42, 0.335, 0.275), 1.0, 0.85, 0.0, 1.0],
+	"oak_mid": ["oak", Color(0.71, 0.655, 0.60), 1.0, 0.95, 0.0, 1.0],
+	"leather_green": ["coat", Color(0.10, 0.20, 0.155), 7.0, 0.9, 0.0, 1.6],
+	"leather_tan": ["coat", Color(0.52, 0.30, 0.165), 6.0, 0.85, 0.0, 1.8],
+	"velvet": ["fabric", Color(0.13, 0.245, 0.27), 12.5, 1.1, 0.0, 0.5],
+	"wool": ["fabric", Color(0.74, 0.42, 0.24), 5.0, 1.2, 0.0, 1.4],
+	"terracotta": ["coat", Color(0.66, 0.36, 0.24), 5.0, 1.4, 0.0, 0.8],
+	"glass_green": ["coat", Color(0.035, 0.20, 0.115), 1.0, 0.12, 0.0, 0.0],
+	"enamel_green": ["coat", Color(0.075, 0.17, 0.14), 4.0, 0.25, 0.0, 0.0],
+	"croissant": ["oak", Color(0.86, 0.56, 0.26), 9.0, 0.8, 0.0, 0.6],
+	"star": ["coat", Color(0.5, 0.5, 0.5), 1.0, 1.0, 0.0, 0.0],
+	"print2": ["atlas2", Color(0.96, 0.96, 0.95), 0.0, 1.0, 0.0, 0.0, 0.7],
 	"ceiling": ["ceiling", Color(0.62, 0.62, 0.61), 0.8333, 1.0, 0.0, 0.8],
 	"ceiling_dark": ["ceiling", Color(0.33, 0.33, 0.33), 0.8333, 1.0, 0.0, 0.8],
 	"plaster": ["coat", Color(0.75, 0.71, 0.64), 3.0, 1.45, 0.0, 0.7],
@@ -68,7 +82,7 @@ const T := {
 	"obstruction": ["coat", Color(0.55, 0.05, 0.04), 1.0, 0.3, 0.0, 0.0], "beacon_white": ["coat", Color(0.7, 0.7, 0.68), 1.0, 0.2, 0.0, 0.0], "beacon_green": ["coat", Color(0.10, 0.45, 0.25), 1.0, 0.2, 0.0, 0.0],
 }
 const GLOWS := {
-	"led_green": Vector3(0.10, 1.5, 0.35), "led_red": Vector3(1.6, 0.08, 0.05), "led_amber": Vector3(1.6, 0.75, 0.08), "screen_small": Vector3(0.12, 0.42, 0.52), "print_glow": Vector3(0.9, 0.9, 0.9), "glowstrip": Vector3(0.02, 0.035, 0.015),
+	"led_green": Vector3(0.10, 1.5, 0.35), "led_red": Vector3(1.6, 0.08, 0.05), "led_amber": Vector3(1.6, 0.75, 0.08), "screen_small": Vector3(0.12, 0.42, 0.52), "print_glow": Vector3(0.9, 0.9, 0.9), "glowstrip": Vector3(0.02, 0.035, 0.015), "star": Vector3(0.9, 1.0, 1.25), "glass_green": Vector3(0.0, 0.03, 0.012),
 }
 var inner := {}      ## name -> ShaderMaterial lit by baked interior light
 var outer := {}
@@ -93,8 +107,8 @@ func get_mat(n: String, outside: bool) -> Material:
 	if not T.has(n): push_warning("tower: no material " + n)
 	var d: Array = T.get(n, T["plastic_grey"])
 	var m := ShaderMaterial.new(); m.shader = _out if outside else _in
-	m.set_shader_parameter("tex_a", load("res://assets/tower/atlas.png" if d[0] == "atlas" else "res://assets/tower/%s_a.png" % d[0]))
-	m.set_shader_parameter("tex_n", _flat if d[0] == "atlas" or d[5] == 0.0 else load("res://assets/tower/%s_n.png" % d[0]))
+	m.set_shader_parameter("tex_a", load("res://assets/tower/%s.png" % d[0] if d[0].begins_with("atlas") else "res://assets/tower/%s_a.png" % d[0]))
+	m.set_shader_parameter("tex_n", _flat if d[0].begins_with("atlas") or d[5] == 0.0 else load("res://assets/tower/%s_n.png" % d[0]))
 	m.set_shader_parameter("tint", d[1]); m.set_shader_parameter("uv_scale", Vector2.ONE * (d[2] if d[2] > 0.0 else 1.0))
 	m.set_shader_parameter("rough", d[6] if d.size() > 6 else d[3]); m.set_shader_parameter("metal", d[4]); m.set_shader_parameter("bump", d[5])
 	if GLOWS.has(n): m.set_shader_parameter("glow", GLOWS[n])
