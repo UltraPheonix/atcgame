@@ -368,7 +368,21 @@ func sit(chair: TowerChair) -> void:
 	var t: Transform3D
 	if at_desk: t = _tower.seat_transform(chair.pos_id, true); _set_active(chair.pos_id)
 	else: t = Transform3D(chair.global_transform.basis.orthonormalized(), chair.global_position + Vector3(0, SIT_EYE, 0))
-	_travel(t, clampf(t.origin.y - chair.global_position.y, 1.0, 1.6))      # every desk has its own eye height; the feet stay on the floor (22 cm below it nothing rolls)
+	# every desk has its own eye height and one stands on a step: the feet belong on the real floor, and not in the desk, or nothing rolls
+	var low := _floor_under(t.origin, chair); var back := Basis(Vector3.UP, atan2(t.basis.z.x, t.basis.z.z)) * Vector3(0, 0, 0.02)
+	for i in 10:
+		if _room_at(Vector3(t.origin.x, low, t.origin.z)): break
+		t.origin += back
+	_travel(t, clampf(t.origin.y - low, 1.0, 1.7))
+
+func _floor_under(at: Vector3, chair: TowerChair) -> float:
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 2.2, 0), 1 | 32, [get_rid(), chair.get_rid()]))
+	return chair.global_position.y if hit.is_empty() else (hit.position as Vector3).y
+
+## Is there room for a person with the feet here?
+func _room_at(feet: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new(); q.shape = (get_child(0) as CollisionShape3D).shape; q.transform = Transform3D(Basis.IDENTITY, feet + Vector3(0, 0.92, 0)); q.collision_mask = collision_mask; q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 func stand_up() -> void:
 	if seated == null: return

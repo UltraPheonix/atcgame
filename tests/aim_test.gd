@@ -33,6 +33,14 @@ func _try(n: Node3D) -> String:
 			if _looks_at(eye, at) == n: return ""
 			var hit := t.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + (at - eye) * 1.2, 1 | 4 | 8, [p.get_rid()]))
 			if not hit.is_empty(): var w := "%s/%s" % [hit.collider.get_parent().name, hit.collider.name]; blame[w] = blame.get(w, 0) + 1
+	for k in TowerLayout.SEATS:            # or from the chair of a desk
+		var e: Vector3 = t.seat_transform(StringName(k), true).origin
+		if e.distance_to(at) < 2.4:
+			var c: Node = t.chairs.get(StringName(k)); var s: Node = c.get_node("Sit") if c else null; var was: int = s.collision_layer if s else 0
+			if c: c.collision_layer = 0; s.collision_layer = 0
+			await tree.physics_frame; var ok := _looks_at(e, at) == n
+			if c: c.collision_layer = 1; s.collision_layer = was
+			if ok: return ""
 	if spots == 0: return "nowhere to stand"
 	var names := blame.keys(); names.sort_custom(func(x, y): return blame[x] > blame[y]); return "behind " + ", ".join(names.slice(0, 3))
 
@@ -50,14 +58,14 @@ func run() -> Array:
 	for n in main.find_children("*", "StaticBody3D", true, false) + t.find_children("*", "StaticBody3D", true, false): if n.has_meta("interactable") and n.get_meta("interactable") == n and n.enabled: things[n] = true
 	# first with everything shut: whatever is not behind a door must be usable at once
 	var shut := {}
-	for n in things: if n.is_visible_in_tree(): var why := _try(n); if why != "": shut[n] = why
+	for n in things: if n.is_visible_in_tree(): var why: String = await _try(n); if why != "": shut[n] = why
 	# then with every door, drawer and cover open
 	for q in room.parts.values(): if q is RoomPart and q.enabled and q.kind in ["door", "drawer", "cover"]: q.open(true); q._back = 1e9; q.pose(1.0)
 	for i in 6: await tree.physics_frame
 	var n_ok := 0; var bad := {}
 	for n in things:
 		if not is_instance_valid(n): continue
-		var why := _try(n) if shut.has(n) or not n.is_visible_in_tree() else ""
+		var why: String = await _try(n) if shut.has(n) or not n.is_visible_in_tree() else ""
 		if why == "": n_ok += 1
 		else: bad[n] = why
 	var by_id := {}
