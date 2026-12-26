@@ -30,11 +30,11 @@ func _state(st: String) -> void:
 	for i in (600 if st == "calm" else 7200): Sim.step(0.1); Radio._process(0.1); if i % 400 == 0: await tree.process_frame
 	Game.staffing = {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}; Bus.staffing_changed.emit()
 	for i in 700: Sim.step(0.1); Radio._process(0.1)
-	var tr = Game.systems.trouble if Game.get("systems") and Game.systems.get("trouble") else null
+	var tr = null; for m in tree.root.find_children("*", "TowerSystems", true, false): tr = m.trouble
 	if st == "storm": Sim.events.trigger("engine"); for i in 300: Sim.step(0.1); Radio._process(0.1)
 	if st == "fault":
 		Sim.events.trigger("debris")
-		if tr: for k in ["mains", "server", "radio"]: print("  trouble ", k, " ", tr.trigger(k))
+		if tr: for k in ["power_cut", "server_hang", "radio_down"]: print("  trouble ", k, " ", tr.trigger(k))
 		for i in 400: Sim.step(0.1); Radio._process(0.1); if i % 20 == 0: await tree.process_frame
 	if st == "picked":
 		for x: Aircraft in Sim.aircraft: if x.request != &"" and Game.is_player(x.controller): Game.select(x); break
