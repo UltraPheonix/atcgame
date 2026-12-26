@@ -445,7 +445,7 @@ def ops_desk(sc, h, name, screens, plate, extras):
         for t in (-.95, 0, .95): sc.rod((t, H, -(B - .10)), (t, H + .16, -(B - .10)), .016, "metal_dark", 14, tess=0); sc.cyl(.05, .010, "metal_dark", T(t, H + .005, -(B - .10)), 24, .003, tess=0)
         for id, t, turn, y in screens:
             with sc.at(T(t, H + y, -(B - .20) + abs(t) * .12) @ RY(turn)): panel(id, RX(-7), .011, .020, housing=.026); sc.rod((0, -.05, -.05), (0, -.10, -.12), .016, "metal_dark", 12, tess=0)
-        P.keyboard(sc, T(0, H, -(F + .20))); P.trackball(sc, T(.34, H, -(F + .20))); pic2(sc, plate, .17, T(0, H + .0015, -(F + .055)) @ RX(-90)); extras(H, F); collide((-W / 2, 0, -B), (W / 2, H, -F)); collide((-1.2, H, -(B - .02)), (1.2, H + .7, -(B - .28)))
+        P.keyboard(sc, T(0, H, -(F + .20))); P.trackball(sc, T(.34, H, -(F + .20))); pic2(sc, plate, .17, T(0, H + .0015, -(F + .055)) @ RX(-90)); extras(H, F); collide((-W / 2, 0, -B), (W / 2, H, -F)); collide((-1.2, H, -(B - .02)), (1.2, H + .7, -(B - .12)))     # behind the monitors, never in front of them
         M = sc.M(); seat(name, M @ T(0, 1.68, -4.45) @ RX(-8), M @ T(0, 1.24, -4.56) @ RX(-5), M @ T(.72, 0, -3.95) @ RY(-32), M @ T(0, 0, -4.52))
 
 def raft(sc, x, z, W, D, y=2.80, C=3.10):

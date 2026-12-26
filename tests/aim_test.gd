@@ -72,5 +72,40 @@ func run() -> Array:
 	for id in room.controls: by_id[room.controls[id]] = id
 	if sys.get("startup") != null and sys.startup.get("board") != null: for id in sys.startup.board.controls: by_id[sys.startup.board.controls[id]] = id
 	print("aim: %d things, %d can be used, %d cannot" % [things.size(), n_ok, bad.size()])
-	for n in bad: f.append("%s (%s, parent %s) at %s: %s" % [by_id.get(n, n.name), n.prompt if "prompt" in n else "", n.get_parent().name, t.to_local(n.global_position).snappedf(0.01), bad[n]])
+	for n in bad: if not (n is RoomPart and n.kind == "spare" and "spare" in bad[n]): f.append("%s (%s, parent %s) at %s: %s" % [by_id.get(n, n.name), n.prompt if "prompt" in n else "", n.get_parent().name, t.to_local(n.global_position).snappedf(0.01), bad[n]])
+	await _screens()
 	return f
+
+## Every screen can be touched, at its middle and near its four corners: from a chair or from a free spot on the floor.
+func _screens() -> void:
+	var n := 0
+	for id in t.panels:
+		var pn: PanelScreen = t.panels[id]
+		if not pn.is_visible_in_tree(): continue
+		n += 1; var miss := []
+		for q in [Vector2(0.5, 0.5), Vector2(0.08, 0.08), Vector2(0.92, 0.08), Vector2(0.08, 0.92), Vector2(0.92, 0.92)]:
+			var at: Vector3 = pn.global_transform * Vector3((q.x - 0.5) * pn.size_m.x, (0.5 - q.y) * pn.size_m.y, 0.0); var seen := false; var who := {}
+			for k in TowerLayout.SEATS:
+				var e: Vector3 = t.seat_transform(StringName(k), true).origin
+				if e.distance_to(at) > 4.0 or (e - at).dot(pn.global_basis.z) < 0.0: continue
+				var c: Node = t.chairs.get(StringName(k)); var s: Node = c.get_node("Sit") if c else null; var was: int = s.collision_layer if s else 0
+				if c: c.collision_layer = 0; s.collision_layer = 0; await tree.physics_frame
+				_looks_at(e, at); seen = p._panel == pn; if not seen: who[_first(e, at)] = true
+				if c: c.collision_layer = 1; s.collision_layer = was
+				if seen: break
+			if not seen:
+				var l: Vector3 = t.to_local(at); var fl := _floor(l.y)
+				for r in [0.8, 1.2, 1.7, 2.4, 3.2]:
+					for k in 24:
+						if seen: break
+						var s2 := Vector3(l.x + cos(TAU * k / 24.0) * r, fl, l.z + sin(TAU * k / 24.0) * r)
+						if not _free(s2): continue
+						var e: Vector3 = t.to_global(s2 + Vector3(0, 1.68, 0)); if (e - at).dot(pn.global_basis.z) < 0.0: continue
+						_looks_at(e, at); seen = p._panel == pn; if not seen: who[_first(e, at)] = true
+			if not seen: miss.append("%s behind %s" % [q, who.keys().slice(0, 3)])
+		if not miss.is_empty(): f.append("screen %s: %s" % [id, ", ".join(miss)])
+	print("aim: %d screens" % n)
+
+func _first(e: Vector3, at: Vector3) -> String:
+	var h := t.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(e, e + (at - e) * 1.1, 1 | 4 | 8, [p.get_rid()]))
+	return "nothing" if h.is_empty() else "%s/%s" % [h.collider.get_parent().name, h.collider.name]

@@ -78,10 +78,10 @@ func run() -> Array:
 		["toggle_guard", {}, {false: "Pump is OFF. Lift the cover first", true: "Pump is ON. Lift the cover first"}], ["button", {}, {}],
 		["button_latch", {}, {false: "Pump is OFF. Press to switch it on", true: "Pump is ON. Press to switch it off"}],
 		["mushroom", {}, {false: "Pump. Push to stop at once", true: "Pump is PUSHED IN. Twist it to release"}], ["call_point", {}, {false: "Pump. Break the glass to sound the fire alarm", true: "Pump is SET OFF. Fit a new glass"}],
-		["rotary", {"positions": ["Off", "Slow", "Fast"], "values": [0, 1, 2]}, {0: "Pump is at Off. Turn to Slow", 1: "Pump is at Slow. Turn to Fast", 2: "Pump is at Fast. Turn to Off"}],
-		["key", {"positions": ["Off", "Auto", "Run"], "values": ["OFF", "AUTO", "RUN"]}, {"OFF": "Pump is at Off. Turn the key to Auto", "AUTO": "Pump is at Auto. Turn the key to Run", "RUN": "Pump is at Run. Turn the key to Off"}],
+		["rotary", {"positions": ["Off", "Slow", "Fast"], "values": [0, 1, 2]}, {0: "Pump is at Off", 1: "Pump is at Slow", 2: "Pump is at Fast"}],
+		["key", {"positions": ["Off", "Auto", "Run"], "values": ["OFF", "AUTO", "RUN"]}, {"OFF": "Pump is at Off", "AUTO": "Pump is at Auto", "RUN": "Pump is at Run"}],
 		["lever", {"positions": ["Shut", "Half", "Open"]}, {"Shut": "Pump is at Shut. Move it to Half", "Half": "Pump is at Half. Move it to Open", "Open": "Pump is at Open. Move it to Shut"}],
-		["knob", {"min": 0, "max": 10, "step": 1}, {3.0: "Pump is at 3. Scroll to turn it", 10.0: "Pump is at 10. Scroll to turn it"}]]:
+		["knob", {"min": 0, "max": 10, "step": 1}, {3.0: "Pump is at 3", 10.0: "Pump is at 10"}]]:
 		var o: Dictionary = q[1].duplicate(); o.label = "Pump"; var h := Hw.make(q[0], o); stage.add_child(h)
 		for v in q[2]:
 			for quick in [false, true]: h.set_value(v, quick)
