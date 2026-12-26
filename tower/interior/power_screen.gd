@@ -24,14 +24,17 @@ const ARM_S := 5.0
 
 ## Touch areas made while painting: button() draws and registers, input() finds the one under the finger. Shared by the screens in this folder.
 class Touch extends RefCounted:
-	var hits: Array = []                 ## [Rect2, Callable]
+	var hits: Array = []                 ## [Rect2, Callable, name]: the name lets a test find its button
 	var at := Vector2(-1, -1)
 	var down := -1
 	func begin() -> void: hits.clear()
-	func area(r: Rect2, act: Callable) -> bool: hits.append([r, act]); return r.has_point(at)
+	func area(r: Rect2, act: Callable, name_ := "") -> bool: hits.append([r, act, name_]); return r.has_point(at)
+	func find(name_: String) -> Vector2:
+		for h in hits: if h[2] == name_: return (h[0] as Rect2).get_center()
+		return Vector2(-1, -1)
 	func button(ci: CanvasItem, r: Rect2, text: String, act: Callable, o := {}) -> void:
 		var off: bool = o.get("off", false); var on: bool = o.get("on", false); var accent: Color = o.get("accent", UiKit.ACCENT); var hot := false
-		if not off: hot = area(r, act)
+		if not off: hot = area(r, act, text)
 		var bg := accent.darkened(0.72 if not hot else 0.62) if on else UiKit.RAISED2 if hot else UiKit.RAISED
 		if off: bg = Color(UiKit.RAISED, 0.4)
 		UiKit.box(ci, r, bg, 6, accent if on else Color(UiKit.LINE, 0.7) if off else UiKit.LINE2, 2 if on else 1)
@@ -58,6 +61,7 @@ var info := ""                          ## circuit id or name whose story stands
 var _arm_t := 0.0
 var _wires: Control
 var _slow := 0.0
+var _seen := ""                          ## what the page showed last: a change is drawn at once, numbers once a second
 
 func _b() -> Building: return Game.building as Building
 
@@ -71,8 +75,9 @@ func tick(dt: float) -> void:
 	if armed != "":
 		_arm_t -= dt
 		if _arm_t <= 0.0: armed = ""; _slow = 0.0
-	_wires.queue_redraw(); _slow -= dt
-	if _slow <= 0.0: _slow = 0.5; queue_redraw()
+	_wires.queue_redraw(); _slow -= dt; var b := _b()
+	var now := "" if b == null else "%s%s%d%d%s%s" % [b.source(), b.mains, b.gen, b.gen2, b.shed, b.breakers.values()]
+	if _slow <= 0.0 or now != _seen: _seen = now; _slow = 0.5 if b != null and Building.Gen.FAILED in [b.gen, b.gen2] else 1.0; queue_redraw()
 
 func _gui_input(e: InputEvent) -> void:
 	if touch.input(e): queue_redraw()
@@ -244,7 +249,7 @@ func _feeds(b: Building, board: String) -> String:
 	return b.source()
 
 func _tile(b: Building, c: String, r: Rect2, col: Color) -> void:
-	var st: String = b.breakers[c]; var live := b.live(c); var dropped := b.shed.has(c); var arm := armed == c; var hot := touch.area(r, touch_circuit.bind(c))
+	var st: String = b.breakers[c]; var live := b.live(c); var dropped := b.shed.has(c); var arm := armed == c; var hot := touch.area(r, touch_circuit.bind(c), c)
 	var edge := UiKit.WARN if arm or st == "tripped" and UiKit.blink(1.0) else COL.gen2 if dropped else UiKit.LINE2 if hot else UiKit.LINE
 	UiKit.box(self, r, Color("3a2c10") if arm else UiKit.RAISED2 if hot else UiKit.RAISED if live else Color("0a141c"), 6, edge, 2 if arm or dropped or st == "tripped" else 1)
 	# the little lever: up is on

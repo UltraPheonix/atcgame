@@ -101,7 +101,7 @@ func dot(x: float, y: float, r: float, col: Color) -> void: draw_circle(p_(x, y)
 func touch(x: float, y: float, w: float, h: float, f: Callable) -> void: hits.append([r_(x, y, w, h), f])
 
 func head(title: String, right := "", col := UiKit.TEXT) -> void:
-	say(32, 0, W * 0.6, 80, title, 36, col, UiKit.LEFT, true); say(W - 332, 0, 300, 80, right if right != "" else UiKit.clock(), 36, UiKit.DIM, UiKit.RIGHT, false, true)
+	say(32, 0, W * 0.6, 80, title, 36, col, UiKit.LEFT, true); say(W - 332, 0, 300, 80, right if right != "" else UiKit.clock(), 36, UiKit.DIM, UiKit.RIGHT)
 	line(32, 80, W - 32, 80, UiKit.LINE, 2.0)
 
 func alarm_bar(text: String, level: String, y := 0.0, h := 80.0) -> void:
@@ -143,6 +143,7 @@ func _draw_wind() -> void:
 		var d := Vector2(0, -1).rotated(deg_to_rad(i)); var big := i % 30 == 0
 		draw_line(c + d * R, c + d * (R - (20.0 if big else 11.0) * u), UiKit.DIM if big else UiKit.FAINT, (3.0 if big else 2.0) * u, true)
 	for q in [["N", 0], ["E", 90], ["S", 180], ["W", 270]]:
+		if wx.wind_kt >= 2.0 and absf(Units.turn(_needle, q[1])) < 14.0: continue      # the arrow lies there
 		var d := Vector2(0, -1).rotated(deg_to_rad(q[1])) * (R - 46.0 * u); UiKit.label(self, Rect2(c + d - Vector2(24, 20) * u, Vector2(48, 40) * u), q[0], int(34 * u), UiKit.TEXT, UiKit.CENTER, true)
 	# the two runways
 	for q in [[-26.0, "09L", "27R"], [26.0, "09R", "27L"]]:
@@ -231,7 +232,7 @@ func _runway(pair: String, y: float, h: float) -> void:
 	# words
 	var nw := 0.0
 	if not nx.is_empty():
-		var s: String = "%s in %s" % [nx.ac.callsign, UiKit.mmss(nx.t)]; nw = wide(s, 38, true) + 40.0; say(W - 48 - nw, y + 10, nw, 60, s, 38, Color.WHITE if danger else (UiKit.ARR if nx.t < 240.0 else UiKit.DIM), UiKit.RIGHT, true)
+		var s: String = "%s in %s" % [nx.ac.callsign, UiKit.mmss(nx.t)] if nx.t >= 5.0 else "%s lands now" % nx.ac.callsign; nw = wide(s, 38, true) + 40.0; say(W - 48 - nw, y + 10, nw, 60, s, 38, Color.WHITE if danger else (UiKit.ARR if nx.t < 240.0 else UiKit.DIM), UiKit.RIGHT, true)
 		var a: Aircraft = nx.ac; touch(W - 48 - nw, y + 6, nw, 66, func(): Game.select(a))
 	say(48, y + 10, W - 110 - nw, 60, word, 46, col, UiKit.LEFT, true)
 	# the runway from above, west on the left, both ends named
@@ -311,7 +312,7 @@ static func board(arrivals: bool) -> Array: ## [{ac, t (-1 = over), status, col}
 func _draw_board(arrivals: bool) -> void:
 	var rows := board(arrivals); var tone := UiKit.ARR if arrivals else UiKit.DEP
 	draw_rect(r_(0, 0, W, 84), Color("141d18") if arrivals else Color("101c2a")); draw_rect(r_(0, 80, W, 4), tone)
-	UiKit.tri(self, p_(54, 42), 19 * u, 135.0 if arrivals else 45.0, tone); say(92, 0, 500, 80, "Arrivals" if arrivals else "Departures", 42, UiKit.TEXT, UiKit.LEFT, true); say(W - 232, 0, 200, 80, UiKit.clock(), 42, UiKit.TEXT, UiKit.RIGHT, true, true)
+	UiKit.tri(self, p_(54, 42), 19 * u, 135.0 if arrivals else 45.0, tone); say(92, 0, 500, 80, "Arrivals" if arrivals else "Departures", 42, UiKit.TEXT, UiKit.LEFT, true); say(W - 232, 0, 200, 80, UiKit.clock(), 42, UiKit.TEXT, UiKit.RIGHT, true)
 	var cx := [32.0, 236.0, W - 566.0, W - 470.0, W - 130.0]      # flight, town, runway, status, minutes
 	for q in [[cx[0], "Flight"], [cx[1], "From" if arrivals else "To"], [cx[2], "Rwy"], [cx[3], "Status"]]: say(q[0], 86, 200, 42, q[1], 26, UiKit.FAINT)
 	say(cx[4], 86, 98, 42, "Min", 26, UiKit.FAINT, UiKit.RIGHT)
@@ -339,8 +340,10 @@ func _draw_field() -> void:
 	var hot: Array = open.filter(func(a): return a.level != "info")
 	head("Airfield")
 	var good := hot.is_empty(); var bad: bool = not good and hot[0].level == "warning"; var c := UiKit.GOOD if good else (UiKit.ALERT if bad else UiKit.WARN)
+	var wait: Array = f.asking().filter(func(j): return not (preload("res://panels/airport_common.gd").told(f, j.id))); var words := "All good"
+	if good and not wait.is_empty(): words = "%s waits for you" % wait[0].name if wait.size() == 1 else "%d teams wait for you" % wait.size(); c = UiKit.WARN
 	draw_circle(p_(56, 134), 17 * u, Color(c, 1.0 if good or UiKit.blink(1.0) else 0.35), true, -1.0, true)
-	say(92, 94, W - 330, 80, "All good" if good else hot[0].text, 46, UiKit.TEXT if good else c, UiKit.LEFT, true)
+	say(92, 94, W - 330, 80, words if good else hot[0].text, 46, UiKit.TEXT if good else c, UiKit.LEFT, true)
 	if hot.size() > 1: say(W - 232, 94, 200, 80, "+%d more" % (hot.size() - 1), 36, UiKit.DIM, UiKit.RIGHT)
 	if not good and hot.any(func(a): return not a.ack): touch(0, 94, W, 80, func(): Game.field.acknowledge())
 	# four answers
@@ -396,9 +399,9 @@ func _draw_systems() -> void:
 			UiKit.box(self, r_(92, y + 25, pw - 86, 7), Color("1b2d3a"), int(3 * u)); if s.part > 0.01: UiKit.box(self, r_(92, y + 25, (pw - 86) * s.part, 7), UiKit.GOOD if s.part > 0.35 else (UiKit.WARN if s.part > 0.15 else UiKit.ALERT), int(3 * u))
 	# ---- four answers on the right
 	var ok := 0; for s in b.servers: if b.running(s): ok += 1
-	var tot: int = b.servers.size(); var load: float = b.load_kw.MAIN + b.load_kw.ESS + (b.load_kw.UPS if not b.live("ups_in") else 0.0); var lim: float = b.MAINS_LIMIT if not b.on_gen else b.GEN_LIMIT
+	var tot: int = b.servers.size(); var load: float = b.load_kw.ESS if b.on_gen else (b.load_kw.MAIN if b.board.MAIN else b.load_kw.UPS); var lim: float = (b.MAINS_LIMIT if not b.on_gen else (b.GEN2_LIMIT if b.source() == "gen2" else b.GEN_LIMIT)) + b.solar_kw
 	var radios := 0; for p in Airport.POSITIONS: if b.radio(p).ok: radios += 1
-	var cs := [["Computers", "%d/%d" % [ok, tot], 0 if ok == tot else (1 if ok >= tot - 2 else 2)], ["Load", "%d kW" % roundi(load), 0 if load < lim * 0.85 else (1 if load < lim else 2)], ["Radios", "%d/4" % radios, 0 if radios == 4 else 2], ["Racks", "%d°" % roundi(b.rack_temp), 0 if b.rack_temp < 30.0 else (1 if b.rack_temp < 36.0 else 2)]]
+	var cs := [["Computers", "%d/%d" % [ok, tot], 0 if ok == tot else (1 if ok >= tot - 2 else 2)], ["Load", "%d kW" % roundi(load), 0 if load < lim * 0.94 else (1 if load < lim else 2)], ["Radios", "%d/4" % radios, 0 if radios == 4 else 2], ["Racks", "%d°" % roundi(b.rack_temp), 0 if b.rack_temp < 30.0 else (1 if b.rack_temp < 36.0 else 2)]]
 	var x0 := 32 + pw + 16; var cw := (W - 32 - x0 - 16) * 0.5
 	for i in 4:
 		var x := x0 + (i % 2) * (cw + 16); var y := 188.0 + (i / 2) * 213.0; var col: Color = [UiKit.TEXT, UiKit.WARN, UiKit.ALERT][cs[i][2]]
@@ -450,8 +453,8 @@ func _picture(r: Rect2, n: String, big: bool) -> void:
 	# the caption a recorder burns into the picture
 	var sz := 36.0 if big else 27.0; var h := 58.0 if big else 42.0; var t := TowerCameras.title(n); var w := wide(t, sz, true) + 40
 	draw_rect(r_(r.position.x, r.position.y, w, h), Color(0, 0, 0, 0.55)); say(r.position.x + 20, r.position.y, w, h, t, sz, Color.WHITE, UiKit.LEFT, true)
-	var clock := "%s:%02d" % [UiKit.clock(), int(fposmod(Sim.hour * 3600.0, 60.0))]; var cw := wide(clock, sz, false, true) + (74 if big else 56)
-	draw_rect(r_(r.end.x - cw, r.position.y, cw, h), Color(0, 0, 0, 0.55)); say(r.end.x - cw, r.position.y, cw - 18, h, clock, sz, Color.WHITE, UiKit.RIGHT, false, true)
+	var clock := "%s:%02d" % [UiKit.clock(), int(fposmod(Sim.hour * 3600.0, 60.0))]; var cw := wide(clock, sz) + (74 if big else 56)
+	draw_rect(r_(r.end.x - cw, r.position.y, cw, h), Color(0, 0, 0, 0.55)); say(r.end.x - cw, r.position.y, cw - 18, h, clock, sz, Color.WHITE, UiKit.RIGHT)
 	var rec: bool = ok and (Game.building == null or Game.building.recording())
 	if rec: dot(r.end.x - cw + (26 if big else 20), r.position.y + h * 0.5, 9 if big else 7, UiKit.ALERT if UiKit.blink(0.8) else Color(UiKit.ALERT, 0.25))
 
@@ -482,7 +485,7 @@ func _draw_journal() -> void:
 	var n := int((H - 14 - y) / 57.0); var ls := lines(n)
 	if ls.is_empty() and pins.is_empty(): say(0, 280, W, 80, "Nothing has happened yet", 42, UiKit.FAINT, UiKit.CENTER)
 	for i in ls.size():
-		var l: Dictionary = ls[i]; var yy := y + i * 57.0; draw_rect(r_(32, yy + 11, 6, 35), l.col); say(56, yy, 110, 57, UiKit.clock(l.hour), 33, UiKit.DIM, UiKit.LEFT, false, true); say(178, yy, W - 210, 57, l.text, 34, UiKit.TEXT if i < 3 else UiKit.mix(UiKit.TEXT, UiKit.DIM, 0.5))
+		var l: Dictionary = ls[i]; var yy := y + i * 57.0; draw_rect(r_(32, yy + 11, 6, 35), l.col); say(56, yy, 110, 57, UiKit.clock(l.hour), 33, UiKit.DIM); say(178, yy, W - 210, 57, l.text, 34, UiKit.TEXT if i < 3 else UiKit.mix(UiKit.TEXT, UiKit.DIM, 0.5))
 		if i > 0: line(56, yy, W - 32, yy, Color("12212d"), 1.0)
 
 # ================================================================== the big picture: the whole area seen from high up in the south, flights at their height
@@ -596,7 +599,7 @@ func _draw_air() -> void:
 	_air_side(W - SIDE_W + 14.0, fly)
 
 func _air_side(x: float, fly: Array) -> void:
-	var w := SIDE_W - 46.0; say(x, 4, w, 78, UiKit.clock(), 58, UiKit.TEXT, UiKit.RIGHT, true, true); say(x, 10, 200, 66, Sim.wx.wind_text(), 28, UiKit.DIM)
+	var w := SIDE_W - 46.0; say(x, 4, w, 78, UiKit.clock(), 58, UiKit.TEXT, UiKit.RIGHT, true); say(x, 10, 200, 66, Sim.wx.wind_text(), 28, UiKit.DIM)
 	var ground := Sim.aircraft.filter(func(a): return a.on_ground and a.phase not in [P.PARKED, P.ARRIVED]).size(); var cs := [["in the air", fly.size()], ["moving", ground], ["landed", Sim.landed], ["departed", Sim.departed]]; var cw := (w - 3 * 12.0) / 4.0
 	for i in 4: card(x + i * (cw + 12), 90, cw, 118); say(x + i * (cw + 12), 94, cw, 68, str(cs[i][1]), 50, UiKit.TEXT, UiKit.CENTER, true); say(x + i * (cw + 12) + 6, 160, cw - 12, 38, cs[i][0], 24, UiKit.DIM, UiKit.CENTER)
 	var ev := []
@@ -609,5 +612,5 @@ func _air_side(x: float, fly: Array) -> void:
 	for i in mini(7, ev.size()):
 		var ac: Aircraft = ev[i][1]; var y := 266.0 + i * 63.0; var bad := ac.emergency != ""
 		card(x, y, w, 57, Color("6e1711") if bad else (Color("163544") if ac == Game.selected else CARD), UiKit.ALERT if bad else EDGE); draw_rect(r_(x, y + 9, 5, 39), UiKit.ac_color(ac))
-		say(x + 20, y, 96, 57, UiKit.mmss(ev[i][0]), 32, UiKit.TEXT, UiKit.LEFT, false, true); say(x + 122, y, 170, 57, ac.callsign, 32, UiKit.TEXT, UiKit.LEFT, true); say(x + 290, y, w - 306, 57, ev[i][2], 30, UiKit.ac_color(ac), UiKit.RIGHT)
+		say(x + 20, y, 96, 57, UiKit.mmss(ev[i][0]) if ev[i][0] >= 5.0 else "now", 32, UiKit.TEXT); say(x + 122, y, 170, 57, ac.callsign, 32, UiKit.TEXT, UiKit.LEFT, true); say(x + 290, y, w - 306, 57, ev[i][2], 30, UiKit.ac_color(ac), UiKit.RIGHT)
 		touch(x, y, w, 57, func(): Game.select(ac))

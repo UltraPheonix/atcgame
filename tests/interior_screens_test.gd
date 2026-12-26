@@ -18,7 +18,7 @@ func run() -> Array:
 	for id in IDS: _open(id)
 	await _live(60.0, 6)
 	await _touches()
-	_costs()
+	await _costs()
 	# nothing behind them any more
 	Game.building = null; Game.field = null; await _live(5.0, 3)
 	Sim.aircraft.clear(); Sim.vehicles.clear(); Game.select(null); await _live(1.0, 3)
@@ -30,7 +30,7 @@ func _start(cfg := {}) -> void:
 	c.merge(cfg, true); Game.start_shift(c); Sim.running = false; _warp(420.0)
 
 func _link() -> void:
-	var f: AirportField = Game.field; f.active = {"arr": Sim.rwy_config.arr.duplicate(), "dep": Sim.rwy_config.dep.duplicate()}; f.wind_dir = Sim.wx.wind_dir; f.wind_kt = Sim.wx.wind_kt; for i in 20: f.step(1.0)
+	var f: AirportField = Game.field; f.active = {"arr": Sim.rwy_config.arr.duplicate(), "dep": Sim.rwy_config.dep.duplicate()}; f.wind_dir = Sim.wx.wind_dir; f.wind_kt = Sim.wx.wind_kt; f.hour = Sim.hour; Game.building.hour = Sim.hour; for i in 20: f.step(1.0)
 
 func _warp(sec: float) -> void:
 	var t := 0.0
@@ -49,7 +49,7 @@ func _live(sec: float, frames: int) -> void:
 		_warp(sec / frames)
 		if Game.building: for k in int(sec / frames): Game.building.step(1.0)
 		if Game.field: for k in int(sec / frames): Game.field.step(1.0)
-		for id in boxes: var c: Control = boxes[id][1]; c._process(1.0); c.notification(CanvasItem.NOTIFICATION_DRAW) if false else c.queue_redraw()
+		for id in boxes: var c: Control = boxes[id][1]; c._process(1.0); c.queue_redraw()
 		for k in 2: await tree.process_frame
 
 func _touch(id: String, p: Vector2) -> void:
@@ -82,13 +82,25 @@ func _touches() -> void:
 	w = boxes.sys_log[1]; w._process(1.0); await tree.process_frame; await tree.process_frame; var open: Array = Game.building.alarms.values().filter(func(a): return not a.ack and a.level != "info")
 	if not open.is_empty(): ok(not w.hits.is_empty(), "no button for the alarm"); w.hits[0][1].call(); ok(Game.building.alarms.values().all(func(a): return a.ack), "the alarm stays open")
 
-## Average script time of one redraw. The headless renderer draws nothing, so this is what our own code costs.
+## What one redraw costs: while a screen is being drawn it is drawn 20 times more, with a watch running. The still plan of the table is drawn only once in the game.
+var _us := {}
 func _costs() -> void:
+	var line := ""
 	for id in boxes:
-		var c: Control = boxes[id][1]; var t0 := Time.get_ticks_usec(); var n := 0; var con := c.draw.get_connections().size()
-		for i in 1: c.queue_redraw()
-		if c.has_method("think"): c.think()
-		n = Time.get_ticks_usec() - t0; if n > 20000 or con < 0: fails.append("%s needs %.1f ms to think" % [id, n / 1000.0])
+		var c: Control = boxes[id][1]; _us = {}; var parts := [c] if c.has_method("_draw") else []
+		for k in c.get_children(): if k is Control and k.has_method("_draw"): parts.append(k)
+		c._process(1.0); await tree.process_frame; await tree.process_frame
+		for k in parts: k.draw.connect(_again.bind(k, parts.find(k)), CONNECT_ONE_SHOT); k.queue_redraw()
+		await tree.process_frame; await tree.process_frame; ok(_us.size() == parts.size(), "%s was not drawn" % id)
+		var words := []; var worst := 0.0
+		for k in _us: words.append("%.2f" % _us[k]); if not (id == "table" and k == 0): worst = maxf(worst, _us[k])
+		line += "%s %s | " % [id, " ".join(words)]; ok(worst < 6.0, "%s needs %.1f ms for one redraw" % [id, worst])
+	print("COST ms per redraw: ", line)
+
+func _again(k: Control, i: int) -> void:
+	var t0 := Time.get_ticks_usec()
+	for n in 20: k._draw()
+	_us[i] = (Time.get_ticks_usec() - t0) / 20000.0
 
 # ================================================================== pictures
 func _pictures() -> void:
@@ -99,6 +111,7 @@ func _pictures() -> void:
 		else: _start()
 		Game.building = Building.new(); Game.field = AirportField.new(3); _link(); for i in 30: Game.building.step(1.0)
 		if set_ == "bad": _trouble()
+		var world := _world()
 		for id in IDS:
 			if only.is_empty() or only.has(id): _open(id)
 		for i in 40:
@@ -112,7 +125,18 @@ func _pictures() -> void:
 		for i in 3: await tree.process_frame
 		await RenderingServer.frame_post_draw
 		for id in boxes: boxes[id][0].get_texture().get_image().save_png("%s/%s_%s.png" % [out, id, set_]); print("SHOT ", id, " ", set_)
-		_close(); await tree.process_frame
+		_close(); world.queue_free(); await tree.process_frame
+
+## A plain stand-in for the airport, enough to see that the cameras film: sky, sun, grass, runways and a box for every plane.
+func _world() -> Node3D:
+	var n := Node3D.new(); tree.root.add_child(n); var env := WorldEnvironment.new(); env.environment = Environment.new(); env.environment.background_mode = Environment.BG_SKY; env.environment.sky = Sky.new(); env.environment.sky.sky_material = ProceduralSkyMaterial.new(); n.add_child(env)
+	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-28, 60, 0); n.add_child(sun)
+	var add := func(p: Vector3, size: Vector3, col: Color) -> void:
+		var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = size; var mat := StandardMaterial3D.new(); mat.albedo_color = col; b.material = mat; mi.mesh = b; mi.position = p; n.add_child(mi)
+	add.call(Vector3(0, -0.6, -300), Vector3(9000, 1, 5000), Color("5d7043"))
+	for k in Airport.PAIRS: var q: Dictionary = Airport.PAIRS[k]; add.call(Vector3((q.x0 + q.x1) * 0.5, 0, q.z), Vector3(q.x1 - q.x0, 0.2, 45), Color("4a4d50"))
+	for a in Sim.aircraft: if a.on_ground: add.call(a.pos + Vector3(0, 4, 0), Vector3(30, 5, 5), Color("e8ecef"))
+	var cams := TowerCameras.new(); n.add_child(cams); return n
 
 func _trouble() -> void:
 	var f: AirportField = Game.field; var b: Building = Game.building

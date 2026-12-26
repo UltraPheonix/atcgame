@@ -19,7 +19,7 @@ var _temps: PackedFloat32Array = []
 var _temp_t := 0.0
 
 func _b() -> Building: return Game.building as Building
-func build() -> void: rate = 0.25; mouse_exited.connect(func(): touch.leave(); queue_redraw())
+func build() -> void: rate = 0.5; mouse_exited.connect(func(): touch.leave(); queue_redraw())
 func fresh() -> void: reply = []; _logic = null; _temps.clear()
 
 func tick(dt: float) -> void:
@@ -59,7 +59,7 @@ static func headline(b: Building) -> Array:
 		elif n < g.size(): thin.append(str(Building.JOB_NAME.get(job, job)))
 	var all := Building.SERVERS.size()
 	if b.network_ms() == INF: return ["The network is down", UiKit.ALERT, "Nothing reaches the screens until Network A or B runs again."]
-	if not lost.is_empty(): return ["%s %s stopped" % [", ".join(lost), "has" if lost.size() == 1 else "have"], UiKit.ALERT, "Without it: %s." % Building.loss_of(ROWS.filter(func(g): return str(Building.JOB_NAME.get(Building.job_of(g[0]), "")) == lost[0])[0][0])]
+	if not lost.is_empty(): return ["%s %s stopped" % [", ".join(lost), "has" if lost.size() == 1 else "have"], UiKit.ALERT, ("Without it" if lost.size() == 1 else "Without them") + ": %s." % Building.loss_of(ROWS.filter(func(g): return str(Building.JOB_NAME.get(Building.job_of(g[0]), "")) == lost[0])[0][0])]
 	if b.rack_temp > 34.0: return ["The equipment room is getting hot: %d °C" % roundi(b.rack_temp), UiKit.WARN, "The computers switch themselves off at 46 °C. Check the cooling."]
 	if not thin.is_empty(): return ["%s without a standby" % ", ".join(thin), UiKit.WARN, "It works, but one more failure would stop it."]
 	return ["All %d computers are running" % all if fine == all else "%d of %d computers are running" % [fine, all], UiKit.GOOD, "New software is waiting for %d of them." % wait if wait > 0 else "Network answers in %d ms. Equipment room %.1f °C." % [roundi(b.network_ms()), b.rack_temp]]
@@ -88,7 +88,7 @@ func _link(b: Building, g: Array, p: Vector2) -> void:
 	else: for i in 4: draw_line(p + Vector2(0, 10 + i * 6), p + Vector2(0, 13 + i * 6), col, 2.0)
 
 func _row(b: Building, id: String, r: Rect2, second: bool) -> void:
-	var i: Dictionary = b.info[id]; var st: int = b.servers[id].state; var on := b.running(id); var hot := touch.area(r, func(): picked = id; reply = []); var col := state_color(b, id); var cy := r.position.y + r.size.y * 0.5
+	var i: Dictionary = b.info[id]; var st: int = b.servers[id].state; var on := b.running(id); var hot := touch.area(r, func(): picked = id; reply = [], id); var col := state_color(b, id); var cy := r.position.y + r.size.y * 0.5
 	if picked == id: UiKit.box(self, r, Color("16323f"), 4, UiKit.ACCENT, 1)
 	elif hot: UiKit.box(self, r, UiKit.RAISED2, 4)
 	if second and picked != id: draw_line(Vector2(X.name, r.position.y - 1), Vector2(r.end.x - 12, r.position.y - 1), Color(UiKit.LINE, 0.7), 1.0)
@@ -102,7 +102,7 @@ func _row(b: Building, id: String, r: Rect2, second: bool) -> void:
 	cell.call("temp", 74.0, "%d °C" % roundi(i.temp), UiKit.TEXT if i.temp < 66.0 else UiKit.WARN if i.temp < 78.0 else UiKit.ALERT)
 	if pair: cell.call("copy", 80.0, "Full" if i.sync > 0.99 else "%d %%" % roundi(i.sync * 100.0) if on else "None", UiKit.DIM if i.sync > 0.99 else UiKit.WARN)
 	else: cell.call("copy", 80.0, "No pair", UiKit.FAINT)
-	cell.call("up", 80.0, span(i.up) if on else "0 s", UiKit.DIM)
+	cell.call("up", 80.0, span(i.up) if on else "–", UiKit.DIM)
 	cell.call("soft", 100.0, "R%d" % i.release + ("" if i.release >= i.newest else ", R%d" % i.newest), UiKit.DIM if i.release >= i.newest else UiKit.WARN)
 
 static func span(s: float) -> String: return "%d d" % int(s / 86400.0) if s >= 86400.0 else "%d h" % int(s / 3600.0) if s >= 3600.0 else "%d min" % int(s / 60.0) if s >= 60.0 else "%d s" % int(s)

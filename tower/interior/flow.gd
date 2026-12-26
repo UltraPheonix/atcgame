@@ -171,6 +171,10 @@ func _advise() -> void:
 	for e in plan:
 		if Sim.closed_runways.has(Airport.RWY[e].pair) and not (plan[e].arr.is_empty() and plan[e].dep.is_empty()):
 			advice = {"text": "Runway %s is closed: move %d flights to the other runway" % [e, plan[e].arr.size() + plan[e].dep.size()], "level": "bad", "ac": null}; return
+	for e in plan: # two arrivals that will meet in front of the runway, while there is still time to do something about it
+		for g in plan[e].gaps:
+			if g.side == "arr" and g.s < g.need * 0.92 and g.b.t > 60.0 and g.a.t < SPAN:
+				advice = {"text": "Slow %s: it comes %d seconds too close behind %s" % [g.b.ac.callsign, int(snappedf(maxf(g.need - g.s, 5.0), 5.0)), g.a.ac.callsign], "level": "watch", "ac": g.b.ac}; return
 	for i in bars.size():
 		var b: Dictionary = bars[i]
 		if b.arr + b.dep > b.room + 1:
@@ -192,7 +196,7 @@ func _draw() -> void:
 	hits.clear()
 	draw_rect(Rect2(Vector2.ZERO, size), Color("060d14"))
 	UiKit.label(self, Rect2(28, 0, 420, HEAD), "Traffic flow", 34, UiKit.TEXT, UiKit.LEFT, true)
-	UiKit.label(self, Rect2(size.x - 220, 0, 192, HEAD), UiKit.clock(), 34, UiKit.TEXT, UiKit.RIGHT, true, true)
+	UiKit.label(self, Rect2(size.x - 220, 0, 192, HEAD), UiKit.clock(), 34, UiKit.TEXT, UiKit.RIGHT, true)
 	var x := 300.0
 	for i in [["Landing", UiKit.ARR], ["Taking off", UiKit.DEP]]:
 		draw_circle(Vector2(x, HEAD * 0.5), 8.0, i[1], true, -1.0, true); UiKit.label(self, Rect2(x + 18, 0, 160, HEAD), i[0], 24, UiKit.DIM); x += 46.0 + UiKit.width(i[0], 24)
@@ -224,7 +228,7 @@ func _ladder(r: Rect2, end: String, q: Dictionary) -> void:
 		if y < top + 2.0: continue
 		var abs_m := int(floorf(Sim.hour * 60.0)) + i; var big := abs_m % 5 == 0
 		if big: draw_line(Vector2(r.position.x + 10, y), Vector2(sp.position.x, y), Color("1a2f3f"), 1.0); draw_line(Vector2(sp.end.x, y), Vector2(r.end.x - 10, y), Color("1a2f3f"), 1.0)
-		if big and y > top + 14.0: UiKit.label(self, Rect2(sp.position.x, y - 13, 66, 26), UiKit.clock(abs_m / 60.0), 21, UiKit.DIM, UiKit.CENTER, false, true)
+		if big and y > top + 14.0: UiKit.label(self, Rect2(sp.position.x, y - 13, 66, 26), UiKit.clock(abs_m / 60.0 + 0.001), 21, UiKit.DIM, UiKit.CENTER)
 		else: draw_line(Vector2(sp.position.x, y), Vector2(sp.position.x + 9, y), UiKit.LINE2, 2.0); draw_line(Vector2(sp.end.x - 9, y), Vector2(sp.end.x, y), UiKit.LINE2, 2.0)
 	# the best moment for the next departure
 	if not q.best.is_empty() and q.best.a < SPAN:
@@ -253,7 +257,7 @@ func _ladder(r: Rect2, end: String, q: Dictionary) -> void:
 		var b := Rect2(r.position.x + 16, top + 40, r.size.x - 32, 56); UiKit.box(self, b, Color("5a1512"), 8, UiKit.ALERT, 2); UiKit.label(self, b.grow(-12), "Runway closed", 28, Color.WHITE, UiKit.CENTER, true)
 
 func _tags(list: Array, left: bool, r: Rect2, sp: Rect2, y0: float, top: float, ppm: float) -> void:
-	var w := sp.position.x - 58.0 - r.position.x - 10.0; var prev := y0 + TAG_H; var x := r.position.x + 10.0 if left else r.end.x - 10.0 - w
+	var w := sp.position.x - 58.0 - r.position.x - 10.0; var prev := y0 + TAG_H * 0.5; var x := r.position.x + 10.0 if left else r.end.x - 10.0 - w
 	for f in list:
 		if f.t > SPAN: break
 		var ac: Aircraft = f.ac; var y: float = y0 - f.t / 60.0 * ppm; var ty := minf(y, prev - TAG_H - 3.0)
@@ -284,7 +288,7 @@ func _side(r: Rect2) -> void:
 			var sh: float = full * b[s[0]] / top
 			if sh > 0.0: draw_rect(Rect2(x + 9, y - sh + 1.5, bw - 18, sh - 3.0), Color(s[1], 0.88)); y -= sh
 		if b.arr + b.dep > 0: UiKit.label(self, Rect2(x, y - 32, bw, 28), str(b.arr + b.dep), 24, UiKit.ALERT if over else UiKit.TEXT, UiKit.CENTER, true)
-		if i % 2 == 0: UiKit.label(self, Rect2(x - 6, base + 6, bw + 12, 30), UiKit.clock(Sim.hour + i * STEP / 3600.0), 20, UiKit.DIM, UiKit.CENTER, false, true)
+		if i % 2 == 0: UiKit.label(self, Rect2(x - 6, base + 6, bw + 12, 30), UiKit.clock(Sim.hour + i * STEP / 3600.0), 20, UiKit.DIM, UiKit.CENTER)
 	draw_line(Vector2(a.position.x + 20, base), Vector2(a.end.x - 20, base), UiKit.LINE2, 2.0)
 	if not bars.is_empty():
 		var ry: float = base - full * bars[0].room / top

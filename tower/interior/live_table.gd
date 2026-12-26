@@ -22,20 +22,25 @@ const LEVELS := ["Off", "Very low", "Low", "Medium", "High", "Full"]
 const PLATE := Color("0e1b24")
 const RIM := Color("223845")
 const LAMP := Color("ffd98a")
-const GROUPS := [["1-6", -474.0], ["7-13", -36.0], ["14-21", 444.0], ["31-38", 916.0], ["41-44", 1278.0], ["51-54", -1178.0]]
+const GROUPS := [["1-6", -474.0], ["7-13", -100.0], ["14-21", 444.0], ["31-38", 916.0], ["41-44", 1278.0], ["51-54", -1178.0]]
 const TEAM_COL := {"ops": Color("f4d35e"), "winter": Color("ff9e4f"), "electric": Color("7fb7ff")}
 
 var s := SX                      ## for the outlines and hold bars of surface_map.gd
 var sel := ""                    ## the runway whose orders are open, "" = none
 var news := {"text": "", "until": 0.0, "good": true}
 var hits_dock := []              ## [[Rect2, Callable]]
-var hits_live := []              ## [[Rect2, Callable]] planes and teams, front first
+var hits_live := []              ## [[Rect2, Callable]] moving planes and teams, front first
+var hits_still := []             ## [[Rect2, Callable]] planes at the gates
 var _ground := ColorRect.new()
 var _plan := Layer.new()
 var _cond := Layer.new()
 var _live := Layer.new()
 var _dock := Layer.new()
 var _tags := Tags.new()
+var _want := {}                  ## aircraft id -> where its label belongs, from the plane; looked for five times a second
+var _off := {}                   ## and where it is now: it glides there
+var _hot := {}                   ## runway -> somebody is on it
+var _n := 0
 var _trail := {}                 ## aircraft id -> PackedVector2Array
 var _trail_t := -1e9
 var _t := 0.0
@@ -67,7 +72,7 @@ func _wake(_l = null) -> void: _slow = 0.0
 func _selected(a) -> void:
 	if a != null: sel = ""
 	_slow = 0.0
-func _restart(_c = null) -> void: _trail.clear(); sel = ""; news.until = 0.0; _slow = 0.0
+func _restart(_c = null) -> void: _trail.clear(); _off.clear(); _want.clear(); sel = ""; news.until = 0.0; _slow = 0.0
 
 func _process(d: float) -> void:
 	_clock += d; _sample()
@@ -89,7 +94,7 @@ func _find(p: Vector2) -> Callable:
 	if DOCK.has_point(p):
 		for h in hits_dock: if h[0].has_point(p): return h[1]
 		return func(): pass
-	for h in hits_live: if h[0].has_point(p): return h[1]
+	for h in hits_live + hits_still: if h[0].has_point(p): return h[1]
 	for k in Airport.PAIRS: if band(k).grow_individual(20, 32, 20, 32).has_point(p): return open_runway.bind(k)
 	return Callable()
 
@@ -174,7 +179,7 @@ func _roads(ci: Control, w: float, col: Color) -> void:
 
 func _house(ci: Control, x0: float, x1: float, z0: float, z1: float, title: String) -> void:
 	var a := m(Vector3(x0, 0, z0)); var r := Rect2(a, m(Vector3(x1, 0, z1)) - a); UiKit.box(ci, r, Color("0c1a24"), 3, Color("3d5a6a"), 2)
-	if title != "": UiKit.label(ci, r.grow(-4), title, 22, Color("7f9cab"), UiKit.CENTER)
+	if title != "": UiKit.label(ci, r.grow(-4) if title != "Terminal" else Rect2(r.position.x, r.end.y - 38, r.size.x, 32), title, 22, Color("7f9cab"), UiKit.CENTER)
 
 # ================================================================== lights and conditions
 func glow(ci: CanvasItem, p: Vector2, r: float, col: Color) -> void: ci.draw_texture_rect(_dot, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
@@ -214,7 +219,18 @@ func _paint_cond(ci: Control) -> void:
 			ci.draw_rect(r, Color(0.45, 0.07, 0.05, 0.5)); for x in [0.08, 0.36, 0.64, 0.92]: UiKit.cross(ci, Vector2(lerpf(r.position.x, r.end.x, x), r.get_center().y), 16.0, UiKit.ALERT, 6.0)
 		if k == sel: UiKit.box(ci, r.grow(11), Color.TRANSPARENT, 4, UiKit.ACCENT, 3)
 		_caption(ci, k, r, closed)
-	_head(ci)
+	for k in Airport.PAIRS: _hot[k] = not Wall.on_runway(k).is_empty()
+	Surf.hold_bars(ci, self, _hot); _parked(ci); _head(ci)
+
+## The planes at the gates. They do not move, so they are drawn with the lights and not 25 times a second.
+func _parked(ci: Control) -> void:
+	hits_still = []
+	for ac: Aircraft in Sim.aircraft:
+		if not ac.phase in [P.PARKED, P.ARRIVED]: continue
+		var p := m(ac.pos); var picked: bool = ac == Game.selected; var bad := ac.emergency != ""; var col := Color.WHITE if picked else (UiKit.ALERT if bad else (Color("5f7d8c") if ac.request == &"" else UiKit.DEP))
+		ci.draw_colored_polygon(Transform2D(deg_to_rad(ac.heading), Vector2.ONE * SX, 0.0, p) * (Surf.shape(ac.type) as PackedVector2Array), col)
+		if picked or bad: ci.draw_arc(p, 24.0, 0, TAU, 40, UiKit.ALERT if bad else UiKit.ACCENT, 3.0, true)
+		hits_still.append([Rect2(p - Vector2(11, 34), Vector2(22, 68)), _pick.bind(ac)])
 
 static func _lands(pair: String, side: String) -> bool: return Sim.rwy_config.arr.any(func(e): return e.begins_with(side) and Airport.RWY[e].pair == pair)
 static func _starts(pair: String, side: String) -> bool: return Sim.rwy_config.dep.any(func(e): return e.begins_with(side) and Airport.RWY[e].pair == pair)
@@ -241,13 +257,15 @@ func _caption(ci: Control, pair: String, r: Rect2, closed: bool) -> void:
 	elif not who.is_empty(): text = ", ".join(who.slice(0, 2).map(func(o): return o.name)) + (" is on it" if who.size() == 1 else " are on it"); col = UiKit.WARN
 	var danger: bool = not nx.is_empty() and nx.t < 45.0 and not who.filter(func(o): return o.ac != nx.ac).is_empty()
 	if danger: col = UiKit.ALERT; text = "BLOCKED: " + text
-	var x := r.position.x; UiKit.label(ci, Rect2(x, y, 220, 38), NAMES[pair], 28, UiKit.TEXT, UiKit.LEFT, true); x += UiKit.width(NAMES[pair], 28, true) + 34.0
-	ci.draw_circle(Vector2(x, y + 19), 8.0, col, true, -1.0, true); text = text[0].to_upper() + text.substr(1); UiKit.label(ci, Rect2(x + 18, y, 560, 38), text, 26, col, UiKit.LEFT, danger)
-	UiKit.label(ci, Rect2(r.end.x - 460, y, 460, 38), "Nobody is coming in" if nx.is_empty() else "%s lands in %s" % [nx.ac.callsign, UiKit.mmss(nx.t)], 26, UiKit.FAINT if nx.is_empty() else UiKit.ARR, UiKit.RIGHT)
+	var line := "Nobody is coming in" if nx.is_empty() else ("%s lands in %s" % [nx.ac.callsign, UiKit.mmss(nx.t)] if nx.t >= 5.0 else "%s lands now" % nx.ac.callsign); text = text[0].to_upper() + text.substr(1)
+	var x := 540.0      # between the taxiways M and P, so that nothing runs through the words
+	UiKit.label(ci, Rect2(x, y, 220, 38), NAMES[pair], 28, UiKit.TEXT, UiKit.LEFT, true); x += UiKit.width(NAMES[pair], 28, true) + 34.0
+	ci.draw_circle(Vector2(x, y + 19), 8.0, col, true, -1.0, true); UiKit.label(ci, Rect2(x + 18, y, 480 if nx.is_empty() else 420, 38), text, 26, col, UiKit.LEFT, danger)
+	UiKit.label(ci, Rect2(1048, y, 460, 38), line, 26, UiKit.FAINT if nx.is_empty() else UiKit.ARR, UiKit.RIGHT)
 
 func _head(ci: Control) -> void:
 	var wx := Sim.wx; var c := Vector2(size.x * 0.5 - 210.0, 42)
-	UiKit.label(ci, Rect2(32, 14, 460, 56), "Halden Bay airfield", 34, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(ci, Rect2(size.x - 232, 14, 200, 56), UiKit.clock(), 38, UiKit.TEXT, UiKit.RIGHT, true, true)
+	UiKit.label(ci, Rect2(32, 14, 460, 56), "Halden Bay airfield", 34, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(ci, Rect2(size.x - 232, 14, 200, 56), UiKit.clock(), 38, UiKit.TEXT, UiKit.RIGHT, true)
 	ci.draw_arc(c, 24.0, 0, TAU, 40, Color("3d5a6a"), 2.0, true)
 	if wx.wind_kt >= 2.0: UiKit.tri(ci, c, 14.0, wx.wind_dir + 180.0, UiKit.TEXT)
 	var w := "Calm" if wx.wind_kt < 2.0 else "%s° at %d knots" % [Units.hdg3(snappedf(wx.wind_dir, 10.0)), roundi(wx.wind_kt)]
@@ -256,38 +274,32 @@ func _head(ci: Control) -> void:
 
 # ================================================================== everything that moves
 func _paint_live(ci: Control) -> void:
-	hits_live = []; var f: AirportField = Game.field; var hot := {}; var items := []; var alive := {}; var small := []
-	for k in Airport.PAIRS: hot[k] = not Wall.on_runway(k).is_empty()
-	Surf.hold_bars(ci, self, hot)
+	hits_live = []; var f: AirportField = Game.field; var items := []; var alive := {}; _n += 1
 	if Game.selected != null and is_instance_valid(Game.selected) and Sim.aircraft.has(Game.selected): _route(ci, Game.selected)
 	for v in Sim.vehicles:
 		if v is Dictionary and v.has("pos"): _car(ci, m(v.pos), deg_to_rad(float(v.get("heading", 90.0))), Color("ff6a55") if str(v.get("kind", "")) == "fire" else Color("cdb266"), 0.55)
 	for ac: Aircraft in Sim.aircraft:
+		if ac.phase in [P.PARKED, P.ARRIVED]: continue
 		var p := place(ac)
 		if p == Vector2.INF: continue
-		var still: bool = ac.phase in [P.PARKED, P.ARRIVED]; var bad := ac.emergency != ""; var picked: bool = ac == Game.selected; var col := UiKit.ALERT if bad else UiKit.ac_color(ac); var l := float(ac.perf().len) * SX
-		if still and not picked: col = Color("5f7d8c") if ac.request == &"" else UiKit.DEP
-		if not still: l = maxf(l * 1.15, 38.0)
-		var pts: PackedVector2Array = Transform2D(deg_to_rad(ac.heading), Vector2.ONE * (l / float(ac.perf().len)), 0.0, p) * (Surf.shape(ac.type) as PackedVector2Array)
-		if not still:
-			var q: PackedVector2Array = _trail.get(ac.id, PackedVector2Array()).duplicate(); q.append(p)
-			if q.size() > 2:
-				var cl := PackedColorArray()
-				for i in q.size(): cl.append(Color(col, 0.5 * i / q.size()))
-				ci.draw_polyline_colors(q, cl, 3.0, true)
-			alive[ac.id] = true; var w := UiKit.width(ac.callsign, 24, true) + 20.0
-			items.append({"key": ac.id, "p": p, "ac": ac, "size": Vector2(w, 32), "prio": 3.0 if picked or bad else (2.0 if hot.get(Airport.pair_of(ac.pos, 10.0), false) else 1.0), "pref": 6 if p.y < 500.0 else 7})
-		ci.draw_colored_polygon(pts, Color.WHITE if picked else col)
+		var bad := ac.emergency != ""; var picked: bool = ac == Game.selected; var col := UiKit.ALERT if bad else UiKit.ac_color(ac); var l := maxf(float(ac.perf().len) * SX * 1.15, 38.0)
+		var q: PackedVector2Array = _trail.get(ac.id, PackedVector2Array()).duplicate(); q.append(p)
+		if q.size() > 2:
+			var cl := PackedColorArray()
+			for i in q.size(): cl.append(Color(col, 0.5 * i / q.size()))
+			ci.draw_polyline_colors(q, cl, 3.0, true)
+		alive[ac.id] = true; var w := UiKit.width(ac.callsign, 24, true) + 20.0
+		items.append({"key": ac.id, "p": p, "ac": ac, "size": Vector2(w, 32), "prio": 3.0 if picked or bad else (2.0 if _hot.get(Airport.pair_of(ac.pos, 10.0), false) else 1.0), "pref": 6 if p.y < 500.0 else 7})
+		ci.draw_colored_polygon(Transform2D(deg_to_rad(ac.heading), Vector2.ONE * (l / float(ac.perf().len)), 0.0, p) * (Surf.shape(ac.type) as PackedVector2Array), Color.WHITE if picked else col)
 		if picked or (bad and UiKit.blink(1.4)): ci.draw_arc(p, maxf(l * 0.78, 24.0), 0, TAU, 40, UiKit.ALERT if bad else UiKit.ACCENT, 3.0, true)
-		if still: small.append([Rect2(p - Vector2(11, 34), Vector2(22, 68)), _pick.bind(ac)])
-		else: hits_live.append([Rect2(p - Vector2(46, 46), Vector2(92, 92)), _pick.bind(ac)])
-	hits_live.append_array(small)
+		hits_live.append([Rect2(p - Vector2(46, 46), Vector2(92, 92)), _pick.bind(ac)])
 	if f != null: _wild(ci, f); _crews(ci, f)
-	_tags.forget(alive); var by := {}
-	for i in items: by[i.key] = i.ac
-	var rects := _tags.place(items, Rect2(8, 92, size.x - 16, DOCK.position.y - 100), [20.0, 42.0, 70.0], 0.06, 30.0)
-	for id in rects:
-		var ac: Aircraft = by[id]; var r: Rect2 = rects[id]; var p := place(ac); var col := UiKit.ALERT if ac.emergency != "" else UiKit.ac_color(ac); var picked: bool = ac == Game.selected; var e := Tags.attach(p, r)
+	if _n % 5 == 1 or items.size() != _want.size():
+		_tags.forget(alive); var rects := _tags.place(items.duplicate(), Rect2(8, 92, size.x - 16, DOCK.position.y - 100), [20.0, 42.0, 70.0], 1.0, 30.0); _want = {}
+		for i in items: _want[i.key] = rects[i.key].position - i.p
+	for i in items:
+		var ac: Aircraft = i.ac; var p: Vector2 = i.p; var to: Vector2 = _want.get(ac.id, Vector2(20, -50)); _off[ac.id] = (_off.get(ac.id, to) as Vector2).lerp(to, 0.25)
+		var r := Rect2(p + _off[ac.id], i.size); var col := UiKit.ALERT if ac.emergency != "" else UiKit.ac_color(ac); var picked: bool = ac == Game.selected; var e := Tags.attach(p, r)
 		if e.distance_to(p) > 24.0: ci.draw_line(p + (e - p).normalized() * 20.0, e, Color(col, 0.5), 1.5, true)
 		UiKit.box(ci, r, Color(0.03, 0.06, 0.08, 0.86) if not picked else Color("1d4c60"), 4, Color(col, 0.6) if not picked else UiKit.ACCENT, 1 if not picked else 2); UiKit.label(ci, r, ac.callsign, 24, col if not picked else Color.WHITE, UiKit.CENTER, true)
 		hits_live.push_front([r.grow(8), _pick.bind(ac)])
@@ -305,7 +317,7 @@ func _route(ci: Control, ac: Aircraft) -> void:
 	ci.draw_polyline(q, Color(UiKit.ACCENT, 0.85), 4.0, true); ci.draw_circle(q[-1], 7.0, UiKit.ACCENT, true, -1.0, true)
 
 func _car(ci: Control, p: Vector2, a: float, col: Color, k := 1.0) -> void:
-	ci.draw_set_transform(p, a - PI * 0.5, Vector2(k, k)); UiKit.box(ci, Rect2(-15, -9, 30, 18), Color(0.02, 0.04, 0.05, 0.9), 4); UiKit.box(ci, Rect2(-13, -7, 26, 14), col, 3); ci.draw_rect(Rect2(3, -5, 5, 10), Color(0.04, 0.08, 0.1, 0.9)); ci.draw_set_transform(Vector2.ZERO)
+	ci.draw_set_transform(p, a - PI * 0.5, Vector2(k, k)); ci.draw_rect(Rect2(-15, -9, 30, 18), Color(0.02, 0.04, 0.05, 0.9)); ci.draw_rect(Rect2(-13, -7, 26, 14), col); ci.draw_rect(Rect2(3, -5, 5, 10), Color(0.04, 0.08, 0.1, 0.9)); ci.draw_set_transform(Vector2.ZERO)
 
 func _wild(ci: Control, f: AirportField) -> void:
 	for fl in f.flocks:
@@ -347,7 +359,7 @@ func _paint_dock(ci: Control) -> void:
 ## One big button. note: a second line; tone: the colour of the edge and the note; part: a bar of progress 0..1, -1 = none
 func _button(ci: Control, r: Rect2, text: String, note: String, tone: Color, run: Callable, on := false, part := -1.0) -> void:
 	var live := run.is_valid(); UiKit.box(ci, r, (UiKit.mix(PLATE, tone, 0.25) if on else Color("152732")) if live else Color("0d1a22"), 6, Color(tone, 0.8) if live else Color(RIM, 0.6), 3 if on else 2)
-	UiKit.label(ci, Rect2(r.position + Vector2(10, 22), Vector2(r.size.x - 20, 52)), text, 28, UiKit.TEXT if live else UiKit.FAINT, UiKit.CENTER, true)
+	UiKit.label(ci, Rect2(r.position + Vector2(10, 22 if note != "" else (r.size.y - 52) * 0.5), Vector2(r.size.x - 20, 52)), text, 28, UiKit.TEXT if live else UiKit.FAINT, UiKit.CENTER, true)
 	var lines := UiKit.wrap(note, r.size.x - 24, 21)
 	for i in mini(2, lines.size()): UiKit.label(ci, Rect2(r.position + Vector2(10, 76 + i * 28), Vector2(r.size.x - 20, 28)), lines[i], 21, UiKit.mix(UiKit.DIM, tone, 0.75 if tone != UiKit.ACCENT else 0.0) if live else UiKit.FAINT, UiKit.CENTER)
 	if part >= 0.0: ci.draw_rect(Rect2(r.position + Vector2(14, r.size.y - 18), Vector2(r.size.x - 28, 6)), Color("1b3646")); ci.draw_rect(Rect2(r.position + Vector2(14, r.size.y - 18), Vector2((r.size.x - 28) * part, 6)), tone)

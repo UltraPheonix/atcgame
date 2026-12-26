@@ -15,10 +15,10 @@ const FAR := 5200.0
 const LAYERS_OUT := 0xFFFFF & ~(2 | 8)     ## everything but the inside of the tower (layer 2) and its glass (layer 4)
 ## name: [where it hangs, what it looks at, field of view, turns with traffic]
 const SPOTS := {
-	"gates": [Vector3(-404, 27, 66), Vector3(-120, 2, 6), 58.0, false], "terminal": [Vector3(330, 34, 268), Vector3(20, 6, 120), 50.0, false],
+	"gates": [Vector3(-440, 25, 40), Vector3(-150, 2, 4), 56.0, false], "terminal": [Vector3(330, 34, 268), Vector3(20, 6, 120), 50.0, false],
 	"runway_n": [Vector3(120, 20, -690), Vector3(900, 2, -800), 34.0, true], "runway_s": [Vector3(60, 20, -300), Vector3(860, 2, -400), 34.0, true],
 	"west_end": [Vector3(-1880, 16, -330), Vector3(-1100, 4, -520), 48.0, true], "east_end": [Vector3(1890, 16, -330), Vector3(1100, 4, -520), 48.0, true],
-	"roof": [Vector3(0, 66, 88), Vector3(0, 20, -600), 62.0, false], "follow": [Vector3(0, 62, 82), Vector3(900, 0, -400), 12.0, true], "equipment": [Vector3(1.55, 47.95, 3.2), Vector3(-0.55, 46.4, 6.6), 74.0, false],
+	"roof": [Airport.TOWER_POS + Vector3(0, 66, -7), Vector3(0, 20, -600), 62.0, false], "follow": [Airport.TOWER_POS + Vector3(0, 62, -13), Vector3(900, 0, -400), 12.0, true], "equipment": [Airport.TOWER_POS + Vector3(2.25, 48.15, 5.85), Airport.TOWER_POS + Vector3(-0.9, 46.5, 5.05), 84.0, false],
 }
 static var it: TowerCameras = null
 
@@ -143,7 +143,7 @@ func _watch(cam: String) -> Dictionary:
 		for a in Sim.aircraft:
 			if a.phase in [Aircraft.Phase.PARKED, Aircraft.Phase.ARRIVED]: continue
 			if pair != "":
-				if absf(a.pos.z - Airport.PAIRS[pair].z) > 70.0 or a.pos.y > 420.0: continue
+				if absf(a.pos.z - Airport.PAIRS[pair].z) > 70.0 or a.pos.y > 130.0: continue
 			elif absf(a.pos.z + 600.0) > 420.0 or signf(a.pos.x - from.x) == signf(from.x): continue
 			var d: float = a.pos.distance_to(from) * (0.5 if a.gs > 40.0 else 1.0)
 			if d < bd: bd = d; ac = a
