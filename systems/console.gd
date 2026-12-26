@@ -7,14 +7,21 @@ extends RefCounted
 const STATES := ["off", "starting", "running", "HANGS", "TOO HOT", "installing"]
 const HELP := [["status", "all computers at a glance"], ["server radar b", "everything about one computer"], ["restart radar b", "off and on again: clears a hang"], ["start / stop radar b", "one computer"],
 	["switch radar", "let the other computer of the pair do the work"], ["update radar b", "install new software, away for a minute"], ["power", "supply, battery, generators, load"], ["generator 2 run", "or auto, off, reset; also generator 1"], ["breakers", "every circuit"],
-	["breaker lift off", "one circuit on or off"], ["radio tower standby", "change a desk's radio set"], ["airport", "runways, landing aids, teams"], ["ping", "test the network"], ["log", "what happened, newest last"], ["clear", "empty the screen"]]
+	["breaker lift off", "one circuit on or off"], ["radio tower standby", "change a desk's radio set"], ["airport", "runways, landing aids, teams"], ["ping", "test the network"], ["machines", "the machine rooms on level 10 and in the basement"], ["help machines", "the commands for them"], ["log", "what happened, newest last"], ["clear", "empty the screen"]]
 const DESKS := {"delivery": &"DEL", "ground": &"GND", "tower": &"TWR", "approach": &"APP", "del": &"DEL", "gnd": &"GND", "twr": &"TWR", "app": &"APP"}
 
 var b: Building
 var field: AirportField = null
 var history: PackedStringArray = []
+var works: TowerWorks = null             ## the machine rooms; found by itself when there is a tower
+const MACHINES := [["transfer generator", "who feeds the essential board: generator, mains, auto"], ["line b", "town line: a, b, auto"], ["pump 2", "water pump: 1, 2, auto"], ["chiller 2", "chiller: 1, 2, auto"], ["outside air on", "cool the computers without water"], ["fuel pump 2", "1, 2, auto"], ["battery weak off", "disconnect a weak battery"],
+	["link radar", "radio link: radar, radio, beams, weather, auto, off"], ["ease", "spare a computer card that works for two"], ["aerial mast", "radio aerial: roof, mast"], ["motor 2", "radar motor: 1, 2, auto"], ["channel b", "radar channel: a, b, auto"], ["dryer 2", "radar air dryer: 1, 2, auto"],
+	["heat on", "radar aerial heating: on, auto, off"], ["hold gas", "stop the clock of the fire gas"], ["fire pump", "fill the fire hoses"], ["guard", "send the guard to an open door"], ["clouds", "give the cloud height yourself"], ["wind 09l", "which wind mast the desks see"]]
+const SITES := {"radar": "radar", "radio": "radio", "radios": "radio", "beams": "ils", "ils": "ils", "weather": "wx", "wx": "wx", "auto": "AUTO", "off": "OFF"}
 
-func _init(building: Building, airport: AirportField = null) -> void: b = building; field = airport
+func _init(building: Building, airport: AirportField = null) -> void:
+	b = building; field = airport
+	if Startup.it != null and Startup.it.b == b and Startup.it.sys != null: works = Startup.it.sys.get("works")
 
 func _l(text: String, kind := "plain") -> Dictionary: return {"text": text, "kind": kind}
 static func _pad(s: String, n: int) -> String: return s.left(n).rpad(n)
@@ -43,6 +50,7 @@ func run(text: String) -> Array:
 	history.append(t)
 	var cmd := t.get_slice(" ", 0); var rest := t.substr(cmd.length()).strip_edges()
 	match cmd:
+		"help" when rest == "machines": return [_l("Machine rooms", "head")] + MACHINES.map(func(h): return _l(_pad(h[0], 24) + h[1]))
 		"help", "?": return [_l("Commands", "head")] + HELP.map(func(h): return _l(_pad(h[0], 24) + h[1]))
 		"status", "servers": return _status()
 		"server", "show": return _server(rest)
@@ -60,7 +68,86 @@ func run(text: String) -> Array:
 		"log": return _log(int(rest) if rest.is_valid_int() else 14)
 		"clear": return [_l("", "clear")]
 		"coffee": return [_l("The coffee machine is upstairs. It is not on this network, for good reasons.", "dim")]
-	return [_l("\"%s\" is not a command here. Type help." % cmd, "bad")]
+	var m := _machine(cmd, rest)
+	return m if not m.is_empty() else [_l("\"%s\" is not a command here. Type help." % cmd, "bad")]
+
+# ------------------------------------------------------------------ the machine rooms
+func _machines() -> Array:
+	var out := [_l(_pad("MACHINE", 22) + _pad("LEVEL", 7) + "SAYS", "head")]
+	for l in works.status(): out.append(_l(_pad(l.name, 22) + _pad(l.level, 7) + l.text, {"ok": "plain", "warn": "warn", "fault": "bad", "off": "dim"}[l.state]))
+	var x := works.worst(); if not x.is_empty(): out.append(_l("Next: " + x.todo, "warn"))
+	return out
+func _pick(rest: String, what: String, names := {"1": "1", "2": "2", "auto": "AUTO"}) -> String:
+	return names.get(rest, "") if names.has(rest) else ("?" + what)
+func _machine(cmd: String, rest: String) -> Array:
+	var w := works
+	if w == null or w.b != b: return []
+	var line := (cmd + " " + rest).strip_edges(); var pair := {"1": "1", "2": "2", "auto": "AUTO"}; var ab := {"a": "1", "b": "2", "auto": "AUTO"}; var say := ""
+	match cmd:
+		"machines": return _machines()
+		"transfer":
+			if not rest in ["generator", "mains", "auto"]: return [_l("For example: transfer generator", "bad")]
+			b.set_transfer({"generator": "GEN", "mains": "MAINS", "auto": "AUTO"}[rest]); say = "Transfer switch: %s." % rest
+		"line":
+			if not rest in ["a", "b", "auto"]: return [_l("For example: line b", "bad")]
+			w.power.set_pick(rest.to_upper()); say = "Town line: %s." % rest.to_upper()
+		"pump", "chiller", "motor", "dryer":
+			if not pair.has(rest): return [_l("For example: %s 2" % cmd, "bad")]
+			var p: Variant = {"pump": w.water.pumps, "chiller": w.water.chillers, "motor": w.radar.motors, "dryer": w.radar.dryers}[cmd]; p.set_pick(pair[rest]); w.noise("contactor", "water" if cmd in ["pump", "chiller"] else "radar")
+			w.changed.emit("water" if cmd in ["pump", "chiller"] else "radar"); say = "%s: %s.%s" % [cmd.capitalize(), rest, "" if p.works() else " But that one has failed too."]
+		"channel":
+			if not ab.has(rest): return [_l("For example: channel b", "bad")]
+			w.radar.pick("channel", ab[rest]); say = "Radar channel: %s." % rest.to_upper()
+		"outside":
+			if not rest in ["air on", "air off"]: return [_l("For example: outside air on", "bad")]
+			w.water.set_fresh(rest == "air on"); say = "Outside air: %s." % rest.trim_prefix("air ")
+		"fuel":
+			if not pair.has(rest.trim_prefix("pump ")): return [_l("For example: fuel pump 2", "bad")]
+			w.power.pumps.set_pick(pair[rest.trim_prefix("pump ")]); w.changed.emit("fuel"); say = "Fuel pump: %s." % rest.trim_prefix("pump ")
+		"battery":
+			if rest != "weak off": return [_l("For example: battery weak off", "bad")]
+			return [_l("The weak battery is disconnected." if w.power.weak_off() else "No weak battery is connected.", "ok")]
+		"link":
+			if not SITES.has(rest): return [_l("For example: link radar", "bad")]
+			w.fibre.set_backup(SITES[rest]); say = "Radio link: %s." % rest
+		"ease": return [_l("The computers do only what is necessary." if w.cards.ease_load() else "No card is overloaded.", "ok")]
+		"aerial":
+			if w.st == null or not rest in ["roof", "mast"]: return [_l("For example: aerial mast", "bad")]
+			w.st.set_aerial(rest.to_upper()); say = "Radio aerial: %s. %d %% of the power comes back." % [rest, roundi(w.st.returned())]
+		"heat":
+			if not rest in ["on", "off", "auto"]: return [_l("For example: heat on", "bad")]
+			w.radar.set_heat(rest.to_upper()); say = "Aerial heating: %s." % rest
+		"hold", "gas": w.fire.hold(); return [_l(w.fire.gas_words() + ".", "warn" if w.fire.gas == "count" else "dim")]
+		"fire":
+			if rest != "pump": return [_l("For example: fire pump", "bad")]
+			w.fire.run_pump(); say = "The fire pump fills the hoses."
+		"guard": w.doors.call_guard(); say = "The guard is on the way."
+		"clouds": w.masts.set_estimate(true); say = "Your own cloud height is in use."
+		"wind":
+			var e := rest.to_upper()
+			if w.st == null or not e in AirportField.ENDS: return [_l("For example: wind 09l", "bad")]
+			w.st.set_wind_sel(e); say = "The desks see the wind mast at %s." % e
+		_: return []
+	b.note("Typed: " + line); return [_l(say, "ok")]
+## What a tired person would type now against the troubles in the machine rooms.
+func _cures() -> PackedStringArray:
+	var out: PackedStringArray = []; var w := works
+	if w == null or w.b != b: return out
+	if not w.power.line_ok[w.power.now]: out.append("line " + ("b" if w.power.now == "A" else "a"))
+	if not w.power.fan and w.power.oil_goal() > 101.0 and b.mains: out.append("transfer generator")
+	if w.fire.gas == "count": out.append("breaker rack c off"); out.append("hold gas")
+	for s in w.fibre.ORDER: if not w.fibre.up(s): out.append("link " + String({"ils": "beams", "wx": "weather"}.get(s, s))); break
+	if w.radio.wet() != "" and w.radio.wet() == w.radio.aerial() and not w.quiet(): out.append("aerial " + ("mast" if w.radio.aerial() == "ROOF" else "roof"))
+	for q in [["pump", w.water.pumps], ["chiller", w.water.chillers], ["motor", w.radar.motors], ["dryer", w.radar.dryers], ["fuel pump", w.power.pumps]]: if not q[1].works() and q[1].well[q[1].other()]: out.append("%s %d" % [q[0], q[1].other()])
+	if not w.radar.channels.works(): out.append("channel " + ("b" if w.radar.channels.now == 1 else "a"))
+	if (w.water.flow < 0.6 or (w.water.leak != "" and w.water.branch[w.water.leak])) and w.water.pumps.works() and not w.water.fresh and b.live("cooling"): out.append("outside air on")
+	if w.radar.ice > 0.2 and not w.radar.heating(): out.append("heat on")
+	if w.cards.JOBS.keys().any(func(j): return w.cards.good(j) == 1 and not w.cards.eased.has(j)): out.append("ease")
+	if w.power.weak() >= 0 and w.power.strings[w.power.weak()].on: out.append("battery weak off")
+	if w.fire.bar < 5.0: out.append("fire pump")
+	if not w.doors.left_open().is_empty() and w.doors.guard <= 0.0: out.append("guard")
+	if not b.cloud_meter: out.append("clouds")
+	return out
 
 func _status() -> Array:
 	var out := [_l(_pad("COMPUTER", 20) + _pad("STATE", 12) + _pad("LOAD", 7) + _pad("TEMP", 8) + "DOES", "head")]
@@ -168,7 +255,7 @@ func _log(n: int) -> Array:
 # ------------------------------------------------------------------ help for people who do not like typing
 ## Up to five lines that make sense now, the most useful first.
 func suggest() -> PackedStringArray:
-	var out: PackedStringArray = []
+	var out := _cures()
 	for id in Building.SERVERS:
 		var n: String = id.replace("_", " ")
 		if b.servers[id].state == Building.Srv.FAULT: out.append("restart " + n)
@@ -196,6 +283,9 @@ func complete(start: String) -> String:
 	for id in ["net", "radar", "flight", "voice"]: opts.append("switch " + id)
 	for g in ["1", "2"]: for o in ["run", "auto", "off", "reset"]: opts.append("generator %s %s" % [g, o])
 	for c in Building.CIRCUITS: for o in [" on", " off"]: opts.append("breaker " + String(Building.CIRCUITS[c][0]).to_lower() + o)
+	if works != null:
+		opts.append("machines"); opts.append("help machines")
+		for m in MACHINES: opts.append(m[0])
 	for o in opts:
 		if start != "" and o.begins_with(start.to_lower()) and o != start: return o
 	return ""

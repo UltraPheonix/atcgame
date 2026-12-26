@@ -4,7 +4,8 @@ extends Node3D
 ## unlit runways, fogged windows and sound. Loaded by core/main.gd after the tower. Children use the tower's own coordinates.
 ##
 ##   Game.building            the simulation: a new one every shift, stepped with simulated time (10 steps a second)
-##   trouble.trigger(kind)    "power_cut" | "power_cut_gen_fails" | "server_hang" | "radar_down" | "radio_down" | "cooling_fails" | "breaker_trips" | "brownout"
+##   trouble.trigger(kind)    "power_cut" | "power_cut_gen_fails" | "server_hang" | "radar_down" | "radio_down" | "cooling_fails" | "breaker_trips" | "brownout", and
+##                            everything that can happen in the machine rooms (systems/machines/book.gd says what each means and what to do)
 ##   advice(alarm_id)         one plain sentence: what is wrong and where to go. For the alarm windows and the messages.
 ##   advance(seconds)         simulated time by hand (tests, scripts); frame(delta) does the visible part
 ##   place(name)              where a machine stands, tower coordinates. A room scene may move them: set_place(name, position)
@@ -46,6 +47,8 @@ var field: SysAirfield
 var windows: SysWindows
 var sounds: SysSounds
 var trouble: SystemTrouble
+var works: TowerWorks                   ## the machine rooms on level 10 and in the basement, new every shift (systems/machines/works.gd)
+var machines: Node3D                    ## their boards and models (systems/machines/machines.gd), null until the lower floors exist
 var startup: Startup                    ## the station console, new every shift
 var boards: Node3D                      ## its switches and lamps (systems/startup/boards.gd)
 var room: Node3D                        ## the equipment room with all its switches, null when it is missing
@@ -97,6 +100,7 @@ func _exit_tree() -> void:
 	if Game.building == b: Game.building = null
 	if Startup.it == startup: Startup.it = null
 	Radio.console = Callable()
+	if works != null: works.release(); works = null
 
 # ------------------------------------------------------------------ a fresh tower for every shift
 func rebuild(cfg := {}) -> void:
@@ -108,7 +112,10 @@ func rebuild(cfg := {}) -> void:
 		b.set_knob("glass_heat", damp)              # the crew before you left things in order
 	_equip(cfg.get("machine", {}))
 	b.step(0.01); b.mains_volts = 400.0 if b.mains else 0.0; b.alarms.clear(); b.silenced = false
+	if works != null: works.changed.disconnect(_on_works); works.sound.disconnect(_works_sound); works.release()
 	startup = Startup.new(b, cfg, self); Radio.console = startup.radio_fault; startup.changed.connect(_on_startup)
+	works = TowerWorks.new(b, startup, self, int(cfg.get("seed", 1))); works.no_generator = cfg.get("machine", {}).get("generator", "auto") == "none"
+	works.changed.connect(_on_works); works.sound.connect(_works_sound)
 	b.changed.connect(_on_changed); b.sound.connect(_on_sound)
 	_left = 0.0; _sim_t = Sim.time; _told.clear(); _staff.clear(); _lost.clear(); _slow = 0.0; _fogged = 0.0; volts = 1.0
 	trouble.reset(cfg)
@@ -164,7 +171,7 @@ func advance(seconds: float) -> void:
 func _step(s: float) -> void:
 	var off: bool = b.knobs.get("cooling_on", true) == false and not b.faults.has("cooling")
 	if off: b.faults["cooling"] = true
-	b.step(s); startup.step(s)
+	works.step(s); b.step(s); startup.step(s)
 	if off: b.faults.erase("cooling")
 	if _no_batteries: b.ups_kwh = 0.0
 
@@ -185,9 +192,14 @@ func _on_changed(what: String) -> void:
 	_dirty = true
 	if what == "alarm": _messages()
 
+func _on_works(_what: String) -> void: _dirty = true
+
 ## The boards changed something: screens, scopes and lights look again.
 func _on_startup(what: String) -> void:
 	if not what.begins_with("sound:"): _dirty = true
+
+## The machine rooms make their own noise (systems/machines/fx.gd). Without them the old catalogue does what it can.
+func _works_sound(n: String, where: String) -> void: if not is_instance_valid(machines): _on_sound(n, where)
 
 func _on_sound(n: String, where: String) -> void:
 	sounds.event(n, where)
@@ -222,6 +234,7 @@ func _words(id: String) -> String:
 		for c in b.breakers:
 			if b.breakers[c] == "tripped": return "The breaker \"%s\" has tripped. Push it off, then on, in the equipment room downstairs." % Building.CIRCUITS[c][0]
 	if id == "radio" and b.faults.has("radio_main") and b.radio_sel.values().all(func(v): return v == "STANDBY"): return "The main radio has failed. Every desk is already on standby."
+	if works != null and works.words(id) != "" and works.find(id).alarm: return works.words(id)
 	return ADVICE.get(id, b.alarms[id].text)
 
 func say(text: String, kind := "info") -> void:

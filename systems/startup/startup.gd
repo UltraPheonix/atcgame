@@ -75,6 +75,8 @@ var radar_trip := ""
 var kv := KV
 var gain := 6.0
 var rain_filter := 2.0
+var drive := 1.0                         ## 0..1: how fast the motor on the mast can turn it (systems/machines/radar_site.gd)
+var tube := 1.0                          ## 0..1: how strong the transmitter channel in use still is
 # ---- lights
 var regs := {}
 var since := {}                          ## regulator -> s since it was last switched on
@@ -122,7 +124,7 @@ func _on_changed(what: String) -> void: changed.emit(what)
 ## How the night crew leaves the building: supply off, everything on the console off, a few settings that are not right any more.
 func _go_dark() -> void:
 	isolator = false; gen_tested = false
-	b.mains = false; b._mains_back_t = -1.0; b.mains_volts = 0.0; b.main_breaker = false; b.ups_on = false; b.ups_kwh = Building.UPS_KWH * 0.86; b.gen_mode = "OFF"
+	b.outages = {"isolator": true}; b.mains = false; b._mains_back_t = -1.0; b.mains_volts = 0.0; b.main_breaker = false; b.ups_on = false; b.ups_kwh = Building.UPS_KWH * 0.86; b.gen_mode = "OFF"
 	for c in LEFT_OFF: b.breakers[c] = "off"
 	for s in Building.SERVERS: b.server_switch[s] = false; b.servers[s] = {"state": Building.Srv.OFF, "t": 0.0}
 	b.knobs["cooling_on"] = false; b.rack_temp = 17.0; b.cab_temp = 16.0; b.lead.clear()
@@ -240,7 +242,7 @@ static func skip() -> void:
 	if it != null and it.quiet(): it.skipped = true; it._all_on(); it._open()
 
 func _all_on() -> void:
-	isolator = true; gen_tested = true; b.mains = true; b.mains_volts = 400.0; b.main_breaker = true; b.ups_on = true; b.gen_mode = "AUTO"; b.knobs["cooling_on"] = true
+	isolator = true; gen_tested = true; b.outages.erase("isolator"); b.mains = b.outages.is_empty(); b.mains_volts = 400.0; b.main_breaker = true; b.ups_on = true; b.gen_mode = "AUTO"; b.knobs["cooling_on"] = true
 	for c in b.breakers: b.breakers[c] = "on"
 	for s in Building.SERVERS: b.server_switch[s] = true; b.faults.erase(s); b.servers[s] = {"state": Building.Srv.RUN, "t": 0.0}
 	for s in SETS: radio_on[s] = true; warm[s] = 0.0; act[s] = right_freq(s); checked[s] = true
@@ -310,18 +312,18 @@ func sound(n: String) -> void: changed.emit("sound:" + n)
 func _no(why: String) -> void: sound("buzzer"); say(why, "warn")
 
 # ------------------------------------------------------------------ power
-func line_volts() -> float: return 0.0 if sys != null and sys.get("trouble") != null and isolator and not b.mains else 400.0 + 1.5 * sin(time * 0.7)
+func line_volts() -> float: return 0.0 if sys != null and sys.get("trouble") != null and isolator and not b.mains or b.outages.has("town") or b.outages.has("line") else 400.0 + 1.5 * sin(time * 0.7)
 func line_hz() -> float: return 50.0 + 0.04 * sin(time * 1.3) if line_volts() > 100.0 else 45.0
 func set_isolator(on: bool) -> void:
 	if on == isolator: return
 	if b.main_breaker: _no("The isolator is locked while the main breaker is closed. Open the main breaker first."); return
 	isolator = on; sound("isolator")
-	if on: b.restore_mains()
-	else: b.fail_mains()
+	if on: b.restore_mains("isolator")
+	else: b.fail_mains(-1.0, "isolator")
 	changed.emit("power")
 
 func _power(dt: float) -> void:
-	if not isolator and b.mains: b.fail_mains()
+	if not isolator and b.mains: b.fail_mains(-1.0, "isolator")
 	# the main breaker holds itself closed with the voltage of the supply: without one it falls out again
 	if not isolator and b.main_breaker and b.mains_volts < 100.0:
 		_bounce += dt
@@ -435,11 +437,11 @@ func radar_lamp(which: String) -> String:
 	return "red blink" if radar_trip != "" else "off"
 func _radar(dt: float) -> void:
 	var power: bool = b.board.UPS
-	rpm = move_toward(rpm, RPM if turning and power else 0.0, dt * (1.4 if turning and power else 0.9))
+	rpm = move_toward(rpm, RPM * drive if turning and power else 0.0, dt * (1.4 if turning and power else 0.9))
 	if not power and quiet(): radar_tx = "OFF"            # once the tower is open the set starts again by itself after a power cut
 	var was := radar_heat; radar_heat = clampf(radar_heat + (dt / RADAR_WARM if radar_tx != "OFF" else -dt / 240.0), 0.0, 1.0)
 	if was < 1.0 and radar_heat >= 1.0: sound("ready"); say("The radar transmitter is warm. Turn it to On air.", "good"); changed.emit("radar")
-	kv = move_toward(kv, 0.0 if radar_tx == "OFF" or not power else KV * (1.0 if radar_tx == "AIR" else clampf(radar_heat * 1.2 - 0.2, 0.0, 1.0)), dt * 14.0)
+	kv = move_toward(kv, 0.0 if radar_tx == "OFF" or not power else KV * tube * (1.0 if radar_tx == "AIR" else clampf(radar_heat * 1.2 - 0.2, 0.0, 1.0)), dt * 14.0)
 
 # ------------------------------------------------------------------ lights
 func set_reg(r: String, v: int) -> void:
