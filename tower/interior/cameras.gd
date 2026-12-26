@@ -12,13 +12,14 @@ const RATE := 8.0              ## pictures a second for one camera
 const RATE_MANY := 12.0        ## for all of them together when several are on show
 const KEEP := 1.0              ## s without anybody looking before a camera rests
 const FAR := 5200.0
+const FAR_FOLLOW := 9000.0     ## this one has the long lens
 const LAYERS_OUT := 0xFFFFF & ~(2 | 8)     ## everything but the inside of the tower (layer 2) and its glass (layer 4)
 ## name: [where it hangs, what it looks at, field of view, turns with traffic]
 const SPOTS := {
 	"gates": [Vector3(-440, 25, 40), Vector3(-150, 2, 4), 56.0, false], "terminal": [Vector3(330, 34, 268), Vector3(20, 6, 120), 50.0, false],
 	"runway_n": [Vector3(120, 20, -690), Vector3(900, 2, -800), 34.0, true], "runway_s": [Vector3(60, 20, -300), Vector3(860, 2, -400), 34.0, true],
 	"west_end": [Vector3(-1880, 16, -330), Vector3(-1100, 4, -520), 48.0, true], "east_end": [Vector3(1890, 16, -330), Vector3(1100, 4, -520), 48.0, true],
-	"roof": [Airport.TOWER_POS + Vector3(0, 66, -7), Vector3(0, 20, -600), 62.0, false], "follow": [Airport.TOWER_POS + Vector3(0, 62, -13), Vector3(900, 0, -400), 12.0, true], "equipment": [Airport.TOWER_POS + Vector3(2.25, 48.15, 5.85), Airport.TOWER_POS + Vector3(-0.9, 46.5, 5.05), 84.0, false],
+	"roof": [Airport.TOWER_POS + Vector3(0, 66, -7), Vector3(0, 20, -600), 62.0, false], "follow": [Airport.TOWER_POS + Vector3(0, 62, -13), Vector3(900, 0, -400), 12.0, true], "equipment": [Airport.TOWER_POS + Vector3(3.4, 48.05, 5.0), Airport.TOWER_POS + Vector3(-0.9, 46.4, 5.6), 80.0, false],
 }
 static var it: TowerCameras = null
 
@@ -95,7 +96,7 @@ func _process(d: float) -> void:
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
 	var gap := 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY
-	if age < gap or best == "equipment" and _rooms_hidden() and age < 0.5: return
+	if age < gap or best == "equipment" and age < 0.5: return
 	_film(best, minf(age, 0.6))
 
 func _film(cam: String, dt: float) -> void:
@@ -108,9 +109,9 @@ func _film(cam: String, dt: float) -> void:
 	elif cam == "gates": at += Vector3(sin(_t * 0.06) * 70.0, 0, 0)
 	if not _aim.has(cam) or dt > 0.5: _aim[cam] = at; _fov[cam] = fov
 	var k := 1.0 - exp(-dt * 2.6); _aim[cam] = _aim[cam].lerp(at, k); _fov[cam] = lerpf(_fov[cam], fov, k)
-	c.cull_mask = 0xFFFFF if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else FAR
+	c.cull_mask = 0xFFFFF if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else (FAR_FOLLOW if cam == "follow" else FAR)
 	c.global_position = from; c.look_at_from_position(from, _aim[cam] if _aim[cam].distance_to(from) > 0.5 else at, Vector3.UP); c.fov = clampf(_fov[cam], 1.2, 80.0)
-	if cam == "equipment" and _rooms_hidden(): _peek(true)
+	if cam == "equipment": _peek(true)
 	_copy_env(); _vps[i].render_target_update_mode = SubViewport.UPDATE_ONCE
 	_pending = [i, cam]; _done[cam] = _t; _n += 1; filmed[cam] = filmed.get(cam, 0) + 1
 
@@ -120,15 +121,21 @@ static func state(cam: String) -> String:
 	var w: Variant = m.get("works") if m != null else null
 	return w.doors.camera(cam) if w != null else "ok"
 
-## The equipment room is not drawn while the player is on another floor (floors/floors.gd): for this one picture it is.
+## The equipment room is only drawn while the player is in it (systems/room/room.gd), and not at all while the player is on a lower floor
+## (floors/floors.gd): for this one picture it is there.
 var _peeking := false
-static func _rooms_hidden() -> bool: return Game.tower != null and Game.tower.floors != null and not Game.tower._rooms_shown
+var _lent: Array[Node3D] = []            ## what was hidden and has to be hidden again
 func _peek(on: bool) -> void:
-	if Game.tower == null or Game.tower.floors == null or on == _peeking: return
-	_peeking = on; var f: Node3D = Game.tower.floors
-	if not on and f.level in [&"12", &"11", &"Roof"]: return      # the player came up meanwhile: everything stays
-	Game.tower.show_rooms(on)
-	for n in f._away + [f.roots[&"11"]]: if is_instance_valid(n): n.visible = on
+	if on == _peeking: return
+	var sys: Node = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null
+	if not is_instance_valid(sys) or not is_instance_valid(sys.get("room")): _peeking = false; _lent.clear(); return
+	_peeking = on
+	if on: for n in [sys.room, sys.get("boards")]: if n is Node3D and not n.visible: n.visible = true; _lent.append(n)
+	if not on:
+		var below: bool = Game.tower != null and Game.tower.floors != null and not Game.tower._rooms_shown      # else the player came up meanwhile: it stays
+		for n in _lent: if is_instance_valid(n) and below: n.visible = false
+		_lent.clear()
+	sys.room.film(on)
 
 ## Puts the picture just filmed on its place on the wall.
 func _hang(p: Array) -> void:
@@ -154,7 +161,7 @@ func _copy_env() -> void:
 func _watch(cam: String) -> Dictionary:
 	var from: Vector3 = SPOTS[cam][0]; var ac: Aircraft = null
 	if cam == "follow":
-		ac = Game.selected if is_instance_valid(Game.selected) and Sim.aircraft.has(Game.selected) else _interesting()
+		ac = Game.selected if is_instance_valid(Game.selected) and Sim.aircraft.has(Game.selected) and in_sight(Game.selected) else _interesting()
 		target = ac.callsign if ac else ""
 	else:
 		var pair: String = {"runway_n": "09L/27R", "runway_s": "09R/27L"}.get(cam, ""); var bd := 3200.0
@@ -170,10 +177,15 @@ func _watch(cam: String) -> Dictionary:
 	var f := rad_to_deg(2.0 * atan(l * (0.95 if cam == "follow" else 1.7) / dist))
 	return {"at": ac.pos + Vector3(0, 2.5, 0), "fov": clampf(f, 1.4 if cam == "follow" else 5.0, 55.0)}
 
+## Can the camera on the roof see it: not too far for its lens and the haze, and below the clouds?
+static func in_sight(a: Aircraft) -> bool:
+	return a.pos.distance_to(SPOTS.follow[0]) < minf(FAR_FOLLOW * 0.85, Sim.wx.vis_sm * 1609.0 * 0.7) and a.pos.y < Sim.wx.ceiling_ft * 0.3048
+
 ## The most watchable flight when nobody is selected: emergencies, then whoever is about to land or take off.
 static func _interesting() -> Aircraft:
 	var best: Aircraft = null; var bs := -INF
 	for a in Sim.aircraft:
+		if not in_sight(a): continue
 		var s: float = {Aircraft.Phase.TAKEOFF_ROLL: 90.0, Aircraft.Phase.LANDING_ROLL: 88.0, Aircraft.Phase.FINAL: 80.0, Aircraft.Phase.GO_AROUND: 95.0, Aircraft.Phase.LINED_UP: 60.0, Aircraft.Phase.CLIMB: 50.0, Aircraft.Phase.VACATING: 45.0, Aircraft.Phase.TAXI_OUT: 30.0, Aircraft.Phase.TAXI_IN: 28.0}.get(a.phase, 0.0)
 		if a.emergency != "": s += 100.0
 		s -= Vector2(a.pos.x, a.pos.z).length() / 400.0

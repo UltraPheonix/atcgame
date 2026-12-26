@@ -138,3 +138,6 @@ Look: a believable late-2020s regional-hub airport in warm coastal light, seen f
 - **Co-workers are people you can see:** 3D controllers at the other desks who turn their heads, speak on the radio and drink coffee. They step aside when the player takes their desk.
 - **The game opens on a golden sunset** over the gates.
 - Away from the desk there is no handheld command device: run back.
+- **The start-up of the dark tower stays as it is** (asked "is the startup process realistic"; offered a shorter morning opening beside it: "Keep it as it is"). Do not
+  shorten, reorder or replace it.
+- **Boss mode waits** until the new floors and rooms are finished.

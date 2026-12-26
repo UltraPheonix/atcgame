@@ -62,6 +62,7 @@ var real_lift: Node = null             ## floors/lift.gd puts itself here: the b
 var _wash_t := 0.0
 var _wipe_t := -1.0
 var _inside := false
+var _filming := false                 ## the security camera takes a picture: drawn although nobody is in it
 var _down := false
 
 # ================================================================== building it
@@ -260,13 +261,16 @@ func _tick_slow() -> void:
 	for q in _lit: q[0].set_lit(q[1].call(null))
 	_watch(); _see()
 	if not _inside: return
+	_show_leds()
+	for id in things: if SystemPlaces.THINGS[id].kind == "module": things[id].prompt = module_words(id.trim_prefix("bay_"))
+
+func _show_leds() -> void:
 	var on := PackedFloat32Array(); on.resize(32)
 	for s in SystemPlaces.SLOTS: on[SystemPlaces.SLOTS[s]] = [0.0, 2.0, 1.0, 3.0, 0.0, 2.0][b.servers[s].state] if b.live(Building.SERVERS[s][1]) else 0.0
 	for i in 5: on[12 + i] = 1.0 if b.live("radio_main") else 0.0
 	mats.get_mat("leds").set_shader_parameter("on", on)
 	var gen: bool = b.gen_volts > 180.0; var m := [b.mains, b.mains and b.main_breaker, b.board.MAIN, b.board.MAIN, gen, b.board.ESS, b.board.ESS, b.live("ups_in"), b.ups_on and b.ups_kwh > 0.0, b.board.UPS, b.board.MAIN, b.board.ESS, b.board.UPS, b.board.MAIN and not b.on_gen, gen and b.on_gen, false]
 	mats.get_mat("mimic").set_shader_parameter("on", PackedFloat32Array(m.map(func(x: Variant) -> float: return 1.0 if x else 0.0)))
-	for id in things: if SystemPlaces.THINGS[id].kind == "module": things[id].prompt = module_words(id.trim_prefix("bay_"))
 
 ## Alarms the building does not know: smoke and the open door.
 func _watch() -> void:
@@ -279,11 +283,19 @@ func _watch() -> void:
 ## Draws only what can be seen: the room is a closed box unless its door is open or the player is in it.
 func _see() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null; var p := to_local(cam.global_position) if cam != null else Vector3(0, 46, 5)
+	if _filming: return
 	_down = p.y < FAR_FLOOR; var into: bool = _down and (p.z > 2.88 or parts.door.open_k > 0.0 or parts.door.opened)
 	if into == _inside and _room_hw[0].visible == into: return
 	_inside = into
 	for n in _room_hw: n.visible = into
 	if into: _probe_key = ""
+
+## For one picture of the security camera (tower/interior/cameras.gd): the room as it is now, with its lamps on or off.
+func film(on: bool) -> void:
+	if on == _filming: return
+	_filming = on
+	for n in _room_hw: if n != _probe: n.visible = on or _inside
+	if on and not _inside: _shine(); _show_leds()
 
 # ------------------------------------------------------------------ light downstairs
 ## Three tubes on the breaker "Radar room lights" and a switch by the door. They need a moment, and one of them needs two tries.
@@ -295,16 +307,21 @@ func _tubes(dt: float) -> void:
 	if _start < 1.1 and live > 0.0: goal = live * ([0.0, 0.55, 0.05, 0.0, 0.7, 0.1, 0.85, 0.9, 1.0, 0.95, 1.0][mini(int(_start * 10.0), 10)] if _light.x < 1.0 or _start < 0.2 else 1.0)
 	_light.x = move_toward(_light.x, goal, dt * 14.0); _light.y = move_toward(_light.y, 1.0 if b.emergency_lights() else 0.0, dt / (0.45 if b.emergency_lights() else 0.8))
 	if not _inside: return
-	var sky := Vector3(0.6, 0.7, 0.8)
-	if tower != null and tower.get("mats") != null: var any: Variant = tower.mats.inner.values()[0].get_shader_parameter("sky_l"); if any is Vector3: sky = any
-	mats.light(sky, Vector3(0.97, 0.985, 0.94) * 0.95 * _light.x, Vector3(0.86, 0.94, 1.0) * 0.85 * _light.y)
-	mats.shine("lamp", 0.02 + 2.6 * _light.x); mats.shine("emerg", 5.0 * _light.y); mats.shine("sky", clampf((sky.x + sky.y + sky.z) * 0.5, 0.0, 2.5)); mats.shine("led_green", 1.6)
-	mats.get_mat("print").set_shader_parameter("shine", 0.55)
+	var sky := _shine()
 	var key := "%d %d %d" % [roundi(_light.x * 3.0), roundi(_light.y * 2.0), roundi(sky.y * 3.0)]
 	if key != _probe_key:
 		_probe_t += dt
 		if _probe_t > 0.35 or _probe_key == "": _probe_key = key; _probe_t = 0.0; _probe.max_distance = 30.0 + randf()
 	else: _probe_t = 0.0
+
+## Puts the light of this moment on everything in the room; returns the daylight.
+func _shine() -> Vector3:
+	var sky := Vector3(0.6, 0.7, 0.8)
+	if tower != null and tower.get("mats") != null: var any: Variant = tower.mats.inner.values()[0].get_shader_parameter("sky_l"); if any is Vector3: sky = any
+	mats.light(sky, Vector3(0.97, 0.985, 0.94) * 0.95 * _light.x, Vector3(0.86, 0.94, 1.0) * 0.85 * _light.y)
+	mats.shine("lamp", 0.02 + 2.6 * _light.x); mats.shine("emerg", 5.0 * _light.y); mats.shine("sky", clampf((sky.x + sky.y + sky.z) * 0.5, 0.0, 2.5)); mats.shine("led_green", 1.6)
+	mats.get_mat("print").set_shader_parameter("shine", 0.55)
+	return sky
 
 # ------------------------------------------------------------------ things that take time
 func _things_move(dt: float) -> void:
