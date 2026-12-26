@@ -1,5 +1,5 @@
 """Switches, buttons, dials and lamps of the tower's own systems (used by systems/hardware/).
-   python3 tools/make_switchgear.py [models] [textures]     -> assets/switchgear/switchgear.glb, detail.png, normals.png, letters.png and systems/hardware/hw_font.gd
+   python3 tools/make_switchgear.py [models] [textures] [sounds]     -> assets/switchgear/switchgear.glb, detail.png, normals.png, letters.png and systems/hardware/hw_font.gd, sounds/*.wav
 
 Every model is ONE mesh with ONE material: the vertex says what it is made of (uv2.x), which moving part it belongs to (uv2.y: 0 fixed, 1, 2), how much sky it
 sees (colour r) and whether it lies on an edge where paint wears off (colour g). systems/hardware/hw.gdshader does the rest, so a whole switch is one draw call.
@@ -412,7 +412,68 @@ def ImageFontMap(path):
     return out
 
 
+def sounds():
+    """What each switch sounds like under the hand: struck metal and plastic, no samples. Written to assets/switchgear/sounds/<kind>_on.wav and _off.wav."""
+    import make_audio as A
+    from make_audio import modes, put, sec, tt, bp, lp, noise, fade, _tap as tap
+    dst = OUT + "/sounds"; os.makedirs(dst, exist_ok=True); done = {}
+    def make(name, length, hits, extra=None, wet=.12):
+        A.rng = np.random.default_rng(sum((i + 1) * ord(c) for i, c in enumerate(name)) * 7919 % 2 ** 31); x = np.zeros(sec(length))
+        for at, gain, ms, click in hits: put(x, tap(ms, .16, click), at, gain)
+        if extra: extra(x)
+        done[name] = fade(A.tower_room(x, wet), .0004, .05)
+    def rub(at, dur, lo, hi, g):                                    # one part slides along another
+        def f(x):
+            n = sec(dur); t = tt(n) / dur; put(x, bp(noise(n), lo, hi) * np.sin(np.pi * t) ** .7 * (1 + .5 * np.sin(2 * np.pi * 34 * tt(n))), at, g)
+        return f
+    snap = [(410, .015, 1.2), (1130, .010, 1.0), (2550, .006, .8), (4300, .004, .4)]; low = [(k * .84, d * 1.15, g) for k, d, g in snap]
+    make("breaker_on", .34, [(.004, .22, [(900, .006, 1), (2300, .004, .5)], .3), (.022, 1.0, snap, .9), (.031, .4, [(1700, .006, 1), (3600, .004, .6)], .5)])
+    make("breaker_off", .34, [(.004, 1.0, low, .8), (.017, .35, [(1350, .007, 1), (3000, .004, .5)], .4)])
+    slam = [(96, .075, 1.5), (172, .055, 1.1), (330, .035, 1.0), (760, .020, .9), (1650, .011, .7), (3400, .006, .5)]
+    def wind(x):
+        rub(.0, .27, 300, 2400, .10)(x)
+        for i in range(7): put(x, tap([(1500 + 60 * i, .004, 1), (3200, .003, .5)], .03, .4), .03 + .034 * i, .05 + .012 * i)
+        put(x, modes(sec(.45), [(2140, .16, .05), (2870, .12, .04), (1310, .20, .04)]), .335)        # the spring sings
+    make("breaker_big_on", .95, [(.330, 1.0, slam, 1.2), (.347, .45, [(k * 1.3, d * .7, g) for k, d, g in slam], .9)], wind, .2)
+    make("breaker_big_off", .85, [(.232, .95, [(k * .9, d, g) for k, d, g in slam], 1.0), (.255, .35, [(k * 1.2, d * .6, g) for k, d, g in slam], .7)], rub(.0, .22, 260, 1900, .08), .2)
+    make("toggle_on", .22, [(.003, .25, [(2600, .003, 1)], .3), (.012, 1.0, [(780, .008, .8), (1980, .005, 1), (3900, .003, .7)], .7)])
+    make("toggle_off", .22, [(.003, .2, [(2300, .003, 1)], .3), (.011, 1.0, [(690, .009, .9), (1720, .005, 1), (3500, .003, .6)], .6)])
+    make("toggle_guard_on", .24, [(.003, .25, [(2300, .003, 1)], .3), (.012, 1.0, [(560, .010, 1), (1640, .006, 1), (3500, .004, .6)], .7)])
+    make("toggle_guard_off", .24, [(.003, .2, [(2100, .003, 1)], .3), (.011, 1.0, [(500, .011, 1), (1450, .006, 1), (3200, .004, .5)], .6)])
+    def spring(x): put(x, modes(sec(.3), [(1870, .07, .06), (2630, .05, .05), (3480, .04, .03)]), .01)
+    make("cover_on", .42, [(.002, .35, [(1300, .006, 1), (2700, .004, .5)], .4), (.180, 1.0, [(640, .013, 1), (1480, .008, .8), (2900, .004, .4)], .5)], spring)
+    make("cover_off", .42, [(.150, 1.0, [(520, .014, 1.1), (1250, .009, .9), (2600, .005, .5)], .6), (.172, .3, [(700, .010, 1), (1700, .006, .5)], .3)], spring)
+    make("button_on", .20, [(.003, 1.0, [(370, .010, .7), (930, .006, 1), (2350, .004, .6)], .35)])
+    make("button_off", .20, [(.003, 1.0, [(480, .008, .5), (1240, .005, 1), (2900, .003, .6)], .3)])
+    make("button_latch_on", .22, [(.003, .7, [(370, .010, .7), (930, .006, 1), (2350, .004, .5)], .35), (.034, 1.0, [(610, .009, .7), (1560, .005, 1), (3300, .003, .6)], .45)])
+    make("button_latch_off", .22, [(.003, .6, [(420, .010, .7), (1060, .006, 1)], .3), (.028, 1.0, [(740, .008, .6), (1850, .005, 1), (3600, .003, .6)], .4)])
+    make("mushroom_on", .40, [(.004, 1.0, [(185, .028, 1.2), (430, .018, 1.2), (1040, .011, 1), (2400, .006, .6)], .8), (.026, .5, [(820, .009, 1), (1900, .006, .7)], .5)])
+    make("mushroom_off", .50, [(.205, 1.0, [(260, .020, .9), (640, .013, 1), (1700, .008, .8), (3100, .005, .4)], .6)], rub(.0, .21, 500, 3200, .10))
+    make("rotary_on", .26, [(.002, .3, [(1500, .005, 1), (2900, .003, .5)], .4), (.036, 1.0, [(460, .013, 1), (1220, .009, 1), (2700, .005, .6)], .6)])
+    make("rotary_off", .26, [(.002, .3, [(1400, .005, 1), (2700, .003, .5)], .4), (.034, 1.0, [(420, .014, 1), (1110, .009, 1), (2450, .005, .6)], .6)])
+    pins = [(.004 + .017 * i, .12 + .02 * (i % 3), [(3100 + 420 * ((i * 5) % 7), .003, 1), (1700 + 110 * i, .004, .5)], .5) for i in range(6)]
+    make("key_on", .42, pins + [(.128, 1.0, [(390, .016, 1.1), (1080, .010, 1), (2430, .007, .7), (3900, .011, .22)], .8)])
+    make("key_off", .42, pins[::-1] + [(.120, 1.0, [(350, .017, 1.1), (970, .010, 1), (2200, .007, .6), (3700, .010, .18)], .7)])
+    make("knob_on", .10, [(.002, 1.0, [(1650, .003, 1), (2900, .002, .5), (420, .005, .4)], .25)], None, .06)
+    make("knob_off", .10, [(.002, 1.0, [(1480, .003, 1), (2650, .002, .5), (390, .005, .4)], .25)], None, .06)
+    make("rocker_on", .22, [(.003, .3, [(1700, .004, 1)], .3), (.014, 1.0, [(430, .011, 1), (1180, .007, 1), (2750, .004, .7)], .6)])
+    make("rocker_off", .22, [(.003, .3, [(1550, .004, 1)], .3), (.013, 1.0, [(390, .012, 1), (1040, .007, 1), (2450, .004, .6)], .55)])
+    def shards(x):
+        r = A.rng
+        for i in range(46):
+            at = .012 + r.exponential(.10); m = sec(.16); f = r.uniform(3200, 9800); put(x, modes(m, [(f, r.uniform(.006, .030), 1), (f * r.uniform(1.3, 1.7), r.uniform(.004, .014), .5)]), min(at, .75), r.uniform(.05, .32) * np.exp(-at * 2.6))
+        n = sec(.06); put(x, bp(noise(n), 3000, 12000) * np.exp(-tt(n) / .011), .008, .7)
+    make("call_point_on", 1.05, [(.004, 1.0, [(520, .012, 1), (1500, .008, 1), (4100, .012, .9), (6900, .008, .6)], 1.3), (.060, .5, [(300, .018, 1), (900, .010, .8)], .4)], shards, .16)
+    make("call_point_off", .45, [(.200, 1.0, [(560, .012, 1), (1420, .008, .9), (3000, .005, .5)], .5)], rub(.0, .20, 1800, 6500, .09))
+    make("lever_on", .50, [(.232, 1.0, [(210, .024, 1.1), (480, .016, 1.1), (1240, .010, .9), (2600, .006, .5)], .7)], rub(.0, .24, 350, 2600, .13))
+    make("lever_off", .50, [(.232, 1.0, [(190, .026, 1.1), (430, .017, 1.1), (1100, .010, .9), (2350, .006, .5)], .7)], rub(.0, .24, 320, 2300, .13))
+    for n, x in done.items():
+        x = np.asarray(x, float); x = x - x.mean(); x = x / np.max(np.abs(x)) * 10 ** (-3 / 20); A.wavfile.write(dst + "/" + n + ".wav", A.SR, np.round(x * 32767).astype(np.int16))
+    print("sounds", len(done), sum(os.path.getsize(dst + "/" + n + ".wav") for n in done) // 1024, "KB")
+
+
 if __name__ == "__main__":
-    a = sys.argv[1:] or ["textures", "models"]
+    a = sys.argv[1:] or ["textures", "models", "sounds"]
+    if "sounds" in a: sounds()
     if "textures" in a: textures()
     if "models" in a: models()

@@ -29,7 +29,8 @@ void fragment() {
 	if (mode <= 1) {
 		float s = texture(letters, UV).r; vec2 px = fwidth(UV) * vec2(textureSize(letters, 0));
 		float soft = max(0.035 * max(px.x, px.y), 0.012);          // 14 px in the picture run from black to white
-		a = smoothstep(0.5 - soft, 0.5 + soft, s);
+		float far = clamp((max(px.x, px.y) - 1.5) * 0.030, 0.0, 0.15) * (1.0 - smoothstep(0.05, 0.4, COLOR.g));          // far away, dark letters on a light plate look thinner than light ones on a dark plate
+		a = smoothstep(0.5 - soft - far, 0.5 + soft - far, s);
 		if (mode == 1) {                                           // engraved: the upper wall lies in shadow, the lower one catches the light
 			float up = texture(letters, UV - vec2(0.0, 1.1 / 1024.0)).r - texture(letters, UV + vec2(0.0, 1.1 / 1024.0)).r; float near = clamp(1.0 - 0.6 * max(px.x, px.y), 0.0, 1.0);
 			float wall = (1.0 - smoothstep(0.5, 0.62, s)) * near; c *= 1.0 + clamp(up * 9.0, -1.0, 0.6) * wall * 0.75;

@@ -84,6 +84,9 @@ func _join() -> void:
 	else:
 		for m in [_mats.body, _mats.print]: m.set_shader_parameter("sky_l", Vector3(0.62, 0.68, 0.76)); m.set_shader_parameter("room_l", Vector3(0.30, 0.27, 0.22)); m.set_shader_parameter("room_l2", Vector3(0.30, 0.27, 0.22))
 	for m in find_children("*", "MeshInstance3D", true, false): if m.material_override in _mats.values() and m.material_override != _mats.glass: m.set_instance_shader_parameter("level", HwKit.level_at(m))
+	for k in controls: if controls[k] is HwLamp and controls[k].kind == "tile": controls[k].letters.set_meta("moves", true)
+	for k in phone.keys: phone.keys[k].letters.set_meta("moves", true)
+	HwKit.merge_prints(self)                                             # all lettering that stands still in one go
 
 func _solid() -> void:
 	var s := StaticBody3D.new(); s.collision_layer = 1; s.collision_mask = 0; add_child(s); var d := LEDGE + 0.60 * cos(deg_to_rad(SLOPE)) + 0.06
@@ -124,7 +127,7 @@ func _panel() -> void:
 		put("fog_" + q[0], HwLamp.make("led", {"label": q[1], "size": 0.0075, "color": "green", "cap_size": 0.0062, "tell": func(): return _fog_words(q[0])}).bind(func(): return fog_lamp(q[0])), ON_PANEL.fog_lamps - Vector2(0, i * 0.0245)); i += 1
 	put("fog_ready", HwLamp.make("tile", {"lines": ["READY", "FOR FOG"], "w": 0.082, "h": 0.052, "color": "green", "tell": func(): return "Every lamp is lit: crews may land in thick fog (CAT III)" if ready_for_fog() else "Something is missing for landings in thick fog"}).bind(func(): return "green" if ready_for_fog() else "off"), ON_PANEL.fog_ready)
 	for g in ["north", "south"]:
-		put("volts_" + g, HwLamp.make("gauge", {"label": g.capitalize(), "min": 0.0, "max": 15.0, "unit": "kV", "marks": [0, 5, 10, 15], "zones": [[9.5, 12.0, "green"]], "size": 0.076, "tell": func(): return "The %s line carries %d thousand volts" % [g, roundi(volts(g))]}).bind(func(): return volts(g)), ON_PANEL["volts_" + g])
+		put("volts_" + g, HwLamp.make("gauge", {"label": g.capitalize(), "min": 0.0, "max": 15.0, "unit": "kV", "marks": 4, "zones": [[9.5, 12.0, "green"]], "size": 0.076, "tell": func(): return "The %s line carries %d thousand volts" % [g, roundi(volts(g))]}).bind(func(): return volts(g)), ON_PANEL["volts_" + g])
 	put("line", Hw.make("rotary", {"label": "Line", "what": "Electricity comes from the", "positions": ["North", "South"], "values": ["north", "south"], "say": func(v): return "The airport runs on the %s line. Turn to change" % v}).bind(func(): return F().grid if F() != null else "north", func(v): if F() != null: F().set_grid(v)), ON_PANEL.line)
 	put("stop", Hw.make("mushroom", {"plate": false, "what": "Fuel stop", "color": "red", "say": func(v): return "Fuel stop: pressed. Pull it out to start the pumps" if v else "Fuel stop. Press to stop every pump"}).bind(func(): return F() != null and F().fuel_stop, func(v): if F() != null: F().set_fuel_stop(v)), ON_PANEL.stop); controls.stop.enabled = false
 	cover = piece("cover"); put("cover", cover, ON_PANEL.stop + Vector2(0, 0.057), 0.002)
@@ -200,7 +203,17 @@ func _process(dt: float) -> void:
 		if _dip[n] > 0.0: _dip[n] = maxf(0.0, _dip[n] - dt * 5.0); var l: Node3D = controls["lamp_" + n]; l.position = controls["occupied_" + n].position - on_slope("panel").basis.z * 0.0026 * sin(_dip[n] * PI)
 	cost_ms = lerpf(cost_ms, (Time.get_ticks_usec() - t0) * 0.001, 0.05)
 
+## While somebody looks at the airfield screen it asks the questions itself: the small card over the view stays away.
+func _asks_here(f: AirportField) -> void:
+	var l := AirportCommon.link(f); var p: Object = Game.player
+	if l == null or not "prompt_here" in l: _quiet = false; return
+	var near: bool = is_instance_valid(p) and "focused_panel_id" in p and p.focused_panel_id in screens
+	if near and l.prompt_here: l.prompt_here = false; _quiet = true
+	elif not near and _quiet: l.prompt_here = true; _quiet = false
+var _quiet := false
+
 func _words(f: AirportField) -> void:
+	_asks_here(f)
 	if f == null: return
 	for e in needles:
 		var bad: bool = f.faults.has("wind_" + e); var w := AirportCommon.wind_for(f, e); var s := f.shear_words(e)

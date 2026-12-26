@@ -1,0 +1,40 @@
+--- a/panels/weather.gd
++++ b/panels/weather.gd
+@@ -10,6 +10,7 @@
+ var _screen: Node = null
+ static var _shared: Array = []  ## both weather screens draw the same record
+ static var _shared_next := -1.0
++var _strip: AirportStrip        ## condition codes, wind of the right sensor, the worst warning (panels/airport_strip.gd)
+ 
+ func setup(_ctx: Dictionary) -> void: pass
+ 
+@@ -19,6 +20,7 @@
+ 	Bus.shift_started.connect(func(_c): _shared.clear(); _shared_next = -1.0)
+ 	var v := get_viewport()
+ 	if v and v.get_parent() and "on_screen" in v.get_parent(): _screen = v.get_parent()
++	_strip = AirportStrip.new(); _strip.position = Vector2(20, 522); _strip.size = Vector2(984, 50); add_child(_strip)
+ 
+ func _process(d: float) -> void:
+ 	if Sim.time >= _shared_next or Sim.time < _shared_next - HIST_STEP * 2.0:
+@@ -114,8 +116,10 @@
+ 	_tile(Rect2(x + 192, y + 102, w, 90), "Temperature", "%d°" % roundi(wx.temp_c), "dew %d°" % roundi(wx.dew_c))
+ 	var fr := "Good" if wx.wetness < 0.25 else ("Medium" if wx.wetness < 0.75 and wx.precip != "snow" else ("Wet" if wx.precip != "snow" else "Poor")); if wx.wetness >= 0.25 and wx.wetness < 0.75: fr = "Damp"
+ 	if fr == "Good": fr = "Dry"
+-	_tile(Rect2(x + 384, y + 102, w, 90), "Runways", fr, "", UiKit.WARN if fr == "Poor" else UiKit.TEXT)
+-	_trend(Rect2(20, 530, size.x - 40, 150))
++	var cap := "Runways"; var fc := UiKit.WARN if fr == "Poor" else UiKit.TEXT
++	if Game.field != null and AirportField.SIDE.has(Sim.rwy_config.arr[0]): var cc := Game.field.told_codes(Sim.rwy_config.arr[0]); cap = "Codes %s" % Sim.rwy_config.arr[0]; fr = AirportCommon.code_text(cc); fc = AirportCommon.CODE_COL[cc.min()] if cc.min() < 5 else UiKit.TEXT
++	_tile(Rect2(x + 384, y + 102, w, 90), cap, fr, "", fc)
++	_trend(Rect2(20, 582, size.x - 40, 102) if _strip.visible else Rect2(20, 530, size.x - 40, 150))
+ 	# report line
+ 	var rl := Rect2(20, 694, size.x - 40, 56); UiKit.box(self, rl, Color("0b161f"), 5, UiKit.LINE, 1); UiKit.label(self, rl.grow_individual(-14, 0, -14, 0), metar(m), 23, Color("bfe3c8"), UiKit.LEFT, false, true)
+ 
+@@ -170,7 +174,7 @@
+ 	var g := Rect2(r.position + Vector2(56, 50), r.size - Vector2(150, 64)); var top := 20.0
+ 	for h in hist: top = maxf(top, h[1])
+ 	top = ceilf(top / 10.0) * 10.0
+-	for k: float in [0.0, 0.5, 1.0]:
++	for k: float in ([0.0, 0.5, 1.0] if g.size.y > 60.0 else [0.0, 1.0]):
+ 		var y := g.end.y - g.size.y * k; draw_line(Vector2(g.position.x, y), Vector2(g.end.x, y), Color(UiKit.LINE, 0.8), 1.0); UiKit.label(self, Rect2(r.position.x + 6, y - 12, 42, 24), str(int(top * k)), 20, UiKit.FAINT, UiKit.RIGHT)
+ 	if hist.size() > 1:
+ 		var pts := PackedVector2Array(); var n := hist.size()

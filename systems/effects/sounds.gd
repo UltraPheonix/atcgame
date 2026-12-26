@@ -106,7 +106,7 @@ func refresh() -> void:
 	for s in Building.SERVERS: if b.servers[s].state != Building.Srv.OFF and b.servers[s].state != Building.Srv.HOT: run += 1.0 / Building.SERVERS.size()
 	heat = clampf((b.rack_temp - 24.0) / 16.0, 0.0, 1.0)
 	_want.rack = run * (1.0 + 0.5 * heat)                                     # hot computers blow harder
-	_want.cooling = 1.0 if b.live("cooling") and not b.faults.has("cooling") else 0.0
+	_want.cooling = 1.0 if sys.cooling_runs() else 0.0
 	_want.transformer = clampf(0.35 + b.load_kw.MAIN / 130.0, 0.0, 1.2) * (1.5 - 0.5 * sys.volts) if b.board.MAIN else 0.0
 	_want.ups = (0.6 + 0.4 * float(b.on_battery())) if b.board.UPS else 0.0
 	_want.generator = 1.0 if b.gen in [Building.Gen.WARM, Building.Gen.RUN, Building.Gen.COOL] else 0.0

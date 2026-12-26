@@ -418,11 +418,17 @@ func _fill(c: Dictionary) -> void:
 	var trial2 := _public(c); trial2.merge(add)
 	for s in InstructionBook.slots(trial2, ac, pos):
 		allowed[s.key] = true
-		if s.sticky and not c.has(s.key) and not add.has(s.key) and _memory.has(_mem_key(c.t, s.key)): c[s.key] = _memory[_mem_key(c.t, s.key)]; b[s.key] = "memory"
+		if s.sticky and not c.has(s.key) and not add.has(s.key) and _memory.has(_mem_key(c.t, s.key)) and not _stale(c, s.key, lvl): c[s.key] = _memory[_mem_key(c.t, s.key)]; b[s.key] = "memory"
 	for k in add:
 		if c.has(k) or not (allowed.has(k) or k == "via"): continue
 		c[k] = add[k]
 		if k != "via": b[k] = "game"
+
+## The wind has turned since it was last said: the blank opens again. An expert has to notice that alone.
+func _stale(c: Dictionary, key: String, lvl: String) -> bool:
+	if lvl == "expert": return false
+	var q := _public(c); q[key] = _memory[_mem_key(c.t, key)]
+	return InstructionBook.check(q, ac, pos).any(func(i): return i.key == key and i.level != "missing")
 
 func _public(c: Dictionary) -> Dictionary:
 	var q := {}

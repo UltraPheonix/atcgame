@@ -400,6 +400,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 		var gsf := Units.alt_ft(Airport.glide_y(join * Units.M_PER_NM))
 		var al := clampf(floorf((gsf - 120.0) / 500.0) * 500.0, 1500.0, 4000.0)
 		if ac.asg_alt > 0.0 and ac.asg_alt < al: al = ac.asg_alt
+		al = maxf(al, _mva(ac.pos))
 		if absf(al - ac.asg_alt) > 50.0: cmds.append({"t": "ALTITUDE", "ft": al})
 		cmds.append({"t": "APPROACH", "runway": rw, "kind": "ILS"})
 		if not G.is_slow(ac.type) and (ac.asg_speed < 0.0 or ac.asg_speed > 185.0): cmds.append({"t": "SPEED", "kt": 180.0})
@@ -421,8 +422,11 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	if leg in ["base", "across"]: wish = 3000.0 if an < 11.0 else 4000.0
 	elif d > 1.0: wish = 4000.0
 	if G.is_slow(ac.type): wish = minf(wish, 4000.0)
-	wish = maxf(wish, _mva(ac.pos)); wish = maxf(wish, _mva(ac.pos + Units.dir(use_h) * 5500.0))
+	for ahead in [0.0, 5500.0, 10000.0] if leg in ["out", "transit"] else [0.0, 5500.0]: wish = maxf(wish, _mva(ac.pos + Units.dir(use_h) * ahead))
 	var cur_alt: float = ac.asg_alt if ac.asg_alt > 0.0 else 6000.0
+	var floor_ := maxf(_mva(ac.pos + Units.dir(use_h) * 5500.0), _mva(ac.pos + Units.dir(ac.track) * 2500.0))
+	if floor_ > cur_alt + 50.0 and sim.time - m.alt_t > 12.0: # high ground ahead
+		cmds.append({"t": "ALTITUDE", "ft": floor_}); u = maxf(u, 80.0); why = "High ground ahead: %d feet is the minimum there" % int(floor_)
 	if wish < cur_alt - 50.0 and sim.time - m.alt_t > 12.0:
 		var a := _step_alt(ac, wish, use_h if not on_star or not cmds.is_empty() else -1.0)
 		if a > 0.0:

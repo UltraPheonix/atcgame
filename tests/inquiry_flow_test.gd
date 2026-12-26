@@ -83,6 +83,12 @@ func _crash() -> void:
 	var x0 := g.pos.x; await pass_time(3.0); ok(absf(g.pos.x - x0) > 60.0, "and they move (%.0f m)" % absf(g.pos.x - x0)); ok(inq.stage.playing, "the tape runs by itself")
 	for m in ["free", "tower", "above", "guided"]:
 		inq.stage.mode = m; inq.stage._process(0.02); var c: Camera3D = inq.stage.camera; ok(is_finite(c.global_position.x) and c.global_position.y > -4.0 and c.fov > 4.0, "camera %s at %s" % [m, c.global_position.snapped(Vector3.ONE)])
+	var list := []
+	for part in [inq.stage, inq.page, inq.page.plan, inq.page.over]:
+		var c0 := Time.get_ticks_usec()
+		for i in 200: part._process(0.016)
+		list.append("%.3f" % ((Time.get_ticks_usec() - c0) / 200000.0))
+	print("      ms a frame, replay, page, map, tags: ", ", ".join(list))
 	inq.page._seek(inq.stage.stop_at - 1.0); inq.stage.play(); await pass_time(9.0)
 	ok(not inq.stage.playing and inq.stage.t < inq.finding.t, "it stops before the contact"); ok(inq.page._open > 0.95, "then the finding is there"); ok(inq.page.sheet.hot.size() == inq.finding.chain.size() and inq.finding.chain.size() >= 1, "with %d steps" % inq.finding.chain.size())
 	print("      ", inq.finding.code, ": ", inq.finding.headline)

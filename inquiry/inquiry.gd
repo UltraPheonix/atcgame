@@ -22,7 +22,7 @@ const MOMENT_NEAR := 2.2
 const DARK_CRASH := 3.6
 const DARK_NEAR := 1.6
 const SLOW := 0.16
-const AFTER := 7.0                 ## seconds of tape shown after a near miss
+const SCALE := [1.0, 1.0, 2.4, 6.5, 13.0]   ## size of the airport by career stage, for the costs (career/data); a single shift is the big one
 const HUSH := {&"Radio": -60.0, &"UI": -60.0, &"Effects": -30.0, &"Ambience": -14.0}
 
 var recorder := Recorder.new()
@@ -41,7 +41,7 @@ var _black: ColorRect
 var _line1: Label
 var _line2: Label
 var _told := false
-var _clip_wait: Dictionary = {}
+var _hidden: Array = []            ## overlays of the tower that were put away for the investigation
 
 func _ready() -> void:
 	layer = 30; process_mode = Node.PROCESS_MODE_ALWAYS; process_priority = 2
@@ -79,7 +79,7 @@ func _on_state(s: int) -> void:
 ## Leaves everything as it is outside, whatever was going on.
 func _drop() -> void:
 	if page != null: page.queue_free(); page = null
-	stage.close(); _clip_wait = {}
+	stage.close(); _overlays(true)
 	if _phase != IDLE: _sound(0.0)
 	_phase = IDLE; _event = {}; _black.visible = false; _black.color.a = 0.0
 
@@ -105,7 +105,7 @@ func _begin(e: Dictionary) -> void:
 		for n in HUSH: var i := AudioServer.get_bus_index(n); if i >= 0: _bus[n] = AudioServer.get_bus_volume_db(i)
 
 func _investigate(e: Dictionary) -> Dictionary:
-	e["staffing"] = e.get("staffing", Game.staffing.duplicate()); e["scale"] = float(Game.config.get("cost_scale", 13.0))
+	e["staffing"] = e.get("staffing", Game.staffing.duplicate()); e["scale"] = SCALE[clampi(int(Game.config.get("stage", 4)), 1, 4)]
 	return Finding.make(recorder.snapshot(), e)
 
 ## 0 = as it was, 1 = silence.
@@ -163,13 +163,23 @@ func _find() -> void:
 
 func _open() -> void:
 	if _phase != DARK or page != null: return
+	_overlays(false)
 	page = Page.new(); add_child(page); move_child(page, 0)
 	page.setup(self, stage, finding); page.leave.connect(func(): if _phase == PAGE: _phase = LEAVING; _c = 0.0)
+
+## Binoculars, prompts and the like belong to the player's eyes, not to the replay.
+func _overlays(on: bool) -> void:
+	if on:
+		for l in _hidden: if is_instance_valid(l): l.visible = true
+		_hidden.clear()
+	elif Game.main != null:
+		for l in Game.main.find_children("*", "CanvasLayer", true, false):
+			if l != self and l.layer < 20 and l.visible: l.visible = false; _hidden.append(l)
 
 func _leave() -> void:
 	var near: bool = _event.kind == "near"
 	if page != null: page.queue_free(); page = null
-	stage.close(); _phase = IDLE; _sound(0.0); _event = {}
+	stage.close(); _overlays(true); _phase = IDLE; _sound(0.0); _event = {}
 	if near and Game.state == Game.State.PAUSED: Game.set_paused(false)
 	done.emit(finding)
 	var tw := create_tween(); tw.tween_property(_black, "color:a", 0.0, 0.8); tw.tween_callback(func(): if _phase == IDLE: _black.visible = false)

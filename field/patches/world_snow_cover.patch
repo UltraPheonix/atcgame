@@ -1,0 +1,91 @@
+--- a/project.godot
++++ b/project.godot
+@@ -72,6 +72,10 @@
+ "type": "float",
+ "value": 40000.0
+ }
++snow_cover={
++"type": "float",
++"value": 0.0
++}
+ g_light_level={
+ "type": "float",
+ "value": 1.0
+--- a/world/scenery.gd
++++ b/world/scenery.gd
+@@ -168,10 +168,11 @@
+ ## s: smoothed weather/lighting state from world.gd
+ func update(delta: float, s: Dictionary) -> void:
+ 	_t = fposmod(_t + delta, 7200.0)
++	if Game.field == null: RenderingServer.global_shader_parameter_set("snow_cover", s.snow)      # in a shift field/world/field_surface.gd lets it grow and melt
+ 	for m in mats: m.set_shader_parameter("cloud_shadow", s.cloud_shadow)
+ 	for m in m_timed: m.set_shader_parameter("t", _t)
+-	m_terrain.set_shader_parameter("shimmer_t", _t); m_terrain.set_shader_parameter("snow_cover", s.snow); m_terrain.set_shader_parameter("ceiling", Vector4(s.haze.x, s.haze.y, s.haze.z, s.ceil))
+-	m_trees.set_shader_parameter("snow_cover", s.snow); m_build.set_shader_parameter("snow_cover", s.snow); m_build.set_shader_parameter("window_light", s.window_light); m_build.set_shader_parameter("fill", s.fill)
++	m_terrain.set_shader_parameter("shimmer_t", _t); m_terrain.set_shader_parameter("ceiling", Vector4(s.haze.x, s.haze.y, s.haze.z, s.ceil))
++	m_build.set_shader_parameter("window_light", s.window_light); m_build.set_shader_parameter("fill", s.fill)
+ 	_sway += delta * (0.5 + s.wind_ms * 0.16); m_trees.set_shader_parameter("sway", _sway)
+ 	m_sea.set_shader_parameter("t", _t); m_sea.set_shader_parameter("wind_dir", s.wind_dir); m_sea.set_shader_parameter("wind_ms", s.wind_ms); m_sea.set_shader_parameter("rain", s.rain)
+ 	_spin = fposmod(_spin + delta * clampf(s.wind_ms * 0.16, 0.12, 1.5), TAU * 10.0); m_rotor.set_shader_parameter("spin", _spin + 0.01)
+--- a/world/terrain.gdshader
++++ b/world/terrain.gdshader
+@@ -10,7 +10,7 @@
+ uniform sampler2D mask_near : filter_linear_mipmap, repeat_disable;
+ uniform sampler2D mask_far : filter_linear_mipmap, repeat_disable;
+ uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
+-uniform float snow_cover = 0.0;
++global uniform float snow_cover;
+ uniform float shimmer_t = 0.0;
+ uniform vec4 ceiling = vec4(0.5, 0.5, 0.5, 9000.0);   // colour of the cloud deck, its height: hilltops vanish into it
+ uniform vec3 lamp_color : source_color = vec3(1.0, 0.68, 0.38);
+@@ -60,7 +60,7 @@
+ 	// woods read as canopy rather than paint
+ 	float fo = mk.r; col *= 1.0 - fo * 0.30 * (1.0 - a1.b) * near_k; 
+ 	float bump = (a2.r - 0.5) * 0.7 * fo + (a1.r - 0.5) * 0.25 * near_k; nw = normalize(nw + vec3(bump, 0.0, (a2.b - 0.5) * 0.6 * fo));
+-	float snow = clamp(max(mf.a * far_w, snow_cover * smoothstep(0.35, 0.65, nw.y) * (0.90 + 0.35 * (a2.g - 0.3)) * (1.0 - fo * 0.55)), 0.0, 1.0);
++	float snow = clamp(max(mf.a * far_w, clamp(snow_cover * 1.7 - 0.7 * a2.r - 0.12 * (1.0 - a3.r), 0.0, 1.0) * smoothstep(0.35, 0.65, nw.y) * (0.90 + 0.35 * (a2.g - 0.3)) * (1.0 - fo * 0.55)), 0.0, 1.0);
+ 	col = mix(col, vec3(0.78, 0.84, 0.92) * (0.92 + 0.16 * a2.r), snow_cover > 0.0 ? snow : 0.0);
+ 	float wet = g_wetness * (1.0 - snow); col *= 1.0 - 0.34 * wet;
+ 	ALBEDO = col; NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+--- a/world/trees.gdshader
++++ b/world/trees.gdshader
+@@ -5,7 +5,7 @@
+ global uniform float g_wetness;
+ uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
+ uniform sampler2D atlas_n : filter_linear_mipmap, repeat_disable;
+-uniform float snow_cover = 0.0;
++global uniform float snow_cover;
+ uniform float sway = 0.0;
+ varying flat vec3 v_r;
+ varying flat vec3 v_f;
+--- a/world/buildings.gdshader
++++ b/world/buildings.gdshader
+@@ -6,7 +6,7 @@
+ global uniform float g_night;
+ global uniform float g_wetness;
+ uniform float window_light = 1.0;   // evening .. small hours
+-uniform float snow_cover = 0.0;
++global uniform float snow_cover;
+ uniform vec3 fill = vec3(0.0);          // light thrown back by the ground and the houses opposite: keeps shaded fronts from going black
+ varying vec3 lp; varying flat vec4 cu; varying flat vec3 wall; varying flat vec3 ln; varying flat vec3 sz;
+ 
+--- a/airfield/structures.gdshader
++++ b/airfield/structures.gdshader
+@@ -4,6 +4,7 @@
+ 
+ global uniform float g_night;
+ global uniform float g_wetness;
++global uniform float snow_cover;   // 0..1, set by field/world/field_surface.gd
+ uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
+ 
+ varying vec3 wp;
+@@ -133,5 +134,9 @@
+ 	float wet = g_wetness * up;
+ 	col *= mix(1.0, 0.62, wet * (k == 3 || k == 9 ? 0.0 : 1.0));
+ 	rough = mix(rough, min(rough, 0.18 + 0.2 * nz.b), wet);
++	// snow lies on everything that looks up; warm skylights and lamps keep a hole in it, floors inside open buildings (plain, with their own glow) stay bare
++	float hold = k == 9 ? 0.35 : (k == 5 ? 0.15 : (k == 0 && glow > 0.01 ? 0.0 : 1.0)); float patchy = nz.r * 0.45 + texture(noise, wp.xz / 4.7).r * 0.35;
++	float sn = smoothstep(0.0, 0.35, snow_cover * 1.35 * hold - patchy * (1.0 - snow_cover * 0.75)) * smoothstep(0.45, 0.80, up); float drift = texture(noise, wp.xz / 13.0 + 0.37).r;
++	col = mix(col, vec3(0.80, 0.84, 0.90) * (0.90 + 0.12 * drift), sn); rough = mix(rough, 0.92, sn); metal *= 1.0 - sn; spec = mix(spec, 0.25, sn); emis *= 1.0 - 0.9 * sn;
+ 	ALBEDO = col; ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec; EMISSION = emis;
+ }

@@ -6,7 +6,10 @@ func ok(v: bool, what: String) -> void: if not v: bad.append(what)
 func eq(a: Variant, b: Variant, what: String) -> void: if a != b: bad.append("%s: got %s, wanted %s" % [what, a, b])
 func go(s: float) -> void: for i in int(s): f.step(1.0)
 func frames(n: int) -> void: for i in n: d._process(0.05)
-func polls() -> void: for c in d.controls.values(): if c.has_method("poll"): c.poll()
+func polls() -> void:
+	for c in d.controls.values():
+		if c is Hw: c._grace = 0.0
+		if c.has_method("poll"): c.poll()
 
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame
@@ -26,9 +29,9 @@ func _place() -> void:
 	for k in d.controls:
 		var c: Node3D = d.controls[k]
 		if not (c is Hw or c is HwLamp): continue
-		var p := (AirfieldDesk.on_slope("panel").affine_inverse() * c.transform).origin; var s: Vector2 = c.size; rects[k] = Rect2(Vector2(p.x, p.y) - s * 0.5, s)
+		var p: Vector3 = (AirfieldDesk.on_slope("panel").affine_inverse() * c.transform).origin; var s: Vector2 = c.size; rects[k] = Rect2(Vector2(p.x, p.y) - s * 0.5, s)
 		if c is HwLamp and c.kind == "led": rects[k] = Rect2(p.x - 0.006, p.y - 0.006, 0.05, 0.012)
-	for e in d.needles: var p2 := (AirfieldDesk.on_slope("panel").affine_inverse() * d.controls["read_" + e].transform).origin; rects["dial_" + e] = Rect2(Vector2(p2.x, p2.y) - Vector2.ONE * 0.058, Vector2.ONE * 0.116)
+	for e in d.needles: var p2: Vector3 = (AirfieldDesk.on_slope("panel").affine_inverse() * d.controls["read_" + e].transform).origin; rects["dial_" + e] = Rect2(Vector2(p2.x, p2.y) - Vector2.ONE * 0.058, Vector2.ONE * 0.116)
 	var q: Array = rects.keys()
 	for i in q.size():
 		ok(Rect2(-0.4775, -0.285, 0.955, 0.57).encloses(rects[q[i]]), "%s is on the plate: %s" % [q[i], rects[q[i]]])
@@ -39,7 +42,7 @@ func _beams() -> void:
 	eq(d.controls.beam_north.value, "27R", "the selector shows the end with the beam"); eq(d.controls.tx1_north.describe() != "", true, "a lamp can say what it is")
 	d.controls.beam_north.use_at(Vector2(-0.03, 0.0)); d.controls.beam_north.set_value("09L"); AirfieldDesk.set_beam(N, "09L"); go(2); eq(AirfieldDesk.beam_of(N), "09L", "turned to the west end"); ok(not f.ils["27R"].on, "never both ends at once"); ok(not f.ils_auto, "turning it by hand stops the automatic")
 	eq(AirfieldDesk.tx_lamp(N, 1), "green blink", "the beam is being checked first"); go(140); eq(AirfieldDesk.tx_lamp(N, 1), "green", "then it is on the air"); eq(AirfieldDesk.tx_lamp(N, 2), 0.22, "the other one waits")
-	d.controls.auto.use(null); eq(f.ils_auto, true, "back to automatic"); go(140); eq(AirfieldDesk.beam_of(N), "27R", "the beam follows the runway in use"); polls(); eq(d.controls.beam_north.value, "27R", "and the selector turns by itself")
+	polls(); d.controls.auto.use(null); eq(f.ils_auto, true, "back to automatic"); go(140); eq(AirfieldDesk.beam_of(N), "27R", "the beam follows the runway in use"); polls(); eq(d.controls.beam_north.value, "27R", "and the selector turns by itself")
 	d.controls.beam_north.use(null); eq(AirfieldDesk.beam_of(N) != "27R", true, "the real knob moves the beam"); polls(); eq(d.controls.beam_north.value, AirfieldDesk.beam_of(N), "and shows it"); f.ils_auto = true; go(140)
 	f.break_part("loc_27R_1"); go(1); eq(AirfieldDesk.tx_lamp(N, 1), "red", "a broken transmitter is red"); ok(AirfieldDesk._tx_words(N, 1).contains("out of order"), "and says so")
 	d.controls.change_north.use(null); eq(f.ils["27R"].tx, 2, "change over takes the other one"); go(60); eq(AirfieldDesk.tx_lamp(N, 2), "green", "which is on the air after its check"); ok(f.ils_ok("27R"), "crews have a beam again")

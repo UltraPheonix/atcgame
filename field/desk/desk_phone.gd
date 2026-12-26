@@ -82,7 +82,8 @@ func _state(h: Hotline, dt: float) -> void:
 	# it rings softly, and softer still when nobody comes
 	if h.anybody_rings() and not h.up:
 		_ring -= dt
-		if _ring <= 0.0: _ring = RING_EVERY + minf(_rings * 0.5, 4.0); _noise("phone_ring", -13.0 - minf(_rings * 1.2, 9.0) + (4.0 if c.get("urgent", false) else 0.0)); _rings += 1
+		var enough: bool = _rings >= 2 and not c.get("urgent", false) and AirportCommon.link(h.field) != null      # they have asked on the radio too: two rings are plenty
+		if _ring <= 0.0 and not enough: _ring = RING_EVERY + minf(_rings * 0.5, 4.0); _noise("phone_ring", -13.0 - minf(_rings * 1.2, 9.0) + (4.0 if c.get("urgent", false) else 0.0)); _rings += 1
 	else: _ring = 0.0; _rings = 0
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if h.up and cam != null and cam.global_position.distance_to(global_position) > FAR: h.hang_up()

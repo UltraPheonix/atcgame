@@ -275,7 +275,7 @@ class Fog extends Control:
 	var items: Array = []
 	var bs: Array[UiKit.Btn] = []
 	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE; seg = UiKit.Seg.new(AirportField.ENDS.map(func(e): return {"value": e, "label": e}), end, 20, 38.0); seg.position = Vector2(216, 6); seg.size = Vector2(size.x - 228, 38); add_child(seg); seg.picked.connect(func(e): end = e; update())
+		mouse_filter = Control.MOUSE_FILTER_IGNORE; seg = UiKit.Seg.new(AirportField.ENDS.map(func(e): return {"value": e, "label": e}), end, 20, 38.0); seg.position = Vector2(196, 6); seg.size = Vector2(size.x - 208, 38); add_child(seg); seg.picked.connect(func(e): end = e; update())
 		for i in 6: var b := UiKit.Btn.new("", UiKit.Btn.NORMAL, 20, Vector2(168, 34)); b.position = Vector2(size.x - 184, 53 + i * 42); b.size = Vector2(172, 34); b.pressed.connect(func(): if i < items.size(): desk.do(items[i]); update()); add_child(b); bs.append(b)
 	func show_now() -> void:
 		var f := AirportCommon.field(); if f != null and not f.active.arr.is_empty() and AirportField.SIDE.has(f.active.arr[0]): end = f.active.arr[0]; seg.value = end

@@ -20,7 +20,7 @@ const KINDS := {
 	"server_hang": {"title": "Computer stopped", "large": false, "stage": 1, "points": 25, "par": 90.0, "help": 420.0, "rate": 0.45, "warn": "One of the computers downstairs sounds strained."},
 	"radar_down": {"title": "Radar tracking down", "large": true, "stage": 3, "points": 50, "par": 90.0, "help": 420.0, "rate": 0.10, "warn": "The radar computers downstairs sound strained."},
 	"radio_down": {"title": "Main radio down", "large": true, "stage": 2, "points": 30, "par": 15.0, "help": 360.0, "rate": 0.20, "warn": "The main radio crackles. The standby switch is at your desk."},
-	"cooling_fails": {"title": "Cooling failed", "large": true, "stage": 2, "points": 40, "par": 120.0, "help": 480.0, "rate": 0.20, "warn": "The cooling downstairs rattles. Switch it off and on again before it stops."},
+	"cooling_fails": {"title": "Cooling failed", "large": true, "stage": 2, "points": 40, "par": 120.0, "help": 480.0, "rate": 0.20, "warn": "The cooling downstairs rattles. Press Reset on it, or switch it off and on, before it stops."},
 	"breaker_trips": {"title": "Breaker tripped", "large": false, "stage": 1, "points": 15, "par": 60.0, "help": 420.0, "rate": 0.35, "warn": "Too much is switched on at once. Turn off the window heating if you do not need it."},
 	"brownout": {"title": "Low voltage", "large": false, "stage": 1, "points": 10, "par": 40.0, "help": 90.0, "rate": 0.25, "warn": ""},
 }
@@ -28,7 +28,7 @@ const HOW := {
 	"power_cut": "", "power_cut_gen_fails": "", "server_hang": "", "breaker_trips": "",          # their alarm already says it
 	"radar_down": "Both radar computers have stopped. Restart one in each rack downstairs. Until then, use the windows and the last position reports.",
 	"radio_down": "The main radio has failed. Switch your desk to the standby radio.",
-	"cooling_fails": "The cooling has stopped. The computers have about five minutes. Switch it off and on again, downstairs.",
+	"cooling_fails": "The cooling has stopped. The computers have about five minutes. Press Reset on the cooling unit downstairs.",
 	"brownout": "The mains voltage is low, so the lights are dim. The generator can carry the important part: turn the transfer switch to GENERATOR.",
 }
 const GRACE := 240.0                     ## no trouble in the first minutes of a shift
@@ -85,6 +85,7 @@ func warn(kind: String, seconds := 45.0, opts := {}) -> bool:
 	match kind:
 		"power_cut", "power_cut_gen_fails": shake(0.7)
 		"radio_down": _crackle()
+		"cooling_fails": sys.b.break_part("filter")          # lights the filter lamp on the cooling unit; Reset there cures it too
 	return true
 
 func _new(kind: String, opts: Dictionary) -> Dictionary:
@@ -131,12 +132,15 @@ func _warning(x: Dictionary, dt: float) -> void:
 	match x.kind:                               # what a careful controller can do in time
 		"server_hang": saved = b.servers[x.id].state != Building.Srv.RUN
 		"radar_down": saved = b.servers.radar_a.state != Building.Srv.RUN or b.servers.radar_b.state != Building.Srv.RUN
-		"cooling_fails": saved = not b.live("cooling")
+		"cooling_fails": saved = _cooling_off() or not b.faults.has("filter")
 		"breaker_trips": saved = _load() < 0.86 and x.opts.get("cause", "") == "load"
 	if saved: _pay(x, 0.6, "%s prevented" % x.title); _end(x, "prevented"); return
 	if x.kind.begins_with("power_cut") and rng.randf() < dt * 0.10: shake(rng.randf_range(0.4, 0.9))
 	if x.kind == "radio_down" and rng.randf() < dt * 0.12: _crackle()
 	if x.left <= 0.0: _begin(x)
+
+## Switched off by hand, at the unit or at its breaker.
+func _cooling_off() -> bool: return not sys.b.live("cooling") or sys.b.knobs.get("cooling_on", true) == false
 
 func _run(x: Dictionary, dt: float) -> void:
 	x.t += dt; var b := sys.b; var k: Dictionary = KINDS[x.kind]; var ok := false; var over := false
@@ -156,8 +160,8 @@ func _run(x: Dictionary, dt: float) -> void:
 			if not b.live("radio_main") and b.board.ESS and b.faults.has("radio_main"): b.fix_part("radio_main")
 			ok = Airport.POSITIONS.all(func(p): return not Game.is_player(p) or b.radio(p).ok); over = not b.faults.has("radio_main")
 		"cooling_fails":
-			if not b.live("cooling") and b.board.ESS and b.faults.has("cooling"): b.fix_part("cooling")
-			ok = b.live("cooling") and not b.faults.has("cooling"); over = ok
+			if _cooling_off() and b.board.ESS and b.faults.has("cooling"): b.fix_part("cooling")
+			ok = sys.cooling_runs(); over = ok
 		"breaker_trips": ok = b.breakers[x.id] == "on"; over = ok
 		"brownout":
 			x.left -= dt; over = x.left <= 0.0; ok = b.on_gen and b.board.ESS
@@ -177,13 +181,14 @@ func _technician(x: Dictionary) -> void:
 		"server_hang": b.set_breaker(Building.SERVERS[x.id][1], true); b.restart_server(x.id); text = "The technician has restarted: %s." % Building.SERVERS[x.id][0].to_lower()
 		"radar_down": for s in ["radar_a", "radar_b"]: if not b.running(s): b.restart_server(s)
 		"radio_down": b.fix_part("radio_main"); text = "The technician has repaired the main radio. You can switch back."
-		"cooling_fails": b.set_breaker("cooling", true); b.fix_part("cooling"); text = "The technician has got the cooling going again."
+		"cooling_fails": b.set_breaker("cooling", true); b.set_knob("cooling_on", true); b.fix_part("cooling"); text = "The technician has got the cooling going again."
 		"breaker_trips": b.set_breaker(x.id, true); text = "The technician has reset the breaker."
 	if x.kind == "radar_down": text = "The technician is restarting the radar computers."
 	if text != "": sys.say(text, "good")
 	_end(x, "technician")
 
 func _end(x: Dictionary, how: String) -> void:
+	if x.kind == "cooling_fails": sys.b.faults.erase("filter")
 	running.erase(x); history.append({"kind": x.kind, "t": _t, "how": how, "seconds": x.t})
 	if x.kind == "power_cut_gen_fails" and how != "technician" and sys.b.gen == Building.Gen.FAILED:      # the mains came back first: tidy up a little later
 		sys.b.faults.erase("gen_start"); _late.append([120.0, func(): sys.b.reset_gen()])

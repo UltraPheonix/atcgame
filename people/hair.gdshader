@@ -8,8 +8,9 @@ uniform vec3 color : source_color = vec3(0.2, 0.13, 0.08);
 uniform vec3 color2 : source_color = vec3(0.3, 0.2, 0.12);       // lighter or greyer locks
 uniform float shine = 1.0;
 uniform float curl = 0.0;
+varying vec3 strand;
 float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-void vertex() { wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
+void vertex() { wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; strand = (MODELVIEW_MATRIX * vec4(BINORMAL, 0.0)).xyz; }
 void fragment() {
 	vec3 nn = FRONT_FACING ? NORMAL : -NORMAL; vec4 t = texture(tex, UV); float rnd = UV2.x; float cover = t.a; vec3 col = mix(color, color2, clamp(smoothstep(0.35, 0.95, fract(rnd * 7.31)) * 0.75 + (t.r - 0.75) * 0.6, 0.0, 1.0));
 	float shade = mix(0.45, 1.05, t.r) * mix(0.55, 1.0, t.g);
@@ -24,7 +25,7 @@ void fragment() {
 	EMISSION = (sky_l * level.r + room_l * level.g * 0.5 + lamp_l * level.b * 0.3) * o.b * k * shine * (pow(s, 90.0) * 0.045 * vec3(1.0) + pow(s, 22.0) * 0.12 * (col + 0.03)) * t.r;
 }
 void light() {
-	vec3 T = normalize(BINORMAL + NORMAL * 0.08); float tl = dot(T, LIGHT); float nl = dot(NORMAL, LIGHT); float d = clamp(nl * 0.65 + 0.35, 0.0, 1.0) * mix(1.0, sqrt(max(0.0, 1.0 - tl * tl)), 0.5);
+	vec3 T = normalize(strand + NORMAL * 0.08); float tl = dot(T, LIGHT); float nl = dot(NORMAL, LIGHT); float d = clamp(nl * 0.65 + 0.35, 0.0, 1.0) * mix(1.0, sqrt(max(0.0, 1.0 - tl * tl)), 0.5);
 	float through = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 6.0) * 0.9; DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * (d + through) / 3.14159;
 	vec3 h = normalize(LIGHT + VIEW); float th = dot(T, h); float s = sqrt(max(0.0, 1.0 - th * th)); SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * shine * clamp(nl * 2.0 + 0.4, 0.0, 1.0) * (pow(s, 110.0) * 0.05 + pow(s, 28.0) * 0.10 * color2) * step(UV2.x, 1.5);
 }

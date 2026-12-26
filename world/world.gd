@@ -205,15 +205,21 @@ func _place_decals() -> void:
 		var d := _decals[i]; var c := Vector2(13000.0 - cs.x + (i % 2) * 26000.0, 13000.0 - cs.y + (i / 2) * 26000.0)
 		d.position = Vector3(c.x, 17.0, c.y); d.visible = on and absf(c.x) < 15400.0 and absf(c.y) < 15400.0; d.modulate = Color(1, 1, 1, 1); d.albedo_mix = cs.w * 0.72
 
+var _shadow_src := PackedByteArray()       ## the cloud map once, small and unpacked: rebuilding the decal must not cost a frame
 func _shadow_texture(cover: float) -> Texture2D:
-	var tex: Texture2D = load("res://assets/world/cloudmap.png"); var img := tex.get_image()
-	if img == null: return null
-	img = img.duplicate(); if img.is_compressed(): img.decompress()
-	img.clear_mipmaps(); img.convert(Image.FORMAT_RGBA8); img.resize(256, 256, Image.INTERPOLATE_BILINEAR)
-	var b := img.get_data(); var lut := PackedByteArray(); lut.resize(256); var th := 1.0 - cover
+	const N := 128
+	if _shadow_src.is_empty():
+		var img: Image = load("res://assets/world/cloudmap.png").get_image()
+		if img == null: return null
+		img = img.duplicate()
+		if img.is_compressed(): img.decompress()
+		img.clear_mipmaps(); img.convert(Image.FORMAT_RGBA8); img.resize(N, N, Image.INTERPOLATE_BILINEAR); var d := img.get_data(); _shadow_src.resize(N * N)
+		for i in N * N: _shadow_src[i] = d[i * 4]
+	var lut := PackedByteArray(); lut.resize(256); var th := 1.0 - cover
 	for i in 256: lut[i] = int(255.0 * smoothstep(0.22, 0.72, clampf((i / 255.0 - th + 0.10) / 0.48, 0.0, 1.0)))
-	for i in range(0, b.size(), 4): b[i + 3] = lut[b[i]]; b[i] = 0; b[i + 1] = 0; b[i + 2] = 0
-	img = Image.create_from_data(256, 256, false, Image.FORMAT_RGBA8, b); img.generate_mipmaps(); return ImageTexture.create_from_image(img)
+	var b := PackedByteArray(); b.resize(N * N * 4)            # black, alpha = shade
+	for i in N * N: b[i * 4 + 3] = lut[_shadow_src[i]]
+	var out := Image.create_from_data(N, N, false, Image.FORMAT_RGBA8, b); out.generate_mipmaps(); return ImageTexture.create_from_image(out)
 
 # ------------------------------------------------------------------ lightning
 func _on_thunder(pos: Variant) -> void:

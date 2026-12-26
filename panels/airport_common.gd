@@ -66,9 +66,12 @@ static func _plan() -> Object:
 	var q: Variant = ai.approach; return q if q is Object and "info" in q and "_stamp" in q and q.has_method("rwy_for") and Sim.time - float(q._stamp) < 20.0 else null
 
 # ------------------------------------------------------------------ orders to a team go over the radio when the airport has one (field/airport_systems.gd)
-static func _teams(f: AirportField) -> Object:
-	if not ResourceLoader.exists("res://field/airport_systems.gd"): return null
-	var s: Variant = load("res://field/airport_systems.gd").get("it"); return s.teams if is_instance_valid(s) and s.f == f and s.is_inside_tree() and Game.state == Game.State.SHIFT else null
+static func link(f: AirportField) -> Object:
+	if f == null or not ResourceLoader.exists("res://field/airport_systems.gd"): return null
+	var s: Variant = load("res://field/airport_systems.gd").get("it"); return s if is_instance_valid(s) and s.f == f and s.is_inside_tree() and Game.state == Game.State.SHIFT else null
+static func _teams(f: AirportField) -> Object: var s := link(f); return s.teams if s != null else null
+## False when a computer works the Tower: it lets teams on by itself, and nobody has to be rung up for that.
+static func asks_you(f: AirportField) -> bool: var s := link(f); return s == null or not s.has_method("tower_is_player") or s.tower_is_player()
 static func let_on(f: AirportField, id: int) -> bool:
 	if told(f, id): return true
 	var t := _teams(f); return t.permit(id) or f.permit(id) if t != null else f.permit(id)

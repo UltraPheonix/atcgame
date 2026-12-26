@@ -23,6 +23,7 @@ extends Node
 ##   play_atis() / stop_atis()          the recorded information broadcast
 ##   out_of_order(pos)                  "" while the desk's radio works, otherwise why not (power, transmitter: systems/building.gd). A dead desk neither
 ##                                      sends nor hears; calls wait and are made when it is back. on_standby(pos): the thinner spare set is in use
+##   set_volume(pos, 0..10)             the knob at the desk, 7 = normal, 0 = silent. set_loudspeaker(pos, on, at): heard from the desk instead of the headset
 
 signal readback_error(ac, info)       ## a pilot has just read something back wrong
 signal readback_corrected(ac, info)   ## the controller caught it in time
@@ -51,6 +52,10 @@ class Channel:
 	var blocked_at := -999.0
 	var speaker: RadioSpeaker
 	var dead := ""                    ## why this desk has no radio, "" while it works
+	var volume := 7.0                 ## 0..10, the knob at the desk
+	var loud := false                 ## loudspeaker on the desk instead of the headset
+	var desk := Vector3.ZERO          ## where that loudspeaker is
+	var trim := 0.0                   ## dB that knob and distance add
 
 var log: Array = []
 var channels := {}
@@ -646,7 +651,7 @@ func _prepare(c: Channel, spoken: String, prof: Dictionary, prio: int) -> String
 func _present(c: Channel, m: Dictionary, ac: Aircraft) -> void:
 	if c.speaker == null or not is_audible(c.pos) or Game.state != Game.State.SHIFT: return
 	var slot: float = m.dur / maxf(Sim.time_scale, 0.1)
-	c.speaker.level_db = 0.0 if c.pos == Game.active_position else -8.0
+	c.speaker.level_db = (0.0 if c.pos == Game.active_position else -8.0) + c.trim
 	if m.kind == "BLOCKED": c.speaker.open("", 1.0, slot, false, false); Audio.play_ui("radio_blocked"); return
 	var own: bool = m.player
 	var prof := _voice_for(c.pos, own, ac, m.from == "PILOT")
@@ -654,23 +659,39 @@ func _present(c: Channel, m: Dictionary, ac: Aircraft) -> void:
 	var key := "" if mute else _prepare(c, m.spoken, prof, 0)
 	c.speaker.open(key, float(prof.pitch), slot, own, not mute)
 
-## The spare radio is an older, smaller set: less bass, less treble. Its own bus in front of the normal one.
-func _thin(c: Channel) -> void:
+# ------------------------------------------------------------------ the radio box at each desk
+func set_volume(pos: StringName, v: float) -> void: if channels.has(pos): channels[pos].volume = clampf(v, 0.0, 10.0)
+func set_loudspeaker(pos: StringName, on: bool, at := Vector3.ZERO) -> void: if channels.has(pos): channels[pos].loud = on; channels[pos].desk = at
+
+## dB for the volume knob and, with the loudspeaker, for the way from the desk to the ear.
+func trim_db(pos: StringName) -> float:
+	var c: Channel = channels[pos]; var db := maxf(-80.0, 40.0 * log(maxf(c.volume, 0.01) / 7.0) / log(10.0))
+	if c.loud: db -= 2.0 + 14.0 * log(maxf(c.desk.distance_to(Audio.listener), 1.0)) / log(10.0)
+	return maxf(db, -80.0)
+
+## Which way a frequency sounds: normal, the spare radio (an older, smaller set: less bass, less treble) or the loudspeaker (small and boxy, in a room).
+func _colour(c: Channel) -> void:
 	if c.speaker == null: return
-	var rx := &"RadioRx"
-	if on_standby(c.pos):
-		rx = &"RadioStby"
-		if AudioServer.get_bus_index(rx) < 0:
-			var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, rx); AudioServer.set_bus_send(i, &"RadioRx")
-			var hp := AudioEffectHighPassFilter.new(); hp.cutoff_hz = 720.0; hp.db = AudioEffectFilter.FILTER_12DB; hp.resonance = 0.5
-			var lp := AudioEffectLowPassFilter.new(); lp.cutoff_hz = 2300.0; lp.db = AudioEffectFilter.FILTER_12DB; lp.resonance = 0.6
-			for e in [hp, lp]: AudioServer.add_bus_effect(i, e)
-	for p in c.speaker.get_children():
-		if p is AudioStreamPlayer and p.bus != rx and p.bus in [&"RadioRx", &"RadioStby"]: p.bus = rx
+	var db := trim_db(c.pos); var players := c.speaker.get_children()
+	if absf(db - c.trim) > 0.05:
+		c.speaker.level_db += db - c.trim
+		for p in players: if p is AudioStreamPlayer: p.volume_db += db - c.trim
+		c.trim = db
+	var rx := &"RadioStby" if on_standby(c.pos) else (&"RadioSpk" if c.loud else &"RadioRx")
+	if AudioServer.get_bus_index(rx) < 0: _add_bus(rx)
+	for p in players:
+		if p is AudioStreamPlayer and p.bus != rx and p.bus in [&"RadioRx", &"RadioStby", &"RadioSpk"]: p.bus = rx
+
+func _add_bus(n: StringName) -> void:
+	var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, n); AudioServer.set_bus_send(i, &"RadioRx")
+	var hp := AudioEffectHighPassFilter.new(); hp.cutoff_hz = 720.0 if n == &"RadioStby" else 380.0; hp.db = AudioEffectFilter.FILTER_12DB; hp.resonance = 0.5
+	var lp := AudioEffectLowPassFilter.new(); lp.cutoff_hz = 2300.0 if n == &"RadioStby" else 3600.0; lp.db = AudioEffectFilter.FILTER_12DB; lp.resonance = 0.6
+	for e in [hp, lp]: AudioServer.add_bus_effect(i, e)
+	if n == &"RadioSpk": var r := AudioEffectReverb.new(); r.room_size = 0.22; r.damping = 0.7; r.wet = 0.10; r.dry = 0.95; r.predelay_msec = 12.0; AudioServer.add_bus_effect(i, r)
 
 func _process(delta: float) -> void:
 	if voices == null: return
-	if Game.building != null: for p in channels: _thin(channels[p])
+	if Game.building != null: for p in channels: _colour(channels[p])
 	# speech for the line in the composer is rendered while the player is still deciding
 	if _preview.text != "":
 		_preview.t += delta

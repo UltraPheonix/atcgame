@@ -7,7 +7,7 @@ extends Node3D
 const T := {
 	"plough": ["ogg", 0, true, 3.0, 46.0, "out"], "brush": ["ogg", 0, true, 0.0, 34.0, "out"], "truck": ["ogg", 0, true, -4.0, 26.0, "out"], "sprayer": ["ogg", 0, true, -3.0, 26.0, "out"], "deice": ["ogg", 0, true, -4.0, 24.0, "out"],
 	"bang": ["ogg", 3, false, 8.0, 150.0, "out"], "whistle": ["ogg", 0, false, 0.0, 70.0, "out"], "gull": ["ogg", 5, false, -4.0, 42.0, "out"], "goose": ["ogg", 4, false, -2.0, 60.0, "out"], "flutter": ["ogg", 0, false, -6.0, 24.0, "out"],
-	"hum": ["ogg", 0, true, -8.0, 20.0, "out"], "drone": ["ogg", 0, true, -6.0, 26.0, "out"], "burst": ["ogg", 0, true, 2.0, 380.0, "out"], "hydrant": ["ogg", 0, true, -8.0, 14.0, "out"], "door": ["ogg", 0, false, -4.0, 26.0, "out"],
+	"hum": ["ogg", 0, true, -8.0, 20.0, "out"], "drone": ["ogg", 0, true, -6.0, 26.0, "out"], "burst": ["ogg", 0, true, 2.0, 380.0, "out"], "hydrant": ["ogg", 0, true, -8.0, 14.0, "out"],
 	"hotline": ["ogg", 0, true, -9.0, 1.6, "cab"],
 }
 const LOOPS_AT_ONCE := 9

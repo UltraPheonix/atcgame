@@ -56,7 +56,7 @@ func _on_line(who: String, text: String, urgent: bool) -> void:
 	_add(c)
 
 func _add(c: Dictionary) -> void:
-	c.t = field.time; c.rings = c.urgent or c.topic == "enter"
+	c.t = field.time; c.rings = c.urgent or c.topic == "enter" and AirportCommon.asks_you(field)
 	calls = calls.filter(func(o): return not (o.line == c.line and (o.topic == c.topic and (o.job == c.job or c.topic == "report") and c.topic != "" or not o.rings)))   # one piece of news a line, the newest
 	calls.append(c); if c.rings: ringing.emit(c.line)
 	changed.emit()
