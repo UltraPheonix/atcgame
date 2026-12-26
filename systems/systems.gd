@@ -9,6 +9,7 @@ extends Node3D
 ##   advance(seconds)         simulated time by hand (tests, scripts); frame(delta) does the visible part
 ##   place(name)              where a machine stands, tower coordinates. A room scene may move them: set_place(name, position)
 ##   move_shades(0..1)        all sun shades together, needs the "Sun shades" breaker. False when there is no power
+##   room                     the equipment room and all panels (systems/room/room.gd), added by itself
 ##   power(name)              0..1 brightness of a supply right now: "cab" | "radar" | "lamps" | "roof" | "leds" | "sockets"
 
 signal rebuilt(building)                ## a new Building has taken the place of the old one
@@ -16,9 +17,9 @@ signal rebuilt(building)                ## a new Building has taken the place of
 const STEP := 0.1                       ## simulated s
 const STAFF_REACTS := 6.0               ## s until a colleague switches to the standby radio
 const STAFF_RETURNS := 30.0
-const PLACES := {
-	"main": Vector3(4.6, 46.8, 6.5), "transfer": Vector3(4.0, 46.8, 6.5), "board": Vector3(2.6, 47.0, 6.6), "ups": Vector3(0.9, 46.1, 6.4), "rack_a": Vector3(-1.0, 46.6, 5.9), "rack_b": Vector3(-1.9, 46.6, 5.9),
-	"radio": Vector3(-3.0, 46.6, 5.9), "cooling": Vector3(-5.2, 46.6, 5.9), "gen_panel": Vector3(5.6, 46.8, 5.2), "gen": Vector3(6.4, 45.6, 5.6), "alarm": Vector3(3.6, 51.3, -5.9), "vent": Vector3(0.0, 53.5, 0.6), "lights": Vector3(0.0, 53.4, -1.0),
+const PLACES := {        ## where sounds come from; the middle of each machine. The room corrects them (set_place)
+	"main": Vector3(-0.8, 46.7, 4.6), "transfer": Vector3(-0.2, 46.6, 4.6), "board": Vector3(1.27, 47.0, 4.5), "ups": Vector3(2.25, 46.1, 4.6), "rack_a": Vector3(-0.72, 46.6, 6.5), "rack_b": Vector3(-0.1, 46.6, 6.5),
+	"radio": Vector3(0.52, 46.6, 6.5), "cooling": Vector3(1.42, 46.6, 6.5), "gen_panel": Vector3(-2.0, 46.9, 4.6), "gen": Vector3(-4.2, 46.2, 5.4), "alarm": Vector3(5.09, 50.85, -4.35), "vent": Vector3(0.0, 53.5, 0.6), "lights": Vector3(0.0, 53.4, -1.0),
 }
 const ADVICE := {
 	"mains": "The electricity has failed. The batteries keep the computers running while the generator starts.",
@@ -43,6 +44,7 @@ var field: SysAirfield
 var windows: SysWindows
 var sounds: SysSounds
 var trouble: SystemTrouble
+var room: Node3D                        ## the equipment room with all its switches, null when it is missing
 var volts := 1.0                        ## 1 = normal mains or generator voltage, lower while it sags
 var cost_ms := 0.0                      ## smoothed cost of one frame
 var _places := PLACES.duplicate()
@@ -68,6 +70,14 @@ func _ready() -> void:
 	Bus.thunder.connect(func(p): if Game.state == Game.State.SHIFT: trouble.on_thunder(p))
 	Bus.game_state_changed.connect(func(s): if s == Game.State.MENU: rebuild({}))
 	rebuild(Game.config)
+	_room.call_deferred()
+
+## The equipment room and every switch panel (systems/room/). The tower still works without it, only by console and screens.
+func _room() -> void:
+	if Game.tower == null or not ResourceLoader.exists("res://systems/room/room.gd") or (Game.main != null and Game.main.get("args") is Dictionary and Game.main.args.has("noroom")): return
+	var k: GDScript = load("res://systems/room/room.gd")
+	if k == null or not k.can_instantiate(): push_warning("The equipment room could not be loaded"); return
+	room = k.new().setup(b, Game.tower, self); add_child(room)
 
 func _exit_tree() -> void:
 	field.release()

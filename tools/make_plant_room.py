@@ -291,7 +291,7 @@ def generator(sc, book):
         for sx, c in ((-1, "red"), (1, "cable_black")): sc.cyl(.010, .018, "metal_light", T(x + sx * .055, .41, .37), 14, .002, **k); sc.cyl(.014, .012, c, T(x + sx * .055, .417, .37), 14, .003, **k)
     sc.tube(smooth([(-.355, .42, .37), (-.36, .47, .36), (-.22, .50, .32), (.0, .46, .28), (.12, .42, .24)], 7), .008, "red", seg=8, **k); sc.tube(smooth([(-.045, .42, .37), (.02, .46, .36), (.06, .36, .33), (.05, .25, .30)], 7), .008, "cable_black", seg=8, **k); sc.tube(smooth([(-.245, .42, .37), (-.20, .445, .375), (-.155, .42, .37)], 6), .007, "cable_black", seg=8, **k)
     # ---- engine and alternator shake together on rubber mounts
-    sc.group = "generator-engine"
+    sc.group = "generator-engine"; book.part("gen_engine", T(0, 0, 0), "shake", {})
     for x in (-.62, .42):
         for z in (-.27, .27): sc.cyl(.042, .055, "rubber", T(x, .24, z), 20, .008, **k); sc.boxa((x - .07, .267, z - .05), (x + .07, .280, z + .05), g, .003, **k); sc.hexbolt(T(x, .280, z) @ RX(-90), .009)
     sc.boxa((-.72, .28, -.31), (.60, .335, -.24), g, .006, **k); sc.boxa((-.72, .28, .24), (.60, .335, .31), g, .006, **k)
@@ -337,7 +337,7 @@ def generator(sc, book):
     # data plate
     sc.print_(.11, .075, lambda p: (p.fill((198, 200, 200)), p.rect(.002, .002, p.w - .002, p.h - .002, None, (60, 62, 66), .0008), p.text(p.w / 2, .012, "GENERATOR SET", .0085, (30, 32, 36), "b", "mm"), [p.text(.008, .026 + i * .0115, a, .0068, (40, 42, 46), "r", "lm") or p.text(p.w - .008, .026 + i * .0115, b, .0068, (40, 42, 46), "mb", "rm") for i, (a, b) in enumerate((("Power", "100 kVA / 80 kW"), ("Voltage", "400 / 230 V"), ("Speed", "1500 rpm"), ("Built", "2019")))]), T(-.36, .935, .1362), "print_gloss", 3600)
     # ---- fan
-    sc.group = "generator-fan"
+    sc.group = "generator-fan"; mf = T(.655, .74, 0) @ RY(90); book.frames[sc.group] = sc.M() @ mf; book.part("gen_fan", mf, "fan", {"circuit": "gen", "speed": 22.0})
     for i in range(7):
         a = 2 * math.pi * i / 7
         with sc.at(T(.655, .74, 0) @ RX(math.degrees(a))): sc.surf(lambda u, v: ((v - .5) * .045 * (1 - .2 * u) + .004 * math.sin(v * 3), .055 + u * .255, (v - .5) * (.085 + .045 * u)), 6, 5, "yellow", None, thick=.004, uv="box", tess=0, wear=0)

@@ -10,15 +10,18 @@ extends RefCounted
 
 const COLORS := {"red": Color(0.62, 0.035, 0.03), "green": Color(0.03, 0.40, 0.13), "amber": Color(0.90, 0.43, 0.02), "blue": Color(0.04, 0.19, 0.55), "white": Color(0.88, 0.875, 0.84), "yellow": Color(0.90, 0.62, 0.03), "black": Color(0.055, 0.056, 0.06), "grey": Color(0.42, 0.43, 0.44), "cream": Color(0.80, 0.77, 0.66), "alu": Color(0.60, 0.61, 0.62)}
 ## what lamps shine with (they may be brighter than white)
-const GLOW := {"red": Color(1.0, 0.055, 0.03), "green": Color(0.10, 1.0, 0.30), "amber": Color(1.0, 0.46, 0.04), "blue": Color(0.12, 0.42, 1.0), "white": Color(1.0, 0.92, 0.78), "yellow": Color(1.0, 0.74, 0.08)}
+const GLOW := {"red": Color(1.0, 0.025, 0.014), "green": Color(0.03, 1.0, 0.17), "amber": Color(1.0, 0.36, 0.01), "blue": Color(0.04, 0.27, 1.0), "white": Color(1.0, 0.88, 0.70), "yellow": Color(1.0, 0.64, 0.03)}
 ## colour (as on a screen), roughness, metallic, grain, wear (+ bare metal, - polished), bump (- brushed). Order = MATS in tools/make_switchgear.py
 const MATS := [
 	[Color(0.74, 0.745, 0.73), 0.50, 0.0, 0.10, -0.5, 0.45], [Color(0.215, 0.225, 0.235), 0.52, 0.0, 0.20, 0.55, 0.60], [Color(0.085, 0.087, 0.092), 0.40, 0.0, 0.22, -0.9, 0.55], [Color(0.10, 0.10, 0.10), 0.80, 0.0, 0.20, -0.2, 0.70],
-	[Color(0.78, 0.785, 0.79), 0.17, 1.0, 0.03, -0.4, -0.10], [Color(0.60, 0.605, 0.61), 0.36, 1.0, 0.08, -0.6, -0.55], [Color(0.80, 0.62, 0.32), 0.30, 1.0, 0.12, -0.7, -0.35], [Color(0.84, 0.82, 0.75), 0.45, 0.0, 0.08, -0.4, 0.30],
-	[Color(0.5, 0.5, 0.5), 0.36, 0.0, 0.10, -0.6, 0.45], [Color(0.5, 0.5, 0.5), 0.14, 0.0, 0.02, -0.1, 0.10], [Color(0.63, 0.04, 0.035), 0.34, 0.0, 0.08, 0.30, 0.40], [Color(0.90, 0.64, 0.04), 0.40, 0.0, 0.08, -0.5, 0.30],
+	[Color(0.78, 0.785, 0.79), 0.17, 1.0, 0.03, -0.4, -0.10], [Color(0.60, 0.605, 0.61), 0.36, 1.0, 0.08, -0.6, -0.55], [Color(0.86, 0.70, 0.40), 0.28, 1.0, 0.10, -0.6, -0.35], [Color(0.84, 0.82, 0.75), 0.45, 0.0, 0.08, -0.4, 0.30],
+	[Color(0.5, 0.5, 0.5), 0.36, 0.0, 0.10, -0.6, 0.45], [Color(0.5, 0.5, 0.5), 0.14, 0.0, 0.02, -0.1, 0.10], [Color(0.63, 0.04, 0.035), 0.34, 0.0, 0.08, -0.45, 0.35], [Color(0.90, 0.64, 0.04), 0.40, 0.0, 0.08, -0.5, 0.30],
 	[Color(1.0, 0.36, 0.03), 0.50, 0.0, 0.05, 0.0, 0.20], [Color(0.018, 0.018, 0.020), 0.75, 0.0, 0.10, 0.0, 0.30], [Color(0.90, 0.885, 0.83), 0.55, 0.0, 0.03, 0.0, 0.10], [Color(0.70, 0.71, 0.72), 0.34, 1.0, 0.06, -0.5, -0.45],
 	[Color(0.06, 0.055, 0.055), 0.42, 0.0, 0.0, 0.0, 0.0], [Color(0.02, 0.02, 0.022), 0.12, 0.0, 0.0, 0.0, 0.05], [Color(0.075, 0.115, 0.20), 0.36, 0.0, 0.14, -0.9, 0.45], [Color(0.92, 0.915, 0.89), 0.42, 0.0, 0.04, -0.2, 0.20],
-	[Color(0.70, 0.69, 0.64), 0.32, 0.0, 0.02, 0.0, 0.12], [Color(0.10, 0.10, 0.10), 0.40, 0.0, 0.0, 0.0, 0.0], [Color(0.74, 0.745, 0.75), 0.24, 1.0, 0.05, -0.3, -0.25], [Color(0.065, 0.066, 0.07), 0.62, 0.0, 0.20, -0.5, 0.60]]
+	[Color(0.70, 0.69, 0.64), 0.32, 0.0, 0.02, 0.0, 0.12], [Color(0.10, 0.10, 0.10), 0.40, 0.0, 0.0, 0.0, 0.0], [Color(0.74, 0.745, 0.75), 0.24, 1.0, 0.05, -0.3, -0.25], [Color(0.065, 0.066, 0.07), 0.62, 0.0, 0.20, -0.5, 0.60],
+	# plates: 24 engraved black, 25 charcoal, 26 painted grey, 27 white, 28 red, 29 yellow, 30 cream
+	[Color(0.062, 0.063, 0.068), 0.36, 0.0, 0.05, -1.0, 0.07], [Color(0.17, 0.178, 0.188), 0.40, 0.0, 0.05, -1.0, 0.08], [Color(0.63, 0.645, 0.64), 0.42, 0.0, 0.05, 0.45, 0.16], [Color(0.86, 0.855, 0.83), 0.38, 0.0, 0.03, -0.6, 0.07],
+	[Color(0.56, 0.035, 0.03), 0.36, 0.0, 0.05, -0.8, 0.07], [Color(0.88, 0.61, 0.03), 0.38, 0.0, 0.05, -0.8, 0.07], [Color(0.78, 0.745, 0.63), 0.40, 0.0, 0.05, -0.6, 0.07], [Color(0.5, 0.5, 0.5), 0.5, 0.0, 0.05, 0.0, 0.1]]
 const FAR := 45.0                  ## nobody sees a switch from further away
 
 static var _body: ShaderMaterial
@@ -104,7 +107,7 @@ static func mesh(bits: Array) -> ArrayMesh:
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); m.surface_set_material(0, body())
 	_cache[key] = m; return m
 
-const PLATES := {"black": 2, "charcoal": 1, "grey": 0, "light": 0, "white": 19, "alu": 15, "red": 10, "yellow": 11, "cream": 7, "steel": 5}
+const PLATES := {"black": 24, "charcoal": 25, "grey": 26, "light": 26, "white": 27, "alu": 15, "red": 28, "yellow": 29, "cream": 30, "steel": 5}
 ## A plate of w x h metres, 2.2 mm thick, with 0, 2 (at the sides) or 4 screws; to be put into mesh().
 static func plate(w: float, h: float, at := Vector2.ZERO, color := "black", screws := 4) -> Array:
 	var x := Transform3D(Basis(), Vector3(at.x, at.y, 0)); var s := Vector2(w - 0.060, h - 0.060); var out := [["plate", x, s, PLATES.get(color, 2)]]
@@ -170,8 +173,13 @@ class Print:
 	func disc(at: Vector2, r: float, col: Color) -> void:
 		var g := Vector2.ONE * (r + 0.0002); quad(-g, g, -g / r, g / r, col.srgb_to_linear(), 4, Transform2D(0.0, at))
 	func arc(at: Vector2, r: float, from: float, to: float, w: float, col: Color) -> void:      # angles in radians, counter-clockwise from +x
-		var n := maxi(2, int(absf(to - from) * 14.0))
-		for i in n: var a := lerpf(from, to, float(i) / n); var b := lerpf(from, to, float(i + 1) / n); line(at + Vector2.from_angle(a) * r, at + Vector2.from_angle(b) * r, w, col)
+		var n := maxi(3, int(absf(to - from) * 16.0)); var h := w * 0.5; var g := h + 0.0002; var base := V.size(); var c := col.srgb_to_linear(); var kind := Vector2(3.5 / 8.0, (part + 0.5) / 4.0)
+		for i in n + 1:
+			var d := Vector2.from_angle(lerpf(from, to, float(i) / n))
+			for q: float in [-1.0, 1.0]: var p := at + d * (r + q * g); V.append(Vector3(p.x, p.y, z)); N.append(Vector3(0, 0, 1)); C.append(c); U.append(Vector2(0.0, q * g / h)); W.append(kind)
+			if i < n:
+				var j := base + i * 2
+				I.append_array(PackedInt32Array([j, j + 2, j + 1, j + 1, j + 2, j + 3]) if to > from else PackedInt32Array([j, j + 1, j + 2, j + 1, j + 3, j + 2]))
 	## Soft shadow of something with half size h and corner radius r standing here
 	func shadow(at: Vector2, h: Vector2, r: float, k := 0.55) -> void:
 		var g := h + Vector2.ONE * 0.014; quad(-g, g, -g * 100.0, g * 100.0, Color(h.x * 10.0, h.y * 10.0, r * 10.0, k), 2, Transform2D(0.0, at))

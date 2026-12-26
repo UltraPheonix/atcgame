@@ -38,4 +38,4 @@ func _quality() -> void:
 func shine(k: float) -> void:
 	if absf(k - _shown) < 0.002: return
 	_shown = k; _mats.inner["sys_lens"].set_shader_parameter("glow", Vector3(5.2, 5.6, 6.0) * k)
-	for s in _spots: s.visible = k > 0.01; s.light_energy = 0.55 * k
+	for s in _spots: s.visible = k > 0.01; s.light_energy = 1.5 * k

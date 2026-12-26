@@ -247,7 +247,6 @@ def consoles():
         props.crash_phone(sc, slope(-1.18, mid) @ RX(90)); pic("crash", .16, slope(-1.18, .07) @ T(0, 0, .002)); spot("crash_phone", slope(-1.18, mid) @ T(0, 0, .05))
         pic("n_SPR", .15, slope(-.72, .06) @ T(0, 0, .002)); props.desk_lamp(sc, T(-.34, ye, -7.03), 15); props.desk_lamp(sc, T(2.1, ye, -7.03), -20)
         props.laptop(sc, T(.55, YL, -(DF + .14))); props.pad(sc, T(1.05, YL, -(DF + .13)) @ RY(-8), "paper", .19); props.mug(sc, T(1.62, YL, -(DF + .12)), "plastic_black", 60); props.headset(sc, T(1.40, YL, -(DF + .14)) @ RY(-15)); props.books(sc, T(1.2, ye - .001, -7.0), 4)
-        pic("notam", .17, slope(.62, .33) @ T(0, 0, .003) @ RZ(-2), .008); pic("wx", .18, slope(.92, .33) @ T(0, 0, .003) @ RZ(2), .008)
     # overhead arm with the weather display, and the clock bar
     with sc.at(T(-.10, 2.74, -6.22)):
         panel("weather", RX(16) @ T(0, 0, 0), .018, .03, housing=.03); props.ceiling_arm(sc, CEIL - 2.74)
@@ -348,11 +347,18 @@ def radar():
             sc.boxa((-2.76, RCEIL - .13, -6.80), (2.76, RCEIL - .002, -6.782), "alu", .003); sc.boxa((-2.76, RCEIL - .13, -6.86), (2.76, RCEIL - .118, -6.80), "alu", .002)
             sc.boxa((-2.70, RCEIL - .117, -6.846), (2.70, RCEIL - .110, -6.812), "cove", 0); m = sc.M(); OUT["COVES"].append([list(m @ Vector((0, RCEIL - .095, -6.83))), list(m.to_3x3() @ Vector((1, 0, 0))), list((m.to_3x3() @ Vector((0, .15, -1))).normalized())])
     # south partition behind the stair, and the wall under the flight
-    sc.quads([[(6.3, 0, SZ1), (-6.3, 0, SZ1), (-6.3, RCEIL, SZ1), (6.3, RCEIL, SZ1)]], "plaster_dark"); collide((-6.4, -.2, SZ1), (6.4, 4.45, SZ1 + .1))
+    # (the equipment room of systems/room/ lies behind it: its door is at x 3.97 to 4.93, see CUTS in systems/room/places.gd)
+    sc.quads([[(2.95, 0, SZ1), (-6.3, 0, SZ1), (-6.3, RCEIL, SZ1), (2.95, RCEIL, SZ1)]], "plaster_dark"); collide((-6.4, -.2, SZ1), (2.95, 4.45, SZ1 + .1))
     xl1 = XT - TREAD * 11; x_b = xl1 - 1.0 - TREAD * 12; off = .30
-    line = [(x_b - .02, .0), (6.3, 0), (6.3, RCEIL), (XT - TREAD * (4.5 - RCEIL - off) / RISE, RCEIL), (xl1, 4.5 + stair_y(12) + off), (xl1 - 1.0, 4.5 + stair_y(12) + off), (x_b - .02, .18 + off)]
-    sc.prism(line, .06, "plaster_dark", T(0, 0, SZ0 - .03), .004); collide((xl1 - 1.0, -.2, SZ0 - .06), (6.4, 4.45, SZ0)); collide((x_b, -.2, SZ0 - .06), (xl1 - 1.0, 2.9, SZ0))
-    sc.boxa((x_b, 0, SZ0 - .075), (6.2, .10, SZ0 - .058), "rubber", .003)
+    line = [(x_b - .02, .0), (3.97, 0), (3.97, 2.12), (4.93, 2.12), (4.93, 0), (6.3, 0), (6.3, RCEIL), (XT - TREAD * (4.5 - RCEIL - off) / RISE, RCEIL), (xl1, 4.5 + stair_y(12) + off), (xl1 - 1.0, 4.5 + stair_y(12) + off), (x_b - .02, .18 + off)]
+    sc.prism(line, .06, "plaster_dark", T(0, 0, SZ0 - .03), .004); collide((xl1 - 1.0, -.2, SZ0 - .06), (3.97, 4.45, SZ0)); collide((4.93, -.2, SZ0 - .06), (6.4, 4.45, SZ0)); collide((3.97, 2.12, SZ0 - .06), (4.93, 4.45, SZ0)); collide((x_b, -.2, SZ0 - .06), (xl1 - 1.0, 2.9, SZ0))
+    for a, b in ((x_b, 3.90), (5.0, 6.2)): sc.boxa((a, 0, SZ0 - .075), (b, .10, SZ0 - .058), "rubber", .003)
+    # a shut door for that opening: tower.gd shows it only while systems/room/ is not there with the real one
+    sc.group = "dyn_plantdoor"; zf = SZ0 - .06
+    for a, b, y0, y1 in ((3.975, 4.025, 0, 2.115), (4.875, 4.925, 0, 2.115), (4.025, 4.875, 2.065, 2.115)): sc.boxa((a, y0, zf - .012), (b, y1, SZ0), "metal_dark", .004, tess=.3)
+    sc.boxa((4.028, .008, zf + .004), (4.872, 2.062, zf + .046), "cabinet", .003, tess=.2); sc.boxa((4.05, .03, zf + .002), (4.85, .26, zf + .005), "steel", .001, tess=.2)
+    sc.boxa((4.075, .96, zf - .002), (4.120, 1.16, zf + .005), "steel", .002); sc.rod((4.098, 1.06, zf + .004), (4.098, 1.06, zf - .050), .009, "steel", 14); sc.rod((4.092, 1.06, zf - .046), (4.215, 1.06, zf - .046), .009, "steel", 14)
+    sc.group = "radar"
     dl = [(-3.0, -1.5), (0, -1.5), (3.0, -1.5), (-4.2, 1.5), (-1.2, 1.5), (1.8, 1.5), (4.6, 1.2), (-1.8, -4.5), (1.8, -4.5)]
     for x, z in dl: props.downlight(sc, x, RCEIL, z); OUT["DOWNLIGHTS"].append([x, RAD + RCEIL - .02, z])
     for x, z in ((-1.5, 0.3), (2.1, 0.3)): props.diffuser(sc, x, RCEIL, z)
@@ -407,10 +413,10 @@ def radar_furniture():
         props.pad(sc, T(-.72, .896, .30) @ RY(18), "notam", .20); props.pen(sc, T(-.56, .897, .34) @ RY(60)); props.mug(sc, T(.80, .888, -.36), "marker_blue", 40); props.stripstack(sc, T(.78, .888, .38), 5); props.pad(sc, T(.52, .896, .40) @ RY(-9), "wx", .19)
         collide((-1.0, -.2, -.63), (1.0, .89, .63))
     with sc.at(T(0, 0, SZ0 - .06) @ RY(180)):      # long wall behind the controller; local x runs west
-        frame(sc, 1.50, 1.00, .03, .03, "metal_dark", T(-2.95, 1.55, .012), .004); pic("diagram", 1.50, T(-2.95, 1.55, .014)); frame(sc, .90, .60, .035, .03, "oak", T(-4.75, 1.62, .012), .004); pic("photo", .90, T(-4.75, 1.62, .013), mat="print_gloss")
+        frame(sc, 1.50, 1.00, .03, .03, "metal_dark", T(-2.95, 1.55, .012), .004); pic("diagram", 1.50, T(-2.95, 1.55, .014)); frame(sc, .90, .60, .035, .03, "oak", T(-5.68, 1.62, .012), .004); pic("photo", .90, T(-5.68, 1.62, .013), mat="print_gloss")
         frame(sc, 1.20, .80, .03, .03, "alu", T(-1.42, 1.55, .010), .004); sc.box((1.20, .80, .01), "cork", T(-1.42, 1.55, .004), 0)
         for n, w, x, y, r in (("roster", .30, -1.12, 1.74, 1), ("freqs", .20, -1.78, 1.68, -2), ("lightgun", .26, -1.50, 1.74, 1), ("wx", .20, -1.50, 1.40, -2), ("paper", .20, -1.16, 1.36, 2), ("stick_g", .08, -1.76, 1.32, 5), ("stick_b", .08, -1.30, 1.55, -5)): pic(n, w, T(x, y, .011) @ RZ(r), .008); props.pin(sc, T(x, y + w * RECT[n][3] / RECT[n][2] / 2 - .012, .014))
-        spot("wall_clock", T(-3.85, 2.35, .02)); props.wall_clock(sc, T(-3.85, 2.35, 0)); props.dimmer(sc, T(-.62, 1.2, .005)); spot("dimmer_radar", T(-.62, 1.2, .03))
+        spot("wall_clock", T(-3.20, 2.42, .02)); props.wall_clock(sc, T(-3.20, 2.42, 0)); props.dimmer(sc, T(-.62, 1.2, .005)); spot("dimmer_radar", T(-.62, 1.2, .03))
     with sc.at(T(0, 0, SZ1) @ RY(180)): pic("poster", .42, T(2.35, 1.75, .02)); frame(sc, .42, .60, .018, .02, "metal_dark", T(2.35, 1.75, .012), .003); props.lift(sc, T(5.15, 0, 0)); props.extinguisher(sc, T(4.42, 0, .14)); pic("extsign", .10, T(4.42, .75, .004))
     with sc.at(face(135)): props.ficus(sc, T(-2.35, 0, -6.35), 3); collide((-2.55, -.2, -6.6), (-2.15, 1, -6.1))
 
@@ -525,11 +531,11 @@ def reuse(obs, path):
         for pr in js["meshes"][nd["mesh"]]["primitives"]:
             at = pr["attributes"]
             if "COLOR_0" in at: p = acc(at["POSITION"]); P.append(p); N.append(acc(at["NORMAL"])); C.append(acc(at["COLOR_0"])[:, :3]); G += [nd["name"].split("__")[0]] * len(p)
-    P, N, C, G = np.concatenate(P), np.concatenate(N), np.concatenate(C), np.array(G); far = 0
-    for g in set(G):
+    P, N, C, G = np.concatenate(P), np.concatenate(N), np.concatenate(C), np.array(G); far = 0; groups = set(G)
+    for g in groups:
         i = G == g; tree = cKDTree(np.hstack([P[i], N[i] * .15])); cc = C[i]
         for name, o in obs.items():
-            if name.split("__")[0] != g: continue
+            if name.split("__")[0] != g and not (g == "radar" and name.split("__")[0] not in groups): continue      # a new moving part borrows the light of the radar room
             me = o.data; nl = len(me.loops); vi = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)[vi]; nn = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
             f = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1); d, j = tree.query(np.hstack([f(co), f(nn) * .15]), workers=2); far += int((d > .05).sum())
             a = np.ones((nl, 4), np.float32); a[:, :3] = cc[j]; me.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); me.color_attributes[0].data.foreach_set("color", a.ravel()); me.color_attributes.active_color_index = 0; me.color_attributes.render_color_index = 0

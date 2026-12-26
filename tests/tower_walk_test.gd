@@ -33,8 +33,11 @@ func run() -> Array:
 	Game.world = null
 	t = Game.tower; p = Game.player; Game.start_shift({"seed": 3}); load("res://core/mock_traffic.gd").populate(); Sim.running = false
 	for i in 20: await tree.physics_frame
-	for id in PanelRegistry.P: check(t.panels.has(id), "panel missing: " + id)
-	check(t.panels.size() == PanelRegistry.P.size(), "panel count %d" % t.panels.size())
+	# the service console is the one screen that is not ours: systems/room/ hangs it into its server rack and adds it to tower.panels
+	var ours := PanelRegistry.P.keys(); var room := main.mods.has("systems") and is_instance_valid(t.panels.get("console"))
+	if not room: ours.erase("console"); print("note: no equipment room loaded, \"console\" not expected")
+	for id in ours: check(t.panels.has(id), "panel missing: " + id)
+	check(t.panels.size() == ours.size(), "panel count %d, expected %d" % [t.panels.size(), ours.size()])
 	check(absf(loc().y - 50.0) < 0.05, "spawn height %.2f" % loc().y)
 	Input.action_press("walk_fast")
 	var t0 := Time.get_ticks_msec()
@@ -51,7 +54,13 @@ func run() -> Array:
 	print('jolt at height ', ys[ji], ' frame ', ji)
 	print("stairs down in ", ys.size() / 60.0, " s, biggest jolt per frame ", snappedf(jolt * 1000.0, 0.1), " mm"); check(jolt < 0.05, "stairs jolt %.3f m" % jolt)
 	check(t.zone_of(p.camera.global_position) == &"radar", "zone in the radar room: %s" % t.zone_of(p.camera.global_position))
-	await walk(-4.9, 2.2); await walk(-2.4, 0.9); await walk(0.0, -4.2); await walk(-2.4, 0.9); await walk(-4.9, 2.2); await walk(-4.5, 3.45); await walk(3.6, 3.48)
+	await walk(-4.9, 2.2); await walk(-2.4, 0.9); await walk(0.0, -4.2); await walk(-2.4, 0.9)
+	# the way to the equipment room: open with systems/room/, a shut door without it
+	await walk(4.45, 1.9)
+	if not room:
+		p.yaw = PI; p.auto_move = Vector2(0, 1); for i in 60: await tree.physics_frame
+		p.auto_move = Vector2.ZERO; check(loc().z < 2.7 and loc().y > 45.4, "walked through the shut equipment room door: %s" % loc())
+	await walk(-2.4, 0.9); await walk(-4.9, 2.2); await walk(-4.5, 3.45); await walk(3.6, 3.48)
 	check(absf(loc().y - 50.0) < 0.05, "back in the cab at %.2f" % loc().y)
 	await walk(3.7, 5.2); await walk(0.0, 5.6)
 	# a closed door is closed

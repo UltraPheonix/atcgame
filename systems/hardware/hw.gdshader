@@ -4,8 +4,8 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // and where paint wears off (colour g); see tools/make_switchgear.py. Room light comes in the same three baked parts as in tower/surf_in.gdshader.
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;     // r grain, g scratches, b smudges, a chips. 5 cm
 uniform sampler2D normals : filter_linear_mipmap_anisotropic, repeat_enable;    // rg moulded or painted surface, ba brushed metal
-uniform vec4 base[24];              // colour (linear), roughness
-uniform vec4 prop[24];              // metallic, grain, wear: + bare metal shows, - polished by hands, bump (negative = brushed)
+uniform vec4 base[32];              // colour (linear), roughness
+uniform vec4 prop[32];              // metallic, grain, wear: + bare metal shows, - polished by hands, bump (negative = brushed)
 uniform vec3 sky_l = vec3(0.6, 0.7, 0.8);
 uniform vec3 room_l = vec3(0.0);
 uniform vec3 room_l2 = vec3(0.0);
@@ -32,9 +32,9 @@ void vertex() {
 	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 void fragment() {
-	int k = clamp(kind, 0, 23);
+	int k = clamp(kind, 0, 31);
 	vec2 at = vec2(fract(tint.a * 0.618), fract(tint.a * 0.377)); vec2 uv = UV + at;
-	vec4 d = texture(detail, uv); vec4 nm = texture(normals, uv); float smudge = texture(detail, UV * 0.31 + at * 1.7).b;
+	vec4 d = texture(detail, uv); vec4 nm = texture(normals, uv * 2.3); float smudge = texture(detail, UV * 0.31 + at * 1.7).b;
 	vec4 b = base[k]; vec4 p = prop[k];
 	bool lens = k == 9; bool milk = k == 20;
 	vec3 c = (k == 8 || lens) ? tint.rgb : b.rgb;
@@ -51,11 +51,12 @@ void fragment() {
 	NORMAL_MAP = vec3(n * 0.5 + 0.5, 1.0); NORMAL_MAP_DEPTH = 1.0;
 	float face = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
 	vec3 glow = vec3(0.0);
+	vec2 bulb = COLOR.ba * 2.0 - 1.0; float core = exp(-1.7 * dot(bulb, bulb));
 	if (lens) {                       // coloured plastic with a lamp behind it: brightest where one looks straight in
-		float on = clamp(lit.a, 0.0, 1.0); c = mix(c * (0.30 + 0.35 * (1.0 - face)), c * 0.55, on);
-		glow = lit.rgb * lit.a * (0.22 + 0.95 * pow(face, 1.7)) * (0.82 + 0.36 * smudge); rough = clamp(rough, 0.10, 0.45);
+		float on = clamp(lit.a, 0.0, 1.0); c = mix(c * (0.30 + 0.35 * (1.0 - face)), c * 0.40, on);
+		glow = lit.rgb * lit.a * (0.16 + 0.24 * pow(face, 1.7) + 0.90 * core * pow(face, 0.7)) * (0.86 + 0.28 * smudge); rough = clamp(rough, 0.10, 0.45);
 	} else if (milk) {
-		float on = clamp(lit.a, 0.0, 1.0); c *= mix(1.0, 0.75, on); glow = lit.rgb * lit.a * (0.86 + 0.14 * smudge) * mix(0.55, 1.0, open);
+		float on = clamp(lit.a, 0.0, 1.0); c *= mix(vec3(1.0), lit.rgb * 0.40 + 0.015, on * 0.95); glow = lit.rgb * lit.a * (0.62 + 0.50 * core) * mix(0.55, 1.0, open);
 	} else if (k == 21) glow = lit.rgb * lit.a;
 	else if (k == 12) glow = c * 0.10 * level.y;                  // fluorescent paint of the trip flag
 	c += hot * (0.10 * c + 0.006); glow += hot * c * 0.10;

@@ -69,7 +69,7 @@ var _events: Array = []
 var _dirty := 0.0
 
 # ------------------------------------------------------------------ state
-const PERSON := {"id": 0, "name": "", "traits": [], "level": 0, "skills": {"DEL": 0.0, "GND": 0.0, "TWR": 0.0, "APP": 0.0}, "ratings": [], "speed": 50.0, "accuracy": 50.0, "nerves": 50.0, "tired": 0.0, "morale": 65.0, "raise": 1.0, "shifts": 0, "hired_day": 0, "training": {}, "day_off": false, "notice_day": 0, "wish": {}, "unpaid": 0}
+const PERSON := {"id": 0, "name": "", "traits": [], "level": 0, "skills": {"DEL": 0.0, "GND": 0.0, "TWR": 0.0, "APP": 0.0}, "ratings": [], "speed": 50.0, "accuracy": 50.0, "nerves": 50.0, "tired": 0.0, "morale": 65.0, "raise": 1.0, "shifts": 0, "hired_day": 0, "training": {}, "day_off": false, "notice_day": 0, "wish": {}, "refused": 0, "unpaid": 0}
 const CONTRACT := {"id": 0, "key": "", "party": "", "kind": "", "day": 0, "days": 0, "days_left": 0, "pay_day": 0, "pay_flight": 0, "per_pax": 0.0, "per_dep": 0.0, "on_time": 0.0, "penalty": 0, "cost_day": 0, "recent": [], "ok": 0, "all": 0, "below": 0, "unserved": 0, "earned": 0, "expires": 0, "final": false, "renewal": false}
 const LINE := {"t": "", "kind": "", "text": "", "amount": 0}
 const ITEMS := {"staff": PERSON, "pool": PERSON, "contracts": CONTRACT, "offers": CONTRACT, "today": LINE, "lines": LINE,

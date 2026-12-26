@@ -89,7 +89,7 @@ func warn(kind: String, seconds := 45.0, opts := {}) -> bool:
 
 func _new(kind: String, opts: Dictionary) -> Dictionary:
 	var k: Dictionary = KINDS[kind]; var x := {"kind": kind, "title": k.title, "large": k.large, "t": 0.0, "solved": false, "phase": "on", "left": 0.0, "opts": opts, "seen_failed": false}
-	if kind == "server_hang": x.id = opts.get("id", "wx" if opts.has("auto") and rng.randf() < 0.4 else "surface")
+	if kind == "server_hang": x.id = opts.get("id", _tired() if opts.has("auto") else "surface")
 	if kind == "breaker_trips": x.id = opts.get("id", _heaviest() if _load() > 0.9 else TRIPS[rng.randi() % TRIPS.size()])
 	return x
 
@@ -204,6 +204,20 @@ func sagging() -> bool: return not get_running("brownout").is_empty() or sys.vol
 ## The building against what the connection can carry, 0..1
 func _load() -> float: return sys.b.load_kw.MAIN / Building.MAINS_LIMIT
 
+## Which computer gives up next. Old software, heat and months without a restart make it likely; looking after them (console, racks) prevents it.
+func _tired() -> String:
+	var ids := Building.SERVERS.keys().filter(func(s): return sys.b.servers[s].state == Building.Srv.RUN and not sys.b.faults.has(s)); var sum := 0.0; var at := []
+	if ids.is_empty(): return "surface"
+	for s in ids: sum += (1.0 if Building.partner(s) == "" else 0.4) * (0.15 + 3.0 * sys.b.hang_risk(s)); at.append(sum)
+	var pick := rng.randf() * sum
+	for i in ids.size(): if pick <= at[i]: return ids[i]
+	return ids.back()
+
+func _worst_risk() -> float:
+	var r := 0.0
+	for s in Building.SERVERS: if sys.b.servers[s].state == Building.Srv.RUN: r = maxf(r, sys.b.hang_risk(s))
+	return r
+
 func _heaviest() -> String:
 	var best := "sockets"
 	for c in ["glass_heat", "hvac_cab", "lift", "sockets"]: if sys.b.live(c) and sys.b._draw(c) > sys.b._draw(best): best = c
@@ -224,8 +238,11 @@ func on_thunder(pos: Vector3) -> void:
 	if _strikes == 2: sys.say("Lightning is close and the lights flicker. The generator key should be on AUTO.", "info"); return
 	if rng.randf() < 0.07 * difficulty * (0.4 + k): _late.append([0.25, func(): trigger("power_cut_gen_fails" if stage >= 3 and rng.randf() < worn else "power_cut")])
 
-func _busy() -> bool:           ## the sky already has its own emergency
-	var ev: Variant = Sim.get("events"); return stage < 4 and ev != null and not (ev.get("current") as Dictionary).is_empty()
+func _busy() -> bool:           ## the sky or the airfield (field/trouble.gd) already has its own emergency
+	if stage >= 4: return false
+	var ev: Variant = Sim.get("events"); if ev != null and not (ev.get("current") as Dictionary).is_empty(): return true
+	var m: Variant = Game.main.get("mods") if Game.main != null else null; var fd: Variant = m.get("field") if m is Dictionary else null
+	return is_instance_valid(fd) and fd.get("trouble") != null and fd.trouble.has_method("large_running") and fd.trouble.large_running()
 
 func _causes(dt: float) -> void:
 	if not enabled or _t < GRACE: return
@@ -238,6 +255,7 @@ func _causes(dt: float) -> void:
 			"power_cut", "power_cut_gen_fails": rate *= 1.0 + 4.0 * smoothstep(28.0, 45.0, gust)          # wind in the overhead lines
 			"cooling_fails": rate *= 1.0 + 4.0 * hot
 			"brownout": rate *= 1.0 + 3.0 * hot
+			"server_hang": rate *= 0.6 + 3.0 * _worst_risk()
 			"breaker_trips": if _load() > 0.94: rate = 6.0; opts = {"cause": "load"}
 			_: pass
 		if career and opts.is_empty() and not (kind.begins_with("power_cut") and gust > 28.0): continue

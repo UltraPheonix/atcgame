@@ -135,9 +135,9 @@ func answer(i: int) -> void:
 	changed.emit()
 
 func not_yet(job: int) -> void:
-	held[job] = field.time; calls = calls.filter(func(c): return c.job != job); changed.emit()
+	held[job] = field.time; calls = calls.filter(func(c): return c.job != job); AirportCommon.hold(field, job); changed.emit()
 func let_on(job: int) -> bool:
-	calls = calls.filter(func(c): return c.job != job); return field.permit(job)
+	calls = calls.filter(func(c): return c.job != job); return AirportCommon.let_on(field, job)
 
 func _a(text: String, run := Callable(), then := []) -> Dictionary: return {"text": text, "run": run, "then": then}
 func _thanks() -> Dictionary: return _a("Thank you", func(): return "You are welcome.")
@@ -169,10 +169,13 @@ func _answers_to(c: Dictionary) -> Array:
 func _enter_answers(id: int) -> Array:
 	var j := field.job(id); var out := []
 	if j.is_empty(): return [_thanks()]
-	out.append(_a("Yes, enter now", func(): let_on(id)))
+	out.append(_a("Yes, enter now", _enter.bind(id)))
 	out.append(_a("Not yet, hold there", func(): not_yet(id); return "Holding short of runway %s." % j.pair))
 	out.append(_a("Come back, not needed", func(): field.recall(id); return "%s is going home." % j.name))
 	return out
+
+func _enter(id: int) -> String:
+	let_on(id); var j := field.job(id); return "" if j.is_empty() or j.state != "asks" else "We look both ways and go."
 
 # ------------------------------------------------------------------ when we call them
 func _greet(line: String) -> void:
@@ -227,7 +230,7 @@ func _greet(line: String) -> void:
 	_say(line, g); answers = out
 
 func _where_drone() -> String:
-	return "%s. The police are looking for its owner." % AirportCommon.where(field.drone.pos).capitalize().replace("09l/27r", "09L/27R").replace("09r/27l", "09R/27L") if not field.drone.is_empty() else "It has gone."
+	return "It is %s. The police are looking for its owner." % AirportCommon.where(field.drone.pos) if not field.drone.is_empty() else "It has gone."
 func _fire_words() -> String:
 	var n := field.trucks_ready(); return "%s ready. That is category %d." % [["No engine is", "One engine is", "Two engines are", "All three engines are"][n], field.fire_category()]
 func _deice_words() -> String:

@@ -140,7 +140,7 @@ def distribution(sc, b, circuits):
                 sc.print_(.066, .017, lambda p, s_=s_, nc=nc: (p.fill((250, 226, 120)), p.hand(.004, .0045, s_, .0070 if len(s_) < 14 else .0052, nc, .00055, 5)), T(x + .003, y - .128, Z + .0010) @ RZ(R.uniform(-3, 3)), "print", 5200, .003)
     # plastic pocket with the circuit list and a pencil on a string: electricians do this
     sc.print_(.30, .040, lambda p: (p.fill((250, 249, 243)), p.text(.006, .012, "A breaker with an ORANGE flag has tripped.", .0088, INK, "b", "lm"), p.text(.006, .027, "Push it fully DOWN, then UP.", .0088, INK, "r", "lm")), T(.24, .735, Z + .0010), "print_gloss", 4200)
-    b.part("board_door", T(-W / 2, Y0, D), "door", {"open": -104.0, "size": [W, H, .022], "offset": [W / 2, H / 2, .011], "words": ["Open the breaker board", "Close the breaker board"], "time": .7, "sound": "panel_door"})
+    b.part("board_door", T(-W / 2, Y0, D), "door", {"group": sc.group + "-door", "open": -104.0, "size": [W, H, .022], "offset": [W / 2, H / 2, .011], "words": ["Open the breaker board", "Close the breaker board"], "time": .7, "sound": "panel_door"})
     keep = sc.group; sc.group = keep + "-door"; b.frames[sc.group] = sc.M() @ T(-W / 2, Y0, D)
     with sc.at(T(-W / 2, Y0, D)):
         sc.boxa((.002, .002, .002), (W - .002, H - .002, .020), GEAR, .004); sc.boxa((.05, .05, -.012), (W - .05, H - .05, .003), GEAR, .006); [sc.cyl(.006, .06, "steel", T(.0, y, .010), 12, .001, **k) for y in (.18, H - .18)]
@@ -169,7 +169,7 @@ def battery(sc, b):
     b.lamp("ups_bar", "bar", (0, 1.475, F + .002), "Charge", {"segments": 12, "low": .25, "color": "green", "w": .32, "h": .026}, "ups_kwh / 3.2", tell='"Batteries %d percent full" % roundi(ups_kwh / 3.2 * 100.0)', size=(.36, .034))
     b.lamp("ups_minutes", "seven", (-.075, 1.395, F + .002), "Minutes left", {"digits": 3, "size": .030, "color": "amber"}, "minf(ups_minutes(), 999.0) if ups_on else 0.0", tell='"At this load the batteries last %d minutes" % roundi(ups_minutes())', size=(.14, .065))
     b.lamp("ups_load", "seven", (.120, 1.395, F + .002), "Load kW", {"digits": 3, "decimals": 1, "size": .022, "color": "amber"}, 'load_kw["UPS"]', tell='"The computers draw %.1f kW" % load_kw["UPS"]', size=(.12, .05))
-    for x, id, lab, c, g in ((-.18, "ups_ok", "Output on", "green", 'board["UPS"]'), (-.12, "ups_charging", "Charging", "blue", 'live("ups_in") and ups_kwh < 3.19'), (-.06, "ups_on_battery", "On battery", "amber", '"amber blink" if on_battery() else "off"')): b.lamp(id, "pilot", (x, 1.285, F + .002), lab, {"color": c}, g)
+    for x, id, lab, c, g in ((-.195, "ups_ok", "Output on", "green", 'board["UPS"]'), (-.126, "ups_charging", "Charging", "blue", 'live("ups_in") and ups_kwh < 3.19'), (-.058, "ups_on_battery", "On battery", "amber", '"amber blink" if on_battery() else "off"')): b.lamp(id, "pilot", (x, 1.285, F + .002), lab, {"color": c}, g)
     b.ctl("ups_switch", "toggle_guard", (.13, 1.275, F + .002), "Battery", {"what": "The battery switch", "positions": ["Off", "On"], "color": "red", "seed": 31}, "ups_on", "set_ups(v)")
     sc.print_(.40, .125, lambda p: (p.fill((30, 32, 35)), p.rrect(.002, .002, p.w - .002, p.h - .002, .006, None, (150, 34, 28), .0016), p.text(p.w / 2, .022, "Off = every computer in the tower stops", .0125, (238, 190, 70), "b", "mm"), [p.text(.018, .046 + i * .018, t, .0105, (206, 204, 196), "r", "lm") for i, t in enumerate(("Steady blue: charging. Blinking amber: running down.", "Under 6 minutes: switch off rack B, then the desks", "nobody is using. Start the generator by hand."))]), T(0, 1.135, F + .0025), "print", 3600)
     sc.warning(T(0, .86, F + .0008), .085, "Acid and high current|inside. Do not open.") ; [sc.gland(T(x, H, .27) @ RX(-90), .014, "plastic_grey") for x in (-.04, 0, .04)]; sc.boxa((-W / 2 - .006, H, .002), (W / 2 + .006, H + .018, D + .006), "paint_dark", .005)
@@ -234,7 +234,7 @@ def server(sc, b, id, name, y, u, F, idx, style, circuit):
     sc.rbox((.080, h - .008, .003), .003, "plastic_black", T(.178, ym, Z), .0006, **k)
     b.ctl("srv_" + id, "button", (.195, ym - .012 if u > 2 else ym - .006, Z + .0015), "", {"what": name, "plate": False, "color": "white", "hold": .9, "hold_action": "restart it", "seed": 60 + idx}, 'server_switch["%s"]' % id, 'set_server("%s", v)' % id, hold='restart_server("%s")' % id, behind="rack_a_door" if circuit == "rack_a" else "rack_b_door", say='room.server_words("%s")' % id, size=(.030, .034))
     b.lamp("led_" + id, "led", (.155, ym - .012 if u > 2 else ym - .006, Z + .0015), "", {"size": .007}, 'room.server_light("%s")' % id, size=(.010, .010))
-    b.thing("bay_" + id, "module", (-.02, ym, F + .014), (.34, h - .010, .012), name, behind="rack_a_door" if circuit == "rack_a" else "rack_b_door")
+    b.thing("bay_" + id, "module", (-.04, ym, F + .014), (.34, h - .010, .012), name, behind="rack_a_door" if circuit == "rack_a" else "rack_b_door")
     def tag(p): p.fill((228, 226, 216)); p.text(.0035, p.h / 2, name, .0092, INK, "b", "lm")
     tw = ATLAS.width(name, "b", .0092) + .007; lx = -.2155 + tw / 2
     if style == "net":                                    # 24 ports in two rows with lights over them, patch cables come from the panel above
@@ -317,9 +317,9 @@ def console(sc, b, y, F):
                 if r_ == 0 and 3 < c < 10: continue
                 sc.box((.0165, .007, .0155), "plastic_black", T(-.150 + c * .0185 + r_ * .002, .0155, -.105 - r_ * .0185), .0016, wear=0, **k)
         sc.box((.110, .007, .0155), "plastic_black", T(-.028, .0155, -.105), .0016, wear=0, **k); sc.rbox((.09, .06, .003), .004, "slot", T(.150, .0135, -.14) @ RX(-90), .001, **k)
-    sc.group = keep + "-screen"; m2 = m @ T(0, .030, -.375); b.frames[sc.group] = sc.M() @ m2; b.part("console_screen", m2, "lid", {"parent": "console", "open": 104.0, "screen": [.340, .2125], "at": [0, .118, -.0062]})
+    sc.group = keep + "-screen"; m2 = m @ T(0, .030, -.375); b.frames[sc.group] = sc.M() @ m2; b.part("console_screen", m2, "lid", {"parent": "console", "open": 104.0, "screen": [.340, .2349, .133], "at": [0, .030, -.375]})
     with sc.at(m2):       # closed: the lid lies forward over the keys, picture side down. Modelled closed.
-        sc.box((.410, .012, .262), "plastic_black", T(0, .006, .133), .004, **k); sc.box((.352, .001, .222), "slot", T(0, -.0002, .118 + .0), 0, **k)
+        sc.box((.410, .012, .262), "plastic_black", T(0, .006, .133), .004, **k); sc.box((.356, .001, .248), "slot", T(0, -.0002, .133), 0, **k)
     sc.group = keep
 
 
@@ -331,8 +331,8 @@ def radio(sc, b):
         for sx in (-1, 1): sc.tube(smooth([(sx * .222, ym - .075, F), (sx * .222, ym - .075, F + .040), (sx * .222, ym + .075, F + .040), (sx * .222, ym + .075, F)], 4), .0052, "metal_light", seg=10, **k); [sc.screw(T(sx * .2335, y0 + yy, Z), .0042, "steel", "cross") for yy in (.012, h - .012)]
         sc.plate(title, T(-.075, y0 + h - .024, Z), .0120, "black"); sc.plate("118 to 137 MHz", T(.125, y0 + h - .024, Z), .0080, "white")
         b.lamp("%s_power" % id, "gauge", (-.150, ym - .022, Z), "Output", {"min": 0, "max": 60, "unit": "W", "marks": 4, "size": .110, "damping": .5}, 'room.tx_power("%s")' % id, tell='room.tx_words("%s")' % id)
-        for i, p_ in enumerate(("DEL", "GND", "TWR", "APP")): b.lamp("%s_%s" % (id, p_.lower()), "pilot", (-.055 + i * .053, ym + .012, Z), {"DEL": "Delivery", "GND": "Ground", "TWR": "Tower", "APP": "Approach"}[p_], {"color": "green"}, 'room.tx_lamp("%s", "%s")' % (sel, p_), tell='room.tx_desk_words("%s", "%s")' % (sel, p_))
-        b.lamp("%s_fault" % id, "pilot", (.165, ym + .012, Z), "Fault", {"color": "red"}, '"red blink" if faults.has("radio_%s") and live("radio_%s") else "off"' % (sel, sel)); b.ctl("%s_reset" % id, "button", (.165, ym - .062, Z), "Reset", {"what": title.capitalize() + " reset", "color": "amber", "action": "start it again", "seed": 70 + u0}, "", 'room.reset_part("radio_%s")' % sel, lit='faults.has("radio_%s")' % sel)
+        for i, p_ in enumerate(("DEL", "GND", "TWR", "APP")): b.lamp("%s_%s" % (id, p_.lower()), "pilot", (-.0625 + i * .0600, ym + .012, Z), {"DEL": "Delivery", "GND": "Ground", "TWR": "Tower", "APP": "Approach"}[p_], {"color": "green"}, 'room.tx_lamp("%s", "%s")' % (sel, p_), tell='room.tx_desk_words("%s", "%s")' % (sel, p_))
+        b.lamp("%s_fault" % id, "pilot", (.1795, ym + .012, Z), "Fault", {"color": "red"}, '"red blink" if faults.has("radio_%s") and live("radio_%s") else "off"' % (sel, sel)); b.ctl("%s_reset" % id, "button", (.1795, ym - .062, Z), "Reset", {"what": title.capitalize() + " reset", "color": "amber", "action": "start it again", "seed": 70 + u0}, "", 'room.reset_part("radio_%s")' % sel, lit='faults.has("radio_%s")' % sel)
         for i in range(9): sc.box((.150, .0040, .002), "slot", T(.010, y0 + .020 + i * .0092, Z), 0, **k)
     tx("tx_main", "MAIN TRANSMITTER", 27, "main"); tx("tx_stby", "STANDBY TRANSMITTER", 20.4, "stby")
     # receivers: eight thin modules with a signal light each

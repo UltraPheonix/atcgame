@@ -41,6 +41,7 @@ var _obst: Array[Node3D] = []
 var _obst_t := 0.0
 var _cable: MeshInstance3D
 var _rain: Array[MeshInstance3D] = []
+var _plant_shape: CollisionShape3D
 var _wet := 0.0                              ## how wet the windows still are
 var _floor_v := PackedVector3Array()
 var _floor_c := PackedColorArray()
@@ -317,9 +318,17 @@ static func _night_from_hour(h: float) -> float:
 	return clampf(maxf(smoothstep(19.3, 21.4, h), 1.0 - smoothstep(4.6, 6.4, h)), 0.0, 1.0)
 
 # ------------------------------------------------------------------ moving parts
+## The equipment room behind the radar room belongs to systems/room/ and brings its own door (and the "console" panel). Without it the opening stays shut.
+func _shut_plant_door() -> void:
+	var shut := not is_instance_valid(panels.get("console"))
+	if _plant_shape == null:
+		var b := StaticBody3D.new(); b.name = "PlantDoor"; b.collision_layer = 1; b.collision_mask = 0; _plant_shape = CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(0.96, 2.12, 0.06); _plant_shape.shape = bx; _plant_shape.position = Vector3(4.45, Airport.RADAR_FLOOR_Y + 1.06, 2.87); b.add_child(_plant_shape); add_child(b)
+	_plant_shape.disabled = not shut
+	if parts.has("plantdoor"): parts.plantdoor.visible = shut
+
 func _process(delta: float) -> void:
 	_light_t -= delta
-	if _light_t <= 0.0: _light_t = 0.4; _update_light(); _tick_clock()
+	if _light_t <= 0.0: _light_t = 0.4; _update_light(); _tick_clock(); _shut_plant_door()
 	if _flash > 0.0:
 		_flash = maxf(0.0, _flash - delta * 2.6); mats.set_in("flash", _flash * (0.6 + 0.4 * sin(_flash * 40.0)) * 0.8)
 	_spin += delta

@@ -61,6 +61,7 @@ var _shot_t := 0.0
 var _page_name := ""
 var _setup := {}
 var _report := {}
+var inquiry: Node                 ## inquiry/inquiry.gd: the tape, the investigation, the clips for the report
 
 func _ready() -> void:
 	layer = 20; process_mode = Node.PROCESS_MODE_ALWAYS
@@ -68,8 +69,13 @@ func _ready() -> void:
 	scrim = Scrim.new(); scrim.set_anchors_preset(Control.PRESET_FULL_RECT); scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(scrim)
 	root = Control.new(); root.set_anchors_preset(Control.PRESET_FULL_RECT); root.theme = UiKit.theme(); root.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(root)
 	cam = Camera3D.new(); cam.near = 0.5; cam.far = 90000.0; add_child(cam)
+	inquiry = Game.main.mods.get("inquiry") if Game.main != null and "mods" in Game.main else null
+	if inquiry == null and ResourceLoader.exists("res://inquiry/inquiry.gd"):
+		inquiry = load("res://inquiry/inquiry.gd").new(); inquiry.name = "Inquiry"; add_child(inquiry)
+		if Game.main != null and "mods" in Game.main: Game.main.mods["inquiry"] = inquiry
 	Bus.game_state_changed.connect(_on_state)
-	Bus.shift_ended.connect(func(r): _report = r; show_page("report"))
+	Bus.shift_ended.connect(func(r): _report = r; if inquiry == null or not inquiry.holds_report(): show_page("report"))
+	if inquiry != null: inquiry.done.connect(func(_f): if Game.state == Game.State.REPORT: show_page("report"))
 	if Game.main and (Game.main.args.has("shift") or Game.main.args.has("shot") or Game.main.args.has("mock")) and not Game.main.args.has("menu"): hide_all(); return
 	_attract()
 	show_page(Game.main.args.get("menu", "title") if Game.main and Game.main.args.get("menu", "1") != "1" else "title")
@@ -85,7 +91,7 @@ func _on_state(s: int) -> void:
 	match s:
 		Game.State.MENU: _attract(); show_page("title")
 		Game.State.SHIFT: hide_all()
-		Game.State.PAUSED: show_page("pause")
+		Game.State.PAUSED: if inquiry == null or not inquiry.busy(): show_page("pause")
 
 func hide_all() -> void:
 	if page: page.queue_free(); page = null
@@ -264,21 +270,10 @@ func _page_pause() -> void:
 func _page_report() -> void:
 	var r := _report; var t: String = Game.config.get("title", "Free shift")
 	var pts := int(r.get("points", 0)); var best: Dictionary = Settings.get_v("game/best_scores").duplicate()
-	var record := not best.has(t) or pts > int(best[t])
-	if record and pts > 0: best[t] = pts; Settings.set_v("game/best_scores", best)
+	if not r.has("record"): r["first"] = not best.has(t); r["record"] = r.first or pts > int(best[t]) # the page can be shown twice
+	if r.record and pts > int(best.get(t, 0)): best[t] = pts; Settings.set_v("game/best_scores", best)
 	if Game.config.get("tutorial", "") != "": Settings.set_v("game/tutorial_done", true)
-	_heading("Shift report", "%s, ended %s" % [t, UiKit.clock()])
-	var g := _col(84, 150, 260, 0)
-	_lbl(g, str(r.get("grade", "-")), 150, {"A": UiKit.GOOD, "B": UiKit.GOOD, "C": UiKit.WARN, "D": UiKit.WARN}.get(str(r.get("grade", "-")).left(1), UiKit.ALERT), true)
-	_lbl(g, "%d points%s" % [pts, ", your best" if record and pts > 0 else ""], 18, UiKit.TEXT)
-	var v := _col(370, 160, 460, 0)
-	for row in r.get("rows", []):
-		var h := HBoxContainer.new(); v.add_child(h); h.custom_minimum_size.y = 33
-		var a := _lbl(h, str(row[0]), 17, UiKit.DIM); a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_lbl(h, str(row[1]), 17, {"good": UiKit.GOOD, "warn": UiKit.WARN, "bad": UiKit.ALERT}.get(str(row[2]) if row.size() > 2 else "", UiKit.TEXT), true)
-	var n := _col(890, 160, 430, 12); _lbl(n, "Moments", 15, UiKit.DIM)
-	for m in r.get("moments", []).slice(0, 8): _lbl(n, str(m), 16, UiKit.TEXT, false, 430)
-	if r.get("moments", []).is_empty(): _lbl(n, "Nothing out of the ordinary. That is the job.", 16, UiKit.TEXT, false, 430)
-	var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 10); page.add_child(b); b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); b.position += Vector2(84, -64)
-	var again := UiKit.Btn.new("Work it again", UiKit.Btn.PRIMARY, 18, Vector2(200, 52)); again.pressed.connect(func(): var c := Game.config.duplicate(true); c.seed = 0 if c.get("tutorial", "") == "" else c.seed; Game.start_shift(c)); b.add_child(again)
-	var mm := UiKit.Btn.new("Main menu", UiKit.Btn.NORMAL, 18, Vector2(160, 52)); mm.pressed.connect(func(): Game.to_menu()); b.add_child(mm)
+	scrim.visible = false; fade.visible = false # the page brings its own light
+	var d = load("res://ui/debrief.gd").new().setup(r, inquiry, {"title": t, "record": r.record, "first": r.first}); page.add_child(d)
+	d.again.connect(func(): var c := Game.config.duplicate(true); c.seed = 0 if c.get("tutorial", "") == "" else c.seed; Game.start_shift(c))
+	d.menu.connect(func(): Game.to_menu())

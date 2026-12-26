@@ -244,12 +244,11 @@ func _push(a: Aircraft, field: Array) -> Dictionary:
 	return {}
 
 func _push_free(r: Array, claims: Dictionary, a: Aircraft, x: float, way: float) -> bool:
-	var run := 0.0
-	for i in r.size() - 1: # head-on with somebody's route before both have cleared it
-		var c = claims.edges.get(r[i + 1] + ">" + r[i])
-		if c != null and c[1] < 1500.0 + run * 0.5: return false
-		run += Airport.edges[r[i] + ">" + r[i + 1]].len
-		if run > 1300.0: break
+	var lane := [] # only the apron lane counts: further on there is a choice of taxiways
+	for id in r:
+		lane.append(id)
+		if not id.begins_with("K_"): break
+	if not _headon(lane, claims, 135.0).is_empty(): return false
 	for id in claims.nodes: # anybody who comes through, or stops, right behind the stand while it is being pushed
 		var nd: Dictionary = Airport.nodes[id]
 		if absf(nd.p.z + 70.0) > 4.0 or absf(nd.p.x - x) > a.perf().len * 0.6 + 42.0: continue
@@ -265,25 +264,26 @@ func _expected(o: Aircraft) -> Array:
 	if face == "": return []
 	return Airport.route("K_S" + o.stand, Airport.entries(dep_runway())[0].node, {"heading": 90.0 if face == "E" else 270.0})
 
-## What the others are going to use: edges "a>b" -> [aircraft, metres until it gets there], nodes the same way, nodes somebody blocks by
+## What the others are going to use: edges "a>b" -> [aircraft, metres until it gets there, seconds it may be late], nodes the same way, nodes somebody blocks by
 ## standing there, and the pushes under way [[x, aircraft]].
 func _claims(me: Aircraft, field: Array) -> Dictionary:
 	var edges := {}; var blocked := {}; var nodes := {}; var pushing := []
 	for o in field:
 		if o == me: continue
-		var r := _remaining(o); var run := 0.0; var p: Vector3 = o.pos
+		var r := _remaining(o); var run := 0.0; var p: Vector3 = o.pos; var late := 0.0 if o.gs > 2.0 else 45.0
 		if o.phase == P.PUSHBACK or r.is_empty() and o.request == &"TAXI":
 			r = _expected(o); run = 420.0 if o.phase == P.PUSHBACK else 60.0     # it still has to start up and ask
+			late = 125.0 if o.phase == P.PUSHBACK else 50.0
 			if o.phase == P.PUSHBACK: pushing.append([Airport.stands[o.stand].x if Airport.stands.has(o.stand) else o.pos.x, o])
 			if not r.is_empty(): p = Airport.nodes[r[0]].p
 		if r.size() > 0: # the edge it is on right now
 			var nn := Airport.nearest_node(o.pos)
-			if nn != r[0] and Airport.edges.has(nn + ">" + r[0]): edges[nn + ">" + r[0]] = [o, 0.0]
+			if nn != r[0] and Airport.edges.has(nn + ">" + r[0]): edges[nn + ">" + r[0]] = [o, 0.0, late]
 		for i in r.size():
 			var q: Vector3 = Airport.nodes[r[i]].p; run += Units.dist_h(p, q); p = q
 			if not nodes.has(r[i]) or nodes[r[i]][1] > run: nodes[r[i]] = [o, run]
-			if i + 1 < r.size(): edges[r[i] + ">" + r[i + 1]] = [o, run]
-		if o.phase == P.PUSHBACK or (r.size() <= 1 and o.gs < 2.0 and o.phase in [P.TAXI_OUT, P.TAXI_IN, P.VACATING] and o.request in [&"TAXI", &"TAXI_IN"]):
+			if i + 1 < r.size(): edges[r[i] + ">" + r[i + 1]] = [o, run, late]
+		if o.request == &"STUCK" or o.phase == P.PUSHBACK or (r.size() <= 1 and o.gs < 2.0 and o.phase in [P.TAXI_OUT, P.TAXI_IN, P.VACATING] and o.request in [&"TAXI", &"TAXI_IN"]):
 			var keep: float = o.perf().len * 0.5 + 32.0
 			for id in Airport.nodes:
 				var nd: Dictionary = Airport.nodes[id]
@@ -292,10 +292,21 @@ func _claims(me: Aircraft, field: Array) -> Dictionary:
 		if o != me and o.phase == P.PARKED and not o.is_arrival and o.controller == &"GND" and _busy.get(o.id, -1.0) > sim.time and Airport.stands.has(o.stand): pushing.append([Airport.stands[o.stand].x, o])
 	return {"edges": edges, "blocked": blocked, "nodes": nodes, "pushing": pushing}
 
-func _headon(r: Array, claims: Dictionary) -> Array: # nodes of the first edge that somebody uses the other way
+## Nodes of the first edge of a route on which it would meet somebody coming the other way; [] when one of the two is out of the
+## shared stretch well before the other gets there. start_s: seconds until this aircraft begins to roll.
+func _headon(r: Array, claims: Dictionary, start_s := 10.0) -> Array:
+	var run := 0.0; var first := {}
 	for i in r.size() - 1:
-		if claims.edges.has(r[i + 1] + ">" + r[i]): return [r[i], r[i + 1]]
+		var l: float = Airport.edges[r[i] + ">" + r[i + 1]].len
+		var c = claims.edges.get(r[i + 1] + ">" + r[i])
+		if c != null:
+			var who := ""
+			if start_s + (run + l + 70.0) / 6.0 + 12.0 < c[1] / 8.5: who = "me"
+			elif c[2] + (c[1] + l + 70.0) / 6.0 < start_s + run / 8.5: who = "him"
+			if who == "" or first.get(c[0].id, who) != who: return [r[i], r[i + 1]]
+			first[c[0].id] = who
 		if i > 0 and claims.blocked.has(r[i]): return [r[i]]
+		run += l
 	return []
 
 func _route_cost(r: Array) -> float:

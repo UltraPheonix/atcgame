@@ -125,7 +125,7 @@ class Pen:
     def text(s, x, y, t, size, c=(28, 30, 34), font="r", anchor="la"): s.d.text((x * s.k, y * s.k), t, font=ATLAS.font(font, size * s.k), fill=c, anchor=anchor)
     def hand(s, x, y, t, size, c=(30, 50, 120), w=.0006, seed=1):
         import make_tower_tex as mt
-        need = 2 * x + len(t) * size * .72; size *= min(1.0, s.w / need); k = s.k / mt.SS; handwrite(s.d, x * k, y * k, t, size * k, c, max(.6, w * k), random.Random(seed))
+        need = 2 * x + len(t) * size * .90; size *= min(1.0, s.w / need); k = s.k / mt.SS; handwrite(s.d, x * k, y * k, t, size * k, c, max(.6, w * k), random.Random(seed))
 
 
 class Atlas:
@@ -246,6 +246,7 @@ def finish(sc, obs, frames, res, only=None):
         a = np.array(g.get("a", []), np.float32); col[:len(a), 3] = a; o = out.setdefault((grp, kind), {"v": [], "f": [], "n": [], "uv": [], "u2": [], "c": [], "k": 0})
         o["v"].append(v @ C.T); o["f"] += [[i + o["k"] for i in f] for f in g["f"]]; o["k"] += len(v); o["n"].append(nn @ C.T); o["uv"].append(uv); o["u2"].append(u2); o["c"].append(col)
     for ob in list(bpy.data.objects): bpy.data.objects.remove(ob)
+    for me in list(bpy.data.meshes): bpy.data.meshes.remove(me)
     for (grp, kind), o in out.items():
         me = bpy.data.meshes.new("%s__%s" % (grp, kind)); me.from_pydata(np.concatenate(o["v"]).tolist(), [], o["f"]); me.uv_layers.new(name="UVMap").data.foreach_set("uv", np.concatenate(o["uv"]).ravel()); me.uv_layers.new(name="Row").data.foreach_set("uv", np.concatenate(o["u2"]).ravel())
         me.shade_smooth(); me.normals_split_custom_set(np.concatenate(o["n"]).tolist()); at = me.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); at.data.foreach_set("color", np.concatenate(o["c"]).ravel()); me.color_attributes.active_color_index = 0; me.color_attributes.render_color_index = 0

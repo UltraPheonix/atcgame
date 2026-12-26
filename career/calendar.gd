@@ -125,7 +125,10 @@ func can_happen(id: String, day: int) -> bool:
 	if co.s.stage < t.stage or not t.months.is_empty() and not t.months.has(month(day)): return false
 	if day - int(co.s.last_seen.get(id, -99)) < (14 if id in ["rush", "strike", "inspection"] else 7): return false
 	match id:
-		"strike": return co.s.staff.size() >= 3 and co.s.staff.map(func(p): return p.morale).reduce(func(a, b): return a + b, 0.0) / co.s.staff.size() < 62.0
+		"strike": # only when the staff have a reason: low spirits, or two raises refused
+			var mood := 0.0; var refused := 0; var n: int = co.s.staff.size()
+			for p in co.s.staff: mood += p.morale; refused += p.refused
+			return n >= 3 and (mood / n < 62.0 or refused >= 2)
 		"wind_shift": return co.growth.has("runway_long")       # until then there is only one direction
 		"rush": return co.s.stats.shifts >= 5
 	return true
@@ -184,7 +187,7 @@ func prepare(day: int, option: String) -> Dictionary:
 	c.prepared.append(option)
 	if option == "patch": c.fixed = true
 	if option == "raise":
-		for p in co.s.staff: p.raise *= 1.05; p.morale = minf(p.morale + 14.0, 100.0)
+		for p in co.s.staff: p.raise *= 1.05; p.refused = 0; p.morale = minf(p.morale + 14.0, 100.0)
 	co.count("prepare"); co.touch("challenges")
 	return {"ok": true, "text": "Arranged. %s" % o[0].text}
 

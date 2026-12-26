@@ -1,0 +1,42 @@
+class_name LinkPrompt
+extends CanvasLayer
+## One small card over the view when somebody at the airport waits for an answer: + for yes, - for not now. Stays away while a screen shows
+## the questions itself (AirportSystems.prompt_here = false).
+
+const W := 452.0
+var sys: AirportSystems
+var card: Card
+var _q := {}
+var _in := 0.0
+
+func _ready() -> void:
+	layer = 6; card = Card.new(); card.p = self; card.set_anchors_preset(Control.PRESET_FULL_RECT); card.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(card)
+
+func _process(d: float) -> void:
+	var on := Game.state == Game.State.SHIFT and sys.prompt_here and not sys.questions.is_empty(); visible = on
+	if not on: _q = {}; _in = 0.0; return
+	if _q.get("id", 0) != sys.questions[0].id: _q = sys.questions[0]; _in = 0.0; Audio.play_ui("click")
+	_in = minf(1.0, _in + d * 5.0); card.queue_redraw()
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if not visible or _q.is_empty() or not e.pressed or e.echo: return
+	if e.physical_keycode in [KEY_EQUAL, KEY_KP_ADD]: sys.answer(_q.id, true)
+	elif e.physical_keycode in [KEY_MINUS, KEY_KP_SUBTRACT]: sys.answer(_q.id, false)
+	else: return
+	Audio.play_ui("click"); get_viewport().set_input_as_handled()
+
+class Card extends Control:
+	var p: LinkPrompt
+	func _draw() -> void:
+		var q: Dictionary = p._q; if q.is_empty(): return
+		var a := smoothstep(0.0, 1.0, p._in); var body := UiKit.wrap(q.text, W - 44.0, 18); var h := 92.0 + body.size() * 23.0
+		var r := Rect2(size.x - W - 18.0 + (1.0 - a) * 24.0, size.y * 0.5 - h * 0.5, W, h); var c: Color = UiKit.ALERT if q.urgent else UiKit.WARN
+		UiKit.box(self, r, Color(UiKit.BG, 0.88 * a), 6, Color(UiKit.LINE2, a), 1); draw_rect(Rect2(r.position + Vector2(0, 6), Vector2(4, h - 12)), Color(c, a))
+		var y := r.position.y + 31.0
+		for s in body: UiKit.text(self, Vector2(r.position.x + 22, y), s, 18, Color(UiKit.TEXT, a), true); y += 23.0
+		UiKit.text(self, Vector2(r.position.x + 22, y), q.note, 15, Color(UiKit.DIM, a))
+		var x := r.position.x + 22.0; y = r.end.y - 40.0
+		for b in [["+", q.yes, UiKit.GOOD], ["-", q.no, UiKit.DIM]]:
+			UiKit.box(self, Rect2(x, y, 26, 26), Color(UiKit.RAISED2, a), 4, Color(UiKit.LINE2, a), 1); UiKit.label(self, Rect2(x, y, 26, 26), b[0], 17, Color(b[2], a), UiKit.CENTER, true)
+			UiKit.label(self, Rect2(x + 34, y, 160, 26), b[1], 16, Color(UiKit.TEXT, a)); x += 52.0 + UiKit.width(b[1], 16) + 18.0
+	const W := 452.0

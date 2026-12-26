@@ -66,12 +66,44 @@ func run() -> Array:
 	var cp := Hw.make("call_point"); stage.add_child(cp); ok.call(cp.prompt == "Fire alarm point. Break the glass to sound the fire alarm", cp.prompt); cp.use(null); ok.call(cp.prompt == "Fire alarm point is SET OFF. Fit a new glass", cp.prompt)
 	var sy := Hw.make("toggle", {"label": "Beacon", "say": {true: "The beacon turns. Stop it", false: "The beacon is dark. Start it"}}); ok.call(sy.prompt == "The beacon is dark. Start it", sy.prompt); sy.free()
 
+	# ---- what every kind says in every state
+	for q in [["breaker", {}, {"on": "Pump breaker is ON. Switch it off", "off": "Pump breaker is OFF. Switch it on", "tripped": "Pump breaker has TRIPPED. Push it to off first"}],
+		["breaker_big", {}, {"on": "Pump breaker is ON. Switch it off", "off": "Pump breaker is OFF. Switch it on", "tripped": "Pump breaker has TRIPPED. Push it to off first"}],
+		["toggle", {}, {false: "Pump is OFF. Switch it on", true: "Pump is ON. Switch it off"}], ["rocker", {}, {false: "Pump is OFF. Switch it on", true: "Pump is ON. Switch it off"}],
+		["toggle", {"positions": ["Off", "Auto", "On"]}, {"Off": "Pump is at Off. Switch to Auto", "Auto": "Pump is at Auto. Switch to On", "On": "Pump is at On. Switch to Off"}],
+		["toggle_guard", {}, {false: "Pump is OFF. Lift the cover first", true: "Pump is ON. Lift the cover first"}], ["button", {}, {}],
+		["button_latch", {}, {false: "Pump is OFF. Press to switch it on", true: "Pump is ON. Press to switch it off"}],
+		["mushroom", {}, {false: "Pump. Push to stop at once", true: "Pump is PUSHED IN. Twist it to release"}], ["call_point", {}, {false: "Pump. Break the glass to sound the fire alarm", true: "Pump is SET OFF. Fit a new glass"}],
+		["rotary", {"positions": ["Off", "Slow", "Fast"], "values": [0, 1, 2]}, {0: "Pump is at Off. Turn to Slow", 1: "Pump is at Slow. Turn to Fast", 2: "Pump is at Fast. Turn to Off"}],
+		["key", {"positions": ["Off", "Auto", "Run"], "values": ["OFF", "AUTO", "RUN"]}, {"OFF": "Pump is at Off. Turn the key to Auto", "AUTO": "Pump is at Auto. Turn the key to Run", "RUN": "Pump is at Run. Turn the key to Off"}],
+		["lever", {"positions": ["Shut", "Half", "Open"]}, {"Shut": "Pump is at Shut. Move it to Half", "Half": "Pump is at Half. Move it to Open", "Open": "Pump is at Open. Move it to Shut"}],
+		["knob", {"min": 0, "max": 10, "step": 1}, {3.0: "Pump is at 3. Scroll to turn it", 10.0: "Pump is at 10. Scroll to turn it"}]]:
+		var o: Dictionary = q[1].duplicate(); o.label = "Pump"; var h := Hw.make(q[0], o); stage.add_child(h)
+		for v in q[2]:
+			for quick in [false, true]: h.set_value(v, quick)
+			finish.call(h); ok.call(h.prompt == q[2][v], "%s at %s says: %s" % [q[0], v, h.prompt]); ok.call(Hw.same(h.value, v), "%s does not take %s" % [q[0], v])
+			var drawn: int = h.find_children("*", "MeshInstance3D", true, false).size(); ok.call(drawn <= 2, "%s needs %d draw calls" % [q[0], drawn])
+
+	# ---- plates, notes, one mesh for all lettering; the caps know where their middle is (the bulb sits there)
+	var panel := Node3D.new(); stage.add_child(panel); var sg := HwKit.sign("Authorised persons only", {"wrap": 0.1}); panel.add_child(sg); panel.add_child(HwKit.note("Oil changed 3 May"))
+	for i in 3: var h := Hw.make("toggle", {"label": "Lamp %d" % i}); h.position.x = i * 0.1; panel.add_child(h)
+	var one := HwKit.merge_prints(panel); ok.call(one != null and sg.get_meta("size").x > 0.05, "sign or merged lettering is missing"); var shown := 0
+	for m in panel.find_children("*", "MeshInstance3D", true, false): if m.visible and m.material_override == HwKit.printing(): shown += 1
+	ok.call(shown == 1, "lettering still needs %d draw calls" % shown)
+	var cap := Hw.make("button", {"label": "A"}); stage.add_child(cap); var cm: Mesh = cap.look.body.mesh; var cols: PackedColorArray = cm.surface_get_arrays(0)[Mesh.ARRAY_COLOR]; var u2: PackedVector2Array = cm.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]; var lo := 1.0; var hi := 0.0
+	for i in cols.size(): if int(u2[i].x * 32.0) == 9: lo = minf(lo, cols[i].a); hi = maxf(hi, cols[i].a)
+	ok.call(lo < 0.02 and hi > 0.98, "the cap lost its middle: %.2f to %.2f" % [lo, hi])
+
 	# ---- lamps
 	for k in HwLamp.KINDS:
 		var l := HwLamp.make(k, {"label": "Mains", "tell": func(): return "Mains power is here"}); stage.add_child(l)
 		for v in ([0.0, 0.4, 1.0, 7.0, -3.0] if k in ["gauge", "bar", "seven"] else [true, false, 0.5, "red", "amber blink", "green busy", "off"]): l.set_value(v); for i in 5: l._process(0.05)
 		ok.call(l.describe() == "Mains power is here" and l.size.x > 0.0, "%s: %s" % [k, l.describe()])
-	HwLamp.test_all = true; HwLamp.test_all = false
+	var dark := HwLamp.make("pilot", {"label": "Fault", "color": "red"}); stage.add_child(dark); dark.bind(func(): return false); ok.call(dark.describe() == "Fault is off", dark.describe()); HwLamp.test_all = true; t = 0.0
+	while dark._now < 1.0 and t < 1.0: await tree.process_frame; t += tree.root.get_process_delta_time()
+	ok.call(dark._now >= 1.0, "the lamp test does not reach a dark lamp"); HwLamp.test_all = false; t = 0.0
+	while dark._now > 0.0 and t < 1.0: await tree.process_frame; t += tree.root.get_process_delta_time()
+	ok.call(dark._now <= 0.0 and dark.describe() == "Fault is off", "the lamp test does not end")
 	var g := HwLamp.make("gauge", {"min": 0.0, "max": 500.0, "label": "Volts"}); stage.add_child(g); g.set_value(400.0); var top := 0.0
 	for i in 200: g._process(0.02); top = maxf(top, g._now)
 	ok.call(absf(g._now - 0.8) < 0.004 and top < 0.95, "needle settles at %.3f after %.3f" % [g._now, top])

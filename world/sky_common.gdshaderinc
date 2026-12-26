@@ -98,7 +98,7 @@ float local_cover(vec2 xz) {
 	return mix(cu, st, stratus);
 }
 
-float cloud_d(vec3 p, float h, float lc, bool fine) {
+float cloud_d(vec3 p, float h, float lc, float fine) {
 	float topk = mix(0.30 + 0.70 * lc, 1.0, stratus);          // bigger cells grow taller
 	float hh = h / topk;
 	float prof = smoothstep(0.0, mix(0.10, 0.05, stratus), h) * smoothstep(1.0, mix(0.45, 0.75, stratus), hh);
@@ -106,10 +106,10 @@ float cloud_d(vec3 p, float h, float lc, bool fine) {
 	vec3 n = textureLod(cloud_vol, q / 3400.0, 0.0).rgb;
 	float base = mix(n.r, n.r * 0.55 + 0.45, stratus * 0.6);
 	float d = remap01(base * prof, 1.0 - lc * 0.92, 1.0);
-	if (fine && d > 0.0) {
+	if (fine > 0.01 && d > 0.0) {
 		float e = textureLod(cloud_vol, q / 820.0 + vec3(0.0, cloud_time * 0.004, 0.0), 0.0).g;
 		e = mix(e, 1.0 - e, clamp(h * 3.0, 0.0, 1.0));
-		d = remap01(d, e * mix(0.42, 0.22, stratus) * (1.0 - d * 0.6), 1.0);
+		d = remap01(d, e * mix(0.42, 0.22, stratus) * (1.0 - d * 0.6) * fine, 1.0);
 	}
 	return d;
 }
@@ -124,26 +124,26 @@ vec4 clouds(vec3 rd, float dither, int n, int nl) {
 	float mu = dot(rd, cloud_dir);
 	float ph = min(mix(hg(mu, 0.70), hg(mu, -0.20), 0.45) * 12.566, 2.6);
 	float ph_edge = min(hg(mu, 0.88) * 1.6, 5.0);                // silver lining
-	float dt = (t1 - t0) / float(n); float t = t0 + dt * dither * 0.5;
+	float dt = (t1 - t0) / float(n); float t = t0 + dt * dither * 0.35;
 	vec3 C = vec3(0.0); float T = 1.0; float thick = cloud_top - cloud_base; float depth = 0.0; float dw = 0.0;
 	float sig = 0.030 * cloud_density; int fine = 0;
 	for (int i = 0; i < n * 2; i++) {
 		if (t > t1) break;
 		vec3 p = rd * t; float alt = p.y + dot(p.xz, p.xz) / (2.0 * RE); float h = (alt - cloud_base) / thick; float lc = 0.0;
 		if (h >= 0.0 && h <= 1.0) lc = local_cover(p.xz);
-		bool hit = lc > 0.02 && cloud_d(vec3(p.x, alt, p.z), h, lc, false) > 0.0;
+		bool hit = lc > 0.02 && cloud_d(vec3(p.x, alt, p.z), h, lc, 0.0) > 0.0;
 		// stride through clear air, then step back and go in small steps once inside
 		if (fine == 0) { if (hit) { fine = 4; t -= dt * 0.75; } t += dt; if (fine > 0) t -= dt * (1.0 - 0.25 * dither); continue; }
 		float st = dt * 0.27;
 		if (!hit) { fine--; t += st; continue; }
 		fine = 4;
-		float d = cloud_d(vec3(p.x, alt, p.z), h, lc, true); d *= smoothstep(0.0, 0.42, d);   // feathered rims
+		float d = cloud_d(vec3(p.x, alt, p.z), h, lc, 1.0 - 0.85 * smoothstep(9000.0, 26000.0, t)); d *= smoothstep(0.0, 0.42, d);   // feathered rims
 		if (d > 0.004) {
 			float od = 0.0; float ls = 60.0; vec3 lp = vec3(p.x, alt, p.z);
 			for (int j = 0; j < nl; j++) {
 				lp += cloud_dir * ls; float lh = (lp.y - cloud_base) / thick;
 				if (lh > 1.0) break;
-				od += cloud_d(lp, max(lh, 0.0), local_cover(lp.xz), false) * ls; ls *= 1.9;
+				od += cloud_d(lp, max(lh, 0.0), local_cover(lp.xz), 0.0) * ls; ls *= 1.9;
 			}
 			od *= sig;
 			float beer = max(exp(-od), exp(-od * 0.22) * 0.34);     // cheap multiple scattering

@@ -7,6 +7,7 @@ global uniform float g_night;
 global uniform float g_wetness;
 uniform float window_light = 1.0;   // evening .. small hours
 uniform float snow_cover = 0.0;
+uniform vec3 fill = vec3(0.0);          // light thrown back by the ground and the houses opposite: keeps shaded fronts from going black
 varying vec3 lp; varying flat vec4 cu; varying flat vec3 wall; varying flat vec3 ln; varying flat vec3 sz;
 
 float h21(vec2 p, float s) { uvec2 q = uvec2(uint(int(p.x) + 4096), uint(int(p.y) + 4096)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y ^ uint(int(s * 65535.0) * 7919)) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; n ^= n >> 13u; return float(n & 0xffffffu) / 16777215.0; }
@@ -17,8 +18,8 @@ void vertex() {
 }
 
 void fragment() {
-	float seed = cu.x; int type = int(cu.y + 0.5); vec3 col = pow(wall, vec3(2.2)); float rough = 0.85; float spec = 0.35; vec3 em = vec3(0.0);
-	bool roof = ln.y > 0.3; float H = sz.y * (1.0 - cu.z); float px = max(length(dFdx(lp)), length(dFdy(lp)));
+	float seed = cu.x; int type = int(cu.y + 0.5); vec3 col = pow(wall, vec3(2.2)); float rough = 0.85; float spec = 0.35; float metal = 0.0; vec3 em = vec3(0.0);
+	bool roof = ln.y > 0.3; float glassy = 0.0; float H = sz.y * (1.0 - cu.z); float px = max(length(dFdx(lp)), length(dFdy(lp)));
 	if (roof) {
 		if (type == 0) { float r = fract(seed * 7.3); col = r < 0.4 ? vec3(0.145, 0.045, 0.028) : (r < 0.7 ? vec3(0.060, 0.057, 0.058) : vec3(0.105, 0.060, 0.042)); col *= 0.85 + 0.3 * h21(floor(lp.xz * vec2(3.0, 1.0)), seed) * step(px, 0.3); }
 		else if (type == 4) col = mix(vec3(0.30, 0.31, 0.32), col, 0.4) * (0.9 + 0.1 * step(0.5, fract(lp.x / 6.0)));
@@ -31,13 +32,21 @@ void fragment() {
 			vec2 g = vec2(u, v) / cell; vec2 id = floor(g); vec2 f = fract(g) - vec2(0.5, 0.54); vec2 aa = max(fwidth(g), vec2(1e-4));
 			vec2 e = clamp((wsz * 0.5 - abs(f)) / aa + 0.5, vec2(0.0), vec2(1.0)); float win = mix(e.x * e.y, wsz.x * wsz.y, clamp(max(aa.x, aa.y) * 1.6 - 0.6, 0.0, 1.0)); win *= step(0.0, v) * step(v, H - 0.6);
 			if (type == 0) win *= step(v, 5.6);
-			vec3 glass = type == 3 ? vec3(0.028, 0.040, 0.050) : vec3(0.022, 0.026, 0.030); col *= 0.92 + 0.10 * h21(vec2(id.y, face), seed); col = mix(col, glass, win); rough = mix(rough, 0.12, win); spec = mix(spec, type == 3 ? 0.95 : 0.6, win);
+			vec3 glass = type == 3 ? vec3(0.028, 0.040, 0.050) : vec3(0.022, 0.026, 0.030); col *= 0.92 + 0.10 * h21(vec2(id.y, face), seed); glassy = win; vec3 mirror = mix(vec3(0.30, 0.36, 0.40), vec3(0.46, 0.50, 0.50), fract(seed * 9.1)); if (type == 2 || type == 3) glass = mix(glass, mirror, 0.65); col = mix(col, glass, win); rough = mix(rough, 0.12, win); spec = mix(spec, type == 3 ? 0.95 : 0.6, win);
 			if (g_night > 0.01) {
 				// groups of windows keep one state as they shrink below a pixel, so the city glitters without crawling
 				float lod = max(0.0, ceil(log2(max(px / cell.y * 1.1, 1e-3)))); vec2 gid = floor(id / exp2(lod)); float on = step(h21(gid + face * 131.0, seed + 0.01 * lod), cu.w * window_light * (type == 2 || type == 3 ? 0.55 : 0.75)); float tone = h21(gid + 17.0 + face * 57.0, seed);
 				vec3 lc = tone < 0.62 ? vec3(1.0, 0.63, 0.30) : (tone < 0.9 ? vec3(1.0, 0.82, 0.58) : vec3(0.72, 0.86, 1.0)); em = lc * on * win * g_night * (0.35 + 0.9 * h21(gid + 71.0, seed)) * mix(1.0, 1.5, clamp(lod, 0.0, 1.0));
 			}
 		}
+		if (type == 4) { // distribution sheds: a painted band under the eaves, dock doors with rubber shelters, a plinth
+			float c = u / 7.0; float ci = floor(c); float cf = abs(fract(c) - 0.5) * 7.0; float has = step(0.30, h21(vec2(ci, face), seed)) * step(18.0, abs(ln.x) > 0.5 ? sz.z : sz.x); float ap = max(fwidth(u), fwidth(v)) + 1e-3;
+			vec3 brand = fract(seed * 5.7) < 0.3 ? vec3(0.035, 0.10, 0.24) : (fract(seed * 5.7) < 0.55 ? vec3(0.30, 0.045, 0.03) : (fract(seed * 5.7) < 0.75 ? vec3(0.03, 0.16, 0.09) : vec3(0.10, 0.105, 0.11)));
+			col = mix(col, brand, clamp((v - (H - 2.0)) / ap, 0.0, 1.0) * 0.9); col = mix(col, vec3(0.16), clamp((0.9 - v) / ap, 0.0, 1.0));
+			float fr = clamp((1.9 - cf) / ap + 0.5, 0.0, 1.0) * clamp((4.3 - v) / ap + 0.5, 0.0, 1.0) * has; float dr = clamp((1.4 - cf) / ap + 0.5, 0.0, 1.0) * clamp((3.7 - v) / ap + 0.5, 0.0, 1.0) * has;
+			col = mix(col, vec3(0.03), fr); col = mix(col, h21(vec2(ci, face + 9.0), seed) > 0.8 ? vec3(0.025) : vec3(0.42, 0.43, 0.43), dr);
+		}
+		if (type == 2 || type == 3) metal = (type == 3 ? 0.62 : 0.42) * glassy;
 		if (type == 4 || type == 5) col *= 0.93 + 0.07 * step(0.5, fract(u / 1.1)) * step(px, 0.4);
 		col *= 0.70 + 0.30 * smoothstep(0.0, 9.0, v);
 		if (type == 1 || type == 2) col *= 1.0 + 0.12 * g_night;
@@ -45,7 +54,7 @@ void fragment() {
 	}
 	if (roof) col = mix(col, vec3(0.80, 0.84, 0.90), snow_cover * 0.9);
 	float wet = g_wetness; col *= 1.0 - 0.22 * wet; if (roof) rough = mix(rough, 0.35, wet);
-	ALBEDO = col; ROUGHNESS = rough; SPECULAR = spec; EMISSION = em;
+	ALBEDO = col; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = em + col * (1.0 - metal) * fill * (roof ? 0.0 : 1.0);
 }
 
 void light() {

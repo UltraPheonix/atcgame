@@ -8,6 +8,7 @@ const TURNAROUND := {1: [18.0, 30.0], 2: [20.0, 30.0], 3: [26.0, 40.0], 4: [42.0
 const CALL_AHEAD := 480.0       ## clearance is requested this long before the scheduled push
 const MIN_SLOT := 104.0         ## s between landings at full demand
 const MAX_BACKLOG := 100.0      ## s of delay in the approach sequence above which new arrivals are held outside
+const SHAPE := "res://fun/shift_shape.gd"
 const ENTRY_NM := 7.0           ## in-trail spacing at an entry fix
 
 var sim
@@ -21,6 +22,8 @@ var turnarounds: Array = []     ## [{ac, swap, sched}] parked arrivals
 var _next_slot := 0.0
 var _last_dep_slot := 0.0
 var _bank_phase := 0.0
+var _shape: GDScript = null     ## fun/shift_shape.gd when cfg.shaped: calm start, rush, breather, final push
+var _length := 1800.0
 var _chk := 0.0
 var _entry_last := {}           ## fix -> time of the last spawn there
 var _last_ga := -1200.0
@@ -33,6 +36,12 @@ func setup(s) -> void:
 	plans = _find_plans()
 	rate = lerpf(12.0, 60.0, clampf(float(cfg.get("traffic", 0.5)), 0.0, 1.0))
 	_bank_phase = rng.randf() * TAU
+	_shape = null; _length = maxf(float(cfg.get("minutes", 30.0)) * 60.0, 300.0)
+	if cfg.get("shaped", false) and ResourceLoader.exists(SHAPE): # as many movements as the player's desks can use, spread like a story
+		_shape = load(SHAPE)
+		var desks: Array = cfg.get("desks", [])
+		if desks.is_empty(): desks = Airport.POSITIONS.filter(func(p): return Game.staffing.get(p, "AI") == "PLAYER")
+		rate = _shape.movements(desks, String(cfg.get("help", "controller")), float(cfg.get("limit", 72.0)))
 	pending.clear(); turnarounds.clear(); _entry_last.clear()
 	paused = false; flow_stop = false; _chk = 0.0; _spawned = 0; _last_ga = -1200.0
 	if String(cfg.get("tutorial", "")) != "" or cfg.get("empty", false): paused = true; return
@@ -59,9 +68,14 @@ func headwind(rwy: String) -> float:
 func transit(fix: String, type: String, rwy: String) -> float:
 	return ApproachGeometry.plan_time(type, ApproachGeometry.length(ApproachGeometry.nominal(fix, rwy)), headwind(rwy))
 
-## Mean seconds between landings at time t: demand comes in banks about 45 minutes apart.
+## How busy moment t is, 1 = average: banks about 45 minutes apart, or the beats of a shaped shift.
+func demand(t: float) -> float:
+	if _shape != null: return _shape.intensity(t / _length)
+	return 1.0 + 0.38 * sin(t / 2700.0 * TAU + _bank_phase)
+
+## Mean seconds between landings at time t.
 func _interval(t: float) -> float:
-	var bank := 1.0 + 0.38 * sin(t / 2700.0 * TAU + _bank_phase)
+	var bank := demand(t)
 	return maxf(MIN_SLOT, 3600.0 / (rate * 0.5 * bank) * rng.randf_range(0.72, 1.28))
 
 func taken_stands(except: Aircraft = null) -> Array:
@@ -120,7 +134,7 @@ func add_departure(opts: Dictionary, sched: float, stand := "") -> Aircraft:
 
 ## Next free push time at or after t, so that the scheduled pushes never bunch up more than the field can take.
 func _dep_slot(t: float) -> float:
-	var gap := maxf(75.0, 3600.0 / (rate * 0.5) * 0.55)
+	var gap := maxf(75.0, 3600.0 / (rate * 0.5) * (0.55 if _shape == null else 0.7 / demand(t)))
 	var times := []
 	for a in sim.aircraft:
 		if not a.is_arrival and a.phase == P.PARKED: times.append(a.sched_time)
@@ -142,7 +156,7 @@ func _populate() -> void:
 		if ac == null: continue
 		ac.sched_time = t
 		ac.tags.call_at = maxf(rng.randf_range(4.0, 14.0) + i * 22.0, t - CALL_AHEAD * rng.randf_range(0.8, 1.2))
-		t += maxf(80.0, 3600.0 / n_dep * rng.randf_range(0.6, 1.25))
+		t += maxf(80.0, 3600.0 / n_dep * rng.randf_range(0.6, 1.25) / (demand(t) if _shape != null else 1.0))
 	# ---- some are already on their way (their state is reached through the same commands as in play)
 	var early: Array = sim.aircraft.filter(func(a): return a.phase == P.PARKED and Airport.stands[a.stand].kind in ["gate", "remote"])
 	var moving := clampi(int(round(n_dep / 8.0)), 1, 4)
@@ -351,6 +365,26 @@ func reassign_stand(ac: Aircraft) -> String:
 	var s := pick_stand(ac.type, _is_cargo(ac), ac)
 	if s != "": ac.stand = s
 	return s
+
+# ------------------------------------------------------------------ for a shift director
+## Something to do soon: the next parked departure that has not called yet calls within a few seconds. Returns it, or null.
+func bring_forward(within := 600.0) -> Aircraft:
+	var best: Aircraft = null
+	for a in sim.aircraft:
+		if a.phase != P.PARKED or a.is_arrival or a.request != &"" or a.has_clearance or a.controller != &"DEL": continue
+		var at: float = a.tags.get("call_at", INF)
+		if at < sim.time + 12.0 or at > sim.time + within: continue
+		if best == null or at < best.tags.call_at: best = a
+	if best != null:
+		best.sched_time -= best.tags.call_at - sim.time - 4.0; best.tags.call_at = sim.time + 4.0
+	return best
+
+## Breathing space: nobody new appears at the edge of the radar, and nobody new calls Delivery, for this many seconds.
+func hold_back(seconds: float) -> void:
+	for p in pending: p.spawn += seconds; p.slot += seconds
+	_next_slot += seconds
+	for a in sim.aircraft:
+		if a.phase == P.PARKED and a.request == &"" and not a.has_clearance and a.tags.get("call_at", 0.0) > sim.time: a.tags.call_at += seconds; a.sched_time += seconds
 
 func report() -> Dictionary:
 	return {"rate": rate, "spawned": _spawned}

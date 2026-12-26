@@ -44,7 +44,7 @@ func _level(l: Vector3) -> void:
 func set_label(t: String) -> void: if letters: _build(t); pose(_pa, _pb)
 func hot(on: bool) -> void: body.set_instance_shader_parameter("hot", 1.0 if on else 0.0)
 func light(on: bool) -> void:
-	body.set_instance_shader_parameter("lit", Vector4(_glow.x, _glow.y, _glow.z, 2.2 if on else 0.0))
+	body.set_instance_shader_parameter("lit", Vector4(_glow.x, _glow.y, _glow.z, 0.95 if on else 0.0))
 
 ## Half of the angle a selector turns through.
 func spread() -> float: return minf(deg_to_rad(45.0) * (hw.values.size() - 1) * 0.5, deg_to_rad(120.0)) if hw.kind != "knob" else deg_to_rad(135.0)
@@ -58,7 +58,7 @@ func pose(a: float, b: float) -> void:
 	match hw.kind:
 		"breaker": A = Quaternion(X, -a * 0.60 + 0.03); u.y = b * 0.0058
 		"breaker_big": A = Quaternion(X, -a * 0.72); u.y = b * 0.018
-		"toggle", "toggle_guard": A = Quaternion(X, -a * 0.30); B = Quaternion(X, -b * 2.30)
+		"toggle", "toggle_guard": A = Quaternion(X, -a * 0.40); B = Quaternion(X, -b * 2.30)
 		"button", "button_latch": s.z = -a * 0.0046
 		"mushroom": A = Quaternion(Z, -b * 0.55); s.z = -a * 0.0085
 		"rotary", "key", "knob": A = Quaternion(Z, -a * spread())
@@ -81,7 +81,7 @@ func _build(label: String) -> void:
 	match k:
 		"breaker": _build_breaker(label, pr); return
 		"call_point": _build_call_point(label, pr); return
-		"breaker_big": half = Vector2(0.086, 0.093); high = 0.140; reach = 0.05; screws = 4
+		"breaker_big": half = Vector2(0.086, 0.099); high = 0.140; reach = 0.05; screws = 4
 		"toggle": shape = "toggle_tip" if o.has("color") else "toggle"; half = Vector2(0.0105, 0.0125); high = 0.036; reach = 0.011
 		"toggle_guard": half = Vector2(0.0135, 0.038); extra = [Vector2(0, -0.0095)]; high = 0.044; reach = 0.014
 		"button", "button_latch": shape = "button_square" if o.get("shape", "round") == "square" else "button"; half = Vector2.ONE * (0.0190 if shape == "button_square" else 0.0160); high = 0.016
@@ -92,14 +92,16 @@ func _build(label: String) -> void:
 		"rocker": shape = "rocker_lit" if o.has("color") else "rocker"; half = Vector2(0.0140, 0.0200); high = 0.016; reach = 0.017
 		"lever": half = Vector2(0.0175, 0.0585); high = 0.100; screws = 4; reach = 0.045
 	r[0] = Rect2(-half + (extra[0] if not extra.is_empty() else Vector2.ZERO), half * 2.0)
-	if printed: pr.shadow(extra[0] if not extra.is_empty() else Vector2.ZERO, half - Vector2.ONE * 0.0004, (half.x if k in ["button", "button_latch", "mushroom", "rotary", "key", "knob", "toggle"] and shape != "button_square" else 0.003), 0.62)
+	if printed and k == "breaker_big": pr.shadow(Vector2.ZERO, Vector2(0.0635, 0.0915), 0.003, 0.7)
+	elif printed and k == "toggle_guard": pr.shadow(Vector2(0, 0.0015), Vector2(0.0125, 0.022), 0.001, 0.62)
+	elif printed: pr.shadow(extra[0] if not extra.is_empty() else Vector2.ZERO, half - Vector2.ONE * 0.0004, (half.x if k in ["button", "button_latch", "mushroom", "rotary", "key", "knob", "toggle"] and shape != "button_square" else 0.003), 0.62)
 	# ---- names of the positions
 	var c: Rect2 = r[0]; var n := names.size()
 	match k:
 		"breaker_big":
 			put.call("On", Vector2(0.096, 0.066), 0.013, -1.0); put.call("Off", Vector2(0.096, -0.066), 0.013, -1.0); put.call("Tripped", Vector2(0.096, 0.0), 0.0075, -1.0)
 			if printed: for q in [-1.0, 1.0]: pr.line(Vector2(0.104, q * 0.012), Vector2(0.104, q * 0.050), 0.0016, ink); pr.text("▲" if q > 0 else "▼", Vector2(0.104, q * 0.050), 0.0055, ink)
-			pr.z = 0.0701 + th; pr.text("Halden electric", Vector2(0, 0.043), 0.0046, Color(0.75, 0.75, 0.72), 0.0, false); pr.text("400 V   50 Hz   160 A", Vector2(0, 0.034), 0.0040, Color(0.75, 0.75, 0.72), 0.0, false); pr.text("Orange: tripped", Vector2(0, -0.0205), 0.0044, Color(0.75, 0.75, 0.72), 0.0, false); pr.z = th + 0.0001
+			pr.z = 0.0701 + th; pr.text("Halden electric", Vector2(0, 0.043), 0.0046, Color(0.75, 0.75, 0.72), 0.0, false); pr.text("400 V   50 Hz   160 A", Vector2(0, 0.034), 0.0040, Color(0.75, 0.75, 0.72), 0.0, false); pr.text("Orange: tripped", Vector2(0, -0.0525), 0.0044, Color(0.75, 0.75, 0.72), 0.0, false); pr.z = th + 0.0001
 		"toggle", "toggle_guard", "rocker":
 			if k != "rocker" or o.has("positions"):
 				put.call(str(names[n - 1]), Vector2(0, c.end.y + 0.0030 + NAME * 0.5), NAME, 0.0); put.call(str(names[0]), Vector2(0, c.position.y - 0.0030 - NAME * 0.5), NAME, 0.0)
@@ -125,9 +127,9 @@ func _build(label: String) -> void:
 		"lever": for i in n: put.call(str(names[i]), Vector2(half.x + 0.0035, lerpf(-0.045, 0.045, float(i) / (n - 1))), NAME, -1.0)
 		"button", "button_latch":
 			if o.has("cap"):
-				var ls := str(o.cap).split("|"); var cap := 0.0042 if shape == "button_square" else 0.0050; var wide := 0.0
+				var ls := str(o.cap).split("|"); var cap := 0.0056 if shape == "button_square" else 0.0050; var wide := 0.0
 				for l in ls: wide = maxf(wide, HwKit.width(l, cap))
-				cap *= minf(1.0, (0.0235 if shape == "button_square" else 0.0165) / maxf(wide, 0.001)); pr.part = 1; pr.z = th + (0.01172 if shape == "button_square" else 0.00985); pr.lines(ls, cap * (ls.size() * 1.45 - 0.45) * 0.5, 0.0, cap, HwKit.ink(o.get("cap_ink", "black")), 0.0, false); pr.part = 0; pr.z = th + 0.0001
+				cap *= minf(1.0, (0.0250 if shape == "button_square" else 0.0165) / maxf(wide, 0.001)); pr.part = 1; pr.z = th + (0.01172 if shape == "button_square" else 0.00985); pr.lines(ls, cap * (ls.size() * 1.45 - 0.45) * 0.5, 0.0, cap, HwKit.ink(o.get("cap_ink", "black")), 0.0, false); pr.part = 0; pr.z = th + 0.0001
 		"mushroom":
 			pr.part = 1; pr.z = th + 0.0344
 			for i in 3:
@@ -158,7 +160,7 @@ var reach_mid := 0.0                 ## height of the control on its plate
 ## The origin is the middle of the breaker itself, so that rows line up; the label hangs beside it.
 func _build_breaker(label: String, pr: HwKit.Print) -> void:
 	var o := hw.opts; var poles := clampi(int(o.get("poles", 1)), 1, 3); var w := 0.018 * poles; var h := 0.092; var bits := [["breaker%d" % poles, Transform3D.IDENTITY, Vector2.ZERO, -1]]; var side: String = o.get("side", "right"); reach = 0.016; _pivot = [KIND.breaker[1], Vector3.ZERO]
-	size = Vector2(w, h); box = AABB(Vector3(-w * 0.5, -h * 0.5, 0), Vector3(w, h, 0.048)); pr.z = 0.0392; pr.text("%d" % int(o.get("amps", 16)), Vector2(0, 0.0177), 0.0048 if poles > 1 else 0.0044, Color(0.07, 0.07, 0.08), 0.0, false); pr.z = 0.0001
+	size = Vector2(w, h); box = AABB(Vector3(-w * 0.5, -h * 0.5, 0), Vector3(w, h, 0.048)); pr.z = 0.0392; pr.text("%d" % int(o.get("amps", 16)), Vector2(0, 0.0177), 0.0048 if poles > 1 else 0.0044, Color(0.07, 0.07, 0.08), 0.0, false); pr.text("230 V" if poles == 1 else "400 V", Vector2(0, -0.0192), 0.0024, Color(0.25, 0.26, 0.28), 0.0, false); pr.z = 0.0001
 	pr.shadow(Vector2.ZERO, Vector2(w * 0.5, 0.0425), 0.001, 0.6)
 	if side != "none" and label != "" and o.get("plate", true):
 		var color: String = o.get("plate_color", "black"); var lw := float(o.get("label_w", 0.112)); var cap := float(o.get("cap_size", 0.0076)); var ls := HwKit.broken(label, cap, lw - 0.026, 2); var wide := 0.0
