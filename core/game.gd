@@ -1,0 +1,81 @@
+extends Node
+## Session state: what screen we are on, who staffs each position, what is selected, airfield lighting.
+
+enum State { MENU, SHIFT, PAUSED, REPORT }
+var state: State = State.MENU
+var config := {}
+var staffing := {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}
+var active_position: StringName = &"TWR"   ## the position the player is plugged in to right now
+var selected: Aircraft = null
+var hovered: Aircraft = null
+var main: Node = null            ## core/main.gd
+var player: Node = null          ## tower/player.gd
+var tower: Node = null
+var world: Node = null
+var lighting := {}
+
+const DEFAULT_CONFIG := {
+	"seed": 0, "hour": 9.0, "weather": "fair", "traffic": 0.5, "minutes": 30.0, "flow": "WEST",
+	"staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"},
+	"events": true, "dynamic_weather": true, "tutorial": "", "title": "Free shift",
+}
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	reset_lighting()
+
+func reset_lighting() -> void:
+	# intensities 0..5 as on a real control panel; "auto" follows daylight and visibility
+	lighting = {"auto": true, "rwy": {"09R/27L": 3, "09L/27R": 3}, "als": {"09R/27L": 3, "09L/27R": 3}, "papi": {"09R/27L": 4, "09L/27R": 4}, "twy": 2, "apron": true, "beacon": true, "stopbars": true, "rabbit": true}
+
+func set_lighting(key: String, value: Variant, sub := "") -> void:
+	if sub != "": lighting[key][sub] = value
+	else: lighting[key] = value
+	Bus.lighting_changed.emit(lighting)
+
+func start_shift(cfg := {}) -> void:
+	config = DEFAULT_CONFIG.duplicate(true); config.merge(cfg, true)
+	if config.seed == 0: config.seed = randi() % 1000000 + 1
+	staffing = config.staffing.duplicate()
+	for p in Airport.POSITIONS:
+		if not staffing.has(p): staffing[p] = "AI"
+	active_position = &"TWR"
+	for p in [&"TWR", &"GND", &"DEL", &"APP"]:
+		if staffing[p] == "PLAYER": active_position = p; break
+	select(null); reset_lighting()
+	Sim.reset(config)
+	set_state(State.SHIFT)
+	Bus.staffing_changed.emit(); Bus.active_position_changed.emit(active_position); Bus.lighting_changed.emit(lighting)
+	Bus.shift_started.emit(config)
+
+func end_shift() -> void:
+	if state != State.SHIFT and state != State.PAUSED: return
+	Sim.running = false
+	set_state(State.REPORT)
+	Bus.shift_ended.emit(Sim.report())
+
+func to_menu() -> void:
+	select(null); Sim.running = false; Radio.stop_all(); set_state(State.MENU)
+
+func set_paused(p: bool) -> void:
+	if p and state == State.SHIFT: Sim.running = false; set_state(State.PAUSED)
+	elif not p and state == State.PAUSED: Sim.running = true; set_state(State.SHIFT)
+
+func set_state(s: State) -> void:
+	state = s; Bus.game_state_changed.emit(s)
+
+func select(ac: Aircraft) -> void:
+	if ac == selected: return
+	selected = ac; Bus.selection_changed.emit(ac)
+
+func is_player(pos: StringName) -> bool:
+	return staffing.get(pos, "AI") == "PLAYER"
+
+## Take over a position from the AI, or hand it back. At least the active position stays with the player.
+func set_staffing(pos: StringName, who: String) -> void:
+	if staffing.get(pos) == who: return
+	staffing[pos] = who; Bus.staffing_changed.emit()
+
+func set_active_position(pos: StringName) -> void:
+	if active_position == pos: return
+	active_position = pos; Bus.active_position_changed.emit(pos)

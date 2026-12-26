@@ -1,0 +1,105 @@
+class_name PanelScreen
+extends Node3D
+## A touchscreen in the world. Its face looks along local +Z, centred on the origin. The content is a Control in a SubViewport.
+## The player (tower/player.gd) raycasts layer 3 and forwards the pointer here.
+
+var id := ""
+var res := Vector2i(1024, 768)
+var size_m := Vector2(0.4, 0.3)
+var title := ""
+var viewport: SubViewport
+var content: Control
+var focused := false:
+	set(v):
+		focused = v
+		_t = 0.0
+var hovered := false
+var _mesh: MeshInstance3D
+var _mat: ShaderMaterial
+var _t := 0.0
+var _last_px := Vector2.ZERO
+var _inside := false
+var on_screen: VisibleOnScreenNotifier3D
+
+func setup(panel_id: String) -> PanelScreen:
+	var d: Dictionary = PanelRegistry.P[panel_id]
+	id = panel_id; name = "Panel_" + panel_id; res = d.res; size_m = d.size; title = d.title
+	viewport = SubViewport.new()
+	viewport.size = res
+	viewport.disable_3d = true
+	viewport.gui_embed_subwindows = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	viewport.msaa_2d = Viewport.MSAA_4X
+	add_child(viewport)
+	content = make_content(panel_id)
+	viewport.add_child(content)
+	_mesh = MeshInstance3D.new()
+	var q := QuadMesh.new(); q.size = size_m; _mesh.mesh = q
+	_mat = ShaderMaterial.new(); _mat.shader = preload("res://core/screen.gdshader")
+	_mat.set_shader_parameter("tex", viewport.get_texture())
+	_mesh.material_override = _mat
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_mesh)
+	var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0 # layer 3 = "panel"
+	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(size_m.x, size_m.y, 0.01); cs.shape = bx
+	body.add_child(cs); body.set_meta("panel", self); add_child(body)
+	on_screen = VisibleOnScreenNotifier3D.new()
+	on_screen.aabb = AABB(Vector3(-size_m.x / 2, -size_m.y / 2, -0.02), Vector3(size_m.x, size_m.y, 0.04))
+	add_child(on_screen)
+	return self
+
+## Builds the panel's Control on its own (also used for flat screenshots).
+static func make_content(panel_id: String) -> Control:
+	var d: Dictionary = PanelRegistry.P[panel_id]
+	var c: Control
+	if ResourceLoader.exists(d.script):
+		c = load(d.script).new()
+	else:
+		c = ColorRect.new(); c.color = Color(0.03, 0.05, 0.07)
+		var l := Label.new(); l.text = d.title; l.add_theme_font_size_override("font_size", 60); l.position = Vector2(40, 40); c.add_child(l)
+	c.set_meta("panel_id", panel_id)
+	c.size = Vector2(d.res); c.custom_minimum_size = Vector2(d.res)
+	if c.has_method("setup"): c.setup(d.ctx)
+	return c
+
+func _process(delta: float) -> void:
+	_t -= delta
+	if _t <= 0.0 and on_screen.is_on_screen():
+		_t = 0.0 if (focused or hovered) else 0.12 # idle screens refresh about 8 times a second
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+func world_to_px(p: Vector3) -> Vector2:
+	var l := to_local(p)
+	return Vector2((l.x / size_m.x + 0.5) * res.x, (0.5 - l.y / size_m.y) * res.y)
+
+func set_hover(v: bool) -> void:
+	if hovered == v: return
+	hovered = v; _mat.set_shader_parameter("hover", 1.0 if v else 0.0)
+	if not v and _inside:
+		_inside = false
+		viewport.notify_mouse_exited()
+
+func pointer_move(px: Vector2, buttons := 0) -> void:
+	if not _inside: _inside = true; viewport.notify_mouse_entered()
+	var e := InputEventMouseMotion.new()
+	e.position = px; e.global_position = px; e.relative = px - _last_px; e.button_mask = buttons
+	_last_px = px
+	viewport.push_input(e, true)
+
+func pointer_button(px: Vector2, button: int, pressed: bool, double := false) -> void:
+	pointer_move(px, (1 << (button - 1)) if pressed else 0)
+	var e := InputEventMouseButton.new()
+	e.position = px; e.global_position = px; e.button_index = button; e.pressed = pressed; e.double_click = double
+	e.button_mask = (1 << (button - 1)) if pressed else 0
+	viewport.push_input(e, true)
+
+func pointer_scroll(px: Vector2, up: bool) -> void:
+	var b := MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN
+	pointer_button(px, b, true); pointer_button(px, b, false)
+
+## Global camera transform that frames the screen for a vertical fov and aspect ratio.
+func focus_transform(fov_deg: float, aspect: float, fill := 0.9) -> Transform3D:
+	var hh := size_m.y * 0.5 / fill; var hw := size_m.x * 0.5 / fill
+	var d := maxf(hh / tan(deg_to_rad(fov_deg) * 0.5), hw / (tan(deg_to_rad(fov_deg) * 0.5) * aspect))
+	var t := global_transform.orthonormalized()
+	return Transform3D(t.basis, t.origin + t.basis.z * d)
