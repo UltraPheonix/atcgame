@@ -182,7 +182,7 @@ def owner_desk(sc):
                 sc.boxa((-.23, .03, -.26), (.23, H - .046, .24), "metal_dark", .004); [slat(sc, (H - .09, .066, .016), "oak", T(s_ * .238, .02 + (H - .06) / 2, -.215 + .0725 * q) @ RY(90) @ RZ(90), .002, tess=.15) for s_ in (-1, 1) for q in range(7)]; [slat(sc, (H - .09, .066, .016), "oak", T(-.19 + .0762 * q, .02 + (H - .06) / 2, -.268) @ RZ(90), .002, tess=.15) for q in range(6)]; sc.boxa((-.22, 0, -.25), (.22, .03, .23), "rubber", 0, tess=0)
                 for k, (a, b) in enumerate(((.05, .30), (.31, .50), (.51, .69))): slat(sc, (.444, b - a, .016), "oak", T(0, (a + b) / 2, .248), .002, tess=.14); sc.rod((-.07, (a + b) / 2 + .03, .268), (.07, (a + b) / 2 + .03, .268), .005, "brass", 8, tess=0); [sc.rod((s * .06, (a + b) / 2 + .03, .254), (s * .06, (a + b) / 2 + .03, .268), .003, "brass", 6, tess=0) for s in (-1, 1)]
                 collide((-.24, 0, -.27), (.24, H, .26))
-        collide((-1.0, .3, -.42), (1.0, 1.1, .32)); collide((-1.5, 0, -.42), (1.5, 1.05, -.18))
+        collide((-1.0, .3, -.42), (1.0, H - .012, .32)); collide((-1.5, 0, -.42), (1.5, 1.05, -.20))     # the flat top stays free for the hand: microphone, light buttons
         # three monitors, low enough to look over
         for id, px, pz, yaw in (("boss_sys", -.80, -.10, 20), ("boss_staff", 0, -.19, 0), ("boss_cctv", .80, -.10, -20)):
             with sc.at(T(px, H, pz) @ RY(yaw)):
@@ -428,7 +428,7 @@ def ramp_desk(sc):
         for t in (-.26, 1.32):
             sc.boxa((t - .02, .03, -6.80), (t + .42, YL - .035, -6.24), "laminate", .004); sc.boxa((t, 0, -6.78), (t + .40, .03, -6.28), "rubber", 0, tess=0)
             for y0, y1 in ((.045, .27), (.28, .45), (.46, .635)): slat(sc, (.424, y1 - y0, .016), "oak", T(t + .20, (y0 + y1) / 2, -6.232), .002, tess=.15); sc.rod((t + .13, (y0 + y1) / 2 + .02, -6.212), (t + .27, (y0 + y1) / 2 + .02, -6.212), .005, "brass", 8, tess=0)
-        M = sc.M(); seat("RAMP", M @ T(.72, 1.68, -5.42) @ RX(-7), M @ T(.72, 1.22, -5.52) @ RX(-7), M @ T(1.35, 0, -4.95) @ RY(28), M @ T(.72, 0, -5.48))
+        M = sc.M(); seat("RAMP", M @ T(.72, 1.68, -5.42) @ RX(-7), M @ T(.72, 1.46, -5.52) @ RX(-7), M @ T(1.35, 0, -4.95) @ RY(28), M @ T(.72, 0, -5.48))
     with sc.at(T(0, 0, 0)): M = sc.M(); OUT["SEATS"]["BOSS"] = {"stand": g3w_(M @ T(0, PH + 1.68, DESK_Z + .62) @ RX(-9)), "sit": g3w_(M @ T(0, PH + 1.24, DESK_Z + .56) @ RX(-9))}
 
 

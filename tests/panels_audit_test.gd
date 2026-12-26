@@ -82,9 +82,15 @@ func _check(st: String, id: String, p: PanelScreen) -> void:
 		if not (g[4] as Rect2).grow(2.0).encloses(r) and (g[4] as Rect2).intersects(r) and not g[5]: _tell(st, id, "outside", '"%s" at %s' % [g[1], r])
 		if g[3] * 0.72 * mm < SMALL_MM and g[1].strip_edges().length() > 1: small[int(g[3])] = small.get(int(g[3]), 0) + 1; if small[int(g[3])] == 1: small["e%d" % int(g[3])] = g[1]
 		for j in i:
-			var h: Array = got[j]; var c: Rect2 = r.grow_individual(-1.5, -r.size.y * 0.12, -1.5, -r.size.y * 0.12).intersection((h[0] as Rect2).grow_individual(-1.5, -h[0].size.y * 0.12, -1.5, -h[0].size.y * 0.12)).intersection(g[4]).intersection(h[4])
+			var h: Array = got[j]
+			if h[1] == g[1] and (h[0] as Rect2).position.distance_to(r.position) < 4.0: continue        # the same words drawn twice, for a shadow or a second pass
+			var c := _core(r).intersection(_core(h[0])).intersection(g[4]).intersection(h[4])
 			if c.size.x > 2.0 and c.size.y > 2.0 and r.size.x > 6.0 and h[0].size.x > 6.0 and g[1].strip_edges() != "" and h[1].strip_edges() != "": _tell(st, id, "overlap", '"%s" and "%s" at %s' % [h[1], g[1], Vector2i(r.position)])
 	for k in small: if k is int: _tell(st, id, "small", "%d px = %.1f mm capitals, %d times, like \"%s\"" % [k, k * 0.72 * mm, small[k], small["e%d" % k]])
+
+## The middle of a line of text: small touches at the edges are not an overlap.
+func _core(r: Rect2) -> Rect2:
+	var m := Vector2(minf(1.5, r.size.x * 0.4), r.size.y * 0.12); return Rect2(r.position + m, r.size - m * 2.0)
 
 func _tell(st: String, id: String, kind: String, what: String) -> void:
 	var key := id + kind + what.get_slice(" at ", 0); if told.has(key): return
