@@ -87,3 +87,11 @@ void fragment() {
 	SPECULAR = 0.5;
 	METALLIC = 0.0;
 }
+
+// Matt glass: a lamp in the room is a soft haze on it, never a white spot over the picture.
+void light() {
+	float d = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	DIFFUSE_LIGHT += d * ATTENUATION * LIGHT_COLOR / PI;
+	float h = clamp(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0, 1.0);
+	SPECULAR_LIGHT += d * ATTENUATION * LIGHT_COLOR * pow(h, 90.0) * (LIGHT_IS_DIRECTIONAL ? 0.030 : 0.012);
+}

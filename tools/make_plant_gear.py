@@ -109,7 +109,7 @@ def mimic(sc, b, m):
 
 # ================================================================== 2. breaker board
 def distribution(sc, b, circuits):
-    W, H, D, Y0 = .88, 1.30, .19, .70; k = dict(tess=0); b.solid(-W / 2, Y0, 0, W / 2, Y0 + H, D)
+    W, H, D, Y0 = 1.02, 1.30, .19, .70; k = dict(tess=0)      # wide enough for twelve breakers in a row; b.solid(-W / 2, Y0, 0, W / 2, Y0 + H, D)
     for y in (.80, 1.90): sc.boxa((-.36, y - .02, -.02), (.36, y + .02, .0), "zinc", .002, **k)
     t = .010                                                                 # open steel box
     sc.boxa((-W / 2, Y0, 0), (W / 2, Y0 + H, t), GEAR, .001); sc.boxa((-W / 2, Y0, 0), (-W / 2 + t, Y0 + H, D), GEAR, .003); sc.boxa((W / 2 - t, Y0, 0), (W / 2, Y0 + H, D), GEAR, .003); sc.boxa((-W / 2, Y0, 0), (W / 2, Y0 + t, D), GEAR, .003); sc.boxa((-W / 2, Y0 + H - t, 0), (W / 2, Y0 + H, D), GEAR, .003)

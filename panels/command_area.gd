@@ -79,7 +79,7 @@ static var auditing := false
 ## One line of text inside a rect, centred on the capitals. It shrinks to the smallest readable size before anything is cut.
 func txt(r: Rect2, s: String, fs := 22, col := UiKit.TEXT, align := UiKit.LEFT, bold := false, mono := false) -> void:
 	if s == "": return
-	var f := UiKit.font(bold, mono); var w := f.get_string_size(s, UiKit.LEFT, -1, fs).x
+	var full := s; var f := UiKit.font(bold, mono); var w := f.get_string_size(s, UiKit.LEFT, -1, fs).x
 	if w > r.size.x and fs > SMALLEST:
 		fs = maxi(SMALLEST, int(fs * r.size.x / w)); w = f.get_string_size(s, UiKit.LEFT, -1, fs).x
 		while w > r.size.x and fs > SMALLEST: fs -= 1; w = f.get_string_size(s, UiKit.LEFT, -1, fs).x
@@ -89,6 +89,7 @@ func txt(r: Rect2, s: String, fs := 22, col := UiKit.TEXT, align := UiKit.LEFT, 
 	if auditing and not Rect2(Vector2(-1, -1), size + Vector2(2, 2)).encloses(Rect2(r.position.x, r.get_center().y - fs * 0.5, minf(w, r.size.x), fs)): audit.append("%s: outside \"%s\"" % [name, s])
 	var x := r.position.x + (0.0 if align == UiKit.LEFT else (r.size.x - w) * (0.5 if align == UiKit.CENTER else 1.0))
 	draw_string(f, Vector2(x, r.position.y + r.size.y * 0.5 + fs * 0.36), s, UiKit.LEFT, -1, fs, col)
+	if UiKit.spy.is_valid(): UiKit.spy.call(self, Vector2(x, r.position.y + r.size.y * 0.5 + fs * 0.36), w, fs, s, full)
 
 func surface(r: Rect2, col := SURF, line := UiKit.LINE, radius := 8) -> void: UiKit.box(self, r, col, radius, line, 1)
 

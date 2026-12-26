@@ -32,8 +32,12 @@ static func font(bold := false, mono := false) -> Font:
 	return _F[(1 if bold else 0) + (2 if mono else 0)]
 
 ## Text with its baseline starting at `p`.
+## tests/panels_audit_test.gd listens here to every line of text that is drawn: (who, where, width, size, text, text before trimming)
+static var spy := Callable()
+
 static func text(ci: CanvasItem, p: Vector2, s: String, size := 20, col := TEXT, bold := false, mono := false) -> void:
 	ci.draw_string(font(bold, mono), p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+	if spy.is_valid(): spy.call(ci, p, width(s, size, bold, mono), size, s, s)
 
 static func width(s: String, size := 20, bold := false, mono := false) -> float:
 	return font(bold, mono).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
@@ -41,7 +45,7 @@ static func width(s: String, size := 20, bold := false, mono := false) -> float:
 ## Text on one line inside a rect, vertically centred on the capitals. Shrinks (down to 70 %) and then trims so it never overflows.
 static func label(ci: CanvasItem, r: Rect2, s: String, size := 20, col := TEXT, align := LEFT, bold := false, mono := false) -> void:
 	if s == "": return
-	var f := font(bold, mono)
+	var f := font(bold, mono); var full := s
 	var w := f.get_string_size(s, LEFT, -1, size).x
 	var sz := size
 	while w > r.size.x and sz > int(size * 0.7):
@@ -52,6 +56,7 @@ static func label(ci: CanvasItem, r: Rect2, s: String, size := 20, col := TEXT, 
 	if align == CENTER: x += (r.size.x - w) * 0.5
 	elif align == RIGHT: x += r.size.x - w
 	ci.draw_string(f, Vector2(x, r.position.y + r.size.y * 0.5 + sz * 0.36), s, LEFT, -1, sz, col)
+	if spy.is_valid(): spy.call(ci, Vector2(x, r.position.y + r.size.y * 0.5 + sz * 0.36), w, sz, s, full)
 
 ## Word-wrapped text; returns the lines.
 static func wrap(s: String, w: float, size := 20, bold := false, mono := false) -> PackedStringArray:

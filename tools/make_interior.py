@@ -257,13 +257,13 @@ def consoles_more(sc):
     with sc.at(face(0)):
         calc(sc, T(-.42, YL, -6.27) @ RY(14)); coaster(2.36, -6.27); P.mug(sc, T(2.36, YL + .004, -6.27), "terracotta", 120)
         glasses(sc, T(-1.02, YL, -6.26) @ RY(-20)); tissue(sc, T(-.62, ye, -7.0)); candy(sc, T(.62, ye, -7.0)); penpot(sc, T(-1.62, ye, -7.0)); penpot(sc, T(.98, ye, -7.0), "terracotta")
-        notes(sc, slope, [(-1.96, .59, "y"), (-.24, .52, "g"), (.37, .57, "p"), (1.58, .58, "y"), (2.02, .60, "b")])
+        notes(sc, slope, [(-.24, .52, "g"), (.50, .588, "p"), (2.425, .37, "y"), (2.43, .28, "b")])
         for i, t in enumerate((1.26, 1.36, 1.46)): spot("timer%d" % i, slope(t - .02, .045) @ T(0, 0, .001))
     with sc.at(face(315)):
         clipboard(sc, slope(1.42, .32) @ RZ(-4), "roster2"); coaster(1.30, -6.28); snack(sc, T(1.62, YL, -6.27)); penpot(sc, T(.62, ye, -7.0)); plantlet(sc, T(-2.02, ye, -7.0)); calc(sc, T(.02, YL, -6.27) @ RY(-10))
-        notes(sc, slope, [(-.95, .58, "p"), (-.16, .56, "y"), (.52, .57, "y")]); glasses(sc, T(1.92, YL, -6.28) @ RY(30)); book_pile(sc, T(1.55, ye, -7.0))
+        notes(sc, slope, [(-1.46, .54, "p"), (.72, .565, "y"), (.86, .56, "p")]); glasses(sc, T(1.92, YL, -6.28) @ RY(30)); book_pile(sc, T(1.55, ye, -7.0))
     with sc.at(face(45)):
-        coaster(1.62, -6.27); penpot(sc, T(-.05, ye, -7.0)); clipboard(sc, slope(1.85, .30) @ RZ(5), "wx2"); fan(sc, T(2.18, YL, -6.42) @ RY(-28)); candy(sc, T(-1.38, ye, -7.0)); plantlet(sc, T(-2.32, ye, -7.0)); notes(sc, slope, [(-1.32, .57, "y"), (-.40, .50, "p"), (.30, .30, "y")])
+        coaster(1.62, -6.27); penpot(sc, T(-.05, ye, -7.0)); fan(sc, T(2.18, YL, -6.42) @ RY(-28)); candy(sc, T(-1.38, ye, -7.0)); plantlet(sc, T(-2.32, ye, -7.0)); notes(sc, slope, [(-1.33, .57, "y"), (-1.005, .56, "p")])
 
 def clipboard(sc, m, name):
     with sc.at(m @ T(0, 0, .002)): sc.rbox((.235, .325, .004), .008, "oak_dark", T(0, 0, .002), .001, tess=0); pic2(sc, name, .205, T(0, -.010, .0046)); sc.rbox((.09, .022, .010), .004, "steel", T(0, .148, .008), .002, tess=0)
@@ -471,7 +471,7 @@ def operations(sc):
                 sc.boxa((-2.86, .12, -6.962), (2.86, 1.72, -6.950), "felt_night", 0, tess=.4)
                 for i in range(67): t = -2.81 + i * .0852; slat(sc, (1.60, .034, .028), "oak_mid", T(t, .92, -6.936) @ RZ(90), .0015, tess=.4)
         for h in (270, 315, 0, 45, 90):      # a line of light under the window sill washes down the wall
-            with sc.at(face(h)): strip(sc, (-2.78, 1.742, -6.865), (2.78, 1.742, -6.865), .016, power=20.0, mat="downlight", chan="g"); sc.box((5.68, .075, .018), "oak", T(0, 1.765, -6.835), .003, tess=.4)
+            with sc.at(face(h)): strip(sc, (-2.78, 1.742, -6.865), (2.78, 1.742, -6.865), .016, power=20.0, mat="downlight", chan="g"); [sc.box((b - a, .075, .018), "oak", T((a + b) / 2, 1.765, -6.835), .003, tess=.4) for a, b in (((-2.84, .965), (1.935, 2.84)) if h == 90 else ((-2.84, 2.84),))]
         def flow_things(H, F): P.mug(sc, T(-.62, H, -(F + .22)), "marker_blue", 40); P.pad(sc, T(-.36, H, -(F + .19)) @ RY(6), "paper", .15); P.pen(sc, T(-.30, H, -(F + .08)) @ RY(70)); P.headset(sc, T(.66, H, -(F + .20)) @ RY(-25)); P.desk_lamp(sc, T(-1.10, H, -(F + .60)), 40); plantlet(sc, T(1.06, H, -(F + .58))); clipboard(sc, T(.98, H, -(F + .24)) @ RY(-12) @ RX(-90), "wx2"); candy(sc, T(-.95, H, -(F + .30)))
         def sys_things(H, F): P.mug(sc, T(.64, H, -(F + .20)), "terracotta", 200); P.laptop(sc, T(-.62, H, -(F + .26)) @ RY(14)); P.phone(sc, T(1.00, H, -(F + .28)) @ RY(-16)); P.desk_lamp(sc, T(1.12, H, -(F + .60)), -40); penpot(sc, T(-1.08, H, -(F + .56))); calc(sc, T(-.30, H, -(F + .10)) @ RY(8)); book_pile(sc, T(-1.10, H, -(F + .30)) @ RY(20)); glasses(sc, T(.50, H, -(F + .08)) @ RY(200))
         ops_desk(sc, 315, "FLOW", [("flow", 0, 0, .40), ("flow_field", -.80, 16, .33), ("flow_wx", .74, -16, .32)], "n_flow", flow_things); ops_desk(sc, 45, "SYS", [("sys_power", 0, 0, .40), ("sys_net", -.80, 16, .33), ("sys_log", .80, -16, .33)], "n_sys", sys_things)

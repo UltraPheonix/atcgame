@@ -411,7 +411,7 @@ def radar_furniture():
         props.pad(sc, T(-.72, .896, .30) @ RY(18), "notam", .20); props.pen(sc, T(-.56, .897, .34) @ RY(60)); props.mug(sc, T(.80, .888, -.36), "marker_blue", 40); props.stripstack(sc, T(.78, .888, .38), 5); props.pad(sc, T(.52, .896, .40) @ RY(-9), "wx", .19)
         collide((-1.0, -.2, -.63), (1.0, .89, .63))
     with sc.at(T(0, 0, SZ0 - .06) @ RY(180)):      # long wall behind the controller; local x runs west
-        frame(sc, 1.50, 1.00, .03, .03, "metal_dark", T(-2.95, 1.55, .012), .004); pic("diagram", 1.50, T(-2.95, 1.55, .014)); frame(sc, .90, .60, .035, .03, "oak", T(-5.68, 1.62, .012), .004); pic("photo", .90, T(-5.68, 1.62, .013), mat="print_gloss")
+        frame(sc, 1.50, 1.00, .03, .03, "metal_dark", T(-2.84, 1.55, .012), .004); pic("diagram", 1.50, T(-2.84, 1.55, .014)); frame(sc, .90, .60, .035, .03, "oak", T(-5.68, 1.62, .012), .004); pic("photo", .90, T(-5.68, 1.62, .013), mat="print_gloss")
         frame(sc, 1.20, .80, .03, .03, "alu", T(-1.42, 1.55, .010), .004); sc.box((1.20, .80, .01), "cork", T(-1.42, 1.55, .004), 0)
         for n, w, x, y, r in (("roster", .30, -1.12, 1.74, 1), ("freqs", .20, -1.78, 1.68, -2), ("lightgun", .26, -1.50, 1.74, 1), ("wx", .20, -1.50, 1.40, -2), ("paper", .20, -1.16, 1.36, 2), ("stick_g", .08, -1.76, 1.32, 5), ("stick_b", .08, -1.30, 1.55, -5)): pic(n, w, T(x, y, .011) @ RZ(r), .008); props.pin(sc, T(x, y + w * RECT[n][3] / RECT[n][2] / 2 - .012, .014))
         spot("wall_clock", T(-3.20, 2.42, .02)); props.wall_clock(sc, T(-3.20, 2.42, 0)); props.dimmer(sc, T(-.62, 1.2, .005)); spot("dimmer_radar", T(-.62, 1.2, .03))

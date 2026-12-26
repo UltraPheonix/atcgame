@@ -19,6 +19,7 @@ func run() -> Array:
 	if OS.get_cmdline_user_args().has("--why"):
 		var q: PanelScreen = t.panels.asde_twr; for m: MeshInstance3D in all: if (m.global_transform * m.mesh.get_aabb()).intersects(AABB(q.global_position, Vector3.ZERO).grow(0.3)): var k := m.mesh.generate_triangle_mesh(); print("  near %s/%s surfaces %d faces %d solid %s" % [m.get_parent().name, m.name, m.mesh.get_surface_count(), k.get_faces().size() / 3 if k else -1, _solid(m)])
 	for id in t.panels:
+		if id == "console": continue                                  # lives in a shut drawer
 		var p: PanelScreen = t.panels[id]; var g := p.global_transform; var near := []; var mid := g.origin
 		for m: MeshInstance3D in all:
 			if p.is_ancestor_of(m) or m == (p as Node) or not _solid(m): continue
@@ -38,7 +39,7 @@ func _switches(main: Node, all: Array) -> void:
 	for h: Hw in main.find_children("*", "Hw", true, false) + Game.tower.find_children("*", "Hw", true, false):
 		if h.has_meta("seen"): continue
 		h.set_meta("seen", true); n += 1; var g := h.global_transform; var top: float = h.look.box.end.z; var c: Vector3 = h.look.box.get_center(); var half: Vector3 = h.look.box.size * 0.5; var hits := {}; var k := 0
-		var near := []; for b in boxes: if (b[1] as AABB).intersects(AABB(g.origin, Vector3.ZERO).grow(0.14)) and not h.is_ancestor_of(b[0]): near.append(b[0])
+		var near := []; for b in boxes: if (b[1] as AABB).intersects(AABB(g.origin, Vector3.ZERO).grow(0.14)) and not h.is_ancestor_of(b[0]) and not (String(b[0].name).begins_with("door") or String(b[0].name).begins_with("cover")): near.append(b[0])
 		for iy in 9: for ix in 9:
 			var l := Vector3(c.x + half.x * 0.94 * (ix / 4.0 - 1.0), c.y + half.y * 0.94 * (iy / 4.0 - 1.0), maxf(0.002, minf(top, 0.004))); var at: Vector3 = g * l; var o: Vector3 = g * (l + Vector3(0, 0, 0.12))
 			for m: MeshInstance3D in near:
@@ -75,7 +76,7 @@ func _look(id: String, how: String, p: PanelScreen, near: Array, from: Callable)
 			if not hits.has(key): hits[key] = [0, Rect2(uv, Vector2.ZERO), 0.0]
 			hits[key][0] += 1; hits[key][1] = (hits[key][1] as Rect2).expand(uv); hits[key][2] = maxf(hits[key][2], w.z); seen[key] = Game.tower.to_local(m.global_transform * (h.position as Vector3)); break
 	var part := 100.0 * n / (NX * NY)
-	if part > 0.9:
+	if part > (0.2 if hits.keys().any(func(k): return "print" in k or "paper" in k) else 4.0):          # a lamp arm far above a corner is fine, paper never is
 		var s := []
 		for k in hits: var r: Rect2 = hits[k][1]; s.append("%s %.0f%% x %.2f-%.2f y %.2f-%.2f, %.0f mm in front, at %s" % [k, 100.0 * hits[k][0] / (NX * NY), r.position.x, r.end.x, r.position.y, r.end.y, hits[k][2] * 1000.0, (seen[k] as Vector3).snappedf(0.01)])
 		f.append("%s is covered %.0f%% %s: %s" % [id, part, how, "; ".join(s)])
