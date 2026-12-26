@@ -23,7 +23,7 @@ func run() -> Array:
 	for id in t.chairs:
 		var c: TowerChair = t.chairs[id]; var low: bool = t.to_local(c.global_position).y < 49.0
 		p.go_to_position(&"APP" if low else &"TWR"); await wait(100)
-		p.sit(c); await wait(100); var a: Vector3 = p.global_position; var floor_y: float = Airport.TOWER_POS.y + (45.5 if low else (50.17 if id == &"BOSS" else 50.0))
+		p.sit(c); await wait(100); var a: Vector3 = p.global_position; var floor_y: float = Airport.TOWER_POS.y + (c.floor_y if c is FloorChair else 45.5 if low else (50.17 if id == &"BOSS" else 50.0))
 		check(p.seated == c, "%s: not sitting" % id); check(absf(a.y - floor_y) < 0.03, "%s: the feet are %.0f cm %s the floor" % [id, absf(a.y - floor_y) * 100.0, "below" if a.y < floor_y else "above"])
 		var best := 0.0
 		for k in [KEY_S, KEY_A, KEY_D, KEY_W]:
