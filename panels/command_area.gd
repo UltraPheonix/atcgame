@@ -138,3 +138,15 @@ func dashed(r: Rect2, col: Color, w := 2.0) -> void:
 	for i in 4: draw_dashed_line(a[i], a[(i + 1) % 4], col, w, 7.0)
 
 static func title_of(kind: String) -> String: return kind.capitalize()
+
+# ------------------------------------------------------------------ words
+const SHORT_POS := {&"DEL": "Delivery", &"GND": "Ground", &"TWR": "Tower", &"APP": "Approach", &"CTR": "Center"}
+
+## "1 mile", "3 miles"
+static func many(n: int, one: String) -> String: return "%d %s%s" % [n, one, "" if n == 1 else "s"]
+static func miles(a: Aircraft) -> String: return many(maxi(1, roundi(PanelCommon.final_nm(a))), "mile")
+static func feet(ft: float) -> String: return StripLogic.feet(ft)
+
+## Whom an aircraft listens to, in one line: "SKL123 is on Approach, 124.350"
+static func whereabouts(a: Aircraft) -> String:
+	return "%s is on %s, %s" % [a.callsign, SHORT_POS[a.controller], Airport.FREQ[a.controller]] if SHORT_POS.has(a.controller) else "%s talks to nobody right now" % a.callsign

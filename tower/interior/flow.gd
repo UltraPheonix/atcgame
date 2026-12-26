@@ -11,6 +11,8 @@ const TAG_H := 34.0
 const HEAD := 74.0
 const FOOT := 96.0
 const SIDE := 452.0            ## width of the column on the right
+const SPINE := 82.0            ## width of the time scale: a time needs 61, so it never touches the lines
+const GAP := 50.0              ## between the scale and the tags: the brackets with the minutes
 const P := Aircraft.Phase
 
 var plan := {}                 ## runway end -> {arr: [{ac, t}], dep: [{ac, t}], gaps: [{side, a, b, s, need}], best: {a, b, ac, after}}
@@ -170,7 +172,9 @@ func _advise() -> void:
 		return
 	for e in plan:
 		if Sim.closed_runways.has(Airport.RWY[e].pair) and not (plan[e].arr.is_empty() and plan[e].dep.is_empty()):
-			advice = {"text": "Runway %s is closed: move %d flights to the other runway" % [e, plan[e].arr.size() + plan[e].dep.size()], "level": "bad", "ac": null}; return
+			var n := 0; for k in plan: if k == e or Sim.closed_runways.size() > 1: n += plan[k].arr.size() + plan[k].dep.size()
+			var who := "1 flight" if n == 1 else "%d flights" % n
+			advice = {"text": "Both runways are closed: %s must wait" % who if Sim.closed_runways.size() > 1 else "Runway %s is closed: move %s to the other runway" % [e, who], "level": "bad", "ac": null}; return
 	for e in plan: # two arrivals that will meet in front of the runway, while there is still time to do something about it
 		for g in plan[e].gaps:
 			if g.side == "arr" and g.s < g.need * 0.92 and g.b.t > 60.0 and g.a.t < SPAN:
@@ -181,7 +185,7 @@ func _advise() -> void:
 			advice = {"text": "Too full from %s: %d flights, room for %d" % [UiKit.clock(Sim.hour + i * STEP / 3600.0), b.arr + b.dep, b.room], "level": "watch", "ac": null}; return
 	for e in plan:
 		var w: Array = plan[e].dep.filter(func(d): return d.ac.phase == P.HOLD_SHORT)
-		if w.size() >= 4: advice = {"text": "%d are waiting for runway %s. Hold the next pushbacks for five minutes" % [w.size(), e], "level": "watch", "ac": w[0].ac}; return
+		if w.size() >= 4: advice = {"text": "%d flights wait for runway %s. Hold the next pushbacks for five minutes" % [w.size(), e], "level": "watch", "ac": w[0].ac}; return
 	for e in plan:
 		var b: Dictionary = plan[e].best
 		if b.is_empty(): continue
@@ -214,37 +218,42 @@ func _draw() -> void:
 	if advice.ac: hits.append([r, advice.ac])
 
 func _ladder(r: Rect2, end: String, q: Dictionary) -> void:
-	UiKit.box(self, r, Color("0b1620"), 10, Color("16293a"), 1)
 	var arr: bool = Sim.rwy_config.arr.has(end); var dep: bool = Sim.rwy_config.dep.has(end); var closed: bool = Sim.closed_runways.has(Airport.RWY[end].pair)
-	var cx := r.get_center().x; var top := r.position.y + 72.0; var y0 := r.end.y - 44.0; var ppm := (y0 - top) / (SPAN / 60.0)
-	UiKit.label(self, Rect2(cx - 60, r.position.y + 8, 120, 48), end, 40, UiKit.ALERT if closed else UiKit.TEXT, UiKit.CENTER, true)
-	UiKit.label(self, Rect2(r.position.x + 18, r.position.y + 8, 180, 48), "Landing" if arr else "", 24, UiKit.ARR)
-	UiKit.label(self, Rect2(r.end.x - 198, r.position.y + 8, 180, 48), "Taking off" if dep else "", 24, UiKit.DEP, UiKit.RIGHT)
+	UiKit.box(self, r, Color("0b1620"), 10, UiKit.ALERT if closed else Color("16293a"), 2 if closed else 1)
+	var lean := 0.0 if r.size.x > 480.0 or q.arr.is_empty() == q.dep.is_empty() else (r.size.x - SPINE) * 0.5 - 12.0      # in a narrow ladder with one kind of traffic the tags get the whole width
+	var cx := r.get_center().x + (lean if q.dep.is_empty() else -lean); var top := r.position.y + 72.0; var y0 := r.end.y - 44.0; var ppm := (y0 - top) / (SPAN / 60.0)
+	var mid := r.get_center().x; UiKit.label(self, Rect2(mid - 60, r.position.y + 8, 120, 48), end, 40, UiKit.ALERT if closed else UiKit.TEXT, UiKit.CENTER, true)
+	if closed: # nothing lands or leaves here now, whatever the plan says
+		for side in [UiKit.LEFT, UiKit.RIGHT]: UiKit.label(self, Rect2(r.position.x + 18, r.position.y + 8, r.size.x - 36, 48), "Closed", 26, UiKit.ALERT, side, true)
+	else:
+		UiKit.label(self, Rect2(r.position.x + 18, r.position.y + 8, 180, 48), "Landing" if arr else "", 24, UiKit.ARR)
+		UiKit.label(self, Rect2(r.end.x - 198, r.position.y + 8, 180, 48), "Taking off" if dep else "", 24, UiKit.DEP, UiKit.RIGHT)
 	# the spine
-	var sp := Rect2(cx - 33, top, 66, y0 - top); draw_rect(sp, Color("10202c")); draw_line(sp.position, Vector2(sp.position.x, y0), UiKit.LINE2, 2.0); draw_line(Vector2(sp.end.x, top), Vector2(sp.end.x, y0), UiKit.LINE2, 2.0)
+	var sp := Rect2(cx - SPINE * 0.5, top, SPINE, y0 - top); draw_rect(sp, Color("2c1416") if closed else Color("10202c")); draw_line(sp.position, Vector2(sp.position.x, y0), UiKit.LINE2, 2.0); draw_line(Vector2(sp.end.x, top), Vector2(sp.end.x, y0), UiKit.LINE2, 2.0)
 	var off := fposmod(Sim.hour * 60.0, 1.0)
 	for i in range(1, 21):
 		var mn := i - off; var y := y0 - mn * ppm
 		if y < top + 2.0: continue
 		var abs_m := int(floorf(Sim.hour * 60.0)) + i; var big := abs_m % 5 == 0
 		if big: draw_line(Vector2(r.position.x + 10, y), Vector2(sp.position.x, y), Color("1a2f3f"), 1.0); draw_line(Vector2(sp.end.x, y), Vector2(r.end.x - 10, y), Color("1a2f3f"), 1.0)
-		if big and y > top + 14.0: UiKit.label(self, Rect2(sp.position.x, y - 13, 66, 26), UiKit.clock(abs_m / 60.0 + 0.001), 21, UiKit.DIM, UiKit.CENTER)
+		if big and y > top + 14.0: UiKit.label(self, Rect2(sp.position.x, y - 13, SPINE, 26), UiKit.clock(abs_m / 60.0 + 0.001), 21, UiKit.DIM, UiKit.CENTER)
 		else: draw_line(Vector2(sp.position.x, y), Vector2(sp.position.x + 9, y), UiKit.LINE2, 2.0); draw_line(Vector2(sp.end.x - 9, y), Vector2(sp.end.x, y), UiKit.LINE2, 2.0)
 	# the best moment for the next departure
-	if not q.best.is_empty() and q.best.a < SPAN:
-		var ya: float = y0 - q.best.a / 60.0 * ppm; var yb: float = maxf(top, y0 - q.best.b / 60.0 * ppm); var g := Rect2(sp.end.x + 2, yb, 56, ya - yb)
+	if not closed and not q.best.is_empty() and q.best.a < SPAN:
+		var ya: float = y0 - q.best.a / 60.0 * ppm; var yb: float = maxf(top, y0 - q.best.b / 60.0 * ppm); var g := Rect2(sp.end.x + 2, yb, GAP - 4, ya - yb)
 		draw_rect(g, Color(UiKit.GOOD, 0.20)); draw_line(Vector2(g.position.x, ya), Vector2(g.end.x, ya), UiKit.GOOD, 2.5); draw_line(Vector2(g.position.x, yb), Vector2(g.end.x, yb), UiKit.GOOD, 2.5)
-		if g.size.y > 26.0: UiKit.label(self, Rect2(g.position.x, ya - 28, 56, 26), "GO", 22, UiKit.GOOD, UiKit.CENTER, true)
-	# gaps
+		if g.size.y > 26.0: UiKit.label(self, Rect2(g.position.x, ya - 28, g.size.x, 26), "GO", 22, UiKit.GOOD, UiKit.CENTER, true)
+	# gaps, over the thin lines of the tags so that no line crosses a number
+	_tags(q.arr, true, r, sp, y0, top, ppm, true); _tags(q.dep, false, r, sp, y0, top, ppm, true)
 	for g in q.gaps:
 		if g.a.t > SPAN: continue
-		var gx: float = sp.position.x - 28.0 if g.side == "arr" else sp.end.x + 28.0; var ya: float = y0 - g.a.t / 60.0 * ppm; var yb: float = maxf(top, y0 - g.b.t / 60.0 * ppm); var c := UiKit.GOOD if g.s >= g.need - 1.0 else (UiKit.WARN if g.s > g.need * 0.85 else UiKit.ALERT)
+		var gx: float = sp.position.x - GAP * 0.5 if g.side == "arr" else sp.end.x + GAP * 0.5; var ya: float = y0 - g.a.t / 60.0 * ppm; var yb: float = maxf(top, y0 - g.b.t / 60.0 * ppm); var c := UiKit.GOOD if g.s >= g.need - 1.0 else (UiKit.WARN if g.s > g.need * 0.85 else UiKit.ALERT)
 		if g.side == "dep" and not q.best.is_empty(): continue
 		if ya - yb < 6.0: continue
 		draw_line(Vector2(gx, ya - 3), Vector2(gx, yb + 3), Color(c, 0.75), 3.0)
 		for y in [ya - 3, yb + 3]: draw_line(Vector2(gx - 7, y), Vector2(gx + 7, y), Color(c, 0.75), 3.0)
 		if ya - yb > 34.0:
-			var m := (ya + yb) * 0.5; draw_rect(Rect2(gx - 26, m - 13, 52, 26), Color("0b1620")); UiKit.label(self, Rect2(gx - 28, m - 13, 56, 26), "%.1f" % (g.s / 60.0), 21, c, UiKit.CENTER, true)
+			var m := (ya + yb) * 0.5; var mn: float = g.s / 60.0; draw_rect(Rect2(gx - 21, m - 13, 42, 26), Color("0b1620")); UiKit.label(self, Rect2(gx - 23, m - 13, 46, 26), "%.1f" % mn if mn < 9.95 else str(roundi(mn)), 21, c, UiKit.CENTER, true)
 	# flights
 	_tags(q.arr, true, r, sp, y0, top, ppm); _tags(q.dep, false, r, sp, y0, top, ppm)
 	# now
@@ -253,11 +262,9 @@ func _ladder(r: Rect2, end: String, q: Dictionary) -> void:
 	var more := [q.arr.filter(func(f): return f.t > SPAN).size(), q.dep.filter(func(f): return f.t > SPAN).size()]
 	if more[0] > 0: UiKit.label(self, Rect2(r.position.x + 18, y0 + 4, 200, 32), "%d more later" % more[0], 20, UiKit.FAINT)
 	if more[1] > 0: UiKit.label(self, Rect2(r.end.x - 218, y0 + 4, 200, 32), "%d more later" % more[1], 20, UiKit.FAINT, UiKit.RIGHT)
-	if closed:
-		var b := Rect2(r.position.x + 16, top + 40, r.size.x - 32, 56); UiKit.box(self, b, Color("5a1512"), 8, UiKit.ALERT, 2); UiKit.label(self, b.grow(-12), "Runway closed", 28, Color.WHITE, UiKit.CENTER, true)
 
-func _tags(list: Array, left: bool, r: Rect2, sp: Rect2, y0: float, top: float, ppm: float) -> void:
-	var w := sp.position.x - 58.0 - r.position.x - 10.0; var prev := y0 + TAG_H * 0.5; var x := r.position.x + 10.0 if left else r.end.x - 10.0 - w
+func _tags(list: Array, left: bool, r: Rect2, sp: Rect2, y0: float, top: float, ppm: float, lines := false) -> void:
+	var w := minf((sp.position.x - r.position.x if left else r.end.x - sp.end.x) - GAP - 10.0, 210.0); var prev := y0 + TAG_H * 0.5; var x := sp.position.x - GAP - w if left else sp.end.x + GAP
 	for f in list:
 		if f.t > SPAN: break
 		var ac: Aircraft = f.ac; var y: float = y0 - f.t / 60.0 * ppm; var ty := minf(y, prev - TAG_H - 3.0)
@@ -265,14 +272,15 @@ func _tags(list: Array, left: bool, r: Rect2, sp: Rect2, y0: float, top: float, 
 		prev = ty
 		var c := UiKit.ALERT if ac.emergency != "" else UiKit.ac_color(ac); var sel: bool = ac == Game.selected; var b := Rect2(x, ty - TAG_H * 0.5, w, TAG_H)
 		var e0 := Vector2(b.end.x if left else b.position.x, ty); var e1 := Vector2(sp.position.x if left else sp.end.x, y)
-		draw_line(e0, Vector2(e0.x + (10.0 if left else -10.0), ty), Color(c, 0.55), 1.6, true); draw_line(Vector2(e0.x + (10.0 if left else -10.0), ty), e1, Color(c, 0.55), 1.6, true); draw_circle(e1, 5.0, c, true, -1.0, true)
+		if lines:
+			var bend := Vector2(e0.x + (8.0 if left else -8.0), ty); draw_line(e0, bend, Color(c, 0.55), 1.6, true); draw_line(bend, e1, Color(c, 0.55), 1.6, true); draw_circle(e1, 5.0, c, true, -1.0, true); continue
 		UiKit.box(self, b, Color("1d4255") if sel else (Color("172b3a") if ac == hover else Color("122230")), 6, UiKit.ACCENT if sel else Color(c, 0.6), 2 if sel else 1)
 		draw_rect(Rect2(b.position.x if left else b.end.x - 5, b.position.y + 5, 5, TAG_H - 10), c)
 		var tx := b.position.x + 13.0; var wk := ac.wake(); var room := w - 22.0
 		if wk != "M" or w > 176.0: # medium is the usual case: say it only when there is room
 			var hc := UiKit.ALERT if wk == "H" else (UiKit.ACCENT if wk == "L" else UiKit.FAINT); var h := Rect2(b.end.x - 35, b.position.y + 5, 24, TAG_H - 10); UiKit.box(self, h, Color(hc, 0.2), 4); UiKit.label(self, h, wk, 19, hc if wk != "M" else UiKit.DIM, UiKit.CENTER, true); room -= 28.0
-		UiKit.label(self, Rect2(tx, b.position.y, minf(92.0, room), TAG_H), ac.callsign, 22, UiKit.TEXT, UiKit.LEFT, true)
-		if room > 140.0: UiKit.label(self, Rect2(tx + 94, b.position.y, room - 94, TAG_H), ac.type, 19, UiKit.DIM)
+		UiKit.label(self, Rect2(tx, b.position.y, minf(99.0, room), TAG_H), ac.callsign, 21, UiKit.TEXT, UiKit.LEFT, true)
+		if room > 140.0: UiKit.label(self, Rect2(tx + 100, b.position.y, room - 98, TAG_H), ac.type, 18, UiKit.DIM)
 		hits.append([b.grow_individual(0, 2, 0, 2), ac])
 
 func _side(r: Rect2) -> void:
@@ -281,18 +289,20 @@ func _side(r: Rect2) -> void:
 	UiKit.label(self, Rect2(a.position + Vector2(20, 8), Vector2(a.size.x - 40, 48)), "Next 30 minutes", 26, UiKit.TEXT, UiKit.LEFT, true)
 	var base := a.end.y - 46.0; var full := base - a.position.y - 92.0; var top := 1.0
 	for b in bars: top = maxf(top, maxf(b.arr + b.dep, b.room) + 1.0)
-	var bw := (a.size.x - 40.0) / BARS
+	var bw := (a.size.x - 40.0) / BARS; var tops := []
 	for i in bars.size():
 		var b: Dictionary = bars[i]; var x := a.position.x + 20.0 + i * bw; var y := base; var over: bool = b.arr + b.dep > b.room
 		for s in [["arr", UiKit.ARR], ["dep", UiKit.DEP]]:
 			var sh: float = full * b[s[0]] / top
 			if sh > 0.0: draw_rect(Rect2(x + 9, y - sh + 1.5, bw - 18, sh - 3.0), Color(s[1], 0.88)); y -= sh
-		if b.arr + b.dep > 0: UiKit.label(self, Rect2(x, y - 32, bw, 28), str(b.arr + b.dep), 24, UiKit.ALERT if over else UiKit.TEXT, UiKit.CENTER, true)
+		if b.arr + b.dep > 0: tops.append([Rect2(x, y - 32, bw, 28), str(b.arr + b.dep), UiKit.ALERT if over else UiKit.TEXT])
 		if i % 2 == 0: UiKit.label(self, Rect2(x - 6, base + 6, bw + 12, 30), UiKit.clock(Sim.hour + i * STEP / 3600.0), 20, UiKit.DIM, UiKit.CENTER)
 	draw_line(Vector2(a.position.x + 20, base), Vector2(a.end.x - 20, base), UiKit.LINE2, 2.0)
 	if not bars.is_empty():
 		var ry: float = base - full * bars[0].room / top
 		draw_dashed_line(Vector2(a.position.x + 20, ry), Vector2(a.end.x - 20, ry), UiKit.TEXT, 2.0, 9.0); UiKit.label(self, Rect2(a.end.x - 180, a.position.y + 8, 160, 48), "room for %d" % bars[0].room, 20, UiKit.DIM, UiKit.RIGHT)
+	for q in tops: # the numbers last, with a gap in the dashed line where one stands on it
+		var nw := UiKit.width(q[1], 24, true) + 14.0; draw_rect(Rect2(q[0].get_center().x - nw * 0.5, q[0].position.y + 1, nw, 26), Color("0b1620")); UiKit.label(self, q[0], q[1], 24, q[2], UiKit.CENTER, true)
 	# next of each kind
 	var y := a.end.y + 14.0; var nh := (r.end.y - y - 14.0) * 0.5
 	for k in [["arr", "Lands next", UiKit.ARR, "Nobody is on the way in"], ["dep", "Leaves next", UiKit.DEP, "Nobody is ready"]]:
@@ -305,5 +315,6 @@ func _side(r: Rect2) -> void:
 		if best.is_empty(): UiKit.label(self, Rect2(b.position + Vector2(26, 46), Vector2(b.size.x - 50, 50)), k[3], 28, UiKit.FAINT); continue
 		var ac: Aircraft = best.ac; hits.append([b, ac])
 		UiKit.label(self, Rect2(b.position + Vector2(26, nh * 0.5 - 22), Vector2(230, 50)), ac.callsign, 40, UiKit.TEXT, UiKit.LEFT, true)
-		UiKit.label(self, Rect2(b.end.x - 176, b.position.y + nh * 0.5 - 22, 150, 50), UiKit.mmss(best.t), 40, k[2], UiKit.RIGHT, true)
-		UiKit.label(self, Rect2(b.position + Vector2(26, nh - 46), Vector2(b.size.x - 50, 34)), "%s, runway %s, wake %s" % [ac.type, best.end, UiKit.wake_name(ac.wake()).to_lower()], 22, UiKit.DIM)
+		var shut: bool = Sim.closed_runways.has(Airport.RWY[best.end].pair)      # a departure has no time then, an arrival still gets there
+		UiKit.label(self, Rect2(b.end.x - 176, b.position.y + nh * 0.5 - 22, 150, 50), "waits" if shut and k[0] == "dep" else UiKit.mmss(best.t), 40, k[2], UiKit.RIGHT, true)
+		UiKit.label(self, Rect2(b.position + Vector2(26, nh - 46), Vector2(b.size.x - 50, 34)), "Runway %s is closed" % best.end if shut else "%s, runway %s, wake %s" % [ac.type, best.end, UiKit.wake_name(ac.wake()).to_lower()], 22, UiKit.ALERT if shut else UiKit.DIM)

@@ -69,7 +69,17 @@ func trucks() -> String:
 	for t in v.list: if t.kind == "fire" and t.state == "respond": return "Fire trucks rolling"
 	if v.has_method("trucks_ready") and v.trucks_ready(): return "Trucks in position"
 	for t in v.list: if t.kind == "fire" and t.state == "return": return "Trucks going home"
-	return "Fire station ready"
+	var f: AirportField = Game.field; var n := f.trucks_ready() if f != null else 3
+	return "Fire station ready" if n == 3 else "%d of 3 fire engines ready" % n if n > 0 else "No fire engine is ready"
+
+## Runways that nobody may use, and why: [[title, text]]. Debris and bird strikes tell their own story (sim/events.gd).
+func closures() -> Array:
+	var out := []; var ev = Sim.get("events"); var c: Dictionary = ev.current if ev != null and ev.get("current") is Dictionary else {}
+	for p in ["09L/27R", "09R/27L"]:
+		var why := PanelCommon.closed_reason(p); if why == "": continue
+		if str(c.get("pair", "")) == p and str(c.get("text", "")) != "": why = str(c.text)
+		out.append(["Runway %s is closed" % p, why[0].to_upper() + why.substr(1) + "."])
+	return out
 
 ## Checklist items the systems can see for themselves.
 func _known(a: Aircraft, item: String) -> bool:
@@ -113,14 +123,21 @@ func tick(_d: float) -> void:
 # ------------------------------------------------------------------ painting
 func paint() -> void:
 	var l := in_trouble(); var hot := not l.is_empty()
-	title_bar("Crash alarm", trucks(), UiKit.ALERT if trucks() == "Fire trucks rolling" else (UiKit.WARN if trucks() == "Trucks in position" else UiKit.DIM))
+	var fire := trucks(); title_bar("Crash alarm", fire, UiKit.ALERT if fire in ["Fire trucks rolling", "No fire engine is ready"] else (UiKit.WARN if fire == "Trucks in position" or fire.contains("of 3") else UiKit.DIM))
 	_alarm_button()
 	var c := Rect2(14, 378, 282, 208); UiKit.box(self, c, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(28, 384, 250, 40), "Close a runway", 22, UiKit.TEXT, UiKit.LEFT, true)
-	var r := Rect2(308, 66, 478, 188); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.ALERT if hot else UiKit.LINE, 2 if hot else 1); _rows.clear()
-	if not hot:
+	var shut := closures(); var r := Rect2(308, 66, 478, 188); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.ALERT if hot else UiKit.WARN if not shut.is_empty() else UiKit.LINE, 2 if hot or not shut.is_empty() else 1); _rows.clear()
+	if not hot and not shut.is_empty():
+		var y := r.position.y + 10
+		for q in shut:
+			UiKit.label(self, Rect2(r.position.x + 18, y, r.size.x - 36, 34), q[0], 25, UiKit.WARN, UiKit.LEFT, true); y = para(Vector2(r.position.x + 18, y + 34), r.size.x - 36, q[1], 21 if shut.size() == 1 else 19, UiKit.TEXT, 1.25, 3) + 4
+		if shut.size() == 1: UiKit.label(self, Rect2(r.position.x + 18, r.end.y - 40, r.size.x - 36, 34), "No aircraft in distress", 21, UiKit.DIM)
+	elif not hot:
 		UiKit.label(self, Rect2(r.position + Vector2(0, 50), Vector2(r.size.x, 40)), "No emergencies", 26, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(r.position + Vector2(0, 92), Vector2(r.size.x, 34)), "Aircraft in distress are listed here", 21, UiKit.FAINT, UiKit.CENTER)
 	for i in mini(l.size(), 2): _row(l[i], Rect2(r.position + Vector2(6, 6 + i * 88), Vector2(r.size.x - 12, 86)))
-	if l.size() == 1: para(r.position + Vector2(18, 100), r.size.x - 36, details(l[0]), 21, UiKit.TEXT, 1.3, 3)
+	if l.size() == 1:
+		var y := para(r.position + Vector2(18, 98), r.size.x - 36, details(l[0]), 21, UiKit.TEXT, 1.25, 3)
+		if not shut.is_empty() and y < r.end.y - 30: UiKit.label(self, Rect2(r.position.x + 18, r.end.y - 34, r.size.x - 36, 28), shut[0][0] if shut.size() == 1 else "Both runways are closed", 21, UiKit.WARN)
 	if l.size() > 2: UiKit.label(self, Rect2(r.end.x - 90, r.position.y + 4, 80, 26), "+%d more" % (l.size() - 2), 20, UiKit.WARN, UiKit.RIGHT)
 	_checklist(Rect2(308, 318, 478, 268))
 
@@ -136,9 +153,9 @@ func _row(a: Aircraft, r: Rect2) -> void:
 	UiKit.box(self, r, Color(UiKit.ALERT, 0.20 if b else 0.11), 4, UiKit.ACCENT if on else Color(UiKit.ALERT, 0.5), 2 if on else 1); var x := r.position.x + 12
 	UiKit.label(self, Rect2(x, r.position.y + 4, 170, 38), a.callsign, 28, UiKit.TEXT, UiKit.LEFT, true)
 	UiKit.label(self, Rect2(x + 178, r.position.y + 4, r.size.x - 200, 38), "Crashed" if a.phase == PH.CRASHED else ("Fire, " if a.on_fire else "") + str(StripLogic.EMERG.get(a.emergency, a.emergency.capitalize())), 23, UiKit.ALERT.lightened(0.25), UiKit.RIGHT, true)
-	var souls := "%d on board" % (a.pax + (2 if a.pax < 50 else 6)); var fuel := "%d min fuel" % int(a.fuel_min); var y := r.position.y + 46
-	UiKit.label(self, Rect2(x, y, 136, 32), souls, 21, UiKit.TEXT); UiKit.label(self, Rect2(x + 142, y, 136, 32), fuel, 21, UiKit.ALERT.lightened(0.2) if a.fuel_min < 15.0 else UiKit.TEXT)
-	UiKit.label(self, Rect2(x + 284, y, r.size.x - 308, 32), "on the ground" if a.on_ground else "%.0f nm, %s ft" % [Units.dist_nm(a.pos, Vector3.ZERO), PanelCommon.thousands(int(snappedf(a.alt(), 100.0)))], 21, UiKit.TEXT, UiKit.RIGHT)
+	var souls := "%d people" % (a.pax + (2 if a.pax < 50 else 6)); var fuel := "%d min fuel" % int(a.fuel_min) if a.fuel_min < 120.0 else "%d h fuel" % int(a.fuel_min / 60.0); var y := r.position.y + 46
+	UiKit.label(self, Rect2(x, y, 118, 32), souls, 21, UiKit.TEXT); UiKit.label(self, Rect2(x + 134, y, 134, 32), fuel, 21, UiKit.ALERT.lightened(0.2) if a.fuel_min < 15.0 else UiKit.TEXT)
+	UiKit.label(self, Rect2(x + 270, y, r.size.x - 294, 32), "on the ground" if a.on_ground else "%.0f nm, %s ft" % [Units.dist_nm(a.pos, Vector3.ZERO), PanelCommon.thousands(int(snappedf(a.alt(), 100.0)))], 21, UiKit.TEXT, UiKit.RIGHT)
 
 func _checklist(r: Rect2) -> void:
 	UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1); _boxes.clear(); var a := subject(); var items: Array = KIND[kind][1]

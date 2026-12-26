@@ -1,7 +1,8 @@
 extends Control
 ## The command touchscreen of one desk (1000 x 1300). Everything the player says goes out from here: touch a caller, touch an
-## instruction, fill in the blanks of the sentence, transmit. All four desks show the same brain (ui/composer.gd), so nothing is lost
-## when the player walks from one to the next. See DESIGN.md, "Everything is worked on in-game screens".
+## instruction, fill in the blanks of the sentence, transmit. All four desks share one brain (ui/composer.gd), so nothing is lost when
+## the player walks from one to the next, but a desk only talks to the planes on its own frequency: for any other plane it says where
+## that one is and leads back to its own callers. See DESIGN.md, "Everything is worked on in-game screens".
 ##
 ## Easy to read from the chair: one line at the top always says what to do next, one key is brighter than all others, and rare things hide behind "More".
 ##   top      title bar, then the guide: step 1 who, 2 what, 3 check and send (command_head.gd)
@@ -39,8 +40,11 @@ func _area(n: String, r: Rect2) -> Control:
 
 func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)
 
-## The aircraft all command screens work on.
+## The aircraft that is selected, at whatever desk.
 func ac() -> Aircraft: return brain.ac if brain != null else null
+
+## True when this desk can talk to the selected aircraft: it is on this frequency, and the player works here.
+func mine() -> bool: return ac() != null and brain.pos == position_id
 
 ## False while nobody can see this screen: then it does nothing at all.
 func awake() -> bool: return _screen == null or not is_instance_valid(_screen.on_screen) or _screen.on_screen.is_on_screen()
@@ -73,17 +77,18 @@ func _attach() -> void:
 	refresh()
 
 func refresh() -> void:
-	var on := ac() != null
-	for a in [talk, work, foot]: a.visible = on
+	var any := ac() != null; var on := mine()
+	talk.visible = on; work.visible = any; idle.visible = not on
 	if strip != null: strip.allow = not on
-	idle.visible = not on; rail.big = not on; rail.size.y = 92.0 if on else (638.0 if strip != null else 702.0); _fit(); rail.update(true); _words(); head.queue_redraw(); idle.queue_redraw()
+	rail.big = not any; rail.size.y = 92.0 if any else (638.0 if strip != null else 702.0); _fit(); rail.update(true); _words(); head.queue_redraw(); idle.queue_redraw()
 
 ## The pilot's answer needs room at the bottom only when there is one; without it the instructions get that room.
 func _fit() -> void:
+	var on := mine(); foot.visible = on or ac() != null and foot.tall()
 	if ac() == null: return
-	var h := 190.0 if foot.tall() else 98.0
-	if absf(foot.size.y - h) < 1.0: return
-	foot.position.y = 1290.0 - h; foot.size.y = h; work.size.y = foot.position.y - 10.0 - work.position.y; work.queue_redraw(); foot.queue_redraw()
+	var h: float = foot.height(); var top := 1290.0 - h if on else 676.0; var y := 594.0 if on else 348.0
+	if absf(foot.size.y - h) < 1.0 and absf(work.position.y - y) < 1.0: return
+	foot.position.y = top; foot.size.y = h; work.position.y = y; work.size.y = top - 10.0 - y; work.queue_redraw(); foot.queue_redraw()
 
 func _words() -> void:
 	_fit(); head.queue_redraw(); talk.queue_redraw(); work.sync(); foot.queue_redraw(); talk.set_process(true)
@@ -92,16 +97,19 @@ func _answer() -> void: _fit(); head.queue_redraw(); foot.queue_redraw(); foot.s
 
 func _process(d: float) -> void:
 	if brain == null: _attach(); return
-	if not is_instance_valid(brain): brain = null; for a in [head, rail, talk, work, foot, idle]: a.brain = null; _tries = 0; return
+	if not is_instance_valid(brain):
+		brain = null; _tries = 0
+		for a in [head, rail, talk, work, foot, idle]: a.brain = null
+		return
 	if not awake(): return
 	if _fade < 1.0: _fade = minf(1.0, _fade + d * 9.0); work.modulate.a = 0.35 + 0.65 * _fade
 	_t -= d
 	if _t > 0.0: return
 	_t = 0.25
 	rail.update(); head.queue_redraw(); _fit()
-	if idle.visible: idle.queue_redraw()
+	if foot.visible: foot.queue_redraw()
+	if not mine(): idle.queue_redraw(); work.queue_redraw()
 	else:
 		if brain.stack.is_empty(): talk.queue_redraw()
-		foot.queue_redraw()
 		if work.page() == "pick" and work.held == "" and brain.current_slot().kind in ["heading", "altitude", "traffic", "route"]: work.queue_redraw()
 	if rail.lively(): rail.set_process(true)

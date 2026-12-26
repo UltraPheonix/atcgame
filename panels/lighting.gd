@@ -3,7 +3,7 @@ extends PanelCommon
 ## switches for the rest, automatic mode and presets.
 
 const PLAN := Rect2(14, 66, 1252, 284)
-const K := 0.2375                 ## pixels per metre on the plan
+const K := 0.225                  ## pixels per metre on the plan: the approach lights of both directions fit in
 const PAIR_ORDER := ["09L/27R", "09R/27L"]
 const PRESETS := {
 	"Day": {"rwy": 0, "als": 0, "papi": 4, "twy": 0, "rabbit": false, "stopbars": true, "apron": false, "beacon": false},
@@ -61,6 +61,15 @@ static func level(key: String, pair := "") -> int:
 static func burning(key: String, pair := "") -> int:
 	return level(key, pair) if PanelCommon.powered({"rwy": pair, "papi": pair, "als": "als", "twy": "twy"}[key]) else 0
 
+## Does this switch light anything now? Flashers follow the approach lights; the field turns floodlights and beacon on only when it is dark or misty.
+static func shines(k: String) -> bool:
+	if not Game.lighting.get(k, true): return false
+	match k:
+		"rabbit": return PAIR_ORDER.any(func(p): return burning("als", p) > 0)
+		"stopbars": return PanelCommon.powered("twy")
+		"apron": return PanelCommon.night() > 0.25 or Sim.wx.vis_sm < 1.5
+	return PanelCommon.powered("beacon") and (PanelCommon.night() > 0.3 or not Sim.wx.is_vmc())
+
 ## Going to manual keeps whatever is burning at this moment.
 func _to_manual() -> void:
 	if not Game.lighting.get("auto", true): return
@@ -111,14 +120,14 @@ func tick(_d: float) -> void:
 	for k in _knobs:
 		var q: PackedStringArray = k.split(":"); var n: PanelCommon.Knob = _knobs[k]
 		n.value = level(q[0], q[1]); n.enabled = not auto; n.suggest = -1 if auto else s[q[0]]
-	for k in _rock: _rock[k].on = Game.lighting.get(k, true)
+	for k in _rock: _rock[k].on = Game.lighting.get(k, true); _rock[k].lit = int(shines(k))
 	_auto.on = auto; _auto.text = "Automatic" if auto else "Manual"
 	for n in _preset: _preset[n].on = matches(PRESETS[n])
 	_use.set_disabled_soft(auto or matches(s))
 	_lights.queue_redraw(); queue_redraw()
 
 # ------------------------------------------------------------------ the plan
-func at(x: float, z: float) -> Vector2: return Vector2(PLAN.size.x * 0.5 + x * K, 30.0 + (z + 860.0) * K)
+func at(x: float, z: float) -> Vector2: return Vector2(PLAN.size.x * 0.5 + x * K, 36.0 + (z + 860.0) * K)
 
 func _draw_field() -> void:
 	var f := _field; f.draw_rect(Rect2(Vector2.ZERO, PLAN.size), Color("08110f"))
@@ -149,7 +158,7 @@ func _dot(p: Vector2, c: Color, k: float, r := 1.6) -> void:
 
 func _draw_lights() -> void:
 	var t := Time.get_ticks_msec() / 1000.0; var warm := Color("fff0cf"); var green := Color("46e08a"); var red := Color("ff4a3c"); var amber := Color("ffc04a"); var g := _glow(burning("twy"))
-	if Game.lighting.get("apron", true) and (PanelCommon.night() > 0.25 or Sim.wx.vis_sm < 1.5 or not Game.lighting.get("auto", true)):
+	if shines("apron"):
 		for i in 13: for q in [16.0, 11.0, 6.0]: _lights.draw_circle(at(-1200 + i * 200, 20), q, Color(1.0, 0.86, 0.6, 0.07), true, -1.0, true)
 	if g > 0.0: # taxiway centreline lights
 		for k in Airport.edges:
@@ -176,10 +185,10 @@ func _draw_lights() -> void:
 				if i >= 0: _dot(at(thr + sg * (60.0 + i * 60.0), q.z), Color.WHITE, 1.0, 3.2)
 		var pa := _glow(burning("papi", p))
 		for i in 4: _dot(at(thr - sg * 320.0, q.z) + Vector2(i * 5 - 7, 15 if west else -15), Color.WHITE if i < 2 else red, pa, 1.7)
-	if Game.lighting.get("stopbars", true) and PanelCommon.powered("twy"):
+	if shines("stopbars"):
 		for h in _holds:
 			if _bar_on(h[0]): _lights.draw_rect(Rect2(h[1] - Vector2(5, 1.5), Vector2(10, 3)), red); _lights.draw_circle(h[1], 7.0, Color(red, 0.18))
-	if Game.lighting.get("beacon", true) and PanelCommon.powered("beacon") and (not Game.lighting.get("auto", true) or suggested().beacon):
+	if shines("beacon"):
 		var a := fposmod(t * 0.4, 1.0); var c := at(-20, 110); _dot(c, green if a < 0.5 else Color.WHITE, absf(sin(a * TAU)), 3.5)
 
 func _bar_on(id: String) -> bool:
@@ -196,13 +205,14 @@ func paint() -> void:
 	for i in 2:
 		var r := Rect2(14 + i * 402, 362, 392, 236); var end := StripLogic.active_end(PAIR_ORDER[i]); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1)
 		UiKit.label(self, Rect2(r.position + Vector2(16, 5), Vector2(200, 32)), "Runway " + PAIR_ORDER[i], 22, UiKit.TEXT, UiKit.LEFT, true)
-		UiKit.label(self, Rect2(r.position + Vector2(230, 5), Vector2(146, 32)), "no power" if not PanelCommon.powered(PAIR_ORDER[i]) else (end + " in use" if end in Sim.rwy_config.arr or end in Sim.rwy_config.dep else "not in use"), 20, UiKit.DIM if PanelCommon.powered(PAIR_ORDER[i]) else UiKit.ALERT, UiKit.RIGHT)
+		var dead := not PanelCommon.powered(PAIR_ORDER[i]); var shut := PanelCommon.closed_reason(PAIR_ORDER[i]) != ""
+		UiKit.label(self, Rect2(r.position + Vector2(230, 5), Vector2(146, 32)), "no power" if dead else ("closed" if shut else (end + " in use" if end in Sim.rwy_config.arr or end in Sim.rwy_config.dep else "not in use")), 20, UiKit.ALERT if dead or shut else UiKit.DIM, UiKit.RIGHT)
 	var c := Rect2(818, 362, 448, 236); UiKit.box(self, c, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(c.position + Vector2(16, 5), Vector2(400, 32)), "Taxiways and field", 22, UiKit.TEXT, UiKit.LEFT, true)
 	var a := Rect2(14, 610, 392, 236); UiKit.box(self, a, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(a.position + Vector2(16, 6), Vector2(300, 34)), "Brightness", 22, UiKit.TEXT, UiKit.LEFT, true)
-	para(Vector2(30, 730), 360, "The field follows daylight and visibility. Turn any knob to take over." if auto else "The knobs decide. An amber dot marks the step that suits the conditions.", 21, UiKit.DIM, 1.3, 4)
+	para(Vector2(30, 730), 360, "It follows daylight and visibility. Turn a knob to take over. A switch with a dark lamp waits for night or fog." if auto else "The knobs decide. An amber dot marks the best step. A switch with a dark lamp waits for night or fog.", 21, UiKit.DIM, 1.3, 4)
 	var b := Rect2(416, 610, 392, 236); UiKit.box(self, b, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(b.position + Vector2(16, 6), Vector2(300, 34)), "Presets", 22, UiKit.TEXT, UiKit.LEFT, true)
 	var d := Rect2(818, 610, 448, 236); UiKit.box(self, d, PanelCommon.CARD, 6, UiKit.WARN if bad != "" else UiKit.LINE, 1); var s := suggested()
-	UiKit.label(self, Rect2(d.position + Vector2(16, 6), Vector2(416, 34)), "%s, visibility %s" % ["Night" if n > 0.6 else ("Dusk" if n > 0.12 else "Day"), "10 miles" if Sim.wx.vis_sm >= 9.5 else "%s miles" % str(snappedf(Sim.wx.vis_sm, 0.25 if Sim.wx.vis_sm < 3.0 else 1.0)).trim_suffix(".0")], 22, UiKit.TEXT, UiKit.LEFT, true)
+	UiKit.label(self, Rect2(d.position + Vector2(16, 6), Vector2(416, 34)), ("%s, visibility %s" if auto else "Best for %s, %s") % [("Night" if n > 0.6 else ("Dusk" if n > 0.12 else "Day")) if auto else ("night" if n > 0.6 else ("dusk" if n > 0.12 else "day")), "10+ miles" if Sim.wx.vis_sm >= 9.5 else PanelCommon.miles(Sim.wx.vis_sm)], 22, UiKit.TEXT, UiKit.LEFT, true)
 	var y := d.position.y + 44
 	for q in [["Edge", s.rwy], ["Approach", s.als], ["PAPI", s.papi], ["Taxiways", s.twy]]:
 		var ix: int = ["Edge", "Approach", "PAPI", "Taxiways"].find(q[0]); var p := Vector2(d.position.x + 16 + (ix % 2) * 212, y + (ix / 2) * 36)

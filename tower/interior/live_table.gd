@@ -36,12 +36,17 @@ var _plan := Layer.new()
 var _cond := Layer.new()
 var _live := Layer.new()
 var _dock := Layer.new()
+var _names := Layer.new()        ## the letters of the taxiways and the miles: they step aside when a label must lie on them
+var _words := []
+var _words_for := ""             ## the runways in use for which _words was made
+var _solid := []                 ## [[Rect2, weight]] what the labels of the planes should leave free: runway numbers and lines of text ...
+var _pills := []                 ## ... and the signs at birds and crews, which move
 var _tags := Tags.new()
 var _want := {}                  ## aircraft id -> where its label belongs, from the plane; looked for five times a second
 var _off := {}                   ## and where it is now: it glides there
 var _hot := {}                   ## runway -> somebody is on it
 var _n := 0
-var _trail := {}                 ## aircraft id -> PackedVector2Array
+var _trail := {}                 ## aircraft id -> {p: PackedVector2Array on the table, t: when it was there, w: Vector3 where it was last}
 var _trail_t := -1e9
 var _t := 0.0
 var _slow := 0.0
@@ -64,8 +69,8 @@ func _ready() -> void:
 		var t := GradientTexture2D.new(); t.gradient = g; t.width = 32; t.height = 32; t.fill = GradientTexture2D.FILL_RADIAL; t.fill_from = Vector2(0.5, 0.5); t.fill_to = Vector2(1.0, 0.5); _dot = t
 	var sh := Shader.new(); sh.code = GROUND; var mt := ShaderMaterial.new(); mt.shader = sh; mt.set_shader_parameter("size", size); _ground.material = mt
 	_ground.size = size; _ground.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_ground)
-	for l in [_plan, _cond, _live, _dock]: l.size = size; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(l)
-	_plan.paint = _paint_plan; _cond.paint = _paint_cond; _live.paint = _paint_live; _dock.paint = _paint_dock
+	for l in [_plan, _cond, _names, _live, _dock]: l.size = size; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(l)
+	_plan.paint = _paint_plan; _cond.paint = _paint_cond; _live.paint = _paint_live; _names.paint = func(ci): Tags.write(ci, _words); _dock.paint = _paint_dock
 	Bus.lighting_changed.connect(_wake); Bus.selection_changed.connect(_selected); Bus.shift_started.connect(_restart)
 
 func _wake(_l = null) -> void: _slow = 0.0
@@ -123,25 +128,54 @@ func place(ac: Aircraft) -> Vector2:
 	if ac.is_arrival and ac.approach_runway != "" and absf(ac.pos.z - Airport.RWY[ac.approach_runway].thr.z) < 1700.0: pair = Airport.RWY[ac.approach_runway].pair
 	if pair == "" or ac.alt() > 4600.0: return Vector2.INF
 	var q: Dictionary = Airport.PAIRS[pair]; var r := band(pair); var y := r.get_center().y + clampf((ac.pos.z - q.z) * 0.10, -62.0, 62.0)
-	if ac.pos.x > q.x1:
-		var nm: float = (ac.pos.x - q.x1) / Units.M_PER_NM; return Vector2(r.end.x + squeeze(nm, size.x - 24.0 - r.end.x), y) if nm < FINAL_NM else Vector2.INF
-	if ac.pos.x < q.x0:
-		var nm: float = (q.x0 - ac.pos.x) / Units.M_PER_NM; return Vector2(r.position.x - squeeze(nm, r.position.x - 24.0), y) if nm < FINAL_NM else Vector2.INF
-	return Vector2(m(ac.pos).x, y)
+	var x := _east(pair, ac.pos.x)
+	if not (ac.is_arrival and ac.approach_runway != "") and ac.pos.z > -800.0 and ac.pos.z < -400.0: # it turns from one runway's line to the other's: no jump
+		y = m(ac.pos).y; x = lerpf(_east("09L/27R", ac.pos.x), _east("09R/27L", ac.pos.x), (ac.pos.z + 800.0) / 400.0)
+	return Vector2(x, y) if is_finite(x) else Vector2.INF
 
+## How far right on the table something in line with this runway is, INF when it is too far out.
+func _east(pair: String, x: float) -> float:
+	var q: Dictionary = Airport.PAIRS[pair]; var r := band(pair); var nm := maxf(x - q.x1, q.x0 - x) / Units.M_PER_NM
+	if nm <= 0.0: return m(Vector3(x, 0, 0)).x
+	if nm >= FINAL_NM: return INF
+	return r.end.x + squeeze(nm, size.x - 24.0 - r.end.x) if x > q.x1 else r.position.x - squeeze(nm, r.position.x - 24.0)
+
+## Where everybody was in the last 25 seconds. On the ground the trail follows the line of the taxiway round its corners, also when time has made a jump.
 func _sample() -> void:
 	if Sim.time < _trail_t: _trail.clear()
 	elif Sim.time < _trail_t + 1.6: return
-	_trail_t = Sim.time; var alive := {}
+	var gap := Sim.time - _trail_t; _trail_t = Sim.time; var alive := {}
 	for ac in Sim.aircraft:
 		if ac.phase in [P.PARKED, P.ARRIVED]: continue
 		var p := place(ac)
 		if p == Vector2.INF: continue
-		alive[ac.id] = true; var q: PackedVector2Array = _trail.get(ac.id, PackedVector2Array())
-		if q.is_empty() or q[-1].distance_to(p) > 2.0: q.append(p)
-		while q.size() > 16: q.remove_at(0)
+		alive[ac.id] = true; var q: Dictionary = _trail.get(ac.id, {})
+		if not q.is_empty() and gap > 4.0:
+			var way := _between(ac, q.w) if ac.on_ground else PackedVector2Array()
+			if way.is_empty(): q = {}      # nobody saw how it got here: a straight line would be a guess
+			for i in way.size(): q.p.append(way[i]); q.t.append(Sim.time - gap * (1.0 - float(i + 1) / (way.size() + 1)))
+		if q.is_empty(): q = {"p": PackedVector2Array(), "t": PackedFloat32Array(), "w": ac.pos}
+		if q.p.is_empty() or q.p[-1].distance_to(p) > 2.0: q.p.append(p); q.t.append(Sim.time)
+		q.w = ac.pos
+		var old := 0
+		while old < q.t.size() and q.t[old] < Sim.time - 25.0: old += 1
+		if old > 0: q.p = q.p.slice(old); q.t = q.t.slice(old)
 		_trail[ac.id] = q
 	for id in _trail.keys(): if not alive.has(id): _trail.erase(id)
+
+## The corners of its taxi route between a place where it was and where it is now, empty when it did not follow the route.
+func _between(ac: Aircraft, from: Vector3) -> PackedVector2Array:
+	var out := PackedVector2Array(); var a := _nearest(ac.taxi_path, from); var b := _nearest(ac.taxi_path, ac.pos)
+	if a < 0 or b < a: return out
+	for i in range(a, b + 1): out.append(m(ac.taxi_path[i]))
+	return out
+
+static func _nearest(path: PackedVector3Array, p: Vector3) -> int:
+	var best := -1; var bd := 15.0
+	for i in path.size():
+		var d := path[i].distance_to(p)
+		if d < bd: bd = d; best = i
+	return best
 
 func _weather() -> void:
 	var g: ShaderMaterial = _ground.material; var f: AirportField = Game.field; var white := 0.0; var fog := Vector3.ZERO
@@ -168,7 +202,6 @@ func _paint_plan(ci: Control) -> void:
 		var x := r.position.x + 62.0
 		while x < r.end.x - 74.0: ci.draw_rect(Rect2(x, r.get_center().y - 1.0, 20, 2.0), Color("dfe6e8", 0.55)); x += 38.0
 		for sx in [r.position.x + 148.0, r.end.x - 176.0]: for dy in [-9.0, 6.0]: ci.draw_rect(Rect2(sx, r.get_center().y + dy, 28, 3.5), Color("dfe6e8", 0.7))
-	Surf._letters(ci, self)
 	var tw := m(Airport.TOWER_POS); ci.draw_circle(tw, 8.0, Color("0a141b"), true, -1.0, true); ci.draw_arc(tw, 8.0, 0, TAU, 32, UiKit.ACCENT, 2.0, true); ci.draw_circle(tw, 3.0, UiKit.ACCENT, true, -1.0, true)
 
 func _roads(ci: Control, w: float, col: Color) -> void:
@@ -185,7 +218,7 @@ func _house(ci: Control, x0: float, x1: float, z0: float, z1: float, title: Stri
 func glow(ci: CanvasItem, p: Vector2, r: float, col: Color) -> void: ci.draw_texture_rect(_dot, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
 
 func _paint_cond(ci: Control) -> void:
-	var f: AirportField = Game.field; var li: Dictionary = Game.lighting
+	var f: AirportField = Game.field; var li: Dictionary = Game.lighting; _solid = []
 	var tl: int = li.get("twy", 0) if PanelCommon.powered("twy") else 0
 	if tl > 0: # the green lights along the middle of the taxiways
 		var c := Color(0.36, 0.95, 0.60, 0.26 + 0.11 * tl)
@@ -202,7 +235,7 @@ func _paint_cond(ci: Control) -> void:
 				if c >= 6: continue
 				var words: String = f.surface_text(k, i) + ("" if c >= 5 else ", braking " + str(f.BRAKING[c])); var q := Rect2(r.position.x + tw * i, r.position.y, tw, BAND)
 				ci.draw_rect(q, Color(C.CODE_COL[c], 0.26)); ci.draw_line(q.position, q.position + Vector2(0, BAND), Color(1, 1, 1, 0.35), 2.0)
-				var w := UiKit.width(words, 22) + 24.0; var pr := Rect2(q.get_center().x - w * 0.5, q.get_center().y - 15, w, 30); UiKit.box(ci, pr, Color(0.03, 0.06, 0.08, 0.86), 4); UiKit.label(ci, pr, words, 22, UiKit.TEXT, UiKit.CENTER)
+				var w := UiKit.width(words, 22) + 24.0; var pr := Rect2(q.get_center().x - w * 0.5, q.get_center().y - 15, w, 30); _solid.append([pr, 30.0]); UiKit.box(ci, pr, Color(0.03, 0.06, 0.08, 0.86), 4); UiKit.label(ci, pr, words, 22, UiKit.TEXT, UiKit.CENTER)
 		# runway lights as they shine outside
 		var lv: int = li.get("rwy", {}).get(k, 0) if PanelCommon.powered(k) else 0; var al: int = li.get("als", {}).get(k, 0) if PanelCommon.powered("als") else 0; var share: float = f.light(k) if f != null and f.lamps.has(k) else 1.0
 		if lv > 0:
@@ -219,8 +252,19 @@ func _paint_cond(ci: Control) -> void:
 			ci.draw_rect(r, Color(0.45, 0.07, 0.05, 0.5)); for x in [0.08, 0.36, 0.64, 0.92]: UiKit.cross(ci, Vector2(lerpf(r.position.x, r.end.x, x), r.get_center().y), 16.0, UiKit.ALERT, 6.0)
 		if k == sel: UiKit.box(ci, r.grow(11), Color.TRANSPARENT, 4, UiKit.ACCENT, 3)
 		_caption(ci, k, r, closed)
+	if _words_for != str(Sim.rwy_config) + str(Sim.closed_runways): _words_for = str(Sim.rwy_config) + str(Sim.closed_runways); _make_words()
 	for k in Airport.PAIRS: _hot[k] = not Wall.on_runway(k).is_empty()
 	Surf.hold_bars(ci, self, _hot); _parked(ci); _head(ci)
+
+## Everything written on the plan that may step aside: the letters of the taxiways and the miles in front of the runways in use for landing.
+func _make_words() -> void:
+	_words = Surf.names(self, {"side": 44.0})
+	for k in Airport.PAIRS: for east in [false, true]:
+		if not _lands(k, "27" if east else "09"): continue
+		var look := {"fs": 20, "col": UiKit.DIM if Sim.closed_runways.has(k) else Color(UiKit.ARR, 0.85), "back": Color(0.03, 0.05, 0.06, 0.6)}
+		var r := band(k); var y := r.get_center().y; var thr := r.end.x if east else r.position.x; var d := 1.0 if east else -1.0
+		for n in TICKS: if n != 1: var x := thr + d * squeeze(n, (size.x - thr if east else thr) - 24.0); Tags.word(_words, str(n), [Vector2(x, y - 27), Vector2(x, y + 27)], 14.0, look)
+	_names.queue_redraw()
 
 ## The planes at the gates. They do not move, so they are drawn with the lights and not 25 times a second.
 func _parked(ci: Control) -> void:
@@ -240,14 +284,13 @@ func _final(ci: Control, pair: String, east: bool, als: int, closed: bool) -> vo
 	var r := band(pair); var y := r.get_center().y; var d := 1.0 if east else -1.0; var thr := r.end.x if east else r.position.x; var x0 := thr + d * 18.0; var x1 := size.x if east else 0.0; var side := "27" if east else "09"; var end := ""
 	for e in pair.split("/"): if e.begins_with(side): end = e
 	var use := _lands(pair, side)
-	if use and not closed:
-		ci.draw_line(Vector2(x0, y), Vector2(x1, y), Color(UiKit.ARR, 0.45), 1.6, true)
+	if use: # a closed runway keeps its miles, but grey: there may still be planes on the way in
+		var c := UiKit.DIM if closed else UiKit.ARR; ci.draw_line(Vector2(x0, y), Vector2(x1, y), Color(c, 0.45), 1.6, true)
 		for n in TICKS:
-			var x := thr + d * squeeze(n, absf(x1 - thr) - 24.0); ci.draw_line(Vector2(x, y - 10), Vector2(x, y + 10), Color(UiKit.ARR, 0.6), 2.0, true)
-			if n != 1: UiKit.label(ci, Rect2(x - 20, y - 40, 40, 26), str(n), 20, Color(UiKit.ARR, 0.75), UiKit.CENTER)
+			var x := thr + d * squeeze(n, absf(x1 - thr) - 24.0); ci.draw_line(Vector2(x, y - 10), Vector2(x, y + 10), Color(c, 0.6), 2.0, true)
 	if als > 0 and use:
 		for i in 6: for j in [-1, 0, 1]: glow(ci, Vector2(x0 + d * (8.0 + i * 11.0), y + j * (5.0 + (4.0 if i == 3 else 0.0))), 3.2 + als * 0.4, Color(1.0, 0.97, 0.88, 0.22 + 0.12 * als))
-	UiKit.label(ci, Rect2(x0 + (4 if east else -72), y + 24, 68, 34), end, 30, UiKit.TEXT if use or _starts(pair, side) else UiKit.FAINT, UiKit.CENTER, true)
+	var q := Rect2(x0 + (4 if east else -72), y + 24, 68, 34); _solid.append([q, 90.0]); UiKit.label(ci, q, end, 30, UiKit.TEXT if use or _starts(pair, side) else UiKit.FAINT, UiKit.CENTER, true)
 	if _starts(pair, side) and not use: UiKit.tri(ci, Vector2(x0 + d * 38.0, y), 12.0, -90.0 if east else 90.0, UiKit.DEP)      # they start here, this way
 
 ## One line above each runway: its name, who is on it, who comes next.
@@ -259,6 +302,7 @@ func _caption(ci: Control, pair: String, r: Rect2, closed: bool) -> void:
 	if danger: col = UiKit.ALERT; text = "BLOCKED: " + text
 	var line := "Nobody is coming in" if nx.is_empty() else ("%s lands in %s" % [nx.ac.callsign, UiKit.mmss(nx.t)] if nx.t >= 5.0 else "%s lands now" % nx.ac.callsign); text = text[0].to_upper() + text.substr(1)
 	var x := 540.0      # between the taxiways M and P, so that nothing runs through the words
+	_solid.append([Rect2(x, y, UiKit.width(NAMES[pair], 28, true) + 60.0 + minf(UiKit.width(text, 26, danger), 420.0), 38), 90.0]); _solid.append([Rect2(1508.0 - UiKit.width(line, 26), y, UiKit.width(line, 26), 38), 90.0])
 	UiKit.label(ci, Rect2(x, y, 220, 38), NAMES[pair], 28, UiKit.TEXT, UiKit.LEFT, true); x += UiKit.width(NAMES[pair], 28, true) + 34.0
 	ci.draw_circle(Vector2(x, y + 19), 8.0, col, true, -1.0, true); UiKit.label(ci, Rect2(x + 18, y, 480 if nx.is_empty() else 420, 38), text, 26, col, UiKit.LEFT, danger)
 	UiKit.label(ci, Rect2(1048, y, 460, 38), line, 26, UiKit.FAINT if nx.is_empty() else UiKit.ARR, UiKit.RIGHT)
@@ -274,7 +318,7 @@ func _head(ci: Control) -> void:
 
 # ================================================================== everything that moves
 func _paint_live(ci: Control) -> void:
-	hits_live = []; var f: AirportField = Game.field; var items := []; var alive := {}; _n += 1
+	hits_live = []; _pills = []; var f: AirportField = Game.field; var items := []; var alive := {}; _n += 1
 	if Game.selected != null and is_instance_valid(Game.selected) and Sim.aircraft.has(Game.selected): _route(ci, Game.selected)
 	for v in Sim.vehicles:
 		if v is Dictionary and v.has("pos"): _car(ci, m(v.pos), deg_to_rad(float(v.get("heading", 90.0))), Color("ff6a55") if str(v.get("kind", "")) == "fire" else Color("cdb266"), 0.55)
@@ -283,7 +327,7 @@ func _paint_live(ci: Control) -> void:
 		var p := place(ac)
 		if p == Vector2.INF: continue
 		var bad := ac.emergency != ""; var picked: bool = ac == Game.selected; var col := UiKit.ALERT if bad else UiKit.ac_color(ac); var l := maxf(float(ac.perf().len) * SX * 1.15, 38.0)
-		var q: PackedVector2Array = _trail.get(ac.id, PackedVector2Array()).duplicate(); q.append(p)
+		var q: PackedVector2Array = _trail[ac.id].p.duplicate() if _trail.has(ac.id) else PackedVector2Array(); q.append(p)
 		if q.size() > 2:
 			var cl := PackedColorArray()
 			for i in q.size(): cl.append(Color(col, 0.5 * i / q.size()))
@@ -295,12 +339,21 @@ func _paint_live(ci: Control) -> void:
 		hits_live.append([Rect2(p - Vector2(46, 46), Vector2(92, 92)), _pick.bind(ac)])
 	if f != null: _wild(ci, f); _crews(ci, f)
 	if _n % 5 == 1 or items.size() != _want.size():
-		_tags.forget(alive); var rects := _tags.place(items.duplicate(), Rect2(8, 92, size.x - 16, DOCK.position.y - 100), [20.0, 42.0, 70.0], 1.0, 30.0); _want = {}
+		var solid := _solid + _pills; var under: Array[Rect2] = []; var on := Rect2(8, 92, size.x - 16, DOCK.position.y - 100)
+		for w in _words: solid.append([w.r, w.w])
+		for g in GROUPS: solid.append([Rect2(m(Vector3(g[1], 0, 78.0 if absf(g[1]) < 640.0 else 58.0)), Vector2.ZERO).grow_individual(36, 13, 36, 13), 12.0])
+		for h in hits_still: solid.append([Rect2(h[0].get_center(), Vector2.ZERO).grow(12.0), 6.0])
+		_tags.forget(alive); var rects := _tags.place(items.duplicate(), on, [20.0, 42.0, 70.0, 104.0], 0.2, 30.0, solid); _want = {}
+		for i in items: under.append(rects[i.key].grow(2.0)); under.append(Rect2(i.p, Vector2.ZERO).grow(20.0 if i.ac.on_ground else 15.0))
+		for q in _pills: under.append(q[0])
+		if Tags.settle(_words, under): _names.queue_redraw()
 		for i in items: _want[i.key] = rects[i.key].position - i.p
 	for i in items:
 		var ac: Aircraft = i.ac; var p: Vector2 = i.p; var to: Vector2 = _want.get(ac.id, Vector2(20, -50)); _off[ac.id] = (_off.get(ac.id, to) as Vector2).lerp(to, 0.25)
-		var r := Rect2(p + _off[ac.id], i.size); var col := UiKit.ALERT if ac.emergency != "" else UiKit.ac_color(ac); var picked: bool = ac == Game.selected; var e := Tags.attach(p, r)
-		if e.distance_to(p) > 24.0: ci.draw_line(p + (e - p).normalized() * 20.0, e, Color(col, 0.5), 1.5, true)
+		i.r = Rect2(p + _off[ac.id], i.size); i.col = UiKit.ALERT if ac.emergency != "" else UiKit.ac_color(ac); var e := Tags.attach(p, i.r)
+		if e.distance_to(p) > 24.0: ci.draw_line(p + (e - p).normalized() * 20.0, e, Color(i.col, 0.5), 1.5, true)
+	for i in items:
+		var ac: Aircraft = i.ac; var r: Rect2 = i.r; var col: Color = i.col; var picked: bool = ac == Game.selected
 		UiKit.box(ci, r, Color(0.03, 0.06, 0.08, 0.86) if not picked else Color("1d4c60"), 4, Color(col, 0.6) if not picked else UiKit.ACCENT, 1 if not picked else 2); UiKit.label(ci, r, ac.callsign, 24, col if not picked else Color.WHITE, UiKit.CENTER, true)
 		hits_live.push_front([r.grow(8), _pick.bind(ac)])
 
@@ -346,7 +399,7 @@ func _call_off(id: int, who: String) -> void:
 	if Game.field != null: var ok := C.call_off(Game.field, id); tell("%s is leaving." % who if ok else "%s cannot be reached." % who, ok)
 
 func _pill(ci: CanvasItem, c: Vector2, t: String, col: Color, full := false) -> void:
-	var w := UiKit.width(t, 22, true) + 24.0; var r := Rect2(clampf(c.x - w * 0.5, 6.0, size.x - w - 6.0), c.y - 16, w, 32); UiKit.box(ci, r, col if full else Color(0.03, 0.06, 0.08, 0.88), 4, Color(col, 0.7), 1); UiKit.label(ci, r, t, 22, Color("06202a") if full else col, UiKit.CENTER, true)
+	var w := UiKit.width(t, 22, true) + 24.0; var r := Rect2(clampf(c.x - w * 0.5, 6.0, size.x - w - 6.0), c.y - 16, w, 32); _pills.append([r, 30.0]); UiKit.box(ci, r, col if full else Color(0.03, 0.06, 0.08, 0.88), 4, Color(col, 0.7), 1); UiKit.label(ci, r, t, 22, Color("06202a") if full else col, UiKit.CENTER, true)
 
 # ================================================================== the dock at the near edge: what your hands do
 func _paint_dock(ci: Control) -> void:
@@ -451,7 +504,7 @@ func _dock_flight(ci: Control, ac: Aircraft) -> void:
 	var o := DOCK.position; var col := UiKit.ALERT if ac.emergency != "" else UiKit.ac_color(ac); ci.draw_rect(Rect2(o + Vector2(24, 28), Vector2(6, 140)), col)
 	UiKit.label(ci, Rect2(o + Vector2(52, 24), Vector2(330, 76)), ac.callsign, 56, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(ci, Rect2(o + Vector2(52, 108), Vector2(330, 44)), str(ac.perf().get("name", ac.type)), 26, UiKit.DIM)
 	var t := Flow.landing_eta(ac) if ac.is_arrival else Flow.takeoff_eta(ac); var town := (ac.origin_name if ac.origin_name != "" else ac.origin) if ac.is_arrival else (ac.dest_name if ac.dest_name != "" else ac.destination)
-	var rows := [["From" if ac.is_arrival else "To", town if town != "" else "local flight"], ["Runway", Flow.arr_end(ac) if ac.is_arrival else Flow.dep_end(ac)], ["Gate", ac.stand if ac.stand != "" else "none"], ["Lands in" if ac.is_arrival else "Leaves in", UiKit.mmss(t) if t >= 0.0 else "done"], ["Now", ac.phase_name()], ["Speaks to", UiKit.pos_name(ac.controller)]]
+	var rows := [["From" if ac.is_arrival else "To", town if town != "" else "local flight"], ["Runway", Flow.arr_end(ac) if ac.is_arrival else Flow.dep_end(ac)], ["Gate", ac.stand if ac.stand != "" else "none"], [("Lands in" if ac.is_arrival else "Leaves in") if t >= 0.0 else ("Landing" if ac.is_arrival else "Takeoff"), UiKit.mmss(t) if t >= 0.0 else "done"], ["Now", ac.phase_name()], ["Speaks to", UiKit.pos_name(ac.controller)]]
 	var ws := [330.0, 150.0, 150.0, 190.0, 260.0, 240.0]; var x := o.x + 410.0
 	for i in rows.size(): UiKit.label(ci, Rect2(x, o.y + 34, ws[i] - 20, 40), rows[i][0], 23, UiKit.DIM); UiKit.label(ci, Rect2(x, o.y + 80, ws[i] - 20, 60), rows[i][1], 34, UiKit.TEXT, UiKit.LEFT, true); x += ws[i]
 	_button(ci, Rect2(DOCK.end.x - 206, o.y + 14, 190, DOCK.size.y - 28), "Done", "", UiKit.ACCENT, func(): Game.select(null))

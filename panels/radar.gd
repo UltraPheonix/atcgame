@@ -83,7 +83,8 @@ func _set_view(c: Vector2, r: float) -> void:
 func _wx_params() -> void:
 	var m: ShaderMaterial = wx_rect.material
 	m.set_shader_parameter("centre_nm", map.ctr); m.set_shader_parameter("half_nm", map.size * 0.5 / map.ppn)
-	m.set_shader_parameter("drift", _wx_drift); m.set_shader_parameter("rate", Sim.wx.precip_rate); m.set_shader_parameter("bright", b_wx)
+	var rate: float = Sim.wx.precip_rate # it rains everywhere at once: the wide rain stays in the lower colours, so that the core of a storm stands out
+	m.set_shader_parameter("drift", _wx_drift); m.set_shader_parameter("rate", rate - 0.42 * rate * rate); m.set_shader_parameter("bright", b_wx * 0.72)
 	var cell := Vector4.ZERO; var st: Variant = Sim.wx.get_meta("storm", {}) # the thunderstorm the simulation moves about, if any
 	if st is Dictionary and st.has("pos"): cell = Vector4(st.pos.x / Units.M_PER_NM, -st.pos.z / Units.M_PER_NM, float(st.get("radius_nm", 4.0)) * 1.25, float(st.get("strength", 0.8)))
 	m.set_shader_parameter("cell", cell); wx_rect.visible = show_wx and (Sim.wx.precip_rate > 0.04 or cell.w > 0.0)
@@ -228,10 +229,16 @@ func _layout_blocks(dt: float) -> void:
 		t.vis = true; t.lines = _lines(t); var n := 0
 		for l in t.lines: n = maxi(n, l[0].length())
 		if t.lines.size() > 2: n = maxi(n, t.get("w3", 0)) # keeps the size steady while the third line alternates
-		var ac: Aircraft = t.ac
-		items.append({"key": id, "p": p, "size": Vector2(n * cw + 6.0 * u, t.lines.size() * fs * 1.12 + 4.0 * u), "prio": 3.0 if ac == Game.selected else (2.0 if _own(ac) else 1.0), "pref": 0 if t.track > 180.0 else 1})
-	var r := tags.place(items, box, [26.0 * u, 52.0 * u, 84.0 * u], dt, 14.0 * u)
-	blocks = r
+		var ac: Aircraft = t.ac; t.head = fs * 1.3 if _alert_of.has(id) else 0.0 # room for the word CA or LA above the callsign
+		var it := {"key": id, "p": p, "size": Vector2(n * cw + 6.0 * u, t.lines.size() * fs * 1.12 + 4.0 * u + t.head), "prio": 3.0 if ac == Game.selected else (2.0 if _own(ac) else 1.0), "pref": 0 if t.track > 180.0 else 1}
+		if ptl > 0.0 and t.gs > 40.0 and (_own(ac) or ac == Game.selected): it.line = _px(t.pos + Units.dir(t.track) * t.gs * Units.MS_PER_KT * 60.0 * ptl)
+		items.append(it)
+	var solid := []; var under: Array[Rect2] = []
+	for w in map.words: solid.append([w.r, w.w])
+	if map.opt.fixes: for f in Airport.FIXES: solid.append([Rect2(map.px(Airport.FIXES[f]), Vector2.ZERO).grow(9.0 * u), 5.0])
+	blocks = tags.place(items, box, [26.0 * u, 52.0 * u, 84.0 * u, 120.0 * u], dt, 26.0 * u, solid)
+	for id in blocks: under.append(blocks[id].grow(3.0 * u)); under.append(Rect2(tracks[id].px, Vector2.ZERO).grow(11.0 * u))
+	map.give_way(under)
 
 # ------------------------------------------------------------------ drawing
 func _draw_targets() -> void:
@@ -249,26 +256,24 @@ func _draw_targets() -> void:
 		if ptl > 0.0 and t.gs > 40.0 and (own or ac == sel):
 			var e := _px(t.pos + Units.dir(t.track) * t.gs * Units.MS_PER_KT * 60.0 * ptl); tl.draw_line(p, e, Color(c, 0.5 * b_blocks), 1.4 * u, true)
 		tl.draw_circle(p, 8.5 * u, Color(C_BLIP, 0.55 * b_blocks), true, -1.0, true)
-	for id in blocks:
-		var t: Dictionary = tracks.get(id, {})
-		if t.is_empty() or not t.get("vis", false): continue
-		var ac: Aircraft = t.ac; var p: Vector2 = t.px; var r: Rect2 = blocks[id]; var al: String = _alert_of.get(id, "")
-		var c := C_ALERT if al != "" or ac.emergency != "" else (C_OWN if _own(ac) else C_OTHER)
-		# leader line from the symbol's edge to the block
-		var q := Tags.attach(p, r); var dl := q - p
-		if dl.length() > 12.0 * u: tl.draw_line(p + dl.normalized() * 10.0 * u, q, Color(c, 0.65 * b_blocks), 1.3 * u, true)
+	var shown := blocks.keys().filter(func(id): return tracks.get(id, {}).get("vis", false)); var paint := func(id) -> Color: return C_ALERT if _alert_of.get(id, "") != "" or tracks[id].ac.emergency != "" else (C_OWN if _own(tracks[id].ac) else C_OTHER)
+	for id in shown: # leader lines from the symbol's edge to the block, all of them before the first text
+		var p: Vector2 = tracks[id].px; var q := Tags.attach(p, blocks[id]); var dl := q - p
+		if dl.length() > 12.0 * u: tl.draw_line(p + dl.normalized() * 10.0 * u, q, Color(paint.call(id), 0.65 * b_blocks), 1.3 * u, true)
+	for id in shown:
+		var t: Dictionary = tracks[id]; var ac: Aircraft = t.ac; var p: Vector2 = t.px; var r: Rect2 = blocks[id]; var al: String = _alert_of.get(id, ""); var c: Color = paint.call(id)
 		# symbol: the letter of the position that has it
 		var letter: String = {&"APP": "A", &"TWR": "T", &"CTR": "C", &"GND": "G"}.get(ac.controller, "+")
 		var w := UiKit.width(letter, int(20 * u), true, true); UiKit.text(tl, p + Vector2(-w * 0.5, 7.2 * u), letter, int(20 * u), Color(c, b_blocks), true, true)
 		if ac == sel: tl.draw_arc(p, 16.0 * u, 0, TAU, 40, C_SEL, 2.2 * u, true)
 		elif ac == hover: tl.draw_arc(p, 16.0 * u, 0, TAU, 40, Color(C_SEL, 0.45), 1.6 * u, true)
 		var call := ac.request != &"" and _own(ac)
-		if ac == sel: UiKit.box(tl, r.grow(3.0 * u), Color(0.05, 0.14, 0.17, 0.82), int(3 * u), Color(C_SEL, 0.6), 1)
-		elif r.size.y > fs * 2.8: UiKit.box(tl, r.grow(1.0 * u), Color(0.015, 0.035, 0.04, 0.55), int(2 * u))
+		r = r.grow_individual(0, -t.get("head", 0.0), 0, 0)
+		UiKit.box(tl, r.grow(3.0 * u), Color(0.05, 0.14, 0.17, 0.88) if ac == sel else Color(0.015, 0.035, 0.04, 0.8), int(3 * u), Color(C_SEL, 0.6) if ac == sel else Color.TRANSPARENT, 1 if ac == sel else 0)
 		var y := r.position.y + fs * 0.95; var x := r.position.x + 3.0 * u
 		for i in t.lines.size():
 			var l: Array = t.lines[i]; var col: Color = l[1]
-			if i == 0 and call and not blink: col = Color(col, col.a * 0.25)
+			if i == 0 and call and not blink: col = Color(C_ALERT.lightened(0.65) if c == C_ALERT else UiKit.WARN, b_blocks) # it calls: two bright colours, so that the callsign can always be read
 			_mono(x, y, l[0], fs, col, l[2]); y += fs * 1.12
 		if ac.is_arrival or not ac.vfr: tl.draw_rect(Rect2(r.position.x - 3.0 * u, r.position.y + 3 * u, 2.4 * u, fs * 0.9), Color(UiKit.ac_color(ac), 0.85 * b_blocks))
 		if al != "" and UiKit.blink(2.2):

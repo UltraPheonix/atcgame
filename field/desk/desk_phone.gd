@@ -76,9 +76,9 @@ func _state(h: Hotline, dt: float) -> void:
 	for id in keys:
 		var l: HwLamp = keys[id]; if not l.has_meta("z"): l.set_meta("z", l.position.z)
 		var s := h.state(id) if h != null else ""; l.set_value({"talk": "white", "ring": "%s blink" % ("red" if id == "fire" else "amber"), "message": 0.32, "": "off"}[s])
-		_touch[id].prompt = {"talk": "Hang up", "ring": "%s is calling. Press to answer" % AirportCommon.LINE_NAME[id], "message": "%s left a message. Press to hear it" % AirportCommon.LINE_NAME[id], "": "Call " + ("Ops" if id == "ops" else "the " + AirportCommon.low(AirportCommon.LINE_NAME[id]))}[s]
+		_touch[id].prompt = {"talk": "Hang up", "ring": "%s is calling. Press to answer" % AirportCommon.who(id, true), "message": "%s left a message. Press to hear it" % AirportCommon.who(id, true), "": "Call " + ("Ops" if id == "ops" else "the " + AirportCommon.low(AirportCommon.LINE_NAME[id]))}[s]
 	if h == null: _hook.prompt = "Hotline"; return
-	h.tick(dt); var c := h.first(); _hook.prompt = "Hang up" if h.up else ("Lift the handset" if c.is_empty() else "Answer: %s" % AirportCommon.LINE_NAME[c.line])
+	h.tick(dt); var c := h.first(); _hook.prompt = "Hang up" if h.up else ("Lift the handset" if c.is_empty() else "Answer %s" % AirportCommon.who(c.line))
 	# it rings softly, and softer still when nobody comes
 	if h.anybody_rings() and not h.up:
 		_ring -= dt

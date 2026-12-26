@@ -9,8 +9,9 @@ signal dropped(s)
 signal cocked_changed(s)
 signal picked(s)
 
-const COL := [18.0, 212.0, 294.0, 380.0, 512.0, 628.0]      ## left edges of the boxes
-const WID := [186.0, 74.0, 78.0, 124.0, 108.0, 204.0]
+const COL := [18.0, 218.0, 300.0, 388.0, 526.0, 648.0]      ## left edges of the boxes
+const WID := [192.0, 74.0, 80.0, 130.0, 114.0]              ## their widths; the last one takes the rest of the strip
+const EASY := [20.0, 258.0, 358.0, 618.0]                   ## the same for the strip in big print
 const COCK := 34.0
 const FLAGS := [Color.TRANSPARENT, UiKit.WARN, UiKit.ALERT, UiKit.GOOD]
 
@@ -19,6 +20,7 @@ var f := {}
 var bay := ""
 var bay_pos := &"TWR"         ## the desk this strip lies on
 var target := Vector2.ZERO
+var full_w := 876.0
 var cocked := false
 var flag := 0
 var selected := false
@@ -56,12 +58,18 @@ func animate(d: float, snap: bool) -> bool:
 	born = move_toward(born, 0.0 if leaving else 1.0, d * 5.0)
 	if _flash > 0.0: _flash = maxf(0.0, _flash - d * 0.9); queue_redraw(); busy = true
 	modulate.a = born * (0.55 if f.get("preview", false) else 1.0)
+	_fit_width()
 	if dragging: return true
 	var t := Vector2(_x() - (1.0 - born) * 60.0, target.y)
 	if snap: position = t
 	elif position.distance_squared_to(t) > 0.2: position = position.lerp(t, 1.0 - exp(-d * 13.0)); busy = true
 	else: position = t
 	return busy or born < 1.0
+
+## A strip that is pulled out to the right gets shorter, so that its last words stay on the screen.
+func _fit_width() -> void:
+	var w := full_w - maxf(0.0, roundf(position.x - target.x))
+	if size.x != w: size.x = w; queue_redraw()
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
@@ -111,7 +119,7 @@ func _draw() -> void:
 		var r := Rect2(x, m + 1, 22, m - 6)
 		draw_style_box(UiKit.sbox(Color(UiKit.GOOD, 0.16) if k[1] else Color.TRANSPARENT, 2, Color(UiKit.GOOD, 0.7) if k[1] else Color(1, 1, 1, 0.13), 1), r)
 		UiKit.label(self, r, k[0], 20, UiKit.GOOD if k[1] else Color(1, 1, 1, 0.22), UiKit.CENTER, false, true); x += 25.0
-	_txt(1, t1, f.a, 24 if f.a.length() < 4 else 21, UiKit.TEXT, true, f.a.length() >= 4, UiKit.CENTER); _txt(1, t2, f.b, 20, UiKit.DIM.lightened(0.15), false, true, UiKit.CENTER)
+	_txt(1, t1, f.a, 24 if f.a.length() < 4 else 21, UiKit.TEXT, true, f.a.length() >= 4, UiKit.CENTER); _txt(1, t2, f.b, 20, UiKit.DIM.lightened(0.15), false, f.b.is_valid_int(), UiKit.CENTER)
 	_txt(2, t1, f.rwy, 24, edge, true, false, UiKit.CENTER); _txt(2, t2, f.rwy2, 20, UiKit.TEXT, false, false, UiKit.CENTER)
 	_txt(3, t1, f.via, 22, UiKit.TEXT); _txt(3, t2, f.via2, 20, UiKit.DIM.lightened(0.15))
 	var lx := 18.0 if f.way != 0 or (not arr and ac.on_ground) else 0.0
@@ -127,12 +135,12 @@ func _draw() -> void:
 func _draw_easy(w: float, h: float, edge: Color) -> void:
 	var m := h * 0.54; var tall := h > 66.0; var grey := UiKit.DIM.lightened(0.25)
 	var ty: Dictionary = AircraftTypes.get_type(ac.type); var heavy: bool = f.wake in ["H", "J"]
-	UiKit.label(self, Rect2(20, 2, 204, m), f.call, 31 if tall else 27, Color.WHITE if selected else UiKit.TEXT, UiKit.LEFT, true)
-	UiKit.label(self, Rect2(20, m - 1, 204, h - m - 3), str(ty.get("name", ac.type)) + (", heavy" if heavy else ""), 21, UiKit.WARN if heavy else grey)
-	var r := Rect2(232, 8, 84, h - 16)
+	UiKit.label(self, Rect2(EASY[0], 2, 232, m), f.call, 31 if tall else 27, Color.WHITE if selected else UiKit.TEXT, UiKit.LEFT, true)
+	UiKit.label(self, Rect2(EASY[0], m - 1, 232, h - m - 3), str(ty.get("name", ac.type)) + (", heavy" if heavy else ""), 21, UiKit.WARN if heavy else grey)
+	var r := Rect2(EASY[1], 8, 84, h - 16)
 	draw_style_box(UiKit.sbox(Color(edge, 0.14), 5, Color(edge, 0.65), 2), r); UiKit.label(self, r, f.rwy, 31 if tall else 27, edge.lightened(0.25), UiKit.CENTER, true)
 	var l := StripLogic.plain(ac, f, bay_pos)
-	UiKit.label(self, Rect2(332, 2, 242, m), l[0], 24, UiKit.TEXT); UiKit.label(self, Rect2(332, m - 1, 242, h - m - 3), l[1], 22, grey)
+	UiKit.label(self, Rect2(EASY[2], 2, 254, m), l[0], 24, UiKit.TEXT); UiKit.label(self, Rect2(EASY[2], m - 1, 254, h - m - 3), l[1], 22, grey)
 	_right(Rect2(0, 3, 0, m - 1), Rect2(0, m, 0, h - m - 4), h)
 	if flag > 0: draw_colored_polygon(PackedVector2Array([Vector2(w - 26, 1), Vector2(w - 1, 1), Vector2(w - 1, 26)]), FLAGS[flag])
 
@@ -140,7 +148,7 @@ func _txt(i: int, band: Rect2, s: String, fs: int, col: Color, bold := false, mo
 	if s != "": UiKit.label(self, Rect2(COL[i], band.position.y, WID[i], band.size.y), s, fs, col, align, bold, mono)
 
 func _right(t1: Rect2, t2: Rect2, h: float) -> void:
-	var x: float = 584.0 if easy else COL[5]; var wd: float = 248.0 if easy else WID[5]; var big := 25 if easy else 22
+	var x: float = EASY[3] if easy else COL[5]; var wd := size.x - 6.0 - x; var big := 25 if easy else 22
 	if f.req != "":
 		var c := PanelCommon.wait_color(f.wait); var on := UiKit.blink(1.2); var r := Rect2(x - 1, 5, wd + 2, h - 10)
 		draw_style_box(UiKit.sbox(Color(c, 0.24 if on else 0.10), 4, c, 2), r)

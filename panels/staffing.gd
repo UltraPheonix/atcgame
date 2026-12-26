@@ -77,8 +77,8 @@ func _card(p: StringName, r: Rect2) -> void:
 	UiKit.label(self, Rect2(x + 146, y, w - 146, 30), Airport.FREQ[p], 21, UiKit.DIM, UiKit.RIGHT); y += 36
 	para(Vector2(x, y), w, WHAT[p], 20, UiKit.DIM.lightened(0.1), 1.25, 2); y += 58
 	UiKit.label(self, Rect2(x, y, 130, 30), "Workload", 20, UiKit.DIM); UiKit.label(self, Rect2(x + 110, y, w - 110, 30), PanelCommon.load_word(v), 21, col if v >= 0.45 else UiKit.TEXT, UiKit.RIGHT); y += 32
-	PanelCommon.meter(self, Rect2(x, y, w, 14), v, col); y += 22
-	_trace(Rect2(x, y, w, 30), _hist[p]); y += 36
+	PanelCommon.load_bar(self, Rect2(x, y, w, 14), v); y += 22
+	UiKit.label(self, Rect2(x, y, 106, 30), "Last 5 min", 20, UiKit.DIM); _trace(Rect2(x + 110, y, w - 110, 30), _hist[p]); y += 36
 	var n := PanelCommon.handled(p).size(); var c := PanelCommon.callers(p).size()
 	UiKit.label(self, Rect2(x, y, w, 30), "%d aircraft%s" % [n, ", %d waiting" % c if c > 0 else ""], 21, UiKit.TEXT if c == 0 else PanelCommon.wait_color(PanelCommon.waited(PanelCommon.callers(p)[0]))); y += 34
 	UiKit.label(self, Rect2(x, y, 140, 28), HARD[p][0], 20, UiKit.DIM)
@@ -88,7 +88,7 @@ func _trace(r: Rect2, h: Array) -> void:
 	draw_rect(r, Color(0, 0, 0, 0.22))
 	if h.size() < 2: return
 	var pts := PackedVector2Array()
-	for i in h.size(): pts.append(Vector2(r.end.x - (h.size() - 1 - i) * r.size.x / 29.0, r.end.y - 2 - h[i] * (r.size.y - 4)))
+	for i in h.size(): pts.append(Vector2(r.end.x - 2 - (h.size() - 1 - i) * (r.size.x - 4) / 29.0, r.end.y - 3 - h[i] * (r.size.y - 6)))
 	draw_polyline(pts, UiKit.DIM, 2.0, true)
 
 func _briefing(r: Rect2) -> void:
@@ -104,18 +104,23 @@ func _briefing(r: Rect2) -> void:
 func _shift(r: Rect2) -> void:
 	var s: Dictionary = Sim.score if Sim.score is Dictionary else {}; var mins := float(Sim.cfg.get("minutes", 0.0)) if "cfg" in Sim and Sim.cfg is Dictionary else 0.0; var left := mins * 60.0 - Sim.time
 	UiKit.label(self, Rect2(r.position + Vector2(20, 12), Vector2(200, 28)), "Time", 21, UiKit.DIM); UiKit.label(self, Rect2(r.position + Vector2(20, 38), Vector2(230, 64)), UiKit.clock(), 58, UiKit.TEXT, UiKit.LEFT, true)
-	UiKit.label(self, Rect2(r.position + Vector2(20, 108), Vector2(250, 30)), "%s on shift" % UiKit.mmss(Sim.time), 21, UiKit.DIM)
-	UiKit.label(self, Rect2(r.position + Vector2(20, 138), Vector2(250, 30)), ("%s left" % UiKit.mmss(left) if left > 0.0 else "Time is up") if mins > 0.0 else "No fixed end", 22, UiKit.WARN if mins > 0.0 and left < 300.0 else UiKit.TEXT)
+	UiKit.label(self, Rect2(r.position + Vector2(20, 108), Vector2(250, 30)), "%d min on shift" % int(Sim.time / 60.0), 21, UiKit.DIM)
+	UiKit.label(self, Rect2(r.position + Vector2(20, 138), Vector2(250, 30)), (("%d min left" % ceili(left / 60.0) if left > 60.0 else "Last minute") if left > 0.0 else "Time is up") if mins > 0.0 else "No fixed end", 22, UiKit.WARN if mins > 0.0 and left < 300.0 else UiKit.TEXT)
 	if mins > 0.0: PanelCommon.meter(self, Rect2(r.position + Vector2(20, 178), Vector2(230, 12)), clampf(Sim.time / (mins * 60.0), 0.0, 1.0), UiKit.ACCENT)
 	var x := r.position.x + 300; draw_line(Vector2(x - 20, r.position.y + 18), Vector2(x - 20, r.end.y - 84), UiKit.LINE, 1.0)
 	UiKit.label(self, Rect2(x, r.position.y + 12, 200, 28), "Score", 21, UiKit.DIM); UiKit.label(self, Rect2(x, r.position.y + 38, 220, 64), PanelCommon.thousands(int(s.get("points", 0))), 58, UiKit.ALERT if int(s.get("points", 0)) < 0 else UiKit.TEXT, UiKit.LEFT, true)
-	var st := int(s.get("streak", 0)); UiKit.label(self, Rect2(x, r.position.y + 108, 230, 30), "%d clean in a row" % st if st > 1 else " ", 21, UiKit.GOOD)
-	x += 250
+	var st := int(s.get("streak", 0)); UiKit.label(self, Rect2(x, r.position.y + 108, 250, 30), "%d good moves in a row" % st if st > 1 else "Good moves add up", 21, UiKit.GOOD if st > 1 else UiKit.DIM)
+	var wait := Sim.aircraft.filter(func(a): return a.request != &"" and a.controller in ORDER); wait.sort_custom(func(a, b): return a.request_time < b.request_time)      # who has been kept waiting longest, on any desk
+	UiKit.label(self, Rect2(x, r.position.y + 138, 250, 30), "Nobody is waiting" if wait.is_empty() else "Longest wait: %s" % UiKit.mmss(PanelCommon.waited(wait[0])), 21, UiKit.DIM if wait.is_empty() else UiKit.TEXT)
+	if not wait.is_empty(): UiKit.label(self, Rect2(x, r.position.y + 168, 250, 30), "%s on %s" % [wait[0].callsign, "Delivery" if wait[0].controller == &"DEL" else UiKit.pos_name(wait[0].controller)], 21, PanelCommon.wait_color(PanelCommon.waited(wait[0])))
+	x += 260; draw_line(Vector2(x - 14, r.position.y + 18), Vector2(x - 14, r.end.y - 84), UiKit.LINE, 1.0)
+	UiKit.label(self, Rect2(x, r.position.y + 12, 250, 28), "Your own work", 21, UiKit.DIM)
 	var losses := int(s.get("losses", 0)); var i := 0
-	for q in [["Landed", int(s.get("landings", Sim.get("landed") if Sim.get("landed") != null else 0)), UiKit.TEXT], ["Departed", int(s.get("takeoffs", Sim.get("departed") if Sim.get("departed") != null else 0)), UiKit.TEXT], ["Go-arounds", int(s.get("go_arounds", 0)), UiKit.TEXT], ["Separation lost", losses, UiKit.ALERT if losses > 0 else UiKit.GOOD]]:
-		var y := r.position.y + 14 + i * 38; UiKit.label(self, Rect2(x, y, 190, 34), q[0], 22, UiKit.DIM); UiKit.label(self, Rect2(x + 190, y, 70, 34), str(q[1]), 25, q[2], UiKit.RIGHT, true); i += 1
+	for q in [["Landed", int(s.get("landings", 0)), UiKit.TEXT], ["Departed", int(s.get("takeoffs", 0)), UiKit.TEXT], ["Go-arounds", int(s.get("go_arounds", 0)), UiKit.TEXT], ["Separation lost", losses, UiKit.ALERT if losses > 0 else UiKit.GOOD], ["Calls unanswered", int(s.get("unanswered", 0)), UiKit.WARN if int(s.get("unanswered", 0)) > 0 else UiKit.GOOD]]:
+		var y := r.position.y + 42 + i * 32; UiKit.label(self, Rect2(x, y, 190, 32), q[0], 21, UiKit.DIM); UiKit.label(self, Rect2(x + 180, y, 60, 32), str(q[1]), 23, q[2], UiKit.RIGHT, true); i += 1
+	x += 270; draw_line(Vector2(x - 14, r.position.y + 18), Vector2(x - 14, r.end.y - 84), UiKit.LINE, 1.0)
 	var soon := Sim.aircraft.filter(func(a): return not a.is_arrival and a.phase == PH.PARKED and a.sched_time > 0.0 and a.sched_time - Sim.time < 600.0).size(); var inb := Sim.aircraft.filter(func(a): return a.is_arrival and not a.on_ground).size()
-	UiKit.label(self, Rect2(r.position + Vector2(20, r.size.y - 68), Vector2(760, 34)), "Next: %d inbound, %d departures in 10 minutes" % [inb, soon], 22, UiKit.TEXT)
-	UiKit.label(self, Rect2(r.position + Vector2(20, r.size.y - 38), Vector2(760, 30)), "Landing %s, departing %s, wind %s" % [", ".join(Sim.rwy_config.arr) if not Sim.rwy_config.arr.is_empty() else "nowhere", ", ".join(Sim.rwy_config.dep) if not Sim.rwy_config.dep.is_empty() else "nowhere", Sim.wx.wind_text()], 21, UiKit.DIM)
-	var worst := ORDER.map(func(p): return [PanelCommon.workload(p), p]); worst.sort(); var w: Array = worst[-1]
-	para(Vector2(x + 300, r.position.y + 14), r.end.x - x - 320, "%s is %s. %s" % [UiKit.pos_name(w[1]), PanelCommon.load_word(w[0]), "Hand a position back if it gets too much." if Game.is_player(w[1]) else "Take it over for more to do."] if w[0] >= 0.45 else "All positions are coping.", 21, UiKit.DIM, 1.35, 6)
+	UiKit.label(self, Rect2(r.position + Vector2(20, r.size.y - 68), Vector2(760, 34)), "On the way in: %d. Leaving in the next 10 minutes: %d" % [inb, soon], 22, UiKit.TEXT)
+	UiKit.label(self, Rect2(r.position + Vector2(20, r.size.y - 38), Vector2(760, 30)), "Landing %s, departing %s, wind %s" % [PanelCommon.ends_text(Sim.rwy_config.arr), PanelCommon.ends_text(Sim.rwy_config.dep), PanelCommon.mean_wind()], 21, UiKit.DIM)
+	var worst := ORDER.map(func(p): return [PanelCommon.workload(p), p]); worst.sort(); var w: Array = worst[-1]; UiKit.label(self, Rect2(x, r.position.y + 12, 200, 28), "Advice", 21, UiKit.DIM)
+	para(Vector2(x, r.position.y + 44), r.end.x - x - 16, "%s is %s. %s" % ["Delivery" if w[1] == &"DEL" else UiKit.pos_name(w[1]), PanelCommon.load_word(w[0]), "Hand a position back if it gets too much." if Game.is_player(w[1]) else "Take it over for more to do."] if w[0] >= 0.45 else "All positions are coping.", 21, UiKit.TEXT, 1.3, 6)

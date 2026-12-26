@@ -109,14 +109,18 @@ func waiting(p := &"") -> Array:
 	return o
 
 func select_next() -> void:
+	var n := next_caller()
+	if n != null: Game.set_active_position(n.controller); Game.select(n)
+
+## Whom the key F brings: most urgent first at all desks of the player, again and again down the list.
+func next_caller() -> Aircraft:
 	var w := []
 	for p in Airport.POSITIONS: if Game.is_player(p): w.append_array(due(p).filter(func(x): return x.calling))
-	if w.is_empty(): return
+	if w.is_empty(): return null
 	w.sort_custom(func(a, b): return a.rank > b.rank)
 	var i := -1
 	for k in w.size(): if w[k].ac == ac: i = k
-	var n: Aircraft = w[(i + 1) % w.size()].ac      # again and again: down the list
-	Game.set_active_position(n.controller); Game.select(n)
+	return w[(i + 1) % w.size()].ac
 
 func reply() -> Dictionary: return _replies.get(ac.id, {}) if ac else {}
 func busy() -> bool: return not _speaking.get(pos, {}).is_empty() or (pos != &"" and Radio.has_method("busy") and Radio.busy(pos))
@@ -141,16 +145,25 @@ func due(p: StringName) -> Array:
 		elif a.request != &"":
 			text = CALLS.get(a.request, String(a.request).capitalize()); calling = true; rank = 100.0 + (Sim.time - a.request_time) * (0.5 if a.request != &"CLEARANCE" else 0.35)
 			if a.request == &"LANDING": text = "Final, %d nm" % maxi(1, roundi(nm)); rank = 150.0 + maxf(0.0, 10.0 - nm) * 34.0
+			elif a.request == &"HANDOFF": text = "Hand to " + _next_desk(a, p)
 		elif p == &"TWR" and a.phase == P.FINAL and not a.cleared_land and nm < 9.0: text = "Final, %d nm" % maxi(1, roundi(nm)); rank = 60.0 + maxf(0.0, 9.0 - nm) * 34.0; tone = "due"
 		elif p == &"TWR" and a.phase == P.LINED_UP and not a.cleared_takeoff: text = "Lined up"; rank = 180.0; tone = "due"
 		elif p == &"TWR" and (a.phase == P.CLIMB and a.alt() > 900.0 or a.phase == P.GO_AROUND and a.alt() > 1500.0): text = "Hand to Approach"; rank = 45.0; tone = "due"
 		elif p == &"TWR" and a.is_arrival and a.phase in [P.VACATING, P.TAXI_IN] and Airport.pair_of(a.pos) == "" and a.pos.z > -300.0: text = "Hand to Ground"; rank = 45.0; tone = "due"
 		elif p == &"APP" and a.is_arrival and a.established: text = "Hand to Tower"; rank = 40.0; tone = "due"
 		elif p == &"APP" and not a.is_arrival and a.checked_in and a.alt() > 8500.0: text = "Hand to Center"; rank = 35.0; tone = "due"
-		if a.emergency != "": text = "Emergency" + (", " + text.to_lower() if text != "" else ""); rank += 900.0; tone = "emergency"
+		if a.emergency != "": text = "Emergency" + (", " + text.left(1).to_lower() + text.substr(1) if text != "" else ""); rank += 900.0; tone = "emergency"
 		if text != "": out.append({"ac": a, "text": text, "calling": calling, "since": since if calling else -1.0, "rank": rank, "tone": tone})
 	out.sort_custom(func(x, y): return x.rank > y.rank if x.rank != y.rank else x.ac.id < y.ac.id)
 	return out
+
+## Who gets an aircraft that is finished at a desk.
+static func _next_desk(a: Aircraft, p: StringName) -> String:
+	match p:
+		&"DEL": return "Ground"
+		&"GND": return "Tower"
+		&"TWR": return "Ground" if a.on_ground else "Approach"
+	return "Tower" if a.is_arrival else "Center"
 
 static func _ask_word(key: String) -> String:
 	return {"wind": "the wind?", "runway": "which runway?", "approach": "which approach?", "route": "which way?", "entry": "which entry?", "short": "hold where?", "at": "which taxiway?", "freq": "the frequency?", "altimeter": "the altimeter?", "squawk": "the code?", "hdg": "which heading?",
@@ -205,6 +218,7 @@ func _on_select(a, keep := false) -> void:
 	if ac != null and not keep:
 		if stack.is_empty(): _drafts.erase(ac.id)
 		else: _drafts[ac.id] = stack
+	if hint != "" and (a != ac or a == null): hint = ""; hint_changed.emit()    # it was about the plane before
 	ac = a; entry = ""
 	if not keep: touches = 0; keys = 0; _t0 = -1.0
 	if ac == null: pos = &""; stack = []; descs = []; _sig = ""; editing = ""; blank = ""; selection_changed.emit(false); draft_changed.emit(); calls_changed.emit(); return
@@ -486,7 +500,7 @@ func transmit() -> void:
 ## Clean calls in a row are worth more and more; one wrong or missing blank ends the row.
 func _grade(cmds: Array, answer: bool) -> void:
 	var g := InstructionBook.grade(cmds, ac, pos, maxf(seconds(), 0.1), _level)
-	var r := {"ac": ac, "ac_id": ac.id, "types": cmds.map(func(c): return c.t), "points": 0, "clean": g.clean, "quick": g.quick, "right": g.right, "total": g.total, "issues": g.issues, "seconds": seconds(), "touches": touches, "keys": keys, "help": _level, "streak": streak, "time": Sim.time, "real": Time.get_ticks_msec(), "answer": answer}
+	var r := {"ac": ac, "ac_id": ac.id, "pos": pos, "types": cmds.map(func(c): return c.t), "points": 0, "clean": g.clean, "quick": g.quick, "right": g.right, "total": g.total, "issues": g.issues, "seconds": seconds(), "touches": touches, "keys": keys, "help": _level, "streak": streak, "time": Sim.time, "real": Time.get_ticks_msec(), "answer": answer}
 	var routine: bool = g.total > 0 and not answer and not cmds.any(func(c): return c.t in InstructionBook.URGENT)
 	if routine:
 		if g.issues.is_empty(): streak += 1; best_streak = maxi(best_streak, streak)
@@ -555,10 +569,11 @@ func advice() -> String:
 	return ""
 
 ## Command screens the player can reach from where they stand. The shortcuts only work at a desk: away from it, run back.
+## p: only the desk of this position counts, because an aircraft hears nobody else.
 var desks: Array = []
 func add_desk(d: Object) -> void: desks.append(d)
-func at_desk() -> bool:
-	return desks.any(func(d): return is_instance_valid(d) and d.in_reach())
+func at_desk(p := &"") -> bool:
+	return desks.any(func(d): return is_instance_valid(d) and d.in_reach() and (p == &"" or d.get("position_id") in [null, p]))
 
 # ------------------------------------------------------------------ frame, input
 func _process(d: float) -> void:
@@ -584,7 +599,7 @@ func _input(e: InputEvent) -> void:
 	if e.ctrl_pressed or e.meta_pressed or e.alt_pressed or get_viewport().gui_get_focus_owner() is LineEdit: return
 	var k: int = e.physical_keycode if e.physical_keycode != 0 else e.keycode
 	if k == KEY_F and not (blank != "" and current_slot().get("kind", "") == "letter") and not (Game.main and "mods" in Game.main and Game.main.mods.has("hud")): select_next(); get_viewport().set_input_as_handled(); return
-	if not is_open(): return
+	if not is_open() or (pos != &"" and not at_desk(pos)): return
 	if type_key(k): keys += 1; get_viewport().set_input_as_handled()
 
 ## One key of the keyboard. False = not for us.

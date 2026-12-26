@@ -5,7 +5,7 @@ extends PanelCommon
 const Touch := preload("res://tower/interior/power_screen.gd").Touch
 const S := Building.Srv
 const ROWS := [["net_a", "net_b"], ["radar_a", "radar_b"], ["flight_a", "flight_b"], ["voice_a", "voice_b"], ["surface"], ["wx"], ["record"], ["flow"], ["display"], ["camera"]]
-const SAYS := ["Off", "Starting", "Running", "Not answering", "Too hot", "Installing"]
+const SAYS := ["Off", "Starting", "Running", "No answer", "Too hot", "Installing"]
 const X := {"name": 60.0, "role": 262.0, "load": 392.0, "temp": 530.0, "copy": 612.0, "up": 700.0, "soft": 788.0}
 const W_LIST := 876.0
 const ROW := 41.0
@@ -15,8 +15,7 @@ var picked := "radar_a"
 var reply := []                          ## the answer to the last order: [text, kind]
 var _reply_t := 0.0
 var _logic: TowerConsole
-var _temps: PackedFloat32Array = []
-var _temp_t := 0.0
+var _temps := PackedVector2Array()       ## (time of the building in s, temperature of the room), the last ten minutes
 
 func _b() -> Building: return Game.building as Building
 func build() -> void: rate = 0.5; mouse_exited.connect(func(): touch.leave(); queue_redraw())
@@ -24,10 +23,16 @@ func fresh() -> void: reply = []; _logic = null; _temps.clear()
 
 func tick(dt: float) -> void:
 	_reply_t -= dt; if _reply_t <= 0.0: reply = []
-	var b := _b(); _temp_t -= dt
-	if b != null and _temp_t <= 0.0:
-		_temp_t = 5.0; _temps.append(b.rack_temp); if _temps.size() > 120: _temps.remove_at(0)
 	queue_redraw()
+
+## The graph follows the time of the building and also the minutes in which nobody looks at this screen.
+func _process(d: float) -> void:
+	var b := _b()
+	if b != null:
+		if not _temps.is_empty() and b._time < _temps[-1].x: _temps.clear()
+		if _temps.is_empty() or b._time >= _temps[-1].x + 5.0: _temps.append(Vector2(b._time, b.rack_temp))
+		while _temps.size() > 1 and _temps[1].x < b._time - 600.0: _temps.remove_at(0)
+	super(d)
 
 func _gui_input(e: InputEvent) -> void:
 	if touch.input(e): queue_redraw()
@@ -105,7 +110,7 @@ func _row(b: Building, id: String, r: Rect2, second: bool) -> void:
 	cell.call("up", 80.0, span(i.up) if on else "–", UiKit.DIM)
 	cell.call("soft", 100.0, "R%d" % i.release + ("" if i.release >= i.newest else ", R%d" % i.newest), UiKit.DIM if i.release >= i.newest else UiKit.WARN)
 
-static func span(s: float) -> String: return "%d d" % int(s / 86400.0) if s >= 86400.0 else "%d h" % int(s / 3600.0) if s >= 3600.0 else "%d min" % int(s / 60.0) if s >= 60.0 else "%d s" % int(s)
+static func span(s: float) -> String: return "%d days" % int(s / 86400.0) if s >= 172800.0 else "1 day" if s >= 86400.0 else "%d h" % int(s / 3600.0) if s >= 3600.0 else "%d min" % int(s / 60.0) if s >= 60.0 else "%d s" % int(s)
 
 func _detail(b: Building, r: Rect2) -> void:
 	card(r); var id := picked; var o := Building.partner(id); var st: int = b.servers[id].state; var x := r.position.x + 18; var w := r.size.x - 36
@@ -115,9 +120,12 @@ func _detail(b: Building, r: Rect2) -> void:
 	elif st == S.UPDATE: line = "Installing, %d s left" % maxi(0, ceili(Building.SERVERS[id][2] * 2.5 - b.servers[id].t))
 	elif st == S.OFF and b.server_switch[id]: line = "No power: breaker \"%s\"" % Building.CIRCUITS[Building.SERVERS[id][1]][0]
 	UiKit.label(self, Rect2(x, r.position.y + 42, w, 28), line, 19, state_color(b, id))
-	UiKit.label(self, Rect2(x, r.position.y + 76, w, 24), "If this stops", 16, UiKit.FAINT)
-	var safe: bool = o != "" and b.running(o) and (b.info[o].sync > 0.99 or b.server_for(Building.job_of(id)) == o)
-	para(Vector2(x, r.position.y + 100), w, ("%s takes over at once." % Building.SERVERS[o][0]) if safe else "You lose %s." % Building.loss_of(id), 19, UiKit.TEXT, 1.32, 3)
+	var on := b.running(id); var leads: String = b.server_for(Building.job_of(id)); UiKit.label(self, Rect2(x, r.position.y + 76, w, 24), "If this stops" if on else "Without it", 16, UiKit.FAINT)
+	var safe: bool = o != "" and b.running(o) and b.info[o].sync > 0.99; var tale := "You lose %s." % Building.loss_of(id)
+	if not on: tale = "%s does the work, but has no standby." % Building.SERVERS[leads][0] if leads != "" else "Missing now: %s." % Building.loss_of(id)
+	elif leads != id and leads != "": tale = "%s goes on working, but has no standby." % Building.SERVERS[leads][0]
+	elif safe: tale = "%s takes over at once." % Building.SERVERS[o][0]
+	para(Vector2(x, r.position.y + 100), w, tale, 19, UiKit.TEXT, 1.32, 3)
 	var bw := (w - 10) * 0.5; var by := r.position.y + 192; var arm: bool = not reply.is_empty() and "Touch again" in str(reply[0]); var n := words(id); var can: bool = b.running(id) and b.info[id].release < b.info[id].newest
 	touch.button(self, Rect2(x, by, bw, 58), "Restart", order.bind("restart " + n), {"fs": 20, "off": not b.live(Building.SERVERS[id][1])})
 	touch.button(self, Rect2(x + bw + 10, by, bw, 58), "Change over", order.bind("switch " + n), {"fs": 20, "off": o == ""})
@@ -129,12 +137,14 @@ func _detail(b: Building, r: Rect2) -> void:
 
 func _room(b: Building, r: Rect2) -> void:
 	card(r); var x := r.position.x + 18; var w := r.size.x - 36; var t := b.rack_temp; var col := UiKit.TEXT if t < 30.0 else UiKit.WARN if t < 40.0 else UiKit.ALERT
-	UiKit.label(self, Rect2(x, r.position.y + 6, w, 28), "Equipment room", 18, UiKit.DIM); UiKit.label(self, Rect2(x, r.position.y + 6, w, 28), "Cooling on" if b.live("cooling") and not b.faults.has("cooling") else "Cooling off", 18, UiKit.DIM if b.live("cooling") and not b.faults.has("cooling") else UiKit.ALERT, UiKit.RIGHT)
+	var cool: bool = b.live("cooling") and not b.faults.has("cooling") and b.knobs.get("cooling_on", true) != false      # power, fault, and the switch on the unit itself
+	UiKit.label(self, Rect2(x, r.position.y + 6, w, 28), "Equipment room", 18, UiKit.DIM); UiKit.label(self, Rect2(x, r.position.y + 6, w, 28), "Cooling on" if cool else "Cooling off", 18, UiKit.DIM if cool else UiKit.ALERT, UiKit.RIGHT)
 	UiKit.label(self, Rect2(x, r.position.y + 34, w, 44), "%.1f °C" % t, 34, col, UiKit.LEFT, true); UiKit.label(self, Rect2(x, r.position.y + 40, w, 34), "Network %s" % ("down" if b.network_ms() == INF else "%d ms" % roundi(b.network_ms())), 18, UiKit.DIM if b.network_ms() < 30.0 else UiKit.WARN, UiKit.RIGHT)
 	var g := Rect2(x + 34, r.position.y + 92, w - 34, 104); var top := 50.0; var low := 15.0
 	for v: float in [20.0, 30.0, 40.0]: var y: float = g.end.y - (v - low) / (top - low) * g.size.y; draw_line(Vector2(g.position.x, y), Vector2(g.end.x, y), Color(UiKit.LINE, 0.7), 1.0); UiKit.label(self, Rect2(x, y - 9, 28, 18), "%d" % v, 14, UiKit.FAINT)
 	var ys: float = g.end.y - (46.0 - low) / (top - low) * g.size.y; draw_dashed_line(Vector2(g.position.x, ys), Vector2(g.end.x, ys), Color(UiKit.ALERT, 0.7), 1.5, 6.0); UiKit.label(self, Rect2(g.position.x + 4, ys + 2, 220, 18), "Computers shut down", 14, Color(UiKit.ALERT, 0.85))
-	var n := _temps.size(); if n > 1:
-		var p := PackedVector2Array(); for i in n: p.append(Vector2(g.end.x - (n - 1 - i) * g.size.x / 119.0, g.end.y - clampf((_temps[i] - low) / (top - low), 0.0, 1.0) * g.size.y))
-		draw_polyline(p, col if col != UiKit.TEXT else UiKit.ACCENT, 2.0, true)
+	var p := PackedVector2Array(); var now := Vector2(b._time, t); var tone := col if col != UiKit.TEXT else UiKit.ACCENT
+	for q in _temps + PackedVector2Array([now]): p.append(Vector2(g.end.x - minf((now.x - q.x) / 600.0, 1.0) * g.size.x, g.end.y - clampf((q.y - low) / (top - low), 0.0, 1.0) * g.size.y))
+	if p[-1].x - p[0].x > 1.0: draw_polyline(p, tone, 2.5, true)
+	draw_circle(p[-1], 4.0, tone, true, -1.0, true)
 	UiKit.label(self, Rect2(g.position.x, g.end.y + 5, 140, 20), "10 min ago", 14, UiKit.FAINT); UiKit.label(self, Rect2(g.end.x - 100, g.end.y + 5, 100, 20), "now", 14, UiKit.FAINT, UiKit.RIGHT)

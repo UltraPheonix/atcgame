@@ -13,10 +13,16 @@ const SIDE_W := 476.0
 
 ## A piece of the airport on the screen: world x from .. to, z of the top edge, pixels per metre.
 class Block:
-	var r: Rect2; var x0: float; var z0: float; var s: float; var title: String; var ids: Array = []; var terminal := false
+	var r: Rect2; var x0: float; var z0: float; var s: float; var title: String; var ids: Array = []; var terminal := false; var small := false
+	var fs := 16                         ## one size of letters for all flights of a block
+	var busy: Array[Rect2] = []          ## where something rolls or its name stands now
 	func px(p: Vector3) -> Vector2: return r.position + Vector2(p.x - x0, p.z - z0) * s
 	func has(p: Vector3) -> bool: return r.grow(-4.0).has_point(px(p))
 	func m(p: Vector3) -> Vector2: return px(p)
+	## The first of three places in a row (left, right, middle) that nothing rolls over
+	func free_x(y: float, w: float, h: float) -> float:
+		for x: float in [r.position.x + 10.0, r.end.x - 10.0 - w, r.get_center().x - w * 0.5]: if not busy.any(func(q): return (q as Rect2).intersects(Rect2(x, y, w, h))): return x
+		return r.position.x + 10.0
 
 var touch := Touch.new()
 var picked := ""
@@ -32,11 +38,11 @@ static var _mesh := {}                   ## type -> [outline in metres, triangle
 func build() -> void:
 	rate = 0.5; mouse_exited.connect(func(): touch.leave(); queue_redraw())
 	var w := size.x - SIDE_W - 48.0
-	_blocks = [_block("Terminal west", Rect2(16, 70, w, 302), -606.0, 1.95, 1, 10), _block("Terminal east", Rect2(16, 382, w, 302), 60.0, 1.95, 11, 21)]
+	_blocks = [_block("Terminal west", Rect2(16, 64, w, 302), -606.0, 1.95, 1, 10), _block("Terminal east", Rect2(16, 372, w, 302), 60.0, 1.95, 11, 21)]
 	var s := (w - 28.0) / 700.0; var x := 16.0
-	for d in [["Cargo", 51, 54, -1327.0, 300.0], ["Remote", 31, 38, 772.0, 288.0], ["Light aircraft", 41, 44, 1222.0, 112.0]]: var b := _block(d[0], Rect2(x, 694, d[4] * s, 190), d[3], s, d[1], d[2]); _blocks.append(b); x += d[4] * s + 14.0
+	for d in [["Cargo", 51, 54, -1327.0, 300.0], ["Remote", 31, 38, 772.0, 288.0], ["Light aircraft", 41, 44, 1222.0, 112.0]]: var b := _block(d[0], Rect2(x, 680, d[4] * s, 204), d[3], s, d[1], d[2]); _blocks.append(b); x += d[4] * s + 14.0
 func _block(t: String, r: Rect2, x0: float, s: float, a: int, b: int) -> Block:
-	var o := Block.new(); o.title = t; o.r = r; o.x0 = x0; o.s = s; o.z0 = -80.0 if s > 1.7 else {51: -54.0, 31: -66.0, 41: -92.0}[a]; o.terminal = s > 1.7
+	var o := Block.new(); o.title = t; o.r = r; o.x0 = x0; o.s = s; o.z0 = -80.0 if s > 1.7 else {51: -63.0, 31: -75.0, 41: -101.0}[a]; o.terminal = s > 1.7; o.small = a == 41
 	for i in range(a, b + 1): o.ids.append(str(i))
 	return o
 func fresh() -> void: picked = ""; moving = 0; says = ""
@@ -81,9 +87,11 @@ static func where(ac: Aircraft) -> String:
 	match ac.phase:
 		PH.TAXI_IN, PH.VACATING: return "Taxiing in"
 		PH.LANDING_ROLL: return "Landing now"
-		PH.FINAL: return "On final, " + miles(final_nm(ac))
+		PH.FINAL: return "On final, " + miles(away(ac))
 		PH.GO_AROUND: return "Going around"
-	return "Inbound, " + miles(Units.dist_h(ac.pos, Vector3.ZERO) / Units.M_PER_NM)
+	return "Inbound, " + miles(away(ac))
+## Miles to the runway on final, else to the airport. The same number on the map, on the card and in the list.
+static func away(ac: Aircraft) -> float: return maxf(final_nm(ac), 0.0) if ac.phase == PH.FINAL else Units.dist_h(ac.pos, Vector3.ZERO) / Units.M_PER_NM
 ## [word, colour, second line] for the card and the map
 static func state(id: String, a := on_stand(id), c := coming(id)) -> Array:
 	if a != null:
@@ -146,27 +154,39 @@ func paint() -> void:
 		if _due.has(id): inb += 1
 		if not usable(id): out += 1
 	var extra := "%d of %d stands taken, %d reserved, %d ready to go" % [used, Airport.stands.size(), inb, ready_] + (", %d out of use" % out if out > 0 else "")
+	for i in range(_blocks.size() - 1, -1, -1): _paint_block(_blocks[i])       # from the bottom up: a wing that sticks out of a picture ends under the one above it
+	var right := size.x - SIDE_W - 32.0; for g in [Rect2(0, 56, right, 8), Rect2(0, 366, right, 6), Rect2(0, 674, right, 6), Rect2(0, 56, 16, size.y - 56), Rect2(right, 56, 16, size.y - 56)]: draw_rect(g, UiKit.BG)
 	title_bar("Gates", extra)
-	for b in _blocks: _paint_block(b)
 	_card(Rect2(size.x - SIDE_W - 16, 70, SIDE_W, 500)); _services(Rect2(size.x - SIDE_W - 16, 582, SIDE_W, 302))
 
 func _paint_block(b: Block) -> void:
-	UiKit.box(self, b.r, Color("0b161e"), 6, UiKit.LINE, 1); var s := b.s; var r := b.r
+	UiKit.box(self, b.r, Color("0b161e"), 6, UiKit.LINE, 1); var s := b.s; var r := b.r; var rolling: Array = Sim.aircraft.filter(func(a): return a.on_ground and not a.phase in [PH.PARKED, PH.ARRIVED] and b.has(a.pos))
+	b.busy.clear(); for a: Aircraft in rolling: var l := float(a.perf().len) * s; b.busy.append(Rect2(b.px(a.pos) - Vector2(l, l) * 0.55, Vector2(l, l) * 1.1)); b.busy.append(_plate(b, a))
 	if b.terminal:
-		var k := b.px(Vector3(0, 0, -70.0)).y; draw_rect(Rect2(r.position.x + 1, k - 11.5 * s * 0.5, r.size.x - 2, 11.5 * s), SurfaceMap.C_TAXI.darkened(0.25)); draw_line(Vector2(r.position.x + 1, k), Vector2(r.end.x - 1, k), Color(SurfaceMap.C_LETTER, 0.45), 1.5); UiKit.label(self, Rect2(r.position.x + 8, k - 10, 24, 20), "K", 16, SurfaceMap.C_LETTER, UiKit.LEFT, true)
+		var k := b.px(Vector3(0, 0, -70.0)).y; draw_rect(Rect2(r.position.x + 1, k - 11.5 * s * 0.5, r.size.x - 2, 11.5 * s), SurfaceMap.C_TAXI.darkened(0.25)); draw_line(Vector2(r.position.x + 1, k), Vector2(r.end.x - 1, k), Color(SurfaceMap.C_LETTER, 0.45), 1.5); var kx := b.free_x(k - 10.0, 14.0, 20.0); draw_rect(Rect2(kx - 4, k - 9, 22, 18), SurfaceMap.C_TAXI.darkened(0.25)); UiKit.label(self, Rect2(kx, k - 10, 24, 20), "K", 16, SurfaceMap.C_LETTER, UiKit.LEFT, true)
 		var t := b.px(Vector3(0, 0, 61.0)).y; draw_rect(Rect2(r.position.x + 1, t, r.size.x - 2, r.end.y - t - 1), SurfaceMap.C_BUILD); draw_line(Vector2(r.position.x + 1, t), Vector2(r.end.x - 1, t), SurfaceMap.C_BUILD_EDGE, 2.0)
-	UiKit.label(self, Rect2(r.position.x + 10, r.position.y + (34 if b.terminal else 4), 160, 22), b.title, 16, UiKit.DIM)
+	var ty := r.position.y + (34.0 if b.terminal else 1.0); var tw := UiKit.width(b.title, 16); UiKit.label(self, Rect2(b.free_x(ty, tw, 20.0), ty, tw + 4, 20), b.title, 16, UiKit.DIM)
 	var mover := by_id(moving) if moving != 0 else null
+	b.fs = 16 if b.terminal else 14
+	for id in b.ids:
+		var who: Aircraft = _on.get(id, _due.get(id)); if who != null: while b.fs > 8 and UiKit.width(who.callsign, b.fs, true) > _room(b, id): b.fs -= 1
 	for id in b.ids: _stand(b, id, mover)
-	for a: Aircraft in Sim.aircraft: if a.on_ground and not a.phase in [PH.PARKED, PH.ARRIVED] and b.has(a.pos): _mover(b, a)
+	for a: Aircraft in rolling: _mover(b, a)
 	for v in Sim.vehicles:
 		if not v is Dictionary or not VEH.has(v.kind) or not b.has(v.pos): continue
 		var col: Color = VEH[v.kind][1]; draw_set_transform(b.px(v.pos), deg_to_rad(v.heading)); draw_rect(Rect2(-3.2, -6.0, 6.4, 12.0), Color("061018")); draw_rect(Rect2(-2.2, -5.0, 4.4, 10.0), col); draw_set_transform(Vector2.ZERO)
 
 ## An aircraft on its wheels, with a small plate behind it
 func _mover(b: Block, a: Aircraft) -> void:
-	_plane(b, a, UiKit.ac_color(a)); var w := UiKit.width(a.callsign, 15, true) + 10.0; var back := Units.dir(a.heading) * -(float(a.perf().len) - float(a.perf().nose) + 7.0); var p := b.px(a.pos + back)
-	p = p.clamp(b.r.position + Vector2(w * 0.5 + 4, 14), b.r.end - Vector2(w * 0.5 + 4, 14)); UiKit.box(self, Rect2(p - Vector2(w * 0.5, 10), Vector2(w, 20)), Color("061018d8"), 3); UiKit.label(self, Rect2(p - Vector2(w * 0.5, 10), Vector2(w, 20)), a.callsign, 15, UiKit.ac_color(a), UiKit.CENTER, true)
+	_plane(b, a, UiKit.ac_color(a)); var q := _plate(b, a); UiKit.box(self, q, Color("061018d8"), 3); UiKit.label(self, q, a.callsign, 15, UiKit.ac_color(a), UiKit.CENTER, true)
+func _plate(b: Block, a: Aircraft) -> Rect2:
+	var w := UiKit.width(a.callsign, 15, true) + 10.0; var d := Units.dir(a.heading); var nose := float(a.perf().nose); var far := 2.0 + (absf(d.x) * w * 0.5 + absf(d.z) * 10.0) / b.s
+	var low := b.r.position + Vector2(w * 0.5 + 4, 14); var high := b.r.end - Vector2(w * 0.5 + 4, 14); var p := b.px(a.pos - d * (float(a.perf().len) - nose + far))
+	if p.distance_to(p.clamp(low, high)) > 6.0: p = b.px(a.pos + d * (nose + far))      # no room behind the tail at the edge of the picture: the name goes in front
+	p = p.clamp(low, high); return Rect2(p - Vector2(w * 0.5, 10), Vector2(w, 20))
+## Half width of the painted box of a stand in metres, and the room for the name of its flight in pixels
+static func half(id: String) -> float: return {1: 11.5, 2: 16.5, 3: 19.5, 4: 34.0}[int(Airport.stands[id].size)]
+static func _room(b: Block, id: String) -> float: return 74.0 if b.small else half(id) * 2.0 * b.s + 2.0
 
 ## A true-to-scale silhouette. The triangles are worked out once per type; doing that for thirty aircraft on every page is what costs.
 func _plane(b: Block, a: Aircraft, col: Color) -> void:
@@ -181,7 +201,7 @@ func _paint_box(r: Rect2, bg: Color, line: Color, w := 1.0) -> void:
 	draw_rect(r, line, false, w)
 
 func _stand(b: Block, id: String, mover: Aircraft) -> void:
-	var st: Dictionary = Airport.stands[id]; var hw: float = {1: 11.5, 2: 16.5, 3: 19.5, 4: 34.0}[int(st.size)]; var c := b.px(Vector3(st.x, 0, st.z)); var len_: float = {1: 26.0, 2: 48.0, 3: 58.0, 4: 88.0}[int(st.size)]
+	var st: Dictionary = Airport.stands[id]; var hw := half(id); var c := b.px(Vector3(st.x, 0, st.z)); var len_: float = {1: 26.0, 2: 48.0, 3: 58.0, 4: 88.0}[int(st.size)]
 	var r := Rect2(c.x - hw * b.s, c.y - len_ * b.s, hw * 2.0 * b.s, (len_ + 7.0) * b.s); var a: Aircraft = _on.get(id); var inc: Aircraft = _due.get(id); var x := state(id, a, inc); var col: Color = x[1]; var bad := not usable(id)
 	var fits := mover != null and why_not(mover, id) == ""; var hot := touch.area(Rect2(r.position, Vector2(r.size.x, minf(r.size.y + 34, b.r.end.y - r.position.y - 2))), choose.bind(id), "stand " + id); var sel := picked == id
 	# the painted box and the lead-in line
@@ -196,13 +216,16 @@ func _stand(b: Block, id: String, mover: Aircraft) -> void:
 	elif inc != null:
 		var tr := Transform2D(PI, Vector2(b.s, b.s), 0.0, b.px(Airport.stand_pos(id, inc.type))); var p: PackedVector2Array = tr * SurfaceMap.shape(inc.type); p.append(p[0]); draw_polyline(p, Color(UiKit.ARR, 0.55), 1.3, true)
 	# words behind the tail
-	var who := a if a != null else inc; var tail: float = c.y - ((float(who.perf().len) + 3.0) * b.s if who != null else 0.0); var fs := 16 if b.terminal else 14
+	var who := a if a != null else inc; var tail: float = c.y - ((float(who.perf().len) + 3.0) * b.s if who != null else 0.0); var fs := b.fs
 	if who != null:
 		var line := "" if a == null else "De-icing" if x[0] == "De-icing" else clock_at(a.sched_time) if not a.is_arrival and a.phase == PH.PARKED and a.request != &"PUSH" else "Ready" if a.request == &"PUSH" else "Arrived"
-		if inc == who: line = "Taxiing" if inc.phase in [PH.TAXI_IN, PH.VACATING] else "Landing" if inc.phase == PH.LANDING_ROLL else "%d mi" % roundi(Units.dist_h(inc.pos, Vector3.ZERO) / Units.M_PER_NM)
-		var late: bool = a != null and lost(a)[0] > 120.0; var ww := r.size.x + 3.0; var ty := maxf(tail - fs * 2.4, b.r.position.y + 3.0); var tc := UiKit.ARR if inc == who else UiKit.TEXT
-		var pw := minf(UiKit.width(who.callsign, fs, true) + 6.0, ww); if ty < r.position.y + 2.0: draw_rect(Rect2(c.x - pw * 0.5, ty + 1, pw, fs * 2.3), Color("0b161e"))
-		UiKit.label(self, Rect2(c.x - ww * 0.5, ty, ww, fs * 1.2), who.callsign, fs, tc, UiKit.CENTER, true); UiKit.label(self, Rect2(c.x - ww * 0.5, ty + fs * 1.15, ww, fs * 1.2), line, fs, UiKit.ACCENT if line == "De-icing" else UiKit.WARN if late else UiKit.GOOD if line == "Ready" else Color(tc, 0.75), UiKit.CENTER)
+		if inc == who: line = "Taxiing" if inc.phase in [PH.TAXI_IN, PH.VACATING] else "Landing" if inc.phase == PH.LANDING_ROLL else "<1 mi" if away(inc) < 1.0 else "%d mi" % roundi(away(inc))
+		var late: bool = a != null and lost(a)[0] > 120.0; var ww := _room(b, id); var ty := maxf(tail - fs * 2.4, b.r.position.y + (3.0 if b.terminal else 21.0)); var tc := UiKit.ARR if inc == who else UiKit.TEXT
+		var tx := c.x
+		if b.small: # stands for light aircraft are narrower than a name: the names stand above the boxes, every second one a row higher
+			ty = r.position.y - fs * (2.5 if b.ids.find(id) % 2 == 1 else 4.8); tx = clampf(c.x, b.r.position.x + ww * 0.5, b.r.end.x - ww * 0.5); draw_line(Vector2(c.x, ty + fs * 2.4), Vector2(c.x, r.position.y), Color(tc, 0.3), 1.0)
+		var pw := minf(UiKit.width(who.callsign, fs, true) + 6.0, ww); if ty < r.position.y + 2.0 and not b.small: draw_rect(Rect2(c.x - pw * 0.5, ty + 1, pw, fs * 2.3), Color("0b161e"))
+		UiKit.label(self, Rect2(tx - ww * 0.5, ty, ww, fs * 1.2), who.callsign, fs, tc, UiKit.CENTER, true); UiKit.label(self, Rect2(tx - ww * 0.5, ty + fs * 1.15, ww, fs * 1.2), line, fs, UiKit.ACCENT if line == "De-icing" else UiKit.WARN if late else UiKit.GOOD if line == "Ready" else Color(tc, 0.75), UiKit.CENTER)
 	elif bad: UiKit.label(self, Rect2(r.position.x, r.get_center().y - 12, r.size.x, 24), "Closed" if closed(id) != "" else "Bridge", fs, UiKit.ALERT if closed(id) != "" else UiKit.WARN, UiKit.CENTER, true)
 	var ny := (b.px(Vector3(0, 0, 61.0)).y + b.r.end.y) * 0.5 - 12.0 if b.terminal else c.y + 7.0 * b.s
 	UiKit.label(self, Rect2(c.x - 24, ny, 48, 24), id, 18 if b.terminal else 16, UiKit.ACCENT if sel else col if bad else UiKit.TEXT if who != null else UiKit.DIM, UiKit.CENTER, true)
@@ -223,10 +246,12 @@ func _card(r: Rect2) -> void:
 		UiKit.label(self, Rect2(x, y, w, 40), "No stand selected", 26, UiKit.TEXT, UiKit.LEFT, true); y = para(Vector2(x, y + 52), w, "Touch a stand to see its flight, close it or order de-icing.", 20, UiKit.DIM, 1.4) + 16
 		UiKit.label(self, Rect2(x, y, w, 26), "Next arrivals", 18, UiKit.FAINT); y += 32
 		var l: Array = Sim.aircraft.filter(func(a): return a.is_arrival and a.stand != "" and not a.phase in [PH.PARKED, PH.ARRIVED, PH.CRASHED]); l.sort_custom(func(a, b): return _near(a) < _near(b))
-		for a: Aircraft in l.slice(0, 7):
+		var rows := 7 if says == "" else 6
+		for a: Aircraft in l.slice(0, rows):
 			var rr := Rect2(x - 8, y, w + 16, 40); if touch.area(rr, func(): picked = a.stand): UiKit.box(self, rr, UiKit.RAISED2, 4)
 			UiKit.label(self, Rect2(x, y, 110, 40), a.callsign, 19, UiKit.ARR, UiKit.LEFT, true); UiKit.label(self, Rect2(x + 112, y, 210, 40), where(a), 18, UiKit.TEXT); UiKit.label(self, Rect2(x + w - 100, y, 100, 40), "Stand %s" % a.stand, 18, UiKit.DIM if usable(a.stand) else UiKit.ALERT, UiKit.RIGHT); y += 42
 		if l.is_empty(): UiKit.label(self, Rect2(x, y, w, 30), "None at the moment", 19, UiKit.DIM)
+		elif l.size() > rows and says == "": UiKit.label(self, Rect2(x, y, w, 24), "and %d more" % (l.size() - rows), 18, UiKit.FAINT)
 		if says != "": para(Vector2(x, r.end.y - 62), w, says, 18, UiKit.ACCENT, 1.35, 2)
 		return
 	var id := picked; var sd: Dictionary = Airport.stands[id]; var s := state(id); var a := on_stand(id); var inc := coming(id); var ac := a if a != null else inc
@@ -243,8 +268,8 @@ func _card(r: Rect2) -> void:
 		for v in at_work(a): words.append(VEH[v.kind][0] + (" on its way" if v.state == "to_stand" else ""))
 		UiKit.label(self, Rect2(x, y, w, 28), "At the aircraft: " + ", ".join(words).to_lower() if not words.is_empty() else "Nobody is working at it now", 19, UiKit.TEXT if not words.is_empty() else UiKit.DIM); y += 30
 	if a != null and bridge_stuck(id): UiKit.label(self, Rect2(x, y, w, 28), "The jet bridge is stuck on the aircraft", 19, UiKit.ALERT); y += 30
-	if a != null and closed(id) != "": UiKit.label(self, Rect2(x, y, w, 28), "Closed for the next arrival", 19, UiKit.ALERT)
-	if says != "": para(Vector2(x, r.end.y - 206), w, says, 18, UiKit.ACCENT, 1.35, 2)
+	if a != null and closed(id) != "": UiKit.label(self, Rect2(x, y, w, 28), "Closed for the next arrival", 19, UiKit.ALERT); y += 30
+	if says != "": para(Vector2(x, maxf(y, r.end.y - 206)), w, says, 18, UiKit.ACCENT, 1.35, 2 if y < r.end.y - 194 else 1)
 	var bw := (w - 12) * 0.5; var by := r.end.y - 146; var f := fld()
 	touch.button(self, Rect2(x, by, bw, 58), "Open stand" if closed(id) != "" else "Close stand", toggle_closed.bind(id), {"off": f == null, "on": closed(id) != "", "accent": UiKit.ALERT, "fs": 20})
 	var can_ice: bool = a != null and f != null and not a.is_arrival and a.phase == PH.PARKED and not a.id in f.deicing.queue and not f.deicing.busy.has(a.id) and not f.treated.has(a.id) and sd.kind != "ga"

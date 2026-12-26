@@ -74,9 +74,7 @@ func tick(d: float) -> void:
 # ------------------------------------------------------------------ broadcast against now
 static func _wind(s: Dictionary) -> String:
 	if s.kt < 2.5: return "calm"
-	return "%s at %d%s" % [Units.hdg3(snappedf(s.dir, 10.0)), roundi(s.kt), " gusting %d" % roundi(s.gust) if s.gust > 0.0 else ""]
-
-static func _vis(v: float) -> String: return "10 miles or more" if v >= 9.5 else ("%d miles" % roundi(v) if v >= 2.75 else "%s miles" % str(snappedf(v, 0.25)))
+	return "%s at %d%s" % [Units.hdg3(snappedf(s.dir, 10.0)), roundi(s.kt), ", gusts %d" % roundi(s.gust) if s.gust > 0.0 else ""]
 
 static func _ceil(c: float) -> String: return "none" if c > 30000.0 else PanelCommon.thousands(int(snappedf(c, 100.0))) + " ft"
 
@@ -92,16 +90,27 @@ func rows() -> Array:
 	var o: Dictionary = m.issued; var n: Dictionary = m._snapshot(); var out := []
 	var turned: bool = maxf(n.kt, o.kt) >= 6.0 and absf(Units.turn(o.dir, n.dir)) >= 30.0
 	out.append(["Wind", _wind(o), _wind(n), turned or absf(n.kt - o.kt) >= 6.0 or (n.gust > 0.0) != (o.gust > 0.0)])
-	out.append(["Visibility", _vis(o.vis), _vis(n.vis), m._vis_cat(n.vis) != m._vis_cat(o.vis) and maxf(n.vis, o.vis) / minf(n.vis, o.vis) > 1.25])
+	out.append(["Visibility", PanelCommon.miles(o.vis), PanelCommon.miles(n.vis), m._vis_cat(n.vis) != m._vis_cat(o.vis) and maxf(n.vis, o.vis) / minf(n.vis, o.vis) > 1.25])
 	out.append(["Ceiling", _ceil(o.ceil), _ceil(n.ceil), m._ceil_cat(n.ceil) != m._ceil_cat(o.ceil) and absf(n.ceil - o.ceil) > 150.0])
 	out.append(["Weather", _sky(o), _sky(n), _sky(o) != _sky(n)])
 	out.append(["Altimeter", "%.2f" % o.alt, "%.2f" % n.alt, absf(n.alt - o.alt) >= 0.03])
-	out.append(["Landing", ", ".join(o.arr) if not o.arr.is_empty() else "none", ", ".join(n.arr) if not n.arr.is_empty() else "none", o.arr != n.arr])
-	out.append(["Departing", ", ".join(o.dep) if not o.dep.is_empty() else "none", ", ".join(n.dep) if not n.dep.is_empty() else "none", o.dep != n.dep])
+	for q in [["Landing", "arr"], ["Departing", "dep"]]: var was := _ends(o[q[1]], o.notes); var is_ := _ends(n[q[1]], n.notes); out.append([q[0], was, is_, was != is_])
 	return out
 
+## "27R (closed)": a runway counts as closed when a notice says so, on the air or in the next recording.
+static func _ends(l: Array, notes: Array) -> String:
+	return "none" if l.is_empty() else ", ".join(l.map(func(e): return str(e) + (" (closed)" if Airport.RWY.has(e) and ("closed_" + str(Airport.RWY[e].pair)) in notes else "")))
+
+## Why a new recording is due. The recorder only says that notices have changed; here is which one.
+func _due() -> String:
+	var m = mod(); var why: String = m.stale_why if m != null else ""
+	if why == "" or not why.begins_with("Airfield notices") or m.issued.is_empty(): return why
+	var new_: Array = m.notices.filter(func(n): return not n.key in m.issued.notes)
+	if new_.is_empty(): return "A notice on the air is no longer true"
+	return "New: %s" % new_[0].text + ("" if new_.size() == 1 else ", and %d more" % (new_.size() - 1))
+
 func paint() -> void:
-	var stale: bool = Sim.atis.get("stale", false); var l := str(Sim.atis.get("letter", "A")); var why: String = mod().stale_why if mod() != null else ""
+	var stale: bool = Sim.atis.get("stale", false); var l := str(Sim.atis.get("letter", "A")); var why := _due()
 	title_bar("Airport information", "ATIS " + str(Airport.FREQ.get(&"ATIS", "")), UiKit.DIM)
 	var edge := UiKit.WARN if stale else UiKit.LINE2
 	UiKit.box(self, LETTER, PanelCommon.WELL, 6, UiKit.mix(edge, UiKit.GOOD, _flash), 2)
@@ -112,9 +121,12 @@ func paint() -> void:
 	_table(stale, why); _broadcast()
 	UiKit.box(self, NOTES, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(NOTES.position + Vector2(14, 6), Vector2(400, 30)), "Remarks for the next recording", 21, UiKit.DIM)
 	var said := REMARKS.filter(func(q): return has_note(q[0])).map(func(q): return q[2])
-	UiKit.label(self, Rect2(NOTES.position + Vector2(14, NOTES.size.y - 40), Vector2(NOTES.size.x - 28, 34)), ". ".join(said) + "." if not said.is_empty() else "No remarks", 20, UiKit.WARN if not said.is_empty() else UiKit.FAINT)
+	var words := ". ".join(said) + "." if not said.is_empty() else "No remarks"; var fs := 20; var ls := UiKit.wrap(words, NOTES.size.x - 28, fs)
+	if ls.size() > 2: fs = 18; ls = UiKit.wrap(words, NOTES.size.x - 28, fs)
+	if ls.size() > 2: fs = 20; ls = PackedStringArray(["These %d remarks go into the next recording." % said.size()])      # the lit buttons say which
+	for i in ls.size(): UiKit.label(self, Rect2(NOTES.position.x + 14, NOTES.end.y - 28 + (i - ls.size() * 0.5) * (fs + 3), NOTES.size.x - 28, fs + 3), ls[i], fs, UiKit.WARN if not said.is_empty() else UiKit.DIM)
 	var r := Rect2(NOTES.end.x + 12, NOTES.position.y, size.x - 14 - NOTES.end.x - 12, NOTES.size.y); UiKit.box(self, r, PanelCommon.CARD, 6, edge if stale else UiKit.LINE, 1)
-	para(r.position + Vector2(16, 8), r.size.x - 32, why + "." if stale and why != "" else ("Nothing important has changed since the recording" if Game.is_player(&"DEL") else "The AI on Delivery keeps this current"), 21, UiKit.WARN if stale else UiKit.DIM, 1.3, 3)
+	para(r.position + Vector2(16, 8), r.size.x - 32, (why + "." if why != "" else "The recording is out of date.") if stale else ("Nothing important has changed since the recording." if Game.is_player(&"DEL") else "The AI on Delivery keeps this current."), 21, UiKit.WARN if stale else UiKit.DIM, 1.3, 3)
 
 func _table(stale: bool, _why: String) -> void:
 	UiKit.box(self, TABLE, PanelCommon.CARD, 6, UiKit.LINE, 1); var x := TABLE.position.x; var y := TABLE.position.y + 6
@@ -129,14 +141,20 @@ func _table(stale: bool, _why: String) -> void:
 		if q[3]: PanelCommon.arrow(self, Vector2(x + 396, y + 20), Vector2(x + 418, y + 20), UiKit.WARN, 2.0, 7.0)
 		UiKit.label(self, Rect2(x + 430, y, 256, 40), q[2], 23, UiKit.WARN if q[3] else UiKit.TEXT, UiKit.LEFT, q[3]); y += 40.5
 
+## The whole broadcast: up to six lines at once, a longer one turns its page by itself (dots at the edge) and follows the voice while it plays.
 func _broadcast() -> void:
-	UiKit.box(self, TEXT, PanelCommon.WELL, 6, UiKit.LINE, 1); var s := str(Sim.atis.get("text", "")); var fs := 20; var lines := UiKit.wrap(s, TEXT.size.x - 32, fs)
-	var y := TEXT.position.y + 27; var done := 0; var total: float = maxf(1.0, float(s.length())); var at := _read_t * 15.0
-	if _voice and Radio.get("_atis_speaker") != null: at = _read_t * 14.0
-	for i in mini(lines.size(), 5):
-		var line: String = lines[i]; var last: bool = i == 4 and lines.size() > 5
-		if _read_t >= 0.0 and at > done: # the words being read light up
-			UiKit.text(self, Vector2(TEXT.position.x + 16, y), line, fs, UiKit.TEXT.darkened(0.35)); UiKit.text(self, Vector2(TEXT.position.x + 16, y), line.substr(0, int(at - done)), fs, UiKit.ACCENT)
-		else: UiKit.text(self, Vector2(TEXT.position.x + 16, y), line + (" ..." if last else ""), fs, UiKit.TEXT if _read_t < 0.0 else UiKit.TEXT.darkened(0.35))
-		done += line.length() + 1; y += 26
-	if total <= 1.0: UiKit.label(self, TEXT, "Nothing recorded yet", 22, UiKit.FAINT, UiKit.CENTER)
+	UiKit.box(self, TEXT, PanelCommon.WELL, 6, UiKit.LINE, 1); var s := str(Sim.atis.get("text", "")); var w := TEXT.size.x - 48
+	if s.length() <= 1: UiKit.label(self, TEXT, "Nothing recorded yet", 22, UiKit.FAINT, UiKit.CENTER); return
+	var fs := 20; var lines := UiKit.wrap(s, w, fs); var per := 5; var lh := 26.0
+	if lines.size() > per: fs = 19; lines = UiKit.wrap(s, w, fs); per = 6; lh = 22.5
+	var at := _read_t * (14.0 if _voice and Radio.get("_atis_speaker") != null else 15.0); var starts := []; var done := 0; var now := 0
+	for i in lines.size():
+		starts.append(done); done += lines[i].length() + 1
+		if _read_t >= 0.0 and at > starts[i]: now = i
+	var pages := ceili(lines.size() / float(per)); var page := now / per if _read_t >= 0.0 else int(Time.get_ticks_msec() / 8000) % pages; var y := TEXT.position.y + 27
+	for i in range(page * per, mini(lines.size(), page * per + per)):
+		var p := Vector2(TEXT.position.x + 16, y); var n := clampi(int(at - starts[i]), 0, lines[i].length()) if _read_t >= 0.0 else 0; var said: String = lines[i].left(n)
+		if n > 0: UiKit.text(self, p, said, fs, UiKit.ACCENT)      # the words being read light up
+		if n < lines[i].length(): UiKit.text(self, p + Vector2(UiKit.width(said, fs), 0), lines[i].substr(n), fs, UiKit.TEXT if _read_t < 0.0 else UiKit.TEXT.darkened(0.35))
+		y += lh
+	for i in pages if pages > 1 else 0: draw_circle(Vector2(TEXT.end.x - 14, TEXT.get_center().y + (i - (pages - 1) * 0.5) * 18.0), 4.5, UiKit.ACCENT if i == page else UiKit.LINE2, true, -1.0, true)

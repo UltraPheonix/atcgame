@@ -44,14 +44,16 @@ func _draw_land() -> void:
 	for k in Airport.PAIRS:
 		var q: Dictionary = Airport.PAIRS[k]; var p0 := m(Vector3(q.x0, 0, q.z)); var p1 := m(Vector3(q.x1, 0, q.z)); var w := maxf(12.0, 45.0 * _s)
 		_land.draw_line(p0, p1, Color("33434e"), w); _land.draw_dashed_line(p0, p1, Color("8fa3ae", 0.5), 1.5, 14.0)
-		for e in [[p0, k.get_slice("/", 0), 1.0], [p1, k.get_slice("/", 1), -1.0]]:
-			var c: Vector2 = Vector2(clampf(e[0].x + e[2] * 34.0, 34.0, size.x - 34.0), e[0].y)
-			UiKit.box(_land, Rect2(c - Vector2(26, 13), Vector2(52, 26)), Color("33434e"), 3); UiKit.label(_land, Rect2(c - Vector2(26, 13), Vector2(52, 26)), e[1], 20, Color("dbe7ee"), UiKit.CENTER, true)
 	for k in Airport.edges:
 		var e: Dictionary = Airport.edges[k]
 		if e.a > e.b or e.kind == "runway": continue
 		var on: bool = e.name != "" and e.name == hot
 		_land.draw_line(m(Airport.nodes[e.a].p), m(Airport.nodes[e.b].p), Color("5d8096") if on else (Color("2b3f4e") if e.name != "" else Color("1c2a35")), maxf(5.0, 23.0 * _s) if e.name != "" else 2.0)
+	for k in Airport.PAIRS: # the names last, or the taxiways run through them
+		var q: Dictionary = Airport.PAIRS[k]
+		for e in [[m(Vector3(q.x0, 0, q.z)), k.get_slice("/", 0), 1.0], [m(Vector3(q.x1, 0, q.z)), k.get_slice("/", 1), -1.0]]:
+			var c: Vector2 = Vector2(clampf(e[0].x + e[2] * 34.0, 34.0, size.x - 34.0), e[0].y)
+			UiKit.box(_land, Rect2(c - Vector2(26, 13), Vector2(52, 26)), Color("33434e"), 3); UiKit.label(_land, Rect2(c - Vector2(26, 13), Vector2(52, 26)), e[1], 20, Color("dbe7ee"), UiKit.CENTER, true)
 
 func paint() -> void:
 	if ac == null: return

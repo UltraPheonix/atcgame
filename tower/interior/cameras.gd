@@ -180,7 +180,10 @@ void fragment() {
 	col = 1.0 - pow(1.0 - col, vec3(gain));
 	float l = dot(col, vec3(0.299, 0.587, 0.114)); col = mix(col, vec3(l) * vec3(0.96, 1.02, 1.0), 0.22 + 0.45 * dark);
 	col += (h(floor(UV * vec2(640.0, 400.0)) + seed * 37.0) - 0.5) * (0.035 + 0.085 * dark);
-	if (rain > 0.02) { vec2 s = vec2(UV.x * 90.0 + UV.y * 6.0, UV.y * mix(5.0, 60.0, snow) - seed * 9.0); col += smoothstep(0.985 - rain * 0.03, 1.0, h(floor(s))) * 0.10; }
+	if (rain > 0.02) { // thin streaks, or flakes, each column at its own height
+		float x = UV.x * mix(260.0, 150.0, snow) + UV.y * mix(16.0, 0.0, snow); vec2 s = vec2(x, UV.y * mix(9.0, 90.0, snow) - seed * 9.0 + h(vec2(floor(x), 1.7)) * 7.0); vec2 q = 1.0 - abs(fract(s) * 2.0 - 1.0);
+		col += smoothstep(0.985 - rain * 0.03, 1.0, h(floor(s))) * smoothstep(0.0, 0.8, q.x) * q.y * 0.20;
+	}
 	col *= 1.0 - 1.15 * r2; col *= 0.985 + 0.015 * sin(UV.y * 400.0 * 3.14159);
 	COLOR = vec4(col, 1.0);
 }
