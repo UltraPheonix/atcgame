@@ -46,7 +46,7 @@ func advance(dt: float, real := -1.0) -> void:
 	if f != _f: _f = f; for n in [surface, crews, ramp, life, sound]: n.reset()
 	if not _adopted: _adopt()
 	_clock += dt if real < 0.0 else (real if dt > 0.0 else 0.0); _read_sky(f)
-	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null; var eye := cam.global_position if cam != null else Vector3(0, 51.7, 92)
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null; var eye := cam.global_position if cam != null else Vector3(0, 81.7, 92)
 	lights.begin(sky.night, sky.vis); FieldVehicle.plume_time(fposmod(_clock, 3600.0))
 	surface.advance(f, dt, crews.advance(f, dt, cam, sky)); ramp.advance(f, dt, cam, sky); life.advance(f, dt, crews, lights, sky, cam); props.advance(f, dt, crews, lights, sky, eye); burst.advance(f, dt, sky); _wheels(dt, cam)
 	surface.paint(f, sky); puffs.advance(dt, Vector3(sky.wind.x, 0, sky.wind.y)); lights.flush(); props.hold_radar(f); sound.advance(f, dt, self, eye)

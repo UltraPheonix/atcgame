@@ -47,7 +47,7 @@ var _floor_v := PackedVector3Array()
 var _floor_c := PackedColorArray()
 
 func _ready() -> void:
-	name = "Tower"; position = Airport.TOWER_POS
+	name = "Tower"; position = Airport.TOWER_POS; RenderingServer.global_shader_parameter_set("g_tower_y", Airport.TOWER_POS.y)
 	mats = TowerMaterials.new()
 	if Game.world == null: _fallback_world()
 	_load_model(); _make_rain(); _make_panels(); _make_colliders(); _make_things(); _make_lights()
@@ -97,7 +97,7 @@ func light_at(local: Vector3) -> Vector3:
 	for i in _floor_v.size():
 		var d := _floor_v[i].distance_squared_to(Vector3(local.x, Airport.CAB_FLOOR_Y if local.y > Airport.CAB_FLOOR_Y - 0.5 else Airport.RADAR_FLOOR_Y, local.z))
 		if d < best and _floor_c[i].r + _floor_c[i].g > 0.16: best = d; c = _floor_c[i]
-	return Vector3(pow(c.r, 1.5), c.g * c.g, c.b * c.b) * 1.5 + Vector3(0.05, 0.03, 0.01)
+	return Vector3(pow(c.r, 1.5), c.g * c.g, c.b * c.b) * 1.9 + Vector3(0.14, 0.05, 0.01)
 
 # ------------------------------------------------------------------ building
 var _stars: MeshInstance3D

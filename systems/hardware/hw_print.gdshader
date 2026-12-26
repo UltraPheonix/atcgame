@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode blend_premul_alpha, depth_draw_never, cull_back, shadows_disabled, specular_schlick_ggx, diffuse_burley;
 // Everything printed, engraved or written on switches and plates, the soft shadow a control throws on its plate, and the glass of the needle instruments.
 // One mesh for one thing: uv2.x says what each piece is, uv2.y which moving part it sticks to. Letters come from assets/switchgear/letters.png (distance to the edge).
+global uniform float g_tower_y;      // height of the tower model above the ground
 uniform sampler2D letters : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 sky_l = vec3(0.6, 0.7, 0.8);
 uniform vec3 room_l = vec3(0.0);
@@ -24,7 +25,7 @@ void vertex() {
 	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 void fragment() {
-	vec3 e = level.x * (sky_l + flash) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy)) + level.z * lamp_l;
+	vec3 e = level.x * (sky_l + flash) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) + level.z * lamp_l;
 	float a = 0.0; vec3 c = COLOR.rgb; float shine = 1.0;
 	if (mode <= 1) {
 		float s = texture(letters, UV).r; vec2 px = fwidth(UV) * vec2(textureSize(letters, 0));

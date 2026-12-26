@@ -63,7 +63,7 @@ func _build_mist(noise: Texture2D) -> void:
 	_mist = MultiMeshInstance3D.new(); _mist.multimesh = mm; _mist.material_override = _sm("mist.gdshader", -20); _mist.material_override.set_shader_parameter("noise", noise); _mist.custom_aabb = AABB(Vector3(-12000, -50, -12000), Vector3(24000, 300, 24000)); _mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _mist.visible = false; add_child(_mist)
 
 func update(delta: float, s: Dictionary) -> void:
-	_t = fposmod(_t + delta, 3600.0); var cam := get_viewport().get_camera_3d(); var cp := cam.global_position if cam else Vector3(0, 51.7, 92)
+	_t = fposmod(_t + delta, 3600.0); var cam := get_viewport().get_camera_3d(); var cp := cam.global_position if cam else Vector3(0, 81.7, 92)
 	var light: Vector3 = s.haze * 0.9 + s.sun_col * 0.10
 	_rain.visible = s.rain > 0.02; _curtain.visible = s.rain > 0.02 or s.snowfall > 0.05; _snow.visible = s.snowfall > 0.02
 	if _rain.visible: _feed(_rain, {"t": _t, "rate": s.rain, "wind": s.wind, "light": light})

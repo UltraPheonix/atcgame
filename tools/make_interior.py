@@ -448,8 +448,28 @@ def ops_desk(sc, h, name, screens, plate, extras):
         P.keyboard(sc, T(0, H, -(F + .20))); P.trackball(sc, T(.34, H, -(F + .20))); pic2(sc, plate, .17, T(0, H + .0015, -(F + .055)) @ RX(-90)); extras(H, F); collide((-W / 2, 0, -B), (W / 2, H, -F)); collide((-1.2, H, -(B - .02)), (1.2, H + .7, -(B - .28)))
         M = sc.M(); seat(name, M @ T(0, 1.68, -4.45) @ RX(-8), M @ T(0, 1.24, -4.56) @ RX(-5), M @ T(.72, 0, -3.95) @ RY(-32), M @ T(0, 0, -4.52))
 
+def raft(sc, x, z, W, D, y=2.80, C=3.10):
+    """A floating oak panel under the dark ceiling: light above its edges washes the ceiling, a line of light underneath lights the floor."""
+    with sc.at(T(x, 0, z)):
+        sc.box((W, .02, D), "felt_night", T(0, y + .075, 0), .003, tess=.3); n = int(D / .085)
+        for i in range(n): slat(sc, (W, .055, .026), "oak", T(0, y + .035, -D / 2 + (i + .5) * D / n), .002, tess=.4)
+        for a, b, L in (((-W / 2, 0, -D / 2), (W / 2, 0, -D / 2), W), ((-W / 2, 0, D / 2), (W / 2, 0, D / 2), W), ((-W / 2, 0, -D / 2), (-W / 2, 0, D / 2), D), ((W / 2, 0, -D / 2), (W / 2, 0, D / 2), D)):
+            va, vb = Vector(a), Vector(b); d = (vb - va).normalized(); c = (va + vb) / 2; ax = abs(d.x) > .5
+            sc.box((L + .05 if ax else .03, .10, .03 if ax else L), "oak", T(c.x, y + .055, c.z), .003, tess=.4)
+            ins = Vector((0, 0, -.07 if c.z > 0 else .07)) if ax else Vector((-.07 if c.x > 0 else .07, 0, 0)); g = c + ins
+            sc.box((L - .2 if ax else .02, .006, .02 if ax else L - .2), "downlight", T(g.x, y + .092, g.z), 0, tess=0)
+            q = sc.M() @ Vector((g.x, y + .11, g.z)); xx = sc.M().to_3x3() @ d; OUT["STRIPS"].append(["g", tuple(q), tuple(xx), (0, 1, 0), L - .2, .04, 26.0 * L])
+        sc.box((W * .82, .012, .05), "alu", T(0, y + .006, 0), .002, tess=0); strip(sc, (-W * .40, y - .002, 0), (W * .40, y - .002, 0), .034, power=30.0 * W, mat="downlight", chan="g")
+        for sx in (-1, 1):
+            for sz in (-1, 1): sc.rod((sx * W * .42, y + .08, sz * D * .36), (sx * W * .42, C, sz * D * .36), .003, "steel", 6, tess=0)
+
 def operations(sc):
     with sc.at(T(0, 45.5, 0)):
+        raft(sc, 0, -3.0, 4.6, 1.25); raft(sc, -3.4, 0, 2.7, 1.15); raft(sc, 2.5, 0, 3.0, 1.15)
+        for h in (315, 0, 45):      # oak battens on dark felt behind the desks
+            with sc.at(face(h)):
+                sc.boxa((-2.62, .12, -6.962), (2.62, 1.72, -6.950), "felt_night", 0, tess=.4)
+                for i in range(62): t = -2.60 + i * .0852; slat(sc, (1.60, .034, .028), "oak_mid", T(t, .92, -6.936) @ RZ(90), .0015, tess=.4)
         def flow_things(H, F): P.mug(sc, T(-.62, H, -(F + .22)), "marker_blue", 40); P.pad(sc, T(-.36, H, -(F + .19)) @ RY(6), "paper", .15); P.pen(sc, T(-.30, H, -(F + .08)) @ RY(70)); P.headset(sc, T(.66, H, -(F + .20)) @ RY(-25)); P.desk_lamp(sc, T(-1.10, H, -(F + .60)), 40); plantlet(sc, T(1.06, H, -(F + .58))); clipboard(sc, T(.98, H, -(F + .24)) @ RY(-12) @ RX(-90), "wx2"); candy(sc, T(-.95, H, -(F + .30)))
         def sys_things(H, F): P.mug(sc, T(.64, H, -(F + .20)), "terracotta", 200); P.laptop(sc, T(-.62, H, -(F + .26)) @ RY(14)); P.phone(sc, T(1.00, H, -(F + .28)) @ RY(-16)); P.desk_lamp(sc, T(1.12, H, -(F + .60)), -40); penpot(sc, T(-1.08, H, -(F + .56))); calc(sc, T(-.30, H, -(F + .10)) @ RY(8)); book_pile(sc, T(-1.10, H, -(F + .30)) @ RY(20)); glasses(sc, T(.50, H, -(F + .08)) @ RY(200))
         ops_desk(sc, 315, "FLOW", [("flow", 0, 0, .40), ("flow_field", -.80, 16, .33), ("flow_wx", .74, -16, .32)], "n_flow", flow_things); ops_desk(sc, 45, "SYS", [("sys_power", 0, 0, .40), ("sys_net", -.80, 16, .33), ("sys_log", .80, -16, .33)], "n_sys", sys_things)
@@ -471,9 +491,9 @@ def solar(sc):
     keep = sc.group; sc.group = "ext"; TESS[0] = 0
     for h in (135, 225):
         with sc.at(face(h)):
-            for t in (-1.22, 1.22): sc.boxa((t - .02, 9.0, -3.52), (t + .02, 40.6, -3.35), "steel_ext", .004)
-            for k in range(16):
-                y = 9.2 + k * 1.96
+            for t in (-1.22, 1.22): sc.boxa((t - .02, -14.6, -3.52), (t + .02, 40.6, -3.35), "steel_ext", .004)
+            for k in range(28):
+                y = -14.3 + k * 1.96
                 for t in (-.60, .60):
                     m = T(t, y + .93, -3.56) @ RX(6); sc.box((1.14, 1.86, .035), "steel_ext", m, .004); sc.box((1.10, 1.82, .004), "solar", m @ T(0, 0, -.0185), 0)
                     for i in range(1, 6): sc.box((.004, 1.82, .001), "steel_ext", m @ T(-.55 + i * .1833, 0, -.0212), 0)

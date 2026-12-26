@@ -89,28 +89,48 @@ float shell(vec3 rd, float alt) { // distance to a spherical shell above the vie
 	float b = RE * rd.y; return -b + sqrt(b * b + 2.0 * RE * alt + alt * alt);
 }
 
-// Local cloud amount (0..1) from the drifting weather map
+// Local cloud amount (0..1) from the drifting weather map: 0 at the rim of a cloud, 1 in the middle of a big one
 float local_cover(vec2 xz) {
 	vec4 m = textureLod(cloud_map, (xz + cloud_offset) / MAP_SIZE, 0.0);
 	float th = 1.0 - cover;
-	float cu = remap01(m.r, th - 0.10, th + 0.38);
+	float cu = remap01(m.r, th - 0.07, th + 0.36);
 	float st = clamp(cover * 1.25 - 0.18 + (m.g - 0.5) * 0.75 + (m.r - 0.5) * 0.35, 0.0, 1.0);
 	return mix(cu, st, stratus);
 }
 
-float cloud_d(vec3 p, float h, float lc, float fine) {
-	float topk = mix(0.30 + 0.70 * lc, 1.0, stratus);          // bigger cells grow taller
-	float hh = h / topk;
-	float prof = smoothstep(0.0, mix(0.10, 0.05, stratus), h) * smoothstep(1.0, mix(0.45, 0.75, stratus), hh);
-	vec3 q = vec3(p.x + cloud_offset.x, p.y * 1.25, p.z + cloud_offset.y);
-	vec3 n = textureLod(cloud_vol, q / 3400.0, 0.0).rgb;
-	float base = mix(n.r, n.r * 0.55 + 0.45, stratus * 0.6);
-	float d = remap01(base * prof, 1.0 - lc * 0.92, 1.0);
-	if (fine > 0.01 && d > 0.0) {
-		float e = textureLod(cloud_vol, q / 820.0 + vec3(0.0, cloud_time * 0.004, 0.0), 0.0).g;
-		e = mix(e, 1.0 - e, clamp(h * 3.0, 0.0, 1.0));
-		d = remap01(d, e * mix(0.42, 0.22, stratus) * (1.0 - d * 0.6) * fine, 1.0);
+// Cumulus: every cloud stands on the same flat base (the height where rising air starts to condense) and grows a dome whose height follows
+// the size of the cell; the noise only shapes its surface, so nothing floats loose above the base.
+float cumulus_d(vec3 q, float h, float lc, float fine) {
+	float topk = mix(0.20, 1.0, lc * sqrt(lc)); float hh = h / topk;
+	if (hh > 1.25) return 0.0;
+	float up = smoothstep(0.0, 0.22, hh);
+	float body = lc * 1.55 - 0.10 - 0.95 * hh * hh * (0.45 + 0.55 * lc);
+	float n = textureLod(cloud_vol, q / 2300.0, 0.0).r;
+	float s = body + (n - 0.52) * mix(0.35, 1.15, up);
+	if (s <= 0.0) return 0.0;
+	if (fine > 0.01) {      // cauliflower on the flanks, torn wisps underneath
+		vec3 e1 = textureLod(cloud_vol, q / 790.0 + vec3(0.0, cloud_time * 0.004, 0.0), 0.0).rgb;
+		float e = mix(e1.b * 0.9, 1.0 - e1.g, up);
+		if (fine > 0.5) { vec3 e2 = textureLod(cloud_vol, q / 263.0, 0.0).rgb; e = e * 0.68 + mix(e2.b, 1.0 - e2.g, up) * 0.32; }
+		s -= e * 0.42 * fine * (1.0 - smoothstep(0.25, 0.9, s));
+		if (s <= 0.0) return 0.0;
 	}
+	return clamp(s * 4.2, 0.0, 1.0) * smoothstep(0.0, 0.035, h);
+}
+
+float stratus_d(vec3 q, float h, float lc, float fine) {
+	float prof = smoothstep(0.0, 0.05, h) * smoothstep(1.0, 0.75, h);
+	float n = textureLod(cloud_vol, q / 3400.0, 0.0).r;
+	float d = remap01(mix(n, n * 0.55 + 0.45, 0.6) * prof, 1.0 - lc * 0.92, 1.0);
+	if (fine > 0.01 && d > 0.0) { float e = 1.0 - textureLod(cloud_vol, q / 820.0, 0.0).g; d = remap01(d, e * 0.22 * (1.0 - d * 0.6) * fine, 1.0); }
+	return d * smoothstep(0.0, 0.42, d);
+}
+
+float cloud_d(vec3 p, float h, float lc, float fine) {
+	vec3 q = vec3(p.x + cloud_offset.x, p.y * 1.1, p.z + cloud_offset.y);
+	float d = 0.0;
+	if (stratus < 0.98) d += (1.0 - stratus) * cumulus_d(q, h, lc, fine);
+	if (stratus > 0.02) d += stratus * stratus_d(q, h, lc, fine);
 	return d;
 }
 
@@ -137,7 +157,7 @@ vec4 clouds(vec3 rd, float dither, int n, int nl) {
 		float st = dt * 0.27;
 		if (!hit) { fine--; t += st; continue; }
 		fine = 4;
-		float d = cloud_d(vec3(p.x, alt, p.z), h, lc, 1.0 - 0.85 * smoothstep(9000.0, 26000.0, t)); d *= smoothstep(0.0, 0.42, d);   // feathered rims
+		float d = cloud_d(vec3(p.x, alt, p.z), h, lc, 1.0 - 0.75 * smoothstep(7000.0, 24000.0, t));
 		if (d > 0.004) {
 			float od = 0.0; float ls = 60.0; vec3 lp = vec3(p.x, alt, p.z);
 			for (int j = 0; j < nl; j++) {
@@ -146,9 +166,9 @@ vec4 clouds(vec3 rd, float dither, int n, int nl) {
 				od += cloud_d(lp, max(lh, 0.0), local_cover(lp.xz), 0.0) * ls; ls *= 1.9;
 			}
 			od *= sig;
-			float beer = max(exp(-od), exp(-od * 0.22) * 0.34);     // cheap multiple scattering
+			float beer = max(max(exp(-od), exp(-od * 0.22) * 0.38), exp(-od * 0.055) * 0.15);     // cheap multiple scattering
 			float powder = 1.0 - 0.45 * exp(-d * sig * 260.0);
-			vec3 S = cloud_sun * (beer * ph * powder * 0.80 + exp(-od * 1.4) * ph_edge * 0.16);
+			vec3 S = cloud_sun * (beer * ph * powder * 1.10 + exp(-od * 1.4) * ph_edge * 0.16);
 			S += mix(amb_bottom, amb_top, clamp(h * 0.9 + 0.08, 0.0, 1.0)) * mix(0.55 + 0.45 * h, 1.0, stratus * 0.5) * (1.0 - storm * 0.45 * (1.0 - h));
 			float mo = textureLod(cloud_map, (p.xz + cloud_offset) / 15000.0 + 0.3, 0.0).r; if (storm > 0.01) mo = mix(mo, mo * 0.55 + 0.45 * textureLod(cloud_map, (p.zx - cloud_offset.yx * 0.6) / 5200.0, 0.0).g, storm); S *= mix(1.0, mix(1.42 - 0.80 * mo, 1.95 - 1.65 * mo, storm), stratus);   // mottled underside of a closed deck, ragged in a storm
 			float a = 1.0 - exp(-d * sig * st);

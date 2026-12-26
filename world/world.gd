@@ -66,7 +66,8 @@ func _light(n: String) -> DirectionalLight3D:
 func _setup_env() -> void:
 	env.background_mode = Environment.BG_SKY; env.sky = _sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.ambient_light_sky_contribution = 1.0
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.0
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.12; env.tonemap_agx_contrast = 1.5; env.tonemap_agx_white = 12.0
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.12
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL; env.fog_sky_affect = 0.0; env.fog_height_density = 0.0
 	env.ssao_radius = 1.6; env.ssao_intensity = 1.8; env.ssao_power = 1.5; env.ssao_light_affect = 0.08
 	env.ssil_radius = 4.0; env.ssil_intensity = 0.8
@@ -80,7 +81,7 @@ func _on_settings() -> void:
 	WorldGraphics.apply(get_viewport(), env, sun, moon); WorldGraphics.apply_window()
 	sky_mat.shader = load("res://world/sky_half.gdshader" if q >= 1 else "res://world/sky_quarter.gdshader")
 	sky_mat.set_shader_parameter("cloud_map", load("res://assets/world/cloudmap.png")); sky_mat.set_shader_parameter("cloud_vol", load("res://assets/world/cloud3d.png")); sky_mat.set_shader_parameter("moon_tex", load("res://assets/world/moon.png"))
-	sky_mat.set_shader_parameter("steps", [18, 26, 36, 52][q])
+	sky_mat.set_shader_parameter("steps", [18, 30, 46, 68][q])
 	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL; _sky.radiance_size = Sky.RADIANCE_SIZE_128 if q < 3 else Sky.RADIANCE_SIZE_256
 	if fx: fx.set_quality(q)
 	_acc = 99.0

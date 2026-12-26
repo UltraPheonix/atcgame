@@ -6,7 +6,7 @@ extends PanelCommon
 const COL := {"mains": Color("58c7e8"), "gen": Color("ff9d4d"), "gen2": Color("c79bff"), "solar": Color("ffd257"), "battery": Color("6fdc8c"), "": Color("35536a")}
 const SHORT := {
 	"cab_lights": "Cab lights", "radar_lights": "Radar room", "sockets": "Sockets", "hvac_cab": "Cab air", "glass_heat": "Window heat", "lift": "Lift", "outside": "Outside", "blinds": "Sun shades", "big_screens": "Wall screens", "deck_lights": "Deck lights",
-	"lights_n": "Runway north", "lights_s": "Runway south", "lights_twy": "Taxiways", "lights_als": "Approach", "beacon": "Beacon", "radio_main": "Main radios", "radio_stby": "Standby radio", "cooling": "Cooling", "lamps": "Desk lamps", "ups_in": "Charger",
+	"lights_n": "Rwy 09L/27R", "lights_s": "Rwy 09R/27L", "lights_twy": "Taxiways", "lights_als": "Approach", "beacon": "Beacon", "radio_main": "Main radios", "radio_stby": "Standby radio", "cooling": "Cooling", "lamps": "Desk lamps", "ups_in": "Charger",
 	"rack_a": "Rack A", "rack_b": "Rack B", "rack_c": "Rack C", "desk_del": "Delivery", "desk_gnd": "Ground", "desk_twr": "Tower", "desk_app": "Approach", "desk_ramp": "Ramp", "desk_ops": "Flow desk", "shared": "Weather", "alarms": "Alarms", "sensors": "Sensors",
 }
 const RISK := {
@@ -15,7 +15,7 @@ const RISK := {
 	"desk_ops": "The flow desk and this very screen go dark.", "shared": "The weather and lighting screens go dark.", "alarms": "The alarm panel goes dark.", "lights_n": "Runway 09L/27R loses its lights.", "lights_s": "Runway 09R/27L loses its lights.",
 	"cooling": "The computers get too hot in about six minutes.", "ups_in": "The computers then live on the batteries.",
 }
-const BOARDS := [["MAIN", "Everyday", "off in a power cut", 5], ["ESS", "Essential", "the generators carry this", 5], ["UPS", "Computers", "never blinks, thanks to the batteries", 6]]
+const BOARDS := [["MAIN", "Everyday", "off in a power cut", 5], ["ESS", "Essential", "the generators carry this", 5], ["UPS", "Computers", "no break: the batteries bridge every gap", 6]]
 const ROW_Y := [108.0, 312.0, 516.0]
 const ROW_H := 190.0
 const BX := 600.0                       ## left edge of the boards
@@ -138,9 +138,10 @@ static func headline(b: Building) -> Array:
 		if b.breakers[c] == "tripped": return ["A breaker has tripped: %s." % Building.CIRCUITS[c][0], UiKit.WARN, "Touch it to switch it on again."]
 	if b.mains_volts < 370.0: return ["On mains, but the voltage is low: %d volts." % roundi(b.mains_volts), UiKit.WARN, "Lamps get dim. A generator on RUN and the transfer switch on GEN keep the computers safe."]
 	if b.gen == Building.Gen.FAILED or b.gen2 == Building.Gen.FAILED: return ["On mains. Generator %d needs a reset." % (1 if b.gen == Building.Gen.FAILED else 2), UiKit.WARN, "It did not start the last time."]
-	if b.transfer != "AUTO" or b.gen_mode == "OFF" or b.gen2_mode == "OFF": return ["On mains, but the backup is not on AUTO.", UiKit.WARN, "In a power cut nobody would start it for you."]
+	if b.transfer != "AUTO" or b.gen_mode == "OFF": return ["On mains, but the backup is not on AUTO.", UiKit.WARN, "In a power cut nobody would start it for you."]
 	var out: Array = b.breakers.keys().filter(func(c): return b.breakers[c] == "off")
 	if not out.is_empty(): return ["On mains. %s switched off." % ("One circuit is" if out.size() == 1 else "%d circuits are" % out.size()), UiKit.TEXT, rest.call()]
+	if b.gen2_mode == "OFF": more.append("Generator 2 starts by hand.")
 	return ["On mains. Everything normal.", UiKit.GOOD, rest.call()]
 
 func _story() -> Array:                 # [title, text, colour] for the card bottom right
@@ -251,18 +252,18 @@ func _tile(b: Building, c: String, r: Rect2, col: Color) -> void:
 	UiKit.box(self, Rect2(l.position + Vector2(3, 3 if up else (17 if st == "off" else 10)), Vector2(11, 16)), (col if live else Color(UiKit.DIM, 0.6)) if up else UiKit.WARN if st == "tripped" else UiKit.FAINT, 3)
 	var tx := r.position.x + 36; var tw := r.size.x - 42
 	UiKit.label(self, Rect2(tx, r.position.y + 6, tw, 28), SHORT[c], 19, UiKit.TEXT if live else UiKit.DIM)
-	var word := "Touch again" if arm else "Tripped" if st == "tripped" else "Off" if st == "off" else "Dropped" if dropped else "No power" if not live else "%.1f kW" % b._draw(c)
+	var word := "Touch again" if arm else "Tripped" if st == "tripped" else "Off" if st == "off" else "Dropped" if dropped else "No power" if not live else "Idle" if b._draw(c) < 0.05 else "%.1f kW" % b._draw(c)
 	UiKit.label(self, Rect2(tx, r.position.y + 32, tw, 24), word, 17, UiKit.WARN if arm or st in ["tripped", "off"] else COL.gen2 if dropped else UiKit.DIM if live else UiKit.FAINT)
 
 # ------------------------------------------------------------------ the last ten minutes
 func _graph(b: Building, r: Rect2) -> void:
 	UiKit.box(self, r, CARD, 8, UiKit.LINE, 1); UiKit.label(self, Rect2(r.position + Vector2(18, 6), Vector2(420, 28)), "Last ten minutes", 19, UiKit.DIM)
 	var g := Rect2(r.position + Vector2(70, 40), Vector2(r.size.x - 96, 72)); var bat := Rect2(g.position.x, g.end.y + 8, g.size.x, 8); var top := 100.0
-	for v in [0.0, 50.0, 100.0]: var y := g.end.y - g.size.y * v / top; draw_line(Vector2(g.position.x, y), Vector2(g.end.x, y), Color(UiKit.LINE, 0.7), 1.0); UiKit.label(self, Rect2(r.position.x + 8, y - 10, 52, 20), "%d" % v if v < 100.0 else "100 kW", 14, UiKit.FAINT, UiKit.RIGHT)
+	for v: float in [0.0, 50.0, 100.0]: var y: float = g.end.y - g.size.y * v / top; draw_line(Vector2(g.position.x, y), Vector2(g.end.x, y), Color(UiKit.LINE, 0.7), 1.0); UiKit.label(self, Rect2(r.position.x + 8, y - 10, 52, 20), "%d" % v if v < 100.0 else "100 kW", 14, UiKit.FAINT, UiKit.RIGHT)
 	UiKit.label(self, Rect2(r.position.x + 8, bat.position.y - 7, 52, 22), "Battery", 14, UiKit.FAINT, UiKit.RIGHT)
 	for t in [[0.0, "10 min ago", UiKit.LEFT], [0.5, "5", UiKit.CENTER], [1.0, "now", UiKit.RIGHT]]: UiKit.label(self, Rect2(g.position.x + g.size.x * t[0] - (0.0 if t[0] == 0.0 else 60.0 if t[0] == 0.5 else 120.0), r.end.y - 25, 120, 20), t[1], 14, UiKit.FAINT, t[2])
 	var hist := b.history; var n := hist.size(); if n < 1: return
-	var step := g.size.x / (Building.HISTORY_N - 1); var x0 := g.end.x - (n - 1) * step; var base := PackedFloat32Array(); base.resize(n)
+	var step: float = g.size.x / (Building.HISTORY_N - 1); var x0 := g.end.x - (n - 1) * step; var base := PackedFloat32Array(); base.resize(n)
 	for k in ["mains", "gen", "gen2", "solar"]:
 		var i := 0
 		while i < n:                     # one polygon for every stretch in which this source gives something
@@ -274,7 +275,7 @@ func _graph(b: Building, r: Rect2) -> void:
 			if up.size() == 1: up.append(up[0] + Vector2(maxf(2.0, step), 0)); low.append(low[0] + Vector2(maxf(2.0, step), 0))
 			low.reverse(); draw_colored_polygon(up + low, Color(COL[k], 0.42)); draw_polyline(up, COL[k], 2.0, true); i = j
 		for q in n: base[q] += hist[q][k]
-	for q in n: var x := x0 + q * step; draw_rect(Rect2(x, bat.position.y, step + 0.6, bat.size.y), Color(COL.battery if hist[q].battery > 0.25 else UiKit.ALERT, 0.25 + 0.65 * hist[q].battery))
+	for q in n: var x := x0 + q * step; draw_rect(Rect2(x, bat.position.y, minf(step + 0.6, g.end.x - x), bat.size.y), Color(COL.battery if hist[q].battery > 0.25 else UiKit.ALERT, 0.25 + 0.65 * hist[q].battery))
 	var lx := r.end.x - 18.0
 	for e in [["solar", "Solar"], ["gen2", "Generator 2"], ["gen", "Generator 1"], ["mains", "Outside line"]]:
 		var w := UiKit.width(e[1], 16); lx -= w; UiKit.text(self, Vector2(lx, r.position.y + 26), e[1], 16, UiKit.DIM); lx -= 18; draw_circle(Vector2(lx + 6, r.position.y + 20), 5.0, COL[e[0]], true, -1.0, true); lx -= 18

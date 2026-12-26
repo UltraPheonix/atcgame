@@ -23,7 +23,7 @@ func run() -> Array:
 		Sim.hour = float(p[0]); Sim.wx = WeatherState.from_preset(p[1])
 		if p[1] == "snow": Sim.wx = WeatherState.from_preset("overcast"); Sim.wx.precip = "snow"; Sim.wx.precip_rate = 0.7; Sim.wx.vis_sm = 2.5; Sim.wx.temp_c = -2.0
 		if pane: pane.set_shader_parameter("rain", Sim.wx.precip_rate if Sim.wx.precip == "rain" else 0.0)
-		cam.position = Vector3(0, 51.7, 92)
+		cam.position = Vector3(0, 81.7, 92)
 		if p.size() > 3: var e := p[3].split(","); cam.position = Vector3(float(e[0]), float(e[1]), float(e[2]))
 		cam.rotation_degrees = Vector3(float(v[1]) if v.size() > 1 else 0.0, -float(v[0]), 0); cam.fov = float(v[2]) if v.size() > 2 else 60.0
 		var key := p[0] + p[1]

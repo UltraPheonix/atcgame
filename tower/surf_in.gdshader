@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 // Interior surfaces. Ambient light is baked per vertex (see tools/make_tower.py) in three parts which are mixed here at runtime:
 // r = daylight through the windows, g = ceiling lights, b = desk lamps. Stored as square roots.
+global uniform float g_tower_y;      // height of the tower model above the ground
 uniform sampler2D tex_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D tex_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 tint : source_color = vec4(1.0);
@@ -32,7 +33,7 @@ void fragment() {
 	METALLIC = metal;
 	SPECULAR = spec;
 	ROUGHNESS = clamp(t.a * rough, 0.04, 1.0);
-	vec3 e = b.r * (sky_l + flash) + b.g * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy)) + b.b * lamp_l;
+	vec3 e = b.r * (sky_l + flash) + b.g * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) + b.b * lamp_l;
 	IRRADIANCE = vec4(e, 1.0);
 	// reflections fade where little light arrives, otherwise corners under the desks would shine
 	AO = mix(1.0, clamp(dot(b, vec3(3.0)) + 0.25, 0.0, 1.0), 1.0 - metal * 0.5);

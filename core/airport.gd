@@ -12,9 +12,10 @@ const POSITIONS := [&"DEL", &"GND", &"TWR", &"APP"]
 const POSITION_NAMES := {&"DEL": "Clearance Delivery", &"GND": "Ground", &"TWR": "Tower", &"APP": "Approach"}
 
 # Control tower (see tower/). Rises through the middle of the terminal.
-const TOWER_POS := Vector3(0, 0, 95)
-const CAB_FLOOR_Y := 50.0
+const TOWER_POS := Vector3(0, 30, 95)      ## origin of the tower model; its foot stands 30 m below that
+const CAB_FLOOR_Y := 50.0                   ## above TOWER_POS, like everything in the tower. In the world: CAB_WORLD_Y
 const RADAR_FLOOR_Y := 45.5
+const CAB_WORLD_Y := 80.0
 const CAB_RADIUS := 7.5      ## inside radius of the octagonal cab at floor level
 
 # Runways. thr = landing threshold (also the start of takeoff), heading = direction of travel.

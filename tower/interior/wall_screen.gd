@@ -427,7 +427,7 @@ func _draw_cctv() -> void:
 		_picture(Rect2(0, 0, W, H), cam, true)
 		touch(0, 0, W / 3.0, H, func(): _step(-1); _use(cam)); touch(W * 2 / 3.0, 0, W / 3.0, H, func(): _step(1); _use(cam)); touch(W / 3.0, 0, W / 3.0, H, func(): grid = true; _touched = _clock)
 		for s in [-1.0, 1.0]:
-			var x := W * 0.5 + s * (W * 0.5 - 42); draw_circle(p_(x, H * 0.5), 29 * u, Color(0, 0, 0, 0.38), true, -1.0, true); UiKit.tri(self, p_(x + s * 3, H * 0.5), 14 * u, 90 * s, Color(1, 1, 1, 0.8))
+			var x: float = W * 0.5 + s * (W * 0.5 - 42); draw_circle(p_(x, H * 0.5), 29 * u, Color(0, 0, 0, 0.38), true, -1.0, true); UiKit.tri(self, p_(x + s * 3, H * 0.5), 14 * u, 90 * s, Color(1, 1, 1, 0.8))
 		return
 	var i0 := names.find(cam)
 	for i in 4:

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
 // Segment digits and light bars behind a dark filter. uv runs over the window, 0..1.
+global uniform float g_tower_y;      // height of the tower model above the ground
 uniform vec3 sky_l = vec3(0.6, 0.7, 0.8);
 uniform vec3 room_l = vec3(0.0);
 uniform vec3 room_l2 = vec3(0.0);
@@ -37,7 +38,7 @@ void fragment() {
 		if ((float(i) + 0.5) / n < form.w) { on = m * (0.85 + 0.15 * smoothstep(0.4, 0.0, length(q))); halo = exp(-max(s, 0.0) * 14.0); } else ghost = m;
 		if (form.w < low.a) col = low.rgb;
 	}
-	vec3 e = level.x * (sky_l + flash) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy)) + level.z * lamp_l;
+	vec3 e = level.x * (sky_l + flash) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) + level.z * lamp_l;
 	ALBEDO = mix(vec3(0.012, 0.010, 0.010), col * 0.020 + 0.011, ghost); ROUGHNESS = 0.16; SPECULAR = 0.5; METALLIC = 0.0;
 	IRRADIANCE = vec4(e, 1.0); AO = clamp(dot(level, vec3(1.2)) + 0.2, 0.0, 1.0);
 	EMISSION = lit.a * (col * on + col * 0.045 * halo * (1.0 - on));

@@ -16,6 +16,7 @@ AP = 7.2; SILL = 0.75; HEAD = 3.85; LEAN = math.tan(math.radians(15)); GD = 7.28
 CEIL = 3.72; RCEIL = 3.10; RAP = 7.0
 gd = lambda y: GD + (y - SILL) * LEAN                                                      # distance of the glass at height y
 ALL = [0, 45, 90, 135, 180, 225, 270, 315]
+FOOT = -30.5                                                                               # the ground lies 30 m below the origin of the model
 DECK = -0.95                                                                                # catwalk deck below the cab floor
 # stair: straight flight going down to the west, with a landing
 XT, SZ0, SZ1 = 2.9, 2.90, 4.05; RISE, TREAD = 0.18, 0.26; HOLE = (-1.55, SZ0, XT, SZ1)
@@ -47,16 +48,16 @@ def exterior():
     sc.group = "ext"; TESS[0] = 1.4
     sh = 3.35
     with sc.at(T(0, 0, 0)):
-        sc.ring([(sh, 42.6), (sh, 0)], ALL, "concrete")
+        sc.ring([(sh, 42.6), (sh, FOOT)], ALL, "concrete")
         for i in range(8):   # corner fins
             a = math.radians(22.5 + 45 * i); R = sh / math.cos(math.radians(22.5)); c, s_ = math.cos(a), math.sin(a)
-            beam(sc, (R * c, 0, R * s_), (R * c, 42.4, R * s_), 0.34, 0.5, "concrete", (c, 0, s_), 0.05)
+            beam(sc, (R * c, FOOT, R * s_), (R * c, 42.4, R * s_), 0.34, 0.5, "concrete", (c, 0, s_), 0.05)
         for h in (0, 180):   # stair windows
             with sc.at(face(h)):
-                sc.boxa((-0.62, 20, -sh - 0.05), (0.62, 41.4, -sh + 0.2), "clad_dark", 0.02)
-                for k in range(9): sc.boxa((-0.46, 20.5 + k * 2.3, -sh - 0.07), (0.46, 22.3 + k * 2.3, -sh), "slit", 0.01)
+                sc.boxa((-0.62, -10, -sh - 0.05), (0.62, 41.4, -sh + 0.2), "clad_dark", 0.02)
+                for k in range(22): sc.boxa((-0.46, -9.4 + k * 2.3, -sh - 0.07), (0.46, -7.6 + k * 2.3, -sh), "slit", 0.01)
         for h in (90, 270):
-            with sc.at(face(h)): sc.boxa((-0.05, 19, -sh - 0.09), (0.05, 42, -sh), "steel", 0.01)     # lightning conductor / cable duct
+            with sc.at(face(h)): sc.boxa((-0.05, -11, -sh - 0.09), (0.05, 42, -sh), "steel", 0.01)     # lightning conductor / cable duct
         # flare and drum
         fl = [(7.52, 45.1)] + [(sh + (7.52 - sh) * (1 - math.sin(k / 10 * math.pi / 2)) ** 0.9, 45.1 - 3.4 * k / 10) for k in range(1, 10)] + [(sh, 41.6)]
         sc.ring(fl, ALL, "clad", smooth=30) if False else sc.ring(fl, ALL, "clad")
@@ -260,7 +261,7 @@ def consoles():
 def furniture():
     TESS[0] = 0.16
     # low cabinets under the west and east windows
-    for h, t0, t1 in ((270, -2.45, -.42), (90, -2.45, 2.45)):
+    for h, t0, t1 in ((270, -2.45, -.42), (90, .50, 2.45)):
         with sc.at(face(h)):
             sc.boxa((t0, .08, -7.2), (t1, .70, -6.72), "metal_dark", .004); sc.boxa((t0 - .01, .70, -7.2), (t1 + .01, .735, -6.69), "oak", .004); sc.boxa((t0 + .02, 0, -7.19), (t1 - .02, .08, -6.77), "rubber", 0); collide((t0, -.2, -7.2), (t1, .735, -6.7))
             n = 6 if t1 - t0 > 3 else 3; w = (t1 - t0) / n
@@ -270,7 +271,7 @@ def furniture():
     with sc.at(face(270)):
         props.shade_lamp(sc, T(-2.22, .735, -6.95), .36, .12, 2.4, False); props.first_aid(sc, T(-1.86, .735, -6.98)); props.printer(sc, T(-1.36, .735, -6.96)); props.books(sc, T(-.82, .735, -6.98), 6)
     with sc.at(face(90)):
-        props.snake_plant(sc, T(-1.9, .735, -6.95)); props.binocase(sc, T(-.6, .735, -6.93) @ RY(14)); props.radio(sc, T(.7, .735, -6.98)); props.snake_plant(sc, T(1.95, .735, -6.98), .7, 5); props.photo_stand(sc, T(1.45, .735, -6.95) @ RY(-12), "photo", .17); props.model_plane(sc, T(.05, .735, -6.95) @ RY(-155))
+        props.binocase(sc, T(.72, .735, -6.93) @ RY(14)); props.radio(sc, T(1.14, .735, -6.98)); props.photo_stand(sc, T(1.52, .735, -6.95) @ RY(-12), "photo", .17); props.snake_plant(sc, T(2.05, .735, -6.98), .7, 5)
     spot("binoculars", face(45) @ T(-2.62, .953, -6.99) @ RY(100) if False else face(0) @ T(2.72, .953, -7.02) @ RY(70))
     # kitchenette on the south-east side
     with sc.at(face(135)):
@@ -357,8 +358,8 @@ def radar():
     sc.boxa((4.075, .96, zf - .002), (4.120, 1.16, zf + .005), "steel", .002); sc.rod((4.098, 1.06, zf + .004), (4.098, 1.06, zf - .050), .009, "steel", 14); sc.rod((4.092, 1.06, zf - .046), (4.215, 1.06, zf - .046), .009, "steel", 14)
     sc.group = "radar"
     dl = [(-3.0, -1.5), (0, -1.5), (3.0, -1.5), (-4.2, 1.5), (-1.2, 1.5), (1.8, 1.5), (4.6, 1.2), (-1.8, -4.5), (1.8, -4.5)]
-    for x, z in dl: props.downlight(sc, x, RCEIL, z); OUT["DOWNLIGHTS"].append([x, RAD + RCEIL - .02, z])
-    for x, z in ((-1.5, 0.3), (2.1, 0.3)): props.diffuser(sc, x, RCEIL, z)
+    for x, z in dl: props.downlight(sc, x, RCEIL, z); OUT["DOWNLIGHTS"].append([x, RAD + RCEIL - .02, z, 95])
+    for x, z in ((-.4, 0.3), (5.2, -.6)): props.diffuser(sc, x, RCEIL, z)
     radar_console(); radar_furniture()
     sc.pop()
 
@@ -438,7 +439,7 @@ def glazing():
 
 
 # ================================================================== light baking
-ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .10, "plaster": .42, "plaster_dark": .22, "wall_blue": .12, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55, "cabinet_green": .09, "sky_ceiling": .5, "case_glass": 0.0, "soil": .03}
+ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .30, "plaster": .42, "plaster_dark": .36, "wall_blue": .26, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55, "cabinet_green": .09, "sky_ceiling": .5, "case_glass": 0.0, "soil": .03}
 def gpu():
     """The graphics chip of a Mac bakes this in a minute or two; everything else uses the processor."""
     import bpy
@@ -466,10 +467,10 @@ def bake(obs, samples):
         if spot_deg: l = bpy.data.lights.new("l", "SPOT"); l.spot_size = math.radians(spot_deg); l.spot_blend = 1.0; l.shadow_soft_size = r
         else: l = bpy.data.lights.new("l", "AREA"); l.shape = "DISK"; l.size = r * 2
         l.energy = power; ob = bpy.data.objects.new("l", l); ob.location = (p[0], -p[2], p[1]); bpy.context.collection.objects.link(ob); lamps[ch].append(ob)
-    for p in OUT["DOWNLIGHTS"]: disc("g", (p[0], p[1] - .02, p[2]), .07, 34, 130)
+    for p in OUT["DOWNLIGHTS"]: disc("g", (p[0], p[1] - .02, p[2]), .07, p[3] if len(p) > 3 else 34, 130)
     from mathutils import Matrix as Mx
     for p, x, d in OUT["COVES"]:
-        l = bpy.data.lights.new("l", "AREA"); l.shape = "RECTANGLE"; l.size = 5.3; l.size_y = .04; l.energy = 15; f = lambda v: Vector((v[0], -v[2], v[1])); X, Z = f(x), -f(d); Y = Z.cross(X); r = Mx((X, Y, Z)).transposed().to_4x4(); r.translation = f(p); ob = bpy.data.objects.new("l", l); ob.matrix_world = r; bpy.context.collection.objects.link(ob); lamps["g"].append(ob)
+        l = bpy.data.lights.new("l", "AREA"); l.shape = "RECTANGLE"; l.size = 5.3; l.size_y = .04; l.energy = 60; f = lambda v: Vector((v[0], -v[2], v[1])); X, Z = f(x), -f(d); Y = Z.cross(X); r = Mx((X, Y, Z)).transposed().to_4x4(); r.translation = f(p); ob = bpy.data.objects.new("l", l); ob.matrix_world = r; bpy.context.collection.objects.link(ob); lamps["g"].append(ob)
     for p in OUT["SHADES"]: l = bpy.data.lights.new("l", "POINT"); l.shadow_soft_size = .035; l.energy = p[3]; ob = bpy.data.objects.new("l", l); ob.location = (p[0], -p[2], p[1]); bpy.context.collection.objects.link(ob); lamps["b"].append(ob)
     for p in OUT["LAMPS"]: disc("b", (p[0], p[1] - .012, p[2]), .025, p[3] if len(p) > 3 else 2.4, 150)
     for ch, p, x, d, L, w_, e in OUT["STRIPS"]:

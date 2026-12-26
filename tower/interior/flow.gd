@@ -3,6 +3,7 @@ extends Control
 ## the brackets between neighbours show the gap in minutes against what the pair needs. Below: one sentence of advice. Touch a flight to select it.
 ## The static functions (landing_eta, takeoff_eta, final_need_s ...) are also what the wall screens and the live table use, so every screen tells the same time.
 
+const Separation := preload("res://sim/separation.gd")
 const SPAN := 1200.0           ## s shown on a ladder
 const STEP := 300.0            ## s per demand bar
 const BARS := 6
@@ -227,7 +228,7 @@ func _ladder(r: Rect2, end: String, q: Dictionary) -> void:
 		else: draw_line(Vector2(sp.position.x, y), Vector2(sp.position.x + 9, y), UiKit.LINE2, 2.0); draw_line(Vector2(sp.end.x - 9, y), Vector2(sp.end.x, y), UiKit.LINE2, 2.0)
 	# the best moment for the next departure
 	if not q.best.is_empty() and q.best.a < SPAN:
-		var ya := y0 - q.best.a / 60.0 * ppm; var yb := maxf(top, y0 - q.best.b / 60.0 * ppm); var g := Rect2(sp.end.x + 2, yb, 56, ya - yb)
+		var ya: float = y0 - q.best.a / 60.0 * ppm; var yb: float = maxf(top, y0 - q.best.b / 60.0 * ppm); var g := Rect2(sp.end.x + 2, yb, 56, ya - yb)
 		draw_rect(g, Color(UiKit.GOOD, 0.20)); draw_line(Vector2(g.position.x, ya), Vector2(g.end.x, ya), UiKit.GOOD, 2.5); draw_line(Vector2(g.position.x, yb), Vector2(g.end.x, yb), UiKit.GOOD, 2.5)
 		if g.size.y > 26.0: UiKit.label(self, Rect2(g.position.x, ya - 28, 56, 26), "GO", 22, UiKit.GOOD, UiKit.CENTER, true)
 	# gaps

@@ -22,8 +22,8 @@ func run() -> Array:
 		Sim.hour = float(p[0]); Sim.wx = WeatherState.from_preset(p[1] if not p[1] in ["snow", "frost"] else "overcast")
 		if p[1] == "snow": Sim.wx.precip = "snow"; Sim.wx.precip_rate = 0.5; Sim.wx.vis_sm = 3.0; Sim.wx.temp_c = -3.0
 		if p[1] == "frost": Sim.wx = WeatherState.from_preset("fair"); Sim.wx.temp_c = -5.0
-		if last == "": cam.position = Vector3(0, 51.7, 92); stage(a.get("do", ""))
-		cam.position = Vector3(0, 51.7, 92); cam.rotation_degrees = Vector3(float(v[1]) if v.size() > 1 else 0.0, -float(v[0]), 0); cam.fov = float(v[2]) if v.size() > 2 else 60.0
+		if last == "": cam.position = Vector3(0, 81.7, 92); stage(a.get("do", ""))
+		cam.position = Vector3(0, 81.7, 92); cam.rotation_degrees = Vector3(float(v[1]) if v.size() > 1 else 0.0, -float(v[0]), 0); cam.fov = float(v[2]) if v.size() > 2 else 60.0
 		if p.size() > 3 and p[3].begins_with("@"): aim(cam, p[3].substr(1).split(","))
 		elif p.size() > 3: var e := p[3].split(","); cam.position = Vector3(float(e[0]), float(e[1]), float(e[2]))
 		if p.size() > 4: var g := p[4].split(","); cam.look_at(Vector3(float(g[0]), float(g[1]), float(g[2])))

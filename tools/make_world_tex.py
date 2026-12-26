@@ -75,15 +75,16 @@ def worley3(n, per, seed):
     d, _ = cKDTree(p, boxsize=1).query(q, 1, workers=2); return np.clip(1 - d.reshape(n, n, n) * per * 0.95, 0, 1).astype(np.float32)
 
 def clouds3d():
-    """64^3 volume as an 8x8 atlas. R = perlin-worley billows, G = fine worley erosion."""
-    n = 64
-    pf = sum(perlin3(n, p, 20 + p) * a for p, a in ((4, 1.0), (8, 0.5), (16, 0.25))); pf = norm01(pf, 0.5, 99.5)
-    w1 = worley3(n, 4, 1) * 0.625 + worley3(n, 8, 2) * 0.25 + worley3(n, 16, 3) * 0.125; w1 = norm01(w1, 0.5, 99.5)
-    base = np.clip((pf - (w1 - 1)) / (1 - (w1 - 1)), 0, 1); base = norm01(base, 0.5, 99.5)
-    w2 = worley3(n, 8, 4) * 0.55 + worley3(n, 16, 5) * 0.3 + worley3(n, 24, 6) * 0.15; w2 = norm01(w2, 0.5, 99.5)
-    at = np.zeros((8 * n, 8 * n, 3), np.uint8)
-    for i in range(n): at[(i // 8) * n:(i // 8 + 1) * n, (i % 8) * n:(i % 8 + 1) * n] = np.stack([u8(base[i]), u8(w2[i]), u8(pf[i])], -1)
-    Image.fromarray(at, "RGB").save(os.path.join(OUT, "cloud3d.png")); write_import("cloud3d.png", volume=(8, 8))
+    """128^3 volume as a 16x8 atlas. R = billowing shapes (perlin carved by worley), G = cauliflower detail, B = wisps."""
+    n = 128
+    pf = sum(perlin3(n, p, 20 + p) * a for p, a in ((3, 1.0), (6, 0.55), (12, 0.30), (24, 0.15))); pf = norm01(pf, 0.5, 99.5)
+    w1 = worley3(n, 5, 1) * 0.55 + worley3(n, 11, 2) * 0.30 + worley3(n, 23, 3) * 0.15; w1 = norm01(w1, 0.5, 99.5)
+    base = norm01(pf * 0.45 + w1 * 0.75, 0.5, 99.5)
+    w2 = worley3(n, 7, 4) * 0.50 + worley3(n, 15, 5) * 0.30 + worley3(n, 31, 6) * 0.20; w2 = norm01(w2, 0.5, 99.5)
+    wisp = norm01(sum(np.abs(perlin3(n, p, 50 + p)) * a for p, a in ((6, 1.0), (12, 0.5), (24, 0.25), (48, 0.12))), 0.5, 99.5)
+    at = np.zeros((8 * n, 16 * n, 3), np.uint8)
+    for i in range(n): at[(i // 16) * n:(i // 16 + 1) * n, (i % 16) * n:(i % 16 + 1) * n] = np.stack([u8(base[i]), u8(w2[i]), u8(wisp[i])], -1)
+    Image.fromarray(at, "RGB").save(os.path.join(OUT, "cloud3d.png")); write_import("cloud3d.png", volume=(16, 8))
 
 def cloudmap():
     """1024 tile. R = cumulus cells, G = stratus breakup / large patches, B = cirrus streaks, A = altocumulus ripples."""

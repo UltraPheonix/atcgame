@@ -229,8 +229,8 @@ func focus_panel(id: String) -> void:
 	if focused_panel_id != "": _tower.panels[focused_panel_id].focused = false; _tower.panels[focused_panel_id].set_hover(false)
 	set_binoculars(false); put_light_gun(); _set_hover(null)
 	var p: PanelScreen = _tower.panels[id]
-	if (p.global_position.y > Airport.CAB_FLOOR_Y) != (global_position.y > Airport.CAB_FLOOR_Y - 1.0): # on the other floor: go there first
-		var home: StringName = p.content.get_meta("position", &"APP") if p.global_position.y < Airport.CAB_FLOOR_Y else &"TWR"
+	if (p.global_position.y > Airport.CAB_WORLD_Y) != (global_position.y > Airport.CAB_WORLD_Y - 1.0): # on the other floor: go there first
+		var home: StringName = p.content.get_meta("position", &"APP") if p.global_position.y < Airport.CAB_WORLD_Y else &"TWR"
 		_place(_tower.seat_transform(home)); _cam_t = 1.0
 	focused_panel_id = id; p.focused = true; prompt_text = ""; aim_aircraft = null; Game.hovered = null
 	_cam_start(0.45); _mouse(); _set_active(_position_of(id)); _mouse_seen = Vector2(-1, -1)

@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 // Everything solid in the equipment room and all panel bodies, in one material: uv2.x says which row of the table a surface belongs to (systems/room/materials.gd).
 // Baked light in the vertex colours works like in tower/surf_in.gdshader: r = daylight, g = ceiling lamps, b = emergency or desk lamps, stored as square roots. a = 1 - wear at the edges.
+global uniform float g_tower_y;      // height of the tower model above the ground
 uniform sampler2DArray tex_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;     // colour, roughness
 uniform sampler2DArray tex_n : filter_linear_mipmap_anisotropic, repeat_enable;                   // normal: x in a, y in g
 uniform sampler2D wear_map : filter_linear_mipmap, repeat_enable;                                 // r chips, g smudges, b dust
@@ -36,7 +37,7 @@ void fragment() {
 	vec2 nn = (vec2(n.a, n.g) * 2.0 - 1.0) * f.y;
 	NORMAL_MAP = vec3(nn * 0.5 + 0.5, 1.0); NORMAL_MAP_DEPTH = 1.0;
 	METALLIC = metal; SPECULAR = spec; ROUGHNESS = clamp(rough, 0.05, 1.0);
-	vec3 e = b.r * (sky_l + flash) + b.g * mix(room_l2, room_l, smoothstep(48.7, 50.0, wy)) + b.b * lamp_l;
+	vec3 e = b.r * (sky_l + flash) + b.g * mix(room_l2, room_l, smoothstep(48.7, 50.0, wy - g_tower_y)) + b.b * lamp_l;
 	IRRADIANCE = vec4(e, 1.0);
 	AO = mix(1.0, clamp(dot(b, vec3(3.0)) + 0.25, 0.0, 1.0), 1.0 - metal * 0.5); AO_LIGHT_AFFECT = 0.0;
 }

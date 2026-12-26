@@ -23,7 +23,7 @@ func run() -> Array:
 	if af.lights == null or af.landside == null: return ["the airfield did not build"]
 	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; root.add_child(cam); cam.make_current()
 	for i in 4: await tree.process_frame
-	for c in String(args.get("cams", "tower:0,51.7,92,0,-8,60")).split(";"):
+	for c in String(args.get("cams", "tower:0,81.7,92,0,-8,60")).split(";"):
 		var nm := c.get_slice(":", 0); var v := c.get_slice(":", 1).split_floats(",")
 		cam.global_position = Vector3(v[0], v[1], v[2]); cam.rotation_degrees = Vector3(v[4], -v[3], 0); cam.fov = v[5]
 		for i in int(args.get("frames", "2")): await tree.process_frame

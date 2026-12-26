@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
 // Every switch, button and lamp body. The vertex says what it is made of (uv2.x), which moving part it belongs to (uv2.y), how open it lies (colour r)
 // and where paint wears off (colour g); see tools/make_switchgear.py. Room light comes in the same three baked parts as in tower/surf_in.gdshader.
+global uniform float g_tower_y;      // height of the tower model above the ground
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;     // r grain, g scratches, b smudges, a chips. 5 cm
 uniform sampler2D normals : filter_linear_mipmap_anisotropic, repeat_enable;    // rg moulded or painted surface, ba brushed metal
 uniform vec4 base[32];              // colour (linear), roughness
@@ -61,7 +62,7 @@ void fragment() {
 	else if (k == 12) glow = c * 0.10 * level.y;                  // fluorescent paint of the trip flag
 	c += hot * (0.10 * c + 0.006); glow += hot * c * 0.10;
 	vec3 w = normalize(wn); float up = w.y;
-	vec3 e = level.x * (sky_l + flash) * (0.86 + 0.24 * up) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy)) * (0.80 + 0.42 * up) + level.z * lamp_l * (0.78 + 0.46 * up);
+	vec3 e = level.x * (sky_l + flash) * (0.86 + 0.24 * up) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) * (0.80 + 0.42 * up) + level.z * lamp_l * (0.78 + 0.46 * up);
 	ALBEDO = c; METALLIC = metal; ROUGHNESS = clamp(rough, 0.05, 1.0); SPECULAR = 0.5;
 	float sh = mix(0.10, 1.0, ao);
 	IRRADIANCE = vec4(e * sh, 1.0);

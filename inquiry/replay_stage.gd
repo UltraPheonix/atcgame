@@ -259,8 +259,8 @@ func _over_shoulder() -> Array:
 
 ## Where the player stood, with eyes that can zoom.
 func _from_tower() -> Array:
-	var eye: Vector3 = Vector3(Airport.TOWER_POS.x, Airport.CAB_FLOOR_Y + 1.7, Airport.TOWER_POS.z)
-	if Game.player != null and "camera" in Game.player and Game.player.camera != null and Game.player.camera.global_position.y > Airport.CAB_FLOOR_Y: eye = Game.player.camera.global_position
+	var eye: Vector3 = Vector3(Airport.TOWER_POS.x, Airport.CAB_WORLD_Y + 1.7, Airport.TOWER_POS.z)
+	if Game.player != null and "camera" in Game.player and Game.player.camera != null and Game.player.camera.global_position.y > Airport.CAB_WORLD_Y: eye = Game.player.camera.global_position
 	var q := track(a).pos(t); var p := track(b).pos(t) if b >= 0 else q
 	var da := (q - eye).normalized(); var db := (p - eye).normalized(); var ang := rad_to_deg(da.angle_to(db)); var far := minf(eye.distance_to(p), eye.distance_to(q))
 	var own := rad_to_deg(120.0 / maxf(far, 100.0))

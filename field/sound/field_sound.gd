@@ -12,7 +12,7 @@ const T := {
 }
 const LOOPS_AT_ONCE := 9
 const VOICES := 8
-const DESK := Vector3(1.2, 50.9, 92.4)    ## where the hotline stands if nobody says otherwise
+const DESK := Vector3(1.2, 80.9, 92.4)    ## where the hotline stands if nobody says otherwise
 
 var heard: Array = []                   ## [name, place, simulated time]
 var hotline_here := false                ## the red telephone (field/desk) rings by itself; true makes it ring from hotline_at

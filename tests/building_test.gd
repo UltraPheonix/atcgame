@@ -22,7 +22,9 @@ func run() -> Array:
 	go.call(120.0); ok.call(b.fuel < Building.TANK_L, "generator burns nothing")
 	b.restore_mains(); go.call(4.0); ok.call(b.live("cab_lights") and not b.on_gen, "does not go back to mains"); go.call(70.0); ok.call(b.gen == Building.Gen.OFF, "generator keeps running")
 	ok.call(b.alarms.is_empty(), "alarms left after recovery: %s" % [b.alarms.keys()])
-	# ---- the first generator refuses: the second one in the shed takes over
+	# ---- the first generator refuses: the second one in the shed takes over, once somebody trusts it to
+	b.break_part("gen_start"); b.fail_mains(); go.call(25.0); ok.call(not b.board.ESS and b.gen2 == Building.Gen.OFF, "generator 2 starts although its key is on OFF"); b.set_gen2_mode("RUN"); go.call(12.0); ok.call(b.source() == "gen2", "RUN does not start generator 2")
+	b.restore_mains(); go.call(5.0); b.set_gen2_mode("AUTO"); go.call(75.0); b.reset_gen()
 	b.break_part("gen_start"); b.fail_mains(); go.call(25.0); ok.call(b.gen == Building.Gen.FAILED and b.on_gen2 and b.live("lights_s") and b.radio(&"TWR").ok, "generator 2 does not take over")
 	b.restore_mains(); go.call(75.0); ok.call(b.source() == "mains" and b.gen2 == Building.Gen.OFF, "generator 2 keeps running"); b.fix_part("gen_start"); b.reset_gen(); go.call(1.0)
 	# ---- both generators refuse: batteries run down, the screens die, a person can save it

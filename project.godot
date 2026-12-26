@@ -56,6 +56,10 @@ environment/defaults/default_clear_color=Color(0.02, 0.03, 0.045, 1)
 
 [shader_globals]
 
+g_tower_y={
+"type": "float",
+"value": 30.0
+}
 g_night={
 "type": "float",
 "value": 0.0

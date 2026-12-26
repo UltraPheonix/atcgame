@@ -81,7 +81,7 @@ var gen_volts := 0.0
 var gen_hz := 0.0
 var gen_temp := 18.0
 var fuel := TANK_L
-var gen2_mode := "AUTO"               ## OFF | AUTO | RUN
+var gen2_mode := "OFF"                ## OFF | AUTO | RUN. The old set in the shed is started by hand, until somebody puts it on AUTO
 var gen2: Gen = Gen.OFF
 var gen2_t := 0.0
 var gen2_volts := 0.0
@@ -157,7 +157,7 @@ func screen(panel_id: String) -> Dictionary:
 	if not live(desk_circuit(panel_id)): return {"state": "dark", "feed": ""}
 	for job in needs(panel_id):
 		if server_for(job) == "": return {"state": "no_signal", "feed": JOB_NAME["net" if server_for("net") == "" else job]}
-	if panel_id in ["weather", "flow_wx", "wall_wind"] and not live("sensors"): return {"state": "no_signal", "feed": "Weather sensors"}
+	if (panel_id.begins_with("weather") or panel_id in ["flow_wx", "wall_wind"]) and not live("sensors"): return {"state": "no_signal", "feed": "Weather sensors"}
 	return {"state": "ok", "feed": ""}
 
 ## Can this desk talk to pilots, and if not, why

@@ -64,6 +64,12 @@ func of(prefix: String, what: String) -> Dictionary:
 	for id in t.panels: if id.begins_with(prefix): o[id] = what
 	return o
 
+## The screens of the deck, the ramp desk and the operations centre that belong to the same fault
+const ALSO := {"walls": ["table", "big_air", "wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv"], "asde": ["table", "wall_rwy", "ramp_map"], "radar": ["flow", "big_air"], "weather": ["flow_wx", "wall_wind"]}
+func also(want: Dictionary, group: String, what: String) -> Dictionary:
+	for id in ALSO[group]: if t.panels.has(id): want[id] = what
+	return want
+
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame
 	var main: Node3D = load("res://core/main.gd").new(); tree.root.add_child(main)
@@ -93,7 +99,7 @@ func _quiet() -> void:
 func _power_cut() -> void:
 	fresh(); Game.set_lighting("auto", false); Game.set_lighting("rwy", 5, "09R/27L"); t.set_room_light(1.0); t._update_light(true); s.frame(0.1); var bright := room_l(); check(bright.x > 0.9, "room light at full: %s" % bright)
 	check(s.trouble.trigger("power_cut", {"seconds": 60.0}), "power cut did not start"); go(2.0)
-	rooms({"cab": 0, "radar": 0, "lamps": 0, "roof": 0, "leds": 1}, "just dark"); runway({"09L/27R": 0, "09R/27L": 0, "als": 0, "twy": 0, "beacon": 0, "apron": 0}, "just dark"); odd_are({}, "on battery"); radios(false, "just dark")
+	rooms({"cab": 0, "radar": 0, "lamps": 0, "roof": 0, "leds": 1}, "just dark"); runway({"09L/27R": 0, "09R/27L": 0, "als": 0, "twy": 0, "beacon": 0, "apron": 0}, "just dark"); odd_are(also({}, "walls", "dark"), "on battery"); radios(false, "just dark")
 	check(s.lights.emergency > 0.95, "emergency lights did not come on"); check(room_l().length() < 0.001, "the room is not dark: %s" % room_l()); t._update_light(true); s.frame(0.02); check(room_l().length() < 0.001, "tower/ switched the light on without power")
 	check(t.room_level.cab == 1.0, "the dimmer moved by itself"); check(Game.lighting.rwy["09R/27L"] == 5 and Game.lighting.auto == false, "the lighting settings changed"); check(Game.lighting.power["09R/27L"] == 0.0, "Game.lighting.power")
 	check(toasts.size() == 1 and "electricity" in toasts[0][0], "one message about the cut: %s" % [toasts]); check(s.sounds.level("vent") < 0.7 and s.sounds.heard.any(func(h): return h[0] == "power_down"), "thump")
@@ -105,7 +111,7 @@ func _power_cut() -> void:
 
 func _gen_fails() -> void:
 	fresh(); s.trouble.trigger("power_cut_gen_fails"); go(25.0)
-	check(s.b.gen == Building.Gen.FAILED and s.b.alarms.has("gen_fail"), "generator should have failed"); radios(false, "no generator"); odd_are({}, "no generator, on battery"); runway({"09L/27R": 0, "09R/27L": 0, "als": 0}, "no generator"); rooms({"cab": 0, "lamps": 0}, "no generator"); check(toasts.any(func(x): return "Reset" in x[0]), "nobody says what to do: %s" % [toasts]); check(s.b.ups_minutes() > 15.0, "battery minutes %.0f" % s.b.ups_minutes())
+	check(s.b.gen == Building.Gen.FAILED and s.b.alarms.has("gen_fail"), "generator should have failed"); radios(false, "no generator"); odd_are(also({}, "walls", "dark"), "no generator, on battery"); runway({"09L/27R": 0, "09R/27L": 0, "als": 0}, "no generator"); rooms({"cab": 0, "lamps": 0}, "no generator"); check(toasts.any(func(x): return "Reset" in x[0]), "nobody says what to do: %s" % [toasts]); check(s.b.ups_minutes() > 15.0, "battery minutes %.0f" % s.b.ups_minutes())
 	s.b.reset_gen(); go(25.0); radios(true, "after Reset"); runway({"09L/27R": 1, "09R/27L": 1, "als": 1, "twy": 1}, "after Reset"); check(points >= 30, "points for starting it: %d" % points)
 	# or with the key
 	fresh(); s.trouble.trigger("power_cut_gen_fails"); go(20.0); s.b.set_gen_mode("OFF"); go(1.0); s.b.set_gen_mode("RUN"); go(25.0); radios(true, "after the key")
@@ -119,13 +125,13 @@ func _battery() -> void:
 	go(23.0); var o := odd(); check(o.values().has("starting"), "screens start the slow way: %s" % o); go(60.0); all_well("everything started again")
 
 func _server() -> void:
-	fresh(); s.trouble.trigger("server_hang"); go(2.0); odd_are(of("asde", "no_signal"), "ground radar hangs"); radios(true, "ground radar hangs"); rooms({"cab": 1, "lamps": 1}, "ground radar hangs"); runway({"09L/27R": 1}, "ground radar hangs")
+	fresh(); s.trouble.trigger("server_hang"); go(2.0); odd_are(also(of("asde", "no_signal"), "asde", "no_signal"), "ground radar hangs"); radios(true, "ground radar hangs"); rooms({"cab": 1, "lamps": 1}, "ground radar hangs"); runway({"09L/27R": 1}, "ground radar hangs")
 	check(t.panels.asde_gnd.machine.feed == "Ground radar", "feed name: " + t.panels.asde_gnd.machine.feed); check(toasts.size() == 1 and "Ground radar" in toasts[0][0], "message: %s" % [toasts])
 	s.b.restart_server("surface"); go(24.0); all_well("ground radar restarted"); check(points > 0, "points"); check(t.panels.asde_gnd.hz_max == 0.0, "picture rate restored")
 	fresh(); s.trouble.trigger("server_hang", {"id": "wx"}); go(1.0); s.b.set_server("wx", false); go(1.0); s.b.set_server("wx", true); go(18.0); all_well("weather server switched off and on")
 
 func _radar() -> void:
-	fresh(); s.trouble.trigger("radar_down"); go(2.0); odd_are(of("radar", "no_signal"), "radar down"); radios(true, "radar down"); s.b.restart_server("radar_b"); go(26.0); odd_are({}, "one radar computer is enough"); check(points > 0, "points"); s.b.restart_server("radar_a"); go(26.0); all_well("radar back")
+	fresh(); s.trouble.trigger("radar_down"); go(2.0); odd_are(also(of("radar", "no_signal"), "radar", "no_signal"), "radar down"); radios(true, "radar down"); s.b.restart_server("radar_b"); go(26.0); odd_are({}, "one radar computer is enough"); check(points > 0, "points"); s.b.restart_server("radar_a"); go(26.0); all_well("radar back")
 
 func _radio() -> void:
 	fresh(); s.trouble.trigger("radio_down"); go(2.0); radios(false, "radio down"); odd_are({}, "radio down"); rooms({"cab": 1}, "radio down"); runway({"09L/27R": 1}, "radio down")
@@ -158,7 +164,7 @@ func _cooling() -> void:
 
 func _breakers() -> void:
 	var gnd := {}; for id in ["strips_gnd", "asde_gnd", "command_gnd", "voice_gnd"]: gnd[id] = "dark"
-	for c in [["desk_gnd", gnd, {}, {}], ["lights_s", {}, {"09R/27L": 0.0, "09L/27R": 1.0, "als": 1.0, "twy": 1.0}, {}], ["cab_lights", {}, {}, {"cab": 0.0, "radar": 1.0, "lamps": 1.0}], ["lamps", {}, {}, {"cab": 1.0, "lamps": 0.0}], ["lights_twy", {}, {"twy": 0.0, "09R/27L": 1.0}, {}], ["beacon", {}, {"beacon": 0.0, "09R/27L": 1.0}, {"roof": 0.0}], ["sensors", of("weather", "no_signal"), {}, {}]]:
+	for c in [["desk_gnd", gnd, {}, {}], ["lights_s", {}, {"09R/27L": 0.0, "09L/27R": 1.0, "als": 1.0, "twy": 1.0}, {}], ["cab_lights", {}, {}, {"cab": 0.0, "radar": 1.0, "lamps": 1.0}], ["lamps", {}, {}, {"cab": 1.0, "lamps": 0.0}], ["lights_twy", {}, {"twy": 0.0, "09R/27L": 1.0}, {}], ["beacon", {}, {"beacon": 0.0, "09R/27L": 1.0}, {"roof": 0.0}], ["sensors", also(of("weather", "no_signal"), "weather", "no_signal"), {}, {}]]:
 		fresh(); check(s.trouble.trigger("breaker_trips", {"id": c[0]}), "did not trip"); go(3.0); odd_are(c[1], c[0] + " tripped"); runway(c[2], c[0] + " tripped"); rooms(c[3], c[0] + " tripped"); radios(true, c[0] + " tripped"); check(s.lights.emergency < 0.01, "emergency lights for one breaker"); check(toasts.size() >= 1 and Building.CIRCUITS[c[0]][0] in toasts[0][0], "message %s" % [toasts])
 		s.b.set_breaker(c[0], false); go(0.5); s.b.set_breaker(c[0], true); go(40.0); all_well(c[0] + " reset"); check(points > 0, "points for the breaker")
 	fresh(); s.trouble.trigger("breaker_trips"); var id: String = s.trouble.running[0].id; go(425.0); all_well("technician reset " + id); check(points == 0, "points for waiting")
@@ -194,7 +200,7 @@ func _storm() -> void:
 
 func _career() -> void:
 	fresh({"machine": {"generator": "manual", "batteries": false, "spare_servers": false, "standby_radio": false, "worn": 0.0}, "faults": [{"at_s": 20.0, "lasts_s": 30.0, "parts": ["surface"], "mains_off_s": 0.0}, {"at_s": 90.0, "lasts_s": 30.0, "parts": [], "mains_off_s": 30.0}]})
-	check(s.b.alarms.size() <= 0, "alarms in a small tower: %s" % s.b.alarms); odd_are({}, "small tower"); go(24.0); odd_are(of("asde", "no_signal"), "planned fault"); go(60.0); odd_are({}, "planned fault over"); go(10.0); check(odd().size() == t.panels.size(), "without batteries every screen goes dark: %d" % odd().size()); go(120.0); odd_are({}, "planned power cut over")
+	check(s.b.alarms.size() <= 0, "alarms in a small tower: %s" % s.b.alarms); odd_are({}, "small tower"); go(24.0); odd_are(also(of("asde", "no_signal"), "asde", "no_signal"), "planned fault"); go(60.0); odd_are({}, "planned fault over"); go(10.0); check(odd().size() == t.panels.size(), "without batteries every screen goes dark: %d" % odd().size()); go(120.0); odd_are({}, "planned power cut over")
 
 func _leaks() -> void:
 	fresh(); t.panels.strips_twr.set_fault(0.0); var old := s.b; s.trouble.trigger("power_cut_gen_fails"); s.b.ups_kwh = 0.01; s.b.set_knob("wipers", 2); s.b.set_knob("emergency_lights", "ON"); go(30.0); check(odd().size() == t.panels.size(), "all dark")
