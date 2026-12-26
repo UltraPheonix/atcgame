@@ -4,6 +4,7 @@ render_mode diffuse_burley;
 
 global uniform float g_night;
 global uniform float g_wetness;
+global uniform float snow_cover;   // 0..1, set by field/world/field_surface.gd
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 
 varying vec3 wp;
@@ -133,5 +134,9 @@ void fragment() {
 	float wet = g_wetness * up;
 	col *= mix(1.0, 0.62, wet * (k == 3 || k == 9 ? 0.0 : 1.0));
 	rough = mix(rough, min(rough, 0.18 + 0.2 * nz.b), wet);
+	// snow lies on everything that looks up; warm skylights and lamps keep a hole in it, floors inside open buildings (plain, with their own glow) stay bare
+	float hold = k == 9 ? 0.35 : (k == 5 ? 0.15 : (k == 0 && glow > 0.01 ? 0.0 : 1.0)); float patchy = nz.r * 0.45 + texture(noise, wp.xz / 4.7).r * 0.35;
+	float sn = smoothstep(0.0, 0.35, snow_cover * 1.35 * hold - patchy * (1.0 - snow_cover * 0.75)) * smoothstep(0.45, 0.80, up); float drift = texture(noise, wp.xz / 13.0 + 0.37).r;
+	col = mix(col, vec3(0.80, 0.84, 0.90) * (0.90 + 0.12 * drift), sn); rough = mix(rough, 0.92, sn); metal *= 1.0 - sn; spec = mix(spec, 0.25, sn); emis *= 1.0 - 0.9 * sn;
 	ALBEDO = col; ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec; EMISSION = emis;
 }

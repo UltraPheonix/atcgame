@@ -67,6 +67,8 @@ func _ready() -> void:
 		if no == "": return _execute.call(ac, cmd)
 		Bus.command_rejected.emit(ac, cmd, no); return {"ok": false, "reason": no}
 	if DisplayServer.get_name() != "headless": _prompt = LinkPrompt.new(); _prompt.sys = self; add_child(_prompt)
+	if DisplayServer.get_name() != "headless" and ResourceLoader.exists("res://field/world/field_world.gd"): add_child(load("res://field/world/field_world.gd").new())      # what all this looks and sounds like outside
+	if Game.tower != null and ResourceLoader.exists("res://field/desk/desk.gd"): add_child(load("res://field/desk/desk.gd").new())      # the fifth working place, at the east window
 	rebuild(Game.config)
 
 func _exit_tree() -> void:

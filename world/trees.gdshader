@@ -5,7 +5,7 @@ render_mode cull_disabled, world_vertex_coords, alpha_to_coverage, specular_disa
 global uniform float g_wetness;
 uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D atlas_n : filter_linear_mipmap, repeat_disable;
-uniform float snow_cover = 0.0;
+global uniform float snow_cover;
 uniform float sway = 0.0;
 varying flat vec3 v_r;
 varying flat vec3 v_f;

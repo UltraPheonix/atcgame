@@ -10,7 +10,7 @@ uniform sampler2D land_far : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D mask_near : filter_linear_mipmap, repeat_disable;
 uniform sampler2D mask_far : filter_linear_mipmap, repeat_disable;
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float snow_cover = 0.0;
+global uniform float snow_cover;
 uniform float shimmer_t = 0.0;
 uniform vec4 ceiling = vec4(0.5, 0.5, 0.5, 9000.0);   // colour of the cloud deck, its height: hilltops vanish into it
 uniform vec3 lamp_color : source_color = vec3(1.0, 0.68, 0.38);
@@ -60,7 +60,7 @@ void fragment() {
 	// woods read as canopy rather than paint
 	float fo = mk.r; col *= 1.0 - fo * 0.30 * (1.0 - a1.b) * near_k; 
 	float bump = (a2.r - 0.5) * 0.7 * fo + (a1.r - 0.5) * 0.25 * near_k; nw = normalize(nw + vec3(bump, 0.0, (a2.b - 0.5) * 0.6 * fo));
-	float snow = clamp(max(mf.a * far_w, snow_cover * smoothstep(0.35, 0.65, nw.y) * (0.90 + 0.35 * (a2.g - 0.3)) * (1.0 - fo * 0.55)), 0.0, 1.0);
+	float snow = clamp(max(mf.a * far_w, clamp(snow_cover * 1.7 - 0.7 * a2.r - 0.12 * (1.0 - a3.r), 0.0, 1.0) * smoothstep(0.35, 0.65, nw.y) * (0.90 + 0.35 * (a2.g - 0.3)) * (1.0 - fo * 0.55)), 0.0, 1.0);
 	col = mix(col, vec3(0.78, 0.84, 0.92) * (0.92 + 0.16 * a2.r), snow_cover > 0.0 ? snow : 0.0);
 	float wet = g_wetness * (1.0 - snow); col *= 1.0 - 0.34 * wet;
 	ALBEDO = col; NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);

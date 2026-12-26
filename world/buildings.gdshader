@@ -6,7 +6,7 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 global uniform float g_night;
 global uniform float g_wetness;
 uniform float window_light = 1.0;   // evening .. small hours
-uniform float snow_cover = 0.0;
+global uniform float snow_cover;
 uniform vec3 fill = vec3(0.0);          // light thrown back by the ground and the houses opposite: keeps shaded fronts from going black
 varying vec3 lp; varying flat vec4 cu; varying flat vec3 wall; varying flat vec3 ln; varying flat vec3 sz;
 

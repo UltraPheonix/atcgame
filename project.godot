@@ -72,6 +72,10 @@ g_visibility_m={
 "type": "float",
 "value": 40000.0
 }
+snow_cover={
+"type": "float",
+"value": 0.0
+}
 g_light_level={
 "type": "float",
 "value": 1.0
