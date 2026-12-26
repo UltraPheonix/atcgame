@@ -73,7 +73,7 @@ func run() -> Array:
 	Game.world = null; t = Game.tower; s = main.mods["systems"]; Bus.toast.connect(func(x, k): toasts.append([x, k])); Bus.score_event.connect(func(e): points += int(e.points))
 	for i in 5: await tree.process_frame
 	s.set_process(false); t.set_process(false)
-	for part in ["quiet", "power_cut", "gen_fails", "battery", "server", "radar", "radio", "talk", "cooling", "breakers", "brownout", "rules", "storm", "career", "leaks", "field", "windows", "cost"]:
+	for part in ["quiet", "power_cut", "gen_fails", "battery", "server", "radar", "radio", "talk", "cooling", "breakers", "brownout", "rules", "storm", "career", "leaks", "field", "windows", "hands", "cost"]:
 		var was := f.size(); call("_" + part); print("  %-10s %s" % [part, "ok" if f.size() == was else "%d problems" % (f.size() - was)])
 	s.set_process(true); t.set_process(true)
 	await tree.process_frame
@@ -152,6 +152,8 @@ func _cooling() -> void:
 	fresh(); s.trouble.trigger("cooling_fails"); go(5.0); check(s.sounds.level("cooling") < 0.05, "cooling still hums"); odd_are({}, "cooling just failed"); go(240.0); odd_are({}, "four minutes later"); check(s.b.alarms.has("rack_hot"), "no heat alarm after four minutes: %.0f" % s.b.rack_temp)
 	go(200.0); check(odd().size() > 15, "overheated computers should have stopped: %.1f degrees, %s" % [s.b.rack_temp, odd()]); s.b.set_breaker("cooling", false); go(1.0); s.b.set_breaker("cooling", true); go(150.0); all_well("cooled down")
 	fresh(); s.trouble.trigger("cooling_fails"); go(30.0); s.b.set_breaker("cooling", false); go(1.0); s.b.set_breaker("cooling", true); go(3.0); check(points >= 35, "quick cooling points %d" % points); go(400.0); all_well("cooling reset at once")
+	fresh(); s.trouble.trigger("cooling_fails"); go(30.0); s.b.set_knob("cooling_on", false); go(1.0); s.b.set_knob("cooling_on", true); go(3.0); check(points >= 35 and s.cooling_runs(), "the switch on the cooling unit does not help: %d" % points)
+	fresh(); s.b.set_knob("cooling_on", false); go(240.0); check(s.b.rack_temp > 32.0 and s.sounds.level("cooling") < 0.05 and not s.b.faults.has("cooling"), "cooling switched off by hand: %.1f degrees" % s.b.rack_temp); s.b.set_knob("cooling_on", true); go(200.0); all_well("cooling switched on again")
 	fresh(); s.trouble.trigger("cooling_fails"); go(485.0); check(points == 0, "points for nothing"); go(200.0); all_well("the technician fixed the cooling")
 
 func _breakers() -> void:
@@ -210,6 +212,23 @@ func _windows() -> void:
 	s.b.damp = 1.0; s.advance(0.1); s.frame(0.1); check(s.windows.fog > 0.5 and s.windows._fog[0].visible, "no fog on a wet night: %.2f" % s.windows.fog); s.b.set_knob("glass_heat", true); go(60.0); check(s.windows.fog < 0.01 and not s.windows._fog[0].visible, "heating does not clear the glass: %.2f" % s.windows.fog)
 	s.b.set_knob("wipers", 1); go(8.0); check(s.windows.passes >= 3 and s.sounds.heard.any(func(h): return h[0] == "wiper"), "wipers do not wipe: %d" % s.windows.passes); s.b.set_knob("wipers", 2); go(6.0); var n := s.windows.passes; go(9.5); check(s.windows.passes - n >= 8, "fast is not fast: %d" % (s.windows.passes - n)); s.b.set_main_breaker(false); go(0.25); n = s.windows.passes; go(5.0); check(s.windows.passes == n, "wipers without electricity"); s.b.set_main_breaker(true); s.b.set_knob("wipers", 0); go(4.0); check(s.windows.parked, "wipers did not park"); check(s.windows._rain_mats.size() == 3, "the rain shader was not extended"); check(s.windows._arms.size() == 6, "wiper arms: %d" % s.windows._arms.size())
 
+## The same again with the real switches on the walls: whatever goes wrong, a person who only has two hands can put it right.
+func _hands() -> void:
+	if s.room == null: f.append("the equipment room is not there"); return
+	fresh(); var r: Node3D = s.room; var c: Dictionary = r.controls; check(r.b == s.b, "the switches still belong to the last shift")
+	var press := func(id: String): c[id]._grace = 0.0; c[id].poll(); c[id].use(null); c[id].release(); c[id]._grace = 0.0
+	s.trouble.trigger("power_cut_gen_fails"); go(22.0); radios(false, "generator refused"); press.call("gen_reset"); go(25.0); radios(true, "Reset pressed"); check(points >= 30, "points for Reset: %d" % points); go(700.0); all_well("mains back after Reset")
+	fresh(); s.trouble.trigger("radio_down"); go(1.0); press.call("radio_twr"); press.call("radio_twr"); go(1.0); check(s.b.radio_sel[&"TWR"] == "STANDBY" and Radio.out_of_order(&"TWR") == "" and Radio.on_standby(&"TWR"), "the standby switch at the desk"); press.call("tx_main_reset"); go(2.0); check(s.radio_works("MAIN"), "Reset on the transmitter"); s.b.set_radio(&"TWR", "MAIN"); go(40.0); all_well("radio reset")
+	fresh(); s.trouble.trigger("cooling_fails"); go(20.0); press.call("cool_reset"); go(3.0); check(s.cooling_runs() and points >= 35, "Reset on the cooling: %d" % points)
+	fresh(); s.trouble.warn("cooling_fails", 40.0); go(5.0); check(s.b.faults.has("filter") and s.trouble.rattle > 0.5, "no sign on the cooling unit before it stops"); press.call("cool_reset"); go(1.0); check(s.trouble.running.is_empty() and s.trouble.history[-1].how == "prevented" and points > 0, "Reset in time prevents it"); go(5.0); all_well("cooling saved")
+	fresh(); s.trouble.trigger("breaker_trips", {"id": "desk_gnd"}); go(2.0); press.call("brk_desk_gnd"); press.call("brk_desk_gnd"); go(45.0); all_well("breaker pushed off, then on"); check(points > 0, "points for the breaker")
+	fresh(); s.trouble.trigger("server_hang"); go(3.0); check(odd().size() > 0, "no screen misses the computer"); c.srv_surface.long_press.emit(); go(60.0); all_well("button held")
+	fresh(); s.trouble.trigger("radar_down"); go(3.0); c.srv_radar_b.long_press.emit(); go(60.0); odd_are({}, "one radar computer restarted"); c.srv_radar_a.long_press.emit(); go(60.0); all_well("both radar computers restarted")
+	fresh(); press.call("main_breaker"); go(2.0); rooms({"cab": 0, "radar": 0}, "main breaker off"); go(40.0); press.call("main_breaker"); go(60.0); all_well("main breaker back on")
+	r.put("volume_twr", 0); check(Radio.trim_db(&"TWR") <= -79.0, "volume at zero can be heard"); r.put("volume_twr", 7); check(absf(Radio.trim_db(&"TWR")) < 0.01, "normal volume"); r.put("speaker_twr", true); check(Radio.trim_db(&"TWR") < -2.0 and Radio.channels[&"TWR"].loud, "loudspeaker"); r.put("speaker_twr", false)
+	for id in ["fire_radar", "crash_alarm"]: press.call(id)
+	fresh(); check(r.state.fire == "" and not r.state.crash and r.b == s.b, "alarms of the last shift are still ringing"); all_well("next shift")
+
 ## The machine that runs this is busy with other things, so the quietest second counts, not the average.
 func _cost() -> void:
 	fresh()
@@ -221,3 +240,6 @@ func _cost() -> void:
 			for i in 60: Sim.time += 1.0 / 60.0; s._sim_t = Sim.time; var a := Time.get_ticks_usec(); s.advance(1.0 / 60.0); s.frame(1.0 / 60.0); sum += (Time.get_ticks_usec() - a) / 1000.0; if i % 24 == 0: t._update_light()
 			best = minf(best, sum / 60.0); total += sum / 60.0
 		print("  %s: %.3f ms a frame in the quietest second, %.3f on average" % [["quiet shift", "during a power cut"][part], best, total / secs]); check(best < 0.3, "costs %.2f ms a frame" % best)
+	if s.room != null:
+		var a := Time.get_ticks_usec(); for i in 600: s.room._process(1.0 / 60.0); s.room.fx._process(1.0 / 60.0)
+		print("  the room and its switches: %.3f ms a frame" % ((Time.get_ticks_usec() - a) / 600000.0))

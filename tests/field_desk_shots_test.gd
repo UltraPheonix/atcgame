@@ -11,7 +11,7 @@ func run() -> Array:
 		if a.begins_with("--only="): only = a.substr(7).split(",")
 	Game.start_shift({"seed": 7, "hour": 18.2, "weather": "fair", "traffic": 0.8, "minutes": 60.0, "events": false, "dynamic_weather": false, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}})
 	Sim.time = 900.0; load("res://core/mock_traffic.gd").populate(); Sim.running = false
-	for n in ["fine", "ask", "work", "storm", "snow", "fog", "broken", "stands", "journal", "tap", "line", "line_quiet", "line_ring", "strip"]: if only.is_empty() or n in only: await call("_" + n, n)
+	for n in ["fine", "ask", "work", "storm", "snow", "fog", "broken", "stands", "journal", "tap", "line", "line_quiet", "line_ring", "strip", "patched"]: if only.is_empty() or n in only: await call("_" + n, n)
 	return []
 
 func _wait(n: int) -> void: for i in n: await tree.process_frame
@@ -59,3 +59,5 @@ func _strip(n: String) -> void:
 		_field(m); if m == 4: f.break_part("wind_27R"); f.step(1.0)
 		for w in [1000.0, 480.0]: var s: Control = load("res://panels/airport_strip.gd").new(); s.position = Vector2(12, y); s.size = Vector2(w, 52); s.frozen = true; v.add_child(s); s.update(); y += 60.0
 	v.render_target_update_mode = SubViewport.UPDATE_ONCE; RenderingServer.render_loop_enabled = true; await tree.process_frame; await RenderingServer.frame_post_draw; await tree.process_frame; await RenderingServer.frame_post_draw; v.get_texture().get_image().save_png("%s/%s.png" % [out, n]); RenderingServer.render_loop_enabled = false; print("SHOT ", n); v.queue_free()
+## The screens of others with field/patches/desk_*.patch applied
+func _patched(n: String) -> void: _field(4); _inbound("27R", [4.0]); f.break_part("wind_27R"); _go(5.0); Game.selected = null; await _shot(n + "_weather", "weather_twr" if PanelRegistry.P.has("weather_twr") else "weather"); for id in PanelRegistry.P: if PanelRegistry.P[id].script.ends_with("/command.gd") and PanelRegistry.P[id].ctx.get("position", "") == "TWR": await _shot(n + "_command", id); break

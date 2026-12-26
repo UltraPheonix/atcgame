@@ -1,0 +1,26 @@
+--- a/panels/command.gd
++++ b/panels/command.gd
+@@ -14,6 +14,7 @@
+ var position_id: StringName = &"TWR"
+ var brain: Node = null
+ var head: Control; var rail: Control; var talk: Control; var work: Control; var foot: Control; var idle: Control
++var strip: AirportStrip = null        ## Tower and Approach: codes, wind and the worst warning of the runways, while nobody is selected (panels/airport_strip.gd)
+ var _screen: Node = null
+ var _t := 0.0
+ var _tries := 0
+@@ -28,6 +29,7 @@
+ 	head = _area("head", Rect2(0, 0, 1000, 372)); rail = _area("rail", Rect2(16, 70, 968, 196)); talk = _area("talk", Rect2(16, 382, 968, 222))
+ 	work = _area("work", Rect2(16, 616, 968, 474)); foot = _area("foot", Rect2(16, 1100, 968, 190)); idle = _area("idle", Rect2(16, 286, 968, 1000))
+ 	head.mouse_filter = Control.MOUSE_FILTER_PASS
++	if position_id in [&"TWR", &"APP"]: strip = AirportStrip.new(); strip.position = Vector2(16, 286); strip.size = Vector2(968, 52); add_child(strip); idle.position.y += 62.0; idle.size.y -= 62.0
+ 	_attach()
+ 
+ func _area(n: String, r: Rect2) -> Control:
+@@ -72,6 +74,7 @@
+ func refresh() -> void:
+ 	var on := ac() != null
+ 	for a in [talk, work, foot]: a.visible = on
++	if strip != null: strip.allow = not on
+ 	idle.visible = not on; rail.update(true); _words(); head.queue_redraw(); idle.queue_redraw()
+ 
+ func _words() -> void:

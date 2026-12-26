@@ -56,7 +56,7 @@ void fragment() {
 		float on = clamp(lit.a, 0.0, 1.0); c = mix(c * (0.30 + 0.35 * (1.0 - face)), c * 0.40, on);
 		glow = lit.rgb * lit.a * (0.16 + 0.24 * pow(face, 1.7) + 0.90 * core * pow(face, 0.7)) * (0.86 + 0.28 * smudge); rough = clamp(rough, 0.10, 0.45);
 	} else if (milk) {
-		float on = clamp(lit.a, 0.0, 1.0); c *= mix(vec3(1.0), lit.rgb * 0.40 + 0.015, on * 0.95); glow = lit.rgb * lit.a * (0.62 + 0.50 * core) * mix(0.55, 1.0, open);
+		float on = clamp(lit.a * 2.0, 0.0, 1.0); c *= mix(vec3(1.0), lit.rgb * 0.40 + 0.015, on * 0.95); glow = lit.rgb * lit.a * (0.62 + 0.50 * core) * mix(0.55, 1.0, open);
 	} else if (k == 21) glow = lit.rgb * lit.a;
 	else if (k == 12) glow = c * 0.10 * level.y;                  // fluorescent paint of the trip flag
 	c += hot * (0.10 * c + 0.006); glow += hot * c * 0.10;

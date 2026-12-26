@@ -10,6 +10,7 @@ extends Node3D
 ##   place(name)              where a machine stands, tower coordinates. A room scene may move them: set_place(name, position)
 ##   move_shades(0..1)        all sun shades together, needs the "Sun shades" breaker. False when there is no power
 ##   room                     the equipment room and all panels (systems/room/room.gd), added by itself
+##   cooling_runs()
 ##   power(name)              0..1 brightness of a supply right now: "cab" | "radar" | "lamps" | "roof" | "leds" | "sockets"
 
 signal rebuilt(building)                ## a new Building has taken the place of the old one
@@ -28,7 +29,7 @@ const ADVICE := {
 	"battery": "The computers are running on battery. Bring back the power before it is empty.",
 	"battery_low": "The battery is almost empty. Start the generator, or switch off rack B to save power.",
 	"fuel": "The generator is running out of fuel.",
-	"rack_hot": "The equipment room is too hot. Switch the cooling off and on again, downstairs.",
+	"rack_hot": "The equipment room is too hot. Press Reset on the cooling unit downstairs, or switch it off and on again.",
 	"breaker": "A breaker has tripped. Find the one with the orange flag downstairs, push it off, then on.",
 	"server": "A computer has stopped. Find the red light on the racks downstairs and hold its button to restart it.",
 	"radio": "The main radio is down. Switch your desk to the standby radio.",
@@ -78,6 +79,14 @@ func _room() -> void:
 	var k: GDScript = load("res://systems/room/room.gd")
 	if k == null or not k.can_instantiate(): push_warning("The equipment room could not be loaded"); return
 	room = k.new().setup(b, Game.tower, self); add_child(room)
+	for pos in Airport.POSITIONS: _radio_box("volume_" + String(pos).to_lower(), null); _radio_box("speaker_" + String(pos).to_lower(), null)
+	room.state_changed.connect(_radio_box)
+
+## The volume knob and the headset or loudspeaker switch of a desk.
+func _radio_box(key: String, _v: Variant) -> void:
+	var pos := StringName(key.get_slice("_", 1).to_upper()); if not pos in Airport.POSITIONS or not room.state.has(key): return
+	if key.begins_with("volume_"): Radio.set_volume(pos, float(room.state[key]))
+	elif key.begins_with("speaker_"): Radio.set_loudspeaker(pos, bool(room.state[key]), room.panels["radio_" + String(pos).to_lower()].global_position)
 
 func _exit_tree() -> void:
 	field.release()
@@ -136,13 +145,22 @@ func advance(seconds: float) -> void:
 	_left += seconds
 	while _left >= STEP - 0.0001:
 		var s := STEP if _left < 5.0 else 0.25
-		_left -= s; b.step(s)
-		if _no_batteries: b.ups_kwh = 0.0
+		_left -= s; _step(s)
 		trouble.step(s)
 		var v := b.gen_volts if b.on_gen and b.transfer != "MAINS" else b.mains_volts
 		volts = clampf(inverse_lerp(235.0, 384.0, v), 0.0, 1.0)
 		windows.step(s); _slow += s
 		if _slow >= 1.0: _once_a_second(_slow); _slow = 0.0
+
+## One step of the simulation, with the two things it does not know: an airport without batteries and the switch on the cooling unit.
+func _step(s: float) -> void:
+	var off: bool = b.knobs.get("cooling_on", true) == false and not b.faults.has("cooling")
+	if off: b.faults["cooling"] = true
+	b.step(s)
+	if off: b.faults.erase("cooling")
+	if _no_batteries: b.ups_kwh = 0.0
+
+func cooling_runs() -> bool: return b.live("cooling") and not b.faults.has("cooling") and b.knobs.get("cooling_on", true) != false
 
 ## Everything that can be seen or heard, in real time.
 func frame(delta: float) -> void:

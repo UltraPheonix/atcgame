@@ -1,0 +1,10 @@
+--- a/field/airport_systems.gd
++++ b/field/airport_systems.gd
+@@ -67,6 +67,7 @@
+ 		if no == "": return _execute.call(ac, cmd)
+ 		Bus.command_rejected.emit(ac, cmd, no); return {"ok": false, "reason": no}
+ 	if DisplayServer.get_name() != "headless": _prompt = LinkPrompt.new(); _prompt.sys = self; add_child(_prompt)
++	if DisplayServer.get_name() != "headless" and ResourceLoader.exists("res://field/world/field_world.gd"): add_child(load("res://field/world/field_world.gd").new())      # what all this looks and sounds like outside
+ 	rebuild(Game.config)
+ 
+ func _exit_tree() -> void:

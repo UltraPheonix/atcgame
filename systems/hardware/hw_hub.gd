@@ -9,6 +9,8 @@ static var _items: Array = []
 static var _held: Hw
 static var _aim: Hw
 static var _known := {}
+static var _last := 0
+var _voices: Array[AudioStreamPlayer3D] = []
 var _at := 0.0
 
 static func join(n: Node) -> void:
@@ -28,6 +30,29 @@ static func hold(h: Hw) -> bool:
 
 static func holds(h: Hw) -> bool: return _held == h
 static func aimed_at(h: Hw) -> bool: return _aim == h and is_instance_valid(h)
+
+## The click of a switch, from where it is: "sys_<kind>_on" or "_off" of audio/sounds.gd when that catalogue has it, else our own from
+## assets/switchgear/sounds. Without either it is silent. Nothing is played in headless runs.
+const LOUD := {"breaker": -7.0, "breaker_big": -3.0, "toggle": -13.0, "toggle_guard": -11.0, "cover": -12.0, "button": -14.0, "button_latch": -13.0, "mushroom": -7.0, "rotary": -11.0, "key": -11.0, "knob": -20.0, "rocker": -11.0, "call_point": -6.0, "lever": -9.0}
+static var heard: Array = []         ## the last clicks, for tests
+static func click(kind: String, way: String, at: Vector3, vol := 0.0, pitch := 1.0) -> void:
+	heard.append(kind + "_" + way)
+	if heard.size() > 40: heard = heard.slice(20)
+	if not is_instance_valid(_me) or not _me.is_inside_tree(): return
+	var a := _me.get_node_or_null("/root/Audio")
+	if a == null or not a.get("live"): return
+	if sound_exists("sys_%s_%s" % [kind, way]): a.play_at("sys_%s_%s" % [kind, way], at, vol, pitch); return
+	var s := stream(kind, way); var now := Time.get_ticks_msec()
+	if s == null or now - _last < 28: return          # a knob turned fast
+	_last = now
+	while _me._voices.size() < 5:
+		var n := AudioStreamPlayer3D.new(); n.bus = &"Effects"; n.unit_size = 2.0; n.max_db = 3.0; n.max_distance = 45.0; n.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; n.attenuation_filter_cutoff_hz = 9000.0; n.attenuation_filter_db = -12.0; _me.add_child(n); _me._voices.append(n)
+	var p: AudioStreamPlayer3D = _me._voices.pop_front(); _me._voices.append(p); p.stream = s; p.volume_db = float(LOUD.get(kind, -10.0)) + vol; p.pitch_scale = pitch * randf_range(0.97, 1.03); p.global_position = at; p.play()
+
+static func stream(kind: String, way: String) -> AudioStream:
+	var path := "res://assets/switchgear/sounds/%s_%s.wav" % [kind, way]
+	if not _known.has(path): _known[path] = load(path) if ResourceLoader.exists(path) else null
+	return _known[path]
 
 static func sound_exists(n: String) -> bool:
 	if not _known.has(n): _known[n] = Sounds.T.has(n) and (Sounds.T[n][1] > 0 or ResourceLoader.exists("res://assets/audio/%s.%s" % [n, Sounds.T[n][0]]))

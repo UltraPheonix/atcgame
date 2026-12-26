@@ -247,7 +247,7 @@ func _fire() -> void:
 
 func _cover(open: bool) -> void:
 	if open == cover_open: return
-	cover_open = open; _idle = 0.0; _aim_parts(true); _sound("on" if open else "off", -4.0, 1.25); _refresh(); cover_moved.emit(open)
+	cover_open = open; _idle = 0.0; _aim_parts(true); _sound("on" if open else "off", 0.0, 1.0, "cover"); _refresh(); cover_moved.emit(open)
 
 func _change(v: Variant, noisy := true) -> void:
 	v = _norm(v)
@@ -271,11 +271,9 @@ func _aimed(player) -> Vector2:
 	if absf(d.z) < 0.001: return Vector2.INF
 	var p := o + d * ((z - o.z) / d.z); return Vector2(p.x, p.y)
 
-func _sound(way: String, vol := 0.0, pitch := 1.0) -> void:
-	if not is_inside_tree(): return
-	var a := get_node_or_null("/root/Audio"); var n := "sys_%s_%s" % [kind, way]
-	if a == null or not a.has_method("play_at") or not HwHub.sound_exists(n): return
-	a.play_at(n, global_position, vol, pitch * (1.0 + 0.03 * sin(float(look.seed_) * 7.0)))
+## What the hand hears. `part` = another name than the kind (the red cover sounds different from the switch under it).
+func _sound(way: String, vol := 0.0, pitch := 1.0, part := "") -> void:
+	if is_inside_tree(): HwHub.click(kind if part == "" else part, way, global_position, vol, pitch * (1.0 + 0.03 * sin(float(look.seed_) * 7.0)))
 
 # ================================================================== movement
 ## Sends the parts to where the present state wants them.

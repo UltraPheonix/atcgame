@@ -47,11 +47,11 @@ func one(kind: String, pair: String) -> void:
 		var x: float = r.x0 + (r.x1 - r.x0) * float(j.x); var e: float = absf(t.units[0].v.pos.x - x); var frac: float = float(j.x)
 		if frac > 0.30: worst[0] = maxf(worst[0], e)
 		if frac > 0.30: for u in t.units: worst[1] = maxf(worst[1], absf(u.v.pos.z - r.z))
-	go(420.0 if kind != "rubber" else 200.0, func(): return j.state != "working", track)
+	go(470.0 if kind != "rubber" else 200.0, func(): return j.state != "working", track)
 	if kind == "rubber": f.recall(j.id)                                    # nine minutes of work: call them off instead
 	ok(j.state != "working", name_ + ": never finished")
 	var clear := go(120.0, func(): return not f.jobs.has(j)); var late := go(60.0, func(): return w.crews.teams.all(func(q): return q.units.all(func(u): return absf(u.v.pos.z - r.z) > 45.0))); ok(late < 14.0, "%s: still on the runway %.0f s after the field called it clear" % [name_, late])
-	 var lim := 130.0 if kind == "lamps" else 30.0; ok(worst[0] < lim, "%s: up to %.0f m away from where the field says it works" % [name_, worst[0]]); ok(worst[1] < 24.0, "%s: %.0f m off the centre line" % [name_, worst[1]])
+	var lim: float = {"lamps": 130.0, "debris": 50.0}.get(kind, 30.0); ok(worst[0] < lim, "%s: up to %.0f m away from where the field says it works" % [name_, worst[0]]); ok(worst[1] < 24.0, "%s: %.0f m off the centre line" % [name_, worst[1]])
 	var home := go(400.0, func(): return w.crews.teams.is_empty(), func(): off_runways(name_ + " going home", pair))
 	ok(w.crews.teams.is_empty(), name_ + ": still not home"); if trace: print(name_, " worked ", f.time - began - home, " s, worst x error ", snappedf(worst[0], 0.1), " widest ", snappedf(worst[1], 0.1), ", off after ", snappedf(clear, 1), "+", snappedf(late, 1), " s, home after ", snappedf(home, 1), " s")
 

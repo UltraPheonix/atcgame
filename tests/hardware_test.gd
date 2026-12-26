@@ -27,6 +27,10 @@ func run() -> Array:
 		h.enabled = false; start = h.value; h.use(null); ok.call(Hw.same(h.value, start), "%s works while disabled" % k); h.enabled = true
 		h.blocked = "Locked for repair"; h.use(null); h.scroll(true); ok.call(Hw.same(h.value, start) and h.prompt == "Test one: Locked for repair" or k.begins_with("breaker") and h.prompt == "Test one breaker: Locked for repair", "%s ignores its lock: %s" % [k, h.prompt]); h.blocked = ""
 
+	# ---- every hand movement has its own click
+	for k in Hw.KINDS + ["cover"]: for w in ["on", "off"]: ok.call(HwHub.stream(k, w) != null, "no sound %s_%s" % [k, w])
+	var click := Hw.make("rocker", {"label": "Fan"}); stage.add_child(click); HwHub.heard.clear(); click.use(null); click.use(null); ok.call(HwHub.heard == ["rocker_on", "rocker_off"], "heard %s" % [HwHub.heard]); click.set_value(true); ok.call(HwHub.heard.size() == 2, "a switch the simulation moves clicks as if by hand")
+
 	# ---- breaker: off before on, trips by itself, speaks bools and words
 	var b := Building.new(); var br := Hw.make("breaker", {"label": "Cab lights", "poles": 1}); stage.add_child(br)
 	br.bind(func(): return b.breakers.cab_lights, func(v): b.set_breaker("cab_lights", v == "on"))

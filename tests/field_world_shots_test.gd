@@ -68,7 +68,7 @@ func stage(what: String) -> void:
 				f.permit(j.id)
 				while j.state == "asks": go(1.0)
 				go(t)
-			"flocks": for q in 4: f.flocks.append({"id": 90 + q, "pos": Vector2(-500 + q * 330, -330 - 60 * (q % 2)), "kind": "gulls" if q < 3 else "geese", "n": [40, 55, 26, 24][q], "away": false})
+			"flocks": for q in 4: f.flocks.append({"id": 90 + q, "pos": Vector2(-500 + q * 330, -330 - 60 * (q % 2)), "kind": "gulls" if q < 3 else "geese", "n": [40, 55, 26, 24][q], "away": false, "t": 0.0})
 			"burst": f.start_burst(Vector2(700, -900)); go(maxf(t, 70.0))
 			"drone": f.start_drone(Vector2(150, -120)); go(10.0)
 			"radar": f.break_part("radar")

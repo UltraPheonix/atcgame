@@ -11,6 +11,8 @@ var runways: Array = []
 var fs := 21                           ## text size; no text on the screens of the tower is smaller than 20
 var frozen := false                    ## true: only update() refreshes it
 var open_desk := true
+var allow := true:                     ## false hides it, whatever happens
+	set(v): allow = v; _t = 0.0; update()
 var _t := 0.0
 var _key := ""
 var _d := {}
@@ -45,8 +47,8 @@ static func read(f: AirportField, only: Array = []) -> Dictionary:
 	return d
 
 func update() -> void:
-	var f: AirportField = Game.field; visible = f != null
-	if f == null: return
+	var f: AirportField = Game.field; visible = f != null and allow
+	if not visible: return
 	_d = read(f, runways); var k := var_to_str(_d) + str(size)
 	if k != _key: _key = k; queue_redraw()
 

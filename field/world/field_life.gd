@@ -20,7 +20,8 @@ var _free: Array = range(MAX_FLOCKS)
 var _a := PackedVector4Array()          ## x, height factor, z, spread
 var _b := PackedVector4Array()          ## up 0..1, fear, count, heading of flight
 var _t := 0.0
-var _rotor := 0.0
+var _dice := PackedVector2Array()
+var _seated := ""
 
 func _init() -> void:
 	name = "Life"; _a.resize(MAX_FLOCKS); _b.resize(MAX_FLOCKS)
@@ -28,7 +29,7 @@ func _init() -> void:
 
 func _birds(kind: String, goose: float) -> MultiMeshInstance3D:
 	var mesh: Mesh = FieldKit.parts(kind)["body"][0]; var mi := FieldKit.multi(mesh, MAX_FLOCKS * PER, true); var rng := RandomNumberGenerator.new(); rng.seed = 7; mi.multimesh.custom_aabb = AABB(Vector3(-3000, -2, -4000), Vector3(6000, 260, 5000))
-	for i in MAX_FLOCKS * PER: mi.multimesh.set_instance_transform(i, Transform3D()); mi.multimesh.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), float(i % PER), float(i / PER)))
+	for i in MAX_FLOCKS * PER: mi.multimesh.set_instance_transform(i, Transform3D()); _dice.append(Vector2(rng.randf(), rng.randf()))
 	mi.material_override = FieldKit.shader("birds.gdshader", {"goose": goose}); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.visible = false; add_child(mi); return mi
 
 func reset() -> void:
@@ -50,10 +51,24 @@ func advance(f: AirportField, dt: float, crews: FieldCrews, lights: FieldLights,
 		var b: Flock = flocks[id]; b.gone += dt; b.want_up = true; b.up = move_toward(b.up, 1.0, dt / 3.0); b.pos += b.dir * 15.0 * dt; _write(b)
 		if b.gone > 40.0: _free.append(b.slot); _b[b.slot] = Vector4.ZERO; flocks.erase(id)
 	var any_g := flocks.values().any(func(b): return b.kind == "gulls"); var any_e := flocks.values().any(func(b): return b.kind != "gulls")
+	_seat()
 	for m in [[gulls, any_g], [geese, any_e]]:
 		m[0].visible = m[1]
 		if m[1]: var s: ShaderMaterial = m[0].material_override; s.set_shader_parameter("t", fposmod(_t, 3600.0)); s.set_shader_parameter("fa", _a); s.set_shader_parameter("fb", _b)
 	_drone(f, dt, lights, sky, cam); _bits(f, cam, crews)
+
+## Hands the birds that exist to the shader, so that nothing is drawn for those that do not.
+func _seat() -> void:
+	var key := ""
+	for id in flocks: key += "%d:%d:%d " % [id, flocks[id].slot, flocks[id].n]
+	if key == _seated: return
+	_seated = key
+	for m in [[gulls, true], [geese, false]]:
+		var i := 0; var mm: MultiMesh = m[0].multimesh
+		for b in flocks.values():
+			if (b.kind == "gulls") != m[1]: continue
+			for k in mini(b.n, PER): var r: Vector2 = _dice[b.slot * PER + k]; mm.set_instance_custom_data(i, Color(r.x, r.y, float(k), float(b.slot))); i += 1
+		mm.visible_instance_count = i
 
 ## [position, radius, how bad]: aircraft that move fast or low, the patrol, its bangs.
 func _threats(crews: FieldCrews) -> Array:
@@ -88,7 +103,7 @@ func _write(b: Flock) -> void:
 
 func _drone(f: AirportField, dt: float, lights: FieldLights, sky: Dictionary, cam: Camera3D) -> void:
 	if f.drone.is_empty():
-		if drone != null: drone.position += Vector3(14, 6, 5) * dt; if drone.position.y > 260.0: drone.queue_free(); drone = null
+		if drone != null: drone.position += Vector3(16, 10, 6) * dt; if drone.position.y > 260.0: drone.queue_free(); drone = null
 		return
 	if drone == null: drone = Node3D.new(); drone.name = "Drone"; var v := FieldVehicle.new().setup("drone"); drone.add_child(v); add_child(drone); drone.position = Vector3(f.drone.pos.x, 70, f.drone.pos.y)
 	var goal := Vector3(f.drone.pos.x, 62.0 + 14.0 * sin(_t * 0.21) + 4.0 * sin(_t * 0.9), f.drone.pos.y); var was := drone.position; drone.position = was.lerp(goal, 1.0 - exp(-dt * 1.2))
