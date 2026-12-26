@@ -238,8 +238,8 @@ func _route(c: Dictionary, r: Rect2) -> void:
 	var n := mini(o.size(), 3); var wh := minf((y2 - y - GAP) / maxf(n, 1.0) - 8.0, 84.0)
 	for i in n:
 		var q := Rect2(x, y, w, wh); var tall := wh > 70.0
-		key("way_%d" % i, q, str(o[i].label), _use_way.bind(o[i].value), {"fs": 28, "note": str(o[i].note) if tall else "", "align": UiKit.LEFT, "on": _via.is_empty() and c.get("route", []) == o[i].value})
-		if not tall: txt(Rect2(q.position.x + w * 0.5, q.position.y, w * 0.5 - 14, wh - 4), str(o[i].note), 24, SOFT, UiKit.RIGHT)
+		key("way_%d" % i, q, str(o[i].label), _use_way.bind(o[i].value), {"fs": 28 if UiKit.width(str(o[i].label), 28, true) < w - 40.0 else 24, "note": str(o[i].note) if tall else "", "align": UiKit.LEFT, "on": _via.is_empty() and c.get("route", []) == o[i].value})
+		if not tall and UiKit.width(str(o[i].label), 28, true) + UiKit.width(str(o[i].note), 24) < w - 52.0: txt(Rect2(q.position.x + w * 0.5, q.position.y, w * 0.5 - 14, wh - 4), str(o[i].note), 24, SOFT, UiKit.RIGHT)
 		y += wh + 8.0
 	var cw := (w - 4 * 7.0) / 5.0; y = y2
 	for i in names.size():
