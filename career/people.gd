@@ -41,7 +41,7 @@ func make_person(rng: RandomNumberGenerator) -> Dictionary:
 	var stage: int = maxi(co.s.stage, 2)
 	var mean: float = [0.0, 38.0, 42.0, 52.0, 61.0][stage] + co.s.reputation * 0.08
 	var p := {"id": co.new_id(), "name": nm, "traits": [], "level": 0, "skills": {}, "ratings": [], "speed": clampf(rng.randfn(52.0, 14.0), 12.0, 96.0), "accuracy": clampf(rng.randfn(56.0, 13.0), 15.0, 97.0), "nerves": clampf(rng.randfn(52.0, 17.0), 5.0, 98.0),
-		"tired": 0.0, "morale": rng.randf_range(62.0, 80.0), "raise": 1.0, "shifts": 0, "hired_day": 0, "training": {}, "day_off": false, "notice_day": 0, "wish": {}, "unpaid": 0}
+		"tired": 0.0, "morale": rng.randf_range(62.0, 80.0), "raise": 1.0, "shifts": 0, "hired_day": 0, "training": {}, "day_off": false, "notice_day": 0, "wish": {}, "refused": 0, "unpaid": 0}
 	var keys: Array = N.TRAITS.keys(); p.traits.append(keys[rng.randi() % keys.size()])
 	if rng.randf() < 0.4:
 		var t2: String = keys[rng.randi() % keys.size()]
@@ -164,9 +164,9 @@ func answer_wish(id: int, yes: bool) -> Dictionary:
 	var p := find(id)
 	if p.is_empty() or p.wish.is_empty(): return _no("Nobody asked for anything.")
 	var w: Dictionary = p.wish; p.wish = {}
-	if yes and w.kind == "raise": p.raise *= 1.0 + w.percent / 100.0; p.morale = minf(p.morale + 16.0, 100.0)
+	if yes and w.kind == "raise": p.raise *= 1.0 + w.percent / 100.0; p.refused = 0; p.morale = minf(p.morale + 16.0, 100.0)
 	elif yes: p.day_off = true; p.morale = minf(p.morale + 8.0, 100.0); auto_roster(true)
-	else: p.morale = maxf(p.morale - (4.0 if p.traits.has("loyal") else 11.0), 0.0)
+	else: p.refused += int(w.kind == "raise"); p.morale = maxf(p.morale - (4.0 if p.traits.has("loyal") else 11.0), 0.0)
 	co.touch("staff"); return {"ok": true, "text": ("%s is pleased." if yes else "%s is disappointed.") % p.name}
 
 # ------------------------------------------------------------------ the roster
@@ -236,7 +236,7 @@ func on_shift() -> Array:
 
 ## Is a rested, Tower-rated person free to look after flights outside the player's shift? off: the player stays away, so whoever is on the roster can do it too.
 func spare_controller(off := false) -> Dictionary:
-	if co.calendar.on_strike(): return {}
+	if co.calendar.on_strike(): return AGENCY if co.calendar.temps() else {}
 	var at := [] if off else on_shift()
 	for p in co.s.staff:
 		if available(p) and not at.has(p) and p.ratings.has("TWR") and p.tired < 70.0: return p
@@ -257,6 +257,7 @@ func ai_params(p: Dictionary, desk: String, helped := false) -> Dictionary:
 	return {"id": int(p.id), "name": p.name, "level": N.LEVELS[int(p.level)].name, "delay_s": snappedf(lerpf(7.5, 1.0, p.speed / 100.0) * (1.3 - 0.4 * sk / 100.0) * (1.0 + 0.8 * tired), 0.1), "error_rate": snappedf(err, 0.001),
 		"capacity": maxi(2, roundi(lerpf(3.0, 13.0, (sk * 0.65 + p.speed * 0.35) / 100.0) * (1.0 - 0.3 * tired))), "emergency_delay_s": snappedf(lerpf(14.0, 1.0, calm), 0.1), "emergency_error": snappedf(lerpf(0.3, 0.02, calm), 0.001), "freezes": calm < 0.25}
 
+const AGENCY := {"id": -1, "name": "Agency controller", "skills": {"DEL": 50.0, "GND": 50.0, "TWR": 50.0, "APP": 50.0}, "speed": 50.0, "accuracy": 50.0, "nerves": 50.0, "tired": 0.0, "traits": [], "level": 1}
 func temp_params() -> Dictionary: ## a controller from the agency, who does not know the airfield
 	return {"id": 0, "name": "Agency controller", "level": "Controller", "delay_s": 5.5, "error_rate": 0.07, "capacity": 6, "emergency_delay_s": 7.0, "emergency_error": 0.14, "freezes": false}
 
@@ -309,7 +310,7 @@ func _moods(p: Dictionary, notes: Array, worked: bool) -> void:
 	if p.morale < (13.0 if loyal else 24.0): p.notice_day = co.s.day + 2; notes.append({"id": p.id, "name": p.name, "text": "wants to leave in 2 days: %s" % ("the wages were not paid" if p.unpaid > 0 else "too much work, too little rest")}); return
 	if not p.wish.is_empty(): return
 	if p.tired > 78.0: p.wish = {"kind": "rest"}; notes.append({"id": p.id, "name": p.name, "text": "asks for a day off"})
-	elif worked and p.shifts > 0 and p.shifts % 14 == 0 and p.morale < 70.0 and p.raise < 1.6:       # once after every 14 shifts, not again on each day off that follows
+	elif worked and p.shifts > 0 and p.shifts % 14 == 0 and p.raise < minf(1.0 + 0.08 * floorf(p.shifts / 14.0), 1.6):       # once after every 14 shifts, for the experience gained; not again on each day off that follows
 		p.wish = {"kind": "raise", "percent": 8}; notes.append({"id": p.id, "name": p.name, "text": "asks for 8% more pay"})
 
 ## For the staff page: every employee (or applicant) with words instead of bare numbers.

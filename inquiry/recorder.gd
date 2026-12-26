@@ -35,6 +35,7 @@ var _t_wx := -99.0
 var _watch := {}                  ## alert key -> {a, b, kind, best, t, d, h, v, last, fired}
 var _pending: Array = []          ## clips waiting for their last seconds
 var _gear := {}                   ## equipment name -> "" or what is wrong
+var _equipment_from = null       ## tests put a broken tower here
 var _on := false
 var _clip_id := 0
 
@@ -124,6 +125,7 @@ func _slow(now: float) -> void:
 	best_streak = maxi(best_streak, int(Sim.score.get("streak", 0)))
 	_equipment()
 	_closest_on_final()
+	_near_the_runway()
 	for c in _pending.duplicate():
 		if now >= c.t1: _pending.erase(c); _bank(c)
 	if now - _t_trim >= 20.0: _t_trim = now; _trim(now - WINDOW)
@@ -170,7 +172,12 @@ func _on_refused(ac: Aircraft, cmd: Dictionary, why: String) -> void:
 	if ac != null: _event("refused", [ac.id], {"cs": ac.callsign, "cmd": cmd.duplicate(true), "why": why, "pos": ac.controller, "by": "you" if Game.is_player(ac.controller) else "colleague"})
 
 func _on_radio(m: Dictionary) -> void:
-	_event("radio", [m.get("ac_id", -1)], {"from": m.get("from", ""), "cs": m.get("callsign", ""), "pos": m.get("pos", &""), "text": str(m.get("text", "")), "dur": float(m.get("dur", 2.0)), "what": m.get("kind", &""), "player": m.get("player", false), "error": m.get("error", false)})
+	_event("radio", [m.get("ac_id", -1)], {"from": m.get("from", ""), "cs": m.get("callsign", ""), "pos": m.get("pos", &""), "text": str(m.get("text", "")), "dur": float(m.get("dur", 2.0)), "what": m.get("kind", &""), "player": m.get("player", false), "error": m.get("error", false), "spoken": str(m.get("spoken", "")), "voice": _voice_of(m)})
+
+## Whose voice it was, so that a replay can say it again.
+func _voice_of(m: Dictionary) -> int:
+	var ac := Sim.by_id(int(m.get("ac_id", -1)))
+	return ac.voice if ac != null and m.get("from", "") == "PILOT" else -1
 
 func _ids(list: Array) -> Array:
 	return list.filter(func(a): return a != null).map(func(a): return a.id if a is Aircraft else int(a))
@@ -223,7 +230,7 @@ func _on_score(ev: Dictionary) -> void:
 
 # ------------------------------------------------------------------ equipment
 func _equipment() -> void:
-	var b = Game.building
+	var b = _equipment_from if _equipment_from != null else Game.building
 	if b == null or not b.has_method("screen"): return
 	for id in SCREENS:
 		var s: Dictionary = b.screen(id); _gear_state(SCREENS[id], "" if s.state == "ok" else ("had no power" if s.state == "dark" else "had no picture: %s was down" % str(s.feed).to_lower()), id)
@@ -244,6 +251,19 @@ func _watch_alert(al: Dictionary, ids: Array) -> void:
 	if ids.size() < 2 or not str(al.kind) in ["conflict", "separation loss", "runway incursion", "wake"]: return
 	var w: Dictionary = _watch.get_or_add(al.id, {"a": ids[0], "b": ids[1], "kind": al.kind, "t": Sim.time, "d": INF, "h": INF, "v": INF, "start": Sim.time, "until": INF, "fired": false, "text": al.text, "next": 0.0})
 	w.kind = al.kind; w.until = INF
+
+## Two on the same runway, one of them fast: watched even when no alarm has sounded yet.
+func _near_the_runway() -> void:
+	for a in _acs:
+		if a.gs < 60.0 or a.pos.y > 150.0 or absf(a.pos.x) > 3200.0 or not a.phase in [P.FINAL, P.GO_AROUND, P.LANDING_ROLL, P.TAKEOFF_ROLL, P.CLIMB]: continue
+		for k in Airport.PAIRS:
+			if absf(a.pos.z - Airport.PAIRS[k].z) > 70.0: continue
+			for b in _acs:
+				if b == a or not b.on_ground or absf(b.pos.x - a.pos.x) > 1500.0 or absf(b.pos.z - a.pos.z) > 110.0: continue
+				var st = Sim.state_of(b)
+				if st == null or st.on_rwy != k or (b.pos - a.pos).dot(Units.dir(a.track)) < 0.0: continue
+				var key := "own%d:%d" % [mini(a.id, b.id), maxi(a.id, b.id)]
+				if not _watch.has(key): _watch[key] = {"a": a.id, "b": b.id, "kind": "runway incursion", "t": Sim.time, "d": INF, "h": INF, "v": INF, "start": Sim.time, "until": Sim.time + 30.0, "fired": false, "text": "%s and %s on the same runway" % [a.callsign, b.callsign], "next": 0.0}
 
 func _watch_pairs(now: float) -> void:
 	for k in _watch.keys():

@@ -102,7 +102,7 @@ func _goal() -> float:
 	var lo := float(opts.get("min", 0.0)); return clampf((float(value) - lo) / maxf(float(opts.get("max", 1.0)) - lo, 0.0001), -0.03, 1.05)
 
 func _process(dt: float) -> void:
-	_t += dt; var busy := false
+	_t += dt; var busy := false; _tested = test_all
 	match kind:
 		"gauge":                                          # a needle on a hair spring: it swings over a little and comes to rest
 			var k := _goal() if not test_all else 1.0; var w := float(opts.get("speed", 11.0)); var h := minf(dt, 0.05) / 4.0
@@ -129,7 +129,7 @@ func _show() -> void:
 		"bar": window.set_instance_shader_parameter("form", Vector4(1.0, float(opts.get("segments", 10)), window.get_meta("aspect"), _now + 0.0001))
 		"seven": pass
 		_:
-			body.set_instance_shader_parameter("lit", Vector4(_color.x, _color.y, _color.z, _now * float(opts.get("bright", {"led": 3.4, "pilot": 2.4, "tile": 1.25}[kind]))))
+			body.set_instance_shader_parameter("lit", Vector4(_color.x, _color.y, _color.z, _now * float(opts.get("bright", {"led": 2.0, "pilot": 1.25, "tile": 0.60}[kind]))))
 			if _omni: _omni.light_energy = _now * float(opts.get("light_energy", 0.35)); _omni.visible = _now > 0.01; _omni.light_color = Color(_color.x, _color.y, _color.z)
 
 func _digits_now() -> void:
@@ -185,16 +185,16 @@ func _plated(h: Vector2, corner: float, bits: Array, pr: HwKit.Print, screws: in
 func _build_gauge(bits: Array, pr: HwKit.Print, _w: Color) -> void:
 	var o := opts; var s := float(o.get("size", 0.096)); var k := s / 0.096; size = Vector2(s, s); var ring: bool = o.get("round", false); var ink := Color(0.05, 0.05, 0.055)
 	bits.append(["gauge_round" if ring else "gauge", Transform3D(Basis.from_scale(Vector3.ONE * k), Vector3.ZERO), Vector2.ZERO, -1]); _pivot = (Vector3.ZERO if ring else Vector3(0.031, -0.031, 0.0)) * k; _sweep = [deg_to_rad(125.0), deg_to_rad(-125.0)] if ring else [PI / 2.0, 0.0]
-	var r := (0.0350 if ring else 0.0580) * k; var c := Vector2(_pivot.x, _pivot.y); var lo := float(o.get("min", 0.0)); var hi := float(o.get("max", 1.0)); var marks := maxi(2, int(o.get("marks", 6))); var sub := int(o.get("sub", 5)); var a0: float = _sweep[0] + PI / 2.0; var a1: float = _sweep[1] + PI / 2.0
+	var r := (0.0350 if ring else 0.0535) * k; var c := Vector2(_pivot.x, _pivot.y); var lo := float(o.get("min", 0.0)); var hi := float(o.get("max", 1.0)); var marks := maxi(2, int(o.get("marks", 6))); var sub := int(o.get("sub", 5)); var a0: float = _sweep[0] + PI / 2.0; var a1: float = _sweep[1] + PI / 2.0
 	pr.shadow(Vector2.ZERO, Vector2(s, s) * 0.5, 0.004 * k, 0.6); pr.z = 0.0062 * k
 	for z in o.get("zones", []): pr.arc(c, r + (0.0014 if not ring else -0.0012) * k, lerpf(a0, a1, clampf((z[0] - lo) / (hi - lo), 0, 1)), lerpf(a0, a1, clampf((z[1] - lo) / (hi - lo), 0, 1)), 0.0030 * k, HwKit.ink(z[2]))
 	pr.arc(c, r, a0, a1, 0.0005 * k, ink); var out := 1.0 if not ring else -1.0
 	for i in (marks - 1) * sub + 1:
 		var f := float(i) / ((marks - 1) * sub); var d := Vector2.from_angle(lerpf(a0, a1, f)); var big := i % sub == 0; var l := (0.0044 if big else 0.0026) * k * out; pr.line(c + d * r, c + d * (r + l), (0.0010 if big else 0.0005) * k, ink)
-		if big: var v := lerpf(lo, hi, f); var t := "%.*f" % [int(o.get("mark_digits", 0 if hi - lo >= marks - 1 else 1)), v]; var cap := float(o.get("cap_size", 0.0050 if not ring else 0.0046)) * k; pr.text(t, c + d * (r + out * (0.0044 * k + cap * 0.55 + HwKit.width(t, cap) * 0.42 * absf(d.x) + cap * 0.25 * absf(d.y))), cap, ink, 0.0, false)
+		if big: var v := lerpf(lo, hi, f); var t := "%.*f" % [int(o.get("mark_digits", 0 if hi - lo >= marks - 1 else 1)), v]; var cap := float(o.get("cap_size", 0.0047 if not ring else 0.0046)) * k; pr.text(t, c + d * (r + out * (0.0044 * k + cap * 0.55 + HwKit.width(t, cap) * 0.42 * absf(d.x) + cap * 0.25 * absf(d.y))), cap, ink, 0.0, false)
 	var unit := str(o.get("unit", "")).strip_edges()
 	if ring: pr.text(unit, Vector2(0, -0.0165) * k, 0.0060 * k, ink, 0.0, false); pr.text(label, Vector2(0, -0.0335) * k, minf(0.0046, 0.0046 * 0.050 / maxf(HwKit.width(label, 0.0046), 0.001)) * k, ink, 0.0, false)
-	else: pr.text(unit, Vector2(0.004, 0.000) * k, 0.0100 * k, ink, 0.0, false); pr.text(label, Vector2(-0.0385, -0.0365) * k, minf(0.0052, 0.0052 * 0.056 / maxf(HwKit.width(label, 0.0052), 0.001)) * k, ink, -1.0, false)
+	else: pr.text(unit, Vector2(0.0075, -0.0075) * k, 0.0088 * k, ink, 0.0, false); pr.text(label, Vector2(-0.0355, 0.0337) * k, minf(0.0046, 0.0046 * 0.050 / maxf(HwKit.width(label, 0.0046), 0.001)) * k, ink, -1.0, false)
 	pr.z = 0.0128 * k; pr.glass(Vector2(0.0405, 0.0405) * k)
 
 func _enter_tree() -> void: HwHub.join(self)

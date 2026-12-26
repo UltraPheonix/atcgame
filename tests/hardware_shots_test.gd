@@ -16,16 +16,18 @@ func run() -> Array:
 	var a := {}
 	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var tree := Engine.get_main_loop() as SceneTree; await tree.process_frame
+	RenderingServer.render_loop_enabled = false                      # nothing is drawn until a picture is wanted
 	var st := Node3D.new(); tree.root.add_child(st); var things := {}
-	var we := WorldEnvironment.new(); var e := Environment.new(); e.background_mode = Environment.BG_SKY; var sk := Sky.new(); var pm := ProceduralSkyMaterial.new(); pm.sky_top_color = Color(0.30, 0.33, 0.36); pm.sky_horizon_color = Color(0.62, 0.60, 0.56); pm.ground_bottom_color = Color(0.10, 0.09, 0.08); pm.ground_horizon_color = Color(0.30, 0.27, 0.24); pm.sun_angle_max = 0.0; sk.sky_material = pm; e.sky = sk
+	var we := WorldEnvironment.new(); var e := Environment.new(); e.background_mode = Environment.BG_SKY; var sk := Sky.new(); var pm := ProceduralSkyMaterial.new(); pm.sky_top_color = Color(0.30, 0.33, 0.36); pm.sky_horizon_color = Color(0.62, 0.60, 0.56); pm.ground_bottom_color = Color(0.10, 0.09, 0.08); pm.ground_horizon_color = Color(0.30, 0.27, 0.24); pm.sun_angle_max = 0.0; sk.sky_material = pm; sk.radiance_size = Sky.RADIANCE_SIZE_64; e.sky = sk
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.glow_enabled = true; e.glow_intensity = 0.4; we.environment = e; st.add_child(we)
+	tree.root.positional_shadow_atlas_size = 8192; tree.root.set_positional_shadow_atlas_quadrant_subdiv(0, Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1); RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 	var key := SpotLight3D.new(); key.position = Vector3(-0.9, 1.3, 1.5); key.spot_range = 6.0; key.spot_angle = 42.0; key.light_energy = 6.0; key.light_color = Color(1.0, 0.92, 0.80); key.shadow_enabled = true; key.shadow_bias = 0.01; key.shadow_normal_bias = 0.4; key.light_size = 0.03; st.add_child(key); key.look_at(Vector3.ZERO)
 	HwKit.light(Vector3(0.30, 0.36, 0.42), Vector3(0.30, 0.26, 0.21))
-	var wall := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(3.0, 2.0, 0.02); wall.mesh = bm; wall.position.z = -0.0101; var wm := StandardMaterial3D.new(); wm.albedo_color = Color(0.46, 0.49, 0.49); wm.roughness = 0.55; wm.normal_enabled = true; wm.normal_texture = load("res://assets/tower/coat_n.png"); wm.uv1_scale = Vector3(18, 12, 1); wall.material_override = wm; st.add_child(wall)
+	var wall := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = Vector3(3.0, 2.0, 0.02); wall.mesh = bm; wall.position.z = -0.0101; var wm := StandardMaterial3D.new(); wm.albedo_color = Color(0.46, 0.49, 0.49); wm.roughness = 0.55; wm.normal_enabled = true; wm.normal_scale = 0.08; wm.normal_texture = load("res://assets/tower/coat_n.png"); wm.uv1_scale = Vector3(18, 12, 1); wall.material_override = wm; st.add_child(wall)
 	for side in 2:
 		var y := 0.24
 		for row in ROWS:
-			var x := -0.56; var tall := 0.0
+			var x := -0.37; var tall := 0.0
 			for q in row:
 				var h := Hw.make(q[0], q[1]); var at := x - h.look.box.position.x if q[0] == "breaker" else x + h.size.x * 0.5
 				h.position = Vector3(at, y, 1.0 if side == 1 else 0.0); st.add_child(h); x += h.size.x + 0.012; tall = maxf(tall, h.size.y); if not things.has(q[0]): things[q[0]] = []
@@ -73,7 +75,9 @@ func run() -> Array:
 		elif n not in Hw.KINDS and shots.size() > 1 and things.has(n): shots = [shots.reduce(func(p, q): return p + q) / shots.size()]
 		for i in shots.size():
 			to = shots[i]; key.position = Vector3(to.x - 0.9, to.y + 1.2, 1.5); key.look_at(to); var b := Basis.from_euler(Vector3(deg_to_rad(-pitch), deg_to_rad(yaw), 0)); cam.global_transform = Transform3D(b, to + b.z * d)
-			for j in 4: await tree.process_frame
+			for j in 3: await tree.process_frame
+			RenderingServer.render_loop_enabled = true; await tree.process_frame
 			await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png("%s/%s%s.png" % [a.get("out", "user://"), name_.replace("/", "_").replace("@", "_"), "" if shots.size() == 1 else "_%d" % i])
 			print("SHOT ", name_, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " prims ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
-	st.queue_free(); return []
+			RenderingServer.render_loop_enabled = false
+	RenderingServer.render_loop_enabled = true; st.queue_free(); return []

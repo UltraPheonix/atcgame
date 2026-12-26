@@ -43,17 +43,39 @@ static func low(s: String) -> String: return s.substr(0, 1).to_lower() + s.subst
 # ================================================================== the gap: when does the next aircraft need the runway?
 ## Landings on their way to this runway, nearest first: [{ac, rwy, nm, eta (s)}]
 static func arrivals(pair: String) -> Array:
-	var out := []
+	var out := []; var plan: Object = _plan()
 	for ac: Aircraft in Sim.aircraft:
-		if not ac.is_arrival or ac.on_ground or not ac.phase in [PH.FINAL, PH.ARRIVAL] or not Airport.RWY.has(ac.approach_runway): continue
-		if Airport.RWY[ac.approach_runway].pair != pair: continue
-		var nm := PanelCommon.final_nm(ac)
-		if nm < -0.2 or nm > 40.0: continue
-		var slow := clampf(ac.gs, 90.0, 145.0)                          # everybody slows down for the last six miles
-		var eta := minf(nm, 6.0) * 3600.0 / slow + maxf(0.0, nm - 6.0) * 3600.0 / clampf((ac.gs + 160.0) * 0.5, 120.0, 230.0)
-		out.append({"ac": ac, "rwy": ac.approach_runway, "nm": nm, "eta": maxf(0.0, eta)})
+		if not ac.is_arrival or ac.on_ground or not ac.phase in [PH.FINAL, PH.ARRIVAL]: continue
+		var rw: String = ac.approach_runway; var known: Dictionary = plan.info.get(ac.id, {}) if plan != null else {}
+		if rw == "" and not known.is_empty(): rw = str(plan.rwy_for(ac))
+		if not Airport.RWY.has(rw) or Airport.RWY[rw].pair != pair: continue
+		var nm := -Airport.rwy_local(rw, ac.pos).x / Units.M_PER_NM; var eta := 0.0
+		if known.is_empty() or ac.phase == PH.FINAL and ac.established:
+			if nm < -0.2 or nm > 40.0: continue
+			var slow := clampf(ac.gs, 90.0, 145.0)                      # everybody slows down for the last six miles
+			eta = minf(nm, 6.0) * 3600.0 / slow + maxf(0.0, nm - 6.0) * 3600.0 / clampf((ac.gs + 160.0) * 0.5, 120.0, 230.0)
+		else: eta = float(known.get("t", known.get("sta", 0.0)) if ac.approach_runway != "" else known.get("sta", known.get("t", 0.0))) - (Sim.time - float(plan._stamp))
+		out.append({"ac": ac, "rwy": rw, "nm": nm, "eta": maxf(0.0, eta)})
 	out.sort_custom(func(a, b): return a.eta < b.eta)
 	return out
+
+## The landing order of the approach controller, when there is one that is up to date: it also knows who is still far away.
+static func _plan() -> Object:
+	var ai: Variant = Sim.modules.get("ai_controllers")
+	if not ai is Object or not is_instance_valid(ai) or not "approach" in ai: return null
+	var q: Variant = ai.approach; return q if q is Object and "info" in q and "_stamp" in q and q.has_method("rwy_for") and Sim.time - float(q._stamp) < 20.0 else null
+
+# ------------------------------------------------------------------ orders to a team go over the radio when the airport has one (field/airport_systems.gd)
+static func _teams(f: AirportField) -> Object:
+	if not ResourceLoader.exists("res://field/airport_systems.gd"): return null
+	var s: Variant = load("res://field/airport_systems.gd").get("it"); return s.teams if is_instance_valid(s) and s.f == f and s.is_inside_tree() and Game.state == Game.State.SHIFT else null
+static func let_on(f: AirportField, id: int) -> bool:
+	if told(f, id): return true
+	var t := _teams(f); return t.permit(id) or f.permit(id) if t != null else f.permit(id)
+static func hold(f: AirportField, id: int) -> void: var t := _teams(f); if t != null: t.hold(id)
+static func call_off(f: AirportField, id: int) -> bool: var t := _teams(f); return t != null and t.call_off(id) or f.recall(id)
+## The team has been told to go and is reading it back
+static func told(f: AirportField, id: int) -> bool: var t := _teams(f); return t != null and "_s" in t and bool(t._s.get(id, {}).get("sent", false))
 
 ## Who is on the runway now, "" = nobody. Team cars are not counted: they are in the field's own list.
 static func occupant(pair: String) -> String:

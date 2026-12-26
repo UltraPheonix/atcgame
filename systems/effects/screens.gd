@@ -13,6 +13,7 @@ var _noise := 0.0
 var _noise_t := 0.0
 var _noisy := false
 var _next := 0
+var _due := 0
 
 func _init(s: TowerSystems) -> void: sys = s
 
@@ -23,10 +24,10 @@ func reset() -> void:
 		var p: PanelScreen = panels()[id]
 		if _mine.has(id) or _boot.has(id): p.machine.run()
 		_restore(id, p); p.set_fault(0.0)
-	_mine.clear(); _boot.clear(); _noise_t = 0.0; _noisy = false
+	_due = 0; _mine.clear(); _boot.clear(); _noise_t = 0.0; _noisy = false
 
-func refresh() -> void:
-	for id in panels(): _check(id)
+## Something changed: look at every screen within the next three pictures (never all in one, that would be felt).
+func refresh() -> void: _due = panels().size()
 
 func _check(id: String) -> void:
 	var p: PanelScreen = panels()[id]; var m := p.machine; var s := sys.b.screen(id)
@@ -67,7 +68,9 @@ func tick(delta: float) -> void:
 		if _boot[id] <= 0.0: _boot.erase(id); all[id].machine.boot()
 	for id in _keep: all[id].hz_max = _keep[id].hz_max if all[id].focused or all[id].hovered else CALM_HZ
 	# one screen a frame looks after itself, in case nobody told us
-	_next = (_next + 1) % all.size(); _check(all.keys()[_next])
+	var ids := all.keys()
+	for i in clampi(_due, 1, 8): _next = (_next + 1) % ids.size(); _check(ids[_next])
+	_due = maxi(0, _due - 8)
 	if _noise_t > 0.0:
 		_noise_t -= delta; _noisy = true
 		for id in all: all[id].set_fault(_noise * randf_range(0.35, 1.0))

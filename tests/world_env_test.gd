@@ -44,12 +44,11 @@ func _module(f: Array) -> void:
 	if w.flash > 0.05: f.append("the flash never ends")
 	for q in ["low", "high", "ultra", "medium"]: Settings.data["gfx/preset"] = q; Bus.settings_changed.emit(); await tree.process_frame
 	# nothing solid of ours stands on the airfield
-	var bad := 0
-	for c in w.scenery.get_children():
-		if c is MultiMeshInstance3D and c != w.scenery._sail_mm and c.multimesh.mesh and c.multimesh.instance_count > 0 and c.multimesh.custom_aabb.size == Vector3.ZERO:
-			var b: PackedFloat32Array = c.multimesh.buffer; var st: int = b.size() / c.multimesh.instance_count
-			for i in c.multimesh.instance_count:
-				if absf(b[i * st + 3]) < 2300.0 and b[i * st + 11] > -1250.0 and b[i * st + 11] < 420.0: bad += 1
+	var bad := 0; var dat: WorldData = load("res://assets/world/world.res")
+	for k in ["trees", "b_box", "b_gable", "lights"]:
+		var b: PackedFloat32Array = dat.buffers[k]; var st := int(dat.info[k].stride)
+		for i in b.size() / st:
+			if absf(b[i * st + 3]) < 2300.0 and b[i * st + 11] > -1250.0 and b[i * st + 11] < 420.0: bad += 1
 	if bad > 0: f.append("%d scenery instances inside the airfield" % bad)
 	w.queue_free(); await tree.process_frame
 	Sim.hour = hour0; Sim.wx = wx0; Game.state = state0; if preset0 != null: Settings.data["gfx/preset"] = preset0

@@ -43,6 +43,9 @@ var _sim_t := 0.0
 var _left := 0.0
 var _why := {}                          ## runway pair -> {key: reason}: runways closed from here
 var _mine := {}                         ## runway pair -> the reason written into Sim
+var _mine_ai := {}                      ## the same for the AI controllers
+var _away := {}                         ## runway pair -> {key: true}: traffic uses the other runway
+var _config_set := {}
 var _seen_j := 0
 var _powered := true
 var _cut_tower := false
@@ -77,9 +80,9 @@ func rebuild(c := {}) -> void:
 	if f != null: f.line.disconnect(_on_line); f.changed.disconnect(_on_changed)
 	cfg = c; hazards = bool(c.get("events", false)) and str(c.get("tutorial", "")) == "" and not c.get("attract", false)
 	rng.seed = hash("link") + int(c.get("seed", 1))
-	_why.clear(); _mine.clear(); questions.clear(); record.clear(); said.clear(); _told.clear(); _left = 0.0; _seen_j = 0; _cut_tower = false; _sim_t = Sim.time
+	_why.clear(); _mine.clear(); _mine_ai.clear(); _away.clear(); _config_set = {}; questions.clear(); record.clear(); said.clear(); _told.clear(); _left = 0.0; _seen_j = 0; _cut_tower = false; _sim_t = Sim.time
 	f = AirportField.new(int(c.get("seed", 1)), Airport.stands.keys())
-	_feed()
+	_feed(); f._follow_runways(true)
 	for p in AirportField.PAIRS: for s in f.surface[p]: s.temp = f.temp_c
 	if c.has("seed"): for i in SETTLE: f._surfaces(1.0)                      # rain that began before the shift has already wet the runways
 	for p in AirportField.PAIRS:                                             # the crew before you left things in order
@@ -115,7 +118,7 @@ func _feed() -> void:
 	var arr := []
 	for e in Sim.rwy_config.arr:
 		var o: String = AirportField.OTHER[e]
-		arr.append(o if Sim.aircraft.any(func(a): return a.approach_runway == o and a.phase == P.FINAL) else e)
+		arr.append(o if Sim.aircraft.any(func(a): return a.approach_runway == o and not a.on_ground) else e)
 	f.active = {"arr": arr, "dep": Sim.rwy_config.dep.duplicate()}
 
 func _on_phase(ac: Aircraft, old, now) -> void:
@@ -176,7 +179,8 @@ func withdraw(id: int) -> void:
 	for q in questions.duplicate(): if q.id == id: questions.erase(q); answered.emit(q, false)
 
 # ------------------------------------------------------------------ closing runways, without touching what others closed
-func close_runway(pair: String, key: String, why: String) -> void: _why.get_or_add(pair, {})[key] = why; _closures()
+## firm = false: no landing or takeoff clearance, but arrivals keep coming (a car that will be off again in time). firm = true: they are sent around.
+func close_runway(pair: String, key: String, why: String, firm := true) -> void: _why.get_or_add(pair, {})[key] = [why, firm]; _closures()
 func open_runway(pair: String, key: String) -> void:
 	if _why.has(pair): _why[pair].erase(key)
 	_closures()
@@ -184,15 +188,41 @@ func closed_by(pair: String, key: String) -> bool: return _why.get(pair, {}).has
 ## Closed by somebody else: an event, the career, an accident.
 func closed_elsewhere(pair: String) -> bool: return Sim.closed_runways.has(pair) and Sim.closed_runways[pair] != _mine.get(pair, "")
 
+## Closed for landings, not only taken by a car for a moment.
+func firmly_closed(pair: String) -> bool: return closed_elsewhere(pair) or _why.get(pair, {}).values().any(func(x): return x[1])
+
 func _closures() -> void:
 	var ai: Variant = Sim.modules.get("ai_controllers")
 	for p in AirportField.PAIRS:
-		var want: String = _why.get(p, {}).values()[0] if not _why.get(p, {}).is_empty() else ""
-		for d in [Sim.closed_runways] + ([ai.closed] if ai != null else []):
-			if want != "" and (not d.has(p) or d[p] == _mine.get(p, "")): d[p] = want
-			elif want == "" and _mine.has(p) and d.get(p, "") == _mine[p]: d.erase(p)
-		if want != "": _mine[p] = want
-		else: _mine.erase(p)
+		var all: Array = _why.get(p, {}).values(); var firm := all.filter(func(x): return x[1])
+		_write(Sim.closed_runways, p, "" if all.is_empty() else (firm[0][0] if not firm.is_empty() else all[0][0]), _mine)
+		if ai != null: _write(ai.closed, p, "" if firm.is_empty() else firm[0][0], _mine_ai)
+
+func _write(d: Dictionary, p: String, want: String, own: Dictionary) -> void:
+	if want != "" and (not d.has(p) or d[p] == own.get(p, "")): d[p] = want; own[p] = want
+	elif want == "" and own.has(p):
+		if d.get(p, "") == own[p]: d.erase(p)
+		own.erase(p)
+
+# ------------------------------------------------------------------ one runway for everything, while the other one is needed for work or danger
+## Only when nobody plays Tower: a player changes the runways himself. free_runway() gives it back.
+func avoid_runway(pair: String, key: String) -> void: _away.get_or_add(pair, {})[key] = true; _use_runways()
+func free_runway(pair: String, key: String) -> void:
+	if _away.has(pair) and _away[pair].erase(key): _use_runways()
+func avoiding(pair: String) -> bool: return not _away.get(pair, {}).is_empty()
+
+func _use_runways() -> void:
+	if tower_is_player(): return
+	var base: Dictionary = AIControllers.config_for(Sim.rwy_config.flow); var c := base.duplicate(true)
+	if not avoiding(AirportField.PAIRS[0]) or not avoiding(AirportField.PAIRS[1]):
+		for p in AirportField.PAIRS:
+			if not avoiding(p): continue
+			var swap := {"27R": "27L", "27L": "27R", "09L": "09R", "09R": "09L"}
+			for k in ["arr", "dep"]: c[k] = c[k].map(func(r): return swap[r] if AirportField.SIDE[r] == p else r)
+	if c.arr == Sim.rwy_config.arr and c.dep == Sim.rwy_config.dep: return
+	if c == base and Sim.rwy_config != _config_set: return                   # somebody else has changed the runways meanwhile
+	note("ops", "Runways in use: landing %s, departing %s" % [", ".join(PackedStringArray(c.arr)), ", ".join(PackedStringArray(c.dep))])
+	Sim.set_runway_config(c); _config_set = Sim.rwy_config.duplicate(true)
 
 ## AI controllers leave this instruction alone for the next few seconds.
 func not_now(ac: Aircraft, t: String) -> void:
@@ -232,11 +262,11 @@ func next_landing(pair: String) -> Array:
 		info = ai.approach.info; age = Sim.time - ai.approach._stamp
 	for a: Aircraft in Sim.aircraft:
 		if a.on_ground or not a.is_arrival or a.phase == P.CRASHED: continue
-		var rw := a.approach_runway if a.approach_runway != "" else a.assigned_runway
+		var rw: String = a.approach_runway if a.approach_runway != "" else (ai.approach.rwy_for(a) if ai != null else a.assigned_runway)
 		if AirportField.SIDE.get(rw, "") != pair: continue
 		var t := INF; var d := -Airport.rwy_local(rw, a.pos).x / Units.M_PER_NM
 		if a.phase == P.FINAL and a.established: t = maxf(d, 0.0) / maxf(a.gs, 70.0) * 3600.0
-		elif info.has(a.id): t = maxf(0.0, float(info[a.id].t) - age)
+		elif info.has(a.id): t = maxf(0.0, float(info[a.id].t if a.approach_runway != "" or ai.approach._note(a).base else info[a.id].sta) - age)
 		else: t = maxf(Units.dist_nm(a.pos, Airport.RWY[rw].thr), 4.0) / 170.0 * 3600.0
 		if t < best: best = t; who = a
 	return [best, who]

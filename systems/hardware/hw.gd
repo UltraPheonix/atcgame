@@ -127,6 +127,9 @@ func set_value(v: Variant, animate := true) -> void:
 	value = v; _aim_parts(animate); _refresh()
 
 ## Buttons and rockers with a lamp inside: lit follows the value unless told otherwise. null = follow again.
+## How much daylight, ceiling light and lamp light (x, y, z) reaches it; normally it knows by itself (HwKit.level_at).
+func set_level(l: Vector3) -> void: look.set_level(l)
+
 func set_lit(v: Variant) -> void:
 	_lit = v; _refresh()
 

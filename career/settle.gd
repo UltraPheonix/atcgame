@@ -148,11 +148,11 @@ func shift(report: Dictionary, rec: Dictionary) -> Dictionary:
 		_rep(out, clampf((pct - 45.0) / 14.0, 0.6, 3.7) * minf(own, maxf(desk, 0.6)) * full, "Quality of control: %d%%" % roundi(pct))
 		if n.get("incursion", 0) > 0: _rep(out, -1.0 * mini(n.incursion, 2), "A runway was not kept clear")
 		if n.get("separation", 0) > 0: _rep(out, -0.4 * mini(n.separation, 3), "Aircraft came too close")
-		var low: float = out.rep_before - 0.6        # a bad shift costs a little, never weeks of work; only an accident does
-		if s.reputation < low: out.reputation.append({"text": "Everybody got home safely", "points": snappedf(low - s.reputation, 0.1)}); s.reputation = low
 		if n.get("reward", 0) > 0: _rep(out, 0.8 * mini(n.reward, 2), "An emergency was handled well")
 		if share >= 0.9 and moves.size() >= 5: _rep(out, 0.4, "Nearly everyone was on time")
 		elif share < 0.5 and not moves.is_empty(): _rep(out, -0.5, "Most flights were late")
+		var low: float = out.rep_before - 0.6        # a bad shift costs a little, never weeks of work; only an accident does
+		if s.reputation < low: out.reputation.append({"text": "Everybody got home safely", "points": snappedf(low - s.reputation, 0.1)}); s.reputation = low
 	var staff_bad: int = maxi(0, int(report.get("traffic", {}).get("losses", 0)) - int(report.get("counts", {}).get("losses", 0))) + maxi(0, int(report.get("traffic", {}).get("incursions", 0)) - int(report.get("counts", {}).get("incursions", 0)))
 	if staff_bad > 0 and not crash: _rep(out, -0.4 * mini(staff_bad, 3), "Mistakes by your staff"); out.highlights.append({"text": "Your staff made %s." % Ledger.count(staff_bad, "serious mistake"), "good": false})
 	_challenge(out, pct, share, crash, n, counts)
@@ -243,7 +243,10 @@ func _evening(out: Dictionary, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
 	if s.trust_days > 0: s.trust_days -= 1
 	# ---- close the books. Only now is the challenge over: wear, tiredness and temperature above still belong to it.
 	for c in s.challenges:
-		if int(c.day) <= int(s.day): c.done = true
+		if int(c.day) > int(s.day) or c.done: continue
+		c.done = true
+		if c.id == "strike":
+			for p in s.staff: p.refused = 0            # they have said what they wanted to say
 	var sum: Dictionary = led.statement(); out.money = sum; out.cash_after = s.cash; out.rep_after = s.reputation
 	var earned := 0
 	for k in sum.by_kind:

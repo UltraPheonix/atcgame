@@ -55,4 +55,7 @@ const P := {
 	"sys_net": {"script": "res://tower/interior/network_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {}, "title": "Computers"},
 	"sys_log": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "journal"}, "title": "Logbook"},
 	"big_air": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(2560, 720), "size": Vector2(3.2, 0.9), "ctx": {"mode": "airspace"}, "title": "The big picture"},
+	# airfield desk (field/desk/desk.gd)
+	"airport": {"script": "res://panels/airport_desk.gd", "res": Vector2i(1600, 1000), "size": Vector2(0.80, 0.50), "ctx": {}, "title": "Airfield"},
+	"airport_line": {"script": "res://panels/airport_line.gd", "res": Vector2i(800, 600), "size": Vector2(0.24, 0.18), "ctx": {}, "title": "Hotline"},
 }

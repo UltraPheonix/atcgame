@@ -73,8 +73,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func set_speed(s: float) -> void:
 	Sim.time_scale = clampf(s, 1.0, 4.0); toast("Time runs at %d×" % int(Sim.time_scale), "info")
 
+## The next one in the order of the command screens, most urgent first.
 func next_caller() -> void:
 	if callers.is_empty(): toast("Nobody is waiting on you", "good"); return
+	var brain := UiKit.composer()
+	if brain != null and brain.has_method("select_next"): brain.select_next(); return
 	var i := callers.find(Game.selected)
 	var ac: Aircraft = callers[(i + 1) % callers.size()]
 	Game.set_active_position(ac.controller); Game.select(ac)
@@ -102,9 +105,16 @@ class View extends Control:
 		if not focus: _tags()
 		if not cursor and not focus: _crosshair(p)
 		var helpers: bool = Settings.get_v("game/helpers")
-		if helpers: _status(); _callers(); _alerts()
+		desk = focus and str(p.get("focused_panel_id")).begins_with("command_")
+		if helpers:
+			if not desk: _status(); _callers()      # a command screen shows the time and the callers itself
+			_alerts()
 		_subtitles(); _toasts(); _tip()
 		if Settings.get_v("gfx/show_fps"): UiKit.text(self, Vector2(size.x - 90, size.y - 14), "%d fps" % Engine.get_frames_per_second(), 15, UiKit.DIM, false, true)
+
+	var desk := false        # leaning over a command screen: nothing may lie on its keys, so messages move into the free space beside it
+	func _mid() -> float: return size.x * 0.5 if not desk else maxf(160.0, (size.x - size.y * 0.72) * 0.25)
+	func _room() -> float: return 660.0 if not desk else maxf(240.0, (size.x - size.y * 0.72) * 0.5 - 130.0)
 
 	func _shadow_text(p: Vector2, s: String, sz: int, c: Color, bold := false, mono := false) -> void:
 		UiKit.text(self, p + Vector2(1, 1), s, sz, Color(0, 0, 0, 0.75 * c.a), bold, mono); UiKit.text(self, p, s, sz, c, bold, mono)
@@ -202,12 +212,12 @@ class View extends Control:
 			var l: Dictionary = hud.lines[i]; var m: Dictionary = l.msg; var a := clampf(l.t, 0.0, 1.0)
 			var atc: bool = m.get("from") == "ATC"
 			var who: String = ("You" if m.get("player", false) else Airport.POSITION_NAMES.get(m.get("pos"), "Tower")) if atc else str(m.get("callsign", ""))
-			var ls := UiKit.wrap(str(m.get("text", "")), 660.0, 17)
+			var ls := UiKit.wrap(str(m.get("text", "")), _room(), 17)
 			var h := ls.size() * 23.0 + 8.0
 			var ww := 0.0
 			for s in ls: ww = maxf(ww, UiKit.width(s, 17))
 			var hw := UiKit.width(who, 15, true) + 14.0
-			var x := size.x * 0.5 - (ww + hw + 28.0) * 0.5
+			var x := maxf(8.0, _mid() - (ww + hw + 28.0) * 0.5)
 			y -= h
 			UiKit.box(self, Rect2(x, y, ww + hw + 28.0, h - 3), Color(UiKit.BG, 0.78 * a), 4)
 			UiKit.text(self, Vector2(x + 12, y + 21), who, 15, Color(UiKit.ACCENT if m.get("player", false) else (UiKit.TEXT if atc else UiKit.ARR), a), true)
@@ -220,7 +230,7 @@ class View extends Control:
 		for al in list.slice(0, 3):
 			var hot: bool = str(al.get("level", "caution")) in ["warning", "alert", "critical"]
 			var t := str(al.get("text", al.get("kind", "Alert"))); var w := UiKit.width(t, 19, true) + 60.0
-			var r := Rect2(size.x * 0.5 - w * 0.5, y, w, 38)
+			w = minf(w, _room() + 110.0); var r := Rect2(maxf(8.0, _mid() - w * 0.5), y, w, 38)
 			var on := not hot or UiKit.blink(2.0)
 			UiKit.box(self, r, Color("5a1512") if hot and on else (Color("2a1210") if hot else Color("33280f")), 4, UiKit.ALERT if hot else UiKit.WARN, 2)
 			UiKit.label(self, r, t, 19, Color("ffe9e5") if hot else UiKit.WARN, UiKit.CENTER, true); y += 44.0
@@ -229,7 +239,7 @@ class View extends Control:
 		var y := 16.0 + (minf(Sim.alerts.size(), 3) * 44.0 if Settings.get_v("game/helpers") else 0.0)
 		for t in hud.toasts:
 			var a := clampf(t.t, 0.0, 1.0); var c: Color = {"good": UiKit.GOOD, "warn": UiKit.WARN, "bad": UiKit.ALERT}.get(t.kind, UiKit.ACCENT)
-			var w := UiKit.width(t.text, 16) + 40.0; var r := Rect2(size.x * 0.5 - w * 0.5, y, w, 32)
+			var w := minf(UiKit.width(t.text, 16) + 40.0, _room() + 110.0); var r := Rect2(maxf(8.0, _mid() - w * 0.5), y, w, 32)
 			UiKit.box(self, r, Color(UiKit.BG, 0.82 * a), 4); draw_rect(Rect2(r.position, Vector2(4, 32)), Color(c, a))
 			UiKit.label(self, r, t.text, 16, Color(UiKit.TEXT, a), UiKit.CENTER); y += 37.0
 

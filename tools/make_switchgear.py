@@ -142,14 +142,14 @@ def models():
     k = Kit()
     body = [(-92, 0), (92, 0), (92, 34), (88, 38), (66, 40), (61, 66), (57, 70), (-57, 70), (-61, 66), (-66, 40), (-88, 38), (-92, 34)]
     vents = [fbox((3.0, 13, 8), (x, s_ * 79, 40), 0) for x in range(-48, 49, 8) for s_ in (-1, 1) if abs(abs(x) - 24) > 3]
-    k.hollow(fprism([(-z, y) for y, z in body][::-1], 128, RY(90), 2.2, 3), [fbox((36, 17, 9), (0, 0, 70), 0)] + vents, "charcoal")
+    k.hollow(fprism([(-z, y) for y, z in body][::-1], 128, RY(90), 2.2, 3), [fbox((36, 17, 14), (0, -34, 70), 0)] + vents, "charcoal")
     for x in (-24, 24):
-        for s_ in (-1, 1): k.boxa((x - 1.3, s_ * 65, 30), (x + 1.3, s_ * 98, 46), "charcoal", .8)
+        for s_ in (-1, 1): k.boxa((x - 1.3, s_ * 65, 30), (x + 1.3, s_ * 94, 46), "charcoal", .8)
     for x in (-54, 54):
         for y in (-48, 48): screw(k, x, y, 69.6, 4.2, "steel")
     from make_tower_lib import frame
-    frame(k, 36, 17, 4.0, 3.4, "black", T(0, 0, 70.0), 2.4, 2.6, .7, back=False)
-    k.part = 2; k.box((38, 17, .8), "hole", T(0, 0, 64.0), 0); k.box((38, 17, .8), "orange", T(0, -18, 64.0), 0); k.part = 0
+    frame(k, 36, 17, 4.0, 3.4, "black", T(0, -34, 70.0), 2.4, 2.6, .7, back=False)
+    k.part = 2; k.box((38, 17.6, .8), "hole", T(0, -34, 64.0), 0); k.box((38, 17.6, .8), "orange", T(0, -52, 64.0), 0); k.part = 0
     for s_ in (-1, 1):                                              # bearings on both sides
         k.cyl(17, 7, "steel", T(s_ * 66.5, 0, 34) @ RZ(90), 40, .8); k.boxa((s_ * 64, -30, 0), (s_ * 72, 30, 22), "charcoal", 1.4)
     k.part = 1
@@ -216,7 +216,7 @@ def models():
     wing = [(-5.0, -13.0), (-3.4, -14.8), (3.4, -14.8), (5.0, -13.0), (5.4, 6), (3.9, 17.6), (2.6, 19.2), (-2.6, 19.2), (-3.9, 17.6), (-5.4, 6)]
     k.prism(wing, 17, "black", T(0, 0, 15.4), 1.7, 3); k.box((1.9, 15.4, .5), "white", T(0, 9.2, 23.8), .15, 1); k.box((1.9, .6, 9.5), "white", T(0, 19.05, 17.6), .1, 1); k.part = 0; done["rotary"] = k
     k = Kit(); lat(k, [(15.4, 0), (15.4, 3.0), (14.6, 5.4), (12.6, 6.6), (10.6, 6.4), (10.2, 5.6), (10.2, 0)], "chrome", seg=48)
-    k.part = 1; lat(k, [(9.9, 0), (9.9, 5.6), (9.4, 6.2), (0, 6.2)], "brass", seg=40); k.box((1.5, 2.6, .3), "white", T(0, 8.0, 6.3), 0)
+    k.part = 1; lat(k, [(9.9, 0), (9.9, 5.6), (9.4, 6.2), (0, 6.2)], "brass", seg=40); k.box((1.7, 4.4, .4), "white", T(0, 7.0, 6.3), 0)
     k.box((2.0, 7.4, 12), "steel", T(0, 0, 11.0), .3, 1); k.box((2.4, 9.0, .3), "hole", T(0, 0, 6.3), 0)
     hd = [(-3.6, 15), (3.6, 15), (5.0, 17.4), (10.6, 19.0), (12.4, 22.4), (12.4, 34.2), (9.6, 38.6), (4.4, 40.2), (-4.4, 40.2), (-9.6, 38.6), (-12.4, 34.2), (-12.4, 22.4), (-10.6, 19.0), (-5.0, 17.4)]
     k.hollow(fprism(hd[::-1], 5.0, YZ, 1.2, 3), [lambda bm: (fcyl(2.6, 20)(bm), bmesh.ops.transform(bm, matrix=T(0, 0, 35.2) @ RY(90), verts=bm.verts[:]))], "tint")
@@ -226,8 +226,8 @@ def models():
     k.part = 1; lat(k, [(17.0, 1.4), (17.0, 2.6), (16.2, 3.8), (13.4, 4.4)], "alu", seg=52)
     n = 40; star = []
     for i in range(n): a = 2 * math.pi * i / n; d = 2 * math.pi / n; star += [(13.3 * math.cos(a + d * o), 13.3 * math.sin(a + d * o)) if h else (12.55 * math.cos(a + d * o), 12.55 * math.sin(a + d * o)) for o, h in ((0, 0), (.28, 1), (.72, 1))]
-    k.prism(star, 15.5, "alu", T(0, 0, 11.6), 0, smooth=20); lat(k, [(13.1, 19.2), (12.9, 20.0), (12.2, 20.7), (11.4, 20.9), (10.8, 20.6), (0, 20.6)], "spun", seg=48)
-    k.box((1.6, 9.0, .5), "hole", T(0, 7.0, 20.55), .1, 1); k.box((1.6, 4.2, .4), "hole", T(0, 15.0, 4.0) @ RX(-18), 0); k.part = 0; done["knob"] = k
+    k.prism(star, 15.5, "alu", T(0, 0, 11.6), 0, smooth=20); lat(k, [(13.1, 19.2), (12.9, 20.0), (12.2, 20.7), (11.2, 20.9), (10.6, 20.4)], "spun", seg=48); lat(k, [(10.6, 20.3), (0, 20.3)], "black", seg=36)
+    k.box((1.9, 9.6, .5), "white", T(0, 6.0, 20.35), .12, 1); k.box((1.9, 3.6, .4), "white", T(0, 15.0, 4.05) @ RX(-13), 0); k.part = 0; done["knob"] = k
 
     # ------------------------------------------------------------------ rocker
     for name, mat in (("rocker", "black"), ("rocker_lit", "lens")):
@@ -287,6 +287,14 @@ def models():
     export(done, bpy, BVHTree, Vector)
 
 
+def place_on_lens(k):
+    """Where a corner lies on the glowing cap it belongs to (0..1 across it), so that the shader can put the bulb behind its middle."""
+    out = np.full((len(k.P), 2), .5, np.float32); V = np.array(k.V, np.float32); idx = np.concatenate([np.array(f) for f in k.F]); m = np.array([p[0] for p in k.P])
+    for i in (ID["lens"], ID["milk"]):
+        q = m == i
+        if q.any(): c = V[idx[q]][:, :2]; lo = c.min(0); hi = c.max(0); out[q] = (c - lo) / (hi - lo)
+    return out
+
 def export(done, bpy, BVHTree, Vector):
     rng = np.random.default_rng(5); n = 40; u = (np.arange(n) + .5) / n; ph = np.arange(n) * 2.399963; rr = np.sqrt(u); DIR = np.stack([rr * np.cos(ph), rr * np.sin(ph), np.sqrt(1 - u)], 1)
     total = 0
@@ -311,7 +319,7 @@ def export(done, bpy, BVHTree, Vector):
         me = bpy.data.meshes.new(name); me.from_pydata([(v.x / 1000, -v.z / 1000, v.y / 1000) for v in V], [], k.F); L = len(k.N)
         uv = me.uv_layers.new(name="UVMap"); a = np.array(k.UV, np.float32) / 1000.0 * 20.0; a[:, 1] = 1.0 - a[:, 1]; uv.data.foreach_set("uv", a.ravel())                # one repeat of the detail textures is 5 cm
         u2 = me.uv_layers.new(name="UV2"); a = (np.array(k.P, np.float32) + .5) / np.array([32.0, 4.0], np.float32); a[:, 1] = 1.0 - a[:, 1]; u2.data.foreach_set("uv", a.ravel())
-        col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); a = np.ones((L, 4), np.float32); a[:, 0] = np.sqrt(np.clip(ao * 1.12, 0, 1)); a[:, 1] = k.C; a[:, 2] = 0; col.data.foreach_set("color", a.ravel()); me.color_attributes.active_color_index = 0
+        col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); a = np.ones((L, 4), np.float32); a[:, 0] = np.sqrt(np.clip(ao * 1.12, 0, 1)); a[:, 1] = k.C; a[:, 2:] = place_on_lens(k); col.data.foreach_set("color", a.ravel()); me.color_attributes.active_color_index = 0
         me.shade_smooth(); me.normals_split_custom_set([(q[0], -q[2], q[1]) for q in k.N])
         m = bpy.data.materials.get("sw") or bpy.data.materials.new("sw"); m.use_nodes = True; me.materials.append(m); ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob)
         t = sum(len(f) - 2 for f in k.F); total += t; print("  %-15s %5d tris" % (name, t), flush=True)

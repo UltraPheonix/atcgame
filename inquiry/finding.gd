@@ -52,7 +52,8 @@ func _make(record: Record, event: Dictionary) -> Dictionary:
 		"ground": _taxiing()
 		_: _single()
 	_alarms(); _equipment(); _eyes()
-	chain.sort_custom(func(x, y): return x.t < y.t)
+	var order := {"equipment": 0.0, "order": 0.01, "missing": 0.02, "pilots": 0.03, "alert": 0.04}
+	chain.sort_custom(func(x, y): return x.t + order.get(x.kind, 0.0) < y.t + order.get(y.kind, 0.0))
 	return _pack()
 
 # ================================================================== words
@@ -65,7 +66,9 @@ func clock(x: float, sec := true) -> String:
 
 static func secs(x: float) -> String:
 	var n := maxi(1, roundi(x))
-	return "1 second" if n == 1 else ("%d seconds" % n if n < 100 else "%d minutes" % maxi(2, roundi(n / 60.0)))
+	if n < 100: return "1 second" if n == 1 else "%d seconds" % n
+	if n > 290 or n % 60 < 4 or n % 60 > 56: return "%d minutes" % roundi(n / 60.0)
+	return "%d minute%s %d seconds" % [n / 60, "" if n < 120 else "s", n % 60]
 
 static func miles(m: float) -> String:
 	var x := m / NM
@@ -156,7 +159,7 @@ func _classify() -> void:
 		if pr != "" and low < 60.0 and (low < 3.0 or phase_at(a, t) in [P.LANDING_ROLL, P.TAKEOFF_ROLL] or phase_at(b, t) in [P.LANDING_ROLL, P.TAKEOFF_ROLL] or p.y < 60.0 and q.y < 60.0): category = "runway"; place = pr; return
 		category = "ground" if low < 3.0 else "air"
 		return
-	if not _wake_lead(a).is_empty(): category = "wake"; return
+	if not a.on_ground(t - 0.3) and (not _wake_lead(a).is_empty() or r.about([a.id], "alert").any(func(e): return e.what == "wake" and e.t > t - 150.0 and e.t <= t)): category = "wake"; return
 	category = "single"
 
 # ================================================================== runways
@@ -219,7 +222,7 @@ func judge(o: Dictionary, x: Record.Track, y: Record.Track, pair: String) -> Dic
 	var on := y.on_runway(at) == pair; var ph := phase_at(y, at); var v := y.val(at, Record.GS); var coming := inbound(y, at, pair); var mine_ := inbound(x, at, pair)
 	var has := leave_for(y, at - 0.05, pair); var rolling := ph == P.TAKEOFF_ROLL; var landing := ph == P.LANDING_ROLL
 	var cleared: String = str(has.cmd.t) if not has.is_empty() else ""
-	var before := not on and cleared in ["LUAW", "TAKEOFF", "CROSS"] and y.on_ground(at) and at - has.t < 90.0 and not _left_since(y, has.t, at, pair)
+	var before: bool = not on and cleared in ["LUAW", "TAKEOFF", "CROSS"] and y.on_ground(at) and at - has.t < 90.0 and not _left_since(y, has.t, at, pair)
 	match str(o.cmd.t):
 		"LAND":
 			if on and not rolling and not landing and ph != P.VACATING and (mine_ < 70.0 or cleared != "TAKEOFF" and cleared != "CROSS"):
@@ -324,7 +327,7 @@ func _wrong_clearance(root: Dictionary, pair: String, ra: String, rb: String) ->
 			var opp := _against(o, y, o.t)
 			var coming := inbound(y, o.t, pair)
 			code = "takeoff_against_landing" if o.cmd.t == "TAKEOFF" and coming < INF else ("lineup_before_landing" if coming < INF else "takeoff_occupied")
-			if coming < INF: headline = "%s %s %s with %s %s from landing%s." % [w, "cleared" if o.cmd.t == "TAKEOFF" else "sent", x.callsign + (" for takeoff" if o.cmd.t == "TAKEOFF" else " onto the runway"), y.callsign, out_text(y, o.t, pair), " from the other end" if opp else ""]
+			if coming < INF: headline = "%s %s %s with %s %s from landing%s." % [w, "cleared" if o.cmd.t == "TAKEOFF" else "sent", x.callsign + (" for takeoff" if o.cmd.t == "TAKEOFF" else " onto the runway"), y.callsign, out_text(y, o.t, pair), " on the other end" if opp else ""]
 			else: headline = "%s cleared %s for takeoff while %s was on the same runway." % [w, x.callsign, y.callsign]
 			way_out("Keep %s behind the holding line until %s." % [x.callsign, y.callsign + (" has landed and turned off" if coming < INF else " is clear")], o.t)
 			lesson = "Check the final approach before anybody enters a runway. A landing two miles out needs about 50 seconds."
@@ -340,6 +343,7 @@ func _trespass(x: Record.Track, y: Record.Track, pair: String, entered: float) -
 	var before := x.orders.filter(func(o): return o.t <= entered + 0.5 and o.t > entered - 420.0)
 	var last: Dictionary = before[-1] if not before.is_empty() else {}
 	var landing := phase_at(x, t) in [P.FINAL, P.LANDING_ROLL]
+	for e in r.about([x.id], "alert"): if e.what == "runway incursion" and absf(e.t - entered) < 1.5: entered = minf(entered, e.t)
 	code = "no_clearance"
 	var held: Array = before.filter(func(o): return "hold_short" in o.cmd or str(o.cmd.get("t", "")) in ["TAXI", "TAXI_GATE", "HOLD_POSITION"])
 	if landing:
@@ -361,9 +365,11 @@ func _misheard(o: Dictionary, x: Record.Track) -> void:
 	var fmt := func(v) -> String: return feet(float(v)) if k == "ft" else (Units.hdg3(float(v)) if k in ["hdg", "heading"] else str(v))
 	code = "misheard"
 	headline = "%s heard %s %s instead of %s, read it back wrong, and nobody noticed." % [x.callsign, what, fmt.call(o.cmd.get(k)), fmt.call(o.meant.get(k))]
-	for e in chain: e.root = false
+	for e in chain:
+		if e.root: e.sub = "That would have kept them apart."
+		e.root = false
 	step(o.t + 0.05, "pilots", "%s read back %s %s. The instruction was %s." % [x.callsign, what, fmt.call(o.cmd.get(k)), fmt.call(o.meant.get(k))], "%s did not correct it." % who(o.pos, o.by), [x.id], "crew", true)
-	give("crew", 0.5); give(side(o.by), 0.45)
+	give("crew", 0.62); give(side(o.by), 0.3)
 	way_out("Say the %s again when the readback is wrong. You have about ten seconds before the crew acts on it." % what, o.t)
 	lesson = "Listen to every readback to its end, above all to the numbers."
 
@@ -376,7 +382,7 @@ func _too_long(pair: String, ra: String, rb: String, in_b: float, cur_b: Diction
 	while when > in_b and inbound(a, when, pair) < 45.0: when -= 1.0
 	if when <= in_b: when = in_b + 1.0
 	if rb == "lined up":
-		var takeoff := not cur_b.is_empty() and cur_b.cmd.t == "TAKEOFF"
+		var takeoff: bool = not cur_b.is_empty() and cur_b.cmd.t == "TAKEOFF"
 		headline = "%s stood on the runway for %s and nobody moved it or sent %s around." % [b.callsign, secs(stay), a.callsign] if not takeoff else "%s was slow to start its takeoff and nobody sent %s around." % [b.callsign, a.callsign]
 	elif rb == "leaving": headline = "%s was still leaving the runway when %s came, and nobody sent %s around." % [b.callsign, a.callsign, a.callsign]
 	elif rb == "takeoff": headline = "%s and %s used the runway too close behind each other." % [b.callsign, a.callsign]
@@ -495,7 +501,7 @@ func _air() -> void:
 				"GO_AROUND", "TAKEOFF": headline = "%s sent %s up into the path of %s." % [who(o.pos, o.by), x.callsign, y.callsign]
 				_: headline = "%s turned %s towards %s at the same height, %s." % [who(o.pos, o.by), x.callsign, y.callsign, height]
 			give(side(o.by), 0.9); give("chance", 0.05)
-			way_out("Give %s another %s, or 1,000 feet of height between the two first." % [x.callsign, "heading" if o.cmd.t != "ALTITUDE" else "height"], o.t)
+			way_out("Keep %s 1,000 feet above or below %s until they have passed." % [x.callsign, y.callsign] if o.cmd.t == "ALTITUDE" else "Give %s another heading, or 1,000 feet of height between the two first." % x.callsign, o.t)
 	else:
 		code = "nobody_separated"
 		var from: float = alarm.t if not alarm.is_empty() else maxf(t - 90.0, maxf(a.first_t(), b.first_t()))
@@ -537,6 +543,9 @@ func _wake_lead(x: Record.Track) -> Dictionary:
 					var age: float = s[0] - u
 					if age < NEED[l.wake + x.wake][1] + 25.0 and (best.is_empty() or age < best.age): best = {"lead": l, "age": age, "d": l.pos(minf(s[0], l.last_t())).distance_to(s[1])}
 				u += 2.0
+		# a lighter jet lifts off sooner and climbs through the heavy one's path a little later: the same runway inside the interval is enough
+		var off_x := _airborne_at(x); var off_l := _airborne_at(l)
+		if best.is_empty() and off_x < INF and off_l < off_x and off_x - off_l < NEED[l.wake + x.wake][1] - 5.0 and t - off_x < 100.0 and absf(l.pos(off_l).z - x.pos(off_x).z) < 100.0: best = {"lead": l, "age": off_x - off_l, "d": l.pos(minf(t, l.last_t())).distance_to(x.pos(t))}
 	return best
 
 func _wake() -> void:
@@ -564,7 +573,7 @@ func _wake() -> void:
 			give(side(root.by), 0.85); give("chance", 0.15)
 			return
 	# on the approach: who let the gap shrink?
-	var d := Units.dist_h(a.pos(t), l.pos(minf(t, l.last_t()))) if l.last_t() > t - 1.0 else f.get("age", 60.0) * a.val(t, Record.GS) * 0.5144
+	var d: float = Units.dist_h(a.pos(t), l.pos(minf(t, l.last_t()))) if l.last_t() > t - 1.0 else f.get("age", 60.0) * a.val(t, Record.GS) * 0.5144
 	var u := t; var first := t
 	while u > maxf(a.first_t(), l.first_t()):
 		if Units.dist_h(a.pos(u), l.pos(u)) < need[0] * NM * 0.97: first = u
@@ -655,17 +664,18 @@ func _alarms() -> void:
 		var done := _first_answer(ids, e.t); var wait: float = (done.t if not done.is_empty() else t) - e.t
 		alerts.append({"t": e.t, "clock": clock(e.t), "text": e.text, "level": e.steps[0][1], "what": e.what, "unanswered": wait, "answered": not done.is_empty()})
 	if best.is_empty(): return
-	var done := _first_answer(ids, best.t); var lead := t - float(best.t); var wait := lead if done.is_empty() else float(done.t) - best.t
+	var done := _first_answer(ids, best.t); var lead := t - float(best.t); var wait: float = lead if done.is_empty() else float(done.t) - float(best.t)
 	var pos := holder(a, best.t); var by := "you" if mine(pos) or b != null and mine(holder(b, best.t)) or category == "runway" and mine(&"TWR") else "colleague"
 	var name_: String = {"runway incursion": "The runway alarm", "conflict": "The conflict warning", "separation loss": "The separation alarm", "wake": "The wake warning", "low altitude": "The low altitude warning", "localizer": "The approach warning"}.get(best.what, "An alarm")
 	if lead < 1.5: return
-	var text := "%s came %s before%s." % [name_, secs(lead), " the collision" if crash and b != null else (" the accident" if crash else " they met")]
+	var text := "%s came %s before%s." % [name_, secs(lead), " the collision" if crash and b != null and category != "wake" else (" the accident" if crash else " they met")]
 	var sub := "Nobody answered it." if done.is_empty() else ("%s answered after %s." % [who(done.pos, done.by), secs(wait)] if wait > 2.5 else "%s answered at once." % who(done.pos, done.by))
-	var ignored := done.is_empty() and lead > 8.0 or wait > 15.0
+	var ignored: bool = done.is_empty() and lead > 8.0 or wait > 15.0
+	for e in r.about(ids, "phase"): if e.now == P.GO_AROUND and e.why != "" and absf(e.t - best.t) < 6.0 and done.is_empty(): ignored = false; sub = "The crew acted before anybody could speak."
 	if done.is_empty() and lead <= 8.0: sub = "There was no time left to act on it."
 	step(best.t, "alert", text, sub, best.ids, by if ignored else "")
 	if ignored:
-		var k := side(by); var weight := clampf(lead / 60.0, 0.12, 0.35) if done.is_empty() else 0.12
+		var k := side(by); var weight := clampf(lead / 60.0, 0.12, 0.35 if code != "misheard" else 0.18) if done.is_empty() else 0.12
 		give(k, weight)
 		if code == "no_clearance": lesson = "The runway alarm sounded %s before. Send the landing around first and ask questions later." % secs(lead)
 
@@ -759,7 +769,7 @@ func _pack() -> Dictionary:
 	elif you >= 0.3: verdict = "Several things went wrong. Part of it was yours."
 	elif you >= 0.1: verdict = "This was mostly not your mistake, but you could have softened it."
 	else: verdict = {"colleague": "The mistake was made by a colleague in the tower, not by you.", "crew": "The crew made the mistake, not you.", "equipment": "Failed equipment caused it, not you.", "chance": "Nobody in the tower caused this."}.get(top, "Nobody in the tower caused this.")
-	if not crash: verdict = verdict.replace("mistake, and it was yours", "mistake, and it was yours. Everybody landed safely")
+	if not crash: verdict = verdict.trim_suffix(".") + ". Nobody was hurt."
 	var acs := []
 	for x in [a, b]: if x != null: acs.append({"id": x.id, "callsign": x.callsign, "type": x.type, "name": type_name(x), "wake": x.wake, "arrival": x.is_arrival, "role": role(x, t - 0.1, place) if category == "runway" else ""})
 	return {"code": code, "category": category, "kind": "crash" if crash else "near", "title": title, "headline": headline, "place": ("runway " + place) if category == "runway" else place, "t": t, "clock": clock(t), "aircraft": acs, "chain": chain, "saw": saw, "prevent": prevent,

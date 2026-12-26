@@ -80,7 +80,7 @@ func _on_settings() -> void:
 	WorldGraphics.apply(get_viewport(), env, sun, moon); WorldGraphics.apply_window()
 	sky_mat.shader = load("res://world/sky_half.gdshader" if q >= 1 else "res://world/sky_quarter.gdshader")
 	sky_mat.set_shader_parameter("cloud_map", load("res://assets/world/cloudmap.png")); sky_mat.set_shader_parameter("cloud_vol", load("res://assets/world/cloud3d.png")); sky_mat.set_shader_parameter("moon_tex", load("res://assets/world/moon.png"))
-	sky_mat.set_shader_parameter("steps", [18, 20, 30, 48][q])
+	sky_mat.set_shader_parameter("steps", [18, 26, 36, 52][q])
 	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL; _sky.radiance_size = Sky.RADIANCE_SIZE_128 if q < 3 else Sky.RADIANCE_SIZE_256
 	if fx: fx.set_quality(q)
 	_acc = 99.0
@@ -187,7 +187,7 @@ func _relight() -> void:
 	# a drop-shadow map of the cloud field for everything on the ground
 	var cy := maxf(cdir.y, 0.10); var slant: Vector2 = Vector2(cdir.x, cdir.z) / cy * (s.base + 150.0); var k := 0.80 * (1.0 - smoothstep(0.55, 0.85, s.cover)) * smoothstep(0.04, 0.10, s.cover) * smoothstep(0.02, 0.12, cdir.y)
 	var sh: Vector2 = _cloud_off + slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0)) if hour > 12.0 or hour < 4.8 else 0.55
-	state.deck = deck; state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h
+	state.deck = deck; state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h; state.fill = bounce * 1.6 + sky_h * 0.16 * (1.0 - night)
 	_place_decals()
 	relit.emit()
 

@@ -39,7 +39,7 @@ const C := {
 		"warning": "A government aircraft will land on %s.", "expect": "It must not wait, in the air or on the ground.",
 		"prepare": [{"id": "stand", "name": "Keep a stand free and book an escort", "cost": 80, "text": "The aircraft taxis straight to its stand behind the escort car."}],
 		"good": "The visitors left with a good impression.", "bad": "The visitors had to wait, and the newspapers wrote about it."},
-	"strike": {"name": "Strike", "weight": 1.3, "stage": 3, "lead": 2, "weather": "", "months": [],
+	"strike": {"name": "Strike", "weight": 6.0, "stage": 3, "lead": 2, "weather": "", "months": [],
 		"warning": "Your controllers plan to strike on %s. They want better pay.", "expect": "Without an agreement nobody but you works that day.",
 		"prepare": [{"id": "raise", "name": "Agree to a 5% raise", "cost": 0, "text": "Wages rise by 5% for good. Nobody strikes."},
 			{"id": "temps", "name": "Hire controllers from an agency for the day", "cost": 260, "text": "Every desk is staffed, by people who do not know the airfield."}],

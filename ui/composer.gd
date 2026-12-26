@@ -110,10 +110,13 @@ func waiting(p := &"") -> Array:
 
 func select_next() -> void:
 	var w := []
-	for p in Airport.POSITIONS: if Game.is_player(p): w.append_array(due(p).filter(func(x): return x.ac != ac and x.calling))
+	for p in Airport.POSITIONS: if Game.is_player(p): w.append_array(due(p).filter(func(x): return x.calling))
 	if w.is_empty(): return
 	w.sort_custom(func(a, b): return a.rank > b.rank)
-	Game.set_active_position(w[0].ac.controller); Game.select(w[0].ac)
+	var i := -1
+	for k in w.size(): if w[k].ac == ac: i = k
+	var n: Aircraft = w[(i + 1) % w.size()].ac      # again and again: down the list
+	Game.set_active_position(n.controller); Game.select(n)
 
 func reply() -> Dictionary: return _replies.get(ac.id, {}) if ac else {}
 func busy() -> bool: return not _speaking.get(pos, {}).is_empty() or (pos != &"" and Radio.has_method("busy") and Radio.busy(pos))

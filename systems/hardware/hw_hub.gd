@@ -40,8 +40,11 @@ func _process(dt: float) -> void:
 		_aim = a
 		if a: a.look.hot(true)
 	if _items.is_empty(): return
+	if Engine.get_process_frames() % 30 == 0: HwKit.join_tower()
 	var from := int(_at); _at += minf(_items.size() * HZ * dt, _items.size())
-	for i in range(from, int(_at)): var n: Node = _items[i % _items.size()]; n.poll()
+	for i in range(from, int(_at)):
+		if _items.is_empty(): return
+		var n: Node = _items[i % _items.size()]; n.poll()
 	if _at >= _items.size(): _at = fmod(_at, _items.size())
 
 func _input(e: InputEvent) -> void:

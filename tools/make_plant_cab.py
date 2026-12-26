@@ -39,7 +39,7 @@ def light_desk(sc, b):
     b.ctl("stopbars", "toggle", (-.255, -.050, z), "Stop bars", {"what": "Red stop bars at the runway", "color": "red", "seed": 105}, 'room.light("stopbars")', 'room.set_light("stopbars", v)')
     b.ctl("rabbit", "toggle", (-.200, -.050, z), "Flashers", {"what": "Running flashes on the approach lights", "seed": 106}, 'room.light("rabbit")', 'room.set_light("rabbit", v)')
     b.ctl("beacon", "toggle", (-.145, -.050, z), "Beacon", {"what": "Airport beacon", "seed": 107}, 'room.light("beacon")', 'room.set_light("beacon", v)')
-    b.ctl("taxi", "rotary", (-.060, -.055, z), "Taxiways", {"positions": ["0", "1", "2", "3"], "values": [0, 1, 2, 3], "what": "Taxiway lights, step", "seed": 108}, 'room.light("twy")', 'room.set_light("twy", v)')
+    b.ctl("taxi", "rotary", (-.060, -.055, z), "Taxiways", {"positions": ["0", "1", "2", "3", "4", "5"], "values": [0, 1, 2, 3, 4, 5], "what": "Taxiway lights, step", "seed": 108}, 'room.light("twy")', 'room.set_light("twy", v)')
     b.ctl("lights_auto", "button", (.040, -.050, z), "Automatic", {"what": "Automatic lights", "color": "green", "action": "let the computer set all steps", "seed": 109}, "", 'room.set_light("auto", true)', lit='room.light("auto")')
     # guarded, inside its own hazard border
     sc.print_(.180, .118, lambda p: (p.fill((226, 176, 30)), [p.poly([(x, 0), (x + .010, 0), (x + .010 - p.h, p.h), (x - p.h, p.h)], (24, 24, 26)) for x in [i * .020 for i in range(16)]], p.rect(.008, .008, p.w - .008, p.h - .008, DARK), p.text(.076, .030, "ALL LIGHTS", .0110, (240, 190, 60), "b", "lm"), p.text(.076, .046, "FULL", .0160, (240, 190, 60), "b", "lm"), p.text(.076, .070, "For a pilot in", .0084, CREAM, "r", "lm"), p.text(.076, .081, "trouble who can", .0084, CREAM, "r", "lm"), p.text(.076, .092, "not see the runway", .0084, CREAM, "r", "lm")), T(.202, -.052, z + .0004), "engrave", 5000)
@@ -65,15 +65,15 @@ def alarm_panel(sc, b):
             x, y = -.183 + (i % 4) * .122, .088 - (i // 4) * .070; frame(sc, .110, .058, .005, .010, "metal_dark", T(x, y, Z), .003, .005, .0012, back=False, tess=0)
             b.lamp("alarm_" + id, "tile", (x, y, Z), " ".join(lines).strip(), {"lines": lines if lines[1] else [lines[0]], "w": .108, "h": .056, "color": col}, 'room.window("%s")' % id, tell='room.window_words("%s")' % id, size=(.108, .056))
         b.ctl("acknowledge", "button", (-.183, -.122, Z), "Acknowledge", {"what": "Acknowledge", "color": "amber", "action": "silence the horn and stop the blinking", "seed": 121}, "", "room.acknowledge()", lit="room.unacknowledged()")
-        b.ctl("lamp_test", "button", (-.120, -.122, Z), "Lamp test", {"what": "Lamp test", "color": "white", "action": "light every lamp for three seconds", "seed": 122}, "", "press_lamp_test()", lit="lamp_test > 0.0")
-        sc.print_(.30, .050, lambda p: (p.fill(DARK), [p.text(.004, .010 + i * .0148, t, .0088, CREAM, "r", "lm") for i, t in enumerate(("Blinking: new, nobody has seen it yet.", "Steady: seen, but still there.", "Dark: all is well."))]), T(.065, -.122, Z + .0004), "engrave", 4400)
+        b.ctl("lamp_test", "button", (-.110, -.122, Z), "Lamp test", {"what": "Lamp test", "color": "white", "action": "light every lamp for three seconds", "seed": 122}, "", "press_lamp_test()", lit="lamp_test > 0.0")
+        sc.print_(.30, .050, lambda p: (p.fill(DARK), [p.text(.004, .010 + i * .0148, t, .0088, CREAM, "r", "lm") for i, t in enumerate(("Blinking: new, nobody has seen it yet.", "Steady: seen, but still there.", "Dark: all is well."))]), T(.078, -.122, Z + .0004), "engrave", 4400)
 
 
 def power_panel(sc, b):
     W, H = .42, .45; z = insert(sc, W, H); sc.plate("POWER", T(0, H / 2 - .022, z), .0100, "black"); legend(sc, 0, .172, z, "generator and batteries, downstairs", .0076, (170, 170, 164), None, "r")
-    b.ctl("gen_start", "toggle_guard", (-.145, .092, z), "Start", {"what": "Generator start", "color": "red", "positions": ["Auto", "Run"], "seed": 131}, 'gen_mode == "RUN"', "room.cab_generator(v)")
-    b.lamp("cab_gen_running", "pilot", (-.080, .092, z), "Running", {"color": "green"}, "room.gen_word()"); b.lamp("cab_gen_failed", "pilot", (-.030, .092, z), "Failed", {"color": "red"}, '"red blink" if gen == 5 else "off"', tell='"The generator did not start. Go downstairs, turn its key to OFF, press Reset, then turn it to RUN" if gen == 5 else "The generator has not failed"')
-    b.lamp("cab_mains", "pilot", (.020, .092, z), "Mains", {"color": "white"}, "mains_volts > 340.0"); b.lamp("cab_volts", "gauge", (.125, .085, z), "Volts", {"min": 0, "max": 500, "unit": "V", "marks": 6, "zones": [[380, 420, "green"]], "size": .110}, "gen_volts if on_gen else mains_volts", tell='"The tower gets " + room.text("supply_volts")')
+    b.ctl("gen_start", "toggle_guard", (-.150, .092, z), "Start", {"what": "Generator start", "color": "red", "positions": ["Auto", "Run"], "seed": 131}, 'gen_mode == "RUN"', "room.cab_generator(v)")
+    b.lamp("cab_gen_running", "pilot", (-.0885, .092, z), "Running", {"color": "green"}, "room.gen_word()"); b.lamp("cab_gen_failed", "pilot", (-.0285, .092, z), "Failed", {"color": "red"}, '"red blink" if gen == 5 else "off"', tell='"The generator did not start. Go downstairs, turn its key to OFF, press Reset, then turn it to RUN" if gen == 5 else "The generator has not failed"')
+    b.lamp("cab_mains", "pilot", (.0315, .092, z), "Mains", {"color": "white"}, "mains_volts > 340.0"); b.lamp("cab_volts", "gauge", (.128, .085, z), "Volts", {"min": 0, "max": 500, "unit": "V", "marks": 6, "zones": [[380, 420, "green"]], "size": .110}, "gen_volts if on_gen else mains_volts", tell='"The tower gets " + room.text("supply_volts")')
     line(sc, -W / 2 + .03, W / 2 - .03, .020, z)
     b.ctl("emergency_lights", "rotary", (-.130, -.050, z), "Emergency lights", {"positions": ["Off", "Auto", "On"], "values": ["OFF", "AUTO", "ON"], "what": "Emergency lights on the stairs", "seed": 132}, "knobs.emergency_lights", 'set_knob("emergency_lights", v)')
     b.lamp("cab_battery", "pilot", (-.048, -.045, z), "Battery", {"color": "amber"}, '"amber blink" if on_battery() else "off"', tell='room.battery_words()'); sc.rbox((.150, .060, .003), .004, "slot", T(.090, -.040, z + .0008), .001, tess=0)
@@ -126,12 +126,12 @@ def crash_box(sc, b):
 
 def radio_box(sc, b, pos, name, z=.015):
     """Beside every voice panel: main or standby, volume, headset or speaker, and a lamp while you transmit."""
-    W, H = .335, .116; z = insert(sc, W, H, z); p_ = pos.lower(); P = '&"%s"' % pos
-    b.ctl("radio_" + p_, "toggle_guard", (-.126, -.001, z), "Standby", {"what": name + " radio", "positions": ["Main", "Standby"], "values": ["MAIN", "STANDBY"], "color": "amber", "seed": 170 + ord(p_[0])}, 'radio_sel[%s]' % P, 'set_radio(%s, v)' % P)
-    b.lamp("radio_ok_" + p_, "pilot", (-.070, 0, z), "Radio", {"color": "green"}, 'room.radio_lamp(%s)' % P, tell='room.radio_words(%s)' % P)
-    b.ctl("volume_" + p_, "knob", (-.004, -.001, z), "Volume", {"what": name + " volume", "min": 0, "max": 10, "step": 1, "marks": 6, "seed": 171 + ord(p_[0])}, 'room.state.volume_%s' % p_, 'room.put("volume_%s", v)' % p_)
-    b.ctl("speaker_" + p_, "rocker", (.064, 0, z), "Speaker", {"what": name + " speaker", "positions": ["Headset", "Speaker"], "values": [False, True], "color": "green", "seed": 172 + ord(p_[0])}, 'room.state.speaker_%s' % p_, 'room.put("speaker_%s", v)' % p_)
-    b.lamp("on_air_" + p_, "pilot", (.118, 0, z), "On air", {"color": "red"}, 'room.on_air(%s)' % P, tell='"You are transmitting: pilots hear you" if room.on_air(%s) else "Lights while you talk to pilots"' % P)
+    W, H = .390, .134; z = insert(sc, W, H, z); p_ = pos.lower(); P = '&"%s"' % pos
+    b.ctl("radio_" + p_, "toggle_guard", (-.143, -.001, z), "Standby", {"what": name + " radio", "positions": ["Main", "Standby"], "values": ["MAIN", "STANDBY"], "color": "amber", "seed": 170 + ord(p_[0])}, 'radio_sel[%s]' % P, 'set_radio(%s, v)' % P)
+    b.lamp("radio_ok_" + p_, "pilot", (-.079, 0, z), "Radio", {"color": "green"}, 'room.radio_lamp(%s)' % P, tell='room.radio_words(%s)' % P)
+    b.ctl("volume_" + p_, "knob", (-.001, -.001, z), "Volume", {"what": name + " volume", "min": 0, "max": 10, "step": 1, "marks": 6, "seed": 171 + ord(p_[0])}, 'room.state.volume_%s' % p_, 'room.put("volume_%s", v)' % p_)
+    b.ctl("speaker_" + p_, "rocker", (.076, 0, z), "Speaker", {"what": name + " speaker", "positions": ["Headset", "Speaker"], "values": [False, True], "color": "green", "seed": 172 + ord(p_[0])}, 'room.state.speaker_%s' % p_, 'room.put("speaker_%s", v)' % p_)
+    b.lamp("on_air_" + p_, "pilot", (.141, 0, z), "On air", {"color": "red"}, 'room.on_air(%s)' % P, tell='room.on_air_words(%s)' % P)
 
 
 def fire_point(sc, b, id, where):
