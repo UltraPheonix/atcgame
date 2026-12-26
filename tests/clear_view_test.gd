@@ -16,6 +16,8 @@ func run() -> Array:
 	for i in 20: await tree.process_frame
 	var t: Node3D = Game.tower; var all := tree.root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null and m.is_visible_in_tree())
 	print("%d screens, %d meshes" % [t.panels.size(), all.size()])
+	if OS.get_cmdline_user_args().has("--why"):
+		var q: PanelScreen = t.panels.asde_twr; for m: MeshInstance3D in all: if (m.global_transform * m.mesh.get_aabb()).intersects(AABB(q.global_position, Vector3.ZERO).grow(0.3)): var k := m.mesh.generate_triangle_mesh(); print("  near %s/%s surfaces %d faces %d solid %s" % [m.get_parent().name, m.name, m.mesh.get_surface_count(), k.get_faces().size() / 3 if k else -1, _solid(m)])
 	for id in t.panels:
 		var p: PanelScreen = t.panels[id]; var g := p.global_transform; var near := []; var mid := g.origin
 		for m: MeshInstance3D in all:
