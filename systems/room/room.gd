@@ -178,8 +178,11 @@ func _thing(id: String, d: Dictionary) -> void:
 
 ## Solid things one cannot walk through. Doors bring their own.
 func _colliders() -> void:
-	var s := StaticBody3D.new(); s.name = "Solid"; s.collision_layer = 1; s.collision_mask = 0; add_child(s)
-	for q in SystemPlaces.BOXES: var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(q[0][0], q[0][1], q[0][2]); cs.shape = bx; cs.transform = SystemPlaces.xf(q[1]); s.add_child(cs)
+	var inside := []
+	for t in [SystemPlaces.CONTROLS, SystemPlaces.LAMPS, SystemPlaces.THINGS]: for id in t: inside.append(SystemPlaces.xf(t[id].at).origin)
+	var boxes := []
+	for q in SystemPlaces.BOXES: boxes.append([Vector3(q[0][0], q[0][1], q[0][2]), SystemPlaces.xf(q[1])])
+	Cabinets.build(self, boxes, inside)
 
 ## All lettering of a panel becomes one mesh, and the switches downstairs get the light of their own room.
 func _merge() -> void:

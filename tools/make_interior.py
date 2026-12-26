@@ -485,7 +485,7 @@ def operations(sc):
             for i, n in enumerate(("rack_c", "desk_ramp", "desk_ops", "big_screens", "deck_lights")): spot("b2_" + n, T(x0 + .10, y1 - .25 - i * .085, f))
             for n, x, y in (("b2_gen2", x1 - .20, y1 - .30), ("b2_gen2_reset", x1 - .20, y1 - .47), ("b2_ups2", x1 - .20, y1 - .60), ("b2_solar", x0 + .20, y0 + .25), ("b2_load", cx, y0 + .25), ("b2_bat", x1 - .20, y0 + .25), ("b2_lamp_gen2", x1 - .38, y1 - .30), ("b2_lamp_shed", x1 - .38, y1 - .47), ("b2_lamp_sun", x1 - .38, y1 - .60)): spot(n, T(x, y, f))
             for i in range(4): sc.tube([(x0 + .12 + i * .07, y1, -6.90), (x0 + .12 + i * .07, 2.60, -6.90)], .011, "alu", seg=10, tess=.3)
-            sc.boxa((x0 - .10, 2.58, -6.965), (x1 + .10, 2.66, -6.84), "alu", .004); collide((x0, 0, -6.97), (x1, y1, -6.80))
+            sc.boxa((x0 - .10, 2.58, -6.965), (x1 + .10, 2.66, -6.84), "alu", .004); collide((x0, 0, -6.97), (x1, y1, -6.847))
 
 
 def solar(sc):

@@ -47,11 +47,11 @@ var _phone_out := false
 # ================================================================== building
 func _ready() -> void:
 	name = "AirfieldDesk"; it = self; position = Airport.TOWER_POS + Vector3(0, Airport.CAB_FLOOR_Y, 0) + PLACE.at; rotation_degrees.y = PLACE.turn
-	_make_mats(); add_child(piece("desk")); _solid()
+	_make_mats(); add_child(piece("desk"))
 	var p := on_slope("phone"); phone = DeskPhone.new(); phone.transform = p; add_child(phone); phone.setup(ON_PHONE, piece("handset"))
 	_screen("airport", on_slope("screen") * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.020)))
 	_screen("airport_line", p * Transform3D(Basis.IDENTITY, Vector3(ON_PHONE.line_screen.x, ON_PHONE.line_screen.y, PLATE + 0.008)))
-	_panel(); _join.call_deferred()
+	_panel(); _solid(); _join.call_deferred()
 
 func _exit_tree() -> void:
 	if it == self: it = null
@@ -88,9 +88,12 @@ func _join() -> void:
 	for k in phone.keys: phone.keys[k].letters.set_meta("moves", true)
 	HwKit.merge_prints(self)                                             # all lettering that stands still in one go
 
+## The box of the desk; called last, because it must know where every switch is.
 func _solid() -> void:
-	var s := StaticBody3D.new(); s.collision_layer = 1; s.collision_mask = 0; add_child(s); var d := LEDGE + 0.60 * cos(deg_to_rad(SLOPE)) + 0.06
-	for b in [[Vector3(LONG, TOP, d), Vector3(0, TOP * 0.5, -d * 0.5)], [Vector3(LONG, 0.22, d - 0.32), Vector3(0, TOP + 0.10, -0.16 - d * 0.5)]]: var c := CollisionShape3D.new(); var q := BoxShape3D.new(); q.size = b[0]; c.shape = q; c.position = b[1]; s.add_child(c)
+	var d := LEDGE + 0.60 * cos(deg_to_rad(SLOPE)) + 0.06; var inside := []
+	for n in find_children("*", "Interactable", true, false): inside.append(global_transform.affine_inverse() * (n as Node3D).global_position)
+	var top := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, TOP + 0.10, -0.16 - d * 0.5))                # local z = up: this box ends just below the switches
+	Cabinets.build(self, [[Vector3(LONG, TOP, d), Transform3D(Basis.IDENTITY, Vector3(0, TOP * 0.5, -d * 0.5))], [Vector3(LONG, d - 0.32, 0.22), top]], inside)
 
 func _screen(id: String, at: Transform3D) -> void:
 	if not PanelRegistry.P.has(id): return

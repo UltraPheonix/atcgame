@@ -71,6 +71,12 @@ var _mug_t := -1.0
 var _phone_t := -1.0
 var _zone := &""
 var _mouse_seen := Vector2(-1, -1)
+var lens := 1.0                      ## how much a screen is magnified while leaning in, 1 .. LENS
+var _lens_to := 1.0
+var _turn_way := 0                   ## a key turns this dial: -1 left, 1 right
+var _turn_t := 0.0
+var _turning: Hw = null
+var _told_zoom := false
 
 func _ready() -> void:
 	name = "Player"; Controls.install()
@@ -196,9 +202,12 @@ func _key(e: InputEventKey) -> void:
 		if e.is_action("walk_back") or e.is_action("use"): unfocus()
 		elif e.is_action("walk_left"): _neighbour(-1)
 		elif e.is_action("walk_right"): _neighbour(1)
+		elif e.is_action("zoom_in"): magnify(1.35)
+		elif e.is_action("zoom_out"): magnify(1.0 / 1.35)
 		else: _goto_key(e)
 		return
 	if gun_on and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_6: gun_signal = e.physical_keycode - KEY_1; Audio.play_ui("click"); return
+	if e.is_action("turn_left") and not binoculars_on and _dial() != null: _turn(-1); return
 	if e.is_action("use"): _use()
 	elif e.is_action("binoculars"): set_binoculars(not binoculars_on)
 	elif e.is_action("bino_readout") and binoculars_on: bino_readout = not bino_readout
@@ -211,9 +220,26 @@ func _goto_key(e: InputEventKey) -> void:
 
 func _use() -> void:
 	if seated and not _gliding: stand_up(); return     # in the chair this key only means "get up"; screens and things take a click
+	if _dial() != null: _turn(1); return
 	if _thing: _thing.use(self); return
 	if _panel: focus_panel(_panel.id); return
 	if gun_on: put_light_gun()
+
+## The dial or knob in front of the player, if there is one.
+func _dial() -> Hw:
+	return _thing if _thing is Hw and _thing.dial() else null
+
+## Q turns left, E turns right, one step at a time; a knob runs on while the key is down.
+func _turn(way: int) -> void:
+	_turning = _dial(); _turn_way = way; _turn_t = 0.0
+	if _turning.turn(way): _turning.used.emit(self)
+
+func _keep_turning(d: float) -> void:
+	if _turn_way == 0: return
+	if _turning != _dial() or not is_instance_valid(_turning) or not Input.is_action_pressed("use" if _turn_way > 0 else "turn_left"): _turn_way = 0; _turning = null; return
+	var before := _turn_t; _turn_t += d
+	if _turning.kind != "knob": return
+	for i in maxi(0, floori((_turn_t - HwHub.WAIT) * HwHub.RUN)) - maxi(0, floori((before - HwHub.WAIT) * HwHub.RUN)): _turning.turn(_turn_way)
 
 func _click(double: bool) -> void:
 	if gun_on: shining = true; return
@@ -238,6 +264,8 @@ func focus_panel(id: String) -> void:
 	if (p.global_position.y > Airport.CAB_WORLD_Y) != (global_position.y > Airport.CAB_WORLD_Y - 1.0): # on the other floor: go there first
 		var home: StringName = p.content.get_meta("position", &"APP") if p.global_position.y < Airport.CAB_WORLD_Y else &"TWR"
 		_place(_tower.seat_transform(home)); _cam_t = 1.0
+	lens = 1.0; _lens_to = 1.0
+	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit("Too small to read? Pinch, or press + and -, to zoom in on any screen", "info")
 	focused_panel_id = id; p.focused = true; prompt_text = ""; aim_aircraft = null; Game.hovered = null
 	_cam_start(0.45); _mouse(); _set_active(_position_of(id)); _mouse_seen = Vector2(-1, -1)
 	Bus.player_focus_changed.emit(id)
@@ -245,7 +273,7 @@ func focus_panel(id: String) -> void:
 func unfocus() -> void:
 	if focused_panel_id == "": return
 	var p: PanelScreen = _tower.panels[focused_panel_id]
-	_release_panel(); p.focused = false; p.set_hover(false); focused_panel_id = ""
+	_release_panel(); p.focused = false; p.set_hover(false); focused_panel_id = ""; lens = 1.0; _lens_to = 1.0
 	_cam_start(0.38); _mouse(); Bus.player_focus_changed.emit("")
 
 func _neighbour(d: int) -> void:
@@ -269,6 +297,7 @@ func _panel_point(p: PanelScreen, at: Vector2) -> Vector2:
 func _focus_move(at: Vector2) -> void:
 	_mouse_seen = at
 	if _cam_t < 0.9: return
+	if lens > 1.001: _camera(0.0)          # the view follows the pointer: first look, then point
 	var p: PanelScreen = _tower.panels[focused_panel_id]; var px := _panel_point(p, at)
 	if px == Vector2.INF and _pressed_panel != p: p.set_hover(false); return
 	if px == Vector2.INF: return
@@ -289,9 +318,35 @@ func _focus_button(e: InputEventMouseButton) -> void:
 	_panel_px = px
 	match e.button_index:
 		MOUSE_BUTTON_LEFT: _pressed_panel = p; p.pointer_button(px, MOUSE_BUTTON_LEFT, true, e.double_click)
-		MOUSE_BUTTON_WHEEL_UP: p.pointer_scroll(px, true)
-		MOUSE_BUTTON_WHEEL_DOWN: p.pointer_scroll(px, false)
+		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+			if takes_wheel(p): p.pointer_scroll(px, e.button_index == MOUSE_BUTTON_WHEEL_UP)
+			else: magnify(1.16 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.16)
 		MOUSE_BUTTON_MIDDLE: p.pointer_button(px, MOUSE_BUTTON_MIDDLE, true); p.pointer_button(px, MOUSE_BUTTON_MIDDLE, false)
+
+const LENS := 3.5
+const MAPS := ["panels/radar.gd", "panels/surface.gd"]                                 ## these zoom by themselves
+const LISTS := ["panels/strips.gd", "panels/voice.gd", "systems/console_screen.gd"]     ## these scroll
+
+static func has_own_zoom(p: PanelScreen) -> bool:
+	return MAPS.any(func(m: String) -> bool: return String(PanelRegistry.P[p.id].script).ends_with(m))
+
+## Does the wheel already do something where the pointer is: a list, a map, a knob?
+static func takes_wheel(p: PanelScreen) -> bool:
+	if has_own_zoom(p) or LISTS.any(func(m: String) -> bool: return String(PanelRegistry.P[p.id].script).ends_with(m)): return true
+	var c: Node = p.viewport.gui_get_hovered_control()
+	while c is Control:
+		if c is ScrollContainer or c.has_method("turn_to") or c.has_method("scroll_by"): return true
+		c = c.get_parent()
+	return false
+
+## Brings a screen closer while leaning in. The point under the pointer stays where it is; moving the pointer looks round the screen.
+func magnify(k: float) -> void:
+	if focused_panel_id != "": _lens_to = clampf(_lens_to * k, 1.0, LENS)
+
+## Two fingers apart or together on the trackpad.
+func pinch(k: float) -> void:
+	if binoculars_on: zoom = clampf(zoom * k, 4.0, zoom_max)
+	elif focused_panel_id != "" and not has_own_zoom(_tower.panels[focused_panel_id]): magnify(k)
 
 func _set_hover(p: PanelScreen) -> void:
 	if _panel and _panel != p and is_instance_valid(_panel): _panel.set_hover(false)
@@ -313,7 +368,7 @@ func sit(chair: TowerChair) -> void:
 	var t: Transform3D
 	if at_desk: t = _tower.seat_transform(chair.pos_id, true); _set_active(chair.pos_id)
 	else: t = Transform3D(chair.global_transform.basis.orthonormalized(), chair.global_position + Vector3(0, SIT_EYE, 0))
-	_travel(t, SIT_EYE)
+	_travel(t, clampf(t.origin.y - chair.global_position.y, 1.0, 1.6))      # every desk has its own eye height; the feet stay on the floor (22 cm below it nothing rolls)
 
 func stand_up() -> void:
 	if seated == null: return
@@ -400,7 +455,7 @@ func _walk(mv: Vector2, d: float) -> void:
 func _process(d: float) -> void:
 	if not _playing(): shining = false
 	_follow_composer(); _zone_sound(); _look_closer(d); _camera(d); _hands(d)
-	if _playing(): _aim()
+	if _playing(): _aim(); _keep_turning(d)
 	_overlay.update(d)
 
 func _follow_composer() -> void:
@@ -436,6 +491,10 @@ func _camera(d: float) -> void:
 	if focused_panel_id != "":
 		var r := get_viewport().get_visible_rect().size; fov = 46.0
 		t = _tower.panels[focused_panel_id].focus_transform(fov, r.x / maxf(r.y, 1.0), 0.93)
+		lens = lerpf(lens, _lens_to, 1.0 - exp(-d * 14.0)) if absf(lens - _lens_to) > 0.002 else _lens_to
+		if lens > 1.001:
+			var at := _mouse_seen if _mouse_seen.x >= 0.0 else r * 0.5; var h := 2.0 * tan(deg_to_rad(fov) * 0.5) * t.origin.distance_to(_tower.panels[focused_panel_id].global_position); var off := (at / r - Vector2(0.5, 0.5)).clamp(Vector2(-0.5, -0.5), Vector2(0.5, 0.5)) * Vector2(h * r.x / maxf(r.y, 1.0), h) * (1.0 - 1.0 / lens)
+			t.origin += t.basis.x * off.x - t.basis.y * off.y; fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) * 0.5) / lens))
 	if _bino_k > 0.001:
 		_noise_t += d; var amp := deg_to_rad(0.34) * lerpf(0.16, 1.0, _sway) * _bino_k * (0.7 if seated else 1.0)
 		t.basis = t.basis * Basis.from_euler(Vector3(_noise.get_noise_1d(_noise_t * 0.9), _noise.get_noise_1d(_noise_t * 0.8 + 90.0), _noise.get_noise_1d(_noise_t * 0.5 + 40.0) * 0.6) * amp)
@@ -488,6 +547,9 @@ func _prompt() -> String:
 	if focused_panel_id != "" or binoculars_on: return ""
 	var k := Controls.label("use")
 	if gun_on: return ""
+	if _dial() != null:
+		var s := _dial().sides(); var l: String = "" if s[0] == "" else "%s ‹ %s" % ["Click left" if seated else Controls.label("turn_left"), s[0]]; var r: String = "" if s[1] == "" else "%s › %s" % [s[1], "Click right" if seated else k]
+		return ("%s        %s        %s" % [l, _thing.prompt, r]).strip_edges()
 	if seated:
 		if _thing: return "Click   %s" % _thing.prompt
 		if _panel and Settings.get_v("game/hints"): return ("Click   %s" if _panel_far else "Double-click   Lean in: %s") % _panel.title

@@ -8,6 +8,8 @@ static var _me: HwHub
 static var _items: Array = []
 static var _held: Hw
 static var _aim: Hw
+static var _held_t := 0.0            ## s the button is down on a dial without moving: after a moment it turns on by itself
+static var _ran := false
 static var _known := {}
 static var _last := 0
 var _voices: Array[AudioStreamPlayer3D] = []
@@ -29,6 +31,9 @@ static func hold(h: Hw) -> bool:
 	_held = h; return true
 
 static func holds(h: Hw) -> bool: return _held == h
+const WAIT := 0.45                   ## s before a held dial starts to run, then RUN steps per second
+const RUN := 11.0
+static func aim() -> Hw: return _aim if is_instance_valid(_aim) else null
 static func aimed_at(h: Hw) -> bool: return _aim == h and is_instance_valid(h)
 
 ## The click of a switch, from where it is: "sys_<kind>_on" or "_off" of audio/sounds.gd when that catalogue has it, else our own from
@@ -64,6 +69,9 @@ func _process(dt: float) -> void:
 		if is_instance_valid(_aim): _aim.look.hot(false)
 		_aim = a
 		if a: a.look.hot(true)
+	if is_instance_valid(_held) and _held.kind == "knob" and _held.has_meta("click") and not _held.has_meta("drag"):
+		var before := _held_t; _held_t += dt
+		for i in maxi(0, floori((_held_t - WAIT) * RUN)) - maxi(0, floori((before - WAIT) * RUN)): var at: Vector2 = _held.get_meta("click"); _ran = true; _held.turn(1 if at == Vector2.INF or at.x >= 0.0 else -1)
 	if _items.is_empty(): return
 	if Engine.get_process_frames() % 30 == 0: HwKit.join_tower()
 	var from := int(_at); _at += minf(_items.size() * HZ * dt, _items.size())
@@ -79,7 +87,7 @@ func _input(e: InputEvent) -> void:
 		if not e.pressed and e.button_index == MOUSE_BUTTON_LEFT: _let_go()
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and is_instance_valid(_aim) and _aim.wants_scroll():
 			_aim.scroll(e.button_index == MOUSE_BUTTON_WHEEL_UP); get_viewport().set_input_as_handled()
-		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT and is_instance_valid(_aim) and _aim.wants_drag(): _held = _aim     # the click itself still arrives at the knob
+		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT and is_instance_valid(_aim) and _aim.wants_drag(): _held = _aim; _held_t = 0.0; _ran = false     # the click itself still arrives at the knob
 	elif e is InputEventKey and not e.pressed and e.is_action_released("use"): _let_go()
 
 func _notification(what: int) -> void:
@@ -87,4 +95,7 @@ func _notification(what: int) -> void:
 
 func _let_go() -> void:
 	var h := _held; _held = null
-	if is_instance_valid(h): h.release()
+	if is_instance_valid(h):
+		if _ran and h.has_meta("click"): h.remove_meta("click")          # it has turned already
+		h.release()
+	_ran = false

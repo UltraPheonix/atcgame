@@ -187,14 +187,40 @@ func use_at(at := Vector2.INF, player = null) -> void:
 		"mushroom", "call_point": _change(not value)
 		"knob":
 			if player != null and HwHub.holds(self): set_meta("click", at); return      # wait and see: a click or the start of turning it
-			_change(_snap(float(value) + (_step if at == Vector2.INF or at.x >= 0.0 else -_step)))
+			turn(1 if at == Vector2.INF or at.x >= 0.0 else -1)
 		"toggle_guard":
 			if not cover_open: _cover(true)
 			else: _change(values[_next(at)])
-		_: _change(values[_next(at)])
+		_:
+			if dial() and at != Vector2.INF: turn(1 if at.x >= 0.0 else -1); used.emit(player); return
+			_change(values[_next(at)])
 	used.emit(player)
 
-## Which position comes next: levers with a middle go the way you push them, the rest step on and start again after the last.
+## A dial with more than two positions, or a knob: it can be turned to the left and to the right.
+func dial() -> bool: return kind == "knob" or kind in ["rotary", "key"] and values.size() > 2
+
+## One step to the right (1) or to the left (-1), like the fingers do it. False at the end of the travel.
+func turn(way: int) -> bool:
+	if not enabled: return false
+	if blocked != "": _sound("off", -8.0); return false
+	_idle = 0.0; var v: Variant = _side(way)
+	if v == null: _sound("off", -9.0, 0.8); return false
+	_change(v); return true
+
+## What is one step to that side; null = the end.
+func _side(way: int) -> Variant:
+	if kind == "knob": var v := _snap(float(value) + _step * way); return null if same(v, value) else v
+	var i := index() + way; return values[i] if i >= 0 and i < values.size() else null
+
+## What stands to the left and to the right of the present position, "" at the end. For the hint on the screen.
+func sides() -> Array:
+	var r := []
+	for way in [-1, 1]:
+		var v: Variant = _side(way)
+		r.append("" if v == null else (text_of(index() + way) if kind != "knob" else "%.*f" % [int(opts.get("digits", 0 if _step >= 1.0 else 1)), float(v)]))
+	return r
+
+## Which position comes next: levers with a middle go the way you push them, the rest step on and start again after the last. (Dials: see turn.)
 func _next(at: Vector2) -> int:
 	var i := index(); var n := values.size()
 	if n > 2 and kind in ["toggle", "toggle_guard", "rocker", "lever"] and at != Vector2.INF:
@@ -320,14 +346,17 @@ func noun() -> String:
 	var n: String = label if label != "" else {"breaker": "Breaker", "breaker_big": "Main breaker", "toggle": "Switch", "toggle_guard": "Switch", "button": "Button", "button_latch": "Button", "mushroom": "Emergency stop", "rotary": "Selector", "key": "Key switch", "knob": "Knob", "rocker": "Switch", "call_point": "Fire alarm point", "lever": "Lever"}[kind]
 	return n + " breaker" if kind.begins_with("breaker") and not n.to_lower().contains("breaker") else n
 
+## A board's own sentence. On a dial "Turn to change" is left out: left and right are written beside it.
+func _said(t: String) -> String: return t.trim_suffix(". Turn to change").trim_suffix(". Scroll to turn it") if dial() else t
+
 func text_of(i: int) -> String: return String(positions[i])
 
 ## The present state and what a click does, in one plain sentence pair.
 func describe() -> String:
 	var n := noun(); var say: Variant = opts.get("say")
 	if blocked != "": return "%s: %s" % [n, blocked]
-	if say is Callable and say.is_valid(): return str(say.call(value))
-	if say is Dictionary and say.has(value): return str(say[value])
+	if say is Callable and say.is_valid(): return _said(str(say.call(value)))
+	if say is Dictionary and say.has(value): return _said(str(say[value]))
 	match kind:
 		"breaker", "breaker_big": return {"on": "%s is ON. Switch it off", "off": "%s is OFF. Switch it on", "tripped": "%s has TRIPPED. Push it to off first"}[value] % n
 		"button", "button_latch":
@@ -338,12 +367,13 @@ func describe() -> String:
 			return s + (", hold to %s" % opts.get("hold_action", "restart it") if _hold_s() > 0.0 else "")
 		"mushroom": return "%s is PUSHED IN. Twist it to release" % n if value else "%s. Push to %s" % [n, opts.get("action", "stop at once")]
 		"call_point": return "%s is SET OFF. Fit a new glass" % n if value else "%s. Break the glass to %s" % [n, opts.get("action", "sound the fire alarm")]
-		"knob": return "%s is at %s. Scroll to turn it" % [n, amount()]
+		"knob": return "%s is at %s" % [n, amount()]
 	var i := index(); var to := posmod(i + 1, values.size()); var plain: bool = positions.size() == 2 and String(positions[0]).to_lower() == "off" and String(positions[1]).to_lower() == "on"
 	var verb: String = {"rotary": "Turn", "key": "Turn the key", "lever": "Move it"}.get(kind, "Switch")
 	var s := "%s is %s. " % [n, text_of(i).to_upper()] if plain else "%s is at %s. " % [n, text_of(i)]
 	if kind == "toggle_guard" and not cover_open: return s + "Lift the cover first"
 	if plain: return s + ("Switch it off" if i == 1 else "Switch it on")
+	if dial(): return s.trim_suffix(". ")
 	return s + ("%s to %s" % [verb, text_of(to)] if kind != "rocker" or values.size() == 2 else "Press the end you want")
 
 ## The number a knob shows, with its unit.

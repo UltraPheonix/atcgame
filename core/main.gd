@@ -9,7 +9,7 @@ var mods := {}
 var args := {}
 
 func _ready() -> void:
-	Game.main = self
+	Game.main = self; add_child(Trackpad.new())
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--"):
 			var kv := a.substr(2).split("=", true, 1)
