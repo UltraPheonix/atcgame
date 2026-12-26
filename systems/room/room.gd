@@ -19,7 +19,8 @@ const STEPS := {"rwy": 5, "als": 5, "twy": 5}
 const LIFT_TOP := 11                   ## number of the floor of the radar room
 const DESKS := {"DEL": "Delivery", "GND": "Ground", "TWR": "Tower", "APP": "Approach"}
 const ALL_FINE := {"mains": "The mains is fine", "generator": "The generator is ready", "battery": "The batteries are resting", "fuel": "There is enough fuel for the generator", "heat": "The equipment room is cool", "breaker": "No breaker has tripped",
-	"server": "Every computer is running", "radio": "The main radio is fine", "runway_lights": "The runway lights have power", "network": "The network is fine", "fire": "No smoke, no fire", "door": "The door to the catwalk is shut"}
+	"server": "Every computer is running", "radio": "The main radio is fine", "runway_lights": "The runway lights have power", "network": "The network is fine", "fire": "No smoke, no fire", "door": "Every door is shut",
+	"shed": "Nothing had to be switched off to save power", "machines": "Pumps and chillers are running", "screens": "Wall screens and cameras are fine", "radar": "The radar aerial and the wind masts are fine"}
 const WORDS := {"fire": "Fire alarm. Look for smoke, leave the lift alone, and pull the glass of the call point back out when it is over.", "door": "The door to the catwalk is open.", "recorder": "Nothing is being recorded. Look at the recorder in Rack B downstairs."}
 
 var b: Building
@@ -382,7 +383,9 @@ func smoke(id: String, on: Variant = null) -> Variant:
 	if on == true: smelling[id] = true
 	elif on == false: smelling.erase(id)
 	return "red" if smelling.has(id) else ("red" if state.fire != "" else "off")
-func bells() -> bool: return state.fire != "" or not smelling.is_empty()
+func bells() -> bool:
+	if state.fire != "" or not smelling.is_empty(): return true
+	var w: Variant = systems.get("works") if systems != null else null; return w != null and w.fire.alarm != "" and not w.fire.silent
 
 # ------------------------------------------------------------------ alarm windows
 func raise(id: String, text: String, level := "warning") -> void:
@@ -402,6 +405,7 @@ func window_words(id: String) -> String:
 	if not b.live("alarms"): return "The alarm panel has no electricity"
 	var now := _all(id); if now.is_empty(): return ALL_FINE[id]
 	var a: String = now[-1]; if WORDS.has(a) and not b.alarms.has(a): return WORDS[a]
+	if systems != null and systems.get("works") != null and not systems.works.find(a).is_empty() and systems.works.words(a) != "": return systems.works.words(a)
 	var t := TowerSystems.advice(a) if ResourceLoader.exists("res://systems/systems.gd") else ""
 	return t if t != "" else WORDS.get(a, _one(a).text)
 func unacknowledged() -> bool:
@@ -483,11 +487,11 @@ func server_words(id: String) -> String:
 	return "%s is broken. Change it for a spare from the workbench" % n if dead(id) else "%s has stopped. Hold to restart it" % n
 func module_words(id: String) -> String:
 	var n: String = Building.SERVERS[id][0]
-	if dead(id): return ("Push the spare into %s" % n) if state.carry != "" else "%s is broken. Take a spare module from the workbench" % n
-	return "%s works, keep the spare for later" % n if state.carry != "" else "%s, %d degrees, %d%% busy" % [n, roundi(b.info[id].temp), roundi(b.info[id].load * 100.0)]
+	if dead(id): return ("Push the spare into %s" % n) if parts.has(state.carry) else "%s is broken. Take a spare module from the workbench" % n
+	return "%s works, keep the spare for later" % n if parts.has(state.carry) else "%s, %d degrees, %d%% busy" % [n, roundi(b.info[id].temp), roundi(b.info[id].load * 100.0)]
 ## The spare in the player's hand takes the place of a dead one.
 func swap_module(id: String) -> bool:
-	if state.carry == "" or not dead(id): return false
+	if not parts.has(state.carry) or not dead(id): return false
 	parts[state.carry].spend(); put("carry", ""); b.faults.erase(id + "_dead"); b.fix_part(id); b.server_switch[id] = true; b.servers[id] = {"state": Building.Srv.BOOT, "t": 0.0}; b.note("Spare module fitted: %s" % Building.SERVERS[id][0]); fx.once("slot", things["bay_" + id].global_position)
 	_toast("%s has a new module and is starting." % Building.SERVERS[id][0], "good"); return true
 

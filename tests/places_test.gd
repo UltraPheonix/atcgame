@@ -21,7 +21,10 @@ func run() -> Array:
 func _complete(b: Building) -> void:
 	var all := ""
 	for id in SystemPlaces.CONTROLS: all += "%s;%s\n" % [SystemPlaces.CONTROLS[id].set, SystemPlaces.CONTROLS[id].get("hold", "")]
-	for c in b.breakers: ok(all.contains("set_breaker(\"%s\"" % c), "no breaker for " + c)
+	# server hall, telecom and plant hall have their own table; five breakers and generator 2 sit on power board 2 in the radar room (tower/interior)
+	for id in MachinePlaces.CONTROLS: all += "%s;%s\n" % [MachinePlaces.CONTROLS[id].set, MachinePlaces.CONTROLS[id].get("hold", "")]
+	var board2 := FileAccess.get_file_as_string("res://tower/interior/interior.gd")
+	for c in b.breakers: ok(all.contains("set_breaker(\"%s\"" % c) or (c in ["rack_c", "desk_ramp", "desk_ops", "big_screens", "deck_lights"] and board2.contains("\"%s\"" % c)), "no breaker for " + c)
 	for s in b.server_switch: ok(all.contains("set_server(\"%s\"" % s) and all.contains("restart_server(\"%s\")" % s), "no power button for " + s)
 	for p in b.radio_sel: ok(all.contains("set_radio(\"%s\"" % p), "no radio switch for " + p)
 	for k in b.knobs: ok(all.contains("set_knob(\"%s\"" % k), "no knob for " + k)
@@ -30,7 +33,8 @@ func _complete(b: Building) -> void:
 	var has := []; for w in SystemPlaces.ALARM_WINDOWS: has.append_array(SystemPlaces.ALARM_WINDOWS[w].alarms); ok(SystemPlaces.LAMPS.has("alarm_" + w), "no window " + w)
 	var re := RegEx.create_from_string("_alarm\\(\"(\\w+)\""); var src := FileAccess.get_file_as_string("res://systems/building.gd"); var n := 0
 	for m in re.search_all(src): n += 1; ok(m.get_string(1) in has, "alarm without a window: " + m.get_string(1))
-	ok(n >= 12, "found only %d alarms in building.gd" % n); ok("fire" in has and "door" in has, "no window for fire or door"); ok(SystemPlaces.ALARM_WINDOWS.size() == 12, "%d alarm windows" % SystemPlaces.ALARM_WINDOWS.size())
+	for x in ["lines", "transformer", "fuel_store", "strings", "chillers", "water", "fibre", "cards", "transmitters", "aerials", "radar_drive", "radar_tx", "smoke", "fire_pump", "doors", "cams", "masts", "cloud"]: ok(x in has, "machine without a window: " + x)
+	ok(n >= 12, "found only %d alarms in building.gd" % n); ok("fire" in has and "door" in has, "no window for fire or door"); ok(SystemPlaces.ALARM_WINDOWS.size() == 16, "%d alarm windows" % SystemPlaces.ALARM_WINDOWS.size())
 	for id in SystemPlaces.PANELS: if not id in ["room_switch", "music", "tap", "microwave"]: ok(ResourceLoader.exists("res://assets/plant/%s.glb" % id), "no model for " + id)
 
 # ------------------------------------------------------------------ geometry

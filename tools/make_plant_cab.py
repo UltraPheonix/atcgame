@@ -47,10 +47,11 @@ def light_desk(sc, b):
     sc.print_(.56, .062, lambda p: (p.fill(DARK), p.text(.004, .012, "STEP", .0092, (240, 190, 60), "b", "lm"), [p.text(.052 + i * .102, .012, a, .0092, (240, 190, 60), "b", "lm") or p.text(.052 + i * .102, .028, c, .0084, CREAM, "r", "lm") for i, (a, c) in enumerate((("1", "clear night"), ("2", "a little haze"), ("3", "dusk, rain"), ("4", "poor view"), ("5", "fog, low sun")))], p.text(.004, .049, "Too bright blinds a pilot close to the ground. The touchscreen and these knobs always show the same.", .0080, (170, 170, 164), "r", "lm")), T(0, -.172, z + .0004), "engrave", 4200)
 
 
-WINDOWS = [   # id, two lines, lamp colour, alarms that light it
-    ("mains", ["Mains", "failed"], "red", ["mains"]), ("generator", ["Generator", "check"], "amber", ["gen_fail", "gen_on"]), ("battery", ["On", "battery"], "amber", ["battery", "battery_low"]), ("fuel", ["Fuel", "low"], "amber", ["fuel"]),
-    ("heat", ["Room", "too hot"], "red", ["rack_hot"]), ("breaker", ["Breaker", "tripped"], "amber", ["breaker"]), ("server", ["Computer", "stopped"], "amber", ["server", "recorder"]), ("radio", ["Radio", "failed"], "red", ["radio"]),
-    ("runway_lights", ["Runway", "lights off"], "red", ["runway_lights"]), ("network", ["Network", "down"], "red", ["network"]), ("fire", ["Fire", ""], "red", ["fire"]), ("door", ["Door", "open"], "white", ["door"])]
+WINDOWS = [   # id, two lines, lamp colour, alarms that light it: ids of Building, of the machine rooms (systems/machines) and of the room itself
+    ("mains", ["Mains", "failed"], "red", ["mains", "lines", "transformer"]), ("generator", ["Generator", "check"], "amber", ["gen_fail", "gen_on", "gen2_fail", "gen2_on"]), ("battery", ["On", "battery"], "amber", ["battery", "battery_low", "strings"]), ("fuel", ["Fuel", "low"], "amber", ["fuel", "fuel2", "fuel_store"]),
+    ("shed", ["Lights", "shed"], "amber", ["shed"]), ("breaker", ["Breaker", "tripped"], "amber", ["breaker"]), ("heat", ["Room", "too hot"], "red", ["rack_hot"]), ("machines", ["Machines", "check"], "amber", ["chillers", "water", "cooling_unit"]),
+    ("server", ["Computer", "stopped"], "amber", ["server", "recorder", "cards"]), ("network", ["Network", "down"], "red", ["network", "fibre"]), ("screens", ["Screens", "cameras"], "amber", ["display", "cameras", "cams"]), ("radio", ["Radio", "failed"], "red", ["radio", "transmitters", "aerials"]),
+    ("radar", ["Radar", "or wind"], "amber", ["radar_drive", "radar_tx", "masts", "cloud"]), ("runway_lights", ["Runway", "lights off"], "red", ["runway_lights"]), ("fire", ["Fire", ""], "red", ["fire", "smoke", "fire_pump"]), ("door", ["Door", "open"], "white", ["door", "doors"])]
 
 def alarm_panel(sc, b):
     """A wedge standing on the console: 60 degrees up, so that it can be read from every chair."""
@@ -62,8 +63,8 @@ def alarm_panel(sc, b):
         [dzus(sc, T(sx * (W / 2 - .022), sy * (L / 2 - .021), Z)) for sx in (-1, 1) for sy in (-1, 1)]
         legend(sc, -.115, L / 2 - .030, Z, "TOWER ALARMS", .0125, w=.24); legend(sc, .150, L / 2 - .030, Z, "point at a window to read what to do", .0074, (170, 170, 164), .19, "r")
         for i, (id, lines, col, al) in enumerate(WINDOWS):
-            x, y = -.183 + (i % 4) * .122, .088 - (i // 4) * .070; frame(sc, .110, .058, .005, .010, "metal_dark", T(x, y, Z), .003, .005, .0012, back=False, tess=0)
-            b.lamp("alarm_" + id, "tile", (x, y, Z), " ".join(lines).strip(), {"lines": lines if lines[1] else [lines[0]], "w": .108, "h": .056, "color": col}, 'room.window("%s")' % id, tell='room.window_words("%s")' % id, size=(.108, .056))
+            x, y = -.183 + (i % 4) * .122, .0990 - (i // 4) * .0535; frame(sc, .110, .048, .005, .010, "metal_dark", T(x, y, Z), .003, .005, .0012, back=False, tess=0)
+            b.lamp("alarm_" + id, "tile", (x, y, Z), " ".join(lines).strip(), {"lines": lines if lines[1] else [lines[0]], "w": .108, "h": .046, "color": col}, 'room.window("%s")' % id, tell='room.window_words("%s")' % id, size=(.108, .046))
         b.ctl("acknowledge", "button", (-.183, -.122, Z), "Acknowledge", {"what": "Acknowledge", "color": "amber", "action": "silence the horn and stop the blinking", "seed": 121}, "", "room.acknowledge()", lit="room.unacknowledged()")
         b.ctl("lamp_test", "button", (-.110, -.122, Z), "Lamp test", {"what": "Lamp test", "color": "white", "action": "light every lamp for three seconds", "seed": 122}, "", "press_lamp_test()", lit="lamp_test > 0.0")
         sc.print_(.30, .050, lambda p: (p.fill(DARK), [p.text(.004, .010 + i * .0148, t, .0088, CREAM, "r", "lm") for i, t in enumerate(("Blinking: new, nobody has seen it yet.", "Steady: seen, but still there.", "Dark: all is well."))]), T(.078, -.122, Z + .0004), "engrave", 4400)

@@ -7,6 +7,8 @@ extends RefCounted
 ##           └─ transfer switch ─ ESSENTIAL board ── airfield lights, radios, cooling, desk lamps
 ##   generator 1 ────┤                     └─ UPS (batteries) ─ CLEAN board ── computers, consoles, voice, alarms
 ##   generator 2 ────┘  (only one source at a time; the small second one drops what it cannot carry)
+##   what feeds, cools and connects all this (two town lines, chilled water, fibres, spare cards ...) lives in systems/machines/ and only
+##   turns the few numbers under "what the machine rooms do to it"
 ##   solar roof ─ into whatever carries the essential board, or into the batteries when nothing does
 ##
 ## A screen works when its console has power AND its server runs AND a network path exists. Nothing here is scripted: pull a breaker
@@ -113,6 +115,16 @@ var wet := 0.0                        ## 0..1: water on the panels takes a littl
 var lead := {}                         ## job -> server that does it by choice; empty = the first one that runs
 var info := {}                         ## server -> {temp, load 0..1, up s, sync 0..1 (the standby has a full copy), release, newest}
 var journal := []                      ## {t, text}: the last 120 things that happened to power and computers
+# ---- what the machine rooms do to it (systems/machines/works.gd). Without them everything here stays as it is
+var outages := {}                      ## who took the mains away: "town" (the whole town is dark), "line" (our own two lines, transformer) -> true
+var blip := false                      ## the change-over is moving: gone for a second, not worth an alarm
+var ups_health := 1.0                  ## 0..1: how much of the first battery cabinet the strings in the battery room can still give
+var chilled := 1.0                     ## 0..1: how well the chilled water from the plant hall reaches the cooling unit
+var links := {"radar": true, "radio": true, "ils": true, "wx": true}       ## the fibres to the sites on the airport
+var no_cards := {}                     ## job -> true: both of its cards in the server hall are broken, so nobody can do it
+var strained := {}                     ## job -> 0..1: one card does the work of two
+var blocked := {}                      ## position -> true: the main transmitter of this desk is stuck and blocks its own frequency
+var cloud_meter := true                ## the cloud base meter gives a number the ATIS can use
 var _time := 0.0
 var _mains_off_t := 0.0
 var _mains_back_t := 0.0
@@ -135,6 +147,7 @@ func running(server: String) -> bool:
 
 ## Which server does this job now ("" when none can): A leads, B takes over.
 func server_for(job: String) -> String:
+	if no_cards.has(job): return ""
 	if lead.has(job) and running(lead[job]) and not (job != "net" and server_for("net") == ""): return lead[job]
 	for s in SERVERS:
 		if s.begins_with(job) and running(s) and not (job != "net" and server_for("net") == ""): return s
@@ -158,6 +171,9 @@ func screen(panel_id: String) -> Dictionary:
 	for job in needs(panel_id):
 		if server_for(job) == "": return {"state": "no_signal", "feed": JOB_NAME["net" if server_for("net") == "" else job]}
 	if (panel_id.begins_with("weather") or panel_id in ["flow_wx", "wall_wind"]) and not live("sensors"): return {"state": "no_signal", "feed": "Weather sensors"}
+	if not links.radar and "radar" in needs(panel_id): return {"state": "no_signal", "feed": "Line to the radar"}
+	if not links.wx and (panel_id.begins_with("weather") or panel_id in ["flow_wx", "wall_wind"]): return {"state": "no_signal", "feed": "Line to the weather masts"}
+	if not cloud_meter and panel_id == "atis": return {"state": "no_signal", "feed": "Cloud meter"}
 	return {"state": "ok", "feed": ""}
 
 ## Can this desk talk to pilots, and if not, why
@@ -165,6 +181,8 @@ func radio(pos: StringName) -> Dictionary:
 	var set_name: String = radio_sel.get(pos, "MAIN"); var c := "radio_main" if set_name == "MAIN" else "radio_stby"
 	if not live(c): return {"ok": false, "why": "%s radio has no power" % set_name.capitalize()}
 	if faults.has(c): return {"ok": false, "why": "%s transmitter failed" % set_name.capitalize()}
+	if set_name == "MAIN" and not links.radio: return {"ok": false, "why": "The line to the radio site is cut: use the standby radio"}
+	if set_name == "MAIN" and blocked.has(pos): return {"ok": false, "why": "Its own transmitter is stuck and blocks the frequency: use the standby radio"}
 	if set_name == "MAIN" and server_for("voice") == "": return {"ok": false, "why": "Voice switch is down: use the standby radio"}
 	return {"ok": true, "why": ""}
 
@@ -179,7 +197,7 @@ func emergency_lights() -> bool:
 ## Both cabinets, at the load of this moment. While they are in use the roof helps.
 func ups_minutes() -> float:
 	return ups_left_kwh() / maxf(load_kw.UPS - (solar_to_battery() if on_battery() else 0.0), 0.2) * 60.0
-func ups_left_kwh() -> float: return ups_kwh * (1.0 + (UPS2_KWH / UPS_KWH if ups2_on else 0.0))
+func ups_left_kwh() -> float: return ups_kwh * (ups_health + (UPS2_KWH / UPS_KWH if ups2_on else 0.0))
 func ups_share() -> float: return ups_kwh / UPS_KWH
 
 ## What the roof could give now: height of the sun, cloud, rain on the glass.
@@ -220,7 +238,7 @@ func recording() -> bool: return running("record") and server_for("net") != ""
 ## Milliseconds a radar picture needs from the aerial to the screen.
 func network_ms() -> float:
 	if server_for("net") == "": return INF
-	return 14.0 + 22.0 * float(not (running("net_a") and running("net_b"))) + maxf(0.0, rack_temp - 30.0) * 3.0
+	return 14.0 + 9.0 * strained.size() + 22.0 * float(not (running("net_a") and running("net_b"))) + maxf(0.0, rack_temp - 30.0) * 3.0
 
 # ================================================================== switches
 func set_breaker(id: String, on: bool) -> void:
@@ -301,11 +319,15 @@ func acknowledge() -> void:
 	changed.emit("alarm")
 
 # ================================================================== trouble (events, career ageing and storms call these)
-func fail_mains(seconds := -1.0) -> void:
-	mains = false; _mains_back_t = seconds; _mains_off_t = 0.0; note("Electricity from outside is gone"); sound.emit("power_down", "building"); _boards(); changed.emit("power")
+func fail_mains(seconds := -1.0, by := "town") -> void:
+	outages[by] = true; if by == "town": _mains_back_t = seconds
+	if not mains and outages.size() > 1: return
+	mains = false; _mains_off_t = 0.0; note("Electricity from outside is gone"); sound.emit("power_down", "building"); _boards(); changed.emit("power")
 
-func restore_mains() -> void:
-	mains = true; _mains_back_t = -1.0; note("Electricity from outside is back"); _boards(); changed.emit("power")
+func restore_mains(by := "town") -> void:
+	outages.erase(by); if by == "town": _mains_back_t = -1.0
+	if not outages.is_empty(): return
+	mains = true; note("Electricity from outside is back"); _boards(); changed.emit("power")
 
 func trip(id: String) -> void:
 	if breakers[id] != "on": return
@@ -370,7 +392,7 @@ func step(dt: float) -> void:
 	else: _swap_t = 0.0
 	solar_kw = move_toward(solar_kw, sun_kw(), dt * 1.5)
 	# ---- batteries
-	var both := 1.0 + (UPS2_KWH / UPS_KWH if ups2_on else 0.0)      # the rail shares charge and load between the cabinets
+	var both := maxf(0.05, ups_health) + (UPS2_KWH / UPS_KWH if ups2_on else 0.0)      # the rail shares charge and load between the cabinets
 	if live("ups_in"): ups_kwh = minf(UPS_KWH, ups_kwh + dt * (1.0 if on_gen2 else 2.5) / 3600.0 / both)
 	elif board.UPS: ups_kwh = maxf(0.0, ups_kwh - dt * maxf(0.0, load_kw.UPS - solar_to_battery()) / 3600.0 / both)
 	if ups2_on: ups2_charge = ups_share()
@@ -488,7 +510,7 @@ func _health(id: String, s: Dictionary, dt: float) -> void:
 	var o := partner(id); var leads := server_for(job_of(id)) == id
 	i.sync = 1.0 if leads or o == "" else move_toward(i.sync, 1.0 if running(o) and s.state == Srv.RUN else i.sync, dt / 40.0)
 	var goal := 0.0
-	if s.state == Srv.RUN: goal = (0.42 if leads else 0.14) + (0.25 if o != "" and not running(o) else 0.0) + 0.05 * sin(_time * 0.3 + id.hash() % 7)
+	if s.state == Srv.RUN: goal = 0.3 * float(strained.get(job_of(id), 0.0)) + (0.42 if leads else 0.14) + (0.25 if o != "" and not running(o) else 0.0) + 0.05 * sin(_time * 0.3 + id.hash() % 7)
 	elif on: goal = 0.9
 	i.load = move_toward(i.load, clampf(goal, 0.0, 1.0), dt * 0.2)
 	i.temp += ((rack_temp + 6.0 + i.load * 26.0 if on or s.state == Srv.FAULT else rack_temp) - i.temp) * minf(1.0, dt / 50.0)
@@ -498,8 +520,9 @@ func _climate(dt: float) -> void:
 	for id in SERVERS:
 		if servers[id].state in [Srv.RUN, Srv.BOOT, Srv.FAULT]: heat += SERVERS[id][3]
 	var cool: bool = live("cooling") and not faults.has("cooling")
-	var goal := 21.0 if cool else outside_temp * 0.3 + 16.0 + heat * 12.65     # about six minutes from failure to shutdown
-	rack_temp += (goal - rack_temp) * minf(1.0, dt / (45.0 if cool else 260.0))
+	var hot := outside_temp * 0.3 + 16.0 + heat * 12.65     # about six minutes from failure to shutdown
+	var c := chilled if cool else 0.0                       # the unit blows, but without cold water it only stirs warm air
+	rack_temp += (lerpf(hot, 21.0, c) - rack_temp) * minf(1.0, dt / lerpf(260.0, 45.0, c))
 	var cab_goal: float = knobs.cab_temp if live("hvac_cab") else lerpf(outside_temp, 24.0, 0.45)
 	cab_temp += (cab_goal - cab_temp) * minf(1.0, dt / 420.0)
 	var mist := clampf((damp - 0.72) * 3.2 + (12.0 - outside_temp) * 0.02, 0.0, 1.0)
@@ -513,7 +536,7 @@ func _alarm(id: String, on: bool, text: String, level := "caution") -> void:
 	changed.emit("alarm")
 
 func _alarms() -> void:
-	_alarm("mains", not mains, "Mains power lost", "warning")
+	_alarm("mains", not mains and not blip, "Mains power lost", "warning")
 	_alarm("gen_fail", gen == Gen.FAILED, "Generator did not start", "warning")
 	_alarm("gen2_fail", gen2 == Gen.FAILED, "Generator 2 did not start", "warning")
 	_alarm("gen_on", on_gen and not on_gen2 and board.ESS, "Running on generator", "info")
