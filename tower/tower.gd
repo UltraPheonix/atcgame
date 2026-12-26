@@ -175,6 +175,7 @@ func _make_panels() -> void:
 
 func add_panel(id: String, where: Transform3D, parent: Node) -> PanelScreen:
 	var p := PanelScreen.new().setup(id); parent.add_child(p); p.transform = where; panels[id] = p
+	p.tree_exiting.connect(func() -> void: if panels.get(id) == p: panels.erase(id))      # a floor that is taken away takes its screens along
 	# the bezel is a separate target: clicking it brings the panel close
 	var f := StaticBody3D.new(); f.collision_layer = 8; f.collision_mask = 0; f.set_meta("panel_frame", p); p.add_child(f)
 	var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(p.size_m.x + 0.05, p.size_m.y + 0.05, 0.006); cs.shape = b; cs.position.z = -0.005; f.add_child(cs)

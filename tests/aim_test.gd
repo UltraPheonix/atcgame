@@ -55,7 +55,7 @@ func run() -> Array:
 	p.set_process(false); p.set_physics_process(false); p.global_position = t.to_global(Vector3(0, 300, 0))
 	var sys: Node = main.mods.get("systems"); var room: Node = sys.room
 	var things := {}
-	for n in main.find_children("*", "StaticBody3D", true, false) + t.find_children("*", "StaticBody3D", true, false): if n.has_meta("interactable") and n.get_meta("interactable") == n and n.enabled: things[n] = true
+	for n in main.find_children("*", "StaticBody3D", true, false) + t.find_children("*", "StaticBody3D", true, false): if n.has_meta("interactable") and n.get_meta("interactable") == n and n.enabled and t.to_local(n.global_position).y > 45.3 and t.to_local(n.global_position).y < 54.4: things[n] = true      # the other floors: floors_aim_test.gd
 	# first with everything shut: whatever is not behind a door must be usable at once
 	var shut := {}
 	for n in things: if n.is_visible_in_tree(): var why: String = await _try(n); if why != "": shut[n] = why
@@ -81,7 +81,7 @@ func _screens() -> void:
 	var n := 0
 	for id in t.panels:
 		var pn: PanelScreen = t.panels[id]
-		if not pn.is_visible_in_tree(): continue
+		if not pn.is_visible_in_tree() or t.to_local(pn.global_position).y < 45.3: continue
 		n += 1; var miss := []
 		for q in [Vector2(0.5, 0.5), Vector2(0.08, 0.08), Vector2(0.92, 0.08), Vector2(0.08, 0.92), Vector2(0.92, 0.92)]:
 			var at: Vector3 = pn.global_transform * Vector3((q.x - 0.5) * pn.size_m.x, (0.5 - q.y) * pn.size_m.y, 0.0); var seen := false; var who := {}

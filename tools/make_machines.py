@@ -669,7 +669,7 @@ PANELS = {   # id: (transform, level, drawing function)
     "strings": (P10(-.65, 7.17, 180), "10", strings), "battery_shelf": (P10(-2.22, 5.20, 90), "10", battery_shelf), "eyewash": (P10(.93, 4.95, -90), "10", eyewash), "held_card": (P10(0, -9), "10", held_card), "held_battery": (P10(1, -9), "10", held_battery),
     "transformer": (PB(-7.30, -6.62), "B", transformer), "generator": (PB(-2.35, -5.10), "B", generator2), "gen2_panel": (PB(-4.28, -4.20), "B", gen2_panel), "fuel": (PB(3.0, -6.42), "B", fuel), "chillers": (PB(7.05, -6.60), "B", chillers), "water": (PB(8.92, -3.05, -90), "B", water), "fire_pump": (PB(-8.92, -1.0, 90), "B", fire_pump),
     "work_bench": (PB(6.0, 6.92, 180), "B", work_bench), "parts_shelf": (PB(8.92, 3.70, -90), "B", parts_shelf), "stores": (PB(6.4, 1.10), "B", stores),
-    "remote": (T(0, L11, 0) @ face(90) @ T(-2.36, 1.42, -6.962), "11", remote),
+    "remote": (T(0, L11, 0) @ face(90) @ T(-2.36, 1.08, -6.962), "11", remote),
 }
 MANY = {   # more racks of the three designs: positions of row 1 and row 2
     "fill_a": [P10(x, z) for x, z in ((3.41, -2.75), (-2.79, -2.75), (-4.03, -2.75), (.93, -4.95), (2.79, -4.95), (-1.55, -4.95), (-3.41, -4.95))],
