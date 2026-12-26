@@ -70,7 +70,7 @@ vec3 interior(vec3 p, vec3 dir, vec3 nrm, float fh, float px) {
 void fragment() {
 	vec3 base = pow(COLOR.rgb, vec3(2.2));
 	float glow = COLOR.a;
-	if (inst.r + inst.g + inst.b > 0.01 && int(pat + 0.5) == 6) base *= pow(inst.rgb, vec3(2.2));
+	if (inst.r + inst.g + inst.b > 0.01 && (int(pat + 0.5) == 6 || int(pat + 0.5) == 16)) base *= pow(inst.rgb, vec3(2.2));
 	vec2 px = max(fwidth(UV), vec2(1e-4));
 	vec4 nz = texture(noise, wp.xz / 31.0 + wp.y * 0.013);
 	vec4 streak = texture(noise, vec2((wp.x + wp.z) / 9.0, wp.y / 70.0));
@@ -128,7 +128,9 @@ void fragment() {
 	} else if (k == 12) { // solar panels
 		float j = max(cover(UV.x, 1.0, 0.05, px.x), cover(UV.y, 1.7, 0.05, px.y));
 		col = mix(vec3(0.010, 0.016, 0.040), vec3(0.35), j); rough = 0.10; spec = 0.8;
-	} else if (k == 13) { rough = 0.22; metal = 0.9; }
+	} else if (k == 13) { rough = 0.22; metal = 0.9;
+	} else if (k == 15) { col = base; rough = 0.05; spec = 0.95;                                                    // car glass
+	} else if (k == 16) { col = base * (0.94 + 0.12 * nz.r); rough = 0.20; spec = 0.75; metal = 0.12; col = mix(col, vec3(0.20, 0.18, 0.15), 0.20 * smoothstep(0.75, 0.30, UV.y)); }   // car paint with road dirt along the sills
 	else { col = base * (1.0 + (nz.r - 0.5) * 0.16); emis = base * glow * g_night; }
 	emis += col * inst.a * g_night * vec3(1.0, 0.72, 0.42);
 	float wet = g_wetness * up;

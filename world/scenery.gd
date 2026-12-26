@@ -53,7 +53,7 @@ func _multi(key: String, mesh: Mesh, mat: Material, colors: bool, custom: bool, 
 func build() -> bool:
 	if not ResourceLoader.exists(DATA): push_warning("world: " + DATA + " missing, run tools/make_world.py and world/bake_world.gd"); return false
 	_data = load(DATA)
-	m_terrain = _mat("terrain.gdshader", {"land_near": "land_near.png", "land_far": "land_far.png", "mask_near": "mask_near.png", "mask_far": "mask_far.png", "detail": "detail.png"}); m_terrain.set_shader_parameter("edges", load("res://assets/airfield/edges.png"))
+	m_terrain = _mat("terrain.gdshader", {"land_near": "land_near.png", "land_far": "land_far.png", "mask_near": "mask_near.png", "mask_far": "mask_far.png", "detail": "detail.png"}); m_terrain.set_shader_parameter("edges", load("res://assets/airfield/edges.png")); m_terrain.set_shader_parameter("fringe", load("res://assets/airfield/fringe.png"))
 	m_sea = _mat("sea.gdshader", {"waves": "waves.png", "sea_map": "sea.png", "detail": "detail.png"})
 	for k in _data.meshes:
 		if k.begins_with("terrain_"): _mesh_node(_data.meshes[k], m_terrain)

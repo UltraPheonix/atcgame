@@ -53,34 +53,85 @@ func _init(lights: AfLights) -> void:
 	root.name = "Landside"; lt = lights
 	_garage(); _cars(); _trees(); _lamps(); _fence()
 
-func _loft(k: AfKit, st: Array, col: Color, pat: int, glass := false) -> void:
-	# st: [z, half width low, half width high, y low, y high]
-	for i in st.size() - 1:
-		var a: Array = st[i]; var b: Array = st[i + 1]
-		k.quad(Vector3(a[1], a[3], a[0]), Vector3(a[2], a[4], a[0]), Vector3(b[2], b[4], b[0]), Vector3(b[1], b[3], b[0]), col, pat)
-		k.quad(Vector3(-b[1], b[3], b[0]), Vector3(-b[2], b[4], b[0]), Vector3(-a[2], a[4], a[0]), Vector3(-a[1], a[3], a[0]), col, pat)
-		k.quad(Vector3(-a[2], a[4], a[0]), Vector3(-b[2], b[4], b[0]), Vector3(b[2], b[4], b[0]), Vector3(a[2], a[4], a[0]), col, pat if not glass or i == 1 else A.CHROME)
-	var f: Array = st[0]; var g: Array = st[-1]
-	k.quad(Vector3(f[2], f[4], f[0]), Vector3(-f[2], f[4], f[0]), Vector3(-f[1], f[3], f[0]), Vector3(f[1], f[3], f[0]), col, pat)
-	k.quad(Vector3(-g[2], g[4], g[0]), Vector3(g[2], g[4], g[0]), Vector3(g[1], g[3], g[0]), Vector3(-g[1], g[3], g[0]), col, pat)
+## Quad that always faces away from `mid`, whichever way round its corners are given.
+func _out(k: AfKit, q: Array, mid: Vector3, col: Color, pat: int) -> void:
+	var a: Vector3 = q[0]; var nr := ((q[2] as Vector3) - a).cross((q[1] as Vector3) - a)
+	if nr.length_squared() < 1e-10: nr = ((q[3] as Vector3) - a).cross((q[2] as Vector3) - a)
+	var c: Vector3 = (a + q[1] + q[2] + q[3]) * 0.25
+	if nr.dot(c - mid) >= 0.0: k.quad(q[0], q[1], q[2], q[3], col, pat)
+	else: k.quad(q[1], q[0], q[3], q[2], col, pat)
 
-## 0 saloon, 1 SUV, 2 van. About 70 triangles each; nose towards -Z.
-func car(kind: int) -> AfKit:
-	var k := A.new(); var body := Color(1, 1, 1); var glass := Color(0.05, 0.06, 0.07)
-	if kind == 0:
-		_loft(k, [[-2.25, 0.78, 0.74, 0.30, 0.62], [-1.0, 0.90, 0.84, 0.24, 0.88], [1.45, 0.90, 0.84, 0.24, 0.92], [2.25, 0.80, 0.76, 0.32, 0.86]], body, A.PAINT)
-		_loft(k, [[-0.95, 0.80, 0.78, 0.86, 0.90], [-0.15, 0.80, 0.60, 0.86, 1.42], [0.95, 0.80, 0.60, 0.88, 1.40], [1.75, 0.78, 0.74, 0.86, 0.92]], glass, A.CHROME)
-		k.quad(Vector3(-0.58, 1.435, -0.15), Vector3(0.58, 1.435, -0.15), Vector3(0.58, 1.415, 0.95), Vector3(-0.58, 1.415, 0.95), body, A.PAINT)
-	elif kind == 1:
-		_loft(k, [[-2.30, 0.82, 0.80, 0.36, 0.84], [-1.10, 0.94, 0.90, 0.30, 1.04], [2.15, 0.94, 0.90, 0.32, 1.08], [2.30, 0.88, 0.86, 0.40, 1.0]], body, A.PAINT)
-		_loft(k, [[-1.05, 0.86, 0.84, 1.02, 1.06], [-0.40, 0.86, 0.68, 1.02, 1.68], [1.80, 0.86, 0.68, 1.04, 1.70], [2.20, 0.84, 0.80, 1.04, 1.12]], glass, A.CHROME)
-		k.quad(Vector3(-0.66, 1.70, -0.40), Vector3(0.66, 1.70, -0.40), Vector3(0.66, 1.72, 1.80), Vector3(-0.66, 1.72, 1.80), body, A.PAINT)
-	else:
-		_loft(k, [[-2.65, 0.90, 0.86, 0.36, 0.98], [-2.0, 0.98, 0.94, 0.30, 1.16], [-1.35, 0.98, 0.90, 0.30, 1.98], [2.65, 0.98, 0.90, 0.34, 2.02]], body, A.PAINT)
-		k.quad(Vector3(-0.82, 1.90, -1.42), Vector3(0.82, 1.90, -1.42), Vector3(0.88, 1.20, -2.0), Vector3(-0.88, 1.20, -2.0), glass, A.CHROME)
-	for x in [-0.86, 0.86]:
-		for z in [-1.4, 1.45]: k.box(Vector3(x, 0.0, z), Vector3(0.20, 0.64, 0.62), Color(0.045, 0.045, 0.05))
-	k.flat(Rect2(-1.0, -2.4, 2.0, 4.85), 0.03, Color(0.10, 0.10, 0.10), A.PLAIN) # contact shadow
+## Smooth painted shell. Each station: [z, half width, sill y, shoulder y, centre y].
+func _shell(k: AfKit, st: Array) -> void:
+	var g := []; var base := k.v.size(); var m := 9; var white := Color(1, 1, 1, 0); var mid := Vector3(0, 0.6, 0)
+	for q in st:
+		var z: float = q[0]; var w: float = q[1]; var y0: float = q[2]; var y1: float = q[3]; var y2: float = q[4]; var row := []
+		for e in [[0.90, y0], [1.0, lerpf(y0, y1, 0.38)], [0.975, y1 - 0.09], [0.88, y1], [0.0, y2]]: row.append(Vector3(w * e[0], e[1], z))
+		for i in [3, 2, 1, 0]: row.append(Vector3(-row[i].x, row[i].y, z))
+		g.append(row)
+	for i in g.size():
+		for j in m:
+			var du: Vector3 = g[mini(i + 1, g.size() - 1)][j] - g[maxi(i - 1, 0)][j]; var dv: Vector3 = g[i][mini(j + 1, m - 1)] - g[i][maxi(j - 1, 0)]; var nr := du.cross(dv).normalized()
+			if nr.dot((g[i][j] as Vector3) - mid) < 0.0: nr = -nr
+			k.v.append(g[i][j]); k.n.append(nr); k.c.append(white); k.uv.append(Vector2(g[i][j].z, g[i][j].y)); k.uv2.append(Vector2(A.CARPAINT, 0))
+	for i in g.size() - 1:
+		for j in m - 1:
+			var a := base + i * m + j; var e := a + m; var va: Vector3 = g[i][j]; var fn := ((g[i + 1][j + 1] as Vector3) - va).cross((g[i][j + 1] as Vector3) - va)
+			if fn.dot(va - mid) >= 0.0: k.ix.append_array([a, a + 1, e + 1, a, e + 1, e])
+			else: k.ix.append_array([a, e + 1, a + 1, a, e, e + 1])
+	for r in [g[0], g[-1]]: # nose and tail
+		for j in 4: _out(k, [r[j], r[j + 1] if j < 3 else r[4], r[8 - j - 1] if j < 3 else r[4], r[8 - j]], mid, white, A.CARPAINT)
+
+## Glasshouse: windscreen, side windows with painted pillars, roof, rear window. st: [z, half width low, half width high, y low, y high], front to back.
+func _cabin(k: AfKit, st: Array, glazed_to: int) -> void:
+	var gl := Color(0.10, 0.115, 0.125); var white := Color(1, 1, 1, 0); var mid := Vector3(0, 0.9, (st[0][0] + st[-1][0]) * 0.5)
+	for i in st.size() - 1:
+		var a: Array = st[i]; var b: Array = st[i + 1]; var roof := i > 0 and i < st.size() - 2
+		for s in [-1.0, 1.0]:
+			var q := [Vector3(s * a[1], a[3], a[0]), Vector3(s * a[2], a[4], a[0]), Vector3(s * b[2], b[4], b[0]), Vector3(s * b[1], b[3], b[0])]; var side := i <= glazed_to
+			_out(k, q, mid, white, A.CARPAINT)
+			if side: # window set into the side, a finger proud so it never flickers
+				var c: Vector3 = ((q[0] as Vector3) + q[1] + q[2] + q[3]) * 0.25; var w := []
+				for e in q: w.append(c + ((e as Vector3) - c) * Vector3(1, 0.80, 0.90) + Vector3(s * 0.012, 0.006, 0))
+				_out(k, w, mid, gl, A.GLASS)
+		var top := [Vector3(-a[2], a[4], a[0]), Vector3(a[2], a[4], a[0]), Vector3(b[2], b[4], b[0]), Vector3(-b[2], b[4], b[0])]
+		_out(k, top, mid, white if roof else gl, A.CARPAINT if roof else A.GLASS)
+
+func _wheels(k: AfKit, x: float, zs: Array, r: float, low: bool) -> void:
+	for s in [-1.0, 1.0]:
+		for z in zs:
+			k.xf = Transform3D(Basis(Vector3(0, 0, 1), -s * PI * 0.5), Vector3(s * (x - 0.20), r, z)); var seg := 6 if low else 12
+			k.cyl(Vector3.ZERO, r + 0.07, r + 0.07, 0.195, seg, Color(0.02, 0.02, 0.022)) # dark arch
+			k.cyl(Vector3.ZERO, r, r, 0.215, seg, Color(0.075, 0.075, 0.08))
+			if not low: k.cyl(Vector3(0, 0.19, 0), r * 0.62, r * 0.55, 0.034, 10, Color(0.55, 0.56, 0.58), A.CHROME)
+	k.xf = Transform3D.IDENTITY
+
+## 0 saloon, 1 SUV, 2 van, 3 hatchback; nose towards -Z. `low` is the far version for the business park.
+func car(kind: int, low := false) -> AfKit:
+	var k := A.new(); var nose := -2.28; var tail := 2.28; var hw := 0.90; var lamp_y := 0.66; var tail_y := 0.82
+	match kind:
+		0:
+			_shell(k, [[-2.28, 0.72, 0.34, 0.58, 0.62], [-2.08, 0.84, 0.22, 0.70, 0.76], [-1.05, 0.90, 0.20, 0.86, 0.95], [0.2, 0.91, 0.20, 0.90, 0.96], [1.5, 0.90, 0.21, 0.93, 1.00], [2.1, 0.86, 0.26, 0.92, 0.98], [2.28, 0.78, 0.38, 0.84, 0.88]])
+			_cabin(k, [[-1.02, 0.78, 0.76, 0.86, 0.92], [-0.18, 0.80, 0.60, 0.88, 1.38], [0.42, 0.81, 0.61, 0.88, 1.43], [1.02, 0.80, 0.59, 0.89, 1.38], [1.78, 0.74, 0.70, 0.90, 0.97]], 2); _wheels(k, 0.90, [-1.42, 1.38], 0.32, low)
+		1:
+			nose = -2.32; tail = 2.32; hw = 0.94; lamp_y = 0.86; tail_y = 1.02
+			_shell(k, [[-2.32, 0.76, 0.42, 0.80, 0.84], [-2.12, 0.88, 0.32, 0.94, 1.0], [-1.1, 0.94, 0.30, 1.04, 1.12], [0.2, 0.95, 0.30, 1.07, 1.14], [1.6, 0.94, 0.31, 1.10, 1.16], [2.14, 0.91, 0.34, 1.10, 1.15], [2.32, 0.84, 0.44, 1.02, 1.06]])
+			_cabin(k, [[-1.08, 0.83, 0.80, 1.03, 1.09], [-0.42, 0.85, 0.67, 1.05, 1.62], [0.45, 0.86, 0.68, 1.06, 1.70], [1.85, 0.84, 0.66, 1.07, 1.66], [2.18, 0.82, 0.78, 1.08, 1.14]], 2); _wheels(k, 0.94, [-1.42, 1.42], 0.37, low)
+		2:
+			nose = -2.66; tail = 2.66; hw = 0.99; lamp_y = 0.92; tail_y = 1.0
+			_shell(k, [[-2.66, 0.84, 0.40, 0.86, 0.92], [-2.46, 0.95, 0.30, 1.06, 1.14], [-1.75, 0.99, 0.28, 1.14, 1.20], [0.0, 0.99, 0.28, 1.14, 1.20], [2.5, 0.98, 0.30, 1.14, 1.20], [2.66, 0.94, 0.36, 1.12, 1.18]])
+			_cabin(k, [[-1.95, 0.92, 0.88, 1.12, 1.18], [-1.12, 0.96, 0.84, 1.13, 1.96], [-0.35, 0.97, 0.86, 1.13, 2.02], [2.56, 0.96, 0.86, 1.13, 2.02], [2.64, 0.94, 0.90, 1.13, 1.20]], 1); _wheels(k, 0.99, [-1.68, 1.62], 0.35, low)
+		_:
+			nose = -2.02; tail = 1.98; hw = 0.87; lamp_y = 0.70; tail_y = 0.92
+			_shell(k, [[-2.02, 0.70, 0.36, 0.62, 0.66], [-1.84, 0.82, 0.23, 0.76, 0.82], [-1.0, 0.87, 0.21, 0.90, 0.98], [0.2, 0.88, 0.21, 0.94, 1.0], [1.3, 0.87, 0.22, 0.97, 1.02], [1.84, 0.84, 0.28, 0.98, 1.03], [1.98, 0.77, 0.38, 0.92, 0.96]])
+			_cabin(k, [[-1.02, 0.76, 0.74, 0.90, 0.96], [-0.30, 0.78, 0.60, 0.92, 1.42], [0.40, 0.79, 0.62, 0.93, 1.49], [1.38, 0.78, 0.60, 0.94, 1.43], [1.80, 0.74, 0.70, 0.95, 1.02]], 2); _wheels(k, 0.87, [-1.27, 1.25], 0.31, low)
+	for s in [-1.0, 1.0]:
+		k.box(Vector3(s * hw * 0.66, lamp_y - 0.10, nose + 0.12), Vector3(0.36, 0.13, 0.22), Color(0.80, 0.83, 0.86), A.GLASS); k.box(Vector3(s * hw * 0.74, tail_y - 0.16, tail - 0.10), Vector3(0.26, 0.17, 0.22), Color(0.42, 0.02, 0.02), A.GLASS)
+		if not low: k.box(Vector3(s * (hw + 0.09), lamp_y + 0.28, nose + (1.45 if kind != 2 else 0.95)), Vector3(0.18, 0.13, 0.10), Color(1, 1, 1), A.CARPAINT, 0.0, Color(0, 0, 0, 0), -1, true)
+	if not low:
+		k.box(Vector3(0, 0.42, nose + 0.01), Vector3(0.52, 0.11, 0.03), Color(0.85, 0.85, 0.80)); k.box(Vector3(0, lamp_y - 0.13, nose + 0.05), Vector3(hw * 0.9, 0.10, 0.06), Color(0.03, 0.03, 0.03)); k.box(Vector3(0, 0.55, tail + 0.0), Vector3(0.52, 0.11, 0.03), Color(0.80, 0.74, 0.35))
+		k.box(Vector3(0, 0.24, 0), Vector3(hw * 2.0 - 0.02, 0.10, 2.0), Color(0.05, 0.05, 0.05))
+	k.flat(Rect2(-hw + 0.10, nose + 0.25, hw * 2.0 - 0.2, tail - nose - 0.5), 0.02, Color(0.09, 0.09, 0.09), A.PLAIN) # deep shade underneath
 	return k
 
 func set_quality(q: int) -> void:
@@ -91,9 +142,9 @@ func set_quality(q: int) -> void:
 
 func _cars() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 77
-	var xf := [[], [], []]; var col := [[], [], []]
+	var xf := [[], [], [], []]; var col := [[], [], [], []]
 	var put := func(p: Vector3, yaw: float) -> void:
-		var r := rng.randf(); var t := 0 if r < 0.46 else (1 if r < 0.90 else 2)
+		var r := rng.randf(); var t := 0 if r < 0.34 else (1 if r < 0.72 else (3 if r < 0.95 else 2))
 		xf[t].append(Transform3D(Basis(Vector3.UP, yaw + rng.randf_range(-0.03, 0.03)), p + Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.25, 0.25)))); col[t].append(Color(CAR_COLS[rng.randi() % CAR_COLS.size()], 0.0))
 	for li in LOTS.size():
 		var lot: Rect2 = LOTS[li]; var z: float = lot.position.y + 6.0
@@ -111,7 +162,7 @@ func _cars() -> void:
 	for i in 26: put.call(Vector3(rng.randf_range(-205, 205), 0, 162.8 if i % 3 else 171.0), PI * 0.5 + (0.0 if true else 0.0))
 	for i in 22: put.call(Vector3(-980 + i * 13.5 + rng.randf() * 3, 0, 176.0), 0.0)
 	for i in 30: put.call(Vector3(1206 + i * 4.8, 0, 94.0), 0.0 if i % 2 else PI)
-	for t in 3:
+	for t in 4:
 		for i in xf[t].size(): # how much lamplight falls on it at night
 			var o: Vector3 = xf[t][i].origin; var lit := 0.035
 			for q in _lot_lamps(): lit += 0.30 * pow(1.0 + pow(Units.dist_h(o, q) / 9.0, 2.0), -1.35)
@@ -119,7 +170,8 @@ func _cars() -> void:
 		var perm := range(xf[t].size()); rng.seed = 100 + t # shuffled, so thinning the count thins evenly
 		for i in range(perm.size() - 1, 0, -1): var j := rng.randi_range(0, i); var h: int = perm[i]; perm[i] = perm[j]; perm[j] = h
 		xf[t] = perm.map(func(i): return xf[t][i]); col[t] = perm.map(func(i): return col[t][i])
-		var m := car(t).multi(["Saloons", "Suvs", "Vans"][t], xf[t], col[t], 1400.0, true); cars.append(m); root.add_child(m)
+		var m := car(t).multi(["Saloons", "Suvs", "Vans", "Hatches"][t], xf[t], col[t], 1400.0, true); cars.append(m); root.add_child(m)
+	_park_cars()
 	# lorries on the cargo docks
 	var k := A.new(); k.box(Vector3(0, 1.1, 0), Vector3(2.5, 2.8, 12.2), Color(1, 1, 1), A.PAINT, 0.0, Color(0, 0, 0, 0), -1, true); k.box(Vector3(0, 0.5, 7.4), Vector3(2.4, 2.6, 2.2), Color(1, 1, 1), A.PAINT); k.box(Vector3(0, 1.9, 8.52), Vector3(2.1, 0.9, 0.06), Color(0.05, 0.06, 0.07), A.CHROME)
 	for z in [-4.6, -3.4, 5.4, 7.8]: k.box(Vector3(0, 0, z), Vector3(2.45, 0.95, 0.9), Color(0.05, 0.05, 0.05))
@@ -128,6 +180,17 @@ func _cars() -> void:
 		if rng.randf() < 0.42: tx.append(Transform3D(Basis.IDENTITY, Vector3(-1330.3 + i * 9.4, 0, 138.0))); tc.append([Color(0.9, 0.9, 0.88, 0), Color(0.80, 0.36, 0.07, 0), Color(0.14, 0.24, 0.42, 0), Color(0.62, 0.64, 0.65, 0)][rng.randi() % 4])
 	for i in 9: tx.append(Transform3D(Basis.IDENTITY, Vector3([-590, -528, -466, -404, -342, 260, 384, 446, 570][i], 0, 143.5))); tc.append([Color(0.9, 0.9, 0.88, 0), Color(0.13, 0.30, 0.46, 0), Color(0.72, 0.72, 0.70, 0)][i % 3])
 	root.add_child(k.multi("Lorries", tx, tc, 1800.0))
+
+## Staff cars in the business park (places from tools/make_fringe.py), in the plain far version.
+func _park_cars() -> void:
+	var f := FileAccess.open("res://assets/airfield/fringe_cars.json", FileAccess.READ)
+	if f == null: return
+	var list: Array = JSON.parse_string(f.get_as_text()); seed(12); list.shuffle(); randomize(); var rng := RandomNumberGenerator.new(); rng.seed = 12; var xf := [[], [], [], []]; var col := [[], [], [], []]
+	for c in list:
+		var r := rng.randf(); var t := 0 if r < 0.34 else (1 if r < 0.72 else (3 if r < 0.93 else 2)); xf[t].append(Transform3D(Basis(Vector3.UP, (0.0 if c[3] else PI) + rng.randf_range(-0.03, 0.03)), Vector3(c[0], c[1], c[2]))); var tint: Color = CAR_COLS[rng.randi() % CAR_COLS.size()]; tint.a = 0.05; col[t].append(tint)
+	for t in 4:
+		if xf[t].is_empty(): continue
+		var m := car(t, true).multi("ParkCars%d" % t, xf[t], col[t], 2600.0, true); cars.append(m); root.add_child(m)
 
 func _garage() -> void:
 	var k := A.new(); var g := GARAGE; var conc := Color(0.66, 0.65, 0.62)

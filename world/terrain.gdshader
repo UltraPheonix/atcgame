@@ -10,6 +10,7 @@ uniform sampler2D land_far : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D mask_near : filter_linear_mipmap, repeat_disable;
 uniform sampler2D mask_far : filter_linear_mipmap, repeat_disable;
 uniform sampler2D edges : filter_linear, repeat_disable;   // distance to the pavement: sqrt(m / 40)
+uniform sampler2D fringe : filter_linear_mipmap_anisotropic, repeat_disable;   // business park: R asphalt, G paint, B shrubs
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float snow_cover;
 uniform float shimmer_t = 0.0;
@@ -30,7 +31,9 @@ void fragment() {
 		vec2 uv = p / 64000.0 + 0.5; col = mix(col, texture(land_far, uv).rgb, far_w); mf = texture(mask_far, uv); vec2 n2 = mf.rg * 2.0 - 1.0;
 		nw = normalize(mix(nw, vec3(n2.x, sqrt(max(0.05, 1.0 - dot(n2, n2))), n2.y), far_w * 0.85)); mk = mix(mk, vec4(mf.b, 0.0, 0.0, 0.0), far_w);
 	}
-	float air = mk.a * (1.0 - far_w);
+	float air = mk.a * (1.0 - far_w); vec3 yard = vec3(0.0); float park = 0.0;
+	vec2 fu = (p - vec2(-1700.0, 690.0)) / vec2(3400.0, 620.0);
+	if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) { vec2 b = min(fu, 1.0 - fu) * vec2(3400.0, 620.0); park = smoothstep(0.0, 26.0, b.x) * smoothstep(0.0, 14.0, fu.y < 0.5 ? 14.0 : b.y); yard = texture(fringe, fu).rgb * park; air = max(air, park); }
 	// layered detail at unrelated scales and angles: nothing repeats visibly
 	vec4 a1 = texture(detail, rot(p, 0.4) / 31.0); vec4 a2 = texture(detail, rot(p, 1.9) / 173.0); vec4 a3 = texture(detail, rot(p, 2.7) / 1130.0); vec4 a4 = texture(detail, rot(p, 0.9) / 6.1);
 	float near_k = 1.0 - smoothstep(900.0, 4000.0, d);
@@ -66,6 +69,10 @@ void fragment() {
 		float gust = texture(detail, (p - g_wind * shimmer_t * 1.0) / 210.0).g * texture(detail, (p - g_wind * shimmer_t * 1.4) / 87.0 + 0.3).r;
 		turf *= 1.0 + (gust - 0.25) * 0.26 * clamp(length(g_wind) / 9.0, 0.0, 1.0) * (1.0 - g_wetness * 0.6);
 		col = mix(col, max(turf, vec3(0.004)), air);
+	}
+	if (park > 0.0) {
+		vec3 tar = mix(vec3(0.088, 0.088, 0.092), vec3(0.150, 0.146, 0.140), a2.g) * (0.80 + 0.40 * a4.r); tar *= 1.0 - 0.30 * smoothstep(0.62, 0.85, a1.b);
+		col = mix(col, tar, yard.r); col = mix(col, vec3(0.62), yard.g * 0.85); col = mix(col, vec3(0.030, 0.048, 0.016) * (0.6 + 0.9 * a4.r), yard.b * 0.92);
 	}
 	// bare rock with triplanar detail on steep ground
 	float steep = smoothstep(0.30, 0.55, 1.0 - nw.y);

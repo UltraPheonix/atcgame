@@ -3,7 +3,7 @@ extends RefCounted
 ## Tiny mesh builder for buildings and equipment. Everything shares structures.gdshader: colour in COLOR (sRGB),
 ## night glow in COLOR.a, surface pattern in UV2.x with one parameter in UV2.y, metres in UV.
 
-enum {PLAIN, SEAM, CORRUGATED, CURTAIN, PANEL, GLOW, PAINT, WINDOWS, ROOF, SKYLIGHT, LOUVER, DOOR, SOLAR, CHROME}
+enum {PLAIN, SEAM, CORRUGATED, CURTAIN, PANEL, GLOW, PAINT, WINDOWS, ROOF, SKYLIGHT, LOUVER, DOOR, SOLAR, CHROME, LEAF, GLASS, CARPAINT}
 
 var v := PackedVector3Array(); var n := PackedVector3Array(); var c := PackedColorArray(); var uv := PackedVector2Array(); var uv2 := PackedVector2Array(); var ix := PackedInt32Array()
 var xf := Transform3D.IDENTITY
