@@ -3,7 +3,6 @@ extends "res://panels/command_area.gd"
 
 const BAR := 60.0
 const P := Aircraft.Phase
-const SHORT_POS := {&"DEL": "Delivery", &"GND": "Ground", &"TWR": "Tower", &"APP": "Approach", &"CTR": "Center"}
 
 func paint() -> void:
 	_bar(); _guide(Rect2(16, 68, size.x - 32, 62))
@@ -12,11 +11,12 @@ func paint() -> void:
 ## Which of the three steps the player is at, and what to do now in one short sentence.
 func guide() -> Array:
 	var a: Aircraft = panel.ac(); var here := Game.is_player(panel.position_id)
-	if PanelCommon.radio_fault(panel.position_id) != "" and here: return [0, "The radio is dead. Change to the backup", UiKit.ALERT]
+	if PanelCommon.radio_fault(panel.position_id) != "" and here: return [0, _way_out(), UiKit.ALERT]
 	if a == null:
 		if not here: return [0, "You are not working this desk", SOFT]
-		return [1, "Touch Answer", UiKit.ACCENT] if panel.rail.list.any(func(x): return x.calling) else ([1, "Touch a plane to talk to it", UiKit.ACCENT] if not panel.rail.list.is_empty() else [1, "Wait for the next call", SOFT])
-	if brain.pos == &"": return [1, "It talks to another desk. Choose another plane", UiKit.WARN]
+		if panel.rail.list.is_empty(): return [1, "Wait for the next call", SOFT]
+		return [1, "Touch Answer" if panel.rail.list[0].calling else "Touch a plane to talk to it", UiKit.ACCENT]
+	if not panel.mine(): return [0, whereabouts(a) if a.controller != panel.position_id else "The computer talks to " + a.callsign, UiKit.TEXT]
 	if not brain.stack.is_empty():
 		var n: int = brain.open_count()
 		if n == 0: return [3, "Read it. All right? Touch Transmit", UiKit.GOOD]
@@ -24,7 +24,13 @@ func guide() -> Array:
 	if brain.wants_repeat(): return [3, "The pilot did not hear it. Touch Repeat", UiKit.WARN]
 	if not brain.reply().is_empty() and brain.reply().wait: return [3, "Sent. Listen for the answer", SOFT]
 	if brain.can_correct(): return [3, "Did the pilot repeat it right? If not, touch Correct", UiKit.WARN]
-	return [2, "Choose what to say", UiKit.ACCENT] if a.request != &"" else [2, "Nothing asked. Say something, or close", SOFT]
+	return [2, "Choose what to say", UiKit.ACCENT] if a.request != &"" or a.emergency != "" else [2, "Nothing asked. Say something, or close", SOFT]
+
+## The radio of this desk is dead: does the other one still work?
+func _way_out() -> String:
+	var b: Building = Game.building; var main: bool = str(b.radio_sel.get(panel.position_id, "MAIN")) == "MAIN"; var c := "radio_stby" if main else "radio_main"
+	if not b.live(c) or b.faults.has(c) or not main and b.server_for("voice") == "": return "Both radios are dead"
+	return "The radio is dead. Change to the %s radio" % ("standby" if main else "main")
 
 func _guide(r: Rect2) -> void:
 	var g := guide(); var step: int = g[0]; var x := r.position.x + 28.0; var y := r.get_center().y; var col: Color = g[2]
@@ -41,14 +47,15 @@ func _bar() -> void:
 	if not al.is_empty():
 		var hot_: bool = PanelCommon.is_urgent(al); var on := hot_ and UiKit.blink(1.6)
 		draw_rect(Rect2(0, 0, size.x, BAR), Color("8c241b") if on else (Color("571d18") if hot_ else Color("3a2c0e")))
-		txt(Rect2(20, 0, size.x - 260, BAR), str(al.get("text", "")), 26, Color("ffe9e5"), UiKit.LEFT, true)
+		var w := size.x - 190.0; var said := str(al.get("text", "")); var lines := [said] if UiKit.width(said, 24, true) <= w else Array(UiKit.wrap(said, w, 24, true))
+		for i in lines.size(): txt(Rect2(20, (BAR - lines.size() * 28.0) * 0.5 + i * 28.0, w, 28), lines[i], 26 if lines.size() == 1 else 24, Color("ffe9e5"), UiKit.LEFT, true)
 		var who := PanelCommon.alert_aircraft(al)
-		if not who.is_empty(): target("alert", Rect2(0, 0, size.x - 230, BAR), panel.choose.bind(who[0]))
+		if not who.is_empty(): target("alert", Rect2(0, 0, size.x - 160, BAR), panel.choose.bind(who[0]))
 	else:
 		draw_rect(Rect2(0, 0, size.x, BAR), Color("0a151e"))
 		var n := UiKit.pos_name(panel.position_id); txt(Rect2(20, 0, 250, BAR), n, 28, UiKit.TEXT, UiKit.LEFT, true)
 		var x := 20.0 + minf(UiKit.width(n, 28, true), 250.0) + 18.0
-		txt(Rect2(x, 0, 110, BAR), Phraseology.frequency_text(str(Airport.FREQ.get(panel.position_id, ""))), 26, UiKit.ACCENT if here else UiKit.DIM, UiKit.LEFT, false, true); x += 112.0
+		var freq := str(Airport.FREQ.get(panel.position_id, "")); txt(Rect2(x, 0, 130, BAR), freq, 26, UiKit.ACCENT if here else UiKit.DIM); x += UiKit.width(freq, 26) + 16.0
 		var m: Dictionary = brain.on_air(panel.position_id); var c := Vector2(x + 12, BAR * 0.5)
 		draw_circle(c, 7.0, (UiKit.GOOD if m.get("from") == "ATC" else UiKit.WARN) if not m.is_empty() else Color("22333f"), true, -1.0, true)
 		var dead := PanelCommon.radio_fault(panel.position_id)
@@ -80,10 +87,8 @@ func _card(r: Rect2) -> void:
 		txt(Rect2(x, r.position.y + 12, w - 22, 30), facts[i][0], 24, UiKit.DIM); txt(Rect2(x, r.position.y + 44, w - 22, 42), facts[i][1], 30, UiKit.TEXT); x += w
 	var right := Rect2(r.end.x - 142, r.position.y, 126, r.size.y)
 	if a.emergency != "": txt(Rect2(right.position + Vector2(-20, 14), Vector2(146, 30)), "Emergency", 26, UiKit.ALERT, UiKit.RIGHT, true)
-	if brain.pos == &"": txt(Rect2(right.position + Vector2(-46, 50), Vector2(172, 32)), "With " + SHORT_POS.get(a.controller, "nobody") if a.controller != panel.position_id else "Computer", 24, UiKit.WARN, UiKit.RIGHT)
-	elif a.request != &"":
-		var t := PanelCommon.waited(a); txt(Rect2(right.position + Vector2(0, 12), Vector2(126, 26)), "Waiting", 24, UiKit.DIM, UiKit.RIGHT); txt(Rect2(right.position + Vector2(0, 40), Vector2(126, 42)), UiKit.mmss(t), 34, PanelCommon.wait_color(t), UiKit.RIGHT, false, true)
-	elif brain.pos != panel.position_id: txt(Rect2(right.position + Vector2(-46, 50), Vector2(172, 32)), "On " + SHORT_POS.get(brain.pos, ""), 24, UiKit.ACCENT, UiKit.RIGHT)
+	if panel.mine() and a.request != &"":
+		var t := PanelCommon.waited(a); txt(Rect2(right.position + Vector2(0, 12), Vector2(126, 26)), "Waiting", 24, UiKit.DIM, UiKit.RIGHT); txt(Rect2(right.position + Vector2(0, 40), Vector2(126, 42)), UiKit.mmss(t), 34, PanelCommon.wait_color(t), UiKit.RIGHT)
 
 static func _type_name(a: Aircraft) -> String:
 	var n: String = AircraftTypes.get_type(a.type).name + (", heavy" if a.wake() in ["H", "J"] else "")
@@ -91,7 +96,7 @@ static func _type_name(a: Aircraft) -> String:
 
 ## What the tower's computer has on this flight: three short facts for the phase it is in.
 func _facts(a: Aircraft) -> Array:
-	var alt := PanelCommon.alt_text(maxf(a.alt(), 0.0)) + " ft"; var app := (str(InstructionBook.APPROACH.get(a.approach_kind, a.approach_kind)) + " " + a.approach_runway).strip_edges()
+	var alt := feet(a.alt()); var app := (str(InstructionBook.APPROACH.get(a.approach_kind, a.approach_kind)) + " " + a.approach_runway).strip_edges()
 	match a.phase:
 		P.FINAL: return [["Cleared" if a.cleared_land else "On approach", app.substr(0, 1).to_upper() + app.substr(1)], ["To the runway", "%.1f nm" % maxf(0.0, PanelCommon.final_nm(a))], ["Speed", "%d kt" % roundi(a.gs)]]
 		P.ARRIVAL, P.GO_AROUND: return [["Altitude", alt], ["Heading", Units.hdg3(a.heading)], ["Speed", "%d kt" % roundi(a.ias)]]

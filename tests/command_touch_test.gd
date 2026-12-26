@@ -139,6 +139,7 @@ func _level(h: String, only: String, table: Dictionary) -> void:
 		for a: Aircraft in Sim.aircraft.duplicate():
 			var pos := a.controller
 			if not EXPECT.has(pos) or a.phase == Aircraft.Phase.CRASHED or not Sim.aircraft.has(a) or a.controller != pos or Radio.in_conversation(a): continue
+			if not Radio.pending_question(a).is_empty(): continue      # the crew asked something back: its screen opens with the answer, not with the list
 			for d in Sim.available_commands(a, pos):
 				var k := "%s %s" % [pos, d.t]
 				if seen.has(k) or not d.enabled or not d.t in EXPECT[pos] or (only != "" and not d.t in only.split(",")) or bad.get(k, 0) > 3: continue

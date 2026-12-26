@@ -123,7 +123,7 @@ func _layout_log() -> void:
 	for e in l:
 		var t: String = e.m.text if e.has("m") else e.n.text
 		if e.has("m") and _wide and e.m.pos != position_id: t = "(%s) %s" % [UiKit.pos_name(e.m.pos), t]
-		var rows := UiKit.wrap(t, w, 21); e.rows = rows; e.y = y; e.h = rows.size() * 27.0 + 9.0; y += e.h; _lines.append(e)
+		var rows := UiKit.wrap(PanelCommon.full_freqs(t), w, 21); e.rows = rows; e.y = y; e.h = rows.size() * 27.0 + 9.0; y += e.h; _lines.append(e)
 	var stay: bool = _view.goal >= _view.room() - 70.0; var first: bool = _fresh_log; _fresh_log = false
 	_view.content.size = Vector2(_view.size.x, maxf(y, _view.size.y)); _paper.size = Vector2(_view.size.x - 12, _view.content.size.y); _view.content_h = y
 	if first: _view.to_end()
@@ -166,7 +166,7 @@ func paint() -> void:
 	var dead := PanelCommon.radio_fault(position_id)
 	UiKit.label(self, Rect2(28, TOP + 70, 420, 28), dead if dead != "" else who, 21, UiKit.ALERT if dead != "" else (UiKit.WARN if tx else (UiKit.GOOD if rx else UiKit.DIM)))
 	for q in [["TX", tx, UiKit.WARN, 0], ["RX", rx, UiKit.GOOD, 1]]:
-		var c := Vector2(476 + q[3] * 118, TOP + 32); PanelCommon.lamp(self, c, 11.0, q[2], q[1]); UiKit.label(self, Rect2(c.x + 20, c.y - 16, 60, 32), q[0], 24, UiKit.TEXT if q[1] else UiKit.DIM, UiKit.LEFT, true)
+		var c := Vector2(476 + q[3] * 118, TOP + 32); PanelCommon.lamp(self, c, 11.0, q[2], q[1]); UiKit.label(self, Rect2(c.x + 24, c.y - 16, 60, 32), q[0], 24, UiKit.TEXT if q[1] else UiKit.DIM, UiKit.LEFT, true)
 	for i in 16: # level meter
 		var on: bool = _level * 16.0 > i; draw_rect(Rect2(462 + i * 14, TOP + 66, 10, 22), (UiKit.GOOD if i < 11 else (UiKit.WARN if i < 14 else UiKit.ALERT)) if on else Color(1, 1, 1, 0.06))
 	var y := ROWS_Y
@@ -180,7 +180,7 @@ func _row(p: StringName, y: float) -> void:
 	PanelCommon.lamp(self, Vector2(34, y + ROW * 0.5), 8.0, UiKit.GOOD if s.get("from", "") != "ATC" else UiKit.WARN, not s.is_empty())
 	UiKit.label(self, Rect2(54, y + 5, 190, 28), short(p), 23, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(self, Rect2(54, y + 31, 100, 26), Airport.FREQ[p], 20, UiKit.DIM)
 	var v := PanelCommon.workload(p)
-	UiKit.label(self, Rect2(250, y + 5, 136, 28), PanelCommon.load_word(v).capitalize(), 20, PanelCommon.load_color(v) if v > 0.45 else UiKit.DIM); PanelCommon.meter(self, Rect2(250, y + 38, 130, 10), v, PanelCommon.load_color(v))
+	UiKit.label(self, Rect2(250, y + 5, 136, 28), PanelCommon.load_word(v).capitalize(), 20, PanelCommon.load_color(v) if v >= 0.45 else UiKit.DIM); PanelCommon.load_bar(self, Rect2(250, y + 38, 130, 10), v)
 	UiKit.label(self, Rect2(156, y + 31, 88, 26), "AI" if ai else "You", 20, UiKit.DIM if ai else UiKit.ACCENT)
 	if here: UiKit.label(self, Rect2(552, y, 140, ROW), "This desk", 21, UiKit.ACCENT, UiKit.CENTER)
 
@@ -189,5 +189,4 @@ func _guard_row(y: float) -> void:
 	UiKit.box(self, r, Color(UiKit.ALERT, 0.28 if b else 0.14) if hot else PanelCommon.CARD, 5, UiKit.ALERT if hot else UiKit.LINE, 2 if hot else 1)
 	PanelCommon.lamp(self, Vector2(34, y + ROW * 0.5), 8.0, UiKit.ALERT, hot and b)
 	UiKit.label(self, Rect2(54, y + 5, 190, 28), "Guard", 23, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(self, Rect2(54, y + 31, 120, 26), "121.500", 20, UiKit.DIM)
-	UiKit.label(self, Rect2(180, y, 210, ROW), "%s on %s" % [g.callsign, UiKit.pos_name(g.pos)] if hot else ("Quiet" if guard_on else "Not monitored"), 21, Color.WHITE if hot else UiKit.DIM)
-	UiKit.label(self, Rect2(552, y, 140, ROW), "Emergency", 20, UiKit.FAINT, UiKit.CENTER)
+	UiKit.label(self, Rect2(180, y + 5, 210, 28), "For emergencies", 20, Color.WHITE if hot else UiKit.DIM); UiKit.label(self, Rect2(180, y + 31, 210, 26), "%s on %s" % [g.callsign, short(g.pos)] if hot else ("All quiet" if guard_on else "You do not hear it"), 20, Color.WHITE if hot else UiKit.DIM)

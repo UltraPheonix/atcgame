@@ -151,7 +151,7 @@ func _wind(s: Dictionary, r: Rect2, v: Variant) -> void:
 	var shown := "%s at %s" % ["%03d" % int(w.dir) if int(w.dir) > 0 else "___", str(w.kt) if int(w.kt) > 0 else "__"] + (" gusts %d" % int(w.gust) if int(w.gust) > 0 else "")
 	if brain.entry != "": shown = brain.entry.left(3).rpad(3, "_") + " at " + brain.entry.substr(3, 2).rpad(2, "_") + (" gusts " + brain.entry.substr(5) if brain.entry.length() > 5 else "")
 	elif v is Dictionary and int(w.kt) < 3 and int(w.dir) == 0: shown = "calm"
-	txt(Rect2(x + 18, y, ww - 36, 72), shown, 38, UiKit.TEXT, UiKit.LEFT, true, true); y += 72.0 + GAP
+	txt(Rect2(x + 18, y, ww - 36, 72), shown, 38, UiKit.TEXT, UiKit.LEFT, true); y += 72.0 + GAP
 	for q in [["kt", "Speed in knots", 40.0], ["gust", "Gusts, if there are any", 50.0]]: y = _ruler(q[0], q[1], q[2], int(w[q[0]]), Rect2(x, y, ww, 96), put) + GAP
 	var ok: bool = v is Dictionary and (int(w.kt) >= 3 and int(w.dir) > 0 or int(w.kt) == 0)
 	key("calm", Rect2(x, r.end.y - 76, 150, 76), "Calm", _set_it.bind(s.key, {"dir": 0, "kt": 0, "gust": 0}), {"fs": 26, "kind": "plain"})
@@ -194,7 +194,7 @@ func _pad(s: Dictionary, r: Rect2, v: Variant) -> void:
 		"altimeter": shown = (e.rpad(4, "_").left(2) + "." + e.rpad(4, "_").right(2)) if e != "" else ("%.2f" % (int(v) / 100.0) if v != null else "__.__")
 		"altitude": shown = (e.rpad(3, "_") + "00") if e != "" else (PanelCommon.thousands(int(v)) if v != null else "___00")
 		_: shown = e.rpad(4, "_") if e != "" else (str(v) if v != null else "____")
-	txt(Rect2(x + 16, r.position.y, ww - 32, 130), shown, 72, UiKit.TEXT, UiKit.CENTER, true, true)
+	txt(Rect2(x + 16, r.position.y, ww - 32, 130), shown, 72, UiKit.TEXT, UiKit.CENTER, true)
 	txt(Rect2(x, r.position.y + 140, ww, 30), {"altimeter": "Four digits, for example 29.92", "altitude": "In hundreds of feet: 045 is 4,500", "code": "Four digits, 0 to 7"}.get(s.kind, ""), 24, UiKit.DIM, UiKit.CENTER)
 	var y := r.position.y + 184.0
 	for o in s.options.slice(0, 2): key("opt_%s" % str(o.value), Rect2(x, y, ww, 88), str(o.label), _set_it.bind(s.key, o.value), {"fs": 32, "note": str(o.get("note", "")), "on": same(o.value, v)}); y += 88.0 + GAP

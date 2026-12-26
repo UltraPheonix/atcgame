@@ -5,6 +5,7 @@ extends Control
 
 const Map := preload("res://panels/surface_map.gd")
 const Tags := preload("res://panels/radar_tags.gd")
+const Flow := preload("res://tower/interior/flow.gd")
 const Fake := preload("res://ui/composer_fake.gd")
 const TOP_H := 50.0
 const BOT_H := 56.0
@@ -29,7 +30,7 @@ var occupied := {}         ## runway pair -> Array of aircraft / vehicles on it
 var hot := {}              ## runway pair -> true: taken or about to be
 var finals := []           ## [{ac, rwy, d (nm), eta (s)}] nearest first
 var queue := []            ## departures waiting at the runway
-var banner := {}           ## {text, ac: {id: true}}
+var banner := {}           ## {text, ac: {id: true}, pairs: runways it is about, urgent: bool}
 var plan := {}             ## route being built: {ac, cmd, via}
 var _btn := {}
 var _t := 0.0
@@ -83,7 +84,7 @@ func _scan() -> void:
 			if ac.phase == Aircraft.Phase.HOLD_SHORT and not ac.is_arrival: queue.append(ac)
 		elif ac.is_arrival and ac.phase in [Aircraft.Phase.FINAL, Aircraft.Phase.ARRIVAL] and ac.approach_runway != "":
 			var l := Airport.rwy_local(ac.approach_runway, ac.pos)
-			if l.x < 0.0 and absf(l.y) < 900.0 and l.x > -14.0 * Units.M_PER_NM: finals.append({"ac": ac, "rwy": ac.approach_runway, "d": -l.x / Units.M_PER_NM, "eta": -l.x / maxf(ac.gs * Units.MS_PER_KT, 40.0)})
+			if l.x < 0.0 and absf(l.y) < 900.0 and l.x > -14.0 * Units.M_PER_NM: finals.append({"ac": ac, "rwy": ac.approach_runway, "d": -l.x / Units.M_PER_NM, "eta": Flow.landing_eta(ac)}) # the same time as on every other screen
 	for v in Sim.vehicles:
 		var p := Airport.pair_of(v.get("pos", Vector3(0, 0, 9e5)), 4.0)
 		if p != "": occupied[p] = occupied.get(p, []) + [v]
@@ -95,7 +96,7 @@ func _scan() -> void:
 		if f.eta < 60.0: hot[pair] = true
 		var others: Array = occupied.get(pair, []).filter(func(o): return not (o is Aircraft) or o != f.ac)
 		if f.eta < 20.0 and not others.is_empty() and banner.is_empty():
-			var o: Variant = others[0]; banner = {"text": "Runway %s occupied by %s, %s is %d seconds out" % [f.rwy, o.callsign if o is Aircraft else "a vehicle", f.ac.callsign, int(f.eta)], "ac": {f.ac.id: true, (o.id if o is Aircraft else -1): true}}
+			var o: Variant = others[0]; banner = {"text": "Runway %s occupied by %s, %s is %d seconds out" % [f.rwy, o.callsign if o is Aircraft else "a vehicle", f.ac.callsign, int(f.eta)], "ac": {f.ac.id: true, (o.id if o is Aircraft else -1): true}, "pairs": [pair], "urgent": true}
 	for a in Sim.alerts.values():
 		var k := (str(a.get("kind", "")) + " " + str(a.get("text", ""))).to_upper()
 		if k.contains("INCURSION") or k.contains("RUNWAY") or k.contains("COLLISION") or k.contains("GROUND"):
@@ -105,7 +106,9 @@ func _scan() -> void:
 				if x == null:
 					for b in Sim.aircraft: if (q is int and b.id == q) or str(q) == b.callsign: x = b
 				if x: ids[x.id] = true
-			banner = {"text": str(a.get("text", "Runway incursion")), "ac": ids}; break
+			var text := str(a.get("text", "Runway incursion")); var pairs := Airport.PAIRS.keys().filter(func(p): return Array(p.split("/")).any(func(e): return text.contains(e)))
+			if pairs.is_empty(): pairs = occupied.keys().filter(func(p): return occupied[p].any(func(o): return o is Aircraft and ids.has(o.id)))
+			var urgent: bool = str(a.get("level", "alert")) in ["alert", "warning"]; banner = {"text": text, "ac": ids if urgent else {}, "pairs": pairs, "urgent": urgent}; break # who only reported something is in no danger
 
 func _process(d: float) -> void:
 	_t -= d; _slow -= d
@@ -199,7 +202,7 @@ func _build_buttons() -> void:
 		var b := UiKit.Btn.new(t, UiKit.Btn.NORMAL, 20, Vector2(w, BOT_H - 14)); b.pressed.connect(func(): f.call(); _sync()); _btn[id] = b; bottom.add_child(b)
 	add.call("out", "-", func(): main_view.zoom(1.0 / 1.35), 54.0); add.call("in", "+", func(): main_view.zoom(1.35), 54.0); add.call("home", "Whole field", home, 150.0)
 	add.call("low", "Close-ups", func(): show_low = not show_low; var z := main_view.s; _layout(); (home() if z < 0.6 else main_view.refresh()), 136.0)
-	add.call("tags", "Data tags", func(): opt.tags = not opt.tags, 130.0); add.call("stands", "Stands", func(): opt.stands = not opt.stands; main_view.refresh(), 110.0); add.call("vehicles", "Vehicles", func(): opt.vehicles = not opt.vehicles, 122.0)
+	add.call("tags", "Data tags", func(): opt.tags = not opt.tags, 130.0); add.call("stands", "Stands", func(): opt.stands = not opt.stands; for v in [main_view] + insets: v.refresh(), 110.0); add.call("vehicles", "Vehicles", func(): opt.vehicles = not opt.vehicles, 122.0)
 	var sp := Label.new(); sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; sp.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; sp.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; sp.size_flags_vertical = Control.SIZE_FILL
 	sp.add_theme_font_size_override("font_size", 20); sp.add_theme_color_override("font_color", UiKit.FAINT); sp.text = "Select an aircraft, then click taxiways to draw its route" if position_id == &"GND" else ""; bottom.add_child(sp)
 	_sync()
@@ -261,13 +264,14 @@ func set_hover(ac: Aircraft) -> void:
 # ================================================================== one map window
 class View extends Control:
 	var panel: Control; var main := true; var s := 0.45; var c := Vector2.ZERO; var key := ""; var title := ""
-	var still: Control; var over: Control; var tags := Tags.new(); var rects := {}
+	var still: Control; var lett: Control; var over: Control; var tags := Tags.new(); var rects := {}; var words := []; var ends := []; var note := {}
+	var _under: Array[Rect2] = []   ## what the letters have to give way to
 	var _press := {}; var _mouse := Vector2.ZERO; var _title: UiKit.Btn
 	func _init(p: Control, is_main: bool) -> void:
 		panel = p; main = is_main; clip_contents = true
-		still = Control.new(); over = Control.new()
-		for q in [still, over]: q.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(q)
-		still.draw.connect(func(): Map.still(still, self, panel.opt)); over.draw.connect(_draw_over)
+		still = Control.new(); lett = Control.new(); over = Control.new()
+		for q in [still, lett, over]: q.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(q)
+		still.draw.connect(func(): Map.still(still, self)); lett.draw.connect(func(): Tags.write(lett, words)); over.draw.connect(_draw_over)
 		mouse_exited.connect(func(): panel.set_hover(null))
 	func _ready() -> void:
 		if main: return
@@ -277,7 +281,9 @@ class View extends Control:
 		key = k; title = VIEWS[k][0]; c = Vector2(VIEWS[k][1], VIEWS[k][2]); s = VIEWS[k][3]
 		if _title: _title.text = title
 		refresh()
-	func refresh() -> void: still.size = size; over.size = size; still.queue_redraw(); over.queue_redraw()
+	func refresh() -> void:
+		words = Map.names(self, panel.opt); Tags.settle(words, _under)
+		for q in [still, lett, over]: q.size = size; q.queue_redraw()
 	func m(p: Vector3) -> Vector2: return size * 0.5 + (Vector2(p.x, p.z) - c) * s
 	func world(p: Vector2) -> Vector3: var q := (p - size * 0.5) / s + c; return Vector3(q.x, 0, q.y)
 	func zoom(k: float, at := Vector2.INF) -> void:
@@ -341,8 +347,22 @@ class View extends Control:
 			if (not ac.on_ground and ac.pos.y > 400.0) or not Rect2(Vector2.ZERO, size).has_point(p) or not _tagged(ac): continue
 			alive[ac.id] = true; var l := _lines(ac)
 			items.append({"key": ac.id, "p": p, "size": Vector2(maxf(UiKit.width(l[0], 20, true), UiKit.width(l[1], 20)) + 14.0, 47.0), "prio": 3.0 if ac == Game.selected else (2.0 if ac.controller == panel.position_id else 1.0), "pref": 0 if ac.pos.z < -300.0 else 1})
+		# what the tags should leave free
+		ends = _ends(); note = _banner(); var full := Rect2(Vector2.ZERO, size); var solid := []; _under = []
+		for w in words: solid.append([w.r, w.w])
+		for e in ends: for q in [e.r, e.chip]: if q.size.x > 0.0: solid.append([q.grow(3.0), 90.0]); _under.append(q)
+		if not note.is_empty(): solid.append([note.r.grow(4.0), 90.0]); _under.append(note.r)
+		if not main: _under.append(Rect2(0, 0, 220, 46)) # the button with the name of the view
+		for ac in Sim.aircraft:
+			var p := m(ac.pos); var still_there: bool = ac.phase in [Aircraft.Phase.PARKED, Aircraft.Phase.ARRIVED]
+			if (not ac.on_ground and ac.pos.y > 400.0) or not full.has_point(p): continue
+			var q := Rect2(p, Vector2.ZERO).grow(maxf(10.0, float(ac.perf().len) * 0.4 * s))
+			if not alive.has(ac.id): solid.append([q, 6.0 if still_there else 22.0])
+			if not still_there: _under.append(q)
 		tags.forget(alive); var r := maxf(10.0, 18.0 * s)
-		rects = tags.place(items, box, [r + 6.0, r + 34.0, r + 70.0, r + 110.0], dt, r * 1.6); over.queue_redraw()
+		rects = tags.place(items, box, [r + 6.0, r + 34.0, r + 70.0, r + 110.0, r + 155.0], dt, r * 1.6, solid); over.queue_redraw()
+		for q: Rect2 in rects.values(): _under.append(q.grow(1.0))
+		if Tags.settle(words, _under): lett.queue_redraw()
 
 	func _path(nodes: Array, col: Color, w: float, dashed := false) -> void:
 		if nodes.size() < 2: return
@@ -363,11 +383,12 @@ class View extends Control:
 		var P := Aircraft.Phase; var sel := Game.selected; var bl := UiKit.blink(2.0)
 		# runways: tinted while occupied, red when that is dangerous
 		for k in Airport.PAIRS:
-			var q: Dictionary = Airport.PAIRS[k]
+			var q: Dictionary = Airport.PAIRS[k]; var a := m(Vector3(q.x0 - 60, 0, q.z - 22.5)); var r := Rect2(a, m(Vector3(q.x1 + 60, 0, q.z + 22.5)) - a)
+			if Sim.closed_runways.has(k): # as on the live table: dark red with crosses
+				over.draw_rect(r, Color(0.45, 0.07, 0.05, 0.5)); for x in [0.08, 0.36, 0.64, 0.92]: UiKit.cross(over, Vector2(lerpf(r.position.x, r.end.x, x), r.get_center().y), clampf(r.size.y * 0.35, 7.0, 16.0), UiKit.ALERT, 4.0)
 			if panel.occupied.has(k):
-				var bad: bool = not panel.banner.is_empty(); var a := m(Vector3(q.x0 - 60, 0, q.z - 22.5)); var r := Rect2(a, m(Vector3(q.x1 + 60, 0, q.z + 22.5)) - a)
+				var bad: bool = panel.banner.get("urgent", false) and panel.banner.pairs.has(k)
 				over.draw_rect(r, Color(UiKit.ALERT, 0.36 if bl else 0.18) if bad else Color("c98f2e", 0.24)); over.draw_rect(r, UiKit.ALERT if bad else Color("c98f2e"), false, 2.0)
-		_runway_names()
 		Map.hold_bars(over, self, panel.hot)
 		# routes
 		var show: Array = []
@@ -406,30 +427,48 @@ class View extends Control:
 			Map.aircraft(over, self, ac, col, Color.WHITE if ac == sel else (UiKit.ACCENT if ac == panel.hover else Color.TRANSPARENT))
 			if ac == sel or bad and bl: over.draw_arc(p, maxf(17.0, float(ac.perf().len) * 0.62 * s), 0, TAU, 48, UiKit.ALERT if bad else UiKit.ACCENT, 2.2, true)
 			if ac.on_ground and ac.gs > 3.0 and not quiet: over.draw_line(p + _dir(ac) * maxf(12.0, float(ac.perf().nose) * s), p + _dir(ac) * (maxf(12.0, float(ac.perf().nose) * s) + ac.gs * 0.8), col, 2.0, true)
-		# data tags
-		for ac in Sim.aircraft:
-			if not rects.has(ac.id): continue
-			var p := m(ac.pos); var r: Rect2 = rects[ac.id]; var mine: bool = ac.controller == panel.position_id; var col := UiKit.ac_color(ac); var bad: bool = panel.banner.get("ac", {}).has(ac.id)
-			var q := Tags.attach(p, r); var d := q - p; var e := maxf(10.0, float(ac.perf().len) * 0.45 * s)
-			if d.length() > e: over.draw_line(p + d.normalized() * e, q, Color(col, 0.7), 1.4, true)
+		# data tags: first all the leader lines, so that none runs over a text
+		var tagged := Sim.aircraft.filter(func(a): return rects.has(a.id))
+		for ac: Aircraft in tagged:
+			var p := m(ac.pos); var q := Tags.attach(p, rects[ac.id]); var d := q - p; var e := maxf(10.0, float(ac.perf().len) * 0.45 * s)
+			if d.length() > e: over.draw_line(p + d.normalized() * e, q, Color(UiKit.ac_color(ac), 0.7), 1.4, true)
+		for ac: Aircraft in tagged:
+			var r: Rect2 = rects[ac.id]; var mine: bool = ac.controller == panel.position_id; var col := UiKit.ac_color(ac); var bad: bool = panel.banner.get("ac", {}).has(ac.id)
 			var calls: bool = mine and ac.request != &""
 			UiKit.box(over, r, Color(UiKit.BG, 0.86) if not bad else Color("5a1512"), 3, UiKit.ACCENT if ac == sel else (UiKit.ALERT if bad else (UiKit.WARN if calls and UiKit.blink(1.2) else Color(UiKit.LINE, 0.9))), 2 if ac == sel or calls or bad else 1)
 			var l := _lines(ac); UiKit.label(over, Rect2(r.position + Vector2(7, 2), Vector2(r.size.x - 9, 22)), l[0], 20, col if mine or ac == sel else UiKit.mix(col, UiKit.DIM, 0.5), UiKit.LEFT, true); UiKit.label(over, Rect2(r.position + Vector2(7, 23), Vector2(r.size.x - 9, 22)), l[1], 20, UiKit.TEXT if mine else UiKit.DIM)
-		if main and not panel.banner.is_empty():
-			var t: String = panel.banner.text; var w := minf(UiKit.width(t, 30, true) + 60.0, size.x - 40.0); var r := Rect2((size.x - w) * 0.5, 12, w, 58)
-			UiKit.box(over, r, Color("c22b1f") if bl else Color("6e1711"), 6, Color("ffb3aa"), 2); UiKit.label(over, r.grow_individual(-14, 0, -14, 0), t, 30, Color.WHITE, UiKit.CENTER, true)
+		for e in ends: # runway numbers and the next landing, on top of everything
+			UiKit.label(over, e.r, e.id, 24, e.col, UiKit.CENTER, true)
+			if e.t != "": UiKit.box(over, e.chip, Color("33290f", 0.95), 4, UiKit.ARR, 1); UiKit.label(over, e.chip, e.t, 20, UiKit.ARR, UiKit.CENTER, true)
+		if not note.is_empty():
+			UiKit.box(over, note.r, Color("c22b1f") if bl and note.urgent else Color("6e1711"), 6, Color("ffb3aa"), 2)
+			for i in note.lines.size(): UiKit.label(over, Rect2(note.r.position + Vector2(10, 3 + i * note.lh), Vector2(note.r.size.x - 20, note.lh)), note.lines[i], note.fs, Color.WHITE, UiKit.CENTER, true)
 		if not main: over.draw_rect(Rect2(Vector2.ZERO, size), UiKit.LINE2, false, 2.0)
 
 	static func _dir(ac: Aircraft) -> Vector2: return Vector2(0, -1).rotated(deg_to_rad(ac.track if ac.gs > 1.0 else ac.heading))
 
-	func _runway_names() -> void:
+	## Runway numbers off the ends of the runways and, beside those in use for landing, who comes next: [{id, r, col, t, chip}]
+	func _ends() -> Array:
+		var out := []
 		for id in Airport.RWY:
-			var r: Dictionary = Airport.RWY[id]; var d := Units.dir(r.hdg); var p := m(r.thr - d * 95.0); var arr: bool = Sim.rwy_config.arr.has(id); var dep: bool = Sim.rwy_config.dep.has(id)
-			var use := arr or dep; var col := UiKit.TEXT if use else UiKit.FAINT
-			p.x = clampf(p.x, 34.0, size.x - 34.0) if main and s < 0.6 else p.x
-			var up := -1.0 if r.pair == "09L/27R" else 1.0
-			UiKit.label(over, Rect2(p.x - 32, p.y - 14 + up * 26.0, 64, 28), id, 24, col, UiKit.CENTER, true)
-			var t: String = panel.eta_text(id) if arr else ""
-			if t != "" and main:
-				var w := UiKit.width(t, 20, true) + 16.0; var x := p.x - 40.0 - w if p.x > size.x * 0.5 else p.x + 40.0; var y := p.y - 14.0 + up * 26.0
-				UiKit.box(over, Rect2(x, y, w, 28), Color("33290f", 0.95), 4, UiKit.ARR, 1); UiKit.label(over, Rect2(x, y, w, 28), t, 20, UiKit.ARR, UiKit.CENTER, true)
+			var r: Dictionary = Airport.RWY[id]; var p := m(r.thr - Units.dir(r.hdg) * 95.0); var arr: bool = Sim.rwy_config.arr.has(id); var use: bool = arr or Sim.rwy_config.dep.has(id)
+			if (main and s < 0.6) or (p.x > -10.0 and p.x < size.x + 10.0): p.x = clampf(p.x, 34.0, size.x - 34.0)
+			p.y += -26.0 if r.pair == "09L/27R" else 26.0
+			var e := {"id": id, "r": Rect2(p.x - 32, p.y - 14, 64, 28), "col": UiKit.TEXT if use else UiKit.FAINT, "t": panel.eta_text(id) if arr and main else "", "chip": Rect2()}
+			if e.t != "": var w := UiKit.width(e.t, 20, true) + 16.0; e.chip = Rect2(p.x - 40.0 - w if p.x > size.x * 0.5 else p.x + 40.0, p.y - 14.0, w, 28)
+			if Rect2(Vector2.ZERO, size).intersects(e.r): out.append(e)
+		return out
+
+	## The alert line: on the grass between the two runways, where no plane can be; when that is not in view at the top or at the bottom.
+	func _banner() -> Dictionary:
+		if not main or panel.banner.is_empty(): return {}
+		var t: String = panel.banner.text; var fs := 28; var lines := PackedStringArray([t])
+		if UiKit.width(t, fs, true) > 900.0:
+			fs = 24; lines = UiKit.wrap(t, UiKit.width(t, fs, true) * 0.55, fs, true) # two lines of about the same length
+			if lines.size() > 2: lines = UiKit.wrap(t, 860.0, fs, true)
+		var w := 0.0; var lh := fs * 1.17
+		for l in lines: w = maxf(w, UiKit.width(l, fs, true) + 48.0)
+		var h := lines.size() * lh + 6.0; var a := m(Vector3(-1120, 0, -600)); var b := m(Vector3(1120, 0, -400)); var y0 := a.y + 12.0; var y1 := b.y - 22.5 * s - 2.0; var r := Rect2((size.x - w) * 0.5, 12, w, h)
+		if y1 - y0 >= h and y0 > 0.0 and y1 < size.y and a.x + 14.0 < r.position.x and b.x - 14.0 > r.end.x: r.position.y = (y0 + y1 - h) * 0.5
+		elif ends.any(func(e): return r.intersects(e.r) or r.intersects(e.chip)): r.position.y = size.y - h - 12.0
+		return {"r": r, "lines": lines, "fs": fs, "lh": lh, "urgent": panel.banner.get("urgent", true)}

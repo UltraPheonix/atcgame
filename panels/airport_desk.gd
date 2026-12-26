@@ -66,7 +66,7 @@ func tick(dt: float) -> void:
 	for l in lanes.values(): l.update()
 	if _slow <= 0.0:
 		_slow = 0.4; list.update(); pages[page].update(); queue_redraw(); var h := Hotline.main(); var c := h.first() if h != null else {}
-		_phone.visible = not c.is_empty() and c.rings and not h.up; if _phone.visible: _phone.text = "%s on the telephone" % C.LINE_NAME[c.line]; _phone.accent = UiKit.WARN if c.urgent else UiKit.ACCENT
+		_phone.visible = not c.is_empty() and c.rings and not h.up; if _phone.visible: _phone.text = "%s on the telephone" % C.who(c.line, true); _phone.accent = UiKit.WARN if c.urgent else UiKit.ACCENT
 
 func _changed(_what: String) -> void: _slow = minf(_slow, 0.05); map.changed_now()
 
@@ -127,31 +127,35 @@ class Lane extends Control:
 		var asks := state == "asks"; var k := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.0045); var edge := UiKit.mix(UiKit.LINE, UiKit.ACCENT, k) if asks else UiKit.LINE
 		UiKit.box(self, Rect2(Vector2.ZERO, size), PanelCommon.CARD, 6, edge, 2 if asks else 1)
 		var end := AirportCommon.active_end(f, pair); var c := f.codes(end); var w: int = c.min(); UiKit.label(self, Rect2(16, 6, 260, 30), "Runway " + pair, 22, UiKit.TEXT, UiKit.LEFT, true)
-		var who := AirportCommon.occupant(pair); var shut := PanelCommon.closed_reason(pair); var st := "Closed" if shut != "" else ("%s is on it" % who if who != "" else ("%s is on it" % job.name if state in ["works", "leaves"] else "Empty")); var sc := UiKit.ALERT if shut != "" else (UiKit.WARN if st != "Empty" else UiKit.GOOD)
-		UiKit.label(self, Rect2(size.x - 276, 6, 260, 30), st, 21, sc, UiKit.RIGHT)
-		_line(f)
+		var low := ""; for ac: Aircraft in Sim.aircraft: if not ac.on_ground and ac.alt() < 1500.0 and Airport.pair_of(ac.pos, 10.0) == pair: low = ac.callsign      # just lifted off or about to touch down: the map shows it there too
+		var who := AirportCommon.occupant(pair); var shut := AirportCommon.shut(pair); var st := "Closed" if shut else ("%s is on it" % who if who != "" else ("%s is on it" % job.name if state in ["works", "leaves"] else ("%s is above it" % low if low != "" else "Empty"))); var sc := UiKit.ALERT if shut else (UiKit.WARN if st != "Empty" else UiKit.GOOD)
+		UiKit.label(self, Rect2(size.x - 276, 6, 260, 30), st, 22, sc, UiKit.RIGHT)
+		_line(f, shut)
 		# the clock of the gap
-		var t: String = "Free" if g.next.is_empty() else UiKit.mmss(g.left); var cap := "nobody is coming" if g.next.is_empty() else "until %s lands" % g.next.ac.callsign; var col: Color = UiKit.GOOD if g.next.is_empty() else UiKit.TEXT if g.left > 150.0 else (UiKit.WARN if g.left > 60.0 else UiKit.ALERT)
+		var t: String = "Free" if g.next.is_empty() else UiKit.mmss(g.left); var cant: Array = AirportCommon.no_landing(f, end) if AirportCommon.lands_on(f, pair) else []; var cap := "nobody is coming" if g.next.is_empty() else ("until %s lands" if cant.is_empty() else "until %s is here") % g.next.ac.callsign; var col: Color = UiKit.GOOD if g.next.is_empty() else UiKit.TEXT if g.left > 150.0 else (UiKit.WARN if g.left > 60.0 else UiKit.ALERT)
 		if state == "works" and not g.next.is_empty(): t = UiKit.mmss(maxf(0.0, g.call_off)); cap = "left to call them off"; col = UiKit.GOOD if g.call_off > 90.0 else (UiKit.WARN if g.call_off > 25.0 else UiKit.ALERT)
-		UiKit.label(self, Rect2(16, 106, 204, 60), t, 48, col, UiKit.LEFT, true); UiKit.label(self, Rect2(16, 166, 208, 28), cap, 20, UiKit.DIM)
+		elif shut: t = "Closed"; cap = AirportCommon.closed_words(pair); col = UiKit.ALERT
+		UiKit.label(self, Rect2(16, 106, 204, 60), t, 48, col, UiKit.LEFT, true); UiKit.label(self, Rect2(16, 166, 212, 28), cap, 20, UiKit.DIM)
 		var a := ""; var b := ""; var bc := UiKit.DIM
 		match state:
 			"asks": a = _ask(); b = g.words; bc = AirportCommon.VERDICT_COL[g.verdict]
 			"works": a = "%s %s, %d %% done" % [job.name, AirportCommon.JOB_DOES[job.kind].trim_suffix(" from").trim_suffix(" on"), int(job.done * 100.0)]; b = "They leave in %d s when called" % int(g.off)
 			"goes": a = "%s may enter" % job.name; b = "They read it back and look both ways"; bc = UiKit.ACCENT
-			"leaves": a = "%s is leaving the runway" % job.name; b = "Clear in %d s" % ceili(job.t); bc = UiKit.WARN
+			"leaves": a = "%s is leaving the runway" % job.name; b = "The runway is clear in %d s" % ceili(job.t); bc = UiKit.WARN
 			"comes": a = "%s: %s" % [job.name, AirportCommon.low(AirportField.JOBS[job.kind][0])]; b = "There in %s, will ask you first" % UiKit.mmss(job.t) if job.state == "driving" else "Will do it after another job"
 			"":
-				var told := f.told_codes(end); a = "Crews hear %s: %s" % [AirportCommon.code_text(told), AirportCommon.CODE_WORD[told.min()]]; var old := f.report_age(pair)
-				if f.report_wrong(pair): b = "Now it is %s. Send somebody to look" % AirportCommon.code_text(c); bc = UiKit.WARN if w < 5 else UiKit.ACCENT
-				else: b = "Report from %s, %s old" % [f.reported[pair].by, AirportCommon.about(old)]
-		UiKit.label(self, Rect2(226, 102, size.x - 242, 24), a, 20, UiKit.TEXT, UiKit.LEFT, asks); UiKit.label(self, Rect2(226, 125, size.x - 242, 24), b, 20, bc)
+				var told := f.told_codes(end); a = "Pilots hear %s: %s" % [AirportCommon.code_text(told), AirportCommon.GRIP[told.min()]]
+				if shut and not g.next.is_empty(): b = "%s is %s away: it cannot land" % [g.next.ac.callsign, UiKit.mmss(g.left)]; bc = UiKit.ALERT
+				elif not cant.is_empty(): b = "No landings: %s" % cant[1]; bc = UiKit.ALERT
+				elif f.report_wrong(pair): b = "It has changed: %s now" % AirportCommon.code_text(c); bc = UiKit.WARN if w < 5 else UiKit.ACCENT
+				else: b = "%s looked %s ago" % [f.reported[pair].by, AirportCommon.about(f.report_age(pair))]
+		UiKit.label(self, Rect2(226, 101, size.x - 242, 24), a, 21, UiKit.TEXT, UiKit.LEFT, asks); UiKit.label(self, Rect2(226, 125, size.x - 242, 24), b, 21, bc)
 	func _ask() -> String: return "%s %s" % [job.name, {"inspect": "wants to inspect it", "debris": "wants to pick up debris", "birds": "wants to chase birds", "sweep": "wants to sweep it", "plough": "wants to clear the snow", "deice": "wants to de-ice it", "rubber": "wants to clean off rubber", "lamps": "wants to change lamps"}.get(job.kind, "wants to go on")]
 	## Eight minutes from now to the right: landings as blocks, the team's work as a bar that fits into the gap or not
-	func _line(_f: AirportField) -> void:
+	func _line(_f: AirportField, shut: bool) -> void:
 		var y := 58.0; var h := 22.0; var r := Rect2(16, y, size.x - 32, h); UiKit.box(self, r, PanelCommon.WELL, 4, UiKit.LINE, 1)
-		var from := 0.0
-		for q in g.all: # green where the runway is free long enough to be useful
+		var from := AHEAD if shut else 0.0; if shut: draw_rect(r.grow(-2), Color(UiKit.ALERT, 0.16))
+		for q in g.all if not shut else []: # green where the runway is free long enough to be useful
 			if q.eta - 45.0 - from > 60.0: draw_rect(Rect2(_t(from) + 1, y + 2, _t(minf(q.eta - 45.0, AHEAD)) - _t(from) - 2, h - 4), Color(UiKit.GOOD, 0.13))
 			from = q.eta + 55.0
 			if from > AHEAD: break
@@ -175,38 +179,42 @@ class Attention extends Control:
 	var rows: Array = []
 	var items: Array = []
 	var all := UiKit.Btn.new("Seen all", UiKit.Btn.GHOST, 20, Vector2(110, 34))
-	const RH := 78.0
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE; scroll.position = Vector2(8, 46); scroll.size = Vector2(size.x - 16, size.y - 54); add_child(scroll); add_child(all); all.position = Vector2(size.x - 122, 6); all.size = Vector2(112, 34)
 		all.pressed.connect(func(): var f := AirportCommon.field(); if f != null: f.acknowledge(); desk.tick(0.0))
 	func update() -> void:
 		var f := AirportCommon.field(); items = AirportCommon.attention(f) if f != null else []
 		while rows.size() < items.size(): var r := Row.new(); r.desk = desk; scroll.content.add_child(r); rows.append(r)
+		var y := 0.0
 		for i in rows.size():
 			rows[i].visible = i < items.size()
-			if i < items.size(): rows[i].position = Vector2(0, i * RH); rows[i].size = Vector2(scroll.size.x - 8, RH - 6); rows[i].put(items[i])
-		scroll.content_h = items.size() * RH; scroll.content.size = Vector2(scroll.size.x, scroll.content_h); all.visible = items.any(func(a): return not a.ack and a.id != "fog_coming") and items.size() > 1; queue_redraw()
+			if i < items.size(): rows[i].position = Vector2(0, y); rows[i].size.x = scroll.size.x - 8; y += rows[i].put(items[i]) + 6.0
+		scroll.content_h = y; scroll.content.size = Vector2(scroll.size.x, scroll.content_h); all.visible = items.any(func(a): return not a.ack and f.alarms.has(a.id)) and items.size() > 1; queue_redraw()
 	func _draw() -> void:
 		UiKit.box(self, Rect2(Vector2.ZERO, size), PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(16, 6, 300, 34), "Needs attention" if not items.is_empty() else "All is well", 22, UiKit.TEXT, UiKit.LEFT, true)
 		if items.is_empty():
 			var c := Vector2(size.x * 0.5, 150); draw_circle(c, 44, Color(UiKit.GOOD, 0.10), true, -1.0, true); draw_arc(c, 44, 0, TAU, 48, Color(UiKit.GOOD, 0.6), 2.0, true); UiKit.tick(self, c, 18.0, UiKit.GOOD, 5.0)
-			UiKit.label(self, Rect2(16, 214, size.x - 32, 28), "Nothing needs you here.", 21, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(16, 242, size.x - 32, 28), "Tap the map to ask about anything.", 21, UiKit.DIM, UiKit.CENTER)
+		var y := 214.0 if items.is_empty() else scroll.position.y + scroll.content_h + 40.0
+		if y < size.y - 60.0: UiKit.label(self, Rect2(16, y, size.x - 32, 28), "Nothing needs you here." if items.is_empty() else "Nothing else needs you here.", 21, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(16, y + 28, size.x - 32, 28), "Tap the map to ask about anything.", 21, UiKit.DIM, UiKit.CENTER)
 
 class Row extends Control:
 	var desk: Control
 	var a := {}
 	var b := UiKit.Btn.new("", UiKit.Btn.NORMAL, 20, Vector2(168, 48))
 	func _ready() -> void: mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(b); b.pressed.connect(func(): desk.do(a.step))
-	func put(x: Dictionary) -> void:
-		a = x; b.visible = x.step.has("label"); b.text = x.step.get("label", ""); b.kind = UiKit.Btn.PRIMARY if x.level == "warning" and not x.ack else UiKit.Btn.NORMAL; b.size = Vector2(172, 48); b.position = Vector2(size.x - 180, (size.y - 48) * 0.5); queue_redraw()
+	var _l: Array = []                ## the lines: text above, what is being done about it below in another colour
+	## Fills the row and gives back its height.
+	func put(x: Dictionary) -> float:
+		a = x; b.visible = x.step.has("label"); b.text = x.step.get("label", ""); b.kind = UiKit.Btn.PRIMARY if x.level == "warning" and not x.ack else UiKit.Btn.NORMAL; var bw := maxf(176.0, UiKit.width(b.text, 20, b.kind == UiKit.Btn.PRIMARY) + 28.0); var tw := size.x - (bw + 38.0 if b.visible else 28.0); _l = []
+		for l in UiKit.wrap(x.text, tw, 21): _l.append([l, false])
+		for l in UiKit.wrap(str(x.step.get("note", "")), tw, 21): _l.append([l, true])
+		size.y = maxf(72.0, _l.size() * 26.0 + 16.0); b.size = Vector2(bw, 48); b.position = Vector2(size.x - bw - 8.0, (size.y - 48) * 0.5); queue_redraw(); return size.y
 	func _draw() -> void:
 		if a.is_empty(): return
-		var col: Color = AirportCommon.LEVEL_COL.get(a.level, UiKit.ACCENT); var busy: bool = a.step.get("busy", false); var calm: bool = busy or a.ack; if calm: col = UiKit.mix(col, UiKit.FAINT, 0.65)
+		var col: Color = AirportCommon.LEVEL_COL.get(a.level, UiKit.ACCENT); var calm: bool = a.step.get("busy", false) or a.ack; if calm: col = UiKit.mix(col, UiKit.FAINT, 0.65)
 		UiKit.box(self, Rect2(Vector2.ZERO, size), Color("101f2a") if not calm else Color("0d1822"), 5); UiKit.box(self, Rect2(0, 0, 6, size.y), col if calm or a.level != "warning" or UiKit.blink(1.0) else col.darkened(0.4), 3)
-		var tw := size.x - (200.0 if a.step.has("label") else 28.0); var note: String = str(a.step.get("note", "")); var l := UiKit.wrap(a.text, tw, 20); var n := mini(l.size(), 2 if note != "" and l.size() == 1 else 3); var lh := 24.0; var y := (size.y - lh * (n + (1 if note != "" else 0))) * 0.5
-		if note != "" and l.size() > 1: n = mini(l.size(), 2); y = (size.y - lh * (n + 1)) * 0.5
-		for i in n: UiKit.label(self, Rect2(18, y, tw, lh), l[i], 20, UiKit.TEXT if not calm else UiKit.DIM); y += lh
-		if note != "": UiKit.label(self, Rect2(18, y, tw, lh), note, 20, UiKit.mix(UiKit.ACCENT, UiKit.DIM, 0.35))
+		var y := (size.y - _l.size() * 26.0) * 0.5
+		for l in _l: UiKit.label(self, Rect2(18, y, size.x - 22, 26), l[0], 21, UiKit.mix(UiKit.ACCENT, UiKit.DIM, 0.35) if l[1] else (UiKit.TEXT if not calm else UiKit.DIM)); y += 26.0
 
 # ================================================================== teams
 class Teams extends Control:
@@ -221,7 +229,7 @@ class Teams extends Control:
 			var t: String = AirportCommon.TEAM_ORDER[i]; var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 7); row.position = Vector2(12, 50 + i * 111 + 48); add_child(row)
 			for k in AirportCommon.TEAM_JOBS[t]:
 				var b := UiKit.Btn.new({"debris": "Pick up debris", "birds": "Scare birds", "plough": "Clear snow", "rubber": "Clean rubber", "lamps": "Change lamps", "repair": "Repair"}.get(k, AirportCommon.JOB_SHORT[k]), UiKit.Btn.NORMAL, 20, Vector2(60, 46)); b.pressed.connect(order.bind(k)); row.add_child(b); btn[k] = b
-			PanelCommon.snug(row, 20, size.x - 24, 46.0)
+			PanelCommon.snug(row, 20, size.x - 24, 46.0); for b in row.get_children(): b.custom_minimum_size.x = UiKit.width(b.text, 20) + 25.0      # room for every word in the same size
 			var o := UiKit.Btn.new("Call back", UiKit.Btn.GHOST, 20, Vector2(110, 34)); o.position = Vector2(size.x - 122, 50 + i * 111 + 8); o.size = Vector2(112, 34); o.pressed.connect(func(): var f := AirportCommon.field(); var j := AirportCommon.team_job(f, t) if f != null else {}; if not j.is_empty(): f.recall(j.id); desk.tick(0.0)); add_child(o); off[t] = o
 	func pick(p: String) -> void: pair = p; seg.value = p; desk.map.selected = p; desk.map.changed_now(); update()
 	func order(k: String) -> void:
@@ -245,7 +253,11 @@ class Teams extends Control:
 		for i in 3:
 			var t: String = AirportCommon.TEAM_ORDER[i]; var r := Rect2(0, 50 + i * 111, size.x, 105); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1); var j := AirportCommon.team_job(f, t); var n: String = AirportField.TEAMS[t][0]; var nw := UiKit.width(n, 22, true)
 			AirportMap._car(self, r.position + Vector2(26, 25), AirportMap.TEAM_COL[t]); UiKit.label(self, Rect2(r.position + Vector2(48, 8), Vector2(nw + 4, 34)), n, 22, UiKit.TEXT, UiKit.LEFT, true)
-			UiKit.label(self, Rect2(r.position + Vector2(62 + nw, 8), Vector2(size.x - nw - (194 if off[t].visible else 74), 34)), AirportCommon.job_words(f, j), 20, UiKit.DIM if j.is_empty() else (UiKit.ACCENT if j.state == "asks" else UiKit.TEXT))
+			UiKit.label(self, Rect2(r.position + Vector2(62 + nw, 8), Vector2(size.x - nw - (194 if off[t].visible else 74), 34)), _words(f, j), 20, UiKit.DIM if j.is_empty() else (UiKit.ACCENT if j.state == "asks" else UiKit.TEXT))
+
+	## "Fuel pump A, 2 %" next to the electrician: what they repair, without the word that no longer fits
+	func _words(f: AirportField, j: Dictionary) -> String:
+		var s := AirportCommon.job_words(f, j); return s.trim_prefix("Repairs ").left(1).to_upper() + s.trim_prefix("Repairs ").substr(1)
 
 # ================================================================== stands and ice
 class Stands extends Control:
@@ -278,7 +290,7 @@ class Fog extends Control:
 	var items: Array = []
 	var bs: Array[UiKit.Btn] = []
 	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE; seg = UiKit.Seg.new(AirportField.ENDS.map(func(e): return {"value": e, "label": e}), end, 20, 38.0); seg.position = Vector2(196, 6); seg.size = Vector2(size.x - 208, 38); add_child(seg); seg.picked.connect(func(e): end = e; update())
+		mouse_filter = Control.MOUSE_FILTER_IGNORE; seg = UiKit.Seg.new(AirportField.ENDS.map(func(e): return {"value": e, "label": e}), end, 20, 38.0); seg.position = Vector2(180, 6); seg.size = Vector2(size.x - 208, 38); add_child(seg); seg.picked.connect(func(e): end = e; update())
 		for i in 6: var b := UiKit.Btn.new("", UiKit.Btn.NORMAL, 20, Vector2(168, 34)); b.position = Vector2(size.x - 184, 53 + i * 42); b.size = Vector2(172, 34); b.pressed.connect(func(): if i < items.size(): desk.do(items[i]); update()); add_child(b); bs.append(b)
 	func show_now() -> void:
 		var f := AirportCommon.field(); if f != null and not f.active.arr.is_empty() and AirportField.SIDE.has(f.active.arr[0]): end = f.active.arr[0]; seg.value = end
@@ -300,7 +312,7 @@ class Fog extends Control:
 		var a := f.approach(end); var ready: bool = a.kind == "CAT III"; var u := f.usable(end); var td: float = f.true_rvr(AirportField.SIDE[end], AirportField.order(end)[0]); var col := UiKit.GOOD if ready else UiKit.WARN; if not u.ok: col = UiKit.ALERT
 		UiKit.box(self, Rect2(10, 306, size.x - 20, 68), Color(col, 0.10), 5, Color(col, 0.6), 1)
 		UiKit.label(self, Rect2(24, 310, size.x - 48, 30), "Crews may land by eye only" if a.kind == "VISUAL" else "Crews may land with %d ft of visibility (%s)" % [int(a.rvr_ft), {"LOC": "no glide path"}.get(a.kind, a.kind)], 20, col.lightened(0.2), UiKit.LEFT, true)
-		UiKit.label(self, Rect2(24, 340, size.x - 48, 28), "The runway has %s ft%s" % ["over 6,000" if td >= 5900.0 else PanelCommon.thousands(int(snappedf(td, 50.0))), "." if u.ok else ": too little. They must wait."], 20, UiKit.TEXT)
+		UiKit.label(self, Rect2(24, 340, size.x - 48, 28), "Pilots see %s ft%s" % ["over 6,000" if td >= 5900.0 else PanelCommon.thousands(int(snappedf(td, 50.0))), ". Good." if u.ok else ". They wait: %s." % AirportCommon.no_landing(f, end)[1]], 20, UiKit.TEXT)
 
 # ================================================================== journal
 class Journal extends Control:

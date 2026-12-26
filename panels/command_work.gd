@@ -17,7 +17,7 @@ var _more_for := -1
 
 func page() -> String:
 	if panel.ac() == null: return ""
-	if brain.pos == &"": return "other"
+	if not panel.mine(): return "other"
 	if brain.editing == "" or brain.cmd_of(brain.editing).is_empty(): return "list"
 	return "pick" if not brain.current_slot().is_empty() else "form"
 
@@ -113,7 +113,11 @@ func _form() -> void:
 		UiKit.tri(self, Vector2(r.end.x - 24, r.position.y + h * 0.5), 7.0, 90.0, UiKit.FAINT if not hov else UiKit.ACCENT)
 		target(id, r, brain.open_blank.bind(c.t, s.key))
 
+## The selected plane is not on this frequency (the guide on top says where it is): no orders, only the way back to the own callers.
 func _other() -> void:
-	var a: Aircraft = panel.ac(); surface(Rect2(0, 0, size.x, 220), Color(SURF, 0.6)); var who := UiKit.pos_name(a.controller)
-	txt(Rect2(0, 62, size.x, 44), "%s is with %s" % [a.callsign, who], 38, UiKit.TEXT, UiKit.CENTER, true)
-	txt(Rect2(0, 112, size.x, 38), "It listens to %s. You cannot reach it from here" % Phraseology.frequency_text(str(Airport.FREQ.get(a.controller, ""))), 26, SOFT, UiKit.CENTER)
+	var a: Aircraft = panel.ac(); var r := Rect2(0, 0, size.x, 300); var name_: String = SHORT_POS.get(a.controller, ""); surface(r, Color(SURF, 0.6))
+	var n: int = panel.rail.list.filter(func(x): return x.calling).size(); var here := Game.is_player(panel.position_id)
+	var why := "The computer works this desk" if a.controller == panel.position_id else ("Only %s can talk to it" % name_ if name_ != "" else "You can talk to it once it calls you")
+	txt(Rect2(20, 34, r.size.x - 40, 48), why, 36, UiKit.TEXT, UiKit.CENTER)
+	if a.controller != panel.position_id and name_ != "": txt(Rect2(20, 84, r.size.x - 40, 38), "You work that desk too. Its orders are on the %s desk" % name_ if Game.is_player(a.controller) else ("It has left your airspace" if a.controller == &"CTR" else "The computer works that desk"), 26, SOFT, UiKit.CENTER)
+	key("back", Rect2(20, 150, r.size.x - 40, 120), "Back to your planes" if here else "Close", func(): Game.select(null), {"kind": "go", "fs": 42, "note": ("Nobody is waiting for you" if n == 0 else ("%s waiting for you" % (many(n, "plane") + (" is" if n == 1 else " are")))) if here else ""})

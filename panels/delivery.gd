@@ -251,7 +251,7 @@ func _draw_queue() -> void:
 		UiKit.box(_list, r, Color("1c3c4d") if on else (Color("14242f") if i == _hot else Color("101f2e")), 4, UiKit.ACCENT if on else UiKit.LINE, 2 if on else 1)
 		_list.draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(6, r.size.y - 4)), UiKit.DEP)
 		UiKit.label(_list, Rect2(18, q[1] + 5, 160, 34), a.callsign, 25, UiKit.TEXT, UiKit.LEFT, true)
-		UiKit.label(_list, Rect2(18, q[1] + 38, 170, 28), "%s  %s" % [a.destination, a.type], 20, UiKit.DIM.lightened(0.1), UiKit.LEFT, false, true)
+		UiKit.label(_list, Rect2(18, q[1] + 38, 170, 28), "%s  %s" % [a.destination, a.type], 21, UiKit.DIM.lightened(0.1), UiKit.LEFT, false, true)
 		if a.request != &"":
 			var t := PanelCommon.waited(a); UiKit.label(_list, Rect2(r.end.x - 90, q[1] + 5, 78, 34), UiKit.mmss(t), 24, PanelCommon.wait_color(t), UiKit.RIGHT)
 			PanelCommon.meter(_list, Rect2(r.end.x - 74, q[1] + 47, 62, 10), t / 120.0, PanelCommon.wait_color(t))
@@ -272,7 +272,7 @@ func paint() -> void:
 	else: _readback(w)
 
 func _field(x: float, y: float, w: float, name: String, v: String, fs := 24, col := UiKit.TEXT, bold := false, mono := false) -> void:
-	UiKit.label(self, Rect2(x, y, w, 24), name, 20, UiKit.DIM); UiKit.label(self, Rect2(x, y + 24, w, 32), v, fs, col, UiKit.LEFT, bold, mono)
+	UiKit.label(self, Rect2(x, y - 1, w, 26), name, 22, UiKit.DIM); UiKit.label(self, Rect2(x, y + 24, w, 32), v, fs, col, UiKit.LEFT, bold, mono)
 
 func _form(r: Rect2, w: Dictionary) -> void:
 	UiKit.box(self, r, CARD, 6, UiKit.LINE, 1); var x := r.position.x + 16; var y := r.position.y + 8; var d: Dictionary = w.filed
@@ -280,14 +280,20 @@ func _form(r: Rect2, w: Dictionary) -> void:
 	for i in range(1, 4): draw_line(Vector2(x, y + i * 63 - 3), Vector2(r.end.x - 16, y + i * 63 - 3), UiKit.LINE, 1.0)
 	_field(x, y, 170, "Flight", ac.callsign, 28, UiKit.TEXT, true)
 	_field(x + 180, y, 200, "Aircraft", "%s, %s" % [ac.type, UiKit.wake_name(ac.wake()).to_lower()], 24, UiKit.WARN if ac.wake() in ["H", "J"] else UiKit.TEXT)
-	_field(x + 390, y, 60, "Stand", ac.stand); _field(x + 460, y, 76, "People", str(ac.pax) if ac.pax > 0 else "cargo" if ac.airline != "" else "-", 24)
+	_field(x + 390, y, 62, "Stand", ac.stand); _field(x + 460, y, 76, "People", str(ac.pax) if ac.pax > 0 else "cargo" if ac.airline != "" else "-", 24)
 	y += 63.0
 	var nm := _nm(); _field(x, y, 380, "To", "%s  %s" % [ac.destination, PanelCommon.city(ac.destination, ac.dest_name)], 24); _field(x + 390, y, 146, "Distance", "%s nm" % PanelCommon.thousands(nm) if nm > 0 else "-", 24)
 	y += 63.0
 	_field(x, y, 380, "Filed route", ac.route if ac.route != "" else ac.fix, 23, UiKit.TEXT, false, true); _field(x + 390, y, 146, "Off stand", PanelCommon.clock_at(ac.sched_time) if ac.sched_time > 0.0 else "-", 24)
 	y += 63.0
-	_field(x, y, 170, "On the strip", d.sid, 24, UiKit.TEXT, true); _field(x + 180, y, 120, "Level", level_text(d.cruise), 24, UiKit.TEXT, true)
-	_field(x + 300, y, 90, "Code", d.squawk if d.squawk != "" else "none", 24, UiKit.TEXT, true, true); _field(x + 390, y, 146, "Runway", ac.assigned_runway if ac.assigned_runway != "" else str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "-", 24, UiKit.TEXT, true)
+	# what was filed; once another clearance is given the old value is struck out and the new one stands beside it, as on a paper strip
+	var said: Dictionary = w.cmd if w.stage != "draft" else {}; var at := x; var i := 0; var stop := [x + 180, x + 300, x + 390]
+	for q in [["sid", "Filed departure" if said.is_empty() else "Departure", d.sid], ["cruise", "Level", level_text(d.cruise)], ["squawk", "Code", d.squawk if d.squawk != "" else "none"]]:
+		var now: String = q[2] if not said.has(q[0]) else level_text(int(said.cruise)) if q[0] == "cruise" else str(said[q[0]]); var dx := 0.0
+		if now != q[2]:
+			dx = UiKit.width(q[2], 17, true) + 8.0; UiKit.label(self, Rect2(at, y + 25, dx, 32), q[2], 17, UiKit.DIM, UiKit.LEFT, true); draw_line(Vector2(at - 1, y + 41), Vector2(at + dx - 7, y + 41), UiKit.DIM, 2.0)
+		_field(at, y, 170, q[1], "", 24); UiKit.label(self, Rect2(at + dx, y + 24, 120, 32), now, 24, UiKit.TEXT, UiKit.LEFT, true, q[0] == "squawk"); at = maxf(stop[i], at + dx + UiKit.width(now, 24, true, q[0] == "squawk") + 12.0); i += 1
+	_field(at, y, 146, "Runway", ac.assigned_runway if ac.assigned_runway != "" else str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "-", 24, UiKit.TEXT, true)
 
 func _nm() -> int:
 	if ac.tags.has("dist"): return roundi(ac.tags.dist)
@@ -343,16 +349,18 @@ func _rose(r: Rect2) -> void:
 		var v := up.rotated(deg_to_rad(a)); draw_line(c + v * rad, c + v * (rad - (12 if a % 90 == 0 else 7)), UiKit.LINE2, 2.0, true)
 	for q in [["N", 0], ["E", 90], ["S", 180], ["W", 270]]:
 		var v := up.rotated(deg_to_rad(q[1])); UiKit.label(self, Rect2(c + v * (rad + 17) - Vector2(14, 14), Vector2(28, 28)), q[0], 22, UiKit.TEXT, UiKit.CENTER, true)
-	UiKit.label(self, Rect2(r.position.x + 14, r.position.y + 8, 120, 28), "Even levels", 20, UiKit.DIM); UiKit.label(self, Rect2(r.end.x - 134, r.position.y + 8, 120, 28), "Odd levels", 20, UiKit.ACCENT.lerp(UiKit.DIM, 0.4), UiKit.RIGHT)
-	for k in Airport.DEP_FIXES: # fixes at their true bearing, on the inner ring
-		var p: Vector2 = Airport.FIXES[k]; var v := Vector2(p.x, -p.y).normalized(); var at := c + v * rad * 0.62; var on: bool = k == ac.fix
-		UiKit.tri(self, at, 8.0, 0.0, UiKit.DEP if on else UiKit.LINE2)
-		var lw := 70.0; var lp := at + Vector2(-lw * 0.5, 10) if absf(v.x) < 0.5 else at + Vector2(-lw * 0.5, -36)
-		UiKit.label(self, Rect2(lp, Vector2(lw, 26)), k, 20, UiKit.DEP if on else UiKit.FAINT, UiKit.CENTER, on)
+	UiKit.label(self, Rect2(r.position.x + 14, r.position.y + 6, 140, 28), "Even levels", 22, UiKit.DIM); UiKit.label(self, Rect2(r.end.x - 154, r.position.y + 6, 140, 28), "Odd levels", 22, UiKit.ACCENT.lerp(UiKit.DIM, 0.4), UiKit.RIGHT)
 	var fv := Vector2.ZERO
 	if Airport.FIXES.has(ac.fix): var p: Vector2 = Airport.FIXES[ac.fix]; fv = Vector2(p.x, -p.y).normalized() * rad * 0.62
-	var dv := up.rotated(deg_to_rad(crs))
-	draw_line(c, c + fv, Color(UiKit.DEP, 0.8), 3.0, true); PanelCommon.arrow(self, c + fv, c + dv * (rad - 4), UiKit.DEP, 3.0, 13.0)
+	var tip := c + up.rotated(deg_to_rad(crs)) * (rad - 4)
+	draw_line(c, c + fv, Color(UiKit.DEP, 0.8), 3.0, true); PanelCommon.arrow(self, c + fv, tip, UiKit.DEP, 3.0, 13.0)
+	for k in Airport.DEP_FIXES: # fixes at their true bearing, on the inner ring; the name on a side where the drawn way does not cross it
+		var p: Vector2 = Airport.FIXES[k]; var v := Vector2(p.x, -p.y).normalized(); var at := c + v * rad * 0.62; var on: bool = k == ac.fix
+		UiKit.tri(self, at, 8.0, 0.0, UiKit.DEP if on else UiKit.LINE2)
+		var lw := UiKit.width(k, 21, on) + 4.0; var below := Rect2(at + Vector2(-lw * 0.5, 9), Vector2(lw, 26)); var above := Rect2(at + Vector2(-lw * 0.5, -37), Vector2(lw, 26)); var lab := below if absf(v.x) < 0.5 else above
+		for q: Rect2 in [lab, above, below, Rect2(at + Vector2(14, -13), Vector2(lw, 26)), Rect2(at + Vector2(-14 - lw, -13), Vector2(lw, 26))]:
+			if not range(0, 21).any(func(i): return q.grow(2).has_point(c.lerp(c + fv, i / 20.0)) or q.grow(2).has_point((c + fv).lerp(tip, i / 20.0))): lab = q; break
+		UiKit.label(self, lab, k, 21, UiKit.DEP if on else UiKit.FAINT, UiKit.CENTER, on)
 	draw_circle(c, 5.0, UiKit.TEXT, true, -1.0, true)
 	var y := r.end.y - 78
 	UiKit.label(self, Rect2(r.position.x + 14, y, r.size.x - 28, 34), PanelCommon.city(ac.destination, ac.dest_name), 26, UiKit.TEXT, UiKit.CENTER, true)
@@ -365,7 +373,7 @@ func _half(c: Vector2, rad: float, from: float) -> PackedVector2Array:
 
 func _pickers(w: Dictionary) -> void:
 	var r := Rect2(MX, PICK_Y, size.x - MX - 14, 200); UiKit.box(self, r, CARD, 6, UiKit.LINE, 1)
-	for q in [["Departure", 14, 4], ["First altitude", 484, 4], ["Cruise", 14, 102], ["Code", 484, 102]]: UiKit.label(self, Rect2(r.position + Vector2(q[1], q[2]), Vector2(300, 30)), q[0], 21, UiKit.DIM)
+	for q in [["Departure", 14, 4], ["First altitude", 484, 4], ["Cruise", 14, 102], ["Code", 484, 102]]: UiKit.label(self, Rect2(r.position + Vector2(q[1], q[2]), Vector2(300, 30)), q[0], 22, UiKit.DIM)
 	var b := Rect2(MX, PICK_Y + 208, size.x - MX - 14, 170); UiKit.box(self, b, CARD, 6, UiKit.LINE, 1)
 	var note: String = w.note; var ready := missing().is_empty()
 	para(b.position + Vector2(16, 8), b.size.x - 32, "\"%s\"" % _words if ready and _words != "" else _words, 22, UiKit.TEXT if ready else UiKit.DIM, 1.3, 3)
@@ -375,7 +383,7 @@ func _pickers(w: Dictionary) -> void:
 func _readback(w: Dictionary) -> void:
 	var r := Rect2(MX, PICK_Y, size.x - MX - 14, size.y - PICK_Y - 14); UiKit.box(self, r, CARD, 6, UiKit.LINE, 1)
 	var x := r.position.x + 16; var cols := [0.0, 230.0, 420.0]; var st: String = w.stage; var k := _progress(w) if st == "heard" else 1.0
-	for q in [["Clearance", 0], ["You said", 1], ["Heard", 2]]: UiKit.label(self, Rect2(x + cols[q[1]], r.position.y + 6, 180, 30), q[0], 21, UiKit.DIM)
+	for q in [["Clearance", 0], ["You said", 1], ["Heard", 2]]: UiKit.label(self, Rect2(x + cols[q[1]], r.position.y + 6, 180, 30), q[0], 22, UiKit.DIM)
 	var y := r.position.y + 38; var help_on := PanelCommon.help() == "trainee"
 	for i in HEARD.size():
 		var h: Array = HEARD[i]; var v: Variant = w.cmd.get(h[0])
@@ -401,9 +409,9 @@ func _readback(w: Dictionary) -> void:
 			var left := clampf(1.0 - (Sim.time - w.t - w.dur) / 8.0, 0.0, 1.0)
 			if k >= 1.0 and left > 0.0: PanelCommon.meter(self, Rect2(x, r.end.y - 22, 380, 10), left, UiKit.ACCENT)
 		"sent": msg = w.note
-		"done": msg = "Cleared. Ground is on %s" % Airport.FREQ[&"GND"] if ac.has_clearance else "Taking it down"
+		"done": msg = ("Cleared. Now they ask for Ground, %s" if ac.request == &"HANDOFF" else "Cleared. Ground is on %s") % Airport.FREQ[&"GND"] if ac.has_clearance else "Taking it down"
 		"handed": msg = "Sent to Ground"
-	UiKit.label(self, Rect2(x, r.end.y - 62, 380, 36), msg, 22, col)
+	UiKit.label(self, Rect2(x, r.end.y - 62, 590 if st == "done" else 380, 36), msg, 22, col)
 
 static func _say(k: String, v: Variant) -> String:
 	if v == null: return "-"
