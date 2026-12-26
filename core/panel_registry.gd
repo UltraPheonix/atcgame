@@ -31,4 +31,16 @@ const P := {
 	"emergency": {"script": "res://panels/emergency.gd", "res": Vector2i(800, 600), "size": Vector2(0.34, 0.255), "ctx": {}, "title": "Crash alarm"},
 	"console": {"script": "res://systems/console_screen.gd", "res": Vector2i(1100, 760), "size": Vector2(0.42, 0.29), "ctx": {}, "title": "Service console"},
 	"staffing": {"script": "res://panels/staffing.gd", "res": Vector2i(1100, 760), "size": Vector2(0.62, 0.4284), "ctx": {}, "title": "Position board"},
+	# the owner's deck and the screens on the ceiling rail (tools/make_interior.py)
+	"table": {"script": "res://tower/interior/live_table.gd", "res": Vector2i(2048, 1152), "size": Vector2(2.0, 1.125), "ctx": {}, "title": "Live airport table"},
+	"wall_wind": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "wind"}, "title": "Wind"},
+	"wall_rwy": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "runways"}, "title": "Runways"},
+	"wall_arr": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "arrivals"}, "title": "Arrivals"},
+	"wall_dep": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "departures"}, "title": "Departures"},
+	"wall_field": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "field"}, "title": "Airfield"},
+	"wall_sys": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "systems"}, "title": "Tower systems"},
+	"wall_cctv": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "cctv"}, "title": "Cameras"},
+	"boss_sys": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "systems"}, "title": "Tower systems"},
+	"boss_cctv": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "cctv"}, "title": "Cameras"},
+	"boss_staff": {"script": "res://panels/staffing.gd", "res": Vector2i(1100, 760), "size": Vector2(0.56, 0.387), "ctx": {}, "title": "Position board"},
 }

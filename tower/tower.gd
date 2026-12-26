@@ -64,8 +64,8 @@ func seat_transform(pos: StringName, seated := false) -> Transform3D:
 
 ## Where a shift begins: at the top of the stairs, looking across the cab at the runways.
 func spawn_transform() -> Transform3D:
-	var e := Vector3(1.7, Airport.CAB_FLOOR_Y + 1.68, 1.6)
-	return global_transform * Transform3D(Basis.looking_at(Vector3(-0.16, -0.10, -1.0)), e)
+	var e := Vector3(3.72, Airport.CAB_FLOOR_Y + 1.68, 2.38)
+	return global_transform * Transform3D(Basis.looking_at(Vector3(-0.68, -0.12, -1.0)), e)
 
 func zone_of(p: Vector3) -> StringName:
 	var l := to_local(p); var d := 0.0
