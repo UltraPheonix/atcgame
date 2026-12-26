@@ -132,7 +132,7 @@ func _machine(cmd: String, rest: String) -> Array:
 ## What a tired person would type now against the troubles in the machine rooms.
 func _cures() -> PackedStringArray:
 	var out: PackedStringArray = []; var w := works
-	if w == null or w.b != b: return out
+	if w == null or w.b != b or w.radio.w == null: return out      # none, or already closed because the shift is over
 	if not w.power.line_ok[w.power.now]: out.append("line " + ("b" if w.power.now == "A" else "a"))
 	if not w.power.fan and w.power.oil_goal() > 101.0 and b.mains: out.append("transfer generator")
 	if w.fire.gas == "count": out.append("breaker rack c off"); out.append("hold gas")
