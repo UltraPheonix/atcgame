@@ -43,4 +43,16 @@ const P := {
 	"boss_sys": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "systems"}, "title": "Tower systems"},
 	"boss_cctv": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "cctv"}, "title": "Cameras"},
 	"boss_staff": {"script": "res://panels/staffing.gd", "res": Vector2i(1100, 760), "size": Vector2(0.56, 0.387), "ctx": {}, "title": "Position board"},
+	# ramp desk at the west window: who stands where, and what happens at the gates
+	"ramp_map": {"script": "res://tower/interior/ramp_map.gd", "res": Vector2i(1600, 900), "size": Vector2(0.92, 0.5175), "ctx": {}, "title": "Gates"},
+	"ramp_list": {"script": "res://tower/interior/ramp_list.gd", "res": Vector2i(900, 1200), "size": Vector2(0.42, 0.56), "ctx": {}, "title": "Turnarounds"},
+	"ramp_cctv": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "cctv", "camera": "gates"}, "title": "Gate cameras"},
+	# operations centre in the radar room: flow desk, systems desk and the big display
+	"flow": {"script": "res://tower/interior/flow.gd", "res": Vector2i(1600, 900), "size": Vector2(0.92, 0.5175), "ctx": {}, "title": "Traffic flow"},
+	"flow_wx": {"script": "res://panels/weather.gd", "res": Vector2i(1024, 768), "size": Vector2(0.44, 0.33), "ctx": {}, "title": "Weather"},
+	"flow_field": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "field"}, "title": "Airfield"},
+	"sys_power": {"script": "res://tower/interior/power_screen.gd", "res": Vector2i(1600, 900), "size": Vector2(0.92, 0.5175), "ctx": {}, "title": "Electricity"},
+	"sys_net": {"script": "res://tower/interior/network_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {}, "title": "Computers"},
+	"sys_log": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "journal"}, "title": "Logbook"},
+	"big_air": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(2560, 720), "size": Vector2(3.2, 0.9), "ctx": {"mode": "airspace"}, "title": "The big picture"},
 }
