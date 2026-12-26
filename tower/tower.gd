@@ -100,6 +100,7 @@ func light_at(local: Vector3) -> Vector3:
 	return Vector3(pow(c.r, 1.5), c.g * c.g, c.b * c.b) * 1.5 + Vector3(0.05, 0.03, 0.01)
 
 # ------------------------------------------------------------------ building
+var _stars: MeshInstance3D
 func _load_model() -> void:
 	var root: Node = load("res://assets/tower/tower.glb").instantiate()
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
@@ -122,6 +123,7 @@ func _load_model() -> void:
 			if mat == "carpet":
 				for s in mi.mesh.get_surface_count():
 					var a: Array = mi.mesh.surface_get_arrays(s); if a[Mesh.ARRAY_COLOR] != null: _floor_v.append_array(a[Mesh.ARRAY_VERTEX]); _floor_c.append_array(a[Mesh.ARRAY_COLOR])
+			if mat == "star": _stars = mi
 			add_child(mi)
 	root.queue_free()
 
@@ -286,7 +288,7 @@ func _update_light(force := false) -> void:
 		"warm": lv = 0.8
 		"red": lamp = Vector3(1.0, 0.10, 0.045); lv = 0.6
 	mats.set_in("sky_l", sky_l); mats.set_in("lamp_l", lamp * lv * 1.6)
-	mats.set_glow("lamp_glow", lamp * lv * 4.2); mats.set_glow("star", Vector3(0.9, 1.0, 1.25) * smoothstep(0.6, 1.0, n))
+	mats.set_glow("lamp_glow", lamp * lv * 4.2); mats.set_glow("star", Vector3(0.9, 1.0, 1.25) * smoothstep(0.6, 1.0, n)); if _stars: _stars.visible = n > 0.6
 	if mats.special.has("sky_ceiling"):
 		var sc: ShaderMaterial = mats.special.sky_ceiling
 		for q in [["sky_l", sky_l], ["night", n], ["dusk", dusk * (1.0 - cover * 0.6)], ["side", 1.0 if hour < 12.0 else -1.0], ["room", room * maxf(rc, 0.0)]]: sc.set_shader_parameter(q[0], q[1])

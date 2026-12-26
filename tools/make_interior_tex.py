@@ -1,9 +1,10 @@
 """Prints and textures for the new cab interior: assets/tower/atlas2.png (nameplate, newspapers, notes, labels) and a calmer carpet.
 Run: python3 tools/make_interior_tex.py. tools/make_interior.py reads RECT2 from here."""
 import os, random, sys
-A2W, A2H = 2048, 1280
+A2W, A2H = 2048, 1536
 RECT2 = {"news": (0, 0, 560, 780), "news2": (570, 0, 520, 730), "note": (1100, 0, 940, 520), "nameplate": (1100, 530, 640, 130), "tbl": (1100, 670, 760, 70), "scenes": (1100, 750, 900, 250),
-         "wake": (0, 790, 330, 470), "roster2": (340, 790, 330, 470), "wx2": (680, 790, 330, 470), "label0": (1100, 1010, 300, 110), "label1": (1410, 1010, 300, 110), "label2": (1720, 1010, 300, 110), "label3": (1100, 1130, 300, 110)}
+         "wake": (0, 790, 330, 470), "roster2": (340, 790, 330, 470), "wx2": (680, 790, 330, 470), "label0": (1100, 1010, 300, 110), "label1": (1410, 1010, 300, 110), "label2": (1720, 1010, 300, 110), "label3": (1100, 1130, 300, 110),
+         "n_ramp": (0, 1290, 250, 60), "n_flow": (260, 1290, 250, 60), "n_sys": (520, 1290, 250, 60), "board2": (780, 1290, 700, 90), "rackc": (1490, 1290, 250, 60)}
 
 
 def main():
@@ -39,6 +40,8 @@ def main():
     x, y, w, h = bg("scenes", (190, 152, 88)); box(x + 8, y + 8, x + w - 8, y + h - 8, None, (92, 66, 30), 1.6); txt(x + w / 2, y + 36, "ROOM LIGHT", "b", 30, (44, 30, 12), "mm")
     for i, t in enumerate(("DAY", "EVENING", "NIGHT", "RED")): txt(x + w * (.14 + .24 * i), y + h - 34, t, "b", 27, (44, 30, 12), "mm")
     for n, a, b in (("label0", "FIRST RADIO", "18 hours per battery"), ("label1", "FIRST MUG", "chipped, not retired"), ("label2", "FIRST EARNINGS", "framed the same night"), ("label3", "THE HUT", "still standing by the runway")): x, y, w, h = bg(n, (190, 152, 88)); txt(x + w / 2, y + 38, a, "b", 28, (44, 30, 12), "mm"); txt(x + w / 2, y + 78, b, "r", 18, (74, 52, 22), "mm")
+    for n, t in (("n_ramp", "RAMP"), ("n_flow", "FLOW"), ("n_sys", "SYSTEMS"), ("rackc", "RACK C")): x, y, w, h = bg(n, (24, 30, 36)); txt(x + w / 2, y + h / 2, t, "b", 26, (226, 230, 230), "mm")
+    x, y, w, h = bg("board2", (216, 214, 206)); box(x, y, x + 14, y + h, (206, 60, 40)); txt(x + 34, y + 30, "POWER BOARD 2", "b", 30, a="lm"); txt(x + 34, y + 64, "second generator, second battery, new desks and screens", "r", 18, (90, 88, 84), "lm")
     # clipboards
     def sheet(n, title, rows, cols):
         x, y, w, h = bg(n, (240, 238, 230)); txt(x + w / 2, y + 34, title, "b", 21, a="mm"); y0 = y + 62; rh = (h - 84) / len(rows)
