@@ -80,7 +80,7 @@ func _on_settings() -> void:
 	var q := Settings.quality()
 	WorldGraphics.apply(get_viewport(), env, sun, moon); WorldGraphics.apply_window()
 	sky_mat.shader = load("res://world/sky_half.gdshader" if q >= 1 else "res://world/sky_quarter.gdshader")
-	sky_mat.set_shader_parameter("cloud_map", load("res://assets/world/cloudmap.png")); sky_mat.set_shader_parameter("cloud_vol", load("res://assets/world/cloud3d.png")); sky_mat.set_shader_parameter("moon_tex", load("res://assets/world/moon.png"))
+	sky_mat.set_shader_parameter("cloud_map", load("res://assets/world/cloudmap.png")); sky_mat.set_shader_parameter("cumulus_map", load("res://assets/world/cumulus.png")); sky_mat.set_shader_parameter("cloud_vol", load("res://assets/world/cloud3d.png")); sky_mat.set_shader_parameter("moon_tex", load("res://assets/world/moon.png"))
 	sky_mat.set_shader_parameter("steps", [18, 30, 46, 68][q])
 	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL; _sky.radiance_size = Sky.RADIANCE_SIZE_128 if q < 3 else Sky.RADIANCE_SIZE_256
 	if fx: fx.set_quality(q)
@@ -210,16 +210,15 @@ var _shadow_src := PackedByteArray()       ## the cloud map once, small and unpa
 func _shadow_texture(cover: float) -> Texture2D:
 	const N := 128
 	if _shadow_src.is_empty():
-		var img: Image = load("res://assets/world/cloudmap.png").get_image()
+		var img: Image = load("res://assets/world/cumulus.png").get_image()
 		if img == null: return null
 		img = img.duplicate()
 		if img.is_compressed(): img.decompress()
-		img.clear_mipmaps(); img.convert(Image.FORMAT_RGBA8); img.resize(N, N, Image.INTERPOLATE_BILINEAR); var d := img.get_data(); _shadow_src.resize(N * N)
-		for i in N * N: _shadow_src[i] = d[i * 4]
-	var lut := PackedByteArray(); lut.resize(256); var th := 1.0 - cover
-	for i in 256: lut[i] = int(255.0 * smoothstep(0.22, 0.72, clampf((i / 255.0 - th + 0.10) / 0.48, 0.0, 1.0)))
+		img.clear_mipmaps(); img.convert(Image.FORMAT_RGBA8); img.resize(N, N, Image.INTERPOLATE_BILINEAR); var d := img.get_data(); _shadow_src = d
 	var b := PackedByteArray(); b.resize(N * N * 4)            # black, alpha = shade
-	for i in N * N: b[i * 4 + 3] = lut[_shadow_src[i]]
+	for i in N * N:
+		var k := i * 4; var up := maxf(_shadow_src[k] * 1900.0 * smoothstep(0.0, 0.16, cover * 1.95 - _shadow_src[k + 1] / 255.0), _shadow_src[k + 2] * 700.0 * smoothstep(0.0, 0.16, cover * 1.95 - _shadow_src[k + 3] / 255.0)) / 255.0
+		b[k + 3] = int(255.0 * smoothstep(25.0, 330.0, up))
 	var out := Image.create_from_data(N, N, false, Image.FORMAT_RGBA8, b); out.generate_mipmaps(); return ImageTexture.create_from_image(out)
 
 # ------------------------------------------------------------------ lightning

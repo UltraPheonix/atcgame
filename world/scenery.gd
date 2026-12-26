@@ -24,7 +24,7 @@ func _tex(n: String) -> Texture2D:
 func _mat(shader: String, tex := {}, clouds := true) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://world/" + shader)
 	for k in tex: m.set_shader_parameter(k, _tex(tex[k]))
-	if clouds: m.set_shader_parameter("cloud_map", _tex("cloudmap.png")); mats.append(m)
+	if clouds: m.set_shader_parameter("cloud_map", _tex("cumulus.png")); mats.append(m)
 	return m
 
 func _mesh_node(mesh: Mesh, mat: Material, shadows := false) -> MeshInstance3D:

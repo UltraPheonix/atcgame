@@ -86,6 +86,45 @@ def clouds3d():
     for i in range(n): at[(i // 16) * n:(i // 16 + 1) * n, (i % 16) * n:(i % 16 + 1) * n] = np.stack([u8(base[i]), u8(w2[i]), u8(wisp[i])], -1)
     Image.fromarray(at, "RGB").save(os.path.join(OUT, "cloud3d.png")); write_import("cloud3d.png", volume=(16, 8))
 
+def cumulus():
+    """2048 tile of 26 km. R,G = big clouds: height of the top above the flat base (0..1), rank (the cover at which the cloud is born); B,A = the same for small ones.
+    Every cloud is a heap of spheres on spheres on a flat base, the way rising bubbles of warm air build it: round billows, steep flanks, no cones."""
+    n = 2048; size = 26000.0; px = size / n; rg = np.random.default_rng(77)
+    def points(count, gap, tries=60000):
+        pts = []
+        for _ in range(tries):
+            q = rg.random(2) * size
+            if all(np.hypot(*(np.abs(q - p) - size * (np.abs(q - p) > size / 2))) > gap for p in pts): pts.append(q)
+            if len(pts) >= count: break
+        return pts
+    def stamp(H, x, z, y, r):
+        i0, i1 = int((x - r) / px), int((x + r) / px) + 1; j0, j1 = int((z - r) / px), int((z + r) / px) + 1
+        ii = np.arange(i0, i1 + 1); jj = np.arange(j0, j1 + 1); dx = ii * px - x; dz = jj * px - z
+        d2 = dx[None, :] ** 2 + dz[:, None] ** 2; h = np.where(d2 < r * r, y + np.sqrt(np.maximum(r * r - d2, 0)), 0)
+        ix = np.ix_(jj % n, ii % n); H[ix] = np.maximum(H[ix], h)
+    def cloud(H, c, R, squash):
+        lobes = int(rg.integers(3, 6)) if R > 380 else int(rg.integers(2, 4)); a0 = rg.random() * 6.28; st = rg.uniform(1.0, 1.6)
+        for k in range(lobes):     # a few domes side by side, the middle one highest
+            u = 0 if k == 0 else rg.uniform(0.45, 0.95) * R; a = rg.random() * 6.28; ox, oz = np.cos(a) * u * st, np.sin(a) * u / st
+            x = c[0] + ox * np.cos(a0) - oz * np.sin(a0); z = c[1] + ox * np.sin(a0) + oz * np.cos(a0); r0 = R * (rg.uniform(0.62, 0.80) if k == 0 else rg.uniform(0.34, 0.62)); y0 = r0 * rg.uniform(-0.05, 0.35) * squash
+            stamp(H, x, z, y0, r0)
+            for _ in range(26):     # billows on the dome
+                th = rg.random() * 6.28; ph = np.arccos(rg.uniform(0.02, 1.0)); r1 = r0 * rg.uniform(0.24, 0.42); q = r0 * 0.88
+                x1, y1, z1 = x + q * np.sin(ph) * np.cos(th), y0 + q * np.cos(ph) * squash, z + q * np.sin(ph) * np.sin(th); stamp(H, x1, z1, y1, r1)
+                if r1 < 45: continue
+                for _ in range(9):      # and buds on the billows
+                    t2 = rg.random() * 6.28; p2 = np.arccos(rg.uniform(0.0, 1.0)); r2 = r1 * rg.uniform(0.26, 0.46); q2 = r1 * 0.90
+                    stamp(H, x1 + q2 * np.sin(p2) * np.cos(t2), z1 + q2 * np.sin(p2) * np.sin(t2), y1 + q2 * np.cos(p2), r2)
+    out = []
+    for count, gap, lo, hi, share in ((110, 1900, 430, 1050, 1.0), (430, 900, 110, 330, 1.0)):
+        pts = points(count, gap); H = np.zeros((n, n)); own = np.full((n, n), -1); m = len(pts); rank = rg.permutation(m) / m
+        for i, c in enumerate(pts):
+            h = np.zeros((n, n)); cloud(h, c, lo * (hi / lo) ** rg.random() ** 1.4, rg.uniform(0.8, 1.25)); w = h > H; H[w] = h[w]; own[w] = i
+        idx = ndi.distance_transform_edt(np.pad(own, 64, mode="wrap") < 0, return_distances=False, return_indices=True); wide = np.pad(own, 64, mode="wrap")[tuple(idx)][64:-64, 64:-64]
+        print("  clouds", m, "area %.2f" % (H > 0).mean(), "top %.0f m" % H.max()); out += [H, rank[wide]]
+    im = np.stack([u8(out[0] / 1900.0), u8(out[1]), u8(out[2] / 700.0), u8(out[3])], -1)
+    Image.fromarray(im, "RGBA").save(os.path.join(OUT, "cumulus.png")); write_import("cumulus.png", vram=False)
+
 def cloudmap():
     """1024 tile. R = cumulus cells, G = stratus breakup / large patches, B = cirrus streaks, A = altocumulus ripples."""
     n = 1024
@@ -109,4 +148,4 @@ def moon():
     Image.fromarray(np.stack([u8(a), u8(a * 0.985), u8(a * 0.95), u8(al)], -1), "RGBA").save(os.path.join(OUT, "moon.png")); write_import("moon.png", vram=False)
 
 if __name__ == "__main__":
-    for f in (sys.argv[1:] or ["detail", "waves", "clouds3d", "cloudmap", "moon"]): globals()[f](); print(f)
+    for f in (sys.argv[1:] or ["detail", "waves", "clouds3d", "cumulus", "cloudmap", "moon"]): globals()[f](); print(f)
