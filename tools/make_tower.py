@@ -263,10 +263,10 @@ def furniture():
     # low cabinets under the west and east windows
     for h, t0, t1 in ((270, -2.45, 2.45), (90, -2.45, 2.45)):
         with sc.at(face(h)):
-            sc.boxa((t0, .08, -7.2), (t1, .70, -6.72), "cabinet", .004); sc.boxa((t0 - .01, .70, -7.2), (t1 + .01, .735, -6.69), "oak", .004); sc.boxa((t0 + .02, 0, -7.19), (t1 - .02, .08, -6.77), "rubber", 0); collide((t0, -.2, -7.2), (t1, .735, -6.7))
+            sc.boxa((t0, .08, -7.2), (t1, .70, -6.72), "metal_dark", .004); sc.boxa((t0 - .01, .70, -7.2), (t1 + .01, .735, -6.69), "oak", .004); sc.boxa((t0 + .02, 0, -7.19), (t1 - .02, .08, -6.77), "rubber", 0); collide((t0, -.2, -7.2), (t1, .735, -6.7))
             n = 6; w = (t1 - t0) / n
             for i in range(n):
-                sc.boxa((t0 + i * w + .004, .10, -6.72), (t0 + (i + 1) * w - .004, .69, -6.702), "cabinet", .003); hx = t0 + (i + (1 if i % 2 == 0 else 0)) * w + (-.05 if i % 2 == 0 else .05)
+                sc.boxa((t0 + i * w + .004, .10, -6.72), (t0 + (i + 1) * w - .004, .69, -6.702), "oak_mid", .003); hx = t0 + (i + (1 if i % 2 == 0 else 0)) * w + (-.05 if i % 2 == 0 else .05)
                 sc.rod((hx, .50, -6.688), (hx, .62, -6.688), .005, "brass", 8)
     with sc.at(face(270)):
         props.printer(sc, T(-1.2, .735, -6.96)); props.papers(sc, T(-.55, .735, -6.93)); props.books(sc, T(.55, .735, -6.98), 6); props.first_aid(sc, T(1.55, .735, -6.98)); props.model_plane(sc, T(-1.95, .735, -6.95) @ RY(24)); props.shade_lamp(sc, T(2.15, .735, -6.95), .36, .12, 2.4, False)
@@ -276,7 +276,7 @@ def furniture():
     # kitchenette on the south-east side
     with sc.at(face(135)):
         t0, t1 = -2.40, 2.55
-        sc.boxa((t0, .08, -7.2), (t1, .86, -6.62), "cabinet", .004); sc.boxa((t0 + .02, 0, -7.19), (t1 - .02, .08, -6.68), "rubber", 0); collide((t0, -.2, -7.2), (t1, .90, -6.6))
+        sc.boxa((t0, .08, -7.2), (t1, .86, -6.62), "metal_dark", .004); sc.boxa((t0 + .02, 0, -7.19), (t1 - .02, .08, -6.68), "rubber", 0); collide((t0, -.2, -7.2), (t1, .90, -6.6))
         bx0, bx1 = .55, 1.0
         for a, b in (((t0 - .01, .86, -7.2), (bx0, .90, -6.59)), ((bx1, .86, -7.2), (t1 + .01, .90, -6.59)), ((bx0, .86, -7.2), (bx1, .90, -7.05)), ((bx0, .86, -6.72), (bx1, .90, -6.59))): sc.boxa(a, b, "oak", .003)
         sc.boxa((t0, .90, -7.2), (t1, .97, -7.18), "alu", .003)
@@ -284,7 +284,7 @@ def furniture():
         w = (t1 - t0) / 8
         for i in range(8):
             if i == 1: props.fridge(sc, t0 + i * w + .004, t0 + (i + 1) * w - .004, -6.62); continue
-            sc.boxa((t0 + i * w + .004, .10, -6.62), (t0 + (i + 1) * w - .004, .85, -6.602), "cabinet", .003); hx = t0 + (i + (1 if i % 2 == 0 else 0)) * w + (-.05 if i % 2 == 0 else .05); sc.rod((hx, .66, -6.588), (hx, .78, -6.588), .005, "brass", 8)
+            sc.boxa((t0 + i * w + .004, .10, -6.62), (t0 + (i + 1) * w - .004, .85, -6.602), "cabinet_green", .003); hx = t0 + (i + (1 if i % 2 == 0 else 0)) * w + (-.05 if i % 2 == 0 else .05); sc.rod((hx, .66, -6.588), (hx, .78, -6.588), .005, "brass", 8)
         props.coffee_machine(sc, T(-.62, .90, -6.93)); spot("coffee", T(-.62, 1.08, -6.80)); props.kettle(sc, T(1.55, .90, -6.95)); props.microwave(sc, T(-1.75, .90, -6.94))
         for i, (x, z, m) in enumerate(((-.12, -6.93, "plastic_white"), (.02, -6.98, "marker_blue"), (.13, -6.90, "plastic_white"))): props.mug(sc, T(x, .90, z), m, 40 + i * 80)
         props.fruit(sc, T(2.1, .90, -6.93)); props.snake_plant(sc, T(-2.18, .90, -6.98), .6, 7); props.towel(sc, T(1.27, .90, -7.05)); props.jar(sc, T(-1.05, .90, -7.0)); props.jar(sc, T(-.95, .90, -7.06), .8)
@@ -432,7 +432,7 @@ def glazing():
 
 
 # ================================================================== light baking
-ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .10, "plaster": .42, "plaster_dark": .22, "wall_blue": .12, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55}
+ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .10, "plaster": .42, "plaster_dark": .22, "wall_blue": .12, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55, "cabinet_green": .09, "sky_ceiling": .5, "case_glass": 0.0, "soil": .03}
 def gpu():
     """The graphics chip of a Mac bakes this in a minute or two; everything else uses the processor."""
     import bpy
@@ -455,7 +455,7 @@ def bake(obs, samples):
     o = nt.nodes.new("ShaderNodeOutputWorld"); bg = nt.nodes.new("ShaderNodeBackground"); nt.links.new(bg.outputs[0], o.inputs[0])
     tc = nt.nodes.new("ShaderNodeTexCoord"); sep = nt.nodes.new("ShaderNodeSeparateXYZ"); ramp = nt.nodes.new("ShaderNodeMapRange"); nt.links.new(tc.outputs["Generated"], sep.inputs[0]); nt.links.new(sep.outputs["Z"], ramp.inputs["Value"])
     ramp.inputs["From Min"].default_value = -.02; ramp.inputs["From Max"].default_value = .02; ramp.inputs["To Min"].default_value = .22; ramp.inputs["To Max"].default_value = 1.0; nt.links.new(ramp.outputs[0], bg.inputs[0])
-    lamps = {"g": [], "b": []}
+    lamps = {"r": [], "g": [], "b": []}
     def disc(ch, p, r, power, spot_deg=None):
         if spot_deg: l = bpy.data.lights.new("l", "SPOT"); l.spot_size = math.radians(spot_deg); l.spot_blend = 1.0; l.shadow_soft_size = r
         else: l = bpy.data.lights.new("l", "AREA"); l.shape = "DISK"; l.size = r * 2
@@ -468,6 +468,7 @@ def bake(obs, samples):
     for p in OUT["LAMPS"]: disc("b", (p[0], p[1] - .012, p[2]), .025, p[3] if len(p) > 3 else 2.4, 150)
     for ch, p, x, d, L, w_, e in OUT["STRIPS"]:
         l = bpy.data.lights.new("l", "AREA"); l.shape = "RECTANGLE"; l.size = L; l.size_y = w_; l.energy = e; f = lambda v: Vector((v[0], -v[2], v[1])).normalized(); X, Z = f(x), -f(d); Z = (Z - X * Z.dot(X)).normalized(); Y = Z.cross(X); r = Mx((X, Y, Z)).transposed().to_4x4(); r.translation = Vector((p[0], -p[2], p[1])); ob = bpy.data.objects.new("l", l); ob.matrix_world = r; bpy.context.collection.objects.link(ob); lamps[ch].append(ob)
+    if "SKYLIGHT" in OUT: p, r_, e = OUT["SKYLIGHT"]; l = bpy.data.lights.new("l", "AREA"); l.shape = "DISK"; l.size = r_ * 2; l.energy = e; ob = bpy.data.objects.new("l", l); ob.location = (p[0], -p[2], p[1]); bpy.context.collection.objects.link(ob); lamps["r"].append(ob)
     # bake one joined copy per set (every bake call rebuilds the whole scene, so calls are what costs time)
     def joined(name, objs):
         me = bpy.data.meshes.new(name); V, F, N, mi, off = [], [], [], [], 0
@@ -476,7 +477,7 @@ def bake(obs, samples):
             n = np.empty(len(d.loops) * 3, np.float32); d.corner_normals.foreach_get("vector", n); N.append(n.reshape(-1, 3))
         me.from_pydata(np.concatenate(V).tolist(), [], F); me.polygons.foreach_set("material_index", mi); me.shade_smooth(); me.normals_split_custom_set(np.concatenate(N).tolist())
         me.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color_index = 0; j = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(j); return j
-    dyn = [o for n, o in obs.items() if n.startswith("dyn")]; stat = [o for n, o in obs.items() if not n.startswith("dyn") and not n.startswith("glass")]
+    dyn = [o for n, o in obs.items() if n.startswith("dyn")]; stat = [o for n, o in obs.items() if not n.startswith("dyn") and not n.startswith("glass") and not n.endswith("__case_glass")]
     res = {o: np.zeros((len(o.data.loops), 4), np.float32) for o in stat + dyn}
     for o in obs.values():
         o.hide_render = True; o.data.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); o.data.color_attributes.active_color_index = 0; o.data.color_attributes.render_color_index = 0
@@ -491,7 +492,7 @@ def bake(obs, samples):
             i += n
     def show(k):
         bg.inputs[1].default_value = 1.0 if k == "r" else 0.0
-        for c in "gb":
+        for c in "rgb":
             for l in lamps[c]: l.hide_render = c != k
     J = joined("static", stat)
     for ch, k in enumerate("rgb"): t = time.time(); show(k); run(J, stat, [ch]); print("bake", k, round(time.time() - t), "s", flush=True)
@@ -514,7 +515,7 @@ def denoise(obs):
     for name, o in obs.items():
         if name.startswith(("glass", "ext")): continue
         me = o.data; nl = len(me.loops); vi = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)[vi]; nn = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
-        a = np.empty(nl * 4, np.float32); me.color_attributes[0].data.foreach_get("color", a); a = a.reshape(-1, 4); big = name.split("__")[1] in ("carpet", "ceiling", "ceiling_dark", "plaster", "plaster_dark", "wall_blue"); sig = .20 if big else .05
+        a = np.empty(nl * 4, np.float32); me.color_attributes[0].data.foreach_get("color", a); a = a.reshape(-1, 4); big = name.split("__")[1] in ("carpet", "ceiling", "ceiling_dark", "plaster", "plaster_dark", "wall_blue"); sig = .20 if big else (.10 if name.split("__")[1] in ("cabinet_green", "oak_mid", "soffit", "cabinet") else .05)
         key = np.round(np.hstack([co * 500, nn * 4])).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); P = np.hstack([co[first], nn[first] * sig * 4]); lit = a[:, :3] ** 2; cnt = np.bincount(inv); V = np.stack([np.bincount(inv, lit[:, c]) / cnt for c in range(3)], 1); k = min(24, len(P))
         if k < 3: continue
         d, j = cKDTree(P).query(P, k=k, workers=2); w = np.exp(-(d / sig) ** 2); a[:, :3] = np.sqrt((V[j] * w[..., None]).sum(1) / w.sum(1)[:, None])[inv]; me.color_attributes[0].data.foreach_set("color", a.ravel())
@@ -561,7 +562,7 @@ def main():
     with open(ROOT + "/tower/layout.gd", "w") as f:
         f.write("class_name TowerLayout\nextends RefCounted\n## GENERATED by tools/make_tower.py, do not edit. Positions are relative to Airport.TOWER_POS; a transform is [origin, x axis, y axis, z axis] as 12 numbers.\n\n")
         for k, v in OUT.items():
-            if k in ("COVES", "PROPS", "STRIPS"): continue
+            if k in ("COVES", "PROPS", "STRIPS", "SKYLIGHT"): continue
             if isinstance(v, dict): f.write(f"const {k} := {{\n" + "".join(f'\t"{a}": {fmt(b)},\n' for a, b in v.items()) + "}\n")
             else: f.write(f"const {k} := [\n" + "".join(f"\t{fmt(b)},\n" for b in v) + "]\n")
         f.write("\nstatic func xf(a: Array) -> Transform3D:\n\treturn Transform3D(Basis(Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8]), Vector3(a[9], a[10], a[11])), Vector3(a[0], a[1], a[2]))\n")

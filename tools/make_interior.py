@@ -65,7 +65,8 @@ def ceiling(sc):
     C = 3.72; ns = TESS[0]; TESS[0] = .3
     # soffit above the desks with downlights and long air slots, then a step up to the oak
     sc.ring([(7.62, 3.60), (5.66, 3.60)], ALL8, "soffit", tess=.25); sc.ring([(5.66, 3.60), (5.62, 3.602), (5.62, 3.72)], ALL8, "soffit", tess=.3)
-    octa(sc, 5.7, C, "felt_night", False, tess=.4)
+    octa(sc, 3.06, C, "sky_ceiling", False, tess=0); sc.ring([(5.7, C), (3.05, C)], ALL8, "metal_dark", tess=.4); sc.ring([(3.06, C), (3.06, C - .10), (3.00, C - .10), (3.00, C)], ALL8, "oak_dark", tess=.4)
+    OUT["SKYLIGHT"] = [list(sc.M() @ Vector((0, C - .03, 0))), 2.9, 30.0]
     for h in ALL8:
         with sc.at(face(h)):
             for t in (-1.25, 1.25): P.downlight(sc, t, 3.60, -6.25); q = sc.M() @ Vector((t, 3.58, -6.25)); OUT["DOWNLIGHTS"].append([round(v, 3) for v in q])
@@ -178,7 +179,7 @@ def owner_desk(sc):
         cap = [(1.505 * (i / 24 * 2 - 1), .435 - .30 * (i / 24 * 2 - 1) ** 2) for i in range(25)]; cap += [(x, y - .062) for x, y in cap[::-1]]; flat(sc, cap, 1.085, 1.110, "oak", .004, tess=.14)
         for sx in (-1, 1):      # drawer blocks
             with sc.at(T(sx * 1.08, 0, .28) @ RY(-sx * 18)):
-                sc.boxa((-.23, .03, -.26), (.23, H - .046, .24), "laminate", .004); sc.boxa((-.22, 0, -.25), (.22, .03, .23), "rubber", 0, tess=0)
+                sc.boxa((-.23, .03, -.26), (.23, H - .046, .24), "metal_dark", .004); [slat(sc, (H - .09, .066, .016), "oak", T(s_ * .238, .02 + (H - .06) / 2, -.215 + .0725 * q) @ RY(90) @ RZ(90), .002, tess=.15) for s_ in (-1, 1) for q in range(7)]; [slat(sc, (H - .09, .066, .016), "oak", T(-.19 + .0762 * q, .02 + (H - .06) / 2, -.268) @ RZ(90), .002, tess=.15) for q in range(6)]; sc.boxa((-.22, 0, -.25), (.22, .03, .23), "rubber", 0, tess=0)
                 for k, (a, b) in enumerate(((.05, .30), (.31, .50), (.51, .69))): slat(sc, (.444, b - a, .016), "oak", T(0, (a + b) / 2, .248), .002, tess=.14); sc.rod((-.07, (a + b) / 2 + .03, .268), (.07, (a + b) / 2 + .03, .268), .005, "brass", 8, tess=0); [sc.rod((s * .06, (a + b) / 2 + .03, .254), (s * .06, (a + b) / 2 + .03, .268), .003, "brass", 6, tess=0) for s in (-1, 1)]
                 collide((-.24, 0, -.27), (.24, H, .26))
         collide((-1.0, .3, -.42), (1.0, 1.1, .32)); collide((-1.5, 0, -.42), (1.5, 1.05, -.18))
@@ -316,7 +317,7 @@ def tub_chair(sc, m, mat="velvet"):
             def f(u, v):
                 a = a0 + (a1 - a0) * u; k = .5 - .5 * math.cos(v * 2 * math.pi); lift = .5 + .5 * math.sin((a - a0) / (a1 - a0) * math.pi); top = y0 + (y1 - y0) * (.62 + .38 * lift)
                 ring = v * 4 % 4; q = [(r0, y0), (r0 + .012, top - .04), (r1 - .02, top), (r1, y0)]; i = int(min(3, v * 4)); w = v * 4 - i; A, B = q[i % 4], q[(i + 1) % 4]; return ((A[0] + (B[0] - A[0]) * w) * math.cos(a), A[1] + (B[1] - A[1]) * w, -(A[0] + (B[0] - A[0]) * w) * math.sin(a))
-            sc.surf(f, n, 16, mat, None, tess=0, smooth=70)
+            sc.surf(f, n, 16, mat, None, tess=0, smooth=70, flip=True)
             for e in (a0, a1): sc.lathe([(0, -.24), (.03, -.235), (.038, -.2), (.038, .10), (.03, .135), (0, .14)], mat, T(.337 * math.cos(e), .455, -.337 * math.sin(e)), 18, tess=0)
         sc.lathe([(0, .26), (.27, .26), (.300, .29), (.302, .39), (.27, .425), (0, .435)], mat, None, 36, tess=0); sc.lathe([(0, .20), (.33, .20), (.345, .24), (0, .24)], "oak_dark", None, 36, tess=0)
         for a in (45, 135, 225, 315): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); sc.rod((.21 * c, .21, .21 * s), (.27 * c, .0, .27 * s), .017, "oak_dark", 12, r2=.011, tess=0)
@@ -342,8 +343,10 @@ def planter(sc, m, L=1.7):
         for s in (-1, 1):
             for i in range(5): slat(sc, (.34, .085, .018), "oak", T(s * (L / 2 - .009), .09 + i * .092, 0) @ RY(90), .002)
         sc.boxa((-L / 2 + .02, .05, -.158), (L / 2 - .02, .47, .158), "metal_dark", 0); sc.boxa((-L / 2 + .02, .47, -.155), (L / 2 - .02, .485, .155), "soil", 0, tess=.1); sc.boxa((-L / 2 + .04, 0, -.13), (L / 2 - .04, .05, .13), "rubber", 0, tess=0)
-        for i, x in enumerate((-.62, -.2, .22, .64)): leafy(sc, T(x * L / 1.7, .47, R.uniform(-.03, .03)), .55 + .12 * (i % 2), 11, .30, "leaf" if i % 2 else "leaf2", .15, .30, 30 + i)
-        for i in range(5): P.snake_plant(sc, T(-.42 + i * .21, .44, .03 * (-1) ** i), .55, 5) if i in (1, 3) else None
+        for i, x in enumerate((-.70, -.42, -.14, .14, .42, .70)): leafy(sc, T(x * L / 1.7, .47, R.uniform(-.05, .05)), .42 + .16 * (i % 2), 13, .24, "leaf" if i % 2 else "leaf2", .16 + .03 * (i % 3), .26, 30 + i)
+        for i, x in enumerate((-.56, -.02, .55)):
+            for q in range(9): a = 40 * q; P.blade(sc, T(x * L / 1.7 + .035 * math.cos(a), .47, .035 * math.sin(a)) @ RY(a) @ RX(R.uniform(3, 14)), R.uniform(.45, .70), .05, R.uniform(.05, .4), R.uniform(-.7, .7))
+        for i in range(9): x = R.uniform(-.75, .75) * L / 1.7; z = R.choice((-.13, .13)); leafy(sc, T(x, .47, z), .10, 7, .13, "leaf2", .05, .11, 60 + i)
         collide((-L / 2, 0, -.18), (L / 2, .9, .18))
 
 def briefing(sc):
@@ -369,12 +372,12 @@ def museum(sc):
         for i in range(int(W / .046)): x = -W / 2 + .023 + i * .046; slat(sc, (Y - .10, .032, .016), "oak_dark", T(x, .08 + (Y - .10) / 2, D / 2 - .008) @ RZ(90), .002, tess=.2); slat(sc, (Y - .10, .032, .016), "oak_dark", T(x, .08 + (Y - .10) / 2, -D / 2 + .008) @ RZ(90), .002, tess=.2)
         sc.boxa((-W / 2 + .004, .02, -D / 2 + .014), (W / 2 - .004, Y - .01, D / 2 - .014), "metal_dark", 0); sc.boxa((-W / 2 + .04, 0, -D / 2 + .04), (W / 2 - .04, .06, D / 2 - .04), "rubber", 0, tess=0); slat(sc, (W + .02, .030, D + .02), "oak_dark", T(0, Y, 0), .004); sc.boxa((-W / 2 + .03, Y + .015, -D / 2 + .03), (W / 2 - .03, Y + .024, D / 2 - .03), "felt_night", .001, tess=.1)
         gy = Y + .30
-        for a, b in (((-W / 2 + .01, D / 2 - .012), (W / 2 - .01, D / 2 - .012)), ((W / 2 - .012, D / 2 - .01), (W / 2 - .012, -D / 2 + .01)), ((W / 2 - .01, -D / 2 + .012), (-W / 2 + .01, -D / 2 + .012)), ((-W / 2 + .012, -D / 2 + .01), (-W / 2 + .012, D / 2 - .01))): c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); sc.box((max(abs(a[0] - b[0]), .006), .28, max(abs(a[1] - b[1]), .006)), "clear_glass", T(c[0], Y + .155, c[1]), 0, tess=0)
-        sc.box((W, .008, D), "clear_glass", T(0, gy, 0), .001, tess=0)
+        for a, b in (((-W / 2 + .01, D / 2 - .012), (W / 2 - .01, D / 2 - .012)), ((W / 2 - .012, D / 2 - .01), (W / 2 - .012, -D / 2 + .01)), ((W / 2 - .01, -D / 2 + .012), (-W / 2 + .01, -D / 2 + .012)), ((-W / 2 + .012, -D / 2 + .01), (-W / 2 + .012, D / 2 - .01))): c = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); sc.box((max(abs(a[0] - b[0]), .006), .28, max(abs(a[1] - b[1]), .006)), "case_glass", T(c[0], Y + .155, c[1]), 0, tess=0)
+        sc.box((W, .008, D), "case_glass", T(0, gy, 0), .001, tess=0)
         for sx in (-1, 1):
             for sz in (-1, 1): sc.box((.014, .29, .014), "brass", T(sx * (W / 2 - .010), Y + .155, sz * (D / 2 - .010)), .002, tess=0)
         for z in (-1, 1): sc.box((W, .012, .012), "brass", T(0, gy - .003, z * (D / 2 - .008)), .002, tess=0)
-        strip(sc, (-W / 2 + .05, gy - .012, -D / 2 + .022), (W / 2 - .05, gy - .012, -D / 2 + .022), .006, power=2.2)
+        strip(sc, (-W / 2 + .05, gy - .012, -D / 2 + .022), (W / 2 - .05, gy - .012, -D / 2 + .022), .006, power=9.0)
         y = Y + .024
         with sc.at(T(-.56, y, .02) @ RY(14)):      # the first handheld radio
             sc.rbox((.062, .165, .036), .010, "gun_body", T(0, .083, 0) @ RX(-4), .004, tess=0); sc.rod((-.018, .165, 0), (-.018, .30, -.01), .0045, "rubber", 10, r2=.003, tess=0); sc.cyl(.008, .016, "plastic_black", T(.012, .173, 0), 16, .002, tess=0); [sc.box((.040, .0022, .002), "rubber", T(0, .060 + i * .006, .0195), 0, tess=0) for i in range(8)]; sc.box((.036, .018, .002), "screen_small", T(0, .125, .0190), 0, tess=0)

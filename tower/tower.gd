@@ -95,7 +95,7 @@ func light_at(local: Vector3) -> Vector3:
 	var best := INF; var c := Color(0.3, 0.3, 0.2)
 	for i in _floor_v.size():
 		var d := _floor_v[i].distance_squared_to(Vector3(local.x, Airport.CAB_FLOOR_Y if local.y > Airport.CAB_FLOOR_Y - 0.5 else Airport.RADAR_FLOOR_Y, local.z))
-		if d < best and _floor_c[i].r + _floor_c[i].g > 0.02: best = d; c = _floor_c[i]
+		if d < best and _floor_c[i].r + _floor_c[i].g > 0.16: best = d; c = _floor_c[i]
 	return Vector3(pow(c.r, 1.5), c.g * c.g, c.b * c.b) * 1.5 + Vector3(0.05, 0.03, 0.01)
 
 # ------------------------------------------------------------------ building
@@ -109,7 +109,7 @@ func _load_model() -> void:
 		if grp == "glass": _glass(mi, mat); continue
 		var outside := grp == "ext" or grp in ["dyn_radar", "dyn_beacon", "dyn_anemo", "dyn_vane"]
 		mi.material_override = mats.get_mat(mat, outside)
-		if mat in ["clear_glass", "water", "print", "print_gloss", "print_glow", "downlight", "lamp_glow"] or mat.begins_with("led_"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mat in ["clear_glass", "case_glass", "sky_ceiling", "star", "water", "print", "print_gloss", "print_glow", "downlight", "lamp_glow"] or mat.begins_with("led_"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if grp.begins_with("dyn_"):
 			var k := grp.substr(4)
 			if not parts.has(k): parts[k] = Node3D.new(); parts[k].name = k
@@ -176,7 +176,7 @@ func _lit(n: Node, level: Vector3) -> void:
 func _make_things() -> void:
 	# chairs
 	for c in TowerLayout.CHAIRS:
-		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); chairs[StringName(c[0])] = ch
+		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); if c[0] == "BOSS": _reupholster(ch); chairs[StringName(c[0])] = ch
 		_lit(ch, light_at(ch.position))
 	parts.chair.queue_free(); parts.erase("chair")
 	# door to the catwalk
@@ -209,7 +209,7 @@ func _make_things() -> void:
 		var film := MeshInstance3D.new(); var q := PlaneMesh.new(); q.orientation = PlaneMesh.FACE_Z; q.size = Vector2(5.70 if i != 4 else 2.2, 1.0); film.mesh = q; film.material_override = bm; film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(film)
 		if i == 4: film.position.x = -1.75
 		var bar := MeshInstance3D.new(); var cy := BoxMesh.new(); cy.size = Vector3(q.size.x + 0.02, 0.03, 0.016); bar.mesh = cy; bar.material_override = mats.get_mat("alu", false); bar.position.x = film.position.x; n.add_child(bar); _lit(n, Vector3(0.5, 0.2, 0.05))
-		var chain := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.0035; cm.bottom_radius = 0.0035; cm.height = 1.5; cm.radial_segments = 6; cm.rings = 1; chain.mesh = cm; chain.material_override = mats.get_mat("plastic_white", false); add_child(chain)
+		var chain := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.0035; cm.bottom_radius = 0.0035; cm.height = 1.5; cm.radial_segments = 6; cm.rings = 1; chain.mesh = cm; chain.material_override = mats.get_mat("steel", false); add_child(chain)
 		var ct := Transform3D(f, f * Vector3(2.90, Airport.CAB_FLOOR_Y + 2.72, -7.50)); chain.transform = ct * Transform3D(Basis(Vector3.RIGHT, 0.0), Vector3.ZERO); _lit(chain, Vector3(0.5, 0.2, 0.05))
 		var b := {"film": film, "bar": bar, "now": -1.0, "goal": 0.0, "mat": bm}; blinds.append(b)
 		_thing("Sun shade", ct, Vector3(0.16, 1.5, 0.16), func(_p): _next_blind(i))
@@ -227,6 +227,11 @@ func _make_things() -> void:
 	for n in [["radar", "radar_bar"], ["beacon", "beacon"], ["anemo", "anemometer"], ["vane", "vane"]]:
 		add_child(parts[n[0]]); parts[n[0]].transform = _spot(n[1])
 	parts.mug.visible = false; add_child(parts.mug)
+
+## The owner's chair is tan leather.
+func _reupholster(ch: Node3D) -> void:
+	for mi in ch.find_children("*", "MeshInstance3D", true, false):
+		if mi.material_override in [mats.inner.get("leather"), mats.inner.get("fabric_blue"), mats.inner.get("fabric_dark")]: mi.material_override = mats.get_mat("leather_tan", false)
 
 func _next_room(room: String) -> void:
 	var o := [-1.0, 0.0, 0.25, 1.0]; var v: float = o[(o.find(room_level[room]) + 1) % 4]; set_room_light(v, room); sound("switch", to_global(_spot("dimmer").origin)); Bus.toast.emit("Room lights: " + ROOM_NAMES[v], "info")
@@ -273,14 +278,17 @@ func _update_light(force := false) -> void:
 	var rc: float = room_level.cab; var rr: float = room_level.radar
 	if rc < 0.0: rc = lerpf(0.30, 0.05, n) + 0.10 * dusk + 0.20 * cover * day
 	if rr < 0.0: rr = 0.75
-	var lamp := Vector3(1.0, 0.70, 0.42); var lv := smoothstep(0.35, 0.8, n) * 0.55 + 0.03
+	var room := Vector3(1.0, 0.88, 0.72)
+	var lamp := Vector3(1.0, 0.76, 0.50); var lv := lerpf(0.20, 0.78, smoothstep(0.30, 0.8, n))
 	match lamp_mode:
 		"off": lv = 0.0
 		"warm": lv = 0.8
 		"red": lamp = Vector3(1.0, 0.10, 0.045); lv = 0.6
-	var room := Vector3(1.0, 0.88, 0.72)
 	mats.set_in("sky_l", sky_l); mats.set_in("lamp_l", lamp * lv * 1.6)
-	mats.set_glow("lamp_glow", lamp * lv * 5.0)
+	mats.set_glow("lamp_glow", lamp * lv * 4.2); mats.set_glow("star", Vector3(0.9, 1.0, 1.25) * smoothstep(0.6, 1.0, n))
+	if mats.special.has("sky_ceiling"):
+		var sc: ShaderMaterial = mats.special.sky_ceiling
+		for q in [["sky_l", sky_l], ["night", n], ["dusk", dusk * (1.0 - cover * 0.6)], ["side", 1.0 if hour < 12.0 else -1.0], ["room", room * maxf(rc, 0.0)]]: sc.set_shader_parameter(q[0], q[1])
 	# both rooms share materials, so their ceiling lights are mixed by height in the shader
 	mats.set_in("room_l", room * rc); mats.set_in("room_l2", Vector3(0.80, 0.90, 1.0) * rr)
 	mats.set_glow("downlight", room * (0.25 + rc * 5.0))

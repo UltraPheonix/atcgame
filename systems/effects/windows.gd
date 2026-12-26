@@ -11,6 +11,7 @@ const FRONT := [7, 0, 1]                 ## panes with wipers
 const PIVOT_X := [-1.36, 1.36]           ## two arms a pane
 const PIVOT_S := 0.10                    ## height of the spindle above the lower edge, along the glass
 const REACH := [0.75, 2.25]              ## the blade, m from the spindle
+const PARK := 1.53                       ## rad: resting along the sill, out of the view
 const SWING := 0.86                      ## rad each side of straight up
 const STROKE := [1.55, 1.55, 0.95]       ## s for one sweep, by knob position
 const REST := [0.0, 2.4, 0.0]            ## s parked between double strokes
@@ -32,6 +33,7 @@ float wp_mask(vec2 p, vec2 size) {
 """
 
 var sys: TowerSystems
+var _rest := 1.0                         ## 1 = the arms lie along the sill
 var fog := 0.0                           ## shown now, 0..1
 var speed := 0                           ## 0 off, 1 slow, 2 fast: what the motors do, not where the knob stands
 var phase := 0.0                         ## s since the last double stroke began
@@ -112,6 +114,7 @@ func step(dt: float) -> void:
 func tick(delta: float) -> void:
 	_show_fog()
 	speed = clampi(int(sys.b.knobs.wipers), 0, 2) if has_power() else 0
+	if parked and _rest < 1.0: _pose()
 	if parked and speed == 0:
 		if _mask_on and Game.state == Game.State.SHIFT: phase += delta; _wipe(); _mask_on = phase < 40.0
 		return
@@ -134,7 +137,8 @@ func swing() -> float:
 	var st: float = STROKE[_run]; return -cos(minf(phase / st, 2.0) * PI)
 
 func _pose() -> void:
-	var a := -swing() * SWING if not parked else SWING
+	_rest = move_toward(_rest, 1.0 if parked else 0.0, get_process_delta_time() / 0.9)
+	var a := lerpf(-swing() * SWING, PARK, smoothstep(0.0, 1.0, _rest)) if not parked else lerpf(SWING, PARK, smoothstep(0.0, 1.0, _rest))
 	for n in _arms: n.rotation.z = a
 
 func _wipe() -> void:

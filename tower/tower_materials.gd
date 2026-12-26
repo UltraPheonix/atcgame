@@ -5,6 +5,7 @@ extends RefCounted
 
 const T := {
 	"carpet": ["carpet2", Color(0.45, 0.425, 0.405), 0.75, 1.0, 0.0, 0.8],
+	"cabinet_green": ["laminate", Color(0.285, 0.375, 0.33), 2.0, 0.95, 0.0, 1.0],
 	"soffit": ["coat", Color(0.70, 0.665, 0.60), 3.0, 1.5, 0.0, 0.5],
 	"felt_night": ["fabric", Color(0.085, 0.10, 0.135), 5.0, 1.2, 0.0, 0.8],
 	"oak_dark": ["oak", Color(0.42, 0.335, 0.275), 1.0, 0.85, 0.0, 1.0],
@@ -45,12 +46,12 @@ const T := {
 	"book_green": ["fabric", Color(0.27, 0.42, 0.33), 14.0, 0.9, 0.0, 0.5],
 	"strip_blue": ["coat", Color(0.28, 0.48, 0.70), 8.0, 0.7, 0.0, 0.3],
 	"strip_amber": ["coat", Color(0.86, 0.66, 0.22), 8.0, 0.7, 0.0, 0.3],
-	"leather": ["coat", Color(0.10, 0.10, 0.105), 5.0, 1.0, 0.0, 2.2],
+	"leather": ["coat", Color(0.165, 0.16, 0.16), 5.0, 1.0, 0.0, 2.2],
 	"fabric_blue": ["fabric", Color(0.24, 0.30, 0.38), 12.5, 1.0, 0.0, 0.8],
 	"fabric_warm": ["fabric", Color(0.78, 0.46, 0.22), 12.5, 1.0, 0.0, 0.9],
 	"fabric_dark": ["fabric", Color(0.27, 0.262, 0.25), 6.25, 1.0, 0.0, 0.8],
-	"cork": ["ceiling", Color(0.80, 0.60, 0.42), 3.0, 1.0, 0.0, 0.5],
-	"soil": ["ceiling", Color(0.22, 0.17, 0.13), 6.0, 1.1, 0.0, 1.5],
+	"cork": ["grain", Color(0.80, 0.60, 0.42), 4.0, 1.0, 0.0, 0.6],
+	"soil": ["grain", Color(0.23, 0.165, 0.12), 5.0, 1.1, 0.0, 2.0],
 	"bark": ["oak", Color(0.42, 0.36, 0.30), 8.0, 1.6, 0.0, 1.0],
 	"leaf": ["leaf", Color(0.88, 0.95, 0.80), 0.0, 1.0, 0.0, 0.7],
 	"leaf2": ["leaf", Color(0.66, 0.86, 0.62), 0.0, 0.85, 0.0, 0.8],
@@ -88,6 +89,7 @@ var inner := {}      ## name -> ShaderMaterial lit by baked interior light
 var outer := {}
 var glass := []      ## window glass
 var clear := {}
+var special := {}    ## surfaces with a shader of their own (tower/interior/)
 var _in := preload("res://tower/surf_in.gdshader")
 var _out := preload("res://tower/surf_out.gdshader")
 var _clear := preload("res://tower/clear.gdshader")
@@ -102,6 +104,9 @@ func get_mat(n: String, outside: bool) -> Material:
 			var c := ShaderMaterial.new(); c.shader = _clear
 			c.set_shader_parameter("tint", Color(0.55, 0.68, 0.66, 0.07) if n == "clear_glass" else Color(0.45, 0.65, 0.85, 0.32)); clear[n] = c
 		return clear[n]
+	if n in ["sky_ceiling", "case_glass"]:
+		if not special.has(n): var q := ShaderMaterial.new(); q.shader = load("res://tower/interior/%s.gdshader" % n); special[n] = q
+		return special[n]
 	var cache := outer if outside else inner
 	if cache.has(n): return cache[n]
 	if not T.has(n): push_warning("tower: no material " + n)

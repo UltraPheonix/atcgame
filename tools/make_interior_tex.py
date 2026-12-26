@@ -55,6 +55,8 @@ def main():
     lo = mt.blur(rng.random((n, n)), 1.5); lo = (lo - lo.min()) / np.ptp(lo); rib = .5 + .5 * np.sin(yy * 2 * np.pi / 12 + 1.2 * np.sin(xs * 2 * np.pi / 512)); streak = mt.nd.gaussian_filter1d(rng.random((n, n)), 14, axis=1, mode="wrap"); streak = (streak - streak.mean()) / streak.std()
     seam = np.minimum(np.minimum(xs % 512, 511 - xs % 512), np.minimum(yy % 256, 255 - yy % 256)); sm = np.clip(seam / 2.2, 0, 1); h = lo * .8 + rib * .4; big = mt.fbm(n, 5, rng); c = (.60 + .26 * (h - .55) + .045 * (tile - .5) + .035 * streak + .12 * (big - .5)) * (.84 + .16 * sm)
     blu = mt.nd.gaussian_filter1d((rng.random((n, n)) > .996).astype(float), 9, axis=1, mode="wrap") * 9; och = mt.nd.gaussian_filter1d((rng.random((n, n)) > .9975).astype(float), 8, axis=1, mode="wrap") * 9
-    mt.save("carpet2", np.dstack([c + och * .16 - blu * .04, c * .985 + och * .09 + blu * .02, c * .97 + blu * .12]), .95 + 0 * c, h * (.4 + .6 * sm), 2.4); mt.imports()
+    mt.save("carpet2", np.dstack([c + och * .16 - blu * .04, c * .985 + och * .09 + blu * .02, c * .97 + blu * .12]), .95 + 0 * c, h * (.4 + .6 * sm), 2.4)
+    # grain: potting soil and cork
+    n = 512; q = mt.blur(rng.random((n, n)), 2.2); q = (q - q.mean()) / q.std(); f = mt.blur(rng.random((n, n)), .8); f = (f - f.mean()) / f.std(); big = mt.fbm(n, 6, rng); mt.save("grain", np.clip(.62 + q * .13 + f * .05 + .2 * (big - .5), 0, 1), .95 + 0 * q, q + .3 * f, .9); mt.imports()
 
 if __name__ == "__main__": main()
