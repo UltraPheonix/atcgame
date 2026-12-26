@@ -14,7 +14,7 @@ const MARGIN := 45.0                                                  ## s a run
 const NO_GAP := 9999.0
 
 const TEAM_ORDER := ["ops", "winter", "electric"]
-const TEAM_JOBS := {"ops": ["inspect", "debris", "birds"], "winter": ["sweep", "plough", "deice", "rubber"], "electric": ["lamps", "repair"]}
+const TEAM_JOBS := {"ops": ["inspect", "debris", "birds"], "winter": ["sweep", "plough", "deice", "rubber"], "electric": ["lamps", "repair", "drain"]}
 const JOB_SHORT := {"inspect": "Inspect", "debris": "Pick up debris", "birds": "Scare birds", "sweep": "Sweep", "plough": "Clear snow", "deice": "De-ice", "rubber": "Clean rubber", "lamps": "Change lamps", "repair": "Repair", "drain": "Clear a drain"}
 const JOB_WANTS := {"inspect": "wants to inspect", "debris": "wants to pick up something on", "birds": "wants to chase birds from", "sweep": "wants to sweep", "plough": "wants to clear snow from", "deice": "wants to de-ice", "rubber": "wants to clean rubber off", "lamps": "wants to change lamps on"}
 const JOB_DOES := {"inspect": "inspects", "debris": "searches", "birds": "chases birds from", "sweep": "sweeps", "plough": "clears snow from", "deice": "de-ices", "rubber": "cleans", "lamps": "changes lamps on"}

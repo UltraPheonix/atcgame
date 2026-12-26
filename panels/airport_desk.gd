@@ -228,6 +228,9 @@ class Teams extends Control:
 		var f := AirportCommon.field(); if f == null: return
 		var target := AirportCommon.next_fault(f) if k == "repair" else ""
 		if k == "repair" and target == "": desk.say("Nothing is waiting for a repair."); return
+		if k == "drain":
+			for id in f.faults: if String(id).begins_with("drain_" + pair) and not f.faults[id].fixing: target = id
+			if target == "": desk.say("No drain is blocked on that runway."); return
 		desk.do({"run": func(): return f.order_job(k, "" if k == "repair" else pair, target)}); update()
 	func update() -> void:
 		var f := AirportCommon.field(); if f == null: return
