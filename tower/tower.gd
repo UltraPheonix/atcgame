@@ -3,10 +3,13 @@ extends Node3D
 ## Geometry, light bake and positions come from tools/make_tower.py (assets/tower/tower.glb, tower/layout.gd).
 ##
 ##   panels: id -> PanelScreen            seat_transform(pos, seated := false), spawn_transform(): global eye points
-##   zone_of(p: Vector3) -> StringName    "cab" | "radar" | "outside" for a global position
+##   zone_of(p: Vector3) -> StringName    "cab" | "radar" | "outside" for a global position; with floors/ also "level10", "level9", "level8", "basement", "lift", "roof"
+##   add_panel(id, where, parent)         hangs a screen of core/panel_registry.gd anywhere; extra_seats, panel_seat: where one works at it (floors/)
+##   show_rooms(bool)                     cab and radar room with everything in them; hidden while the player is on another floor
 ##   set_room_light(level 0..1 or -1 auto), set_lamps("auto"|"off"|"warm"|"red"), set_blind(face 0..7, amount 0..1), open_door(bool)
 
 const GLASS_LAYER := 32                     ## physics layer 6: windows and railings (the player collides, sight rays pass)
+const LIFT_CAR := Rect2(-5.80, 4.24, 1.29, 1.40)      ## x, z of the lift cabin, the same on every floor
 const LAMP_MODES := ["auto", "off", "warm", "red"]
 const ROOM_NAMES := {-1.0: "automatic", 0.0: "off", 0.25: "low", 1.0: "full"}
 
@@ -22,6 +25,12 @@ var blinds: Array[Dictionary] = []
 var light_gun: Node3D                       ## hangs from its reel; the player borrows it
 var binoculars: Node3D
 var gun_reel := Vector3.ZERO                ## global position of the cable outlet
+var floors: Node3D = null                   ## floors/floors.gd, when the other levels are loaded
+var extra_seats := {}                       ## id -> {stand, sit}: seats on the other floors, tower space
+var panel_seat := {}                        ## panel id -> seat id, for screens on the other floors
+var chair_model: Node3D                     ## one office chair, for whoever wants more of them
+var _upstairs: Array[Node3D] = []           ## what show_rooms() hides
+var _rooms_shown := true
 
 var _light_t := 0.0
 var _light_key := ""
@@ -60,7 +69,7 @@ static func xf(a: Array) -> Transform3D:
 
 # ------------------------------------------------------------------ public
 func seat_transform(pos: StringName, seated := false) -> Transform3D:
-	var s: Dictionary = TowerLayout.SEATS.get(String(pos), TowerLayout.SEATS["TWR"])
+	var s: Dictionary = extra_seats[String(pos)] if extra_seats.has(String(pos)) else TowerLayout.SEATS.get(String(pos), TowerLayout.SEATS["TWR"])
 	return global_transform * xf(s["sit" if seated else "stand"])
 
 ## Where a shift begins: at the top of the stairs, looking across the cab at the runways.
@@ -71,8 +80,19 @@ func spawn_transform() -> Transform3D:
 func zone_of(p: Vector3) -> StringName:
 	var l := to_local(p); var d := 0.0
 	for i in 8: d = maxf(d, l.x * sin(i * PI / 4.0) - l.z * cos(i * PI / 4.0))
+	if l.y < 49.1 and LIFT_CAR.has_point(Vector2(l.x, l.z)): return &"lift"
+	if l.y < 45.2: return &"basement" if l.y < -30.5 else (&"outside" if d > 7.32 else (&"level10" if l.y > 41.0 else (&"level9" if l.y > 36.7 else &"level8")))
+	if l.y > 54.3: return &"roof"
 	if l.y < Airport.CAB_FLOOR_Y - 0.9 and d < 7.2: return &"radar"
 	return &"cab" if d < 7.32 else &"outside"
+
+## Rooms without a view of the sky: no aircraft to look at, no outside noise.
+static func closed_room(zone: StringName) -> bool: return zone in [&"radar", &"level10", &"basement", &"lift"]
+
+func show_rooms(on: bool) -> void:
+	if on == _rooms_shown: return
+	_rooms_shown = on
+	for n in _upstairs: if is_instance_valid(n): n.visible = on
 
 func set_room_light(v: float, room := "cab") -> void:
 	room_level[room] = v; _update_light(true)
@@ -93,6 +113,7 @@ func sound(n: String, at: Vector3, vol := 0.0) -> void:
 
 ## How much of each baked light reaches a point (for movable objects), read from the nearest bit of carpet.
 func light_at(local: Vector3) -> Vector3:
+	if local.y < 45.0 and floors != null: return floors.light_at(local)
 	var best := INF; var c := Color(0.3, 0.3, 0.2)
 	for i in _floor_v.size():
 		var d := _floor_v[i].distance_squared_to(Vector3(local.x, Airport.CAB_FLOOR_Y if local.y > Airport.CAB_FLOOR_Y - 0.5 else Airport.RADAR_FLOOR_Y, local.z))
@@ -125,6 +146,7 @@ func _load_model() -> void:
 					var a: Array = mi.mesh.surface_get_arrays(s); if a[Mesh.ARRAY_COLOR] != null: _floor_v.append_array(a[Mesh.ARRAY_VERTEX]); _floor_c.append_array(a[Mesh.ARRAY_COLOR])
 			if mat == "star": _stars = mi
 			add_child(mi)
+			if grp != "ext": _upstairs.append(mi)
 	root.queue_free()
 
 func _glass(mi: MeshInstance3D, kind: String) -> void:
@@ -149,11 +171,14 @@ func _make_rain() -> void:
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4; mi.basis = Basis(Vector3.UP, -i * PI / 4.0); mi.visible = false; add_child(mi); _rain.append(mi)
 
 func _make_panels() -> void:
-	for id in TowerLayout.PANELS:
-		var p := PanelScreen.new().setup(id); add_child(p); p.transform = xf(TowerLayout.PANELS[id]); panels[id] = p
-		# the bezel is a separate target: clicking it brings the panel close
-		var f := StaticBody3D.new(); f.collision_layer = 8; f.collision_mask = 0; f.set_meta("panel_frame", p); p.add_child(f)
-		var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(p.size_m.x + 0.05, p.size_m.y + 0.05, 0.006); cs.shape = b; cs.position.z = -0.005; f.add_child(cs)
+	for id in TowerLayout.PANELS: _upstairs.append(add_panel(id, xf(TowerLayout.PANELS[id]), self))
+
+func add_panel(id: String, where: Transform3D, parent: Node) -> PanelScreen:
+	var p := PanelScreen.new().setup(id); parent.add_child(p); p.transform = where; panels[id] = p
+	# the bezel is a separate target: clicking it brings the panel close
+	var f := StaticBody3D.new(); f.collision_layer = 8; f.collision_mask = 0; f.set_meta("panel_frame", p); p.add_child(f)
+	var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(p.size_m.x + 0.05, p.size_m.y + 0.05, 0.006); cs.shape = b; cs.position.z = -0.005; f.add_child(cs)
+	return p
 
 func _make_colliders() -> void:
 	var solid := StaticBody3D.new(); solid.name = "Solid"; solid.collision_layer = 1; solid.collision_mask = 0; add_child(solid)
@@ -179,10 +204,10 @@ func _lit(n: Node, level: Vector3) -> void:
 func _make_things() -> void:
 	# chairs
 	for c in TowerLayout.CHAIRS:
-		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); chairs[StringName(c[0])] = ch
+		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); chairs[StringName(c[0])] = ch; _upstairs.append(ch)
 		if c[0] == "BOSS": _reupholster(ch)
 		_lit(ch, light_at(ch.position))
-	parts.chair.queue_free(); parts.erase("chair")
+	chair_model = parts.chair; parts.erase("chair")
 	# door to the catwalk
 	var d := _spot("door"); _door = Node3D.new(); _door.transform = d; add_child(_door); _door.add_child(parts.door); _lit(parts.door, Vector3(0.35, 0.10, 0.03))
 	_door_body = AnimatableBody3D.new(); _door_body.collision_layer = 1; _door_body.collision_mask = 0; _door_body.sync_to_physics = false; parts.door.add_child(_door_body)
@@ -324,6 +349,9 @@ func _daylight(n: float, cover: float, vis: float) -> Vector3:
 		return (c / l).lerp(Vector3(1.03, 1.0, 0.95), 0.35) * minf(1.45 * pow(l / 0.95, 0.72), 1.9)
 	var dusk := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0); var sky := Color(0.86, 0.92, 0.98).lerp(Color(0.84, 0.87, 0.90), cover * 0.85).lerp(Color(0.95, 0.62, 0.46), dusk * (1.0 - cover * 0.7) * 0.65)
 	return Vector3(sky.r, sky.g, sky.b) * lerpf(1.0, 0.62, cover) * pow(1.0 - n, 1.1) * lerpf(0.8, 1.0, clampf(vis / 6.0, 0.0, 1.0)) * 1.45 + Vector3(0.03, 0.04, 0.06)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(chair_model) and not chair_model.is_inside_tree(): chair_model.free()
 
 static func _night_from_hour(h: float) -> float:
 	return clampf(maxf(smoothstep(19.3, 21.4, h), 1.0 - smoothstep(4.6, 6.4, h)), 0.0, 1.0)

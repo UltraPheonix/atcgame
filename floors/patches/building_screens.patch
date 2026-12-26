@@ -1,0 +1,24 @@
+diff --git a/systems/building.gd b/systems/building.gd
+index b737e01..3943614 100644
+--- a/systems/building.gd
++++ b/systems/building.gd
+@@ -40,7 +40,9 @@ const SERVERS := {
+ ## panel id prefix: [jobs it needs]; the desk circuit follows from the position. A job runs on any server whose name starts with it.
+ const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": [],
+ 	"ramp_map": ["surface"], "ramp_list": ["flight"], "ramp_cctv": ["camera"], "flow": ["flow", "radar", "flight"], "flow_wx": ["wx"], "flow_field": ["display"], "sys_power": [], "sys_net": ["net"], "sys_log": [], "boss_sys": [], "boss_cctv": ["camera"], "boss_staff": ["flight"],
+-	"table": ["display", "surface"], "big_air": ["display", "radar"], "wall_wind": ["display", "wx"], "wall_rwy": ["display", "surface"], "wall_arr": ["display", "flight"], "wall_dep": ["display", "flight"], "wall_field": ["display"], "wall_sys": ["display"], "wall_cctv": ["display", "camera"]}
++	"table": ["display", "surface"], "big_air": ["display", "radar"], "wall_wind": ["display", "wx"], "wall_rwy": ["display", "surface"], "wall_arr": ["display", "flight"], "wall_dep": ["display", "flight"], "wall_field": ["display"], "wall_sys": ["display"], "wall_cctv": ["display", "camera"],
++	"mon_net": ["net"], "mon_list": [], "mon_sys": [], "mon_power": [], "mon_log": [], "mon_load": [], "mon_cam": ["camera"], "mon_cam2": ["camera"], "mon_cam3": [], "mon_wx": ["wx"], "mon_airport": ["surface"], "mon_field": [], "arch_tape": ["record"],
++	"vid_air": ["display", "radar"], "vid_status": ["display"], "vid_cctv": ["display", "camera"], "vid_rwy": ["display", "surface"], "vid_arr": ["display", "flight"], "vid_wind": ["display", "wx"], "brief_wall": ["display"]}
+ const JOB_NAME := {"radar": "Radar tracking", "surface": "Ground radar", "flight": "Flight data", "voice": "Voice switch", "wx": "Weather server", "net": "Network", "record": "Recorder", "flow": "Flow computer", "display": "Display server", "camera": "Camera recorder"}
+ ## What stops when a job stops, in words for people.
+ const JOB_LOSS := {"net": "every screen", "radar": "approach radar, flow desk, big picture", "surface": "ground radar, gate map, live table", "flight": "flight strips, orders, gate list", "voice": "main radios, orders, ATIS voice",
+@@ -158,6 +160,8 @@ static func desk_circuit(panel_id: String) -> String:
+ 		if panel_id.ends_with("_" + p): return "desk_" + p
+ 	if panel_id == "console": return "rack_a"
+ 	if panel_id == "table" or panel_id == "big_air" or panel_id.begins_with("wall_"): return "big_screens"
++	if panel_id.begins_with("vid_") or panel_id == "brief_wall": return "big_screens"
++	if panel_id.begins_with("mon_"): return "desk_ops"
+ 	if panel_id.begins_with("ramp_"): return "desk_ramp"
+ 	if panel_id == "flow" or panel_id.begins_with("flow_") or panel_id.begins_with("sys_") or panel_id.begins_with("boss_"): return "desk_ops"
+ 	return "desk_del" if panel_id == "delivery" else ("alarms" if panel_id == "emergency" else "shared")

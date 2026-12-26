@@ -493,8 +493,8 @@ def solar(sc):
     keep = sc.group; sc.group = "ext"; TESS[0] = 0
     for h in (135, 225):
         with sc.at(face(h)):
-            for t in (-1.22, 1.22): sc.boxa((t - .02, -14.6, -3.52), (t + .02, 40.6, -3.35), "steel_ext", .004)
-            for k in range(28):
+            for t in (-1.22, 1.22): sc.boxa((t - .02, -14.6, -3.52), (t + .02, 27.0, -3.35), "steel_ext", .004)
+            for k in range(21):
                 y = -14.3 + k * 1.96
                 for t in (-.60, .60):
                     m = T(t, y + .93, -3.56) @ RX(6); sc.box((1.14, 1.86, .035), "steel_ext", m, .004); sc.box((1.10, 1.82, .004), "solar", m @ T(0, 0, -.0185), 0)

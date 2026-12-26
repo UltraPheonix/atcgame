@@ -82,19 +82,20 @@ static func title(cam: String) -> String:
 # ================================================================== filming
 func _process(d: float) -> void:
 	_t += d; _sec += d
+	if _peeking: _peek(false)
 	if _sec >= 1.0: cost = _n; _n = 0; _sec = 0.0
 	if not _pending.is_empty(): _hang(_pending); _pending = []
 	elif _wall.render_target_update_mode != SubViewport.UPDATE_DISABLED and _tiles.any(func(r): return r.visible):
 		for r in _tiles: r.visible = false
 	var live := []
-	for c in _want: if _t - _want[c] < KEEP: live.append(c)
+	for c in _want: if _t - _want[c] < KEEP and not (state(c) == "frozen" and ready_to_show(c)): live.append(c)
 	if live.is_empty() or not signal_ok(): return
 	var best := ""; var age := -1.0
 	for c in live:
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
 	var gap := 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY
-	if age < gap: return
+	if age < gap or best == "equipment" and _rooms_hidden() and age < 0.5: return
 	_film(best, minf(age, 0.6))
 
 func _film(cam: String, dt: float) -> void:
@@ -109,8 +110,25 @@ func _film(cam: String, dt: float) -> void:
 	var k := 1.0 - exp(-dt * 2.6); _aim[cam] = _aim[cam].lerp(at, k); _fov[cam] = lerpf(_fov[cam], fov, k)
 	c.cull_mask = 0xFFFFF if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else FAR
 	c.global_position = from; c.look_at_from_position(from, _aim[cam] if _aim[cam].distance_to(from) > 0.5 else at, Vector3.UP); c.fov = clampf(_fov[cam], 1.2, 80.0)
+	if cam == "equipment" and _rooms_hidden(): _peek(true)
 	_copy_env(); _vps[i].render_target_update_mode = SubViewport.UPDATE_ONCE
 	_pending = [i, cam]; _done[cam] = _t; _n += 1; filmed[cam] = filmed.get(cam, 0) + 1
+
+## What the machines behind the tower say about a camera: "ok", "dirty" (its window) or "frozen" (the picture stands still until somebody restarts it).
+static func state(cam: String) -> String:
+	var m: Node = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null
+	var w: Variant = m.get("works") if m != null else null
+	return w.doors.camera(cam) if w != null else "ok"
+
+## The equipment room is not drawn while the player is on another floor (floors/floors.gd): for this one picture it is.
+var _peeking := false
+static func _rooms_hidden() -> bool: return Game.tower != null and Game.tower.floors != null and not Game.tower._rooms_shown
+func _peek(on: bool) -> void:
+	if Game.tower == null or Game.tower.floors == null or on == _peeking: return
+	_peeking = on; var f: Node3D = Game.tower.floors
+	if not on and f.level in [&"12", &"11", &"Roof"]: return      # the player came up meanwhile: everything stays
+	Game.tower.show_rooms(on)
+	for n in f._away + [f.roots[&"11"]]: if is_instance_valid(n): n.visible = on
 
 ## Puts the picture just filmed on its place on the wall.
 func _hang(p: Array) -> void:
@@ -118,7 +136,7 @@ func _hang(p: Array) -> void:
 	for j in 2: _tiles[j].visible = j == i
 	_tiles[i].position = Vector2(k % COLS, k / COLS) * Vector2(RES)
 	m.set_shader_parameter("seed", fposmod(_t * 7.31, 10.0)); m.set_shader_parameter("dark", 0.25 if p[1] == "equipment" else 1.0 - day); m.set_shader_parameter("gain", 1.0 if p[1] == "equipment" else lerpf(1.9, 1.0, day))
-	m.set_shader_parameter("rain", 0.0 if p[1] == "equipment" else (Sim.wx.precip_rate if Sim.wx.precip != "none" else 0.0)); m.set_shader_parameter("snow", 1.0 if Sim.wx.precip == "snow" else 0.0)
+	m.set_shader_parameter("rain", 0.0 if p[1] == "equipment" else (Sim.wx.precip_rate if Sim.wx.precip != "none" else 0.0)); m.set_shader_parameter("snow", 1.0 if Sim.wx.precip == "snow" else 0.0); m.set_shader_parameter("dirt", 1.0 if state(p[1]) == "dirty" else 0.0)
 	_wall.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 static func _daylight() -> float:
@@ -165,7 +183,7 @@ static func _interesting() -> Aircraft:
 const LOOK := """
 shader_type canvas_item;
 render_mode unshaded, blend_disabled;
-uniform float seed; uniform float dark = 0.0; uniform float gain = 1.0; uniform float rain = 0.0; uniform float snow = 0.0;
+uniform float seed; uniform float dark = 0.0; uniform float gain = 1.0; uniform float rain = 0.0; uniform float snow = 0.0; uniform float dirt = 0.0;
 float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 void fragment() {
 	vec2 c = UV - 0.5; float r2 = dot(c, c); vec2 uv = 0.5 + c * (0.955 + 0.16 * r2);      // a wide, slightly round lens
@@ -181,6 +199,8 @@ void fragment() {
 	float l = dot(col, vec3(0.299, 0.587, 0.114)); col = mix(col, vec3(l) * vec3(0.96, 1.02, 1.0), 0.22 + 0.45 * dark);
 	col += (h(floor(UV * vec2(640.0, 400.0)) + seed * 37.0) - 0.5) * (0.035 + 0.085 * dark);
 	if (rain > 0.02) { vec2 s = vec2(UV.x * 90.0 + UV.y * 6.0, UV.y * mix(5.0, 60.0, snow) - seed * 9.0); col += smoothstep(0.985 - rain * 0.03, 1.0, h(floor(s))) * 0.10; }
+	if (dirt > 0.0) { float m = 0.0; float a = 0.5; vec2 k = UV * vec2(7.0, 4.4); for (int i = 0; i < 4; i++) { vec2 b = floor(k); vec2 f = fract(k); f = f * f * (3.0 - 2.0 * f); m += a * mix(mix(h(b), h(b + vec2(1.0, 0.0)), f.x), mix(h(b + vec2(0.0, 1.0)), h(b + 1.0), f.x), f.y); a *= 0.5; k *= 2.1; }
+		col = mix(col, vec3(0.30, 0.27, 0.22) * (0.35 + 0.65 * (1.0 - dark)), smoothstep(0.42, 0.62, m) * 0.88); }
 	col *= 1.0 - 1.15 * r2; col *= 0.985 + 0.015 * sin(UV.y * 400.0 * 3.14159);
 	COLOR = vec4(col, 1.0);
 }

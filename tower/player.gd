@@ -15,7 +15,8 @@ const SEE := 5.0                     ## how far away a screen can be walked up t
 const PICK_DEG := 1.2
 const SIGNALS := ["steady_green", "flashing_green", "steady_red", "flashing_red", "flashing_white", "alternating"]
 const SIGNAL_NAMES := ["Steady green", "Flashing green", "Steady red", "Flashing red", "Flashing white", "Red and green"]
-const NEIGHBOURS := [["strips_del", "delivery", "command_del", "voice_del", "atis", "strips_gnd", "asde_gnd", "command_gnd", "voice_gnd", "strips_twr", "asde_twr", "command_twr", "radar_twr", "voice_twr", "lighting", "emergency", "runway_config"], ["strips_app", "radar_app", "command_app", "voice_app", "weather_app"]]
+const NEIGHBOURS := [["strips_del", "delivery", "command_del", "voice_del", "atis", "strips_gnd", "asde_gnd", "command_gnd", "voice_gnd", "strips_twr", "asde_twr", "command_twr", "radar_twr", "voice_twr", "lighting", "emergency", "runway_config"], ["strips_app", "radar_app", "command_app", "voice_app", "weather_app"],
+	["mon_sys", "mon_net", "mon_list"], ["mon_log", "mon_power", "mon_load"], ["mon_cam2", "mon_cam", "mon_cam3"], ["mon_wx", "mon_airport", "mon_field"]]
 
 var camera: Camera3D
 var aim_aircraft: Aircraft = null
@@ -32,6 +33,7 @@ var shining := false
 var seated: TowerChair = null
 var rolled := false                ## the chair was moved while sitting in it
 var _roll := 0.0                   ## m rolled since the last castor sound
+var shake := 0.0                   ## 0..1: the lift is running
 var _sat_at := -100.0              ## s: when the player sat down (the key help shows for a few seconds)
 var yaw := 0.0                       ## radians, counter-clockwise from north
 var pitch := 0.0
@@ -261,8 +263,10 @@ func focus_panel(id: String) -> void:
 	if focused_panel_id != "": _tower.panels[focused_panel_id].focused = false; _tower.panels[focused_panel_id].set_hover(false)
 	set_binoculars(false); put_light_gun(); _set_hover(null)
 	var p: PanelScreen = _tower.panels[id]
-	if (p.global_position.y > Airport.CAB_WORLD_Y) != (global_position.y > Airport.CAB_WORLD_Y - 1.0): # on the other floor: go there first
-		var home: StringName = p.content.get_meta("position", &"APP") if p.global_position.y < Airport.CAB_WORLD_Y else &"TWR"
+	var up := p.global_position.y - global_position.y
+	if up < -0.3 or up > 4.0: # on another floor: go there first
+		if seated: seated.leave(); seated = null
+		var home: StringName = _tower.panel_seat[id] if _tower.panel_seat.has(id) else (p.content.get_meta("position", &"APP") if p.global_position.y < Airport.CAB_WORLD_Y else &"TWR")
 		_place(_tower.seat_transform(home)); _cam_t = 1.0
 	lens = 1.0; _lens_to = 1.0
 	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit("Too small to read? Pinch, or press + and -, to zoom in on any screen", "info")
@@ -420,9 +424,11 @@ func _blocked(a: Vector3, b: Vector3) -> bool:
 		if p.y > Airport.CAB_FLOOR_Y - 1.0 and r.has_point(Vector2(m.x, m.z)): return true
 	return false
 
-func _fade_through(mid: Callable) -> void:
+func _fade_through(mid: Callable, out := 0.16, dark := 0.06, back := 0.28, done := Callable()) -> void:
 	if _fade: _fade.kill()
-	_fade = create_tween(); _fade.tween_property(_overlay, "black", 1.0, 0.16); _fade.tween_callback(mid); _fade.tween_interval(0.06); _fade.tween_property(_overlay, "black", 0.0, 0.28)
+	_fade = create_tween(); _fade.tween_property(_overlay, "black", 1.0, out); _fade.tween_callback(mid); _fade.tween_interval(dark)
+	if done.is_valid(): _fade.tween_callback(done)
+	_fade.tween_property(_overlay, "black", 0.0, back)
 
 func _physics_process(d: float) -> void:
 	_pos0 = _pos1
@@ -439,6 +445,7 @@ func _ride(mv: Vector2, d: float) -> void:
 	if mv == Vector2.ZERO and velocity.length() < 0.02: velocity = Vector3.ZERO; return
 	var want := (Basis(Vector3.UP, yaw) * Vector3(mv.x, 0, -mv.y * (1.0 if mv.y < 0.0 else 0.9))).limit_length(1.0) * (ROLL_FAST if Input.is_action_pressed("walk_fast") else ROLL)
 	var h := Vector3(velocity.x, 0, velocity.z).move_toward(want, d * (4.2 if mv != Vector2.ZERO else 1.9))
+	if seated.has_meta("fixed"): velocity = Vector3.ZERO; return      # a sofa has no castors
 	var from := global_position; velocity = Vector3(h.x, 0, h.z); move_and_slide()
 	var zone: StringName = _tower.zone_of(global_position + Vector3.UP); var drop := not test_move(global_transform, Vector3(0, -0.06, 0))
 	if zone != _tower.zone_of(from + Vector3.UP) or zone == &"outside" or drop or absf(global_position.y - from.y) > 0.03: global_position = from; velocity = Vector3.ZERO; return
@@ -457,13 +464,32 @@ func _walk(mv: Vector2, d: float) -> void:
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i).get_collider()
 		if c and c.has_meta("chair"): c.push(-get_slide_collision(i).get_normal() * maxf(h.length(), 0.6) * 0.9)
-	if global_position.y < Airport.TOWER_POS.y + 44.0 and _tower: _place(_tower.spawn_transform()) # should never happen
+	if _tower and _lost(): _place(_tower.spawn_transform()) # should never happen
 	var moved := Vector2(global_position.x - before.x, global_position.z - before.z).length()
 	_bob_a = move_toward(_bob_a, clampf(moved / maxf(d, 0.001) / WALK, 0.0, 1.3), d * 5.0); _bob += moved * 4.1
 	_step += moved
 	if _step > 0.78:
-		_step = 0.0; var n := "footstep_metal" if _zone == &"outside" else "footstep_carpet"
-		if Audio.has_method("play_at"): Audio.play_at(n, global_position, -8.0)
+		_step = 0.0; var hard := _zone in [&"level10", &"basement", &"lift"]; var n := "footstep_metal" if _zone in [&"outside", &"roof"] else "footstep_carpet"
+		if Audio.has_method("play_at"): Audio.play_at(n, global_position, -5.0 if hard else -8.0, 1.45 if hard else 1.0)
+
+## Out of the building at a height where there is nothing to stand on.
+func _lost() -> bool:
+	var l := _tower.to_local(global_position); var r := maxf(absf(l.x), absf(l.z))
+	return l.y < -37.5 or (l.y > -31.0 and l.y < 32.0) or (l.y < 45.0 and l.y > 0.0 and r > 7.5)
+
+## Another floor by lift: everything the eyes and feet remember moves along.
+func shift(by: Vector3) -> void:
+	global_position += by; _pos0 += by; _pos1 += by; _foot += by.y; _cam_from.origin += by; camera.global_position += by
+
+## The stairs: dark for as long as it takes to walk. at: where the eyes are afterwards, half_way is called in the dark.
+func take_stairs(at: Transform3D, seconds: float, half_way := Callable()) -> void:
+	if _gliding or not _playing(): return
+	unfocus(); set_binoculars(false); put_light_gun()
+	if seated: seated.leave(); seated = null
+	_gliding = true; velocity = Vector3.ZERO
+	_fade_through(func() -> void:
+		_place(at); _cam_t = 1.0
+		if half_way.is_valid(): half_way.call(), 0.35, seconds, 0.45, func() -> void: _gliding = false)
 
 # ------------------------------------------------------------------ every frame
 func _process(d: float) -> void:
@@ -483,7 +509,7 @@ func _zone_sound() -> void:
 	var z: StringName = _tower.zone_of(camera.global_position)
 	if z != _zone: _zone = z
 	if Audio.has_method("set_inside"):
-		var m := 0.0 if z == &"outside" else (1.0 if z == &"radar" else 0.7)
+		var m: float = {&"outside": 0.0, &"roof": 0.0, &"cab": 0.7, &"level8": 0.85, &"level9": 0.9}.get(z, 1.0)
 		if z == &"cab" and _tower.door_open: m = lerpf(0.25, 0.6, clampf(_tower.to_local(camera.global_position).distance_to(Vector3(0, 51.5, 7.2)) / 7.0, 0.0, 1.0))
 		var cur: float = Audio.get("inside") if Audio.get("inside") != null else -1.0
 		if absf(cur - m) > 0.01: Audio.set_inside(move_toward(cur, m, get_process_delta_time() * 1.6))
@@ -498,6 +524,7 @@ func _eye_transform() -> Transform3D:
 	if Settings.get_v("control/head_bob") and _bob_a > 0.01:
 		var a := _bob_a * (0.35 if binoculars_on else 1.0)
 		o += Vector3(0, -absf(sin(_bob)) * 0.022 * a + 0.008 * a, 0) + b.x * cos(_bob) * 0.011 * a
+	if shake > 0.0: var q := Time.get_ticks_msec() * 0.001; o += Vector3(sin(q * 61.0) * 0.4, sin(q * 83.0) + sin(q * 37.0) * 0.6, cos(q * 53.0) * 0.4) * 0.0011 * shake
 	return Transform3D(b, o)
 
 func _camera(d: float) -> void:
@@ -520,7 +547,7 @@ func _camera(d: float) -> void:
 	camera.global_transform = t; camera.fov = fov
 
 func set_binoculars(b: bool) -> void:
-	if b and (focused_panel_id != "" or gun_on or cursor_mode or _zone == &"radar"): return
+	if b and (focused_panel_id != "" or gun_on or cursor_mode or _tower != null and _tower.closed_room(_zone)): return
 	if b == binoculars_on: return
 	binoculars_on = b; _sway = 1.0
 	if b: _zoom_now = zoom
@@ -549,7 +576,7 @@ func _aim() -> void:
 				if col.has_meta("panel") and dist < SEE: panel = col.get_meta("panel"); _panel_px = panel.world_to_px(hit.position); far = dist > REACH
 				elif col.has_meta("panel_frame") and dist < SEE: panel = col.get_meta("panel_frame"); far = true
 				elif col.has_meta("interactable") and dist < 2.6: thing = col.get_meta("interactable"); if not thing.enabled: thing = null
-		if not solid and _zone != &"radar": ac = _find_aircraft(o, dir)
+		if not solid and not (_tower != null and _tower.closed_room(_zone)): ac = _find_aircraft(o, dir)
 	if gun_on: panel = null; thing = null
 	_set_hover(panel); _panel_far = far; _thing = thing
 	if panel and not far: panel.set_hover(true); panel.pointer_move(_panel_px, 1 if _pressed_panel == panel else 0)
