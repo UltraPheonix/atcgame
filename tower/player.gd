@@ -22,6 +22,7 @@ var focused_panel_id := ""
 var cursor_mode := false
 var binoculars_on := false
 var zoom := 6.0
+var zoom_max := 12.0             ## the telescope reaches further than the binoculars
 var bino_readout := false
 var gun_on := false
 var gun_signal := 0
@@ -175,7 +176,7 @@ func _button(e: InputEventMouseButton) -> void:
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			if not e.pressed: return
 			var up := b == MOUSE_BUTTON_WHEEL_UP
-			if binoculars_on: zoom = clampf(zoom * (1.14 if up else 1.0 / 1.14), 4.0, 12.0)
+			if binoculars_on: zoom = clampf(zoom * (1.14 if up else 1.0 / 1.14), 4.0, zoom_max)
 			elif gun_on: gun_signal = posmod(gun_signal + (-1 if up else 1), SIGNALS.size()); Audio.play_ui("click")
 			elif _panel and not _panel_far: _panel.pointer_scroll(_panel_px, up)
 
@@ -423,8 +424,12 @@ func set_binoculars(b: bool) -> void:
 	if b == binoculars_on: return
 	binoculars_on = b; _sway = 1.0
 	if b: _zoom_now = zoom
-	else: _bino_held = false
+	else: _bino_held = false; zoom_max = 12.0; zoom = minf(zoom, zoom_max)
 	if _tower: _tower.binoculars.visible = not b
+
+## The brass telescope: slower to aim, but it reads a registration two miles away.
+func use_telescope() -> void:
+	zoom_max = 30.0; zoom = 20.0; set_binoculars(true)
 
 func _look_closer(d: float) -> void:
 	_bino_k = move_toward(_bino_k, 1.0 if binoculars_on else 0.0, d * 4.0)

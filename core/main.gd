@@ -3,7 +3,7 @@ extends Node3D
 
 const MODULES := {
 	"world": "res://world/world.gd", "airfield": "res://airfield/airfield.gd", "aircraft": "res://aircraft/aircraft_layer.gd",
-	"tower": "res://tower/tower.gd", "systems": "res://systems/systems.gd", "field": "res://field/airport_systems.gd", "player": "res://tower/player.gd", "hud": "res://ui/hud.gd", "composer": "res://ui/composer.gd", "menu": "res://ui/main_menu.gd",
+	"tower": "res://tower/tower.gd", "systems": "res://systems/systems.gd", "field": "res://field/airport_systems.gd", "interior": "res://tower/interior/interior.gd", "player": "res://tower/player.gd", "hud": "res://ui/hud.gd", "composer": "res://ui/composer.gd", "menu": "res://ui/main_menu.gd",
 }
 var mods := {}
 var args := {}
