@@ -43,6 +43,7 @@ func has(p: StringName, n: String, id: String) -> bool: return not area(p, n).fi
 ## Presses the middle of a key (or a point given as a share of it) and lets go.
 func tap(p: StringName, n: String, id: String, at := Vector2(0.5, 0.5)) -> bool:
 	var a := area(p, n); var t: Dictionary = a.find(id)
+	if t.is_empty() and id.begins_with("say_") and not a.find("more").is_empty(): await tap(p, n, "more"); await wait(3); t = a.find(id)
 	if t.is_empty(): return false
 	var px: Vector2 = a.position + t.r.position + t.r.size * at; var s: PanelScreen = screens[p]
 	taps += 1

@@ -143,9 +143,10 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 			return [_s("pos", "Contact", "choice", "you", Airport.FREQ.keys().filter(func(p): return p != &"ATIS" and p != pos).map(func(p): return _o(p, String(Airport.RADIO_NAMES[p]).get_slice(" ", 1)))),
 				_s("freq", "Frequency", "choice", "card", _freqs())]
 		"TRAFFIC":
+			var about := Phraseology.find_aircraft(int(cmd.get("id", -1)))
 			return [_s("id", "About", "traffic", "radar", _others(ac, func(o): return not o.on_ground or ac.on_ground).map(func(o): return _o(Phraseology.find_aircraft(o.value).id, o.label, o.note))),
 				_s("clock", "O'clock", "clock", "radar", range(1, 13).map(func(n): return _o(n, str(n)))), _s("nm", "Miles", "miles", "radar"),
-				_s("dir", "Heading", "choice", "radar", Array(Phraseology.COMPASS).map(func(d): return _o(d, String(d).capitalize() + "bound"))), _s("alt", "Altitude", "altitude", "radar")]
+				_s("dir", "Heading", "choice", "radar", Array(Phraseology.COMPASS).map(func(d): return _o(d, String(d).capitalize() + "bound")))] + ([] if about != null and about.on_ground else [_s("alt", "Altitude", "altitude", "radar")])
 		"LIGHT":
 			var g := not ac.on_ground
 			return [_s("signal", "Light signal", "choice", "you", [_o("steady_green", "Steady green", "Cleared to land" if g else "Cleared for takeoff"), _o("flashing_green", "Flashing green", "Return for landing" if g else "Cleared to taxi"),
@@ -247,7 +248,9 @@ static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
 			var o := Phraseology.find_aircraft(int(cmd.get("id", -1)))
 			if o == null: return {}
 			var c := int(round(fposmod(Units.turn(ac.track if ac.gs > 5.0 else ac.heading, Units.bearing(ac.pos, o.pos)), 360.0) / 30.0))
-			return {"clock": 12 if c % 12 == 0 else c, "nm": maxi(1, roundi(Units.dist_nm(ac.pos, o.pos))), "dir": Phraseology.compass_word(o.track), "alt": int(snappedf(o.alt(), 100.0))}
+			var seen := {"clock": 12 if c % 12 == 0 else c, "nm": maxi(1, roundi(Units.dist_nm(ac.pos, o.pos))), "dir": Phraseology.compass_word(o.track)}
+			if not o.on_ground: seen.alt = int(snappedf(o.alt(), 100.0))
+			return seen
 	return {}
 
 static func wind_now() -> Dictionary:
@@ -593,7 +596,8 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 			w.lit("traffic")
 			w.add("", "clock", func(n): return Phraseology._clock(int(n)), " o'clock"); w.add("", "nm", _nm); w.add("", "dir", Callable(), "bound")
 			w.add("", "id", func(_i): return "{typ:%s}" % o.type if o != null else "type unknown")
-			w.add("", "alt", _alt)
+			if o != null and o.on_ground: w.lit("on the ground")
+			else: w.add("", "alt", _alt)
 		"LIGHT": w.add("light gun: ", "signal", func(x): return str(x).replace("_", " "))
 	return ", ".join(w.out)
 

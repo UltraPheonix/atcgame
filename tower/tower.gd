@@ -179,7 +179,8 @@ func _lit(n: Node, level: Vector3) -> void:
 func _make_things() -> void:
 	# chairs
 	for c in TowerLayout.CHAIRS:
-		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); if c[0] == "BOSS": _reupholster(ch); chairs[StringName(c[0])] = ch
+		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); chairs[StringName(c[0])] = ch
+		if c[0] == "BOSS": _reupholster(ch)
 		_lit(ch, light_at(ch.position))
 	parts.chair.queue_free(); parts.erase("chair")
 	# door to the catwalk

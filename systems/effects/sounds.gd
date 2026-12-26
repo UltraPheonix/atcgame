@@ -120,7 +120,7 @@ func refresh() -> void:
 		_was[x] = b.board[x]
 
 func _sounding() -> bool:
-	if sys.b.silenced or not sys.b.live("alarms"): return false
+	if sys.startup.quiet() or sys.b.silenced or not sys.b.live("alarms"): return false
 	for a in sys.b.alarms.values(): if not a.ack and a.level != "info" and Sim.time - _since(a) < ALARM_S: return true
 	return false
 

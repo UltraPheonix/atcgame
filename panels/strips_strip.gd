@@ -17,6 +17,7 @@ const FLAGS := [Color.TRANSPARENT, UiKit.WARN, UiKit.ALERT, UiKit.GOOD]
 var ac: Aircraft
 var f := {}
 var bay := ""
+var bay_pos := &"TWR"         ## the desk this strip lies on
 var target := Vector2.ZERO
 var cocked := false
 var flag := 0
@@ -31,6 +32,7 @@ var _sig := ""
 var _press := Vector2.ZERO; var _grab := Vector2.ZERO; var _down := false; var _mode := ""; var _hot := false
 var _flash := 0.0             ## brief highlight after changing bay
 var _pop := 0.0
+var easy := false             ## big print and plain words; experts get the dense strip with all its boxes
 
 func _init(a: Aircraft) -> void:
 	ac = a; mouse_filter = Control.MOUSE_FILTER_PASS; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -39,7 +41,7 @@ func _init(a: Aircraft) -> void:
 ## New contents. Redraws only when something visible has changed.
 func show_fields(nf: Dictionary) -> void:
 	f = nf
-	var s := "%s|%s|%s|%s|%d" % [f, selected, alerted, wake, 1 if (f.req != "" or alerted or f.emergency != "") and UiKit.blink(1.2) else 0]
+	var s := "%s|%s|%s|%s|%s|%d" % [f, selected, alerted, wake, easy, 1 if (f.req != "" or alerted or f.emergency != "") and UiKit.blink(1.2) else 0]
 	if s != _sig: _sig = s; queue_redraw()
 
 func moved() -> void:
@@ -97,6 +99,7 @@ func _draw() -> void:
 	if dragging: draw_style_box(UiKit.sbox(Color(0, 0, 0, 0.5), 5), Rect2(5, 7, w, h))
 	draw_style_box(UiKit.sbox(base, 4, border, bw), Rect2(0, 0, w, h))
 	draw_rect(Rect2(bw, bw, 8, h - bw * 2), edge)
+	if easy: _draw_easy(w, h, edge); return
 	for i in range(1, 6): draw_line(Vector2(COL[i] - 7, 5), Vector2(COL[i] - 7, h - 5), Color(1, 1, 1, 0.10), 1.0)
 	var m := h * 0.5; var t1 := Rect2(0, 3, 0, m - 1); var t2 := Rect2(0, m, 0, m - 4)
 	var big := 27 if h > 58.0 else 24
@@ -120,19 +123,32 @@ func _draw() -> void:
 	if flag > 0:
 		draw_colored_polygon(PackedVector2Array([Vector2(w - 26, 1), Vector2(w - 1, 1), Vector2(w - 1, 26)]), FLAGS[flag])
 
+## Four things only: who it is, its runway, where it is going, and what it is doing or asking for.
+func _draw_easy(w: float, h: float, edge: Color) -> void:
+	var m := h * 0.54; var tall := h > 66.0; var grey := UiKit.DIM.lightened(0.25)
+	var ty: Dictionary = AircraftTypes.get_type(ac.type); var heavy: bool = f.wake in ["H", "J"]
+	UiKit.label(self, Rect2(20, 2, 204, m), f.call, 31 if tall else 27, Color.WHITE if selected else UiKit.TEXT, UiKit.LEFT, true)
+	UiKit.label(self, Rect2(20, m - 1, 204, h - m - 3), str(ty.get("name", ac.type)) + (", heavy" if heavy else ""), 21, UiKit.WARN if heavy else grey)
+	var r := Rect2(232, 8, 84, h - 16)
+	draw_style_box(UiKit.sbox(Color(edge, 0.14), 5, Color(edge, 0.65), 2), r); UiKit.label(self, r, f.rwy, 31 if tall else 27, edge.lightened(0.25), UiKit.CENTER, true)
+	var l := StripLogic.plain(ac, f, bay_pos)
+	UiKit.label(self, Rect2(332, 2, 242, m), l[0], 24, UiKit.TEXT); UiKit.label(self, Rect2(332, m - 1, 242, h - m - 3), l[1], 22, grey)
+	_right(Rect2(0, 3, 0, m - 1), Rect2(0, m, 0, h - m - 4), h)
+	if flag > 0: draw_colored_polygon(PackedVector2Array([Vector2(w - 26, 1), Vector2(w - 1, 1), Vector2(w - 1, 26)]), FLAGS[flag])
+
 func _txt(i: int, band: Rect2, s: String, fs: int, col: Color, bold := false, mono := false, align := UiKit.LEFT) -> void:
 	if s != "": UiKit.label(self, Rect2(COL[i], band.position.y, WID[i], band.size.y), s, fs, col, align, bold, mono)
 
 func _right(t1: Rect2, t2: Rect2, h: float) -> void:
-	var x: float = COL[5]; var wd: float = WID[5]
+	var x: float = 584.0 if easy else COL[5]; var wd: float = 248.0 if easy else WID[5]; var big := 25 if easy else 22
 	if f.req != "":
 		var c := PanelCommon.wait_color(f.wait); var on := UiKit.blink(1.2); var r := Rect2(x - 1, 5, wd + 2, h - 10)
 		draw_style_box(UiKit.sbox(Color(c, 0.24 if on else 0.10), 4, c, 2), r)
 		var k := clampf(f.wait / 120.0, 0.0, 1.0)
 		draw_rect(Rect2(r.position.x + 3, r.end.y - 6, (r.size.x - 6) * k, 3), c)
-		var tw := 58.0; var words: String = f.req if f.emergency == "" else f.emergency
-		UiKit.label(self, Rect2(r.position.x + 10, r.position.y, r.size.x - 24 - tw, r.size.y - 3), words, 22, Color.WHITE if f.emergency == "" else UiKit.ALERT.lightened(0.3), UiKit.LEFT, true)
-		UiKit.label(self, Rect2(r.end.x - tw - 8, r.position.y, tw, r.size.y - 3), UiKit.mmss(f.wait), 22, c, UiKit.RIGHT)
+		var tw := 62.0; var words: String = f.req if f.emergency == "" else f.emergency
+		UiKit.label(self, Rect2(r.position.x + 10, r.position.y, r.size.x - 24 - tw, r.size.y - 3), words, big, Color.WHITE if f.emergency == "" else UiKit.ALERT.lightened(0.3), UiKit.LEFT, true)
+		UiKit.label(self, Rect2(r.end.x - tw - 8, r.position.y, tw, r.size.y - 3), UiKit.mmss(f.wait), 24 if easy else 22, c, UiKit.RIGHT)
 		return
 	var fg := UiKit.TEXT
 	if f.status.begins_with("Cleared t") or f.status in ["Rolling", "Landing", "Crossing"]: fg = UiKit.GOOD
@@ -140,11 +156,11 @@ func _right(t1: Rect2, t2: Rect2, h: float) -> void:
 	elif f.status == "Go-around": fg = UiKit.ALERT
 	var w1 := wd - (26.0 if flag > 0 else 0.0)
 	if f.emergency != "":
-		UiKit.label(self, Rect2(x, t1.position.y, w1, t1.size.y), f.emergency, 22, UiKit.ALERT if UiKit.blink(1.2) else UiKit.ALERT.lightened(0.35), UiKit.LEFT, true)
+		UiKit.label(self, Rect2(x, t1.position.y, w1, t1.size.y), f.emergency, big, UiKit.ALERT if UiKit.blink(1.2) else UiKit.ALERT.lightened(0.35), UiKit.LEFT, true)
 		UiKit.label(self, Rect2(x, t2.position.y, wd, t2.size.y), f.status, 20, fg); return
-	UiKit.label(self, Rect2(x, t1.position.y, w1, t1.size.y), f.status, 21, fg)
+	UiKit.label(self, Rect2(x, t1.position.y, w1, t1.size.y), f.status, 25 if easy else 21, fg, UiKit.LEFT, easy)
 	if not wake.is_empty():
 		var r := Rect2(x, t2.position.y + 3, wd - 4, t2.size.y - 5); var k: float = clampf(wake.left / wake.total, 0.0, 1.0)
 		draw_style_box(UiKit.sbox(PanelCommon.WELL, 3, UiKit.WARN.darkened(0.4), 1), r); draw_rect(Rect2(r.position + Vector2(2, 2), Vector2((r.size.x - 4) * k, r.size.y - 4)), Color(UiKit.WARN, 0.32))
 		UiKit.label(self, r.grow_individual(-8, 0, -6, 0), "Wake", 20, UiKit.WARN); UiKit.label(self, r.grow_individual(-8, 0, -8, 0), UiKit.mmss(wake.left), 20, UiKit.WARN, UiKit.RIGHT)
-	elif f.sub != "": UiKit.label(self, Rect2(x, t2.position.y, wd, t2.size.y), f.sub, 20, UiKit.DIM.lightened(0.15))
+	elif f.sub != "": UiKit.label(self, Rect2(x, t2.position.y, wd, t2.size.y), f.sub, 22 if easy else 20, UiKit.DIM.lightened(0.15))

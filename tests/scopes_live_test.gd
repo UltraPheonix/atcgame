@@ -24,7 +24,7 @@ func _play() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--minutes="): mins = float(a.substr(10))
 	Game.start_shift({"seed": 11, "hour": 9.0, "weather": "fair", "traffic": 1.0, "staffing": {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}, "events": false, "dynamic_weather": false})
 	Sim.running = false
-	var c = load("res://ui/composer.gd").new(); c.overlay_mode = &"always"; tree.root.add_child(c); await tree.process_frame
+	var c = load("res://ui/composer.gd").new(); tree.root.add_child(c); await tree.process_frame
 	Bus.command_rejected.connect(func(a, cmd, why): var k := "%s: %s (%s)" % [cmd.get("t"), why, a.phase_name()]; rejected[k] = rejected.get(k, 0) + 1)
 	var sent := 0; var next := {}; var t0 := Time.get_ticks_msec(); var opened := {}; var ui_ms := 0.0; var ui_n := 0; var t := 0.0
 	while t < mins * 60.0 and Time.get_ticks_msec() - t0 < 170000:
@@ -40,7 +40,7 @@ func _play() -> void:
 				if opened.has(key) or not d.enabled: continue
 				opened[key] = true; Game.select(a); c.stack = []; c.close_editor(false); c.refresh(); c.pick(d.t)
 				ok(not c.pending_cmd(d.t).is_empty(), "not added: " + key); ok(c.preview().length() > 3, "no words: " + key)
-				if not d.params.is_empty(): ok(c.overlay.edit.get_child_count() > 1, "no controls: " + key)
+				if not d.params.is_empty(): ok(not c.slots(c.pending_cmd(d.t)).is_empty(), "no controls: " + key)
 				for q in d.cmd: ok(c.pending_cmd(d.t).has(q), "lost %s in %s" % [q, key])
 				if d.t in ["TAXI", "TAXI_GATE"]: ok(not c.pending_cmd(d.t).route.is_empty() and Airport.edges.has(c.pending_cmd(d.t).route[0] + ">" + c.pending_cmd(d.t).route[1]) if c.pending_cmd(d.t).route.size() > 1 else true, "bad route " + key)
 				c.stack = []; c.close_editor(false)

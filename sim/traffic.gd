@@ -28,6 +28,7 @@ var _chk := 0.0
 var _entry_last := {}           ## fix -> time of the last spawn there
 var _last_ga := -1200.0
 var _spawned := 0
+var _t0 := 0.0                  ## when the traffic began: 0, or the moment the tower opened after a cold start
 
 func setup(s) -> void:
 	sim = s
@@ -43,9 +44,24 @@ func setup(s) -> void:
 		if desks.is_empty(): desks = Airport.POSITIONS.filter(func(p): return Game.staffing.get(p, "AI") == "PLAYER")
 		rate = _shape.movements(desks, String(cfg.get("help", "controller")), float(cfg.get("limit", 72.0)))
 	pending.clear(); turnarounds.clear(); _entry_last.clear()
-	paused = false; flow_stop = false; _chk = 0.0; _spawned = 0; _last_ga = -1200.0
+	paused = false; flow_stop = false; _chk = 0.0; _spawned = 0; _last_ga = -1200.0; _t0 = 0.0
 	if String(cfg.get("tutorial", "")) != "" or cfg.get("empty", false): paused = true; return
+	if cfg.get("cold_start", false):        # parked aircraft only; nobody calls before open_airport()
+		_fleet(); paused = true
+		for a in sim.aircraft: a.tags.call_at = INF
+		return
 	_populate()
+
+## Cold start: the tower has just opened. The parked aircraft may call from now on and the first arrivals are on their way.
+func open_airport() -> void:
+	if not paused: return
+	paused = false; _t0 = sim.time; var i := 0; var last: Aircraft = null
+	for a in sim.aircraft:
+		if a.phase != P.PARKED or a.is_arrival: continue
+		a.sched_time += _t0; a.tags.call_at = maxf(_t0 + 5.0 + i * 24.0, a.sched_time - CALL_AHEAD * rng.randf_range(0.8, 1.2)); i += 1
+		if last == null and Airport.stands[a.stand].kind in ["gate", "remote"]: last = a
+	if last != null: _stage_push(last, 6.0)
+	_arrivals(300.0)
 
 func _find_plans() -> FlightPlans:
 	for n in ["flight_plans", "plans"]:
@@ -70,7 +86,7 @@ func transit(fix: String, type: String, rwy: String) -> float:
 
 ## How busy moment t is, 1 = average: banks about 45 minutes apart, or the beats of a shaped shift.
 func demand(t: float) -> float:
-	if _shape != null: return _shape.intensity(t / _length)
+	if _shape != null: return _shape.intensity((t - _t0) / _length)
 	return 1.0 + 0.38 * sin(t / 2700.0 * TAU + _bank_phase)
 
 ## Mean seconds between landings at time t.
@@ -146,6 +162,25 @@ func _dep_slot(t: float) -> float:
 
 func _populate() -> void:
 	var n_dep := rate * 0.5
+	_fleet()
+	# ---- some are already on their way (their state is reached through the same commands as in play)
+	var early: Array = sim.aircraft.filter(func(a): return a.phase == P.PARKED and Airport.stands[a.stand].kind in ["gate", "remote"])
+	var moving := clampi(int(round(n_dep / 8.0)), 1, 4)
+	if not early.is_empty(): _stage_push(early.pop_front())
+	if early.size() > 2: _stage_push(early.pop_front(), 25.0)
+	for i in moving: _stage_taxi(i)
+	# ---- arrivals already in the system
+	_arrivals(62.0)
+
+func _arrivals(first: float) -> void:
+	_next_slot = _t0 + first + rng.randf() * 35.0
+	for i in 24:
+		if _next_slot > _t0 + 1500.0: break
+		_schedule_arrival(_next_slot, true)
+		_next_slot += maxf(_interval(_next_slot), 150.0 if _next_slot < _t0 + 700.0 else 0.0)   # the first ones are too close in to be re-spaced
+
+func _fleet() -> void:
+	var n_dep := rate * 0.5
 	# ---- a fleet on the stands: enough departures for the first 35-40 minutes
 	var count := clampi(int(round(n_dep * 0.62)), 4, 19)
 	var t := 60.0
@@ -157,24 +192,12 @@ func _populate() -> void:
 		ac.sched_time = t
 		ac.tags.call_at = maxf(rng.randf_range(4.0, 14.0) + i * 22.0, t - CALL_AHEAD * rng.randf_range(0.8, 1.2))
 		t += maxf(80.0, 3600.0 / n_dep * rng.randf_range(0.6, 1.25) / (demand(t) if _shape != null else 1.0))
-	# ---- some are already on their way (their state is reached through the same commands as in play)
-	var early: Array = sim.aircraft.filter(func(a): return a.phase == P.PARKED and Airport.stands[a.stand].kind in ["gate", "remote"])
-	var moving := clampi(int(round(n_dep / 8.0)), 1, 4)
-	if not early.is_empty(): _stage_push(early.pop_front())
-	if early.size() > 2: _stage_push(early.pop_front(), 25.0)
-	for i in moving: _stage_taxi(i)
-	# ---- arrivals already in the system
-	_next_slot = 62.0 + rng.randf() * 35.0
-	for i in 24:
-		if _next_slot > 1500.0: break
-		_schedule_arrival(_next_slot, true)
-		_next_slot += maxf(_interval(_next_slot), 150.0 if _next_slot < 700.0 else 0.0)   # the first ones are too close in to be re-spaced
 
 ## Cleared and ready: will ask for the push within the first seconds.
 func _stage_push(ac: Aircraft, delay := 8.0) -> void:
 	_give_clearance(ac)
 	ac.controller = &"GND"; ac.checked_in = false
-	ac.sched_time = delay; ac.tags.call_at = delay
+	ac.sched_time = _t0 + delay; ac.tags.call_at = _t0 + delay
 
 func _give_clearance(ac: Aircraft) -> void:
 	var c := FlightPlans.correct(ac)
@@ -219,15 +242,15 @@ func _schedule_arrival(slot: float, initial := false) -> void:
 		for p in pending:
 			if p.fix == f: clear = minf(clear, absf(p.spawn - sp))
 		clear = minf(clear, sp - _entry_last.get(f, -INF))
-		if initial and sp < 0.0: clear = 400.0
+		if initial and sp < _t0: clear = 400.0
 		var score: float = minf(clear, 400.0) + rng.randf() * 260.0 * {"MOSSI": 1.25, "WINDR": 0.9, "KELPP": 1.1, "HARBR": 1.0}[f]
 		if clear < 130.0: score -= 1000.0
 		if score > bs: bs = score; best = f
 	probe = {"slot": slot, "fix": best, "opts": kind.merged({"fix": best})}
 	probe.spawn = slot - transit(best, "A320", rwy)
 	pending.append(probe)
-	if initial and probe.spawn <= 0.0:
-		pending.erase(probe); _place_inbound(probe, slot)
+	if initial and probe.spawn <= _t0:
+		pending.erase(probe); _place_inbound(probe, slot - _t0)
 	pending.sort_custom(func(a, b): return a.spawn < b.spawn)
 
 func _new_arrival(p: Dictionary) -> Aircraft:

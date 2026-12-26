@@ -7,6 +7,8 @@ extends CharacterBody3D
 const EYE := 1.68
 const SIT_EYE := 1.22
 const WALK := 1.9
+const ROLL := 1.35                 ## m/s in the chair
+const ROLL_FAST := 2.3
 const FAST := 3.6
 const REACH := 2.45                  ## how far away a screen can be touched
 const SEE := 5.0                     ## how far away a screen can be walked up to with E
@@ -28,6 +30,9 @@ var gun_on := false
 var gun_signal := 0
 var shining := false
 var seated: TowerChair = null
+var rolled := false                ## the chair was moved while sitting in it
+var _roll := 0.0                   ## m rolled since the last castor sound
+var _sat_at := -100.0              ## s: when the player sat down (the key help shows for a few seconds)
 var yaw := 0.0                       ## radians, counter-clockwise from north
 var pitch := 0.0
 var auto_move := Vector2.ZERO        ## scripted walking for tests: x right, y forward
@@ -205,10 +210,10 @@ func _goto_key(e: InputEventKey) -> void:
 		if e.is_action(a): go_to_position(Controls.GOTO[a]); get_viewport().set_input_as_handled()
 
 func _use() -> void:
+	if seated and not _gliding: stand_up(); return     # in the chair this key only means "get up"; screens and things take a click
 	if _thing: _thing.use(self); return
 	if _panel: focus_panel(_panel.id); return
 	if gun_on: put_light_gun()
-	elif seated: stand_up()
 
 func _click(double: bool) -> void:
 	if gun_on: shining = true; return
@@ -304,18 +309,26 @@ func go_to_position(pos: StringName) -> void:
 
 func sit(chair: TowerChair) -> void:
 	if seated: return
-	seated = chair; chair.take()
+	var at_desk := chair.near_desk(); seated = chair; rolled = false; _sat_at = Time.get_ticks_msec() * 0.001; chair.take()
 	var t: Transform3D
-	if chair.has_desk(): t = _tower.seat_transform(chair.pos_id, true); _set_active(chair.pos_id)
+	if at_desk: t = _tower.seat_transform(chair.pos_id, true); _set_active(chair.pos_id)
 	else: t = Transform3D(chair.global_transform.basis.orthonormalized(), chair.global_position + Vector3(0, SIT_EYE, 0))
 	_travel(t, SIT_EYE)
 
 func stand_up() -> void:
 	if seated == null: return
-	var c := seated; seated = null; c.leave()
+	var c := seated; var away := rolled or not c.near_desk(); seated = null; c.leave(away)
 	var t := Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0)), global_position + Vector3(0, EYE, 0))
-	if c.has_desk(): t.origin = _tower.seat_transform(c.pos_id).origin
-	_travel(t, EYE)
+	if not away: t.origin = _tower.seat_transform(c.pos_id).origin
+	else: t.origin += _step_out()
+	rolled = false; _travel(t, EYE)
+
+## Where to put the feet when getting up in the middle of the room: the first free side, backwards last.
+func _step_out() -> Vector3:
+	var b := Basis(Vector3.UP, yaw)
+	for v: Vector3 in [Vector3(0.62, 0, 0), Vector3(-0.62, 0, 0), Vector3(0, 0, 0.66), Vector3(0, 0, -0.62)]:
+		if not test_move(global_transform.translated(Vector3(0, 0.03, 0)), b * v): return b * v
+	return Vector3.ZERO
 
 func _travel(t: Transform3D, eye: float) -> void:
 	if _glide: _glide.kill()
@@ -347,10 +360,24 @@ func _physics_process(d: float) -> void:
 	if _playing() or auto_move != Vector2.ZERO:
 		var mv := auto_move
 		if mv == Vector2.ZERO and focused_panel_id == "": mv = Input.get_vector("walk_left", "walk_right", "walk_back", "walk_forward")
-		if seated and not _gliding and mv.length() > 0.5: stand_up()
+		if seated and not _gliding and focused_panel_id == "": _ride(mv, d)
 		if not _gliding and not seated and focused_panel_id == "": _walk(mv, d)
 	_pos1 = global_position
 	if _pos0.distance_to(_pos1) > 1.0: _pos0 = _pos1
+
+## Sitting: the feet push the chair about. Castors start slowly and run on a little; a step, the stairs or the door stop them.
+func _ride(mv: Vector2, d: float) -> void:
+	if mv == Vector2.ZERO and velocity.length() < 0.02: velocity = Vector3.ZERO; return
+	var want := (Basis(Vector3.UP, yaw) * Vector3(mv.x, 0, -mv.y * (1.0 if mv.y < 0.0 else 0.9))).limit_length(1.0) * (ROLL_FAST if Input.is_action_pressed("walk_fast") else ROLL)
+	var h := Vector3(velocity.x, 0, velocity.z).move_toward(want, d * (4.2 if mv != Vector2.ZERO else 1.9))
+	var from := global_position; velocity = Vector3(h.x, 0, h.z); move_and_slide()
+	var zone: StringName = _tower.zone_of(global_position + Vector3.UP); var drop := not test_move(global_transform, Vector3(0, -0.06, 0))
+	if zone != _tower.zone_of(from + Vector3.UP) or zone == &"outside" or drop or absf(global_position.y - from.y) > 0.03: global_position = from; velocity = Vector3.ZERO; return
+	global_position.y = from.y; var moved := global_position.distance_to(from)
+	if moved > 0.0005: rolled = true
+	if rolled: seated.ride(global_position - Vector3(0, 0, 0), yaw, d)
+	_roll += moved
+	if _roll > 0.55: _roll = 0.0; if Audio.has_method("play_at"): Audio.play_at("chair", global_position, -16.0)
 
 func _walk(mv: Vector2, d: float) -> void:
 	var sp := (FAST if Input.is_action_pressed("walk_fast") else WALK) * (0.45 if binoculars_on else 1.0)
@@ -461,6 +488,10 @@ func _prompt() -> String:
 	if focused_panel_id != "" or binoculars_on: return ""
 	var k := Controls.label("use")
 	if gun_on: return ""
+	if seated:
+		if _thing: return "Click   %s" % _thing.prompt
+		if _panel and Settings.get_v("game/hints"): return ("Click   %s" if _panel_far else "Double-click   Lean in: %s") % _panel.title
+		return "W A S D   Roll the chair      %s   Get up" % k if Time.get_ticks_msec() * 0.001 - _sat_at < 8.0 else ""
 	if _thing: return "%s   %s" % [k, _thing.prompt]
 	if _panel and Settings.get_v("game/hints"): return "%s   %s" % [k, _panel.title]
 	return ""

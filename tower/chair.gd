@@ -1,6 +1,7 @@
 class_name TowerChair
 extends CharacterBody3D
-## An office chair on castors: rolls when bumped into, and glides to its desk when somebody sits down.
+## An office chair on castors: rolls when bumped into, and glides to its desk when somebody sits down close to it. Whoever sits in it can roll
+## through the room (player.gd moves it with ride()); it stays where it was left.
 
 var pos_id: StringName
 var occupied := false
@@ -18,6 +19,18 @@ func setup(t: Node3D, id: StringName, visual: Node3D, idle: Transform3D, desk: T
 	it.used.connect(func(p): if p.has_method("sit"): p.sit(self))
 	set_physics_process(false)
 
+const NEAR_DESK := 1.5         ## m: from here it still belongs to its desk
+
+## Close enough to its desk to slide back there by itself?
+func near_desk() -> bool:
+	return has_desk() and absf(position.y - _desk.origin.y) < 0.5 and Vector2(position.x - _desk.origin.x, position.z - _desk.origin.z).length() < NEAR_DESK
+
+## Carries somebody: stands under that person and turns with the way they look. Global space.
+func ride(at: Vector3, yaw: float, d: float) -> void:
+	if _tw: _tw.kill(); _tw = null
+	var k := 1.0 - exp(-d * 9.0); var g := global_position; g.x = lerpf(g.x, at.x, k); g.z = lerpf(g.z, at.z, k); g.y = at.y
+	global_position = g; global_rotation.y = lerp_angle(global_rotation.y, yaw, 1.0 - exp(-d * 5.0))
+
 func has_desk() -> bool:
 	return not String(pos_id).begins_with("SPARE")
 
@@ -33,11 +46,14 @@ func _physics_process(d: float) -> void:
 ## Rolls under the person; returns the eye position to use (tower space).
 func take() -> void:
 	occupied = true; set_physics_process(false); $Sit.enabled = false; $Sit.collision_layer = 0; collision_layer = 0
-	if has_desk(): _glide(_desk)
+	if near_desk(): _glide(_desk)
 
-func leave() -> void:
+## stay: it was rolled somewhere and remains there
+func leave(stay := false) -> void:
 	occupied = false; $Sit.enabled = true; $Sit.collision_layer = 8
-	if has_desk():
+	if stay or has_desk() and not near_desk(): # solid again as soon as the person has stepped away
+		get_tree().create_timer(0.7).timeout.connect(func(): if is_instance_valid(self) and not occupied: collision_layer = 1)
+	elif has_desk():
 		var b := _desk.translated_local(Vector3(0.62, 0, 0.55)); b.basis = b.basis * Basis(Vector3.UP, -0.5); _glide(b)
 	else: collision_layer = 1
 

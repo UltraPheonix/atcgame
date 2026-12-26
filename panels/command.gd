@@ -3,8 +3,9 @@ extends Control
 ## instruction, fill in the blanks of the sentence, transmit. All four desks show the same brain (ui/composer.gd), so nothing is lost
 ## when the player walks from one to the next. See DESIGN.md, "Everything is worked on in-game screens".
 ##
-##   top      title bar with the frequency, who is on the air, clean calls in a row, points, clock (command_head.gd)
-##   rail     who calls or needs something soon, most urgent first (command_rail.gd)
+## Easy to read from the chair: one line at the top always says what to do next, one key is brighter than all others, and rare things hide behind "More".
+##   top      title bar, then the guide: step 1 who, 2 what, 3 check and send (command_head.gd)
+##   rail     who calls or needs something soon: a big card while nobody is selected, a slim row otherwise (command_rail.gd)
 ##   card     the selected aircraft
 ##   sentence what will be said, blanks and values are keys (command_talk.gd)
 ##   work     instructions, pickers, all blanks at a glance (command_work.gd, command_pick.gd, command_map.gd)
@@ -26,10 +27,10 @@ func _ready() -> void:
 	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
 	var v := get_viewport()
 	if v and v.get_parent() and "on_screen" in v.get_parent(): _screen = v.get_parent()
-	head = _area("head", Rect2(0, 0, 1000, 372)); rail = _area("rail", Rect2(16, 70, 968, 196)); talk = _area("talk", Rect2(16, 382, 968, 222))
-	work = _area("work", Rect2(16, 616, 968, 474)); foot = _area("foot", Rect2(16, 1100, 968, 190)); idle = _area("idle", Rect2(16, 286, 968, 1000))
+	head = _area("head", Rect2(0, 0, 1000, 340)); rail = _area("rail", Rect2(16, 138, 968, 92)); talk = _area("talk", Rect2(16, 348, 968, 236))
+	work = _area("work", Rect2(16, 594, 968, 496)); foot = _area("foot", Rect2(16, 1100, 968, 190)); idle = _area("idle", Rect2(16, 850, 968, 440))
 	head.mouse_filter = Control.MOUSE_FILTER_PASS
-	if position_id in [&"TWR", &"APP"]: strip = AirportStrip.new(); strip.position = Vector2(16, 286); strip.size = Vector2(968, 52); add_child(strip); idle.position.y += 62.0; idle.size.y -= 62.0
+	if position_id in [&"TWR", &"APP"]: strip = AirportStrip.new(); strip.fs = 24; strip.position = Vector2(16, 786); strip.size = Vector2(968, 56); add_child(strip)
 	_attach()
 
 func _area(n: String, r: Rect2) -> Control:
@@ -67,7 +68,7 @@ func _attach() -> void:
 	brain.add_desk(self)
 	for a in [head, rail, talk, work, foot, idle]: a.brain = brain
 	brain.selection_changed.connect(func(_s): refresh()); brain.draft_changed.connect(_words); brain.commands_changed.connect(_words); brain.parameters_changed.connect(_words)
-	brain.editing_changed.connect(func(_a): _fade = 0.0; _words()); brain.reply_changed.connect(_answer); brain.hint_changed.connect(foot.queue_redraw); brain.calls_changed.connect(rail.update)
+	brain.editing_changed.connect(func(_a): _fade = 0.0; _words()); brain.reply_changed.connect(_answer); brain.hint_changed.connect(_answer); brain.calls_changed.connect(rail.update)
 	Bus.settings_changed.connect(refresh)
 	refresh()
 
@@ -75,12 +76,19 @@ func refresh() -> void:
 	var on := ac() != null
 	for a in [talk, work, foot]: a.visible = on
 	if strip != null: strip.allow = not on
-	idle.visible = not on; rail.update(true); _words(); head.queue_redraw(); idle.queue_redraw()
+	idle.visible = not on; rail.big = not on; rail.size.y = 92.0 if on else (638.0 if strip != null else 702.0); _fit(); rail.update(true); _words(); head.queue_redraw(); idle.queue_redraw()
+
+## The pilot's answer needs room at the bottom only when there is one; without it the instructions get that room.
+func _fit() -> void:
+	if ac() == null: return
+	var h := 190.0 if foot.tall() else 98.0
+	if absf(foot.size.y - h) < 1.0: return
+	foot.position.y = 1290.0 - h; foot.size.y = h; work.size.y = foot.position.y - 10.0 - work.position.y; work.queue_redraw(); foot.queue_redraw()
 
 func _words() -> void:
-	talk.queue_redraw(); work.sync(); foot.queue_redraw(); talk.set_process(true)
+	_fit(); head.queue_redraw(); talk.queue_redraw(); work.sync(); foot.queue_redraw(); talk.set_process(true)
 
-func _answer() -> void: head.queue_redraw(); foot.queue_redraw(); foot.set_process(true); if brain.stack.is_empty(): talk.queue_redraw()
+func _answer() -> void: _fit(); head.queue_redraw(); foot.queue_redraw(); foot.set_process(true); if brain.stack.is_empty(): talk.queue_redraw()
 
 func _process(d: float) -> void:
 	if brain == null: _attach(); return
@@ -90,7 +98,7 @@ func _process(d: float) -> void:
 	_t -= d
 	if _t > 0.0: return
 	_t = 0.25
-	rail.update(); head.queue_redraw()
+	rail.update(); head.queue_redraw(); _fit()
 	if idle.visible: idle.queue_redraw()
 	else:
 		if brain.stack.is_empty(): talk.queue_redraw()

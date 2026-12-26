@@ -556,7 +556,7 @@ func advice() -> String:
 
 ## Command screens the player can reach from where they stand. The shortcuts only work at a desk: away from it, run back.
 var desks: Array = []
-func add_desk(d: Node) -> void: desks.append(d)
+func add_desk(d: Object) -> void: desks.append(d)
 func at_desk() -> bool:
 	return desks.any(func(d): return is_instance_valid(d) and d.in_reach())
 

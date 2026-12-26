@@ -210,7 +210,10 @@ func _page_setup() -> void:
 	for o in [["events", "Emergencies"], ["dynamic_weather", "Changing weather"]]:
 		var b := UiKit.Btn.new(o[1], UiKit.Btn.NORMAL, 16, Vector2(190, 42)); b.on = _setup[o[0]]; b.pressed.connect(func(): _setup[o[0]] = not _setup[o[0]]; b.on = _setup[o[0]]); r2.add_child(b)
 	var fl := UiKit.Seg.new([{"value": "WEST", "label": "Landing west"}, {"value": "EAST", "label": "Landing east"}], _setup.flow, 16, 42); fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fl.picked.connect(func(x): _setup.flow = x); r2.add_child(fl)
-	_gap(v, 14)
+	var r3 := HBoxContainer.new(); r3.add_theme_constant_override("separation", 8); v.add_child(r3)
+	var how := UiKit.Seg.new([{"value": false, "label": "Tower is running"}, {"value": true, "label": "Dark tower, I start it"}], _setup.get("cold_start", false), 16, 42); how.size_flags_horizontal = Control.SIZE_EXPAND_FILL; how.picked.connect(func(x): _setup.cold_start = x); r3.add_child(how)
+	var hp := UiKit.Seg.new([{"value": "trainee", "label": "Easy"}, {"value": "controller", "label": "Normal"}, {"value": "expert", "label": "Expert"}], Settings.get_v("game/help"), 16, 42); hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hp.picked.connect(func(x): Settings.set_v("game/help", x)); r3.add_child(hp)
+	_gap(v, 10)
 	var go := UiKit.Btn.new("Start shift", UiKit.Btn.PRIMARY, 20, Vector2(620, 58)); go.sound = "confirm"; start.append(go)
 	go.pressed.connect(func(): var c := _setup.duplicate(true); c["title"] = "Free shift"; Game.start_shift(c)); v.add_child(go)
 	_back("title")
@@ -218,7 +221,7 @@ func _page_setup() -> void:
 func _page_help() -> void:
 	_heading("How to play")
 	var a := _col(84, 136, 470, 7)
-	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you are at a screen."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["B", "Binoculars. Wheel to zoom."], ["Space", "Transmit the instruction you built."], ["F", "Select whoever has waited longest."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time."]]:
+	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["In a chair", "W A S D rolls it, E gets you up. Double-click a screen to lean in."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you are at a screen."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["B", "Binoculars. Wheel to zoom."], ["Space", "Transmit the instruction you built."], ["F", "Select whoever has waited longest."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time."]]:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); a.add_child(h)
 		var kb := _lbl(h, k[0], 17, UiKit.ACCENT, true); kb.add_theme_font_override("font", UiKit.font(true, true)); kb.custom_minimum_size.x = 104
 		_lbl(h, k[1], 17, UiKit.TEXT, false, 340)

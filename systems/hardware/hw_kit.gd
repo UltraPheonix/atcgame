@@ -212,9 +212,11 @@ static func set_level(n: Node, l: Vector3) -> void:
 
 ## All lettering under `panel` that does not move becomes one mesh. Changing a label afterwards has no effect.
 static func merge_prints(panel: Node3D) -> MeshInstance3D:
-	var st := SurfaceTool.new(); var n := 0; var l := Vector3.ZERO; var to := panel.global_transform.affine_inverse() if panel.is_inside_tree() else Transform3D.IDENTITY
+	var st := SurfaceTool.new(); var n := 0; var l := Vector3.ZERO
 	for mi: MeshInstance3D in panel.find_children("*", "MeshInstance3D", true, false):
 		if mi.material_override != printing() or mi.has_meta("moves") or mi.mesh == null or mi.mesh.get_surface_count() == 0: continue
-		st.append_from(mi.mesh, 0, to * mi.global_transform if panel.is_inside_tree() else mi.transform); n += 1; var q: Variant = mi.get_instance_shader_parameter("level"); l += q if q is Vector3 else Vector3(0.45, 0.45, 0.2); mi.visible = false
+		var at := mi.transform; var up := mi.get_parent()                                   # step by step, because boards are often built before they join the tree
+		while up != panel and up is Node3D: at = (up as Node3D).transform * at; up = up.get_parent()
+		st.append_from(mi.mesh, 0, at); n += 1; var q: Variant = mi.get_instance_shader_parameter("level"); l += q if q is Vector3 else Vector3(0.45, 0.45, 0.2); mi.visible = false
 	if n == 0: return null
 	var out := show_mesh(st.commit(), printing(), false); out.set_instance_shader_parameter("level", l / n); panel.add_child(out); return out

@@ -29,7 +29,9 @@ func run() -> Array:
 	while Sim.time < mins * 60.0 and Time.get_ticks_msec() - t0 < limit:
 		if Radio.queue_len(&"TWR") > 1: _sec(0.5); continue
 		var x := _next_job(next)
-		if x.is_empty(): _sec(0.5); if int(Sim.time * 2) % 4 == 0: await wait(1)
+		if x.is_empty():
+			_sec(0.5)
+			if int(Sim.time * 2) % 4 == 0: await wait(1)
 		else: await _handle(x.ac, next)
 	var n := 0; for k in sent: n += sent[k]
 	var g: Array = brain.stats.filter(func(q): return q.total > 0); var clean := g.filter(func(q): return q.issues.is_empty()).size(); var secs := 0.0; var tt := 0

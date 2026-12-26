@@ -20,8 +20,8 @@ def flat(sc, pts, mat, up=True, tess=None):
     sc.emit(bm, mat, tess=tess)
 
 def wall(sc, a, b, y0, y1, mat, holes=(), tess=None, uoff=0.0):
-    """Vertical wall from a to b (x, z), front on the left hand when walking from a to b. holes: (s0, s1, y0, y1) along the wall."""
-    a, b = Vector((a[0], 0, a[1])), Vector((b[0], 0, b[1])); L = (b - a).length; d = (b - a) / L; n = Vector((d.z, 0, -d.x))
+    """Vertical wall from a to b (x, z), front on the right hand when walking from a to b. holes: (s0, s1, y0, y1) along the wall."""
+    a, b = Vector((a[0], 0, a[1])), Vector((b[0], 0, b[1])); L = (b - a).length; d = (b - a) / L; n = Vector((-d.z, 0, d.x))
     xs = sorted({0.0, L, *[h[0] for h in holes], *[h[1] for h in holes]}); ys = sorted({y0, y1, *[min(max(v, y0), y1) for h in holes for v in h[2:]]})
     m = Matrix((d, Vector((0, 1, 0)), n)).transposed().to_4x4(); m.translation = a
     bm = bmesh.new()

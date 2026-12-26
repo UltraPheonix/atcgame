@@ -10,10 +10,10 @@ func paint() -> void:
 	var a: Aircraft = panel.ac()
 	if a == null: return
 	if brain.stack.is_empty(): _heard(a); return
-	var items := _items(a); var fs := 36; var lines := []
+	var items := _items(a); var fs := 42; var lines := []
 	while true:
 		lines = _flow(items, fs, size.x - PAD * 2.0)
-		if lines.size() * fs * 1.62 <= size.y - 22.0 or fs <= 22: break
+		if lines.size() * fs * 1.62 <= size.y - 22.0 or fs <= 24: break
 		fs -= 1
 	var lh := fs * 1.62; var y := maxf(10.0, (size.y - lines.size() * lh) * 0.5 if lines.size() < 3 else 12.0)
 	for l in lines:
@@ -56,7 +56,7 @@ func _flow(items: Array, fs: int, w: float) -> Array:
 	for it in items:
 		var pill: bool = it.k != ""
 		it.text = it.s if it.s != "" else _hint(it)
-		it.fs = fs if it.st in ["", "head", "set"] else maxi(20, int(fs * 0.76))
+		it.fs = fs if it.st in ["", "head", "set"] else maxi(24, int(fs * 0.76))
 		it.pad = fs * 0.34 if pill else 0.0
 		it.w = UiKit.width(it.text, it.fs, it.st == "head" or it.st == "set") + it.pad * 2.0
 		var post := UiKit.width(it.get("post", ""), fs)
@@ -91,10 +91,10 @@ func _heard(a: Aircraft) -> void:
 		if Radio.log[i].ac_id == a.id and Radio.log[i].from == "PILOT": m = Radio.log[i]; break
 	var said := str(m.get("text", "")); var col := Color("ffe9c4")
 	if said == "": said = UiKit.request_text(a) if a.request != &"" else "Nothing heard from %s yet." % a.callsign; col = SOFT
-	txt(Rect2(PAD, 10, size.x - PAD * 2, 30), "Pilot, %s ago" % UiKit.mmss(Sim.time - float(m.time)) if not m.is_empty() else ("Request" if a.request != &"" else "Radio"), 20, UiKit.DIM)
-	var fs := 32
-	while UiKit.wrap(said, size.x - PAD * 2.0, fs).size() * fs * 1.34 > size.y - 58.0 and fs > 20: fs -= 1
-	var y := 46.0
+	txt(Rect2(PAD, 10, size.x - PAD * 2, 32), "The pilot said, %s ago" % UiKit.mmss(Sim.time - float(m.time)) if not m.is_empty() else ("Request" if a.request != &"" else "Radio"), 24, UiKit.DIM)
+	var fs := 38
+	while UiKit.wrap(said, size.x - PAD * 2.0, fs).size() * fs * 1.34 > size.y - 58.0 and fs > 24: fs -= 1
+	var y := 48.0
 	for l in UiKit.wrap(said, size.x - PAD * 2.0, fs): UiKit.text(self, Vector2(PAD, y + fs), l, fs, col); y += fs * 1.34
 
 func lively() -> bool: return brain != null and brain.blank != "" and not brain.stack.is_empty() and not brain.cmd_of(brain.editing).has(brain.blank) and panel.awake()

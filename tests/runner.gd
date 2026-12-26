@@ -18,7 +18,7 @@ func _ready() -> void:
 	for n in names:
 		watch.hits.clear()
 		var s = load("res://tests/%s_test.gd" % n)
-		if s == null: print("FAIL ", n, ": cannot load"); fails += 1; continue
+		if s == null or not s.can_instantiate(): print("FAIL ", n, ": cannot load"); fails += 1; continue
 		var r = await s.new().run()
 		if r == null: r = ["suite returned null (script error?)"]
 		r = Array(r).duplicate()

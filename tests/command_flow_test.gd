@@ -55,7 +55,8 @@ func _keys_for(s: Dictionary, v: Variant) -> int:
 			var t := "%03d%02d" % [int(v.dir), int(v.kt)] + ("%02d" % int(v.gust) if int(v.gust) > 0 else "")
 			for ch in t: brain.type_char(ch)
 			brain.type_key(KEY_ENTER); return t.length() + 1
-		"altimeter": for ch in str(int(v)): brain.type_char(ch)
+		"altimeter":
+			for ch in str(int(v)): brain.type_char(ch)
 			return 4
 		"miles":
 			for ch in str(int(v)): brain.type_char(ch)
@@ -110,7 +111,7 @@ func _correction(a: Aircraft) -> void:
 	Game.select(null); Game.select(other); await wait(2)
 	await build(&"TWR", brain.desc("CONTACT"), other); await tap(&"TWR", "foot", "transmit")
 	for i in 400: Sim.step(0.1); if not Radio.pending_error(other).is_empty() and brain.can_correct(): break
-	if not ok(brain.can_correct(), "a readback that can be corrected shows no key"): return
+	if not ok(brain.can_correct(), "a readback that can be corrected shows no key: %s, last %s, error %s" % [brain.reply(), done_cmds.slice(-2).map(func(q): return q[1]), Radio.pending_error(other)]): return
 	area(&"TWR", "foot").queue_redraw(); await wait(2); look("correct"); var e: Dictionary = Radio.pending_error(other)
 	ok(not e.is_empty(), "the wrong readback was not made"); ok(await tap(&"TWR", "foot", "fix"), "no Correct key"); ok(Radio.pending_error(other).is_empty(), "one touch did not correct the readback")
 	for i in 300: Sim.step(0.1); if other.controller != &"TWR": break

@@ -88,6 +88,7 @@ func run() -> Array:
 	p.sit(t.chairs[&"APP"]); for i in 80: await tree.physics_frame
 	check(absf(p._eye - 1.22) < 0.01 and p.seated != null, "sitting"); p.stand_up(); for i in 80: await tree.physics_frame
 	check(p.seated == null and absf(p._eye - 1.68) < 0.01, "standing")
+	await _chairs()
 	p.go_to_position(&"TWR"); for i in 110: await tree.physics_frame
 	var got := []; Bus.player_focus_changed.connect(func(id): got.append(id))
 	for id in t.panels:
@@ -95,7 +96,7 @@ func run() -> Array:
 		p._cam_t = 1.0; p._camera(0.0); check(p.focused_panel_id == id, "focus " + id)
 		var pn: PanelScreen = t.panels[id]; var c: Camera3D = p.camera; var px: Vector2 = p._panel_point(pn, c.unproject_position(pn.global_position)); check(px.distance_to(Vector2(pn.res) * 0.5) < 3.0, "pointer mapping on %s: %s" % [id, px])
 		# nothing solid between the eye and the screen
-		var hit := c.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(c.global_position, pn.global_position, 1 | 4)); check(hit.is_empty() or hit.collider.has_meta("panel") and hit.collider.get_meta("panel") == pn, "view of %s blocked by %s" % [id, hit.get("collider")])
+		var hit := c.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(c.global_position, pn.global_position, 1 | 4)); check(hit.is_empty() or hit.collider.has_meta("panel") and hit.collider.get_meta("panel") == pn, "view of %s blocked by %s at %s, %.2f m before the screen" % [id, hit.get("collider"), to_local_(hit), (hit.get("position", pn.global_position) - pn.global_position).length()])
 	p.unfocus(); check(got.has("radar_twr") and got[-1] == "", "focus signals")
 	# looking at things from the tower position
 	p.go_to_position(&"TWR"); for i in 110: await tree.physics_frame
@@ -124,3 +125,28 @@ func run() -> Array:
 	check(p.focused_panel_id == "" and not p.gun_on, "everything put away in the menu")
 	main.queue_free(); await tree.process_frame
 	return f
+
+## W A S D rolls the chair with the player in it, E gets up, and nobody rolls down the stairs or off the balcony.
+func to_local_(hit: Dictionary) -> Vector3: return (hit.get("position", Vector3.ZERO) - Airport.TOWER_POS).snappedf(0.01)
+
+func _chairs() -> void:
+	var steps := Engine.max_physics_steps_per_frame; Engine.max_physics_steps_per_frame = 40; Engine.time_scale = 8.0     # the same physics, only faster than the clock
+	for id in [&"TWR", &"GND", &"DEL", &"RAMP", &"BOSS", &"APP", &"FLOW", &"SYS", &"SPARE"]:
+		if not t.chairs.has(id): check(false, "no chair %s" % id); continue
+		var c: TowerChair = t.chairs[id]
+		if absf(p.global_position.y - c.global_position.y) > 1.0: p.go_to_position(&"APP" if t.to_local(c.global_position).y < 49.0 else &"TWR"); for i in 110: await tree.physics_frame
+		p.sit(c); for i in 110: await tree.physics_frame
+		check(p.seated == c, "%s: not sitting" % id); var a: Vector3 = p.global_position; p.auto_move = Vector2(0, -1); for i in 70: await tree.physics_frame
+		p.auto_move = Vector2.ZERO; for i in 60: await tree.physics_frame
+		var gone: float = a.distance_to(p.global_position); check(p.seated == c, "%s: moving made the player stand up" % id); check(gone > (0.15 if id == &"BOSS" else 0.5), "%s: the chair rolled only %.2f m" % [id, gone])
+		check(Vector2(c.global_position.x - p.global_position.x, c.global_position.z - p.global_position.z).length() < 0.12, "%s: the chair is not under the player" % id); check(absf(p.global_position.y - a.y) < 0.05, "%s: height changed by %.2f" % [id, p.global_position.y - a.y])
+		var e := InputEventKey.new(); e.physical_keycode = KEY_E; e.keycode = KEY_E; e.pressed = true; p._key(e); for i in 80: await tree.physics_frame
+		check(p.seated == null and absf(p._eye - 1.68) < 0.01, "%s: E did not get up" % id); check(not p.test_move(p.global_transform.translated(Vector3(0, 0.05, 0)), Vector3(0, 0.01, 0)), "%s: stands inside something" % id)
+	# all round the cab in a chair at full speed: it stays on this floor
+	var c: TowerChair = t.chairs[&"SPARE"]; p.go_to_position(&"TWR"); for i in 110: await tree.physics_frame
+	p.sit(c); for i in 110: await tree.physics_frame
+	for k in 16:
+		p.yaw = k * 1.7; p.auto_move = Vector2(0, 1); for i in 110: await tree.physics_frame
+		check(loc().y > 49.9 and loc().y < 50.25 and t.zone_of(p.global_position + Vector3.UP) == &"cab", "rolled out of the cab to %s" % loc())
+	p.auto_move = Vector2.ZERO; p.stand_up(); for i in 80: await tree.physics_frame
+	Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = steps

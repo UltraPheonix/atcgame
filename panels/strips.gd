@@ -26,6 +26,7 @@ var _seen_drag: FlightStrip = null
 var _sound_t := 0.0
 var _cfg := ""
 var _legend: Control
+var easy := true                 ## big print and plain words, unless the player works without help
 
 func build() -> void:
 	rate = 0.15
@@ -75,7 +76,7 @@ func _auto_order(id: String) -> void:
 
 # ------------------------------------------------------------------ keeping up with the traffic
 func tick(d: float) -> void:
-	_sound_t -= d
+	_sound_t -= d; easy = PanelCommon.help() != "expert"
 	var here := {}
 	for ac in Sim.aircraft:
 		var id := StripLogic.bay_of(ac, position_id)
@@ -95,7 +96,7 @@ func tick(d: float) -> void:
 		for id in b.list:
 			var s: FlightStrip = strips.get(id)
 			if s == null: continue
-			s.wake = {}
+			s.wake = {}; s.easy = easy; s.bay_pos = position_id
 			if position_id == &"TWR" and not s.ac.is_arrival and s.ac.phase in [PH.HOLD_SHORT, PH.LINED_UP, PH.TAXI_OUT] and not wake_next.has(s.ac.assigned_runway) and (s.ac.phase != PH.TAXI_OUT or b.id != "hold"):
 				var w := StripLogic.wake_wait(s.ac)
 				if not w.is_empty(): s.wake = w; wake_next[s.ac.assigned_runway] = true
@@ -182,8 +183,8 @@ func _need(h: float, gap: float) -> float:
 	return t
 
 func _layout() -> void:
-	var want := 66.0; var gap := 5.0
-	if _need(want, gap) > view.size.y: want = 54.0; gap = 4.0
+	var want := 78.0 if easy else 66.0; var gap := 6.0 if easy else 5.0
+	if _need(want, gap) > view.size.y: want = 62.0 if easy else 54.0; gap = 4.0
 	_h = want; _gap = gap
 	var y := 4.0; var spare := maxf(0.0, view.size.y - 4.0 - _need(want, gap)); var room := _spread(spare)
 	for b in bays:
@@ -244,6 +245,9 @@ func paint() -> void:
 	if conflict != "" or not banner.is_empty():
 		var bad := conflict != "" or PanelCommon.is_urgent(banner); var col := UiKit.ALERT if bad else UiKit.WARN
 		draw_rect(r, Color(col, 0.30 if UiKit.blink(1.2) and bad else 0.16)); UiKit.label(self, r.grow_individual(-20, 0, -20, 0), conflict if conflict != "" else str(banner.get("text", "")), 22, Color.WHITE if bad else col, UiKit.LEFT, bad)
+	elif easy:
+		var n := PanelCommon.callers(position_id).size()
+		UiKit.label(self, r.grow_individual(-20, 0, -20, 0), "Nobody is waiting. Touch a strip to pick that plane." if n == 0 else ("1 plane is waiting for you. Touch its strip." if n == 1 else "%d planes are waiting for you. Longest wait first." % n), 22, UiKit.DIM.lightened(0.2) if n == 0 else UiKit.WARN)
 	else:
 		var names: Array = StripLogic.LEGEND[position_id] if StripLogic.LEGEND.has(position_id) else StripLogic.LEGEND[&"TWR"]
 		for i in 6: UiKit.label(self, Rect2(X + FlightStrip.COL[i], r.position.y, FlightStrip.WID[i], r.size.y), names[i], 20, UiKit.FAINT, UiKit.CENTER if i in [1, 2] else UiKit.LEFT)

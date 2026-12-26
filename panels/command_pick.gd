@@ -40,7 +40,10 @@ func _choice(s: Dictionary, r: Rect2, v: Variant) -> void:
 	var o: Array = s.options; var n := o.size()
 	if n == 0: txt(r, "Nothing to choose from right now", 26, SOFT, UiKit.CENTER); return
 	var long: bool = o.any(func(x): return str(x.label).length() > 13)
-	_grid(s, r, v, o, n if n <= 3 else (2 if n == 4 and long else (4 if n == 4 or n > 6 and n <= 12 else (3 if n <= 6 else 5))))
+	var cols := n if n <= 3 else (2 if n == 4 and long else (4 if n == 4 or n > 6 and n <= 12 else (3 if n <= 6 else 5))); var need := 0.0
+	for x in o: need = maxf(need, UiKit.width(str(x.label), 28, true) + 34.0)
+	while cols > 1 and (r.size.x - GAP * (cols - 1)) / cols < need and ceili(n / float(cols - 1)) <= 6: cols -= 1
+	_grid(s, r, v, o, cols)
 
 func _grid(s: Dictionary, r: Rect2, v: Variant, o: Array, cols: int) -> void:
 	var rows := ceili(o.size() / float(cols)); var per := cols * 6
@@ -57,9 +60,9 @@ func _grid(s: Dictionary, r: Rect2, v: Variant, o: Array, cols: int) -> void:
 
 ## A note that has to fit on one line of a key: without the part in brackets, then without its last words.
 static func _brief(s: String, w: float, h: float) -> String:
-	if h > 92.0: return s
-	if UiKit.width(s, 20) > w: s = s.get_slice(" (", 0)
-	while UiKit.width(s, 20) > w and s.contains(" "): s = s.rsplit(" ", true, 1)[0]
+	if h > 98.0: return s
+	if UiKit.width(s, 24) > w: s = s.get_slice(" (", 0)
+	while UiKit.width(s, 24) > w and s.contains(" "): s = s.rsplit(" ", true, 1)[0]
 	return s
 
 ## The four landing directions where they lie on the map: north runway on top, west on the left.
@@ -77,9 +80,9 @@ func _runway(s: Dictionary, r: Rect2, v: Variant) -> void:
 		y += h + 26.0
 
 func _letters(s: Dictionary, r: Rect2, v: Variant) -> void:
-	var w := (r.size.x - 6 * GAP) / 7.0; var h := minf((r.size.y - 3 * GAP) / 4.0, 96.0)
+	var w := (r.size.x - 6 * 7.0) / 7.0; var h := minf((r.size.y - 3 * GAP) / 4.0, 104.0)
 	for i in 26:
-		var l := String.chr(65 + i); key("opt_" + l, Rect2(r.position.x + (i % 7) * (w + GAP), r.position.y + (i / 7) * (h + GAP), w, h), l, _set_it.bind(s.key, l), {"on": same(l, v), "fs": 32, "note": Phraseology.LETTERS[l]})
+		var l := String.chr(65 + i); key("opt_" + l, Rect2(r.position.x + (i % 7) * (w + 7.0), r.position.y + (i / 7) * (h + GAP), w, h), l, _set_it.bind(s.key, l), {"on": same(l, v), "fs": 32, "note": Phraseology.LETTERS[l]})
 
 # ------------------------------------------------------------------ altitude
 func _altitude(s: Dictionary, r: Rect2, v: Variant) -> void:
@@ -88,7 +91,7 @@ func _altitude(s: Dictionary, r: Rect2, v: Variant) -> void:
 	var ly := func(ft: float) -> float: return tr.end.y - 14.0 - clampf(ft / top, 0.0, 1.0) * (tr.size.y - 28.0)
 	for k in 13:
 		var y: float = ly.call(k * 1000.0); draw_line(Vector2(tr.end.x - (26 if k % 5 == 0 else 14), y), Vector2(tr.end.x - 2, y), Color(EDGE, 1.0), 2.0)
-		if k % 5 == 0: txt(Rect2(tr.position.x + 52, y - 13, 48, 26), str(k), 20, UiKit.DIM, UiKit.RIGHT, false, true)
+		if k % 5 == 0: txt(Rect2(tr.position.x + 52, y - 13, 48, 26), str(k), 24, UiKit.DIM, UiKit.RIGHT, false, true)
 	if not a.on_ground:
 		var y: float = ly.call(a.alt()); UiKit.tri(self, Vector2(tr.position.x + 22, y), 12.0, 90.0, UiKit.ac_color(a)); draw_line(Vector2(tr.position.x + 32, y), Vector2(tr.end.x - 30, y), UiKit.ac_color(a), 2.0)
 	if v != null: var y: float = ly.call(float(v)); draw_line(Vector2(tr.position.x + 8, y), Vector2(tr.end.x - 4, y), UiKit.ACCENT, 4.0)
@@ -100,7 +103,7 @@ func _ring(c: Vector2, rad: float, hdg: float, id: String, drag: Callable) -> vo
 	for i in 36:
 		var u := Vector2.UP.rotated(deg_to_rad(i * 10.0)); var big := i % 3 == 0
 		draw_line(c + u * (rad - 3), c + u * (rad - (20 if big else 11)), Color("9fb6c2") if big else Color("47606f"), 3.0 if big else 2.0, true)
-		if big: txt(Rect2(c + u * (rad - 40) - Vector2(24, 14), Vector2(48, 28)), "%02d" % (36 if i == 0 else i), 22, SOFT, UiKit.CENTER, false, true)
+		if big: txt(Rect2(c + u * (rad - 40) - Vector2(24, 14), Vector2(48, 28)), "%02d" % (36 if i == 0 else i), 24, SOFT, UiKit.CENTER, false, true)
 	if hdg >= 0.0:
 		var u := Vector2.UP.rotated(deg_to_rad(hdg)); draw_line(c + u * rad * 0.2, c + u * (rad - 18), UiKit.ACCENT, 5.0, true); UiKit.tri(self, c + u * (rad - 12), 15.0, hdg, UiKit.ACCENT)
 	target(id, Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2.0), Callable(), drag)
@@ -119,7 +122,7 @@ func _heading(s: Dictionary, r: Rect2, v: Variant) -> void:
 	var turn := Units.turn(a.heading, now) if now >= 0.0 else 0.0
 	var shown: String = brain.entry.rpad(3, "_") if brain.entry != "" else (Units.hdg3(now) if now >= 0.0 else "___")
 	txt(Rect2(x + 20, y, 150, 96), shown, 54, UiKit.TEXT, UiKit.LEFT, true, true)
-	txt(Rect2(x + 180, y + 14, w - 196, 32), "Now " + Units.hdg3(a.heading), 22, SOFT, UiKit.RIGHT); if now >= 0.0: txt(Rect2(x + 180, y + 50, w - 196, 32), "%d %s" % [roundi(absf(turn)), "left" if turn < 0.0 else "right"], 22, UiKit.ACCENT, UiKit.RIGHT)
+	txt(Rect2(x + 180, y + 14, w - 196, 32), "Now " + Units.hdg3(a.heading), 24, SOFT, UiKit.RIGHT); if now >= 0.0: txt(Rect2(x + 180, y + 50, w - 196, 32), "%d %s" % [roundi(absf(turn)), "left" if turn < 0.0 else "right"], 24, UiKit.ACCENT, UiKit.RIGHT)
 	y += 96.0 + GAP
 	var from := now if now >= 0.0 else a.heading; var bw := (w - 3 * GAP) / 4.0
 	for i in 4:
@@ -156,24 +159,24 @@ func _wind(s: Dictionary, r: Rect2, v: Variant) -> void:
 
 ## A scale to touch, with a key at each end for single steps.
 func _ruler(k: String, caption: String, top: float, n: int, r: Rect2, put: Callable) -> float:
-	txt(Rect2(r.position.x, r.position.y, r.size.x - 70, 26), caption, 20, UiKit.DIM); txt(Rect2(r.end.x - 70, r.position.y, 70, 26), str(n) if n > 0 else "none", 22, UiKit.TEXT, UiKit.RIGHT, true)
+	txt(Rect2(r.position.x, r.position.y, r.size.x - 70, 26), caption, 24, UiKit.DIM); txt(Rect2(r.end.x - 70, r.position.y, 70, 26), str(n) if n > 0 else "none", 24, UiKit.TEXT, UiKit.RIGHT, true)
 	var y := r.position.y + 28.0; var h := 64.0; var t := Rect2(r.position.x + 66, y, r.size.x - 132, h)
 	key(k + "_less", Rect2(r.position.x, y, 58, h), "-", func(): put.call(k, maxi(0, n - 1)), {"fs": 30}); key(k + "_more", Rect2(r.end.x - 58, y, 58, h), "+", func(): put.call(k, mini(int(top), n + 1)), {"fs": 30})
 	surface(t, WELL); var x0 := t.position.x + 14.0; var w := t.size.x - 28.0
 	if n > 0: UiKit.box(self, Rect2(x0, y + 14, w * n / top, 10), UiKit.ACCENT, 4)
 	for i in int(top / 5.0) + 1:
 		var x := x0 + w * i * 5.0 / top; draw_line(Vector2(x, y + 28), Vector2(x, y + (36 if i % 2 else 40)), Color("5d7888"), 2.0)
-		if i % 2 == 0: txt(Rect2(x - 20, y + 40, 40, 22), str(i * 5), 20, UiKit.DIM, UiKit.CENTER, false, true)
+		if i % 2 == 0: txt(Rect2(x - 20, y + 40, 40, 22), str(i * 5), 24, UiKit.DIM, UiKit.CENTER, false, true)
 	target(k + "_scale", t, Callable(), func(p: Vector2, _d: bool): put.call(k, clampi(roundi((p.x - x0) / w * top), 0, int(top))))
 	return y + h
 
 func _clock(s: Dictionary, r: Rect2, v: Variant) -> void:
 	var a: Aircraft = panel.ac(); var c := r.position + Vector2(r.size.x * 0.5, r.size.y * 0.5); var rad := r.size.y * 0.5 - 32.0
 	draw_arc(c, rad, 0, TAU, 90, EDGE, 2.0, true); draw_arc(c, rad * 0.45, 0, TAU, 60, Color(EDGE, 0.4), 1.0, true)
-	UiKit.tri(self, c, 22.0, 0.0, UiKit.ac_color(a)); txt(Rect2(c + Vector2(-90, 30), Vector2(180, 28)), a.callsign, 20, SOFT, UiKit.CENTER)
+	UiKit.tri(self, c, 22.0, 0.0, UiKit.ac_color(a)); txt(Rect2(c + Vector2(-90, 30), Vector2(180, 28)), a.callsign, 24, SOFT, UiKit.CENTER)
 	for n in range(1, 13):
 		var p := c + Vector2.UP.rotated(deg_to_rad(n * 30.0)) * rad; key("opt_%d" % n, Rect2(p - Vector2(32, 30), Vector2(64, 60)), str(n), _set_it.bind(s.key, n), {"on": same(n, v), "fs": 30})
-	txt(Rect2(r.position.x, r.position.y, 280, 60), "As seen from the cockpit", 20, UiKit.DIM)
+	txt(Rect2(r.position.x, r.position.y, 310, 60), "As seen from the cockpit", 24, UiKit.DIM)
 
 # ------------------------------------------------------------------ number pad
 func _pad(s: Dictionary, r: Rect2, v: Variant) -> void:
@@ -192,7 +195,7 @@ func _pad(s: Dictionary, r: Rect2, v: Variant) -> void:
 		"altitude": shown = (e.rpad(3, "_") + "00") if e != "" else (PanelCommon.thousands(int(v)) if v != null else "___00")
 		_: shown = e.rpad(4, "_") if e != "" else (str(v) if v != null else "____")
 	txt(Rect2(x + 16, r.position.y, ww - 32, 130), shown, 72, UiKit.TEXT, UiKit.CENTER, true, true)
-	txt(Rect2(x, r.position.y + 140, ww, 30), {"altimeter": "Four digits, for example 29.92", "altitude": "In hundreds of feet: 045 is 4,500", "code": "Four digits, 0 to 7"}.get(s.kind, ""), 20, UiKit.DIM, UiKit.CENTER)
+	txt(Rect2(x, r.position.y + 140, ww, 30), {"altimeter": "Four digits, for example 29.92", "altitude": "In hundreds of feet: 045 is 4,500", "code": "Four digits, 0 to 7"}.get(s.kind, ""), 24, UiKit.DIM, UiKit.CENTER)
 	var y := r.position.y + 184.0
 	for o in s.options.slice(0, 2): key("opt_%s" % str(o.value), Rect2(x, y, ww, 88), str(o.label), _set_it.bind(s.key, o.value), {"fs": 32, "note": str(o.get("note", "")), "on": same(o.value, v)}); y += 88.0 + GAP
 	if v != null and s.options.is_empty(): key("done", Rect2(x, r.end.y - 80, ww, 80), "Keep it", _set_it.bind(s.key, v), {"kind": "go", "fs": 26})
@@ -215,7 +218,7 @@ func _traffic(s: Dictionary, r: Rect2, v: Variant) -> void:
 		var e: Array = o[_page * per + i]; var q: Aircraft = e[2]; var b := Rect2(r.position.x + (i % 2) * (w + GAP), y + (i / 2) * (88.0 + GAP), w, 88)
 		var d: String = "%.1f nm" % (e[0] / Units.M_PER_NM) if not a.on_ground or not q.on_ground else "%d m" % int(snappedf(e[0], 10.0))
 		key("opt_%s" % str(e[1].value), b, q.callsign, _set_it.bind(s.key, e[1].value), {"on": same(e[1].value, v), "fs": 28, "align": UiKit.LEFT, "tint": UiKit.ac_color(q), "note": "%s, %s" % [AircraftTypes.get_type(q.type).name, str(q.phase_name()).to_lower()]})
-		txt(Rect2(b.end.x - 150, b.position.y + 10, 104, 34), d, 22, SOFT, UiKit.RIGHT); UiKit.tri(self, Vector2(b.end.x - 26, b.position.y + 27), 10.0, Units.turn(a.heading, Units.bearing(a.pos, q.pos)), UiKit.ACCENT)
+		txt(Rect2(b.end.x - 150, b.position.y + 10, 104, 34), d, 24, SOFT, UiKit.RIGHT); UiKit.tri(self, Vector2(b.end.x - 26, b.position.y + 27), 10.0, Units.turn(a.heading, Units.bearing(a.pos, q.pos)), UiKit.ACCENT)
 	if pages > 1: key("page", Rect2(r.position.x + w + GAP, y + (rows - 1) * (88.0 + GAP), w, 88), "More", func(): _page = (_page + 1) % pages; queue_redraw(), {"kind": "plain"})
 
 # ------------------------------------------------------------------ taxi route
@@ -236,12 +239,12 @@ func _route(c: Dictionary, r: Rect2) -> void:
 	for i in n:
 		var q := Rect2(x, y, w, wh); var tall := wh > 70.0
 		key("way_%d" % i, q, str(o[i].label), _use_way.bind(o[i].value), {"fs": 28, "note": str(o[i].note) if tall else "", "align": UiKit.LEFT, "on": _via.is_empty() and c.get("route", []) == o[i].value})
-		if not tall: txt(Rect2(q.position.x + w * 0.5, q.position.y, w * 0.5 - 14, wh - 4), str(o[i].note), 20, SOFT, UiKit.RIGHT)
+		if not tall: txt(Rect2(q.position.x + w * 0.5, q.position.y, w * 0.5 - 14, wh - 4), str(o[i].note), 24, SOFT, UiKit.RIGHT)
 		y += wh + 8.0
 	var cw := (w - 4 * 7.0) / 5.0; y = y2
 	for i in names.size():
 		key("twy_" + names[i], Rect2(x + (i % 5) * (cw + 7.0), y + (i / 5) * (ch + 7.0), cw, ch), names[i], _toggle_way.bind(names[i]), {"fs": 24, "on": _via.has(names[i]) or _via.is_empty() and trial.via.has(names[i])})
-	if _via.is_empty(): txt(Rect2(x, r.end.y - 58, w, 58), "Or touch taxiways in order", 21, UiKit.DIM, UiKit.CENTER)
+	if _via.is_empty(): txt(Rect2(x, r.end.y - 58, w, 58), "Or touch taxiways in order", 24, UiKit.DIM, UiKit.CENTER)
 	else: key("done", Rect2(x, r.end.y - 58, w, 58), "Use this way", _use_way.bind(trial.route, true), {"kind": "go", "fs": 26})
 
 func _use_way(route: Array, custom := false) -> void:

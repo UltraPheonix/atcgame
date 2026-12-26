@@ -15,7 +15,6 @@ func run() -> Array:
 	if only == "" or only == "radar": await _radar()
 	if only == "" or only == "surface": await _surface()
 	if only == "" or only == "weather": await _weather()
-	if only == "" or only == "desk": await _desk()
 	if only == "live": await _live()
 	return []
 
@@ -28,7 +27,7 @@ func _find(ph: int, own := &"") -> Aircraft:
 	return null
 
 func _composer() -> void:
-	var c = load("res://ui/composer.gd").new(); c.overlay_mode = &"always"; c.name = "Composer"; tree.root.add_child(c); c.Fake.force = true
+	var c = load("res://ui/composer.gd").new(); c.name = "Composer"; tree.root.add_child(c); c.Fake.force = true
 	var P := Aircraft.Phase
 	var shots := [
 		[_find(P.HOLD_SHORT), ["LUAW"]], [_find(P.FINAL, &"TWR"), ["LAND", "EXIT"]], [_find(P.ARRIVAL), ["HEADING"]], [_find(P.ARRIVAL), ["HEADING", "ALTITUDE"]],
@@ -123,7 +122,7 @@ func _live() -> void:
 	await _wait(6); await RenderingServer.frame_post_draw
 	for q in pn: q[1].get_texture().get_image().save_png("%s/live_%s.png" % [out, q[0]]); q[1].queue_free()
 	Game.select(null); await _wait(2)
-	var c = load("res://ui/composer.gd").new(); c.overlay_mode = &"always"; tree.root.add_child(c); c.Fake.force = false; await _wait(2)
+	var c = load("res://ui/composer.gd").new(); tree.root.add_child(c); c.Fake.force = false; await _wait(2)
 	var sheet := Image.create(400 * 5, 822 * 2, false, Image.FORMAT_RGB8); var i := 0; var done := {}
 	var list := Sim.aircraft.duplicate(); list.sort_custom(func(a, b): return (a.request != &"") and b.request == &"")
 	for a: Aircraft in list:
@@ -138,15 +137,3 @@ func _live() -> void:
 		sheet.blit_rect(r, Rect2i(0, 0, 400, 822), Vector2i((i % 5) * 400, (i / 5) * 822)); i += 1
 	sheet.save_png(out + "/live_composer.png"); c.queue_free(); Game.select(null)
 
-func _desk() -> void:
-	var b = load("res://ui/composer.gd").new(); b.overlay_mode = &"never"; tree.root.add_child(b); b.Fake.force = true
-	Sim.alerts["x"] = {"id": "x", "level": "alert", "kind": "spacing", "text": "ALB638 is too close behind MBA527", "ac": [_find(Aircraft.Phase.FINAL)], "time": 0.0}
-	for a in Sim.aircraft: a.request_time = Sim.time - (a.id % 7) * 13.0
-	for j in [[&"TWR", _find(Aircraft.Phase.FINAL, &"TWR"), ["LAND"]], [&"APP", _find(Aircraft.Phase.ARRIVAL), ["HEADING"]], [&"GND", null, []]]:
-		var v := SubViewport.new(); v.size = Vector2i(1000, 1300); v.disable_3d = true; v.gui_embed_subwindows = true; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; v.msaa_2d = Viewport.MSAA_4X; tree.root.add_child(v)
-		var c = load("res://ui/composer_desk.gd").new(); c.size = Vector2(1000, 1300); c.setup({"position": j[0]}); v.add_child(c); await _wait(4)
-		Game.select(j[1]); await _wait(2)
-		for t in j[2]: b.pick(t)
-		await _wait(20); await RenderingServer.frame_post_draw
-		v.get_texture().get_image().save_png("%s/desk_%s.png" % [out, String(j[0]).to_lower()]); v.queue_free()
-	Sim.alerts.erase("x"); b.queue_free(); Game.select(null); await _wait(2)

@@ -3,11 +3,11 @@ extends Control
 ## targets can never disagree. It only draws again when something changed.
 
 const WELL := Color("040b11")
-const SURF := Color("0c1822")
-const KEY := Color("152634")
-const KEY_HI := Color("1c3343")
-const EDGE := Color("2a4558")
-const SOFT := Color("a3bac6")            ## second voice: notes and captions, still easy to read
+const SURF := Color("10202c")
+const KEY := Color("1a2f3f")
+const KEY_HI := Color("234055")
+const EDGE := Color("3a5a70")
+const SOFT := Color("b7cbd6")            ## second voice: notes and captions, still easy to read
 const GO := Color("1f7591")
 const GO_HI := Color("2788a8")
 const MINE := Color("154a5c")            ## a blank the player filled in
@@ -72,7 +72,7 @@ func _process(d: float) -> void:
 func lively() -> bool: return false
 
 # ------------------------------------------------------------------ drawing
-const SMALLEST := 20                     ## px: below this nobody can read the screen from the chair
+const SMALLEST := 24                     ## px: below this nobody can read the screen from the chair
 static var audit: Array = []             ## tests: texts that had to be cut, and targets that lie badly
 static var auditing := false
 
@@ -112,20 +112,20 @@ func key(id: String, r: Rect2, label: String, do: Callable, o := {}) -> void:
 	UiKit.box(self, f, face, 8, line, 2 if on or kind == "hint" else 1)
 	if not off and kind != "plain": draw_line(f.position + Vector2(9, 1.5), f.position + Vector2(f.size.x - 9, 1.5), Color(1, 1, 1, 0.07), 1.0)
 	if o.has("tint"): UiKit.box(self, Rect2(f.position + Vector2(8, 12), Vector2(5, f.size.y - 24)), o.tint, 2)
-	var align: int = o.get("align", UiKit.CENTER); var ir := f.grow_individual(-(22.0 if align == UiKit.LEFT or o.has("tint") else 12.0), 0, -12, 0)
-	var cap: String = o.get("cap", "")
+	var align: int = o.get("align", UiKit.CENTER); var side := 12.0 if align == UiKit.LEFT else 6.0; var ir := f.grow_individual(-(22.0 if align == UiKit.LEFT or o.has("tint") else side), 0, -side, 0)
+	var cap: String = o.get("cap", "") if brain == null or brain.help() != "trainee" else ""
 	if cap != "":
 		var cr := Rect2(f.end.x - 44, f.position.y + 10, 32, 30) if f.size.y > 74 else Rect2(f.end.x - 42, f.get_center().y - 15, 32, 30)
-		UiKit.box(self, cr, Color(0, 0, 0, 0.22), 4, Color(ink, 0.22), 1); txt(cr, cap, 20, Color(ink, 0.62), UiKit.CENTER, false, true); ir.size.x -= 40.0
-	if o.has("n"): txt(Rect2(f.position + Vector2(10, 6), Vector2(20, 22)), str(o.n), 20, Color(ink, 0.36), UiKit.LEFT, false, true)
+		UiKit.box(self, cr, Color(0, 0, 0, 0.22), 4, Color(ink, 0.22), 1); txt(cr, cap, 24, Color(ink, 0.62), UiKit.CENTER, false, true); ir.size.x -= 40.0
+	if o.has("n"): txt(Rect2(f.position + Vector2(10, 6), Vector2(20, 22)), str(o.n), 24, Color(ink, 0.36), UiKit.LEFT, false, true)
 	var note := str(o.off) if off else str(o.get("note", ""))
 	if note == "": txt(ir, label, fs, ink, align, o.get("bold", true))
 	else:
-		var nh := 24.0; var lh := fs * 1.2; var gap := 4.0; var y := f.position.y + (f.size.y - lh - nh - gap) * 0.5
-		var nw := f.end.x - ir.position.x - 12.0; var lines := UiKit.wrap(note, nw, 20) if f.size.y > 92.0 else PackedStringArray([note])
-		if lines.size() > 1: y = f.position.y + (f.size.y - lh - nh * 2.0 - 2.0) * 0.5
+		var nh := 29.0; var lh := fs * 1.2; var gap := 4.0; var y := f.position.y + (f.size.y - lh - nh - gap) * 0.5
+		var nw := f.end.x - ir.position.x - side; var lines := UiKit.wrap(note, nw, SMALLEST) if f.size.y > 93.0 else PackedStringArray([note])
+		if lines.size() > 1: lh = fs * 1.05; nh = 27.0; gap = 1.0; y = f.position.y + (f.size.y - lh - nh * 2.0 - gap) * 0.5
 		txt(Rect2(ir.position.x, y, ir.size.x, lh), label, fs, ink, align, o.get("bold", true))
-		for i in mini(lines.size(), 2): txt(Rect2(ir.position.x, y + lh + (2.0 if lines.size() > 1 else gap) + i * nh, nw, nh), lines[i], 20, o.get("note_col", soft), align)
+		for i in mini(lines.size(), 2): txt(Rect2(ir.position.x, y + lh + gap + i * nh, nw, nh), lines[i], SMALLEST, o.get("note_col", soft), align)
 	if not off: target(id, r, do)
 
 ## A small arrow head, for paging and stepping

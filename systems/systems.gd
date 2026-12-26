@@ -11,6 +11,7 @@ extends Node3D
 ##   move_shades(0..1)        all sun shades together, needs the "Sun shades" breaker. False when there is no power
 ##   room                     the equipment room and all panels (systems/room/room.gd), added by itself
 ##   cooling_runs()
+##   startup                  switching everything on by hand: cfg.cold_start, station console, isolator (systems/startup/startup.gd)
 ##   power(name)              0..1 brightness of a supply right now: "cab" | "radar" | "lamps" | "roof" | "leds" | "sockets"
 
 signal rebuilt(building)                ## a new Building has taken the place of the old one
@@ -45,6 +46,8 @@ var field: SysAirfield
 var windows: SysWindows
 var sounds: SysSounds
 var trouble: SystemTrouble
+var startup: Startup                    ## the station console, new every shift
+var boards: Node3D                      ## its switches and lamps (systems/startup/boards.gd)
 var room: Node3D                        ## the equipment room with all its switches, null when it is missing
 var volts := 1.0                        ## 1 = normal mains or generator voltage, lower while it sags
 var cost_ms := 0.0                      ## smoothed cost of one frame
@@ -81,6 +84,7 @@ func _room() -> void:
 	room = k.new().setup(b, Game.tower, self); add_child(room)
 	for pos in Airport.POSITIONS: _radio_box("volume_" + String(pos).to_lower(), null); _radio_box("speaker_" + String(pos).to_lower(), null)
 	room.state_changed.connect(_radio_box)
+	if ResourceLoader.exists("res://systems/startup/places.gd"): boards = load("res://systems/startup/boards.gd").new().setup(self, room); add_child(boards)
 
 ## The volume knob and the headset or loudspeaker switch of a desk.
 func _radio_box(key: String, _v: Variant) -> void:
@@ -91,6 +95,8 @@ func _radio_box(key: String, _v: Variant) -> void:
 func _exit_tree() -> void:
 	field.release()
 	if Game.building == b: Game.building = null
+	if Startup.it == startup: Startup.it = null
+	Radio.console = Callable()
 
 # ------------------------------------------------------------------ a fresh tower for every shift
 func rebuild(cfg := {}) -> void:
@@ -102,11 +108,13 @@ func rebuild(cfg := {}) -> void:
 		b.set_knob("glass_heat", damp)              # the crew before you left things in order
 	_equip(cfg.get("machine", {}))
 	b.step(0.01); b.mains_volts = 400.0 if b.mains else 0.0; b.alarms.clear(); b.silenced = false
+	startup = Startup.new(b, cfg, self); Radio.console = startup.radio_fault; startup.changed.connect(_on_startup)
 	b.changed.connect(_on_changed); b.sound.connect(_on_sound)
 	_left = 0.0; _sim_t = Sim.time; _told.clear(); _staff.clear(); _lost.clear(); _slow = 0.0; _fogged = 0.0; volts = 1.0
 	trouble.reset(cfg)
 	for part in [screens, lights, field, windows, sounds]: part.reset()
 	_dirty = true; refresh(); rebuilt.emit(b)
+	if startup.quiet(): screens.all_now()
 	if Game.main != null and Game.main.get("args") is Dictionary and Game.main.args.has("trouble") and Game.state == Game.State.SHIFT: _from_args.call_deferred(Game.main.args)
 
 ## Pictures and trials: --trouble=power_cut (or "none") --trouble_s=3 (seconds later) --knobs=wipers:2,glass_heat:0 --off=lamps,desk_gnd --fog=1
@@ -131,7 +139,7 @@ func _equip(m: Dictionary) -> void:
 func _weather() -> void:
 	var wx: WeatherState = Sim.wx
 	if wx == null: return
-	b.outside_temp = wx.temp_c
+	b.outside_temp = wx.temp_c; b.hour = Sim.hour; b.cover = wx.cover; b.wet = wx.wetness
 	b.damp = clampf(exp(17.27 * wx.dew_c / (237.7 + wx.dew_c) - 17.27 * wx.temp_c / (237.7 + wx.temp_c)), 0.0, 1.0)
 
 # ------------------------------------------------------------------ time
@@ -147,7 +155,7 @@ func advance(seconds: float) -> void:
 		var s := STEP if _left < 5.0 else 0.25
 		_left -= s; _step(s)
 		trouble.step(s)
-		var v := b.gen_volts if b.on_gen and b.transfer != "MAINS" else b.mains_volts
+		var v := b.supply_volts()
 		volts = clampf(inverse_lerp(235.0, 384.0, v), 0.0, 1.0)
 		windows.step(s); _slow += s
 		if _slow >= 1.0: _once_a_second(_slow); _slow = 0.0
@@ -156,7 +164,7 @@ func advance(seconds: float) -> void:
 func _step(s: float) -> void:
 	var off: bool = b.knobs.get("cooling_on", true) == false and not b.faults.has("cooling")
 	if off: b.faults["cooling"] = true
-	b.step(s)
+	b.step(s); startup.step(s)
 	if off: b.faults.erase("cooling")
 	if _no_batteries: b.ups_kwh = 0.0
 
@@ -177,6 +185,10 @@ func _on_changed(what: String) -> void:
 	_dirty = true
 	if what == "alarm": _messages()
 
+## The boards changed something: screens, scopes and lights look again.
+func _on_startup(what: String) -> void:
+	if not what.begins_with("sound:"): _dirty = true
+
 func _on_sound(n: String, where: String) -> void:
 	sounds.event(n, where)
 	if n == "relay_big": screens.flicker(0.55, 0.28); lights.dip(0.35, 0.25)
@@ -189,7 +201,7 @@ func _once_a_second(dt: float) -> void:
 static func advice(alarm_id: String) -> String: return ADVICE.get(alarm_id, "")
 
 func _messages() -> void:
-	if Game.state != Game.State.SHIFT: return
+	if Game.state != Game.State.SHIFT or startup.quiet(): return
 	for id in b.alarms:
 		if _told.has(id) and Sim.time - _told[id] < 240.0: continue
 		_told[id] = Sim.time

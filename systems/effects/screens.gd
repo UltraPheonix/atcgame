@@ -12,6 +12,7 @@ var _keep := {}                          ## panel id -> {feed, hz_max} before I 
 var _noise := 0.0
 var _noise_t := 0.0
 var _noisy := false
+var _specks := false
 var _next := 0
 var _due := 0
 
@@ -26,11 +27,14 @@ func reset() -> void:
 		_restore(id, p); p.set_fault(0.0)
 	_due = 0; _mine.clear(); _boot.clear(); _noise_t = 0.0; _noisy = false
 
+## A cold start begins in the dark: no picture may flash up first.
+func all_now() -> void: for id in panels(): _check(id)
+
 ## Something changed: look at every screen within the next three pictures (never all in one, that would be felt).
 func refresh() -> void: _due = panels().size()
 
 func _check(id: String) -> void:
-	var p: PanelScreen = panels()[id]; var m := p.machine; var s := sys.b.screen(id)
+	var p: PanelScreen = panels()[id]; var m := p.machine; var s: Dictionary = sys.startup.screen(id, sys.b.screen(id))
 	match s.state:
 		"dark":
 			_boot.erase(id)
@@ -77,6 +81,14 @@ func tick(delta: float) -> void:
 	elif _noisy:
 		_noisy = false
 		for id in all: all[id].set_fault(0.0)
+	else: _radar_noise(all)
+
+## A badly set radar receiver: specks on the scopes until somebody turns the gain (systems/startup)
+func _radar_noise(all: Dictionary) -> void:
+	var k: float = sys.startup.radar_noise()
+	if k <= 0.0 and not _specks: return
+	_specks = k > 0.0
+	for id in all: if "radar" in Building.needs(id): all[id].set_fault(k * randf_range(0.7, 1.0))
 
 ## "ok" | "dark" | "starting" | "no_signal" | other machine states, as the player sees it
 func shows(id: String) -> String:

@@ -194,6 +194,12 @@ func _merge() -> void:
 	for id in panels:
 		if in_room(id): for mi in panels[id].find_children("*", "MeshInstance3D", true, false): if swap.has(mi.material_override): mi.material_override = mats.inner[swap[mi.material_override]]
 
+## A board that somebody else hangs up downstairs (systems/startup): it takes the light of this room and disappears with it.
+func adopt(panel: Node3D) -> void:
+	var own_light := {HwKit.body(): "hw_body", HwKit.printing(): "hw_print", HwKit.digits(): "hw_digits"}
+	for mi in panel.find_children("*", "MeshInstance3D", true, false): if own_light.has(mi.material_override): mi.material_override = mats.inner[own_light[mi.material_override]]
+	_room_hw.append(panel); panel.visible = _inside
+
 static func _move(n: Node3D, to: Node3D) -> void: n.get_parent().remove_child(n); to.add_child(n)
 
 func _room_light() -> void:

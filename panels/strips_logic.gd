@@ -173,6 +173,20 @@ static func fields(ac: Aircraft, pos: StringName) -> Dictionary:
 		if ac.request == &"CROSS": f.req = "Cross " + cross_runway(ac)
 	return f
 
+## The two middle lines of the easy strip, in plain words: [where to or from, the number that matters at this desk]
+static func plain(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
+	var port: String = (ac.origin if ac.is_arrival else ac.destination).trim_prefix("K")
+	var a: String = ("From " if ac.is_arrival else "To ") + port if port != "" else "Local flight"
+	if ac.on_ground:
+		if ac.is_arrival: return [a, "Park at " + ac.stand if ac.stand != "" else "No stand yet"]
+		if pos == &"DEL": return [a, "Stand %s, code %s" % [ac.stand, ac.squawk] if ac.squawk != "" else "Stand " + ac.stand]
+		return [a, "Stand " + ac.stand if ac.phase in [P.PARKED, P.PUSHBACK] else ("At " + str(f.rwy2) if str(f.rwy2) != "" else "")]
+	var way: String = {1: "climbing to ", -1: "down to "}.get(int(f.way), "")
+	var high: String = str(f.lvl2) + (" ft" if not str(f.lvl2).begins_with("FL") else "")
+	if way != "" and f.lvl != f.lvl2: high = "%s, %s%s" % [f.lvl2, way, f.lvl]
+	if pos != &"APP": return [a, high]
+	return ["Heading " + Units.hdg3(ac.asg_heading) if ac.asg_heading >= 0.0 else ("To " + ac.direct_fix if ac.direct_fix != "" else a), high]
+
 static func cross_runway(ac: Aircraft) -> String:
 	for h in ac.hold_short:
 		if Airport.PAIRS.has(str(h)): return active_end(str(h))

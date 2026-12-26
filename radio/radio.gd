@@ -59,6 +59,7 @@ class Channel:
 
 var log: Array = []
 var channels := {}
+var console := Callable()             ## (pos) -> why nobody hears this desk, "" = fine: frequency, warm-up, aerial (systems/startup)
 var monitoring := {}                  ## pos -> bool: positions the player listens to without staffing them
 var error_rate := 0.04
 var now := 0.0                        ## simulated seconds, never goes backwards
@@ -150,6 +151,7 @@ func _short_answer(ac: Aircraft, cmds: Array) -> Array:
 func out_of_order(pos: StringName) -> String:
 	if Game.building == null: return ""
 	var r: Dictionary = Game.building.radio(pos)
+	if r.ok and console.is_valid(): return console.call(pos)
 	return "" if r.ok else str(r.why)
 
 func on_standby(pos: StringName) -> bool:
@@ -161,7 +163,7 @@ func _dead_air(c: Channel, ac: Aircraft, cmds: Array) -> void:
 	for cmd in cmds: Bus.command_rejected.emit(ac, cmd, "No answer: " + _low(c.dead))
 	if Time.get_ticks_msec() / 1000.0 - _told_at < 3.0: return
 	_told_at = Time.get_ticks_msec() / 1000.0
-	var spare: bool = not on_standby(c.pos) and not c.dead.contains("standby") and Game.building.live("radio_stby") and not Game.building.faults.has("radio_stby")
+	var spare: bool = not Game.building.radio(c.pos).ok and not on_standby(c.pos) and not c.dead.contains("standby") and Game.building.live("radio_stby") and not Game.building.faults.has("radio_stby")
 	Bus.toast.emit("Only static: the %s.%s" % [_low(c.dead), " Switch this desk to the standby radio." if spare else ""], "warn")
 
 static func _low(why: String) -> String: return why.substr(0, 1).to_lower() + why.substr(1)
@@ -535,6 +537,11 @@ static func _wrong(cmd: Dictionary, r: int) -> Dictionary:
 		"TAKEOFF":
 			if float(cmd.get("heading", -1)) < 0.0: return {}
 			key = "heading"; v = float(posmod(roundi(float(cmd.heading)) + step, 360)); if v == 0.0: v = 360.0
+		"CONTACT":                     # two digits the wrong way round, or one misheard
+			var fq := str(cmd.get("freq", "")); var dot := fq.find(".")
+			if dot < 3 or fq.length() < dot + 2: return {}
+			key = "freq"; v = fq.substr(0, dot + 1) + str((int(fq[dot + 1]) + 1 + r % 3) % 10) + fq.substr(dot + 2)
+			while Airport.FREQ.values().any(func(q): return str(q) == str(v)): v = fq.substr(0, dot + 1) + str((int(str(v)[dot + 1]) + 1) % 10) + fq.substr(dot + 2)
 		"CLEARANCE":
 			var sq := str(cmd.get("squawk", ""))
 			if sq.length() == 4:
