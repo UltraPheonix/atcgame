@@ -49,7 +49,7 @@ func controls() -> Array:
 		{"kind": "bright"}]
 
 # ------------------------------------------------------------------ what the controls do
-func tell(t: String, good := true) -> void: says = t; _says_t = 6.0; UiKit.click("confirm" if good else "error"); tick(0.0)
+func tell(t: String, good := true) -> void: _hand = true; says = t; _says_t = 6.0; UiKit.click("confirm" if good else "error"); tick(0.0)      # the gate stays: the next press means the same plane
 func step(by: int) -> void:
 	_hand = true; picked = order[posmod(order.find(picked) + by, order.size())]; tick(0.0)
 func _here() -> Aircraft: return (_by.get(picked, {}) as Dictionary).get("here")

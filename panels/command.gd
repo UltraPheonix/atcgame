@@ -48,7 +48,7 @@ func controls() -> Array:
 	return [
 		{"kind": "keys", "id": "orders", "cols": 3, "keys": l},
 		{"kind": "list", "id": "value", "text": "Fill in", "say": func(): return _knob_says(), "write": func(d: int): page.turn(d), "press": func(): page.accept()},
-		{"kind": "knob", "id": "volume", "text": "Volume", "min": 0.0, "max": 10.0, "step": 0.5, "read": func(): return Radio.channels[position_id].volume if Radio.channels.has(position_id) else 7.0, "write": func(v: float): Radio.set_volume(position_id, v)},
+		{"kind": "knob", "id": "volume", "text": "Volume", "min": 0.0, "max": 10.0, "step": 0.5, "read": func(): return Radio.channels[position_id].volume if Radio.channels.has(position_id) else 7.0, "write": func(v: float): PanelCommon.radio_box("volume", position_id, v)},
 		{"kind": "wide", "id": "transmit", "text": "Transmit", "press": transmit}]
 
 func _possible(l: Array) -> Dictionary:

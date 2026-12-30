@@ -1,12 +1,13 @@
 extends RefCounted
-## The five screens of a station with real traffic and nothing else of the game: quick to run. Finds words that overlap or are cut in several states.
+## All screens of a station with real traffic and nothing else of the game: quick to run. Finds words that overlap or are cut in several states.
 ##   --out=/dir (pictures)  --states=calm,rush,picked,emergency,storm,fault  --pos=twr  --only=asde_twr  --help_level=trainee|controller|expert  --mock (standing traffic, for a quick look)
 ## storm = bad weather and the southern runway closed; fault = no electricity from outside and a broken main radio.
 const Audit := preload("res://tests/panels_audit_test.gd")
 const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0}      ## seconds into the shift; the last two are shifts of their own
-const IDS := {"twr": ["bar_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr"], "gnd": ["bar_gnd", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"], "app": ["bar_app", "strips_app", "radar_app", "order_app", "command_app"], "del": ["bar_del", "strips_del", "delivery", "departures_del", "command_del"]}
+## The bar in its three parts, the radio panel, and the four screens, as they stand on the desk from left to right.
+const IDS := {"twr": ["bar_twr_l", "bar_twr", "bar_twr_r", "voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr"], "gnd": ["bar_gnd_l", "bar_gnd", "bar_gnd_r", "voice_gnd", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"], "app": ["bar_app_l", "bar_app", "bar_app_r", "voice_app", "strips_app", "radar_app", "order_app", "command_app"], "del": ["bar_del_l", "bar_del", "bar_del_r", "voice_del", "strips_del", "delivery", "departures_del", "command_del"]}
 const MOCK := "res://core/mock_traffic.gd"
-var tree: SceneTree; var fails := []; var au := Audit.new()
+var tree: SceneTree; var _field: AirportSystems; var fails := []; var au := Audit.new()
 
 ## Stands in for a screen of the tower: the audit asks for its size and what is on it.
 class Glass extends PanelScreen:
@@ -14,6 +15,7 @@ class Glass extends PanelScreen:
 
 func _begin(weather: String, hour: float) -> void:
 	Game.building = Building.new()
+	if AirportSystems.it == null or not is_instance_valid(AirportSystems.it): _field = AirportSystems.new(); tree.root.add_child(_field)      # lamps, beams, gates, ice trucks: the screens show them
 	Game.start_shift({"seed": 21, "hour": hour, "weather": weather, "traffic": 1.0, "minutes": 60.0, "events": false, "dynamic_weather": false, "cold_start": false, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}}); Sim.running = false
 
 func run() -> Array:
@@ -61,5 +63,6 @@ func run() -> Array:
 		for o in open: o[1].queue_free(); o[3].free()
 		await tree.process_frame
 	if a.has("help_level"): Settings.set_v("game/help", "trainee", false)
-	UiKit.spy = Callable(); brain.queue_free(); Game.select(null); await tree.process_frame
+	UiKit.spy = Callable(); brain.queue_free(); if _field: _field.queue_free()
+	Game.select(null); await tree.process_frame
 	return fails + au.fails
