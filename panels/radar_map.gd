@@ -64,6 +64,9 @@ func _ring_step() -> float: return 1.0 if range_nm <= 6.0 else (2.0 if range_nm 
 func final_course(id: String) -> Rect2:
 	var r: Dictionary = Airport.RWY[id]; var back := Units.dir(r.hdg + 180.0); var o := _nm(r.thr); return Rect2(px(o), Vector2.ZERO).expand(px(o + Vector2(back.x, -back.z) * 15.0))
 
+func runway(pair: String) -> Rect2:
+	var q: Dictionary = Airport.PAIRS[pair]; return Rect2(px(_nm(Vector3(q.x0, 0, q.z))), Vector2.ZERO).expand(px(_nm(Vector3(q.x1, 0, q.z))))
+
 func _draw_runways(b: float) -> void:
 	for k in Airport.PAIRS:
 		var q: Dictionary = Airport.PAIRS[k]

@@ -394,7 +394,7 @@ class View extends Control:
 				"LANDING": return [a + "wants to land", UiKit.WAIT]
 			return [a + "calls " + t, UiKit.WAIT]
 		if ac.phase == P.PARKED: return [a + "gate " + ac.stand, Color.TRANSPARENT]
-		if ac.phase == P.HOLD_SHORT: return [a + ("cleared" if ac.cleared_takeoff or ac.luaw else "holding short"), Color.TRANSPARENT]
+		if ac.phase == P.HOLD_SHORT: return [a + ("cleared" if ac.cleared_takeoff or ac.luaw else ("at " + StripLogic.entry_name(ac) if StripLogic.entry_name(ac) != "" else "waits")), Color.TRANSPARENT]
 		if ac.phase == P.LINED_UP: return [a + ("cleared to go" if ac.cleared_takeoff else "lined up"), Color.TRANSPARENT]
 		if ac.gs < 1.0: return [a + ("holding" if ac.holding or ac.taxi_nodes.is_empty() else "stopped"), Color.TRANSPARENT]
 		return [a + "%d kt" % roundi(ac.gs), Color.TRANSPARENT]
@@ -405,13 +405,14 @@ class View extends Control:
 		var sig := str(_still_opt()) + str(f.letters().map(func(n): return Vector2i(n[1])))
 		if sig != _sig: _sig = sig; _solid = f.solid(); still.queue_redraw()
 		var full := Rect2(Vector2.ZERO, size); var solid := _solid.duplicate(); labels.begin(); _box = full.grow(-5.0); if not main: _box.position.y += 28.0; _box.size.y -= 28.0
+		var terse := not main and Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.on_ground and _tagged(a) and full.has_point(m(a.pos))).size() > int(size.x / 170.0) # a small map with many planes: only who, the large one says the rest
 		for ac in Sim.aircraft:
 			if (not ac.on_ground and ac.pos.y > 400.0): continue
 			var p := m(ac.pos); if not full.has_point(p) or f.veil.has_point(p): continue
 			var r := f.len_px(ac.type, 28.0) * 0.5
 			if _tagged(ac):
 				var l := _line(ac); var bad: bool = panel.banner.get("ac", {}).has(ac.id) or PanelCommon.sos(ac)
-				labels.add(ac.id, p, ac.callsign, l[0], UiKit.ac_color(ac), {"on": ac == Game.selected, "r": r, "prio": 3.0 if ac == Game.selected else (2.0 if ac.controller == panel.position_id else 1.0), "pref": 0 if ac.pos.z < -300.0 else 1, "col2": UiKit.BAD if bad else l[1], "dim": 0.0 if ac.controller == panel.position_id or ac == Game.selected else 0.25})
+				labels.add(ac.id, p, ac.callsign, "" if terse else l[0], UiKit.ac_color(ac), {"on": ac == Game.selected, "r": r, "prio": 3.0 if ac == Game.selected else (2.0 if ac.controller == panel.position_id else 1.0), "pref": 0 if ac.pos.z < -300.0 else 1, "col2": UiKit.BAD if bad else l[1], "dim": 0.0 if ac.controller == panel.position_id or ac == Game.selected else 0.25})
 			else: solid.append([Rect2(p, Vector2.ZERO).grow(r * 0.8), 12.0])
 		for v in _cars():
 			var p := m(v.pos); if full.has_point(p) and panel.opt.tags: labels.add(-1000 - v.id, p, panel.NAMES.get(v.kind, "Vehicle"), "on the runway" if Airport.pair_of(v.pos, 4.0) != "" else ("%d kt" % roundi(v.speed / Units.MS_PER_KT) if v.speed > 1.0 else "waiting"), "car", {"r": 9.0, "prio": 1.5})

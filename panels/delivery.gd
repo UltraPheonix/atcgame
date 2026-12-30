@@ -310,7 +310,7 @@ func _rose(r: Rect2) -> void:
 	for k in Airport.DEP_FIXES:
 		var p: Vector2 = Airport.FIXES[k]; var v := Vector2(p.x, -p.y).normalized(); var on: bool = Airport.DEP_FIXES[k].sid == sid; var at := c + v * (rad + 4.0); var nw := UiKit.width(Airport.DEP_FIXES[k].sid, 19, on) + 4.0
 		if on: draw_line(c, c + v * rad, UiKit.ON, 3.0, true)
-		var q := Rect2(at.x - nw * 0.5 + v.x * (nw * 0.5 + 6.0), at.y - 11 + v.y * 9.0, nw, 22); if absf(v.x) < 0.5: q.position.x = at.x + 12.0; q.position.y = at.y - 11 - v.y * 8.0
+		var q := Rect2(at.x - nw * 0.5 + v.x * (nw * 0.5 + 6.0), at.y - 11 + v.y * 9.0, nw, 22); if absf(v.x) < 0.5: q.position.x = c.x + 52.0; q.position.y = at.y - 11 - v.y * 6.0
 		UiKit.label(self, q, Airport.DEP_FIXES[k].sid, 19, UiKit.ON if on else UiKit.FAINT, UiKit.LEFT, on)
 	PanelCommon.arrow(self, c, c + up.rotated(deg_to_rad(crs)) * (rad - 8.0), UiKit.DEP, 3.0, 11.0); draw_circle(c, 4.0, UiKit.TEXT, true, -1.0, true)
 	UiKit.label(self, Rect2(r.position.x + 14, r.end.y - 34, 130, 28), "even heights", 19, UiKit.FAINT); UiKit.label(self, Rect2(r.end.x - 144, r.end.y - 34, 130, 28), "odd heights", 19, UiKit.FAINT, UiKit.RIGHT)

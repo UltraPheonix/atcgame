@@ -257,6 +257,7 @@ func _layout_blocks(dt: float) -> void:
 	for w in map.words: solid.append([w.r, w.w])
 	for f in Airport.FIXES: solid.append([Rect2(map.px(Airport.FIXES[f]), Vector2.ZERO).grow(9.0), 5.0])
 	for id in Sim.rwy_config.arr: solid.append([map.final_course(id).grow(5.0), 16.0])
+	for k in Airport.PAIRS: solid.append([map.runway(k).grow(4.0), 34.0])
 	labels.solve(box, dt, solid, [26.0, 52.0, 84.0, 120.0]); blocks = labels.rects
 	for id in blocks: under.append(blocks[id].grow(3.0)); under.append(Rect2(tracks[id].px, Vector2.ZERO).grow(11.0))
 	map.give_way(under)
