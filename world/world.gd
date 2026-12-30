@@ -14,6 +14,7 @@ var env: Environment
 var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var haze_color := Color(0.6, 0.65, 0.7)
+var haze_away := Vector3.ONE * 0.6; var haze_sun := Vector3.ONE * 0.6      ## the two ends of the haze, opposite the sun and beneath it
 var flash := 0.0
 var hour := 9.0
 var state := {}                           ## smoothed: cover stratus base thick vis_m rain snow wetness storm wind(Vector2) wind_ms wind_dir snow_ground ...
@@ -60,21 +61,20 @@ func _ready() -> void:
 
 func _light(n: String) -> DirectionalLight3D:
 	var l := DirectionalLight3D.new(); l.name = n; l.shadow_enabled = true; l.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	l.shadow_bias = 0.06; l.shadow_normal_bias = 1.4; l.shadow_blur = 1.0; l.directional_shadow_blend_splits = false; l.directional_shadow_fade_start = 0.85; l.directional_shadow_pancake_size = 60.0
+	l.shadow_bias = 0.06; l.shadow_normal_bias = 1.4; l.shadow_blur = 1.0; l.directional_shadow_blend_splits = true; l.directional_shadow_fade_start = 0.85; l.directional_shadow_pancake_size = 60.0
 	l.light_angular_distance = 0.0; l.light_specular = 1.0; add_child(l); return l
 
 func _setup_env() -> void:
 	env.background_mode = Environment.BG_SKY; env.sky = _sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; env.ambient_light_sky_contribution = 1.0
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.12; env.tonemap_agx_contrast = 1.5; env.tonemap_agx_white = 12.0
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.12
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = WorldTone.EXPOSURE; env.tonemap_agx_contrast = WorldTone.CONTRAST; env.tonemap_agx_white = WorldTone.WHITE      # core/tone.gdshaderinc undoes this curve for the screens
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL; env.fog_sky_affect = 0.0; env.fog_height_density = 0.0
 	env.ssao_radius = 1.6; env.ssao_intensity = 1.8; env.ssao_power = 1.5; env.ssao_light_affect = 0.08
-	env.ssil_radius = 4.0; env.ssil_intensity = 0.8
+	env.ssil_radius = 4.0; env.ssil_intensity = 0.9
 	env.ssr_fade_in = 0.1; env.ssr_fade_out = 1.8; env.ssr_depth_tolerance = 0.6
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN; env.glow_intensity = 0.26; env.glow_strength = 0.90; env.glow_bloom = 0.0; env.glow_hdr_threshold = 1.9; env.glow_hdr_scale = 1.6; env.glow_hdr_luminance_cap = 9.0
 	for i in 7: env.set_glow_level(i, [0.0, 0.7, 1.0, 0.7, 0.35, 0.0, 0.0][i])
-	env.adjustment_enabled = true; env.adjustment_saturation = 1.10; env.adjustment_contrast = 1.04
+	env.adjustment_enabled = true; env.adjustment_saturation = WorldTone.SATURATION; env.adjustment_contrast = 1.0
 
 func _on_settings() -> void:
 	var q := Settings.quality()
@@ -100,6 +100,7 @@ func _process(delta: float) -> void:
 	var wv: Vector2 = state.wind; var aloft := wv * 1.7 + (wv.normalized() if wv.length() > 0.1 else Vector2.RIGHT) * 3.0
 	_cloud_off -= aloft * delta * speed; _cloud_off = Vector2(fposmod(_cloud_off.x, 26000.0 * 34.0), fposmod(_cloud_off.y, 26000.0 * 34.0)); _cirrus_off -= aloft.rotated(0.35) * 1.6 * delta * speed; _cloud_t = fposmod(_cloud_t + delta * speed, 9000.0)
 	_run_flashes(delta)
+	_corners(delta)
 	_acc += delta
 	if _acc > 0.12 or jump or flash > 0.0:
 		_acc = 0.0; _relight()
@@ -109,6 +110,13 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("g_wind", wv * gust); RenderingServer.global_shader_parameter_set("g_visibility_m", state.vis_m)
 	state.night = night; state.hour = hour
 	scenery.update(delta * speed, state); fx.update(delta * speed, state)
+
+## The soft shade where things touch: in a room it lies close to them (a cup on a desk), outside it is as wide as a truck.
+func _corners(d: float) -> void:
+	var c := get_viewport().get_camera_3d()
+	if c == null: return
+	var room: bool = is_instance_valid(Game.tower) and Game.tower.has_method("zone_of") and not Game.tower.zone_of(c.global_position) in [&"outside", &"roof"]
+	env.ssao_radius = move_toward(env.ssao_radius, 0.45 if room else 1.6, d * 2.5); env.ssao_intensity = move_toward(env.ssao_intensity, 2.2 if room else 1.8, d)
 
 static func _vis_metres(wx: WeatherState) -> float:
 	# "10 miles or more" is a reporting limit; clean air between the clouds goes on to the mountains
@@ -151,7 +159,7 @@ func _relight() -> void:
 	if sun.visible: _aim(sun, sun_dir, ts / tm, se * direct)
 	sun.shadow_opacity = lerpf(0.35, 1.0, smoothstep(0.05, 0.6, direct)); sun.shadow_blur = lerpf(3.0, 1.0, direct)
 	var phase := 0.5 - 0.5 * sun_dir.dot(moon_dir); var mup := smoothstep(-0.02, 0.22, moon_dir.y); var dark := smoothstep(-4.0, -9.0, alt)
-	var me := 0.34 * phase * mup * dark; moon.visible = me * direct > 0.002 and not sun.visible
+	var me := 0.18 * phase * mup * dark; moon.visible = me * direct > 0.002 and not sun.visible
 	if moon.visible: _aim(moon, moon_dir, Vector3(0.58, 0.75, 1.0), me * direct)
 	moon.shadow_opacity = 0.9
 	# ---- what the sky looks like from here, in four directions
@@ -180,17 +188,29 @@ func _relight() -> void:
 	m.set_shader_parameter("sun_disc", ts * minf(26.0 * g, 60.0)); m.set_shader_parameter("cloud_sun", cs); m.set_shader_parameter("cloud_dir", cdir); m.set_shader_parameter("amb_top", amb_t); m.set_shader_parameter("amb_bottom", amb_b)
 	m.set_shader_parameter("haze_color", hz); m.set_shader_parameter("ground_color", bounce * 0.8 + sky_h * 0.10 + deck * 0.08 * st + town * 0.3); m.set_shader_parameter("night_glow", air); m.set_shader_parameter("city_glow", town)
 	m.set_shader_parameter("turbidity", turb); m.set_shader_parameter("cover", s.cover); m.set_shader_parameter("stratus", st); m.set_shader_parameter("cloud_base", s.base); m.set_shader_parameter("cloud_top", s.base + s.thick); m.set_shader_parameter("cloud_density", lerpf(1.7, lerpf(0.9, 1.5, s.storm), st)); m.set_shader_parameter("storm", s.storm)
+	_haze_sides(hz, sky_h, az, turb, gain, clampf(1.0 - st * 1.3, 0.0, 1.0) * smoothstep(3000.0, 30000.0, s.vis_m))
 	m.set_shader_parameter("cirrus", s.cirrus); m.set_shader_parameter("alto", s.alto); m.set_shader_parameter("fog_beta", 3.0 / s.vis_m); m.set_shader_parameter("fog_top", state.fog_top); m.set_shader_parameter("cloud_offset", _cloud_off); m.set_shader_parameter("cirrus_offset", _cirrus_off); m.set_shader_parameter("cloud_time", _cloud_t)
 	m.set_shader_parameter("star_vis", smoothstep(-6.0, -13.0, alt) * smoothstep(3000.0, 20000.0, s.vis_m)); m.set_shader_parameter("celestial", WorldAtmos.celestial(hour)); m.set_shader_parameter("flash", Vector4(_flash_dir.x, _flash_dir.y, _flash_dir.z, fl))
 	# ---- engine fog matches the sky's haze layer
-	env.fog_density = 3.0 / s.vis_m; env.fog_light_color = _c(_srgb(hz)); env.fog_light_energy = 1.0 + fl * 0.5; env.fog_aerial_perspective = lerpf(0.55, 0.0, clampf(st * 1.3 + smoothstep(20000.0, 6000.0, s.vis_m), 0.0, 1.0)); env.fog_sun_scatter = 0.10 * direct
-	env.ambient_light_energy = lerpf(1.0, 2.3, dark)      # eyes that have got used to the dark still make out the field
+	env.fog_density = 3.0 / s.vis_m; env.fog_light_color = _c(_srgb(haze_away)); env.fog_light_energy = 1.0 + fl * 0.5; env.fog_aerial_perspective = lerpf(0.85, 0.0, clampf(st * 1.3 + smoothstep(20000.0, 6000.0, s.vis_m), 0.0, 1.0)); env.fog_sun_scatter = 0.25 * direct
+	env.ambient_light_energy = lerpf(1.25, 1.5, dark)      # by day the sky fills the shadows (asphalt 6 to 8 : 1), at night eyes that have got used to the dark still make out the field
 	# a drop-shadow map of the cloud field for everything on the ground
 	var cy := maxf(cdir.y, 0.10); var slant: Vector2 = Vector2(cdir.x, cdir.z) / cy * (s.base + 150.0); var k := 0.80 * (1.0 - smoothstep(0.55, 0.85, s.cover)) * smoothstep(0.04, 0.10, s.cover) * smoothstep(0.02, 0.12, cdir.y)
 	var sh: Vector2 = _cloud_off + slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0)) if hour > 12.0 or hour < 4.8 else 0.55
 	state.deck = deck; state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h; state.fill = bounce * 1.6 + sky_h * 0.16 * (1.0 - night)
 	_place_decals()
 	relit.emit()
+
+## Haze has a direction: blue opposite the sun, where the light of the open sky fills it, golden beneath the sun. Wet air and a closed deck make it one colour again.
+## haze: the average that everybody else uses; clear 0..1: how much of the difference shows.
+func _haze_sides(haze: Vector3, sky_h: Vector3, az: Vector3, turb: float, gain: float, clear: float) -> void:
+	var to := WorldAtmos.scatter(az + Vector3(0, 0.035, 0), sun_dir, turb, 8) * gain; var off := Vector3.ZERO
+	for a in [PI * 0.5, PI, PI * 1.5]: off += WorldAtmos.scatter(az.rotated(Vector3.UP, a) + Vector3(0, 0.035, 0), sun_dir, turb, 8) * gain / 3.0
+	var rest := (sky_h - to * 0.25 - off * 0.75).max(Vector3.ZERO)                          # moon, blue hour and towns come from everywhere
+	var open := WorldAtmos.scatter(Vector3(az.x * -0.88, 0.42, az.z * -0.88), sun_dir, turb, 8) * gain; open *= _lum(off) / maxf(_lum(open), 1e-6)
+	var share := haze / sky_h.max(Vector3.ONE * 1e-5)                                       # what weather and towns have made of the average stays in
+	haze_away = haze.lerp((off.lerp(open, 0.36) + rest) * share, clear); haze_sun = haze.lerp((to + rest) * share, clear)
+	sky_mat.set_shader_parameter("haze_color", haze_away); sky_mat.set_shader_parameter("haze_sun", haze_sun)
 
 static func _srgb(v: Vector3) -> Vector3: # Environment colours are given in sRGB
 	var c := Color(v.x, v.y, v.z).linear_to_srgb(); return Vector3(c.r, c.g, c.b)

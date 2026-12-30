@@ -192,6 +192,10 @@ vec4 clouds(vec3 rd, float dither, int n, int nl) {
 	return vec4(C, T);
 }
 
+// The haze is blue opposite the sun and golden beneath it: haze_color is the end away from the sun, haze_sun the other one.
+uniform vec3 haze_sun = vec3(0.6);
+vec3 haze_at(vec3 d) { float k = 0.5 + 0.5 * dot(d, sun_dir); return mix(haze_color, haze_sun, k * k * k); }
+
 // Extinction through the hazy ground layer along a ray to infinity / to a height
 float haze_amount(vec3 rd, float top) {
 	float path = min(top, fog_top) / max(rd.y, 0.0015); path = min(path, 160000.0);
@@ -231,7 +235,7 @@ vec4 low_sky(vec3 rd, vec2 px, int n, int nl, int na) {
 	float fl = flash.w * (exp((dot(rd, flash.xyz) - 1.0) * 14.0) + 0.10) * (1.0 - c.a);
 	col += vec3(0.75, 0.82, 1.0) * fl;
 	float hz = haze_amount(rd, mix(1e6, cloud_base, clamp(stratus * 2.0, 0.0, 1.0)));
-	col = mix(col, haze_color * (1.0 + fl * 0.4), hz); T *= 1.0 - hz;
+	col = mix(col, haze_at(rd) * (1.0 + fl * 0.4), hz); T *= 1.0 - hz;
 	return vec4(col, T);
 }
 

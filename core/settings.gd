@@ -6,7 +6,8 @@ const DEFAULTS := {
 	"gfx/render_scale": 1.0,       # 0.5 .. 1.0 (MetalFX / FSR upscaling below 1)
 	"gfx/fullscreen": false,
 	"gfx/vsync": true,
-	"gfx/fov": 72.0,
+	"gfx/fov": 60.0,               # upright, degrees, standing up; seated the eyes narrow to the runway (tower/player.gd)
+	"gfx/steady": true,            # picture put together from several frames (MetalFX): thin lines, clouds and shadows hold still
 	"gfx/show_fps": false,
 	"audio/master": 0.9,
 	"audio/radio": 1.0,
@@ -27,9 +28,10 @@ const DEFAULTS := {
 	"game/best_scores": {},
 }
 const CHOICES := {"gfx/preset": ["low", "medium", "high", "ultra"], "game/help": ["trainee", "controller", "expert"]}
-const LIMITS := {"gfx/render_scale": [0.5, 1.0], "gfx/fov": [55.0, 95.0], "control/mouse_sens": [0.2, 3.0], "audio/master": [0.0, 1.0], "audio/radio": [0.0, 1.0], "audio/ambience": [0.0, 1.0], "audio/effects": [0.0, 1.0]}
+const LIMITS := {"gfx/render_scale": [0.5, 1.0], "gfx/fov": [45.0, 95.0], "control/mouse_sens": [0.2, 3.0], "audio/master": [0.0, 1.0], "audio/radio": [0.0, 1.0], "audio/ambience": [0.0, 1.0], "audio/effects": [0.0, 1.0]}
 var data := {}
 const PATH := "user://settings.cfg"
+const VERSION := 2                 ## of the file, for values that later turned out to be wrong
 
 func _ready() -> void:
 	data = DEFAULTS.duplicate(true)
@@ -38,6 +40,7 @@ func _ready() -> void:
 		for k in DEFAULTS:
 			var p: PackedStringArray = k.split("/")
 			_take(k, cf.get_value(p[0], p[1], DEFAULTS[k]))
+		if int(cf.get_value("file", "version", 1)) < VERSION and data["gfx/fov"] == 72.0: data["gfx/fov"] = DEFAULTS["gfx/fov"]      # the old lens was too wide for the runway; a choice of one's own stays
 
 ## A damaged file must not reach the game: what is not of the right kind stays as it is by default.
 func _take(k: String, v: Variant) -> void:
@@ -59,7 +62,7 @@ func save_file() -> void:
 	for k in data:
 		var p: PackedStringArray = k.split("/")
 		cf.set_value(p[0], p[1], data[k])
-	cf.save(PATH)
+	cf.set_value("file", "version", VERSION); cf.save(PATH)
 
 ## 0 low, 1 medium, 2 high, 3 ultra
 func quality() -> int:

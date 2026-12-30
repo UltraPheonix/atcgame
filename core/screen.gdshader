@@ -3,8 +3,9 @@ shader_type spatial;
 // Far away it is a clean picture; lean in and the pixels, fingerprints and dust appear.
 render_mode cull_back, specular_schlick_ggx;
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+#include "res://core/tone.gdshaderinc"
 uniform vec2 res = vec2(1024.0, 768.0);
-uniform float brightness = 1.3;
+uniform float brightness = 1.3; // 1.3 = the picture arrives exactly as it was drawn
 uniform float hover = 0.0;
 uniform float power = 1.0;      // 0 = switched off, 1 = warm
 uniform float age = 0.0;        // 0 = new .. 1 = worn out
@@ -69,7 +70,7 @@ void fragment() {
 		c = mix(c, vec3(snow * 0.35), fault * fault * 0.8);
 		c *= 1.0 - fault * 0.6 * step(0.93, hash(vec2(floor(TIME * 9.0), 1.0)));
 	}
-	EMISSION = (c * edge + black * edge) * brightness * power + vec3(0.02, 0.05, 0.07) * hover * (1.0 - edge) * power;
+	EMISSION = (untone(c) * edge + black * 0.25 * edge) * (brightness / 1.3) * power + vec3(0.02, 0.05, 0.07) * hover * (1.0 - edge) * power;
 
 	// the glass
 	vec2 m = UV * vec2(res.x / res.y, 1.0);
