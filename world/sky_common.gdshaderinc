@@ -14,6 +14,8 @@ uniform vec3 amb_bottom = vec3(0.2);
 uniform vec3 haze_color = vec3(0.6);
 uniform vec3 ground_color = vec3(0.1);
 uniform vec3 night_glow = vec3(0.0);    // airglow
+#include "res://world/murk.gdshaderinc"
+uniform vec4 deck_glow = vec4(0.0);       // low cloud at night: light the apron throws up onto it (rgb), and the town's share (w)
 uniform vec3 city_glow = vec3(0.0);
 uniform float turbidity = 1.0;
 uniform float cover = 0.4;
@@ -200,7 +202,17 @@ float haze_amount(vec3 rd, float top) {
 
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
-vec4 low_sky(vec3 rd, vec2 px, int n, int nl, int na) {
+// The underside of a low deck shines above the apron and the town and is black over the sea.
+vec3 deck_light(vec3 rd, vec3 cam) {
+	float hb = max(cloud_base - cam.y, 45.0); float up = max(rd.y, 0.006); float l = min(hb / up, 40000.0); vec2 p = cam.xz + rd.xz * l;
+	vec2 a = vec2(max(abs(p.x) - 900.0, 0.0), p.y - 20.0); float h2 = hb * hb * 1.4 + 9000.0; float ea = pow(h2 / (h2 + dot(a, a)), 1.4);
+	vec2 b = p - vec2(6200.0, 5200.0); vec2 c = p - vec2(-2500.0, 4300.0); float et = 1.0 / (1.0 + dot(b, b) / 1.1e7) + 0.45 / (1.0 + dot(c, c) / 6.0e6);
+	float mo = textureLod(cloud_map, (p + cloud_offset) / 5200.0, 0.0).r * 0.55 + textureLod(cloud_map, (p.yx - cloud_offset) / 1700.0 + 0.4, 0.0).g * 0.45;
+	mo = mix(0.30 + 1.45 * mo * mo * 1.6, 0.85, smoothstep(6000.0, 20000.0, l));
+	return (deck_glow.rgb * ea + city_glow * deck_glow.w * et) * mo * exp(-fog_beta * 0.55 * l);
+}
+
+vec4 low_sky(vec3 eye, vec3 rd, vec2 px, int n, int nl, int na) {
 	vec3 col = atmosphere(rd, sun_dir, na) * sun_gain;
 	if (moon_gain > 0.0) col += atmosphere(rd, moon_dir, max(6, na / 2)) * moon_gain;
 	float up = max(rd.y, 0.0);
@@ -232,6 +244,7 @@ vec4 low_sky(vec3 rd, vec2 px, int n, int nl, int na) {
 	col += vec3(0.75, 0.82, 1.0) * fl;
 	float hz = haze_amount(rd, mix(1e6, cloud_base, clamp(stratus * 2.0, 0.0, 1.0)));
 	col = mix(col, haze_color * (1.0 + fl * 0.4), hz); T *= 1.0 - hz;
+	if (g_murk.r > 0.0004) col = max(col + (murk_dir(eye, rd, min(max(cloud_base - eye.y, 60.0) / max(rd.y, 0.004), 30000.0)) - g_murk.rgb * MURK_FAR * hz) * smoothstep(0.0, 0.10, rd.y) + deck_light(rd, eye) * smoothstep(0.0, 0.05, rd.y), vec3(0.0));
 	return vec4(col, T);
 }
 

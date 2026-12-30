@@ -6,11 +6,11 @@ void sky() {
 	if (AT_CUBEMAP_PASS) {
 		// ambient light and rough reflections: cheap, no discs or stars
 		vec3 q = rd; q.y = abs(q.y) + 0.002; q = normalize(q);
-		vec3 c = low_sky(q, vec2(3.0, 7.0), 10, 2, 8).rgb;
+		vec3 c = low_sky(POSITION, q, vec2(3.0, 7.0), 10, 2, 8).rgb;
 		COLOR = mix(ground_color, c, smoothstep(-0.42, -0.06, rd.y));
 	} else if (AT_HALF_RES_PASS) {
 		vec4 c = vec4(0.0);
-		if (rd.y > -0.09) c = low_sky(normalize(vec3(rd.x, max(rd.y, 0.0), rd.z)), floor(SKY_COORDS * 4096.0), steps, 4, 14);
+		if (rd.y > -0.09) c = low_sky(POSITION, normalize(vec3(rd.x, max(rd.y, 0.0), rd.z)), floor(SKY_COORDS * 4096.0), steps, 4, 14);
 		else c.rgb = haze_color;
 		COLOR = c.rgb; ALPHA = c.a;
 	} else {

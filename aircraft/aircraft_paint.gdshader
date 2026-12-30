@@ -5,6 +5,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 global uniform float g_night;
 global uniform float g_wetness;
+#include "res://world/murk.gdshaderinc"
 
 uniform vec4 dims = vec4(37.6, 3.85, 2.07, 1.975); // length, centreline height, half height, half width
 uniform vec4 ck_rect = vec4(0.0, 1.0, 0.0, 1.0);
@@ -211,6 +212,6 @@ void fragment() {
 	if (soot > 0.0) { float n = vnoise(p.zy * 0.7 + seed) * 0.6 + vnoise(p.zx * 2.1) * 0.4; float k = clamp(soot * 1.7 - n, 0.0, 1.0); alb = mix(alb, vec3(0.018, 0.016, 0.015), k); rough = mix(rough, 0.95, k); coat *= 1.0 - k; metal *= 1.0 - k; emi *= 1.0 - k; }
 	if (glow > 0.0) emi += alb * vec3(1.0, 0.42, 0.12) * glow;
 	float wet = g_wetness * (1.0 - metal) * 0.45; rough = mix(rough, 0.16, wet); alb *= 1.0 - 0.10 * wet;
-	ALBEDO = alb; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = emi; CLEARCOAT = coat; CLEARCOAT_ROUGHNESS = 0.06;
+	ALBEDO = alb; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = emi + murk((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD); CLEARCOAT = coat; CLEARCOAT_ROUGHNESS = 0.06;
 	AO = mix(0.55, 1.0, smoothstep(-0.2, 2.2, p.y)); AO_LIGHT_AFFECT = 0.0;
 }

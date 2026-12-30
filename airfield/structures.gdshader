@@ -4,6 +4,7 @@ render_mode diffuse_burley;
 
 global uniform float g_night;
 global uniform float g_wetness;
+#include "res://world/murk.gdshaderinc"
 global uniform float snow_cover;   // 0..1, set by field/world/field_surface.gd
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 
@@ -82,8 +83,10 @@ void fragment() {
 		float s = cover(UV.x, 0.6, 0.05, px.x), sh = cover(UV.x + 0.05, 0.6, 0.06, px.x);
 		float sheet = hash(vec2(floor(UV.x / 0.6), 1.0)) - 0.5;
 		float lap = cover(UV.y, 9.0, 0.06, px.y);
-		col = base * (1.0 + 0.10 * s - 0.20 * sh - 0.12 * lap + sheet * 0.05 * (1.0 - smoothstep(0.3, 1.2, px.x)) + (nz.r - 0.5) * 0.22 - 0.14 * smoothstep(0.45, 0.9, nz.g));
-		rough = 0.46 + 0.2 * nz.b; spec = 0.5;
+		// rain washes dust down the slope: thin streaks from ridge to gutter, darker towards the eaves; bays were laid in different weeks
+		float run = texture(noise, vec2(UV.x / 2.6, UV.y / 95.0)).r; float bay = hash(vec2(floor(UV.x / 9.0), floor(UV.y / 9.0) + 5.0)) - 0.5; float bs = 1.0 - smoothstep(3.0, 9.0, max(px.x, px.y));
+		col = base * (1.0 + 0.10 * s - 0.22 * sh - 0.16 * lap + sheet * 0.09 * (1.0 - smoothstep(0.3, 1.2, px.x)) + bay * 0.07 * bs + (run - 0.5) * 0.24 + (nz.r - 0.5) * 0.06 - 0.08 * smoothstep(0.55, 0.9, nz.g));
+		rough = 0.40 + 0.22 * run; spec = 0.5; metal = 0.40;
 	} else if (k == 2) { // ribbed cladding
 		float w = 0.33, a = fract(UV.x / w), f = 1.0 - smoothstep(0.08, 0.30, px.x);
 		col = base * (1.0 + (nz.r - 0.5) * 0.14 - 0.10 * smoothstep(0.5, 0.8, streak.r) - f * 0.22 * smoothstep(0.30, 0.0, abs(a - 0.12)));
@@ -99,9 +102,9 @@ void fragment() {
 		col = mix(in_c * 0.16 * base * 2.0, base * 0.55, m * 0.85);
 		emis = in_c * vec3(1.0, 0.74, 0.46) * (1.0 - m) * glow * (g_night * 0.62 + 0.030);
 		rough = mix(0.035 + 0.01 * tint, 0.5, m); spec = mix(1.0, 0.5, m); metal = mix(0.42 * tint, 0.0, m);
-	} else if (k == 4) { // precast panels
+	} else if (k == 4) { // precast panels, splashed at the foot, streaked under the ledges
 		float j = max(cover(UV.x, 3.0, 0.03, px.x), cover(UV.y, 3.0, 0.03, px.y));
-		col = base * (1.0 + (hash(floor(UV / 3.0)) - 0.5) * 0.07 + (nz.r - 0.5) * 0.18 - 0.16 * smoothstep(0.55, 0.85, streak.r)) * (1.0 - 0.4 * j);
+		col = base * (1.0 + (hash(floor(UV / 3.0)) - 0.5) * 0.07 + (nz.r - 0.5) * 0.18 - 0.16 * smoothstep(0.55, 0.85, streak.r)) * (1.0 - 0.4 * j) * (1.0 - 0.26 * smoothstep(1.5, 0.0, wp.y + nz.g * 0.6));
 	} else if (k == 5) { // luminous
 		col = base * 0.8; emis = base * mix(0.12, 1.0, g_night) * max(glow, 0.2) * 2.4; rough = 0.4;
 	} else if (k == 6) { // paint
@@ -140,5 +143,5 @@ void fragment() {
 	float hold = k == 9 ? 0.35 : (k == 5 ? 0.15 : (k == 0 && glow > 0.01 ? 0.0 : 1.0)); float patchy = nz.r * 0.45 + texture(noise, wp.xz / 4.7).r * 0.35;
 	float sn = smoothstep(0.0, 0.35, snow_cover * 1.35 * hold - patchy * (1.0 - snow_cover * 0.75)) * smoothstep(0.45, 0.80, up); float drift = texture(noise, wp.xz / 13.0 + 0.37).r;
 	col = mix(col, vec3(0.80, 0.84, 0.90) * (0.90 + 0.12 * drift), sn); rough = mix(rough, 0.92, sn); metal *= 1.0 - sn; spec = mix(spec, 0.25, sn); emis *= 1.0 - 0.9 * sn;
-	ALBEDO = col; ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec; EMISSION = emis;
+	ALBEDO = col; ROUGHNESS = rough; METALLIC = metal; SPECULAR = spec; EMISSION = emis + murk(wp, CAMERA_POSITION_WORLD);
 }

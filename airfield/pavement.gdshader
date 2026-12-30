@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 
 global uniform float g_wetness;
+#include "res://world/murk.gdshaderinc"
 uniform int kind = 1; // 0 runway, 1 taxiway asphalt, 2 concrete apron, 3 shoulder, 4 road, 5 paving
 uniform vec4 rwy = vec4(-1700.0, 1700.0, -400.0, 0.0); // x0, x1, z of the runway
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -122,9 +123,9 @@ void fragment() {
 	float puddle = smoothstep(0.585, 0.74, pool + g_wetness * 0.02) * smoothstep(0.35, 0.95, g_wetness);
 	puddle = mix(puddle, 0.28 * smoothstep(0.35, 0.95, g_wetness), smoothstep(0.25, 1.6, max(px.x, px.y))); // an even sheen far away
 	float wet = clamp(g_wetness * (0.75 + 0.5 * near.g), 0.0, 1.0);
-	col *= mix(1.0, 0.50, wet);
-	rough = mix(rough, 0.34 + 0.10 * fine.b, wet);
-	rough = mix(rough, 0.09, puddle);
+	col *= mix(1.0, kind == 2 ? 0.40 : 0.50, wet);
+	rough = mix(rough, 0.24 + 0.10 * fine.b, wet);
+	rough = mix(rough, 0.06, puddle);
 	col *= mix(1.0, 0.86, puddle);
 
 	vec2 bump = vec2(texture(noise, (p + vec2(0.02, 0.0)) / 3.1).b - fine.b, texture(noise, (p + vec2(0.0, 0.02)) / 3.1).b - fine.b);
@@ -132,6 +133,6 @@ void fragment() {
 	vec3 n = normalize(vec3(-bump.x * bk * 2.5, 1.0, -bump.y * bk * 2.5));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = max(col, vec3(0.012));
-	ROUGHNESS = rough;
+	ROUGHNESS = rough; EMISSION = murk(wp, CAMERA_POSITION_WORLD);
 	SPECULAR = mix(kind == 2 ? 0.22 : 0.42, 0.5, wet);   // tar and stone chips mirror a little sky when seen at a low angle
 }

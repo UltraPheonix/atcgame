@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 // Land from the flat airfield out to the mountains. Colours are baked (land_near/land_far); this adds grass, mowing, rows, rock, wetness, snow and lamp light.
 #include "res://world/land_common.gdshaderinc"
+#include "res://world/murk.gdshaderinc"
 global uniform float g_night;
 global uniform float g_wetness;
 global uniform vec2 g_wind;
@@ -108,6 +109,7 @@ void fragment() {
 	ROUGHNESS = mix(0.95, 0.62, wet); SPECULAR = mix(0.25, 0.40, wet); 
 	AO = 1.0 - 0.35 * fo; AO_LIGHT_AFFECT = 0.4;
 	float lamps = mk.g; EMISSION = lamp_color * lamps * lamps * g_night * 0.060 * (0.6 + 0.8 * a2.r) * (0.4 + col * 4.0);
+	EMISSION += murk(wp, CAMERA_POSITION_WORLD);
 	float inc = smoothstep(-40.0, 110.0, wp.y - ceiling.w + (a3.g - 0.5) * 150.0); if (inc > 0.0) { ALBEDO *= 1.0 - inc; SPECULAR *= 1.0 - inc; EMISSION = mix(EMISSION, ceiling.rgb, inc); }
 }
 
