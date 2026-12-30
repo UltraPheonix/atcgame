@@ -3,7 +3,7 @@ extends RefCounted
 ##   the first half works in the light rig (tests/boss_rig_test.gd), the second in the real game with the real desk and the real file:  --only=name  runs one of them
 const Rig := preload("res://tests/boss_rig_test.gd")
 const RIG := ["empty_chair", "missing_part", "tow_twice", "stopped_service", "key_and_check", "wrong_house", "helper_stays", "nobody_ill"]
-const GAME := ["continue_other_part", "continue_runway", "continue_debt", "continue_tow", "stands_next_day", "start_in_the_dark", "flat_tyre_drives", "real_button", "leave_it_broken"]
+const GAME := ["continue_everything", "continue_long_job", "continue_at_a_station", "continue_other_part", "continue_runway", "continue_debt", "continue_tow", "stands_next_day", "start_in_the_dark", "flat_tyre_drives", "real_button", "leave_it_broken"]
 const TOW := "A plane is being towed here"
 var fails := []; var now_ := ""; var tree: SceneTree; var main: Node3D
 func ok(c: bool, t: String) -> void: if not c: fails.append("%s: %s" % [now_, t])
@@ -113,6 +113,38 @@ func broken() -> Array: var l: Array = Game.building.faults.keys(); l.append_arr
 func one(b: BossBrain, kind: String) -> Dictionary:
 	for i: Dictionary in b.incidents.list: if i.kind == kind: return i
 	return {}
+
+## An incident that is not possible in a sound building was left out at Continue, without a word: the generator that has stopped, everything behind a power cut. And when somebody was ill, a second one fell ill.
+## So every kind there is goes through the file once, six at a time. Planes are not kept; what was about a plane is settled
+func continue_everything() -> void:
+	var todo: Array = BossKinds.K.keys().filter(func(k: String) -> bool: return BossKinds.K[k].src != "plane" and k != "flat_tyre"); var all := todo.size(); var seen := 0; var weather := ["fair", "storm", "fog", "snow"]; var ill := func() -> Array: var l: Array = BossMode.brain.staff.p.keys().filter(func(id: String) -> bool: return BossMode.brain.staff.p[id].ill); l.sort(); return l
+	todo.erase("power_cut"); todo.erase("gen_stops"); todo = ["power_cut", "gen_stops"] + todo
+	for scene in 4:
+		for part in 20:
+			if todo.is_empty(): break
+			var b: BossBrain = await desk({"weather": weather[scene]}.merged({"day": Almanac.start_day("winter")} if weather[scene] == "snow" else {})); var open := []
+			for k: String in todo.duplicate():
+				if open.size() >= 6: break
+				if k == "gen_stops": go(60.0)                          # the generator has to run before it can stop
+				if b.incidents.can(k) and not b.incidents.start(k).is_empty(): open.append(k); todo.erase(k)
+			if open.is_empty(): break
+			go(2.0); hush(b); var was := {}; for i: Dictionary in b.incidents.list: was[i.kind] = [i.stage, i.ref.stand, i.ref.desk, i.ref.machine]
+			var sick: Array = ill.call(); b = await again(); var now := {}; for i: Dictionary in b.incidents.list: now[i.kind] = [i.stage, i.ref.stand, i.ref.desk, i.ref.machine]
+			for k: String in was: seen += 1; ok(now.has(k), "%s is not open any more" % k); if now.has(k): ok(now[k] == was[k], "%s was %s and is %s" % [k, was[k], now[k]])
+			ok(ill.call() == sick, "ill were %s and are %s" % [sick, ill.call()])
+	print("  through the file: %d of %d kinds; never possible in the test: %s" % [seen, all, todo]); ok(seen >= all - 4, "only %d of %d kinds were tried" % [seen, all])
+
+## A repair that had begun more than ten minutes before was forgotten at Continue
+func continue_long_job() -> void:
+	var b: BossBrain = await desk(); for p: String in b.upkeep.stock: b.upkeep.stock[p] = 3
+	b.upkeep.plan("lines", b.time, "bea", true); for k in 40: if b.upkeep.slots[-1].state != "working": go(20.0)
+	ok(b.upkeep.slots[-1].state == "working", "it does not begin"); b.upkeep.slots[-1].t0 = b.time - 1500.0; b = await again(); var l := b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.machine == "lines"); ok(l.size() == 1 and l[0].state in ["planned", "walking", "working"], "it is forgotten: %s" % [l]); if l.is_empty(): return
+	for k in 90: if l[0].state != "done": go(60.0); hush(b)
+	ok(l[0].state == "done", "nobody goes on with it: %s" % l[0].state)
+
+## Saved while the boss himself worked at a station: somebody has to sit there after Continue, and nobody who is ill
+func continue_at_a_station() -> void:
+	var b: BossBrain = await desk(); b.staff.p.elif.ill = true; b.staff.p.elif.desk = ""; b.staff.seat.TWR = "boss"; b = await again(); var who: String = b.staff.seat.TWR; ok(b.staff.p.has(who) and not b.staff.p[who].ill, "at Tower sits '%s'" % who); ok(b.staff.seat.values().all(func(w: String) -> bool: return w != ""), "an empty desk: %s" % b.staff.seat)
 
 ## After Continue the incident was about another server than the one that hung, and that one stayed broken for ever
 func continue_other_part() -> void:

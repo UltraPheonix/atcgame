@@ -91,8 +91,14 @@ func begin(i: Dictionary) -> bool:
 				"power_cut": d.fail_mains(-1.0, "town")
 				"gen_stops": d.break_part("gen_start"); d._gen_stop()
 				"cooling_fails": d.break_part("cooling")
-				"breaker_trips": n.id = _pick(TRIPS.filter(func(c): return d.breakers[c] == "on")); d.trip(n.id)
-				"server_hang": n.id = _pick(_servers()); d.break_part(n.id); r.machine = n.id
+				"breaker_trips":
+					n.id = _pick(TRIPS.filter(func(c): return d.breakers[c] == "on"))
+					if n.id == null: return false
+					d.trip(n.id)
+				"server_hang":
+					n.id = r.machine if Building.SERVERS.has(r.machine) else _pick(_servers())
+					if n.id == null: return false
+					d.break_part(n.id); r.machine = n.id
 				"radar_down": d.break_part("radar_a"); d.break_part("radar_b")
 				"radio_down": d.break_part("radio_main")
 				"brownout": n.volts = b.rng.randf_range(305.0, 330.0)
@@ -111,10 +117,10 @@ func begin(i: Dictionary) -> bool:
 				"deice_short": if f() != null: n.fluid = f().deicing.fluid_l; f().deicing.fluid_l = minf(f().deicing.fluid_l, 4200.0)
 				"fence_hole": b.plants.fence_hole = true
 				"desk_ill":
-					var who: String = b.staff.seat.get(r.desk, ""); if not b.staff.p.has(who) or b.staff.p[who].ill: return false
+					var who: String = r.person if b.staff.p.has(r.person) else b.staff.seat.get(r.desk, ""); if not b.staff.p.has(who) or b.staff.p[who].ill and r.person == "": return false
 					b.staff.p[who].ill = true; r.person = who
 				"desk_full": r.person = b.staff.seat.get(r.desk, "")
-				"close_call": r.desk = "APP" if b.rng.randf() < 0.6 else "TWR"; r.person = b.staff.seat.get(r.desk, "")
+				"close_call": r.desk = r.desk if r.person != "" else ("APP" if b.rng.randf() < 0.6 else "TWR"); r.person = b.staff.seat.get(r.desk, "") if r.person == "" else r.person
 				"tyre_burst", "long_landing": _drop(i)
 	i._x = n; return true
 func _busiest() -> String:
