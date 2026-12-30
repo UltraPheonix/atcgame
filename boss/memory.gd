@@ -26,9 +26,11 @@ static func of(b: BossBrain) -> Dictionary:
 	for p: String in b.runways.until: s.why[p] = str(Sim.closed_runways.get(p, ""))
 	for id: String in b.staff.p: var x: Dictionary = b.staff.p[id]; s.people[id] = _pick(x, PERSON); if x.extra: s.people[id].extra = x.role
 	for d: Dictionary in b.upkeep.debts: s.debts.append({"sys": d.sys, "kind": d.kind, "text": d.text, "t": d.t, "x": _pick(d.i._x, PART), "ref": d.i.ref.duplicate(), "system": d.i.system})
-	for q: Dictionary in b.upkeep.slots: if q.state in ["planned", "walking", "working"]: var c := q.duplicate(); c.state = "planned"; s.slots.append(c)
+	for q: Dictionary in b.upkeep.slots: if q.state in ["planned", "walking", "working"]:
+		var c := q.duplicate(); if q.state != "planned": c.t1 = b.time + maxf(60.0, float(c.t1) - float(c.t0)); c.t0 = b.time      # begun: it is taken up again at once, however long ago that was
+		c.state = "planned"; s.slots.append(c)
 	for i: Dictionary in b.incidents.list:
-		if i._k.src == "plane": s.last.append({"title": i.title, "outcome": "It landed safely while you were away.", "ending": "good", "t1": b.time}); continue
+		if i._k.src == "plane" or i.kind == "flat_tyre": s.last.append({"title": i.title, "outcome": "It landed safely while you were away.", "ending": "good", "t1": b.time}); continue
 		var o := _pick(i, OPEN); o.kind = i.kind; o.n = i.n; o.age = b.time - i.t0; o.ref = i.ref.duplicate(); o.ref.ac_id = 0; o.ref.callsign = ""; o.needs = i._needs.map(func(n: Dictionary) -> Dictionary: return {"done": n.done, "left": n.left, "work": n.work}); o.used = i._used.duplicate(); o.x = _pick(i._x, PART)
 		o.services = i.services.filter(func(v: Dictionary) -> bool: return v.state in ["coming", "there", "working"]).map(func(v: Dictionary) -> Dictionary: return {"id": v.id, "left_s": v.left_s, "need": v.need, "state": "coming" if v.state == "coming" else "there", "work": v.work})
 		o.who = i.tasks.filter(func(t: Dictionary) -> bool: return t.need >= 0 and t.state in ["waits", "going", "working"]).map(func(t: Dictionary) -> String: return t.who); s.open.append(o)
@@ -95,14 +97,16 @@ static func _people(b: BossBrain, s: Dictionary, gone: float) -> void:
 		x.from = x.place; x.desk = ""; x.task = {}; x.queue = []
 	if gone > 0.0: return
 	for d: String in ["DEL", "GND", "TWR", "APP"]: b.staff.seat[d] = ""
+	var waits := []; for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary and o.get("kind") == "desk_ill" and o.get("ref") is Dictionary: waits.append(str(o.ref.get("person", "")))      # ill, and still at the desk: nobody has relieved him
 	for d: String in ["DEL", "GND", "TWR", "APP"]:
-		var id: String = str(seat.get(d, "")); if id == "boss" or not b.staff.p.has(id) or b.staff.p[id].ill: var r := b.staff.reserves(d).filter(func(c: Dictionary) -> bool: return c.desk == "" and not c.ill); id = r[0].id if not r.is_empty() else ""
+		var id: String = str(seat.get(d, "")); if id == "boss" or not b.staff.p.has(id) or b.staff.p[id].ill and not waits.has(id): var r := b.staff.reserves(d).filter(func(c: Dictionary) -> bool: return c.desk == "" and not b.staff.p[c.id].ill); id = r[0].id if not r.is_empty() else ""
 		if id != "": b.staff._sit(id, d); b.w.desk_empty(d, false)
 		else: b.w.desk_empty(d, true)
 	for id: String in b.staff.p: if b.staff.p[id].desk == "" and str(b.staff.p[id].place).begins_with("desk:"): b.staff.p[id].place = "break"; b.staff.p[id].from = "break"; b.staff.p[id].state = "free"
 
 static func _open(b: BossBrain, o: Dictionary) -> void:
-	var k: String = str(o.get("kind", "")); if not b.incidents.can(k): return
+	var k: String = str(o.get("kind", "")); if not BossKinds.K.has(k) or b.incidents.running(k): return
+	# not incidents.can(): that asks whether it may happen now, in a building that is not loaded yet and has everything whole. It has happened
 	var ref: Dictionary = Keep.fit(REF, o.get("ref"))
 	if ref.stand != "" and not Airport.stands.has(ref.stand) or ref.desk != "" and not b.staff.seat.has(ref.desk): return
 	var i := b.incidents.start(k, ref, [], str(o.get("cause", ""))); if i.is_empty(): return
