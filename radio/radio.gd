@@ -217,7 +217,7 @@ func preview(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -> String:
 	if opts.get("answer", false): cmds = _short_answer(ac, cmds)
 	var r := Phraseology.controller(pos, ac, cmds.filter(func(c): return c.t != "LIGHT"), {"first": _greeted.get(ac.id, &"") != pos, "book": opts.get("book", false)})
 	if r.cmds.is_empty(): return "Light gun: " + str(cmds[0].get("signal", "")).replace("_", " ")
-	if voices != null and Game.is_player(pos) and r.spoken != _preview.text: _preview = {"text": r.spoken, "t": 0.0}
+	if voices != null and Game.is_player(pos) and r.spoken != _preview.text: _preview = {"text": r.spoken, "t": 0.0, "pos": pos, "ac": ac, "cmds": r.cmds}
 	return r.text
 
 func busy(pos: StringName) -> bool:
@@ -668,6 +668,15 @@ func _prepare(c: Channel, spoken: String, prof: Dictionary, prio: int) -> String
 	var l := RadioSpoken.line(_spoken_now(spoken), prof, _fast() > 1.0)
 	return voices.prepare(l.text, voices.resolve(l.who, _fast()), prio)
 
+## The sentence the player is putting together, and what the crew will most likely answer: both are spoken into a drawer already, so that they come
+## at once when he presses the button. The next version of the sentence replaces them; what is no longer right is thrown away.
+func _foresee(p: Dictionary) -> void:
+	if not _speech_on(p.pos): return
+	var ac: Aircraft = p.ac; var says := []
+	if Settings.get_v("audio/controller_voice"): says.append([p.text, _voice_for(p.pos, true, null, false)])
+	if is_instance_valid(ac) and ac.controller == p.pos and ac.emergency != "radio": says.append([_predict(p).spoken, _voice_for(p.pos, false, ac, true)])
+	voices.foresee(&"composer", says.map(func(x): var l := RadioSpoken.line(_spoken_now(x[0]), x[1], _fast() > 1.0); return [l.text, voices.resolve(l.who, _fast())]))
+
 func _present(c: Channel, m: Dictionary, ac: Aircraft) -> void:
 	if c.speaker == null or not is_audible(c.pos) or Game.state != Game.State.SHIFT: return
 	var slot: float = m.dur / maxf(Sim.time_scale, 0.1)
@@ -711,7 +720,7 @@ func _process(delta: float) -> void:
 	if _preview.text != "":
 		_preview.t += delta
 		if _preview.t > 0.3:
-			if voices.ready_to_speak and Settings.get_v("audio/controller_voice") and Sim.time_scale < 3.0: _prepare(channels[Game.active_position], _preview.text, _voice_for(Game.active_position, true, null, false), 2)
+			_foresee(_preview)
 			_preview = {"text": "", "t": 0.0}
 	if atis_playing:
 		var c := voices.clip(_atis_key)

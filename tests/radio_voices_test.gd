@@ -131,7 +131,7 @@ func _live() -> void:
 		for i in range(0, bytes.size() - 2, 200): pk = maxi(pk, absi(bytes.decode_s16(i)))
 		print("  bus %s: %.1f s, peak %.2f" % [b, s.get_length(), pk / 32768.0]); ok(pk > 6000, b + " is too quiet"); ok(pk < 32700, b + " clips")
 	# cached lines come back without a new process; 4x stays silent
-	var before := rv.rendered; var who := rv.resolve(RadioVoices.profile(2)); var key := rv.prepare(Radio.log.filter(func(m): return m.from == "PILOT" and m.ac_id == 1)[0].spoken, who); ok(not rv.clip(key).is_empty() and rv.rendered == before, "cache miss")
+	var before := rv.rendered; var who := rv.resolve(RadioVoices.profile(2)); var key := Radio._prepare(Radio.channels[&"TWR"], Radio.log.filter(func(m): return m.from == "PILOT" and m.ac_id == 1)[0].spoken, Radio._voice_for(&"TWR", false, a, true), 1); ok(not rv.clip(key).is_empty() and rv.rendered == before, "cache miss")
 	Sim.time_scale = 4.0; ok(not Radio._speech_on(&"TWR"), "speech at 4x"); Sim.time_scale = 2.0; ok(rv.resolve(RadioVoices.profile(2), Radio._fast()).wpm > who.wpm * 1.5, "not faster at 2x"); Sim.time_scale = 1.0
 	ok(not Radio._speech_on(&"APP"), "an unstaffed position is heard"); Radio.set_monitor(&"APP", true); ok(Radio._speech_on(&"APP"), "monitoring"); Radio.set_monitor(&"APP", false)
 	ok(Radio.play_atis(), "ATIS"); for i in 400:
