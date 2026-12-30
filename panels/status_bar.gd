@@ -12,7 +12,12 @@ func tick(_d: float) -> void:
 	if _hist.is_empty() or Sim.time - float(_hist[-1][0]) >= 60.0 or Sim.time < float(_hist[-1][0]):
 		if not _hist.is_empty() and Sim.time < float(_hist[-1][0]): _hist = []
 		_hist.append([Sim.time, Sim.wx.altimeter]); while _hist.size() > 31: _hist.pop_front()
-	queue_redraw()
+	again()
+
+func look() -> Variant:
+	var b: Building = Game.building; var wx := Sim.wx; var w = Sim.get("weather"); var rows := []
+	for q in StripLogic.bays(&"TWR"): if q.has("pair"): rows.append(runway(q.pair))
+	return [int(Sim.hour * 3600.0), Sim.day_no, wx.altimeter, trend(), clouds(), sight(), rows, warnings(position_id), health(position_id), Sim.atis.get("letter", ""), Sim.atis.get("stale", false), roundi(w.mean_dir if w != null else wx.wind_dir), roundi(w.mean_kt if w != null else wx.wind_kt), roundi(w.mean_gust if w != null else wx.gust_kt), b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == ""), b == null or b.cloud_meter]
 
 ## "falling", "rising" or "steady" over the last half hour, "" as long as nobody can know.
 func trend() -> String:
@@ -54,15 +59,21 @@ static func health(pos: StringName) -> Array:
 	out.append(["Network", UiKit.BAD if b.server_for("net") == "" else (UiKit.GO if b.running("net_a") and b.running("net_b") else UiKit.WAIT)])
 	return out
 
+## What matters now, worst first: [[text, urgent], ...]. A plane in trouble stands in front of everything, whoever talks to it.
+static func warnings(pos := &"") -> Array:
+	var out := []; var seen := {}
+	for a: Aircraft in PanelCommon.emergencies(pos):
+		seen[a.callsign] = true; var land := StripLogic.Flow.landing_eta(a) if a.is_arrival and not a.on_ground else INF
+		out.append(["%s %s, with %s%s" % [a.callsign, PanelCommon.trouble(a).to_lower(), "you" if a.controller == pos else PanelCommon.desk_name(a.controller), ", lands in " + UiKit.mmss(land) if land < 1800.0 else ""], true])
+	var l := Sim.alerts.values(); var rank := {"alert": 3, "warning": 2, "caution": 1}
+	l.sort_custom(func(a, b): var x: int = rank.get(str(a.get("level", "")), 0); var y: int = rank.get(str(b.get("level", "")), 0); return x > y if x != y else float(a.time) > float(b.time))
+	for a in l:
+		var t := str(a.text); if seen.keys().any(func(c): return t.contains(c)) and not str(a.get("level", "")) == "alert": continue # already said, and shorter
+		out.append([t, rank.get(str(a.get("level", "")), 0) >= 2])
+	if Sim.wx.thunder: out.append(["Thunderstorm in the area", false])
+	return out
 ## The one warning that matters: [text, urgent] or [].
-static func warning() -> Array:
-	var best := {}; var score := -1
-	for a in Sim.alerts.values():
-		var s: int = {"alert": 3, "warning": 2, "caution": 1}.get(str(a.get("level", "")), 0)
-		if s > score or s == score and float(a.time) > float(best.time): score = s; best = a
-	if not best.is_empty(): return [str(best.text), score >= 2]
-	if Sim.wx.thunder: return ["Thunderstorm in the area", false]
-	return []
+static func warning(pos := &"") -> Array: var l := warnings(pos); return l[0] if not l.is_empty() else []
 
 func _cell(cap: String, val: String, col := UiKit.ON, more := "", vs := UiKit.S_STAT) -> void:
 	_x += UiKit.status(self, Vector2(_x, 24), cap, val, col, K, true, more, vs) + 52.0
@@ -70,8 +81,8 @@ func _cell(cap: String, val: String, col := UiKit.ON, more := "", vs := UiKit.S_
 func paint() -> void:
 	var wx := Sim.wx; var w = Sim.get("weather"); var dir: float = w.mean_dir if w != null else wx.wind_dir; var kt: float = w.mean_kt if w != null else wx.wind_kt; var gust: float = w.mean_gust if w != null else wx.gust_kt
 	_x = 26.0
-	UiKit.text(self, Vector2(_x, 50), "Local time", UiKit.S_FACT, UiKit.DIM); var t := UiKit.clock(); UiKit.text(self, Vector2(_x, 102), t, UiKit.S_CLOCK, UiKit.ON, true); var tw := UiKit.width(t, UiKit.S_CLOCK, true)
-	UiKit.text(self, Vector2(_x + tw + 2, 102), ":%02d" % int(fposmod(Sim.hour * 3600.0, 60.0)), 30, UiKit.DIM); _x += tw + 78.0; UiKit.vline(self, _x, 10, 130); _x += 26.0
+	UiKit.text(self, Vector2(_x, 50), Almanac.date_words(Sim.day_no), UiKit.S_FACT, UiKit.DIM); var dw := UiKit.width(Almanac.date_words(Sim.day_no), UiKit.S_FACT); var t := UiKit.clock(); UiKit.text(self, Vector2(_x, 102), t, UiKit.S_CLOCK, UiKit.ON, true); var tw := UiKit.width(t, UiKit.S_CLOCK, true)
+	UiKit.text(self, Vector2(_x + tw + 2, 102), ":%02d" % int(fposmod(Sim.hour * 3600.0, 60.0)), 30, UiKit.DIM); _x += maxf(tw + 78.0, dw + 24.0); UiKit.vline(self, _x, 10, 130); _x += 26.0
 	UiKit.wind(self, Vector2(_x + 50, 70), 46.0, dir, kt, 1.0, 90.0); _x += 122.0
 	var b: Building = Game.building
 	if b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == ""): _cell("Weather masts", "No data", UiKit.WAIT); _runways(); return
@@ -87,14 +98,22 @@ func _runways() -> void:
 	for b in bays: if b.has("pair"): var r := runway(b.pair); _cell(r[0], r[1], r[2], _short(r[3], 236.0))
 	var stale: bool = Sim.atis.get("stale", false); _cell("Information", str(Sim.atis.get("letter", "A")), UiKit.WAIT if stale else UiKit.ON, "out of date" if stale else (PanelCommon.clock_at(float(Sim.atis.time)) if Sim.atis.has("time") else ""))
 	# the warning, and under it what works
-	var room := size.x - _x - 20.0; var warn := warning()
-	if not warn.is_empty(): UiKit.label(self, Rect2(_x, 22, room, 40), _short(warn[0], room, 26, true), 26, UiKit.BAD if warn[1] else UiKit.WAIT, UiKit.LEFT, true)
-	else: UiKit.label(self, Rect2(_x, 22, room, 40), "No warnings", 22, UiKit.FAINT)
-	var x := _x
+	var l := warnings(position_id); var room := size.x - _x - 24.0; var sos: bool = not l.is_empty() and l[0][1]
+	if sos: draw_rect(Rect2(_x - 25.0, 0, size.x - _x + 25.0, size.y), UiKit.BAD_BG); draw_rect(Rect2(_x - 25.0, 0, 6, size.y), UiKit.BAD)
+	if l.is_empty(): UiKit.label(self, Rect2(_x, 22, room, 40), "No warnings", UiKit.S_FACT, UiKit.FAINT)
+	else:
+		var x := _x; var n := 0
+		for w in l: # as many as there is room for, whole ones only
+			var col := UiKit.BAD if w[1] else UiKit.WAIT; var ww := UiKit.width(w[0], 26, true)
+			if n == 0: var t := _short(w[0], room - (0.0 if l.size() == 1 else 110.0), 26, true); UiKit.label(self, Rect2(x, 22, room, 40), t, 26, col, UiKit.LEFT, true); x += UiKit.width(t, 26, true) + 34.0
+			elif x + ww < size.x - 24.0 - (110.0 if n < l.size() - 1 else 0.0): draw_rect(Rect2(x - 18.0, 30, 2, 24), UiKit.LINE2); UiKit.label(self, Rect2(x, 22, ww + 4.0, 40), w[0], 26, col, UiKit.LEFT, true); x += ww + 34.0
+			else: UiKit.label(self, Rect2(x, 22, 110, 40), "+ %d more" % (l.size() - n), UiKit.S_FACT, UiKit.DIM); break
+			n += 1
+	var hx := _x
 	for h in health(position_id):
 		var hw := UiKit.width(h[0], 20) + 20.0
-		if x + hw > size.x - 10.0: break
-		draw_rect(Rect2(x, 90, 11, 11), h[1]); UiKit.text(self, Vector2(x + 20, 103), h[0], 20, UiKit.DIM if h[1] == UiKit.GO else h[1]); x += hw + 22.0
+		if hx + hw > size.x - 10.0: break
+		draw_rect(Rect2(hx, 90, 11, 11), h[1]); UiKit.text(self, Vector2(hx + 20, 103), h[0], 20, UiKit.DIM if h[1] == UiKit.GO else h[1]); hx += hw + 22.0
 
 ## Whole words that fit.
 static func _short(s: String, w: float, fs := 24, bold := false) -> String:

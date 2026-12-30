@@ -83,6 +83,13 @@ static func emergencies(pos := &"") -> Array:
 	var out := Sim.aircraft.filter(func(a): return a.emergency != "" and a.phase != Aircraft.Phase.ARRIVED)
 	out.sort_custom(func(a, b): return a.id < b.id if (a.controller == pos) == (b.controller == pos) else a.controller == pos); return out
 
+## "SKL2705 engine failure, with Tower": the red line on top of both radars. "" when nobody is in trouble; whole words that fit into `w`.
+static func sos_line(pos: StringName, w := INF, fs := 23) -> String:
+	var l := emergencies(pos); if l.is_empty(): return ""
+	var a: Aircraft = l[0]; var t := "%s %s" % [a.callsign, trouble(a).to_lower()]; var who := t + ", with " + ("you" if a.controller == pos else desk_name(a.controller)); var all := who + (", and %d more" % (l.size() - 1) if l.size() > 1 else "")
+	for q: String in [all, who, t]: if UiKit.width(q, fs, true) <= w: return q
+	return a.callsign + ": emergency"
+
 ## What a desk is busy with, in one short line for the others.
 static func desk_news(pos: StringName) -> String:
 	var l := handled(pos); var c := callers(pos).size(); var wait := ", %d waiting" % c if c > 0 else ""
