@@ -522,6 +522,11 @@ func trim() -> void:
 	_cut(Radio.log, 400); var old: float = Sim.time - 1800.0
 	for m in Sim.modules.values(): for k in ["history", "log_", "moments"]: if k in m and m.get(k) is Array: _cut(m.get(k), 200 if k != "history" else 40)
 	if Sim.separation != null: _cut(Sim.separation.losses, 60)
+	# tables by aircraft: a last goodbye on the radio or a late baggage cart puts aircraft back that have already left
+	var here := {}; for x in Sim.aircraft: here[x.id] = true
+	for t in [[Radio, ["_errors", "_waiting", "_again", "_asked", "_contacted", "_greeted", "_last_cmds", "_last_call", "_declared", "_count"]], [Sim.modules.get("vehicles"), ["_jobs"]], [Sim.scoring, ["_since", "_prev", "_gave", "_pending"]]]:
+		if t[0] != null: for k in t[1]: if k in t[0] and t[0].get(k) is Dictionary: _gone(t[0].get(k), here)
+	if Sim.scoring != null and "_blamed" in Sim.scoring: _forget(Sim.scoring._blamed, old)
 	var f := AirportSystems.it
 	if f != null: _cut(f.record, 1500); _cut(f.said, 120); _forget(f._told, old)
 	var s := _systems(); if s != null: _forget(s._told, old)
@@ -530,5 +535,7 @@ func trim() -> void:
 
 static func _cut(a: Array, most: int) -> void:
 	if a.size() > most: a.assign(a.slice(a.size() - most * 3 / 4))
+static func _gone(d: Dictionary, here: Dictionary) -> void:
+	for k in d.keys(): if k is int and not here.has(k): d.erase(k)
 static func _forget(d: Dictionary, before: float) -> void:
 	if d.size() > 60: for k in d.keys(): if (d[k] is float or d[k] is int) and d[k] < before: d.erase(k)

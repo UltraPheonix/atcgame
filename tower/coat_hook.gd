@@ -17,6 +17,7 @@ func _ready() -> void:
 		_add(_pipe(p, func(_v): return 0.0062, 10, 24), m.get_mat("brass", false)); var ball := SphereMesh.new(); ball.radius = 0.0105; ball.height = 0.021; ball.radial_segments = 14; ball.rings = 8; _add(ball, m.get_mat("brass", false), p[-1])
 	# the coat hangs by its loop from an upper hook, the scarf and the cap from two others
 	_coat = MeshInstance3D.new(); _coat.mesh = _coat_mesh(); _coat.material_override = m.get_mat("fabric_dark", false); _coat.position = _hook(0) + Vector3(0, -0.03, 0); _coat.rotation.y = -(0.3) + PI * 0.5; add_child(_coat)
+	for i in 4: var b := SphereMesh.new(); b.radius = 0.0105; b.height = 0.009; b.radial_segments = 16; b.rings = 6; _add(b, m.get_mat("metal_dark", false), _front(0.25 + i * 0.145), _coat, Vector3(PI * 0.5, 0, 0))
 	var s := _hook(2) - Vector3(0, 0.03, 0); var o := Vector3(cos(2.0 * TAU / 6.0 + 0.3), 0, sin(2.0 * TAU / 6.0 + 0.3)); var side := o.cross(Vector3.UP)
 	for w in [[-1.0, 0.62], [1.0, 0.50]]: _add(_pipe([s + Vector3(0, 0.006, 0) - side * w[0] * 0.004, s + side * w[0] * 0.030 + Vector3(0, -0.035, 0), s + side * w[0] * 0.040 + Vector3(0, -0.22, 0) + o * 0.01, s + side * w[0] * 0.036 + Vector3(0, -w[1], 0)], func(v): return lerpf(0.020, 0.034, smoothstep(0.0, 0.35, v)), 14, 26, 0.42), m.get_mat("wool", false))
 	var cap := Node3D.new(); add_child(cap); cap.position = _hook(4) + Vector3(0, -0.012, 0); cap.rotation = Vector3(0.5, -(4.0 * TAU / 6.0 + 0.3) + PI * 0.5, 0.0)
@@ -36,8 +37,8 @@ func _take(_p: Node) -> void:
 func _hang(gone: bool) -> void: _coat.visible = not gone
 
 # ------------------------------------------------------------------ shapes
-func _add(m: Mesh, mat: Material, at := Vector3.ZERO, parent: Node3D = null) -> void:
-	var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mat; i.position = at; (parent if parent != null else self).add_child(i)
+func _add(m: Mesh, mat: Material, at := Vector3.ZERO, parent: Node3D = null, turn := Vector3.ZERO) -> void:
+	var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mat; i.position = at; i.rotation = turn; (parent if parent != null else self).add_child(i)
 
 ## A surface from a grid of points, with soft normals, UVs in metres and tangents along the rows. closed: the last column lies on the first.
 static func _skin(rows: Array, closed: bool) -> ArrayMesh:
@@ -79,6 +80,9 @@ static func _pipe(p: Array, radius: Callable, n: int, steps: int, flat := 1.0) -
 		rows.append(range(n + 1).map(func(i: int): var a := -TAU * i / n; return at + side * cos(a) * r + up * sin(a) * r * flat))
 	return _skin(rows, true)
 
+## Where the buttons sit: the middle of the front, v from the collar to the hem.
+static func _front(v: float) -> Vector3: var d := lerpf(0.022, 0.070, smoothstep(0.0, 0.22, v)) + 0.028 * smoothstep(0.35, 1.0, v); return Vector3(0.012, -1.02 * v, d * 1.55 + 0.014)
+
 ## A wool coat on one hook: the shoulders fall steeply, the cloth makes long folds that open towards the hem. x = width, z = away from the pole.
 static func _coat_mesh() -> ArrayMesh:
 	var rows := []; var n := 72; var steps := 44; var all := ArrayMesh.new()
@@ -86,7 +90,7 @@ static func _coat_mesh() -> ArrayMesh:
 		var v := float(s) / steps; var y := -1.02 * v
 		var w := lerpf(0.030, 0.165, smoothstep(0.0, 0.26, v)) + 0.050 * smoothstep(0.3, 1.0, v); var d := lerpf(0.022, 0.070, smoothstep(0.0, 0.22, v)) + 0.028 * smoothstep(0.35, 1.0, v); var f := smoothstep(0.10, 0.9, v)
 		rows.append(range(n + 1).map(func(i: int):
-			var a := TAU * i / n; var fold := 1.0 + f * (0.105 * sin(a * 7.0 + 0.6 + v * 0.8) + 0.05 * sin(a * 11.0 + 2.0 - v)); var front := 0.018 * f * exp(-pow(wrapf(a - PI * 0.5, -PI, PI) * 5.0, 2.0))      # the edge where it is buttoned
+			var a := TAU * i / n; var fold := 1.0 + f * (0.19 * sin(a * 7.0 + 0.6 + v * 0.8) + 0.08 * sin(a * 12.0 + 2.0 - v)); var q := wrapf(a - PI * 0.5, -PI, PI); fold = lerpf(fold, 1.0, exp(-q * q * 9.0)); var front := 0.012 * smoothstep(0.03, 0.10, v) * smoothstep(0.02, -0.02, q - 0.10) * smoothstep(-0.9, -0.3, q)      # the edge where it is buttoned
 			return Vector3(cos(a) * w * fold, y - 0.012 * f * sin(a * 3.0), sin(a) * d * fold + front + d * 0.55)))
 	var parts := [_skin(rows, true)]
 	# sleeves hang beside it, collar on top
