@@ -95,19 +95,22 @@ static func text(ci: CanvasItem, p: Vector2, s: String, size := 20, col := TEXT,
 	ci.draw_string(font(bold, mono), p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 	if spy.is_valid(): spy.call(ci, p, width(s, size, bold, mono), size, s, s)
 
+static var _widths := {}     ## the same words stand on the screens for minutes: measure them once
 static func width(s: String, size := 20, bold := false, mono := false) -> float:
-	return font(bold, mono).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var key := "%d%d%d%s" % [size, int(bold), int(mono), s]; var w: float = _widths.get(key, -1.0); if w >= 0.0: return w
+	w = font(bold, mono).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x; if _widths.size() > 6000: _widths.clear()
+	_widths[key] = w; return w
 
 ## Text on one line inside a rect, vertically centred on the capitals. Shrinks (down to 70 %) and then trims so it never overflows.
 static func label(ci: CanvasItem, r: Rect2, s: String, size := 20, col := TEXT, align := LEFT, bold := false, mono := false) -> void:
 	if s == "": return
 	var f := font(bold, mono); var full := s
-	var w := f.get_string_size(s, LEFT, -1, size).x
+	var w := width(s, size, bold, mono)
 	var sz := size
 	while w > r.size.x and sz > int(size * 0.7):
-		sz -= 1; w = f.get_string_size(s, LEFT, -1, sz).x
+		sz -= 1; w = width(s, sz, bold, mono)
 	while w > r.size.x and s.length() > 2:
-		s = s.substr(0, s.length() - 2).strip_edges() + "."; w = f.get_string_size(s, LEFT, -1, sz).x
+		s = s.substr(0, s.length() - 2).strip_edges() + "."; w = width(s, sz, bold, mono)
 	var x := r.position.x
 	if align == CENTER: x += (r.size.x - w) * 0.5
 	elif align == RIGHT: x += r.size.x - w
@@ -244,9 +247,9 @@ static func pill(ci: CanvasItem, at: Vector2, t: String, k := 1.0, col := WAIT, 
 static func row(ci: CanvasItem, r: Rect2, cells: Array, o := {}, k := 1.0) -> void:
 	var a := 1.0 - float(o.get("dim", 0.0)); var on: bool = o.get("on", false)
 	if on or o.get("hot", false): ci.draw_rect(r, UP2 if on else UP)
-	var x := r.position.x + 6.0 * k; var cs := int(S_SMALL * k)
+	var x := r.position.x + 6.0 * k; var cs := int(S_SMALL * k); var fit := maxf(1.0, r.size.x / float(o.get("fit", r.size.x)))      # fit: the width these cells were measured for; a wider row shares out the rest
 	for i in cells.size():
-		var c: Dictionary = cells[i]; var w: float = r.end.x - x if i == cells.size() - 1 else float(c.get("w", 100.0)) * k; var q := Rect2(x + 12.0 * k, r.position.y, w - 20.0 * k, r.size.y); var y := r.position.y + r.size.y * 0.5 - 32.0 * k
+		var c: Dictionary = cells[i]; var w: float = r.end.x - x if i == cells.size() - 1 else float(c.get("w", 100.0)) * k * fit; var q := Rect2(x + 12.0 * k, r.position.y, w - 20.0 * k, r.size.y); var y := r.position.y + r.size.y * 0.5 - 32.0 * k
 		var wait: bool = c.get("wait", false); var bad: bool = c.get("bad", false); var cap := str(c.get("cap", "")); var val := str(c.get("val", "")); var vc: Color = WAIT if wait else BAD if bad else c.get("col", ON if c.get("head", false) else TEXT)
 		if wait or bad: ci.draw_rect(Rect2(x, r.position.y, w, r.size.y), WAIT_BG if wait else BAD_BG)
 		if c.get("head", false):
@@ -389,7 +392,7 @@ static func final_view(ci: CanvasItem, r: Rect2, title: String, miles := 10, k :
 		if i % 2 == 0: label(ci, Rect2(x - 20 * k, a.y + 8 * k, 40 * k, 26 * k), str(i), int(18 * k), DIM, CENTER)
 	ci.draw_line(a, final_at(r, float(miles), miles * 318.4, miles, k), M_MARK.darkened(0.55), 1.5 * k, true)
 static func final_at(r: Rect2, nm: float, ft: float, miles := 10, k := 1.0) -> Vector2:
-	var y := r.end.y - 88 * k; return Vector2(r.position.x + 40 * k + (r.size.x - 64 * k) * nm / miles, y - (y - r.position.y - 62 * k) * ft / (miles * 318.4))
+	var y := r.end.y - 100 * k; return Vector2(r.position.x + 40 * k + (r.size.x - 64 * k) * nm / miles, y - (y - r.position.y - 62 * k) * ft / (miles * 318.4))
 
 static var _shapes := {}
 ## Outline of a type in metres, nose towards -y, origin at the main gear.

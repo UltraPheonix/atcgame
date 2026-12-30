@@ -365,8 +365,12 @@ func _neighbour(d: int) -> void:
 
 ## The part of the status bar that stands above this screen.
 func _up() -> void:
-	var id := focused_panel_id; var k: Variant = ABOVE.get(id, ABOVE.get(id.get_slice("_", 0))); var pos := String(_position_of(id)).to_lower()
-	if k != null and pos != "" and _tower.panels.has("bar_" + pos + k): focus_panel("bar_" + pos + k)
+	var to := above(focused_panel_id)
+	if to != "" and _tower.panels.has(to): focus_panel(to)
+
+static func above(id: String) -> String:
+	var k: Variant = ABOVE.get(id, ABOVE.get(id.get_slice("_", 0))); var pos := String(_position_of(id)).to_lower()
+	return "bar_" + pos + str(k) if k != null and pos != "" else ""
 
 static func _position_of(id: String) -> StringName:
 	return PanelRegistry.P[id].ctx.get("position", &"")

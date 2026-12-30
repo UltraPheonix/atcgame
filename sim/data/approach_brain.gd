@@ -96,6 +96,10 @@ func gap_s(lead: Aircraft, follow: Aircraft, rwy: String) -> float:
 	var v: float = maxf(G.FINAL_KT.get(follow.type, 140) - _headwind(rwy), 55.0)
 	return nm / v * 3600.0
 
+## Between a landing on one runway and the next one on the other: they only have to stay clear of each other on the way there.
+func gap_beside(follow: Aircraft, rwy: String) -> float:
+	return maxf(3.6 + Life.room() + Outage.spacing(), 3.6) / maxf(G.FINAL_KT.get(follow.type, 140) - _headwind(rwy), 55.0) * 3600.0
+
 func _sequence() -> void:
 	var live := {}
 	for a in _airborne:
@@ -120,11 +124,13 @@ func _sequence() -> void:
 		if a.ac.established and b.ac.established: margin = 0.0
 		if _key(b) + margin < _key(a):
 			var id = seq[i]; seq[i] = seq[i - 1]; seq[i - 1] = id
-	var prev := {}
+	var prev := {}; var last_on := {}
 	for id in seq:
 		var x: Dictionary = live[id]
 		x.sta = x.t
-		if not prev.is_empty(): x.sta = maxf(x.t, prev.sta + gap_s(prev.ac, x.ac, x.rwy)); x.lead = prev.ac
+		if not prev.is_empty(): x.sta = maxf(x.t, prev.sta + (gap_s(prev.ac, x.ac, x.rwy) if prev.rwy == x.rwy else gap_beside(x.ac, x.rwy))); x.lead = prev.ac
+		if last_on.has(x.rwy): x.sta = maxf(x.sta, last_on[x.rwy].sta + gap_s(last_on[x.rwy].ac, x.ac, x.rwy))
+		last_on[x.rwy] = x
 		x.delay = x.sta - x.t
 		prev = x
 	info = live

@@ -95,7 +95,7 @@ func tick(d: float) -> void:
 	for ac in Sim.aircraft:
 		var id := StripLogic.bay_of(ac, position_id) if show != "later" else ""
 		if id == "" and show != "mine": id = StripLogic.coming(ac, position_id)
-		if ac.emergency != "" and ac.controller != position_id and not ac.phase in [PH.CRASHED, PH.ARRIVED]: id = "sos"      # trouble on another desk is everybody's business
+		if PanelCommon.sos(ac) and ac.controller != position_id and not ac.phase in [PH.CRASHED, PH.ARRIVED]: id = "sos"      # trouble on another desk is everybody's business
 		if id == "" and StripLogic.next_here(ac, position_id): soon.append(ac); continue
 		if id == "" and show == "all" and ac.controller != position_id and not ac.phase in [PH.CRASHED, PH.ARRIVED, PH.PARKED]: id = "rest"      # everybody who moves
 		if id == "" or bay(id).is_empty(): continue
@@ -199,7 +199,7 @@ func _alerts() -> void:
 	var hit := {}
 	for al in Sim.alerts.values():
 		var acs := PanelCommon.alert_aircraft(al); var mine := acs.any(func(a): return strips.has(a.id))
-		if not mine or acs.any(func(a): return a.emergency != ""): continue # that one lies in red on the board already
+		if not mine or acs.any(func(a): return PanelCommon.sos(a)): continue # that one lies in red on the board already
 		if PanelCommon.is_urgent(al):
 			for a in acs: hit[a.id] = true
 		if banner.is_empty() or PanelCommon.is_urgent(al) and not PanelCommon.is_urgent(banner): banner = al

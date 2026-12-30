@@ -21,12 +21,12 @@ const MAX_CMDS := 5
 const Fake := preload("res://ui/composer_fake.gd")
 
 const KEYS := {"CLEARANCE": "C", "PUSHBACK": "P", "TAXI": "X", "TAXI_GATE": "X", "GIVE_WAY": "V", "HOLD_POSITION": "Z", "CONTINUE_TAXI": "U", "CROSS": "R", "LUAW": "L", "TAKEOFF": "K", "CANCEL_TAKEOFF": "X",
-	"CONTINUE": "U", "LAND": "L", "GO_AROUND": "G", "EXIT": "X", "HEADING": "V", "ALTITUDE": "L", "SPEED": "K", "DIRECT": "I", "APPROACH": "P", "CANCEL_APPROACH": "X", "CONTACT": "O", "RADAR_CONTACT": "R", "ROGER": "Y", "WIND": "I", "TRAFFIC": "J", "STANDBY": "M", "SAY_AGAIN": "N", "LIGHT": "P"}
+	"CONTINUE": "U", "LAND": "L", "GO_AROUND": "G", "EXIT": "X", "HEADING": "V", "ALTITUDE": "L", "SPEED": "K", "DIRECT": "I", "APPROACH": "P", "CANCEL_APPROACH": "X", "CONTACT": "O", "RADAR_CONTACT": "R", "ROGER": "Y", "WIND": "I", "TRAFFIC": "J", "STANDBY": "M", "SAY_AGAIN": "N", "LIGHT": "P", "ASK": "C", "TELL_GEAR": "Z"}
 const KEY_POOL := "CGIJKLMNOPRUVXYZ" # not WASD, E, Q, B, F (next caller), H (help), T (transmit)
 const CONFLICTS := [["HEADING", "DIRECT"], ["LUAW", "TAKEOFF", "HOLD_POSITION", "CANCEL_TAKEOFF"], ["LAND", "CONTINUE", "GO_AROUND"], ["HOLD_POSITION", "CONTINUE_TAXI", "TAXI", "TAXI_GATE"], ["HOLD_POSITION", "CROSS"], ["APPROACH", "CANCEL_APPROACH"], ["CLEARANCE", "CONTACT"]]
-const ORDER := ["ROGER", "RADAR_CONTACT", "TRAFFIC", "WIND", "CANCEL_APPROACH", "HEADING", "DIRECT", "ALTITUDE", "SPEED", "APPROACH", "CLEARANCE", "PUSHBACK", "GIVE_WAY", "TAXI", "TAXI_GATE", "CROSS", "LUAW", "LAND", "TAKEOFF", "EXIT", "CONTACT"]
+const ORDER := ["ROGER", "RADAR_CONTACT", "TELL_GEAR", "ASK", "TRAFFIC", "WIND", "CANCEL_APPROACH", "HEADING", "DIRECT", "ALTITUDE", "SPEED", "APPROACH", "CLEARANCE", "PUSHBACK", "GIVE_WAY", "TAXI", "TAXI_GATE", "CROSS", "LUAW", "LAND", "TAKEOFF", "EXIT", "CONTACT"]
 const SHORT := {"HEADING": "Heading", "ALTITUDE": "Altitude", "SPEED": "Speed", "DIRECT": "Direct", "APPROACH": "Approach", "TAXI": "Taxi", "TAXI_GATE": "Taxi in", "LAND": "Land", "TAKEOFF": "Takeoff", "LUAW": "Line up", "CONTACT": "Contact", "CLEARANCE": "Clearance", "PUSHBACK": "Pushback",
-	"CROSS": "Cross", "EXIT": "Exit", "GIVE_WAY": "Give way", "RADAR_CONTACT": "Radar contact", "TRAFFIC": "Traffic", "WIND": "Wind", "CONTINUE": "Continue", "LIGHT": "Light gun"}
+	"CROSS": "Cross", "EXIT": "Exit", "GIVE_WAY": "Give way", "RADAR_CONTACT": "Radar contact", "TRAFFIC": "Traffic", "WIND": "Wind", "CONTINUE": "Continue", "LIGHT": "Light gun", "ASK": "Ask", "TELL_GEAR": "Wheels"}
 
 ## The choice that shapes the rest of the sentence. It is asked first, and the scopes only see a command once it is made.
 const MAIN := {"HEADING": "hdg", "ALTITUDE": "ft", "SPEED": "kt", "EXIT": "name", "TRAFFIC": "id", "GIVE_WAY": "to", "DIRECT": "fix"}
@@ -153,7 +153,7 @@ func due(p: StringName) -> Array:
 		elif p == &"TWR" and a.is_arrival and a.phase in [P.VACATING, P.TAXI_IN] and Airport.pair_of(a.pos) == "" and a.pos.z > -300.0: text = "Hand to Ground"; rank = 45.0; tone = "due"
 		elif p == &"APP" and a.is_arrival and a.established: text = "Hand to Tower"; rank = 40.0; tone = "due"
 		elif p == &"APP" and not a.is_arrival and a.checked_in and a.alt() > 8500.0: text = "Hand to Center"; rank = 35.0; tone = "due"
-		if a.emergency != "": text = "Emergency" + (", " + text.left(1).to_lower() + text.substr(1) if text != "" else ""); rank += 900.0; tone = "emergency"
+		if PanelCommon.sos(a): text = "Emergency" + (", " + text.left(1).to_lower() + text.substr(1) if text != "" else ""); rank += 900.0; tone = "emergency"
 		if text != "": out.append({"ac": a, "text": text, "calling": calling, "since": since if calling else -1.0, "rank": rank, "tone": tone})
 	out.sort_custom(func(x, y): return x.rank > y.rank if x.rank != y.rank else x.ac.id < y.ac.id)
 	return out

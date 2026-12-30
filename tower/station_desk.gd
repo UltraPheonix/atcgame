@@ -32,7 +32,7 @@ func _ready() -> void:
 	var solid := StaticBody3D.new(); solid.collision_layer = 1; solid.collision_mask = 0; add_child(solid)
 	for q: Array in P.BOXES:
 		var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(q[0][0], q[0][1], q[0][2]); c.shape = b; c.transform = P.at(q[1]); solid.add_child(c)
-	light(); set_process(true)
+	_corners(); light(); set_process(true)
 
 func _exit_tree() -> void:
 	if get_tree() != null and get_tree().get_nodes_in_group("station_desk").is_empty(): mats = null; _parts.clear()
@@ -50,6 +50,39 @@ func _piece(group: String) -> void:
 		var m := MeshInstance3D.new(); m.mesh = q[1]; m.name = group + "_" + q[0]; m.material_override = _mat(q[0]); m.layers = 2; m.visibility_range_end = 900.0; add_child(m)
 		if q[0] in QUIET: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+## Between the faces: a clock with hands on the left, three lamps on the right that are seen out of the corner of an eye.
+const CASE := 0.0415
+var hands: Array[MeshInstance3D] = []    ## hour, minute, second
+var lamps := {}                          ## north, south, call -> HwLamp
+func _corners() -> void:
+	var c := Node3D.new(); c.name = "Clock"; c.transform = P.at(P.CORNERS.L); add_child(c); var white := Color(0.86, 0.87, 0.85); var p := HwKit.Print.new()
+	p.z = 0.0003; p.disc(Vector2.ZERO, CASE, Color(0.016, 0.018, 0.021)); p.z = 0.0005
+	for i in 60: var d := Vector2.from_angle(TAU * i / 60.0); var five := i % 5 == 0; p.line(d * (CASE - 0.0020), d * (CASE - (0.0060 if five else 0.0042)), 0.0011 if five else 0.0005, white if five else white.darkened(0.45))
+	for h in range(1, 13): p.text(str(h), Vector2.from_angle(PI * 0.5 - TAU * h / 12.0) * (CASE - 0.0112), 0.0056, white, 0.0, false)
+	c.add_child(HwKit.show_mesh(p.commit(), HwKit.printing(), false))
+	for q: Array in [[0.0195, 0.0024, white, 0.0010], [0.0310, 0.0016, white, 0.0014], [0.0335, 0.0007, Color(0.95, 0.42, 0.10), 0.0018]]:
+		var m := HwKit.Print.new(); m.z = q[3]; m.line(Vector2(0, -0.0060), Vector2(0, q[0]), q[1], q[2]); m.disc(Vector2.ZERO, 0.0026 if q[1] > 0.001 else 0.0016, q[2])
+		var n := HwKit.show_mesh(m.commit(), HwKit.printing(), false); n.sorting_offset = 0.01 * (hands.size() + 1); c.add_child(n); hands.append(n)
+	c.set_meta("size", Vector2.ONE * CASE * 2.0); HwKit.set_level(c, HwKit.level_at(self))
+	var r := Node3D.new(); r.name = "Lamps"; r.transform = P.at(P.CORNERS.R); add_child(r); var pairs := AirportField.PAIRS
+	for q: Array in [["north", [pairs[0].replace("/", " "), "IN USE"], "red", 0.0455], ["south", [pairs[1].replace("/", " "), "IN USE"], "red", 0.0], ["call", ["SOMEBODY", "CALLS YOU"], "amber", -0.0455]]:
+		var k: String = q[0]; var l := HwLamp.make("tile", {"lines": q[1], "w": 0.070, "h": 0.041, "color": q[2], "seed": 30 + lamps.size(), "tell": func() -> String: return _tell(k)}); l.name = k.capitalize(); l.position = Vector3(0, q[3], 0.0004)
+		r.add_child(l); lamps[k] = l; l.bind(func() -> Variant: return lamp(k))
+
+## Red: something is on this runway. Amber: you closed it, or somebody waits for an answer on your radio.
+func lamp(k: String) -> Variant:
+	if not alive(): return "off"
+	if k == "call": return "amber blink" if callers() > 0 else "off"
+	var pair: String = AirportField.PAIRS[0 if k == "north" else 1]; return "red" if AirportCommon.occupied(Game.field, pair) else ("amber" if PanelCommon.blocked.has(pair) else "off")
+func callers() -> int: return Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.controller == StringName(id) and a.request != &"").size()
+func _tell(k: String) -> String:
+	if k == "call": var n := callers(); return "Nobody waits for your answer" if n == 0 else ("One plane waits for your answer" if n == 1 else "%d planes wait for your answer" % n)
+	var pair: String = AirportField.PAIRS[0 if k == "north" else 1]; return "Runway %s: %s" % [pair.replace("/", " "), {"red": "something is on it", "amber": "closed"}.get(str(lamp(k)), "clear")]
+
+func _hands() -> void:
+	var s := floorf(fposmod(Sim.hour, 24.0) * 3600.0)
+	for q: Array in [[0, 43200.0], [1, 3600.0], [2, 60.0]]: hands[q[0]].rotation.z = -TAU * fposmod(s, q[1]) / q[1]
+
 func alive() -> bool: return Game.building == null or Game.building.live("desk_" + id.to_lower())
 
 ## The light of the room on the wood and metal, and the two lines of light in the desk itself.
@@ -66,6 +99,6 @@ func light() -> void:
 	_mat("opal").set_shader_parameter("glow", WARM * 2.6 * on * on)
 
 func _process(_d: float) -> void:
-	var now := Time.get_ticks_msec() * 0.001
+	var now := Time.get_ticks_msec() * 0.001; if not hands.is_empty(): _hands()
 	if absf(now - _seen) < 0.2: return                    # one of the four does it for all
 	_seen = now; light()

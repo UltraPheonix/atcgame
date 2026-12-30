@@ -45,9 +45,9 @@ func _strips(st: String, base: Transform3D) -> void:
 		for x in [-0.5, -0.25, 0.0, 0.25, 0.5]: for y in [-0.5, 0.0, 0.5]:
 			var q: Vector3 = (l[i][1] as Transform3D).affine_inverse() * (l[j][1] * Vector3(l[j][2].x * x, l[j][2].y * y, 0.0)); ok(not (absf(q.x) < l[i][2].x * 0.5 and absf(q.y) < l[i][2].y * 0.5 and absf(q.z) < 0.03), "%s: the strips of %s and %s touch" % [st, l[i][0], l[j][0]])
 
-const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0}      ## seconds into the shift
+const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0, "standby": 900.0, "asked": 900.0}      ## seconds into the shift
 const EVERY := ["DEL", "GND", "TWR", "APP"]
-func _run(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)
+func _run(s: float) -> void: var d := 0.25 if s > 100.0 else 0.1; for i in int(s / d): Sim.step(d); Radio._process(d)
 func _staff(who: String) -> void:
 	var d := {}; for p in EVERY: d[StringName(p)] = who
 	Game.staffing = d; Bus.staffing_changed.emit()
@@ -56,6 +56,7 @@ func _begin(weather: String, hour: float) -> void:
 
 ## Lets the shift run up to the state that is asked for. The last minute the player has all desks: callers wait.
 func _to(state: String, st: String) -> void:
+	if state in ["asked", "emergency"] and Sim.events != null and Sim.events.current.has("step"): _trouble(state); return      # the same crew, a little later
 	if state in ["storm", "fault"] or Sim.time > STATES[state]: _begin("storm" if state == "storm" else ("rain" if state == "fault" else "fair"), 16.0 if state in ["storm", "fault"] else 17.0)
 	_staff("AI"); _run(maxf(0.0, STATES[state] - 60.0 - Sim.time)); _staff("PLAYER"); Game.set_active_position(StringName(st)); Game.select(null); _run(60.0)
 	match state:
@@ -63,11 +64,24 @@ func _to(state: String, st: String) -> void:
 			var pick: Aircraft = null
 			for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == StringName(st) and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
 			Game.select(pick)
-		"emergency":
-			for k in ["gear", "engine", "medical", "fuel"]: if Sim.events.trigger(k): break
-			_run(40.0)
+		"standby", "asked", "emergency": # a crew that only said "stand by" / one that has declared and was asked two things, chosen / one that has declared, nobody chosen. --kind=engine
+			var kinds: Array = ["gear", "engine", "medical", "fuel"]; for q in OS.get_cmdline_user_args(): if q.begins_with("--kind="): kinds = [q.trim_prefix("--kind=")]
+			for k in kinds: if Sim.events.trigger(k, {"fire": true}): break
+			_run(8.0); _trouble(state)
 		"storm": PanelCommon.set_closed("09R/27L", true, "lightning damage"); _run(20.0)
 		"fault": Game.building.break_part("radio_main"); Game.building.fail_mains(); for i in 40: Game.building.step(0.1)
+
+func _trouble(state: String) -> void:
+	var a: Aircraft = Sim.events.current.ac
+	if state != "standby" and float(Sim.events.current.get("declared", -1.0)) < 0.0: trouble_called(a, _run)
+	Game.select(a if state != "emergency" else null); print("trouble: ", a.callsign, " ", Sim.events.current.kind, " with ", a.controller, ", said: ", Sim.events.current.get("said", {}))
+
+## Runs on until the crew has called for help and has answered two questions.
+static func trouble_called(a: Aircraft, run: Callable) -> void:
+	var n := 0
+	while float(Sim.events.current.get("declared", -1.0)) < 0.0 and n < 40: n += 1; run.call(5.0)
+	run.call(12.0)
+	for w in ["nature", "souls"]: Radio.transmit(a.controller, a, [{"t": "ASK", "what": w}]); run.call(16.0)
 
 func _pictures(a: Dictionary) -> void:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var st: String = a.get("desk", "TWR"); var root := Node3D.new(); tree.root.add_child(root); RenderingServer.render_loop_enabled = false
@@ -81,7 +95,7 @@ func _pictures(a: Dictionary) -> void:
 		_to(state, st)
 		for i in 40: await tree.process_frame
 		RenderingServer.render_loop_enabled = true
-		for i in 30: await tree.process_frame
+		for i in 8: await tree.process_frame
 		if a.has("flat"): for p in root.get_children(): if p is PanelScreen: p.viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		var q := 0
 		for v: String in a.get("shots", "seat,room").split(",", false): q += 1; await _shoot(tree, cam, d, "%s/%s_%s_%s.png" % [a.out, st, state, v], v)
@@ -95,5 +109,5 @@ func _pictures(a: Dictionary) -> void:
 func _shoot(tree: SceneTree, cam: Camera3D, d: Node3D, to: String, v: String) -> void:
 	var q: Array = {"seat": [Vector3(0, P.EYE, 0.05), Vector3(0, 0.93, -0.95), 72.0], "room": [Vector3(1.55, 1.75, 1.35), Vector3(0, 0.80, -0.70), 52.0], "back": [Vector3(-1.4, 1.7, -2.6), Vector3(0, 0.75, -0.70), 50.0], "left": [Vector3(0.1, 1.40, 0.0), Vector3(-0.75, 0.85, -0.55), 60.0]}[v]
 	cam.global_transform = d.transform * Transform3D(Basis.IDENTITY, q[0]).looking_at(q[1]); cam.fov = q[2]
-	for i in 6: await tree.process_frame
+	for i in 2: await tree.process_frame
 	await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png(to); print("SHOT ", v)

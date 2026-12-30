@@ -22,6 +22,7 @@ var tags := KitLabels.new()
 var _says_t := 0.0
 var _hot := 0
 var _coast := []                     ## the shore in pixels, made once
+var _shore := PackedVector2Array()   ## the part of it inside the rings, two points for every line
 
 func build() -> void:
 	rate = 0.25; mouse_exited.connect(func(): _hot = 0; tick(0.0)); Bus.selection_changed.connect(func(_a): tick(0.0))
@@ -67,7 +68,7 @@ func _part(a: Aircraft) -> String: return "gate" if a.phase in GATE else "moving
 func tick(d: float) -> void:
 	_says_t -= d; if _says_t <= 0.0: says = ""
 	list = leaving().filter(func(a): return (way == "" or fix_of(a) == way) and (show == "all" or _part(a) == show))
-	var key := {}; for a in list: key[a.id] = (-1e6 if a.emergency != "" else 0.0) + off_at(a)
+	var key := {}; for a in list: key[a.id] = (-1e6 if PanelCommon.sos(a) else 0.0) + off_at(a)
 	list.sort_custom(func(a, b): return key[a.id] < key[b.id]); again()
 
 func look() -> Variant:
@@ -105,13 +106,13 @@ func paint() -> void:
 	UiKit.headline(self, y, size.x, "Next to leave" if show != "air" else "On the way", ("to the " + WAYS[way]) if way != "" else "", str(list.size()) if list.size() > 1 else ("nobody" if list.is_empty() else "")); y += UiKit.BAY_H
 	var room := int((size.y - y + 2.0) / UiKit.STRIP_H); var h := (size.y - y) / room
 	for i in mini(room, list.size()):
-		var a: Aircraft = list[i]; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, cells(a), {"side": "dep" if a.emergency == "" else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id}); y += h
+		var a: Aircraft = list[i]; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, cells(a), {"fit": 760.0, "side": "dep" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id}); y += h
 	if list.is_empty(): UiKit.label(self, Rect2(18, y, size.x - 36, 82), "Nobody on this way. Turn the metal knobs to see more", UiKit.S_FACT, UiKit.DIM)
 
 static func cells(a: Aircraft) -> Array:
 	var out := [{"head": true, "w": 206, "val": a.callsign, "cap": "to " + PanelCommon.city(a.destination, a.dest_name)}, {"w": 128, "cap": "Route", "val": a.sid if a.sid != "" else (a.fix if a.fix != "" else "free")}]
 	var t := Flow.takeoff_eta(a); out.append({"w": 118, "cap": "Takes off" if t >= 0.0 else "Took off", "val": clock_at(Sim.time + t) if t >= 0.0 else (clock_at(float(a.tags.airborne_time)) if a.tags.has("airborne_time") else "in the air")})
-	if a.emergency != "": out.append({"cap": trouble(a), "val": "Needs help", "bad": true}); return out
+	if PanelCommon.sos(a): out.append({"cap": trouble(a), "val": "Needs help", "bad": true}); return out
 	match a.phase:
 		PH.PARKED:
 			if a.request == &"CLEARANCE": out.append({"cap": "Asks for its route", "val": UiKit.mmss(waited(a)), "wait": true})
@@ -137,10 +138,12 @@ func _map() -> void:
 			if r < 3.0: continue
 			var col := UiKit.WAIT if float(c.strength) >= 0.5 and c.kind != "wide" else UiKit.DEP
 			for i in 3: draw_circle(p, r * (1.0 - i * 0.28), Color(col, 0.09), true, -1.0, true)
-	for pts: PackedVector2Array in _coast:
-		for i in pts.size() - 1: if pts[i].distance_to(o) < RADIUS and pts[i + 1].distance_to(o) < RADIUS: draw_line(pts[i], pts[i + 1], UiKit.M_WATER, 1.5, true)
-	for i in [1, 2, 3]: draw_arc(o, i * 10.0 * RADIUS / REACH, 0, TAU, 96, UiKit.M_RING, 1.5, true); UiKit.label(self, Rect2(o.x + 5, o.y - i * 10.0 * RADIUS / REACH + 2, 30, 18), str(i * 10), 17, UiKit.M_RING_NO)
-	draw_arc(o, RADIUS + 6.0, 0, TAU, 128, UiKit.LINE2, 2.0, true); draw_line(o - Vector2(7, 0), o + Vector2(7, 0), UiKit.TEXT, 4.0)
+	if _shore.is_empty():
+		for pts: PackedVector2Array in _coast:
+			for i in pts.size() - 1: if pts[i].distance_to(o) < RADIUS and pts[i + 1].distance_to(o) < RADIUS: _shore.append(pts[i]); _shore.append(pts[i + 1])
+	if not _shore.is_empty(): draw_multiline(_shore, UiKit.M_WATER, 1.5, true)
+	for i in [1, 2, 3]: draw_arc(o, i * 10.0 * RADIUS / REACH, 0, TAU, 64, UiKit.M_RING, 1.5, true); UiKit.label(self, Rect2(o.x + 5, o.y - i * 10.0 * RADIUS / REACH + 2, 30, 18), str(i * 10), 17, UiKit.M_RING_NO)
+	draw_arc(o, RADIUS + 6.0, 0, TAU, 72, UiKit.LINE2, 2.0, true); draw_line(o - Vector2(7, 0), o + Vector2(7, 0), UiKit.TEXT, 4.0)
 	var sel := fix_of(Game.selected) if Game.selected != null and not Game.selected.is_arrival else ""
 	for k: String in WAYS:
 		var e := px(Airport.FIXES[k]); var d := (e - o).normalized(); var on := k == sel or k == way; var col := UiKit.ON if on else (Color(UiKit.DEP, 0.65) if way == "" else UiKit.LINE2)
@@ -148,12 +151,13 @@ func _map() -> void:
 		_way_words(k, box, col if on else UiKit.TEXT)
 	tags.begin(); var solid := []
 	for k in WAYS: solid.append([Rect2(px(Airport.FIXES[k]), Vector2.ZERO).grow(12.0), 8.0])
+	for i in [1, 2, 3]: solid.append([Rect2(o.x + 5, o.y - i * 10.0 * RADIUS / REACH + 2, 24, 18), 24.0])      # the miles on the rings
 	for a in leaving():
 		if a.on_ground: continue
 		var p := _at(a); if p.distance_to(o) > RADIUS + 4.0: continue
-		var on: bool = a == Game.selected; var c: Color = UiKit.BAD if a.emergency != "" else UiKit.DEP
+		var on: bool = a == Game.selected; var c: Color = UiKit.BAD if PanelCommon.sos(a) else UiKit.DEP
 		UiKit.plane(self, p, a.track, c, 22.0, a.type); if on: draw_arc(p, 16.0, 0, TAU, 32, UiKit.ON, 2.0, true)
-		tags.add(a.id, p, a.callsign, "" if a.emergency == "" else trouble(a), c, {"on": on, "r": 11.0})
+		tags.add(a.id, p, a.callsign, "" if not PanelCommon.sos(a) else trouble(a), c, {"on": on, "r": 11.0})
 	tags.solve(ring, 9.0, solid, [18.0, 34.0, 54.0]); tags.draw(self)
 
 ## What is written beside the end of a way out: its name, who waits, who flies it, and a storm.

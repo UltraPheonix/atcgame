@@ -1,17 +1,17 @@
 # On the radio
 === order | Giving an order
-Everything you tell a pilot goes through the *Command screen* at your desk.
-1. The most urgent caller is on top. Touch *Answer*.
-2. Choose what to say, for example *Cleared to land*.
-3. Fill in the blanks. Touch a blank and choose. The game can fill in what a computer would know.
-4. Want to say more in the same call? Touch *Add more*.
-5. Touch *Transmit*, or press Space.
-6. Listen. The answer stands at the bottom. Wrong? Touch *Correct* at once.
+Everything you tell a pilot goes through the *Talk* screen, the last one at the right of your desk.
+1. Under *Needs you* stands who waits, the most urgent one on top. Touch the plane. You can also touch it on a radar, in a list or out of the window.
+2. Choose the order, for example *Cleared to land*. Rare ones are under *More orders*. The metal keys below the screen are a short cut.
+3. Fill in the blanks. The orange ones are still open. Touch one, then touch the answer, or turn the knob *Fill in* and push it.
+4. Read the whole sentence on the glass. Do you want to say more in the same call? Touch *Add*.
+5. Press the long key *Transmit*, or Space.
+6. Listen. The answer stands in the list on top. Did the pilot repeat it wrong? Touch *No, correct it* at once.
 > Example: the pilot says 27R and you said 27L. That sounds like a small thing. It is the wrong runway.
 ## How much help?
-= *Easy* | The blanks are filled in for you. You check and send.
-= *Normal* | You make the decisions. Half as many points again.
-= *Expert* | You fill in everything, without tips. Double points.
+= *Easy* | A lamp shows what fits, and the blanks are filled in for you. You check and send.
+= *Normal* | At first there is a lamp. When you have made a kind of call well a few times, it stays dark, and the decisions are yours. Half as many points again.
+= *Expert* | You decide and fill in everything, without tips. Double points.
 -> rules
 === rules | Good radio talk
 1. Say who you talk to first: Meridian 214.
@@ -76,7 +76,7 @@ Say the number, whom to follow, the approach, the runway and the wind. A short c
 === emergencies | A pilot needs help
 A plane in trouble goes first. Everybody else can wait.
 1. Answer at once and stay calm. Your voice helps.
-2. Ask what is wrong, how many people are on board and how much fuel is left.
+2. Touch *Ask the crew* on the *Talk* screen: what is wrong, how many people, how much fuel, what help. What they tell you stays on the glass.
 3. Offer the nearest runway and the wind. Keep that runway free.
 4. Press *Press to call* on the *Crash alarm* screen, or lift the cover and press the button if it looks bad.
 5. Send other planes around or into a waiting circle.

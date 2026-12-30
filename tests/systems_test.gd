@@ -65,7 +65,7 @@ func of(prefix: String, what: String) -> Dictionary:
 	return o
 
 ## The screens of the deck, the ramp desk and the operations centre that belong to the same fault
-const ALSO := {"walls": ["brief_wall", "vid_air", "vid_status", "vid_cctv", "vid_rwy", "vid_arr", "vid_wind", "table", "big_air", "wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv"], "asde": ["table", "wall_rwy", "ramp_map", "vid_rwy", "mon_airport"], "radar": ["flow", "big_air", "vid_air"], "weather": ["flow_wx", "wall_wind"]}
+const ALSO := {"walls": ["brief_wall", "vid_air", "vid_status", "vid_cctv", "vid_rwy", "vid_arr", "vid_wind", "table", "big_air", "wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv"], "asde": ["table", "wall_rwy", "ramp_map", "vid_rwy", "mon_airport", "boss_airport"], "radar": ["order_app", "flow", "big_air", "vid_air", "boss_sky"], "weather": ["flow_wx", "wall_wind"]}
 func also(want: Dictionary, group: String, what: String) -> Dictionary:
 	for id in ALSO[group]: if t.panels.has(id): want[id] = what
 	return want
@@ -164,7 +164,7 @@ func _cooling() -> void:
 	fresh(); s.trouble.trigger("cooling_fails"); go(485.0); check(points == 0, "points for nothing"); go(200.0); all_well("the technician fixed the cooling")
 
 func _breakers() -> void:
-	var gnd := {}; for id in ["strips_gnd", "asde_gnd", "command_gnd", "voice_gnd"]: gnd[id] = "dark"
+	var gnd := {}; for id in ["strips_gnd", "asde_gnd", "gates_gnd", "command_gnd", "voice_gnd", "bar_gnd", "bar_gnd_l", "bar_gnd_r"]: gnd[id] = "dark"
 	for c in [["desk_gnd", gnd, {}, {}], ["lights_s", {}, {"09R/27L": 0.0, "09L/27R": 1.0, "als": 1.0, "twy": 1.0}, {}], ["cab_lights", {}, {}, {"cab": 0.0, "radar": 1.0, "lamps": 1.0}], ["lamps", {}, {}, {"cab": 1.0, "lamps": 0.0}], ["lights_twy", {}, {"twy": 0.0, "09R/27L": 1.0}, {}], ["beacon", {}, {"beacon": 0.0, "09R/27L": 1.0}, {"roof": 0.0}], ["sensors", also(of("weather", "no_signal"), "weather", "no_signal"), {}, {}]]:
 		fresh(); check(s.trouble.trigger("breaker_trips", {"id": c[0]}), "did not trip"); go(3.0); odd_are(c[1], c[0] + " tripped"); runway(c[2], c[0] + " tripped"); rooms(c[3], c[0] + " tripped"); radios(true, c[0] + " tripped"); check(s.lights.emergency < 0.01, "emergency lights for one breaker"); check(toasts.size() >= 1 and Building.CIRCUITS[c[0]][0] in toasts[0][0], "message %s" % [toasts])
 		s.b.set_breaker(c[0], false); go(0.5); s.b.set_breaker(c[0], true); go(40.0); all_well(c[0] + " reset"); check(points > 0, "points for the breaker")

@@ -2,6 +2,7 @@ extends RefCounted
 ## Several pictures of the tower in one run (needs a display, skipped when headless). Used while building the tower:
 ##   xvfb-run godot ... res://tests/runner.tscn -- --suite=tower_shots --out=DIR --shots=name,name --hour=13 --wx=fair --mods=tower [--lite]
 ## --lite needs far less memory (tests/picture_lite.gd): good for looking at shapes, places and light levels, NOT for judging shadow edges, reflections or how sharp a texture is.
+## --preset=low|medium|high|ultra: other than the player's own, to save memory.
 ## A shot is one of SHOTS or "seat:TWR", "sit:TWR", "focus:radar_twr", or "x/y/z>x/y/z@fov".
 const SHOTS := {
 	"ramp": [Vector3(-4.2, 51.7, -0.9), Vector3(-7.2, 50.5, -1.1), 78], "east2": [Vector3(3.9, 51.7, -0.8), Vector3(7.0, 50.6, -0.9), 78], "ops": [Vector3(0.6, 47.3, 1.8), Vector3(0.0, 46.7, -7.0), 82], "ops_flow": [Vector3(-2.3, 47.1, -2.3), Vector3(-5.0, 46.5, -5.0), 72], "ops_sys": [Vector3(2.3, 47.1, -2.3), Vector3(5.2, 46.4, -4.6), 72], "board2": [Vector3(5.0, 47.0, 1.45), Vector3(6.9, 46.85, 1.45), 60], "shaft": [Vector3(-30, 18, 30), Vector3(0, 32, 0), 60],
@@ -24,6 +25,7 @@ func run() -> Array:
 	Sim.hour = float(a.get("hour", "13")); Sim.wx = WeatherState.from_preset(a.get("wx", "fair"))
 	# headless-like speed: nothing is drawn until a picture is wanted (the renderer here is a slow CPU one)
 	RenderingServer.render_loop_enabled = false
+	if a.has("preset"): Settings.data["gfx/preset"] = a.preset      # for this run only: lighter pictures while trying things out
 	main.args.erase("shot"); tree.root.add_child(main); for i in 3: await tree.process_frame
 	Game.start_shift({"seed": 7, "hour": float(a.get("hour", "13")), "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.7})
 	if a.has("mocked"): load("res://core/mock_traffic.gd").populate()

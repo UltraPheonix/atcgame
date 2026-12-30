@@ -3,7 +3,8 @@ extends PanelCommon
 ## pilot read back; below it the facts to compare before you speak, a compass with the ways out, the whole sentence, and what the white key does next.
 ## The values are set with the metal knobs under the screen. Plans can carry mistakes: the page lays the facts side by side and leaves it to the player to see it.
 
-const COL := [0.0, 236.0, 520.0, 800.0]                       ## caption, plan, you say, read back
+const COL := [0.0, 262.0, 612.0, 956.0]                       ## caption, plan, you say, read back
+const HALF := 760.0                                               ## where the lower half is parted: what to compare, the compass
 const HEARD := [["dest", "Flies to"], ["sid", "Way out"], ["alt", "First height"], ["cruise", "Later height"], ["freq", "Radio after take-off"], ["squawk", "Radar code"]]
 const FL_NOTE := ["even", "odd"]
 const HEAD_H := 90.0
@@ -246,7 +247,7 @@ func _gui_input(e: InputEvent) -> void: # without help the boxes are the player'
 	if e.button_index == MOUSE_BUTTON_WHEEL_UP: step(-1); return
 	if e.button_index == MOUSE_BUTTON_WHEEL_DOWN: step(1); return
 	if e.button_index != MOUSE_BUTTON_LEFT or ac == null or PanelCommon.guide("CLEARANCE") == 2: return
-	if Rect2(0, _check_y, 640, FACT_H * 4.0).has_point(e.position):
+	if Rect2(0, _check_y, HALF, FACT_H * 4.0).has_point(e.position):
 		var k: String = facts()[clampi(int((e.position.y - _check_y) / FACT_H), 0, 3)].key; var c: Dictionary = job().checks; c[k] = not c.get(k, false); Bus.ui_sound.emit("click"); tick(0.0)
 
 # ------------------------------------------------------------------ the page
@@ -257,11 +258,11 @@ func paint() -> void:
 		UiKit.label(self, Rect2(0, 420, size.x, 44), "All flights have their route", 30, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(0, 470, size.x, 34), "The next plan comes up here by itself", 22, UiKit.FAINT, UiKit.CENTER); return
 	var w := job(); var y := UiKit.TOP_H; var st: String = w.stage; var nm := _nm()
 	var word: Dictionary = {"cap": "Asks for its route", "val": UiKit.mmss(waited(ac)), "wait": true} if ac.request == &"CLEARANCE" else {"cap": "Now", "val": "Wants Ground" if ac.request == &"HANDOFF" else ("With " + desk_name(ac.controller) if not handles(ac) else ("Has its route" if ac.has_clearance else "Not called yet"))}
-	if ac.emergency != "": word = {"cap": trouble(ac), "val": "Needs help", "bad": true}
+	if PanelCommon.sos(ac): word = {"cap": trouble(ac), "val": "Needs help", "bad": true}
 	UiKit.row(self, Rect2(0, y, size.x, HEAD_H), [{"head": true, "w": 230, "val": ac.callsign, "cap": StripLogic.type_name(ac.type)}, {"w": 100, "cap": "Gate", "val": ac.stand}, {"w": 134, "cap": "Late since" if ac.sched_time < Sim.time else "Leaves at", "val": clock_at(ac.sched_time) if ac.sched_time > 0.0 else "any time"},
-		{"w": 270, "cap": "Flies to", "val": PanelCommon.city(ac.destination, ac.dest_name)}, {"w": 118, "cap": "Miles", "val": PanelCommon.thousands(nm) if nm > 0 else "local"}, {"w": 106, "cap": "Runway", "val": ac.assigned_runway if ac.assigned_runway != "" else str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "none"}, word], {"side": "dep"}); y += HEAD_H
+		{"w": 270, "cap": "Flies to", "val": PanelCommon.city(ac.destination, ac.dest_name)}, {"w": 118, "cap": "Miles", "val": PanelCommon.thousands(nm) if nm > 0 else "local"}, {"w": 106, "cap": "Runway", "val": ac.assigned_runway if ac.assigned_runway != "" else str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "none"}, word], {"fit": 1180.0, "side": "dep"}); y += HEAD_H
 	_table(y, w); y += UiKit.BAY_H + HEARD.size() * ROW_H
-	_checks(y, w); _rose(Rect2(640, y, size.x - 640, UiKit.BAY_H + FACT_H * 4.0)); y += UiKit.BAY_H + FACT_H * 4.0
+	_checks(y, w); _rose(Rect2(HALF, y, size.x - HALF, UiKit.BAY_H + FACT_H * 4.0)); y += UiKit.BAY_H + FACT_H * 4.0
 	_sentence(y, w, st)
 
 func _table(y: float, w: Dictionary) -> void:
@@ -289,14 +290,14 @@ func _table(y: float, w: Dictionary) -> void:
 
 func _checks(y: float, w: Dictionary) -> void:
 	var show := PanelCommon.guide("CLEARANCE") == 2; var l := facts(); var bad := l.filter(func(f): return not f.good).size()
-	UiKit.headline(self, y, 640, "Compare first", "", ("%d not right" % bad if bad > 0 else "all right") if show else "touch what you have checked", UiKit.WAIT if show and bad > 0 else UiKit.DIM); y += UiKit.BAY_H; _check_y = y
+	UiKit.headline(self, y, HALF, "Compare first", "", ("%d not right" % bad if bad > 0 else "all right") if show else "touch what you have checked", UiKit.WAIT if show and bad > 0 else UiKit.DIM); y += UiKit.BAY_H; _check_y = y
 	for f in l:
 		var c := Vector2(32, y + FACT_H * 0.5); var wrong: bool = show and not f.good; var ticked: bool = f.good if show else w.checks.get(f.key, false)
-		if wrong: draw_rect(Rect2(0, y, 640, FACT_H), UiKit.WAIT_BG); UiKit.label(self, Rect2(c.x - 12, y, 24, FACT_H), "!", 25, UiKit.WAIT, UiKit.CENTER, true)
+		if wrong: draw_rect(Rect2(0, y, HALF, FACT_H), UiKit.WAIT_BG); UiKit.label(self, Rect2(c.x - 12, y, 24, FACT_H), "!", 25, UiKit.WAIT, UiKit.CENTER, true)
 		else:
 			draw_rect(Rect2(c - Vector2(11, 11), Vector2(22, 22)), UiKit.LINE2, false, 2.0)
 			if ticked: UiKit.tick(self, c, 7.0, UiKit.GO, 3.0)
-		UiKit.label(self, Rect2(58, y, 574, FACT_H), f.text, UiKit.S_FACT, UiKit.WAIT if wrong else UiKit.TEXT); y += FACT_H; UiKit.hline(self, 0, 640, y)
+		UiKit.label(self, Rect2(58, y, HALF - 66.0, FACT_H), f.text, UiKit.S_FACT, UiKit.WAIT if wrong else UiKit.TEXT); y += FACT_H; UiKit.hline(self, 0, HALF, y)
 
 ## A compass with the four ways out: where the flight goes and which way leaves in that direction. East of the line fly the odd heights, west of it the even ones.
 func _rose(r: Rect2) -> void:
@@ -328,7 +329,7 @@ func _sentence(y: float, w: Dictionary, st: String) -> void:
 	for l in lines: if ty < foot - 6.0: UiKit.text(self, Vector2(18, ty), l, fs, col); ty += lh
 	# the last line: what the white key does, and a word about it
 	var act: bool = mine() and st in ["draft", "heard", "done", "handed"] and (st != "draft" or missing().is_empty()) and (st != "heard" or _progress(w) >= 1.0); draw_rect(Rect2(0, foot, size.x, 74), UiKit.UP); UiKit.hline(self, 0, size.x, foot)
-	UiKit.label(self, Rect2(18, foot, 122, 74), "White key", UiKit.S_KEY, UiKit.DIM); UiKit.label(self, Rect2(146, foot, 480, 74), next_step() if mine() else "A colleague does this", UiKit.S_VALUE, UiKit.ON if act else UiKit.FAINT, UiKit.LEFT, act)
+	UiKit.label(self, Rect2(18, foot, 122, 74), "White key", UiKit.S_KEY, UiKit.DIM); UiKit.label(self, Rect2(146, foot, HALF - 160.0, 74), next_step() if mine() else "A colleague does this", UiKit.S_VALUE, UiKit.ON if act else UiKit.FAINT, UiKit.LEFT, act)
 	var note: String = w.note
 	if note == "":
 		match st:
@@ -337,7 +338,7 @@ func _sentence(y: float, w: Dictionary, st: String) -> void:
 			"done": note = "Ground is on %s" % Airport.FREQ[&"GND"] if ac.has_clearance else "The pilot is writing it down"
 			"handed": note = "%s talks to Ground now" % ac.callsign
 	if note == "": note = _rest()
-	UiKit.label(self, Rect2(640, foot, size.x - 658, 74), note, UiKit.S_KEY, UiKit.WAIT if w.note != "" else UiKit.DIM, UiKit.RIGHT)
+	UiKit.label(self, Rect2(HALF, foot, size.x - HALF - 18.0, 74), note, UiKit.S_KEY, UiKit.WAIT if w.note != "" else UiKit.DIM, UiKit.RIGHT)
 
 ## Who else waits: "Then RDG3397, 2 more"
 func _rest() -> String:

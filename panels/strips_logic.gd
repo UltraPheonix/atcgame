@@ -190,7 +190,7 @@ static func marks(ac: Aircraft) -> Array:
 static func fields(ac: Aircraft, pos: StringName) -> Dictionary:
 	var app := pos == &"APP"
 	var f := {"call": ac.callsign, "type": ac.type, "wake": ac.wake(), "a": ac.stand if ac.stand != "" else "-", "b": ac.squawk if ac.squawk != "" else "VFR", "rwy": landing_runway(ac) if ac.is_arrival else ac.assigned_runway, "rwy2": "",
-		"via": "", "via2": "", "lvl": "", "lvl2": "", "way": 0, "status": _status(ac), "sub": "", "req": "", "wait": 0.0, "emergency": str(EMERG.get(ac.emergency, ac.emergency.capitalize())), "marks": marks(ac), "preview": is_preview(ac, pos)}
+		"via": "", "via2": "", "lvl": "", "lvl2": "", "way": 0, "status": _status(ac), "sub": "", "req": "", "wait": 0.0, "emergency": PanelCommon.trouble(ac) if PanelCommon.sos(ac) else "", "marks": marks(ac), "preview": is_preview(ac, pos)}
 	if f.rwy == "": f.rwy = "-"
 	var air := not ac.on_ground
 	if ac.is_arrival:
@@ -239,19 +239,27 @@ static func where(ac: Aircraft) -> String:
 ## The four cells of a row (UiKit.row): who, two facts for this desk, and what it does with the one number that matters now.
 static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> Array:
 	var out := [{"head": true, "w": 178, "val": f.call, "cap": type_name(ac.type)}]; var mid := []
-	var wk := ["Wake", UiKit.wake_name(ac.wake())]; var stand := ["Gate", ac.stand if ac.stand != "" else "none"]; var sq := ["Squawk", ac.squawk if ac.squawk != "" else "none"]; var route := ["Route", ac.sid if ac.sid != "" else (ac.fix if ac.fix != "" else "VFR")]
+	var wk := ["Size", UiKit.wake_name(ac.wake())]; var stand := ["Gate", ac.stand if ac.stand != "" else "none"]; var sq := ["Radar code", ac.squawk if ac.squawk != "" else "none"]; var route := ["Route", ac.sid if ac.sid != "" else (ac.fix if ac.fix != "" else "By eye")]
 	match pos:
 		&"DEL": mid = [stand, route]
 		&"GND": mid = [["From", ac.stand if ac.stand != "" else "none"], (["Runway", ac.assigned_runway] if ac.assigned_runway != "" else route)] if not ac.is_arrival else [["To gate", ac.stand if ac.stand != "" else "none"], wk]
 		&"APP": mid = [wk, ["Speed", "%d" % roundi(ac.ias)]] if not ac.on_ground else [wk, route]
 		_: mid = ([stand, ["From", landing_runway(ac)]] if ac.phase == P.VACATING else [stand, wk]) if ac.is_arrival else [route, sq]
+	if f.preview: mid[1] = ["With", PanelCommon.desk_name(ac.controller)]
+	var told := PanelCommon.crew_facts(ac) if f.emergency != "" else []; if not told.is_empty(): mid = [["On board", told[0]], ["Fuel", told[1]]]      # what counts now
 	out.append({"w": 116, "cap": mid[0][0], "val": mid[0][1]}); out.append({"w": 118, "cap": mid[1][0], "val": mid[1][1]})
 	var last := doing(ac, f, pos); var c := {"cap": last[0], "val": last[1]}
-	if f.preview and f.emergency == "": c = {"cap": f.status, "val": last[1]}
+	if f.preview and f.emergency == "": last = ahead(ac, f, pos); c = {"cap": last[0], "val": last[1]}
 	if f.req != "": c = {"cap": f.req if last[2] == "" else last[2], "val": UiKit.mmss(f.wait) if ac.request != &"LANDING" else last[1], "wait": true}
 	elif not wake.is_empty(): c = {"cap": "Wake of " + str(wake.behind), "val": UiKit.mmss(wake.left)}
 	if f.emergency != "": c = {"cap": f.emergency, "val": f.status if f.preview else (c.val if f.req == "" else UiKit.mmss(f.wait)), "bad": true}
 	out.append(c); return out
+
+## The last cell of a plane that is still with somebody else: when it will be here, or what it does now.
+static func ahead(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
+	if ac.is_arrival and not ac.on_ground and ac.phase != P.GO_AROUND: var t := Flow.landing_eta(ac); return ["Lands in", UiKit.mmss(t)] if t < 3600.0 else ["Coming in", "%d mi" % roundi(Units.dist_nm(ac.pos, Vector3.ZERO))]
+	if ac.phase == P.VACATING and ac.holding: return ["Waits to cross", cross_runway(ac)]
+	return doing(ac, f, pos)
 
 ## [caption, value, caption while it asks for something] of the last cell.
 static func doing(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:

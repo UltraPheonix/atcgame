@@ -77,11 +77,21 @@ func _find_plans() -> FlightPlans:
 # ------------------------------------------------------------------ helpers
 func arr_rwy() -> String:
 	var a: Array = sim.rwy_config.get("arr", [])
-	return a[0] if not a.is_empty() else ("27R" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09L")
+	return _emptier(a, true) if not a.is_empty() else ("27R" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09L")
 
 func dep_rwy() -> String:
 	var a: Array = sim.rwy_config.get("dep", [])
-	return a[0] if not a.is_empty() else ("27L" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09R")
+	return _emptier(a, false) if not a.is_empty() else ("27L" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09R")
+
+## Both runways in use for the same thing: the one that fewer aircraft are planned for.
+func _emptier(l: Array, landing: bool) -> String:
+	if l.size() == 1: return l[0]
+	var n := {}
+	for r in l: n[r] = 100 if sim.closed_runways.has(Airport.RWY[r].pair) else 0
+	for a in sim.aircraft: if a.is_arrival == landing and n.has(a.assigned_runway) and (not landing or not a.on_ground): n[a.assigned_runway] += 1
+	var best: String = l[0]
+	for r in l: if n[r] < n[best]: best = r
+	return best
 
 func headwind(rwy: String) -> float:
 	return sim.wx.components(Airport.RWY[rwy].hdg).x
@@ -371,6 +381,9 @@ func step(dt: float) -> void:
 	if paused: return
 	while _next_slot < sim.time + 1500.0:
 		_schedule_arrival(_next_slot); _next_slot += _interval(_next_slot)
+	if Outage.half():                        # Center lets half as many through: for them the clock runs at half speed
+		for p in pending: p.spawn += 0.5; p.slot += 0.5
+		_next_slot += 0.5
 	if flow_stop or _inbound() > 12 or _backlog() > MAX_BACKLOG: # Center keeps the next ones outside for now
 		for p in pending: p.spawn += 1.0; p.slot += 1.0
 		_next_slot += 1.0

@@ -27,6 +27,7 @@ const LAMPS := {"on": "green", "true": "green", "false": "", "wait": "amber", "b
 var panel: PanelScreen
 var width := 0.27
 var high := H
+## o: width (m), x (m to the right of the middle of the glass), high, tilt, gap: "strip" of a screen in core/panel_registry.gd
 var framed := true                   ## leaning into the screen shows the strip too (false: it lies elsewhere, as on the console of the boss)
 var items := {}                      ## id -> Hw
 var info := {}                       ## id -> its Dictionary
@@ -47,12 +48,12 @@ static func for_panel(p: PanelScreen, o := {}) -> ControlStrip:
 	if p.content == null or not p.content.has_method("controls"): return null
 	var l: Array = p.content.controls(); if l.is_empty(): return null
 	var s := ControlStrip.new(); s.panel = p; s.width = float(o.get("width", p.size_m.x + 0.014)); s.high = float(o.get("high", H)); s._make(l)
-	s.place(float(o.get("tilt", TILT)), float(o.get("gap", GAP)))
+	s.place(float(o.get("tilt", TILT)), float(o.get("gap", GAP)), float(o.get("x", 0.0)))
 	return s
 
 ## Under the glass, its upper edge just in front of the bezel.
-func place(tilt := TILT, gap := GAP) -> void:
-	transform = Transform3D(Basis(), Vector3(0, -panel.size_m.y * 0.5 - gap, 0.006)) * Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(tilt)), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -high * 0.5, 0))
+func place(tilt := TILT, gap := GAP, x := 0.0) -> void:
+	transform = Transform3D(Basis(), Vector3(x, -panel.size_m.y * 0.5 - gap, 0.006)) * Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(tilt)), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -high * 0.5, 0))
 
 func control(id: String) -> Hw: return items.get(id)
 

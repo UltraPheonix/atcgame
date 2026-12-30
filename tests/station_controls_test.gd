@@ -21,7 +21,8 @@ func _again(n: Node) -> void:
 	if n is CanvasItem: n.queue_redraw()
 	for c in n.get_children(): _again(c)
 ## A key has to come up again before it can be pressed again.
-func _rest() -> void: for i in 30: await tree.process_frame
+func _rest() -> void: await _wait(30)
+func _wait(n: int) -> void: for i in n: await tree.process_frame
 func _step(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)
 
 func run() -> Array:
@@ -37,7 +38,7 @@ func run() -> Array:
 		_step(1300.0 if pos == &"DEL" else 1700.0); Game.staffing = {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}; Bus.staffing_changed.emit(); Game.set_active_position(pos); _step(550.0 if pos == &"DEL" else 150.0)
 		for id: String in IDS[pos]:
 			var p := PanelScreen.new().setup(id); tree.root.add_child(p)
-			for i in 4: await tree.process_frame
+			for i in (130 if id.begins_with("radar") else 4): await tree.process_frame      # a radar needs a turn of its beam to find the planes
 			ok(p.strip != null, id + " has no strip")
 			if p.strip != null: for c: String in p.strip.items: await _try(pos, id, p, c)
 			p.queue_free(); await tree.process_frame
@@ -59,8 +60,9 @@ func _try(pos: StringName, id: String, p: PanelScreen, k: String) -> void:
 			h.poll(false); var v0: Variant = get.call(); var g0: int = await _glass(p); var way := 1
 			if not h.turn(1) or get.call() == v0: way = -1; h.turn(-1)
 			var v1: Variant = get.call(); ok(str(v1) != str(v0), "%s: turning it changes nothing (%s)" % [what, v0])
+			if id.begins_with("radar"): await _wait(110)      # off screen it only looks every second and a half
 			var g1: int = await _glass(p)
-			if not d.kind == "bright" and not k in ["rain", "routes", "mva", "ahead"] and not (k == "volume" and id.begins_with("command")): ok(g0 != g1, "%s: the glass looks the same after %s became %s (%d words)" % [what, v0, v1, said.size()]) # those draw no words: a picture is compared in station_look --turn
+			if not d.kind == "bright" and not k in ["rain", "routes", "mva", "ahead"] and not (k == "volume" and id.begins_with("command")): ok(g0 != g1, "%s: the glass looks the same after %s became %s (%d words%s)" % [what, v0, v1, said.size(), ", %d planes seen, range %s, %d names" % [c.tracks.size(), c.map.range_nm, c.blocks.size()] if "tracks" in c else ""]) # those draw no words: a picture is compared in station_look --turn
 			h.turn(-way); h.poll(false); ok(str(get.call()) == str(v0) or v0 == null, "%s: turned back it is %s and not %s" % [what, get.call(), v0])
 		"list": await _list(id, p, k, h)
 		_: await _press(pos, id, p, k, h)
@@ -138,13 +140,16 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 			g0 = await _glass(p); h.push(); ok(Turnaround.holds.has(a.id), what + ": it is not held"); ok(p.strip._lamp(p.strip.info[k]) == "amber", what + ": its lamp stays dark"); ok(await _glass(p) != g0, what + ": the glass does not say so")
 			await _rest(); h.push(); ok(not Turnaround.holds.has(a.id), what + ": it is not let go again"); Game.select(null)
 		"other":
-			var a: Aircraft = null
+			var tried := 0; var moved := false
 			for i in 30:
-				for g in c.order: if a == null: c.picked = g; c._hand = true; c.tick(0.0); a = c._coming()
-				if a != null: break
+				for g in c.order:
+					c.picked = g; c._hand = true; c.tick(0.0); var a: Aircraft = c._coming()
+					if a == null or a.phase == Aircraft.Phase.TAXI_IN or moved: continue
+					var was := a.stand; tried += 1; await _rest(); h.push(); moved = a.stand != was
+					if not moved: ok("No other gate" in c.says, "%s: %s still goes to %s, and nobody says why (%s)" % [what, a.callsign, was, c.says])
+				if moved: break
 				_step(20.0)
-			if a == null: fails.append(what + ": nobody comes to a gate"); return
-			var was := a.stand; h.push(); ok(a.stand != was, "%s: %s still goes to %s" % [what, a.callsign, was])
+			ok(moved, "%s: no arrival gets another gate, %d tried" % [what, tried])
 		"close":
 			for g in c.order: c.picked = g; c._hand = true; c.tick(0.0); if c._here() == null and c._coming() == null: break
 			g0 = await _glass(p); h.push(); ok(Ramp.closed(c.picked) != "", what + ": the gate stays open"); ok(p.strip._lamp(p.strip.info[k]) == "red", what + ": no red lamp"); ok(await _glass(p) != g0, what + ": the glass does not show the closed gate"); await _rest(); h.push(); ok(Ramp.closed(c.picked) == "", what + ": the gate does not open again")

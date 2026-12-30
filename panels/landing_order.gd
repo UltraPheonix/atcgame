@@ -88,15 +88,15 @@ func _state() -> Array:
 	var bad := list.filter(func(q): return q.gap >= 0.0 and q.gap < q.need).size(); return ["%d too close" % bad, UiKit.WAIT] if bad > 0 else ["gaps are good", UiKit.DIM]
 
 func _cells(q: Dictionary) -> Array:
-	var a: Aircraft = q.ac; var i := list.find(q) + 1; var out := [{"head": true, "w": 206, "val": "%d  %s" % [i, a.callsign], "cap": "%s, %s" % [StripLogic.type_name(a.type), UiKit.wake_name(a.wake()).to_lower()]}]
+	var a: Aircraft = q.ac; var i := list.find(q) + 1; var out := [{"head": true, "w": 206, "val": "%d  %s" % [i, a.callsign], "cap": StripLogic.type_name(a.type) + ("" if a.wake() == "M" else ", " + UiKit.wake_name(a.wake()).to_lower())}]
 	var shut: bool = PanelCommon.closed_reason(Airport.RWY[q.end].pair) != ""
 	out.append({"w": 100, "cap": "Runway", "val": q.end, "bad": shut}); out.append({"w": 116, "cap": "To fly", "val": "%.1f mi" % q.nm}); out.append({"w": 112, "cap": "Lands in", "val": UiKit.mmss(q.t) if q.t >= 5.0 else "now"})
-	if a.emergency != "": out.append({"cap": trouble(a), "val": "Goes first", "bad": true})
+	if PanelCommon.sos(a): out.append({"cap": trouble(a), "val": "Goes first", "bad": true})
 	elif a.phase == PH.GO_AROUND: out.append({"cap": "Going around", "val": "New try", "wait": a.controller == position_id})
 	elif shut: out.append({"cap": "Runway closed", "val": "Needs another", "wait": a.controller == position_id})
 	elif q.gap < 0.0: out.append({"cap": "First on " + str(q.end), "val": "May land" if a.cleared_land else ("With " + desk_name(a.controller) if a.controller != position_id else "Keep coming")})
 	else:
-		var short: float = q.need - q.gap; out.append({"cap": "Behind %s, needs %s" % [q.front.callsign, _mi(q.need)], "val": "%.1f mi" % q.gap, "bad": short > 0.6, "wait": short > 0.0 and short <= 0.6, "col": UiKit.GO})
+		var short: float = q.need - q.gap; out.append({"cap": "Gap, needs %s miles" % _mi(q.need) if i > 1 and list[i - 2].ac == q.front else "Gap to " + q.front.callsign, "val": "%.1f mi" % q.gap, "bad": short > 0.6, "wait": short > 0.0 and short <= 0.6, "col": UiKit.GO})
 	return out
 
 static func _mi(v: float) -> String: return "%d" % int(v) if absf(v - roundf(v)) < 0.05 else "%.1f" % v
@@ -118,7 +118,7 @@ func paint() -> void:
 	UiKit.headline(self, y, size.x, "Both runways" if show == "all" else "Runway " + StripLogic.active_end(show), "next lands in " + UiKit.mmss(list[0].t) if not list.is_empty() else "nobody on the way", st[0], st[1]); y += UiKit.BAY_H
 	var n := mini(_seen(), list.size())
 	for i in n:
-		var a: Aircraft = list[i].ac; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, _cells(list[i]), {"side": "arr" if a.emergency == "" else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id, "dim": 0.35 if a.controller != position_id and a.emergency == "" and a != Game.selected else 0.0}); y += h
+		var a: Aircraft = list[i].ac; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, _cells(list[i]), {"fit": 760.0, "side": "arr" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id, "dim": 0.35 if a.controller != position_id and not PanelCommon.sos(a) and a != Game.selected else 0.0}); y += h
 	# there is room left: who is planned after them
 	var foot := size.y - VIEW_H - UiKit.STRIP_H - UiKit.BAY_H; var left := int((foot - y - UiKit.BAY_H) / 52.0)
 	if left > 0 and not later.is_empty():
@@ -128,14 +128,14 @@ func paint() -> void:
 			UiKit.label(self, Rect2(224, y, 330, lh), "comes from the " + q.from, UiKit.S_FACT, UiKit.DIM); UiKit.label(self, Rect2(560, y, size.x - 578, lh), "in %d min" % maxi(1, ceili((q.t - Sim.time) / 60.0)), UiKit.S_FACT, UiKit.FAINT, UiKit.RIGHT); y += lh; UiKit.hline(self, 0, size.x, y)
 	var top := foot
 	UiKit.headline(self, top, size.x, "From the side", "the line is the way down"); _side(Rect2(0, top + UiKit.BAY_H, size.x, VIEW_H))
-	UiKit.row(self, Rect2(0, size.y - UiKit.STRIP_H, size.x, UiKit.STRIP_H), _wind_cells(), {"side": UiKit.LINE2})
+	UiKit.row(self, Rect2(0, size.y - UiKit.STRIP_H, size.x, UiKit.STRIP_H), _wind_cells(), {"fit": 760.0, "side": UiKit.LINE2})
 
 ## The last ten miles from the side, every plane at its height.
 func _side(r: Rect2) -> void:
 	var near := list.filter(func(q): return q.ac.approach_runway != "" and q.nm <= 10.5 and q.ac.phase in [PH.FINAL, PH.ARRIVAL])
 	UiKit.final_view(self, r, "Miles to the runway" if not near.is_empty() else "Nobody within 10 miles", 10); tags.begin()
 	for q in near:
-		var a: Aircraft = q.ac; var p := UiKit.final_at(r, clampf(q.nm, 0.0, 10.0), clampf(a.alt() - Units.FIELD_ELEV_FT, 0.0, 3400.0)); var c := UiKit.BAD if a.emergency != "" else UiKit.ARR
+		var a: Aircraft = q.ac; var p := UiKit.final_at(r, clampf(q.nm, 0.0, 10.0), clampf(a.alt() - Units.FIELD_ELEV_FT, 0.0, 3400.0)); var c := UiKit.BAD if PanelCommon.sos(a) else UiKit.ARR
 		UiKit.plane(self, p, -90.0, c if a.controller == position_id else UiKit.M_PARKED, 34.0, a.type); if a == Game.selected: draw_arc(p, 24.0, 0, TAU, 40, UiKit.ON, 2.0, true)
 		tags.add(a.id, p, a.callsign, "%s ft" % thousands(int(snappedf(a.alt(), 100.0))), c, {"on": a == Game.selected, "r": 14.0, "pref": 0})
 	tags.solve(r.grow_individual(-8, -36, -8, -44), 9.0, [], [22.0, 40.0, 62.0]); tags.draw(self)

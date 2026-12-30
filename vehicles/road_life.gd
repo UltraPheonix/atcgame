@@ -131,7 +131,8 @@ func _drive(c: Car, dt: float) -> void:
 		if not c.stops.is_empty():
 			var left: float = c.stops[0][0] - c.s; want = minf(want, sqrt(2.0 * 1.1 * maxf(left, 0.0)) + .25)
 			if left < .3: c.wait = c.stops[0][1]; c.stops.pop_front()
-		if c.wait > 0.0: c.wait -= dt; want = 0.0
+		if _in_way(here): c.wait = 0.0; want = maxf(want, 7.0)
+		elif c.wait > 0.0: c.wait -= dt; want = 0.0
 		elif c.ghost > 0.0: c.ghost -= dt
 		elif _blocked(c, here): want = 0.0; c.stuck += dt; if c.stuck > 45.0: c.stuck = 0.0; c.ghost = 5.0
 		else: c.stuck = maxf(c.stuck - dt * .5, 0.0)
@@ -152,13 +153,21 @@ func _put(c: Car, dt: float, jump: bool) -> void:
 	var n: float = boss.layer.night; var on := c.v > .3 or c.wait <= 0.0; c.vis.lamps((1.0 if n > .15 else 0.0) * float(on), n * .4 * float(on) + c.vis.braking * .8, boss._flash(c.kind, c.vis.get_index()) if on else 0.0, n * .3)
 	boss._glow(c.vis, on, c.kind, c.vis.get_index())
 
+## Already where a plane is about to roll, or to be pushed: then out of there, not stop.
+func _in_way(p: Vector3) -> bool:
+	for a in Sim.aircraft:
+		var pushed: bool = a.phase == Aircraft.Phase.PUSHBACK
+		if not a.on_ground or (a.gs < 1.0 and not pushed): continue
+		var r: Vector3 = p - a.pos; r.y = 0.0; var f := Units.dir(a.heading) * (-1.0 if pushed else 1.0); var before := r.dot(f)
+		if before > 0.0 and before < 90.0 and (r - f * before).length() < a.perf().span * 0.5 + 5.0: return true
+	return false
+
 func _blocked(c: Car, p: Vector3) -> bool:
 	var d := Units.dir(c.h); var look := 16.0 + c.v * 2.0
 	for a in Sim.aircraft: # planes on the move come first, a big one long before it is there
 		if not a.on_ground or a.gs < 1.0 and a.phase != Aircraft.Phase.PUSHBACK: continue
 		var r: Vector3 = a.pos - p; r.y = 0.0; var reach: float = a.perf().span * .5 + 9.0
 		if r.length() > 70.0 + reach: continue
-		if a.phase == Aircraft.Phase.PUSHBACK and absf(r.x) < reach - 3.0 and p.z < a.pos.z: return false      # it comes backwards at us: out of the way
 		var ahead := r.dot(d); if ahead > -2.0 and ahead < look + reach and (r - d * ahead).length() < reach: return true
 	for o in Sim.vehicles:
 		if o.speed > .1 and _near(o.pos, o.heading, p, d, c.h): return true
