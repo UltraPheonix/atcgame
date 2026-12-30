@@ -11,6 +11,7 @@ varying flat vec3 v_r;
 varying flat vec3 v_f;
 varying flat vec4 v_c;
 varying float v_h;
+varying vec3 v_s;        // woodland cards: metres along / card height, card length / card height, pointed (conifers) or round
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz; float w = length(MODEL_MATRIX[0].xyz); float h = length(MODEL_MATRIX[1].xyz);
@@ -20,15 +21,25 @@ void vertex() {
 	VERTEX = o + r * (q.x - 0.5 + bend) * w + vec3(0.0, 1.0 - q.y, 0.0) * h; NORMAL = f;
 	if (kind < 7.5) { float c = mod(kind, 4.0); UV = vec2(0.25 * (c + 0.004 + fl * 0.992), 0.25 * (floor(kind / 4.0) + 0.004 + q.y * 0.994)); }
 	else { float k = kind - 8.0; UV = vec2(0.5 * (mod(k, 2.0) + 0.002 + fl * 0.996), 0.5 + (341.0 / 2048.0) * (floor(k / 2.0) + 0.006 + q.y * 0.99)); }
+	v_s = kind < 7.5 ? vec3(0.0) : vec3(q.x * w / h, w / h, kind > 11.5 ? 2.0 : 1.0);
 	v_r = INSTANCE_CUSTOM.w > 0.5 ? -r : r; v_f = f; v_c = INSTANCE_CUSTOM; v_h = 1.0 - q.y; v_sun = cloud_shade(o.xz);
 }
 
 void fragment() {
-	vec4 c = texture(atlas, UV); vec3 n = texture(atlas_n, UV).xyz * 2.0 - 1.0;
-	vec2 dx = dFdx(UV) * 2048.0, dy = dFdy(UV) * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)) + 1e-6));
+	// a card only a few pixels high must not borrow from its neighbours in the atlas: that made far woods look like rows of bricks
+	vec2 gx = dFdx(UV), gy = dFdy(UV); float gl = max(length(gx), length(gy)) * 2048.0; float lim = min(1.0, 14.0 / max(gl, 1e-4)); gx *= lim; gy *= lim;
+	vec4 c = textureGrad(atlas, UV, gx, gy); vec3 n = textureGrad(atlas_n, UV, gx, gy).xyz * 2.0 - 1.0;
+	vec2 dx = gx * 2048.0, dy = gy * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)) + 1e-6));
 	ALPHA = clamp(c.a * (1.0 + mip * 0.30), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.42; ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);
+	float crown = 1.0;
+	if (v_s.z > 0.5) { // woodland seen from afar: every crown keeps its own height, rounding and tone when the leaves are too small to draw
+		float far = smoothstep(1.0, 2.6, mip); float w = v_s.x / (v_s.z > 1.5 ? 0.26 : 0.44) + v_c.z * 61.0; float id = floor(w); float r = fract(sin(id * 12.9898 + v_c.z * 78.2) * 43758.5453); float f = abs(fract(w) * 2.0 - 1.0);
+		float top = v_s.z > 1.5 ? (0.70 + 0.30 * r) * (1.0 - 0.42 * f) : (0.70 + 0.26 * r) * (0.66 + 0.34 * sqrt(max(1.0 - f * f, 0.0)));
+		float side = min(v_s.x, v_s.y - v_s.x); top = min(mix(1.0, top, far), 0.38 + 1.35 * sqrt(max(side, 0.0)));
+		ALPHA *= clamp((top - v_h) / max(fwidth(v_h), 1e-4) + 0.5, 0.0, 1.0); crown = mix(1.0, (0.74 + 0.52 * r) * (0.72 + 0.42 * smoothstep(-0.45, 0.0, v_h - top)), far);
+	}
 	vec3 nw = normalize(v_r * n.x + vec3(0.0, n.y, 0.0) + v_f * n.z);
-	vec3 col = c.rgb * (0.82 + 0.36 * v_c.y); col = mix(col, col * vec3(1.12, 1.0, 0.84), v_c.z * 0.6);
+	vec3 col = c.rgb * (0.82 + 0.36 * v_c.y) * crown; col = mix(col, col * vec3(1.12, 1.0, 0.84), v_c.z * 0.6);
 	col = mix(col, vec3(0.80, 0.84, 0.90), snow_cover * smoothstep(0.05, 0.75, n.y + 0.25) * 0.85); col *= 1.0 - 0.25 * g_wetness;
 	ALBEDO = col; NORMAL = normalize((VIEW_MATRIX * vec4(FRONT_FACING ? nw : nw, 0.0)).xyz); ROUGHNESS = 0.95; AO = 0.45 + 0.55 * smoothstep(0.0, 0.7, v_h); AO_LIGHT_AFFECT = 0.55;
 }

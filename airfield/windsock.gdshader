@@ -34,8 +34,8 @@ void vertex() {
 void fragment() {
 	float w = fwidth(along * 5.0) + 1e-4, s = along * 5.0;
 	float band = smoothstep(-w, w, abs(fract(s * 0.5) - 0.5) - 0.25); // orange, white, orange, white, orange
-	vec3 c = mix(vec3(0.80, 0.80, 0.77), vec3(0.93, 0.17, 0.02), band);
+	vec3 c = mix(vec3(0.62, 0.62, 0.59), vec3(0.62, 0.115, 0.018), band);
 	ALBEDO = c * (1.0 - 0.25 * g_wetness); ROUGHNESS = 0.85;
-	BACKLIGHT = c * 0.45;
-	EMISSION = c * g_night * 0.55;
+	BACKLIGHT = c * 0.16;
+	EMISSION = c * g_night * 0.10 * (1.0 - 0.7 * along);   // the lamp stands in the mouth
 }

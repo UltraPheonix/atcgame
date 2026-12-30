@@ -15,6 +15,7 @@ var sun: DirectionalLight3D
 var moon: DirectionalLight3D
 var haze_color := Color(0.6, 0.65, 0.7)
 var flash := 0.0
+var murk := Vector4.ZERO                 ## light in the air above the apron at night (g_murk)
 var hour := 9.0
 var state := {}                           ## smoothed: cover stratus base thick vis_m rain snow wetness storm wind(Vector2) wind_ms wind_dir snow_ground ...
 
@@ -168,14 +169,19 @@ func _relight() -> void:
 	var cs := tc.lerp(Vector3.ONE * _lum(tc), 0.18) * E_SUN * minf(g, 2.1) * smoothstep(-3.0, 0.3, alt); var cdir := sun_dir
 	if alt < -3.0 or not sun.visible and dark > 0.0: cdir = moon_dir; cs = Vector3(0.70, 0.82, 1.0) * me * 0.50
 	cdir = Vector3(cdir.x, maxf(cdir.y, 0.035), cdir.z).normalized()
-	var deck_l := paper * lerpf(0.30, 0.12, s.storm) + _lum(sky_z) * lerpf(0.85, 0.45, s.storm) + 0.011 * dark; var deck := Vector3(0.93, 0.98, 1.06) * deck_l + town * lerpf(0.55, 1.35, st)
+	var deck_l := paper * lerpf(0.30, 0.12, s.storm) + _lum(sky_z) * lerpf(0.85, 0.45, s.storm) + 0.011 * dark; var deck := Vector3(0.93, 0.98, 1.06) * deck_l + town * lerpf(0.55, 0.30, st)
 	var bounce := Vector3(0.10, 0.12, 0.08) * paper; var amb_t := sky_z * 0.75 + sky_h * 0.45; var amb_b := sky_h * 0.42 + bounce + sky_z * 0.2 + town * 0.8
 	amb_t = amb_t.lerp(deck * 1.35, st); amb_b = amb_b.lerp(deck * 0.92, st)
 	# ---- haze
-	var hz := sky_h.lerp(deck * lerpf(1.02, 1.12, smoothstep(4000.0, 900.0, s.vis_m)), clampf(st * 1.1, 0.0, 1.0)); hz = hz.lerp(Vector3.ONE * _lum(hz) * 1.02, 0.35 * smoothstep(20000.0, 3000.0, s.vis_m)); hz += town * 0.35
+	var hz := sky_h.lerp(deck * lerpf(1.02, 1.12, smoothstep(4000.0, 900.0, s.vis_m)), clampf(st * 1.1, 0.0, 1.0)); hz = hz.lerp(Vector3.ONE * _lum(hz) * 1.02, 0.35 * smoothstep(20000.0, 3000.0, s.vis_m)); hz += town * lerpf(0.35, 0.12, st)
 	hz += ts * se * 0.05 * smoothstep(9000.0, 1500.0, s.vis_m) * maxf(0.0, 1.0 - st * 0.7)
 	haze_color = _c(hz); state.fog_top = lerpf(lerpf(520.0, 170.0, s.fogbank), 190.0, s.storm)      # clearer air under a thundercloud: the dark base shows above a pale horizon
+	# light of the apron and the town caught by low cloud, drizzle and fog (world/murk.gdshaderinc)
+	var lit := dark * (1.0 if Game.lighting.get("apron", true) else 0.12); var thick_air := smoothstep(16000.0, 3000.0, s.vis_m)
+	var mk := Vector3(1.0, 0.90, 0.75) * lit * thick_air * lerpf(0.075, 0.13, smoothstep(3000.0, 700.0, s.vis_m)); murk = Vector4(mk.x, mk.y, mk.z, 3.0 / s.vis_m)
+	RenderingServer.global_shader_parameter_set("g_murk", murk); hz += mk * 0.28; haze_color = _c(hz); var dg := Vector3(1.0, 0.80, 0.58) * 0.17 * lit * st
 	var fl := flash * 0.9; var m := sky_mat
+	m.set_shader_parameter("deck_glow", Vector4(dg.x, dg.y, dg.z, 4.5 * st))
 	m.set_shader_parameter("sun_dir", sun_dir); m.set_shader_parameter("moon_dir", moon_dir); m.set_shader_parameter("sun_gain", gain if alt > -17.0 else 0.0); m.set_shader_parameter("moon_gain", mg if mg > 0.001 else 0.0)
 	m.set_shader_parameter("sun_disc", ts * minf(26.0 * g, 60.0)); m.set_shader_parameter("cloud_sun", cs); m.set_shader_parameter("cloud_dir", cdir); m.set_shader_parameter("amb_top", amb_t); m.set_shader_parameter("amb_bottom", amb_b)
 	m.set_shader_parameter("haze_color", hz); m.set_shader_parameter("ground_color", bounce * 0.8 + sky_h * 0.10 + deck * 0.08 * st + town * 0.3); m.set_shader_parameter("night_glow", air); m.set_shader_parameter("city_glow", town)

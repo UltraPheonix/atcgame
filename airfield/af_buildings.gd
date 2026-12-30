@@ -14,6 +14,7 @@ var sg: AfSigns
 var lt: AfLights
 var dish: Node3D                       ## rotating radar antenna
 var floods: Array[SpotLight3D] = []
+var haze_mat := ShaderMaterial.new()
 var beacon_pos := Vector3(706, 33.4, 176)
 
 func _init(signs: AfSigns, lights: AfLights) -> void:
@@ -23,7 +24,7 @@ func _init(signs: AfSigns, lights: AfLights) -> void:
 	var c := A.new(); _cargo(c); root.add_child(c.node("Cargo"))
 	var e := A.new(); _ga(e); _fuel(e); _beacon_mast(e); root.add_child(e.node("EastSide"))
 	var f := A.new(); _nav(f); _als(f); root.add_child(f.node("NavAids"))
-	var m := A.new(); _masts(m); root.add_child(m.node("Masts"))
+	var m := A.new(); _masts(m); root.add_child(m.node("Masts")); _flood_haze()
 	_radar()
 
 func _obst(p: Vector3) -> void: lt.lamp(p, AfLights.RED, 0.8, AfLights.OBSTRUCTION)
@@ -177,16 +178,24 @@ func _nav(k: AfKit) -> void:
 ## The real light behind the lamps: one shadowless spot per mast.
 func _flood(p: Vector3, hdg: float) -> void:
 	var s := SpotLight3D.new(); s.position = p; s.rotation_degrees = Vector3(-38.0, -hdg, 0)
-	s.spot_range = 135.0; s.spot_angle = 66.0; s.spot_attenuation = 0.9; s.spot_angle_attenuation = 0.55; s.light_color = Color(1.0, 0.90, 0.76)
+	s.spot_range = 135.0; s.spot_angle = 66.0; s.spot_attenuation = 0.9; s.spot_angle_attenuation = 0.55; s.light_color = Color(1.0, 0.91, 0.79)
 	s.light_energy = 0.0; s.visible = false; s.light_specular = 0.6; s.light_bake_mode = Light3D.BAKE_DISABLED
 	s.distance_fade_enabled = true; s.distance_fade_begin = 1500.0; s.distance_fade_length = 400.0
 	floods.append(s); root.add_child(s)
 
+## Light hanging in wet air under the masts; the shader folds it away on clear nights.
+func _flood_haze() -> void:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; var qm := QuadMesh.new(); qm.size = Vector2.ONE; mm.mesh = qm; mm.instance_count = floods.size()
+	for i in floods.size(): var f := -floods[i].basis.z; mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, floods[i].position)); mm.set_instance_custom_data(i, Color(f.x, floods[i].position.y, f.z))
+	mm.custom_aabb = AABB(Vector3(-1700, -5, -200), Vector3(3400, 80, 700)); haze_mat.shader = load("res://airfield/flood_haze.gdshader"); haze_mat.render_priority = 6; haze_mat.set_shader_parameter("noise", load("res://assets/airfield/noise.png"))
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = haze_mat; mi.name = "FloodHaze"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; root.add_child(mi)
+
 ## level 0..1; quality thins the lights out (every other mast on low).
 func set_floods(level: float, quality: int) -> void:
+	haze_mat.set_shader_parameter("level", level)
 	for i in floods.size():
 		var on := level > 0.01 and (quality > 0 or i % 2 == 0)
-		floods[i].visible = on; floods[i].light_energy = level * (95.0 if quality > 0 else 145.0)
+		floods[i].visible = on; floods[i].light_energy = level * (50.0 if quality > 0 else 78.0)
 		floods[i].shadow_enabled = quality >= 3 and absf(floods[i].position.x) < 300.0
 
 func _radar() -> void:

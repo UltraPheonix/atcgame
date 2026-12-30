@@ -65,6 +65,7 @@ var glare_n := 0
 var pools: MultiMeshInstance3D
 var pool_buf := PackedFloat32Array()
 var pool_n := 0
+var shafts: AircraftShafts            ## beams that show in haze and fog
 var spots: Array[SpotLight3D] = []
 var night := 0.0
 var t := 0.0
@@ -83,7 +84,7 @@ func _ready() -> void:
 	glare_buf.resize(MAX_GLARE * 20)
 	var pm := PlaneMesh.new(); pm.size = Vector2(1, 1)
 	pools = _multimesh(MAX_POOL, pm, preload("res://aircraft/pool.gdshader")); pools.name = "LightPools"
-	pool_buf.resize(MAX_POOL * 20)
+	pool_buf.resize(MAX_POOL * 20); shafts = AircraftShafts.new(); add_child(shafts)
 	if ResourceLoader.exists("res://vehicles/ground_vehicles.gd"):
 		var s = load("res://vehicles/ground_vehicles.gd")
 		if s and s.can_instantiate(): vehicles = s.new(); vehicles.name = "GroundVehicles"; vehicles.set("layer", self); add_child(vehicles)
@@ -286,7 +287,8 @@ func _lamps(e: Entry, cp: Vector3) -> void:
 	if land or taxi:
 		var fwd := (-b.z - b.y * 0.045).normalized(); var day := lerpf(0.55, 1.0, light_dim)
 		if land:
-			for p in d.land: _beam(g * (_v(p) + o), fwd, cp, NIGHT_LAMP.lerp(LED, 0.35 if e.seed_ > 0.4 else 0.0), 1.0 * small, dim * day, d.L * 0.55)
+			for p in d.land: shafts.add(g * (_v(p) + o), fwd, NIGHT_LAMP, 1.0 * small, vis_m, night); _beam(g * (_v(p) + o), fwd, cp, NIGHT_LAMP.lerp(LED, 0.35 if e.seed_ > 0.4 else 0.0), 1.0 * small, dim * day, d.L * 0.55)
+		if taxi: shafts.add(g * (_v(d.taxi) + o), fwd, NIGHT_LAMP, 0.45, vis_m, night, 60.0)
 		if taxi: _beam(g * (_v(d.taxi) + o), fwd, cp, NIGHT_LAMP, 0.45, dim * day, 2.0)
 		if night > 0.05 and ac.pos.y < 90.0:
 			var low := 1.0 - ac.pos.y / 90.0; var nose := g * (Vector3(0, 0, -d.mlg) + Vector3(0, 0, d.nlg)); var hd := Units.dir(ac.heading); var pw := (0.055 if land else 0.0) + (0.030 if taxi else 0.0)
@@ -320,6 +322,7 @@ func _flush() -> void:
 	glare.multimesh.visible_instance_count = glare_n; pools.multimesh.visible_instance_count = pool_n
 	if glare_n > 0: glare.multimesh.buffer = glare_buf
 	if pool_n > 0: pools.multimesh.buffer = pool_buf
+	shafts.flush()
 
 # ------------------------------------------------------------------ smoke, spray, vapour, fire
 func _effects(e: Entry, sdt: float) -> void:
