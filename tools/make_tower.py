@@ -381,7 +381,7 @@ def radar_console():
         w, d = .56, .46; sc.boxa((-w / 2 + .01, .06, -d / 2), (w / 2 - .01, .70, d / 2 - .02), "metal_dark", .003); sc.boxa((-w / 2 + .03, 0, -d / 2 + .02), (w / 2 - .03, .06, d / 2 - .06), "rubber", 0, tess=0); sc.boxa((-w / 2, .70, -d / 2), (w / 2, .73, d / 2), "oak", .005)
         for y0, y1 in ((.075, .38), (.385, .69)): interior.slat(sc, (w - .03, y1 - y0, .018), "oak", T(0, (y0 + y1) / 2, d / 2 - .010), .003, tess=.15); sc.rod((-.07, y1 - .04, d / 2 + .022), (.07, y1 - .04, d / 2 + .022), .005, "brass", 10, tess=0)
         sc.prism([(-d / 2, .73), (-d / 2, 1.13), (-d / 2 + .06, 1.13), (.06, .73)], w - .02, "metal_dark", RY(90) @ S(-1, 1, -1) @ S(1, 1, 1), .006); a = math.degrees(math.atan2(.06 + d / 2 - .06, .40)); m = T(0, .93, (.06 - d / 2 + .06) / 2) @ RX(-a)
-        panel("weather_app", m @ T(0, 0, .009), .012, .02); sc.prism([(.050, .73), (.050, .80), (.180, .745), (.180, .73)][::-1], .41, "metal_dark", RY(90) @ S(-1, 1, -1), .003); collide((-w / 2, -.2, -d / 2), (w / 2, .73, d / 2)); collide((-w / 2, .73, -d / 2), (w / 2, 1.13, -.08))
+        panel("weather_app", m @ T(0, 0, .009), .012, .02); sc.prism([(.050, .73), (.050, .80), (.180, .745), (.180, .73)][::-1], .41, "metal_dark", RY(90) @ S(-1, 1, -1), .003); collide((-w / 2, -.2, -d / 2), (w / 2, .73, d / 2)); collide((-w / 2, .73, -d / 2), (w / 2, 1.13, -.19))
     OUT["SEATS"]["APP"] = {"stand": g3(sc.M() @ T(0, 1.68, -4.45) @ RX(-13)), "sit": g3(sc.M() @ T(0, 1.32, -4.76) @ RX(-10))}
     OUT["CHAIRS"].append(["APP", g3(sc.M() @ T(.85, 0, -4.05) @ RY(-35)), g3(sc.M() @ T(0, 0, -4.70))])
 
@@ -509,7 +509,15 @@ def bake(obs, samples):
         for c in "rgb":
             for l in lamps[c]: l.hide_render = c != k
     J = joined("static", stat)
-    for ch, k in enumerate("rgb"): t = time.time(); show(k); run(J, stat, [ch]); print("bake", k, round(time.time() - t), "s", flush=True)
+    keep = os.environ.get("BAKE_KEEP", ""); mark = sum(len(o.data.loops) * (i % 97 + 1) for i, o in enumerate(stat))      # BAKE_KEEP=/some/file: every finished light is kept there, a bake that was stopped goes on where it was
+    for ch, k in enumerate("rgb"):
+        t = time.time(); f = "%s_%s_%d_%d.npy" % (keep, k, samples, mark)
+        if keep and os.path.exists(f):
+            a, i = np.load(f), 0
+            for o in stat: n = len(o.data.loops); res[o][:, ch] = a[i:i + n]; i += n
+            print("bake", k, "kept", flush=True); continue
+        show(k); run(J, stat, [ch]); print("bake", k, round(time.time() - t), "s", flush=True)
+        if keep: np.save(f, np.concatenate([res[o][:, ch] for o in stat]))
     # movable things only get their own ambient occlusion
     for o in away: bpy.data.objects.remove(o)
     show("r"); ramp.inputs["To Min"].default_value = .75; J.hide_render = True; s.cycles.samples = min(samples, 128)
