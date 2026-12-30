@@ -341,7 +341,7 @@ func _light() -> void:
 	if is_instance_valid(t) and "mats" in t and t.mats != null: from = t.mats.inner.get("oak_dark", t.mats.inner.get("oak"))
 	var on := (dim if alive() else 0.0); var day := Vector3(0.62, 0.68, 0.76); var room_ := Vector3(0.30, 0.27, 0.22); var fl := 0.0
 	if from != null: day = from.get_shader_parameter("sky_l"); room_ = from.get_shader_parameter("room_l"); var f: Variant = from.get_shader_parameter("flash"); fl = float(f) if f != null else 0.0
-	mats.set_in("sky_l", day); mats.set_in("room_l", room_); mats.set_in("room_l2", room_); mats.set_in("flash", fl); mats.set_in("lamp_l", WARM * (0.10 + 0.70 * on * on) if on > 0.0 else Vector3.ZERO)
+	mats.set_in("sky_l", day); mats.set_in("room_l", room_); mats.set_in("room_l2", room_); mats.set_in("flash", fl); mats.set_in("lamp_l", WARM * (0.10 + 0.70 * on * on) if on > 0.0 else Vector3.ZERO); mats.lit_like(from)
 	if on == _glow: return
 	_glow = on; _mat("opal").set_shader_parameter("glow", WARM * 2.6 * on * on); _mat("lamp_opal").set_shader_parameter("glow", Vector3(1.0, 0.86, 0.68) * 3.4 * on if lamp_on else Vector3.ZERO); _spot.light_energy = 0.9 * on if lamp_on else 0.0; _spot.visible = _spot.light_energy > 0.0
 

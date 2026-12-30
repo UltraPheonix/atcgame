@@ -62,7 +62,7 @@ func light() -> void:
 		if s != null: day = s
 		if r != null: room = r
 		if f != null: fl = float(f)
-	mats.set_in("sky_l", day); mats.set_in("room_l", room); mats.set_in("room_l2", room); mats.set_in("flash", fl); mats.set_in("lamp_l", WARM * (0.10 + 0.70 * on * on) if on > 0.0 else Vector3.ZERO)
+	mats.set_in("sky_l", day); mats.set_in("room_l", room); mats.set_in("room_l2", room); mats.set_in("flash", fl); mats.set_in("lamp_l", WARM * (0.10 + 0.70 * on * on) if on > 0.0 else Vector3.ZERO); mats.lit_like(from)
 	_mat("opal").set_shader_parameter("glow", WARM * 2.6 * on * on)
 
 func _process(_d: float) -> void:
