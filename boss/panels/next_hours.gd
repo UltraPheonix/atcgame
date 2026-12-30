@@ -3,7 +3,8 @@ extends BossPanel
 ## who arrives from outside. One sentence at the bottom says what does not go together.
 
 const LEFT := 142.0
-const LANE := 39.0
+const LANE := 36.0
+const LANES := 9
 var _t0 := 0.0
 var _span := 10800.0
 var _fc: Array = []
@@ -18,13 +19,14 @@ func paint() -> void:
 	var h: int = hand.hours; _span = h * 3600.0 + 600.0; _t0 = b.time - 600.0; top("Next %s hours" % {3: "three", 6: "six", 12: "twelve"}[h], "%d jobs planned, %d due" % [b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state in ["planned", "walking", "working"]).size(), b.upkeep.list(true).size()])
 	if b.time - _fc_at > 8.0 or _fc_h != h or b.time < _fc_at: _fc = b.day.forecast(h); _fc_at = b.time; _fc_h = h
 	var y0 := TOP + 32.0; var step := {3: 1800.0, 6: 3600.0, 12: 7200.0}[h] as float; var sod := Sim.hour * 3600.0; var t := ceilf((sod - 600.0) / step) * step - sod + b.time
-	while t < _t0 + _span: UiKit.vline(self, _x(t), y0, y0 + LANE * 8, UiKit.LINE); put(clampf(_x(t) - 45, LEFT, size.x - 92), TOP, 90, 32, b.clock(t), 22, UiKit.DIM, false, UiKit.CENTER); t += step
-	var names := ["Planes", "Weather", "Wind"] + Airport.PAIRS.keys().map(func(p: String) -> String: return p.split("/")[1] if Sim.rwy_config.flow == "WEST" else p.split("/")[0]) + ["Repairs", "People", "Outside"]
-	for k in 8: put(18, y0 + k * LANE, LEFT - 24, LANE, names[k], 25, UiKit.DIM); UiKit.hline(self, 0, size.x, y0 + (k + 1) * LANE)
+	while t < _t0 + _span: UiKit.vline(self, _x(t), y0, y0 + LANE * LANES, UiKit.LINE); put(clampf(_x(t) - 45, LEFT, size.x - 92), TOP, 90, 32, b.clock(t), 22, UiKit.DIM, false, UiKit.CENTER); t += step
+	var names := ["Planes", "Weather", "Wind"] + Airport.PAIRS.keys().map(func(p: String) -> String: return p.split("/")[1] if Sim.rwy_config.flow == "WEST" else p.split("/")[0]) + ["Incidents", "Repairs", "People", "Outside"]
+	for k in LANES: put(18, y0 + k * LANE, LEFT - 24, LANE, names[k], 25, UiKit.DIM); UiKit.hline(self, 0, size.x, y0 + (k + 1) * LANE)
 	_y = y0; _planes(); _y += LANE; _weather(); _y += LANE; _wind(); _y += LANE
 	for p: String in Airport.PAIRS: _runway(p); _y += LANE
+	_open(); _y += LANE
 	_repairs(); _y += LANE; _people(); _y += LANE; _outside()
-	draw_rect(Rect2(_x(b.time) - 1.5, y0, 3, LANE * 8), UiKit.ON); var w := warning(); fit(18, y0 + LANE * 8 + 2, size.x - 36, size.y - y0 - LANE * 8 - 4, w[0], 28, UiKit.WAIT if w[1] else UiKit.DIM)
+	draw_rect(Rect2(_x(b.time) - 1.5, y0, 3, LANE * LANES), UiKit.ON); var w := warning(); fit(18, y0 + LANE * LANES + 2, size.x - 36, size.y - y0 - LANE * LANES - 4, w[0], 28, UiKit.WAIT if w[1] else UiKit.DIM)
 ## One bar in the lane that is being drawn. Its words may run out behind it when there is room
 func _bar(t0: float, t1: float, s: String, col: Color, o := {}) -> Rect2:
 	var a := maxf(_x(t0), LEFT); var e := minf(_x(t1), size.x - 6.0); if e <= a or a > size.x - 8.0: return Rect2()
@@ -32,7 +34,8 @@ func _bar(t0: float, t1: float, s: String, col: Color, o := {}) -> Rect2:
 	var w := UiKit.width(s, 22); var end: float = o.get("room", size.x - 8.0)
 	if r.size.x > w + 14.0: put(a + 8, _y, w + 2, LANE, s, 22, UiKit.TEXT)
 	elif end - e > w + 12.0: put(e + 6, _y, w + 2, LANE, s, 22, UiKit.TEXT)
-	elif r.size.x > 60.0: put(a + 8, _y, r.size.x - 12, LANE, cut(s, r.size.x - 12, 22), 22, UiKit.TEXT)
+	elif r.size.x > 60.0:
+		var c := cut(s, r.size.x - 12, 22); if UiKit.width(c, 22) <= r.size.x - 10.0: put(a + 8, _y, r.size.x - 8, LANE, c, 22, UiKit.TEXT)
 	return r
 func _can() -> float: return maxf(1.0, b.runways.possible() / 6.0)
 func _planes() -> void:
@@ -42,7 +45,7 @@ func _planes() -> void:
 	for k in n: if k * m * 60.0 > known: c[k] = Sim.traffic.demand(Sim.time + (k + 0.5) * m * 60.0) * 0.5 * m / 60.0 * Sim.traffic.rate / 30.0
 	var top_ := can * 1.7; for v in c: top_ = maxf(top_, v)
 	for k in n: var a := _x(b.time + k * m * 60.0); var hh := (LANE - 8) * c[k] / top_; draw_rect(Rect2(a + 1, _y + LANE - 3 - hh, _x(b.time + (k + 1) * m * 60.0) - a - 2, hh), UiKit.WAIT if c[k] > can + 0.4 else (UiKit.M_PARKED if k * m * 60.0 <= known else UiKit.FAINT))
-	var y := _y + LANE - 3 - (LANE - 8) * can / top_; UiKit.dash(self, PackedVector2Array([Vector2(_x(b.time), y), Vector2(size.x - 6, y)]), UiKit.TEXT, 1.5); put(size.x - 330, _y - 2, 320, 24, "dashed: what we can take", 20, UiKit.FAINT, false, UiKit.RIGHT)
+	var y := _y + LANE - 3 - (LANE - 8) * can / top_; var say := "this many we can take"; var ww := UiKit.width(say, 21) + 14.0; UiKit.dash(self, PackedVector2Array([Vector2(_x(b.time), y), Vector2(size.x - ww - 8, y)]), UiKit.TEXT, 1.5); put(size.x - ww, clampf(y - 14.0, _y, _y + LANE - 28.0), ww, 28, say, 21, UiKit.DIM)
 func _segments(key: Callable) -> Array:
 	var o := []
 	for x: Dictionary in _fc:
@@ -62,8 +65,24 @@ func _runway(p: String) -> void:
 	if Sim.closed_runways.has(p):
 		var u: float = b.runways.until.get(p, 0.0); _bar(b.time - 120.0, u if u > b.time else b.time + 1500.0, "Closed: %s%s" % [BossBrain.low(str(Sim.closed_runways[p])), "" if u > b.time else ", open end"], UiKit.BAD); return
 	for i: Dictionary in b.incidents.open():
-		if i.ref.pair == p: _bar(i.t0, b.time + 900.0, "%d  %s" % [i.n, i.title], inc_col(i) if i.level != "held" else UiKit.DEP); return
+		if i.ref.pair == p and str(i.place).begins_with("runway"): _bar(i.t0, b.time + 900.0, "%d  %s" % [i.n, i.title], inc_col(i) if i.level != "held" else UiKit.DEP); return
 	var due: float = b.runways.seen[p] + 7200.0; if due < _t0 + _span: _bar(maxf(due, b.time), maxf(due, b.time) + 480.0, "Look at it", UiKit.ARR if due > b.time else UiKit.WAIT)
+## Every open incident: its square stands where the work on it should end. Nobody on it: it stands at the line of now. Behind them what a bad ending has left
+func _open() -> void:
+	var l := []; var x := _x(b.time) + 20.0
+	for i: Dictionary in b.incidents.open():
+		var left := 0.0; for t: Dictionary in i.tasks: if t.state in ["going", "working", "waits"]: left = maxf(left, t.left_s)
+		for s: Dictionary in i.services: if s.state in ["called", "coming"]: left = maxf(left, s.left_s)
+		l.append([_x(b.time + left), i])
+	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
+	for q: Array in l:
+		x = maxf(x, q[0]); if x > size.x - 20.0: break
+		square(Vector2(x, _y + LANE * 0.5), q[1], 27.0); if q[1].id == hand.incident().get("id", 0): draw_rect(Rect2(x - 16, _y + LANE * 0.5 - 16, 32, 32), UiKit.ON, false, 2.5)
+		touch(Rect2(x - 15, _y, 30, LANE), func() -> void: hand.take("incident", q[1].id)); x += 33.0
+	if l.is_empty(): x = LEFT + 10.0 if b.after.list.is_empty() else x
+	var left_: Array = b.after.list.filter(func(a: Dictionary) -> bool: return a.until > b.time); left_.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.until > q.until)
+	if not left_.is_empty() and x < size.x - 200.0: var a: Dictionary = left_[0]; put(x, _y, size.x - x - 8, LANE, cut("%s, until %s" % [a.title, b.clock(a.until)], size.x - x - 8, 22), 22, UiKit.ARR)
+	elif l.is_empty(): put(x, _y, 700, LANE, "Nothing is open", 22, UiKit.FAINT)
 func _repairs() -> void:
 	var bars: Array = hand.bars(); var now: Dictionary = hand.bar_now(); var l := []
 	for s: Dictionary in b.upkeep.slots: if s.state in ["walking", "working"]: l.append([s.t0, maxf(s.t1, b.time + 120.0), s.name, UiKit.GO, {}])

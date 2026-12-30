@@ -119,7 +119,8 @@ func start(kind: String, ref := {}, from := [], seen := "") -> Dictionary:
 	var who := teller(i); i.told = {"who": who, "how": "walk" if i.place.begins_with("desk") else ("desk" if k.team == "controllers" else ("radio" if k.team in ["airfield", "fire", "snow"] else "phone")), "text": k.say[0]}; i.ref.person = who if i.ref.person == "" else i.ref.person
 	_tell(i, who, k.say[0]); _refresh(i); b.opened.emit(i); b.happened("incident", i.title, i.place, "bad" if i.large else "warn", i.id); b.say(who, k.say[0], i.told.how); b.touch("incidents"); b.trust.consider(i); sort(); return i
 func _words(i: Dictionary) -> void:
-	var r: Dictionary = i.ref; if i.place == "runway": i.place = "runway:" + r.pair; i.where = "Runway " + r.pair
+	var r: Dictionary = i.ref; if i.place == "runway": i.place = "runway:" + r.pair; i.where = "Runway " + BossWorld.rw(r.pair)
+	elif i.where == "Runway": i.where = "Runway " + (str(r.end) if r.end != "" else BossWorld.rw(r.pair)) if r.end != "" or r.pair != "" else "At the runways"
 	elif i.place == "stand": i.place = "stand:" + r.stand; i.where = "%s %s" % ["Gate" if Airport.stands.get(r.stand, {}).get("kind", "") == "gate" else "Stand", r.stand]
 	elif i.place == "desk": i.place = "desk:" + r.desk; i.where = "%s desk" % Airport.POSITION_NAMES[StringName(r.desk)]; var w: String = b.staff.seat.get(r.desk, ""); r.person = w if b.staff.p.has(w) else ""
 	if r.callsign != "" and not r.callsign in i.title: i.title = String(i.title).replace("A plane's", r.callsign + ":").replace("A plane", r.callsign); if not r.callsign in i.title: i.where += ", " + r.callsign

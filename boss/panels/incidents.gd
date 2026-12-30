@@ -3,8 +3,9 @@ extends BossPanel
 ## the six numbered keys on the desk would order now. Questions of people stand in the same list.
 
 const LIST_Y := 60.0
-const SPLIT := 372.0                     ## the lower half starts here
+var SPLIT := 372.0                       ## the lower half starts here, and lower when more than eight are open
 const MID := 822.0
+const ROW := 34.8                        ## the smallest line that can be read from the chair: ten fit
 var _from := 0                           ## first line shown when there are more than fit
 
 func paint() -> void:
@@ -15,7 +16,7 @@ func paint() -> void:
 		if c.danger > 0: fact += ", people in danger"; col = UiKit.BAD
 		elif alone > 0: fact += ", %s with nobody on it" % number(alone); col = UiKit.WAIT
 		else: fact += ", somebody is on every one of them"
-	top("Incidents", fact, col)
+	top("Incidents", fact, col); SPLIT = clampf(LIST_Y + (l.size() + q.size()) * ROW, 372.0, 408.0)
 	_list(l, q); UiKit.hline(self, 0, size.x, SPLIT); UiKit.vline(self, MID, SPLIT, size.y)
 	var d := hand.question(); var x := hand.other()
 	if not x.is_empty(): _head("", x.title, "on the air" if x.what == "say" else "off the hook", UiKit.WAIT); put(PAD, SPLIT + 52, MID - 40, 36, "The keys 1 to 6 now %s. %s" % (["say it", "Press the lit key again to end it."] if x.what == "say" else ["call them", "Put the phone down to end it."]), 26, UiKit.DIM)
@@ -31,10 +32,10 @@ func _list(l: Array, q: Array) -> void:
 		if done.is_empty(): put(PAD, y, size.x, 50, "It is quiet. Look at the machines while it is.", S, UiKit.DIM)
 		for i: Dictionary in done: _done_line(i, y); y += 50.0
 		return
-	var h := clampf(room / n, 39.0, 52.0); var fit := int(room / h + 0.01); var at := -1; var chosen := hand.incident(); var ask := hand.question()
+	var h := clampf(room / n, ROW, 52.0); var fit := int(room / h + 0.01); var at := -1; var chosen := hand.incident(); var ask := hand.question()
 	for k in n: if (all[k][1] and not ask.is_empty() and all[k][0].id == ask.id) or (not all[k][1] and ask.is_empty() and all[k][0].id == chosen.get("id", 0)): at = k
 	if at >= 0: _from = clampi(_from, at - fit + 1, at)
-	_from = clampi(_from, 0, maxi(0, n - fit)); var sz := 30 if h >= 44.0 else 27
+	_from = clampi(_from, 0, maxi(0, n - fit)); var sz := 30 if h >= 44.0 else (28 if h >= 38.0 else 26)
 	for k in range(_from, mini(n, _from + fit)):
 		var r := Rect2(0, LIST_Y + (k - _from) * h, size.x, h)
 		if all[k][1]: _ask_line(all[k][0], r, sz, k == at)
@@ -47,7 +48,7 @@ func _frame(r: Rect2, on: bool, hot: bool) -> void:
 	UiKit.hline(self, 0, size.x, r.end.y)
 	if on: draw_rect(r.grow(-1.5), UiKit.ON, false, 3.0)
 func _line(i: Dictionary, r: Rect2, sz: int, on: bool) -> void:
-	_frame(r, on, touch(r, func() -> void: hand.take("incident", i.id))); square(Vector2(34, r.get_center().y), i, r.size.y - 12.0)
+	_frame(r, on, touch(r, func() -> void: hand.take("incident", i.id))); square(Vector2(34, r.get_center().y), i, r.size.y - (12.0 if r.size.y > 38.0 else 7.0))
 	var a := 1.0 if i.level != "after" else 0.55; var known: String = str(i.known[0]) if not i.known.is_empty() else str(i.stage_word).capitalize()
 	fit(X[0], r.position.y, X[1] - X[0] - 16, r.size.y, i.title, sz, UiKit.fade(UiKit.ON, a), true); fit(X[1], r.position.y, X[2] - X[1] - 16, r.size.y, i.where, sz - 3, UiKit.fade(UiKit.DIM, a))
 	fit(X[2], r.position.y, X[3] - X[2] - 16, r.size.y, known.trim_suffix("."), sz - 2, UiKit.fade(UiKit.TEXT, a)); fit(X[3], r.position.y, size.x - X[3] - 14, r.size.y, i.status, sz - 2, UiKit.fade({"danger": UiKit.BAD, "worse": UiKit.WAIT}.get(i.level, UiKit.DIM) if i.waits in ["you", "person"] or i.owner == "" else UiKit.TEXT, a))
@@ -63,7 +64,8 @@ func _done_line(i: Dictionary, y: float) -> void:
 func _head(n: String, title: String, side: String, col := UiKit.DIM) -> float:
 	var sw := UiKit.width(side, C); fit(PAD, SPLIT + 6, MID - sw - 50, 40, (n + "  " if n != "" else "") + title, 29, UiKit.ON, true); put(MID - sw - 16, SPLIT + 6, sw + 2, 40, side, C, col); return SPLIT + 48.0
 func _story(i: Dictionary) -> void:
-	var y := _head(str(i.n), "%s, %s" % [i.title, _lower(i.where)], str(i.stage_word).capitalize() + {"worse": ", gets worse", "better": ", gets better"}.get(i.trend, ""), inc_col(i) if i.level != "held" else UiKit.DIM); var h := 33.0; var bottom := size.y - 40.0; var w := MID - PAD * 2.0
+	var y := _head(str(i.n), i.title, str(i.stage_word).capitalize() + {"worse": ", gets worse", "better": ", gets better"}.get(i.trend, ""), inc_col(i) if i.level != "held" else UiKit.DIM); var h := 33.0; var bottom := size.y - 40.0; var w := MID - PAD * 2.0
+	put(PAD, y - 4, w, 32, "%s%s" % [i.where, ", since %s" % b.clock(i.t0)], 25, UiKit.DIM); y += 30.0
 	for t: Dictionary in i.tasks:
 		if t.state == "stopped" or t.state == "done" or y > bottom - h * 2.0: continue
 		var who := name_of(t.who); var end := ("until about " + b.clock(b.time + t.left_s)) if t.left_s > 0.0 else ""
@@ -105,7 +107,7 @@ func _orders(l: Array) -> void:
 		if n >= 2: UiKit.hline(self, r.position.x, r.end.x, r.position.y)
 		if o.id == "": continue
 		if touch(r, func() -> void: hand.press_order(n)): draw_rect(r.grow(-2), UiKit.UP)
-		var ok: bool = o.ok; var key := Rect2(r.position.x + 14, r.position.y + 17, 32, 32); draw_rect(key, UiKit.WAIT if o.id == best and ok else (UiKit.LINE2 if ok else UiKit.LINE), false, 2.0); UiKit.label(self, key, str(n + 1), 23, UiKit.TEXT if ok else UiKit.FAINT, UiKit.CENTER, true)
-		fit(r.position.x + 58, r.position.y + 9, w - 70, 40, o.label, 28, UiKit.ON if ok else UiKit.FAINT, true); fit(r.position.x + 58, r.position.y + 44, w - 70, 28, o.note if ok else o.why, 23, UiKit.DIM if ok else UiKit.FAINT)
+		var ok: bool = o.ok; var up := 0.0 if h > 72.0 else -6.0; var key := Rect2(r.position.x + 14, r.position.y + 17 + up, 32, 32); draw_rect(key, UiKit.WAIT if o.id == best and ok else (UiKit.LINE2 if ok else UiKit.LINE), false, 2.0); UiKit.label(self, key, str(n + 1), 23, UiKit.TEXT if ok else UiKit.FAINT, UiKit.CENTER, true)
+		fit(r.position.x + 58, r.position.y + 9 + up, w - 70, 40, o.label, 28, UiKit.ON if ok else UiKit.FAINT, true); fit(r.position.x + 58, r.position.y + 44 + up * 1.7, w - 70, 28, o.note if ok else o.why, 23, UiKit.DIM if ok else UiKit.FAINT)
 
 static func _lower(s: String) -> String: return BossBrain.low(s)
