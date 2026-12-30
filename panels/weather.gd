@@ -70,7 +70,7 @@ static func metar(m: Dictionary) -> String:
 	var s := "KHDB %02d%sZ " % [day, hhmm]
 	s += "00000KT" if m.kt < 2.5 else "%s%02d%sKT" % [Units.hdg3(snappedf(m.dir, 10.0)), roundi(m.kt), "G%02d" % roundi(m.gust) if m.gust > 0.0 else ""]
 	s += " %sSM" % vis_text().replace(" ", " ")
-	if wx.rvr_ft < 6000.0: s += " R%s/%04dFT" % [Sim.rwy_config.arr[0], int(snappedf(wx.rvr_ft, 100.0))]
+	if wx.rvr_ft < 6000.0: s += " R%s/%04dFT" % [Startup.landing(), int(snappedf(wx.rvr_ft, 100.0))]
 	if wx.precip != "none": s += " " + ("-" if wx.precip_rate < 0.35 else ("+" if wx.precip_rate > 0.75 else "")) + ("TS" if wx.thunder else "") + ("RA" if wx.precip == "rain" else "SN")
 	elif wx.thunder: s += " TS"
 	elif wx.vis_sm < 0.65: s += " FG"
@@ -122,7 +122,7 @@ func _draw() -> void:
 	var fr := "Good" if wx.wetness < 0.25 else ("Medium" if wx.wetness < 0.75 and wx.precip != "snow" else ("Wet" if wx.precip != "snow" else "Poor")); if wx.wetness >= 0.25 and wx.wetness < 0.75: fr = "Damp"
 	if fr == "Good": fr = "Dry"
 	var cap := "Runways"; var fc := UiKit.WARN if fr == "Poor" else UiKit.TEXT
-	if Game.field != null and AirportField.SIDE.has(Sim.rwy_config.arr[0]): var cc := Game.field.told_codes(Sim.rwy_config.arr[0]); cap = "Grip on %s" % Sim.rwy_config.arr[0]; fr = AirportCommon.code_text(cc); fc = AirportCommon.CODE_COL[cc.min()] if cc.min() < 5 else UiKit.TEXT
+	if Game.field != null and AirportField.SIDE.has(Startup.landing()): var cc := Game.field.told_codes(Startup.landing()); cap = "Grip on %s" % Startup.landing(); fr = AirportCommon.code_text(cc); fc = AirportCommon.CODE_COL[cc.min()] if cc.min() < 5 else UiKit.TEXT
 	_tile(Rect2(x + 384, y + 102, w, 90), cap, fr, "", fc)
 	var low_part := Rect2(20, 582, size.x - 40, 102) if _strip.visible else Rect2(20, 530, size.x - 40, 150); var coming := AirportCommon.forecast() if Sim.cfg.get("endless", false) else []
 	if not coming.is_empty(): var fw := low_part.size.x * 0.53; _coming(Rect2(low_part.end.x - fw, low_part.position.y, fw, low_part.size.y), coming); low_part.size.x -= fw + 12.0

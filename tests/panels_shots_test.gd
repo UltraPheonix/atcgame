@@ -153,7 +153,7 @@ func _emergency() -> void:
 	if not _want("emergency"): return
 	_start(true); await _shot("emergency_quiet", "emergency")
 	var a := _find(PH.FINAL); a.emergency = "engine"; a.on_fire = true; a.fuel_min = 38.0; var b := _find(PH.ARRIVAL); b.emergency = "fuel"; b.fuel_min = 11.0; Game.select(a)
-	await _shot("emergency_open", "emergency", [func(c, v): click(v, c._centre()), func(c, v): click(v, c._boxes[2].get_center())])
+	await _shot("emergency_open", "emergency", [func(c, v): click(v, c._centre())])
 	await _shot("emergency_called", "emergency", [func(c, v): click(v, c._centre()), func(c, v): click(v, c._centre()); press(c, "09L")])
 
 func _staffing() -> void:

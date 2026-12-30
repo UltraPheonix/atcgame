@@ -168,7 +168,7 @@ func _wide(_pos: StringName) -> Dictionary:
 
 # ------------------------------------------------------------------ Fire station
 func _drill(_pos: StringName) -> Dictionary:
-	var s := life.field(); if not life.sim.closed_runways.is_empty() or not s.f.jobs.is_empty() or not life.sim.events.current.is_empty(): return {}
+	var s := life.field(); if not life.sim.closed_runways.is_empty() or life.sim.rwy_config.dep.is_empty() or not s.f.jobs.is_empty() or not life.sim.events.current.is_empty(): return {}
 	var pair: String = AirportField.SIDE[life.sim.rwy_config.dep[0]]; var n: Array = s.next_landing(pair)
 	return {"who": "Fire station", "line": "fire", "say": "Fire station here. We want to practise the drive to runway %s and check the surface with Ops. Is now a good time?" % pair, "ask": "practise on runway %s, together with an inspection" % pair, "note": "%d wait for takeoff there. The team asks again at the runway." % _queue(), "yes_text": "Yes, come", "no_text": "Not now",
 		"yes": func(): s.f.order_job("inspect", pair); _points(4, "The fire crew practised its drive"); return "We are rolling out.", "no": func(): return "Then we wash the trucks."}

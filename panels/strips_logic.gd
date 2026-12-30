@@ -95,7 +95,7 @@ static func coming(ac: Aircraft, pos: StringName) -> String:
 		&"TWR":
 			if ac.controller == &"GND" and not ac.is_arrival and ac.phase in [P.PUSHBACK, P.TAXI_OUT, P.HOLD_SHORT]: return "rwy:" + _pair(ac.assigned_runway) if _pair(ac.assigned_runway) != "" else ""
 			if ac.controller == &"APP" and ac.is_arrival and not ac.on_ground:
-				var p := _pair(landing_runway(ac)); return "rwy:" + (p if p != "" else _pair(Sim.rwy_config.arr[0]))
+				var p := _pair(landing_runway(ac)); return "rwy:" + (p if p != "" else _pair(Startup.landing()))
 		&"APP":
 			if ac.controller in [&"CTR", &""] and ac.is_arrival and not ac.on_ground: return "inbound"
 			if ac.controller == &"TWR" and not ac.is_arrival and ac.phase in [P.LINED_UP, P.TAKEOFF_ROLL]: return "dep"

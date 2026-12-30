@@ -72,7 +72,7 @@ func _winter() -> void:
 	for p in AirportField.PAIRS:
 		var ice := 0.0; var deep := 0.0
 		for s in f.surface[p]: ice = maxf(ice, s.ice); deep = maxf(deep, s.snow / 5.0 + s.slush / 3.0)
-		var n := maxf(ice * 8.0, deep); if p == AirportField.SIDE[Sim.rwy_config.arr[0]]: n *= 1.15
+		var n := maxf(ice * 8.0, deep); if p == AirportField.SIDE[Startup.landing()]: n *= 1.15
 		if n <= 1.0: _slick.erase(p); continue
 		if Sim.time - float(_slick.get_or_add(p, Sim.time)) < wait: continue      # the player may want to do it
 		if n > need: need = n; best = p; kind = "deice" if ice > 0.15 and deep < 1.2 else "plough"

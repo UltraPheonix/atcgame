@@ -82,7 +82,7 @@ func _map() -> void:
 		var c: Color = UiKit.ALERT if id in busy else (UiKit.ARR if tr.is_arrival else UiKit.DEP); if not moving: c = Color(c, 0.45)
 		var old := at
 		if moving: for i in range(1, 9): var q := _to(tr.pos(maxf(tr.first_t(), t - i * 3.0))); if MAP.has_point(q): draw_line(old, q, Color(c, 0.5 - i * 0.055), 2.0, true); old = q
-		UiKit.tri(self, at, 9.0 if moving else 6.0, deg_to_rad(tr.val(t, 4) - 90.0), c); if id == follow: draw_arc(at, 20, 0, TAU, 32, UiKit.TEXT, 2.0, true)
+		UiKit.tri(self, at, 9.0 if moving else 6.0, tr.val(t, 4), c); if id == follow: draw_arc(at, 20, 0, TAU, 32, UiKit.TEXT, 2.0, true)
 		if moving or id == follow or id in busy:
 			UiKit.text(self, at + Vector2(14, -6), tr.callsign, 17, c, true); if not tr.on_ground(t): UiKit.text(self, at + Vector2(14, 12), "%d ft  %d kt" % [roundi(tr.alt(t) / 100.0) * 100, roundi(tr.val(t, 9))], 15, UiKit.DIM)
 		touch.area(Rect2(at - Vector2(16, 16), Vector2(32, 32)), func() -> void: follow = id if follow != id else -1, "track %d" % id)
