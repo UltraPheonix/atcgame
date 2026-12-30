@@ -100,7 +100,7 @@ class View extends Control:
 
 	func _draw() -> void:
 		var p := Game.player
-		var cursor: bool = p != null and p.get("cursor_mode") == true
+		var cursor: bool = p != null and (p.get("cursor_mode") == true or p.get("bow") == true)
 		var focus: bool = p != null and str(p.get("focused_panel_id") if p.get("focused_panel_id") != null else "") != ""
 		if not focus: _tags()
 		if not cursor and not focus: _crosshair(p)

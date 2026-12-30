@@ -1,4 +1,4 @@
-"""What fills the cab of the big tower: the raised deck with the owner's desk and the live airport table, the oak ceiling, hanging screens,
+"""What fills the cab of the big tower: the raised deck for the boss desk with the live airport table, the oak ceiling, hanging screens,
 lounge, briefing corner, museum case and all the lived-in things. Called by tools/make_tower.py inside the cab frame (y = 0 is the cab floor,
 x east, z south). It uses the same modelling kit, material names and light bake as the rest of the tower."""
 import math, random
@@ -6,8 +6,8 @@ from make_tower_lib import *
 from make_interior_tex import RECT2, A2W, A2H
 
 R = random.Random(21)
-PLAT = (-3.10, 3.10, -3.35, 1.60, 1.25); PH = .17                   # deck: x0, x1, z0, z1, corner cut, height
-TABLE = (0.0, -1.95); DESK_Z = .16
+PLAT = (-3.10, 3.10, -3.50, 1.60, 1.25); PH = .54                   # deck: x0, x1, z0, z1, corner cut, height. Three steps of 18 cm lead up at both back corners
+TABLE = (0.0, .30); BOSS = (-.11, -2.20)                            # the live table; where the head of whoever sits at the boss desk is (the desk itself: tools/make_boss_desk.py)
 RIB0, RIB1, YS = 3.02, 5.58, 3.56                                   # oak ceiling between these distances, at this height
 P = None; OUT = None; panel = collide = spot = pic = None
 
@@ -87,7 +87,7 @@ def ceiling(sc):
     for x, z, r in stars + [(x, z, .009) for x, z in dip + ori]:
         if max(abs(x), abs(z), (abs(x) + abs(z)) / 1.4142) < 2.85: sc.cyl(r, .003, "star", T(x, C - .0015, z), 8, tess=0)
     # the light ring over the table: a rounded rectangle, black outside, glowing underneath
-    y = 2.78; W, D, r = 2.5, 1.5, .55; pts = rrect(W, D, r, 10); n = len(pts)
+    y = 3.02; W, D, r = 2.5, 1.5, .55; pts = rrect(W, D, r, 10); n = len(pts)
     with sc.at(T(TABLE[0], y, TABLE[1])):
         prof = [(-.030, 0), (-.030, .062), (.030, .062), (.030, 0)]; bm = bmesh.new(); rings = []
         for i, p in enumerate(pts):
@@ -121,7 +121,10 @@ def platform(sc):
     for i in range(8):      # mitred edge boards with a brass line, light underneath
         j = (i + 1) % 8; wood(sc, [edge[i], edge[j], inner[j], inner[i]], PH - .035, PH, "oak_dark", .003, tess=.3)
         a, b = deck(-.135), deck(-.143); flat(sc, [a[i], a[j], b[j], b[i]], PH - .02, PH + .0006, "brass", tess=0)
-        q = deck(-.030); a, b = Vector((q[i][0], PH - .040, -q[i][1])), Vector((q[j][0], PH - .040, -q[j][1])); u = (b - a).normalized() * .05; strip(sc, a + u, b - u, .012, power=2.6 * (b - a).length)
+        q = deck(-.024); a, b = Vector((q[i][0], PH - .040, -q[i][1])), Vector((q[j][0], PH - .040, -q[j][1])); u = (b - a).normalized() * .05; strip(sc, a + u, b - u, .012, power=2.6 * (b - a).length)
+        # upright slats round the foot of the deck, washed by that light; a dark gap at the floor lets it float
+        q = deck(-.050); a, b = Vector((q[i][0], 0, -q[i][1])), Vector((q[j][0], 0, -q[j][1])); L = (b - a).length; n = int(L / .046); yaw = -math.degrees(math.atan2(b.z - a.z, b.x - a.x))
+        for k in range(n): p = a + (b - a) * ((k + .5) / n); slat(sc, (PH - .125, .030, .020), "oak_dark", T(p.x, .055 + (PH - .125) / 2, p.z) @ RY(yaw) @ RZ(90), .002, tess=.22)
     field = deck(-.146); w = .148; z = -PLAT[3] - .1; row = 0
     while z < -PLAT[2] + .1:                                          # planks along x
         x = PLAT[0] - R.uniform(0, 1.4)
@@ -132,7 +135,31 @@ def platform(sc):
             if area > .002: wood(sc, q, PH - .02, PH - R.uniform(0, .0006), R.choice(("oak", "oak", "oak_mid")), .0012, tess=.24)
             x += L
         z += w; row += 1
-    lo, hi = deck(.30), deck(0); OUT["HULLS"].append([[round(x, 4), CABY + y, round(-z, 4)] for q, y in ((lo, 0.0), (hi, PH)) for x, z in q] + [[round(x, 4), CABY - .2, round(-z, 4)] for x, z in lo])
+    OUT["HULLS"].append([[round(x, 4), CABY + y, round(-z, 4)] for y in (-.1, PH) for x, z in deck(0)])
+    # the steps: two treads in front of each cut corner at the back, oak on black cheeks, a line of light under every nose
+    x0, x1, z0, z1, c = PLAT; W = .98; RUN = .28; RISE = PH / 3
+    for sx in (-1, 1):
+        with sc.at(T(sx * (x1 - c / 2), 0, z1 - c / 2) @ RY(sx * 45)):          # local z = outwards
+            for k in (1, 2):
+                y = PH - k * RISE; zz = (k - 1) * RUN; slat(sc, (W, .036, RUN + .028), "oak_dark", T(0, y - .018, zz + RUN / 2 + .004), .004, tess=.2); sc.box((W - .05, .002, .010), "brass", T(0, y + .0002, zz + RUN - .012), 0, tess=0)
+                sc.boxa((-W / 2 + .02, .0, zz), (W / 2 - .02, y - .036, zz + RUN - .022), "metal_dark", 0, tess=.2); strip(sc, (-W / 2 + .05, y - .039, zz + RUN - .010), (W / 2 - .05, y - .039, zz + RUN - .010), .008, power=2.2)
+            strip(sc, (-W / 2 + .05, PH - .040, .006), (W / 2 - .05, PH - .040, .006), .008, power=2.2)
+            for s_ in (-1, 1): sc.prism([(0, .012), (2 * RUN + .012, .012), (2 * RUN + .012, RISE - .044), (RUN + .012, 2 * RISE - .044), (0, 3 * RISE - .046 - .02)], .014, "metal_dark", T(s_ * (W / 2 + .004), 0, 0) @ RY(-90), .002, tess=.2)
+            m = sc.M(); low = [(-W / 2, -.1, -.02), (W / 2, -.1, -.02), (-W / 2, -.1, 3 * RUN), (W / 2, -.1, 3 * RUN), (-W / 2, PH, -.02), (W / 2, PH, -.02), (-W / 2, 0, 3 * RUN), (W / 2, 0, 3 * RUN)]
+            OUT["HULLS"].append([[round(v, 4) for v in m @ Vector(p)] for p in low])
+            for s_ in (-1, 1): post(sc, s_ * (W / 2 + .055), -.055)
+    # a low rail at both sides: black posts, a round oak bar to rest a hand on, two steel lines under it
+    for sx in (-1, 1):
+        x = sx * (x1 - .065); a, b = z0 + c + .02, z1 - c - .02
+        for i in range(5): sc.rod((x, PH, a + (b - a) * i / 4), (x, PH + RAIL - .02, a + (b - a) * i / 4), .011, "metal_dark", 14, tess=.3); sc.cyl(.026, .008, "metal_dark", T(x, PH + .004, a + (b - a) * i / 4), 22, .002, tess=0)
+        sc.rod((x, PH + RAIL, a - .05), (x, PH + RAIL, b + .05), .021, "oak_dark", 20, .006, tess=.25)
+        for y in (.17, .33): sc.rod((x, PH + y, a), (x, PH + y, b), .0035, "steel", 8, tess=0)
+        collide((x - .02, PH, a - .05), (x + .02, PH + RAIL + .02, b + .05))
+
+RAIL = .50
+def post(sc, x, z):
+    """Short light post beside the steps."""
+    sc.boxa((x - .020, PH, z - .020), (x + .020, PH + .30, z + .020), "metal_dark", .004, tess=.2); sc.boxa((x - .0205, PH + .235, z - .0205), (x + .0205, PH + .262, z + .0205), "lamp_glow", 0, tess=0); collide((x - .02, PH, z - .02), (x + .02, PH + .30, z + .02))
 
 
 def table(sc):
@@ -160,53 +187,12 @@ def table(sc):
         collide((-hw, 0, -hd), (hw, H, hd))
 
 
-def owner_desk(sc):
-    """The boss's place: from here the whole room and both runways are in view."""
-    TESS[0] = .12; H = .745
-    with sc.at(T(0, PH, DESK_Z)):
-        # one curved oak top: north edge bulges out, south edge hugs the chair
-        top = []; N_ = 28
-        for i in range(N_ + 1): t = i / N_ * 2 - 1; top.append((1.50 * t, .40 - .30 * t * t))           # (x, -z): north edge
-        for i in range(N_ + 1): t = 1 - i / N_ * 2; top.append((1.42 * t, -.34 - .30 * t * t + .02))      # south edge
-        flat(sc, top, H - .034, H, "oak", .006, tess=.12); flat(sc, [(x * .985, y * .97) for x, y in top], H - .046, H - .034, "metal_dark", tess=.3)
-        flat(sc, [(-.36, -.31), (.36, -.31), (.36, .02), (-.36, .02)], H - .001, H + .0025, "leather_green", .001, tess=0)
-        # slatted front that hides the backs of the monitors
-        n = 74
-        for i in range(n + 1):
-            t = i / n * 2 - 1; px, pz = 1.49 * t, -(.415 - .30 * t * t); slope_ = math.degrees(math.atan2(.60 * t, 1.49)); slat(sc, (1.06, .030, .018), "oak", T(px, .53 + .02, pz) @ RY(-slope_) @ RZ(90), .002, tess=.2)
-        for y_ in (.10, .98):
-            pts = [(1.49 * (i / 30 * 2 - 1), y_, -(.398 - .30 * (i / 30 * 2 - 1) ** 2)) for i in range(31)]; sc.tube(pts, .010, "metal_dark", seg=6, tess=0)
-        cap = [(1.505 * (i / 24 * 2 - 1), .435 - .30 * (i / 24 * 2 - 1) ** 2) for i in range(25)]; cap += [(x, y - .062) for x, y in cap[::-1]]; flat(sc, cap, 1.085, 1.110, "oak", .004, tess=.14)
-        for sx in (-1, 1):      # drawer blocks
-            with sc.at(T(sx * 1.08, 0, .28) @ RY(-sx * 18)):
-                sc.boxa((-.23, .03, -.26), (.23, H - .046, .24), "metal_dark", .004); [slat(sc, (H - .09, .066, .016), "oak", T(s_ * .238, .02 + (H - .06) / 2, -.215 + .0725 * q) @ RY(90) @ RZ(90), .002, tess=.15) for s_ in (-1, 1) for q in range(7)]; [slat(sc, (H - .09, .066, .016), "oak", T(-.19 + .0762 * q, .02 + (H - .06) / 2, -.268) @ RZ(90), .002, tess=.15) for q in range(6)]; sc.boxa((-.22, 0, -.25), (.22, .03, .23), "rubber", 0, tess=0)
-                for k, (a, b) in enumerate(((.05, .30), (.31, .50), (.51, .69))): slat(sc, (.444, b - a, .016), "oak", T(0, (a + b) / 2, .248), .002, tess=.14); sc.rod((-.07, (a + b) / 2 + .03, .268), (.07, (a + b) / 2 + .03, .268), .005, "brass", 8, tess=0); [sc.rod((s * .06, (a + b) / 2 + .03, .254), (s * .06, (a + b) / 2 + .03, .268), .003, "brass", 6, tess=0) for s in (-1, 1)]
-                collide((-.24, 0, -.27), (.24, H, .26))
-        collide((-1.0, .3, -.42), (1.0, H - .012, .32)); collide((-1.5, 0, -.42), (1.5, 1.05, -.20))     # the flat top stays free for the hand: microphone, light buttons
-        # three monitors, low enough to look over
-        for id, px, pz, yaw in (("boss_sys", -.80, -.10, 20), ("boss_staff", 0, -.19, 0), ("boss_cctv", .80, -.10, -20)):
-            with sc.at(T(px, H, pz) @ RY(yaw)):
-                panel(id, T(0, .235, 0) @ RX(-9), .010, .018, housing=.022); sc.rod((0, .02, -.06), (0, .22, -.05), .014, "metal_dark", 14, tess=0); sc.rbox((.24, .17, .010), .03, "metal_dark", T(0, .005, -.04) @ RX(-90), .003, tess=0)
-        # banker's lamp
-        with sc.at(T(-1.21, H, .20) @ RY(35)):
-            sc.lathe([(0, 0), (.082, 0), (.085, .006), (.080, .016), (.045, .024), (.014, .032), (.009, .06), (.013, .075), (.008, .09), (.008, .30), (0, .30)], "brass", None, 40, tess=0)
-            pr = [(.075 * math.cos(math.radians(a)), .30 + .062 * math.sin(math.radians(a))) for a in range(-8, 189, 12)]
-            sc.surf(lambda u, v: (.27 * (v - .5), pr[round(u * 16)][1], pr[round(u * 16)][0]), 16, 6, "glass_green", None, .004, tess=0, smooth=60)
-            sc.cyl(.010, .20, "lamp_glow", T(0, .318, 0) @ RZ(90), 14, tess=0); sc.rod((-.02, .30, 0), (.02, .30, 0), .012, "brass", 12, tess=0); [sc.lathe([(0, -.012), (.011, -.004), (.011, .006), (0, .013)], "brass", T(s * .142, .315, 0) @ RZ(90), 14, tess=0) for s in (-1, 1)]
-            sc.tube([(.02, .30, .03), (.02, .24, .03)], .0012, "brass", seg=5, tess=0); sc.lathe([(0, 0), (.004, .003), (.003, .012), (0, .014)], "brass", T(.02, .226, .03), 10, tess=0); q = sc.M() @ Vector((0, .27, 0)); OUT["SHADES"].append([round(v, 4) for v in q] + [2.6])
-        # the things on it
-        pic2(sc, "nameplate", .26, T(0, 1.040, -.4235) @ RY(180)); sc.box((.28, .068, .006), "brass", T(0, 1.040, -.4195), .002, tess=0)
-        P.keyboard(sc, T(-.02, H + .0025, .075)); P.trackball(sc, T(.32, H + .0025, .08)); P.phone(sc, T(.98, H, .27) @ RY(-24)); P.mug(sc, T(-.52, H, .06), "terracotta", 40)
-        sc.cyl(.052, .004, "cork", T(-.52, H + .002, .06), 28, .001, tess=0); P.photo_stand(sc, T(1.30, H, .10) @ RY(-42), "photo", .13)
-        with sc.at(T(-1.02, H, .36) @ RY(22)): sc.box((.215, .012, .30), "leather_tan", T(0, .006, 0), .003, tess=0); P.pad(sc, T(.006, .012, 0) @ RY(1), "paper", .196); P.pen(sc, T(.03, .019, .02) @ RY(58))
-        with sc.at(T(.62, H, .20)): sc.lathe([(0, .004), (.034, 0), (.037, .004), (.037, .098), (.034, .098), (.032, .01), (0, .01)], "leather_tan", None, 26, tess=0); [sc.rod((R.uniform(-.012, .012), .02, R.uniform(-.012, .012)), (R.uniform(-.026, .026), R.uniform(.135, .16), R.uniform(-.026, .026)), .0038, R.choice(("plastic_black", "marker_blue", "red", "strip_amber", "steel")), 8, tess=0) for _ in range(7)]
-        with sc.at(T(1.28, H, .42) @ RY(-30)): sc.box((.12, .010, .085), "oak_dark", T(0, .005, 0), .003, tess=0); P.model_plane(sc, T(0, .008, 0) @ RY(20) @ S(.8))
-        with sc.at(T(-1.36, H, .03) @ RY(30)): sc.lathe([(0, 0), (.040, 0), (.052, .075), (.048, .078), (.040, .070), (0, .070)], "terracotta", None, 26, tess=0); succulent(sc, T(0, .070, 0), .055)
-        # call everybody: gooseneck microphone with its button; the light scenes sit in a small brass plate
-        with sc.at(T(.42, H, -.06) @ RY(-10)):
-            sc.rbox((.10, .13, .030), .018, "metal_dark", T(0, .015, 0) @ RX(-86), .005, 3, tess=0); sc.tube(smooth([(0, .03, -.045), (0, .14, -.05), (0, .23, -.01), (0, .27, .06)], 7), .0045, "metal_dark", seg=8, tess=0); sc.lathe([(0, 0), (.009, .004), (.010, .03), (.006, .042), (0, .044)], "leather", T(0, .268, .055) @ RX(68), 14, tess=0); spot("pa_button", T(0, .0315, .025) @ RX(-86))
-        with sc.at(T(.40, H + .001, .235) @ RY(-4)): sc.box((.235, .006, .072), "brass", T(0, .003, 0), .002, tess=0); pic2(sc, "scenes", .225, T(0, .0064, 0) @ RX(-90)); spot("scenes", T(0, .0066, -.006) @ RX(-90))
-    OUT["CHAIRS"].append(["BOSS", g3w(sc, T(.34, PH, DESK_Z + .92) @ RY(24)), g3w(sc, T(0, PH, DESK_Z + .66))])
+def boss_place(sc):
+    """Where the boss sits: at the front of the deck, over the heads of Tower and Ground. The desk, its screens and switches are built by tools/make_boss_desk.py and boss/desk.gd."""
+    x, z = BOSS; look = -21
+    OUT["CHAIRS"].append(["BOSS", g3w(sc, T(x + .50, PH, z + .62) @ RY(30)), g3w(sc, T(x, PH, z + .07))])
+    OUT["SEATS"]["BOSS"] = {"stand": g3w_(sc.M() @ T(x, PH + 1.68, z + .15) @ RX(look)), "sit": g3w_(sc.M() @ T(x, PH + 1.36, z) @ RX(look))}
+    spot("boss_desk", T(x, PH, z))
 
 
 def g3w(sc, m):
@@ -355,7 +341,7 @@ def briefing(sc):
         TESS[0] = .1; sc.lathe([(0, .708), (.575, .708), (.590, .716), (.592, .730), (.585, .740), (0, .740)], "oak", None, 64, tess=.09); sc.lathe([(0, 0), (.30, 0), (.31, .008), (.29, .020), (.055, .040), (.045, .08), (.045, .66), (.10, .700), (0, .706)], "metal_dark", None, 40, tess=.2); collide((-.5, 0, -.5), (.5, .74, .5))
         pic2(sc, "news", .29, T(-.17, .7415, .10) @ RY(24) @ RX(-90), .004); pic2(sc, "news2", .27, T(-.16, .7455, .12) @ RY(8) @ RX(-90), .006); P.mug(sc, T(.12, .74, .22), "marker_blue", 250); P.mug(sc, T(.30, .74, -.14), "plastic_white", 20); snack(sc, T(.10, .74, -.22)); glasses(sc, T(-.32, .741, -.16) @ RY(150)); P.pad(sc, T(.33, .74, .10) @ RY(-30), "paper", .17); P.pen(sc, T(.36, .7475, .13) @ RY(-60))
         sc.lathe([(0, 0), (.032, 0), (.040, .03), (.026, .10), (.017, .13), (.021, .145), (.018, .145), (.013, .13), (0, .02)], "clear_glass", T(-.02, .74, -.02), 26, tess=0); leafy(sc, T(-.02, .76, -.02), .30, 7, .10, "leaf2", .05, .11, 8)
-        for a in (28, 118, 285): tub_chair(sc, RY(a) @ T(0, 0, .98) @ RY(0), "velvet")
+        for a in (28, 165, 285): tub_chair(sc, RY(a) @ T(0, 0, .98) @ RY(0), "velvet")
 
 def lounge(sc):
     with sc.at(face(225)):
@@ -429,7 +415,6 @@ def ramp_desk(sc):
             sc.boxa((t - .02, .03, -6.80), (t + .42, YL - .035, -6.24), "laminate", .004); sc.boxa((t, 0, -6.78), (t + .40, .03, -6.28), "rubber", 0, tess=0)
             for y0, y1 in ((.045, .27), (.28, .45), (.46, .635)): slat(sc, (.424, y1 - y0, .016), "oak", T(t + .20, (y0 + y1) / 2, -6.232), .002, tess=.15); sc.rod((t + .13, (y0 + y1) / 2 + .02, -6.212), (t + .27, (y0 + y1) / 2 + .02, -6.212), .005, "brass", 8, tess=0)
         M = sc.M(); seat("RAMP", M @ T(.72, 1.68, -5.42) @ RX(-7), M @ T(.72, 1.46, -5.52) @ RX(-7), M @ T(1.35, 0, -4.95) @ RY(28), M @ T(.72, 0, -5.48))
-    with sc.at(T(0, 0, 0)): M = sc.M(); OUT["SEATS"]["BOSS"] = {"stand": g3w_(M @ T(0, PH + 1.68, DESK_Z + .62) @ RX(-9)), "sit": g3w_(M @ T(0, PH + 1.24, DESK_Z + .56) @ RX(-9))}
 
 
 # ------------------------------------------------------------------ operations centre: two more desks, the big display and power board 2
@@ -482,7 +467,7 @@ def operations(sc):
         with sc.at(face(90)):
             x0, x1, y0, y1, z = .98, 1.92, .78, 1.98, -6.84; sc.boxa((x0, y0, -6.965), (x1, y1, z), "metal_light", .006); sc.boxa((x0 + .02, y0 + .02, z), (x1 - .02, y1 - .02, z + .004), "plastic_grey", .002)
             pic2(sc, "board2", .66, T((x0 + x1) / 2, y1 - .085, z + .0052)); cx = (x0 + x1) / 2; f = z + .0045
-            for i, n in enumerate(("rack_c", "desk_ramp", "desk_ops", "big_screens", "deck_lights")): spot("b2_" + n, T(x0 + .10, y1 - .25 - i * .085, f))
+            for i, n in enumerate(("rack_c", "desk_ramp", "desk_ops", "big_screens", "deck_lights", "desk_boss")): spot("b2_" + n, T(x0 + .10, y1 - .25 - i * .085, f))
             for n, x, y in (("b2_gen2", x1 - .20, y1 - .30), ("b2_gen2_reset", x1 - .20, y1 - .47), ("b2_ups2", x1 - .20, y1 - .60), ("b2_solar", x0 + .20, y0 + .25), ("b2_load", cx, y0 + .25), ("b2_bat", x1 - .20, y0 + .25), ("b2_lamp_gen2", x1 - .38, y1 - .30), ("b2_lamp_shed", x1 - .38, y1 - .47), ("b2_lamp_sun", x1 - .38, y1 - .60)): spot(n, T(x, y, f))
             for i in range(4): sc.tube([(x0 + .12 + i * .07, y1, -6.90), (x0 + .12 + i * .07, 2.60, -6.90)], .011, "alu", seg=10, tess=.3)
             sc.boxa((x0 - .10, 2.58, -6.965), (x1 + .10, 2.66, -6.84), "alu", .004); collide((x0, 0, -6.97), (x1, y1, -6.847))
@@ -505,7 +490,7 @@ def solar(sc):
 
 def build(sc, ns):
     setup(ns); OUT.setdefault("STRIPS", []); keep = TESS[0]; P.pic = pic
-    ceiling(sc); platform(sc); table(sc); owner_desk(sc); overhead(sc); consoles_more(sc); briefing(sc); lounge(sc); museum(sc); telescope(sc); pendants(sc); ramp_desk(sc); TESS[0] = keep
+    ceiling(sc); platform(sc); table(sc); boss_place(sc); overhead(sc); consoles_more(sc); briefing(sc); lounge(sc); museum(sc); telescope(sc); pendants(sc); ramp_desk(sc); TESS[0] = keep
 
 def build_radar(sc): keep, g = TESS[0], sc.group; sc.group = "radar"; operations(sc); sc.group = g; TESS[0] = keep
 def build_outside(sc): solar(sc)

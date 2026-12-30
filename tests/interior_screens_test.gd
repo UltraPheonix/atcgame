@@ -1,7 +1,7 @@
 extends RefCounted
 ## The wall screens, the cameras, the live table and the flow desk: they build, live through real traffic without a script error (with and without a building and an
 ## airfield), answer to touch and stay cheap. With a display and --out=dir they are also photographed: --only=wall_wind,table  --set=busy|quiet|bad
-const IDS := ["wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv", "boss_sys", "boss_cctv", "ramp_cctv", "flow", "flow_field", "sys_log", "big_air", "table"]
+const IDS := ["wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv", "ramp_cctv", "flow", "flow_field", "sys_log", "big_air", "table"]
 var tree: SceneTree; var fails := []; var out := ""; var only := []; var sets := ["busy"]
 var boxes := {}        ## panel id -> [SubViewport, Control]
 

@@ -38,6 +38,8 @@ var shake := 0.0                   ## 0..1: the lift is running
 var _sat_at := -100.0              ## s: when the player sat down (the key help shows for a few seconds)
 var yaw := 0.0                       ## radians, counter-clockwise from north
 var pitch := 0.0
+var bow := false                     ## leaning over the controls of the desk in front of the chair (see _desk)
+var bow_at := 0.0                    ## and where along it the eyes are: -1 its left end, 1 its right end
 var auto_move := Vector2.ZERO        ## scripted walking for tests: x right, y forward
 
 var _tower: Node3D
@@ -80,6 +82,7 @@ var _turn_way := 0                   ## a key turns this dial: -1 left, 1 right
 var _turn_t := 0.0
 var _turning: Hw = null
 var _told_zoom := false
+var _bow_now := 0.0
 
 func _ready() -> void:
 	name = "Player"; Controls.install()
@@ -120,7 +123,7 @@ func _let_go() -> void:
 	if _bino_held: set_binoculars(false)
 
 func _drop_everything() -> void:
-	unfocus(); set_binoculars(false); put_light_gun()
+	unfocus(); set_bow(false); set_binoculars(false); put_light_gun()
 	if seated: seated.leave(); seated = null
 	if _glide: _glide.kill()
 	_gliding = false; _looking = false; cursor_mode = false; _eye = EYE
@@ -138,12 +141,12 @@ func set_cursor_mode(b: bool) -> void:
 
 func _mouse() -> void:
 	if DisplayServer.get_name() == "headless": return
-	var free := not _playing() or ((cursor_mode or focused_panel_id != "") and not _looking)
+	var free := not _playing() or _free_pointer()
 	var m := Input.MOUSE_MODE_VISIBLE if free else Input.MOUSE_MODE_CAPTURED
 	if Input.mouse_mode != m: Input.mouse_mode = m
 
 func _free_pointer() -> bool:
-	return (cursor_mode or focused_panel_id != "") and not _looking
+	return (cursor_mode or bow or focused_panel_id != "") and not _looking
 
 func _pointer() -> Vector2:
 	return get_viewport().get_mouse_position() if _free_pointer() else get_viewport().get_visible_rect().size * 0.5
@@ -161,6 +164,7 @@ func _input(e: InputEvent) -> void:
 func step_back() -> void:
 	if binoculars_on: set_binoculars(false)
 	elif focused_panel_id != "": unfocus()
+	elif bow: set_bow(false)
 	elif gun_on: put_light_gun()
 	elif seated: stand_up()
 
@@ -186,7 +190,8 @@ func _button(e: InputEventMouseButton) -> void:
 			if e.pressed: _click(e.double_click)
 			else: shining = false; _release_panel()
 		MOUSE_BUTTON_RIGHT:
-			if cursor_mode: _looking = e.pressed; _mouse()
+			if bow: set_bow(not e.pressed)
+			elif cursor_mode: _looking = e.pressed; _mouse()
 			elif e.pressed: _bino_held = true; set_binoculars(true)
 			elif _bino_held: _bino_held = false; set_binoculars(false)
 		MOUSE_BUTTON_MIDDLE:
@@ -205,11 +210,14 @@ func _key(e: InputEventKey) -> void:
 		elif Time.get_ticks_msec() / 1000.0 - _tab_t > 0.35: set_cursor_mode(not cursor_mode)
 		get_viewport().set_input_as_handled(); return
 	if not e.pressed or e.meta_pressed or e.ctrl_pressed: return
+	if e.is_action("desk_view") and not _desk().is_empty(): set_bow(not bow); return
+	if bow and _bow_key(e): return
 	if focused_panel_id != "":
 		var strip: ControlStrip = _tower.panels[focused_panel_id].strip
 		if _dial() != null and (e.is_action("use") or e.is_action("turn_left")): _turn(1 if e.is_action("use") else -1)      # the pointer rests on a dial of the strip
 		elif strip != null and e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]: _press_strip(strip)
 		elif strip != null and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_6 and strip.press_key(e.physical_keycode - KEY_0): pass
+		elif strip != null and strip.has_method("hand_turn") and (e.is_action("use") or e.is_action("turn_left")): strip.hand_turn(1 if e.is_action("use") else -1)      # a console on the desk: its knob turns blind
 		elif e.is_action("walk_back") or e.is_action("use"): unfocus()
 		elif e.is_action("walk_left"): _neighbour(-1)
 		elif e.is_action("walk_right"): _neighbour(1)
@@ -235,7 +243,7 @@ func _goto_key(e: InputEventKey) -> void:
 		if e.is_action(a): go_to_position(Controls.GOTO[a]); get_viewport().set_input_as_handled()
 
 func _use() -> void:
-	if seated and not _gliding: stand_up(); return     # in the chair this key only means "get up"; screens and things take a click
+	if seated and not _gliding and (_desk().is_empty() or _thing == null): stand_up(); return     # in the chair this key means "get up"; screens and things take a click. Only at a desk full of controls it works the one in front of the eyes
 	if _dial() != null: _turn(1); return
 	if _thing: _thing.use(self); return
 	if _panel: focus_panel(_panel.id); return
@@ -271,11 +279,46 @@ func _release_panel() -> void:
 	if _pressed_panel and is_instance_valid(_pressed_panel): _pressed_panel.pointer_button(_panel_px, MOUSE_BUTTON_LEFT, false)
 	_pressed_panel = null
 
+# ------------------------------------------------------------------ a desk full of controls
+## The desk in front of the chair, if it has a console one can lean over: what stands under "desk" in Tower.extra_seats of this seat, {} = none.
+## {eye: Vector3 in the tower, turn: degrees north of which the desk lies, pitch, fov, side: degrees to its ends, slide: m the head moves with them, strip: ControlStrip whose keys are 1 to 6}
+func _desk() -> Dictionary:
+	if seated == null or _tower == null: return {}
+	return _tower.extra_seats.get(String(seated.pos_id), {}).get("desk", {})
+
+func set_bow(b: bool) -> void:
+	if b == bow or b and (_desk().is_empty() or _gliding): return
+	if b: unfocus(); set_binoculars(false); put_light_gun(); bow_at = clampf(wrapf(deg_to_rad(float(_desk().get("turn", 0.0))) - yaw, -PI, PI) / deg_to_rad(float(_desk().side)), -1.0, 1.0); _bow_now = bow_at
+	bow = b; _looking = false; velocity = Vector3.ZERO; _cam_start(0.34); _mouse(); Bus.player_focus_changed.emit(focused_panel_id)
+
+## Leaning over: E and Q turn or press what is under the pointer, 1 to 6 are the big keys, S goes back. True when the key was meant for the desk.
+func _bow_key(e: InputEventKey) -> bool:
+	var strip: Object = _desk().get("strip")
+	if e.is_action("use"):
+		if _dial() != null: _turn(1)
+		elif _thing: _thing.use(self)
+	elif e.is_action("turn_left"):
+		if _dial() != null: _turn(-1)
+	elif e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_6:
+		if strip != null: strip.press_key(e.physical_keycode - KEY_0)
+	elif e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		if _thing is Hw: (_thing as Hw).push()
+	elif e.is_action("walk_back"): set_bow(false)
+	else: return e.is_action("walk_left") or e.is_action("walk_right") or e.is_action("walk_forward")
+	return true
+
+## A and D, or the pointer at the edge of the picture, move the eyes along the desk.
+func _bow_transform(d: float) -> Transform3D:
+	var k := _desk(); var way := Input.get_axis("walk_left", "walk_right") if _playing() else 0.0; var r := get_viewport().get_visible_rect().size
+	if _playing() and DisplayServer.get_name() != "headless" and get_window().has_focus() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT): var x := clampf(_pointer().x / r.x, 0.0, 1.0); way += maxf(0.0, (x - 0.88) / 0.12) - maxf(0.0, (0.12 - x) / 0.12)
+	bow_at = clampf(bow_at + clampf(way, -1.0, 1.0) * d * 1.5, -1.0, 1.0); _bow_now = lerpf(_bow_now, bow_at, 1.0 - exp(-d * 12.0))
+	var b := Basis(Vector3.UP, deg_to_rad(float(k.get("turn", 0.0)) - float(k.side) * _bow_now)); return _tower.global_transform * Transform3D(b * Basis(Vector3.RIGHT, -deg_to_rad(float(k.pitch))), (k.eye as Vector3) + Basis(Vector3.UP, deg_to_rad(float(k.get("turn", 0.0)))) * Vector3(float(k.get("slide", 0.0)) * _bow_now, 0, 0))
+
 # ------------------------------------------------------------------ screens up close
 func focus_panel(id: String) -> void:
 	if _tower == null or not _tower.panels.has(id) or id == focused_panel_id: return
 	if focused_panel_id != "": _tower.panels[focused_panel_id].focused = false; _tower.panels[focused_panel_id].set_hover(false)
-	set_binoculars(false); put_light_gun(); _set_hover(null)
+	set_binoculars(false); put_light_gun(); set_bow(false); _set_hover(null)
 	var p: PanelScreen = _tower.panels[id]
 	var up := p.global_position.y - global_position.y
 	if up < -0.3 or up > 4.0: # on another floor: go there first
@@ -341,7 +384,7 @@ func _focus_button(e: InputEventMouseButton) -> void:
 			if e.button_index == MOUSE_BUTTON_LEFT: _thing = c; c.use(self)
 			return
 		if c != null and c.has_meta("strip"):          # the metal itself: of this screen nothing happens, of its neighbour the eyes go there
-			if e.button_index == MOUSE_BUTTON_LEFT and c.get_meta("panel_frame") != p: focus_panel(c.get_meta("panel_frame").id)
+			if e.button_index == MOUSE_BUTTON_LEFT and c.get_meta("panel_frame", p) != p: focus_panel(c.get_meta("panel_frame").id)
 			return
 	if not e.pressed: _panel_px = px if px != Vector2.INF else _panel_px; _release_panel(); return
 	if px == Vector2.INF:
@@ -355,6 +398,7 @@ func _focus_button(e: InputEventMouseButton) -> void:
 		MOUSE_BUTTON_LEFT: _pressed_panel = p; p.pointer_button(px, MOUSE_BUTTON_LEFT, true, e.double_click)
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			if takes_wheel(p): p.pointer_scroll(px, e.button_index == MOUSE_BUTTON_WHEEL_UP)
+			elif p.strip != null and p.strip.has_method("hand_turn"): p.strip.hand_turn(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 			else: magnify(1.16 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.16)
 		MOUSE_BUTTON_MIDDLE: p.pointer_button(px, MOUSE_BUTTON_MIDDLE, true); p.pointer_button(px, MOUSE_BUTTON_MIDDLE, false)
 
@@ -391,7 +435,7 @@ func _set_hover(p: PanelScreen) -> void:
 ## Walks (same floor) or cuts (other floor) to a working position.
 func go_to_position(pos: StringName) -> void:
 	if _tower == null: return
-	unfocus(); set_binoculars(false)
+	unfocus(); set_bow(false); set_binoculars(false)
 	if gun_on and pos == &"APP": put_light_gun()
 	if seated: seated.leave(); seated = null
 	var t: Transform3D = People.beside(pos, _tower.seat_transform(pos))
@@ -422,7 +466,7 @@ func _room_at(feet: Vector3) -> bool:
 
 func stand_up() -> void:
 	if seated == null: return
-	var c := seated; var away := rolled or not c.near_desk(); seated = null; c.leave(away)
+	set_bow(false); var c := seated; var away := rolled or not c.near_desk(); seated = null; c.leave(away)
 	var t := Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0)), global_position + Vector3(0, EYE, 0))
 	if not away: t.origin = _tower.seat_transform(c.pos_id).origin
 	else: t.origin += _step_out()
@@ -466,7 +510,7 @@ func _physics_process(d: float) -> void:
 	_pos0 = _pos1
 	if _playing() or auto_move != Vector2.ZERO:
 		var mv := auto_move
-		if mv == Vector2.ZERO and focused_panel_id == "": mv = Input.get_vector("walk_left", "walk_right", "walk_back", "walk_forward")
+		if mv == Vector2.ZERO and focused_panel_id == "" and not bow: mv = Input.get_vector("walk_left", "walk_right", "walk_back", "walk_forward")
 		if seated and not _gliding and focused_panel_id == "": _ride(mv, d)
 		if not _gliding and not seated and focused_panel_id == "": _walk(mv, d)
 	_pos1 = global_position
@@ -570,6 +614,7 @@ func _camera(d: float) -> void:
 		if lens > 1.001:
 			var at := _mouse_seen if _mouse_seen.x >= 0.0 else r * 0.5; var h := 2.0 * tan(deg_to_rad(fov) * 0.5) * t.origin.distance_to(_tower.panels[focused_panel_id].global_position); var off := (at / r - Vector2(0.5, 0.5)).clamp(Vector2(-0.5, -0.5), Vector2(0.5, 0.5)) * Vector2(h * r.x / maxf(r.y, 1.0), h) * (1.0 - 1.0 / lens)
 			t.origin += t.basis.x * off.x - t.basis.y * off.y; fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(fov) * 0.5) / lens))
+	elif bow and not _desk().is_empty(): t = _bow_transform(d); fov = float(_desk().fov)
 	if _bino_k > 0.001:
 		_noise_t += d; var amp := deg_to_rad(0.34) * lerpf(0.16, 1.0, _sway) * _bino_k * (0.7 if seated else 1.0)
 		t.basis = t.basis * Basis.from_euler(Vector3(_noise.get_noise_1d(_noise_t * 0.9), _noise.get_noise_1d(_noise_t * 0.8 + 90.0), _noise.get_noise_1d(_noise_t * 0.5 + 40.0) * 0.6) * amp)
@@ -625,17 +670,19 @@ func _aim() -> void:
 	prompt_text = _prompt()
 
 func _prompt() -> String:
-	if focused_panel_id != "" and not (_thing is Hw) or binoculars_on: return ""
 	var k := Controls.label("use")
+	if focused_panel_id != "" and not (_thing is Hw) and not binoculars_on and _tower.panels[focused_panel_id].strip != null and _tower.panels[focused_panel_id].strip.has_method("hand_words"): return _tower.panels[focused_panel_id].strip.hand_words(Controls.label("turn_left"), k)
+	if focused_panel_id != "" and not (_thing is Hw) or binoculars_on: return ""
+	var click := seated != null and _desk().is_empty()           # at a desk full of controls the hands reach the keys too
 	if focused_panel_id != "" and _dial() == null: return "Click   %s" % _thing.prompt
 	if gun_on: return ""
 	if _dial() != null:
-		var s := _dial().sides(); var l: String = "" if s[0] == "" else "%s ‹ %s" % ["Click left" if seated else Controls.label("turn_left"), s[0]]; var r: String = "" if s[1] == "" else "%s › %s" % [s[1], "Click right" if seated else k]
+		var s := _dial().sides(); var l: String = "" if s[0] == "" else "%s ‹ %s" % ["Click left" if click else Controls.label("turn_left"), s[0]]; var r: String = "" if s[1] == "" else "%s › %s" % [s[1], "Click right" if click else k]
 		return ("%s        %s        %s" % [l, _thing.prompt, r]).strip_edges()
 	if seated:
 		if _thing: return "Click   %s" % _thing.prompt
 		if _panel and Settings.get_v("game/hints"): return ("Click   %s" if _panel_far else "Double-click   Lean in: %s") % _panel.title
-		return "W A S D   Roll the chair      %s   Get up" % k if Time.get_ticks_msec() * 0.001 - _sat_at < 8.0 else ""
+		return "" if bow else ("" if _desk().is_empty() else "%s   Look down at the desk      " % Controls.label("desk_view")) + "W A S D   Roll the chair      %s   Get up" % k if Time.get_ticks_msec() * 0.001 - _sat_at < 8.0 else ""
 	if _thing: return "%s   %s" % [k, _thing.prompt]
 	if _panel and Settings.get_v("game/hints"): return "%s   %s" % [k, _panel.title]
 	return ""

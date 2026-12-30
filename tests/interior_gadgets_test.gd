@@ -12,7 +12,7 @@ func run() -> Array:
 	var it: TowerInterior = main.mods.get("interior"); if it == null: return ["interior did not load"]
 	Game.start_shift({"seed": 5, "hour": 12.0}); for i in 6: await tree.process_frame
 	Sim.running = false; Sim.wx.precip = "none"; Sim.wx.cover = 0.0
-	for s in ["b2_gen2", "g_wdir", "timer0", "scenes", "pa_button", "telescope", "museum"]: ok(TowerLayout.SPOTS.has(s), "no place for " + s)
+	for s in ["b2_gen2", "g_wdir", "timer0", "boss_desk", "telescope", "museum"]: ok(TowerLayout.SPOTS.has(s), "no place for " + s)
 	var u: Building = Game.building
 	# breakers of board 2 switch real circuits
 	it.controls.b2_desk_ramp.set_value("on"); it.controls.b2_desk_ramp.use(null); await _wait(tree, 0.4); u.step(0.1); ok(u.breakers.desk_ramp == "off" and not u.live("desk_ramp"), "ramp breaker did nothing: %s" % u.breakers.desk_ramp)

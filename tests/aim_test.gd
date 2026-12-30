@@ -23,10 +23,11 @@ func _floor(y: float) -> float: return 45.5 if y < 49.3 else 50.0
 
 ## "" when somebody can use it, else what is in the way.
 func _try(n: Node3D) -> String:
-	var at := _middle(n); var l := t.to_local(at); var fl := _floor(l.y); var spots := 0; var blame := {}
+	var at := _middle(n); var l := t.to_local(at); var spots := 0; var blame := {}
 	for r in [0.55, 0.7, 0.85, 0.45, 1.0, 1.2, 1.5, 1.8, 2.1]:
-		for k in 24:
-			var a := TAU * k / 24.0; var s := Vector3(l.x + cos(a) * r, fl, l.z + sin(a) * r)
+		for k in 48:
+			var a := TAU * k / 24.0; var s := Vector3(l.x + cos(a) * r, _floor(l.y) if k < 24 else 50.54, l.z + sin(a) * r)          # on the floor, or on the platform of the boss
+			if k >= 24 and l.y < 50.54: break
 			if not _free(s): continue
 			spots += 1; var eye := t.to_global(s + Vector3(0, 1.68, 0))
 			if eye.distance_to(at) > 2.5: continue

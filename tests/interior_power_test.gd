@@ -53,10 +53,10 @@ func _logic() -> void:
 	b.hour = 12.0; b.cover = 0.0; run_.call(30.0); var noon := b.solar_kw; var fed := b.mains_kw(); b.cover = 1.0; run_.call(30.0); ok(noon > 14.0 and b.solar_kw < noon * 0.4, "clouds do not matter: %.1f and %.1f" % [noon, b.solar_kw]); ok(b.mains_kw() > fed + 5.0, "the roof saves nothing"); b.hour = 1.0; run_.call(30.0); ok(b.solar_kw < 0.05, "sun at night")
 	var m := b.ups_minutes(); ok(m > 24.0 and m < 40.0, "batteries last %.0f minutes" % m); b.set_ups2(false); ok(b.ups_minutes() < m * 0.8, "the second cabinet adds nothing"); b.set_ups2(true); ok(absf(b.ups_minutes() - m) < 1.0, "the second cabinet lost its charge")
 	ok(b.history.size() > 10 and b.history.size() <= Building.HISTORY_N, "history has %d samples" % b.history.size())
-	for id in ["ramp_map", "ramp_list", "flow", "sys_power", "sys_net", "table", "wall_rwy", "big_air", "boss_cctv"]: ok(b.screen(id).state == "ok", id + " should work")
+	for id in ["ramp_map", "ramp_list", "flow", "sys_power", "sys_net", "table", "wall_rwy", "big_air", "boss_camera"]: ok(b.screen(id).state == "ok", id + " should work")
 	b.set_breaker("desk_ramp", false); ok(b.screen("ramp_map").state == "dark" and b.screen("flow").state == "ok", "the ramp breaker"); b.set_breaker("desk_ramp", true)
 	b.set_server("display", false); ok(b.screen("table").state == "no_signal" and b.screen("sys_power").state == "ok" and b.screen("radar_twr").state == "ok", "the display server"); b.set_server("display", true)
-	b.set_server("camera", false); ok(b.screen("boss_cctv").state == "no_signal" and b.screen("wall_wind").state != "dark", "the camera server")
+	b.set_server("camera", false); ok(b.screen("boss_camera").state == "no_signal" and b.screen("wall_wind").state != "dark", "the camera server")
 
 func _shots_normal(out: String) -> void:
 	for id in IDS: await shot(id, id, out)

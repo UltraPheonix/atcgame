@@ -7,12 +7,12 @@ const COL := {"mains": Color("58c7e8"), "gen": Color("ff9d4d"), "gen2": Color("c
 const SHORT := {
 	"cab_lights": "Cab lights", "radar_lights": "Radar room", "sockets": "Sockets", "hvac_cab": "Cab air", "glass_heat": "Window heat", "lift": "Lift", "outside": "Outside", "blinds": "Sun shades", "big_screens": "Wall screens", "deck_lights": "Deck lights",
 	"lights_n": "Rwy 09L/27R", "lights_s": "Rwy 09R/27L", "lights_twy": "Taxiways", "lights_als": "Approach", "beacon": "Beacon", "radio_main": "Main radios", "radio_stby": "Standby radio", "cooling": "Cooling", "lamps": "Desk lamps", "ups_in": "Charger",
-	"rack_a": "Rack A", "rack_b": "Rack B", "rack_c": "Rack C", "desk_del": "Delivery", "desk_gnd": "Ground", "desk_twr": "Tower", "desk_app": "Approach", "desk_ramp": "Ramp", "desk_ops": "Flow desk", "shared": "Weather", "alarms": "Alarms", "sensors": "Sensors",
+	"rack_a": "Rack A", "rack_b": "Rack B", "rack_c": "Rack C", "desk_del": "Delivery", "desk_gnd": "Ground", "desk_twr": "Tower", "desk_app": "Approach", "desk_ramp": "Ramp", "desk_ops": "Flow desk", "desk_boss": "Boss desk", "shared": "Weather", "alarms": "Alarms", "sensors": "Sensors",
 }
 const RISK := {
 	"rack_a": "Half of the computers stop. The others must do all the work.", "rack_b": "Half of the computers stop. The others must do all the work.", "rack_c": "The flow desk, the wall screens and the cameras stop.",
 	"desk_del": "The Delivery desk goes dark.", "desk_gnd": "The Ground desk goes dark.", "desk_twr": "The Tower desk goes dark.", "desk_app": "The Approach desk goes dark.", "desk_ramp": "The Ramp desk goes dark.",
-	"desk_ops": "The flow desk and this very screen go dark.", "shared": "The weather and lighting screens go dark.", "alarms": "The alarm panel goes dark.", "lights_n": "Runway 09L/27R loses its lights.", "lights_s": "Runway 09R/27L loses its lights.",
+	"desk_ops": "The flow desk and this very screen go dark.", "desk_boss": "The screens of the boss desk go dark. Its phones and alarm keys still work.", "shared": "The weather and lighting screens go dark.", "alarms": "The alarm panel goes dark.", "lights_n": "Runway 09L/27R loses its lights.", "lights_s": "Runway 09R/27L loses its lights.",
 	"cooling": "The computers get too hot in about six minutes.", "ups_in": "The computers then live on the batteries.",
 }
 const BOARDS := [["MAIN", "Everyday", "off in a power cut", 5], ["ESS", "Essential", "the generators carry this", 5], ["UPS", "Computers", "no break: the batteries bridge every gap", 6]]

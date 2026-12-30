@@ -1,14 +1,14 @@
 class_name TowerInterior
 extends Node3D
-## Everything in the cab and the radar room that is not a screen: dials that need no electricity, wake timers, power board 2, the light scenes on the owner's desk,
-## the microphone that sends for the technician, the telescope and the museum. Places come from TowerLayout.SPOTS (tools/make_interior.py).
+## Everything in the cab and the radar room that is not a screen: dials that need no electricity, wake timers, power board 2, the light scenes and
+## the technician (their buttons are on the boss desk: boss/desk.gd), the telescope and the museum. Places come from TowerLayout.SPOTS (tools/make_interior.py).
 
 const SCENES := [["day", 1.0, "off"], ["evening", 0.35, "warm"], ["night", 0.06, "warm"], ["red", 0.0, "red"]]
 const TIMERS := [[120, "2"], [180, "3"], [60, "1"]]          ## seconds, what is printed under the button
 const TECH_S := 40.0           ## how long the technician walks
 const MUSEUM := ["The first radio. It ran 18 hours on one battery and it still works.", "The first mug. Chipped in the first winter, never replaced.",
 	"The first earnings of this airport: one landing fee, framed the same night.", "The hut where it all began. Look down to the runway: it is still standing there."]
-const FEEDS := {"rack_c": "Rack C", "desk_ramp": "Ramp desk", "desk_ops": "Radar room desks", "big_screens": "Big screens", "deck_lights": "Deck lights"}
+const FEEDS := {"rack_c": "Rack C", "desk_ramp": "Ramp desk", "desk_ops": "Radar room desks", "big_screens": "Big screens", "deck_lights": "Deck lights", "desk_boss": "Boss desk"}
 
 var controls := {}             ## name -> Hw
 var lamps := {}                ## name -> HwLamp
@@ -24,7 +24,7 @@ func _ready() -> void:
 	name = "Interior"; var t := Game.tower
 	if t == null: set_process(false); return
 	transform = t.global_transform
-	_dials(); _timers(); _board(); _boss(); _things()
+	_dials(); _timers(); _board(); _things(); add_child(BossDeskTop.new())
 	if TowerCameras.it == null: get_parent().add_child.call_deferred(TowerCameras.new())
 	Bus.shift_started.connect(func(_c: Dictionary) -> void: tech = {}; left = [0.0, 0.0, 0.0])
 
@@ -83,16 +83,9 @@ func _board() -> void:
 	_lamp("l_shed", "pilot", "b2_lamp_shed", {"label": "Dropped", "color": "amber", "tell": func() -> String: return "Amber: generator 2 is too small, so something was switched off to save it"}, func() -> bool: return b() != null and not b().shed.is_empty())
 	_lamp("l_sun", "pilot", "b2_lamp_sun", {"label": "Sun", "color": "yellow"}, func() -> bool: return b() != null and b().solar_kw > 1.0)
 
-# ------------------------------------------------------------------ the owner's desk
-func _boss() -> void:
-	for i in 4:
-		var h := _hw("scene%d" % i, "button", "scenes", {"label": "", "color": "white", "plate": false, "what": "Room light: " + String(SCENES[i][0]), "action": "change the light in the whole cab"}, Callable(), func(v: Variant) -> void: if v: set_scene(i), Vector3(0.225 * (-0.36 + 0.24 * i), 0.004, 0))
-		h.scale = Vector3.ONE * 0.62
-	_hw("mic", "button", "pa_button", {"label": "", "color": "red", "plate": false, "what": "Microphone to the whole building", "action": "send for the technician"}, Callable(), func(v: Variant) -> void: if v: call_technician())
-
+# ------------------------------------------------------------------ light scenes and the technician
 func set_scene(i: int) -> void:
 	scene = SCENES[i][0]; Game.tower.set_lamps(SCENES[i][2]); Game.tower.set_room_light(SCENES[i][1], "cab")
-	for k in 4: controls["scene%d" % k].set_lit(k == i)
 
 ## What is wrong that a person with a screwdriver can put right? {} = nothing
 func first_fault() -> Dictionary:
@@ -105,7 +98,7 @@ func first_fault() -> Dictionary:
 	return {}
 
 func call_technician() -> void:
-	Game.tower.sound("caution_chime", to_global(at("pa_button").origin), -8.0)
+	Game.tower.sound("caution_chime", to_global(at("boss_desk").origin + Vector3(0, 0.75, -0.5)), -8.0)
 	if not tech.is_empty(): Bus.toast.emit("The technician is already on the way to %s." % tech.text, "info"); return
 	var f := first_fault()
 	if f.is_empty(): Bus.toast.emit("Technician: everything works down here.", "info"); return
