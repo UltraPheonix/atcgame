@@ -19,7 +19,7 @@ This stands above everything else written about events in LIVING.md, BOSS.md, FU
 6. **It matters.** For minutes: a closed runway, holding planes short of fuel, full stands. For the shift: late planes, a damaged light, a tired colleague, an aircraft that has to be towed. For later: the report, the logbook, how people speak to you,
    repairs that cost money, a pilot who remembers. People can be hurt if it goes wrong, shown with respect and never as spectacle.
 7. **Silence is allowed.** The most tense moments are waiting: the plane on final, the engines standing ready, everybody at the window.
-8. **It is rare.** One serious emergency in two or three shifts, never two at once unless one causes the other. Small troubles are ordinary work and stay ordinary.
+8. **It is rare for a controller:** one serious emergency in two or three hours of work, never two at once unless one causes the other. **Boss mode is different by the owner's wish** ("not calm, many incidents at once"): there it comes on top of three to five running incidents, see BOSS.md. The tone stays the same: real, never a game show.
 9. **Learning is honest.** On trainee help a colleague beside you suggests the next step in a sentence ("Ask him how much fuel he has"). Afterwards the report tells the story in order, with times, and says what made the difference.
 
 ## How we test it
