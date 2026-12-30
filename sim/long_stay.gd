@@ -85,6 +85,7 @@ static func _add(tr) -> bool:
 		if s > spare: spare = s; best = c
 	if best == "": return false
 	var id: String = free[best][_rng.randi() % free[best].size()]
+	for i in 2: var other: String = free[best][_rng.randi() % free[best].size()]; if absf(Airport.stands[other].x) < absf(Airport.stands[id].x): id = other      # rather where the tower looks
 	var sizes: Array = {"mid": [3, 3, 3, 2], "big": [4], "remote": [2], "ga": [1], "cargo": [4]}[best]; var size: int = sizes[_rng.randi() % sizes.size()]
 	if best == "ga": _make("C56X" if _rng.randf() < 0.6 else "C172", "", id); return true
 	var w := []                                  # an airline and one of its types, by the size of its fleet
