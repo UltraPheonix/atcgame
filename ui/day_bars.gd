@@ -5,9 +5,9 @@ var figures := {}
 func _draw() -> void:
 	var l: Array = figures.get("hours", []).slice(-23); var now: Dictionary = figures.get("now", {}).duplicate(); now.h = int(Sim.hour); l.append(now)
 	var top := 1; for e in l: top = maxi(top, int(e.get("landed", 0)) + int(e.get("departed", 0)))
-	var w := size.x / 24.0; var h := 210.0; var base := 40.0 + h
+	var w := size.x / 24.0; var h := 190.0; var base := 64.0 + h
 	UiKit.label(self, Rect2(0, 0, 700, 26), "Planes by the hour, the last 24 hours", 17, UiKit.TEXT, UiKit.LEFT, true)
-	UiKit.label(self, Rect2(size.x - 420, 0, 200, 26), "Landings", 16, UiKit.ARR, UiKit.RIGHT); UiKit.label(self, Rect2(size.x - 200, 0, 200, 26), "Takeoffs", 16, UiKit.DEP, UiKit.RIGHT)
+	UiKit.label(self, Rect2(400, 0, 100, 26), "Landings", 16, UiKit.ARR, UiKit.LEFT); UiKit.label(self, Rect2(500, 0, 100, 26), "Takeoffs", 16, UiKit.DEP, UiKit.LEFT)
 	for i in l.size():
 		var e: Dictionary = l[i]; var x := (24 - l.size() + i) * w; var a := h * float(e.get("landed", 0)) / top; var d := h * float(e.get("departed", 0)) / top; var k := 0.45 if e.get("away", false) else 1.0
 		draw_rect(Rect2(x + 4, base - a, w - 8, a), Color(UiKit.ARR, 0.85 * k)); draw_rect(Rect2(x + 4, base - a - d, w - 8, d), Color(UiKit.DEP, 0.85 * k))

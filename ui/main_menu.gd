@@ -195,20 +195,20 @@ func _page_shifts() -> void:
 func _page_setup() -> void:
 	_heading("Free play", "The airport is open day and night. Stay as long as you like, go home, come back.")
 	if _setup.is_empty(): _setup = {"hour": 8.5, "season": "autumn", "weather": "fair", "traffic": 0.45, "events": true, "day_speed": 4.0, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}}
-	var v := _col(84, 146, 620, 10); var go := UiKit.Btn.new("Open the tower", UiKit.Btn.PRIMARY, 20, Vector2(306, 62))
+	var v := _col(84, 164, 640, 12); var go := UiKit.Btn.new("Open the tower", UiKit.Btn.PRIMARY, 20, Vector2(316, 62))
 	_row_desks(v, go); _gap(v, 4); _row_weather(v); _row_when(v); _row_traffic(v); _gap(v, 2); _row_time(v, _setup.day_speed, func(x): _setup.day_speed = x); _row_tower(v); _gap(v, 10)
 	# at the bottom the airport that is already there, and the new one
 	var saved: Dictionary = Game.free.saved(); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); v.add_child(h); go.sound = "confirm"
 	if saved.has("day"):
-		var c := UiKit.Btn.new("Continue", UiKit.Btn.PRIMARY, 20, Vector2(306, 62)); c.note = "%s, %s" % [Almanac.date_words(saved.day, true), UiKit.clock(saved.hour)]; c.sound = "confirm"; c.pressed.connect(_resume); h.add_child(c); go.kind = UiKit.Btn.NORMAL; go.note = "A new airport replaces the saved one"
-	else: go.custom_minimum_size.x = 620
+		var c := UiKit.Btn.new("Continue", UiKit.Btn.PRIMARY, 20, Vector2(316, 62)); c.note = "%s, %s" % [Almanac.date_words(saved.day, true), UiKit.clock(saved.hour)]; c.sound = "confirm"; c.pressed.connect(_resume); h.add_child(c); go.kind = UiKit.Btn.NORMAL; go.note = "A new airport replaces the saved one"
+	else: go.custom_minimum_size.x = 640
 	go.pressed.connect(func(): Game.free.open(_setup.merged({"day": Almanac.start_day(_setup.season)}))); h.add_child(go)
 	_back("title")
 
 func _row_desks(v: Node, go: UiKit.Btn) -> void:
 	_lbl(v, "Where you work", 15, UiKit.DIM); var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); v.add_child(row); go.set_disabled_soft(not _setup.staffing.values().has("PLAYER"))
 	for p in Airport.POSITIONS:
-		var b := UiKit.Btn.new(Airport.POSITION_NAMES[p].replace("Clearance ", ""), UiKit.Btn.NORMAL, 17, Vector2(149, 58)); b.note = {&"DEL": "Flight plans", &"GND": "Push and taxi", &"TWR": "Runways", &"APP": "Radar"}[p]; b.on = _setup.staffing[p] == "PLAYER"; row.add_child(b)
+		var b := UiKit.Btn.new(Airport.POSITION_NAMES[p].replace("Clearance ", ""), UiKit.Btn.NORMAL, 17, Vector2(154, 58)); b.note = {&"DEL": "Flight plans", &"GND": "Push and taxi", &"TWR": "Runways", &"APP": "Radar"}[p]; b.on = _setup.staffing[p] == "PLAYER"; row.add_child(b)
 		b.pressed.connect(func(): _setup.staffing[p] = "AI" if _setup.staffing[p] == "PLAYER" else "PLAYER"; b.on = _setup.staffing[p] == "PLAYER"; go.set_disabled_soft(not _setup.staffing.values().has("PLAYER")))
 
 func _row_weather(v: Node) -> void:
@@ -224,7 +224,7 @@ func _row_when(v: Node) -> void:
 func _row_traffic(v: Node) -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); v.add_child(h)
 	var tr := UiKit.Slide.new("Traffic", 0, 17); tr.lo = 0.1; tr.hi = 1.0; tr.step = 0.05; tr.value = _setup.traffic; tr.fmt = func(x): return "%s, about %d planes an hour" % [["Quiet", "Steady", "Busy", "Relentless"][clampi(int(x * 4.0), 0, 3)], roundi(lerpf(12.0, 60.0, x))]
-	tr.changed.connect(func(x): _setup.traffic = x); tr.custom_minimum_size = Vector2(456, 48); h.add_child(tr)
+	tr.changed.connect(func(x): _setup.traffic = x); tr.custom_minimum_size = Vector2(476, 48); h.add_child(tr)
 	var b := UiKit.Btn.new("Emergencies", UiKit.Btn.NORMAL, 16, Vector2(150, 42)); b.on = _setup.events; b.pressed.connect(func(): _setup.events = not _setup.events; b.on = _setup.events); h.add_child(b)
 
 func _row_time(v: Node, now: float, f: Callable) -> void:
