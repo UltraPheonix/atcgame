@@ -7,9 +7,9 @@ extends RefCounted
 
 const P := Aircraft.Phase
 ## Stands that stay free of them by day and by night. Stands promised to flights on their way in count as taken.
-const KEEP := {"mid": [1, 0], "big": [1, 0], "remote": [1, 0], "ga": [1, 0], "cargo": [1, 1]}
+const KEEP := {"mid": [1, 0], "big": [1, 0], "remote": [0, 0], "ga": [0, 0], "cargo": [0, 0]}
 const MOST := 14                                 ## long-stay planes on stands by day, more only while the airport looks emptier than FULL; at night every free one
-const FULL := 0.70
+const FULL := 0.76
 ## Places that are no stands: [type, x, z of the nose, heading, airline or "" for private]. In front of the hangars, inside one, and the grass-roots flyers.
 const EXTRA := [["B738", -884.0, 47.0, 180.0, "NTC"], ["A320", -931.0, 47.0, 180.0, "MBA"], ["AT76", -918.0, 112.0, 180.0, "HBL"],
 	["C172", 1222.0, 27.0, 200.0, ""], ["C172", 1288.0, 33.0, 180.0, ""], ["C172", 1303.0, 33.0, 180.0, ""], ["C56X", 1322.0, 36.0, 180.0, ""]]
@@ -43,7 +43,7 @@ static func tick(tr) -> void:
 		if a.stand != "" and (a.is_arrival or a.phase in [P.PARKED, P.PUSHBACK, P.ARRIVED]): drop(a.stand)
 	_t -= 1.0
 	if _t > 0.0: return
-	_t = 30.0
+	_t = 10.0
 	var night: bool = tr._night(); var free := _free(tr)
 	for c in KEEP:
 		if free[c].size() < KEEP[c][int(night)]: _yield(c); return
@@ -79,7 +79,7 @@ static func _add(tr) -> bool:
 	var night: bool = tr._night(); var free := _free(tr); var best := ""; var spare := 0.0
 	if not night and stands().size() >= MOST:
 		var here: int = tr.sim.aircraft.filter(func(a): return a.phase in [P.PARKED, P.ARRIVED]).size() + stands().size()
-		if stands().size() >= MOST + 6 or here >= FULL * Airport.stands.size(): return false
+		if stands().size() >= MOST + 8 or here >= FULL * Airport.stands.size(): return false
 	for c in KEEP:
 		var s: float = (free[c].size() - KEEP[c][int(night)]) * {"mid": 1.0, "big": 1.6, "remote": 0.8, "ga": 0.9, "cargo": 1.1}[c]
 		if s > spare: spare = s; best = c
