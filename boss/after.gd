@@ -19,7 +19,8 @@ func rate() -> float:
 	var r := 99.0; for v: String in fx(): if v.begins_with("rate:"): r = minf(r, float(v.substr(5)))
 	return r
 func add(i: Dictionary, title: String, text: String, minutes: float, fx_: Array, more := {}) -> Dictionary:
-	var a := {"id": _id, "title": title, "text": text, "place": i.get("place", ""), "pair": "", "stand": "", "t": b.time, "until": b.time + minutes * 60.0, "fx": fx_, "incident": i.get("id", 0), "ending": i.get("ending", "bad")}; a.merge(more, true); _id += 1; list.append(a); b.touch("incidents"); return a
+	var a := {"id": _id, "title": title, "text": text, "place": i.get("place", ""), "pair": "", "stand": "", "t": b.time, "until": b.time + minutes * 60.0, "fx": fx_, "incident": i.get("id", 0), "ending": i.get("ending", "bad")}; a.merge(more, true); _id += 1; list.append(a); if i.has("n"): i["_mark"] = title
+	b.touch("incidents"); return a
 
 func _crew(i: Dictionary) -> Array:
 	var o := []; for t: Dictionary in i.tasks: if b.staff.p.has(t.who) and not o.has(t.who) and t.state in ["done", "working"]: o.append(t.who)
@@ -55,5 +56,13 @@ func _bad(i: Dictionary, crew: Array, far: Dictionary) -> void:
 ## What it was, short enough for a line on the glass
 func _what(i: Dictionary) -> String: return {"fire": "the fire engines", "snow": "ice", "airfield": "the damage"}.get(i._k.team, "the landing") if i._k.src != "plane" else "the landing"
 
+## The check that still keeps a runway closed, or {}
+func check_of(pair: String) -> Dictionary:
+	for a: Dictionary in list: if a.pair == pair and pair != "" and a.title.ends_with("is closed") and b.time < a.until: return a
+	return {}
+## Opened before it was looked at from end to end: the less of it is done, the more likely something still lies there
+func skipped(a: Dictionary) -> void:
+	var left := clampf((a.until - b.time) / maxf(1.0, a.until - a.t), 0.0, 1.0); list.erase(a); b.touch("incidents"); var x: Dictionary = b.staff.p.get("ops1", {}); if not x.is_empty(): x.bond = maxf(0.0, x.bond - 4.0)
+	if b.rng.randf() < left * 0.8: b.incidents.later("debris", b.rng.randf_range(90.0, 420.0), [], {"pair": a.pair})
 func tick(_dt: float) -> void:
 	for a: Dictionary in list.duplicate(): if b.time >= a.until: list.erase(a); b.happened("after", "%s: that is over" % a.title, a.place, "good", a.incident); b.touch("incidents")

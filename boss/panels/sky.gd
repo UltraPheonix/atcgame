@@ -3,6 +3,7 @@ extends BossPanel
 
 const Coast := preload("res://panels/radar_coast.gd")
 var _labels := KitLabels.new(1.12)
+var _keep := []                              ## what is written on the map already: no name of a plane may lie on it
 var _c := Vector2.ZERO
 var _ppn := 5.0
 
@@ -17,7 +18,9 @@ func paint() -> void:
 	for l: Array in lines:
 		var pts := PackedVector2Array(); for k in range(0, l.size(), 2): var p := _nm(l[k], l[k + 1]); if r.grow(30).has_point(p): pts.append(p) 
 		if pts.size() > 1: draw_polyline(pts, UiKit.M_WATER, 1.6, true)
-	for q in ([10, 20, 30] if far <= 30.0 else [20, 40, 60]): draw_arc(_c, q * _ppn, 0, TAU, 96, UiKit.M_RING.lightened(0.10), 1.5, true); if q * _ppn < r.size.y * 0.5 - 14.0: put(_c.x - 20, _c.y - q * _ppn - 12, 40, 24, str(q), 20, UiKit.M_RING_NO, false, UiKit.CENTER)
+	for q in ([10, 20, 30] if far <= 30.0 else [20, 40, 60]):
+		if q * _ppn < r.size.y * 0.5 - 14.0: _keep.append([Rect2(_c.x - 22, _c.y - q * _ppn - 14, 44, 28), 90.0])
+		draw_arc(_c, q * _ppn, 0, TAU, 96, UiKit.M_RING.lightened(0.10), 1.5, true); if q * _ppn < r.size.y * 0.5 - 14.0: put(_c.x - 20, _c.y - q * _ppn - 12, 40, 24, str(q), 20, UiKit.M_RING_NO, false, UiKit.CENTER)
 	for p: String in Airport.PAIRS: var z: float = Airport.PAIRS[p].z; draw_line(_px(Vector3(-3200, 0, z)), _px(Vector3(3200, 0, z)), UiKit.M_THR, 2.5, true)
 	# the planes
 	var least := INF; _labels.begin()
@@ -30,8 +33,8 @@ func paint() -> void:
 	# those outside
 	if o.holding: for f: String in held:
 		var at: Vector2 = Airport.FIXES[f]; var p := _nm(at.x, at.y) if at.length() < far * 0.92 else _nm(at.normalized().x * far * 0.86, at.normalized().y * far * 0.86); p = p.clamp(r.position + Vector2(74, 40), r.end - Vector2(74, 40)); var pts := PackedVector2Array(); for k in 33: var t := TAU * k / 32.0; pts.append(p + Vector2(cos(t) * 40.0 + (16.0 if cos(t) > 0 else -16.0), sin(t) * 15.0))
-		UiKit.dash(self, pts, UiKit.ARR, 2.0); put(p.x - 110, p.y - 16, 220, 32, "%d waiting" % held[f], 23, UiKit.WAIT if held[f] > 2 else UiKit.ARR, true, UiKit.CENTER)
-	_labels.solve(r.grow(-6), 0.25); _labels.draw(self)
+		UiKit.dash(self, pts, UiKit.ARR, 2.0); _keep.append([Rect2(p.x - 62, p.y - 17, 124, 34), 90.0]); put(p.x - 110, p.y - 16, 220, 32, "%d waiting" % held[f], 23, UiKit.WAIT if held[f] > 2 else UiKit.ARR, true, UiKit.CENTER)
+	_labels.solve(r.grow(-6), 0.25, _keep); _keep = []; _labels.draw(self)
 	var near := {}; for c: Dictionary in cells: if c.get("thunder", false) and (near.is_empty() or c.pos.length() < near.pos.length()): near = c
 	var fact := "%d miles, %s" % [int(far), "clear" if cells.is_empty() else "rain about"]; var col := UiKit.DIM
 	if not near.is_empty(): fact = "storm, " + _when(near); col = UiKit.WAIT
@@ -52,4 +55,4 @@ func _cell(c: Dictionary, r: Rect2) -> void:
 		var pts := PackedVector2Array()
 		for i in 40: var t := TAU * i / 40.0; pts.append(p + Vector2(cos(t), sin(t)) * rad * q[0] * (1.0 + 0.10 * sin(t * 3.0 + c.radius_nm) + 0.06 * sin(t * 5.0 + 2.0)))
 		for w: PackedVector2Array in Geometry2D.intersect_polygons(pts, PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])): if w.size() > 2: draw_colored_polygon(w, UiKit.fade(q[1], q[2]))
-	if th and r.grow(-30).has_point(p): put(clampf(p.x - 70, r.position.x + 6, r.end.x - 150), clampf(p.y - 26, r.position.y, r.end.y - 56), 140, 26, "Storm", 23, UiKit.ON, true, UiKit.CENTER); put(clampf(p.x - 90, r.position.x + 6, r.end.x - 186), clampf(p.y, r.position.y + 26, r.end.y - 28), 180, 26, _when(c), 21, UiKit.ARR, false, UiKit.CENTER)
+	if th and r.grow(-30).has_point(p): _keep.append([Rect2(clampf(p.x - 80, r.position.x + 6, r.end.x - 176), clampf(p.y - 28, r.position.y, r.end.y - 56), 170, 58), 90.0]); put(clampf(p.x - 70, r.position.x + 6, r.end.x - 150), clampf(p.y - 26, r.position.y, r.end.y - 56), 140, 26, "Storm", 23, UiKit.ON, true, UiKit.CENTER); put(clampf(p.x - 90, r.position.x + 6, r.end.x - 186), clampf(p.y, r.position.y + 26, r.end.y - 28), 180, 26, _when(c), 21, UiKit.ARR, false, UiKit.CENTER)
