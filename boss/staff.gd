@@ -39,6 +39,9 @@ func _init(brain: BossBrain) -> void:
 
 # ------------------------------------------------------------------ questions
 func name_of(id: String) -> String: return p[id].short if p.has(id) else {"boss": "You", "firm": "The firm", "tanker": "The tanker", "ambulance": "The ambulance", "police": "The police"}.get(id, id.capitalize())
+## Inside a sentence: "the tow team", "Olav"
+func the(id: String) -> String: return "the " + String(p[id].short).to_lower() if p.has(id) and id in ["electric", "guard", "chief", "ramp", "tug", "snow"] else name_of(id)
+func The(id: String) -> String: return BossBrain.up(the(id))
 func busy(id: String) -> bool: return not p[id].task.is_empty() or p[id].state in ["away", "aside"] or p[id].desk != "" or p[id].then.is_valid()
 func list() -> Array: return p.keys().map(func(id): return person(id))
 func person(id: String) -> Dictionary:
@@ -138,7 +141,7 @@ func help(d: String, id: String, sure := false) -> Dictionary:
 	if not p.has(id) or not p[id].skills.has(d): return b.no("%s cannot help there." % name_of(id))
 	if p[id].desk != "" and not sure: return b.ask_sure("Then nobody is at %s. Do you mean it?" % Airport.POSITION_NAMES[StringName(p[id].desk)])
 	if p[id].desk != "": var o: String = p[id].desk; seat[o] = ""; p[id].desk = ""; b.w.desk_empty(o, true)
-	var s := go(id, "beside:" + d, func(): helper[d] = id; p[id].state = "work"; p[id].doing = "helping at %s" % d; b.incidents.desk_changed(d, id); b.touch("staff"), "going to help at %s" % d)
+	var s := go(id, "beside:" + d, func(): helper[d] = id; p[id].state = "work"; p[id].doing = "helps %s" % name_of(seat[d]); b.incidents.desk_changed(d, id); b.touch("staff"), "goes to help %s" % name_of(seat[d]))
 	return b.yes("I sit down beside %s. %s." % [name_of(seat[d]), b.span(s).capitalize()], id)
 func unhelp(d: String, _sure := false) -> Dictionary:
 	var id: String = helper[d]; if id == "": return b.no("Nobody helps there.")

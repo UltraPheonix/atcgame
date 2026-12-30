@@ -64,7 +64,7 @@ func tell(t: String, how := "info") -> void: said = t; Bus.toast.emit(t, how)
 ## Gives an order; `f` gets true when it is meant. The same key again within a few seconds means it.
 func give(key: String, f: Callable) -> bool:
 	if b() == null: tell(NOBODY); return false
-	var r: Dictionary = f.call(desk.means(key)); _kept.clear(); said = str(r.get("text", "")); return desk.answer(key, r)
+	var r: Dictionary = f.call(desk != null and desk.means(key)); _kept.clear(); said = str(r.get("text", "")); return desk.answer(key, r) if desk != null else bool(r.ok)
 
 static func _next_of(l: Array, now: String, way: int) -> String:
 	if l.is_empty(): return ""
@@ -75,9 +75,33 @@ func incident() -> Dictionary:
 	if b() == null: return {}
 	var i := b().incidents.get_one(incident_id); if not i.is_empty() and i.state != "closed": return i
 	var l := b().incidents.open(); return l[0] if not l.is_empty() else {}
+## What the keys 1 to 6 are good for just now: {} the chosen incident or question, else {what "say" or "dial", title, list [{id, label, note, ...}]}: the microphone is open to a team, or a telephone is off its hook and nobody is on it.
+func other() -> Dictionary:
+	if b() == null or desk == null: return {}
+	if desk.channel != "":
+		for c: Dictionary in b().desk.channels(): if c.id == desk.channel: return {"what": "say", "title": "You speak to %s" % BossBrain.low(c.name), "list": c.says.map(func(s: Dictionary) -> Dictionary: return {"id": s.id, "label": "“%s.”" % s.label, "note": s.get("note", ""), "ok": true, "why": "", "group": "say"})}
+	for k: String in desk.phones:
+		var t: BossTelephone = desk.phones[k]; if not t.up or not t.talk.is_empty(): continue
+		return {"what": "dial", "title": {"red": "Red phone to Center", "outside": "Outside line", "inside": "Inside line"}[t.line], "list": numbers(t.line).slice(0, 6)}
+	return {}
+## The book of numbers behind one of the three phones
+func numbers(line_: String) -> Array:
+	var o := []
+	for p: Dictionary in b().phones.book():
+		var l := "red" if p.id == "center" else ("inside" if str(p.id).begins_with("extra_") else "outside"); if l != line_ and line_ != "": continue
+		for c: Dictionary in p.can: o.append({"id": "%s|%s" % [p.id, c.id], "label": c.label if l == "red" else p.name, "note": "" if l == "red" else c.label, "ok": c.ok, "why": "Nothing for them to do now" if not c.ok else "", "group": "dial"})
+	return o
+func dial(who: String, what: String) -> void: give("dial" + who + what, func(sure: bool) -> Dictionary: return b().phones.ring(who, what, sure)); chosen.emit("phone")
+func say_to(ch: String, id: String) -> void: give("say" + ch + id, func(_s: bool) -> Dictionary: return b().desk.speak(ch, id)); chosen.emit("phone")
+## Takes the phone that rings off its hook
+func pick_up(id: int) -> void:
+	if b() == null: tell(NOBODY); return
+	if desk != null: for t: BossTelephone in desk.phones.values(): if t.call_().get("id", -1) == id and not t.up: t.lift(); return
+	b().phones.pick_up(id)
 ## At most six, those that can be given first; key 1 gives the first of them.
 func orders() -> Array: return _keep("orders", _orders)
 func _orders() -> Array:
+	var x := other(); if not x.is_empty(): return x.list
 	var q := question(); if not q.is_empty(): return q.options.slice(0, 6).map(func(o: Dictionary) -> Dictionary: return {"id": o.id, "label": o.label, "note": str(o.get("note", "")), "ok": o.get("ok", true), "why": str(o.get("why", "")), "group": "answer"})
 	var i := incident(); if i.is_empty(): return []
 	var now := {}; for o in b().incidents.orders(i.id): now[o.id] = o
@@ -115,7 +139,11 @@ func press_order(n: int) -> void:
 	var l := orders(); if b() == null: tell(NOBODY); return
 	if l.is_empty(): tell("No incident is open."); return
 	if n >= l.size() or l[n].id == "": tell("Nothing on key %d now." % (n + 1)); return
-	var i := incident(); var o: Dictionary = l[n]; var q := question()
+	var i := incident(); var o: Dictionary = l[n]; var q := question(); var x := other()
+	if not x.is_empty() and o.ok:
+		if x.what == "say": say_to(desk.channel, o.id)
+		else: dial(str(o.id).get_slice("|", 0), str(o.id).get_slice("|", 1))
+		return
 	if not o.ok: tell("%s: %s" % [o.label, o.why if o.why != "" else "not possible now"]); return
 	if not q.is_empty(): give("answer%d%s" % [q.id, o.id], func(_s: bool) -> Dictionary: return b().answer(q.id, o.id)); question_id = 0; chosen.emit("incident"); return
 	incident_id = i.id; give("order%d%s" % [i.id, o.id], func(sure: bool) -> Dictionary: return b().incidents.order(i.id, o.id, sure))
@@ -124,7 +152,7 @@ func order_words(n: int) -> String:
 	return "%d  %s. %s" % [n + 1, l[n].label, l[n].note if l[n].ok else l[n].why]
 func _order_lamp(n: int) -> String:
 	var l := orders(); if n >= l.size() or not l[n].ok: return ""
-	if not question().is_empty(): return "green"
+	if not question().is_empty() or not other().is_empty(): return "green"
 	if incident().level not in ["danger", "worse"]: return ""
 	return "amber" if l[n].id == _keep("best", _best) else "green"
 ## What somebody has proposed, otherwise what would help most.
@@ -165,6 +193,13 @@ func _send_person() -> void:
 func _person_lamp() -> bool:
 	var i := incident(); return not i.is_empty() and i.owner == "" and i.level in ["danger", "worse"] and not b().staff.busy(card().id) and b().staff.who_can(i.id).any(func(q: Dictionary) -> bool: return q.id == person)
 func _break_person() -> void: _with_card("break", func(s: bool) -> Dictionary: return b().staff.recall(person) if card().state == "break" else b().staff.rest(person, 8.0, s))
+
+## What this person may decide alone: one thing, or everything he could
+func trust_one(right: String) -> void: give("trust" + right, func(_s: bool) -> Dictionary: return b().trust.give(right, not b().trust.on[right])); chosen.emit("people")
+func _trust_person() -> void:
+	var c := card(); if c.is_empty(): tell(NOBODY); return
+	var l := b().trust.rights(person); if l.is_empty(): tell("%s has a desk. That is enough to decide." % c.short); return
+	var on: bool = not l.all(func(q: Dictionary) -> bool: return q.on); give("trust" + person, func(_s: bool) -> Dictionary: return b().trust.give_all(person, on)); people_page = "trust"; chosen.emit("people")
 
 func planes() -> Array:
 	if b() == null: return []
@@ -219,6 +254,13 @@ func _way(what: String) -> Array:
 			"reset": if c.kind == "press": return [c, true]
 			"auto": if v.has("AUTO"): return [c, "AUTO"]
 	return []
+## What the key would do to the chosen system, in a few words, "" when nothing: "pump 2", "city line A"
+func way_words(what: String) -> String:
+	var w := _way(what); if w.is_empty() or not w[0].ok: return ""
+	var c: Dictionary = w[0]; var t := BossBrain.low(str(c.label))
+	if c.kind == "choice":
+		for o: Dictionary in c.options: if o.value == w[1]: t += " " + BossBrain.low(str(o.label))
+	return t
 func _switch(what: String) -> void:
 	var r := row(); if r.is_empty(): tell(NOBODY); return
 	var far := b().systems.remote_block(system); if far != "": tell("%s: %s" % [r.name, far]); return
@@ -259,11 +301,11 @@ func _confirm_bar() -> void:
 # ================================================================== cameras
 func _picture(n: int) -> void:
 	if camera.picture == n: tell("Camera picture %d is on already." % n)
-	else: take("camera", n)
+	else: camera.pan = 0.0; camera.tilt = 0.0; take("camera", n)
 ## The joystick leans: x to the right, y up, each -1 to 1.
 func steer(to: Vector2, dt: float) -> void:
 	if to == Vector2.ZERO: return
-	camera.follow = false; camera.pan = wrapf(float(camera.pan) + to.x * dt * 40.0 / float(camera.zoom), -180.0, 180.0); camera.tilt = clampf(float(camera.tilt) + to.y * dt * 25.0 / float(camera.zoom), -40.0, 25.0); chosen.emit("camera")
+	camera.pan = wrapf(float(camera.pan) + to.x * dt * 40.0 / float(camera.zoom), -180.0, 180.0); camera.tilt = clampf(float(camera.tilt) + to.y * dt * 25.0 / float(camera.zoom), -40.0, 25.0); chosen.emit("camera")
 
 func _put(where: Dictionary, k: String, v: Variant, what: String) -> void: where[k] = v; chosen.emit(what)
 

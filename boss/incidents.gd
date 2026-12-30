@@ -56,15 +56,15 @@ func orders(id: int) -> Array:
 	var i := get_one(id); var o := []; if i.is_empty() or i.state == "closed": return o
 	for w in i._ways:
 		var g: String = String(w.id).get_slice(":", 0); var ok := way_ok(i, w); o.append({"id": w.id, "group": g if g in ["switch", "close", "call", "tell", "send"] else "tell", "who": "", "label": w.label, "note": w.get("note", "") + ((". Costs %d thousand" % int(w.cost)) if w.get("cost", 0) > 0 and not "cost" in String(w.get("note", "")).to_lower() else ""), "ok": ok == "", "why": ok})
-	for c in who_can(id): o.append({"id": "send:" + c.id, "group": "send", "who": c.id, "label": "Send %s" % c.short, "note": "%s away, about %s of work%s" % [b.span(c.eta_s), b.span(c.work_s), "" if c.get("free", true) else ". " + String(c.why).capitalize()], "ok": true, "why": ""})
+	for c in who_can(id): o.append({"id": "send:" + c.id, "group": "send", "who": c.id, "label": "Send %s" % b.staff.the(c.id), "note": "%s%s away, %s work" % ["" if c.get("free", true) else "Busy. ", b.mins(c.eta_s), b.mins(c.work_s)], "ok": true, "why": ""})
 	for nd in i._needs:
 		if nd.done or nd.service != "" or not nd.role in ["service", "outside"]: continue
-		if not i._ways.any(func(w): return w.id == "call:" + nd.who): o.append({"id": "call:" + nd.who, "group": "call", "who": "", "label": "Call %s" % String(SERVICE[nd.who][0]).to_lower(), "note": "About %s until it is here" % b.span(SERVICE[nd.who][1]), "ok": true, "why": ""})
-	for h in LEAD.get(i.team, []): if b.staff.p.has(h) and i._handed == "" and not b.staff.p[h].state in ["away", "aside"]: o.append({"id": "hand:" + h, "group": "hand", "who": h, "label": "This is yours, %s" % b.staff.p[h].short, "note": "Decides alone about this one", "ok": true, "why": ""})
+		if not i._ways.any(func(w): return w.id == "call:" + nd.who): o.append({"id": "call:" + nd.who, "group": "call", "who": "", "label": "Call %s" % String(SERVICE[nd.who][0]).to_lower(), "note": "Here in about %s" % b.mins(SERVICE[nd.who][1]), "ok": true, "why": ""})
+	for h in LEAD.get(i.team, []): if b.staff.p.has(h) and i._handed == "" and not b.staff.p[h].state in ["away", "aside"]: o.append({"id": "hand:" + h, "group": "hand", "who": h, "label": "Leave it to %s" % b.staff.the(h), "note": "Decides alone, asks nothing", "ok": true, "why": ""})
 	var rank := ["switch", "send", "close", "call", "tell", "hand"]; o.sort_custom(func(l, r): return rank.find(l.group) < rank.find(r.group)); return o
 func order_label(i: Dictionary, oid: String) -> String:
 	for w in i._ways: if w.id == oid: return w.label
-	if oid.begins_with("send:"): return "Send %s" % b.staff.name_of(oid.trim_prefix("send:"))
+	if oid.begins_with("send:"): return "Send %s" % b.staff.the(oid.trim_prefix("send:"))
 	if oid.begins_with("call:"): return "Call %s" % String(SERVICE.get(oid.trim_prefix("call:"), ["them"])[0]).to_lower()
 	return oid
 ## "" when this way can be taken now, otherwise the reason
@@ -96,11 +96,16 @@ func _sum(d: Dictionary) -> float:
 	return s
 
 # ================================================================== it begins
+## The small number an open incident has on every screen: the lowest one that is free
+func _number() -> int:
+	var n := 1
+	while list.any(func(i): return i.n == n): n += 1
+	return n
 func can(kind: String) -> bool: return BossKinds.K.has(kind) and not running(kind) and real.can(kind)
 ## ref: {pair, end, stand, desk, ac_id, callsign, machine}. from: ids of the incidents that caused it
 func start(kind: String, ref := {}, from := [], seen := "") -> Dictionary:
 	if not BossKinds.K.has(kind): return {}
-	var k: Dictionary = BossKinds.K[kind]; var i := {"id": _next, "kind": kind, "title": k.t, "where": k.at, "place": k.place, "pos": Vector3.ZERO, "team": k.team, "stage": 0, "stage_word": BossKinds.STAGE[0], "heat": 0.02, "trend": "worse", "level": "worse", "pulse": false, "next": "", "owner": "", "status": "", "waits": "you",
+	var k: Dictionary = BossKinds.K[kind]; var i := {"id": _next, "n": _number(), "kind": kind, "title": k.t, "where": k.at, "place": k.place, "pos": Vector3.ZERO, "team": k.team, "stage": 0, "stage_word": BossKinds.STAGE[0], "heat": 0.02, "trend": "worse", "level": "worse", "pulse": false, "next": "", "owner": "", "status": "", "waits": "you",
 		"tasks": [], "proposal": {}, "told": {}, "known": [], "story": [], "from": from.duplicate(), "led_to": [], "system": k.sys, "ref": {"callsign": "", "ac_id": 0, "stand": "", "pair": "", "end": "", "person": "", "machine": "", "desk": ""}, "large": k.get("large", false), "services": [], "t0": b.time, "state": "open", "outcome": "", "leaves": [], "cause": "",
 		"_k": k, "_needs": [], "_ways": [], "_used": {}, "_hold": 1.0, "_fx": [], "_x": {}, "_idle": 0.0, "_left_alone": false, "_handed": "", "_safe": false, "_wait": [], "_worst": 0, "_hurt_t": 0.0, "_eta": -1.0, "_landed": false, "_trust": "", "_key": 0.0, "_orders": 0, "_lit": 0.0}
 	for q in ref: i.ref[q] = ref[q]
@@ -346,27 +351,31 @@ func _refresh(i: Dictionary) -> void:
 	var best := {}; for t in i.tasks: if t.state in ["working", "going", "waits"]: t.left_s = task_left(t); if best.is_empty() or ["working", "going", "waits"].find(t.state) < ["working", "going", "waits"].find(best.state): best = t
 	var sv: Array = i.services.filter(func(s): return s.state in ["coming", "there", "working"])
 	if i.owner == "" and not best.is_empty(): i.owner = best.who
-	i.waits = "you"
+	i.waits = "you"; i.gap = ""; i.line = ""
 	if not best.is_empty():
-		var n := b.staff.name_of(best.who); i.waits = ""
+		var n := b.staff.The(best.who); i.waits = ""
 		match best.state:
-			"working": i.status = "%s works on it, %s" % [n, b.span(best.left_s)]; if best.job != 0 and b.w.job_state(best.job) == "asks": i.status = "%s waits for a gap to drive on" % n; i.waits = "runway"
-			"going": i.status = "%s is on the way, %s" % [n, b.span(b.staff.p[best.who].left_s)]
-			_: i.status = "Waits for %s, who is busy" % n; i.waits = "person"
-	elif i.owner != "": i.status = "%s takes over" % b.staff.name_of(i.owner); i.waits = ""
-	elif not sv.is_empty() and not i._needs.any(func(nd): return not nd.done and nd.service == "" and nd.task == 0 and not nd.opt): i.status = "%s %s" % [sv[0].name, "is working" if sv[0].state == "working" else ("is here" if sv[0].state == "there" else "comes in %s" % b.span(sv[0].left_s))]; i.waits = "outside"
-	elif i._needs[0].done and i._eta > 0.0 and not i._landed: i.status = "Everybody is ready. The plane lands in %s" % b.span(i._eta); i.waits = "outside"
-	elif i._handed != "": i.status = "%s looks after it" % b.staff.name_of(i._handed); i.waits = "person"
+			"working": i.status = "%s works, until %s" % [n, b.clock(b.time + best.left_s)]; if best.job != 0 and b.w.job_state(best.job) == "asks": i.status = "%s waits for a gap to drive on" % n; i.waits = "runway"
+			"going": i.status = "%s comes, there %s" % [n, b.clock(b.time + b.staff.p[best.who].left_s)]
+			_: i.status = "Waits for %s, busy" % b.staff.the(best.who); i.waits = "person"
+	elif i.owner != "": i.status = "%s takes over" % b.staff.The(i.owner); i.waits = ""
+	elif not sv.is_empty() and not i._needs.any(func(nd): return not nd.done and nd.service == "" and nd.task == 0 and not nd.opt): i.status = "%s %s" % [sv[0].name, "is working" if sv[0].state == "working" else ("is here" if sv[0].state == "there" else "comes, here %s" % b.clock(b.time + sv[0].left_s))]; i.waits = "outside"
+	elif i._needs[0].done and i._eta > 0.0 and not i._landed: i.status = "All ready, it lands %s" % b.clock(b.time + i._eta); i.waits = "outside"
+	elif i._handed != "": i.status = "%s has it" % b.staff.The(i._handed); i.waits = "person"
 	elif i._hold < 0.5: i.status = "Held for now. Waits for you"
 	else: i.status = "Waits for you"
 	var gap := {}; for nd in i._needs: if not nd.done and not nd.opt and nd.task == 0 and nd.service == "" and (nd.after < 0 or i._needs[nd.after].done): gap = nd; break
-	if not gap.is_empty() and i.waits != "you" and i._needs.size() > 1: i.status += ". Still missing: %s" % String(gap.text).left(1).to_lower() + String(gap.text).substr(1); i.waits = "you" if i._handed == "" else "person"
+	if not gap.is_empty() and i.waits != "you" and i._needs.size() > 1: i.gap = gap.text; i.waits = "you" if i._handed == "" else "person"; if i.waits == "you": i.status = "Missing: %s" % _who_word(gap)
 	var red: bool = i.large or k.get("danger", false) or i.stage >= k.get("danger_at", 9); i.level = "danger" if red and not (i._safe and i.stage < 2) else ("held" if i.waits != "you" or i._hold <= 0.3 or i.trend != "worse" else "worse")
 	if i.proposal.is_empty() and i.waits == "you" and not i._left_alone and b.time - i.t0 > 4.0:
 		var w: String = i.told.who; var o := best_order(i, b.staff.p[w].skill if b.staff.p.has(w) else 0.7); if o != "": i.proposal = {"who": w, "text": propose(i, o), "order": o}
 func propose(i: Dictionary, oid: String) -> String:
-	if oid.begins_with("send:"): var p := oid.trim_prefix("send:"); return "I can go. %s." % b.span(b.staff.eta(p, i.place)).capitalize() if p == i.told.who else "Send %s. %s away." % [b.staff.name_of(p), b.span(b.staff.eta(p, i.place)).capitalize()]
-	return "I would say: %s." % order_label(i, oid).left(1).to_lower() + order_label(i, oid).substr(1) + "."
+	if oid.begins_with("send:"): var p := oid.trim_prefix("send:"); return "I can go. %s." % b.up(b.span(b.staff.eta(p, i.place))) if p == i.told.who else "Send %s. %s away." % [b.staff.the(p), b.up(b.span(b.staff.eta(p, i.place)))]
+	return "I would do this: %s." % b.low(order_label(i, oid))
+## How it stands, in one sentence of the person who is there: "The tow bar is broken, gate 14. Until 17:20."
+func report(i: Dictionary) -> String: return "%s, %s. %s." % [i.title, b.low(i.where), i.status]
+## Who is still missing for it, in a word: "a technician"
+func _who_word(nd: Dictionary) -> String: return SERVICE[nd.who][0].to_lower() if nd.role in ["service", "outside"] and SERVICE.has(nd.who) else BossStaff.ROLE_WORD.get(nd.role, "somebody")
 ## s until the next stage, as things are now
 func until_worse(i: Dictionary) -> float:
 	if i.stage >= 3: return 5.0 if i.waits == "you" else 400.0
