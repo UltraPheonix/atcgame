@@ -45,20 +45,24 @@ func _flight(f: Array) -> void:
 		var on := func(ac: Aircraft, c: Dictionary): if c.t == "CLEARANCE": worst[0] = minf(worst[0], Sim.time - worst[1]); worst[1] = Sim.time; worst[2] += 1
 		Bus.command_executed.connect(on); _run(1500.0); Bus.command_executed.disconnect(on); n.append(worst)
 	print("  clearances in 25 minutes: %d, closest %.0f s; by hand %d, closest %.0f s" % [n[0][2], n[0][0], n[1][2], n[1][0]])
-	if n[1][0] < 80.0: f.append("clearances by hand come after %.0f s" % n[1][0])
+	if n[1][0] < 140.0: f.append("clearances by hand come after %.0f s" % n[1][0])
 	if n[1][2] > n[0][2] * 0.8: f.append("by hand Delivery is as fast as with the computer")
 	if n[1][2] < 8: f.append("only %d clearances by hand" % n[1][2])
 
 func _surface(f: Array) -> void:
-	_start({"seed": 8, "weather": "fog"}); Sim.wx.vis_sm = 0.4; Game.building.break_part("surface"); _run(400.0); var most := [0, 0, 0]
-	var gates := Sim.aircraft.filter(func(a): return a.phase == P.ARRIVED).size(); var l0 := Sim.landed; var d0 := Sim.departed
-	_run(2400.0, func():
-		Sim.wx.vis_sm = 0.4; var m := Sim.aircraft.filter(func(a): return a.on_ground and (a.phase in [P.TAXI_OUT, P.TAXI_IN] and a.gs > 3.0)).size()
-		most[0] = maxi(most[0], m); most[1] += m; most[2] += 1)
-	print("  fog without ground radar: at most %d taxiing at once, %.2f on average, %d landed, %d left, %d" % [most[0], float(most[1]) / most[2], Sim.landed - l0, Sim.departed - d0, gates])
-	if not Outage.one_at_a_time(): f.append("nobody noticed that the ground radar is out")
-	if most[0] > 3: f.append("%d planes taxi at once in the fog without ground radar" % most[0])
-	if Sim.departed - d0 < 2: f.append("the ground stands still: %d departures in 40 minutes" % (Sim.departed - d0))
+	var mean := []
+	for broken in [false, true]:
+		_start({"seed": 8, "weather": "fog"}); Sim.wx.vis_sm = 0.4; if broken: Game.building.break_part("surface")
+		_run(400.0); var n := [0, 0, 0]; var l0 := Sim.landed; var d0 := Sim.departed
+		_run(2400.0, func():
+			Sim.wx.vis_sm = 0.4; var m := Sim.aircraft.filter(func(a): return a.on_ground and (a.phase in [P.TAXI_OUT, P.TAXI_IN] and a.gs > 3.0)).size()
+			n[0] += m; n[1] += 1; n[2] += int(m > 2))
+		mean.append(float(n[0]) / n[1]); print("  fog %s ground radar: %.2f taxiing on average, more than two at once %d %% of the time, %d landed, %d left" % ["without" if broken else "with", mean[-1], 100 * n[2] / n[1], Sim.landed - l0, Sim.departed - d0])
+		if broken:
+			if not Outage.one_at_a_time(): f.append("nobody noticed that the ground radar is out")
+			if 100 * n[2] / n[1] > 10: f.append("more than two planes taxi at once in the fog without ground radar for %d %% of the time" % (100 * n[2] / n[1]))
+			if Sim.departed - d0 < 2: f.append("the ground stands still: %d departures in 40 minutes" % (Sim.departed - d0))
+	if mean[1] > mean[0] * 0.75: f.append("without ground radar as many planes taxi as with it: %.2f, %.2f" % [mean[1], mean[0]])
 	_start({"seed": 8}); Game.building.break_part("surface"); _run(60.0)
 	if Outage.one_at_a_time(): f.append("on a clear day nobody needs the ground radar to taxi")
 
