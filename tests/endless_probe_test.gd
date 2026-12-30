@@ -1,12 +1,17 @@
 extends RefCounted
 ## Endless play must stay the same size and the same speed. Plays for some clock hours at time 8 and looks into every list and table of the running game:
-## what keeps growing would one day slow the airport down. Options: --hours=24 (clock hours), --speed=8, --list=30 (the biggest ones),
+## what keeps growing would one day slow the airport down. A plane that does not move on for 40 minutes is stuck; every hour has planes; the weather changes. Options: --hours=24 (clock hours), --speed=8, --list=30 (the biggest ones),
 ## --all=1 (with the tower, its machines, the airfield teams and the recorder: slower)
 
 const MOST := 600                       ## entries that nothing may exceed, but for these, which have their own limit
 const LIMIT := {"_route_cache": 901, "rec.events": 1860}
 var opt := {"hours": 3.0, "speed": 8.0, "list": 0, "all": 0}
 var _seen := {}
+var _at := {}                           ## aircraft id -> [phase, place, since]
+var _stuck := {}
+var _hours := []
+var _sky := []
+var _h := -1
 var _top := {}                          ## path -> entries, without what is inside them
 
 func run() -> Array:
@@ -22,12 +27,15 @@ func run() -> Array:
 	for p in parts:
 		var t0 := Time.get_ticks_msec()
 		for k in int(span / parts / 0.1):
-			Sim.step(0.1)
+			Sim.step(0.1); if k % 100 == 0: _watch()
 			if main != null and k % 200 == 0: await tree.process_frame
 		var ms := float(Time.get_ticks_msec() - t0) / (span / parts); var s := _sizes(); marks.append(s)
 		var bad := fp.save_now(); if bad != "": out.append("endless_probe: not saved: " + bad)
 		var kb := FileAccess.get_file_as_bytes(fp.path).size() / 1024
 		print("     %s, %d aircraft, %.1f ms for a second, file %d KB, %d entries in %d lists, %.0f MB" % [UiKit.clock(Sim.hour), Sim.aircraft.size(), ms, kb, s.values().reduce(func(a, b): return a + b, 0), s.size(), OS.get_static_memory_usage() / 1048576.0])
+	for x in _stuck: out.append("endless_probe: %s is stuck: %s" % [x, _stuck[x]])
+	for d in range(0, _hours.size(), 24): print("     planes by the hour: ", " ".join(_hours.slice(d, d + 24)))
+	print("     weather: ", ", ".join(_sky)); if opt.hours >= 24.0 and _sky.size() < 3: out.append("endless_probe: the weather never changes: %s" % [_sky])
 	var first: Dictionary = marks[parts / 2 - 1]; var last: Dictionary = marks[-1]; var grow := []
 	for k in last: if last[k] > 150 and last[k] > first.get(k, 0) * 1.3: grow.append([last[k], k, first.get(k, 0)])
 	grow.sort_custom(func(a, b): return a[0] > b[0])
@@ -39,6 +47,16 @@ func run() -> Array:
 		if _top.get(g[1], g[0]) > (LIMIT[own[0]] if not own.is_empty() else MOST): out.append("endless_probe: %s has %d entries and keeps growing" % [g[1], _top.get(g[1], g[0])])
 	Game.to_menu(); Keep.erase(fp.path); fp.path = was; if main != null: main.queue_free()
 	return out
+
+func _watch() -> void:
+	var here := {}
+	for ac in Sim.aircraft:
+		here[ac.id] = true; var o: Array = _at.get(ac.id, [null, Vector3.INF, 0.0]); if o[0] != ac.phase or o[1].distance_to(ac.pos) > 60.0: _at[ac.id] = [ac.phase, ac.pos, Sim.time]
+		elif Sim.time - o[2] > 2400.0 and ac.phase != Aircraft.Phase.PARKED: _stuck[ac.callsign] = "%s for %d min at %s, with %s" % [Aircraft.Phase.keys()[ac.phase], (Sim.time - o[2]) / 60.0, UiKit.clock(Sim.hour), ac.controller]
+	for i in _at.keys(): if not here.has(i): _at.erase(i)
+	var w := FreePlay.weather_words(); if _sky.is_empty() or _sky[-1] != w: _sky.append(w)
+	if int(Sim.hour) != _h: var l: Array = Game.free.hours; if _h >= 0 and not l.is_empty(): _hours.append("%02d:%d+%d" % [int(l[-1].h), int(l[-1].get("landed", 0)), int(l[-1].get("departed", 0))])
+	_h = int(Sim.hour)
 
 func _sizes() -> Dictionary:
 	_seen = {}; _top = {}; var o := {}
