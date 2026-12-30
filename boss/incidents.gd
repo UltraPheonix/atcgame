@@ -106,7 +106,7 @@ func can(kind: String) -> bool: return BossKinds.K.has(kind) and not running(kin
 func start(kind: String, ref := {}, from := [], seen := "") -> Dictionary:
 	if not BossKinds.K.has(kind): return {}
 	var k: Dictionary = BossKinds.K[kind]; var i := {"id": _next, "n": _number(), "kind": kind, "title": k.t, "where": k.at, "place": k.place, "pos": Vector3.ZERO, "team": k.team, "stage": 0, "stage_word": BossKinds.STAGE[0], "heat": 0.02, "trend": "worse", "level": "worse", "pulse": false, "next": "", "owner": "", "status": "", "waits": "you",
-		"tasks": [], "proposal": {}, "told": {}, "known": [], "story": [], "from": from.duplicate(), "led_to": [], "system": k.sys, "ref": {"callsign": "", "ac_id": 0, "stand": "", "pair": "", "end": "", "person": "", "machine": "", "desk": ""}, "large": k.get("large", false), "services": [], "t0": b.time, "state": "open", "outcome": "", "ending": "", "leaves": [], "cause": "",
+		"tasks": [], "proposal": {}, "told": {}, "known": [], "story": [], "from": from.duplicate(), "led_to": [], "system": k.sys, "ref": {"callsign": "", "ac_id": 0, "stand": "", "pair": "", "end": "", "person": "", "machine": "", "desk": ""}, "large": k.get("large", false), "services": [], "t0": b.time, "state": "open", "outcome": "", "ending": "", "_out": 0.0, "leaves": [], "cause": "",
 		"_k": k, "_needs": [], "_ways": [], "_used": {}, "_hold": 1.0, "_fx": [], "_x": {}, "_idle": 0.0, "_left_alone": false, "_handed": "", "_safe": false, "_wait": [], "_worst": 0, "_hurt_t": 0.0, "_eta": -1.0, "_landed": false, "_trust": "", "_key": 0.0, "_orders": 0, "_lit": 0.0}
 	for q in ref: i.ref[q] = ref[q]
 	if not real.begin(i): return {}
@@ -281,12 +281,19 @@ func _run(i: Dictionary, dt: float) -> void:
 	elif st < i.stage and i.heat < i.stage * 0.25 - 0.04: var o: int = i.stage; i.stage = st; i.stage_word = BossKinds.STAGE[st]; b.staged.emit(i, o, st)
 	if i.stage == 3:
 		i._hurt_t += dt; if i._hurt_t > 200.0: i._hurt_t = 0.0; _hurt(i, 0.45); if not i.large: _lead(i, 0.5)
+	# ---- out of hand for a long time: the others stop waiting for the boss. It is over then, and it is expensive
+	i._out = i._out + dt * (0.45 if busy > 0.0 else 1.0) if i.stage == 3 and i._k.src != "plane" else 0.0; if i._out > 1200.0: _others(i); return
 	# ---- nobody has said anything
 	if i.owner == "" and i._handed == "": i._idle += dt
 	if i._handed != "" and b.time > i._lit: i._lit = b.time + 20.0; _by_himself(i, i._handed)
 	elif i._idle > (b.lv.patience * (0.4 if i.large else (1.5 if i._left_alone else 1.0))) and (i.stage >= 1 or i.large): i._idle = b.lv.patience * 0.55; _alone(i)
 	if b.time - i._key > 2.0: i._key = b.time; _refresh(i)
 
+## Grace and the firms do it without him
+func _others(i: Dictionary) -> void:
+	i._worst = 3; b.day.spend(8.0 if i.large else 5.0, "A firm for: %s" % i.title); b.day.hit("people", 1.5, "Nobody decided about it: %s" % i.title); for w: String in b.staff.p: b.staff.p[w].bond = maxf(0.0, b.staff.p[w].bond - 0.6)
+	_tell(i, "liaison", "Nobody decided, so I have called a firm. It is done now, and it was expensive."); for n in i._needs.size(): if i.state != "closed" and not i._needs[n].done: _need_done(i, n)
+	if i.state != "closed": _close(i, "Settled by others")
 func _work(i: Dictionary, t: Dictionary, dt: float) -> void:
 	if t.job != 0:                       # the airfield teams do it in the real simulation: ask for the runway, drive on, work, come back
 		var j := b.w.job(t.job, i._needs[t.need].work if t.need >= 0 else 60.0, dt); i.waits = "runway" if j.state == "asks" else i.waits

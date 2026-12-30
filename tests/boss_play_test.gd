@@ -1,0 +1,43 @@
+extends RefCounted
+## Boss mode played by script, three ways: a good boss, a slow one, and one who does nothing. The three must end clearly apart, nothing may get stuck, and there must be moments to breathe.
+##   (nothing)                 60 minutes at normal, planes as clocks: about half a minute
+##   --long                    three hours, normal and hard, all three ways
+##   --real [--boss_min=60]    the same with the whole simulation behind it: real planes, real links, real machines
+const Rig := preload("res://tests/boss_rig_test.gd")
+const E := preload("res://tests/boss_evening_test.gd")
+const WAYS := {"trust": "good boss", "slow": "slow boss", "nothing": "does nothing"}
+var fails := []
+func ok(c: bool, t: String) -> void: if not c: fails.append(t)
+
+func run() -> Array:
+	var long := E.arg("long") != ""; var minutes := float(E.arg("boss_min", "180" if long else "60")); var levels := E.arg("boss_levels", "normal,hard" if long else "normal").split(","); var ways: Array = Array(E.arg("boss_ways", ",".join(WAYS.keys())).split(","))
+	for lv: String in levels:
+		var got := {}
+		for w: String in ways: got[w] = await play(lv, w, minutes, int(E.arg("seed", "3"))); _print(lv, w, got[w])
+		if ways.size() < 2: continue
+		if got.has("trust") and got.has("nothing"): ok(got.trust.score > got.nothing.score + 25.0, "%s: a good boss (%.0f) ends hardly better than none (%.0f)" % [lv, got.trust.score, got.nothing.score]); ok(got.trust.bad * 3 < maxi(3, got.nothing.bad), "%s: %d bad endings with a good boss, %d with none" % [lv, got.trust.bad, got.nothing.bad])
+		if got.has("slow") and got.has("trust"): ok(got.trust.score > got.slow.score + 8.0, "%s: the slow boss (%.0f) does as well as the good one (%.0f)" % [lv, got.slow.score, got.trust.score])
+		if got.has("slow") and got.has("nothing"): ok(got.slow.score > got.nothing.score + 5.0, "%s: the slow boss (%.0f) does no better than nobody (%.0f)" % [lv, got.slow.score, got.nothing.score])
+	if not long: await _lesson_alone()
+	return fails
+
+## Grace explains, and nobody listens: she must come to an end by herself, and then the evening begins
+func _lesson_alone() -> void:
+	var r := Rig.new(); var b: BossBrain = await r.start({"boss_first": true, "boss_bot": "nothing"}); ok(b.lesson.on, "no lesson"); var t := r.until(func() -> bool: return not b.lesson.on, 900.0); ok(t > 0.0 and t < 660.0, "the lesson takes %.0f s when nobody does anything" % t); var n: int = b.incidents.list.size() + b.incidents.done.size(); r.go(600.0); ok(b.incidents.list.size() + b.incidents.done.size() > n + 3, "after the lesson nothing happens"); print("  Grace alone: %.0f s, %d incidents meanwhile" % [t, n]); r.stop()
+
+func play(level: String, way: String, minutes: float, seed_: int) -> Dictionary:
+	var r := Rig.new(); var b: BossBrain = await r.start({"seed": 100 + seed_, "boss_level": level, "boss_bot": way, "hour": 16.5, "weather": "fair"}, E.arg("real") == ""); var longest := 0.0; var worst := ""; var last := 0; var t0 := Time.get_ticks_msec(); var span := 30.0; var k := 0.0
+	while k < minutes:
+		var step := minf(span, minutes - k); r.go(step * 60.0); k += step; var n: int = b.after.count.good + b.after.count.slow + b.after.count.bad; if step >= 20.0: ok(n > last, "%s, %s: nothing was closed between minute %d and %d" % [level, way, k - step, k])
+		last = n
+		for i: Dictionary in b.incidents.list: var d: float = b.time - i.t0; if d > longest: longest = d; worst = i.kind
+		for x: Dictionary in b.staff.p.values(): ok(x.tired >= 0.0 and x.tired <= 100.0 and is_finite(x.tired), "%s is %s tired" % [x.short, x.tired])
+	var all: Array = b.incidents.done + b.incidents.list; var c := b.incidents.curve().slice(10); var open := c.map(func(x: Dictionary) -> float: return float(x.open)); var f: Dictionary = b.day.mean()
+	var o := {"score": f.total, "figures": f, "open": E.avg(open), "most": open.max() if not open.is_empty() else 0, "calm": open.filter(func(v: float) -> bool: return v <= (2.0 if level == "normal" else 4.0)).size(), "minutes": open.size(), "in": b.after.count.good + b.after.count.slow + b.after.count.bad + b.incidents.list.size(), "done": b.incidents.done.size(), "good": b.after.count.good, "slow": b.after.count.slow, "bad": b.after.count.bad,
+		"longest": longest / 60.0, "worst": worst, "landed": Sim.landed, "departed": Sim.departed, "money": b.upkeep.spent, "trust": b.phones.trust.duplicate(), "tired": E.avg(b.staff.p.values().map(func(x: Dictionary) -> float: return x.tired)), "after": b.after.list.size(), "curve": Rig.curve(b.incidents.curve().map(func(x: Dictionary) -> int: return x.open), 12.0), "s": (Time.get_ticks_msec() - t0) / 1000.0, "late": b.day.report().late}
+	ok(longest < (90.0 if way == "nothing" else 60.0) * 60.0, "%s, %s: %s is open for %.0f minutes" % [level, way, worst, longest / 60.0])
+	r.stop(); return o
+func _print(lv: String, w: String, o: Dictionary) -> void:
+	print("  %-7s %-13s score %4.1f (safety %2.0f, on time %2.0f, people %2.0f, machines %2.0f)  incidents %d: %d good, %d slow, %d bad  open %.1f, most %d, quiet %d of %d min  longest %.0f min (%s)" % [lv, WAYS.get(w, w), o.score, o.figures.safety, o.figures.on_time, o.figures.people, o.figures.machines, o["in"], o.good, o.slow, o.bad, o.open, o.most, o.calm, o.minutes, o.longest, o.worst])
+	print("          landed %d, departed %d, late %d, money %.0f, Center %d, airlines %d, press %d, mean tiredness %.0f, still felt %d   (%.0f s)" % [o.landed, o.departed, o.late, o.money, o.trust.center, o.trust.airlines, o.trust.press, o.tired, o.after, o.s])
+	print("          |%s|" % o.curve)

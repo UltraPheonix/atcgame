@@ -59,7 +59,7 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 		for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary: _open(b, o)
 	else:
 		for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary and BossKinds.K.has(o.get("kind")): var k: Dictionary = BossKinds.K[o.kind]; b.upkeep.wear(k.sys, 12.0); if k.left != "": b.upkeep.notes.append({"t": b.time, "sys": k.sys, "text": k.left})
-	var l: int = Keep.fit(-9, s.get("lesson")); b.lesson.on = l != -9 and hours <= 0.0; b.lesson.at = l - 1 if l > 0 else -1
+	var l: int = Keep.fit(-9, s.get("lesson")); b.lesson.on = l != -9 and hours <= 0.0; b.lesson.at = -1; b.lesson.from = maxi(0, l)
 	b.mute = false; b.gates.plan(); b.w.desk_count(); b.gates.refresh(); b.incidents.sort(); b.touch("incidents"); b.touch("staff"); b.touch("upkeep")
 
 static func _people(b: BossBrain, s: Dictionary, gone: float) -> void:
@@ -85,6 +85,7 @@ static func _open(b: BossBrain, o: Dictionary) -> void:
 	if ref.stand != "" and not Airport.stands.has(ref.stand) or ref.desk != "" and not b.staff.seat.has(ref.desk): return
 	var i := b.incidents.start(k, ref, [], str(o.get("cause", ""))); if i.is_empty(): return
 	for q: String in OPEN: if o.has(q): i[q] = Keep.fit(i[q], o[q])
+	var no: int = Keep.fit(i.n, o.get("n")); if no > 0 and no < 100 and not b.incidents.list.any(func(x: Dictionary) -> bool: return x != i and x.n == no): i.n = no
 	i.stage = clampi(i.stage, 0, 3); i.stage_word = BossKinds.STAGE[i.stage]; i.t0 = b.time - float(o.get("age", 0.0)); i._used = Keep.fit({}, o.get("used")); for u: String in i._used.keys(): if i._used[u] == "going": i._used.erase(u)
 	i.told.text = i._k.say[i.stage]; b.incidents.real.stage(i, i.stage); var n: Array = Keep.fit([], o.get("needs"))
 	for q in mini(n.size(), i._needs.size()): i._needs[q].done = Keep.fit(false, n[q].get("done")); i._needs[q].left = Keep.fit(60.0, n[q].get("left")); i._needs[q].work = Keep.fit(60.0, n[q].get("work"))
