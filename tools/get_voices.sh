@@ -23,7 +23,7 @@ FILES="model/voices.bin 1c5a5b983d3d50d8586d437a51f3faa2da7919ce76a013c081e65671
 model/tokens.txt 6ebb6bb288f20f3ae8d004d3c2ca27697da27c037d75e81a60e2a6a663f95425
 model/lexicon-us-en.txt 7daaab53a181be9885b853a8582bf1838186317e5dadacbcef9c426d6fa0da14
 model/lexicon-gb-en.txt c4cbb37316f62210dff52718a7afcaae24f50c032cc75ab47ae67b831d1049e7
-model/LICENSE cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+model/LICENSE.txt cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 FULL="model/model.onnx b40f62b166ac8164b0627ef48a0b358eda0985e272fb03ef5252e7206305da11"
 SMALL="model/model.int8.onnx 6bd8278f9da7ef00b4efba1478b05a8d284187dc3de441685ffe23e96c13ec61"
 MAC="mac/libonnxruntime.dylib b0613d0ae53199a83b05fa48e169211498e9d40d54beaa372068ebe5ec5b0929
@@ -63,9 +63,10 @@ else WANT=$SMALL; ARCHIVE=kokoro-int8-multi-lang-v1_0; ASUM=986f8279096a8feeba7d
 if have "$FILES" && have "$WANT"; then echo "the $SIZE model is already there"
 else
   fetch "$MODELS/$ARCHIVE.tar.bz2" $ASUM; mkdir "$WORK/m"; names=()
-  while read -r f s; do names+=("$ARCHIVE/${f##*/}"); done <<< "$FILES
+  while read -r f s; do f=${f##*/}; names+=("$ARCHIVE/${f/LICENSE.txt/LICENSE}"); done <<< "$FILES
 $WANT"
   echo "unpacking the model"; tar -xjf "$GOT" -C "$WORK/m" "${names[@]}"      # only the files we name, nothing else in the archive
+  mv "$WORK/m/$ARCHIVE/LICENSE" "$WORK/m/$ARCHIVE/LICENSE.txt"
   put "$WORK/m/$ARCHIVE" "$FILES"; put "$WORK/m/$ARCHIVE" "$WANT"
 fi
 [ $SIZE = full ] && rm -f "$DEST/model/model.int8.onnx" || rm -f "$DEST/model/model.onnx"

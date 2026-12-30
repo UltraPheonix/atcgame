@@ -2,7 +2,7 @@ class_name VoiceHost
 extends RefCounted
 ## The helper program that keeps the natural voices loaded (tools/voice_host/voice_host.c), seen from the game: start it, give it lines, read its answers.
 ## It is a program of its own: a crash in there can never stop the game, and it never costs the picture any time.
-## Files: Contents/Helpers and Contents/Resources/voices inside the Mac app, vendor/voices beside the project (tools/get_voices.sh, tools/build_voice_host.sh).
+## Files: Contents/Resources/voices inside the Mac app (put there by addons/natural_voices), vendor/voices beside the project (tools/get_voices.sh, tools/build_voice_host.sh).
 
 const PROTOCOL := 1
 const START_LIMIT := 40000        ## ms until it must have said "ready"
@@ -29,12 +29,12 @@ static func find() -> Dictionary:
 	var here := OS.get_executable_path().get_base_dir()
 	if env != "": tries.append([env.path_join("mac" if mac else "linux"), env.path_join("model")])
 	else:
-		if mac: tries.append([here.path_join("../Helpers").simplify_path(), here.path_join("../Resources/voices").simplify_path()])
+		if mac: tries.append([here.path_join("../Resources/voices").simplify_path(), here.path_join("../Resources/voices").simplify_path()])
 		else: tries.append([here.path_join("voices/linux"), here.path_join("voices/model")])
 		var v := ProjectSettings.globalize_path("res://vendor/voices")
 		if v.is_absolute_path(): tries.append([v.path_join("mac" if mac else "linux"), v.path_join("model")])
 	for t in tries:
-		var exe: String = t[0].path_join("voice_host"); var model: String = t[1]
+		var exe: String = t[0].path_join("voice_host.bin" if mac else "voice_host"); var model: String = t[1]
 		if not FileAccess.file_exists(exe) or not MODEL.all(func(f): return FileAccess.file_exists(model.path_join(f))): continue
 		if FileAccess.file_exists(model.path_join("model.onnx")) or FileAccess.file_exists(model.path_join("model.int8.onnx")): return {"exe": exe, "model": model}
 	return {}
