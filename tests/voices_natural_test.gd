@@ -39,6 +39,7 @@ func run() -> Array:
 		var d: PackedByteArray = c.stream.data; var pk := 0; for k in range(0, d.size() - 1, 2): pk = maxi(pk, absi(d.decode_s16(k)))
 		var tail := 0; for k in range(maxi(0, d.size() - 480), d.size() - 1, 2): tail = maxi(tail, absi(d.decode_s16(k)))
 		ok(pk > 4000 and pk < 32300, "peak %d" % pk); ok(tail < pk / 12, "speaker %d is cut off at the end (%d of %d)" % [who[i].speaker, tail, pk]); ok(c.stream.mix_rate == 24000, "rate")
+	var more := keys.map(func(k): return rv.clip(k).get("radio_db", 0.0)); print("  dB more on the radio: %s" % [more]); ok(more.any(func(x): return absf(x) > 0.05) and more.all(func(x): return absf(x) <= 8.0), "no level for the radio: %s" % [more])
 	var length: float = rv.clip(keys[0]).get("length", 0.0)
 	# --- pauses, tempo, loudness
 	var p0 := rv.prepare("Meridian two one four, {1.0}Halden Tower, runway two seven left, cleared for takeoff.", who[0]); var p1 := rv.prepare(line, rv.resolve({"speaker": 16, "tempo": 1.3})); var p2 := rv.prepare(line, rv.resolve({"speaker": 16, "loudness": -4.0}))
