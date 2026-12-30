@@ -99,7 +99,7 @@ static func still_old(old: Dictionary) -> Array:
 ## Movements an hour the draft can take, landing and departing.
 func capacity() -> Vector2:
 	var out := Vector2.ZERO
-	for p in PAIR_ORDER: out += {"land": Vector2(34, 0), "dep": Vector2(0, 38), "both": Vector2(20, 20), "off": Vector2.ZERO}[use[p]]
+	for p in PAIR_ORDER: if PanelCommon.closed_reason(p) == "": out += {"land": Vector2(34, 0), "dep": Vector2(0, 38), "both": Vector2(20, 20), "off": Vector2.ZERO}[use[p]]
 	return (out * (0.75 if Sim.wx.vis_sm < 2.0 or Sim.wx.ceiling_ft < 600.0 else 1.0)).round()
 
 func effects() -> Array: # [text, colour level 0 plain 1 caution]
@@ -125,7 +125,7 @@ func tick(_d: float) -> void:
 
 # ------------------------------------------------------------------ painting
 func paint() -> void:
-	var c := Sim.rwy_config; var now := "Landing %s, departing %s" % [" and ".join(c.arr) if not c.arr.is_empty() else "nowhere", " and ".join(c.dep) if not c.dep.is_empty() else "nowhere"]
+	var c := Sim.rwy_config; var now := "Landing %s, departing %s" % [PanelCommon.ends_text(c.arr, " and "), PanelCommon.ends_text(c.dep, " and ")]
 	title_bar("Runways in use", now, UiKit.DIM)
 	_rose(Rect2(14, 68, 290, 256))
 	for i in 2: _wind_card(["WEST", "EAST"][i], Rect2(318 + i * 334, 144, 320, 180))
@@ -139,11 +139,11 @@ func paint() -> void:
 ## The runway from above with arrows for what it is used for.
 func _strip_view(r: Rect2, p: String, shut: bool) -> void:
 	UiKit.box(self, r, Color("27333c"), 2, UiKit.ALERT if shut else UiKit.LINE2, 1); var west := flow == "WEST"
-	var x := r.position.x + 44
-	while x < r.end.x - 50: draw_rect(Rect2(x, r.position.y + r.size.y * 0.5 - 1, 12, 2), Color(1, 1, 1, 0.22)); x += 24
+	var x := r.position.x + 56
+	while x < r.end.x - 62: draw_rect(Rect2(x, r.position.y + r.size.y * 0.5 - 1, 12, 2), Color(1, 1, 1, 0.22)); x += 24
 	UiKit.label(self, Rect2(r.position.x + 6, r.position.y, 40, r.size.y), p.split("/")[0], 20, UiKit.DIM); UiKit.label(self, Rect2(r.end.x - 46, r.position.y, 40, r.size.y), p.split("/")[1], 20, UiKit.DIM, UiKit.RIGHT)
 	if shut: UiKit.cross(self, r.get_center(), 9.0, UiKit.ALERT, 4.0); return
-	var y := r.position.y + r.size.y * 0.5; var s := -1.0 if west else 1.0; var in0 := r.end.x - 52 if west else r.position.x + 52
+	var y := r.position.y + r.size.y * 0.5; var s := -1.0 if west else 1.0; var in0 := r.end.x - 56 if west else r.position.x + 56
 	if use[p] in ["land", "both"]: PanelCommon.arrow(self, Vector2(in0, y), Vector2(in0 + s * 66, y), UiKit.ARR, 5.0, 14.0)
 	if use[p] in ["dep", "both"]: PanelCommon.arrow(self, Vector2(in0 + s * 96, y), Vector2(in0 + s * 166, y), UiKit.DEP, 5.0, 14.0)
 
@@ -156,7 +156,7 @@ func _rose(r: Rect2) -> void:
 	var s := -1.0 if flow == "WEST" else 1.0; PanelCommon.arrow(self, c + Vector2(-s * 26, 0), c + Vector2(s * 26, 0), UiKit.TEXT, 3.0, 10.0)
 	if w[1] >= 2.5:
 		var v := Vector2(0, -1).rotated(deg_to_rad(w[0])); PanelCommon.arrow(self, c + v * (rad + 2), c + v * 34, UiKit.ACCENT, 5.0, 16.0)
-	UiKit.label(self, Rect2(r.position + Vector2(8, 218), Vector2(r.size.x - 16, 32)), "Calm" if w[1] < 2.5 else "%s at %d%s" % [Units.hdg3(snappedf(w[0], 10.0)), roundi(w[1]), " gusting %d" % roundi(w[2]) if w[2] > 0.0 else ""], 23, UiKit.TEXT, UiKit.CENTER, true)
+	UiKit.label(self, Rect2(r.position + Vector2(8, 218), Vector2(r.size.x - 16, 32)), "Calm" if w[1] < 2.5 else "%s at %d%s" % [Units.hdg3(snappedf(w[0], 10.0)), roundi(w[1]), ", gusts %d" % roundi(w[2]) if w[2] > 0.0 else ""], 23, UiKit.TEXT, UiKit.CENTER, true)
 
 func _wind_card(f: String, r: Rect2) -> void:
 	var p := parts(f); var on := f == flow; var bad := p.x > TAIL_MAX or p.y > cross_limit(); var meh := p.x > TAIL_WARN
@@ -164,16 +164,22 @@ func _wind_card(f: String, r: Rect2) -> void:
 	for q in [["Headwind" if p.x <= 0.0 else "Tailwind", absf(p.x), 0.0 if p.x <= 0.0 else TAIL_MAX, 0], ["Crosswind", p.y, cross_limit(), 1]]:
 		var y: float = r.position.y + 10 + q[3] * 66; var over: bool = q[2] > 0.0 and q[1] > q[2]; var near: bool = q[2] > 0.0 and q[1] > q[2] * 0.5; var col := UiKit.ALERT if over else (UiKit.WARN if near else UiKit.GOOD)
 		UiKit.label(self, Rect2(x, y, 150, 32), q[0], 22, UiKit.DIM); UiKit.label(self, Rect2(x + 130, y, w - 130, 32), "%d kt" % roundi(q[1]), 25, UiKit.TEXT if not near else col, UiKit.RIGHT, true)
-		PanelCommon.meter(self, Rect2(x, y + 38, w, 10), q[1] / (q[2] if q[2] > 0.0 else 30.0), col)
-	UiKit.label(self, Rect2(x, r.end.y - 38, w, 32), "Over the limit" if bad else ("Favoured by the wind" if p.x < -2.5 else ("Allowed, landing distances grow" if meh else "Allowed")), 21, UiKit.ALERT if bad else (UiKit.WARN if meh else UiKit.DIM))
+		PanelCommon.meter(self, Rect2(x, y + 38, w, 10), (q[1] if roundi(q[1]) > 0 else 0.0) / (q[2] if q[2] > 0.0 else 30.0), col)
+	UiKit.label(self, Rect2(x, r.end.y - 38, w, 32), "Over the limit" if bad else ("Favoured by the wind" if p.x < -2.5 else ("Allowed, landings get longer" if meh else "Allowed")), 21, UiKit.ALERT if bad else (UiKit.WARN if meh else UiKit.DIM))
 
 func _effects(r: Rect2) -> void:
 	var ch := changed(); var why := problem(); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.ALERT if why != "" and ch else (UiKit.ACCENT if review else UiKit.LINE), 2 if review else 1); var x := r.position.x + 16; var y := r.position.y + 8
 	if not ch:
 		var l: Array = still_old(changing.old) if not changing.is_empty() else []
 		if changing.is_empty():
-			UiKit.label(self, Rect2(x, y, 700, 34), "This is what runs now", 24, UiKit.TEXT, UiKit.LEFT, true); var cap := capacity()
-			para(Vector2(x, y + 38), 640, "Room for about %d landings and %d departures an hour. Change the direction or a runway above to see what it would do." % [cap.x, cap.y], 21, UiKit.DIM)
+			var cap := capacity(); var shut := PAIR_ORDER.filter(func(p): return use[p] != "off" and PanelCommon.closed_reason(p) != "")
+			UiKit.label(self, Rect2(x, y, 900, 34), "This is what runs now" if shut.is_empty() else ("Runway %s is closed: %s" % [shut[0], AirportCommon.closed_words(shut[0])] if shut.size() == 1 else "Both runways are closed"), 24, UiKit.TEXT if shut.is_empty() else UiKit.ALERT, UiKit.LEFT, true)
+			var can := "Room for about %d landings and %d departures an hour." % [cap.x, cap.y] if cap.x > 0.0 and cap.y > 0.0 else ("Nobody can land or depart now." if cap == Vector2.ZERO else ("Nobody can land now. Room for about %d departures an hour." % cap.y if cap.x <= 0.0 else "Nobody can depart now. Room for about %d landings an hour." % cap.x))
+			var other: String = PAIR_ORDER[1 - PAIR_ORDER.find(shut[0])] if shut.size() == 1 else ""; var way := "Change the direction or a runway above to see what it would do."
+			if other != "" and use[other] != "both": way = "\"%s only\" above moves everybody to runway %s." % ["South" if other == PAIR_ORDER[1] else "North", end_of(other, flow)]
+			y = para(Vector2(x, y + 40), 920, can, 21, UiKit.TEXT); y = para(Vector2(x, y), 920, way, 21, UiKit.DIM)
+			var inb := Sim.aircraft.filter(func(a): return a.is_arrival and not a.on_ground).size(); var outb := Sim.aircraft.filter(func(a): return not a.is_arrival and a.phase in [PH.PUSHBACK, PH.TAXI_OUT, PH.HOLD_SHORT, PH.LINED_UP]).size()
+			para(Vector2(x, y + 8), 620, "On the way now: %d to land, %d to depart." % [inb, outb], 21, UiKit.DIM)
 			return
 		UiKit.label(self, Rect2(x, y, 700, 34), "Changing over since %s" % PanelCommon.clock_at(changing.t0), 24, UiKit.ACCENT, UiKit.LEFT, true)
 		PanelCommon.meter(self, Rect2(x, y + 44, 620, 12), 1.0 - l.size() / float(changing.n0), UiKit.ACCENT)

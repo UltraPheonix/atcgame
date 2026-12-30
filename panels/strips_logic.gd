@@ -3,7 +3,9 @@ extends RefCounted
 ## Which strip belongs in which bay, in what order, and what is written on it. No drawing: tests call this directly.
 
 const P := Aircraft.Phase
-const REQ := {&"CLEARANCE": "Clearance", &"PUSH": "Pushback", &"TAXI": "Taxi", &"TAKEOFF": "Ready", &"CROSS": "Cross", &"LANDING": "Landing", &"TAXI_IN": "Taxi in", &"CHECKIN": "Checking in", &"HANDOFF": "Next freq", &"STUCK": "Stuck"}
+const Flow := preload("res://tower/interior/flow.gd")
+const REQ := {&"CLEARANCE": "Clearance", &"PUSH": "Pushback", &"TAXI": "Taxi", &"TAKEOFF": "Takeoff", &"CROSS": "Crossing", &"LANDING": "Landing", &"TAXI_IN": "Taxi in", &"CHECKIN": "An answer", &"HANDOFF": "The next desk", &"STUCK": "Help", &"VECTOR": "A heading"} ## "waits for ..."
+const ASKS := {&"TAKEOFF": "Ready to go", &"CHECKIN": "Checking in", &"HANDOFF": "Next desk", &"STUCK": "Cannot move", &"VECTOR": "Heading"} ## on the strip, where REQ would sound odd
 const EMERG := {"engine": "Engine out", "medical": "Medical", "fuel": "Low fuel", "radio": "No radio", "gear": "Gear", "bird": "Bird strike", "hydraulic": "Hydraulics"}
 const LEGEND := {
 	&"DEL": ["Flight", "Stand", "Runway", "Departure", "Level", "Status"], &"GND": ["Flight", "Stand", "Runway", "Route", "Level", "Status"],
@@ -70,8 +72,8 @@ static func _tower_bay(ac: Aircraft) -> String:
 		return "final" if ac.phase == P.FINAL and ac.controller == &"APP" and ac.established and final_nm(ac) < 12.0 else ""
 	if not ac.on_ground:
 		if ac.phase in [P.CLIMB, P.GO_AROUND]: return "air"
-		if ac.is_arrival: return "rwy:" + _pair(landing_runway(ac)) if ac.cleared_land and _pair(landing_runway(ac)) != "" else "final"
-		return "air"
+		if ac.is_arrival and (ac.phase == P.FINAL or ac.approach_runway != ""): return "rwy:" + _pair(landing_runway(ac)) if ac.cleared_land and _pair(landing_runway(ac)) != "" else "final"
+		return "air"      # climbing out, going around, or turning back after a failure
 	var on := Airport.pair_of(ac.pos, 14.0)
 	if ac.phase in [P.LINED_UP, P.TAKEOFF_ROLL, P.LANDING_ROLL] or on != "": return "rwy:" + (on if on != "" else _pair(landing_runway(ac)))
 	if ac.is_arrival: return "vac"
@@ -127,7 +129,7 @@ static func _status(ac: Aircraft) -> String:
 		P.LINED_UP: return "Cleared takeoff" if ac.cleared_takeoff else "Lined up"
 		P.TAKEOFF_ROLL: return "Rolling"
 		P.CLIMB: return "Climbing"
-		P.ARRIVAL: return ("Visual" if ac.approach_kind == "VIS" else "Approach") if ac.approach_runway != "" else ("Vectors" if ac.asg_heading >= 0.0 else "On arrival")
+		P.ARRIVAL: return ("Cleared visual" if ac.approach_kind == "VIS" else "Cleared approach") if ac.approach_runway != "" else ("Vectors" if ac.asg_heading >= 0.0 else "On arrival")
 		P.FINAL: return "Cleared to land" if ac.cleared_land else "On final"
 		P.LANDING_ROLL: return "Landing"
 		P.VACATING: return "Crossing" if ac.tags.get("cross_ok", false) or Airport.pair_of(ac.pos, 8.0) != "" and Airport.pair_of(ac.pos, 8.0) != _pair(landing_runway(ac)) else ("Holding short" if ac.holding else "Vacating")
@@ -156,34 +158,45 @@ static func fields(ac: Aircraft, pos: StringName) -> Dictionary:
 	if air:
 		var a := ac.alt(); f.lvl2 = PanelCommon.alt_text(a)
 		f.lvl = PanelCommon.alt_text(ac.asg_alt) if ac.asg_alt > 0.0 else f.lvl2
-		f.way = 1 if ac.vs > 250.0 else (-1 if ac.vs < -250.0 else 0)
+		f.way = 0 if f.lvl == f.lvl2 else (1 if ac.vs > 250.0 else (-1 if ac.vs < -250.0 else 0))
+		if gliding(ac): f.lvl = f.lvl2; f.lvl2 = ""      # the beam leads it down now, not the height it was given before
 	elif not ac.is_arrival: f.lvl = level(ac); f.lvl2 = PanelCommon.thousands(ac.initial_alt)
 	if app:
 		f.a = ac.squawk if ac.squawk != "" else "VFR"; f.b = "" if ac.asg_speed < 0.0 else "%d kt" % int(ac.asg_speed)
 		f.via2 = "H%s" % Units.hdg3(ac.asg_heading) if ac.asg_heading >= 0.0 else ("> " + ac.direct_fix if ac.direct_fix != "" else ("own nav" if ac.is_arrival else "to " + ac.fix))
 	# the last line on the right: distance, speed or the clock, whatever matters now
-	if ac.is_arrival and air: f.sub = "%.1f nm" % maxf(0.0, final_nm(ac)) if ac.phase == P.FINAL else "%d nm" % roundi(Units.dist_nm(ac.pos, Vector3.ZERO))
+	if ac.is_arrival and air: f.sub = ("%.1f nm" % final_nm(ac) if final_nm(ac) > 0.05 else "") if ac.phase == P.FINAL else "%d nm" % roundi(Units.dist_nm(ac.pos, Vector3.ZERO))
 	elif ac.phase in [P.LANDING_ROLL, P.TAKEOFF_ROLL]: f.sub = "%d kt" % int(ac.gs)
-	elif air: f.sub = "%d nm" % roundi(Units.dist_nm(ac.pos, Vector3.ZERO))
-	elif ac.is_arrival: f.sub = "stand " + ac.stand if ac.stand != "" else ""
-	elif ac.phase in [P.PARKED, P.PUSHBACK] and ac.sched_time > 0.0: f.sub = "off " + PanelCommon.clock_at(ac.sched_time)
+	elif air: f.sub = ("%.1f nm" if Units.dist_nm(ac.pos, Vector3.ZERO) < 1.0 else "%.0f nm") % Units.dist_nm(ac.pos, Vector3.ZERO)
+	elif ac.phase in [P.PARKED, P.PUSHBACK] and ac.sched_time > 0.0: f.sub = ("Leaves at " if ac.sched_time > Sim.time else "Was due at ") + PanelCommon.clock_at(ac.sched_time)
 	if f.preview: f.status = {&"APP": "With Approach", &"TWR": "With Tower", &"GND": "With Ground", &"DEL": "With Delivery"}.get(ac.controller, f.status)
 	if ac.request != &"" and ac.controller == pos:
-		f.req = REQ.get(ac.request, String(ac.request).capitalize()); f.wait = PanelCommon.waited(ac)
+		f.req = ASKS.get(ac.request, REQ.get(ac.request, String(ac.request).capitalize())); f.wait = PanelCommon.waited(ac)
 		if ac.request == &"CROSS": f.req = "Cross " + cross_runway(ac)
 	return f
 
+## "2,200 ft", but "FL240"
+static func feet(ft: float) -> String:
+	var s := PanelCommon.alt_text(maxf(ft, 0.0)); return s if s.begins_with("FL") else s + " ft"
+
+## It follows the approach down to the runway: the height it was given before means nothing any more.
+static func gliding(ac: Aircraft) -> bool:
+	return ac.is_arrival and not ac.on_ground and (ac.phase == P.FINAL or ac.phase == P.ARRIVAL and ac.established)
+
 ## The two middle lines of the easy strip, in plain words: [where to or from, the number that matters at this desk]
 static func plain(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
-	var port: String = (ac.origin if ac.is_arrival else ac.destination).trim_prefix("K")
-	var a: String = ("From " if ac.is_arrival else "To ") + port if port != "" else "Local flight"
+	var port := PanelCommon.city(ac.origin, ac.origin_name) if ac.is_arrival else PanelCommon.city(ac.destination, ac.dest_name)
+	var a: String = "Coming back" if ac.is_arrival and ac.tags.get("returning", false) else (("From " if ac.is_arrival else "To ") + port if port != "" else "Local flight")
 	if ac.on_ground:
 		if ac.is_arrival: return [a, "Park at " + ac.stand if ac.stand != "" else "No stand yet"]
 		if pos == &"DEL": return [a, "Stand %s, code %s" % [ac.stand, ac.squawk] if ac.squawk != "" else "Stand " + ac.stand]
-		return [a, "Stand " + ac.stand if ac.phase in [P.PARKED, P.PUSHBACK] else ("At " + str(f.rwy2) if str(f.rwy2) != "" else "")]
-	var way: String = {1: "climbing to ", -1: "down to "}.get(int(f.way), "")
-	var high: String = str(f.lvl2) + (" ft" if not str(f.lvl2).begins_with("FL") else "")
-	if way != "" and f.lvl != f.lvl2: high = "%s, %s%s" % [f.lvl2, way, f.lvl]
+		if ac.phase in [P.PARKED, P.PUSHBACK]: return [a, ("Stand " if ac.phase == P.PARKED else "Off stand ") + ac.stand]
+		if ac.phase in [P.LINED_UP, P.TAKEOFF_ROLL]: return [a, "On the runway"]
+		return [a, ("At " if ac.phase == P.HOLD_SHORT else "Taxi to ") + str(f.rwy2) if str(f.rwy2) != "" else ""]
+	var high := feet(ac.alt())
+	if gliding(ac): return [a, "Over the runway" if ac.alt() < 50.0 else "%s, %s" % [high, {"ILS": "on the ILS", "VIS": "visual approach", "RNAV": "RNAV approach"}.get(ac.approach_kind, "on final")]]
+	var goal := feet(ac.asg_alt)
+	if ac.asg_alt > 0.0 and goal != high and int(f.way) == (1 if ac.asg_alt > ac.alt() else -1): high += (", up to " if int(f.way) > 0 else ", down to ") + str(f.lvl)
 	if pos != &"APP": return [a, high]
 	return ["Heading " + Units.hdg3(ac.asg_heading) if ac.asg_heading >= 0.0 else ("To " + ac.direct_fix if ac.direct_fix != "" else a), high]
 
@@ -215,19 +228,18 @@ static func runway_state(pair: String) -> Dictionary:
 		if ac.on_ground and Airport.pair_of(ac.pos, 10.0) == pair and not ac.phase in [P.PARKED, P.ARRIVED]: return {"text": "Occupied by " + ac.callsign, "col": UiKit.WARN, "level": 2}
 	for v in Sim.vehicles:
 		if Airport.pair_of(v.get("pos", Vector3(0, 0, 9e5)), 4.0) == pair: return {"text": "Vehicle on the runway", "col": UiKit.WARN, "level": 2}
-	var best: Aircraft = null; var bd := 10.0
+	var best: Aircraft = null; var eta := 1e9          # the same time as on the ground radar and the wall
 	for ac in Sim.aircraft:
 		if not ac.is_arrival or ac.on_ground or _pair(landing_runway(ac)) != pair or not ac.phase in [P.FINAL, P.ARRIVAL] or ac.approach_runway == "": continue
 		var d := final_nm(ac)
-		if d > -0.3 and d < bd: bd = d; best = ac
+		if d > -0.3 and d < 10.0 and Flow.landing_eta(ac) < eta: eta = Flow.landing_eta(ac); best = ac
 	if best != null:
-		var eta := bd * 3600.0 / maxf(best.gs, 90.0)
-		return {"text": "%s lands in %s" % [best.callsign, UiKit.mmss(eta)], "col": UiKit.WARN if eta < 70.0 else UiKit.TEXT, "level": 1}
+		return {"text": "%s lands in %s" % [best.callsign, UiKit.mmss(eta)] if eta >= 5.0 else best.callsign + " is landing", "col": UiKit.WARN if eta < 70.0 else UiKit.TEXT, "level": 1}
 	return {"text": "Free", "col": UiKit.GOOD, "level": 0}
 
-## A clearance that uses a runway carrying the player's "blocked" marker, or "".
+## A clearance that uses a closed runway, or one carrying the player's "blocked" marker, or "".
 static func blocked_conflict(pair: String) -> String:
-	if not PanelCommon.blocked.has(pair): return ""
+	if not PanelCommon.blocked.has(pair) and PanelCommon.closed_reason(pair) == "": return ""
 	for ac in Sim.aircraft:
 		if (ac.cleared_land and ac.is_arrival and ac.phase == P.FINAL or ac.cleared_takeoff and not ac.is_arrival and ac.on_ground) and _pair(landing_runway(ac) if ac.is_arrival else ac.assigned_runway) == pair: return ac.callsign
 	return ""

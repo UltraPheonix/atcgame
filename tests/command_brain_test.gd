@@ -62,7 +62,7 @@ func _keys() -> void:
 
 ## A heading pulled out of a target on the radar lands in the sentence.
 func _radar() -> void:
-	var s := PanelScreen.new().setup("radar_app"); tree.root.add_child(s); await wait(6); var r: Control = s.content; var a := _find(Aircraft.Phase.ARRIVAL, &"APP")
+	var s := PanelScreen.new().setup("radar_app"); tree.root.add_child(s); await wait(6); var r: Control = s.content; var a := _find(Aircraft.Phase.ARRIVAL, &"APP"); r._screen = null      # it rests while nobody looks at it
 	Game.select(null); brain.clear(); await tree.create_timer(0.3).timeout
 	if not ok(r.tracks.has(a.id), "no track for the arrival"): s.queue_free(); return
 	var p: Vector2 = r.tl.position + r._px(a.pos); s.pointer_button(p, MOUSE_BUTTON_LEFT, true); s.pointer_button(p, MOUSE_BUTTON_LEFT, false); await wait(2)
@@ -76,7 +76,10 @@ func _radar() -> void:
 func _late() -> void:
 	var fin := _find(Aircraft.Phase.FINAL, &"TWR"); Game.select(fin); brain.clear(); await wait(2); await tap(&"TWR", "work", "say_LAND")
 	var s := PanelScreen.new().setup("command_gnd"); tree.root.add_child(s); screens[&"GND"] = s; await wait(4)
-	ok(area(&"GND", "work").visible and area(&"GND", "work").page() == area(&"TWR", "work").page(), "a screen switched on late does not show the call"); ok(area(&"GND", "talk")._items(fin).size() == area(&"TWR", "talk")._items(fin).size(), "two desks show different words")
+	s.content._screen = null; ok(area(&"GND", "work").visible and area(&"GND", "work").page() == "other" and not area(&"GND", "talk").visible and area(&"TWR", "work").page() in ["form", "pick"], "a screen switched on late does not know about the call")
+	# a desk only talks to the planes on its own frequency
+	ok(area(&"GND", "head").guide()[1] == "%s is on Tower, 118.300" % fin.callsign, "Ground says: %s" % area(&"GND", "head").guide()[1]); ok(area(&"GND", "work").targets.all(func(t): return t.id == "back"), "Ground offers orders for a plane of the Tower"); look("another desk's plane")
+	ok(await tap(&"GND", "work", "back") and Game.selected == null, "no way back to the own planes"); Game.select(fin); await wait(1); ok(types() == ["LAND"], "the unsent call of the Tower was lost at another desk")
 	brain.clear(); await wait(1)
 
 ## Trainee: everything filled in. Controller: nothing that takes a look out of the window. Expert: nothing at all.

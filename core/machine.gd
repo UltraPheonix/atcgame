@@ -122,9 +122,8 @@ func _draw() -> void:
 			_centre(h - m - 10.0 * _f, "The log records who is on duty from this moment", 17.0, DIM)
 		S.NO_SIGNAL:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.004, 0.005, 0.008))
-			var p := Vector2(size.x * (0.5 + 0.22 * sin(_t * 0.31)), h * (0.5 + 0.24 * sin(_t * 0.23 + 1.0)))
-			var b := Rect2(p - Vector2(190, 52) * _f, Vector2(380, 104) * _f); UiKit.box(self, b, Color(0.05, 0.07, 0.09), int(4 * _f), Color(1, 1, 1, 0.14), 1)
-			_text(b.position + Vector2(26, 20) * _f, "No signal", 28.0, INK, false, true); _text(b.position + Vector2(26, 60) * _f, feed + " lost", 18.0, WARN)
+			var b := Rect2(size * 0.5 - Vector2(190, 52) * _f, Vector2(380, 104) * _f); UiKit.box(self, b, Color(0.05, 0.07, 0.09), int(4 * _f), Color(1, 1, 1, 0.14), 1)
+			_centre(b.position.y + 20.0 * _f, "No signal", 28.0, INK, true); _centre(b.position.y + 60.0 * _f, feed + " lost", 18.0, WARN)
 		S.UPDATE:
 			draw_rect(Rect2(Vector2.ZERO, size), BG)
 			_centre(h * 0.40, "Installing version %s" % get_meta("to", ""), 32.0, INK, true); _bar(h * 0.52, _t / maxf(_len, 0.1)); _centre(h * 0.56, "%d%%. Do not switch off." % int(100.0 * clampf(_t / maxf(_len, 0.1), 0.0, 1.0)), 20.0, DIM)

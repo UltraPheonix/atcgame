@@ -35,11 +35,13 @@ static func read(f: AirportField, only: Array = []) -> Dictionary:
 	var d := {"runways": [], "warn": "", "level": "good"}
 	for e in ends.slice(0, 2): var w := AirportCommon.wind_for(f, e); d.runways.append({"end": e, "codes": f.told_codes(e), "wind": AirportCommon.wind_text(w), "sensor": w.end, "stuck": w.stuck})
 	var say := func(t: String, l: String) -> void: if d.warn == "": d.warn = t; d.level = l
+	for e in ends: var p: String = AirportField.SIDE[e]; if AirportCommon.shut(p): say.call("%s is closed" % e, "warning")
 	for e in ends: if f.shear_words(e) != "": say.call(f.shear_words(e).replace(", runway ", " "), "warning")
+	var sh := AirportCommon.storm_shear(); if sh != "" and (sh.begins_with("Gust") or ends.any(func(e): return sh.ends_with(e))): say.call("Gust front" if sh.begins_with("Gust") else "Wind shear %s %s" % ["on" if sh.begins_with("Wind shear on runway") else "near", sh.right(3)], "warning")
 	for e in ends: var p: String = AirportField.SIDE[e]; if f.debris.has(p) and f.debris[p].known: say.call("Debris on %s" % p, "warning")
 	for e in ends: var p: String = AirportField.SIDE[e]; var on := f.on_runway(p); if not on.is_empty(): say.call("%s is on %s" % [on[0].name, p], "caution")
 	if not f.drone.is_empty(): say.call("Drone near the airport", "warning")
-	for e in ends: if f.active.get("arr", []).has(e): var u := f.usable(e); if not u.ok: say.call("%s: no landings, %s" % [e, "nothing holds" if u.why.begins_with("no braking") else "too little visibility"], "warning")
+	for e in ends: if f.active.get("arr", []).has(e): var no := AirportCommon.no_landing(f, e); if not no.is_empty(): say.call("%s: no landings, %s" % [e, no[1]], "warning")
 	for e in ends: if f.strike_risk(AirportField.SIDE[e]) > 0.12: say.call("Birds near %s" % e, "caution")
 	for e in ends: if f.active.get("arr", []).has(e) and not f.approach(e).kind.begins_with("CAT"): say.call("%s: %s" % [e, "no landing beam" if f.approach(e).kind == "VISUAL" else "no glide path"], "caution")
 	for e in ends: if f.report_wrong(AirportField.SIDE[e]): say.call("%s has changed: old report" % e, "info")

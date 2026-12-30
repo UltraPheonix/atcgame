@@ -33,8 +33,9 @@ func _process(d: float) -> void:
 	_needle = fposmod(_needle + Units.turn(_needle, Sim.wx.wind_dir) * 0.25, 360.0)
 	queue_redraw()
 
-## {dir, kt, gust} over the last two minutes.
+## {dir, kt, gust} over the last two minutes: the same numbers as on the ATIS and the runway screen, or its own when there is no weather station.
 func mean() -> Dictionary:
+	var ws = Sim.get("weather"); if ws != null and "mean_dir" in ws and ws.mean_kt > 0.0: return {"dir": ws.mean_dir, "kt": ws.mean_kt, "gust": ws.mean_gust}
 	var v := Vector2.ZERO; var top := 0.0; var lo := 999.0; var n := mini(hist.size(), int(120.0 / HIST_STEP)); var sum := 0.0
 	for i in range(hist.size() - n, hist.size()):
 		v += Vector2(0, -1).rotated(deg_to_rad(hist[i][0])) * maxf(hist[i][1], 0.1); top = maxf(top, hist[i][1]); lo = minf(lo, hist[i][1]); sum += hist[i][1]
@@ -68,8 +69,8 @@ static func metar(m: Dictionary) -> String:
 	s += "00000KT" if m.kt < 2.5 else "%s%02d%sKT" % [Units.hdg3(snappedf(m.dir, 10.0)), roundi(m.kt), "G%02d" % roundi(m.gust) if m.gust > 0.0 else ""]
 	s += " %sSM" % vis_text().replace(" ", " ")
 	if wx.rvr_ft < 6000.0: s += " R%s/%04dFT" % [Sim.rwy_config.arr[0], int(snappedf(wx.rvr_ft, 100.0))]
-	if wx.thunder: s += " TS"
-	if wx.precip != "none": s += (" " if not wx.thunder else "") + ("-" if wx.precip_rate < 0.35 else ("+" if wx.precip_rate > 0.75 else "")) + ("RA" if wx.precip == "rain" else "SN")
+	if wx.precip != "none": s += " " + ("-" if wx.precip_rate < 0.35 else ("+" if wx.precip_rate > 0.75 else "")) + ("TS" if wx.thunder else "") + ("RA" if wx.precip == "rain" else "SN")
+	elif wx.thunder: s += " TS"
 	elif wx.vis_sm < 0.65: s += " FG"
 	elif wx.vis_sm < 5.5: s += " BR"
 	if wx.ceiling_ft > 50000.0 or wx.cover < 0.12: s += " CLR"
@@ -108,16 +109,17 @@ func _draw() -> void:
 	_components(Rect2(444, 74, 562, 232))
 	# tiles
 	var w := 178.0; var y := 320.0; var x := 444.0
-	var low := wx.ceiling_ft < 1000.0; var ceil_txt := "None" if wx.ceiling_ft > 50000.0 else UiKitNum(snappedf(wx.ceiling_ft, 100.0))
+	var over := wx.cover >= 0.55 and wx.ceiling_ft < 30000.0      # a few or scattered clouds are no ceiling: the same rule as the ATIS
+	var low := over and wx.ceiling_ft < 1000.0; var ceil_txt := "None" if not over else UiKitNum(snappedf(wx.ceiling_ft, 100.0))
 	_tile(Rect2(x, y, w, 90), "Altimeter", "%.2f" % wx.altimeter, "in", UiKit.TEXT)
 	_tile(Rect2(x + 192, y, w, 90), "Visibility", vis_text() + ("+" if wx.vis_sm >= 9.5 else ""), "mi", UiKit.WARN if wx.vis_sm < 3.0 else UiKit.TEXT)
 	_tile(Rect2(x + 384, y, w, 90), "Ceiling", ceil_txt, "ft" if ceil_txt != "None" else "", UiKit.WARN if low else UiKit.TEXT)
-	_tile(Rect2(x, y + 102, w, 90), "Runway range", "6000+" if wx.rvr_ft >= 6000.0 else UiKitNum(snappedf(wx.rvr_ft, 100.0)), "ft", UiKit.WARN if wx.rvr_ft < 6000.0 else UiKit.TEXT)
+	_tile(Rect2(x, y + 102, w, 90), "Runway range", "6,000+" if wx.rvr_ft >= 6000.0 else UiKitNum(snappedf(wx.rvr_ft, 100.0)), "ft", UiKit.WARN if wx.rvr_ft < 6000.0 else UiKit.TEXT)
 	_tile(Rect2(x + 192, y + 102, w, 90), "Temperature", "%d°" % roundi(wx.temp_c), "dew %d°" % roundi(wx.dew_c))
 	var fr := "Good" if wx.wetness < 0.25 else ("Medium" if wx.wetness < 0.75 and wx.precip != "snow" else ("Wet" if wx.precip != "snow" else "Poor")); if wx.wetness >= 0.25 and wx.wetness < 0.75: fr = "Damp"
 	if fr == "Good": fr = "Dry"
 	var cap := "Runways"; var fc := UiKit.WARN if fr == "Poor" else UiKit.TEXT
-	if Game.field != null and AirportField.SIDE.has(Sim.rwy_config.arr[0]): var cc := Game.field.told_codes(Sim.rwy_config.arr[0]); cap = "Codes %s" % Sim.rwy_config.arr[0]; fr = AirportCommon.code_text(cc); fc = AirportCommon.CODE_COL[cc.min()] if cc.min() < 5 else UiKit.TEXT
+	if Game.field != null and AirportField.SIDE.has(Sim.rwy_config.arr[0]): var cc := Game.field.told_codes(Sim.rwy_config.arr[0]); cap = "Grip on %s" % Sim.rwy_config.arr[0]; fr = AirportCommon.code_text(cc); fc = AirportCommon.CODE_COL[cc.min()] if cc.min() < 5 else UiKit.TEXT
 	_tile(Rect2(x + 384, y + 102, w, 90), cap, fr, "", fc)
 	_trend(Rect2(20, 582, size.x - 40, 102) if _strip.visible else Rect2(20, 530, size.x - 40, 150))
 	# report line
@@ -160,7 +162,8 @@ func _components(r: Rect2) -> void:
 		if use: UiKit.box(self, Rect2(r.position.x + 6, y, r.size.x - 12, 44), Color("132f3d"), 4)
 		var fg := UiKit.TEXT if use else UiKit.DIM
 		UiKit.label(self, Rect2(r.position.x + 14, y, 56, 44), id, 24, fg, UiKit.LEFT, true)
-		if use: UiKit.label(self, Rect2(r.position.x + 74, y, 104, 44), ("land" if arr else "") + (", " if arr and dep else "") + ("depart" if dep else ""), 20, UiKit.ARR if arr else UiKit.DEP)
+		var shut: bool = PanelCommon.closed_reason(Airport.RWY[id].pair) != ""; if shut: UiKit.label(self, Rect2(r.position.x + 74, y, 104, 44), "closed", 20, UiKit.ALERT)
+		elif use: UiKit.label(self, Rect2(r.position.x + 74, y, 104, 44), ("land" if arr else "") + (", " if arr and dep else "") + ("depart" if dep else ""), 20, UiKit.ARR if arr else UiKit.DEP)
 		var tail := c.x < -0.5; var hc := UiKit.ALERT if c.x < -10.0 else (UiKit.WARN if c.x < -5.0 else fg)
 		UiKit.tri(self, Vector2(r.position.x + 202, y + 22), 9.0, 0.0 if tail else 180.0, hc if absf(c.x) >= 0.5 else UiKit.FAINT)
 		UiKit.label(self, Rect2(r.position.x + 222, y, 150, 44), "%d kt %s" % [absi(roundi(c.x)), "tail" if tail else "head"], 22, hc, UiKit.LEFT, use)

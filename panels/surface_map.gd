@@ -1,6 +1,7 @@
 extends RefCounted
 ## Draws the airport plan (still parts) and aircraft outlines for the surface display. Works for any view that offers m(Vector3), s and size.
 
+const Tags := preload("res://panels/radar_tags.gd")
 const C_GROUND := Color("0a151b")
 const C_APRON := Color("111f28")
 const C_TAXI := Color("243743")
@@ -10,7 +11,7 @@ const C_BUILD_EDGE := Color("2e4a5d")
 const C_LETTER := Color("c7b26a")
 const C_HOLD := Color("d9a441")
 
-static func still(ci: CanvasItem, v: Object, opt: Dictionary) -> void:
+static func still(ci: CanvasItem, v: Object) -> void:
 	var s: float = v.s
 	ci.draw_rect(Rect2(Vector2.ZERO, v.size), C_GROUND)
 	# apron slabs
@@ -41,8 +42,6 @@ static func still(ci: CanvasItem, v: Object, opt: Dictionary) -> void:
 		if s > 0.8:
 			for sx in [q.x0 + 8.0, q.x1 - 38.0]:
 				for i in 8: var z: float = q.z - 18.5 + i * 5.2; ci.draw_line(v.m(Vector3(sx, 0, z)), v.m(Vector3(sx + 30.0, 0, z)), Color("8b9aa5", 0.7), 1.8 * s)
-	if opt.get("stands", true): _stands(ci, v)
-	_letters(ci, v)
 
 static func _slab(ci: CanvasItem, v: Object, x0: float, x1: float, z0: float, z1: float, col: Color) -> void:
 	var a: Vector2 = v.m(Vector3(x0, 0, z0)); ci.draw_rect(Rect2(a, v.m(Vector3(x1, 0, z1)) - a), col)
@@ -50,33 +49,45 @@ static func _slab(ci: CanvasItem, v: Object, x0: float, x1: float, z0: float, z1
 static func _building(ci: CanvasItem, v: Object, x0: float, x1: float, z0: float, z1: float) -> void:
 	var a: Vector2 = v.m(Vector3(x0, 0, z0)); var r := Rect2(a, v.m(Vector3(x1, 0, z1)) - a); ci.draw_rect(r, C_BUILD); ci.draw_rect(r, C_BUILD_EDGE, false, 1.5)
 
-static func _stands(ci: CanvasItem, v: Object) -> void:
-	var s: float = v.s
-	if s > 0.92:
-		for id in Airport.stands:
-			var st: Dictionary = Airport.stands[id]; var p: Vector2 = v.m(Vector3(st.x, 0, st.z + (16.0 if s < 1.6 else 10.0)))
-			UiKit.label(ci, Rect2(p - Vector2(22, 12), Vector2(44, 24)), id, 20, Color("86a7ba"), UiKit.CENTER)
-	else:
-		for g in [["1-6", -474.0], ["7-13", -36.0], ["14-21", 444.0], ["31-38", 916.0], ["41-44", 1278.0], ["51-54", -1178.0]]:
-			var p: Vector2 = v.m(Vector3(g[1], 0, 178.0)); UiKit.label(ci, Rect2(p - Vector2(45, 12), Vector2(90, 24)), g[0], 20, Color("6f8c9d"), UiKit.CENTER)
-
-static func _letters(ci: CanvasItem, v: Object) -> void:
-	var s: float = v.s; var box := Rect2(Vector2(14, 12), v.size - Vector2(28, 24)); var placed: Array[Vector2] = []
-	var put := func(p: Vector3, n: String) -> void:
-		var c: Vector2 = v.m(p)
-		if not box.has_point(c): return
-		for q in placed:
-			if q.distance_to(c) < 27.0: return
-		placed.append(c); var w := UiKit.width(n, 20, true) + 8.0
-		UiKit.box(ci, Rect2(c.x - w * 0.5, c.y - 11, w, 22), Color(0.05, 0.075, 0.09, 0.78), 3); UiKit.label(ci, Rect2(c.x - w * 0.5, c.y - 11, w, 22), n, 20, C_LETTER, UiKit.CENTER, true)
+## The words on the plan, for radar_tags.gd: runway entries and connecting taxiways first (there is only one of each), then the letters along
+## the parallels, then the stands. Each knows where else it may stand when a plane or its data tag lies on it: beside its taxiway, or further along.
+static func names(v: Object, opt := {}) -> Array:
+	if v.size.x < 40.0 or v.size.y < 40.0: return [] # a window that has not been given its place yet
+	var s: float = v.s; var box := Rect2(Vector2(14, 12), v.size - Vector2(28, 24)); var out := []; var look := {"fs": 20, "col": C_LETTER, "bold": true, "back": Color(0.05, 0.075, 0.09, 0.78)}
+	var put := func(n: String, at: Array, w: float, how: Dictionary) -> void:
+		at = at.filter(func(p): return box.has_point(p))
+		if not at.is_empty(): Tags.word(out, n, at, w, how)
+	var side: float = opt.get("side", maxf(34.0, 23.0 * s + 12.0))
 	for e in Airport.EXITS:
-		var d: Dictionary = Airport.EXITS[e]; var h: Vector3 = Airport.nodes["H_" + e].p; var t: Vector3 = Airport.nodes[d.par + "_" + e].p; put.call(h.lerp(t, 0.42 if d.par == "A" else 0.5), e)
-	for c in Airport.CROSSINGS: put.call(Vector3(Airport.CROSSINGS[c], 0, -545.0), c)
-	for c in Airport.CONNECTORS: put.call(Vector3(Airport.CONNECTORS[c], 0, -182.0), c); if s > 0.8: put.call(Vector3(Airport.CONNECTORS[c], 0, -107.0), c)
+		var d: Dictionary = Airport.EXITS[e]; var h: Vector2 = v.m(Airport.nodes["H_" + e].p); var t: Vector2 = v.m(Airport.nodes[d.par + "_" + e].p); var c := h.lerp(t, 0.42 if d.par == "A" else 0.5)
+		if box.has_point(c): put.call(e, [c, c.lerp(t, 0.35), c + Vector2(side, 0), c - Vector2(side, 0), h.lerp(t, -0.5)], 7.0, look)
+	for c in Airport.CROSSINGS:
+		_along(put, v, box, c, Vector3(Airport.CROSSINGS[c], 0, -545.0), side, look)
+		if s > 0.8: _along(put, v, box, c, Vector3(Airport.CROSSINGS[c], 0, -272.0), side, look)
+	for c in Airport.CONNECTORS:
+		_along(put, v, box, c, Vector3(Airport.CONNECTORS[c], 0, -182.0), side, look)
+		if s > 0.8: _along(put, v, box, c, Vector3(Airport.CONNECTORS[c], 0, -107.0), side, look)
 	var step := 520.0 if s < 0.8 else 260.0
 	for p in Airport.PARALLELS:
 		var q: Array = Airport.PARALLELS[p]; var x: float = q[1] + 175.0 + (90.0 if p == "B" else 0.0)
-		while x < q[2] - 60.0: put.call(Vector3(x, 0, q[0]), p); x += step
+		while x < q[2] - 60.0:
+			var c: Vector2 = v.m(Vector3(x, 0, q[0])); x += step
+			if box.has_point(c): put.call(p, [c, c + Vector2(34, 0), c - Vector2(34, 0), c + Vector2(68, 0), c - Vector2(68, 0)], 3.0, look)
+	if not opt.get("stands", false): return out
+	if s > 0.92:
+		for id in Airport.stands:
+			var st: Dictionary = Airport.stands[id]; put.call(id, [v.m(Vector3(st.x, 0, st.z + (16.0 if s < 1.6 else 10.0)))], 4.0, {"fs": 20, "col": Color("86a7ba"), "back": Color.TRANSPARENT})
+	else:
+		for g in [["1-6", -474.0], ["7-13", -36.0], ["14-21", 444.0], ["31-38", 916.0], ["41-44", 1278.0], ["51-54", -1178.0]]:
+			var p: Vector2 = v.m(Vector3(g[1], 0, 178.0)); put.call(g[0], [p, p + Vector2(60, 0), p - Vector2(60, 0)], 5.0, {"fs": 20, "col": Color("6f8c9d"), "back": Color.TRANSPARENT})
+	return out
+
+## The name of a taxiway that runs north and south.
+static func _along(put: Callable, v: Object, box: Rect2, n: String, at: Vector3, side: float, look: Dictionary) -> void:
+	var c: Vector2 = v.m(at)
+	var at2 := [c, c + Vector2(side, 0), c - Vector2(side, 0), c + Vector2(side, 14), c + Vector2(-side, 14)]
+	if at.z > -500.0: at2 += [c + Vector2(0, 32), c - Vector2(0, 32)] # between the runways that would hide a holding bar
+	if box.has_point(c): put.call(n, at2, 7.0, look)
 
 ## Holding bars across every hold node: amber, red while the runway behind them is taken.
 static func hold_bars(ci: CanvasItem, v: Object, hot: Dictionary) -> void:

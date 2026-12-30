@@ -6,6 +6,8 @@ extends Control
 const Flow := preload("res://tower/interior/flow.gd")
 const Tags := preload("res://panels/radar_tags.gd")
 const Coast := preload("res://panels/radar_coast.gd")
+const Met := preload("res://panels/weather.gd")
+const Power := preload("res://tower/interior/power_screen.gd")
 const P := Aircraft.Phase
 const BG := Color("060d14")
 const CARD := Color("0c1823")
@@ -14,6 +16,7 @@ const WIND_STEP := 5.0
 const WIND_N := 120             ## 10 minutes
 const CCTV_TURN := 12.0         ## s per camera when it changes by itself
 const CCTV_REST := 60.0         ## s after the last touch before it does so again
+const SICK := {"engine": "Engine failure", "medical": "Medical", "fuel": "Low on fuel", "radio": "No radio", "gear": "Gear problem", "bird": "Bird strike", "hydraulic": "Hydraulics"}
 
 var mode := "wind"
 var u := 1.0                    ## real pixels per unit
@@ -95,6 +98,17 @@ func p_(x: float, y: float) -> Vector2: return Vector2(x * u, y * u)
 func say(x: float, y: float, w: float, h: float, s: String, sz: float, col := UiKit.TEXT, align := UiKit.LEFT, bold := false, mono := false) -> void:
 	UiKit.label(self, r_(x, y, w, h), s, int(sz * u), col, align, bold, mono)
 func wide(s: String, sz: float, bold := false, mono := false) -> float: return UiKit.width(s, int(sz * u), bold, mono) / u
+## The biggest size up to `sz` at which every text of a list fits, so that one list has letters of one size. list: [[text, room in units]]
+func fit(list: Array, sz: float, bold := false) -> float:
+	for q in list:
+		var w := wide(q[0], sz, bold)
+		if w > q[1]: sz *= float(q[1]) / w * 0.99
+	return sz
+## Text over as many lines as it needs, all in one size; `lh` from line to line. Returns the height it took.
+func tell(x: float, y: float, lines_: PackedStringArray, sz: float, lh: float, col := UiKit.TEXT, bold := false) -> float:
+	for i in lines_.size(): say(x, y + i * lh, W, lh, lines_[i], sz, col, UiKit.LEFT, bold)
+	return lines_.size() * lh
+func cut(s: String, w: float, sz: float, bold := false) -> PackedStringArray: return UiKit.wrap(s, w * u, int(sz * u), bold)
 func card(x: float, y: float, w: float, h: float, col := CARD, edge := EDGE, bw := 1) -> void: UiKit.box(self, r_(x, y, w, h), col, int(10 * u), edge, maxi(1, int(bw * u)))
 func line(x0: float, y0: float, x1: float, y1: float, col: Color, w := 2.0) -> void: draw_line(p_(x0, y0), p_(x1, y1), col, w * u, true)
 func dot(x: float, y: float, r: float, col: Color) -> void: draw_circle(p_(x, y), r * u, col, true, -1.0, true)
@@ -121,7 +135,7 @@ static func shear_text() -> String:
 		if Game.field.SIDE.has(e):
 			var s: String = Game.field.shear_words(e)
 			if s != "": return s
-	return ""
+	return Met.shear()      # no sensor feels it yet, but the storm stands over the runway: the weather page warns of that too
 
 func _draw_wind() -> void:
 	var wx := Sim.wx; var sh := shear_text()
@@ -176,9 +190,9 @@ func _draw_wind() -> void:
 		card(cx, 326, cwn, 118, CARD, UiKit.WARN if bad else EDGE, 2 if bad else 1); say(cx + 18, 330, cwn - 30, 46, cap, 30, UiKit.DIM); say(cx + 18, 372, cwn - 30, 66, "%d" % roundi(absf(v)), 56, UiKit.WARN if bad else UiKit.TEXT, UiKit.LEFT, true)
 		if i == 0: say(cx + 100, 384, cwn - 118, 50, end, 34, UiKit.ARR, UiKit.RIGHT, true)
 	# ten minutes of gusts
-	var g := Rect2(x, 470, W - x - 32, 92); var top := 20.0
+	var g := Rect2(x, 470, W - x - 38, 92); var top := 20.0
 	for w in _wind: top = maxf(top, w[2] + 4.0)
-	line(g.position.x, g.end.y, g.end.x, g.end.y, UiKit.LINE2, 2.0)
+	line(g.position.x, g.end.y, g.end.x + 6.0, g.end.y, UiKit.LINE2, 2.0)
 	if _wind.size() > 1:
 		var area := PackedVector2Array(); var l := PackedVector2Array(); var hi := 0.0
 		for i in _wind.size():
@@ -186,7 +200,7 @@ func _draw_wind() -> void:
 		area.append_array(l); area.append(Vector2(l[-1].x, g.end.y * u)); area.append(Vector2(l[0].x, g.end.y * u))
 		if l[-1].x - l[0].x > 2.0: draw_colored_polygon(area, Color(tone, 0.16)); draw_polyline(l, tone, 3.0 * u, true)
 		draw_circle(l[-1], 6.0 * u, tone, true, -1.0, true)
-		say(g.position.x, 568, 260, 44, "last 10 minutes", 30, UiKit.FAINT); say(g.end.x - 260, 568, 260, 44, "highest %d" % roundi(hi), 30, UiKit.DIM, UiKit.RIGHT)
+		say(g.position.x, 568, 260, 44, "last 10 minutes", 30, UiKit.FAINT); say(g.end.x - 254, 568, 260, 44, "highest %d" % roundi(hi), 30, UiKit.DIM, UiKit.RIGHT)
 
 # ================================================================== runways
 ## What is on a runway now: [{name, x 0..1 from the west, ac or null}]
@@ -219,7 +233,7 @@ func _runway(pair: String, y: float, h: float) -> void:
 	var who := on_runway(pair); var nx := next_landing(pair); var closed: bool = Sim.closed_runways.has(pair); var f: AirportField = Game.field
 	var soon: bool = not nx.is_empty() and nx.t < 45.0; var danger := soon and not who.filter(func(o): return o.ac != nx.ac).is_empty()
 	var word := "Free"; var col := UiKit.GOOD
-	if closed: word = "Closed: %s" % str(Sim.closed_runways[pair]).to_lower(); col = UiKit.ALERT
+	if closed: word = "Closed"; col = UiKit.ALERT
 	elif not who.is_empty():
 		var o: Dictionary = who[0]; col = UiKit.WARN; word = o.name
 		if o.ac: word += {P.TAKEOFF_ROLL: " takes off", P.LINED_UP: " lined up", P.LANDING_ROLL: " has landed", P.VACATING: " leaves it", P.CRASHED: " crashed"}.get(o.ac.phase, " crosses")
@@ -260,7 +274,8 @@ func _runway(pair: String, y: float, h: float) -> void:
 	var use := []; for e in ends: if Sim.rwy_config.arr.has(e): use.append("landing " + e)
 	for e in ends: if Sim.rwy_config.dep.has(e): use.append("take-off " + e)
 	var t := " and ".join(use) if not use.is_empty() else "not in use"
-	say(48, y + 178, W * 0.5 - 60, 60, t.capitalize() if use.is_empty() else t[0].to_upper() + t.substr(1), 34, UiKit.DIM if not danger else Color.WHITE)
+	if closed: t = str(Sim.closed_runways[pair]).trim_prefix("closed ")      # nobody lands or takes off here now: say why instead
+	say(48, y + 178, W * 0.5 - 60, 60, t[0].to_upper() + t.substr(1) if t != "" else "Closed by the tower", 34, Color.WHITE if danger else UiKit.ALERT if closed else UiKit.DIM)
 	if f != null:
 		var k: int = f.worst(pair); var third := 1
 		for i in 3: if f.code(pair, i) == k: third = i
@@ -300,7 +315,7 @@ static func board(arrivals: bool) -> Array: ## [{ac, t (-1 = over), status, col}
 				P.TAKEOFF_ROLL: s = "Taking off"; c = UiKit.GOOD
 				P.CLIMB: s = "Departed"; c = UiKit.FAINT; t = -1.0
 				_: continue
-		if ac.emergency != "": s = {"engine": "Engine failure", "medical": "Medical", "fuel": "Low on fuel", "radio": "No radio", "gear": "Gear problem", "bird": "Bird strike", "hydraulic": "Hydraulics"}.get(ac.emergency, "Emergency"); c = Color.WHITE
+		if ac.emergency != "": s = SICK.get(ac.emergency, "Emergency"); c = Color.WHITE
 		out.append({"ac": ac, "t": t, "status": s, "col": c})
 	out.sort_custom(func(a, b): 
 		if (a.ac.emergency != "") != (b.ac.emergency != ""): return a.ac.emergency != ""
@@ -313,6 +328,8 @@ func _draw_board(arrivals: bool) -> void:
 	var rows := board(arrivals); var tone := UiKit.ARR if arrivals else UiKit.DEP
 	draw_rect(r_(0, 0, W, 84), Color("141d18") if arrivals else Color("101c2a")); draw_rect(r_(0, 80, W, 4), tone)
 	UiKit.tri(self, p_(54, 42), 19 * u, 135.0 if arrivals else 45.0, tone); say(92, 0, 500, 80, "Arrivals" if arrivals else "Departures", 42, UiKit.TEXT, UiKit.LEFT, true); say(W - 232, 0, 200, 80, UiKit.clock(), 42, UiKit.TEXT, UiKit.RIGHT, true)
+	var shut: Array = Airport.RWY.keys().filter(func(e): return Sim.closed_runways.has(Airport.RWY[e].pair)); var hit: Array = shut.filter(func(e): return rows.any(func(d): return d.t >= 0.0 and (Flow.arr_end(d.ac) if arrivals else Flow.dep_end(d.ac)) == e))
+	if not hit.is_empty(): say(344, 0, 280, 80, "%s closed" % " and ".join(hit), 34, UiKit.ALERT, UiKit.LEFT, true)
 	var cx := [32.0, 236.0, W - 566.0, W - 470.0, W - 130.0]      # flight, town, runway, status, minutes
 	for q in [[cx[0], "Flight"], [cx[1], "From" if arrivals else "To"], [cx[2], "Rwy"], [cx[3], "Status"]]: say(q[0], 86, 200, 42, q[1], 26, UiKit.FAINT)
 	say(cx[4], 86, 98, 42, "Min", 26, UiKit.FAINT, UiKit.RIGHT)
@@ -323,68 +340,130 @@ func _draw_board(arrivals: bool) -> void:
 		if bad: draw_rect(r_(0, y, W, rh - 3), Color("a3271b") if UiKit.blink(1.2) else Color("6e1711"))
 		elif sel: draw_rect(r_(0, y, W, rh - 3), Color("163544"))
 		elif i % 2 == 0: draw_rect(r_(0, y, W, rh - 3), Color("0b1620"))
-		var town: String = ac.origin_name if arrivals else ac.dest_name
-		if town == "": town = ac.origin if arrivals else ac.destination
+		var town := PanelCommon.city(ac.origin, ac.origin_name) if arrivals else PanelCommon.city(ac.destination, ac.dest_name)
 		var over: bool = d.t < 0.0; var main := Color.WHITE if bad else (UiKit.TEXT if not over else UiKit.DIM); var rwy: String = Flow.arr_end(ac) if arrivals else Flow.dep_end(ac)
 		say(cx[0], y, 196, rh - 3, ac.callsign, 38, main, UiKit.LEFT, true); say(cx[1], y, cx[2] - cx[1] - 16, rh - 3, town, 36, main if not over else UiKit.DIM)
-		say(cx[2], y, 88, rh - 3, rwy if not over else "", 36, Color.WHITE if bad else tone, UiKit.LEFT, true); say(cx[3], y, cx[4] - cx[3] - 8, rh - 3, d.status, 36, d.col)
+		say(cx[2], y, 88, rh - 3, rwy if not over else "", 36, Color.WHITE if bad else UiKit.ALERT if shut.has(rwy) else tone, UiKit.LEFT, true); say(cx[3], y, cx[4] - cx[3] - 8, rh - 3, d.status, 36, d.col)
 		say(cx[4], y, 98, rh - 3, "" if over else ("now" if d.t < 45.0 else str(ceili(d.t / 60.0))), 38, main, UiKit.RIGHT, true)
 		touch(0, y, W, rh - 3, func(): Game.select(ac))
 	if rows.size() > n: say(cx[3], 0, cx[4] - cx[3] - 110, 80, "%d more" % (rows.size() - n), 30, UiKit.FAINT, UiKit.RIGHT)
 
 # ================================================================== airfield
+## What is wrong at the airport now, most important first: [{text, level "warning" | "caution"}]. The alarms of the airfield do not know everything:
+## a runway can also be closed by the tower, an event or an accident, and a beam can simply be switched off.
+static func troubles() -> Array:
+	var out := []; var f: AirportField = Game.field; var add := func(rank: int, text: String, level: String): out.append({"rank": rank * 100 + out.size(), "text": text, "level": level})
+	for ac: Aircraft in Sim.aircraft:
+		if ac.phase == P.CRASHED: add.call(0, "%s has crashed" % ac.callsign, "warning")
+		elif ac.on_fire: add.call(1, "%s is on fire" % ac.callsign, "warning")
+		elif ac.emergency != "": add.call(1, "%s: %s" % [ac.callsign, str(SICK.get(ac.emergency, "emergency")).to_lower()], "warning")
+	for p in ["09L/27R", "09R/27L"]:
+		if not Sim.closed_runways.has(p): continue
+		var team: bool = f != null and not f.on_runway(p).is_empty()       # a car that was let on: closed, but nothing is wrong
+		add.call(4 if team else 2, "Runway %s closed: %s" % [p, str(Sim.closed_runways[p]).trim_prefix("closed ")], "caution" if team else "warning")
+	if f != null:
+		for id in f.alarms:
+			var a: Dictionary = f.alarms[id]
+			if a.level == "info" or str(id).begins_with("debris_") and Sim.closed_runways.has(str(id).trim_prefix("debris_")): continue
+			if id == "fire_cover" and f.fire_category() < 7: add.call(2, "No fire cover: every engine is out" if f.trucks_ready() == 0 else "Only one fire engine is ready", "warning")
+			else: add.call(3 if a.level == "warning" else 4, a.text, a.level)
+		for e in Sim.rwy_config.arr:
+			var kind: String = f.approach(e).kind
+			if f.ils[e].on and f.ils[e].check > 0.0: add.call(4, "The landing beam of %s is starting" % e, "caution")
+			elif kind == "VISUAL" and not range(1, 3).any(func(i): return f.faults.has("loc_%s_%d" % [e, i])): add.call(3, "No landing beam on %s" % e, "warning")
+			elif kind == "LOC" and not range(1, 3).any(func(i): return f.faults.has("gp_%s_%d" % [e, i])): add.call(4, "No glide path on %s" % e, "caution")
+	if shear_text() != "": add.call(3, shear_text(), "warning")
+	if Game.building != null:
+		for p in Airport.PAIRS: if not Game.building.airfield_light(p): add.call(3, "The lights of runway %s are off" % p, "warning")
+	out.sort_custom(func(a, b): return a.rank < b.rank)
+	return out
+
+## The big answer under the title: a lamp and one line when there is one thing to say, else the two most important and how many more there are.
+func _answer(list: Array, calm: String, calm_col := UiKit.GOOD) -> void:
+	var tone := func(l: String) -> Color: return {"warning": UiKit.ALERT, "caution": UiKit.WARN, "info": UiKit.ACCENT}.get(l, UiKit.WARN)
+	if list.is_empty(): draw_circle(p_(56, 134), 17 * u, calm_col, true, -1.0, true); say(92, 94, W - 124, 80, calm, 46, UiKit.TEXT, UiKit.LEFT, true); return
+	var on := UiKit.blink(1.0); var more := list.size() - 2; var mw := wide("+%d more" % more, 32) + 24.0 if more > 0 else 0.0
+	if list.size() == 1:
+		var c: Color = tone.call(list[0].level); var rows := cut(list[0].text, W - 124, 46, true); var sz := 46.0 if rows.size() == 1 else 36.0
+		if rows.size() > 1: rows = cut(list[0].text, W - 124, 36, true)
+		draw_circle(p_(56, 134), 17 * u, Color(c, 1.0 if on or list[0].level == "info" else 0.35), true, -1.0, true); tell(92, 134 - rows.size() * 21.0, rows, sz, 42, UiKit.TEXT if list[0].level == "info" else c, true); return
+	var size_ := fit([[list[0].text, W - 124], [list[1].text, W - 124 - mw]], 38, true)
+	for i in 2:
+		var c: Color = tone.call(list[i].level); var y := 113.0 + i * 43.0
+		draw_circle(p_(56, y), 12 * u, Color(c, 1.0 if on or list[i].level == "info" else 0.35), true, -1.0, true); say(92, y - 21, W - 124, 42, list[i].text, size_, UiKit.TEXT if list[i].level == "info" else c, UiKit.LEFT, true)
+	if more > 0: say(W - 32 - mw, 135, mw, 42, "+%d more" % more, 32, UiKit.DIM, UiKit.RIGHT)
+
 func _draw_field() -> void:
-	var f: AirportField = Game.field
-	if f == null: head("Airfield"); say(0, 280, W, 80, "No news from the airfield", 42, UiKit.FAINT, UiKit.CENTER); return
-	var open: Array = f.alarms.values(); var rank := {"warning": 2, "caution": 1, "info": 0}; open.sort_custom(func(a, b): return rank.get(a.level, 0) > rank.get(b.level, 0) or (rank.get(a.level, 0) == rank.get(b.level, 0) and a.t > b.t))
-	var hot: Array = open.filter(func(a): return a.level != "info")
-	head("Airfield")
-	var good := hot.is_empty(); var bad: bool = not good and hot[0].level == "warning"; var c := UiKit.GOOD if good else (UiKit.ALERT if bad else UiKit.WARN)
-	var wait: Array = f.asking().filter(func(j): return not (preload("res://panels/airport_common.gd").told(f, j.id))); var words := "All good"
-	if good and not wait.is_empty(): words = "%s waits for you" % wait[0].name if wait.size() == 1 else "%d teams wait for you" % wait.size(); c = UiKit.WARN
-	draw_circle(p_(56, 134), 17 * u, Color(c, 1.0 if good or UiKit.blink(1.0) else 0.35), true, -1.0, true)
-	say(92, 94, W - 330, 80, words if good else hot[0].text, 46, UiKit.TEXT if good else c, UiKit.LEFT, true)
-	if hot.size() > 1: say(W - 232, 94, 200, 80, "+%d more" % (hot.size() - 1), 36, UiKit.DIM, UiKit.RIGHT)
-	if not good and hot.any(func(a): return not a.ack): touch(0, 94, W, 80, func(): Game.field.acknowledge())
+	var f: AirportField = Game.field; head("Airfield"); var bad := troubles()
+	if f == null: say(0, 280, W, 80, "No news from the airfield", 42, UiKit.FAINT, UiKit.CENTER); if bad.is_empty(): return
+	if f == null: _answer(bad, ""); return
+	var wait: Array = f.asking().filter(func(j): return not (preload("res://panels/airport_common.gd").told(f, j.id)))
+	if wait.is_empty(): _answer(bad, "All good")
+	else: _answer(bad, "%s waits for you" % wait[0].name if wait.size() == 1 else "%d teams wait for you" % wait.size(), UiKit.WARN)
+	if f.alarms.values().any(func(a): return a.level != "info" and not a.ack): touch(0, 94, W, 80, func(): Game.field.acknowledge())
 	# four answers
 	var cat: int = f.fire_category(); var w := mini(f.worst(f.PAIRS[0]), f.worst(f.PAIRS[1])); var risk: float = maxf(f.strike_risk(f.PAIRS[0]), f.strike_risk(f.PAIRS[1])); var end: String = Sim.rwy_config.arr[0] if not Sim.rwy_config.arr.is_empty() else "27R"; var ap: Dictionary = f.approach(end)
 	var beam: String = {"CAT III": "Fog ready", "CAT I": "Normal", "LOC": "No glide", "VISUAL": "None"}.get(ap.kind, ap.kind)
 	var cs := [["Fire cover", str(cat), 0 if cat >= 9 else (1 if cat >= 7 else 2)], ["Braking", "Dry" if w >= 6 else str(f.BRAKING[w]).capitalize(), 0 if w >= 5 else (1 if w >= 3 else 2)], ["Birds", "Quiet" if risk < 0.05 else ("Some" if risk < 0.12 else "Many"), 0 if risk < 0.05 else (1 if risk < 0.2 else 2)], ["Beam " + end, beam, 0 if ap.kind.begins_with("CAT") else (1 if ap.kind == "LOC" else 2)]]
-	var cw := (W - 64.0 - 3 * 16.0) / 4.0
+	var cw := (W - 64.0 - 3 * 16.0) / 4.0; var cz := fit(cs.map(func(q): return [q[1], (cw - 32.0) * (1.75 if str(q[1]).length() > 12 else 1.0)]), 50, true)      # the longest words of braking take two lines
 	for i in 4:
 		var x := 32.0 + i * (cw + 16.0); var col: Color = [UiKit.TEXT, UiKit.WARN, UiKit.ALERT][cs[i][2]]; card(x, 188, cw, 136, CARD, col if cs[i][2] > 0 else EDGE, 2 if cs[i][2] > 0 else 1)
-		say(x + 20, 194, cw - 30, 48, cs[i][0], 31, UiKit.DIM); say(x + 20, 240, cw - 32, 74, cs[i][1], 50, col, UiKit.LEFT, true)
+		var rows := cut(cs[i][1], cw - 24, cz, true); say(x + 20, 194, cw - 30, 48, cs[i][0], 31, UiKit.DIM); tell(x + 20, 279.0 - rows.size() * cz * 0.6, rows, cz, cz * 1.2, col, true)
 	# the three teams
-	var tw := (W - 64.0 - 2 * 16.0) / 3.0; var k := 0
+	var tw := (W - 64.0 - 2 * 16.0) / 3.0; var k := 0; var jz := fit(f.jobs.filter(func(j): return j.state != "queued").map(func(j): return [f.JOBS[j.kind][0], tw - 36.0]), 34)
 	for id in f.TEAMS:
 		var x := 32.0 + k * (tw + 16.0); k += 1; var js: Array = f.jobs.filter(func(j): return j.team == id and j.state != "queued"); var j: Dictionary = js[0] if not js.is_empty() else {}; var ask: bool = not j.is_empty() and j.state == "asks"
 		card(x, 342, tw, 168, (Color("4a370f") if UiKit.blink(1.2) else Color("2b2310")) if ask else CARD, UiKit.WARN if ask else EDGE, 2 if ask else 1)
 		say(x + 20, 348, tw - 36, 52, f.TEAMS[id][0], 36, UiKit.TEXT, UiKit.LEFT, true)
 		if j.is_empty(): say(x + 20, 396, tw - 36, 48, "Free", 36, UiKit.GOOD); say(x + 20, 446, tw - 36, 48, "at the station", 30, UiKit.FAINT); continue
-		var job: Array = f.JOBS[j.kind]; say(x + 20, 396, tw - 36, 48, job[0], 34, UiKit.TEXT)
+		var job: Array = f.JOBS[j.kind]; say(x + 20, 396, tw - 36, 48, job[0], jz, UiKit.TEXT)
 		if ask: say(x + 20, 444, tw - 36, 56, "Let them on " + str(j.pair), 34, UiKit.WARN, UiKit.LEFT, true); var jid: int = j.id; touch(x, 342, tw, 168, func(): Game.field.permit(jid))
 		else:
 			var part: float = clampf(float(j.done) / float(job[2]), 0.0, 1.0) if j.state == "working" else 0.0
 			say(x + 20, 440, tw - 36, 40, {"driving": "on the way", "working": "at work, " + str(j.pair) if j.pair != "" else "at work", "leaving": "leaving the runway"}.get(j.state, j.state), 30, UiKit.DIM)
 			UiKit.box(self, r_(x + 20, 488, tw - 40, 9), Color("1b2d3a"), int(4 * u)); if part > 0.01: UiKit.box(self, r_(x + 20, 488, (tw - 40) * part, 9), UiKit.ACCENT, int(4 * u))
 	# the last line: trucks, low visibility, wind shear
-	var bits := [["%d fire engines ready" % f.trucks_ready(), UiKit.TEXT if f.trucks_ready() == 3 else UiKit.WARN], ["Low visibility rules on" if f.low_vis else "Normal rules", UiKit.WARN if f.low_vis else UiKit.DIM], ["%s power line" % str(f.grid).capitalize() if f.has_power() else "No power", UiKit.DIM if f.has_power() else UiKit.ALERT]]
-	for i in 3: dot(48 + i * (tw + 16.0), 572, 8, bits[i][1]); say(68 + i * (tw + 16.0), 546, tw - 40, 52, bits[i][0], 34, bits[i][1])
+	var n := f.trucks_ready(); var going := fire_out(); var bits := [[going if going != "" else "%s ready" % ("1 fire engine" if n == 1 else "%d fire engines" % n if n > 0 else "No fire engine"), UiKit.TEXT if n == 3 and going == "" else UiKit.WARN if n > 0 else UiKit.ALERT], ["Low visibility rules on" if f.low_vis else "Normal rules", UiKit.WARN if f.low_vis else UiKit.TEXT], ["%s power line" % str(f.grid).capitalize() if f.has_power() else "No power", UiKit.TEXT if f.has_power() else UiKit.ALERT]]
+	var bz := fit(bits.map(func(q): return [q[0], tw - 40.0]), 34)
+	for i in 3: dot(48 + i * (tw + 16.0), 572, 8, bits[i][1]); say(68 + i * (tw + 16.0), 546, tw - 40, 52, bits[i][0], bz, bits[i][1])
+
+## The same words as on the crash alarm screen when the engines are on the road.
+static func fire_out() -> String:
+	for q in [["respond", "Fire trucks rolling"], ["standby", "Trucks in position"], ["return", "Trucks going home"]]:
+		if Sim.vehicles.any(func(v): return v is Dictionary and v.get("kind", "") == "fire" and v.get("state", "") == q[0]): return q[1]
+	return ""
 
 # ================================================================== the tower's own machines
+## What the machines of the tower want to tell, most important first: [{text, level}]. The alarms, with names instead of "a computer", and what somebody
+## has switched off by hand: no alarm rings for that, but not everything works either.
+static func machine_troubles(b: Building) -> Array:
+	var out := []; var low := b.ups_minutes() < 8.0; var add := func(rank: int, text: String, level: String): out.append({"rank": rank * 100 + out.size(), "text": text, "level": level})
+	if b.on_battery(): add.call(0 if low else 1, "On batteries: %s left" % Power.minutes(b), "warning" if low else "caution")
+	for id in b.alarms:
+		var a: Dictionary = b.alarms[id]; var text: String = a.text
+		match str(id):
+			"battery", "battery_low", "server": continue
+			"breaker": var t: Array = b.breakers.keys().filter(func(c): return b.breakers[c] == "tripped"); text = "Breaker tripped: %s" % str(Building.CIRCUITS[t[0]][0]).to_lower() if t.size() == 1 else "%d breakers tripped" % t.size()
+		add.call({"warning": 1, "caution": 2}.get(a.level, 4), text, a.level)
+	for id in Building.SERVERS:
+		var st: int = b.servers[id].state; if st == Building.Srv.RUN: continue
+		var alone: bool = b.server_for(Building.job_of(id)) == "" and st != Building.Srv.UPDATE       # nobody does its work now
+		add.call(1 if alone else 2 if st in [Building.Srv.FAULT, Building.Srv.HOT] else 3, "%s %s" % [Building.SERVERS[id][0], ["is off", "is starting", "", "has stopped", "is too hot", "installs software"][st]], "warning" if alone else "info" if st in [Building.Srv.BOOT, Building.Srv.UPDATE] else "caution")
+	for p in Airport.POSITIONS: if not b.radio(p).ok and not b.alarms.has("radio"): add.call(1, "%s has no radio: %s" % [Airport.POSITION_NAMES[p], str(b.radio(p).why).to_lower()], "warning")
+	if b.live("cooling") and b.knobs.get("cooling_on", true) == false or b.faults.has("cooling"): add.call(2, "The cooling has stopped", "caution")
+	if b.mains and not b.main_breaker: add.call(1, "The main breaker is off", "warning")
+	if b.mains and (b.gen_mode == "OFF" or b.transfer != "AUTO"): add.call(3, "The backup power is not on AUTO", "caution")
+	if not b.ups_on: add.call(2, "The batteries are switched off", "caution")
+	var out_: Array = b.breakers.keys().filter(func(c): return b.breakers[c] == "off"); if not out_.is_empty(): add.call(4, "%s switched off" % (str(Building.CIRCUITS[out_[0]][0]) if out_.size() == 1 else "%d circuits are" % out_.size()), "info")
+	if out.any(func(q): return q.level != "info"): out = out.filter(func(q): return q.level != "info")      # good news does not count next to a problem
+	out.sort_custom(func(p, q): return p.rank < q.rank)
+	return out
+
 func _draw_systems() -> void:
 	var b: Building = Game.building
 	if b == null: head("Tower systems"); say(0, 280, W, 80, "No news from the machines", 42, UiKit.FAINT, UiKit.CENTER); return
-	head("Tower systems")
-	var rank := {"warning": 2, "caution": 1, "info": 0}; var open: Array = b.alarms.values(); open.sort_custom(func(p, q): return rank.get(p.level, 0) > rank.get(q.level, 0) or (rank.get(p.level, 0) == rank.get(q.level, 0) and p.t > q.t))
-	var lv: int = rank.get(open[0].level, 0) if not open.is_empty() else -1; var c: Color = [UiKit.GOOD, UiKit.ACCENT, UiKit.WARN, UiKit.ALERT][lv + 1]
-	var line1 := "Everything works" if open.is_empty() else str(open[0].text)
-	if b.on_battery(): line1 = "On batteries: %d minutes left" % int(b.ups_minutes()); c = UiKit.ALERT if b.ups_minutes() < 8.0 else UiKit.WARN
-	draw_circle(p_(56, 134), 17 * u, Color(c, 1.0 if lv <= 0 or UiKit.blink(1.0) else 0.35), true, -1.0, true)
-	say(92, 94, W - 330, 80, line1, 46, UiKit.TEXT if lv <= 0 and not b.on_battery() else c, UiKit.LEFT, true)
-	var fresh: Array = open.filter(func(a): return not a.ack)
-	if open.size() > 1: say(W - 232, 94, 200, 80, "+%d more" % (open.size() - 1), 36, UiKit.DIM, UiKit.RIGHT)
-	if not fresh.is_empty(): touch(0, 94, W, 80, func(): Game.building.acknowledge())
+	head("Tower systems"); _answer(machine_troubles(b), "Everything works")
+	if b.alarms.values().any(func(a): return not a.ack): touch(0, 94, W, 80, func(): Game.building.acknowledge())
 	# ---- where the electricity comes from: every source is a row, a lit wire runs from the one that carries the tower down to it
 	var pw := W * 0.56; card(32, 188, pw, 410); var src: Array = _sources(b); var rh := 410.0 / maxi(src.size(), 4); var bus := 58.0
 	line(bus, 188 + rh * 0.5, bus, 188 + rh * (src.size() - 0.5), Color("22384a"), 5.0)
@@ -401,22 +480,22 @@ func _draw_systems() -> void:
 	var ok := 0; for s in b.servers: if b.running(s): ok += 1
 	var tot: int = b.servers.size(); var load: float = b.load_kw.ESS if b.on_gen else (b.load_kw.MAIN if b.board.MAIN else b.load_kw.UPS); var lim: float = (b.MAINS_LIMIT if not b.on_gen else (b.GEN2_LIMIT if b.source() == "gen2" else b.GEN_LIMIT)) + b.solar_kw
 	var radios := 0; for p in Airport.POSITIONS: if b.radio(p).ok: radios += 1
-	var cs := [["Computers", "%d/%d" % [ok, tot], 0 if ok == tot else (1 if ok >= tot - 2 else 2)], ["Load", "%d kW" % roundi(load), 0 if load < lim * 0.94 else (1 if load < lim else 2)], ["Radios", "%d/4" % radios, 0 if radios == 4 else 2], ["Racks", "%d°" % roundi(b.rack_temp), 0 if b.rack_temp < 30.0 else (1 if b.rack_temp < 36.0 else 2)]]
-	var x0 := 32 + pw + 16; var cw := (W - 32 - x0 - 16) * 0.5
+	var cs := [["Computers", "%d/%d" % [ok, tot], 0 if ok == tot else (1 if ok >= tot - 2 else 2)], ["Load", "%d kW" % roundi(load), 0 if load < lim * 0.94 else (1 if load < lim else 2)], ["Radios", "%d/4" % radios, 0 if radios == 4 else 2], ["Room", "%d°" % roundi(b.rack_temp), 0 if b.rack_temp < 30.0 else (1 if b.rack_temp < 36.0 else 2)]]
+	var x0 := 32 + pw + 16; var cw := (W - 32 - x0 - 16) * 0.5; var cz := fit(cs.map(func(q): return [q[1], cw - 34.0]), 60, true)
 	for i in 4:
 		var x := x0 + (i % 2) * (cw + 16); var y := 188.0 + (i / 2) * 213.0; var col: Color = [UiKit.TEXT, UiKit.WARN, UiKit.ALERT][cs[i][2]]
-		card(x, y, cw, 197, CARD, col if cs[i][2] > 0 else EDGE, 2 if cs[i][2] > 0 else 1); say(x + 18, y + 16, cw - 26, 48, cs[i][0], 31, UiKit.DIM); say(x + 18, y + 76, cw - 28, 90, cs[i][1], 60, col, UiKit.LEFT, true)
+		card(x, y, cw, 197, CARD, col if cs[i][2] > 0 else EDGE, 2 if cs[i][2] > 0 else 1); say(x + 18, y + 16, cw - 26, 48, cs[i][0], 31, UiKit.DIM); say(x + 18, y + 76, cw - 28, 90, cs[i][1], cz, col, UiKit.LEFT, true)
 
 ## [{name, text, on (carries the tower now), bad, part 0..1 (tank or battery)}]. Reads only what this building has.
 static func _sources(b: Building) -> Array:
 	var out := []; var src: String = b.source() if b.has_method("source") else ("gen" if b.on_gen else ("mains" if b.mains else ""))
-	out.append({"name": "City power", "on": src == "mains" and b.board.MAIN, "bad": not b.mains, "text": "Gone" if not b.mains else "%d volts" % roundi(b.mains_volts)})
+	out.append({"name": "Outside line", "on": src == "mains" and b.board.MAIN, "bad": not b.mains, "text": "No power" if not b.mains else "%d volts" % roundi(b.mains_volts)})
 	for g in [["Generator" if not "gen2" in b else "Generator 1", "gen", "gen_mode", "fuel", "TANK_L"], ["Generator 2", "gen2", "gen2_mode", "fuel2", "TANK2_L"]]:
 		if not g[1] in b: continue
 		var st: int = b.get(g[1]); var part := clampf(float(b.get(g[3])) / float(b.get(g[4]) if g[4] in b else (180.0 if g[1] == "gen" else 120.0)), 0.0, 1.0)
-		out.append({"name": g[0], "on": src == g[1] and b.board.ESS, "bad": st == Building.Gen.FAILED, "part": part, "text": ["Ready" if b.get(g[2]) != "OFF" else "Switched off", "Starting", "Warming up", "Running", "Cooling", "Did not start"][st]})
+		out.append({"name": g[0], "on": src == g[1] and b.board.ESS, "bad": st == Building.Gen.FAILED, "part": part, "text": ["Ready" if b.get(g[2]) != "OFF" else "Starts by hand" if g[1] == "gen2" else "Switched off", "Starting", "Warming up", "Running", "Cooling", "Did not start"][st]})
 	var m: float = b.ups_minutes(); var full: float = b.ups_share() if b.has_method("ups_share") else b.ups_kwh / b.UPS_KWH
-	out.append({"name": "Batteries", "on": b.on_battery(), "bad": not b.ups_on, "part": clampf(full, 0.0, 1.0), "text": "%d minutes" % int(m) if b.ups_on else "Switched off"})
+	out.append({"name": "Batteries", "on": b.on_battery(), "bad": not b.ups_on, "part": clampf(full, 0.0, 1.0), "text": Power.minutes(b) if b.ups_on else "Switched off"})
 	if "solar_kw" in b: out.append({"name": "Solar roof", "on": b.solar_kw > 0.5, "bad": false, "text": "%.1f kW" % b.solar_kw if b.solar_kw > 0.05 else "No sun"})
 	return out
 
@@ -468,25 +547,28 @@ static func lines(n: int) -> Array:
 	if Game.field != null:
 		for j in Game.field.journal.slice(-n): out.append({"hour": j.hour, "text": j.text, "col": UiKit.GOOD, "who": "Airfield"})
 	for a in _alerts.slice(-n): out.append({"hour": a.hour, "text": a.text, "col": UiKit.ALERT if a.level == "alert" else UiKit.WARN, "who": "Safety"})
-	out.sort_custom(func(a, b): return a.hour > b.hour)
+	out.sort_custom(func(a, b): return fposmod(Sim.hour - a.hour + 0.01, 24.0) < fposmod(Sim.hour - b.hour + 0.01, 24.0))      # by age, also across midnight
 	return out.slice(0, n)
 
 func _draw_journal() -> void:
-	head("Logbook"); var y := 92.0; var pins := []
+	head("Logbook"); var y := 92.0; var pins := []; var kx := 32.0 + wide("Logbook", 36, true) + 46.0
+	for k in [["Tower", UiKit.ACCENT], ["Airfield", UiKit.GOOD], ["Safety", UiKit.WARN]]: draw_rect(r_(kx, 24, 6, 35), k[1]); say(kx + 16, 2, 200, 80, k[0], 28, UiKit.DIM); kx += 50.0 + wide(k[0], 28)
 	for o in [Game.building, Game.field]:
-		if o != null: for id in o.alarms: if o.alarms[id].level != "info" and not o.alarms[id].ack: pins.append([o, o.alarms[id]])
+		if o != null: for id in o.alarms: if o.alarms[id].level != "info" and not o.alarms[id].ack and not pins.any(func(q): return q[1].text == o.alarms[id].text): pins.append([o, o.alarms[id]])
 	pins.sort_custom(func(a, b): return a[1].level == "warning" and b[1].level != "warning")
 	for i in mini(3, pins.size()):
-		var a: Dictionary = pins[i][1]; var o: Object = pins[i][0]; var bad: bool = a.level == "warning"; var c := UiKit.ALERT if bad else UiKit.WARN
-		card(24, y, W - 48, 66, Color("4d1611") if bad else Color("33290f"), c, 2); say(44, y, W - 240, 66, a.text, 34, UiKit.TEXT, UiKit.LEFT, true)
-		var x := W - 172.0; UiKit.box(self, r_(x, y + 8, 138, 50), c, int(7 * u)); say(x, y + 8, 138, 50, "Seen", 32, Color("14100a"), UiKit.CENTER, true); touch(x - 12, y, 160, 66, func(): o.acknowledge())
-		y += 74.0
-	if pins.size() > 3: say(44, y - 4, W - 88, 40, "%d more alarms" % (pins.size() - 3), 30, UiKit.WARN); y += 42.0
-	var n := int((H - 14 - y) / 57.0); var ls := lines(n)
+		var a: Dictionary = pins[i][1]; var o: Object = pins[i][0]; var bad: bool = a.level == "warning"; var c := UiKit.ALERT if bad else UiKit.WARN; var rows := cut(a.text, W - 232, 34, true); var h := 28.0 + rows.size() * 38.0
+		card(24, y, W - 48, h, Color("4d1611") if bad else Color("33290f"), c, 2); tell(44, y + 14, rows, 34, 38, UiKit.TEXT, true)
+		var x := W - 172.0; var by := y + h * 0.5 - 25.0; UiKit.box(self, r_(x, by, 138, 50), c, int(7 * u)); say(x, by, 138, 50, "Seen", 32, Color("14100a"), UiKit.CENTER, true); touch(x - 12, y, 160, h, func(): o.acknowledge())
+		y += h + 8.0
+	if pins.size() > 3: say(44, y - 4, W - 88, 40, "1 more alarm" if pins.size() == 4 else "%d more alarms" % (pins.size() - 3), 30, UiKit.WARN); y += 42.0
+	var ls := lines(12)
 	if ls.is_empty() and pins.is_empty(): say(0, 280, W, 80, "Nothing has happened yet", 42, UiKit.FAINT, UiKit.CENTER)
-	for i in ls.size():
-		var l: Dictionary = ls[i]; var yy := y + i * 57.0; draw_rect(r_(32, yy + 11, 6, 35), l.col); say(56, yy, 110, 57, UiKit.clock(l.hour), 33, UiKit.DIM); say(178, yy, W - 210, 57, l.text, 34, UiKit.TEXT if i < 3 else UiKit.mix(UiKit.TEXT, UiKit.DIM, 0.5))
-		if i > 0: line(56, yy, W - 32, yy, Color("12212d"), 1.0)
+	for i in ls.size(): # a long line takes a second row: no word is cut and every line has the same letters
+		var l: Dictionary = ls[i]; var rows := cut(l.text, W - 210, 32); var h := 20.0 + rows.size() * 36.0
+		if y + h > H - 8.0: break
+		if i > 0: line(56, y, W - 32, y, Color("12212d"), 1.0)
+		draw_rect(r_(32, y + 11, 6, h - 22), l.col); say(56, y + 10, 110, 36, UiKit.clock(l.hour), 32, UiKit.DIM); tell(178, y + 10, rows, 32, 36, UiKit.TEXT if i < 3 else UiKit.mix(UiKit.TEXT, UiKit.DIM, 0.5)); y += h
 
 # ================================================================== the big picture: the whole area seen from high up in the south, flights at their height
 const EYE := Vector3(0, -112, 82)          ## nm east, north, up
@@ -535,9 +617,11 @@ func _draw_land() -> void:
 		var a: Vector2 = Airport.FIXES[f]; var arr: bool = Airport.ARR_FIXES.has(f); var dep: bool = Airport.DEP_FIXES.has(f)
 		if not arr and not dep: continue
 		var col := UiKit.ARR if arr else UiKit.DEP
-		if arr: var v: Vector2 = Airport.FIXES[Airport.ARR_FIXES[f].via]; c.draw_line(see(a.x, a.y), see(v.x, v.y), Color(col, 0.22), 2.0 * u, true)
-		else: var s := a.normalized() * 4.0; c.draw_dashed_line(see(s.x, s.y), see(a.x, a.y), Color(col, 0.22), 2.0 * u, 10.0 * u)
-		var p := see(a.x, a.y); UiKit.tri(c, p, 8.0 * u, 0, Color(col, 0.75)); UiKit.label(c, Rect2(p + Vector2(-60, 10) * u, Vector2(120, 28) * u), f, int(21 * u), Color(col, 0.65), UiKit.CENTER, false, true)
+		var p := see(a.x, a.y); var to: Vector2 = Airport.FIXES[Airport.ARR_FIXES[f].via] if arr else a.normalized() * 4.0; var q := see(to.x, to.y)
+		var name_ := Rect2(p + Vector2(-40, -10) * u, Vector2(80, 48) * u); var from := p; for i in 40: if name_.has_point(from): from = from.move_toward(q, 2.0 * u)      # the line begins beside the name, not under it
+		if arr: c.draw_line(from, q, Color(col, 0.22), 2.0 * u, true)
+		else: c.draw_dashed_line(q, from, Color(col, 0.22), 2.0 * u, 10.0 * u)
+		UiKit.tri(c, p, 8.0 * u, 0, Color(col, 0.75)); UiKit.label(c, Rect2(p + Vector2(-60, 10) * u, Vector2(120, 28) * u), f, int(21 * u), Color(col, 0.65), UiKit.CENTER, false, true)
 	# runways with the last miles in front of the ends in use
 	for e in Sim.rwy_config.arr:
 		var r: Dictionary = Airport.RWY[e]; var o := Vector2(r.thr.x, -r.thr.z) / Units.M_PER_NM; var s := 1.0 if r.hdg > 180.0 else -1.0
@@ -547,6 +631,14 @@ func _draw_land() -> void:
 	var x1 := (W - SIDE_W) * u; c.draw_polygon(PackedVector2Array([Vector2(x1 - 120 * u, 0), Vector2(x1, 0), Vector2(x1, size.y), Vector2(x1 - 120 * u, size.y)]), PackedColorArray([Color(0.02, 0.05, 0.08, 0), Color(0.02, 0.05, 0.08, 1), Color(0.02, 0.05, 0.08, 1), Color(0.02, 0.05, 0.08, 0)]))
 	c.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, 90 * u), Vector2(0, 90 * u)]), PackedColorArray([Color(0.02, 0.05, 0.08, 0.9), Color(0.02, 0.05, 0.08, 0.9), Color(0.02, 0.05, 0.08, 0), Color(0.02, 0.05, 0.08, 0)]))
 	c.draw_rect(Rect2(x1, 0, SIDE_W * u, size.y), Color("060e15"))
+
+## The words printed on the map (fixes and the miles of the rings): the plates of the flights go round them. [[Rect2 in real pixels, weight]]
+var _printed := []
+func _printed_words() -> Array:
+	if _printed.is_empty():
+		for r in [10, 20, 30, 40]: _printed.append([Rect2(see(r * 0.71, -r * 0.71) + Vector2(-2, 0) * u, Vector2(42, 32) * u), 45.0])
+		for f in Airport.FIXES: if Airport.ARR_FIXES.has(f) or Airport.DEP_FIXES.has(f): _printed.append([Rect2(see(Airport.FIXES[f].x, Airport.FIXES[f].y) + Vector2(-40, -10) * u, Vector2(80, 48) * u), 45.0])
+	return _printed
 
 func _sample_trails() -> void:
 	if Sim.time < _trail_t + 4.0 and Sim.time >= _trail_t: return
@@ -584,13 +676,13 @@ func _draw_air() -> void:
 		alive[ac.id] = true; items.append({"key": ac.id, "p": p, "ac": ac, "size": Vector2(maxf(UiKit.width(ac.callsign, int(27 * u), true), 96.0 * u) + 14.0 * u, 56.0 * u), "prio": 3.0 if sel or bad else (2.0 if ac.phase == P.FINAL else 1.0), "pref": 0 if y > 0.0 else 1})
 		hits.append([Rect2(p - Vector2(30, 30) * u, Vector2(60, 60) * u), func(): Game.select(ac)])
 	_tags.forget(alive); var by := {}; for i in items: by[i.key] = i.ac
-	var rects := _tags.place(items, Rect2(8 * u, 84 * u, x1 - 16 * u, size.y - 92 * u), [18.0 * u, 44.0 * u, 80.0 * u, 120.0 * u], 0.12, 24.0 * u)
+	var rects := _tags.place(items, Rect2(8 * u, 84 * u, x1 - 16 * u, size.y - 92 * u), [18.0 * u, 44.0 * u, 80.0 * u, 120.0 * u], 0.12, 24.0 * u, _printed_words())
 	for id in rects:
 		var ac: Aircraft = by[id]; var r: Rect2 = rects[id]; var p := see(ac.pos.x / 1852.0, -ac.pos.z / 1852.0, ac.alt()); var e := Tags.attach(p, r); var d := e - p; var col := UiKit.ALERT if ac.emergency != "" else UiKit.ac_color(ac)
 		if d.length() > 22.0 * u: draw_line(p + d.normalized() * 20.0 * u, e, Color(col, 0.4), 1.4 * u, true)
 		UiKit.box(self, r, Color(0.024, 0.055, 0.083, 0.62), int(5 * u))
 		UiKit.label(self, Rect2(r.position + Vector2(7, 1) * u, Vector2(r.size.x - 10 * u, 29 * u)), ac.callsign, int(27 * u), Color.WHITE if ac == Game.selected else col, UiKit.LEFT, true)
-		var arrow := " ↓" if ac.vs < -300.0 else (" ↑" if ac.vs > 300.0 else ""); var alt := "%d,%03d" % [int(ac.alt()) / 1000, int(snappedf(ac.alt(), 100.0)) % 1000] if ac.alt() >= 1000.0 else str(int(snappedf(ac.alt(), 100.0)))
+		var arrow := " ↓" if ac.vs < -300.0 else (" ↑" if ac.vs > 300.0 else ""); var alt := PanelCommon.alt_text(ac.alt())
 		UiKit.label(self, Rect2(r.position + Vector2(7, 29) * u, Vector2(r.size.x - 10 * u, 25 * u)), alt + arrow, int(23 * u), Color("a9bcc6"))
 	# title
 	say(32, 8, 700, 66, "Halden Bay airspace", 38, UiKit.TEXT, UiKit.LEFT, true)
@@ -612,5 +704,6 @@ func _air_side(x: float, fly: Array) -> void:
 	for i in mini(7, ev.size()):
 		var ac: Aircraft = ev[i][1]; var y := 266.0 + i * 63.0; var bad := ac.emergency != ""
 		card(x, y, w, 57, Color("6e1711") if bad else (Color("163544") if ac == Game.selected else CARD), UiKit.ALERT if bad else EDGE); draw_rect(r_(x, y + 9, 5, 39), UiKit.ac_color(ac))
-		say(x + 20, y, 96, 57, UiKit.mmss(ev[i][0]) if ev[i][0] >= 5.0 else "now", 32, UiKit.TEXT); say(x + 122, y, 170, 57, ac.callsign, 32, UiKit.TEXT, UiKit.LEFT, true); say(x + 290, y, w - 306, 57, ev[i][2], 30, UiKit.ac_color(ac), UiKit.RIGHT)
+		var shut: bool = Sim.closed_runways.has(Airport.RWY[ev[i][2].get_slice(" ", 1)].pair)
+		say(x + 20, y, 96, 57, UiKit.mmss(ev[i][0]) if ev[i][0] >= 5.0 else "now", 32, UiKit.TEXT); say(x + 132, y, 162, 57, ac.callsign, 32, UiKit.TEXT, UiKit.LEFT, true); say(x + 290, y, w - 306, 57, ev[i][2] if not shut else ev[i][2].get_slice(" ", 1) + " closed", 30, UiKit.ac_color(ac) if not shut or bad else UiKit.ALERT, UiKit.RIGHT)
 		touch(x, y, w, 57, func(): Game.select(ac))

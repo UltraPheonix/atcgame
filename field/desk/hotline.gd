@@ -22,6 +22,7 @@ var up := false                       ## the handset is off the hook
 var said := ""                        ## the last sentence heard
 var speaker := ""                     ## who said it: "ops", "winter", ...
 var answers := []                     ## [{text, run: Callable -> String}] what the player can say now; an empty answer list means the talk is over
+var asked := false                     ## they called or wait for a yes: the first answer is the expected one. When we call them, none is
 var held := {}                        ## job id -> field time when it was told "not yet"
 var bye := -1.0                       ## real seconds until the handset goes back by itself, < 0 = not
 var _echo := ""                       ## what the field said while an answer was carried out
@@ -107,6 +108,7 @@ func lift(line := "") -> void:
 		for o in calls: if o.line == line and (c.is_empty() or o.rings and not c.rings): c = o
 	on = line
 	if line == "": said = "Nobody is calling. Press the line you want."; speaker = ""; answers = []; changed.emit(); return
+	asked = not c.is_empty()
 	if c.is_empty(): _greet(line)
 	else: calls.erase(c); _say(c.who, c.text, c.urgent); answers = _answers_to(c)
 	changed.emit()
@@ -183,7 +185,7 @@ func _greet(line: String) -> void:
 	match line:
 		"ops":
 			var a := f.asking().filter(func(j): return j.team in ["ops", "winter"])
-			if not a.is_empty(): _say(a[0].team, _asks(a[0], true)); answers = _enter_answers(a[0].id); return
+			if not a.is_empty(): asked = true; _say(a[0].team, _asks(a[0], true)); answers = _enter_answers(a[0].id); return
 			var w := f.jobs.filter(func(j): return j.team in ["ops", "winter"]); g = "Ops, go ahead." if w.is_empty() else "Ops here. %s: %s." % [w[0].name, AirportCommon.low(AirportCommon.job_words(f, w[0]))]
 			for p in f.debris: if f.debris[p].known: out.append(_order("Clear the debris, %s" % _side(p), "debris", p))
 			for p in AirportField.PAIRS:
@@ -195,23 +197,23 @@ func _greet(line: String) -> void:
 			out = out.filter(func(o): return true)
 		"fire":
 			g = "Fire station. " + _fire_words()
-			if f.trucks_ready() > 0: out.append(_a("Send two engines, just in case", func(): return "%d engines are rolling to the runway." % f.call_fire(2)))
+			if f.trucks_ready() > 0: out.append(_a("Send %s, just in case" % ("one engine" if f.trucks_ready() == 1 else "two engines"), func(): return "One engine is rolling to the runway." if f.call_fire(2) == 1 else "Two engines are rolling to the runway."))
 			if f.trucks.any(func(t): return t.state == "out"): out.append(_a("You can go home again", func(): f.fire_return(0.0); return "Engines are going home. They fill up first."))
 			if f.trucks.any(func(t): return t.state == "refill"): out.append(_a("How long until you are full?", func(): return "The next one needs %s." % AirportCommon.about(f.trucks.filter(func(t): return t.state == "refill").map(func(t): return t.t).min())))
 		"electric":
 			var j := AirportCommon.team_job(f, "electric")
-			if not j.is_empty() and j.state == "asks": _say("electric", _asks(j, true)); answers = _enter_answers(j.id); return
+			if not j.is_empty() and j.state == "asks": asked = true; _say("electric", _asks(j, true)); answers = _enter_answers(j.id); return
 			g = "Electrician. " + ("Nothing is broken that I know of." if f.faults.is_empty() else "%s." % ("One thing is broken" if f.faults.size() == 1 else "%d things are broken" % f.faults.size()))
 			if not j.is_empty():
-				g = "Electrician. I am on it."
-				if j.state == "working": out.append(_a("How long will it take?", func(): return "About %s more." % AirportCommon.about(AirportCommon.job_need(f, j))))
+				g = "Electrician. I am on it: %s." % (AirportCommon.fault_name(f, j.target) if j.kind == "repair" else AirportCommon.low(AirportField.JOBS[j.kind][0]))
+				if j.state == "working": out.append(_a("How long will it take?", func(): var t := AirportCommon.about(AirportCommon.job_need(f, j)); return "Less than a minute." if t.begins_with("under") else "About %s more." % t))
 			var ids := f.faults.keys().filter(func(id): return not f.faults[id].fixing); ids.sort_custom(func(a_, b_): return AirportCommon.FIRST.find(a_.get_slice("_", 0)) < AirportCommon.FIRST.find(b_.get_slice("_", 0)))
 			for id in ids.slice(0, 2): out.append(_order("Repair: " + AirportCommon.fault_name(f, id), "repair", "", id))
 			for p in AirportField.PAIRS: if minf(f.lamps[p], f.lamps["als_" + AirportCommon.active_end(f, p)]) < 0.97: out.append(_order("Change lamps, %s" % _side(p), "lamps", p))
 		"fuel":
 			g = "Fuel. " + ("The emergency stop is pressed." if f.fuel_stop else "No electricity here." if not f.has_power() else "The pumps run at %d percent." % roundi(f.fuel_flow() * 100.0))
 			out.append(_a("Start the pumps again", func(): f.set_fuel_stop(false)) if f.fuel_stop else _a("Stop all fuelling now", func(): f.set_fuel_stop(true)))
-			for p in ["pump_A", "pump_B"]: if f.faults.has(p) and not f.faults[p].fixing: out.append(_order("I send you the electrician", "repair", "", p)); break
+			for p in ["pump_A", "pump_B"]: if f.faults.has(p) and not f.faults[p].fixing: out.append(_order("I will send the electrician", "repair", "", p)); break
 			out.append(_a("How much is left?", func(): return "%d thousand liters. That is enough for %d big aircraft." % [roundi(f.tank_l / 1000.0), int(f.tank_l / 60000.0)]))
 		"terminal":
 			var stuck := f.faults.keys().filter(func(id): return id.begins_with("bridge_")); var shut := f.stands.keys().filter(func(id): return f.stands[id].closed != "")
@@ -219,7 +221,7 @@ func _greet(line: String) -> void:
 			if not stuck.is_empty():
 				var s: String = f._part(stuck[0])
 				if f.stands.has(s) and f.stands[s].closed == "": out.append(_a("Close stand %s" % s, func(): f.close_stand(s, "jet bridge stuck"); return "Stand %s is closed." % s))
-				if not f.faults[stuck[0]].fixing: out.append(_order("I send you the electrician", "repair", "", stuck[0]))
+				if not f.faults[stuck[0]].fixing: out.append(_order("I will send the electrician", "repair", "", stuck[0]))
 			for s in shut: if f.stand_ok(s) or not f.faults.has("bridge_" + s): out.append(_a("Open stand %s again" % s, func(): f.close_stand(s, ""); return "Stand %s is open." % s)); break
 			out.append(_a("Who waits for de-icing?", _deice_words))
 		"met":
@@ -238,7 +240,7 @@ func _deice_words() -> String:
 	return "Nobody." if q + b == 0 else "%d %s being sprayed, %d %s waiting." % [b, "is" if b == 1 else "are", q, "is" if q == 1 else "are"]
 func _now_words() -> String:
 	if field.thunder: return "There is a thunderstorm about."
-	if field.vis_sm < 1.0: return "It is foggy, %d feet of visibility on the runway." % roundi(field.true_rvr(AirportField.PAIRS[1], 1))
+	if field.vis_sm < 1.0: return "It is foggy, %s feet of visibility on the runway." % PanelCommon.thousands(int(snappedf(field.true_rvr(AirportField.PAIRS[1], 1), 100.0)))
 	if field.snow > 0.05: return "It is snowing, %d degrees." % roundi(field.temp_c)
 	if field.rain > 0.05: return "It is raining, %d degrees." % roundi(field.temp_c)
 	return "Dry, %d degrees." % roundi(field.temp_c)

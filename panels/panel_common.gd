@@ -131,6 +131,11 @@ static func meter(ci: CanvasItem, r: Rect2, v: float, col := Color.TRANSPARENT) 
 static func load_color(v: float) -> Color:
 	return UiKit.GOOD if v < 0.45 else (UiKit.WARN if v < 0.75 else UiKit.ALERT)
 
+## The workload as a bar of four parts, one for each word: quiet 1, steady 2, busy 3, overloaded all 4. So word, colour and length always say the same.
+static func load_bar(ci: CanvasItem, r: Rect2, v: float) -> void:
+	var n: int = ["quiet", "steady", "busy", "overloaded"].find(load_word(v)) + 1; var w := (r.size.x - 9.0) / 4.0
+	for i in 4: UiKit.box(ci, Rect2(r.position.x + i * (w + 3.0), r.position.y, w, r.size.y), load_color(v) if i < n else WELL, 3, UiKit.LINE if i >= n else Color.TRANSPARENT, 1 if i >= n else 0)
+
 ## Lines of wrapped text. Returns the y below the last line.
 func para(p: Vector2, w: float, s: String, fs := 20, col := UiKit.TEXT, lh := 1.35, max_lines := 99) -> float:
 	var y := p.y; var n := 0
@@ -149,6 +154,29 @@ static func arrow(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w := 4.0, 
 static func help() -> String:
 	var h = Settings.get_v("game/help")
 	return h if h is String and h in HELP else "trainee"
+
+## Runway ends with a word behind the ones that are closed: "27R (closed), 27L", "nowhere"
+static func ends_text(l: Array, between := ", ") -> String:
+	return "nowhere" if l.is_empty() else between.join(l.map(func(e): return str(e) + (" (closed)" if Airport.RWY.has(e) and closed_reason(Airport.RWY[e].pair) != "" else "")))
+
+## "270 at 14, gusts 21": the two-minute mean that the ATIS and the runway screen use, not the wind of this second.
+static func mean_wind() -> String:
+	var w = Sim.get("weather"); if w == null or not "mean_dir" in w: return Sim.wx.wind_text()
+	return "calm" if w.mean_kt < 2.5 else "%s at %d%s" % [Units.hdg3(snappedf(w.mean_dir, 10.0)), roundi(w.mean_kt), ", gusts %d" % roundi(w.mean_gust) if w.mean_gust > 0.0 else ""]
+
+## Visibility as people say it: "10 miles or more", "3 miles", "1 1/2 miles", "1 mile", "1/4 mile"
+static func miles(v: float) -> String:
+	if v >= 9.5: return "10 miles or more"
+	if v >= 2.75: return "%d miles" % roundi(v)
+	var q := maxi(1, roundi(v * 4.0)); return " ".join([str(q / 4) if q >= 4 else "", ["", "1/4", "1/2", "3/4"][q % 4]].filter(func(x): return x != "")) + (" miles" if q > 4 else " mile")
+
+static var _freq: RegEx
+## Every frequency in a sentence with three decimals, as the radios show it: "118.3" becomes "118.300".
+static func full_freqs(s: String) -> String:
+	if _freq == null: _freq = RegEx.create_from_string("\\b1[1-3]\\d\\.\\d{1,2}(?!\\d)")
+	var out := ""; var at := 0
+	for m in _freq.search_all(s): out += s.substr(at, m.get_start() - at) + m.get_string().rpad(7, "0"); at = m.get_end()
+	return out + s.substr(at)
 
 ## Clock time (hh:mm) at a moment of the shift.
 static func clock_at(t: float) -> String:
@@ -328,6 +356,9 @@ class Rocker extends BaseButton:
 	var note := "":
 		set(v):
 			if note != v: note = v; queue_redraw()
+	var lit := -1:                   ## the lamp by itself: 0 dark, 1 on, -1 like the switch
+		set(v):
+			if lit != v: lit = v; queue_redraw()
 	var _k := 0.0
 	func _init(t := "", c := UiKit.GOOD, size_px := Vector2(210, 56)) -> void:
 		text = t; col = c; custom_minimum_size = size_px; size = size_px; focus_mode = Control.FOCUS_NONE; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -342,7 +373,7 @@ class Rocker extends BaseButton:
 		UiKit.box(self, Rect2(Vector2.ZERO, size), UiKit.RAISED if not hot else UiKit.RAISED2, 5, UiKit.LINE if not hot else UiKit.LINE2, 1)
 		UiKit.box(self, sw, UiKit.mix(PanelCommon.WELL, Color(col, 1.0).darkened(0.6), _k), 6, UiKit.mix(UiKit.LINE2, col, _k), 1)
 		UiKit.box(self, Rect2(sw.position + Vector2(4 + _k * 28.0, 4), Vector2(30, 26)), UiKit.mix(Color("4b5e6b"), Color("dfeaef"), _k), 4)
-		PanelCommon.lamp(self, Vector2(22, size.y * 0.5), 7.0, col, on)
+		PanelCommon.lamp(self, Vector2(22, size.y * 0.5), 7.0, col, on if lit < 0 else lit > 0)
 		var w := size.x - 78 - 44
 		if note == "": UiKit.label(self, Rect2(40, 0, w, size.y), text, 20, UiKit.TEXT if not disabled else UiKit.FAINT)
 		else: UiKit.label(self, Rect2(40, size.y * 0.5 - 27, w, 28), text, 20, UiKit.TEXT); UiKit.label(self, Rect2(40, size.y * 0.5, w, 26), note, 20, UiKit.DIM)

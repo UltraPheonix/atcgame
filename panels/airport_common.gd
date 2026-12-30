@@ -10,6 +10,7 @@ const SIDE_NAME := {"09L/27R": "north runway", "09R/27L": "south runway"}
 ## Condition codes 0..6. Every code is also written as a number, so nobody depends on the colours.
 const CODE_COL := [Color("e0304a"), Color("ff5d4d"), Color("f58a3c"), Color("f2b84b"), Color("c9cf62"), Color("5cc7c0"), Color("5fd38a")]
 const CODE_WORD := ["nothing holds", "poor", "medium to poor", "medium", "good to medium", "good", "dry"]
+const GRIP := ["no grip", "poor grip", "weak grip", "medium grip", "fair grip", "good grip", "dry, full grip"]      ## the same for a line that beginners read
 const MARGIN := 45.0                                                  ## s a runway must be empty before an aircraft crosses its threshold
 const NO_GAP := 9999.0
 
@@ -107,7 +108,7 @@ static func gap(f: AirportField, pair: String, j := {}) -> Dictionary:
 	if who != "": g.verdict = "busy"; g.words = "Wait: %s is on the runway" % who
 	elif l.is_empty(): g.words = "Nobody is on the way to this runway"
 	elif left - MARGIN >= need: g.verdict = "fits"; g.words = "It fits: they need %s" % dur(need)
-	elif left - MARGIN - off >= 40.0: g.verdict = "part"; g.words = "They need %s. Call them off in time" % dur(need)
+	elif left - MARGIN - off >= 40.0: g.verdict = "part"; g.words = "Takes %s: call them off early" % dur(need)
 	else: g.verdict = "no"; g.words = "Too tight: let %s land first" % l[0].ac.callsign
 	return g
 
@@ -203,18 +204,61 @@ static func next_step(f: AirportField, id: String) -> Dictionary:
 		"fuel_stop": return {"label": "Start the pumps", "run": func(): f.set_fuel_stop(false)}
 	return {"note": "Seen"} if a.ack else {"label": "Got it", "run": func(): ack(f, id)}
 
+# ------------------------------------------------------------------ closed runways
+const CLOSED_WORDS := {"debris": "debris on it", "bird remains": "dead birds on it"}
+## Why a runway is closed, "" while it is open.
+static func closed_words(pair: String) -> String: var why := PanelCommon.closed_reason(pair); return CLOSED_WORDS.get(why, why.trim_prefix("closed "))
+## Closed for a real reason, not only for the moment a team that was let on is at work.
+static func shut(pair: String) -> bool: var why := PanelCommon.closed_reason(pair); return why != "" and not why in AirportField.TEAMS.values().map(func(t): return "%s is on it" % t[0])
+
+## What opens a closed runway again. The airfield's alarms know nothing of runways that an event, an accident or the tower has closed.
+static func open_step(f: AirportField, pair: String) -> Dictionary:
+	var why := PanelCommon.closed_reason(pair); var open := func(): PanelCommon.set_closed(pair, false); return {"text": "Runway %s is open again." % pair}
+	if why.begins_with("closed by"): return {"label": "Open it again", "run": open}
+	if not CLOSED_WORDS.has(why): return {"note": "It opens when that is over", "busy": true}
+	var ev: Variant = Sim.get("events"); var since: float = Sim.time - float(ev.current.t0) if ev != null and ev.current.get("pair", "") == pair else INF
+	for j in f.jobs: if j.pair == pair and j.kind in ["inspect", "debris", "sweep"]: return {"note": job_words(f, j), "busy": true}
+	if f.report_age(pair) < since and since < INF: return {"label": "Open the runway", "note": "%s has looked: it is clean" % f.reported[pair].by, "run": open}
+	var car: bool = Sim.vehicles.any(func(v): return v is Dictionary and v.get("kind", "") == "ops" and str(v.get("state", "")).begins_with("inspect"))
+	if car: return {"note": "The airfield truck looks at it now. The runway opens by itself after that", "busy": true}
+	return {"label": "Inspect it", "run": func(): return f.order_job("inspect", pair)}
+
 const LEVEL_RANK := {"warning": 0, "caution": 1, "info": 2}
 const LEVEL_COL := {"warning": UiKit.ALERT, "caution": UiKit.WARN, "info": UiKit.ACCENT}
 
+## Who is on a telephone line, in a sentence: "the fire station". Capital = at the start of one: "Fire station"
+static func who(line: String, capital := false) -> String:
+	var n: String = {"fire": "Fire station", "fuel": "Fuel team"}.get(line, LINE_NAME.get(line, "Hotline")); return n if capital or line == "ops" else "the " + low(n)
+
+## Why nobody can land here now: [in a sentence, short], or [] when they can.
+static func no_landing(f: AirportField, end: String) -> Array:
+	var u := f.usable(end); if u.ok: return []
+	if f.worst(AirportField.SIDE[end]) == 0: return ["the runway has no grip", "no grip"]
+	if f.approach(end).kind == "VISUAL": return ["no landing beam in bad weather", "no landing beam"]
+	return ["too little visibility", "too little visibility"] if str(u.why).contains(" needs ") else ["the clouds are too low", "clouds too low"]
+
+const TROUBLE := {"engine": "an engine failed", "medical": "somebody is very ill", "fuel": "it is low on fuel", "radio": "its radio is dead", "gear": "the landing gear is not down", "bird": "it flew into birds", "hydraulic": "it is hard to steer"}
+## The engines that help an aircraft in trouble: "" at the station, "respond" rolling, "standby" waiting next to the runway, "return" going home
+static func engines_out() -> String:
+	var l := Sim.vehicles.filter(func(v): return v is Dictionary and str(v.get("kind", "")) == "fire" and str(v.get("state", "")) in ["respond", "standby", "return"])
+	for s in ["respond", "standby", "return"]: if l.any(func(v): return v.state == s): return s
+	return ""
+## The wind shear warning of the weather screen, so that no screen says that all is well while another one is red
+static func storm_shear() -> String: return load("res://panels/weather.gd").shear()
+
 ## What needs attention, most important first: [{id, text, level, age, ack, step}]. Things somebody already works on go to the end.
 static func attention(f: AirportField) -> Array:
-	var out := []
+	var out := []; var sh := storm_shear()
+	for a: Aircraft in Sim.aircraft: if a.emergency != "" and not a.phase in [PH.PARKED, PH.ARRIVED]: out.append({"id": "emergency_%d" % a.id, "text": "%s needs help: %s" % [a.callsign, TROUBLE.get(a.emergency, a.emergency)], "level": "warning", "age": 0.0, "ack": false, "step": {"note": {"": "The crash alarm sends the fire engines", "respond": "The fire engines are on their way", "standby": "The fire engines stand by", "return": "The fire engines are driving home"}[engines_out()]}, "rank": 0})
+	for e in f.active.get("arr", []): if AirportField.SIDE.has(e) and not shut(AirportField.SIDE[e]): var no := no_landing(f, e); if not no.is_empty(): out.append({"id": "no_landing_" + e, "text": "Nobody can land on %s: %s" % [e, no[0]], "level": "warning", "age": 0.0, "ack": false, "step": {"note": "Pilots wait outside or go around"}, "rank": 0})
+	if sh != "" and not f.alarms.has("shear"): out.append({"id": "storm_shear", "text": sh, "level": "warning", "age": 0.0, "ack": false, "step": {"note": "Tell every pilot who lands or departs" if sh.begins_with("Gust") else "Tell every pilot who lands there"}, "rank": 0})
+	for p in AirportField.PAIRS: if shut(p): out.append({"id": "closed_" + p, "text": "Runway %s is closed: %s" % [p, closed_words(p)], "level": "warning", "age": 0.0, "ack": false, "step": open_step(f, p), "rank": 0})
 	for id in f.alarms:
 		var a: Dictionary = f.alarms[id]
 		out.append({"id": id, "text": a.text, "level": a.level, "age": f.time - float(a.t), "ack": a.ack, "step": next_step(f, id), "rank": 0})
 	var fc := fog_coming(f)
 	if fc > 0.0 and not f.low_vis and not f.alarms.has("low_vis"): out.append({"id": "fog_coming", "text": "Fog in about %s. Get the airfield ready" % about(fc), "level": "info", "age": 0.0, "ack": false, "step": {"label": "Checklist", "tab": "fog"}, "rank": 0})
-	for r in out: r.rank = LEVEL_RANK.get(r.level, 2) + (10 if r.step.get("busy", false) or r.ack and not r.step.has("run") else 0)
+	for r in out: r.rank = -3 if r.id.begins_with("closed_") else -2 if r.id.begins_with("emergency_") else -1 if r.id.begins_with("no_landing_") else LEVEL_RANK.get(r.level, 2) + (10 if r.step.get("busy", false) or r.ack and not r.step.has("run") else 0)
 	out.sort_custom(func(a, b): return a.age > b.age if a.rank == b.rank else a.rank < b.rank)
 	return out
 

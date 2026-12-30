@@ -118,10 +118,12 @@ func touch_transfer() -> void:
 	ask("transfer", "There is no power on that side." if dead else "", func(): b.set_transfer(to))
 
 # ------------------------------------------------------------------ words
+## How long the batteries last, the same words on every screen
+static func minutes(b: Building) -> String: var m := roundi(minf(b.ups_minutes(), 999.0)); return "1 minute" if m == 1 else "%d minutes" % m
 ## [headline, colour, the line below]
 static func headline(b: Building) -> Array:
 	if b == null: return ["No connection to the tower", UiKit.DIM, "The electricity shows up here as soon as a shift begins."]
-	var src := b.source(); var left := "%d minutes" % roundi(b.ups_minutes()); var more: PackedStringArray = []
+	var src := b.source(); var left := minutes(b); var more: PackedStringArray = []
 	var rest := func(): return "  ".join(more)
 	if src == "":
 		var start := b.gen in [Building.Gen.CRANK, Building.Gen.WARM]; var start2 := b.gen2 in [Building.Gen.CRANK, Building.Gen.WARM]
@@ -209,7 +211,7 @@ func _sources(b: Building) -> void:
 	r = Rect2(24, ROW_Y[2], w, ROW_H); var use := b.on_battery(); var low := b.ups_minutes() < 8.0; var bc: Color = COL.battery if not low else UiKit.ALERT
 	_source_card(r, "Batteries", "In use" if use else "Charging" if b._draw("ups_in") > 0.5 and b.live("ups_in") else "Full" if b.ups_share() > 0.98 else "Waiting", bc, true, UiKit.WARN if use else UiKit.DIM)
 	UiKit.text(self, Vector2(50, r.position.y + 92), "%d" % roundi(minf(b.ups_minutes(), 999.0)), 50, UiKit.TEXT if not low else UiKit.ALERT, true); var tw := UiKit.width("%d" % roundi(minf(b.ups_minutes(), 999.0)), 50, true)
-	UiKit.text(self, Vector2(58 + tw, r.position.y + 92), "minutes", 21, UiKit.DIM)
+	UiKit.text(self, Vector2(58 + tw, r.position.y + 92), minutes(b).get_slice(" ", 1), 21, UiKit.DIM)
 	for k in 2:
 		var on2: bool = b.ups_on if k == 0 else b.ups2_on; var share := b.ups_share() if k == 0 or b.ups2_on else b.ups2_charge; var cab := Rect2(232 + k * 50, r.position.y + 48, 40, 74)
 		UiKit.box(self, cab, WELL, 5, UiKit.LINE2 if on2 else UiKit.LINE, 2); draw_rect(Rect2(cab.position + Vector2(13, -5), Vector2(14, 5)), UiKit.LINE2 if on2 else UiKit.LINE)
@@ -263,7 +265,7 @@ func _tile(b: Building, c: String, r: Rect2, col: Color) -> void:
 # ------------------------------------------------------------------ the last ten minutes
 func _graph(b: Building, r: Rect2) -> void:
 	UiKit.box(self, r, CARD, 8, UiKit.LINE, 1); UiKit.label(self, Rect2(r.position + Vector2(18, 6), Vector2(420, 28)), "Last ten minutes", 19, UiKit.DIM)
-	var g := Rect2(r.position + Vector2(70, 40), Vector2(r.size.x - 96, 72)); var bat := Rect2(g.position.x, g.end.y + 8, g.size.x, 8); var top := 100.0
+	var g := Rect2(r.position + Vector2(70, 40), Vector2(r.size.x - 96, 72)); var bat := Rect2(g.position.x, g.end.y + 13, g.size.x, 8); var top := 100.0
 	for v: float in [0.0, 50.0, 100.0]: var y: float = g.end.y - g.size.y * v / top; draw_line(Vector2(g.position.x, y), Vector2(g.end.x, y), Color(UiKit.LINE, 0.7), 1.0); UiKit.label(self, Rect2(r.position.x + 8, y - 10, 52, 20), "%d" % v if v < 100.0 else "100 kW", 14, UiKit.FAINT, UiKit.RIGHT)
 	UiKit.label(self, Rect2(r.position.x + 8, bat.position.y - 7, 52, 22), "Battery", 14, UiKit.FAINT, UiKit.RIGHT)
 	for t in [[0.0, "10 min ago", UiKit.LEFT], [0.5, "5", UiKit.CENTER], [1.0, "now", UiKit.RIGHT]]: UiKit.label(self, Rect2(g.position.x + g.size.x * t[0] - (0.0 if t[0] == 0.0 else 60.0 if t[0] == 0.5 else 120.0), r.end.y - 25, 120, 20), t[1], 14, UiKit.FAINT, t[2])
