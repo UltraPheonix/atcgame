@@ -152,7 +152,8 @@ func _follow(ac: Aircraft) -> void:
 	var st: Variant = life.sim.state_of(ac); var l: Dictionary = _lost[ac.id]
 	if st == null or st.goal != l.node: _lost.erase(ac.id); return
 	if st.v > 0.05 or not st.at_stop or st.hold_cmd: return
-	_lost.erase(ac.id); st.at_stop = true; ac.holding = true
+	_lost.erase(ac.id); st.at_stop = true; ac.holding = true; ac.request = &""
+	if ac.controller != &"GND": life.sim.set_controller(ac, &"GND"); st.call_t = -1.0         # handed over already: it goes back to Ground
 	life.sim.commands.raise_request(ac, st, &"TAXI_IN" if ac.is_arrival else &"TAXI", {"text": "sorry, we took a wrong turn and stopped on %s. Request new taxi instructions" % where(ac)}, &"POSITION")
 
 ## The taxiway it stands on, in words.
