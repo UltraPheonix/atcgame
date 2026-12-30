@@ -1,5 +1,5 @@
 """Switches, buttons, dials and lamps of the tower's own systems (used by systems/hardware/).
-   python3 tools/make_switchgear.py [models] [textures] [sounds]     -> assets/switchgear/switchgear.glb, detail.png, normals.png, letters.png and systems/hardware/hw_font.gd, sounds/*.wav
+   python3 tools/make_switchgear.py [models] [strip] [textures] [sounds]     -> assets/switchgear/switchgear.glb, detail.png, normals.png, letters.png and systems/hardware/hw_font.gd, sounds/*.wav
 
 Every model is ONE mesh with ONE material: the vertex says what it is made of (uv2.x), which moving part it belongs to (uv2.y: 0 fixed, 1, 2), how much sky it
 sees (colour r) and whether it lies on an edge where paint wears off (colour g). systems/hardware/hw.gdshader does the rest, so a whole switch is one draw call.
@@ -15,11 +15,11 @@ ID = {n: i for i, n in enumerate(MATS)}
 
 
 # =================================================================================================== models
-def models():
+def models(only=""):
     import bpy, bmesh
     from mathutils import Matrix, Vector
     from mathutils.bvhtree import BVHTree
-    from make_tower_lib import Scene, T, RX, RY, RZ, S, rrect, smooth
+    from make_tower_lib import Scene, T, RX, RY, RZ, S, rrect, smooth, frame
     bpy.ops.wm.read_factory_settings(use_empty=True)
     R = random.Random(3)
 
@@ -113,6 +113,37 @@ def models():
     for x in (-25.5, 25.5): screw(k, x, 0, 2.1, 2.1, "brass")
     done["plate_screws2"] = k
 
+    # ------------------------------------------------------------------ the strips under the screens (core/control_strip.gd): own file, "strip" makes only these
+    if only:
+        done = {}
+        def dark_knob(r, h):
+            """Black moulded knob: fine ribs, a disc with a ring round it, one white line across the top and down the side."""
+            k = Kit(); lat(k, [(r + .9, 0), (r + .9, .7), (r + .3, 1.1), (0, 1.1)], "rubber", seg=48); k.part = 1
+            n = 32; star = []; d = 2 * math.pi / n; a0 = d * .5
+            for i in range(n):
+                a = d * i + a0
+                for o, q in ((.0, r - 1.05), (.16, r - .95), (.30, r), (.70, r), (.84, r - .95)): star.append((q * math.cos(a + d * o), q * math.sin(a + d * o)))
+            k.prism(star, h - 3.4, "matte", T(0, 0, 1.5 + (h - 3.4) / 2), 0, smooth=24)
+            lat(k, [(r - .5, h - 2.2), (r - .7, h - 1.2), (r - 1.5, h - .45), (r * .80, h), (r * .74, h), (r * .72, h - .5)], "charcoal", seg=64)
+            lat(k, [(r * .72, h - .5), (r * .715, h - .35), (r * .69, h - .3), (r * .68, h - .5)], "steel", seg=64); lat(k, [(r * .68, h - .5), (0, h - .35)], "matte", seg=48)
+            k.box((1.7, r * .52, .5), "white", T(0, r * .70, h - .02), .1, 1); k.box((1.7, .7, h - 5.0), "white", T(0, r - .12, h * .5 + .2), .1, 1); k.part = 0; return k
+        done["s_knob_l"] = dark_knob(16.0, 19.0); done["s_knob"] = dark_knob(14.5, 17.5); done["s_knob_s"] = dark_knob(12.5, 16.0)
+        k = Kit(); lat(k, [(15.4, 0), (15.4, .8), (14.9, 1.2), (0, 1.2)], "rubber", seg=48); k.part = 1
+        lat(k, [(14.4, 1.4), (14.4, 5.6), (13.9, 6.7), (12.8, 7.3), (0, 7.3)], "charcoal", seg=56)
+        w = [(-4.2, -13.0), (-3.0, -14.2), (3.0, -14.2), (4.2, -13.0), (4.5, 8.0), (3.4, 14.4), (2.2, 15.6), (-2.2, 15.6), (-3.4, 14.4), (-4.5, 8.0)]
+        k.prism(w[::-1][::-1], 11.4, "matte", T(0, 0, 12.6), 1.3, 3); k.box((1.6, 11.0, .5), "white", T(0, 8.6, 18.2), .12, 1); k.box((1.6, .6, 7.0), "white", T(0, 15.5, 12.8), .1, 1); k.part = 0; done["s_rotary"] = k
+        # a key of any size: stretched like the plates, so only its corners are modelled. The cap can take the colour of a plate.
+        k = Kit(); frame(k, 18.2, 16.2, .9, 2.2, "black", T(0, 0, 0), .9, 2.0, .35, back=False); k.box((19, 17, .3), "hole", T(0, 0, .25), 0)
+        k.part = 1; k.rbox((17.4, 15.4, 9.4), 1.3, "tint", T(0, 0, 4.6), 1.15, 4, 5); k.part = 0; done["s_key"] = k
+        k = Kit(); k.part = 1; frame(k, 8.6, 1.9, .5, .7, "black", T(0, 0, 9.05), .4, .55, .12, back=False); k.rbox((8.5, 1.8, .6), .4, "lens", T(0, 0, 9.15), .2, 2, 3); k.part = 0; done["s_lamp"] = k
+        k = Kit(); k.rbox((60, 60, 26), 3.0, "charcoal", T(0, 0, -13.0), 1.6, 3, 5); done["s_house"] = k
+        k = Kit(); k.rbox((60, 60, 2.4), 2.6, "tint", T(0, 0, 1.0), .8, 3, 4); done["s_plate"] = k
+        k = Kit()
+        for x in (-24.4, 24.4):
+            for y in (-24.4, 24.4): lat(k, [(3.3, 2.15), (3.3, 2.3), (2.7, 2.35)], "hole", x, y, 20); screw(k, x, y, 2.2, 2.5, "steel")
+        done["s_screws"] = k
+        export(done, bpy, BVHTree, Vector, "strip.glb"); return
+
     # ------------------------------------------------------------------ circuit breaker, 1 to 3 poles
     for n in (1, 2, 3):
         k = Kit(); W = 18 * n
@@ -147,7 +178,6 @@ def models():
         for s_ in (-1, 1): k.boxa((x - 1.3, s_ * 65, 30), (x + 1.3, s_ * 94, 46), "charcoal", .8)
     for x in (-54, 54):
         for y in (-48, 48): screw(k, x, y, 69.6, 4.2, "steel")
-    from make_tower_lib import frame
     frame(k, 36, 17, 4.0, 3.4, "black", T(0, -34, 70.0), 2.4, 2.6, .7, back=False)
     k.part = 2; k.box((38, 17.6, .8), "hole", T(0, -34, 64.0), 0); k.box((38, 17.6, .8), "orange", T(0, -52, 64.0), 0); k.part = 0
     for s_ in (-1, 1):                                              # bearings on both sides
@@ -295,7 +325,7 @@ def place_on_lens(k):
         if q.any(): c = V[idx[q]][:, :2]; lo = c.min(0); hi = c.max(0); out[q] = (c - lo) / (hi - lo)
     return out
 
-def export(done, bpy, BVHTree, Vector):
+def export(done, bpy, BVHTree, Vector, file="switchgear.glb"):
     rng = np.random.default_rng(5); n = 40; u = (np.arange(n) + .5) / n; ph = np.arange(n) * 2.399963; rr = np.sqrt(u); DIR = np.stack([rr * np.cos(ph), rr * np.sin(ph), np.sqrt(1 - u)], 1)
     total = 0
     for name, k in done.items():
@@ -304,7 +334,7 @@ def export(done, bpy, BVHTree, Vector):
         for f in k.F: fp.append(int(P[at])); at += len(f)
         skip = {0: {2} if name in ("toggle_guard", "call_point") else set(), 1: {2} if name == "toggle_guard" else set(), 2: set()}
         tree = {q: BVHTree.FromPolygons(V, [f for f, a in zip(k.F, fp) if a not in skip[q]]) for q in set(fp)}
-        cache = {}; ao = np.ones(len(k.N)); i = 0; floor = name not in ("plate",)
+        cache = {}; ao = np.ones(len(k.N)); i = 0; floor = name not in ("plate", "s_plate", "s_house")
         for f, q in zip(k.F, fp):
             for vi in f:
                 nn = k.N[i]; key = (vi, q, round(nn[0], 1), round(nn[1], 1), round(nn[2], 1))
@@ -324,8 +354,8 @@ def export(done, bpy, BVHTree, Vector):
         m = bpy.data.materials.get("sw") or bpy.data.materials.new("sw"); m.use_nodes = True; me.materials.append(m); ob = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(ob)
         t = sum(len(f) - 2 for f in k.F); total += t; print("  %-15s %5d tris" % (name, t), flush=True)
     os.makedirs(OUT, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=OUT + "/switchgear.glb", export_format="GLB", export_yup=True, export_normals=True, export_tangents=False, export_texcoords=True, export_materials="EXPORT", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_apply=False)
-    print("total", total, "tris,", os.path.getsize(OUT + "/switchgear.glb") // 1024, "KB")
+    bpy.ops.export_scene.gltf(filepath=OUT + "/" + file, export_format="GLB", export_yup=True, export_normals=True, export_tangents=False, export_texcoords=True, export_materials="EXPORT", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_apply=False)
+    print("total", total, "tris,", os.path.getsize(OUT + "/" + file) // 1024, "KB")
 
 
 # =================================================================================================== textures
@@ -477,3 +507,4 @@ if __name__ == "__main__":
     if "sounds" in a: sounds()
     if "textures" in a: textures()
     if "models" in a: models()
+    if "models" in a or "strip" in a: models("strip")

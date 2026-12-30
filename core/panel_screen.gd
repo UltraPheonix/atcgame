@@ -20,6 +20,9 @@ var focused := false:
 	set(v):
 		focused = v
 		_t = 0.0
+var strip: ControlStrip          ## the metal strip with real controls under it, or null
+var bright := 0.72:              ## the brightness knob, 0..1
+	set(v): bright = clampf(v, 0.0, 1.0); if _mat: _mat.set_shader_parameter("brightness", lerpf(0.30, 1.70, bright))
 var hovered := false
 var _mesh: MeshInstance3D
 var _mat: ShaderMaterial
@@ -54,7 +57,8 @@ func setup(panel_id: String) -> PanelScreen:
 	body.add_child(cs); body.set_meta("panel", self); add_child(body)
 	on_screen = VisibleOnScreenNotifier3D.new()
 	on_screen.aabb = AABB(Vector3(-size_m.x / 2, -size_m.y / 2, -0.02), Vector3(size_m.x, size_m.y, 0.04))
-	add_child(on_screen)
+	add_child(on_screen); bright = bright
+	strip = ControlStrip.for_panel(self); if strip: add_child(strip)
 	return self
 
 ## Builds the panel's Control on its own (also used for flat screenshots).
@@ -143,9 +147,11 @@ func pointer_scroll(px: Vector2, up: bool) -> void:
 	var b := MOUSE_BUTTON_WHEEL_UP if up else MOUSE_BUTTON_WHEEL_DOWN
 	pointer_button(px, b, true); pointer_button(px, b, false)
 
-## Global camera transform that frames the screen for a vertical fov and aspect ratio.
+## Global camera transform that frames the screen, and the metal strip under it, for a vertical fov and aspect ratio.
 func focus_transform(fov_deg: float, aspect: float, fill := 0.9) -> Transform3D:
-	var hh := size_m.y * 0.5 / fill; var hw := size_m.x * 0.5 / fill
-	var d := maxf(hh / tan(deg_to_rad(fov_deg) * 0.5), hw / (tan(deg_to_rad(fov_deg) * 0.5) * aspect))
-	var t := global_transform.orthonormalized()
-	return Transform3D(t.basis, t.origin + t.basis.z * d)
+	var up := size_m.y * 0.5; var down := up; var side := size_m.x * 0.5
+	if strip != null:
+		for c: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5)]: var q := strip.transform * Vector3(c.x * strip.width, c.y * strip.high, 0); down = maxf(down, -q.y); side = maxf(side, absf(q.x))
+	var hh := (up + down) * 0.5 / fill; var hw := side / fill; var k := tan(deg_to_rad(fov_deg) * 0.5)
+	var d := maxf(hh / k, hw / (k * aspect)); var t := global_transform.orthonormalized()
+	return Transform3D(t.basis, t.origin + t.basis.y * (up - down) * 0.5 + t.basis.z * d)

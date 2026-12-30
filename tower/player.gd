@@ -15,7 +15,7 @@ const SEE := 5.0                     ## how far away a screen can be walked up t
 const PICK_DEG := 1.2
 const SIGNALS := ["steady_green", "flashing_green", "steady_red", "flashing_red", "flashing_white", "alternating"]
 const SIGNAL_NAMES := ["Steady green", "Flashing green", "Steady red", "Flashing red", "Flashing white", "Red and green"]
-const NEIGHBOURS := [["strips_del", "delivery", "command_del", "voice_del", "atis", "strips_gnd", "asde_gnd", "command_gnd", "voice_gnd", "strips_twr", "asde_twr", "command_twr", "radar_twr", "voice_twr", "lighting", "emergency", "runway_config"], ["strips_app", "radar_app", "command_app", "voice_app", "weather_app"],
+const NEIGHBOURS := [["strips_del", "delivery", "departures_del", "command_del", "bar_del", "voice_del", "atis", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd", "bar_gnd", "voice_gnd", "strips_twr", "asde_twr", "radar_twr", "command_twr", "bar_twr", "voice_twr", "lighting", "emergency", "runway_config"], ["strips_app", "radar_app", "order_app", "command_app", "bar_app", "voice_app", "weather_app"],
 	["mon_sys", "mon_net", "mon_list"], ["mon_log", "mon_power", "mon_load"], ["mon_cam2", "mon_cam", "mon_cam3"], ["mon_wx", "mon_airport", "mon_field"]]
 
 var camera: Camera3D
@@ -206,7 +206,11 @@ func _key(e: InputEventKey) -> void:
 		get_viewport().set_input_as_handled(); return
 	if not e.pressed or e.meta_pressed or e.ctrl_pressed: return
 	if focused_panel_id != "":
-		if e.is_action("walk_back") or e.is_action("use"): unfocus()
+		var strip: ControlStrip = _tower.panels[focused_panel_id].strip
+		if _dial() != null and (e.is_action("use") or e.is_action("turn_left")): _turn(1 if e.is_action("use") else -1)      # the pointer rests on a dial of the strip
+		elif strip != null and e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]: _press_strip(strip)
+		elif strip != null and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_6 and strip.press_key(e.physical_keycode - KEY_0): pass
+		elif e.is_action("walk_back") or e.is_action("use"): unfocus()
 		elif e.is_action("walk_left"): _neighbour(-1)
 		elif e.is_action("walk_right"): _neighbour(1)
 		elif e.is_action("zoom_in"): magnify(1.35)
@@ -220,6 +224,11 @@ func _key(e: InputEventKey) -> void:
 	elif e.is_action("bino_readout") and binoculars_on: bino_readout = not bino_readout
 	elif e.is_action("put_down"): put_light_gun(); set_binoculars(false)
 	else: _goto_key(e)
+
+## Return: the control under the pointer, otherwise the main one of the strip (the white key, or the knob that walks through the list).
+func _press_strip(strip: ControlStrip) -> void:
+	if _thing is Hw: (_thing as Hw).push()
+	elif strip.main_id != "": strip.control(strip.main_id).push()
 
 func _goto_key(e: InputEventKey) -> void:
 	for a in Controls.GOTO:
@@ -288,7 +297,11 @@ func unfocus() -> void:
 func _neighbour(d: int) -> void:
 	for row in NEIGHBOURS:
 		var i: int = row.find(focused_panel_id)
-		if i >= 0: focus_panel(row[clampi(i + d, 0, row.size() - 1)]); return
+		if i < 0: continue
+		i += d
+		while i >= 0 and i < row.size() and not _tower.panels.has(row[i]): i += d          # not every desk has every screen
+		if i >= 0 and i < row.size(): focus_panel(row[i])
+		return
 
 static func _position_of(id: String) -> StringName:
 	return PanelRegistry.P[id].ctx.get("position", &"")
@@ -312,11 +325,24 @@ func _focus_move(at: Vector2) -> void:
 	if px == Vector2.INF: return
 	_panel_px = px; p.set_hover(true); p.pointer_move(px, 1 if _pressed_panel == p else 0)
 
+## What stands in the way of the pointer while leaning in: a real control or the metal of a strip.
+func _strip_hit(at: Vector2) -> Object:
+	var o := camera.project_ray_origin(at); var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(o, o + camera.project_ray_normal(at) * 3.0, 4 | 8, [get_rid()]))
+	return null if hit.is_empty() else hit.collider
+
 func _focus_button(e: InputEventMouseButton) -> void:
 	var p: PanelScreen = _tower.panels[focused_panel_id]; var px := _panel_point(p, e.position)
 	if e.button_index == MOUSE_BUTTON_RIGHT:
 		if e.pressed: unfocus()
 		return
+	if e.pressed and px == Vector2.INF and _cam_t >= 0.9:
+		var c := _strip_hit(e.position)
+		if c is Hw:
+			if e.button_index == MOUSE_BUTTON_LEFT: _thing = c; c.use(self)
+			return
+		if c != null and c.has_meta("strip"):          # the metal itself: of this screen nothing happens, of its neighbour the eyes go there
+			if e.button_index == MOUSE_BUTTON_LEFT and c.get_meta("panel_frame") != p: focus_panel(c.get_meta("panel_frame").id)
+			return
 	if not e.pressed: _panel_px = px if px != Vector2.INF else _panel_px; _release_panel(); return
 	if px == Vector2.INF:
 		if e.button_index != MOUSE_BUTTON_LEFT: return
@@ -588,6 +614,8 @@ func _aim() -> void:
 				elif col.has_meta("panel_frame") and dist < SEE: panel = col.get_meta("panel_frame"); far = true
 				elif col.has_meta("interactable") and dist < 2.6: thing = col.get_meta("interactable"); if not thing.enabled: thing = null
 		if not solid and not (_tower != null and _tower.closed_room(_zone)): ac = _find_aircraft(o, dir)
+	elif focused_panel_id != "" and not ui and _cam_t >= 0.9 and not _looking and _panel_point(_tower.panels[focused_panel_id], at) == Vector2.INF:
+		var c := _strip_hit(at); if c is Hw and c.enabled: thing = c
 	if gun_on: panel = null; thing = null
 	_set_hover(panel); _panel_far = far; _thing = thing
 	if panel and not far: panel.set_hover(true); panel.pointer_move(_panel_px, 1 if _pressed_panel == panel else 0)
@@ -596,8 +624,9 @@ func _aim() -> void:
 	prompt_text = _prompt()
 
 func _prompt() -> String:
-	if focused_panel_id != "" or binoculars_on: return ""
+	if focused_panel_id != "" and not (_thing is Hw) or binoculars_on: return ""
 	var k := Controls.label("use")
+	if focused_panel_id != "" and _dial() == null: return "Click   %s" % _thing.prompt
 	if gun_on: return ""
 	if _dial() != null:
 		var s := _dial().sides(); var l: String = "" if s[0] == "" else "%s ‹ %s" % ["Click left" if seated else Controls.label("turn_left"), s[0]]; var r: String = "" if s[1] == "" else "%s › %s" % [s[1], "Click right" if seated else k]
