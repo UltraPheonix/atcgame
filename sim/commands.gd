@@ -539,7 +539,7 @@ func _break_off(ac: Aircraft, st: Nav.AcState) -> void:
 	st.said.erase("landing"); st.said.erase("landing2")
 	if was or st.lat == Nav.Lat.VISUAL or st.lat == Nav.Lat.LOC:
 		st.lat = Nav.Lat.HEADING; st.hdg_after = ac.heading
-		ac.asg_heading = roundf(ac.heading); ac.asg_turn = ""; st.turn_dir = ""     # straight on, not back to the heading that led it onto the localizer
+		ac.asg_heading = fposmod(roundf(ac.heading) - 1.0, 360.0) + 1.0; ac.asg_turn = ""; st.turn_dir = ""     # straight on, not back to the heading that led it onto the localizer
 		if ac.asg_alt < ac.alt() - 100.0 or ac.asg_alt < 0.0: ac.asg_alt = maxf(2000.0, snappedf(ac.alt(), 500.0))
 	if ac.phase == P.FINAL: sim.set_phase(ac, P.ARRIVAL)
 
@@ -606,7 +606,7 @@ func _approach(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	if st.loc: st.loc = false; st.gs = false; ac.established = false; st.lat = Nav.Lat.HEADING; ac.asg_heading = ac.heading
 	ac.approach_runway = rw; ac.approach_kind = kind; ac.assigned_runway = rw; ac.cleared_land = false; st.over_gs_t = 0.0; st.never_vectored = false
 	if kind == "VIS": st.lat = Nav.Lat.VISUAL; st.visual_ph = 0; ac.asg_heading = -1.0; ac.direct_fix = ""; st.legs = []; st.turn_dir = ""
-	elif st.lat == Nav.Lat.HEADING and ac.asg_heading < 0.0: ac.asg_heading = st.hdg_after if st.hdg_after >= 0.0 else roundf(ac.heading)
+	elif st.lat == Nav.Lat.HEADING and ac.asg_heading < 0.0: ac.asg_heading = st.hdg_after if st.hdg_after >= 0.0 else fposmod(roundf(ac.heading) - 1.0, 360.0) + 1.0
 	_app_heard(ac, st)
 	return _ok()
 

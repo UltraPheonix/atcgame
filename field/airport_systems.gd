@@ -156,7 +156,7 @@ func _copy_journal() -> void:
 func _on_changed(what: String) -> void:
 	if what != "alarm": return
 	for id in f.alarms:
-		var a: Dictionary = f.alarms[id]; if a.level != "warning" and id != "low_vis" or _told.get("alarm " + id, -999.0) > Sim.time - 240.0: continue
+		var a: Dictionary = f.alarms[id]; if a.level != "warning" and id != "low_vis" or _told.get("alarm " + id, -9999.0) > Sim.time - clampf((f.time - float(a.t)) * 0.7, 240.0, 1500.0): continue      # and again, but ever more seldom
 		_told["alarm " + id] = Sim.time
 		if id.begins_with("fault_"): say_to_player("%s. %s." % [a.text, f.fault_help(id.trim_prefix("fault_"))], "warn")
 		elif id.begins_with("grip_"): say_to_player("%s. Tell crews, or send a team." % a.text, "warn")

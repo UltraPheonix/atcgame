@@ -11,6 +11,7 @@ const P := Aircraft.Phase
 const WHAT := {"inspect": "inspection", "debris": "debris pick-up", "birds": "bird patrol", "sweep": "sweeping", "plough": "snow clearing", "deice": "de-icing", "rubber": "rubber removal", "lamps": "changing lamps"}
 const WHO := {"ops": ["Ops 1", "Ops one", "Ops", "1", 14], "winter": ["Snow team", "Snow team", "Snow team", "", 27], "electric": ["Electrician", "Electrician", "Electrician", "", 8]}
 const MARGIN := 35.0                     ## s between the last car and the next wheels
+const SLACK := 110.0                     ## s more than that in a gap: Approach is not exact to the second, and the last one has to leave the runway first
 const LONG := 330.0                      ## work longer than this: the other runway takes the traffic
 const IGNORED := 240.0                   ## s without an answer before the supervisor deals with it
 const ENTER_X := {"09L/27R": "C8", "09R/27L": "A8"}     ## work goes from west to east
@@ -163,7 +164,7 @@ func _make_room(j: Dictionary, s: Dictionary) -> void:
 		return
 	if sys.next_landing(j.pair)[1] == null: return
 	var b := brain(); if b == null or not b.window.is_empty(): return
-	s.room = true; b.open_window(j.pair, need(j) + MARGIN + 70.0); sys.note("ops", "Approach leaves a gap of %s on runway %s for %s" % [_mmss(need(j) + MARGIN + 70.0), j.pair, j.name])
+	s.room = true; b.open_window(j.pair, need(j) + MARGIN + SLACK); sys.note("ops", "Approach leaves a gap of %s on runway %s for %s" % [_mmss(need(j) + MARGIN + SLACK), j.pair, j.name])
 	if sys.tower_is_player(): sys.say_to_player("Approach is making a gap on runway %s for %s." % [sys.end_in_use(j.pair), j.name], "info")
 
 func _hold_departures(pair: String) -> void:

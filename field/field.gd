@@ -436,7 +436,7 @@ func _work(j: Dictionary, a: float, b: float) -> void:
 			s.ice = maxf(0.0, s.ice - s.ice * f * 0.3)
 		"deice": s.chem = minf(1.0, s.chem + f); s.ice = maxf(0.0, s.ice - s.ice * f * 0.8)
 		"rubber": s.rubber = maxf(0.03, s.rubber - s.rubber * f)
-	if j.kind in ["inspect", "sweep", "debris"] and debris.has(j.pair) and debris[j.pair].x >= a and debris[j.pair].x <= b:
+	if j.kind in ["inspect", "sweep", "debris", "birds"] and debris.has(j.pair) and debris[j.pair].x >= a and debris[j.pair].x <= b:
 		line.emit(j.team, "%s has found %s on runway %s and picked it up." % [j.name, debris[j.pair].text, j.pair], false); debris.erase(j.pair); changed.emit("surface")
 
 func _finish(j: Dictionary) -> void:

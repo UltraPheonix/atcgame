@@ -55,8 +55,9 @@ func close() -> Array:
 	s.set_process(true); fi.set_process(true); Game.tower.set_process(true); var main: Node = Game.main; Game.to_menu(); await tree.process_frame; main.queue_free(); await tree.process_frame; return f
 
 func tick() -> void:
-	Sim.step(0.1); s._sim_t = Sim.time; s.advance(0.1); fi.advance(0.1)
-	if int(Sim.time * 10.0 + 0.5) % 10 == 0: s.frame(1.0); _look()
+	Sim.step(0.1); fi.advance(0.1); var n := int(Sim.time * 10.0 + 0.5)
+	if n % 5 == 0: s._sim_t = Sim.time; s.advance(0.5)
+	if n % 10 == 0: s.frame(1.0); _look()
 
 func play(secs: float, hook := Callable()) -> void:
 	var end := Sim.time + secs

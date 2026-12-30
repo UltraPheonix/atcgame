@@ -40,7 +40,9 @@ func _do(c: Callable) -> void: mine = true; c.call(); mine = false; acts += 1
 func second() -> void:
 	var f := sys.f; var slow := 2.2 if at_desk() else 1.0; _fog(slow)
 	if int(Sim.time) % 3 != 0: return
-	for id in f.alarms:
+	var ids := f.alarms.keys(); ids.sort_custom(func(p, q): return WAIT.get(f.alarms[p].level, 90.0) < WAIT.get(f.alarms[q].level, 90.0) or f.alarms[p].level == f.alarms[q].level and f.alarms[p].t < f.alarms[q].t)
+	for id in ids:                                                           # what is worst first
+		if not f.alarms.has(id): continue
 		var a: Dictionary = f.alarms[id]; var age := f.time - float(a.t)
 		if age < WAIT.get(a.level, 90.0) * slow * (1.6 if a.ack else 1.0): continue
 		if id.begins_with("fault_"): _fault(id.trim_prefix("fault_")); continue
