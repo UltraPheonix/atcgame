@@ -12,7 +12,7 @@ var card: MeshInstance3D
 var _now := {}
 
 func run() -> Array:
-	if DisplayServer.get_name() == "headless": return []
+	var dry := DisplayServer.get_name() == "headless"; if dry and not OS.get_cmdline_user_args().has("--dry"): return []      # --dry: everything but the pictures, to try a list of shots
 	for s in OS.get_cmdline_user_args():
 		var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if not a.has("out"): return []
@@ -28,7 +28,7 @@ func run() -> Array:
 		var base: Vector3 = Airport.TOWER_POS + Vector3(0, 0.0 if p[3] == "ext" else fl.FLOOR[l], 0)
 		for k in ["a", "b"]:
 			var n := 0 if k == "a" else -1; cam.fov = float(p[6].split("~")[n]); cam.global_position = base + _v(p[4]); cam.look_at(base + _v(p[5].split("~")[n])); Game.player.global_position = cam.global_position - Vector3(0, 1.68, 0)
-			_light(false); w.set_process(true); fl.set_process(true); Game.tower.set_process(true); w._snap = true
+			_light(false); w.set_process(true); fl.set_process(true); Game.tower.set_process(true); field.set_process(true); w._snap = true
 			for i in 25: cam.make_current(); await tree.process_frame
 			field.lights.snap(); field.buildings.set_floods(field.lights.level[AfLights.APRON], Settings.quality())
 			if k == "a": _light(true)
@@ -36,6 +36,7 @@ func run() -> Array:
 			for i in 12: cam.make_current(); await tree.process_frame
 			vp.scaling_3d_scale = 1.0
 			for i in 3: cam.make_current(); await tree.process_frame
+			if dry: print("dry ", p[0], "_", k, " level ", fl.level, " fog ", env.fog_light_color, " ssao ", env.ssao_radius, " flood ", field.buildings.floods[3].light_energy); continue
 			await RenderingServer.frame_post_draw; vp.get_texture().get_image().save_png("%s/%s_%s.png" % [a.out, p[0], k]); RenderingServer.render_loop_enabled = false; print("shot ", p[0], "_", k, " at ", Time.get_ticks_msec() / 1000, " s")
 	RenderingServer.render_loop_enabled = true; return []
 
@@ -62,7 +63,7 @@ func _light(old: bool) -> void:
 	if not _now.has("floods"): _now.floods = floods.map(func(s: SpotLight3D) -> Array: return [s.rotation_degrees.x, s.spot_range, s.spot_angle, s.spot_attenuation, s.spot_angle_attenuation, s.light_color])
 	for i in floods.size(): var n: Array = _now.floods[i]; var s: SpotLight3D = floods[i]; s.rotation_degrees.x = n[0]; s.spot_range = n[1]; s.spot_angle = n[2]; s.spot_attenuation = n[3]; s.spot_angle_attenuation = n[4]; s.light_color = n[5]
 	if not old: return
-	for n: Node in [w, fl, Game.tower]: n.set_process(false)
+	for n: Node in [w, fl, Game.tower, Game.main.mods.airfield]: n.set_process(false)
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM); env.ssil_enabled = false; env.ssao_radius = 1.6; env.ssao_intensity = 1.8; RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
 	for l in [w.sun, w.moon]: l.directional_shadow_max_distance = 1700.0; l.directional_shadow_split_1 = 14.0 / 1700.0; l.directional_shadow_split_2 = 230.0 / 1700.0; l.directional_shadow_split_3 = 620.0 / 1700.0
 	var hz: Color = w.haze_color; var v := Vector3(hz.r, hz.g, hz.b); w.sky_mat.set_shader_parameter("haze_away", v); w.sky_mat.set_shader_parameter("haze_sun", v)
