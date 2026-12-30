@@ -204,8 +204,8 @@ class View extends Control:
 			UiKit.box(self, r, Color(UiKit.RAISED2 if ac == Game.selected else UiKit.BG, 0.85 if ac == Game.selected else 0.68), 3)
 			draw_rect(Rect2(18, y, 4, 27), c)
 			UiKit.label(self, Rect2(30, y, 86, 27), ac.callsign, 15, UiKit.ac_color(ac), UiKit.LEFT, true, true)
-			UiKit.label(self, Rect2(118, y, 142, 27), hud.SHORT_REQ.get(String(ac.request), String(ac.request).to_lower()), 15, UiKit.TEXT)
-			UiKit.label(self, Rect2(256, y, 54, 27), UiKit.mmss(wait), 14, c if wait > 60.0 else UiKit.DIM, UiKit.RIGHT, false, true)
+			UiKit.label(self, Rect2(118, y, 126, 27), hud.SHORT_REQ.get(String(ac.request), String(ac.request).to_lower()), 15, UiKit.TEXT)
+			UiKit.label(self, Rect2(240, y, 70, 27), UiKit.mmss(wait), 14, c if wait > 60.0 else UiKit.DIM, UiKit.RIGHT, false, true)
 			y += 30.0
 
 	func _subtitles() -> void:

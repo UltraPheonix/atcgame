@@ -92,12 +92,21 @@ func step(dt: float) -> void:
 	_supervise()
 
 func think(pos: StringName) -> Dictionary:
+	var act := {}
 	match pos:
-		&"DEL": return _delivery()
-		&"GND": return _ground()
-		&"TWR": return _tower()
+		&"DEL": act = _delivery()
+		&"GND": act = _ground()
+		&"TWR": act = _tower()
 		&"APP": return approach.think()
-	return {}
+	return act if not act.is_empty() else _stand_by(pos)
+
+## Nothing to do, and somebody has asked for something that cannot be given yet: at least he should know that he has been heard.
+func _stand_by(pos: StringName) -> Dictionary:
+	var a: Aircraft = null
+	for o: Aircraft in sim.aircraft:
+		if o.controller != pos or not o.request in [&"CLEARANCE", &"PUSH", &"TAXI", &"TAXI_IN", &"TAKEOFF", &"CROSS"] or o.emergency == "radio" or wait_of(o) < 28.0 or not available(o) or refused(o, "STANDBY", 60.0): continue
+		if Radio.stood_by(o) > 240.0 and (a == null or o.request_time < a.request_time): a = o
+	return {} if a == null else _act(a, [{"t": "STANDBY"}], "It cannot go yet. Tell it that you have heard it", 12.0)
 
 ## The next sensible thing to say at a position, in plain words.
 func suggest(pos: StringName) -> Dictionary:
