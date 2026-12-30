@@ -242,7 +242,7 @@ def slope(t, s): return T(t, YL + s * math.sin(math.radians(SL)), -(DS + s * mat
 def consoles():
     """The desks between the stations: weather and strips on the north-west side, runway lights, alarms and a free seat on the north-east side."""
     de = DS + SLEN * math.cos(math.radians(SL)); ye = YL + SLEN * math.sin(math.radians(SL)); mid = SLEN / 2
-    cabin.low_cabinets(sc); TESS[0] = 0.13
+    cabin.low_cabinets(sc); cabin.radio_feet(sc); TESS[0] = 0.13
     top = [(DF, YL - .022), (DF, YL - .006), (DF + .006, YL), (DS - .004, YL), (DS + .004, YL + .003), (de - .004, ye - .002), (de + .004, ye), (7.07, ye), (7.075, ye - .005), (7.075, ye - .05)]
     for h, r in ((315, cabin.SPAN[315]), (45, cabin.SPAN[45])):
         sc.ring(top, [h], "laminate", *r); lo, hi = r
@@ -283,7 +283,7 @@ def furniture():
         props.shade_lamp(sc, T(-2.22, .735, -6.95), .36, .12, 2.4, False); props.printer(sc, T(-1.36, .735, -6.96)); props.books(sc, T(-.82, .735, -6.98), 6)
     with sc.at(face(90)):
         props.binocase(sc, T(.72, .735, -6.93) @ RY(14)); props.radio(sc, T(1.14, .735, -6.98)); props.photo_stand(sc, T(.94, .735, -7.02) @ RY(-12), "photo", .17); props.snake_plant(sc, T(2.28, .735, -6.96), .7, 5)
-    spot("binoculars", face(0) @ T(2.34, .736, -6.88) @ RY(70))
+    spot("binoculars", face(0) @ T(2.68, .736, -6.86) @ RY(70))
     # kitchenette on the south-east side
     with sc.at(face(135)):
         t0, t1 = -2.40, 2.55
@@ -377,11 +377,11 @@ def radar():
 def radar_console():
     """Approach has a curved desk of its own (tools/make_station_desk.py). Beside it stands a narrow cabinet with the weather."""
     TESS[0] = .14; 
-    with sc.at(T(1.62, 0, -5.98) @ RY(-32)):
+    with sc.at(T(1.90, 0, -5.25) @ RY(-72)):
         w, d = .56, .46; sc.boxa((-w / 2 + .01, .06, -d / 2), (w / 2 - .01, .70, d / 2 - .02), "metal_dark", .003); sc.boxa((-w / 2 + .03, 0, -d / 2 + .02), (w / 2 - .03, .06, d / 2 - .06), "rubber", 0, tess=0); sc.boxa((-w / 2, .70, -d / 2), (w / 2, .73, d / 2), "oak", .005)
         for y0, y1 in ((.075, .38), (.385, .69)): interior.slat(sc, (w - .03, y1 - y0, .018), "oak", T(0, (y0 + y1) / 2, d / 2 - .010), .003, tess=.15); sc.rod((-.07, y1 - .04, d / 2 + .022), (.07, y1 - .04, d / 2 + .022), .005, "brass", 10, tess=0)
         sc.prism([(-d / 2, .73), (-d / 2, 1.13), (-d / 2 + .06, 1.13), (.06, .73)], w - .02, "metal_dark", RY(90) @ S(-1, 1, -1) @ S(1, 1, 1), .006); a = math.degrees(math.atan2(.06 + d / 2 - .06, .40)); m = T(0, .93, (.06 - d / 2 + .06) / 2) @ RX(-a)
-        panel("weather_app", m @ T(0, 0, .009), .012, .02); props.mug(sc, T(.20, .73, .15), "plastic_white", 120); collide((-w / 2, -.2, -d / 2), (w / 2, .73, d / 2)); collide((-w / 2, .73, -d / 2), (w / 2, 1.13, -.08))
+        panel("weather_app", m @ T(0, 0, .009), .012, .02); sc.prism([(.050, .73), (.050, .80), (.180, .745), (.180, .73)][::-1], .41, "metal_dark", RY(90) @ S(-1, 1, -1), .003); collide((-w / 2, -.2, -d / 2), (w / 2, .73, d / 2)); collide((-w / 2, .73, -d / 2), (w / 2, 1.13, -.08))
     OUT["SEATS"]["APP"] = {"stand": g3(sc.M() @ T(0, 1.68, -4.45) @ RX(-13)), "sit": g3(sc.M() @ T(0, 1.32, -4.76) @ RX(-10))}
     OUT["CHAIRS"].append(["APP", g3(sc.M() @ T(.85, 0, -4.05) @ RY(-35)), g3(sc.M() @ T(0, 0, -4.70))])
 

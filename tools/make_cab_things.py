@@ -45,8 +45,8 @@ def things(sc, ns, cab):
     def on(h, key, t, y, z, ry=0, s=1.0, tilt=None): put(sc, key, face(h) @ T(t, y, z) @ RY(ry) @ (tilt or T()), s)
     slope = lambda t, s: T(t, YL + s * math.sin(math.radians(26)), -(6.40 + s * math.cos(math.radians(26)))) @ RX(26)      # lying on the slope of a desk, feet towards the chair
     # ---- on the oak ring under the windows
-    on(0, "binocular", -.44, H, -6.90, 35); on(0, "signal", -.20, H, -6.92, -12); on(0, "notebook_shut", -.03, H, -6.90, 80); on(0, "calathea2", 2.62, H, -6.94, 20, .85); on(0, "pencils", -.62, H, -6.98)
-    on(315, "calathea", -2.42, H, -6.92, 10, .80); on(315, "thermos", -1.93, H, -6.95, 40, .9); on(315, "succulent", .34, H, -6.93); on(315, "books", 2.32, H, -6.96); on(315, "fern", 2.62, H, -6.95, 70, .42)
+    on(0, "binocular", -.16, H, -6.90, 35); on(0, "calathea2", .08, H, -6.96, 20, .72); on(0, "signal", -.68, H, -6.94, -12)
+    on(315, "calathea", -2.42, H, -6.92, 10, .80); on(315, "thermos", -1.93, H, -6.95, 40, .9); on(315, "succulent", -2.12, H, -6.93); on(315, "books", 2.32, H, -6.96); on(315, "fern", 2.62, H, -6.95, 70, .42)
     on(45, "books2", -2.50, H, -6.96); on(45, "compass", -2.28, H, -6.90, 25, 1.2); on(45, "succulent", 2.60, H, -6.94, 60)
     on(90, "plant2", -2.36, H, -6.90, 0, .62); on(90, "magnifier", 1.36, H + .012, -6.90, 40, .8, RX(-90) @ T(0, -.12, 0)); on(90, "radio_set", 1.82, H, -6.94, -8, .86); on(90, "notebook", .98, H, -6.86, 12, .8)
     on(270, "firstaid", -1.86, H, -6.94, 0, .62); on(270, "pad_a4", -1.04, H, -6.90, 8); on(270, "pen_blue", -1.02, H + .014, -6.86, 50); on(270, "succulent", 2.60, H, -6.94, 120)
