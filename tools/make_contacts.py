@@ -52,6 +52,8 @@ def run():
                 if not y0 - 0.03 < lo[1] < y0 + 2.1: continue
                 foot = p[p[:, 1] < lo[1] + max(0.004, min(0.03, (hi[1] - lo[1]) * 0.25))][:, [0, 2]]; c = foot.mean(0); k = np.flatnonzero((np.abs(ty - lo[1]) < 0.007))
                 if len(foot) < 3 or not len(k): continue
+                w = np.sort(np.ptp(foot, axis=0)); high = hi[1] - lo[1]
+                if high > 0.3 and w[0] < 0.05 and w[1] > 0.3 or high > 0.5 and w[1] < 0.14 and name.endswith(("oak", "oak_mid", "oak_slat", "walnut")): continue      # doors and slats belong to the furniture, their shade is baked
                 a, b, d = (top[k][:, i][:, [0, 2]] for i in range(3)); cr = lambda u, w_: u[:, 0] * w_[:, 1] - u[:, 1] * w_[:, 0]; s1, s2, s3 = cr(b - a, c - a), cr(d - b, c - b), cr(a - d, c - d)
                 hit = ((s1 >= 0) & (s2 >= 0) & (s3 >= 0)) | ((s1 <= 0) & (s2 <= 0) & (s3 <= 0)); area = np.abs(cr(b - a, d - a)) / 2
                 hit &= area > max(0.006, 0.8 * np.prod(np.ptp(foot, axis=0)))            # it stands on something wider than itself
