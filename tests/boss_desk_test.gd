@@ -21,25 +21,24 @@ func _alone() -> void:
 	var st := Node3D.new(); tree.root.add_child(st); var d := BossDeskTop.new(); st.add_child(d); d.transform = Transform3D.IDENTITY
 	for i in 4: await tree.process_frame
 	ok(d.screens.size() == 12, "%d screens of 12" % d.screens.size()); ok(d.phones.size() == 3, "phones"); ok(d.lids.size() == 3, "covers")
-	for k in ["scene", "dim", "evacuate", "mic_all", "mic_technicians", "report", "volume", "close_n", "close_s", "lamp_n", "lamp_s", "crash_alarm", "quiet", "call_lamp", "fuel_stop", "lights", "gen1", "gen2", "gen_auto", "lamp", "book", "mug"]: ok(d.controls.has(k), "nothing called " + k)
+	for k in ["scene", "dim", "evacuate", "volume", "stick", "zoom", "close_n", "close_s", "lamp_n", "lamp_s", "crash_alarm", "fuel_stop", "lights", "gen1", "gen2", "gen_auto", "lamp", "book", "mug"]: ok(d.controls.has(k), "nothing called " + k)
 	for id: String in d.screens: var z: Array = BossDeskPlaces.SIZES[id]; ok(d.screens[id].size_m.is_equal_approx(Vector2(z[0], z[1])), "%s: the glass is %s, its place is %s" % [id, d.screens[id].size_m, z])
 	# every control stands inside the frame of its group and none touches another; nothing reaches a screen
 	var used := {}; var count := 0
 	for q: Array in everything(d):
 		count += 1 if q[1] is Hw else 0; if q[0] == "bright": continue
-		var g: String = q[0]; var n: Node3D = q[1]; var r := room_of(d, g, n); var f := Rect2(-BossDeskPlaces.GROUPS[g][1] * 0.5, -BossDeskPlaces.GROUPS[g][2] * 0.5, BossDeskPlaces.GROUPS[g][1], BossDeskPlaces.GROUPS[g][2]).grow(-BossConsole.FRAME - 0.0010)
+		var g: String = q[0]; var n: Node3D = q[1]; var r := room_of(d, g, n); var f := Rect2(-BossDeskPlaces.GROUPS[g][1] * 0.5, -BossDeskPlaces.GROUPS[g][2] * 0.5, BossDeskPlaces.GROUPS[g][1], BossDeskPlaces.GROUPS[g][2]).grow(-0.0020)
 		ok(f.encloses(r), "%s: %s leaves the frame: %s in %s" % [g, n.name, r, f])
 		for o in used.get(g, []): ok(not (o[1] as Rect2).grow(0.0012).intersects(r.grow(0.0012)), "%s: %s touches %s" % [g, n.name, o[0]])
 		used.get_or_add(g, []).append([n.name, r])
-	print("  %d controls on the console, and %d telephones" % [count, d.phones.size()]); ok(count >= 60 and count <= 78, "%d controls" % count)
-	for id: String in d.screens: ok(d.screens[id].strip is BossConsole.Group or d.screens[id].strip is BossConsole.Link, "%s still has a metal strip" % id)
+	print("  %d controls on the console, and %d telephones" % [count, d.phones.size()]); ok(count >= 12 and count <= 22, "%d controls" % count)
+	for id: String in d.screens: ok(d.screens[id].strip is BossConsole.Keys, "%s still has a metal strip" % id)
 	if DisplayServer.get_name() != "headless" and a.has("out"): await _pictures(st, d)
 	st.queue_free(); await tree.process_frame
 
-## [group, control] of the whole console
+## [plate, control] of the whole console
 func everything(d: BossDeskTop) -> Array:
 	var out := []
-	for g: String in d.console.groups: for k in d.console.groups[g].items: out.append([g, d.console.groups[g].items[k]])
 	for k: String in d.controls:
 		var n: Node3D = d.controls[k]; if not n is Hw and not n is HwLamp: continue
 		var best := ""; for g: String in BossDeskPlaces.GROUPS: var l: Vector3 = d.console.place(g).affine_inverse() * n.position; if absf(l.z) < 0.01 and absf(l.x) < BossDeskPlaces.GROUPS[g][1] * 0.5 and absf(l.y) < BossDeskPlaces.GROUPS[g][2] * 0.5: best = g
@@ -113,7 +112,7 @@ func _in_the_tower() -> void:
 	# everything on the desk from the chair: aim at it, and the game's own aiming must find it
 	p.set_process(false); p.set_physics_process(false); p.global_position = t.to_global(Vector3(0, 300, 0)); eye = t.seat_transform(&"BOSS", true).origin; var sit: Node = c.get_node("Sit"); c.collision_layer = 0; sit.collision_layer = 0; await frames(3)
 	var all := []; for n in d.find_children("*", "StaticBody3D", true, false): if n is Interactable and n.enabled: all.append(n)
-	print("  %d things to use on the desk" % all.size()); ok(all.size() >= 70, "only %d things to use" % all.size())
+	print("  %d things to use on the desk" % all.size()); ok(all.size() >= 24, "only %d things to use" % all.size())
 	for n: Interactable in all:
 		var at := middle(n); var got := looks_at(eye, at); ok(eye.distance_to(at) < 2.4, "%s is %.2f m away" % [n.name, eye.distance_to(at)])
 		if got != n: var hit := t.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye, eye + (at - eye) * 1.2, 1 | 4 | 8)); ok(false, "%s cannot be reached from the chair: %s" % [n.name, "nothing there" if hit.is_empty() else "%s/%s" % [hit.collider.get_parent().name, hit.collider.name]])
@@ -137,7 +136,7 @@ func key(code: int) -> void: var e := InputEventKey.new(); e.physical_keycode = 
 
 func _looks_down(d: BossDeskTop, eye: Vector3) -> void:
 	# from the chair: how much of the picture the console takes, and how large its letters are at 1080 lines
-	var seat: Transform3D = t.seat_transform(&"BOSS", true); var fov := float(Settings.get_v("gfx/fov")); var far := d.to_global(d.console.at("people", -0.18, 0.07).origin).distance_to(eye); var near := d.to_global(d.console.at("incidents", 0, 0).origin).distance_to(eye)
+	var seat: Transform3D = t.seat_transform(&"BOSS", true); var fov := float(Settings.get_v("gfx/fov")); var far := d.to_global(d.console.at("fuel", 0.0, 0.05).origin).distance_to(eye); var near := d.to_global(d.console.at("runways", 0, 0).origin).distance_to(eye)
 	print("  names of the groups from the chair: %.1f to %.1f pixels of 1080 at %d degrees" % [BossConsole.TITLE / far * 540.0 / tan(deg_to_rad(fov * 0.5)), BossConsole.TITLE / near * 540.0 / tan(deg_to_rad(fov * 0.5)), int(fov)])
 	p.seated = t.chairs[&"BOSS"]; p.yaw = 0.0; key(KEY_C); ok(p.bow, "C does not look down"); if not p.bow: p.seated = null; return
 	var seen := {}; var all := everything(d); var low := 9.0; var top := 9.0
@@ -145,7 +144,7 @@ func _looks_down(d: BossDeskTop, eye: Vector3) -> void:
 		p.bow_at = at; p._bow_now = at; p._cam_t = 1.0; p._camera(0.0); await tree.physics_frame
 		if at == 0.0:
 			var g := on_screen(d.screens.boss_incidents.to_global(Vector3(0, -d.screens.boss_incidents.size_m.y * 0.5, 0))); var f := on_screen(d.to_global(d.console.at("runways", 0, -0.068).origin)); low = g.y; top = f.y; print("  looking down: the glass ends at %d %%, the console reaches down to %d %% of the picture" % [roundi(g.y * 100.0), roundi(f.y * 100.0)])
-			print("  names of the groups: %.1f pixels of 1080" % (BossConsole.TITLE / d.to_global(d.console.at("incidents", 0, 0.078).origin).distance_to(p.camera.global_position) * 540.0 / tan(deg_to_rad(p.camera.fov * 0.5))))
+			print("  names of the groups: %.1f pixels of 1080" % (BossConsole.TITLE / d.to_global(d.console.at("runways", 0, 0.07).origin).distance_to(p.camera.global_position) * 540.0 / tan(deg_to_rad(p.camera.fov * 0.5))))
 		for q: Array in all:
 			var n: Node3D = q[1]; var c := middle(n); var s := on_screen(c); if s == Vector2.INF or not Rect2(0.02, 0.02, 0.96, 0.96).has_point(s): continue
 			var from: Vector3 = p.camera.global_position; var hit := t.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (c - from) * 1.2, 1 | 4 | 8)); if not hit.is_empty() and (hit.collider == n or n.is_ancestor_of(hit.collider)): seen[n] = true
@@ -155,29 +154,25 @@ func _looks_down(d: BossDeskTop, eye: Vector3) -> void:
 			if not seen.has(n): seen[str(n.get_instance_id())] = "%.1f %s %s" % [at, s, "nothing" if hit.is_empty() else str(hit.collider.name)]
 	for q: Array in all: for dx: float in [-0.006, 0.006]: var k := "%d %s" % [q[1].get_instance_id(), dx]; ok(not seen.has(k) or seen.has(k + " ok"), "%s/%s: a click %+d mm beside its middle goes to %s" % [q[0], q[1].name, roundi(dx * 1000.0), seen.get(k, "")])
 	for q: Array in all: if not d.lids.has(d.controls.find_key(q[1])): ok(seen.has(q[1]), "%s/%s is not to be had while looking down: %s" % [q[0], q[1].name, seen.get(str(q[1].get_instance_id()), "out of sight")])
-	ok(low < 0.36, "the screens reach down to %.2f of the picture" % low); ok(top - low > 0.36, "the console is only %.2f of the picture" % (top - low))
+	ok(low < 0.43, "the screens reach down to %.2f of the picture" % low); ok(top - low > 0.36, "the console is only %.2f of the picture" % (top - low))
 	p.bow_at = 0.0; p._bow_now = 0.0; p._camera(0.0); await tree.physics_frame
-	var h: Hw = d.console.control("incidents", "pick"); p._thing = h; var was: float = h.value; key(KEY_E); ok(h.value > was, "E does not turn the big knob"); key(KEY_Q); key(KEY_Q); ok(h.value < was, "Q does not turn it back")
+	var h: Hw = d.controls.volume; h._change(0.5); p._thing = h; var was: float = h.value; key(KEY_E); ok(h.value > was, "E does not turn a knob"); key(KEY_Q); key(KEY_Q); ok(h.value < was, "Q does not turn it back")
 	key(KEY_S); ok(not p.bow, "S does not look up again"); key(KEY_C); p.step_back(); ok(not p.bow and p.seated != null, "Escape does not look up"); p.seated = null
 
-## Leaning into a screen: E, Q and the wheel turn the knob of its group, 1 to 6 press its keys
+## Leaning into a screen: E, Q, the wheel and the number keys work the glass, and never throw one out of it by accident
 func _leans_in(d: BossDeskTop) -> void:
-	for g: String in d.console.groups:
-		var q: BossConsole.Group = d.console.groups[g]; p.focused_panel_id = q.panel.id; p._cam_t = 1.0; p._thing = null
-		if q.hint != "":
-			var h: Hw = q.control(q.hint); var v: Variant = h.value; key(KEY_E); if Hw.same(v, h.value): key(KEY_Q)
-			ok(not Hw.same(v, h.value), "%s: E and Q do not turn %s" % [g, q.hint]); ok(p.focused_panel_id == q.panel.id, "%s: E left the screen" % g); ok(p._prompt() != "", "%s: nothing says what E and Q do" % g)
-			v = h.value; var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_WHEEL_DOWN; e.pressed = true; e.position = p.get_viewport().get_visible_rect().size * 0.5; p._camera(0.0); p._focus_button(e); if Hw.same(v, h.value): e.button_index = MOUSE_BUTTON_WHEEL_UP; p._focus_button(e)
-			ok(not Hw.same(v, h.value) or p.takes_wheel(q.panel), "%s: the wheel does not turn %s" % [g, q.hint])
-		for i in q.keys.size(): var k: Hw = q.control(q.keys[i]); HwHub.heard.clear(); key(KEY_1 + i); ok(not HwHub.heard.is_empty(), "%s: key %d does not press %s" % [g, i + 1, q.keys[i]]); if k.pressed: k.release()
-		var x: Transform3D = q.panel.focus_transform(46.0, 16.0 / 9.0, 0.93); print("  leaning into %s: one pixel of the glass is %.2f pixels of 1080" % [g, q.panel.size_m.y / q.panel.res.y / x.origin.distance_to(q.panel.global_position) * 540.0 / tan(deg_to_rad(23.0))])
+	for id: String in d.screens:
+		var x: PanelScreen = d.screens[id]; p.focused_panel_id = id; p._cam_t = 1.0; p._thing = null; ok(p._prompt() != "", "%s: nothing says how one gets out" % id)
+		var c: Object = x.strip._glass(); ok(c != null, "%s: its keys reach no glass" % id)
+		if c != null and c.has_method("turn") and c.turn(0): key(KEY_E); ok(p.focused_panel_id == id, "%s: E left the screen" % id)
+		var f: Transform3D = x.focus_transform(46.0, 16.0 / 9.0, 0.93); print("  leaning into %s: one pixel of the glass is %.2f pixels of 1080" % [id, x.size_m.y / x.res.y / f.origin.distance_to(x.global_position) * 540.0 / tan(deg_to_rad(23.0))])
 	p.focused_panel_id = ""
 
 # ================================================================== every control does something, or says why not
 var told := []
 func world(d: BossDeskTop) -> String:
 	var h := d.hand; var u: Building = Game.building; var m: Dictionary = h.camera.duplicate()
-	var o := [h.row().get("controls", []), h.question().get("id", -1), h.incident().get("id", 0), h.person, h.plane, h.stand, h.system, h.bar, h.shift_min, h.people_page, h.gates_page, h.systems_page, h.hours, h.sky, h.airport, m, d.channel, d.quiet, d.dim, d.volume, d.crash(), d.evacuated(), Sim.closed_runways.keys(), Game.lighting, Game.field.fuel_stop, u.gen_mode, u.gen2_mode, BossDeskTop.interior().scene if BossDeskTop.interior() != null else ""]
+	var o := [h.row().get("controls", []), h.question().get("id", -1), h.incident().get("id", 0), h.person, h.plane, h.stand, h.system, h.bar, h.shift_min, h.people_page, h.gates_page, h.systems_page, h.hours, h.sky, h.airport, m, d.dim, d.volume, d.crash(), d.evacuated(), Sim.closed_runways.keys(), Game.lighting, Game.field.fuel_stop, u.gen_mode, u.gen2_mode, BossDeskTop.interior().scene if BossDeskTop.interior() != null else ""]
 	return var_to_str(o)
 func work(d: BossDeskTop, q: Array) -> void:
 	var n: Hw = q[1]; var k: Variant = d.controls.find_key(n); if d.lids.has(k): d.lift_lid(k, true)
@@ -197,7 +192,7 @@ func _all_work(d: BossDeskTop, when: String) -> void:
 	var talk := func(_w: String, x: String, _h: String) -> void: told.append(x)
 	Bus.toast.connect(hear); d.spoken.connect(talk); var n := 0
 	for q: Array in everything(d): if q[1] is Hw: await work(d, q); n += 1
-	Bus.toast.disconnect(hear); d.spoken.disconnect(talk); print("  %d controls worked %s" % [n, when]); d.channel = ""; d.quiet = false; d._sure.clear(); Sim.closed_runways.clear(); if Game.field.fuel_stop: Game.field.set_fuel_stop(false)
+	Bus.toast.disconnect(hear); d.spoken.disconnect(talk); print("  %d controls worked %s" % [n, when]); d._sure.clear(); Sim.closed_runways.clear(); if Game.field.fuel_stop: Game.field.set_fuel_stop(false)
 
 func _without_boss(d: BossDeskTop) -> void:
 	ok(BossMode.brain == null, "a brain without boss mode"); await _all_work(d, "without boss mode"); var c := d.controls; var u: Building = Game.building
@@ -213,8 +208,6 @@ func _without_boss(d: BossDeskTop) -> void:
 	c.evacuate.use_at(); ok(not d.evacuated(), "everybody out without asking"); c.evacuate._grace = 0.0; c.evacuate.poll(false); c.evacuate.use_at(); ok(d.evacuated(), "nobody goes out"); c.evacuate.use_at(); ok(not d.evacuated(), "they stay out")
 	for k: String in d.lids: d.lift_lid(k, false); ok(not c[k].enabled, "%s stays unlocked" % k)
 	await press(c.gen1); ok(u.gen_mode == "RUN" and u.gen != Building.Gen.OFF, "generator 1: %s" % u.gen_mode); await press(c.gen2); ok(u.gen2_mode == "RUN" and u.gen2 != Building.Gen.OFF, "generator 2: %s" % u.gen2_mode); await press(c.gen_auto); ok(d.gens_auto(), "auto")
-	await press(c.mic_fire); ok(d.channel == "fire" and c.mic_fire.lamp.call() == "green", "microphone"); await press(c.mic_fire); ok(d.channel == "", "the microphone stays on")
-	await press(c.quiet); ok(d.quiet, "quiet"); await press(c.quiet); ok(not d.quiet, "quiet stays")
 	var ph: BossTelephone = d.phones.phone_1; ph.toggle(); ok(ph.up, "the handset stays down"); d.phones.red_line.toggle(); ok(d.phones.red_line.up and not ph.up, "two handsets at one ear"); d.phones.red_line.toggle()
 	# its own breaker: the screens go dark, the telephones stay
 	u.set_breaker("desk_boss", false); u.step(0.1); ok(not d.alive() and u.screen("boss_incidents").state == "dark", "the breaker of the desk"); u.set_breaker("desk_boss", true); u.step(0.1); ok(d.alive(), "the desk stays dark")
@@ -223,7 +216,7 @@ func _without_boss(d: BossDeskTop) -> void:
 func _with_boss(d: BossDeskTop) -> void:
 	Game.start_shift(BossMode.config({"seed": 5, "hour": 18.0})); await frames(6); Sim.running = false; var b := BossMode.brain; ok(b != null, "boss mode gives no brain"); if b == null: return
 	for i in 4: await tree.process_frame
-	var c := d.controls; await _console_with_boss(d, b)
+	var c := d.controls; b.lesson.skip()
 	c.close_n._change(true); ok(Sim.closed_runways.has("09L/27R"), "boss: 27R stays open"); c.close_n._change(false); ok(not Sim.closed_runways.has("09L/27R"), "boss: 27R stays closed: %s" % Sim.closed_runways)
 	d.lift_lid("crash_alarm", true); c.crash_alarm.use_at(); ok(b.desk.alarm_level == 2, "boss: crash alarm"); c.crash_alarm.use_at(); ok(b.desk.alarm_level == 0, "boss: stand down"); d.lift_lid("crash_alarm", false)
 	d.lift_lid("evacuate", true); c.evacuate.use_at(); ok(not b.desk.evacuated, "boss: out without asking"); c.evacuate._grace = 0.0; c.evacuate.poll(false); c.evacuate.use_at(); ok(b.desk.evacuated, "boss: nobody goes"); c.evacuate.use_at(); ok(not b.desk.evacuated, "boss: they stay out"); d.lift_lid("evacuate", false)
@@ -231,35 +224,7 @@ func _with_boss(d: BossDeskTop) -> void:
 	b.phones._wait.clear()
 	for q: Array in [["center", "red_line"], ["airline", "phone_1"], ["terminal", "phone_2"]]:
 		var ph: BossTelephone = d.phones[q[1]]; ok(ph.call_().is_empty(), "%s: a ghost calls" % q[1]); b.phones._wait.append({"id": 900 + ph.get_index(), "who": q[0], "about": "wants to know something", "text": "Can you hear me?", "t": b.time, "opts": []}); await tree.process_frame
-		ok(not ph.call_().is_empty(), "%s does not ring" % q[1]); ok(d.controls.call_lamp._read.call() != "off", "the call lamp stays dark"); ph._state(0.2); if ph.line != "red": ok(ph.who.text != "" and ph.who.text != "OUTSIDE" and ph.who.text != "INSIDE", "%s shows no name" % q[1])
+		ok(not ph.call_().is_empty(), "%s does not ring" % q[1]); ph._state(0.2); if ph.line != "red": ok(ph.who.text != "" and ph.who.text != "OUTSIDE" and ph.who.text != "INSIDE", "%s shows no name" % q[1])
 		var r := ph.lift(); ok(r.get("ok", false) or not ph.talk.is_empty(), "%s: %s" % [q[1], r]); ok(b.phones.waiting().is_empty(), "%s still waits" % q[1]); ph.put_down(); ok(not ph.up, "%s stays up" % q[1])
 	await _all_work(d, "with boss mode")
-	for id in b.desk.channels().map(func(x: Dictionary) -> String: return x.id): ok(d.controls.has("mic_" + id), "no key for the channel " + id)
 	BossMode.stop()
-
-## A real case through the knobs and keys of the console: pick it, see the lamp, press the key, somebody goes.
-func _console_with_boss(d: BossDeskTop, b: BossBrain) -> void:
-	var g := d.console; var kinds := BossKinds.K.keys().filter(func(k: String) -> bool: return b.incidents.can(k)); var made := []
-	for k: String in kinds: if made.size() < 3: var i: Dictionary = b.incidents.start(k); if not i.is_empty() and not b.incidents.orders(i.id).filter(func(o: Dictionary) -> bool: return o.ok).is_empty(): made.append(i)
-	ok(made.size() == 3, "only %d cases to try" % made.size()); if made.is_empty(): return
-	var pick: Hw = g.control("incidents", "pick"); var first: int = d.hand.incident().id; pick.turn(1); ok(d.hand.incident().id != first, "the big knob picks no other incident"); pick.turn(-1); ok(d.hand.incident().id == first, "and not back again")
-	var i: Dictionary = d.hand.incident(); var l := d.hand.orders(); i.level = "worse"; i.waits = "you"; ok(not l.is_empty() and l[0].ok, "nothing to order"); if l.is_empty(): return
-	for h: Hw in g.of("incidents").items.values(): h.poll()
-	g._t = 0.0; g._process(0.01); ok(g.urgent != null, "no lamp asks for the eye"); print("  the lamp that pulses: %s, %s" % [g.urgent.name if g.urgent != null else "none", d.hand.order_words(0)])
-	var orders := d.hand.orders(); var key1: Hw = g.control("incidents", "order1"); var before := var_to_str([i.owner, i.tasks.size(), i.story.size(), i.state]); key1.use_at(); key1.release(); var how := d.hand.said
-	if before == var_to_str([i.owner, i.tasks.size(), i.story.size(), i.state]): key1.use_at(); key1.release()          # "Do you mean it?"
-	ok(before != var_to_str([i.owner, i.tasks.size(), i.story.size(), i.state]), "key 1 (%s) changes nothing: %s" % [orders[0].label, how])
-	# somebody asks something: the knob finds the question, the keys are its answers
-	b.decisions.clear(); b.ask({"kind": "test", "team": "liaison", "who": "liaison", "via": "desk", "title": "Shall I?", "text": "Shall I?", "options": [{"id": "yes", "label": "Yes", "ok": true}, {"id": "no", "label": "No", "ok": true}], "by_itself": ""})
-	for x in 12: if d.hand.question().is_empty(): pick.turn(1)
-	ok(d.hand.question().get("title", "") == "Shall I?", "the knob does not find the question"); ok(d.hand.orders().size() == 2, "%d answers" % d.hand.orders().size()); g.control("incidents", "order2").use_at(); g.control("incidents", "order2").release(); ok(b.decisions.is_empty(), "key 2 does not answer"); ok(d.hand.question().is_empty() and not d.hand.incident().is_empty(), "the question stays in the hand")
-	# an order stays on its key even when it cannot be given any more
-	var ids := d.hand.orders().map(func(o: Dictionary) -> String: return o.id); d.hand._kept.clear(); await tree.process_frame; ok(ids == d.hand.orders().map(func(o: Dictionary) -> String: return o.id), "the orders wander from key to key")
-	# one lamp pulses, never two
-	var n := 0; for q: Array in everything(d): if q[1] is Hw and q[1] == g.urgent: n += 1
-	ok(n <= 1, "%d lamps pulse" % n)
-	# a plane to another stand, a system on auto, a job pushed ten minutes
-	var visit := d.hand.visit(); if not visit.is_empty() and d.hand.stand != "": var st: String = visit.stand; for x in 2: if b.gates.visit(d.hand.plane).get("stand", "") == st: await press(g.control("gates", "confirm"))
-	for x in 3: g.control("systems", "pick").turn(1)
-	ok(d.hand.system != "", "no system in the hand"); g.control("next", "pick").turn(1)
-	if not d.hand.bar_now().is_empty(): var t0: float = d.hand.bar_now().t0; await press(g.control("next", "later")); ok(absf(d.hand.bar_now().t0 - t0 - 600.0) < 5.0, "Later does not push the bar"); await press(g.control("next", "confirm")); await press(g.control("next", "confirm")); ok(b.upkeep.slots.any(func(q: Dictionary) -> bool: return absf(q.t0 - t0 - 600.0) < 40.0), "Confirm plans nothing: %s" % d.hand.said)

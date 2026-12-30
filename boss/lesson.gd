@@ -1,20 +1,20 @@
 class_name BossLesson
 extends RefCounted
 ## The first ten minutes at the desk of the boss. Grace sits beside you, real things happen, and each of them needs one more part of the desk than the one before.
-## She says a thing once, the control she means pulses, and she goes on as soon as it is done, whatever way it was done. After a while she goes on anyway: nothing here can get stuck.
-##   text   what she has said last, shown on the bar over the desk      help   [group, control] of the console that pulses, [] = none
+## She says a thing once, a frame pulses round the place she means, and she goes on as soon as it is done, whatever way it was done. After a while she goes on anyway: nothing here can get stuck.
+##   text   what she has said last, shown on the bar over the desk      help   [screen, place on it] that has the frame (BossPanel.point_at), [] = none
 
 const STEPS := [
-	{"id": "hello", "say": "Good evening. This is your desk now. I sit beside you until you know it. Look at the glass first, then at the metal.", "wait": 9.0, "most": 9.0},
-	{"id": "first", "say": "There is the first one, in the middle, with its number. Under the glass are six large keys, and each is something you can order. The amber one is what I would do.", "help": ["incidents", "order1"], "again": "Whatever you press, somebody goes. Nobody goes when you press nothing.", "most": 75.0},
-	{"id": "look", "say": "See? A name and a time. Now it is his, not yours. On the left you see where all of them are and how tired they look.", "wait": 11.0, "most": 11.0},
-	{"id": "second", "say": "Two at once. That is normal here. Turn the big knob to the one that gets worse first.", "help": ["incidents", "pick"], "again": "The one with the shortest time stands on top. Turn the big knob, then press a number.", "most": 80.0},
-	{"id": "phone", "say": "That is for you. Lift the phone with the light, or touch the line on the Phone glass. You answer with the same six keys.", "help": ["incidents", "order1"], "again": "Let it ring and they think their part. Lift it, then press 1 or 2.", "most": 70.0},
-	{"id": "tired", "say": "Walter has been at Tower since noon and he is worn out. Pick him under People and press Break. Somebody fresh takes his chair.", "help": ["people", "break"], "again": "Tired people read numbers twice. Turn Pick to Walter, then Break.", "most": 80.0},
-	{"id": "gate", "say": "Two planes want the same gate. The orange one on the Gates glass. Pick the plane, pick a stand, confirm.", "help": ["gates", "confirm"], "again": "The knobs on the left: a plane, then a stand. The white key does it.", "most": 80.0},
-	{"id": "trust", "say": "You cannot do it all yourself. Pick Bea and press Trust: then she mends her machines without asking you first.", "help": ["people", "trust"], "again": "You can take it back at any time. Pick Bea, press Trust.", "most": 80.0},
-	{"id": "take", "say": "One more key: Take over. It puts you in the chair of whoever you have picked, and when you get up again you are back here. Not now. When you need it.", "wait": 13.0, "most": 13.0},
-	{"id": "end", "say": "That was all I can teach you. The others call in now, and it gets loud. You will be fine. I am on the phone.", "wait": 8.0, "most": 8.0},
+	{"id": "hello", "say": "Good evening. This is your desk now. I'll sit with you until you know your way around. The screens tell you what's going on. The switches in front of you are only for the big machines.", "wait": 10.0, "most": 10.0},
+	{"id": "first", "say": "There's your first one, on the screen in the middle. Read what we know, then pick somebody on the right side and send them.", "help": ["incidents", "send"], "again": "Nobody goes until you send them. Pick a name on the right.", "most": 75.0},
+	{"id": "look", "say": "See? Somebody's on the way. The People screen on the left shows where everybody is, and who's getting tired.", "wait": 11.0, "most": 11.0},
+	{"id": "second", "say": "And there's another one. Two at once is normal here. Click it on the left side of the screen and decide what to do about it.", "help": ["incidents", "list"], "again": "It's on the list under “Needs you”. Click it, then send somebody or try something else.", "most": 80.0},
+	{"id": "phone", "say": "That one's for you. Pick up the phone that's ringing, or press Answer on the Talk screen.", "help": ["phone", "Answer"], "again": "They'll hang up if you let it ring. Press Answer, then tell them what you want to do.", "most": 70.0},
+	{"id": "tired", "say": "Walter's been on Tower since noon, and he's worn out. Go to Talk, pick him, and tell him to take a break.", "help": ["phone", "Take a break"], "again": "Tired people make mistakes. Click Walter's name on the Talk screen, then the button with the break.", "most": 80.0},
+	{"id": "gate", "say": "Two planes want the same gate. It's the orange one on the Gates screen. Click it and send one of them somewhere else.", "help": ["gates", "move"], "again": "Click the plane, then the orange button at the bottom of the screen.", "most": 80.0},
+	{"id": "talk", "say": "You can talk to anybody, any time. Pick Ingrid on the Talk screen and ask her how it's going. She sees things that your screens don't show you.", "help": ["phone", "How's it going"], "again": "Click Ingrid's name on the Talk screen, then ask her something.", "most": 80.0},
+	{"id": "take", "say": "One last thing. Take over, on the People screen, puts you in somebody else's chair. Stand up, and you're back here. Not now. When you need it.", "wait": 12.0, "most": 12.0},
+	{"id": "end", "say": "That's all I can teach you. The others call in now, and it gets loud. You'll be fine. I'm around if you need me.", "wait": 8.0, "most": 8.0},
 ]
 
 var b: BossBrain
@@ -32,7 +32,7 @@ func _init(brain: BossBrain) -> void: b = brain; on = bool(b.cfg.get("boss_first
 func busy() -> bool: return on and at < STEPS.size()
 ## Grace keeps new trouble away while she explains: only what belongs to the lesson happens
 func calm() -> bool: return on and at < 6
-func skip() -> void: if on: _finish("Good. Then I leave you to it.")
+func skip() -> void: if on: _finish("All right. Then I'll leave you to it.")
 func _finish(t: String) -> void:
 	on = false; at = STEPS.size(); help = []; text = ""; b.all_hands(); if t != "": b.say("liaison", t, "phone")
 	if BossMode.brain == b: Settings.set_v("boss/taught", true)
@@ -66,7 +66,7 @@ func _begin(id: String) -> bool:
 			var w: String = b.staff.seat.get("TWR", ""); if not b.staff.p.has(w) or w != "walter" or b.staff.reserves("TWR").filter(func(c: Dictionary) -> bool: return c.desk == "").is_empty(): return false
 			b.staff.p[w].tired = maxf(b.staff.p[w].tired, 76.0); return true
 		"gate": var l := b.gates.clashes(70); _mark.clash = l.size(); _mark.moves = b.gates.moves; return not l.is_empty()
-		"trust": return not b.trust.given().any(func(r: Dictionary) -> bool: return r.who == "bea")
+		"talk": _mark.spoke = b.talk.spoken
 	return true
 func _start(kinds: Array) -> bool:
 	for k: String in kinds:
@@ -80,5 +80,5 @@ func _ok(id: String) -> bool:
 		"phone": return b.phones.log.any(func(c: Dictionary) -> bool: return c.t >= b.time - _t and c.how == "answered") and b.decisions.is_empty()
 		"tired": return b.staff.seat.get("TWR", "") != "walter" or b.staff.p.values().any(func(x: Dictionary) -> bool: return x.place == "beside:TWR")
 		"gate": return b.gates.moves > _mark.moves or b.gates.clashes(70).size() < _mark.clash
-		"trust": return not b.trust.given().is_empty()
+		"talk": return b.talk.spoken > _mark.spoke
 	return true

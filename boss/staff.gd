@@ -73,7 +73,7 @@ func error(d: String) -> float:
 	var who: String = seat.get(d, ""); if who == "boss": return 0.0
 	if who == "": return 0.5
 	var x: Dictionary = p[who]; var e := 0.012 * (1.4 - float(x.skills.get(d, 0.35))) * (1.0 + pow(x.tired / 60.0, 3.0)) * (0.4 + 2.2 * pow(load_of(d), 3.0)) * (6.0 if x.ill else 1.0) / pow(heart(who), 2.0)
-	return e * (0.5 if helper[d] != "" else 1.0) * (1.8 if joined[d] != "" else 1.0)
+	return e * b.talk.strain(d) * (0.45 if float(x.get("careful", 0.0)) > b.time else 1.0) * (0.5 if helper[d] != "" else 1.0) * (1.8 if joined[d] != "" else 1.0)
 func reserves(d: String) -> Array:
 	var o := []
 	for id in p:
@@ -107,12 +107,12 @@ func _sit(id: String, d: String) -> void:
 
 # ------------------------------------------------------------------ orders for the desks
 func assign(id: String, d: String, sure := false, rest_old := false) -> Dictionary:
-	if not p.has(id) or not seat.has(d): return b.no("I do not know who or where.")
+	if not p.has(id) or not seat.has(d): return b.no("Who, and where?")
 	var x: Dictionary = p[id]
-	if x.role != "controller" or not x.skills.has(d): return b.no("I have never worked that desk.")
-	if seat[d] == id: return b.no("I am sitting there already.")
+	if x.role != "controller" or not x.skills.has(d): return b.no("I've never worked that desk.")
+	if seat[d] == id: return b.no("I'm sitting there already.")
 	if x.state in ["away", "aside"]: return b.no("%s has gone home." % x.short)
-	if x.desk != "" and joined[x.desk] == "" and not sure: return b.ask_sure("Then nobody is at %s. Do you mean it?" % Airport.POSITION_NAMES[StringName(x.desk)])
+	if x.desk != "" and joined[x.desk] == "" and not sure: return b.ask_sure("Then nobody's at %s. Are you sure?" % Airport.POSITION_NAMES[StringName(x.desk)])
 	var old: String = seat[d]; var was: String = x.desk
 	if was != "": seat[was] = ""; x.desk = ""; b.w.desk_empty(was, true)
 	var s := go(id, "beside:" + d, func(): _beside(id, d, old, rest_old), "taking over %s" % d)
@@ -135,18 +135,18 @@ func rest(id: String, minutes := 8.0, sure := false) -> Dictionary:
 	var x: Dictionary = p.get(id, {}); if x.is_empty(): return b.no("Who?")
 	if x.desk != "" and not sure:
 		var r := reserves(x.desk).filter(func(c): return c.desk == "")
-		if r.is_empty(): return b.ask_sure("There is nobody for %s. Do you mean it?" % Airport.POSITION_NAMES[StringName(x.desk)])
+		if r.is_empty(): return b.ask_sure("There's nobody else for %s. Are you sure?" % Airport.POSITION_NAMES[StringName(x.desk)])
 		return relieve(x.desk, r[0].id)
-	if not x.task.is_empty() and not sure: return b.ask_sure("Then nobody finishes this. Do you mean it?")
+	if not x.task.is_empty() and not sure: return b.ask_sure("Then nobody finishes this. Are you sure?")
 	if not x.task.is_empty(): b.incidents.drop_task(x.task)
 	if x.desk != "": var d: String = x.desk; seat[d] = ""; x.desk = ""; b.w.desk_empty(d, true)
 	go(id, "break", func(): x.state = "break"; x.break_s = minutes * 60.0); x.mood = minf(100.0, x.mood + 4.0); return b.yes(b.voice.of(id, "rest", "Thank you."), id)
 func recall(id: String, _sure := false) -> Dictionary:
 	if not p.has(id) or p[id].state != "break": return b.no("%s is not on a break." % name_of(id))
-	p[id].state = "free"; p[id].break_s = 0.0; p[id].mood -= 3.0; return b.yes("I am coming.", id)
+	p[id].state = "free"; p[id].break_s = 0.0; p[id].mood -= 3.0; return b.yes("On my way back.", id)
 func help(d: String, id: String, sure := false) -> Dictionary:
-	if not p.has(id) or not p[id].skills.has(d): return b.no("%s cannot help there." % name_of(id))
-	if p[id].desk != "" and not sure: return b.ask_sure("Then nobody is at %s. Do you mean it?" % Airport.POSITION_NAMES[StringName(p[id].desk)])
+	if not p.has(id) or not p[id].skills.has(d): return b.no("%s can't help there." % name_of(id))
+	if p[id].desk != "" and not sure: return b.ask_sure("Then nobody's at %s. Are you sure?" % Airport.POSITION_NAMES[StringName(p[id].desk)])
 	if p[id].desk != "": var o: String = p[id].desk; seat[o] = ""; p[id].desk = ""; b.w.desk_empty(o, true)
 	var s := go(id, "beside:" + d, func(): helper[d] = id; p[id].since = b.time; p[id].state = "work"; p[id].doing = "helps %s" % name_of(seat[d]); b.incidents.desk_changed(d, id); b.touch("staff"), "goes to help %s" % name_of(seat[d]))
 	return b.yes("I sit down beside %s. %s." % [name_of(seat[d]), b.span(s).capitalize()], id)
@@ -168,14 +168,14 @@ func teach(id: String, d: String, _sure := false) -> Dictionary:
 	go(id, "beside:" + d, func(): p[id].state = "work"; p[id].doing = "learning %s" % d); return b.yes("I would like that.", id)
 func talk(id: String, _sure := false) -> Dictionary:
 	var x: Dictionary = p.get(id, {}); if x.is_empty(): return b.no("Who?")
-	if b.time - x.talked < 600.0: return b.yes("You are kind. We have talked already.", id)
+	if b.time - x.talked < 600.0: return b.yes("You said that already. But thanks.", id)
 	x.talked = b.time; x.mood = minf(100.0, x.mood + 10.0); x.bond = minf(100.0, x.bond + 5.0); x.tired = maxf(0.0, x.tired - 3.0); return b.yes(b.voice.of(id, "kind", "Thank you for asking."), id)
 func extra(role: String, _sure := false) -> Dictionary:
 	var like: String = {"technician": "olav", "controller": "jonas", "airfield": "ops1", "security": "guard", "ramp": "ramp", "electrician": "electric"}.get(role, ""); var id := "extra_" + role
 	if like == "" or p.has(id): return b.no("Nobody else answers the telephone.")
 	var x: Dictionary = p[like].duplicate(true); x.merge({"id": id, "name": {"technician": "Lena Hoff", "controller": "Emil Sand", "airfield": "Ivan Ruiz", "security": "Dina Marsh", "ramp": "Oskar Pohl", "electrician": "Joana Reis"}[role], "tired": 30.0, "skill": 0.62, "task": {}, "queue": [], "desk": "", "place": "out", "from": "out", "state": "away", "ill": false, "extra": true, "car": 0, "then": Callable()}, true); x.short = x.name.get_slice(" ", 0)
 	p[id] = x; b.day.spend(4.0, "%s came in from home" % x.short); go(id, x.home, Callable(), "driving in"); x.left_s = b.rng.randf_range(900.0, 1200.0); x.way_s = x.left_s
-	return b.yes("I am coming. A quarter of an hour, a little more.", id)
+	return b.yes("On my way. Give me fifteen minutes or so.", id)
 ## People who can do a need of this role, "extra" ones included
 func able(role: String) -> Dictionary:
 	var d: Dictionary = CAN.get(role, {}).duplicate()

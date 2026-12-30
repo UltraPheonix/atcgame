@@ -3,19 +3,26 @@ extends BossPanel
 ## Follow off, is a camera that hangs where it always hangs. The stick turns the large one.
 
 const FIXED := [["runway_n", "North runway"], ["runway_s", "South runway"], ["gates", "Gates"], ["terminal", "Terminal"], ["west_end", "West end"], ["east_end", "East end"]]
-const BIG := 651.0
+const BIG := 780.0
 
 func _ready() -> void: super(); rate = 0.12
 func _incident(n: int) -> Dictionary:
 	if b != null and hand.camera.follow: for i: Dictionary in b.incidents.open(): if i.n == n: return i
 	return {}
+func turn(way: int) -> bool: hand._picture(posmod(int(hand.camera.picture) - 1 + way, 6) + 1); return true
+func key(n: int) -> bool:
+	if n < 1 or n > 6: return false
+	hand._picture(n); queue_redraw(); return true
+func wheel(at: Vector2, way: int) -> bool:
+	if at.x > BIG: return false
+	hand._put(hand.camera, "zoom", clampf(hand.camera.zoom + way * 0.5, 1.0, 8.0), "camera"); return true
 func paint() -> void:
 	var on: int = hand.camera.picture; var h := size.y - TOP; _picture(on, Rect2(0, TOP, BIG, h), true); var k := 0; var small := []
 	for n in range(1, 7): if n != on and not _incident(n).is_empty(): small.append(n)
 	for n in range(1, 7): if n != on and not small.has(n): small.append(n)
 	small = small.slice(0, 3); small.sort()
 	for n: int in small: _picture(n, Rect2(BIG + 4, TOP + k * (h / 3.0) + (2 if k > 0 else 0), size.x - BIG - 4, h / 3.0 - (2 if k > 0 else 0)), false); k += 1
-	top("Cameras", ("follow the incidents" if b != null else "round the airport") if hand.camera.follow else "stay where they hang")
+	top("Cameras", ""); top_tabs([[true, "Follow the incidents"], [false, "Stay where they hang"]], hand.camera.follow, func(v: bool) -> void: hand._put(hand.camera, "follow", v, "camera"))
 func _picture(n: int, r: Rect2, big: bool) -> void:
 	var i := _incident(n); var c := TowerCameras.it; var t: String = FIXED[n - 1][1]; var tex: Texture2D = null; var blind := ""; var id: String = FIXED[n - 1][0]; var turned: bool = big and (absf(hand.camera.pan) > 0.5 or absf(hand.camera.tilt) > 0.5 or hand.camera.zoom > 1.05)
 	if not i.is_empty():

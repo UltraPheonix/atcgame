@@ -22,13 +22,14 @@ var _held := {}                  ## aircraft id -> since when Ground holds it af
 var _load := {}                  ## pos -> smoothed share of time the frequency is in use
 var _written := -1e9             ## time of the last clearance by Delivery
 var _cfg_due := -1.0
+var asked := {}                  ## what the boss has told them (boss/talk.gd): space (nm more), no_takeoff, no_push, no_clearance
 var _atis_due := -1.0
 
 func setup(s) -> void:
 	sim = s
 	rng.seed = hash("ai") + int((sim.cfg if "cfg" in sim else {}).get("seed", 1))
 	approach = ApproachBrain.new(); approach.setup(self)
-	closed.clear(); holds.clear(); _busy.clear(); _open.clear(); _refused.clear(); _dep_log.clear(); _cfg_due = -1.0; _atis_due = -1.0; _written = -1e9; _before = {}; _instead = {}; _shut_at = -1.0; _free_at = -1.0
+	asked = {}; closed.clear(); holds.clear(); _busy.clear(); _open.clear(); _refused.clear(); _dep_log.clear(); _cfg_due = -1.0; _atis_due = -1.0; _written = -1e9; _before = {}; _instead = {}; _shut_at = -1.0; _free_at = -1.0
 	for p in sent_count: sent_count[p] = 0
 	if not Bus.command_executed.is_connected(_on_executed):
 		Bus.command_executed.connect(_on_executed); Bus.command_rejected.connect(_on_rejected); Bus.phase_changed.connect(_on_phase)
@@ -74,7 +75,7 @@ func final_spacing() -> float: ## nm between arrivals that we aim for
 	var t: float = (sim.cfg if "cfg" in sim else {}).get("traffic", 0.5)
 	var nm := lerpf(4.9, 4.1, clampf(t, 0.0, 1.0))
 	if sim.wx.rvr_ft < 2600.0: nm += 1.0
-	return nm + Life.room() + Outage.spacing()
+	return nm + Life.room() + Outage.spacing() + float(asked.get("space", 0.0))
 
 func wait_of(ac: Aircraft) -> float:
 	return sim.time - ac.request_time if ac.request != &"" else 0.0
@@ -210,7 +211,7 @@ func _delivery() -> Dictionary:
 	for a in sim.aircraft:
 		if a.controller != &"DEL" or not available(a) or a.phase != P.PARKED or a.is_arrival: continue
 		if not a.has_clearance:
-			if a.request != &"CLEARANCE" or writing: continue
+			if a.request != &"CLEARANCE" or writing or asked.has("no_clearance"): continue
 			var c := FlightPlans.correct(a)
 			var why := "Clear it to %s as filed" % (a.dest_name if a.dest_name != "" else a.destination)
 			if not a.plan_errors.is_empty(): why = _error_text(a, c)
@@ -247,7 +248,7 @@ func _ground() -> Dictionary:
 		var w := wait_of(a)
 		match a.request:
 			&"PUSH":
-				if a.is_arrival or refused(a, "PUSHBACK", 12.0): continue
+				if a.is_arrival or refused(a, "PUSHBACK", 12.0) or asked.has("no_push"): continue
 				var r := _push(a, field)
 				if not r.is_empty(): list.append(_act(a, [{"t": "PUSHBACK", "face": r.face}], r.why, 30.0 + w * 0.12))
 			&"TAXI":
@@ -625,6 +626,7 @@ func _depart(a: Aircraft, rw: String, pic: Dictionary, list: Array) -> void:
 	if closed.has(pair) or refused(a, "TAKEOFF", 5.0) and refused(a, "LUAW", 5.0): return
 	var on_rwy: bool = a.phase == P.LINED_UP
 	if a.phase != P.HOLD_SHORT and not on_rwy: return
+	if asked.has("no_takeoff") and not on_rwy and a.emergency == "": return
 	var others: Array = pic.on.filter(func(o): return o != a)
 	var crossing_soon := false
 	for o in sim.aircraft: # somebody cleared to cross who has not entered yet, or is being told right now

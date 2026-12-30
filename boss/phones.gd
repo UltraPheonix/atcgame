@@ -8,11 +8,11 @@ const CALLS := [
 	["center", "wants to know your landing rate", "We have a wave coming. How many can you take in the next hour?", [["more", "Thirty-four an hour", "Everybody has to be awake", "rate:34"], ["same", "As we agreed", "", ""], ["less", "Twenty-four an hour", "Delays, but room to breathe", "rate:24"]]],
 	["airline", "a flight waits for passengers", "Thirty-eight people from the north flight run for their connection. Can our plane wait ten minutes?", [["yes", "It waits ten minutes", "Late, but with everybody on board", "hold"], ["no", "It leaves on time", "Thirty-eight people sleep in a hotel", "people:-1.5"]]],
 	["airline", "wants a better gate", "Our biggest one stands far out again. Anything nearer?", [["yes", "I see what I can do", "", "airlines:4"], ["no", "Not this evening", "", "airlines:-3"]]],
-	["town", "noise over the houses", "They fly over the old town again and the phones here do not stop.", [["sorry", "I am sorry. The wind decides", "", "town:2"], ["less", "Fewer at night", "Center gets twenty-six", "rate:26,town:6"]]],
+	["town", "noise over the houses", "They fly over the old town again and the phones here do not stop.", [["sorry", "I'm sorry, the wind decides that", "", "town:2"], ["less", "Fewer at night", "Center gets twenty-six", "rate:26,town:6"]]],
 	["press", "has heard something", "People post pictures of your runway. What is going on there?", [["true", "Tell them, short and true", "", "press:5"], ["later", "No time now", "", "press:-5"]]],
-	["terminal", "the cleaning company", "One of our people has fallen on the wet floor. He is fine. Shall we write it down?", [["yes", "Yes, please", "", "people:0.5"], ["no", "Never mind", "", "people:-0.5"]]],
+	["terminal", "the cleaning company", "One of our people slipped on the wet floor. He's fine. Should we write it up?", [["yes", "Yes, please", "", "people:0.5"], ["no", "Never mind", "", "people:-0.5"]]],
 	["hospital", "a helicopter is coming", "We send you a helicopter in half an hour. It needs a stand near the road.", [["yes", "It can come", "", "people:1"], ["later", "Later, please", "They will remember", "people:-1.5"]]],
-	["fence", "offers their work", "We are in your street with the truck. Shall we look at the whole fence? It costs two thousand.", [["yes", "Yes, please", "2 thousand", "fence"], ["no", "Not today", "", ""]]],
+	["fence", "offers their work", "We're on your street with the truck anyway. Want us to check the whole fence? It's two thousand.", [["yes", "Yes, please", "2 thousand", "fence"], ["no", "Not today", "", ""]]],
 	["firm", "works on the line tomorrow", "We want to test one of your two lines, ten minutes, now or never.", [["yes", "Go ahead", "No spare line meanwhile", "machines:1"], ["no", "Not in this weather", "", ""]]],
 ]
 
@@ -28,7 +28,7 @@ var _said: Array = []                   ## numbers of the last calls: nobody rin
 
 func _init(brain: BossBrain) -> void: b = brain
 func waiting() -> Array: return _wait.map(func(c): return {"id": c.id, "who": c.who, "name": WHO[c.who][0], "about": c.about, "line": WHO[c.who][1], "rings_s": b.time - c.t, "incident": 0, "decision": 0})
-func trust_words(who: String) -> String: var t: float = trust.get(who, 50.0); return "They believe you" if t > 70.0 else ("They are polite" if t > 45.0 else ("They are getting short" if t > 25.0 else "They do not trust you"))
+func trust_words(who: String) -> String: var t: float = trust.get(who, 50.0); return "They believe you" if t > 70.0 else ("They're polite" if t > 45.0 else ("They're losing patience" if t > 25.0 else "They do not trust you"))
 func book() -> Array:
 	var o := [{"id": "center", "name": WHO.center[0], "can": [{"id": "fewer", "label": "Fewer planes for 15 minutes", "ok": true}, {"id": "stop", "label": "None for 10 minutes", "ok": true}, {"id": "more", "label": "We can take more again", "ok": true}]}, {"id": "airline", "name": WHO.airline[0], "can": [{"id": "news", "label": "Tell them what is going on", "ok": true}]}, {"id": "press", "name": WHO.press[0], "can": [{"id": "news", "label": "Tell them what we know", "ok": true}]}]
 	for s in BossIncidents.SERVICE: o.append({"id": s, "name": BossIncidents.SERVICE[s][0], "can": [{"id": "come", "label": "Please come", "ok": not b.incidents.list.is_empty()}]})
@@ -57,7 +57,7 @@ func ring(who: String, what: String, sure := false) -> Dictionary:
 	if BossIncidents.SERVICE.has(who): return b.incidents.call_to(who)
 	return b.no("Nobody answers.")
 func stop(minutes: float, sure := false) -> Dictionary:
-	if not sure: return b.ask_sure("Nobody lands for %d minutes then. Do you mean it?" % int(minutes), "center")
+	if not sure: return b.ask_sure("Then nobody lands for %d minutes. Are you sure?" % int(minutes), "center")
 	b.w.stop_until = Sim.time + minutes * 60.0; trust.center = maxf(0.0, trust.center - 6.0); b.day.hit("on_time", minutes * 0.25, "No landings for %d minutes" % int(minutes))
 	for i in b.incidents.list: if i.kind == "holding": i._hold = minf(i._hold, 0.3)
 	return b.yes("Bay Center. We keep them all. %d minutes." % int(minutes), "center")

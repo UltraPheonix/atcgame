@@ -30,8 +30,9 @@ func tick(dt: float) -> void:
 		var l := BossKinds.LARGE.duplicate(); l.shuffle(); l.sort_custom(func(x, y): return _recent.get(x, -9e9) < _recent.get(y, -9e9))
 		for k in l: if b.incidents.can(k) and b.time - _recent.get(k, -9e9) > 2400.0 and b.rng.randf() < BossKinds.K[k].w: if not b.incidents.start(k).is_empty(): _recent[k] = b.time; _large = b.rng.randf_range(b.lv.large[0], b.lv.large[1]) * 60.0; return
 func _turn() -> void:
-	phase = {"build": "peak", "peak": "breather", "breather": "build"}[phase]; waves += int(phase == "peak")
-	left = {"build": b.rng.randf_range(150.0, 220.0), "peak": b.rng.randf_range(240.0, 360.0), "breather": b.rng.randf_range(60.0, 90.0)}[phase]; log.append({"t": b.time, "phase": phase})
+	phase = {"build": "peak", "peak": "breather", "breather": "build"}[phase]; if phase == "breather" and b.level != "easy" and b.rng.randf() < 0.3: phase = "build"      # one cannot count on a pause
+	waves += int(phase == "peak")
+	left = {"build": b.rng.randf_range(100.0, 280.0), "peak": b.rng.randf_range(150.0, 440.0), "breather": b.rng.randf_range(40.0, 130.0)}[phase]; log.append({"t": b.time, "phase": phase})
 	if phase == "breather": _next = 0.0
 	elif phase == "build": _next = b.rng.randf_range(5.0, 40.0)
 

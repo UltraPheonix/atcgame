@@ -105,7 +105,10 @@ func _ready() -> void:
 	Bus.controller_changed.connect(func(ac, _o, _n): _waiting.erase(ac.id); _again.erase(ac.id); _asked.erase(ac.id))
 	var args := OS.get_cmdline_user_args()
 	_live = "--voice" in args or (DisplayServer.get_name() != "headless" and not "--no-voice" in args and not Array(args).any(func(a): return a.begins_with("--shot")))
-	if _live: start_voices("--voice" in args)
+	if "--voice" in args: start_voices(true)
+
+## The airport stands and can be seen (core/main.gd): now the voices may take their share of the computer
+func begin() -> void: if _live: start_voices()
 
 ## Builds the audible side. Called at start-up; tests call it with force = true to use espeak-ng on Linux.
 func start_voices(force := false) -> void:

@@ -44,13 +44,13 @@ func _grace() -> void:
 		go(4.0); await tree.process_frame; if not l.on: break
 		if l.at < 0 or l.at >= l.STEPS.size(): continue
 		var id: String = l.STEPS[l.at].id; if l.at != last: last = l.at; seen.append(id); most = maxi(most, b.incidents.list.size()); ok(l.text != "", "%s: she says nothing" % id)
-		if not l.help.is_empty(): d.console._t = 0.0; d.console._process(0.01); ok(d.console.control(l.help[0], l.help[1]) != null, "%s: there is no %s" % [id, l.help]); ok(d.console.urgent == d.console.control(l.help[0], l.help[1]), "%s: the lamp that pulses is %s" % [id, d.console.urgent])
+		if not l.help.is_empty(): var x: Control = PanelScreen.make_content("boss_" + l.help[0]); x.size = Vector2(PanelRegistry.P["boss_" + l.help[0]].res); Engine.get_main_loop().root.add_child(x); await tree.process_frame; ok(x is BossPanel, "%s: there is no screen %s" % [id, l.help]); x.queue_free()
 		match id:
-			"first", "second": h.take("incident", b.incidents.list[-1].id); var k: Hw = d.console.control("incidents", "order1"); for n in 2: k._grace = 0.0; k.use_at(); if k.pressed: k.release()
+			"first", "second": h.take("incident", b.incidents.list[-1].id); for o: Dictionary in h.orders(): if o.ok: h.order(o.id); h.order(o.id); break
 			"phone": if not b.phones.waiting().is_empty(): h.pick_up(b.phones.waiting()[0].id); await tree.process_frame; if not b.decisions.is_empty(): b.answer(b.decisions[0].id, b.decisions[0].options[0].id)
 			"tired": var r: Array = b.staff.reserves("TWR").filter(func(c: Dictionary) -> bool: return c.desk == ""); h.take("person", "walter"); for n in 2: h._break_person()
 			"gate": for v: String in h.planes(): if b.gates.visit(v).clash != "": h.take("plane", v); for n in 2: h._move(false)
-			"trust": h.take("person", "bea"); h._trust_person()
+			"talk": h.talk_to("ingrid"); b.talk.speak("ingrid", b.talk.can("ingrid")[0].id)
 	print("  Grace: %s, the boss did %s himself, %.0f minutes, at most %d open" % [seen, l.done, (b.time - t0) / 60.0, most]); ok(not l.on, "the lesson does not end"); ok(b.time - t0 < 660.0, "it takes %.0f minutes" % ((b.time - t0) / 60.0)); ok(l.done.size() >= 5, "only %s count as done" % [l.done]); ok(bool(Settings.get_v("boss/taught")), "he has to do it again tomorrow")
 
 func _opened(b: BossBrain) -> Array: var l: Array = b.incidents.list.filter(func(i: Dictionary) -> bool: return i._k.src != "plane").map(func(i: Dictionary) -> String: return "%02d %s %d" % [i.n, i.kind, i.stage]); l.sort(); return l

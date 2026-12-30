@@ -1,11 +1,12 @@
 extends BossPanel
-## Gates: who stands where in the next hour and a half, which two want the same gate, what is closed. Below: the plane in your hand, and what another gate would cost.
+## Gates: who stands where in the next hour and a half, which two want the same gate, what is closed. Below: the plane you have chosen, what it still needs before it can leave (boss/ramp.gd),
+## and the few people who can give it. Touch another gate to move it there.
 
 const LEFT := 66.0
 const ROWS := 13
 const PAST := 420.0
 const SPAN := 5700.0                     ## s from the left edge to the right one
-const BELOW := 74.0
+const BELOW := 268.0
 
 func _x(t: float) -> float: return LEFT + (t - Sim.time + PAST) / SPAN * (size.x - LEFT)
 func paint() -> void:
@@ -15,7 +16,7 @@ func paint() -> void:
 	if not cl.is_empty(): fact = "%s wanted twice" % ("One gate is" if cl.size() == 1 else "%s gates are" % number(cl.size()).capitalize())
 	else: fact = "%s, everybody has a place" % kind.capitalize()
 	if shut > 0 and cl.size() < 2: fact = "%s closed" % number(shut).capitalize() + (", one wanted twice" if cl.size() == 1 else "")
-	top("Gates", fact, UiKit.WAIT if not cl.is_empty() else UiKit.DIM)
+	top("Gates", fact, UiKit.WAIT if not cl.is_empty() else UiKit.DIM); top_tabs([["terminal", "Terminal"], ["cargo", "Cargo"], ["remote", "Outside"]], hand.gates_page, func(p: String) -> void: hand.gates_page = p; hand.plane = ""; hand.stand = ""; hand.chosen.emit("gates"))
 	# which rows: those that matter, in their order
 	var worth := func(r: Dictionary) -> int:
 		if r.id == v.get("stand", "") or r.id == hand.stand: return 5
@@ -46,15 +47,31 @@ func _row(r: Dictionary, y: float, h: float, v: Dictionary) -> void:
 	if shut and size.x - ends > 150.0: fit(ends + 12, y, size.x - ends - 24, h, ("Closed: " + BossBrain.low(r.closed)) if r.closed != "" else "Its bridge is stuck", 23, UiKit.TEXT)
 	if to: var a := maxf(LEFT + 1, _x(v.t0)); var e := clampf(_x(v.t1), a + 20, size.x - 3); UiKit.dash(self, PackedVector2Array([Vector2(a, y + 5), Vector2(e, y + 5), Vector2(e, y + h - 5), Vector2(a, y + h - 5), Vector2(a, y + 5)]), UiKit.ON, 2.0)
 func _below(v: Dictionary, y: float) -> void:
-	if v.is_empty(): put(18, y, size.x, BELOW, "No plane stands here now.", 26, UiKit.DIM); return
-	var o := visit_words(v); var c := UiKit.WAIT if v.clash != "" else UiKit.TEXT
-	fit(18, y + 4, size.x - 30, 34, o, 25, c)
-	if hand.stand == "": put(18, y + 38, size.x - 30, 32, "No other place is free for it.", 24, UiKit.DIM); return
-	var can: Dictionary = b.gates.can_use(v.key, hand.stand); var note := "same pier" if can.walk_min < 2 else "%d min more to walk" % can.walk_min
-	if Airport.stands[hand.stand].kind == "remote": note += ", by bus"
-	if can.late_s > 0.0: note += ", waits %s" % BossBrain.mins(can.late_s)
-	if v.state in ["here", "leaving"]: note += ", has to be towed"
-	put(18, y + 38, size.x - 30, 32, "To %s %s: %s" % ["gate" if Airport.stands[hand.stand].kind == "gate" else "stand", hand.stand, note], 24, UiKit.ON)
+	# the people on the ramp
+	var w := size.x / 3.0; var k := 0; var stop := b.ramp.stopped()
+	for kind: String in BossRamp.KINDS:
+		var c: Dictionary = b.ramp.crew_state(kind); var x := k * w; var short: bool = c.waiting > 0 and c.busy >= c.all - c.down; put(x + 18, y + 4, w - 100, 32, c.name, 23, UiKit.ON, true)
+		fit(x + 18, y + 34, w - 110, 28, stop if stop != "" and kind != "clean" else "%d of %d out%s%s" % [c.busy, c.all, ", %d wait" % c.waiting if c.waiting > 0 else "", ", %d broken" % c.down if c.down > 0 else ""], 21, UiKit.WAIT if short or c.down > 0 or stop != "" and kind != "clean" else UiKit.DIM)
+		button(Rect2(x + w - 92, y + 12, 80, 42), "+1" if c.coming == 0 else "comes", func() -> void: hand.give("more" + kind, func(sure: bool) -> Dictionary: return b.ramp.more(kind, sure)), {"key": "more" + kind, "sz": 21, "dead": c.coming > 0}); if k > 0: UiKit.vline(self, x, y, y + 66)
+		k += 1
+	UiKit.hline(self, 0, size.x, y + 66); y += 72.0
+	if v.is_empty(): put(18, y, size.x, 40, "No plane stands here now.", 26, UiKit.DIM); return
+	fit(18, y, size.x - 30, 36, visit_words(v), 25, UiKit.WAIT if v.clash != "" else UiKit.TEXT); y += 42.0
+	# what it still needs
+	var l: Array = b.ramp.info(v.key); var bw := (size.x - 36.0 - 48.0) / 4.0; var ready: bool = not l.is_empty() and l.all(func(q: Array) -> bool: return q[4] == "done")
+	if l.is_empty(): put(18, y + 6, size.x - 30, 34, "Nothing to do on it yet." if v.state in ["here", "leaving"] else "Not here yet.", 23, UiKit.DIM)
+	for n in l.size():
+		var q: Array = l[n]; var x := 18.0 + n * (bw + 16.0); var col: Color = {"done": UiKit.GO, "work": UiKit.CAR, "way": UiKit.ARR}.get(q[4], UiKit.WAIT); put(x, y, bw * 0.5, 30, q[0], 22, UiKit.TEXT, true); fit(x + bw * 0.40, y, bw * 0.60, 30, q[1], 20, col if q[4] != "done" else UiKit.GO, false, UiKit.RIGHT); UiKit.bar(self, Rect2(x, y + 34, bw, 9), q[2], col)
+	y += 60.0
+	# what one can do with it
+	var kind: String = "gate" if hand.stand != "" and Airport.stands[hand.stand].kind == "gate" else "stand"; var here: bool = v.state in ["here", "leaving"]; var can: Dictionary = b.gates.can_use(v.key, hand.stand) if hand.stand != "" else {}; var note := "no other place is free"
+	if hand.stand != "": note = "%s%s%s" % ["%d min more to walk" % can.walk_min if can.walk_min > 1 else "same pier", ", by bus" if Airport.stands[hand.stand].kind == "remote" else "", ", waits %s" % BossBrain.mins(can.late_s) if can.late_s > 0.0 else ""]
+	var turn: Dictionary = b.ramp.turn_of(v.key); w = (size.x - 36.0 - 24.0) / 4.0; var o: String = ("tow" if here else "move") + v.key + hand.stand
+	button(Rect2(18, y, w + 40.0, 62), "%s to %s %s" % ["Tow" if here else "Send", kind, hand.stand] if hand.stand != "" else "Another place", hand._move.bind(here), {"sub": note, "dead": hand.stand == "", "key": o, "tint": UiKit.WAIT if v.clash != "" else UiKit.LINE2})
+	point_at(Rect2(18, y, w + 40.0, 62), "move")
+	button(Rect2(66 + w, y, w - 13.0, 62), "Serve it first", func() -> void: hand.give("first" + v.key, func(_s: bool) -> Dictionary: return b.ramp.first(v.key)), {"dead": turn.is_empty() or ready, "on": not turn.is_empty() and turn.first, "sz": 23})
+	button(Rect2(61 + w * 2.0, y, w - 13.0, 62), "Close the doors", func() -> void: hand.give("hurry" + v.key, func(s_: bool) -> Dictionary: return b.gates.hurry(v.key, s_)), {"dead": turn.is_empty() or ready, "sub": "bags stay here" if not turn.is_empty() and not ready else "", "sz": 22})
+	button(Rect2(56 + w * 3.0, y, w - 13.0, 62), "Wait 5 minutes", func() -> void: hand.give("hold" + v.key, func(s_: bool) -> Dictionary: return b.gates.hold(v.key, 5, s_)), {"dead": not here, "sz": 23})
 func visit_words(v: Dictionary) -> String:
 	var o: String = "%s, %s" % [v.callsign, v.type] + (", %d people" % v.people if v.people > 0 else "")
 	if v.clash != "": var q: Dictionary = b.gates.visit(v.clash); return "%s and %s both want %s at %s" % [v.callsign, q.get("callsign", "another"), v.stand, b.clock(b.time + maxf(v.t0, q.get("t0", v.t0)) - Sim.time)]

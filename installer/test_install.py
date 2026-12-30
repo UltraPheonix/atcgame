@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs install.sh in a made-up Mac: stand-ins for the programs of macOS, a small web server that can lie, stall and break off."""
-import http.server, threading, os, sys, subprocess, tempfile, shutil, hashlib, zipfile, time, signal, pathlib
+import json, http.server, threading, os, sys, subprocess, tempfile, shutil, hashlib, zipfile, time, signal, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
 SCRIPT = sys.argv[1] if len(sys.argv) > 1 else str(HERE / "install.sh")
 BASH = os.environ.get("TEST_BASH", "/bin/bash"); BENV = {k: v for k, v in os.environ.items() if k == "LD_LIBRARY_PATH"}
@@ -73,6 +73,31 @@ def update():
 @t
 def from_the_downloads_folder():
     m = Mac(have="0.2.9"); w = Web(); f = m.home / "Downloads"; f.mkdir(); (f / "latest.txt").write_text(w.text); (f / "HaldenTower-0.3.0.zip").write_bytes(w.blob); w.url = f"file://{f}"; m.run(w); ok(m.code == 0 and m.ver() == "0.3.0" and m.left() == [], "from a folder", m)
+class Page:
+    """GitHub itself. files: does the release have the game in it? early: only a test release"""
+    def __init__(self, files=True, early=True, flat=False):
+        blob = app_zip("0.3.0"); text = f"version 0.3.0\nfile HaldenTower-0.3.0.zip\nsize {len(blob)}\nsha256 {hashlib.sha256(blob).hexdigest()}\n"; page = self
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):
+                at = "/releases/download/Alpha/"; has = {at + "latest.txt": text.encode(), at + "HaldenTower-0.3.0.zip": blob} if files else {}
+                if not early and files: has["/releases/latest/download/latest.txt"] = text.encode(); has["/releases/latest/download/HaldenTower-0.3.0.zip"] = blob
+                urls = [{"name": k.split("/")[-1], "browser_download_url": page.url + k} for k in has if k.startswith(at)]
+                has["/list"] = json.dumps([{"tag_name": "Empty", "assets": []}, {"tag_name": "Alpha", "assets": urls[::-1]}], indent=None if flat else 2).encode()
+                b = has.get(self.path); self.send_response(200 if b is not None else 404); self.send_header("Content-Length", str(len(b or b""))); self.end_headers(); self.wfile.write(b or b"")
+        self.s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=self.s.serve_forever, daemon=True).start(); self.url = f"http://127.0.0.1:{self.s.server_port}"
+    def run(self, m):
+        e = {"PATH": f"{m.d}/bin:/usr/bin:/bin", "HOME": str(m.home), "HALDEN_PAGE": self.url, "HALDEN_LIST": self.url + "/list", "HALDEN_APPS": str(m.apps), "no_proxy": "*", **BENV}
+        p = subprocess.run([BASH], stdin=open(SCRIPT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=e, text=True, timeout=60); m.out = p.stdout; m.code = p.returncode; return m
+@t
+def only_a_test_release():
+    for flat in (False, True): m = Page(flat=flat).run(Mac(have="0.2.0")); ok(m.code == 0 and m.ver() == "0.3.0" and m.left() == [], "a test release is not found", m)
+@t
+def finished_release():
+    m = Page(early=False).run(Mac()); ok(m.code == 0 and m.ver() == "0.3.0", "the finished release", m)
+@t
+def release_without_files():
+    m = Page(files=False).run(Mac(have="0.2.0")); ok(m.code != 0 and m.ver() == "0.2.0" and "no files in it" in m.out and m.left() == [], "says what is wrong", m)
 @t
 def nothing_to_do():
     m = Mac(have="0.3.0"); w = Web(); m.run(w); ok(m.code == 0 and "already have the newest" in m.out, "says so", m); ok(not any("zip" in a for a in w.asked), "downloaded for nothing"); ok((m.apps / f"{NAME}.app/Contents/marker").exists(), "touched it")

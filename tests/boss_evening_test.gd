@@ -25,14 +25,14 @@ func evening(level: String, bot: String, seed_: int, minutes: float, real := fal
 		for i in b.incidents.done: if i._worst >= int(arg("boss_story")): print("  * %s %s (%s) %.0f s, stage %d, handed %s: %s" % [b.clock(i.t0), i.title, i.kind, i.t1 - i.t0, i._worst, i._handed, " / ".join(PackedStringArray(i.story.map(func(s): return "+%d %s: %s" % [s.t - i.t0, s.who, s.text])))])
 	if arg("boss_when") != "":
 		for i in all:
-			var th := -1.0; for s in i.story: if s.text == "Is there now." and th < 0.0: th = s.t - i.t0
+			var th := -1.0; for s in i.story: if s.text == "I'm there now." and th < 0.0: th = s.t - i.t0
 			print("WHEN %s %s handed=%s there=%.0f close=%.0f worst=%d needs=%s first=%s" % [bot, i.kind, i._handed, th, (i.t1 - i.t0) if i.has("t1") else -1.0, i._worst, i._needs[0].role, i.tasks[0].who + " %.0f" % (i.tasks[0].get("t0", 0.0) - i.t0) if not i.tasks.is_empty() else "-"])
 		print("WHEN %s services %d" % [bot, b.upkeep.slots.filter(func(s): return s.state == "done").size()])
 	if arg("boss_hits") != "":
 		var by := {}; for e in b.day.entries: var q: Array = by.get_or_add("%s | %s" % [e.figure, e.text], [0.0, 0]); q[0] += e.points; q[1] += 1
 		var ks := by.keys(); ks.sort_custom(func(x, y): return by[x][0] < by[y][0]); var tot := 0.0; for x in ks: tot += minf(0.0, by[x][0])
 		print("     all losses %.0f, all gains %.0f" % [tot, avg(ks.map(func(x): return maxf(0.0, by[x][0]))) * ks.size()]); for x in ks.slice(0, 26): print("     %6.1f  x%d  %s" % [by[x][0], by[x][1], x])
-		var w0 := []; var wd := []; for i in all: for s in i.story: if s.text == "Is there now.": w0.append(s.t - i.t0); break
+		var w0 := []; var wd := []; for i in all: for s in i.story: if s.text == "I'm there now.": w0.append(s.t - i.t0); break
 		for i in b.incidents.done: wd.append(i.t1 - i.t0)
 		print("     somebody is there after %.0f s, closed after %.0f s; first stage reached: %s" % [avg(w0), avg(wd), range(4).map(func(s): return all.filter(func(i): return i._worst == s).size())])
 		print("     trust: ", b.trust.book.filter(func(e): return not e.good).size(), " mistakes of ", b.trust.book.size(), "; tired ", b.staff.p.values().map(func(x): return "%s %d" % [x.short, int(x.tired)]))
@@ -63,10 +63,9 @@ func run() -> Array:
 		print("\n%s, %d evenings of %d minutes (one letter = one minute; open 0..12, orders a minute 0..6)" % [lv.to_upper(), seeds, int(minutes)])
 		for bot in bots: print("  %-32s score %4.1f   open %4.1f   new every %3.0f s   out of hand %4.1f   orders a minute %.1f   crew works at %.2f\n     open   |%s|\n     orders |%s|" % [NAMES[bot], sum[bot].score, sum[bot].open, 60.0 / maxf(0.01, sum[bot].new), sum[bot].worst, sum[bot].orders, sum[bot].heart, Rig.curve(sum[bot].open_c, 12.0), Rig.curve(sum[bot].ord_c, 6.0)])
 		if bots.size() == 5:
-			for k in 4: if sum[bots[k]].score >= sum[bots[k + 1]].score: fails.append("%s: '%s' does not do worse than '%s' (%.1f / %.1f)" % [lv, NAMES[bots[k]], NAMES[bots[k + 1]], sum[bots[k]].score, sum[bots[k + 1]].score])
+			for k: String in ["nothing", "random", "queue"]: if sum[k].score > sum.urgent.score - 18.0: fails.append("%s: '%s' does nearly as well as somebody who thinks (%.1f / %.1f)" % [lv, NAMES[k], sum[k].score, sum.urgent.score])
 			ok_(fails, sum.trust.heart > sum.urgent.heart + 0.06, "%s: people who are trusted work no better (%.2f) than people who are told everything (%.2f)" % [lv, sum.trust.heart, sum.urgent.heart])
 			ok_(fails, sum.trust.orders < sum.urgent.orders * 0.75, "%s: trust saves the boss no work (%.1f / %.1f orders a minute)" % [lv, sum.trust.orders, sum.urgent.orders])
-			if lv == "hard": ok_(fails, sum.trust.score > sum.urgent.score + 3.0, "hard: one can do without trust (%.1f / %.1f)" % [sum.urgent.score, sum.trust.score])
-			ok_(fails, sum.urgent.score > sum.queue.score + 10.0 and sum.queue.score > sum.nothing.score + 5.0, "%s: whoever sees what is urgent does hardly better (%.1f, %.1f, %.1f)" % [lv, sum.nothing.score, sum.queue.score, sum.urgent.score])
+			ok_(fails, sum.trust.score > sum.queue.score + 10.0, "%s: whoever lets his people decide does hardly better than one who works down the list (%.1f, %.1f)" % [lv, sum.queue.score, sum.trust.score])          # it is a choice, not the only way: it saves work and it costs mistakes
 			var o: float = (sum.urgent.open + sum.trust.open) / 2.0; if o < WANT[lv][0] - 0.3 or o > WANT[lv][1] + 0.3: fails.append("%s: %.1f open at once with a good boss, wanted %s" % [lv, o, WANT[lv]])
 	return fails

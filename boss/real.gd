@@ -194,7 +194,7 @@ func _fly(i: Dictionary, dt: float) -> void:
 	if a == null or a.phase == P.CRASHED: i._landed = true; i._eta = 0.0; i.heat = 0.99 if a != null else i.heat
 	elif a.on_ground and a.gs < 30.0:
 		i._landed = true; i._eta = 0.0; i.place = "runway:" + (w.pair_of(a.assigned_runway)); i.pos = a.pos; var late: bool = not i._needs[0].done
-		b.incidents._tell(i, i.told.who, "It is on the ground%s." % (". Nobody is there yet" if late else ", and we are beside it")); b.say(i.told.who, "They are down%s." % ("! Where are the engines" if late else ""), "radio")
+		b.incidents._tell(i, i.told.who, "It is on the ground%s." % (". Nobody is there yet" if late else ", and we are beside it")); b.say(i.told.who, "They're down%s." % ("! Where are the engines" if late else ""), "radio")
 		if late: i.heat = minf(0.99, i.heat + 0.18); b.day.hit("people", 3.0, "%s landed and nobody was ready" % i.ref.callsign, i.id)
 		else: b.day.good("safety", 3.0, "%s landed, everybody was ready" % i.ref.callsign)
 	else:
@@ -202,7 +202,7 @@ func _fly(i: Dictionary, dt: float) -> void:
 		if i.kind == "low_fuel": a.fuel_min = maxf(0.6, a.fuel_min - dt / 60.0)
 		if i.kind == "gear_stuck" and b.time - i.t0 > 240.0: a.tags.erase("gear_stuck")
 		if b.time - i.t0 > 1500.0:                                   # nobody has brought it down here: it goes to Port Alder while it still can
-			i._landed = true; i._eta = 0.0; i.heat = maxf(i.heat, 0.9); a.emergency = ""; a.on_fire = false; b.day.hit("safety", 4.0, "%s had to land at Port Alder" % i.ref.callsign, i.id); b.day.hit("on_time", 3.0, "%s had to land at Port Alder" % i.ref.callsign, i.id); b.incidents._tell(i, i.told.who, "It could not wait for us. It has landed at Port Alder."); b.say(i.told.who, "They could not wait for us. They are down at Port Alder.", "radio"); Sim.traffic.plans.release(a); Sim.remove_aircraft(a); i._worst = 3; b.incidents._close(i, "Landed at Port Alder")
+			i._landed = true; i._eta = 0.0; i.heat = maxf(i.heat, 0.9); a.emergency = ""; a.on_fire = false; b.day.hit("safety", 4.0, "%s had to land at Port Alder" % i.ref.callsign, i.id); b.day.hit("on_time", 3.0, "%s had to land at Port Alder" % i.ref.callsign, i.id); b.incidents._tell(i, i.told.who, "It could not wait for us. It has landed at Port Alder."); b.say(i.told.who, "They couldn't wait for us. They landed at Port Alder.", "radio"); Sim.traffic.plans.release(a); Sim.remove_aircraft(a); i._worst = 3; b.incidents._close(i, "Landed at Port Alder")
 ## The tower works well enough by some way round
 func eased(i: Dictionary) -> bool:
 	match String(i._k.src):
@@ -280,7 +280,7 @@ func way_block(i: Dictionary, wy: Dictionary) -> String:
 static func _beside(d: String) -> String: return {"DEL": "GND", "GND": "TWR", "TWR": "GND", "APP": "TWR"}[d]
 ## What the person answers when the order is given
 func way(i: Dictionary, wy: Dictionary) -> String:
-	return {"switch:quick": "Changed over.", "close:rwy": "Runway %s is closed." % i.ref.pair, "tell:spacing": "Good. I keep them eight miles apart.", "switch:fuel_stop": "All pumps have stopped.", "tell:indoors": "Everybody is coming in.", "tell:first": "They are number one. Everybody else waits.", "tell:clear": "We are clearing it.", "call:police": "They are on their way.", "tell:center": "Center keeps them. Fifteen minutes."}.get(wy.id, "")
+	return {"switch:quick": "Changed over.", "close:rwy": "Runway %s is closed." % i.ref.pair, "tell:spacing": "Good. I keep them eight miles apart.", "switch:fuel_stop": "All pumps have stopped.", "tell:indoors": "Everybody is coming in.", "tell:first": "They're number one. Everybody else waits.", "tell:clear": "We're clearing it now.", "call:police": "They're on their way.", "tell:center": "Center keeps them. Fifteen minutes."}.get(wy.id, "")
 ## The way works now: move the real switches
 func way_done(i: Dictionary, wy: Dictionary) -> void:
 	var x: Dictionary = i._x; var d := bld(); var r: Dictionary = i.ref

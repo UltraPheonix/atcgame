@@ -14,9 +14,13 @@ var _y := 0.0
 
 func _x(t: float) -> float: return LEFT + (t - _t0) / _span * (size.x - LEFT - 14.0)
 func fresh() -> void: _fc_at = -99.0
+func turn(way: int) -> bool:
+	var l: Array = hand.bars() if b != null else []; if l.is_empty(): return false
+	hand.bar_now(); hand.take("bar", l[posmod(l.find(hand.bar) + way, l.size())]); return true
 func paint() -> void:
-	if asleep("Next hours", "Sit down, and you see what comes."): return
-	var h: int = hand.hours; _span = h * 3600.0 + 600.0; _t0 = b.time - 600.0; top("Next %s hours" % {3: "three", 6: "six", 12: "twelve"}[h], "%d jobs planned, %d due" % [b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state in ["planned", "walking", "working"]).size(), b.upkeep.list(true).size()])
+	if asleep("What comes", "Sit down, and you see what comes."): return
+	var h: int = hand.hours; _span = h * 3600.0 + 600.0; _t0 = b.time - 600.0; top("What comes", "%d jobs planned, %d due" % [b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state in ["planned", "walking", "working"]).size(), b.upkeep.list(true).size()])
+	top_tabs([[3, "3 hours"], [6, "6 hours"], [12, "12 hours"]], h, func(v: int) -> void: hand.hours = v; hand.chosen.emit("next"))
 	if b.time - _fc_at > 8.0 or _fc_h != h or b.time < _fc_at: _fc = b.day.forecast(h); _fc_at = b.time; _fc_h = h
 	var y0 := TOP + 32.0; var step := {3: 1800.0, 6: 3600.0, 12: 7200.0}[h] as float; var sod := Sim.hour * 3600.0; var t := ceilf((sod - 600.0) / step) * step - sod + b.time
 	while t < _t0 + _span: UiKit.vline(self, _x(t), y0, y0 + LANE * LANES, UiKit.LINE); put(clampf(_x(t) - 45, LEFT, size.x - 92), TOP, 90, 32, b.clock(t), 22, UiKit.DIM, false, UiKit.CENTER); t += step
@@ -26,7 +30,15 @@ func paint() -> void:
 	for p: String in Airport.PAIRS: _runway(p); _y += LANE
 	_open(); _y += LANE
 	_repairs(); _y += LANE; _people(); _y += LANE; _outside()
-	draw_rect(Rect2(_x(b.time) - 1.5, y0, 3, LANE * LANES), UiKit.ON); var w := warning(); fit(18, y0 + LANE * LANES + 2, size.x - 36, size.y - y0 - LANE * LANES - 4, w[0], 28, UiKit.WAIT if w[1] else UiKit.DIM)
+	draw_rect(Rect2(_x(b.time) - 1.5, y0, 3, LANE * LANES), UiKit.ON); _foot(y0 + LANE * LANES)
+## Below: what does not go together, and at the right the job one has touched
+func _foot(y: float) -> void:
+	var x: Dictionary = hand.bar_now(); var h := size.y - y - 8.0; var end := size.x - 18.0
+	if not x.is_empty():
+		var l := [["Confirm" if not x.new else "Plan it", hand._confirm_bar, not x.new and hand.shift_min == 0.0], ["Later", hand._push.bind(10.0), false], ["Earlier", hand._push.bind(-10.0), b.time > float(x.t0) - 600.0]]
+		for q: Array in l: end -= 124.0; button(Rect2(end, y + 5, 118, h), q[0], q[1], {"dead": q[2], "sz": 22, "tint": UiKit.WAIT if q[0] in ["Confirm", "Plan it"] and not q[2] else UiKit.LINE2, "key": "bar" + str(hand.bar) + str(hand.shift_min) if q[0] in ["Confirm", "Plan it"] else ""})
+		var t: String = "%s, %s" % [x.name, b.clock(x.t0)]; var tw := UiKit.width(t, 24) + 4.0; end -= tw + 14.0; put(end, y, tw, size.y - y, t, 24, UiKit.ON); end -= 24.0
+	var w := warning(); fit(18, y, end - 30, size.y - y, w[0], 26, UiKit.WAIT if w[1] else UiKit.DIM)
 ## One bar in the lane that is being drawn. Its words may run out behind it when there is room
 func _bar(t0: float, t1: float, s: String, col: Color, o := {}) -> Rect2:
 	var a := maxf(_x(t0), LEFT); var e := minf(_x(t1), size.x - 6.0); if e <= a or a > size.x - 8.0: return Rect2()
@@ -67,7 +79,7 @@ func _runway(p: String) -> void:
 	if Sim.closed_runways.has(p):
 		var u: float = b.runways.until.get(p, 0.0); _bar(b.time - 120.0, u if u > b.time else b.time + 1500.0, "Closed: %s%s" % [BossBrain.low(str(Sim.closed_runways[p])), "" if u > b.time else ", open end"], UiKit.BAD); return
 	for i: Dictionary in b.incidents.open():
-		if i.ref.pair == p and str(i.place).begins_with("runway"): _bar(i.t0, b.time + 900.0, "%d  %s" % [i.n, i.title], inc_col(i) if i.level != "held" else UiKit.DEP); return
+		if i.ref.pair == p and str(i.place).begins_with("runway"): _bar(i.t0, b.time + 900.0, str(i.title), inc_col(i) if i.level != "held" else UiKit.DEP); return
 	var due: float = b.runways.seen[p] + 7200.0; if due < _t0 + _span: _bar(maxf(due, b.time), maxf(due, b.time) + 480.0, "Look at it", UiKit.ARR if due > b.time else UiKit.WAIT)
 ## Every open incident: its square stands where the work on it should end. Nobody on it: it stands at the line of now. Behind them what a bad ending has left
 func _open() -> void:
@@ -79,8 +91,8 @@ func _open() -> void:
 	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
 	for q: Array in l:
 		x = maxf(x, q[0]); if x > size.x - 20.0: break
-		square(Vector2(x, _y + LANE * 0.5), q[1], 27.0); if q[1].id == hand.incident().get("id", 0): draw_rect(Rect2(x - 16, _y + LANE * 0.5 - 16, 32, 32), UiKit.ON, false, 2.5)
-		touch(Rect2(x - 15, _y, 30, LANE), func() -> void: hand.take("incident", q[1].id)); x += 33.0
+		var t: String = q[1].title; var tw := UiKit.width(t, 21); var on: bool = q[1].id == hand.incident().get("id", 0); square(Vector2(x, _y + LANE * 0.5), q[1], 27.0); put(x + 14, _y, tw + 2, LANE, t, 21, UiKit.ON if on else UiKit.TEXT)
+		touch(Rect2(x - 12, _y, tw + 30, LANE), func() -> void: hand.take("incident", q[1].id)); x += tw + 40.0
 	if l.is_empty(): x = LEFT + 10.0 if b.after.list.is_empty() else x
 	var left_: Array = b.after.list.filter(func(a: Dictionary) -> bool: return a.until > b.time); left_.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.until > q.until)
 	if not left_.is_empty() and x < size.x - 200.0: var a: Dictionary = left_[0]; put(x, _y, size.x - x - 8, LANE, cut("%s, until %s" % [a.title, b.clock(a.until)], size.x - x - 8, 22), 22, UiKit.ARR)

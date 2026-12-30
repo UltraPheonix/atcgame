@@ -1,5 +1,8 @@
 # Boss mode: one desk, the whole airport, everything at once
 
+> **Newest rules of the owner: see BOSS_DESK.md.** Where this file speaks of metal keys for orders, microphones, numbers of incidents, proposals or "Trust" on the desk, that is over: talking, choosing
+> and planning are on the screens, and nothing marks the best order (only on *easy* a team may say what it would do).
+
 The owner, newest first (the newest words win):
 - "The boss mode should all be able to be controlled from **one desk**, it should **not be calm**, you should have to **manage many incidents at once**, and have to **manage all the systems in the airport and the tower**."
 - "Make boss mode have a bunch of screens, make it super immersive with a lot to think about, but not overwhelming." - "The emergencies should not feel like weird mini games but like real situations that are immersive and that you need to solve and matter."

@@ -46,8 +46,8 @@ func state() -> Dictionary:
 
 # ------------------------------------------------------------------ orders
 func turn(flow: String, sure := false) -> Dictionary:
-	if flow == Sim.rwy_config.flow: return b.no("That is how we do it already.", b.tower())
-	var c := AIControllers.config_for(flow); var t := tail(c.arr[0]); if t > 10.0 and not sure: return b.ask_sure("Then they land with %d knots from behind. Do you mean it?" % int(t), b.tower())
+	if flow == Sim.rwy_config.flow: return b.no("That's how we're doing it already.", b.tower())
+	var c := AIControllers.config_for(flow); var t := tail(c.arr[0]); if t > 10.0 and not sure: return b.ask_sure("Then they'd land with %d knots from behind. Are you sure?" % int(t), b.tower())
 	turning = 240.0; Sim.set_runway_config(c); for i in b.incidents.list: if i.kind == "wind_turned" and not i._needs[0].done: b.incidents._need_done(i, 0); break
 	b.touch("runways"); return b.yes("Turning it round. Four minutes with few landings.", b.tower())
 func set_rate(n: int, _sure := false) -> Dictionary:
@@ -58,24 +58,24 @@ func clean(p: String, how := "sweep", _sure := false) -> Dictionary: return _tea
 func _team(kind: String, p: String, who: String) -> Dictionary:
 	if b.w.f == null: return b.no("Nobody is there.")
 	for i in b.incidents.list: if i.ref.pair == p and i._needs.any(func(n): return n.job == kind and not n.done and n.task == 0): return b.incidents.order(i.id, "send:" + who)
-	var x: Dictionary = b.staff.p[who]; if not x.task.is_empty(): return b.no("We are busy with something else. Call us off first.", who)
+	var x: Dictionary = b.staff.p[who]; if not x.task.is_empty(): return b.no("We're busy with something else right now.", who)
 	var r := b.w.f.order_job(kind, p); if not r.ok: return b.no(r.text, who)
 	seen[p] = b.time if kind == "inspect" else seen[p]; x.state = "work"; x.doing = AirportField.JOBS[kind][0].to_lower(); x.place = "runway:" + p; b.later_do(AirportField.JOBS[kind][2] + 90.0, func(): if x.task.is_empty(): x.state = "free"; x.since = b.time); return b.yes("On our way to runway %s." % p, who)
 func close(p: String, minutes := 0, reason := "", sure := false) -> Dictionary:
 	if not Airport.PAIRS.has(p): return b.no("Which one?")
-	if Sim.closed_runways.size() >= 1 and not Sim.closed_runways.has(p) and not sure: return b.ask_sure("Then nobody can land at all. Do you mean it?", b.tower())
+	if Sim.closed_runways.size() >= 1 and not Sim.closed_runways.has(p) and not sure: return b.ask_sure("Then nobody can land at all. Are you sure?", b.tower())
 	b.w.close_runway(p, "boss", reason if reason != "" else "Closed by the boss"); until[p] = b.time + minutes * 60.0 if minutes > 0 else 0.0
 	for i in b.incidents.list: if i.ref.pair == p and i._ways.any(func(w): return w.id == "close:rwy") and not i._used.has("close:rwy"): i._used["close:rwy"] = "yes"; i._hold = minf(i._hold, 0.12); b.incidents._refresh(i)
 	b.touch("runways"); return b.yes("Runway %s is closed." % p, b.tower())
 func open(p: String, sure := false) -> Dictionary:
 	if not Sim.closed_runways.has(p): return b.no("It is open.", b.tower())
-	for i in b.incidents.list: if i.ref.pair == p and not sure and (i.stage >= 1 and i._k.place == "runway" or b.incidents.real._cut.has(i.id)): return b.ask_sure("%s. Open it all the same?" % i.title, b.tower())
-	var x := b.after.check_of(p); if not x.is_empty() and not sure: return b.ask_sure("Nobody has finished looking at it. The check ends %s. Open it all the same?" % b.clock(x.until), "ops1")
+	for i in b.incidents.list: if i.ref.pair == p and not sure and (i.stage >= 1 and i._k.place == "runway" or b.incidents.real._cut.has(i.id)): return b.ask_sure("%s. Open it anyway?" % i.title, b.tower())
+	var x := b.after.check_of(p); if not x.is_empty() and not sure: return b.ask_sure("The check isn't finished. It'll take until %s. Open it anyway?" % b.clock(x.until), "ops1")
 	if not x.is_empty(): b.after.skipped(x)
 	b.w.open_runway(p, "boss"); until.erase(p); for i in b.incidents.list: if i.ref.pair == p and sure: b.w.open_runway(p, "boss%d" % i.id)
 	b.touch("runways"); return b.yes("Runway %s is open again." % p, b.tower())
 func reopen(p: String, how := "quick look", sure := false) -> Dictionary:
-	if how == "at once": return open(p, true) if sure else b.ask_sure("Nobody has looked at it. Do you mean it?", b.tower())
+	if how == "at once": return open(p, true) if sure else b.ask_sure("Nobody's looked at it yet. Are you sure?", b.tower())
 	_opening[p] = b.time + (150.0 if how == "quick look" else 420.0); return b.yes("The airfield car looks at it %s, then it is open." % ("once" if how == "quick look" else "from end to end"), "ops1")
 func one_runway(p: String, on := true, _sure := false) -> Dictionary:
 	if b.w.air != null: if on: b.w.air.avoid_runway(b.w.air.other_pair(p), "boss_one")
@@ -86,7 +86,7 @@ func low_vis(on: bool, _sure := false) -> Dictionary:
 	b.w.f.set_low_vis(on); return b.yes("Fog rules are in force." if on else "Normal rules again.", "ops1")
 
 func tick(dt: float) -> void:
-	turning = maxf(0.0, turning - dt); var r := minf(rate, possible()); if turning > 0.0: r = minf(r, 12.0)
+	turning = maxf(0.0, turning - dt); var r := minf(minf(rate + b.talk.rate_more(), possible() + b.talk.rate_more()), b.talk.rate_cap()); if turning > 0.0: r = minf(r, 12.0)
 	_rate_eff = maxf(0.0, minf(r, b.fx_rate()))
 	if wish > 0 and b.time > _ask_t:
 		var far: float = b.phones.trust.center; if wish <= rate or wish <= possible() + 2 and far > 25.0: rate = wish; b.say("liaison", "Center agrees: %d an hour." % rate, "phone")

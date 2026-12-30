@@ -4,9 +4,9 @@ extends RefCounted
 
 const NAMES := {"phone_1": ["Telephone, line 1", "phone"], "phone_2": ["Telephone, line 2", "phone"], "red_line": ["Red telephone to Center", "phone"], "mic": ["Hand microphone", "mic"], "crash_alarm": ["Fire engines", "cover"], "close_n": ["Close runway 09L/27R", "cover"], "close_s": ["Close runway 09R/27L", "cover"], "lights": ["Runway lights", "knob"], "gen_start": ["Generator", "key"], "evacuate": ["Everybody out of the tower", "cover"], "call_lamp": ["Somebody wants you", "lamp"]}
 const SAYS := {
-	"all": [["storm", "Storm is coming. Tie down everything", "ramp_storm"], ["thanks", "Well done, everybody", ""], ["calm", "One thing after the other. We have time", ""]],
-	"technicians": [["cool", "Look at the cooling first", "cooling"], ["thanks", "Good work down there", ""]], "airfield": [["look", "Keep your eyes on the runways", "runway"], ["thanks", "Good work out there", ""]], "fire": [["ready", "Stand ready", "ready"], ["down", "Stand down, thank you", "down"]],
-	"ramp": [["inside", "Everybody off the apron", "ramp_storm"], ["go", "The apron is yours again", ""]], "snow": [["ready", "Fill up and wait at the runway", ""], ["thanks", "Thank you, snow team", ""]], "tower": [["slow", "Keep them further apart for a while", "slow"], ["thanks", "That was good work", ""]],
+	"all": [["storm", "There's a storm coming. Tie everything down", "ramp_storm"], ["thanks", "Well done, everybody", ""], ["calm", "One thing at a time. We've got this", ""]],
+	"technicians": [["cool", "Check the cooling first", "cooling"], ["thanks", "Good work down there", ""]], "airfield": [["look", "Keep your eyes on the runways", "runway"], ["thanks", "Good work out there", ""]], "fire": [["ready", "Stand ready", "ready"], ["down", "Stand down, thank you", "down"]],
+	"ramp": [["inside", "Everybody off the apron", "ramp_storm"], ["go", "You can go back out on the apron", ""]], "snow": [["ready", "Fill up and wait by the runway", ""], ["thanks", "Thank you, snow team", ""]], "tower": [["slow", "Give them more space for a while", "slow"], ["thanks", "That was good work, everybody", ""]],
 }
 var b: BossBrain
 var alarm_level := 0
@@ -41,7 +41,7 @@ func use(id: String, value: Variant = true, sure := false) -> Dictionary:
 		"gen_start": if b.w.bld != null: b.w.bld.set_gen_mode(String(value))
 		"crash_alarm": return alarm(int(value))
 		"evacuate":
-			if value and not sure: return b.ask_sure("Everybody leaves the tower, and nobody talks to the planes. Do you mean it?")
+			if value and not sure: return b.ask_sure("Then everybody leaves the tower, and nobody talks to the planes. Are you sure?")
 			evacuated = bool(value); for d in ["DEL", "GND", "TWR", "APP"]: b.w.desk_empty(d, evacuated)
 			if evacuated: b.day.hit("on_time", 6.0, "The tower was cleared"); b.w.stop_until = maxf(b.w.stop_until, Sim.time + 600.0)
 			for i in b.incidents.list: if i.kind == "hall_smoke": i._safe = evacuated
@@ -53,7 +53,7 @@ func alarm(level: int) -> Dictionary:
 	if level == 0: return b.yes("Standing down.", "chief")
 	if b.w.f != null: b.w.f.call_fire(3 if level == 2 else 2)
 	for i in b.incidents.list: if i.team == "fire" and i._needs.any(func(n): return n.role == "fire" and not n.done and n.task == 0) and x.task.is_empty(): b.incidents.order(i.id, "send:chief"); return b.yes("All engines are rolling." if level == 2 else "We stand ready.", "chief")
-	if level == 2 and not b.incidents.list.any(func(i): return i.team == "fire"): b.day.hit("safety", 1.0, "The engines rolled for nothing")
+	if level == 2 and not b.incidents.list.any(func(i): return i.team == "fire"): b.day.hit("safety", 1.0, "The fire engines went out for nothing")
 	return b.yes("All engines are rolling. Where to?" if level == 2 else "We stand ready.", "chief")
 func channels() -> Array: return SAYS.keys().map(func(c): return {"id": c, "name": {"all": "Everybody", "technicians": "Technicians", "airfield": "Airfield", "fire": "Fire and rescue", "ramp": "Ramp", "snow": "Snow team", "tower": "Controllers"}[c], "says": SAYS[c].map(func(s): return {"id": s[0], "label": s[1], "note": ""})})
 func speak(channel: String, say: String) -> Dictionary:

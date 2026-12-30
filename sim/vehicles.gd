@@ -254,8 +254,8 @@ func _dispatch() -> void:
 		if a.phase == P.PARKED and not j.has("tug") and (a.request == &"PUSH" or due < 200.0): _send("tug", a, j)
 		if due > 330.0 and not a.has_clearance:
 			if not j.has("bus") and a.phase == P.ARRIVED and Airport.stands[a.stand].kind == "remote": _send("bus", a, j)
-			if not j.has("baggage") and (due < 1500.0 or a.phase == P.ARRIVED): _send("baggage", a, j)
-			elif not j.has("fuel") and due < 1500.0: _send("fuel", a, j)
+			if not j.has("baggage") and (due < 1500.0 and not led or a.phase == P.ARRIVED): _send("baggage", a, j)
+			elif not led and not j.has("fuel") and due < 1500.0: _send("fuel", a, j)
 	if rng.randf() < 0.002: _jobs = _jobs.duplicate() # keep the dictionary compact over long shifts
 
 func _same_stand(v: Dictionary) -> bool: # an arrival that became the next departure keeps its crew
@@ -268,6 +268,14 @@ func _send(kind: String, a: Aircraft, j: Dictionary) -> void:
 	var v := _free(kind, a.pos)
 	if v.is_empty(): return
 	j[kind] = true; _to_stand(v, a)
+
+## With a boss on duty fuel and bags are his business (boss/ramp.gd): he says who drives where, the cars only show it.
+var led := false
+func bring(kind: String, a: Aircraft) -> Dictionary:
+	var v := _free(kind, a.pos); if not v.is_empty(): send_on(v, a)
+	return v
+func send_on(v: Dictionary, a: Aircraft) -> void: _to_stand(v, a); _jobs[a.id] = _jobs.get(a.id, {}).merged({v.kind: true})
+func done_with(v: Dictionary) -> void: if v.state in ["service", "to_stand"]: _go_home(v)
 
 func _has_tug(a: Aircraft) -> bool:
 	for v in list:

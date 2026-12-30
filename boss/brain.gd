@@ -19,9 +19,9 @@ signal handover(report)
 const TICK := 0.5
 ## speed how fast things get worse, work how long a repair takes, patience s until a team acts alone, chain how surely one thing leads to the next, build/peak s between two new ones, many the number that is normal, most the number the airport can ever have
 const LEVELS := {
-	"easy": {"speed": 1.0, "patience": 110.0, "chain": 0.5, "build": 116.0, "peak": 76.0, "work": 1.15, "many": 2.5, "most": 9, "large": [32.0, 44.0], "deputy": true},
-	"normal": {"speed": 1.6, "patience": 150.0, "chain": 0.8, "build": 72.0, "peak": 43.0, "work": 1.5, "many": 4.0, "most": 15, "large": [25.0, 38.0], "deputy": false},
-	"hard": {"speed": 1.75, "patience": 170.0, "chain": 0.9, "build": 56.0, "peak": 33.0, "work": 1.6, "many": 6.5, "most": 18, "large": [22.0, 34.0], "deputy": false},
+	"easy": {"speed": 1.0, "patience": 110.0, "chain": 0.5, "build": 116.0, "peak": 76.0, "work": 1.15, "many": 2.5, "most": 9, "large": [32.0, 44.0], "deputy": true, "bogus": 0.0, "snag": 0.06, "hurt": 1.0},
+	"normal": {"speed": 1.6, "patience": 150.0, "chain": 0.8, "build": 72.0, "peak": 43.0, "work": 1.5, "many": 4.0, "most": 15, "large": [16.0, 42.0], "deputy": false, "bogus": 0.30, "snag": 0.16, "hurt": 1.25},
+	"hard": {"speed": 1.75, "patience": 170.0, "chain": 0.9, "build": 56.0, "peak": 33.0, "work": 1.6, "many": 6.5, "most": 18, "large": [12.0, 36.0], "deputy": false, "bogus": 0.38, "snag": 0.22, "hurt": 1.4},
 }
 const JOIN := {"controllers": 0.0, "technicians": 0.0, "airfield": 0.0, "fire": 180.0, "ramp": 330.0, "security": 480.0, "snow": 600.0, "liaison": 720.0}
 const JOIN_SYS := {"Electricity": 0.0, "Runways": 0.0, "Cooling": 150.0, "Computers": 270.0, "Lights": 390.0, "Landing aids": 500.0, "Radio": 600.0, "Apron": 330.0, "Building": 700.0, "Weather": 780.0, "Safety": 840.0}
@@ -45,6 +45,8 @@ var gates: BossGates
 var runways: BossRunways
 var upkeep: BossUpkeep
 var phones: BossPhones
+var ramp: BossRamp                       ## fuel, bags, cleaners: what a plane needs before it leaves
+var talk: BossTalk                       ## what you and your people say to each other
 var desk: BossDesk
 var day: BossDay
 var director: BossDirector
@@ -72,13 +74,13 @@ var _mending := 0
 func _init(c := {}, world := {}) -> void:
 	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal); rng.seed = hash("boss") + int(c.get("seed", 1))
 	voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
-	gates = BossGates.new(self); runways = BossRunways.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self)
+	gates = BossGates.new(self); runways = BossRunways.new(self); ramp = BossRamp.new(self); talk = BossTalk.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self)
 	if c.get("boss_save", true): load_saved()
 	if c.has("boss_bot"): bot = BossBots.new(self, String(c.boss_bot))
 	gates.plan(); w.desk_count(); gates.refresh()
 func release() -> void:
-	save(); gates.release(); w.release()
-	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson]: if x != null: x.b = null
+	save(); ramp.release(); talk.release(); gates.release(); w.release()
+	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk]: if x != null: x.b = null
 	incidents.real.w = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
 	for id in staff.p: staff.p[id].then = Callable(); staff.p[id].task = {}; staff.p[id].queue = []
 
@@ -91,7 +93,7 @@ func tick(dt: float) -> void:
 	for x in _later.duplicate(): if time >= x.t: _later.erase(x); x.f.call()
 	staff.tick(dt); incidents.tick(dt); after.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
 	if _sec >= 1.0:
-		var s := _sec; _sec = 0.0; w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); lesson.tick(s); if bot != null: bot.tick(s)
+		var s := _sec; _sec = 0.0; w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); ramp.tick(s); talk.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); lesson.tick(s); if bot != null: bot.tick(s)
 	if _five >= 5.0: gates.tick(_five); upkeep.tick(_five); plants.step(_five); director.watch(); _five = 0.0; gates.plan()
 	if _ten >= 10.0: _ten = 0.0; systems.sample(); gates.refresh()
 	if _min <= 0.0: _min += 60.0; incidents.minute(); day.minute(); staff.minute(); touch("figures")
@@ -160,7 +162,7 @@ func decision(id: int) -> Dictionary:
 	for d in decisions: if d.id == id: return d
 	return {}
 func answer(id: int, option: String, by := "boss") -> Dictionary:
-	var d := decision(id); if d.is_empty(): return no("That is settled.")
+	var d := decision(id); if d.is_empty(): return no("That's settled.")
 	decisions.erase(d); if by == "boss": incidents._given += 1
 	for e in d.effects:
 		if e[0] != option: continue
@@ -190,7 +192,7 @@ func give_back(s := "", _sure := false) -> Dictionary:
 	if s == "":
 		var last := "Thank you."; for q in holding.duplicate(): last = give_back(q).text
 		return {"ok": true, "text": last}
-	if not s in holding: return no("That is not yours.")
+	if not s in holding: return no("That one isn't yours to decide.")
 	holding.erase(s); var who: String = LEADS.get(s, ""); var t := "Thank you. We carry on."; if s == "TECH": _mending = 0
 	if staff.seat.has(s):
 		Game.set_staffing(StringName(s), "AI"); for id in staff.p: if staff.p[id].place == "beside:" + s: who = id
@@ -198,7 +200,7 @@ func give_back(s := "", _sure := false) -> Dictionary:
 		staff.seat[s] = ""
 		if who != "": staff._sit(who, s)
 		else: w.desk_empty(s, true)
-		var q := w.desk_queue(s); t = "I have it again. %s." % ("Nobody waits" if q.waiting == 0 else "%d wait for an answer" % q.waiting)
+		var q := w.desk_queue(s); t = "I've got it back. %s." % ("Nobody waits" if q.waiting == 0 else "%d wait for an answer" % q.waiting)
 	handed_over.emit(s, who, t, false); say(who, t, "desk"); touch("staff"); return {"ok": true, "text": t}
 ## At the technicians' station you put your own hands to it
 func mend(id: int) -> Dictionary:

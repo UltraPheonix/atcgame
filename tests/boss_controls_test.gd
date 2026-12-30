@@ -1,13 +1,12 @@
 extends RefCounted
-## Every control on the boss desk, worked by its own hardware with a running boss mode: it must do what is engraved on it, in the airport and not only on the desk, and its lamp must tell the
-## truth before and after. A control without a check of its own fails the test, so nothing can be added to the desk that nobody has tried.
+## The boss desk with a running boss mode: every button on every screen is pressed, those that matter must change something in the airport, and every real switch on the metal must do what is
+## engraved on it while its lamp tells the truth. A switch without a check of its own fails the test, so nothing can be added to the desk that nobody has tried.
 var fails := []; var tree: SceneTree; var d: BossDeskTop; var b: BossBrain; var h: BossHand; var seen := {}; var heard := []; var told := []
 func ok(c: bool, t: String) -> void: if not c: fails.append(t)
 ## The check of one control
 func did(id: String, c: bool, t: String) -> void: seen[id] = true; ok(c, "%s: %s" % [id, t])
 func lamp(c: Hw) -> String: return "" if not c.lamp.is_valid() else str({true: "on", false: ""}.get(c.lamp.call(), c.lamp.call()))
 func lit(c: Hw) -> bool: return lamp(c) != ""
-func con(g: String, id: String) -> Hw: var x := d.console.control(g, id); ok(x != null, "there is no %s/%s" % [g, id]); return x
 func tap(c: Hw) -> void:
 	h._kept.clear(); c._grace = 0.0; c.poll(false); c.use_at(); if c.pressed: c.release()
 	h._kept.clear()
@@ -27,116 +26,145 @@ func run() -> Array:
 	if d == null or b == null: fails.append("no desk or no brain"); main.queue_free(); return fails
 	h = d.hand; b.lesson.skip()
 	Bus.toast.connect(func(x: String, _k: String) -> void: told.append(x)); d.spoken.connect(func(w: String, x: String, _h: String) -> void: heard.append([w, x])); for i in 4: await tree.process_frame
-	await _incidents(); await _people(); await _gates(); await _systems(); await _glass(); await _next(); await _mic(); await _big(); await _power(); await _take()
-	var all := 0; for g: String in d.console.groups: for k: String in d.console.groups[g].items: if d.console.groups[g].items[k] is Hw: all += 1; ok(seen.has(g + "/" + k), "%s/%s has no check" % [g, k])
+	await _incidents(); await _people(); await _talk(); await _gates(); await _airport(); await _systems(); await _glass(); await _next(); await _big(); await _power(); await _all(); await _take()
+	var all := 0
 	for k: String in d.controls: if d.controls[k] is Hw or d.controls[k] is HwLamp: all += 1; ok(seen.has(k), "%s has no check" % k)
 	print("  %d controls and lamps, %d checks" % [all, seen.size()]); BossMode.stop(); main.queue_free(); await tree.process_frame; RenderingServer.render_loop_enabled = true; return fails
 
+
+# ================================================================== the screens
+## A screen of its own with the hand of this desk, drawn once
+func glass(id: String) -> BossPanel:
+	var x: Control = PanelScreen.make_content("boss_" + id); x.size = Vector2(PanelRegistry.P["boss_" + id].res); tree.root.add_child(x); await draw(x); return x as BossPanel
+func draw(x: Control) -> void: h._kept.clear(); x.queue_redraw(); await tree.process_frame; await tree.process_frame
+func find(x: BossPanel, t: String) -> Array:
+	for q: Array in x.shown: if str(q[0]).begins_with(t): return q
+	return []
+## Presses the button with these words, and once more when somebody asks back. true = it was there and could be pressed
+func push(x: BossPanel, t: String, done := Callable()) -> bool:
+	await draw(x); var q := find(x, t); if q.is_empty() or not q[2]: return false
+	(q[1] as Callable).call(); if done.is_valid() and not done.call(): await draw(x); q = find(x, t); if not q.is_empty() and q[2]: (q[1] as Callable).call()
+	await draw(x); return true
+
 func open(kind: String) -> Dictionary: var i: Dictionary = b.incidents.start(kind); ok(not i.is_empty(), "no incident " + kind); return i
+func clear_all() -> void:
+	for i: Dictionary in b.incidents.list.duplicate(): b.incidents.list.erase(i); b.incidents.by_id.erase(i.id)
+	for x: String in b.staff.p: if b.staff.p[x].desk == "": b.staff.p[x].task = {}; b.staff.p[x].queue.clear(); b.staff.p[x].state = "free"; b.staff.p[x].then = Callable()
 func _incidents() -> void:
-	var l := []; for k: String in ["breaker_trips", "bridge", "fence", "bags", "debris", "aerial_wet", "cooling"]: if BossKinds.K.has(k) and b.incidents.can(k): var i: Dictionary = b.incidents.start(k); if not i.is_empty(): l.append(i)
-	ok(l.size() >= 5, "only %d incidents to try" % l.size()); await tree.process_frame; var pick := con("incidents", "pick"); var was: int = h.incident().id; step(pick); did("incidents/pick", h.incident().id != was, "picks no other incident"); step(pick, -1); ok(h.incident().id == was, "the big knob does not come back")
-	# the six keys: each gives exactly the order that stands on its place of the glass
+	for k: String in ["breaker_trips", "bridge", "bags", "fence", "aerial_wet", "drain", "pump_stops"]: if b.incidents.can(k): b.incidents.start(k)
+	var x := await glass("incidents"); var was: int = h.incident().id; ok(x.turn(1) and h.incident().id != was, "E picks no other incident"); x.turn(-1); ok(h.incident().id == was, "Q does not come back")
+	# every kind of order that is offered does something, and stays where it is
 	var tried := {}
-	for k: String in BossKinds.K: if b.incidents.list.size() < 14 and b.incidents.can(k): b.incidents.start(k)
 	for i: Dictionary in b.incidents.open().duplicate():
-		for n in [5, 4, 3, 2, 1, 0]:
-			if tried.has(n) or i.state == "closed": continue
-			h.take("incident", i.id); var o: Array = h.orders(); if n >= o.size() or not o[n].ok or o[n].id.begins_with("send:") and b.staff.busy(o[n].id.trim_prefix("send:")): continue
-			var c := con("incidents", "order%d" % (n + 1)); var one: Dictionary = b.incidents.get_one(i.id); one.level = "worse"; one.waits = "you"; h._kept.clear(); var glow := lamp(c); var f := func() -> String: return var_to_str([one.state, one._orders, one._handed])
-			var before: String = f.call(); if OS.get_cmdline_user_args().has("--debug"): print("KEY ", n, " ", o[n].id, " inc ", i.id, " ", before.replace("\n", " ").left(200))
-			var worked := mean(c, func() -> bool: return f.call() != before); did("incidents/order%d" % (n + 1), worked, "%s changes nothing (%s)" % [o[n].label, h.said]); ok(glow in ["green", "amber"], "order%d: the lamp is dark while %s can be given" % [n + 1, o[n].label]); tried[n] = true
-			if OS.get_cmdline_user_args().has("--debug"): print("   -> ", f.call().replace("\n", " ").left(200), " said ", h.said, " told ", told.slice(-2))
-	for n in 6: ok(tried.has(n), "no order was ever on key %d" % (n + 1))
-	# nothing on a key: the lamp is dark and it says so
-	var keep: Array = b.incidents.list.duplicate(); b.incidents.list.clear(); h._kept.clear(); ok(lamp(con("incidents", "order1")) == "", "order1: lit without an incident"); told.clear(); tap(con("incidents", "order1")); ok(not told.is_empty(), "order1: silent without an incident"); b.incidents.list.append_array(keep)
-	var i: Dictionary = open("drain") if b.incidents.can("drain") else b.incidents.open()[-1]; h.take("incident", i.id); i.owner = ""; i.level = "worse"; var send := con("incidents", "send"); ok(lit(send), "send: dark while nobody is on something that gets worse"); mean(send, func() -> bool: return i.owner != "" or not i.tasks.is_empty()); did("incidents/send", i.owner != "" or not i.tasks.is_empty(), "nobody goes: " + h.said); ok(lamp(send) == "", "send: lit while somebody is on it")
-	heard.clear(); tap(con("incidents", "call")); did("incidents/call", not heard.is_empty(), "nobody answers")
-	var w: Dictionary = b.incidents.open().filter(func(x: Dictionary) -> bool: return not x._left_alone)[0]; h.take("incident", w.id); tap(con("incidents", "wait")); did("incidents/wait", w._left_alone, "it does not wait")
-	var all := con("incidents", "all"); tap(all); did("incidents/all", d.channel == "all" and lit(all), "the microphone is open to '%s', lamp '%s'" % [d.channel, lamp(all)]); tap(all); ok(d.channel == "" and lamp(all) == "", "all: stays open")
-	# quiet and the lamp Somebody calls
-	b.phones._wait.clear(); d._slow = 0.0; ok(d.controls.call_lamp._read.call() in ["off", "", false, null], "call_lamp: lit and nobody calls: %s" % d.controls.call_lamp._read.call()); var c: Dictionary = b.phones.call_in(0); await tree.process_frame; did("call_lamp", d.controls.call_lamp._read.call() not in ["off", "", false, null], "dark while the phone rings")
-	var q: Hw = d.controls.quiet; tap(q); did("quiet", d.quiet and lamp(q) == "amber", "quiet %s, lamp '%s'" % [d.quiet, lamp(q)]); ok(b.phones.waiting().size() == 1, "quiet: it hangs up"); tap(q); ok(not d.quiet and lamp(q) == "", "quiet stays"); ok(c.patience >= 40.0, "a call dies after %.0f s" % c.patience); go(39.0); ok(not b.phones.waiting().is_empty(), "a call dies before 40 s"); b.phones._wait.clear()
+		if i.state == "closed": continue
+		h.take("question", 0); h.take("incident", i.id); await draw(x); var ids := h.orders().map(func(o: Dictionary) -> String: return o.id)
+		for o: Dictionary in h.orders().duplicate():
+			var g: String = o.group; h._kept.clear(); if tried.has(g) or not o.ok or g == "send" and (not b.staff.p.has(o.who) or b.staff.busy(o.who)) or not h.orders().any(func(q: Dictionary) -> bool: return q.id == o.id): continue
+			var one: Dictionary = b.incidents.get_one(i.id); var f := func() -> String: return var_to_str([one.state, one._orders, one._handed, one.tasks.size()])
+			var before: String = f.call(); var words: String = b.staff.The(o.who) if g == "send" else ("%s, take" % b.staff.name_of(o.who) if g == "hand" else str(o.label)); var there := await push(x, words, func() -> bool: return f.call() != before); ok(there, "no button “%s”" % words); ok(f.call() != before, "“%s” changes nothing (%s)" % [words, h.said]); tried[g] = true
+			if one.state != "closed" and h.incident().get("id", 0) == i.id: h._kept.clear(); var now := h.orders().map(func(q: Dictionary) -> String: return q.id); ok(ids.filter(func(q: String) -> bool: return now.has(q)) == now.filter(func(q: String) -> bool: return ids.has(q)), "the orders change places: %s, %s" % [ids, now])
+	ok(tried.has("send") and tried.size() >= 2, "only these orders were tried: %s" % [tried.keys()])
+	# asking the one who is there
+	for i: Dictionary in b.incidents.open():
+		for o: Dictionary in b.incidents.orders(i.id): if o.group == "send" and o.ok and b.staff.p.has(o.who) and not b.staff.busy(o.who) and i.tasks.is_empty(): b.incidents.order(i.id, o.id, true); break
+	go(3.0)
+	var at: Array = b.incidents.open().filter(func(i: Dictionary) -> bool: return i.tasks.any(func(t: Dictionary) -> bool: return t.state in ["going", "working"] and b.staff.p.has(t.who)))
+	if at.is_empty(): ok(false, "nobody is on the way to anything: %s" % [b.incidents.open().map(func(i: Dictionary) -> Array: return [i.kind, i.state, i.tasks.map(func(t: Dictionary) -> Array: return [t.who, t.state])])])
+	else:
+		var i: Dictionary = at[0]; h.take("incident", i.id); await draw(x); var who: String = x._there(i); var n: int = b.talk.lines(who).size(); ok(await push(x, "What do you see?"), "one cannot ask him"); go(6.0); ok(b.talk.lines(who).size() > n + 1, "%s says nothing" % who)
+	# a question: its answers have numbers
+	b.decisions.clear(); b.ask({"kind": "test", "team": "liaison", "who": "liaison", "via": "desk", "title": "Shall I?", "text": "Shall I?", "options": [{"id": "yes", "label": "Yes", "ok": true}, {"id": "no", "label": "No", "ok": true}], "by_itself": ""}); var q: Dictionary = b.decisions[-1]; h.take("question", q.id); await draw(x)
+	ok(x.key(2), "key 2 is no answer"); ok(not b.decisions.has(q), "the question stays open"); ok(not x.key(9), "key 9 does something"); x.queue_free()
 
 func _people() -> void:
-	var pick := con("people", "pick"); h.card(); var was := h.person; step(pick); did("people/pick", h.person != was, "picks nobody else"); var pg := con("people", "page"); h.people_page = "now"; pg.poll(false); step(pg); did("people/page", h.people_page == "trust", "shows %s" % h.people_page); step(pg, -1)
-	var free: Array = b.staff.p.keys().filter(func(x: String) -> bool: return not b.staff.busy(x) and b.staff.p[x].state == "free"); ok(free.size() > 1, "nobody is free"); if free.is_empty(): return
-	h.take("person", free[0]); heard.clear(); tap(con("people", "call")); did("people/call", not heard.is_empty() and heard[0][0] == free[0], "%s does not answer" % free[0])
-	# (the ones that are open already have used everybody up)
-	for i: Dictionary in b.incidents.list.duplicate(): b.incidents.list.erase(i); b.incidents.by_id.erase(i.id)
-	for x: String in b.staff.p: if b.staff.p[x].desk == "": b.staff.p[x].task = {}; b.staff.p[x].state = "free"; b.staff.p[x].then = Callable()
-	# send: somebody who can, to something that gets worse with nobody on it
-	var sent := false; var send := con("people", "send")
-	for k: String in BossKinds.K.keys():
-		if sent or not BossKinds.K.has(k) or not b.incidents.can(k): continue
+	clear_all(); var x := await glass("people"); var was := h.person; x.turn(1); ok(h.person != was, "E picks nobody else"); ok(await push(x, "The desks"), "no page for the desks"); ok(h.people_page == "shifts", "shows " + h.people_page); ok(await push(x, "Everybody"), "no way back")
+	var sent := false
+	for k: String in BossKinds.K:
+		if sent or not b.incidents.can(k): continue
 		var i: Dictionary = b.incidents.start(k); if i.is_empty(): continue
-		i.level = "worse"; var who: Array = b.staff.who_can(i.id).filter(func(x: Dictionary) -> bool: return not b.staff.busy(x.id)); if who.is_empty(): continue
-		h.take("incident", i.id); h.take("person", who[0].id); if i.owner != "": continue
-		ok(lit(send), "people/send: dark while %s could go" % who[0].id); mean(send, func() -> bool: return b.staff.busy(who[0].id)); did("people/send", b.staff.busy(who[0].id) and (i.owner == who[0].id or i.tasks.any(func(t: Dictionary) -> bool: return t.who == who[0].id)), "%s does not go to %s: %s" % [who[0].id, k, h.said]); ok(lamp(send) == "", "people/send: lit although somebody goes"); sent = true
-	if not sent: did("people/send", false, "nothing to send anybody to")
-	free = b.staff.p.keys().filter(func(x: String) -> bool: return not b.staff.busy(x) and b.staff.p[x].state == "free"); if free.is_empty(): fails.append("nobody left for a break"); return
-	var id: String = free[-1]; h.take("person", id); var br := con("people", "break"); b.staff.p[id].tired = 20.0; h._kept.clear(); ok(lamp(br) == "", "break: lit for somebody who is fresh"); b.staff.p[id].tired = 85.0; h._kept.clear(); ok(lamp(br) == "amber", "break: dark for somebody who is worn out")
-	mean(br, func() -> bool: return b.staff.p[id].state != "free"); go(200.0); did("people/break", b.staff.p[id].state == "break" or b.staff.p[id].tired < 80.0, "%s does not rest: %s, %s" % [id, b.staff.p[id].state, h.said]); if b.staff.p[id].state == "break": tap(br); go(1.0); ok(b.staff.p[id].state != "break", "break: it does not end")
-	b.staff.p[id].mood = 40.0; b.staff.p[id].bond = 40.0; tap(con("people", "kind")); did("people/kind", b.staff.p[id].mood > 40.0 or b.staff.p[id].bond > 40.0, "a kind word changes nothing: " + h.said)
-	var tr := con("people", "trust"); var r: Array = b.staff.p.keys().filter(func(x: String) -> bool: return not b.trust.rights(x).is_empty()); h.take("person", r[0]); b.trust.give_all(r[0], false); h._kept.clear(); ok(lamp(tr) == "", "trust: lit without rights"); tap(tr); did("people/trust", b.trust.rights(r[0]).all(func(x: Dictionary) -> bool: return x.on) and lamp(tr) == "green", "rights %s, lamp '%s'" % [b.trust.rights(r[0]).map(func(x: Dictionary) -> bool: return x.on), lamp(tr)]); tap(tr); ok(lamp(tr) == "", "trust: does not go back")
+		var who: Array = b.staff.who_can(i.id).filter(func(c: Dictionary) -> bool: return not b.staff.busy(c.id)); if who.is_empty(): continue
+		h.take("incident", i.id); h.take("person", who[0].id); ok(await push(x, "Send there", func() -> bool: return b.staff.busy(who[0].id)), "%s cannot be sent" % who[0].id); sent = b.staff.busy(who[0].id); ok(sent, "%s does not go to %s: %s" % [who[0].id, k, h.said])
+	ok(sent, "nobody was sent"); var free: Array = b.staff.p.keys().filter(func(id: String) -> bool: return not b.staff.busy(id) and b.staff.p[id].state == "free"); if free.is_empty(): ok(false, "nobody is left for a break"); return
+	h.take("person", free[-1]); await push(x, "Break", func() -> bool: return b.staff.p[free[-1]].state == "break"); ok(b.staff.p[free[-1]].state == "break" or h.said != "", "Break does nothing and says nothing"); ok(await push(x, "Talk"), "no Talk"); ok(h.talk_page == "talk" and h.person == free[-1], "Talk opens %s with %s" % [h.talk_page, h.person]); x.queue_free()
+
+## Whatever one can say, somebody answers; whoever wants something waits for an answer and gets it
+func _talk() -> void:
+	clear_all(); var x := await glass("phone"); h.talk_page = "talk"; var said := 0
+	for id: String in [b.staff.seat.TWR, b.staff.seat.GND, b.staff.seat.APP, b.staff.seat.DEL, "bea", "ramp", "chief"]:
+		h.take("person", id)
+		for o: Dictionary in b.talk.can(id).duplicate():
+			b.talk.waiting.erase(id); if not b.talk.can(id).any(func(c: Dictionary) -> bool: return c.id == o.id): continue
+			h.take("person", id); await draw(x); var n: int = b.talk.lines(id).size(); ok(await push(x, o.label), "%s: no button “%s”" % [id, o.label]); go(5.0); ok(b.talk.lines(id).size() >= n + 2, "%s: “%s” gets no answer" % [id, o.label]); said += 1
+			if b.talk.waiting.has(id): await draw(x); ok(x.key(1), "%s: his question has no key 1" % id); ok(not b.talk.waiting.has(id), "%s: still waits for an answer" % id)
+	print("  %d things said, all answered" % said); ok(said >= 30, "only %d things to say" % said); b.talk.force.clear() if b.talk.force is Dictionary else null
+	# the telephones
+	b.phones._wait.clear(); b.decisions.clear(); var c: Dictionary = b.phones.call_in(0); ok(not c.is_empty(), "nobody calls"); ok(await push(x, "Calls"), "no page for the calls"); ok(await push(x, "Answer"), "one cannot answer"); await draw(x); ok(not x._line().is_empty(), "nobody is on the line"); ok(x.key(1), "no first answer"); ok(x._line().is_empty(), "he is still on the line")
+	await draw(x); var nums: Array = x.shown.filter(func(q: Array) -> bool: return b.phones.book().any(func(p: Dictionary) -> bool: return p.name == q[0])); ok(not nums.is_empty(), "no number to call")
+	ok(await push(x, "A whole team"), "no page for the teams"); ok(await push(x, "Fire and rescue"), "no fire team"); ok(h.channel == "fire", "speaks to " + h.channel); var says: Array = b.desk.channels().filter(func(q: Dictionary) -> bool: return q.id == "fire")[0].says; told.clear(); ok(await push(x, says[0].label), "nothing to say to them"); ok(not told.is_empty(), "the fire team does not answer"); h.talk_page = "talk"; x.queue_free()
 
 func _gates() -> void:
-	h.planes(); h.visit(); var was := h.plane; ok(h.planes().size() > 1, "%d planes at the gates" % h.planes().size()); step(con("gates", "plane")); did("gates/plane", h.plane != was, "picks no other plane"); var s := h.stand; step(con("gates", "stand")); did("gates/stand", h.stand != s or h.stands().size() == 1, "picks no other stand")
-	b.staff.p.tug.task = {}; b.staff.p.tug.state = "free"; b.staff.p.tug.then = Callable()
-	h.gates_page = "terminal"; var pg := con("gates", "page"); pg.poll(false); step(pg); did("gates/page", h.gates_page == "cargo", "shows " + h.gates_page); h.gates_page = "terminal"
-	# a plane that is still coming gets another stand; one that stands there is towed
-	var con_ := con("gates", "confirm"); var made := false; var tow := con("gates", "tow"); var towed := false
-	for k: String in h.planes():
-		var v: Dictionary = b.gates.visit(k); if v.is_empty(): continue
-		h.take("plane", k); h.stand = h._next_of(h.stands(), "", 1); if h.stand == "" or h.stand == v.stand: continue
-		var to := h.stand; var from: String = v.stand
-		if not made and b.gates.can_use(k, to).get("ok", true) and v.state not in ["here", "ready"]:
-			v = b.gates.visit(k); var clash: String = v.clash; ok(lit(con_) == (clash != ""), "confirm: lamp '%s' with clash '%s'" % [lamp(con_), clash]); made = mean(con_, func() -> bool: return b.gates.visit(k).get("stand", from) == to); did("gates/confirm", made, "%s stays at %s: %s" % [k, from, h.said])
-		elif not towed and v.state in ["here", "ready"]:
-			var n := b.staff.busy("tug"); towed = mean(tow, func() -> bool: return b.staff.busy("tug") and not n or b.gates.visit(k).get("stand", from) == to); if towed: did("gates/tow", true, "")
-	if not made: did("gates/confirm", false, "no plane got another stand: " + h.said)
-	if not towed: did("gates/tow", false, "no plane was towed: " + h.said)
+	clear_all(); var x := await glass("gates"); var r: BossRamp = b.ramp; go(20.0)
+	for k: String in BossRamp.KINDS:
+		var was: int = r.crew_state(k).coming; var o: Array = x.shown.filter(func(q: Array) -> bool: return q[0] == "+1"); ok(o.size() + BossRamp.KINDS.keys().filter(func(z: String) -> bool: return r.crew_state(z).coming > 0).size() == BossRamp.KINDS.size(), "no + for " + k); ok(was == 0, k + " is coming already"); (o[0][1] as Callable).call(); if r.crew_state(k).coming == 0: (o[0][1] as Callable).call()
+		ok(r.crew_state(k).coming == 1, "no more %s: %s" % [k, h.said]); await draw(x)
+	var moved := false; var served := false
+	for page: String in ["terminal", "cargo", "remote"]:
+		h.gates_page = page; h.plane = ""; await draw(x)
+		for key: String in h.planes():
+			h.take("plane", key); await draw(x); var v := h.visit(); if v.is_empty(): continue
+			if not moved and h.stand != "": var to := h.stand; var from: String = v.stand; await push(x, "Tow to" if v.state in ["here", "leaving"] else "Send to", func() -> bool: return b.gates.visit(key).get("stand", from) == to or b.staff.busy("tug")); moved = b.gates.visit(key).get("stand", from) == to or b.staff.busy("tug") or b.staff.p.tug.doing != ""
+			if not served and not find(x, "Serve it first").is_empty() and find(x, "Serve it first")[2]: await push(x, "Serve it first"); served = r.turn_of(key).first; ok(served, "%s is not served first: %s" % [key, h.said]); ok(await push(x, "Close the doors"), "the doors cannot be closed"); go(2.0); ok(r.turn_of(key).is_empty() or r.info(key).filter(func(q: Array) -> bool: return q[0] != "Fuel").all(func(q: Array) -> bool: return q[4] == "done") or r.ready_in(r.turn_of(key)) < 300.0, "%s goes on loading" % key)
+	ok(moved, "no plane got another place: " + h.said); ok(served, "no plane is being served"); x.queue_free()
+
+func _airport() -> void:
+	clear_all(); var x := await glass("airport"); var p: String = Airport.PAIRS.keys()[0]; for q: String in Sim.closed_runways.keys(): b.runways.open(q, true)
+	for q: Array in [["Everybody", "all"], ["Lights", "lights"], ["Surface", "surface"], ["Teams", "teams"]]: ok(await push(x, q[0]) and h.airport.show == q[1], "the page %s shows %s" % [q[0], h.airport.show])
+	ok(x.wheel(Vector2(300, 200), 1) and h.airport.zoom > 1.0, "the wheel does not zoom"); h.airport.zoom = 1.0; ok(not x.wheel(Vector2(x.size.x - 50, 200), 1), "the wheel zooms beside the map")
+	b.runways.wish = 0; b.talk.force.clear(); var w: int = b.runways.rate; ok(await push(x, "–"), "no less"); ok(b.runways.wish == w - 2, "asks for %d and not %d" % [b.runways.wish, w - 2]); await push(x, "+"); ok(b.runways.wish == w, "asks for %d and not %d" % [b.runways.wish, w])
+	var shut := func() -> bool: return Sim.closed_runways.has(p)
+	await push(x, "Close for 10 min", shut); ok(shut.call() and b.runways.until[p] > b.time, "not closed for ten minutes: " + h.said); await push(x, "Open it now", func() -> bool: return not shut.call()); ok(not shut.call(), "it does not open: " + h.said)
+	await push(x, "Close it", shut); ok(shut.call() and b.runways.until[p] == 0.0, "not closed: " + h.said); await push(x, "Quick look, then open"); go(200.0); ok(not shut.call(), "still closed after the quick look: %s" % [Sim.closed_runways])
+	var f: String = Sim.rwy_config.flow; await push(x, "Land the other way", func() -> bool: return Sim.rwy_config.flow != f); ok(Sim.rwy_config.flow != f, "they land as before: " + h.said); Sim.set_runway_config(AIControllers.config_for(f)); b.runways.turning = 0.0
+	b.staff.p.ops1.task = {}; b.staff.p.snow.task = {}; ok(await push(x, "Inspect it", func() -> bool: return not Game.field.jobs.is_empty()), "no inspection"); ok(not Game.field.jobs.is_empty(), "no car drives out: " + h.said); x.queue_free()
 
 func _systems() -> void:
-	h.system = ""; h.row(); var was := h.system; step(con("systems", "pick")); did("systems/pick", h.system != was, "picks no other"); h.systems_page = "all"; var pg := con("systems", "page"); pg.poll(false); step(pg); did("systems/page", h.systems_page == "power", "shows " + h.systems_page); h.systems_page = "all"
+	var x := await glass("systems"); for q: Array in [["Power", "power"], ["Building", "building"], ["Runways", "runways"], ["Ramp", "ramp"], ["Now", "all"]]: ok(await push(x, q[0]) and h.systems_page == q[1], "the page %s shows %s" % [q[0], h.systems_page])
 	for k: String in ["start", "stop", "reset", "auto"]:
-		var c := con("systems", k); var worked := false; var last := ""
+		var worked := false; var last := ""
 		for id: String in h.systems():
-			h.take("system", id); var w: Array = h._way(k); if w.is_empty() or not w[0].ok or b.systems.remote_block(id) != "" or k == "auto" and str(w[0].value) == "AUTO": continue
-			var state := func() -> String: var r: Dictionary = b.systems.one(id); return var_to_str([r.state, r.text, r.controls.map(func(x: Dictionary) -> Array: return [x.id, x.value, x.ok]), b.day.entries.size(), b.events.size(), h.camera])
-			var before: String = state.call(); worked = mean(c, func() -> bool: return state.call() != before); last = "%s: %s" % [id, h.said]; if worked: if k == "auto": ok(lamp(c) == "green", "auto: %s is on auto and the lamp is '%s'" % [id, lamp(c)])
-			if worked: break
-		did("systems/" + k, worked, "changes no system (%s)" % last)
-	# nothing to do: dark, and it says why
-	for id: String in h.systems(): h.take("system", id); if h.way_words("stop") == "": ok(lamp(con("systems", "stop")) == "", "stop: lit for " + id); told.clear(); tap(con("systems", "stop")); ok(not told.is_empty(), "stop: silent for " + id); break
+			h.take("system", id); var w: Array = h._way(k); if worked or w.is_empty() or not w[0].ok or b.systems.remote_block(id) != "" or k == "auto" and str(w[0].value) == "AUTO": continue
+			var state := func() -> String: var r: Dictionary = b.systems.one(id); return var_to_str([r.state, r.text, r.controls.map(func(c: Dictionary) -> Array: return [c.id, c.value, c.ok]), b.day.entries.size(), b.events.size(), h.camera])
+			var before: String = state.call(); await push(x, {"start": "Start", "stop": "Stop", "reset": "Reset", "auto": "Automatic"}[k], func() -> bool: return state.call() != before); worked = state.call() != before; last = "%s: %s" % [id, h.said]
+		ok(worked, "%s changes no system (%s)" % [k, last])
+	x.queue_free()
 
 func _glass() -> void:
-	var r := con("sky", "range"); var v: int = h.sky.range; step(r) or step(r, -1); did("sky/range", h.sky.range != v, "the range stays")
-	for k: String in ["rain", "holding", "fuel"]: var c := con("sky", k); var on: bool = h.sky[k]; tap(c); did("sky/" + k, h.sky[k] != on and c.value == h.sky[k], "stays %s, the switch says %s" % [on, c.value]); tap(c)
-	for n in range(1, 7): var c := con("cameras", "picture%d" % n); if h.camera.picture == n: h.camera.picture = n % 6 + 1
-	for n in range(1, 7):
-		tap(con("cameras", "picture%d" % n)); var shine := range(1, 7).filter(func(x: int) -> bool: return lamp(con("cameras", "picture%d" % x)) != ""); did("cameras/picture%d" % n, h.camera.picture == n and shine == [n], "picture %d, lamps %s" % [h.camera.picture, shine])
-	var st: DeskStick = con("cameras", "stick"); var pan: float = h.camera.pan; st.lean(Vector2(1, 0.5)); for i in 12: st._process(0.05)
-	did("cameras/stick", absf(h.camera.pan - pan) > 0.5, "the camera does not turn"); var z := con("cameras", "zoom"); var zo: float = h.camera.zoom; step(z) or step(z, -1); did("cameras/zoom", h.camera.zoom != zo, "no zoom"); var fo := con("cameras", "follow"); var f: bool = h.camera.follow; tap(fo); did("cameras/follow", h.camera.follow != f and fo.value == h.camera.follow, "follow stays"); tap(fo)
-	var sh := con("airport", "show"); h.airport.show = "teams"; sh.poll(false); step(sh); did("airport/show", h.airport.show == "all", "shows " + str(h.airport.show)); h.airport.show = "teams"; z = con("airport", "zoom"); zo = h.airport.zoom; step(z) or step(z, -1); did("airport/zoom", h.airport.zoom != zo, "no zoom"); h.airport.zoom = 1.0
-	var nx := con("airport", "next"); var open_: Array = b.incidents.open().duplicate(); if open_.size() < 2: did("airport/next", false, "nothing open"); return
-	for i: Dictionary in open_: i.level = "held"; i.waits = ""
-	var a: Dictionary = open_[-1]; a.level = "danger"; a.waits = "you"; h.take("incident", open_[0].id if open_[0].id != a.id else open_[1].id); var glow := lamp(nx); tap(nx); did("airport/next", glow == "amber" and h.incident().id == a.id, "lamp '%s', goes to %s and not to %s" % [glow, h.incident().id, a.id]); ok(lamp(nx) == "", "next: still lit while he looks at it")
-
-func _next() -> void:
-	var c := con("next", "hours"); h.hours = 3; c.poll(false); step(c); did("next/hours", h.hours == 6, "%d hours" % h.hours); h.hours = 3
-	for m: String in ["chillers", "lifts", "gen1"]: b.upkeep.cond[m] = 9.0
-	var was := h.bar.duplicate(); h.bar_now(); was = h.bar.duplicate(); step(con("next", "pick")); did("next/pick", h.bar != was, "picks no other bar"); var t0: float = h.bar_now().t0; var conf := con("next", "confirm"); ok(lamp(conf) == "", "next/confirm: lit before anything was pushed")
-	tap(con("next", "later")); tap(con("next", "later")); did("next/later", absf(h.bar_now().t0 - t0 - 1200.0) < 5.0, "moves by %.0f s" % (h.bar_now().t0 - t0)); ok(lit(conf), "next/confirm: dark while a bar waits to be confirmed"); tap(con("next", "earlier")); did("next/earlier", absf(h.bar_now().t0 - t0 - 600.0) < 5.0, "moves to %.0f s" % (h.bar_now().t0 - t0))
-	var n := b.upkeep.slots.size(); mean(conf, func() -> bool: return b.upkeep.slots.size() > n); did("next/confirm", b.upkeep.slots.size() == n + 1 and absf(b.upkeep.slots[-1].t0 - t0 - 600.0) < 40.0, "%d jobs instead of %d: %s" % [b.upkeep.slots.size(), n + 1, h.said]); ok(lamp(conf) == "", "next/confirm: lit when all is confirmed")
-
-func _mic() -> void:
-	for id: String in ["all", "technicians", "airfield", "fire", "ramp", "snow", "tower"]:
-		var c: Hw = d.controls["mic_" + id]; tap(c); var says: Array = h.other().get("list", []); did("mic_" + id, d.channel == id and lamp(c) == "green" and says.size() > 0, "channel '%s', lamp '%s', %d things to say" % [d.channel, lamp(c), says.size()]); heard.clear(); if not says.is_empty(): tap(con("incidents", "order1")); ok(not heard.is_empty() or not told.is_empty(), "mic_%s: nobody answers" % id)
-		tap(c); ok(d.channel == "" and lamp(c) == "", "mic_%s: stays open" % id)
-	heard.clear(); told.clear(); tap(d.controls.report); did("report", not heard.is_empty(), "nobody reports")
+	var x := await glass("sky"); ok(await push(x, "60 mi") and h.sky.range == 60, "the range stays"); await push(x, "30 mi"); for q: Array in [["Rain", "rain"], ["Waiting", "holding"], ["Fuel", "fuel"]]: var on: bool = h.sky[q[1]]; await push(x, q[0]); ok(h.sky[q[1]] != on, "%s stays" % q[0]); await push(x, q[0])
+	x.queue_free(); x = await glass("camera"); for n in range(1, 7): ok(x.key(n) and h.camera.picture == n, "key %d shows picture %d" % [n, h.camera.picture])
+	ok(await push(x, "Stay where") and not h.camera.follow, "the cameras still follow"); ok(await push(x, "Follow") and h.camera.follow, "the cameras do not follow"); var z: float = h.camera.zoom; x.wheel(Vector2(200, 200), 1); ok(h.camera.zoom != z, "the wheel does not zoom"); h.camera.zoom = 2.0; x.queue_free()
+	var st: DeskStick = d.controls.stick; var pan: float = h.camera.pan; st.lean(Vector2(1, 0.5)); for i in 12: st._process(0.05)
+	did("stick", absf(h.camera.pan - pan) > 0.5, "the camera does not turn"); var c: Hw = d.controls.zoom; var zo: float = h.camera.zoom; step(c) or step(c, -1); did("zoom", h.camera.zoom != zo, "no zoom")
 	var v: float = d.volume; step(d.controls.volume) or step(d.controls.volume, -1); did("volume", d.volume != v, "the volume stays")
 
+func _next() -> void:
+	var x := await glass("next"); ok(await push(x, "6 hours") and h.hours == 6, "%d hours" % h.hours); await push(x, "3 hours")
+	for m: String in ["chillers", "lifts", "gen1"]: b.upkeep.cond[m] = 9.0
+	h.bar_now(); var was := h.bar.duplicate(); x.turn(1); ok(h.bar != was, "E picks no other job"); var t0: float = h.bar_now().t0; ok(await push(x, "Later") and await push(x, "Later"), "no Later"); ok(absf(h.bar_now().t0 - t0 - 1200.0) < 5.0, "moves by %.0f s" % (h.bar_now().t0 - t0)); await push(x, "Earlier"); ok(absf(h.bar_now().t0 - t0 - 600.0) < 5.0, "moves to %.0f s" % (h.bar_now().t0 - t0))
+	var n := b.upkeep.slots.size(); await push(x, "Plan it" if h.bar_now().new else "Confirm", func() -> bool: return b.upkeep.slots.size() > n); ok(b.upkeep.slots.size() == n + 1 and absf(b.upkeep.slots[-1].t0 - t0 - 600.0) < 40.0, "%d jobs instead of %d: %s" % [b.upkeep.slots.size(), n + 1, h.said]); x.queue_free()
+
+## Every button of every screen once: none may be silent, break a script or leave the screen empty
+func _all() -> void:
+	var n := 0; clear_all()
+	for k: String in ["breaker_trips", "bridge", "bags", "drain"]: if b.incidents.can(k): b.incidents.start(k)
+	for id: String in ["incidents", "people", "gates", "phone", "systems", "airport", "next", "sky", "camera"]:
+		var x := await glass(id); var done := {}
+		for turn in 60:
+			await draw(x); var q: Array = x.shown.filter(func(z: Array) -> bool: return z[2] and not done.has(z[0]) and not str(z[0]).begins_with("Take over") and not str(z[0]).begins_with("Give back")); if q.is_empty(): break
+			done[q[0][0]] = true; n += 1; (q[0][1] as Callable).call()
+		ok(done.size() >= 2, "%s has only %d buttons" % [id, done.size()]); x.queue_free()
+	print("  %d buttons pressed" % n); ok(n > 70, "only %d buttons" % n); for q: String in Sim.closed_runways.keys(): b.runways.open(q, true)
+
+# ================================================================== the metal
 func _big() -> void:
 	for p: String in Sim.closed_runways.keys(): b.runways.open(p, true)
 	for q: Array in [["close_n", "lamp_n", "09L/27R"], ["close_s", "lamp_s", "09R/27L"]]:
@@ -144,6 +172,7 @@ func _big() -> void:
 	for k: String in ["evacuate", "crash_alarm", "fuel_stop"]: ok(not d.controls[k].enabled, k + " works under its cover"); d.lift_lid(k, true)
 	mean(d.controls.evacuate, func() -> bool: return b.desk.evacuated); did("evacuate", b.desk.evacuated and b.w.desk_queue("TWR") != null, "nobody leaves"); d.controls.evacuate._grace = 0.0; tap(d.controls.evacuate); ok(not b.desk.evacuated, "evacuate: they do not come back")
 	tap(d.controls.crash_alarm); did("crash_alarm", b.desk.alarm_level == 2, "no engine rolls"); tap(d.controls.crash_alarm); ok(b.desk.alarm_level == 0, "crash_alarm: they do not stand down"); tap(d.controls.fuel_stop); did("fuel_stop", Game.field.fuel_stop, "the pumps run on"); tap(d.controls.fuel_stop); ok(not Game.field.fuel_stop, "fuel_stop: the pumps stay off"); for k: String in d.lids: d.lift_lid(k, false)
+
 
 func _power() -> void:
 	var li: Hw = d.controls.lights; li._change(2); did("lights", int(Game.lighting.rwy["09L/27R"]) == 2 and int(Game.lighting.rwy["09R/27L"]) == 2, "steps %s" % Game.lighting.rwy); li._change(5); var u: Building = Game.building
@@ -153,14 +182,16 @@ func _power() -> void:
 	var a: Hw = d.controls.gen_auto; ok(lamp(a) == "", "gen_auto: lit although they were started by hand"); tap(a); did("gen_auto", u.gen_mode == "AUTO" and u.gen2_mode == "AUTO" and lamp(a) == "green", "%s %s '%s'" % [u.gen_mode, u.gen2_mode, lamp(a)])
 	var sc: Hw = d.controls.scene; sc._change(3); await tree.process_frame; did("scene", Game.tower.lamp_mode == "red", "the light is " + str(Game.tower.lamp_mode)); sc._change(0); await tree.process_frame; d.controls.dim._change(0.3); did("dim", absf(d.screens.boss_sky.bright - 0.3) < 0.01, "the screens stay at %.2f" % d.screens.boss_sky.bright); d.controls.dim._change(0.7)
 
-## Take over: there with one key, back by standing up or with the same key; held down he stays at the desk
+
+## Take over: there with one button, back by standing up
 func _take() -> void:
 	var p := Game.player; var t := Game.tower; p.go_to_position(&"BOSS"); await frames(110); p.sit(t.chairs[&"BOSS"]); await frames(60); ok(p.seated == t.chairs[&"BOSS"], "he does not sit at the desk")
-	var c := con("people", "take"); var who: String = b.staff.seat.get("TWR", ""); h.take("person", who); var case_: int = h.incident().get("id", 0); h.take("incident", case_); ok(lamp(c) == "", "take: lit before"); p.yaw = 0.3; p.pitch = -0.2; tap(c); await frames(200)
-	did("people/take", "TWR" in b.holding and p.seated == t.chairs[&"TWR"] and Game.is_player(&"TWR") and lamp(c) == "white", "holding %s, sits at %s, lamp '%s'" % [b.holding, p.seated.name if p.seated != null else "nothing", lamp(c)])
+	var x := await glass("people"); var who: String = b.staff.seat.get("TWR", ""); h.take("person", who); var case_: int = h.incident().get("id", 0); h.take("incident", case_); p.yaw = 0.3; p.pitch = -0.2; await push(x, "Take over"); await frames(200)
+	ok("TWR" in b.holding and p.seated == t.chairs[&"TWR"] and Game.is_player(&"TWR"), "holding %s, sits at %s" % [b.holding, p.seated.name if p.seated != null else "nothing"])
 	for i in 12: BossTakeover.tick(0.3)
 	p.stand_up(); await frames(4); if OS.get_cmdline_user_args().has("--debug"): print("up ", p.seated, " ", BossTakeover.place, " ", BossMode.brain.holding)
 	BossTakeover.tick(0.3); if OS.get_cmdline_user_args().has("--debug"): print("tick ", p.seated, " ", BossTakeover.place, " ", BossMode.brain.holding)
 	await frames(200); if OS.get_cmdline_user_args().has("--debug"): print("later ", p.seated, " ", BossTakeover.place, " ", BossMode.brain.holding, " ", p.global_position, " ", p._gliding)
 	ok(p.seated == t.chairs[&"BOSS"], "take: standing up does not bring him back, he sits at %s" % (p.seated.name if p.seated != null else "nothing")); ok(not "TWR" in b.holding and not Game.is_player(&"TWR"), "take: the desk was not given back: %s" % [b.holding]); ok(absf(p.yaw - 0.3) < 0.02 and h.incident().get("id", 0) == case_, "take: he lost his place: %.2f, incident %s" % [p.yaw, h.incident().get("id", 0)])
-	h.take("person", b.staff.seat.get("APP", "")); c.long_press.emit(); await frames(60); ok("APP" in b.holding and p.seated == t.chairs[&"BOSS"], "take held down: %s, sits at %s" % [b.holding, p.seated.name if p.seated != null else "nothing"]); tap(c); await frames(30); ok(not "APP" in b.holding, "take: APP is not given back")
+	x.queue_free()
+

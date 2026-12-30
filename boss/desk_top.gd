@@ -1,7 +1,7 @@
 class_name BossDeskTop
 extends Node3D
-## The boss desk as a thing in the room: walnut and black metal, twelve screens in one bent wall and in front of them the console, the sloped metal in which every button, dial
-## and switch sits (boss/console.gd), three telephones, the microphone. The model comes from tools/make_boss_desk.py, the places from boss/desk_places.gd (generated), the plan
+## The boss desk as a thing in the room: walnut and black metal, twelve screens in one bent wall and in front of them the console, sloped metal with the few switches a hand
+## really works in a tower (boss/console.gd), a keyboard, three telephones, the microphone. Everything else happens on the screens. The model comes from tools/make_boss_desk.py, the places from boss/desk_places.gd (generated), the plan
 ## is BOSS.md (last chapter) and BOSS_DESK.md 1. What the hand has chosen there: boss/desk_hand.gd.
 ## Every switch does the same as its twin elsewhere ("one state, two handles"): with boss mode on through the brain (BossMode.brain.desk), otherwise straight in the simulation.
 ## Loaded by tower/interior/interior.gd. BossDeskTop.it is the desk that stands; controls, screens, console and phones are its parts by name.
@@ -11,10 +11,7 @@ const MODEL := "res://assets/boss/boss_desk.glb"
 const N := "09L/27R"
 const S := "09R/27L"
 const NEAR_NM := 2.0                     ## closing a runway asks first when a plane is nearer than this
-const SURE_S := 7.0                      ## so long "Do you mean it?" waits for the second press
-## key on the microphone: [channel of the brain, name]
-const CHANNELS := [["all", "All"], ["tower", "Tower"], ["fire", "Fire"], ["airfield", "Ops"], ["ramp", "Ramp"], ["technicians", "Techs"], ["snow", "Snow"]]
-const WHO_HEARS := {"all": "Everybody", "tower": "The controllers", "fire": "Fire and rescue", "airfield": "The airfield team", "ramp": "The ramp", "technicians": "The technicians", "snow": "The snow team"}
+const SURE_S := 7.0                      ## so long "Are you sure?" waits for the second press
 ## our own surfaces: [taken from TowerMaterials, tint, {other values}]
 const LOOK := {
 	"walnut": ["oak_dark", Color(0.75, 0.70, 0.66), {"rough": 0.72, "bump": 0.8, "uv_scale": Vector2(1.35, 1.35), "spec": 0.42}], "black_metal": ["metal_dark", Color(0.150, 0.151, 0.156), {"rough": 0.80, "metal": 0.35}],
@@ -30,7 +27,6 @@ const WARM := Vector3(1.0, 0.80, 0.56)
 
 static var it: BossDeskTop = null
 signal spoken(who: String, text: String, how: String)      ## somebody says something at this desk
-signal channel_changed(id: String)       ## the key pressed on the microphone; the Phone screen then shows what one can say
 
 var controls := {}                       ## name -> Hw or HwLamp
 var screens := {}                        ## id -> PanelScreen
@@ -38,8 +34,6 @@ var console: BossConsole                 ## the metal in front of the chair, wit
 var hand: BossHand                       ## what is chosen: incident, person, plane, system ...
 var phones := {}                         ## "phone_1" (outside) "phone_2" (inside) "red_line" -> BossTelephone
 var lids := {}                           ## "crash" "evacuate" "fuel" -> {node, open, at, edge, over}
-var channel := ""                        ## whom the microphone speaks to, "" = nobody
-var quiet := false                       ## the bells are silenced until somebody new calls
 var dim := 0.72                          ## brightness of this desk, 0..1: screens, the light under the shelf, the reading lamp
 var lamp_on := true
 var volume := 0.7                        ## of the loudspeaker in the corners
@@ -47,7 +41,6 @@ var chair: Node3D
 var mats := TowerMaterials.new()
 var _parts := {}                         ## group in the model -> [[material, mesh], ...]
 var _sure := {}                          ## order -> ms until which the second press counts
-var _knew := {}                          ## calls that rang when Quiet was pressed
 var _spot := SpotLight3D.new()
 var _brain: BossBrain
 var _slow := 0.0
@@ -114,21 +107,18 @@ func _key(key: String, group: String, x: float, y: float, size: Vector2, cap: St
 	var h := Hw.make("button", o); put(key, h, group, x, y); h.moved.connect(func(_v: Variant) -> void: press.call()); if lamp.is_valid(): h.lamp = func() -> String: return str(lamp.call())
 	return h
 
-## The controls that belong to no screen: microphone, alarms, runways, power, light. The rest makes boss/console.gd out of its table.
+## All of them: light, loudspeaker, alarms, runways, runway lights, generators, camera.
 func _switches() -> void:
 	# ---- the light in the room and on this desk
-	put("scene", Hw.make("rotary", {"strip": "m", "label": "", "positions": ["Day", "Evening", "Night", "Red"], "values": [0, 1, 2, 3], "what": "Room light", "place_size": 0.0035}).bind(func() -> int: return maxi(0, ["day", "evening", "night", "red"].find(interior().scene)) if interior() != null else 0, func(v: Variant) -> void: if interior() != null: interior().set_scene(int(v))), "room", 0, -0.0060, 1.15)
+	put("scene", Hw.make("rotary", {"strip": "m", "label": "", "positions": ["Day", "Evening", "Night", "Red"], "values": [0, 1, 2, 3], "what": "Room light", "place_size": 0.0035}).bind(func() -> int: return maxi(0, ["day", "evening", "night", "red"].find(interior().scene)) if interior() != null else 0, func(v: Variant) -> void: if interior() != null: interior().set_scene(int(v))), "room", -0.0300, -0.0060)
 	var br := Hw.make("knob", {"strip": "m", "label": "Bright", "min": 0.05, "max": 1.0, "step": 0.05, "drop": 0.0290, "cap_size": 0.0044, "what": "Brightness of this desk", "say": func(v: Variant) -> String: return "Brightness of this desk: %d percent" % roundi(float(v) * 100.0)}).bind(func() -> float: return dim, func(v: Variant) -> void: set_dim(float(v)))
 	put("dim", br, "room", 0, 0); br.transform = place(P.CORNERS.bright)
+	# ---- the camera in the hand
+	put("stick", console.stick(), "cameras", -0.0360, 0.0)
+	put("zoom", Hw.make("knob", {"strip": "m", "label": "Zoom", "min": 1.0, "max": 8.0, "step": 0.5, "drop": 0.0310, "cap_size": BossConsole.NAME, "what": "Zoom of the camera"}).bind(func() -> float: return hand.camera.zoom, func(v: Variant) -> void: hand.camera.zoom = float(v); hand.chosen.emit("camera")), "cameras", 0.0420, -0.0040)
 	# ---- everybody out
 	_guarded("evacuate", "evacuate", "lid_red", Hw.make("mushroom", {"plate": false, "color": "red", "what": "Everybody out", "say": func(v: Variant) -> String: return "Everybody out: the bells ring. Pull it out when all is well" if v else "Everybody out. Press to clear the tower"}).bind(evacuated, func(v: Variant) -> void: set_evacuate(bool(v))), "evacuate")
-	# ---- the microphone
-	for i in 7:
-		var c: String = CHANNELS[i][0]
-		var h := _key("mic_" + c, "mic", -0.0760 + (i % 3) * 0.0445, 0.0300 - (i / 3) * 0.0320, Vector2(0.0410, 0.0285), CHANNELS[i][1], func() -> String: return "%s hear you. Press to switch off" % WHO_HEARS[c] if channel == c else "Speak to: %s" % WHO_HEARS[c].to_lower(), func() -> void: set_channel(c), func() -> String: return "green" if channel == c else "", {"hold": 0.7, "hold_action": "ask for a report"})
-		h.long_press.connect(func() -> void: report(c))
-	_key("report", "mic", -0.00925, -0.0340, Vector2(0.0855, 0.0285), "Report", func() -> String: return "Report: %s say what is wrong" % WHO_HEARS[channel if channel != "" else "all"].to_lower(), func() -> void: report(channel if channel != "" else "all"))
-	put("volume", Hw.make("knob", {"strip": "m", "label": "Volume", "min": 0.0, "max": 1.0, "step": 0.05, "drop": 0.0300, "cap_size": 0.0056, "what": "Volume of the loudspeaker"}).bind(func() -> float: return volume, func(v: Variant) -> void: volume = float(v)), "mic", 0.0690, 0.0030)
+	put("volume", Hw.make("knob", {"strip": "m", "label": "Volume", "min": 0.0, "max": 1.0, "step": 0.05, "drop": 0.0300, "cap_size": 0.0056, "what": "Volume of the loudspeaker"}).bind(func() -> float: return volume, func(v: Variant) -> void: volume = float(v)), "room", 0.0340, -0.0060)
 	# ---- the runways
 	for i in 2:
 		var pair: String = [N, S][i]; var n: String = ["27R", "27L"][i]; var x := -0.0335 + i * 0.0670; var id: String = ["close_n", "close_s"][i]
@@ -140,14 +130,11 @@ func _switches() -> void:
 	# ---- the big buttons under their covers
 	_guarded("crash_alarm", "crash", "lid_yellow", Hw.make("mushroom", {"plate": false, "color": "red", "what": "Crash alarm", "say": func(v: Variant) -> String: return "Crash alarm is given. Twist it out to stand down" if v else "Crash alarm. Press to send all fire engines"}).bind(crash, func(v: Variant) -> void: set_crash(bool(v))), "crash alarm")
 	_guarded("fuel_stop", "fuel", "lid_black", Hw.make("button_latch", {"plate": false, "shape": "square", "color": "yellow", "what": "Fuel stop", "say": func(v: Variant) -> String: return "Fuel stop is on. Press to let the pumps run again" if v else "Fuel stop. Press to stop every pump"}).bind(func() -> bool: return field() != null and field().fuel_stop, func(v: Variant) -> void: if field() != null: field().set_fuel_stop(bool(v))), "fuel stop")
-	# ---- bells, at the right end of the incidents
-	_key("quiet", "incidents", 0.2360, -0.0350, Vector2(0.106, 0.034), "Quiet", func() -> String: return "The bells are quiet. Whoever rings is still waiting" if quiet else "Quiet. Stops every bell and buzzer, not the cause", func() -> void: hush(), func() -> String: return "amber" if quiet else "")
-	put("call_lamp", HwLamp.make("tile", {"lines": ["SOMEBODY", "CALLS"], "w": 0.104, "h": 0.048, "color": "amber", "tell": func() -> String: return calls_words()}).bind(func() -> Variant: return _call_lamp()), "incidents", 0.2360, 0.0290)
 	# ---- runway lights and generators
-	put("lights", Hw.make("rotary", {"strip": "m", "label": "Both runways", "positions": ["0", "1", "2", "3", "4", "5"], "values": [0, 1, 2, 3, 4, 5], "drop": 0.0295, "cap_size": 0.0045, "place_size": 0.0042, "what": "Lights of both runways", "say": func(v: Variant) -> String: return "Lights of both runways: %s" % ("off" if int(v) == 0 else "step %d of 5" % int(v))}).bind(func() -> int: return light_step(), func(v: Variant) -> void: set_light_step(int(v))), "power", -0.0650, 0.0010, 1.25)
-	for q: Array in [["gen1", "Start 1", 0.0230], ["gen2", "Start 2", 0.0800]]:
-		var g: String = q[0]; _key(g, "power", q[2], 0.0230, Vector2(0.0530, 0.034), q[1], func() -> String: return gen_words(g), func() -> void: start_gen(g), func() -> String: return gen_lamp(g))
-	_key("gen_auto", "power", 0.0515, -0.0190, Vector2(0.110, 0.034), "Auto", func() -> String: return "Both generators watch the mains by themselves" if gens_auto() else "Auto. The generators start by themselves when the mains fail", func() -> void: gens_to_auto(), func() -> String: return "green" if gens_auto() else "")
+	put("lights", Hw.make("rotary", {"strip": "m", "label": "", "positions": ["0", "1", "2", "3", "4", "5"], "values": [0, 1, 2, 3, 4, 5], "drop": 0.0295, "cap_size": 0.0045, "place_size": 0.0042, "what": "Lights of both runways", "say": func(v: Variant) -> String: return "Lights of both runways: %s" % ("off" if int(v) == 0 else "step %d of 5" % int(v))}).bind(func() -> int: return light_step(), func(v: Variant) -> void: set_light_step(int(v))), "lights", 0, -0.0060, 1.35)
+	for q: Array in [["gen1", "Start 1", -0.0390], ["gen2", "Start 2", 0.0390]]:
+		var g: String = q[0]; _key(g, "power", q[2], 0.0190, Vector2(0.0700, 0.036), q[1], func() -> String: return gen_words(g), func() -> void: start_gen(g), func() -> String: return gen_lamp(g))
+	_key("gen_auto", "power", 0, -0.0330, Vector2(0.1480, 0.036), "Auto", func() -> String: return "Both generators watch the mains by themselves" if gens_auto() else "Auto. The generators start by themselves when the mains fail", func() -> void: gens_to_auto(), func() -> String: return "green" if gens_auto() else "")
 
 ## A button that must not be pressed by accident: its flap has to be lifted first.
 func _guarded(key: String, group: String, lid: String, h: Hw, words: String) -> void:
@@ -167,14 +154,14 @@ func lift_lid(key: String, open: bool) -> void:
 	if b() != null: b().desk.lift(key, open)
 
 # ================================================================== what the switches mean
-## Gives an order to the brain. When it asks "Do you mean it?", the same order within a few seconds is meant.
+## Gives an order to the brain. When it asks "Are you sure?", the same order within a few seconds is meant.
 func _order(id: String, value: Variant, sure := false) -> bool:
 	if b() == null: return false
 	b().desk.lift(id, true); var key := id + str(value); var r: Dictionary = b().desk.use(id, value, sure or means(key)); return answer(key, r)
 func means(key: String) -> bool: var yes: bool = _sure.get(key, 0) > Time.get_ticks_msec(); _sure.erase(key); return yes
 func _ask(key: String, text: String) -> void: _sure[key] = Time.get_ticks_msec() + int(SURE_S * 1000.0); Bus.toast.emit(text, "warn")
 func answer(key: String, r: Dictionary) -> bool:
-	if r.get("sure", false) and not r.get("ok", true): _ask(key, str(r.text) + " Then do it once more."); return false
+	if r.get("sure", false) and not r.get("ok", true): _ask(key, str(r.text) + " Do it once more and it is done."); return false
 	if str(r.get("text", "")) not in ["", "Done."]: Bus.toast.emit(str(r.text), "info" if r.get("ok", true) else "warn")
 	return r.get("ok", true)
 
@@ -182,7 +169,7 @@ func set_closed(pair: String, on: bool) -> void:
 	var id := "close_n" if pair == N else "close_s"; var name_ := "27R" if pair == N else "27L"
 	if on:                                                        # somebody on final? Then he has to go around, so ask first
 		var near := nearest(pair)
-		if near.d < NEAR_NM and not means(id + "near"): _ask(id + "near", "%s is %.1f miles from this runway. Do you mean it? Then turn the key once more." % [near.ac.callsign, near.d]); return
+		if near.d < NEAR_NM and not means(id + "near"): _ask(id + "near", "%s is %.1f miles from this runway and would have to go around. Turn the key once more to close it anyway." % [near.ac.callsign, near.d]); return
 	if b() != null: _order(id, on, on); return
 	PanelCommon.set_closed(pair, on, "closed from the boss desk"); Bus.toast.emit("Tower: runway %s is %s." % [name_, "closed" if on else "open again"], "warn" if on else "good")
 
@@ -204,7 +191,7 @@ func evacuated() -> bool: return b().desk.evacuated if b() != null else _out
 func set_evacuate(v: bool) -> void:
 	var brain_ := b() != null
 	if brain_ and not _order("evacuate", v): return
-	if not brain_ and v and not means("out"): _ask("out", "Everybody leaves the tower then. Do you mean it? Press once more."); return
+	if not brain_ and v and not means("out"): _ask("out", "Everybody leaves the tower then. Press once more if that is what you want."); return
 	_out = v
 	if room() != null and (str(room().state.get("fire", "")) != "") != v: room().set_fire("boss", v)
 	if v and is_instance_valid(Game.tower) and Game.tower.has_method("open_door"): Game.tower.open_door(true)
@@ -236,38 +223,7 @@ func gen_words(g: String) -> String: return "Generator %s: %s" % [g.right(1), {"
 static func gens_auto() -> bool: return building() != null and building().gen_mode == "AUTO" and building().gen2_mode == "AUTO"
 static func gens_to_auto() -> void: if building() != null: building().set_gen_mode("AUTO"); building().set_gen2_mode("AUTO")
 
-## The microphone: a key chooses who hears you. What you say stands on the Phone screen (it reads `channel`).
-func set_channel(id: String) -> void:
-	channel = "" if channel == id else id; channel_changed.emit(channel); if channel == "": return
-	if is_instance_valid(Game.tower): Game.tower.sound("caution_chime", to_global(Vector3(-0.46, 0.75, -0.42)), -14.0 + 8.0 * volume)
-	if b() == null:
-		if id == "technicians" and interior() != null: interior().call_technician()
-	else: Bus.toast.emit("%s: what you can say stands on the Phone screen." % WHO_HEARS[id], "info")
-## Held down: each of them says his own trouble in one sentence.
-func report(id: String) -> void:
-	if channel != id: set_channel(id)
-	if b() == null: Bus.toast.emit(BossHand.NOBODY, "info"); return
-	for c in b().desk.channels(): if c.id == id and c.says.any(func(s: Dictionary) -> bool: return s.id == "report"): answer("report", b().desk.speak(id, "report")); return
-	var n := 0
-	for i in b().incidents.open():
-		var team := str(i.get("team", "")); if id != "all" and team != {"tower": "controllers"}.get(id, id): continue
-		var who: String = i.owner if b().staff.p.has(i.owner) else str(i.told.get("who", "")); b().say(who, b().incidents.report(i), "radio"); n += 1; if n >= 3: break
-	if n == 0: b().say({"tower": b().tower(), "fire": "chief", "airfield": "ops1", "ramp": "ramp", "technicians": "bea", "snow": "snow"}.get(id, "liaison"), "Nothing new from us.", "radio")
-
-func hush() -> void:
-	quiet = not quiet; _knew = {}
-	if not quiet: return
-	for c in waiting(): _knew[c.id] = true
-	if room() != null: room().acknowledge()
-	elif building() != null: building().acknowledge()
 static func waiting() -> Array: return b().phones.waiting() if b() != null else []
-func calls_words() -> String:
-	var w := waiting(); if w.is_empty(): return "Nobody is calling"
-	return "%s calls: %s%s" % [w[0].name, w[0].about, "" if w.size() == 1 else ". And %d more" % (w.size() - 1)]
-func _call_lamp() -> Variant:
-	var w := waiting(); if w.is_empty(): return "off"
-	return "on fast" if w.any(func(c: Dictionary) -> bool: return c.line == "red") else ("on blink" if console.urgent == null else "on")          # one lamp at a time asks for the eye
-
 func set_dim(v: float) -> void:
 	dim = clampf(v, 0.05, 1.0); for id in screens: screens[id].bright = dim
 	_glow = -1.0
@@ -296,8 +252,7 @@ func read_book() -> void:
 func _solid() -> void:
 	var inside := []; for n in find_children("*", "Interactable", true, false): inside.append(transform.affine_inverse() * (transform * _in_desk(n)))
 	var boxes := []; for q: Array in P.BOXES: boxes.append([Vector3(q[0][0], 0.66, 0.24), Transform3D(Basis(Vector3.UP, deg_to_rad(q[2])), Vector3(q[1][0], 0.33, q[1][2]))])
-	for f: Array in [["cameras", 0.84, -0.09], ["airport", 0.66, 0.171], ["next", 0.84, -0.055]]:            # the metal itself: a slab under each of the three slopes, so that a click ends there
-		var a := console.place(f[0]); boxes.append([Vector3(f[1], 0.335, 0.012), a * Transform3D(Basis.IDENTITY, Vector3(f[2], 0.092, -0.016))])
+	for q: Array in P.LEDGE: boxes.append([q[0], place(q[1])])            # the metal itself: a slab under each slope, so that a click ends there
 	for s in [-1.0, 1.0]: var w := Vector3(s * 0.96, P.TOP - 0.020, -0.02); boxes.append([Vector3(0.24, 0.028, 0.34), Transform3D(Basis(Vector3.UP, deg_to_rad(-42.0 * s)), w)])
 	Cabinets.build(self, boxes, inside)
 
@@ -317,14 +272,14 @@ func _join() -> void:
 	_level(chair, HwKit.level_at(self))
 	for k: String in phones: _level(phones[k], BossConsole.level(k))
 	for k: String in lids: _level(lids[k].node, BossConsole.level({"crash_alarm": "crash", "fuel_stop": "fuel"}.get(k, k)))
-	console.finish(); console.metal.append_array(console.heavy.map(func(q: Array) -> Node: return q[1]))
+	console.finish(); pass
 	if is_instance_valid(t) and "extra_seats" in t and TowerLayout.SPOTS.has("boss_desk"): t.extra_seats["BOSS"] = seat()
 
 ## Where one sits here, as TowerLayout.SEATS has it: a high chair, so that the whole console, the screens and the runways above them are in one picture.
 func seat() -> Dictionary:
 	var pitch := deg_to_rad(P.LOOK); var look := Basis(Vector3.RIGHT, -pitch); var out := {}
 	for k: Array in [["sit", Vector3(0, P.EYE, 0)], ["stand", Vector3(0, 1.73, 0.15)]]: var x := Transform3D(transform.basis * look, transform * (k[1] as Vector3)); out[k[0]] = [x.origin.x, x.origin.y, x.origin.z, x.basis.x.x, x.basis.x.y, x.basis.x.z, x.basis.y.x, x.basis.y.y, x.basis.y.z, x.basis.z.x, x.basis.z.y, x.basis.z.z]
-	out["desk"] = {"eye": transform * Vector3(0, 1.185, -0.10), "turn": rad_to_deg(transform.basis.get_euler().y), "pitch": 45.0, "fov": 56.0, "side": 66.0, "slide": 0.30, "strip": console.of("incidents")}          # the look down (tower/player.gd)
+	out["desk"] = {"eye": transform * Vector3(0, 1.185, -0.10), "turn": rad_to_deg(transform.basis.get_euler().y), "pitch": 45.0, "fov": 56.0, "side": 66.0, "slide": 0.30, "strip": console.strips.get("boss_incidents")}          # the look down (tower/player.gd)
 	return out
 
 static func _level(n: Node, l: Vector3) -> void:
@@ -366,9 +321,9 @@ func _speak() -> void:
 
 func _process(dt: float) -> void:
 	if b() != _brain:
-		_brain = b(); channel = ""; quiet = false; _say.clear(); for l in lids: lift_lid(l, false)
+		_brain = b(); _say.clear(); for l in lids: lift_lid(l, false)
 		if hand != null: hand.forget()
-		if _brain != null: _brain.line.connect(say); _brain.asked.connect(func(d: Dictionary) -> void: if int(d.get("call", 0)) != 0 or phones.values().any(func(p: BossTelephone) -> bool: return p.up): hand.take("question", d.id)); _brain.hung_up.connect(func(id: int, how: String) -> void: for p in phones.values(): p.gone(id, how)); _brain.rang.connect(func(c: Dictionary) -> void: if not _knew.has(c.get("id", -1)): quiet = false)
+		if _brain != null: _brain.line.connect(say); _brain.asked.connect(func(d: Dictionary) -> void: if d.get("via", "") == "phone": hand.talk_page = "calls"; hand.chosen.emit("phone")); _brain.hung_up.connect(func(id: int, how: String) -> void: for p in phones.values(): p.gone(id, how)); _brain.rang.connect(func(_c: Dictionary) -> void: hand.chosen.emit("phone"))
 	for l: Dictionary in lids.values():
 		var to := 1.0 if l.open else 0.0
 		if l.at != to: l.at = move_toward(l.at, to, dt * 5.0); (l.node as Node3D).transform = (l.home as Transform3D) * Transform3D(Basis(Vector3.RIGHT, -smoothstep(0.0, 1.0, l.at) * deg_to_rad(104.0)), Vector3.ZERO)

@@ -39,9 +39,10 @@ func _turnaround(ac: Aircraft, icy: bool, flow: float) -> void:
 	var due := ac.sched_time - Sim.time; if due > WINDOW or lost.get(ac.id, 0.0) > MOST: return
 	var f := sys.f; var hold := 0.0; var r := ""
 	if ac.airline != "":
-		if flow < 1.0 and f.fuelling > 0 and Sim.vehicles.any(func(v): return v is Dictionary and v.kind == "fuel" and v.ac_id == ac.id and v.state == "service"): hold = 1.0 - flow; r = "fuel"
-		if f.faults.has("belt_%d" % belt_of(ac.stand)) and hold < 0.6: hold = 0.6; r = "bags"
-		if f.faults.has("bridge_" + ac.stand): hold = 1.0; r = "the jet bridge"
+		var boss: bool = BossMode.brain != null and BossMode.brain.ramp != null and BossMode.brain.ramp.turns.has(ac.id)        # then fuel, bags and doors count there
+		if not boss and flow < 1.0 and f.fuelling > 0 and Sim.vehicles.any(func(v): return v is Dictionary and v.kind == "fuel" and v.ac_id == ac.id and v.state == "service"): hold = 1.0 - flow; r = "fuel"
+		if not boss and f.faults.has("belt_%d" % belt_of(ac.stand)) and hold < 0.6: hold = 0.6; r = "bags"
+		if not boss and f.faults.has("bridge_" + ac.stand): hold = 1.0; r = "the jet bridge"
 	if icy and due < DEICE_AT and not f.treated.has(ac.id): f.deice(ac.id); if due < 25.0: hold = 1.0; r = "de-icing"
 	if hold <= 0.0: return
 	lost[ac.id] = float(lost.get(ac.id, 0.0)) + hold; ac.sched_time += hold; var st: Variant = Sim.state_of(ac); if st != null and st.ready_t > 0.0: st.ready_t += hold

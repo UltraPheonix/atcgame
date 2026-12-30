@@ -1,5 +1,6 @@
 extends BossPanel
-## The airport from above: every open incident where it is, every team on its way to it, what is closed. Show: teams, all (planes and cars too), lights, surface. Zoom goes to the chosen incident.
+## The airport from above: every open incident where it is, every team on its way to it, what is closed. Pages: teams, everybody (planes and cars too), lights, surface. The wheel zooms in on the
+## incident you have opened. On the right the two runways: how they are, and what you can have done to them; above them which way everybody lands and how many an hour.
 
 var _field := KitField.new()
 var _map := Control.new()
@@ -7,13 +8,17 @@ var _was := ""
 var _labels := KitLabels.new(1.2)
 const HOME := Vector2(0, -345)           ## the whole airport, with room for the names below the terminal
 const WIDE := 4560.0
+const CARDS := 760.0                      ## width of the right part
 var _mid := HOME
 var _wide := WIDE
 
 func build() -> void:
 	_map.set_anchors_preset(PRESET_FULL_RECT); _map.size = size; _map.show_behind_parent = true; _map.mouse_filter = MOUSE_FILTER_IGNORE; add_child(_map); _map.draw.connect(_ground)
-func _draw() -> void: _hits.clear(); paint()                          # the ground lies behind and has its own black
-func _rect() -> Rect2: return Rect2(0, TOP, size.x, size.y - TOP)
+func _draw() -> void: _hits.clear(); _nums.clear(); shown.clear(); paint()                          # the ground lies behind and has its own black
+func _rect() -> Rect2: return Rect2(0, TOP, size.x - CARDS, size.y - TOP)
+func wheel(at: Vector2, way: int) -> bool:
+	if at.x > size.x - CARDS or b == null: return false
+	hand._put(hand.airport, "zoom", clampf(hand.airport.zoom + way * 0.5, 1.0, 4.0), "airport"); return true
 func _ground() -> void:
 	_map.draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG); var shut := {}; for p: String in Sim.closed_runways: shut[p] = true
 	_field.draw(_map, {"closed": shut, "use": Sim.rwy_config.arr + Sim.rwy_config.dep, "letters": _field.close(), "numbers": _field.close()})
@@ -35,7 +40,7 @@ func paint() -> void:
 	if b != null: out = b.staff.p.values().filter(func(x: Dictionary) -> bool: return x.state in ["way", "work"] and not _inside(x.place)).size()
 	var shut: Array = Sim.closed_runways.keys(); var fact := "%d open, %d %s out" % [open.size(), out, "team" if out == 1 else "teams"] if b != null else "all quiet from here"
 	if not shut.is_empty(): fact = "runway %s closed" % " and ".join(PackedStringArray(shut.map(func(p: String) -> String: return p.split("/")[1] if Sim.rwy_config.flow == "WEST" else p.split("/")[0]))) + (", %d %s out" % [out, "team" if out == 1 else "teams"] if b != null else "")
-	top("Airport", fact, UiKit.BAD if not shut.is_empty() else UiKit.DIM); _labels.begin(); var show_: String = hand.airport.show; var solid := []
+	top("Airport", fact, UiKit.BAD if not shut.is_empty() else UiKit.DIM); top_tabs([["teams", "Teams"], ["all", "Everybody"], ["lights", "Lights"], ["surface", "Surface"]], hand.airport.show, func(v: String) -> void: hand._put(hand.airport, "show", v, "airport")); _labels.begin(); var show_: String = hand.airport.show; var solid := []
 	for p: String in Airport.PAIRS: solid.append([Rect2(_field.at(Airport.PAIRS[p].get("x0", -1800.0), Airport.PAIRS[p].z) - Vector2(0, 12), Vector2(3600.0 * _field.s, 24)), 20.0])
 	match show_:
 		"lights": _lights()
@@ -49,7 +54,7 @@ func paint() -> void:
 	if show_ == "all": for v: Dictionary in Sim.vehicles: if v.get("who", "") == "" and v.has("pos") and r.has_point(_field.m(v.pos)): _field.car(self, v.pos, UiKit.M_PARKED)
 	if b != null: _teams(r); _incidents(open, r, solid)
 	_labels.solve(r.grow(-6), 0.25, solid, [18.0, 34.0, 58.0, 90.0, 130.0]); _tidy(r.grow(-4)); _labels.draw(self)
-	if show_ == "teams" and b != null: _key(r)
+	draw_rect(Rect2(r.end.x, TOP, CARDS, size.y - TOP), UiKit.BG); UiKit.vline(self, r.end.x, TOP, size.y); if b != null: _runways(r.end.x)
 ## No name leaves the glass; a team that waits at home gives way to one that works
 func _tidy(r: Rect2) -> void:
 	for it: Dictionary in _labels.items:
@@ -88,8 +93,29 @@ func _incidents(open: Array, r: Rect2, solid: Array) -> void:
 func _spot(p: Vector2, i: Dictionary) -> void:
 	if i.id == hand.incident().get("id", 0): draw_rect(Rect2(p - Vector2(20, 20), Vector2(40, 40)), UiKit.ON, false, 2.5)
 	square(p, i, 30.0); touch(Rect2(p - Vector2(18, 18), Vector2(36, 36)), func() -> void: hand.take("incident", i.id))
-func _key(r: Rect2) -> void:
-	put(r.end.x - 330, r.end.y - 36, 314, 30, "violet: teams, squares: incidents", 21, UiKit.FAINT, false, UiKit.RIGHT)
+# ------------------------------------------------------------------ the two runways
+func _runways(x: float) -> void:
+	var st: Dictionary = b.runways.state(); var y := TOP + 8.0; var real := int(round(b.runways.effective())); var other: String = "09" if Sim.rwy_config.flow == "WEST" else "27"; var w := CARDS
+	put(x + 18, y, 190, 30, "Landings an hour", 21, UiKit.DIM); put(x + 18, y + 26, 90, 40, str(real), 34, UiKit.WAIT if real < b.runways.rate - 4 else UiKit.ON, true); fit(x + 66, y + 28, 150, 38, "asked for %d" % (st.wish if st.wish > 0 else st.rate), 21, UiKit.DIM)
+	button(Rect2(x + 222, y + 6, 58, 54), "–", func() -> void: _rate(-2), {"sz": 32}); button(Rect2(x + 288, y + 6, 58, 54), "+", func() -> void: _rate(2), {"sz": 32})
+	var t := "East" if Sim.rwy_config.flow == "WEST" else "West"; button(Rect2(x + 366, y + 6, w - 384, 54), "Turning, %d min left" % ceili(b.runways.turning / 60.0) if st.turning else "Land the other way, runways %s" % other, func() -> void: hand.give("turn", func(sure: bool) -> Dictionary: return b.runways.turn(t.to_upper(), sure)), {"dead": st.turning, "key": "turn", "sz": 23})
+	UiKit.hline(self, x, size.x, y + 70); y += 78.0; var cw := w * 0.5; var k := 0; UiKit.vline(self, x + cw, y - 8, size.y)
+	for p: String in Airport.PAIRS: _card(p, st.runways[p], Rect2(x + k * cw, y, cw, size.y - y)); k += 1
+func _rate(by: int) -> void: var now: int = b.runways.wish if b.runways.wish > 0 else b.runways.rate; hand.give("rate", func(_s: bool) -> Dictionary: return b.runways.set_rate(now + by))
+func _card(p: String, st: Dictionary, r: Rect2) -> void:
+	var x := r.position.x + 18.0; var w := r.size.x - 34.0; var y := r.position.y; var end: String = p.split("/")[1] if Sim.rwy_config.flow == "WEST" else p.split("/")[0]; var shut: bool = Sim.closed_runways.has(p); var u: float = b.runways.until.get(p, 0.0); var use := []
+	if end in Sim.rwy_config.arr: use.append("landing")
+	if end in Sim.rwy_config.dep: use.append("take-off")
+	put(x, y, 90, 44, end, 34, UiKit.ON, true); fit(x + 92, y + 2, w - 92, 42, ("Closed" + (" until " + b.clock(u) if u > b.time else "")) if shut else ("Somebody works on it" if st.state == "works" else "Open, " + " and ".join(PackedStringArray(use))), 24, UiKit.BAD if shut else UiKit.TEXT, shut, UiKit.RIGHT); y += 46.0
+	var f := b.w.f; var ice: int = 6 if f == null else f.worst(p); fit(x, y, w, 30, str(Sim.closed_runways[p]) + "." if shut and str(Sim.closed_runways[p]) != "" else "%s, braking %s" % [st.surface, BossBrain.low(str(st.braking))], 22, UiKit.WAIT if ice < 4 or shut else UiKit.DIM); y += 30.0
+	var n := -1.0; for a: Aircraft in Sim.aircraft: if a.phase == PH.ARRIVAL and not a.on_ground and AirportField.SIDE.get(a.approach_runway if a.approach_runway != "" else a.assigned_runway, "") == p: var d := final_nm(a); if d >= 0.0 and (n < 0.0 or d < n): n = d
+	var near: String = "Next one %.0f miles out" % n if n >= 0.0 else "Nobody on the approach"; fit(x, y, w, 30, "%s. Checked %s ago" % [near, BossBrain.mins(st.inspected_min * 60.0) if st.inspected_min < 120 else "%d hours" % int(st.inspected_min / 60.0)], 21, UiKit.WAIT if st.due else UiKit.DIM); y += 40.0
+	var bw := (w - 8.0) * 0.5; var bh := minf(56.0, (r.end.y - y - 24.0) / 3.0); var l := []
+	var team := func(t: String, what: String, g: Callable) -> Array: return [t, func() -> void: hand.give(what + p, g), what + p]
+	if shut: l = [team.call("Quick look, then open", "quick", func(s_: bool) -> Dictionary: return b.runways.reopen(p, "quick look", s_)), team.call("Full check, then open", "full", func(s_: bool) -> Dictionary: return b.runways.reopen(p, "full", s_)), team.call("Open it now", "open", func(s_: bool) -> Dictionary: return b.runways.reopen(p, "at once", s_)), team.call("Sweep it", "sweep", func(s_: bool) -> Dictionary: return b.runways.clean(p, "sweep", s_))]
+	else: l = [team.call("Inspect it", "inspect", func(s_: bool) -> Dictionary: return b.runways.inspect(p, s_)), team.call("Chase the birds", "birds", func(s_: bool) -> Dictionary: return b.runways.birds(p, s_)), team.call("Sweep it", "sweep", func(s_: bool) -> Dictionary: return b.runways.clean(p, "sweep", s_)), team.call("Close for 10 min", "close10", func(s_: bool) -> Dictionary: return b.runways.close(p, 10, "Closed for ten minutes", s_)), team.call("Close it", "close", func(s_: bool) -> Dictionary: return b.runways.close(p, 0, "", s_))]
+	if f != null and Sim.wx.precip == "snow" and not shut: l[2] = team.call("Clear the snow", "plough", func(s_: bool) -> Dictionary: return b.runways.clean(p, "plough" if AirportField.JOBS.has("plough") else "sweep", s_))
+	for q in l.size(): button(Rect2(x + (q % 2) * (bw + 8.0), y + int(q / 2.0) * (bh + 8.0), bw, bh), l[q][0], l[q][1], {"key": l[q][2], "sz": 22})
 func _note(x: float, y: float, s: String, col: Color, al := UiKit.CENTER) -> void: put(x - 260, y - 16, 520, 32, s, 24, col, false, al)
 func _lights() -> void:
 	var f: AirportField = b.w.f if b != null else Game.field; if f == null: return

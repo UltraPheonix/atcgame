@@ -15,21 +15,54 @@ func _ready() -> void:
 			var kv := a.substr(2).split("=", true, 1)
 			args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("panel"): _panel_shot(); return
-	var want: Array = MODULES.keys()
-	if args.has("mods"): want = args.mods.split(",")
-	for m in MODULES:
-		if want.has(m) and ResourceLoader.exists(MODULES[m]):
-			var s = load(MODULES[m])
-			if s == null or not s.can_instantiate(): push_error("module failed: " + m); continue
-			var n: Node = s.new(); n.name = m.capitalize(); mods[m] = n
-			match m:
-				"world": Game.world = n
-				"tower": Game.tower = n
-				"player": Game.player = n
-			add_child(n)
-	if Game.tower != null: preload("res://guide/binder.gd").place_all(Game.tower)
-	if Game.tower != null: Game.tower.add_child(preload("res://tower/coat_hook.gd").new())
+	# started as the game, not by a test: with a picture, in small steps
+	if scene_file_path != "" and DisplayServer.get_name() != "headless" and not args.has("shot") and not args.has("shift") and not args.has("mock"): await _start(); return
+	for m in _wanted(): _build(m)
+	_dress(); Radio.begin()
 	if args.has("shot") or args.has("shift") or args.has("mock"): await _harness()
+
+func _wanted() -> Array: return MODULES.keys().filter(func(m: String) -> bool: return (not args.has("mods") or args.mods.split(",").has(m)) and ResourceLoader.exists(MODULES[m]))
+func _build(m: String) -> void:
+	var s = load(MODULES[m])
+	if s == null or not s.can_instantiate(): push_error("module failed: " + m); return
+	var n: Node = s.new(); n.name = m.capitalize(); mods[m] = n
+	match m:
+		"world": Game.world = n
+		"tower": Game.tower = n
+		"player": Game.player = n
+	add_child(n)
+func _dress() -> void:
+	if Game.tower != null: preload("res://guide/binder.gd").place_all(Game.tower); Game.tower.add_child(preload("res://tower/coat_hook.gd").new())
+
+# ------------------------------------------------------------------ the start one sees
+const WORDS := {"world": "Hills, sea and sky", "airfield": "Runways and taxiways", "aircraft": "Aircraft", "tower": "The tower", "systems": "Power, computers and radios", "field": "Lights, radar and landing beams", "interior": "Desks and screens", "floors": "The lower floors", "people": "Your people", "boss": "The boss desk"}
+const BUILT := 0.45                      ## share of the bar for building, the rest is for showing it the first time
+## Builds one part after the other while the picture stays alive. Nothing of the airport is drawn before all of it stands; then it is shown piece by piece, because every new piece makes the
+## graphics card prepare its programs, and all at once would be minutes of a frozen black window on a computer that has never run the game.
+func _start() -> void:
+	var l := LoadingScreen.new(); l.first = str(Settings.get_v("game/prepared")) != _this_build(); add_child(l); var vp := get_viewport(); vp.disable_3d = true; await l.step(0.01, "Good morning")
+	var want := _wanted(); var t0 := Time.get_ticks_msec(); var last: Array = want.filter(func(m: String) -> bool: return m == "menu"); want = want.filter(func(m: String) -> bool: return m != "menu")
+	for i in want.size(): await l.step(lerpf(0.02, BUILT, i / float(want.size())), WORDS.get(want[i], "")); _build(want[i])
+	_dress(); await l.step(BUILT, "Your Mac prepares the graphics" if OS.get_name() == "macOS" else "Preparing the graphics"); var t1 := Time.get_ticks_msec()
+	for m in last: _build(m)                  # its camera looks at the airport
+	get_tree().paused = true; var parts := _parts(); for n: Node3D in parts: n.visible = false
+	vp.disable_3d = false; await l.step(BUILT + 0.02, "")
+	for i in parts.size():
+		if is_instance_valid(parts[i]): parts[i].visible = true
+		if i % 3 == 2 or i == parts.size() - 1: await l.step(lerpf(BUILT + 0.03, 0.97, (i + 1.0) / parts.size()), "")
+	get_tree().paused = false; await l.step(1.0, "Welcome to the tower"); if l.first: Settings.data["game/prepared"] = _this_build(); Settings.save_file()
+	print("Start: built in %.1f s, shown after %.1f s, %d parts" % [(t1 - t0) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, parts.size()]); Radio.begin(); l.fade()
+## Every branch of the airport that can be seen now, large ones in smaller pieces
+func _parts() -> Array:
+	var o := []
+	for m: String in mods:
+		if not mods[m] is Node3D: continue
+		var c: Array = mods[m].get_children().filter(func(n: Node) -> bool: return n is Node3D and n.visible and not n is Camera3D and not n is Light3D)
+		if m == "player" or c.is_empty(): continue
+		for n: Node3D in c:
+			var g: Array = n.get_children().filter(func(x: Node) -> bool: return x is Node3D and x.visible and not x is Camera3D and not x is Light3D) if n.get_class() == "Node3D" and n.get_script() == null else []; o.append_array(g if g.size() > 3 else [n])
+	return o
+static func _this_build() -> String: return "%s %s" % [ProjectSettings.get_setting("application/config/version", "0"), RenderingServer.get_video_adapter_name()]
 
 func arg_f(k: String, d: float) -> float:
 	return float(args[k]) if args.has(k) else d

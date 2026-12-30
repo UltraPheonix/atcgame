@@ -1,11 +1,12 @@
-"""The boss desk on the raised deck of the cab: a wide curved desk of dark oiled walnut with a slim screen wall in two rows and, in front of the chair, one large sloped
-console of black metal in which every button, dial and switch sits. Also three telephones, the goose-neck of the microphone, covers, joystick, the heavy knob, lamp, chair.
+"""The boss desk on the raised deck of the cab: a wide curved desk of dark oiled walnut, one bent wall of glass in two rows round the chair, and in front of it a single low
+ledge of black metal: keyboard and trackpad in the middle, real equipment left and right (runway keys, runway lights, alarms, camera stick, generators) and the three telephones.
+Everything one says, plans or decides happens on the glass; only what is a real switch in a real tower is a switch here.
 Writes assets/boss/boss_desk.glb, assets/boss/atlas.png and boss/desk_places.gd.   python3 tools/make_boss_desk.py [--samples=64 | --nobake]
 
 Frame (metres): the origin is on the deck, straight below the head of whoever sits there. x right, y up, z back; that person looks along -z.
 The desk has three straight faces, joined with mitres: L (turned 42 degrees), M, R. Inside a face x runs along it and z is the same as in the middle one, so one profile
 serves all three. On the console a place is (x along the face, v up the slope from its front edge). boss/desk_top.gd and boss/console.gd read the places from
-boss/desk_places.gd: change them here, not there. BOSS.md (last chapter) and BOSS_DESK.md 1.2 are the plan behind the numbers.
+boss/desk_places.gd: change them here, not there.
 
 What has to stay visible: from the eye (EYE above the deck) the near edge of runway 27L lies 10.0 degrees below the horizon; nothing of the desk may reach higher."""
 import os, sys, math, random
@@ -15,7 +16,8 @@ import make_tower_props as P
 OUT = ROOT + "/assets/boss"; os.makedirs(OUT, exist_ok=True); R = random.Random(11); P.R = R
 
 TURN = 42.0
-FACE = {"L": RY(TURN) @ T(-.185, 0, -.075), "M": Matrix.Identity(4), "R": RY(-TURN) @ T(.185, 0, -.075)}
+OFFX, OFFZ = .240, .118                                         # how far the side faces stand out: OFFZ makes the bend wider
+FACE = {"L": RY(TURN) @ T(-OFFX, 0, -OFFZ), "M": Matrix.Identity(4), "R": RY(-TURN) @ T(OFFX, 0, -OFFZ)}
 TOP = .694                                                        # the wood
 EYE = 1.41                                                        # the head of whoever sits there; the chair is a high one with a ring for the feet
 LOOK = 25.0                                                       # and he looks so many degrees down: console, screens and the runways above them are in one picture
@@ -26,36 +28,39 @@ K = 1.04                                                          # the screens 
 C35, S35, C55, S55 = (f(math.radians(a)) for a in (35, 55) for f in (math.cos, math.sin))
 
 # ---- the console: one sloped panel, front edge at CZ, CY, CD deep, 12 degrees steep
-CZ, CY, CD, SLOPE = -.405, .704, .335, 12.0; CC, CS = math.cos(math.radians(SLOPE)), math.sin(math.radians(SLOPE)); CEND = .4905
+CZ, CY, CD, SLOPE = -.405, .704, .195, 12.0; CC, CS = math.cos(math.radians(SLOPE)), math.sin(math.radians(SLOPE)); CEND = .4905
 def slope(v): return (CZ - v * CC, CY + v * CS)                    # z, y of a place on it
-# plates of the groups: (face, x of the middle, v of the middle, width, depth). Back row: what belongs to the lower screens, right under them. Front row: the upper screens, nearest the hand
-VB, DB, VF, DF = .240, .176, .076, .136
-GROUPS = {"people": ("L", -.2875, VB, .405, DB), "gates": ("L", .1165, VB, .387, DB), "incidents": ("M", 0, VB, .640, DB), "systems": ("R", -.1160, VB, .388, DB),
-          "phone_2": ("R", .1590, VB, .146, DB), "phone_1": ("R", .3130, VB, .146, DB), "red_line": ("R", .4420, VB, .096, DB),
-          "sky": ("L", -.3890, VF, .202, DF), "cameras": ("L", -.1300, VF, .300, DF), "mic": ("L", .1415, VF, .227, DF),
-          "airport": ("M", -.1750, VF, .180, DF), "crash": ("M", -.0370, VF, .088, DF), "runways": ("M", .0950, VF, .160, DF), "fuel": ("M", .2240, VF, .082, DF),
-          "power": ("R", -.1300, VF, .250, DF), "next": ("R", .1480, VF, .290, DF), "room": ("R", .3460, VF, .090, DF), "evacuate": ("R", .4450, VF, .092, DF)}
+# plates: (face, x of the middle, v of the middle, width, depth), one row. Middle: keyboard and trackpad, the crash alarm beside them. Left what belongs to the field, right power and telephones
+V, D = .0975, .165
+GROUPS = {"evacuate": ("L", -.386, V, .096, D), "fuel": ("L", -.286, V, .090, D), "cameras": ("L", -.149, V, .170, D), "lights": ("L", .003, V, .120, D), "runways": ("L", .160, V, .180, D),
+          "crash": ("M", -.2450, V, .092, D), "keyboard": ("M", 0, V, .330, D), "trackpad": ("M", .2450, V, .138, D),
+          "power": ("R", -.160, V, .180, D), "room": ("R", .000, V, .130, D), "phone_2": ("R", .1530, V, .146, D), "phone_1": ("R", .3040, V, .146, D), "red_line": ("R", .4300, V, .096, D)}
 # in the two corners where the faces meet there is room for one round thing each: the microphone and the brightness of the desk. (side, v)
-CORNERS = {"mic_neck": (-1, .116), "bright": (1, .112)}
+CORNERS = {"mic_neck": (-1, .118), "bright": (1, .080)}
 
-# id: (face, x along it, y, z, tilt from flat, width, height)                          BOSS_DESK.md 1.2: the two rows close up, no strips between them
+# id: (face, x along it, y, z, tilt from flat, width, height). Two rows of glass that close up to one wall, and a thin line of figures along its upper edge. In pixels, PX m each
+PX = .000468; LOW, UPP, BAR = 770, 467, 100; ENDX = .4585                                     # ENDX: the wall ends here, on both sides
+ROWS = {"low": {"L": (("boss_people", 640), ("boss_gates", 960)), "M": (("boss_incidents", 1644),), "R": (("boss_phone", 800), ("boss_systems", 800))},
+        "up": {"L": (("boss_sky", 760), ("boss_camera", 1120)), "M": (("boss_airport", 2120),), "R": (("boss_next", 1908),)},
+        "bar": {"L": (("boss_bar_l", 1908),), "M": (("boss_bar", 2120),), "R": (("boss_bar_r", 1908),)}}
+RES = {}
 def rows():
-    b = (-.7505, .7868); out = {}
-    def line(h, t, gap, t2): nonlocal b; c, s_ = math.cos(math.radians(t)), math.sin(math.radians(t)); mid = (b[0] - h / 2 * c, b[1] + h / 2 * s_); top = (b[0] - h * c, b[1] + h * s_); a = math.radians((t + t2) / 2); b = (top[0] - gap * math.cos(a), top[1] + gap * math.sin(a)); return mid
-    lo, up, bar = line(.270 * K, 35, .014, 55), line(.210 * K, 55, .0125, 55), line(.045 * K, 55, 0, 55); g = .0125; W = .720 * K
-    def row(f, ids, h, mid, t):
-        x = -W / 2
-        for i, w in ids: out[i] = (f, round(x + w * K / 2, 4), round(mid[1], 4), round(mid[0], 4), t, round(w * K, 5), round(h * K, 5)); x += w * K + g
-    row("L", (("boss_people", .360), ("boss_gates", .348)), .270, lo, 35); row("R", (("boss_systems", .420), ("boss_phone", .288)), .270, lo, 35); row("L", (("boss_sky", .288), ("boss_camera", .420)), .210, up, 55); row("R", (("boss_next", .720),), .210, up, 55)
-    row("L", (("boss_bar_l", .720),), .045, bar, 55); row("R", (("boss_bar_r", .720),), .045, bar, 55)
-    for i, h, mid, t in (("boss_incidents", .270, lo, 35), ("boss_airport", .210, up, 55), ("boss_bar", .045, bar, 55)): out[i] = ("M", 0, round(mid[1], 4), round(mid[0], 4), t, round(.740 * K, 5), round(h * K, 5))
+    z1, y1 = slope(CD); b = (z1 - .0178, y1 + .0132); out = {}
+    def line(h, t, gap, t2):
+        nonlocal b; c, s_ = math.cos(math.radians(t)), math.sin(math.radians(t)); top = (b[0] - h * c, b[1] + h * s_); mid = ((b[0] + top[0]) / 2, (b[1] + top[1]) / 2); a = math.radians((t + t2) / 2); b = (top[0] - gap * math.cos(a), top[1] + gap * math.sin(a)); return mid, top
+    for row, h, t, gap, t2 in (("low", LOW, 35, .014, 55), ("up", UPP, 55, .0125, 55), ("bar", BAR, 55, 0, 55)):
+        (z, y), top = line(h * PX, t, gap, t2); LINE[row] = ((z + h * PX / 2 * math.cos(math.radians(t)), y - h * PX / 2 * math.sin(math.radians(t))), top)
+        for f, ids in ROWS[row].items():
+            w = sum(i[1] for i in ids) * PX + .0125 * (len(ids) - 1); x = {"L": -ENDX + .018, "M": -w / 2, "R": ENDX - .018 - w}[f]
+            for i, px in ids: out[i] = (f, round(x + px * PX / 2, 4), round(y, 4), round(z, 4), t, round(px * PX, 5), round(h * PX, 5)); RES[i] = (px, h); x += px * PX + .0125
     return out
+LINE = {}
 SCREENS = rows()
 PHONES = ("phone_2", "phone_1", "red_line"); PHONE = (.146, .176, .010); LAMP = ("L", -.632, -.735); LAMP_HEAD = (-.560, TOP + .300, -.545); MUG = ("L", -.545, -.690); BOOK = ("L", -.592, -.480, .176, .121); NAME = ("R", .590, -.735); PAPER = ("R", .590, -.560)
 CHAIR = (0, 0, .07)
 
-def m_(z): return (.075 - (1 - math.cos(math.radians(TURN))) * z) / math.sin(math.radians(TURN))                 # half length of the middle face at the mitre
-def s_(z): return -math.cos(math.radians(TURN)) * m_(z) - math.sin(math.radians(TURN)) * z + .185                       # how far a side face reaches towards the mitre
+def m_(z): return (OFFZ - (1 - math.cos(math.radians(TURN))) * z) / math.sin(math.radians(TURN))                 # half length of the middle face at the mitre
+def s_(z): return -math.cos(math.radians(TURN)) * m_(z) - math.sin(math.radians(TURN)) * z + OFFX                       # how far a side face reaches towards the mitre
 def on(face_, x, y, z): return FACE[face_] @ T(x, y, z)
 def con(face_, x, v, up=0.0): z, y = slope(v); return FACE[face_] @ T(x, y, z) @ RX(SLOPE) @ T(0, up, 0)                 # a thing on the console: y straight out of the metal
 def corner(side, v, up=0.0): z, y = slope(v); return T(side * m_(z), y, z) @ RY(-side * TURN / 2) @ RX(SLOPE * 1.07) @ T(0, up, 0)
@@ -65,7 +70,14 @@ def glob(face_, x, z): v = FACE[face_] @ Vector((x, 0, z)); return (v.x, v.z)
 def loc(face_, x, z): v = FACE[face_].inverted() @ Vector((x, 0, z)); return (v.x, v.z)
 
 # ------------------------------------------------------------------ prints
-ATL = {"log": (0, 0, 820, 560), "name": (0, 580, 820, 150), "sheet": (840, 0, 600, 430), "note": (840, 450, 420, 280), "mug": (1280, 450, 160, 160), "tag": (1280, 620, 160, 60)}; AW, AH = 1448, 740
+def _keys():
+    """(x, y, width, name) of every key, in steps of one key"""
+    out = [(i * 15 / 14, 0, 15 / 14, t) for i, t in enumerate(["esc"] + ["F%d" % n for n in range(1, 13)] + [""])]
+    for y, x, row in ((1, 0, "` 1 2 3 4 5 6 7 8 9 0 - = delete:2"), (2, 0, "tab:1.5 Q W E R T Y U I O P [ ] \\:1.5"), (3, 0, "caps:1.75 A S D F G H J K L ; ' return:2.25"), (4, 0, "shift:2.25 Z X C V B N M , . / shift:2.75"), (5, 0, "fn ctrl opt:1.25 cmd:1.25 _:5 cmd:1.25 opt:1.25 < v >")):
+        for q in row.split(" "): t, _, w = q.partition(":"); w = float(w or 1); out.append((x, y, w, "" if t == "_" else t)); x += w
+    return out
+KEYS = _keys()
+ATL = {"log": (0, 0, 820, 560), "name": (0, 580, 820, 150), "sheet": (840, 0, 600, 430), "note": (840, 450, 420, 280), "mug": (1280, 450, 160, 160), "tag": (1280, 620, 160, 60), "keys": (0, 760, 1400, 560)}; AW, AH = 1448, 1330
 def uv(n): x, y, w, h = ATL[n]; return (x / AW, y / AH, (x + w) / AW, (y + h) / AH)
 def atlas():
     from PIL import Image, ImageDraw, ImageFont
@@ -84,6 +96,9 @@ def atlas():
     x, y, w, h = box("note", (238, 214, 116), 4); rn = random.Random(8)
     for i, t in enumerate(("Coffee for the", "technicians after", "the storm")): write(d, (x + 30) * S_, (y + 56 + i * 66) * S_, t, 40 * S_, (40, 38, 60), 3.6 * S_, rn)
     x, y, w, h = box("mug", (24, 44, 62)); txt(x + w / 2, y + h / 2, "11", 84, (226, 222, 210)); box("tag", (226, 222, 210))
+    x, y, w, h = box("keys", (30, 31, 34), 4); u = w / 15.0
+    for kx, ky, kw, t in KEYS:
+        if t: txt(x + (kx + kw / 2) * u, y + (ky + .5) * u, t, 19 if len(t) > 1 else 30, (214, 216, 218), "mm", False)
     im.resize((AW, AH), Image.LANCZOS).save(OUT + "/atlas.png")
 def decal(sc, name, w, m, mat="print"): x, y, pw, ph = ATL[name]; sc.decal(w, w * ph / pw, uv(name), mat, m)
 
@@ -122,7 +137,7 @@ def desk(sc):
     C = front_curve(); k1 = min(range(len(C)), key=lambda i: abs(loc("L", *C[i])[0] - s_(loc("L", *C[i])[1])) + (0 if C[i][0] < 0 else 9)); k2 = len(C) - 1 - k1; back = -.665; far = -.800; r = .055; th = .034
     wing = [(-WING + r - r * math.cos(math.radians(a)), FRONT - r + r * math.sin(math.radians(a))) for a in range(0, 91, 10)][::-1]     # front corner, from the front edge outwards
     wing_b = [(-WING + r - r * math.cos(math.radians(a)), far + r - r * math.sin(math.radians(a))) for a in range(0, 91, 10)]
-    left = [loc("L", *p) for p in C[:k1 + 1]]; polyL = left[::-1] + wing + wing_b + [(-.36, far), (-.36, back), (s_(back), back)]
+    left = [loc("L", *p) for p in C[:k1 + 1]]; polyL = left[::-1] + wing + wing_b + [(-ENDX + .03, far), (-ENDX + .03, back), (s_(back), back)]
     for f, poly in (("L", polyL), ("R", [(-x, z) for x, z in polyL][::-1]), ("M", C[k1:k2 + 1][::-1] + [(-m_(back), back), (m_(back), back)])):
         ox, oz = {"L": (.3, .7), "M": (1.55, 1.9), "R": (2.6, 1.2)}[f]; pp = [(x + ox, -z + oz) for x, z in poly]
         if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pp, pp[1:] + pp[:1])) < 0: pp.reverse()
@@ -147,32 +162,32 @@ def desk(sc):
     (z0, y0), (z1, y1) = slope(0), slope(CD); sweep(sc, [(z0, TOP - .001), (z0, y0 - .0022), (z0 - .0008, y0 - .0005), slope(.0028), slope(CD - .002), (z1, y1 - .001), (z1, TOP - .001)], "black_metal", (-CEND, CEND), tess=.045)
     for s in (-1, 1): sc.prism([(-z, y) for z, y in ((CZ + .006, TOP - .001), (CZ + .006, CY + .0045), (CZ + .002, CY + .0070), (z1 - .004, y1 + .0072), (z1 - .008, y1 + .0040), (z1 - .008, TOP - .001))], .0150, "walnut", FACE["L" if s < 0 else "R"] @ T(s * (CEND + .0075), 0, 0) @ RY(90), .0020, 2, tess=.05)
     # ---- the screen wall: one black metal body bent round the chair
-    glass = lambda z, y, t: (z - .005 * math.sin(math.radians(t)), y - .005 * math.cos(math.radians(t)))
-    low0, low1, up1 = glass(-.7505 + .0066, .7868 - .0046, 35), glass(-.9862, .9519, 35), glass(-1.1554, 1.1934, 55); q = .7071; ends = (-.3900, .3900)
-    glass = None; faceline = [(-.7334, y1 - .001), (-.7334, .7802), (-.7356, .7822), low0, low1, up1]
-    cap = [(-1.1580, 1.1950), (-1.1640, 1.1955), (-1.1700, 1.1930), (-1.1730, 1.1880)]; rear = [(-1.1700, 1.1400), (-1.1000, .9300), (-1.0300, .7000), (-1.0150, .6560), (-.6500, .6560), (-.6500, TOP - .036)]
+    q = lambda p, t, d=.0055: (p[0] - d * math.sin(math.radians(t)), p[1] - d * math.cos(math.radians(t))); E = LINE["bar"][1]; e_ = lambda dz, dy: (E[0] + dz, E[1] + dy); ends = (-ENDX, ENDX)
+    low0, low1, up1 = q(LINE["low"][0], 35), q((LINE["low"][1][0] - .0057, LINE["low"][1][1] + .0040), 35), q(e_(-.0057, .0081), 55)
+    faceline = [(z1 - .0007, y1 - .001), (z1 - .0007, y1 + .0066), (z1 - .0029, y1 + .0086), low0, low1, up1]
+    cap = [e_(-.0083, .0097), e_(-.0143, .0102), e_(-.0203, .0077), e_(-.0233, .0027)]; rear = [e_(-.0203, -.0453), (-1.0550, .9300), (-.9850, .7000), (-.9700, .6560), (-.6500, .6560), (-.6500, TOP - .036)]
     sweep(sc, faceline + cap + rear, "black_metal", ends, tess=.045)
-    # the foot of the wall glows: a thin opal line washes over the console from behind
-    sweep(sc, [(-.7330, y1 + .0014), (-.7330, y1 + .0052)], "opal", ends, tess=.05)
-    # a slim lip along the top of the wall with a light under it: it shines down on the whole console and never into the eyes; it ends above the glass of the bars and below the view of the runway
-    sweep(sc, [(-1.1486, 1.2006), (-1.1478, 1.1998), (-1.1478, 1.1912), (-1.1484, 1.1906), (-1.1600, 1.1906), (-1.1640, 1.1950), (-1.1620, 1.2006)], "bezel", ends, True, tess=.05); sweep(sc, [(-1.1580, 1.1903), (-1.1496, 1.1903)], "opal", ends, tess=.05)
+    # the foot of the wall glows: a thin opal line washes over the ledge from behind
+    sweep(sc, [(z1 - .0003, y1 + .0014), (z1 - .0003, y1 + .0052)], "opal", ends, tess=.05)
+    # a slim lip along the top of the wall with a light under it: it shines down on the keys and never into the eyes; it ends above the glass of the bars and below the view of the runway
+    sweep(sc, [e_(.0011, .0153), e_(.0019, .0145), e_(.0019, .0059), e_(.0013, .0053), e_(-.0103, .0053), e_(-.0143, .0097), e_(-.0123, .0153)], "bezel", ends, True, tess=.05); sweep(sc, [e_(-.0083, .0050), e_(.0001, .0050)], "opal", ends, tess=.05)
     # air slots in the back, and a brass line under the cap
     for f, half in (("L", .30), ("M", .30), ("R", .30)):
         for row in range(4):
-            y = .830 + row * .013; z = -1.100 - (y - .93) * .333 - .0012
+            y = .830 + row * .013; z = -1.055 - (y - .93) * .333 - .0012
             for i in range(9): sc.box((.045, .0035, .0016), "shadow", FACE[f] @ T(-half + .075 * i, y, z), 0, tess=0)
-    sweep(sc, [(-1.1734, 1.1845), (-1.1726, 1.1822)], "brass", ends, tess=0)
+    sweep(sc, [e_(-.0237, -.0008), e_(-.0229, -.0031)], "brass", ends, tess=0)
     # bezels
     for i, (f, x, y, z, t, w, h) in SCREENS.items(): frame(sc, w, h, .0056, .010, "bezel", tilt(f, x, y, z, t), .004, .0028, .0014, False, tess=.06)
     # speakers in the corners between the faces: round holes in a small plate; the technicians speak from here
     for s in (-1, 1):
-        z0, y0 = -1.0560, 1.0430; a = Vector((s * m_(z0), y0, z0)); m = T(*a) @ RY(-s * TURN / 2) @ RX(-35) @ T(0, 0, .0095)
+        z0, y0 = -1.0060, 1.0830; a = Vector((s * m_(z0), y0, z0)); m = T(*a) @ RY(-s * TURN / 2) @ RX(-35) @ T(0, 0, .0095)
         sc.rbox((.060, .132, .004), .012, "bezel", m, .0012, tess=0)
         for r_ in range(13):
             for c_ in range(5): sc.cyl(.0021, .0008, "shadow", m @ T((c_ - 2 + (r_ % 2) * .5 - .25) * .0095, (r_ - 6) * .0090, .0022) @ RX(90), 8, tess=0)
     # ---- walnut cheeks at both ends carry it all, down to the deck
-    out = [(-.6900, TOP - .034), (-.7300, y1 + .004), (-.7380, .7900), (-.9850, .9630), (-1.1530, 1.2040), (-1.1630, 1.2075), (-1.1760, 1.2050), (-1.1830, 1.1930), (-1.1800, 1.1450), (-1.1100, .9300), (-1.0420, .7000), (-1.0000, .30), (-.9850, .0), (-.6550, .0), (-.6400, .20), (-.6400, .56)]
-    for f, x in (("L", -.4000), ("R", .4000)): sc.prism([(-z, y) for z, y in out], .020, "walnut", FACE[f] @ T(x, 0, 0) @ RY(90), .003, 2, tess=.05); [sc.cyl(.0045, .0016, "brass", FACE[f] @ T(x + (.0104 if x > 0 else -.0104), y, z) @ RZ(90), 16, .0004, tess=0) for z, y in ((-.78, .80), (-1.135, 1.150), (-1.04, .79))]
+    l1 = LINE["low"][1]; out = [(z1 + .040, TOP - .034), (z1 + .003, y1 + .004), (z1 - .005, y1 + .016), (l1[0] - .0045, l1[1] + .015), e_(-.0033, .0187), e_(-.0133, .0222), e_(-.0263, .0197), e_(-.0333, .0077), e_(-.0303, -.0403), (-1.0650, .9300), (-.9970, .7000), (-.9550, .30), (-.9400, .0), (-.6100, .0), (-.5950, .20), (-.5950, .56)]
+    for f, x in (("L", -ENDX - .010), ("R", ENDX + .010)): sc.prism([(-z, y) for z, y in out], .020, "walnut", FACE[f] @ T(x, 0, 0) @ RY(90), .003, 2, tess=.05); [sc.cyl(.0045, .0016, "brass", FACE[f] @ T(x + (.0104 if x > 0 else -.0104), y, z) @ RZ(90), 16, .0004, tess=0) for z, y in ((-.66, .79), (E[0] + .016, E[1] - .040), (-.99, .79))]
     for f, x in (("L", -.6560), ("R", .6560)):                    # the ends of the wings stand on a slab of the same wood
         sc.prism([(-z, y) for z, y in ((-.400, TOP - .034), (-.780, TOP - .034), (-.745, .010), (-.455, .010))], .026, "walnut", FACE[f] @ T(x, 0, 0) @ RY(90), .003, 2, tess=.05); sc.box((.034, .010, .310), "brass", FACE[f] @ T(x, .005, -.600), .002, tess=0)
     for s in (-1, 1):                                             # and two black blades at the mitres
@@ -180,13 +195,13 @@ def desk(sc):
     # ---- a rail under the wood, slats of the same walnut between the legs, light on the deck from below
     for z2, z3, y2, y3 in ((-.500, -.540, .628, .660),): sweep(sc, [(z2, y3), (z2, y2), (z3, y2), (z3, y3)], "black_metal", (-.640, .640), True, tess=.08)
     sweep(sc, [(-.6560, .6545), (-.6680, .6545)][::-1], "opal", tess=.05)
-    zb = -.930
-    for f, a, b in (("L", -.365, s_(zb) - .025), ("M", -m_(zb) + .025, m_(zb) - .025), ("R", -s_(zb) + .025, .365)):
+    zb = -.885
+    for f, a, b in (("L", -ENDX + .03, s_(zb) - .025), ("M", -m_(zb) + .025, m_(zb) - .025), ("R", -s_(zb) + .025, ENDX - .03)):
         n_ = int((b - a) / .040)
         for i in range(n_): slat(sc, (.560, .026, .016), "walnut", FACE[f] @ T(a + (b - a) * (i + .5) / n_, .350, zb) @ RZ(90), .002, tess=.09)
         for y in (.095, .605): sc.box((b - a, .018, .010), "black_metal", FACE[f] @ T((a + b) / 2, y, zb - .013), .002, tess=.15)
     # ---- cables in order: a tray under the screens, five lines side by side with ties, down one leg into the floor box
-    tr = -.790; sweep(sc, [(tr + .055, .632), (tr + .055, .600), (tr - .055, .600), (tr - .055, .632)][::-1], "black_metal", (-.360, .360), inset=.012, tess=.15); sweep(sc, [(tr + .054, .632), (tr + .054, .601), (tr - .054, .601), (tr - .054, .632)], "black_metal", (-.360, .360), inset=.012, tess=.15)
+    tr = -.760; sweep(sc, [(tr + .055, .632), (tr + .055, .600), (tr - .055, .600), (tr - .055, .632)][::-1], "black_metal", (-.360, .360), inset=.012, tess=.15); sweep(sc, [(tr + .054, .632), (tr + .054, .601), (tr - .054, .601), (tr - .054, .632)], "black_metal", (-.360, .360), inset=.012, tess=.15)
     cols = ("cable_black", "cable_blue", "cable_black", "cable_amber", "cable_black")
     for i, mat in enumerate(cols):
         z = tr + (i - 2) * .013; pts = [on("L", -.33, .608, z).translation, on("L", 0, .608, z).translation, on("L", .30, .608, z).translation, on("M", -.30, .608, z).translation, on("M", 0, .608, z).translation, on("M", .30, .608, z).translation]
@@ -201,12 +216,28 @@ def desk(sc):
 # ------------------------------------------------------------------ what stands on the wood
 def screw(sc, m): sc.lathe([(0, .0011), (.0009, .0011), (.0012, .0014), (.0021, .0013), (.0025, .0006), (.0025, 0)][::-1], "steel", m, 12, tess=0); sc.box((.0032, .0004, .0006), "shadow", m @ T(0, .00145, 0) @ RY(R.uniform(0, 180)), 0, tess=0)
 
-WARM = ("sky", "cameras", "mic", "airport", "runways", "power", "next", "room")      # the row at the hand is warm grey, the row under the screens black: the eye tells them apart at once
 def plate(sc, name):
     """One group of controls: its own plate of dark metal on the black housing, held by four screws. The lettering and the controls come from boss/console.gd."""
-    f, x, v, w, d = GROUPS[name]; m = con(f, x, v); sc.rbox((w, d, PL + .001), .0042, "console_warm" if name in WARM else "console", m @ T(0, (PL - .001) / 2, 0) @ RX(-90), .0009, 3, tess=.035)
+    f, x, v, w, d = GROUPS[name]; m = con(f, x, v); sc.rbox((w, d, PL + .001), .0042, "console", m @ T(0, (PL - .001) / 2, 0) @ RX(-90), .0009, 3, tess=.035)
     for a in (-1, 1):
         for b in (-1, 1): screw(sc, m @ T(a * (w / 2 - .0058), PL, b * (d / 2 - .0058)))
+
+def keyboard(sc):
+    """A flat black keyboard let into the ledge, white letters on every key; y straight out of the metal."""
+    f, x, v, _, _ = GROUPS["keyboard"]; u = .0196; w, d = 15 * u, 6 * u; ax, ay, aw, ah = ATL["keys"]; k = aw / 15.0; g = .0011
+    with sc.at(con(f, x, v, PL)):
+        sc.rbox((w + .014, d + .014, .0066), .007, "knob_black", T(0, .0033, 0) @ RX(-90), .0020, 3, tess=.05); sc.box((w + .002, .0010, d + .002), "shadow", T(0, .0066, 0), 0, tess=0)
+        for kx, ky, kw, t in KEYS:
+            cx, cz = (kx + kw / 2) * u - w / 2, (ky + .5) * u - d / 2; hw, hd = kw * u / 2 - g, u / 2 - g; bm = bmesh.new(); lay = bm.loops.layers.uv.new("UVMap"); q = [(-1, 1), (1, 1), (1, -1), (-1, -1)]; b_ = .0009
+            lo = [bm.verts.new((cx + a * hw, .0068, cz + b * hd)) for a, b in q]; hi = [bm.verts.new((cx + a * (hw - b_), .0092, cz + b * (hd - b_))) for a, b in q]; top = bm.faces.new(hi)
+            for l, (a, b) in zip(top.loops, q): l[lay].uv = ((ax + (kx + kw * (.5 + a * .44)) * k) / AW, (ay + (ky + .5 + b * .44) * k) / AH)
+            for i in range(4):
+                side = bm.faces.new([lo[i], lo[(i + 1) % 4], hi[(i + 1) % 4], hi[i]])
+                for l in side.loops: l[lay].uv = ((ax + kx * k + 3) / AW, (ay + ky * k + 3) / AH)
+            sc.emit(bm, "print", uv="keep", tess=0, smooth=10)
+def trackpad(sc):
+    f, x, v, _, _ = GROUPS["trackpad"]
+    with sc.at(con(f, x, v, PL)): sc.rbox((.118, .100, .0060), .008, "knob_black", T(0, .0030, 0) @ RX(-90), .0018, 3, tess=0); sc.rbox((.110, .092, .0010), .006, "console", T(0, .0063, 0) @ RX(-90), .0004, 3, tess=0)
 
 def knob60(sc):
     """The heavy knob that walks through the incidents: 60 mm of turned black metal, a fine grip, a steel ring, a hollow for the finger and one white line. y is its axis."""
@@ -343,10 +374,11 @@ def lights():
     out = {"r": [], "g": [], "b": []}; at = lambda x, y, z: (x + .11, y - .54, z + 2.20)                                     # from the frame of the cab
     for i in range(8): a = math.radians(45 * i); out["r"].append(dict(kind="area", at=at(7.1 * math.sin(a), 2.05, -7.1 * math.cos(a)), size=(5.4, 2.0), power=220, to=(-math.sin(a), -.10, math.cos(a))))
     out["g"] = [dict(kind="area", at=at(0, 3.0, .3), size=(2.3, 1.3), power=60, to=(0, -1, 0)), dict(kind="area", at=at(0, 3.25, 0), size=(9, 9), power=120, to=(0, -1, 0))]
-    for f, a, b in (("L", -.37, .33), ("M", -.345, .345), ("R", -.33, .37)):
+    E = LINE["bar"][1]
+    for f, a, b, a2, b2 in (("L", -.44, .30, -.44, .44), ("M", -.36, .36, -.50, .50), ("R", -.30, .44, -.44, .44)):
         n = 3
-        for i in range(n): x = a + (b - a) * (i + .5) / n; p = FACE[f] @ Vector((x, slope(CD)[1] + .0060, -.7300)); d = FACE[f].to_3x3() @ Vector((0, -.30, 1)); out["b"].append(dict(kind="area", at=tuple(p), size=((b - a) / n, .006), power=.34, to=tuple(d)))
-        for i in range(n): x = a + (b - a) * (i + .5) / n; p = FACE[f] @ Vector((x, 1.1895, -1.1530)); d = FACE[f].to_3x3() @ Vector((0, -.62, .78)); out["b"].append(dict(kind="area", at=tuple(p), size=((b - a) / n, .006), power=2.8, to=tuple(d)))
+        for i in range(n): x = a + (b - a) * (i + .5) / n; p = FACE[f] @ Vector((x, slope(CD)[1] + .0060, slope(CD)[0] + .0027)); d = FACE[f].to_3x3() @ Vector((0, -.30, 1)); out["b"].append(dict(kind="area", at=tuple(p), size=((b - a) / n, .006), power=.34, to=tuple(d)))
+        for i in range(n): x = a + (b - a) * (i + .5) / n; x = a2 + (b2 - a2) * (i + .5) / n; p = FACE[f] @ Vector((x, E[1] + .0042, E[0] - .0033)); d = FACE[f].to_3x3() @ Vector((0, -.70, .71)); out["b"].append(dict(kind="area", at=tuple(p), size=((b2 - a2) / n, .006), power=3.6, to=tuple(d)))
         for i in range(n): x = a + (b - a) * (i + .5) / n; p = FACE[f] @ Vector((x, .6530, -.662)); out["b"].append(dict(kind="area", at=tuple(p), size=((b - a) / n, .012), power=.85, to=(0, -1, 0)))
     return out
 
@@ -358,22 +390,22 @@ def flat(obs, names):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True); atlas(); sc = Scene(); sc.group = "desk"; samples = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--samples=")), 64)
-    desk(sc); TESS[0] = .05; [plate(sc, n) for n in GROUPS if n not in PHONES]; [phone(sc, n) for n in PHONES]; mic(sc); knob60(sc); stick(sc); lamp(sc); things(sc); handset(sc, "phone_black", "handset"); handset(sc, "phone_red", "handset_red"); lids(sc); chair(sc)
+    desk(sc); TESS[0] = .05; [plate(sc, n) for n in GROUPS if n not in PHONES]; [phone(sc, n) for n in PHONES]; keyboard(sc); trackpad(sc); mic(sc); stick(sc); lamp(sc); things(sc); handset(sc, "phone_black", "handset"); handset(sc, "phone_red", "handset_red"); lids(sc); chair(sc)
     sc.group = "aux"; sc.box((8, .02, 7), "aux_floor", T(0, -.01, 1.2), 0, tess=.4)
     obs = build_objects(sc); print("triangles", {g: sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for n, o in obs.items() if n.startswith(g + "__")) for g in sorted({n.split("__")[0] for n in obs})}, flush=True)
     import make_plant_kit as K
-    solo = {"handset", "handset_red", "lid_yellow", "lid_red", "lid_black", "chair", "knob60", "stick", "stick_base"}
+    solo = {"handset", "handset_red", "lid_yellow", "lid_red", "lid_black", "chair", "stick", "stick_base"}
     if "--nobake" in sys.argv: res = {o: np.tile(np.array([.15, .12, .05], np.float32), (len(o.data.loops), 1)) for o in obs.values()}
     else:
-        res = K.bake(obs, {}, lights(), samples, ALBEDO, solo); K.denoise(obs, res, {"walnut": .04, "black_metal": .05, "console": .04, "console_warm": .04, "leather": .03})
+        res = K.bake(obs, {}, lights(), samples, ALBEDO, solo); K.denoise(obs, res, {"walnut": .04, "black_metal": .05, "console": .04, "leather": .03})
         # the open metal in front of the chair is the measure: daylight and room light as on a table there, and the strip behind the console as bright as a good desk lamp
-        mid = np.concatenate([res[o][up_ & (abs(co[:, 0]) < .3)] for o, co, up_ in flat(obs, ("desk__console", "desk__console_warm"))]); print("on the console before", mid.mean(0).round(4))
+        mid = np.concatenate([res[o][up_ & (abs(co[:, 0]) < .4)] for o, co, up_ in flat(obs, ("desk__console",))]); print("on the console before", mid.mean(0).round(4))
         k = np.array([AIM[c] / max(mid[:, i].mean(), 1e-6) for i, c in enumerate("rgb")], np.float32); print("scaled by", k.round(3))
         for n, q in obs.items():
             if n.split("__")[0] not in solo: res[q] = res[q] * k
     for n, o in obs.items():
         a = np.ones((len(o.data.loops), 4), np.float32); a[:, :3] = np.sqrt(np.clip(res[o], 0, 1)); at = o.data.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); at.data.foreach_set("color", a.ravel()); o.data.color_attributes.active_color_index = 0; o.data.color_attributes.render_color_index = 0; o.hide_render = False
-    levels = {}; metal = [(res[o][u], co[u]) for o, co, u in flat(obs, ("desk__console", "desk__console_warm"))]
+    levels = {}; metal = [(res[o][u], co[u]) for o, co, u in flat(obs, ("desk__console",))]
     for n, (f, x, v, w, d) in GROUPS.items():                                 # the light that lies on each group, for the controls that stand there
         c = con(f, x, v, PL).translation; c = np.array([c.x, -c.z, c.y]); q = np.concatenate([r[np.linalg.norm(co - c, axis=1) < max(w, d) * .55] for r, co in metal])
         q = q[q.sum(1) >= np.median(q.sum(1))] if len(q) else q; levels[n] = np.clip(q.mean(0) if len(q) else np.array([AIM[i] for i in "rgb"]), 0, 1)
@@ -385,13 +417,15 @@ def main():
     with open(ROOT + "/boss/desk_places.gd", "w") as F:
         F.write("class_name BossDeskPlaces\nextends RefCounted\n## GENERATED by tools/make_boss_desk.py, do not edit. Frame of the desk: the origin is on the deck below the head of whoever sits there, x right, y up, z back.\n## A place is [origin, x axis, y axis, z axis] as 12 numbers; +z of a place is its front, for things on the wood that is up.\n\n")
         F.write("const TOP := %s\nconst EYE := %s                     ## the head of whoever sits there, above the deck\nconst LOOK := %s                    ## and how many degrees down he looks\n" % (TOP, EYE, LOOK))
-        F.write("const SCREENS := {\n" + "".join('\t"%s": %s,\n' % (i, x12(tilt(f, x, y, z, t))) for i, (f, x, y, z, t, w, h) in SCREENS.items()) + "}\n## how large the glass is, m (core/panel_registry.gd must say the same)\nconst SIZES := {" + ", ".join('"%s": [%s, %s]' % (i, q[5], q[6]) for i, q in SCREENS.items()) + "}\n")
         up = lambda m: x12(m @ RX(-90))
+        F.write("const SCREENS := {\n" + "".join('\t"%s": %s,\n' % (i, x12(tilt(f, x, y, z, t))) for i, (f, x, y, z, t, w, h) in SCREENS.items()) + "}\n## how large the glass is, m (core/panel_registry.gd must say the same)\nconst SIZES := {" + ", ".join('"%s": [%s, %s]' % (i, q[5], q[6]) for i, q in SCREENS.items()) + "}\n")
+        F.write("## how many pixels it has\nconst RES := {" + ", ".join('"%s": Vector2i(%d, %d)' % (i, *q) for i, q in RES.items()) + "}\n")
+        F.write("## the ledge under everything, for clicks that end on the metal: [size, place] for each face\nconst LEDGE := [" + ", ".join("[Vector3(%.4f, %.4f, .012), %s]" % (w, CD - .004, up(con(f, x, CD / 2, -.0085))) for f, x, w in (("L", (-CEND + s_(CZ)) / 2, CEND + s_(CZ)), ("M", 0, 2 * m_(CZ)), ("R", (CEND - s_(CZ)) / 2, CEND + s_(CZ)))) + "]\n")
         F.write("## plates of the groups on the console: the middle of the surface, width, depth. y of the place runs up the slope, away from the user, z comes out of the metal\nconst GROUPS := {\n" + "".join('\t"%s": [%s, %.4f, %.4f],\n' % (n, up(con(f, x, v, PL)), w, d) for n, (f, x, v, w, d) in GROUPS.items() if n not in PHONES) + "}\nconst PHONES := {\n" + "".join('\t"%s": %s,\n' % (n, up(con(*GROUPS[n][:3], PHONE[2]))) for n in PHONES) + "}\nconst CORNERS := {" + ", ".join('"%s": %s' % (n, up(corner(*q))) for n, q in CORNERS.items()) + "}\n")
         F.write("## the light that reaches them (day, room, desk lamp), measured in the bake\nconst LEVELS := {" + ", ".join('"%s": [%.3f, %.3f, %.3f]' % (n, *v) for n, v in levels.items()) + "}\n")
         lay = lambda f, x, z, up=0.0, turn=0.0: x12(FACE[f] @ T(x, TOP + up, z) @ RY(turn) @ RX(-90))
         f, x, z = LAMP; F.write('const THINGS := {"lamp": %s, "lamp_head": %s, "book": %s, "mug": %s, "chair": %s, "mic": %s}\n' % (lay(f, x, z), x12(FACE[f] @ T(*LAMP_HEAD)), lay(*BOOK[:3]), lay(*MUG), x12(T(*CHAIR)), OUT_["mic_ring"]))
-        F.write("## boxes for feet and chairs: size, middle, turn in degrees\nconst BOXES := [%s]\n" % ", ".join("[[%.3f, .72, .25], [%.4f, .36, %.4f], %s]" % ((.80, *(lambda v: (v.x, v.z))(FACE[f] @ Vector((0, 0, -.88))), {"L": TURN, "M": 0.0, "R": -TURN}[f])) for f in "LMR"))
+        F.write("## boxes for feet and chairs: size, middle, turn in degrees\nconst BOXES := [%s]\n" % ", ".join("[[%.3f, .72, .25], [%.4f, .36, %.4f], %s]" % ((.80, *(lambda v: (v.x, v.z))(FACE[f] @ Vector((0, 0, -.835))), {"L": TURN, "M": 0.0, "R": -TURN}[f])) for f in "LMR"))
         F.write("\nstatic func at(a: Array) -> Transform3D: return Transform3D(Basis(Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8]), Vector3(a[9], a[10], a[11])), Vector3(a[0], a[1], a[2]))\n")
     print("kB", os.path.getsize(OUT + "/boss_desk.glb") // 1024)
 

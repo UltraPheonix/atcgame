@@ -42,8 +42,8 @@ func rights(who: String) -> Array: return RIGHTS.keys().filter(func(r): return R
 func all() -> Array: return RIGHTS.keys().map(_row)
 func given() -> Array: return RIGHTS.keys().filter(func(r): return on[r]).map(_row)
 func give(r: String, yes := true, _sure := false) -> Dictionary:
-	if not RIGHTS.has(r): return b.no("I do not know what you mean.")
-	var who: String = RIGHTS[r][0]; if on[r] == yes: return b.yes("That is how it is already.", who)
+	if not RIGHTS.has(r): return b.no("What do you mean?")
+	var who: String = RIGHTS[r][0]; if on[r] == yes: return b.yes("That's how we do it already.", who)
 	on[r] = yes; b.staff.p[who].bond = clampf(b.staff.p[who].bond + (4.0 if yes else -3.0), 0.0, 100.0); b.touch("trust")
 	if yes: for i in b.incidents.list: if i.waits == "you" and i.owner == "": consider(i)
 	return b.yes("Good. I do that from now on, and I tell you afterwards." if yes else "All right. I ask you first.", who)
@@ -65,6 +65,6 @@ func told(i: Dictionary) -> void:
 	var r: String = of_kind.get(i.kind, ""); if r == "" or on[r]: return
 	var who: String = RIGHTS[r][0]; var l: Array = _told.get(who, []).filter(func(t: float) -> bool: return b.time - t < 1200.0); l.append(b.time); _told[who] = l; if l.size() < OFTEN: return
 	var x: Dictionary = b.staff.p[who]; x.mood = maxf(0.0, x.mood - 4.0); x.bond = maxf(0.0, x.bond - 1.5)
-	if not _said.has(who) and not x.state in ["away", "aside"]: _said[who] = true; b.say(who, b.voice.of(who, "let_me", "You can leave these to me, you know. Press Trust, and I just do them."), "radio")
+	if not _said.has(who) and not x.state in ["away", "aside"]: _said[who] = true; b.say(who, b.voice.of(who, "let_me", "You know, you don't have to ask me about these every time. I can just take care of them."), "radio")
 func mistake(who: String) -> float:
 	var x: Dictionary = b.staff.p[who]; return clampf(0.27 - 0.22 * x.skill + 0.0016 * maxf(0.0, x.tired - 30.0) + 0.05 * maxi(0, count(who) - MANY), 0.03, 0.4)

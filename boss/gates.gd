@@ -75,7 +75,7 @@ func clashes(minutes := 60) -> Array:
 	var o := []; for v in _visits: if v.clash != "" and v.t0 < Sim.time + minutes * 60.0: var q := visit(v.clash); if not q.is_empty() and v.t0 <= q.t0 and v.key != q.key and not o.any(func(c): return c.a == q.key): o.append({"a": v.key, "b": q.key, "stand": v.stand, "t": q.t0, "gap_s": q.t0 - v.t1})
 	return o
 func can_use(key: String, stand: String) -> Dictionary:
-	var v := visit(key); if v.is_empty() or not Airport.stands.has(stand): return {"ok": false, "why": "I do not know that plane", "late_s": 0.0, "walk_min": 0}
+	var v := visit(key); if v.is_empty() or not Airport.stands.has(stand): return {"ok": false, "why": "I don't know that plane", "late_s": 0.0, "walk_min": 0}
 	var q: Dictionary = Airport.stands[stand]; var walk := int(absf(q.x - Airport.stands.get(v.stand, q).x) / 80.0); var w := ""; var late := 0.0
 	if int(q.size) < v.size: w = "It is too wide for this one"
 	elif b.w.f != null and not b.w.f.stand_ok(stand): w = "Closed: %s" % b.w.f.stands[stand].closed if b.w.f.stands[stand].closed != "" else "Its bridge is stuck"
@@ -96,7 +96,7 @@ func free_stands(kind := "terminal") -> Dictionary:
 func move(key: String, stand: String, sure := false) -> Dictionary:
 	var v := visit(key); var c := can_use(key, stand); if v.is_empty(): return b.no(c.why + ".")
 	if not c.ok: return b.no(c.why + ".", "ramp")
-	if c.late_s > 0.0 and not sure: return b.ask_sure("Then it waits about %s for the other one. Do you mean it?" % b.span(c.late_s), "ramp")
+	if c.late_s > 0.0 and not sure: return b.ask_sure("Then it has to wait about %s for the other one. Are you sure?" % b.span(c.late_s), "ramp")
 	if v.state == "here" or v.state == "leaving": return tow(key, stand, sure)
 	if v.ac_id != 0: var a: Aircraft = Sim.by_id(v.ac_id); a.stand = stand
 	else: for p in b.w.tr.pending: if p.get("key", "") == key: p.stand = stand
@@ -107,17 +107,18 @@ const TOW := "A plane is being towed here"
 func tow(key: String, stand: String, sure := false) -> Dictionary:
 	var v := visit(key); if v.is_empty() or v.ac_id == 0: return b.no("There is nothing to tow yet.")
 	var c := can_use(key, stand); if not c.ok: return b.no(c.why + ".", "tug")
-	var x: Dictionary = b.staff.p.tug; if (not x.task.is_empty() or x.then.is_valid() or x.doing.begins_with("towing")) and not sure: return b.ask_sure("We are busy. Shall we leave what we do?", "tug")
+	var x: Dictionary = b.staff.p.tug; if (not x.task.is_empty() or x.then.is_valid() or x.doing.begins_with("towing")) and not sure: return b.ask_sure("We're in the middle of something. Should we drop it?", "tug")
 	if not x.task.is_empty(): b.incidents.drop_task(x.task)
 	for t: Dictionary in _tows.duplicate(): _tows.erase(t); b.w.close_stand(t.stand, "")            # what they leave stays where it is
 	var q := {"id": v.ac_id, "stand": stand, "t": INF, "doing": "going to tow %s" % v.callsign}     # booked at once: the stand waits for it, and only as long as somebody is on the way
 	var s := b.staff.go("tug", "stand:" + v.stand, func(): q.t = b.time + 150.0; x.state = "work"; x.doing = "towing %s" % v.callsign, q.doing); _tows.append(q)
 	moves += 1; b.w.close_stand(stand, TOW); return b.yes("%s All in all %s." % [b.voice.of("tug", "go", b.up(b.span(s))), b.span(s + 150.0)], "tug")
 func hurry(key: String, _sure := false) -> Dictionary:
-	var a: Aircraft = _ac(key); if a == null or a.phase != P.PARKED: return b.no("It is not boarding.", "ramp")
-	a.sched_time = minf(a.sched_time, Sim.time + 150.0); a.tags.call_at = minf(a.tags.get("call_at", INF), Sim.time + 5.0); b.day.hit("people", 0.8, "%s left without some of its bags" % a.callsign); return b.yes("Doors close in two minutes. Some bags stay here.", "ramp")
+	var a: Aircraft = _ac(key); if a == null or a.phase != P.PARKED: return b.no("It isn't boarding.", "ramp")
+	a.sched_time = minf(a.sched_time, Sim.time + 150.0); a.tags.call_at = minf(a.tags.get("call_at", INF), Sim.time + 5.0); b.day.hit("people", 0.8, "%s left without some of its bags" % a.callsign); if b.ramp != null: b.ramp.shut_doors(a.id)
+	return b.yes("Doors close in two minutes. Some bags stay here.", "ramp")
 func hold(key: String, minutes := 5, _sure := false) -> Dictionary:
-	var a: Aircraft = _ac(key); if a == null or a.phase != P.PARKED: return b.no("It is not here.", "ramp")
+	var a: Aircraft = _ac(key); if a == null or a.phase != P.PARKED: return b.no("It isn't here.", "ramp")
 	b.w.delay(a, minutes * 60.0); why[a.id] = "Waits for passengers"; b.day.good("people", 0.6, "%s waited for its passengers" % a.callsign); return b.yes("It waits %d minutes." % minutes, "ramp")
 func close(stand: String, minutes := 0, reason := "The boss closed it", _sure := false) -> Dictionary:
 	if not Airport.stands.has(stand): return b.no("Which one?")
@@ -125,7 +126,7 @@ func close(stand: String, minutes := 0, reason := "The boss closed it", _sure :=
 	return b.yes("Stand %s is closed." % stand, "ramp")
 func open(stand: String, _sure := false) -> Dictionary: b.w.close_stand(stand, ""); closed_until.erase(stand); return b.yes("Stand %s is open again." % stand, "ramp")
 func deice_first(key: String, _sure := false) -> Dictionary:
-	var a: Aircraft = _ac(key); if a == null or b.w.f == null: return b.no("It is not here.", "snow")
+	var a: Aircraft = _ac(key); if a == null or b.w.f == null: return b.no("It isn't here.", "snow")
 	b.w.f.deicing.queue.erase(a.id); b.w.f.deicing.queue.push_front(a.id); return b.yes("%s is next." % a.callsign, "snow")
 func _ac(key: String) -> Aircraft: return Sim.by_id(int(key.trim_prefix("ac"))) if key.begins_with("ac") else null
 

@@ -106,8 +106,8 @@ func _state(dt: float) -> void:
 		if _end > 0.0:
 			_end -= dt
 			if _end <= 0.0: put_down()
-	# it rings, clearly and as loud at the end as at the start. "Later" and the key Quiet stop the bell, not the caller
-	if not c.is_empty() and not up and not hushed.has(c.id) and not (BossDeskTop.it != null and BossDeskTop.it.quiet):
+	# it rings, clearly and as loud at the end as at the start. "Later" stops the bell, not the caller
+	if not c.is_empty() and not up and not hushed.has(c.id):
 		_ring -= dt
 		if _ring <= 0.0: _ring = EVERY; _noise("phone_ring", -8.0 + (4.0 if line == "red" else 0.0), TONE[line]); _rings += 1
 	else: _ring = 0.0; _rings = 0

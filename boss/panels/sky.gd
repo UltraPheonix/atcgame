@@ -9,12 +9,13 @@ var _ppn := 5.0
 
 func _px(p: Vector3) -> Vector2: return _c + Vector2(p.x, p.z) / Units.M_PER_NM * _ppn
 func _nm(e: float, n: float) -> Vector2: return _c + Vector2(e, -n) * _ppn
+func wheel(_at: Vector2, way: int) -> bool: hand._put(hand.sky, "range", 30 if way > 0 else 60, "sky"); return true
 func paint() -> void:
 	var r := Rect2(0, TOP, size.x, size.y - TOP); var o: Dictionary = hand.sky; var far := float(o.range); _c = r.get_center(); _ppn = r.size.y * 0.5 / far * 0.97
 	var cells: Array = Sim.weather.cells() if Sim.weather != null else []; var held := {}; var n := 0
 	if Sim.traffic != null: for p: Dictionary in Sim.traffic.pending: if p.has("late") and p.get("fix", "") != "": held[p.fix] = held.get(p.fix, 0) + 1; n += 1
 	if o.rain: for c: Dictionary in cells: _cell(c, r)
-	var lines := Coast.LINES
+	_keep.append([Rect2(0, size.y - 52, 470, 52), 90.0]); var lines := Coast.LINES
 	for l: Array in lines:
 		var pts := PackedVector2Array(); for k in range(0, l.size(), 2): var p := _nm(l[k], l[k + 1]); if r.grow(30).has_point(p): pts.append(p) 
 		if pts.size() > 1: draw_polyline(pts, UiKit.M_WATER, 1.6, true)
@@ -40,7 +41,9 @@ func paint() -> void:
 	if not near.is_empty(): fact = "storm, " + _when(near); col = UiKit.WAIT
 	elif n > 0: fact = "%d waiting outside" % n; col = UiKit.WAIT if n > 3 else UiKit.DIM
 	if least < 30.0: fact = "one has %d min of fuel" % int(least); col = UiKit.WAIT
-	top("Sky", fact, col)
+	top("Sky", fact, col); var x := 14.0
+	for q: Array in [["30 mi", "range", 30], ["60 mi", "range", 60], ["Rain", "rain", null], ["Waiting", "holding", null], ["Fuel", "fuel", null]]:
+		var w := UiKit.width(q[0], 21) + 26.0; var on: bool = o[q[1]] == q[2] if q[2] != null else o[q[1]]; button(Rect2(x, size.y - 46, w, 38), q[0], func() -> void: hand._put(o, q[1], q[2] if q[2] != null else not o[q[1]], "sky"), {"on": on, "sz": 21}); x += w + (6.0 if q[0] != "60 mi" else 18.0)
 ## When its edge is over the field: "here 18:20", or that it passes
 func _when(c: Dictionary) -> String:
 	var v: Vector3 = c.vel; var p: Vector3 = c.pos; var rad: float = c.radius_nm * Units.M_PER_NM; var kt := v.length() / Units.MS_PER_KT

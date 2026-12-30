@@ -233,7 +233,7 @@ func _key(e: InputEventKey) -> void:
 		if _dial() != null and (e.is_action("use") or e.is_action("turn_left")): _turn(1 if e.is_action("use") else -1)      # the pointer rests on a dial of the strip
 		elif strip != null and e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]: _press_strip(strip)
 		elif strip != null and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_6: strip.press_key(e.physical_keycode - KEY_0)      # a number without a key does nothing: he does not leave the chair for it
-		elif strip != null and strip.has_method("hand_turn") and (e.is_action("use") or e.is_action("turn_left")): strip.hand_turn(1 if e.is_action("use") else -1)      # a console on the desk: its knob turns blind
+		elif strip != null and strip.has_method("hand_turn") and (e.is_action("use") or e.is_action("turn_left")) and strip.hand_turn(1 if e.is_action("use") else -1): pass      # a screen of the boss: E and Q walk through its list
 		elif e.is_action("walk_back") or e.is_action("use"): unfocus()
 		elif e.is_action("walk_left"): _neighbour(-1)
 		elif e.is_action("walk_right"): _neighbour(1)
@@ -254,6 +254,7 @@ func _key(e: InputEventKey) -> void:
 func _press_strip(strip: ControlStrip) -> void:
 	if _thing is Hw: (_thing as Hw).push()
 	elif strip.main_id != "": strip.control(strip.main_id).push()
+	elif strip.has_method("enter"): strip.enter()
 
 func _goto_key(e: InputEventKey) -> void:
 	for a in Controls.GOTO:
@@ -424,7 +425,7 @@ func _focus_button(e: InputEventMouseButton) -> void:
 		MOUSE_BUTTON_LEFT: _pressed_panel = p; p.pointer_button(px, MOUSE_BUTTON_LEFT, true, e.double_click)
 		MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 			if takes_wheel(p): p.pointer_scroll(px, e.button_index == MOUSE_BUTTON_WHEEL_UP)
-			elif p.strip != null and p.strip.has_method("hand_turn"): p.strip.hand_turn(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+			elif p.strip != null and p.strip.has_method("wheel") and p.strip.wheel(px, 1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1): pass
 			else: magnify(1.16 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0 / 1.16)
 		MOUSE_BUTTON_MIDDLE: p.pointer_button(px, MOUSE_BUTTON_MIDDLE, true); p.pointer_button(px, MOUSE_BUTTON_MIDDLE, false)
 
