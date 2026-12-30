@@ -24,6 +24,7 @@ var _next_id := 1
 var _chk := 0.0
 var _jobs := {}                  ## aircraft id -> {kind: true} already served or being served
 var _emergency_ac: Aircraft = null
+var _wait_at := ""                       ## the runway beside which the engines wait
 var _alerted := -1.0              ## when the engines were called out without anybody to help
 var _inspection := {}            ## {pair, points, done: Callable, state}
 
@@ -286,8 +287,11 @@ func respond(ac: Aircraft) -> void:
 	_emergency_ac = ac
 	var rwy: String = ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway
 	if ac.on_ground and ac.gs < 30.0: _trucks_to(ac.pos); return
-	var x := -500.0 if Airport.RWY.get(rwy, Airport.RWY["27R"]).hdg > 180.0 else 500.0
-	_trucks_to(Vector3(x, 0, -262.0))
+	_wait_at = rwy; _trucks_to(waiting_place(rwy))
+
+## Beside the runway the plane will use: south of 27L, between the two for 27R.
+func waiting_place(rwy: String) -> Vector3:
+	var r: Dictionary = Airport.RWY.get(rwy, Airport.RWY["27R"]); return Vector3(-500.0 if r.hdg > 180.0 else 500.0, 0, -262.0 if r.pair == "09R/27L" else -610.0)
 
 ## The crash alarm, the red telephone and "send the engines" on any screen (sim.alert_rescue): engines that are at home and in order set
 ## off, at most n of them; those that are out already are sent on. Nobody to help yet: they wait beside the runway in use.
@@ -306,7 +310,7 @@ func alert(ac: Aircraft, n := 3) -> String:
 	if ac != null:
 		_emergency_ac = ac; ac.tags.erase("trucks_at"); var r: String = ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway
 		if ac.on_ground and ac.gs < 30.0: goal = ac.pos + Units.dir(ac.heading + 90.0) * 38.0
-		elif Airport.RWY.has(r): goal.x = -500.0 if Airport.RWY[r].hdg > 180.0 else 500.0
+		elif Airport.RWY.has(r): goal = waiting_place(r); _wait_at = r
 	for k in going.size(): _taxiway_drive(going[k], goal + Vector3((k - 1) * 24.0, 0, 0)); going[k].state = "respond"; going[k].lights = true
 	var many: String = ["", "One engine is", "Two engines are", "Three engines are"][mini(going.size(), 3)]
 	return _answer("%s rolling%s." % [many, " for " + ac.callsign if ac != null else ". We wait beside runway %s" % sim.rwy_config.arr[0]])
@@ -353,6 +357,7 @@ func _run_emergency() -> void:
 		if _alerted >= 0.0 and sim.time - _alerted > 600.0 and trucks_ready(): _answer("Nobody needs us here. We are going home."); recall()
 		return
 	if not sim.aircraft.has(a): recall(); return
+	if not a.on_ground and _wait_at != "" and a.approach_runway != "" and Airport.RWY[a.approach_runway].pair != Airport.RWY[_wait_at].pair and trucks_ready(): _wait_at = a.approach_runway; _trucks_to(waiting_place(_wait_at))      # it comes to the other runway
 	if a.on_ground and a.gs < 8.0 and not a.tags.has("trucks_at"):
 		if _runway_quiet(a): a.tags.trucks_at = true; _trucks_to(a.pos + Units.dir(a.heading + 90.0) * 38.0 - Units.dir(a.heading) * 20.0)
 

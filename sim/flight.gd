@@ -153,7 +153,7 @@ func _progress(ac: Aircraft, st: Nav.AcState, dt: float, alt_ft: float) -> void:
 
 func _climb_ms(ac: Aircraft, st: Nav.AcState, alt_ft: float) -> float:
 	var f := clampf(1.0 - alt_ft / st.ceiling * 0.75, 0.15, 1.0)
-	if ac.emergency == "engine": f *= 0.45
+	if ac.emergency == "engine" or ac.tags.get("situation", "") == "engine": f *= 0.45
 	return st.climb * f * FT / 60.0
 
 # ------------------------------------------------------------------ vertical

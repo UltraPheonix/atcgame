@@ -18,14 +18,21 @@ var history: Array = []
 var _next := 0.0
 var _chk := 0.0
 var _alert_id := ""
+var stories := Stories.new()
 var _side := {}                          ## a closed runway that waits behind the current story, see step_aside()
 
 func setup(s) -> void:
 	sim = s
 	var cfg: Dictionary = sim.cfg if "cfg" in sim else {}
 	rng.seed = hash("events") + int(cfg.get("seed", 1))
+	stories.setup(self)
+	if not Bus.command_executed.is_connected(_order): Bus.command_executed.connect(_order)
 	enabled = cfg.get("events", false); current = {}; _side = {}; history.clear(); _chk = 0.0; _alert_id = ""
 	_next = QUIET_START + rng.randf_range(30.0, 200.0) * lerpf(1.6, 0.8, _load())
+
+## An order that steers the plane in trouble: its crew stops doing it alone.
+func _order(a: Aircraft, cmd: Dictionary) -> void:
+	if current.get("ac") == a and str(cmd.get("t", "")) in ["HEADING", "DIRECT", "APPROACH", "ALTITUDE"]: stories.helped(current)
 
 func _load() -> float:
 	return clampf(float((sim.cfg if "cfg" in sim else {}).get("traffic", 0.5)), 0.0, 1.0)
@@ -86,53 +93,42 @@ func _busy() -> bool:
 
 ## A closed runway goes on being closed while something that follows from it becomes the story. False when it cannot be left alone.
 func step_aside() -> bool:
-	if current.get("kind", "") != "debris" or _side.size() > 0: return false
+	if current.get("kind", "") != "debris" or current.stage != 5 or _side.size() > 0: return false
 	_side = current; _side.alert = _alert_id; _alert_id = ""; current = {}; return true
 
 # ------------------------------------------------------------------ starting
-## Starts an event now, for scripts, tests and the scenario menu. data: ac (Aircraft), pair ("09L/27R"). False when nothing suits.
+## Starts an event now, for scripts, tests and the scenario menu. data: ac (Aircraft), pair ("09L/27R"), and what chance would decide (fire, back, real, fuel, burst). False when nothing suits.
 func trigger(kind: String, data := {}) -> bool:
 	if not current.is_empty(): return false
 	var a: Aircraft = data.get("ac") if data.get("ac") != null else _candidate(kind)
 	if a == null and kind != "debris": return false
-	current = {"kind": kind, "title": TITLE.get(kind, kind.capitalize()), "ac": a, "pair": "", "t0": sim.time, "stage": 0, "t": sim.time, "text": "", "mine": false}
+	current = {"kind": kind, "title": TITLE.get(kind, kind.capitalize()), "ac": a, "pair": "", "t0": sim.time, "stage": 0, "t": sim.time, "text": "", "mine": false, "hurt": 0, "story": [], "data": data}
+	var c := current; history.append({"kind": kind, "time": sim.time, "callsign": a.callsign if a else ""}); c.entry = history[-1]; c.entry.story = c.story; c.mine = Airport.POSITIONS.any(func(p): return _mine(p))
 	match kind:
-		"engine": _engine(a)
-		"bird": _bird(a)
-		"medical": _medical(a)
-		"fuel": _fuel(a)
-		"radio": _radio(a)
-		"gear": _gear(a)
 		"debris": _debris(data)
 		"vip": _vip(a, str(data.get("who", "")))
-	if current.is_empty(): return false
-	history.append({"kind": kind, "time": sim.time, "callsign": a.callsign if a else ""}); current.entry = history[-1]
-	if a and kind != "vip": Bus.emergency_started.emit(a, kind)
-	current.mine = Airport.POSITIONS.any(func(p): return _mine(p))
-	_raise()
-	return true
+		_: stories.begin(c, a, data)
+	return not current.is_empty()
 
+## What everybody knows by now, on the screens. Nothing is announced before somebody in the world has said it.
 func _raise() -> void:
-	var c := current; var vip: bool = c.kind == "vip"
-	_alert_id = "event_%d" % int(c.t0)
-	sim.raise_alert("info" if vip else "caution", c.kind if c.kind in ["debris", "vip"] else "emergency", c.text, [c.ac] if c.ac else [], _alert_id)
-	Bus.toast.emit(c.text, "info" if vip else "warn")
+	var c := current; if _alert_id != "": sim.clear_alert(_alert_id)
+	_alert_id = "event_%d" % int(sim.time * 10.0)
+	sim.raise_alert("caution", "debris" if c.stage == 5 or c.kind == "debris" else "emergency", c.text, [c.ac] if c.ac else [], _alert_id)
 
 func _say(ac: Aircraft, kind: StringName, data := {}) -> void:
 	Radio.pilot_call(ac, kind, data)
 
+## The book is closed: what happened goes into the report in one sentence, the story with its times beside it. No banner and no stars.
 func _finish(ok: bool, text: String, pts := 0) -> void:
 	var c := current; current = {}
 	if _alert_id != "":
 		sim.clear_alert(_alert_id)
 		_alert_id = ""
-	var e: Dictionary = c.get("entry", history[-1]); e.ok = ok; e.text = text
+	var e: Dictionary = c.get("entry", history[-1]); e.ok = ok; e.text = text; e.hurt = int(c.get("hurt", 0))
+	if AirportSystems.it != null and AirportSystems.it.f != null: AirportSystems.it.note("tower", text)
 	var sc = _mod("score")
-	if sc is ScoreKeeper:
-		if c.mine:
-			sc.n.emergencies += 1; sc.n.emergencies_ok += int(ok)
-			sc.add(pts, text, "event", c.ac if c.ac and sim.aircraft.has(c.ac) else null, true)
-	Bus.toast.emit(text, "good" if ok else "bad")
+	if sc is ScoreKeeper and c.mine: sc.n.emergencies += 1; sc.n.emergencies_ok += int(ok); sc.quietly(pts, text, ok)
 	_next = sim.time + rng.randf_range(0.7, 1.3) * lerpf(1150.0, 480.0, _load())
 
 # ------------------------------------------------------------------ stories
@@ -149,67 +145,26 @@ func _return_to_field(a: Aircraft, alt: float) -> void:
 	sim.set_phase(a, P.ARRIVAL)
 	a.tags.returning = true; a.sched_time = sim.time + 600.0
 
-func _engine(a: Aircraft) -> void:
-	a.emergency = "engine"; a.on_fire = rng.randf() < 0.4
-	_return_to_field(a, 4000.0)
-	current.text = "%s has lost an engine after takeoff and wants to come straight back" % a.callsign
-	_say(a, &"MAYDAY", {"intentions": "request vectors for an immediate return"})
-	_trucks(a)
-
-func _bird(a: Aircraft) -> void:
-	a.emergency = "bird"
-	if rng.randf() < 0.5: _return_to_field(a, 4000.0); current.text = "%s hit birds on departure and is coming back" % a.callsign; _say(a, &"PAN", {"intentions": "request vectors back to the field"}); _trucks(a)
-	else:
-		current.text = "%s hit birds on departure. It carries on, but the runway needs a look" % a.callsign
-		a.emergency = ""; current.stage = 5; current.pair = Airport.RWY[a.assigned_runway].pair if Airport.RWY.has(a.assigned_runway) else "09R/27L"
-		_say(a, &"BIRD_STRIKE"); _close(current.pair, "bird remains")
-
-func _medical(a: Aircraft) -> void:
-	a.emergency = "medical"; current.limit = 1080.0
-	current.text = "%s has a medical emergency on board and needs priority" % a.callsign
-	_say(a, &"PAN", {"intentions": "request priority, and an ambulance at the gate"})
-
-func _fuel(a: Aircraft) -> void:
-	a.emergency = "fuel"; a.fuel_min = rng.randf_range(20.0, 24.0)
-	current.text = "%s is low on fuel: no delays, no go-around" % a.callsign
-	_say(a, &"MAYDAY", {"text": "we are down to %d minutes of fuel" % int(a.fuel_min), "intentions": "request priority to the nearest runway"})
-	_trucks(a)
-
-func _radio(a: Aircraft) -> void:
-	a.emergency = "radio"; a.tags.old_squawk = a.squawk; a.squawk = "7600"
-	if a.controller == &"APP": sim.set_controller(a, &"TWR")
-	a.request = &""
-	current.text = "%s does not answer and squawks 7600: show it a steady green light" % a.callsign
-
-func _gear(a: Aircraft) -> void:
-	a.emergency = "gear"; a.tags.gear_stuck = true; a.gear = 0.35
-	current.text = "%s has no green light for its nose gear" % a.callsign
-	_say(a, &"PAN", {"intentions": "we'd like to go around and run the checklist"})
-	_trucks(a)
-
 func _debris(data: Dictionary) -> void:
 	var pair: String = data.get("pair", "")
 	if pair == "":
 		var ids: Array = sim.rwy_config.dep if rng.randf() < 0.6 else sim.rwy_config.arr
 		pair = Airport.RWY[ids[0]].pair if not ids.is_empty() else "09R/27L"
 	var by := _pick(func(a): return a.controller == &"TWR" and a.phase in [P.VACATING, P.HOLD_SHORT, P.CLIMB])
-	current.ac = by; current.pair = pair; current.stage = 5
-	current.text = "Debris reported on runway %s. Closed until the airfield truck has looked at it" % pair
-	if data.has("text"): by = data.ac; current.ac = by; current.text = data.text                # life/chains.gd: something that had to happen
+	current.ac = by; current.pair = pair
+	if data.has("text"): by = data.ac; current.ac = by; current.text = data.text                # life/chains.gd: something that had to happen, the runway is shut already
 	if by: _say(by, &"POSITION", {"text": data.get("say", "there is something on the runway, looks like a piece of tire, near the middle")})
-	_close(pair, "debris")
+	if data.has("text") or data.get("shut", false): current.stage = 5; _close(pair, "debris"); _raise(); return
+	if data.has("x"): current.x = data.x
+	stories.dirty(current, pair, "debris")
 
 func _vip(a: Aircraft, whom := "") -> void:
 	a.tags.vip = true; current.limit = 1020.0
 	var who: String = ["a head of state", "the governor", "an organ transplant team", "a military medical flight"][rng.randi() % 4]
 	if whom != "": who = whom
-	current.text = "%s carries %s: keep it moving" % [a.callsign, who]
+	current.text = "%s carries %s" % [a.callsign, who]; Radio.pilot_call(a, &"POSITION", {"text": "we have %s on board, we would be glad not to wait" % who})
 
 # ------------------------------------------------------------------ effects
-func _trucks(a: Aircraft) -> void:
-	var v = _mod("vehicles")
-	if v is GroundVehicles: v.respond(a)
-
 func _close(pair: String, why: String) -> void:
 	var ai = _mod("ai_controllers")
 	if ai is AIControllers: ai.closed[pair] = why
@@ -237,81 +192,27 @@ func _run_side() -> void:
 
 func _run() -> void:
 	var c := current; var a: Aircraft = c.ac
-	if c.kind != "debris" and c.stage != 5 and (a == null or not sim.aircraft.has(a) or a.phase == P.CRASHED):
-		_finish(false, "%s: %s" % [c.title, "ended badly" if a and a.phase == P.CRASHED else "no longer with us"], -100 if a and a.phase == P.CRASHED else 0); return
-	var el: float = sim.time - c.t0
 	if c.stage == 5: _run_closure(c); return
-	match c.kind:
-		"engine", "bird", "fuel": _run_emergency(c, a, el, 960.0 if c.kind != "fuel" else a.fuel_min * 60.0 + el)
-		"medical": _run_emergency(c, a, el, c.limit)
-		"vip": _run_vip(c, a, el)
-		"gear": _run_gear(c, a, el)
-		"radio": _run_radio(c, a, el)
-
-func _run_emergency(c: Dictionary, a: Aircraft, el: float, limit: float) -> void:
-	if c.kind == "fuel":
-		if a.fuel_min < 9.0 and not c.has("nag") and a.is_airborne(): c.nag = true; _say(a, &"MIN_FUEL")
-		if a.fuel_min <= 0.5 and a.is_airborne(): a.fuel_min = 0.5; c.late = true
-	elif el > limit and not c.has("nag") and a.is_airborne():
-		c.nag = true; c.late = true; _say(a, &"PAN", {"text": "we really need to be on the ground now", "intentions": "how much longer"})
-	if a.on_ground and a.gs < 30.0 and c.stage == 0:
-		c.stage = 1; c.t = sim.time; c.landed_after = el
-	if c.stage == 1 and sim.time - c.t > (55.0 if c.kind in ["engine", "bird"] else 25.0):
-		var kind_text: String = {"engine": "single-engine landing", "bird": "return after the bird strike", "fuel": "low-fuel arrival", "medical": "medical flight"}[c.kind]
-		a.emergency = ""; a.on_fire = false
-		var v = _mod("vehicles")
-		if v is GroundVehicles and c.kind != "medical": v.recall()
-		if c.has("late"): _finish(false, "%s is down, but the %s took too long" % [a.callsign, kind_text], -40)
-		else: _finish(true, "%s: %s handled in %d minutes" % [a.callsign, kind_text, maxi(1, roundi(c.landed_after / 60.0))], 150)
+	if c.get("step", "") == "dirty": stories.tick(c, null); return
+	if a == null or not sim.aircraft.has(a) or a.phase == P.CRASHED:
+		var bad: bool = a != null and a.phase == P.CRASHED
+		_finish(not bad, "%s %s" % [a.callsign if a != null else "The plane", "crashed" if bad else "went on without needing us"], -100 if bad else 0); return
+	if c.kind == "vip": _run_vip(c, a, sim.time - c.t0)
+	else: stories.tick(c, a)
 
 func _run_vip(c: Dictionary, a: Aircraft, el: float) -> void:
 	if a.phase in [P.ARRIVED] or el > 2400.0:
 		if el <= c.limit + 300.0: _finish(true, "%s reached its stand without a hold-up" % a.callsign, 80)
 		else: _finish(false, "%s was kept waiting, and it was noticed" % a.callsign, -30)
 
-func _run_gear(c: Dictionary, a: Aircraft, el: float) -> void:
-	match int(c.stage):
-		0: # wants to break off; goes around by itself if nobody reacts
-			if a.phase == P.GO_AROUND: c.stage = 1; c.t = sim.time; a.tags.event_go_around = true
-			elif _final_nm(a) < 1.6 or el > 40.0:
-				a.tags.event_go_around = true; c.stage = 1; c.t = sim.time
-				if sim.execute(a, {"t": "GO_AROUND"}).get("ok", false): _say(a, &"GOING_AROUND", {"reason": "unsafe gear"})     # refused: it has been taken off the approach already
-		1: # working through the checklist
-			a.gear = 0.35
-			if sim.time - c.t > 210.0:
-				c.stage = 2; a.tags.erase("gear_stuck")
-				c.fixed = rng.randf() < 0.75
-				if c.fixed: _say(a, &"POSITION", {"text": "we have three green now, ready for the approach"}); a.emergency = "gear"
-				else: _say(a, &"POSITION", {"text": "the gear looks down but the light stays out, we will land with that"})
-		2:
-			if a.on_ground and a.gs < 30.0: c.stage = 3; c.t = sim.time
-		3:
-			if sim.time - c.t > 50.0:
-				a.emergency = ""; a.tags.erase("event_go_around")
-				var v = _mod("vehicles")
-				if v is GroundVehicles: v.recall()
-				_finish(true, "%s is down safely, the gear held" % a.callsign, 120)
-
-func _run_radio(c: Dictionary, a: Aircraft, _el: float) -> void:
-	# the light gun clears it to land; without a light it lands anyway, as the rules say
-	if a.cleared_land and not c.has("light"): c.light = true
-	if a.phase in [P.GO_AROUND, P.ARRIVAL] and a.alt() > 1500.0: # broke off: it could never be vectored back, so this is when the crew finds the second radio
-		a.emergency = ""; a.squawk = a.tags.get("old_squawk", a.squawk)
-		_say(a, &"RADIO_CHECK", {"text": "we have the second radio working, sorry about that"})
-		_finish(true, "%s is on the radio again after its go-around" % a.callsign); return
-	if a.on_ground and a.gs < 25.0:
-		if c.stage == 0: c.stage = 1; c.t = sim.time
-		elif sim.time - c.t > 20.0:
-			a.emergency = ""; a.squawk = a.tags.get("old_squawk", a.squawk)
-			_say(a, &"RADIO_CHECK", {"text": "we have the second radio working, sorry about that"})
-			if c.has("light"): _finish(true, "%s landed on your light signal" % a.callsign if _mine(&"TWR") else "%s landed on a light signal" % a.callsign, 100 if _mine(&"TWR") else 0)
-			else: _finish(false, "%s landed without radio and without a light signal" % a.callsign, -40 if _mine(&"TWR") else 0)
-
 func _run_closure(c: Dictionary) -> void:
 	var v = _mod("vehicles")
 	if not c.has("done") and (sim.time < c.reopen or v is GroundVehicles and v.on_runway(c.pair) and sim.time < c.reopen + 240.0): return     # not while the truck is still out there
 	_open(c.pair)
-	_finish(true, "Runway %s is swept and open again" % c.pair, 40)
+	if c.has("step"): stories.note(c, "The car has swept runway %s, it is open again" % c.pair)
+	if c.has("after"): stories.close_book(c)
+	elif c.kind == "bird": _finish(true, "Runway %s was looked at after the birds and is open again" % c.pair, 40)
+	else: _finish(not c.has("step") or c.has("by_hand") or not c.mine, "Runway %s is swept and open again%s" % [c.pair, "" if c.has("by_hand") or not c.has("step") or not c.mine else ". The airfield crew had to close it"], 40 if c.has("by_hand") else 0)
 
 func report() -> Dictionary:
 	return {"events": history.duplicate(true)}
