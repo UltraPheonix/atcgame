@@ -96,9 +96,12 @@ void fragment() {
 		prints = clamp(prints + 0.55 * swipe + 0.30 * smoothstep(0.55, 0.85, noise(m * vec2(2.2, 5.0) + 3.0)) * noise(m * 38.0), 0.0, 1.0) * smudge;
 	}
 	float dust = step(0.9975, hash(floor(m * 420.0))) * (0.3 + age);
-	ALBEDO = vec3(0.012) + vec3(0.05) * dust + vec3(0.016) * prints + vec3(0.004) * wipe * smudge;
+	// What the glass gives back must not lie on the picture as a brown veil: a page drawn at 10,12,13 arrived at 47,40,36 in the evening sun. The coating of a good
+	// monitor swallows all but a few thousandths; dust and finger marks still catch the light.
+	ALBEDO = vec3(kind == 0 ? 0.0012 : 0.006) + vec3(0.040) * dust + vec3(0.007) * prints + vec3(0.002) * wipe * smudge;
+	IRRADIANCE = vec4(vec3(kind == 0 ? 0.25 : 0.6), 1.0);
 	ROUGHNESS = clamp((kind == 0 ? 0.15 : (kind == 1 ? 0.36 : 0.08)) + prints * 0.28 + wipe * smudge * 0.10 + 0.02 * noise(m * 900.0), 0.05, 1.0);
-	SPECULAR = kind == 0 ? 0.36 : 0.5;
+	SPECULAR = kind == 0 ? 0.15 : 0.40;
 	AO = mix(0.22, 1.0, smoothstep(0.0, 0.008, lip)); AO_LIGHT_AFFECT = 0.5;
 	METALLIC = 0.0;
 }
