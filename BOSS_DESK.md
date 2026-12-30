@@ -1,4 +1,6 @@
 # The boss desk: building instruction
+
+**NEWEST WISH OF THE OWNER (30 December, 13:30), stands above this file:** no metal strips between or under the screens; every button, dial and switch is a real object on the desk top in front of the chair. See the last chapter of BOSS.md. Where this file says "strip", read "group on the console".
 `BOSS.md` says what it must feel like, `SCREENS.md` how it looks (black glass, real controls), `EMERGENCIES.md` how it speaks, `boss/API.md` what the brain answers, `docs/screens/boss_desk_busy.jpg` is the target picture. This file says **where, how large, what on it, what goes wrong and how it plays.**
 Sizes are metres. Places are tower coordinates (x east, y up, z south; the cab floor is y 50.00). Minutes of work and driving are **real minutes**; plans on screens are clock times. "New" = does not exist in the simulation yet.
 Checked by calculation (rays against the boxes of `tower/layout.gd`, wireframe views, a load model with 60 runs a level, two evenings played on paper by the author). **Nothing here has been seen in the running game yet.**

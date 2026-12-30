@@ -20,6 +20,7 @@ Under every screen sits a **metal strip with real controls** of `systems/hardwar
 - What lies **on** the glass is still touched there: a plane, a place on the map, a blank in the sentence, a bar in the plan. Both ways lead to the same command.
 - **They work in every way of playing:** walking up and pressing E or Q, sitting and pointing, and **leaning into a screen**: then the strip is in the picture too and can be clicked, dragged and turned with the wheel or two fingers; Q and E turn, Return presses. The number keys 1 to 6 press the six keys of a strip.
 - The control always shows the truth: if the screen changes by itself, the switch follows (`Hw.bind`). In the dark the engraving is lit from behind, dimmed by the brightness knob. Without power the lamps are off and the screen is dead, but the switch still moves.
+- **Boss desk: different.** Its screens have no strips; all its controls are on the console in front of the chair (BOSS.md, last chapter, `boss/console.gd`).
 - A screen says what it wants in one table: `func controls() -> Array` returns `[{kind, id, text, values, read, write, at}]`; one shared part (`core/control_strip.gd`) builds the strip, places it under the glass and joins both. No screen builds hardware itself.
 
 ## The station
