@@ -96,6 +96,7 @@ func reset(config: Dictionary) -> void:
 	rwy_config = _config_for(flow)
 	Radio.stop_all()
 	_build_core()
+	for k in modules: if modules[k] != null and modules[k].has_method("close"): modules[k].close() # the parts of the last shift stop listening
 	modules.clear()
 	for m in MODULES: set(m[0], null)
 	if cfg.get("modules", true):
