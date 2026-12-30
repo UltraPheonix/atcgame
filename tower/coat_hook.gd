@@ -39,23 +39,28 @@ func _hang(gone: bool) -> void: _coat.visible = not gone
 func _add(m: Mesh, mat: Material, at := Vector3.ZERO, parent: Node3D = null) -> void:
 	var i := MeshInstance3D.new(); i.mesh = m; i.material_override = mat; i.position = at; (parent if parent != null else self).add_child(i)
 
-## A surface from a grid of points, with soft normals, UVs in metres and tangents.
+## A surface from a grid of points, with soft normals, UVs in metres and tangents along the rows. closed: the last column lies on the first.
 static func _skin(rows: Array, closed: bool) -> ArrayMesh:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(0); var n: int = rows[0].size(); var v := 0.0
+	var n: int = rows[0].size(); var v := 0.0; var p := PackedVector3Array(); var uv := PackedVector2Array(); var ix := PackedInt32Array(); var no := PackedVector3Array(); var ta := PackedFloat32Array(); no.resize(rows.size() * n)
 	for r in rows.size():
 		var u := 0.0
-		if r > 0: v += (rows[r][0] as Vector3).distance_to(rows[r - 1][0])
+		if r > 0: v += (rows[r][n / 4] as Vector3).distance_to(rows[r - 1][n / 4])
 		for i in n:
 			if i > 0: u += (rows[r][i] as Vector3).distance_to(rows[r][i - 1])
-			st.set_uv(Vector2(u, v)); st.add_vertex(rows[r][i])
+			p.append(rows[r][i]); uv.append(Vector2(u, v))
 	for r in rows.size() - 1:
-		for i in n - 1: var a := r * n + i; for k in [a, a + n, a + 1, a + 1, a + n, a + n + 1]: st.add_index(k)
-	st.generate_normals(); st.generate_tangents(); var m := st.commit()
-	if not closed: return m
-	# the seam: the first and the last column share their normal
-	var d := m.surface_get_arrays(0); var no: PackedVector3Array = d[Mesh.ARRAY_NORMAL]
-	for r in rows.size(): var q := (no[r * n] + no[r * n + n - 1]).normalized(); no[r * n] = q; no[r * n + n - 1] = q
-	d[Mesh.ARRAY_NORMAL] = no; var out := ArrayMesh.new(); out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, d); return out
+		for i in n - 1:
+			var a := r * n + i
+			for t in [[a, a + n, a + 1], [a + 1, a + n, a + n + 1]]:
+				var f := (p[t[2]] - p[t[0]]).cross(p[t[1]] - p[t[0]])
+				for k in t: ix.append(k); no[k] += f
+	for r in rows.size():
+		if closed: var q := no[r * n] + no[r * n + n - 1]; no[r * n] = q; no[r * n + n - 1] = q
+		for i in n:
+			var k := r * n + i; var q := no[k].normalized() if no[k].length() > 1e-12 else Vector3.UP; no[k] = q
+			var d := p[r * n + (i + 1) % n] - p[r * n + maxi(i - 1, 0)]; d = d - q * q.dot(d); d = d.normalized() if d.length() > 1e-6 else q.cross(Vector3(0.36, 0.48, 0.8)).normalized(); ta.append_array([d.x, d.y, d.z, 1.0])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = p; arr[Mesh.ARRAY_NORMAL] = no; arr[Mesh.ARRAY_TANGENT] = ta; arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); return m
 
 ## Turned on a lathe: [[radius, height], ...] from the bottom up.
 static func _turn(p: Array, n: int) -> ArrayMesh:
@@ -87,5 +92,5 @@ static func _coat_mesh() -> ArrayMesh:
 	# sleeves hang beside it, collar on top
 	for sx in [-1.0, 1.0]: parts.append(_pipe([Vector3(sx * 0.095, -0.13, 0.045), Vector3(sx * 0.165, -0.24, 0.062), Vector3(sx * 0.196, -0.46, 0.078), Vector3(sx * 0.188, -0.74, 0.092)], func(v): return lerpf(0.050, 0.043, v) * (1.0 + 0.05 * sin(v * 22.0)), 20, 30, 0.72))
 	parts.append(_pipe([Vector3(-0.060, -0.115, 0.095), Vector3(-0.058, -0.03, 0.062), Vector3(0.0, 0.004, 0.028), Vector3(0.058, -0.03, 0.062), Vector3(0.060, -0.115, 0.095)], func(v): return 0.030 - 0.012 * absf(v - 0.5), 14, 26, 0.45))
-	var st := SurfaceTool.new(); for p in parts: st.append_from(p, 0, Transform3D.IDENTITY)
-	st.commit(all); return all
+	for x in parts: all.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, x.surface_get_arrays(0))
+	return all
