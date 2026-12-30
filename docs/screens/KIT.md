@@ -108,6 +108,18 @@ Several keys in a block: `{"kind": "keys", "cols": 3, "keys": [{"id", "text", "p
 `read` is asked five times a second, so the control follows when the screen changes by itself. Room: a knob 40 mm, a turn switch 60 to 80 mm, a toggle 25 mm, a key 22 mm or more; the suite `strip_look` finds what
 does not fit and makes a picture (`--out=dir`). In the program: `panel.strip.control("zoom")` is a `Hw`, `.turn(1)`, `.push()`, `.value`.
 
+## The desk under the screens (tools/make_tower.py)
+`station("TWR", middle, d0, y0, top)` puts one row on its desk: four screens on slim arms, the outer two folded inwards by 6 degrees, 12 mm between the frames, 36 degrees up from flat, the status bar above
+them, and a foot for every metal strip. The ids of a row stand in `ROWS`, the middle of each row (and of its chair) in `TS`. Things lie between the stations or at the ends, never in front of a row.
+
+| Check | Suite |
+|---|---|
+| even gaps, no screen seen aslant, strips clear of each other, both runways over the bar from the chair | `station_desk` |
+| nothing in front of a screen or a switch | `clear_view` |
+| words | `station_look --mock`, `panels_audit --only=... --states=calm,busy,picked,storm,fault,night` |
+
+After a change: `python3 tools/make_tower.py --reuse=OLD.glb` (a copy of `assets/tower/tower.glb`) keeps the baked light and takes two minutes. `tower/layout.gd` and the model are made by the tool, never by hand.
+
 ## Check your screen
 `tests/panels_audit_test.gd` photographs any screen in the running game and finds text that overlaps, is cut off or too small:
 `godot --path . --audio-driver Dummy --fixed-fps 10 --resolution 320x180 --rendering-method forward_plus res://tests/runner.tscn -- --suite=panels_audit --mods=airfield,aircraft,tower,systems,field,interior,startup --states=picked,storm --only=gates_gnd --out=/some/dir`

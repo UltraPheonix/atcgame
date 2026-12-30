@@ -26,6 +26,13 @@ func run() -> Array:
 	Game.start_shift({"seed": 7, "hour": float(a.get("hour", "13")), "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.7})
 	if a.has("mocked"): load("res://core/mock_traffic.gd").populate()
 	Sim.running = false
+	if a.has("warp"): # --warp=1200 --pick=TWR: the computer works that many seconds first (the player the last one of them), then a plane that waits at a desk is chosen
+		var was: Dictionary = Game.staffing.duplicate(); var n := int(float(a.warp) * 10.0); for k in was: Game.staffing[k] = "AI"
+		Bus.staffing_changed.emit()
+		for i in n:
+			if i == n - 600: Game.staffing = was; Bus.staffing_changed.emit()
+			Sim.step(0.1); Radio._process(0.1)
+		for x: Aircraft in Sim.aircraft: if a.has("pick") and Game.selected == null and x.controller == StringName(a.pick) and x.request != &"": Game.select(x)
 	if a.has("lamps"): Game.tower.set_lamps(a.lamps)
 	if a.has("blinds"): for i in [0, 7]: Game.tower.set_blind(i, float(a.blinds))
 	if a.has("door"): Game.tower.open_door(true)
