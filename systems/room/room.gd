@@ -403,8 +403,7 @@ func set_crash(v: bool) -> void:
 	if not v: _toast("Crash alarm off."); return
 	var em: Aircraft = null
 	for ac in Sim.aircraft: if ac.emergency != "" and ac.emergency != "radio": em = ac
-	if Sim.has_method("alert_rescue"): Sim.alert_rescue(em)
-	_toast("Crash alarm: the fire engines are rolling%s." % (" for " + em.callsign if em != null else ""), "warn")
+	_toast("Crash alarm. Fire station: " + Sim.alert_rescue(em), "warn")
 func crash_words() -> String: return "Crash alarm is ON. Twist it to switch the siren off" if state.crash else "Crash alarm. Press for a crash or a fire on the airfield: siren, station doors, fire engines"
 
 func set_fire(id: String, v: bool) -> void:

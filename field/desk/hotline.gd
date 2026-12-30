@@ -197,8 +197,8 @@ func _greet(line: String) -> void:
 			out = out.filter(func(o): return true)
 		"fire":
 			g = "Fire station. " + _fire_words()
-			if f.trucks_ready() > 0: out.append(_a("Send %s, just in case" % ("one engine" if f.trucks_ready() == 1 else "two engines"), func(): return "One engine is rolling to the runway." if f.call_fire(2) == 1 else "Two engines are rolling to the runway."))
-			if f.trucks.any(func(t): return t.state == "out"): out.append(_a("You can go home again", func(): f.fire_return(0.0); return "Engines are going home. They fill up first."))
+			if f.trucks_ready() > 0: out.append(_a("Send %s, just in case" % ("one engine" if f.trucks_ready() == 1 else "two engines"), func(): return Sim.alert_rescue(null, 2)))
+			if f.trucks.any(func(t): return t.state == "out"): out.append(_a("You can go home again", func(): f.fire_return(0.0); Sim.recall_rescue(); return "Engines are going home. They fill up first."))
 			if f.trucks.any(func(t): return t.state == "refill"): out.append(_a("How long until you are full?", func(): return "The next one needs %s." % AirportCommon.about(f.trucks.filter(func(t): return t.state == "refill").map(func(t): return t.t).min())))
 		"electric":
 			var j := AirportCommon.team_job(f, "electric")
