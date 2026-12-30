@@ -1,0 +1,41 @@
+<!doctype html><meta charset=utf-8><link rel=stylesheet href=kit.css><body style="width:3300px;height:1290px">
+<div class="s" style="height:140px;flex-direction:row;align-items:center" id=bar></div>
+<div class=row style="height:1040px">
+<div class=s style="width:600px"><div class=top>Planes<i>3 with you</i></div>
+<h4 style="margin-top:4px"><span><b>27R</b>&ensp;landing</span><span style="color:var(--arr)">VTX616 on it</span></h4><div class="p a"><b>VTX616</b><div>Boeing 747-8<small>heavy, to stand 52</small></div><em>74 kt</em></div><div class="p a"><b>BLW755</b><div>Embraer 190<small>6 miles out</small></div><em>2:46</em></div>
+<h4><span><b>27L</b>&ensp;take-off</span><span style="color:var(--go)">Free</span></h4><div class="p e sel"><b>BLW769</b><div>E190<small>at A1</small></div><span class=pill>Ready 1:19</span></div><div class="p e"><b>ALB87</b><div>Boeing 787-9<small>taxiing to A1</small></div><em style="color:var(--d);font-weight:400">next</em></div><div class="p e"><b>SNT703</b><div>Airbus A321<small>taxiing on A</small></div><em style="color:var(--d);font-weight:400">then</em></div>
+<h4><span>Crossing 27L</span></h4><div class="p a"><b>MBA385</b><div>Airbus A320<small>holds at M</small></div><span class=pill>0:53</span></div>
+<div class=keys><div class="k on">Mine</div><div class=k>All</div><div class=k>Later</div></div></div>
+<div class=s style="width:1180px"><div class=top>Ground<i>6 moving</i></div><svg id=g width=1180 height=858 viewBox="0 0 1180 858"></svg><div class=keys><div class="k on">Whole field</div><div class=k>27L end</div><div class=k>27R end</div><div class=k>Gates</div><div class=k>Follow</div></div></div>
+<div class=s style="width:760px"><div class=top>Air<i>10 miles</i></div><svg id=a width=760 height=858 viewBox="0 0 760 858"></svg><div class=keys><div class=k>5</div><div class="k on">10</div><div class=k>20</div><div class="k">Rain</div></div></div>
+<div class=s style="flex:1"><div class=top>Talk<i style="color:var(--t)"><span style="color:var(--go)">&#9679;</span> 118.300</i></div>
+<div style="padding:8px 28px 0"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:54px">BLW769</b><span style="font-size:26px;color:var(--d)">Embraer 190, A1</span></div>
+<svg id=w width=570 height=54 style="margin:14px 0 6px"></svg><div style="font-size:29px;line-height:1.4;color:var(--dep)">Halden Tower, Bellwether 769, holding short of 27L at A1, ready.</div>
+<div style="font-size:35px;line-height:1.86;margin-top:26px" id=say></div></div>
+<div class=keys style="padding-bottom:0"><div class=k>Line up</div><div class=k>Hold short</div><div class=k>More</div></div>
+<div style="margin:14px 20px 20px;height:128px;border-radius:14px;background:var(--t);color:#000;display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:700;flex:none">Transmit</div></div></div>
+<script src=map.js></script><script src=lib.js></script><script>
+fetchM().then(M=>{const F=field(M,1180,800,{occ:{'09L/27R':1}}),{X,Z}=F;let h='<g transform="translate(0 20)">'+F.h;const N=M.nodes;const A='var(--arr)',D='var(--dep)';
+const lab=(x,z,s)=>T(X(x),Z(z)+8,s,22,'#8f959b');for(const [x,z,s] of [[-560,-600,'C'],[760,-600,'C'],[-1440,-640,'L'],[1185,-640,'P'],[1565,-640,'Q'],[-950,-220,'A'],[180,-220,'A'],[-950,-145,'B'],[520,-145,'B']])h+=`<rect x="${X(x)-14}" y="${Z(z)-13}" width="28" height="27" rx="5" fill="#060708" />`+lab(x,z,s);
+for(const s of M.stands)if(s[4]!='ga'&&(+s[0]%2==0||+s[0]>50))h+=PL(X(s[1]),Z(s[2]-16),0,'#7d848b',s[3]>3?.8:.5);
+h+=`<path d="M${X(1560)} ${Z(-800)}H${X(330)}" stroke="${A}" stroke-width="4" opacity=".55" />`+PL(X(300),Z(-800),-90,A,1.25);
+h+=`<path d="M${X(-1120)} ${Z(-500)}V${Z(-220)}H${X(-700)}V${Z(-70)}" stroke="${A}" stroke-width="3" stroke-dasharray="4 9" fill="none" stroke-linecap="round" />`+PL(X(-1120),Z(-505),180,A,.95);
+h+=PL(X(1660),Z(-300),0,D,.95)+`<circle cx="${X(1660)}" cy="${Z(-300)}" r="30" fill="none" stroke="var(--t)" stroke-width="3.500" />`+`<path d="M${X(1660)} ${Z(-355)}V${Z(-400)}H${X(-1500)}" stroke="var(--t)" stroke-width="3" stroke-dasharray="4 10" fill="none" stroke-linecap="round" />`;
+h+=PL(X(850),Z(-220),90,D,1.1)+PL(X(-250),Z(-220),90,D,.95);
+const tag=(x,y,s,u,c,o='')=>`<rect x="${x}" y="${y}" width="${Math.max(s.length*17.500,u.length*11.600)+30}" height="62" rx="9" fill="#0b0c0dee" ${o} /><rect x="${x+8}" y="${y+12}" width="5" height="38" rx="2" fill="${c}" />`+T(x+22,y+29,s,25,'var(--t)','start',700)+T(x+22,y+52,u,20,'var(--d)','start');
+h+=tag(X(330)-60,Z(-800)-92,'VTX616','74 kt',A)+tag(X(-1120)+28,Z(-505)-34,'MBA385','cross 27L?',A)+tag(X(1660)-196,Z(-300)-31,'BLW769','ready',D,'stroke="var(--t)" stroke-width="3"')+tag(X(850)-60,Z(-220)+26,'ALB87','to A1',D)+tag(X(-250)-60,Z(-220)+26,'SNT703','to A1',D);
+h+='</g>'+T(28,770,'Miles to 27R',22,'var(--d)','start')+`<path d="M210 800H1140" stroke="var(--ln)" stroke-width="3" />`+[0,2,4,6,8,10].map(i=>`<path d="M${210+i*93} 793V807" stroke="var(--f)" stroke-width="2" />`+T(210+i*93,838,i,21,'var(--d)')).join('')+PL(210+6.1*93,800,-90,A,.95)+T(210+6.1*93,768,'BLW755',23,'var(--t)','middle',700)+PL(210+9.6*93,800,-90,'#8a7450',.8)+T(210+9.6*93,768,'HBL4046',21,'var(--d)');
+document.getElementById('g').innerHTML=h;
+let r='';for(const q of [2,4,6,8,10])r+=`<circle cx="380" cy="430" r="${q*38}" fill="none" stroke="#1b1f22" stroke-width="2" />`+T(380,430-q*38+8,q,19,'#565c62','middle',400,'style="paint-order:stroke;stroke:#060708;stroke-width:10"');
+r+=`<path d="M0 250C60 262 90 300 150 296S230 330 262 352 330 372 372 380 400 420 410 452 470 470 520 520 560 610 590 660 600 780 640 858" fill="none" stroke="#2c4a50" stroke-width="3" />`;
+r+=`<path d="M398 424H760" stroke="#3b4147" stroke-width="2" stroke-dasharray="14 10" /><path d="M362 424H398M358 436H402" stroke="#d8dcdf" stroke-width="4" />`;
+const at=(x,y,rt,c,s,l1,dx=22,dy=-44,k=.9,sel)=>{r+=PL(x,y,rt,c,k)+T(x+dx,y+dy+20,s,25,'var(--t)','start',700)+T(x+dx,y+dy+44,l1,21,'var(--d)','start')};const tr=(p,c)=>{p.forEach((q,i)=>r+=`<circle cx="${q[0]}" cy="${q[1]}" r="3" fill="${c}" opacity="${.65-i*.13}" />`)};
+at(612,424,-90,A,'BLW755','2,000 ft',-40,34);tr([[640,424],[660,424],[680,424],[700,424]],A);at(716,300,200,A,'HBL4046','3,000 ft',-150,-20);tr([[708,276],[700,254],[692,232]],A);at(236,356,-50,D,'ALB10','4,100 ft, up',-60,-78);tr([[254,372],[272,386],[292,398]],D);at(110,560,-80,'#6f767d','MBA809','7,000 ft',-10,30,.8);
+document.getElementById('a').innerHTML=r;
+let w='';for(let i=0;i<95;i++){const v=i<62?Math.abs(Math.sin(i*.9)*Math.cos(i*.31))*22+3:2;w+=`<rect x="${i*6}" y="${27-v}" width="3" height="${2*v}" rx="1.500" fill="${i<62?'var(--dep)':'#2b2f33'}" />`}document.getElementById('w').innerHTML=w;
+const bl=(s,q)=>`<span style="padding:6px 15px;border-radius:10px;white-space:nowrap;font-weight:700;background:${q?'var(--att)':'var(--up2)'};color:${q?'#1a0800':'var(--t)'};box-shadow:inset 0 1px 0 #ffffff14">${s}</span>`;document.getElementById('say').innerHTML=`Bellwether 769, wind ${bl('270 at 9')}, runway ${bl('27L')}, fly ${bl('heading ?',1)}, ${bl('cleared for take-off')}`;
+const cell=(a,b,w,c)=>`<div style="width:${w}px;padding:0 30px;border-right:2px solid var(--ln)"><div style="font-size:23px;color:var(--d)">${a}</div><div style="font-size:38px;font-weight:700;white-space:nowrap;color:${c||'var(--t)'}">${b}</div></div>`;
+document.getElementById('bar').innerHTML=`<div style="width:230px;font-size:62px;font-weight:700;text-align:center">17:13</div><svg width=110 height=110 viewBox="-55 -55 110 110"><circle r="46" fill="none" stroke="#2b2f33" stroke-width="3" /><path d="M-40 0H8" stroke="var(--t)" stroke-width="6" /><path d="M26 0L4-12V12Z" fill="var(--t)" /></svg>`+cell('Wind','270 at 9',230)+cell('Altimeter','30.01',200)+cell('Visibility','10 miles',220)+cell('Clouds','Few 12,000',290)+cell('27R','Landing, in use',350,'var(--arr)')+cell('27L','Take-off, free',340,'var(--go)')+cell('Information','L',190)+`<div style="padding:0 30px;flex:1;display:flex;align-items:center;gap:22px"><span class=pill style="font-size:30px;white-space:nowrap">Birds near 27L</span><span style="font-size:27px;color:var(--d);white-space:nowrap">Ops 1 is on the way, 2 minutes</span></div>`;
+});
+function fetchM(){return Promise.resolve(window.MAP)}
+</script>
