@@ -40,6 +40,6 @@ void fragment() {
 	}
 	vec3 e = level.x * (sky_l + flash) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) + level.z * lamp_l;
 	ALBEDO = mix(vec3(0.012, 0.010, 0.010), col * 0.020 + 0.011, ghost); ROUGHNESS = 0.16; SPECULAR = 0.5; METALLIC = 0.0;
-	IRRADIANCE = vec4(e, 1.0); AO = clamp(dot(level, vec3(1.2)) + 0.2, 0.0, 1.0);
+	IRRADIANCE = vec4(e, 1.0);
 	EMISSION = lit.a * (col * on + col * 0.045 * halo * (1.0 - on));
 }

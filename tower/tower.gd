@@ -310,7 +310,7 @@ func _update_light(force := false) -> void:
 	var rc: float = room_level.cab; var rr: float = room_level.radar
 	if rc < 0.0: rc = lerpf(0.30, 0.05, n) + 0.10 * dusk + 0.20 * cover * day
 	if rr < 0.0: rr = 0.75
-	var room := Vector3(1.0, 0.88, 0.72)
+	var room := Vector3(1.0, 0.94, 0.86)
 	var lamp := Vector3(1.0, 0.76, 0.50); var lv := lerpf(0.20, 0.78, smoothstep(0.30, 0.8, n))
 	match lamp_mode:
 		"off": lv = 0.0

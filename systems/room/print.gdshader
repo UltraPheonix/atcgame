@@ -19,6 +19,6 @@ void fragment() {
 	vec3 q = max(COLOR.rgb, vec3(0.0)); vec3 b = vec3(2.0 * q.r * sqrt(q.r), 5.0 * q.g * q.g, 3.0 * q.b * q.b) * level;
 	ALBEDO = t * 0.92 * mix(vec3(1.0), vec3(0.93, 0.90, 0.84), w.g * 0.6); ROUGHNESS = clamp(mix(0.80, 0.24, UV2.x) + (w.g - 0.5) * 0.2, 0.08, 1.0); SPECULAR = 0.45;
 	IRRADIANCE = vec4(b.r * (sky_l + flash) + b.g * mix(room_l2, room_l, smoothstep(48.7, 50.0, wy - g_tower_y)) + b.b * lamp_l, 1.0);
-	AO = clamp(dot(b, vec3(3.0)) + 0.25, 0.0, 1.0); AO_LIGHT_AFFECT = 0.0;
+	AO = 1.0; AO_LIGHT_AFFECT = 0.0;
 	EMISSION = UV2.y > 0.5 ? t * shine : vec3(0.0);
 }

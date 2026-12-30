@@ -66,6 +66,6 @@ void fragment() {
 	ALBEDO = c; METALLIC = metal; ROUGHNESS = clamp(rough, 0.05, 1.0); SPECULAR = 0.5;
 	float sh = mix(0.10, 1.0, ao);
 	IRRADIANCE = vec4(e * sh, 1.0);
-	AO = mix(0.12, 1.0, open) * mix(1.0, clamp(dot(level, vec3(1.2)) + 0.25, 0.0, 1.0), 1.0 - metal * 0.5); AO_LIGHT_AFFECT = 0.55;
+	AO = mix(0.12, 1.0, open); AO_LIGHT_AFFECT = 0.55;
 	EMISSION = glow;
 }

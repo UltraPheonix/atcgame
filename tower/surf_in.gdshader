@@ -36,8 +36,8 @@ void fragment() {
 	ROUGHNESS = clamp(t.a * rough, 0.04, 1.0);
 	vec3 e = b.r * (sky_l + flash) + b.g * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) + b.b * lamp_l;
 	IRRADIANCE = vec4(e, 1.0);
-	// reflections fade where little light arrives, otherwise corners under the desks would shine
-	AO = mix(1.0, clamp(dot(b, vec3(3.0)) + 0.25, 0.0, 1.0), 1.0 - metal * 0.5);
+	// reflections fade where little light arrives, otherwise corners under the desks would shine; the baked light itself is dark there already
+	AO = 1.0; SPECULAR = spec * mix(smoothstep(0.0, 0.05, max(e.r, max(e.g, e.b))), 1.0, metal * 0.5);
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = glow * mix(vec3(1.0), t.rgb, glow_tex);
 }

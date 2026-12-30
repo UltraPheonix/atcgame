@@ -23,5 +23,5 @@ void fragment() {
 	float v = clamp(dot(nn, VIEW), 0.0, 1.0); float rim = pow(1.0 - v, 3.0) * fuzz;
 	ALBEDO = c * shade * (1.0 + rim * 0.55); METALLIC = k.w < 0.0 ? 0.85 : 0.0; ROUGHNESS = k.z; SPECULAR = k.x > -0.5 || k.x < -1.5 ? 0.22 : 0.5;
 	vec3 e = inside_light(wp, COLOR.rgb, vec3(0.92, 1.0, 1.04)); IRRADIANCE = vec4(e * (FRONT_FACING ? 1.0 : 0.45), 1.0);
-	AO = COLOR.b * clamp(dot(level, vec3(1.4)) + 0.2, 0.0, 1.0); AO_LIGHT_AFFECT = 0.2; EMISSION = c * e * rim * 0.35;
+	AO = COLOR.b; AO_LIGHT_AFFECT = 0.2; EMISSION = c * e * rim * 0.35;
 }

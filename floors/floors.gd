@@ -17,7 +17,7 @@ const NAMES := {&"Roof": "the roof", &"12": "the cab", &"11": "the radar room", 
 const UP := {&"B": &"8", &"8": &"9", &"9": &"10", &"10": &"11"}
 const DOWN := {&"11": &"10", &"10": &"9", &"9": &"8", &"8": &"B"}
 ## ceiling light: colour, strength; desk lamps by day. Every floor has its own temper.
-const LIGHT := {&"11": [Color(1.0, 0.88, 0.72), 0.50], &"10": [Color(0.88, 0.95, 1.0), 0.80], &"9": [Color(1.0, 0.86, 0.68), 0.70], &"8": [Color(1.0, 0.87, 0.70), 0.78], &"B": [Color(1.0, 0.93, 0.80), 0.80]}
+const LIGHT := {&"11": [Color(1.0, 0.94, 0.86), 0.70], &"10": [Color(0.88, 0.95, 1.0), 0.80], &"9": [Color(1.0, 0.94, 0.86), 1.00], &"8": [Color(1.0, 0.87, 0.70), 0.78], &"B": [Color(1.0, 0.93, 0.80), 0.80]}
 const FLOORS_OF := ["carpet", "lino", "laminate", "epoxy", "rug", "rug_dark", "tile", "concrete"]     ## what one walks on, for the light on loose things
 ## battery lights: level -> [position above the floor, faces (degrees from north), fixed to]
 const EMERGENCY := {
