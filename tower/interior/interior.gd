@@ -24,7 +24,7 @@ func _ready() -> void:
 	name = "Interior"; var t := Game.tower
 	if t == null: set_process(false); return
 	transform = t.global_transform
-	_dials(); _timers(); _board(); _things()
+	_dials(); _timers(); _board(); _things(); add_child(BossDeskTop.new())
 	if TowerCameras.it == null: get_parent().add_child.call_deferred(TowerCameras.new())
 	Bus.shift_started.connect(func(_c: Dictionary) -> void: tech = {}; left = [0.0, 0.0, 0.0])
 
