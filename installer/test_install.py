@@ -71,6 +71,9 @@ def first_time():
 def update():
     m = Mac(have="0.2.9"); w = Web(); m.run(w); ok(m.ver() == "0.3.0", "updated", m); ok(not (m.apps / f"{NAME}.app/Contents/marker").exists(), "old files mixed in"); ok(m.left() == [], f"left {m.left()}"); ok("from 0.2.9 to 0.3.0" in m.out, "words", m)
 @t
+def from_the_downloads_folder():
+    m = Mac(have="0.2.9"); w = Web(); f = m.home / "Downloads"; f.mkdir(); (f / "latest.txt").write_text(w.text); (f / "HaldenTower-0.3.0.zip").write_bytes(w.blob); w.url = f"file://{f}"; m.run(w); ok(m.code == 0 and m.ver() == "0.3.0" and m.left() == [], "from a folder", m)
+@t
 def nothing_to_do():
     m = Mac(have="0.3.0"); w = Web(); m.run(w); ok(m.code == 0 and "already have the newest" in m.out, "says so", m); ok(not any("zip" in a for a in w.asked), "downloaded for nothing"); ok((m.apps / f"{NAME}.app/Contents/marker").exists(), "touched it")
 @t
