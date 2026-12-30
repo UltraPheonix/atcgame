@@ -49,7 +49,10 @@ func run() -> Array:
 			for i in 40: Game.building.step(0.1)
 		if st == "picked":
 			var pick: Aircraft = null
-			for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == desk and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
+			for n in 40: # until somebody calls this desk
+				for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == desk and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
+				if pick != null or a.has("mock"): break
+				for i in 100: Sim.step(0.1); Radio._process(0.1); t += 0.1
 			Game.select(pick)
 		else: Game.select(null)
 		for id in ids:

@@ -62,8 +62,11 @@ func _to(state: String, st: String) -> void:
 	match state:
 		"picked":
 			var pick: Aircraft = null
-			for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == StringName(st) and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
-			Game.select(pick)
+			for n in 40: # until somebody calls this desk
+				for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == StringName(st) and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
+				if pick != null: break
+				_run(10.0)
+			Game.select(pick); _run(2.0)
 		"standby", "asked", "emergency": # a crew that only said "stand by" / one that has declared and was asked two things, chosen / one that has declared, nobody chosen. --kind=engine
 			var kinds: Array = ["gear", "engine", "medical", "fuel"]; for q in OS.get_cmdline_user_args(): if q.begins_with("--kind="): kinds = [q.trim_prefix("--kind=")]
 			for k in kinds: if Sim.events.trigger(k, {"fire": true}): break
