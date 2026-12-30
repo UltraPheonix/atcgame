@@ -644,20 +644,24 @@ func _depart(a: Aircraft, rw: String, pic: Dictionary, list: Array) -> void:
 		if Units.dist_h(g.pos, Airport.RWY[rw].end) < 9000.0 and g.alt() < 4500.0: prev_ok = false
 	for o in sim.aircraft: # somebody low over the departure end who has just gone around or is coming back in trouble
 		if o.is_arrival and not o.on_ground and o.approach_runway == "" and o.alt() < 4500.0 and Units.dist_h(o.pos, Airport.RWY[rw].end) < 9000.0: prev_ok = false
+	var slow := false; var cover: bool = covered(a)
 	for o in sim.aircraft: # a slow one still straight ahead
-		if o != a and o.phase == P.CLIMB and o.alt() < 5000.0 and Units.dist_h(o.pos, a.pos) < (6500.0 if ApproachGeometry.is_slow(a.type) else 9500.0) and o.gs < 150.0: prev_ok = false
+		if o != a and o.phase == P.CLIMB and o.alt() < 5000.0 and Units.dist_h(o.pos, a.pos) < (6500.0 if ApproachGeometry.is_slow(a.type) else 9500.0) and o.gs < 150.0: prev_ok = false; slow = true
 	var room: float = 3.0 if on_rwy else 4.6
 	var arr_ok: bool = d > room
-	if others.is_empty() and prev_ok and not crossing_soon and since > need and arr_ok and _advice("takeoff", a, rw):
+	if others.is_empty() and prev_ok and cover and not crossing_soon and since > need and arr_ok and _advice("takeoff", a, rw):
 		var hdg := -1.0
 		var against: bool = not sim.rwy_config.dep.has(rw) and not sim.rwy_config.arr.any(func(r): return Airport.RWY[r].hdg == Airport.RWY[rw].hdg)
 		against = against or sim.aircraft.any(func(o): return o.phase == P.FINAL and Airport.RWY.has(o.approach_runway) and absf(Units.turn(Airport.RWY[o.approach_runway].hdg, Airport.RWY[rw].hdg)) > 90.0)
 		if against or ApproachGeometry.is_slow(a.type): hdg = fposmod(Airport.RWY[rw].hdg + (50.0 if against else 30.0) * (-1.0 if Airport.RWY[rw].hdg > 180.0 else 1.0), 360.0)     # the runways were turned round while it waited: out of the way of those who now come in on that side
 		if hdg < 0.0 and sim.rwy_config.dep.size() > 1: hdg = sim.separation.away_heading(rw)      # both runways send planes out: turn each one away from the other
 		list.append(_act(a, [{"t": "TAKEOFF", "runway": rw, "heading": hdg}], "Runway %s is clear and the one ahead is far enough away" % rw, 72.0 + minf(wait_of(a), 60.0) * 0.25))
-	elif not on_rwy and _advice("lineup", a, rw) and pic.lined == null and not crossing_soon and pic.crossing.is_empty() and d > 6.5 and since > 8.0 and since > need - 55.0 and (pic.rolling == null or pic.rolling.gs > 60.0) and pic.landing == null and pic.go.is_empty():
+	elif not on_rwy and cover and not slow and _advice("lineup", a, rw) and pic.lined == null and not crossing_soon and pic.crossing.is_empty() and d > 6.5 and since > 8.0 and since > need - 55.0 and (pic.rolling == null or pic.rolling.gs > 60.0) and pic.landing == null and pic.go.is_empty():
 		if _waiting_to_cross() >= 2 and since < need - 20.0: return
 		list.append(_act(a, [{"t": "LUAW", "runway": rw}], "It can line up while the one ahead gets away", 47.0 + minf(wait_of(a), 60.0) * 0.1))
+
+## Enough fire engines on call for its size: without them no crew takes off or lands.
+func covered(a: Aircraft) -> bool: return Game.field == null or a.emergency != "" or Game.field.fire_cover_ok(a.perf().len)
 
 func _cross_pending(o: Aircraft, pair: String) -> bool:
 	var st = _state(o)
