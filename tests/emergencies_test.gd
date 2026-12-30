@@ -32,7 +32,10 @@ func _play(kind: String, way: String) -> Dictionary:
 	while t < 2400.0 and not started: _go(5.0, "well"); t += 5.0; started = Sim.events.trigger(real, data) if t > 30.0 else false
 	ok(started, "%s never begins" % kind); if not started: return {}
 	var c: Dictionary = Sim.events.current; var t0: float = Sim.time; var p0: int = Sim.scoring.points; var who: String = c.ac.callsign if c.ac != null else "-"
-	while Sim.time - t0 < 3600.0 and not Sim.events.current.is_empty() and Game.state == Game.State.SHIFT: _act(kind, way, c, Sim.time - t0); _go(1.0, way); if int(Sim.time) % 60 == 0: await tree.process_frame
+	while Sim.time - t0 < 3600.0 and not Sim.events.current.is_empty() and Game.state == Game.State.SHIFT:
+		_act(kind, way, c, Sim.time - t0); _go(1.0, way)
+		if a.has("trace") and int(Sim.time - t0) % 60 == 0 and c.ac != null: print("  t%4d %s %s %s ap=%s alt=%d d=%.1f own=%s wait=%s guided=%s pat=%d" % [Sim.time - t0, c.step, c.ac.phase_name(), c.ac.controller, c.ac.approach_runway, c.ac.alt(), Units.dist_nm(c.ac.pos, Vector3.ZERO), c.has("own"), c.has("wait"), c.has("guided"), Sim.time - float(c.get("patience", 0.0))])
+		if int(Sim.time) % 60 == 0: await tree.process_frame
 	var e: Dictionary = c.entry; e.points = 0; for m in Sim.scoring.moments: if m.text == e.get("text", ""): e.points = m.points
 	if Sim.crashed: e.text = "%s crashed" % who; e.ok = false
 	print("== %s, %s (%s): %d min. %s" % [kind, way, who, roundi((Sim.time - t0) / 60.0), e.get("text", "STILL RUNNING, step %s" % c.get("step", ""))])

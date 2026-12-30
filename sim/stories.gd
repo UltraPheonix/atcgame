@@ -150,10 +150,13 @@ func _flying(c: Dictionary, a: Aircraft) -> void:
 	if not mine() and not c.known.has("souls") and sim.time - c.declared > 24.0 and a.controller != &"" and not ev._mine(a.controller): c.known.souls = true; Radio.transmit(a.controller, a, [{"t": "ASK", "what": "souls"}])
 	if c.kind == "gear": _gear_air(c, a)
 	if c.kind == "fuel": _fuel_air(c, a)
+	if a.on_ground and a.controller == &"APP": sim.set_controller(a, &"TWR"); a.checked_in = true      # it came in by itself: from here the tower sees it
 	if a.on_ground: c.step = "roll"; c.landed = sim.time; note(c, "%s touches down, %d minutes after its call" % [a.callsign, maxi(1, roundi((sim.time - c.declared) / 60.0))]); return
 	if not c.has("own") and (a.tags.has("returning") or absf(angle_difference(deg_to_rad(a.track), deg_to_rad(Units.bearing(a.pos, Vector3.ZERO)))) > 1.6) and a.approach_runway == "" and not c.has("guided") and sim.time - float(c.patience) > 50.0 and sim.time > float(c.get("near_t", 0.0)) and Units.dist_nm(a.pos, Vector3.ZERO) > 8.0: # nobody tells it where to fly: it does not leave
 		if not c.has("near_t"): pilot(a, "we turn around and stay close to the airport"); note(c, "Nobody gives %s a heading, so it turns back towards the airport" % a.callsign)
 		c.near_t = sim.time + 40.0; c.steering = true; sim.commands.execute(a, {"t": "HEADING", "hdg": fposmod(roundf(Units.bearing(a.pos, Vector3(0, 0, 3000.0 if a.pos.z > -600.0 else -4200.0))) - 1.0, 360.0) + 1.0, "turn": ""}); c.erase("steering")
+	if a.approach_runway != "" and a.established and not a.cleared_land and ev._final_nm(a) < 1.5 and sim.separation.landing_blocked_by(a) == null: # a captain in trouble does not go around because nobody answers
+		a.cleared_land = true; c.alone = true; pilot(a, "nobody answers us, we are landing on %s" % a.approach_runway); note(c, "Nobody clears %s to land, so it lands on its own decision" % a.callsign)
 	if c.has("own"): _steer(c, a)
 	elif _free(a) and sim.time - float(c.patience) > float(PATIENCE.get(c.kind, 600.0)) * (0.6 if a.on_fire else 1.0) and not c.has("wait"): own_way(c, a, "we cannot wait any longer")
 
@@ -227,7 +230,7 @@ func _gear_air(c: Dictionary, a: Aircraft) -> void:
 
 # ------------------------------------------------------------------ somebody ill
 func _patient(c: Dictionary, a: Aircraft) -> void:
-	c.health -= 1.0 / 1560.0
+	c.health -= 1.0 / 1860.0
 	if sim.time - c.declared > 100.0: _ambulance(c, "Nobody had called the ambulance, so a colleague did")
 	if c.health < 0.45 and not c.has("nag") and a.is_airborne(): c.nag = true; pilot(a, "it is getting worse, how much longer?")
 	if c.health <= 0.0 and not c.has("lost"): c.lost = true; pilot(a, "there is no more hurry"); note(c, "The passenger dies on board")
@@ -246,7 +249,7 @@ func _at_stand(c: Dictionary, a: Aircraft) -> void:
 	else:
 		a.emergency = ""; var m := maxi(1, roundi((sim.time - c.t0) / 60.0))
 		if c.has("lost"): _line("terminal", "We have taken the passenger of %s off. Thank you for trying." % a.callsign); ev._finish(false, "A passenger of %s died before a doctor could help. It took %d minutes to the stand" % [a.callsign, m], -60)
-		elif c.health > 0.32: _line("terminal", "The ambulance has the passenger of %s. She is awake." % a.callsign); ev._finish(true, "The passenger of %s reached the hospital in time, %d minutes after the first call" % [a.callsign, m], 130)
+		elif c.health > 0.26: _line("terminal", "The ambulance has the passenger of %s. She is awake." % a.callsign); ev._finish(true, "The passenger of %s reached the hospital in time, %d minutes after the first call" % [a.callsign, m], 130)
 		else: _line("terminal", "The ambulance has the passenger of %s. It does not look good." % a.callsign); ev._finish(false, "The passenger of %s is in hospital, badly ill. It took %d minutes to the stand" % [a.callsign, m], -20)
 
 # ------------------------------------------------------------------ on the runway
