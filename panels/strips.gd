@@ -1,46 +1,60 @@
 extends PanelCommon
-## Electronic flight strip bay of one position. Strips move from bay to bay by themselves as flights progress; the player can still
-## reorder them, pull one out sideways as a reminder ("cock" it), flag it, and mark a runway as blocked.
+## Planes: the electronic strips of one position in groups, one row each. They move from group to group by themselves as flights progress; the player can
+## reorder them, pull one out sideways as a reminder ("cock" it), flag it (right click), and mark a runway as blocked by touching its headline.
+## The metal under it: a knob that walks through the planes, whose planes are shown, and a key that puts them back in order.
 
-const HEAD := 58.0
-const LEGEND_H := 34.0
-const FOOT := 38.0
-const X := 12.0
-const NEXT_W := 236.0
-const RWY_H := 50.0
-const BAY_H := 34.0
+const TOP := UiKit.TOP_H
+const NAMES := {&"DEL": "Delivery", &"GND": "Ground", &"TWR": "Tower", &"APP": "Approach"}
+const NOTE_H := 40.0
 
-var bays: Array = []             ## [{id, name, pair?, rwy?, use?, list: [ids], manual: bool, y, h, sy}]
+var bays: Array = []             ## [{id, name, pair?, rwy?, lands?, starts?, list: [ids], manual: bool, y, h, sy}]
 var strips := {}                 ## aircraft id -> FlightStrip
 var view: PanelCommon.Scroller
-var board: Control               ## the painted bays behind the strips
-var banner := {}                 ## alert shown above the bays
+var board: Control               ## the painted headlines behind the strips
+var banner := {}                 ## the alert at the foot of the screen
 var conflict := ""               ## clearance onto a runway that carries the blocked marker
-var _next: UiKit.Btn
-var _btns := {}                  ## pair -> block button
-var _auto := {}                  ## bay id -> "Auto order" button
-var _w := 876.0                  ## width of a strip: the whole board, less the scroll bar while there is one
-var _h := 66.0
-var _gap := 5.0
+var show := "mine"               ## "mine", "all" (and who will come later) or "later" (only those)
+var _heads := {}                 ## pair -> the headline to touch
+var _w := 600.0
+var _h := UiKit.STRIP_H
+var _gap := 0.0
 var _snap := true
 var _seen_drag: FlightStrip = null
 var _sound_t := 0.0
 var _cfg := ""
-var _legend: Control
-var easy := true                 ## big print and plain words, unless the player works without help
+var _waiting := 0
 
 func build() -> void:
 	rate = 0.15
-	view = PanelCommon.Scroller.new(); view.position = Vector2(0, HEAD + LEGEND_H); view.size = Vector2(size.x, size.y - HEAD - LEGEND_H - FOOT); view.bar_x = 8.0
+	view = PanelCommon.Scroller.new(); view.position = Vector2(0, TOP); view.size = Vector2(size.x, size.y - TOP); view.bar_x = 6.0
 	view.content.size = view.size; add_child(view)
 	board = Control.new(); board.mouse_filter = Control.MOUSE_FILTER_IGNORE; board.draw.connect(_paint_bays); board.size = view.size; view.content.add_child(board)
-	_next = UiKit.Btn.new("Next call", UiKit.Btn.NORMAL, 22, Vector2(NEXT_W, 42)); _next.position = Vector2(size.x - NEXT_W - 12, 8); _next.pressed.connect(_next_call); add_child(_next)
-	_next.align = UiKit.LEFT; _next.deco = _count_waiting
 	Bus.runway_config_changed.connect(func(_c): _make_bays())
 	Bus.selection_changed.connect(func(_a): _mark_selected())
 	Bus.staffing_changed.connect(queue_redraw)
 	Bus.aircraft_removed.connect(func(a): _leave(a.id))
 	_make_bays()
+
+## The metal strip under this screen (core/control_strip.gd).
+func controls() -> Array:
+	return [
+		{"kind": "list", "id": "pick", "text": "Turn: next plane", "say": "next plane, press: who waits longest", "write": step, "press": _next_call},
+		{"kind": "turn", "id": "show", "text": "Show", "names": ["Mine", "All", "Later"], "values": ["mine", "all", "later"], "read": func(): return show, "write": set_show},
+		{"kind": "key", "id": "sort", "text": "Sort", "press": sort, "lamp": func(): return "wait" if bays.any(func(b): return b.manual) else ""}]
+
+func set_show(v: String) -> void: show = v; tick(0.0)
+## Back in the order of the traffic, after the player has dragged strips about.
+func sort() -> void:
+	for b in bays: b.manual = false
+	for s in strips.values(): s.cocked = false
+	tick(0.0)
+
+## The next plane on the board, or the one before.
+func step(dir: int) -> void:
+	var l := []; for b in bays: l.append_array(b.list)
+	if l.is_empty(): return
+	var i := l.find(Game.selected.id) if Game.selected != null else -1
+	PanelCommon.pick(strips[l[posmod(i + dir, l.size()) if i >= 0 else (0 if dir > 0 else l.size() - 1)]].ac)
 
 func fresh() -> void:
 	for id in strips.keys(): strips[id].queue_free()
@@ -57,11 +71,11 @@ func _make_bays() -> void:
 	bays = StripLogic.bays(position_id)
 	for b in bays:
 		b.list = old.get(b.id, {}).get("list", []); b.manual = old.get(b.id, {}).get("manual", false); b.y = 0.0; b.sy = 0.0; b.h = 0.0
-		if b.has("pair") and not _btns.has(b.pair):
-			var k := UiKit.Btn.new("Block", UiKit.Btn.NORMAL, 20, Vector2(104, 34)); k.accent = UiKit.ALERT; k.tooltip_text = "Put a reminder on this runway"
-			k.pressed.connect(_toggle_block.bind(b.pair)); view.content.add_child(k); _btns[b.pair] = k
-		if not _auto.has(b.id):
-			var a := UiKit.Btn.new("Auto order", UiKit.Btn.GHOST, 20, Vector2(130, 28)); a.pressed.connect(_auto_order.bind(b.id)); a.visible = false; view.content.add_child(a); _auto[b.id] = a
+		if b.has("pair") and not _heads.has(b.pair):
+			var k := Control.new(); k.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND; k.set_meta("hot", false); k.size = Vector2(size.x, UiKit.BAY_H)
+			k.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: _toggle_block(b.pair); Bus.ui_sound.emit("strip"); k.accept_event())
+			k.mouse_entered.connect(func(): k.set_meta("hot", true); board.queue_redraw()); k.mouse_exited.connect(func(): k.set_meta("hot", false); board.queue_redraw())
+			view.content.add_child(k); _heads[b.pair] = k
 	board.queue_redraw()
 	_layout()
 
@@ -73,15 +87,13 @@ func bay(id: String) -> Dictionary:
 func _toggle_block(pair: String) -> void:
 	PanelCommon.set_marker(pair, not PanelCommon.blocked.has(pair)); tick(0.0)
 
-func _auto_order(id: String) -> void:
-	bay(id).manual = false; tick(0.0)
-
 # ------------------------------------------------------------------ keeping up with the traffic
 func tick(d: float) -> void:
-	_sound_t -= d; easy = PanelCommon.help() != "expert"
+	_sound_t -= d
 	var here := {}
 	for ac in Sim.aircraft:
-		var id := StripLogic.bay_of(ac, position_id)
+		var id := StripLogic.bay_of(ac, position_id) if show != "later" else ""
+		if id == "" and show != "mine": id = StripLogic.coming(ac, position_id)
 		if id == "" or bay(id).is_empty(): continue
 		here[ac.id] = true
 		var s: FlightStrip = strips.get(ac.id)
@@ -98,28 +110,19 @@ func tick(d: float) -> void:
 		for id in b.list:
 			var s: FlightStrip = strips.get(id)
 			if s == null: continue
-			s.wake = {}; s.easy = easy; s.bay_pos = position_id
-			if position_id == &"TWR" and not s.ac.is_arrival and s.ac.phase in [PH.HOLD_SHORT, PH.LINED_UP, PH.TAXI_OUT] and not wake_next.has(s.ac.assigned_runway) and (s.ac.phase != PH.TAXI_OUT or b.id != "hold"):
+			s.wake = {}; s.bay_pos = position_id
+			if position_id == &"TWR" and not s.ac.is_arrival and s.ac.phase in [PH.HOLD_SHORT, PH.LINED_UP] and not wake_next.has(s.ac.assigned_runway):
 				var w := StripLogic.wake_wait(s.ac)
 				if not w.is_empty(): s.wake = w; wake_next[s.ac.assigned_runway] = true
 			s.selected = s.ac == Game.selected
 			s.show_fields(StripLogic.fields(s.ac, position_id))
-	var c := _calls()
-	_waiting = c.size(); _next.set_disabled_soft(c.is_empty()); _next.text = "Next call" if c.is_empty() else "Next " + _after(c).callsign
-	_next.kind = UiKit.Btn.NORMAL if c.is_empty() else UiKit.Btn.PRIMARY
+	_waiting = _calls().size()
 	conflict = ""
 	for p in Airport.PAIRS:
 		var who := StripLogic.blocked_conflict(p)
 		if who != "": conflict = "%s is cleared onto %s runway %s" % [who, "closed" if PanelCommon.closed_reason(p) != "" else "blocked", StripLogic.active_end(p)]
-	for p in _btns: _btns[p].on = PanelCommon.blocked.has(p); _btns[p].text = "Unblock" if _btns[p].on else "Block"
+	view.size.y = size.y - TOP - (NOTE_H if conflict != "" or not banner.is_empty() else 0.0)
 	board.queue_redraw(); queue_redraw()
-
-## How many wait, inside the button.
-var _waiting := 0
-func _count_waiting(b: UiKit.Btn) -> void:
-	if _waiting < 1: return
-	var c := Vector2(b.size.x - 24.0, b.size.y * 0.5); b.draw_circle(c, 14.0, UiKit.WARN, true, -1.0, true)
-	UiKit.label(b, Rect2(c - Vector2(13, 14), Vector2(26, 28)), str(_waiting), 20, Color("201400"), UiKit.CENTER, true)
 
 func _new_strip(ac: Aircraft) -> FlightStrip:
 	var s := FlightStrip.new(ac); s.full_w = _w; s.size = Vector2(_w, _h)
@@ -134,7 +137,7 @@ func _move(s: FlightStrip, id: String) -> void:
 	s.bay = id; s.runway_col = id.begins_with("rwy:")
 	bay(id).list.append(s.ac.id)
 	if from == "":
-		s.position = Vector2(X - 60.0, bay(id).y + bay(id).h) # slides in from the left into its bay
+		s.position = Vector2(-60.0, bay(id).y + bay(id).h) # slides in from the left into its bay
 	else:
 		s.moved(); s.cocked = false
 	if not _snap and _sound_t <= 0.0 and Game.is_player(position_id) and Game.state == Game.State.SHIFT: _sound_t = 0.6; Bus.ui_sound.emit("strip")
@@ -188,43 +191,26 @@ func _next_call() -> void:
 	if not c.is_empty(): PanelCommon.pick(_after(c)); Bus.ui_sound.emit("strip")
 
 # ------------------------------------------------------------------ where everything goes
-func _bay_head(b: Dictionary) -> float: return RWY_H if b.has("pair") else BAY_H
-
-func _need(h: float, gap: float) -> float:
-	var t := 0.0
-	for b in bays:
-		var n: int = b.list.size() + (1 if b.has("pair") and PanelCommon.blocked.has(b.pair) else 0)
-		t += _bay_head(b) + (maxi(n, 1) * (h + gap) if n > 0 or b.has("pair") else 34.0) + 10.0
-	return t
-
 func _layout() -> void:
-	var want := 78.0 if easy else 66.0; var gap := 6.0 if easy else 5.0
-	if _need(want, gap) > view.size.y: want = 62.0 if easy else 54.0; gap = 4.0
-	_h = want; _gap = gap
-	var need := _need(want, gap); _w = size.x - X * 2.0 - (14.0 if need - 6.0 > view.size.y else 0.0)
-	var y := 4.0; var spare := maxf(0.0, view.size.y - 4.0 - need); var room := _spread(spare)
+	var y := 0.0; _w = size.x; var need := 0.0
+	for b in bays: need += _need(b)
+	if need > view.size.y: _w -= 8.0
 	for b in bays:
-		b.y = y; y += _bay_head(b); b.sy = y
-		var n: int = b.list.size(); var mark: bool = b.has("pair") and PanelCommon.blocked.has(b.pair)
-		if mark: y += _h + _gap
+		b.y = y; var n: int = b.list.size(); var mark: bool = b.has("pair") and PanelCommon.blocked.has(b.pair)
+		if n == 0 and not b.has("pair") and position_id == &"TWR": b.h = 0.0; b.sy = y; continue # nobody there: no headline either
+		y += UiKit.BAY_H; b.sy = y
+		if mark: y += _h
 		for id in b.list:
-			var s: FlightStrip = strips[id]
-			s.full_w = _w
+			var s: FlightStrip = strips[id]; s.full_w = _w
 			if s.size.y != _h: s.size.y = _h; s.queue_redraw()
-			s.target = Vector2(X, y); y += _h + _gap
-		if n == 0 and not mark: y += _h + _gap if b.has("pair") else 34.0
-		y += room.get(b.id, 0.0)
-		b.h = y - b.y; y += 10.0
-		if b.has("pair"): _btns[b.pair].position = Vector2(X + _w - 112, b.y + 8)
-		_auto[b.id].position = Vector2(X + _w - (130 if not b.has("pair") else 250), b.y + (3 if not b.has("pair") else 11)); _auto[b.id].visible = b.manual
-	view.content.size = Vector2(size.x, maxf(y, view.size.y)); board.size = view.content.size; view.content_h = y - 10.0
+			s.target = Vector2(0, y); y += _h
+		b.h = y - b.y
+		if b.has("pair"): _heads[b.pair].position = Vector2(0, b.y); _heads[b.pair].size.x = _w
+	view.content.size = Vector2(size.x, maxf(y, view.size.y)); board.size = view.content.size; view.content_h = y
 
-## Free height goes to the bays that hold the most work, so that a quiet board still fills the screen evenly.
-func _spread(spare: float) -> Dictionary:
-	var out := {}
-	if spare <= 0.0: return out
-	for b in bays: out[b.id] = floorf(spare / bays.size())
-	return out
+func _need(b: Dictionary) -> float:
+	var n: int = b.list.size() + (1 if b.has("pair") and PanelCommon.blocked.has(b.pair) else 0)
+	return 0.0 if n == 0 and not b.has("pair") and position_id == &"TWR" else UiKit.BAY_H + n * _h
 
 func _process(d: float) -> void:
 	super(d)
@@ -251,56 +237,61 @@ func _drop(s: FlightStrip) -> void:
 
 # ------------------------------------------------------------------ painting
 func paint() -> void:
-	var own := Game.is_player(position_id); var name := UiKit.pos_name(position_id)
-	draw_rect(Rect2(0, 0, size.x, HEAD), Color("0a151e")); draw_line(Vector2(0, HEAD), Vector2(size.x, HEAD), UiKit.LINE, 2.0)
-	UiKit.text(self, Vector2(20, 39), name, 28, UiKit.TEXT, true)
-	var x := 20.0 + UiKit.width(name, 28, true) + 18.0
-	PanelCommon.lamp(self, Vector2(x + 8, HEAD * 0.5), 6.0, UiKit.ACCENT if own else UiKit.DIM, own)
-	UiKit.label(self, Rect2(x + 26, 0, 150, HEAD), PanelCommon.staff_name(position_id), 22, UiKit.ACCENT if own else UiKit.DIM)
-	UiKit.label(self, Rect2(size.x - NEXT_W - 12 - 110, 0, 90, HEAD), UiKit.clock(), 26, UiKit.TEXT, UiKit.RIGHT)
-	var r := Rect2(0, HEAD + 1, size.x, LEGEND_H - 1)
-	if conflict != "" or not banner.is_empty():
-		var bad := conflict != "" or PanelCommon.is_urgent(banner); var col := UiKit.ALERT if bad else UiKit.WARN
-		draw_rect(r, Color(col, 0.30 if UiKit.blink(1.2) and bad else 0.16)); UiKit.label(self, r.grow_individual(-20, 0, -20, 0), conflict if conflict != "" else str(banner.get("text", "")), 22, Color.WHITE if bad else col, UiKit.LEFT, bad)
-	elif easy:
-		var n := _waiting
-		UiKit.label(self, r.grow_individual(-20, 0, -20, 0), "Nobody is waiting. Touch a strip to pick that plane." if n == 0 else ("1 plane is waiting for you. Touch its strip." if n == 1 else "%d planes are waiting for you. Next picks the most urgent." % n), 22, UiKit.DIM.lightened(0.2) if n == 0 else UiKit.WARN)
-	else:
-		var names: Array = StripLogic.LEGEND[position_id] if StripLogic.LEGEND.has(position_id) else StripLogic.LEGEND[&"TWR"]
-		for i in 6: UiKit.label(self, Rect2(X + FlightStrip.COL[i], r.position.y, FlightStrip.WID[i] if i < 5 else 200.0, r.size.y), names[i], 20, UiKit.FAINT, UiKit.CENTER if i in [1, 2] else UiKit.LEFT)
-	var fr := Rect2(0, size.y - FOOT, size.x, FOOT); draw_rect(fr, Color("0a151e")); draw_line(fr.position, fr.position + Vector2(size.x, 0), UiKit.LINE, 1.0)
-	UiKit.label(self, Rect2(20, fr.position.y, 660, FOOT), "Drag to reorder, pull sideways to mark, right click to flag", 20, UiKit.FAINT)
-	UiKit.label(self, Rect2(size.x - 200, fr.position.y, 180, FOOT), "%d strip%s" % [strips.size(), "" if strips.size() == 1 else "s"], 20, UiKit.DIM, UiKit.RIGHT)
+	var n := Sim.aircraft.filter(func(a): return a.controller == position_id and not a.phase in [PH.CRASHED, PH.ARRIVED]).size(); var own := Game.is_player(position_id)
+	UiKit.top(self, size.x, NAMES.get(position_id, ""), ("%d on your frequency" % n if own else "a colleague, %d planes" % n) if show != "later" else "who comes next")
+	if conflict == "" and banner.is_empty(): return
+	var bad := conflict != "" or PanelCommon.is_urgent(banner); var r := Rect2(0, size.y - NOTE_H, size.x, NOTE_H)
+	draw_rect(r, UiKit.BAD_BG if bad else UiKit.WAIT_BG); UiKit.hline(self, 0, size.x, r.position.y); draw_rect(Rect2(r.position, Vector2(6, r.size.y)), UiKit.BAD if bad else UiKit.WAIT)
+	UiKit.label(self, r.grow_individual(-UiKit.SIDE, 0, -10, 0), _fit(conflict if conflict != "" else str(banner.get("text", "")), size.x - UiKit.SIDE - 10.0), 21, UiKit.BAD if bad else UiKit.WAIT)
+
+## Whole words that fit on the line, from the first sentence on.
+func _fit(t: String, w: float) -> String:
+	if UiKit.width(t, 21) * 0.72 <= w: return t
+	var l := UiKit.wrap(t, w * 1.3, 21); return l[0].trim_suffix(",").trim_suffix(".")
 
 func _paint_bays() -> void:
 	for b in bays:
-		var r := Rect2(X - 6, b.y, _w + 12, b.h)
-		if b.has("pair"): _paint_runway(b, r); continue
-		UiKit.box(board, r, Color("09141c"), 5, Color(UiKit.LINE, 0.6), 1)
-		UiKit.label(board, Rect2(r.position.x + 14, r.position.y, 300, BAY_H), b.name, 22, UiKit.TEXT, UiKit.LEFT, true)
-		if b.list.size() > 0: UiKit.label(board, Rect2(r.position.x + 22 + UiKit.width(b.name, 22, true), r.position.y, 60, BAY_H), str(b.list.size()), 22, UiKit.DIM, UiKit.LEFT, false, true)
-		else: UiKit.label(board, Rect2(r.position.x + 14, b.sy, 400, 26), "None", 20, UiKit.FAINT)
+		if b.h <= 0.0: continue
+		var word := ""; var state := ""; var col := UiKit.DIM; var n: int = b.list.size()
+		if b.has("pair"):
+			var st := StripLogic.runway_state(b.pair); var mark: bool = PanelCommon.blocked.has(b.pair)
+			if st.level == 3: word = st.text; col = UiKit.BAD
+			elif not b.lands and not b.starts: word = "not in use"
+			elif b.lands: word = _landing_word(b)
+			else: word = _start_word(b)
+			state = _spacing(b) if b.lands else _in_line(b)
+			if _heads[b.pair].get_meta("hot"): state = "touch: free again" if mark else "touch: mark as blocked"; col = UiKit.TEXT
+			UiKit.headline(board, b.y, _w, b.name if b.name != "" else b.rwy, word, state, col)
+			if mark:
+				var q := Rect2(0, b.sy, _w, _h); board.draw_rect(q, UiKit.BAD_BG); board.draw_rect(Rect2(q.position, Vector2(6, _h)), UiKit.BAD); UiKit.hline(board, 0, _w, q.end.y)
+				UiKit.label(board, Rect2(18, q.position.y, 340, _h), "Runway blocked", 27, UiKit.BAD, UiKit.LEFT, true); UiKit.label(board, Rect2(360, q.position.y, _w - 378, _h), "for " + UiKit.mmss(Sim.time - PanelCommon.blocked[b.pair]), 23, UiKit.DIM, UiKit.RIGHT)
+		else: UiKit.headline(board, b.y, _w, _bay_name(b), "" if n > 0 else "nobody", str(n) if n > 1 else "")
+		if b.manual: UiKit.label(board, Rect2(_w - 330, b.y, 200, UiKit.BAY_H), "your order", 20, UiKit.WAIT, UiKit.RIGHT) if state.length() < 14 else null
 
-func _paint_runway(b: Dictionary, r: Rect2) -> void:
-	var st := StripLogic.runway_state(b.pair); var mark: bool = PanelCommon.blocked.has(b.pair); var red: bool = mark or st.level == 3
-	UiKit.box(board, r, Color("1b1012") if red else Color("14191d"), 5, UiKit.ALERT if red else (Color(st.col, 0.75) if st.level == 2 else UiKit.LINE2), 2)
-	# pavement: threshold bars, then the dashed centreline behind the strips
-	var cy: float = b.sy + (_h * 0.5)
-	for i in 5: board.draw_rect(Rect2(r.position.x + 12, b.sy + 6 + i * (_h - 12) / 5.0, 26, (_h - 12) / 5.0 - 4), Color(1, 1, 1, 0.10))
-	var x := r.position.x + 56
-	while x < r.end.x - 40: board.draw_rect(Rect2(x, cy - 2, 34, 4), Color(1, 1, 1, 0.10)); x += 62
-	UiKit.label(board, Rect2(r.position.x + 14, b.y, 84, RWY_H), b.rwy, 32, UiKit.TEXT, UiKit.LEFT, true)
-	UiKit.label(board, Rect2(r.position.x + 98, b.y, 200, RWY_H), b.use, 20, UiKit.ARR if b.use.begins_with("Landing") else (UiKit.DEP if b.use == "Departing" else UiKit.DIM))
-	var tx := r.position.x + 104 + UiKit.width(b.use, 20) + 16; var w := X + _w - 124 - tx - (134 if b.manual else 0)
-	var words: String = st.text; var tint: Color = st.col if st.level > 0 else UiKit.GOOD
-	if st.level < 2:
-		var wk := StripLogic.wake_behind(b.pair, "M")
-		if not wk.is_empty(): words = "Wake of %s, %s" % [wk.behind, UiKit.mmss(wk.left)]; tint = UiKit.WARN
-	PanelCommon.lamp(board, Vector2(tx + 6, b.y + RWY_H * 0.5), 7.0, UiKit.ALERT if red else tint, true)
-	UiKit.label(board, Rect2(tx + 24, b.y, w - 24, RWY_H), words, 21, UiKit.ALERT.lightened(0.2) if red and st.level == 3 else tint)
-	if mark:
-		var q := Rect2(X, b.sy, _w, _h); UiKit.box(board, q, Color("4a1613"), 4, UiKit.ALERT, 2)
-		var hx := q.position.x + 14
-		while hx < q.end.x - 40: board.draw_colored_polygon(PackedVector2Array([Vector2(hx, q.end.y - 3), Vector2(hx + 14, q.end.y - 3), Vector2(hx + 28, q.end.y - 11), Vector2(hx + 14, q.end.y - 11)]), Color(UiKit.ALERT, 0.55)); hx += 30
-		UiKit.label(board, Rect2(q.position.x + 20, q.position.y, 420, q.size.y - 8), "RUNWAY BLOCKED", 26, Color("ffe1dc"), UiKit.LEFT, true)
-		UiKit.label(board, Rect2(q.position.x + 440, q.position.y, q.size.x - 460, q.size.y - 8), "for " + UiKit.mmss(Sim.time - PanelCommon.blocked[b.pair]), 22, Color("ffb9af"), UiKit.RIGHT)
+func _bay_name(b: Dictionary) -> String:
+	if b.id != "vac" or b.list.is_empty(): return b.name
+	return "Crossing " + StripLogic.cross_runway(strips[b.list[0]].ac) if b.list.any(func(i): return strips.has(i) and strips[i].ac.request == &"CROSS" or strips.has(i) and strips[i].ac.tags.get("cross_ok", false)) else b.name
+
+func _on_final(b: Dictionary) -> Array:
+	return b.list.filter(func(i): return strips.has(i) and strips[i].ac.is_arrival and not strips[i].ac.on_ground and strips[i].ac.phase in [PH.FINAL, PH.ARRIVAL] and strips[i].ac.approach_runway != "").map(func(i): return strips[i].ac)
+
+func _landing_word(b: Dictionary) -> String:
+	var l := _on_final(b); if l.is_empty(): return "nobody on final"
+	var eta: float = StripLogic.Flow.landing_eta(l[0]); return "next in " + UiKit.mmss(eta) if eta >= 5.0 else "landing now"
+
+func _spacing(b: Dictionary) -> String:
+	var l := _on_final(b); return "" if l.size() < 2 else "spacing %.1f miles" % absf(PanelCommon.final_nm(l[1]) - PanelCommon.final_nm(l[0]))
+
+## When the next one may go: the runway must be free, and the wake of the last one gone.
+func _start_word(b: Dictionary) -> String:
+	var st := StripLogic.runway_state(b.pair)
+	if st.level == 2: return "runway taken"
+	for i in b.list:
+		var ac: Aircraft = strips[i].ac if strips.has(i) else null
+		if ac != null and not ac.is_arrival and ac.phase in [PH.HOLD_SHORT, PH.LINED_UP]:
+			var w := StripLogic.wake_wait(ac); return "next slot now" if w.is_empty() else "next slot in " + UiKit.mmss(w.left)
+	return "nobody ready"
+
+func _in_line(b: Dictionary) -> String:
+	var n: int = b.list.filter(func(i): return strips.has(i) and not strips[i].ac.is_arrival and strips[i].ac.phase in [PH.HOLD_SHORT, PH.TAXI_OUT] and strips[i].ac.controller == position_id).size()
+	return "" if n == 0 else "%d waiting" % n

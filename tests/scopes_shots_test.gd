@@ -85,7 +85,7 @@ func _surface() -> void:
 	Game.select(_find(P.HOLD_SHORT))
 	Sim.alerts = {1: {"id": 1, "kind": "INCURSION", "level": "alert", "text": "Runway incursion 27L: MBA564 and SKL490", "ac": [_find(P.LINED_UP), _find(P.HOLD_SHORT)], "time": 0.0}}
 	await _panel("asde_twr", [], "surface_twr"); Sim.alerts = {}
-	await _panel("asde_gnd", [func(c, _v): c.show_low = false; c._layout(); c.main_view.look("west"); c.main_view.s = 2.2; c.main_view.refresh()], "surface_zoom")
+	await _panel("asde_gnd", [func(c, _v): c.set_view("gates"); c.main_view.set_zoom(6.0)], "surface_zoom")
 	load("res://ui/composer_fake.gd").force = false; Sim.vehicles = []; Game.select(null)
 
 func _weather() -> void:
