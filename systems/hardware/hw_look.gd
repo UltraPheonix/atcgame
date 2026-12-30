@@ -170,7 +170,7 @@ var reach_mid := 0.0                 ## height of the control on its plate
 
 # ------------------------------------------------------------------ on a strip under a screen (core/control_strip.gd): no plate of its own, engraved straight into the metal
 const ENGRAVED := 0.0040             ## capitals under a control
-const PLACE := 0.0035                ## of the names of the positions
+const PLACE := 0.0035                ## of the names of the positions (a dial: opts.place_size)
 const ENGRAVING := Color(0.80, 0.81, 0.80)
 var names := []                      ## [where, value index]: a click on a name turns the switch there
 var foot := 0.0                      ## how far the control itself reaches down from its middle
@@ -190,7 +190,7 @@ func _build_strip(label: String, pr: HwKit.Print) -> void:
 			var n := hw.values.size(); var sp := minf(deg_to_rad(45.0) * (n - 1) * 0.5, deg_to_rad(120.0)); foot = 0.0154; reach = 0.0154; r = Rect2(-0.0160, -0.0160, 0.032, 0.032); pr.shadow(Vector2(0, -0.0016), Vector2.ONE * 0.0144, 0.0144, 0.75)
 			for i in n:
 				var a := lerpf(-sp, sp, float(i) / (n - 1)); var d := Vector2(sin(a), cos(a)); pr.line(d * 0.0172, d * 0.0208, 0.0007, ink)
-				var side := 0.0 if absf(d.x) < 0.25 else -signf(d.x); var q: Rect2 = put.call(str(hw.positions[i]), d * 0.0226 + Vector2(0, PLACE * 0.55 if side == 0.0 else 0.0), PLACE, side); names.append([q, i]); r = r.merge(q)
+				var ph := float(o.get("place_size", PLACE)); var side := 0.0 if absf(d.x) < 0.25 else -signf(d.x); var q: Rect2 = put.call(str(hw.positions[i]), d * 0.0226 + Vector2(0, ph * 0.55 if side == 0.0 else 0.0), ph, side); names.append([q, i]); r = r.merge(q)
 			bits.append(["s_rotary", Transform3D.IDENTITY, Vector2.ZERO, -1]); z = 0.0185
 		"toggle":
 			foot = 0.0150; reach = 0.011; r = Rect2(-0.0105, -0.0150, 0.021, 0.030); pr.shadow(Vector2.ZERO, Vector2.ONE * 0.0092, 0.0092, 0.7)

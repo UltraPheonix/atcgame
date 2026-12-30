@@ -1,6 +1,15 @@
 # The boss desk: building instruction
 
 **NEWEST WISH OF THE OWNER (30 December, 13:30), stands above this file:** no metal strips between or under the screens; every button, dial and switch is a real object on the desk top in front of the chair. See the last chapter of BOSS.md. Where this file says "strip", read "group on the console".
+
+**As built (chapter 0, stands above 1.2 and 1.3):**
+- One sloped console (12°, 33 cm deep) bent round the chair, black metal in walnut, leather roll in front. 15 groups, each its own plate with frame and name; the row under the screens is black, the row at the hand warm grey. All places come from `tools/make_boss_desk.py` (`GROUPS`), it writes `boss/desk_places.gd` and `assets/boss/boss_desk.glb`.
+- What stands on a group: `BossConsole.TABLE` in `boss/console.gd` (id, kind, place on the plate, name). **A screen gives a meaning to a control by naming the same id in `func controls()`** (format of `core/control_strip.gd`): its row replaces the stand-in of `boss/desk_hand.gd`. An id the desk has no place for gives a warning.
+- `BossHand` (`desk.hand`) is what the desk has picked: `incident()`, `question()`, `orders()` (at most six, each stays on its key), `person`, `plane`, `system`, `bar`, `camera`. A touch on the glass calls `desk.hand.take("incident", id)`; the signal `chosen(what)` tells the screen to draw it. So glass and knob never disagree.
+- Lamps: a key lights when it would help now. `BossConsole.URGENT` is the order of importance; only the first one pulses.
+- Ways to use it: pointer from the chair · **C** looks down at the desk and back · E or a click works what one looks at, Q turns back · leaning into a screen: Q, E and the wheel turn the knob of its group, 1 to 6 press its keys. Phone and the bars have no group, there the keys of Incidents work.
+- The cameras stand left (their screen is upper left), not right as BOSS.md lists them: a group belongs under its screen.
+- Checked by `--suite=boss_desk`: nothing overlaps, all is reached from the chair, each control does something or says why not, the runways lie free above the screens, the chair rolls out. Pictures: `--suite=boss_desk --out=DIR`, in the real cab with `--cab`.
 `BOSS.md` says what it must feel like, `SCREENS.md` how it looks (black glass, real controls), `EMERGENCIES.md` how it speaks, `boss/API.md` what the brain answers, `docs/screens/boss_desk_busy.jpg` is the target picture. This file says **where, how large, what on it, what goes wrong and how it plays.**
 Sizes are metres. Places are tower coordinates (x east, y up, z south; the cab floor is y 50.00). Minutes of work and driving are **real minutes**; plans on screens are clock times. "New" = does not exist in the simulation yet.
 Checked by calculation (rays against the boxes of `tower/layout.gd`, wireframe views, a load model with 60 runs a level, two evenings played on paper by the author). **Nothing here has been seen in the running game yet.**

@@ -53,8 +53,8 @@ func give_all(who: String, yes := true, _sure := false) -> Dictionary:
 func consider(i: Dictionary) -> void:
 	var r: String = of_kind.get(i.kind, ""); if r == "" or not on[r] or i._handed != "": return
 	var who: String = RIGHTS[r][0]; var x: Dictionary = b.staff.p[who]; if x.state in ["away", "aside"]: return
-	i._handed = who; i._trust = r; i._lit = b.time + b.rng.randf_range(8.0, 20.0); used[r] += 1; last[r] = "%s %s" % [b.clock(b.time), i.title]
-	var good := b.rng.randf() > mistake(who); book.append({"t": b.time, "clock": b.clock(b.time), "who": who, "text": "%s: started without asking" % i.title if good else "%s: took it for something harmless at first" % i.title, "good": good, "incident": i.id}); if book.size() > 60: book.pop_front()
+	i._handed = who; i._trust = r; i._lit = b.time + b.rng.randf_range(5.0, 13.0); used[r] += 1; last[r] = "%s %s" % [b.clock(b.time), i.title]
+	var good: bool = i.large or b.rng.randf() > mistake(who); book.append({"t": b.time, "clock": b.clock(b.time), "who": who, "text": "%s: started without asking" % i.title if good else "%s: took it for something harmless at first" % i.title, "good": good, "incident": i.id}); if book.size() > 60: book.pop_front()
 	if not good: wrong[r] += 1; i._lit += 70.0; i.heat = minf(0.99, i.heat + 0.10); b.incidents._tell(i, who, "I thought it was nothing."); b.day.hit("safety", 0.5, "%s misjudged something: %s" % [x.short, String(i.title).to_lower()], i.id)
 	b.touch("trust")
 func mistake(who: String) -> float:

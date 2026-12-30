@@ -104,7 +104,8 @@ static func interior() -> Node: return Game.main.mods.get("interior") if Game.ma
 static func room() -> Node: var s: Object = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null; return s.room if s != null and "room" in s and is_instance_valid(s.room) else null
 
 func put(key: String, n: Node3D, group: String, x: float, y: float, k := 1.0) -> Node3D:
-	n.transform = console.at(group, x, y); n.scale = Vector3.ONE * k; n.name = key.to_pascal_case(); console.add_child(n); controls[key] = n; return n
+	n.transform = console.at(group, x, y); n.scale = Vector3.ONE * k; n.name = key.to_pascal_case(); console.add_child(n); controls[key] = n; if n.has_method("set_level"): n.set_level(BossConsole.level(group))
+	return n
 
 func _key(key: String, group: String, x: float, y: float, size: Vector2, cap: String, say: Variant, press: Callable, lamp := Callable(), more := {}) -> Hw:
 	var o := {"strip": size, "cap": cap, "color": "charcoal", "lamp": lamp.is_valid(), "what": cap.replace("|", " "), "cap_size": BossConsole.CAP}; o.merge(more, true)
@@ -116,7 +117,7 @@ func _key(key: String, group: String, x: float, y: float, size: Vector2, cap: St
 ## The controls that belong to no screen: microphone, alarms, runways, power, light. The rest makes boss/console.gd out of its table.
 func _switches() -> void:
 	# ---- the light in the room and on this desk
-	put("scene", Hw.make("rotary", {"strip": "m", "label": "", "positions": ["Day", "Evening", "Night", "Red"], "values": [0, 1, 2, 3], "what": "Room light"}).bind(func() -> int: return maxi(0, ["day", "evening", "night", "red"].find(interior().scene)) if interior() != null else 0, func(v: Variant) -> void: if interior() != null: interior().set_scene(int(v))), "room", 0, -0.0060, 1.15)
+	put("scene", Hw.make("rotary", {"strip": "m", "label": "", "positions": ["Day", "Evening", "Night", "Red"], "values": [0, 1, 2, 3], "what": "Room light", "place_size": 0.0035}).bind(func() -> int: return maxi(0, ["day", "evening", "night", "red"].find(interior().scene)) if interior() != null else 0, func(v: Variant) -> void: if interior() != null: interior().set_scene(int(v))), "room", 0, -0.0060, 1.15)
 	var br := Hw.make("knob", {"strip": "m", "label": "Bright", "min": 0.05, "max": 1.0, "step": 0.05, "drop": 0.0290, "cap_size": 0.0044, "what": "Brightness of this desk", "say": func(v: Variant) -> String: return "Brightness of this desk: %d percent" % roundi(float(v) * 100.0)}).bind(func() -> float: return dim, func(v: Variant) -> void: set_dim(float(v)))
 	put("dim", br, "room", 0, 0); br.transform = place(P.CORNERS.bright)
 	# ---- everybody out
@@ -127,7 +128,7 @@ func _switches() -> void:
 		var h := _key("mic_" + c, "mic", -0.0760 + (i % 3) * 0.0445, 0.0300 - (i / 3) * 0.0320, Vector2(0.0410, 0.0285), CHANNELS[i][1], func() -> String: return "%s hear you. Press to switch off" % WHO_HEARS[c] if channel == c else "Speak to: %s" % WHO_HEARS[c].to_lower(), func() -> void: set_channel(c), func() -> String: return "green" if channel == c else "", {"hold": 0.7, "hold_action": "ask for a report"})
 		h.long_press.connect(func() -> void: report(c))
 	_key("report", "mic", -0.00925, -0.0340, Vector2(0.0855, 0.0285), "Report", func() -> String: return "Report: %s say what is wrong" % WHO_HEARS[channel if channel != "" else "all"].to_lower(), func() -> void: report(channel if channel != "" else "all"))
-	put("volume", Hw.make("knob", {"strip": "m", "label": "Volume", "min": 0.0, "max": 1.0, "step": 0.05, "drop": 0.0290, "cap_size": 0.0044, "what": "Volume of the loudspeaker"}).bind(func() -> float: return volume, func(v: Variant) -> void: volume = float(v)), "mic", 0.0690, 0.0030)
+	put("volume", Hw.make("knob", {"strip": "m", "label": "Volume", "min": 0.0, "max": 1.0, "step": 0.05, "drop": 0.0300, "cap_size": 0.0056, "what": "Volume of the loudspeaker"}).bind(func() -> float: return volume, func(v: Variant) -> void: volume = float(v)), "mic", 0.0690, 0.0030)
 	# ---- the runways
 	for i in 2:
 		var pair: String = [N, S][i]; var n: String = ["27R", "27L"][i]; var x := -0.0335 + i * 0.0670; var id: String = ["close_n", "close_s"][i]
@@ -143,7 +144,7 @@ func _switches() -> void:
 	_key("quiet", "incidents", 0.2360, -0.0350, Vector2(0.106, 0.034), "Quiet", func() -> String: return "The bells are quiet. Whoever rings is still waiting" if quiet else "Quiet. Stops every bell and buzzer, not the cause", func() -> void: hush(), func() -> String: return "amber" if quiet else "")
 	put("call_lamp", HwLamp.make("tile", {"lines": ["SOMEBODY", "CALLS"], "w": 0.104, "h": 0.048, "color": "amber", "tell": func() -> String: return calls_words()}).bind(func() -> Variant: return _call_lamp()), "incidents", 0.2360, 0.0290)
 	# ---- runway lights and generators
-	put("lights", Hw.make("rotary", {"strip": "m", "label": "Both runways", "positions": ["0", "1", "2", "3", "4", "5"], "values": [0, 1, 2, 3, 4, 5], "drop": 0.0290, "cap_size": 0.0036, "what": "Lights of both runways", "say": func(v: Variant) -> String: return "Lights of both runways: %s" % ("off" if int(v) == 0 else "step %d of 5" % int(v))}).bind(func() -> int: return light_step(), func(v: Variant) -> void: set_light_step(int(v))), "power", -0.0650, 0.0010, 1.25)
+	put("lights", Hw.make("rotary", {"strip": "m", "label": "Both runways", "positions": ["0", "1", "2", "3", "4", "5"], "values": [0, 1, 2, 3, 4, 5], "drop": 0.0295, "cap_size": 0.0045, "place_size": 0.0042, "what": "Lights of both runways", "say": func(v: Variant) -> String: return "Lights of both runways: %s" % ("off" if int(v) == 0 else "step %d of 5" % int(v))}).bind(func() -> int: return light_step(), func(v: Variant) -> void: set_light_step(int(v))), "power", -0.0650, 0.0010, 1.25)
 	for q: Array in [["gen1", "Start 1", 0.0230], ["gen2", "Start 2", 0.0800]]:
 		var g: String = q[0]; _key(g, "power", q[2], 0.0230, Vector2(0.0530, 0.034), q[1], func() -> String: return gen_words(g), func() -> void: start_gen(g), func() -> String: return gen_lamp(g))
 	_key("gen_auto", "power", 0.0515, -0.0190, Vector2(0.110, 0.034), "Auto", func() -> String: return "Both generators watch the mains by themselves" if gens_auto() else "Auto. The generators start by themselves when the mains fail", func() -> void: gens_to_auto(), func() -> String: return "green" if gens_auto() else "")
@@ -313,8 +314,9 @@ func _join() -> void:
 		if "chairs" in t and t.chairs.has(&"BOSS"):
 			var c: Node3D = t.chairs[&"BOSS"]; var old: Node3D = c.get_child(0); chair = piece("chair"); chair.rotation.y = old.rotation.y; c.add_child(chair); c.move_child(chair, 0); c.remove_child(old); old.queue_free()
 	else: chair = piece("chair"); chair.transform = place(P.THINGS.chair); add_child(chair)
-	var l := HwKit.level_at(self)
-	for n: Node in [chair] + phones.values() + lids.values().map(func(q: Dictionary) -> Node: return q.node): _level(n, l)
+	_level(chair, HwKit.level_at(self))
+	for k: String in phones: _level(phones[k], BossConsole.level(k))
+	for k: String in lids: _level(lids[k].node, BossConsole.level({"crash_alarm": "crash", "fuel_stop": "fuel"}.get(k, k)))
 	console.finish(); console.metal.append_array(console.heavy.map(func(q: Array) -> Node: return q[1]))
 	if is_instance_valid(t) and "extra_seats" in t and TowerLayout.SPOTS.has("boss_desk"): t.extra_seats["BOSS"] = seat()
 

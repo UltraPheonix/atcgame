@@ -22,7 +22,7 @@ func tick(dt: float) -> void:
 		var n: int = b.incidents.list.size()
 		if n >= b.lv.most - 2: _next = 20.0
 		else:
-			_next = (b.lv.build if phase == "build" else b.lv.peak) * b.rng.randf_range(0.55, 1.45) * (1.0 + maxf(0.0, n - b.lv.many) * 0.18)
+			_next = (b.lv.build if phase == "build" else b.lv.peak) * b.rng.randf_range(0.55, 1.45) * (1.0 + maxf(0.0, n - b.lv.many) * 0.18) * lerpf(1.35, 0.8, b.upkeep.mean_risk())
 			var k := choose(); if k != "" and not b.incidents.start(k, {}, [], _why(k)).is_empty(): made += 1; _recent[k] = b.time
 	if _large <= 0.0:
 		_large = 45.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng.randf() < 0.3): return

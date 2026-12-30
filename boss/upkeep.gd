@@ -26,6 +26,10 @@ func _init(brain: BossBrain) -> void:
 	b = brain; for m in M: cond[m] = clampf(b.rng.randfn(66.0, 17.0), 14.0, 98.0)
 	for p in PART: stock[p] = b.rng.randi_range(0, 3)
 func condition(id: String) -> float: return cond.get(id, 80.0)
+## How worn the whole airport is, 0..1. An airport that is looked after has fewer troubles
+func mean_risk() -> float:
+	var s := 0.0; for m in cond: s += risk(m)
+	return clampf(s / cond.size() * 1.6, 0.0, 1.0)
 ## 0..1: how likely it fails soon
 func risk(id: String) -> float: return smoothstep(58.0, 8.0, condition(id)) if cond.has(id) else 0.3
 func note_of(id: String) -> String:

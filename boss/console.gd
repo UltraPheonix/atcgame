@@ -11,6 +11,7 @@ const INK := HwLook.ENGRAVING
 const TITLE := 0.0070                    ## capitals of the names of the groups
 const FRAME := 0.0100                    ## from the edge of a plate to the engraved line
 const CAP := 0.0074                      ## on the keys
+const NAME := 0.0056                     ## under a dial or a switch
 const BIG := 1.3                         ## dials here are so much larger than those under a screen: a hand works them, not two fingers
 
 ## group: {screen, under: it lies right below that glass, name, main (Return), list (E, Q, wheel while leaning in), c: [[id, kind, x, y, more], ...], lines: [[from, to], ...]}. x, y from the middle of the plate, m; y runs away from the user.
@@ -79,11 +80,11 @@ class Group extends ControlStrip:
 			match q[1]:
 				"key", "white": o = {"strip": more.size, "cap_size": more.get("cap", CAP)}; if q[1] == "white": o.color = "white"; o.lamp = d.has("lamp")
 				"order": o = {"strip": Vector2(0.052, 0.050), "cap_size": 0.0110}; d.text = str(more.n)
-				"knob": o = {"strip": str(more.get("size_", "m")), "drop": 0.0275 if more.get("size_", "m") == "s" else 0.0300, "cap_size": 0.0043}
-				"list": o = {"strip": "l", "drop": 0.0305, "cap_size": 0.0046 / k}
+				"knob": o = {"strip": str(more.get("size_", "m")), "drop": 0.0280 if more.get("size_", "m") == "s" else 0.0310, "cap_size": NAME / k}
+				"list": o = {"strip": "l", "drop": 0.0310, "cap_size": NAME / k}
 				"big": o = {"strip": "l", "drop": 0.0520, "cap_size": 0.0048}
-				"turn": o = {"strip": "m", "drop": 0.0285, "cap_size": 0.0046 / k}
-				"switch": o = {"strip": "m", "drop": 0.0275, "cap_size": 0.0042}
+				"turn": o = {"strip": "m", "drop": 0.0295, "cap_size": NAME / k, "place_size": 0.0048 / k}
+				"switch": o = {"strip": "m", "drop": 0.0275, "cap_size": NAME / 1.12}
 			var h := _build(d, o); h.position = Vector3(q[2], q[3], 0.0); h.scale = Vector3.ONE * k
 			if q[1] == "order": _wide_lamp(h, Vector2(0.052, 0.050))
 			if q[1] == "big": _heavy(h)
@@ -103,7 +104,7 @@ class Group extends ControlStrip:
 	func _ring() -> ArrayMesh:
 		var pr := HwKit.Print.new(); pr.z = 0.0001; pr.shadow(Vector2(0, -0.0030), Vector2.ONE * 0.0305, 0.0305, 0.85)
 		for i in 48: var d := Vector2.from_angle(TAU * i / 48.0); var big := i % 8 == 0; pr.line(d * 0.0342, d * (0.0395 if big else 0.0370), 0.0009 if big else 0.0005, INK)
-		pr.text(TABLE.incidents.c[0][4].text, Vector2(0, -0.0520), 0.0048, INK); return pr.commit()
+		pr.text(TABLE.incidents.c[0][4].text, Vector2(0, -0.0520), 0.0060, INK); return pr.commit()
 	func _stick(d: Dictionary, at: Vector2) -> void:
 		var h := DeskStick.make_stick(console.desk.piece("stick"), {"what": "Joystick", "level": Vector3(0.45, 0.45, 0.2), "say": func(_v: Variant) -> String: return "Joystick: turns the camera. Hold and move the mouse"})
 		h.steer = d.get("steer", console.desk.hand.steer); h.position = Vector3(at.x, at.y, 0); add_child(h); items[d.id] = h; info[d.id] = d; h.name = "Stick"; var base := console.desk.piece("stick_base"); base.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), h.position); add_child(base); console.metal.append(base); console.metal.append(h._arm)
@@ -112,7 +113,7 @@ class Group extends ControlStrip:
 	func _alive() -> bool:
 		if is_instance_valid(panel) and (panel.machine.dark() or panel.machine.busy()): Bus.toast.emit("%s: this screen has no power." % TABLE[id].name if panel.machine.dark() else "%s: this screen is still starting." % TABLE[id].name, "info"); return false
 		return true
-	func _ready() -> void: relight(HwKit.level_at(self))
+	func _ready() -> void: relight(BossConsole.level(id))
 	func relight(l: Vector3) -> void: for k in items: items[k].set_level(l)
 	func _process(_d: float) -> void: pass                          # the console looks after the light behind the letters
 	## Turned from the keyboard or with the wheel while leaning into the screen: +1 right, -1 left
@@ -156,7 +157,7 @@ func at(id: String, x: float, y: float, up := 0.0) -> Transform3D: return (_plat
 
 ## The engraved frame of a group and its name in the upper line of it.
 func _engrave(id: String) -> void:
-	var w: float = P.GROUPS[id][1] * 0.5 - FRAME; var h: float = P.GROUPS[id][2] * 0.5 - FRAME; var pr := HwKit.Print.new(); pr.z = 0.00015; var t: String = str(TABLE[id].name).to_upper(); var cap := TITLE; var tw := HwKit.width(t, cap)
+	var w: float = P.GROUPS[id][1] * 0.5 - FRAME; var h: float = P.GROUPS[id][2] * 0.5 - FRAME; var pr := HwKit.Print.new(); pr.z = 0.00015; var t: String = str(TABLE[id].name).to_upper(); var cap := TITLE * (1.25 if TABLE[id].get("under", false) else 1.0); var tw := HwKit.width(t, cap)
 	if tw > w * 2.0 - 0.016: cap *= (w * 2.0 - 0.016) / tw; tw = HwKit.width(t, cap)
 	var x0 := -w + 0.0080; var x1 := x0 + tw + 0.0072; var lw := 0.00055; var r := 0.0040
 	if w < 0.05: x0 = -tw * 0.5 - 0.0036; x1 = -x0                  # small groups carry their name in the middle
@@ -169,12 +170,15 @@ func _engrave(id: String) -> void:
 
 func print_on(id: String, pr: HwKit.Print) -> void: var m := HwKit.show_mesh(pr.commit(), HwKit.printing(), false); m.transform = _plates[id]; m.sorting_offset = 0.01; add_child(m)
 
+## The light that lies on a group (day, room, desk lamp), as the bake of the desk found it: metal, controls and lettering agree
+static func level(id: String) -> Vector3: var l: Array = P.LEVELS.get(id, P.LEVELS.incidents); return Vector3(l[0], l[1], l[2])
+
 ## Everything stands: the letters that do not move become one mesh, and the light of the room is known.
 func finish() -> void:
-	var l := HwKit.level_at(self); var m := HwKit.merge_prints(self); if m: m.set_instance_shader_parameter("level", l); _letters.append(m)
+	var l := level("incidents"); var m := HwKit.merge_prints(self); if m: m.set_instance_shader_parameter("level", l); _letters.append(m)
 	for n in find_children("*", "Hw", true, false): _moving(n)
-	for g: Group in groups.values(): var q := HwKit.merge_prints(g); if q: q.set_instance_shader_parameter("level", l); _letters.append(q); for h in g.items.values(): _moving(h)
-	for n in metal: BossDeskTop._level(n, l)
+	for g: Group in groups.values(): var q := HwKit.merge_prints(g); if q: q.set_instance_shader_parameter("level", level(g.id)); _letters.append(q); for h in g.items.values(): _moving(h)
+	for n in metal: BossDeskTop._level(n, level("cameras"))                                     # the joystick
 	for q in heavy: BossDeskTop._level(q[1], l)
 func _moving(h: Hw) -> void: if h.look.letters.has_meta("moves"): _letters.append(h.look.letters)
 

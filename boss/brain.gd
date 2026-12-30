@@ -17,11 +17,11 @@ signal handed_over(station, person_id, text, to_boss)
 signal handover(report)
 
 const TICK := 0.5
-## speed how fast things get worse, patience s until a team acts alone, chain how surely one thing leads to the next, build/peak s between two new ones, many the number that is normal, most the number the airport can ever have
+## speed how fast things get worse, work how long a repair takes, patience s until a team acts alone, chain how surely one thing leads to the next, build/peak s between two new ones, many the number that is normal, most the number the airport can ever have
 const LEVELS := {
-	"easy": {"speed": 0.7, "patience": 110.0, "chain": 0.5, "build": 150.0, "peak": 96.0, "many": 2.5, "most": 9, "large": [32.0, 44.0], "deputy": true},
-	"normal": {"speed": 1.0, "patience": 150.0, "chain": 0.8, "build": 96.0, "peak": 58.0, "many": 4.0, "most": 15, "large": [25.0, 38.0], "deputy": false},
-	"hard": {"speed": 1.15, "patience": 170.0, "chain": 0.9, "build": 72.0, "peak": 42.0, "many": 6.5, "most": 18, "large": [22.0, 34.0], "deputy": false},
+	"easy": {"speed": 1.0, "patience": 110.0, "chain": 0.5, "build": 116.0, "peak": 76.0, "work": 1.15, "many": 2.5, "most": 9, "large": [32.0, 44.0], "deputy": true},
+	"normal": {"speed": 1.6, "patience": 150.0, "chain": 0.8, "build": 72.0, "peak": 43.0, "work": 1.5, "many": 4.0, "most": 15, "large": [25.0, 38.0], "deputy": false},
+	"hard": {"speed": 1.75, "patience": 170.0, "chain": 0.9, "build": 56.0, "peak": 33.0, "work": 1.6, "many": 6.5, "most": 18, "large": [22.0, 34.0], "deputy": false},
 }
 const JOIN := {"controllers": 0.0, "technicians": 0.0, "airfield": 0.0, "fire": 180.0, "ramp": 330.0, "security": 480.0, "snow": 600.0, "liaison": 720.0}
 const JOIN_SYS := {"Electricity": 0.0, "Runways": 0.0, "Cooling": 150.0, "Computers": 270.0, "Lights": 390.0, "Landing aids": 500.0, "Radio": 600.0, "Apron": 330.0, "Building": 700.0, "Weather": 780.0, "Safety": 840.0}

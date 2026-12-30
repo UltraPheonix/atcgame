@@ -10,7 +10,7 @@ extends RefCounted
 ##   hand.chosen.connect(func(what): if what == "incident": queue_redraw())
 ##
 ## of(panel) gives the controls of one screen in the words of core/control_strip.gd ({id, read, write, press, lamp, say}). It is the stand-in: as soon as a screen has a
-## func controls() of its own, what stands there under the same id counts instead (see BossConsole.IDS for the ids that have a place on the desk).
+## func controls() of its own, what stands there under the same id counts instead (see BossConsole.TABLE for the ids that have a place on the desk).
 
 signal chosen(what: String)              ## "incident" "person" "plane" "stand" "system" "bar" "camera" "sky" "airport" "people" "gates" "systems" "next": something else is in the hand
 

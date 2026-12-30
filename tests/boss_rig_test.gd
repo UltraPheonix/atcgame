@@ -22,7 +22,7 @@ static func cfg(over := {}) -> Dictionary:
 	return {"seed": 7, "hour": 16.5, "weather": "fair", "traffic": 0.7, "minutes": 0.0, "events": false, "dynamic_weather": true, "modules": true, "boss": true, "boss_level": "normal", "boss_save": false, "boss_first": false}.merged(over, true)
 
 func start(over := {}, is_light := true) -> BossBrain:
-	light = is_light; var c := cfg(over); Radio.stop_all()
+	light = is_light; var c := cfg(over); c.radio = not light; Radio.stop_all()
 	for p in Game.staffing: Game.staffing[p] = "AI"
 	Kit.fresh(c); for p in Game.staffing: Game.staffing[p] = "AI"
 	Game.config = c.duplicate(); Game.state = Game.State.SHIFT
@@ -39,7 +39,7 @@ func stop() -> void:
 	works.release() if works.has_method("release") else null; works = null; up = null; bld = null; f = null; Sim.closed_runways.clear()
 
 func step() -> void:
-	var dt := 0.5 if light else 0.1
+	var dt := 1.0 if light else 0.1
 	if light: _planes(dt)
 	else: Sim.step(dt); air.advance(dt)
 	works.step(dt); bld.step(dt); up.step(dt)
@@ -59,29 +59,34 @@ func _planes(dt: float) -> void:
 	if _field >= 1.0:
 		_field -= 1.0; var wx := Sim.wx; f.hour = Sim.hour; f.temp_c = wx.temp_c; f.dew_c = wx.dew_c; f.thunder = wx.thunder; f.rain = wx.precip_rate if wx.precip == "rain" else 0.0; f.snow = wx.precip_rate if wx.precip == "snow" else 0.0
 		f.wind_dir = wx.wind_dir; f.wind_kt = wx.wind_kt; f.gust_kt = wx.gust_kt; f.rvr_ft = wx.rvr_ft; f.vis_sm = wx.vis_sm; f.ceiling_ft = wx.ceiling_ft; f.active = {"arr": Sim.rwy_config.arr.duplicate(), "dep": Sim.rwy_config.dep.duplicate()}; f.step(1.0)
-		for j in f.asking(): if j.t > 15.0: f.permit(j.id)
+		for j in f.asking(): j.ask = j.get("ask", 0) + 1; if j.ask > 15 and _manned("TWR"): f.permit(j.id)
 	for a: Aircraft in Sim.aircraft.duplicate(): _plane(a, dt)
 func _manned(d: String) -> bool: return not Sim.ai.holds.get(StringName(d), false)
 func _to(a: Aircraft, p: P, s: float) -> void: a.tags.left = s; Sim.set_phase(a, p)
 func _runway_free(rw: String, gap: float) -> bool: var pr := b.w.pair_of(rw); return not Sim.closed_runways.has(pr) and f.on_runway(pr).is_empty() and Sim.time - _last_op.get(pr, -999.0) > gap
+func _use(rw: String) -> String:         ## one runway is closed: everything goes to the other one
+	if not Sim.closed_runways.has(b.w.pair_of(rw)): return rw
+	var o: String = {"27R": "27L", "27L": "27R", "09L": "09R", "09R": "09L"}[rw]; return o if not Sim.closed_runways.has(b.w.pair_of(o)) else rw
 func _plane(a: Aircraft, dt: float) -> void:
 	if a.phase == P.CRASHED or a.phase == P.ARRIVED: return
-	var t: float = a.tags.get("left", -1.0) - dt; a.tags.left = t; var arr: String = Sim.rwy_config.arr[0]; var dep: String = Sim.rwy_config.dep[0]
+	var t: float = a.tags.get("left", -1.0) - dt; a.tags.left = t; var arr := _use(Sim.rwy_config.arr[0]); var dep := _use(Sim.rwy_config.dep[0])
 	match a.phase:
 		P.ARRIVAL, P.GO_AROUND, P.FINAL:
 			if not a.tags.has("total"): t = maxf(60.0, a.sched_time - Sim.time); a.tags.left = t; a.tags.total = t; a.tags.from = a.pos
 			if not _manned("APP") and a.phase == P.ARRIVAL: a.tags.left += dt * 0.8
+			if a.emergency != "": a.tags.left -= dt * 0.5       # they come in the short way
 			a.fuel_min = a.fuel_min - dt / 60.0 if a.fuel_min > 0.0 else a.fuel_min; a.controller = &"TWR" if t < 120.0 else &"APP"; a.assigned_runway = arr; a.pos = (a.tags.from as Vector3).lerp(Vector3(Airport.RWY[arr].thr.x if Airport.RWY[arr].has("thr") else 0.0, 15.0, 0.0), clampf(1.0 - t / a.tags.total, 0.0, 1.0))
 			if t < 100.0 and a.phase != P.FINAL: Sim.set_phase(a, P.FINAL); a.approach_runway = arr; a.established = true
 			if t > 0.0: return
-			if _runway_free(arr, 75.0) and _manned("TWR"): _last_op[b.w.pair_of(arr)] = Sim.time; a.on_ground = true; a.pos.y = 0.0; f.landed(arr, 40.0); Sim.landed += 1; _to(a, P.LANDING_ROLL, 45.0); a.emergency = a.emergency
+			if _runway_free(arr, 75.0) and _manned("TWR") or a.emergency != "" and not Sim.closed_runways.has(b.w.pair_of(arr)): _last_op[b.w.pair_of(arr)] = Sim.time; a.on_ground = true; a.gs = 0.0; a.pos.y = 0.0; f.landed(arr, 40.0); Sim.landed += 1; _to(a, P.LANDING_ROLL, 45.0); a.emergency = a.emergency
 			else: a.tags.total = 420.0; a.tags.from = a.pos + Vector3(0, 600, 9000); _to(a, P.ARRIVAL, 420.0)
 		P.LANDING_ROLL: if t <= 0.0: _to(a, P.TAXI_IN, 200.0); a.controller = &"GND"
 		P.TAXI_IN:
 			if not _manned("GND"): a.tags.left += dt
 			if t <= 0.0:
 				var o := b.w.at_stand(a.stand)
-				if (o != null and o != a) or a.stand == "": a.tags.left = 5.0; if o == null or Sim.time - a.tags.get("wait0", a.tags.get_or_add("wait0", Sim.time)) > 600.0: Sim.traffic.reassign_stand(a)
+				if (o != null and o != a) or a.stand == "": 
+					a.tags.left = 5.0; if o == null or Sim.time - a.tags.get("wait0", a.tags.get_or_add("wait0", Sim.time)) > 600.0: Sim.traffic.reassign_stand(a)
 				else: a.pos = Airport.stand_pos(a.stand, a.type); a.controller = &""; Sim.set_phase(a, P.ARRIVED)
 		P.PARKED:
 			if a.is_arrival: return

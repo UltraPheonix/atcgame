@@ -184,7 +184,7 @@ func control(id: String, c: String, v: Variant = null, sure := false) -> Diction
 	if l[0].danger and not sure: return b.ask_sure("%s? %s" % [l[0].label, l[0].note if l[0].note != "" else "That stops something that runs now."])
 	var d := bld(); var a := f(); var wk := b.w.works; var t := "Done."
 	if c.begins_with("br_"): d.set_breaker(c.substr(3), bool(v))
-	elif c.begins_with("srv_"): if v: d.restart_server(c.substr(4)); t = "It starts. About half a minute."
+	elif c.begins_with("srv_") and v: d.restart_server(c.substr(4)); t = "It starts. About half a minute."
 	elif c.begins_with("sel_"): d.set_radio(StringName(c.substr(4)), String(v))
 	elif c.begins_with("wash_"): wk.doors.wash(c.substr(5))
 	elif c.begins_with("free_"): wk.masts.free_mast(c.substr(5)); t = "Heating it. Give it a minute."

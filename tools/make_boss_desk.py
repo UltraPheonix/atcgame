@@ -154,6 +154,8 @@ def desk(sc):
     sweep(sc, faceline + cap + rear, "black_metal", ends, tess=.045)
     # the foot of the wall glows: a thin opal line washes over the console from behind
     sweep(sc, [(-.7330, y1 + .0014), (-.7330, y1 + .0052)], "opal", ends, tess=.05)
+    # a slim lip along the top of the wall with a light under it: it shines down on the whole console and never into the eyes; it ends above the glass of the bars and below the view of the runway
+    sweep(sc, [(-1.1486, 1.2006), (-1.1478, 1.1998), (-1.1478, 1.1912), (-1.1484, 1.1906), (-1.1600, 1.1906), (-1.1640, 1.1950), (-1.1620, 1.2006)], "bezel", ends, True, tess=.05); sweep(sc, [(-1.1580, 1.1903), (-1.1496, 1.1903)], "opal", ends, tess=.05)
     # air slots in the back, and a brass line under the cap
     for f, half in (("L", .30), ("M", .30), ("R", .30)):
         for row in range(4):
@@ -335,7 +337,7 @@ def chair(sc):
 OUT_ = {}
 # ------------------------------------------------------------------ light, export
 ALBEDO = {"walnut": .11, "black_metal": .05, "bezel": .05, "console": .05, "console_warm": .09, "leather": .22, "leather_dark": .06, "opal": .7, "lamp_opal": .7, "brass": .45, "steel": .5, "alu": .5, "paper": .75, "print": .5, "aux_floor": .20, "shadow": .02, "phone_black": .05, "knob_black": .05, "knob_base": .03}
-AIM = {"r": .150, "g": .118}                                     # what a table top in the middle of the deck gets in the light of the tower (assets/tower/tower.glb): the two bakes must agree
+AIM = {"r": .150, "g": .118, "b": .30}                                     # what a table top in the middle of the deck gets in the light of the tower (assets/tower/tower.glb): the two bakes must agree
 
 def lights():
     out = {"r": [], "g": [], "b": []}; at = lambda x, y, z: (x + .11, y - .54, z + 2.20)                                     # from the frame of the cab
@@ -344,8 +346,15 @@ def lights():
     for f, a, b in (("L", -.37, .33), ("M", -.345, .345), ("R", -.33, .37)):
         n = 3
         for i in range(n): x = a + (b - a) * (i + .5) / n; p = FACE[f] @ Vector((x, slope(CD)[1] + .0060, -.7300)); d = FACE[f].to_3x3() @ Vector((0, -.30, 1)); out["b"].append(dict(kind="area", at=tuple(p), size=((b - a) / n, .006), power=.34, to=tuple(d)))
+        for i in range(n): x = a + (b - a) * (i + .5) / n; p = FACE[f] @ Vector((x, 1.1895, -1.1530)); d = FACE[f].to_3x3() @ Vector((0, -.62, .78)); out["b"].append(dict(kind="area", at=tuple(p), size=((b - a) / n, .006), power=2.8, to=tuple(d)))
         for i in range(n): x = a + (b - a) * (i + .5) / n; p = FACE[f] @ Vector((x, .6530, -.662)); out["b"].append(dict(kind="area", at=tuple(p), size=((b - a) / n, .012), power=.85, to=(0, -1, 0)))
     return out
+
+def flat(obs, names):
+    """(object, corners in the frame of the desk, which of them lie on a face that looks up) for the metal the controls stand on"""
+    for n in names:
+        o = obs[n]; me = o.data; vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); nn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get("vector", nn)
+        yield o, co.reshape(-1, 3)[vi], nn.reshape(-1, 3)[:, 2] > .95
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True); atlas(); sc = Scene(); sc.group = "desk"; samples = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--samples=")), 64)
@@ -357,13 +366,17 @@ def main():
     if "--nobake" in sys.argv: res = {o: np.tile(np.array([.15, .12, .05], np.float32), (len(o.data.loops), 1)) for o in obs.values()}
     else:
         res = K.bake(obs, {}, lights(), samples, ALBEDO, solo); K.denoise(obs, res, {"walnut": .04, "black_metal": .05, "console": .04, "console_warm": .04, "leather": .03})
-        o = obs["desk__walnut"]; me = o.data; vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)[vi]; nn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
-        top = (nn[:, 2] > .95) & (abs(co[:, 2] - TOP) < .002) & (abs(co[:, 0]) < .3) & (co[:, 1] < .41); print("on the wood before", res[o][top].mean(0).round(4), "after the lamp", res[o][top][:, 2].max().round(3))
-        k = np.array([AIM["r"] / max(res[o][top][:, 0].mean(), 1e-6), AIM["g"] / max(res[o][top][:, 1].mean(), 1e-6), .16 / max(res[o][top][:, 2].mean(), 1e-6)], np.float32); print("scaled by", k.round(3))
+        # the open metal in front of the chair is the measure: daylight and room light as on a table there, and the strip behind the console as bright as a good desk lamp
+        mid = np.concatenate([res[o][up_ & (abs(co[:, 0]) < .3)] for o, co, up_ in flat(obs, ("desk__console", "desk__console_warm"))]); print("on the console before", mid.mean(0).round(4))
+        k = np.array([AIM[c] / max(mid[:, i].mean(), 1e-6) for i, c in enumerate("rgb")], np.float32); print("scaled by", k.round(3))
         for n, q in obs.items():
             if n.split("__")[0] not in solo: res[q] = res[q] * k
     for n, o in obs.items():
         a = np.ones((len(o.data.loops), 4), np.float32); a[:, :3] = np.sqrt(np.clip(res[o], 0, 1)); at = o.data.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); at.data.foreach_set("color", a.ravel()); o.data.color_attributes.active_color_index = 0; o.data.color_attributes.render_color_index = 0; o.hide_render = False
+    levels = {}; metal = [(res[o][u], co[u]) for o, co, u in flat(obs, ("desk__console", "desk__console_warm"))]
+    for n, (f, x, v, w, d) in GROUPS.items():                                 # the light that lies on each group, for the controls that stand there
+        c = con(f, x, v, PL).translation; c = np.array([c.x, -c.z, c.y]); q = np.concatenate([r[np.linalg.norm(co - c, axis=1) < max(w, d) * .55] for r, co in metal])
+        q = q[q.sum(1) >= np.median(q.sum(1))] if len(q) else q; levels[n] = np.clip(q.mean(0) if len(q) else np.array([AIM[i] for i in "rgb"]), 0, 1)
     for ob in list(bpy.data.objects):
         if ob.type != "MESH" or ob.name.startswith("aux__") or ob not in obs.values(): bpy.data.objects.remove(ob)
     bpy.ops.export_scene.gltf(filepath=OUT + "/boss_desk.glb", export_format="GLB", export_yup=True, export_normals=True, export_tangents=False, export_texcoords=True, export_materials="PLACEHOLDER", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False)
@@ -375,6 +388,7 @@ def main():
         F.write("const SCREENS := {\n" + "".join('\t"%s": %s,\n' % (i, x12(tilt(f, x, y, z, t))) for i, (f, x, y, z, t, w, h) in SCREENS.items()) + "}\n## how large the glass is, m (core/panel_registry.gd must say the same)\nconst SIZES := {" + ", ".join('"%s": [%s, %s]' % (i, q[5], q[6]) for i, q in SCREENS.items()) + "}\n")
         up = lambda m: x12(m @ RX(-90))
         F.write("## plates of the groups on the console: the middle of the surface, width, depth. y of the place runs up the slope, away from the user, z comes out of the metal\nconst GROUPS := {\n" + "".join('\t"%s": [%s, %.4f, %.4f],\n' % (n, up(con(f, x, v, PL)), w, d) for n, (f, x, v, w, d) in GROUPS.items() if n not in PHONES) + "}\nconst PHONES := {\n" + "".join('\t"%s": %s,\n' % (n, up(con(*GROUPS[n][:3], PHONE[2]))) for n in PHONES) + "}\nconst CORNERS := {" + ", ".join('"%s": %s' % (n, up(corner(*q))) for n, q in CORNERS.items()) + "}\n")
+        F.write("## the light that reaches them (day, room, desk lamp), measured in the bake\nconst LEVELS := {" + ", ".join('"%s": [%.3f, %.3f, %.3f]' % (n, *v) for n, v in levels.items()) + "}\n")
         lay = lambda f, x, z, up=0.0, turn=0.0: x12(FACE[f] @ T(x, TOP + up, z) @ RY(turn) @ RX(-90))
         f, x, z = LAMP; F.write('const THINGS := {"lamp": %s, "lamp_head": %s, "book": %s, "mug": %s, "chair": %s, "mic": %s}\n' % (lay(f, x, z), x12(FACE[f] @ T(*LAMP_HEAD)), lay(*BOOK[:3]), lay(*MUG), x12(T(*CHAIR)), OUT_["mic_ring"]))
         F.write("## boxes for feet and chairs: size, middle, turn in degrees\nconst BOXES := [%s]\n" % ", ".join("[[%.3f, .72, .25], [%.4f, .36, %.4f], %s]" % ((.80, *(lambda v: (v.x, v.z))(FACE[f] @ Vector((0, 0, -.88))), {"L": TURN, "M": 0.0, "R": -TURN}[f])) for f in "LMR"))

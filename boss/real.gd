@@ -168,13 +168,12 @@ func _stay(i: Dictionary, dt: float) -> void:
 func _fly(i: Dictionary, dt: float) -> void:
 	if i._landed: return
 	var a: Aircraft = Sim.by_id(i.ref.ac_id)
-	if a == null or a.phase == P.CRASHED: i._landed = true; i._eta = 0.0; if a != null: i.heat = 0.99
+	if a == null or a.phase == P.CRASHED: i._landed = true; i._eta = 0.0; i.heat = 0.99 if a != null else i.heat
 	elif a.on_ground and a.gs < 30.0:
 		i._landed = true; i._eta = 0.0; i.place = "runway:" + (w.pair_of(a.assigned_runway)); i.pos = a.pos; var late: bool = not i._needs[0].done
 		b.incidents._tell(i, i.told.who, "It is on the ground%s." % (". Nobody is there yet" if late else ", and we are beside it")); b.say(i.told.who, "They are down%s." % ("! Where are the engines" if late else ""), "radio")
 		if late: i.heat = minf(0.99, i.heat + 0.18); b.day.hit("people", 3.0, "%s landed and nobody was ready" % i.ref.callsign, i.id)
 		else: b.day.good("safety", 3.0, "%s landed, everybody was ready" % i.ref.callsign)
-		b.incidents.check_close.call_deferred(i)
 	else:
 		i._eta = 60.0 + Units.dist_nm(a.pos, Vector3.ZERO) / 165.0 * 3600.0; i.pos = a.pos
 		if i.kind == "low_fuel": a.fuel_min = maxf(0.6, a.fuel_min - dt / 60.0)

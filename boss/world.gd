@@ -123,7 +123,8 @@ func job(id: int, work: float, dt: float) -> Dictionary:
 	var j: Dictionary = f.job(id); if j.is_empty() or j.state == "leaving": return {"state": "gone", "done": 1.0}
 	if j.state == "working":
 		var need: float = AirportField.FAULTS[j.target.get_slice("_", 0)][2] if j.kind == "repair" and f.faults.has(j.target) else AirportField.JOBS[j.kind][2]
-		var more := maxf(0.0, dt * (1.0 / maxf(20.0, work) - 1.0 / need)); f._work(j, j.done, minf(0.99, j.done + more)); j.done = minf(0.99, j.done + more)
+		var more := maxf(0.0, dt * (1.0 / maxf(20.0, work) - 1.0 / need)); if j.done > 0.98: more = 0.0      # the last step is the team's own
+		f._work(j, j.done, minf(0.99, j.done + more)); j.done = maxf(j.done, minf(0.99, j.done + more))
 	return {"state": j.state, "done": j.done}
 func drop_job(id: int) -> void: if f != null and not f.job(id).is_empty(): f.recall(id)
 
