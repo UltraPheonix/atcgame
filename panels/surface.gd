@@ -300,7 +300,8 @@ class View extends Control:
 	var _solid := []; var _sig := ""; var _box := Rect2()
 	var _press := {}
 	func _init(p: Control, is_main: bool) -> void:
-		panel = p; main = is_main; clip_contents = true; still = Control.new(); over = Control.new()
+		panel = p; main = is_main; if main: labels = KitLabels.new(1.25)
+		clip_contents = true; still = Control.new(); over = Control.new(); still.name = "Still"
 		for q in [still, over]: q.mouse_filter = Control.MOUSE_FILTER_IGNORE; q.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(q)
 		still.draw.connect(_draw_still); over.draw.connect(_draw_over); mouse_exited.connect(func(): panel.set_hover(null)); resized.connect(refresh)
 	func look(k: String) -> void:

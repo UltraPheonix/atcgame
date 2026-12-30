@@ -47,7 +47,7 @@ func _strips(st: String, base: Transform3D) -> void:
 
 const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0}      ## seconds into the shift
 const EVERY := ["DEL", "GND", "TWR", "APP"]
-func _run(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)
+func _run(s: float) -> void: var d := 0.25 if s > 100.0 else 0.1; for i in int(s / d): Sim.step(d); Radio._process(d)
 func _staff(who: String) -> void:
 	var d := {}; for p in EVERY: d[StringName(p)] = who
 	Game.staffing = d; Bus.staffing_changed.emit()

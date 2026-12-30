@@ -88,7 +88,7 @@ func _state() -> Array:
 	var bad := list.filter(func(q): return q.gap >= 0.0 and q.gap < q.need).size(); return ["%d too close" % bad, UiKit.WAIT] if bad > 0 else ["gaps are good", UiKit.DIM]
 
 func _cells(q: Dictionary) -> Array:
-	var a: Aircraft = q.ac; var i := list.find(q) + 1; var out := [{"head": true, "w": 206, "val": "%d  %s" % [i, a.callsign], "cap": "%s, %s" % [StripLogic.type_name(a.type), UiKit.wake_name(a.wake()).to_lower()]}]
+	var a: Aircraft = q.ac; var i := list.find(q) + 1; var out := [{"head": true, "w": 206, "val": "%d  %s" % [i, a.callsign], "cap": StripLogic.type_name(a.type) + ("" if a.wake() == "M" else ", " + UiKit.wake_name(a.wake()).to_lower())}]
 	var shut: bool = PanelCommon.closed_reason(Airport.RWY[q.end].pair) != ""
 	out.append({"w": 100, "cap": "Runway", "val": q.end, "bad": shut}); out.append({"w": 116, "cap": "To fly", "val": "%.1f mi" % q.nm}); out.append({"w": 112, "cap": "Lands in", "val": UiKit.mmss(q.t) if q.t >= 5.0 else "now"})
 	if a.emergency != "": out.append({"cap": trouble(a), "val": "Goes first", "bad": true})
@@ -96,7 +96,7 @@ func _cells(q: Dictionary) -> Array:
 	elif shut: out.append({"cap": "Runway closed", "val": "Needs another", "wait": a.controller == position_id})
 	elif q.gap < 0.0: out.append({"cap": "First on " + str(q.end), "val": "May land" if a.cleared_land else ("With " + desk_name(a.controller) if a.controller != position_id else "Keep coming")})
 	else:
-		var short: float = q.need - q.gap; out.append({"cap": "Behind %s, needs %s" % [q.front.callsign, _mi(q.need)], "val": "%.1f mi" % q.gap, "bad": short > 0.6, "wait": short > 0.0 and short <= 0.6, "col": UiKit.GO})
+		var short: float = q.need - q.gap; out.append({"cap": "Gap, needs %s miles" % _mi(q.need) if i > 1 and list[i - 2].ac == q.front else "Gap to " + q.front.callsign, "val": "%.1f mi" % q.gap, "bad": short > 0.6, "wait": short > 0.0 and short <= 0.6, "col": UiKit.GO})
 	return out
 
 static func _mi(v: float) -> String: return "%d" % int(v) if absf(v - roundf(v)) < 0.05 else "%.1f" % v

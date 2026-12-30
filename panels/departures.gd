@@ -148,6 +148,7 @@ func _map() -> void:
 		_way_words(k, box, col if on else UiKit.TEXT)
 	tags.begin(); var solid := []
 	for k in WAYS: solid.append([Rect2(px(Airport.FIXES[k]), Vector2.ZERO).grow(12.0), 8.0])
+	for i in [1, 2, 3]: solid.append([Rect2(o.x + 5, o.y - i * 10.0 * RADIUS / REACH + 2, 24, 18), 24.0])      # the miles on the rings
 	for a in leaving():
 		if a.on_ground: continue
 		var p := _at(a); if p.distance_to(o) > RADIUS + 4.0: continue
