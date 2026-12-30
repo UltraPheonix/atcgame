@@ -36,7 +36,7 @@ static func runway(pair: String) -> Array:
 	if st.level == 3: return [cap, "Closed", UiKit.BAD, str(st.text).trim_prefix("Closed: ")]
 	if PanelCommon.blocked.has(pair): return [cap, "Blocked", UiKit.BAD, "your note"]
 	if st.level == 2: return [cap, "Occupied", UiKit.ARR, str(st.text).trim_prefix("Occupied by ").replace("Vehicle on the runway", "a vehicle")]
-	if st.level == 1: return [cap, "Clear", UiKit.ON, str(st.text)]
+	if st.level == 1: return [cap, "Clear", UiKit.ON, str(st.text).replace(" lands in ", " in ")]      # "ALB638 in 1:22": the caption says that it lands
 	var sep = Sim.get("separation"); var last: Dictionary = sep.dep_log.get(pair, {}) if sep != null else {}
 	return [cap, "Clear", UiKit.ON, "last take-off %s ago" % UiKit.mmss(Sim.time - float(last.time)) if dep and not last.is_empty() and Sim.time - float(last.time) < 1800.0 else ""]
 

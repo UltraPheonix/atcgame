@@ -125,7 +125,15 @@ func letters() -> Array:
 		for e in Airport.EXITS: var d: Dictionary = Airport.EXITS[e]; out.append([e, m(Airport.nodes["H_" + e].p).lerp(m(Airport.nodes[d.par + "_" + e].p), 0.5)])
 	else:
 		for c in Airport.CROSSINGS: out.append([c, at(Airport.CROSSINGS[c], -500.0)])
+	for n in out: n[1] = _free(n[1], n[0] in Airport.PARALLELS)
 	return out.filter(func(n): return rect.grow(-12).has_point(n[1]))
+
+## Planes on the map, [[where, radius], ...]: a letter under one of them moves along its taxiway, or beside it.
+var planes := []
+func _free(c: Vector2, along: bool) -> Vector2:
+	for d: Vector2 in ([Vector2.ZERO, Vector2(34, 0), Vector2(-34, 0), Vector2(68, 0), Vector2(-68, 0)] if along else [Vector2.ZERO, Vector2(0, 26), Vector2(0, -26), Vector2(26, 0), Vector2(-26, 0)]):
+		var q := c + d * k; if planes.all(func(p): return q.distance_to(p[0]) > p[1] + 11.0 * k): return q
+	return c
 
 func letter(ci: CanvasItem, c: Vector2, n: String, col := UiKit.M_NAME) -> void:
 	var fs := int(19 * k); var w := UiKit.width(n, fs, true) + 6 * k; var r := Rect2(c - Vector2(w * 0.5, 10 * k), Vector2(w, 20 * k)); ci.draw_rect(r, UiKit.BG); UiKit.label(ci, r, n, fs, col, UiKit.CENTER, true)

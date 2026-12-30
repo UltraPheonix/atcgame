@@ -218,7 +218,7 @@ static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> A
 	var wk := ["Wake", UiKit.wake_name(ac.wake())]; var stand := ["Stand", ac.stand if ac.stand != "" else "none"]; var sq := ["Squawk", ac.squawk if ac.squawk != "" else "none"]; var route := ["Route", ac.sid if ac.sid != "" else (ac.fix if ac.fix != "" else "VFR")]
 	match pos:
 		&"DEL": mid = [stand, route]
-		&"GND": mid = [stand, ["To", ac.assigned_runway if not ac.is_arrival and ac.assigned_runway != "" else (ac.stand if ac.stand != "" else "none")] if not ac.is_arrival else wk]
+		&"GND": mid = [stand, (["To", ac.assigned_runway] if ac.assigned_runway != "" else route) if not ac.is_arrival else wk]
 		&"APP": mid = [wk, ["Speed", "%d" % roundi(ac.ias)]] if not ac.on_ground else [wk, route]
 		_: mid = ([stand, ["From", landing_runway(ac)]] if ac.phase == P.VACATING else [stand, wk]) if ac.is_arrival else [route, sq]
 	out.append({"w": 116, "cap": mid[0][0], "val": mid[0][1]}); out.append({"w": 118, "cap": mid[1][0], "val": mid[1][1]})
@@ -232,7 +232,9 @@ static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> A
 static func doing(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
 	var entry := entry_name(ac); var high := feet(ac.alt())
 	match ac.phase:
-		P.PARKED: return ["Clearance given" if ac.has_clearance else ("Leaves at" if ac.sched_time > Sim.time else "Was due at"), PanelCommon.clock_at(ac.sched_time) if ac.sched_time > 0.0 else "Stand", ""]
+		P.PARKED:
+			if ac.sched_time <= 0.0 and not ac.has_clearance: return ["Has not called", "At gate", ""]
+			return ["Clearance given" if ac.has_clearance else ("Leaves at" if ac.sched_time > Sim.time else "Was due at"), PanelCommon.clock_at(ac.sched_time) if ac.sched_time > 0.0 else "At gate", ""]
 		P.PUSHBACK: return ["Pushing back", ac.stand, ""]
 		P.TAXI_OUT:
 			if ac.give_way_to != "": return ["Gives way to", ac.give_way_to, ""]
