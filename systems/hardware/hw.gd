@@ -25,6 +25,8 @@ extends Interactable
 ##   breaker:  its origin is the middle of the breaker itself; label_w 0.112
 ##   button:   shape "round" | "square", cap: text on the cap ("Two|lines")
 ##   knob:     min, max, step, unit, digits, marks: how many numbers are printed on the scale
+##   endless:  a knob without ends that walks through a list; press: Callable, a push on its middle
+##   strip:    it stands on the metal strip under a screen (core/control_strip.gd): no plate, engraved into the metal, see HwLook._build_strip
 
 signal moved(value)              ## a person moved it (not sent when the simulation did)
 signal long_press                ## held longer than opts.hold
@@ -64,6 +66,7 @@ var _hi := 1.0
 var _step := 0.05
 var _lit: Variant = null
 var _ready_yet := false
+var lamp := Callable()           ## the lamp in a key of a strip: () -> "" | "amber" | "green" | "red" | "white"
 
 ## One moving part: always travels from where it is now to an exact goal, so nothing can stop half way.
 class Axis:
@@ -139,6 +142,7 @@ func lit() -> bool:
 
 ## Asks the simulation where this switch really is.
 func poll(animate := true) -> void:
+	if lamp.is_valid(): look.lamp(str(lamp.call()))
 	if not _read.is_valid() or _grace > 0.0: return
 	var v: Variant = _read.call(); _read_type = typeof(v)
 	if v != null: set_value(v, animate)
@@ -156,7 +160,7 @@ func _norm(v: Variant) -> Variant:
 	if kind.begins_with("breaker"):
 		if v is bool or v is int or v is float: return "on" if v else "off"
 		var s := String(v).to_lower(); return s if s in ["on", "off", "tripped"] else value
-	if kind == "knob": return clampf(float(v), _lo, _hi)
+	if kind == "knob": return float(v) if opts.get("endless", false) else clampf(float(v), _lo, _hi)
 	if kind not in STEPPED: return bool(v)
 	for x in values: if same(x, v): return x
 	if v is bool or v is int or v is float: return values[clampi(int(v), 0, values.size() - 1)]
@@ -187,14 +191,23 @@ func use_at(at := Vector2.INF, player = null) -> void:
 		"mushroom", "call_point": _change(not value)
 		"knob":
 			if player != null and HwHub.holds(self): set_meta("click", at); return      # wait and see: a click or the start of turning it
+			if opts.has("press") and at != Vector2.INF and at.length() < look.foot * 0.6: push(); return
 			turn(1 if at == Vector2.INF or at.x >= 0.0 else -1)
 		"toggle_guard":
 			if not cover_open: _cover(true)
 			else: _change(values[_next(at)])
 		_:
+			var i := look.name_at(at)
+			if i >= 0: _change(values[i]); used.emit(player); return
 			if dial() and at != Vector2.INF: turn(1 if at.x >= 0.0 else -1); used.emit(player); return
 			_change(values[_next(at)])
 	used.emit(player)
+
+## Pushing a knob in, or a key: what Return does while leaning into a screen.
+func push() -> void:
+	if not enabled: return
+	if kind != "knob": use_at(); return
+	if opts.has("press"): _sound("on", 6.0, 0.7); (opts.press as Callable).call(); _refresh()
 
 ## A dial with more than two positions, or a knob: it can be turned to the left and to the right.
 func dial() -> bool: return kind == "knob" or kind in ["rotary", "key"] and values.size() > 2
@@ -245,7 +258,9 @@ func wants_drag() -> bool: return enabled and kind == "knob"
 ## Turning by hand: k is a part of the whole travel (HwHub sends it while the button is held on a knob).
 func drag(k: float) -> void:
 	if not wants_drag() or blocked != "": return
-	var v := clampf(float(get_meta("drag", value)) + k * (_hi - _lo), _lo, _hi); set_meta("drag", v)
+	var v := float(get_meta("drag", value)) + k * (_hi - _lo)
+	if not opts.get("endless", false): v = clampf(v, _lo, _hi)
+	set_meta("drag", v)
 	var w := _snap(v); if not same(w, value): _change(w)
 
 ## meant = false: the button was not let go but taken away (another window in front), so it is no click.
@@ -257,7 +272,7 @@ func release(meant := true) -> void:
 	if meant and _hold_s() > 0.0 and not _long: _fire()
 
 func _hold_s() -> float: return float(opts.get("hold", 0.0))
-func _snap(v: float) -> float: return clampf(_lo + roundf((v - _lo) / _step) * _step, _lo, _hi)
+func _snap(v: float) -> float: return roundf(v / _step) * _step if opts.get("endless", false) else clampf(_lo + roundf((v - _lo) / _step) * _step, _lo, _hi)
 
 func _press(player) -> void:
 	if pressed: return
@@ -319,12 +334,16 @@ func _aim_parts(animate: bool) -> void:
 		"button": a = 1.0 if pressed else 0.0
 		"button_latch": a = 1.0 if pressed else (0.55 if value else 0.0)
 		"mushroom": a = 1.0 if value else 0.0; b = 0.0; if not value and animate and _a.v > 0.5: da = 0.24; ca = "late"
+		"knob" when opts.get("endless", false): a = float(value) * _step_angle() / look.spread()
 		"knob": a = (float(value) - _lo) / maxf(_hi - _lo, 0.0001) * 2.0 - 1.0
 		"call_point": a = 1.0 if value else 0.0; b = a
 	_a.go(a, da if animate else 0.0, ca); _b.go(b, float(s[2]) if animate else 0.0, s[3])
 	if kind == "mushroom" and ca == "late": _b.v = 0.0; _b.to = 0.0; _b.t = 1.0; _b.go(1.0, 0.24, "twist")
 	_show()
 	if animate: set_process(true)
+
+## How far an endless knob turns for one step.
+func _step_angle() -> float: return deg_to_rad(float(opts.get("step_deg", 24.0)))
 
 func _show() -> void:
 	look.pose(_a.v, (sin(_b.t * PI) if _b.t < 1.0 and _b.curve == "twist" else (0.0 if _b.curve == "twist" else _b.v)))

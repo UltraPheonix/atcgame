@@ -41,9 +41,19 @@ func set_level(l: Vector3) -> void: _fixed_level = true; _level(l)
 func _level(l: Vector3) -> void:
 	for m in [body, letters]: m.set_instance_shader_parameter("level", l)
 
+## The small lamp in a key of a strip: "" = off, or a colour of HwKit ("amber" "green" "red" "white" "blue").
+var _lamp := "-"
+func lamp(c: String) -> void:
+	if c == _lamp: return
+	_lamp = c; var g := HwKit.glow(c if c != "" else "grey", Color(0.4, 0.4, 0.4)); body.set_instance_shader_parameter("tint", HwKit.lin(HwKit.ink(c if c != "" else "grey"), seed_ * 0.137) * (Vector4(1, 1, 1, 1) if c != "" else Vector4(0.25, 0.25, 0.25, 1)))
+	body.set_instance_shader_parameter("lit", Vector4(g.x, g.y, g.z, 1.15 if c != "" else 0.0))
+## Light behind the engraving, 0..1: at night, set by the brightness knob of the strip.
+func backlight(v: float) -> void: letters.set_instance_shader_parameter("back", Vector4(1.0, 0.86, 0.66, v))
+
 func set_label(t: String) -> void: if letters: _build(t); pose(_pa, _pb)
 func hot(on: bool) -> void: body.set_instance_shader_parameter("hot", 1.0 if on else 0.0)
 func light(on: bool) -> void:
+	if hw.opts.has("strip") and hw.kind.begins_with("button"): return          # its lamp has its own mind: lamp()
 	body.set_instance_shader_parameter("lit", Vector4(_glow.x, _glow.y, _glow.z, 0.95 if on else 0.0))
 
 ## Half of the angle a selector turns through.
@@ -59,7 +69,7 @@ func pose(a: float, b: float) -> void:
 		"breaker": A = Quaternion(X, -a * 0.60 + 0.03); u.y = b * 0.0058
 		"breaker_big": A = Quaternion(X, -a * 0.72); u.y = b * 0.018
 		"toggle", "toggle_guard": A = Quaternion(X, -a * 0.40); B = Quaternion(X, -b * 2.30)
-		"button", "button_latch": s.z = -a * 0.0046
+		"button", "button_latch": s.z = -a * (0.0032 if hw.opts.has("strip") else 0.0046)
 		"mushroom": A = Quaternion(Z, -b * 0.55); s.z = -a * 0.0085
 		"rotary", "key", "knob": A = Quaternion(Z, -a * spread())
 		"rocker": A = Quaternion(X, -a * 0.165)
@@ -78,6 +88,7 @@ func _build(label: String) -> void:
 	var put := func(s: String, at: Vector2, cap: float, align: float) -> void:
 		if s == "" or not printed: return
 		var w := HwKit.width(s, cap); pr.text(s, at, cap, ink, align); r[0] = r[0].merge(Rect2(at.x - w * (0.5 + 0.5 * align), at.y - cap * 0.5, w, cap))
+	if o.has("strip"): _build_strip(label, pr); return
 	match k:
 		"breaker": _build_breaker(label, pr); return
 		"call_point": _build_call_point(label, pr); return
@@ -156,6 +167,55 @@ func _build(label: String) -> void:
 	box = box.merge(AABB(Vector3(mb.x - hb.x, mb.y - hb.y, 0), Vector3(hb.x * 2.0, hb.y * 2.0, minf(high, 0.045 if k != "breaker_big" else high)))); reach_mid = _off.y
 
 var reach_mid := 0.0                 ## height of the control on its plate
+
+# ------------------------------------------------------------------ on a strip under a screen (core/control_strip.gd): no plate of its own, engraved straight into the metal
+const ENGRAVED := 0.0040             ## capitals under a control
+const PLACE := 0.0035                ## of the names of the positions
+const ENGRAVING := Color(0.80, 0.81, 0.80)
+var names := []                      ## [where, value index]: a click on a name turns the switch there
+var foot := 0.0                      ## how far the control itself reaches down from its middle
+## opts.strip: "s" "m" "l" for a knob, or the size of a key (Vector2 in m); drop: how far below the middle the name stands
+func _build_strip(label: String, pr: HwKit.Print) -> void:
+	var o := hw.opts; var k := hw.kind; var bits := []; var r := Rect2(); var z := 0.0; var ink := ENGRAVING; names = []; pr.z = 0.0001
+	var put := func(s: String, at: Vector2, cap: float, align: float) -> Rect2:
+		var w := HwKit.width(s, cap); pr.text(s, at, cap, ink, align); return Rect2(at.x - w * (0.5 + 0.5 * align), at.y - cap * 0.5, w, cap)
+	match k:
+		"knob":
+			var size_: String = str(o.strip); var rad: float = {"s": 0.0125, "m": 0.0145, "l": 0.0160}.get(size_, 0.0145); var around: bool = o.get("endless", false); foot = rad; reach = rad; r = Rect2(-Vector2.ONE * (rad + 0.007), Vector2.ONE * (rad + 0.007) * 2.0)
+			pr.shadow(Vector2(0, -0.0016), Vector2.ONE * rad, rad, 0.75)
+			var n := 24 if around else 10
+			for i in (n if around else n + 1): var a: float = TAU * i / n if around else lerpf(-deg_to_rad(135.0), deg_to_rad(135.0), float(i) / n); var d := Vector2(sin(a), cos(a)); var big: bool = i % (6 if around else 5) == 0; pr.line(d * (rad + 0.0022), d * (rad + (0.0062 if big else 0.0046)), 0.0006 if big else 0.00045, ink)
+			bits.append([{"s": "s_knob_s", "l": "s_knob_l"}.get(size_, "s_knob"), Transform3D.IDENTITY, Vector2.ZERO, -1]); z = 0.019
+		"rotary":
+			var n := hw.values.size(); var sp := minf(deg_to_rad(45.0) * (n - 1) * 0.5, deg_to_rad(120.0)); foot = 0.0154; reach = 0.0154; r = Rect2(-0.0160, -0.0160, 0.032, 0.032); pr.shadow(Vector2(0, -0.0016), Vector2.ONE * 0.0144, 0.0144, 0.75)
+			for i in n:
+				var a := lerpf(-sp, sp, float(i) / (n - 1)); var d := Vector2(sin(a), cos(a)); pr.line(d * 0.0172, d * 0.0208, 0.0007, ink)
+				var side := 0.0 if absf(d.x) < 0.25 else -signf(d.x); var q: Rect2 = put.call(str(hw.positions[i]), d * 0.0226 + Vector2(0, PLACE * 0.55 if side == 0.0 else 0.0), PLACE, side); names.append([q, i]); r = r.merge(q)
+			bits.append(["s_rotary", Transform3D.IDENTITY, Vector2.ZERO, -1]); z = 0.0185
+		"toggle":
+			foot = 0.0150; reach = 0.011; r = Rect2(-0.0105, -0.0150, 0.021, 0.030); pr.shadow(Vector2.ZERO, Vector2.ONE * 0.0092, 0.0092, 0.7)
+			for i in hw.values.size(): var q: Rect2 = put.call(str(hw.positions[i]), Vector2(0.0135, lerpf(-0.0085, 0.0085, float(i) / (hw.values.size() - 1))), PLACE, -1.0); names.append([q, i]); r = r.merge(q)
+			bits.append(["toggle", Transform3D.IDENTITY, Vector2.ZERO, -1]); z = 0.034
+		"button", "button_latch":
+			var s: Vector2 = o.strip; var white: bool = str(o.get("color", "")) == "white"; foot = s.y * 0.5; reach = s.y * 0.5; r = Rect2(-s * 0.5, s); pr.shadow(Vector2(0, -0.0008), s * 0.5 - Vector2.ONE * 0.0005, 0.002, 0.8)
+			var add := s - Vector2(0.0218, 0.0198); bits.append(["s_key", Transform3D.IDENTITY, add, HwKit.PLATES["cream" if white else "charcoal"]])
+			var lamped: bool = o.get("lamp", not white); var up := s.y * 0.5 - 0.0050
+			if lamped: bits.append(["s_lamp", Transform3D(Basis(), Vector3(0, up, 0)), Vector2.ZERO, -1])
+			var ls := str(o.get("cap", "")).split("|"); var cap := float(o.get("cap_size", 0.0036)); var wide := 0.0
+			for l in ls: wide = maxf(wide, HwKit.width(l, cap))
+			cap *= minf(1.0, (s.x - 0.0060) / maxf(wide, 0.001)); pr.part = 1; pr.z = 0.00938; var hh := cap * (ls.size() * 1.45 - 0.45); pr.lines(ls, hh * 0.5 - (0.0024 if lamped else 0.0), 0.0, cap, Color(0.06, 0.06, 0.065) if white else Color(0.88, 0.885, 0.88), 0.0, false); pr.part = 0; pr.z = 0.0001; z = 0.0095
+	if label != "": var q: Rect2 = put.call(label, Vector2(0, -float(o.get("drop", foot + 0.0105))), float(o.get("cap_size", ENGRAVED)) if not k.begins_with("button") else ENGRAVED, 0.0); r = r.merge(q)
+	var hw_ := maxf(-r.position.x, r.end.x); size = Vector2(hw_ * 2.0, r.size.y); set_meta("rect", r); _off = Vector3.ZERO; reach_mid = 0.0; body.mesh = HwKit.mesh(bits); letters.mesh = pr.commit()
+	for i in 2: _pivot[i] = KIND[k][1 + i]
+	box = AABB(Vector3(-foot - 0.002, -foot - 0.002, 0), Vector3(foot * 2.0 + 0.004, foot * 2.0 + 0.004, z))
+	if k.begins_with("button"): box = AABB(Vector3(r.position.x, r.position.y if label == "" else -foot, 0), Vector3(r.size.x, foot * 2.0, z))
+	for q in names: var b: Rect2 = (q[0] as Rect2).grow(0.0020); box = box.merge(AABB(Vector3(b.position.x, b.position.y, 0), Vector3(b.size.x, b.size.y, 0.002)))
+
+## Which name of a position lies under this point, or -1.
+func name_at(at: Vector2) -> int:
+	if at == Vector2.INF: return -1
+	for q in names: if (q[0] as Rect2).grow(0.0025).has_point(at): return q[1]
+	return -1
 
 ## The origin is the middle of the breaker itself, so that rows line up; the label hangs beside it.
 func _build_breaker(label: String, pr: HwKit.Print) -> void:
