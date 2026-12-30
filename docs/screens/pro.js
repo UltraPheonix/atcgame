@@ -1,0 +1,18 @@
+const T=(x,y,s,z,c='var(--t)',a='start',b=400,k='',o='')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${c}" text-anchor="${a}" font-weight="${b}" class="${k}" ${o}>${s}</text>`;
+const PLP="M0-22C1.600-22 2.600-18.500 2.600-14V-6L21 6.500V9.500L2.600 4.500V13L8 18V20L0 18.500L-8 20V18L-2.600 13V4.500L-21 9.500V6.500L-2.600-6V-14C-2.600-18.500-1.600-22 0-22Z";
+const PL=(x,y,r,c,k=1,o='')=>`<path transform="translate(${x} ${y}) rotate(${r}) scale(${k})" fill="${c}" d="${PLP}" ${o} />`;
+// data block with leader line, as on real surface radar: no box, dark halo
+const DB=(x,y,dx,dy,l1,l2,c,sel)=>{const e=dx<0?'end':'start',tx=x+dx+(dx<0?-7:7);return `<path d="M${x+dx*.3} ${y+dy*.3}L${x+dx} ${y+dy}" stroke="${sel?'#fff':c}" stroke-width="1.800" opacity=".8" />`+T(tx,y+dy-1,l1,21,sel?'#fff':'var(--t)',e,700,'m','style="paint-order:stroke;stroke:#0a0c0d;stroke-width:7"')+T(tx,y+dy+20,l2,18,sel?'var(--att)':c,e,400,'','style="paint-order:stroke;stroke:#0a0c0d;stroke-width:6"')};
+function field(M,W,H,o={}){const v=o.view||[-2050,2050,-985,205],[x0,x1,z0,z1]=v,k=W/(x1-x0),kz=o.true?k:Math.min(k*1.9,H/(z1-z0)),oz=(H-(z1-z0)*kz)/2,X=x=>(x-x0)*k,Z=z=>oz+(z-z0)*kz;
+ const tw=o.true?30*k:12.5,rw=o.true?58*k:23;let A='',B='',C='';const edge='#444d53',fill='#191d20',rf='#22272a',re='#59636a';
+ for(const e of M.edges)if(['taxi','entry','cross'].includes(e[3])){const a=M.nodes[e[0]],b=M.nodes[e[1]],d=`M${X(a[0])} ${Z(a[1])}L${X(b[0])} ${Z(b[1])}`;A+=`<path d="${d}" stroke="${edge}" stroke-width="${tw+3}" stroke-linecap="round" />`;B+=`<path d="${d}" stroke="${fill}" stroke-width="${tw}" stroke-linecap="round" />`;C+=`<path d="${d}" stroke="#4d4a35" stroke-width="1.200" />`}
+ const ap=(p)=>`<path d="${p}" fill="${fill}" stroke="${edge}" stroke-width="1.500" />`;
+ let h=ap(`M${X(-1400)} ${Z(-92)}H${X(1400)}V${Z(56)}H${X(-1400)}Z`)+A+B+`<path d="M${X(-1395)} ${Z(-89)}H${X(1395)}V${Z(52)}H${X(-1395)}Z" fill="${fill}" /><path d="M${X(-1380)} ${Z(-70)}H${X(1380)}" stroke="#4d4a35" stroke-width="1.200" />`+C;
+ for(const [n,p] of Object.entries(M.pairs)){const oc=(o.occ||{})[n],y=Z(p.z),a=X(p.x0),b=X(p.x1);h+=`<rect x="${a}" y="${y-rw/2}" width="${b-a}" height="${rw}" fill="${oc?'#2b2517':rf}" stroke="${oc?'var(--arr)':re}" stroke-width="${oc?2.2:1.5}" /><path d="M${a+(o.true?300:170)*k} ${y}H${b-(o.true?300:170)*k}" stroke="#7d868c" stroke-width="1.500" stroke-dasharray="${o.true?30*k:16} ${o.true?20*k:12}" />`;
+  for(const s of [p.x0+20,p.x1-20-(o.true?45:60)])for(let i=-(o.true?5:3);i<=(o.true?5:3);i++)if(i)h+=`<rect x="${X(s)}" y="${y+i*rw/(o.true?12:8)-.8}" width="${(o.true?45:60)*k}" height="${o.true?2.4*k:1.6}" fill="#a9b1b5" />`;
+  if(!o.true){const [l,r]=n.split('/');h+=T(a-12,y+7,l,20,'var(--f)','end',400,'m')+T(b+12,y+9,r,25,'var(--w)','start',700,'m')}}
+ for(const e of M.edges)if(e[3]=='entry'){const q=[M.nodes[e[0]],M.nodes[e[1]]].sort((a,b)=>Math.min(...Object.values(M.pairs).map(p=>Math.abs(p.z-b[1])))-Math.min(...Object.values(M.pairs).map(p=>Math.abs(p.z-a[1]))))[0];h+=`<path d="M${X(q[0])-tw/2-1} ${Z(q[1])}h${tw+2}" stroke="var(--bad)" stroke-width="${o.true?2.6:2}" opacity=".85" />`}
+ const t=M.terminal;h+=`<path d="M${X(t.x0)} ${Z(t.z0+8)}H${X(t.x1)}V${Z(t.z1)}H${X(230)}V${Z(t.z1+30)}H${X(-230)}V${Z(t.z1)}H${X(t.x0)}Z" fill="#14181a" stroke="#4a535a" stroke-width="1.500" />`;
+ for(const s of M.stands){if(s[4]=='ga')continue;h+=`<path d="M${X(s[1])} ${Z(s[2]+8)}V${Z(s[2]-34)}" stroke="#57614e" stroke-width="1.200" />`}
+ return {h,X,Z,k,kz}}
+const wave=(w,n,m,c)=>{let s='';for(let i=0;i<n;i++){const v=i<m?Math.abs(Math.sin(i*.9)*Math.cos(i*.31))*15+2:1;s+=`<rect x="${i*w}" y="${18-v}" width="2" height="${2*v}" fill="${i<m?c:'#39424a'}" />`}return s};

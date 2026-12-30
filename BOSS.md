@@ -58,3 +58,7 @@ Boss mode runs on the clock of `FREEPLAY.md`. Handover twice a day: four figures
 
 ## How we test it
 Bots over 8 evenings of 60 minutes at each level: nothing, random, first come first served, sorts by urgency, sorts by urgency and gives trust beforehand. The last must do clearly best, the first clearly worst; the third must visibly drown at normal. Show open incidents and decisions per minute over time as a curve. No incident may end by a timer. Then a script plays 30 minutes through the real screens only, from the chair.
+
+## The desk is metal, not only glass (owner, newest wish: "real dials and not digital")
+Target `docs/screens/boss_desk_busy.jpg`. Under every screen a strip with real controls (SCREENS.md, "Real controls", `core/control_strip.gd`), on the desk top two telephones, the red line, the microphone with its channel keys, runway keys,
+crash alarm under a cover, runway lights, generators with start and auto, building alarm. Orders on the Incidents screen are numbered 1 to 6 and have six real keys below them. The glass looks like a real control room (SCREENS.md, first part), never like a game.

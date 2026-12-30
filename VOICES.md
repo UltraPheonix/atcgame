@@ -1,0 +1,17 @@
+# Voices that sound like people
+
+The owner: "Can you make the voices better as well?" Today the Mac's reading voice (`/usr/bin/say`) speaks every line. It sounds like a machine.
+
+## What we have proved (30 December)
+Kokoro 1.0 (Apache 2.0) with sherpa-onnx 2.0.4 (Apache 2.0) runs without internet as a separate program, 54 speakers, on Linux and on Apple chips. Folder `/tmp/atc-work/voice`: `say.sh SPEAKER LENGTH OUT TEXT`, `radio.py` (radio path), `rx/scene.wav` (a first scene).
+Downloads: `https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2` (333 MB) or `kokoro-int8-multi-lang-v1_0.tar.bz2` (126 MB); programs from PyPI `sherpa-onnx-bin` and `sherpa-onnx-core` (wheel macosx_11_0_arm64).
+English speakers 0 to 27 (American women 0-10, men 11-19, British women 20-23, men 24-27), and 28 and later (Spanish, French, Hindi, Italian, Japanese, Portuguese, Chinese) speak English with a real accent: good for foreign crews.
+
+## What it must become
+1. **Engine** in `radio/voices.gd` as a third kind beside `say` and `espeak`, first choice when its files are there, `say` as the fall-back. The model stays loaded in one long-running helper process (a small program that reads lines and writes clips), so that a line is ready in well under half a second on an M4; lines that can be foreseen are made ahead. Never a hitch in the picture, never a shell, no internet while playing.
+2. **Getting the files:** `tools/get_voices.sh` downloads engine and model with checksums into `vendor/voices/` (not in git, files over 100 MB cannot go to GitHub); the build puts them inside the app (Contents/Resources), signed together with it. Licences in CREDITS.md, also espeak-ng (GPL 3) data that the engine uses for unknown words: named honestly, kept as a separate program.
+3. **People, not a voice list.** Every pilot, controller, technician, fire chief, airline clerk has a speaker, an accent, a tempo, a manner and stays the same all day. No two people on one frequency sound alike. Co-workers in the room (people/) keep one voice each, on the radio, on the phone and beside you.
+4. **They talk like people:** short breath before a long line, small pauses at commas, numbers in groups, "uh" when searching, quicker in the rush, slower and lower when tired, tense and short in an emergency, relieved after. Words that must be right: airline names, fixes, "niner", "Alfa", taxiway letters, "point". A list of pronunciations, checked by ear-like tests (transcribe the clip or compare lengths and phonemes).
+5. **Every way sounds different:** aircraft radio (300 to 3000 Hz, compressor, cockpit of that type behind it, distance, squelch tail, weak and noisy far away, a squeal when two talk at once), vehicle radio with an engine behind, telephone, red line, loudspeaker in the hall, and a clean voice in the room that comes from where the person sits.
+6. **Your own voice** in the headset: natural, a little sidetone, can be switched off.
+7. **Measured:** time from order to sound, loudness even to 1.5 dB, no clipping, no cut-off ends, 40 minutes of dense traffic without a missing line, memory under 700 MB.
