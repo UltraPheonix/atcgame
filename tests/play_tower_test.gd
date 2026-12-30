@@ -77,11 +77,12 @@ func _hand(dt: float) -> void:
 	if _think > 0.0: return
 	_think = 0.5
 	for pos in Airport.POSITIONS:
-		if not Game.is_player(pos) or Radio.busy(pos) or Radio.queue_len(pos) > 0: continue
+		if not Game.is_player(pos): continue
 		if Radio.out_of_order(pos) != "": # the red cover: the standby radio
 			_dead[pos] = _dead.get(pos, 0.0) + 0.5
-			if _dead[pos] > 8.0 and s.b.radio_sel[pos] == "MAIN": s.b.set_radio(pos, "STBY"); _dead[pos] = 0.0
+			if _dead[pos] > 8.0 and s.b.radio_sel[pos] == "MAIN": s.b.set_radio(pos, "STANDBY"); _dead[pos] = 0.0
 			continue
+		if Radio.busy(pos) or Radio.queue_len(pos) > 0: continue
 		for a in Sim.aircraft:
 			if a.controller != pos: continue
 			if not Radio.pending_error(a).is_empty(): Radio.correct(a); _think = 2.0; return

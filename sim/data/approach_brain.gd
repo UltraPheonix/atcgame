@@ -274,6 +274,15 @@ func _mva(p: Vector3) -> float:
 	if "nav" in sim and sim.nav and sim.nav.has_method("min_altitude"): return sim.nav.min_altitude(p)
 	return 3000.0
 
+## The highest minimum altitude on the way it will take: round the turn, with the wind, half a mile to either side. m = how far ahead.
+func _mva_way(ac: Aircraft, hdg: float, m: float) -> float:
+	var pts: PackedVector2Array = predict(ac, hdg).p; var top := _mva(ac.pos); var run := 0.0
+	for i in range(1, pts.size()):
+		var step := pts[i] - pts[i - 1]; run += step.length() * Units.M_PER_NM; if run > m + 500.0: break
+		var side := Vector2(step.y, -step.x).normalized() * 0.5
+		for q in [pts[i] + side, pts[i] - side]: top = maxf(top, _mva(Vector3(q.x, 0, -q.y) * Units.M_PER_NM))
+	return top
+
 ## Lowest (or highest) thousand between now and the wish that keeps everybody apart. Returns -1 when nothing better is free.
 func _step_alt(ac: Aircraft, wish: float, hdg: float, fix := "") -> float:
 	var cur: float = ac.asg_alt if ac.asg_alt > 0.0 else (6000.0 if ac.is_arrival else float(ac.initial_alt))
@@ -435,10 +444,8 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	if leg in ["base", "across"]: wish = 3000.0 if an < 11.0 else 4000.0
 	elif d > 1.0: wish = 4000.0
 	if G.is_slow(ac.type): wish = minf(wish, 4000.0)
-	for ahead in [0.0, 5500.0, 10000.0] if leg in ["out", "transit"] else [0.0, 5500.0]: wish = maxf(wish, _mva(ac.pos + Units.dir(use_h) * ahead))
+	var far := 10000.0 if leg in ["out", "transit"] else 6500.0; var floor_ := _mva_way(ac, use_h, far); wish = maxf(wish, floor_)      # the words, the crew and the climb take over a minute
 	var cur_alt: float = ac.asg_alt if ac.asg_alt > 0.0 else 6000.0
-	var floor_ := maxf(_mva(ac.pos + Units.dir(use_h) * 5500.0), _mva(ac.pos + Units.dir(ac.track) * 2500.0))
-	if leg in ["out", "transit"]: floor_ = maxf(floor_, _mva(ac.pos + Units.dir(use_h) * 9000.0))      # the words, the crew and the climb take over a minute
 	if floor_ > cur_alt + 50.0 and sim.time - m.alt_t > 12.0: # high ground ahead
 		if check(ac, predict(ac, use_h, floor_), 16)[0]: cmds.append({"t": "ALTITUDE", "ft": floor_}); u = maxf(u, 80.0); why = "High ground ahead: %d feet is the minimum there" % int(floor_)
 		else: # somebody is right above it: round to lower ground instead, unless that one climbs first
@@ -479,7 +486,7 @@ func _in_the_way(ac: Aircraft, hdg: float) -> Aircraft:
 func _lower_ground(ac: Aircraft, ft: float) -> float:
 	for dh in [40.0, -40.0, 70.0, -70.0, 100.0, -100.0, 140.0, -140.0]:
 		var h := roundf(fposmod(_is_flying(ac) + dh, 360.0) / 5.0) * 5.0
-		if maxf(_mva(ac.pos + Units.dir(h) * 5000.0), _mva(ac.pos + Units.dir(h) * 11000.0)) <= ft + 50.0 and check(ac, predict(ac, h), 15)[0]: return h if h > 0.5 else 360.0
+		if _mva_way(ac, h, 11000.0) <= ft + 50.0 and check(ac, predict(ac, h), 15)[0]: return h if h > 0.5 else 360.0
 	return -1.0
 
 func turn_excess(x: Dictionary, need: float) -> float:
