@@ -415,3 +415,15 @@ func day_facts(day: int) -> Dictionary:
 	elif not storms.is_empty(): o.kind = "storms"; o.at = storms.min()
 	elif fog >= 1.0: o.kind = "fog"; o.at = lift + 0.25
 	o.sentence = NAMES[o.from] + ("." if o.from == o.to else ", then %s." % String(NAMES[o.to]).to_lower()); return o
+
+const CAUSES := {      ## name, what happens (%s = clock time), what to do about it: the weather days of life/days.gd, told for a plan that is real
+	"fog": ["Morning fog", "Fog this morning. The sun lifts it at about %s.", "Leave bigger gaps while you cannot see the runway. Everybody who waited comes at once when the fog goes."],
+	"front": ["Cold front", "A cold front crosses the airport at about %s, with a line of heavy rain and strong gusts.", "Expect go-arounds while it passes. Watch the wind, and turn the runways round before crews refuse to land."],
+	"snow": ["Snow", "Snow is on its way. It starts at about %s.", "The snow team clears a runway between landings. Give it gaps early: a white runway is a slippery one."],
+	"storms": ["Summer storms", "Hot, heavy air. Thunderstorms are likely from about %s on.", "Nobody loads or fuels while lightning is close, so stands stay full. Get aircraft away before the storm."]}
+
+## The cause of a clock day when it is the weather, as the weather office tells it at `now`: {id, name, brief, plan, from, to (abs hours), mult}, else {}.
+func day_cause(day: int, now: float) -> Dictionary:
+	var f := day_facts(day); if f.kind == "": return {}
+	var said: float = roundf((f.at + _error(now, f.at)) * 6.0) / 6.0; var c: Array = CAUSES[f.kind]; var long: float = {"fog": 1.0, "front": 1.5, "snow": 5.0, "storms": 4.0}[f.kind]
+	return {"id": f.kind, "name": c[0], "brief": c[1] % ("%02d:%02d" % [int(fposmod(said + 0.001, 24.0)), int(fposmod(said + 0.001, 1.0) * 60.0)]), "plan": c[2], "from": f.at - (3.0 if f.kind == "fog" else 0.5), "to": f.at + long, "mult": 1.0}

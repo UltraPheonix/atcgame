@@ -253,6 +253,9 @@ func outlook(hours := 24.0) -> Array:
 	for e in _outlook: if e.h > now + 0.05 and e.h < now + hours: out.append({"in": (e.h - now) * 3600.0 / sim.day_speed, "h": e.h, "clock": fposmod(e.h, 24.0), "kind": e.kind, "words": e.words})
 	return out
 
+## The cause of a clock day when it is the weather (core/freeplay.gd asks every morning at four), else {}.
+func day_cause(day: int) -> Dictionary: return climate.day_cause(day, sim.now_h()) if climate != null else {}
+
 ## [change of the pressure in three hours, "falling fast" .. "rising fast"]
 func tendency() -> Array:
 	if climate != null: var d := climate.tendency(sim.now_h()); return [d, Climate.tendency_words(d)]

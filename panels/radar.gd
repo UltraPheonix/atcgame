@@ -86,8 +86,12 @@ func _wx_params() -> void:
 	var rate: float = Sim.wx.precip_rate # it rains everywhere at once: the wide rain stays in the lower colours, so that the core of a storm stands out
 	m.set_shader_parameter("drift", _wx_drift); m.set_shader_parameter("rate", rate - 0.42 * rate * rate); m.set_shader_parameter("bright", b_wx * 0.72)
 	var cell := Vector4.ZERO; var st: Variant = Sim.wx.get_meta("storm", {}) # the thunderstorm the simulation moves about, if any
-	if st is Dictionary and st.has("pos"): cell = Vector4(st.pos.x / Units.M_PER_NM, -st.pos.z / Units.M_PER_NM, float(st.get("radius_nm", 4.0)) * 1.25, float(st.get("strength", 0.8)))
-	m.set_shader_parameter("cell", cell); wx_rect.visible = show_wx and (Sim.wx.precip_rate > 0.04 or cell.w > 0.0)
+	var l := PackedVector4Array(); var plan: bool = Sim.weather != null and Sim.weather.has_method("cells") and Sim.weather.climate != null
+	if plan: for c in Sim.weather.cells().slice(0, 24): l.append(Vector4(c.pos.x / Units.M_PER_NM, -c.pos.z / Units.M_PER_NM, c.radius_nm * 1.2, minf(c.strength * (1.0 if c.kind != "wide" else 0.62), 1.0)))
+	var some := l.size(); while l.size() < 24: l.append(Vector4.ZERO)
+	m.set_shader_parameter("cells", l); m.set_shader_parameter("cell_count", some); m.set_shader_parameter("around", 17.0 if plan else 0.0)
+	if not plan and st is Dictionary and st.has("pos"): cell = Vector4(st.pos.x / Units.M_PER_NM, -st.pos.z / Units.M_PER_NM, float(st.get("radius_nm", 4.0)) * 1.25, float(st.get("strength", 0.8)))
+	m.set_shader_parameter("cell", cell); wx_rect.visible = show_wx and (Sim.wx.precip_rate > 0.04 or cell.w > 0.0 or some > 0)
 
 func zoom(step: int, at := Vector2.INF) -> void:
 	var i := 0

@@ -11,7 +11,7 @@ func wind_and_weather(sec: float, dt := 0.5) -> void:      # the clock, the weat
 	while t < sec: Sim._tick(dt); Sim.weather.step(dt); Sim.atis_mod.step(dt); t += dt
 
 func run() -> Array:
-	_calendar(); _speeds(); _words(); _ordinary(); _weather(); _turns(); _saved(); Game.end_shift(); return f
+	_calendar(); _speeds(); _words(); _ordinary(); _weather(); _turns(); _saved(); _causes(); Game.end_shift(); return f
 
 func _calendar() -> void:
 	var a := Almanac; ok(a.date(a.FIRST_DAY).month == 10 and a.weekday(a.FIRST_DAY) == 5 and a.date_words(a.FIRST_DAY) == "Friday 2 October", "the first day is " + a.date_words(a.FIRST_DAY))
@@ -85,3 +85,21 @@ func _saved() -> void:
 	for broken in [{"seed": 1.0}, {"seed": 1.0, "mark": {}}, {"seed": "x", "mark": s.mark}, {"seed": 1.0, "mark": s.mark.merged({"h": 1e12}, true)}, {"seed": 1.0, "mark": s.mark.merged({"key": {"p": "wet"}}, true)}]:
 		fresh({"weather": "fair", "hour": 10.0, "date": date, "weather_state": broken}); ok(Sim.weather.climate != null and Sim.wx.vis_sm > 3.0 and not is_nan(Sim.wx.temp_c), "a damaged weather file is not replaced: %s" % str(broken).left(60))
 	fresh({"weather": "fair", "hour": 7.0, "date": Almanac.date(Almanac.start_day(date) + 2), "weather_state": s}); ok(Sim.weather.climate.seed_ == int(s.seed), "coming back after two days starts another weather")
+
+## The cause of a day comes true: what the weather office says in the morning is what happens, give or take an hour and a half.
+func _causes() -> void:
+	var n := {}
+	for q in [["autumn", 4], ["winter", 2], ["summer", 3], ["winter", 6]]:
+		fresh({"season": q[0], "seed": q[1], "hour": 4.0}); var c: Climate = Sim.weather.climate; var d0: int = Sim.day_no
+		for d in 14:
+			var now := (d0 + d) * 24.0 + 4.0; c.ensure(now); var w := c.day_cause(d0 + d, now); if w.is_empty(): continue
+			n[w.id] = n.get(w.id, 0) + 1; ok(w.from < w.to and w.brief != "" and not w.brief.contains("%") and w.plan != "", "a cause without words: %s" % w); var said := float(w.brief.get_slice(":", 0).right(2)) + float(w.brief.get_slice(":", 1).left(2)) / 60.0; var seen := false; var h: float = (d0 + d) * 24.0 + said - 2.0
+			while h < (d0 + d) * 24.0 + said + 2.5:
+				var x := c.at(h); match w.id:
+					"front": seen = seen or x.front < 0.1
+					"snow": seen = seen or x.precip == "snow"
+					"storms": seen = seen or x.thunder
+					"fog": seen = seen or x.vis < 1.5 and c.at(h + 1.0).vis > 1.5
+				h += 0.1
+			ok(seen, "%s on day %d does not come true: %s" % [w.id, d, w.brief]); if n[w.id] == 1: print("  %s: %s %s" % [w.name, w.brief, w.plan])
+	print("  weather causes in eight weeks: ", n); ok(n.size() == 4, "not every kind of weather day was the cause of a day: %s" % n)
