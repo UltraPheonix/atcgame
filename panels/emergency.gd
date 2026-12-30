@@ -123,7 +123,7 @@ func known(a: Aircraft) -> Array:
 	var out := PanelCommon.crew(a).map(func(q): return [q.cap, q.val]); var where := "On the ground" if a.on_ground else place(a)
 	if a.phase == PH.CRASHED: var p := Airport.pair_of(a.pos, 70.0); out = [["Place", "On runway " + p if p != "" else "Beside the runways"]]
 	elif a.emergency == "radio" and PanelCommon.sos(a): out = [["Radio", "Silent, it sends the code %s" % a.squawk], ["Last told", last_told(a)], ["Now", where]]
-	elif out.is_empty(): out = [["Now", where]]
+	elif out.is_empty(): out = ([["On board", "%d people, %s" % [Sim.events.stories.souls(a), Sim.events.stories.fuel_words(a)]]] if PanelCommon.sos(a) and Sim.events != null else []) + [["Now", where]]      # a plane of the boss has no story of its own: his Tower has asked for him
 	var arr := a.is_arrival; var city := PanelCommon.city(a.origin, a.origin_name) if arr else PanelCommon.city(a.destination, a.dest_name); var rw := a.approach_runway if a.approach_runway != "" else a.assigned_runway
 	out.append(["Plane", str(AircraftTypes.get_type(a.type).name) + (", %s %s" % ["from" if arr else "to", city] if city != "" else "")])
 	if rw != "" and a.phase != PH.CRASHED: out.append(["Runway", rw + (", cleared to land" if a.cleared_land else ", cleared for takeoff" if a.cleared_takeoff else "")])

@@ -57,7 +57,7 @@ func _on_phase(ac: Aircraft, _old, now) -> void:
 
 ## True when the aircraft has nothing outstanding from us.
 func available(ac: Aircraft) -> bool:
-	return sim.time >= _busy.get(ac.id, -1.0)
+	return sim.time >= _busy.get(ac.id, -1.0) and not ac.tags.has("excursion")      # stands where it stopped until the tug comes
 
 func refused(ac: Aircraft, t: String, within := 20.0) -> bool:
 	return sim.time - _refused.get("%d|%s" % [ac.id, t], -1e9) < within
