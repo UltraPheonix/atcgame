@@ -70,6 +70,8 @@ func close(p: String, minutes := 0, reason := "", sure := false) -> Dictionary:
 func open(p: String, sure := false) -> Dictionary:
 	if not Sim.closed_runways.has(p): return b.no("It is open.", b.tower())
 	for i in b.incidents.list: if i.ref.pair == p and i.stage >= 1 and i._k.place == "runway" and not sure: return b.ask_sure("%s. Open it all the same?" % i.title, b.tower())
+	var x := b.after.check_of(p); if not x.is_empty() and not sure: return b.ask_sure("Nobody has finished looking at it. The check ends %s. Open it all the same?" % b.clock(x.until), "ops1")
+	if not x.is_empty(): b.after.skipped(x)
 	b.w.open_runway(p, "boss"); until.erase(p); for i in b.incidents.list: if i.ref.pair == p and sure: b.w.open_runway(p, "boss%d" % i.id)
 	b.touch("runways"); return b.yes("Runway %s is open again." % p, b.tower())
 func reopen(p: String, how := "quick look", sure := false) -> Dictionary:
@@ -91,4 +93,4 @@ func tick(dt: float) -> void:
 		else: b.say("liaison", "Center says no. They do not believe that we can take %d." % wish, "phone")
 		wish = 0; b.touch("runways")
 	for p in until.keys(): if until[p] > 0.0 and b.time > until[p]: open(p, true)
-	for p in _opening.keys(): if b.time > _opening[p]: _opening.erase(p); seen[p] = b.time; open(p, true)
+	for p in _opening.keys(): if b.time > _opening[p]: _opening.erase(p); seen[p] = b.time; b.after.list.erase(b.after.check_of(p)); open(p, true)        # somebody has looked at it: no risk

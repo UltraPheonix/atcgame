@@ -12,6 +12,7 @@ static func words() -> String:
 static func setup(m: Node) -> void:
 	m._heading("Boss mode", "You do not talk to planes. You run everything else: people, gates, machines, runways, and whatever goes wrong.")
 	if _s.is_empty(): _s = {"hour": 16.5, "season": "autumn", "weather": "fair", "traffic": 0.65, "day_speed": 1.0, "level": str(Settings.get_v("boss/level")), "first": not bool(Settings.get_v("boss/taught"))}
+	if bool(Settings.get_v("boss/taught")) and _s.get("asked", false) != true: _s.first = false          # she has shown it by now
 	m._setup = _s; var v: Node = m._col(84, 170, 640, 12); m._lbl(v, "How much happens at once", 15, UiKit.DIM); var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); v.add_child(row); var tiles := []; var note: Label
 	for k: String in BossMode.LEVELS:
 		var t := UiKit.Btn.new(BossMode.LEVELS[k][0], UiKit.Btn.NORMAL, 18, Vector2(208, 52)); t.on = _s.level == k; row.add_child(t); tiles.append([k, t])
@@ -19,7 +20,7 @@ static func setup(m: Node) -> void:
 	for q: Array in tiles: q[1].pressed.connect(func() -> void: _s.level = q[0]; Settings.set_v("boss/level", q[0]); note.text = BossMode.LEVELS[q[0]][1]; for o: Array in tiles: o[1].on = o[0] == q[0]; o[1].queue_redraw())
 	m._gap(v, 2); m._row_weather(v); m._row_when(v)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); v.add_child(h); var tr := UiKit.Slide.new("Traffic", 0, 17); tr.lo = 0.2; tr.hi = 1.0; tr.step = 0.05; tr.value = _s.traffic; tr.fmt = func(x: float) -> String: return "about %d planes an hour" % roundi(lerpf(12.0, 60.0, x)); tr.changed.connect(func(x: float) -> void: _s.traffic = x); tr.custom_minimum_size = Vector2(420, 48); h.add_child(tr)
-	var g := UiKit.Btn.new("Grace shows me the desk", UiKit.Btn.NORMAL, 16, Vector2(206, 42)); g.on = _s.first; g.pressed.connect(func() -> void: _s.first = not _s.first; g.on = _s.first); h.add_child(g)
+	var g := UiKit.Btn.new("Grace shows me the desk", UiKit.Btn.NORMAL, 16, Vector2(206, 42)); g.on = _s.first; g.pressed.connect(func() -> void: _s.first = not _s.first; _s.asked = _s.first; g.on = _s.first); h.add_child(g)
 	m._gap(v, 2); m._row_time(v, _s.day_speed, func(x: float) -> void: _s.day_speed = x); m._gap(v, 10)
 	var saved: Dictionary = BossMode.saved(); var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 8); v.add_child(b); var go := UiKit.Btn.new("Sit down at the desk", UiKit.Btn.PRIMARY, 20, Vector2(640, 62)); go.sound = "confirm"
 	if saved.has("day"):
@@ -43,8 +44,16 @@ static func facts() -> Dictionary:
 	var b := BossMode.brain; if b == null: return {}
 	var d: Dictionary = b.day.report(); var worst: Array = b.incidents.done.duplicate(); worst.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x._worst * 100 + int(x.large) * 50 > y._worst * 100 + int(y.large) * 50)
 	var tired: Array = b.staff.p.values().filter(func(x: Dictionary) -> bool: return x.tired > 60.0).map(func(x: Dictionary) -> String: return x.short)
-	return {"mean": b.day.mean(), "now": b.day.figures(), "count": b.after.count.duplicate(), "open": b.incidents.list.size(), "worst": worst.slice(0, 5).map(func(i: Dictionary) -> Array: return [b.clock(i.t0), i.title, i.outcome, i.ending]), "landed": d.landed, "departed": d.departed, "late": d.late, "diverted": d.get("diverted", 0), "money": [b.upkeep.spent, b.upkeep.budget], "tomorrow": d.tomorrow, "tired": tired, "why": b.day.entries.filter(func(e: Dictionary) -> bool: return e.points < -1.0).size(), "trust": b.phones.trust.duplicate(), "best": d.best, "low": d.worst, "after": b.after.list.map(func(a: Dictionary) -> Array: return [a.title, b.clock(a.until)]), "doubts": [b.voice.refused, b.voice.insisted], "minutes": b.time / 60.0}
+	return {"mean": b.day.mean(), "now": b.day.figures(), "count": b.after.count.duplicate(), "open": b.incidents.list.size(), "worst": worst.slice(0, 5).map(func(i: Dictionary) -> Array: return [b.clock(i.t0), i.title, _story(i), i.ending]), "landed": d.landed, "departed": d.departed, "late": d.late, "diverted": d.get("diverted", 0), "money": [b.upkeep.spent, b.upkeep.budget], "tomorrow": d.tomorrow, "tired": tired, "why": b.day.entries.filter(func(e: Dictionary) -> bool: return e.points < -1.0).size(), "trust": b.phones.trust.duplicate(), "best": d.best, "low": d.worst, "after": _once(b), "doubts": [b.voice.refused, b.voice.insisted], "minutes": b.time / 60.0}
 
+## What one incident left behind, in one line: how long, and the mark it made
+static func _story(i: Dictionary) -> String:
+	var m := maxi(1, roundi((i.t1 - i.t0) / 60.0)); var long := "a minute" if m == 1 else "%d minutes" % m; var mark: String = i.get("_mark", "")
+	return "Over after %s. %s." % [long, mark] if mark != "" else "Over after %s. %s" % [long, i.outcome]
+## The same trouble twice is one line, with the later time
+static func _once(b: BossBrain) -> Array:
+	var last := {}; for a: Dictionary in b.after.list: last[a.title] = maxf(last.get(a.title, 0.0), a.until)
+	var o := last.keys(); o.sort_custom(func(x: String, y: String) -> bool: return last[x] > last[y]); return o.map(func(k: String) -> Array: return [k, b.clock(last[k])])
 static func grade(v: float) -> String: return "A very good evening" if v > 86.0 else ("A good evening" if v > 79.0 else ("An evening with scars" if v > 68.0 else ("A hard evening" if v > 52.0 else "It got away from you")))
 
 class Report extends Control:

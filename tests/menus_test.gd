@@ -109,9 +109,6 @@ func pages() -> void:
 	ok(drawn > 100, "no text was looked at"); var once := {}; for h in heard: if not once.has(h): once[h] = true; out.append(h)
 	Game.to_menu(); await frames(2)
 
-## The file keeps fourteen digits of a number.
-static func same(a: Variant, b: Variant) -> bool: return is_equal_approx(a, b) if a is float and b is float else a == b
-
 ## Every button and slider of the settings page changes what it says, at once and in the file.
 func switches() -> void:
 	var file := func() -> Dictionary:
@@ -128,7 +125,12 @@ func switches() -> void:
 		for i in [4, 5]: # one step down, one up, with the wheel
 			var e := InputEventMouseButton.new(); e.button_index = (MOUSE_BUTTON_WHEEL_DOWN if i == 4 else MOUSE_BUTTON_WHEEL_UP); e.pressed = true; s._gui_input(e)
 			for k in Settings.data: if Settings.data[k] != before[k]: touched[k] = true; ok(same(file.call()[k], Settings.data[k]), "%s is not saved" % k)
-	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
+	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
+	# how much happens at once is chosen on the page of boss mode, and it stays chosen
+	menu.show_page("boss"); await frames(2)
+	for k: String in ["hard", "easy", "normal"]:
+		press(BossMode.LEVELS[k][0]); await frames(1); ok(Settings.get_v("boss/level") == k and file.call()["boss/level"] == k, "boss page: the level %s is not kept" % k)
+	menu.show_page("settings"); await frames(2)
 	Settings.set_v("gfx/fov", 90.0); await frames(40); var fov: float = Game.player._fov if "_fov" in Game.player else Game.player.camera.fov; ok(fov > 80.0, "the field of view stays at %.0f" % fov)
 	Settings.set_v("audio/master", 0.0); await frames(2); ok(AudioServer.get_bus_volume_db(0) < -50.0 or AudioServer.is_bus_mute(0), "master at 0 leaves %.0f dB" % AudioServer.get_bus_volume_db(0))
 	for k in Settings.DEFAULTS: if not k in ["game/tutorial_done", "game/best_scores"]: Settings.set_v(k, Settings.DEFAULTS[k])

@@ -73,7 +73,7 @@ func final_spacing() -> float: ## nm between arrivals that we aim for
 	var t: float = (sim.cfg if "cfg" in sim else {}).get("traffic", 0.5)
 	var nm := lerpf(4.9, 4.1, clampf(t, 0.0, 1.0))
 	if sim.wx.rvr_ft < 2600.0: nm += 1.0
-	return nm + Life.room()
+	return nm + Life.room() + Outage.spacing()
 
 func wait_of(ac: Aircraft) -> float:
 	return sim.time - ac.request_time if ac.request != &"" else 0.0
@@ -165,6 +165,7 @@ func _state(ac: Aircraft) -> RefCounted:
 
 # ================================================================== DELIVERY
 func _delivery() -> Dictionary:
+	if Outage.by_hand() > 0.0 and sim.time - float(last.get(&"DEL", {}).get("time", -1e9)) < Outage.by_hand(): return {}
 	var list := []
 	for a in sim.aircraft:
 		if a.controller != &"DEL" or not available(a) or a.phase != P.PARKED or a.is_arrival: continue
@@ -193,7 +194,8 @@ func _outbound() -> int:
 	for a in sim.aircraft: n += int(not a.is_arrival and a.on_ground and a.phase in [P.PUSHBACK, P.TAXI_OUT, P.HOLD_SHORT, P.LINED_UP])
 	return n
 
-func dep_runway(_ac: Aircraft = null) -> String:
+func dep_runway(ac: Aircraft = null) -> String:
+	if ac != null and ac.assigned_runway in sim.rwy_config.dep and not closed.has(Airport.RWY[ac.assigned_runway].pair): return ac.assigned_runway
 	for r in sim.rwy_config.dep:
 		if not closed.has(Airport.RWY[r].pair): return r
 	return ""
@@ -225,6 +227,11 @@ func _ground() -> Dictionary:
 					if not u.is_empty(): list.append(u)
 	return _best(list)
 
+## Without ground radar in the fog the next one waits until nobody else moves; whoever has waited seven minutes may go as the second one.
+func _one_moves(a: Aircraft, field: Array) -> bool:
+	if not Outage.one_at_a_time(): return false
+	return field.filter(func(o): return o != a and (o.phase in [P.TAXI_OUT, P.TAXI_IN, P.VACATING] and (o.gs > 0.5 or not available(o)) or o.phase == P.PUSHBACK and o.request == &"")).size() > (1 if wait_of(a) > 420.0 else 0)
+
 ## Metres of taxi route left.
 func _to_go(a: Aircraft) -> float:
 	var st := _state(a)
@@ -239,12 +246,12 @@ func _remaining(a: Aircraft) -> Array:
 
 ## Pushback: the lane it will use, from the stand to the way out, must not be needed the other way by anybody for a few minutes.
 func _push(a: Aircraft, field: Array) -> Dictionary:
-	if _outbound() >= Life.pushes() or dep_runway() == "": return {}
+	if _outbound() >= Life.pushes() or dep_runway(a) == "" or _one_moves(a, field): return {}
 	var s: Dictionary = Airport.stands[a.stand]
 	var reach: float = a.perf().len + 45.0
 	for o in field:
 		if o != a and o.pos.z > -112.0 and o.pos.z < -20.0 and absf(o.pos.x - s.x) < reach and not (o.gs > 4.0 and (s.x - o.pos.x) * Units.dir(o.heading).x < -20.0): return {}
-	var goal: String = Airport.entries(dep_runway())[0].node
+	var goal: String = Airport.entries(dep_runway(a))[0].node
 	var claims := _claims(a, field)
 	for face in Airport.push_faces(a.stand, goal):
 		var r: Array = Airport.route("K_S" + a.stand, goal, {"heading": 90.0 if face == "E" else 270.0})
@@ -268,10 +275,10 @@ func _push_free(r: Array, claims: Dictionary, a: Aircraft, x: float, way: float)
 
 ## Where a pushed-back aircraft will taxi, before it has a clearance.
 func _expected(o: Aircraft) -> Array:
-	if o.is_arrival or not Airport.stands.has(o.stand) or dep_runway() == "": return []
+	if o.is_arrival or not Airport.stands.has(o.stand) or dep_runway(o) == "": return []
 	var face := o.push_face
 	if face == "": return []
-	return Airport.route("K_S" + o.stand, Airport.entries(dep_runway())[0].node, {"heading": 90.0 if face == "E" else 270.0})
+	return Airport.route("K_S" + o.stand, Airport.entries(dep_runway(o))[0].node, {"heading": 90.0 if face == "E" else 270.0})
 
 ## What the others are going to use: edges "a>b" -> [aircraft, metres until it gets there, seconds it may be late], nodes the same way, nodes somebody blocks by
 ## standing there, and the pushes under way [[x, aircraft]].
@@ -361,7 +368,7 @@ func _pick_entry(a: Aircraft, rwy: String) -> Dictionary:
 
 func _taxi_out(a: Aircraft, field: Array) -> Dictionary:
 	var rwy := dep_runway(a)
-	if rwy == "": return {}
+	if rwy == "" or _one_moves(a, field): return {}
 	var en := _pick_entry(a, rwy); var f := _start(a)
 	var r := _best_route(f.node, en.node, f.heading, a, field, wait_of(a))
 	if r.is_empty(): return {}
@@ -389,7 +396,7 @@ func _taxi_in(a: Aircraft, field: Array) -> Dictionary:
 	var tr = module("traffic")
 	if a.stand == "" or not Airport.stands.has(a.stand) or (stand_occupied(a.stand, a) and wait_of(a) > 20.0):
 		if tr is TrafficManager: tr.reassign_stand(a)
-	if a.stand == "" or stand_occupied(a.stand, a): return {}
+	if a.stand == "" or stand_occupied(a.stand, a) or _one_moves(a, field): return {}
 	var f := _start(a)
 	var r := _best_route(f.node, Airport.stands[a.stand].node, f.heading, a, field, wait_of(a))
 	if r.is_empty(): return {}

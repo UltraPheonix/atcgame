@@ -12,8 +12,8 @@ SOFF = 3.60; IN = 3.02; TOPF = 4.10; SLY = 3.995; RINGR = .92           # felt b
 RAILD, RAILY = 6.46, 3.13
 
 def setup(ns, interior):
-    global I, P, OUT, panel, collide, spot, pic
-    I = interior; P, OUT, panel, collide, spot, pic = ns["props"], ns["OUT"], ns["panel"], ns["collide"], ns["spot"], ns["pic"]
+    global I, P, OUT, panel, collide, spot, pic, PSIZE
+    PSIZE = ns["PSIZE"]; I = interior; P, OUT, panel, collide, spot, pic = ns["props"], ns["OUT"], ns["panel"], ns["collide"], ns["spot"], ns["pic"]
 
 def uv3(n): x, y, w, h = RECT3[n]; return ((x + 1) / A3W, (y + 1) / A3H, (x + w - 1) / A3W, (y + h - 1) / A3H)
 def pic3(sc, n, w, m, curl=0.0, mat="print_cab"): x, y, pw, ph = RECT3[n]; sc.decal(w, w * ph / pw, uv3(n), mat, m, curl)
@@ -97,7 +97,7 @@ def rail(sc):
 
 def hang(sc, h, screens, y=2.80, tilt=16):
     """Screens side by side on one crossbar: two drop tubes with clamps on the rail, plates, housings with vents, plugs and a loom of cables up into the basket."""
-    d = RAILD; lo, hi = RAILY - .10, RAILY + .06; TESS[0] = .3; from_ = lambda i: __import__("make_tower").PSIZE[i]
+    d = RAILD; lo, hi = RAILY - .10, RAILY + .06; TESS[0] = .3; from_ = lambda i: PSIZE[i]
     W = sum(from_(i)[0] for i, _ in screens); t0 = min(t - from_(i)[0] / 2 for i, t in screens); t1 = max(t + from_(i)[0] / 2 for i, t in screens); c = (t0 + t1) / 2; zb = -6.40; yb = y + .03
     with sc.at(face(h)):
         sc.rbox((t1 - t0 - .16, .070, .045), .010, "metal_dark", T(c, yb, zb), .004, tess=.3)
@@ -263,6 +263,14 @@ def fascia(sc, slope, t0, t1, s0, s1):
         for sx in (-1, 1):
             for sy in (-1, 1): sc.cyl(.0050, .0024, "steel", T(sx * (w / 2 - .016), sy * (h / 2 - .016), .0060) @ RX(90), 14, .0008, tess=0)
 
+RADIO = {"GND": (0, -.44, -38), "TWR": (0, 2.36, -40), "DEL": (315, .30, -36)}      # the small radio box beside every curved desk stands on a foot of its own on the oak ring: face, sideways, turn
+def radio_at(pos): h, t, a = RADIO[pos]; return face(h) @ T(t, 1.005, -6.94) @ RY(a) @ RX(-32)      # its front; tools/make_plant.py puts the switches there
+def radio_feet(sc):
+    for k in RADIO:
+        with sc.at(radio_at(k)): sc.rbox((.412, .156, .016), .012, "metal_dark", T(0, 0, -.009), .003, tess=0); sc.box((.10, .07, .012), "metal_dark", T(0, -.005, -.022), .002, tess=0)
+        h, t, a = RADIO[k]
+        with sc.at(face(h) @ T(t, .735, -6.955) @ RY(a)): sc.rbox((.17, .13, .012), .02, "metal_dark", T(0, .006, 0) @ RX(-90), .003, tess=0); sc.rod((0, .01, 0), (0, .262, 0), .014, "steel", 16, tess=0); sc.tube([(.02, .0, -.05), (.03, .06, -.055), (.012, .15, -.03), (.0, .24, -.012)], .0035, "rubber", seg=6, tess=0)
+
 def low_cabinets(sc):
     """The oak ring under the windows: cupboards 46 cm deep behind the curved consoles and between the desks, so that no wall and no cable is seen."""
     H = .735; d0, d1 = 6.74, 7.19
@@ -355,13 +363,19 @@ def wall(sc, z, x0, x1, whole):
     for i in range(n): sc.boxa((W0 + .01 + i * pw + .009, .095, f - .030), (W0 + .01 + (i + 1) * pw - .009, WH - .004, f - .003), "oak", .003, tess=.22)
     for x in (W0 + .06, W1 - .06): pass
     I.strip(sc, (W0 + .06, WH - .006, f - .046), (W1 - .06, WH - .006, f - .046), .010, power=16.0)                                    # light from the cornice down the slats
+    with sc.at(T(0, 0, z - .005)):                              # the back, seen from the stair: petrol felt, the chart of the field with a lamp over it, two posters
+        n = 4; pw = (W1 - W0 - .04) / n
+        for i in range(n): sc.box((pw - .008, WH - .12, .016), "felt_petrol", T(W0 + .02 + (i + .5) * pw, .10 + (WH - .12) / 2, .008), .004, tess=.2)
+        for n_, w, h, x, y, q in (("diagram", 1.29, .86, -.55, 1.50, 0), ("post1", .39, .52, .62, 1.52, 1), ("post2", .39, .52, 1.24, 1.52, 1)):
+            frame(sc, w, h, .024, .024, "walnut", T(x, y, .042), r=.004, lip=.006); (pic3 if q else lambda s_, *a_: pic(*a_))(sc, n_, w, T(x, y, .0405))
+        sc.rod((-.95, 2.10, .16), (-.15, 2.10, .16), .011, "brass", 14, tess=0); [sc.tube([(x, 2.02, .018), (x, 2.12, .05), (x, 2.10, .16)], .005, "brass", seg=8) for x in (-.80, -.30)]; I.strip(sc, (-.94, 2.088, .16), (-.16, 2.088, .16), .010, power=5.0)
     with sc.at(T(0, 0, f - .031) @ RY(180)):                    # the wall face: x runs the other way
-        letters(sc, "HALDEN TOWER", .150, .016, "brass", T(.30, 2.165, .010), gap=1.12); [sc.rod((.30 + q, 2.23, 0), (.30 + q, 2.23, .012), .004, "steel", 8, tess=0) for q in (-.6, 0, .6)]
+        letters(sc, "HALDEN TOWER", .150, .016, "brass", T(.03, 2.165, .010), gap=1.12); [sc.rod((.03 + q, 2.23, 0), (.03 + q, 2.23, .012), .004, "steel", 8, tess=0) for q in (-.6, 0, .6)]
         panel("staffing", T(1.02, 1.52, .024), depth=.03); sc.rbox((.70, .51, .02), .010, "metal_dark", T(1.02, 1.52, .008), .003, tess=.2)
         sc.box((1.36, .81, .012), "alu", T(-.17, 1.48, .004), .004); pic("whiteboard", 1.30, T(-.17, 1.48, .0112), mat="print_gloss"); sc.box((.9, .02, .05), "alu", T(-.17, 1.065, .03), .003)
         for i, c in enumerate(("plastic_black", "marker_blue", "red")): sc.rod((-.45 + i * .16, 1.083, .035), (-.33 + i * .16, 1.083, .035), .008, c, 8)
         sc.rbox((.12, .05, .03), .008, "plastic_grey", T(.12, 1.092, .035), .004)
-        for n_, w, x, y, r in (("roster", .27, 1.18, 1.03, 1), ("doodle", .22, .70, .84, -3), ("freqs", .19, -.62, .84, 1), ("notam", .19, -.36, .84, -1.5)): pic(n_, w, T(x, y, .003) @ RZ(r), .01); P.pin(sc, T(x, y + w * __import__("make_tower").RECT[n_][3] / __import__("make_tower").RECT[n_][2] / 2 - .012, .006))
+        for n_, w, x, y, r in (("roster", .27, 1.18, 1.03, 1), ("doodle", .22, .70, .84, -3), ("freqs", .19, -.62, .84, 1), ("notam", .19, -.36, .84, -1.5)): pic(n_, w, T(x, y, .003) @ RZ(r), .01); P.pin(sc, T(x, y + w * __import__("make_tower_tex").RECT[n_][3] / __import__("make_tower_tex").RECT[n_][2] / 2 - .012, .006))
         pic3(sc, "rota", .30, T(.10, .86, .003) @ RZ(.6), .006); P.pin(sc, T(.10, .955, .006)); pic3(sc, "map", .42, T(1.10, .72, .003), .004)
         for i, k in enumerate(("clock_local", "clock_utc")):    # two round clocks beside the name; the hands are the game's (tower/cab_life.gd)
             with sc.at(T(1.36 - i * .33, 2.21, .006)):
