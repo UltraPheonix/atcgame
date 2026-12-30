@@ -72,7 +72,7 @@ func desks() -> Array:
 func error(d: String) -> float:
 	var who: String = seat.get(d, ""); if who == "boss": return 0.0
 	if who == "": return 0.5
-	var x: Dictionary = p[who]; var e := 0.012 * (1.4 - float(x.skills.get(d, 0.35))) * (1.0 + pow(x.tired / 60.0, 3.0)) * (0.4 + 2.2 * pow(load_of(d), 3.0)) * (6.0 if x.ill else 1.0)
+	var x: Dictionary = p[who]; var e := 0.012 * (1.4 - float(x.skills.get(d, 0.35))) * (1.0 + pow(x.tired / 60.0, 3.0)) * (0.4 + 2.2 * pow(load_of(d), 3.0)) * (6.0 if x.ill else 1.0) / pow(heart(who), 2.0)
 	return e * (0.5 if helper[d] != "" else 1.0) * (1.8 if joined[d] != "" else 1.0)
 func reserves(d: String) -> Array:
 	var o := []
@@ -84,7 +84,9 @@ func reserves(d: String) -> Array:
 	o.sort_custom(func(l, r): return l.fit > r.fit); return o
 func who_can(incident_id: int) -> Array: return b.incidents.who_can(incident_id)
 
-func speed(id: String) -> float: var x: Dictionary = p[id]; return lerpf(0.75, 1.2, x.skill) * (1.0 - 0.35 * clampf(x.tired / 100.0, 0.0, 1.0)) * (0.7 if b.fx_on("slow_tech") and x.role == "technician" else 1.0)
+## How somebody works who is led like this: 1 on an ordinary evening, down to 0.7 for people who are fed up, up to 1.2 for people who are trusted and in good spirits
+func heart(id: String) -> float: var x: Dictionary = p[id]; return lerpf(0.52, 1.30, clampf((x.mood * 0.55 + x.bond * 0.45) / 100.0, 0.0, 1.0))
+func speed(id: String) -> float: var x: Dictionary = p[id]; return heart(id) * lerpf(0.75, 1.2, x.skill) * (1.0 - 0.35 * clampf(x.tired / 100.0, 0.0, 1.0)) * (0.7 if b.fx_on("slow_tech") and x.role == "technician" else 1.0)
 ## s from where he is now to a place
 func eta(id: String, place: String) -> float: return b.w.travel(p[id].place if p[id].state != "way" else p[id].from, place, p[id].role) if p.has(id) else 0.0
 

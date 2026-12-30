@@ -29,6 +29,8 @@ var wrong := {}
 var last := {}
 var book: Array = []
 var of_kind := {}
+var _told := {}                          ## who -> times of the last orders about things that he could decide alone
+var _said := {}
 
 func _init(brain: BossBrain) -> void:
 	b = brain
@@ -57,5 +59,12 @@ func consider(i: Dictionary) -> void:
 	var good: bool = i.large or b.rng.randf() > mistake(who); book.append({"t": b.time, "clock": b.clock(b.time), "who": who, "text": "%s: started without asking" % i.title if good else "%s: took it for something harmless at first" % i.title, "good": good, "incident": i.id}); if book.size() > 60: book.pop_front()
 	if not good: wrong[r] += 1; i._lit += 70.0; i.heat = minf(0.99, i.heat + 0.10); b.incidents._tell(i, who, "I thought it was nothing."); b.day.hit("safety", 0.5, "%s misjudged something: %s" % [x.short, String(i.title).to_lower()], i.id)
 	b.touch("trust")
+## The boss has said himself what is to be done. Three times in twenty minutes, to somebody who knows his job: then it is not help any more. He says so once
+const OFTEN := 3
+func told(i: Dictionary) -> void:
+	var r: String = of_kind.get(i.kind, ""); if r == "" or on[r]: return
+	var who: String = RIGHTS[r][0]; var l: Array = _told.get(who, []).filter(func(t: float) -> bool: return b.time - t < 1200.0); l.append(b.time); _told[who] = l; if l.size() < OFTEN: return
+	var x: Dictionary = b.staff.p[who]; x.mood = maxf(0.0, x.mood - 4.0); x.bond = maxf(0.0, x.bond - 1.5)
+	if not _said.has(who) and not x.state in ["away", "aside"]: _said[who] = true; b.say(who, b.voice.of(who, "let_me", "You can leave these to me, you know. Press Trust, and I just do them."), "radio")
 func mistake(who: String) -> float:
 	var x: Dictionary = b.staff.p[who]; return clampf(0.27 - 0.22 * x.skill + 0.0016 * maxf(0.0, x.tired - 30.0) + 0.05 * maxi(0, count(who) - MANY), 0.03, 0.4)
