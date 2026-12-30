@@ -9,6 +9,7 @@ from make_plant_kit import *
 import make_plant_kit as kit
 import make_plant_room as room, make_plant_gear as gear, make_plant_cab as cabs
 from make_plant_cab import cab, slope, YE, CAB, RAD
+import make_cab
 
 ARGS = sys.argv[1:]; FAST = "--fast" in ARGS; ONLY = ARGS[ARGS.index("--only") + 1].split(",") if "--only" in ARGS else None
 
@@ -57,8 +58,6 @@ class Panel:
 
 # ------------------------------------------------------------------ where every panel stands
 R0 = T(0, RAD, 0); D = room.DIAG / math.sqrt(2)
-def app(t, s):        # sloped front of the right wing of the radar console
-    tl = math.degrees(math.atan2(.23, .80)); return T(.55, 0, -5.30) @ RY(-28) @ T(.62, 0, 5.30) @ T(t, 0, 0) @ T(0, .72 + s * math.cos(math.radians(tl)), -6.02 + .30 - s * math.sin(math.radians(tl))) @ RX(-tl)
 PANELS = {
     # id: (transform, floor, drawing function, baked alone?)
     "room": (R0, RAD, room.shell, False), "door": (R0 @ T(3.986, 0, 2.826), RAD, room.door_leaf, True), "generator": (R0 @ T(-2.95, 0, 5.35) @ RY(90), RAD, room.generator, False),
@@ -69,11 +68,11 @@ PANELS = {
     "room_switch": (R0 @ T(5.10, 1.14, room.ZV + .001), RAD, lambda sc, b: b.ctl("room_light", "rocker", (0, 0, 0), "Lights", {"what": "Equipment room lights", "color": "white", "seed": 91}, "room.state.room_light", 'room.put("room_light", v)', lit='room.state.room_light and live("radar_lights")'), True),
     "fire_equipment": (R0 @ T(5.185, 1.44, room.ZV + .001), RAD, lambda sc, b: cabs.fire_point(sc, b, "fire_equipment", "equipment room"), True),
     "fire_radar": (R0 @ T(3.80, 1.40, 2.839) @ RY(180), RAD, lambda sc, b: cabs.fire_point(sc, b, "fire_radar", "radar room"), True), "fire_cab": (T(-1.51, CAB + 1.38, 2.7605) @ RY(180), CAB, lambda sc, b: cabs.fire_point(sc, b, "fire_cab", "cab"), True),
-    "smoke_radar": (R0 @ T(1.6, 3.10, 1.2) @ RX(90), RAD, lambda sc, b: cabs.smoke(sc, b, "smoke_radar"), True), "smoke_cab": (T(1.7, CAB + 3.72, 1.7) @ RX(90), CAB, lambda sc, b: cabs.smoke(sc, b, "smoke_cab"), True),
-    "lift_plate": (R0 @ T(-4.49, 1.10, 4.05) @ RY(180), RAD, cabs.lift_plate, True), "radio_app": (R0 @ app(-.04, .548), RAD, lambda sc, b: cabs.radio_box(sc, b, "APP", "Approach"), True),
+    "smoke_radar": (R0 @ T(1.6, 3.10, 1.2) @ RX(90), RAD, lambda sc, b: cabs.smoke(sc, b, "smoke_radar"), True), "smoke_cab": (T(1.7, CAB + 3.974, 1.7) @ RX(90), CAB, lambda sc, b: cabs.smoke(sc, b, "smoke_cab"), True),
+    "lift_plate": (R0 @ T(-4.49, 1.10, 4.05) @ RY(180), RAD, cabs.lift_plate, True), "radio_app": (R0 @ T(1.90, 0, -5.25) @ RY(-72) @ T(0, .774, .116) @ RX(-67), RAD, lambda sc, b: cabs.radio_box(sc, b, "APP", "Approach"), True),
     "light_desk": (cab(45, slope(-.12, .335)), CAB, cabs.light_desk, True), "alarm_panel": (cab(45, slope(.52, .31)), CAB, cabs.alarm_panel, True), "power_panel": (cab(45, slope(1.04, .335)), CAB, cabs.power_panel, True),
     "window_panel": (cab(45, slope(1.60, .335)), CAB, cabs.window_panel, True), "climate_panel": (cab(45, slope(2.11, .335)), CAB, cabs.climate_panel, True), "crash_box": (cab(45, T(-1.18, YE, -7.02)), CAB, cabs.crash_box, True),
-    "radio_gnd": (cab(0, slope(-.49, .553)), CAB, lambda sc, b: cabs.radio_box(sc, b, "GND", "Ground"), True), "radio_twr": (cab(0, slope(2.285, .553)), CAB, lambda sc, b: cabs.radio_box(sc, b, "TWR", "Tower"), True), "radio_del": (cab(315, slope(.40, .553)), CAB, lambda sc, b: cabs.radio_box(sc, b, "DEL", "Delivery"), True),
+    "radio_gnd": (T(0, CAB, 0) @ make_cab.radio_at("GND"), CAB, lambda sc, b: cabs.radio_box(sc, b, "GND", "Ground"), True), "radio_twr": (T(0, CAB, 0) @ make_cab.radio_at("TWR"), CAB, lambda sc, b: cabs.radio_box(sc, b, "TWR", "Tower"), True), "radio_del": (T(0, CAB, 0) @ make_cab.radio_at("DEL"), CAB, lambda sc, b: cabs.radio_box(sc, b, "DEL", "Delivery"), True),
     "kettle_pod": (cab(135, T(1.82, .90, -6.86)), CAB, cabs.kettle_pod, True), "tap": (cab(135, T(.775, .90, -7.12)), CAB, cabs.tap, True), "microwave": (cab(135, T(-1.75, .90, -6.94)), CAB, cabs.microwave, True),
     "fridge": (cab(135, T(-1.4719, .10, -6.62)), CAB, lambda sc, b: cabs.fridge(sc, b, .6095), True), "music": (cab(90, T(.70, .735, -6.98)), CAB, cabs.wall_radio, True), "door_release": (T(-.62, CAB + 1.20, 7.18) @ RY(180), CAB, cabs.door_release, True),
 }
