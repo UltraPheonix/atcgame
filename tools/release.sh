@@ -16,7 +16,7 @@ OUT=build/release; ZIP=HaldenTower-$V.zip; mkdir -p "$OUT"
 
 if [ "${1:-}" != publish ]; then
   tools/get_voices.sh check >/dev/null || die "the natural voices are not complete: tools/get_voices.sh --for both, tools/build_voice_host.sh mac"
-  python3 -I tools/arm_template.py || die "the template"
+  python3 -I tools/arm_template.py ${TEMPLATE:+"$TEMPLATE"} || die "the template"      # TEMPLATE=path of macos.zip when it lies somewhere else
   rm -f "$OUT/$ZIP" "$OUT/latest.txt"
   "$GODOT" --headless --path . --export-release macOS "$OUT/$ZIP" 2>&1 | tee build/export.txt | grep -E 'SCRIPT ERROR|ERROR: |Natural voices' || true
   [ -s "$OUT/$ZIP" ] || die "no app came out, see build/export.txt"
