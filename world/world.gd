@@ -37,6 +37,7 @@ var _flashes: Array = []                  ## [delay, strength] pulses still to c
 var _snap := true
 var _last_hour := -1.0
 var _flicker_in := 4.0
+var _rise := 6.8                          ## sunrise of this day, clock hours
 
 func _ready() -> void:
 	process_priority = -50                # globals are fresh before anybody draws
@@ -91,6 +92,7 @@ func _process(delta: float) -> void:
 	var in_shift: bool = Game.state != Game.State.MENU
 	var wx: WeatherState = Sim.wx if in_shift and Sim.wx else _backdrop_wx
 	var speed: float = float(Sim.time_scale) if in_shift and Sim.running else 1.0
+	var dated: bool = in_shift and Sim.cfg.get("endless", false); WorldAtmos.set_day(Sim.now_h() / 24.0 if dated else NAN); _rise = Almanac.sunrise(Sim.day_no) if dated else 6.8
 	if in_shift: hour = Sim.hour
 	else:
 		_backdrop_t += delta; hour = BACKDROP_HOUR + BACKDROP_SPAN * (0.5 - 0.5 * cos(_backdrop_t * TAU / 1500.0))
@@ -107,7 +109,7 @@ func _process(delta: float) -> void:
 	var gust := 1.0 + 0.16 * sin(_gust_t * 0.7) * sin(_gust_t * 0.23 + 1.0) + (0.22 * maxf(0.0, sin(_gust_t * 0.41) * sin(_gust_t * 0.13)) if state.gust > 0.0 else 0.0)
 	RenderingServer.global_shader_parameter_set("g_night", night); RenderingServer.global_shader_parameter_set("g_wetness", state.wetness)
 	RenderingServer.global_shader_parameter_set("g_wind", wv * gust); RenderingServer.global_shader_parameter_set("g_visibility_m", state.vis_m)
-	state.night = night; state.hour = hour
+	state.night = night; state.hour = hour; state.rise = _rise
 	scenery.update(delta * speed, state); fx.update(delta * speed, state)
 
 static func _vis_metres(wx: WeatherState) -> float:
@@ -119,7 +121,7 @@ func _blend_weather(wx: WeatherState, dt: float, snap: bool) -> void:
 	var st := smoothstep(0.60, 0.86, wx.cover); var ceil_m := clampf(wx.ceiling_ft * 0.3048, 70.0, 3600.0); var storm := 1.0 if wx.thunder else clampf((wx.precip_rate - 0.6) * 1.5, 0.0, 0.6)
 	var raining := wx.precip_rate if wx.precip == "rain" else 0.0; var snowing := wx.precip_rate if wx.precip == "snow" else 0.0
 	var tgt := {"cover": wx.cover, "stratus": st, "base": lerpf(1250.0, minf(ceil_m, 2200.0), st), "thick": lerpf(1180.0, lerpf(650.0, 2600.0, storm), st), "vis": 1.0 / _vis_metres(wx), "rain": raining, "snowfall": snowing, "wetness": wx.wetness, "storm": storm,
-		"snow": 1.0 if wx.precip == "snow" or wx.temp_c < -1.0 else 0.0, "wx_x": wx.wind_vec().x, "wx_z": wx.wind_vec().z, "gust": maxf(0.0, wx.gust_kt - wx.wind_kt), "cirrus": lerpf(0.55, 0.2, st) if wx.cover > 0.2 else 0.42, "alto": 0.55 * smoothstep(0.2, 0.35, wx.cover) * (1.0 - st), "fogbank": 1.0 if wx.vis_sm < 1.5 and wx.precip == "none" else 0.0, "ceil": ceil_m if st > 0.5 else 9000.0}
+		"snow": smoothstep(0.3, 8.0, wx.snow_mm) if wx.snow_mm >= 0.0 else (1.0 if wx.precip == "snow" or wx.temp_c < -1.0 else 0.0), "high": wx.high, "damp": 1.0 if wx.snow_mm < 0.0 else smoothstep(3.5, 1.0, wx.temp_c - wx.dew_c), "wx_x": wx.wind_vec().x, "wx_z": wx.wind_vec().z, "gust": maxf(0.0, wx.gust_kt - wx.wind_kt), "cirrus": lerpf(0.55, 0.2, st) if wx.cover > 0.2 else 0.42, "alto": 0.55 * smoothstep(0.2, 0.35, wx.cover) * (1.0 - st), "fogbank": 1.0 if wx.vis_sm < 1.5 and wx.precip == "none" else 0.0, "ceil": ceil_m if st > 0.5 else 9000.0}
 	var fast := {"rain": 5.0, "snowfall": 5.0, "wetness": 3.0, "wx_x": 8.0, "wx_z": 8.0}
 	for k in tgt:
 		if snap or not state.has(k): state[k] = float(tgt[k])
@@ -144,7 +146,7 @@ func _relight() -> void:
 	night = clampf(smoothstep(3.0, -8.0, alt) + 0.18 * s.storm + 0.10 * smoothstep(4000.0, 900.0, s.vis_m), 0.0, 1.0)
 	var g := _adapt(alt)
 	# ---- sun and moon light at the ground
-	var direct := 1.0 - 0.97 * smoothstep(0.58, 0.93, s.cover); direct *= exp(-1.2 * maxf(0.0, 9000.0 / s.vis_m - 0.4))
+	var direct: float = (1.0 - 0.97 * smoothstep(0.58, 0.93, s.cover)) * (1.0 - 0.55 * s.high); direct *= exp(-1.2 * maxf(0.0, 9000.0 / s.vis_m - 0.4))
 	var ts := WorldAtmos.transmittance(60.0, maxf(sun_dir.y, -0.015), turb); var tm := maxf(ts.x, maxf(ts.y, ts.z))
 	var gs := minf(g, 1.7) * smoothstep(-0.9, 0.7, alt)
 	var se := E_SUN * tm * gs; sun.visible = se * direct > 0.002
@@ -182,15 +184,31 @@ func _relight() -> void:
 	m.set_shader_parameter("turbidity", turb); m.set_shader_parameter("cover", s.cover); m.set_shader_parameter("stratus", st); m.set_shader_parameter("cloud_base", s.base); m.set_shader_parameter("cloud_top", s.base + s.thick); m.set_shader_parameter("cloud_density", lerpf(1.7, lerpf(0.9, 1.5, s.storm), st)); m.set_shader_parameter("storm", s.storm)
 	m.set_shader_parameter("cirrus", s.cirrus); m.set_shader_parameter("alto", s.alto); m.set_shader_parameter("fog_beta", 3.0 / s.vis_m); m.set_shader_parameter("fog_top", state.fog_top); m.set_shader_parameter("cloud_offset", _cloud_off); m.set_shader_parameter("cirrus_offset", _cirrus_off); m.set_shader_parameter("cloud_time", _cloud_t)
 	m.set_shader_parameter("star_vis", smoothstep(-6.0, -13.0, alt) * smoothstep(3000.0, 20000.0, s.vis_m)); m.set_shader_parameter("celestial", WorldAtmos.celestial(hour)); m.set_shader_parameter("flash", Vector4(_flash_dir.x, _flash_dir.y, _flash_dir.z, fl))
+	_signs(m, direct, ts)
 	# ---- engine fog matches the sky's haze layer
 	env.fog_density = 3.0 / s.vis_m; env.fog_light_color = _c(_srgb(hz)); env.fog_light_energy = 1.0 + fl * 0.5; env.fog_aerial_perspective = lerpf(0.55, 0.0, clampf(st * 1.3 + smoothstep(20000.0, 6000.0, s.vis_m), 0.0, 1.0)); env.fog_sun_scatter = 0.10 * direct
 	env.ambient_light_energy = lerpf(1.0, 2.3, dark)      # eyes that have got used to the dark still make out the field
 	# a drop-shadow map of the cloud field for everything on the ground
 	var cy := maxf(cdir.y, 0.10); var slant: Vector2 = Vector2(cdir.x, cdir.z) / cy * (s.base + 150.0); var k := 0.80 * (1.0 - smoothstep(0.55, 0.85, s.cover)) * smoothstep(0.04, 0.10, s.cover) * smoothstep(0.02, 0.12, cdir.y)
-	var sh: Vector2 = _cloud_off + slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0)) if hour > 12.0 or hour < 4.8 else 0.55
+	var sh: Vector2 = _cloud_off + slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0)), 0.55, smoothstep(4.7, 6.2, hour) * (1.0 - smoothstep(11.0, 12.0, hour)))
 	state.deck = deck; state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h; state.fill = bounce * 1.6 + sky_h * 0.16 * (1.0 - night)
 	_place_decals()
 	relit.emit()
+
+## Showers and the line of a cold front that are still miles away: a dark wall over the horizon, nearest first. And the bow when the sun shines into one.
+func _signs(m: ShaderMaterial, direct: float, ts: Vector3) -> void:
+	var w := PackedVector4Array(); var more := PackedVector4Array(); var bow := 0.0
+	if Game.state != Game.State.MENU and Sim.weather != null and Sim.weather.has_method("cells"):
+		var l: Array = Sim.weather.cells().filter(func(c): return c.kind != "wide" and c.strength > 0.15); l.sort_custom(func(a, b): return a.pos.length_squared() < b.pos.length_squared())
+		var anti := Vector2(-sun_dir.x, -sun_dir.z).normalized(); var low := smoothstep(0.66, 0.50, sun_dir.y) * smoothstep(0.02, 0.07, sun_dir.y) * _lum(ts)
+		for c in l:
+			var p := Vector2(c.pos.x, c.pos.z); var d := p.length(); var r: float = c.radius_nm * Units.M_PER_NM; var dir := p / maxf(d, 1.0)
+			bow = maxf(bow, low * direct * c.strength * smoothstep(0.75, 0.96, dir.dot(anti)) * smoothstep(r * 3.2, r * 1.6, d))
+			if w.size() >= 5: continue
+			var seen: float = c.strength * smoothstep(r * 0.75, r * 1.5, d) * exp(-1.1 * maxf(d - r, 0.0) / state.vis_m) * smoothstep(85000.0, 45000.0, d); var base: float = minf(state.base, 1500.0)
+			w.append(Vector4(dir.x, dir.y, clampf(atan(r / maxf(d, r)), 0.03, 0.8), clampf(seen, 0.0, 1.0))); more.append(Vector4(base / maxf(d - r * 0.6, 2500.0), (base + (3200.0 if c.thunder else 1500.0)) / maxf(d - r * 0.6, 2500.0), fposmod(_cloud_t * 0.0006, 1.0), 1.0 if state.snowfall > 0.05 or Sim.wx.temp_c < 0.0 else 0.0))
+	while w.size() < 5: w.append(Vector4.ZERO); more.append(Vector4(0.1, 0.2, 0, 0))
+	m.set_shader_parameter("walls", w); m.set_shader_parameter("wall_more", more); m.set_shader_parameter("veil", state.high); m.set_shader_parameter("bow", bow); state.bow = bow
 
 static func _srgb(v: Vector3) -> Vector3: # Environment colours are given in sRGB
 	var c := Color(v.x, v.y, v.z).linear_to_srgb(); return Vector3(c.r, c.g, c.b)

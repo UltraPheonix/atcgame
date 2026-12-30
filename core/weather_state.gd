@@ -16,6 +16,8 @@ var dew_c := 9.0
 var altimeter := 29.92
 var rvr_ft := 6000.0        ## 6000 = more than 6000
 var wetness := 0.0          ## 0..1 how wet the pavement is
+var high := 0.0             ## 0..1 thin high cloud: a veil with a halo, the first sign of a warm front
+var snow_mm := -1.0         ## snow lying on the grass, mm. -1 = nobody keeps account of it (ordinary shifts)
 var preset := "fair"
 
 const PRESETS := {

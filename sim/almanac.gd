@@ -33,9 +33,10 @@ static func of_year(day: int) -> int:
 static func season(day: int) -> String:
 	return ["winter", "spring", "summer", "autumn"][(int(date(day).month) % 12) / 3]
 
-## The first day for a season's name, "" or a number from a saved game.
+## The day for {year, month, day}, for a season's name, for "" or for a number from a saved game.
 static func start_day(what: Variant) -> int:
 	if what is int or what is float: return int(what)
+	if what is Dictionary: return day_number(int(what.get("year", 2026)), int(what.get("month", 10)), int(what.get("day", 2)))
 	if SEASON_START.has(str(what)): return day_number(2027 if str(what) != "autumn" else 2026, SEASON_START[str(what)][0], SEASON_START[str(what)][1])
 	return FIRST_DAY
 

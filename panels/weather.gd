@@ -65,7 +65,9 @@ static func metar(m: Dictionary) -> String:
 	var wx := Sim.wx; var z := int(fposmod(Sim.hour + _utc(), 24.0) * 60.0)
 	var mm := 53 if z % 60 >= 53 else 53 - 60 # routine reports go out at 53 past
 	var rz := posmod(z - (z % 60) + mm, 1440); var hhmm := "%02d%02d" % [rz / 60, rz % 60]
-	var s := "KHDB 15%sZ " % hhmm
+	var day := 15      # in endless play the date is real: the day in UTC at which this report went out
+	if Sim.cfg.get("endless", false): day = Almanac.date(floori((Sim.now_h() + _utc() - fposmod(z - rz, 1440.0) / 60.0) / 24.0)).day
+	var s := "KHDB %02d%sZ " % [day, hhmm]
 	s += "00000KT" if m.kt < 2.5 else "%s%02d%sKT" % [Units.hdg3(snappedf(m.dir, 10.0)), roundi(m.kt), "G%02d" % roundi(m.gust) if m.gust > 0.0 else ""]
 	s += " %sSM" % vis_text().replace(" ", " ")
 	if wx.rvr_ft < 6000.0: s += " R%s/%04dFT" % [Sim.rwy_config.arr[0], int(snappedf(wx.rvr_ft, 100.0))]
@@ -111,7 +113,8 @@ func _draw() -> void:
 	var w := 178.0; var y := 320.0; var x := 444.0
 	var over := wx.cover >= 0.55 and wx.ceiling_ft < 30000.0      # a few or scattered clouds are no ceiling: the same rule as the ATIS
 	var low := over and wx.ceiling_ft < 1000.0; var ceil_txt := "None" if not over else UiKitNum(snappedf(wx.ceiling_ft, 100.0))
-	_tile(Rect2(x, y, w, 90), "Altimeter", "%.2f" % wx.altimeter, "in", UiKit.TEXT)
+	var tend: String = Sim.weather.tendency()[1] if Sim.get("weather") != null and Sim.weather.has_method("tendency") else "steady"
+	_tile(Rect2(x, y, w, 90), "Altim." if tend != "steady" else "Altimeter", "%.2f" % wx.altimeter, "in", UiKit.TEXT, tend.replace("falling fast", "falls fast").replace("rising fast", "rises fast") if tend != "steady" else "")
 	_tile(Rect2(x + 192, y, w, 90), "Visibility", vis_text() + ("+" if wx.vis_sm >= 9.5 else ""), "mi", UiKit.WARN if wx.vis_sm < 3.0 else UiKit.TEXT)
 	_tile(Rect2(x + 384, y, w, 90), "Ceiling", ceil_txt, "ft" if ceil_txt != "None" else "", UiKit.WARN if low else UiKit.TEXT)
 	_tile(Rect2(x, y + 102, w, 90), "Runway range", "6,000+" if wx.rvr_ft >= 6000.0 else UiKitNum(snappedf(wx.rvr_ft, 100.0)), "ft", UiKit.WARN if wx.rvr_ft < 6000.0 else UiKit.TEXT)
@@ -121,7 +124,9 @@ func _draw() -> void:
 	var cap := "Runways"; var fc := UiKit.WARN if fr == "Poor" else UiKit.TEXT
 	if Game.field != null and AirportField.SIDE.has(Sim.rwy_config.arr[0]): var cc := Game.field.told_codes(Sim.rwy_config.arr[0]); cap = "Grip on %s" % Sim.rwy_config.arr[0]; fr = AirportCommon.code_text(cc); fc = AirportCommon.CODE_COL[cc.min()] if cc.min() < 5 else UiKit.TEXT
 	_tile(Rect2(x + 384, y + 102, w, 90), cap, fr, "", fc)
-	_trend(Rect2(20, 582, size.x - 40, 102) if _strip.visible else Rect2(20, 530, size.x - 40, 150))
+	var low_part := Rect2(20, 582, size.x - 40, 102) if _strip.visible else Rect2(20, 530, size.x - 40, 150); var coming := AirportCommon.forecast() if Sim.cfg.get("endless", false) else []
+	if not coming.is_empty(): var fw := low_part.size.x * 0.53; _coming(Rect2(low_part.end.x - fw, low_part.position.y, fw, low_part.size.y), coming); low_part.size.x -= fw + 12.0
+	_trend(low_part)
 	# report line
 	var rl := Rect2(20, 694, size.x - 40, 56); UiKit.box(self, rl, Color("0b161f"), 5, UiKit.LINE, 1); UiKit.label(self, rl.grow_individual(-14, 0, -14, 0), metar(m), 23, Color("bfe3c8"), UiKit.LEFT, false, true)
 
@@ -172,8 +177,15 @@ func _components(r: Rect2) -> void:
 		UiKit.label(self, Rect2(r.position.x + 416, y, 140, 44), "%d kt %s" % [absi(roundi(c.y)), "" if absf(c.y) < 0.5 else ("right" if c.y > 0.0 else "left")], 22, cc, UiKit.LEFT, use)
 		y += 47.0
 
+## Endless play: the next two or three changes the weather office expects, with their clock time.
+func _coming(r: Rect2, l: Array) -> void:
+	UiKit.box(self, r, UiKit.RAISED, 6, UiKit.LINE, 1); UiKit.text(self, r.position + Vector2(14, 28), "Expected", 20, UiKit.DIM)
+	for i in mini(l.size(), 2 if r.size.y < 130.0 else 3):
+		var y := r.position.y + 36.0 + i * 31.0; var w: String = l[i].words; var bad: bool = l[i].kind in ["fog", "thunder", "front", "snow", "heavy"]
+		UiKit.label(self, Rect2(r.position.x + 14, y, 80, 30), UiKit.clock(floorf(l[i].clock * 6.0) / 6.0), 22, UiKit.WARN if bad else UiKit.TEXT, UiKit.LEFT, true); UiKit.label(self, Rect2(r.position.x + 92, y, r.size.x - 104, 30), w.left(1).to_upper() + w.substr(1), 20, UiKit.WARN if bad else UiKit.TEXT)
+
 func _trend(r: Rect2) -> void:
-	UiKit.box(self, r, UiKit.RAISED, 6, UiKit.LINE, 1); UiKit.text(self, r.position + Vector2(14, 28), "Wind speed, last 20 minutes", 20, UiKit.DIM)
+	UiKit.box(self, r, UiKit.RAISED, 6, UiKit.LINE, 1); UiKit.text(self, r.position + Vector2(14, 28), "Wind speed, last 20 minutes" if r.size.x > 600.0 else "Wind, last 20 min", 20, UiKit.DIM)
 	var g := Rect2(r.position + Vector2(56, 50), r.size - Vector2(150, 64)); var top := 20.0
 	for h in hist: top = maxf(top, h[1])
 	top = ceilf(top / 10.0) * 10.0

@@ -112,6 +112,7 @@ var alarms := {}                      ## id -> {text, level, t, ack}
 var outside_temp := 12.0
 var damp := 0.4
 var hour := 12.0                      ## set by systems.gd: time of day, cloud 0..1. They decide what the solar roof gives
+var sunrise := 6.0; var sunset := 18.0; var sun_high := 1.0      ## in endless play they follow the date: long summer days, a low winter sun
 var cover := 0.4
 var wet := 0.0                        ## 0..1: water on the panels takes a little more
 # ---- the computers in more detail (systems/console.gd shows it)
@@ -207,7 +208,7 @@ func ups_share() -> float: return ups_kwh / UPS_KWH
 
 ## What the roof could give now: height of the sun, cloud, rain on the glass.
 func sun_kw() -> float:
-	var sun := maxf(0.0, sin((hour - 6.0) / 12.0 * PI)) if hour > 6.0 and hour < 18.0 else 0.0
+	var sun := maxf(0.0, sin((hour - sunrise) / (sunset - sunrise) * PI)) * sun_high if hour > sunrise and hour < sunset else 0.0
 	return SOLAR_KW * pow(sun, 1.15) * (1.0 - 0.78 * clampf(cover, 0.0, 1.0)) * (1.0 - 0.15 * clampf(wet, 0.0, 1.0))
 func solar_to_battery() -> float: return minf(solar_kw, SOLAR_TO_BATTERY)
 

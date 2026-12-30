@@ -147,6 +147,7 @@ func _weather() -> void:
 	var wx: WeatherState = Sim.wx
 	if wx == null: return
 	b.outside_temp = wx.temp_c; b.hour = Sim.hour; b.cover = wx.cover; b.wet = wx.wetness
+	if Sim.cfg.get("endless", false): b.sunrise = Almanac.sunrise(Sim.day_no); b.sunset = Almanac.sunset(Sim.day_no); b.sun_high = clampf(sin(deg_to_rad(Almanac.sun_alt(Sim.day_no, Almanac.SOLAR_NOON))) / 0.62, 0.4, 1.4)
 	b.damp = clampf(exp(17.27 * wx.dew_c / (237.7 + wx.dew_c) - 17.27 * wx.temp_c / (237.7 + wx.temp_c)), 0.0, 1.0)
 
 # ------------------------------------------------------------------ time

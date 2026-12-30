@@ -48,15 +48,14 @@ func setup(h, s, finding: Dictionary) -> void:
 	resized.connect(_layout); _layout(); stage.pause()
 
 func _hour() -> float:
-	var w: Dictionary = f.record.weather_at(f.t)
-	return w.hour + (f.t - w.t) / 3600.0 if not w.is_empty() else Sim.hour
+	return f.record.clock_at(f.t, Sim.hour)
 
 func _exit_tree() -> void:
 	if stage != null and stage.moved.is_connected(_on_moved): stage.moved.disconnect(_on_moved); stage.ended.disconnect(_on_end)
 	_hush()
 
 func clock(t: float) -> String:
-	var s := int(round(fposmod(_hour() + (t - float(f.t)) / 3600.0, 24.0) * 3600.0)) % 86400
+	var s := int(round(f.record.clock_at(t, _hour()) * 3600.0)) % 86400
 	return "%02d:%02d:%02d" % [s / 3600, (s / 60) % 60, s % 60]
 
 # ------------------------------------------------------------------ building

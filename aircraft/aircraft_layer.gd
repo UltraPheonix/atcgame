@@ -167,7 +167,7 @@ func _process(delta: float) -> void:
 func _night() -> float:
 	var w = Game.world
 	if w and "night" in w: return clampf(float(w.night), 0.0, 1.0)
-	var h: float = Sim.hour; return 1.0 - clampf(minf((h - 6.0) / 1.3, (19.7 - h) / 1.3), 0.0, 1.0)
+	return Almanac.dark(Sim.day_no, Sim.hour)
 
 func _n1_target(ac: Aircraft) -> float:
 	if not ac.engines_on: return clampf(Sim.wx.wind_kt * 0.0011, 0.0, 0.05) if ac.phase != Aircraft.Phase.CRASHED else 0.0 # windmilling

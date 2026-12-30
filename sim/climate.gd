@@ -34,7 +34,7 @@ func start(new_seed: int, now: float, begin := "") -> void:
 		"fair": kind = "high"; into = rng.randf_range(3.0, 8.0); force = {"cu": 0.5, "dry": true}
 		"overcast": kind = "grey"; into = rng.randf_range(2.0, 6.0)
 		"rain": kind = "warm_rain"; into = 2.6
-		"storm": kind = "cold_front"; into = 1.15
+		"storm": kind = "cold_front"; into = 1.15; force = {"thunder": true}
 		"snow": kind = "coastal"; into = 6.8; force = {"cold": true}
 		"fog":
 			if hour > rise - 6.0 and hour < rise + 1.5: kind = "high"; into = hour - rise + 16.0; force = {"dawn_fog": true}
@@ -61,6 +61,15 @@ func plan_to(h: float) -> void:
 func save() -> Dictionary:
 	var s: Dictionary = systems[0] if systems[0].i >= 0 else systems[1]
 	return {"v": 1, "seed": seed_, "mark": s.mark.duplicate(true)}
+
+## Is this a plan that can go on at `now`? Files can be damaged or come from somebody else.
+static func sound(d: Dictionary, now: float) -> bool:
+	if not (d.get("mark") is Dictionary and (d.get("seed") is float or d.get("seed") is int)): return false
+	var m: Dictionary = d.mark; var ok: bool = NAMES.has(str(m.get("kind"))) and m.get("key") is Dictionary and m.get("hold") is Array and m.hold.size() in [0, 3] and str(m.get("flow")) in ["", "EAST", "WEST"]
+	for k in ["i", "h", "flip", "snow"]: ok = ok and (m.get(k) is float or m.get(k) is int) and is_finite(m[k])
+	if ok: for k in FIELDS: ok = ok and (m.key.get(k) is float or m.key.get(k) is int) and is_finite(m.key[k])
+	if ok and m.hold.size() == 3: ok = (m.hold[0] is float or m.hold[0] is int) and (m.hold[1] is float or m.hold[1] is int)
+	return ok and m.h <= now and m.h > now - 24.0 * 40.0
 
 func restore(d: Dictionary, now: float) -> void:
 	seed_ = int(d.seed); systems = []; _days = {}; _mark = d.mark.duplicate(true); _mark.i = int(_mark.i)
@@ -151,7 +160,7 @@ func _next() -> void:
 			add.call(long * 0.35, {"low": open, "base": rr.call(1300.0, 2200.0), "r": rr.call(0.0, 0.10), "cu": 0.2})
 			add.call(maxf(1.0, h0 + long - keys[-1].h), {"p": p - 0.09, "dir": ang.call(d - 4.0), "kt": rr.call(12.0, 16.0), "g": 0.35, "low": 0.95, "base": 2400.0, "r": 0.0, "cu": 0.25})
 		"cold_front":
-			var pass_: float = h0 + rr.call(1.3, 1.7); var p: float = keys[-1].p; var t: float = keys[-1].t; var kt: float = rr.call(16.0, 22.0); var thunder: bool = rng.randf() < lerpf(0.12, 0.92, w); var d: float = rr.call(298.0, 322.0); var hot: bool = m.kind == "heat"
+			var pass_: float = h0 + rr.call(1.3, 1.7); var p: float = keys[-1].p; var t: float = keys[-1].t; var kt: float = rr.call(16.0, 22.0); var thunder: bool = rng.randf() < lerpf(0.12, 0.92, w) or force.has("thunder"); var d: float = rr.call(298.0, 322.0); var hot: bool = m.kind == "heat"
 			add.call(pass_ - 0.55 - h0, {"p": p - 0.05, "kt": kt * 0.72, "g": 0.4, "low": 1.0, "base": 2600.0, "dd": 1.8 if not hot else 5.0, "r": 0.0, "cu": 0.0, "haze": 0.1, "hi": 0.5, "dir": ang.call(222.0)})
 			add.call(0.55, {"p": p - 0.05, "kt": kt, "g": 0.85, "base": 1700.0, "dir": ang.call(238.0, 1.0)})
 			add.call(0.45, {"p": p + 0.05, "dir": ang.call(d, 1.0), "g": 0.8, "t": lerpf(t, -2.0, 0.6), "dd": 2.2 if not hot else 5.0, "base": 2000.0})

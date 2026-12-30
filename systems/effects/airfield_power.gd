@@ -29,7 +29,7 @@ func _init(s: TowerSystems) -> void:
 
 static func night() -> float:
 	if Game.world != null and Game.world.get("night") != null: return Game.world.night
-	return clampf((absf(Sim.hour - 13.0) - 6.0) / 1.0, 0.0, 1.0)
+	return Almanac.dark(Sim.day_no, Sim.hour)
 
 func _field() -> Node:
 	var m: Variant = Game.main.get("mods") if Game.main != null else null

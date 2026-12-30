@@ -121,7 +121,7 @@ func _event(kind: String, ids: Array, d := {}) -> Dictionary:
 func _slow(now: float) -> void:
 	if now - _t_wx >= 10.0:
 		_t_wx = now; var w = Sim.wx
-		rec.weather.append({"t": now, "vis": w.vis_sm, "ceiling": w.ceiling_ft, "rvr": w.rvr_ft, "wind_dir": w.wind_dir, "wind_kt": w.wind_kt, "gust": w.gust_kt, "cover": w.cover, "precip": w.precip, "wet": w.wetness, "hour": Sim.hour, "vmc": w.is_vmc()})
+		rec.weather.append({"t": now, "vis": w.vis_sm, "ceiling": w.ceiling_ft, "rvr": w.rvr_ft, "wind_dir": w.wind_dir, "wind_kt": w.wind_kt, "gust": w.gust_kt, "cover": w.cover, "precip": w.precip, "wet": w.wetness, "hour": Sim.hour, "speed": Sim.day_speed, "vmc": w.is_vmc()})
 	best_streak = maxi(best_streak, int(Sim.score.get("streak", 0)))
 	_equipment()
 	_closest_on_final()

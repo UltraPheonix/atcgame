@@ -72,10 +72,11 @@ func _difference() -> String:
 	if (n.gust > 0.0) != (o.gust > 0.0): return "Gusts have started or stopped"
 	if _vis_cat(n.vis) != _vis_cat(o.vis) and maxf(n.vis, o.vis) / minf(n.vis, o.vis) > 1.25: return "The visibility has changed"
 	if _ceil_cat(n.ceil) != _ceil_cat(o.ceil) and absf(n.ceil - o.ceil) > 150.0: return "The ceiling has changed"
-	if n.precip != o.precip: return "Rain has started or stopped"
+	if n.precip != o.precip: return "%s has started or stopped" % ("Snow" if "snow" in [n.precip, o.precip] else "Rain")
 	if n.thunder != o.thunder: return "Thunderstorm activity has changed"
-	if absf(n.alt - o.alt) >= 0.03: return "The altimeter setting has changed"
-	if n.time - o.time > 3600.0: return "The hourly observation is due"
+	var endless: bool = "climate" in sim.get("weather") and sim.weather.climate != null if sim.get("weather") != null else false      # there the clock runs fast, and the crews still need their time
+	if absf(n.alt - o.alt) >= (0.06 if endless else 0.03): return "The altimeter setting has changed"
+	if n.time - o.time > (1500.0 if endless else 3600.0): return "The hourly observation is due"
 	return ""
 
 func _vis_cat(v: float) -> int:
@@ -184,7 +185,8 @@ func _all_notices() -> Array:
 	var out := []
 	for n in notices: out.append([n.text, n.spoken])
 	if sim.wx.thunder: out.append(["Thunderstorms in the vicinity. Low level wind shear advisories in effect", "Thunderstorms in the vicinity. Low level wind shear advisories are in effect"])
-	if sim.wx.wetness > 0.6: out.append(["Runways wet. Braking action advisories in effect", "Runways are wet. Braking action advisories are in effect"])
+	if sim.wx.precip == "snow" or sim.wx.temp_c < 0.5 and sim.wx.wetness > 0.6: out.append(["Snow and ice on runways and taxiways. Braking action advisories in effect", "Snow and ice on runways and taxiways. Braking action advisories are in effect"])
+	elif sim.wx.wetness > 0.6: out.append(["Runways wet. Braking action advisories in effect", "Runways are wet. Braking action advisories are in effect"])
 	if sim.wx.rvr_ft < 2600.0: out.append(["Low visibility procedures in effect. Expect progressive taxi", "Low visibility procedures are in effect"])
 	out.append(["Read back all runway hold short instructions", "Read back all runway hold short instructions"])
 	return out

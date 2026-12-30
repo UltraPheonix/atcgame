@@ -99,7 +99,7 @@ static func state(id: String, a := on_stand(id), c := coming(id)) -> Array:
 		if i.begins_with("De-icing"): return ["De-icing", UiKit.ACCENT, i]
 		if a.phase == PH.ARRIVED or a.is_arrival: return ["Just arrived", UiKit.ARR, "Next flight is being planned"]
 		if a.request == &"PUSH": return ["Ready", UiKit.GOOD, "Asked Ground for pushback %s ago" % UiKit.mmss(waited(a))]
-		var due := a.sched_time - Sim.time; return ["Occupied", UiKit.DEP, "Pushback planned %s%s" % [clock_at(a.sched_time), ", in %d min" % ceili(due / 60.0) if due > 0.0 else ""]]
+		var due := a.sched_time - Sim.time; return ["Occupied", UiKit.DEP, "Pushback planned %s%s" % [clock_at(a.sched_time), ", in %d min" % ceili(due / 60.0) if due > 0.0 and Sim.day_speed == 1.0 else ""]]
 	if closed(id) != "": return ["Closed", UiKit.ALERT, closed(id).capitalize() if closed(id) != CLOSED_BY_US else "Closed from this desk"]
 	if bridge_stuck(id): return ["Bridge stuck", UiKit.WARN, "Out of use until it is repaired"]
 	var l := leaving(id); if l != null: return ["Leaving", UiKit.DEP, "%s is being pushed back" % l.callsign]

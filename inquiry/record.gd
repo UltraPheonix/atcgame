@@ -132,6 +132,10 @@ func of(kind: String) -> Array:
 func about(ids: Array, kind := "") -> Array:
 	return events.filter(func(e): return (kind == "" or e.kind == kind) and e.ids.any(func(i): return ids.has(i)))
 
+## Clock time 0..24 at a moment of the record; in endless play the clock runs faster than the aircraft.
+func clock_at(t: float, else_hour := 12.0) -> float:
+	var w := weather_at(t); return fposmod(w.hour + (t - w.t) * w.get("speed", 1.0) / 3600.0, 24.0) if not w.is_empty() else else_hour
+
 func weather_at(t: float) -> Dictionary:
 	var w := {}
 	for x in weather:

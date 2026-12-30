@@ -180,7 +180,7 @@ static func full_freqs(s: String) -> String:
 
 ## Clock time (hh:mm) at a moment of the shift.
 static func clock_at(t: float) -> String:
-	return UiKit.clock(Sim.hour + (t - Sim.time + 0.05) / 3600.0)
+	return UiKit.clock(Sim.clock_at(t + 0.05))
 
 static func waited(ac: Aircraft) -> float:
 	return maxf(0.0, Sim.time - ac.request_time) if ac.request != &"" else 0.0
@@ -219,7 +219,7 @@ static func is_urgent(al: Dictionary) -> bool:
 
 static func night() -> float:
 	if is_instance_valid(Game.world) and "night" in Game.world: return Game.world.night
-	return clampf((absf(Sim.hour - 13.0) - 6.0) / 1.0, 0.0, 1.0)
+	return Almanac.dark(Sim.day_no, Sim.hour)
 
 static func city(icao: String, fallback := "") -> String:
 	if ResourceLoader.exists("res://sim/flight_plans.gd"):

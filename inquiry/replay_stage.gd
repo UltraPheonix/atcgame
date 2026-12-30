@@ -133,7 +133,7 @@ func _process(delta: float) -> void:
 		var from := t; step = d * pace(); t = minf(t + step, stop_at); moved.emit(from, t)
 		if t >= stop_at: playing = false; ended.emit()
 	var c0 := Time.get_ticks_usec()
-	Sim.hour = fposmod(_hour + ((t - moment) if moment < INF else 0.0) / 3600.0, 24.0)
+	Sim.hour = fposmod(_hour + ((t - moment) if moment < INF else 0.0) * float(rec.weather_at(t).get("speed", 1.0)) / 3600.0, 24.0)
 	_slow_t -= d; _pose(_slow_t <= 0.0)
 	if _slow_t <= 0.0: _slow_t = 0.25
 	_dress(step)

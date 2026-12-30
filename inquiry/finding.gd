@@ -58,7 +58,7 @@ func _make(record: Record, event: Dictionary) -> Dictionary:
 
 # ================================================================== words
 func hour_at(x: float) -> float:
-	return fposmod(_hour + (x - _hour_t) / 3600.0, 24.0)
+	return r.clock_at(x, fposmod(_hour + (x - _hour_t) / 3600.0, 24.0))
 
 func clock(x: float, sec := true) -> String:
 	var s := int(round(hour_at(x) * 3600.0)) % 86400

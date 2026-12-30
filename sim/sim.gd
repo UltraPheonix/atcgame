@@ -16,7 +16,10 @@ const MODULES := [["weather", "weather"], ["atis_mod", "atis"], ["traffic", "tra
 var running := false
 var time := 0.0
 var time_scale := 1.0
-var hour := 9.0
+var hour := 9.0                  ## clock of the world, 0..24. Runs day_speed times as fast as `time`
+var day_speed := 1.0              ## 1, or in endless play 4 (a day in six hours) or 8
+var day_no := Almanac.FIRST_DAY   ## days since 1970 (sim/almanac.gd)
+var date := {}                    ## the same as {year, month, day, weekday}
 var aircraft: Array[Aircraft] = []
 var wx := WeatherState.new()
 var atis := {"letter": "A", "text": "", "spoken": "", "stale": false}
@@ -58,6 +61,8 @@ var _crash_time := -1.0
 var _ended := false
 var _seen_wx: Dictionary = {}
 var _radio_steps := false
+var _turns: Array = []            ## where the clock changed its speed or was set: [[time, abs hour until then, speed until then]]
+var _clock := 0.0                 ## the abs hour this clock expects: somebody else may set `hour`
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -76,12 +81,14 @@ func reset(config: Dictionary) -> void:
 	for m in modules.values():
 		if m != null and m.has_method("detach"): m.detach()
 	cfg = Game.DEFAULT_CONFIG.duplicate(true); cfg.merge(config, true)
-	time = 0.0; time_scale = 1.0; hour = float(cfg.hour); _acc = 0.0; _turn = 0; _next_id = 1; _crash_time = -1.0; _ended = false; crashed = false
+	time = 0.0; time_scale = 1.0; _set_clock(cfg); _acc = 0.0; _turn = 0; _next_id = 1; _crash_time = -1.0; _ended = false; crashed = false
 	aircraft.clear(); _states.clear(); _ids.clear(); vehicles.clear(); alerts.clear(); _alert_ttl.clear(); closed_runways.clear()
 	departed = 0; landed = 0; go_arounds = 0; score.clear(); score.points = 0
 	atis = {"letter": "A", "text": "", "spoken": "", "stale": false}
 	wx = WeatherState.from_preset(str(cfg.weather))
-	for k in ["wind_dir", "wind_kt", "gust_kt", "vis_sm", "ceiling_ft"]:
+	var day: Dictionary = cfg.get("wx", {})      # the career sends the temperature and the snow of the day
+	for k in day: if k in wx: wx.set(k, day[k])
+	for k in ["wind_dir", "wind_kt", "gust_kt", "vis_sm", "ceiling_ft", "temp_c", "dew_c"]:
 		if cfg.has(k): wx.set(k, float(cfg[k]))
 	var flow := str(cfg.flow)
 	if flow == "EAST" and not cfg.has("wind_dir"): wx.wind_dir = 90.0
@@ -112,6 +119,35 @@ static func _config_for(flow: String) -> Dictionary:
 func module(file: String) -> RefCounted:
 	return modules.get(file)
 
+# ================================================================== the clock
+## time counts real seconds of play: aircraft, radio, crews and waiting live by it. hour, date and everything that is planned (sun, weather, schedule of the day)
+## live by the clock of the world. clock_at() is the only way from one to the other.
+func _set_clock(c: Dictionary) -> void:
+	hour = fposmod(float(c.hour), 24.0); day_speed = maxf(float(c.get("day_speed", 4.0 if c.get("endless", false) else 1.0)), 0.1) if c.get("endless", false) else 1.0
+	var d: Variant = c.get("date", {}); day_no = Almanac.start_day(d if d is Dictionary and d.has("year") else str(c.get("season", ""))); date = Almanac.date(day_no); _turns = []; _clock = now_h()
+
+## Hours since 1970: day_no * 24 + hour.
+func now_h() -> float: return day_no * 24.0 + hour
+## The same at any moment of the simulation, also in the past and in the future.
+func abs_at(t: float) -> float:
+	for m in _turns: if t < m[0]: return m[1] - (m[0] - t) * m[2] / 3600.0
+	return now_h() + (t - time) * day_speed / 3600.0
+## Clock time, 0..24, at a moment of the simulation.
+func clock_at(t: float) -> float: return fposmod(abs_at(t), 24.0)
+## The moment at which the clock shows abs hour h, if nobody changes its speed.
+func time_at(h: float) -> float: return time + (h - now_h()) * 3600.0 / day_speed
+
+func set_day_speed(v: float) -> void:
+	v = maxf(v, 0.1); if v == day_speed: return
+	_turns.append([time, now_h(), day_speed]); if _turns.size() > 40: _turns.pop_front()
+	day_speed = v; cfg.day_speed = v
+
+func _tick(dt: float) -> void:
+	if absf(_clock - now_h()) > 0.001 and _clock > 0.0: _turns.append([time, _clock, day_speed]); if _turns.size() > 40: _turns.pop_front()      # a test or a replay has set the hour
+	time += dt; hour += dt * day_speed / 3600.0
+	if hour >= 24.0: hour = fposmod(hour, 24.0); day_no += 1; date = Almanac.date(day_no)
+	_clock = now_h()
+
 # ================================================================== time
 func _process(delta: float) -> void:
 	if not running: return
@@ -123,7 +159,7 @@ func _process(delta: float) -> void:
 
 func step(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
-	time += dt; hour = fposmod(hour + dt / 3600.0, 24.0)
+	_tick(dt)
 	if weather: weather.step(dt)
 	if atis_mod: atis_mod.step(dt)
 	if traffic: traffic.step(dt)
@@ -276,7 +312,7 @@ func crash(a: Aircraft, b: Aircraft = null) -> void:
 
 # ================================================================== the end of the shift
 func report() -> Dictionary:
-	var r := {"minutes": time / 60.0, "departed": departed, "landed": landed, "go_arounds": go_arounds, "losses": separation.losses.duplicate(true), "crashed": crashed, "points": score.get("points", 0), "title": cfg.get("title", ""), "config": cfg.duplicate(true)}
+	var r := {"minutes": time / 60.0, "clock_from": clock_at(0.0), "clock_to": hour, "departed": departed, "landed": landed, "go_arounds": go_arounds, "losses": separation.losses.duplicate(true), "crashed": crashed, "points": score.get("points", 0), "title": cfg.get("title", ""), "config": cfg.duplicate(true)}
 	for k in modules:
 		if modules[k].has_method("report"):
 			var x: Dictionary = modules[k].report()

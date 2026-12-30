@@ -147,7 +147,7 @@ func _hang(p: Array) -> void:
 	_wall.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 static func _daylight() -> float:
-	var h := fposmod(Sim.hour, 24.0); return smoothstep(5.4, 7.0, h) * (1.0 - smoothstep(18.9, 20.6, h))
+	return smoothstep(-6.0, 3.0, Almanac.sun_alt(Sim.day_no, Sim.hour))
 
 ## The same sky, fog and tone as the player sees, without the costly extras.
 func _copy_env() -> void:

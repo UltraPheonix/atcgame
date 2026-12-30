@@ -196,8 +196,8 @@ static func grade_color(g: String) -> Color:
 	return {"A": UiKit.GOOD, "B": Color("a5d68a"), "C": UiKit.WARN, "D": UiKit.WARN}.get(g.left(1), UiKit.ALERT)
 
 static func span_text(rep: Dictionary) -> String:
-	var m: float = rep.get("minutes", 0.0); var c: Dictionary = rep.get("config", {}); var h := float(c.get("hour", 9.0))
-	return ", %s to %s" % [UiKit.clock(h), UiKit.clock(h + m / 60.0)] if m > 0.5 else ""
+	var m: float = rep.get("minutes", 0.0); var c: Dictionary = rep.get("config", {}); var h := float(rep.get("clock_from", c.get("hour", 9.0)))
+	return ", %s to %s" % [UiKit.clock(h), UiKit.clock(rep.get("clock_to", h + m / 60.0))] if m > 0.5 else ""
 
 ## [big line, small line]
 static func headline(rep: Dictionary) -> Array:
