@@ -308,7 +308,7 @@ def racks(sc, b, which, servers, idx0):
 
 def console(sc, b, y, F):
     """Pull-out keyboard and screen in rack A."""
-    k = dict(tess=0); keep = sc.group; sc.group = keep + "-console"; m = T(0, y, F); b.frames[sc.group] = sc.M() @ m; b.part("console", m, "drawer", {"out": .40, "size": [.44, .045, .05], "offset": [0, .0215, .02], "words": ["Pull out the service console", "Push the service console back"], "time": .5, "behind": "rack_a_door"})
+    k = dict(tess=0); keep = sc.group; sc.group = keep + "-console"; m = T(0, y, F); b.frames[sc.group] = sc.M() @ m; b.part("console", m, "drawer", {"out": .47, "size": [.44, .045, .05], "offset": [0, .0215, .02], "words": ["Pull out the service console", "Push the service console back"], "time": .5, "behind": "rack_a_door"})
     with sc.at(m):
         h = 1.9 * U; sc.boxa((-.2413, .0, -.002), (.2413, h - .001, .008), "server_black", .0015, **k); sc.boxa((-.215, .004, -.40), (.215, .012, .0), "metal_dark", .001, **k); [sc.boxa((sx * .215 - .003, .004, -.40), (sx * .215 + .003, .034, 0), "metal_dark", .001, **k) for sx in (-1, 1)]
         sc.tube(smooth([(-.07, .022, .008), (-.07, .022, .026), (.07, .022, .026), (.07, .022, .008)], 4), .0045, "metal_light", seg=10, **k); sc.plate("SERVICE CONSOLE", T(-.155, .060, .008), .0080, "white", screws=False)
