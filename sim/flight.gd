@@ -21,7 +21,7 @@ func init_airborne(ac: Aircraft, st: Nav.AcState) -> void:
 	ac.on_ground = false; ac.engines_on = true
 	st.wind = nav.wind_at(ac.alt())
 	if ac.is_arrival and ac.phase == Aircraft.Phase.FINAL:
-		var rw := ac.approach_runway if ac.approach_runway != "" else (ac.assigned_runway if ac.assigned_runway != "" else str(sim.rwy_config.arr[0]))
+		var rw := ac.approach_runway if ac.approach_runway != "" else (ac.assigned_runway if ac.assigned_runway != "" else Startup.landing())
 		ac.approach_runway = rw; ac.assigned_runway = rw
 		if ac.approach_kind == "": ac.approach_kind = "ILS"
 		if ac.pos == Vector3.ZERO:

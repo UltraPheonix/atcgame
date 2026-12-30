@@ -78,7 +78,7 @@ func _traffic(p: StringName) -> bool:
 
 ## Ops looks at the runway that is used less. The card or the airfield desk asks whether they may enter.
 func _team(p: StringName) -> bool:
-	var s := life.field(); if p != &"TWR" or s == null or not life.sim.closed_runways.is_empty() or not s.f.jobs.is_empty(): return false
+	var s := life.field(); if p != &"TWR" or s == null or not life.sim.closed_runways.is_empty() or life.sim.rwy_config.arr.is_empty() or life.sim.rwy_config.dep.is_empty() or not s.f.jobs.is_empty(): return false
 	var pair: String = AirportField.SIDE[life.sim.rwy_config.arr[0]]; if s.next_landing(pair)[0] < 60.0: pair = AirportField.SIDE[life.sim.rwy_config.dep[0]]
 	return s.f.order_job("inspect", pair).ok
 

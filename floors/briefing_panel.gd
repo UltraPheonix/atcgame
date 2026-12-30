@@ -39,7 +39,7 @@ func _weather(r: Rect2) -> void:
 	_head(r, "Weather"); var w: WeatherState = Sim.wx; if w == null: return
 	var c := r.position + Vector2(150, 200); draw_arc(c, 100, 0, TAU, 64, UiKit.LINE2, 3.0, true)
 	for i in 12: var a := TAU * i / 12.0; draw_line(c + Vector2.from_angle(a) * 100, c + Vector2.from_angle(a) * (84 if i % 3 == 0 else 92), UiKit.DIM, 3.0, true)
-	var d := deg_to_rad(w.wind_dir - 90.0); var v := Vector2.from_angle(d); draw_line(c + v * 96, c - v * 58, UiKit.ACCENT, 7.0, true); UiKit.tri(self, c - v * 66, 20, d + PI, UiKit.ACCENT)
+	var d := deg_to_rad(w.wind_dir - 90.0); var v := Vector2.from_angle(d); draw_line(c + v * 96, c - v * 58, UiKit.ACCENT, 7.0, true); UiKit.tri(self, c - v * 66, 20, w.wind_dir + 180.0, UiKit.ACCENT)
 	UiKit.label(self, Rect2(c.x - 40, c.y - 134, 80, 30), "N", 22, UiKit.DIM, UiKit.CENTER, true)
 	var x := r.position.x + 290.0; var y := r.position.y + 78.0
 	UiKit.text(self, Vector2(x, y + 44), "%03d° %d kt" % [roundi(w.wind_dir), roundi(w.wind_kt)], 46, UiKit.TEXT, true); UiKit.text(self, Vector2(x, y + 84), "gusts %d kt" % roundi(w.gust_kt) if w.gust_kt > w.wind_kt + 2.0 else "steady wind", 26, UiKit.WARN if w.gust_kt - w.wind_kt >= 8.0 else UiKit.DIM)
@@ -60,7 +60,7 @@ func _runways(r: Rect2) -> void:
 		if arr: words.append("landing")
 		if dep: words.append("take-off")
 		var x := b - 8 if west else a + 8; var dir := -1.0 if west else 1.0
-		for i in 3: UiKit.tri(self, Vector2(x + dir * (40 + i * 26), y), 9, PI if west else 0.0, UiKit.ARR if arr else UiKit.DEP)
+		for i in 3: UiKit.tri(self, Vector2(x + dir * (40 + i * 26), y), 9, -90.0 if west else 90.0, UiKit.ARR if arr else UiKit.DEP)
 		UiKit.label(self, Rect2(a, y - 52, b - a, 34), "%s  %s" % [end, " and ".join(words) if not words.is_empty() else "not in use"], 25, UiKit.TEXT if arr or dep else UiKit.DIM, UiKit.RIGHT if west else UiKit.LEFT, true)
 	UiKit.label(self, Rect2(r.position.x + 24, r.end.y - 54, r.size.x - 48, 40), "Information %s, %s" % [Sim.atis.get("letter", "A"), "out of date" if Sim.atis.get("stale", false) else "current"], 23, UiKit.WARN if Sim.atis.get("stale", false) else UiKit.DIM)
 

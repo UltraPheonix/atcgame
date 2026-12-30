@@ -34,7 +34,7 @@ func controls() -> Array:
 		{"kind": "keys", "cols": 1, "keys": [
 			{"id": "call", "text": "Call desk", "say": "telephone the colleague at the chosen desk", "press": func(): hotline(picked)},
 			{"id": "again", "text": "Say again", "say": "hear the last pilot again", "press": replay, "lamp": func(): return "on" if not _repeat.is_empty() else ""}]},
-		{"kind": "turn", "id": "set", "text": "Radio", "names": ["Main", "Spare"], "values": ["MAIN", "STANDBY"], "read": func(): return "MAIN" if Game.building == null else Game.building.radio_sel.get(position_id, "MAIN"), "write": func(v): if Game.building != null: Game.building.set_radio(position_id, v); tick(0.0)},
+		{"kind": "turn", "id": "set", "text": "Radio", "names": ["Main", "Standby"], "values": ["MAIN", "STANDBY"], "read": func(): return "MAIN" if Game.building == null else Game.building.radio_sel.get(position_id, "MAIN"), "write": func(v): if Game.building != null: Game.building.set_radio(position_id, v); tick(0.0)},
 		{"kind": "switch", "id": "sound", "text": "Sound", "names": ["Ears", "Room"], "say": "headset or loudspeaker", "read": func(): return Radio.channels.has(position_id) and Radio.channels[position_id].loud, "write": func(v): PanelCommon.radio_box("speaker", position_id, v); tick(0.0)}]
 
 func tell(t: String, good := true) -> void: says = t; _says_t = 6.0; UiKit.click("confirm" if good else "error"); tick(0.0)
@@ -93,7 +93,7 @@ func _cells(p: StringName) -> Array:
 		return [{"head": true, "w": 200.0, "val": "Guard", "cap": "121.500"}, {"w": 372.0, "cap": "For emergencies", "val": "%s, with %s" % [g.callsign, desk_name(g.pos)] if hot else ("All quiet" if on else "Nobody hears it"), "bad": hot}, {"w": 110.0, "cap": "Volume", "val": _loud(p), "col": UiKit.TEXT if on else UiKit.FAINT}, {"cap": "You hear", "val": "Yes" if on else "No", "col": UiKit.GO if on else UiKit.FAINT}]
 	var m := Radio.speaking(p); var dead := PanelCommon.radio_fault(p) != ""; var who := "You work here" if Game.is_player(p) else "A colleague works here"
 	var now := {"w": 372.0, "cap": who, "val": PanelCommon.desk_news(p, false)}
-	if dead: now.cap = "Radio"; now.val = "Dead: try the spare" if Game.building.radio_sel.get(p, "MAIN") == "MAIN" else "Dead"; now.bad = true
+	if dead: now.cap = "Radio"; now.val = "Dead: use standby" if Game.building.radio_sel.get(p, "MAIN") == "MAIN" else "Dead"; now.bad = true
 	elif not m.is_empty(): now.cap = "Speaks now"; now.val = str(m.get("callsign", "")) if m.get("from", "") == "PILOT" else desk_name(p); now.col = UiKit.DEP
 	return [{"head": true, "w": 200.0, "val": desk_name(p), "cap": str(Airport.FREQ[p])}, now, {"w": 110.0, "cap": "Volume", "val": _loud(p), "col": UiKit.TEXT if on else UiKit.FAINT}, {"cap": "You hear", "val": "Always" if Game.is_player(p) else ("Yes" if on else "No"), "col": UiKit.GO if on else UiKit.FAINT}]
 func _spare() -> bool: return Game.building != null and Game.building.radio_sel.get(position_id, "MAIN") != "MAIN"
@@ -120,7 +120,7 @@ func paint() -> void:
 	var n := [&"DEL", &"GND", &"TWR", &"APP"].filter(func(p): return hears(p)).size(); var dead := PanelCommon.radio_fault(position_id)
 	UiKit.top(self, size.x, "All radios", says if says != "" else (dead if dead != "" else "You hear %d of 4 desks" % n), 1.0, UiKit.WAIT if says != "" else (UiKit.BAD if dead != "" else UiKit.DIM)); var y := UiKit.TOP_H; _rows.clear()
 	for p in ORDER:
-		if p == &"DEL": UiKit.headline(self, y, size.x, "The four desks", "", "%s radio, %s" % ["spare" if _spare() else "main", "loudspeaker" if _in_room() else "headset"]); y += UiKit.BAY_H
+		if p == &"DEL": UiKit.headline(self, y, size.x, "The four desks", "", "%s radio, %s" % ["standby" if _spare() else "main", "loudspeaker" if _in_room() else "headset"]); y += UiKit.BAY_H
 		if p == &"GUARD": UiKit.headline(self, y, size.x, "Emergency radio"); y += UiKit.BAY_H
 		var r := Rect2(0, y, size.x, ROW); UiKit.row(self, r, _cells(p), {"side": UiKit.DEP if p == position_id else "", "on": p == picked, "hot": p == _hot}); _rows.append([r, p]); y += ROW
 	UiKit.headline(self, y, size.x, "Said last", "on every desk you hear"); y += UiKit.BAY_H; _log(y + 10.0, size.y - y - 16.0)

@@ -36,7 +36,7 @@ func init_ground(ac: Aircraft, st: Nav.AcState) -> void:
 	ac.track = ac.heading
 	match ac.phase:
 		P.HOLD_SHORT, P.TAXI_OUT:
-			var rw := ac.assigned_runway if ac.assigned_runway != "" else str(sim.rwy_config.dep[0])
+			var rw := ac.assigned_runway if ac.assigned_runway != "" else Startup.leaving()
 			ac.assigned_runway = rw
 			if ac.phase == P.HOLD_SHORT and (ac.pos == Vector3.ZERO or not ac.taxi_nodes.is_empty()):
 				var h: String = ac.taxi_nodes[-1] if not ac.taxi_nodes.is_empty() else Airport.entries(rw)[0].node
@@ -47,7 +47,7 @@ func init_ground(ac: Aircraft, st: Nav.AcState) -> void:
 				var r: Array = Airport.route(n.node, e.node, {"heading": n.heading})
 				if not r.is_empty(): new_route(ac, st, r, e.node)
 		P.LINED_UP:
-			var rw := ac.assigned_runway if ac.assigned_runway != "" else str(sim.rwy_config.dep[0])
+			var rw := ac.assigned_runway if ac.assigned_runway != "" else Startup.leaving()
 			ac.assigned_runway = rw; place_lined_up(ac, st, rw)
 		P.TAXI_IN, P.VACATING:
 			var n := start_of(ac, st)

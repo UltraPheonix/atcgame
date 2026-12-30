@@ -95,7 +95,7 @@ static func coming(ac: Aircraft, pos: StringName) -> String:
 		&"TWR":
 			if ac.controller == &"GND" and not ac.is_arrival and ac.phase in [P.PUSHBACK, P.TAXI_OUT, P.HOLD_SHORT]: return "rwy:" + _pair(ac.assigned_runway) if _pair(ac.assigned_runway) != "" else ""
 			if ac.controller == &"APP" and ac.is_arrival and not ac.on_ground:
-				var p := _pair(landing_runway(ac)); return "rwy:" + (p if p != "" else _pair(Sim.rwy_config.arr[0]))
+				var p := _pair(landing_runway(ac)); return "rwy:" + (p if p != "" else _pair(Startup.landing()))
 		&"APP":
 			if ac.controller in [&"CTR", &""] and ac.is_arrival and not ac.on_ground: return "inbound"
 			if ac.controller == &"TWR" and not ac.is_arrival and ac.phase in [P.LINED_UP, P.TAKEOFF_ROLL]: return "dep"
@@ -280,7 +280,7 @@ static func doing(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
 		P.ARRIVAL:
 			var w: String = "To " + ac.direct_fix if ac.direct_fix != "" and ac.asg_heading < 0.0 else ("Heading " + Units.hdg3(ac.asg_heading) if ac.asg_heading >= 0.0 else ("On approach" if ac.approach_runway != "" else "Coming in"))
 			return [w, high if pos == &"APP" else "%d mi" % roundi(final_nm(ac) if ac.established else Units.dist_nm(ac.pos, Vector3.ZERO)), ""]
-		P.FINAL: return [("With Approach" if ac.controller == &"APP" and pos != &"APP" else ("Cleared to land" if ac.cleared_land else "Not cleared yet")), "%.1f mi" % maxf(final_nm(ac), 0.0), "Not cleared yet"]
+		P.FINAL: return [("With Approach" if ac.controller == &"APP" and pos != &"APP" else ("Cleared to land" if ac.cleared_land else ("To fly" if pos == &"APP" else "Not cleared yet"))), "%.1f mi" % maxf(final_nm(ac), 0.0), "Not cleared yet"]
 		P.LANDING_ROLL: return ["Slowing down", "%d kt" % roundi(ac.gs), ""]
 		P.VACATING:
 			var over := Airport.pair_of(ac.pos, 8.0); var at := where(ac)

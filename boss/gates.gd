@@ -103,13 +103,16 @@ func move(key: String, stand: String, sure := false) -> Dictionary:
 	if b.w.f != null and Airport.stands[stand].kind == "remote": b.day.spend(0.4, "Buses")
 	moves += 1; refresh(); b.incidents.list.filter(func(i): return i.kind == "gate_blocked" and i.ref.get("waiting", 0) == v.ac_id and v.ac_id != 0).map(func(i): b.incidents._close(i, "Another gate"))
 	return b.yes("%s goes to %s%s." % [v.callsign, "gate " + stand if Airport.stands[stand].kind == "gate" else "stand " + stand, ". Two minutes more to walk" if c.walk_min > 1 else ""], "ramp")
+const TOW := "A plane is being towed here"
 func tow(key: String, stand: String, sure := false) -> Dictionary:
 	var v := visit(key); if v.is_empty() or v.ac_id == 0: return b.no("There is nothing to tow yet.")
 	var c := can_use(key, stand); if not c.ok: return b.no(c.why + ".", "tug")
-	var x: Dictionary = b.staff.p.tug; if not x.task.is_empty() and not sure: return b.ask_sure("We are busy. Shall we leave what we do?", "tug")
+	var x: Dictionary = b.staff.p.tug; if (not x.task.is_empty() or x.then.is_valid() or x.doing.begins_with("towing")) and not sure: return b.ask_sure("We are busy. Shall we leave what we do?", "tug")
 	if not x.task.is_empty(): b.incidents.drop_task(x.task)
-	var s := b.staff.go("tug", "stand:" + v.stand, func(): _tows.append({"id": v.ac_id, "stand": stand, "t": b.time + 150.0}); x.state = "work"; x.doing = "towing %s" % v.callsign, "going to tow %s" % v.callsign)
-	moves += 1; b.w.close_stand(stand, "A plane is being towed here"); return b.yes("%s All in all %s." % [b.voice.of("tug", "go", b.up(b.span(s))), b.span(s + 150.0)], "tug")
+	for t: Dictionary in _tows.duplicate(): _tows.erase(t); b.w.close_stand(t.stand, "")            # what they leave stays where it is
+	var q := {"id": v.ac_id, "stand": stand, "t": INF, "doing": "going to tow %s" % v.callsign}     # booked at once: the stand waits for it, and only as long as somebody is on the way
+	var s := b.staff.go("tug", "stand:" + v.stand, func(): q.t = b.time + 150.0; x.state = "work"; x.doing = "towing %s" % v.callsign, q.doing); _tows.append(q)
+	moves += 1; b.w.close_stand(stand, TOW); return b.yes("%s All in all %s." % [b.voice.of("tug", "go", b.up(b.span(s))), b.span(s + 150.0)], "tug")
 func hurry(key: String, _sure := false) -> Dictionary:
 	var a: Aircraft = _ac(key); if a == null or a.phase != P.PARKED: return b.no("It is not boarding.", "ramp")
 	a.sched_time = minf(a.sched_time, Sim.time + 150.0); a.tags.call_at = minf(a.tags.get("call_at", INF), Sim.time + 5.0); b.day.hit("people", 0.8, "%s left without some of its bags" % a.callsign); return b.yes("Doors close in two minutes. Some bags stay here.", "ramp")
@@ -129,6 +132,7 @@ func _ac(key: String) -> Aircraft: return Sim.by_id(int(key.trim_prefix("ac"))) 
 # ------------------------------------------------------------------ time
 func tick(_dt: float) -> void:
 	for s in closed_until.keys(): if b.time > closed_until[s]: open(s)
+	for t in _tows.duplicate(): if t.t == INF and b.staff.p.tug.doing != t.doing: _tows.erase(t); b.w.close_stand(t.stand, "")      # they were sent somewhere else
 	for t in _tows.duplicate(): if b.time > t.t:
 		_tows.erase(t); b.w.close_stand(t.stand, ""); var a: Aircraft = Sim.by_id(t.id); var x: Dictionary = b.staff.p.tug; if x.task.is_empty(): x.state = "free"; x.doing = ""; x.since = b.time
 		if a != null and a.phase == P.PARKED: a.stand = t.stand; a.pos = Airport.stand_pos(t.stand, a.type); b.happened("tow", "%s stands at %s now" % [a.callsign, t.stand], "stand:" + t.stand, "good")

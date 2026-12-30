@@ -232,7 +232,7 @@ func _key(e: InputEventKey) -> void:
 		var strip: ControlStrip = _tower.panels[focused_panel_id].strip
 		if _dial() != null and (e.is_action("use") or e.is_action("turn_left")): _turn(1 if e.is_action("use") else -1)      # the pointer rests on a dial of the strip
 		elif strip != null and e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]: _press_strip(strip)
-		elif strip != null and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_6 and strip.press_key(e.physical_keycode - KEY_0): pass
+		elif strip != null and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_6: strip.press_key(e.physical_keycode - KEY_0)      # a number without a key does nothing: he does not leave the chair for it
 		elif strip != null and strip.has_method("hand_turn") and (e.is_action("use") or e.is_action("turn_left")): strip.hand_turn(1 if e.is_action("use") else -1)      # a console on the desk: its knob turns blind
 		elif e.is_action("walk_back") or e.is_action("use"): unfocus()
 		elif e.is_action("walk_left"): _neighbour(-1)
@@ -480,7 +480,7 @@ func sit(chair: TowerChair) -> void:
 		if _room_at(Vector3(t.origin.x, low, t.origin.z)): break
 		t.origin += back
 	_travel(t, clampf(t.origin.y - low, 1.0, 1.7)); _rest = 4.0 if at_desk and chair.pos_id == &"TWR" else -1.0
-	if at_desk and not _told and Settings.get_v("game/hints"): _told = true; Bus.toast.emit("Hold %s to look at the plane you have chosen" % Controls.label("look_at"), "info")
+	if at_desk and not _told and not _tower.closed_room(_tower.zone_of(t.origin)) and Settings.get_v("game/hints"): _told = true; Bus.toast.emit("Hold Option to look at the plane you have chosen", "info")      # V writes an order at some desks, Option always works
 
 func _floor_under(at: Vector3, chair: TowerChair) -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 2.2, 0), 1 | 32, [get_rid(), chair.get_rid()]))
@@ -682,7 +682,7 @@ func _gaze(d: float) -> void:
 	if focused_panel_id != "" or cursor_mode or binoculars_on or _gliding or _peek or auto_move != Vector2.ZERO: _rest = -1.0 if not _gliding else _rest; return
 	_rest -= d
 	if _rest > 0.0: return
-	var want := (-1.0 if Airport.RWY[Sim.rwy_config.arr[0]].thr.x > 0.0 else 1.0) * deg_to_rad(38.0)
+	var want := (-1.0 if Airport.RWY[Startup.landing()].thr.x > 0.0 else 1.0) * deg_to_rad(38.0)
 	yaw = lerp_angle(yaw, want, 1.0 - exp(-d * 1.6)); pitch = lerpf(pitch, -0.10, 1.0 - exp(-d * 1.6)); _rest = 0.0 if absf(wrapf(yaw - want, -PI, PI)) > 0.01 else -1.0
 
 func set_binoculars(b: bool) -> void:

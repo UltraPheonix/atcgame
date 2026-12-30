@@ -66,7 +66,6 @@ func _ready() -> void:
 	if tower == null: set_process(false); return
 	Bus.shift_started.connect(func(_c): begin()); Bus.staffing_changed.connect(_staffing); Bus.transmission_started.connect(_on_air); Bus.emergency_started.connect(func(ac, _k): _alarm(ac)); Bus.crash.connect(func(a, _b, _p): _alarm(a))
 	Bus.game_state_changed.connect(func(s): if s == Game.State.MENU: clear())
-	if Startup.it != null: Startup.it.opened.connect(_opened)
 	ways = PeopleWays.new(tower, {"cab": [50.0, Rect2(-7, -7, 14, 14)], "stairs": [50.0, Rect2(-1.5, 2.95, 4.4, 1.05), 4.4], "lower": [47.4, Rect2(-4.6, 2.95, 3.2, 1.05), 2.2], "radar": [45.5, Rect2(-7, -7, 14, 14)]})
 
 func _exit_tree() -> void: if it == self: it = null
@@ -106,6 +105,7 @@ func begin() -> void:
 	if all.is_empty(): for id: String in ROLES: if PeopleLook.ready_to_use(id): _make(id)
 	open = Startup.it == null or not Startup.it.quiet()
 	if open: _all_here()
+	elif not Startup.it.opened.is_connected(_opened): Startup.it.opened.connect(_opened)      # asked here and not in _ready: the consoles come to life after the people
 
 func clear() -> void:
 	open = false; _todo.clear(); _wait_voice.clear(); borrowed.clear(); _away_t.clear(); _taking = &""; _next_talk = randf_range(15.0, 40.0)

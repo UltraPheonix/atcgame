@@ -66,6 +66,7 @@ func check(id: String, t0: float, who := "") -> Dictionary:
 
 # ------------------------------------------------------------------ orders
 func plan(id: String, t0: float, who := "", sure := false) -> Dictionary:
+	if machine(id).get("part_state", "") == "missing": return order_part(M[id][3], true) if sure else b.ask_sure("The part is missing. Shall we order it?", "olav")
 	var c := check(id, t0, who); if not c.ok: return b.no(c.text, "olav")
 	if c.clash == "traffic" and not sure: return b.ask_sure(c.text + " Do you mean it?", "olav")
 	for s in slots: if s.machine == id and s.state == "planned": s.state = "off"
@@ -96,7 +97,8 @@ func tick(dt: float) -> void:
 	for s in slots: if s.state == "planned" and b.time >= s.t0: _begin(s)
 	for w in ["bea", "olav", "electric"]:  # nobody has asked for anything for a while: he mends what was only patched
 		var x: Dictionary = b.staff.p[w]; _idle[w] = _idle.get(w, 0.0) + dt if x.task.is_empty() and x.state == "free" and x.queue.is_empty() else 0.0
-		if _idle[w] > 200.0: for d in debts: if (M.get(d.sys, ["", 0, "tech"])[2] == "electric") == (w == "electric") and not slots.any(func(s): return s.machine == d.sys and s.state in ["planned", "walking", "working"]): _idle[w] = 0.0; plan(d.sys, b.time, w, true); break
+		if _idle[w] > 200.0: for d in debts: if (M.get(d.sys, ["", 0, "tech"])[2] == "electric") == (w == "electric") and not slots.any(func(s): return s.machine == d.sys and s.state in ["planned", "walking", "working"]): 
+			_idle[w] = 0.0; if plan(d.sys, b.time, w, true).ok and slots.any(func(s): return s.machine == d.sys and s.state == "planned"): break      # its part is only ordered: the next one meanwhile
 func _begin(s: Dictionary) -> void:
 	var role: String = M[s.machine][2]; var who: String = s.who if s.who != "" else b.incidents.best_free(role, BossSystems.S[s.machine][3])
 	if who == "" or not b.staff.p[who].task.is_empty() or b.staff.p[who].desk != "" or b.staff.p[who].state in ["away", "break"]: s.late = true; return

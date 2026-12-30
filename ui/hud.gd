@@ -71,6 +71,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func set_speed(s: float) -> void:
+	if DayCurve.on(Sim.cfg): toast("In free play time always runs as in real life", "info"); return      # planes and people of an airport that goes on for days keep one pace
 	Sim.time_scale = clampf(s, 1.0, 4.0); toast("Time runs at %d×" % int(Sim.time_scale), "info")
 
 ## The next one in the order of the command screens, most urgent first.
@@ -103,7 +104,7 @@ class View extends Control:
 		var cursor: bool = p != null and (p.get("cursor_mode") == true or p.get("bow") == true)
 		var focus: bool = p != null and str(p.get("focused_panel_id") if p.get("focused_panel_id") != null else "") != ""
 		if not focus: _tags()
-		if not cursor and not focus: _crosshair(p)
+		if not cursor and not focus: _dot()
 		var helpers: bool = Settings.get_v("game/helpers")
 		desk = focus and str(p.get("focused_panel_id")).begins_with("command_")
 		if helpers:
@@ -111,6 +112,7 @@ class View extends Control:
 			_alerts()
 		_corner = 0.0
 		if hud.tutorial != null and is_instance_valid(hud.tutorial) and hud.tutorial.visible and hud.tutorial.card.size.y > 0.0: _corner = size.y - 22.0 - hud.tutorial.card.position.y
+		_foot = 0.0; _hint(p, cursor or focus)
 		_tip(); _subtitles(); _toasts()
 		if Settings.get_v("gfx/show_fps"): UiKit.text(self, Vector2(size.x - 90, size.y - 14), "%d fps" % Engine.get_frames_per_second(), 15, UiKit.DIM, false, true)
 
@@ -122,15 +124,23 @@ class View extends Control:
 	func _shadow_text(p: Vector2, s: String, sz: int, c: Color, bold := false, mono := false) -> void:
 		UiKit.text(self, p + Vector2(1, 1), s, sz, Color(0, 0, 0, 0.75 * c.a), bold, mono); UiKit.text(self, p, s, sz, c, bold, mono)
 
-	func _crosshair(p: Node) -> void:
-		var c := size * 0.5
-		var prompt := ""
-		if p: prompt = str(p.get("prompt_text")) if p.get("prompt_text") != null else ""
-		draw_circle(c, 3.0, Color(0, 0, 0, 0.35), true, -1.0, true); draw_circle(c, 2.0, Color(1, 1, 1, 0.85), true, -1.0, true)
-		if prompt != "":
-			var w := UiKit.width(prompt, 17) + 28.0
-			UiKit.box(self, Rect2(c.x - w * 0.5, c.y + 26, w, 32), Color(UiKit.BG, 0.8), 4, UiKit.LINE2, 1)
-			UiKit.label(self, Rect2(c.x - w * 0.5, c.y + 26, w, 32), prompt, 17, UiKit.TEXT, UiKit.CENTER)
+	func _dot() -> void:
+		var c := size * 0.5; draw_circle(c, 3.0, Color(0, 0, 0, 0.35), true, -1.0, true); draw_circle(c, 2.0, Color(1, 1, 1, 0.85), true, -1.0, true)
+
+	var _foot := 0.0         # height taken at the foot of the picture by words for the hands
+	## What a key or a click does now: under the dot, above the pointer when it rests on something, else at the foot of the picture (the boss's glass, a chair one has just taken).
+	func _hint(p: Node, pointer: bool) -> void:
+		var t := str(p.get("prompt_text")) if p != null and p.get("prompt_text") != null else ""
+		if t == "": return
+		var thing: Variant = p.get("_thing"); var on: bool = pointer and is_instance_valid(thing) and thing is Object
+		var r := hint_rect(size, UiKit.width(t, 17) + 28.0, not pointer, get_local_mouse_position() if on else Vector2.INF)
+		if pointer and not on: _foot = 38.0
+		UiKit.box(self, r, Color(UiKit.BG, 0.8), 4, UiKit.LINE2, 1); UiKit.label(self, r, t, 17, UiKit.TEXT, UiKit.CENTER)
+	static func hint_rect(s: Vector2, w: float, dot: bool, pointer := Vector2.INF) -> Rect2:
+		if dot: return Rect2(s.x * 0.5 - w * 0.5, s.y * 0.5 + 26.0, w, 32)
+		if pointer == Vector2.INF: return Rect2(s.x * 0.5 - w * 0.5, s.y - 42.0, w, 32)
+		var y := pointer.y - 58.0 if pointer.y > 66.0 else pointer.y + 34.0      # clear of the pointer itself, and of what it points at
+		return Rect2(clampf(pointer.x - w * 0.5, 8.0, maxf(8.0, s.x - w - 8.0)), clampf(y, 8.0, s.y - 40.0), w, 32)
 
 	func _tags() -> void:
 		var cam := get_viewport().get_camera_3d()
@@ -210,7 +220,7 @@ class View extends Control:
 
 	func _subtitles() -> void:
 		if not Settings.get_v("game/subtitles"): return
-		var y := size.y - 34.0; var left := 8.0
+		var y := size.y - 34.0 - _foot; var left := 8.0
 		if _corner > 0.0: # beside the corner, or above it when there is no room beside it
 			if desk: y -= _corner
 			else: left = 462.0

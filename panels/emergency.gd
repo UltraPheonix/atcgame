@@ -1,41 +1,26 @@
 extends PanelCommon
-## Crash alarm and emergency desk: the guarded alarm button, who is in trouble and with what, a checklist, and closing a runway.
+## Crash alarm and emergency desk: the guarded alarm button, who is in trouble, what is known about them, and closing a runway.
+## It never says what to do. What a crew has not told is "Not known yet" until somebody asks.
 
 const BTN := Rect2(14, 66, 282, 300)
-const KIND := {
-	"engine": ["Engine", ["Fire service called", "Runway kept free", "People and fuel asked", "Departures held", "Wind and runway given", "Stand and tow arranged"]],
-	"medical": ["Medical", ["Ambulance asked for", "Priority to land", "Short taxi to the stand", "Kind of illness asked", "Stand free"]],
-	"fuel": ["Fuel", ["Minutes of fuel asked", "Next to land", "Runway kept free", "Fire service called", "No go-around ahead"]],
-	"gear": ["Gear", ["Low pass or go-around offered", "Holding height given", "Fire service called", "Runway kept free after landing", "Runway check after landing"]],
-	"radio": ["Radio", ["Code 7600 seen", "Steady green light shown", "Runway kept free", "Guard frequency tried"]],
-	"bird": ["Birds", ["Damage asked", "Fire service called", "Runway check ordered", "Others warned"]]}
+const FACTS := Rect2(308, 266, 478, 320)
 
-var kind := "engine"
-var ticks := {}                  ## "id:kind:index" -> bool
 var lift := 0.0                  ## 0 cover shut .. 1 open
 var _open := false
 var _open_t := 0.0
 var _press := 0.0
 var _called := -999.0            ## Sim.time of the last alarm
-var _seg: UiKit.Seg
 var _close := {}                 ## pair -> Rocker
 var _rows: Array = []            ## [[Aircraft, Rect2]]
-var _boxes: Array = []           ## [Rect2] of the checklist
 
 func build() -> void:
-	_seg = UiKit.Seg.new(KIND.keys().map(func(k): return {"value": k, "label": KIND[k][0]}), kind, 20, 42.0); _seg.position = Vector2(312, 266); _seg.size = Vector2(474, 42); _seg.picked.connect(func(v): kind = v; queue_redraw()); add_child(_seg)
-	PanelCommon.snug(_seg, 20, 474.0, 42.0)
 	var y := 434.0
 	for p in ["09L/27R", "09R/27L"]:
 		var r := PanelCommon.Rocker.new(p, UiKit.ALERT, Vector2(258, 58)); r.position = Vector2(26, y); r.pressed.connect(toggle_closed.bind(p)); add_child(r); _close[p] = r; y += 66.0
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
-	Bus.emergency_started.connect(func(a, k): _show_kind(str(k)); if Game.selected == null and a != null: Game.select(a))
-	Bus.selection_changed.connect(func(a): if a != null and PanelCommon.sos(a): _show_kind(a.emergency))
+	Bus.emergency_started.connect(func(a, _k): if Game.selected == null and a != null: Game.select(a))
 
-func fresh() -> void: ticks.clear(); _called = -999.0; _open = false
-
-func _show_kind(k: String) -> void:
-	if KIND.has(k): kind = k; tick(0.0)
+func fresh() -> void: _called = -999.0; _open = false
 
 func in_trouble() -> Array:
 	var l := Sim.aircraft.filter(func(a): return PanelCommon.sos(a) or a.on_fire or a.phase == PH.CRASHED)
@@ -54,8 +39,6 @@ func flip() -> void:
 func alarm() -> void:
 	if not _open: return
 	_press = 1.0; _called = Sim.time; Bus.ui_sound.emit("alarm"); var a := subject(); var said: String = Sim.alert_rescue(a) if Sim.has_method("alert_rescue") else ""
-	if a != null:
-		for k in KIND: for i in KIND[k][1].size(): if KIND[k][1][i] == "Fire service called": ticks["%d:%s:%d" % [a.id, k, i]] = true
 	Bus.toast.emit("Fire station: " + said if said != "" else "Fire service called", "warn"); tick(0.0)
 
 func toggle_closed(p: String) -> void:
@@ -79,15 +62,6 @@ func closures() -> Array:
 		out.append(["Runway %s is closed" % p, why[0].to_upper() + why.substr(1) + "."])
 	return out
 
-## Checklist items the systems can see for themselves.
-func _known(a: Aircraft, item: String) -> bool:
-	match item:
-		"Fire service called": return trucks() in ["Fire trucks rolling", "Trucks in position"]
-		"Code 7600 seen": return a.squawk == "7600"
-		"Next to land": return a.approach_runway != "" and a.established
-		"Steady green light shown": return a.emergency == "radio" and a.cleared_land
-	return false
-
 func _gui_input(e: InputEvent) -> void:
 	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 		if e is InputEventMouseMotion: mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _hot(e.position) else Control.CURSOR_ARROW
@@ -97,12 +71,9 @@ func _gui_input(e: InputEvent) -> void:
 		if _open and e.position.distance_to(_centre()) < 74.0: alarm()
 		else: flip()
 		return
-	for q in _rows: if q[1].has_point(e.position): PanelCommon.pick(q[0]); _show_kind(q[0].emergency); accept_event(); return
-	for i in _boxes.size():
-		if _boxes[i].has_point(e.position):
-			var a := subject(); var k := "%d:%s:%d" % [a.id if a != null else 0, kind, i]; ticks[k] = not ticks.get(k, false); Bus.ui_sound.emit("click"); queue_redraw(); accept_event(); return
+	for q in _rows: if q[1].has_point(e.position): PanelCommon.pick(q[0]); accept_event(); return
 
-func _hot(p: Vector2) -> bool: return BTN.has_point(p) or _rows.any(func(q): return q[1].has_point(p)) or _boxes.any(func(r): return r.has_point(p))
+func _hot(p: Vector2) -> bool: return BTN.has_point(p) or _rows.any(func(q): return q[1].has_point(p))
 func _centre() -> Vector2: return BTN.position + Vector2(BTN.size.x * 0.5, 146)
 
 func _process(d: float) -> void:
@@ -114,7 +85,6 @@ func _process(d: float) -> void:
 	if _open: _open_t += d; if _open_t > 14.0: flip()
 
 func tick(_d: float) -> void:
-	_seg.value = kind
 	for p in _close: var w := PanelCommon.closed_reason(p); _close[p].on = w != ""; _close[p].note = "Closed" if w != "" else "Open"
 	queue_redraw()
 
@@ -137,32 +107,72 @@ func paint() -> void:
 		var y := para(r.position + Vector2(18, 98), r.size.x - 36, details(l[0]), 21, UiKit.TEXT, 1.25, 3)
 		if not shut.is_empty() and y < r.end.y - 30: UiKit.label(self, Rect2(r.position.x + 18, r.end.y - 34, r.size.x - 36, 28), shut[0][0] if shut.size() == 1 else "Both runways are closed", 21, UiKit.WARN)
 	if l.size() > 2: UiKit.label(self, Rect2(r.end.x - 90, r.position.y + 4, 80, 26), "+%d more" % (l.size() - 2), 20, UiKit.WARN, UiKit.RIGHT)
-	_checklist(Rect2(308, 318, 478, 268))
+	var a := subject()
+	if a != null: _table(FACTS, "What is known", a.callsign, known(a))
+	else: _table(FACTS, "Fire station", "", station())
 
 ## What the crew has told us, in words.
 func details(a: Aircraft) -> String:
 	var ev = Sim.get("events"); var c: Dictionary = ev.current if ev != null and ev.get("current") is Dictionary else {}
 	if not c.is_empty() and c.get("ac") == a and str(c.get("text", "")) != "": return str(c.text) + "."
-	return {"engine": "Lost an engine. Wants the shortest way back and a long runway.", "medical": "Somebody on board is seriously ill. Wants to land without delay.", "fuel": "Low on fuel. No delay and no go-around.",
-		"gear": "Landing gear not confirmed down. May ask for a low pass or time to run the checklist.", "radio": "Cannot hear or speak. Show a light signal.", "bird": "Flew into birds. Damage unknown.", "hydraulic": "Trouble with the hydraulics. Needs a long runway and may not steer after landing."}.get(a.emergency, "On fire." if a.on_fire else "")
+	return {"engine": "An engine has failed.", "medical": "Somebody on board is very ill.", "fuel": "It is low on fuel.", "gear": "The landing gear may not be down.", "radio": "It cannot hear or speak.",
+		"bird": "It flew into birds. Nobody knows the damage yet.", "hydraulic": "It is hard to steer and the brakes are weak."}.get(a.emergency, "On fire." if a.on_fire else "")
+
+## [[caption, text]] about one plane: first what the crew has said ("" = nobody has asked), then the flight plan and the radar.
+func known(a: Aircraft) -> Array:
+	var out := PanelCommon.crew(a).map(func(q): return [q.cap, q.val]); var where := "On the ground" if a.on_ground else place(a)
+	if a.phase == PH.CRASHED: var p := Airport.pair_of(a.pos, 70.0); out = [["Place", "On runway " + p if p != "" else "Beside the runways"]]
+	elif a.emergency == "radio" and PanelCommon.sos(a): out = [["Radio", "Silent, it sends the code %s" % a.squawk], ["Last told", last_told(a)], ["Now", where]]
+	elif out.is_empty(): out = [["Now", where]]
+	var arr := a.is_arrival; var city := PanelCommon.city(a.origin, a.origin_name) if arr else PanelCommon.city(a.destination, a.dest_name); var rw := a.approach_runway if a.approach_runway != "" else a.assigned_runway
+	out.append(["Plane", str(AircraftTypes.get_type(a.type).name) + (", %s %s" % ["from" if arr else "to", city] if city != "" else "")])
+	if rw != "" and a.phase != PH.CRASHED: out.append(["Runway", rw + (", cleared to land" if a.cleared_land else ", cleared for takeoff" if a.cleared_takeoff else "")])
+	if out.size() < 6 and a.stand != "": out.append(["Stand", a.stand])
+	if out.size() < 6: out.append(["Talks to", PanelCommon.desk_name(a.controller).capitalize()])
+	return out
+
+func place(a: Aircraft) -> String: return "%.0f miles out, %s ft" % [Units.dist_nm(a.pos, Vector3.ZERO), PanelCommon.thousands(int(snappedf(a.alt(), 100.0)))]
+## A crew that hears nothing does what it was told last.
+func last_told(a: Aircraft) -> String:
+	var l: PackedStringArray = []
+	if a.cleared_land: l.append("land")
+	if a.approach_runway != "" and not a.cleared_land: l.append("approach " + a.approach_runway)
+	if a.approach_runway == "" and a.asg_heading >= 0.0: l.append("heading " + Units.hdg3(a.asg_heading))
+	if a.approach_runway == "" and a.asg_alt > 0.0: l.append(PanelCommon.alt_text(a.asg_alt) + ("" if a.asg_alt >= 18000.0 else " ft"))
+	return "Nothing yet" if l.is_empty() else l[0].left(1).to_upper() + ", ".join(l).substr(1)
+
+## While nobody is in trouble: the fire engines, and for what they are enough.
+func station() -> Array:
+	var f: AirportField = Game.field; var out := []
+	if f != null:
+		for i in f.trucks.size(): var t: Dictionary = f.trucks[i]; out.append(["Engine %d" % (i + 1), {"station": "In the station, tanks full", "out": "On the way", "refill": "Fills its tanks", "fault": "Broken, in the workshop"}.get(t.state, "In the station")])
+		out.append(["Fire cover", "Category %d" % f.fire_category()]); var big: Aircraft = null
+		for a: Aircraft in Sim.aircraft: if a.phase != PH.ARRIVED and (big == null or a.perf().len > big.perf().len): big = a
+		if big != null: out.append(["Largest plane", "%s, category %d" % [AircraftTypes.get_type(big.type).name, AirportField.category_needed(big.perf().len)]])
+	else: out.append(["Engines", trucks()])
+	out.append(["Wind", PanelCommon.mean_wind()]); return out
 
 func _row(a: Aircraft, r: Rect2) -> void:
 	_rows.append([a, r]); var on := a == Game.selected; var b := UiKit.blink(1.2)
 	UiKit.box(self, r, Color(UiKit.ALERT, 0.20 if b else 0.11), 4, UiKit.ACCENT if on else Color(UiKit.ALERT, 0.5), 2 if on else 1); var x := r.position.x + 12
 	UiKit.label(self, Rect2(x, r.position.y + 4, 170, 38), a.callsign, 28, UiKit.TEXT, UiKit.LEFT, true)
 	UiKit.label(self, Rect2(x + 178, r.position.y + 4, r.size.x - 200, 38), "Crashed" if a.phase == PH.CRASHED else ("Fire, " if a.on_fire else "") + str(StripLogic.EMERG.get(a.emergency, a.emergency.capitalize())), 23, UiKit.ALERT.lightened(0.25), UiKit.RIGHT, true)
-	var souls := "%d people" % (a.pax + (2 if a.pax < 50 else 6)); var fuel := "%d min fuel" % int(a.fuel_min) if a.fuel_min < 120.0 else "%d h fuel" % int(a.fuel_min / 60.0); var y := r.position.y + 46
-	UiKit.label(self, Rect2(x, y, 118, 32), souls, 21, UiKit.TEXT); UiKit.label(self, Rect2(x + 134, y, 134, 32), fuel, 21, UiKit.ALERT.lightened(0.2) if a.fuel_min < 15.0 else UiKit.TEXT)
-	UiKit.label(self, Rect2(x + 270, y, r.size.x - 294, 32), "on the ground" if a.on_ground else "%.0f nm, %s ft" % [Units.dist_nm(a.pos, Vector3.ZERO), PanelCommon.thousands(int(snappedf(a.alt(), 100.0)))], 21, UiKit.TEXT, UiKit.RIGHT)
+	var y := r.position.y + 46; var who := "with " + PanelCommon.desk_name(a.controller)
+	UiKit.label(self, Rect2(x, y, 256, 32), "On the ground" if a.on_ground else place(a), 21, UiKit.TEXT); UiKit.label(self, Rect2(x + 262, y, r.size.x - 286, 32), who if a.phase != PH.CRASHED else "", 21, UiKit.TEXT, UiKit.RIGHT)
 
-func _checklist(r: Rect2) -> void:
-	UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1); _boxes.clear(); var a := subject(); var items: Array = KIND[kind][1]
-	for i in items.size():
-		var q := Rect2(r.position + Vector2(8, 10 + i * 41), Vector2(r.size.x - 16, 40)); _boxes.append(q)
-		var auto: bool = a != null and PanelCommon.sos(a) and _known(a, items[i]); var on: bool = auto or ticks.get("%d:%s:%d" % [a.id if a != null else 0, kind, i], false); var b := Rect2(q.position + Vector2(8, 7), Vector2(26, 26))
-		UiKit.box(self, b, PanelCommon.WELL, 4, UiKit.GOOD if on else UiKit.LINE2, 2)
-		if on: UiKit.tick(self, b.get_center(), 7.0, UiKit.GOOD, 3.0)
-		UiKit.label(self, Rect2(q.position + Vector2(48, 0), Vector2(q.size.x - 60, 40)), items[i], 22, UiKit.DIM if on else UiKit.TEXT)
+## A card with one fact on each line. Long ones take two lines, and the lines share the height, so the card is never half empty.
+func _table(r: Rect2, head: String, side: String, rows: Array) -> void:
+	UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(r.position + Vector2(14, 6), Vector2(290, 40)), head, 22, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(self, Rect2(r.end.x - 170, r.position.y + 6, 156, 40), side, 21, UiKit.DIM, UiKit.RIGHT)
+	var w := r.size.x - 158.0; var y := r.position.y + 48.0; var lines := rows.map(func(q): return UiKit.wrap(q[1], w, 21).slice(0, 2)); var need := 0.0
+	for l in lines: need += 36.0 if l.size() < 2 else 58.0
+	var more := clampf((r.end.y - 4.0 - y - need) / maxf(rows.size(), 1.0), 0.0, 12.0)
+	for i in rows.size():
+		var l: Array = lines[i]; var h := (36.0 if l.size() < 2 else 58.0) + more
+		if y + h > r.end.y: break
+		UiKit.hline(self, r.position.x + 1, r.end.x - 1, y); UiKit.label(self, Rect2(r.position.x + 14, y, 124, h), rows[i][0], 20, UiKit.DIM)
+		if rows[i][1] == "": UiKit.label(self, Rect2(r.position.x + 144, y, w, h), "Not known yet", 21, UiKit.DIM)
+		for k in l.size(): UiKit.label(self, Rect2(r.position.x + 144, y + (0.0 if l.size() < 2 else more * 0.5 + 2.0 + k * 27.0), w, h if l.size() < 2 else 27.0), l[k], 21, UiKit.TEXT)
+		y += h
 
 ## A red mushroom button under a hinged, see-through cover with a hazard frame.
 func _alarm_button() -> void:

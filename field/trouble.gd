@@ -71,7 +71,7 @@ func _career() -> void:
 	var e: Dictionary = co.effects; var f := sys.f
 	worn = {"ils": clampf(float(e.get("ils_wobble", 0.0)) * 1.5, 0.0, 1.0), "lights": clampf(float(e.get("lights_out", 0.0)) * 2.5, 0.0, 1.0), "wind_sensor": clampf(float(e.get("wind_error_deg", 0.0)) / 30.0, 0.0, 1.0)}
 	for c in f.lamps: f.lamps[c] = minf(f.lamps[c], 1.0 - float(e.get("lights_out", 0.0)))
-	if e.get("wind_frozen", false): f.break_part("wind_" + str(Sim.rwy_config.arr[0]))
+	if e.get("wind_frozen", false): f.break_part("wind_" + Startup.landing())
 
 # ------------------------------------------------------------------ starting
 func large_running() -> bool: return running.any(func(x): return x.large)

@@ -306,14 +306,14 @@ func alert(ac: Aircraft, n := 3) -> String:
 	var going := out + home.slice(0, maxi(0, n - out.size()))
 	if going.is_empty(): return _answer("No engine is ready. We tell you when the first one is full.")
 	if f != null: f.call_fire(going.size())
-	_alerted = sim.time; var side := -1.0 if Airport.RWY[sim.rwy_config.arr[0]].hdg > 180.0 else 1.0; var goal := Vector3(500.0 * side, 0, -262.0)
+	_alerted = sim.time; var side := -1.0 if Airport.RWY[Startup.landing()].hdg > 180.0 else 1.0; var goal := Vector3(500.0 * side, 0, -262.0)
 	if ac != null:
 		_emergency_ac = ac; ac.tags.erase("trucks_at"); var r: String = ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway
 		if ac.on_ground and ac.gs < 30.0: goal = ac.pos + Units.dir(ac.heading + 90.0) * 38.0
 		elif Airport.RWY.has(r): goal = waiting_place(r); _wait_at = r
 	for k in going.size(): _taxiway_drive(going[k], goal + Vector3((k - 1) * 24.0, 0, 0)); going[k].state = "respond"; going[k].lights = true
 	var many: String = ["", "One engine is", "Two engines are", "Three engines are"][mini(going.size(), 3)]
-	return _answer("%s rolling%s." % [many, " for " + ac.callsign if ac != null else ". We wait beside runway %s" % sim.rwy_config.arr[0]])
+	return _answer("%s rolling%s." % [many, " for " + ac.callsign if ac != null else ". We wait beside runway %s" % Startup.landing()])
 
 func _answer(text: String) -> String:
 	if Game.field != null: Game.field.line.emit("fire", text, false)
