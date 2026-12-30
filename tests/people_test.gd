@@ -25,7 +25,7 @@ func run() -> Array:
 	P = People.it; t = Game.tower; pl = Game.player; check(P != null, "no people module")
 	if P == null: return f
 	Game.start_shift({"seed": 3, "events": false, "traffic": 0.5}); await wait(1.0)
-	for part in ["sitting", "walking", "takeover", "orders", "lift", "bumped", "solid", "cost"]:
+	for part in ["sitting", "walking", "takeover", "orders", "lift", "bumped", "solid", "zoom", "chat", "cost"]:
 		if only != "" and part != only: continue
 		var n := f.size(); await call("_" + part); print("  %-9s %s" % [part, "ok" if f.size() == n else "FAILED"])
 	main.queue_free(); await tree.process_frame; return f
@@ -131,6 +131,14 @@ func _cost() -> void:
 		r.append(Time.get_ticks_usec() - a)
 	r.sort(); var fps := 60.0; check(u[40] < 1500, "costs %.2f ms a frame on this machine even in its quiet moments" % (u[40] / 1000.0))
 	print("    all of them, %s in sight: %.2f ms a frame in quiet moments, %.2f in the middle; one complete person %.0f us (bones %.0f); 2000 turns of a vector %.0f us" % [n.keys(), u[40] / 1000.0, u[200] / 1000.0, one[40], body[40], r[6]])
+
+func _chat() -> void:
+	var a := People.get_person("walter"); var b := People.at(&"GND"); a.stop(); P._visit(a); a.plan.clear(); a._step = {}; await until(func(): return b.speaking <= 0.0, 8.0); a.speaking = 0.0; P._chat(a, b); check(a.speaking > 0.0, "walter says nothing"); var first := a.line
+	check(await until(func(): return b.speaking > 0.0 and b.line != "", 8.0), "samuel does not answer"); print("    \"%s\" \"%s\"" % [first, b.line]); check(await until(func(): return a.get_meta("chat", 0) == 0, 9.0), "the talk never ends")
+	P._chat(a, b); Bus.game_state_changed.emit(Game.State.MENU); check(P._todo.is_empty() and a.state == Coworker.AWAY, "people stay when the shift is left"); P.begin(); await wait(0.5); check(People.at(&"GND") != null, "nobody comes for the next shift")
+
+func _zoom() -> void:
+	var p := People.at(&"GND"); pl.go_to_position(&"GND"); await wait(1.5); check(p.look.root.visible, "samuel is not to be seen from his side"); pl.focus_panel("strips_gnd"); await wait(1.5); check(not p.look.root.visible, "samuel sits between the player and the screen (head %.2f m from the eye)" % P._cam.distance_to(p.eyes())); pl.unfocus(); await wait(1.5); check(p.look.root.visible, "samuel does not come back after the look at his screen")
 
 func _solid() -> void:
 	var p := People.at(&"GND"); await until(func(): return p.is_free(), 10.0); var b := Basis(Vector3.UP, p.yaw); pl.global_position = t.to_global(p.at + b * Vector3(0, 0, 1.5)); pl.yaw = p.yaw; await wait(1.0)

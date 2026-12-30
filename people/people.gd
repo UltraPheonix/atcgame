@@ -108,8 +108,8 @@ func begin() -> void:
 	if open: _all_here()
 
 func clear() -> void:
-	open = false; borrowed.clear(); _away_t.clear(); _taking = &""; _next_talk = randf_range(15.0, 40.0)
-	for p: Coworker in all.values(): p.desk = &""; p.job = ""; p.set_meta("order", {}); _body(p, false); p.leave_building(); p.tired = randf_range(0.05, 0.3)
+	open = false; _todo.clear(); _wait_voice.clear(); borrowed.clear(); _away_t.clear(); _taking = &""; _next_talk = randf_range(15.0, 40.0)
+	for p: Coworker in all.values(): p.desk = &""; p.job = ""; p.set_meta("order", {}); p.set_meta("chat", 0); _body(p, false); p.leave_building(); p.tired = randf_range(0.05, 0.3)
 	for m: Node in mugs.values(): m.queue_free()
 	mugs.clear()
 
@@ -461,11 +461,22 @@ func _visit(p: Coworker) -> void:
 	var o: Coworker = l[p._rng.randi() % l.size()]; var q := _behind(o.desk); p.job = "Talks to %s" % o.short(); p.then([{"do": "walk", "to": q[0]}, {"do": "turn", "yaw": q[1]}, {"do": "call", "fn": func(): _chat(p, o)}, {"do": "wait", "secs": 11.0, "until": func(): return p.get_meta("chat", 0) <= 0}])
 
 func _chat(a: Coworker, b: Coworker) -> void:
-	if b.state != Coworker.SIT or b.speaking > 0.0: a.set_meta("chat", 0); return
-	var t: Array = TALK[randi() % TALK.size()]; a.set_meta("chat", 1); a.follow(func(): return b.eyes(), 9.0); a.hand(0, "talk", 0.6); a.say(t[0]); await get_tree().create_timer(a.speaking + 0.35).timeout
-	if not is_instance_valid(b) or not open: return
-	if b.is_free() and b.act != "radio": b.act = "listen"; b.act_t = 3.5; b.follow(func(): return a.eyes(), 3.0); b._smile_to = 0.35; await get_tree().create_timer(0.35).timeout; if b.speaking <= 0.0: b.say(t[1])
-	a._smile_to = 0.3; await get_tree().create_timer(b.speaking + 2.2).timeout; a.set_meta("chat", 0); a._smile_to = 0.0
+	if b.state != Coworker.SIT or b.speaking > 0.0 or _alarm_t > 0.0: return
+	var t: Array = TALK[randi() % TALK.size()]; a.set_meta("chat", 1); a.follow(func(): return b.eyes(), 9.0); a.hand(0, "talk", 0.6); a.say(t[0])
+	_after(func(): return a.speaking <= 0.0, 0.3, func():
+		if b.is_free() and b.act != "radio": b.act = "listen"; b.act_t = 3.5; b.follow(func(): return a.eyes(), 3.0); b._smile_to = 0.35
+		if b.speaking <= 0.0: b.say(t[1])
+		_after(func(): return b.speaking <= 0.0, 0.6, func(): a._smile_to = 0.3)
+		_after(func(): return b.speaking <= 0.0, 2.2, func(): a.set_meta("chat", 0); a._smile_to = 0.0))
+
+## Something for later: when `ready_` says so, and then some seconds more.
+var _todo: Array = []
+func _after(ready_: Callable, secs: float, fn: Callable) -> void: _todo.append([ready_, secs, fn])
+func _later(d: float) -> void:
+	for w: Array in _todo.duplicate():
+		if not w[0].call(): continue
+		w[1] -= d
+		if w[1] <= 0.0: _todo.erase(w); w[2].call()
 
 # ------------------------------------------------------------------ every frame
 func _process(d: float) -> void:
@@ -477,7 +488,8 @@ func _process(d: float) -> void:
 	_room = level_of(_cam); _light_t -= d
 	if _light_t <= 0.0: _light_t = 0.5; _copy_light()
 	if not _wait_voice.is_empty(): _voices(d)
-	_watch_desks(d)
+	if not _todo.is_empty(): _later(d)
+	_watch_desks(d); var zoomed: bool = Game.player != null and String(Game.player.get("focused_panel_id")) != ""
 	for p: Coworker in all.values():
 		_think(p); var id := p.id; _acc[id] += d
 		if p.state == Coworker.AWAY and p.plan.is_empty() and p._step.is_empty(): continue
@@ -488,7 +500,9 @@ func _process(d: float) -> void:
 		var dt: float = _acc[id]; _acc[id] = 0.0
 		if seen: p.update(dt, true, far < 6.0)
 		else: while dt > 0.001: p.update(minf(dt, 0.1), false, false); dt -= 0.1
-		p.look.root.visible = seen; p._blob.visible = seen
+		var h := _cam.distance_to(p.eyes()); var shown := seen and h > (1.25 if zoomed else 0.36)          # never in front of the player's own eyes, or of a screen he looks at closely
+		p.look.root.visible = shown; p._blob.visible = seen
+		for q: Node3D in p.props.values(): q.visible = shown
 	if _frame % 20 == 0: _things()
 	frame_us = Time.get_ticks_usec() - t0; spent_us = lerpf(spent_us, frame_us, 0.02)
 
