@@ -7,7 +7,7 @@ The look: grids with 2 px hairlines, a small grey caption with its value, no rou
 ## Station screens
 All four stations have the same frame. **0.45 mm per pixel**, every main screen is 1040 pixels high, so all text has the same size everywhere. Sizes and ids are in `core/panel_registry.gd`:
 
-| | Planes 600 | large 1180 | middle 760 | Talk 640 | status bar 3270 x 140 |
+| | Planes 600 | large 1180 | middle 760 | Talk 640 | status bar 3326 x 140 |
 |---|---|---|---|---|---|
 | Delivery | `strips_del` | `delivery` Flight plan | `departures_del` (panels/departures.gd) | `command_del` | `bar_del` |
 | Ground | `strips_gnd` | `asde_gnd` Ground | `gates_gnd` (panels/gates.gd) | `command_gnd` | `bar_gnd` |

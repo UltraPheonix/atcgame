@@ -33,11 +33,15 @@ def uvr(n): x, y, w, h = RECT[n]; return ((x + 1) / ATLAS, (y + 1) / ATLAS, (x +
 def pic(n, w, m, curl=0.0, mat="print"): x, y, pw, ph = RECT[n]; sc.decal(w, w * ph / pw, uvr(n), mat, m, curl)
 props.setup(sc, uvr, pic, OUT, spot)
 
-PSIZE = {**{k: (.62, .34875) for k in ("wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv")}, "table": (2.0, 1.125), "boss_sys": (.56, .35), "boss_staff": (.56, .387), "boss_cctv": (.56, .35), "ramp_map": (.92, .5175), "ramp_list": (.42, .56), "ramp_cctv": (.56, .35), "flow": (.92, .5175), "flow_wx": (.44, .33), "flow_field": (.56, .35), "sys_power": (.92, .5175), "sys_net": (.56, .35), "sys_log": (.56, .35), "big_air": (3.2, .9), "delivery": (.68, .478), "strips_del": (.42, .56), "asde_gnd": (.92, .5175), "strips_gnd": (.42, .56), "asde_twr": (.78, .43875), "radar_twr": (.5, .5), "strips_twr": (.42, .56), "radar_app": (.86, .86), "strips_app": (.42, .56),
-         "voice_del": (.26, .325), "voice_gnd": (.26, .325), "voice_twr": (.26, .325), "voice_app": (.26, .325), "command_del": (.36, .468), "command_gnd": (.36, .468), "command_twr": (.36, .468), "command_app": (.36, .468), "weather": (.44, .33), "weather_app": (.44, .33), "atis": (.44, .3344), "lighting": (.56, .37625), "runway_config": (.44, .3344), "emergency": (.34, .255), "staffing": (.62, .4284)}
-def panel(id, m, border=0.016, depth=0.028, mat="plastic_black", housing=0.0):
+PSIZE = {**{k: (.62, .34875) for k in ("wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv")}, "table": (2.0, 1.125), "boss_sys": (.56, .35), "boss_staff": (.56, .387), "boss_cctv": (.56, .35), "ramp_map": (.92, .5175), "ramp_list": (.42, .56), "ramp_cctv": (.56, .35), "flow": (.92, .5175), "flow_wx": (.44, .33), "flow_field": (.56, .35), "sys_power": (.92, .5175), "sys_net": (.56, .35), "sys_log": (.56, .35), "big_air": (3.2, .9), 
+         "voice_del": (.26, .325), "voice_gnd": (.26, .325), "voice_twr": (.26, .325), "voice_app": (.26, .325), "weather": (.44, .33), "weather_app": (.44, .33), "atis": (.44, .3344), "lighting": (.56, .37625), "runway_config": (.44, .3344), "emergency": (.34, .255), "staffing": (.62, .4284)}
+# The four working stations: every screen 0.45 mm per point and 468 mm high, sizes as in core/panel_registry.gd
+ROWS = {"DEL": ("strips_del", "delivery", "departures_del", "command_del"), "GND": ("strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"),
+        "TWR": ("strips_twr", "asde_twr", "radar_twr", "command_twr"), "APP": ("strips_app", "radar_app", "order_app", "command_app")}
+for _p, _r in ROWS.items(): PSIZE.update(dict(zip(_r, ((.27, .468), (.531, .468), (.342, .468), (.288, .468))))); PSIZE["bar_" + _p.lower()] = (1.4967, .063)
+def panel(id, m, border=0.016, depth=0.028, mat="plastic_black", housing=0.0, r=0.014):
     w, h = PSIZE[id]; OUT["PANELS"][id] = g3(sc.M() @ m)
-    frame(sc, w, h, border, depth, mat, m, r=0.014, lip=0.005)
+    frame(sc, w, h, border, depth, mat, m, r=r, lip=0.005)
     if housing:   # free-standing monitor body behind the frame
         sc.rbox((w - 0.02, h - 0.02, housing), 0.02, mat, m @ T(0, 0, -depth - housing / 2 + 0.004), 0.012, 3)
         for i in range(9): sc.box((w * 0.5, 0.004, 0.003), "rubber", m @ T(0, h * 0.18 + i * 0.012, -depth - housing + 0.004), 0, tess=0)
@@ -242,8 +246,27 @@ def cab():
     sc.pop()
 
 
+TS = {"DEL": -.60, "GND": -1.45, "TWR": 1.25}                # middle of each row of screens and of its chair, sideways along the desk
 SL = 26.0; YL = 0.68; DF = 6.15; DS = 6.40; SLEN = 0.62       # console: slope angle, ledge height, front edge, start of slope
 def slope(t, s): return T(t, YL + s * math.sin(math.radians(SL)), -(DS + s * math.cos(math.radians(SL)))) @ RX(-(90 - SL))      # point on the sloped face, +Z out of it
+
+def station(pos, t, d0, y0, top, tilt=36.0, fold=6.0):
+    """Four screens in one line and the status bar above them, on slim arms, bent a little around the chair; t = middle of the row, d0 and y0 = lower edge of the glass,
+    top(d) = height of the console under a point. The metal strips under the glass are built by the game (core/control_strip.gd); here stand only the feet they rest on."""
+    ids = ROWS[pos]; B, G = .005, .0219; W = sum(PSIZE[i][0] for i in ids) + 3 * G; base = T(t, y0, -d0) @ RX(-(90 - tilt)); x = -W / 2; a = math.radians(tilt)
+    foot = lambda q: T(q.x, top(-q.z), q.z)
+    for i, id in enumerate(ids):
+        w, h = PSIZE[id]; s = {0: 1, 3: -1}.get(i, 0)      # the outer screens fold inwards along the edge to their neighbour
+        m = base @ T(x + w / 2, h / 2, 0) if s == 0 else base @ T(x + (w + B if s > 0 else -B), 0, 0) @ RY(fold * s) @ T(-s * (B + w / 2), h / 2, 0)
+        panel(id, m, B, .018, r=.007); x += w + G
+        sc.rbox((w - .05, h - .08, .022), .012, "plastic_black", m @ T(0, 0, -.023), .008, 3, tess=0); sc.rbox((.10, .10, .014), .008, "metal_dark", m @ T(0, 0, -.040), .003, tess=0)
+        c = m @ Vector((0, 0, -.045)); f = foot(c); sc.rod(c, (c.x, top(-c.z), c.z), .013, "metal_dark", 16, tess=0); sc.cyl(.034, .012, "metal_dark", f @ T(0, .004, 0), 24, .003, tess=0)
+        # the foot under the metal strip: 100 mm deep, 14 degrees flatter than the glass
+        sc.rbox((w - .006, .088, .052), .004, "metal_dark", m @ T(0, -h / 2 - .013, .006) @ RX(-14) @ T(0, -.050, -.050), .002, tess=.1)
+    top_ = base @ T(0, PSIZE[ids[1]][1] + .022, .020) @ RX(14) ; b = top_ @ T(0, .0315, 0); panel("bar_" + pos.lower(), b, B, .018, r=.007)
+    sc.rbox((1.40, .040, .016), .006, "plastic_black", b @ T(0, 0, -.020), .004, tess=0)
+    for q in (-.46, .46): c = b @ Vector((q, 0, -.026)); sc.rod(c, (c.x, top(-c.z), c.z), .010, "metal_dark", 16, tess=0); sc.cyl(.028, .012, "metal_dark", foot(c) @ T(0, .004, 0), 24, .003, tess=0)
+
 
 def consoles():
     de = DS + SLEN * math.cos(math.radians(SL)); ye = YL + SLEN * math.sin(math.radians(SL))
@@ -264,21 +287,23 @@ def consoles():
             if r[1]: sc.prism([(-DF, .04), (-DF, YL), (-DS, YL), (-de, ye), (-7.07, ye), (-7.07, .04)][::-1], .03, "oak", T(r[1] + .012, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
     mid = SLEN / 2
     with sc.at(face(0)):
-        for id, t, s in (("strips_gnd", -2.27, mid), ("asde_gnd", -1.56, mid), ("command_gnd", -.88, mid), ("voice_gnd", -.53, mid), ("strips_twr", .08, mid), ("asde_twr", .72, mid), ("command_twr", 1.33, mid), ("radar_twr", 1.80, mid), ("voice_twr", 2.22, mid)): panel(id, slope(t, s) @ T(0, 0, .006), .013, .02)
-        for t in (-1.50, .78): props.keyboard(sc, T(t, YL, -(DF + .13)))
-        for t in (-1.17, 1.11): props.trackball(sc, T(t, YL, -(DF + .13)))
-        pic("n_GND", .15, slope(-.53, .075) @ T(0, 0, .002)); pic("n_TWR", .15, slope(2.22, .075) @ T(0, 0, .002))
-        for i, t in enumerate((-2.52, -.27, 2.52)): props.desk_lamp(sc, T(t, ye, -7.03), [25, 0, -25][i])
-        props.pad(sc, T(-1.98, YL, -(DF + .125)) @ RY(-6), "pad", .13); props.pen(sc, T(-1.86, YL, -(DF + .13)) @ RY(12)); props.pad(sc, T(.36, YL, -(DF + .125)) @ RY(4), "paper", .14)
-        props.mug(sc, T(-2.28, YL, -(DF + .12)), "plastic_white", 200); props.headset(sc, T(1.62, YL, -(DF + .13)) @ RY(20)); props.pen(sc, T(.49, YL, -(DF + .10)) @ RY(-30), "marker_blue")
-        for n, w, t, r, q in (("stick_y", .075, -.27, -4, .42), ("stick_p", .075, -.26, 5, .30)): pic(n, w, slope(t, q) @ T(0, 0, .003) @ RZ(r), .006)
-        pic("lightgun", .20, T(1.50, ye + .070, -7.045) @ RX(-14), .004); pic("wake", .13, T(1.24, ye + .068, -7.045) @ RX(-14), .003); props.stripstack(sc, T(-1.9, ye, -7.01), 5)
-        props.bottle(sc, T(.36, ye, -7.02)); props.snake_plant(sc, T(-2.80, ye, -6.99), .52, 7)
+        over = lambda d: YL + max(0.0, d - DS) * math.tan(math.radians(SL))
+        station("GND", TS["GND"], 6.33, .752, over); station("TWR", TS["TWR"], 6.33, .752, over)
+        for id, t in (("voice_gnd", -.49), ("voice_twr", 2.24)): panel(id, slope(t, mid) @ T(0, 0, .006), .013, .02)
+        pic("n_GND", .15, slope(-.49, .075) @ T(0, 0, .002)); pic("n_TWR", .15, slope(2.24, .075) @ T(0, 0, .002))
+        for i, t in enumerate((-2.52, .02, 2.52)): props.desk_lamp(sc, T(t, ye, -7.03), [25, 0, -25][i])
+        # what lies about lies between the two stations and at the ends, never in front of a screen
+        props.pad(sc, T(-.06, YL, -(DF + .125)) @ RY(-6), "pad", .13); props.pen(sc, T(.07, YL, -(DF + .13)) @ RY(72)); props.pad(sc, T(.24, YL, -(DF + .125)) @ RY(4), "paper", .14)
+        props.mug(sc, T(-2.40, YL, -(DF + .13)), "plastic_white", 200); props.headset(sc, T(2.24, YL, -(DF + .14)) @ RY(20)); props.pen(sc, T(.36, YL, -(DF + .10)) @ RY(-70), "marker_blue")
+        for n, w, t, r, q in (("stick_y", .075, .10, -4, .42), ("stick_p", .075, .11, 5, .30)): pic(n, w, slope(t, q) @ T(0, 0, .003) @ RZ(r), .006)
+        pic("lightgun", .20, T(.24, ye + .070, -7.045) @ RX(-14), .004); pic("wake", .13, T(-.20, ye + .068, -7.045) @ RX(-14), .003); props.stripstack(sc, T(-.42, ye, -7.01), 5)
+        props.bottle(sc, T(.40, ye, -7.02)); props.snake_plant(sc, T(-2.80, ye, -6.99), .52, 7)
     with sc.at(face(315)):
-        for id, t in (("strips_del", -1.17), ("delivery", -.57), ("command_del", .01), ("voice_del", .36), ("atis", .76)): panel(id, slope(t, mid) @ T(0, 0, .006), .013, .02)
-        props.keyboard(sc, T(-.55, YL, -(DF + .13))); props.trackball(sc, T(-.20, YL, -(DF + .13))); pic("n_DEL", .15, slope(.36, .075) @ T(0, 0, .002))
-        props.desk_lamp(sc, T(-1.45, ye, -7.03), 25); props.desk_lamp(sc, T(1.09, ye, -7.03), -20); props.strip_printer(sc, T(-1.80, YL - .002, -(DF + .34)))
-        props.headset(sc, T(.62, YL, -(DF + .13)) @ RY(-25)); props.pad(sc, T(-.92, YL, -(DF + .125)) @ RY(5), "freqs", .14); props.pen(sc, T(-.80, YL, -(DF + .12)) @ RY(20)); props.stripstack(sc, T(-.70, ye, -7.01), 7); props.mug(sc, T(1.3, YL, -(DF + .13)), "marker_blue", 20)
+        station("DEL", TS["DEL"], 6.33, .752, over)
+        for id, t in (("voice_del", .36), ("atis", .76)): panel(id, slope(t, mid) @ T(0, 0, .006), .013, .02)
+        pic("n_DEL", .15, slope(.36, .075) @ T(0, 0, .002))
+        props.desk_lamp(sc, T(-1.62, ye, -7.03), 8); props.desk_lamp(sc, T(1.09, ye, -7.03), -20); props.strip_printer(sc, T(-1.80, YL - .002, -(DF + .34)))
+        props.headset(sc, T(.62, YL, -(DF + .13)) @ RY(-25)); props.pad(sc, T(.34, YL, -(DF + .125)) @ RY(5), "freqs", .14); props.pen(sc, T(.46, YL, -(DF + .12)) @ RY(80)); props.stripstack(sc, T(.55, ye, -7.01), 7); props.mug(sc, T(1.3, YL, -(DF + .13)), "marker_blue", 20)
         pic("stick_b", .075, slope(1.09, .30) @ T(0, 0, .003) @ RZ(3), .006); pic("stick_g", .075, slope(1.09, .21) @ T(0, 0, .003) @ RZ(-4), .006)
     with sc.at(face(45)):
         for id, t in (("lighting", -2.10), ("emergency", -1.60), ("runway_config", -.72)): panel(id, slope(t, mid) @ T(0, 0, .006), .013, .02, "red" if id == "emergency" else "plastic_black")
@@ -291,7 +316,7 @@ def consoles():
     with sc.at(T(1.05, 2.86, -6.30)):
         sc.rbox((.98, .22, .06), .02, "plastic_black", RX(12), .008); spot("clock_bar", RX(12) @ T(0, 0, .0315))
         for x in (-.36, .36): sc.rod((x, .09, -.01), (x, CEIL - 2.86, -.01), .009, "metal_dark", 10); sc.cyl(.03, .012, "metal_dark", T(x, CEIL - 2.866, -.01), 16, .003)
-    for p, h, t, d in (("DEL", 315, -.30, 5.42), ("GND", 0, -1.32, 5.42), ("TWR", 0, 1.10, 5.42)):
+    for p, h, t, d in (("DEL", 315, TS["DEL"], 5.42), ("GND", 0, TS["GND"], 5.42), ("TWR", 0, TS["TWR"], 5.42)):
         with sc.at(face(h)):
             OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -d) @ RX(-7)), "sit": g3(sc.M() @ T(t, 1.46, -(d + .10)) @ RX(-7))}
             OUT["CHAIRS"].append([p, g3(sc.M() @ T(t + .78, 0, -(d - .55)) @ RY({"DEL": 40, "GND": 28, "TWR": -24}[p])), g3(sc.M() @ T(t, 0, -(d + .06)))])
@@ -414,23 +439,26 @@ def radar_console():
             x = w / 2
             sc.boxa((-x, yd - .035, -B), (x, yd, -F), "laminate", .004); sc.boxa((-x, yd - .034, -F), (x, yd - .002, -F + .02), "rubber", .008, seg=3)
             sc.boxa((-x + .01, .02, -B), (x - .01, yd - .035, -B + .03), "metal_dark", .003)
-            sc.prism([(-B, yd), (-B, yd + (1.02 if i == 0 else .80)), (-B + .07, yd + (1.02 if i == 0 else .80)), (-B + .30, yd)], w - .004, "metal_dark", RY(90) @ S(-1, 1, -1) @ S(1, 1, 1), .006)
-            collide((-x, -.2, -B), (x, yd, -F)); hh = 1.02 if i == 0 else .80; collide((-x, 0, -.15), (x, math.hypot(hh, .23), -.006), T(0, yd, -B + .30) @ RX(-math.degrees(math.atan2(.23, hh))))
+            collide((-x, -.2, -B), (x, yd, -F))
+            if i == 0:       # the screens stand on arms in front of a low rear wall; the desk fills the wedges between the three parts
+                sc.boxa((-.89, yd, -B), (.89, yd + .16, -B + .05), "metal_dark", .006)
+                for q in (-1, 1): sc.prism([(q * (x - .002), F + .02), (q * .888, 5.936), (q * .888, B), (q * (x - .002), B)][::q], .033, "laminate", T(0, yd - .0175, 0) @ RX(-90), 0)
+                continue
+            cut = .10; ww = w - cut; xo = {1: -cut / 2, 2: cut / 2}[i]; hh = .80              # the wings: a sloped front, only outside the row of screens
+            sc.prism([(-B, yd), (-B, yd + hh), (-B + .07, yd + hh), (-B + .30, yd)], ww - .004, "metal_dark", T(xo, 0, 0) @ RY(90) @ S(-1, 1, -1) @ S(1, 1, 1), .006)
+            collide((xo - ww / 2, 0, -.15), (xo + ww / 2, math.hypot(hh, .23), -.006), T(0, yd, -B + .30) @ RX(-math.degrees(math.atan2(.23, hh))))
         for sx in (-1, 1):
             if i == 0 or (i == 1) == (sx < 0):
                 with sc.at(m): sc.boxa((sx * (x - .035), 0, -B), (sx * x, yd - .035, -F + .06), "metal_dark", .004)
-    tilt = -math.degrees(math.atan2(.23, 1.02))
-    fp = lambda s, lip=0.0: T(0, yd + s * math.cos(math.radians(-tilt)), -B + .30 - s * math.sin(math.radians(-tilt))) @ RX(tilt) @ T(0, 0, lip)
     tl2 = -math.degrees(math.atan2(.23, .80)); fp2 = lambda s, lip=0.0: T(0, yd + s * math.cos(math.radians(-tl2)), -B + .30 - s * math.sin(math.radians(-tl2))) @ RX(tl2) @ T(0, 0, lip)
-    panel("radar_app", fp(.51, .008), .02, .03)
-    with sc.at(secs[1][0]): panel("strips_app", T(.16, 0, 0) @ fp2(.36, .008), .014, .025); pic("wake", .16, T(-.27, 0, 0) @ fp2(.40, .004) @ RZ(2), .006); pic("stick_y", .07, T(-.30, 0, 0) @ fp2(.18, .004) @ RZ(-5), .005)
+    station("APP", 0.0, 5.475, .792, lambda d: yd)
+    with sc.at(secs[1][0]): pic("wake", .16, T(-.30, 0, 0) @ fp2(.40, .004) @ RZ(2), .006); pic("stick_y", .07, T(-.12, 0, 0) @ fp2(.40, .004) @ RZ(-5), .005)
     with sc.at(secs[2][0]):
-        for id, t, h_ in (("command_app", -.42, .36), ("voice_app", -.08, .30), ("weather_app", .30, .30)): panel(id, T(t, 0, 0) @ fp2(h_, .008), .014, .025)
-        pic("radar_label", .30, T(.05, 0, 0) @ fp2(.70, .003))
-    props.keyboard(sc, T(-.05, yd, -(F + .15))); props.trackball(sc, T(.34, yd, -(F + .15))); props.pad(sc, T(-.42, yd, -(F + .14)) @ RY(6), "pad", .13); props.pen(sc, T(-.42, yd, -(F + .05)) @ RY(80))
-    with sc.at(secs[1][0]): props.desk_lamp(sc, T(-.38, yd, -(F + .32)), 60); props.mug(sc, T(-.25, yd, -(F + .14)), "plastic_white", 120)
-    with sc.at(secs[2][0]): props.desk_lamp(sc, T(.56, yd, -(F + .36)), -60); props.headset(sc, T(.02, yd, -(F + .15)) @ RY(-30)); props.phone(sc, T(.38, yd, -(F + .14)) @ RY(-10))
-    OUT["SEATS"]["APP"] = {"stand": g3(sc.M() @ T(0, 1.68, -4.45) @ RX(-13)), "sit": g3(sc.M() @ T(0, 1.24, -4.72) @ RX(-3))}
+        for id, t, h_ in (("voice_app", -.08, .30), ("weather_app", .30, .30)): panel(id, T(t, 0, 0) @ fp2(h_, .008), .014, .025)
+        pic("radar_label", .22, T(.30, 0, 0) @ fp2(.70, .003))
+    with sc.at(secs[1][0]): props.desk_lamp(sc, T(-.38, yd, -(F + .32)), 60); props.mug(sc, T(-.25, yd, -(F + .14)), "plastic_white", 120); props.pad(sc, T(-.10, yd, -(F + .14)) @ RY(6), "pad", .13); props.pen(sc, T(.0, yd, -(F + .10)) @ RY(80))
+    with sc.at(secs[2][0]): props.desk_lamp(sc, T(.56, yd, -(F + .36)), -60); props.headset(sc, T(.10, yd, -(F + .15)) @ RY(-30)); props.phone(sc, T(.38, yd, -(F + .14)) @ RY(-10))
+    OUT["SEATS"]["APP"] = {"stand": g3(sc.M() @ T(0, 1.68, -4.45) @ RX(-13)), "sit": g3(sc.M() @ T(0, 1.32, -4.76) @ RX(-10))}
     OUT["CHAIRS"].append(["APP", g3(sc.M() @ T(.85, 0, -4.05) @ RY(-35)), g3(sc.M() @ T(0, 0, -4.70))])
 
 

@@ -261,7 +261,7 @@ func _work(a: Aircraft, y0: float) -> void:
 func _field(y: float, k: float, cap: String, val: String, wait: bool, names := [], ids := [], dos := [], picked := -1, here := false) -> void:
 	var r := UiKit.field(self, y, size.x, cap, val, {"capw": 176.0 / k, "wait": wait, "choices": names, "picked": picked, "hot": ids.find(hot)}, k)
 	if here: draw_rect(Rect2(0, y, 6 * k, UiKit.FIELD_H * k), UiKit.WAIT if wait else UiKit.ON)
-	for i in r.size(): target(ids[i], r[i], dos[i])
+	for i in r.size(): target(ids[i], r[i].grow_individual(0, maxf(0.0, 35.0 - r[i].size.y) * 0.5, 0, maxf(0.0, 35.0 - r[i].size.y) * 0.5), dos[i])      # low rows: the finger gets a little more than the eye
 
 ## A few short choices stand in the row itself; everything else gets its own place below the rows.
 func _inline(s: Dictionary) -> bool:
