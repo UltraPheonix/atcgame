@@ -17,7 +17,7 @@ const PLACES := {          ## for the second window: centre x, z. The name of th
 const NAMES := {"fire": "Fire truck", "ops": "Ops 1", "follow": "Follow me", "tug": "Tug", "fuel": "Fuel truck", "baggage": "Baggage", "bus": "Bus"}
 
 var position_id: StringName = &"GND"
-var main_view: View
+var main_view: View = View.new(self, true)
 var insets: Array[View] = []
 var side: Control              ## the final from the side (Tower)
 var top: Control
@@ -43,7 +43,7 @@ func setup(ctx: Dictionary) -> void:
 func _ready() -> void:
 	clip_contents = true; theme = UiKit.theme(); mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := ColorRect.new(); bg.color = UiKit.BG; bg.size = size; bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
-	main_view = View.new(self, true); add_child(main_view); main_view.position = Vector2(0, TOP_H); main_view.size = Vector2(size.x, size.y - TOP_H - LOW_H)
+	add_child(main_view); main_view.position = Vector2(0, TOP_H); main_view.size = Vector2(size.x, size.y - TOP_H - LOW_H)
 	for i in (1 if position_id == &"TWR" else 2):
 		var v := View.new(self, false); insets.append(v); add_child(v); v.position = Vector2(0 if i == 0 else SIDE_W + 2.0, size.y - LOW_H + 2.0); v.size = Vector2(SIDE_W if i == 0 else size.x - SIDE_W - 2.0, LOW_H - 2.0)
 	if position_id == &"TWR":

@@ -432,6 +432,7 @@ static func clock(h := -1.0) -> String:
 static func clock_s() -> String:
 	return "%s:%02d" % [clock(), int(fposmod(Sim.hour * 3600.0, 60.0))]
 
+static func thousands(v: int) -> String: return "%d,%03d" % [v / 1000, v % 1000] if v >= 1000 else str(v)
 static func mmss(sec: float) -> String:
 	var s := maxi(0, int(sec)); return "%d:%02d" % [s / 60, s % 60]
 

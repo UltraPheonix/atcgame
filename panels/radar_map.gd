@@ -4,13 +4,13 @@ extends Control
 
 const Coast := preload("res://panels/radar_coast.gd")
 const Tags := preload("res://panels/radar_tags.gd")
-const C_COAST := Color("2f6172")
-const C_LINE := Color("33484c")
-const C_TEXT := Color("6f8b8c")
+const C_COAST := UiKit.M_WATER
+const C_TEXT := UiKit.M_RING_NO
 
-var u := 1.0
-var opt := {"fixes": true, "routes": true, "mva": false, "coast": true, "rings": true}
-var bright := 0.8
+const u := 1.0
+const bright := 1.0
+var opt := {"fixes": true, "routes": false, "mva": false}
+var ahead := 1.0           ## minutes, for the note at the foot
 var ppn := 20.0            ## pixels per nm
 var ctr := Vector2.ZERO    ## nm at the middle of the scope
 var mid := Vector2.ZERO    ## pixel position of the middle of the scope
@@ -32,54 +32,33 @@ func give_way(blocked: Array) -> void:
 
 func px(nm: Vector2) -> Vector2: return mid + Vector2(nm.x - ctr.x, ctr.y - nm.y) * ppn
 
-## Text with a dark backing, so that it can be read on rain and on lines. at: centres, best first; w: how much a data block should avoid it.
-func _t(at: Array, s: String, col: Color, w: float, sz := 20) -> void:
-	var f := int(sz * u); var room := Rect2(Vector2.ZERO, size).grow_individual(-UiKit.width(s, f, false, true) * 0.5 - 3.0, -f * 0.5, -UiKit.width(s, f, false, true) * 0.5 - 3.0, -f * 0.5)
-	Tags.word(words, s, at.filter(func(p): return room.has_point(p)), w, {"fs": f, "col": col, "mono": true, "back": Color(0.015, 0.035, 0.04, 0.72)})
+## A word on the map. at: centres, best first; w: how much a label should avoid it.
+func _t(at: Array, s: String, col: Color, w: float, sz := 17) -> void:
+	var room := Rect2(Vector2.ZERO, size).grow_individual(-UiKit.width(s, sz) * 0.5 - 3.0, -sz * 0.5, -UiKit.width(s, sz) * 0.5 - 3.0, -sz * 0.5)
+	Tags.word(words, s, at.filter(func(p): return room.has_point(p)), w, {"fs": sz, "col": col, "back": Color(UiKit.BG, 0.75)})
 
 func _draw() -> void:
-	var b := bright; words = []
-	if opt.coast:
-		var col := Color(C_COAST, b)
-		for line: Array in Coast.LINES:
-			var pts := PackedVector2Array()
-			for k in range(0, line.size(), 2): pts.append(px(Vector2(line[k], line[k + 1])))
-			draw_polyline(pts, col, 1.6 * u, true)
-	if opt.rings:
-		var step := _ring_step(); var o := px(Vector2.ZERO); var far := maxf(range_nm * 2.0 + ctr.length(), 10.0); var r := step
-		while r <= minf(far, 60.0):
-			draw_arc(o, r * ppn, 0, TAU, 128, Color(C_LINE, b * 0.75), 1.0 * u, true)
-			r += step
-	draw_arc(px(Vector2.ZERO), Airport.AIRSPACE_NM * ppn, 0, TAU, 180, Color("3f6a5a", b * 0.8), 1.4 * u, true)
+	var b := bright; words = []; var o := px(Vector2.ZERO); var step := _ring_step(); var full := range_nm * ppn
+	for line: Array in Coast.LINES:
+		var pts := PackedVector2Array()
+		for k in range(0, line.size(), 2): pts.append(px(Vector2(line[k], line[k + 1])))
+		draw_polyline(pts, C_COAST, 1.8, true)
+	var r := step
+	while r <= 60.0 and (r < range_nm or ctr != Vector2.ZERO): draw_arc(o, r * ppn, 0, TAU, 128, UiKit.M_RING, 1.5, true); r += step
+	if range_nm > 25.0: draw_arc(o, Airport.AIRSPACE_NM * ppn, 0, TAU, 180, UiKit.LINE2, 2.0, true) # up to here it is Approach's sky
 	if opt.mva: _draw_mva(b)
 	if opt.routes: _draw_routes(b)
 	if opt.fixes: _draw_fixes(b)
-	_draw_compass(b); _draw_runways(b)
-	if opt.rings: # how far out each ring is, north of the field or else south of it
-		var step := _ring_step(); var o := px(Vector2.ZERO); var r := step
-		while r <= 60.0: _t([o + Vector2(16 * u, -r * ppn - 12 * u), o + Vector2(16 * u, r * ppn - 12 * u)], str(int(r)), Color(C_TEXT, b * 0.85), 4.0); r += step
+	draw_arc(o, full, 0, TAU, 180, UiKit.LINE2, 1.6, true)
+	for i in 72: # the compass on the outermost ring
+		var d := Vector2.UP.rotated(deg_to_rad(i * 5.0)); var l := 14.0 if i % 6 == 0 else (8.0 if i % 2 == 0 else 5.0); draw_line(o + d * full, o + d * (full - l), C_TEXT, 1.5, true)
+		if i % 6 == 0: _t([o + d * (full - 28.0)], "%03d" % (360 if i == 0 else i * 5), C_TEXT, 6.0)
+	_draw_runways(b); r = step
+	while r <= 60.0 and (r < range_nm or ctr != Vector2.ZERO): _t([o + Vector2(12, -r * ppn + 12), o + Vector2(12, r * ppn - 12)], str(int(r)), C_TEXT, 4.0); r += step
 	Tags.settle(words, _blocked); _names.size = size; _names.queue_redraw()
+	if ahead > 0.0: UiKit.label(self, Rect2(20, size.y - 38, size.x - 40, 30), "Line = where it will be in %s" % ("1 minute" if ahead == 1.0 else "%d minutes" % int(ahead)), 18, UiKit.FAINT)
 
 func _ring_step() -> float: return 1.0 if range_nm <= 6.0 else (2.0 if range_nm <= 12.0 else (5.0 if range_nm <= 32.0 else 10.0))
-
-## 5 degree ticks round the edge of the scope, labelled every 30.
-func _draw_compass(b: float) -> void:
-	var o := px(Vector2.ZERO); var box := Rect2(Vector2.ZERO, size)
-	for i in range(0, 360, 5):
-		var d := Vector2(0, -1).rotated(deg_to_rad(i)); var t := _exit(o, d, box)
-		if t <= 0.0: continue
-		var e := o + d * t; var l := (15.0 if i % 30 == 0 else (10.0 if i % 10 == 0 else 6.0)) * u
-		draw_line(e, e - d * l, Color(C_TEXT, b * 0.8), 1.2 * u, true)
-		if i % 30 == 0: _t([e - d * (30.0 * u)], "%03d" % (360 if i == 0 else i), Color(C_TEXT, b), 6.0)
-
-static func _exit(o: Vector2, d: Vector2, r: Rect2) -> float:
-	if not r.has_point(o): return -1.0
-	var t := INF
-	if d.x > 1e-4: t = minf(t, (r.end.x - o.x) / d.x)
-	elif d.x < -1e-4: t = minf(t, (r.position.x - o.x) / d.x)
-	if d.y > 1e-4: t = minf(t, (r.end.y - o.y) / d.y)
-	elif d.y < -1e-4: t = minf(t, (r.position.y - o.y) / d.y)
-	return t
 
 ## The fifteen miles in front of a runway, as drawn below: no block should lie on them.
 func final_course(id: String) -> Rect2:
@@ -88,11 +67,11 @@ func final_course(id: String) -> Rect2:
 func _draw_runways(b: float) -> void:
 	for k in Airport.PAIRS:
 		var q: Dictionary = Airport.PAIRS[k]
-		draw_line(px(_nm(Vector3(q.x0, 0, q.z))), px(_nm(Vector3(q.x1, 0, q.z))), Color("dfe9e6", minf(1.0, b * 1.15)), maxf(2.6 * u, 0.025 * ppn), true)
+		draw_line(px(_nm(Vector3(q.x0, 0, q.z))), px(_nm(Vector3(q.x1, 0, q.z))), UiKit.TEXT, maxf(3.0, 0.025 * ppn), true)
 	for id in Airport.RWY:
 		var arr: bool = Sim.rwy_config.arr.has(id)
 		if not arr: continue
-		var r: Dictionary = Airport.RWY[id]; var back := Units.dir(r.hdg + 180.0); var bd := Vector2(back.x, -back.z); var o := _nm(r.thr); var c := Color("86a09b", b); var n := Vector2(-bd.y, bd.x)
+		var r: Dictionary = Airport.RWY[id]; var back := Units.dir(r.hdg + 180.0); var bd := Vector2(back.x, -back.z); var o := _nm(r.thr); var c := UiKit.M_RING_NO; var n := Vector2(-bd.y, bd.x)
 		for i in 15: draw_line(px(o + bd * (i + 0.12)), px(o + bd * (i + 0.88)), Color(c, c.a * 0.75), 1.3 * u, true)
 		for i in range(1, 16):
 			var h := (0.42 if i % 5 == 0 else 0.2) if range_nm > 14.0 else (0.22 if i % 5 == 0 else 0.1)
@@ -103,28 +82,26 @@ func _draw_runways(b: float) -> void:
 
 func _draw_routes(b: float) -> void:
 	for f in Airport.ARR_FIXES:
-		var a: Vector2 = Airport.FIXES[f]; var v: Vector2 = Airport.FIXES[Airport.ARR_FIXES[f].via]; var c := Color("6b5f3a", b)
+		var a: Vector2 = Airport.FIXES[f]; var v: Vector2 = Airport.FIXES[Airport.ARR_FIXES[f].via]; var c := Color(UiKit.ARR, 0.35)
 		draw_line(px(a), px(v), c, 1.3 * u, true)
 		var m := a.lerp(v, 0.42); _tri(px(m), (v - a), c)
 	for f in Airport.DEP_FIXES:
 		var e: Vector2 = Airport.FIXES[f]; var s := e.normalized() * 3.0
-		draw_dashed_line(px(s), px(e), Color("3b5877", b), 1.3 * u, 9.0 * u); _tri(px(s.lerp(e, 0.6)), e, Color("3b5877", b))
+		draw_dashed_line(px(s), px(e), Color(UiKit.DEP, 0.4), 1.3 * u, 9.0 * u); _tri(px(s.lerp(e, 0.6)), e, Color(UiKit.DEP, 0.4))
 
 func _tri(p: Vector2, d: Vector2, c: Color) -> void: UiKit.tri(self, p, 7.0 * u, rad_to_deg(atan2(d.x, d.y)), c)
 
 func _draw_fixes(b: float) -> void:
 	for f in Airport.FIXES:
-		var p := px(Airport.FIXES[f]); var c := Color("93a99f", b)
-		if Airport.ARR_FIXES.has(f): c = Color("b7a468", b)
-		elif Airport.DEP_FIXES.has(f): c = Color("7ba0c9", b)
+		var p := px(Airport.FIXES[f]); var c := UiKit.M_RING_NO.lightened(0.15)
 		var s := 6.5 * u
 		draw_polyline(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, s * 0.8), p + Vector2(-s, s * 0.8), p + Vector2(0, -s)]), c, 1.5 * u, true)
 		if range_nm < 55.0: _t([p + Vector2(0, 21 * u), p - Vector2(0, 22 * u), p + Vector2(48 * u, 0), p - Vector2(48 * u, 0)], f, c, 10.0)
 
 func _draw_mva(b: float) -> void:
 	if _mva.is_empty(): _build_mva()
-	for s in _mva: draw_line(px(s[0]), px(s[1]), Color("7a6a4a", b), 1.3 * u, true)
-	for l in _mva_lbl: _t([px(l[0])], l[1], Color("a08a5e", b), 6.0, 22)
+	for s in _mva: draw_line(px(s[0]), px(s[1]), Color(UiKit.TEXT, 0.22), 1.3 * u, true)
+	for l in _mva_lbl: _t([px(l[0])], l[1], UiKit.DIM, 6.0, 22)
 
 static func mva_ft(p: Vector2) -> float:
 	var w := Vector3(p.x * Units.M_PER_NM, 0, -p.y * Units.M_PER_NM)
@@ -149,7 +126,7 @@ func _build_mva() -> void:
 				var m := Vector2.ZERO
 				for q in pts: m += q / pts.size()
 				for q in pts: _mva.append([m, q])
-	for k in [Vector2(-28, 20), Vector2(-20, 32), Vector2(-26, -8), Vector2(2, -24), Vector2(24, -20), Vector2(20, 12), Vector2(-4, -7), Vector2(4, 28)]: _mva_lbl.append([k, str(int(mva_ft(k) / 100.0)).pad_zeros(3)])
+	for k in [Vector2(-28, 20), Vector2(-20, 32), Vector2(-26, -8), Vector2(2, -24), Vector2(24, -20), Vector2(20, 12), Vector2(-4, -7), Vector2(4, 28)]: _mva_lbl.append([k, UiKit.thousands(int(mva_ft(k)))])
 
 static func _edge_between(a: Vector2, b: Vector2) -> Vector2:
 	var o := Vector2(0.013, 0.017); var va := mva_ft(a + o)

@@ -72,7 +72,7 @@ func _radar() -> void:
 	Game.select(_find(P.ARRIVAL))
 	await _panel("radar_app", [func(c, v): drag(v, c.tl.position + c._px(Game.selected.pos), c.tl.position + c._px(Game.selected.pos) + Vector2(-260, 90), false)], "radar_app")
 	Game.select(null); Sim.wx.precip_rate = 0.6; Sim.wx.precip = "rain"
-	await _panel("radar_twr", [], "radar_twr"); await _panel("radar_app", [func(c, _v): c._toggle("mva"); c._toggle("routes"); c._toggle_brite(); c._sync_buttons(), func(c, v): var t = c.tracks.values(); drag(v, c.tl.position + t[0].px, c.tl.position + t[t.size() - 1].px)], "radar_app_rain")
+	await _panel("radar_twr", [], "radar_twr"); await _panel("radar_app", [func(c, _v): c.map.opt.mva = true; c.map.opt.routes = true; c.map.queue_redraw(), func(c, v): var t = c.tracks.values(); drag(v, c.tl.position + t[0].px, c.tl.position + t[t.size() - 1].px)], "radar_app_rain")
 	Sim.wx.precip_rate = 0.0; Sim.alerts = {}
 
 func _surface() -> void:

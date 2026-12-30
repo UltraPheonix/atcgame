@@ -28,7 +28,7 @@ func run() -> Array:
 			Game.select(null); Game.select(a); await wait(2)
 			if q[1] in ["CLEARANCE", "HEADING", "TAKEOFF"]: await snap(q[0], "list_%s" % String(q[0]).to_lower())
 			await tap(q[0], "work", "say_" + q[1]); await snap(q[0], "said_%s" % q[1].to_lower())
-			if q[1] == "TAXI": brain.open_blank("TAXI", "route"); await snap(q[0], "pick_route"); await tap(&"GND", "work", "twy_K"); await snap(q[0], "pick_route2")
+			if q[1] == "TAXI": brain.open_blank("TAXI", "route"); await snap(q[0], "pick_route");
 			if q[1] == "CLEARANCE": brain.open_blank("CLEARANCE", "squawk"); await snap(q[0], "pick_code"); brain.overview(); await snap(q[0], "form_clearance")
 			if q[1] == "HEADING": brain.open_blank("HEADING", "hdg"); await snap(q[0], "pick_heading"); brain.close_editor(); await tap(q[0], "work", "say_ALTITUDE"); brain.open_blank("ALTITUDE", "ft"); await snap(q[0], "pick_altitude")
 	if want("pickers") or want("land"):
