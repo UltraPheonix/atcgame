@@ -17,7 +17,7 @@ const CHANNELS := [["all", "All"], ["tower", "Tower"], ["fire", "Fire"], ["airfi
 const WHO_HEARS := {"all": "Everybody", "tower": "The controllers", "fire": "Fire and rescue", "airfield": "The airfield team", "ramp": "The ramp", "technicians": "The technicians", "snow": "The snow team"}
 ## our own surfaces: [taken from TowerMaterials, tint, {other values}]
 const LOOK := {
-	"walnut": ["oak_dark", Color(0.68, 0.555, 0.455), {"rough": 0.72, "bump": 0.8, "uv_scale": Vector2(1.35, 1.35), "spec": 0.42}], "black_metal": ["metal_dark", Color(0.085, 0.086, 0.090), {"rough": 0.80, "metal": 0.35}],
+	"walnut": ["oak_dark", Color(0.74, 0.62, 0.52), {"rough": 0.72, "bump": 0.8, "uv_scale": Vector2(1.35, 1.35), "spec": 0.42}], "black_metal": ["metal_dark", Color(0.085, 0.086, 0.090), {"rough": 0.80, "metal": 0.35}],
 	"bezel": ["metal_dark", Color(0.052, 0.053, 0.056), {"rough": 0.62, "metal": 0.3}], "console": ["metal_dark", Color(0.165, 0.167, 0.174), {"rough": 0.70, "metal": 0.45}], "console_warm": ["metal_dark", Color(0.300, 0.284, 0.258), {"rough": 0.72, "metal": 0.35}],
 	"leather": ["leather_tan", Color(0.40, 0.215, 0.115), {"rough": 0.80}], "leather_dark": ["leather_tan", Color(0.115, 0.066, 0.044), {"rough": 0.85}], "thread": ["print_white", Color(0.80, 0.68, 0.48), {}], "foam": ["rubber", Color(0.035, 0.035, 0.037), {}],
 	"shadow": ["rubber", Color(0.012, 0.012, 0.013), {}], "phone_black": ["plastic_black", Color(0.055, 0.056, 0.060), {"rough": 0.52}], "phone_red": ["red", Color(0.56, 0.030, 0.026), {"rough": 0.42}], "paper": ["print_white", Color(0.90, 0.885, 0.84), {}],

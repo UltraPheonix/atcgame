@@ -11,7 +11,7 @@ const Book := preload("res://guide/book.gd")
 const SIZE := Vector3(0.262, 0.046, 0.318)
 ## where binders lie, in tower metres: [position, turn in degrees, first page]
 const SPOTS := {
-	"tower": [Vector3(2.12, 50.681, -6.268), 90.0, "c_stations"],           ## on the ledge of the Tower desk, spine to the chair
+	"tower": [Vector3(4.397, 50.681, -4.467), 45.0, "c_stations"],         ## on the ledge of the desk beside the Tower console, spine to the room
 	"radar": [Vector3(-1.027, 46.222, -5.239), 28.0, "c_stations"],         ## Approach desk, on the left wing beside the screens
 	"equipment": [Vector3(3.375, 46.412, 5.785), -135.0, "c_machines"],       ## workbench, left of the logbook
 }
