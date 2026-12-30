@@ -1,5 +1,6 @@
 extends RefCounted
 ## Several pictures of the tower in one run (needs a display, skipped when headless). Used while building the tower:
+## --preset=low|medium|high|ultra: other than the player's own, to save memory. 
 ##   xvfb-run godot ... res://tests/runner.tscn -- --suite=tower_shots --out=DIR --shots=name,name --hour=13 --wx=fair --mods=tower
 ## A shot is one of SHOTS or "seat:TWR", "sit:TWR", "focus:radar_twr", or "x/y/z>x/y/z@fov".
 const SHOTS := {
@@ -22,6 +23,7 @@ func run() -> Array:
 	Sim.hour = float(a.get("hour", "13")); Sim.wx = WeatherState.from_preset(a.get("wx", "fair"))
 	# headless-like speed: nothing is drawn until a picture is wanted (the renderer here is a slow CPU one)
 	RenderingServer.render_loop_enabled = false
+	if a.has("preset"): Settings.data["gfx/preset"] = a.preset      # for this run only: lighter pictures while trying things out
 	main.args.erase("shot"); tree.root.add_child(main); for i in 3: await tree.process_frame
 	Game.start_shift({"seed": 7, "hour": float(a.get("hour", "13")), "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.7})
 	if a.has("mocked"): load("res://core/mock_traffic.gd").populate()
