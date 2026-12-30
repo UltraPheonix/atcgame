@@ -14,7 +14,7 @@ func run() -> Array:
 			for r in roads: var pts: PackedVector3Array = r["pts"]; for i in pts.size() - 1: if Units.dist_h(Geometry3D.get_closest_point_to_segment(p, pts[i], pts[i + 1]), p) < (r["w"] as float) * 0.5: wrong["road at %.0f/%.0f" % [p.x, p.z]] = p
 	var g := pl.grass.multimesh
 	for q in pl.spots:
-		var p: Vector3 = q[0]; if AfLayout.on_apron(p) or AfLayout.on_runway(p) or lay.on_taxiway(p): wrong["grass on pavement"] = p
+		var p: Vector3 = q[0]; if AfLayout.on_apron(p, 5.9) or AfLayout.on_runway(p, 7.4) or lay.on_taxiway(p, 0.1 - AfLayout.SHOULDER): wrong["grass on pavement"] = p
 	pl._sort(Vector3(0, 6, 300), 1.0); var near := 0; for id in pl.kinds: near += pl.kinds[id].near.multimesh.visible_instance_count
 	print("STAY plants: %s%d tufts, %d drawn leaf by leaf between the car parks, built in %d ms" % [line, g.instance_count, near, t])
 	if all < 500: bad.append("only %d plants" % all)

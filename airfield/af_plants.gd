@@ -73,7 +73,7 @@ func tufts(list: Array) -> void:
 	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = n; arr[Mesh.ARRAY_TEX_UV] = u; arr[Mesh.ARRAY_COLOR] = c; arr[Mesh.ARRAY_INDEX] = ix; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); m.surface_set_material(0, _mat("tuft", {"tex_px": 512.0}))
 	var box := AABB(spots[0][0], Vector3.ZERO); for s in spots: box = box.expand(s[0])
 	grass = _multi("Tufts", m, spots.size(), box.grow(2.0), false); grass.visibility_range_end = 900.0; var mm := grass.multimesh; mm.visible_instance_count = spots.size()
-	for i in spots.size(): var h := fposmod(i * 0.61803, 1.0); var s: float = spots[i][1]; mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3(s, s * (0.7 + 0.6 * fposmod(h * 5.0, 1.0)), s)), spots[i][0])); mm.set_instance_custom_data(i, Color(0.80 + 0.35 * fposmod(h * 3.0, 1.0), 0.85 + 0.2 * h, 0.0, h))
+	for i in spots.size(): var h := fposmod(i * 0.61803, 1.0); var s: float = spots[i][1]; mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, h * TAU).scaled(Vector3(s, s * (0.7 + 0.6 * fposmod(h * 5.0, 1.0)), s)), spots[i][0])); mm.set_instance_custom_data(i, Color(0.80 + 0.35 * fposmod(h * 3.0, 1.0), 0.85 + 0.2 * h, 3.0, h))
 
 func set_quality(q: int) -> void:
 	_cam = Vector3.INF; if grass != null: grass.visible = q >= 1
@@ -119,8 +119,8 @@ func airport(lay: AfLayout, roads: Array, paving: Array) -> void:
 	for r in roads: var pts: PackedVector3Array = r["pts"]; for i in pts.size() - 1: var a := Vector2(pts[i].x, pts[i].z); var b := Vector2(pts[i + 1].x, pts[i + 1].z); _ways.append([a, b, (r["w"] as float) * 0.5, Rect2(a, Vector2.ZERO).expand(b).grow((r["w"] as float) * 0.5 + 5.0)])
 	for s in [[AfNorth.HELI, 60.0, 26.0], [AfNorth.FIRE, 112.0, 34.0], [AfNorth.CLUB, 118.0, 36.0], [AfNorth.DOME, 22.0, 18.0], [AfNorth.BOATS, 42.0, 22.0]]: var c: Vector3 = s[0]; _keep.append(Rect2(c.x - (s[1] as float), c.z - (s[2] as float), 2.0 * (s[1] as float), 2.0 * (s[2] as float)))
 	var leaf := func() -> Color:      # late summer: most are green, some start to turn
-		var h := rng.randf_range(0.78, 1.18); var r := rng.randf(); return Color(h * rng.randf_range(0.88, 1.10), h, GREEN if r < 0.80 else (1.0 if r < 0.94 else 2.0), rng.randf())
-	var pine := func() -> Color: var h := rng.randf_range(0.70, 1.05); return Color(h * rng.randf_range(0.9, 1.05), h, GREEN, rng.randf())
+		var h := rng.randf_range(0.62, 1.10); var r := rng.randf(); return Color(h * rng.randf_range(0.85, 1.10), h, GREEN if r < 0.85 else (1.0 if r < 0.96 else 2.0), rng.randf())
+	var pine := func() -> Color: var h := rng.randf_range(0.55, 0.95); return Color(h * rng.randf_range(0.85, 1.05), h, GREEN, rng.randf())
 	var tree := func(p: Vector3, size: float, firs: float) -> void:
 		if rng.randf() < firs: plant("fir", p, size * rng.randf_range(0.80, 1.45), pine.call(), rng.randf())
 		else: plant("broad", p, size * rng.randf_range(0.80, 1.25), leaf.call(), rng.randf())
@@ -148,10 +148,12 @@ func airport(lay: AfLayout, roads: Array, paving: Array) -> void:
 		var lot: Rect2 = AfLandside.LOTS[i % 2]; var t := rng.randf(); var side := rng.randi() % 3; var p := Vector3(lerpf(lot.position.x, lot.end.x, t), 0, lot.position.y - 1.6) if side == 0 else (Vector3(lot.position.x - 1.8, 0, lerpf(lot.position.y, lot.end.y, t)) if side == 1 else Vector3(lerpf(lot.position.x, lot.end.x, t), 0, lot.end.y + 1.8))
 		if _open(p, -0.5) or side != 0: bush.call(p + Vector3(rng.randfn(0, 0.25), 0, rng.randfn(0, 0.25)), 0.85)
 	# the far shore side: firs and birches in loose woods between the sites, bushes where nobody mows
-	for i in 520:
-		var c := i / 13; var ctr := Vector3(-1500 + c * 78.0 + 30 * sin(c * 2.3), 0, -1204 - 9 * cos(c * 1.7)); var p := ctr + Vector3(rng.randfn(0, 17), 0, rng.randfn(0, 8)); if p.z > -1168.0 or not _open(p, 4.0): continue
-		if i % 13 < 9: tree.call(p, 1.15, 0.72 if c % 4 else 0.25)
-		else: bush.call(p + Vector3(0, 0, 9), 1.5)
+	for c in 34:
+		var ctr := Vector3(-1560.0 + c * 94.0 + rng.randf_range(-30.0, 30.0), 0, rng.randf_range(-1222.0, -1196.0)); var wide := rng.randf_range(9.0, 34.0); var firs: float = [0.9, 0.15, 0.7, 0.35][c % 4]; var old := rng.randf_range(0.75, 1.55)
+		for i in int(wide * rng.randf_range(1.0, 1.7)): # one wood: thick in the middle, young trees and scrub round it
+			var q := Vector2(rng.randfn(0, 0.5), rng.randfn(0, 0.5)); var p := ctr + Vector3(q.x * wide, 0, q.y * minf(wide, 15.0)); if p.z > -1172.0 or not _open(p, 3.0): continue
+			tree.call(p, old * clampf(1.15 - 0.45 * q.length(), 0.45, 1.15), firs)
+		for i in int(wide * 0.8): var p := ctr + Vector3(rng.randfn(0, 0.8) * wide, 0, rng.randfn(0, 0.7) * minf(wide, 14.0)); if p.z < -1172.0 and _open(p, 3.0): bush.call(p, 1.7)
 	for c: Vector3 in [AfNorth.HELI, AfNorth.FIRE, AfNorth.CLUB, AfNorth.BOATS]:
 		for i in 26:
 			var a := rng.randf_range(-1.0, 1.0); var p := c + Vector3(a * 128.0, 0, -36.0 + 26.0 * absf(a) + rng.randfn(0, 5)); if not _open(p, 3.0) or p.z > -1070.0: continue
@@ -168,9 +170,12 @@ func _tufts(lay: AfLayout, rng: RandomNumberGenerator) -> void:
 			var d := pts[i + 1] - pts[i]; var l := d.length(); if l < 0.01: continue
 			var r := AfLayout.right(d / l) * side; var n := int(l / 0.55) + (1 if rng.randf() < fposmod(l / 0.55, 1.0) else 0)
 			for k in n:
-				var p := pts[i] + d * rng.randf() + r * (0.35 + 1.9 * rng.randf() * rng.randf()); var far := Units.dist_h(p, eye)
-				if far > 520.0 or rng.randf() > 1.15 - far / 520.0 or 0.5 + 0.5 * sin(p.x * 0.21) * cos(p.z * 0.17 + p.x * 0.05) < 0.22 or AfLayout.on_apron(p, 0.2) or AfLayout.on_runway(p, 0.5) or lay.on_taxiway(p, -0.2): continue
+				var p := pts[i] + d * rng.randf() + r * (AfLayout.SHOULDER + 0.10 + 2.6 * rng.randf() * rng.randf()); var far := Units.dist_h(p, eye)
+				if far > 520.0 or rng.randf() > 1.15 - far / 520.0 or 0.5 + 0.5 * sin(p.x * 0.21) * cos(p.z * 0.17 + p.x * 0.05) < 0.22 or _paved(lay, p): continue
 				out.append([p, rng.randf_range(0.45, 1.0)])
 	for i in 1500: # the edge of the apron itself
-		var p := Vector3(rng.randf_range(-420, 420), 0, -104.4 - 1.6 * rng.randf() * rng.randf()); if not lay.on_taxiway(p, -0.4) and not AfLayout.on_apron(p, 0.2) and 0.5 + 0.5 * sin(p.x * 0.17) > 0.15: out.append([p, rng.randf_range(0.45, 1.05)])
+		var p := Vector3(rng.randf_range(-420, 420), 0, -110.15 - 2.4 * rng.randf() * rng.randf()); if not _paved(lay, p) and 0.5 + 0.5 * sin(p.x * 0.17) > 0.15: out.append([p, rng.randf_range(0.45, 1.05)])
 	if not out.is_empty(): tufts(out)
+
+## On the pavement or on its shoulder, where nothing grows.
+static func _paved(lay: AfLayout, p: Vector3) -> bool: return AfLayout.on_apron(p, 6.0) or AfLayout.on_runway(p, 7.6) or lay.on_taxiway(p, -AfLayout.SHOULDER)
