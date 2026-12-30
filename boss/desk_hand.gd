@@ -153,7 +153,7 @@ func order_words(n: int) -> String:
 func _order_lamp(n: int) -> String:
 	var l := orders(); if n >= l.size() or not l[n].ok: return ""
 	if not question().is_empty() or not other().is_empty(): return "green"
-	if incident().level not in ["danger", "worse"]: return ""
+	if incident().get("level", "") not in ["danger", "worse"]: return ""
 	return "amber" if l[n].id == _keep("best", _best) else "green"
 ## What somebody has proposed, otherwise what would help most.
 func _best() -> String:
