@@ -8,8 +8,8 @@ const P := Aircraft.Phase
 const NM := 1852.0
 const CLOSE_M := 750.0                   ## nearer than this to something fast, at much the same height, is a close call
 const HELIS := {
-	"rescue": {"cs": "RESCUE2", "say": "Rescue two", "voice": 6, "color": Color(0.93, 0.93, 0.9), "stripe": Color(0.78, 0.05, 0.04)},
-	"coast": {"cs": "COAST7", "say": "Coastguard seven", "voice": 2, "color": Color(0.95, 0.42, 0.06), "stripe": Color(0.96, 0.96, 0.95)}}
+	"rescue": {"cs": "Rescue 2", "say": "Rescue two", "word": "Rescue", "no": "2", "voice": 6, "color": Color(0.93, 0.93, 0.9), "stripe": Color(0.78, 0.05, 0.04)},
+	"coast": {"cs": "Coastguard 7", "say": "Coastguard seven", "word": "Coastguard", "no": "7", "voice": 2, "color": Color(0.95, 0.42, 0.06), "stripe": Color(0.96, 0.96, 0.95)}}
 
 var life: Life
 var rng := RandomNumberGenerator.new()
@@ -50,7 +50,7 @@ func offer(pos: StringName) -> bool:
 ## Coastguard: along the shore, across the final where the arrivals come down.
 func start_heli(who: String) -> bool:
 	if not heli.is_empty() or not life.mine(&"TWR") or life.field() == null or life.sim.wx.vis_sm < 1.5 or life.sim.wx.wind_kt > 38.0: return false
-	_last[who] = life.sim.time; var w: Dictionary = HELIS[who]; var a := Aircraft.new(); a.id = -201 if who == "rescue" else -202; a.callsign = w.cs; a.spoken_callsign = w.say; a.airline = ""; a.flight_no = w.cs; a.voice = w.voice; a.type = "C172"
+	_last[who] = life.sim.time; var w: Dictionary = HELIS[who]; var a := Aircraft.new(); a.id = -201 if who == "rescue" else -202; a.callsign = w.cs; a.spoken_callsign = w.say; a.airline = w.word; a.flight_no = w.no; a.voice = w.voice; a.type = "C172"
 	a.controller = &"TWR"; a.phase = P.TAXI_OUT; a.checked_in = true
 	heli = {"who": who, "ac": a, "state": "wait", "q": 0, "t": life.sim.time, "asked": 0, "v": 0.0, "hdg": 0.0, "leg": 0, "near": false, "held": 0.0}
 	if who == "rescue":
@@ -153,7 +153,7 @@ func start_student() -> bool:
 	if student != null or not life.mine(&"TWR") or not life.sim.wx.is_vmc(): return false
 	var tr: TrafficManager = life.mod("traffic"); var a: Aircraft = tr.plans.make_arrival({"type": "C172", "ga": true}); var st := tr.pick_stand("C172"); if st == "": tr.plans.release(a); return false
 	var rw := _circuit_runway(); a.stand = st; a.type = "C172"; a.vfr = true; a.pax = 1; a.assigned_runway = rw; a.phase = P.ARRIVAL; a.on_ground = false; a.engines_on = true; a.controller = &"TWR"; a.checked_in = true
-	a.pos = Vector3(-_side(rw) * 2500.0, Units.y_from_alt(1500.0), -8200.0); a.heading = 180.0; a.track = 180.0; a.ias = 95.0; a.gs = 95.0; a.asg_heading = 180.0; a.asg_alt = 1500.0; a.asg_speed = -1.0
+	a.pos = Vector3(-_side(rw) * 2500.0, Units.y_from_alt(1500.0), -8200.0); a.heading = 180.0; a.track = 180.0; a.ias = 95.0; a.gs = 95.0; a.asg_heading = 180.0; a.asg_alt = 1500.0; a.asg_speed = 95.0
 	a.lights = {"nav": true, "beacon": true, "strobe": true, "landing": true, "taxi": false}; a.tags.no_regular = true; a.tags.circuit = true; a.tags.no_turn = true
 	tr._add_aircraft(a); student = a; _circ = {"leg": "join", "t": life.sim.time, "left": rng.randi_range(4, 6), "q": 0, "wait": 0.0}; _quiet_ai(a)
 	Radio.pilot_call(a, &"POSITION", {"text": "student pilot with a teacher, four miles north, we would like to fly %d circuits on runway %s" % [_circ.left, rw]}); life.note("A student pilot joins the circuit"); return true
@@ -166,48 +166,76 @@ func _order(a: Aircraft, cmds: Array) -> void: for c in cmds: life.sim.commands.
 
 func _step_student() -> void:
 	var a := student; if not life.sim.aircraft.has(a) or a.phase == P.CRASHED: student = null; return
+	if life.extra_until < life.sim.time + 5.0: life.extra_nm = 2.0; life.extra_until = life.sim.time + 30.0            # Approach leaves him room
 	var rw := a.assigned_runway; var l := Airport.rwy_local(rw, a.pos); var out := l.x / NM; var side := absf(l.y) / NM; var h := Airport.RWY[rw].hdg as float; var away := 0.0; var t: float = life.sim.time
 	match str(_circ.leg):
 		"join":
 			_order(a, [{"t": "HEADING", "hdg": 180.0, "turn": ""}, {"t": "ALTITUDE", "ft": 1000.0}]); _circ.leg = "joining"
-		"joining": if side < 1.25: _downwind(a, h)
+		"joining": if side < 2.1: _downwind(a, h)
 		"climb":
-			if a.alt() > 420.0 and a.phase == P.CLIMB: a.is_arrival = true; a.approach_runway = ""; life.sim.set_phase(a, P.ARRIVAL); _order(a, [{"t": "HEADING", "hdg": h, "turn": ""}, {"t": "ALTITUDE", "ft": 1000.0}]); _circ.leg = "up"
+			if a.alt() > 420.0 and a.phase == P.CLIMB: _order(a, [{"t": "HEADING", "hdg": h, "turn": ""}, {"t": "ALTITUDE", "ft": 1000.0}]); _circ.leg = "up"
 		"up":
-			if a.alt() > 650.0 and out > 1.7: _order(a, [{"t": "HEADING", "hdg": 360.0, "turn": ""}]); _circ.leg = "cross"
+			if a.alt() > 650.0 and out > 1.7: a.is_arrival = true; a.approach_runway = ""; life.sim.set_phase(a, P.ARRIVAL); _order(a, [{"t": "HEADING", "hdg": 360.0, "turn": ""}]); _circ.leg = "cross"
 		"cross": if side > 0.85: _downwind(a, h)
 		"downwind":
 			if out < 0.3: _circ.leg = "abeam"; _abeam(a, rw)
 		"abeam":
-			_circ.wait -= 1.0
-			if out < -0.7 and _circ.wait <= 0.0 and _circ.q == 0 or out < -4.5: _final(a, rw)
+			_look_for_gap(a, rw, out, h)
+		"orbit":
+			if _circ.t > 0.0 and t - _circ.t > 50.0: _circ.t = -t; _order(a, [{"t": "HEADING", "hdg": fposmod(h + 180.0, 360.0), "turn": _away(rw)}])
+			elif _circ.t < 0.0 and t + _circ.t > 50.0: _circ.leg = "abeam"
 		"final":
 			if a.phase == P.GO_AROUND: a.tags.event_go_around = true; _circ.leg = "around"; _circ.t = t
 			elif a.phase == P.LANDING_ROLL:
 				if _circ.left <= 1: _circ.leg = "stop"; a.tags.erase("circuit"); life.sim.ai._busy.erase(a.id); a.tags.erase("no_turn"); flown.laps += 1
 				else: _circ.leg = "touch"; _circ.t = t; a.tags["driver"] = _touch_and_go
-		"around": if t - _circ.t > 6.0 and a.alt() > 420.0: life.sim.set_phase(a, P.ARRIVAL); a.approach_runway = ""; a.request = &""; _order(a, [{"t": "HEADING", "hdg": h, "turn": ""}, {"t": "ALTITUDE", "ft": 1000.0}]); _circ.leg = "up"
+		"around": _quiet_ai(a); if t - _circ.t > 6.0 and a.alt() > 420.0: life.sim.set_phase(a, P.ARRIVAL); a.approach_runway = ""; a.request = &""; _order(a, [{"t": "HEADING", "hdg": h, "turn": ""}, {"t": "ALTITUDE", "ft": 1000.0}]); _circ.leg = "up"
 		"stop": if a.phase in [P.VACATING, P.TAXI_IN, P.ARRIVED]: student = null
-	if student != null and str(_circ.leg) in ["up", "cross", "downwind", "joining", "climb"] and a.request in [&"HANDOFF", &"CHECKIN"]: a.request = &""
+	if student == null or not str(_circ.leg) in ["up", "cross", "downwind", "joining", "climb", "abeam", "orbit"]: return
+	life.sim.state_of(a).last_call = t; a.tags.airborne_time = t - 30.0; if a.request in [&"HANDOFF", &"CHECKIN"]: a.request = &""                            # he stays with Tower
 
 func _downwind(a: Aircraft, h: float) -> void:
 	if life.sim.rwy_config.flow != ("WEST" if a.assigned_runway == "27R" else "EAST"): a.assigned_runway = _circuit_runway(); h = Airport.RWY[a.assigned_runway].hdg
-	_order(a, [{"t": "HEADING", "hdg": fposmod(h + 180.0, 360.0), "turn": ""}]); _circ.leg = "downwind"
+	a.asg_speed = 95.0; _order(a, [{"t": "HEADING", "hdg": fposmod(h + 180.0, 360.0), "turn": ""}]); _circ.leg = "downwind"
+
+## Seconds until he touches down when he turns in now.
+func _eta(a: Aircraft, rw: String) -> float:
+	var l := Airport.rwy_local(rw, a.pos); var out := l.x / NM; var fin := maxf(2.2, -out)
+	return (maxf(2.2 + out, 0.0) + absf(l.y) / NM) / 95.0 * 3600.0 + (fin - 1.0) / 75.0 * 3600.0 + 65.0
+
+## Who lands too close to that moment: [seconds, who], or [INF, null]. A minute behind the one in front, more behind a heavy, a minute and a half before the next.
+func _in_the_way(me: Aircraft, rw: String, eta: float) -> Array:
+	var best := [INF, null]
+	for a: Aircraft in life.sim.aircraft:
+		if a == me or not a.is_arrival or a.on_ground or a.approach_runway != rw: continue
+		var t := maxf(AirportSystems.final_nm(a), 0.0) / maxf(a.gs, 70.0) * 3600.0; var gap := eta - t
+		if gap < (110.0 if a.perf().wake in ["H", "J"] else 65.0) and gap > -90.0 and t < best[0]: best = [t, a]
+	return best
 
 ## Abeam the start of the runway he asks: now, or behind somebody.
 func _abeam(a: Aircraft, rw: String) -> void:
-	var n: Array = life.field().next_landing(Airport.RWY[rw].pair); var last: bool = _circ.left <= 1; _circ.wait = 0.0
+	var eta := _eta(a, rw); var n := _in_the_way(a, rw, eta); var last: bool = _circ.left <= 1; _circ.now = false
 	Radio.pilot_call(a, &"POSITION", {"text": "downwind runway %s, %s" % [rw, "full stop this time" if last else "touch and go"]})
-	if n[0] < 45.0 or n[0] > 260.0 or n[1] == null: return
-	_circ.q = life.field().ask("%s is on downwind: before or after %s?" % [a.callsign, n[1].callsign], "%s lands in %s. The student needs about 2:30 to the runway." % [n[1].callsign, Life.mmss(n[0])], "After it", "Before it", _turn_in.bind(n[0], n[1].callsign))
+	if n[1] == null: return
+	_circ.q = life.field().ask("%s is on downwind: before or after %s?" % [a.callsign, n[1].callsign], "%s lands in %s. The student needs %s from here." % [n[1].callsign, Life.mmss(n[0]), Life.mmss(eta)], "After it", "Before it", _turn_in.bind(n[1].callsign))
 
-func _turn_in(after: bool, s: float, who: String) -> void:
-	_circ.q = 0; _circ.wait = maxf(s - 95.0, 0.0) if after else 0.0; life.director.decided()
+func _turn_in(after: bool, who: String) -> void:
+	_circ.q = 0; _circ.now = not after; life.director.decided()
 	life.controller_says(&"TWR", student, "number two behind %s, fly on a little" % who if after else "turn in now, short approach")
+
+## He flies on until there is a gap; too far out he makes a full turn and looks again.
+func _look_for_gap(a: Aircraft, rw: String, out: float, h: float) -> void:
+	if out > -1.9 or _circ.q != 0 and out > -3.4: return
+	if _circ.now or _in_the_way(a, rw, _eta(a, rw))[1] == null: _final(a, rw); return
+	if out > -3.4: return
+	if _circ.q != 0: life.field().withdraw(_circ.q); _circ.q = 0
+	_circ.leg = "orbit"; _circ.t = life.sim.time; _order(a, [{"t": "HEADING", "hdg": h, "turn": _away(rw)}]); Radio.pilot_call(a, &"POSITION", {"text": "traffic on final, we make one full turn here"})
+func _away(rw: String) -> String: return "L" if rw == "27R" else "R"
 
 func _final(a: Aircraft, rw: String) -> void:
 	if _circ.q != 0: life.field().withdraw(_circ.q); _circ.q = 0
-	_order(a, [{"t": "APPROACH", "runway": rw, "kind": "VIS"}]); _circ.leg = "final"
+	if not life.sim.commands.execute(a, {"t": "APPROACH", "runway": rw, "kind": "VIS"}).ok: return                # too close in still: a little farther
+	_circ.leg = "final"; life.sim.ai._busy.erase(a.id)
 	if a.request != &"LANDING": life.sim.commands.raise_request(a, life.sim.state_of(a), &"LANDING", {"text": "turning in for runway %s" % rw}, &"POSITION")
 
 ## Rolls for a moment, then takes off again. Called by the simulation instead of its own taxi and roll code.
@@ -217,7 +245,8 @@ func _touch_and_go(a: Aircraft, st, dt: float) -> void:
 	if not slow and a.phase != P.TAKEOFF_ROLL: a.is_arrival = false; a.cleared_land = false; life.sim.set_phase(a, P.TAKEOFF_ROLL)
 	if slow or a.ias < 60.0: a.pitch = move_toward(a.pitch, 0.0, 3.0 * dt); return
 	a.pitch = minf(a.pitch + 4.0 * dt, 8.0); if a.pitch < 7.0: return
-	a.tags.erase("driver"); a.asg_alt = 1000.0; a.initial_alt = 1000; life.sim.flight.lift_off(a, st); life.sim.departed -= 1; _circ.left -= 1; flown.laps += 1; laps += 1; _circ.leg = "climb"
+	st.decrab = 0.0; st.over_gs_t = 0.0; st.said.erase("landing"); st.said.erase("landing2"); a.approach_runway = ""; a.established = false      # nothing of the landing may stay behind
+	a.tags.erase("driver"); a.asg_alt = 1000.0; a.initial_alt = 1000; life.sim.flight.lift_off(a, st); life.sim.departed -= 1; _circ.left -= 1; flown.laps += 1; laps += 1; _circ.leg = "climb"; _quiet_ai(a)
 
 # ================================================================== the aircraft that checks the landing beams
 func start_checker() -> bool:

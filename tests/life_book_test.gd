@@ -24,9 +24,12 @@ func book() -> void:
 	Logbook.write("user://life/broken.json", {"a": 1}); var f := FileAccess.open("user://life/broken.json", FileAccess.WRITE); f.store_string("{\"a\": "); f.close(); ok(Logbook.read("user://life/broken.json", {"b": 2}) == {"b": 2}, "a broken file stops the game")
 	if not keep.is_empty(): Logbook.write(Logbook.FILE, keep)
 
+func sample() -> Dictionary:
+	var r := rep(82.0, {"grade": "B+", "summary": "A good shift. Everybody got home.", "goals": [], "delays": {}, "config": {"hour": 9.0}}); r["logbook"] = {"rows": [["Shifts and hours", "14, 7 h 05 min"], ["Landings and takeoffs", "322"], ["Tower", "Rated, check shift next"]], "news": ["Personal best: 1500 points in one shift."], "hint": "In your last 5 shifts pilots waited 42 seconds on average. Answer first, even with \"stand by\", then sort it out."}; return r
+
 ## The last page has room for it.
 func page(tree: SceneTree) -> void:
-	var r := rep(82.0, {"grade": "B+", "summary": "A good shift. Everybody got home.", "goals": [], "delays": {}, "config": {"hour": 9.0}}); r["logbook"] = {"rows": [["Shifts and hours", "14, 7 h 05 min"], ["Landings and takeoffs", "322"], ["Tower", "Rated, check shift next"]], "news": ["Personal best: 1500 points in one shift."], "hint": "In your last 5 shifts pilots waited 42 seconds on average. Answer first, even with \"stand by\", then sort it out."}
+	var r := sample()
 	var box := SubViewport.new(); box.size = Vector2i(1600, 900); tree.root.add_child(box); var d: Control = load("res://ui/debrief.gd").new().setup(r, null, {"title": "Free shift"}); box.add_child(d); await tree.process_frame; await tree.process_frame
 	var low := 0.0; for b in d.blocks: if not b.has_meta("foot"): low = maxf(low, b.position.y + b.size.y)
 	print("  last page ends at ", low, " of 816"); ok(low <= 812.0, "the page runs into the buttons: %.0f" % low); box.queue_free()

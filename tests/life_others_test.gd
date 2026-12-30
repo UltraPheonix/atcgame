@@ -33,7 +33,7 @@ func go(seconds: float, until := Callable()) -> bool:
 func run() -> Array:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var only := arg("only", "heli,student,checker,calls").split(",")
 	s = AirportSystems.new(); s.set_process(false); tree.root.add_child(s); s.set_process(false); Sim.set_process(false)
-	var heard := func(m: Dictionary): if watch and (m.get("callsign", "") in ["RESCUE2", "COAST7", "CHECK1"] or Life.it != null and Life.it.others.student != null and m.get("callsign", "") == Life.it.others.student.callsign): print("   %5d %-6s %s" % [Sim.time, m.from, m.text])
+	var heard := func(m: Dictionary): if watch and (m.get("callsign", "") in ["Rescue 2", "Coastguard 7", "CHECK1"] or Life.it != null and Life.it.others.student != null and m.get("callsign", "") == Life.it.others.student.callsign): print("   %5d %-6s %s" % [Sim.time, m.from, m.text])
 	Bus.radio_message.connect(heard); watch = arg("watch", "1") == "1"
 	if "heli" in only: helis()
 	if "student" in only: student()
@@ -46,19 +46,28 @@ func helis() -> void:
 	ok(o.start_heli("rescue"), "the rescue helicopter does not come"); ok(not o.start_heli("coast"), "two helicopters at once"); ok(not s.questions.is_empty(), "nobody asks"); print("  ", s.questions[-1].text, " / ", s.questions[-1].note)
 	ok(go(1500.0, func(): return not o.heli.is_empty() and o.heli.leg == 1 and o.heli.state == "done"), "it does not come home: %s" % [o.heli]); if not o.heli.is_empty(): ok(o.heli.pos.distance_to(HeliView.PAD) < 2.0, "it lands beside the pad: %s" % o.heli.pos)
 	go(120.0); ok(o.heli.is_empty(), "it stays for ever")
-	say_yes = false; ok(o.start_heli("coast"), "the coastguard does not come"); var points: int = Sim.scoring.points; go(200.0); ok(o.heli.is_empty(), "it waits for ever when nobody answers"); ok(Sim.scoring.points < points, "ignoring it costs nothing"); say_yes = true
+	say_yes = false; ok(o.start_heli("coast"), "the coastguard does not come"); var cost := [0]; var on_score := func(e: Dictionary): if "no answer" in e.text: cost[0] = e.points
+	Bus.score_event.connect(on_score); go(200.0); Bus.score_event.disconnect(on_score); ok(o.heli.is_empty(), "it waits for ever when nobody answers"); ok(cost[0] < 0, "ignoring it costs nothing"); say_yes = true
 	ok(o.start_heli("coast") and go(400.0, func(): return o.heli.is_empty()), "the coastguard never gets across")
 	# let through at the wrong moment
 	o.start_heli("coast"); var a := Aircraft.new(); a.callsign = "TST1"; a.id = 4000; a.type = "A320"; a.gs = 140.0; a.phase = P.CLIMB; a.pos = o.heli.pos + Vector3(300, 40, 0); Sim.aircraft.append(a); var before := o.close_calls; o._near(); Sim.aircraft.erase(a); ok(o.close_calls == before + 1, "nobody notices how close that was")
 	print("  helicopters: ", o.report())
 
+func _watch_student(top: Array, a: Aircraft, o: Others) -> bool:
+	if Sim.crashed and top[2] == 0.0:
+		top[2] = 1.0; print("    CRASH at %d, student at %s %s: " % [Sim.time, a.pos, P.keys()[a.phase]], Sim.alerts.values().map(func(x): return x.get("text", "")))
+		for b in Sim.aircraft:
+			if Units.dist_h(a.pos, b.pos) < 4000.0 or b.phase == P.CRASHED: print("       %s %s at %s, %d kt, with %s" % [b.callsign, P.keys()[b.phase], b.pos, b.gs, b.controller])
+	if not a.on_ground: top[0] = maxf(top[0], a.alt())
+	if watch and Sim.time > top[1]: top[1] = Sim.time + 30.0; var l := Airport.rwy_local(a.assigned_runway, a.pos); print("      %5d %-9s along %5.1f side %5.1f nm, %4d ft %3d kt heading %3d, %s" % [Sim.time, o._circ.leg, l.x / Units.M_PER_NM, l.y / Units.M_PER_NM, a.alt(), a.gs, a.heading, P.keys()[a.phase]])
+	return o.student == null
 func student() -> void:
 	for flow in ["WEST", "EAST"]:
-		var life := shift(["TWR"], {"flow": flow}); go(60.0); var o := life.others; ok(o.start_student(), "no student"); var a := o.student; var top := 0.0; var t0: float = Sim.time; if a == null: continue
-		var done := go(3600.0, func(): top = maxf(top, a.alt() if not a.on_ground else 0.0); return o.student == null)
-		print("  student %s: %d laps in %.0f minutes, highest %d ft, %s at %s" % [flow, o.flown.laps, (Sim.time - t0) / 60.0, top, P.keys()[a.phase], a.controller])
+		var life := shift(["TWR"], {"flow": flow}); go(60.0); var o := life.others; ok(o.start_student(), "no student"); var a := o.student; var top := [0.0, 0.0, 0.0]; var t0: float = Sim.time; if a == null: continue
+		var done := go(3600.0, _watch_student.bind(top, a, o))
+		print("  student %s: %d laps in %.0f minutes, highest %d ft, %s at %s" % [flow, o.flown.laps, (Sim.time - t0) / 60.0, top[0], P.keys()[a.phase], a.controller])
 		ok(done, "%s: the student is never finished: %s %s" % [flow, o._circ, a.phase]); ok(o.flown.laps >= 3, "%s: only %d circuits" % [flow, o.flown.laps]); ok(a.on_ground and a.phase != P.CRASHED, "%s: not on the ground" % flow); ok(not Sim.crashed, "%s: a crash" % flow)
-		ok(go(600.0, func(): return a.phase == P.ARRIVED), "%s: the student does not find the way to the stand (%s)" % [flow, P.keys()[a.phase]]); print("    losses ", Sim.separation.losses.map(func(l): return l.text))
+		ok(go(600.0, func(): return a.phase == P.ARRIVED), "%s: the student does not find the way to the stand (%s, %s at %s, %s)" % [flow, P.keys()[a.phase], a.request, a.controller, a.taxi_nodes]); print("    losses ", Sim.separation.losses.map(func(l): return l.text))
 
 func checker() -> void:
 	var life := shift(["TWR"]); var o := life.others; ok(o.start_checker(), "no checker"); var here := go(300.0, func(): return o.checker != null); ok(here, "it never appears"); var a := o.checker; if a == null: return

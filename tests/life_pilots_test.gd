@@ -24,7 +24,9 @@ func crew(habit: String) -> Dictionary: return Pilots.all().filter(func(p): retu
 func run() -> Array:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame
 	s = AirportSystems.new(); s.set_process(false); tree.root.add_child(s); s.set_process(false); Sim.set_process(false); Bus.radio_message.connect(_on_msg); Settings.data["game/readback_errors"] = true
-	data(); mistakes(); turns(); english(); memory(); favours()
+	var only := "data,mistakes,turns,english,memory,favours"
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
+	for part in only.split(","): call(part)
 	Bus.radio_message.disconnect(_on_msg); Game.state = Game.State.MENU; Sim.running = false; s.free(); Radio.stop_all(); return fails
 
 func data() -> void:
@@ -62,8 +64,9 @@ func turns() -> void:
 			if Sim.time > next and not Radio.busy(&"GND"): next = Sim.time + 1.0; var act := ai.think(&"GND"); if not act.is_empty(): ai._send(&"GND", act)
 			for a in Sim.aircraft:
 				if a.phase == P.TAXI_OUT and a.controller == &"GND" and not a.tags.has("was_lost") and n < 4 and a.taxi_nodes.size() > 5 and got.is_empty() and life.pilots.misturn(a): n += 1; got = {"ac": a, "t": Sim.time}; print("  wrong turn: ", a.callsign, " to ", Sim.state_of(a).goal)
-			if not got.is_empty() and fmod(Sim.time, 30.0) < 0.1: var g: Aircraft = got.ac; var q: Variant = Sim.state_of(g); if q != null: print("    ", int(Sim.time), " ", g.request, " goal ", q.goal, " v ", q.v, " stop ", q.at_stop, " hold ", q.hold_cmd, " ", g.taxi_nodes, " lost ", life.pilots._lost.has(g.id))
-			if not got.is_empty() and got.ac.request == &"TAXI" and not got.has("asked"): got["asked"] = true; ok(Pilots.where(got.ac).begins_with("taxiway "), "it does not know where it stands")
+			if got.has("asked") and got.ac.request == &"TAXI" and Sim.time - got.asked > 60.0:
+				var g: Aircraft = got.ac; var res: Dictionary = Sim.commands.execute(g, {"t": "TAXI", "runway": g.assigned_runway}); print("    the AI waits (", ai._taxi_out(g, ai._on_field()), "), order by hand: ", res); ok(res.ok, "it cannot be sent on: %s" % [res]); got.asked = INF
+			if not got.is_empty() and got.ac.request == &"TAXI" and not got.has("asked"): got["asked"] = Sim.time; ok(Pilots.where(got.ac).begins_with("taxiway "), "it does not know where it stands")
 			if got.has("asked") and got.ac.request == &"" and got.ac.taxi_nodes.size() > 2: back += 1; go(6.0); print("  ", words(got.ac.callsign).split("\n")[-1]); break
 		if n >= 3: break
 	ok(n > 0, "nobody can take a wrong turn"); ok(back == n, "%d wrong turns, %d found the way again" % [n, back])
@@ -78,7 +81,7 @@ func memory() -> void:
 
 ## Every favour can be asked for; yes gives the real order, no is said on the radio.
 func favours() -> void:
-	var seen := {}; var yes := {}; var plans := {"APP": {"weather": "fair"}, "TWR": {"weather": "windy"}, "GND": {}, "DEL": {}}
+	var seen := {}; var yes := {}; var plans := {"APP": {"weather": "fair"}, "TWR": {"weather": "rain"}, "GND": {}, "DEL": {}}
 	for desk in plans:
 		for round in 2:
 			var life := shift([desk], plans[desk].merged({"seed": 20 + round, "traffic": 0.7})); var next := 0.0; var ai: AIControllers = Sim.ai; var try := 30.0

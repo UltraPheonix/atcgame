@@ -4,7 +4,8 @@ extends RefCounted
 
 static func read(path: String, empty: Variant) -> Variant:
 	if not FileAccess.file_exists(path): return empty
-	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)); return j if typeof(j) == typeof(empty) else empty
+	var j := JSON.new(); if j.parse(FileAccess.get_file_as_string(path)) != OK: return empty                      # a broken file: start a new one
+	return j.data if typeof(j.data) == typeof(empty) else empty
 
 static func write(path: String, data: Variant) -> void:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
