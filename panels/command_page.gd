@@ -371,7 +371,9 @@ func _flow(items: Array, fs: int, w: float) -> Array:
 
 func _item(it: Dictionary, y: float) -> void:
 	var fs := UiKit.S_SAY; var at := Vector2(it.x, y + fs)
-	if it.k == "": UiKit.text(self, at, it.text, fs, UiKit.TEXT); if it.get("post", "") != "": UiKit.text(self, at + Vector2(it.w, 0), it.post, fs, UiKit.TEXT)
+	if it.k == "":
+		UiKit.text(self, at, it.text, fs, UiKit.TEXT)
+		if it.get("post", "") != "": UiKit.text(self, at + Vector2(it.w, 0), it.post, fs, UiKit.TEXT)
 	else:
 		var id := "word_%s_%s" % [it.t, it.k]; var r := UiKit.blank(self, at, it.text, UiKit.KEY_WAIT if it.st == "open" else (UiKit.KEY_ON if hot == id or brain.editing == it.t and brain.blank == it.k else UiKit.KEY_OFF), fs)
 		if it.get("post", "") != "": UiKit.text(self, at + Vector2(it.w, 0), it.post, fs, UiKit.TEXT)

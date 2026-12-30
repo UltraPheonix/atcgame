@@ -76,7 +76,7 @@ func _drafts(a: Aircraft) -> void:
 		ok(not brain.cmd_of("LAND").is_empty() and str(brain.stack) == had, "the unsent call was lost when another aircraft was looked at")
 	look("overview")
 	ok(await tap(&"TWR", "work", "row_runway"), "blank cannot be opened from the overview"); ok(brain.blank == "runway", "the runway blank did not open")
-	ok(await tap(&"TWR", "talk", "word_LAND_wind"), "the wind in the sentence cannot be touched"); ok(brain.blank == "wind", "touching the wind did not open it")
+	ok(await tap(&"TWR", "talk", "word_LAND_wind"), "the wind in the sentence cannot be touched: %s %s" % [brain.sentence(), area(&"TWR", "talk").targets.map(func(x): return x.id)]); ok(brain.blank == "wind", "touching the wind did not open it")
 	ok(await tap(&"TWR", "foot", "more"), "no way to say more"); ok(area(&"TWR", "work").page() == "list", "instructions do not come back")
 	ok(await tap(&"TWR", "work", "say_WIND"), "a second instruction cannot be added"); ok(brain.stack.size() == 2, "only %d instructions in the call" % brain.stack.size()); look("two instructions")
 	await tap(&"TWR", "foot", "clear"); ok(brain.stack.is_empty(), "Clear does not clear")
