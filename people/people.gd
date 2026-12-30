@@ -41,6 +41,7 @@ var mugs := {}                               ## desk -> MeshInstance3D
 var borrowed := {}                           ## desk -> person: the player took it over from the chair and gives it back by walking away
 var open := false                            ## somebody works in the tower
 var spent_us := 0.0                          ## us for all of them in the last second's average frame
+var frame_us := 0                            ## us in the last frame
 var _root := Node.new()
 var _touch := {}                             ## person id -> Interactable
 var _solid := {}                             ## person id -> StaticBody3D
@@ -137,7 +138,9 @@ func _staffing() -> void:
 	for d in WORKED:
 		var p: Coworker = all.get(DESK_OWNER[d]); if p == null: continue
 		if d == _taking: continue
-		if _wanted(d): borrowed.erase(d); if p.desk != d and p.get_meta("order", {}).is_empty(): _go_home(p)
+		if _wanted(d):
+			borrowed.erase(d)
+			if p.desk != d and p.get_meta("order", {}).is_empty(): _go_home(p)
 		elif p.desk == d and not borrowed.has(d): _give_up(p)
 
 # ------------------------------------------------------------------ desks
@@ -145,7 +148,7 @@ func _desk_at(d: StringName) -> Transform3D: return tower.chairs[d]._desk
 
 ## How a person sits at a desk: near enough that the hands lie on the keyboard with bent elbows.
 func seat_of(d: StringName, p: Coworker) -> Dictionary:
-	var t := _desk_at(d); var k: Array = DESK[d]; var m := p.body.m; var x: float = (k[0] + k[1]) * 0.5 - 0.03; var z: float = k[3] + 0.155 * m + 0.285 * m; var yaw := atan2(t.basis.z.x, t.basis.z.z); var h: float = k[4]
+	var t := _desk_at(d); var k: Array = DESK[d]; var m := p.body.m; var x: float = (k[0] + k[1]) * 0.5 - 0.03; var z: float = maxf(k[3] + 0.155 * m + 0.285 * m, k[5] + 0.235); var yaw := atan2(t.basis.z.x, t.basis.z.z); var h: float = k[4]
 	return {"kind": "chair", "chair": tower.chairs[d], "desk": d, "yaw": yaw, "height": 0.50, "at": t * Vector3(x, 0, z), "out": t * Vector3(x, 0, OUT), "stand": t * Vector3(x, 0, OUT - 0.34 * m), "keys": t * Vector3(k[0], h + 0.024, k[3]), "ball": t * Vector3(k[1], h + 0.03, k[3] + 0.01), "edge": t * Vector3(x, h, k[5]), "mug": t * Vector3(k[2], h + 0.004, k[3] + 0.04)}
 
 func bench(i: int) -> Dictionary:
@@ -164,10 +167,10 @@ func _get_up(p: Coworker) -> Array:
 	if s.is_empty(): return []
 	if s.get("chair") == null: return [{"do": "rise"}]
 	if p._holding(1) == "mug": p._carry("mug", 1, false); put_mug(p)
-	var side := _side(s, p); return [{"do": "roll", "to": s.out, "yaw": s.yaw, "secs": 1.05}, {"do": "rise"}, {"do": "shift", "to": side, "yaw": s.yaw + (0.9 if side.distance_to(s.out + Basis(Vector3.UP, s.yaw) * Vector3(0.68, 0, -0.18)) < 0.1 else -0.9) * -1.0}]
+	var side := _side(s, p); return [{"do": "roll", "to": s.out, "yaw": s.yaw, "secs": 1.35}, {"do": "rise"}, {"do": "shift", "to": side, "yaw": s.yaw + (0.9 if side.distance_to(s.out + Basis(Vector3.UP, s.yaw) * Vector3(0.68, 0, -0.18)) < 0.1 else -0.9) * -1.0}]
 
 func _sit_down(d: StringName, p: Coworker) -> Array:
-	var s := seat_of(d, p); var side: Vector3 = _side(s, p); return [{"do": "walk", "to": side}, {"do": "pull", "seat": s}, {"do": "shift", "to": s.stand, "yaw": s.yaw}, {"do": "sit", "seat": s}, {"do": "roll", "to": s.at, "yaw": s.yaw, "secs": 0.9, "after": func(): _mug(d, p); p.act = ""}]
+	var s := seat_of(d, p); var side: Vector3 = _side(s, p); return [{"do": "walk", "to": side}, {"do": "pull", "seat": s}, {"do": "shift", "to": s.stand, "yaw": s.yaw}, {"do": "sit", "seat": s}, {"do": "roll", "to": s.at, "yaw": s.yaw, "secs": 1.3, "after": func(): _mug(d, p); p.act = ""}]
 
 func _go_home(p: Coworker, now := true) -> void:
 	var h: StringName = HOME[p.id]
@@ -487,7 +490,7 @@ func _process(d: float) -> void:
 		else: while dt > 0.001: p.update(minf(dt, 0.1), false, false); dt -= 0.1
 		p.look.root.visible = seen; p._blob.visible = seen
 	if _frame % 20 == 0: _things()
-	spent_us = lerpf(spent_us, Time.get_ticks_usec() - t0, 0.02)
+	frame_us = Time.get_ticks_usec() - t0; spent_us = lerpf(spent_us, frame_us, 0.02)
 
 func _in_sight(p: Coworker, cam: Camera3D, far: float) -> bool:
 	if cam == null or p.state == Coworker.AWAY: return false
@@ -501,12 +504,12 @@ func _things() -> void:
 	for p: Coworker in all.values():
 		var i: Interactable = _touch[p.id]; var on: bool = p.state != Coworker.AWAY and _seen.get(p.id, false) and p.speaking <= 0.0 and _taking == &"" and near(p) < 4.0; i.enabled = on; i.collision_layer = 8 if on else 0
 		if on: i.prompt = _words(p)
-		_body(p, p.state == Coworker.STAND)
+		_body(p, true)
 
 func _body(p: Coworker, on: bool) -> void:
 	var s: StaticBody3D = _solid[p.id]; var clear := true
-	if on and Game.player != null: var f := tower.to_local(Game.player.global_position); clear = Vector2(f.x - p.at.x, f.z - p.at.z).length() > 0.50 or absf(f.y - p.at.y) > 1.5
-	s.collision_layer = 32 if on and clear and p.state == Coworker.STAND and p.path.is_empty() and p.is_free() else 0
+	if on and Game.player != null: var f := tower.to_local(Game.player.global_position); clear = Vector2(f.x - p.at.x, f.z - p.at.z).length() > (0.50 if s.collision_layer == 0 else 0.30) or absf(f.y - p.at.y) > 1.5
+	s.collision_layer = 32 if on and clear and p.state != Coworker.AWAY and p.path.is_empty() and p.is_free() else 0
 	# somebody stands where the player wants to go: a step aside
 	if on and not clear and p.is_free() and p.state == Coworker.STAND and ways.ready:
 		var f := tower.to_local(Game.player.global_position); var away := (p.at - f) * Vector3(1, 0, 1); away = away.normalized() if away.length() > 0.05 else p.right(); var q := ways.stand(p.at + away * 0.75, 0.6)

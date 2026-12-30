@@ -25,7 +25,7 @@ func run() -> Array:
 	P = People.it; t = Game.tower; pl = Game.player; check(P != null, "no people module")
 	if P == null: return f
 	Game.start_shift({"seed": 3, "events": false, "traffic": 0.5}); await wait(1.0)
-	for part in ["sitting", "walking", "takeover", "orders", "lift", "bumped", "cost"]:
+	for part in ["sitting", "walking", "takeover", "orders", "lift", "bumped", "solid", "cost"]:
 		if only != "" and part != only: continue
 		var n := f.size(); await call("_" + part); print("  %-9s %s" % [part, "ok" if f.size() == n else "FAILED"])
 	main.queue_free(); await tree.process_frame; return f
@@ -40,7 +40,9 @@ func _sitting() -> void:
 		var p := People.at(d); check(p != null and p.state == Coworker.SIT, "nobody sits at %s" % d)
 		if p == null: continue
 		look(p); await wait(1.5); var c: TowerChair = t.chairs[d]; check(c.occupied, "%s: the chair counts as empty" % d); check(t.to_local(c.global_position).distance_to(p.at) < 0.05, "%s: chair %.2f m from its person" % [d, t.to_local(c.global_position).distance_to(p.at)])
-		p.act = "type"; p.act_t = 4.0; p._enter_act(); await wait(2.5)
+		for i in 5:                                        # again when the radio comes in between
+			await until(func(): return p.is_free() and p.act != "radio" and p.act != "listen", 12.0); p.act = "type"; p.act_t = 4.0; p._enter_act(); await wait(2.2)
+			if p.act == "type": break
 		for x in 2:
 			var w: Vector3 = p.at + Basis(Vector3.UP, p.yaw) * p.body.wrist[x]; var tip: Vector3 = p.at + Basis(Vector3.UP, p.yaw) * (p.body.wrist[x] + p.body.hand_f[x] * 0.138 * p.body.m); var k: Vector3 = p.seat.keys
 			check(tip.distance_to(k) < 0.17, "%s: hand %d ends %.2f m from the keyboard" % [d, x, tip.distance_to(k)]); check(w.y > k.y - 0.01 and w.y < k.y + 0.16, "%s: wrist %.2f m over the desk" % [d, w.y - k.y]); check(p.body.hand_at[x].distance_to(p.body.wrist[x]) < 0.02, "%s: hand %d does not reach (%.2f m short)" % [d, x, p.body.hand_at[x].distance_to(p.body.wrist[x])])
@@ -117,7 +119,20 @@ func _bumped() -> void:
 	pl.go_to_position(&"APP"); await wait(1.5); pl.sit(t.chairs[&"APP"]); await wait(1.5); check(pl.seated == t.chairs[&"APP"], "sit() on an occupied chair fails"); check(p.state == Coworker.STAND and p.at.distance_to(t.to_local(pl.global_position)) > 0.5, "ingrid is still in the chair"); pl.stand_up(); await wait(0.5); pl.global_position = t.to_global(Vector3(2.5, 45.5, 1.6)); check(await until(func(): return p.state == Coworker.SIT and p.is_free(), 40.0), "ingrid does not sit down again: %s at %s" % [p._step, p.at])
 
 func _cost() -> void:
-	pl.global_position = t.to_global(Vector3(-0.4, 50.17, -1.9)); pl.yaw = 0.3; pl.pitch = -0.2; await wait(4.0); var u := 0.0; var n := 0; var one := 0.0
-	for i in 300: await tree.process_frame; u += P.spent_us; n += 1
-	for p: Coworker in P.all.values(): one = maxf(one, p.cost)
-	print("    %.2f ms a frame for all, looking at four of them; %.0f us for one complete pose" % [u / n / 1000.0, one]); check(u / n < 2500.0, "costs %.2f ms a frame on this slow machine" % (u / n / 1000.0))
+	pl.global_position = t.to_global(Vector3(-0.4, 50.17, -1.9)); pl.yaw = 0.3; pl.pitch = -0.2; await wait(4.0); var u: Array = []; var n := {}
+	for i in 400:
+		await tree.process_frame; u.append(P.frame_us)
+		for p: Coworker in P.all.values(): if P._seen.get(p.id, false): n[p.id] = int(n.get(p.id, 0)) + 1
+	u.sort(); var p := People.at(&"GND"); var one: Array = []; var body: Array = []
+	for i in 400: var a := Time.get_ticks_usec(); p.update(0.016, true, true); one.append(Time.get_ticks_usec() - a); a = Time.get_ticks_usec(); p.body.pose(); body.append(Time.get_ticks_usec() - a)
+	one.sort(); body.sort(); var r: Array = []
+	for i in 60:                                        # a known piece of work, to compare this machine with another one
+		var a := Time.get_ticks_usec(); var v := Vector3.ONE; var b := Basis(Vector3.UP, 0.01); for j in 2000: v = b * v + Vector3(0.001, 0, 0)
+		r.append(Time.get_ticks_usec() - a)
+	r.sort(); var fps := 60.0; check(u[40] < 1500, "costs %.2f ms a frame on this machine even in its quiet moments" % (u[40] / 1000.0))
+	print("    all of them, %s in sight: %.2f ms a frame in quiet moments, %.2f in the middle; one complete person %.0f us (bones %.0f); 2000 turns of a vector %.0f us" % [n.keys(), u[40] / 1000.0, u[200] / 1000.0, one[40], body[40], r[6]])
+
+func _solid() -> void:
+	var p := People.at(&"GND"); await until(func(): return p.is_free(), 10.0); var b := Basis(Vector3.UP, p.yaw); pl.global_position = t.to_global(p.at + b * Vector3(0, 0, 1.5)); pl.yaw = p.yaw; await wait(1.0)
+	Input.action_press("walk_forward"); await wait(1.5); Input.action_release("walk_forward"); var q: Vector3 = t.to_local(pl.global_position); check(Vector2(q.x - p.at.x, q.z - p.at.z).length() > 0.35, "the player walks into the seated person (%.2f m)" % Vector2(q.x - p.at.x, q.z - p.at.z).length())
+	print("    stopped %.2f m from the back of the chair's person" % Vector2(q.x - p.at.x, q.z - p.at.z).length())

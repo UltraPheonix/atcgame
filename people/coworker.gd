@@ -155,12 +155,12 @@ func _settle(d: float) -> void:
 	for x in 2:
 		var f: Dictionary = _feet[x]
 		if f.on >= 0.0:
-			f.on += d; var h := _ground(_home(x)); f.to = f.to.lerp(h, 0.25); _swing(x, clampf(f.on / f.dur, 0.0, 1.0), f.to, f.tyaw, 0.12)
+			f.on += d; var h := _ground(_home(x) + _lead); f.to = f.to.lerp(h, 0.25); _swing(x, clampf(f.on / f.dur, 0.0, 1.0), f.to, f.tyaw, 0.12)
 			if f.on >= f.dur: f.on = -1.0; f.p = f.to; f.pitch = 0.0
 			return
-		f.pitch = move_toward(f.pitch, 0.0, d * 3.0); var e: float = Vector2(f.p.x - _home(x).x, f.p.z - _home(x).z).length() / thr + absf(angle_difference(f.yaw, yaw)) / 0.42
+		f.pitch = move_toward(f.pitch, 0.0, d * 3.0); var e: float = Vector2(f.p.x - _home(x).x - _lead.x, f.p.z - _home(x).z - _lead.z).length() / thr + absf(angle_difference(f.yaw, yaw)) / 0.42
 		if e > far: far = e; worst = x
-	if worst >= 0: _lift_foot(worst, _ground(_home(worst)), yaw + rnd(-0.05, 0.05), 0.30 if far > 2.0 else 0.38, 0.03 if _sit > 0.5 else 0.045)
+	if worst >= 0: _lift_foot(worst, _ground(_home(worst) + _lead), yaw + rnd(-0.05, 0.05), 0.24 if _lead != Vector3.ZERO else 0.30 if far > 2.0 else 0.38, 0.03 if _sit > 0.5 else 0.045)
 
 # ------------------------------------------------------------------ the way
 func go(p: PackedVector3Array) -> void:
@@ -242,7 +242,7 @@ func _do(d: float) -> bool:
 			else: hand(x, "chair", 0.35, grip)
 			return _st >= 1.3
 		"roll":
-			var k := smoothstep(0.0, 1.0, _st / _step.secs); at = (_step.from as Vector3).lerp(_step.to, k); yaw = lerp_angle(_step.y0, _step.yaw, k); _settle(d); _ride(d); if k >= 1.0 and _step.has("mark"): seat[_step.mark] = true
+			var k := smoothstep(0.0, 1.0, _st / _step.secs); _lead = ((_step.to as Vector3) - _step.from) * Vector3(1, 0, 1) * minf(0.42, 1.0 - k); at = (_step.from as Vector3).lerp(_step.to, k); yaw = lerp_angle(_step.y0, _step.yaw, k); _settle(d); _ride(d); _lead = Vector3.ZERO; if k >= 1.0 and _step.has("mark"): seat[_step.mark] = true
 			return _st >= _step.secs
 		"sit":
 			var s: Dictionary = seat; var k := clampf(_st / _step.get("secs", 1.5 + 0.35 * tired), 0.0, 1.0); var c: Vector3 = s.get("out", s.at) if s.get("chair") != null else s.at; yaw = lerp_angle(_step.y0, s.yaw, smoothstep(0.0, 0.4, k)); var from: Vector3 = _step.from
@@ -524,6 +524,7 @@ func _pose(d: float) -> void:
 	_hipy = lerpf(_hipy, y, 1.0 - exp(-d * (45.0 if y < _hipy else 12.0))) if not moving else y; h.y = _hipy + cos(g * 2.0 + 0.6) * -0.010 * s; b.hip = h
 	b.head_yaw = _hy; b.head_pitch = _hp; b.head_roll = _hr; b.eye_yaw = _ey; b.eye_pitch = _ep; _shape("sit", seated)
 var _reach := 0.0
+var _lead := Vector3.ZERO                 ## how far ahead a foot is put while the chair rolls
 var _swung := [0.0, 0.0]
 
 func _light(d: float) -> void:
