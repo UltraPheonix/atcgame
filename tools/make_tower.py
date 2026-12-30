@@ -257,9 +257,9 @@ def consoles():
         panel("atis", slope(.90, mid + .015) @ T(0, 0, .006), .010, .02); props.strip_printer(sc, T(1.80, YL - .002, -(DF + .34))); cabin.barograph(sc, slope(1.40, .30) @ RX(64) @ T(0, .001, 0) @ RX(26))
         props.headset(sc, T(.80, YL, -(DF + .13)) @ RY(-25)); props.pad(sc, T(1.16, YL, -(DF + .125)) @ RY(5), "freqs", .14); props.pen(sc, T(1.28, YL, -(DF + .12)) @ RY(80)); props.stripstack(sc, T(1.72, ye, -7.01), 7); props.desk_lamp(sc, T(1.95, ye, -7.03), 25)
     with sc.at(face(45)):
-        cabin.fascia(sc, slope, -2.045, -.19, .045, .585)
-        for id, t in (("lighting", -1.61), ("emergency", -1.12), ("runway_config", -.45)): panel(id, slope(t, mid + .015) @ T(0, 0, .006), .010, .02, "red" if id == "emergency" else "plastic_black")
-        props.crash_phone(sc, slope(-.82, mid) @ RX(90)); pic("crash", .16, slope(-.82, .085) @ T(0, 0, .0065)); spot("crash_phone", slope(-.82, mid) @ T(0, 0, .05))
+        cabin.fascia(sc, slope, -2.315, -.445, .045, .585)
+        for id, t in (("lighting", -1.89), ("emergency", -1.41), ("runway_config", -.70)): panel(id, slope(t, mid + .015) @ T(0, 0, .006), .010, .02, "red" if id == "emergency" else "plastic_black")
+        props.crash_phone(sc, slope(-1.10, mid) @ RX(90)); pic("crash", .16, slope(-1.10, .085) @ T(0, 0, .0065)); spot("crash_phone", slope(-1.10, mid) @ T(0, 0, .05))
         pic("n_SPR", .15, slope(.81, .06) @ T(0, 0, .002)); props.desk_lamp(sc, T(.22, ye, -7.03), 15); props.desk_lamp(sc, T(2.1, ye, -7.03), -20)
         props.laptop(sc, T(.62, YL, -(DF + .14))); props.pad(sc, T(1.05, YL, -(DF + .13)) @ RY(-8), "paper", .19); props.mug(sc, T(1.62, YL, -(DF + .12)), "plastic_black", 60); props.headset(sc, T(1.40, YL, -(DF + .14)) @ RY(-15)); props.books(sc, T(1.2, ye - .001, -7.0), 4)
     for p, h, t, d in (("DEL", 315, TS["DEL"], 5.42), ("GND", 0, TS["GND"], 5.42), ("TWR", 0, TS["TWR"], 5.42)):
