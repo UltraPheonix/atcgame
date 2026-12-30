@@ -185,6 +185,7 @@ func _step_student() -> void:
 			if _circ.t > 0.0 and t - _circ.t > 50.0: _circ.t = -t; _order(a, [{"t": "HEADING", "hdg": fposmod(h + 180.0, 360.0), "turn": _away(rw)}])
 			elif _circ.t < 0.0 and t + _circ.t > 50.0: _circ.leg = "abeam"
 		"final":
+			_jet_behind(a, rw)
 			if a.phase == P.GO_AROUND: a.tags.event_go_around = true; _circ.leg = "around"; _circ.t = t
 			elif a.phase == P.LANDING_ROLL:
 				if _circ.left <= 1: _circ.leg = "stop"; a.tags.erase("circuit"); life.sim.ai._busy.erase(a.id); a.tags.erase("no_turn"); flown.laps += 1
@@ -203,12 +204,28 @@ func _eta(a: Aircraft, rw: String) -> float:
 	var l := Airport.rwy_local(rw, a.pos); var out := l.x / NM; var fin := maxf(2.2, -out)
 	return (maxf(2.2 + out, 0.0) + absf(l.y) / NM) / 95.0 * 3600.0 + (fin - 1.0) / 75.0 * 3600.0 + 65.0
 
+## Seconds until this one touches down there; INF when it goes somewhere else. Those still on the way in count too, as Approach has planned them.
+func _lands_in(a: Aircraft, rw: String) -> float:
+	var ai: Variant = life.mod("ai_controllers"); var d := maxf(-Airport.rwy_local(rw, a.pos).x / NM, 0.0)
+	if a.approach_runway != "" and a.approach_runway != rw or a.approach_runway == "" and (ai.approach.rwy_for(a) if ai is AIControllers else a.assigned_runway) != rw: return INF
+	if a.phase == P.FINAL: return minf(d, 4.0) / 138.0 * 3600.0 + maxf(d - 4.0, 0.0) / maxf(a.gs, 150.0) * 3600.0
+	if ai is AIControllers and ai.approach.info.has(a.id): var x: Dictionary = ai.approach.info[a.id]; return maxf(0.0, float(x.t if a.approach_runway != "" or ai.approach._note(a).base else x.sta) - (life.sim.time - ai.approach._stamp))
+	return maxf(Units.dist_nm(a.pos, Airport.RWY[rw].thr), 4.0) / 170.0 * 3600.0
+
+## A jet that comes up behind him on the same final sees him and breaks off, before it gets dangerous.
+func _jet_behind(me: Aircraft, rw: String) -> void:
+	var mine := -Airport.rwy_local(rw, me.pos).x / NM
+	for a: Aircraft in life.sim.aircraft:
+		if a == me or a.phase != P.FINAL or a.approach_runway != rw or a.on_ground: continue
+		var d := AirportSystems.final_nm(a) - mine
+		if d > 0.0 and d < 1.2 and a.gs > me.gs + 15.0 and a.pos.y > 60.0: a.tags.event_go_around = true; life.sim.flight.go_around(a, life.sim.state_of(a), "too close behind the small one in front")
+
 ## Who lands too close to that moment: [seconds, who], or [INF, null]. A minute behind the one in front, more behind a heavy, a minute and a half before the next.
 func _in_the_way(me: Aircraft, rw: String, eta: float) -> Array:
-	var best := [INF, null]
+	var best := [INF, null]; var ai: Variant = life.mod("ai_controllers"); if ai is AIControllers and life.sim.time - ai.approach._stamp > 5.0: ai.approach.update()
 	for a: Aircraft in life.sim.aircraft:
-		if a == me or not a.is_arrival or a.on_ground or a.approach_runway != rw: continue
-		var t := maxf(AirportSystems.final_nm(a), 0.0) / maxf(a.gs, 70.0) * 3600.0; var gap := eta - t
+		if a == me or not a.is_arrival or a.on_ground or a.phase == P.CRASHED: continue
+		var t := _lands_in(a, rw); var gap := eta - t
 		if gap < (110.0 if a.perf().wake in ["H", "J"] else 65.0) and gap > -90.0 and t < best[0]: best = [t, a]
 	return best
 
@@ -255,8 +272,8 @@ func start_checker() -> bool:
 	tr.invite({"type": "C56X", "ga": true}, 5.0, _checker_here); return true
 
 func _checker_here(a: Aircraft) -> void:
-	checker = a; _check = {"left": 3, "low": false}; a.tags.checker = true; a.callsign = "CHECK1"; a.spoken_callsign = "Check one"; a.tags.no_regular = true
-	Radio.pilot_call(a, &"POSITION", {"text": "we check your landing beams today. Three low passes on the I L S, please, then we land"}); life.note("The measuring aircraft is on its way in")
+	checker = a; _check = {"left": 2, "low": false}; a.tags.checker = true; a.callsign = "CHECK1"; a.spoken_callsign = "Check one"; a.airline = "Check"; a.flight_no = "1"; a.tags.no_regular = true
+	Radio.pilot_call(a, &"POSITION", {"text": "we check your landing beams today. Two low passes on the I L S, please, then we land"}); life.note("The measuring aircraft is on its way in")
 
 func _step_checker() -> void:
 	var a := checker; if not life.sim.aircraft.has(a) or a.on_ground: checker = null; return

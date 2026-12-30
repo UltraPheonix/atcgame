@@ -71,7 +71,7 @@ func student() -> void:
 
 func checker() -> void:
 	var life := shift(["TWR"]); var o := life.others; ok(o.start_checker(), "no checker"); var here := go(300.0, func(): return o.checker != null); ok(here, "it never appears"); var a := o.checker; if a == null: return
-	var t0: float = Sim.time; var done := go(4200.0, func(): return o.checker == null); ok(done and a.on_ground, "it does not land"); ok(o.flown.passes == 3, "%d low passes instead of 3" % o.flown.passes); print("  checker: %d passes in %.0f minutes" % [o.flown.passes, (Sim.time - t0) / 60.0])
+	var t0: float = Sim.time; var done := go(4200.0, func(): return o.checker == null); ok(done and a.on_ground, "it does not land"); ok(o.flown.passes == 2, "%d low passes instead of 2" % o.flown.passes); print("  checker: %d passes in %.0f minutes" % [o.flown.passes, (Sim.time - t0) / 60.0])
 
 func calls() -> void:
 	var seen := {}; watch = false; say_yes = false
