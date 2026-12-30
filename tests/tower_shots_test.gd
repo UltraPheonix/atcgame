@@ -14,6 +14,7 @@ const SHOTS := {
 
 func run() -> Array:
 	if DisplayServer.get_name() == "headless": return []
+	for s in OS.get_cmdline_user_args(): if s.begins_with("--set="): return await load("res://tests/light_shots_test.gd").new().run()      # several hours in one run
 	var a := {}
 	for s in OS.get_cmdline_user_args():
 		var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
