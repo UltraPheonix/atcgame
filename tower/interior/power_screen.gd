@@ -240,7 +240,7 @@ func _board(b: Building, i: int) -> void:
 	var kw := 0.0
 	for c in Building.CIRCUITS: if Building.CIRCUITS[c][1] == d[0] and b.live(c): kw += b._draw(c)
 	UiKit.label(self, Rect2(r.end.x - 260, r.position.y + 6, 244, 34), "%.1f kW" % kw if on else "No power", 21, UiKit.TEXT if on else UiKit.ALERT, UiKit.RIGHT, true)
-	var ids: Array = Building.CIRCUITS.keys().filter(func(c): return Building.CIRCUITS[c][1] == d[0]); var n: int = d[3]; var w := (r.size.x - 28.0 - 12.0 - (n - 1) * 8.0) / n
+	var ids: Array = Building.CIRCUITS.keys().filter(func(c): return Building.CIRCUITS[c][1] == d[0]); var n: int = maxi(d[3], ceili(ids.size() / 2.0)); var w := (r.size.x - 28.0 - 12.0 - (n - 1) * 8.0) / n      # never a third row: under it stands the graph
 	for k in ids.size(): _tile(b, ids[k], Rect2(r.position.x + 28 + (k % n) * (w + 8), r.position.y + 44 + (k / n) * 70, w, 62), col)
 
 ## The source whose colour a board wears

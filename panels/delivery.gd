@@ -259,8 +259,9 @@ func paint() -> void:
 	var w := job(); var y := UiKit.TOP_H; var st: String = w.stage; var nm := _nm()
 	var word: Dictionary = {"cap": "Asks for its route", "val": UiKit.mmss(waited(ac)), "wait": true} if ac.request == &"CLEARANCE" else {"cap": "Now", "val": "Wants Ground" if ac.request == &"HANDOFF" else ("With " + desk_name(ac.controller) if not handles(ac) else ("Has its route" if ac.has_clearance else "Not called yet"))}
 	if PanelCommon.sos(ac): word = {"cap": trouble(ac), "val": "Needs help", "bad": true}
+	var rw: String = ac.assigned_runway if Airport.RWY.has(ac.assigned_runway) else (str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "")
 	UiKit.row(self, Rect2(0, y, size.x, HEAD_H), [{"head": true, "w": 230, "val": ac.callsign, "cap": StripLogic.type_name(ac.type)}, {"w": 100, "cap": "Gate", "val": ac.stand}, {"w": 134, "cap": "Late since" if ac.sched_time < Sim.time else "Leaves at", "val": clock_at(ac.sched_time) if ac.sched_time > 0.0 else "any time"},
-		{"w": 270, "cap": "Flies to", "val": PanelCommon.city(ac.destination, ac.dest_name)}, {"w": 118, "cap": "Miles", "val": PanelCommon.thousands(nm) if nm > 0 else "local"}, {"w": 106, "cap": "Runway", "val": ac.assigned_runway if ac.assigned_runway != "" else str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "none"}, word], {"fit": 1180.0, "side": "dep"}); y += HEAD_H
+		{"w": 270, "cap": "Flies to", "val": PanelCommon.city(ac.destination, ac.dest_name)}, {"w": 118, "cap": "Miles", "val": PanelCommon.thousands(nm) if nm > 0 else "local"}, {"w": 106, "cap": "Runway", "val": rw if rw != "" else "none", "bad": rw != "" and PanelCommon.closed_reason(Airport.RWY[rw].pair) != ""}, word], {"fit": 1180.0, "side": "dep"}); y += HEAD_H
 	_table(y, w); y += UiKit.BAY_H + HEARD.size() * ROW_H
 	_checks(y, w); _rose(Rect2(HALF, y, size.x - HALF, UiKit.BAY_H + FACT_H * 4.0)); y += UiKit.BAY_H + FACT_H * 4.0
 	_sentence(y, w, st)

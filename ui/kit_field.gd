@@ -20,6 +20,7 @@ var rect := Rect2(0, 0, 1000, 600)
 var s := 0.24
 var sz := 0.46
 var mid := Vector2(0, -390)          ## the place in the middle of the rect, x and z in metres
+var veil := Rect2()                  ## something lies over the map here (the title of a small window): no letters under it
 var k := 1.0                         ## scale of text and lines, 1 on the desks
 
 func fit(r: Rect2, stretch := STRETCH) -> KitField:
@@ -134,7 +135,7 @@ func letters() -> Array:
 	else:
 		for c in Airport.CROSSINGS: out.append([c, at(Airport.CROSSINGS[c], -500.0)])
 	for n in out: n[1] = _free(n[1], n[0] in Airport.PARALLELS)
-	return out.filter(func(n): return rect.grow(-12).has_point(n[1]))
+	return out.filter(func(n): return rect.grow(-12).has_point(n[1]) and not (veil.has_area() and veil.grow(12.0 * k).has_point(n[1])))
 
 ## Planes on the map, [[where, radius], ...]: a letter under one of them moves along its taxiway, or beside it.
 var planes := []

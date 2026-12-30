@@ -328,6 +328,7 @@ class View extends Control:
 		else:
 			c = Vector2(clampf(c.x, -1900, 1900), clampf(c.y, -950, 200)); var wide: float = panel.WIDE / z if main else 600.0 * size.x / 470.0
 			f.look(Rect2(Vector2.ZERO, size), c, wide, lerpf(KitField.STRETCH, 1.0, clampf((z - 1.0) / 1.5, 0.0, 1.0)) if main else 1.0)
+		f.veil = Rect2() if main else Rect2(0, 0, UiKit.width(title, 18) + 24.0, 30.0)
 		_solid = f.solid(); still.queue_redraw(); over.queue_redraw()
 	func m(p: Vector3) -> Vector2: return f.m(p)
 	func world(p: Vector2) -> Vector3: return f.back(p)
@@ -406,7 +407,7 @@ class View extends Control:
 		var full := Rect2(Vector2.ZERO, size); var solid := _solid.duplicate(); labels.begin(); _box = full.grow(-5.0); if not main: _box.position.y += 28.0; _box.size.y -= 28.0
 		for ac in Sim.aircraft:
 			if (not ac.on_ground and ac.pos.y > 400.0): continue
-			var p := m(ac.pos); if not full.has_point(p): continue
+			var p := m(ac.pos); if not full.has_point(p) or f.veil.has_point(p): continue
 			var r := f.len_px(ac.type, 28.0) * 0.5
 			if _tagged(ac):
 				var l := _line(ac); var bad: bool = panel.banner.get("ac", {}).has(ac.id) or PanelCommon.sos(ac)
