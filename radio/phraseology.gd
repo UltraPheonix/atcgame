@@ -689,7 +689,7 @@ static func corrected_readback(ac: Aircraft, cmd: Dictionary, key: Variant) -> D
 static func pilot(ac: Aircraft, kind: StringName, pos: StringName, data := {}, opts := {}) -> Dictionary:
 	var st := style_of(ac); var key := "%s|%s|%s" % [ac.callsign, kind, str(opts.get("seed", 0))]
 	var rep := int(opts.get("repeat", 0))
-	var tpl := _repeat_call(ac, kind, rep, float(opts.get("waited", 0.0)), key, data) if rep > 0 else ""
+	var tpl := _repeat_call(ac, kind, rep, float(opts.get("waited", 0.0)), key, data, opts.get("alive", false)) if rep > 0 else ""
 	if tpl == "": tpl = _call(ac, kind, st, key, data, bool(opts.get("first", true)), bool(opts.get("declared", false)))
 	var r := render(tpl, ac, facility(pos, ac))
 	r.kind = String(kind)
@@ -806,7 +806,7 @@ static func _emergency(ac: Aircraft, kind: StringName, key: String, data: Dictio
 	var head := "mayday, mayday, mayday, {fac}, {cs}" if urgent else "pan-pan, pan-pan, pan-pan, {fac}, {cs}"
 	return head + ", %s, %s. {mins:%d} souls on board, %s of fuel" % [said, want, souls, _minutes(ac.fuel_min)]
 
-static func _repeat_call(ac: Aircraft, kind: StringName, rep: int, waited: float, key: String, data: Dictionary) -> String:
+static func _repeat_call(ac: Aircraft, kind: StringName, rep: int, waited: float, key: String, data: Dictionary, alive := false) -> String:
 	var rw := _runway_for(ac, data)
 	var want: String = {&"CLEARANCE": "our clearance", &"PUSH": "pushback at " + _where(ac), &"TAXI": "taxi", &"TAKEOFF": "departure, runway {rwy:%s}" % rw, &"CROSS": "the runway crossing", &"LANDING": "landing clearance", &"TAXI_IN": "taxi to " + _where(ac), &"CHECKIN": "further instructions", &"HANDOFF": "a frequency change"}.get(kind, "")
 	if want == "": return ""
@@ -815,6 +815,9 @@ static func _repeat_call(ac: Aircraft, kind: StringName, rep: int, waited: float
 		if rep == 1: return pick(["{fac}, {cs}, %s, runway {rwy:%s}, are we cleared to land?", "{cs}, %s for {rwy:%s}, looking for landing clearance", "{fac}, {cs} is on a %s, {rwy:%s}, landing clearance?"], key) % [fin, rw]
 		return pick(["{fac}, {cs}, %s, we need a landing clearance or we're going around", "{fac}, {cs}, %s, confirm cleared to land?"], key) % fin
 	var mins := maxi(1, int(round(waited / 60.0)))
+	if alive and rep > 1: # they hear him talk to others
+		if waited < 240.0: return pick(["{fac}, {cs}, still waiting on %s", "{fac}, {cs}, we're ready any time for %s"], key) % want
+		return pick(["{fac}, {cs}, it's been {mins:%d} minutes now, any word on %s?", "{fac}, {cs}, {mins:%d} minutes waiting for %s, what's the delay?"], key) % [mins, want]
 	match rep:
 		1: return pick(["{fac}, {cs}, just checking on %s", "{fac}, {cs}, did you copy our request for %s?", "{fac}, {cs}, still looking for %s"], key) % want
 		2: return pick(["{fac}, {cs}, still waiting on %s", "{fac}, {cs}, we're ready any time for %s", "{fac}, how do you read {cs}? Standing by for %s"], key) % want

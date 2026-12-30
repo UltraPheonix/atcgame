@@ -379,6 +379,7 @@ func _too_long(pair: String, ra: String, rb: String, in_b: float, cur_b: Diction
 	var stay := t - in_b; var pos := holder(b, t - 1.0) if rb != "leaving" else &"TWR"
 	var by := "you" if mine(&"TWR") else "colleague"
 	var when := t
+	while when > in_b and inbound(a, when, pair) == INF: when -= 1.0      # the crew has broken off by itself: back to the time when it was still coming
 	while when > in_b and inbound(a, when, pair) < 45.0: when -= 1.0
 	if when <= in_b: when = in_b + 1.0
 	if rb == "lined up":

@@ -5,6 +5,7 @@ extends RefCounted
 const A = preload("res://airfield/af_kit.gd")
 const L = preload("res://airfield/af_lines.gd")
 const LOTS := [Rect2(-152, 196, 304, 226), Rect2(172, 196, 216, 226)]
+const FAR_CAR := 190.0                 ## metres on the map from the foot of the tower
 const GARAGE := Rect2(-392, 196, 212, 118)
 const STALL := 2.6
 const CAR_COLS := [Color(0.90, 0.90, 0.89), Color(0.80, 0.81, 0.82), Color(0.55, 0.57, 0.59), Color(0.28, 0.29, 0.31), Color(0.10, 0.105, 0.115), Color(0.12, 0.17, 0.30), Color(0.42, 0.06, 0.06), Color(0.24, 0.32, 0.30), Color(0.62, 0.58, 0.50), Color(0.88, 0.88, 0.87)]
@@ -101,12 +102,12 @@ func _wheels(k: AfKit, x: float, zs: Array, r: float, low: bool) -> void:
 	for s in [-1.0, 1.0]:
 		for z in zs:
 			k.xf = Transform3D(Basis(Vector3(0, 0, 1), -s * PI * 0.5), Vector3(s * (x - 0.20), r, z)); var seg := 6 if low else 12
-			k.cyl(Vector3.ZERO, r + 0.07, r + 0.07, 0.195, seg, Color(0.02, 0.02, 0.022)) # dark arch
+			k.disc(0.195, r + 0.07, seg, Color(0.02, 0.02, 0.022)) # dark arch
 			k.cyl(Vector3.ZERO, r, r, 0.215, seg, Color(0.075, 0.075, 0.08))
-			if not low: k.cyl(Vector3(0, 0.19, 0), r * 0.62, r * 0.55, 0.034, 10, Color(0.55, 0.56, 0.58), A.CHROME)
+			if not low: k.disc(0.224, r * 0.58, 10, Color(0.55, 0.56, 0.58), A.CHROME)
 	k.xf = Transform3D.IDENTITY
 
-## 0 saloon, 1 SUV, 2 van, 3 hatchback; nose towards -Z. `low` is the far version for the business park.
+## 0 saloon, 1 SUV, 2 van, 3 hatchback; nose towards -Z. `low` is the far version: the back of the car parks and the business park.
 func car(kind: int, low := false) -> AfKit:
 	var k := A.new(); var nose := -2.28; var tail := 2.28; var hw := 0.90; var lamp_y := 0.66; var tail_y := 0.82
 	match kind:
@@ -126,7 +127,10 @@ func car(kind: int, low := false) -> AfKit:
 			_shell(k, [[-2.02, 0.70, 0.36, 0.62, 0.66], [-1.84, 0.82, 0.23, 0.76, 0.82], [-1.0, 0.87, 0.21, 0.90, 0.98], [0.2, 0.88, 0.21, 0.94, 1.0], [1.3, 0.87, 0.22, 0.97, 1.02], [1.84, 0.84, 0.28, 0.98, 1.03], [1.98, 0.77, 0.38, 0.92, 0.96]])
 			_cabin(k, [[-1.02, 0.76, 0.74, 0.90, 0.96], [-0.30, 0.78, 0.60, 0.92, 1.42], [0.40, 0.79, 0.62, 0.93, 1.49], [1.38, 0.78, 0.60, 0.94, 1.43], [1.80, 0.74, 0.70, 0.95, 1.02]], 2); _wheels(k, 0.87, [-1.27, 1.25], 0.31, low)
 	for s in [-1.0, 1.0]:
-		k.box(Vector3(s * hw * 0.66, lamp_y - 0.10, nose + 0.12), Vector3(0.36, 0.13, 0.22), Color(0.80, 0.83, 0.86), A.GLASS); k.box(Vector3(s * hw * 0.74, tail_y - 0.16, tail - 0.10), Vector3(0.26, 0.17, 0.22), Color(0.42, 0.02, 0.02), A.GLASS)
+		if low: # a lamp is one bright patch from there
+			var hx: float = s * hw * 0.66; k.wall(Vector2(hx + 0.18, nose + 0.01), Vector2(hx - 0.18, nose + 0.01), lamp_y - 0.10, lamp_y + 0.03, Color(0.80, 0.83, 0.86), A.GLASS); hx = s * hw * 0.74; k.wall(Vector2(hx - 0.13, tail + 0.01), Vector2(hx + 0.13, tail + 0.01), tail_y - 0.16, tail_y + 0.01, Color(0.42, 0.02, 0.02), A.GLASS)
+		else:
+			k.box(Vector3(s * hw * 0.66, lamp_y - 0.10, nose + 0.12), Vector3(0.36, 0.13, 0.22), Color(0.80, 0.83, 0.86), A.GLASS); k.box(Vector3(s * hw * 0.74, tail_y - 0.16, tail - 0.10), Vector3(0.26, 0.17, 0.22), Color(0.42, 0.02, 0.02), A.GLASS)
 		if not low: k.box(Vector3(s * (hw + 0.09), lamp_y + 0.28, nose + (1.45 if kind != 2 else 0.95)), Vector3(0.18, 0.13, 0.10), Color(1, 1, 1), A.CARPAINT, 0.0, Color(0, 0, 0, 0), -1, true)
 	if not low:
 		k.box(Vector3(0, 0.42, nose + 0.01), Vector3(0.52, 0.11, 0.03), Color(0.85, 0.85, 0.80)); k.box(Vector3(0, lamp_y - 0.13, nose + 0.05), Vector3(hw * 0.9, 0.10, 0.06), Color(0.03, 0.03, 0.03)); k.box(Vector3(0, 0.55, tail + 0.0), Vector3(0.52, 0.11, 0.03), Color(0.80, 0.74, 0.35))
@@ -170,7 +174,10 @@ func _cars() -> void:
 		var perm := range(xf[t].size()); rng.seed = 100 + t # shuffled, so thinning the count thins evenly
 		for i in range(perm.size() - 1, 0, -1): var j := rng.randi_range(0, i); var h: int = perm[i]; perm[i] = perm[j]; perm[j] = h
 		xf[t] = perm.map(func(i): return xf[t][i]); col[t] = perm.map(func(i): return col[t][i])
-		var m := car(t).multi(["Saloons", "Suvs", "Vans", "Hatches"][t], xf[t], col[t], 1400.0, true); cars.append(m); root.add_child(m)
+		for far in [false, true]: # beyond FAR_CAR from the tower hub caps and mirrors are smaller than a pixel
+			var pick := range(xf[t].size()).filter(func(i: int) -> bool: return (Units.dist_h(xf[t][i].origin, Airport.TOWER_POS) > FAR_CAR) == far)
+			if pick.is_empty(): continue
+			var m := car(t, far).multi(["Saloons", "Suvs", "Vans", "Hatches"][t] + ("Far" if far else ""), pick.map(func(i: int) -> Transform3D: return xf[t][i]), pick.map(func(i: int) -> Color: return col[t][i]), 1400.0, true); cars.append(m); root.add_child(m)
 	_park_cars()
 	# lorries on the cargo docks
 	var k := A.new(); k.box(Vector3(0, 1.1, 0), Vector3(2.5, 2.8, 12.2), Color(1, 1, 1), A.PAINT, 0.0, Color(0, 0, 0, 0), -1, true); k.box(Vector3(0, 0.5, 7.4), Vector3(2.4, 2.6, 2.2), Color(1, 1, 1), A.PAINT); k.box(Vector3(0, 1.9, 8.52), Vector3(2.1, 0.9, 0.06), Color(0.05, 0.06, 0.07), A.CHROME)

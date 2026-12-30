@@ -274,6 +274,15 @@ func _mva(p: Vector3) -> float:
 	if "nav" in sim and sim.nav and sim.nav.has_method("min_altitude"): return sim.nav.min_altitude(p)
 	return 3000.0
 
+## The highest minimum altitude on the way it will take: round the turn, with the wind, half a mile to either side. m = how far ahead.
+func _mva_way(ac: Aircraft, hdg: float, m: float) -> float:
+	var pts: PackedVector2Array = predict(ac, hdg).p; var top := _mva(ac.pos); var run := 0.0
+	for i in range(1, pts.size()):
+		var step := pts[i] - pts[i - 1]; run += step.length() * Units.M_PER_NM; if run > m + 500.0: break
+		var side := Vector2(step.y, -step.x).normalized() * 0.5
+		for q in [pts[i] + side, pts[i] - side]: top = maxf(top, _mva(Vector3(q.x, 0, -q.y) * Units.M_PER_NM))
+	return top
+
 ## Lowest (or highest) thousand between now and the wish that keeps everybody apart. Returns -1 when nothing better is free.
 func _step_alt(ac: Aircraft, wish: float, hdg: float, fix := "") -> float:
 	var cur: float = ac.asg_alt if ac.asg_alt > 0.0 else (6000.0 if ac.is_arrival else float(ac.initial_alt))
@@ -304,7 +313,9 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	if ac.phase == P.GO_AROUND and ac.alt() < 1600.0: return {}
 	# ---- on the localizer: hand over, or trim the speed
 	if ac.approach_runway != "":
-		var out := _break_out(ac, x, side)
+		var out := _turned_round(ac, x, side)
+		if out.is_empty(): out = _break_out(ac, x, side)
+		if out.is_empty(): out = _last_moment(ac, x, side)
 		if not out.is_empty(): return out
 		if ac.established:
 			if d < 9.5 or waiting and d < 11.0: return {"cmds": [{"t": "CONTACT", "pos": &"TWR"}], "why": "Established on the localizer and %d miles out: hand over to Tower" % roundi(d), "u": 45.0 + (9.5 - d) * 14.0}
@@ -388,6 +399,10 @@ func _arrival(ac: Aircraft) -> Dictionary:
 			elif closing > 0.15 and an < turn_room + v_nm * closing * 14.0 - 0.1: # it will cross the localizer before it can turn: join from the other side
 				hdg = G.hdg_dn(Vector2(-0.875, side * 0.485), rw); u = 90.0; tweak = false; leg = "across"
 				why = "Too late for a clean turn: take it across and join from the other side"
+			elif _in_the_way(ac, toward if a0 > 36.0 or a0 < 14.0 or closing < 0.2 else h_now) != null:
+				if closing <= 0.15 or an < turn_room + v_nm * closing * 26.0: # no time to wait until it has passed
+					var o := _in_the_way(ac, toward); leg = "out"; m.base = false; tweak = false; u = 80.0
+					hdg = G.hdg_dn(Vector2(0.866, 0.5 * side) if an > 1.2 or closing < 0.2 else Vector2(0.4, -side), rw); why = "%s crosses the final right there: take it out for another turn" % (o.callsign if o != null else "Traffic")
 			else:
 				app = true; leg = "intercept"; u = 88.0
 				why = "Cleared for the approach: %d degree intercept, below the glideslope" % (30 if a0 > 36.0 else roundi(a0))
@@ -396,9 +411,11 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	var first: bool = waiting and ac.request == &"CHECKIN"
 	if first: cmds.append({"t": "RADAR_CONTACT"}); u = maxf(u, 46.0 + (sim.time - ac.request_time) * 0.6)
 	var use_h := h_now
-	if leg == "out" and st != null and st.never_vectored and st.legs.is_empty() and ac.asg_heading < 0.0 and d > 0.5 and hdg >= 0.0 and not first:
-		var oh := roundf(hdg / 5.0) * 5.0      # before the crew has to ask
-		if check(ac, predict(ac, oh), 16)[0]: cmds.append({"t": "HEADING", "hdg": oh if oh > 0.5 else 360.0, "turn": _turn(ac, oh)}); use_h = oh; u = maxf(u, 38.0); hdg = -1.0
+	if leg in ["out", "transit"] and st != null and st.never_vectored and st.legs.is_empty() and ac.asg_heading < 0.0 and not first:
+		var oh := roundf((hdg if hdg >= 0.0 else ac.heading) / 5.0) * 5.0      # before the crew has to ask
+		if not check(ac, predict(ac, oh), 16)[0]: oh = roundf(ac.heading / 5.0) * 5.0      # straight on as it flies now, but somebody has said so
+		cmds.append({"t": "HEADING", "hdg": oh if oh > 0.5 else 360.0, "turn": _turn(ac, oh)}); use_h = oh; u = maxf(u, 40.0); hdg = -1.0
+		if why == "": why = "Its arrival route ends here: give it a heading"
 	if app:
 		if hdg >= 0.0: hdg = roundf(hdg / 5.0) * 5.0; cmds.append({"t": "HEADING", "hdg": hdg if hdg > 0.5 else 360.0, "turn": _turn(ac, hdg)})
 		var join := maxf(d - an * 1.73 - 0.6, 4.0)
@@ -427,12 +444,14 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	if leg in ["base", "across"]: wish = 3000.0 if an < 11.0 else 4000.0
 	elif d > 1.0: wish = 4000.0
 	if G.is_slow(ac.type): wish = minf(wish, 4000.0)
-	for ahead in [0.0, 5500.0, 10000.0] if leg in ["out", "transit"] else [0.0, 5500.0]: wish = maxf(wish, _mva(ac.pos + Units.dir(use_h) * ahead))
+	var far := 10000.0 if leg in ["out", "transit"] else 6500.0; var floor_ := _mva_way(ac, use_h, far); wish = maxf(wish, floor_)      # the words, the crew and the climb take over a minute
 	var cur_alt: float = ac.asg_alt if ac.asg_alt > 0.0 else 6000.0
-	var floor_ := maxf(_mva(ac.pos + Units.dir(use_h) * 5500.0), _mva(ac.pos + Units.dir(ac.track) * 2500.0))
-	if leg in ["out", "transit"]: floor_ = maxf(floor_, _mva(ac.pos + Units.dir(use_h) * 9000.0))      # the words, the crew and the climb take over a minute
 	if floor_ > cur_alt + 50.0 and sim.time - m.alt_t > 12.0: # high ground ahead
-		cmds.append({"t": "ALTITUDE", "ft": floor_}); u = maxf(u, 80.0); why = "High ground ahead: %d feet is the minimum there" % int(floor_)
+		if check(ac, predict(ac, use_h, floor_), 16)[0]: cmds.append({"t": "ALTITUDE", "ft": floor_}); u = maxf(u, 80.0); why = "High ground ahead: %d feet is the minimum there" % int(floor_)
+		else: # somebody is right above it: round to lower ground instead, unless that one climbs first
+			var low := _lower_ground(ac, cur_alt)
+			if low >= 0.0 and floor_ > _mva(ac.pos): return {"cmds": ([{"t": "RADAR_CONTACT"}] if first else []) + [{"t": "HEADING", "hdg": low, "turn": _turn(ac, low)}], "why": "High ground ahead and traffic above it: turn it away", "u": 84.0, "avoid": true}
+			cmds.append({"t": "ALTITUDE", "ft": floor_}); u = maxf(u, 79.0); why = "High ground ahead: %d feet is the minimum there" % int(floor_)
 	if wish < cur_alt - 50.0 and sim.time - m.alt_t > 12.0:
 		var a := _step_alt(ac, wish, use_h if not on_star or not cmds.is_empty() else -1.0)
 		if a > 0.0:
@@ -457,6 +476,18 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	if cmds.is_empty(): return {}
 	if first and cmds.size() == 1: why = "Answer the check-in"
 	return {"cmds": cmds, "why": why, "u": u + (22.0 if urgent(ac) else 0.0), "leg": leg}
+
+## Somebody who is not in the line for the runway and would be met during the turn onto the localizer and the descent that goes with it.
+func _in_the_way(ac: Aircraft, hdg: float) -> Aircraft:
+	var c := check(ac, predict(ac, hdg, maxf(_mva(ac.pos), minf(2000.0, ac.alt()))), 9)
+	return null if c[0] or c[2].approach_runway != "" else c[2]
+
+## The smallest turn that keeps it above the minimum altitude at the height it has, and clear of everybody. -1 when there is none.
+func _lower_ground(ac: Aircraft, ft: float) -> float:
+	for dh in [40.0, -40.0, 70.0, -70.0, 100.0, -100.0, 140.0, -140.0]:
+		var h := roundf(fposmod(_is_flying(ac) + dh, 360.0) / 5.0) * 5.0
+		if _mva_way(ac, h, 11000.0) <= ft + 50.0 and check(ac, predict(ac, h), 15)[0]: return h if h > 0.5 else 360.0
+	return -1.0
 
 func turn_excess(x: Dictionary, need: float) -> float:
 	return maxf(0.0, _direct_len(x.d, absf(x.n), maxf(x.d, _bd(x.ac))) - need)
@@ -516,15 +547,37 @@ func _break_out(ac: Aircraft, x: Dictionary, side: float) -> Dictionary:
 	if x.d < 5.5: return {}
 	var sq := _squeeze(ac, x, x.togo)
 	if sq[2] == null or sq[0] > sq[1] + 0.1 or sq[2].established and info[sq[2].id].d < 0.6: return {}
+	var best := _way_out(ac, x, side)
+	return {"cmds": best.cmds, "u": 94.0, "leg": "out",
+		"why": "It would be only %.1f miles from %s: break it off early and bring it round again" % [sq[0], sq[2].callsign]}
+
+## The runways have been turned round since it was cleared: whoever is still far out goes to the new end, or everybody else waits for ten
+## minutes until it has landed from the wrong side. Those near the field land the old way as long as the wind lets them.
+func _turned_round(ac: Aircraft, x: Dictionary, side: float) -> Dictionary:
+	var arr: Array = sim.rwy_config.arr
+	if arr.is_empty() or ac.emergency != "" or ac.controller != &"APP" or arr.any(func(r): return Airport.RWY[r].hdg == Airport.RWY[x.rwy].hdg): return {}
+	if x.d < (8.0 if _headwind(x.rwy) < -11.0 else 12.0): return {}
+	return {"cmds": _way_out(ac, x, side).cmds, "u": 82.0, "leg": "out", "why": "The runways have been turned round: call the approach off, it lands from the other side now"}
+
+## Somebody who is not in the line for this runway comes across the final, and has not been turned away in time.
+func _last_moment(ac: Aircraft, x: Dictionary, side: float) -> Dictionary:
+	if x.d < 4.0 or ac.emergency != "": return {}
+	var c := check(ac, tracks[ac.id], 8)
+	if c[0] or c[2].approach_runway != "" or c[1] > (24.0 if _hold(c[2]) else 40.0): return {}
+	return {"cmds": _way_out(ac, x, side).cmds, "u": 140.0, "leg": "out", "avoid": true, "why": "%s is in the way: break the approach off now" % c[2].callsign}
+
+## Off the final to the side with the most room.
+func _way_out(ac: Aircraft, x: Dictionary, side: float) -> Dictionary:
 	var best := {}; var score := -INF
 	for sd in [side, -side]:
 		for v in [Vector2(0.25, sd), Vector2(0.866, 0.5 * sd), Vector2(-0.35, sd)]:
 			var h := roundf(G.hdg_dn(v.normalized(), x.rwy) / 5.0) * 5.0
-			for a in [3000.0, 4000.0]:
+			var low := maxf(3000.0, maxf(_mva(ac.pos), _mva(ac.pos + Units.dir(h) * 9000.0)))
+			for a in [low, low + 1000.0]:
 				var sc: float = minf(_room(ac, predict(ac, h, a)), 6.0) * 10.0 + (3.0 if sd == side else 0.0) - (a - 3000.0) / 500.0 - 3.0 * absf(v.x)
 				if sc > score: score = sc; best = {"h": h if h > 0.5 else 360.0, "a": a}
-	return {"cmds": [{"t": "CANCEL_APPROACH"}, {"t": "HEADING", "hdg": best.h, "turn": _turn(ac, best.h)}, {"t": "ALTITUDE", "ft": best.a}], "u": 94.0, "leg": "out",
-		"why": "It would be only %.1f miles from %s: break it off early and bring it round again" % [sq[0], sq[2].callsign]}
+	best.cmds = [{"t": "CANCEL_APPROACH"}, {"t": "HEADING", "hdg": best.h, "turn": _turn(ac, best.h)}, {"t": "ALTITUDE", "ft": best.a}]
+	return best
 
 ## Closest anybody at the same height gets to this track once the turn has begun, nm.
 func _room(ac: Aircraft, track: Dictionary) -> float:
@@ -544,15 +597,15 @@ func _avoid(ac: Aircraft, now: Dictionary) -> Dictionary:
 	if _hold(ac) and c[1] > 40.0: return {}
 	# the other one moves if it is easier for it
 	if o.controller == &"APP" and _rank(o) < _rank(ac) and ai.available(o) and c[1] > 45.0: return {}
-	var u := 96.0 if c[1] < 60.0 else 68.0
+	var u: float = 130.0 + (60.0 - c[1]) * 0.3 if c[1] < 60.0 else 68.0      # before every caller, however long he has been waiting
 	var why := "Traffic: keep it clear of %s" % o.callsign
 	var cur := snappedf(ac.alt(), 100.0); var tgt: float = ac.asg_alt if ac.asg_alt > 0.0 else 6000.0
-	var opts := []
+	var opts := []; var least := maxf(_mva(ac.pos), _mva(ac.pos + Units.dir(ac.heading) * 5500.0))
 	if absf(tgt - cur) > 700.0: # stop the climb or descent on the safe side
 		for a in ([ceilf(cur / 1000.0) * 1000.0, ceilf(cur / 1000.0) * 1000.0 + 1000.0] if tgt < cur else [floorf(cur / 1000.0) * 1000.0, floorf(cur / 1000.0) * 1000.0 - 1000.0]):
-			if a >= _mva(ac.pos) and a <= 11000.0 and a >= 2000.0: opts.append(a)
+			if a >= least and a <= 11000.0 and a >= 2000.0: opts.append(a)
 	for a in [roundf(cur / 1000.0) * 1000.0 + 1000.0, roundf(cur / 1000.0) * 1000.0 - 1000.0]:
-		if a >= maxf(_mva(ac.pos), 3000.0) and a <= 11000.0 and not opts.has(a): opts.append(a)
+		if a >= maxf(least, 3000.0) and a <= 11000.0 and not opts.has(a): opts.append(a)
 	var score := -INF; var pick := {}
 	for a in opts:
 		var r := check(ac, predict(ac, -1.0, a), 15)
@@ -563,10 +616,23 @@ func _avoid(ac: Aircraft, now: Dictionary) -> Dictionary:
 		for dh in [25.0, -25.0, 45.0, -45.0, 70.0, -70.0, 100.0, -100.0]:
 			var h := roundf(fposmod(base + dh, 360.0) / 5.0) * 5.0
 			var r := check(ac, predict(ac, h), 15)
-			var s: float = (200.0 if r[0] else minf(r[1], 120.0)) - absf(dh) * 0.45 - 12.0
+			var s: float = (200.0 if r[0] else minf(r[1], 120.0)) - absf(dh) * 0.45 - 12.0 - (45.0 if _mva(ac.pos + Units.dir(h) * 9000.0) > tgt + 50.0 else 0.0)
 			if s > score and (r[0] or r[1] > c[1] + 20.0): score = s; pick = {"t": "HEADING", "hdg": h if h > 0.5 else 360.0, "turn": "R" if dh > 0.0 else "L"}
-	if pick.is_empty(): return {}
-	return {"cmds": [pick], "why": why, "u": u, "avoid": true}
+	if not pick.is_empty(): return {"cmds": [pick], "why": why, "u": u, "avoid": true}
+	if c[1] > 50.0: return {}
+	# nothing keeps them apart altogether any more: the widest miss there is
+	var cmds := []; var most := _room(ac, now) + 0.3; var at := _is_flying(ac)
+	for dh in [0.0, 40.0, -40.0, 80.0, -80.0, 120.0, -120.0]:
+		if dh != 0.0 and ac.established: continue
+		var h := roundf(fposmod(at + dh, 360.0) / 5.0) * 5.0
+		for a in [-1.0] + opts:
+			if dh == 0.0 and a < 0.0: continue
+			var far := _room(ac, predict(ac, -1.0 if dh == 0.0 else h, a)) - absf(dh) * 0.003
+			if far < most: continue
+			most = far; cmds = []
+			if dh != 0.0: cmds.append({"t": "HEADING", "hdg": h if h > 0.5 else 360.0, "turn": "R" if dh > 0.0 else "L"})
+			if a > 0.0: cmds.append({"t": "ALTITUDE", "ft": a})
+	return {"cmds": cmds, "why": why, "u": u, "avoid": true} if not cmds.is_empty() else {}
 
 ## Higher = keeps its plan. Established and committed arrivals first, then early in the sequence, then departures.
 func _rank(a: Aircraft) -> float:

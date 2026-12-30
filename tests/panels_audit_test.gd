@@ -41,7 +41,7 @@ func _state(st: String) -> void:
 	else: Game.select(null)
 	var t := Game.tower; var ids: Array = a.only.split(",") if a.has("only") else t.panels.keys(); var pics := []
 	for id in ids: if "_screen" in t.panels[id].content: t.panels[id].content._screen = null       # some screens rest while nobody looks at them; here all of them work
-	for i in 30: await tree.process_frame
+	for i in 200: await tree.process_frame            # the labels of the radar glide to their places first
 	for id in ids:
 		var p: PanelScreen = t.panels[id]
 		_redraw(p.content)

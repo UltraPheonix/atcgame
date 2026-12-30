@@ -30,7 +30,7 @@ func reset() -> void:
 ## A cold start begins in the dark: no picture may flash up first.
 func all_now() -> void: for id in panels(): _check(id)
 
-## Something changed: look at every screen within the next three pictures (never all in one, that would be felt).
+## Something changed: look at every screen within the next eight pictures (never all in one, that would be felt).
 func refresh() -> void: _due = panels().size()
 
 func _check(id: String) -> void:
@@ -72,9 +72,9 @@ func tick(delta: float) -> void:
 		if _boot[id] <= 0.0: _boot.erase(id); all[id].machine.boot()
 	for id in _keep: all[id].hz_max = _keep[id].hz_max if all[id].focused or all[id].hovered else CALM_HZ
 	# one screen a frame looks after itself, in case nobody told us
-	var ids := all.keys()
-	for i in clampi(_due, 1, 8): _next = (_next + 1) % ids.size(); _check(ids[_next])
-	_due = maxi(0, _due - 8)
+	var ids := all.keys(); var share := ceili(ids.size() / 8.0)
+	for i in clampi(_due, 1, share): _next = (_next + 1) % ids.size(); _check(ids[_next])
+	_due = maxi(0, _due - share)
 	if _noise_t > 0.0:
 		_noise_t -= delta; _noisy = true
 		for id in all: all[id].set_fault(_noise * randf_range(0.35, 1.0))

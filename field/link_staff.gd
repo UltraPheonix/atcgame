@@ -13,12 +13,13 @@ var player_acts := []                    ## [{t, what, id}] orders by the player
 var _last := {}                          ## "kind/pair" -> time
 var _good := 0.0                         ## s of good visibility
 var _misty := true                       ## there was fog since the rules were switched on, so they may end with it
+var _slick := {}                         ## pair -> since when the snow team is needed there
 var _seen := 1
 var _was := {}
 
 func _init(s: AirportSystems) -> void: sys = s
 func reset(_c: Dictionary) -> void:
-	mine = false; acts = 0; player_acts.clear(); _last.clear(); _good = 0.0; _misty = true; _seen = sys.f._next
+	mine = false; acts = 0; player_acts.clear(); _last.clear(); _slick.clear(); _good = 0.0; _misty = true; _seen = sys.f._next
 	sys.f.changed.connect(_on_changed); _was = _switches()
 
 func _switches() -> Dictionary: return {"low_vis": sys.f.low_vis, "grid": sys.f.grid, "fuel_stop": sys.f.fuel_stop, "tx": AirportField.ENDS.map(func(e): return sys.f.ils[e].tx), "auto": sys.f.ils_auto}
@@ -39,7 +40,9 @@ func _do(c: Callable) -> void: mine = true; c.call(); mine = false; acts += 1
 func second() -> void:
 	var f := sys.f; var slow := 2.2 if at_desk() else 1.0; _fog(slow)
 	if int(Sim.time) % 3 != 0: return
-	for id in f.alarms:
+	var ids := f.alarms.keys(); ids.sort_custom(func(p, q): return WAIT.get(f.alarms[p].level, 90.0) < WAIT.get(f.alarms[q].level, 90.0) or f.alarms[p].level == f.alarms[q].level and f.alarms[p].t < f.alarms[q].t)
+	for id in ids:                                                           # what is worst first
+		if not f.alarms.has(id): continue
 		var a: Dictionary = f.alarms[id]; var age := f.time - float(a.t)
 		if age < WAIT.get(a.level, 90.0) * slow * (1.6 if a.ack else 1.0): continue
 		if id.begins_with("fault_"): _fault(id.trim_prefix("fault_")); continue
@@ -65,12 +68,14 @@ func _order(kind: String, pair := "", target := "") -> void:
 
 ## Snow, slush and ice: the worse runway first, never both at once.
 func _winter() -> void:
-	var f := sys.f; var best := ""; var need := 0.0; var kind := ""
+	var f := sys.f; var best := ""; var need := 0.0; var kind := ""; var wait: float = WAIT.warning * (2.2 if at_desk() else 1.0)
 	for p in AirportField.PAIRS:
 		var ice := 0.0; var deep := 0.0
 		for s in f.surface[p]: ice = maxf(ice, s.ice); deep = maxf(deep, s.snow / 5.0 + s.slush / 3.0)
 		var n := maxf(ice * 8.0, deep); if p == AirportField.SIDE[Sim.rwy_config.arr[0]]: n *= 1.15
-		if n > 1.0 and n > need: need = n; best = p; kind = "deice" if ice > 0.15 and deep < 1.2 else "plough"
+		if n <= 1.0: _slick.erase(p); continue
+		if Sim.time - float(_slick.get_or_add(p, Sim.time)) < wait: continue      # the player may want to do it
+		if n > need: need = n; best = p; kind = "deice" if ice > 0.15 and deep < 1.2 else "plough"
 	if best != "": _order(kind, best)
 
 func _fog(slow: float) -> void:

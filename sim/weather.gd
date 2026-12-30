@@ -30,7 +30,8 @@ func setup(s) -> void:
 	var wx: WeatherState = sim.wx
 	var base := 270.0 if cfg.get("flow", "WEST") == "WEST" else 90.0
 	wx.wind_dir = fposmod(base + rng.randf_range(-28.0, 28.0), 360.0)
-	_diurnal(wx, float(cfg.get("hour", 9.0)))
+	if cfg.has("temp_c") or cfg.get("wx", {}).has("temp_c"): wx.dew_c = minf(wx.dew_c, wx.temp_c)      # somebody has chosen the temperature
+	else: _diurnal(wx, float(cfg.get("hour", 9.0)))
 	mean_dir = wx.wind_dir; mean_kt = wx.wind_kt; mean_gust = wx.gust_kt
 	var first := _state(0.0)
 	frames = [first]; storm = {}; story = "steady"

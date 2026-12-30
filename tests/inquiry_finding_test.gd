@@ -90,7 +90,7 @@ static func _drift() -> Dictionary:
 	return S.watch(r, func(_t): pass)
 
 static func _lineup(out_: float) -> Dictionary:
-	var r := S.fresh({"weather": "fog"}); var b := S.holding("MBA31", "A320"); var a := S.on_final("SKL9", "B738", "27L", 4.0, {"emergency": "medical"}); var done := [false, false]
+	var r := S.fresh({"weather": "fog"}); var b := S.holding("MBA31", "A320"); var a := S.on_final("SKL9", "B738", "27L", 4.0, {"emergency": "fuel"}); var done := [false, false]
 	return S.watch(r, func(t):
 		if t > 2.0 and not done[0]: done[0] = true; S.cmd(a, {"t": "LAND", "runway": "27L"})
 		if not done[1] and -Airport.rwy_local("27L", a.pos).x < out_ * 1852.0: done[1] = true; S.cmd(b, {"t": "LUAW", "runway": "27L"}))

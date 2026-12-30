@@ -11,6 +11,7 @@ const P := Aircraft.Phase
 const WHAT := {"inspect": "inspection", "debris": "debris pick-up", "birds": "bird patrol", "sweep": "sweeping", "plough": "snow clearing", "deice": "de-icing", "rubber": "rubber removal", "lamps": "changing lamps"}
 const WHO := {"ops": ["Ops 1", "Ops one", "Ops", "1", 14], "winter": ["Snow team", "Snow team", "Snow team", "", 27], "electric": ["Electrician", "Electrician", "Electrician", "", 8]}
 const MARGIN := 35.0                     ## s between the last car and the next wheels
+const SLACK := 110.0                     ## s more than that in a gap: Approach is not exact to the second, and the last one has to leave the runway first
 const LONG := 330.0                      ## work longer than this: the other runway takes the traffic
 const IGNORED := 240.0                   ## s without an answer before the supervisor deals with it
 const ENTER_X := {"09L/27R": "C8", "09R/27L": "A8"}     ## work goes from west to east
@@ -57,12 +58,12 @@ func permit(id: int) -> bool:
 	if j.is_empty() or s.is_empty() or j.state != "asks" or s.sent: return false
 	s.sent = true; s.said_permit = true
 	_tower_says(j, "proceed onto runway %s, report vacated" % sys.end_in_use(j.pair), func():
-		if sys.runway_used(j.pair) or sys.next_landing(j.pair)[0] < 25.0: s.sent = false; s.said_permit = false; _team_says(j, "there is an aircraft, holding short", &"VEHICLE_READBACK")   # drivers look before they go
+		if _in_use(j.pair): s.sent = false; s.said_permit = false; s.again = Sim.time + 40.0; s.looked = true; _team_says(j, "there is an aircraft, holding short", &"VEHICLE_READBACK")   # drivers look before they go
 		else: sys.f.permit(id))
 	return true
 func hold(id: int) -> void:
 	var j := sys.f.job(id); if j.is_empty() or j.state != "asks" or not _s.has(id): return
-	_s[id].again = Sim.time + 45.0; _s[id].sent = false; _s[id].said_permit = false; _tower_says(j, "hold short of runway %s" % sys.end_in_use(j.pair), func(): _team_says(j, "holding short of runway %s" % sys.end_in_use(j.pair), &"VEHICLE_READBACK"))
+	_s[id].again = Sim.time + 45.0; _s[id].looked = false; _s[id].sent = false; _s[id].said_permit = false; _tower_says(j, "hold short of runway %s" % sys.end_in_use(j.pair), func(): _team_says(j, "holding short of runway %s" % sys.end_in_use(j.pair), &"VEHICLE_READBACK"))
 	_make_room(j, _s[id])
 func call_off(id: int, why := "") -> bool:
 	var j := sys.f.job(id); var s: Dictionary = _s.get(id, {})
@@ -73,6 +74,10 @@ func waiting() -> Array:
 	return sys.f.asking().map(func(j): var n := sys.next_landing(j.pair); return {"job": j.id, "name": j.name, "pair": j.pair, "runway": sys.end_in_use(j.pair), "at": ENTER_X[j.pair], "text": WHAT[j.kind], "need_s": need(j), "landing_s": n[0], "landing": n[1]})
 ## Seconds the runway will be taken: the work that is left, and getting off.
 func need(j: Dictionary) -> float: return float(AirportField.JOBS[j.kind][2]) * (1.0 - float(j.done)) + 18.0
+## Seconds until somebody lands there. Approach has promised a gap: whoever is not on the final yet comes after it.
+func free_for(j: Dictionary) -> float:
+	var n := sys.next_landing(j.pair); var b := brain(); if n[1] == null or n[1].phase == P.FINAL or b == null or b.window.get("pair", "") != j.pair or b.window.t0 > Sim.time: return n[0]
+	return maxf(n[0], b.window.t1 - Sim.time - 15.0)
 func get_off(j: Dictionary) -> float: return float(j.t) if j.state == "leaving" else float(AirportField.JOBS[j.kind][4])
 
 # ------------------------------------------------------------------ once a second
@@ -81,7 +86,7 @@ func second() -> void:
 	for a in _due.keys(): if Sim.time > _due[a].t: var d: Dictionary = _due[a]; _due.erase(a); d.do.call()
 	for j in f.jobs.duplicate():
 		if j.pair == "" or not AirportField.JOBS[j.kind][3]: continue
-		var s: Dictionary = _s.get_or_add(j.id, {"j": j, "state": "", "asked": 0.0, "q": 0, "sent": false, "said_permit": false, "off": false, "again": 0.0, "room": false, "auto": false, "in": 0.0, "last": 0.0})
+		var s: Dictionary = _s.get_or_add(j.id, {"j": j, "state": "", "asked": 0.0, "q": 0, "sent": false, "said_permit": false, "off": false, "again": 0.0, "looked": false, "room": false, "auto": false, "in": 0.0, "last": 0.0})
 		if s.state != j.state: _changed(j, s)
 		match j.state:
 			"asks": _asking(j, s)
@@ -120,16 +125,20 @@ func _asking(j: Dictionary, s: Dictionary) -> void:
 		if Sim.time - s.asked > IGNORED:
 			s.auto = true
 			if s.q != 0: sys.withdraw(s.q); s.q = 0
-		elif s.q == 0 and Sim.time >= s.again and not s.sent: _question(j, s)
+		elif s.q == 0 and not s.sent and (Sim.time >= s.again or s.looked and not _in_use(j.pair)): s.looked = false; _question(j, s)      # sooner when the aircraft they saw has gone
 		elif s.q != 0: for q in sys.questions: if q.id == s.q: q.note = _note(j)
+		if Sim.time - s.asked > 40.0 and need(j) < LONG and (s.room or free_for(j) < need(j) + MARGIN): _make_room(j, s)      # nobody finds a gap that is not there
 		return
 	if s.sent or Sim.time - s.asked < 9.0: return
-	var need_ := need(j) + MARGIN + 12.0; var next: float = sys.next_landing(j.pair)[0]
+	var need_ := need(j) + MARGIN + 12.0; var next := free_for(j)
 	if not sys.runway_used(j.pair) and next > need_:
 		if not _cross_traffic(j): permit(j.id)
 		return
 	_make_room(j, s)
 	if next > need_ - 45.0 or s.room and next > need_ * 0.8 or sys.avoiding(j.pair): _hold_departures(j.pair)
+
+## Nobody drives out now, whatever he is told.
+func _in_use(pair: String) -> bool: return sys.runway_used(pair) or sys.next_landing(pair)[0] < 25.0
 
 func _question(j: Dictionary, s: Dictionary) -> void:
 	s.q = sys.ask("%s wants to enter runway %s for %s" % [j.name, sys.end_in_use(j.pair), WHAT[j.kind]], _note(j), "Let them on", "Hold short", func(yes: bool):
@@ -140,7 +149,9 @@ func _question(j: Dictionary, s: Dictionary) -> void:
 func _note(j: Dictionary) -> String:
 	var n := sys.next_landing(j.pair); var t := "The team needs %s." % _mmss(need(j))
 	if sys.runway_used(j.pair): return t + " The runway is in use now."
-	return t + (" Nobody is about to land there." if n[1] == null else " %s lands in %s." % [n[1].callsign, _mmss(n[0])])
+	t += " Nobody is about to land there." if n[1] == null else " %s lands in %s." % [n[1].callsign, _mmss(n[0])]
+	var b := brain(); if b == null or b.window.get("pair", "") != j.pair: return t
+	return t + (" Approach leaves a gap in %s." % _mmss(b.window.t0 - Sim.time) if b.window.t0 > Sim.time else " Approach keeps it free for %s." % _mmss(free_for(j)))
 static func _mmss(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
 
 ## Approach leaves a gap for short work; long work gets the whole runway.
@@ -153,7 +164,7 @@ func _make_room(j: Dictionary, s: Dictionary) -> void:
 		return
 	if sys.next_landing(j.pair)[1] == null: return
 	var b := brain(); if b == null or not b.window.is_empty(): return
-	s.room = true; b.open_window(j.pair, need(j) + MARGIN + 50.0); sys.note("ops", "Approach leaves a gap of %s on runway %s for %s" % [_mmss(need(j) + MARGIN + 50.0), j.pair, j.name])
+	s.room = true; b.open_window(j.pair, need(j) + MARGIN + SLACK); sys.note("ops", "Approach leaves a gap of %s on runway %s for %s" % [_mmss(need(j) + MARGIN + SLACK), j.pair, j.name])
 	if sys.tower_is_player(): sys.say_to_player("Approach is making a gap on runway %s for %s." % [sys.end_in_use(j.pair), j.name], "info")
 
 func _hold_departures(pair: String) -> void:

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Sound: every catalogued file loads, loops loop, buses exist, limits hold, and what comes out of the buses reacts to distance, glass and thrust.
 const Ph := preload("res://tests/radio_phraseology_test.gd")
+const REAL_TIME := true
 var f := []
 var tree: SceneTree
 

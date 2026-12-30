@@ -10,7 +10,7 @@ var later := {}                          ## aircraft id -> not before this time
 func open_window(pair: String, seconds: float) -> float:
 	update(); var t0: float = sim.time + 5.0
 	for id in seq:
-		if info.has(id) and _committed(info[id]) and AirportField.SIDE[info[id].rwy] == pair: t0 = maxf(t0, sim.time + info[id].t + 45.0)
+		if info.has(id) and _committed(info[id]) and AirportField.SIDE[info[id].rwy] == pair: t0 = maxf(t0, sim.time + info[id].t + 65.0)      # landed and off the runway
 	window = {"pair": pair, "t0": t0, "t1": t0 + seconds}; return t0
 
 func _sequence() -> void:

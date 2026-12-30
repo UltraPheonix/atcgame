@@ -74,6 +74,13 @@ func cyl(p: Vector3, r0: float, r1: float, h: float, seg: int, col: Color, pat :
 			var a := TAU * i / seg; v.append(xf * (p + Vector3(cos(a) * r1, h, sin(a) * r1))); n.append(up); c.append(k); uv.append(Vector2(cos(a), sin(a)) * r1); uv2.append(u)
 		for i in seg: ix.append_array([base, base + 1 + i, base + 2 + i])
 
+## A flat round plate, facing up.
+func disc(y: float, r: float, seg: int, col: Color, pat := 0) -> void:
+	var base := v.size(); var up := (xf.basis * Vector3.UP).normalized()
+	for i in seg:
+		var a := TAU * i / seg; v.append(xf * Vector3(cos(a) * r, y, sin(a) * r)); n.append(up); c.append(Color(col.r, col.g, col.b, 0.0)); uv.append(Vector2(cos(a), sin(a)) * r); uv2.append(Vector2(pat, 0))
+	for i in seg - 2: ix.append_array([base, base + 1 + i, base + 2 + i])
+
 ## Smooth surface y = f(x, z) over a grid, facing up (or down). f: Callable(x, z) -> float. uv = (x, z).
 func sheet(x0: float, x1: float, z0: float, z1: float, nx: int, nz: int, f: Callable, col: Color, pat := 0, par := 0.0, down := false, glow := 0.0) -> void:
 	var base := v.size(); var k := Color(col.r, col.g, col.b, glow); var u := Vector2(pat, par); var e := 0.05

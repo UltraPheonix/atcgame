@@ -81,7 +81,9 @@ func reset(config: Dictionary) -> void:
 	departed = 0; landed = 0; go_arounds = 0; score.clear(); score.points = 0
 	atis = {"letter": "A", "text": "", "spoken": "", "stale": false}
 	wx = WeatherState.from_preset(str(cfg.weather))
-	for k in ["wind_dir", "wind_kt", "gust_kt", "vis_sm", "ceiling_ft"]:
+	var day: Dictionary = cfg.get("wx", {})      # the career sends the temperature and the snow of the day
+	for k in day: if k in wx: wx.set(k, day[k])
+	for k in ["wind_dir", "wind_kt", "gust_kt", "vis_sm", "ceiling_ft", "temp_c", "dew_c"]:
 		if cfg.has(k): wx.set(k, float(cfg[k]))
 	var flow := str(cfg.flow)
 	if flow == "EAST" and not cfg.has("wind_dir"): wx.wind_dir = 90.0

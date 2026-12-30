@@ -52,6 +52,7 @@ class Channel:
 	var gap := 0.0
 	var load := 0.0                   ## share of the last minute or so that was occupied
 	var blocked_at := -999.0
+	var worked := -999.0              ## when the controller last said something here
 	var speaker: RadioSpeaker
 	var dead := ""                    ## why this desk has no radio, "" while it works
 	var volume := 7.0                 ## 0..10, the knob at the desk
@@ -71,6 +72,7 @@ var atis_playing := false
 var _rng := RandomNumberGenerator.new()
 var _errors := {}                     ## aircraft id -> pending wrong readback
 var _waiting := {}                    ## aircraft id -> request the controller has not dealt with
+var _stood := {}                      ## aircraft id -> [request, when it was told to stand by]
 var _again := {}                      ## aircraft id -> {cmds, pos, t, n}: pilot asked "say again"
 var _contacted := {}                  ## aircraft id -> position it has already called
 var _greeted := {}                    ## aircraft id -> position that has already answered it
@@ -155,6 +157,9 @@ func out_of_order(pos: StringName) -> String:
 	var r: Dictionary = Game.building.radio(pos)
 	if r.ok and console.is_valid(): return console.call(pos)
 	return "" if r.ok else str(r.why)
+
+## Seconds since somebody told this crew to stand by with what it is asking for now.
+func stood_by(ac: Aircraft) -> float: return now - _stood[ac.id][1] if _stood.has(ac.id) and _stood[ac.id][0] == ac.request else INF
 
 func on_standby(pos: StringName) -> bool:
 	return Game.building != null and Game.building.radio_sel.get(pos, "MAIN") == "STANDBY"
@@ -249,7 +254,7 @@ func stop_all() -> void:
 		c.dead = ""; c.queue.clear(); c.cur = {}; c.item = {}; c.reply = {}; c.left = 0.0; c.gap = 0.0; c.load = 0.0; c.blocked_at = -999.0
 		if not m.is_empty(): Bus.transmission_ended.emit(m) # nobody may be left showing a lit transmit lamp
 		if c.speaker != null: c.speaker.hush()
-	for d in [_errors, _waiting, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.clear()
+	for d in [_errors, _waiting, _stood, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.clear()
 	log.clear(); _seq = 0; _sim_time = 0.0; _over = false
 	_seed = int(Game.config.get("seed", 1)); _rng.seed = hash("radio%d" % _seed)
 	if voices != null: voices.drop_waiting()
@@ -388,12 +393,13 @@ func _talking_elsewhere(ac: Aircraft, c: Channel) -> bool:
 func _build(c: Channel, it: Dictionary) -> void:
 	var ac: Aircraft = it.ac; var w: Dictionary = _waiting.get(ac.id, {})
 	if it.kind in REQUESTS and ac.request == it.kind: it.seen = true
-	it.line = Phraseology.pilot(ac, it.kind, c.pos, it.data, {"seed": _count.get(ac.id, 0), "repeat": it.rep, "first": _contacted.get(ac.id, &"") != c.pos, "waited": now - w.since if not w.is_empty() else 0.0, "declared": _declared.has(ac.id)})
+	it.line = Phraseology.pilot(ac, it.kind, c.pos, it.data, {"seed": _count.get(ac.id, 0), "repeat": it.rep, "first": _contacted.get(ac.id, &"") != c.pos, "waited": now - w.since if not w.is_empty() else 0.0, "alive": now - c.worked < 60.0, "declared": _declared.has(ac.id)})
 	it.built = now
 	_prepare(c, it.line.spoken, _voice_for(c.pos, false, ac, true), 1)
 
 # ------------------------------------------------------------------ speaking
 func _say(c: Channel, line: Dictionary, from: String, ac: Aircraft, extra := {}) -> Dictionary:
+	if from == "ATC" and c.dead == "": c.worked = now
 	var m := {"time": Sim.time, "pos": c.pos, "freq": Airport.FREQ.get(c.pos, ""), "from": from, "callsign": ac.callsign if ac != null else "", "ac_id": ac.id if ac != null else -1,
 		"text": line.text, "spoken": line.spoken, "dur": Phraseology.duration(line.spoken), "kind": line.kind, "player": false, "error": false, "heard": is_audible(c.pos)}
 	m.merge(extra, true)
@@ -480,6 +486,7 @@ func _answer(c: Channel) -> void:
 	if not ask.is_empty(): _asked[ac.id] = ask; question_asked.emit(ac, ask)
 
 func _after_execute(ac: Aircraft, cmds: Array) -> void:
+	if Phraseology.has_cmd(cmds, "STANDBY"): _stood[ac.id] = [ac.request, now]
 	if not _waiting.has(ac.id): return
 	var w: Dictionary = _waiting[ac.id]
 	if Phraseology.has_cmd(cmds, "STANDBY"): w.t = _rng.randf_range(100.0, 140.0); w.n = 0; return
@@ -614,6 +621,7 @@ func _step_waiting(dt: float) -> void:
 		if ac.controller != w.pos: _waiting.erase(id); continue
 		w.t -= dt
 		if w.t > 0.0 or in_conversation(ac): continue
+		if _patient(w): w.t = 8.0; continue
 		w.t = 60.0; w.said = -999.0
 		pilot_call(ac, w.kind, w.data)
 	for id in _again.keys():
@@ -624,13 +632,20 @@ func _step_waiting(dt: float) -> void:
 		if ac == null or a.n > 3 or ac.controller != a.pos: _again.erase(id); continue
 		pilot_call(ac, &"RADIO_CHECK")
 
+## Crews listen: while the controller is busy with others nobody presses him every half minute, least of all from the second place in the line.
+func _patient(w: Dictionary) -> bool:
+	if w.kind == &"LANDING" or w.ac.emergency != "" or now - channels[w.pos].worked > 40.0: return false
+	var most := 100.0 + 40.0 * mini(w.n, 3)
+	if w.kind == &"TAKEOFF" and _waiting.values().any(func(o): return o.kind == w.kind and o.pos == w.pos and o.since < w.since): most += 120.0
+	return now - w.said < most
+
 func _on_removed(ac: Aircraft) -> void:
 	for p in channels:
 		var c: Channel = channels[p]
 		c.queue = c.queue.filter(func(q): return q.ac != ac)
 		if c.reply.get("ac") == ac: c.reply = {}
 		if c.item.get("ac") == ac: c.item = {}         # its last words may finish, but nothing follows from them
-	for d in [_errors, _waiting, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.erase(ac.id)
+	for d in [_errors, _waiting, _stood, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.erase(ac.id)
 
 # ------------------------------------------------------------------ sound (real time, optional)
 ## Does the player hear this frequency?

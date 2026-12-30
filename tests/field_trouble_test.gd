@@ -43,6 +43,7 @@ func _each() -> void:
 		if kind in ["microburst", "drone"]: continue                         # nobody can end these two
 		await fresh({"temp_c": -2.0, "weather": "clear"} if kind == "frost" else {}); s.trouble.trigger(kind); var x: Dictionary = s.trouble.get_running(kind); var seen := until(func(): return not s.f.alarms.is_empty() or not toasts.is_empty() or s.trouble.get_running(kind).is_empty(), 60.0)
 		check(seen >= 0.0, "%s: a minute later there is neither a message nor an alarm: %s %s" % [kind, toasts, s.f.alarms.keys()]); if seen < 0.0: continue
+		wait(3.0)                                                             # some speak up at once, their alarm lights up a second later
 		match kind:
 			"power_line": s.f.set_grid("south" if s.f.grid == "north" else "north"); wait(2.0); s.f.order_job("repair", "", x.id)
 			"ils": s.f.swap_transmitter(x.end); wait(2.0); s.f.order_job("repair", "", x.id)
