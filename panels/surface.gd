@@ -417,7 +417,9 @@ class View extends Control:
 		if main and sel != null and sel.on_ground and not sel.is_arrival: # the holding point it goes to
 			var e := StripLogic.entry_name(sel); if Airport.nodes.has("H_" + e): f.stop_bar(over, "H_" + e, UiKit.GO if sel.luaw or sel.cleared_takeoff else UiKit.BAD, 4.0)
 		for v in _cars(): f.car(over, v.pos, UiKit.BAD if v.kind == "fire" else UiKit.CAR)
-		# planes
+		# planes that stay for days, then those that fly
+		for q in LongStay.list:
+			var lp := m(q.pos); if Rect2(Vector2.ZERO, size).grow(50).has_point(lp): UiKit.plane(over, lp, f.turn(q.heading), Color(UiKit.M_PARKED, 0.6), f.len_px(q.type, 28.0) * (0.72 if not f.close() else 1.0), q.type)
 		for ac in Sim.aircraft:
 			if not ac.on_ground and ac.pos.y > 400.0: continue
 			var p := m(ac.pos); if not Rect2(Vector2.ZERO, size).grow(50).has_point(p): continue
