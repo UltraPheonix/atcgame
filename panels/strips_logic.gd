@@ -234,7 +234,12 @@ static func type_name(t: String) -> String: return TYPE.get(t, str(AircraftTypes
 static func where(ac: Aircraft) -> String:
 	if not ac.on_ground: return ""
 	if ac.phase in [P.PARKED, P.PUSHBACK]: return ac.stand
-	return str(SurfaceRoute.taxiway_at(ac.pos, 40.0).name)
+	var c: Array = _ways.get(ac.id, [])      # the whole network is searched for it: only again when the plane has rolled on
+	if c.is_empty() or c[0].distance_squared_to(ac.pos) > 64.0:
+		if _ways.size() > 60: _ways.clear()
+		c = [ac.pos, str(SurfaceRoute.taxiway_at(ac.pos, 40.0).name)]; _ways[ac.id] = c
+	return c[1]
+static var _ways := {}     ## aircraft id -> [where it was, name of the taxiway there]
 
 ## The four cells of a row (UiKit.row): who, two facts for this desk, and what it does with the one number that matters now.
 static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> Array:
@@ -242,14 +247,13 @@ static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> A
 	var wk := ["Size", UiKit.wake_name(ac.wake())]; var stand := ["Gate", ac.stand if ac.stand != "" else "none"]; var sq := ["Radar code", ac.squawk if ac.squawk != "" else "none"]; var route := ["Route", ac.sid if ac.sid != "" else (ac.fix if ac.fix != "" else "By eye")]
 	match pos:
 		&"DEL": mid = [stand, route]
-		&"GND": mid = [["From", ac.stand if ac.stand != "" else "none"], (["Runway", ac.assigned_runway] if ac.assigned_runway != "" else route)] if not ac.is_arrival else [["To gate", ac.stand if ac.stand != "" else "none"], wk]
+		&"GND": mid = [["From gate", ac.stand if ac.stand != "" else "none"], (["Runway", ac.assigned_runway] if ac.assigned_runway != "" else route)] if not ac.is_arrival else [["To gate", ac.stand if ac.stand != "" else "none"], wk]
 		&"APP": mid = [wk, ["Speed", "%d" % roundi(ac.ias)]] if not ac.on_ground else [wk, route]
 		_: mid = ([stand, ["From", landing_runway(ac)]] if ac.phase == P.VACATING else [stand, wk]) if ac.is_arrival else [route, sq]
 	if f.preview: mid[1] = ["With", PanelCommon.desk_name(ac.controller)]
 	var told := PanelCommon.crew_facts(ac) if f.emergency != "" else []; if not told.is_empty(): mid = [["On board", told[0]], ["Fuel", told[1]]]      # what counts now
 	out.append({"w": 116, "cap": mid[0][0], "val": mid[0][1]}); out.append({"w": 118, "cap": mid[1][0], "val": mid[1][1], "bad": mid[1][0] == "Runway" and PanelCommon.closed_reason(_pair(str(mid[1][1]))) != ""})      # sent to a runway that is closed: another one is needed
-	var last := doing(ac, f, pos); var c := {"cap": last[0], "val": last[1]}
-	if f.preview and f.emergency == "": last = ahead(ac, f, pos); c = {"cap": last[0], "val": last[1]}
+	var last := ahead(ac, f, pos) if f.preview and f.emergency == "" else doing(ac, f, pos); var c := {"cap": last[0], "val": last[1]}
 	if f.req != "": c = {"cap": f.req if last[2] == "" else last[2], "val": UiKit.mmss(f.wait) if ac.request != &"LANDING" else last[1], "wait": true}
 	elif not wake.is_empty(): c = {"cap": "Wake of " + str(wake.behind), "val": UiKit.mmss(wake.left)}
 	if f.emergency != "": c = {"cap": f.emergency, "val": f.status if f.preview else (c.val if f.req == "" else UiKit.mmss(f.wait)), "bad": true}

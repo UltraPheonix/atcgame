@@ -388,7 +388,7 @@ class View extends Control:
 				"LANDING": return [a + "wants to land", UiKit.WAIT]
 			return [a + "calls " + t, UiKit.WAIT]
 		if ac.phase == P.PARKED: return [a + "gate " + ac.stand, Color.TRANSPARENT]
-		if ac.phase == P.HOLD_SHORT: return [a + ("cleared" if ac.cleared_takeoff or ac.luaw else "holding short"), Color.TRANSPARENT]
+		if ac.phase == P.HOLD_SHORT: return [a + ("cleared" if ac.cleared_takeoff or ac.luaw else ("at " + StripLogic.entry_name(ac) if StripLogic.entry_name(ac) != "" else "waits")), Color.TRANSPARENT]
 		if ac.phase == P.LINED_UP: return [a + ("cleared to go" if ac.cleared_takeoff else "lined up"), Color.TRANSPARENT]
 		if ac.gs < 1.0: return [a + ("holding" if ac.holding or ac.taxi_nodes.is_empty() else "stopped"), Color.TRANSPARENT]
 		return [a + "%d kt" % roundi(ac.gs), Color.TRANSPARENT]
@@ -399,7 +399,7 @@ class View extends Control:
 		var sig := str(_still_opt()) + str(f.letters().map(func(n): return Vector2i(n[1])))
 		if sig != _sig: _sig = sig; _solid = f.solid(); still.queue_redraw()
 		var full := Rect2(Vector2.ZERO, size); var solid := _solid.duplicate(); labels.begin(); _box = full.grow(-5.0); if not main: _box.position.y += 28.0; _box.size.y -= 28.0
-		var terse := not main and Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.on_ground and _tagged(a) and full.has_point(m(a.pos))).size() > 2 # a small map with many planes: only who, the large one says the rest
+		var terse := not main and Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.on_ground and _tagged(a) and full.has_point(m(a.pos))).size() > int(size.x / 170.0) # a small map with many planes: only who, the large one says the rest
 		for ac in Sim.aircraft:
 			if (not ac.on_ground and ac.pos.y > 400.0): continue
 			var p := m(ac.pos); if not full.has_point(p) or f.veil.has_point(p): continue
