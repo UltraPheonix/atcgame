@@ -87,9 +87,13 @@ func clash(keys: Array, slot: float, scene := {}) -> void:
 	open(keys[0] if keys.size() > 0 else "", 1.0, slot, false, false, s)
 	if _second == null: _second = AudioStreamPlayer.new(); add_child(_second); _second.bus = _way
 	var c: Dictionary = voices.clip(keys[1]) if keys.size() > 1 and voices != null else {}
-	if not c.is_empty(): _second.stream = c.stream; _second.volume_db = level_db + float(c.gain_db); _second.pitch_scale = 1.03; _second.play(0.4)
+	if not c.is_empty(): _second.stream = c.stream; _second.volume_db = level_db + float(c.gain_db) + float(c.get("radio_db", 0.0)); _second.pitch_scale = 1.03; _second.play(0.4)
+
+## How well the voices keep up: lines spoken, lines that were only a short tone because no clip came in time, seconds after the button.
+static var tally := {"said": 0, "tone": 0, "wait": 0.0, "worst": 0.0}
 
 func _blip() -> void:
+	tally.tone += 1
 	_voice.stream = Audio.sound("radio_blip"); _voice.bus = _bus(); _voice.pitch_scale = 1.0; _voice_db = -9.0; _voice.volume_db = level_db + _voice_db
 	if _voice.stream != null: _voice.play()
 
@@ -156,8 +160,8 @@ func _process(delta: float) -> void:
 	if not c.is_empty():
 		if _t < LEAD: return
 		var room := maxf(_slot - _t + OVERRUN * 0.4, 0.4)
-		_voice.stream = c.stream; _voice.bus = _bus(); _voice_db = float(c.gain_db) - (3.0 if _own else 0.0)
+		_voice.stream = c.stream; _voice.bus = _bus(); _voice_db = float(c.gain_db) + (0.0 if _clean() else float(c.get("radio_db", 0.0))) - (3.0 if _own else 0.0)
 		_voice.pitch_scale = clampf(float(c.length) / _pitch / room, 1.0, MAX_FIT) * _pitch
-		_levels(); _voice.play(); _key = ""
+		_levels(); _voice.play(); _key = ""; tally.said += 1; tally.wait += _t - LEAD; tally.worst = maxf(tally.worst, _t - LEAD)
 	elif voices.has_failed(_key) or _t > _slot * LATE_OK + 0.3:
 		_key = ""; _blip()

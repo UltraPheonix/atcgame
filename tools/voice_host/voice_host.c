@@ -36,6 +36,8 @@
 #define MAX_TOKENS 380          /* Kokoro takes 510 in one go; shorter runs sound better and let an urgent line pass */
 #define SPLIT_AT 150            /* a sentence that ends after this many sounds begins a new run */
 #define JOBS_MAX 256
+#define HEAD 56
+#define RADIO_LOSS -3.7         /* what the average voice loses between 300 and 3000 Hz, in dB */
 #define LEVEL_LUFS -23.0        /* every clip is equally loud; voices.gd adds what is missing to its own level */
 
 typedef struct { int32_t *codes; int n, cap; } Codes;
@@ -160,23 +162,29 @@ static void add_run(Job *j, Run *r, const float *s, size_t n) {
   if (r->gap > 0) add_silence(j, r->gap / j->tempo);
 }
 
-/* Loudness as the ear hears it (ITU-R BS.1770, with its pauses left out), so that no voice is louder than the next. */
-static double loudness(const float *s, size_t n) {
-  double b[2][3], a[2][3], K, Q, V, d;
-  K = tan(M_PI * 1681.974450955533 / rate); Q = 0.7071752369554196; V = pow(10, 3.999843853973347 / 20); double Vb = pow(V, 0.4996667741545416);
-  d = 1 + K / Q + K * K; b[0][0] = (V + Vb * K / Q + K * K) / d; b[0][1] = 2 * (K * K - V) / d; b[0][2] = (V - Vb * K / Q + K * K) / d; a[0][1] = 2 * (K * K - 1) / d; a[0][2] = (1 - K / Q + K * K) / d;
-  K = tan(M_PI * 38.13547087602444 / rate); Q = 0.5003270373238773;
-  d = 1 + K / Q + K * K; b[1][0] = 1; b[1][1] = -2; b[1][2] = 1; a[1][1] = 2 * (K * K - 1) / d; a[1][2] = (1 - K / Q + K * K) / d;
+/* Loudness as the ear hears it (ITU-R BS.1770, with its pauses left out), so that no voice is louder than the next.
+ * radio = 1: the same after a radio or a telephone has cut away what is below 300 and above 3000 Hz. A deep voice loses more of itself there. */
+typedef struct { double b[3], a[2], z[2]; } Biquad;
+static Biquad pass(double hz, int high) {
+  double w = 2 * M_PI * hz / rate, c = cos(w), al = sin(w) / (2 * 0.70710678), n = 1 + al, k = high ? (1 + c) / 2 : (1 - c) / 2;
+  Biquad q = {{k / n, (high ? -2 : 2) * k / n, k / n}, {-2 * c / n, (1 - al) / n}, {0, 0}};
+  return q;
+}
+static double loudness(const float *s, size_t n, int radio) {
+  double K = tan(M_PI * 1681.974450955533 / rate), Q = 0.7071752369554196, V = pow(10, 3.999843853973347 / 20), Vb = pow(V, 0.4996667741545416), d = 1 + K / Q + K * K;
+  Biquad f[4] = {{{(V + Vb * K / Q + K * K) / d, 2 * (K * K - V) / d, (V - Vb * K / Q + K * K) / d}, {2 * (K * K - 1) / d, (1 - K / Q + K * K) / d}, {0, 0}}};
+  K = tan(M_PI * 38.13547087602444 / rate); Q = 0.5003270373238773; d = 1 + K / Q + K * K;
+  Biquad low = {{1, -2, 1}, {2 * (K * K - 1) / d, (1 - K / Q + K * K) / d}, {0, 0}}; f[1] = low; f[2] = pass(300, 1); f[3] = pass(3000, 0);
   size_t hop = (size_t)rate / 10, k = n / hop; if (k < 1) k = 1;
-  double *e = need(calloc(k + 4, sizeof(double))), z[2][2] = {{0, 0}, {0, 0}};
+  double *e = need(calloc(k + 4, sizeof(double)));
   for (size_t i = 0; i < n; i++) {
     double x = s[i];
-    for (int f = 0; f < 2; f++) { double y = b[f][0] * x + z[f][0]; z[f][0] = b[f][1] * x - a[f][1] * y + z[f][1]; z[f][1] = b[f][2] * x - a[f][2] * y; x = y; }
+    for (int j = 0; j < (radio ? 4 : 2); j++) { Biquad *q = &f[j]; double y = q->b[0] * x + q->z[0]; q->z[0] = q->b[1] * x - q->a[0] * y + q->z[1]; q->z[1] = q->b[2] * x - q->a[1] * y; x = y; }
     if (i / hop < k) e[i / hop] += x * x;
   }
   double gate = 1e-7, mean = 0;                                             /* -70 LUFS first, then 10 dB below the mean */
   size_t blocks = k >= 4 ? k - 3 : 1, span = k >= 4 ? 4 : k;
-  for (int pass = 0; pass < 2; pass++) {
+  for (int round = 0; round < 2; round++) {
     double sum = 0; int c = 0;
     for (size_t i = 0; i < blocks; i++) { double m = 0; for (size_t q = 0; q < span; q++) m += e[i + q]; m /= (double)(span * hop); if (m > gate) { sum += m; c++; } }
     mean = c ? sum / c : 0; gate = mean * 0.1;
@@ -186,18 +194,20 @@ static double loudness(const float *s, size_t n) {
 }
 static void u32(unsigned char *p, uint32_t v) { for (int i = 0; i < 4; i++) p[i] = (unsigned char)(v >> (8 * i)); }
 static const char *write_clip(Job *j) {
-  double l = loudness(j->pcm, j->n); float peak = 0;
+  double l = loudness(j->pcm, j->n, 0), more = RADIO_LOSS - (loudness(j->pcm, j->n, 1) - l); float peak = 0;
+  if (more > 8) more = 8; else if (more < -8) more = -8;
   if (j->n < (size_t)rate / 20 || l < -60) return "silence";
   double g = pow(10, (LEVEL_LUFS - l) / 20);
   for (size_t i = 0; i < j->n; i++) if (fabsf(j->pcm[i]) > peak) peak = fabsf(j->pcm[i]);
   if (peak * g > 0.98) g = 0.98 / peak;
-  size_t bytes = j->n * 2; unsigned char *b = need(malloc(bytes + 44));
-  memcpy(b, "RIFF\0\0\0\0WAVEfmt ", 16); u32(b + 4, (uint32_t)bytes + 36); u32(b + 16, 16); u32(b + 20, 1 | 1 << 16); u32(b + 24, (uint32_t)rate); u32(b + 28, (uint32_t)rate * 2); u32(b + 32, 2 | 16 << 16); memcpy(b + 36, "data", 4); u32(b + 40, (uint32_t)bytes);
-  for (size_t i = 0; i < j->n; i++) { int v = (int)lrint(j->pcm[i] * g * 32767.0); b[44 + 2 * i] = (unsigned char)v; b[45 + 2 * i] = (unsigned char)(v >> 8); }
+  size_t bytes = j->n * 2; unsigned char *b = need(malloc(bytes + HEAD));       /* a chunk "lvl " in front of the samples: dB to add on a radio, in hundredths */
+  memcpy(b, "RIFF\0\0\0\0WAVEfmt ", 16); u32(b + 4, (uint32_t)bytes + HEAD - 8); u32(b + 16, 16); u32(b + 20, 1 | 1 << 16); u32(b + 24, (uint32_t)rate); u32(b + 28, (uint32_t)rate * 2); u32(b + 32, 2 | 16 << 16);
+  memcpy(b + 36, "lvl ", 4); u32(b + 40, 4); u32(b + 44, (uint32_t)(int32_t)lrint(more * 100)); memcpy(b + 48, "data", 4); u32(b + 52, (uint32_t)bytes);
+  for (size_t i = 0; i < j->n; i++) { int v = (int)lrint(j->pcm[i] * g * 32767.0); b[HEAD + 2 * i] = (unsigned char)v; b[HEAD + 1 + 2 * i] = (unsigned char)(v >> 8); }
   char part[2200], full[2200]; snprintf(part, sizeof part, "%s/%s.part.wav", out_dir, j->key); snprintf(full, sizeof full, "%s/%s.wav", out_dir, j->key);
   const char *err = NULL; int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC, 0644);
   if (fd < 0) err = "cannot write the clip";
-  for (size_t at = 0; !err && at < bytes + 44;) { ssize_t w = write(fd, b + at, bytes + 44 - at); if (w < 0 && errno == EINTR) continue; if (w <= 0) err = "disk full"; else at += (size_t)w; }
+  for (size_t at = 0; !err && at < bytes + HEAD;) { ssize_t w = write(fd, b + at, bytes + HEAD - at); if (w < 0 && errno == EINTR) continue; if (w <= 0) err = "disk full"; else at += (size_t)w; }
   if (fd >= 0 && close(fd) != 0 && !err) err = "disk full";
   if (!err && rename(part, full) != 0) err = "cannot rename the clip";
   if (err) unlink(part);

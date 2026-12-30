@@ -68,4 +68,9 @@ func _espeak() -> void:
 		if rv.pending() == 0: break
 	var c0 := rv.clip(k[0]); var c1 := rv.clip(k[1]); ok(not c0.is_empty() and not c1.is_empty(), "espeak-ng gave nothing (%d failed)" % rv.failed)
 	if not c0.is_empty() and not c1.is_empty(): ok(absf(c1.gain_db - c0.gain_db - 4.0) < 0.1, "4 dB louder: %.1f and %.1f" % [c0.gain_db, c1.gain_db])
+	# old clips are thrown away while the game goes on
+	for i in RadioVoices.KEEP_FILES + 30: FileAccess.open(RadioVoices.CACHE + "/old%d.wav" % i, FileAccess.WRITE).store_8(0)
+	rv.rendered = 99; rv._count(); await tree.create_timer(0.6).timeout
+	var left := DirAccess.get_files_at(RadioVoices.CACHE); ok(left.size() <= RadioVoices.KEEP_FILES + 5, "%d clips on the disk" % left.size())
+	for x in left: if x.begins_with("old"): DirAccess.remove_absolute(RadioVoices.CACHE + "/" + x)
 	rv.queue_free(); await tree.process_frame

@@ -13,7 +13,7 @@ extends Node
 ## WHAT         prepare(text, who, prio) -> key, at once. prio: 0 on the air now, 1 next, 2 and more = made ahead.
 ##     Pauses are written into the text: "Tower, {0.4}uh, {breath}Meridian two one four".  {0.4} = seconds, {breath} = a short breath in,
 ##     {=nˈInəɹ} = exact sounds instead of a word (natural voices only). A comma already is a small pause.
-##   clip(key) -> {stream, length, gain_db} when it is ready, else {}.   has_failed(key).
+##   clip(key) -> {stream, length, gain_db, radio_db} when it is ready, else {}. radio_db: to be added where low and high tones are cut away.   has_failed(key).
 ## MADE AHEAD   foresee(group, [[text, who], ...]): what may be said next. The next call for the same group replaces the list:
 ##   lines that are no longer in it and have not been started are dropped.
 
@@ -95,6 +95,7 @@ var last_ms := 0                  ## how long the latest natural line took to ma
 var _under := Synth.NONE          ## the system synthesiser underneath, for when the helper cannot be started or ends
 var _sent := {}                   ## key -> the queue entry the helper is working on
 var _falls := 0
+var _tidy := -1
 static var natural_rev := ""      ## clips on disk from another word list or helper are not used
 var _louder := {}                 ## key -> dB
 var _ahead := {}                  ## group -> {key: true}
@@ -103,7 +104,7 @@ var _thread: Thread
 var _jobs: Array = []             ## [{pid, key, part, out, t}]
 var _queue: Array = []            ## [{key, text, voice, wpm, prio, at}]
 var _state := {}                  ## key -> "wait" | "work" | "load" | "ready" | "failed"
-var _clips := {}                  ## key -> {stream, length, gain_db}
+var _clips := {}                  ## key -> {stream, length, gain_db, radio_db}
 var _order: Array = []            ## clip keys, oldest first
 var _loads := {}                  ## WorkerThreadPool task id -> key
 var _results := {}
@@ -170,7 +171,7 @@ func start(force := false, natural := true) -> void:
 
 func _start_host(found: Dictionary) -> void:
 	host = VoiceHost.new(); var words := VoiceHost.lay_out_words(CACHE)
-	natural_rev = (FileAccess.get_md5(words) + str(VoiceHost.PROTOCOL)).md5_text().left(8)
+	natural_rev = (FileAccess.get_md5(words) + str(VoiceHost.PROTOCOL) + "level2").md5_text().left(8)
 	if host.start(found, CACHE, words): engine = Synth.NATURAL
 	else: host = null; engine = _under
 
@@ -210,12 +211,12 @@ static func parse_voices(listing: String) -> Array:
 		out.append({"name": nm, "base": base, "loc": loc, "quality": 2 if nm.contains("Premium") else (1 if nm.contains("Enhanced") else 0)})
 	return out
 
-func _prune() -> void:
+func _prune(at_start := true) -> void:
 	var files := []
 	for f in DirAccess.get_files_at(CACHE):
 		var p := CACHE + "/" + f
-		if f.ends_with(".part.wav"): DirAccess.remove_absolute(p)
-		elif f.ends_with(".wav"): files.append([FileAccess.get_modified_time(p), p])
+		if f.ends_with(".part.wav") and at_start: DirAccess.remove_absolute(p)
+		elif f.ends_with(".wav") and not f.ends_with(".part.wav"): files.append([FileAccess.get_modified_time(p), p])
 	files.sort()
 	for i in maxi(0, files.size() - KEEP_FILES): DirAccess.remove_absolute(files[i][1])
 
@@ -324,7 +325,7 @@ func _process(_delta: float) -> void:
 			continue
 		_jobs.remove_at(i)
 		if OS.get_process_exit_code(j.pid) == 0 and FileAccess.file_exists(j.part) and DirAccess.rename_absolute(j.part, j.out) == OK:
-			rendered += 1; _load_clip(j.key, j.out)
+			_count(); _load_clip(j.key, j.out)
 		else: _fail(j)
 	for q in _queue.duplicate():      # a slow program must not fall further and further behind
 		if Time.get_ticks_msec() - int(q.at) > TOO_LATE: _queue.erase(q); _state.erase(q.key)
@@ -336,7 +337,7 @@ func _process(_delta: float) -> void:
 		var key: String = _loads[id]; _loads.erase(id)
 		_mutex.lock(); var r: Dictionary = _results.get(key, {}); _results.erase(key); _mutex.unlock()
 		if r.is_empty(): _state[key] = "failed"; failed += 1; continue
-		_clips[key] = {"stream": to_stream(r), "length": r.length, "gain_db": r.gain_db + float(_louder.get(key, 0.0))}; _order.append(key); _state[key] = "ready"
+		_clips[key] = {"stream": to_stream(r), "length": r.length, "gain_db": r.gain_db + float(_louder.get(key, 0.0)), "radio_db": r.get("radio_db", 0.0)}; _order.append(key); _state[key] = "ready"
 		while _order.size() > KEEP_CLIPS:
 			var old: String = _order.pop_front(); _clips.erase(old); _state.erase(old); _louder.erase(old)
 
@@ -362,7 +363,7 @@ func _hear() -> void:
 		if e[0] == "gone": _host_gone(e[1]); return
 		if e[0] == "ready" or not _sent.has(e[1]): continue
 		_sent.erase(e[1])
-		if e[0] == "done": rendered += 1; last_ms = e[3]; _load_clip(e[1], CACHE + "/" + e[1] + ".wav", true)
+		if e[0] == "done": _count(); last_ms = e[3]; _load_clip(e[1], CACHE + "/" + e[1] + ".wav", true)
 		else: _state[e[1]] = "failed"; failed += 1
 
 func _launch() -> void:
@@ -374,6 +375,13 @@ func _launch() -> void:
 	if pid <= 0: _state[q.key] = "failed"; failed += 1; return
 	_state[q.key] = "work"
 	_jobs.append({"pid": pid, "key": q.key, "part": part, "out": out, "t": 0.0})
+
+## Free play goes on for hours: the folder with the clips is tidied up while the game runs, too.
+func _count() -> void:
+	rendered += 1
+	if rendered % 100 == 0 and (_tidy < 0 or WorkerThreadPool.is_task_completed(_tidy)):
+		if _tidy >= 0: WorkerThreadPool.wait_for_task_completion(_tidy)
+		_tidy = WorkerThreadPool.add_task(_prune.bind(false), false, "voice clips")
 
 func _fail(j: Dictionary) -> void:
 	_state[j.key] = "failed"; failed += 1
@@ -395,14 +403,15 @@ func _load_task(key: String, path: String, natural: bool) -> void:
 ## Walks the RIFF chunks (say writes JUNK and FLLR padding before the samples). 16-bit mono PCM only.
 static func parse_wav(b: PackedByteArray) -> Dictionary:
 	if b.size() < 44 or b.slice(0, 4).get_string_from_ascii() != "RIFF" or b.slice(8, 12).get_string_from_ascii() != "WAVE": return {}
-	var at := 12; var rate := 0; var bits := 0; var ch := 0
+	var at := 12; var rate := 0; var bits := 0; var ch := 0; var more := 0.0
 	while at + 8 <= b.size():
 		var id := b.slice(at, at + 4).get_string_from_ascii(); var n := b.decode_u32(at + 4); at += 8
 		if id == "fmt ": ch = b.decode_u16(at + 2); rate = b.decode_u32(at + 4); bits = b.decode_u16(at + 14)
+		elif id == "lvl " and n == 4 and at + 4 <= b.size(): more = clampf(b.decode_s32(at) / 100.0, -8.0, 8.0)      # written by voice_host
 		elif id == "data":
 			if bits != 16 or ch != 1 or rate <= 0: return {}
 			var e := mini(b.size(), at + n)
-			return {"rate": rate, "data": b.slice(at, e - (e - at) % 2)}
+			return {"rate": rate, "data": b.slice(at, e - (e - at) % 2), "radio_db": more}
 		at += n + (n & 1)
 	return {}
 
@@ -436,3 +445,4 @@ func _exit_tree() -> void:
 		if OS.is_process_running(j.pid): OS.kill(j.pid)
 	if _thread != null: _thread.wait_to_finish(); _thread = null
 	for id in _loads: WorkerThreadPool.wait_for_task_completion(id)
+	if _tidy >= 0: WorkerThreadPool.wait_for_task_completion(_tidy); _tidy = -1

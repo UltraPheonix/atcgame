@@ -113,7 +113,7 @@ func _step(l: Lane, delta: float) -> void:
 func _begin(l: Lane) -> void:
 	var c: Dictionary = Radio.voices.clip(l.cur.key)
 	if c.is_empty(): _stop(l); return
-	l.player.stream = c.stream; l.player.volume_db = float(c.gain_db) + WAYS[l.way][1]; l.player.pitch_scale = RadioCast.staff(l.cur.who).pitch
+	l.player.stream = c.stream; l.player.volume_db = float(c.gain_db) + WAYS[l.way][1] + (float(c.get("radio_db", 0.0)) if l.way in [&"phone", &"red"] else 0.0); l.player.pitch_scale = RadioCast.staff(l.cur.who).pitch
 	if l.way == &"room": l.player.global_position = _place(l.cur.at)
 	if l.way in [&"phone", &"red"]:
 		l.hum.stream = Audio.sound("air_hum"); l.hum.volume_db = -30.0 if l.way == &"red" else -38.0; l.hum.play(randf() * 4.0)

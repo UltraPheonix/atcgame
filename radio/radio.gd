@@ -40,6 +40,7 @@ const CORRECTION_TIME := 8.0          ## seconds the player has after a wrong re
 ## A newer instruction that makes a wrong readback pointless: nobody lands on the wrong runway after "go around".
 const REPLACES := {"GO_AROUND": ["LAND", "APPROACH", "HEADING", "ALTITUDE", "SPEED"], "CANCEL_TAKEOFF": ["TAKEOFF"], "HOLD_POSITION": ["TAKEOFF"], "CANCEL_APPROACH": ["APPROACH", "LAND"], "DIRECT": ["HEADING"]}
 const LOG_MAX := 500
+const HOLD := 1.5                     ## s a call waits for its voice, see _hold
 const ASK_AGAIN := 28.0               ## s before the crew repeats its question
 
 class Channel:
@@ -344,15 +345,23 @@ func _step_channel(c: Channel, dt: float) -> void:
 		return
 	if not c.reply.is_empty():
 		c.reply.delay -= dt
-		if c.reply.delay <= 0.0: _answer(c)
+		if c.reply.delay <= 0.0 and not _hold(c, c.reply, c.reply.item.get("answer", {}), true, dt): _answer(c)
 		return
 	if c.gap > 0.0: c.gap -= dt; return
 	var it := _next(c)
 	if it.is_empty(): return
+	if not it.get("player", false) and _hold(c, it, it.line, it.type == "PILOT", dt): return
 	if it.type == "PILOT" and _maybe_blocked(c, it): return
 	c.queue.erase(it)
 	if it.type == "ATC": _say_atc(c, it)
 	else: _say_pilot(c, it)
+
+## The voice of this line is still being made: they press the button a moment later instead of holding it in silence. Never more than HOLD seconds.
+func _hold(c: Channel, it: Dictionary, line: Dictionary, pilot: bool, dt: float) -> bool:
+	if line.is_empty() or c.speaker == null or it.get("held", 0.0) >= HOLD or not _speech_on(c.pos): return false
+	var k := _prepare(c, line.spoken, _voice_for(c.pos, false, it.ac, pilot), 0)
+	if k == "" or not voices.clip(k).is_empty() or voices.has_failed(k): return false
+	it.held = it.get("held", 0.0) + dt; return true
 
 func _enqueue(c: Channel, it: Dictionary) -> void:
 	_seq += 1; it.seq = _seq; it.at = now + it.wait; it.built = -999.0
