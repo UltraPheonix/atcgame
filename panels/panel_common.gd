@@ -91,8 +91,8 @@ static func sos_line(pos: StringName, w := INF, fs := 23) -> String:
 	return a.callsign + ": emergency"
 
 ## What a desk is busy with, in one short line for the others.
-static func desk_news(pos: StringName) -> String:
-	var l := handled(pos); var c := callers(pos).size(); var wait := ", %d waiting" % c if c > 0 else ""
+static func desk_news(pos: StringName, all := true) -> String:
+	var l := handled(pos); var c := callers(pos).size(); var wait := ", %d waiting" % c if c > 0 and all else ""
 	match pos:
 		&"DEL": return "%d want their route" % c if c > 1 else ("1 wants its route" if c == 1 else "Nobody waits")
 		&"GND": var n := l.filter(func(a): return a.phase in [PH.PUSHBACK, PH.TAXI_OUT, PH.TAXI_IN]).size(); return "%d moving%s" % [n, wait]

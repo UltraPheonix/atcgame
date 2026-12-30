@@ -55,9 +55,12 @@ func draw(ci: CanvasItem, opt := {}) -> void:
 	var aprons := [[-1400.0, 1400.0, -92.0, 56.0], [-1345.0, -1010.0, 40.0, 96.0]]
 	# all edges first, then all the grey, so that joints have no seams
 	for q in aprons: slab.call(q[0], q[1], q[2], q[3], lw, UiKit.M_EDGE)
-	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_EDGE, w + lw * 2.0); ci.draw_circle(l[0], w * 0.5 + lw, UiKit.M_EDGE, true, -1.0, true); ci.draw_circle(l[1], w * 0.5 + lw, UiKit.M_EDGE, true, -1.0, true)
+	var joints := {}; for l in lines: joints[l[0]] = true; joints[l[1]] = true      # every crossing once
+	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_EDGE, w + lw * 2.0)
+	for q in joints: ci.draw_circle(q, w * 0.5 + lw, UiKit.M_EDGE, true, -1.0, true)
 	for q in aprons: slab.call(q[0], q[1], q[2], q[3], 0.0, UiKit.M_PAVE)
-	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_PAVE, w); ci.draw_circle(l[0], w * 0.5, UiKit.M_PAVE, true, -1.0, true); ci.draw_circle(l[1], w * 0.5, UiKit.M_PAVE, true, -1.0, true)
+	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_PAVE, w)
+	for q in joints: ci.draw_circle(q, w * 0.5, UiKit.M_PAVE, true, -1.0, true)
 	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_LINE, 1.2 * k, true)
 	# buildings
 	if opt.get("terminal", true):
@@ -67,7 +70,7 @@ func draw(ci: CanvasItem, opt := {}) -> void:
 			for b in [[-1330.0, -1030.0, 104.0, 150.0], [770.0, 1060.0, 70.0, 104.0], [1225.0, 1335.0, 26.0, 60.0]]: slab.call(b[0], b[1], b[2], b[3], lw, UiKit.M_BUILD_EDGE); slab.call(b[0], b[1], b[2], b[3], 0.0, UiKit.M_BUILD)
 	if opt.get("stands", true):
 		for id in Airport.stands:
-			var st: Dictionary = Airport.stands[id]; ci.draw_line(at(st.x, st.z + 8.0), at(st.x, st.z - 34.0), Color("57614e"), maxf(1.2 * k, 0.4 * s), true)
+			var st: Dictionary = Airport.stands[id]; ci.draw_line(at(st.x, st.z + 8.0), at(st.x, st.z - 34.0), UiKit.M_STAND, maxf(1.2 * k, 0.4 * s), true)
 			if opt.get("numbers", true) and (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(at(st.x, st.z + 46.0)): UiKit.label(ci, Rect2(at(st.x, st.z + 46.0) - Vector2(20, 11) * k, Vector2(40, 22) * k), str(id), int(17 * k), UiKit.M_RING_NO, UiKit.CENTER)
 	for pair in Airport.PAIRS: runway(ci, pair, opt)
 	# stop bars: where a plane must wait before a runway
@@ -105,6 +108,9 @@ func solid() -> Array:
 	var out := []
 	for pair in Airport.PAIRS: var q: Dictionary = Airport.PAIRS[pair]; var a := at(q.x0 - 60.0, q.z); var b := at(q.x1 + 60.0, q.z); out.append([Rect2(a, b - a).grow_individual(0, strip_h() * 0.5, 0, strip_h() * 0.5), 20.0]); out.append([Rect2(b.x, b.y - 16, 70, 32), 60.0]); out.append([Rect2(a.x - 70, a.y - 16, 70, 32), 60.0])
 	for n in letters(): out.append([Rect2(n[1], Vector2.ZERO).grow(11.0 * k), 30.0])
+	for id in Airport.stands: # the numbers of the gates
+		var st: Dictionary = Airport.stands[id]; var p := at(st.x, st.z + 46.0)
+		if (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(p): out.append([Rect2(p, Vector2.ZERO).grow_individual(12.0 * k, 9.0 * k, 12.0 * k, 9.0 * k), 24.0])
 	return out
 
 ## The line ahead on a runway: from a plane that lands or takes off to the end of the pavement.
