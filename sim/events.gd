@@ -41,11 +41,13 @@ func step(dt: float) -> void:
 	_chk -= dt
 	if _chk > 0.0: return
 	_chk = 1.0
+	if Life.it != null: Life.it.second()
 	if not current.is_empty(): _run(); return
 	if not enabled or sim.time < maxf(_next, QUIET_START): return
 	var pool := {}
 	for k in KINDS:
-		var w: float = WEIGHT[k]
+		var w: float = WEIGHT[k] * (Life.it.weight(k) if Life.it != null else 1.0)
+		if w <= 0.0 or k in ["debris", "bird"] and "closed_runways" in sim and not sim.closed_runways.is_empty(): continue      # never both runways at once
 		if history.size() > 0 and history[-1].kind == k: w *= 0.1
 		if k in ["debris", "radio"] and not _mine(&"TWR"): w *= 0.4
 		if _candidate(k) != null or k == "debris": pool[k] = w
@@ -89,7 +91,7 @@ func trigger(kind: String, data := {}) -> bool:
 		"radio": _radio(a)
 		"gear": _gear(a)
 		"debris": _debris(data)
-		"vip": _vip(a)
+		"vip": _vip(a, str(data.get("who", "")))
 	if current.is_empty(): return false
 	history.append({"kind": kind, "time": sim.time, "callsign": a.callsign if a else ""})
 	if a and kind != "vip": Bus.emergency_started.emit(a, kind)
@@ -183,9 +185,10 @@ func _debris(data: Dictionary) -> void:
 	if by: _say(by, &"POSITION", {"text": "there is something on the runway, looks like a piece of tire, near the middle"})
 	_close(pair, "debris")
 
-func _vip(a: Aircraft) -> void:
+func _vip(a: Aircraft, whom := "") -> void:
 	a.tags.vip = true; current.limit = 1020.0
 	var who: String = ["a head of state", "the governor", "an organ transplant team", "a military medical flight"][rng.randi() % 4]
+	if whom != "": who = whom
 	current.text = "%s carries %s: keep it moving" % [a.callsign, who]
 
 # ------------------------------------------------------------------ effects

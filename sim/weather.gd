@@ -30,12 +30,14 @@ func setup(s) -> void:
 	var wx: WeatherState = sim.wx
 	var base := 270.0 if cfg.get("flow", "WEST") == "WEST" else 90.0
 	wx.wind_dir = fposmod(base + rng.randf_range(-28.0, 28.0), 360.0)
+	for k in cfg.get("wx_first", {}): wx.set(k, cfg.wx_first[k])
 	_diurnal(wx, float(cfg.get("hour", 9.0)))
 	mean_dir = wx.wind_dir; mean_kt = wx.wind_kt; mean_gust = wx.gust_kt
 	var first := _state(0.0)
 	frames = [first]; storm = {}; story = "steady"
 	if wx.thunder: _start_cell(0.35)
-	if dynamic: _storyline()
+	if cfg.has("wx_story"): _told_story(cfg.wx_story, str(cfg.get("day", "")))
+	elif dynamic: _storyline()
 	else: frames.append(_with(first, {"t": 1e9}))
 	_wetness_init(wx); _rvr(wx); _remember(wx)
 
@@ -62,6 +64,15 @@ func _add(dt_min: float, over: Dictionary) -> void:
 func _opposite(spread := 30.0) -> float:
 	var west := cos(deg_to_rad(mean_dir - 270.0)) > 0.0
 	return fposmod((90.0 if west else 270.0) + rng.randf_range(-spread, spread), 360.0)
+
+## The weather of a kind of day (life/days.gd): [{t, any of KEYS, dir, thunder}]. After the last one it stays as it is.
+func _told_story(l: Array, name_: String) -> void:
+	story = name_
+	for o in l:
+		var f := _with(frames[-1], o)
+		if float(o.t) <= 0.0: frames = [f]; mean_dir = f.dir; mean_kt = f.wind_kt; mean_gust = f.gust_kt; sim.wx.wind_dir = f.dir; sim.wx.wind_kt = f.wind_kt
+		else: frames.append(f)
+	frames.append(_with(frames[-1], {"t": 1e9}))
 
 func _storyline() -> void:
 	var p: String = sim.wx.preset

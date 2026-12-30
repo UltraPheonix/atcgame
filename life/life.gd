@@ -1,0 +1,138 @@
+class_name Life
+extends RefCounted
+## What makes one shift differ from the next. Exists only while cfg.living or cfg.day is set; made by sim/traffic.gd, stepped once a second by sim/events.gd.
+## It holds the parts (day, pilots, others, chains, calls, director, logbook) and carries out what the kind of day has planned.
+
+const P := Aircraft.Phase
+static var it: Life = null
+
+var sim
+var cfg := {}
+var day := {}                            ## entry of Days.LIST, or {} on an ordinary day
+var words := {}                          ## {name, brief, plan} with clock times
+var rng := RandomNumberGenerator.new()
+var spare_radar := false
+var slot_gap := 0.0                      ## s between two takeoffs that Center accepts, 0 = any
+var slot_at := 0.0                       ## the next takeoff may happen now or later than this
+var early := 0                           ## takeoffs that Center did not want yet
+var log_: Array = []                     ## [{t, text}] what this day did, for the report and the tests
+var _acts: Array = []
+var _told := false
+
+static func wanted(c: Dictionary) -> bool:
+	return (c.get("living", false) or str(c.get("day", "")) != "") and str(c.get("tutorial", "")) == "" and not c.get("empty", false) and not c.get("attract", false)
+
+func _init(s, c: Dictionary) -> void:
+	sim = s; cfg = c; it = self; rng.seed = hash("life") + int(c.get("seed", 1)); day = Days.by_id(str(c.get("day", ""))); words = Days.words(c)
+	for a in day.get("acts", []): _acts.append(a.duplicate())
+	Bus.phase_changed.connect(_on_phase)
+
+func close() -> void:
+	if Bus.phase_changed.is_connected(_on_phase): Bus.phase_changed.disconnect(_on_phase)
+	if it == self: it = null
+
+# ------------------------------------------------------------------ small helpers for the parts
+func mod(n: String) -> Variant: return sim.modules.get(n) if "modules" in sim else null
+func field() -> AirportSystems: return AirportSystems.it if AirportSystems.it != null and AirportSystems.it.f != null else null
+func mine(p: StringName) -> bool: return Game.staffing.get(p, "AI") == "PLAYER"
+func note(text: String) -> void: log_.append({"t": sim.time, "text": text}); var s := field(); if s != null: s.note("terminal", text)
+func tell(text: String, kind := "info") -> void:
+	var s := field()
+	if s != null: s.say_to_player(text, kind)
+	else: Bus.toast.emit(text, kind)
+func length() -> float: return maxf(float(cfg.get("minutes", 30.0)), 5.0) * 60.0
+func passed() -> float: var t: Variant = mod("traffic"); return sim.time - (t._t0 if t is TrafficManager else 0.0)
+static func mmss(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
+
+# ------------------------------------------------------------------ what other files ask
+static func scan_s() -> float: return 12.0 if it != null and it.spare_radar else 4.8
+static func miles() -> float: return 4.0 if it != null and it.spare_radar else 3.0
+## Why Center does not want this takeoff yet, "" when it may go.
+static func slot_text() -> String:
+	return "" if it == null or it.slot_gap <= 0.0 or it.sim.time >= it.slot_at else "Center takes the next one in %s" % mmss(it.slot_at - it.sim.time)
+func beats() -> Array: return day.get("beats", ShiftShape.BEATS)
+func mix() -> Dictionary: return day.get("mix", {})
+func weight(kind: String) -> float: return float(day.get("events", {}).get(kind, 1.0))
+func briefing() -> String: return "" if words.is_empty() else "%s %s" % [words.brief, words.plan]
+
+# ------------------------------------------------------------------ before the first aircraft appears
+func prepare() -> void:
+	while not _acts.is_empty() and _acts[0][0] <= 0.0: _do(_acts.pop_front())
+
+func second() -> void:
+	if not _told and sim.time > 1.0: _told = true; _show()
+	while not _acts.is_empty() and passed() >= float(_acts[0][0]) * length(): _do(_acts.pop_front())
+	if slot_gap > 0.0 and not _waiting().is_empty() and slot_text() != "": sim.raise_alert("info", "center", slot_text() + ".", [], "center_slot")
+	else: sim.clear_alert("center_slot")
+	if day.get("id", "") == "works" and _shut != "": _one_runway()
+
+func _show() -> void:
+	if words.is_empty(): return
+	var hud: Variant = Game.main.mods.get("hud") if Game.main != null and "mods" in Game.main else null
+	if hud is Node and "tip" in hud: hud.tip = {"title": "Today: " + words.name, "body": briefing(), "t": 40.0}
+	else: Bus.toast.emit("Today: %s. %s" % [words.name, words.brief], "info")
+
+func _waiting() -> Array: return sim.aircraft.filter(func(a): return a.phase == P.HOLD_SHORT or a.phase == P.LINED_UP)
+
+# ------------------------------------------------------------------ what the kind of day does
+var _shut := ""
+
+func _do(a: Array) -> void:
+	match str(a[1]):
+		"close": _shut = str(a[2]); _close(_shut)
+		"open": _open(str(a[2])); _shut = ""
+		"slots":
+			slot_gap = float(a[2]); slot_at = sim.time
+			if slot_gap > 0.0: note("Center takes one departure every %d minutes" % int(slot_gap / 60.0)); tell("Center: one departure every %d minutes from now on." % int(slot_gap / 60.0), "warn")
+			else: sim.clear_alert("center_slot"); note("Center takes every departure again"); tell("Center: all controllers are back. Send departures as you like.", "good")
+		"spare_radar":
+			spare_radar = float(a[2]) > 0.0; note("The spare radar is in use" if spare_radar else "The big radar is back")
+			tell("The big radar stops now. The spare one turns slowly: keep 4 miles between aircraft." if spare_radar else "The big radar turns again. 3 miles are enough.", "warn" if spare_radar else "good")
+		"visit": _visit()
+		_: act.emit(str(a[1]), a[2])
+
+signal act(what, value)                  ## a planned thing that belongs to another part ("guest")
+
+func _runways(pair: String) -> Dictionary:  ## everything on the runway that is not `pair`
+	var west: bool = sim.rwy_config.flow == "WEST"; var e: String = ("27L" if west else "09R") if pair == "09L/27R" else ("27R" if west else "09L")
+	return {"flow": sim.rwy_config.flow, "arr": [e], "dep": [e]}
+
+func _close(pair: String) -> void:
+	var s := field(); var ai: Variant = mod("ai_controllers"); var why := "repair work"
+	sim.closed_runways[pair] = why; if ai is AIControllers: ai.closed[pair] = why
+	var at: Variant = mod("atis"); if at is AtisBuilder: at.add_notice("closed_" + pair, "Runway %s closed" % pair, "Runway %s is closed" % Airport.RWY[pair.split("/")[1]].name)
+	sim.set_runway_config(_runways(pair)); note("Runway %s is closed for repair work" % pair)
+	if s != null: s.f.order_job("lamps", pair)
+
+func _open(pair: String) -> void:
+	var ai: Variant = mod("ai_controllers"); if ai is AIControllers: ai.closed.erase(pair)
+	sim.closed_runways.erase(pair); var at: Variant = mod("atis"); if at is AtisBuilder: at.remove_notice("closed_" + pair)
+	note("Runway %s is open again" % pair)
+	if mine(&"TWR"): tell("The repair is done. Runway %s is open again: use both runways." % pair, "good")
+	else: sim.set_runway_config(AIControllers.config_for(sim.rwy_config.flow))
+	sim.atis.stale = true
+
+## While one runway is closed nobody may plan for it, also after the wind has turned.
+func _one_runway() -> void:
+	var bad := func(l: Array) -> bool: return l.any(func(r): return Airport.RWY[r].pair == _shut)
+	if not mine(&"TWR") and (bad.call(sim.rwy_config.arr) or bad.call(sim.rwy_config.dep)): sim.set_runway_config(_runways(_shut))
+	var ai: Variant = mod("ai_controllers")
+	if not sim.closed_runways.has(_shut): sim.closed_runways[_shut] = "repair work"
+	if ai is AIControllers: ai.closed[_shut] = "repair work"
+
+func _visit() -> void:
+	var tr: Variant = mod("traffic"); if not tr is TrafficManager: return
+	tr.invite({"type": "A333", "airline": "AUR"}, 0.0, func(ac: Aircraft):
+		ac.tags.visit = true; note("%s carries the president" % ac.callsign)
+		var ev: Variant = mod("events"); if ev is ShiftEvents: ev.trigger("vip", {"ac": ac, "who": "the president"}))
+
+func _on_phase(ac: Aircraft, _old, now) -> void:
+	if now != P.CLIMB or slot_gap <= 0.0: return
+	if sim.time < slot_at - 8.0:
+		early += 1; var sc: Variant = mod("score"); var text := "%s left %s too early for Center" % [ac.callsign, mmss(slot_at - sim.time)]
+		if mine(&"TWR"): (sc.add(-15, text, "event", ac, true) if sc is ScoreKeeper else null); tell("Center: %s came too early. We cannot take them that fast." % ac.callsign, "bad")
+		slot_at += slot_gap
+	else: slot_at = maxf(sim.time, slot_at) + slot_gap
+
+func report() -> Dictionary:
+	return {"day": day.get("id", ""), "day_name": words.get("name", ""), "day_log": log_.duplicate(true)}

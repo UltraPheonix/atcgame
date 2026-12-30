@@ -73,6 +73,7 @@ func final_spacing() -> float: ## nm between arrivals that we aim for
 	var t: float = (sim.cfg if "cfg" in sim else {}).get("traffic", 0.5)
 	var nm := lerpf(4.9, 4.1, clampf(t, 0.0, 1.0))
 	if sim.wx.rvr_ft < 2600.0: nm += 1.0
+	if Life.miles() > 3.0: nm += 1.2
 	return nm
 
 func wait_of(ac: Aircraft) -> float:

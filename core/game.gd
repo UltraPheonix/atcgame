@@ -39,7 +39,7 @@ func set_lighting(key: String, value: Variant, sub := "") -> void:
 func start_shift(cfg := {}) -> void:
 	config = DEFAULT_CONFIG.duplicate(true); config.merge(cfg, true)
 	if config.seed == 0: config.seed = randi() % 1000000 + 1
-	asked = config.duplicate(true); staffing = config.staffing.duplicate()
+	asked = config.duplicate(true); Days.apply(config); staffing = config.staffing.duplicate()      # a kind of day fills in weather and traffic
 	for p in Airport.POSITIONS:
 		if not staffing.has(p): staffing[p] = "AI"
 	active_position = &"TWR"

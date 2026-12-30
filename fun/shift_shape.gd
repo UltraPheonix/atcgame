@@ -10,16 +10,16 @@ const CALLS := {&"DEL": 0.9, &"GND": 1.7, &"TWR": 2.4, &"APP": 3.4}
 const CALLS_PER_MIN := {"trainee": 1.5, "controller": 2.3, "expert": 3.1}
 const MOVEMENTS := [8.0, 72.0]    ## an hour: what a small strip needs to feel alive, and what two runways can take
 
-static func intensity(f: float) -> float:
+static func intensity(f: float, beats := BEATS) -> float:
 	f = clampf(f, 0.0, 1.0)
-	for i in BEATS.size() - 1:
-		var a: Array = BEATS[i]; var b: Array = BEATS[i + 1]
+	for i in beats.size() - 1:
+		var a: Array = beats[i]; var b: Array = beats[i + 1]
 		if f <= b[0]: return lerpf(a[2], b[2], smoothstep(0.0, 1.0, (f - a[0]) / (b[0] - a[0])))
-	return BEATS[-1][2]
+	return beats[-1][2]
 
-static func beat(f: float) -> String:
-	var out: String = BEATS[0][1]
-	for b in BEATS:
+static func beat(f: float, beats := BEATS) -> String:
+	var out: String = beats[0][1]
+	for b in beats:
 		if f >= b[0] - 0.05: out = b[1]
 	return out
 

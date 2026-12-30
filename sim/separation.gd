@@ -109,7 +109,7 @@ func _need(a: Aircraft, sa: Nav.AcState, b: Aircraft, sb: Nav.AcState, d: float,
 	if close and (sa.loc or sb.loc or a.phase == P.GO_AROUND or b.phase == P.GO_AROUND or a.controller == &"TWR" or b.controller == &"TWR") and minf(a.alt(), b.alt()) < 3200.0:
 		return 0.5 if not (sa.loc and sb.loc) else 0.0
 	if a.vfr or b.vfr: return 1.5 if dv < 500.0 else 0.0
-	return 3.0
+	return Life.miles()
 
 func _radar() -> void:
 	final_gaps.clear()
@@ -373,6 +373,7 @@ func takeoff_advice(ac: Aircraft, rw: String) -> Dictionary:
 		return _adv(false, "%s is on the runway" % o.callsign)
 	for x in inbound(pair, 6.0):
 		if x[0] > -0.6 and (x[0] < 2.2 or seconds_out(x[0], x[1]) < 65.0): return _adv(false, "%s is %.1f miles out" % [x[1].callsign, maxf(x[0], 0.0)])
+	if Life.slot_text() != "": return _adv(false, Life.slot_text())
 	var d: Dictionary = dep_log.get(pair, {})
 	if not d.is_empty():
 		var gap: float = sim.time - d.time
