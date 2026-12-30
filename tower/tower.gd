@@ -313,7 +313,8 @@ func _update_light(force := false) -> void:
 	if rr < 0.0: rr = 0.75
 	var room := Vector3(1.0, 0.94, 0.86).lerp(Vector3(1.0, 0.80, 0.57), smoothstep(0.15, 0.75, n)); var edge := Vector3(1.0, 0.74, 0.47) * hid * lerpf(0.40, 1.0, smoothstep(0.10, 0.60, n))
 	var sun_ := _sun_inside(); mats.set_in("fill", sky_l * 0.040 + sun_ * 0.12 + room * rc * 0.12 + edge * 0.012 * (1.0 + 2.0 * n))
-	var lamp := Vector3(1.0, 0.76, 0.50); var lv := lerpf(0.34, 0.95, smoothstep(0.30, 0.8, n))      # the ring over the table and the desk lamps burn by day too
+	var lamp := Vector3(1.0, 0.76, 0.50); var gloom := 0.65 * smoothstep(1.1, 0.4, sky_l.dot(Vector3(0.2126, 0.7152, 0.0722)))
+	var lv := lerpf(0.34, 0.95, maxf(smoothstep(0.30, 0.8, n), gloom))      # the ring over the table and the desk lamps burn by day too, brighter when the day is dull
 	match lamp_mode:
 		"off": lv = 0.0
 		"warm": lv = 0.8

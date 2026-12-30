@@ -188,6 +188,13 @@ func glaze(m: ShaderMaterial, mesh: Mesh) -> void:
 func set_in(param: String, v: Variant) -> void:
 	for k in inner: inner[k].set_shader_parameter(param, v)
 
+## A piece of furniture with materials of its own stands in the same light as the room: what bounces about reaches it too. `from` is any surface of the room.
+func lit_like(from: ShaderMaterial) -> void:
+	if from == null: return
+	for k in ["fill", "sun_in", "sun_to"]:
+		var v: Variant = from.get_shader_parameter(k)
+		if v != null: set_in(k, v)
+
 func set_glow(n: String, v: Vector3) -> void:
 	for c in [inner, outer]:
 		if c.has(n): c[n].set_shader_parameter("glow", v)
