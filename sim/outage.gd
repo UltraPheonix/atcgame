@@ -2,7 +2,7 @@ class_name Outage
 extends RefCounted
 ## What a dead machine in the tower does to the aircraft. The computers and cables belong to systems/building.gd; the traffic asks here, in words it understands:
 ##   no approach radar   Center sends half as many, the rest come 4 miles further apart
-##   no flight data      clearances are written by hand, one in a minute and a half
+##   no flight data      clearances are written by hand, one in two and a half minutes
 ##   no ground radar     and nobody can see the taxiways: one aircraft moves at a time, and Center sends half as many
 ##   runway lights off   at night nobody lands; at full brightness on a clear night crews ask to turn them down
 ## A fault that is over within seconds (the second computer takes over) changes nothing.
@@ -11,7 +11,7 @@ const P := Aircraft.Phase
 const SEEN := 10.0                       ## s it has to last before anybody changes plans
 const BACK := 20.0                       ## s it has to work again before they believe it
 const FURTHER := 4.0                     ## nm more between two landings without radar
-const BY_HAND := 90.0                    ## s for one clearance without flight data
+const BY_HAND := 150.0                   ## s for one clearance without flight data
 const WORDS := {
 	"radar": ["The approach radar is out. Center sends half as many planes, and they come 8 miles apart.", "The approach radar works again. Center sends the planes as usual."],
 	"flight": ["The flight data is gone. Delivery writes every clearance by hand, and that takes much longer.", "The flight data is back. Clearances go out as usual."],

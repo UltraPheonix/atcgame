@@ -20,6 +20,7 @@ var _refused := {}               ## "id|t" -> time of the last refusal
 var _dep_log := {}               ## pair -> {time, ac, wake, type, fix} last takeoff clearance
 var _held := {}                  ## aircraft id -> since when Ground holds it after a tow
 var _load := {}                  ## pos -> smoothed share of time the frequency is in use
+var _written := -1e9             ## time of the last clearance by Delivery
 var _cfg_due := -1.0
 var _atis_due := -1.0
 
@@ -27,7 +28,7 @@ func setup(s) -> void:
 	sim = s
 	rng.seed = hash("ai") + int((sim.cfg if "cfg" in sim else {}).get("seed", 1))
 	approach = ApproachBrain.new(); approach.setup(self)
-	closed.clear(); holds.clear(); _busy.clear(); _open.clear(); _refused.clear(); _dep_log.clear(); _cfg_due = -1.0; _atis_due = -1.0
+	closed.clear(); holds.clear(); _busy.clear(); _open.clear(); _refused.clear(); _dep_log.clear(); _cfg_due = -1.0; _atis_due = -1.0; _written = -1e9
 	for p in sent_count: sent_count[p] = 0
 	if not Bus.command_executed.is_connected(_on_executed):
 		Bus.command_executed.connect(_on_executed); Bus.command_rejected.connect(_on_rejected); Bus.phase_changed.connect(_on_phase)
@@ -126,6 +127,7 @@ func suggest(pos: StringName) -> Dictionary:
 func _send(pos: StringName, act: Dictionary) -> void:
 	var ac: Aircraft = act.ac
 	_open[ac.id] = act.cmds.size(); _busy[ac.id] = sim.time + 22.0
+	if act.cmds[0].t == "CLEARANCE": _written = sim.time
 	sent_count[pos] += 1; last[pos] = {"time": sim.time, "ac": ac, "cmds": act.cmds, "why": act.why}
 	if pos == &"APP": approach.sent(act)
 	Radio.transmit(pos, ac, act.cmds)
@@ -165,12 +167,11 @@ func _state(ac: Aircraft) -> RefCounted:
 
 # ================================================================== DELIVERY
 func _delivery() -> Dictionary:
-	if Outage.by_hand() > 0.0 and sim.time - float(last.get(&"DEL", {}).get("time", -1e9)) < Outage.by_hand(): return {}
-	var list := []
+	var list := []; var writing: bool = sim.time - _written < Outage.by_hand()
 	for a in sim.aircraft:
 		if a.controller != &"DEL" or not available(a) or a.phase != P.PARKED or a.is_arrival: continue
 		if not a.has_clearance:
-			if a.request != &"CLEARANCE": continue
+			if a.request != &"CLEARANCE" or writing: continue
 			var c := FlightPlans.correct(a)
 			var why := "Clear it to %s as filed" % (a.dest_name if a.dest_name != "" else a.destination)
 			if not a.plan_errors.is_empty(): why = _error_text(a, c)
