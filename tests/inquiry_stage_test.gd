@@ -59,7 +59,7 @@ static func cmd(a: Aircraft, c: Dictionary) -> void:
 ## In fog somebody is waiting on the runway, and the next arrival is cleared to land on top of it.
 static func land_occupied(nm := 3.0, sick := false) -> Dictionary:
 	var r := fresh({"weather": "fog"}); var b := holding("MBA214", "A320"); var a := on_final("SKL88", "B738", "27L", 7.0); var done := [false, false]
-	if sick: a.emergency = "medical" # a crew in a hurry lands whatever is in the way
+	if sick: a.emergency = "fuel" # no fuel for another round: it lands whatever is in the way
 	return watch(r, func(t):
 		if t > 1.0 and not done[0]: done[0] = true; cmd(b, {"t": "LUAW", "runway": "27L"})
 		if not done[1] and -Airport.rwy_local("27L", a.pos).x < nm * NM: done[1] = true; cmd(a, {"t": "LAND", "runway": "27L"}))

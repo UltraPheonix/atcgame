@@ -34,6 +34,7 @@ Tessa               en_ZA    # Hello! My name is Tessa.
 Whisper             en_US    # Hello! My name is Whisper.
 Zarvox              en_US    # Hello! My name is Zarvox.
 """
+const REAL_TIME := true
 var f := []
 
 func ok(c: bool, what: String) -> void:

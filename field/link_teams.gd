@@ -57,12 +57,12 @@ func permit(id: int) -> bool:
 	if j.is_empty() or s.is_empty() or j.state != "asks" or s.sent: return false
 	s.sent = true; s.said_permit = true
 	_tower_says(j, "proceed onto runway %s, report vacated" % sys.end_in_use(j.pair), func():
-		if sys.runway_used(j.pair) or sys.next_landing(j.pair)[0] < 25.0: s.sent = false; s.said_permit = false; _team_says(j, "there is an aircraft, holding short", &"VEHICLE_READBACK")   # drivers look before they go
+		if _in_use(j.pair): s.sent = false; s.said_permit = false; s.again = Sim.time + 40.0; s.looked = true; _team_says(j, "there is an aircraft, holding short", &"VEHICLE_READBACK")   # drivers look before they go
 		else: sys.f.permit(id))
 	return true
 func hold(id: int) -> void:
 	var j := sys.f.job(id); if j.is_empty() or j.state != "asks" or not _s.has(id): return
-	_s[id].again = Sim.time + 45.0; _s[id].sent = false; _s[id].said_permit = false; _tower_says(j, "hold short of runway %s" % sys.end_in_use(j.pair), func(): _team_says(j, "holding short of runway %s" % sys.end_in_use(j.pair), &"VEHICLE_READBACK"))
+	_s[id].again = Sim.time + 45.0; _s[id].looked = false; _s[id].sent = false; _s[id].said_permit = false; _tower_says(j, "hold short of runway %s" % sys.end_in_use(j.pair), func(): _team_says(j, "holding short of runway %s" % sys.end_in_use(j.pair), &"VEHICLE_READBACK"))
 	_make_room(j, _s[id])
 func call_off(id: int, why := "") -> bool:
 	var j := sys.f.job(id); var s: Dictionary = _s.get(id, {})
@@ -81,7 +81,7 @@ func second() -> void:
 	for a in _due.keys(): if Sim.time > _due[a].t: var d: Dictionary = _due[a]; _due.erase(a); d.do.call()
 	for j in f.jobs.duplicate():
 		if j.pair == "" or not AirportField.JOBS[j.kind][3]: continue
-		var s: Dictionary = _s.get_or_add(j.id, {"j": j, "state": "", "asked": 0.0, "q": 0, "sent": false, "said_permit": false, "off": false, "again": 0.0, "room": false, "auto": false, "in": 0.0, "last": 0.0})
+		var s: Dictionary = _s.get_or_add(j.id, {"j": j, "state": "", "asked": 0.0, "q": 0, "sent": false, "said_permit": false, "off": false, "again": 0.0, "looked": false, "room": false, "auto": false, "in": 0.0, "last": 0.0})
 		if s.state != j.state: _changed(j, s)
 		match j.state:
 			"asks": _asking(j, s)
@@ -120,7 +120,7 @@ func _asking(j: Dictionary, s: Dictionary) -> void:
 		if Sim.time - s.asked > IGNORED:
 			s.auto = true
 			if s.q != 0: sys.withdraw(s.q); s.q = 0
-		elif s.q == 0 and Sim.time >= s.again and not s.sent: _question(j, s)
+		elif s.q == 0 and not s.sent and (Sim.time >= s.again or s.looked and not _in_use(j.pair)): s.looked = false; _question(j, s)      # sooner when the aircraft they saw has gone
 		elif s.q != 0: for q in sys.questions: if q.id == s.q: q.note = _note(j)
 		return
 	if s.sent or Sim.time - s.asked < 9.0: return
@@ -130,6 +130,9 @@ func _asking(j: Dictionary, s: Dictionary) -> void:
 		return
 	_make_room(j, s)
 	if next > need_ - 45.0 or s.room and next > need_ * 0.8 or sys.avoiding(j.pair): _hold_departures(j.pair)
+
+## Nobody drives out now, whatever he is told.
+func _in_use(pair: String) -> bool: return sys.runway_used(pair) or sys.next_landing(pair)[0] < 25.0
 
 func _question(j: Dictionary, s: Dictionary) -> void:
 	s.q = sys.ask("%s wants to enter runway %s for %s" % [j.name, sys.end_in_use(j.pair), WHAT[j.kind]], _note(j), "Let them on", "Hold short", func(yes: bool):

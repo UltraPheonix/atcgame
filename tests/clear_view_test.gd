@@ -14,12 +14,17 @@ func run() -> Array:
 	for i in 6: await tree.process_frame
 	Game.start_shift({"seed": 3, "events": false, "traffic": 0.3})
 	for i in 20: await tree.process_frame
-	var t: Node3D = Game.tower; var all := tree.root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null and m.is_visible_in_tree())
-	print("%d screens, %d meshes" % [t.panels.size(), all.size()])
+	var t: Node3D = Game.tower; var seen := func() -> Array: return tree.root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null and m.is_visible_in_tree())
+	var all: Array = seen.call(); print("%d screens, %d meshes" % [t.panels.size(), all.size()])
 	if OS.get_cmdline_user_args().has("--why"):
 		var q: PanelScreen = t.panels.asde_twr; for m: MeshInstance3D in all: if (m.global_transform * m.mesh.get_aabb()).intersects(AABB(q.global_position, Vector3.ZERO).grow(0.3)): var k := m.mesh.generate_triangle_mesh(); print("  near %s/%s surfaces %d faces %d solid %s" % [m.get_parent().name, m.name, m.mesh.get_surface_count(), k.get_faces().size() / 3 if k else -1, _solid(m)])
-	for id in t.panels:
+	# floor by floor, the way somebody sees it who stands there: the other floors are not drawn then
+	var ids: Array = t.panels.keys(); var on := {}; var here: StringName = &"12"
+	for id in ids: on[id] = t.floors.level_at(t.to_local(t.panels[id].global_position)) if t.floors != null else here
+	ids.sort_custom(func(a, b): return String(on[a]) < String(on[b]))
+	for id in ids:
 		if id == "console": continue                                  # lives in a shut drawer
+		if on[id] != here: here = on[id]; t.floors._show(here); await tree.process_frame; all = seen.call(); print("level %s: %d meshes" % [here, all.size()])
 		var p: PanelScreen = t.panels[id]; var g := p.global_transform; var near := []; var mid := g.origin
 		for m: MeshInstance3D in all:
 			if p.is_ancestor_of(m) or m == (p as Node) or not _solid(m): continue
@@ -28,6 +33,7 @@ func run() -> Array:
 		_look(id, "from the front", p, near, func(at: Vector3) -> Vector3: return at + g.basis.z * 0.30)
 		var eye := _eye(t, p)
 		if eye != Vector3.INF: _look(id, "from the chair", p, near, func(at: Vector3) -> Vector3: return at + (eye - at) * minf(1.0, 0.7 / maxf(eye.distance_to(at), 0.01)))
+	if t.floors != null: t.floors._show(&"12"); await tree.process_frame; all = seen.call()
 	_switches(main, all)
 	main.queue_free(); await tree.process_frame
 	return f

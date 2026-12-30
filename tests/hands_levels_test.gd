@@ -29,6 +29,7 @@ func run() -> Array:
 	# three call points, one alarm: every one of them says that putting the glass back stops the bells
 	fresh(); var c: Dictionary = s.room.controls; c.fire_cab.use_at(); go(1.0); ok(s.room.bells(), "the call point rings no bells"); ok("back" in s.room.fire_words(), "no word about how it ends: " + s.room.fire_words())
 	c.fire_radar.use_at(); go(1.0); ok(not s.room.bells(), "the call point downstairs says \"Put the glass back to stop the bells\", does it, and the bells ring on"); if s.room.state.fire != "": s.room.set_fire(s.room.state.fire, false)
+	c.fire_cab._grace = 0.0; c.fire_cab.poll()                              # the hub does this all the time, and it stands still in here
 	for i in 2: c.fire_cab.use_at(); go(1.0); ok(s.room.bells(), "round %d: no bells" % i); c.fire_cab.use_at(); go(1.0); ok(not s.room.bells(), "round %d: the bells do not stop" % i)
 	fresh(); _both_ways("machine rooms", m.controls); fresh(); _both_ways("tower", s.room.controls); fresh(); _both_ways("start-up console", s.boards.controls)
 	main.process_mode = Node.PROCESS_MODE_INHERIT; Game.to_menu(); await tree.process_frame; m.queue_free(); main.queue_free(); await tree.process_frame
