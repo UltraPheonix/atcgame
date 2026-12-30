@@ -1,7 +1,11 @@
-**An early test version.** It has not been tried on a real Mac yet, only on the build computer. If something looks wrong or stops, please say what you did just before.
+**An early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update
-Open the **Terminal** (press Command and Space, type `Terminal`, press Return), paste this line and press Return:
+**The easy way:** download `HaldenTower-0.2.1.dmg` below, open it, and drag Halden Tower onto the Applications folder.
+
+The game isn't registered with Apple, so your Mac blocks it the first time you open it. That's normal for a game like this. Open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
+
+**The other way** doesn't need that step, and it also updates the game. Open the **Terminal** (press Command and Space, type `Terminal`, press Return), paste this line and press Return:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/UltraPheonix/atcgame/main/install.sh | bash
@@ -15,7 +19,14 @@ At every start the game asks GitHub once whether there is a newer version. It se
 
 You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
-## New since the last app
+## New in 0.2.1
+- **The boss desk is rebuilt.** You choose, plan and talk on the screens. The switches in front of you are only for the big machines.
+- **Talk to anybody.** Ask how it's going, or tell them what you want. They answer from what's really happening, and they object when they think you're wrong.
+- **Fuel, bags, cleaning and boarding.** There are only so many trucks and teams, and a late one keeps the gate full for the next plane.
+- **Less predictable.** Reports can be wrong, work can take longer than expected, and no screen tells you what's best.
+- **A loading screen** instead of a black window at the start.
+
+## New in 0.2.0
 - **Boss mode:** you run the whole airport from one curved desk with twelve screens and real switches: people, gates, repairs, runways and emergencies.
 - **Free play never ends:** the clock, the date and the weather move on, and the airport is saved.
 - **New desks** for Delivery, Ground, Tower and Approach, each with five screens and real dials.

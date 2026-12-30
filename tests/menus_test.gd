@@ -126,7 +126,7 @@ func switches() -> void:
 		for i in [4, 5]: # one step down, one up, with the wheel
 			var e := InputEventMouseButton.new(); e.button_index = (MOUSE_BUTTON_WHEEL_DOWN if i == 4 else MOUSE_BUTTON_WHEEL_UP); e.pressed = true; s._gui_input(e)
 			for k in Settings.data: if Settings.data[k] != before[k]: touched[k] = true; ok(same(file.call()[k], Settings.data[k]), "%s is not saved" % k)
-	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "game/clean_calls", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
+	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "game/clean_calls", "game/prepared", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
 	# how much happens at once is chosen on the page of boss mode, and it stays chosen
 	menu.show_page("boss"); await frames(2)
 	for k: String in ["hard", "easy", "normal"]:

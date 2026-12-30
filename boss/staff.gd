@@ -149,10 +149,10 @@ func help(d: String, id: String, sure := false) -> Dictionary:
 	if p[id].desk != "" and not sure: return b.ask_sure("Then nobody's at %s. Are you sure?" % Airport.POSITION_NAMES[StringName(p[id].desk)])
 	if p[id].desk != "": var o: String = p[id].desk; seat[o] = ""; p[id].desk = ""; b.w.desk_empty(o, true)
 	var s := go(id, "beside:" + d, func(): helper[d] = id; p[id].since = b.time; p[id].state = "work"; p[id].doing = "helps %s" % name_of(seat[d]); b.incidents.desk_changed(d, id); b.touch("staff"), "goes to help %s" % name_of(seat[d]))
-	return b.yes("I sit down beside %s. %s." % [name_of(seat[d]), b.span(s).capitalize()], id)
+	return b.yes("Sure. I'll be next to %s in %s." % [name_of(seat[d]), b.span(s)], id)
 func unhelp(d: String, _sure := false) -> Dictionary:
 	var id: String = helper[d]; if id == "": return b.no("Nobody helps there.")
-	helper[d] = ""; p[id].state = "free"; p[id].doing = ""; go(id, "break"); return b.yes("Good. It is quiet enough now.", id)
+	helper[d] = ""; p[id].state = "free"; p[id].doing = ""; go(id, "break"); return b.yes("All right. It's calmed down anyway.", id)
 func join(d: String, with: String, _sure := false) -> Dictionary:
 	var id: String = seat.get(with, ""); if not p.has(id) or joined[with] != "": return b.no("That does not work now.")
 	var old: String = seat[d]; seat[d] = id; joined[with] = d; joined[d] = with; p[id].since = b.time; b.w.desk_empty(d, false)

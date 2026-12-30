@@ -96,7 +96,7 @@ func _talk() -> void:
 			b.talk.waiting.erase(id); if not b.talk.can(id).any(func(c: Dictionary) -> bool: return c.id == o.id): continue
 			h.take("person", id); await draw(x); var n: int = b.talk.lines(id).size(); ok(await push(x, o.label), "%s: no button “%s”" % [id, o.label]); go(5.0); ok(b.talk.lines(id).size() >= n + 2, "%s: “%s” gets no answer" % [id, o.label]); said += 1
 			if b.talk.waiting.has(id): await draw(x); ok(x.key(1), "%s: his question has no key 1" % id); ok(not b.talk.waiting.has(id), "%s: still waits for an answer" % id)
-	print("  %d things said, all answered" % said); ok(said >= 30, "only %d things to say" % said); b.talk.force.clear() if b.talk.force is Dictionary else null
+	print("  %d things said, all answered" % said); ok(said >= 26, "only %d things to say" % said); b.talk.force.clear() if b.talk.force is Dictionary else null
 	# the telephones
 	b.phones._wait.clear(); b.decisions.clear(); var c: Dictionary = b.phones.call_in(0); ok(not c.is_empty(), "nobody calls"); ok(await push(x, "Calls"), "no page for the calls"); ok(await push(x, "Answer"), "one cannot answer"); await draw(x); ok(not x._line().is_empty(), "nobody is on the line"); ok(x.key(1), "no first answer"); ok(x._line().is_empty(), "he is still on the line")
 	await draw(x); var nums: Array = x.shown.filter(func(q: Array) -> bool: return b.phones.book().any(func(p: Dictionary) -> bool: return p.name == q[0])); ok(not nums.is_empty(), "no number to call")

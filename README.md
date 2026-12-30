@@ -7,6 +7,10 @@ A 3D air traffic control game for Mac, made with [Godot 4.7](https://godotengine
 ## Install and update
 You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
+**The easy way:** open the [newest release](https://github.com/UltraPheonix/atcgame/releases), download the `.dmg` file, open it and drag Halden Tower onto the Applications folder. Your Mac blocks the game the first time, because it isn't registered with Apple. Open **System Settings**, **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
+
+**The other way** doesn't need that step, and it also updates the game:
+
 1. Open the **Terminal**: press Command and Space, type `Terminal`, press Return.
 2. Paste this line and press Return:
 

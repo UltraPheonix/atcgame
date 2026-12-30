@@ -1,10 +1,11 @@
 #!/bin/bash
 # Builds the Mac app and everything a release needs, into build/release:
 #   HaldenTower-X.Y.Z.zip   the app, for Apple chips
+#   HaldenTower-X.Y.Z.dmg   the same app as a disk image: open it, drag the app into Applications (only on a Mac, hdiutil makes it)
 #   latest.txt              what install.sh and the update button read
 # and checks both. The version stands in project.godot and export_presets.cfg and has to be the same in both.
 #   tools/release.sh              build and check
-#   tools/release.sh publish      also puts the two files on GitHub as release vX.Y.Z (needs a push of that commit first); notes from installer/notes.md
+#   tools/release.sh publish      also puts the files on GitHub as release vX.Y.Z (needs a push of that commit first); notes from installer/notes.md
 set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=UltraPheonix/atcgame
@@ -12,7 +13,7 @@ GODOT=${GODOT:-godot}
 die() { echo "release: $*" >&2; exit 1; }
 V=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot); W=$(sed -n 's/^application\/short_version="\(.*\)"/\1/p' export_presets.cfg)
 [ -n "$V" ] && [ "$V" = "$W" ] || die "project.godot says '$V', export_presets.cfg says '$W'"
-OUT=build/release; ZIP=HaldenTower-$V.zip; mkdir -p "$OUT"
+OUT=build/release; ZIP=HaldenTower-$V.zip; DMG=HaldenTower-$V.dmg; mkdir -p "$OUT"
 
 if [ "${1:-}" != publish ]; then
   tools/get_voices.sh check >/dev/null || die "the natural voices are not complete: tools/get_voices.sh --for both, tools/build_voice_host.sh mac"
@@ -42,13 +43,24 @@ if bad: print("\n".join(bad)); sys.exit(1)
 P
 echo "good: $OUT/$ZIP"; cat "$OUT/latest.txt"
 
+# the disk image, from the checked zip
+if [ "${1:-}" != publish ] && command -v hdiutil >/dev/null; then
+  T=$(mktemp -d "${TMPDIR:-/tmp}/halden-dmg.XXXXXX"); [ -n "$T" ] && [ -d "$T" ] || die "no room for the disk image"
+  trap 'rm -rf "${T:?}"' EXIT
+  ditto -x -k "$OUT/$ZIP" "$T"; codesign --verify --deep "$T/Halden Tower.app" || die "the signature of the app is broken"
+  ln -s /Applications "$T/Applications"; rm -f "$OUT/$DMG"
+  hdiutil create -quiet -volname "Halden Tower" -srcfolder "$T" -fs HFS+ -format ULFO "$OUT/$DMG" && hdiutil verify -quiet "$OUT/$DMG" || die "the disk image is not good"
+  echo "good: $OUT/$DMG, $(($(wc -c < "$OUT/$DMG") / 1000000)) MB"
+fi
+
 if [ "${1:-}" = publish ]; then
   [ -z "$(git status --porcelain --untracked-files=no)" ] || die "there are changes that are not committed"
   C=$(git rev-parse HEAD); [ -n "$(git ls-remote origin | grep "^$C" || true)" ] || die "push this commit first"
   ID=$(gh api "repos/$REPO/releases" -f tag_name="v$V" -f target_commitish="$C" -f name="Halden Tower $V" -F body=@installer/notes.md -F draft=true --jq .id)
   TOKEN_HOST=https://uploads.github.com
-  for f in "$ZIP" latest.txt; do
+  for f in "$ZIP" "$DMG" latest.txt; do
+    [ -s "$OUT/$f" ] || die "$f is missing: build on a Mac first"
     gh api --method POST -H 'Content-Type: application/octet-stream' "$TOKEN_HOST/repos/$REPO/releases/$ID/assets?name=$f" --input "$OUT/$f" --jq '"uploaded \(.name) \(.size)"'
   done
-  gh api --method PATCH "repos/$REPO/releases/$ID" -F draft=false -f make_latest=true --jq .html_url      # only now, when both files are there, everybody sees it
+  gh api --method PATCH "repos/$REPO/releases/$ID" -F draft=false -f make_latest=true --jq .html_url      # only now, when all files are there, everybody sees it
 fi

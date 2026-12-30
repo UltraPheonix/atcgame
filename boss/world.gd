@@ -72,6 +72,14 @@ func place_name(place: String) -> String:
 	if place.begins_with("stand:"): return "Stand " + place.trim_prefix("stand:")
 	if place.begins_with("taxi:"): return "Taxiway " + place.trim_prefix("taxi:").left(1)
 	return {"boss": "Your desk", "ops": "Operations room", "break": "Break room", "stairs": "Stairs", "workshop": "Workshop", "station": "Fire station", "terminal": "Terminal", "bags": "Baggage hall", "farm": "Fuel farm", "gate:west": "West gate", "field": "Airfield", "out": "Off the airport"}.get(place, place.capitalize())
+## The same place the way somebody says it: "in the plant hall", "at stand 7"
+func spot(place: String) -> String:
+	if place.begins_with("desk:") or place.begins_with("beside:"): return "at the %s desk" % Airport.POSITION_NAMES.get(StringName(place.get_slice(":", 1)), "")
+	if place.begins_with("level:"): return {"B": "down in the plant hall", "G": "on the ground floor"}.get(place.get_slice(":", 1), "on level " + place.get_slice(":", 1))
+	if place.begins_with("runway:"): return "on runway " + rw(place.trim_prefix("runway:"))
+	if place.begins_with("stand:"): return "at stand " + place.trim_prefix("stand:")
+	if place.begins_with("taxi:"): return "on taxiway " + place.trim_prefix("taxi:").left(1)
+	return {"boss": "at your desk", "ops": "in the operations room", "break": "in the break room", "stairs": "on the stairs", "workshop": "in the workshop", "station": "at the fire station", "terminal": "in the terminal", "bags": "in the baggage hall", "farm": "at the fuel farm", "gate:west": "at the west gate", "field": "out on the airfield", "out": "away from the airport"}.get(place, "at " + place_name(place).to_lower())
 ## s from one place to another: lift or stairs, then on foot, then by car
 func travel(from: String, to: String, role := "") -> float:
 	if from == to: return 2.0

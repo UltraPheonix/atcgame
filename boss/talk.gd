@@ -116,7 +116,7 @@ func _see() -> String:
 	if x.vis_sm < 1.5: return "Nothing. I can hear them, but I can't see them. That's fog for you."
 	for i: Dictionary in b.incidents.open():
 		if o.size() >= 2 or BossWorld.level(i.place) != 99 or i.place == "out": continue
-		o.append(["there's something going on at %s" % BossBrain.low(i.where), "I can see lights at %s" % BossBrain.low(i.where)][b.rng.randi() % 2] if i.owner == "" else "somebody is working at %s" % BossBrain.low(i.where))
+		o.append(["there's something going on %s" % b.w.spot(i.place), "I can see lights %s" % b.w.spot(i.place)][b.rng.randi() % 2] if i.owner == "" else "somebody is working %s" % b.w.spot(i.place))
 	if hold > 1: o.append("%s are lined up at the runway" % _n(hold))
 	if x.precip == "snow": o.append("the snow is starting to stick")
 	elif x.precip != "none" and x.precip_rate > 4.0: o.append("the rain is coming down hard")
@@ -132,7 +132,7 @@ func _reply(id: String, what: String) -> void:
 		"thanks": _thank(id)
 		"helper": var c := _spare(d); if not c.is_empty(): b.staff.help(d, c.id); _says(id, _pick(["Good. Two pairs of ears.", "Thanks, that helps.", "I won't say no to that."])); x.bond = minf(100.0, x.bond + 2.0)
 		"relief":
-			var c := _spare(d); if c.is_empty(): _says(id, "Who? There's nobody."); return
+			var c := _spare(d); if c.is_empty(): _says(id, _pick(["Who's taking over? Everybody's busy.", "I'd love to, but there's nobody to take over."])); return
 			if x.tired < 25.0 and b.staff.load_of(d) < 0.85: _object(id, _pick(["I only just sat down. Do you really want me out?", "Now? I'm wide awake."]), func() -> void: b.staff.relieve(d, c.id, true))
 			else: b.staff.relieve(d, c.id, true); x.bond = minf(100.0, x.bond + 1.5)
 		"space", "close", "no_landing", "normal", "no_takeoff", "go_takeoff", "no_push", "go_push", "no_clearance", "go_clearance", "turn": _told_to(id, what)
@@ -158,11 +158,11 @@ func _thank(id: String) -> void:
 	else: _says(id, _pick(THANKS.get(id, ["Thanks.", "Good to hear."])))
 	x.mood = minf(100.0, x.mood + 8.0); x.bond = minf(100.0, x.bond + 4.0); x.talked = b.time
 func _where(id: String) -> String:
-	var x: Dictionary = b.staff.p[id]; var to := BossBrain.low(b.place_name(x.place))
-	return ["On my way to %s. %s." % [to, BossBrain.up(b.span(x.left_s))], "Still driving. %s to %s." % [BossBrain.up(b.span(x.left_s)), to]][b.rng.randi() % 2] if x.state == "way" else "At %s." % to
+	var x: Dictionary = b.staff.p[id]; var at := b.w.spot(x.place); var s := b.span(x.left_s)
+	return ["Still on my way. I'll be %s in %s." % [at, s], "Not there yet. %s, then I'm %s." % [BossBrain.up(s), at]][b.rng.randi() % 2] if x.state == "way" else BossBrain.up(at) + "."
 func _long(id: String) -> String:
 	var s: float = b.staff.left(id); if s <= 20.0: return "Nearly done."
-	var t := BossBrain.up(b.span(s * b.rng.randf_range(0.8, 1.25))); return _pick([t + ", if nothing else breaks.", t + ". Don't write it down.", t + ". Maybe less."])
+	var t := BossBrain.up(b.span(s * b.rng.randf_range(0.8, 1.25))); return _pick([t + ", if nothing else breaks.", t + ", more or less.", t + ". Maybe less."])
 func _sees(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; var i: Dictionary = b.incidents.get_one(int(x.task.get("incident", 0))); if x.state == "way": return "Ask me when I'm there."
 	if i.is_empty(): return "Like every other time. It'll be fine."
