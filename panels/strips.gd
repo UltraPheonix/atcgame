@@ -96,7 +96,8 @@ func tick(d: float) -> void:
 		var id := StripLogic.bay_of(ac, position_id) if show != "later" else ""
 		if id == "" and show != "mine": id = StripLogic.coming(ac, position_id)
 		if ac.emergency != "" and ac.controller != position_id and not ac.phase in [PH.CRASHED, PH.ARRIVED]: id = "sos"      # trouble on another desk is everybody's business
-		if id == "" and show == "mine" and StripLogic.next_here(ac, position_id): soon.append(ac); continue
+		if id == "" and StripLogic.next_here(ac, position_id): soon.append(ac); continue
+		if id == "" and show == "all" and ac.controller != position_id and not ac.phase in [PH.CRASHED, PH.ARRIVED, PH.PARKED]: id = "rest"      # everybody who moves
 		if id == "" or bay(id).is_empty(): continue
 		here[ac.id] = true
 		var s: FlightStrip = strips.get(ac.id)
@@ -106,7 +107,7 @@ func tick(d: float) -> void:
 	# the room below the own planes: who comes to this desk next, dimmed
 	var key := {}; for ac in soon: key[ac.id] = StripLogic.calls_in(ac, position_id)
 	soon.sort_custom(func(x, y): return key[x.id] < key[y.id])
-	for ac in soon.slice(0, maxi(0, int((view.size.y - _own_need(here) - UiKit.BAY_H) / _h))):
+	for ac in soon.slice(0, maxi(0, int((view.size.y - _own_need(here) - UiKit.BAY_H) / _h)) if show == "mine" else 99):
 		here[ac.id] = true; var s: FlightStrip = strips.get(ac.id)
 		if s == null: s = _new_strip(ac)
 		s.leaving = false
@@ -149,13 +150,13 @@ func _own_need(here: Dictionary) -> float:
 	var need := 0.0; var n := {}
 	for id in here: var s: FlightStrip = strips.get(id); if s != null: n[s.bay] = n.get(s.bay, 0) + 1
 	for b in bays:
-		if b.id == "soon": continue
+		if b.id in ["soon", "rest"]: continue
 		var k: int = n.get(b.id, 0) + (1 if b.has("pair") and PanelCommon.blocked.has(b.pair) else 0)
 		need += 0.0 if k == 0 and _hides(b) else UiKit.BAY_H + k * _h
 	return need
 
 ## Groups that show no headline while nobody is in them.
-func _hides(b: Dictionary) -> bool: return b.id in ["sos", "soon"] or not b.has("pair") and position_id == &"TWR"
+func _hides(b: Dictionary) -> bool: return b.id in ["sos", "soon", "rest"] or not b.has("pair") and position_id == &"TWR"
 
 func _new_strip(ac: Aircraft) -> FlightStrip:
 	var s := FlightStrip.new(ac); s.full_w = _w; s.size = Vector2(_w, _h)
@@ -222,6 +223,7 @@ func _after(c: Array) -> Aircraft: return c[(c.find(Game.selected) + 1) % c.size
 func _next_call() -> void:
 	var c := _calls()
 	if not c.is_empty(): PanelCommon.pick(_after(c)); Bus.ui_sound.emit("strip")
+	else: Bus.toast.emit("Nobody waits for you right now", "info")
 
 # ------------------------------------------------------------------ where everything goes
 func _layout() -> void:

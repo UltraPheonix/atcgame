@@ -3,7 +3,8 @@ extends RefCounted
 ## Every screen in the tower: which script draws it, its pixel size, its physical size (m) and context handed to setup(ctx).
 
 const P := {
-	# The four stations: a row of matching screens (Planes, a large one, a middle one, Talk) and one long status bar above them. 0.45 mm per pixel, see docs/screens/KIT.md.
+	# The four stations, a desk with three faces: left the radio panel and Planes, in the middle the large screen, right the middle one and Talk. The status bar above bends with them:
+	# bar_x_l time and weather, bar_x runways, bar_x_r the warning and what works. 0.45 mm per pixel, see docs/screens/KIT.md.
 	# A script that does not exist yet is shown as black glass with its name.
 	"strips_del": {"script": "res://panels/strips.gd", "res": Vector2i(600, 1040), "size": Vector2(0.27, 0.468), "ctx": {"position": &"DEL"}, "title": "Planes"},
 	"delivery": {"script": "res://panels/delivery.gd", "res": Vector2i(1180, 1040), "size": Vector2(0.531, 0.468), "ctx": {"position": &"DEL"}, "title": "Flight plan"},
@@ -12,7 +13,7 @@ const P := {
 	"bar_del_l": {"script": "res://panels/status_bar.gd", "res": Vector2i(1444, 140), "size": Vector2(0.65, 0.063), "ctx": {"position": &"DEL", "part": "left"}, "title": "Status bar"},
 	"bar_del": {"script": "res://panels/status_bar.gd", "res": Vector2i(1180, 140), "size": Vector2(0.531, 0.063), "ctx": {"position": &"DEL", "part": "middle"}, "title": "Status bar"},
 	"bar_del_r": {"script": "res://panels/status_bar.gd", "res": Vector2i(1444, 140), "size": Vector2(0.65, 0.063), "ctx": {"position": &"DEL", "part": "right"}, "title": "Status bar"},
-	"voice_del": {"script": "res://panels/voice.gd", "res": Vector2i(800, 1000), "size": Vector2(0.36, 0.45), "ctx": {"position": &"DEL"}, "title": "Voice panel"},
+	"voice_del": {"script": "res://panels/voice.gd", "res": Vector2i(800, 1000), "size": Vector2(0.36, 0.45), "ctx": {"position": &"DEL"}, "title": "Radio"},
 	"strips_gnd": {"script": "res://panels/strips.gd", "res": Vector2i(600, 1040), "size": Vector2(0.27, 0.468), "ctx": {"position": &"GND"}, "title": "Planes"},
 	"asde_gnd": {"script": "res://panels/surface.gd", "res": Vector2i(1180, 1040), "size": Vector2(0.531, 0.468), "ctx": {"position": &"GND"}, "title": "Ground"},
 	"gates_gnd": {"script": "res://panels/gates.gd", "res": Vector2i(760, 1040), "size": Vector2(0.342, 0.468), "ctx": {"position": &"GND"}, "title": "Gates"},
@@ -20,7 +21,7 @@ const P := {
 	"bar_gnd_l": {"script": "res://panels/status_bar.gd", "res": Vector2i(1444, 140), "size": Vector2(0.65, 0.063), "ctx": {"position": &"GND", "part": "left"}, "title": "Status bar"},
 	"bar_gnd": {"script": "res://panels/status_bar.gd", "res": Vector2i(1180, 140), "size": Vector2(0.531, 0.063), "ctx": {"position": &"GND", "part": "middle"}, "title": "Status bar"},
 	"bar_gnd_r": {"script": "res://panels/status_bar.gd", "res": Vector2i(1444, 140), "size": Vector2(0.65, 0.063), "ctx": {"position": &"GND", "part": "right"}, "title": "Status bar"},
-	"voice_gnd": {"script": "res://panels/voice.gd", "res": Vector2i(800, 1000), "size": Vector2(0.36, 0.45), "ctx": {"position": &"GND"}, "title": "Voice panel"},
+	"voice_gnd": {"script": "res://panels/voice.gd", "res": Vector2i(800, 1000), "size": Vector2(0.36, 0.45), "ctx": {"position": &"GND"}, "title": "Radio"},
 	"strips_twr": {"script": "res://panels/strips.gd", "res": Vector2i(600, 1040), "size": Vector2(0.27, 0.468), "ctx": {"position": &"TWR"}, "title": "Planes"},
 	"asde_twr": {"script": "res://panels/surface.gd", "res": Vector2i(1180, 1040), "size": Vector2(0.531, 0.468), "ctx": {"position": &"TWR"}, "title": "Ground"},
 	"radar_twr": {"script": "res://panels/radar.gd", "res": Vector2i(760, 1040), "size": Vector2(0.342, 0.468), "ctx": {"position": &"TWR"}, "title": "Air"},
@@ -28,7 +29,7 @@ const P := {
 	"bar_twr_l": {"script": "res://panels/status_bar.gd", "res": Vector2i(1444, 140), "size": Vector2(0.65, 0.063), "ctx": {"position": &"TWR", "part": "left"}, "title": "Status bar"},
 	"bar_twr": {"script": "res://panels/status_bar.gd", "res": Vector2i(1180, 140), "size": Vector2(0.531, 0.063), "ctx": {"position": &"TWR", "part": "middle"}, "title": "Status bar"},
 	"bar_twr_r": {"script": "res://panels/status_bar.gd", "res": Vector2i(1444, 140), "size": Vector2(0.65, 0.063), "ctx": {"position": &"TWR", "part": "right"}, "title": "Status bar"},
-	"voice_twr": {"script": "res://panels/voice.gd", "res": Vector2i(800, 1000), "size": Vector2(0.36, 0.45), "ctx": {"position": &"TWR"}, "title": "Voice panel"},
+	"voice_twr": {"script": "res://panels/voice.gd", "res": Vector2i(800, 1000), "size": Vector2(0.36, 0.45), "ctx": {"position": &"TWR"}, "title": "Radio"},
 	"strips_app": {"script": "res://panels/strips.gd", "res": Vector2i(600, 1040), "size": Vector2(0.27, 0.468), "ctx": {"position": &"APP"}, "title": "Planes"},
 	"radar_app": {"script": "res://panels/radar.gd", "res": Vector2i(1180, 1040), "size": Vector2(0.531, 0.468), "ctx": {"position": &"APP"}, "title": "Air"},
 	"order_app": {"script": "res://panels/landing_order.gd", "res": Vector2i(760, 1040), "size": Vector2(0.342, 0.468), "ctx": {"position": &"APP"}, "title": "Landing order"},
@@ -36,7 +37,7 @@ const P := {
 	"bar_app_l": {"script": "res://panels/status_bar.gd", "res": Vector2i(1444, 140), "size": Vector2(0.65, 0.063), "ctx": {"position": &"APP", "part": "left"}, "title": "Status bar"},
 	"bar_app": {"script": "res://panels/status_bar.gd", "res": Vector2i(1180, 140), "size": Vector2(0.531, 0.063), "ctx": {"position": &"APP", "part": "middle"}, "title": "Status bar"},
 	"bar_app_r": {"script": "res://panels/status_bar.gd", "res": Vector2i(1444, 140), "size": Vector2(0.65, 0.063), "ctx": {"position": &"APP", "part": "right"}, "title": "Status bar"},
-	"voice_app": {"script": "res://panels/voice.gd", "res": Vector2i(800, 1000), "size": Vector2(0.36, 0.45), "ctx": {"position": &"APP"}, "title": "Voice panel"},
+	"voice_app": {"script": "res://panels/voice.gd", "res": Vector2i(800, 1000), "size": Vector2(0.36, 0.45), "ctx": {"position": &"APP"}, "title": "Radio"},
 	# shared equipment
 	"weather": {"script": "res://panels/weather.gd", "res": Vector2i(1024, 768), "size": Vector2(0.44, 0.33), "ctx": {}, "title": "Weather"},
 	"weather_app": {"script": "res://panels/weather.gd", "res": Vector2i(1024, 768), "size": Vector2(0.44, 0.33), "ctx": {}, "title": "Weather"},

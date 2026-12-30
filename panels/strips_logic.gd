@@ -18,7 +18,7 @@ static var _holds := {}          ## aircraft id -> [where, holding point name], 
 ## Bays of a position from top to bottom: {id, name, pair?, rwy?, sort}. The first one is there only while a plane on another desk is in trouble, the last
 ## one shows who comes to this desk next, as many as there is room for.
 static func bays(pos: StringName) -> Array:
-	return [{"id": "sos", "name": "Emergency on another desk"}] + _own_bays(pos) + [{"id": "soon", "name": "Coming to you"}]
+	return [{"id": "sos", "name": "Emergency on another desk"}] + _own_bays(pos) + [{"id": "soon", "name": "Coming to you"}, {"id": "rest", "name": "At the other desks"}]
 
 static func _own_bays(pos: StringName) -> Array:
 	match pos:
@@ -122,6 +122,7 @@ static func calls_in(ac: Aircraft, pos: StringName) -> float:
 ## Lower comes first.
 static func sort_key(ac: Aircraft, bay: String, pos := &"") -> float:
 	if bay == "soon": return calls_in(ac, pos)
+	if bay == "rest": return Units.dist_nm(ac.pos, Vector3.ZERO)
 	if bay == "final": return final_nm(ac)
 	if bay.begins_with("rwy:"): # on the runway, on final, waiting before it, on the way to it
 		if ac.on_ground and (ac.phase in [P.LINED_UP, P.TAKEOFF_ROLL, P.LANDING_ROLL] or ac.luaw or ac.cleared_takeoff or Airport.pair_of(ac.pos, 14.0) != ""): return -1.0 if ac.phase != P.LINED_UP else -0.5

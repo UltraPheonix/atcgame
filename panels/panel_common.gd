@@ -101,6 +101,13 @@ static func desk_news(pos: StringName) -> String:
 	for a in l: if a.is_arrival and not a.on_ground: var t := StripLogic.Flow.landing_eta(a); if t < eta: eta = t; best = a
 	return ("%s lands in %s" % [best.callsign, UiKit.mmss(eta)] if best != null else "Nobody lands") + wait
 
+## The volume knob ("volume", 0..10) and the headset or loudspeaker ("speaker", true) of a desk. The radio box in the room shows the same, so it is asked first.
+static func radio_box(what: String, pos: StringName, v: Variant) -> void:
+	var s: Node = Game.main.get_node_or_null("Systems") if Game.get("main") is Node and is_instance_valid(Game.main) else null; var room: Variant = s.get("room") if s != null else null; var key := "%s_%s" % [what, String(pos).to_lower()]
+	if room != null and is_instance_valid(room) and room.state.has(key): room.put(key, v)
+	if what == "volume": Radio.set_volume(pos, float(v))
+	elif Radio.channels.has(pos) and Radio.channels[pos].loud != bool(v): Radio.set_loudspeaker(pos, bool(v), Radio.channels[pos].desk)
+
 ## "Engine failure", "Fire, engine failure"
 static func trouble(a: Aircraft) -> String:
 	var t: String = StripLogic.EMERG.get(a.emergency, a.emergency.capitalize()); return "Fire, " + t.to_lower() if a.on_fire else t
