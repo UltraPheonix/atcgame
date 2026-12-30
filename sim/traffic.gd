@@ -28,12 +28,15 @@ var _chk := 0.0
 var _entry_last := {}           ## fix -> time of the last spawn there
 var _last_ga := -1200.0
 var _spawned := 0
+var life: Life = null           ## life/life.gd, only in a living shift
 var _t0 := 0.0                  ## when the traffic began: 0, or the moment the tower opened after a cold start
 
 func setup(s) -> void:
 	sim = s
 	var cfg: Dictionary = sim.cfg if "cfg" in sim else {}
 	rng.seed = hash("traffic") + int(cfg.get("seed", 1))
+	if Life.it != null: Life.it.close()
+	life = Life.new(sim, cfg) if Life.wanted(cfg) else null
 	plans = _find_plans()
 	rate = lerpf(12.0, 60.0, clampf(float(cfg.get("traffic", 0.5)), 0.0, 1.0))
 	_bank_phase = rng.randf() * TAU
@@ -42,7 +45,7 @@ func setup(s) -> void:
 		_shape = load(SHAPE)
 		var desks: Array = cfg.get("desks", [])
 		if desks.is_empty(): desks = Airport.POSITIONS.filter(func(p): return Game.staffing.get(p, "AI") == "PLAYER")
-		rate = _shape.movements(desks, String(cfg.get("help", "controller")), float(cfg.get("limit", 72.0)))
+		rate = minf(_shape.movements(desks, String(cfg.get("help", "controller")), float(cfg.get("limit", 72.0))) * float(cfg.get("mult", 1.0)), float(cfg.get("limit", 72.0)))
 	pending.clear(); turnarounds.clear(); _entry_last.clear()
 	paused = false; flow_stop = false; _chk = 0.0; _spawned = 0; _last_ga = -1200.0; _t0 = 0.0
 	if String(cfg.get("tutorial", "")) != "" or cfg.get("empty", false): paused = true; return
@@ -50,6 +53,7 @@ func setup(s) -> void:
 		_fleet(); paused = true
 		for a in sim.aircraft: a.tags.call_at = INF
 		return
+	if life != null: life.prepare()
 	_populate()
 
 ## Cold start: the tower has just opened. The parked aircraft may call from now on and the first arrivals are on their way.
@@ -86,7 +90,7 @@ func transit(fix: String, type: String, rwy: String) -> float:
 
 ## How busy moment t is, 1 = average: banks about 45 minutes apart, or the beats of a shaped shift.
 func demand(t: float) -> float:
-	if _shape != null: return _shape.intensity((t - _t0) / _length)
+	if _shape != null: return _shape.intensity((t - _t0) / _length, life.beats() if life != null else _shape.BEATS)
 	return 1.0 + 0.38 * sin(t / 2700.0 * TAU + _bank_phase)
 
 ## Mean seconds between landings at time t.
@@ -123,11 +127,34 @@ func _night() -> bool:
 	return sim.hour >= 22.0 or sim.hour < 6.0
 
 func _flight_kind(for_arrival: bool) -> Dictionary:
+	if life != null and not life.mix().is_empty(): return _day_kind(life.mix())
 	var r := rng.randf(); var heavy := rate > 48.0
 	if r < (0.16 if _night() else 0.07): return {"cargo": true}
 	if r < 0.92 or _night() or (heavy and rng.randf() < 0.6): return {}
 	if sim.time - _last_ga < 900.0: return {}
 	return {"ga": true, "light": 0.0 if heavy or (for_arrival and rate > 36.0) else 0.3}
+
+## The mix of a kind of day: {cargo, ga: share of flights, light: share of those, heavy: how many of the cargo flights are big}
+func _day_kind(m: Dictionary) -> Dictionary:
+	var r := rng.randf()
+	if r < float(m.get("cargo", 0.07)): return {"cargo": true, "sizes": [4]} if rng.randf() < float(m.get("heavy", 0.3)) else {"cargo": true}
+	if r < float(m.get("cargo", 0.07)) + float(m.get("ga", 0.0)): return {"ga": true, "light": float(m.get("light", 0.3))}
+	return {}
+
+## One particular flight on its way in, `later` seconds after the soonest moment. then(ac) runs when it appears on the radar.
+func invite(opts: Dictionary, later := 0.0, then := Callable()) -> void:
+	var best := "KELPP"; var bs := -INF
+	for f in Airport.ARR_FIXES:
+		if opts.has("fix") and opts.fix != f: continue
+		var clear: float = sim.time - _entry_last.get(f, -400.0)
+		for p in pending: if p.fix == f: clear = minf(clear, absf(p.spawn - sim.time - later))
+		if clear > bs: bs = clear; best = f
+	var spawn: float = sim.time + later
+	pending.append({"slot": spawn + transit(best, str(opts.get("type", "A320")), arr_rwy()), "spawn": spawn, "fix": best, "opts": opts.merged({"fix": best}, true), "then": then})
+	pending.sort_custom(func(a, b): return a.spawn < b.spawn)
+
+func detach() -> void:
+	if life != null: life.close(); life = null
 
 func _add_aircraft(ac: Aircraft) -> void:
 	sim.add_aircraft(ac)
@@ -323,6 +350,7 @@ func _spawn_at_fix(p: Dictionary) -> bool:
 	ac.tags.call_at = sim.time + rng.randf_range(2.0, 7.0)
 	_entry_last[p.fix] = sim.time
 	_add_aircraft(ac); _spawned += 1
+	if p.get("then", Callable()).is_valid(): p.then.call(ac)
 	return true
 
 # ------------------------------------------------------------------ running
@@ -410,4 +438,4 @@ func hold_back(seconds: float) -> void:
 		if a.phase == P.PARKED and a.request == &"" and not a.has_clearance and a.tags.get("call_at", 0.0) > sim.time: a.tags.call_at += seconds; a.sched_time += seconds
 
 func report() -> Dictionary:
-	return {"rate": rate, "spawned": _spawned}
+	return {"rate": rate, "spawned": _spawned}.merged(life.report() if life != null else {})

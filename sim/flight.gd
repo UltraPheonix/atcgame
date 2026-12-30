@@ -225,7 +225,7 @@ func _target_speed(ac: Aircraft, st: Nav.AcState, alt_ft: float) -> float:
 		var d := -Airport.rwy_local(ac.approach_runway, ac.pos).x / NM
 		if st.lat == Nav.Lat.VISUAL and not st.loc: own = minf(own, st.vref + 30.0 if st.light and _visual_distance(ac, st) < 7.0 * NM else maxf(st.vref + 40.0, 170.0))
 		elif st.loc:
-			if d < 5.2: return app
+			if d < 5.2: return 85.0 if d > 1.0 and ac.tags.has("circuit") else app
 			own = minf(own, maxf(180.0, st.vref + 25.0))
 			if d < 7.0: own = minf(own, maxf(160.0, st.vref + 18.0))
 		elif d < 16.0: own = minf(own, 200.0)
@@ -336,7 +336,7 @@ func _glideslope(ac: Aircraft, st: Nav.AcState, d: float, dt: float) -> void:
 
 # ------------------------------------------------------------------ visual pattern flown by the crew
 func _visual_join(ac: Aircraft) -> float:
-	return (3.0 if ac.perf().wake == "L" else 5.5)
+	return 2.2 if ac.tags.has("circuit") else (3.0 if ac.perf().wake == "L" else 5.5)
 
 func _visual_distance(ac: Aircraft, st: Nav.AcState) -> float:
 	var l: Vector2 = Airport.rwy_local(ac.approach_runway, ac.pos)
@@ -353,9 +353,9 @@ func _visual(ac: Aircraft, st: Nav.AcState, tas: float) -> float:
 	var d := -l.x; var side := 1.0 if l.y >= 0.0 else -1.0
 	var tgt := 0.0; var ay := absf(l.y)
 	if d > j: st.visual_ph = 2
-	elif d < 1.3 * NM: st.visual_ph = 0
+	elif d < (0.8 if ac.tags.has("circuit") else 1.3) * NM: st.visual_ph = 0
 	if st.visual_ph == 2:
-		if ay > 2200.0 and d < j + ay * 0.7: tgt = hdg - side * 90.0 # base
+		if ay > (700.0 if ac.tags.has("circuit") else 2200.0) and d < j + ay * 0.7: tgt = hdg - side * 90.0 # base
 		else: # aim at a point on the centreline that gives a comfortable intercept
 			var aim := maxf(minf(j, d - ay * 1.6), 1500.0)
 			tgt = Units.bearing(ac.pos, Airport.final_point(rw, aim / NM))

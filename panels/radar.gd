@@ -1,9 +1,8 @@
 extends Control
-## Terminal radar for Approach and Tower. Targets update once per antenna turn (4.8 s) like the real thing.
+## Terminal radar for Approach and Tower. Targets update once per antenna turn (4.8 s) like the real thing, the spare radar every 12 s (life/life.gd).
 ## Click a target to select it. Drag: empty scope pans, a data block moves, another target measures;
 ## at Approach, dragging out from the selected aircraft proposes a heading to the composer.
 
-const SCAN_S := 4.8
 const RANGES := [6.0, 8.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0]
 const PTL := [0.0, 0.5, 1.0, 2.0]
 const HIST := 5
@@ -112,7 +111,7 @@ func _update_track(ac: Aircraft) -> void:
 	if t.is_empty():
 		t = {"ac": ac, "hist": []}
 		# it was flying before we first looked: give it a tail
-		if ac.is_airborne() and ac.pos.y > 150.0: for i in range(HIST, 0, -1): t.hist.append(ac.pos - Units.dir(ac.track) * ac.gs * Units.MS_PER_KT * SCAN_S * i)
+		if ac.is_airborne() and ac.pos.y > 150.0: for i in range(HIST, 0, -1): t.hist.append(ac.pos - Units.dir(ac.track) * ac.gs * Units.MS_PER_KT * Life.scan_s() * i)
 		tracks[ac.id] = t
 	elif t.pos.distance_squared_to(ac.pos) > 1.0:
 		t.hist.append(t.pos)
@@ -126,10 +125,10 @@ func _sweep_step() -> void:
 	for id in tracks.keys():
 		if not alive.has(id): tracks.erase(id); blocks.erase(id)
 	var dt := Sim.time - _last_time
-	if _last_time < 0.0 or dt < 0.0 or dt >= SCAN_S:
+	if _last_time < 0.0 or dt < 0.0 or dt >= Life.scan_s():
 		for id in alive: _update_track(alive[id])
 	else:
-		var a0 := _sweep; var a1 := _sweep + dt / SCAN_S * 360.0
+		var a0 := _sweep; var a1 := _sweep + dt / Life.scan_s() * 360.0
 		for id in alive:
 			if not tracks.has(id): _update_track(alive[id]); continue
 			var brg := Units.hdg_of(alive[id].pos)

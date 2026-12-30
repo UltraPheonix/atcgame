@@ -18,12 +18,13 @@ var history: Array = []
 var _next := 0.0
 var _chk := 0.0
 var _alert_id := ""
+var _side := {}                          ## a closed runway that waits behind the current story, see step_aside()
 
 func setup(s) -> void:
 	sim = s
 	var cfg: Dictionary = sim.cfg if "cfg" in sim else {}
 	rng.seed = hash("events") + int(cfg.get("seed", 1))
-	enabled = cfg.get("events", false); current = {}; history.clear(); _chk = 0.0; _alert_id = ""
+	enabled = cfg.get("events", false); current = {}; _side = {}; history.clear(); _chk = 0.0; _alert_id = ""
 	_next = QUIET_START + rng.randf_range(30.0, 200.0) * lerpf(1.6, 0.8, _load())
 
 func _load() -> float:
@@ -41,11 +42,14 @@ func step(dt: float) -> void:
 	_chk -= dt
 	if _chk > 0.0: return
 	_chk = 1.0
-	if not current.is_empty(): _run(); return
-	if not enabled or sim.time < maxf(_next, QUIET_START): return
+	if Life.it != null: Life.it.second()
+	if not current.is_empty(): _run(); _run_side(); return
+	if not _side.is_empty(): current = _side; _alert_id = _side.alert; _side = {}; _run(); return
+	if not enabled or sim.time < maxf(_next, QUIET_START) or _busy(): return
 	var pool := {}
 	for k in KINDS:
-		var w: float = WEIGHT[k]
+		var w: float = WEIGHT[k] * (Life.it.weight(k) if Life.it != null else 1.0)
+		if w <= 0.0 or k in ["debris", "bird"] and "closed_runways" in sim and not sim.closed_runways.is_empty(): continue      # never both runways at once
 		if history.size() > 0 and history[-1].kind == k: w *= 0.1
 		if k in ["debris", "radio"] and not _mine(&"TWR"): w *= 0.4
 		if _candidate(k) != null or k == "debris": pool[k] = w
@@ -74,6 +78,17 @@ func _candidate(kind: String) -> Aircraft:
 func _final_nm(a: Aircraft) -> float:
 	return -Airport.rwy_local(a.approach_runway, a.pos).x / Units.M_PER_NM if a.approach_runway != "" else 99.0
 
+## Something large is going on already and did not cause this: one at a time.
+func _busy() -> bool:
+	if Life.it == null: return false
+	var s := AirportSystems.it
+	return s != null and s.trouble != null and s.trouble.large_running() or not Life.it.others.heli.is_empty() or not Life.it.chains.parts.is_empty()
+
+## A closed runway goes on being closed while something that follows from it becomes the story. False when it cannot be left alone.
+func step_aside() -> bool:
+	if current.get("kind", "") != "debris" or _side.size() > 0: return false
+	_side = current; _side.alert = _alert_id; _alert_id = ""; current = {}; return true
+
 # ------------------------------------------------------------------ starting
 ## Starts an event now, for scripts, tests and the scenario menu. data: ac (Aircraft), pair ("09L/27R"). False when nothing suits.
 func trigger(kind: String, data := {}) -> bool:
@@ -89,9 +104,9 @@ func trigger(kind: String, data := {}) -> bool:
 		"radio": _radio(a)
 		"gear": _gear(a)
 		"debris": _debris(data)
-		"vip": _vip(a)
+		"vip": _vip(a, str(data.get("who", "")))
 	if current.is_empty(): return false
-	history.append({"kind": kind, "time": sim.time, "callsign": a.callsign if a else ""})
+	history.append({"kind": kind, "time": sim.time, "callsign": a.callsign if a else ""}); current.entry = history[-1]
 	if a and kind != "vip": Bus.emergency_started.emit(a, kind)
 	current.mine = Airport.POSITIONS.any(func(p): return _mine(p))
 	_raise()
@@ -111,7 +126,7 @@ func _finish(ok: bool, text: String, pts := 0) -> void:
 	if _alert_id != "":
 		sim.clear_alert(_alert_id)
 		_alert_id = ""
-	history[-1].ok = ok; history[-1].text = text
+	var e: Dictionary = c.get("entry", history[-1]); e.ok = ok; e.text = text
 	var sc = _mod("score")
 	if sc is ScoreKeeper:
 		if c.mine:
@@ -180,12 +195,14 @@ func _debris(data: Dictionary) -> void:
 	var by := _pick(func(a): return a.controller == &"TWR" and a.phase in [P.VACATING, P.HOLD_SHORT, P.CLIMB])
 	current.ac = by; current.pair = pair; current.stage = 5
 	current.text = "Debris reported on runway %s. Closed until the airfield truck has looked at it" % pair
-	if by: _say(by, &"POSITION", {"text": "there is something on the runway, looks like a piece of tire, near the middle"})
+	if data.has("text"): by = data.ac; current.ac = by; current.text = data.text                # life/chains.gd: something that had to happen
+	if by: _say(by, &"POSITION", {"text": data.get("say", "there is something on the runway, looks like a piece of tire, near the middle")})
 	_close(pair, "debris")
 
-func _vip(a: Aircraft) -> void:
+func _vip(a: Aircraft, whom := "") -> void:
 	a.tags.vip = true; current.limit = 1020.0
 	var who: String = ["a head of state", "the governor", "an organ transplant team", "a military medical flight"][rng.randi() % 4]
+	if whom != "": who = whom
 	current.text = "%s carries %s: keep it moving" % [a.callsign, who]
 
 # ------------------------------------------------------------------ effects
@@ -202,7 +219,8 @@ func _close(pair: String, why: String) -> void:
 	var v = _mod("vehicles")
 	current.spot = Vector3(rng.randf_range(-500.0, 700.0), 0, Airport.PAIRS[pair].z)
 	current.reopen = sim.time + 420.0
-	if v is GroundVehicles: v.inspect_runway(pair, current.spot, func(): if not current.is_empty(): current.done = true)
+	var c := current
+	if v is GroundVehicles: v.inspect_runway(pair, current.spot, func(): c.done = true)
 	else: current.reopen = sim.time + 200.0
 
 func _open(pair: String) -> void:
@@ -213,6 +231,10 @@ func _open(pair: String) -> void:
 	if at is AtisBuilder: at.remove_notice("closed_" + pair)
 
 # ------------------------------------------------------------------ running
+func _run_side() -> void:
+	if _side.is_empty(): return
+	var keep := current; var id := _alert_id; current = _side; _alert_id = _side.alert; _run_closure(current); _side = current; current = keep; _alert_id = id
+
 func _run() -> void:
 	var c := current; var a: Aircraft = c.ac
 	if c.kind != "debris" and c.stage != 5 and (a == null or not sim.aircraft.has(a) or a.phase == P.CRASHED):

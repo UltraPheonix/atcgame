@@ -108,8 +108,9 @@ func _need(a: Aircraft, sa: Nav.AcState, b: Aircraft, sb: Nav.AcState, d: float,
 	if close and (sim.wx.is_vmc() or sim.time - maxf(sa.ga_t, sb.ga_t) < 100.0) and absf(absf(a.pos.z - b.pos.z) - 400.0) < 160.0 and absf(Units.turn(a.track, b.track)) < 12.0 and ra < 6.0 and rb < 6.0: return 0.0 # side by side off the parallel runways, in sight of each other
 	if close and (sa.loc or sb.loc or a.phase == P.GO_AROUND or b.phase == P.GO_AROUND or a.controller == &"TWR" or b.controller == &"TWR") and minf(a.alt(), b.alt()) < 3200.0:
 		return 0.5 if not (sa.loc and sb.loc) else 0.0
+	if a.tags.has("circuit") or b.tags.has("circuit"): return 0.2 if dv < 200.0 else 0.0          # a student in the circuit sees the others
 	if a.vfr or b.vfr: return 1.5 if dv < 500.0 else 0.0
-	return 3.0
+	return Life.miles()
 
 func _radar() -> void:
 	final_gaps.clear()
@@ -377,6 +378,7 @@ func takeoff_advice(ac: Aircraft, rw: String) -> Dictionary:
 		if o == ac or o.phase != P.FINAL or not Airport.RWY.has(o.approach_runway) or absf(Units.turn(Airport.RWY[o.approach_runway].hdg, Airport.RWY[rw].hdg)) < 90.0: continue
 		var m: float = -Airport.rwy_local(o.approach_runway, o.pos).x / NM
 		if m > -0.3 and m < 8.0: return _adv(false, "%s comes the other way, %d miles out" % [o.callsign, maxi(roundi(m), 1)])
+	if Life.slot_text() != "": return _adv(false, Life.slot_text())
 	var d: Dictionary = dep_log.get(pair, {})
 	if not d.is_empty():
 		var gap: float = sim.time - d.time

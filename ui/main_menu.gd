@@ -169,7 +169,7 @@ func _page_title() -> void:
 	_strip(m, "Quit", "", "OFF", UiKit.FAINT, func(): get_tree().quit(), 52.0)
 
 func _launch(s: Dictionary) -> void:
-	var c: Dictionary = s.cfg.duplicate(true); c["title"] = s.title; c["scenario"] = s.id
+	var c: Dictionary = s.cfg.duplicate(true); c["title"] = s.title; c["scenario"] = s.id; c["living"] = s.id != "learn"
 	Game.start_shift(c)
 
 func _page_shifts() -> void:
@@ -184,7 +184,7 @@ func _page_shifts() -> void:
 
 func _page_setup() -> void:
 	_heading("Free shift")
-	if _setup.is_empty(): _setup = {"hour": 8.5, "weather": "fair", "traffic": 0.45, "minutes": 30.0, "flow": "WEST", "events": true, "dynamic_weather": true, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}}
+	if _setup.is_empty(): _setup = {"hour": 8.5, "weather": "fair", "traffic": 0.45, "minutes": 30.0, "flow": "WEST", "events": true, "dynamic_weather": true, "day": "auto", "living": true, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}}
 	var v := _col(84, 136, 620, 10)
 	_lbl(v, "Your positions", 15, UiKit.DIM)
 	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); v.add_child(row)
@@ -196,11 +196,15 @@ func _page_setup() -> void:
 			_setup.staffing[p] = "AI" if _setup.staffing[p] == "PLAYER" else "PLAYER"; b.on = _setup.staffing[p] == "PLAYER"
 			start[0].set_disabled_soft(not _setup.staffing.values().has("PLAYER")))
 		row.add_child(b)
-	_gap(v, 6); _lbl(v, "Weather", 15, UiKit.DIM)
-	var wx := UiKit.Seg.new([{"value": "clear", "label": "Clear"}, {"value": "fair", "label": "Fair"}, {"value": "overcast", "label": "Overcast"}, {"value": "rain", "label": "Rain"}, {"value": "fog", "label": "Fog"}, {"value": "storm", "label": "Storm"}], _setup.weather, 16, 42); wx.picked.connect(func(x): _setup.weather = x); v.add_child(wx)
+	_gap(v, 6)      # what kind of day: "auto" is a surprise, "" keeps the weather and the hour chosen below
+	var days := ["auto", ""] + Days.LIST.map(func(d): return d.id); var dy := UiKit.Slide.new("Day", 0, 17); dy.lo = 0; dy.hi = days.size() - 1; dy.step = 1; dy.value = maxi(0, days.find(_setup.day))
+	dy.fmt = func(x): return ["A surprise", "My own, as set below"][int(x)] if int(x) < 2 else Days.by_id(days[int(x)]).name
+	dy.changed.connect(func(x): _setup.day = days[int(x)]); dy.custom_minimum_size = Vector2(620, 48); v.add_child(dy); var own := func(): if _setup.day != "": _setup.day = ""; dy.value = 1; dy.queue_redraw()
+	_lbl(v, "Weather", 15, UiKit.DIM)
+	var wx := UiKit.Seg.new([{"value": "clear", "label": "Clear"}, {"value": "fair", "label": "Fair"}, {"value": "overcast", "label": "Overcast"}, {"value": "rain", "label": "Rain"}, {"value": "fog", "label": "Fog"}, {"value": "storm", "label": "Storm"}], _setup.weather, 16, 42); wx.picked.connect(func(x): _setup.weather = x; own.call()); v.add_child(wx)
 	_gap(v, 6)
 	var hr := UiKit.Slide.new("Start time", 0, 17); hr.lo = 0; hr.hi = 23.75; hr.step = 0.25; hr.value = _setup.hour; hr.fmt = func(x): return UiKit.clock(x)
-	hr.changed.connect(func(x): _setup.hour = x); hr.custom_minimum_size = Vector2(620, 48); v.add_child(hr)
+	hr.changed.connect(func(x): _setup.hour = x; own.call()); hr.custom_minimum_size = Vector2(620, 48); v.add_child(hr)
 	var tr := UiKit.Slide.new("Traffic", 0, 17); tr.lo = 0.1; tr.hi = 1.0; tr.step = 0.05; tr.value = _setup.traffic
 	tr.fmt = func(x): return "%s, about %d movements an hour" % [["Quiet", "Steady", "Busy", "Relentless"][clampi(int(x * 4.0), 0, 3)], roundi(lerpf(12.0, 60.0, x))]
 	tr.changed.connect(func(x): _setup.traffic = x); tr.custom_minimum_size = Vector2(620, 48); v.add_child(tr)
@@ -210,7 +214,7 @@ func _page_setup() -> void:
 	var r2 := HBoxContainer.new(); r2.add_theme_constant_override("separation", 8); v.add_child(r2)
 	for o in [["events", "Emergencies"], ["dynamic_weather", "Changing weather"]]:
 		var b := UiKit.Btn.new(o[1], UiKit.Btn.NORMAL, 16, Vector2(190, 42)); b.on = _setup[o[0]]; b.pressed.connect(func(): _setup[o[0]] = not _setup[o[0]]; b.on = _setup[o[0]]); r2.add_child(b)
-	var fl := UiKit.Seg.new([{"value": "WEST", "label": "Landing west"}, {"value": "EAST", "label": "Landing east"}], _setup.flow, 16, 42); fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fl.picked.connect(func(x): _setup.flow = x); r2.add_child(fl)
+	var fl := UiKit.Seg.new([{"value": "WEST", "label": "Landing west"}, {"value": "EAST", "label": "Landing east"}], _setup.flow, 16, 42); fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL; fl.picked.connect(func(x): _setup.flow = x; own.call()); r2.add_child(fl)
 	var r3 := HBoxContainer.new(); r3.add_theme_constant_override("separation", 8); v.add_child(r3)
 	var how := UiKit.Seg.new([{"value": false, "label": "Tower is running"}, {"value": true, "label": "Dark tower, I start it"}], _setup.get("cold_start", false), 16, 42); how.size_flags_horizontal = Control.SIZE_EXPAND_FILL; how.picked.connect(func(x): _setup.cold_start = x); r3.add_child(how)
 	var hp := UiKit.Seg.new([{"value": "trainee", "label": "Easy"}, {"value": "controller", "label": "Normal"}, {"value": "expert", "label": "Expert"}], Settings.get_v("game/help"), 16, 42); hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hp.picked.connect(func(x): Settings.set_v("game/help", x)); r3.add_child(hp)

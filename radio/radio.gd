@@ -394,6 +394,7 @@ func _build(c: Channel, it: Dictionary) -> void:
 	var ac: Aircraft = it.ac; var w: Dictionary = _waiting.get(ac.id, {})
 	if it.kind in REQUESTS and ac.request == it.kind: it.seen = true
 	it.line = Phraseology.pilot(ac, it.kind, c.pos, it.data, {"seed": _count.get(ac.id, 0), "repeat": it.rep, "first": _contacted.get(ac.id, &"") != c.pos, "waited": now - w.since if not w.is_empty() else 0.0, "alive": now - c.worked < 60.0, "declared": _declared.has(ac.id)})
+	if Life.it != null and it.rep == 0: it.line = Life.it.pilots.dress(ac, it.kind, it.line)      # crews who know you (life/pilots.gd)
 	it.built = now
 	_prepare(c, it.line.spoken, _voice_for(c.pos, false, ac, true), 1)
 
@@ -505,7 +506,8 @@ func _wants_say_again(it: Dictionary) -> bool:
 	if it.cmds.any(func(c): return c.t in ["GO_AROUND", "CANCEL_TAKEOFF", "SAY_AGAIN", "ROGER", "STANDBY"]): return false
 	if not it.player: return _rng.randf() < 0.004
 	if not _realism(): return false
-	return _rng.randf() < (0.12 if it.cmds.size() >= 5 else 0.008)
+	var often := 0.12 if it.cmds.size() >= 5 else 0.008
+	return _rng.randf() < (Life.it.pilots.ask_again_rate(it.ac, often, it.cmds.size()) if Life.it != null else often)
 
 func _ask_again(c: Channel, ac: Aircraft, it: Dictionary) -> void:
 	c.item = {"type": "REPEAT", "ac": ac}
@@ -529,7 +531,8 @@ func _roll_error(ac: Aircraft, it: Dictionary) -> Dictionary:
 	if not it.player or not it.fixed.is_empty() or not _realism() or _errors.has(ac.id): return {}
 	var leaves := Phraseology.has_cmd(it.cmds, "CONTACT")        # gone to the next frequency: only a wrong frequency can still be put right here
 	var can: Array = it.cmds.filter(func(c): return (c.t == "CONTACT" or not leaves) and not _wrong(c, 0).is_empty())
-	if can.is_empty() or _rng.randf() >= error_rate: return {}
+	if Life.it != null: can = Life.it.pilots.likes(ac, can)                                    # everybody has his own favourite mistake
+	if can.is_empty() or _rng.randf() >= (Life.it.pilots.slip_rate(ac, error_rate) if Life.it != null else error_rate): return {}
 	return _wrong(can[_rng.randi() % can.size()], _rng.randi())
 
 ## A mistake a tired crew could make: {key, right, wrong, cmd, wrong_cmd}. {} when the command has nothing that can be misheard.
