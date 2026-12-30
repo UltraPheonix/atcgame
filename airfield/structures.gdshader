@@ -90,7 +90,7 @@ void fragment() {
 	} else if (k == 2) { // ribbed cladding
 		float w = 0.33, a = fract(UV.x / w), f = 1.0 - smoothstep(0.08, 0.30, px.x);
 		col = base * (1.0 + (nz.r - 0.5) * 0.14 - 0.10 * smoothstep(0.5, 0.8, streak.r) - f * 0.22 * smoothstep(0.30, 0.0, abs(a - 0.12)));
-		col *= 1.0 - 0.35 * cover(UV.y, 6.0, 0.05, px.y);
+		col *= 1.0 - 0.35 * cover(UV.y, 6.0, 0.05, px.y); col *= 1.0 + (hash(floor(UV / vec2(0.99, 6.0)) + 3.0) - 0.5) * 0.06 * (1.0 - smoothstep(0.4, 1.4, px.x)) - 0.13 * smoothstep(1.4, 0.0, wp.y + nz.g * 0.5);   // sheets from several batches, mud thrown up at the foot
 		rough = 0.55;
 	} else if (k == 3) { // curtain wall with a lit interior
 		vec3 dir = normalize(wp - CAMERA_POSITION_WORLD);
@@ -100,6 +100,9 @@ void fragment() {
 		m = max(m, slab);
 		float tint = 0.9 + 0.2 * hash(floor(vec2(UV.x / 1.5, (wp.y - 4.2) / (max(par, 2.5) * 0.5))));
 		col = mix(in_c * 0.16 * base * 2.0, base * 0.55, m * 0.85);
+		// no two panes hang quite alike and each one is bent a little: the mirrored sky breaks at every joint
+		vec2 pc = vec2(UV.x / 1.5, (wp.y - 4.2) / (max(par, 2.5) * 0.5)); vec2 pi = floor(pc); vec2 pb = (vec2(hash(pi), hash(pi + 31.0)) - 0.5) * 0.020 + (fract(pc) - 0.5) * 0.012; pb *= 1.0 - smoothstep(0.3, 1.0, max(px.x, px.y));
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(nw + cross(vec3(0.0, 1.0, 0.0), nw) * pb.x + vec3(0.0, pb.y, 0.0)), 0.0)).xyz);
 		emis = in_c * vec3(1.0, 0.74, 0.46) * (1.0 - m) * glow * (g_night * 0.62 + 0.030);
 		rough = mix(0.035 + 0.01 * tint, 0.5, m); spec = mix(1.0, 0.5, m); metal = mix(0.42 * tint, 0.0, m);
 	} else if (k == 4) { // precast panels, splashed at the foot, streaked under the ledges
