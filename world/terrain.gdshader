@@ -57,13 +57,13 @@ void fragment() {
 		vec2 er = p - grain_eye.xz; float el = length(er); vec2 gu = vec2(atan(er.y, er.x) * 3.8197, grain_eye.y / max(el, 1.0) * 2.7); float up_g = smoothstep(140.0, 420.0, el) * grain_eye.w;
 		vec4 tuft = textureGrad(detail, gu, vec2(length(vec2(dFdx(er.x) * er.y - dFdx(er.y) * er.x, dFdy(er.x) * er.y - dFdy(er.y) * er.x)) / max(el * el, 1.0) * 3.8197, 0.0), vec2(0.0, fwidth(gu.y)));
 		// soil: damp hollows, dry rises whose edge is ragged and not a blur
-		float mott = a2.g * 0.36 + a7.g * 0.38 + a3.g * 0.26; float ragd = (a6.r - 0.5) * 0.34 + (a1.r - 0.5) * 0.22 + (tuft.r - 0.5) * 0.30 * up_g;
+		float mott = a2.g * 0.36 + a7.g * 0.38 + a3.g * 0.26; float close = 1.0 - smoothstep(350.0, 1100.0, d); float ragd = ((a6.r - 0.5) * 0.34 + (a1.r - 0.5) * 0.22) * mix(0.35, 1.0, close) + (tuft.r - 0.5) * 0.30 * up_g;
 		float dry = smoothstep(0.50, 0.66, mott + ragd * 0.8); float damp = smoothstep(0.44, 0.30, mott + ragd * 0.5);
 		vec3 fresh = vec3(0.112, 0.142, 0.046), grown = vec3(0.066, 0.102, 0.026), hay = vec3(0.118, 0.118, 0.050), straw = vec3(0.226, 0.194, 0.100);
 		vec3 turf = mix(fresh, grown, smoothstep(0.10, 0.55, cut)); turf = mix(turf, hay, tall); turf = mix(turf, straw, dry * mix(0.40, 0.56, tall)); turf *= 1.0 - damp * vec3(0.30, 0.20, 0.30);
 		turf *= 0.93 + 0.28 * (a3.b - 0.4) + 0.10 * (a7.r - 0.5);
-		float grain = (a6.r - 0.5) * 0.26 + (a1.r - 0.5) * 0.40 * (1.0 - smoothstep(400.0, 1200.0, d)) + (a4.r - 0.5) * 0.42 * (1.0 - smoothstep(180.0, 700.0, d)) + ((a5.r - 0.5) * 0.55 + (a5.b - 0.5) * 0.30) * (1.0 - smoothstep(50.0, 300.0, d));
-		grain += ((tuft.r - 0.5) * 0.46 + (tuft.b - 0.5) * 0.20) * up_g * mix(0.75, 1.25, tall);
+		float grain = (a6.r - 0.5) * 0.26 * mix(0.25, 1.0, close) + (a1.r - 0.5) * 0.40 * (1.0 - smoothstep(400.0, 1200.0, d)) + (a4.r - 0.5) * 0.42 * (1.0 - smoothstep(180.0, 700.0, d)) + ((a5.r - 0.5) * 0.55 + (a5.b - 0.5) * 0.30) * (1.0 - smoothstep(50.0, 300.0, d));
+		grain += ((tuft.r - 0.5) * 0.62 + (tuft.b - 0.5) * 0.24) * up_g * mix(0.75, 1.25, tall);
 		turf *= 1.0 + grain; turf = mix(turf, turf * vec3(1.26, 1.07, 0.80), clamp(grain * 1.4, 0.0, 0.55));                // tips are paler than the shade between them
 		// mower: laps around the pavement first, then long passes along the runways. The cut leans away or towards the eye, so the bands flip with the view
 		float lap = ed / 5.4; float lw = fwidth(lap); float along = 1.0 - smoothstep(21.0, 24.0, ed);
@@ -71,7 +71,7 @@ void fragment() {
 		float b1 = clamp(sin(lap * 6.28318) * 2.0, -1.0, 1.0) * (1.0 - smoothstep(0.25, 0.70, lw)); float b2 = clamp(sin(sw * 3.14159) * 2.6, -1.0, 1.0) * (1.0 - smoothstep(0.35, 0.95, fw));
 		float b3 = clamp(sin(sw * 0.52360) * 3.0, -1.0, 1.0) * (1.0 - smoothstep(1.6, 4.0, fw));                             // the same gang of mowers comes back six passes further on: still there from the tower
 		float dirn = clamp(-V.x * 1.6 + 0.55, -1.0, 1.0) * 0.5 + 0.5; float keen = (1.0 - tall) * (1.15 - 0.8 * cut) * (0.6 + 0.8 * a7.r);
-		turf *= 1.0 + (b1 * 0.11 * along + (b2 * 0.13 * dirn + b3 * 0.075) * (1.0 - along)) * keen;
+		turf *= 1.0 + (b1 * 0.11 * along + (b2 * 0.13 * dirn + b3 * 0.13) * (1.0 - along)) * keen;
 		// thin rows of cut hay between the passes, on the fields cut a day or two ago
 		float row = abs(fract(sw * 0.5 + 0.25) - 0.5) * 12.8; float rw = max(0.45, fw * 6.4); float hayrow = smoothstep(0.22, 0.30, cut) * (1.0 - smoothstep(0.42, 0.50, cut));
 		turf = mix(turf, straw * 1.10, (1.0 - smoothstep(0.0, rw, row)) * min(1.0, 0.9 / rw) * (0.35 + 0.65 * smoothstep(0.35, 0.60, a6.g)) * hayrow * 0.75 * (1.0 - along));

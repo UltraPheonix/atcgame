@@ -133,5 +133,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = max(col, vec3(0.012));
 	ROUGHNESS = rough;
-	SPECULAR = mix(0.12, 0.5, wet);
+	SPECULAR = mix(kind == 2 ? 0.22 : 0.42, 0.5, wet);   // tar and stone chips mirror a little sky when seen at a low angle
 }
