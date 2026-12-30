@@ -110,7 +110,15 @@ func _need(a: Aircraft, sa: Nav.AcState, b: Aircraft, sb: Nav.AcState, d: float,
 		return 0.5 if not (sa.loc and sb.loc) else 0.0
 	if a.tags.has("circuit") or b.tags.has("circuit"): return 0.2 if dv < 200.0 else 0.0          # a student in the circuit sees the others
 	if a.vfr or b.vfr: return 1.5 if dv < 500.0 else 0.0
-	return Life.miles()
+	return 0.7 if apart(a, b) else Life.miles()
+
+## Flying away from each other: 15 degrees or more between the courses, nobody still has to cross the way of the other, and the distance grows.
+static func apart(a: Aircraft, b: Aircraft) -> bool:
+	if absf(Units.turn(a.track, b.track)) < 15.0: return false
+	var p := Vector2(b.pos.x - a.pos.x, b.pos.z - a.pos.z); var u := Vector2(sin(deg_to_rad(a.track)), -cos(deg_to_rad(a.track))); var v := Vector2(sin(deg_to_rad(b.track)), -cos(deg_to_rad(b.track)))
+	if p.dot(v * b.gs - u * a.gs) <= 0.0: return false
+	var c := u.cross(v); if absf(c) < 0.05: return true      # opposite directions, and already past each other
+	return not (p.cross(v) / c > 0.0 and p.cross(u) / c > 0.0)
 
 func _radar() -> void:
 	final_gaps.clear()

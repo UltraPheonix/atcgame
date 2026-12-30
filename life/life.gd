@@ -118,6 +118,7 @@ func second() -> void:
 	if day.get("id", "") == "works" and _shut != "": _one_runway()
 	if sim.time > slot_end: slot_end = INF; slot_gap = 0.0; sim.clear_alert("center_slot"); tell("Center: takeoffs as you like again.", "good")
 	if extra_nm > 0.0 and sim.time > extra_until: extra_nm = 0.0
+	if _president != null: _receive()
 	if push_max < 5 and sim.time > push_until: push_max = 5
 	for x in parts: x.second()
 
@@ -179,7 +180,14 @@ func _visit() -> void:
 	var tr: Variant = mod("traffic"); if not tr is TrafficManager: return
 	tr.invite({"type": "A333", "airline": "AUR"}, 0.0, func(ac: Aircraft):
 		ac.tags.visit = true; note("%s carries the president" % ac.callsign)
-		var ev: Variant = mod("events"); if ev is ShiftEvents: ev.trigger("vip", {"ac": ac, "who": "the president"}))
+		_president = ac; _receive())
+
+var _president: Aircraft = null
+## The visit is the story of the day from the moment nothing else keeps everybody busy.
+func _receive() -> void:
+	if _president == null: return
+	if _president.on_ground or not sim.aircraft.has(_president): _president = null; return
+	var ev: Variant = mod("events"); if ev is ShiftEvents and ev.trigger("vip", {"ac": _president, "who": "the president"}): _president = null
 
 func _on_phase(ac: Aircraft, _old, now) -> void:
 	if now != P.CLIMB or slot_gap <= 0.0: return
