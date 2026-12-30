@@ -185,7 +185,18 @@ def worn(x, z):
 def floor(sc, hole):
     """Charcoal under the desks, a warmer one where one walks, between them a steel ring with the bearings let into the carpet; boxes with sockets; the four winds."""
     d0, d1 = TX.RING_D0, TX.RING_D1
-    octa(sc, d0, 0.0, "carpet_walk", True, hole, tess=.17); sc.ring([(7.24, 0), (d1, 0)][::-1], ALL8, "carpet", tess=.2)
+    octa(sc, d0, 0.0, "carpet_walk", True, hole, tess=.12); sc.ring([(7.24, 0), (d1, 0)][::-1], ALL8, "carpet", tess=.14)
+    # a runner in petrol between two lines of brass goes round the platform, only the stair interrupts it
+    w0, w1 = 4.02, 4.62; west, east = -w1 * T225, w1 * T225
+    for h in ALL8:
+        if h == 180: continue
+        sc.ring([(w0, .0028), (w1, .0028)], [h], "carpet_blue", tess=.12)
+        with sc.at(face(h)):
+            for d in (w0, w1): L = d * T225; sc.boxa((-L, 0, -d - .007), (L, .0042, -d + .007), "brass", 0, tess=.5)
+    for x in (-1, 1):      # its two ends beside the stair
+        with sc.at(face(180) @ T(x * (w0 + w1) / 2 * T225, 0, -(w0 + w1) / 2) @ RY(-22.5 * x)): L = (w1 - w0) / 2 / math.cos(math.radians(22.5)); sc.boxa((-.007, 0, -L), (.007, .0042, L), "brass", 0, tess=0)
+    for h, t in ((315, .9), (45, -.75), (90, -1.2), (270, 1.6)):      # cable ramps from the floor boxes to the desks
+        with sc.at(face(h) @ T(t, 0, 0)): sc.prism([(-.055, 0), (.055, 0), (.030, .011), (-.030, .011)], 1.34, "rubber", T(0, .0005, -5.62), .001, tess=.5); [sc.boxa((-.030, .0112, -q - .012), (.030, .0128, -q + .012), "steel", 0, tess=0) for q in (4.99, 6.24)]
     for h in ALL8:
         bm = bmesh.new(); lay = bm.loops.layers.uv.new("UVMap"); u0, v0, u1, v1 = uv3("ring%d" % h); half = d1 * T225; n = 20; V = [[bm.verts.new((d * T225 * (2 * i / n - 1), .0022, -d)) for i in range(n + 1)] for d in (d0, d1)]
         for i in range(n):
@@ -196,9 +207,12 @@ def floor(sc, hole):
             for d in (d0, d1): L = d * T225; sc.boxa((-L, 0, -d - .0015), (L, .0030, -d + .0015), "steel", 0, tess=0)
     for h, w in ((0, "N"), (90, "E"), (180, "S"), (270, "W")):      # letters and arrow heads of brass in the carpet
         with sc.at(face(h) @ T(0, 0, -4.80)): letters(sc, w, .17, .004, "brass", T(0, -.0015, .05) @ RX(-90)); sc.prism([(-.07, .10), (.07, .10), (0, .17)], .004, "brass", T(0, .0005, 0) @ RX(-90), 0, tess=0)
-    for h, t, d in ((0, -.40, 4.42), (0, 2.05, 4.6), (315, .5, 4.62), (45, -.6, 4.62), (270, -1.3, 4.62), (90, -1.9, 4.62), (225, -.7, 4.30)):      # floor boxes: steel lid in a frame, a cord comes out of some
+    for h, t, d in ((0, -.40, 4.81), (0, 1.75, 4.81), (315, .9, 4.81), (45, -.75, 4.81), (270, 1.6, 4.81), (90, -1.2, 4.81), (225, -.7, 4.81)):      # floor boxes: steel lid in a frame, a cord comes out of some
         with sc.at(face(h) @ T(t, 0, -d)):
-            sc.rbox((.26, .26, .006), .012, "steel", T(0, .0015, 0) @ RX(-90), .002, tess=0); sc.rbox((.225, .225, .004), .006, "metal_dark", T(0, .0035, 0) @ RX(-90), .001, tess=0); sc.rbox((.215, .215, .004), .005, "carpet_lid", T(0, .0048, 0) @ RX(-90), .001, tess=0); sc.boxa((-.045, .006, .078), (.045, .0085, .098), "steel", .001, tess=0)
+            sc.rbox((.26, .26, .006), .012, "steel", T(0, .0015, 0) @ RX(-90), .002, tess=0); sc.rbox((.232, .232, .004), .006, "metal_dark", T(0, .0035, 0) @ RX(-90), .001, tess=0); sc.rbox((.220, .220, .004), .005, "alu", T(0, .0050, 0) @ RX(-90), .001, tess=0)
+            sc.rbox((.092, .036, .002), .017, "metal_dark", T(0, .0066, .066) @ RX(-90), 0, tess=0); sc.rod((-.040, .0085, .066), (.040, .0085, .066), .0035, "steel", 12, tess=0); sc.rbox((.110, .022, .002), .010, "rubber", T(0, .0066, -.090) @ RX(-90), 0, tess=0)      # sunk handle, brush for the cords
+            for x in (-.121, .121):
+                for z in (-.121, .121): sc.cyl(.0045, .002, "metal_dark", T(x, .0052, z), 12, .0005, tess=0)
 
 
 # ------------------------------------------------------------------ joinery of the desks

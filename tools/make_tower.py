@@ -432,7 +432,7 @@ def glazing():
 
 
 # ================================================================== light baking
-ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .30, "plaster": .42, "plaster_dark": .36, "wall_blue": .26, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55, "cabinet_green": .09, "sky_ceiling": .5, "case_glass": 0.0, "soil": .03, "felt_band": .16, "felt_petrol": .06, "engraved": .08, "engraved_floor": .35, "carpet_walk": .15, "carpet_lid": .12, "locker_blue": .20, "fabric_dark": .08, "fabric_petrol": .07, "print_cab": .5, "velvet_dark": .05, "walnut": .11}; ALBEDO.update(__import__("make_cab_things").tones())
+ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .30, "plaster": .42, "plaster_dark": .36, "wall_blue": .26, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55, "cabinet_green": .09, "sky_ceiling": .5, "case_glass": 0.0, "soil": .03, "felt_band": .10, "felt_petrol": .06, "engraved": .08, "engraved_floor": .35, "carpet_walk": .15, "carpet_lid": .12, "locker_blue": .20, "fabric_dark": .08, "fabric_petrol": .07, "print_cab": .5, "velvet_dark": .05, "walnut": .11}; ALBEDO.update(__import__("make_cab_things").tones())
 def gpu():
     """The graphics chip of a Mac bakes this in a minute or two; everything else uses the processor."""
     import bpy
@@ -484,45 +484,49 @@ def bake(obs, samples):
         l = bpy.data.lights.new("l", "AREA"); l.shape = "RECTANGLE"; l.size = L; l.size_y = w_; l.energy = e; f = lambda v: Vector((v[0], -v[2], v[1])).normalized(); X, Z = f(x), -f(d); Z = (Z - X * Z.dot(X)).normalized(); Y = Z.cross(X); r = Mx((X, Y, Z)).transposed().to_4x4(); r.translation = Vector((p[0], -p[2], p[1])); ob = bpy.data.objects.new("l", l); ob.matrix_world = r; bpy.context.collection.objects.link(ob); lamps[ch].append(ob)
     if "SKYLIGHT" in OUT: p, r_, e = OUT["SKYLIGHT"]; l = bpy.data.lights.new("l", "AREA"); l.shape = "DISK"; l.size = r_ * 2; l.energy = e; ob = bpy.data.objects.new("l", l); ob.location = (p[0], -p[2], p[1]); bpy.context.collection.objects.link(ob); lamps["r"].append(ob)
     # bake one joined copy per set (every bake call rebuilds the whole scene, so calls are what costs time)
-    def joined(name, objs):
-        me = bpy.data.meshes.new(name); V, F, N, mi, off = [], [], [], [], 0
+    def joined(name, objs, pick=None):
+        """pick: for every object the numbers of the faces to take. Returns the object; its corners stand in the order of COR (one array of corner numbers for every object)."""
+        me = bpy.data.meshes.new(name); V, F, N, mi, off, COR = [], [], [], [], 0, []
         for k, o in enumerate(objs):
-            d = o.data; me.materials.append(d.materials[0]); nv = len(d.vertices); c = np.empty(nv * 3, np.float32); d.vertices.foreach_get("co", c); V.append(c.reshape(-1, 3)); F += [[v + off for v in p.vertices] for p in d.polygons]; mi += [k] * len(d.polygons); off += nv
-            n = np.empty(len(d.loops) * 3, np.float32); d.corner_normals.foreach_get("vector", n); N.append(n.reshape(-1, 3))
+            d = o.data; me.materials.append(d.materials[0]); nv = len(d.vertices); c = np.empty(nv * 3, np.float32); d.vertices.foreach_get("co", c); V.append(c.reshape(-1, 3)); n = np.empty(len(d.loops) * 3, np.float32); d.corner_normals.foreach_get("vector", n); n = n.reshape(-1, 3); cor = []
+            for p in d.polygons if pick is None else [d.polygons[int(i)] for i in pick[k]]: F.append([v + off for v in p.vertices]); mi.append(k); cor.extend(p.loop_indices)
+            off += nv; cor = np.array(cor, np.int64); COR.append(cor); N.append(n[cor])
         me.from_pydata(np.concatenate(V).tolist(), [], F); me.polygons.foreach_set("material_index", mi); me.shade_smooth(); me.normals_split_custom_set(np.concatenate(N).tolist())
-        me.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color_index = 0; j = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(j); return j
+        me.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); me.color_attributes.active_color_index = 0; j = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(j); return j, COR
     dyn = [o for n, o in obs.items() if n.startswith("dyn")]; stat = [o for n, o in obs.items() if not n.startswith("dyn") and not n.startswith("glass") and not n.endswith("__case_glass")]
     res = {o: np.zeros((len(o.data.loops), 4), np.float32) for o in stat + dyn}
     for o in obs.values():
         o.hide_render = True; o.data.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); o.data.color_attributes.active_color_index = 0; o.data.color_attributes.render_color_index = 0
     bk = s.render.bake; bk.target = "VERTEX_COLORS"; bk.use_pass_direct = True; bk.use_pass_indirect = True; bk.use_pass_color = False; bk.margin = 0
-    def run(j, objs, chans):
+    def run(j, objs, chans, cor):
         for x in bpy.context.selected_objects: x.select_set(False)
         j.select_set(True); bpy.context.view_layer.objects.active = j; bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, target="VERTEX_COLORS")
         a = np.empty(len(j.data.loops) * 4, np.float32); j.data.color_attributes[0].data.foreach_get("color", a); a = a.reshape(-1, 4)[:, 0]; i = 0
-        for o in objs:
-            n = len(o.data.loops)
-            for c in chans: res[o][:, c] = a[i:i + n]
-            i += n
+        for o, q in zip(objs, cor):
+            for c in chans: res[o][q, c] = a[i:i + len(q)]
+            i += len(q)
     def show(k):
         bg.inputs[1].default_value = 1.0 if k == "r" else 0.0
         for c in "rgb":
             for l in lamps[c]: l.hide_render = c != k
-    J = joined("static", stat)
+    # nearly all of what one sees are a sixth of the faces, the large ones: they get many samples, screws and leaves few
+    BIG = .0016; SAMPLES = {"r": (samples, max(8, samples // 4)), "g": (samples * 3, max(8, samples // 3)), "b": (samples * 3, max(8, samples // 3))}; pick = [[], []]
+    for o in stat: ar = np.empty(len(o.data.polygons), np.float32); o.data.polygons.foreach_get("area", ar); pick[0].append(np.nonzero(ar > BIG)[0]); pick[1].append(np.nonzero(ar <= BIG)[0])
+    J = [joined("static%d" % i, stat, pick[i]) for i in range(2)]; print("corners to bake", [sum(len(q) for q in c) for _, c in J], "samples", SAMPLES, flush=True)
     keep = os.environ.get("BAKE_KEEP", ""); mark = sum(len(o.data.loops) * (i % 97 + 1) for i, o in enumerate(stat))      # BAKE_KEEP=/some/file: every finished light is kept there, a bake that was stopped goes on where it was
     for ch, k in enumerate("rgb"):
-        t = time.time(); f = "%s_%s_%d_%d.npy" % (keep, k, samples, mark)
-        if keep and os.path.exists(f):
-            a, i = np.load(f), 0
-            for o in stat: n = len(o.data.loops); res[o][:, ch] = a[i:i + n]; i += n
-            print("bake", k, "kept", flush=True); continue
-        show(k); run(J, stat, [ch]); print("bake", k, round(time.time() - t), "s", flush=True)
-        if keep: np.save(f, np.concatenate([res[o][:, ch] for o in stat]))
-    # movable things only get their own ambient occlusion
+        for i, (j, cor) in enumerate(J):
+            t = time.time(); n_ = SAMPLES[k][i]; f = "%s_%s%d_%d_%d.npy" % (keep, k, i, n_, mark)
+            if keep and os.path.exists(f):
+                a, x = np.load(f), 0
+                for o, q in zip(stat, cor): res[o][q, ch] = a[x:x + len(q)]; x += len(q)
+                print("bake", k, i, "kept", flush=True); continue
+            show(k); s.cycles.samples = n_; run(j, stat, [ch], cor); print("bake", k, i, round(time.time() - t), "s", flush=True)
+            if keep: np.save(f, np.concatenate([res[o][q, ch] for o, q in zip(stat, cor)]))
     for o in away: bpy.data.objects.remove(o)
-    show("r"); ramp.inputs["To Min"].default_value = .75; J.hide_render = True; s.cycles.samples = min(samples, 128)
-    for pre in sorted({d.name.split("__")[0] for d in dyn}): m = [d for d in dyn if d.name.startswith(pre + "__")]; j = joined(pre, m); run(j, m, [0, 1, 2]); j.hide_render = True; bpy.data.objects.remove(j)
-    bpy.data.objects.remove(J)
+    show("r"); ramp.inputs["To Min"].default_value = .75; [setattr(j, "hide_render", True) for j, _ in J]; s.cycles.samples = 64
+    for pre in sorted({d.name.split("__")[0] for d in dyn}): m = [d for d in dyn if d.name.startswith(pre + "__")]; j, c = joined(pre, m); run(j, m, [0, 1, 2], c); j.hide_render = True; bpy.data.objects.remove(j)
+    for j, _ in J: bpy.data.objects.remove(j)
     # smooth out noise: average corners that share a vertex and point the same way, store square roots
     for o, a in res.items():
         me = o.data; nl = len(me.loops); vi = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", vi); nn = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
@@ -534,7 +538,7 @@ def bake(obs, samples):
 
 def paths(o):
     """The alpha of the vertex colour is free: on the carpets of the cab it says how worn the pile is (1 = new)."""
-    if o.name not in ("cab__carpet", "cab__carpet_walk"): return 1.0
+    if o.name not in ("cab__carpet", "cab__carpet_walk", "cab__carpet_blue"): return 1.0
     me = o.data; vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", vi); return np.array([1.0 - .85 * cabin.worn(v.co.x, -v.co.y) for v in me.vertices], np.float32)[vi]
 
 def denoise(obs):
@@ -543,7 +547,7 @@ def denoise(obs):
     for name, o in obs.items():
         if name.startswith(("glass", "ext")): continue
         me = o.data; nl = len(me.loops); vi = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)[vi]; nn = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
-        a = np.empty(nl * 4, np.float32); me.color_attributes[0].data.foreach_get("color", a); a = a.reshape(-1, 4); big = name.split("__")[1] in ("carpet", "ceiling", "ceiling_dark", "plaster", "plaster_dark", "wall_blue"); sig = .20 if big else (.10 if name.split("__")[1] in ("cabinet_green", "oak_mid", "soffit", "cabinet") else .05)
+        a = np.empty(nl * 4, np.float32); me.color_attributes[0].data.foreach_get("color", a); a = a.reshape(-1, 4); big = name.split("__")[1] in ("carpet", "ceiling", "ceiling_dark", "plaster", "plaster_dark", "wall_blue"); sig = .20 if big else (.10 if name.split("__")[1] in ("cabinet_green", "oak_mid", "soffit", "cabinet", "carpet_walk", "carpet_blue", "felt_band", "walnut") else .05)
         key = np.round(np.hstack([co * 500, nn * 4])).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); P = np.hstack([co[first], nn[first] * sig * 4]); lit = a[:, :3] ** 2; cnt = np.bincount(inv); V = np.stack([np.bincount(inv, lit[:, c]) / cnt for c in range(3)], 1); k = min(24, len(P))
         if k < 3: continue
         d, j = cKDTree(P).query(P, k=k, workers=2); w = np.exp(-(d / sig) ** 2); a[:, :3] = np.sqrt((V[j] * w[..., None]).sum(1) / w.sum(1)[:, None])[inv]; me.color_attributes[0].data.foreach_set("color", a.ravel())

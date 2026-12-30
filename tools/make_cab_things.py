@@ -68,6 +68,8 @@ def things(sc, ns, cab):
     q = face(202.5) @ Vector((0, 0, -6.98)); put(sc, "pachira", T(q.x, .31, q.z) @ RY(40), .98); pot(sc, T(*q), .235, .372, "terracotta"); collide((q.x - .22, 0, q.z - .22), (q.x + .22, 1.0, q.z + .22))
     q = face(112.5) @ Vector((0, 0, -7.03)); put(sc, "calathea", T(q.x, .31, q.z) @ RY(-40), 1.35); pot(sc, T(*q), .215, .362, "plastic_white"); collide((q.x - .2, 0, q.z - .2), (q.x + .2, 1.0, q.z + .2))
     with sc.at(face(225)): put(sc, "pachira2", T(2.05, .30, -6.52) @ RY(160), 1.05); pot(sc, T(2.05, 0, -6.52), .215, .36, "enamel_green"); collide((1.85, -.2, -6.72), (2.25, 1.0, -6.32))
+    for h in (67.5, 292.5):      # a plant in a tall pot where two desks meet, low enough to look over
+        q = face(h) @ Vector((0, 0, -6.81)); pot(sc, T(*q), .185, .50, "plastic_black" if h > 90 else "terracotta"); put(sc, "calathea" if h < 90 else "fern", T(q.x, .44, q.z) @ RY(h * 3), .88 if h < 90 else .58); collide((q.x - .18, 0, q.z - .18), (q.x + .18, .8, q.z + .18))
     # ---- shelves in the wall towards the stair (their front looks north)
     f = ns["SZ0"] - .12; Z = f - .125; s1, s2, s3, s4 = (v + .013 for v in cab.SHELVES[1:5]); sh = lambda key, x, y, a=0, s=1.0, dz=0: put(sc, key, T(x, y, Z + dz) @ RY(180 + a), s)
     sh("suitcase2", 1.24, s1, 0, .92); sh("basket", 1.69, s1, 0, .72); sh("cassette", 1.60, s1 + .087, 10, .8) if False else None

@@ -327,8 +327,8 @@ def dynamics(sc):
         def f(u, v):
             t = 2 * math.pi * u; q = 2 * v - 1; e = (1 - abs(q) ** 4.5) ** (1 / 4.5) if abs(q) < 1 else 0; x = a * e * sg(math.cos(t), .5); return (x, b * q, c * (e ** .55) * sg(math.sin(t), .8) + bow * (x / a) ** 2 + .0 * v0)
         sc.surf(f, 32, 22, mat, m, closed_u=True, smooth=80)
-    slab(.245, .245, .042, -.012, "fabric_blue", T(0, .475, -.01) @ RX(90) @ S(1, 1, -1) @ S(1, 1, -1))
-    slab(.225, .30, .026, -.045, "fabric_blue", T(0, .87, .235) @ RX(9)); slab(.17, .09, .034, -.02, "fabric_blue", T(0, .66, .205) @ RX(4)); slab(.14, .075, .026, -.03, "fabric_blue", T(0, 1.235, .285) @ RX(4))
+    slab(.245, .245, .042, -.012, "fabric_petrol", T(0, .475, -.01) @ RX(90) @ S(1, 1, -1) @ S(1, 1, -1))
+    slab(.225, .30, .026, -.045, "fabric_petrol", T(0, .87, .235) @ RX(9)); slab(.17, .09, .034, -.02, "fabric_petrol", T(0, .66, .205) @ RX(4)); slab(.14, .075, .026, -.03, "fabric_petrol", T(0, 1.235, .285) @ RX(4))
     sc.tube(smooth([(0, .39, .12), (0, .40, .24), (0, .50, .285), (0, .75, .285), (0, .98, .295), (0, 1.22, .325)], 5), .020, "plastic_black", seg=12); sc.rbox((.30, .05, .02), .02, "plastic_black", T(0, .92, .29) @ RX(9), .006)
     for s_ in (-1, 1): sc.tube(smooth([(s_ * .10, .40, .04), (s_ * .24, .41, .05), (s_ * .285, .47, .05), (s_ * .29, .64, .04)], 6), .015, "plastic_black", seg=10); sc.rbox((.085, .25, .028), .035, "leather", T(s_ * .285, .665, -.01) @ RX(-90), .010, 3)
     # door leaf: hinge at the origin, leaf towards -x, outside is -z

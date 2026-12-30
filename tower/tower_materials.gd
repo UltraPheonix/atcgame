@@ -37,7 +37,7 @@ const T := {
 	"wall_blue": ["render", Color(0.455, 0.545, 0.56), 1.0, 0.95, 0.0, 1.0],
 	"soffit": ["render", Color(0.76, 0.73, 0.675), 1.0, 1.05, 0.0, 0.8],
 	"ceiling": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0], "ceiling_dark": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0],
-	"felt_night": ["felt", Color(0.235, 0.255, 0.30), 1.0, 1.0, 0.0, 1.0], "felt_band": ["felt", Color(0.545, 0.52, 0.485), 1.0, 1.0, 0.0, 1.0], "felt_petrol": ["felt", Color(0.165, 0.305, 0.34), 1.0, 1.0, 0.0, 1.0],
+	"felt_night": ["felt", Color(0.235, 0.255, 0.30), 1.0, 1.0, 0.0, 1.0], "felt_band": ["felt", Color(0.375, 0.36, 0.34), 1.0, 1.0, 0.0, 1.0], "felt_petrol": ["felt", Color(0.165, 0.305, 0.34), 1.0, 1.0, 0.0, 1.0],
 	"carpet_walk": ["loop", Color(0.575, 0.53, 0.47), 1.0, 1.0, 0.0, 1.0], "carpet_lid": ["loop", Color(0.50, 0.47, 0.43), 1.0, 1.0, 0.0, 1.0],
 	"engraved": ["atlas_cab", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.25, 0.0, {"gloss": 0.42}], "engraved_floor": ["atlas_cab", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.6, 0.0, {"gloss": 0.40}], "print_cab": ["atlas_cab", Color(0.94, 0.94, 0.93), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.7}],
 	"locker_blue": ["powder", Color(0.30, 0.42, 0.455), 1.0, 0.95, 0.0, 0.8], "fabric_petrol": ["tweed", Color(0.17, 0.335, 0.375), 1.0, 1.0, 0.0, 1.0],

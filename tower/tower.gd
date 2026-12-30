@@ -267,7 +267,7 @@ func _make_things() -> void:
 ## The owner's chair is tan leather.
 func _reupholster(ch: Node3D) -> void:
 	for mi in ch.find_children("*", "MeshInstance3D", true, false):
-		if mi.material_override in [mats.inner.get("leather"), mats.inner.get("fabric_blue"), mats.inner.get("fabric_dark")]: mi.material_override = mats.get_mat("leather_tan", false)
+		if mi.material_override in [mats.inner.get("leather"), mats.inner.get("fabric_blue"), mats.inner.get("fabric_petrol"), mats.inner.get("fabric_dark")]: mi.material_override = mats.get_mat("leather_tan", false)
 
 func _next_room(room: String) -> void:
 	var o := [-1.0, 0.0, 0.25, 1.0]; var v: float = o[(o.find(room_level[room]) + 1) % 4]; set_room_light(v, room); sound("switch", to_global(_spot("dimmer" if room == "cab" else "dimmer_radar").origin)); Bus.toast.emit("Room lights: " + ROOM_NAMES[v], "info")
