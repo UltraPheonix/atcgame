@@ -28,6 +28,7 @@ func _ready() -> void:
 	buildings = AfBuildings.new(signs, lights); add_child(buildings.root)
 	ramp = AfRamp.new(signs, lights); add_child(ramp)
 	landside = AfLandside.new(lights); add_child(landside.root)
+	add_child(AfNorth.new(signs, lights).root)
 	add_child(AfWind.new(layout, lights).root)
 	lights.build(); add_child(lights)
 	signs.build(self)
