@@ -9,7 +9,7 @@ const S := 31                            ## what has to be read from the chair
 const M := 28
 const C := 24                            ## captions, facts one leans in for
 const PAD := 18.0
-const LOOSE := ["the", "a", "an", "and", "or", "with", "of", "to", "in", "at", "on", "by", "for", "from", "is", "are", "have", "has", "that", "who", "both", "its", "their", "your", "until", "about", "into", "over", "no", "not", "than", "as", "it", "they", "will", "can", "be"]
+const LOOSE := ["the", "a", "an", "and", "or", "with", "of", "to", "in", "at", "on", "by", "for", "from", "is", "are", "have", "has", "that", "who", "both", "its", "their", "your", "until", "about", "into", "over", "no", "not", "than", "as", "it", "they", "will", "can", "be", "when", "while", "if", "somebody", "one", "where", "after", "before"]
 
 static var _spare: BossHand
 var b: BossBrain:

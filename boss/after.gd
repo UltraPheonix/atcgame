@@ -41,16 +41,19 @@ func _bad(i: Dictionary, crew: Array, far: Dictionary) -> void:
 	for k: String in ["center", "airlines", "press", "town"]: far[k] = maxf(0.0, far[k] - (5.0 if i.large else 3.0))
 	b.day.spend(9.0 if i.large else 5.0, "Damage: %s" % i.title); var m := b.rng.randf_range(HOLD_MIN.bad[0], HOLD_MIN.bad[1]) * (1.3 if i.large else 1.0)
 	if i.ref.pair != "" and i._k.team in ["airfield", "fire", "snow"] or i._k.src == "plane" and i.ref.pair != "":
-		var other: Array = Airport.PAIRS.keys().filter(func(p: String) -> bool: return p != i.ref.pair and Sim.closed_runways.has(p)); var name_: String = str(i.ref.pair)
-		if other.is_empty() and not Sim.closed_runways.has(i.ref.pair): b.runways.close(i.ref.pair, int(m), "checked after: %s" % b.low(i.title), true); add(i, "Runway %s is closed" % name_, "It has to be checked on foot after what happened there.", m, [], {"pair": i.ref.pair}); return
+		var other: Array = Airport.PAIRS.keys().filter(func(p: String) -> bool: return p != i.ref.pair and Sim.closed_runways.has(p)); var name_: String = BossWorld.rw(i.ref.pair)
+		if other.is_empty() and not Sim.closed_runways.has(i.ref.pair): b.runways.close(i.ref.pair, int(m), "a check after %s" % _what(i), true); add(i, "Runway %s is closed" % name_, "It has to be checked on foot after what happened there.", m, [], {"pair": i.ref.pair}); return
 		add(i, "One runway carries everything", "Center sends us fewer planes.", m, ["rate:22"], {"pair": i.ref.pair}); return
 	if i.ref.stand != "" and Airport.stands.has(i.ref.stand): b.gates.close(i.ref.stand, int(m), i.title); add(i, "Stand %s is out of use" % i.ref.stand, "It has to be cleaned and repaired first.", m, ["late:4"], {"stand": i.ref.stand}); return
 	if i.ref.desk != "":
 		var w: String = b.staff.seat.get(i.ref.desk, ""); if b.staff.p.has(w): b.staff.p[w].tired = minf(100.0, b.staff.p[w].tired + 14.0)
 		add(i, "Center sends fewer planes", "They have heard how full our desks are.", m, ["rate:24"]); return
 	if i.system != "" and b.upkeep.cond.has(i.system): b.upkeep.cond[i.system] = minf(b.upkeep.cond[i.system], 14.0)
-	if i.team == "technicians": add(i, "%s runs without a spare" % BossSystems.S[i.system][0] if BossSystems.S.has(i.system) else "No spare left", "Until it has cooled down and is checked, Center sends us fewer planes.", m, ["rate:25"]); return
+	if i.team == "technicians": add(i, "No spare: %s" % b.low(BossSystems.S[i.system][0]) if BossSystems.S.has(i.system) else "No spare left", "Until it has cooled down and is checked, Center sends us fewer planes.", m, ["rate:25"]); return
 	add(i, "Late planes", "The delay of it runs through the whole evening: %s." % b.low(i.title), m, ["late:7"])
+
+## What it was, short enough for a line on the glass
+func _what(i: Dictionary) -> String: return {"fire": "the fire engines", "snow": "ice", "airfield": "the damage"}.get(i._k.team, "the landing") if i._k.src != "plane" else "the landing"
 
 func tick(_dt: float) -> void:
 	for a: Dictionary in list.duplicate(): if b.time >= a.until: list.erase(a); b.happened("after", "%s: that is over" % a.title, a.place, "good", a.incident); b.touch("incidents")

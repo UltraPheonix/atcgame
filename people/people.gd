@@ -533,6 +533,7 @@ func _body(p: Coworker, on: bool) -> void:
 func _watch_desks(d: float) -> void:
 	var pl: Node3D = Game.player; if pl == null: return
 	for k: StringName in borrowed.keys():
+		if not tower.chairs.has(k): borrowed.erase(k); continue               # his desk was already taken over from the desk of the boss
 		var c: TowerChair = tower.chairs[k]; var off: bool = pl.seated != c and Vector2(_cam.x - _desk_at(k).origin.x, _cam.z - _desk_at(k).origin.z).length() > 2.3 or level_of(_cam) != level_of(_desk_at(k).origin); _away_t[k] = _away_t.get(k, 0.0) + d if off else 0.0
 		if _away_t[k] > 2.5:
 			if Game.is_player(k): _give_back(k)

@@ -99,7 +99,7 @@ func begin(i: Dictionary) -> bool:
 		"field": _field_begin(i, n)
 		"plane":
 			var a := _plane(k) if r.ac_id == 0 else Sim.by_id(r.ac_id); if a == null: return false
-			r.callsign = a.callsign; r.ac_id = a.id; _plane_begin(k, a)
+			r.callsign = a.callsign; r.ac_id = a.id; _plane_begin(k, a); if r.pair == "": r.pair = b.w.pair_of(a.runway if "runway" in a and str(a.runway) != "" else b.w.landing())
 		_:
 			match k:
 				"flat_tyre": var a: Aircraft = _pick(Sim.aircraft.filter(func(o): return o.phase in [P.TAXI_IN, P.TAXI_OUT])); if a == null: return false; r.callsign = a.callsign; r.ac_id = a.id; r.stand = a.stand; n.taxi = Airport.nearest_node(a.pos, ["taxi"]); i.place = "taxi:" + n.taxi; i.where = "Taxiway " + n.taxi.left(1)

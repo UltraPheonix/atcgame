@@ -49,7 +49,7 @@ func _frame(r: Rect2, on: bool, hot: bool) -> void:
 	if on: draw_rect(r.grow(-1.5), UiKit.ON, false, 3.0)
 func _line(i: Dictionary, r: Rect2, sz: int, on: bool) -> void:
 	_frame(r, on, touch(r, func() -> void: hand.take("incident", i.id))); square(Vector2(34, r.get_center().y), i, r.size.y - (12.0 if r.size.y > 38.0 else 7.0))
-	var a := 1.0 if i.level != "after" else 0.55; var known: String = str(i.known[0]) if not i.known.is_empty() else str(i.stage_word).capitalize()
+	var a := 1.0 if i.level != "after" else 0.55; var known: String = str(i.known[0]) if not i.known.is_empty() else BossBrain.up(str(i.stage_word))
 	fit(X[0], r.position.y, X[1] - X[0] - 16, r.size.y, i.title, sz, UiKit.fade(UiKit.ON, a), true); fit(X[1], r.position.y, X[2] - X[1] - 16, r.size.y, i.where, sz - 3, UiKit.fade(UiKit.DIM, a))
 	fit(X[2], r.position.y, X[3] - X[2] - 16, r.size.y, known.trim_suffix("."), sz - 2, UiKit.fade(UiKit.TEXT, a)); fit(X[3], r.position.y, size.x - X[3] - 14, r.size.y, i.status, sz - 2, UiKit.fade({"danger": UiKit.BAD, "worse": UiKit.WAIT}.get(i.level, UiKit.DIM) if i.waits in ["you", "person"] or i.owner == "" else UiKit.TEXT, a))
 func _ask_line(d: Dictionary, r: Rect2, sz: int, on: bool) -> void:
@@ -64,7 +64,7 @@ func _done_line(i: Dictionary, y: float) -> void:
 func _head(n: String, title: String, side: String, col := UiKit.DIM) -> float:
 	var sw := UiKit.width(side, C); fit(PAD, SPLIT + 6, MID - sw - 50, 40, (n + "  " if n != "" else "") + title, 29, UiKit.ON, true); put(MID - sw - 16, SPLIT + 6, sw + 2, 40, side, C, col); return SPLIT + 48.0
 func _story(i: Dictionary) -> void:
-	var y := _head(str(i.n), i.title, str(i.stage_word).capitalize() + {"worse": ", gets worse", "better": ", gets better"}.get(i.trend, ""), inc_col(i) if i.level != "held" else UiKit.DIM); var h := 33.0; var bottom := size.y - 40.0; var w := MID - PAD * 2.0
+	var y := _head(str(i.n), i.title, BossBrain.up(str(i.stage_word)) + {"worse": ", gets worse", "better": ", gets better"}.get(i.trend, ""), inc_col(i) if i.level != "held" else UiKit.DIM); var h := 33.0; var bottom := size.y - 40.0; var w := MID - PAD * 2.0
 	put(PAD, y - 4, w, 32, "%s%s" % [i.where, ", since %s" % b.clock(i.t0)], 25, UiKit.DIM); y += 30.0
 	for t: Dictionary in i.tasks:
 		if t.state == "stopped" or t.state == "done" or y > bottom - h * 2.0: continue

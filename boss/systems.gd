@@ -70,8 +70,8 @@ func _state(id: String) -> Array:
 				if works != null: for q in ["radar_drive", "radar_tx"]: var l: Dictionary = works.find(q); if not l.is_empty() and l.state != "ok": return ["bad" if l.state == "fault" else "watch", l.text, 0.4]
 				return ["good", "Turns", 1.0]
 			"surface_radar": return ["good", "Works", 1.0] if not a.faults.has("smr") and (d == null or d.running("surface")) else ["bad", "Dark", 0.0]
-			"wind": var n := a.faults.keys().filter(func(q): return q.begins_with("wind_")).size(); return ["good", "%d degrees, %d knots" % [int(a.wind_dir), int(a.wind_kt)], 1.0] if n == 0 else ["watch", "One mast is stuck", 0.7]
-			"visibility": return ["good", "Clear windows", 1.0] if not a.faults.keys().any(func(q): return q.begins_with("rvr_")) else ["watch", "One sensor is dirty", 0.6]
+			"wind": var n := a.faults.keys().filter(func(q): return q.begins_with("wind_")).size(); return ["good", "%d degrees, %d knots" % [int(a.wind_dir), int(a.wind_kt)], 1.0] if n == 0 else ["watch", "One is stuck", 0.7]
+			"visibility": return ["good", "Clear windows", 1.0] if not a.faults.keys().any(func(q): return q.begins_with("rvr_")) else ["watch", "One is dirty", 0.6]
 			"runway_n", "runway_s": return _runway(AirportField.PAIRS[0] if id == "runway_n" else AirportField.PAIRS[1])
 			"drains": return ["good", "Free", 1.0] if not a.faults.keys().any(func(q): return q.begins_with("drain_")) else ["bad", "One is blocked", 0.4]
 			"birds": var r := maxf(a.strike_risk(AirportField.PAIRS[0]), a.strike_risk(AirportField.PAIRS[1])); return ["good" if r < 0.05 else ("watch" if r < 0.2 else "bad"), "Quiet" if r < 0.05 else "%d flocks near the runways" % a.flocks.filter(func(o): return not o.away).size(), 1.0 - minf(1.0, r * 3.0)]
@@ -107,7 +107,7 @@ func _make(id: String) -> Dictionary:
 	var s: Array = S[id]; var v := _state(id); var inc := 0; var who := ""
 	for i in b.incidents.list: if i.system == id: inc = i.id; who = i.owner; if i.stage >= 2 and v[0] == "good": v[0] = "watch"
 	var h: Array = _hist[id]; var was: float = h[-4] if h.size() >= 4 else v[2]; var why := remote_block(id)
-	return {"id": id, "name": s[0], "side": s[1], "group": s[2], "state": v[0], "text": v[1], "trend": "worse" if v[2] < was - 0.03 else ("better" if v[2] > was + 0.03 else "steady"), "level": v[2], "history": h, "feeds": s[4], "fed_by": fed_by[id], "feeds_text": ", ".join(PackedStringArray(s[4].map(func(q): return String(S[q][0]).to_lower()))), "incident": inc, "who": who, "place": s[3], "remote": why == "", "remote_why": why, "worn": 100.0 - b.upkeep.condition(id)}
+	return {"id": id, "name": s[0] if not id in ["runway_n", "runway_s"] else b.w.place_name(s[3]), "side": s[1], "group": s[2], "state": v[0], "text": v[1], "trend": "worse" if v[2] < was - 0.03 else ("better" if v[2] > was + 0.03 else "steady"), "level": v[2], "history": h, "feeds": s[4], "fed_by": fed_by[id], "feeds_text": ", ".join(PackedStringArray(s[4].map(func(q): return String(S[q][0]).to_lower()))), "incident": inc, "who": who, "place": s[3], "remote": why == "", "remote_why": why, "worn": 100.0 - b.upkeep.condition(id)}
 func list(side := "", only_bad := false) -> Array: _fresh(); return _rows.values().filter(func(r): return (side == "" or r.side == side) and (not only_bad or r.state in ["watch", "bad"]))
 func worst(n := 5) -> Array:
 	var l := list("", true); l.sort_custom(func(x, y): return (x.state == "bad" and y.state != "bad") or (x.state == y.state and x.feeds.size() > y.feeds.size())); return l.slice(0, n)
@@ -236,6 +236,7 @@ func control(id: String, c: String, v: Variant = null, sure := false) -> Diction
 		"fire_station.alarm": return b.desk.alarm(int(v))
 		"visibility.lowvis": return b.runways.low_vis(bool(v))
 		"deice_store.order": b.day.spend(3.0, "De-icing fluid"); b.later_do(b.rng.randf_range(420.0, 600.0), func(): if b.w.f != null: b.w.f.deicing.fluid_l = 18000.0; b.happened("part", "The tanker with de-icing fluid is here", "station", "good")); t = "A tanker is on its way. Eight minutes or so."
+		"fence.camera": if is_instance_valid(BossDeskTop.it) and BossDeskTop.it.hand != null: BossDeskTop.it.hand.camera.follow = false; BossDeskTop.it.hand.take("camera", 5); t = "The west end is on your camera now. %s." % b.plants.state("fence")[1]
 		"fence.guard": return send(id, "guard")
 	if id.begins_with("ils_"):
 		var e := id.trim_prefix("ils_"); if c == "tx" and a.ils[e].tx != int(v): a.swap_transmitter(e)

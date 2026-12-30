@@ -119,7 +119,8 @@ func start(kind: String, ref := {}, from := [], seen := "") -> Dictionary:
 	var who := teller(i); i.told = {"who": who, "how": "walk" if i.place.begins_with("desk") else ("desk" if k.team == "controllers" else ("radio" if k.team in ["airfield", "fire", "snow"] else "phone")), "text": k.say[0]}; i.ref.person = who if i.ref.person == "" else i.ref.person
 	_tell(i, who, k.say[0]); _refresh(i); b.opened.emit(i); b.happened("incident", i.title, i.place, "bad" if i.large else "warn", i.id); b.say(who, k.say[0], i.told.how); b.touch("incidents"); b.trust.consider(i); sort(); return i
 func _words(i: Dictionary) -> void:
-	var r: Dictionary = i.ref; if i.place == "runway": i.place = "runway:" + r.pair; i.where = "Runway " + BossWorld.rw(r.pair)
+	var r: Dictionary = i.ref; if i._k.src == "plane" and r.pair != "": i.place = "runway:" + r.pair                   # the teams wait where it lands
+	if i.place == "runway": i.place = "runway:" + r.pair; i.where = "Runway " + BossWorld.rw(r.pair)
 	elif i.where == "Runway": i.where = "Runway " + (str(r.end) if r.end != "" else BossWorld.rw(r.pair)) if r.end != "" or r.pair != "" else "At the runways"
 	elif i.place == "stand": i.place = "stand:" + r.stand; i.where = "%s %s" % ["Gate" if Airport.stands.get(r.stand, {}).get("kind", "") == "gate" else "Stand", r.stand]
 	elif i.place == "desk": i.place = "desk:" + r.desk; i.where = "%s desk" % Airport.POSITION_NAMES[StringName(r.desk)]; var w: String = b.staff.seat.get(r.desk, ""); r.person = w if b.staff.p.has(w) else ""
@@ -386,7 +387,7 @@ func until_worse(i: Dictionary) -> float:
 	if i.stage >= 3: return 5.0 if i.waits == "you" else 400.0
 	return ((i.stage + 1) * 0.25 - i.heat) / maxf(0.00004, i.get("_rate", 0.001))
 func sort() -> void:
-	for i in list: i._sort = until_worse(i) * (0.35 if i.level == "danger" else 1.0) * (1.0 if i.waits == "you" else 2.5) + (600.0 if i.state == "after" else 0.0); i.pulse = false
+	for i in list: i._sort = until_worse(i) * (0.12 if i.level == "danger" else 1.0) * (1.0 if i.waits == "you" else 2.5) + (600.0 if i.state == "after" else 0.0); i.pulse = false
 	list.sort_custom(func(l, r): return l._sort < r._sort if absf(l._sort - r._sort) > 12.0 else l.id < r.id)
 	if not list.is_empty() and list[0].waits == "you" and list[0].level in ["danger", "worse"]: list[0].pulse = true
 

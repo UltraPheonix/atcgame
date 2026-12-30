@@ -34,6 +34,8 @@ func _bar(t0: float, t1: float, s: String, col: Color, o := {}) -> Rect2:
 	var w := UiKit.width(s, 22); var end: float = o.get("room", size.x - 8.0)
 	if r.size.x > w + 14.0: put(a + 8, _y, w + 2, LANE, s, 22, UiKit.TEXT)
 	elif end - e > w + 12.0: put(e + 6, _y, w + 2, LANE, s, 22, UiKit.TEXT)
+	elif o.get("short", "") != "" and r.size.x > UiKit.width(o.short, 22) + 10.0: put(a + 6, _y, r.size.x - 8, LANE, o.short, 22, UiKit.TEXT)
+	elif o.get("short", "") != "" and end - e > UiKit.width(o.short, 22) + 12.0: put(e + 6, _y, UiKit.width(o.short, 22) + 2, LANE, o.short, 22, UiKit.TEXT)
 	elif r.size.x > 60.0:
 		var c := cut(s, r.size.x - 12, 22); if UiKit.width(c, 22) <= r.size.x - 10.0: put(a + 8, _y, r.size.x - 8, LANE, c, 22, UiKit.TEXT)
 	return r
@@ -105,13 +107,13 @@ func _people() -> void:
 		var x: Dictionary = b.staff.p[id]
 		if x.state == "break" and x.break_s > 0.0: l.append([b.time - 60.0, b.time + x.break_s, "%s rests" % x.short, UiKit.DEP])
 		elif x.desk != "":
-			var to: float = b.time + maxf(0.0, 72.0 - x.tired) / maxf(0.1, 0.25 + 0.75 * b.staff.load_of(x.desk)) * 60.0; if to < _t0 + _span: l.append([to, to + 480.0, "%s needs a break" % x.short, UiKit.WAIT if to < b.time + 600.0 else UiKit.ARR])
+			var to: float = b.time + maxf(0.0, 72.0 - x.tired) / maxf(0.1, 0.25 + 0.75 * b.staff.load_of(x.desk)) * 60.0; if to < _t0 + _span: l.append([to, to + 480.0, "%s needs a break" % x.short, UiKit.WAIT if to < b.time + 600.0 else UiKit.ARR, x.short])
 	for hh: float in BossDay.HANDOVER:
-		var t: float = b.time + fposmod(hh - Sim.hour, 24.0) * 3600.0; if t < _t0 + _span: l.append([t, t + 600.0, "New shift", UiKit.DEP])
+		var t: float = b.time + fposmod(hh - Sim.hour, 24.0) * 3600.0; if t < _t0 + _span: l.append([t, t + 600.0, "New shift", UiKit.DEP, "Shift"])
 	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0]); var last := -INF
 	for k in l.size():
 		var q: Array = l[k]; if _x(q[0]) < last: continue
-		var r := _bar(q[0], q[1], q[2], q[3], {"room": _x(l[k + 1][0]) if k + 1 < l.size() else size.x - 8.0}); last = r.end.x + 2.0
+		var r := _bar(q[0], q[1], q[2], q[3], {"short": q[4] if q.size() > 4 else "", "room": _x(l[k + 1][0]) if k + 1 < l.size() else size.x - 8.0}); last = r.end.x + 2.0
 func _outside() -> void:
 	var l := []
 	for i: Dictionary in b.incidents.open(): for s: Dictionary in i.services: if s.state in ["called", "coming"]: l.append([b.time + s.left_s, BossBrain.up(str(s.name).trim_prefix("The "))])

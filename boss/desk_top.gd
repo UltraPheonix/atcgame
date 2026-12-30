@@ -194,7 +194,7 @@ static func nearest(pair: String) -> Dictionary:
 		var d := PanelCommon.final_nm(a); if d >= 0.0 and d < best.d: best = {"d": d, "ac": a}
 	return best
 
-func crash() -> bool: return b().desk.alarm_level > 0 if b() != null else (room() != null and room().state.get("crash", false))
+func crash() -> bool: return b().desk.alarm_level > 1 if b() != null else (room() != null and room().state.get("crash", false))
 func set_crash(v: bool) -> void:
 	if b() != null: _order("crash_alarm", 2 if v else 0)
 	if room() != null and room().state.get("crash", false) != v: room().set_crash(v)
