@@ -15,9 +15,11 @@ func wait_for(rv: RadioVoices, keys: Array, limit := 240.0) -> bool:
 		if keys.all(func(k): return not rv.clip(k).is_empty() or rv.has_failed(k)): return true
 	return false
 
+## MB the program has needed at most (Linux) or needs now (Mac). Files under /proc have no length, so Godot cannot read them by itself.
 func memory(pid: int) -> int:
-	for l in FileAccess.get_file_as_string("/proc/%d/status" % pid).split("\n"): if l.begins_with("VmHWM"): return int(l) / 1024
-	return 0
+	var out := []
+	if OS.get_name() == "Linux": OS.execute("grep", ["VmHWM", "/proc/%d/status" % pid], out); return int(str(out[0]).get_slice(":", 1)) / 1024 if not out.is_empty() else 0
+	OS.execute("ps", ["-o", "rss=", "-p", str(pid)], out); return int(str(out[0]).strip_edges()) / 1024 if not out.is_empty() else 0
 
 func run() -> Array:
 	tree = Engine.get_main_loop() as SceneTree; await tree.process_frame
@@ -52,7 +54,7 @@ func run() -> Array:
 	var ka := rv.prepare(atis, rv.resolve({"speaker": 3}), 5); while rv._sent.is_empty(): await tree.process_frame
 	var ku := rv.prepare("Going around, Meridian two one four.", who[1], 0); await wait_for(rv, [ku]); ok(rv.clip(ka).is_empty() or rv.clip(ku).is_empty() == false, "order"); var first := rv.clip(ka).is_empty()
 	await wait_for(rv, [ka]); ok(first, "an urgent line waits until the airport information is finished"); ok(rv.clip(ka).get("length", 0.0) > 25.0, "airport information of %.0f s" % rv.clip(ka).get("length", 0.0))
-	print("  memory of the helper %d MB" % memory(rv.host.pid)); ok(memory(rv.host.pid) < 700, "the helper takes %d MB" % memory(rv.host.pid))
+	var mb := memory(rv.host.pid); print("  memory of the helper %d MB" % mb); ok(mb > 100, "its memory could not be measured (%d MB)" % mb); ok(mb < 700, "the helper takes %d MB" % mb)
 	# --- odd input never stops it
 	var odd := [rv.prepare("\t\n", who[0]), rv.prepare("??? ...", who[0]), rv.prepare("Zxqv Østby \u202e\u0007 {=} {=ˈ} {x} 🙂 [[volm 0]]", who[0]), rv.prepare("ab ".repeat(900), who[0], 9)]
 	rv.host._io.store_buffer(PackedByteArray([0, 255, 254, 9, 9, 10])); rv.host._io.store_buffer("say\t../../evil\t1\t1\t1.0\tx\nsay\tk\t1\t99\t1.0\tx\nsay\tk\nnonsense\n".to_utf8_buffer())

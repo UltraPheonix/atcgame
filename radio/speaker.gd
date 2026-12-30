@@ -134,9 +134,14 @@ func _levels() -> void:
 	if _far > 0.6: fade -= 3.0 * (_far - 0.6) * (1.0 + sin(_phase * 41.0))
 	var shake: float = _scene.get("shake", 0.0)
 	if shake > 0.0: fade -= 3.5 * shake * (0.5 + 0.5 * sin(_phase * 71.0))
-	_voice.volume_db = level_db + _voice_db + fade
-	_behind.volume_db = level_db + float(_scene.get("behind_db", -16.0)) + fade; _alarm.volume_db = level_db - 15.0 + fade
-	_noise.volume_db = level_db + lerpf(-35.0, -19.0, _far) - fade * 0.6; _tear.volume_db = level_db + lerpf(-28.0, -15.0, _far)
+	_vol(_voice, level_db + _voice_db + fade)
+	_vol(_behind, level_db + float(_scene.get("behind_db", -16.0)) + fade); _vol(_alarm, level_db - 15.0 + fade)
+	_vol(_noise, level_db + lerpf(-35.0, -19.0, _far) - fade * 0.6); _vol(_tear, level_db + lerpf(-28.0, -15.0, _far))
+
+## Only what can be heard. Every change of a playing sound makes the engine replace a small object that its sound thread may just be reading; on a
+## computer that is far too busy that ended the game once in half an hour of dense traffic, so it is not done sixty times a second for nothing.
+static func _vol(p: AudioStreamPlayer, db: float) -> void:
+	if absf(p.volume_db - db) > 0.4: p.volume_db = db
 
 func _process(delta: float) -> void:
 	if _paused: return                   # the slot stands still with the game
