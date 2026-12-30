@@ -62,6 +62,8 @@ func _mesh(k: String, kind: int) -> MeshInstance3D:
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	var mat := ShaderMaterial.new(); mat.shader = _shader
 	mat.set_shader_parameter("kind", kind); mat.set_shader_parameter("noise", _noise)
+	Photo.lay(mat, {"ph": ["tar_dark", "tar", "apron", "tar_old", "tar", "apron"][kind], "mid_": "stain" if kind == 2 else "tar_air"})
+	if kind == 2: mat.set_shader_parameter("mid_s", 1.0 / 9.0)      # one slab shows nearly the whole stain photo, never the same piece twice
 	if k.begins_with("rwy"):
 		var d: Dictionary = Airport.PAIRS.values()[int(k[3])]
 		mat.set_shader_parameter("rwy", Vector4(d.x0, d.x1, d.z, 0))

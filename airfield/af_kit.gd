@@ -11,7 +11,7 @@ static var _mat: ShaderMaterial
 
 static func material() -> ShaderMaterial:
 	if _mat == null:
-		_mat = ShaderMaterial.new(); _mat.shader = load("res://airfield/structures.gdshader"); _mat.set_shader_parameter("noise", load("res://assets/airfield/noise.png"))
+		_mat = ShaderMaterial.new(); _mat.shader = load("res://airfield/structures.gdshader"); _mat.set_shader_parameter("noise", load("res://assets/airfield/noise.png")); Photo.lay(_mat, {"zinc_": "zinc", "cast": "cast", "felt_": "felt_roof"})
 	return _mat
 
 ## p0..p3 clockwise seen from the front. uv in metres: u along p0->p1, v along p0->p3.
