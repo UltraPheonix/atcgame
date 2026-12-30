@@ -1,11 +1,12 @@
 extends RefCounted
 ## All screens of a station with real traffic and nothing else of the game: quick to run. Finds words that overlap or are cut in several states.
 ##   --out=/dir (pictures)  --states=calm,rush,picked,emergency,storm,fault  --pos=twr  --only=asde_twr  --help_level=trainee|controller|expert  --mock (standing traffic, for a quick look)
-## storm = bad weather and the southern runway closed; fault = no electricity from outside and a broken main radio.
+## mixed = both runways for landing and takeoff; blind = no radar, no flight data and fog. storm = bad weather and the southern runway closed; fault = no electricity from outside and a broken main radio.
 const Audit := preload("res://tests/panels_audit_test.gd")
-const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0}      ## seconds into the shift; the last two are shifts of their own
+const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0, "mixed": 1700.0, "blind": 1500.0}      ## seconds into the shift; the last four are shifts of their own
 ## The bar in its three parts, the radio panel, and the four screens, as they stand on the desk from left to right.
 const IDS := {"twr": ["bar_twr_l", "bar_twr", "bar_twr_r", "voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr"], "gnd": ["bar_gnd_l", "bar_gnd", "bar_gnd_r", "voice_gnd", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"], "app": ["bar_app_l", "bar_app", "bar_app_r", "voice_app", "strips_app", "radar_app", "order_app", "command_app"], "del": ["bar_del_l", "bar_del", "bar_del_r", "voice_del", "strips_del", "delivery", "departures_del", "command_del"]}
+const WX := {"storm": "storm", "fault": "rain", "mixed": "fair", "blind": "fog"}
 const MOCK := "res://core/mock_traffic.gd"
 var tree: SceneTree; var _field: AirportSystems; var fails := []; var au := Audit.new()
 
@@ -30,7 +31,8 @@ func run() -> Array:
 	_begin("fair", 17.0)
 	if a.has("mock"): Sim.time = 900.0; load(MOCK).populate()
 	for st in a.get("states", ",".join(STATES.keys())).split(","):
-		if st in ["storm", "fault"]: _begin("storm" if st == "storm" else "rain", 16.0); t = 0.0
+		if st in WX: _begin(WX[st], 16.0); t = 0.0
+		if st == "mixed": Sim.set_runway_config({"flow": "WEST", "arr": ["27R", "27L"], "dep": ["27R", "27L"]})
 		var open := []; var until: float = STATES[st]; Game.staffing = {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}; Bus.staffing_changed.emit()
 		while t < until - 60.0 and not a.has("mock"): Sim.step(0.1); Radio._process(0.1); t += 0.1
 		Game.staffing = {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}; Bus.staffing_changed.emit(); Game.set_active_position(desk)
@@ -39,6 +41,9 @@ func run() -> Array:
 			for k in ["gear", "engine", "medical", "fuel"]: if Sim.events.trigger(k): print("emergency: ", k, " ", Sim.events.current.ac.callsign); break
 			load("res://tests/station_console_test.gd").trouble_called(Sim.events.current.ac, func(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)); t = Sim.time
 		if st == "storm": PanelCommon.set_closed("09R/27L", true, "lightning damage"); for i in 300: Sim.step(0.1); Radio._process(0.1); t += 0.1
+		if st == "blind":
+			for k in ["radar_a", "radar_b", "surface", "flight_a", "flight_b"]: Game.building.break_part(k)
+			for i in 900: Game.building.step(0.1); Sim.step(0.1); Radio._process(0.1); t += 0.1
 		if st == "fault":
 			Game.building.break_part("radio_main"); Game.building.fail_mains()
 			for i in 40: Game.building.step(0.1)

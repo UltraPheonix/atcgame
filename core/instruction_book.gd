@@ -470,12 +470,14 @@ class Words:
 	var c: Dictionary
 	var blanks: bool
 	var marks: bool                       ## wraps every value as A key B text C, for tokens()
+	var none := []                        ## keys that are not asked for now, so they leave no blank either
 	var out: PackedStringArray = []
 	func _init(cmd: Dictionary, b: bool, m := false) -> void: c = cmd; blanks = b; marks = m
 	func has(k: String) -> bool: return c.has(k) and c[k] != null and not (c[k] is Array and c[k].is_empty())
 	## The value put through f, or the blank, or "" when it was left out.
 	func v(k: String, f := Callable()) -> String:
 		if has(k): return mark(k, str(f.call(c[k])) if f.is_valid() else str(c[k]))
+		if k in none: return ""
 		return mark(k, "", true) if blanks and marks else ("[[%s]]" % k if blanks else "")
 	func mark(k: String, s: String, open := false) -> String:
 		return A + k + B + s + C if marks and (open or s != "") else s
@@ -500,7 +502,7 @@ static func _wind(w: Variant) -> String:
 	return "{hdg:%d} at {n:%d}" % [int(w.dir), int(w.kt)] + (" gusts {n:%d}" % int(w.gust) if int(w.gust) > 0 else "")
 
 static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := false, marks := false) -> String:
-	var w := Words.new(cmd, blanks, marks)
+	var w := Words.new(cmd, blanks, marks); if _where_it_holds(ac, str(cmd.get("runway", ""))).is_empty(): w.none = ["at"]
 	var via := Phraseology._via(cmd)
 	if via != "": via = w.mark("route", "{vias:%s}" % via)
 	match str(cmd.get("t", "")):

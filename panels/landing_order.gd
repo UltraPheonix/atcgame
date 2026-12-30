@@ -105,9 +105,16 @@ static func _mi(v: float) -> String: return "%d" % int(v) if absf(v - roundf(v))
 func _wind_cells() -> Array:
 	var e: String = StripLogic.active_end(show) if show != "all" else (str(Sim.rwy_config.arr[0]) if not Sim.rwy_config.arr.is_empty() else "27R"); var w := Sim.wx.components(Airport.RWY[e].hdg); var h := roundi(w.x); var c := roundi(absf(w.y))
 	var st := StripLogic.runway_state(Airport.RWY[e].pair); var b: Building = Game.building; var blind: bool = b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == "")
-	var who := str(st.text).trim_prefix("Occupied by ") if st.level == 2 else ""
-	return [{"w": 206, "head": true, "val": e, "cap": "Runway to land on"}, {"w": 216, "cap": "Wind from the front" if h >= 0 else "Wind from behind", "val": "No data" if blind else "%d knots" % absi(h), "wait": h < -8 or blind}, {"w": 150, "cap": "From the side", "val": "No data" if blind else ("none" if c == 0 else "%d %s" % [c, "right" if w.y > 0.0 else "left"]), "wait": c > 22 and not blind},
-		{"cap": "Runway now", "val": ["Free", "Free", who if who != "Vehicle on the runway" else "A car", "Closed"][int(st.level)], "bad": st.level == 3, "col": UiKit.ARR if st.level == 2 else UiKit.GO}]
+	var who := str(st.text).trim_prefix("Occupied by ") if st.level == 2 else ""; var both := {}
+	if show == "all" and Sim.rwy_config.arr.size() > 1: # two runways to land on: say of both whether they are free
+		var used := []; var shut := []
+		for q in Sim.rwy_config.arr:
+			var lv := int(StripLogic.runway_state(Airport.RWY[q].pair).level)
+			if lv == 3: shut.append(q)
+			elif lv == 2: used.append(q)
+		both = {"cap": "Runways now", "val": "%s closed" % shut[0] if not shut.is_empty() else ("Both taken" if used.size() > 1 else ("%s taken" % used[0] if used.size() == 1 else "Both free")), "bad": not shut.is_empty(), "col": UiKit.GO if used.is_empty() else UiKit.ARR}
+	return [{"w": 206, "head": true, "val": " ".join(Sim.rwy_config.arr) if not both.is_empty() else e, "cap": "Runways to land on" if not both.is_empty() else "Runway to land on"}, {"w": 216, "cap": "Wind from the front" if h >= 0 else "Wind from behind", "val": "No data" if blind else "%d knots" % absi(h), "wait": h < -8 or blind}, {"w": 150, "cap": "From the side", "val": "No data" if blind else ("none" if c == 0 else "%d %s" % [c, "right" if w.y > 0.0 else "left"]), "wait": c > 22 and not blind},
+		both if not both.is_empty() else {"cap": "Runway now", "val": ["Free", "Free", who if who != "Vehicle on the runway" else "A car", "Closed"][int(st.level)], "bad": st.level == 3, "col": UiKit.ARR if st.level == 2 else UiKit.GO}]
 
 # ------------------------------------------------------------------ the page
 func paint() -> void:
