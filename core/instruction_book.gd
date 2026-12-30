@@ -90,17 +90,17 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 			return [_s("to", "Give way to", "traffic", "window", _others(ac, func(o): return o.on_ground and not o.phase in [P.PARKED, P.ARRIVED])),
 				_s("side", "Coming from", "choice", "window", [_o("ahead", "Ahead"), _o("left", "Left"), _o("right", "Right")])]
 		"CROSS":
-			return [_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw)),
+			return [_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw) + [
 				_s("after", "Then", "choice", "you", [_o("", "Continue"), _o("short", "Hold short of the next runway"), _o("ground", "Contact Ground")])]
 		"LUAW":
-			return [_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw)),
+			return [_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw) + [
 				_s("final", "Traffic on final", "choice", "radar", _final_traffic())]
 		"TAKEOFF":
 			return [_s("wake", "Wake caution, behind", "traffic", "radar", [_o("", "None")] + _others(ac, func(o): return not o.is_arrival and not o.on_ground)),
 				_s("final", "Traffic on final", "choice", "radar", _final_traffic()),
 				_s("heading", "After takeoff", "heading", "strip", [_o(-1, "Fly the departure"), _o(-2, "Runway heading")]),
 				_s("wind", "Wind", "wind", "wind", [], true),
-				_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw))]
+				_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw)
 		"CONTINUE", "LAND":
 			var out := [_s("sequence", "Number", "choice", "radar", range(1, 6).map(func(n): return _o(n, str(n))))]
 			if int(cmd.get("sequence", 1)) > 1:
@@ -162,6 +162,9 @@ static func _sorted(a: Array) -> Array:
 static func _short_options() -> Array:
 	return Airport.RWY.keys().map(func(r): return _o(r, r))
 
+## The taxiway is only asked for while the plane stands at a line. One that is lined up already, or is still far away, has none to name.
+static func _where_it_holds(ac: Aircraft, rw: String) -> Array:
+	return [_s("at", "At taxiway", "choice", "surface", _hold_options(rw))] if ac.phase != P.LINED_UP and Phraseology.hold_point(ac) != "" else []
 static func _hold_options(rw: String) -> Array:
 	var pair: String = Airport.RWY[rw].pair if Airport.RWY.has(rw) else rw
 	var seen := {}
@@ -176,7 +179,7 @@ static func _hold_options(rw: String) -> Array:
 static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
 	var rw := str(cmd.get("runway", ""))
 	var home := (ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway) if ac.is_arrival else ac.assigned_runway
-	if home == "": home = str((Sim.rwy_config.arr if ac.is_arrival else Sim.rwy_config.dep)[0])
+	if home == "": home = Startup.landing() if ac.is_arrival else Startup.leaving()
 	match str(cmd.get("t", "")):
 		"CLEARANCE":
 			var plan: Dictionary = ac.tags.get("plan", {})
@@ -467,12 +470,14 @@ class Words:
 	var c: Dictionary
 	var blanks: bool
 	var marks: bool                       ## wraps every value as A key B text C, for tokens()
+	var none := []                        ## keys that are not asked for now, so they leave no blank either
 	var out: PackedStringArray = []
 	func _init(cmd: Dictionary, b: bool, m := false) -> void: c = cmd; blanks = b; marks = m
 	func has(k: String) -> bool: return c.has(k) and c[k] != null and not (c[k] is Array and c[k].is_empty())
 	## The value put through f, or the blank, or "" when it was left out.
 	func v(k: String, f := Callable()) -> String:
 		if has(k): return mark(k, str(f.call(c[k])) if f.is_valid() else str(c[k]))
+		if k in none: return ""
 		return mark(k, "", true) if blanks and marks else ("[[%s]]" % k if blanks else "")
 	func mark(k: String, s: String, open := false) -> String:
 		return A + k + B + s + C if marks and (open or s != "") else s
@@ -497,7 +502,7 @@ static func _wind(w: Variant) -> String:
 	return "{hdg:%d} at {n:%d}" % [int(w.dir), int(w.kt)] + (" gusts {n:%d}" % int(w.gust) if int(w.gust) > 0 else "")
 
 static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := false, marks := false) -> String:
-	var w := Words.new(cmd, blanks, marks)
+	var w := Words.new(cmd, blanks, marks); if _where_it_holds(ac, str(cmd.get("runway", ""))).is_empty(): w.none = ["at"]
 	var via := Phraseology._via(cmd)
 	if via != "": via = w.mark("route", "{vias:%s}" % via)
 	match str(cmd.get("t", "")):

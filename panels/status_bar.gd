@@ -73,8 +73,11 @@ static func warnings(pos := &"") -> Array:
 	for a in l:
 		var t := str(a.text); if seen.keys().any(func(c): return t.contains(c)) and not str(a.get("level", "")) == "alert": continue # already said, and shorter
 		out.append([t, rank.get(str(a.get("level", "")), 0) >= 2])
+	if l.is_empty() and pos != &"": # a red lamp in this bar never stands under "No warnings"
+		for h in health(pos): if h[1] == UiKit.BAD: out.append([DEAD.get(h[0], "%s does not work" % h[0]), false])
 	if Sim.wx.thunder: out.append(["Thunderstorm in the area", false])
 	return out
+const DEAD := {"Radar": "The radar is dead", "Ground radar": "The ground radar is dead", "Radio": "Your radio is dead", "Power": "No electricity", "Network": "The network is dead"}
 ## The one warning that matters: [text, urgent] or [].
 static func warning(pos := &"") -> Array: var l := warnings(pos); return l[0] if not l.is_empty() else []
 
@@ -88,7 +91,7 @@ func _top() -> float: return 70.0 - 46.0 * k
 func _lay(share: bool) -> void:
 	var sum := 0.0; for c in _row: sum += c[0]
 	var gap := 52.0
-	if share and not _row.is_empty(): k = clampf((size.x - 40.0 - _row.size() * 36.0) / sum, 1.0, 1.3); sum *= k; gap = clampf((size.x - 36.0 - sum) / _row.size(), 22.0, 150.0)
+	if share and not _row.is_empty(): k = clampf((size.x - 40.0 - _row.size() * 36.0) / sum, 1.0, 1.3); sum *= k; gap = clampf((size.x - 36.0 - sum) / _row.size(), 22.0, 300.0)
 	elif sum + gap * _row.size() > size.x - 800.0: gap = 34.0
 	for i in _row.size():
 		var c: Array = _row[i]; (c[1] as Callable).call(_x); _x += c[0] * k + gap
@@ -137,7 +140,7 @@ func _state() -> void:
 			else: UiKit.label(self, Rect2(x, 20, much, 44), "+ %d more" % (l.size() - n), int(UiKit.S_FACT * k), UiKit.DIM); break
 			n += 1
 	var lights := health(position_id); var hs := int(20 * k); var gap := 22.0
-	if part == "right" and not lights.is_empty(): var sum := 0.0; for h in lights: sum += UiKit.width(h[0], hs) + 24.0; gap = clampf((room - sum) / lights.size(), 14.0, 60.0)
+	if part == "right" and not lights.is_empty(): var sum := 0.0; for h in lights: sum += UiKit.width(h[0], hs) + 24.0; gap = clampf((room - sum) / lights.size(), 14.0, 120.0)
 	var hx := _x
 	for h in lights:
 		var hw := UiKit.width(h[0], hs) + 24.0

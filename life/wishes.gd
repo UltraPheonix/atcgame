@@ -85,7 +85,7 @@ func _still(o: Dictionary) -> bool:
 
 # ------------------------------------------------------------------ Approach
 func _visual(ac: Aircraft, _st) -> Dictionary:
-	if not ac.is_arrival or ac.phase != P.ARRIVAL or ac.approach_runway != "" or life.sim.wx.vis_sm < 6.0: return {}
+	if not ac.is_arrival or ac.phase != P.ARRIVAL or ac.approach_runway != "" or life.sim.wx.vis_sm < 6.0 or life.sim.rwy_config.arr.is_empty(): return {}
 	var rw: String = ac.assigned_runway if life.sim.rwy_config.arr.has(ac.assigned_runway) else str(life.sim.rwy_config.arr[0]); var d := Units.dist_nm(ac.pos, Airport.RWY[rw].thr)
 	if d > 17.0 or d < 6.0 or not life.sim.nav.approach_check(ac, rw, "VIS").ok: return {}
 	var near := "" ; for x in life.sim.separation.inbound(Airport.RWY[rw].pair, 12.0): near = "%s is on the final, %d miles out." % [x[1].callsign, roundi(x[0])]

@@ -134,12 +134,17 @@ func drop_job(id: int) -> void: if f != null and not f.job(id).is_empty(): f.rec
 func pair_of(rw: String) -> String: return AirportField.SIDE.get(rw, "09L/27R")
 func landing() -> String: return Sim.rwy_config.arr[0] if not Sim.rwy_config.arr.is_empty() else "27R"
 func departing() -> String: return Sim.rwy_config.dep[0] if not Sim.rwy_config.dep.is_empty() else "27L"
+var _shut := {}
 func close_runway(pair: String, key: String, why: String) -> void:
 	if air != null: air.close_runway(pair, key, why, true); air.avoid_runway(pair, key)
-	else: Sim.closed_runways[pair] = why; if Sim.ai != null: Sim.ai.closed[pair] = why
+	else:                                                                    # without the airport's systems (tests): the same rule, every reason for itself
+		if not _shut.has(pair): _shut[pair] = {}
+		_shut[pair][key] = why; Sim.closed_runways[pair] = why; if Sim.ai != null: Sim.ai.closed[pair] = why
 func open_runway(pair: String, key: String) -> void:
 	if air != null: air.open_runway(pair, key); air.free_runway(pair, key)
-	else: Sim.closed_runways.erase(pair); if Sim.ai != null: Sim.ai.closed.erase(pair)
+	else:
+		if _shut.has(pair): _shut[pair].erase(key); if not _shut[pair].is_empty(): Sim.closed_runways[pair] = _shut[pair].values()[-1]; return
+		Sim.closed_runways.erase(pair); if Sim.ai != null: Sim.ai.closed.erase(pair)
 func close_stand(id: String, why: String) -> void: if f != null: f.close_stand(id, why)
 func neighbours(id: String) -> Array:
 	if not Airport.stands.has(id): return []

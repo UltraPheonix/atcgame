@@ -80,7 +80,7 @@ static func date_of(n: int) -> Dictionary: return Almanac.date(n)
 
 # ================================================================== opening, continuing
 func open(s: Dictionary) -> void:
-	file = str(s.get("file", "")); setup = _sane_setup(s); hours.clear(); days.clear(); tally = CALM.duplicate(); totals = CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": setup.day}, true); incident = {}; news = []; today = {}
+	file = str(s.get("file", "")); setup = _sane_setup(s); hours.clear(); days.clear(); tally = CALM.duplicate(); totals = CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": setup.day}, true); incident = {}; news = []; today = {}; boss = {}
 	crew = Crew.new(); _mail = 0
 	_start({"day": setup.day, "hour": setup.hour}, {"cold_start": setup.cold_start, "weather": setup.weather, "flow": setup.flow})
 
@@ -121,7 +121,7 @@ func resume(from := "") -> String:
 	if not incident.is_empty() and incident.get("shut", false): reopen(s)
 	else:
 		_start({"day": clampi(int(Keep.fit(Almanac.FIRST_DAY, s.get("day"))), 3650, 60000), "hour": clampf(Keep.fit(8.0, s.get("hour")), 0.0, 23.99)}, _weather_of(s).merged({"cold_start": Keep.fit(false, s.get("cold"))}))
-		_machines(s); _mend_later(); if s.get("score") is Dictionary and Sim.scoring is ScoreKeeper: Sim.scoring.load(s.score)
+		_machines(s); BossMemory.after_machines(); _mend_later(); if s.get("score") is Dictionary and Sim.scoring is ScoreKeeper: Sim.scoring.load(s.score)
 		came = clampf(Keep.fit(came, s.get("came")), came - 240.0, came); totals.visits -= 1; _mark = _counters()
 	if r.text != "": Bus.toast.emit(r.text, "warn")
 	return ""
@@ -174,6 +174,7 @@ func _notification(what: int) -> void:
 func _machines(s: Dictionary) -> void:
 	var m: Dictionary = s.machines if s.get("machines") is Dictionary else {}; var sys := _systems()
 	var dark := Startup.it != null and Startup.it.quiet()                       # a tower that was never started is started from the beginning
+	if setup.boss != "" and not dark: BossMemory.before_machines(m)
 	if Game.building != null and m.get("building") is Dictionary and not dark: Game.building.load(m.building)
 	if not dark and sys != null and sys.works != null and m.get("works") is Dictionary: sys.works.load(m.works)
 	if Game.field != null and m.get("field") is Dictionary: Game.field.load(m.field)
@@ -419,7 +420,7 @@ func come_back(hour: float) -> void:
 func _leave(s: Dictionary, ahead: float, more := {}) -> void:
 	var from := abs_hour(int(s.day), float(s.hour)); var to := from + ahead; _take(s); if not boss.is_empty(): boss.away = ahead
 	var moved := _without_you(from, to)
-	_start({"day": floori(to / 24.0), "hour": fposmod(to, 24.0)}, _weather_later(s, ahead).merged(more, true)); _machines(s)
+	_start({"day": floori(to / 24.0), "hour": fposmod(to, 24.0)}, _weather_later(s, ahead).merged(more, true)); _machines(s); BossMemory.after_machines(ahead)
 	news = moved + _wear(ahead); _mend_later(); news.append_array(_condition()); moved_on.emit(news); _greet(); save_now()
 
 func _weather_later(s: Dictionary, ahead: float) -> Dictionary:
@@ -475,7 +476,7 @@ func _wear(h: float) -> Array:
 	return out
 
 func _condition() -> Array:
-	var o := ["%s now, wind %s, landing %s." % [weather_words().left(1).to_upper() + weather_words().substr(1), Sim.wx.wind_text(), " and ".join(PackedStringArray(Sim.rwy_config.arr))]]
+	var o := ["%s now, wind %s, %s." % [weather_words().left(1).to_upper() + weather_words().substr(1), Sim.wx.wind_text(), "landing " + " and ".join(PackedStringArray(Sim.rwy_config.arr)) if not Sim.rwy_config.arr.is_empty() else "no runway open for landing"]]
 	if not today.is_empty(): o.append("Today: %s. %s" % [today.name, today.brief])
 	return o
 
@@ -495,7 +496,7 @@ func _on_crash(a, b, where) -> void:
 
 ## The accident is written down before anybody can close the window.
 func _on_ended(_r: Dictionary) -> void:
-	if DayCurve.on(Sim.cfg) and not incident.is_empty() and incident.shut: _count(); var s := collect(); Keep.write(path, _head(s), s)
+	if DayCurve.on(Sim.cfg) and not incident.is_empty() and incident.shut: _count(); var s := collect(); boss = s.get("boss", {}); Keep.write(file if file != "" else path, _head(s), s)      # his brain is gone before the menu writes once more
 
 static func closed_hours(h: float) -> float: return 4.5 if h > 5.0 and h < 18.0 else 6.0
 

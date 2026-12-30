@@ -79,16 +79,18 @@ func arr_rwy() -> String:
 	var a: Array = sim.rwy_config.get("arr", [])
 	return _emptier(a, true) if not a.is_empty() else ("27R" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09L")
 
-func dep_rwy() -> String:
+func dep_rwy(fix := "") -> String:
 	var a: Array = sim.rwy_config.get("dep", [])
-	return _emptier(a, false) if not a.is_empty() else ("27L" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09R")
+	return _emptier(a, false, fix) if not a.is_empty() else ("27L" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09R")
 
 ## Both runways in use for the same thing: the one that fewer aircraft are planned for.
-func _emptier(l: Array, landing: bool) -> String:
+func _emptier(l: Array, landing: bool, fix := "") -> String:
 	if l.size() == 1: return l[0]
 	var n := {}
 	for r in l: n[r] = 100 if sim.closed_runways.has(Airport.RWY[r].pair) else 0
 	for a in sim.aircraft: if a.is_arrival == landing and n.has(a.assigned_runway) and (not landing or not a.on_ground): n[a.assigned_runway] += 1
+	var side := int(FlightPlans.FIX_SIDE.get(fix, 0))      # leaving to the north from the northern runway keeps the routes apart: worth two places in the queue
+	if side != 0: for r in l: if (Airport.RWY[r].thr.z < Airport.RWY["27L"].thr.z - 50.0) != (side > 0): n[r] += 2
 	var best: String = l[0]
 	for r in l: if n[r] < n[best]: best = r
 	return best
@@ -187,7 +189,7 @@ func add_departure(opts: Dictionary, sched: float, stand := "") -> Aircraft:
 	if stand == "": stand = pick_stand(ac.type, opts.get("cargo", false) or _is_cargo(ac))
 	if stand == "": plans.release(ac); return null
 	park(ac, stand)
-	ac.sched_time = sched; ac.assigned_runway = dep_rwy()
+	ac.sched_time = sched; ac.assigned_runway = dep_rwy(ac.fix)
 	ac.tags.call_at = maxf(sim.time + 2.0, sched - CALL_AHEAD * rng.randf_range(0.8, 1.2))
 	_add_aircraft(ac)
 	return ac
@@ -247,13 +249,13 @@ func _stage_push(ac: Aircraft, delay := 8.0) -> void:
 func _give_clearance(ac: Aircraft) -> void:
 	var c := FlightPlans.correct(ac)
 	ac.sid = c.sid; ac.cruise_fl = c.cruise; ac.squawk = c.squawk; ac.initial_alt = c.alt
-	ac.plan_errors = []; ac.has_clearance = true; ac.assigned_runway = dep_rwy()
+	ac.plan_errors = []; ac.has_clearance = true; ac.assigned_runway = dep_rwy(ac.fix)
 	ac.tags.cleared_dep = true
 
 ## A departure that has already left its stand, some way along the route to the runway.
-func _stage_taxi(i: int) -> void:
-	var ac := plans.make_departure({"clean": true, "sizes": [3, 2] if i % 2 == 0 else [2, 3, 4]})
-	var rwy := dep_rwy(); var en: Dictionary = Airport.entries(rwy)[0]
+func _stage_taxi(i: int, more := {}) -> void:
+	var ac := plans.make_departure({"clean": true, "sizes": [3, 2] if i % 2 == 0 else [2, 3, 4]}.merged(more))
+	var rwy := dep_rwy(ac.fix); var en: Dictionary = Airport.entries(rwy)[0]
 	var start := pick_stand(ac.type)
 	if start == "": plans.release(ac); return
 	var east: bool = Airport.nodes[en.node].p.x > 0.0

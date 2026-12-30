@@ -914,7 +914,7 @@ func _av_twr(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 		out.append(_d("CONTACT", "Contact Ground", "Handoff", {"pos": &"GND"}, [], ac.phase != P.LANDING_ROLL, "Still on the landing roll", done and ac.phase != P.LANDING_ROLL and ac.controller == &"TWR" and st.on_rwy == ""))
 	else:
 		if ac.is_arrival:
-			var rw := ac.approach_runway if ac.approach_runway != "" else (ac.assigned_runway if ac.assigned_runway != "" else str(sim.rwy_config.arr[0]))
+			var rw := ac.approach_runway if ac.approach_runway != "" else (ac.assigned_runway if ac.assigned_runway != "" else Startup.landing())
 			var adv: Dictionary = sep.landing_advice(ac, rw)
 			var on := ac.approach_runway != ""
 			var opts := [_opt(rw, rw, "On the approach")]

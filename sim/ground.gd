@@ -36,7 +36,7 @@ func init_ground(ac: Aircraft, st: Nav.AcState) -> void:
 	ac.track = ac.heading
 	match ac.phase:
 		P.HOLD_SHORT, P.TAXI_OUT:
-			var rw := ac.assigned_runway if ac.assigned_runway != "" else str(sim.rwy_config.dep[0])
+			var rw := ac.assigned_runway if ac.assigned_runway != "" else Startup.leaving()
 			ac.assigned_runway = rw
 			if ac.phase == P.HOLD_SHORT and (ac.pos == Vector3.ZERO or not ac.taxi_nodes.is_empty()):
 				var h: String = ac.taxi_nodes[-1] if not ac.taxi_nodes.is_empty() else Airport.entries(rw)[0].node
@@ -47,7 +47,7 @@ func init_ground(ac: Aircraft, st: Nav.AcState) -> void:
 				var r: Array = Airport.route(n.node, e.node, {"heading": n.heading})
 				if not r.is_empty(): new_route(ac, st, r, e.node)
 		P.LINED_UP:
-			var rw := ac.assigned_runway if ac.assigned_runway != "" else str(sim.rwy_config.dep[0])
+			var rw := ac.assigned_runway if ac.assigned_runway != "" else Startup.leaving()
 			ac.assigned_runway = rw; place_lined_up(ac, st, rw)
 		P.TAXI_IN, P.VACATING:
 			var n := start_of(ac, st)
@@ -501,7 +501,9 @@ func _scan(ac: Aircraft, st: Nav.AcState) -> void:
 		var os: Nav.AcState = sim.state_of(o)
 		if os == null: continue
 		if o.phase == P.PUSHBACK and os.push_stage == 0: continue
-		var body_hit := false
+		var body_hit := false; var against := false
+		# ---- whatever the paths say: a wing or a nose that would touch in the next few metres stops everybody
+		if d2 < 14400.0 and _would_touch(ac, st, o, os): _block(ac, st, st.s - 0.5, o, 0.0, "body"); continue
 		# ---- somebody standing or rolling in our way
 		if d2 < 90000.0:
 			var od := Units.dir(o.heading); var ow := Vector3(-od.z, 0, od.x) * os.half_span
@@ -519,13 +521,38 @@ func _scan(ac: Aircraft, st: Nav.AcState) -> void:
 					var sb := st.fut_s[k] - lead - 4.0
 					if os.v < 0.5 and os.limit_kind != "entry" and not os.at_stop: sb = _before_connector(st, sb, lead) # do not plug the way out
 					_block(ac, st, sb, o, maxf(0.0, along) * os.v if o.phase != P.PUSHBACK else 0.0, "body")
-					body_hit = true; break
-		if body_hit: continue
+					body_hit = true; against = along < -0.3 and os.v > 0.3; break
+		if body_hit and not against: continue      # one that comes towards us on our own taxiway: wait where it turns off, not nose to nose
 		if o.phase == P.TAKEOFF_ROLL or o.phase == P.LANDING_ROLL or o.phase == P.CRASHED: continue
 		# ---- both want the same taxiway in opposite directions
 		if _head_on(ac, st, o, os): continue
 		# ---- paths that cross or merge ahead
 		if os.fut.size() > 1: _crossing(ac, st, o, os, lead)
+
+## Nose, tail and wingtips over the next few metres against somebody else as it stands now. Only getting closer counts, so nobody freezes who is on the way out.
+func _would_touch(ac: Aircraft, st: Nav.AcState, o: Aircraft, os: Nav.AcState) -> bool:
+	var other := _outline(o.pos, Units.dir(o.heading), os); var now := _gap(_outline(ac.pos, Units.dir(ac.heading), st), other)
+	if now > 60.0: return false
+	var far := 5.0 + st.v * 1.2 + st.v * st.v / 1.6; var x := 4.0; var back := ac.pos
+	while x < minf(far, 45.0) + 4.0:
+		if st.s + x > st.limit + 1.0: break
+		var g := point_at(st, st.s + x); var v := g - back; v.y = 0.0
+		if v.length() > 0.5:
+			v = v.normalized(); back = g - v * st.guide
+			var d := _gap(_outline(back, v, st), other)
+			if d < 3.5 and d < now - 0.3: return true
+		x += 4.0
+	return false
+
+func _outline(p: Vector3, f: Vector3, s: Nav.AcState) -> Array:
+	var c := Vector2(p.x, p.z); var u := Vector2(f.x, f.z); var w := Vector2(-u.y, u.x)
+	return [c + u * s.nose, c - u * s.tail, c + w * s.half_span, c - w * s.half_span]
+
+func _gap(a: Array, b: Array) -> float:
+	var m := INF
+	for i in [0, 2]: for j in [0, 2]:
+		var r := Geometry2D.get_closest_points_between_segments(a[i], a[i + 1], b[j], b[j + 1]); m = minf(m, r[0].distance_to(r[1]))
+	return m
 
 ## A place to wait that keeps a connector free: if `s` lies inside one that has not been entered yet, stop short of its first junction.
 func _before_connector(st: Nav.AcState, s: float, lead: float) -> float:

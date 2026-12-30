@@ -30,6 +30,9 @@ func setup(s) -> void:
 	enabled = cfg.get("events", false); current = {}; _side = {}; history.clear(); _chk = 0.0; _alert_id = ""
 	_next = QUIET_START + rng.randf_range(30.0, 200.0) * lerpf(1.6, 0.8, _load())
 
+func close() -> void:
+	if Bus.command_executed.is_connected(_order): Bus.command_executed.disconnect(_order)
+
 ## An order that steers the plane in trouble: its crew stops doing it alone.
 func _order(a: Aircraft, cmd: Dictionary) -> void:
 	if current.get("ac") == a and str(cmd.get("t", "")) in ["HEADING", "DIRECT", "APPROACH", "ALTITUDE"]: stories.helped(current)

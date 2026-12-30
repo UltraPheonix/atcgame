@@ -99,7 +99,7 @@ static func still_old(old: Dictionary) -> Array:
 ## Movements an hour the draft can take, landing and departing.
 func capacity() -> Vector2:
 	var out := Vector2.ZERO
-	for p in PAIR_ORDER: if PanelCommon.closed_reason(p) == "": out += {"land": Vector2(34, 0), "dep": Vector2(0, 38), "both": Vector2(20, 20), "off": Vector2.ZERO}[use[p]]
+	for p in PAIR_ORDER: if PanelCommon.closed_reason(p) == "": out += {"land": Vector2(34, 0), "dep": Vector2(0, 38), "both": Vector2(17, 19), "off": Vector2.ZERO}[use[p]]
 	return (out * (0.75 if Sim.wx.vis_sm < 2.0 or Sim.wx.ceiling_ft < 600.0 else 1.0)).round()
 
 func effects() -> Array: # [text, colour level 0 plain 1 caution]

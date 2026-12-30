@@ -168,7 +168,7 @@ func _nav(k: AfKit) -> void:
 		# PAPI housings
 		for i in 4:
 			var p: Vector3 = rw.thr + d * Airport.AIM_DIST - r * (37.5 + i * 9.0); k.box(p - Vector3(0, 0.03, 0), Vector3(2.0, 0.08, 2.2), CONC)
-			k.box(p + Vector3(0, 0.45, 0), Vector3(1.2, 0.5, 1.5), ORANGE, A.PAINT); for s in [-0.4, 0.4]: k.beam(p + Vector3(0, 0, s), p + Vector3(0, 0.5, s), 0.07, STEEL)
+			k.box(p + Vector3(0, 0.45, 0), Vector3(1.2, 0.42, 1.5), Color(0.52, 0.19, 0.06), A.PAINT, 0.0, Color(0.44, 0.17, 0.06), A.PAINT); k.box(p + Vector3(0, 0.53, 0) - d * 0.72, Vector3(0.96, 0.22, 0.12), DARK, A.GLASS); for s in [-0.4, 0.4]: k.beam(p + Vector3(0, 0, s), p + Vector3(0, 0.5, s), 0.07, STEEL)
 	# weather station and midfield RVR posts
 	var w := Vector3(160, 0, -505); _lattice(k, w, 10.0, 0.6, 0.4, ORANGE, WHITE); k.beam(w + Vector3(-1, 10.1, 0), w + Vector3(1, 10.1, 0), 0.06, STEEL); k.box(w + Vector3(4, 0, 0), Vector3(1.2, 1.5, 0.8), WHITE, A.PAINT); k.cyl(w + Vector3(7, 0, 1), 0.25, 0.25, 1.6, 8, STEEL); _obst(w + Vector3(0, 10.6, 0))
 	# surveillance radar station

@@ -130,6 +130,7 @@ func _noise(n: String) -> void: f.things.play(n, car.to_global(Vector3(-5.15, 1.
 
 # ------------------------------------------------------------------ moving
 func _physics_process(dt: float) -> void:
+	if _with and state in ["moving", "stuck"] and not inside(): _with = false      # he went to a desk with a key
 	var burns := fire()
 	if burns != _burns:
 		_burns = burns; _wait = 0.0

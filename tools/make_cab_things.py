@@ -47,7 +47,7 @@ def things(sc, ns, cab):
     # ---- on the oak ring under the windows
     on(0, "binocular", -.16, H, -6.90, 35); on(0, "calathea2", .08, H, -6.96, 20, .72); on(0, "signal", -.68, H, -6.94, -12)
     on(315, "calathea", -2.42, H, -6.92, 10, .80); on(315, "thermos", -1.93, H, -6.95, 40, .9); on(315, "succulent", -2.12, H, -6.93); on(315, "books", 2.32, H, -6.96); on(315, "fern", 2.62, H, -6.95, 70, .42)
-    on(45, "books2", -2.50, H, -6.96); on(45, "compass", -2.28, H, -6.90, 25, 1.2); on(45, "succulent", 2.60, H, -6.94, 60)
+    on(45, "books2", -2.60, H, -6.96); on(45, "succulent", 2.60, H, -6.94, 60)
     on(90, "plant2", -2.36, H, -6.90, 0, .62); on(90, "magnifier", 1.36, H + .012, -6.90, 40, .8, RX(-90) @ T(0, -.12, 0)); on(90, "radio_set", 1.82, H, -6.94, -8, .86); on(90, "notebook", .98, H, -6.86, 12, .8)
     on(270, "firstaid", -1.86, H, -6.94, 0, .62); on(270, "pad_a4", -1.04, H, -6.90, 8); on(270, "pen_blue", -1.02, H + .014, -6.86, 50); on(270, "succulent", 2.60, H, -6.94, 120)
     # ---- on the desks
@@ -55,15 +55,15 @@ def things(sc, ns, cab):
     on(45, "pen_red", 1.20, YL, -6.25, 65); on(45, "sticky", 1.32, YL, -6.22, -14); on(45, "duck", .44, ye, -7.01, 170, .28); on(45, "watch", 1.50, YL, -6.20, 80, .9); on(45, "pencils", 1.02, ye, -7.01); put(sc, "eraser", face(45) @ T(1.18, YL, -6.36) @ RY(20))
     on(270, "thermos2", 2.24, YL, -6.24, 30, .82); on(270, "sticky", 1.86, YL, -6.26, 20); on(270, "pen_blue", .40, YL, -6.24, 70); on(270, "banana", 2.05, YL, -6.24, 40, .9); on(270, "spectacles", -.10, YL, -6.27, 20, .9)
     # ---- the kitchen
-    K = .90; on(135, "cutting", .31, K, -6.82, 90, .95); on(135, "croissant", .29, K + .036, -6.74, 30, .85); on(135, "croissant", .33, K + .036, -6.90, -20, .85); on(135, "cleaner", 1.07, K, -7.02, 10, .9); on(135, "teapot", 1.83, K, -6.98, 150); on(135, "saucer", 1.78, K, -6.76); on(135, "teacup", 1.78, K + .012, -6.76, 220); on(135, "saucer", 1.96, K, -6.72); on(135, "teacup", 1.96, K + .012, -6.72, 130); on(135, "sugar", 2.02, K, -6.98)
+    K = .90; on(135, "cutting", .31, K, -6.82, 90, .95); on(135, "croissant", .29, K + .036, -6.74, 30, .85); on(135, "croissant", .33, K + .036, -6.90, -20, .85); on(135, "cleaner", 1.07, K, -7.02, 10, .9); on(135, "teapot", 1.28, K, -7.02, 150); on(135, "saucer", 1.19, K, -6.80); on(135, "teacup", 1.19, K + .012, -6.80, 220); on(135, "saucer", 1.35, K, -6.76); on(135, "teacup", 1.35, K + .012, -6.76, 130); on(135, "sugar", 2.02, K, -6.98)
     on(135, "bowl", 2.27, K, -6.92, 0, .95)
     for i, (a, r, k) in enumerate(((20, .062, "apple"), (140, .066, "apple"), (255, .060, "lime"), (80, .070, "lime"), (200, .075, "apple"))): x, z = r * math.cos(math.radians(a)), r * math.sin(math.radians(a)); on(135, k, 2.27 + x, K + .024 + (.045 if i > 3 else 0), -6.92 + z, a * 2, .82)
     on(135, "bananas", 2.27, K + .070, -6.94, 60, .85); on(135, "jug", -.32, K, -7.00, 200, .9); on(135, "plate", -1.26, K, -6.82, 0, 1.2); on(135, "cake", -1.26, K + .016, -6.82, 40, .85); on(135, "thermos", -1.25, K, -7.05, 20, .8); on(135, "plate", .16, K, -7.02); on(135, "plate", .16, K + .008, -7.02, 20); on(135, "plate", .16, K + .016, -7.02, 45)
     on(135, "stool", 2.10, 0, -6.22, 20, .92); collide((-.2, -.1, -.2), (.2, .70, .2), face(135) @ T(2.10, 0, -6.22))
     # ---- the corner to rest in: sofa, low table, two armchairs, cushions
     on(225, "sofa", -.80, 0, -6.68, 0); collide((-1.70, -.2, -7.1), (.10, .44, -6.30), face(225)); collide((-1.70, .3, -7.1), (.10, .70, -6.86), face(225))
-    on(225, "pillow1", -1.42, .44, -6.76, 24, .72, RX(-14)); on(225, "pillow2", -.16, .44, -6.76, -22, .72, RX(-14)); on(225, "lowtable", -.80, .012, -5.66, 90); collide((-1.38, -.1, -5.95), (-.22, .40, -5.37), face(225))
-    TY = .40; on(225, "notebook_shut", -1.10, TY, -5.74, 30); on(225, "teacup", -.55, TY + .012, -5.56, 60); on(225, "saucer", -.55, TY, -5.56); on(225, "spectacles", -.86, TY, -5.52, -30, .9); on(225, "books2", -.98, TY + .001, -5.50, 90, .8, RZ(90) @ T(.0, -.115, 0)) if False else None
+    on(225, "pillow1", -1.44, .42, -6.78, 24, .72, RX(-14)); on(225, "pillow2", -.16, .42, -6.78, -22, .72, RX(-14)); on(225, "lowtable", -.80, .012, -5.54, 90); collide((-1.40, -.1, -5.84), (-.20, .40, -5.24), face(225))
+    TY = .40; on(225, "notebook_shut", -1.10, TY, -5.62, 30); on(225, "teacup", -.55, TY + .012, -5.44, 60); on(225, "saucer", -.55, TY, -5.44); on(225, "spectacles", -.86, TY, -5.40, -30, .9); on(225, "books2", -.98, TY + .001, -5.50, 90, .8, RZ(90) @ T(.0, -.115, 0)) if False else None
     for t, a in ((-1.52, 200), (.02, 162)): on(225, "armchair", t, .012, -4.72, a, .92); collide((-.34, -.1, -.38), (.34, .70, .38), face(225) @ T(t, 0, -4.72) @ RY(a))
     q = face(202.5) @ Vector((0, 0, -6.98)); put(sc, "pachira", T(q.x, .31, q.z) @ RY(40), .98); pot(sc, T(*q), .235, .372, "terracotta"); collide((q.x - .22, 0, q.z - .22), (q.x + .22, 1.0, q.z + .22))
     q = face(112.5) @ Vector((0, 0, -7.03)); put(sc, "calathea", T(q.x, .31, q.z) @ RY(-40), 1.35); pot(sc, T(*q), .215, .362, "plastic_white"); collide((q.x - .2, 0, q.z - .2), (q.x + .2, 1.0, q.z + .2))

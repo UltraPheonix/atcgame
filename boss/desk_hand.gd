@@ -255,6 +255,7 @@ func _way(what: String) -> Array:
 		var v: Array = c.options.map(func(o: Dictionary) -> Variant: return o.value) if c.kind == "choice" else []
 		match what:
 			"start":
+				if c.id == "transfer": var to := "GEN" if b().w.bld != null and not b().w.bld.mains else "AUTO"; return [] if str(c.value) in [to, "AUTO"] else [c, to]      # never onto a line that is dead
 				if c.kind == "switch" and not c.value: return [c, true]
 				if v.has("RUN") and str(c.value) != "RUN": return [c, "RUN"]
 				if v.has("AUTO") and not v.has("OFF"): for x in v: if str(x) not in ["AUTO", str(c.value)]: return [c, x]      # one of two: the other one

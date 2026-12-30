@@ -63,7 +63,7 @@ func controls() -> Array:
 	var out := [
 		{"kind": "turn", "id": "view", "text": "View", "names": ["27R", "Field", "27L", "Gates", "Follow"], "values": ["27R", "field", "27L", "gates", "follow"], "read": func(): return view, "write": set_view},
 		{"kind": "knob", "id": "zoom", "text": "Zoom", "min": 1.0, "max": 8.0, "step": 0.25, "read": func(): return main_view.z, "write": func(v): main_view.set_zoom(v)},
-		{"kind": "knob", "id": "move", "text": "Move", "min": -1900.0, "max": 1900.0, "step": 50.0, "read": func(): return main_view.c.x, "write": func(v): main_view.c.x = v; main_view.refresh()},
+		{"kind": "knob", "id": "move", "text": "Move", "min": -1900.0, "max": 1900.0, "step": 50.0, "read": func(): return main_view.c.x, "write": move_to},
 		{"kind": "switch", "id": "labels", "text": "Labels", "read": func(): return opt.tags, "write": func(v): opt.tags = v},
 		{"kind": "switch", "id": "routes", "text": "Routes", "read": func(): return opt.routes, "write": func(v): opt.routes = v}]
 	if position_id == &"GND": out.append({"kind": "keys", "id": "way", "cols": 1, "keys": [
@@ -81,6 +81,12 @@ func set_view(v: String) -> void:
 		"gates": main_view.c = Vector2(0, -90); main_view.set_zoom(2.75)
 		"follow": main_view.set_zoom(3.5); _follow()
 		_: home()
+
+## The knob Move, west to east. It lets go of the plane it follows, and from the whole field it goes a little nearer, or there is nothing to move.
+func move_to(x: float) -> void:
+	if view == "follow": view = "field"
+	if main_view.z < 1.05: main_view.set_zoom(1.5)
+	main_view.c.x = x; main_view.refresh()
 
 func _follow() -> void:
 	var ac := Game.selected
@@ -163,7 +169,7 @@ func _process(d: float) -> void:
 	var step := maxf(d, 0.09 - _t); _t = 0.09
 	_scan(); if view == "follow": _follow()
 	main_view.live(step); for v in insets: v.live(step)
-	if side: _side_live(step)
+	if side: _side_live()
 	if _slow <= 0.0: _slow = 0.4; top.queue_redraw(); _busiest(); _check_plan()
 
 func set_hover(ac: Aircraft) -> void:
@@ -200,7 +206,7 @@ func plan_click(p: Vector3, px_per_m: float) -> bool:
 	if entry == "" and not SurfaceRoute.names().has(name): return false
 	if plan.is_empty():
 		var c: Dictionary = d.cmd.duplicate(true); c.t = d.t
-		if d.t == "TAXI" and str(c.get("runway", "")) == "": c.runway = ac.assigned_runway if ac.assigned_runway != "" else Sim.rwy_config.dep[0]
+		if d.t == "TAXI" and str(c.get("runway", "")) == "": c.runway = ac.assigned_runway if ac.assigned_runway != "" else Startup.leaving()
 		if d.t == "TAXI" and str(c.get("entry", "")) == "": c.entry = Airport.entries(c.runway)[0].name
 		plan = {"ac": ac, "cmd": c, "via": []}
 	if entry != "":
@@ -249,39 +255,44 @@ func _draw_top() -> void:
 	var free := UiKit.top(top, size.x, "Ground radar", "%s, %d moving" % [where, n])
 	if position_id == &"GND" and plan.is_empty() and not _taxi_desc(Game.selected).is_empty(): UiKit.label(top, Rect2(free[0], 0, free[1] - free[0], TOP_H), "Touch taxiways to draw the way of " + Game.selected.callsign, 20, UiKit.WAIT, UiKit.RIGHT)
 
+## Everybody on the last ten miles, also when planes land on both runways.
 func _side_planes() -> Array:
-	var rw: String = Sim.rwy_config.arr[0] if not Sim.rwy_config.arr.is_empty() else ""
-	return finals.filter(func(f): return f.rwy == rw and f.d < 10.6).slice(0, 5)
+	return finals.filter(func(f): return f.rwy in Sim.rwy_config.arr and f.d < 10.6).slice(0, 6)
+
+## The next one behind the first on the same runway; between two different runways a gap means nothing.
+static func _behind(l: Array) -> Variant:
+	for i in range(1, l.size()): if l[i].rwy == l[0].rwy: return l[i]
+	return null
 
 ## The words under the final: who comes first and what it was told, and how much room there is behind it.
 func _side_words(l: Array) -> Array:
 	if l.is_empty(): return []
 	var a: Aircraft = l[0].ac; var mine: bool = a.controller == &"TWR"; var out := []
-	out.append([a.callsign, UiKit.ON, true]); out.append(["lands in " + UiKit.mmss(l[0].eta), UiKit.TEXT, false])
+	out.append([a.callsign, UiKit.ON, true]); out.append([("lands on %s " % l[0].rwy if Sim.rwy_config.arr.size() > 1 else "lands ") + ("in " + UiKit.mmss(l[0].eta) if l[0].eta >= 3.0 else "now"), UiKit.TEXT, false])
 	if a.cleared_land: out.append(["cleared to land", UiKit.GO, false])
 	elif not mine: out.append(["still with %s" % PanelCommon.desk_name(a.controller), UiKit.DIM, false])
 	else: out.append(["not cleared yet", UiKit.WAIT, false])
 	return out
 
 var _side_sig := 0
-func _side_live(step: float) -> void:
-	_side_labels.set_meta("dt", step); var l := _side_planes(); var sig := hash([Sim.rwy_config.arr, Game.selected, l.map(func(f): return [f.ac.id, snappedf(f.d, 0.02), roundi(f.ac.gs), int(f.eta), f.ac.controller, f.ac.cleared_land, f.ac.emergency])])
+func _side_live() -> void:
+	var l := _side_planes(); var sig := hash([Sim.rwy_config.arr, Game.selected, l.map(func(f): return [f.ac.id, snappedf(f.d, 0.02), roundi(f.ac.gs), int(f.eta), f.ac.controller, f.ac.cleared_land, f.ac.emergency])])
 	if sig != _side_sig: _side_sig = sig; side.queue_redraw()
 
 func _draw_side() -> void:
 	var r := Rect2(Vector2.ZERO, side.size); var arr: Array = Sim.rwy_config.arr
 	if arr.is_empty(): UiKit.label(side, Rect2(20, 8, 400, 28), "No runway in use for landing", UiKit.S_SMALL, UiKit.DIM); return
-	UiKit.final_view(side, r, "Final %s, miles" % arr[0]); var l := _side_planes(); _side_labels.begin(); var on_line := UiKit.final_at(r, 0.0, 0.0)
+	UiKit.final_view(side, r, "Final %s, miles" % " and ".join(arr)); var l := _side_planes(); _side_labels.begin(); var on_line := UiKit.final_at(r, 0.0, 0.0)
 	for f in l:
 		var ac: Aircraft = f.ac; var p := UiKit.final_at(r, minf(f.d, 10.2), minf(ac.alt(), 3600.0)); var mine: bool = ac.controller == &"TWR"; var c := UiKit.BAD if PanelCommon.sos(ac) else (UiKit.ARR if mine else UiKit.ARR.darkened(0.35))
-		UiKit.plane(side, p, -90.0, c, UiKit.plane_px(ac.type, 27.0), ac.type); _side_labels.add(ac.id, p, ac.callsign, "%d kt" % roundi(ac.gs), c, {"r": 13.0, "on": ac == Game.selected, "pref": 2, "dim": 0.0 if mine else 0.3})
-	_side_labels.solve(Rect2(8, 34, r.size.x - 16, on_line.y - 48.0), float(_side_labels.get_meta("dt", 1.0)), [[Rect2(0, on_line.y - 14, r.size.x, 50), 90.0]]); _side_labels.draw(side)
-	var y := r.end.y - (45.0 if l.size() > 1 else 32.0); var fs := UiKit.S_SMALL
+		UiKit.plane(side, p, -90.0, c, UiKit.plane_px(ac.type, 27.0), ac.type); _side_labels.add(ac.id, p, ac.callsign, ("%s, " % f.rwy if arr.size() > 1 else "") + "%d kt" % roundi(ac.gs), c, {"r": 13.0, "on": ac == Game.selected, "pref": 2, "dim": 0.0 if mine else 0.3})
+	_side_labels.solve(Rect2(8, 34, r.size.x - 16, on_line.y - 48.0), 9.0, [[Rect2(0, on_line.y - 14, r.size.x, 50), 90.0]]); _side_labels.draw(side)
+	var b: Variant = _behind(l); var y := r.end.y - (45.0 if b != null else 32.0); var fs := UiKit.S_SMALL
 	if l.is_empty(): UiKit.label(side, Rect2(20, y - 14, 400, 28), "Nobody on final", fs, UiKit.DIM); return
 	var x := 20.0; for w in _side_words(l): UiKit.text(side, Vector2(x, y), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0
-	if l.size() > 1: # and under it the room behind
-		var need := Flow.final_need_s(l[0].ac, l[1].ac); var gap: float = l[1].eta - l[0].eta; var close := gap < need - 8.0; var room: bool = gap >= need + 55.0; var mixed: bool = arr[0] in Sim.rwy_config.dep
-		var q := [["Gap behind it", UiKit.DIM, false], ["%.1f mi" % (l[1].d - l[0].d), UiKit.ON, true], ["Too close, %.1f mi needed" % maxf(2.5, Flow.Separation.wake_need(l[0].ac, l[1].ac)) if close else ("Far enough apart" if not mixed else ("Room for one departure" if room else "No room for a departure")), UiKit.BAD if close else (UiKit.GO if room or not mixed else UiKit.DIM), false]]
+	if b != null: # and under it the room behind
+		var need := Flow.final_need_s(l[0].ac, b.ac); var gap: float = b.eta - l[0].eta; var close := gap < need - 8.0; var room: bool = gap >= need + 55.0; var mixed: bool = l[0].rwy in Sim.rwy_config.dep
+		var q := [["Gap behind it", UiKit.DIM, false], ["%.1f mi" % (b.d - l[0].d), UiKit.ON, true], ["Too close, %.1f mi needed" % maxf(2.5, Flow.Separation.wake_need(l[0].ac, b.ac)) if close else ("Far enough apart" if not mixed else ("Room for one departure" if room else "No room for a departure")), UiKit.BAD if close else (UiKit.GO if room or not mixed else UiKit.DIM), false]]
 		x = 20.0; for w in q: UiKit.text(side, Vector2(x, y + 27.0), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0
 
 func _side_input(e: InputEvent) -> void:
