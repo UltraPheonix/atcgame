@@ -5,7 +5,7 @@ func run() -> Array:
 	var a := {}; for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var tree := Engine.get_main_loop() as SceneTree; await tree.process_frame; var had: Dictionary = Settings.data.duplicate(true); Settings.data["game/help"] = "trainee"; Settings.data["game/tutorial_done"] = false
 	if a.has("preset"): Settings.data["gfx/preset"] = a.preset
-	RenderingServer.render_loop_enabled = false; var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": a.get("mods", "all")}; tree.root.add_child(main); for i in 4: await tree.process_frame
+	RenderingServer.render_loop_enabled = false; var main: Node3D = load("res://core/main.gd").new(); main.args = {} if a.get("mods", "all") == "all" else {"mods": a.mods}; tree.root.add_child(main); for i in 4: await tree.process_frame
 	var menu = main.mods.menu; menu._launch(menu.SCENARIOS[0]); for i in 40: await tree.process_frame
 	Sim.running = false; var tut = main.mods.hud.tutorial; var want: Array = Array(a.get("shots", "select,order,send,watch").split(",", false)); var b = tut.brain(); var since := 0.0; var was := ""
 	while Sim.time < 500.0 and not want.is_empty() and is_instance_valid(tut):

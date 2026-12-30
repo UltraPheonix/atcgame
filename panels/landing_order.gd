@@ -122,7 +122,7 @@ func paint() -> void:
 	if says != "": UiKit.top(self, size.x, "Landing order", says, 1.0, UiKit.ON)
 	else: UiKit.top(self, size.x, "Landing order", "%d coming, %d of them yours" % [list.size(), coming] if not list.is_empty() else "nobody is coming")
 	var y := UiKit.TOP_H; var st := _state(); var h := UiKit.STRIP_H; rows.clear()
-	UiKit.headline(self, y, size.x, "Both runways" if show == "all" else "Runway " + StripLogic.active_end(show), "next lands in " + UiKit.mmss(list[0].t) if not list.is_empty() else "nobody on the way", st[0], st[1]); y += UiKit.BAY_H
+	UiKit.headline(self, y, size.x, "Both runways" if show == "all" else "Runway " + StripLogic.active_end(show), ("next lands in " + UiKit.mmss(list[0].t) if list[0].t >= 5.0 else "one lands now") if not list.is_empty() else "nobody on the way", st[0], st[1]); y += UiKit.BAY_H
 	var n := mini(_seen(), list.size())
 	for i in n:
 		var a: Aircraft = list[i].ac; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, _cells(list[i]), {"fit": 760.0, "side": "arr" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id, "dim": 0.35 if a.controller != position_id and not PanelCommon.sos(a) and a != Game.selected else 0.0}); y += h
@@ -145,7 +145,8 @@ func _side(r: Rect2) -> void:
 		var a: Aircraft = q.ac; var p := UiKit.final_at(r, clampf(q.nm, 0.0, 10.0), clampf(a.alt() - Units.FIELD_ELEV_FT, 0.0, 3400.0)); var c := UiKit.BAD if PanelCommon.sos(a) else UiKit.ARR
 		UiKit.plane(self, p, -90.0, c if a.controller == position_id else UiKit.M_PARKED, 34.0, a.type); if a == Game.selected: draw_arc(p, 24.0, 0, TAU, 40, UiKit.ON, 2.0, true)
 		tags.add(a.id, p, a.callsign, "%s ft" % thousands(int(snappedf(a.alt(), 100.0))), c, {"on": a == Game.selected, "r": 14.0, "pref": 0})
-	tags.solve(r.grow_individual(-8, -36, -8, -44), 9.0, [], [22.0, 40.0, 62.0]); tags.draw(self)
+	var line := UiKit.final_at(r, 0.0, 0.0).y      # the miles under the line stay free
+	tags.solve(r.grow_individual(-8, -36, -8, -44), 9.0, [[Rect2(r.position.x, line - 13.0, r.size.x, 48.0), 90.0]], [22.0, 40.0, 62.0]); tags.draw(self)
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
