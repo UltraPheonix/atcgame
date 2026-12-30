@@ -175,14 +175,13 @@ func _nav(k: AfKit) -> void:
 	var q := Vector3(-1560, 0, 168); _lattice(k, q, 18.0, 7.0, 6.0, STEEL, STEEL); k.box(q + Vector3(0, 18, 0), Vector3(8, 0.35, 8), STEEL, A.PAINT, 0.0, Color(0, 0, 0, 0), -1, true)
 	k.cyl(q + Vector3(0, 18.3, 0), 1.3, 1.0, 2.2, 14, WHITE, A.PAINT); k.box(q + Vector3(13, 0, 0), Vector3(12, 4, 9), CONC, A.PANEL, 0.0, MEMB, A.ROOF); _obst(q + Vector3(3.8, 19.6, 3.8))
 
-## The real light behind the lamps: one shadowless spot per mast.
+## The real light behind the lamps: one spot per mast. shade_floods() gives the nearest ones shadows.
 func _flood(p: Vector3, hdg: float) -> void:
-	var s := SpotLight3D.new(); s.position = p; s.rotation_degrees = Vector3(-33.0, -hdg, 0)
-	s.spot_range = 135.0; s.spot_angle = 57.0; s.spot_attenuation = 0.9; s.spot_angle_attenuation = 0.8; s.light_color = Color(1.0, 0.92, 0.82)
+	var s := SpotLight3D.new(); s.position = p; s.rotation_degrees = Vector3(-29.0, -hdg, 0)
 	s.light_energy = 0.0; s.visible = false; s.light_specular = 0.6; s.light_bake_mode = Light3D.BAKE_DISABLED
 	s.distance_fade_enabled = true; s.distance_fade_begin = 1500.0; s.distance_fade_length = 400.0
 	# a lamp that fades with the distance as light does: 1 at the aircraft, half of that between two stands, a seventh on the taxi lane; the cone ends in front of the terminal
-	s.rotation_degrees.x = -29.0; s.spot_range = 200.0; s.spot_angle = 56.0; s.spot_attenuation = 1.3; s.spot_angle_attenuation = 1.8
+	s.spot_range = 200.0; s.spot_angle = 56.0; s.spot_attenuation = 1.3; s.spot_angle_attenuation = 1.8
 	s.light_color = Color(0.93, 0.96, 1.0) if floods.size() % 3 == 1 else Color(1.0, 0.89, 0.74)      # every third mast has its new lamps already
 	s.shadow_bias = 0.06; s.shadow_normal_bias = 1.6; s.shadow_blur = 1.4
 	floods.append(s); root.add_child(s)
@@ -199,8 +198,7 @@ func set_floods(level: float, quality: int) -> void:
 	haze_mat.set_shader_parameter("level", level)
 	for i in floods.size():
 		var on := level > 0.01 and (quality > 0 or i % 2 == 0)
-		floods[i].visible = on; floods[i].light_energy = level * (44.0 if quality > 0 else 70.0)
-		floods[i].shadow_enabled = quality >= 3 and absf(floods[i].position.x) < 300.0
+		floods[i].visible = on
 		floods[i].light_energy = level * (163.0 if quality > 0 else 254.0)
 	_flood_q = quality if level > 0.01 else 0; _flood_eye = Vector3.INF; shade_floods()
 
