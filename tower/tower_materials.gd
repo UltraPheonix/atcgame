@@ -46,7 +46,7 @@ const T := {
 	"glazed": ["coat", Color(0.20, 0.33, 0.30), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}], "glazed2": ["coat", Color(0.90, 0.885, 0.83), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}],
 	"vent": ["powder", Color(0.17, 0.172, 0.18), 1.0, 1.1, 0.0, 1.0], "ceil_night": ["render", Color(0.255, 0.25, 0.245), 1.0, 1.0, 0.0, 0.8],
 	# the lantern: ceiling in two steps, console ring, platform (LIGHT: edge_glow, spot_warm and task_glow shine with the evening light, see tower.gd)
-	"felt_band": ["felt", Color(0.20, 0.205, 0.215), 1.0, 1.0, 0.0, 1.0], "oak_slat": ["oak", Color(0.93, 0.87, 0.80), 1.0, 1.0, 0.0, 1.0], "charcoal": ["desk", Color(0.235, 0.24, 0.245), 1.0, 1.0, 0.0, 1.0],
+	"oak_slat": ["oak", Color(0.93, 0.87, 0.80), 1.0, 1.0, 0.0, 1.0], "charcoal": ["desk", Color(0.235, 0.24, 0.245), 1.0, 1.0, 0.0, 1.0],
 	"carpet_blue": ["loop", Color(0.205, 0.335, 0.375), 1.0, 1.0, 0.0, 1.0], "carpet_worn": ["loop", Color(0.50, 0.495, 0.485), 1.0, 1.0, 0.0, 0.8], "brass_ring": ["hairline", Color(0.86, 0.72, 0.47), 1.6, 0.80, 1.0, 1.0],
 	# joinery and desks
 	"laminate": ["desk", Color(0.365, 0.372, 0.372), 1.0, 1.0, 0.0, 1.0],
