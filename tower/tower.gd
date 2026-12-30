@@ -309,10 +309,10 @@ func _update_light(force := false) -> void:
 	var dusk := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0)
 	var sky_l := _daylight(n, cover, vis)
 	var rc: float = room_level.cab; var rr: float = room_level.radar
-	if rc < 0.0: rc = lerpf(0.30, 0.05, n) + 0.10 * dusk + 0.20 * cover * day
+	if rc < 0.0: rc = lerpf(0.30, 0.055, n) + 0.05 * dusk + 0.20 * cover * day      # the ceiling steps back at dusk and leaves the room to the desk lamps
 	if rr < 0.0: rr = 0.75
 	var room := Vector3(1.0, 0.88, 0.72)
-	var lamp := Vector3(1.0, 0.76, 0.50); var lv := lerpf(0.20, 0.78, smoothstep(0.30, 0.8, n))
+	var lamp := Vector3(1.0, 0.74, 0.46); var lv := lerpf(0.20, 0.80, smoothstep(0.22, 0.62, n))
 	match lamp_mode:
 		"off": lv = 0.0
 		"warm": lv = 0.8
@@ -350,7 +350,7 @@ func _daylight(n: float, cover: float, vis: float) -> Vector3:
 	var st: Variant = Game.world.get("state") if Game.world else null
 	if st is Dictionary and st.has("haze") and st.has("deck"):
 		var c: Vector3 = st.haze * 0.8 + st.deck * 0.25 + st.get("sun_col", Vector3.ZERO) * 0.10; var l := maxf(c.dot(Vector3(0.2126, 0.7152, 0.0722)), 0.0005)
-		return (c / l).lerp(Vector3(1.03, 1.0, 0.95), 0.35) * minf(1.45 * pow(l / 0.95, 0.72), 1.9)
+		return (c / l).lerp(Vector3(1.03, 1.0, 0.95).lerp(Vector3(0.76, 0.93, 1.22), smoothstep(0.30, 0.75, n)), 0.35) * minf(1.45 * pow(l / 0.95, 0.72), 1.9)
 	var dusk := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0); var sky := Color(0.86, 0.92, 0.98).lerp(Color(0.84, 0.87, 0.90), cover * 0.85).lerp(Color(0.95, 0.62, 0.46), dusk * (1.0 - cover * 0.7) * 0.65)
 	return Vector3(sky.r, sky.g, sky.b) * lerpf(1.0, 0.62, cover) * pow(1.0 - n, 1.1) * lerpf(0.8, 1.0, clampf(vis / 6.0, 0.0, 1.0)) * 1.45 + Vector3(0.03, 0.04, 0.06)
 

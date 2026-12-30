@@ -52,9 +52,9 @@ void fragment() {
 	vec2 p = UV * 2.0; vec2 cell = floor(p); vec2 f = p - cell; vec2 h = hash2(cell + 7.0); float turn = step(0.5, fract((cell.x + cell.y) * 0.5));
 	vec2 q = mix(f, f.yx, turn) + h; vec2 gx = mix(dFdx(p), dFdx(p).yx, turn); vec2 gy = mix(dFdy(p), dFdy(p).yx, turn);
 	t = textureGrad(tex_a, q, gx, gy); n = textureGrad(tex_n, q, gx, gy).xy * 2.0 - 1.0; n = mix(n, -n.yx, turn);
-	vec2 rest = min(f, 1.0 - f) * 0.5; float seam = smoothstep(0.0003, 0.0024 + foot, min(rest.x, rest.y)); seam = mix(seam, 1.0, smoothstep(0.004, 0.02, foot));
+	vec2 rest = min(f, 1.0 - f) * 0.5; float seam = smoothstep(0.0002, 0.0017 + foot, min(rest.x, rest.y)); seam = mix(seam, 1.0, smoothstep(0.004, 0.02, foot));
 	vec2 lean = (turn > 0.5 ? vec2(0.0, 1.0) : vec2(1.0, 0.0)) * (h.x > 0.5 ? 1.0 : -1.0);
-	shade = mix(0.42, 1.0, seam) * (1.0 + 0.055 * (h.y - 0.5)) * (1.0 + 0.085 * dot(vec2(dot(VIEW, TANGENT), dot(VIEW, BINORMAL)), lean));
+	shade = mix(0.64, 1.0, seam) * (1.0 + 0.055 * (h.y - 0.5)) * (1.0 + 0.085 * dot(vec2(dot(VIEW, TANGENT), dot(VIEW, BINORMAL)), lean));
 #elif defined(WOOD)
 	vec2 gx = dFdx(UV); vec2 gy = dFdy(UV);
 	if (UV.y > 7.9) { t = textureGrad(end_a, UV * 5.0, gx * 5.0, gy * 5.0); n = textureGrad(end_n, UV * 5.0, gx * 5.0, gy * 5.0).xy * 2.0 - 1.0; }
