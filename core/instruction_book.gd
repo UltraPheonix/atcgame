@@ -179,7 +179,7 @@ static func _hold_options(rw: String) -> Array:
 static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
 	var rw := str(cmd.get("runway", ""))
 	var home := (ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway) if ac.is_arrival else ac.assigned_runway
-	if home == "": home = str((Sim.rwy_config.arr if ac.is_arrival else Sim.rwy_config.dep)[0])
+	if home == "": home = Startup.landing() if ac.is_arrival else Startup.leaving()
 	match str(cmd.get("t", "")):
 		"CLEARANCE":
 			var plan: Dictionary = ac.tags.get("plan", {})

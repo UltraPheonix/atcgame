@@ -21,7 +21,9 @@ func _gui_input(e: InputEvent) -> void:
 
 func start() -> void:
 	if not sure and Sim.time > 20.0: sure = true; queue_redraw(); return
-	sure = false; var c: Dictionary = LESSONS[picked].cfg.duplicate(true); c.title = LESSONS[picked].title; Game.start_shift.call_deferred(c)
+	sure = false; var c: Dictionary = LESSONS[picked].cfg.duplicate(true); c.title = LESSONS[picked].title
+	if Game.free != null: Game.free.save_now()       # the airport the player leaves for the lesson
+	Game.start_shift.call_deferred(c)
 
 func paint() -> void:
 	touch.begin(); var y := title_bar("Training", "practise here, nobody is watching") + 20.0

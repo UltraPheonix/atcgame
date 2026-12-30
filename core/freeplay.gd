@@ -80,7 +80,7 @@ static func date_of(n: int) -> Dictionary: return Almanac.date(n)
 
 # ================================================================== opening, continuing
 func open(s: Dictionary) -> void:
-	file = str(s.get("file", "")); setup = _sane_setup(s); hours.clear(); days.clear(); tally = CALM.duplicate(); totals = CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": setup.day}, true); incident = {}; news = []; today = {}
+	file = str(s.get("file", "")); setup = _sane_setup(s); hours.clear(); days.clear(); tally = CALM.duplicate(); totals = CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": setup.day}, true); incident = {}; news = []; today = {}; boss = {}
 	crew = Crew.new(); _mail = 0
 	_start({"day": setup.day, "hour": setup.hour}, {"cold_start": setup.cold_start, "weather": setup.weather, "flow": setup.flow})
 
@@ -475,7 +475,7 @@ func _wear(h: float) -> Array:
 	return out
 
 func _condition() -> Array:
-	var o := ["%s now, wind %s, landing %s." % [weather_words().left(1).to_upper() + weather_words().substr(1), Sim.wx.wind_text(), " and ".join(PackedStringArray(Sim.rwy_config.arr))]]
+	var o := ["%s now, wind %s, %s." % [weather_words().left(1).to_upper() + weather_words().substr(1), Sim.wx.wind_text(), "landing " + " and ".join(PackedStringArray(Sim.rwy_config.arr)) if not Sim.rwy_config.arr.is_empty() else "no runway open for landing"]]
 	if not today.is_empty(): o.append("Today: %s. %s" % [today.name, today.brief])
 	return o
 
@@ -495,7 +495,7 @@ func _on_crash(a, b, where) -> void:
 
 ## The accident is written down before anybody can close the window.
 func _on_ended(_r: Dictionary) -> void:
-	if DayCurve.on(Sim.cfg) and not incident.is_empty() and incident.shut: _count(); var s := collect(); Keep.write(path, _head(s), s)
+	if DayCurve.on(Sim.cfg) and not incident.is_empty() and incident.shut: _count(); var s := collect(); boss = s.get("boss", {}); Keep.write(file if file != "" else path, _head(s), s)      # his brain is gone before the menu writes once more
 
 static func closed_hours(h: float) -> float: return 4.5 if h > 5.0 and h < 18.0 else 6.0
 

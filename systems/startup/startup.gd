@@ -144,7 +144,10 @@ func quiet() -> bool: return cold and not is_open
 func lit() -> bool: return b.live("shared")                                   ## the console itself has electricity
 static func right_freq(s: String) -> String: return EMERGENCY if s == "EMG" else str(Airport.FREQ[StringName(s)])
 static func landing() -> String:
-	var a: Array = Sim.rwy_config.get("arr", []); return str(a[0]) if not a.is_empty() else "27R"
+	var a: Array = Sim.rwy_config.get("arr", []); return str(a[0]) if not a.is_empty() else str(AIControllers.config_for(Sim.rwy_config.get("flow", "WEST")).arr[0])
+## The same for takeoffs. Both name a runway also while every one is closed, so nobody has to ask first.
+static func leaving() -> String:
+	var a: Array = Sim.rwy_config.get("dep", []); return str(a[0]) if not a.is_empty() else str(AIControllers.config_for(Sim.rwy_config.get("flow", "WEST")).dep[0])
 static func qnh() -> float: return snappedf(Sim.wx.altimeter if Sim.wx != null else 29.92, 0.01)
 static func rain() -> float: return Sim.wx.precip_rate if Sim.wx != null and Sim.wx.precip != "none" else 0.0
 

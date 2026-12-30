@@ -63,7 +63,7 @@ func controls() -> Array:
 	var out := [
 		{"kind": "turn", "id": "view", "text": "View", "names": ["27R", "Field", "27L", "Gates", "Follow"], "values": ["27R", "field", "27L", "gates", "follow"], "read": func(): return view, "write": set_view},
 		{"kind": "knob", "id": "zoom", "text": "Zoom", "min": 1.0, "max": 8.0, "step": 0.25, "read": func(): return main_view.z, "write": func(v): main_view.set_zoom(v)},
-		{"kind": "knob", "id": "move", "text": "Move", "min": -1900.0, "max": 1900.0, "step": 50.0, "read": func(): return main_view.c.x, "write": func(v): main_view.c.x = v; main_view.refresh()},
+		{"kind": "knob", "id": "move", "text": "Move", "min": -1900.0, "max": 1900.0, "step": 50.0, "read": func(): return main_view.c.x, "write": move_to},
 		{"kind": "switch", "id": "labels", "text": "Labels", "read": func(): return opt.tags, "write": func(v): opt.tags = v},
 		{"kind": "switch", "id": "routes", "text": "Routes", "read": func(): return opt.routes, "write": func(v): opt.routes = v}]
 	if position_id == &"GND": out.append({"kind": "keys", "id": "way", "cols": 1, "keys": [
@@ -81,6 +81,12 @@ func set_view(v: String) -> void:
 		"gates": main_view.c = Vector2(0, -90); main_view.set_zoom(2.75)
 		"follow": main_view.set_zoom(3.5); _follow()
 		_: home()
+
+## The knob Move, west to east. It lets go of the plane it follows, and from the whole field it goes a little nearer, or there is nothing to move.
+func move_to(x: float) -> void:
+	if view == "follow": view = "field"
+	if main_view.z < 1.05: main_view.set_zoom(1.5)
+	main_view.c.x = x; main_view.refresh()
 
 func _follow() -> void:
 	var ac := Game.selected
@@ -200,7 +206,7 @@ func plan_click(p: Vector3, px_per_m: float) -> bool:
 	if entry == "" and not SurfaceRoute.names().has(name): return false
 	if plan.is_empty():
 		var c: Dictionary = d.cmd.duplicate(true); c.t = d.t
-		if d.t == "TAXI" and str(c.get("runway", "")) == "": c.runway = ac.assigned_runway if ac.assigned_runway != "" else Sim.rwy_config.dep[0]
+		if d.t == "TAXI" and str(c.get("runway", "")) == "": c.runway = ac.assigned_runway if ac.assigned_runway != "" else Startup.leaving()
 		if d.t == "TAXI" and str(c.get("entry", "")) == "": c.entry = Airport.entries(c.runway)[0].name
 		plan = {"ac": ac, "cmd": c, "via": []}
 	if entry != "":
