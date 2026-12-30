@@ -8,6 +8,7 @@ const LATE_OK := 0.45            ## a clip that is not ready by this part of the
 
 var voices: RadioVoices
 var level_db := 0.0              ## volume of this frequency (the one the player works is loudest)
+var by_itself := true            ## ends when its slot is over; false = whoever opened it calls close(), as Radio does
 var _voice := AudioStreamPlayer.new()
 var _noise := AudioStreamPlayer.new()
 var _click := AudioStreamPlayer.new()
@@ -18,6 +19,7 @@ var _slot := 0.0
 var _on := false
 var _own := false
 var _tail := 0.0
+var _paused := false
 
 func _ready() -> void:
 	for p in [_voice, _noise, _click]: add_child(p)
@@ -52,6 +54,7 @@ func is_speaking() -> bool:
 	return _voice.playing and _voice.stream is AudioStreamWAV
 
 func set_paused(p: bool) -> void:
+	_paused = p
 	for x in [_voice, _noise, _click]: x.stream_paused = p
 
 func _play_click(n: String) -> void:
@@ -59,6 +62,7 @@ func _play_click(n: String) -> void:
 	if _click.stream != null: _click.play()
 
 func _process(delta: float) -> void:
+	if _paused: return                   # the slot stands still with the game
 	_t += delta
 	if not _on:
 		# a clip that started late may finish in the pause before the answer, but is never left hanging
@@ -67,6 +71,7 @@ func _process(delta: float) -> void:
 			if _tail < 0.25: _voice.volume_db -= 90.0 * delta
 			if _tail <= 0.0: _voice.stop()
 		return
+	if by_itself and _t > _slot: close(); return
 	if _key == "" or voices == null: return
 	var c := voices.clip(_key)
 	if not c.is_empty():

@@ -55,11 +55,15 @@ func _publish() -> void:
 	for k in n: sim.score[k] = n[k]
 	sim.score.streak = _streak
 
+## Clean calls in a row are counted where the calls are built (ui/composer.gd). Without it, everything that earns points counts.
+func _count_streak(pts: int) -> void:
+	var desk = UiKit.composer_node
+	if desk != null and is_instance_valid(desk) and "streak" in desk: _streak = desk.streak
+	else: _streak = _streak + 1 if pts > 0 else (0 if pts < 0 else _streak)
+
 ## Books points for the player. Other modules (events) use it too.
 func add(pts: int, text: String, kind := "info", ac: Aircraft = null, notable := false) -> void:
-	points += pts
-	_streak = _streak + 1 if pts > 0 else (0 if pts < 0 else _streak)
-	_publish()
+	points += pts; _count_streak(pts); _publish()
 	if notable or pts <= -40: moments.append({"time": sim.time, "text": text, "good": pts >= 0, "points": pts})
 	Bus.score_event.emit({"points": pts, "text": text, "kind": kind, "ac": ac, "time": sim.time})
 
@@ -128,6 +132,7 @@ func _go_around(ac: Aircraft) -> void:
 	var why: String = st.ga_reason if st != null else ""
 	if ac.emergency != "" or ac.tags.has("event_go_around"): return
 	if "wind" in why: return
+	if st != null and Airport.RWY.has(st.dep_rwy) and sim.closed_runways.has(Airport.RWY[st.dep_rwy].pair): return     # nobody could have landed there
 	var pos := &"TWR"
 	if "stable" in why or "high" in why: pos = &"APP"
 	elif _fresh(ac, 25.0): pos = _prev.get(ac.id, &"TWR")
@@ -218,7 +223,7 @@ func step(dt: float) -> void:
 	_chk = 0.0
 	for a in sim.aircraft:
 		var w: Dictionary = _pending.get(a.id, {})
-		if not w.is_empty() and a.request != w.kind: _close_wait(a, w); w = {}
+		if not w.is_empty() and (a.request != w.kind or w.mine != _mine(a.controller)): _close_wait(a, w); w = {}     # a desk that changes hands starts a new count
 		if a.request == &"" or not REQUEST_POS.has(a.request): continue
 		if w.is_empty(): w = {"kind": a.request, "t0": sim.time, "charged": 0, "mine": _mine(a.controller)}; _pending[a.id] = w
 		var over: float = sim.time - w.t0 - FAIR_WAIT.get(a.request, 60.0)
@@ -233,6 +238,17 @@ func _close_wait(a: Aircraft, w: Dictionary) -> void:
 	var r: Array = waits.get_or_add(k, [0, 0.0, 0.0])
 	r[0] += 1; r[1] += t; r[2] = maxf(r[2], t)
 
+## Pilots who are still waiting for the player at this moment: [[kind, seconds]]
+func open_waits() -> Array:
+	return _pending.values().filter(func(w): return w.mine).map(func(w): return [w.kind, sim.time - w.t0])
+
+## The longest anybody had to wait, answered or not.
+func longest_wait() -> float:
+	var x := 0.0
+	for k in waits: x = maxf(x, waits[k][2])
+	for w in open_waits(): x = maxf(x, w[1])
+	return x
+
 # ------------------------------------------------------------------ the end
 func grade_of(pct: float) -> String:
 	for g in [[97.0, "A+"], [92.0, "A"], [87.0, "A-"], [82.0, "B+"], [76.0, "B"], [70.0, "C+"], [62.0, "C"], [50.0, "D"]]:
@@ -244,8 +260,11 @@ func report() -> Dictionary:
 	var work: int = n.clearances + n.pushes + n.taxied + n.parked + n.takeoffs + n.landings + n.crossings + n.handoffs
 	var safety := clampf(100.0 - n.losses * 16.0 - n.wake * 9.0 - n.incursions * 28.0 - n.low_altitude * 6.0 - n.crashes * 100.0, 0.0, 100.0)
 	var late := 0.0; var cnt := 0; var delays := {}
-	for k in waits:
-		var r: Array = waits[k]
+	var all := waits.duplicate(true)
+	for w in open_waits(): # nobody answered them; those who have only just called are left out
+		if w[1] > FAIR_WAIT[w[0]]: var r: Array = all.get_or_add(w[0], [0, 0.0, 0.0]); r[0] += 1; r[1] += w[1]; r[2] = maxf(r[2], w[1])
+	for k in all:
+		var r: Array = all[k]
 		delays[REQUEST_NAME[k]] = {"count": r[0], "average": r[1] / maxi(r[0], 1), "longest": r[2]}
 		late += maxf(0.0, r[1] / maxi(r[0], 1) - FAIR_WAIT[k] * 0.6) * r[0]; cnt += r[0]
 	var avg_late := late / maxi(cnt, 1)
@@ -258,7 +277,7 @@ func report() -> Dictionary:
 	var top := moments.slice(0, 10)
 	top.sort_custom(func(a, b): return a.time < b.time)
 	var tot := [0, 0.0]
-	for k in waits: tot[0] += waits[k][0]; tot[1] += waits[k][1]
+	for k in all: tot[0] += all[k][0]; tot[1] += all[k][1]
 	return {"grade": grade_of(pct), "percent": snappedf(pct, 0.1), "points": points, "minutes": sim.time / 60.0, "safety": safety, "service": service, "accuracy": accuracy,
 		"movements": traffic.departed + traffic.landed, "departed": traffic.departed, "landed": traffic.landed, "movements_per_hour": (traffic.departed + traffic.landed) / hours,
 		"counts": n.duplicate(), "traffic": traffic.duplicate(), "delays": delays, "average_wait": tot[1] / maxi(tot[0], 1), "handled": work,

@@ -50,7 +50,9 @@ func step(dt: float) -> void:
 func lamp(s: String, n: int) -> String: return "off" if not b.board.UPS else ("red blink" if port[s] == n and not good[n] else ("green" if port[s] == n else ("white" if good[n] else "red")))
 func words(s: String) -> String: return "%s: plug in the %s way, %s" % [SITES[s], WAYS[port[s]], "light arrives" if plugged(s) else "no light. Move it to the other socket"]
 
-func well() -> void: good = {1: true, 2: true}; backup = "AUTO"; carries = ""
+func well() -> void:
+	backup = "AUTO"; carries = ""
+	for s in SITES: if not plugged(s): port[s] = 3 - port[s]
 
 func status() -> Array:
 	if not b.board.UPS: return [line("fibre", "Lines to the airport", "10", "Telecom room", "off", "No electricity.")]

@@ -144,7 +144,8 @@ func tick(delta: float) -> void:
 	AudioServer.set_bus_volume_db(_bus, lerpf(AudioServer.get_bus_volume_db(_bus), 0.0 if inroom else (-5.0 if deep else -9.0), minf(1.0, delta * 5.0)))
 	for n in _players:
 		var p: AudioStreamPlayer3D = _players[n]; var l: float = _level[n] * show
-		if l < 0.004: if p.playing: p.stop()
+		if l < 0.004:
+			if p.playing: p.stop()
 		else:
 			p.volume_db = T[n][1] + linear_to_db(l)
 			if n in ["rack", "cooling", "generator"]: p.pitch_scale = lerpf(0.55, 1.0, clampf(_level[n], 0.0, 1.0)) + 0.06 * maxf(0.0, _level[n] - 1.0)

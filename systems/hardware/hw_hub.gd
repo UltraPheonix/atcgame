@@ -10,6 +10,8 @@ static var _held: Hw
 static var _aim: Hw
 static var _held_t := 0.0            ## s the button is down on a dial without moving: after a moment it turns on by itself
 static var _ran := false
+static var _slip := Vector2.ZERO      ## how far the mouse has moved since the button went down on a knob
+const SLIP := 6.0                    ## pixels a finger moves during a click without meaning it
 static var _known := {}
 static var _last := 0
 var _voices: Array[AudioStreamPlayer3D] = []
@@ -69,6 +71,7 @@ func _process(dt: float) -> void:
 		if is_instance_valid(_aim): _aim.look.hot(false)
 		_aim = a
 		if a: a.look.hot(true)
+	if is_instance_valid(_held) and Game.state in [Game.State.PAUSED, Game.State.REPORT]: _let_go(false)
 	if is_instance_valid(_held) and _held.kind == "knob" and _held.has_meta("click") and not _held.has_meta("drag"):
 		var before := _held_t; _held_t += dt
 		for i in maxi(0, floori((_held_t - WAIT) * RUN)) - maxi(0, floori((before - WAIT) * RUN)): var at: Vector2 = _held.get_meta("click"); _ran = true; _held.turn(1 if at == Vector2.INF or at.x >= 0.0 else -1)
@@ -82,20 +85,23 @@ func _process(dt: float) -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
-		if is_instance_valid(_held) and _held.wants_drag(): _held.drag((e.screen_relative.x - e.screen_relative.y) / 420.0); get_viewport().set_input_as_handled()
+		if is_instance_valid(_held) and _held.wants_drag():
+			_slip += e.screen_relative; var by: Vector2 = e.screen_relative if _held.has_meta("drag") else _slip
+			if _held.has_meta("drag") or _slip.length() > SLIP: _held.drag((by.x - by.y) / 420.0)
+			get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton:
 		if not e.pressed and e.button_index == MOUSE_BUTTON_LEFT: _let_go()
 		elif e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and is_instance_valid(_aim) and _aim.wants_scroll():
 			_aim.scroll(e.button_index == MOUSE_BUTTON_WHEEL_UP); get_viewport().set_input_as_handled()
-		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT and is_instance_valid(_aim) and _aim.wants_drag(): _held = _aim; _held_t = 0.0; _ran = false     # the click itself still arrives at the knob
+		elif e.pressed and e.button_index == MOUSE_BUTTON_LEFT and is_instance_valid(_aim) and _aim.wants_drag(): _held = _aim; _held_t = 0.0; _ran = false; _slip = Vector2.ZERO     # the click itself still arrives at the knob
 	elif e is InputEventKey and not e.pressed and e.is_action_released("use"): _let_go()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: _let_go()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: _let_go(false)
 
-func _let_go() -> void:
+func _let_go(meant := true) -> void:
 	var h := _held; _held = null
 	if is_instance_valid(h):
 		if _ran and h.has_meta("click"): h.remove_meta("click")          # it has turned already
-		h.release()
+		h.release(meant)
 	_ran = false

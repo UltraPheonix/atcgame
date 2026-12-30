@@ -140,8 +140,8 @@ static func _start_page(g: String, more: Dictionary, groups: Array) -> void:
 	for l in LEARN.get(g, []): p.blocks.append({"k": "link", "to": l})
 	var i := groups.find(g); if i >= 0 and i + 1 < groups.size(): p.blocks.append({"k": "link", "to": "s_" + groups[i + 1]})
 
-## Weather nobody can repair: field/trouble.gd never counts it as solved, so it never pays, whatever its KINDS row says. The test watches this.
-const UNPAID := ["f_microburst"]
+## Troubles that never pay, whatever their KINDS row says. There is none now; the test watches this.
+const UNPAID := []
 
 ## Every trouble page starts with what the code knows about it.
 static func _strip(id: String) -> void:

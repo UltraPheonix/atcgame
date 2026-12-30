@@ -60,6 +60,7 @@ func think(ac: Aircraft, st: Nav.AcState) -> void:
 				if not ac.checked_in:
 					if ac.request == &"" and st.call_t < 0.0 and t >= float(ac.tags.get("call_at", float(ac.tags.get("added", 0.0)) + 4.0)): raise_request(ac, st, &"CHECKIN")
 				elif ac.request == &"": _vectors_nag(ac, st)
+			elif ac.controller == &"TWR" and ac.approach_runway == "" and ac.request == &"" and st.call_t < 0.0 and t - st.last_call > 60.0: raise_request(ac, st, &"HANDOFF", {"pos": &"APP"})
 		P.FINAL:
 			_final_calls(ac, st, t)
 
@@ -89,12 +90,18 @@ func _ground_calls(ac: Aircraft, st: Nav.AcState, t: float) -> void:
 		if t - float(st.said.get("vacated", t)) > 25.0: raise_request(ac, st, &"HANDOFF", {"pos": &"GND"})
 
 func _vectors_nag(ac: Aircraft, st: Nav.AcState) -> void:
+	var out := Units.dist_nm(ac.pos, Vector3.ZERO)
+	if out > 33.0 and (ac.asg_heading >= 0.0 or ac.approach_runway != "") and absf(Units.turn(ac.track, Units.bearing(Vector3.ZERO, ac.pos))) < 80.0:
+		# on a heading that somebody gave it and then forgot
+		st.nag_t = minf(st.nag_t, 85.0) - 0.5
+		if st.nag_t <= 0.0: st.nag_t = 85.0; call_in(ac, st, &"VECTORS", {"text": "we are %d miles out and flying away from the field, request a heading" % roundi(out)})
+		return
 	if not st.never_vectored or st.lat != Nav.Lat.HEADING or ac.asg_heading >= 0.0 or ac.approach_runway != "": return
 	st.nag_t -= 0.5
 	if st.nag_t <= 0.0:
 		st.nag_t = 85.0
 		call_in(ac, st, &"VECTORS", {"text": pick_text(["request vectors", "we are at the end of the arrival, request vectors", "looking for a turn towards the final"])})
-	if Units.dist_nm(ac.pos, Vector3.ZERO) > 33.0 and Units.turn(ac.track, Units.bearing(Vector3.ZERO, ac.pos)) < 80.0 and Airport.ARR_FIXES.has(ac.fix):
+	if out > 33.0 and absf(Units.turn(ac.track, Units.bearing(Vector3.ZERO, ac.pos))) < 80.0 and Airport.ARR_FIXES.has(ac.fix):
 		# never leave the airspace unattended: go back to the last fix of the arrival
 		ac.direct_fix = Airport.ARR_FIXES[ac.fix].via; st.lat = Nav.Lat.DIRECT
 		call_in(ac, st, &"VECTORS", {"text": "nobody gave us a turn, going back to " + ac.direct_fix})
@@ -263,6 +270,7 @@ func execute(ac: Aircraft, cmd: Dictionary) -> Dictionary:
 			if not ac.on_ground or ac.phase in [P.LANDING_ROLL]: return _no("We can't stop here")
 			if ac.phase == P.TAKEOFF_ROLL: return _cancel_takeoff(ac, st)
 			if ac.phase in [P.PARKED, P.ARRIVED]: return _ok()
+			if ac.cleared_takeoff: _cancel_takeoff(ac, st)     # it needs a new clearance afterwards
 			st.hold_cmd = true
 			if st.v == 0.0: ac.holding = true
 			clear_request(ac, [&"STUCK"])
@@ -531,6 +539,7 @@ func _break_off(ac: Aircraft, st: Nav.AcState) -> void:
 	st.said.erase("landing"); st.said.erase("landing2")
 	if was or st.lat == Nav.Lat.VISUAL or st.lat == Nav.Lat.LOC:
 		st.lat = Nav.Lat.HEADING; st.hdg_after = ac.heading
+		ac.asg_heading = roundf(ac.heading); ac.asg_turn = ""; st.turn_dir = ""     # straight on, not back to the heading that led it onto the localizer
 		if ac.asg_alt < ac.alt() - 100.0 or ac.asg_alt < 0.0: ac.asg_alt = maxf(2000.0, snappedf(ac.alt(), 500.0))
 	if ac.phase == P.FINAL: sim.set_phase(ac, P.ARRIVAL)
 
@@ -613,6 +622,7 @@ func _contact(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	if ac.on_ground: bad = pos == &"APP" or pos == &"CTR" or (pos == &"DEL" and ac.phase != P.PARKED)
 	else: bad = pos == &"DEL" or pos == &"GND" or (pos == &"CTR" and ac.is_arrival)
 	if bad: return _no("Confirm that frequency?")
+	if pos == &"TWR" and ac.phase in [P.PARKED, P.PUSHBACK]: return _no("We are still at the gate" if ac.phase == P.PARKED else "We are still on the pushback")
 	if pos == &"GND" and ac.phase == P.PARKED and not ac.has_clearance: return _no("We still need our clearance")
 	_set_controller(ac, st, pos)
 	if pos == &"CTR":

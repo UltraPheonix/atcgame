@@ -21,7 +21,7 @@ For about [[gen_back]] seconds there are no runway lights and no main radios. Pl
 ## What to do
 1. Count to ten. The generator starts by itself.
 2. Does it not? Look at the key in the equipment room: it must be on *Auto* or *Run*. You can also lift the cover beside *Start* in the cab.
-3. Your radio is silent in these seconds. That is normal: it waits for the generator too.
+3. Your main radio is silent in these seconds: it waits for the generator too. Is it urgent? Lift the red cover at your desk and flip to *Standby*: that radio lives on the batteries.
 4. Use the time. Look out: who is close to a runway?
 > If everything was ready, you do nothing at all. That is the trick.
 ## How to prevent it
@@ -31,9 +31,9 @@ You cannot. But key and change-over on *Auto*, full batteries and a full tank tu
 ## What you notice
 The town fails, ten seconds pass, and nothing happens. *Generator did not start* lights up.
 ## What it costs
-No runway lights, no cooling, and no radio: the standby radio hangs on the same board. The computers live on batteries, about half an hour.
+No runway lights, no cooling, and no main radio. The computers and the standby radio live on batteries, about half an hour.
 ## What to do
-1. Is a plane close to the runway? Show it a light with the light gun: steady green means land, flashing red means do not land.
+1. Lift the red cover at your desk and flip to *Standby*. Tell the planes close to the runway what they need to know.
 2. Go to the equipment room, to the generator. Press *Reset*. If the key is on *Auto* it tries again. Otherwise turn it to *Run*.
 3. Still nothing? Power board 2 in the radar room: *Generator 2* to *Run*.
 4. Lights and radio back? Call the planes that waited, then look at the fuel.
@@ -120,6 +120,315 @@ Nothing, if it is short. Low voltage hurts motors and makes lights weak. It pass
 3. When *Mains volts* is steady again, turn it back to *Auto*, and the key too.
 > It gives few points, because it is over soon. But you learn the change-over in peace.
 -> power
+=== t_line_fails | Town line dead
+## What you notice
+The lights flicker, then the everyday lights go out although the town outside is bright. The generator starts. A warning may come first.
+## What it costs
+The lift and the everyday lights are off, and the generator burns fuel.
+## What to do
+1. Go to the remote board. Turn *Town line* to the other letter: *A* or *B*. After two seconds the town feeds the tower again.
+2. When it is quiet, walk to the plant hall in the basement. Beside the transformer hold the button that frees the change-over.
+3. Turn *Town line* back to *Auto*. From now on it changes over by itself again.
+> If you do nothing, the technician frees the change-over after eight minutes. Until then the generator carries the tower.
+## How to prevent it
+When you hear that a line is not steady, turn *Town line* to the other one at once. Then nothing goes dark.
+-> power
+=== t_transformer_hot | Transformer hot
+## What you notice
+The hum from the basement gets louder, and *Machines* lights up. The needle *Oil* in the plant hall climbs.
+## What it costs
+At 105 degrees the transformer switches itself off, and the tower loses the town. That takes about six minutes.
+## What to do
+1. Win time: turn *Change-over* in the equipment room to *Generator*. The generator starts and takes the load off.
+2. Go to the plant hall in the basement. Press *Reset* on the transformer. Its fan turns again.
+3. Did it switch off already? Let the fan cool it below 90 degrees, then press *Reset* once more.
+4. Turn *Change-over* back to *Auto*.
+> If you do nothing, it switches off, the generator starts, and the technician comes after nine minutes.
+## How to prevent it
+It comes without a warning, mostly on hot days when much is switched on. Switch off what nobody needs.
+-> power
+=== t_fuel_pump | Day tank runs empty
+## What you notice
+The fuel of generator 1 gets less although it stands still. A pump has stopped, and a valve lets the fuel run back into the big tank.
+## What it costs
+Nothing now. But in the next power cut the generator stops after a short time.
+## What to do
+1. Turn *Fuel pump* on the remote board to the other number. It fills faster than the valve leaks.
+2. Go to the plant hall in the basement. Close *Valve 1*, then open it again. Now it holds.
+3. Press *Reset* on the pump with the red lamp.
+4. Turn *Fuel pump* back to *Auto*.
+> If you do nothing, the other pump helps after four minutes, and the technician comes after nine.
+## How to prevent it
+You cannot. Look at the fuel once in a while: a needle that falls while the generator stands still tells you first.
+-> batteries
+=== t_battery_string | Weak battery
+## What you notice
+The systems desk shows only half of the usual battery minutes. In the battery room one string has a red lamp.
+## What it costs
+One weak battery drags the healthy ones down. In a power cut the screens live much shorter.
+## What to do
+1. On the remote board press the button that switches the weak battery off. The other three carry on.
+2. Go to the battery room, level 10. Take a new battery from the shelf.
+3. Is the switch of that string still up? Pull it down first: it is live.
+4. Push the new battery in, then push the switch up again.
+> If you do nothing, the technician changes it after ten minutes.
+## How to prevent it
+Press *Test* at each string when it is quiet. It tells you which one gets tired.
+-> batteries
+=== t_pump_stops | Water pump stopped
+## What you notice
+The gurgling in the pipes stops, and the water no longer flows. The racks get warm.
+## What it costs
+The computers get too hot in about five minutes and switch themselves off.
+## What to do
+1. Turn *Water pump* on the remote board to the other number. It runs at once.
+2. Go to the plant hall in the basement. Press *Reset* on the pump with the red lamp.
+3. Turn *Water pump* back to *Auto*.
+> If you do nothing, the other pump takes over after about a minute. Then you have no reserve.
+## How to prevent it
+When you hear that a pump sounds rough, change to the other one at once. Then nothing stops.
+-> cooling
+=== t_chiller_trips | Chiller stopped
+## What you notice
+The water that goes up to the computers gets warm. In the plant hall one chiller has a red lamp.
+## What it costs
+The computers get too hot in about six minutes.
+## What to do
+1. Turn *Chiller* on the remote board to the other number.
+2. Go to the plant hall in the basement. Press *Reset* on the chiller with the red lamp.
+3. Turn *Chiller* back to *Auto*.
+> If you do nothing, the other chiller takes over after about a minute. Then you have no reserve.
+## How to prevent it
+It comes without a warning, mostly on hot days. Keep both chillers ready: no red lamp should wait for tomorrow.
+-> cooling
+=== t_water_leak | Water leak
+## What you notice
+The water pressure falls, and there is a puddle in the plant hall.
+## What it costs
+Below 0.7 bar the cooling stops. Then the computers get hot and switch themselves off.
+## What to do
+1. On the remote board turn *Outside air* to *Open*. It cools the computers in the meantime, in winter better than in summer.
+2. Go to the plant hall in the basement. Two pipes go up the tower, *Pipe A* and *Pipe B*. Close the one that drips.
+3. Open *Fill* until the needle is at 2 bar. It shuts by itself when the pipes are full.
+4. Turn *Outside air* back to *Shut*. The plumber mends the pipe and opens it after five minutes.
+! Close the pipe first. While it drips, the water runs out as fast as you fill it.
+> If you do nothing, the technician comes after eight minutes. That is late: the pressure is gone in two.
+## How to prevent it
+You cannot. But the needle falls slowly, so you have about two minutes.
+-> cooling
+=== t_water_air | Air in the cooling water
+## What you notice
+The pump in the plant hall gurgles, and the needle *Flow* trembles and sinks.
+## What it costs
+Bubbles carry no cold. The computers get warm.
+## What to do
+1. On the remote board turn *Outside air* to *Open*. That gives you time.
+2. Go to the plant hall in the basement. Open *Air valve* and wait. After about twelve seconds the lamp *Bubbles* goes out.
+3. The valve shuts by itself. Turn *Outside air* back to *Shut*.
+> If you do nothing, the technician comes after eight minutes.
+## How to prevent it
+You cannot. Listen when you walk past: a pump that gurgles has air in it.
+-> cooling
+=== t_water_filter | Water filter dirty
+## What you notice
+The needle *Flow* sinks to almost nothing. The computers get warm.
+## What it costs
+Little water, little cold. The racks reach their limit after some minutes.
+## What to do
+1. On the remote board turn *Outside air* to *Open*. That gives you time.
+2. Go to the plant hall in the basement. Open the way round the filter: the water takes the other pipe.
+3. Press *Wash*.
+4. Close the way round again, and turn *Outside air* back to *Shut*.
+> If you do nothing, the technician washes it after nine minutes.
+## How to prevent it
+It comes without a warning. Look at the needle *Flow* when you are in the basement anyway.
+-> cooling
+=== t_fibre_cut | Cable cut
+## What you notice
+A digger has cut a cable. Two of these stop together: approach radar, main radios, landing beams, wind and weather.
+## What it costs
+Everything that hangs on the cut cable is gone until somebody moves its plug.
+## What to do
+1. Is your radio silent? Lift the red cover at your desk and flip to *Standby*.
+2. Turn *Radio link* on the remote board to the most important one: *Radar*, *Radio*, *Beams* or *Wind*. It is slow and carries only one.
+3. Go to the telecom room, level 10. Each of the four has two sockets, north and south. Move every plug with a red lamp to the other socket.
+4. Turn *Radio link* back to *Auto*. The cable crew mends the ground by itself.
+> If you do nothing, the link picks one after two minutes, and the technician moves the plugs after nine.
+## How to prevent it
+Do not put all four plugs into the same way. Two north and two south is a good mix.
+-> computers
+=== t_card_fails | Computer card broken
+## What you notice
+One card in the server hall has a red lamp. *Machines* lights up.
+## What it costs
+Every important job has two cards. The second one now works for two. After about five minutes it gives up too, and the job is gone.
+## What to do
+1. Press *Ease the load* on the remote board. Now the second card lasts much longer.
+2. Take a spare card from the drawer in the server hall, level 10, or from the workshop in the basement.
+3. Push it into the slot with the red lamp. It copies the data by itself.
+> If you do nothing, the technician changes it after nine minutes. That is later than the second card lasts.
+## How to prevent it
+It comes without a warning. But one press on *Ease the load* makes it a small thing.
+-> computers
+=== t_tx_stuck | Transmitter stuck
+## What you notice
+You hear only noise on your frequency. One transmitter sends without stopping.
+## What it costs
+Nobody hears anybody on the main radio of that one desk.
+## What to do
+1. Lift the red cover at the desk and flip to *Standby*. Call the most urgent plane.
+2. When it is quiet, go to the telecom room, level 10. Hold the red key *Hold to stop* of the module that sends.
+3. Wait some seconds until its lamp is green. Then flip the desk back to *Main*.
+> Colleagues change their own desk by themselves after a while. The technician comes after seven minutes.
+## How to prevent it
+You cannot. Practise the switch at your desk once, so that your hand finds it.
+-> radios
+=== t_aerial_wet | Wet aerial plug
+## What you notice
+Pilots do not answer, on any desk. The needle *Returned* is far up: the power comes back instead of going out.
+## What it costs
+No desk reaches the pilots over this aerial, neither with the main radio nor with the standby radio.
+## What to do
+1. Go to the station console in the radar room. Turn *Aerial* to the other one: *Roof* or *Mast*. Call your planes.
+2. When it is quiet, go to the telecom room, level 10. Press *Dry the plug* and wait until the lamp *Water in it* is out.
+3. You may leave the switch where it is. Both aerials are equally good.
+> If you do nothing, a colleague turns the switch after more than a minute, and the plug dries in the wind.
+## How to prevent it
+You cannot. It happens mostly in the rain. A low needle *Returned* means that all is well.
+-> radios
+=== t_radar_motor | Radar motor failed
+## What you notice
+The sweep on the approach radar stands still, and the dots no longer move.
+## What it costs
+Approach has no radar picture.
+## What to do
+1. Turn *Radar motor* on the remote board to the other number. After some seconds the aerial turns again.
+2. Meanwhile let every plane keep its height and heading. Tower works with the window.
+3. When it is quiet, go to the telecom room, level 10. Press *Reset* on the motor with the red lamp.
+4. Turn *Radar motor* back to *Auto*.
+> If you do nothing, the other motor starts after about three minutes.
+## How to prevent it
+When you hear that the aerial turns unevenly, change to the other motor at once. Then the picture stays.
+-> radar
+=== t_radar_channel | Radar transmitter weak
+## What you notice
+Fewer and fewer planes on the approach radar, then none. The aerial still turns.
+## What it costs
+Approach has no radar picture.
+## What to do
+1. Turn *Radar channel* on the remote board to the other letter: *A* or *B*.
+2. Meanwhile let every plane keep its height and heading.
+3. When it is quiet, go to the telecom room, level 10. Press *Reset* on the channel with the red lamp.
+4. Turn *Radar channel* back to *Auto*.
+> If you do nothing, the other channel starts after about three minutes.
+## How to prevent it
+When the picture gets thinner, change the channel at once.
+-> radar
+=== t_radar_air | Radar loses dry air
+## What you notice
+The needle *Dry air* in the telecom room sinks slowly. *Machines* lights up.
+## What it costs
+Dry air keeps the pipe to the radar aerial from sparking. Below 0.12 bar it sparks, and the radar switches itself off.
+## What to do
+1. Turn *Air dryer* on the remote board to the other number. The needle climbs again.
+2. In a hurry? In the telecom room, level 10, open *Air bottle*. It fills the pipe in seconds and shuts by itself.
+3. Press *Reset* on the dryer with the red lamp.
+4. Turn *Air dryer* back to *Auto*.
+5. Is the radar off already? Fill the pipe first. Then press *Reset* at the station console and turn *Transmitter* to *On air*.
+> If you do nothing, the other dryer takes over after four minutes, just in time.
+## How to prevent it
+It comes without a warning, but you have about four minutes. That is plenty.
+-> radar
+=== t_radar_ice | Ice on the radar aerial
+## What you notice
+It is cold and wet, and the sweep of the approach radar gets slower and slower. The heater has not switched itself on.
+## What it costs
+First the picture is slow, then it is lost.
+## What to do
+1. Turn *Aerial heating* on the remote board to *On*. The same switch is in the telecom room, level 10.
+2. Wait about a minute until the lamp *Ice* is out.
+3. Leave it on *On* while it is cold, or turn it back to *Auto*.
+> If you do nothing, the technician comes after eight minutes.
+## How to prevent it
+In frost, turn *Aerial heating* to *On* before the ice comes.
+-> radar
+=== t_hall_smoke | Smoke in the server hall
+## What you notice
+Bells ring, *Fire* lights up, and a clock counts down from sixty. Something smoulders in rack C.
+## What it costs
+At zero, gas flows into the server hall. The fire is out, but the flow desk, the wall screens and the cameras are off for about two minutes.
+## What to do
+1. Go to power board 2 in the radar room. Switch *Rack C* off. Without electricity the smouldering stops, and the gas stays in its bottles.
+2. Too far away? Press *Hold the gas* on the remote board: the clock waits for a minute and a half.
+3. Wait until the smoke is gone. Then go to the server hall, level 10, and press *Reset* on the fire panel. *Bells off* makes it quiet sooner.
+4. Switch *Rack C* on again.
+> If you do nothing, the gas puts the fire out. Nobody gets hurt, but you get no points.
+## How to prevent it
+You cannot. But learn where *Rack C* is on power board 2. You have one minute.
+-> alarms
+=== t_hose_pressure | Fire hoses lose pressure
+## What you notice
+*Fire* lights up, but no bell rings. The small pump that keeps the pressure has stopped.
+## What it costs
+Nothing now. But the next fire takes longer, because the hoses are weak.
+## What to do
+1. Press *Fire pump* on the remote board. The big pump runs for some seconds and fills the hoses.
+2. Go to the plant hall in the basement. Press *Reset* on the small pump.
+> If you do nothing, the technician comes after nine minutes.
+## How to prevent it
+It comes without a warning. The needle *Pressure* at the fire pump should stand at 7 bar.
+-> alarms
+=== t_door_open | Door left open
+## What you notice
+*Door* lights up. An outer door stands open in the wind, and anybody can walk in.
+## What it costs
+The alarm window stays on. A second open door would hide behind it.
+## What to do
+1. Press *Send the guard* on the remote board. The guard walks there and shuts it.
+2. Or go to the telecom room, level 10. Press the button of that door on the door cabinet: a motor pulls it shut.
+> If you do nothing, the technician shuts it after seven minutes.
+## How to prevent it
+You cannot. It happens mostly in strong wind.
+-> alarms
+=== t_camera_dirty | Camera blind
+## What you notice
+One camera picture is blurred, or it stands still.
+## What it costs
+You see nothing there. The others work.
+## What to do
+1. Look through another camera, or out of the window.
+2. Go to the telecom room, level 10. Press the button of that camera on the camera cabinet. A dirty window gets a jet of water, a frozen picture starts again.
+3. Wait some seconds until its lamp is green.
+> If you do nothing, the technician cleans it after nine minutes.
+## How to prevent it
+You cannot. Rain and dust make it happen more often.
+-> alarms
+=== t_mast_stuck | Wind mast stuck
+## What you notice
+The wind at one runway end does not change any more, although the windsock moves.
+## What it costs
+Pilots land with old numbers. That is dangerous in gusts and crosswind.
+## What to do
+1. Go to the station console in the radar room. Turn *Wind mast* to another runway end.
+2. Go to the telecom room, level 10. On the weather cabinet hold the button *Free it* of the mast with the red lamp.
+3. Turn *Wind mast* back to the end where planes land.
+> You can also send the *Electrician* from the airfield desk. If you do nothing, the technician frees it after nine minutes.
+## How to prevent it
+You cannot. Ice makes it happen more often. Compare the number with the windsock.
+-> weather
+=== t_cloud_dirty | Cloud meter dirty
+## What you notice
+The screen for the ATIS shows no picture of the clouds, and you cannot make a new message.
+## What it costs
+Pilots hear an old message. In changing weather that is bad.
+## What to do
+1. Turn the switch on the remote board that says that you look at the clouds yourself to *By eye*. Now your own number counts, and you can make a new ATIS.
+2. Go to the telecom room, level 10. Press *Wash* on the weather cabinet.
+3. Turn the switch back to *Meter*. Your own number gets old while the clouds move.
+> If you do nothing, the technician cleans it after nine minutes.
+## How to prevent it
+You cannot. Rain makes it happen more often.
+-> weather
 @@machines
 === f_drain | Blocked drain
 ## What you notice
@@ -171,7 +480,7 @@ First the wind pushes a plane up, then it is suddenly gone. A plane can lose 30 
 ! Do not try to be quick here. Waiting is the right answer.
 === f_power_line | Power line down
 ## What you notice
-Lightning, then all lamps outside go dark. The tower itself stays bright: it has its own supply.
+Lightning, then all lamps outside go dark. The everyday lights of the tower go out too, and its generator starts. The systems desk says that the tower itself is healthy.
 ## What it costs
 No runway lights, no landing beams, no fuel pumps.
 ## What to do

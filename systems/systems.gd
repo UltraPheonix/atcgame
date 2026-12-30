@@ -108,7 +108,7 @@ func rebuild(cfg := {}) -> void:
 	b = Building.new(); Game.building = b
 	var wx: WeatherState = Sim.wx
 	if wx != null:
-		_weather(); var damp: bool = b.damp > 0.70 or not wx.precip in ["", "none"]
+		_weather(); b.solar_kw = b.sun_kw(); var damp: bool = b.damp > 0.70 or not wx.precip in ["", "none"]
 		b.set_knob("glass_heat", damp)              # the crew before you left things in order
 	_equip(cfg.get("machine", {}))
 	b.step(0.01); b.mains_volts = 400.0 if b.mains else 0.0; b.alarms.clear(); b.silenced = false
@@ -191,6 +191,7 @@ func refresh() -> void:
 func _on_changed(what: String) -> void:
 	_dirty = true
 	if what == "alarm": _messages()
+	elif what in ["breaker", "server"] and b.alarms.has(what): _messages(what)      # a second one, while the alarm for the first is still up
 
 func _on_works(_what: String) -> void: _dirty = true
 
@@ -212,26 +213,40 @@ func _once_a_second(dt: float) -> void:
 # ------------------------------------------------------------------ words
 static func advice(alarm_id: String) -> String: return ADVICE.get(alarm_id, "")
 
-func _messages() -> void:
+func _messages(only := "") -> void:
 	if Game.state != Game.State.SHIFT or startup.quiet(): return
 	for id in b.alarms:
-		if _told.has(id) and Sim.time - _told[id] < 240.0: continue
-		_told[id] = Sim.time
+		if only != "" and id != only: continue
+		var news := _failed(id).filter(func(x): return Sim.time - float(_told.get("%s %s" % [id, x], -999.0)) >= 240.0)
+		if _told.has(id) and Sim.time - _told[id] < 240.0 and news.is_empty(): continue
+		_told[id] = Sim.time; for x in news: _told["%s %s" % [id, x]] = Sim.time
 		if b.alarms[id].level == "info" or id == "battery": continue
 		if id == "radio" and not b.board.ESS: continue          # part of the power cut, already announced
 		if id == "runway_lights" and not b.board.ESS: continue
-		say(_words(id), "warn")
+		say(_words(id, news), "warn")
 
-func _words(id: String) -> String:
+## The breakers or computers behind one of the two alarms that can stand for several.
+func _failed(id: String) -> Array:
+	if id == "breaker": return b.breakers.keys().filter(func(c): return b.breakers[c] == "tripped")
+	return Building.SERVERS.keys().filter(func(s): return b.servers[s].state == Building.Srv.FAULT) if id == "server" else []
+
+func _words(id: String, news := []) -> String:
 	if id == "mains":
+		if b.gen_mode == "OFF" and works != null and works.no_generator: return "The electricity has failed. This airport has no large generator: turn generator 2 to Run, on power board 2 in the radar room."
 		if b.gen_mode == "OFF": return "The electricity has failed and the generator is switched off. Turn its key to RUN, in the equipment room downstairs."
+		if b.transfer == "MAINS": return "The electricity has failed, and the change-over switch stands on Mains: no generator can help. Turn it to Auto, in the equipment room downstairs."
 		return ADVICE.mains
+	if id == "gen_fail":
+		var t: String = ADVICE.gen_fail if b.fuel > 0.0 else "The generator did not start: its tank is empty. Turn generator 2 to Run, on power board 2 in the radar room."
+		return t + (" The standby radio at your desk lives on the batteries." if not b.board.ESS and b.live("radio_stby") else "")
 	if id == "server":
-		for s in Building.SERVERS:
-			if b.servers[s].state == Building.Srv.FAULT: return "%s has stopped. Hold its button on %s downstairs to restart it." % [Building.SERVERS[s][0], Building.CIRCUITS[Building.SERVERS[s][1]][0].to_lower().replace("rack a", "rack A").replace("rack b", "rack B")]
+		for s in (news if not news.is_empty() else Building.SERVERS.keys()):
+			var c: String = Building.SERVERS[s][1]; var rack: String = "r" + String(Building.CIRCUITS[c][0]).substr(1)
+			if b.servers[s].state == Building.Srv.FAULT and c == "rack_c": return "%s has stopped. Type \"restart %s\" on the Systems desk, or hold its button on %s in the server hall, level 10." % [Building.SERVERS[s][0], s.replace("_", " "), rack]
+			if b.servers[s].state == Building.Srv.FAULT: return "%s has stopped. Hold its button on %s downstairs to restart it." % [Building.SERVERS[s][0], rack]
 			if b.servers[s].state == Building.Srv.HOT: return "The computers switched themselves off because they are too hot. Get the cooling going again, downstairs."
 	if id == "breaker":
-		for c in b.breakers:
+		for c in (news if not news.is_empty() else b.breakers.keys()):
 			if b.breakers[c] == "tripped": return "The breaker \"%s\" has tripped. Push it off, then on, in the equipment room downstairs." % Building.CIRCUITS[c][0]
 	if id == "radio" and b.faults.has("radio_main") and b.radio_sel.values().all(func(v): return v == "STANDBY"): return "The main radio has failed. Every desk is already on standby."
 	if works != null and works.words(id) != "" and works.find(id).alarm: return works.words(id)
@@ -247,14 +262,14 @@ func _desks(dt: float) -> void:
 		if Game.is_player(pos): _staff.erase(pos); continue
 		var now: String = b.radio_sel[pos]; var other := "STANDBY" if now == "MAIN" else "MAIN"
 		var st: Dictionary = _staff.get(pos, {"t": 0.0, "back": false}); _staff[pos] = st
-		if radio_works(now) and not (now == "STANDBY" and st.back and radio_works("MAIN")): st.t = 0.0; continue
-		if not radio_works(other): st.t = 0.0; continue
+		if radio_works(now, pos) and not (now == "STANDBY" and st.back and radio_works("MAIN", pos)): st.t = 0.0; continue
+		if not radio_works(other, pos): st.t = 0.0; continue
 		st.t += dt
-		if st.t >= (STAFF_RETURNS if radio_works(now) else STAFF_REACTS): st.back = other == "STANDBY"; st.t = 0.0; b.set_radio(pos, other)
+		if st.t >= (STAFF_RETURNS if radio_works(now, pos) else STAFF_REACTS): st.back = other == "STANDBY"; st.t = 0.0; b.set_radio(pos, other)
 
-func radio_works(which: String) -> bool:
+func radio_works(which: String, pos := &"") -> bool:
 	var c := "radio_main" if which == "MAIN" else "radio_stby"
-	return b.live(c) and not b.faults.has(c) and (which == "STANDBY" or b.server_for("voice") != "")
+	return b.live(c) and not b.faults.has(c) and (which == "STANDBY" or b.server_for("voice") != "" and b.links.radio and not b.blocked.has(pos))
 
 ## Close to the ground at night a pilot who loses the runway lights does not wait. Nobody is blamed for it (tag event_go_around).
 func _pilots(dt: float) -> void:

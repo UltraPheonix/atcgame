@@ -239,7 +239,7 @@ func _choose_craft() -> void:
 
 func _find_siren() -> void:
 	var best = null; var bd := INF
-	for v in Sim.vehicles:
+	for v in Sim.vehicles if Game.state == Game.State.SHIFT else []: # they stand where they are after the shift, and while the game is paused
 		if not v is Dictionary or str(v.get("kind", "")) != "fire" or not v.get("lights", false): continue
 		var d := listener.distance_squared_to(v.pos)
 		if d < bd: bd = d; best = v

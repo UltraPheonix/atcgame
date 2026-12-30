@@ -49,6 +49,7 @@ class Entry:
 	var vapour_a := 0.0
 	var haze: MeshInstance3D
 	var wrecked := false
+	var glowing := false
 	var trail := 0.0
 	var pick_t := 0.0
 	var pose_sig := PackedFloat32Array()
@@ -341,9 +342,10 @@ func _effects(e: Entry, sdt: float) -> void:
 			if e.rev > 0.4 and d.eng.size() > 0:
 				var en: Array = d.eng[randi() % d.eng.size()]; puffs.spawn(g * Vector3(en[0], 0.6, en[2] - d.mlg + 1.5), fwd * (gs + 9.0) + Vector3(randf_range(-5, 5), randf_range(1, 5), randf_range(-3, 3)), randf_range(0.9, 1.6), 1.5, 10.0 * k, Color(.84, .87, .90, .22 * wet), 1)
 	_vapour(e, sdt); _haze(e)
-	if ac.phase == Aircraft.Phase.CRASHED: _wreck(e, sdt); return
+	if ac.phase == Aircraft.Phase.CRASHED and ac.on_ground: _wreck(e, sdt); return     # until then it falls, burning
+	if e.glowing and not ac.on_fire: e.glowing = false; v.mat.set_shader_parameter("glow", 0.0)
 	if ac.on_fire:
-		e.fire_acc += sdt * (16.0 + gs * 0.30); v.mat.set_shader_parameter("glow", 0.10 + 0.06 * sin(t * 17.0) * sin(t * 11.3)); var src := Vector3(d.eng[1][0], d.eng[1][1], d.eng[1][2] + d.eng[1][4] * 0.8 - d.mlg) if d.eng.size() > 1 else Vector3(0, d.C, d.nlg - d.mlg)
+		e.glowing = true; e.fire_acc += sdt * (16.0 + gs * 0.30); v.mat.set_shader_parameter("glow", 0.10 + 0.06 * sin(t * 17.0) * sin(t * 11.3)); var src := Vector3(d.eng[1][0], d.eng[1][1], d.eng[1][2] + d.eng[1][4] * 0.8 - d.mlg) if d.eng.size() > 1 else Vector3(0, d.C, d.nlg - d.mlg)
 		while e.fire_acc > 1.0:
 			e.fire_acc -= 1.0; var p := g * src; var vel := fwd * gs * (0.62 if not ac.on_ground else 0.8)
 			puffs.spawn(p - fwd * randf() * gs * sdt, vel, randf_range(.22, .45), 0.9 * k, 2.2 * k, Color(1, 1, 1, .85), 2)
@@ -383,9 +385,10 @@ func _on_crash(a, b, pos) -> void:
 func _wreck(e: Entry, sdt: float) -> void:
 	var v := e.vis; var d: Dictionary = v.d; var ac := e.ac
 	if not e.wrecked:
-		e.wrecked = true; var side := 1.0 if e.seed_ > 0.5 else -1.0; var xf := Transform3D(Basis(Vector3.UP, Units.yaw(ac.heading + (e.seed_ - .5) * 50.0)), Vector3(ac.pos.x, maxf(ac.pos.y, 0.0), ac.pos.z)); v.transform = xf
+		e.wrecked = true; var side := 1.0 if e.seed_ > 0.5 else -1.0; var xf := Transform3D(Basis(Vector3.UP, Units.yaw(ac.heading + (e.seed_ - .5) * 50.0)), ac.pos); v.transform = xf
 		v.set_lod(mini(v.lod, 1)); v.model.rotation = Vector3(deg_to_rad(-1.6), 0, deg_to_rad(5.5 * side)); v.model.position.y = -(d.C - d.R) * 0.80; v.gear(0.0, 0.0); v.flaps(0.6); v.spin(0.0, 0.0); v.mat.set_shader_parameter("soot", 0.85); v.mat.set_shader_parameter("cabin", 0.0)
 		v.add_child(AircraftPuffs.debris(d, e.seed_, v.mat))
+	v.position = ac.pos      # it slides on until it stops
 	v.mat.set_shader_parameter("glow", 0.22 + 0.10 * sin(t * 13.0) * sin(t * 7.7)); e.fire_acc += sdt * 22.0; var k: float = clampf(v.k, .3, 1.8)
 	while e.fire_acc > 1.0:
 		e.fire_acc -= 1.0; var p := v.global_transform * Vector3(randf_range(-7, 7) * k, d.C * .5, randf_range(-6, 5) * k)

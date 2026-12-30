@@ -25,6 +25,7 @@ var cursor_mode := false
 var binoculars_on := false
 var zoom := 6.0
 var zoom_max := 12.0             ## the telescope reaches further than the binoculars
+var _zoom_was := 6.0
 var bino_readout := false
 var gun_on := false
 var gun_signal := 0
@@ -107,10 +108,14 @@ func _playing() -> bool:
 
 func _on_state(s: int) -> void:
 	if s == Game.State.MENU or s == Game.State.REPORT: _drop_everything()
-	elif s == Game.State.PAUSED: shining = false; _bino_held = false
-	else: camera.make_current()
-	if s != Game.State.SHIFT: _set_hover(null)
+	elif s == Game.State.SHIFT: camera.make_current()
+	if s != Game.State.SHIFT: _let_go(); _set_hover(null); _thing = null; _panel_far = false; prompt_text = ""      # else the wheel in the menu turns the dial behind it
 	_mouse()
+
+## A menu or another window has taken the mouse: whatever a finger held down is let go, because nobody will tell us when it really is.
+func _let_go() -> void:
+	shining = false; _looking = false; _release_panel()
+	if _bino_held: set_binoculars(false)
 
 func _drop_everything() -> void:
 	unfocus(); set_binoculars(false); put_light_gun()
@@ -142,7 +147,7 @@ func _pointer() -> Vector2:
 	return get_viewport().get_mouse_position() if _free_pointer() else get_viewport().get_visible_rect().size * 0.5
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: shining = false; _bino_held = false; _looking = false; _release_panel()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT: _let_go()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and is_inside_tree(): _mouse()
 
 # ------------------------------------------------------------------ input
@@ -475,7 +480,9 @@ func _process(d: float) -> void:
 func _follow_composer() -> void:
 	var c: Node = Game.main.mods.get("composer") if Game.main and "mods" in Game.main else null
 	var w: bool = c != null and c.has_method("wants_mouse") and c.wants_mouse()
-	if w != _composer_wants: _composer_wants = w; if _playing() and focused_panel_id == "": set_cursor_mode(w)
+	if w != _composer_wants:          # on lines of their own, or the elif belongs to the inner if
+		_composer_wants = w
+		if _playing() and focused_panel_id == "": set_cursor_mode(w)
 	elif w == false and focused_panel_id != "" and cursor_mode: cursor_mode = false
 
 func _zone_sound() -> void:
@@ -520,16 +527,20 @@ func _camera(d: float) -> void:
 	camera.global_transform = t; camera.fov = fov
 
 func set_binoculars(b: bool) -> void:
-	if b and (focused_panel_id != "" or gun_on or cursor_mode or _zone == &"radar"): return
+	if b and (focused_panel_id != "" or gun_on or cursor_mode and _composer_wants or _zone == &"radar"): return
 	if b == binoculars_on: return
+	if b and cursor_mode: set_cursor_mode(false)       # one looks through them with the head, not with the pointer
 	binoculars_on = b; _sway = 1.0
 	if b: _zoom_now = zoom
-	else: _bino_held = false; zoom_max = 12.0; zoom = minf(zoom, zoom_max)
+	else:
+		_bino_held = false
+		if zoom_max > 12.0: zoom_max = 12.0; zoom = _zoom_was          # it was the telescope: the binoculars magnify as before
 	if _tower: _tower.binoculars.visible = not b
 
 ## The brass telescope: slower to aim, but it reads a registration two miles away.
 func use_telescope() -> void:
-	zoom_max = 30.0; zoom = 20.0; set_binoculars(true)
+	set_binoculars(true)
+	if binoculars_on: _zoom_was = zoom; zoom_max = 30.0; zoom = 20.0; _zoom_now = zoom
 
 func _look_closer(d: float) -> void:
 	_bino_k = move_toward(_bino_k, 1.0 if binoculars_on else 0.0, d * 4.0)

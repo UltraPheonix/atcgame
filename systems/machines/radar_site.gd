@@ -15,7 +15,7 @@ var heat := "AUTO"                       ## OFF | AUTO | ON
 var heater_ok := true                    ## the automatic side of it
 var refill := false
 
-func _init(works: TowerWorks) -> void: super(works); motors.patience = 170.0; channels.patience = 170.0; dryers.patience = 260.0
+func _init(works: TowerWorks) -> void: super(works); motors.patience = 170.0; channels.patience = 170.0; dryers.patience = 240.0      # before the air is below LOW
 func power() -> bool: return b.board.UPS
 func heating() -> bool: return power() and (heat == "ON" or (heat == "AUTO" and heater_ok and b.outside_temp < 4.0))
 
@@ -66,7 +66,7 @@ func can(kind: String) -> bool:
 	match kind:
 		"radar_motor": return motors.spare()
 		"radar_channel": return channels.spare()
-		"radar_air": return dryers.spare() and air > 0.3
+		"radar_air": return dryers.spare() and air > 0.34
 		"radar_ice": return heat != "ON" and ice < 0.2
 	return true
 func likely(kind: String) -> float: return (8.0 if b.outside_temp < 1.0 and b.damp > 0.7 else 1.0 if b.outside_temp < 3.0 else 0.0) if kind == "radar_ice" else 1.0

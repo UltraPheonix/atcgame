@@ -60,6 +60,7 @@ var _shade := 0.0
 var _lift_t := 0.0
 var _wash_t := 0.0
 var _wipe_t := -1.0
+var _wiped := false                      ## the washer has switched the wipers on, so it switches them off again
 var _inside := false
 var _down := false
 
@@ -96,8 +97,9 @@ func _exit_tree() -> void:
 ## A new shift has a new Building; everything on the walls looks at it from now on.
 func use_building(nb: Building) -> void:
 	b = nb; own.clear(); smelling.clear(); all_full = false; _before_full = {}
-	for k in {"washer": false, "shades_way": 0, "crash": false, "fire": "", "kettle": false, "lift_called": false, "tap": false, "microwave": false, "music": false}.keys(): state[k] = {"shades_way": 0, "fire": ""}.get(k, false)
-	for id in parts: if parts[id].kind == "spare": parts[id].restore()
+	for k in {"washer": false, "shades_way": 0, "crash": false, "fire": "", "kettle": false, "lift_called": false, "tap": false, "microwave": false, "music": false}.keys(): put(k, {"shades_way": 0, "fire": ""}.get(k, false))      # not only in the books: the water and the spray stop too
+	_wipe_t = -1.0; _wiped = false
+	for id in parts: if parts[id].kind in ["spare", "torch"]: parts[id].restore()
 	for c in controls.values(): c._grace = 0.0; c.poll()
 	for l in lamps.values(): l.poll()
 
@@ -258,6 +260,7 @@ func _tick_slow() -> void:
 	HwLamp.test_all = b.lamp_test > 0.0
 	for q in _lit: q[0].set_lit(q[1].call(null))
 	_watch(); _see()
+	for id in things: if SystemPlaces.THINGS[id].kind == "touch": things[id].prompt = SystemPlaces.THINGS[id].words[1 if state[SystemPlaces.THINGS[id].key] else 0]
 	if not _inside: return
 	var on := PackedFloat32Array(); on.resize(32)
 	for s in SystemPlaces.SLOTS: on[SystemPlaces.SLOTS[s]] = [0.0, 2.0, 1.0, 3.0, 0.0, 2.0][b.servers[s].state] if b.live(Building.SERVERS[s][1]) else 0.0
@@ -317,7 +320,10 @@ func _things_move(dt: float) -> void:
 	if state.washer:
 		_wash_t -= dt; if _wash_t <= 0.0: put("washer", false)
 	if _wipe_t >= 0.0:
-		_wipe_t -= dt; if _wipe_t < 0.0 and int(b.knobs.wipers) == 1: b.set_knob("wipers", 0)
+		_wipe_t -= dt
+		if _wipe_t < 0.0:
+			if _wiped and int(b.knobs.wipers) == 1: b.set_knob("wipers", 0)
+			_wiped = false
 	if state.lift_called:
 		if b.live("lift"):
 			_lift_t += dt
@@ -340,7 +346,8 @@ func set_kettle(v: bool) -> void: put("kettle", v)
 func push(key: String) -> void:
 	if key != "washer": return
 	if not b.board.MAIN: _toast("The washer pump has no electricity."); return
-	put("washer", true); _wash_t = 2.2; _wipe_t = 7.5; if int(b.knobs.wipers) == 0: b.set_knob("wipers", 1)
+	put("washer", true); _wash_t = 2.2; _wipe_t = 7.5
+	if int(b.knobs.wipers) == 0: _wiped = true; b.set_knob("wipers", 1)
 
 ## way: 1 up, -1 down, 0 stop. They keep moving until they arrive or somebody presses Stop.
 func move_shades(way: int) -> void:
@@ -379,6 +386,7 @@ func set_crash(v: bool) -> void:
 func crash_words() -> String: return "Crash alarm is ON. Twist it to switch the siren off" if state.crash else "Crash alarm. Press for a crash or a fire on the airfield: siren, station doors, fire engines"
 
 func set_fire(id: String, v: bool) -> void:
+	if state.fire != "": v = false          # it rings already: every call point says "put the glass back", so each of them ends it
 	put("fire", id if v else ""); b.note("Fire alarm %s" % ("pressed" if v else "reset"))
 	if v: _toast("Fire alarm in the tower. The bells ring until you put the glass back.", "warn")
 func fire_words() -> String: return "Fire alarm is ringing. Put the glass back to stop the bells" if state.fire != "" else "Fire alarm. Press the glass if something burns in the tower"
@@ -471,7 +479,7 @@ func text(id: String) -> String:
 func gen_word() -> String: return "green" if b.gen == Building.Gen.RUN else ("green blink" if b.gen in [Building.Gen.CRANK, Building.Gen.WARM, Building.Gen.COOL] else "off")
 func battery_words() -> String:
 	if not b.ups_on: return "The batteries are switched off"
-	return "%s %d minutes left" % ["The computers run on the batteries." if b.on_battery() else "The batteries are ready.", roundi(minf(b.ups_minutes(), 999.0))]
+	return "%s %s left" % ["The computers run on the batteries." if b.on_battery() else "The batteries are ready.", HwKit.many(roundi(minf(b.ups_minutes(), 999.0)), "minute")]
 
 # ------------------------------------------------------------------ computers
 func server_light(id: String) -> String:
@@ -483,7 +491,7 @@ func server_words(id: String) -> String:
 	if not b.live(Building.SERVERS[id][1]): return "%s is dark: %s has no electricity" % [n, rack]
 	match b.servers[id].state:
 		Building.Srv.OFF: return "%s is switched off. Press to start it" % n
-		Building.Srv.BOOT: return "%s is starting, %d seconds left" % [n, maxi(1, ceili(Building.SERVERS[id][2] - b.servers[id].t))]
+		Building.Srv.BOOT: return "%s is starting, %s left" % [n, HwKit.many(maxi(1, ceili(Building.SERVERS[id][2] - b.servers[id].t)), "second")]
 		Building.Srv.RUN: return "%s is running. Press to switch it off, hold to restart it" % n
 		Building.Srv.HOT: return "%s switched itself off because it is too hot here" % n
 		Building.Srv.UPDATE: return "%s is installing new software. Leave it alone" % n

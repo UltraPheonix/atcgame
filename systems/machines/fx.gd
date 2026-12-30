@@ -82,7 +82,8 @@ func tick(dt: float) -> void:
 	for n in LOOPS:
 		var l: Array = LOOPS[n]; if l[4] != rooms.level: continue
 		var want: float = float(_loops[n][2].call(null)) if Game.state == Game.State.SHIFT else 0.0; var k := move_toward(float(_loops[n][1]), want, dt / (0.1 if "bell" in n else 1.8)); _loops[n][1] = k
-		if k < 0.004: if _loops[n][0] != null: _loops[n][0].queue_free(); _loops[n][0] = null
+		if k < 0.004:
+			if _loops[n][0] != null: _loops[n][0].queue_free(); _loops[n][0] = null
 		elif Audio.live and stream(l[0], true) != null:
 			if _loops[n][0] == null: _loops[n][0] = _player(l[0], -60.0, l[2], spot(l[3]), true); _loops[n][0].play(randf() * 2.0 if not "bell" in n else 0.0)
 			_loops[n][0].volume_db = l[1] + linear_to_db(k); if not "bell" in n: _loops[n][0].pitch_scale = lerpf(0.6, 1.0, k)

@@ -209,7 +209,7 @@ func show_clip(c: Dictionary) -> bool:
 ## Opens the investigation once more from the end-of-shift page; done is emitted again afterwards.
 func review() -> void:
 	if finding.is_empty() or _phase != IDLE: return
-	stage.close(); _event = {"kind": finding.kind, "t": finding.event_t}; _phase = PAGE; _c = 0.0; _line1.text = ""; _line2.text = ""; _dark(1.0, "", "")
+	stage.close(); _overlays(false); _event = {"kind": finding.kind, "t": finding.event_t}; _phase = PAGE; _c = 0.0; _line1.text = ""; _line2.text = ""; _dark(1.0, "", "")
 	page = Page.new(); add_child(page); move_child(page, 0)
 	page.setup(self, stage, finding); page.leave.connect(func(): if _phase == PAGE: _phase = LEAVING; _c = 0.0); page.begin()
 

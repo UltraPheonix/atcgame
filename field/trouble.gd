@@ -119,18 +119,18 @@ func _stand(fuelling: bool) -> String:
 	var l: Array = Airport.stands.keys().filter(func(id): return Airport.stands[id].kind != "ga" and Airport.stands[id].kind != "remote"); return str(l[rng.randi() % l.size()]) if not l.is_empty() else "12"
 
 func _begin(x: Dictionary) -> void:
-	var f := sys.f; x.phase = "on"; x.t = 0.0; x.t0 = Sim.time; var z: float = Airport.PAIRS[x.pair].z
+	var f := sys.f; x.phase = "on"; x.t = 0.0; var z: float = Airport.PAIRS[x.pair].z
 	if x.large: _calm_large = PAUSE_LARGE / maxf(difficulty, 0.4)
 	_calm = PAUSE_SMALL / maxf(difficulty, 0.4)
 	match x.kind:
-		"frost": for s in f.surface[x.pair]: s.ice = maxf(s.ice, rng.randf_range(0.25, 0.6)); s.temp = minf(s.temp, -1.0)
+		"frost": for s in f.surface[x.pair]: if s.chem < 0.25: s.ice = maxf(s.ice, rng.randf_range(0.25, 0.6)); s.temp = minf(s.temp, -1.0)      # what is treated does not freeze
 		"birds": f.flocks.append({"id": f._next, "pos": Vector2(rng.randf_range(-900.0, 1100.0), z + rng.randf_range(-70.0, 70.0)), "n": rng.randi_range(35, 60), "kind": "gulls", "away": false, "t": 0.0}); f._next += 1; f.changed.emit("birds")
 		"microburst": var e := AirportField.end_pos(x.end); f.start_burst(e + Vector2(signf(e.x) * rng.randf_range(200.0, 900.0), rng.randf_range(-200.0, 200.0)), rng.randf_range(26.0, 34.0))
 		"debris": f.drop_debris(x.pair, -1.0, ["a piece of tire", "a metal strip", "a wheel cover"][rng.randi() % 3])
 		"fuel_spill": f._note("fuel", "Fuel spill at stand %s" % x.at); f.line.emit("fuel", "Fuel is running out at stand %s! Press the fuel stop." % x.at, true)
 		"drone": var e2 := AirportField.end_pos(x.end); f.start_drone(e2 + Vector2(signf(e2.x) * rng.randf_range(500.0, 2200.0), -300.0 if x.pair == AirportField.PAIRS[0] else 260.0))
 		_: f.break_part(x.id)
-	if HOW.has(x.kind): sys.say_to_player(HOW[x.kind] % x.at, "warn")
+	if HOW.has(x.kind) and (x.kind != "frost" or f.worst(x.pair) <= 2): sys.say_to_player(HOW[x.kind] % x.at, "warn")
 	started.emit(x.kind)
 	if difficulty >= BUSY and _linked.is_empty() and PAIR_OF.has(x.kind) and rng.randf() < 0.55 * minf(difficulty, 1.6):
 		var l: Array = PAIR_OF[x.kind].filter(func(k): return get_running(k).is_empty()); if not l.is_empty(): _linked = {"kind": l[rng.randi() % l.size()], "t": rng.randf_range(60.0, 150.0), "pair": x.pair}
@@ -195,11 +195,15 @@ func _run(x: Dictionary) -> void:
 	match x.kind:
 		"power_line": ok = f.has_power(); over = not f.faults.has(x.id)
 		"ils": ok = f.ils_ok(x.end) or not Sim.rwy_config.arr.has(x.end); over = not f.faults.has(x.id)
-		"microburst": ok = false; over = f.burst.is_empty()
+		"microburst":
+			if not Sim.rwy_config.arr.has(x.end) or Sim.aircraft.any(func(a): return a.phase == Aircraft.Phase.FINAL and AirportField.SIDE.get(a.approach_runway, "") == x.pair or a.phase == Aircraft.Phase.HOLD_SHORT and AirportField.SIDE.get(a.assigned_runway, "") == x.pair): x.wanted = true
+			over = f.burst.is_empty(); ok = over and x.has("wanted") and sys.points.last_use.get(x.pair, -999.0) < Sim.time - x.t + 45.0      # waiting is all one can do: somebody wanted that runway and nobody used it
 		"drone": over = f.drone.is_empty()
 		"frost": ok = f.surface[x.pair].all(func(s): return s.ice <= 0.15); over = ok
 		"birds": ok = f.strike_risk(x.pair) < 0.06; over = ok
-		"debris": ok = not f.debris.has(x.pair); over = ok
+		"debris":
+			ok = not f.debris.has(x.pair); over = ok
+			if not ok and x.t > 25.0 and not f.debris[x.pair].known: f.debris[x.pair].known = true; f.line.emit("ops", "A crew has seen %s on runway %s." % [f.debris[x.pair].text, x.pair], true)
 		"fuel_spill":
 			if not x.has("shut") and (f.fuel_stop or x.t > 45.0):
 				x.shut = x.t
@@ -219,7 +223,8 @@ func _pay(x: Dictionary) -> int:
 	var k: Dictionary = KINDS[x.kind]; var st := sys.staff; var since: float = x.t0; var did := false
 	match x.kind:
 		"power_line": did = st.by_player("grid", since)
-		"ils": did = st.by_player("tx", since)
+		"ils": did = st.by_player("tx", since) or sys.tower_is_player() and not Sim.rwy_config.arr.has(x.end)
+		"microburst": did = sys.tower_is_player()
 		"fuel_spill": did = st.by_player("fuel_stop", since)
 		"frost": did = st.by_player("deice", since) or st.by_player("plough", since)
 		"birds": did = st.by_player("birds", since)

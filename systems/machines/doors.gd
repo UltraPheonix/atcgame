@@ -38,7 +38,7 @@ func call_guard() -> void:
 	guard = GUARD_S; say("You: \"Please check the doors.\"  Guard: \"I am on my way.\"", "info"); w.noise("relay", "doors")
 func left_open() -> Array: return open.keys().filter(func(d): return d in WATCHED and open[d] > 12.0)
 func door_lamp(d: String) -> String: return "off" if not b.live("shared") else (("red blink" if d in left_open() else "amber") if open.has(d) else "green")
-func door_words(d: String) -> String: return "%s: %s" % [DOORS[d][0], "open for %d seconds" % int(open[d]) if open.has(d) else "shut"]
+func door_words(d: String) -> String: return "%s: %s" % [DOORS[d][0], "open for " + many(int(open[d]), "second") if open.has(d) else "shut"]
 
 ## For whoever draws the camera pictures: "ok" | "dirty" | "frozen"
 func camera(c: String) -> String: return cams.get(c, "ok")

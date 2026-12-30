@@ -32,7 +32,7 @@ func _init(works: TowerWorks) -> void:
 
 # ------------------------------------------------------------------ the two lines
 func volts(l: String) -> float:
-	return 0.0 if not line_ok[l] or b.outages.has("town") else 10.4 + 0.05 * sin(w.time * 0.6 + (1.0 if l == "B" else 0.0))      # thousands of volts
+	return 0.0 if not line_ok[l] or b.outages.has("town") or b.outages.has("airport") else 10.4 + 0.05 * sin(w.time * 0.6 + (1.0 if l == "B" else 0.0))      # thousands of volts
 func fed() -> bool: return line_ok[now] and not tripped and _gap <= 0.0
 func set_pick(v: String) -> void: pick = v; w.noise("relay", "lines"); w.changed.emit("power")
 func reset_change() -> void:
@@ -120,29 +120,32 @@ func _batteries(dt: float) -> void:
 func step(dt: float) -> void: _lines(dt); _fuel(dt); _batteries(dt)
 
 func well() -> void:
-	line_ok = {"A": true, "B": true}; stuck = false; fan = true; tripped = false; pumps.well = {1: true, 2: true}; back = false; valve = {1: true, 2: true}
+	stuck = false; pick = "AUTO"; fan = true; if tripped: oil = minf(oil, 89.0)      # a dead line is for the electricity company
+	tripped = false; pumps.well = {1: true, 2: true}; back = false; valve = {1: true, 2: true}
 	for s in strings: s.health = maxf(s.health, 0.94); s.on = true
 
 func status() -> Array:
 	var o := []; var town: bool = b.outages.has("town"); var line_name := "Town line %s" % now
 	if town: o.append(line("lines", "Town lines", "B", "Plant hall", "fault", "Both town lines are dead: the whole town is dark.", "The tower lives on generator and batteries.", "Wait, and watch the fuel. The company is working on it.", false))
+	elif b.outages.has("airport"): o.append(line("lines", "Town lines", "B", "Plant hall", "fault", "The power line of the whole airport is down.", "The tower lives on generator and batteries.", "Nothing to repair in the tower. Turn \"Line\" to the other side at the airfield desk.", false))
 	elif not line_ok[now]: o.append(line("lines", "Town lines", "B", "Plant hall", "fault", "%s is dead and the change-over is stuck." % line_name, "The generator burns fuel, the lift and the everyday lights are dark.", "Turn the switch \"Town line\" to %s, on the remote board." % ("B" if now == "A" else "A")))
 	elif stuck: o.append(line("lines", "Town lines", "B", "Plant hall", "warn", "The tower lives on line %s, but the change-over is stuck." % now, "Nothing helps by itself if this line fails too.", "Hold \"Free the change-over\" at the transformer, plant hall."))
 	elif not line_ok["B" if now == "A" else "A"]: o.append(line("lines", "Town lines", "B", "Plant hall", "warn", "One of the two town lines is dead.", "There is no reserve until it is repaired.", "Nothing to do. The electricity company is on it.", false))
 	else: o.append(line("lines", "Town lines", "B", "Plant hall", "ok", "Both lines are alive, the tower uses line %s." % now))
 	if tripped: o.append(line("transformer", "Transformer", "B", "Plant hall", "fault", "The transformer got too hot and switched itself off.", "No electricity from the town.", "Press Reset on its fan, plant hall, below 90 degrees."))
-	elif not fan: o.append(line("transformer", "Transformer", "B", "Plant hall", "warn", "The transformer fan stands still: %d degrees, it stops at %d." % [roundi(oil), int(TRIP_C)], "It will switch the tower off.", "Turn the transfer switch to GENERATOR, equipment room: that takes the load off. Then press Reset on the fan, plant hall."))
+	elif not fan: o.append(line("transformer", "Transformer", "B", "Plant hall", "warn", "The transformer fan stands still: %d degrees, it stops at %d." % [roundi(oil), int(TRIP_C)], "It will switch the tower off.", "Turn the change-over switch to Generator, equipment room: that takes the load off. Then press Reset on the fan, plant hall."))
 	else: o.append(line("transformer", "Transformer", "B", "Plant hall", "ok", "%d degrees, the fan runs." % roundi(oil)))
 	if back or not pumps.well[1] or not pumps.well[2]:
-		o.append(line("fuel_store", "Fuel store", "B", "Plant hall", "fault" if b.fuel < 40.0 else "warn", "The day tank of generator 1 runs empty: %d litres left. %s." % [roundi(b.fuel), pump_words()] if back else pump_words() + ".", "Without fuel the generator stops in the next power cut.",
-			"Turn \"Fuel pump\" to %d on the remote board, then close and open valve 1 and press Reset, plant hall." % pumps.other() if back and not pumps.works() else "Close valve 1 in the plant hall, then open it again." if back else "Press Reset on the pump, plant hall."))
+		var bad := 1 if not pumps.well[1] else 2
+		o.append(line("fuel_store", "Fuel store", "B", "Plant hall", "fault" if b.fuel < 40.0 else "warn", "The day tank of generator 1 runs empty: %d litres left. %s." % [roundi(b.fuel), pump_words()] if back else "Fuel pump %d has stopped. %s." % [bad, pump_words()], "Without fuel the generator stops in the next power cut.",
+			"Turn \"Fuel pump\" to %d on the remote board, then close and open valve 1 and press Reset, plant hall." % pumps.other() if back and not pumps.works() else "Close valve 1 in the plant hall, then open it again." if back else "Press Reset on pump %d, plant hall." % bad))
 	elif not valve[1] or not valve[2]: o.append(line("fuel_store", "Fuel store", "B", "Plant hall", "warn", "The valve to a day tank is closed.", "That generator gets no new fuel.", "Open it again, plant hall."))
 	else: o.append(line("fuel_store", "Fuel store", "B", "Plant hall", "ok", "%d litres in the big tank. %s." % [roundi(store), pump_words()]))
 	var k := weak(); var off := strings.filter(func(s): return not s.on).size()
-	if k >= 0: o.append(line("strings", "Battery strings", "10", "Battery room", "warn", "Battery string %d is weak%s." % [k + 1, "" if strings[k].on else " and switched off"], "The batteries last %d minutes instead of 30." % roundi(b.ups_minutes()) if strings[k].on else "A quarter less battery time.",
+	if k >= 0: o.append(line("strings", "Battery strings", "10", "Battery room", "warn", "Battery string %d is weak%s." % [k + 1, "" if strings[k].on else " and switched off"], "The batteries last %s instead of 30." % many(roundi(b.ups_minutes()), "minute") if strings[k].on else "A quarter less battery time.",
 		("Switch it off: press \"Weak battery off\" on the remote board. " if strings[k].on else "") + "Then fit a new battery, battery room, level 10."))
 	elif off > 0: o.append(line("strings", "Battery strings", "10", "Battery room", "warn", "%d of %d battery strings are switched off." % [off, STRINGS], "Less battery time.", "Push their switches up, battery room, level 10."))
-	else: o.append(line("strings", "Battery strings", "10", "Battery room", "ok", "Four healthy strings, %d minutes together." % roundi(minf(b.ups_minutes(), 99.0))))
+	else: o.append(line("strings", "Battery strings", "10", "Battery room", "ok", "Four healthy strings, %s together." % many(roundi(minf(b.ups_minutes(), 99.0)), "minute")))
 	return o
 
 # ------------------------------------------------------------------ troubles

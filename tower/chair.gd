@@ -39,9 +39,16 @@ func push(v: Vector3) -> void:
 	velocity = Vector3(v.x, 0, v.z).limit_length(1.6); _spin = randf_range(-1.5, 1.5); set_physics_process(true)
 
 func _physics_process(d: float) -> void:
-	move_and_slide(); position.y = Airport.CAB_FLOOR_Y if position.y > Airport.CAB_FLOOR_Y - 1.0 else Airport.RADAR_FLOOR_Y
+	var from := position; var low := _floor(); move_and_slide(); var now := _floor()
+	if now < 0.0 or absf(now - low) > 0.03: position = from; velocity = Vector3.ZERO          # a step or the stairs: castors stop there
+	else: position.y = now
 	velocity = velocity.move_toward(Vector3.ZERO, d * 2.2); rotation.y += _spin * d; _spin = move_toward(_spin, 0.0, d * 2.5)
 	if velocity.length() < 0.02: velocity = Vector3.ZERO; set_physics_process(false)
+
+## Height of the floor under the castors: one desk stands on a step of its own.
+func _floor() -> float:
+	var at := global_position; var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.3, 0), at - Vector3(0, 0.5, 0), 1, [get_rid()]))
+	return -99.0 if hit.is_empty() else tower.to_local(hit.position).y
 
 ## Rolls under the person; returns the eye position to use (tower space).
 func take() -> void:

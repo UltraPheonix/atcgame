@@ -256,7 +256,9 @@ class Slide extends Control:
 		return Rect2(fs * 0.5, y, size.x - fs, 0)
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton:
-			if e.button_index == MOUSE_BUTTON_LEFT: _drag = e.pressed; if e.pressed: _seek(e.position.x)
+			if e.button_index == MOUSE_BUTTON_LEFT:
+				_drag = e.pressed
+				if e.pressed: _seek(e.position.x)
 			elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_UP: value += step; changed.emit(value)
 			elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN: value -= step; changed.emit(value)
 			accept_event()

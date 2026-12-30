@@ -28,7 +28,10 @@ func _init(works: TowerWorks) -> void: super(works); for z in ZONES: smoke[z] = 
 func dampers_shut() -> bool: return dampers == "SHUT" or (dampers == "AUTO" and (gas == "count" or gas == "out"))
 
 func step(dt: float) -> void:
-	if burning and not b.live("rack_c"): burning = false; say("The rack is without electricity. The smouldering stops.", "good"); w.changed.emit("fire")
+	if burning and not b.live("rack_c"):
+		burning = false; say("The rack is without electricity. The smouldering stops%s." % (", and the gas stays in its bottles" if gas == "count" else ""), "good")
+		if gas == "count": gas = "ready"; count = 0.0; held = 0.0
+		w.changed.emit("fire")
 	if burning: smoke.hall = minf(1.0, smoke.hall + dt / 70.0); _smouldered += dt
 	else: smoke.hall = maxf(0.0, smoke.hall - dt / (170.0 if dampers_shut() else 45.0))
 	if alarm == "":
@@ -88,13 +91,17 @@ func zone_words(z: String) -> String: return "%s, level %s: %s" % [ZONES[z][0], 
 func gas_lamp() -> String: return {"ready": "green", "count": "amber" if held > 0.0 else "red fast", "out": "red", "empty": "amber"}[gas]
 func gas_words() -> String:
 	match gas:
-		"count": return "Gas waits, %d seconds" % ceili(held) if held > 0.0 else "Gas goes in %d seconds. Press Hold to stop the clock" % ceili(count)
+		"count": return "Gas waits, " + many(ceili(held), "second") if held > 0.0 else "Gas goes in %s. Press Hold to stop the clock" % many(ceili(count), "second")
 		"out": return "Gas is in the server hall. The fire is out"
 		"empty": return "The bottles are empty. New ones come after the shift"
 	return "The gas is ready"
 func seconds() -> int: return ceili(held if held > 0.0 else count) if gas == "count" else 0
 
-func well() -> void: for z in smoke: smoke[z] = 0.0
+func well() -> void:
+	pump_ok = true; bar = BAR
+	if burning or gas == "count": return
+	for z in smoke: smoke[z] = 0.0
+	if alarm != "": reset()
 
 func status() -> Array:
 	var o := []

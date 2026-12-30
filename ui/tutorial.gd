@@ -7,13 +7,24 @@ var t := 0.0                  # seconds in this step
 var seen := {}                # facts collected from signals
 var _done_t := -1.0
 var _yaw := INF; var _turned := 0.0; var _from := Vector3.INF
-var _late := false
+var card := Rect2()            # where it was last drawn; the hud keeps its own texts out of it
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE; theme = UiKit.theme()
-	Bus.command_executed.connect(func(ac, cmd): if Game.is_player(&"TWR"): seen[String(cmd.t)] = int(seen.get(String(cmd.t), 0)) + 1; seen["last_" + String(cmd.t)] = ac)
+	Bus.command_executed.connect(_on_command)
 	Bus.player_focus_changed.connect(func(id): if str(id) != "": seen["focus"] = str(id))
-	Bus.phase_changed.connect(func(ac, _o, n): if n == Aircraft.Phase.CLIMB: seen["airborne"] = ac; elif n == Aircraft.Phase.LANDING_ROLL: seen["landed"] = ac)
+	Bus.phase_changed.connect(func(ac, _o, n):
+		if n == Aircraft.Phase.CLIMB: seen["airborne"] = ac
+		elif n == Aircraft.Phase.LANDING_ROLL: seen["landed"] = ac)
+
+## What the player did. The other desks send planes on as well, so of those only the two count that nobody but Tower gives.
+func _on_command(ac: Aircraft, cmd: Dictionary) -> void:
+	var k := String(cmd.t)
+	if k == "CONTACT":
+		if ac.is_arrival and str(cmd.get("pos", "")) == "GND": k = "to_ground"
+		elif not ac.is_arrival and str(cmd.get("pos", "")) == "APP": k = "to_approach"
+		else: return
+	seen[k] = true
 
 func start(_id: String) -> void:
 	var P := Aircraft.Phase
@@ -24,7 +35,7 @@ func start(_id: String) -> void:
 			"done": func(): return _from != Vector3.INF and Game.player and Game.player.global_position.distance_to(_from) > 2.0},
 		{"title": "Read a screen", "body": "Look at the surface radar on the Tower desk and press E to lean in. Yellow is arriving, blue is leaving. Press Esc to lean back.",
 			"done": func(): return seen.has("focus")},
-		{"title": "Pick a plane", "body": "Someone will call when they are ready. Click a plane out of the window, on a screen, or press F for whoever has waited longest.",
+		{"title": "Pick a plane", "body": "Someone will call when they are ready. Click a plane out of the window, on a screen, or press F for the most urgent caller.",
 			"wait": func(): return _mine().is_empty(), "waiting": "Nobody needs you yet. Watch the final approach to the right, or press ] to speed up time.",
 			"done": func(): return Game.selected != null and Game.is_player(Game.selected.controller)},
 		{"title": "Give your first landing clearance", "body": "An arrival is on final. Select it, lean in to the command screen on your desk with E, touch \"Cleared to land\", read the words, then touch Transmit. You can only talk to pilots from a desk, so stay close.",
@@ -38,16 +49,18 @@ func start(_id: String) -> void:
 			"wait": func(): return _find(func(a): return a.request == &"CROSS") == null and not seen.has("CROSS"), "waiting": "It is still slowing down and turning off.",
 			"done": func(): return seen.has("CROSS")},
 		{"title": "Pass it on", "body": "Once it is across, send it to Ground with \"Contact Ground\". Every plane is handed from desk to desk like this.",
-			"done": func(): return seen.has("CONTACT")},
+			"done": func(): return seen.has("to_ground")},
 		{"title": "Now a departure", "body": "Select the plane holding short of the south runway. If the runway is empty and nobody is crossing, clear it for takeoff.",
 			"wait": func(): return _find(func(a): return a.phase == P.HOLD_SHORT or a.phase == P.LINED_UP) == null and not seen.has("TAKEOFF"), "waiting": "Ground is still bringing the next departure out to you.",
 			"done": func(): return seen.has("TAKEOFF")},
 		{"title": "Wheels up", "body": "When it is climbing, hand it over with \"Contact Approach\". Behind a heavy jet, wait two minutes before the next takeoff: the air is still spinning.",
-			"done": func(): return seen.has("airborne") and int(seen.get("CONTACT", 0)) >= 2},
+			"done": func(): return seen.has("airborne") and seen.has("to_approach")},
 		{"title": "The tower is yours", "body": "Keep going until the shift ends. Press H whenever you want a second opinion, and Esc when you have had enough.",
 			"done": func(): return t > 16.0},
 	]
 	i = 0; t = 0.0
+	# the simulation leaves a guided shift empty: parked aircraft and calm traffic, the first landing after about five minutes
+	if Sim.traffic != null and Sim.traffic.paused: Sim.traffic._fleet(); Sim.traffic.open_airport()
 
 func _mine() -> Array:
 	return Sim.aircraft.filter(func(a): return a.request != &"" and Game.is_player(a.controller))
@@ -82,7 +95,7 @@ func _draw() -> void:
 	var body := UiKit.wrap(s.body, 392.0, 17)
 	var wait_l := UiKit.wrap(s.waiting, 392.0, 15) if waiting else PackedStringArray()
 	var h := 62.0 + body.size() * 24.0 + (wait_l.size() * 21.0 + 10.0 if waiting else 0.0) + 12.0
-	var r := Rect2(18, size.y - h - 30.0, 432, h)
+	var r := Rect2(18, size.y - h - 30.0, 432, h); card = r
 	var ok := _done_t >= 0.0
 	UiKit.box(self, r, Color(UiKit.BG, 0.92), 5, UiKit.GOOD if ok else UiKit.LINE2, 1)
 	for k in steps.size(): # progress ticks along the top edge

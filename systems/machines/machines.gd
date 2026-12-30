@@ -168,7 +168,9 @@ func _follow() -> void:
 	if works != null and works.sound.is_connected(fx.heard): works.sound.disconnect(fx.heard)
 	works = w; works.sound.connect(fx.heard); s.machines = self; _moves.clear()
 	for id in parts: parts[id].k = 0.0; parts[id].node.transform = parts[id].home; parts[id].node.visible = true
-	for c in controls.values(): c._grace = 0.0; c.poll(false)
+	for c in controls.values():
+		c._grace = 0.0; c.poll(false)
+		if c.kind == "mushroom" and not c._read.is_valid(): c.set_value(false, false)      # pulled out again before the shift
 	for l in lamps.values(): l.poll()
 	for n in held.values(): n.visible = false
 	fx.new_shift(); poll()

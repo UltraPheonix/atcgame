@@ -119,14 +119,14 @@ func _write() -> void:
 	# buttons
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); h.modulate.a = 0.0; add_child(h); blocks.append(h); h.set_meta("foot", true)
 	h.add_child(_btn("Work it again", UiKit.Btn.PRIMARY, 200, func(): _leave_with(again)))
-	if crash and host != null and not host.finding.is_empty(): h.add_child(_btn("See the investigation again", UiKit.Btn.NORMAL, 290, func(): host.review()))
+	if crash and host != null and not host.finding.is_empty(): h.add_child(_btn("See the investigation again", UiKit.Btn.NORMAL, 290, func(): visible = false; host.review()))   # a new page comes when it is closed
 	h.add_child(_btn("Main menu", UiKit.Btn.NORMAL, 160, func(): _leave_with(menu)))
 	# the clips
 	if not clips.is_empty():
 		_cap = Ink.new(); _cap.mouse_filter = Control.MOUSE_FILTER_IGNORE; _cap.size = Vector2(560, 10); add_child(_cap)
 		_chips = HBoxContainer.new(); _chips.add_theme_constant_override("separation", 6); _chips.alignment = BoxContainer.ALIGNMENT_END; _chips.modulate.a = 0.0; add_child(_chips); blocks.append(_chips)
 		for i in clips.size():
-			var c := UiKit.Btn.new(clip_name(clips, i), UiKit.Btn.NORMAL, 15, Vector2(0, 38)); c.custom_minimum_size.x = UiKit.width(c.text, 15) + 34.0; c.pressed.connect(func(): _next = i if i != _shown else -1); _chips.add_child(c)
+			var c := UiKit.Btn.new(clip_name(clips, i), UiKit.Btn.NORMAL, 15, Vector2(0, 38)); c.custom_minimum_size.x = UiKit.width(c.text, 15) + 34.0; c.pressed.connect(func(): _next = c.get_index() if c.get_index() != _shown else -1); _chips.add_child(c)
 
 func _leave_with(s: Signal) -> void:
 	if host != null: host.hide_clip()
@@ -152,7 +152,8 @@ func _process(d: float) -> void:
 	for i in blocks.size():
 		var want := smoothstep(0.35 + i * 0.22, 1.1 + i * 0.22, _t)
 		if blocks[i].modulate.a < want: blocks[i].modulate.a = want
-	if clips.is_empty(): return
+	if clips.is_empty(): _cover.color.a = move_toward(_cover.color.a, 0.0, d); return
+	if host.busy(): return # the investigation has the stage
 	if _said != "":
 		_said_t -= d
 		if _said_t <= 0.0: _said = ""; _caption()
@@ -160,7 +161,7 @@ func _process(d: float) -> void:
 		_c = move_toward(_c, 1.0, d * 1.9); _cap.modulate.a = 1.0 - _c
 		if _c >= 1.0:
 			if host.show_clip(clips[_next]): _shown = _next
-			else: clips.remove_at(_next); _chips.get_child(_next).queue_free(); _shown = -1; _next = 0 if not clips.is_empty() else -1; return
+			else: clips.remove_at(_next); var gone := _chips.get_child(_next); _chips.remove_child(gone); gone.queue_free(); _shown = -1; _next = 0 if not clips.is_empty() else -1; return
 			_next = -1; _said = ""; _caption()
 			for i in _chips.get_child_count(): _chips.get_child(i).on = i == _shown
 	else:
@@ -169,7 +170,7 @@ func _process(d: float) -> void:
 	_cover.color.a = smoothstep(0.0, 1.0, _c)
 
 func _on_moved(from: float, to: float) -> void:
-	if _shown < 0: return
+	if _shown < 0 or host.busy(): return
 	for e in clips[_shown].rec.events:
 		if e.kind == "radio" and e.t > from and e.t <= to and e.text != "": _said = "%s: %s" % [e.cs if e.from == "PILOT" else ("You" if e.player else UiKit.pos_name(e.pos)), e.text]; _said_t = maxf(e.dur, 3.0); _caption()
 
@@ -248,6 +249,7 @@ static func streak_text(n: int) -> String:
 static func tip(rep: Dictionary) -> String:
 	var c: Dictionary = rep.get("counts", {}); var f: Dictionary = rep.get("inquiry", {})
 	if rep.get("crashed", false): return f.lesson if str(f.get("lesson", "")) != "" else "Before every runway clearance, look at the runway and at the final."
+	if held_back(rep): return "The grade stops at %d until you have done three jobs, a landing or a takeoff for example. Stay a little longer." % roundi(rep.percent)
 	var lost := [[(100.0 - float(rep.get("safety", 100.0))) * 0.5, "safety"], [(100.0 - float(rep.get("service", 100.0))) * 0.3, "service"], [(100.0 - float(rep.get("accuracy", 100.0))) * 0.2, "accuracy"]]
 	lost.sort_custom(func(x, y): return x[0] > y[0])
 	if lost[0][0] >= 1.0:
@@ -261,8 +263,8 @@ static func tip(rep: Dictionary) -> String:
 				if c.get("go_arounds", 0) > 0 and c.get("go_arounds", 0) * 7.0 >= (100.0 - float(rep.get("service", 100.0))) * 0.4: return "Most go-arounds start four miles out. If the runway is not free by then, slow the next arrival or hold the takeoff."
 				var worst := ""; var x := 0.0; var over := 1.0; var d: Dictionary = rep.get("delays", {})
 				for k in d: if d[k].longest / float(FAIR.get(k, 60.0)) > over and d[k].count > 0: x = d[k].longest; over = x / float(FAIR.get(k, 60.0)); worst = k
-				if worst != "": return "The longest wait was %d seconds, for %s. Answer the oldest call first, F picks it for you." % [roundi(x), worst]
-				return "Answer the oldest call first, F picks it for you. Even \"stand by\" keeps a pilot calm."
+				if worst != "": return "The longest wait was %d seconds, for %s. Press F after every call, it takes you to the most urgent caller." % [roundi(x), worst]
+				return "Press F after every call, it takes you to the most urgent caller. Even \"stand by\" keeps a pilot calm."
 			"accuracy":
 				if c.get("readbacks_missed", 0) * 9.0 >= float(c.get("wrong_clearances", 0)) / maxf(c.get("clearances", 1), 1.0) * 120.0 and c.get("readbacks_missed", 0) > 0: return "Read along while the pilot repeats your words. If one number differs, press Correct."
 				if c.get("wrong_clearances", 0) > 0: return "Compare the flight plan with the strip before you read out a clearance: route, height, code."
@@ -275,10 +277,14 @@ static func goal_tip(g: Dictionary) -> String:
 	match str(g.get("id", "")):
 		"landings", "movements": return "Use the gap behind every landing: line the next one up while the runway is being cleared."
 		"streak": return "A streak ends with the first wrong or missing word. Take one second more before you transmit."
-		"wait": return "Look for the oldest call first. F picks it for you."
+		"wait": return "Press F after every call, it takes you to the most urgent caller."
 		"calm": return "Look four miles out. If the runway will not be free, slow that arrival now."
 		"quiet": return "Give another height before you turn two planes towards each other."
 	return "You were close: %s." % (str(g.text).left(1).to_lower() + str(g.text).substr(1))
+
+## The three parts are worth more than the grade: too little happened for a better one (sim/score.gd).
+static func held_back(rep: Dictionary) -> bool:
+	return int(rep.get("handled", 3)) < 3 and float(rep.get("safety", 0.0)) * 0.5 + float(rep.get("service", 0.0)) * 0.3 + float(rep.get("accuracy", 0.0)) * 0.2 > float(rep.get("percent", 0.0)) + 0.5
 
 ## What was almost within reach.
 static func almost(rep: Dictionary) -> String:
@@ -289,5 +295,5 @@ static func almost(rep: Dictionary) -> String:
 		if d > 0 and d <= 4: return "%s short of a goal: %s." % ["Only one" if d == 1 else "Only %d" % d, str(g.text).left(1).to_lower() + str(g.text).substr(1)]
 	var pc := float(rep.get("percent", 0.0)); var up := []
 	for q in GRADES: if q[0] > pc: up = q
-	if not up.is_empty() and up[0] - pc <= 3.0: return "%.1f points more would have been %s %s." % [up[0] - pc, "an" if up[1].left(1) == "A" else "a", up[1]]
+	if not up.is_empty() and up[0] - pc <= 3.0 and not held_back(rep): return "%.1f points more would have been %s %s." % [up[0] - pc, "an" if up[1].left(1) == "A" else "a", up[1]]
 	return ""

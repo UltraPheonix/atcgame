@@ -9,8 +9,8 @@ Everything you tell a pilot goes through the *Command screen* at your desk.
 6. Listen. The answer stands at the bottom. Wrong? Touch *Correct* at once.
 > Example: the pilot says 27R and you said 27L. That sounds like a small thing. It is the wrong runway.
 ## How much help?
-= *Trainee* | The blanks are filled in for you. You check and send.
-= *Controller* | You make the decisions. Half as many points again.
+= *Easy* | The blanks are filled in for you. You check and send.
+= *Normal* | You make the decisions. Half as many points again.
 = *Expert* | You fill in everything, without tips. Double points.
 -> rules
 === rules | Good radio talk

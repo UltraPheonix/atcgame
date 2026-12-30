@@ -1,9 +1,12 @@
 # Stations
 === where | Where everything is
-The tower has three rooms that matter. The stairs join them.
+The tower has three rooms that matter most. The stairs join them.
 = Cab, on top | Delivery, Ground, Tower, ramp desk, airfield desk, owner's desk and the live table. Windows all round.
 = Radar room, below | Approach, the flow desk, the systems desk and the station console on the west wall.
 = Equipment room | Behind the door in the radar room. Generator, breakers, batteries, computer racks, radio transmitters and cooling.
+= Remote board | In the radar room, on the east wall beside power board 2. Switches for the machines on the other floors.
+= Level 10, one floor down | Server hall, telecom room and battery room.
+= Basement | Plant hall and workshop: transformer, water pumps, chillers, fuel.
 @plan cab | seat:DEL=Delivery, seat:GND=Ground, seat:TWR=Tower, seat:RAMP=Ramp, seat:BOSS=Owner, airport=Airfield, table=Live table, alarm_panel=Alarms
 @plan radar | seat:APP=Approach, seat:FLOW=Flow, seat:SYS=Systems, console=Station console, generator=Generator, distribution=Breakers, battery=Batteries, rack_a=Rack A, rack_b=Rack B, radio=Transmitters, cooling=Cooling
 === del | Delivery

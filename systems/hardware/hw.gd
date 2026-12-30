@@ -248,12 +248,13 @@ func drag(k: float) -> void:
 	var v := clampf(float(get_meta("drag", value)) + k * (_hi - _lo), _lo, _hi); set_meta("drag", v)
 	var w := _snap(v); if not same(w, value): _change(w)
 
-func release() -> void:
-	if has_meta("click") and not has_meta("drag"): var at: Vector2 = get_meta("click"); remove_meta("click"); use_at(at)
+## meant = false: the button was not let go but taken away (another window in front), so it is no click.
+func release(meant := true) -> void:
+	if meant and has_meta("click") and not has_meta("drag"): var at: Vector2 = get_meta("click"); remove_meta("click"); use_at(at)
 	for m in ["drag", "click"]: if has_meta(m): remove_meta(m)
 	if not pressed: return
 	pressed = false; _auto = 0.0; _aim_parts(true); _sound("off", -5.0)
-	if _hold_s() > 0.0 and not _long: _fire()
+	if meant and _hold_s() > 0.0 and not _long: _fire()
 
 func _hold_s() -> float: return float(opts.get("hold", 0.0))
 func _snap(v: float) -> float: return clampf(_lo + roundf((v - _lo) / _step) * _step, _lo, _hi)
@@ -362,6 +363,7 @@ func describe() -> String:
 		"button", "button_latch":
 			var s := ""
 			if opts.has("action"): s = "%s. Press to %s" % [n, opts.action]
+			elif kind == "button" and not _read.is_valid() and _hold_s() > 0.0: return "%s. Hold to %s" % [n, opts.get("hold_action", "restart it")]      # a short press does nothing
 			elif kind == "button" and not _read.is_valid(): s = "%s. Press the button" % n
 			else: s = ("%s is ON. Press to switch it off" if value else "%s is OFF. Press to switch it on") % n
 			return s + (", hold to %s" % opts.get("hold_action", "restart it") if _hold_s() > 0.0 else "")

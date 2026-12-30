@@ -244,7 +244,7 @@ static func speak_free(s: String) -> String:
 
 ## Free text -> template, so that the same rules make both the written and the spoken version.
 static func tokenize(s: String) -> String:
-	if _rx_free == null: _rx_free = RegEx.create_from_string("\\b(\\d{2}[LRC](?:/\\d{2}[LRC])?)\\b|\\b([A-Z]\\d)\\b|\\b(\\d{3}\\.\\d{1,3})\\b|\\b(\\d{1,2},\\d{3})\\b|\\bFL ?(\\d{2,3})\\b|\\b([A-Z]{3}\\d{1,4}[A-Z]?|N\\d{1,5}[A-Z]{0,2})\\b|\\b(" + "|".join(FIX_SPOKEN.keys()) + ")\\b|\\b(\\d+)\\b")
+	if _rx_free == null: _rx_free = RegEx.create_from_string("\\b(\\d{2}[LRC](?:/\\d{2}[LRC])?)\\b|\\b([A-Z]\\d)\\b|\\b(\\d{3}\\.\\d{1,3})\\b|\\b(\\d{1,2},\\d{3}|[1-9]\\d?\\d00)\\b|\\bFL ?(\\d{2,3})\\b|\\b([A-Z]{3}\\d{1,4}[A-Z]?|N\\d{1,5}[A-Z]{0,2})\\b|\\b(" + "|".join(FIX_SPOKEN.keys()) + ")\\b|\\b(\\d+)\\b")
 	var out := ""; var at := 0; const KEYS := ["", "rwy", "twy", "freq", "alt", "fl", "call", "fix", "mins"]
 	for m in _rx_free.search_all(s):
 		out += s.substr(at, m.get_start() - at); at = m.get_end()
@@ -301,6 +301,11 @@ static func _names(route: Array) -> Array:
 		if not Airport.edges.has(str(route[i]) + ">" + str(route[i + 1])): return []
 	return Airport.route_names(route)
 
+## -1 = the departure as published; the book's -2 is the runway heading.
+static func _departure_heading(c: Dictionary, rw: String) -> float:
+	var h := float(c.get("heading", -1.0))
+	return float(Airport.RWY[rw].hdg) if h == -2.0 and Airport.RWY.has(rw) else h
+
 static func _first_crossing(route: Array) -> String:
 	for i in route.size() - 1:
 		var e: Dictionary = Airport.edges.get(str(route[i]) + ">" + str(route[i + 1]), {})
@@ -314,7 +319,7 @@ static func _full_length(rwy: String, entry: String) -> bool:
 
 ## Taxiway name of the holding position the aircraft is standing at, "" if it is not at one.
 static func hold_point(ac: Aircraft, pair := "") -> String:
-	if not ac.on_ground: return ""
+	if not ac.on_ground or (pair != "" and Airport.pair_of(ac.pos) == pair): return ""      # already on that runway
 	var best := ""; var bd := 150.0
 	for id in Airport.nodes:
 		var n: Dictionary = Airport.nodes[id]
@@ -325,7 +330,8 @@ static func hold_point(ac: Aircraft, pair := "") -> String:
 
 static func distance_out(ac: Aircraft, rwy: String) -> int:
 	if not Airport.RWY.has(rwy): return maxi(1, roundi(Units.dist_nm(ac.pos, Airport.TOWER_POS)))
-	return maxi(1, roundi(-Airport.rwy_local(rwy, ac.pos).x / Units.M_PER_NM))
+	var l := Airport.rwy_local(rwy, ac.pos)      # along the final; from beside or behind the runway straight across
+	return maxi(1, roundi((-l.x if -l.x > absf(l.y) else l.length()) / Units.M_PER_NM))
 
 static func compass_word(deg: float) -> String:
 	return COMPASS[int(round(fposmod(deg, 360.0) / 45.0)) % 8]
@@ -384,6 +390,7 @@ static func _atc_part(c: Dictionary, pos: StringName, ac: Aircraft, all: Array) 
 			out += ". Maintain {alt:%d}, expect {%s} one zero minutes after departure" % [int(c.get("alt", ac.initial_alt)), ("fl:%03d" % cr) if cr >= 180 else ("alt:%d" % (cr * 100))]
 			return out + ". Departure frequency {freq:%s}, squawk {sqk:%s}" % [Airport.FREQ[&"APP"], str(c.get("squawk", ac.squawk))]
 		"PUSHBACK":
+			if ac.phase != Aircraft.Phase.PARKED: return "stay where you are, the tug will pull you back"
 			var f := str(c.get("face", ""))
 			return "pushback approved" + ("" if f == "" else ", face " + ("east" if f == "E" else "west")) + ", advise ready to taxi"
 		"TAXI":
@@ -410,7 +417,7 @@ static func _atc_part(c: Dictionary, pos: StringName, ac: Aircraft, all: Array) 
 			var rw := str(c.get("runway", ac.assigned_runway)); var at := hold_point(ac, Airport.RWY[rw].pair if Airport.RWY.has(rw) else "")
 			return "runway {rwy:%s}" % rw + ("" if at == "" or _full_length(rw, at) else " at {twy:%s}" % at) + ", line up and wait"
 		"TAKEOFF":
-			var rw := str(c.get("runway", ac.assigned_runway)); var h := float(c.get("heading", -1.0))
+			var rw := str(c.get("runway", ac.assigned_runway)); var h := _departure_heading(c, rw)
 			var at := hold_point(ac, Airport.RWY[rw].pair if Airport.RWY.has(rw) else "") if ac.phase == Aircraft.Phase.HOLD_SHORT else ""
 			return ("" if h < 0.0 else ("fly runway heading, " if Airport.RWY.has(rw) and absf(Units.turn(h, Airport.RWY[rw].hdg)) < 1.0 else "fly heading {hdg:%f}, " % h)) + "{wind}, runway {rwy:%s}" % rw + ("" if at == "" or _full_length(rw, at) else " at {twy:%s}" % at) + ", cleared for takeoff"
 		"CANCEL_TAKEOFF":
@@ -448,7 +455,7 @@ static func _atc_part(c: Dictionary, pos: StringName, ac: Aircraft, all: Array) 
 		"DIRECT": return "proceed direct {fix:%s}" % str(c.get("fix", ""))
 		"APPROACH":
 			var rw := str(c.get("runway", ""))
-			return "cleared visual approach runway {rwy:%s}" % rw if str(c.get("kind", "ILS")) == "VIS" else "cleared ILS runway {rwy:%s} approach" % rw
+			return "cleared visual approach runway {rwy:%s}" % rw if str(c.get("kind", "ILS")) == "VIS" else "cleared %s runway {rwy:%s} approach" % [_beam(c.get("kind", "ILS")), rw]
 		"CANCEL_APPROACH": return "cancel approach clearance" + ("" if has_cmd(all, "HEADING") or has_cmd(all, "ALTITUDE") else ", maintain present heading and altitude")
 		"CONTACT":
 			var to := StringName(str(c.get("pos", "")))
@@ -492,6 +499,8 @@ static func _stand(id: String) -> String:
 static func _describe(o: Aircraft) -> String:
 	var nm := telephony(o)
 	return (nm + " " if o.airline != "" else "") + "{typ:%s}" % o.type
+
+static func _beam(kind: Variant) -> String: return "RNAV" if str(kind) == "RNAV" else "ILS"
 
 static func _is_ils(all: Array) -> bool:
 	for c in all:
@@ -546,9 +555,12 @@ static func readback(ac: Aircraft, cmds: Array, opts := {}) -> Dictionary:
 	if parts.is_empty(): parts.append(pick(["roger", "roger", "copy"] if st <= Style.RELAXED else ["roger", "wilco"], key))
 	var bye := ""
 	if has_cmd(list, "CONTACT"): bye = farewell(st, key + "bye")
+	var asks := parts[-1].ends_with("?")          # "unable, which runway?": the question goes last, and nothing after it
+	for i in parts.size() - 1: parts[i] = parts[i].trim_suffix("?")
+	if asks: bye = ""
 	var body := ", ".join(parts)
 	var tpl := ""
-	if roll(key + "cs", 100) < 16 and not has_cmd(list, "CLEARANCE"): tpl = "{cs}, " + body
+	if asks or roll(key + "cs", 100) < 16 and not has_cmd(list, "CLEARANCE"): tpl = "{cs}, " + body
 	else: tpl = body + ", {cs}"
 	if bye != "": tpl += ", " + bye
 	var out := render(tpl, ac)
@@ -572,16 +584,18 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 				"cleared <d> via the {proc:<s>} departure. Initial climb {alt:<a>}, {<l>} in ten. {freq:<f>}, squawk {sqk:<q>}",
 			], k)).replace("<d>", d.d).replace("<s>", d.s).replace("<a>", str(d.a)).replace("<l>", d.l).replace("<q>", d.q).replace("<f>", d.f)
 		"PUSHBACK":
-			var f := "east" if str(c.get("face", "E")) == "E" else "west"
+			if ac.phase != Aircraft.Phase.PARKED: return pick(["staying here, waiting for the tug", "brakes set, ready for the tug", "we'll wait for the tug"], k)
+			if str(c.get("face", "")) == "": return pick(["push approved, call you for taxi", "pushback approved, wilco", "pushing back now"], k)
+			var f := "east" if str(c.face) == "E" else "west"
 			return pick(["push approved, facing %s", "cleared to push, nose %s", "pushback approved, face %s, call you for taxi"] if not brit else ["pushback approved, facing %s, call for taxi", "push approved, face %s, wilco", "pushing back now, facing %s"], k) % f
 		"TAXI":
 			var rw := str(c.get("runway", ac.assigned_runway)); var en := str(c.get("entry", "")); var via := _via(c)
-			var x := _first_crossing(c.get("route", [])); var hs := pair_runway(x) if x != "" else rw
+			var x := _first_crossing(c.get("route", [])); var hs := str(c.short) if str(c.get("short", "")) != "" else (pair_runway(x) if x != "" else rw)
 			var at := "" if _full_length(rw, en) else " at {twy:%s}" % en
 			var v := "" if via == "" else " via {vias:%s}" % via
 			return pick(["runway {rwy:%s}%s%s, hold short {rwy:%s}", "taxi {rwy:%s}%s%s, and we'll hold short of {rwy:%s}", "{rwy:%s}%s%s, holding short {rwy:%s}"] if not brit else ["taxi holding point runway {rwy:%s}%s%s, hold short runway {rwy:%s}", "runway {rwy:%s}%s%s, will hold short of runway {rwy:%s}"], k) % [rw, at, v, hs]
 		"TAXI_GATE":
-			var via := _via(c); var v := "" if via == "" else " via {vias:%s}" % via; var x := _first_crossing(c.get("route", []))
+			var via := _via(c); var v := "" if via == "" else " via {vias:%s}" % via; var x := str(c.short) if str(c.get("short", "")) != "" else _first_crossing(c.get("route", []))
 			return pick(["%s%s", "over to %s%s", "taxi %s%s"], k) % [_stand(str(c.get("stand", ac.stand))), v] + (", hold short {rwy:%s}" % x if x != "" else "")
 		"GIVE_WAY":
 			var o := find_aircraft(c.get("to", ""))
@@ -593,7 +607,7 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 		"LUAW":
 			return pick(["line up and wait {rwy:%s}", "{rwy:%s}, line up and wait", "lining up and waiting, {rwy:%s}"], k) % str(c.get("runway", ac.assigned_runway))
 		"TAKEOFF":
-			var rw := str(c.get("runway", ac.assigned_runway)); var h := float(c.get("heading", -1.0))
+			var rw := str(c.get("runway", ac.assigned_runway)); var h := _departure_heading(c, rw)
 			var hd := "" if h < 0.0 else ("runway heading, " if Airport.RWY.has(rw) and absf(Units.turn(h, Airport.RWY[rw].hdg)) < 1.0 else "heading {hdg:%f}, " % h)
 			return hd + String(pick(["cleared for takeoff {rwy:%s}", "{rwy:%s}, cleared for takeoff", "cleared to go, {rwy:%s}"] if not brit else ["cleared for takeoff runway {rwy:%s}", "runway {rwy:%s}, cleared for takeoff"], k)) % rw
 		"CANCEL_TAKEOFF": return pick(["aborting", "stopping, stopping", "rejecting"], k) if ac.phase == Aircraft.Phase.TAKEOFF_ROLL else pick(["takeoff clearance cancelled, holding", "holding position, takeoff cancelled", "okay, cancel takeoff, we're holding"], k)
@@ -622,16 +636,16 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 		"SPEED":
 			var kt := float(c.get("kt", -1.0))
 			if kt < 0.0: return pick(["normal speed", "resume normal speed", "speed our discretion"], k)
-			return pick(["speed {spd:%d}", "{spd:%d} knots", ("slowing to {spd:%d}" if kt < ac.ias else "speeding up to {spd:%d}")], k) % int(kt)
+			return pick(["speed {spd:%d}", "{spd:%d} knots", ("maintaining {spd:%d}" if absf(kt - ac.ias) < 6.0 else ("slowing to {spd:%d}" if kt < ac.ias else "speeding up to {spd:%d}"))], k) % int(kt)
 		"DIRECT": return pick(["direct {fix:%s}", "going direct {fix:%s}", "straight to {fix:%s}"] if not brit else ["direct {fix:%s}", "routing direct {fix:%s}"], k) % str(c.get("fix", ""))
 		"APPROACH":
 			var rw := str(c.get("runway", "")); var vis := str(c.get("kind", "ILS")) == "VIS"
 			if vis: return pick(["cleared visual {rwy:%s}", "cleared for the visual, {rwy:%s}", "cleared visual approach runway {rwy:%s}"], k) % rw
-			return pick(["cleared ILS {rwy:%s}", "cleared ILS runway {rwy:%s} approach", "cleared the ILS, {rwy:%s}"], k) % rw
+			return pick(["cleared %s {rwy:%s}", "cleared %s runway {rwy:%s} approach", "cleared the %s, {rwy:%s}"], k) % [_beam(c.get("kind", "ILS")), rw]
 		"CANCEL_APPROACH": return pick(["approach clearance cancelled", "cancel approach, breaking off", "breaking off the approach"], k)
 		"CONTACT":
 			var to := StringName(str(c.get("pos", ""))); var nm := _facility_short(to, ac); var fq := str(c.get("freq", Airport.FREQ.get(to, "")))
-			var f := "{short:7}" if to == &"GND" and ac.controller == &"TWR" else "{freq:%s}" % fq
+			var f := "{short:7}" if to == &"GND" and ac.controller == &"TWR" and fq == Airport.FREQ[to] else "{freq:%s}" % fq
 			return pick(["%s on %s", "over to %s, %s", "%s, %s"] if not brit else ["contact %s %s", "%s on %s", "to %s, %s"], k) % [nm, f]
 		"RADAR_CONTACT": return "" if all.size() > 1 else pick(["roger", "thank you", "copy"], k)
 		"ROGER", "WIND", "NEGATIVE": return "" if all.size() > 1 else pick(["roger", "copy, thanks", "thank you"], k)
@@ -712,7 +726,7 @@ static func _call(ac: Aircraft, kind: StringName, st: int, key: String, data: Di
 		&"TAXI":
 			var push: bool = ac.phase == Aircraft.Phase.PUSHBACK or ac.phase == Aircraft.Phase.PARKED
 			body = [", push complete, ready to taxi", ", ready to taxi with " + _atis(), ", off %s, ready to taxi" % _where(ac)] if push else [", ready to taxi", ", request taxi", ", we're ready to go"]
-			if brit: body = [", request taxi", ", push complete, tug's away, request taxi", ", ready for taxi with " + info]
+			if brit: body = [", request taxi", ", push complete, tug's away, request taxi" if push else ", requesting taxi instructions", ", ready for taxi with " + info]
 		&"TAKEOFF", &"READY":
 			var at := hold_point(ac, Airport.RWY[rw].pair if Airport.RWY.has(rw) else ""); var a := " at {twy:%s}" % at if at != "" else ""
 			body = [", holding short runway {rwy:%s}%s, ready", ", short of {rwy:%s}%s, ready to go", ", number one for {rwy:%s}%s, ready for departure"] if not brit else [", holding point runway {rwy:%s}%s, ready for departure", ", short of runway {rwy:%s}%s, fully ready"]
@@ -724,7 +738,7 @@ static func _call(ac: Aircraft, kind: StringName, st: int, key: String, data: Di
 			var at := hold_point(ac, pr); var a := " at {twy:%s}" % at if at != "" else ""
 			body = [", holding short {rwy:%s}%s, request crossing", ", short of {rwy:%s}%s, ready to cross", ", holding short of runway {rwy:%s}%s"].map(func(x): return x % [pr, a])
 		&"LANDING":
-			var nm := distance_out(ac, rw); var k := "visual" if ac.approach_kind == "VIS" else "ILS"
+			var nm := distance_out(ac, rw); var k := "visual" if ac.approach_kind == "VIS" else _beam(ac.approach_kind)
 			body = [", {n:%d} mile final, runway {rwy:%s}" % [nm, rw], ", %s runway {rwy:%s}, {nm:%d} out" % [k, rw, nm], ", with you on the %s, {rwy:%s}, {n:%d} mile final" % [k, rw, nm]] if not brit else [", established %s runway {rwy:%s}, {nm:%d}" % [k, rw, nm], ", on the %s for runway {rwy:%s}, {n:%d} mile final" % [k, rw, nm]]
 		&"TAXI_IN":
 			var at := hold_point(ac); var a := " at {twy:%s}" % at if at != "" else ""
@@ -745,7 +759,7 @@ static func _call(ac: Aircraft, kind: StringName, st: int, key: String, data: Di
 			body = [", {nm:%d} %s of the field, {alt:%d}", ", {nm:%d} to the %s at {alt:%d}", ", we're {nm:%d} %s, {alt:%d}"].map(func(x): return x % [d, dir, int(ac.alt())])
 		&"REJECTED_TAKEOFF", &"ABORT": 
 			var why := str(data.get("reason", "")); return pick(["{cs}, aborting takeoff", "{cs}, rejecting, we're stopping on the runway", "{fac}, {cs}, stopping on the runway"], key) + (", " + tokenize(why[0].to_lower() + why.substr(1)) if why != "" else "")
-		&"MIN_FUEL", &"LOW_FUEL": return pick(["{fac}, {cs}, minimum fuel", "{cs}, just to advise, we're minimum fuel", "{cs}, declaring minimum fuel, {mins:%d} minutes left" % int(ac.fuel_min)], key)
+		&"MIN_FUEL", &"LOW_FUEL": return pick(["{fac}, {cs}, minimum fuel", "{cs}, just to advise, we're minimum fuel", "{cs}, declaring minimum fuel, %s left" % _minutes(ac.fuel_min)], key)
 		&"FIELD_IN_SIGHT": body = [", field in sight", ", we have the airport in sight", ", runway {rwy:%s} in sight" % rw]
 		&"TRAFFIC_IN_SIGHT": body = [", traffic in sight", ", we have the traffic", ", got the traffic now"]
 		&"BIRD_STRIKE": body = [", we just took a bird strike", ", for your information, bird strike on the departure end", ", birds on the runway, we hit a couple"]
@@ -772,6 +786,8 @@ static func _checkin(ac: Aircraft, st: int, info: String) -> Array:
 	var star := ", {proc:%s} arrival" % ac.star if ac.star != "" else ""
 	return [", %s%s, %s" % [mv, star, info], ", with you, %s, %s" % [mv, info], ", checking in, %s, we have %s" % [mv, _atis()]]
 
+static func _minutes(n: float) -> String: return "{mins:%d} minute%s" % [maxi(1, int(n)), "" if n < 2.0 else "s"]
+
 static func _emergency(ac: Aircraft, kind: StringName, key: String, data: Dictionary, declared: bool) -> String:
 	var what: Array = {
 		"engine": ["we've lost an engine", "engine failure", "we have an engine out"], "medical": ["we have a passenger with chest pains", "medical emergency, one passenger unconscious", "we have a medical emergency in the cabin"],
@@ -785,10 +801,10 @@ static func _emergency(ac: Aircraft, kind: StringName, key: String, data: Dictio
 		if ac.on_ground: want = "we need the fire trucks" if ac.on_fire or ac.emergency == "engine" else "request assistance"
 		else: want = pick(["request immediate return", "we need to come straight back"], key) if not ac.is_arrival else pick(["request priority landing", "we need to land as soon as possible"], key)
 	if declared: return "{fac}, {cs}, %s, %s" % [said, want] # everybody knows by now
-	var souls := int(data.get("souls", ac.pax + (2 if ac.airline == "" else 6)))
+	var souls := int(data.get("souls", ac.pax + (6 if ac.airline != "" else (1 if ac.type == "C172" else 2)))) # one pilot in the small one: it has four seats
 	var urgent := kind == &"MAYDAY"
 	var head := "mayday, mayday, mayday, {fac}, {cs}" if urgent else "pan-pan, pan-pan, pan-pan, {fac}, {cs}"
-	return head + ", %s, %s. {mins:%d} souls on board, {mins:%d} minutes of fuel" % [said, want, souls, int(ac.fuel_min)]
+	return head + ", %s, %s. {mins:%d} souls on board, %s of fuel" % [said, want, souls, _minutes(ac.fuel_min)]
 
 static func _repeat_call(ac: Aircraft, kind: StringName, rep: int, waited: float, key: String, data: Dictionary) -> String:
 	var rw := _runway_for(ac, data)

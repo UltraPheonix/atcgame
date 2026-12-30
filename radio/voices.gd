@@ -11,6 +11,8 @@ const CACHE := "user://voice"
 const RATE := 22050
 const MAX_JOBS := 3
 const JOB_TIMEOUT := 15.0
+const TOO_LATE := 25000       ## ms a line may wait for the synthesiser; after that its moment has passed
+const MAX_TEXT := 2400        ## characters; the airport information with every remark is about 1000
 const KEEP_FILES := 400       ## cached clips kept on disk between sessions (about 250 KB each)
 const KEEP_CLIPS := 64        ## clips kept in memory
 const BASE_WPM := 212.0
@@ -61,7 +63,7 @@ var failed := 0
 var _exe := ""
 var _thread: Thread
 var _jobs: Array = []             ## [{pid, key, part, out, t}]
-var _queue: Array = []            ## [{key, text, voice, wpm, pitch, prio}]
+var _queue: Array = []            ## [{key, text, voice, wpm, prio, at}]
 var _state := {}                  ## key -> "wait" | "work" | "load" | "ready" | "failed"
 var _clips := {}                  ## key -> {stream, length, gain_db}
 var _order: Array = []            ## clip keys, oldest first
@@ -162,7 +164,7 @@ static func build_command(eng: int, exe: String, text: String, voice: String, wp
 ## `say` treats [[...]] as speech commands; radio text never needs brackets or control characters.
 static func clean(text: String) -> String:
 	var out := ""
-	for c in text.left(900):
+	for c in text.left(MAX_TEXT):
 		if c == "[" or c == "]" or c == "<" or c == ">" or c.unicode_at(0) < 32: out += " "
 		else: out += c
 	return out.strip_edges()
@@ -174,11 +176,11 @@ func prepare(text: String, who: Dictionary, prio := 1) -> String:
 	var st: String = _state.get(key, "")
 	if st == "wait":
 		for q in _queue:
-			if q.key == key: q.prio = mini(q.prio, prio)
+			if q.key == key: q.prio = mini(q.prio, prio); q.at = Time.get_ticks_msec()
 	if st != "" and st != "failed": return key
 	var path := CACHE + "/" + key + ".wav"
 	if FileAccess.file_exists(path): _load_clip(key, path)
-	else: _state[key] = "wait"; _queue.append({"key": key, "text": text, "voice": who.voice, "wpm": who.wpm, "prio": prio})
+	else: _state[key] = "wait"; _queue.append({"key": key, "text": text, "voice": who.voice, "wpm": who.wpm, "prio": prio, "at": Time.get_ticks_msec()})
 	return key
 
 func clip(key: String) -> Dictionary:
@@ -210,6 +212,8 @@ func _process(delta: float) -> void:
 		if OS.get_process_exit_code(j.pid) == 0 and FileAccess.file_exists(j.part) and DirAccess.rename_absolute(j.part, j.out) == OK:
 			rendered += 1; _load_clip(j.key, j.out)
 		else: _fail(j)
+	for q in _queue.duplicate():      # a slow program must not fall further and further behind
+		if Time.get_ticks_msec() - int(q.at) > TOO_LATE: _queue.erase(q); _state.erase(q.key)
 	while _jobs.size() < MAX_JOBS and not _queue.is_empty(): _launch()
 	for id in _loads.keys():
 		if not WorkerThreadPool.is_task_completed(id): continue

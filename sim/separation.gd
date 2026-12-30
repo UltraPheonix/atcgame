@@ -390,7 +390,7 @@ func lineup_advice(ac: Aircraft, rw: String) -> Dictionary:
 	if e != null: return _adv(false, "%s is lining up" % e.callsign)
 	for o in occupants(pair):
 		if o == ac: continue
-		if o.phase in [P.TAKEOFF_ROLL, P.LANDING_ROLL] and (o.pos - ac.pos).dot(Units.dir(Airport.RWY[rw].hdg)) > 150.0: continue
+		if o.phase in [P.TAKEOFF_ROLL, P.LANDING_ROLL] and (o.pos - ac.pos).dot(Units.dir(Airport.RWY[rw].hdg)) > 150.0 and absf(Units.turn(o.heading, Airport.RWY[rw].hdg)) < 90.0: continue
 		if o.phase == P.VACATING or o.phase == P.TAXI_IN: continue
 		return _adv(false, "%s is on the runway" % o.callsign)
 	for x in inbound(pair, 8.0):

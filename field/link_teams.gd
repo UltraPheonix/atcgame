@@ -62,7 +62,7 @@ func permit(id: int) -> bool:
 	return true
 func hold(id: int) -> void:
 	var j := sys.f.job(id); if j.is_empty() or j.state != "asks" or not _s.has(id): return
-	_s[id].again = Sim.time + 45.0; _tower_says(j, "hold short of runway %s" % sys.end_in_use(j.pair), func(): _team_says(j, "holding short of runway %s" % sys.end_in_use(j.pair), &"VEHICLE_READBACK"))
+	_s[id].again = Sim.time + 45.0; _s[id].sent = false; _s[id].said_permit = false; _tower_says(j, "hold short of runway %s" % sys.end_in_use(j.pair), func(): _team_says(j, "holding short of runway %s" % sys.end_in_use(j.pair), &"VEHICLE_READBACK"))
 	_make_room(j, _s[id])
 func call_off(id: int, why := "") -> bool:
 	var j := sys.f.job(id); var s: Dictionary = _s.get(id, {})
@@ -117,7 +117,9 @@ func _gone(s: Dictionary) -> void:
 # ---- waiting at the line
 func _asking(j: Dictionary, s: Dictionary) -> void:
 	if sys.tower_is_player() and not s.auto:
-		if Sim.time - s.asked > IGNORED: s.auto = true; if s.q != 0: sys.withdraw(s.q); s.q = 0
+		if Sim.time - s.asked > IGNORED:
+			s.auto = true
+			if s.q != 0: sys.withdraw(s.q); s.q = 0
 		elif s.q == 0 and Sim.time >= s.again and not s.sent: _question(j, s)
 		elif s.q != 0: for q in sys.questions: if q.id == s.q: q.note = _note(j)
 		return

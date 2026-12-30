@@ -3,9 +3,10 @@ extends RefCounted
 ## The tower as a machine: electricity, computers, radios, cooling and airfield light circuits, and how each depends on the others.
 ## Pure simulation, no nodes: switches (systems/hardware) call the setters, tower/ and the screens read the state.
 ##
-##   mains ──┬─ main breaker ─ MAIN board ── lights, sockets, heating, lifts
-##           └─ transfer switch ─ ESSENTIAL board ── airfield lights, radios, cooling, desk lamps
-##   generator 1 ────┤                     └─ UPS (batteries) ─ CLEAN board ── computers, consoles, voice, alarms
+##   mains ─ main breaker ─┬─ MAIN board ── lights, sockets, heating, lifts
+##                         └─ transfer switch ─ ESSENTIAL board ── airfield lights, radios, cooling, desk lamps
+##   generator 1 ────┤                     └─ UPS (batteries) ─ CLEAN board ── computers, consoles, voice, alarms, and the standby
+##                                                              radios while the essential board is dead
 ##   generator 2 ────┘  (only one source at a time; the small second one drops what it cannot carry)
 ##   what feeds, cools and connects all this (two town lines, chilled water, fibres, spare cards ...) lives in systems/machines/ and only
 ##   turns the few numbers under "what the machine rooms do to it"
@@ -116,7 +117,7 @@ var lead := {}                         ## job -> server that does it by choice; 
 var info := {}                         ## server -> {temp, load 0..1, up s, sync 0..1 (the standby has a full copy), release, newest}
 var journal := []                      ## {t, text}: the last 120 things that happened to power and computers
 # ---- what the machine rooms do to it (systems/machines/works.gd). Without them everything here stays as it is
-var outages := {}                      ## who took the mains away: "town" (the whole town is dark), "line" (our own two lines, transformer) -> true
+var outages := {}                      ## who took the mains away: "town" (the whole town is dark), "line" (our own two lines, transformer), "airport" (its line is down), "isolator" -> true
 var blip := false                      ## the change-over is moving: gone for a second, not worth an alarm
 var ups_health := 1.0                  ## 0..1: how much of the first battery cabinet the strings in the battery room can still give
 var chilled := 1.0                     ## 0..1: how well the chilled water from the plant hall reaches the cooling unit
@@ -140,7 +141,7 @@ func _init() -> void:
 
 # ================================================================== questions the rest of the game asks
 func live(circuit: String) -> bool:
-	return breakers.get(circuit, "off") == "on" and not shed.has(circuit) and board.get(CIRCUITS[circuit][1], false)
+	return breakers.get(circuit, "off") == "on" and not shed.has(circuit) and (board.get(CIRCUITS[circuit][1], false) or circuit == "radio_stby" and board.UPS)      # its set has a second feed from the batteries
 
 func running(server: String) -> bool:
 	return servers[server].state == Srv.RUN
@@ -213,13 +214,13 @@ func source() -> String:
 	return ("gen2" if on_gen2 else "gen") if on_gen else "mains"
 func supply_volts() -> float: return (gen2_volts if on_gen2 else gen_volts) if on_gen else mains_volts
 ## What each source delivers now. The roof takes its share first.
-func mains_kw() -> float: return maxf(0.0, load_kw.MAIN - solar_kw) if board.MAIN or source() == "mains" else 0.0
+func mains_kw() -> float: return maxf(0.0, load_kw.MAIN - (0.0 if on_gen else solar_kw)) if board.MAIN or source() == "mains" else 0.0
 func gen_kw() -> float: return maxf(0.0, load_kw.ESS - solar_kw) if source() == "gen" else 0.0
 func gen2_kw() -> float: return maxf(0.0, load_kw.ESS - solar_kw) if source() == "gen2" else 0.0
 ## How much of the roof is used at all
 func solar_used() -> float:
 	if source() == "" and not board.MAIN: return minf(solar_to_battery(), load_kw.UPS) if on_battery() else 0.0
-	return minf(solar_kw, load_kw.MAIN if board.MAIN or source() == "mains" else load_kw.ESS)
+	return minf(solar_kw, load_kw.ESS if on_gen else load_kw.MAIN)
 ## The panels that lose their picture when this job stops, in words
 static func loss_of(server: String) -> String: return JOB_LOSS.get(job_of(server), "")
 
@@ -355,9 +356,11 @@ func step(dt: float) -> void:
 	mains_volts = move_toward(mains_volts, 400.0 - mains_kw() * 0.12 + 1.5 * sin(_time * 0.7) if mains else 0.0, dt * (900.0 if not mains else 1600.0))
 	# ---- generator
 	if gen_mode == "AUTO":
-		if not mains and gen == Gen.OFF and _mains_off_t > 2.0: _gen_start()
-		if not mains and gen == Gen.COOL: gen = Gen.RUN; gen_t = 0.0; changed.emit("plant")      # gone again before it had cooled down
-		if mains and gen == Gen.RUN and not on_gen: _gen_cool()
+		var by_hand := transfer == "GEN"                         # the transfer switch asks for it although the town is there
+		if gen == Gen.OFF and (by_hand or not mains and _mains_off_t > 2.0): _gen_start()
+		if gen == Gen.COOL and (by_hand or not mains): gen = Gen.RUN; gen_t = 0.0; changed.emit("plant")      # gone again before it had cooled down
+		if mains and gen == Gen.RUN and not on_gen and not by_hand: _gen_cool()
+	elif gen_mode == "RUN" and gen == Gen.OFF and fuel > 0.0: _gen_start()      # after Reset, or when there is fuel again
 	gen_t += dt
 	match gen:
 		Gen.CRANK:
@@ -381,7 +384,7 @@ func step(dt: float) -> void:
 	var want := on_gen
 	match transfer:
 		"MAINS": want = false
-		"GEN": want = true
+		"GEN": want = turning(gen) or turning(gen2)             # never away from the town before something turns
 		_: want = gen == Gen.RUN or gen2 == Gen.RUN if not mains else (on_gen and _mains_off_t > 0.0 and mains_volts < 380.0)
 	var second := want and not turning(gen) and turning(gen2)      # the big one goes first; never both at once
 	if want != on_gen or want and second != on_gen2:
@@ -412,6 +415,7 @@ func _second_generator(dt: float) -> void:
 		if not mains and gen2 == Gen.OFF and _mains_off_t > 2.0 and gen != Gen.RUN and (gen == Gen.FAILED or _mains_off_t > GEN2_AFTER): _gen2_to(Gen.CRANK, "gen_crank")
 		if not mains and gen2 == Gen.COOL and gen != Gen.RUN: _gen2_to(Gen.RUN, "")
 		if gen2 == Gen.RUN and not on_gen2 and (mains or gen == Gen.RUN): _gen2_to(Gen.COOL, "")
+	elif gen2_mode == "RUN" and gen2 == Gen.OFF and fuel2 > 0.0: _gen2_to(Gen.CRANK, "gen_crank")
 	gen2_t += dt
 	match gen2:
 		Gen.CRANK:
@@ -468,7 +472,7 @@ func _boards() -> void:
 	board.UPS = ups_on and (live("ups_in") or ups_kwh > 0.0)
 	for b in load_kw: load_kw[b] = 0.0
 	for c in CIRCUITS:
-		if live(c): load_kw[CIRCUITS[c][1]] += _draw(c)
+		if live(c): load_kw["UPS" if c == "radio_stby" and not board.ESS else CIRCUITS[c][1]] += _draw(c)
 	if load_kw.UPS > 0.0 and live("ups_in"): load_kw.ESS += load_kw.UPS * 1.08
 	if not on_gen: load_kw.MAIN += load_kw.ESS
 	if was != board: changed.emit("power")

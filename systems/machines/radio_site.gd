@@ -56,7 +56,9 @@ func words(p: String) -> String:
 	return "%s transmitter: %s" % [NAMES[p], "sends without stopping and blocks its frequency. Hold its red key" if stuck[p] else ("starting" if starting.has(p) else "ready")]
 func watts(p: String) -> float: return 50.0 + sin(w.time * 5.0) if stuck[p] and b.live("radio_main") else 0.0
 
-func well() -> void: for p in stuck: stuck[p] = false
+func well() -> void:
+	for p in stuck: stuck[p] = false
+	starting.clear(); drying = 0.0; if wet() != "": _dry()
 
 func status() -> Array:
 	var o := []; var bad := stuck.keys().filter(func(p): return stuck[p])

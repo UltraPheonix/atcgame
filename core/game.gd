@@ -4,6 +4,7 @@ extends Node
 enum State { MENU, SHIFT, PAUSED, REPORT }
 var state: State = State.MENU
 var config := {}
+var asked := {}                  ## what the shift was started with; config may change while it runs (a start by hand gives its minutes back)
 var staffing := {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}
 var active_position: StringName = &"TWR"   ## the position the player is plugged in to right now
 var selected: Aircraft = null
@@ -38,17 +39,19 @@ func set_lighting(key: String, value: Variant, sub := "") -> void:
 func start_shift(cfg := {}) -> void:
 	config = DEFAULT_CONFIG.duplicate(true); config.merge(cfg, true)
 	if config.seed == 0: config.seed = randi() % 1000000 + 1
-	staffing = config.staffing.duplicate()
+	asked = config.duplicate(true); staffing = config.staffing.duplicate()
 	for p in Airport.POSITIONS:
 		if not staffing.has(p): staffing[p] = "AI"
 	active_position = &"TWR"
 	for p in [&"TWR", &"GND", &"DEL", &"APP"]:
 		if staffing[p] == "PLAYER": active_position = p; break
-	select(null); reset_lighting()
+	select(null); hovered = null; reset_lighting()
 	Sim.reset(config)
 	set_state(State.SHIFT)
 	Bus.staffing_changed.emit(); Bus.active_position_changed.emit(active_position); Bus.lighting_changed.emit(lighting)
 	Bus.shift_started.emit(config)
+	if config.get("cold_start", false) and Startup.it != null and Startup.it.quiet(): # the shift does not run out while the tower is still dark
+		Sim.cfg.minutes = 0.0; Startup.it.opened.connect(func(): Sim.cfg.minutes = config.minutes)
 
 func end_shift() -> void:
 	if state != State.SHIFT and state != State.PAUSED: return
@@ -57,7 +60,7 @@ func end_shift() -> void:
 	Bus.shift_ended.emit(Sim.report())
 
 func to_menu() -> void:
-	select(null); Sim.running = false; Radio.stop_all(); set_state(State.MENU)
+	select(null); hovered = null; Sim.running = false; Radio.stop_all(); set_state(State.MENU)
 
 func set_paused(p: bool) -> void:
 	if p and state == State.SHIFT: Sim.running = false; set_state(State.PAUSED)
