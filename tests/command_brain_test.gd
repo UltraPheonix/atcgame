@@ -76,7 +76,7 @@ func _radar() -> void:
 func _late() -> void:
 	var fin := _find(Aircraft.Phase.FINAL, &"TWR"); Game.select(fin); brain.clear(); await wait(2); await tap(&"TWR", "work", "say_LAND")
 	var s := PanelScreen.new().setup("command_gnd"); tree.root.add_child(s); screens[&"GND"] = s; await wait(4)
-	s.content._screen = null; ok(area(&"GND", "work").visible and area(&"GND", "work").page() == "other" and not area(&"GND", "talk").visible and area(&"TWR", "work").page() in ["form", "pick"], "a screen switched on late does not know about the call")
+	s.content._screen = null; ok(area(&"GND", "work").page() == "other" and area(&"TWR", "work").page() in ["form", "pick"], "a screen switched on late does not know about the call")
 	# a desk only talks to the planes on its own frequency
 	ok(area(&"GND", "head").guide()[1] == "%s is on Tower, 118.300" % fin.callsign, "Ground says: %s" % area(&"GND", "head").guide()[1]); ok(area(&"GND", "work").targets.all(func(t): return t.id == "back"), "Ground offers orders for a plane of the Tower"); look("another desk's plane")
 	ok(await tap(&"GND", "work", "back") and Game.selected == null, "no way back to the own planes"); Game.select(fin); await wait(1); ok(types() == ["LAND"], "the unsent call of the Tower was lost at another desk")

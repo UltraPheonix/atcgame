@@ -78,8 +78,9 @@ static func level_at(n: Node3D) -> Vector3:
 static func model(n: String) -> Array:
 	if _models.is_empty():
 		_models["-"] = []
-		if ResourceLoader.exists("res://assets/switchgear/switchgear.glb"):
-			var root: Node = load("res://assets/switchgear/switchgear.glb").instantiate()
+		for file in ["switchgear", "strip"]:
+			if not ResourceLoader.exists("res://assets/switchgear/%s.glb" % file): continue
+			var root: Node = load("res://assets/switchgear/%s.glb" % file).instantiate()
 			for mi in root.find_children("*", "MeshInstance3D", true, false): if mi.mesh.get_surface_count() > 0: _models[String(mi.name)] = mi.mesh.surface_get_arrays(0)
 			root.free()
 	return _models.get(n, [])

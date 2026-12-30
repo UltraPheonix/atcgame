@@ -25,7 +25,7 @@ func _player() -> Object:
 func _pan(e: InputEventPanGesture) -> void:
 	var now := Time.get_ticks_msec()
 	if now - _last > PAUSE: _sum = 0.0; _stepped = false
-	_last = now; var p := _player(); var h: Hw = HwHub.aim() if p != null and p.focused_panel_id == "" and not p.binoculars_on else null
+	_last = now; var p := _player(); var h: Hw = HwHub.aim() if p != null and not p.binoculars_on else null
 	if h != null and h.wants_scroll():
 		_sum += e.delta.y - e.delta.x; var need := KNOB if h.kind == "knob" else (NOTCH * 2.5 if _stepped else KNOB)
 		while absf(_sum) >= need:

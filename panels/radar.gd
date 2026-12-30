@@ -1,36 +1,28 @@
 extends Control
-## Terminal radar for Approach and Tower. Targets update once per antenna turn (4.8 s) like the real thing, the spare radar every 12 s (life/life.gd).
-## Click a target to select it. Drag: empty scope pans, a data block moves, another target measures;
-## at Approach, dragging out from the selected aircraft proposes a heading to the composer.
+## Air radar for Approach and Tower. Targets update once per antenna turn (4.8 s) like the real thing, the spare radar every 12 s (life/life.gd).
+## Click a target to select it. Drag: empty scope moves the map, a label moves away, another target measures;
+## at Approach, dragging out from the selected aircraft proposes a heading to the radio screen. The metal under it: range, rain, labels, brightness.
 
 const RANGES := [6.0, 8.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0]
-const PTL := [0.0, 0.5, 1.0, 2.0]
 const HIST := 5
-const C_OWN := Color("eef6f2")
-const C_OTHER := Color("49b974")
-const C_BLIP := Color("3f7fb8")
-const C_ALERT := Color("ff5347")
-const C_SEL := Color("58c7e8")
 const Tags := preload("res://panels/radar_tags.gd")
 const MapLayer := preload("res://panels/radar_map.gd")
+const LEVEL := {"CA": "Too close", "LA": "Too low", "RI": "Runway taken", "!": "Watch it"}
 
 var position_id: StringName = &"APP"
-var u := 1.0
-var map: MapLayer
+const u := 1.0
+var map: MapLayer = MapLayer.new()
 var wx_rect: ColorRect
 var tl: Control            ## targets layer
 var top: Control
-var bottom: HBoxContainer
-var brite: Control
-var tags := Tags.new()
+var labels := KitLabels.new()
+var tags: Tags = labels.tags
 var tracks := {}           ## aircraft id -> what the radar last saw
 var blocks := {}           ## aircraft id -> Rect2 of its data block
 var ptl := 1.0
 var show_wx := true
-var show_sep := true
-var b_blocks := 1.0
+var show_tags := true
 var b_wx := 0.5
-var ruler_mode := false
 var ruler := {}            ## {a: end, b: end}; an end is {id} or {nm}
 var hover: Aircraft = null
 var _sweep := 0.0
@@ -39,7 +31,7 @@ var _t := 0.0
 var _slow := 0.0
 var _press := {}           ## {p, kind: target|block|empty, id, button, moved, off}
 var _mouse := Vector2.ZERO
-var _btn := {}
+var _alarm := {}           ## the worst thing the radar warns of: {text, bad}
 var _wx_drift := Vector2.ZERO
 var _sep := []             ## spacing on final [{front, back, d, req, runway}]
 var _alert_of := {}        ## aircraft id -> "CA" | "LA" | "!"
@@ -49,18 +41,15 @@ func setup(ctx: Dictionary) -> void:
 	position_id = ctx.get("position", &"APP")
 
 func _ready() -> void:
-	u = size.x / 1100.0; clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
-	var bg := ColorRect.new(); bg.color = Color("04090a"); bg.size = size; bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
-	var top_h := 50.0 * u; var bot_h := 58.0 * u
-	wx_rect = ColorRect.new(); wx_rect.position = Vector2(0, top_h); wx_rect.size = Vector2(size.x, size.y - top_h - bot_h); wx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
+	var bg := ColorRect.new(); bg.color = UiKit.BG; bg.size = size; bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
+	var top_h := UiKit.TOP_H
+	wx_rect = ColorRect.new(); wx_rect.position = Vector2(0, top_h); wx_rect.size = Vector2(size.x, size.y - top_h); wx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := ShaderMaterial.new(); m.shader = preload("res://panels/radar_wx.gdshader"); m.set_shader_parameter("noise", _noise_tex()); m.set_shader_parameter("px", 3.0 * u); wx_rect.material = m; add_child(wx_rect)
-	map = MapLayer.new(); map.position = Vector2(0, top_h); map.size = wx_rect.size; map.u = u; map.mid = map.size * 0.5; add_child(map)
+	map.position = Vector2(0, top_h); map.size = wx_rect.size; map.mid = map.size * 0.5; add_child(map)
 	tl = Control.new(); tl.position = map.position; tl.size = map.size; tl.clip_contents = true; tl.mouse_filter = Control.MOUSE_FILTER_IGNORE; tl.draw.connect(_draw_targets); add_child(tl)
 	top = Control.new(); top.size = Vector2(size.x, top_h); top.mouse_filter = Control.MOUSE_FILTER_STOP; top.draw.connect(_draw_top); add_child(top)
-	var bb := ColorRect.new(); bb.color = UiKit.BG; bb.position = Vector2(0, size.y - bot_h); bb.size = Vector2(size.x, bot_h); bb.mouse_filter = Control.MOUSE_FILTER_STOP; add_child(bb)
-	bottom = HBoxContainer.new(); bottom.position = Vector2(8 * u, size.y - bot_h + 7 * u); bottom.size = Vector2(size.x - 16 * u, bot_h - 14 * u); bottom.add_theme_constant_override("separation", int(6 * u)); add_child(bottom)
-	_build_buttons()
-	_set_view(Vector2.ZERO if position_id == &"TWR" else Vector2(0, 0), 10.0 if position_id == &"TWR" else 30.0)
+	_set_view(Vector2.ZERO, 10.0 if position_id == &"TWR" else 30.0)
 	mouse_exited.connect(func(): _set_hover(null))
 	Bus.runway_config_changed.connect(func(_c): map.queue_redraw()); Bus.selection_changed.connect(func(_a): tl.queue_redraw())
 	Bus.shift_started.connect(func(_c): tracks.clear(); ruler = {}; _last_time = -1.0; tags.state.clear(); map._mva.clear(); map._mva_lbl.clear())
@@ -74,9 +63,26 @@ static func _noise_tex() -> ImageTexture:
 	var img := n.get_seamless_image(256, 256); _ntex = ImageTexture.create_from_image(img)
 	return _ntex
 
+## The metal strip under this screen (core/control_strip.gd).
+func controls() -> Array:
+	var near := position_id == &"TWR"; var l := [5.0, 10.0, 20.0, 40.0] if near else [10.0, 20.0, 30.0, 40.0, 60.0]
+	var out := [{"kind": "turn", "id": "range", "text": "Range, miles", "names": l.map(func(v): return str(int(v))), "values": l, "read": func(): return nearest(l, map.range_nm), "write": func(v): _set_view(Vector2.ZERO, v)}]
+	if not near: out.append({"kind": "turn", "id": "ahead", "text": "Line, minutes", "names": ["Off", "1", "2"], "values": [0.0, 1.0, 2.0], "read": func(): return ptl, "write": func(v): ptl = v; map.ahead = v; map.queue_redraw()})
+	out.append({"kind": "switch", "id": "rain", "text": "Rain", "read": func(): return show_wx, "write": func(v): show_wx = v; _wx_params()})
+	out.append({"kind": "switch", "id": "labels", "text": "Labels", "read": func(): return show_tags, "write": func(v): show_tags = v})
+	if not near:
+		out.append({"kind": "switch", "id": "routes", "text": "Routes", "read": func(): return map.opt.routes, "write": func(v): map.opt.routes = v; map.queue_redraw()})
+		out.append({"kind": "switch", "id": "mva", "text": "Low limits", "read": func(): return map.opt.mva, "write": func(v): map.opt.mva = v; map.queue_redraw()})
+	out.append({"kind": "bright"}); return out
+
+static func nearest(l: Array, v: float) -> float:
+	var best: float = l[0]
+	for q: float in l: if absf(q - v) < absf(best - v): best = q
+	return best
+
 # ------------------------------------------------------------------ view
 func _set_view(c: Vector2, r: float) -> void:
-	map.range_nm = clampf(r, 4.0, 60.0); map.ppn = minf(map.size.x, map.size.y) * 0.5 / map.range_nm
+	map.range_nm = clampf(r, 5.0, 60.0); map.ppn = (minf(map.size.x, map.size.y) * 0.5 - 14.0) / map.range_nm
 	map.ctr = c.limit_length(55.0); map.queue_redraw(); _wx_params(); tl.queue_redraw(); top.queue_redraw()
 
 func _wx_params() -> void:
@@ -149,22 +155,25 @@ func _process(d: float) -> void:
 	var step := maxf(d, 0.09 - _t); _t = 0.09
 	_sweep_step()
 	if _slow <= 0.0:
-		_slow = 0.5; _alerts(); _spacing(); top.queue_redraw(); _sync_buttons()
+		_slow = 0.5; _alerts(); _spacing(); top.queue_redraw()
 		var w := Sim.wx.wind_vec() * 1.6 / Units.M_PER_NM * 0.5 * (Sim.time_scale if Sim.running else 0.0)
 		_wx_drift += Vector2(w.x, -w.z); _wx_params()
 	_layout_blocks(step); tl.queue_redraw()
 
 # ------------------------------------------------------------------ alerts and spacing
 func _alerts() -> void:
-	_alert_of.clear()
+	_alert_of.clear(); _alarm = {}
 	for a in Sim.alerts.values():
-		var k := (str(a.get("kind", "")) + " " + str(a.get("text", ""))).to_upper(); var c := "!"
+		var k := (str(a.get("kind", "")) + " " + str(a.get("text", ""))).to_upper(); var c := "!"; var air := false
 		if k.contains("SEP") or k.contains("CONFLICT") or k.contains("TRAFFIC") or k.contains("WAKE") or k.contains("CA ") or k.begins_with("CA"): c = "CA"
 		elif k.contains("ALT") or k.contains("TERRAIN") or k.contains("LOW") or k.begins_with("LA") or k.contains("MSAW"): c = "LA"
 		elif k.contains("RUNWAY") or k.contains("INCURSION"): c = "RI"
 		for q in a.get("ac", []):
 			var ac := _as_aircraft(q)
-			if ac: _alert_of[ac.id] = c
+			if ac: _alert_of[ac.id] = c; air = air or tracks.has(ac.id)
+		if air and a.get("level", "") in ["alert", "warning", "caution"]:
+			var bad: bool = a.level == "alert"
+			if _alarm.is_empty() or bad and not _alarm.bad: _alarm = {"text": str(a.text), "bad": bad}
 
 static func _as_aircraft(q: Variant) -> Aircraft:
 	if q is Aircraft: return q
@@ -198,112 +207,77 @@ func _own(ac: Aircraft) -> bool: return ac.controller == position_id
 func _full(ac: Aircraft) -> bool:
 	return _own(ac) or ac == Game.selected or ac == hover or _alert_of.has(ac.id)
 
-func _lines(t: Dictionary) -> Array: # [[text, colour, bold]]; "^" and "v" become arrows
-	var ac: Aircraft = t.ac; var full := _full(ac); var c := C_OWN if _own(ac) else C_OTHER
-	if ac.emergency != "": c = C_ALERT
-	if _alert_of.has(ac.id): c = C_ALERT
-	c = Color(c, b_blocks)
-	var alt := "%03d" % maxi(0, roundi(t.alt / 100.0)); var ar := " " if absf(t.vs) < 200.0 else ("^" if t.vs > 0.0 else "v")
-	if not full: return [[ac.callsign, c, false], [alt + ar + "%02d" % roundi(t.gs / 10.0), c, false]]
-	var l1 := ac.callsign + (" " + ac.wake() if ac.wake() != "M" else "")
-	if ac.emergency != "": l1 += " EM"
-	var down := StripLogic.gliding(ac); var kt := ac.asg_speed if not down or PanelCommon.final_nm(ac) > 5.2 else -1.0 # the beam leads it down: the height it was given before means nothing any more, and it slows down by itself over the last five miles
-	var l2 := alt + ar + ("%03d" % roundi(ac.asg_alt / 100.0) if ac.asg_alt > 0.0 and not down and absf(ac.asg_alt - t.alt) > 150.0 else "") + " %d" % roundi(t.gs)
-	var asg := ""
-	if ac.direct_fix != "" and ac.asg_heading < 0.0: asg += ac.direct_fix + " "
-	elif ac.asg_heading >= 0.0: asg += "H" + Units.hdg3(ac.asg_heading) + " "
-	if kt > 0.0: asg += "S%d " % int(kt)
-	if ac.approach_runway != "": asg = ("I" if ac.approach_kind != "VIS" else "V") + ac.approach_runway + (" S%d" % int(kt) if kt > 0.0 else "") + (" LAND" if ac.cleared_land else "")
-	var info := ac.type + " " + (ac.assigned_runway if ac.is_arrival else ac.fix)
-	t.w3 = maxi(info.length(), asg.strip_edges().length())
-	var l3 := info if asg == "" or fposmod(Time.get_ticks_msec() * 0.001, 5.0) < 2.2 else asg
-	for s in _sep:
-		if s.back.ac == ac and show_sep and not (asg != "" and l3 == asg): l3 = "%.1f/%s" % [s.d, _n(s.req)]
-	return [[l1, c, true], [l2, c, false], [l3.strip_edges(), Color(c, c.a * 0.72), false]]
+## Name, then height with an arrow and speed, then what it was told or what it is.
+func _lines(t: Dictionary) -> Array:
+	var ac: Aircraft = t.ac; var arrow := "" if absf(t.vs) < 200.0 else ("\u2191" if t.vs > 0.0 else "\u2193")
+	var l2 := "%s%s %d" % [UiKit.thousands(snappedi(roundi(t.alt), 100)), arrow, roundi(t.gs)]
+	if _alert_of.has(ac.id): return [ac.callsign, l2 + "\n" + LEVEL[_alert_of[ac.id]]]
+	if ac.emergency != "": return [ac.callsign, l2 + "\nEmergency"]
+	if not _full(ac): return [ac.callsign, l2]
+	for q in _sep: if q.back.ac == ac and q.d < q.req * 1.6: return [ac.callsign, l2 + "\n%.1f mi behind" % q.d]
+	if position_id == &"APP":
+		var down := StripLogic.gliding(ac); var told := []
+		if ac.approach_runway != "": told.append(("Beam " if ac.approach_kind != "VIS" else "Visual ") + ac.approach_runway)
+		elif ac.direct_fix != "" and ac.asg_heading < 0.0: told.append("to " + ac.direct_fix)
+		elif ac.asg_heading >= 0.0: told.append(Units.hdg3(ac.asg_heading) + "\u00b0")
+		if ac.asg_alt > 0.0 and not down and absf(ac.asg_alt - t.alt) > 150.0: told.append("to " + UiKit.thousands(int(ac.asg_alt)))
+		elif ac.asg_speed > 0.0 and not down: told.append("%d kt" % int(ac.asg_speed))
+		if not told.is_empty(): return [ac.callsign, l2 + "\n" + ", ".join(told)]
+	if ac.cleared_land: return [ac.callsign, l2 + "\nCleared to land"]
+	return [ac.callsign, l2 + "\n" + ac.type]
 
-static func _n(v: float) -> String: return str(int(v)) if is_equal_approx(v, roundf(v)) else "%.1f" % v
-
-func _fs() -> int: return int(21 * u)
+func _bad(ac: Aircraft) -> bool: return _alert_of.has(ac.id) or ac.emergency != ""
 
 func _layout_blocks(dt: float) -> void:
-	var items := []; var fs := _fs(); var cw := UiKit.width("0", fs, false, true); var box := Rect2(Vector2.ZERO, map.size).grow(-4.0 * u)
+	var box := Rect2(Vector2.ZERO, map.size).grow(-6.0); labels.begin()
+	if not _alarm.is_empty(): box = box.grow_individual(0, -44, 0, 0)
 	for id in tracks:
-		var t: Dictionary = tracks[id]; var p := _px(t.pos); t.px = p
-		if not box.has_point(p): blocks.erase(id); t.vis = false; continue # no block without its plane
-		t.vis = true; t.lines = _lines(t); var n := 0
-		for l in t.lines: n = maxi(n, l[0].length())
-		if t.lines.size() > 2: n = maxi(n, t.get("w3", 0)) # keeps the size steady while the third line alternates
-		var ac: Aircraft = t.ac; t.head = fs * 1.3 if _alert_of.has(id) else 0.0 # room for the word CA or LA above the callsign
-		var it := {"key": id, "p": p, "size": Vector2(n * cw + 6.0 * u, t.lines.size() * fs * 1.12 + 4.0 * u + t.head), "prio": 3.0 if ac == Game.selected else (2.0 if _own(ac) else 1.0), "pref": 0 if t.track > 180.0 else 1}
-		if ptl > 0.0 and t.gs > 40.0 and (_own(ac) or ac == Game.selected): it.line = _px(t.pos + Units.dir(t.track) * t.gs * Units.MS_PER_KT * 60.0 * ptl)
-		items.append(it)
-	var solid := []; var under: Array[Rect2] = []
+		var t: Dictionary = tracks[id]; var p := _px(t.pos); t.px = p; t.vis = box.has_point(p)
+		if not t.vis: continue # no label without its plane
+		var ac: Aircraft = t.ac; if not show_tags and not (ac == Game.selected or ac == hover or _bad(ac)): continue
+		var l := _lines(t); var o := {"on": ac == Game.selected, "r": 9.0, "prio": 3.0 if ac == Game.selected else (2.0 if _own(ac) else 1.0), "pref": 0 if t.track > 180.0 else 1, "dim": 0.0 if _full(ac) or _bad(ac) else 0.35}
+		if _bad(ac): o.col2 = UiKit.BAD
+		elif ac.request != &"" and _own(ac): o.col2 = UiKit.WAIT # it calls
+		if ptl > 0.0 and t.gs > 40.0: o.to = _px(t.pos + Units.dir(t.track) * t.gs * Units.MS_PER_KT * 60.0 * ptl)
+		labels.add(id, p, l[0], l[1], UiKit.ac_color(ac), o)
+	var solid := [[Rect2(8, map.size.y - 40, 380, 36), 60.0]]; var under: Array[Rect2] = []
 	for w in map.words: solid.append([w.r, w.w])
-	if map.opt.fixes: for f in Airport.FIXES: solid.append([Rect2(map.px(Airport.FIXES[f]), Vector2.ZERO).grow(9.0 * u), 5.0])
-	for id in Sim.rwy_config.arr: solid.append([map.final_course(id).grow(5.0 * u), 16.0])
-	blocks = tags.place(items, box, [26.0 * u, 52.0 * u, 84.0 * u, 120.0 * u], dt, 26.0 * u, solid)
-	for id in blocks: under.append(blocks[id].grow(3.0 * u)); under.append(Rect2(tracks[id].px, Vector2.ZERO).grow(11.0 * u))
+	for f in Airport.FIXES: solid.append([Rect2(map.px(Airport.FIXES[f]), Vector2.ZERO).grow(9.0), 5.0])
+	for id in Sim.rwy_config.arr: solid.append([map.final_course(id).grow(5.0), 16.0])
+	labels.solve(box, dt, solid, [26.0, 52.0, 84.0, 120.0]); blocks = labels.rects
+	for id in blocks: under.append(blocks[id].grow(3.0)); under.append(Rect2(tracks[id].px, Vector2.ZERO).grow(11.0))
 	map.give_way(under)
 
 # ------------------------------------------------------------------ drawing
 func _draw_targets() -> void:
-	var fs := _fs(); var blink := UiKit.blink(1.4); var sel := Game.selected
-	# antenna beam, barely there
-	if Sim.running:
-		var o: Vector2 = map.px(Vector2.ZERO); var d := Vector2(0, -1).rotated(deg_to_rad(_sweep)); tl.draw_line(o, o + d * map.size.x * 1.5, Color(0.35, 0.8, 0.6, 0.05), 2.0 * u, true)
+	var sel := Game.selected
+	if Sim.running: # antenna beam, barely there
+		var o: Vector2 = map.px(Vector2.ZERO); var d := Vector2(0, -1).rotated(deg_to_rad(_sweep)); tl.draw_line(o, o + d * map.range_nm * map.ppn, Color(UiKit.TEXT, 0.05), 2.0, true)
 	_draw_spacing()
 	for id in tracks:
 		var t: Dictionary = tracks[id]
 		if not t.get("vis", false): continue
-		var ac: Aircraft = t.ac; var p: Vector2 = t.px; var own := _own(ac); var c := C_OWN if own else C_OTHER
-		for i in t.hist.size():
-			var a := 0.12 + 0.4 * float(i) / HIST; tl.draw_circle(_px(t.hist[i]), 2.6 * u, Color(C_BLIP, a * b_blocks), true, -1.0, true)
-		if ptl > 0.0 and t.gs > 40.0 and (own or ac == sel):
-			var e := _px(t.pos + Units.dir(t.track) * t.gs * Units.MS_PER_KT * 60.0 * ptl); tl.draw_line(p, e, Color(c, 0.5 * b_blocks), 1.4 * u, true)
-		tl.draw_circle(p, 8.5 * u, Color(C_BLIP, 0.55 * b_blocks), true, -1.0, true)
-	var shown := blocks.keys().filter(func(id): return tracks.get(id, {}).get("vis", false)); var paint := func(id) -> Color: return C_ALERT if _alert_of.get(id, "") != "" or tracks[id].ac.emergency != "" else (C_OWN if _own(tracks[id].ac) else C_OTHER)
-	for id in shown: # leader lines from the symbol's edge to the block, all of them before the first text
-		var p: Vector2 = tracks[id].px; var q := Tags.attach(p, blocks[id]); var dl := q - p
-		if dl.length() > 12.0 * u: tl.draw_line(p + dl.normalized() * 10.0 * u, q, Color(paint.call(id), 0.65 * b_blocks), 1.3 * u, true)
-	for id in shown:
-		var t: Dictionary = tracks[id]; var ac: Aircraft = t.ac; var p: Vector2 = t.px; var r: Rect2 = blocks[id]; var al: String = _alert_of.get(id, ""); var c: Color = paint.call(id)
-		# symbol: the letter of the position that has it
-		var letter: String = {&"APP": "A", &"TWR": "T", &"CTR": "C", &"GND": "G"}.get(ac.controller, "+")
-		var w := UiKit.width(letter, int(20 * u), true, true); UiKit.text(tl, p + Vector2(-w * 0.5, 7.2 * u), letter, int(20 * u), Color(c, b_blocks), true, true)
-		if ac == sel: tl.draw_arc(p, 16.0 * u, 0, TAU, 40, C_SEL, 2.2 * u, true)
-		elif ac == hover: tl.draw_arc(p, 16.0 * u, 0, TAU, 40, Color(C_SEL, 0.45), 1.6 * u, true)
-		var call := ac.request != &"" and _own(ac)
-		r = r.grow_individual(0, -t.get("head", 0.0), 0, 0)
-		UiKit.box(tl, r.grow(3.0 * u), Color(0.05, 0.14, 0.17, 0.88) if ac == sel else Color(0.015, 0.035, 0.04, 0.8), int(3 * u), Color(C_SEL, 0.6) if ac == sel else Color.TRANSPARENT, 1 if ac == sel else 0)
-		var y := r.position.y + fs * 0.95; var x := r.position.x + 3.0 * u
-		for i in t.lines.size():
-			var l: Array = t.lines[i]; var col: Color = l[1]
-			if i == 0 and call and not blink: col = Color(C_ALERT.lightened(0.65) if c == C_ALERT else UiKit.WARN, b_blocks) # it calls: two bright colours, so that the callsign can always be read
-			_mono(x, y, l[0], fs, col, l[2]); y += fs * 1.12
-		if ac.is_arrival or not ac.vfr: tl.draw_rect(Rect2(r.position.x - 3.0 * u, r.position.y + 3 * u, 2.4 * u, fs * 0.9), Color(UiKit.ac_color(ac), 0.85 * b_blocks))
-		if al != "" and UiKit.blink(2.2):
-			var tag := Rect2(r.position.x, r.position.y - fs * 1.25, UiKit.width(al, fs, true, true) + 12.0 * u, fs * 1.2); UiKit.box(tl, tag, C_ALERT, int(2 * u)); UiKit.label(tl, tag, al, fs, Color.WHITE, UiKit.CENTER, true, true)
+		var ac: Aircraft = t.ac; var p: Vector2 = t.px; var c := UiKit.BAD if _bad(ac) else UiKit.ac_color(ac)
+		if not _full(ac) and not _bad(ac): c = c.lerp(UiKit.BG, 0.4)
+		var old := []; for i in range(t.hist.size() - 1, -1, -1): old.append(_px(t.hist[i]))
+		UiKit.trail(tl, old, c)
+		if ptl > 0.0 and t.gs > 40.0: tl.draw_line(p, _px(t.pos + Units.dir(t.track) * t.gs * Units.MS_PER_KT * 60.0 * ptl), Color(c, 0.8), 1.6, true)
+		UiKit.target(tl, p, c, 1.0, ac == sel)
+		if ac == hover and ac != sel: tl.draw_arc(p, 14.0, 0, TAU, 32, UiKit.DIM, 1.5, true)
+	labels.draw(tl)
 	_draw_vector(); _draw_ruler()
-
-func _mono(x: float, y: float, s: String, fs: int, col: Color, bold: bool) -> void:
-	var cw := UiKit.width("0", fs, bold, true); var run := ""; var x0 := x
-	for i in s.length() + 1:
-		var ch := s[i] if i < s.length() else ""
-		if ch == "^" or ch == "v" or ch == "":
-			if run != "": UiKit.text(tl, Vector2(x0, y), run, fs, col, bold, true)
-			if ch != "": UiKit.tri(tl, Vector2(x + cw * 0.5, y - fs * 0.36), fs * 0.3, 0.0 if ch == "^" else 180.0, col)
-			run = ""; x0 = x + cw
-		else: run += ch
-		x += cw
+	if not _alarm.is_empty():
+		var r := Rect2(0, 0, map.size.x, 42); var c := UiKit.BAD if _alarm.bad else UiKit.WAIT; tl.draw_rect(r, UiKit.BAD_BG if _alarm.bad else UiKit.WAIT_BG); UiKit.hline(tl, 0, map.size.x, 42); tl.draw_rect(Rect2(0, 0, 6, 42), c)
+		UiKit.label(tl, Rect2(UiKit.SIDE, 0, map.size.x - 36, 42), _alarm.text, 23, c, UiKit.LEFT, true)
 
 ## Spacing cones on final: the tip should touch, not pass, the aircraft ahead.
 func _draw_spacing() -> void:
-	if not show_sep: return
+	if position_id != &"APP": return
 	for s in _sep:
 		if not s.back.get("vis", false) and not s.front.get("vis", false): continue
 		var p := _px(s.back.pos); var f := _px(s.front.pos); var d := (f - p).normalized(); var n := Vector2(-d.y, d.x); var l: float = s.req * map.ppn
-		var closing: float = s.back.gs - s.front.gs; var c := C_ALERT if s.d < s.req else (UiKit.WARN if s.d - maxf(0.0, closing) / 60.0 * 1.2 < s.req else Color("4f9fc4"))
-		var w := l * 0.09; c = Color(c, 0.75 * b_blocks)
+		var closing: float = s.back.gs - s.front.gs; var c := UiKit.BAD if s.d < s.req else (UiKit.WAIT if s.d - maxf(0.0, closing) / 60.0 * 1.2 < s.req else UiKit.LINE2.lightened(0.2))
+		var w := l * 0.09; c = Color(c, 0.75)
 		tl.draw_line(p, p + d * l - n * w, c, 1.5 * u, true); tl.draw_line(p, p + d * l + n * w, c, 1.5 * u, true); tl.draw_line(p + d * l - n * w, p + d * l + n * w, c, 1.5 * u, true)
 
 func _flash_box(p: Vector2, lines: Array, col: Color) -> void:
@@ -312,7 +286,7 @@ func _flash_box(p: Vector2, lines: Array, col: Color) -> void:
 	var r := Rect2(p + Vector2(18, -18) * u, Vector2(w + 18 * u, lines.size() * fs * 1.2 + 10 * u))
 	if r.end.x > map.size.x - 6: r.position.x = p.x - r.size.x - 18 * u
 	if r.end.y > map.size.y - 6: r.position.y = p.y - r.size.y - 10 * u
-	UiKit.box(tl, r, Color(0.02, 0.07, 0.09, 0.92), int(4 * u), col, maxi(1, int(1.4 * u)))
+	tl.draw_rect(r, Color(UiKit.UP2, 0.96)); tl.draw_rect(r, UiKit.LINE2, false, 1.5)
 	for i in lines.size(): UiKit.text(tl, r.position + Vector2(9 * u, 5 * u + fs * (0.95 + i * 1.2)), lines[i], fs, UiKit.TEXT, i == 0)
 
 ## Proposed heading of the selected aircraft: live while dragging, then as long as it waits in the composer.
@@ -328,7 +302,7 @@ func _draw_vector() -> void:
 		var q: Dictionary = c.pending_cmd("HEADING")
 		if not q.is_empty(): h = float(q.hdg); turn = str(q.get("turn", ""))
 		elif not c.pending_cmd("DIRECT").is_empty() and Airport.FIXES.has(c.pending_cmd("DIRECT").fix):
-			tl.draw_dashed_line(p, map.px(Airport.FIXES[c.pending_cmd("DIRECT").fix]), Color(C_SEL, 0.8), 1.8 * u, 10.0 * u); return
+			tl.draw_dashed_line(p, map.px(Airport.FIXES[c.pending_cmd("DIRECT").fix]), Color(UiKit.ON, 0.8), 1.8 * u, 10.0 * u); return
 	if h < 0.0: return
 	# the turn itself, at a standard rate, then straight on
 	var v: float = t.gs * Units.MS_PER_KT; var hd: float = t.hdg; var w := t.pos as Vector3; var left := Units.turn(hd, h)
@@ -337,8 +311,8 @@ func _draw_vector() -> void:
 	var pts := PackedVector2Array([p]); var n := int(absf(left) / 6.0)
 	for i in n: hd += signf(left) * 6.0; w += Units.dir(hd) * v * 2.0; pts.append(_px(w))
 	pts.append(_px(w + Units.dir(h) * maxf(v * 60.0, 1852.0 * (_mouse.distance_to(p) / map.ppn if drag else 3.0))))
-	tl.draw_polyline(pts, Color(C_SEL, 0.9), 2.2 * u, true); UiKit.tri(tl, pts[-1], 9.0 * u, h, C_SEL)
-	if drag: tl.draw_dashed_line(p, _mouse, Color(C_SEL, 0.35), 1.2 * u, 7.0 * u); _flash_box(_mouse, ["HDG %s" % Units.hdg3(h), "%.1f nm" % (_mouse.distance_to(p) / map.ppn)], C_SEL)
+	tl.draw_polyline(pts, Color(UiKit.ON, 0.9), 2.2 * u, true); UiKit.tri(tl, pts[-1], 9.0 * u, h, UiKit.ON)
+	if drag: tl.draw_dashed_line(p, _mouse, Color(UiKit.ON, 0.35), 1.2 * u, 7.0 * u); _flash_box(_mouse, ["Heading %s" % Units.hdg3(h), "%.1f miles" % (_mouse.distance_to(p) / map.ppn)], UiKit.ON)
 
 func _drag_heading() -> float:
 	var t: Dictionary = tracks.get(_press.id, {})
@@ -356,62 +330,18 @@ func _draw_ruler() -> void:
 	if ruler.is_empty(): return
 	var a: Variant = _end_nm(ruler.a); var b: Variant = _end_nm(ruler.b)
 	if a == null or b == null: ruler = {}; return
-	var d: Vector2 = b - a; var pa: Vector2 = map.px(a); var pb: Vector2 = map.px(b); var c := Color("e8d47a")
+	var d: Vector2 = b - a; var pa: Vector2 = map.px(a); var pb: Vector2 = map.px(b); var c := UiKit.TEXT
 	tl.draw_line(pa, pb, c, 1.6 * u, true); tl.draw_circle(pa, 3.5 * u, c); tl.draw_circle(pb, 3.5 * u, c)
 	if d.length() < 0.05: return
-	var lines := ["%.1f nm  %s" % [d.length(), Units.hdg3(rad_to_deg(atan2(d.x, d.y)))]]
+	var lines := ["%.1f miles, %s" % [d.length(), Units.hdg3(rad_to_deg(atan2(d.x, d.y)))]]
 	if ruler.a.has("id"):
 		var gs: float = tracks[ruler.a.id].gs
 		if gs > 40.0: lines.append(UiKit.mmss(d.length() / gs * 3600.0) + " at %d kt" % int(gs))
 	_flash_box(pb, lines, c)
 
 func _draw_top() -> void:
-	top.draw_rect(Rect2(Vector2.ZERO, top.size), UiKit.BG); top.draw_line(Vector2(0, top.size.y - 1), Vector2(top.size.x, top.size.y - 1), UiKit.LINE, 2.0)
-	var wx := Sim.wx; var fs := int(21 * u); var s := int(fposmod(Sim.hour * 3600.0, 60.0)); var x := 14.0 * u
-	var warn: bool = Sim.atis.get("stale", false)
-	var items := [["", "%s:%02d" % [UiKit.clock(), s], UiKit.TEXT], ["Altim", "%.2f" % wx.altimeter, UiKit.TEXT], ["Wind", PanelCommon.mean_wind(), UiKit.TEXT], ["Info", str(Sim.atis.get("letter", "A")), UiKit.WARN if warn else UiKit.TEXT],
-		["Land", " ".join(Sim.rwy_config.arr), UiKit.ARR], ["Depart", " ".join(Sim.rwy_config.dep), UiKit.DEP]]
-	var need := 0.0
-	for i in items: need += UiKit.width(i[0], int(20 * u)) + UiKit.width(i[1], fs, true) + 8.0 * u
-	var gap := clampf((top.size.x - 28.0 * u - need - UiKit.width("60 nm", fs, true)) / items.size(), 8.0 * u, 40.0 * u); var y := top.size.y * 0.5 + fs * 0.36
-	for i in items:
-		if i[0] != "": UiKit.text(top, Vector2(x, y), i[0], int(20 * u), UiKit.DIM); x += UiKit.width(i[0], int(20 * u)) + 8.0 * u
-		UiKit.text(top, Vector2(x, y), i[1], fs, i[2], true); x += UiKit.width(i[1], fs, true) + gap
-	var rt := "%d nm" % int(map.range_nm); UiKit.text(top, Vector2(top.size.x - 14.0 * u - UiKit.width(rt, fs, true), y), rt, fs, C_OTHER, true)
-
-# ------------------------------------------------------------------ buttons
-func _build_buttons() -> void:
-	var fs := int(20 * u)
-	var add := func(id: String, t: String, f: Callable, w := 0.0, grow := true) -> UiKit.Btn:
-		var b := UiKit.Btn.new(t, UiKit.Btn.NORMAL, fs, Vector2(w * u if w > 0.0 else UiKit.width(t, fs) + 18 * u, bottom.size.y)); b.pressed.connect(func(): f.call(); _sync_buttons(); tl.queue_redraw())
-		if grow: b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_btn[id] = b; bottom.add_child(b); return b
-	add.call("out", "-", func(): zoom(1), 46.0, false); add.call("in", "+", func(): zoom(-1), 46.0, false)
-	add.call("ctr", "Centre", func(): _set_view(Vector2.ZERO, map.range_nm))
-	add.call("ptl", "Track 1 min", func(): ptl = PTL[(PTL.find(ptl) + 1) % PTL.size()], 142.0)
-	add.call("fixes", "Fixes", func(): _toggle("fixes")); add.call("routes", "Routes", func(): _toggle("routes")); add.call("mva", "Min alt", func(): _toggle("mva"))
-	add.call("wx", "Rain", func(): show_wx = not show_wx; _wx_params())
-	add.call("sep", "Spacing", func(): show_sep = not show_sep)
-	add.call("ruler", "Ruler", func(): ruler_mode = not ruler_mode; ruler = {} if not ruler_mode else ruler)
-	add.call("brite", "Bright", func(): _toggle_brite())
-	_sync_buttons()
-
-func _toggle(k: String) -> void: map.opt[k] = not map.opt[k]; map.queue_redraw()
-
-func _sync_buttons() -> void:
-	if _btn.is_empty(): return
-	_btn.ptl.text = "Track off" if ptl == 0.0 else "Track %s min" % _n(ptl); _btn.ptl.on = ptl > 0.0
-	for k in ["fixes", "routes", "mva"]: _btn[k].on = map.opt[k]
-	_btn.wx.on = show_wx; _btn.sep.on = show_sep; _btn.ruler.on = ruler_mode; _btn.brite.on = brite != null
-
-func _toggle_brite() -> void:
-	if brite: brite.queue_free(); brite = null; return
-	brite = Control.new(); brite.size = Vector2(330, 214) * u; brite.position = Vector2(size.x - brite.size.x - 10 * u, size.y - 66 * u - brite.size.y); brite.mouse_filter = Control.MOUSE_FILTER_STOP
-	brite.draw.connect(func(): UiKit.box(brite, Rect2(Vector2.ZERO, brite.size), Color(UiKit.BG, 0.97), int(6 * u), UiKit.LINE2, maxi(1, int(u))))
-	var y := 10.0 * u
-	for d in [["Map", map.bright, func(v): map.bright = v; map.queue_redraw()], ["Data blocks", b_blocks, func(v): b_blocks = v], ["Rain", b_wx, func(v): b_wx = v; _wx_params()]]:
-		var s := UiKit.Slide.new(d[0], d[1], int(21 * u)); s.position = Vector2(14 * u, y); s.size = Vector2(brite.size.x - 28 * u, 58 * u); s.lo = 0.2; s.changed.connect(d[2]); brite.add_child(s); y += 65 * u
-	add_child(brite)
+	var fact := "%d miles" % roundi(map.range_nm); var n := tracks.values().filter(func(t): return t.get("vis", false)).size()
+	UiKit.top(top, size.x, "Air radar", "%s, %d %s" % [fact, n, "plane" if n == 1 else "planes"])
 
 # ------------------------------------------------------------------ pointer
 func _pick(p: Vector2) -> Dictionary:
@@ -451,7 +381,7 @@ func _press_down(p: Vector2, button: int) -> void:
 	var k := _pick(p); var ac: Aircraft = tracks[k.id].ac if k.id >= 0 else null
 	_press = {"p": p, "kind": k.kind, "id": k.id, "button": button, "moved": false, "ctr": map.ctr}
 	if button == MOUSE_BUTTON_MIDDLE: _press.kind = "empty"
-	elif button == MOUSE_BUTTON_RIGHT or ruler_mode: _press.kind = "ruler"
+	elif button == MOUSE_BUTTON_RIGHT: _press.kind = "ruler"
 	elif k.kind == "target": _press.kind = "vector" if ac == Game.selected and position_id == &"APP" and ac.controller == &"APP" and Game.is_player(&"APP") else "ruler"
 	elif k.kind == "block": _press.off = blocks[k.id].get_center() - p
 

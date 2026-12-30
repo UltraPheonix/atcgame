@@ -11,6 +11,7 @@ var tree: SceneTree; var lines := {}; var fails := []; var out := ""; var a := {
 func _heard(ci: CanvasItem, p: Vector2, w: float, fs: int, s: String, full: String) -> void:
 	var f := Engine.get_process_frames(); var k := ci.get_instance_id()
 	if not lines.has(k) or lines[k].frame != f: lines[k] = {"frame": f, "ci": ci, "l": []}
+	var l: Array = lines[k].l; if l.size() > 1 and s == l[0][1] and fs == l[0][3] and (l[0][0] as Rect2).position.distance_to(Vector2(p.x, p.y - fs * 0.74)) < 60.0: l.clear()     # drawn a second time in the same frame: only the last picture counts
 	lines[k].l.append([Rect2(p.x, p.y - fs * 0.74, w, fs * 0.78), s, full, fs])
 
 func run() -> Array:
@@ -85,7 +86,7 @@ func _check(st: String, id: String, p: PanelScreen) -> void:
 		if g[3] * 0.72 * mm < SMALL_MM and g[1].strip_edges().length() > 1: small[int(g[3])] = small.get(int(g[3]), 0) + 1; if small[int(g[3])] == 1: small["e%d" % int(g[3])] = g[1]
 		for j in i:
 			var h: Array = got[j]
-			if h[1] == g[1] and (h[0] as Rect2).position.distance_to(r.position) < 4.0: continue        # the same words drawn twice, for a shadow or a second pass
+			if h[1] == g[1] and (h[0] as Rect2).position.distance_to(r.position) < 30.0: continue       # the same words drawn twice: a shadow, or a label that moved on with its plane
 			var c := _core(r).intersection(_core(h[0])).intersection(g[4]).intersection(h[4])
 			if c.size.x > 2.0 and c.size.y > 2.0 and r.size.x > 6.0 and h[0].size.x > 6.0 and g[1].strip_edges() != "" and h[1].strip_edges() != "": _tell(st, id, "overlap", '"%s" and "%s" at %s' % [h[1], g[1], Vector2i(r.position)])
 	for k in small: if k is int: _tell(st, id, "small", "%d px = %.1f mm capitals, %d times, like \"%s\"" % [k, k * 0.72 * mm, small[k], small["e%d" % k]])

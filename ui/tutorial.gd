@@ -38,7 +38,7 @@ func start(_id: String) -> void:
 		{"title": "Pick a plane", "body": "Someone will call when they are ready. Click a plane out of the window, on a screen, or press F for the most urgent caller.",
 			"wait": func(): return _mine().is_empty(), "waiting": "Nobody needs you yet. Watch the final approach to the right, or press ] to speed up time.",
 			"done": func(): return Game.selected != null and Game.is_player(Game.selected.controller)},
-		{"title": "Give your first landing clearance", "body": "An arrival is on final. Select it, lean in to the command screen on your desk with E, touch \"Cleared to land\", read the words, then touch Transmit. You can only talk to pilots from a desk, so stay close.",
+		{"title": "Give your first landing clearance", "body": "An arrival is on final. Select it, lean in to the command screen on your desk with E, touch \"Cleared to land\", read the words, then press Transmit, the wide key on the metal below. You can only talk to pilots from a desk, so stay close.",
 			"wait": func(): return _find(func(a): return a.phase == P.FINAL and not a.cleared_land) == null and not seen.has("LAND"), "waiting": "The next arrival is still with Approach. It will call you about ten miles out.",
 			"done": func(): return seen.has("LAND")},
 		{"title": "Check the readback", "body": "The pilot repeats what you said. If the runway or a number is wrong, press Correct. This is the most important habit in the job.",

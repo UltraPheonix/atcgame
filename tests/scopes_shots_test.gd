@@ -72,7 +72,7 @@ func _radar() -> void:
 	Game.select(_find(P.ARRIVAL))
 	await _panel("radar_app", [func(c, v): drag(v, c.tl.position + c._px(Game.selected.pos), c.tl.position + c._px(Game.selected.pos) + Vector2(-260, 90), false)], "radar_app")
 	Game.select(null); Sim.wx.precip_rate = 0.6; Sim.wx.precip = "rain"
-	await _panel("radar_twr", [], "radar_twr"); await _panel("radar_app", [func(c, _v): c._toggle("mva"); c._toggle("routes"); c._toggle_brite(); c._sync_buttons(), func(c, v): var t = c.tracks.values(); drag(v, c.tl.position + t[0].px, c.tl.position + t[t.size() - 1].px)], "radar_app_rain")
+	await _panel("radar_twr", [], "radar_twr"); await _panel("radar_app", [func(c, _v): c.map.opt.mva = true; c.map.opt.routes = true; c.map.queue_redraw(), func(c, v): var t = c.tracks.values(); drag(v, c.tl.position + t[0].px, c.tl.position + t[t.size() - 1].px)], "radar_app_rain")
 	Sim.wx.precip_rate = 0.0; Sim.alerts = {}
 
 func _surface() -> void:
@@ -85,7 +85,7 @@ func _surface() -> void:
 	Game.select(_find(P.HOLD_SHORT))
 	Sim.alerts = {1: {"id": 1, "kind": "INCURSION", "level": "alert", "text": "Runway incursion 27L: MBA564 and SKL490", "ac": [_find(P.LINED_UP), _find(P.HOLD_SHORT)], "time": 0.0}}
 	await _panel("asde_twr", [], "surface_twr"); Sim.alerts = {}
-	await _panel("asde_gnd", [func(c, _v): c.show_low = false; c._layout(); c.main_view.look("west"); c.main_view.s = 2.2; c.main_view.refresh()], "surface_zoom")
+	await _panel("asde_gnd", [func(c, _v): c.set_view("gates"); c.main_view.set_zoom(6.0)], "surface_zoom")
 	load("res://ui/composer_fake.gd").force = false; Sim.vehicles = []; Game.select(null)
 
 func _weather() -> void:

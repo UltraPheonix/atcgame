@@ -74,9 +74,9 @@ func _drafts(a: Aircraft) -> void:
 	if other != null:
 		Game.select(other); await wait(2); ok(brain.stack.is_empty(), "words for %s show up for %s" % [a.callsign, other.callsign]); Game.select(a); await wait(2)
 		ok(not brain.cmd_of("LAND").is_empty() and str(brain.stack) == had, "the unsent call was lost when another aircraft was looked at")
-	ok(await tap(&"TWR", "work", "all"), "no key for all blanks"); look("overview"); ok(area(&"TWR", "work").page() == "form", "all blanks page does not open")
+	look("overview")
 	ok(await tap(&"TWR", "work", "row_runway"), "blank cannot be opened from the overview"); ok(brain.blank == "runway", "the runway blank did not open")
-	ok(await tap(&"TWR", "talk", "word_LAND_wind"), "the wind in the sentence cannot be touched"); ok(brain.blank == "wind", "touching the wind did not open it")
+	ok(await tap(&"TWR", "talk", "word_LAND_wind"), "the wind in the sentence cannot be touched: %s %s" % [brain.sentence(), area(&"TWR", "talk").targets.map(func(x): return x.id)]); ok(brain.blank == "wind", "touching the wind did not open it")
 	ok(await tap(&"TWR", "foot", "more"), "no way to say more"); ok(area(&"TWR", "work").page() == "list", "instructions do not come back")
 	ok(await tap(&"TWR", "work", "say_WIND"), "a second instruction cannot be added"); ok(brain.stack.size() == 2, "only %d instructions in the call" % brain.stack.size()); look("two instructions")
 	await tap(&"TWR", "foot", "clear"); ok(brain.stack.is_empty(), "Clear does not clear")
@@ -135,7 +135,7 @@ func _cost(a: Aircraft) -> void:
 	for i in 240: var t1 := Time.get_ticks_usec(); c._process(0.009); brain._process(0.009); worst = maxi(worst, Time.get_ticks_usec() - t1)
 	var idle := (Time.get_ticks_usec() - t0) / 240.0
 	var draw := []
-	for n in ["head", "rail", "talk", "work", "foot"]:
+	for n in ["page"]:
 		var q: Control = c.get(n); var hits := [0, 0]; var f := func(): hits[0] = Time.get_ticks_usec()
 		q.draw.connect(f); q.queue_redraw(); var t1 := Time.get_ticks_usec(); await wait(1); hits[1] = Time.get_ticks_usec() - t1; q.draw.disconnect(f); draw.append("%s %.2f" % [n, hits[1] / 1000.0])
 	print("  per frame %.3f ms on average, worst %.2f ms; a frame that redraws one part (whole engine frame, ms): %s" % [idle / 1000.0, worst / 1000.0, ", ".join(draw)])

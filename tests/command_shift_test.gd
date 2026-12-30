@@ -65,7 +65,7 @@ func _job(a: Aircraft) -> Dictionary:
 func _handle(a: Aircraft, next: Dictionary) -> void:
 	_sec(1.5); await wait(1); area(&"TWR", "rail").update(true); await wait(2)
 	if a.controller != &"TWR": return
-	if not await tap(&"TWR", "rail", "call_%d" % a.id): next[a.id] = Sim.time + 2.0; return
+	if not await tap(&"TWR", "rail", "call_%d" % a.id): Game.select(a); taps += 1; _sec(TOUCH_S); await wait(2)       # its row on the Planes screen, one touch as well
 	var d := _job(a)
 	if d.is_empty(): next[a.id] = Sim.time + 3.0; Game.select(null); return
 	if a.request != &"": waits.append(Sim.time - a.request_time)

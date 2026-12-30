@@ -5,9 +5,9 @@ extends Control
 ## A panel overrides build() (once, size is known), tick(dt) (about ten times a second while visible) and paint() (draws the page).
 
 const PH := Aircraft.Phase
-const CARD := Color("0c1822")
-const WELL := Color("040b11")
-const INK := Color("06131b")
+const CARD := UiKit.UP
+const WELL := UiKit.UP
+const INK := UiKit.WAIT_INK
 const HELP := ["trainee", "controller", "expert"]
 const FLOW_ENDS := {"WEST": ["27R", "27L"], "EAST": ["09L", "09R"]}
 
@@ -54,15 +54,14 @@ func visible_now() -> bool:
 # ------------------------------------------------------------------ drawing
 ## Title bar: name left, extra words in grey, clock right. Returns the y below it.
 func title_bar(title: String, extra := "", extra_col := UiKit.DIM, h := 56.0, clock_right := 20.0) -> float:
-	draw_rect(Rect2(0, 0, size.x, h), Color("0a151e")); draw_line(Vector2(0, h), Vector2(size.x, h), UiKit.LINE, 2.0)
 	UiKit.label(self, Rect2(20, 0, 420, h), title, 28, UiKit.TEXT, UiKit.LEFT, true)
 	var x := 20.0 + UiKit.width(title, 28, true) + 18.0
 	if extra != "": UiKit.label(self, Rect2(x, 0, size.x - x - 110.0 - clock_right, h), extra, 22, extra_col)
 	if clock_right >= 0.0: UiKit.label(self, Rect2(size.x - 110 - clock_right, 0, 110, h), UiKit.clock(), 26, UiKit.TEXT, UiKit.RIGHT)
 	return h
 
-func card(r: Rect2, title := "", bg := CARD, border := UiKit.LINE) -> void:
-	UiKit.box(self, r, bg, 6, border, 1)
+func card(r: Rect2, title := "", bg := CARD, border := Color.TRANSPARENT) -> void:
+	UiKit.box(self, r, bg, 12, border, 0 if border.a == 0.0 else 2)
 	if title != "": UiKit.label(self, Rect2(r.position + Vector2(16, 8), Vector2(r.size.x - 32, 28)), title, 22, UiKit.DIM)
 
 # ------------------------------------------------------------------ how the positions are doing
@@ -113,28 +112,23 @@ static func snug(row: HBoxContainer, fs: int, w: float, h: float) -> void:
 	for c in row.get_children(): c.custom_minimum_size.x = UiKit.width(c.text, fs) + 18.0; c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.size = Vector2(w, h)
 
-## A round indicator lamp with a soft glow when lit.
+## A round indicator light: its colour when lit, grey when not.
 static func lamp(ci: CanvasItem, c: Vector2, r: float, col: Color, on: bool) -> void:
-	if on:
-		for i in 3: ci.draw_circle(c, r * (2.4 - i * 0.45), Color(col, 0.07 + i * 0.05), true, -1.0, true)
-		ci.draw_circle(c, r, col, true, -1.0, true); ci.draw_circle(c - Vector2(r, r) * 0.28, r * 0.38, Color(1, 1, 1, 0.45), true, -1.0, true)
-	else:
-		ci.draw_circle(c, r, col.darkened(0.78), true, -1.0, true); ci.draw_arc(c, r, 0, TAU, 24, col.darkened(0.55), 1.5, true)
+	ci.draw_circle(c, r, col if on else UiKit.LINE2, true, -1.0, true)
 
 ## Horizontal meter, 0..1, coloured by how full it is.
 static func meter(ci: CanvasItem, r: Rect2, v: float, col := Color.TRANSPARENT) -> void:
 	v = clampf(v, 0.0, 1.0)
 	if col.a == 0.0: col = load_color(v)
-	UiKit.box(ci, r, WELL, 3, UiKit.LINE, 1)
-	if v > 0.01: UiKit.box(ci, Rect2(r.position + Vector2(2, 2), Vector2(maxf((r.size.x - 4) * v, 3.0), r.size.y - 4)), col, 2)
+	UiKit.bar(ci, r, v, col)
 
 static func load_color(v: float) -> Color:
-	return UiKit.GOOD if v < 0.45 else (UiKit.WARN if v < 0.75 else UiKit.ALERT)
+	return UiKit.DIM if v < 0.45 else (UiKit.WARN if v < 0.75 else UiKit.ALERT)
 
 ## The workload as a bar of four parts, one for each word: quiet 1, steady 2, busy 3, overloaded all 4. So word, colour and length always say the same.
 static func load_bar(ci: CanvasItem, r: Rect2, v: float) -> void:
 	var n: int = ["quiet", "steady", "busy", "overloaded"].find(load_word(v)) + 1; var w := (r.size.x - 9.0) / 4.0
-	for i in 4: UiKit.box(ci, Rect2(r.position.x + i * (w + 3.0), r.position.y, w, r.size.y), load_color(v) if i < n else WELL, 3, UiKit.LINE if i >= n else Color.TRANSPARENT, 1 if i >= n else 0)
+	for i in 4: UiKit.box(ci, Rect2(r.position.x + i * (w + 3.0), r.position.y, w, r.size.y), load_color(v) if i < n else UiKit.UP2, 3)
 
 ## Lines of wrapped text. Returns the y below the last line.
 func para(p: Vector2, w: float, s: String, fs := 20, col := UiKit.TEXT, lh := 1.35, max_lines := 99) -> float:
@@ -336,9 +330,9 @@ class Knob extends Control:
 			UiKit.label(self, Rect2(c + d * r * 1.62 - Vector2(16, 14), Vector2(32, 28)), str(i), 20, (UiKit.TEXT if i == value else UiKit.DIM) if enabled else UiKit.FAINT, UiKit.CENTER, i == value, true)
 			if i == suggest and i != value: draw_circle(c + d * r * 1.22, 5.0, UiKit.WARN, true, -1.0, true)
 		draw_circle(c + Vector2(0, 4), r * 1.04, Color(0, 0, 0, 0.45), true, -1.0, true)
-		draw_circle(c, r, Color("1b2a35") * Color(dimmed, dimmed, dimmed, 1), true, -1.0, true)
+		draw_circle(c, r, UiKit.UP2, true, -1.0, true)
 		draw_arc(c, r, 0, TAU, 48, UiKit.LINE2 if not _hot else UiKit.ACCENT, 1.5, true)
-		draw_circle(c, r * 0.78, Color("24343f") * Color(dimmed, dimmed, dimmed, 1), true, -1.0, true)
+		draw_circle(c, r * 0.78, UiKit.UP3, true, -1.0, true)
 		draw_arc(c, r * 0.78, PI * 1.1, PI * 1.9, 24, Color(1, 1, 1, 0.10), 2.0, true)
 		for k in 18: # knurled edge
 			var d := Vector2(0, -1).rotated(deg_to_rad(k * 20.0 + _ang)); draw_line(c + d * r * 0.84, c + d * r * 0.97, Color(0, 0, 0, 0.35), 2.0, true)
@@ -370,9 +364,9 @@ class Rocker extends BaseButton:
 		if _k != w: _k = move_toward(_k, w, d * 8.0); queue_redraw()
 	func _draw() -> void:
 		var hot := is_hovered() and not disabled; var sw := Rect2(size.x - 78, size.y * 0.5 - 17, 66, 34)
-		UiKit.box(self, Rect2(Vector2.ZERO, size), UiKit.RAISED if not hot else UiKit.RAISED2, 5, UiKit.LINE if not hot else UiKit.LINE2, 1)
-		UiKit.box(self, sw, UiKit.mix(PanelCommon.WELL, Color(col, 1.0).darkened(0.6), _k), 6, UiKit.mix(UiKit.LINE2, col, _k), 1)
-		UiKit.box(self, Rect2(sw.position + Vector2(4 + _k * 28.0, 4), Vector2(30, 26)), UiKit.mix(Color("4b5e6b"), Color("dfeaef"), _k), 4)
+		UiKit.box(self, Rect2(Vector2.ZERO, size), UiKit.UP2 if not hot else UiKit.UP3, 12)
+		UiKit.box(self, sw, UiKit.mix(UiKit.LINE2, col, _k), 17)
+		UiKit.box(self, Rect2(sw.position + Vector2(4 + _k * 28.0, 4), Vector2(30, 26)), UiKit.mix(UiKit.DIM, UiKit.TEXT, _k), 13)
 		PanelCommon.lamp(self, Vector2(22, size.y * 0.5), 7.0, col, on if lit < 0 else lit > 0)
 		var w := size.x - 78 - 44
 		if note == "": UiKit.label(self, Rect2(40, 0, w, size.y), text, 20, UiKit.TEXT if not disabled else UiKit.FAINT)

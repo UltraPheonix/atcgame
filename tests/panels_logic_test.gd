@@ -52,8 +52,8 @@ func _strips() -> void:
 			ok(y <= b.y + b.h + 0.1, id + ": strips stick out of bay " + b.id)
 		q[1].queue_free()
 	var q := await _panel("strips_twr"); var c = q[0]; var f := _find(PH.FINAL, &"TWR"); var pair: String = Airport.RWY[f.approach_runway].pair
-	ok(c.strips[f.id].bay == "final", "arrival is not in the final bay")
-	f.cleared_land = true; c.tick(0.2); ok(c.strips[f.id].bay == "rwy:" + pair, "cleared to land does not move the strip to the runway")
+	ok(c.strips[f.id].bay == "rwy:" + pair, "an arrival is not with its runway")
+	f.cleared_land = true; c.tick(0.2); ok(c.strips[f.id].bay == "rwy:" + pair, "cleared to land moves the strip away from its runway")
 	c._toggle_block(pair); c.tick(0.2); ok(c.conflict != "", "no warning for a landing clearance onto a blocked runway"); c._toggle_block(pair)
 	f.cleared_land = false; f.phase = PH.LANDING_ROLL; f.on_ground = true; f.pos = Vector3(200, 0, Airport.PAIRS[pair].z); c.tick(0.2); ok(c.strips[f.id].bay == "rwy:" + pair, "landing roll is not in the runway bay")
 	Sim.remove_aircraft(f); await _wait(); ok(not c.strips.has(f.id), "strip stays after the aircraft has gone")
@@ -145,11 +145,12 @@ func _controls() -> void:
 	await _click(q[1], q[0]._listen[&"GND"].get_global_rect().get_center()); ok(Game.active_position == &"GND", "transmit on Ground"); await _click(q[1], q[0]._listen[&"TWR"].get_global_rect().get_center()); ok(Game.active_position == &"TWR", "transmit on Tower"); q[1].queue_free()
 	# strips: click selects, dragging down reorders, dragging sideways cocks, block button
 	q = await _panel("strips_twr"); c = q[0]; await _wait(30); a = _find(PH.HOLD_SHORT); var s: Control = c.strips[a.id]; Game.select(null); await _click(q[1], s.get_global_rect().position + Vector2(260, 20)); ok(Game.selected == a, "click on a strip does not select")
-	var hold: Dictionary = c.bay("hold")
+	var hold: Dictionary = c.bay(s.bay)
 	if hold.list.size() > 1:
-		var top: Control = c.strips[hold.list[0]]; var first: int = hold.list[0]; await _drag(q[1], top.get_global_rect().position + Vector2(260, 20), Vector2(4, 90)); ok(c.bay("hold").list[0] != first, "dragging does not reorder")
+		var top: Control = c.strips[hold.list[0]]; var first: int = hold.list[0]; await _drag(q[1], top.get_global_rect().position + Vector2(260, 20), Vector2(4, 90)); ok(c.bay(s.bay).list[0] != first, "dragging does not reorder"); c.sort(); ok(c.bay(s.bay).list[0] == first, "Sort does not put them back in order")
 	await _wait(40); await _drag(q[1], s.get_global_rect().position + Vector2(260, 20), Vector2(60, 2)); ok(s.cocked, "sideways drag does not cock")
-	await _hit(q, "Block"); ok(PanelCommon.blocked.size() == 1, "block marker"); PanelCommon.blocked.clear(); q[1].queue_free()
+	var hd: Control = c._heads.values()[0]; await _click(q[1], hd.get_global_rect().position + Vector2(200, 18)); ok(PanelCommon.blocked.size() == 1, "touching the headline of a runway does not mark it as blocked"); PanelCommon.blocked.clear()
+	var was_sel := Game.selected; c.step(1); ok(Game.selected != was_sel and Game.selected != null, "the knob does not go to the next plane"); var few: int = c.strips.size(); c.set_show("all"); ok(c.strips.size() >= few, "All shows fewer planes than Mine"); c.set_show("later"); ok(c.strips.values().all(func(x): return x.leaving or x.ac.controller != &"TWR"), "Later shows planes that are here"); q[1].queue_free()
 
 func _drag(v: SubViewport, p: Vector2, by: Vector2) -> void:
 	var m := InputEventMouseMotion.new(); m.position = p; m.global_position = p; v.push_input(m, true)

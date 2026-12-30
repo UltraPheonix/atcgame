@@ -43,13 +43,21 @@ func has(p: StringName, n: String, id: String) -> bool: return not area(p, n).fi
 ## Presses the middle of a key (or a point given as a share of it) and lets go.
 func tap(p: StringName, n: String, id: String, at := Vector2(0.5, 0.5)) -> bool:
 	var a := area(p, n); var t: Dictionary = a.find(id)
-	if t.is_empty() and id.begins_with("say_") and not a.find("more").is_empty(): await tap(p, n, "more"); await wait(3); t = a.find(id)
+	if t.is_empty() and id.begins_with("say_"):
+		for back in ["more", "rest"]: if t.is_empty() and not a.find(back).is_empty(): await tap(p, n, back); await wait(3); t = a.find(id)
+	if t.is_empty() and id == "transmit": return await press(p, id)
 	if t.is_empty(): return false
 	var px: Vector2 = a.position + t.r.position + t.r.size * at; var s: PanelScreen = screens[p]
 	taps += 1
 	s.pointer_button(px, MOUSE_BUTTON_LEFT, true); s.pointer_button(px, MOUSE_BUTTON_LEFT, false)
 	await wait(2)
 	return true
+
+## Presses a key of the metal strip under the screen.
+func press(p: StringName, id: String) -> bool:
+	for d in screens[p].content.controls():
+		for q in d.get("keys", [d]): if q.get("id", "") == id and q.has("press"): taps += 1; q.press.call(); await wait(2); return true
+	return false
 
 ## Fills the open blank with a value, the way a finger would.
 func enter(p: StringName, v: Variant) -> bool:
@@ -73,7 +81,7 @@ func enter(p: StringName, v: Variant) -> bool:
 			var d := "%03d" % (int(v) / 100) if s.kind == "altitude" else ("%04d" % int(v) if s.kind == "altimeter" else str(v))
 			for ch in d: if not await tap(p, "work", "pad_" + ch): return false
 			return true
-	for i in 6: # some lists have more than one page
+	for i in 9: # some lists have more than one page
 		if has(p, "work", "opt_%s" % str(v)): return await tap(p, "work", "opt_%s" % str(v))
 		if not await tap(p, "work", "page"): return false
 	return false
