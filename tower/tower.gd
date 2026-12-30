@@ -64,7 +64,7 @@ func _ready() -> void:
 	_load_model(); _make_rain(); _make_panels(); _make_colliders(); _make_things(); _make_lights()
 	_update_light(true)
 	Bus.thunder.connect(func(_p): _flash = 1.0)
-	Bus.settings_changed.connect(_quality); _quality()
+	Bus.settings_changed.connect(_quality); _quality(); add_child(TowerContacts.new(self))
 
 static func xf(a: Array) -> Transform3D:
 	return TowerLayout.xf(a)

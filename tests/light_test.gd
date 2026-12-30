@@ -13,7 +13,7 @@ func run() -> Array:
 	Game.world = null
 	for i in 6: await tree.process_frame
 	Game.start_shift({"seed": 3, "events": false, "traffic": 0.5}); await _wait(10)
-	await _lens(); await _alarm()
+	_contacts(); await _lens(); await _alarm()
 	main.queue_free(); await tree.process_frame
 	return f
 
@@ -74,6 +74,17 @@ func _lamps() -> void:
 	ok(v.lane / v.aircraft > 0.08 and v.lane / v.aircraft < 0.22, "on the taxi lane %.2f" % (v.lane / v.aircraft)); ok(v.roof < 0.02 * v.aircraft and v.runway < 0.01, "lamps light the roof (%.3f) or the runway (%.3f)" % [v.roof, v.runway])
 	ok(b.floods.filter(func(s: SpotLight3D) -> bool: return s.shadow_enabled).size() == AfBuildings.SHADED, "masts with shadows at high"); b.set_floods(1.0, 1); ok(not b.floods.any(func(s: SpotLight3D) -> bool: return s.shadow_enabled), "shadows at medium")
 	b.root.queue_free()
+
+## Cups, telephones and bins: a patch under each, on the right level, and flat on what it stands on.
+func _contacts() -> void:
+	var all := TowerContacts.places(); var c: TowerContacts = Game.tower.get_node_or_null("Contacts"); ok(c != null and all.size() == 6, "contact patches are missing: %s" % [all.keys()]); if c == null: return
+	for k: String in TowerContacts.FLOOR:
+		var l: Array = all.get(k, []); ok(l.size() >= 25 and l.size() <= 70, "%d patches on level %s" % [l.size(), k])
+		for q: Array in l: ok(q[1] > TowerContacts.FLOOR[k] - 0.05 and q[1] < TowerContacts.FLOOR[k] + 2.2 and q[3] < 0.85 and q[4] < 0.85 and absf(q[0]) < 9.0 and absf(q[2]) < 9.0, "a patch on level %s lies at %s" % [k, q])
+	c._t = 0.0; c._process(0.1); ok(c.level == "12", "in the cab the patches of level '%s' show" % c.level)
+	for id in Game.tower.chairs:
+		var h: Node3D = Game.tower.chairs[id]; var fl: float = h.floor_y if h is FloorChair else 45.5 if Game.tower.to_local(h.global_position).y < 49.0 else 50.17 if id == &"BOSS" else 50.0
+		ok(h.has_node("Contact") and absf(Game.tower.to_local(h.get_node("Contact").global_position).y - fl) < 0.03, "%s: no patch under the chair, or %.3f m off the floor" % [id, Game.tower.to_local(h.global_position).y - fl])
 
 # ------------------------------------------------------------------ the eyes
 func _key(k: Key, down: bool) -> void:
