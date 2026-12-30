@@ -136,3 +136,11 @@ func _tidy(id: String, who: String) -> void:
 	var l := find(id); if l.is_empty() or l.part == "house": return
 	for t in active.values(): if t.get("part", "") == l.part: t.auto = true; t.auto_over = true      # whatever else this repairs, the player did not do it
 	parts[l.part].well(); say("%s has put it right: %s." % [who, String(l.name).to_lower()], "good"); changed.emit(l.part)
+
+# ------------------------------------------------------------------ the endless airport remembers (core/freeplay.gd)
+func save() -> Dictionary:
+	var d := {"hand": hand}; for k in parts: d[k] = parts[k].save()
+	return d
+func load(d: Dictionary) -> void:
+	hand = Keep.fit("", d.get("hand")); for k in parts: if d.get(k) is Dictionary: parts[k].load(d[k])
+	_lines = _all(); changed.emit("power")

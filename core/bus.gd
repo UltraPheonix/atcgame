@@ -32,3 +32,7 @@ signal settings_changed()
 signal toast(text, kind)                        ## short HUD message; kind: info|good|warn|bad
 signal ui_sound(name)                           ## click|hover|confirm|error|page|strip
 signal player_focus_changed(panel_id)           ## "" when standing freely
+signal crew_changed(crew)                       ## the colleagues change shift: {shift "early|late|night", out: [ids], in: [ids], desks: {position: id}}, ids of core/crew.gd STAFF
+signal desks_joined(joined)                     ## at night one person works two desks: {position: the desk it is worked from}, {} when everybody is back
+signal staff_said(id, text)                     ## a colleague in the tower speaks to the player
+signal clock_hour_passed(entry)                 ## one clock hour of the endless airport: {day, h, landed, departed, points, ...} (core/freeplay.gd)

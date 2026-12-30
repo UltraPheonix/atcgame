@@ -540,3 +540,12 @@ func overview() -> Array:
 	var b: float = maxf(strike_risk(PAIRS[0]), strike_risk(PAIRS[1])); add.call("birds", "Birds", "good" if b < 0.05 else "watch" if b < 0.2 else "bad", "Quiet" if b < 0.05 else "%d flocks near the runways" % flocks.filter(func(f): return not f.away).size())
 	var broken := faults.keys().filter(func(id): return id.get_slice("_", 0) in ["wind", "rvr", "radar", "smr"]).size(); add.call("sensors", "Instruments", "good" if broken == 0 else "watch" if broken < 3 and not faults.has("radar") else "bad", "All working" if broken == 0 else "%d out of order" % broken)
 	return out
+
+# ================================================================== the endless airport remembers (core/freeplay.gd). Weather, birds and aircraft are new when you come back
+const FORGET := ["hour", "temp_c", "dew_c", "rain", "snow", "thunder", "wind_dir", "wind_kt", "gust_kt", "rvr_ft", "ceiling_ft", "vis_sm", "active", "fuelling", "beam_blocked", "burst", "treated", "flocks", "bird_level", "drone", "alarms", "wind", "rvr"]
+func save() -> Dictionary: return Keep.of(self, FORGET)
+func load(d: Dictionary) -> void:
+	Keep.into(self, d, FORGET); Keep.only(lamps, circuits()); deicing.queue = []; deicing.busy = {}
+	for id in faults.keys(): if not FAULTS.has(id.get_slice("_", 0)): faults.erase(id)
+	jobs = jobs.filter(func(j): return JOBS.has(j.kind) and TEAMS.has(j.team)); _next = 1; for j in jobs: _next = maxi(_next, int(j.id) + 1)
+	changed.emit("surface"); changed.emit("job")

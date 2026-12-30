@@ -62,3 +62,11 @@ class Pair extends RefCounted:
 		lost += dt
 		if pick == "AUTO" and lost >= patience and well[other()]: now = other(); lost = 0.0; moved = true
 	func spare() -> bool: return well[1] and well[2]
+
+# ------------------------------------------------------------------ the endless airport remembers (core/freeplay.gd): plain values and the pairs
+func _pairs() -> Array: return get_property_list().filter(func(p): return p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and get(p.name) is Pair).map(func(p): return String(p.name))
+func save() -> Dictionary:
+	var d := Keep.of(self); for n in _pairs(): d[n] = Keep.of(get(n))
+	return d
+func load(d: Dictionary) -> void:
+	Keep.into(self, d); for n in _pairs(): Keep.into(get(n), d.get(n))

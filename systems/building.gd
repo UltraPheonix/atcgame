@@ -563,3 +563,10 @@ func _alarms() -> void:
 	_alarm("recorder", not recording() and board.UPS and server_for("net") != "", "Nothing is being recorded", "info")
 	_alarm("cameras", server_for("camera") == "" and board.UPS and server_for("net") != "", "Cameras are not recorded", "info")
 	_alarm("display", server_for("display") == "" and board.UPS and server_for("net") != "", "Wall screens have no picture", "info")
+
+# ================================================================== the endless airport remembers (core/freeplay.gd)
+const FORGET := ["history", "alarms", "lamp_test", "silenced", "blip", "shed", "load_kw"]
+func save() -> Dictionary: return Keep.of(self, FORGET)
+func load(d: Dictionary) -> void:
+	Keep.into(self, d, FORGET); Keep.only(breakers, CIRCUITS.keys()); for x in [servers, server_switch, info]: Keep.only(x, SERVERS.keys())
+	changed.emit("power"); changed.emit("server")

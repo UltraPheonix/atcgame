@@ -14,6 +14,7 @@ var player: Node = null          ## tower/player.gd
 var tower: Node = null
 var world: Node = null
 var lighting := {}
+var free: FreePlay = null        ## the endless airport: saving, going home, days and people (core/freeplay.gd); asleep in ordinary shifts
 var building: Building                 ## the tower's own power, computers and radios (systems/building.gd); a new one every shift
 var field: AirportField = null       ## the airport as a machine (field/field.gd), made by the field module
 
@@ -25,7 +26,7 @@ const DEFAULT_CONFIG := {
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	reset_lighting()
+	reset_lighting(); free = FreePlay.new(); add_child(free)
 
 func reset_lighting() -> void:
 	# intensities 0..5 as on a real control panel; "auto" follows daylight and visibility
@@ -55,11 +56,13 @@ func start_shift(cfg := {}) -> void:
 
 func end_shift() -> void:
 	if state != State.SHIFT and state != State.PAUSED: return
+	if DayCurve.on(config) and not Sim.crashed: set_paused(true); free.going_home.emit(); return       # endless play has no end: every "End shift" button is the way to the coat hook
 	Sim.running = false
 	set_state(State.REPORT)
 	Bus.shift_ended.emit(Sim.report())
 
 func to_menu() -> void:
+	free.save_now()
 	select(null); hovered = null; Sim.running = false; Radio.stop_all(); set_state(State.MENU)
 
 func set_paused(p: bool) -> void:

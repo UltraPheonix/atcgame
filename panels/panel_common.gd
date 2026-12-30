@@ -203,7 +203,7 @@ static func callers(pos: StringName) -> Array:
 	return out
 
 static func staff_name(pos: StringName) -> String:
-	return "You" if Game.is_player(pos) else "AI controller"
+	return "You" if Game.is_player(pos) else (Game.free.crew.short(pos) if DayCurve.on(Sim.cfg) else "AI controller")      # endless play: the colleague on duty, by first name
 
 ## Aircraft objects an alert talks about, whatever form it names them in.
 static func alert_aircraft(al: Dictionary) -> Array:
