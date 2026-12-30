@@ -1,10 +1,34 @@
 class_name RadioVoices
 extends Node
-## Turns radio text into speech clips with the system synthesiser: /usr/bin/say on macOS, espeak-ng on Linux (tests, fallback).
-## Everything slow runs in child processes or threads. Text is passed as one argv entry, never through a shell.
-## prepare() returns a key at once; clip(key) returns {stream, length, gain_db} when it is ready.
+## Turns text into speech clips. First choice: natural voices (Kokoro, spoken by the helper program voice_host, see voice_host.gd).
+## Without its files the system synthesiser speaks: /usr/bin/say on macOS, espeak-ng on Linux (tests).
+## Everything slow runs in child processes or threads. Text is passed as one argv entry or one line on a pipe, never through a shell.
+##
+## WHO SPEAKS   resolve(person, fast) -> who.   person = {speaker, tempo, loudness, pitch}, every field may be left out:
+##     speaker   0..53, see SPEAKERS (name, woman or man, accent, how good it is). 0-27 are American and British.
+##     tempo     1.0 = ordinary radio speed, 1.2 = in a rush, 0.88 = tired
+##     loudness  dB, 0 = ordinary, -4 = quiet, +3 = raised voice. All speakers are equally loud at 0.
+##     pitch     1.0; 0.94 .. 1.06 makes a second person out of one speaker. Give the same number to RadioSpeaker.open().
+##   The old profiles (profile(), PLAYER_VOICE, STAFF_VOICES) are accepted as well.
+## WHAT         prepare(text, who, prio) -> key, at once. prio: 0 on the air now, 1 next, 2 and more = made ahead.
+##     Pauses are written into the text: "Tower, {0.4}uh, {breath}Meridian two one four".  {0.4} = seconds, {breath} = a short breath in,
+##     {=nˈInəɹ} = exact sounds instead of a word (natural voices only). A comma already is a small pause.
+##   clip(key) -> {stream, length, gain_db} when it is ready, else {}.   has_failed(key).
+## MADE AHEAD   foresee(group, [[text, who], ...]): what may be said next. The next call for the same group replaces the list:
+##   lines that are no longer in it and have not been started are dropped.
 
-enum Synth { NONE, SAY, ESPEAK }
+enum Synth { NONE, SAY, ESPEAK, NATURAL }
+
+const US := "us"; const GB := "gb"
+## Kokoro 1.0: name, sex, accent, quality (4 = best .. 1 = rough). The number is the speaker.
+const SPEAKERS := [
+	["alloy", "f", US, 3], ["aoede", "f", US, 3], ["bella", "f", US, 4], ["heart", "f", US, 4], ["jessica", "f", US, 2], ["kore", "f", US, 3], ["nicole", "f", US, 2], ["nova", "f", US, 3], ["river", "f", US, 2], ["sarah", "f", US, 3], ["sky", "f", US, 2],
+	["adam", "m", US, 1], ["echo", "m", US, 2], ["eric", "m", US, 2], ["fenrir", "m", US, 3], ["liam", "m", US, 2], ["michael", "m", US, 3], ["onyx", "m", US, 2], ["puck", "m", US, 3], ["santa", "m", US, 1],
+	["alice", "f", GB, 2], ["emma", "f", GB, 4], ["isabella", "f", GB, 3], ["lily", "f", GB, 2], ["daniel", "m", GB, 2], ["fable", "m", GB, 3], ["george", "m", GB, 3], ["lewis", "m", GB, 2],
+	["dora", "f", "es", 2], ["alex", "m", "es", 2], ["siwis", "f", "fr", 3], ["alpha", "f", "in", 3], ["beta", "f", "in", 3], ["omega", "m", "in", 3], ["psi", "m", "in", 3], ["sara", "f", "it", 3], ["nicola", "m", "it", 3],
+	["jalpha", "f", "jp", 3], ["gongitsune", "f", "jp", 3], ["nezumi", "f", "jp", 2], ["tebukuro", "f", "jp", 3], ["kumo", "m", "jp", 2], ["pdora", "f", "br", 2], ["palex", "m", "br", 2], ["psanta", "m", "br", 1],
+	["xiaobei", "f", "cn", 1], ["xiaoni", "f", "cn", 1], ["xiaoxiao", "f", "cn", 1], ["xiaoyi", "f", "cn", 1], ["yunjian", "m", "cn", 1], ["yunxi", "m", "cn", 1], ["yunxia", "m", "cn", 1], ["yunyang", "m", "cn", 1], ["esanta", "m", "es", 1],
+]
 
 const SAY := "/usr/bin/say"
 const CACHE := "user://voice"
@@ -16,38 +40,39 @@ const MAX_TEXT := 2400        ## characters; the airport information with every 
 const KEEP_FILES := 400       ## cached clips kept on disk between sessions (about 250 KB each)
 const KEEP_CLIPS := 64        ## clips kept in memory
 const BASE_WPM := 212.0
+const AHEAD := 10             ## prio of lines that are only made ahead; what is needed for certain goes first
 
 ## Pilot voice slots. `names` are tried in order (better downloaded voices first), then any voice of the locale, then any at all.
 const SLOTS := [
-	{"style": 0, "loc": "en_US", "names": ["Evan", "Tom", "Reed"], "rate": 1.04, "pitch": 1.0},
-	{"style": 1, "loc": "en_US", "names": ["Ava", "Zoe", "Sandy"], "rate": 1.0, "pitch": 1.0},
-	{"style": 2, "loc": "en_GB", "names": ["Oliver", "Daniel"], "rate": 1.0, "pitch": 1.0},
-	{"style": 0, "loc": "en_US", "names": ["Aaron", "Eddy"], "rate": 1.06, "pitch": 0.98},
-	{"style": 3, "loc": "en_AU", "names": ["Matilda", "Karen"], "rate": 1.0, "pitch": 1.0},
-	{"style": 1, "loc": "en_US", "names": ["Allison", "Flo"], "rate": 1.0, "pitch": 1.0},
-	{"style": 2, "loc": "en_IE", "names": ["Moira"], "rate": 1.02, "pitch": 1.0},
-	{"style": 1, "loc": "en_US", "names": ["Rocko"], "rate": 1.0, "pitch": 1.02},
-	{"style": 4, "loc": "en_IN", "names": ["Rishi"], "rate": 1.0, "pitch": 1.0},
-	{"style": 0, "loc": "en_US", "names": ["Susan", "Shelley"], "rate": 1.04, "pitch": 1.0},
-	{"style": 2, "loc": "en_GB", "names": ["Jamie", "Reed"], "rate": 1.0, "pitch": 0.98},
-	{"style": 0, "loc": "en_US", "names": ["Tom", "Reed"], "rate": 0.98, "pitch": 0.94},
-	{"style": 3, "loc": "en_ZA", "names": ["Tessa"], "rate": 1.0, "pitch": 1.0},
-	{"style": 1, "loc": "en_US", "names": ["Joelle", "Eddy"], "rate": 0.96, "pitch": 1.04},
-	{"style": 4, "loc": "en_IN", "names": ["Isha", "Tara"], "rate": 1.0, "pitch": 1.0},
-	{"style": 2, "loc": "en_GB", "names": ["Serena", "Eddy"], "rate": 1.0, "pitch": 1.0},
-	{"style": 0, "loc": "en_US", "names": ["Noelle", "Flo"], "rate": 1.06, "pitch": 0.97},
-	{"style": 4, "loc": "en_IN", "names": ["Aman"], "rate": 1.0, "pitch": 1.0},
-	{"style": 2, "loc": "en_GB", "names": ["Kate", "Shelley"], "rate": 1.02, "pitch": 1.0},
-	{"style": 1, "loc": "en_US", "names": ["Fred"], "rate": 1.0, "pitch": 0.98},
-	{"style": 0, "loc": "en_US", "names": ["Nicky", "Sandy"], "rate": 1.05, "pitch": 0.96},
-	{"style": 3, "loc": "en_AU", "names": ["Lee", "Karen"], "rate": 1.04, "pitch": 0.96},
-	{"style": 2, "loc": "en_GB", "names": ["Stephanie", "Rocko"], "rate": 1.0, "pitch": 0.97},
+	{"style": 0, "loc": "en_US", "names": ["Evan", "Tom", "Reed"], "rate": 1.04, "speaker": 18, "pitch": 1.0},
+	{"style": 1, "loc": "en_US", "names": ["Ava", "Zoe", "Sandy"], "rate": 1.0, "speaker": 9, "pitch": 1.0},
+	{"style": 2, "loc": "en_GB", "names": ["Oliver", "Daniel"], "rate": 1.0, "speaker": 25, "pitch": 1.0},
+	{"style": 0, "loc": "en_US", "names": ["Aaron", "Eddy"], "rate": 1.06, "speaker": 15, "pitch": 0.98},
+	{"style": 3, "loc": "en_AU", "names": ["Matilda", "Karen"], "rate": 1.0, "speaker": 22, "pitch": 1.0},
+	{"style": 1, "loc": "en_US", "names": ["Allison", "Flo"], "rate": 1.0, "speaker": 5, "pitch": 1.0},
+	{"style": 2, "loc": "en_IE", "names": ["Moira"], "rate": 1.02, "speaker": 23, "pitch": 1.0},
+	{"style": 1, "loc": "en_US", "names": ["Rocko"], "rate": 1.0, "speaker": 13, "pitch": 1.02},
+	{"style": 4, "loc": "en_IN", "names": ["Rishi"], "rate": 1.0, "speaker": 33, "pitch": 1.0},
+	{"style": 0, "loc": "en_US", "names": ["Susan", "Shelley"], "rate": 1.04, "speaker": 7, "pitch": 1.0},
+	{"style": 2, "loc": "en_GB", "names": ["Jamie", "Reed"], "rate": 1.0, "speaker": 27, "pitch": 0.98},
+	{"style": 0, "loc": "en_US", "names": ["Tom", "Reed"], "rate": 0.98, "speaker": 17, "pitch": 0.94},
+	{"style": 3, "loc": "en_ZA", "names": ["Tessa"], "rate": 1.0, "speaker": 20, "pitch": 1.0},
+	{"style": 1, "loc": "en_US", "names": ["Joelle", "Eddy"], "rate": 0.96, "speaker": 1, "pitch": 1.04},
+	{"style": 4, "loc": "en_IN", "names": ["Isha", "Tara"], "rate": 1.0, "speaker": 31, "pitch": 1.0},
+	{"style": 2, "loc": "en_GB", "names": ["Serena", "Eddy"], "rate": 1.0, "speaker": 30, "pitch": 1.0},
+	{"style": 0, "loc": "en_US", "names": ["Noelle", "Flo"], "rate": 1.06, "speaker": 0, "pitch": 0.97},
+	{"style": 4, "loc": "en_IN", "names": ["Aman"], "rate": 1.0, "speaker": 34, "pitch": 1.0},
+	{"style": 2, "loc": "en_GB", "names": ["Kate", "Shelley"], "rate": 1.02, "speaker": 35, "pitch": 1.0},
+	{"style": 1, "loc": "en_US", "names": ["Fred"], "rate": 1.0, "speaker": 12, "pitch": 0.98},
+	{"style": 0, "loc": "en_US", "names": ["Nicky", "Sandy"], "rate": 1.05, "speaker": 8, "pitch": 0.96},
+	{"style": 3, "loc": "en_AU", "names": ["Lee", "Karen"], "rate": 1.04, "speaker": 24, "pitch": 0.96},
+	{"style": 2, "loc": "en_GB", "names": ["Stephanie", "Rocko"], "rate": 1.0, "speaker": 36, "pitch": 0.97},
 ]
-const PLAYER_VOICE := {"style": 0, "loc": "en_US", "names": ["Nathan", "Alex", "Samantha"], "rate": 1.03, "pitch": 1.0}
+const PLAYER_VOICE := {"style": 0, "loc": "en_US", "names": ["Nathan", "Alex", "Samantha"], "speaker": 16, "rate": 1.03, "pitch": 1.0}
 const STAFF_VOICES := {
-	&"DEL": {"style": 0, "loc": "en_US", "names": ["Shelley"], "rate": 1.05, "pitch": 0.98}, &"GND": {"style": 0, "loc": "en_US", "names": ["Eddy"], "rate": 1.1, "pitch": 0.95},
-	&"TWR": {"style": 0, "loc": "en_US", "names": ["Reed"], "rate": 1.08, "pitch": 0.97}, &"APP": {"style": 0, "loc": "en_US", "names": ["Flo"], "rate": 1.1, "pitch": 0.98},
-	&"ATIS": {"style": 0, "loc": "en_US", "names": ["Zoe", "Sandy"], "rate": 0.92, "pitch": 0.98},
+	&"DEL": {"style": 0, "loc": "en_US", "names": ["Shelley"], "speaker": 2, "rate": 1.05, "pitch": 0.98}, &"GND": {"style": 0, "loc": "en_US", "names": ["Eddy"], "speaker": 14, "rate": 1.1, "pitch": 0.95},
+	&"TWR": {"style": 0, "loc": "en_US", "names": ["Reed"], "speaker": 26, "rate": 1.08, "pitch": 0.97}, &"APP": {"style": 0, "loc": "en_US", "names": ["Flo"], "speaker": 21, "rate": 1.1, "pitch": 0.98},
+	&"ATIS": {"style": 0, "loc": "en_US", "names": ["Zoe", "Sandy"], "speaker": 3, "rate": 0.92, "pitch": 0.98},
 }
 ## Only voices known to sound like a person are ever used; everything else `say` lists (novelty, old robots, other languages) is ignored.
 const NATURAL := ["Samantha", "Daniel", "Karen", "Moira", "Rishi", "Tessa", "Aman", "Tara", "Fred", "Eddy", "Flo", "Reed", "Rocko", "Sandy", "Shelley",
@@ -60,6 +85,10 @@ var voices: Array = []            ## [{name, base, loc, quality}]
 var enabled := true
 var rendered := 0                 ## clips made this session
 var failed := 0
+var _last := 0
+var dropped := 0                  ## lines made ahead that were not needed and never started
+var _louder := {}                 ## key -> dB
+var _ahead := {}                  ## group -> {key: true}
 var _exe := ""
 var _thread: Thread
 var _jobs: Array = []             ## [{pid, key, part, out, t}]
@@ -81,14 +110,26 @@ static func profile(idx: int) -> Dictionary:
 	d.slot = i
 	return d
 
-## Turns a profile into something the engine can use: {voice, wpm, pitch}. `fast` = speaking-rate multiplier.
+## Turns a person or an old profile into what the engines need: {speaker, tempo, loudness, pitch, voice, wpm}. `fast` = speaking-rate multiplier.
+## The last two are for the system synthesiser, so that everybody has a voice of the right sex and country there as well.
 func resolve(prof: Dictionary, fast := 1.0) -> Dictionary:
-	var v := pick_voice(voices, prof, _reserved(prof))
-	var wpm := BASE_WPM * float(prof.rate) / float(prof.pitch) * fast
-	return {"voice": v, "wpm": int(round(wpm / 5.0)) * 5, "pitch": float(prof.pitch)}
+	var p := person(prof); var tempo: float = p.tempo / p.pitch * fast; var old := prof if prof.has("names") else _stand_in(p.speaker)
+	return {"voice": pick_voice(voices, old, _reserved(prof)), "wpm": int(round(BASE_WPM * tempo / 5.0)) * 5, "pitch": p.pitch, "speaker": p.speaker, "tempo": snappedf(tempo, 0.01), "loudness": p.loudness}
+
+## Every field filled in and kept within what still sounds human.
+static func person(d: Dictionary) -> Dictionary:
+	return {"speaker": clampi(int(d.get("speaker", 16)), 0, SPEAKERS.size() - 1), "tempo": clampf(float(d.get("tempo", d.get("rate", 1.0))), 0.6, 1.7), "loudness": clampf(float(d.get("loudness", 0.0)), -18.0, 8.0), "pitch": clampf(float(d.get("pitch", 1.0)), 0.85, 1.15)}
+
+const _STAND_INS := {"usf": ["en_US", ["Ava", "Zoe", "Allison", "Susan", "Joelle", "Sandy", "Shelley", "Flo"]], "usm": ["en_US", ["Evan", "Tom", "Aaron", "Reed", "Eddy", "Rocko"]],
+	"gbf": ["en_GB", ["Serena", "Kate", "Stephanie", "Shelley", "Sandy", "Flo"]], "gbm": ["en_GB", ["Oliver", "Daniel", "Jamie", "Reed", "Eddy"]], "inf": ["en_IN", ["Isha", "Tara", "Veena"]], "inm": ["en_IN", ["Rishi", "Aman"]],
+	"f": ["en_ZA", ["Tessa"]], "m": ["en_GB", ["Daniel", "Rocko"]]}
+static func _stand_in(speaker: int) -> Dictionary:
+	var s: Array = SPEAKERS[speaker]; var r: Array = _STAND_INS.get(s[2] + s[1], _STAND_INS[s[1]]); var n: Array = r[1].duplicate()
+	for i in speaker % n.size(): n.append(n.pop_front())
+	return {"loc": r[0], "names": n, "slot": speaker}
 
 func _reserved(prof: Dictionary) -> String:
-	return "" if prof == PLAYER_VOICE else pick_voice(voices, PLAYER_VOICE, "")
+	return "" if prof == PLAYER_VOICE or int(prof.get("speaker", -1)) == PLAYER_VOICE.speaker else pick_voice(voices, PLAYER_VOICE, "")
 
 ## Best installed voice for a profile; `avoid` keeps the player's own voice off the pilots.
 static func pick_voice(list: Array, prof: Dictionary, avoid: String) -> String:
@@ -153,7 +194,7 @@ static func clear_cache() -> void:
 # ------------------------------------------------------------------ rendering
 ## The exact process to run: {exe, args}. Public so that it can be checked without a Mac.
 static func build_command(eng: int, exe: String, text: String, voice: String, wpm: int, path: String) -> Dictionary:
-	var t := clean(text)
+	var t := marks(clean(text), eng)
 	if eng == Synth.SAY:
 		var a := PackedStringArray()
 		if voice != "": a.append_array(["-v", voice])
@@ -169,19 +210,58 @@ static func clean(text: String) -> String:
 		else: out += c
 	return out.strip_edges()
 
+static var _mark_rx: RegEx
+## Pause marks {0.4} {breath} and sounds {=...} for the system synthesisers: `say` has a command for a silence, espeak-ng gets a comma.
+## Runs on cleaned text, so that nothing but our own numbers ends up between the double brackets.
+static func marks(text: String, eng: int) -> String:
+	if not text.contains("{"): return text
+	if _mark_rx == null: _mark_rx = RegEx.create_from_string("\\s*\\{\\s*([^{}]*?)\\s*\\}\\s*")
+	var out := ""; var at := 0
+	for m in _mark_rx.search_all(text):
+		var w := m.get_string(1); var sec := clampf(w.to_float(), 0.0, 3.0) if w.is_valid_float() else (0.35 if w == "breath" else 0.0)
+		out += text.substr(at, m.get_start() - at); at = m.get_end()
+		if sec <= 0.0: out += " "
+		elif eng == Synth.SAY: out += " [[slnc %d]] " % int(round(sec * 1000.0))
+		else: out += " " if out == "" or out.right(1) in [",", ".", "?", "!", ";", ":"] else ", "
+	return (out + text.substr(at)).strip_edges()
+
+## The same line without its marks, for subtitles and for measuring how long it takes.
+static func plain(text: String) -> String:
+	return marks(text, Synth.NONE).replace(", ,", ",") if text.contains("{") else text
+
 ## Queues a line for rendering. Lower prio goes first. Returns the clip key, "" when speech is off.
 func prepare(text: String, who: Dictionary, prio := 1) -> String:
 	if not enabled or not ready_to_speak or text == "" or who.voice == "": return ""
-	var key := ("%d|%s|%d|%s" % [engine, who.voice, who.wpm, text]).md5_text()
+	var key := key_of(engine, text, who)
 	var st: String = _state.get(key, "")
 	if st == "wait":
 		for q in _queue:
 			if q.key == key: q.prio = mini(q.prio, prio); q.at = Time.get_ticks_msec()
 	if st != "" and st != "failed": return key
 	var path := CACHE + "/" + key + ".wav"
+	if absf(float(who.get("loudness", 0.0))) > 0.01: _louder[key] = float(who.loudness)
 	if FileAccess.file_exists(path): _load_clip(key, path)
-	else: _state[key] = "wait"; _queue.append({"key": key, "text": text, "voice": who.voice, "wpm": who.wpm, "prio": prio, "at": Time.get_ticks_msec()})
+	else: _state[key] = "wait"; _queue.append({"key": key, "text": text, "voice": who.voice, "wpm": who.wpm, "who": who, "prio": prio, "at": Time.get_ticks_msec()})
 	return key
+
+static func key_of(eng: int, text: String, who: Dictionary) -> String:
+	var t := "%d|%s|%d|%s" % [eng, who.voice, who.wpm, text] if eng != Synth.NATURAL else "%d|%d|%.2f|%s" % [eng, who.speaker, who.tempo, text]
+	if absf(float(who.get("loudness", 0.0))) > 0.01: t += "|%.1f dB" % who.loudness
+	return t.md5_text()
+
+## Lines that may be said next: [[text, who], ...], the likeliest first. They are made when nothing else is waiting.
+## A new list for the same group replaces the old one; what is no longer in it is dropped unless it is being made or somebody asked for it.
+func foresee(group: StringName, lines: Array) -> void:
+	var keys := {}
+	for i in lines.size():
+		var k := prepare(lines[i][0], lines[i][1], AHEAD + i)
+		if k != "": keys[k] = true
+	for k in _ahead.get(group, {}):
+		if keys.has(k) or _ahead.keys().any(func(g): return g != group and _ahead[g].has(k)): continue
+		for q in _queue.duplicate():
+			if q.key == k and q.prio >= AHEAD: _queue.erase(q); _state.erase(k); dropped += 1
+	if keys.is_empty(): _ahead.erase(group)
+	else: _ahead[group] = keys
 
 func clip(key: String) -> Dictionary:
 	if not _clips.has(key): return {}
@@ -194,12 +274,13 @@ func has_failed(key: String) -> bool:
 ## Forgets lines that are waiting but not started.
 func drop_waiting() -> void:
 	for q in _queue: _state.erase(q.key)
-	_queue.clear()
+	_queue.clear(); _ahead.clear()
 
 func pending() -> int:
 	return _queue.size() + _jobs.size() + _loads.size()
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
+	var delta := minf((Time.get_ticks_msec() - _last) / 1000.0, 1.0); _last = Time.get_ticks_msec()      # other programs run in real time, whatever the game does
 	if _thread != null and not _thread.is_alive():
 		voices = _thread.wait_to_finish(); _thread = null
 		ready_to_speak = not voices.is_empty()
@@ -221,9 +302,9 @@ func _process(delta: float) -> void:
 		var key: String = _loads[id]; _loads.erase(id)
 		_mutex.lock(); var r: Dictionary = _results.get(key, {}); _results.erase(key); _mutex.unlock()
 		if r.is_empty(): _state[key] = "failed"; failed += 1; continue
-		_clips[key] = {"stream": to_stream(r), "length": r.length, "gain_db": r.gain_db}; _order.append(key); _state[key] = "ready"
+		_clips[key] = {"stream": to_stream(r), "length": r.length, "gain_db": r.gain_db + float(_louder.get(key, 0.0))}; _order.append(key); _state[key] = "ready"
 		while _order.size() > KEEP_CLIPS:
-			var old: String = _order.pop_front(); _clips.erase(old); _state.erase(old)
+			var old: String = _order.pop_front(); _clips.erase(old); _state.erase(old); _louder.erase(old)
 
 func _launch() -> void:
 	var bi := 0
