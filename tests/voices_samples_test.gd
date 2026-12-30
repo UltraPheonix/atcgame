@@ -40,11 +40,12 @@ func _person(w: Array) -> Dictionary:
 	var mood: String = w[2] if w.size() > 2 else "CALM"; var h: Array = RadioSpoken.HOW[M[mood]]; var k := 0.6 if ac == null else 1.0; var q := p.duplicate()
 	q.merge({"mood": M[mood], "tempo": p.tempo * lerpf(1.0, h[0], k), "pitch": p.pitch * lerpf(1.0, h[1], k), "loudness": h[2] * k, "breath": p.get("breath", 0.0) * h[3], "uh": p.get("uh", 0.0) * h[4], "commas": h[5]}, true)
 	if who == "atis": q = p
+	elif ac == null and not who.begins_with("desk") and who != "you": q = RadioTalker.manner(p, StringName(who.get_slice(":", 0)) if ":" in who else &"room", mood == "TENSE")
 	return {"p": q, "ac": ac}
 
 func _spoken(w: Array, text := "") -> Dictionary:
 	var a := _person(w); var t: String = text if text != "" else w[1]; if a.ac == null and w[0] != "you": t = VoiceText.say(t)
-	var l := RadioSpoken.line(t, a.p); a.key = Radio.voices.prepare(l.text, Radio.voices.resolve(l.who), 2); a.pitch = l.who.pitch; a.said = l.text; return a
+	var l := RadioSpoken.line(t, a.p); a.who = Radio.voices.resolve(l.who); a.key = Radio.voices.prepare(l.text, a.who, 2); a.pitch = l.who.pitch; a.said = l.text; return a
 
 func run() -> Array:
 	dir = OS.get_environment("HALDEN_SAMPLES"); if dir == "": print("  HALDEN_SAMPLES names no folder: nothing made"); return []
@@ -55,6 +56,7 @@ func run() -> Array:
 	for n in CREWS:
 		var d: Dictionary = CREWS[n]; var a := Ph.craft(d.duplicate().merged({"id": 10 + crews.size(), "controller": &"TWR", "engines_on": true, "on_ground": d.km < 6, "ias": 190.0, "pos": Vector3(d.km * 1000.0, 1500, 0)})); a.id = 10 + crews.size(); crews[n] = a; Sim.aircraft.append(a); RadioCast.pilot(a)
 		print("  %-10s %s" % [n, RadioVoices.SPEAKERS[RadioCast.pilot(a).speaker]])
+	var ear := Camera3D.new(); tree.root.add_child(ear); ear.global_position = Audio.listener; ear.make_current()
 	var car := Ph.craft({"id": -101, "callsign": "Ops 1", "airline": "Ops", "type": "C172", "voice": 14}); car.id = -101; crews.car = car
 	var out := []
 	for name_ in PIECES:
@@ -64,10 +66,13 @@ func run() -> Array:
 			if w[0] == "both": items.append([w, _spoken(["skylark", w[1]]), _spoken(["albatross", w[2]])])
 			else: items.append([w, _spoken(w)])
 		var t0 := Time.get_ticks_msec()
-		while items.any(func(i): return i.slice(1).any(func(s): return Radio.voices.clip(s.key).is_empty() and not Radio.voices.has_failed(s.key))) and Time.get_ticks_msec() - t0 < 900000: await tree.create_timer(0.25).timeout
+		while items.any(func(i): return i.slice(1).any(func(x): return Radio.voices.clip(x.key).is_empty())) and Time.get_ticks_msec() - t0 < 900000:
+			await tree.create_timer(0.5).timeout
+			for i in items: for x in i.slice(1): Radio.voices.prepare(x.said, x.who, 2)          # in the game a line that waits too long is dropped
 		for i in items: for s in i.slice(1): if Radio.voices.clip(s.key).is_empty(): out.append("%s: no clip for %s" % [name_, s.said])
 		await _play(name_, items); print("  %s made after %d s" % [name_, (Time.get_ticks_msec() - t0) / 1000])
 	for n in crews: Sim.aircraft.erase(crews[n])
+	ear.queue_free()
 	return out
 
 func _play(name_: String, items: Array) -> void:

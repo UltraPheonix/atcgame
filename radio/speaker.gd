@@ -130,13 +130,13 @@ func _play_click(n: String, db: float) -> void:
 
 ## A far transmitter is not steady: the carrier swells and sinks, and the noise comes up where it sinks.
 func _levels() -> void:
-	var slow := sin(_phase * 5.7) * 0.6 + sin(_phase * 2.3 + 1.0) * 0.4; var fade := (0.4 + 4.2 * _far * _far) * (slow - 0.5) if not _own and not _clean() else 0.0
+	var slow := sin(_phase * 5.7) * 0.6 + sin(_phase * 2.3 + 1.0) * 0.4; var fade := (0.4 + 3.4 * _far * _far) * (slow - 0.5) if not _own and not _clean() else 0.0
 	if _far > 0.6: fade -= 3.0 * (_far - 0.6) * (1.0 + sin(_phase * 41.0))
 	var shake: float = _scene.get("shake", 0.0)
 	if shake > 0.0: fade -= 3.5 * shake * (0.5 + 0.5 * sin(_phase * 71.0))
 	_voice.volume_db = level_db + _voice_db + fade
 	_behind.volume_db = level_db + float(_scene.get("behind_db", -16.0)) + fade; _alarm.volume_db = level_db - 15.0 + fade
-	_noise.volume_db = level_db + lerpf(-35.0, -16.0, _far) - fade * 0.6; _tear.volume_db = level_db + lerpf(-26.0, -11.0, _far)
+	_noise.volume_db = level_db + lerpf(-35.0, -19.0, _far) - fade * 0.6; _tear.volume_db = level_db + lerpf(-28.0, -15.0, _far)
 
 func _process(delta: float) -> void:
 	if _paused: return                   # the slot stands still with the game

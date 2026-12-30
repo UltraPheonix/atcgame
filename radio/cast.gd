@@ -38,6 +38,9 @@ const HOME := {
 ## The wording of a crew (Phraseology.style_of) pulls the accent the same way: 2 and 3 say "cheers" and "g'day", 4 is careful and polite.
 const LEAN := {2: {"gb": 5.0}, 3: {"gb": 8.0}, 4: {"in": 14.0, "jp": 1.5, "cn": 1.5}}
 
+## Who flies in a foreign language takes a little more time for it, and is easier to understand.
+const CAREFUL := {"jp": 0.93, "cn": 0.91, "in": 0.97, "it": 0.96, "es": 0.97, "fr": 0.96}
+
 ## Crews one gets to know by name (ac.tags.pilot), and the teams of the airport on the Tower frequency: speaker, tempo, pitch.
 const KNOWN := {
 	"Ellen Marsh": [9, 1.0, 1.0], "Tom Okafor": [18, 1.03, 0.97], "Rita Valdez": [28, 1.02, 1.0], "Hugo Brandt": [24, 0.96, 0.98], "Priya Nair": [31, 1.0, 1.0], "Walt Jennings": [13, 0.92, 0.95], "Dana Fox": [1, 1.0, 1.0],
@@ -111,7 +114,7 @@ static func pilot(ac: Aircraft) -> Dictionary:
 
 static func _person(m: Array) -> Dictionary:
 	var k := str(m[3])
-	return {"speaker": int(m[0]), "tempo": float(m[1]), "pitch": float(m[2]), "loudness": 0.0, "uh": 0.22 * _dice(k, 903), "breath": 0.15 + 0.45 * _dice(k, 904), "crew": true}
+	return {"speaker": int(m[0]), "tempo": float(m[1]) * float(CAREFUL.get(RadioVoices.SPEAKERS[int(m[0])][2], 1.0)), "pitch": float(m[2]), "loudness": 0.0, "uh": 0.22 * _dice(k, 903), "breath": 0.15 + 0.45 * _dice(k, 904), "crew": true}
 
 ## [speaker, tempo, pitch, name]
 static func _choose(ac: Aircraft, name_: String) -> Array:
@@ -171,9 +174,9 @@ static func scene(ac: Aircraft, clean := false) -> Dictionary:
 	if clean: return {"kind": &"clean", "behind": "", "far": 0.0, "set": {"lo": 230.0, "hi": 3500.0, "presence": 3.0, "box": -1.0, "drive": 0.24, "gain": -1.0}}
 	if ac == null: return {"kind": &"radio", "far": 0.15, "behind": "air_jet", "behind_db": -18.0, "set": {}}         # on a tape, long gone
 	var k := ac.callsign; var d := Vector2(ac.pos.x, ac.pos.z).length(); var far := clampf((d - NEAR_M) / (EDGE_M - NEAR_M), 0.0, 1.0)
-	far = clampf(pow(far, 1.15) + 0.06 * _dice(k, 911), 0.0, 0.95)
+	far = clampf(0.85 * pow(far, 1.3) + 0.06 * _dice(k, 911), 0.0, 0.9)
 	# every set is another one: a little lower or brighter, more or less overdriven
-	var s := {"lo": 300.0 + 60.0 * _dice(k, 912), "hi": lerpf(2700.0, 3150.0, _dice(k, 913)) - 350.0 * far, "presence": 3.5 + 3.0 * _dice(k, 914), "box": -1.0 + 3.0 * _dice(k, 915), "drive": 0.36 + 0.09 * _dice(k, 916)}
+	var s := {"lo": 300.0 + 60.0 * _dice(k, 912), "hi": lerpf(2700.0, 3150.0, _dice(k, 913)) - 250.0 * far, "presence": 3.5 + 3.0 * _dice(k, 914), "box": -1.0 + 3.0 * _dice(k, 915), "drive": 0.36 + 0.09 * _dice(k, 916)}
 	var out := {"kind": &"radio", "far": far, "behind": "air_jet", "behind_db": -18.0, "set": s}
 	if ac.callsign in CARS or ac.id < 0 and ac.id > -200:
 		out.behind = "air_truck" if ac.callsign in TRUCKS else "air_car"; out.behind_db = -15.0; out.far = 0.05 * _dice(k, 911); s.lo = 340.0; s.box = 3.0; return out

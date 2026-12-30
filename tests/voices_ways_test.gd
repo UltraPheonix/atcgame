@@ -28,6 +28,7 @@ static func measure(w: AudioStreamWAV) -> Dictionary:
 	for i in n:
 		var x := d.decode_s16(i * 2 * ch) / 32768.0; peak = maxf(peak, absf(x)); l += a1 * (x - l); lo += l * l; h += a2 * (x - h); hp += (x - h) * (x - h); all += x * x; acc += x * x
 		if i % win == win - 1: e.append(acc / win); acc = 0.0
+	if peak == 0.0: return {}
 	var top: float = e.max(); var act := e.filter(func(v): return v > top * 0.02); var last := 0.0
 	for i in e.size(): if e[i] > top * 0.01: last = (i + 1) * 0.05
 	return {"db": linear_to_db(sqrt(act.reduce(func(p, q): return p + q) / act.size()) + 1e-9), "peak": peak, "low": lo / all, "high": hp / all, "last": last}
@@ -72,6 +73,13 @@ func run() -> Array:
 	_need(room.cur.get("id", "") == "walter" and room.player.playing and room.player is AudioStreamPlayer3D and room.player.global_position.is_equal_approx(spot), "Walter speaks from where he sits"); _need(room.queue.size() == 1, "two people talk at once"); _need(t.lanes[&"red"].player.bus == &"RedLine" and t.lanes[&"red"].hum.playing, "the red line is not its own wire")
 	var open := 0.0; for i in 30: await tree.create_timer(0.03).timeout; open = maxf(open, RadioTalker.mouth("walter"))
 	_need(open > 0.15 and RadioTalker.mouth("ingrid") == 0.0, "the mouth does not move (%.2f)" % open); await tree.create_timer(2.2).timeout; _need(room.cur.get("id", "") == "noor", "the next one never speaks: %s" % [room.cur])
+	if real:
+		RadioTalker.hush(); var ear := Camera3D.new(); tree.root.add_child(ear); ear.make_current()
+		for w in [[&"room", &"Room"], [&"phone", &"Phone"], [&"red", &"RedLine"]]:
+			var m := await _record(&"Radio", func(): RadioTalker.say("noor", "One moment, please, I have it here.", w[0], Vector3(1, 0, -1), true), 2.4); _need(not m.is_empty() and m.db > -32.0 and m.peak < 0.99, "%s: %s" % [w[0], m])
+			if not m.is_empty(): print("  %-12s %6.1f dB  peak %.2f  low %.4f  high %.4f" % [w[0], m.db, m.peak, m.low, m.high])
+			RadioTalker.hush()
+		ear.free()
 	_need(rv.asked.any(func(q): return q[0].to_lower().contains("two seven left") and q[0].contains("thirty")), "figures are not words: %s" % [rv.asked.map(func(q): return q[0])])
 	_need(rv.asked.any(func(q): return q[1].speaker == RadioCast.staff("walter").speaker), "Walter has another voice in the room"); RadioTalker.hush(); _need(not RadioTalker.busy(&"room"), "hush")
 	RadioTalker.say("terminal", "Would the passengers for Seattle please go to gate B 4.", &"hall"); await tree.create_timer(0.3).timeout; var hall: RadioTalker.Lane = t.lanes[&"hall"]; _need(hall.gong and hall.player.stream == Audio.sound("air_gong"), "no gong before an announcement"); await tree.create_timer(1.9).timeout; _need(not hall.gong and hall.player.playing, "after the gong nobody speaks"); RadioTalker.hush()

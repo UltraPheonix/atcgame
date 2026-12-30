@@ -13,6 +13,7 @@ extends Node
 ## Text is written as on the screen ("Runway 27L closed at 14:30"); figures become words by themselves.
 
 const WAYS := {&"room": [&"Room", -5.0], &"phone": [&"Phone", -5.0], &"red": [&"RedLine", -4.0], &"hall": [&"Hall", -5.0]}      ## bus, dB
+const PACE := {&"room": 0.86, &"phone": 0.90, &"red": 0.92, &"hall": 0.80}
 const OUTSIDE := ["ops1", "electric", "ramp", "tug", "fence", "guard", "fuel"]
 const TOO_LATE := 14.0               ## s: what could not be said by then is no longer said
 const POLITE := 6.0                  ## s a colleague in the room waits for the frequency to be quiet
@@ -64,13 +65,15 @@ static func opening(p: Node) -> float:
 	for k in range(i, mini(i + p.stream.mix_rate / 12, d.size() - 2), 22): e += absf(d.decode_s16(k)); n += 1
 	return clampf(e / maxf(n, 1) / 3600.0, 0.0, 1.0)
 
+## The mood of the moment, and the pace of an ordinary conversation: the radio is a good sixth faster.
+static func manner(p: Dictionary, way: StringName, urgent := false) -> Dictionary:
+	var f := RadioSpoken.feel(p, null)
+	if urgent: var h: Array = RadioSpoken.HOW[RadioSpoken.Mood.TENSE]; f.merge({"mood": RadioSpoken.Mood.TENSE, "tempo": p.tempo * h[0], "pitch": p.pitch * h[1], "loudness": h[2], "commas": 1.0, "uh": 0.0}, true)
+	f.tempo *= PACE[way] * (1.08 if urgent else 1.0); return f
+
 # ------------------------------------------------------------------
 func _add(who: String, text: String, way: StringName, at: Variant, urgent: bool) -> bool:
-	var p := RadioCast.staff(who)
-	var f := RadioSpoken.feel(p, null)
-	if urgent: var h: Array = RadioSpoken.HOW[RadioSpoken.Mood.TENSE]; f = p.duplicate(); f.merge({"mood": RadioSpoken.Mood.TENSE, "tempo": p.tempo * h[0], "pitch": p.pitch * h[1], "loudness": h[2], "commas": 1.0, "uh": 0.0}, true)
-	elif way == &"room": f.tempo *= 0.96                # nobody talks like on the radio to the person beside him
-	var l := RadioSpoken.line(VoiceText.say(text), f); var key: String = Radio.voices.prepare(l.text, Radio.voices.resolve(l.who), 0 if urgent else 1)
+	var p := RadioCast.staff(who); var l := RadioSpoken.line(VoiceText.say(text), manner(p, way, urgent)); var key: String = Radio.voices.prepare(l.text, Radio.voices.resolve(l.who), 0 if urgent else 1)
 	if key == "": return false
 	if not lanes.has(way): _open_lane(way)
 	var it := {"who": who, "id": p.id, "key": key, "at": at, "text": text, "urgent": urgent, "t": 0.0}; var q: Array = lanes[way].queue

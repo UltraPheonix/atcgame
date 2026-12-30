@@ -67,7 +67,7 @@ static func _make(text: String, person: Dictionary, plain: bool) -> Dictionary:
 	if who.commas < 1.0: s = fewer_commas(s, key, who.commas)
 	var room := Phraseology.duration(text) - 0.25 - words / (WPS * RadioVoices.NATURAL_TEMPO * float(person.tempo))       # s left over in the time the radio gives the line
 	if m == Mood.EMERGENCY and s.begins_with("Mayday"): s = s.replace("Mayday, mayday, mayday, ", "Mayday, mayday, mayday! ")
-	if who.uh > 0.0 and room > 0.45 and _roll(key + "uh") < who.uh:
+	if who.uh > 0.0 and room > 0.45 and not "uh" in text.to_lower().replace(",", "").split(" ") and _roll(key + "uh") < who.uh:
 		var with_uh := look_for_word(s, key)
 		if with_uh != s: s = with_uh; room -= 0.45
 	var deep: float = who.breath * (0.9 if words > 13 else (0.4 if words > 6 else 0.1))
