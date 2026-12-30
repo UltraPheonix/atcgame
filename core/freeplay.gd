@@ -121,7 +121,7 @@ func resume(from := "") -> String:
 	if not incident.is_empty() and incident.get("shut", false): reopen(s)
 	else:
 		_start({"day": clampi(int(Keep.fit(Almanac.FIRST_DAY, s.get("day"))), 3650, 60000), "hour": clampf(Keep.fit(8.0, s.get("hour")), 0.0, 23.99)}, _weather_of(s).merged({"cold_start": Keep.fit(false, s.get("cold"))}))
-		_machines(s); _mend_later(); if s.get("score") is Dictionary and Sim.scoring is ScoreKeeper: Sim.scoring.load(s.score)
+		_machines(s); BossMemory.after_machines(); _mend_later(); if s.get("score") is Dictionary and Sim.scoring is ScoreKeeper: Sim.scoring.load(s.score)
 		came = clampf(Keep.fit(came, s.get("came")), came - 240.0, came); totals.visits -= 1; _mark = _counters()
 	if r.text != "": Bus.toast.emit(r.text, "warn")
 	return ""
@@ -174,6 +174,7 @@ func _notification(what: int) -> void:
 func _machines(s: Dictionary) -> void:
 	var m: Dictionary = s.machines if s.get("machines") is Dictionary else {}; var sys := _systems()
 	var dark := Startup.it != null and Startup.it.quiet()                       # a tower that was never started is started from the beginning
+	if setup.boss != "" and not dark: BossMemory.before_machines(m)
 	if Game.building != null and m.get("building") is Dictionary and not dark: Game.building.load(m.building)
 	if not dark and sys != null and sys.works != null and m.get("works") is Dictionary: sys.works.load(m.works)
 	if Game.field != null and m.get("field") is Dictionary: Game.field.load(m.field)
@@ -419,7 +420,7 @@ func come_back(hour: float) -> void:
 func _leave(s: Dictionary, ahead: float, more := {}) -> void:
 	var from := abs_hour(int(s.day), float(s.hour)); var to := from + ahead; _take(s); if not boss.is_empty(): boss.away = ahead
 	var moved := _without_you(from, to)
-	_start({"day": floori(to / 24.0), "hour": fposmod(to, 24.0)}, _weather_later(s, ahead).merged(more, true)); _machines(s)
+	_start({"day": floori(to / 24.0), "hour": fposmod(to, 24.0)}, _weather_later(s, ahead).merged(more, true)); _machines(s); BossMemory.after_machines(ahead)
 	news = moved + _wear(ahead); _mend_later(); news.append_array(_condition()); moved_on.emit(news); _greet(); save_now()
 
 func _weather_later(s: Dictionary, ahead: float) -> Dictionary:

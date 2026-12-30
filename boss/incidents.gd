@@ -164,7 +164,9 @@ func hand_to(id: int, who: String, _sure := false) -> Dictionary:
 func _go_way(i: Dictionary, w: Dictionary, by: String) -> Dictionary:
 	var no := way_ok(i, w); if no != "": return b.no(no + ".")
 	if w.has("role"):
-		var who := best_free(w.role, i.place); var t := _new_task(i, -1, who, w.label); t.way = w.id; t.work = w.get("work", 60.0); t.left = t.work; i._used[w.id] = "going"; start_task(t)
+		var who := best_free(w.role, i.place); var t := _new_task(i, -1, who, w.label); t.way = w.id; t.work = w.get("work", 60.0); t.left = t.work; i._used[w.id] = "going"
+		var had: Dictionary = b.staff.p[who].task; if not had.is_empty(): drop_task(had, false); had.state = "waits"; b.staff.p[who].queue.push_front(had); if had.need >= 0 and not get_one(had.incident).is_empty(): get_one(had.incident)._needs[had.need].task = had.id      # he goes on with it afterwards
+		start_task(t)
 		return b.yes(b.voice.of(who, "go", b.up(b.span(b.staff.left(who)))), who)
 	i._used[w.id] = "yes"
 	if w.get("cost", 0) > 0: b.day.spend(w.cost, w.label)
@@ -199,7 +201,12 @@ func _call(i: Dictionary, what: String) -> Dictionary:
 	i.services.append(s); if sv[2] > 0.0: b.day.spend(sv[2], sv[0])
 	return b.yes("%s is on the way. %s." % [sv[0], b.span(s.left_s).capitalize()], "liaison")
 func call_to(what: String, id := 0) -> Dictionary:
-	var i: Dictionary = get_one(id) if id != 0 else (list[0] if not list.is_empty() else {}); if i.is_empty(): return b.no("Where shall they go?")
+	var i: Dictionary = get_one(id)
+	if id == 0:                                    # over the telephone nobody says where: the one that waits for them, and of several the one chosen on the desk
+		var l := list.filter(func(o: Dictionary) -> bool: return o._needs.any(func(n: Dictionary) -> bool: return n.who == what and not n.done and n.service == "") or o._ways.any(func(w: Dictionary) -> bool: return w.id == "call:" + what and way_ok(o, w) == ""))
+		var on: int = BossDeskTop.it.hand.incident_id if BossDeskTop.it != null and BossDeskTop.it.hand != null else 0
+		for o: Dictionary in l: if o.id == on or i.is_empty(): i = o
+	if i.is_empty(): return b.no("Nobody here needs them now.", "liaison")
 	return order(i.id, "call:" + what)
 
 func _send(i: Dictionary, who: String, sure: bool, by: String) -> Dictionary:
@@ -244,6 +251,7 @@ func drop_task(t: Dictionary, stop := true) -> void:
 	if t.job != 0: b.w.drop_job(t.job); t.job = 0
 	if not i.is_empty() and t.need >= 0: i._needs[t.need].left = t.left; i._needs[t.need].task = 0
 	if stop: t.state = "stopped"; if t.way != "" and not i.is_empty(): i._used.erase(t.way)
+	if stop and t.has("slot"): t.slot.state = "planned"; t.slot.who = ""; t.slot.t0 = b.time + 900.0; t.slot.t1 = t.slot.t0 + BossUpkeep.M[t.slot.machine][1] * 60.0; b.touch("upkeep")      # a service that was stopped is done later
 	if x.task == t: x.task = {}; x.then = Callable(); if x.desk == "": x.state = "free"; x.since = b.time
 	if not i.is_empty(): if i.owner == t.who and stop: i.owner = ""
 func _free(t: Dictionary) -> void:

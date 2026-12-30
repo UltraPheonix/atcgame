@@ -69,7 +69,7 @@ func close(p: String, minutes := 0, reason := "", sure := false) -> Dictionary:
 	b.touch("runways"); return b.yes("Runway %s is closed." % p, b.tower())
 func open(p: String, sure := false) -> Dictionary:
 	if not Sim.closed_runways.has(p): return b.no("It is open.", b.tower())
-	for i in b.incidents.list: if i.ref.pair == p and i.stage >= 1 and i._k.place == "runway" and not sure: return b.ask_sure("%s. Open it all the same?" % i.title, b.tower())
+	for i in b.incidents.list: if i.ref.pair == p and not sure and (i.stage >= 1 and i._k.place == "runway" or b.incidents.real._cut.has(i.id)): return b.ask_sure("%s. Open it all the same?" % i.title, b.tower())
 	var x := b.after.check_of(p); if not x.is_empty() and not sure: return b.ask_sure("Nobody has finished looking at it. The check ends %s. Open it all the same?" % b.clock(x.until), "ops1")
 	if not x.is_empty(): b.after.skipped(x)
 	b.w.open_runway(p, "boss"); until.erase(p); for i in b.incidents.list: if i.ref.pair == p and sure: b.w.open_runway(p, "boss%d" % i.id)
@@ -92,5 +92,5 @@ func tick(dt: float) -> void:
 		var far: float = b.phones.trust.center; if wish <= rate or wish <= possible() + 2 and far > 25.0: rate = wish; b.say("liaison", "Center agrees: %d an hour." % rate, "phone")
 		else: b.say("liaison", "Center says no. They do not believe that we can take %d." % wish, "phone")
 		wish = 0; b.touch("runways")
-	for p in until.keys(): if until[p] > 0.0 and b.time > until[p]: open(p, true)
+	for p in until.keys(): if until[p] > 0.0 and b.time > until[p]: b.w.open_runway(p, "boss"); until.erase(p); b.touch("runways")      # only his own closure: what an incident has closed stays closed
 	for p in _opening.keys(): if b.time > _opening[p]: _opening.erase(p); seen[p] = b.time; b.after.list.erase(b.after.check_of(p)); open(p, true)        # somebody has looked at it: no risk
