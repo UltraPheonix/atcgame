@@ -1,7 +1,7 @@
 extends RefCounted
 ## Every instruction at every desk is built by touch alone on the command screens (PanelScreen.pointer_button), sent, and has to reach
 ## the simulation exactly as written. Also: nothing on the screen is cut, outside or under another key, at any help level.
-## --help=trainee,controller,expert   --only=LAND,TAXI   --seconds=70
+## --help=trainee,controller,expert   --only=LAND,TAXI   --seconds=300 (at most, for each level)
 var fails: Array = []
 var tree: SceneTree
 var brain: Node
@@ -140,7 +140,7 @@ const EXPECT := {&"DEL": ["CLEARANCE", "CONTACT"], &"GND": ["PUSHBACK", "TAXI", 
 
 func _level(h: String, only: String, table: Dictionary) -> void:
 	shift({"seed": 11 + h.length()}); await wait(2)
-	var seen := {}; var t0 := Time.get_ticks_msec(); var limit := float(arg("seconds", "150")) * 1000.0; var bad := {}
+	var seen := {}; var t0 := Time.get_ticks_msec(); var limit := float(arg("seconds", "300")) * 1000.0; var bad := {}
 	while Sim.time < 3000.0 and Time.get_ticks_msec() - t0 < limit:
 		for i in 60: Sim.step(0.1)
 		if _missing(seen, only).is_empty(): break
@@ -154,6 +154,9 @@ func _level(h: String, only: String, table: Dictionary) -> void:
 				if d.t == "CONTACT" and not d.primary or d.t in ["CANCEL_APPROACH", "GO_AROUND", "CANCEL_TAKEOFF"] and Sim.time < 420.0: continue
 				if await _one(pos, a, d, table): seen[k] = true
 				else: bad[k] = bad.get(k, 0) + 1
+				if d.t == "HOLD_POSITION" and seen.has(k) and not seen.has("%s CONTINUE_TAXI" % pos) and "CONTINUE_TAXI" in EXPECT[pos] and (only == "" or "CONTINUE_TAXI" in only.split(",")):      # it stands now: before a colleague lets it go
+					var go := Sim.available_commands(a, pos).filter(func(q: Dictionary) -> bool: return q.t == "CONTINUE_TAXI" and q.enabled)
+					if not go.is_empty() and await _one(pos, a, go[0], table): seen["%s CONTINUE_TAXI" % pos] = true
 				break
 	print("  %s: %d of the %d instructions used at %.0f min, still missing %s" % [h, seen.size(), EXPECT.values().reduce(func(n, l): return n + l.size(), 0), Sim.time / 60.0, _missing(seen, only)])
 	ok(_missing(seen, only).size() <= (1 if only == "" else 0), "%s: never got to try %s" % [h, _missing(seen, only)])

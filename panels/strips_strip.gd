@@ -95,6 +95,6 @@ func _draw() -> void:
 	if f.is_empty(): return
 	var r := Rect2(Vector2.ZERO, size)
 	draw_rect(r, UiKit.UP2 if dragging else UiKit.BG.lerp(UiKit.side_col("arr" if ac.is_arrival else "dep"), _flash * 0.22))
-	UiKit.row(self, r, cells, {"side": "arr" if ac.is_arrival else "dep", "on": selected, "hot": _hot or dragging, "dim": 0.32 if f.get("preview", false) and f.emergency == "" else 0.0})
+	UiKit.row(self, r, cells, {"fit": 600.0 * size.x / full_w, "side": "arr" if ac.is_arrival else "dep", "on": selected, "hot": _hot or dragging, "dim": 0.32 if f.get("preview", false) and f.emergency == "" else 0.0})
 	if alerted: draw_rect(r.grow(-1.5), UiKit.BAD, false, 3.0)
 	if flag > 0: draw_colored_polygon(PackedVector2Array([Vector2(size.x - 24, 0), Vector2(size.x, 0), Vector2(size.x, 24)]), FLAGS[flag])

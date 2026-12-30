@@ -27,15 +27,17 @@ d_ = lambda t: (-math.cos(math.radians(t)), math.sin(math.radians(t))); n_ = lam
 def go(p, t, a, up=0.0): u, n = d_(t), n_(t); return (p[0] + u[0] * a + n[0] * up, p[1] + u[1] * a + n[1] * up)
 S0 = (-.595, .722); S1 = go(S0, ST, SH); G0 = go(go(S1, GT, .013), GT, 0, -.006); G1 = go(G0, GT, GH); B0 = go(G1, 55, .0125); B1 = go(B0, BT, BH)
 mid = lambda a, b: ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-GAP = .020; ROW = .342 + .288 + GAP                                 # every side face carries 65 cm of glass
+UP = .345; FRONT_ = .0158                                            # the clock and the lamps between two faces: how far up the slope, how far their front stands out
+GAP = .020; OUT = .325; BAR_IN = .480                                # a side face carries 69 cm of glass, from its cheek to the corner; the bars run on to the corner and make one band
 def rows():
     g, b = mid(G0, G1), mid(B0, B1); o = {}; low = go(G0, GT, .45 / 2 + .009)
-    o["voice"] = ("L", -ROW / 2 + .18, low[1], low[0], GT, .36, .45); o["planes"] = ("L", ROW / 2 - .135, g[1], g[0], GT, .27, GH)
-    o["large"] = ("M", 0, g[1], g[0], GT, .531, GH)
-    o["second"] = ("R", -ROW / 2 + .171, g[1], g[0], GT, .342, GH); o["talk"] = ("R", ROW / 2 - .144, g[1], g[0], GT, .288, GH)
-    o["bar_l"] = ("L", 0, b[1], b[0], BT, ROW, BH); o["bar"] = ("M", 0, b[1], b[0], BT, .531, BH); o["bar_r"] = ("R", 0, b[1], b[0], BT, ROW, BH)
+    o["voice"] = ("L", -OUT + .18, low[1], low[0], GT, .36, .45); o["planes"] = ("L", -OUT + .36 + GAP + .155, g[1], g[0], GT, .31, GH)
+    o["large"] = ("M", 0, g[1], g[0], GT, .62, GH)
+    o["second"] = ("R", OUT - .288 - GAP - .191, g[1], g[0], GT, .382, GH); o["talk"] = ("R", OUT - .144, g[1], g[0], GT, .288, GH)
+    w = OUT + BAR_IN; o["bar_l"] = ("L", w / 2 - OUT, b[1], b[0], BT, w, BH); o["bar"] = ("M", 0, b[1], b[0], BT, .86, BH); o["bar_r"] = ("R", OUT - w / 2, b[1], b[0], BT, w, BH)
     return o
 SCREENS = rows()
+def in_corner(s, a): p = go(G0, GT, a); return T(s * m_(p[0]), p[1], p[0]) @ RY(-s * TURN / 2) @ RX(-(90 - GT) * .93) @ T(0, 0, .004)      # the slope between two faces, a metres above its foot: the speakers, and above them the clock (left) and the lamps (right)
 # which screen of the game stands where, and where the desks stand: seat (x, z), floor, turn
 STATIONS = {"TWR": {"voice": "voice_twr", "planes": "strips_twr", "large": "asde_twr", "second": "radar_twr", "talk": "command_twr", "bar_l": "bar_twr_l", "bar": "bar_twr", "bar_r": "bar_twr_r"},
             "GND": {"voice": "voice_gnd", "planes": "strips_gnd", "large": "asde_gnd", "second": "gates_gnd", "talk": "command_gnd", "bar_l": "bar_gnd_l", "bar": "bar_gnd", "bar_r": "bar_gnd_r"},
@@ -105,9 +107,11 @@ def desk(sc):
     # under the voice panel: the loudspeaker of the desk behind its own plate
     # speakers in the two corners between the faces
     for s in (-1, 1):
-        p = go(G0, GT, .330); m = T(s * m_(p[0]), p[1], p[0]) @ RY(-s * TURN / 2) @ RX(-(90 - GT) * .93) @ T(0, 0, .004); sc.rbox((.052, .118, .004), .010, "bezel", m, .0012, tess=0)
-        for r_ in range(12):
-            for c_ in range(4): sc.cyl(.0020, .0008, "shadow", m @ T((c_ - 1.5 + (r_ % 2) * .5 - .25) * .0095, (r_ - 5.5) * .0088, .0022) @ RX(90), 8, tess=0)
+        m = in_corner(s, .190); sc.rbox((.044, .100, .004), .010, "bezel", m, .0012, tess=0)
+        for r_ in range(10):
+            for c_ in range(3): sc.cyl(.0020, .0008, "shadow", m @ T((c_ - 1.0 + (r_ % 2) * .5 - .25) * .0105, (r_ - 4.5) * .0088, .0022) @ RX(90), 8, tess=0)
+    # above them two housings: a clock on the left, three lamps on the right (dial, hands and lamps: tower/station_desk.gd)
+    m = in_corner(-1, UP); sc.cyl(.0450, .034, "bezel", m @ T(0, 0, FRONT_ - .017) @ RX(90), 48, .0020, tess=0); m = in_corner(1, UP); sc.rbox((.082, .144, .034), .006, "bezel", m @ T(0, 0, FRONT_ - .017), .0016, tess=0)
     # ---- walnut cheeks carry it, down to the floor
     out = [(-.5560, TOP - .034), (S0[0] + .026, TOP + .008), (go(S0, ST, 0, .012)), go(S1, 41, .004, .013), go(G1, GT, 0, .013), go(B1, BT, .016, .014), go(B1, BT, .024, .006), (top[0] - .026, top[1] - .010), (top[0] - .024, 1.130), (-1.010, .930), (-.942, .700), (-.900, .30), (-.885, .0), (-.560, .0), (-.545, .20), (-.545, .56)]
     for f, x in (("L", -.3560), ("R", .3560)): sc.prism([(-z, y) for z, y in out], .020, "walnut", FACE[f] @ T(x, 0, 0) @ RY(90), .003, 2, tess=.05); [sc.cyl(.0045, .0016, "brass", FACE[f] @ T(x + (.0104 if x > 0 else -.0104), y, z) @ RZ(90), 16, .0004, tess=0) for z, y in ((-.66, .755), (-1.030, 1.165), (-.93, .79))]
@@ -159,8 +163,9 @@ def main():
         F.write("const TOP := %s\nconst EYE := %s\nconst DESKS := {%s}\n" % (TOP, EYE, ", ".join('"%s": %s' % (s, twelve(base(s))) for s in STAND)))
         F.write("## which screen of the game stands where on the desk\nconst SCREENS := {%s}\n" % ", ".join('"%s": {%s}' % (s, ", ".join('"%s": "%s"' % kv for kv in d.items())) for s, d in STATIONS.items()))
         F.write("## the bare metal under the voice panel, 0.36 x 0.10 m, in the frame of the desk; y runs up the slope, z comes out of the metal\nconst PLATE := %s\n" % twelve(FACE["L"] @ T(SCREENS["voice"][1], *mid(S0, S1)[::-1]) @ RX(-(90 - ST))))
+        F.write("## the middle of the slope between two faces, above the speakers: the clock and the lamps; z comes out of the metal\nconst CORNERS := {\"L\": %s, \"R\": %s}\n" % (twelve(in_corner(-1, UP) @ T(0, 0, FRONT_)), twelve(in_corner(1, UP) @ T(0, 0, FRONT_))))
         def box(f, w, h, d, z, y, t=90.0): return "[[%.3f, %.3f, %.3f], %s]" % (w, h, d, twelve(FACE[f] @ T(0, y, z) @ RX(-(90 - t))))
-        g = go(mid(S0, B1), 48, 0, -.045); W = {"L": .74, "M": .60, "R": .74}     # a thin slab behind the glass, so that a hand reaches every screen, and the body below for feet and chairs
+        g = go(mid(S0, B1), 48, 0, -.045); W = {"L": .74, "M": .64, "R": .74}     # a thin slab behind the glass, so that a hand reaches every screen, and the body below for feet and chairs
         F.write("## solid parts: size, place\nconst BOXES := [%s]\n" % ", ".join(q for f in "LMR" for q in (box(f, W[f], .640, .03, *g, 48.0), box(f, W[f], .66, .26, -.800, .33))))
         F.write("\nstatic func at(a: Array) -> Transform3D: return Transform3D(Basis(Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8]), Vector3(a[9], a[10], a[11])), Vector3(a[0], a[1], a[2]))\n")
     top = max(go(B1, BT, .012, .020)[1], go(B1, BT, .014)[1]); print("highest point %.3f at %.3f: %.1f degrees below the horizon" % (top, B1[0], math.degrees(math.atan2(EYE - top, -B1[0]))))

@@ -247,9 +247,9 @@ static func pill(ci: CanvasItem, at: Vector2, t: String, k := 1.0, col := WAIT, 
 static func row(ci: CanvasItem, r: Rect2, cells: Array, o := {}, k := 1.0) -> void:
 	var a := 1.0 - float(o.get("dim", 0.0)); var on: bool = o.get("on", false)
 	if on or o.get("hot", false): ci.draw_rect(r, UP2 if on else UP)
-	var x := r.position.x + 6.0 * k; var cs := int(S_SMALL * k)
+	var x := r.position.x + 6.0 * k; var cs := int(S_SMALL * k); var fit := maxf(1.0, r.size.x / float(o.get("fit", r.size.x)))      # fit: the width these cells were measured for; a wider row shares out the rest
 	for i in cells.size():
-		var c: Dictionary = cells[i]; var w: float = r.end.x - x if i == cells.size() - 1 else float(c.get("w", 100.0)) * k; var q := Rect2(x + 12.0 * k, r.position.y, w - 20.0 * k, r.size.y); var y := r.position.y + r.size.y * 0.5 - 32.0 * k
+		var c: Dictionary = cells[i]; var w: float = r.end.x - x if i == cells.size() - 1 else float(c.get("w", 100.0)) * k * fit; var q := Rect2(x + 12.0 * k, r.position.y, w - 20.0 * k, r.size.y); var y := r.position.y + r.size.y * 0.5 - 32.0 * k
 		var wait: bool = c.get("wait", false); var bad: bool = c.get("bad", false); var cap := str(c.get("cap", "")); var val := str(c.get("val", "")); var vc: Color = WAIT if wait else BAD if bad else c.get("col", ON if c.get("head", false) else TEXT)
 		if wait or bad: ci.draw_rect(Rect2(x, r.position.y, w, r.size.y), WAIT_BG if wait else BAD_BG)
 		if c.get("head", false):

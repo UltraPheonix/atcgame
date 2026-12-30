@@ -118,7 +118,7 @@ func paint() -> void:
 	UiKit.headline(self, y, size.x, "Both runways" if show == "all" else "Runway " + StripLogic.active_end(show), "next lands in " + UiKit.mmss(list[0].t) if not list.is_empty() else "nobody on the way", st[0], st[1]); y += UiKit.BAY_H
 	var n := mini(_seen(), list.size())
 	for i in n:
-		var a: Aircraft = list[i].ac; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, _cells(list[i]), {"side": "arr" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id, "dim": 0.35 if a.controller != position_id and not PanelCommon.sos(a) and a != Game.selected else 0.0}); y += h
+		var a: Aircraft = list[i].ac; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, _cells(list[i]), {"fit": 760.0, "side": "arr" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id, "dim": 0.35 if a.controller != position_id and not PanelCommon.sos(a) and a != Game.selected else 0.0}); y += h
 	# there is room left: who is planned after them
 	var foot := size.y - VIEW_H - UiKit.STRIP_H - UiKit.BAY_H; var left := int((foot - y - UiKit.BAY_H) / 52.0)
 	if left > 0 and not later.is_empty():
@@ -128,7 +128,7 @@ func paint() -> void:
 			UiKit.label(self, Rect2(224, y, 330, lh), "comes from the " + q.from, UiKit.S_FACT, UiKit.DIM); UiKit.label(self, Rect2(560, y, size.x - 578, lh), "in %d min" % maxi(1, ceili((q.t - Sim.time) / 60.0)), UiKit.S_FACT, UiKit.FAINT, UiKit.RIGHT); y += lh; UiKit.hline(self, 0, size.x, y)
 	var top := foot
 	UiKit.headline(self, top, size.x, "From the side", "the line is the way down"); _side(Rect2(0, top + UiKit.BAY_H, size.x, VIEW_H))
-	UiKit.row(self, Rect2(0, size.y - UiKit.STRIP_H, size.x, UiKit.STRIP_H), _wind_cells(), {"side": UiKit.LINE2})
+	UiKit.row(self, Rect2(0, size.y - UiKit.STRIP_H, size.x, UiKit.STRIP_H), _wind_cells(), {"fit": 760.0, "side": UiKit.LINE2})
 
 ## The last ten miles from the side, every plane at its height.
 func _side(r: Rect2) -> void:

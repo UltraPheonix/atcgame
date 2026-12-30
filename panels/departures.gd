@@ -106,7 +106,7 @@ func paint() -> void:
 	UiKit.headline(self, y, size.x, "Next to leave" if show != "air" else "On the way", ("to the " + WAYS[way]) if way != "" else "", str(list.size()) if list.size() > 1 else ("nobody" if list.is_empty() else "")); y += UiKit.BAY_H
 	var room := int((size.y - y + 2.0) / UiKit.STRIP_H); var h := (size.y - y) / room
 	for i in mini(room, list.size()):
-		var a: Aircraft = list[i]; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, cells(a), {"side": "dep" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id}); y += h
+		var a: Aircraft = list[i]; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, cells(a), {"fit": 760.0, "side": "dep" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id}); y += h
 	if list.is_empty(): UiKit.label(self, Rect2(18, y, size.x - 36, 82), "Nobody on this way. Turn the metal knobs to see more", UiKit.S_FACT, UiKit.DIM)
 
 static func cells(a: Aircraft) -> Array:
