@@ -17,15 +17,20 @@ func paint() -> void:
 	for i in part.size():
 		var a: Aircraft = part[i]; var r := Rect2((i % 2) * (w + 10.0), 46.0 + (i / 2) * 74.0, w, 66); var id := "ac_%d" % a.id
 		surface(r, KEY_HI if hot == id else Color(KEY, 0.6), Color(EDGE, 0.7)); UiKit.box(self, Rect2(r.position + Vector2(9, 12), Vector2(5, 42)), UiKit.ac_color(a), 2)
-		txt(Rect2(r.position.x + 26, r.position.y, 136, 66), a.callsign, 29, UiKit.TEXT, UiKit.LEFT, true); txt(Rect2(r.position.x + 168, r.position.y, w - 182, 66), _state(a), 24, SOFT, UiKit.RIGHT); target(id, r, panel.choose.bind(a))
+		txt(Rect2(r.position.x + 26, r.position.y, 136, 66), a.callsign, 29, UiKit.TEXT, UiKit.LEFT, true); txt(Rect2(r.position.x + 168, r.position.y, w - 182, 66), _state(a), 24, UiKit.ALERT.lightened(0.35) if _shut(a) else SOFT, UiKit.RIGHT); target(id, r, panel.choose.bind(a))
 	_level(Rect2(0, foot + 6, size.x, 166), here)
 
 static func _order(a: Aircraft) -> int: return {P.FINAL: 0, P.LINED_UP: 1, P.HOLD_SHORT: 2, P.TAXI_OUT: 4}.get(a.phase, 3)
 
+## On final to a runway that is closed.
+static func _shut(a: Aircraft) -> bool: return a.phase == P.FINAL and Airport.RWY.has(a.approach_runway) and PanelCommon.closed_reason(Airport.RWY[a.approach_runway].pair) != ""
+
 static func _state(a: Aircraft) -> String:
 	match a.phase:
 		P.FINAL:
-			var d := PanelCommon.final_nm(a); return ("Over the runway" if d < 0.1 else ("%.1f nm final" % d if d < 1.0 else "%d nm final" % roundi(d))) + (", cleared" if a.cleared_land else "")
+			var d := PanelCommon.final_nm(a)
+			if _shut(a): return "%.1f nm out, %s closed" % [maxf(d, 0.0), a.approach_runway]
+			return ("Over the runway" if d < 0.1 else ("%.1f nm final" % d if d < 1.0 else "%d nm final" % roundi(d))) + (", cleared" if a.cleared_land else "")
 		P.ARRIVAL, P.CLIMB, P.GO_AROUND: return "%s, heading %s" % [feet(a.alt()), Units.hdg3(a.heading)]
 		P.PARKED: return "Stand %s" % a.stand
 		P.TAXI_IN, P.VACATING: return "To stand %s" % a.stand if a.stand != "" else "Off the runway"

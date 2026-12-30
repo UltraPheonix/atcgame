@@ -237,7 +237,7 @@ class Btn extends BaseButton:
 		else: UiKit.label(self, ir, text, fs, fg, align, bold or kind == PRIMARY)
 		if deco.is_valid(): deco.call(self)
 		if badge > 0:
-			var bc := Vector2(r.end.x - fs * 0.42, fs * 0.42); draw_circle(bc, fs * 0.56, UiKit.WARN, true, -1.0, true)
+			var bc := Vector2(r.end.x - fs * 0.68, r.position.y + fs * 0.68); draw_circle(bc, fs * 0.56, UiKit.WARN, true, -1.0, true)
 			UiKit.label(self, Rect2(bc - Vector2.ONE * fs * 0.55, Vector2.ONE * fs * 1.1), str(badge), int(fs * 0.76), Color("201400"), UiKit.CENTER, true)
 
 ## Horizontal slider with a caption and value text.

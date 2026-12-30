@@ -104,13 +104,13 @@ func tick(d: float) -> void:
 				if not w.is_empty(): s.wake = w; wake_next[s.ac.assigned_runway] = true
 			s.selected = s.ac == Game.selected
 			s.show_fields(StripLogic.fields(s.ac, position_id))
-	var c := PanelCommon.callers(position_id)
-	_waiting = c.size(); _next.set_disabled_soft(c.is_empty()); _next.text = "Next call" if c.is_empty() else "Next " + c[0].callsign
+	var c := _calls()
+	_waiting = c.size(); _next.set_disabled_soft(c.is_empty()); _next.text = "Next call" if c.is_empty() else "Next " + _after(c).callsign
 	_next.kind = UiKit.Btn.NORMAL if c.is_empty() else UiKit.Btn.PRIMARY
 	conflict = ""
-	for p in PanelCommon.blocked:
+	for p in Airport.PAIRS:
 		var who := StripLogic.blocked_conflict(p)
-		if who != "": conflict = "%s is cleared onto blocked runway %s" % [who, StripLogic.active_end(p)]
+		if who != "": conflict = "%s is cleared onto %s runway %s" % [who, "closed" if PanelCommon.closed_reason(p) != "" else "blocked", StripLogic.active_end(p)]
 	for p in _btns: _btns[p].on = PanelCommon.blocked.has(p); _btns[p].text = "Unblock" if _btns[p].on else "Block"
 	board.queue_redraw(); queue_redraw()
 
@@ -175,11 +175,17 @@ func _mark_selected() -> void:
 		if on and s.target.y - view.goal < 0.0: view.goal = maxf(0.0, s.target.y - 44.0)
 		elif on and s.target.y + _h - view.goal > view.size.y: view.goal = clampf(s.target.y + _h + 8.0 - view.size.y, 0.0, view.room())
 
+## Who waits here, in the order of the order screens and of the key F: an emergency or a plane close to the runway before the longest wait.
+func _calls() -> Array:
+	var brain := UiKit.composer()
+	if brain == null: return PanelCommon.callers(position_id)
+	return brain.due(position_id).filter(func(d): return d.calling).map(func(d): return d.ac)
+
+func _after(c: Array) -> Aircraft: return c[(c.find(Game.selected) + 1) % c.size()]
+
 func _next_call() -> void:
-	var c := PanelCommon.callers(position_id)
-	if c.is_empty(): return
-	var i := c.find(Game.selected)
-	PanelCommon.pick(c[(i + 1) % c.size()]); Bus.ui_sound.emit("strip")
+	var c := _calls()
+	if not c.is_empty(): PanelCommon.pick(_after(c)); Bus.ui_sound.emit("strip")
 
 # ------------------------------------------------------------------ where everything goes
 func _bay_head(b: Dictionary) -> float: return RWY_H if b.has("pair") else BAY_H
@@ -257,8 +263,8 @@ func paint() -> void:
 		var bad := conflict != "" or PanelCommon.is_urgent(banner); var col := UiKit.ALERT if bad else UiKit.WARN
 		draw_rect(r, Color(col, 0.30 if UiKit.blink(1.2) and bad else 0.16)); UiKit.label(self, r.grow_individual(-20, 0, -20, 0), conflict if conflict != "" else str(banner.get("text", "")), 22, Color.WHITE if bad else col, UiKit.LEFT, bad)
 	elif easy:
-		var n := PanelCommon.callers(position_id).size()
-		UiKit.label(self, r.grow_individual(-20, 0, -20, 0), "Nobody is waiting. Touch a strip to pick that plane." if n == 0 else ("1 plane is waiting for you. Touch its strip." if n == 1 else "%d planes are waiting for you. Next picks the longest wait." % n), 22, UiKit.DIM.lightened(0.2) if n == 0 else UiKit.WARN)
+		var n := _waiting
+		UiKit.label(self, r.grow_individual(-20, 0, -20, 0), "Nobody is waiting. Touch a strip to pick that plane." if n == 0 else ("1 plane is waiting for you. Touch its strip." if n == 1 else "%d planes are waiting for you. Next picks the most urgent." % n), 22, UiKit.DIM.lightened(0.2) if n == 0 else UiKit.WARN)
 	else:
 		var names: Array = StripLogic.LEGEND[position_id] if StripLogic.LEGEND.has(position_id) else StripLogic.LEGEND[&"TWR"]
 		for i in 6: UiKit.label(self, Rect2(X + FlightStrip.COL[i], r.position.y, FlightStrip.WID[i] if i < 5 else 200.0, r.size.y), names[i], 20, UiKit.FAINT, UiKit.CENTER if i in [1, 2] else UiKit.LEFT)

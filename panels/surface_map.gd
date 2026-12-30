@@ -52,6 +52,7 @@ static func _building(ci: CanvasItem, v: Object, x0: float, x1: float, z0: float
 ## The words on the plan, for radar_tags.gd: runway entries and connecting taxiways first (there is only one of each), then the letters along
 ## the parallels, then the stands. Each knows where else it may stand when a plane or its data tag lies on it: beside its taxiway, or further along.
 static func names(v: Object, opt := {}) -> Array:
+	if v.size.x < 40.0 or v.size.y < 40.0: return [] # a window that has not been given its place yet
 	var s: float = v.s; var box := Rect2(Vector2(14, 12), v.size - Vector2(28, 24)); var out := []; var look := {"fs": 20, "col": C_LETTER, "bold": true, "back": Color(0.05, 0.075, 0.09, 0.78)}
 	var put := func(n: String, at: Array, w: float, how: Dictionary) -> void:
 		at = at.filter(func(p): return box.has_point(p))
@@ -60,7 +61,9 @@ static func names(v: Object, opt := {}) -> Array:
 	for e in Airport.EXITS:
 		var d: Dictionary = Airport.EXITS[e]; var h: Vector2 = v.m(Airport.nodes["H_" + e].p); var t: Vector2 = v.m(Airport.nodes[d.par + "_" + e].p); var c := h.lerp(t, 0.42 if d.par == "A" else 0.5)
 		if box.has_point(c): put.call(e, [c, c.lerp(t, 0.35), c + Vector2(side, 0), c - Vector2(side, 0), h.lerp(t, -0.5)], 7.0, look)
-	for c in Airport.CROSSINGS: _along(put, v, box, c, Vector3(Airport.CROSSINGS[c], 0, -545.0), side, look)
+	for c in Airport.CROSSINGS:
+		_along(put, v, box, c, Vector3(Airport.CROSSINGS[c], 0, -545.0), side, look)
+		if s > 0.8: _along(put, v, box, c, Vector3(Airport.CROSSINGS[c], 0, -272.0), side, look)
 	for c in Airport.CONNECTORS:
 		_along(put, v, box, c, Vector3(Airport.CONNECTORS[c], 0, -182.0), side, look)
 		if s > 0.8: _along(put, v, box, c, Vector3(Airport.CONNECTORS[c], 0, -107.0), side, look)

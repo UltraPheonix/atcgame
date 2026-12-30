@@ -617,9 +617,11 @@ func _draw_land() -> void:
 		var a: Vector2 = Airport.FIXES[f]; var arr: bool = Airport.ARR_FIXES.has(f); var dep: bool = Airport.DEP_FIXES.has(f)
 		if not arr and not dep: continue
 		var col := UiKit.ARR if arr else UiKit.DEP
-		if arr: var v: Vector2 = Airport.FIXES[Airport.ARR_FIXES[f].via]; c.draw_line(see(a.x, a.y), see(v.x, v.y), Color(col, 0.22), 2.0 * u, true)
-		else: var s := a.normalized() * 4.0; c.draw_dashed_line(see(s.x, s.y), see(a.x, a.y), Color(col, 0.22), 2.0 * u, 10.0 * u)
-		var p := see(a.x, a.y); UiKit.tri(c, p, 8.0 * u, 0, Color(col, 0.75)); UiKit.label(c, Rect2(p + Vector2(-60, 10) * u, Vector2(120, 28) * u), f, int(21 * u), Color(col, 0.65), UiKit.CENTER, false, true)
+		var p := see(a.x, a.y); var to: Vector2 = Airport.FIXES[Airport.ARR_FIXES[f].via] if arr else a.normalized() * 4.0; var q := see(to.x, to.y)
+		var name_ := Rect2(p + Vector2(-40, -10) * u, Vector2(80, 48) * u); var from := p; for i in 40: if name_.has_point(from): from = from.move_toward(q, 2.0 * u)      # the line begins beside the name, not under it
+		if arr: c.draw_line(from, q, Color(col, 0.22), 2.0 * u, true)
+		else: c.draw_dashed_line(q, from, Color(col, 0.22), 2.0 * u, 10.0 * u)
+		UiKit.tri(c, p, 8.0 * u, 0, Color(col, 0.75)); UiKit.label(c, Rect2(p + Vector2(-60, 10) * u, Vector2(120, 28) * u), f, int(21 * u), Color(col, 0.65), UiKit.CENTER, false, true)
 	# runways with the last miles in front of the ends in use
 	for e in Sim.rwy_config.arr:
 		var r: Dictionary = Airport.RWY[e]; var o := Vector2(r.thr.x, -r.thr.z) / Units.M_PER_NM; var s := 1.0 if r.hdg > 180.0 else -1.0
@@ -680,7 +682,7 @@ func _draw_air() -> void:
 		if d.length() > 22.0 * u: draw_line(p + d.normalized() * 20.0 * u, e, Color(col, 0.4), 1.4 * u, true)
 		UiKit.box(self, r, Color(0.024, 0.055, 0.083, 0.62), int(5 * u))
 		UiKit.label(self, Rect2(r.position + Vector2(7, 1) * u, Vector2(r.size.x - 10 * u, 29 * u)), ac.callsign, int(27 * u), Color.WHITE if ac == Game.selected else col, UiKit.LEFT, true)
-		var arrow := " ↓" if ac.vs < -300.0 else (" ↑" if ac.vs > 300.0 else ""); var alt := "%d,%03d" % [int(ac.alt()) / 1000, int(snappedf(ac.alt(), 100.0)) % 1000] if ac.alt() >= 1000.0 else str(int(snappedf(ac.alt(), 100.0)))
+		var arrow := " ↓" if ac.vs < -300.0 else (" ↑" if ac.vs > 300.0 else ""); var alt := PanelCommon.alt_text(ac.alt())
 		UiKit.label(self, Rect2(r.position + Vector2(7, 29) * u, Vector2(r.size.x - 10 * u, 25 * u)), alt + arrow, int(23 * u), Color("a9bcc6"))
 	# title
 	say(32, 8, 700, 66, "Halden Bay airspace", 38, UiKit.TEXT, UiKit.LEFT, true)

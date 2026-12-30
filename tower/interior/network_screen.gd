@@ -142,7 +142,7 @@ func _room(b: Building, r: Rect2) -> void:
 	UiKit.label(self, Rect2(x, r.position.y + 34, w, 44), "%.1f °C" % t, 34, col, UiKit.LEFT, true); UiKit.label(self, Rect2(x, r.position.y + 40, w, 34), "Network %s" % ("down" if b.network_ms() == INF else "%d ms" % roundi(b.network_ms())), 18, UiKit.DIM if b.network_ms() < 30.0 else UiKit.WARN, UiKit.RIGHT)
 	var g := Rect2(x + 34, r.position.y + 92, w - 34, 104); var top := 50.0; var low := 15.0
 	for v: float in [20.0, 30.0, 40.0]: var y: float = g.end.y - (v - low) / (top - low) * g.size.y; draw_line(Vector2(g.position.x, y), Vector2(g.end.x, y), Color(UiKit.LINE, 0.7), 1.0); UiKit.label(self, Rect2(x, y - 9, 28, 18), "%d" % v, 14, UiKit.FAINT)
-	var ys: float = g.end.y - (46.0 - low) / (top - low) * g.size.y; draw_dashed_line(Vector2(g.position.x, ys), Vector2(g.end.x, ys), Color(UiKit.ALERT, 0.7), 1.5, 6.0); UiKit.label(self, Rect2(g.position.x + 4, ys + 2, 220, 18), "Computers shut down", 14, Color(UiKit.ALERT, 0.85))
+	var ys: float = g.end.y - (46.0 - low) / (top - low) * g.size.y; draw_dashed_line(Vector2(g.position.x, ys), Vector2(g.end.x, ys), Color(UiKit.ALERT, 0.7), 1.5, 6.0); UiKit.label(self, Rect2(g.position.x + 4, ys - 20, 220, 18), "Computers shut down", 14, Color(UiKit.ALERT, 0.85))
 	var p := PackedVector2Array(); var now := Vector2(b._time, t); var tone := col if col != UiKit.TEXT else UiKit.ACCENT
 	for q in _temps + PackedVector2Array([now]): p.append(Vector2(g.end.x - minf((now.x - q.x) / 600.0, 1.0) * g.size.x, g.end.y - clampf((q.y - low) / (top - low), 0.0, 1.0) * g.size.y))
 	if p[-1].x - p[0].x > 1.0: draw_polyline(p, tone, 2.5, true)

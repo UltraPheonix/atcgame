@@ -81,6 +81,10 @@ static func _exit(o: Vector2, d: Vector2, r: Rect2) -> float:
 	elif d.y < -1e-4: t = minf(t, (r.position.y - o.y) / d.y)
 	return t
 
+## The fifteen miles in front of a runway, as drawn below: no block should lie on them.
+func final_course(id: String) -> Rect2:
+	var r: Dictionary = Airport.RWY[id]; var back := Units.dir(r.hdg + 180.0); var o := _nm(r.thr); return Rect2(px(o), Vector2.ZERO).expand(px(o + Vector2(back.x, -back.z) * 15.0))
+
 func _draw_runways(b: float) -> void:
 	for k in Airport.PAIRS:
 		var q: Dictionary = Airport.PAIRS[k]

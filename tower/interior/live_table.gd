@@ -193,7 +193,7 @@ func _paint_plan(ci: Control) -> void:
 		if e.a < e.b and e.kind != "runway": ci.draw_line(m(Airport.nodes[e.a].p), m(Airport.nodes[e.b].p), Color("8a7a3c", 0.55 if e.kind != "stand" else 0.35), 1.2, true)
 	# buildings: plain blocks with a clear edge
 	var t: Dictionary = Airport.TERMINAL; _house(ci, t.x0, t.x1, t.z0 + 6.0, t.z1 + 14.0, "Terminal")
-	for b in [[-1330, -1030, 104, 164, "Cargo"], [770, 1060, 80, 128, "Hangars"], [1225, 1335, 50, 100, ""], [-960, -680, 62, 104, "Crews, fire"]]: _house(ci, b[0], b[1], b[2], b[3], b[4])
+	for b in [[-1330, -1030, 104, 164, "Cargo"], [770, 1060, 80, 128, "Hangars"], [1225, 1335, 78, 118, ""], [-960, -680, 62, 104, "Crews, fire"]]: _house(ci, b[0], b[1], b[2], b[3], b[4])
 	for g in GROUPS:
 		var c := m(Vector3(g[1], 0, 78.0 if absf(g[1]) < 640.0 else 58.0)); var w := UiKit.width(g[0], 20) + 14.0; UiKit.box(ci, Rect2(c.x - w * 0.5, c.y - 13, w, 26), Color("0a141b"), 4); UiKit.label(ci, Rect2(c.x - w * 0.5, c.y - 13, w, 26), g[0], 20, Color("8fa9b6"), UiKit.CENTER)
 	for k in Airport.PAIRS: # runways
@@ -311,10 +311,9 @@ func _head(ci: Control) -> void:
 	var wx := Sim.wx; var c := Vector2(size.x * 0.5 - 210.0, 42)
 	UiKit.label(ci, Rect2(32, 14, 460, 56), "Halden Bay airfield", 34, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(ci, Rect2(size.x - 232, 14, 200, 56), UiKit.clock(), 38, UiKit.TEXT, UiKit.RIGHT, true)
 	ci.draw_arc(c, 24.0, 0, TAU, 40, Color("3d5a6a"), 2.0, true)
-	if wx.wind_kt >= 2.0: UiKit.tri(ci, c, 14.0, wx.wind_dir + 180.0, UiKit.TEXT)
-	var w := "Calm" if wx.wind_kt < 2.0 else "%s° at %d knots" % [Units.hdg3(snappedf(wx.wind_dir, 10.0)), roundi(wx.wind_kt)]
-	if wx.gust_kt > wx.wind_kt + 4.0: w += ", gusts %d" % roundi(wx.gust_kt)
-	UiKit.label(ci, Rect2(c.x + 42, 14, 560, 56), w, 30, UiKit.TEXT)
+	var w := PanelCommon.mean_wind(); var ws = Sim.get("weather"); var calm := w == "calm" # the two-minute average, as on the other screens
+	if not calm: UiKit.tri(ci, c, 14.0, (float(ws.mean_dir) if ws != null and "mean_dir" in ws else wx.wind_dir) + 180.0, UiKit.TEXT)
+	UiKit.label(ci, Rect2(c.x + 42, 14, 560, 56), "Calm" if calm else (w.replace(" at ", "° at ") + " knots" if not "," in w else w.replace(" at ", "° at ").replace(",", " knots,")), 30, UiKit.TEXT)
 
 # ================================================================== everything that moves
 func _paint_live(ci: Control) -> void:
@@ -506,7 +505,7 @@ func _dock_flight(ci: Control, ac: Aircraft) -> void:
 	var t := Flow.landing_eta(ac) if ac.is_arrival else Flow.takeoff_eta(ac); var town := (ac.origin_name if ac.origin_name != "" else ac.origin) if ac.is_arrival else (ac.dest_name if ac.dest_name != "" else ac.destination)
 	var rows := [["From" if ac.is_arrival else "To", town if town != "" else "local flight"], ["Runway", Flow.arr_end(ac) if ac.is_arrival else Flow.dep_end(ac)], ["Gate", ac.stand if ac.stand != "" else "none"], [("Lands in" if ac.is_arrival else "Leaves in") if t >= 0.0 else ("Landing" if ac.is_arrival else "Takeoff"), UiKit.mmss(t) if t >= 0.0 else "done"], ["Now", ac.phase_name()], ["Speaks to", UiKit.pos_name(ac.controller)]]
 	var ws := [330.0, 150.0, 150.0, 190.0, 260.0, 240.0]; var x := o.x + 410.0
-	for i in rows.size(): UiKit.label(ci, Rect2(x, o.y + 34, ws[i] - 20, 40), rows[i][0], 23, UiKit.DIM); UiKit.label(ci, Rect2(x, o.y + 80, ws[i] - 20, 60), rows[i][1], 34, UiKit.TEXT, UiKit.LEFT, true); x += ws[i]
+	for i in rows.size(): UiKit.label(ci, Rect2(x, o.y + 34, ws[i] - 20, 40), rows[i][0], 23, UiKit.DIM); var v: String = rows[i][1]; UiKit.label(ci, Rect2(x, o.y + 80, ws[i] - 20, 60), v.left(1).to_upper() + v.substr(1), 34, UiKit.TEXT, UiKit.LEFT, true); x += ws[i]
 	_button(ci, Rect2(DOCK.end.x - 206, o.y + 14, 190, DOCK.size.y - 28), "Done", "", UiKit.ACCENT, func(): Game.select(null))
 
 const GROUND := """
