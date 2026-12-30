@@ -221,7 +221,7 @@ static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
 			return {"side": side} if side in ["left", "right"] else {}
 		"RADAR_CONTACT":
 			var out := {"nm": maxi(1, roundi(Units.dist_nm(ac.pos, Airport.TOWER_POS))), "dir": Phraseology.compass_word(Units.bearing(Airport.TOWER_POS, ac.pos)), "info": str(Sim.atis.letter), "altimeter": altimeter_now()}
-			if ac.is_arrival: out["runway"] = home; out["approach"] = "VIS" if Sim.wx.is_vmc() else "ILS"
+			if ac.is_arrival: out["runway"] = home; out["approach"] = _approach_for(str(cmd.get("approach", "")), "VIS")
 			return out
 		"HEADING":
 			var a := Units.turn(ac.heading, float(cmd.get("hdg", ac.heading)))
@@ -239,7 +239,7 @@ static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
 			var out := {"nm": Phraseology.distance_out(ac, rw if Airport.RWY.has(rw) else home), "runway": home}
 			if str(cmd.get("kind", "")) != "VIS": out["alt"] = int(ac.asg_alt if ac.asg_alt > 0.0 else snappedf(ac.alt(), 100.0))
 			else: out["sight"] = "field"
-			if not Sim.wx.is_vmc(): out["kind"] = "ILS"
+			if not Sim.wx.is_vmc(): out["kind"] = _approach_for(str(cmd.get("kind", "")), "ILS")
 			return out
 		"CONTACT":
 			var to := StringName(str(cmd.get("pos", "")))
@@ -252,6 +252,11 @@ static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
 			if not o.on_ground: seen.alt = int(snappedf(o.alt(), 100.0))
 			return seen
 	return {}
+
+## In cloud the ILS or the RNAV will do, in good weather any of them: what was said stands when it can be flown, else the usual one.
+static func _approach_for(said: String, usual: String) -> String:
+	if said in ["ILS", "RNAV"] or (said == "VIS" and Sim.wx.is_vmc()): return said
+	return usual if Sim.wx.is_vmc() else "ILS"
 
 static func wind_now() -> Dictionary:
 	var w := Sim.wx
@@ -499,7 +504,7 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 			w.add("", "sid", func(s): return "{proc:%s}" % s, " departure, then as filed")
 			w.add("climb and maintain ", "alt", _alt)
 			var lvl := w.v("cruise", func(f): return ("{fl:%03d}" % int(f)) if int(f) >= 180 else "{alt:%d}" % (int(f) * 100))
-			if lvl != "": w.lit("expect " + lvl + (" " + w.v("after", func(m): return "{mins:%d}" % int(m)) + " minutes after departure" if w.v("after") != "" else ""))
+			if lvl != "": w.lit("expect " + lvl + (", " + w.v("after", func(m): return "{mins:%d}" % int(m)) + " minutes after departure" if w.v("after") != "" else ""))
 			w.add("departure frequency ", "freq", func(f): return "{freq:%s}" % f)
 			w.add("squawk ", "squawk", func(q): return "{sqk:%s}" % q)
 		"PUSHBACK":

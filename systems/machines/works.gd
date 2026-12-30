@@ -50,7 +50,7 @@ func _init(building: Building, startup: Startup = null, systems: TowerSystems = 
 ## Parts point back to this object: let go of them, or none of it is ever freed.
 func release() -> void:
 	for p in parts.values(): p.w = null; p.b = null
-	parts.clear(); active.clear()
+	parts.clear(); active.clear(); b = null
 
 func quiet() -> bool: return st != null and st.quiet()
 func trouble_on(kind: String) -> bool: return active.has(kind)
@@ -134,4 +134,5 @@ func quick(kind: String) -> bool:
 ## A colleague puts right what no trouble explains: a valve somebody left closed, a switch that stands wrong.
 func _tidy(id: String, who: String) -> void:
 	var l := find(id); if l.is_empty() or l.part == "house": return
+	for t in active.values(): if t.get("part", "") == l.part: t.auto = true; t.auto_over = true      # whatever else this repairs, the player did not do it
 	parts[l.part].well(); say("%s has put it right: %s." % [who, String(l.name).to_lower()], "good"); changed.emit(l.part)

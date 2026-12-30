@@ -32,7 +32,9 @@ func step(dt: float) -> void:
 	if b.cloud_meter != good: b.cloud_meter = good; b.changed.emit("server")
 
 func _free(e: String) -> void:
-	if stuck(e): _unstick(e); say("The wind mast at %s turns freely again." % e, "good")
+	if stuck(e):
+		if AirportSystems.it != null and f() != null: AirportSystems.it.staff.player_acts.append({"t": Sim.time, "what": "repair", "id": 0, "pair": "", "target": "wind_" + e})      # as good as sending the electrician
+		_unstick(e); say("The wind mast at %s turns freely again." % e, "good")
 	w.changed.emit("weather")
 func free_mast(e: String) -> void:
 	if not stuck(e): say("The mast at %s turns freely." % e, "info"); return
@@ -42,11 +44,13 @@ func wash() -> void:
 	if washing <= 0.0: washing = 7.0; w.noise("hiss", "weather"); w.changed.emit("weather")
 func set_estimate(on: bool) -> void: estimate = on; w.noise("relay", "weather"); w.changed.emit("weather"); if on: say("You look up and tell the computer how high the clouds are. The ATIS goes on.", "good")
 func mast_lamp(e: String) -> String: return "off" if not b.live("sensors") else ("amber blink" if freeing.has(e) else ("red blink" if stuck(e) else "green"))
-func mast_words(e: String) -> String: return "Wind mast %s: %s" % [e, "no electricity" if not b.live("sensors") else ("the heater works on it, %d seconds" % ceili(freeing[e]) if freeing.has(e) else ("stuck. Hold to heat and shake it" if stuck(e) else "%d knots" % roundi(f().wind[e].kt if f() != null else 0.0)))]
+func mast_words(e: String) -> String: return "Wind mast %s: %s" % [e, "no electricity" if not b.live("sensors") else ("the heater works on it, " + many(ceili(freeing[e]), "second") if freeing.has(e) else ("stuck. Hold to heat and shake it" if stuck(e) else "%d knots" % roundi(f().wind[e].kt if f() != null else 0.0)))]
 func cloud_words() -> String: return "Cloud meter: %s" % ("washing" if washing > 0.0 else ("its window is dirty. Press Wash" if dirty > 0.5 else "clean window"))
 func cloud_lamp() -> String: return "off" if not b.live("sensors") else ("amber blink" if washing > 0.0 else ("red blink" if dirty > 0.5 else "green"))
 
-func well() -> void: dirty = 0.0; estimate = false
+func well() -> void:
+	dirty = 0.0; washing = 0.0; estimate = false; freeing.clear()
+	for e in AirportField.ENDS: if stuck(e): _unstick(e)
 
 func status() -> Array:
 	if not b.live("sensors"): return [line("masts", "Weather masts", "10", "Telecom room", "off", "No electricity: the breaker \"Weather sensors\" is off.")]

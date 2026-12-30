@@ -53,7 +53,7 @@ const HOW := {
 	"radar_down": "Both radar computers have stopped. Restart one in each rack downstairs. Until then, use the windows and the last position reports.",
 	"radio_down": "The main radio has failed. Switch your desk to the standby radio.",
 	"cooling_fails": "The cooling has stopped. The computers have about five minutes. Press Reset on the cooling unit downstairs.",
-	"brownout": "The mains voltage is low, so the lights are dim. The generator can carry the important part: turn the transfer switch to GENERATOR.",
+	"brownout": "The mains voltage is low, so the lights are dim. The generator can carry the important part: turn the change-over switch downstairs to Generator.",
 }
 const GRACE := 240.0                     ## no trouble in the first minutes of a shift
 const PAUSE := 600.0                     ## s between two large ones
@@ -80,11 +80,12 @@ var _strikes := 0
 var _next := 0.0
 var _late: Array = []                    ## [[s left, Callable]]
 var _planned: Array = []                 ## career faults still to come: {f, on}
+var _refused := false                    ## the generator has tried in vain
 
 func _init(s: TowerSystems) -> void: sys = s
 
 func reset(cfg := {}) -> void:
-	running.clear(); history.clear(); _late.clear(); rattle = 0.0; whine = 0.0; _t = 0.0; _calm = GRACE; _rest = 0.0; _strikes = 0; _next = 0.0
+	running.clear(); history.clear(); _late.clear(); rattle = 0.0; whine = 0.0; _t = 0.0; _calm = GRACE; _rest = 0.0; _strikes = 0; _next = 0.0; _refused = false
 	rng.seed = hash("trouble") + int(cfg.get("seed", 1)); stage = clampi(int(cfg.get("stage", 4)), 1, 4); career = cfg.has("machine")
 	worn = float(cfg.get("machine", {}).get("worn", 0.15)); difficulty = float(cfg.get("trouble", 0.6 + 0.8 * float(cfg.get("traffic", 0.5))))
 	enabled = cfg.get("events", false) and str(cfg.get("tutorial", "")) == "" and not cfg.get("empty", false) and not cfg.get("attract", false) and difficulty > 0.0
@@ -98,6 +99,7 @@ func get_running(kind: String) -> Dictionary:
 
 func _can(kind: String) -> bool:
 	if not KINDS.has(kind) or not get_running(kind).is_empty() or (KINDS[kind].large and large_running()): return false
+	if kind == "breaker_trips" and TRIPS.all(func(c): return sys.b.breakers[c] != "on"): return false
 	return not KINDS[kind].has("part") or (sys.works != null and not sys.works.quiet() and sys.works.can(kind, KINDS[kind].part))
 
 func trigger(kind: String, opts := {}) -> bool:
@@ -109,7 +111,7 @@ func trigger(kind: String, opts := {}) -> bool:
 func warn(kind: String, seconds := 45.0, opts := {}) -> bool:
 	if not _can(kind): return false
 	var x := _new(kind, opts); x.phase = "warning"; x.left = seconds; running.append(x)
-	if KINDS[kind].warn != "" and not opts.get("quiet", false): sys.say(KINDS[kind].warn, "info")
+	if KINDS[kind].warn != "" and not opts.get("quiet", false): sys.say(KINDS[kind].warn if kind != "breaker_trips" or opts.get("cause", "") == "load" else "A breaker in the equipment room downstairs hums. It may trip soon.", "info")
 	match kind:
 		"power_cut", "power_cut_gen_fails": shake(0.7)
 		"radio_down": _crackle()
@@ -119,16 +121,17 @@ func warn(kind: String, seconds := 45.0, opts := {}) -> bool:
 	return true
 
 func _new(kind: String, opts: Dictionary) -> Dictionary:
-	var k: Dictionary = KINDS[kind]; var x := {"kind": kind, "title": k.title, "large": k.large, "t": 0.0, "solved": false, "phase": "on", "left": 0.0, "opts": opts, "seen_failed": false}
+	var k: Dictionary = KINDS[kind]; var x := {"kind": kind, "title": k.title, "large": k.large, "t": 0.0, "solved": false, "phase": "on", "left": 0.0, "opts": opts}
 	if k.has("part"): x.part = k.part
 	if kind == "server_hang": x.id = opts.get("id", _tired() if opts.has("auto") else "surface")
-	if kind == "breaker_trips": x.id = opts.get("id", _heaviest() if _load() > 0.9 else TRIPS[rng.randi() % TRIPS.size()])
+	if kind == "breaker_trips": x.id = opts.get("id", _heaviest() if _load() > 0.9 else _any_breaker())
 	return x
 
 func _begin(x: Dictionary) -> void:
 	var b := sys.b; x.phase = "on"; x.t = 0.0
 	_rest = PAUSE_SMALL / maxf(difficulty, 0.3)
 	if x.large: _calm = PAUSE / maxf(difficulty, 0.3)
+	if x.kind == "breaker_trips" and b.breakers[x.id] != "on": _end(x, "passed"); return      # switched off meanwhile: it cannot trip
 	if sys.works != null: sys.works.active[x.kind] = x
 	if x.has("part"): sys.works.begin(x); started.emit(x.kind); return
 	match x.kind:
@@ -149,6 +152,8 @@ func step(dt: float) -> void:
 	for l in _late.duplicate():
 		l[0] -= dt
 		if l[0] <= 0.0: _late.erase(l); l[1].call()
+	if sys.b.gen == Building.Gen.FAILED: _refused = true
+	elif _refused: _refused = false; if sys.b.faults.has("gen_start"): sys.b.fix_part("gen_start")      # Reset, or the key turned to RUN: this time it catches
 	for x in running.duplicate():
 		if x.phase == "warning": _warning(x, dt)
 		else: _run(x, dt)
@@ -163,6 +168,7 @@ func step(dt: float) -> void:
 func _warning(x: Dictionary, dt: float) -> void:
 	x.left -= dt; x.t += dt; var b := sys.b
 	var saved := false
+	if x.kind in ["server_hang", "radar_down"] and not b.board.UPS or x.kind == "cooling_fails" and not b.board.ESS: _end(x, "passed"); return      # the electricity went first
 	match x.kind:                               # what a careful controller can do in time
 		"server_hang": saved = b.servers[x.id].state != Building.Srv.RUN
 		"radar_down": saved = b.servers.radar_a.state != Building.Srv.RUN or b.servers.radar_b.state != Building.Srv.RUN
@@ -180,11 +186,7 @@ func _cooling_off() -> bool: return not sys.b.live("cooling") or sys.b.knobs.get
 func _run(x: Dictionary, dt: float) -> void:
 	x.t += dt; var b := sys.b; var k: Dictionary = KINDS[x.kind]; var ok := false; var over := false
 	match x.kind:
-		"power_cut": ok = b.board.ESS; over = b.mains
-		"power_cut_gen_fails":
-			if b.gen == Building.Gen.FAILED: x.seen_failed = true
-			elif x.seen_failed and b.faults.has("gen_start"): b.fix_part("gen_start")          # Reset, or the key turned to RUN: this time it catches
-			ok = b.board.ESS; over = b.mains
+		"power_cut", "power_cut_gen_fails": ok = b.board.ESS; over = b.mains
 		"server_hang":
 			if b.servers[x.id].state == Building.Srv.OFF and b.faults.has(x.id): b.faults.erase(x.id)      # off and on again is enough
 			ok = b.running(x.id); over = ok
@@ -199,7 +201,7 @@ func _run(x: Dictionary, dt: float) -> void:
 			ok = sys.cooling_runs(); over = ok
 		"breaker_trips": ok = b.breakers[x.id] == "on"; over = ok
 		"brownout":
-			x.left -= dt; over = x.left <= 0.0; ok = b.on_gen and b.board.ESS
+			x.left -= dt; over = x.left <= 0.0; ok = b.on_gen and b.board.ESS and b.mains      # when the town is dark as well, the generator came by itself
 			if not over and b.mains: b.mains_volts = minf(b.mains_volts, x.sag + 6.0 * sin(_t * 2.3) + 4.0 * sin(_t * 7.1))
 			if rng.randf() < dt * 0.12: shake(rng.randf_range(0.2, 0.5))
 	if x.has("part"): ok = sys.works.ok(x); over = sys.works.over(x)
@@ -219,7 +221,7 @@ func technician_can(kind: String) -> bool:
 	if sys.works == null: return false
 	if KINDS.has(kind):
 		var x := get_running(kind); return not x.is_empty() and x.phase == "on" and not x.has("tech") and not kind in ["power_cut", "brownout"]
-	var l: Dictionary = sys.works.find(kind); return not l.is_empty() and l.state in ["warn", "fault"] and l.todo != "" and l.part != "house" and l.kind == "" and not sys.works.errands.has(kind)
+	var l: Dictionary = sys.works.find(kind); return not l.is_empty() and l.state in ["warn", "fault"] and l.todo != "" and not l.todo.begins_with("Nothing") and not l.todo.begins_with("Wait") and l.part != "house" and l.kind == "" and not sys.works.errands.has(kind)
 ## s until it is repaired; -1 when nobody can. skill 0..1 makes the work faster, not the way.
 func send_technician(kind: String, who := "The technician", skill := 0.5) -> float:
 	if not technician_can(kind): return -1.0
@@ -250,8 +252,9 @@ func _end(x: Dictionary, how: String) -> void:
 	if x.kind == "cooling_fails": sys.b.faults.erase("filter")
 	if sys.works != null: sys.works.finish(x)
 	running.erase(x); history.append({"kind": x.kind, "t": _t, "how": how, "seconds": x.t})
-	if x.kind == "power_cut_gen_fails" and how != "technician" and sys.b.gen == Building.Gen.FAILED:      # the mains came back first: tidy up a little later
-		sys.b.faults.erase("gen_start"); _late.append([120.0, func(): sys.b.reset_gen()])
+	if x.kind == "power_cut_gen_fails":
+		sys.b.faults.erase("gen_start")
+		if how != "technician" and sys.b.gen == Building.Gen.FAILED: _late.append([120.0, func(): sys.b.reset_gen()])      # the mains came back first: tidy up a little later
 	ended.emit(x.kind, how)
 
 func _span(s: float) -> String: return "%d s" % roundi(s) if s < 100.0 else "%d min" % roundi(s / 60.0)
@@ -282,6 +285,8 @@ func _worst_risk() -> float:
 	var r := 0.0
 	for s in Building.SERVERS: if sys.b.servers[s].state == Building.Srv.RUN: r = maxf(r, sys.b.hang_risk(s))
 	return r
+
+func _any_breaker() -> String: var l := TRIPS.filter(func(c): return sys.b.breakers[c] == "on"); return l[rng.randi() % l.size()] if not l.is_empty() else TRIPS[0]
 
 func _heaviest() -> String:
 	var best := "sockets"

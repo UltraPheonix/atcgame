@@ -20,7 +20,8 @@ var mats: TowerMaterials
 var night := 0.0
 var lamp_mode := "auto"
 var room_level := {"cab": -1.0, "radar": -1.0}
-var door_open := false
+var door_open := false:
+	set(v): door_open = v; if _door_touch: _door_touch.prompt = "Close the catwalk door" if v else "Open the catwalk door"
 var blinds: Array[Dictionary] = []
 var light_gun: Node3D                       ## hangs from its reel; the player borrows it
 var binoculars: Node3D
@@ -39,6 +40,7 @@ var _glow: Array = []                       ## [OmniLight3D, radar room?]
 var _clock: Array[Label3D] = []
 var _hands: Array[Node3D] = []
 var _door: Node3D
+var _door_touch: Interactable
 var _door_body: AnimatableBody3D
 var _door_shape: CollisionShape3D
 var _door_a := 0.0
@@ -213,7 +215,7 @@ func _make_things() -> void:
 	var d := _spot("door"); _door = Node3D.new(); _door.transform = d; add_child(_door); _door.add_child(parts.door); _lit(parts.door, Vector3(0.35, 0.10, 0.03))
 	_door_body = AnimatableBody3D.new(); _door_body.collision_layer = 1; _door_body.collision_mask = 0; _door_body.sync_to_physics = false; parts.door.add_child(_door_body)
 	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(0.99, 2.08, 0.06); cs.shape = bx; cs.position = Vector3(-0.495, 1.04, 0); _door_body.add_child(cs); _door_shape = cs
-	var di := _thing("Open the catwalk door", Transform3D.IDENTITY, Vector3(1.0, 2.08, 0.16), func(_p): open_door(not door_open), Vector3(-0.5, 1.04, 0), parts.door); di.set_meta("door", true)
+	var di := _thing("Open the catwalk door", Transform3D.IDENTITY, Vector3(1.0, 2.08, 0.16), func(_p): open_door(not door_open), Vector3(-0.5, 1.04, 0), parts.door); di.set_meta("door", true); _door_touch = di
 	# coffee
 	_thing("Pour a coffee", _spot("coffee"), Vector3(0.30, 0.40, 0.30), func(p): if p.has_method("drink_coffee"): p.drink_coffee())
 	# signal lamp on its reel
@@ -264,13 +266,13 @@ func _reupholster(ch: Node3D) -> void:
 		if mi.material_override in [mats.inner.get("leather"), mats.inner.get("fabric_blue"), mats.inner.get("fabric_dark")]: mi.material_override = mats.get_mat("leather_tan", false)
 
 func _next_room(room: String) -> void:
-	var o := [-1.0, 0.0, 0.25, 1.0]; var v: float = o[(o.find(room_level[room]) + 1) % 4]; set_room_light(v, room); sound("switch", to_global(_spot("dimmer").origin)); Bus.toast.emit("Room lights: " + ROOM_NAMES[v], "info")
+	var o := [-1.0, 0.0, 0.25, 1.0]; var v: float = o[(o.find(room_level[room]) + 1) % 4]; set_room_light(v, room); sound("switch", to_global(_spot("dimmer" if room == "cab" else "dimmer_radar").origin)); Bus.toast.emit("Room lights: " + ROOM_NAMES[v], "info")
 
 func _next_lamp() -> void:
 	set_lamps(LAMP_MODES[(LAMP_MODES.find(lamp_mode) + 1) % 4]); sound("switch", to_global(Vector3(0, 51, -6))); Bus.toast.emit("Desk lamps: " + {"auto": "automatic", "off": "off", "warm": "warm white", "red": "red"}[lamp_mode], "info")
 
 func _next_blind(i: int) -> void:
-	var g: float = blinds[i].goal; set_blind(i, 0.32 if g < 0.1 else (0.62 if g < 0.5 else 0.0)); sound("switch", to_global(blinds[i].film.position))
+	var g: float = blinds[i].goal; set_blind(i, 0.32 if g < 0.1 else (0.62 if g < 0.5 else 0.0)); sound("switch", blinds[i].film.global_position)
 
 # ------------------------------------------------------------------ light
 func _make_lights() -> void:

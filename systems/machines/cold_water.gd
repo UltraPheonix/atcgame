@@ -41,7 +41,7 @@ func step(dt: float) -> void:
 	if leak != "" and branch[leak]: bar = maxf(0.0, bar - dt * 0.011); puddle = minf(1.0, puddle + dt / 150.0)
 	else: puddle = maxf(0.0, puddle - dt / 240.0)
 	if filling:
-		bar = minf(FULL, bar + dt * 0.055)
+		bar = minf(FULL, bar + dt * (0.011 if leak != "" and branch[leak] else 0.055))      # through an open pipe it only keeps up
 		if bar >= FULL: filling = false; w.noise("valve", "water"); w.changed.emit("water")
 	elif leak == "" and bar < BAR: bar = minf(BAR, bar + dt * 0.002)
 	if bleeding:

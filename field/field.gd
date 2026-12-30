@@ -293,7 +293,7 @@ func call_fire(n := 3) -> int:                          ## crash alarm or a prec
 	var gone := 0
 	for t in trucks:
 		if gone < n and t.state == "station": t.state = "out"; t.t = 0.0; gone += 1
-	_note("fire", "%d fire engines out" % gone); changed.emit("fire"); return gone
+	_note("fire", "%d fire engine%s out" % [gone, "" if gone == 1 else "s"]); changed.emit("fire"); return gone
 func fire_return(used_l := 0.0) -> void:
 	for t in trucks:
 		if t.state == "out":
@@ -327,12 +327,14 @@ func break_part(id: String) -> bool:                    ## "loc_27R_1", "reg_tax
 func fix_part(id: String) -> void:
 	if not faults.has(id): return
 	var k := id.get_slice("_", 0); faults.erase(id)
-	if k == "truck": trucks[int(id.get_slice("_", 1)) - 1].state = "station"
+	if k == "truck": var t: Dictionary = trucks[int(id.get_slice("_", 1)) - 1]; t.state = "station" if t.water > 11000.0 else "refill"; t.t = 60.0 + (12000.0 - t.water) / 45.0
 	if k == "drain": surface[id.get_slice("_", 1)][int(id.get_slice("_", 2))].drain = 1.0
 	_note("electric", "Repaired: " + (FAULTS[k][0] % _part(id) if "%s" in FAULTS[k][0] else FAULTS[k][0]).to_lower()); changed.emit(_area(k))
 func fault_text(id: String) -> String:
 	var t: String = FAULTS[id.get_slice("_", 0)][0]; return t % _part(id) if "%s" in t else t
 func fault_help(id: String) -> String:
+	if id.begins_with("feed_") and id != "feed_" + grid: return "The airport runs on the other line. Send the electrician"
+	if id.get_slice("_", 0) in ["loc", "gp"] and ils[id.get_slice("_", 1)].tx != int(id.get_slice("_", 2)): return "The other transmitter is in use. Send the electrician"
 	var t: String = FAULTS[id.get_slice("_", 0)][1]; return t % _part(id) if "%s" in t else t
 func drop_debris(pair: String, x := -1.0, text := "a piece of tire") -> void:
 	debris[pair] = {"x": rng.randf_range(0.2, 0.8) if x < 0.0 else x, "text": text, "known": false}; changed.emit("surface")
@@ -452,7 +454,7 @@ func _finish(j: Dictionary) -> void:
 			bird_level = maxf(0.05, bird_level - 0.35); line.emit(j.team, "The birds near runway %s are gone for now." % j.pair, false); changed.emit("birds")
 		"lamps":
 			for c in circuits():
-				if c == j.pair or j.pair.contains(c.trim_prefix("als_")): lamps[c] = 1.0
+				if c in [j.pair, "taxi", "stopbars"] or j.pair.contains(c.trim_prefix("als_")): lamps[c] = 1.0
 			changed.emit("lights")
 		"drain", "repair":
 			if j.target != "": line.emit(j.team, "%s: that is repaired." % j.name, false); fix_part(j.target)
@@ -464,6 +466,8 @@ func _fire(dt: float) -> void:
 		if t.t <= 0.0: t.state = "station"; t.water = 12000.0; t.foam = 1500.0; line.emit("fire", "Another engine is full and ready. Fire cover is category %d." % fire_category(), false); changed.emit("fire")
 
 func _ramp(dt: float) -> void:
+	if deicing.fluid_l < 3000.0 and not _said.has("fluid"): _said.fluid = time + 600.0; line.emit("terminal", "The de-icing fluid runs low. A tanker is on its way, ten minutes.", false)
+	if _said.has("fluid") and time > _said.fluid: _said.erase("fluid"); deicing.fluid_l = 18000.0; line.emit("terminal", "The tanker was here. The de-icing trucks are full.", false); changed.emit("stands")
 	tank_l = maxf(0.0, tank_l - fuelling * 14.0 * fuel_flow() * dt)
 	while deicing.busy.size() < 2 and not deicing.queue.is_empty() and deicing.fluid_l > 300.0: deicing.busy[deicing.queue.pop_front()] = 230.0; changed.emit("stands")
 	for id in deicing.busy.keys():

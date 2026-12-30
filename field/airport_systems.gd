@@ -48,7 +48,6 @@ var _away := {}                         ## runway pair -> {key: true}: traffic u
 var _config_set := {}
 var _seen_j := 0
 var _powered := true
-var _cut_tower := false
 var _told := {}
 var _next_q := 1
 var _execute: Callable
@@ -82,7 +81,7 @@ func rebuild(c := {}) -> void:
 	if f != null: f.line.disconnect(_on_line); f.changed.disconnect(_on_changed)
 	cfg = c; hazards = bool(c.get("events", false)) and str(c.get("tutorial", "")) == "" and not c.get("attract", false)
 	rng.seed = hash("link") + int(c.get("seed", 1))
-	_why.clear(); _mine.clear(); _mine_ai.clear(); _away.clear(); _config_set = {}; questions.clear(); record.clear(); said.clear(); _told.clear(); _left = 0.0; _seen_j = 0; _cut_tower = false; _sim_t = Sim.time
+	_why.clear(); _mine.clear(); _mine_ai.clear(); _away.clear(); _config_set = {}; questions.clear(); record.clear(); said.clear(); _told.clear(); _left = 0.0; _seen_j = 0; _sim_t = Sim.time
 	f = AirportField.new(int(c.get("seed", 1)), Airport.stands.keys())
 	_feed(); f._follow_runways(true)
 	for p in AirportField.PAIRS: for s in f.surface[p]: s.temp = f.temp_c
@@ -239,11 +238,10 @@ func _supply() -> void:
 	if not on:
 		note("electric", "The airport has no electricity")
 		say_to_player("The %s power line is down. Switch the airport to the other line." % f.grid, "warn")
-		if b != null and b.mains: _cut_tower = true; b.fail_mains()
+		if b != null: b.fail_mains(-1.0, "airport")
 	else:
 		note("electric", "The airport has electricity again")
-		if _cut_tower and b != null: b.restore_mains()
-		_cut_tower = false
+		if b != null: b.restore_mains("airport")
 
 # ------------------------------------------------------------------ small questions the parts share
 static func pair_of(rw: String) -> String: return AirportField.SIDE.get(rw, "")

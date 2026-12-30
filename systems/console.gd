@@ -87,7 +87,7 @@ func _machine(cmd: String, rest: String) -> Array:
 		"machines": return _machines()
 		"transfer":
 			if not rest in ["generator", "mains", "auto"]: return [_l("For example: transfer generator", "bad")]
-			b.set_transfer({"generator": "GEN", "mains": "MAINS", "auto": "AUTO"}[rest]); say = "Transfer switch: %s." % rest
+			b.set_transfer({"generator": "GEN", "mains": "MAINS", "auto": "AUTO"}[rest]); say = "Change-over switch: %s." % rest
 		"line":
 			if not rest in ["a", "b", "auto"]: return [_l("For example: line b", "bad")]
 			w.power.set_pick(rest.to_upper()); say = "Town line: %s." % rest.to_upper()
@@ -200,7 +200,7 @@ func _power() -> Array:
 	var out := [_l("Power", "head"), _l("Supply       %s, %d V" % [src, roundi(b.supply_volts())], "ok" if from == "mains" else "bad" if from == "" else "warn"),
 		_l("Load         %s %.1f of %.0f kW" % [_bar(kw / top), kw, top]),
 		_l("Solar roof   %s %.1f kW" % [_bar(b.solar_kw / Building.SOLAR_KW), b.solar_kw]),
-		_l("Batteries    %s %d minutes%s%s" % [_bar(b.ups_share()), roundi(b.ups_minutes()), ", in use" if b.on_battery() else "", "" if b.ups2_on else ", battery 2 is disconnected"], "warn" if b.on_battery() or not b.ups2_on else "plain"),
+		_l("Batteries    %s %s%s%s" % [_bar(b.ups_share()), MachinePart.many(roundi(b.ups_minutes()), "minute"), ", in use" if b.on_battery() else "", "" if b.ups2_on else ", battery 2 is disconnected"], "warn" if b.on_battery() or not b.ups2_on else "plain"),
 		_l("Generator 1  %s, fuel %d %%, key on %s" % [GEN_SAYS[b.gen], roundi(b.fuel / Building.TANK_L * 100.0), b.gen_mode], "bad" if b.gen == Building.Gen.FAILED else "plain"),
 		_l("Generator 2  %s, fuel %d %%, key on %s" % [GEN_SAYS[b.gen2], roundi(b.fuel2 / Building.TANK2_L * 100.0), b.gen2_mode], "bad" if b.gen2 == Building.Gen.FAILED else "plain")]
 	if not b.shed.is_empty(): out.append(_l("Dropped      " + ", ".join(b.shed.keys().map(func(c): return String(Building.CIRCUITS[c][0]).to_lower())), "warn"))
@@ -292,6 +292,6 @@ func complete(start: String) -> String:
 
 static func _bar(v: float) -> String: var n := clampi(roundi(v * 12.0), 0, 12); return "[" + "|".repeat(n) + ".".repeat(12 - n) + "]"
 static func _span(s: float) -> String:
-	if s < 120.0: return "%d seconds" % int(s)
+	if s < 120.0: return MachinePart.many(int(s), "second")
 	if s < 7200.0: return "%d minutes" % int(s / 60.0)
 	return "%d hours" % int(s / 3600.0) if s < 172800.0 else "%d days" % int(s / 86400.0)

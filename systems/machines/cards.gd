@@ -60,7 +60,7 @@ func status() -> Array:
 	if not gone.is_empty(): return [line("cards", "Computer cards", "10", "Server hall", "fault", "Both cards of %s are broken." % String(JOBS[gone[0]]).to_lower(), "You lose: %s." % Building.JOB_LOSS[gone[0]], "Carry a spare card into the red slot, server hall, level 10.")]
 	if not one.is_empty():
 		var left := maxf(0.0, (LASTS + EASED if eased.has(one[0]) else LASTS) - worn.get(one[0], 0.0))
-		return [line("cards", "Computer cards", "10", "Server hall", "warn", "A card of %s is broken. The other one works for two." % String(JOBS[one[0]]).to_lower(), "It lasts about %d more minutes, then you lose: %s." % [maxi(1, roundi(left / 60.0)), Building.JOB_LOSS[one[0]]], ("" if eased.has(one[0]) else "Press \"Ease the load\" on the remote board. ") + "Then carry a spare card into the red slot, server hall, level 10.")]
+		return [line("cards", "Computer cards", "10", "Server hall", "warn", "A card of %s is broken. The other one works for two." % String(JOBS[one[0]]).to_lower(), "It lasts about %s, then you lose: %s." % [many(maxi(1, roundi(left / 60.0)), "more minute"), Building.JOB_LOSS[one[0]]], ("" if eased.has(one[0]) else "Press \"Ease the load\" on the remote board. ") + "Then carry a spare card into the red slot, server hall, level 10.")]
 	return [line("cards", "Computer cards", "10", "Server hall", "ok", "All eight cards are green.")]
 
 func can(_kind: String) -> bool: return bad().is_empty() and b.live("rack_c")

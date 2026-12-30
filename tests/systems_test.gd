@@ -65,7 +65,7 @@ func of(prefix: String, what: String) -> Dictionary:
 	return o
 
 ## The screens of the deck, the ramp desk and the operations centre that belong to the same fault
-const ALSO := {"walls": ["table", "big_air", "wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv"], "asde": ["table", "wall_rwy", "ramp_map"], "radar": ["flow", "big_air"], "weather": ["flow_wx", "wall_wind"]}
+const ALSO := {"walls": ["brief_wall", "vid_air", "vid_status", "vid_cctv", "vid_rwy", "vid_arr", "vid_wind", "table", "big_air", "wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv"], "asde": ["table", "wall_rwy", "ramp_map", "vid_rwy", "mon_airport"], "radar": ["flow", "big_air", "vid_air"], "weather": ["flow_wx", "wall_wind"]}
 func also(want: Dictionary, group: String, what: String) -> Dictionary:
 	for id in ALSO[group]: if t.panels.has(id): want[id] = what
 	return want
@@ -80,6 +80,7 @@ func run() -> Array:
 	for i in 5: await tree.process_frame
 	s.set_process(false); t.set_process(false)
 	for part in ["quiet", "power_cut", "gen_fails", "battery", "server", "radar", "radio", "talk", "cooling", "breakers", "brownout", "rules", "storm", "career", "leaks", "field", "windows", "hands", "cost"]:
+		if OS.get_environment("ONLY") != "" and not part in OS.get_environment("ONLY").split(","): continue
 		var was := f.size(); call("_" + part); print("  %-10s %s" % [part, "ok" if f.size() == was else "%d problems" % (f.size() - was)])
 	s.set_process(true); t.set_process(true)
 	await tree.process_frame
@@ -111,7 +112,7 @@ func _power_cut() -> void:
 
 func _gen_fails() -> void:
 	fresh(); s.trouble.trigger("power_cut_gen_fails"); go(25.0)
-	check(s.b.gen == Building.Gen.FAILED and s.b.alarms.has("gen_fail"), "generator should have failed"); radios(false, "no generator"); odd_are(also({}, "walls", "dark"), "no generator, on battery"); runway({"09L/27R": 0, "09R/27L": 0, "als": 0}, "no generator"); rooms({"cab": 0, "lamps": 0}, "no generator"); check(toasts.any(func(x): return "Reset" in x[0]), "nobody says what to do: %s" % [toasts]); check(s.b.ups_minutes() > 15.0, "battery minutes %.0f" % s.b.ups_minutes())
+	check(s.b.gen == Building.Gen.FAILED and s.b.alarms.has("gen_fail"), "generator should have failed"); check(not s.radio_works("MAIN") and s.radio_works("STANDBY"), "no generator: the main radio needs it, the standby radio lives on the batteries"); odd_are(also({}, "walls", "dark"), "no generator, on battery"); runway({"09L/27R": 0, "09R/27L": 0, "als": 0}, "no generator"); rooms({"cab": 0, "lamps": 0}, "no generator"); check(toasts.any(func(x): return "Reset" in x[0]), "nobody says what to do: %s" % [toasts]); check(s.b.ups_minutes() > 15.0, "battery minutes %.0f" % s.b.ups_minutes())
 	s.b.reset_gen(); go(25.0); radios(true, "after Reset"); runway({"09L/27R": 1, "09R/27L": 1, "als": 1, "twy": 1}, "after Reset"); check(points >= 30, "points for starting it: %d" % points)
 	# or with the key
 	fresh(); s.trouble.trigger("power_cut_gen_fails"); go(20.0); s.b.set_gen_mode("OFF"); go(1.0); s.b.set_gen_mode("RUN"); go(25.0); radios(true, "after the key")
@@ -223,7 +224,7 @@ func _hands() -> void:
 	if s.room == null: f.append("the equipment room is not there"); return
 	fresh(); var r: Node3D = s.room; var c: Dictionary = r.controls; check(r.b == s.b, "the switches still belong to the last shift")
 	var press := func(id: String): c[id]._grace = 0.0; c[id].poll(); c[id].use(null); c[id].release(); c[id]._grace = 0.0
-	s.trouble.trigger("power_cut_gen_fails"); go(22.0); radios(false, "generator refused"); press.call("gen_reset"); go(25.0); radios(true, "Reset pressed"); check(points >= 30, "points for Reset: %d" % points); go(700.0); all_well("mains back after Reset")
+	s.trouble.trigger("power_cut_gen_fails"); go(22.0); check(not s.radio_works("MAIN"), "generator refused: the main radio works"); press.call("gen_reset"); go(25.0); radios(true, "Reset pressed"); check(points >= 30, "points for Reset: %d" % points); go(700.0); all_well("mains back after Reset")
 	fresh(); s.trouble.trigger("radio_down"); go(1.0); press.call("radio_twr"); press.call("radio_twr"); go(1.0); check(s.b.radio_sel[&"TWR"] == "STANDBY" and Radio.out_of_order(&"TWR") == "" and Radio.on_standby(&"TWR"), "the standby switch at the desk"); press.call("tx_main_reset"); go(2.0); check(s.radio_works("MAIN"), "Reset on the transmitter"); s.b.set_radio(&"TWR", "MAIN"); go(40.0); all_well("radio reset")
 	fresh(); s.trouble.trigger("cooling_fails"); go(20.0); press.call("cool_reset"); go(3.0); check(s.cooling_runs() and points >= 35, "Reset on the cooling: %d" % points)
 	fresh(); s.trouble.warn("cooling_fails", 40.0); go(5.0); check(s.b.faults.has("filter") and s.trouble.rattle > 0.5, "no sign on the cooling unit before it stops"); press.call("cool_reset"); go(1.0); check(s.trouble.running.is_empty() and s.trouble.history[-1].how == "prevented" and points > 0, "Reset in time prevents it"); go(5.0); all_well("cooling saved")

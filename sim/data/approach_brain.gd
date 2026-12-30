@@ -310,6 +310,11 @@ func _arrival(ac: Aircraft) -> Dictionary:
 			if d < 9.5 or waiting and d < 11.0: return {"cmds": [{"t": "CONTACT", "pos": &"TWR"}], "why": "Established on the localizer and %d miles out: hand over to Tower" % roundi(d), "u": 45.0 + (9.5 - d) * 14.0}
 			return _final_speed(ac, x, m)
 		if an < 0.5 and d < 4.5: return {"cmds": [{"t": "CANCEL_APPROACH"}, {"t": "HEADING", "hdg": roundf(G.hdg_dn(Vector2(0.5, side), rw)), "turn": ""}, {"t": "ALTITUDE", "ft": 3000.0}], "why": "Too close in to join: break off and bring it round again", "u": 70.0}
+		if ac.approach_kind != "VIS" and an > 0.15 and sim.time - m.hdg_t > 15.0 and absf(Units.turn(ac.heading, _is_flying(ac))) < 8.0 and cos(deg_to_rad(Units.turn(ac.track, 180.0 if n > 0.0 else 0.0))) < 0.1:
+			# cleared too late, or on a heading that leads away: it would never meet the localizer and fly on for ever
+			var back := fposmod(roundf(G.hdg_dn(Vector2(-0.875, -side * 0.485), rw) / 5.0) * 5.0, 360.0)
+			if d - an * 1.8 > 4.5 and check(ac, predict(ac, back), 16)[0]: return {"cmds": [{"t": "HEADING", "hdg": back if back > 0.5 else 360.0, "turn": _turn(ac, back)}], "why": "It is flying away from the localizer: turn it back to join", "u": 86.0}
+			return {"cmds": [{"t": "CANCEL_APPROACH"}], "why": "It cannot join from there: call the approach off and bring it round again", "u": 70.0}
 		return {}
 	if not ac.checked_in and ac.request == &"": return {}      # not on the frequency yet
 	var need: float = G.plan_dist(ac.type, x.sta, _headwind(rw), x.cap)     # miles it should still fly
@@ -425,6 +430,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	for ahead in [0.0, 5500.0, 10000.0] if leg in ["out", "transit"] else [0.0, 5500.0]: wish = maxf(wish, _mva(ac.pos + Units.dir(use_h) * ahead))
 	var cur_alt: float = ac.asg_alt if ac.asg_alt > 0.0 else 6000.0
 	var floor_ := maxf(_mva(ac.pos + Units.dir(use_h) * 5500.0), _mva(ac.pos + Units.dir(ac.track) * 2500.0))
+	if leg in ["out", "transit"]: floor_ = maxf(floor_, _mva(ac.pos + Units.dir(use_h) * 9000.0))      # the words, the crew and the climb take over a minute
 	if floor_ > cur_alt + 50.0 and sim.time - m.alt_t > 12.0: # high ground ahead
 		cmds.append({"t": "ALTITUDE", "ft": floor_}); u = maxf(u, 80.0); why = "High ground ahead: %d feet is the minimum there" % int(floor_)
 	if wish < cur_alt - 50.0 and sim.time - m.alt_t > 12.0:

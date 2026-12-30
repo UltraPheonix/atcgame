@@ -234,6 +234,17 @@ func _words(s: Array) -> String:
 			var down := []
 			for k in b.breakers: if b.breakers[k] != "on": down.append(str(Building.CIRCUITS[k][0]) if Building.CIRCUITS.has(k) else str(k))
 			return "Push up: %s" % ", ".join(down.slice(0, 5))
+		"net", "servers":
+			var hung := []
+			for k in Building.SERVERS:
+				if k in BY_ITSELF or k.begins_with("net") != (s[0] == "net") or b.running(k): continue
+				if shut.call(Building.SERVERS[k][1] + "_door") and b.servers[k].state in [Building.Srv.OFF, Building.Srv.FAULT]: return "Open the door of rack %s" % ("A" if Building.SERVERS[k][1] == "rack_a" else "B")
+				if b.servers[k].state == Building.Srv.FAULT: hung.append(Building.SERVERS[k][0])
+			if not hung.is_empty(): return "Hold the button until it restarts: %s" % ", ".join(hung.slice(0, 5))
+		"warm", "air", "echo": if radar_trip != "": return "Press the red Reset button of the radar"
+		"beam":
+			var o: String = AirportField.OTHER[landing()]
+			if beam(o): return "Switch beam %s off, then switch on beam %s for the landing runway" % [o, landing()]
 	return s[2]
 
 static func progress() -> Dictionary: return it.status() if it != null else {"done": STEPS.size(), "total": STEPS.size(), "next": {}}
@@ -261,7 +272,7 @@ func open_tower(v: bool) -> void:
 		return
 	if is_open: return
 	var m := missing()
-	if not m.is_empty(): _no("Not yet. %s (%s)." % [m[0][2], m[0][3]]); return
+	if not m.is_empty(): _no("Not yet. %s (%s)." % [_words(m[0]), m[0][3]]); return
 	_open()
 
 func _open() -> void:
@@ -359,7 +370,7 @@ func radio_mhz(s: String) -> int: return int(str(stb[s]).get_slice(".", 0))
 func radio_khz(s: String) -> int: return int(str(stb[s]).get_slice(".", 1))
 func radio_tune(s: String, mhz: float, khz: float) -> void: stb[s] = _fmt(roundi(mhz) if mhz >= 0.0 else radio_mhz(s), roundi(khz) if khz >= 0.0 else radio_khz(s)); changed.emit("radio")
 func radio_swap(s: String) -> void:
-	if not radio_on[s] or not rack_live(): return
+	if not radio_on[s] or not rack_live(): _no("The %s radio has no power." % SETS[s].to_lower()); return
 	var t: String = act[s]; act[s] = stb[s]; stb[s] = t; checked.erase(s); sound("relay"); changed.emit("radio")
 func radio_digits(s: String, in_use: bool) -> String: return _wide(act[s] if in_use else stb[s]) if radio_on[s] and rack_live() else ""
 ## The point gets a place of its own, otherwise nobody sees it between two digits.
@@ -371,7 +382,7 @@ func radio_lamp(s: String) -> String:
 func radio_words(s: String) -> String:
 	if not radio_on[s]: return "%s radio: switched off" % SETS[s]
 	if not rack_live(): return "%s radio: no electricity. Its breaker is in the equipment room" % SETS[s]
-	if warm[s] > 0.0: return "%s radio: warming up, %d seconds" % [SETS[s], ceili(warm[s])]
+	if warm[s] > 0.0: return "%s radio: warming up, %s" % [SETS[s], HwKit.many(ceili(warm[s]), "second")]
 	return "%s radio: ready on %s" % [SETS[s], act[s]] if act[s] == right_freq(s) else "%s radio: on %s. The card says %s" % [SETS[s], act[s], right_freq(s)]
 func set_squelch(v: float) -> void: squelch = v; changed.emit("radio")
 func set_tx_power(v: String) -> void: tx_power = v; checked.clear(); changed.emit("radio")
@@ -383,7 +394,7 @@ func hissing() -> bool: return squelch < 3.0 and rack_live() and SETS.keys().any
 func radio_check(s: String) -> void:
 	if not _check.is_empty(): return
 	if not radio_on[s] or not rack_live(): _no("The %s radio has no power." % SETS[s].to_lower()); return
-	if warm[s] > 0.0: _no("The %s radio is still warming up, %d seconds." % [SETS[s].to_lower(), ceili(warm[s])]); return
+	if warm[s] > 0.0: _no("The %s radio is still warming up, %s." % [SETS[s].to_lower(), HwKit.many(ceili(warm[s]), "second")]); return
 	_check = {"set": s, "t": 2.2}; sound("tone"); say("You, on %s: Ops 1, Halden %s, radio check." % [act[s], SETS[s]], "info")
 
 func _radios(dt: float) -> void:
@@ -393,6 +404,7 @@ func _radios(dt: float) -> void:
 			if warm[s] == 0.0: sound("relay"); changed.emit("radio")
 		elif radio_on[s] and quiet() and not rack_live(): warm[s] = RADIO_WARM
 	if _check.is_empty(): return
+	if not radio_on[_check.set] or not rack_live(): _check = {}; return          # switched off before the answer came
 	_check.t -= dt
 	if _check.t > 0.0: return
 	var s: String = _check.set; _check = {}
@@ -527,6 +539,7 @@ func morse_on() -> bool: return _morse > 0.0
 static func ident(e: String) -> String: return {"27R": "IHR", "09L": "IHL", "27L": "IHS", "09R": "IHN"}[e]
 func listen() -> void:
 	var e := shown_beam()
+	if quiet() and beam(landing()) and not heard.has(landing()): e = landing()      # the one that has to be heard, whatever was touched last
 	if not beam(e): _no("Silence. No beam is on the air."); return
 	if _morse > 0.0: return
 	_morse = 4.0; sound("morse_" + ident(e)); heard[e] = true; say("Morse code, %s: that is beam %s." % [", ".join(ident(e).split("")), e], "good"); changed.emit("beams")
@@ -540,7 +553,7 @@ func clock_words() -> String: return "The clock follows the time signal" if sync
 func sync_clock() -> void:
 	if b.server_for("net") == "": _no("The time signal comes over the network, and the network is not running."); return
 	if synced: return
-	say("The clock was %d minutes and %d seconds %s." % [int(absf(clock_off)) / 60, int(absf(clock_off)) % 60, "fast" if clock_off > 0.0 else "slow"], "good"); clock_off = 0.0; synced = true; sound("ready"); changed.emit("checks")
+	say("The clock was %s and %s %s." % [HwKit.many(int(absf(clock_off)) / 60, "minute"), HwKit.many(int(absf(clock_off)) % 60, "second"), "fast" if clock_off > 0.0 else "slow"], "good"); clock_off = 0.0; synced = true; sound("ready"); changed.emit("checks")
 func set_recorder(on: bool) -> void:
 	recorder = on; sound("relay"); changed.emit("checks")
 	if on and not b.running("record"): say("The switch is on, but the recorder in rack B is not running.", "warn")

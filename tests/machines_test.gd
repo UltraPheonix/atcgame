@@ -109,7 +109,7 @@ func _effects() -> void:
 	if Game.field != null: check(not Game.field.ils_ok("27R") or not Game.field.ils["27R"].on, "cable cut: the landing beam still counts")
 	fresh(); s.trouble.trigger("radar_motor"); go(25.0); check(not s.startup.radar_ok() and shows("radar_app") != "ok", "motor failed: the radar still turns")
 	fresh(); s.trouble.trigger("radar_channel"); go(25.0); check(shows("radar_app") != "ok", "weak channel: the radar still shows everything")
-	fresh(); s.trouble.trigger("radar_air"); go(255.0); check(s.startup.radar_trip != "" or w.radar.air < 0.14, "damp air never matters: %.2f" % w.radar.air)
+	fresh(); s.trouble.trigger("radar_air"); go(235.0); check(s.startup.radar_trip != "" or w.radar.air < 0.14, "damp air never matters: %.2f" % w.radar.air)
 	fresh(); s.trouble.trigger("card_fails", {"card": "flight_1"}); go(1.0); var before := s.b.network_ms(); go(CardRacks.LASTS + 10.0); check(s.b.server_for("flight") == "" and shows("strips_twr") != "ok", "both cards broken: the strips still work"); check(before > 20.0, "one card: the network is as fast as ever")
 	fresh(); s.trouble.trigger("hall_smoke"); go(75.0); check(w.fire.gas == "out" and not s.b.running("flow"), "the gas did not come"); go(150.0); check(s.b.running("flow"), "flow desk stays dark after the gas")
 	fresh(); s.trouble.trigger("water_leak"); go(230.0); var hot := s.b.rack_temp; check(hot > 26.0, "a leak never gets warm: %.1f" % hot); w.water.set_fresh(true); go(240.0); check(s.b.rack_temp < 36.0, "outside air does not help: %.1f" % s.b.rack_temp)

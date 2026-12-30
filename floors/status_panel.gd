@@ -5,7 +5,7 @@ extends PanelCommon
 
 const Touch := preload("res://tower/interior/power_screen.gd").Touch
 const AREAS := {"computers": ["computers", "cards", "fibre", "cooling_unit", "strings", "radio_sets"], "power": ["supply", "gen1", "gen2", "ups", "breakers", "strings", "transformer", "lines", "fuel_store", "chillers", "water"],
-	"cameras": ["cams", "doors", "smoke", "fire_pump"], "field": ["masts", "cloud", "radar_station", "aerials", "transmitters", "radio_sets", "radar_drive", "radar_tx"]}
+	"cameras": ["cams", "doors", "smoke", "fire_pump"], "field": ["masts", "cloud", "radar_station", "radar_drive", "radar_tx", "aerials", "transmitters", "radio_sets"]}
 const TITLES := {"all": "Tower status", "computers": "Computer status", "power": "Power status", "cameras": "Building status", "field": "Radio, radar and weather"}
 const LEVELS := ["12", "11", "10", "9", "8", "B"]
 const LEVEL_NAMES := {"12": "Cab", "11": "Radar room", "10": "Server hall", "9": "Monitoring", "8": "Break room", "B": "Plant hall"}

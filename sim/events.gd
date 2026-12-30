@@ -130,7 +130,7 @@ func _return_to_field(a: Aircraft, alt: float) -> void:
 	var tr = _mod("traffic")
 	if tr is TrafficManager: a.stand = tr.pick_stand(a.type, FlightPlans.airline(a.airline).get("cargo", false), a)
 	var st = sim.state_of(a)
-	if st != null: st.lat = 1; st.legs = []; st.never_vectored = false
+	if st != null: st.lat = 1; st.legs = []; st.never_vectored = false; st.last_call = sim.time
 	sim.set_phase(a, P.ARRIVAL)
 	a.tags.returning = true; a.sched_time = sim.time + 600.0
 
@@ -253,8 +253,7 @@ func _run_gear(c: Dictionary, a: Aircraft, el: float) -> void:
 			if a.phase == P.GO_AROUND: c.stage = 1; c.t = sim.time; a.tags.event_go_around = true
 			elif _final_nm(a) < 1.6 or el > 40.0:
 				a.tags.event_go_around = true; c.stage = 1; c.t = sim.time
-				if not sim.execute(a, {"t": "GO_AROUND"}).get("ok", false): c.stage = 2
-				else: _say(a, &"GOING_AROUND", {"reason": "unsafe gear"})
+				if sim.execute(a, {"t": "GO_AROUND"}).get("ok", false): _say(a, &"GOING_AROUND", {"reason": "unsafe gear"})     # refused: it has been taken off the approach already
 		1: # working through the checklist
 			a.gear = 0.35
 			if sim.time - c.t > 210.0:
@@ -274,6 +273,10 @@ func _run_gear(c: Dictionary, a: Aircraft, el: float) -> void:
 func _run_radio(c: Dictionary, a: Aircraft, _el: float) -> void:
 	# the light gun clears it to land; without a light it lands anyway, as the rules say
 	if a.cleared_land and not c.has("light"): c.light = true
+	if a.phase in [P.GO_AROUND, P.ARRIVAL] and a.alt() > 1500.0: # broke off: it could never be vectored back, so this is when the crew finds the second radio
+		a.emergency = ""; a.squawk = a.tags.get("old_squawk", a.squawk)
+		_say(a, &"RADIO_CHECK", {"text": "we have the second radio working, sorry about that"})
+		_finish(true, "%s is on the radio again after its go-around" % a.callsign); return
 	if a.on_ground and a.gs < 25.0:
 		if c.stage == 0: c.stage = 1; c.t = sim.time
 		elif sim.time - c.t > 20.0:
@@ -283,7 +286,8 @@ func _run_radio(c: Dictionary, a: Aircraft, _el: float) -> void:
 			else: _finish(false, "%s landed without radio and without a light signal" % a.callsign, -40 if _mine(&"TWR") else 0)
 
 func _run_closure(c: Dictionary) -> void:
-	if not c.has("done") and sim.time < c.reopen: return
+	var v = _mod("vehicles")
+	if not c.has("done") and (sim.time < c.reopen or v is GroundVehicles and v.on_runway(c.pair) and sim.time < c.reopen + 240.0): return     # not while the truck is still out there
 	_open(c.pair)
 	_finish(true, "Runway %s is swept and open again" % c.pair, 40)
 

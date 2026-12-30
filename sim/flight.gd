@@ -392,7 +392,7 @@ func _final_checks(ac: Aircraft, st: Nav.AcState, _dt: float) -> void:
 		if absf(l.y) > 70.0 or ac.ias > st.vref + 32.0: go_around(ac, st, "we were not stable"); return
 	if d < 0.62 and y > 12.0:
 		if not ac.cleared_land and ac.emergency != "radio": go_around(ac, st, "no landing clearance"); return
-		if d < 0.42 and ac.emergency == "":
+		if d < 0.42 and not ac.emergency in ["engine", "fuel"]:     # those have to land whatever happens
 			var occ: Aircraft = sim.separation.landing_blocked_by(ac)
 			if occ != null: go_around(ac, st, "traffic on the runway"); return
 

@@ -82,7 +82,7 @@ The keyboard and screen in the equipment room talk to every machine. Type a line
 There are two radio systems. *Main* is the good one. *Standby* is older and simpler and needs no computer.
 @switch guard | Standby | Main, Standby | 0
 ## Your desk
-= *Standby* | Lift the red cover and flip the switch when the main radio is dead.
+= *Standby* | Lift the red cover and flip the switch when the main radio is dead. It also lives on the batteries when nothing else does.
 = *Volume* | How loud the pilots are.
 = *Speaker* | *Headset* or *Speaker*.
 = *Radio* lamp | Green: your radio works.

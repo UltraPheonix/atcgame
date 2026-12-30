@@ -358,7 +358,7 @@ func _retire() -> void:
 	for a in sim.aircraft.duplicate():
 		if a.is_arrival or a.on_ground or a.phase == P.CRASHED: continue
 		var d := Vector2(a.pos.x, a.pos.z).length() / Units.M_PER_NM
-		if (a.controller == &"CTR" and (d > 34.0 or a.alt() > 15000.0)) or d > 48.0:
+		if (a.controller == &"CTR" and (d > 34.0 or a.alt() > 15000.0 and d > 20.0)) or d > 48.0:
 			plans.release(a); sim.remove_aircraft(a)
 
 func _turnround() -> void:

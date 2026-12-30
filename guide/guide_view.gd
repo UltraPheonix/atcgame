@@ -178,7 +178,7 @@ func _contents(ch: String) -> Array:
 func _now_blocks() -> Array:
 	var l := Book.now(); var out := []
 	if l.is_empty():
-		out.append({"k": "p", "t": "Nothing is wrong right now." if Game.state == Game.State.SHIFT else "No shift is running, so nothing can be wrong."})
+		out.append({"k": "p", "t": "Nothing is wrong right now." if Game.state in [Game.State.SHIFT, Game.State.PAUSED] else "No shift is running, so nothing can be wrong."})
 		out.append({"k": "tip", "t": "A quiet moment is the best time to look at the computers, the fuel and the batteries. What you find now cannot surprise you later."})
 		for to in ["calm", "alarm_list", "sys"]: out.append({"k": "link", "to": to})
 		return out

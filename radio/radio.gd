@@ -37,6 +37,8 @@ const URGENT := [&"MAYDAY", &"PAN", &"GOING_AROUND", &"REJECTED_TAKEOFF", &"ABOR
 const POSITION_KINDS := [&"LANDING", &"CHECKIN", &"POSITION", &"HANDOFF", &"TAXI_IN"]
 const SOFT := ["ROGER", "STANDBY", "WIND", "TRAFFIC", "SAY_AGAIN", "RADAR_CONTACT", "NEGATIVE"] ## do not settle a request
 const CORRECTION_TIME := 8.0          ## seconds the player has after a wrong readback
+## A newer instruction that makes a wrong readback pointless: nobody lands on the wrong runway after "go around".
+const REPLACES := {"GO_AROUND": ["LAND", "APPROACH", "HEADING", "ALTITUDE", "SPEED"], "CANCEL_TAKEOFF": ["TAKEOFF"], "HOLD_POSITION": ["TAKEOFF"], "CANCEL_APPROACH": ["APPROACH", "LAND"], "DIRECT": ["HEADING"]}
 const LOG_MAX := 500
 const ASK_AGAIN := 28.0               ## s before the crew repeats its question
 
@@ -107,8 +109,8 @@ func start_voices(force := false) -> void:
 	voices = RadioVoices.new(); voices.name = "Voices"; add_child(voices)
 	voices.enabled = bool(Settings.get_v("audio/voices")); voices.start(force)
 	for p in channels:
-		var s := RadioSpeaker.new(); s.name = "Speaker_" + String(p); s.voices = voices; add_child(s); channels[p].speaker = s
-	_atis_speaker = RadioSpeaker.new(); _atis_speaker.name = "Speaker_ATIS"; _atis_speaker.voices = voices; add_child(_atis_speaker)
+		var s := RadioSpeaker.new(); s.name = "Speaker_" + String(p); s.voices = voices; s.by_itself = false; add_child(s); channels[p].speaker = s
+	_atis_speaker = RadioSpeaker.new(); _atis_speaker.name = "Speaker_ATIS"; _atis_speaker.voices = voices; _atis_speaker.by_itself = false; add_child(_atis_speaker)
 
 # ------------------------------------------------------------------ public: talking
 ## A controller transmission, by the player or an AI controller.
@@ -127,14 +129,14 @@ func transmit(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -> void:
 		if channels[pos].dead != "": _dead_air(channels[pos], ac, speech); return
 	var fixed := _settle_error(ac, speech) if player else {}
 	_again.erase(ac.id)
-	var told := []; var q: Dictionary = _asked.get(ac.id, {})
+	var told := []; var full := speech; var q: Dictionary = _asked.get(ac.id, {})
 	if not q.is_empty() and speech.any(func(c): return c.t == q.t or c.t in ["GO_AROUND", "HOLD_POSITION", "CANCEL_TAKEOFF"]):
 		if q.done and opts.get("answer", false): speech = _short_answer(ac, speech); told.append(q.t)
 		_asked.erase(ac.id)
 	var book: bool = opts.get("book", false)
 	var r := Phraseology.controller(pos, ac, speech, {"first": _greeted.get(ac.id, &"") != pos, "book": book})
 	_greeted[ac.id] = pos
-	_enqueue(channels[pos], {"type": "ATC", "ac": ac, "cmds": r.cmds, "line": r, "player": player, "prio": 1, "wait": 0.0 if player else _rng.randf_range(0.2, 0.9), "fixed": fixed, "book": book, "told": told})
+	_enqueue(channels[pos], {"type": "ATC", "ac": ac, "cmds": r.cmds, "line": r, "player": player, "prio": 1, "wait": 0.0 if player else _rng.randf_range(0.2, 0.9), "fixed": fixed, "book": book, "told": told, "full": full})
 
 ## The crew is already doing it and only misses one detail: say just that ("wind 260 at 8, cleared to land").
 func _short_answer(ac: Aircraft, cmds: Array) -> Array:
@@ -184,6 +186,7 @@ func _go_dead(c: Channel) -> void:
 	if c.speaker != null: c.speaker.hush()
 	Bus.transmission_ended.emit(m)
 	if it.is_empty(): return
+	if it.type == "ANSWER" and _errors.has(it.ac.id): _errors[it.ac.id].left = CORRECTION_TIME      # nobody heard the mistake, but it will be flown
 	if it.type == "ATC":
 		for cmd in it.cmds: Bus.command_rejected.emit(it.ac, cmd, "No answer: " + _low(c.dead))
 	elif it.type == "PILOT": it.at = now + _rng.randf_range(1.0, 3.0); c.queue.append(it)      # calls again when there is somebody to hear it
@@ -260,7 +263,10 @@ func pending_error(ac: Aircraft) -> Dictionary:
 ## The controller says "negative" and repeats the right value. False when there was nothing to correct.
 func correct(ac: Aircraft) -> bool:
 	if ac == null or not _errors.has(ac.id): return false
-	var e: Dictionary = _errors[ac.id]; _errors.erase(ac.id)
+	var e: Dictionary = _errors[ac.id]
+	channels[e.pos].dead = out_of_order(e.pos)
+	if channels[e.pos].dead != "": _dead_air(channels[e.pos], ac, [e.cmd]); return true       # said, but nobody heard it
+	_errors.erase(ac.id)
 	_enqueue(channels[e.pos], {"type": "ATC", "ac": ac, "cmds": [e.cmd], "line": Phraseology.correction(e.pos, ac, e.cmd), "player": true, "prio": 1, "wait": 0.0, "fixed": e})
 	readback_corrected.emit(ac, e)
 	return true
@@ -413,7 +419,7 @@ func _finish(c: Channel) -> void:
 	elif it.type == "ANSWER" and _errors.has(it.ac.id) and _errors[it.ac.id].left < 0.0: _errors[it.ac.id].left = CORRECTION_TIME
 
 func _say_atc(c: Channel, it: Dictionary) -> void:
-	c.item = it; _last_cmds[it.ac.id] = {"pos": c.pos, "cmds": it.cmds, "book": it.get("book", false)}
+	c.item = it; _last_cmds[it.ac.id] = {"pos": c.pos, "cmds": it.get("full", it.cmds) if not it.get("told", []).is_empty() else it.cmds, "book": it.get("book", false)}      # after a short answer the whole instruction is still the last one
 	_say(c, it.line, "ATC", it.ac, {"player": it.player})
 
 func _say_pilot(c: Channel, it: Dictionary) -> void:
@@ -488,7 +494,7 @@ func _repeat_call(c: Channel, ac: Aircraft) -> void:
 	_say(c, l.line, "PILOT", ac)
 
 func _wants_say_again(it: Dictionary) -> bool:
-	if not it.fixed.is_empty() or it.get("tries", 0) > 0: return false
+	if not it.fixed.is_empty() or it.get("tries", 0) > 0 or not it.get("told", []).is_empty(): return false
 	if it.cmds.any(func(c): return c.t in ["GO_AROUND", "CANCEL_TAKEOFF", "SAY_AGAIN", "ROGER", "STANDBY"]): return false
 	if not it.player: return _rng.randf() < 0.004
 	if not _realism(): return false
@@ -514,7 +520,8 @@ func _realism() -> bool:
 
 func _roll_error(ac: Aircraft, it: Dictionary) -> Dictionary:
 	if not it.player or not it.fixed.is_empty() or not _realism() or _errors.has(ac.id): return {}
-	var can: Array = it.cmds.filter(func(c): return not _wrong(c, 0).is_empty())
+	var leaves := Phraseology.has_cmd(it.cmds, "CONTACT")        # gone to the next frequency: only a wrong frequency can still be put right here
+	var can: Array = it.cmds.filter(func(c): return (c.t == "CONTACT" or not leaves) and not _wrong(c, 0).is_empty())
 	if can.is_empty() or _rng.randf() >= error_rate: return {}
 	return _wrong(can[_rng.randi() % can.size()], _rng.randi())
 
@@ -564,6 +571,7 @@ func _settle_error(ac: Aircraft, cmds: Array) -> Dictionary:
 		if c.t == e.cmd.t:
 			_errors.erase(ac.id); readback_corrected.emit(ac, e)
 			return e
+	if cmds.any(func(c): return e.cmd.t in REPLACES.get(c.t, [])): _errors.erase(ac.id)
 	return {}
 
 func _step_errors(dt: float) -> void:
@@ -575,12 +583,12 @@ func _step_errors(dt: float) -> void:
 		_errors.erase(id)
 		var ac := Phraseology.find_aircraft(id)
 		if ac == null: continue
+		var fix := Phraseology.corrected_readback(ac, e.cmd, id)
 		var res: Variant = execute.call(ac, e.wrong_cmd)
 		if res is Dictionary and not res.get("ok", true):
-			# the wrong version is impossible to fly, so the crew notices by themselves
+			# the wrong version is impossible to fly, so the crew notices by themselves (and says so here, even if it leaves this frequency now)
 			execute.call(ac, e.cmd)
-			var fix := Phraseology.corrected_readback(ac, e.cmd, id)
-			pilot_call(ac, &"CORRECTION", {"line": fix, "text": "correction"})
+			pilot_call(ac, &"CORRECTION", {"text": "correction", "pos": e.pos})
 			for q in channels[e.pos].queue:
 				if q.type == "PILOT" and q.ac == ac and q.kind == &"CORRECTION": q.line = fix; _prepare(channels[e.pos], fix.spoken, _voice_for(e.pos, false, ac, true), 1)
 		else: readback_missed.emit(ac, e)
@@ -621,6 +629,7 @@ func _on_removed(ac: Aircraft) -> void:
 		var c: Channel = channels[p]
 		c.queue = c.queue.filter(func(q): return q.ac != ac)
 		if c.reply.get("ac") == ac: c.reply = {}
+		if c.item.get("ac") == ac: c.item = {}         # its last words may finish, but nothing follows from them
 	for d in [_errors, _waiting, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.erase(ac.id)
 
 # ------------------------------------------------------------------ sound (real time, optional)

@@ -39,6 +39,8 @@ func by_itself() -> void:
 
 func say(text: String, kind := "info") -> void: w.say(text, kind)
 
+## "1 minute", "5 minutes"
+static func many(n: int, what: String) -> String: return "%d %s%s" % [n, what, "" if n == 1 else "s"]
 ## {id, name, level, room, state "ok"|"warn"|"fault"|"off", text, cost, todo, alarm: does it light a window}
 static func line(id: String, name: String, level: String, room: String, state: String, text: String, cost := "", todo := "", alarm := true) -> Dictionary:
 	return {"id": id, "name": name, "level": level, "room": room, "state": state, "text": text, "cost": cost, "todo": todo, "alarm": alarm and state in ["warn", "fault"]}

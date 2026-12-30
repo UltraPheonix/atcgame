@@ -12,19 +12,20 @@ var acts := 0                            ## orders by the staff
 var player_acts := []                    ## [{t, what, id}] orders by the player
 var _last := {}                          ## "kind/pair" -> time
 var _good := 0.0                         ## s of good visibility
+var _misty := true                       ## there was fog since the rules were switched on, so they may end with it
 var _seen := 1
 var _was := {}
 
 func _init(s: AirportSystems) -> void: sys = s
 func reset(_c: Dictionary) -> void:
-	mine = false; acts = 0; player_acts.clear(); _last.clear(); _good = 0.0; _seen = sys.f._next
+	mine = false; acts = 0; player_acts.clear(); _last.clear(); _good = 0.0; _misty = true; _seen = sys.f._next
 	sys.f.changed.connect(_on_changed); _was = _switches()
 
 func _switches() -> Dictionary: return {"low_vis": sys.f.low_vis, "grid": sys.f.grid, "fuel_stop": sys.f.fuel_stop, "tx": AirportField.ENDS.map(func(e): return sys.f.ils[e].tx), "auto": sys.f.ils_auto}
 
 ## Notices what somebody at the desk does, so that it can be rewarded and nobody works against it.
 func _on_changed(_what: String) -> void:
-	var now := _switches()
+	var now := _switches(); if now.low_vis and not _was.low_vis and not mine: _misty = false
 	for k in now: if now[k] != _was[k]: if not mine and not (k == "grid" and sys.f.grid_auto): player_acts.append({"t": Sim.time, "what": k, "id": 0})
 	_was = now
 	for j in sys.f.jobs: if j.id >= _seen: _seen = j.id + 1; if not mine: player_acts.append({"t": Sim.time, "what": j.kind, "id": j.id, "pair": j.pair, "target": j.target})
@@ -74,5 +75,6 @@ func _winter() -> void:
 
 func _fog(slow: float) -> void:
 	var f := sys.f; _good = _good + 1.0 if f.rvr_ft > 4500.0 else 0.0
-	if f.low_vis and _good > 240.0 * slow: _do(f.set_low_vis.bind(false))
+	if _good == 0.0: _misty = true
+	if f.low_vis and _misty and _good > 240.0 * slow: _do(f.set_low_vis.bind(false))
 	elif not f.low_vis and f.rvr_ft < 2600.0 and not at_desk() and Sim.time > 120.0: _do(f.set_low_vis.bind(true))

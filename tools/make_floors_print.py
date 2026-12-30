@@ -11,13 +11,17 @@ NAMES = {"monitoring": "MONITORING CENTRE", "briefing": "BRIEFING ROOM", "archiv
          "plant": "PLANT HALL", "workshop": "WORKSHOP", "lift": "LIFT", "phone_net": "COMPUTERS AND NETWORK", "phone_pow": "POWER AND BUILDING", "phone_cam": "CAMERAS AND DOORS", "phone_air": "AIRFIELD AND WEATHER"}
 FLOORS = [("Roof", "Aerials and radar", ""), ("12", "Control room", "Stairs from level 11"), ("11", "Radar room", "Equipment room"), ("10", "Server hall", "Telephone and battery rooms"), ("9", "Monitoring centre", "Briefing room, archive"), ("8", "Break room", "Training room, lockers"), ("B", "Plant hall", "Workshop")]
 
+_LATER = [("s_water", 420, 90), ("s_return", 420, 90), ("s_fire", 420, 90), ("s_keep", 420, 90), ("s_ears", 150, 180), ("s_flame", 150, 180), ("s_spare", 300, 130), ("s_esd", 300, 90)]
+
 
 def _place():
     out = {}; x = y = row = 0
     for n, w, h in sorted(_L, key=lambda q: (-q[2], -q[1], q[0])):
         if x + w > SIZE3[0]: x = 0; y += row + 8; row = 0
         out[n] = (x, y, w, h); x += w + 8; row = max(row, h)
-    assert y + row <= SIZE3[1], (y + row)
+    x, y = 0, y + row + 8                              # later signs in a row of their own, so that the older ones keep their place
+    for n, w, h in _LATER: out[n] = (x, y, w, h); x += w + 8
+    assert x <= SIZE3[0] and y + max(h for _, _, h in _LATER) <= SIZE3[1], (x, y)
     return out
 RECT3 = _place()
 
@@ -128,6 +132,14 @@ def draw_atlas(root, path):
     x, y, w, h = bg("book_row", (30, 26, 24)); cx = x + 4
     while cx < x + w - 16:
         bw = R.uniform(14, 34); bh = R.uniform(.72, .97) * h; c = R.choice([(120, 52, 36), (40, 74, 84), (196, 176, 136), (70, 84, 60), (44, 44, 60), (170, 120, 60), (226, 216, 196)]); bw = min(bw, x + w - 4 - cx); box(cx, y + h - bh, cx + bw - 1, y + h, c); box(cx + 2, y + h - bh + 12, cx + bw - 3, y + h - bh + 16, tuple(min(255, q + 60) for q in c)); box(cx + bw * .3, y + h - bh + 34, cx + bw * .6, y + h - 30, tuple(int(q * .72) for q in c)); cx += bw
+    # ---- plant hall and telecom room: pipe tags, safety signs, labels
+    for k, t, c in (("s_water", "CHILLED WATER", (34, 84, 150)), ("s_return", "WATER RETURN", (30, 104, 66)), ("s_fire", "FIRE WATER", (176, 32, 26))):
+        x, y, w, h = bg(k, c); txt(x + 24, y + h / 2, t, "b", 36, CREAM, "lm", 290); poly([(x + w - 92, y + 34), (x + w - 52, y + 34), (x + w - 52, y + 18), (x + w - 16, y + 45), (x + w - 52, y + 72), (x + w - 52, y + 56), (x + w - 92, y + 56)], CREAM)
+    x, y, w, h = bg("s_keep", (236, 178, 40)); txt(x + w / 2, y + h / 2, "KEEP CLEAR", "b", 48, INK, "mm")
+    x, y, w, h = bg("s_ears", CREAM); cx, cy = x + 75, y + 70; disc(cx, cy, 60, (28, 84, 160)); disc(cx, cy + 2, 25, CREAM); d.arc([(cx - 34) * S, (cy - 38) * S, (cx + 34) * S, (cy + 30) * S], 180, 360, fill=CREAM, width=int(6 * S)); [box(cx + q * 32 - 9, cy - 12, cx + q * 32 + 9, cy + 18, CREAM, (28, 84, 160), 2, 5) for q in (-1, 1)]; txt(cx, y + 146, "WEAR EAR", "b", 16, INK, "mm"); txt(cx, y + 165, "PROTECTION", "b", 16, INK, "mm")
+    x, y, w, h = bg("s_flame", CREAM); cx, cy = x + 75, y + 70; poly([(cx - 4, cy + 34), (cx - 24, cy + 14), (cx - 18, cy - 8), (cx - 6, cy + 2), (cx + 2, cy - 36), (cx + 22, cy - 4), (cx + 22, cy + 18), (cx + 8, cy + 34)], INK); disc(cx, cy, 56, None, (196, 36, 30), 11); line([(cx - 40, cy - 40), (cx + 40, cy + 40)], (196, 36, 30), 11); txt(cx, y + 146, "NO OPEN", "b", 16, INK, "mm"); txt(cx, y + 165, "FLAMES", "b", 16, INK, "mm")
+    x, y, w, h = bg("s_spare", PAPER); box(x, y, x + w, y + 40, PETROL); txt(x + 16, y + 20, "SPARE MOTOR", "b", 24, CREAM, "lm"); txt(x + 16, y + 66, "for the cooling pumps", "r", 19, INK, "lm"); txt(x + 16, y + 98, "Turned by hand in June", "r", 16, (110, 104, 96), "lm")
+    x, y, w, h = bg("s_esd", (246, 200, 40)); txt(x + w / 2, y + 32, "TEST BENCH", "b", 30, INK, "mm"); txt(x + w / 2, y + 66, "Wear the wrist strap", "r", 20, INK, "mm")
     im = im.resize((W, H), Image.LANCZOS); os.makedirs(os.path.dirname(path), exist_ok=True); im.save(path, optimize=True)
 
 

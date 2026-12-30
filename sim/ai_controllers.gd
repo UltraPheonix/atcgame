@@ -386,14 +386,22 @@ func _taxi_in(a: Aircraft, field: Array) -> Dictionary:
 	if r.is_empty(): return {}
 	return {"t": "TAXI_GATE", "stand": a.stand, "route": r, "via": Airport.route_names(r)}
 
+## Told to hold position by whoever had this desk before; nobody else is going to release it.
+func _held_back(a: Aircraft) -> bool:
+	var st := _state(a)
+	return st != null and st.hold_cmd and not a.phase in [P.PARKED, P.ARRIVED] and (a.phase == P.PUSHBACK or not a.tags.get("tug", false)) and not refused(a, "CONTINUE_TAXI", 10.0)
+
 ## Somebody has been standing nose to nose for a while: send one of them another way.
 func _unstick(a: Aircraft, field: Array) -> Dictionary:
+	if (a.phase == P.PUSHBACK or a.taxi_nodes.size() < 2) and _held_back(a): return _act(a, [{"t": "CONTINUE_TAXI"}], "Nothing holds it any more: let it continue", 52.0)
 	if not a.phase in [P.TAXI_OUT, P.TAXI_IN] or a.taxi_nodes.size() < 2 or a.gs > 1.0: return {}
 	var st := _state(a)
 	if st != null and a.tags.get("tug", false) and not st.hold_cmd: return _act(a, [{"t": "HOLD_POSITION"}], "It has just been towed clear: hold it there until the other one is past", 70.0)
 	if st != null and st.hold_cmd and not a.tags.get("tug", false):
 		if not _held.has(a.id): _held[a.id] = sim.time
-		if _headon([Airport.nearest_node(a.pos)] + a.taxi_nodes, _claims(a, field)).is_empty() or sim.time - _held[a.id] > 180.0:
+		var way := a.taxi_nodes.duplicate(); var here := Airport.nearest_node(a.pos)
+		if Airport.edges.has(here + ">" + way[0]): way.push_front(here)
+		if _headon(way, _claims(a, field)).is_empty() or sim.time - _held[a.id] > 180.0:
 			_held.erase(a.id); return _act(a, [{"t": "CONTINUE_TAXI"}], "The way is free again: let it continue", 52.0)
 		return {}
 	if st == null or st.stopped_t < 40.0 or st.limit_kind == "runway" or refused(a, "TAXI", 30.0) or refused(a, "TAXI_GATE", 30.0): return {}
@@ -442,20 +450,23 @@ func _tower() -> Dictionary:
 				list.append(_act(a, [{"t": "CONTACT", "pos": &"APP"}], "Airborne and climbing: hand over to Approach", 64.0 + minf(a.alt() / 250.0, 20.0)))
 			continue
 		if not available(a): continue
+		if a.cleared_takeoff and a.gs < 90.0 and closed.has(Airport.RWY[_dep_rwy_of(a)].pair) and not refused(a, "CANCEL_TAKEOFF", 10.0):
+			list.append(_act(a, [{"t": "CANCEL_TAKEOFF"}], "The runway has just been closed: stop it", 130.0)); continue
+		if _held_back(a) and a.phase != P.LINED_UP and (a.phase == P.TAXI_OUT or not a.request in [&"TAKEOFF", &"CROSS"]): list.append(_act(a, [{"t": "CONTINUE_TAXI"}], "Nothing holds it any more: let it continue", 55.0)); continue
 		if a.request == &"TAKEOFF" or a.phase == P.LINED_UP and not a.cleared_takeoff: queue.append(a)
 		elif a.request == &"CROSS": _crossing(a, pics, list)
 		elif a.is_arrival and a.phase in [P.VACATING, P.TAXI_IN] and Airport.pair_of(a.pos, 45.0) == "" and _no_more_crossings(a) and not refused(a, "CONTACT", 6.0):
 			list.append(_act(a, [{"t": "CONTACT", "pos": &"GND"}], "Clear of the runways: Ground takes it from here", 54.0))
 		elif a.request == &"HANDOFF" and a.phase != P.HOLD_SHORT:
-			list.append(_act(a, [{"t": "CONTACT", "pos": &"GND" if a.is_arrival else &"APP"}], "It is waiting to change frequency", 30.0))
+			list.append(_act(a, [{"t": "CONTACT", "pos": &"GND"}], "It is waiting to change frequency", 30.0))
 	var rank := {P.LINED_UP: 0, P.HOLD_SHORT: 1}   # whoever is at the line goes before those still behind it
 	queue.sort_custom(func(x, y): return rank.get(x.phase, 2) < rank.get(y.phase, 2) or (x.phase == y.phase and x.request_time < y.request_time))
 	var used := {}
 	for a in queue:
-		var rw := _dep_rwy_of(a)
-		if used.has(rw): continue
-		used[rw] = true
-		_depart(a, rw, pics[Airport.RWY[rw].pair], list)
+		var rw := _dep_rwy_of(a); var pair: String = Airport.RWY[rw].pair
+		if used.has(pair): continue      # the same strip of concrete from either end
+		used[pair] = true
+		_depart(a, rw, pics[pair], list)
 	return _best(list)
 
 func _dep_rwy_of(a: Aircraft) -> String:
@@ -550,26 +561,29 @@ func _depart(a: Aircraft, rw: String, pic: Dictionary, list: Array) -> void:
 	var crossing_soon := false
 	for o in sim.aircraft: # somebody cleared to cross who has not entered yet, or is being told right now
 		if o == a or not o.on_ground or o.phase in [P.PARKED, P.ARRIVED]: continue
-		if _cross_pending(o, pair) or o.controller == &"TWR" and _busy.get(o.id, -1.0) > sim.time and o.request == &"CROSS": crossing_soon = true
+		if _cross_pending(o, pair) or o.controller == &"TWR" and _busy.get(o.id, -1.0) > sim.time and (o.request == &"CROSS" or o.phase == P.HOLD_SHORT and Airport.RWY[_dep_rwy_of(o)].pair == pair): crossing_soon = true
 	var d := 99.0
 	if not pic.arr.is_empty(): d = pic.arr[0][0]
 	var last: Dictionary = _dep_log.get(pair, {})
 	var since: float = sim.time - last.time if not last.is_empty() else 999.0
 	var need := _interval(last, a)
 	var prev_ok := true
-	if not last.is_empty() and sim.aircraft.has(last.ac) and last.ac.controller != &"CTR":
+	if not last.is_empty() and sim.aircraft.has(last.ac) and last.ac.controller != &"CTR" and (not last.ac.on_ground or last.ac.phase == P.TAKEOFF_ROLL): # not one that stopped its takeoff
 		var p: Aircraft = last.ac
 		var gap := Units.dist_h(p.pos, a.pos)
 		prev_ok = not p.on_ground and (gap > 4300.0 or gap > 2600.0 and p.gs > 150.0 and p.gs > a.perf().v2 + 5.0)
 	for g in pic.go: # a missed approach is climbing out over the departure end
 		if Units.dist_h(g.pos, Airport.RWY[rw].end) < 9000.0 and g.alt() < 4500.0: prev_ok = false
+	for o in sim.aircraft: # somebody low over the departure end who has just gone around or is coming back in trouble
+		if o.is_arrival and not o.on_ground and o.approach_runway == "" and o.alt() < 4500.0 and Units.dist_h(o.pos, Airport.RWY[rw].end) < 9000.0: prev_ok = false
 	for o in sim.aircraft: # a slow one still straight ahead
 		if o != a and o.phase == P.CLIMB and o.alt() < 5000.0 and Units.dist_h(o.pos, a.pos) < (6500.0 if ApproachGeometry.is_slow(a.type) else 9500.0) and o.gs < 150.0: prev_ok = false
 	var room: float = 3.0 if on_rwy else 4.6
 	var arr_ok: bool = d > room
 	if others.is_empty() and prev_ok and not crossing_soon and since > need and arr_ok and _advice("takeoff", a, rw):
 		var hdg := -1.0
-		if ApproachGeometry.is_slow(a.type): hdg = fposmod(Airport.RWY[rw].hdg + (-30.0 if Airport.RWY[rw].hdg > 180.0 else 30.0), 360.0)
+		var against: bool = not sim.rwy_config.dep.has(rw) and not sim.rwy_config.arr.any(func(r): return Airport.RWY[r].hdg == Airport.RWY[rw].hdg)
+		if against or ApproachGeometry.is_slow(a.type): hdg = fposmod(Airport.RWY[rw].hdg + (50.0 if against else 30.0) * (-1.0 if Airport.RWY[rw].hdg > 180.0 else 1.0), 360.0)     # the runways were turned round while it waited: out of the way of those who now come in on that side
 		list.append(_act(a, [{"t": "TAKEOFF", "runway": rw, "heading": hdg}], "Runway %s is clear and the one ahead is far enough away" % rw, 72.0 + minf(wait_of(a), 60.0) * 0.25))
 	elif not on_rwy and _advice("lineup", a, rw) and pic.lined == null and not crossing_soon and pic.crossing.is_empty() and d > 6.5 and since > 8.0 and since > need - 55.0 and (pic.rolling == null or pic.rolling.gs > 60.0) and pic.landing == null and pic.go.is_empty():
 		if _waiting_to_cross() >= 2 and since < need - 20.0: return

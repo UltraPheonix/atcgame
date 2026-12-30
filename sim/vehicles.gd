@@ -193,6 +193,9 @@ func _move(v: Dictionary, dt: float) -> void:
 ## Gives way to moving aircraft and to whatever is directly ahead in the same direction.
 func _blocked(v: Dictionary) -> bool:
 	var d := Units.dir(v.heading); var look: float = 16.0 + v.speed * 1.8
+	if v.kind in ["fire", "ops"] and Airport.pair_of(v.pos, 20.0) == "": # nobody drives onto a runway that is being used
+		var ahead_of := Airport.pair_of(v.pos + d * (v.speed * v.speed / 7.0 + 12.0), 12.0)
+		if ahead_of != "" and not _runway_quiet(_emergency_ac, ahead_of): return true
 	for a in sim.aircraft:
 		if not a.on_ground or a == _emergency_ac: continue
 		var moving: bool = a.gs > 1.0 or a.phase in [P.PUSHBACK, P.LANDING_ROLL, P.TAKEOFF_ROLL, P.LINED_UP]
@@ -323,11 +326,11 @@ func _run_emergency() -> void:
 	if a.on_ground and a.gs < 8.0 and not a.tags.has("trucks_at"):
 		if _runway_quiet(a): a.tags.trucks_at = true; _trucks_to(a.pos + Units.dir(a.heading + 90.0) * 38.0 - Units.dir(a.heading) * 20.0)
 
-func _runway_quiet(me: Aircraft) -> bool: # nobody is about to use the south runway that the trucks may have to cross
+func _runway_quiet(me: Aircraft, pair := "09R/27L") -> bool: # nobody is about to use the runway that the trucks may have to cross
 	for o in sim.aircraft:
 		if o == me: continue
-		if o.phase in [P.TAKEOFF_ROLL, P.LANDING_ROLL] and Airport.pair_of(o.pos) == "09R/27L": return false
-		if o.phase == P.FINAL and o.approach_runway in ["27L", "09R"] and Units.dist_nm(o.pos, Airport.RWY[o.approach_runway].thr) < 2.0: return false
+		if (o.phase in [P.TAKEOFF_ROLL, P.LANDING_ROLL] or o.phase == P.LINED_UP and o.cleared_takeoff) and Airport.pair_of(o.pos) == pair: return false
+		if o.phase == P.FINAL and Airport.RWY.has(o.approach_runway) and Airport.RWY[o.approach_runway].pair == pair and Units.dist_nm(o.pos, Airport.RWY[o.approach_runway].thr) < 2.0: return false
 	return true
 
 ## Sends the airfield truck along a runway; `done` is called when the inspection is finished.

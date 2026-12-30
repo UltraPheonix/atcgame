@@ -93,7 +93,9 @@ func _flow(ok: Dictionary) -> void:
 	var can: bool = Sim.rwy_config.arr.any(func(e): return (ok[e].ok or not f.ils[e].on and ok[AirportField.OTHER[e]].ok) and not sys.firmly_closed(AirportField.SIDE[e]))   # the last ones may still use the other end
 	shut_t = 0.0 if can else shut_t + 1.0
 	if tr != null:
-		if shut_t > 45.0 and not tr.flow_stop: tr.flow_stop = true; _stopped = true; sys.note("met", "No landings possible: arrivals wait outside"); if shut_t < 60.0: sys.say_to_player("Nobody can land at the moment: %s. New arrivals wait outside." % (_why(Sim.rwy_config.arr[0]) if not Sim.rwy_config.arr.is_empty() and not ok[Sim.rwy_config.arr[0]].ok else "the runway is closed"), "warn")
+		if shut_t > 45.0 and not tr.flow_stop:
+			tr.flow_stop = true; _stopped = true; sys.note("met", "No landings possible: arrivals wait outside")
+			if shut_t < 60.0: sys.say_to_player("Nobody can land at the moment: %s. New arrivals wait outside." % (_why(Sim.rwy_config.arr[0]) if not Sim.rwy_config.arr.is_empty() and not ok[Sim.rwy_config.arr[0]].ok else "the runway is closed"), "warn")
 		elif _stopped and can: tr.flow_stop = false; _stopped = false; sys.note("met", "Landings are possible again")
 	var worst: Aircraft = null
 	for ac: Aircraft in Sim.aircraft:

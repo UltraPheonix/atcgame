@@ -109,11 +109,14 @@ class View extends Control:
 		if helpers:
 			if not desk: _status(); _callers()      # a command screen shows the time and the callers itself
 			_alerts()
-		_subtitles(); _toasts(); _tip()
+		_corner = 0.0
+		if hud.tutorial != null and is_instance_valid(hud.tutorial) and hud.tutorial.visible and hud.tutorial.card.size.y > 0.0: _corner = size.y - 22.0 - hud.tutorial.card.position.y
+		_tip(); _subtitles(); _toasts()
 		if Settings.get_v("gfx/show_fps"): UiKit.text(self, Vector2(size.x - 90, size.y - 14), "%d fps" % Engine.get_frames_per_second(), 15, UiKit.DIM, false, true)
 
 	var desk := false        # leaning over a command screen: nothing may lie on its keys, so messages move into the free space beside it
 	func _mid() -> float: return size.x * 0.5 if not desk else maxf(160.0, (size.x - size.y * 0.72) * 0.25)
+	var _corner := 0.0       # height taken in the lower left corner: the card of the guided shift, then the supervisor's tip on top of it
 	func _room() -> float: return 660.0 if not desk else maxf(240.0, (size.x - size.y * 0.72) * 0.5 - 130.0)
 
 	func _shadow_text(p: Vector2, s: String, sz: int, c: Color, bold := false, mono := false) -> void:
@@ -207,7 +210,10 @@ class View extends Control:
 
 	func _subtitles() -> void:
 		if not Settings.get_v("game/subtitles"): return
-		var y := size.y - 34.0
+		var y := size.y - 34.0; var left := 8.0
+		if _corner > 0.0: # beside the corner, or above it when there is no room beside it
+			if desk: y -= _corner
+			else: left = 462.0
 		for i in range(hud.lines.size() - 1, -1, -1):
 			var l: Dictionary = hud.lines[i]; var m: Dictionary = l.msg; var a := clampf(l.t, 0.0, 1.0)
 			var atc: bool = m.get("from") == "ATC"
@@ -217,7 +223,7 @@ class View extends Control:
 			var ww := 0.0
 			for s in ls: ww = maxf(ww, UiKit.width(s, 17))
 			var hw := UiKit.width(who, 15, true) + 14.0
-			var x := maxf(8.0, _mid() - (ww + hw + 28.0) * 0.5)
+			var x := maxf(left, _mid() - (ww + hw + 28.0) * 0.5)
 			y -= h
 			UiKit.box(self, Rect2(x, y, ww + hw + 28.0, h - 3), Color(UiKit.BG, 0.78 * a), 4)
 			UiKit.text(self, Vector2(x + 12, y + 21), who, 15, Color(UiKit.ACCENT if m.get("player", false) else (UiKit.TEXT if atc else UiKit.ARR), a), true)
@@ -239,16 +245,19 @@ class View extends Control:
 		var y := 16.0 + (minf(Sim.alerts.size(), 3) * 44.0 if Settings.get_v("game/helpers") else 0.0)
 		for t in hud.toasts:
 			var a := clampf(t.t, 0.0, 1.0); var c: Color = {"good": UiKit.GOOD, "warn": UiKit.WARN, "bad": UiKit.ALERT}.get(t.kind, UiKit.ACCENT)
-			var w := minf(UiKit.width(t.text, 16) + 40.0, _room() + 110.0); var r := Rect2(maxf(8.0, _mid() - w * 0.5), y, w, 32)
-			UiKit.box(self, r, Color(UiKit.BG, 0.82 * a), 4); draw_rect(Rect2(r.position, Vector2(4, 32)), Color(c, a))
-			UiKit.label(self, r, t.text, 16, Color(UiKit.TEXT, a), UiKit.CENTER); y += 37.0
+			var ls := UiKit.wrap(t.text, _room() + 70.0, 16); var w := 0.0
+			for s in ls: w = maxf(w, UiKit.width(s, 16) + 40.0)
+			var r := Rect2(maxf(8.0, _mid() - w * 0.5), y, w, 10.0 + ls.size() * 22.0)
+			UiKit.box(self, r, Color(UiKit.BG, 0.82 * a), 4); draw_rect(Rect2(r.position, Vector2(4, r.size.y)), Color(c, a))
+			for k in ls.size(): UiKit.label(self, Rect2(r.position + Vector2(0, 5.0 + k * 22.0), Vector2(w, 22)), ls[k], 16, Color(UiKit.TEXT, a), UiKit.CENTER)
+			y += r.size.y + 5.0
 
 	func _tip() -> void:
 		if hud.tip.is_empty(): return
 		var tp: Dictionary = hud.tip; var a := clampf(tp.t, 0.0, 1.0)
 		var body := UiKit.wrap(tp.body, 380.0, 16); var say := UiKit.wrap(tp.get("say", ""), 380.0, 16)
 		var h := 46.0 + body.size() * 22.0 + (say.size() * 22.0 + 12.0 if not say.is_empty() else 0.0)
-		var r := Rect2(18, size.y - 30 - h, 416, h)
+		var r := Rect2(18, size.y - 30 - h - _corner, 416, h); _corner += h + 8.0
 		UiKit.box(self, r, Color(UiKit.BG, 0.9 * a), 5, Color(UiKit.LINE2, a), 1)
 		UiKit.text(self, r.position + Vector2(18, 28), tp.title, 15, Color(UiKit.GOOD, a), true)
 		var y := r.position.y + 52.0

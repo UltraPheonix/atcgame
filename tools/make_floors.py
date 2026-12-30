@@ -26,7 +26,7 @@ PANES = {"9": {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 45: [
 mt.PSIZE.update({"mon_net": (.68, .425), "mon_power": (.74, .41625), "mon_cam": (.74, .4625), "mon_airport": (.72, .45), "mon_log": (.56, .35), "mon_sys": (.56, .35), "mon_list": (.56, .35), "mon_load": (.56, .35), "mon_cam2": (.56, .35), "mon_cam3": (.56, .35),
     "mon_wx": (.4667, .35), "mon_field": (.56, .35), "mon_line": (.24, .18), "vid_air": (2.56, .72), "vid_status": (2.56, .72), "vid_cctv": (1.28, .72), "vid_rwy": (1.28, .72), "vid_arr": (1.28, .72), "vid_wind": (1.28, .72),
     "brief_wall": (2.0, 1.125), "arch_tape": (.62, .3875), "break_tv": (1.3, .73125), "train_desk": (.68, .425)})
-mt.ALBEDO.update({"print3": .55, "oak_mid": .28, "soffit": .42, "felt_night": .02, "tile": .3, "leather_green": .06, "leather_tan": .16, "velvet": .06, "cabinet_green": .12, "wool": .2, "terracotta": .2, "oak_dark": .1, "concrete": .38, "strip_amber": .45, "fabric_blue": .12, "metal_dark": .07, "steel": .4})
+mt.ALBEDO.update({"lino": .30, "ceil_night": .12, "print3": .55, "oak_mid": .28, "soffit": .42, "felt_night": .02, "tile": .3, "leather_green": .06, "leather_tan": .16, "velvet": .06, "cabinet_green": .12, "wool": .2, "terracotta": .2, "oak_dark": .1, "concrete": .38, "strip_amber": .45, "fabric_blue": .12, "metal_dark": .07, "steel": .4})
 C8 = math.cos(math.radians(22.5)); OCTO = [(A / C8 * math.cos(math.radians(22.5 + 45 * i)), A / C8 * math.sin(math.radians(22.5 + 45 * i))) for i in range(-4, 4)]
 DOORS = {}; SITS = {}
 
@@ -329,7 +329,7 @@ def shelf(m, w, n, H=2.05, D=.30, mat="oak_mid"):
 # ================================================================== level 9: monitoring centre, briefing room, archive
 def level9():
     lobby("9", (("monitoring", "Monitoring centre"), ("briefing", "Briefing room"), ("archive", "Recording archive")))
-    shells("9", {"top": "felt_night", "side": "plaster", "styles": {0: ("plaster", None)}}, {"top": "soffit", "side": "plaster"}, {"side": "wall_blue", "top": "soffit"}); windows("9")
+    shells("9", {"top": "ceil_night", "side": "plaster", "styles": {0: ("plaster", None)}}, {"top": "soffit", "side": "plaster"}, {"floor": "lino", "side": "plaster", "low": "wall_blue", "lowh": 1.05, "top": "soffit"}); windows("9")
     # ---- video wall
     with sc.at(face(0)):
         TESS[0] = .25; sc.boxa((-2.94, .10, -7.19), (2.94, 2.98, -7.10), "felt_night", .004)
@@ -350,8 +350,8 @@ def level9():
             if id == "MON_FIELD": I.calc(sc, T(.50, 0, .23) @ RY(-8)); I.plantlet(sc, T(-1.02, 0, -.02)); P.pad(sc, T(.88, 0, .15) @ RY(-16), "wake", .18)
     TESS[0] = .25
     for x, z, turn in ((-2.85, -1.55, -14), (2.85, -1.55, 14)):
-        with sc.at(T(x, 0, z) @ RY(turn)): I.raft(sc, 0, 0, 4.7, 1.5, 2.64, 3.0)
-    lights([(-5.6, .65), (-3.5, .65), (-1.0, .65), (1.4, .65), (3.5, .65), (5.6, .65)], 3.0, 26, fill=0); lights([(-5.4, -3.9), (5.2, -4.2)], 3.0, 26, fill=0)
+        with sc.at(T(x, 0, z) @ RY(turn)): I.raft(sc, 0, 0, 4.7, 1.5, 2.64, 3.0); q = sc.M() @ Vector((0, 2.74, 0)); OUT["STRIPS"].append(["g", tuple(q), tuple(sc.M().to_3x3() @ Vector((1, 0, 0))), (0, 1, 0), 4.3, 1.1, 26])      # light on the ceiling above the slats
+    lights([(-5.6, .65), (-3.5, .65), (-1.0, .65), (1.4, .65), (3.5, .65), (5.6, .65)], 3.0, 26, fill=11); lights([(-5.4, -3.9), (5.2, -4.2)], 3.0, 26, fill=11)
     # ---- back wall: sideboard, pictures, the card that says what to do
     with sc.at(T(0, 0, 1.4 - W) @ RY(180)):            # x runs west
         frame_pic("map", 1.10, T(-3.0, 1.62, 0)); frame_pic("poster_b", .46, T(-1.55, 1.62, 0)); frame_pic("poster_a", .46, T(-5.0, 1.62, 0)); p3("quick", .50, T(2.35, 1.55, .012)); sc.box((.54, h3("quick", .50) + .04, .012), "oak_dark", T(2.35, 1.55, .005), .003, tess=0); spot("quick", T(2.35, 1.55, .014), w=.5, h=h3("quick", .50))
@@ -387,7 +387,7 @@ def briefing9():
 def reel_deck(m, id):
     """Tape recorder in a cabinet; its two reels turn on their own."""
     with sc.at(m):
-        sc.boxa((-.32, 0, .0), (.32, 1.62, .42), "metal_dark", .006, tess=.2); frame(sc, .56, .50, .02, .014, "alu", T(0, 1.26, .425), .008, .006, back=False, tess=0); sc.box((.56, .50, .004), "plastic_grey", T(0, 1.26, .421), 0, tess=0)
+        sc.boxa((-.32, 0, .0), (.32, .06, .40), "rubber", .003, tess=0); sc.boxa((-.32, .06, .0), (.32, 1.60, .42), "cabinet", .006, tess=.2); sc.boxa((-.33, 1.60, -.0), (.33, 1.62, .43), "oak_mid", .004, tess=.2); frame(sc, .56, .50, .02, .014, "alu", T(0, 1.26, .425), .008, .006, back=False, tess=0); sc.box((.56, .50, .004), "plastic_grey", T(0, 1.26, .421), 0, tess=0)
         for s, k in ((-1, "a"), (1, "b")): spot("reel_%s%s" % (id, k), T(s * .135, 1.335, .430) @ RX(90))
         sc.rbox((.10, .06, .024), .008, "metal_light", T(0, 1.13, .432), .003, tess=0); [sc.cyl(.013, .016, "chrome", T(x, 1.17, .432) @ RX(90), 16, .003, tess=0) for x in (-.10, .10)]; [sc.rbox((.040, .022, .012), .003, ["led_red", "plastic_black", "plastic_black", "plastic_white"][i], T(-.075 + i * .05, 1.055, .430), .002, tess=0) for i in range(4)]
         for j in range(3): y = .20 + j * .26; sc.boxa((-.29, y, .418), (.29, y + .24, .432), "plastic_black", .003, tess=0); [sc.boxa((-.24 + i * .06, y + .08, .4322), (-.205 + i * .06, y + .16, .4332), "screen_small" if (i + j) % 3 else "led_green", 0, tess=0) for i in range(9)]
@@ -397,14 +397,18 @@ def archive9():
     TESS[0] = .18
     with sc.at(T(0, 0, A) @ RY(180)):                  # south wall, x runs west; desk
         sc.boxa((-.62, .70, .0), (1.62, .74, .62), "oak_mid", .006); [sc.boxa((x - .02, 0, .04), (x + .02, .70, .58), "metal_dark", .004) for x in (-.55, 1.55)]; collide((-.62, 0, 0), (1.62, .74, .62)); panel("arch_tape", T(.45, 1.13, .13) @ RX(-6), .012, .022, housing=.03); sc.rod((.45, .74, .07), (.45, .95, .07), .02, "metal_dark", 14, tess=0); sc.cyl(.09, .012, "metal_dark", T(.45, .746, .09), 28, .004, tess=0)
-        P.keyboard(sc, T(.45, .74, .43)); P.headset(sc, T(1.12, .74, .34) @ RY(20)); P.desk_lamp(sc, T(-.42, .74, .14), 24); P.mug(sc, T(-.10, .74, .45), "red", 50); I.book_pile(sc, T(1.38, .74, .22)); p3("n_archive", .30, T(.45, .7412, .585) @ RX(-90)); seat("ARCH", T(.45, 0, .22), idle=(-.6, 1.2, 40))
+        P.keyboard(sc, T(.45, .74, .43)); P.headset(sc, T(1.12, .74, .34) @ RY(20)); P.desk_lamp(sc, T(-.42, .74, .14), 24); I.strip(sc, (-.52, 1.50, .06), (1.52, 1.50, .06), .018, power=6.0, mat="downlight", chan="g"); sc.boxa((-.56, 1.502, 0), (1.56, 1.54, .10), "oak_dark", .004, tess=.3); P.mug(sc, T(-.10, .74, .45), "red", 50); I.book_pile(sc, T(1.38, .74, .22)); p3("n_archive", .30, T(.45, .7412, .585) @ RX(-90)); seat("ARCH", T(.45, 0, .22), idle=(-.6, 1.2, 40))
     ys = shelf(T(-2.3, 0, 5.72) @ RY(90), 2.6, 5, 2.30, .34)
     with sc.at(T(-2.3, 0, 5.72) @ RY(90)):
         for j, y in enumerate(ys[:-1]):
             for i in range(9): x = -1.13 + i * .283; h = .30; sc.box((.262, h, .27), ["cabinet", "fabric_dark", "cabinet", "metal_dark"][(i * 7 + j * 3) % 4], T(x, y + h / 2, .175), .004, tess=.3); p3("tape%d" % ((i + j * 2) % 6), .17, T(x, y + .19, .3112))
     reel_deck(T(.94, 0, 5.05) @ RY(-90), "0"); reel_deck(T(.94, 0, 5.71) @ RY(-90), "1"); reel_deck(T(.94, 0, 6.37) @ RY(-90), "2")
     with sc.at(T(0, 0, LZ + 2 * W)): frame_pic("poster_d", .40, T(-1.72, 1.62, 0))
-    lights([(-.6, 4.9), (-1.35, 6.2)], 3.0, 26); lights([(.2, 5.7)], 3.0, 20)
+    lights([(-.6, 4.75), (-1.35, 5.5), (-.2, 6.3)], 3.0, 40, fill=13)
+    with sc.at(T(-2.3, 0, 5.72) @ RY(90)):             # lit rail over the shelf
+        for x in (-1.1, 0, 1.1): sc.rod((x, 2.42, 0), (x, 2.42, .56), .008, "metal_dark", 8, tess=0)
+        sc.boxa((-1.30, 2.405, .54), (1.30, 2.45, .60), "oak_dark", .004, tess=.3); I.strip(sc, (-1.26, 2.402, .57), (1.26, 2.402, .57), .030, power=15.0, mat="downlight", chan="g")
+    with sc.at(T(1 - W, 0, 0) @ RY(-90)): sc.boxa((4.72, 1.98, 0), (6.70, 2.03, .16), "oak_dark", .004, tess=.3); I.strip(sc, (4.76, 1.978, .12), (6.66, 1.978, .12), .022, power=9.0, mat="downlight", chan="g")      # over the tape recorders
 
 
 # ================================================================== level 8: break room, training room, lockers
@@ -460,7 +464,7 @@ def kitchen(m, L):
 
 def level8():
     lobby("8", (("break", "Break room"), ("training", "Training room"), ("lockers", "Lockers")))
-    shells("8", {"floor": None, "side": "plaster", "top": "soffit"}, {"side": "plaster"}, {"side": "wall_blue", "floor": "laminate"}); windows("8"); TESS[0] = .22
+    shells("8", {"floor": None, "side": "plaster", "top": "soffit"}, {"side": "plaster"}, {"side": "plaster", "low": "wall_blue", "lowh": 1.05, "floor": "lino"}); windows("8"); TESS[0] = .22
     planks([(-7.2, 1.34), (-7.2, -2.98), (-2.98, -7.2), (2.98, -7.2), (7.2, -2.98), (7.2, 1.34)]); sc.boxa((-1.6, -.01, 1.32), (-.4, .008, 1.48), "alu", .001, tess=.3)
     # ---- wall to the lobby: kitchen east of the door, television west of it
     kitchen(T(5.75, 0, 1.4 - W) @ RY(180), 5.4)
@@ -529,7 +533,10 @@ def lockers8():
         for i, (k, mat) in enumerate(((0, "hivis"), (1, "hivis"), (2, "fabric_blue"), (4, "fabric_dark"))): P.coat(sc, T(4.90 + k * .34, 1.66, .115), mat, .44, .74 if mat != "hivis" else .62, 20 + i, mat != "hivis")
         sc.boxa((4.75, .10, .04), (6.75, .13, .34), "oak_dark", .004); [sc.box((.095, .10, .27), ["leather", "rubber"][i % 2], T(4.95 + i * .12 + (i // 2) * .10, .18, .19), .03, 3, tess=0) for i in range(8)]; collide((4.75, 0, 0), (6.75, .24, .34))
     with sc.at(T(0, 0, A) @ RY(180)): sc.boxa((-.62, .95, .0), (.42, 1.95, .012), "chrome", .002, tess=.2); frame(sc, 1.04, 1.0, .02, .016, "oak_dark", T(-.10, 1.45, .012), .004, .006, back=False, tess=.3); sc.boxa((-.62, .86, 0), (.42, .885, .12), "oak_mid", .003); P.jar(sc, T(-.4, .885, .06), .7); I.strip(sc, (-.6, 1.99, .04), (.4, 1.99, .04), .014, power=5.0, mat="downlight", chan="g")
-    lights([(-.9, 4.9), (-.9, 6.2)], 3.0, 24); P.bin(sc, T(.70, 0, 6.92))
+    lights([(-.9, 4.7), (-.9, 5.6), (-.9, 6.5)], 3.0, 40, fill=13); P.bin(sc, T(.70, 0, 6.92))
+    with sc.at(T(-2.3, 0, 5.56) @ RY(90)):             # oak canopy with a lamp over the lockers
+        sc.boxa((-1.22, 2.06, 0), (1.22, 2.10, .66), "oak_mid", .005, tess=.25); sc.boxa((-1.22, 2.00, .635), (1.22, 2.06, .66), "oak_dark", .004, tess=.3); I.strip(sc, (-1.18, 2.056, .59), (1.18, 2.056, .59), .030, power=15.0, mat="downlight", chan="g")
+    with sc.at(T(1 - W, 0, 0) @ RY(-90)): sc.boxa((4.74, 2.02, 0), (6.76, 2.06, .22), "oak_mid", .004, tess=.3); I.strip(sc, (4.80, 2.016, .19), (6.70, 2.016, .19), .024, power=10.0, mat="downlight", chan="g")      # over the coats
 
 
 # ================================================================== level 10: shells only, the machines come from systems/machines
@@ -557,6 +564,67 @@ def level10():
     cable_tray((-6.4, -2.3), (6.4, -2.3), 2.62); cable_tray((-6.4, -4.5), (6.4, -4.5), 2.62); cable_tray((0, .9), (0, -6.6), 2.74, .5); cable_tray((1.5, 3.8), (6.0, 3.8), 2.62)
     with sc.at(T(0, 0, 1.4 - W) @ RY(180)): p3("volt", .22, T(2.0, 1.62, .004)); P.extinguisher(sc, T(-.12, 0, .13)); pic("extsign", .10, T(-.12, .74, .003)); collide((-.22, 0, 0), (-.02, .55, .24)); frame_pic("map", .80, T(-2.2, 1.62, 0))
     with sc.at(T(1 - W, 0, 0) @ RY(-90)): p3("volt", .20, T(4.9, 1.62, .004))
+    telecom10()
+
+def cable_drum(m, r, w, cable, mat="oak_mid"):
+    """Wooden drum with cable; its axle runs along x."""
+    with sc.at(m):
+        for q in (-1, 1): sc.cyl(r, .016, mat, T(q * w / 2, 0, 0) @ RZ(90), 40, .003, tess=0); sc.cyl(r * .24, .020, "metal_dark", T(q * w / 2, 0, 0) @ RZ(90), 20, .002, tess=0)
+        for i in range(9): sc.cyl(r * .76 + .005 * (i % 2), w / 9.4, cable, T(-w / 2 + w * (i + .5) / 9, 0, 0) @ RZ(90), 36, w / 30, tess=0)
+
+def stool(m, H=.62):
+    with sc.at(m): sc.cyl(.17, .06, "leather", T(0, H - .03, 0), 36, .018, tess=0); sc.cyl(.05, .03, "metal_dark", T(0, H - .075, 0), 20, .004, tess=0); sc.rod((0, .10, 0), (0, H - .07, 0), .020, "chrome", 18, tess=0); sc.tube([(.15 * math.cos(i / 24 * math.tau), .26, .15 * math.sin(i / 24 * math.tau)) for i in range(25)], .009, "chrome", seg=8, tess=0); [sc.rod((0, .26, 0), (.15 * math.cos(a), .26, .15 * math.sin(a)), .006, "chrome", 8, tess=0) for a in (0, 2.09, 4.19)]; [(sc.rod((0, .11, 0), (.23 * math.cos(a), .060, .23 * math.sin(a)), .015, "metal_dark", 10, tess=0), sc.cyl(.026, .020, "rubber", T(.23 * math.cos(a), .027, .23 * math.sin(a)) @ RX(90), 16, .004, tess=0)) for a in [i * math.tau / 5 for i in range(5)]]; collide((-.17, 0, -.17), (.17, H, .17))
+
+def telecom10():
+    """The telecom room between the working cabinets of the machines helper: a second row of racks, a test bench, cable drums, a ladder, a store cabinet."""
+    TESS[0] = .3
+    for i, x in enumerate((2.85, 3.46, 4.07)):         # second row, front to the north; cables rise into the tray above
+        P.rack(sc, T(x, 0, 3.97) @ RY(180), 11 + i)
+        with sc.at(T(x, 0, 3.97)): sc.boxa((-.27, .10, .401), (.27, 1.88, .412), "vent", .002, tess=.4); sc.rod((.22, .92, .425), (.22, 1.10, .425), .006, "alu", 8, tess=0); [sc.boxa((-.24, .22 + j * .07, .4125), (.17, .245 + j * .07, .4132), "metal_dark", 0, tess=0) for j in range(22)]
+        for k in range(5): a = x - .16 + k * .08; sc.tube(smooth([(a, 1.97, 3.80), (a + .01 * (k - 2), 2.20, 3.80 + .02 * (k % 2)), (a - .02 * (k - 2), 2.45, 3.76), (a, 2.64, 3.70 + .04 * k)], 4), .011 if k % 2 else .014, ("marker_blue", "rubber", "strip_amber", "plastic_grey", "rubber")[k], seg=7, tess=0)
+    sc.boxa((2.545, 1.98, 3.61), (4.375, 2.03, 4.37), "metal_dark", .005, tess=.3); collide((2.55, 0, 3.58), (4.37, 2.06, 4.39))
+    for x, t in ((2.55, -90), (4.37, 90)):             # light end panels with a frame and a row of screws
+        with sc.at(T(x, 0, 3.99) @ RY(t)): sc.boxa((-.375, .08, .0), (.375, 1.96, .008), "cabinet", .003, tess=.2); [sc.boxa((-.33, y, .008), (.33, y + .012, .0095), "metal_dark", 0, tess=0) for y in (.40, 1.86)]; [sc.cyl(.006, .003, "steel", T(a, b, .009) @ RX(90), 10, 0, tess=0) for a in (-.345, .345) for b in (.12, .72, 1.32, 1.92)]; sc.boxa((-.375, 0, 0), (.375, .08, .006), "rubber", 0, tess=0)
+    with sc.at(T(2.54, 0, 3.98) @ RY(-90)): p3("n_telecom", .42, T(0, 1.62, .0165)); sc.boxa((-.22, 1.575, .0), (.22, 1.665, .0145), "oak_dark", .002, tess=0)
+    with sc.at(T(1 + W, 0, 5.0) @ RY(90)):             # drums on two axles, west wall
+        for x in (-.66, .66):
+            for z in (.04, .50): sc.boxa((x - .02, 0, z - .02), (x + .02, 1.62, z + .02), "metal_dark", .004, tess=.4)
+            for y in (.10, .44, 1.20, 1.60): sc.boxa((x - .015, y - .02, .04), (x + .015, y + .02, .50), "metal_dark", .003, tess=0)
+        for y in (.44, 1.20): sc.rod((-.70, y + .02, .27), (.70, y + .02, .27), .014, "steel", 14, tess=0)
+        sc.boxa((-.66, 1.60, .02), (.66, 1.625, .52), "oak_mid", .004, tess=.3)
+        for x, w, c in ((-.42, .34, "marker_blue"), (.0, .34, "rubber"), (.43, .32, "strip_amber")): cable_drum(T(x, .46, .27), .34, w, c)
+        for x, w, c in ((-.46, .24, "plastic_grey"), (-.14, .24, "marker_blue"), (.18, .24, "plastic_white"), (.48, .20, "rubber")): cable_drum(T(x, 1.22, .27), .23, w, c, "plastic_black" if c == "plastic_white" else "oak_mid")
+        for i, (x, w, h) in enumerate(((-.40, .34, .22), (.04, .40, .16), (.42, .26, .26))): sc.box((w, h, .32), "cork", T(x, 1.625 + h / 2, .27) @ RY(i * 5 - 4), .004, tess=.3); sc.box((.04, h + .001, .321), "soffit", T(x, 1.625 + h / 2, .27) @ RY(i * 5 - 4), 0, tess=0)
+        collide((-.69, 0, 0), (.69, 1.86, .62))
+    with sc.at(T(A, 0, 2.22) @ RY(-90)):               # test bench under the east wall, x runs south
+        sc.boxa((-.70, .86, .01), (.70, .90, .66), "oak_mid", .006, tess=.2); [sc.boxa((x - .025, 0, z - .025), (x + .025, .86, z + .025), "metal_dark", .004, tess=.4) for x in (-.66, .66) for z in (.06, .61)]; sc.boxa((-.66, .20, .06), (.20, .225, .60), "metal_dark", .003, tess=.3)
+        sc.boxa((.22, .06, .06), (.64, .84, .62), "cabinet", .004, tess=.3)
+        for j in range(4): sc.boxa((.232, .08 + j * .19, .62), (.628, .262 + j * .19, .636), "cabinet", .004, tess=.3); sc.rod((.34, .22 + j * .19, .65), (.52, .22 + j * .19, .65), .006, "alu", 8, tess=0)
+        for i, (x, w, h) in enumerate(((-.48, .32, .26), (-.10, .36, .20))): sc.box((w, h, .40), "cork", T(x, .225 + h / 2, .33) @ RY(6 - i * 9), .004, tess=.3)
+        sc.boxa((-.70, .90, .005), (.70, 1.34, .022), "plastic_grey", .003, tess=.25); [sc.cyl(.004, .003, "rubber", T(-.62 + i * .08, .98 + j * .08, .0225) @ RX(90), 8, 0, tess=0) for i in range(16) for j in range(5)]
+        for i, c in enumerate(("red", "strip_amber", "marker_blue", "plastic_black", "red")): x = .28 + i * .075; sc.rod((x, 1.06, .040), (x, 1.17, .040), .009, c, 10, tess=0); sc.rod((x, 1.17, .040), (x, 1.27, .040), .0035, "steel", 8, tess=0); sc.rod((x, 1.17, .02), (x, 1.17, .05), .003, "steel", 6, tess=0)
+        sc.boxa((-.70, 1.36, .005), (.70, 1.385, .32), "oak_mid", .004, tess=.25); [sc.boxa((x - .012, 1.20, .005), (x + .012, 1.36, .26), "metal_dark", .003, tess=0) for x in (-.62, .62)]; I.strip(sc, (-.62, 1.356, .26), (.62, 1.356, .26), .026, power=9.0, mat="downlight", chan="g")
+        sc.box((.62, .003, .42), "fabric_blue", T(-.12, .9018, .40), 0, tess=.2); p3("s_esd", .15, T(-.58, 1.28, .024))
+        with sc.at(T(-.42, .90, .24) @ RY(14)):        # oscilloscope
+            sc.boxa((-.17, .015, -.13), (.17, .235, .10), "cabinet", .008, tess=.3); sc.rbox((.17, .13, .004), .006, "screen_small", T(-.06, .13, .1015), 0, tess=0); [sc.cyl(.012, .014, "plastic_black", T(.075 + (i % 2) * .05, .19 - (i // 2) * .05, .107) @ RX(90), 16, .003, tess=0) for i in range(6)]; [sc.cyl(.008, .012, "brass", T(-.12 + i * .06, .038, .106) @ RX(90), 14, .002, tess=0) for i in range(3)]; [sc.box((.03, .015, .20), "rubber", T(q * .13, .0075, -.01), .003, tess=0) for q in (-1, 1)]
+            sc.tube(smooth([(-.12, .038, .115), (-.10, .02, .17), (.02, .006, .22), (.16, .006, .19), (.24, .012, .24)], 5), .0035, "rubber", seg=7, tess=0)
+        with sc.at(T(-.02, .90, .38) @ RY(-6)): sc.boxa((-.17, .006, -.11), (.17, .05, .11), "metal_light", .004, tess=0); sc.boxa((-.155, .050, -.10), (.155, .052, .10), "led_dark", 0, tess=0); [sc.box((.03 + .012 * (i % 3), .012, .022), ["plastic_black", "metal_dark", "steel"][i % 3], T(-.125 + (i % 6) * .05, .058, -.06 + (i // 6) * .06), .001, tess=0) for i in range(18)]      # a module with its lid off
+        with sc.at(T(.42, .90, .22) @ RY(-10)): sc.boxa((-.07, 0, -.08), (.07, .10, .08), "marker_blue", .006, tess=0); sc.cyl(.014, .012, "plastic_white", T(-.03, .055, .085) @ RX(90), 16, .003, tess=0); sc.rbox((.045, .022, .003), .003, "screen_small", T(.03, .065, .081), 0, tess=0); sc.tube(smooth([(.05, .02, .08), (.10, .01, .16), (.02, .02, .24), (-.06, .05, .22)], 5), .004, "rubber", seg=7, tess=0); sc.rod((-.06, .05, .22), (-.13, .085, .20), .008, "strip_amber", 10, tess=0); sc.rod((-.13, .085, .20), (-.17, .105, .19), .003, "steel", 8, tess=0)
+        with sc.at(T(.30, .90, .50) @ RY(20)): sc.rbox((.075, .15, .03), .010, "strip_amber", T(0, .016, 0) @ RX(-90), .006, tess=0); sc.rbox((.05, .035, .002), .003, "screen_small", T(0, .032, -.04) @ RX(-90), 0, tess=0); sc.cyl(.018, .006, "plastic_black", T(0, .034, .02), 18, .002, tess=0)
+        for x, c in ((-.55, "cabinet"), (-.24, "metal_light")): sc.boxa((x - .13, 1.386, .03), (x + .13, 1.52, .27), c, .005, tess=0); [sc.cyl(.014, .012, "plastic_black", T(x - .08 + i * .055, 1.42, .276) @ RX(90), 14, .003, tess=0) for i in range(4)]; sc.rbox((.12, .035, .003), .003, "screen_small", T(x - .03, 1.475, .271), 0, tess=0)
+        P.books(sc, T(.12, 1.386, .14), 6); [sc.box((.14, .10, .20), ["marker_blue", "red"][i], T(.40 + i * .18, 1.436, .16), .006, tess=0) for i in range(2)]; P.mug(sc, T(.60, .90, .46), "plastic_white", 60)
+        collide((-.70, 0, 0), (.70, .92, .66)); collide((-.70, 1.18, 0), (.70, 1.56, .32)); stool(T(-.22, 0, .86))
+    with sc.at(T(5.93, 0, 1.4 + W)):                   # ladder against the north wall
+        for q in (-1, 1): sc.rod((q * .20, .02, .46), (q * .17, 2.36, .05), .021, "alu", 12, tess=.4); sc.box((.05, .035, .06), "rubber", T(q * .20, .0175, .46), .006, tess=0)
+        for i in range(8): f = .115 + i * .115; sc.rod((-.20 + .03 * f, .02 + 2.34 * f, .46 - .41 * f), (.20 - .03 * f, .02 + 2.34 * f, .46 - .41 * f), .013, "alu", 10, tess=0)
+        collide((-.23, 0, 0), (.23, 2.38, .50))
+    with sc.at(face(135)):                             # store cabinet in the south-east corner
+        sc.boxa((1.68, .06, -7.19), (2.62, .96, -6.79), "cabinet", .005, tess=.25); sc.boxa((1.70, 0, -7.17), (2.60, .06, -6.82), "rubber", 0); sc.boxa((1.66, .96, -7.20), (2.64, .985, -6.77), "oak_mid", .004, tess=.25)
+        for q in (0, 1): sc.boxa((1.69 + q * .465, .075, -6.79), (2.145 + q * .465, .945, -6.774), "cabinet", .004, tess=.3); hx = 2.10 if q == 0 else 2.20; sc.rod((hx, .60, -6.758), (hx, .74, -6.758), .006, "alu", 8, tess=0)
+        with sc.at(T(1.92, .985, -6.98) @ RY(8)): sc.boxa((-.19, 0, -.10), (.19, .15, .10), "red", .008, tess=0); sc.boxa((-.19, .15, -.10), (.19, .19, .10), "red", .014, tess=0); sc.tube(smooth([(-.08, .19, 0), (-.07, .235, 0), (.07, .235, 0), (.08, .19, 0)], 4), .008, "plastic_black", seg=8, tess=0); [sc.box((.03, .04, .006), "steel", T(q * .11, .15, .102), .001, tess=0) for q in (-1, 1)]
+        for i, c in enumerate(("marker_blue", "strip_amber", "plastic_grey")): sc.cyl(.055, .045, c, T(2.28 + (i % 2) * .13, .985 + .0225 + .047 * (i // 2), -6.96), 28, .006, tess=0)
+        I.succulent(sc, T(2.52, .985, -7.06), 1.0); frame_pic("map", .74, T(2.15, 1.62, -A)); collide((1.66, 0, -7.2), (2.64, 1.0, -6.75))
+    P.bin(sc, T(6.55, 0, 3.22)); batten_lamp(6.15, 2.55, 1.2, 90, 3.0, 38); batten_lamp(2.0, 5.0, 1.2, 90, 3.0, 30)
 
 
 # ================================================================== the plant hall
@@ -610,9 +678,132 @@ def levelB():
     cable_tray((-8.4, -3.25), (8.6, -3.25), 3.4, .5, H); cable_tray((-1.9, 1.7), (-1.9, 6.7), 3.3, .4, H)
     for x, z, sx, sz in ((-9, LZ, -1, 1), (-9, -7, -1, -1), (9, -7, 1, -1), (9, 1 - W, 1, 1), (3 - W, 7, 1, 1), (-2.3 + W, 7, -1, 1), (-7.2 - W, LZ, 1, 1), (3 + W, 1 + W, -1, -1), (9, 1 + W, 1, -1), (9, 7, 1, 1), (3 + W, 7, -1, 1)): collide((min(x, x + sx * .05), 0, min(z, z + sz * .05)), (max(x, x + sx * .05), H, max(z, z + sz * .05)))   # posts that close the corners
     collide((-9.3, -.3, -7.3), (9.3, 0, 7.3)); collide((-9.3, H, -7.3), (9.3, H + .1, 7.3))
+    plant_dress(H)
     # something to sit on for the person who waits for the generator
     with sc.at(T(-.9, 0, 6.55)): [I.slat(sc, (1.5, .035, .085), "oak_mid", T(0, .44, -.15 + i * .10), .004, tess=.25) for i in range(4)]; [sc.boxa((s * .58 - .02, 0, -.18), (s * .58 + .02, .42, .18), "metal_dark", .004, tess=.3) for s in (-1, 1)]; collide((-.75, 0, -.20), (.75, .46, .20)); fixed_seat("BENCHB", T(0, 0, 0), "Sit on the bench")
     with sc.at(T(0, 0, 7) @ RY(180)): frame_pic("poster_d", .55, T(.9, 1.75, 0)); p3("quick", .55, T(-.35, 1.75, .006))
+
+
+def bent(pts, r):
+    """Straight runs with round elbows."""
+    out = [Vector(pts[0])]
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        a, b, c = Vector(a), Vector(b), Vector(c); p, q = b + (a - b).normalized() * r, b + (c - b).normalized() * r
+        for i in range(8): t = i / 7; out.append(p * (1 - t) ** 2 + b * 2 * t * (1 - t) + q * t * t)
+    return [tuple(v) for v in out + [Vector(pts[-1])]]
+
+def pipe_run(pts, r, mat, up=None, step=1.7, wall_z=None):
+    """Pipe with elbows, joints and hangers (up: height they reach) or brackets on the wall behind (wall_z)."""
+    sc.tube(bent(pts, r * 2.6), r, mat, seg=20, tess=.45)
+    for a, b in zip(pts, pts[1:]):
+        a, b = Vector(a), Vector(b); d = b - a; n = d.normalized(); q = Vector((0, 1, 0)).rotation_difference(n).to_matrix().to_4x4()
+        for i in range(max(1, int((d.length - .6) / step) + 1)):
+            c = a + n * (.45 + i * step)
+            if (c - a).length > d.length - .15: break
+            m = q.copy(); m.translation = c; sc.cyl(r + .010, .035, "metal_dark", m, 22, .003, tess=0)
+            if abs(n.y) < .3 and up: sc.rod(c + Vector((0, r, 0)), (c.x, up, c.z), .006, "steel", 6, tess=0)
+            elif wall_z is not None: sc.boxa((c.x - .02, c.y - .02, min(c.z, wall_z)), (c.x + .02, c.y + .02, max(c.z, wall_z)), "metal_dark", .003, tess=0)
+
+def collar(p, n, r):
+    q = Vector((0, 1, 0)).rotation_difference(Vector(n)).to_matrix().to_4x4(); q.translation = Vector(p) + Vector(n) * .012; sc.cyl(r * 1.8, .024, "steel", q, 28, .004, tess=0)
+
+def gate_valve(p, n, r):
+    """Shut-off valve in a pipe; hung so high that one needs the ladder."""
+    n = Vector(n); q = Vector((0, 1, 0)).rotation_difference(n).to_matrix().to_4x4()
+    def at(d): m = q.copy(); m.translation = Vector(p) + n * d; return m
+    sc.cyl(r * 1.45, .16, "metal_dark", at(0), 24, .02, tess=0)
+    for d in (-.10, .10): sc.cyl(r * 1.9, .022, "metal_dark", at(d), 28, .003, tess=0); [sc.cyl(.009, .040, "steel", at(d) @ T(r * 1.62 * math.cos(k * math.tau / 6), 0, r * 1.62 * math.sin(k * math.tau / 6)), 8, .001, tess=0) for k in range(6)]
+    with sc.at(T(*p)): sc.cyl(r * .8, .09, "metal_dark", T(0, r * 1.45 + .03, 0), 20, .006, tess=0); sc.rod((0, r, 0), (0, r * 1.45 + .20, 0), .010, "steel", 10, tess=0); y = r * 1.45 + .17; w = max(.075, r * 1.2); sc.tube([(w * math.cos(i / 24 * math.tau), y, w * math.sin(i / 24 * math.tau)) for i in range(25)], .010, "red", seg=9, tess=0); [sc.rod((0, y, 0), (w * math.cos(a), y, w * math.sin(a)), .006, "red", 8, tess=0) for a in (0, 1.571, 3.1416, 4.712)]
+
+def pallet(m, seed=0):
+    """Euro pallet, 1.20 (x) by 0.80 (z), 0.144 high."""
+    with sc.at(m):
+        for z in (-.35, 0, .35): sc.boxa((-.60, 0, z - .05), (.60, .022, z + .05), "oak_mid", .002, tess=0); [sc.boxa((x - .07, .022, z - .05), (x + .07, .100, z + .05), "oak_dark", .002, tess=0) for x in (-.53, 0, .53)]; 
+        for x in (-.53, 0, .53): sc.boxa((x - .07, .100, -.40), (x + .07, .122, .40), "oak_mid", .002, tess=0)
+        for i in range(5): z = -.34 + i * .17; sc.boxa((-.60, .122, z - (.072 if i % 2 == 0 else .05)), (.60, .144, z + (.072 if i % 2 == 0 else .05)), "oak_mid", .002, tess=0)
+
+def floor_drain(x0, z0, x1, z1, y=.0018):
+    """Flush steel channel with slots."""
+    hflat([(x0, z0), (x1, z0), (x1, z1), (x0, z1)], y, "steel", tess=.4); lx = x1 - x0 > z1 - z0; L = (x1 - x0) if lx else (z1 - z0); n = int(L / .05)
+    for i in range(n):
+        t = (i + .5) * L / n; a, b, c, d = (x0 + t - .012, x0 + t + .012, z0 + .025, z1 - .025) if lx else (x0 + .025, x1 - .025, z0 + t - .012, z0 + t + .012); hflat([(a, c), (b, c), (b, d), (a, d)], y + .0008, "rubber", tess=1.0)
+
+def plant_dress(H):
+    """What stands and hangs between the lobby, the workshop and the pumps. Nothing here is a control."""
+    N = 1 - W                                          # north face of the workshop wall
+    # ---- pipes along the workshop wall and round its corner
+    for z, x, mat, tag in ((.74, 2.72, "marker_blue", "s_water"), (.50, 2.48, "led_dark", "s_return")):
+        pipe_run([(9, 3.28, z), (x, 3.28, z), (x, 3.28, 7)], .070, mat, up=H - .36 if z > .6 else H); collar((9, 3.28, z), (-1, 0, 0), .07); collar((x, 3.28, 7), (0, 0, -1), .07); gate_valve((6.15 if z > .6 else 5.75, 3.28, z), (1, 0, 0), .07); gate_valve((x, 3.28, 4.9 if z > .6 else 4.4), (0, 0, 1), .07)
+    with sc.at(T(0, 0, .50 - .085) @ RY(180)): [(sc.boxa((x - .245, 3.225, -.012), (x + .245, 3.335, -.002), "metal_dark", .002, tess=0), p3("s_return", .48, T(x, 3.28, 0))) for x in (-7.6, -3.6)]
+    with sc.at(T(2.48 - .085, 0, 0) @ RY(-90)): sc.boxa((5.355, 3.225, -.012), (5.845, 3.335, -.002), "metal_dark", .002, tess=0); p3("s_return", .48, T(5.6, 3.28, 0))
+    pipe_run([(3.34, 0, N - .13), (3.34, 2.78, N - .13), (9, 2.78, N - .13)], .055, "red", wall_z=N); collar((3.34, 0, N - .13), (0, 1, 0), .055); collar((9, 2.78, N - .13), (-1, 0, 0), .055); gate_valve((7.2, 2.78, N - .13), (1, 0, 0), .055); collide((3.26, 0, N - .22), (3.42, 2.8, N))
+    pipe_run([(5.6, 2.78, N - .13), (5.6, H, N - .13)], .035, "red", wall_z=N)
+    with sc.at(T(0, 0, N - .20) @ RY(180)): sc.boxa((-4.745, 2.725, -.012), (-4.255, 2.835, -.002), "metal_dark", .002, tess=0); p3("s_fire", .48, T(-4.5, 2.78, 0))
+    with sc.at(T(0, 0, N) @ RY(180)):                  # signs at eye height; x runs west
+        for n, x in (("s_ears", -5.62), ("s_flame", -5.92)): sc.boxa((x - .125, 1.60, 0), (x + .125, 1.90, .004), "alu", .001, tess=0); p3(n, .24, T(x, 1.75, .006))
+        for i in range(3): sc.rod((-3.55 - i * .06, 1.42, .02), (-3.55 - i * .06, 2.62, .02), .010, "steel", 8, tess=.5); sc.rod((-3.55 - i * .06, 2.60 - i * .05, .02), (-8.9, 2.60 - i * .05, .02), .010, "steel", 8, tess=.5)
+        sc.boxa((-3.76, 1.12, 0), (-3.46, 1.42, .12), "plastic_grey", .006, tess=0); p3("volt", .12, T(-3.61, 1.28, .121))
+        # tool trolley
+        with sc.at(T(-4.18, 0, .30)):
+            sc.boxa((-.36, .13, -.23), (.36, .90, .21), "red", .010, tess=.3); sc.boxa((-.37, .90, -.24), (.37, .925, .24), "rubber", .005, tess=.3); [(sc.boxa((-.34, .15 + a, .21), (.34, .15 + a + h - .012, .228), "red", .004, tess=0), sc.boxa((-.32, .15 + a + h - .035, .228), (.32, .15 + a + h - .022, .240), "alu", .002, tess=0)) for a, h in ((0, .24), (.24, .16), (.40, .11), (.51, .11), (.62, .11))]
+            for x in (-.30, .30):
+                for z in (-.17, .15): sc.cyl(.050, .030, "rubber", T(x, .050, z) @ RZ(90), 22, .006, tess=0); sc.boxa((x - .024, .085, z - .03), (x + .024, .13, z + .03), "steel", .003, tess=0)
+            sc.tube(smooth([(.36, .84, -.17), (.43, .86, -.17), (.44, .86, 0), (.43, .86, .15), (.36, .84, .15)], 4), .011, "chrome", seg=10, tess=0)
+            for i in range(5): sc.rod((-.26 + i * .035, .930, -.12), (-.24 + i * .037, .930, .02 + i * .022), .006, "chrome", 8, tess=0); sc.cyl(.012, .006, "chrome", T(-.24 + i * .037, .930, .03 + i * .022), 14, .001, tess=0)
+            sc.boxa((.08, .925, -.14), (.28, .985, .02), "marker_blue", .006, tess=0); sc.rod((.06, .935, .13), (.24, .935, .10), .011, "strip_amber", 10, tess=0); sc.rod((.24, .935, .10), (.31, .935, .088), .004, "steel", 8, tess=0); collide((-.38, 0, -.24), (.45, .98, .25))
+        # empty pallets, and two drums of glycol on a tray
+        for i in range(6): pallet(T(-6.72 + .018 * math.sin(i * 2.3), i * .146, .46 + .012 * math.cos(i * 3.1)) @ RY(1.6 * math.sin(i * 1.9)))
+        collide((-7.36, 0, .02), (-6.08, .88, .90))
+        with sc.at(T(-8.15, 0, .46)):
+            sc.boxa((-.66, 0, -.36), (.66, .10, .36), "strip_amber", .010, tess=.3); sc.boxa((-.63, .101, -.33), (.63, .104, .33), "vent", 0, tess=.3); collide((-.66, 0, -.38), (.66, 1.0, .38))
+            for x in (-.32, .32): sc.lathe([(0, 0), (.285, 0), (.292, .012), (.286, .03), (.286, .29), (.294, .30), (.286, .31), (.286, .58), (.294, .59), (.286, .60), (.286, .86), (.292, .878), (.280, .885), (.274, .872), (0, .872)], "marker_blue", T(x, .104, 0), 44, tess=0); sc.cyl(.034, .016, "steel", T(x + .17, .984, .06), 20, .003, tess=0); sc.cyl(.018, .014, "steel", T(x - .19, .983, -.05), 16, .003, tess=0); p3("s_water", .30, T(x, .60, .288))
+    # ---- west face of the workshop: a delivery that waits
+    with sc.at(T(2.94, 0, 5.72) @ RY(-90)):            # x runs south, z towards the hall
+        pallet(T(0, 0, .48)); k = 0
+        for y in range(3):
+            for x in (-.39, 0, .39):
+                for z in (.29, .67):
+                    k += 1
+                    if y == 2 and k % 3 != 1: continue
+                    sc.box((.375, .30, .365), "cork", T(x + .006 * math.sin(k * 3), .144 + .151 + y * .302, z + .005 * math.cos(k * 5)) @ RY(1.5 * math.sin(k * 2)), .005, tess=.3); sc.box((.05, .3015, .3665), "soffit", T(x + .006 * math.sin(k * 3), .144 + .151 + y * .302, z + .005 * math.cos(k * 5)) @ RY(1.5 * math.sin(k * 2)), 0, tess=0)
+        collide((-.62, 0, .06), (.62, 1.06, .90))
+    # ---- outside the lobby: lengths of pipe on a rack
+    with sc.at(T(-2.3 + W, 0, 4.45) @ RY(90)):         # x runs north, z towards the hall
+        for x in (-1.2, 0, 1.2):
+            sc.boxa((x - .03, 0, .0), (x + .03, 1.86, .06), "metal_dark", .004, tess=.4); sc.boxa((x - .03, 0, .06), (x + .03, .06, .46), "metal_dark", .004, tess=0); [(sc.boxa((x - .02, y, .06), (x + .02, y + .045, .42), "strip_amber", .004, tess=0), sc.boxa((x - .02, y + .045, .40), (x + .02, y + .10, .42), "strip_amber", .003, tess=0)) for y in (.42, .86, 1.30, 1.72)]
+        k = 0
+        for y, r, n, mats_ in ((.465, .042, 4, ("steel", "steel", "steel", "steel")), (.905, .030, 5, ("marker_blue", "marker_blue", "red", "red", "steel")), (1.345, .022, 7, ("plastic_white", "plastic_white", "plastic_grey", "plastic_grey", "plastic_white", "brass", "brass")), (1.765, .013, 9, ("steel", "brass", "steel"))):
+            for i in range(n): k += 1; L = 1.42 + .10 * math.sin(k * 2.7); o = .08 * math.sin(k * 1.7); sc.cyl(r, 2 * L, mats_[i % len(mats_)], T(o, y + r, .09 + r + i * (2 * r + .004)) @ RZ(90), 16, .0015, tess=.5)
+        collide((-1.62, 0, 0), (1.62, 1.86, .47))
+    # ---- middle of the hall: a marked bay with a spare motor, the pallet truck under it
+    def mark(x0, z0, x1, z1, w=.07): [hflat([(a, c), (b, c), (b, d), (a, d)], .0015, "strip_amber", tess=.5) for a, c, b, d in ((x0, z0, x1, z0 + w), (x0, z1 - w, x1, z1), (x0, z0 + w, x0 + w, z1 - w), (x1 - w, z0 + w, x1, z1 - w))]
+    mark(-1.35, -1.15, 1.25, 1.75); [sc.decal(1.10, 1.10 * h3("s_keep", 1.0), *[((lambda q: ((q[0] + 1) / SIZE3[0], (q[1] + 1) / SIZE3[1], (q[0] + q[2] - 1) / SIZE3[0], (q[1] + q[3] - 1) / SIZE3[1]))(RECT3["s_keep"]))], "print3", T(-.05, .003, 2.05) @ RX(-90), 0.0)]
+    with sc.at(T(-.05, .03, -.30) @ RY(90)):           # pallet lifted by the truck; its long side runs north to south
+        pallet(T(0, .06, 0)); y = .204
+        with sc.at(T(0, y, 0)):
+            for x in (-.20, .20): sc.boxa((x - .05, 0, -.24), (x + .05, .035, .24), "metal_dark", .004, tess=0); [sc.boxa((x - .035, .035, z - .04), (x + .035, .13, z + .04), "marker_blue", .006, tess=0) for z in (-.17, .17)]
+            sc.cyl(.235, .56, "marker_blue", T(0, .33, 0) @ RZ(90), 48, .008, tess=.3)
+            for i in range(36):
+                a = i / 36 * math.tau
+                if not (60 < i * 10 < 120): sc.box((.52, .030, .007), "marker_blue", T(0, .33, 0) @ RX(-i * 10) @ T(0, .248, 0) @ RX(90) @ RX(90), .001, tess=0)
+            for q in (-1, 1): sc.cyl(.262, .055, "marker_blue", T(q * .30, .33, 0) @ RZ(90), 48, .012, tess=.3)
+            sc.cyl(.225, .15, "metal_dark", T(-.40, .33, 0) @ RZ(90), 40, .02, tess=.3); [sc.cyl(.05 + k * .045, .003, "vent", T(-.4765 - k * .0002, .33, 0) @ RZ(90), 32, 0, tess=0) for k in range(3, -1, -1)]
+            sc.cyl(.10, .06, "metal_dark", T(.355, .33, 0) @ RZ(90), 30, .008, tess=0); sc.cyl(.030, .17, "steel", T(.46, .33, 0) @ RZ(90), 24, .004, tess=0); sc.boxa((-.12, .56, -.10), (.10, .68, .10), "marker_blue", .008, tess=0); sc.boxa((-.125, .68, -.105), (.105, .692, .105), "metal_dark", .003, tess=0)
+            for x in (-.14, .16): sc.tube([(x, .33 + .272 * math.sin(math.radians(a)), .272 * math.cos(math.radians(a))) for a in range(-14, 196, 10)], .007, "strip_amber", seg=6, tess=0); [sc.rod((x, .27, q * .268), (x, -.05, q * .36), .006, "strip_amber", 6, tess=0) for q in (-1, 1)]
+        p3("s_spare", .24, T(0, y + .33, .2665)); sc.boxa((-.125, y + .272, .240), (.125, y + .388, .2655), "metal_light", .002, tess=0)
+        collide((-.60, 0, -.40), (.62, .95, .40))
+    with sc.at(T(-.05, 0, .52)):                       # pallet truck, handle towards the south
+        for x in (-.18, .18): sc.boxa((x - .08, .055, -1.15), (x + .08, .085, .10), "strip_amber", .006, tess=.3); sc.cyl(.040, .070, "rubber", T(x, .040, -1.0) @ RZ(90), 20, .004, tess=0)
+        sc.boxa((-.26, .055, .10), (.26, .46, .17), "strip_amber", .010, tess=.3); sc.cyl(.045, .30, "metal_dark", T(0, .40, .26), 24, .008, tess=0); sc.boxa((-.09, .20, .17), (.09, .27, .32), "strip_amber", .008, tess=0); [sc.cyl(.085, .045, "rubber", T(q * .055, .085, .27) @ RZ(90), 30, .006, tess=0) for q in (-1, 1)]
+        sc.rod((0, .30, .29), (0, 1.12, .50), .017, "strip_amber", 14, tess=0); sc.tube(smooth([(0, 1.10, .495), (-.10, 1.16, .51), (-.11, 1.27, .54), (0, 1.29, .545), (.11, 1.27, .54), (.10, 1.16, .51), (0, 1.10, .495)], 4), .012, "metal_dark", seg=10, tess=0); collide((-.27, 0, .06), (.27, 1.28, .56))
+    # ---- water finds its way: channels and gullies
+    floor_drain(-3.2, -2.42, 4.7, -2.20); floor_drain(3.6, -.55, 8.3, -.36); [floor_drain(x - .13, z - .13, x + .13, z + .13) for x, z in ((1.4, 4.3), (-.9, 3.2), (-6.6, 1.2))]
+    # ---- cable ducts on the north side of the lobby
+    with sc.at(T(0, 0, 2.2 - W) @ RY(180)):
+        for i in range(4): sc.rod((2.32, 3.06 + i * .055, .022), (7.18, 3.06 + i * .055, .022), .011, "steel", 8, tess=.5)
+        for x in (2.8, 4.6, 6.4): sc.boxa((x - .02, 3.03, 0), (x + .02, 3.25, .04), "metal_dark", .003, tess=0)
+        for i in range(2): sc.rod((6.72 + i * .06, 1.62, .022), (6.72 + i * .06, 3.06 + i * .055, .022), .011, "steel", 8, tess=.5)
+        sc.boxa((6.60, 1.30, 0), (6.90, 1.62, .13), "plastic_grey", .006, tess=0); p3("volt", .12, T(6.75, 1.46, .131))
 
 
 # ================================================================== the lift
@@ -708,7 +899,7 @@ def roof():
 FILES = {"l9": ("9", level9), "l8": ("8", level8), "l10": ("10", level10), "lb": ("B", levelB), "lift": (None, lift), "land11": ("11", land11), "roof": (None, roof), "move": (None, movables)}
 LISTS = ("PANELS", "SEATS", "SPOTS", "BOXES", "CHAIRS", "LAMPS", "DOWNLIGHTS", "SHADES", "STRIPS", "COVES", "SCENES", "SHELF")
 
-SMOOTH = {"soffit": .34, "felt_night": .26, "plaster": .20, "plaster_dark": .24, "laminate": .20, "epoxy": .24, "tile": .20, "wall_blue": .20, "concrete": .24, "fabric_warm": .08, "leather_tan": .08, "velvet": .08}
+SMOOTH = {"lino": .20, "ceil_night": .30, "soffit": .34, "felt_night": .26, "plaster": .20, "plaster_dark": .24, "laminate": .20, "epoxy": .24, "tile": .20, "wall_blue": .20, "concrete": .24, "fabric_warm": .08, "leather_tan": .08, "velvet": .08}
 def calm(obs):
     """Takes the last blotches of the light bake out of the large plain surfaces (mt.denoise knows only those of the cab)."""
     import numpy as np

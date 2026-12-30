@@ -31,6 +31,9 @@ static var _models := {}           ## name -> surface arrays
 static var _cache := {}
 static var _boxes := {}
 
+## "1 minute", "3 minutes"
+static func many(n: int, word: String) -> String: return "%d %s%s" % [n, word, "" if n == 1 else "s"]
+
 static func ink(c: Variant, other := Color.WHITE) -> Color:
 	return c if c is Color else COLORS.get(str(c), other)
 ## The light of a lamp of this colour, linear, strongest part = 1

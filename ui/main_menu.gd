@@ -84,7 +84,7 @@ func _attract() -> void:
 	Game.staffing = {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}
 	var c := Game.DEFAULT_CONFIG.duplicate(true)
 	c.merge({"seed": randi() % 9999 + 1, "hour": 17.55, "weather": "fair", "traffic": 0.75, "events": false, "dynamic_weather": false, "attract": true, "minutes": 100000.0, "staffing": Game.staffing.duplicate()}, true)
-	Game.config = c; Sim.reset(c); Sim.time_scale = 1.0; Sim.running = true
+	Game.config = c; Game.reset_lighting(); Sim.reset(c); Sim.time_scale = 1.0; Sim.running = true; Bus.lighting_changed.emit(Game.lighting)
 	_shot = -1; _shot_t = 0.0
 
 func _on_state(s: int) -> void:
@@ -215,7 +215,7 @@ func _page_setup() -> void:
 	var how := UiKit.Seg.new([{"value": false, "label": "Tower is running"}, {"value": true, "label": "Dark tower, I start it"}], _setup.get("cold_start", false), 16, 42); how.size_flags_horizontal = Control.SIZE_EXPAND_FILL; how.picked.connect(func(x): _setup.cold_start = x); r3.add_child(how)
 	var hp := UiKit.Seg.new([{"value": "trainee", "label": "Easy"}, {"value": "controller", "label": "Normal"}, {"value": "expert", "label": "Expert"}], Settings.get_v("game/help"), 16, 42); hp.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hp.picked.connect(func(x): Settings.set_v("game/help", x)); r3.add_child(hp)
 	_gap(v, 10)
-	var go := UiKit.Btn.new("Start shift", UiKit.Btn.PRIMARY, 20, Vector2(620, 58)); go.sound = "confirm"; start.append(go)
+	var go := UiKit.Btn.new("Start shift", UiKit.Btn.PRIMARY, 20, Vector2(620, 58)); go.sound = "confirm"; go.set_disabled_soft(not _setup.staffing.values().has("PLAYER")); start.append(go)
 	go.pressed.connect(func(): var c := _setup.duplicate(true); c["title"] = "Free shift"; Game.start_shift(c)); v.add_child(go)
 	_back("title")
 
@@ -226,7 +226,7 @@ func _page_guide() -> void:
 func _page_help() -> void:
 	_heading("How to play")
 	var a := _col(84, 136, 470, 5)
-	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["Q and E", "On a dial: Q turns it left, E turns it right. Hold to keep turning."], ["In a chair", "W A S D rolls it, E gets you up. Double-click a screen to lean in."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you are at a screen."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["Pinch, + -", "Zoom in on a screen. Two fingers move it. Zooms the binoculars (B) too."], ["Space", "Transmit the instruction you built."], ["F", "Select whoever has waited longest."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time."]]:
+	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["Q and E", "On a dial: Q turns it left, E turns it right. Hold to keep turning."], ["In a chair", "W A S D rolls it, E gets you up. Double-click a screen to lean in."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you stand or sit."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["Pinch, + -", "Zoom in on a screen. Two fingers move it. Pinch zooms the binoculars (B) too."], ["Space", "Transmit the instruction you built."], ["F", "Go to the next caller, the most urgent one first."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time."]]:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); a.add_child(h)
 		var kb := _lbl(h, k[0], 17, UiKit.ACCENT, true); kb.add_theme_font_override("font", UiKit.font(true, true)); kb.custom_minimum_size.x = 104
 		_lbl(h, k[1], 17, UiKit.TEXT, false, 340)
@@ -284,5 +284,5 @@ func _page_report() -> void:
 	if Game.config.get("tutorial", "") != "": Settings.set_v("game/tutorial_done", true)
 	scrim.visible = false; fade.visible = false # the page brings its own light
 	var d = load("res://ui/debrief.gd").new().setup(r, inquiry, {"title": t, "record": r.record, "first": r.first}); page.add_child(d)
-	d.again.connect(func(): var c := Game.config.duplicate(true); c.seed = 0 if c.get("tutorial", "") == "" else c.seed; Game.start_shift(c))
+	d.again.connect(func(): var c := Game.asked.duplicate(true); c.seed = 0 if c.get("tutorial", "") == "" else c.seed; Game.start_shift(c))
 	d.menu.connect(func(): Game.to_menu())

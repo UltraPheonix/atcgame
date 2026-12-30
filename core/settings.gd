@@ -26,6 +26,8 @@ const DEFAULTS := {
 	"game/tutorial_done": false,
 	"game/best_scores": {},
 }
+const CHOICES := {"gfx/preset": ["low", "medium", "high", "ultra"], "game/help": ["trainee", "controller", "expert"]}
+const LIMITS := {"gfx/render_scale": [0.5, 1.0], "gfx/fov": [55.0, 95.0], "control/mouse_sens": [0.2, 3.0], "audio/master": [0.0, 1.0], "audio/radio": [0.0, 1.0], "audio/ambience": [0.0, 1.0], "audio/effects": [0.0, 1.0]}
 var data := {}
 const PATH := "user://settings.cfg"
 
@@ -35,7 +37,13 @@ func _ready() -> void:
 	if cf.load(PATH) == OK:
 		for k in DEFAULTS:
 			var p: PackedStringArray = k.split("/")
-			data[k] = cf.get_value(p[0], p[1], DEFAULTS[k])
+			_take(k, cf.get_value(p[0], p[1], DEFAULTS[k]))
+
+## A damaged file must not reach the game: what is not of the right kind stays as it is by default.
+func _take(k: String, v: Variant) -> void:
+	if v is int and DEFAULTS[k] is float: v = float(v)
+	if typeof(v) != typeof(DEFAULTS[k]) or CHOICES.has(k) and not v in CHOICES[k]: return
+	data[k] = clampf(v, LIMITS[k][0], LIMITS[k][1]) if LIMITS.has(k) else v
 
 func get_v(key: String) -> Variant:
 	return data.get(key, DEFAULTS.get(key))
@@ -55,4 +63,4 @@ func save_file() -> void:
 
 ## 0 low, 1 medium, 2 high, 3 ultra
 func quality() -> int:
-	return ["low", "medium", "high", "ultra"].find(get_v("gfx/preset"))
+	return CHOICES["gfx/preset"].find(get_v("gfx/preset"))

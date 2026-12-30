@@ -38,17 +38,17 @@ func push(v: Vector3) -> void:
 	if occupied: return
 	velocity = Vector3(v.x, 0, v.z).limit_length(1.6); _spin = randf_range(-1.5, 1.5); set_physics_process(true)
 
-## Height of the floor under it (tower space): the cab, the platform of the owner's desk, the radar room ...
-func _ground() -> float:
-	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.30, 0), global_position - Vector3(0, 0.40, 0), 1, [get_rid()]); var h := get_world_3d().direct_space_state.intersect_ray(q)
-	return tower.to_local(h.position).y if not h.is_empty() else position.y
-
 func _physics_process(d: float) -> void:
-	var was := position; move_and_slide(); position.y = was.y; var y := _ground()
-	if absf(y - was.y) > 0.03: position = was; velocity *= -0.25      # the edge of the owner's platform: castors do not take a step
-	else: position.y = y
+	var from := position; var low := _floor(); move_and_slide(); var now := _floor()
+	if now < -90.0 or absf(now - low) > 0.03: position = from; velocity *= -0.25          # a step, the stairs or the edge of the owner's platform: castors stop there
+	else: position.y = now
 	velocity = velocity.move_toward(Vector3.ZERO, d * 2.2); rotation.y += _spin * d; _spin = move_toward(_spin, 0.0, d * 2.5)
 	if velocity.length() < 0.02: velocity = Vector3.ZERO; set_physics_process(false)
+
+## Height of the floor under the castors: one desk stands on a step of its own.
+func _floor() -> float:
+	var at := global_position; var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 0.3, 0), at - Vector3(0, 0.5, 0), 1, [get_rid()]))
+	return -99.0 if hit.is_empty() else tower.to_local(hit.position).y
 
 ## Rolls under the person; returns the eye position to use (tower space).
 func take() -> void:

@@ -49,10 +49,7 @@ func tick() -> void:
 	_next = Sim.time + 1.0; _best_streak = maxi(_best_streak, int(Sim.score.get("streak", 0)))
 
 func _longest() -> float:
-	var x := 0.0
-	if Sim.scoring != null and "waits" in Sim.scoring:
-		for k in Sim.scoring.waits: x = maxf(x, Sim.scoring.waits[k][2])
-	return x
+	return Sim.scoring.longest_wait() if Sim.scoring != null else 0.0
 
 ## How it stands now. Things that must not happen only count as done when the shift is over or `ended`.
 func list(ended := true) -> Array:

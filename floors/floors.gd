@@ -18,7 +18,7 @@ const UP := {&"B": &"8", &"8": &"9", &"9": &"10", &"10": &"11"}
 const DOWN := {&"11": &"10", &"10": &"9", &"9": &"8", &"8": &"B"}
 ## ceiling light: colour, strength; desk lamps by day. Every floor has its own temper.
 const LIGHT := {&"11": [Color(1.0, 0.88, 0.72), 0.50], &"10": [Color(0.88, 0.95, 1.0), 0.80], &"9": [Color(1.0, 0.86, 0.68), 0.70], &"8": [Color(1.0, 0.87, 0.70), 0.78], &"B": [Color(1.0, 0.93, 0.80), 0.80]}
-const FLOORS_OF := ["carpet", "laminate", "epoxy", "rug", "rug_dark", "tile", "concrete"]     ## what one walks on, for the light on loose things
+const FLOORS_OF := ["carpet", "lino", "laminate", "epoxy", "rug", "rug_dark", "tile", "concrete"]     ## what one walks on, for the light on loose things
 ## battery lights: level -> [position above the floor, faces (degrees from north), fixed to]
 const EMERGENCY := {
 	&"10": [[Vector3(-3.2, 2.55, 4.03), 0.0, "wall"], [Vector3(0, 2.95, -3.0), 0.0, "ceiling"], [Vector3(4.0, 2.95, 4.3), 90.0, "ceiling"]], &"9": [[Vector3(-3.2, 2.55, 4.03), 0.0, "wall"], [Vector3(0.6, 2.95, -4.4), 0.0, "ceiling"], [Vector3(4.0, 2.95, 4.6), 90.0, "ceiling"]],
@@ -83,7 +83,8 @@ func _own_materials() -> void:
 	var p: ShaderMaterial = mats.get_mat("print2", false).duplicate(); p.set_shader_parameter("tex_a", load("res://assets/floors/print.png")); mats.inner["print3"] = p
 	var fr: ShaderMaterial = mats.get_mat("plaster", false).duplicate(); fr.set_shader_parameter("tint", Color(0.50, 0.56, 0.54)); fr.set_shader_parameter("rough", 0.3); fr.set_shader_parameter("bump", 0.0); fr.set_shader_parameter("glow", Vector3(0.13, 0.145, 0.13)); mats.inner["frosted"] = fr; tower.mats.inner["frosted"] = fr
 	var up: ShaderMaterial = tower.mats.get_mat("print2", false).duplicate(); up.set_shader_parameter("tex_a", load("res://assets/floors/print.png")); tower.mats.inner["print3"] = up      # the landing on 11 is lit like the radar room
-	for m in [["epoxy", "concrete", Color(0.47, 0.50, 0.49), 0.45, 0.0, 0.35, 0.5], ["glazed", "coat", Color(0.20, 0.33, 0.30), 0.30, 0.0, 0.5, 6.0], ["glazed2", "coat", Color(0.88, 0.86, 0.80), 0.30, 0.0, 0.5, 6.0], ["vent", "coat", Color(0.055, 0.057, 0.06), 1.2, 0.0, 0.4, 4.0]]:
+	for m in [["epoxy", "concrete", Color(0.47, 0.50, 0.49), 0.45, 0.0, 0.35, 0.5], ["glazed", "coat", Color(0.20, 0.33, 0.30), 0.30, 0.0, 0.5, 6.0], ["glazed2", "coat", Color(0.88, 0.86, 0.80), 0.30, 0.0, 0.5, 6.0], ["vent", "coat", Color(0.055, 0.057, 0.06), 1.2, 0.0, 0.4, 4.0],
+		["lino", "coat", Color(0.50, 0.485, 0.45), 0.62, 0.0, 0.35, 3.0], ["ceil_night", "coat", Color(0.205, 0.20, 0.195), 1.3, 0.0, 0.6, 3.0]]:
 		var q: ShaderMaterial = mats.get_mat("plaster", false).duplicate(); q.set_shader_parameter("tex_a", load("res://assets/tower/%s_a.png" % m[1])); q.set_shader_parameter("tex_n", load("res://assets/tower/%s_n.png" % m[1]))
 		q.set_shader_parameter("tint", m[2]); q.set_shader_parameter("rough", m[3]); q.set_shader_parameter("metal", m[4]); q.set_shader_parameter("bump", m[5]); q.set_shader_parameter("uv_scale", Vector2.ONE * m[6]); mats.inner[m[0]] = q
 
