@@ -307,7 +307,7 @@ func _closest_on_final() -> void:
 ## A landing or takeoff that looked good or was timed well.
 func _fine_moment(ac: Aircraft, now: int) -> void:
 	if not Game.is_player(&"TWR") and not Game.is_player(&"APP") or ac.phase == P.CRASHED: return
-	var golden := 1.0 if (Sim.hour > 16.8 and Sim.hour < 19.5 or Sim.hour > 5.2 and Sim.hour < 7.5) and Sim.wx.cover < 0.85 else 0.0
+	var golden := 1.0 if absf(Almanac.sun_alt(Sim.day_no, Sim.hour) - 4.0) < 9.0 and Sim.wx.cover < 0.85 else 0.0
 	var big: bool = ac.wake() == "H"
 	if now == P.LANDING_ROLL:
 		if ac.emergency != "": keep("best", "%s is down safely" % ac.callsign, "It landed with %s. You kept the way clear." % emergency_words(ac.emergency), 160.0, [ac.id]); return
