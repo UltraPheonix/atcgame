@@ -1,5 +1,7 @@
 # Boss mode: you run the tower, other people hold the microphones
 
+**Emergencies: `EMERGENCIES.md` stands above everything here. Real situations that are solved with the tools of every day and that matter afterwards, never mini games.**
+
 You are the duty manager. Four controllers, two technicians, the airfield crew, the ramp and the fire station work for you. You never have to clear a plane;
 you make sure that the people who do can. You may still sit down at any desk, but while you do, nobody is running the airport.
 
