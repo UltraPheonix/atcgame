@@ -274,7 +274,7 @@ func set_runway_config(c: Dictionary) -> void:
 		if not a.is_arrival and a.phase in [P.PARKED, P.PUSHBACK] and not rwy_config.dep.is_empty() and (not rwy_config.dep.has(a.assigned_runway) or rwy_config.dep.size() > 1 and a.phase == P.PARKED): out.append(a)
 		elif a.is_arrival and a.phase == P.ARRIVAL and a.approach_runway == "" and not rwy_config.arr.is_empty() and not rwy_config.arr.has(a.assigned_runway): home.append(a)
 	for a in out + home: a.assigned_runway = ""
-	for a in out: a.assigned_runway = traffic.dep_rwy() if traffic is TrafficManager else rwy_config.dep[0]
+	for a in out: a.assigned_runway = traffic.dep_rwy(a.fix) if traffic is TrafficManager else rwy_config.dep[0]
 	for a in home: a.assigned_runway = traffic.arr_rwy() if traffic is TrafficManager else rwy_config.arr[0]
 	Bus.runway_config_changed.emit(rwy_config)
 

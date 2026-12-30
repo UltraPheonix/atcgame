@@ -463,6 +463,7 @@ func _tower() -> Dictionary:
 		if a.controller != &"TWR": continue
 		if not a.on_ground:
 			if a.phase == P.FINAL: _tower_arrival(a, pics, list)
+			elif a.phase == P.GO_AROUND and a.alt() > 400.0 and available(a) and _beside(a): list.append(_act(a, [{"t": "HEADING", "hdg": sim.separation.away_heading(_state(a).dep_rwy, 30.0), "turn": ""}], "Somebody climbs out beside it: turn it away", 118.0))
 			elif available(a) and (a.phase == P.CLIMB and a.alt() > 700.0 or a.phase in [P.GO_AROUND, P.ARRIVAL] and a.alt() > 1500.0) and not refused(a, "CONTACT", 6.0):
 				list.append(_act(a, [{"t": "CONTACT", "pos": &"APP"}], "Airborne and climbing: hand over to Approach", 64.0 + minf(a.alt() / 250.0, 20.0)))
 			continue
@@ -502,6 +503,12 @@ func _no_more_crossings(a: Aircraft) -> bool:
 
 func _secs(d_nm: float, a: Aircraft) -> float:
 	return maxf(d_nm, 0.0) / maxf(a.gs, 60.0) * 3600.0
+
+## A missed approach that still flies along the runway while a departure from the other one does the same next to it.
+func _beside(a: Aircraft) -> bool:
+	var rw: String = _state(a).dep_rwy
+	if not Airport.RWY.has(rw) or a.asg_heading >= 0.0 and absf(Units.turn(a.asg_heading, Airport.RWY[rw].hdg)) > 12.0: return false
+	return sim.aircraft.any(func(o): return not o.is_arrival and (o.phase == P.CLIMB and o.alt() < 5000.0 or o.phase == P.TAKEOFF_ROLL) and Airport.RWY.has(o.assigned_runway) and Airport.RWY[o.assigned_runway].pair != Airport.RWY[rw].pair and Units.dist_nm(o.pos, a.pos) < 4.0)
 
 func _tower_arrival(a: Aircraft, pics: Dictionary, list: Array) -> void:
 	var rw := a.approach_runway
@@ -602,6 +609,7 @@ func _depart(a: Aircraft, rw: String, pic: Dictionary, list: Array) -> void:
 		var against: bool = not sim.rwy_config.dep.has(rw) and not sim.rwy_config.arr.any(func(r): return Airport.RWY[r].hdg == Airport.RWY[rw].hdg)
 		against = against or sim.aircraft.any(func(o): return o.phase == P.FINAL and Airport.RWY.has(o.approach_runway) and absf(Units.turn(Airport.RWY[o.approach_runway].hdg, Airport.RWY[rw].hdg)) > 90.0)
 		if against or ApproachGeometry.is_slow(a.type): hdg = fposmod(Airport.RWY[rw].hdg + (50.0 if against else 30.0) * (-1.0 if Airport.RWY[rw].hdg > 180.0 else 1.0), 360.0)     # the runways were turned round while it waited: out of the way of those who now come in on that side
+		if hdg < 0.0 and sim.rwy_config.dep.size() > 1: hdg = sim.separation.away_heading(rw)      # both runways send planes out: turn each one away from the other
 		list.append(_act(a, [{"t": "TAKEOFF", "runway": rw, "heading": hdg}], "Runway %s is clear and the one ahead is far enough away" % rw, 72.0 + minf(wait_of(a), 60.0) * 0.25))
 	elif not on_rwy and _advice("lineup", a, rw) and pic.lined == null and not crossing_soon and pic.crossing.is_empty() and d > 6.5 and since > 8.0 and since > need - 55.0 and (pic.rolling == null or pic.rolling.gs > 60.0) and pic.landing == null and pic.go.is_empty():
 		if _waiting_to_cross() >= 2 and since < need - 20.0: return
