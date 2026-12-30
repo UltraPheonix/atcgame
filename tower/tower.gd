@@ -397,9 +397,9 @@ func _process(delta: float) -> void:
 			var ln: float = 0.10 + b.now * 2.75; b.film.scale.y = ln; b.film.position.y = -ln * 0.5; b.bar.position.y = -ln
 
 func _tick_clock() -> void:
-	var s := int(Sim.hour * 3600.0) # local time; Halden Bay is eight hours behind UTC
+	var s := int(Sim.hour * 3600.0) # local time, and UTC as the ATIS counts it
 	for k in 2:
-		var t := (s + (28800 if k == 0 else 0)) % 86400; _clock[k].text = "%02d:%02d:%02d" % [t / 3600, t / 60 % 60, t % 60]
+		var t := (s + (AtisBuilder.UTC_OFFSET * 3600 if k == 0 else 0)) % 86400; _clock[k].text = "%02d:%02d:%02d" % [t / 3600, t / 60 % 60, t % 60]
 	var h := Sim.hour as float
 	for k in 3: _hands[k].basis = _spot("wall_clock").basis * Basis(Vector3.BACK, -TAU * [fposmod(h, 12.0) / 12.0, fposmod(h, 1.0), fposmod(h * 60.0, 1.0)][k])
 

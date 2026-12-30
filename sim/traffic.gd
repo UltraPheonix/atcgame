@@ -90,11 +90,13 @@ func transit(fix: String, type: String, rwy: String) -> float:
 
 ## How busy moment t is, 1 = average: banks about 45 minutes apart, or the beats of a shaped shift.
 func demand(t: float) -> float:
+	if DayCurve.on_sim(sim): return DayCurve.demand(self, t)          # endless play: by the clock hour and the weekday
 	if _shape != null: return _shape.intensity((t - _t0) / _length, life.beats() if life != null else _shape.BEATS)
 	return 1.0 + 0.38 * sin(t / 2700.0 * TAU + _bank_phase)
 
 ## Mean seconds between landings at time t.
 func _interval(t: float) -> float:
+	if DayCurve.on_sim(sim): return maxf(MIN_SLOT, DayCurve.after(self, t, rng.randf_range(0.72, 1.28)) - t)
 	var bank := demand(t)
 	return maxf(MIN_SLOT, 3600.0 / (rate * 0.5 * bank) * rng.randf_range(0.72, 1.28))
 
@@ -177,7 +179,7 @@ func add_departure(opts: Dictionary, sched: float, stand := "") -> Aircraft:
 
 ## Next free push time at or after t, so that the scheduled pushes never bunch up more than the field can take.
 func _dep_slot(t: float) -> float:
-	var gap := maxf(75.0, 3600.0 / (rate * 0.5) * (0.55 if _shape == null else 0.7 / demand(t)))
+	var gap := maxf(75.0, 3600.0 / (rate * 0.5) * (0.55 if DayCurve.on_sim(sim) or _shape == null else 0.7 / demand(t)))
 	var times := []
 	for a in sim.aircraft:
 		if not a.is_arrival and a.phase == P.PARKED: times.append(a.sched_time)
@@ -207,6 +209,7 @@ func _arrivals(first: float) -> void:
 		_next_slot += maxf(_interval(_next_slot), 150.0 if _next_slot < _t0 + 700.0 else 0.0)   # the first ones are too close in to be re-spaced
 
 func _fleet() -> void:
+	if DayCurve.on_sim(sim): DayCurve.fleet(self); return
 	var n_dep := rate * 0.5
 	# ---- a fleet on the stands: enough departures for the first 35-40 minutes
 	var count := clampi(int(round(n_dep * 0.62)), 4, 19)
@@ -258,7 +261,7 @@ func _stage_taxi(i: int) -> void:
 
 # ------------------------------------------------------------------ arrivals
 func _schedule_arrival(slot: float, initial := false) -> void:
-	var kind := _flight_kind(true)
+	var kind := _flight_kind(true) if not DayCurve.on_sim(sim) else DayCurve.kind(self, slot)
 	var rwy := arr_rwy()
 	var probe := {}
 	# choose the entry fix that keeps the streams apart, then an operator that would come from there
@@ -394,7 +397,7 @@ func _turnround() -> void:
 		if a.phase != P.ARRIVED or a.tags.has("turn"): continue
 		a.tags.turn = true
 		var span: Array = TURNAROUND[int(a.perf().size)]
-		var sched := _dep_slot(sim.time + rng.randf_range(span[0], span[1]) * 60.0)
+		var sched := _dep_slot(DayCurve.leave_at(self, a, sim.time + rng.randf_range(span[0], span[1]) * 60.0))
 		turnarounds.append({"ac": a, "sched": sched, "swap": sim.time + rng.randf_range(100.0, 200.0)})
 	for x in turnarounds.duplicate():
 		if sim.time < x.swap or x.ac == Game.selected and sim.time < x.swap + 120.0: continue

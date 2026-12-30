@@ -68,6 +68,7 @@ func _write() -> void:
 	var a := _block(X, 52, 860)
 	a.para(0, 860, str(o.get("title", "")) + span_text(r), 17, UiKit.DIM); a.y += 4.0
 	a.para(0, 860, head[0], 38, UiKit.TEXT, true, 1.25)
+	if o.has("farewell"): head[1] = o.farewell
 	if head[1] != "": a.y += 4.0; a.para(0, 800, head[1], 19, Color("b9cad3"))
 	a.finish_page()
 	var top := 52.0 + a.y + 34.0
@@ -119,7 +120,8 @@ func _write() -> void:
 	t.y += 16.0; t.rect(Rect2(0, 0, W2, t.y), Color(UiKit.RAISED, 0.78), 7, Color(UiKit.LINE2, 0.7), true); t.finish_page()
 	# buttons
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); h.modulate.a = 0.0; add_child(h); blocks.append(h); h.set_meta("foot", true)
-	h.add_child(_btn("Work it again", UiKit.Btn.PRIMARY, 200, func(): _leave_with(again)))
+	for w in o.get("ways", []): var k := _btn(w.text, UiKit.Btn.PRIMARY if w.text == "Carry on" else UiKit.Btn.NORMAL, UiKit.width(w.text, 18) + 44.0, _go_way.bind(w.do)); h.add_child(k)      # endless play: when to come back
+	if not o.has("ways"): h.add_child(_btn(o.get("again", "Work it again"), UiKit.Btn.PRIMARY, 200 if not o.has("again") else 260, func(): _leave_with(again)))
 	if crash and host != null and not host.finding.is_empty(): h.add_child(_btn("See the investigation again", UiKit.Btn.NORMAL, 290, func(): visible = false; host.review()))   # a new page comes when it is closed
 	h.add_child(_btn("Main menu", UiKit.Btn.NORMAL, 160, func(): _leave_with(menu)))
 	# the clips
@@ -136,6 +138,9 @@ func _logbook(y: float) -> void:
 	for x in l.rows: b.put(0, 0, x[0], 17, UiKit.DIM); b.put(W1, 0, x[1], 17, UiKit.TEXT, false, false, true); b.y += 26.0
 	for t in l.news.slice(0, clampi(7 - l.rows.size(), 1, 4)): b.para(0, W1, t, 16, UiKit.GOOD, false, 1.35); b.y += 3.0
 	b.finish_page()
+func _go_way(does: Callable) -> void:
+	if host != null: host.hide_clip()
+	does.call()
 
 func _leave_with(s: Signal) -> void:
 	if host != null: host.hide_clip()
@@ -143,7 +148,7 @@ func _leave_with(s: Signal) -> void:
 
 func _place() -> void:
 	for b in blocks: if b.has_meta("foot"): b.position = Vector2(X, size.y - 84)
-	if _chips != null: _chips.size = Vector2(620, 38); _chips.position = Vector2(size.x - 40 - 620, size.y - 76)
+	if _chips != null: _chips.size = Vector2(620, 38); _chips.position = Vector2(size.x - 40 - 620, size.y - 76 - (64.0 if o.has("ways") else 0.0))
 	_caption()
 
 func _caption() -> void:
@@ -154,7 +159,7 @@ func _caption() -> void:
 	_cap.put(w, 0, c.title, 25, UiKit.TEXT, true, false, true); _cap.y += 38.0
 	for l in words: _cap.put(w, 0, l, 17, Color("c3d2da"), false, false, true); _cap.y += 25.0
 	for l in said: _cap.put(w, 0, l, 16, Color("8fb8c8"), false, false, true); _cap.y += 23.0
-	_cap.finish_page(); _cap.position = Vector2(size.x - 40 - w, size.y - 94 - _cap.y)
+	_cap.finish_page(); _cap.position = Vector2(size.x - 40 - w, size.y - 94 - _cap.y - (64.0 if o.has("ways") else 0.0))
 
 func _process(d: float) -> void:
 	_t += d
@@ -199,8 +204,8 @@ static func grade_color(g: String) -> Color:
 	return {"A": UiKit.GOOD, "B": Color("a5d68a"), "C": UiKit.WARN, "D": UiKit.WARN}.get(g.left(1), UiKit.ALERT)
 
 static func span_text(rep: Dictionary) -> String:
-	var m: float = rep.get("minutes", 0.0); var c: Dictionary = rep.get("config", {}); var h := float(c.get("hour", 9.0))
-	return ", %s to %s" % [UiKit.clock(h), UiKit.clock(h + m / 60.0)] if m > 0.5 else ""
+	var m: float = rep.get("minutes", 0.0); var c: Dictionary = rep.get("config", {}); var h := float(rep.get("clock_from", c.get("hour", 9.0)))
+	return ", %s to %s" % [UiKit.clock(h), UiKit.clock(rep.get("clock_to", h + m / 60.0))] if m > 0.5 else ""
 
 ## [big line, small line]
 static func headline(rep: Dictionary) -> Array:

@@ -27,9 +27,11 @@ var _gave := {}                  ## aircraft id -> {position: number of commands
 var _streak := 0
 var _staffed := {}               ## position -> seconds the player worked it
 var _chk := 0.0
+var seconds := 0.0              ## how long this visit lasts; more than sim.time after "Continue"
+var _done: Array = []           ## the last waits that ended: [when, seconds]
 
 func setup(s) -> void:
-	sim = s; points = 0; moments.clear(); waits.clear(); _since.clear(); _prev.clear(); _blamed.clear(); _nagged.clear(); _gave.clear(); _staffed.clear(); _streak = 0
+	sim = s; points = 0; moments.clear(); waits.clear(); _since.clear(); _prev.clear(); _blamed.clear(); _nagged.clear(); _gave.clear(); _staffed.clear(); _streak = 0; seconds = 0.0; _done.clear()
 	n = {"clearances": 0, "wrong_clearances": 0, "strip_errors_caught": 0, "pushes": 0, "taxied": 0, "parked": 0, "takeoffs": 0, "landings": 0, "crossings": 0, "handoffs": 0, "early_handoffs": 0,
 		"losses": 0, "wake": 0, "incursions": 0, "go_arounds": 0, "readbacks_missed": 0, "readbacks_caught": 0, "unanswered": 0, "low_altitude": 0, "emergencies": 0, "emergencies_ok": 0, "crashes": 0}
 	traffic = {"departed": 0, "landed": 0, "losses": 0, "wake": 0, "incursions": 0, "go_arounds": 0}
@@ -64,8 +66,13 @@ func _count_streak(pts: int) -> void:
 ## Books points for the player. Other modules (events) use it too.
 func add(pts: int, text: String, kind := "info", ac: Aircraft = null, notable := false) -> void:
 	points += pts; _count_streak(pts); _publish()
-	if notable or pts <= -40: moments.append({"time": sim.time, "text": text, "good": pts >= 0, "points": pts})
+	if notable or pts <= -40: moments.append({"time": sim.time, "clock": UiKit.clock(sim.hour), "text": text, "good": pts >= 0, "points": pts}); _least_out()
 	Bus.score_event.emit({"points": pts, "text": text, "kind": kind, "ac": ac, "time": sim.time})
+
+## Endless play makes endless moments: the smallest ones go.
+func _least_out() -> void:
+	if moments.size() <= 80: return
+	moments.sort_custom(func(a, b): return absi(a.points) > absi(b.points)); moments.resize(50); moments.sort_custom(func(a, b): return a.time < b.time)
 
 # ------------------------------------------------------------------ commands
 func _on_command(ac: Aircraft, cmd: Dictionary) -> void:
@@ -188,7 +195,7 @@ func _on_crash(a, b, _pos) -> void:
 	n.crashes += 1
 	var names: String = (a.callsign if a else "An aircraft") + (" and " + b.callsign + " collided" if b else " crashed")
 	if responsible([a, b]) or _mine(&"TWR"): add(-1000, names, "crash", a, true)
-	else: moments.append({"time": sim.time, "text": names, "good": false, "points": 0})
+	else: moments.append({"time": sim.time, "clock": UiKit.clock(sim.hour), "text": names, "good": false, "points": 0})
 
 # ------------------------------------------------------------------ radio work
 func _on_request_cleared(ac: Aircraft) -> void:
@@ -220,7 +227,8 @@ func step(dt: float) -> void:
 	if _chk < 1.0: return
 	for p in Airport.POSITIONS:
 		if _mine(p): _staffed[p] = _staffed.get(p, 0.0) + _chk
-	_chk = 0.0
+	seconds += _chk; _chk = 0.0
+	if Game.free != null: Game.free.second()
 	for a in sim.aircraft:
 		var w: Dictionary = _pending.get(a.id, {})
 		if not w.is_empty() and (a.request != w.kind or w.mine != _mine(a.controller)): _close_wait(a, w); w = {}     # a desk that changes hands starts a new count
@@ -236,16 +244,17 @@ func _close_wait(a: Aircraft, w: Dictionary) -> void:
 	if not w.mine: return
 	var t: float = sim.time - w.t0; var k: StringName = w.kind
 	var r: Array = waits.get_or_add(k, [0, 0.0, 0.0])
-	r[0] += 1; r[1] += t; r[2] = maxf(r[2], t)
+	r[0] += 1; r[1] += t; r[2] = maxf(r[2], t); _done.append([sim.time, t]); if _done.size() > 300: _done = _done.slice(-200)
 
 ## Pilots who are still waiting for the player at this moment: [[kind, seconds]]
 func open_waits() -> Array:
 	return _pending.values().filter(func(w): return w.mine).map(func(w): return [w.kind, sim.time - w.t0])
 
-## The longest anybody had to wait, answered or not.
-func longest_wait() -> float:
+## The longest anybody had to wait, answered or not; with `since` only what ended after that moment.
+func longest_wait(since := -INF) -> float:
 	var x := 0.0
-	for k in waits: x = maxf(x, waits[k][2])
+	if since == -INF: for k in waits: x = maxf(x, waits[k][2])
+	else: for w in _done: if w[0] >= since: x = maxf(x, w[1])
 	for w in open_waits(): x = maxf(x, w[1])
 	return x
 
@@ -256,9 +265,9 @@ func grade_of(pct: float) -> String:
 	return "F"
 
 func report() -> Dictionary:
-	var hours: float = maxf(sim.time / 3600.0, 0.05)
+	var time := maxf(sim.time, seconds); var hours := maxf(time / 3600.0, 0.05); var k_ := 1.0 / maxf(hours, 1.0) if DayCurve.on_sim(sim) else 1.0       # whoever works for six hours may make six times the mistakes of one
 	var work: int = n.clearances + n.pushes + n.taxied + n.parked + n.takeoffs + n.landings + n.crossings + n.handoffs
-	var safety := clampf(100.0 - n.losses * 16.0 - n.wake * 9.0 - n.incursions * 28.0 - n.low_altitude * 6.0 - n.crashes * 100.0, 0.0, 100.0)
+	var safety := clampf(100.0 - (n.losses * 16.0 + n.wake * 9.0 + n.incursions * 28.0 + n.low_altitude * 6.0) * k_ - n.crashes * 100.0, 0.0, 100.0)
 	var late := 0.0; var cnt := 0; var delays := {}
 	var all := waits.duplicate(true)
 	for w in open_waits(): # nobody answered them; those who have only just called are left out
@@ -268,17 +277,16 @@ func report() -> Dictionary:
 		delays[REQUEST_NAME[k]] = {"count": r[0], "average": r[1] / maxi(r[0], 1), "longest": r[2]}
 		late += maxf(0.0, r[1] / maxi(r[0], 1) - FAIR_WAIT[k] * 0.6) * r[0]; cnt += r[0]
 	var avg_late := late / maxi(cnt, 1)
-	var service := clampf(100.0 - avg_late * 0.55 - float(n.unanswered) / maxf(work, 6.0) * 110.0 - n.go_arounds * 7.0, 0.0, 100.0)
-	var accuracy := clampf(100.0 - float(n.wrong_clearances) / maxi(n.clearances, 1) * 120.0 - n.readbacks_missed * 9.0 - n.early_handoffs * 4.0, 0.0, 100.0)
+	var service := clampf(100.0 - avg_late * 0.55 - float(n.unanswered) / maxf(work, 6.0) * 110.0 - n.go_arounds * 7.0 * k_, 0.0, 100.0)
+	var accuracy := clampf(100.0 - float(n.wrong_clearances) / maxi(n.clearances, 1) * 120.0 - (n.readbacks_missed * 9.0 + n.early_handoffs * 4.0) * k_, 0.0, 100.0)
 	var pct := safety * 0.5 + service * 0.3 + accuracy * 0.2
 	if n.crashes > 0: pct = 0.0
 	elif work < 3: pct = minf(pct, 75.0)
-	moments.sort_custom(func(a, b): return absi(a.points) > absi(b.points))
-	var top := moments.slice(0, 10)
+	var top := moments.duplicate(); top.sort_custom(func(a, b): return absi(a.points) > absi(b.points)); top = top.slice(0, 10)
 	top.sort_custom(func(a, b): return a.time < b.time)
 	var tot := [0, 0.0]
 	for k in all: tot[0] += all[k][0]; tot[1] += all[k][1]
-	return {"grade": grade_of(pct), "percent": snappedf(pct, 0.1), "points": points, "minutes": sim.time / 60.0, "safety": safety, "service": service, "accuracy": accuracy,
+	return {"grade": grade_of(pct), "percent": snappedf(pct, 0.1), "points": points, "minutes": time / 60.0, "safety": safety, "service": service, "accuracy": accuracy,
 		"movements": traffic.departed + traffic.landed, "departed": traffic.departed, "landed": traffic.landed, "movements_per_hour": (traffic.departed + traffic.landed) / hours,
 		"counts": n.duplicate(), "traffic": traffic.duplicate(), "delays": delays, "average_wait": tot[1] / maxi(tot[0], 1), "handled": work,
 		"moments": top, "staffed": _staffed.duplicate(), "summary": _summary(pct, work)}
@@ -292,3 +300,13 @@ func _summary(pct: float, work: int) -> String:
 	if pct >= 92.0: return "A clean, brisk shift. The next controller finds a tidy board."
 	if pct >= 76.0: return "Solid work with a few loose ends."
 	return "You got through it. There is time to win back on the ground and on the radio."
+
+# ------------------------------------------------------------------ the endless airport remembers (core/freeplay.gd): one visit goes on after "Continue"
+const FORGET := ["sim"]
+func save() -> Dictionary:
+	var d := Keep.of(self, FORGET); d.staffed = _staffed.duplicate(); d.time = sim.time; return d
+func load(d: Dictionary) -> void:
+	Keep.into(self, d, FORGET); for p in Airport.POSITIONS: if d.get("staffed") is Dictionary and d.staffed.has(p): _staffed[p] = Keep.fit(0.0, d.staffed[p])
+	var t: float = Keep.fit(0.0, d.get("time")); moments = moments.filter(func(m): return m is Dictionary and m.has("text") and m.has("points")); for m in moments: m.time = float(m.get("time", 0.0)) - t
+	for k in waits.keys(): if not REQUEST_NAME.has(k) or not waits[k] is Array or waits[k].size() != 3: waits.erase(k)
+	_publish()

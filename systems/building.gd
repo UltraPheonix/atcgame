@@ -112,6 +112,7 @@ var alarms := {}                      ## id -> {text, level, t, ack}
 var outside_temp := 12.0
 var damp := 0.4
 var hour := 12.0                      ## set by systems.gd: time of day, cloud 0..1. They decide what the solar roof gives
+var sunrise := 6.0; var sunset := 18.0; var sun_high := 1.0      ## in endless play they follow the date: long summer days, a low winter sun
 var cover := 0.4
 var wet := 0.0                        ## 0..1: water on the panels takes a little more
 # ---- the computers in more detail (systems/console.gd shows it)
@@ -207,7 +208,7 @@ func ups_share() -> float: return ups_kwh / UPS_KWH
 
 ## What the roof could give now: height of the sun, cloud, rain on the glass.
 func sun_kw() -> float:
-	var sun := maxf(0.0, sin((hour - 6.0) / 12.0 * PI)) if hour > 6.0 and hour < 18.0 else 0.0
+	var sun := maxf(0.0, sin((hour - sunrise) / (sunset - sunrise) * PI)) * sun_high if hour > sunrise and hour < sunset else 0.0
 	return SOLAR_KW * pow(sun, 1.15) * (1.0 - 0.78 * clampf(cover, 0.0, 1.0)) * (1.0 - 0.15 * clampf(wet, 0.0, 1.0))
 func solar_to_battery() -> float: return minf(solar_kw, SOLAR_TO_BATTERY)
 
@@ -563,3 +564,10 @@ func _alarms() -> void:
 	_alarm("recorder", not recording() and board.UPS and server_for("net") != "", "Nothing is being recorded", "info")
 	_alarm("cameras", server_for("camera") == "" and board.UPS and server_for("net") != "", "Cameras are not recorded", "info")
 	_alarm("display", server_for("display") == "" and board.UPS and server_for("net") != "", "Wall screens have no picture", "info")
+
+# ================================================================== the endless airport remembers (core/freeplay.gd)
+const FORGET := ["hour", "cover", "wet", "damp", "outside_temp", "sunrise", "sunset", "sun_high", "solar_kw", "history", "alarms", "lamp_test", "silenced", "blip", "shed", "load_kw"]
+func save() -> Dictionary: return Keep.of(self, FORGET)
+func load(d: Dictionary) -> void:
+	Keep.into(self, d, FORGET); Keep.only(breakers, CIRCUITS.keys()); for x in [servers, server_switch, info]: Keep.only(x, SERVERS.keys())
+	changed.emit("power"); changed.emit("server")

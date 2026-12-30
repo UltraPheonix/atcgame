@@ -164,7 +164,7 @@ func _free() -> bool:
 
 ## 0 = there is no reason for it now, 1 = a normal reason, more = a strong one.
 func _cause(k: String) -> float:
-	var f := sys.f; var cold := f.temp_c <= 1.0; var gale := f.wind_kt > 20.0; var dawn := minf(absf(f.hour - 6.7), absf(f.hour - 18.5)) < 1.6; var night := f.hour > 21.0 or f.hour < 6.0
+	var f := sys.f; var cold := f.temp_c <= 1.0; var gale := f.wind_kt > 20.0; var dawn := minf(absf(f.hour - Almanac.sunrise(Sim.day_no)), absf(f.hour - Almanac.sunset(Sim.day_no))) < 1.6; var night := f.hour > 21.0 or f.hour < 6.0
 	match k:
 		"drain": return 2.0 if f.rain > 0.6 else (1.0 if f.rain > 0.3 else 0.0)
 		"frost": return (1.6 if night or f.hour < 8.0 else 0.6) if f.temp_c <= 0.0 and (f.temp_c - f.dew_c < 2.5 or f.surface[AirportField.PAIRS[0]][1].water > 0.05) and f.snow < 0.5 else 0.0

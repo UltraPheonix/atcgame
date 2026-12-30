@@ -2,6 +2,8 @@ class_name WeatherModel
 extends RefCounted
 ## Evolves Sim.wx. A shift gets a storyline (keyframes generated from the preset and the seed) that is interpolated
 ## slowly; on top of it the wind breathes from second to second. `mean_dir` / `mean_kt` are the two-minute averages.
+## In endless play (cfg.endless with dynamic_weather) there is no storyline: `climate` (sim/climate.gd) holds the plan of the weather by clock time and Sim.wx follows it,
+## never faster than a person can watch, however fast the clock runs. outlook(), tendency() and cells() are what the forecast, the pressure and the radar show.
 
 const KEYS := ["wind_kt", "gust_kt", "vis_sm", "ceiling_ft", "cover", "precip_rate", "temp_c", "dew_c", "altimeter"]
 const EMIT_STEPS := {"wind_kt": 4.0, "gust_kt": 6.0, "ceiling_ft": 400.0, "cover": 0.12, "precip_rate": 0.15, "temp_c": 2.0, "altimeter": 0.02}
@@ -20,6 +22,14 @@ var _gust := 0.0; var _gust_t := 5.0
 var _next_flash := 9.0
 var _emitted := {}
 var _chk := 0.0
+# endless play
+var climate: Climate = null
+var target := {}               ## the weather of the plan at this minute (Climate.at)
+var _look := 0.0; var _long := 0.0
+var _was_h := 0.0
+var _wind := Vector2.ZERO
+var _cells: Array = []; var _cells_t := 0.0
+var _outlook: Array = []; var _outlook_t := -1e9
 
 func setup(s) -> void:
 	sim = s
@@ -30,6 +40,8 @@ func setup(s) -> void:
 	var wx: WeatherState = sim.wx
 	var base := 270.0 if cfg.get("flow", "WEST") == "WEST" else 90.0
 	wx.wind_dir = fposmod(base + rng.randf_range(-28.0, 28.0), 360.0)
+	climate = null; target = {}; _cells = []; _outlook = []; _outlook_t = -1e9
+	if dynamic and cfg.get("endless", false) and not cfg.get("attract", false) and sim.has_method("now_h"): _begin(cfg); return
 	for k in cfg.get("wx_first", {}): wx.set(k, cfg.wx_first[k])
 	if cfg.has("temp_c") or cfg.get("wx", {}).has("temp_c"): wx.dew_c = minf(wx.dew_c, wx.temp_c)      # somebody has chosen the temperature
 	else: _diurnal(wx, float(cfg.get("hour", 9.0)))
@@ -132,24 +144,8 @@ func _storyline() -> void:
 func step(dt: float) -> void:
 	var wx: WeatherState = sim.wx
 	var t: float = sim.time
-	# ---- slow story
-	while frames.size() > 2 and t >= frames[1].t: frames.pop_front()
-	if dynamic and frames.size() <= 2 and t >= frames[-1].t: _extend()
-	var a: Dictionary = frames[0]; var b: Dictionary = frames[-1] if frames.size() == 1 else frames[1]
-	var k := 1.0 if b.t <= a.t else smoothstep(0.0, 1.0, clampf((t - a.t) / (b.t - a.t), 0.0, 1.0))
-	mean_dir = fposmod(a.dir + Units.turn(a.dir, b.dir) * k, 360.0)
-	mean_kt = lerpf(a.wind_kt, b.wind_kt, k); mean_gust = lerpf(a.gust_kt, b.gust_kt, k)
-	if mean_gust < mean_kt + 4.0: mean_gust = 0.0
-	for q in ["cover", "precip_rate", "temp_c", "dew_c", "altimeter"]: wx.set(q, lerpf(a[q], b[q], k))
-	# visibility and ceiling are perceived logarithmically
-	wx.vis_sm = exp(lerpf(log(a.vis_sm), log(b.vis_sm), k))
-	var ce := exp(lerpf(log(a.ceiling_ft), log(b.ceiling_ft), k))
-	wx.ceiling_ft = 99999.0 if wx.cover < 0.2 or ce > 24000.0 else ce
-	if wx.precip_rate < 0.04: wx.precip_rate = 0.0; wx.precip = "none"
-	else: wx.precip = "snow" if wx.temp_c < 0.5 else "rain"
-	var th: bool = a.thunder and (b.thunder or k < 0.5)
-	if th and storm.is_empty(): _start_cell(0.35)
-	wx.thunder = th
+	if climate != null: _follow(dt)
+	else: _tell(t)
 	# ---- second to second
 	_gust_t -= dt
 	if _gust_t <= 0.0:
@@ -167,6 +163,103 @@ func step(dt: float) -> void:
 	if _chk <= 0.0:
 		_chk = 2.0
 		if _meaningful(wx): _remember(wx); Bus.weather_changed.emit(wx)
+
+func _tell(t: float) -> void:
+	var wx: WeatherState = sim.wx
+	while frames.size() > 2 and t >= frames[1].t: frames.pop_front()
+	if dynamic and frames.size() <= 2 and t >= frames[-1].t: _extend()
+	var a: Dictionary = frames[0]; var b: Dictionary = frames[-1] if frames.size() == 1 else frames[1]
+	var k := 1.0 if b.t <= a.t else smoothstep(0.0, 1.0, clampf((t - a.t) / (b.t - a.t), 0.0, 1.0))
+	mean_dir = fposmod(a.dir + Units.turn(a.dir, b.dir) * k, 360.0)
+	mean_kt = lerpf(a.wind_kt, b.wind_kt, k); mean_gust = lerpf(a.gust_kt, b.gust_kt, k)
+	if mean_gust < mean_kt + 4.0: mean_gust = 0.0
+	for q in ["cover", "precip_rate", "temp_c", "dew_c", "altimeter"]: wx.set(q, lerpf(a[q], b[q], k))
+	# visibility and ceiling are perceived logarithmically
+	wx.vis_sm = exp(lerpf(log(a.vis_sm), log(b.vis_sm), k))
+	var ce := exp(lerpf(log(a.ceiling_ft), log(b.ceiling_ft), k))
+	wx.ceiling_ft = 99999.0 if wx.cover < 0.2 or ce > 24000.0 else ce
+	if wx.precip_rate < 0.04: wx.precip_rate = 0.0; wx.precip = "none"
+	else: wx.precip = "snow" if wx.temp_c < 0.5 else "rain"
+	var th: bool = a.thunder and (b.thunder or k < 0.5)
+	if th and storm.is_empty(): _start_cell(0.35)
+	wx.thunder = th
+
+# ================================================================== endless play: the plan of sim/climate.gd becomes the weather outside
+func _begin(cfg: Dictionary) -> void:
+	climate = Climate.new(); var now: float = sim.now_h(); var kept: Variant = cfg.get("weather_state")
+	if kept is Dictionary and Climate.sound(kept, now): climate.restore(kept, now)
+	else: climate.start(int(cfg.get("seed", 1)), now, str(cfg.get("weather", "auto")))
+	frames = []; storm = {}; story = "climate"; _snap()
+	# the crews of the first minute already use the runways of this wind
+	var flow := preferred_flow(str(cfg.get("flow", "WEST")))
+	if flow != sim.rwy_config.flow: sim.rwy_config = sim._config_for(flow)
+	sim.cfg.flow = flow
+	_rvr(sim.wx); _remember(sim.wx)
+
+## A small dictionary for the saved airport; comes back as cfg.weather_state.
+func save() -> Dictionary: return climate.save() if climate != null else {}
+
+## The weather of this moment at once: at the beginning, and when somebody has set the clock.
+func _snap() -> void:
+	var now: float = sim.now_h(); var wx: WeatherState = sim.wx
+	climate.ensure(now); target = climate.at(now); _was_h = now; _look = 1.0; _long = 0.0; _outlook_t = -1e9
+	_wind = Vector2(sin(deg_to_rad(target.dir)), cos(deg_to_rad(target.dir))) * target.kt; mean_dir = target.dir; mean_kt = target.kt; mean_gust = target.gust; wx.wind_dir = mean_dir; wx.wind_kt = mean_kt; wx.gust_kt = mean_gust
+	wx.vis_sm = target.vis; _ceiling(target.ceil); wx.cover = target.cover; wx.high = target.high; wx.precip_rate = target.rate; wx.precip = target.precip; wx.temp_c = target.temp; wx.dew_c = target.dew; wx.altimeter = target.p; wx.thunder = target.thunder
+	wx.wetness = climate.wetness(now); wx.snow_mm = climate.snow_mm(now); _sky(now)
+
+var _ceil := 12000.0
+func _ceiling(ft: float) -> void:
+	_ceil = ft; sim.wx.ceiling_ft = 99999.0 if sim.wx.cover < 0.2 or ft > 24000.0 else ft
+
+func _follow(dt: float) -> void:
+	var now: float = sim.now_h(); var speed: float = sim.day_speed; var wx: WeatherState = sim.wx
+	if absf(now - _was_h) > 0.1 + dt * speed / 1200.0: _snap(); return
+	_was_h = now; _look -= dt; _long -= dt
+	if _long <= 0.0: _long = 20.0; climate.ensure(now); wx.snow_mm = climate.snow_mm(now)
+	if _look <= 0.0: _look = 1.0; target = climate.at(now); _sky(now)
+	# real seconds: nobody should see a jump because the clock runs fast
+	var k := dt * maxf(1.0, speed / 8.0)
+	_wind = _wind.move_toward(Vector2(sin(deg_to_rad(target.dir)), cos(deg_to_rad(target.dir))) * target.kt, 0.16 * k)
+	mean_kt = _wind.length(); if mean_kt > 0.3: mean_dir = fposmod(rad_to_deg(atan2(_wind.x, _wind.y)), 360.0)
+	mean_gust = target.gust if target.gust > 0.0 and mean_gust <= 0.0 else move_toward(mean_gust, target.gust, 0.2 * k)
+	if mean_gust < mean_kt + 4.0: mean_gust = 0.0
+	wx.vis_sm = exp(move_toward(log(wx.vis_sm), log(target.vis), 0.0173 * k)); wx.cover = move_toward(wx.cover, target.cover, k / 90.0); wx.high = move_toward(wx.high, target.high, k / 120.0)
+	_ceiling(exp(move_toward(log(_ceil), log(target.ceil), 0.02 * k)))
+	wx.precip_rate = move_toward(wx.precip_rate, target.rate, k / 60.0); wx.temp_c = move_toward(wx.temp_c, target.temp, k / 30.0); wx.dew_c = minf(move_toward(wx.dew_c, target.dew, k / 30.0), wx.temp_c); wx.altimeter = move_toward(wx.altimeter, target.p, 0.0005 * k)
+	if wx.precip_rate < 0.04: wx.precip = "none"; wx.precip_rate = maxf(wx.precip_rate, 0.0) if target.rate > 0.0 else 0.0
+	else: wx.precip = "snow" if wx.temp_c < 0.5 else "rain"
+	wx.thunder = target.thunder
+
+## What moves about in the sky: the cells for the radar, and the nearest thunderstorm for everybody who has to keep away from it.
+func _sky(now: float) -> void:
+	var speed: float = sim.day_speed; var near := INF; var was := storm; _cells = []; _cells_t = sim.time; storm = {}
+	for e in climate.echoes(now):
+		var from := deg_to_rad(e.from); var c := {"pos": Vector3(e.pos.x, 0.0, -e.pos.y) * Units.M_PER_NM, "vel": -Vector3(sin(from), 0.0, -cos(from)) * e.kt * Units.MS_PER_KT * speed, "radius_nm": e.r, "strength": e.s, "thunder": e.thunder, "kind": e.kind}
+		_cells.append(c); var d: float = e.pos.length()
+		if e.thunder and d < 26.0 and d < near: near = d; storm = c.duplicate()
+	if was.is_empty() and not storm.is_empty(): _next_flash = 6.0
+
+## The rain on the radar: [{pos, vel, radius_nm, strength 0..1, thunder, kind "front" | "shower" | "wide"}]
+func cells() -> Array:
+	if climate == null: return [storm.merged({"thunder": true, "kind": "shower"})] if not storm.is_empty() else []
+	var dt: float = sim.time - _cells_t
+	return _cells.map(func(c): return c.merged({"pos": c.pos + c.vel * dt}, true))
+
+## The next changes the weather office expects: [{in: s of play, h: abs hour, clock 0..24, kind, words}]. In ordinary shifts [] (panels read `frames`).
+func outlook(hours := 24.0) -> Array:
+	if climate == null: return []
+	if sim.time - _outlook_t > 60.0: _outlook_t = sim.time; _outlook = climate.outlook(sim.now_h(), 24.0, sim.rwy_config.flow)
+	var out := []; var now: float = sim.now_h()
+	for e in _outlook: if e.h > now + 0.05 and e.h < now + hours: out.append({"in": (e.h - now) * 3600.0 / sim.day_speed, "h": e.h, "clock": fposmod(e.h, 24.0), "kind": e.kind, "words": e.words})
+	return out
+
+## The cause of a clock day when it is the weather (core/freeplay.gd asks every morning at four), else {}.
+func day_cause(day: int) -> Dictionary: return climate.day_cause(day, sim.now_h()) if climate != null else {}
+
+## [change of the pressure in three hours, "falling fast" .. "rising fast"]
+func tendency() -> Array:
+	if climate != null: var d := climate.tendency(sim.now_h()); return [d, Climate.tendency_words(d)]
+	return [0.0, "steady"]
 
 ## Keeps an open-ended shift interesting once its first storyline has played out.
 func _extend() -> void:
@@ -200,7 +293,7 @@ func _thunder(dt: float) -> void:
 		if sim.wx.has_meta("storm"): sim.wx.remove_meta("storm")
 		return
 	storm.pos += storm.vel * dt
-	if not sim.wx.thunder: storm.strength = maxf(0.0, storm.strength - dt / 400.0)
+	if not sim.wx.thunder and climate == null: storm.strength = maxf(0.0, storm.strength - dt / 400.0)
 	var d := Vector2(storm.pos.x, storm.pos.z).length() / Units.M_PER_NM
 	if storm.strength <= 0.0 or d > 26.0: storm = {}; return
 	sim.wx.set_meta("storm", storm)
@@ -236,4 +329,4 @@ func preferred_flow(current: String) -> String:
 	return current
 
 func report() -> Dictionary:
-	return {"story": story}
+	return {"story": story if climate == null else climate.system_at(sim.now_h()).kind}

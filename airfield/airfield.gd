@@ -47,7 +47,7 @@ func _process(dt: float) -> void:
 
 static func night_now() -> float:
 	if is_instance_valid(Game.world) and "night" in Game.world: return Game.world.night
-	return clampf((absf(Sim.hour - 13.0) - 6.0) / 1.0, 0.0, 1.0)
+	return Almanac.dark(Sim.day_no, Sim.hour)
 
 ## Brightness step (0..5) a tower would choose for the light and visibility.
 static func auto_step(night: float, vis_sm: float, ceiling_ft: float) -> int:

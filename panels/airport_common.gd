@@ -39,6 +39,12 @@ static func about(s: float) -> String:
 	if s < 50.0: return "under a minute"
 	var m := roundi(s / 60.0); return "1 minute" if m == 1 else "%d minutes" % m
 
+## "in 5 minutes", or in endless play, where the clock runs faster than a watch, "at 14:20" (tomorrow and later with the day).
+static func when(e: Dictionary) -> String:
+	if not e.has("h"): return "in " + about(e["in"])
+	return "%sat %s" % ["tomorrow " if floori(e.h / 24.0) > Sim.day_no else "", UiKit.clock(floorf(e.clock * 6.0) / 6.0)]
+
+static func up(s: String) -> String: return s.substr(0, 1).to_upper() + s.substr(1)
 static func low(s: String) -> String: return s.substr(0, 1).to_lower() + s.substr(1)
 
 # ================================================================== the gap: when does the next aircraft need the runway?
@@ -306,13 +312,15 @@ static func fog_coming(f: AirportField) -> float:
 	if f.vis_sm < 1.0: return -1.0
 	var w = Sim.get("weather")
 	if w == null or not "frames" in w: return 0.0
+	if w.climate != null: for e in w.outlook(3.0): if e.kind == "fog" and e["in"] < 900.0: return e["in"]
 	for q in w.frames: if q.t > Sim.time and q.t < Sim.time + 900.0 and q.get("vis_sm", 10.0) < 1.0: return q.t - Sim.time
 	return 0.0
 
-## What the weather office expects: [{in: s, words}] of the next changes worth a sentence.
+## What the weather office expects: [{in: s, words, clock: hour of the day in endless play}] of the next changes worth a sentence.
 static func forecast() -> Array:
 	var out := []; var w = Sim.get("weather"); var wx = Sim.wx
 	if w == null or not "frames" in w or wx == null: return out
+	if w.climate != null: return w.outlook(18.0)
 	var was := {"vis_sm": wx.vis_sm, "precip_rate": wx.precip_rate, "wind_kt": wx.wind_kt, "gust_kt": wx.gust_kt, "ceiling_ft": wx.ceiling_ft, "thunder": wx.thunder}
 	for q in w.frames:
 		if q.t <= Sim.time + 20.0 or q.t > Sim.time + 3000.0: continue

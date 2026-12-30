@@ -27,7 +27,7 @@ func _process(dt: float) -> void:
 func entries() -> Array:
 	var out := OLD.duplicate(); var b := room.b; if b == null: return out
 	out.append(["", "Today"])
-	for j in b.journal: var h := fposmod(Sim.hour - (b._time - float(j.t)) / 3600.0, 24.0); out.append(["%02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)], j.text])
+	for j in b.journal: var h: float = Sim.clock_at(Sim.time - (b._time - float(j.t))); out.append(["%02d:%02d" % [int(h), int(fmod(h, 1.0) * 60.0)], j.text])
 	if b.journal.is_empty(): out.append(["", "All quiet so far."])
 	return out
 

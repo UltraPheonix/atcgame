@@ -69,7 +69,7 @@ func update(delta: float, s: Dictionary) -> void:
 	if _rain.visible: _feed(_rain, {"t": _t, "rate": s.rain, "wind": s.wind, "light": light})
 	if _snow.visible: _feed(_snow, {"t": _t, "rate": s.snowfall, "wind": s.wind, "light": light})
 	if _curtain.visible: _curtain.position = cp; _feed(_curtain, {"t": _t, "rate": maxf(s.rain, s.snowfall * 0.6), "slow": 1.0 if s.snowfall > s.rain else 0.0, "light": s.haze * 0.94, "wind": s.wind})
-	var dawn: float = smoothstep(5.2, 6.4, s.get("hour", 12.0)) * smoothstep(9.0, 7.4, s.get("hour", 12.0)) * smoothstep(9.0, 4.5, s.wind_ms) * (1.0 - s.stratus) * smoothstep(9000.0, 20000.0, s.vis_m)
+	var dawn: float = smoothstep(-1.6, -0.4, s.get("hour", 12.0) - s.get("rise", 6.8)) * smoothstep(2.2, 0.6, s.get("hour", 12.0) - s.get("rise", 6.8)) * s.get("damp", 1.0) * smoothstep(9.0, 4.5, s.wind_ms) * (1.0 - s.stratus) * smoothstep(9000.0, 20000.0, s.vis_m)
 	_mist.visible = dawn > 0.02 or s.fogbank > 0.02
 	if _mist.visible: _feed(_mist, {"t": _t, "dawn": dawn, "bank": s.fogbank, "light": s.haze * 0.92 + s.sun_col * 0.05, "wind": s.wind})
 	if _bolt_life > 0.0:

@@ -182,7 +182,7 @@ func _advise() -> void:
 	for i in bars.size():
 		var b: Dictionary = bars[i]
 		if b.arr + b.dep > b.room + 1:
-			advice = {"text": "Too full from %s: %d flights, room for %d" % [UiKit.clock(Sim.hour + i * STEP / 3600.0), b.arr + b.dep, b.room], "level": "watch", "ac": null}; return
+			advice = {"text": "Too full from %s: %d flights, room for %d" % [UiKit.clock(Sim.clock_at(Sim.time + i * STEP)), b.arr + b.dep, b.room], "level": "watch", "ac": null}; return
 	for e in plan:
 		var w: Array = plan[e].dep.filter(func(d): return d.ac.phase == P.HOLD_SHORT)
 		if w.size() >= 4: advice = {"text": "%d flights wait for runway %s. Hold the next pushbacks for five minutes" % [w.size(), e], "level": "watch", "ac": w[0].ac}; return
@@ -230,13 +230,13 @@ func _ladder(r: Rect2, end: String, q: Dictionary) -> void:
 		UiKit.label(self, Rect2(r.end.x - 198, r.position.y + 8, 180, 48), "Taking off" if dep else "", 24, UiKit.DEP, UiKit.RIGHT)
 	# the spine
 	var sp := Rect2(cx - SPINE * 0.5, top, SPINE, y0 - top); draw_rect(sp, Color("2c1416") if closed else Color("10202c")); draw_line(sp.position, Vector2(sp.position.x, y0), UiKit.LINE2, 2.0); draw_line(Vector2(sp.end.x, top), Vector2(sp.end.x, y0), UiKit.LINE2, 2.0)
-	var off := fposmod(Sim.hour * 60.0, 1.0)
+	var pace: float = Sim.day_speed; var off := fposmod(Sim.hour * 60.0 / pace, 1.0)      # the steps are real minutes, the names beside them are clock times
 	for i in range(1, 21):
 		var mn := i - off; var y := y0 - mn * ppm
 		if y < top + 2.0: continue
-		var abs_m := int(floorf(Sim.hour * 60.0)) + i; var big := abs_m % 5 == 0
+		var abs_m := int(floorf(Sim.hour * 60.0 / pace)) + i; var big := abs_m % 5 == 0
 		if big: draw_line(Vector2(r.position.x + 10, y), Vector2(sp.position.x, y), Color("1a2f3f"), 1.0); draw_line(Vector2(sp.end.x, y), Vector2(r.end.x - 10, y), Color("1a2f3f"), 1.0)
-		if big and y > top + 14.0: UiKit.label(self, Rect2(sp.position.x, y - 13, SPINE, 26), UiKit.clock(abs_m / 60.0 + 0.001), 21, UiKit.DIM, UiKit.CENTER)
+		if big and y > top + 14.0: UiKit.label(self, Rect2(sp.position.x, y - 13, SPINE, 26), UiKit.clock(abs_m * pace / 60.0 + 0.001), 21, UiKit.DIM, UiKit.CENTER)
 		else: draw_line(Vector2(sp.position.x, y), Vector2(sp.position.x + 9, y), UiKit.LINE2, 2.0); draw_line(Vector2(sp.end.x - 9, y), Vector2(sp.end.x, y), UiKit.LINE2, 2.0)
 	# the best moment for the next departure
 	if not closed and not q.best.is_empty() and q.best.a < SPAN:
@@ -296,7 +296,7 @@ func _side(r: Rect2) -> void:
 			var sh: float = full * b[s[0]] / top
 			if sh > 0.0: draw_rect(Rect2(x + 9, y - sh + 1.5, bw - 18, sh - 3.0), Color(s[1], 0.88)); y -= sh
 		if b.arr + b.dep > 0: tops.append([Rect2(x, y - 32, bw, 28), str(b.arr + b.dep), UiKit.ALERT if over else UiKit.TEXT])
-		if i % 2 == 0: UiKit.label(self, Rect2(x - 6, base + 6, bw + 12, 30), UiKit.clock(Sim.hour + i * STEP / 3600.0), 20, UiKit.DIM, UiKit.CENTER)
+		if i % 2 == 0: UiKit.label(self, Rect2(x - 6, base + 6, bw + 12, 30), UiKit.clock(Sim.clock_at(Sim.time + i * STEP)), 20, UiKit.DIM, UiKit.CENTER)
 	draw_line(Vector2(a.position.x + 20, base), Vector2(a.end.x - 20, base), UiKit.LINE2, 2.0)
 	if not bars.is_empty():
 		var ry: float = base - full * bars[0].room / top

@@ -76,19 +76,19 @@ func _thirds(f: AirportField, pair: String) -> Array:
 	return range(3).map(func(k): var s: Dictionary = f.surface[pair][k]; return PackedFloat32Array([s.water, s.snow, s.slush, s.ice, s.chem, s.rubber, 0.0, 0.0]))
 
 func _first(f: AirportField) -> void:
-	_started = true; ground = 40.0 if f.snow > 0.02 or f.temp_c < -1.0 else 0.0
+	_started = true; ground = Sim.wx.snow_mm if Sim.wx.snow_mm >= 0.0 else 40.0 if f.snow > 0.02 or f.temp_c < -1.0 else 0.0      # endless play keeps account of it (sim/climate.gd)
 	for r: Runway in rwys.values():
 		r.prev = _thirds(f, r.pair); r.next = r.prev
 		for i in CELLS:
 			for c in CH: r.v[i * CH + c] = lerpf(r.prev[_w0[i]][c], r.prev[_w1[i]][c], _wt[i])
-			if ground > 0.0: r.v[i * CH + 6] = 5.0            # it was ploughed before the shift, too
+			if ground > 1.0: r.v[i * CH + 6] = 5.0            # it was ploughed before the shift, too
 		_upload(r)
 
 ## teams: pair -> {kind, edges [5 x]} from the crews. dt in simulated seconds.
 func advance(f: AirportField, dt: float, teams: Dictionary) -> void:
 	if not _started: _first(f)
 	_t += dt; ground = clampf(ground + f.snow * 0.0085 * dt - (maxf(f.temp_c, 0.0) * 0.0016 + f.rain * maxf(f.temp_c, 0.0) * 0.002) * dt, 0.0, 60.0)
-	if f.temp_c < -1.0 and ground < 6.0 and f.snow <= 0.0: pass
+	if Sim.wx.snow_mm >= 0.0: ground = move_toward(ground, Sim.wx.snow_mm, dt * 0.3)
 	for r: Runway in rwys.values(): _work(r, f, teams.get(r.pair, {})); _cells(r, f, dt)
 
 func _work(r: Runway, f: AirportField, team: Dictionary) -> void:

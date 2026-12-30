@@ -247,7 +247,7 @@ func _now_words() -> String:
 	return "Dry, %d degrees." % roundi(field.temp_c)
 func _forecast_words() -> String:
 	var l := AirportCommon.forecast()
-	return "No change in the next hour." if l.is_empty() else "In %s: %s." % [AirportCommon.about(l[0]["in"]), l[0].words] + (" Then, in %s: %s." % [AirportCommon.about(l[1]["in"]), l[1].words] if l.size() > 1 else "")
+	return "No change in the next %s." % ("hours" if Sim.cfg.get("endless", false) else "hour") if l.is_empty() else "%s: %s." % [AirportCommon.up(AirportCommon.when(l[0])), l[0].words] + (" Then, %s: %s." % [AirportCommon.when(l[1]), l[1].words] if l.size() > 1 else "")
 func _wind_words() -> String:
 	var bad := AirportField.ENDS.filter(func(e): return field.faults.has("wind_" + e))
 	if bad.is_empty(): return "All four sensors agree. Use the one at your runway."

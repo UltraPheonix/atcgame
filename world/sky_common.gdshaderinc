@@ -200,6 +200,8 @@ float haze_amount(vec3 rd, float top) {
 
 float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
+#include "res://world/sky_signs.gdshaderinc"
+
 vec4 low_sky(vec3 rd, vec2 px, int n, int nl, int na) {
 	vec3 col = atmosphere(rd, sun_dir, na) * sun_gain;
 	if (moon_gain > 0.0) col += atmosphere(rd, moon_dir, max(6, na / 2)) * moon_gain;
@@ -225,8 +227,10 @@ vec4 low_sky(vec3 rd, vec2 px, int n, int nl, int na) {
 			vec3 la = cloud_sun * (0.27 + 0.5 * hg(mu, 0.7)) * (0.75 + 0.35 * cells) + amb_top * 0.7; col = mix(col, la, aa * 0.85); T *= 1.0 - aa * 0.8;
 		}
 	}
+	col = sky_veil(rd, col, T);
 	vec4 c = clouds(rd, ign(px), n, nl);
 	col = col * c.a + c.rgb; T *= c.a;
+	col = sky_front(rd, col, T);
 	// lightning inside the cloud
 	float fl = flash.w * (exp((dot(rd, flash.xyz) - 1.0) * 14.0) + 0.10) * (1.0 - c.a);
 	col += vec3(0.75, 0.82, 1.0) * fl;

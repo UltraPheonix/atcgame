@@ -121,7 +121,7 @@ func _event(kind: String, ids: Array, d := {}) -> Dictionary:
 func _slow(now: float) -> void:
 	if now - _t_wx >= 10.0:
 		_t_wx = now; var w = Sim.wx
-		rec.weather.append({"t": now, "vis": w.vis_sm, "ceiling": w.ceiling_ft, "rvr": w.rvr_ft, "wind_dir": w.wind_dir, "wind_kt": w.wind_kt, "gust": w.gust_kt, "cover": w.cover, "precip": w.precip, "wet": w.wetness, "hour": Sim.hour, "vmc": w.is_vmc()})
+		rec.weather.append({"t": now, "vis": w.vis_sm, "ceiling": w.ceiling_ft, "rvr": w.rvr_ft, "wind_dir": w.wind_dir, "wind_kt": w.wind_kt, "gust": w.gust_kt, "cover": w.cover, "precip": w.precip, "wet": w.wetness, "hour": Sim.hour, "speed": Sim.day_speed, "vmc": w.is_vmc()})
 	best_streak = maxi(best_streak, int(Sim.score.get("streak", 0)))
 	_equipment()
 	_closest_on_final()
@@ -307,7 +307,7 @@ func _closest_on_final() -> void:
 ## A landing or takeoff that looked good or was timed well.
 func _fine_moment(ac: Aircraft, now: int) -> void:
 	if not Game.is_player(&"TWR") and not Game.is_player(&"APP") or ac.phase == P.CRASHED: return
-	var golden := 1.0 if (Sim.hour > 16.8 and Sim.hour < 19.5 or Sim.hour > 5.2 and Sim.hour < 7.5) and Sim.wx.cover < 0.85 else 0.0
+	var golden := 1.0 if absf(Almanac.sun_alt(Sim.day_no, Sim.hour) - 4.0) < 9.0 and Sim.wx.cover < 0.85 else 0.0
 	var big: bool = ac.wake() == "H"
 	if now == P.LANDING_ROLL:
 		if ac.emergency != "": keep("best", "%s is down safely" % ac.callsign, "It landed with %s. You kept the way clear." % emergency_words(ac.emergency), 160.0, [ac.id]); return

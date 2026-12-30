@@ -543,7 +543,7 @@ static func lines(n: int) -> Array:
 	var out := []
 	if Game.building != null:
 		var now: float = Game.building.get("_time") if "_time" in Game.building else 0.0
-		for j in Game.building.journal.slice(-n): out.append({"hour": Sim.hour - (now - j.t) / 3600.0, "text": j.text, "col": UiKit.ACCENT, "who": "Tower"})
+		for j in Game.building.journal.slice(-n): out.append({"hour": Sim.clock_at(Sim.time - (now - j.t)), "text": j.text, "col": UiKit.ACCENT, "who": "Tower"})
 	if Game.field != null:
 		for j in Game.field.journal.slice(-n): out.append({"hour": j.hour, "text": j.text, "col": UiKit.GOOD, "who": "Airfield"})
 	for a in _alerts.slice(-n): out.append({"hour": a.hour, "text": a.text, "col": UiKit.ALERT if a.level == "alert" else UiKit.WARN, "who": "Safety"})

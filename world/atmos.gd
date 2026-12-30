@@ -3,10 +3,16 @@ extends RefCounted
 ## Sun, moon and sky brightness on the CPU. Same scattering model as sky_common.gdshaderinc, used for light colours and haze.
 
 const LAT := 47.0
-const SUN_DECL := -4.6        ## early October
-const MOON_DECL := 9.0
 const SOLAR_NOON := 12.5
-const MOON_LAG := 152.0       ## degrees the moon trails the sun: a bright waxing moon, up from dusk
+static var sun_decl := -4.6           ## early October, unless set_day() has been told a date
+static var moon_decl := 9.0
+static var moon_lag := 152.0          ## degrees the moon trails the sun: a bright waxing moon, up from dusk
+static var star_turn := 0.0           ## the same stars rise four minutes earlier every day
+
+## Endless play: sun, moon and stars of this day (a number with a fraction, sim/almanac.gd). NAN = the evening all other shifts share.
+static func set_day(day: float) -> void:
+	var on := not is_nan(day); sun_decl = Almanac.sun_decl(day) if on else -4.6; moon_decl = Almanac.moon_decl(day) if on else 9.0; moon_lag = Almanac.moon_lag(day) if on else 152.0
+	star_turn = fposmod((day - Almanac.FIRST_DAY) * 0.98565, 360.0) if on else 0.0
 const RE := 6371000.0
 const B_RAY := Vector3(5.802e-6, 13.558e-6, 33.1e-6)
 const B_OZO := Vector3(0.650e-6, 1.881e-6, 0.085e-6)
@@ -20,14 +26,14 @@ static func body_dir(decl: float, hour_angle: float) -> Vector3:
 	return Vector3(-cos(d) * sin(h), up, -north).normalized()
 
 static func sun(hour: float) -> Vector3:
-	return body_dir(SUN_DECL, (hour - SOLAR_NOON) * 15.0)
+	return body_dir(sun_decl, (hour - SOLAR_NOON) * 15.0)
 
 static func moon(hour: float) -> Vector3:
-	return body_dir(MOON_DECL, (hour - SOLAR_NOON) * 15.0 - MOON_LAG)
+	return body_dir(moon_decl, (hour - SOLAR_NOON) * 15.0 - moon_lag)
 
 ## Rotation that takes a world direction into the star field (turns once a day about the pole).
 static func celestial(hour: float) -> Basis:
-	return Basis(body_dir(90.0, 0.0), deg_to_rad(hour * 15.041 + 40.0))
+	return Basis(body_dir(90.0, 0.0), deg_to_rad(hour * 15.041 + 40.0 + star_turn))
 
 static func _chapman(x: float, h: float, cz: float) -> float:
 	var c := sqrt(x + h)

@@ -14,6 +14,9 @@ var other := {}
 func ok(b: bool, what: String) -> void:
 	if not b: out.append(what)
 
+## The file keeps fifteen digits of a number: 0.9500000000000001 comes back as 0.95.
+func same(a: Variant, b: Variant) -> bool: return is_equal_approx(a, b) if a is float and b is float else a == b
+
 func frames(n := 3) -> void:
 	for i in n: await tree.process_frame
 
@@ -35,9 +38,10 @@ func run() -> Array:
 	var had: Dictionary = Settings.data.duplicate(true); var file := FileAccess.get_file_as_bytes(Settings.PATH)
 	settings_file()
 	Settings.data = had.duplicate(true); Settings.data["game/best_scores"] = {}
+	Game.free.path = "user://menus_test.json"; Keep.erase(Game.free.path)
 	main = load("res://core/main.gd").new(); tree.root.add_child(main); await frames(6); menu = main.mods.menu; inq = menu.inquiry
-	for f in [pages, desks, words, waits, cold, shifts, short_stint, review]: await f.call()
-	Game.to_menu(); await frames(3); main.queue_free(); await frames(3)
+	for f in [pages, desks, endless, words, waits, cold, shifts, short_stint, review]: await f.call()
+	Game.to_menu(); await frames(3); main.queue_free(); await frames(3); Keep.erase(Game.free.path); Game.free.path = FreePlay.PATH
 	Settings.data = had
 	if file.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
 	else: var w := FileAccess.open(Settings.PATH, FileAccess.WRITE); w.store_buffer(file); w.close()
@@ -132,14 +136,31 @@ func switches() -> void:
 # ------------------------------------------------------------------ the free shift page
 func desks() -> void:
 	menu._setup = {}; menu.show_page("setup"); await frames(2)
-	press("Tower"); await frames(1); ok(btn("Start shift").disabled, "a shift without a desk can be started")
-	press("Back"); await frames(2); press("Free shift"); await frames(2); ok(btn("Start shift").disabled, "no desk chosen, Back and in again: the shift can be started")
-	press("Ground"); await frames(1); ok(not btn("Start shift").disabled, "a desk is chosen and the shift cannot be started")
-	for x in ["Fog", "Landing east", "Dark tower, I start it", "Emergencies", "Expert"]: press(x)
-	press("Start shift"); await frames(3)
+	press("Tower"); await frames(1); ok(btn("Open the tower").disabled, "a tower without a desk can be opened")
+	press("Back"); await frames(2); press("Free play"); await frames(2); ok(btn("Open the tower").disabled, "no desk chosen, Back and in again: the tower can be opened")
+	press("Ground"); await frames(1); ok(not btn("Open the tower").disabled, "a desk is chosen and the tower cannot be opened")
+	for x in ["Fog", "Winter", "Dark tower, I start it", "Emergencies", "Expert", "A day in 3 hours"]: press(x)
+	press("Open the tower"); await frames(3)
 	ok(Game.state == Game.State.SHIFT and Game.is_player(&"GND") and not Game.is_player(&"TWR") and Game.active_position == &"GND", "the chosen desk is not the one at work")
-	ok(Sim.wx.vis_sm < 3.0, "no fog"); ok(Sim.rwy_config.flow == "EAST", "landing west after all"); ok(Startup.it != null and Startup.it.quiet(), "the tower is not dark"); ok(not Sim.events.enabled, "emergencies although switched off"); ok(Settings.get_v("game/help") == "expert", "help level")
+	ok(Sim.wx.vis_sm < 3.0, "no fog"); ok(DayCurve.speed(Sim) == 8.0 and Almanac.season(Game.free.day()) == "winter", "time speed %.0f, season %s" % [DayCurve.speed(Sim), Almanac.season(Game.free.day())]); ok(Startup.it != null and Startup.it.quiet(), "the tower is not dark"); ok(not Sim.events.enabled, "emergencies although switched off"); ok(Settings.get_v("game/help") == "expert", "help level")
 	Settings.set_v("game/help", "trainee"); Game.to_menu(); await frames(2); menu._setup = {}
+
+# ------------------------------------------------------------------ the airport that never closes: leave, continue, go home, come back, an accident
+func endless() -> void:
+	menu.show_page("setup"); await frames(2); press("Open the tower"); await frames(3); Sim.running = false; ok(Sim.cfg.minutes == 0.0 and Game.free.active(), "free play has a length")
+	for i in 600: Sim.step(0.1)
+	key(KEY_ESCAPE); await frames(3); ok(menu._page_name == "pause" and btn("End shift") == null, "the pause page of free play"); fits(); press("A day in 3 hours"); ok(DayCurve.speed(Sim) == 8.0, "the day does not pass faster")
+	press("The airport so far"); await frames(3); fits(); press("Back"); await frames(2); press("Go home"); await frames(3); ok(menu._page_name == "home" and Game.state == Game.State.PAUSED and btn("Carry on") != null and btn("Work it again") == null, "no page to go home")
+	press("Carry on"); await frames(3); ok(Game.state == Game.State.SHIFT, "carry on does not carry on"); Game.end_shift(); await frames(3); ok(menu._page_name == "home", "End shift on the board does not lead home")
+	var h: float = Sim.hour; var d: int = Game.free.day(); var to: UiKit.Btn = all("BaseButton").filter(func(b): return "Come back" in str(b.get("text")))[0]; to.pressed.emit(); await frames(4)
+	ok(Game.state == Game.State.SHIFT and FreePlay.abs_hour(Game.free.day(), Sim.hour) > FreePlay.abs_hour(d, h) + 1.4, "nothing has moved on"); Sim.running = false; press_esc_and_leave(); await frames(4)
+	ok(menu._page_name == "title" and btn("Continue") != null, "no Continue on the title"); fits(); menu.show_page("setup"); await frames(3); fits(); press("Continue"); await frames(3); ok(Game.state == Game.State.SHIFT and Game.is_player(&"TWR"), "Continue does not continue"); Sim.running = false
+	for i in 300: Sim.step(0.1)
+	var p := Sim.aircraft.filter(func(a): return a.is_airborne()); inq.enabled = false; Sim.crash(p[0], Sim.aircraft.filter(func(a): return a.on_ground)[0]); Game.end_shift(); await frames(3); inq.enabled = true
+	ok(menu._page_name == "report" and btn("Open the airport again") != null, "no way to open again after an accident"); press("Open the airport again"); await frames(3); ok(Game.state == Game.State.SHIFT and not Sim.crashed, "the airport stays closed")
+	Game.to_menu(); await frames(2); Keep.erase(Game.free.path)
+
+func press_esc_and_leave() -> void: Game.set_paused(true); menu.show_page("pause"); press("Leave")
 
 # ------------------------------------------------------------------ what the pages say
 func words() -> void:

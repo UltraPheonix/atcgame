@@ -85,7 +85,7 @@ func step(dt: float) -> void:
 		if _timer[pos] > 0.0: continue
 		_timer[pos] = 1.0
 		_load[pos] = lerpf(_load.get(pos, 0.3), 0.0 if _quiet(pos) else 1.0, 0.008)
-		if Game.staffing.get(pos, "AI") == "PLAYER" or holds.get(pos, false) or not _quiet(pos): continue
+		if Game.staffing.get(pos, "AI") == "PLAYER" or holds.get(pos, false) or not _quiet(pos) or Game.free.crew.mouth_full(pos): continue
 		var act := think(pos)
 		if act.is_empty(): continue
 		_send(pos, act)
