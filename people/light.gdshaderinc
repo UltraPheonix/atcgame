@@ -19,7 +19,7 @@ vec3 room_light(vec3 n, vec3 open, vec3 bleed) {
 	vec3 o = clamp(open, 0.0, 1.0); vec3 general = pow(vec3(o.b), bleed);
 	vec3 a = (sky_l + flash) * level.r * day * pow(vec3(o.r), bleed); vec3 b = mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) * level.g * up * mix(vec3(o.g), general, 0.35); vec3 c = lamp_l * level.b * low * general;
 	// light that has bounced off the carpet and the desks
-	vec3 e = (a + b + c) * 1.0; return e + (sky_l * level.r * 0.10 + room_l * level.g * 0.16) * general * (0.6 - 0.4 * n.y) * vec3(1.0, 0.93, 0.84);
+	vec3 e = (a + b + c) * 1.0; return e + (sky_l * level.r * 0.10 + room_l * level.g * 0.16 + sky_l * 0.05 + lamp_l * 0.05) * general * (0.6 - 0.4 * n.y) * vec3(1.0, 0.93, 0.84);
 }
 // Call this from fragment(): the light of the room and of the screens in front of the face and the hands.
 #define inside_light(n, open, bleed) (room_light(n, open, bleed) + screen_light((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, n) * (open).b)
