@@ -1,5 +1,5 @@
 extends RefCounted
-## Pictures of the co-workers in the real tower (needs a display). --shots=name,name --hour=13 --out=DIR --wx=fair
+## Pictures of the co-workers in the real tower (needs a display). --shots=name,name@22 --hour=13 --out=DIR --wx=fair
 ##   name: [who, what he does, camera (right, up, forward of the person), looks at (same), fov]
 const SHOTS := {
 	"gnd_type": ["samuel", "type", Vector3(1.9, 1.25, 0.55), Vector3(0, 0.95, 0.1), 50], "gnd_radio": ["samuel", "radio", Vector3(1.2, 1.35, 1.0), Vector3(0, 1.1, 0.05), 45], "gnd_back": ["samuel", "scan", Vector3(0.9, 1.65, -2.2), Vector3(0, 0.9, 0.2), 55],
@@ -18,7 +18,12 @@ func run() -> Array:
 	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": a.get("mods", "world,tower,player,people")}; Sim.hour = hour; Sim.wx = WeatherState.from_preset(a.get("wx", "fair")); tree.root.add_child(main); for i in 5: await tree.process_frame
 	Game.start_shift({"seed": 7, "hour": hour, "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.0}); var P := People.it; var t: Node3D = Game.tower; var bad := []
 	var cam := Camera3D.new(); cam.near = 0.04; cam.far = 60000.0; main.add_child(cam); cam.make_current(); for i in 60: await tree.process_frame
-	for n in a.get("shots", "room,gnd_type").split(",", false):
+	var list: String = a.get("shots", "room,gnd_type")
+	if FileAccess.file_exists(str(a.get("out", "")) + "/list.txt"): list = FileAccess.get_file_as_string(str(a.out) + "/list.txt").strip_edges()
+	for full in list.split(",", false):
+		var n: String = full.get_slice("@", 0); var h := float(full.get_slice("@", 1)) if full.contains("@") else float(a.get("hour", "13"))
+		if absf(Sim.hour - h) > 0.4: Sim.hour = h; for i in 150: await tree.process_frame
+		a.tag = "%02d" % int(h)
 		if VIEWS.has(n):
 			var v: Array = VIEWS[n]; cam.fov = v[2]; cam.global_position = t.to_global(v[0]); cam.look_at(t.to_global(v[1])); cam.make_current(); for i in 200: await tree.process_frame
 			await _snap(tree, cam, n, a); continue
