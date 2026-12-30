@@ -9,6 +9,7 @@ const S := 31                            ## what has to be read from the chair
 const M := 28
 const C := 24                            ## captions, facts one leans in for
 const PAD := 18.0
+const LOOSE := ["the", "a", "an", "and", "or", "with", "of", "to", "in", "at", "on", "by", "for", "from", "is", "are", "have", "has", "that", "who", "both", "its", "their", "your", "until", "about", "into", "over", "no", "not", "than", "as", "it", "they", "will", "can", "be", "when", "while", "if", "somebody", "one", "where", "after", "before"]
 
 static var _spare: BossHand
 var b: BossBrain:
@@ -52,11 +53,16 @@ func cut(s: String, w: float, sz: int, bold := false) -> String:                
 	while end > 0:
 		if UiKit.width(s.left(end), sz, bold) <= w: return s.left(end)
 		end = s.rfind(". ", end - 1)
+	end = s.rfind(", ")                                 # then whole parts of a sentence
+	while end > 0:
+		if UiKit.width(s.left(end), sz, bold) <= w: return s.left(end)
+		end = s.rfind(", ", end - 1)
 	for t in s.split(" "):
 		var n := t if o == "" else o + " " + t
 		if UiKit.width(n, sz, bold) > w: break
 		o = n
-	return o
+	while " " in o and o.get_slice(" ", o.get_slice_count(" ") - 1).to_lower().trim_suffix(",").trim_suffix(":") in LOOSE: o = o.left(o.rfind(" "))      # never end on "with the"
+	return o.trim_suffix(",").trim_suffix(":") if o != "" else s.get_slice(" ", 0)
 ## While no boss is on duty: calm glass that says what to do
 func asleep(title: String, what: String) -> bool:
 	if b != null: return false

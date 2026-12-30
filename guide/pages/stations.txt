@@ -144,17 +144,6 @@ From the systems desk in the radar room you can watch and repair most of the bui
 ! What would switch off a desk or a radio has to be touched twice.
 -> power
 -> computers
-=== boss_desk | Owner's desk
-The raised desk in the middle of the cab. From here you see every desk, both runways and three screens.
-@plan cab | seat:BOSS=Owner's desk
-= *Position board* | Who works where and how busy they are.
-= *Tower systems* | One tile for power, computers, radios, cooling. Touch an alarm to silence it.
-= *Cameras* | Gates, runways, rooms. *Follow* stays with the selected plane.
-## On the desk
-= Red button | Microphone to the whole building: sends for the technician.
-= Four white buttons | The light in the cab: day, evening, night, red. Dim light helps you see out at night.
-> If the light is too bright at night, you only see yourself in the window. Real towers are dark for that reason.
--> boss
 === wall | Wall screens and cameras
 The screens above the windows are made to be read from any chair. You never have to stand up to know the wind.
 @plan cab | wall_wind=Wind, wall_rwy=Runways, wall_arr=Arrivals, wall_dep=Departures, wall_field=Airfield, wall_sys=Systems, wall_cctv=Cameras

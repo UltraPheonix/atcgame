@@ -99,7 +99,7 @@ func begin(i: Dictionary) -> bool:
 		"field": _field_begin(i, n)
 		"plane":
 			var a := _plane(k) if r.ac_id == 0 else Sim.by_id(r.ac_id); if a == null: return false
-			r.callsign = a.callsign; r.ac_id = a.id; _plane_begin(k, a)
+			r.callsign = a.callsign; r.ac_id = a.id; _plane_begin(k, a); if r.pair == "": r.pair = b.w.pair_of(a.runway if "runway" in a and str(a.runway) != "" else b.w.landing())
 		_:
 			match k:
 				"flat_tyre": var a: Aircraft = _pick(Sim.aircraft.filter(func(o): return o.phase in [P.TAXI_IN, P.TAXI_OUT])); if a == null: return false; r.callsign = a.callsign; r.ac_id = a.id; r.stand = a.stand; n.taxi = Airport.nearest_node(a.pos, ["taxi"]); i.place = "taxi:" + n.taxi; i.where = "Taxiway " + n.taxi.left(1)
@@ -178,6 +178,8 @@ func _fly(i: Dictionary, dt: float) -> void:
 		i._eta = 60.0 + Units.dist_nm(a.pos, Vector3.ZERO) / 165.0 * 3600.0; i.pos = a.pos
 		if i.kind == "low_fuel": a.fuel_min = maxf(0.6, a.fuel_min - dt / 60.0)
 		if i.kind == "gear_stuck" and b.time - i.t0 > 240.0: a.tags.erase("gear_stuck")
+		if b.time - i.t0 > 1500.0:                                   # nobody has brought it down here: it goes to Port Alder while it still can
+			i._landed = true; i._eta = 0.0; i.heat = maxf(i.heat, 0.9); a.emergency = ""; a.on_fire = false; b.day.hit("safety", 4.0, "%s had to land at Port Alder" % i.ref.callsign, i.id); b.day.hit("on_time", 3.0, "%s had to land at Port Alder" % i.ref.callsign, i.id); b.incidents._tell(i, i.told.who, "It could not wait for us. It has landed at Port Alder."); b.say(i.told.who, "They could not wait for us. They are down at Port Alder.", "radio"); Sim.traffic.plans.release(a); Sim.remove_aircraft(a); i._worst = 3; b.incidents._close(i, "Landed at Port Alder")
 ## The tower works well enough by some way round
 func eased(i: Dictionary) -> bool:
 	match String(i._k.src):

@@ -1,0 +1,93 @@
+# Boss mode
+=== boss | Running the whole airport
+Somebody has to run everything that is not talking to planes: people, gates, machines, runways, and whatever goes wrong. In *Boss mode* that is you. Choose it in the first menu, or sit down at the desk on the platform in a free game.
+@plan cab | seat:BOSS=Your desk
+## Your evening
+1. Things go wrong all the time, several at once. That is normal.
+2. Every one has a number. It is the same number on every screen of the desk, on the map and on the cameras.
+3. You send somebody, or you choose another way. Every way costs something: time, money, trust, or a tired team.
+4. The clock runs whether you look or not. What nobody looks after gets worse, and it can cause the next one.
+5. The evening has no end. Go home when you like. Grace has the desk until you are back.
+> The first time, Grace sits beside you for ten minutes and shows you one part of the desk after the other.
+! You cannot save everything at once. Ask what gets worse first, and whether people are in danger.
+-> boss_desk
+-> boss_incidents
+-> boss_people
+=== boss_desk | The desk of the boss
+Twelve screens in front of you and about seventy real controls under your hands. The glass shows, the metal does.
+= [C] | Look down at the controls, and up again.
+= [1] to [6] | The six large keys under *Incidents*.
+= [E] and [Q] | Turn the knob of the screen you lean into.
+## The screens
+= *Incidents* > boss_incidents | What is open, what gets worse first, and what you can order.
+= *People* > boss_people | Where everybody is, until when, and who is tired.
+= *Gates* > boss_gates | Which plane stands where, and which two want the same gate.
+= *Systems* > boss_systems | Where the electricity comes from and what hangs on it.
+= *Phone* > boss_phone | Who rings, what they want, and whom you can call.
+= *Next three hours* > boss_ahead | Planes, weather, closed runways, repairs, breaks.
+= *Airport*, *Sky*, *Cameras* | Where everything is. The stick turns the large camera picture.
+## The lamps
+- One lamp pulses at a time. It is the most urgent thing on the desk.
+- Amber waits for you. Green can be done now, or is running.
+## Under the covers
+= *Crash alarm* | All fire engines go.
+= *Fuel stop* | Every pump stops. No plane can take fuel.
+= *Everybody out* | The tower is cleared, and nobody talks to the planes. Press twice.
+= Two keys | Close a runway at once. The red lamp beside it is on while it is closed.
+-> boss
+=== boss_incidents | An incident from start to end
+## What you see
+- On top stands what gets worse first. Orange waits for you. Red means people are in danger.
+- A white frame round the number: somebody has it.
+- The last line says what happens if it waits.
+## What you can do
+1. Turn the big knob to it. The six keys now belong to this one.
+2. *Send* the best one who is free, or press a number for another way.
+3. Leave it to somebody: then he decides alone and asks nothing.
+4. *Wait*: you have seen it. They tell you when it gets worse.
+> When somebody thinks that you are wrong, he says so once. Press the same key again and he does it, but he remembers.
+## How it ends
+= Well | Nobody outside has noticed. Your people trust you more.
+= Slowly | It is settled, but planes are late and it has cost money.
+= Badly | You feel it for the next hours: a closed runway, a stand out of use, fewer planes from Center, a worn-out team.
+-> boss_people
+=== boss_people | Your people
+Fifteen people with names, a place and a mood. They walk and drive, so distance counts.
+## Tired people
+- A colour at the left edge of a line: this one is getting tired. Tired people are slower and make mistakes.
+- *Break* sends somebody to the break room. At a desk, somebody fresh takes the chair.
+- A kind word helps. Too many of them do not.
+## Trust
+*Trust* lets somebody decide alone what belongs to the job. That gives you time for the rest. It can go wrong, and then you hear about it. Press it again and he asks you first.
+## Take over
+*Take over* puts you into the chair of whoever you have picked. Get up, and you are back at your desk, looking where you looked before. Hold the key down to take the station and stay where you are.
+-> boss
+=== boss_gates | Tight gates
+Every line is a gate, every bar a plane. The white line is now.
+1. An orange edge: two planes want the gate at the same time.
+2. Turn the first knob to one of them, the second to another stand.
+3. The dashed bar shows where it would stand. The line below says what is wrong with that.
+4. *Confirm* gives it the new gate. *Tow* pulls a plane away that already stands there.
+> A plane that is on its way in is cheap to move. A plane with people on board is not.
+-> boss_desk
+=== boss_systems | Machines and repairs
+- The top line is where the electricity comes from. Below it are three bars. *Safe* lives from the batteries when all else is gone.
+- Pick a machine and the last lines say what goes down with it, and what the four keys would do.
+- *Start*, *Stop*, *Reset* and *Auto* work from the desk. For the rest somebody has to go there.
+! A machine that nobody looks after fails on the worst evening. Plan its service while it is quiet.
+-> boss_ahead
+-> t_power_cut
+=== boss_phone | Telephones and the microphone
+= Red phone | Center. They can send fewer planes, or none for ten minutes.
+= Line 1 and 2 | Airlines, newspaper, police, the terminal.
+= Microphone | Seven keys for seven teams. Then the six keys say it for you.
+- Nobody gives up before a minute has gone by, but whoever is left ringing thinks his part.
+- How much they believe you decides what they do for you next time.
+-> boss
+=== boss_ahead | The next hours
+- The first row: how many planes come. The dashed line is how many you can take.
+- *Incidents*: every square stands where the work on it should end.
+- *Repairs*: pick a bar, push it earlier or later, confirm it.
+- The sentence at the bottom names the one thing that does not go together.
+> Rain, wind from the other side, the new shift and a closed runway like to come together. Do outside work before, not during.
+-> boss_systems

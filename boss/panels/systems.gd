@@ -44,7 +44,7 @@ func _power(y: float) -> float:
 		var ln: String = ["A", "B"][k]; var ok: bool = d.mains and (pw == null or pw.line_ok[ln]); var used: bool = ok and line_ == ln and src == "mains"; _box(Rect2(cx[k] - w * 0.5 + 4, y, w - 8, 56), "lines" if k == 1 else "mains", "City line %s" % ln, "carries the tower" if used else ("ready" if ok else "dead"), UiKit.GO if used else (UiKit.M_PARKED if ok else UiKit.WAIT))
 	var gens := [["gen1", "Generator 1", d.gen, "gen", d.fuel], ["gen2", "Generator 2", d.gen2, "gen2", d.fuel2]]
 	for k in 2:
-		var q: Array = gens[k]; var run: bool = src == q[3]; var state := "%d l of fuel, runs" % int(q[4]) if run else ("does not start" if q[2] == Building.Gen.FAILED else ("starts" if q[2] in [Building.Gen.CRANK, Building.Gen.WARM] else ("ready, %d l" % int(q[4]) if (d.gen_mode if k == 0 else d.gen2_mode) != "OFF" else "key is on Off")))
+		var q: Array = gens[k]; var run: bool = src == q[3]; var state := "runs, %d l" % int(q[4]) if run else ("does not start" if q[2] == Building.Gen.FAILED else ("starts" if q[2] in [Building.Gen.CRANK, Building.Gen.WARM] else ("ready, %d l" % int(q[4]) if (d.gen_mode if k == 0 else d.gen2_mode) != "OFF" else "key is on Off")))
 		_box(Rect2(cx[2 + k] - w * 0.5 + 4, y, w - 8, 56), q[0], q[1], state, UiKit.ARR if run else (UiKit.WAIT if q[2] == Building.Gen.FAILED else UiKit.M_PARKED))
 	var bat: bool = d.on_battery(); _box(Rect2(cx[4] - w * 0.5 + 4, y, w - 8, 56), "batteries", "Batteries", "%d %%, %d min" % [int(d.ups_share() * 100.0), int(d.ups_minutes())], UiKit.WAIT if bat else good_col(_row_of("batteries").get("state", "good")))
 	# the boards: three bars, and the switches between sources and bars
@@ -53,7 +53,7 @@ func _power(y: float) -> float:
 	for f: Array in feed: _switch(f[0], y + 56, by, f[1])
 	for q: Array in bars: var alive: bool = d.board[q[4]]; draw_rect(Rect2(q[2], by - 2.5, q[3] - q[2], 5), lit if alive else UiKit.BAD); touch(Rect2(q[2], by - 12, q[3] - q[2], 24), func() -> void: hand.take("system", q[0]))
 	# what hangs on them
-	var use := [["lifts", "Lift", "MAIN"], ["bridges", "Bridges", ""], ["runway_lights", "Field lights", "ESS"], ["cooling_unit", "Cooling", "ESS"], ["radio_main", "Radios", "ESS"], ["computers", "Computers", "UPS"], ["radar_computers", "Radar", "UPS"], ["desks", "Desks", "UPS"]]; var uw := (size.x - 24.0) / use.size(); var uy := by + 22.0
+	var use := [["lifts", "Lift", "MAIN"], ["bridges", "Bridges", ""], ["runway_lights", "Lights", "ESS"], ["cooling_unit", "Cooling", "ESS"], ["radio_main", "Radios", "ESS"], ["computers", "Servers", "UPS"], ["radar_computers", "Radar", "UPS"], ["desks", "Desks", "UPS"]]; var uw := (size.x - 24.0) / use.size(); var uy := by + 22.0
 	for k in use.size():
 		var r: Dictionary = _row_of(use[k][0]); var x := 12.0 + (k + 0.5) * uw; UiKit.vline(self, x, by, uy, UiKit.M_PARKED if r.get("state", "") != "bad" else UiKit.WAIT); var word: String = {"good": "good", "watch": "look at it", "bad": "down", "off": "off"}[r.get("state", "good")]
 		if use[k][0] == "cooling_unit": word = "%d °C" % int(d.rack_temp)
@@ -78,5 +78,14 @@ func _detail(r: Dictionary, y: float) -> void:
 	if r.id in ["gen1", "chillers"] or not m.is_empty() and m.state in ["due", "failing", "broken"]: t = {"due": "Its service is due.", "failing": "It will fail soon if nobody looks after it.", "broken": "Only patched. It needs a real repair."}.get(m.state, t) if m.state in ["due", "failing", "broken"] else t
 	fit(18, y + 40, size.x - 36, 34, t, 24, UiKit.DIM)
 	if far != "": put(18, y + 74, size.x - 36, 38, far, 25, UiKit.WAIT); return
-	var x := 18.0; var w := (size.x - 36.0) / 4.0
-	for k: String in ["start", "stop", "reset", "auto"]: var s: String = hand.way_words(k); fit(x, y + 74, w - 12, 38, "%s: %s" % [k.capitalize(), s if s != "" else "–"], 23, UiKit.TEXT if s != "" else UiKit.FAINT); x += w
+	# what the four keys under the glass would do with it; those that can do nothing are named together
+	var can := []; var none := []; for k: String in ["start", "stop", "reset", "auto"]: (can if hand.way_words(k) != "" else none).append(k)
+	if can.is_empty(): put(18, y + 74, size.x - 36, 38, _no_key(r), 24, UiKit.DIM); return
+	var x := 18.0; var w := (size.x - 36.0) / (can.size() + (1 if not none.is_empty() else 0))
+	for k: String in can: fit(x, y + 74, w - 14, 38, "%s: %s" % [k.capitalize(), hand.way_words(k)], 24, UiKit.TEXT); x += w
+	if not none.is_empty(): fit(x, y + 74, w - 8, 38, "%s: nothing" % ", ".join(PackedStringArray(none.map(func(k: String) -> String: return k.capitalize()))), 23, UiKit.FAINT)
+## Why no key helps, and who does
+func _no_key(r: Dictionary) -> String:
+	var i: Dictionary = b.incidents.get_one(r.incident); if r.state == "bad" and i.is_empty(): return "No key helps here. Somebody has to go there: plan a repair."
+	if i.is_empty(): return "There is nothing to switch from here. It is only watched."
+	return "No key helps here. It is incident %d%s." % [i.n, ", and nobody is on it" if i.owner == "" else ", %s is on it" % BossBrain.low(name_of(i.owner)) if not b.staff.p.has(i.owner) else ", %s is on it" % name_of(i.owner)]
