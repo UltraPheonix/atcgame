@@ -12,6 +12,7 @@ static func words() -> String:
 static func setup(m: Node) -> void:
 	m._heading("Boss mode", "You do not talk to planes. You run everything else: people, gates, machines, runways, and whatever goes wrong.")
 	if _s.is_empty(): _s = {"hour": 16.5, "season": "autumn", "weather": "fair", "traffic": 0.65, "day_speed": 1.0, "level": str(Settings.get_v("boss/level")), "first": not bool(Settings.get_v("boss/taught"))}
+	if bool(Settings.get_v("boss/taught")) and _s.get("asked", false) != true: _s.first = false          # she has shown it by now
 	m._setup = _s; var v: Node = m._col(84, 170, 640, 12); m._lbl(v, "How much happens at once", 15, UiKit.DIM); var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); v.add_child(row); var tiles := []; var note: Label
 	for k: String in BossMode.LEVELS:
 		var t := UiKit.Btn.new(BossMode.LEVELS[k][0], UiKit.Btn.NORMAL, 18, Vector2(208, 52)); t.on = _s.level == k; row.add_child(t); tiles.append([k, t])
@@ -19,7 +20,7 @@ static func setup(m: Node) -> void:
 	for q: Array in tiles: q[1].pressed.connect(func() -> void: _s.level = q[0]; Settings.set_v("boss/level", q[0]); note.text = BossMode.LEVELS[q[0]][1]; for o: Array in tiles: o[1].on = o[0] == q[0]; o[1].queue_redraw())
 	m._gap(v, 2); m._row_weather(v); m._row_when(v)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); v.add_child(h); var tr := UiKit.Slide.new("Traffic", 0, 17); tr.lo = 0.2; tr.hi = 1.0; tr.step = 0.05; tr.value = _s.traffic; tr.fmt = func(x: float) -> String: return "about %d planes an hour" % roundi(lerpf(12.0, 60.0, x)); tr.changed.connect(func(x: float) -> void: _s.traffic = x); tr.custom_minimum_size = Vector2(420, 48); h.add_child(tr)
-	var g := UiKit.Btn.new("Grace shows me the desk", UiKit.Btn.NORMAL, 16, Vector2(206, 42)); g.on = _s.first; g.pressed.connect(func() -> void: _s.first = not _s.first; g.on = _s.first); h.add_child(g)
+	var g := UiKit.Btn.new("Grace shows me the desk", UiKit.Btn.NORMAL, 16, Vector2(206, 42)); g.on = _s.first; g.pressed.connect(func() -> void: _s.first = not _s.first; _s.asked = _s.first; g.on = _s.first); h.add_child(g)
 	m._gap(v, 2); m._row_time(v, _s.day_speed, func(x: float) -> void: _s.day_speed = x); m._gap(v, 10)
 	var saved: Dictionary = BossMode.saved(); var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 8); v.add_child(b); var go := UiKit.Btn.new("Sit down at the desk", UiKit.Btn.PRIMARY, 20, Vector2(640, 62)); go.sound = "confirm"
 	if saved.has("day"):
