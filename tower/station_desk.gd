@@ -73,7 +73,7 @@ func _corners() -> void:
 func lamp(k: String) -> Variant:
 	if not alive(): return "off"
 	if k == "call": return "amber blink" if callers() > 0 else "off"
-	var pair: String = AirportField.PAIRS[0 if k == "north" else 1]; return "red" if AirportCommon.occupied(Game.field, pair) else ("amber" if PanelCommon.blocked.has(pair) else "off")
+	var pair: String = AirportField.PAIRS[0 if k == "north" else 1]; return "red" if AirportCommon.occupied(Game.field, pair) else ("amber" if PanelCommon.blocked.has(pair) or PanelCommon.closed_reason(pair) != "" else "off")
 func callers() -> int: return Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.controller == StringName(id) and a.request != &"").size()
 func _tell(k: String) -> String:
 	if k == "call": var n := callers(); return "Nobody waits for your answer" if n == 0 else ("One plane waits for your answer" if n == 1 else "%d planes wait for your answer" % n)
