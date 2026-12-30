@@ -33,8 +33,9 @@ func plan() -> void:
 func _stand_for(type: String, cargo: bool, t0: float) -> String:
 	var bad := _visits.filter(func(v): return v.t1 > t0 - 240.0 and v.t0 < t0 + 1500.0).map(func(v): return v.stand)
 	if b.w.f != null: for s in Airport.stands: if not b.w.f.stand_ok(s): bad.append(s)
-	var some := bad.duplicate(); for s in Airport.stands: if not some.has(s) and b.rng.randf() < 0.5: some.append(s)
-	var r := Airport.find_stand(type, some, cargo); return r if r != "" else Airport.find_stand(type, bad, cargo)
+	var some := bad + LongStay.stands(); for s in Airport.stands: if not some.has(s) and b.rng.randf() < 0.5: some.append(s)
+	var r := Airport.find_stand(type, some, cargo); if r == "": r = Airport.find_stand(type, bad + LongStay.stands(), cargo)
+	return r if r != "" else Airport.find_stand(type, bad, cargo)
 func _added(ac: Aircraft) -> void:
 	if b == null or b.w.tr == null or not ac.is_arrival: return
 	for p in b.w.tr.pending: if p.get("stand", "") != "" and p.fix == ac.fix and absf(p.slot - ac.sched_time) < 0.01: ac.stand = p.stand; ac.tags.boss_key = p.key; return
@@ -89,7 +90,7 @@ func deicing() -> Dictionary:
 	return {"needed": a.needs_deicing(), "order": a.deicing.queue.map(func(i): return "ac%d" % i), "working": a.deicing.busy.keys().map(func(i): return "ac%d" % i), "fluid_l": a.deicing.fluid_l, "minutes_each": 4}
 func free_stands(kind := "terminal") -> Dictionary:
 	var k := "gate" if kind == "terminal" else kind; var all := Airport.stands.keys().filter(func(s): return Airport.stands[s].kind == k); var t: Array = b.w.tr.taken_stands() if b.w.tr != null else []
-	return {"free": all.filter(func(s): return not t.has(s) and (b.w.f == null or b.w.f.stand_ok(s))).size(), "of": all.size()}
+	return {"free": all.filter(func(s): return not t.has(s) and LongStay.on(s).is_empty() and (b.w.f == null or b.w.f.stand_ok(s))).size(), "of": all.size()}
 
 # ------------------------------------------------------------------ orders
 func move(key: String, stand: String, sure := false) -> Dictionary:

@@ -48,13 +48,14 @@ func setup(s) -> void:
 		rate = minf(_shape.movements(desks, String(cfg.get("help", "controller")), float(cfg.get("limit", 72.0))) * float(cfg.get("mult", 1.0)), float(cfg.get("limit", 72.0)))
 	pending.clear(); turnarounds.clear(); _entry_last.clear()
 	paused = false; flow_stop = false; _chk = 0.0; _spawned = 0; _last_ga = -1200.0; _t0 = 0.0
-	if String(cfg.get("tutorial", "")) != "" or cfg.get("empty", false): paused = true; return
+	LongStay.clear()
+	if String(cfg.get("tutorial", "")) != "" or cfg.get("empty", false): paused = true; LongStay.setup(self); return
 	if cfg.get("cold_start", false):        # parked aircraft only; nobody calls before open_airport()
 		_fleet(); paused = true
 		for a in sim.aircraft: a.tags.call_at = INF
-		return
+		LongStay.setup(self); return
 	if life != null: life.prepare()
-	_populate()
+	_populate(); LongStay.setup(self)
 
 ## Cold start: the tower has just opened. The parked aircraft may call from now on and the first arrivals are on their way.
 func open_airport() -> void:
@@ -110,7 +111,7 @@ func taken_stands(except: Aircraft = null) -> Array:
 	return out
 
 func stand_free(id: String, except: Aircraft = null) -> bool:
-	return Airport.stands.has(id) and not taken_stands(except).has(id)
+	return Airport.stands.has(id) and not taken_stands(except).has(id)      # planes that stay for days make room, see LongStay.tick
 
 ## A stand for a type; varies the choice so the gates do not fill from one end.
 func pick_stand(type: String, cargo := false, except: Aircraft = null) -> String:
@@ -118,9 +119,12 @@ func pick_stand(type: String, cargo := false, except: Aircraft = null) -> String
 	var extra := taken.duplicate()
 	for id in Airport.stands:
 		if not extra.has(id) and rng.randf() < 0.55: extra.append(id)
+	var long := LongStay.stands(); extra.append_array(long)              # planes that stay for days; a flight that finds nothing else gets their place
 	var s: String = Airport.find_stand(type, extra, cargo)
 	if s != "" and (Airport.stands[s].size == int(AircraftTypes.get_type(type).size) or AircraftTypes.get_type(type).size == 2): return s
-	return Airport.find_stand(type, taken, cargo)
+	s = Airport.find_stand(type, taken + long, cargo)
+	if s == "" and LongStay.make_room(type, cargo): s = Airport.find_stand(type, taken + LongStay.stands(), cargo)
+	return s
 
 func _is_cargo(ac: Aircraft) -> bool:
 	return FlightPlans.airline(ac.airline).get("cargo", false)
@@ -157,6 +161,7 @@ func invite(opts: Dictionary, later := 0.0, then := Callable()) -> void:
 
 func detach() -> void:
 	if life != null: life.close(); life = null
+	LongStay.clear()
 
 func _add_aircraft(ac: Aircraft) -> void:
 	sim.add_aircraft(ac)
@@ -362,7 +367,7 @@ func step(dt: float) -> void:
 	if _chk > 0.0: return
 	_chk = 1.0
 	_retire()
-	_turnround()
+	_turnround(); LongStay.tick(self)
 	if paused: return
 	while _next_slot < sim.time + 1500.0:
 		_schedule_arrival(_next_slot); _next_slot += _interval(_next_slot)
