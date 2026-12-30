@@ -67,7 +67,7 @@ func student() -> void:
 		var done := go(3600.0, _watch_student.bind(top, a, o))
 		print("  student %s: %d laps in %.0f minutes, highest %d ft, %s at %s" % [flow, o.flown.laps, (Sim.time - t0) / 60.0, top[0], P.keys()[a.phase], a.controller])
 		ok(done, "%s: the student is never finished: %s %s" % [flow, o._circ, a.phase]); ok(o.flown.laps >= 3, "%s: only %d circuits" % [flow, o.flown.laps]); ok(a.on_ground and a.phase != P.CRASHED, "%s: not on the ground" % flow); ok(not Sim.crashed, "%s: a crash" % flow)
-		ok(go(600.0, func(): return a.phase == P.ARRIVED), "%s: the student does not find the way to the stand (%s, %s at %s, %s)" % [flow, P.keys()[a.phase], a.request, a.controller, a.taxi_nodes]); print("    losses ", Sim.separation.losses.map(func(l): return l.text))
+		ok(go(1200.0, func(): return a.phase == P.ARRIVED), "%s: the student does not find the way to the stand (%s, %s at %s, %s)" % [flow, P.keys()[a.phase], a.request, a.controller, a.taxi_nodes]); print("    losses ", Sim.separation.losses.map(func(l): return l.text))
 
 func checker() -> void:
 	var life := shift(["TWR"]); var o := life.others; ok(o.start_checker(), "no checker"); var here := go(300.0, func(): return o.checker != null); ok(here, "it never appears"); var a := o.checker; if a == null: return

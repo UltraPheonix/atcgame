@@ -354,7 +354,7 @@ func _visual(ac: Aircraft, st: Nav.AcState, tas: float) -> float:
 	if d > j: st.visual_ph = 2
 	elif d < (0.8 if ac.tags.has("circuit") else 1.3) * NM: st.visual_ph = 0
 	if st.visual_ph == 2:
-		if ay > 2200.0 and d < j + ay * 0.7: tgt = hdg - side * 90.0 # base
+		if ay > (700.0 if ac.tags.has("circuit") else 2200.0) and d < j + ay * 0.7: tgt = hdg - side * 90.0 # base
 		else: # aim at a point on the centreline that gives a comfortable intercept
 			var aim := maxf(minf(j, d - ay * 1.6), 1500.0)
 			tgt = Units.bearing(ac.pos, Airport.final_point(rw, aim / NM))

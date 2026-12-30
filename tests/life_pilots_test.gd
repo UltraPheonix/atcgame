@@ -65,7 +65,8 @@ func turns() -> void:
 			for a in Sim.aircraft:
 				if a.phase == P.TAXI_OUT and a.controller == &"GND" and not a.tags.has("was_lost") and n < 4 and a.taxi_nodes.size() > 5 and got.is_empty() and life.pilots.misturn(a): n += 1; got = {"ac": a, "t": Sim.time}; print("  wrong turn: ", a.callsign, " to ", Sim.state_of(a).goal)
 			if got.has("asked") and got.ac.request == &"TAXI" and Sim.time - got.asked > 60.0:
-				var g: Aircraft = got.ac; var res: Dictionary = Sim.commands.execute(g, {"t": "TAXI", "runway": g.assigned_runway}); print("    the AI waits (", ai._taxi_out(g, ai._on_field()), "), order by hand: ", res); ok(res.ok, "it cannot be sent on: %s" % [res]); got.asked = INF
+				var g: Aircraft = got.ac; print("    the AI waits: ", ai._taxi_out(g, ai._on_field()), " available ", ai.available(g), " refused ", ai.refused(g, "TAXI", 10.0), " busy ", Radio.busy(&"GND"), " queue ", Radio.queue_len(&"GND"), " next would be ", ai.think(&"GND"))
+				print("      ", words(g.callsign)); Radio.transmit(&"GND", g, [{"t": "TAXI", "runway": g.assigned_runway}]); ok(go(40.0, func(): return g.request == &""), "it cannot be sent on by radio"); print("      ", words(g.callsign).split("\n")[-1]); got.asked = INF
 			if not got.is_empty() and got.ac.request == &"TAXI" and not got.has("asked"): got["asked"] = Sim.time; ok(Pilots.where(got.ac).begins_with("taxiway "), "it does not know where it stands")
 			if got.has("asked") and got.ac.request == &"" and got.ac.taxi_nodes.size() > 2: back += 1; go(6.0); print("  ", words(got.ac.callsign).split("\n")[-1]); break
 		if n >= 3: break

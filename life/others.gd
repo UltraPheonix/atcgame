@@ -180,8 +180,9 @@ func _step_student() -> void:
 			if a.alt() > 650.0 and out > 1.7: a.is_arrival = true; a.approach_runway = ""; life.sim.set_phase(a, P.ARRIVAL); _order(a, [{"t": "HEADING", "hdg": 360.0, "turn": ""}]); _circ.leg = "cross"
 		"cross": if side > 0.85: _downwind(a, h)
 		"downwind":
-			if out < 0.3: _circ.leg = "abeam"; _abeam(a, rw)
+			_keep_abreast(a, h, side); if out < 0.3: _circ.leg = "abeam"; _abeam(a, rw)
 		"abeam":
+			_keep_abreast(a, h, side)
 			_look_for_gap(a, rw, out, h)
 		"orbit":
 			if _circ.t > 0.0 and t - _circ.t > 50.0: _circ.t = -t; _order(a, [{"t": "HEADING", "hdg": fposmod(h + 180.0, 360.0), "turn": _away(rw)}])
@@ -196,6 +197,9 @@ func _step_student() -> void:
 		"stop": if a.phase in [P.VACATING, P.TAXI_IN, P.ARRIVED]: student = null
 	if student == null or not str(_circ.leg) in ["up", "cross", "downwind", "joining", "climb", "abeam", "orbit"]: return
 	life.sim.state_of(a).last_call = t; a.tags.airborne_time = t - 30.0; if a.request in [&"HANDOFF", &"CHECKIN"]: a.request = &""                            # he stays with Tower
+
+## Downwind at a mile and a half beside the runway, whatever the wind does.
+func _keep_abreast(a: Aircraft, h: float, side: float) -> void: a.asg_turn = ""; a.asg_heading = roundf(fposmod(h + 180.0 + _side(a.assigned_runway) * clampf((side - 1.4) * 25.0, -25.0, 25.0), 360.0))
 
 func _downwind(a: Aircraft, h: float) -> void:
 	if life.sim.rwy_config.flow != ("WEST" if a.assigned_runway == "27R" else "EAST"): a.assigned_runway = _circuit_runway(); h = Airport.RWY[a.assigned_runway].hdg
