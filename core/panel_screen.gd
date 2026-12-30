@@ -64,8 +64,7 @@ static func make_content(panel_id: String) -> Control:
 	if ResourceLoader.exists(d.script):
 		c = load(d.script).new()
 	else:
-		c = ColorRect.new(); c.color = Color(0.03, 0.05, 0.07)
-		var l := Label.new(); l.text = d.title; l.add_theme_font_size_override("font_size", 60); l.position = Vector2(40, 40); c.add_child(l)
+		c = Control.new(); c.draw.connect(func(): UiKit.glass(c, c.size); UiKit.top(c, c.size.x, d.title, "Not connected yet"))
 	c.set_meta("panel_id", panel_id)
 	c.size = Vector2(d.res); c.custom_minimum_size = Vector2(d.res)
 	if c.has_method("setup"): c.setup(d.ctx)

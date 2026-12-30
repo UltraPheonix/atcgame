@@ -3,25 +3,32 @@ extends RefCounted
 ## Every screen in the tower: which script draws it, its pixel size, its physical size (m) and context handed to setup(ctx).
 
 const P := {
-	# position consoles
-	"delivery": {"script": "res://panels/delivery.gd", "res": Vector2i(1280, 900), "size": Vector2(0.68, 0.478), "ctx": {"position": &"DEL"}, "title": "Flight data"},
-	"strips_del": {"script": "res://panels/strips.gd", "res": Vector2i(900, 1200), "size": Vector2(0.42, 0.56), "ctx": {"position": &"DEL"}, "title": "Delivery strips"},
-	"asde_gnd": {"script": "res://panels/surface.gd", "res": Vector2i(1600, 900), "size": Vector2(0.92, 0.5175), "ctx": {"position": &"GND"}, "title": "Surface radar"},
-	"strips_gnd": {"script": "res://panels/strips.gd", "res": Vector2i(900, 1200), "size": Vector2(0.42, 0.56), "ctx": {"position": &"GND"}, "title": "Ground strips"},
-	"asde_twr": {"script": "res://panels/surface.gd", "res": Vector2i(1600, 900), "size": Vector2(0.78, 0.43875), "ctx": {"position": &"TWR"}, "title": "Surface radar"},
-	"radar_twr": {"script": "res://panels/radar.gd", "res": Vector2i(1100, 1100), "size": Vector2(0.5, 0.5), "ctx": {"position": &"TWR"}, "title": "Tower radar"},
-	"strips_twr": {"script": "res://panels/strips.gd", "res": Vector2i(900, 1200), "size": Vector2(0.42, 0.56), "ctx": {"position": &"TWR"}, "title": "Tower strips"},
-	"radar_app": {"script": "res://panels/radar.gd", "res": Vector2i(1800, 1800), "size": Vector2(0.86, 0.86), "ctx": {"position": &"APP"}, "title": "Approach radar"},
-	"strips_app": {"script": "res://panels/strips.gd", "res": Vector2i(900, 1200), "size": Vector2(0.42, 0.56), "ctx": {"position": &"APP"}, "title": "Approach strips"},
+	# The four stations: a row of matching screens (Planes, a large one, a middle one, Talk) and one long status bar above them. 0.45 mm per pixel, see docs/screens/KIT.md.
+	# A script that does not exist yet is shown as black glass with its name.
+	"strips_del": {"script": "res://panels/strips.gd", "res": Vector2i(600, 1040), "size": Vector2(0.27, 0.468), "ctx": {"position": &"DEL"}, "title": "Planes"},
+	"delivery": {"script": "res://panels/delivery.gd", "res": Vector2i(1180, 1040), "size": Vector2(0.531, 0.468), "ctx": {"position": &"DEL"}, "title": "Flight plan"},
+	"departures_del": {"script": "res://panels/departures.gd", "res": Vector2i(760, 1040), "size": Vector2(0.342, 0.468), "ctx": {"position": &"DEL"}, "title": "Departures"},
+	"command_del": {"script": "res://panels/command.gd", "res": Vector2i(640, 1040), "size": Vector2(0.288, 0.468), "ctx": {"position": &"DEL"}, "title": "Talk"},
+	"bar_del": {"script": "res://panels/status_bar.gd", "res": Vector2i(3270, 140), "size": Vector2(1.4715, 0.063), "ctx": {"position": &"DEL"}, "title": "Status bar"},
 	"voice_del": {"script": "res://panels/voice.gd", "res": Vector2i(720, 900), "size": Vector2(0.26, 0.325), "ctx": {"position": &"DEL"}, "title": "Voice panel"},
+	"strips_gnd": {"script": "res://panels/strips.gd", "res": Vector2i(600, 1040), "size": Vector2(0.27, 0.468), "ctx": {"position": &"GND"}, "title": "Planes"},
+	"asde_gnd": {"script": "res://panels/surface.gd", "res": Vector2i(1180, 1040), "size": Vector2(0.531, 0.468), "ctx": {"position": &"GND"}, "title": "Ground"},
+	"gates_gnd": {"script": "res://panels/gates.gd", "res": Vector2i(760, 1040), "size": Vector2(0.342, 0.468), "ctx": {"position": &"GND"}, "title": "Gates"},
+	"command_gnd": {"script": "res://panels/command.gd", "res": Vector2i(640, 1040), "size": Vector2(0.288, 0.468), "ctx": {"position": &"GND"}, "title": "Talk"},
+	"bar_gnd": {"script": "res://panels/status_bar.gd", "res": Vector2i(3270, 140), "size": Vector2(1.4715, 0.063), "ctx": {"position": &"GND"}, "title": "Status bar"},
 	"voice_gnd": {"script": "res://panels/voice.gd", "res": Vector2i(720, 900), "size": Vector2(0.26, 0.325), "ctx": {"position": &"GND"}, "title": "Voice panel"},
+	"strips_twr": {"script": "res://panels/strips.gd", "res": Vector2i(600, 1040), "size": Vector2(0.27, 0.468), "ctx": {"position": &"TWR"}, "title": "Planes"},
+	"asde_twr": {"script": "res://panels/surface.gd", "res": Vector2i(1180, 1040), "size": Vector2(0.531, 0.468), "ctx": {"position": &"TWR"}, "title": "Ground"},
+	"radar_twr": {"script": "res://panels/radar.gd", "res": Vector2i(760, 1040), "size": Vector2(0.342, 0.468), "ctx": {"position": &"TWR"}, "title": "Air"},
+	"command_twr": {"script": "res://panels/command.gd", "res": Vector2i(640, 1040), "size": Vector2(0.288, 0.468), "ctx": {"position": &"TWR"}, "title": "Talk"},
+	"bar_twr": {"script": "res://panels/status_bar.gd", "res": Vector2i(3270, 140), "size": Vector2(1.4715, 0.063), "ctx": {"position": &"TWR"}, "title": "Status bar"},
 	"voice_twr": {"script": "res://panels/voice.gd", "res": Vector2i(720, 900), "size": Vector2(0.26, 0.325), "ctx": {"position": &"TWR"}, "title": "Voice panel"},
+	"strips_app": {"script": "res://panels/strips.gd", "res": Vector2i(600, 1040), "size": Vector2(0.27, 0.468), "ctx": {"position": &"APP"}, "title": "Planes"},
+	"radar_app": {"script": "res://panels/radar.gd", "res": Vector2i(1180, 1040), "size": Vector2(0.531, 0.468), "ctx": {"position": &"APP"}, "title": "Air"},
+	"order_app": {"script": "res://panels/landing_order.gd", "res": Vector2i(760, 1040), "size": Vector2(0.342, 0.468), "ctx": {"position": &"APP"}, "title": "Landing order"},
+	"command_app": {"script": "res://panels/command.gd", "res": Vector2i(640, 1040), "size": Vector2(0.288, 0.468), "ctx": {"position": &"APP"}, "title": "Talk"},
+	"bar_app": {"script": "res://panels/status_bar.gd", "res": Vector2i(3270, 140), "size": Vector2(1.4715, 0.063), "ctx": {"position": &"APP"}, "title": "Status bar"},
 	"voice_app": {"script": "res://panels/voice.gd", "res": Vector2i(720, 900), "size": Vector2(0.26, 0.325), "ctx": {"position": &"APP"}, "title": "Voice panel"},
-	# command touchscreens: where the player builds and sends every instruction. One per desk. There is no handheld version: away from the desk you have to run back.
-	"command_del": {"script": "res://panels/command.gd", "res": Vector2i(1000, 1300), "size": Vector2(0.36, 0.468), "ctx": {"position": &"DEL"}, "title": "Command screen"},
-	"command_gnd": {"script": "res://panels/command.gd", "res": Vector2i(1000, 1300), "size": Vector2(0.36, 0.468), "ctx": {"position": &"GND"}, "title": "Command screen"},
-	"command_twr": {"script": "res://panels/command.gd", "res": Vector2i(1000, 1300), "size": Vector2(0.36, 0.468), "ctx": {"position": &"TWR"}, "title": "Command screen"},
-	"command_app": {"script": "res://panels/command.gd", "res": Vector2i(1000, 1300), "size": Vector2(0.36, 0.468), "ctx": {"position": &"APP"}, "title": "Command screen"},
 	# shared equipment
 	"weather": {"script": "res://panels/weather.gd", "res": Vector2i(1024, 768), "size": Vector2(0.44, 0.33), "ctx": {}, "title": "Weather"},
 	"weather_app": {"script": "res://panels/weather.gd", "res": Vector2i(1024, 768), "size": Vector2(0.44, 0.33), "ctx": {}, "title": "Weather"},
