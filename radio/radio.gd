@@ -52,6 +52,7 @@ class Channel:
 	var gap := 0.0
 	var load := 0.0                   ## share of the last minute or so that was occupied
 	var blocked_at := -999.0
+	var worked := -999.0              ## when the controller last said something here
 	var speaker: RadioSpeaker
 	var dead := ""                    ## why this desk has no radio, "" while it works
 	var volume := 7.0                 ## 0..10, the knob at the desk
@@ -388,12 +389,13 @@ func _talking_elsewhere(ac: Aircraft, c: Channel) -> bool:
 func _build(c: Channel, it: Dictionary) -> void:
 	var ac: Aircraft = it.ac; var w: Dictionary = _waiting.get(ac.id, {})
 	if it.kind in REQUESTS and ac.request == it.kind: it.seen = true
-	it.line = Phraseology.pilot(ac, it.kind, c.pos, it.data, {"seed": _count.get(ac.id, 0), "repeat": it.rep, "first": _contacted.get(ac.id, &"") != c.pos, "waited": now - w.since if not w.is_empty() else 0.0, "declared": _declared.has(ac.id)})
+	it.line = Phraseology.pilot(ac, it.kind, c.pos, it.data, {"seed": _count.get(ac.id, 0), "repeat": it.rep, "first": _contacted.get(ac.id, &"") != c.pos, "waited": now - w.since if not w.is_empty() else 0.0, "alive": now - c.worked < 60.0, "declared": _declared.has(ac.id)})
 	it.built = now
 	_prepare(c, it.line.spoken, _voice_for(c.pos, false, ac, true), 1)
 
 # ------------------------------------------------------------------ speaking
 func _say(c: Channel, line: Dictionary, from: String, ac: Aircraft, extra := {}) -> Dictionary:
+	if from == "ATC" and c.dead == "": c.worked = now
 	var m := {"time": Sim.time, "pos": c.pos, "freq": Airport.FREQ.get(c.pos, ""), "from": from, "callsign": ac.callsign if ac != null else "", "ac_id": ac.id if ac != null else -1,
 		"text": line.text, "spoken": line.spoken, "dur": Phraseology.duration(line.spoken), "kind": line.kind, "player": false, "error": false, "heard": is_audible(c.pos)}
 	m.merge(extra, true)
@@ -614,6 +616,7 @@ func _step_waiting(dt: float) -> void:
 		if ac.controller != w.pos: _waiting.erase(id); continue
 		w.t -= dt
 		if w.t > 0.0 or in_conversation(ac): continue
+		if _patient(w): w.t = 8.0; continue
 		w.t = 60.0; w.said = -999.0
 		pilot_call(ac, w.kind, w.data)
 	for id in _again.keys():
@@ -623,6 +626,13 @@ func _step_waiting(dt: float) -> void:
 		var ac := Phraseology.find_aircraft(id)
 		if ac == null or a.n > 3 or ac.controller != a.pos: _again.erase(id); continue
 		pilot_call(ac, &"RADIO_CHECK")
+
+## Crews listen: while the controller is busy with others nobody presses him every half minute, least of all from the second place in the line.
+func _patient(w: Dictionary) -> bool:
+	if w.kind == &"LANDING" or w.ac.emergency != "" or now - channels[w.pos].worked > 40.0: return false
+	var most := 100.0 + 40.0 * mini(w.n, 3)
+	if w.kind == &"TAKEOFF" and _waiting.values().any(func(o): return o.kind == w.kind and o.pos == w.pos and o.since < w.since): most += 120.0
+	return now - w.said < most
 
 func _on_removed(ac: Aircraft) -> void:
 	for p in channels:

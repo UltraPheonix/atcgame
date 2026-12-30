@@ -117,7 +117,7 @@ func rebuild(cfg := {}) -> void:
 	works = TowerWorks.new(b, startup, self, int(cfg.get("seed", 1))); works.no_generator = cfg.get("machine", {}).get("generator", "auto") == "none"
 	works.changed.connect(_on_works); works.sound.connect(_works_sound)
 	b.changed.connect(_on_changed); b.sound.connect(_on_sound)
-	_left = 0.0; _sim_t = Sim.time; _told.clear(); _staff.clear(); _lost.clear(); _slow = 0.0; _fogged = 0.0; volts = 1.0
+	_left = 0.0; _sim_t = Sim.time; _told.clear(); _speak.clear(); _staff.clear(); _lost.clear(); _slow = 0.0; _fogged = 0.0; volts = 1.0
 	trouble.reset(cfg)
 	for part in [screens, lights, field, windows, sounds]: part.reset()
 	_dirty = true; refresh(); rebuilt.emit(b)
@@ -161,6 +161,8 @@ func advance(seconds: float) -> void:
 	while _left >= STEP - 0.0001:
 		var s := STEP if _left < 5.0 else 0.25
 		_left -= s; _step(s)
+		for k in _speak.keys(): _messages(k)                             # only now it is certain which alarms are over
+		_speak.clear()
 		trouble.step(s)
 		var v := b.supply_volts()
 		volts = clampf(inverse_lerp(235.0, 384.0, v), 0.0, 1.0)
@@ -188,10 +190,12 @@ func refresh() -> void:
 	_dirty = false; _poll = 0.5
 	lights.refresh(); field.refresh(); sounds.refresh()
 
+var _speak := {}                         ## alarms that changed: "" = any of them, or the one to look at
+
 func _on_changed(what: String) -> void:
 	_dirty = true
-	if what == "alarm": _messages()
-	elif what in ["breaker", "server"] and b.alarms.has(what): _messages(what)      # a second one, while the alarm for the first is still up
+	if what == "alarm": _speak[""] = true
+	elif what in ["breaker", "server"]: _speak[what] = true      # a second one, while the alarm for the first is still up
 
 func _on_works(_what: String) -> void: _dirty = true
 
@@ -223,6 +227,8 @@ func _messages(only := "") -> void:
 		if b.alarms[id].level == "info" or id == "battery": continue
 		if id == "radio" and not b.board.ESS: continue          # part of the power cut, already announced
 		if id == "runway_lights" and not b.board.ESS: continue
+		if id == "rack_hot" and _told.has("hot") and cooling_runs(): continue      # it has been put right and only has to cool down
+		if id == "rack_hot": _told.hot = Sim.time
 		say(_words(id, news), "warn")
 
 ## The breakers or computers behind one of the two alarms that can stand for several.
