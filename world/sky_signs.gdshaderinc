@@ -2,7 +2,7 @@
 // All of it is off while the uniforms are zero. World.gd sets them from Sim.weather.
 uniform float veil = 0.0;               // 0..1 thin high cloud over the whole sky
 uniform vec4 walls[5];                  // direction (x, z), half its width in radians, how dark 0..1
-uniform vec4 wall_more[5];              // height of the cloud base (tan of the angle), top of the shaft, drift of the streaks, white of snow
+uniform vec4 wall_more[5];              // height of the cloud base (tan of the angle), top of the shaft, its own shape and the drift of the streaks, white of snow
 uniform float bow = 0.0;                // 0..1 rainbow
 
 vec3 sky_veil(vec3 rd, vec3 col, inout float T) {
@@ -24,9 +24,9 @@ vec3 sky_front(vec3 rd, vec3 col, inout float T) {
 	for (int i = 0; i < 5; i++) {
 		vec4 w = walls[i]; if (w.w < 0.01) continue;
 		vec4 m = wall_more[i]; float az = acos(clamp(dot(flat_d, w.xy), -1.0, 1.0)); float side = flat_d.x * w.y - flat_d.y * w.x;
-		float e = textureLod(cloud_map, vec2(side * 1.7 + m.z, el * 1.4 + float(i) * 0.23), 0.0).r - 0.5; float across = smoothstep(1.18, 0.62, (az + e * 0.35 * w.z) / w.z); if (across <= 0.0) continue;
+		float e = textureLod(cloud_map, vec2(side * 1.7 + m.z, el * 1.4), 0.0).r - 0.5; float across = smoothstep(1.18, 0.62, (az + e * 0.35 * w.z) / w.z); if (across <= 0.0) continue;
 		// rain falls in streaks that lean with the wind, under a ragged dark base
-		float st = textureLod(cloud_map, vec2(side * 6.5 + el * 2.0 + m.z, el * 0.25 + float(i) * 0.4), 0.0).g; float shaft = smoothstep(m.x * 1.10, m.x * 0.80, el) * (0.55 + 0.45 * st);
+		float st = textureLod(cloud_map, vec2(side * 6.5 + el * 2.0 + m.z, el * 0.25), 0.0).g; float shaft = smoothstep(m.x * 1.10, m.x * 0.80, el) * (0.55 + 0.45 * st);
 		float base = smoothstep(m.x * 0.72, m.x * 0.98, el + e * 0.25 * m.x) * smoothstep(m.y, m.x * 1.1, el + e * 0.5 * m.x);
 		vec3 grey = haze_color * mix(vec3(0.44, 0.48, 0.54), vec3(0.86, 0.89, 0.94), m.w); float a = across * w.w * max(shaft * 0.80, base * 0.92);
 		col = mix(col, grey * mix(1.0, 0.72, base * (1.0 - m.w)), a); T *= 1.0 - a;

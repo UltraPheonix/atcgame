@@ -199,15 +199,15 @@ func _relight() -> void:
 func _signs(m: ShaderMaterial, direct: float, ts: Vector3) -> void:
 	var w := PackedVector4Array(); var more := PackedVector4Array(); var bow := 0.0
 	if Game.state != Game.State.MENU and Sim.weather != null and Sim.weather.has_method("cells"):
-		var l: Array = Sim.weather.cells().filter(func(c): return c.kind != "wide" and c.strength > 0.15); l.sort_custom(func(a, b): return a.pos.length_squared() < b.pos.length_squared())
-		var anti := Vector2(-sun_dir.x, -sun_dir.z).normalized(); var low := smoothstep(0.66, 0.50, sun_dir.y) * smoothstep(0.02, 0.07, sun_dir.y) * _lum(ts)
-		var sixth: float = Vector2(l[5].pos.x, l[5].pos.z).length() if l.size() > 5 else INF      # only five fit into the shader: one that makes room for a nearer one has faded before
-		for c in l:
+		var anti := Vector2(-sun_dir.x, -sun_dir.z).normalized(); var low := smoothstep(0.66, 0.50, sun_dir.y) * smoothstep(0.02, 0.07, sun_dir.y) * _lum(ts); var l := []
+		for c in Sim.weather.cells():
+			if c.kind == "wide": continue
 			var p := Vector2(c.pos.x, c.pos.z); var d := p.length(); var r: float = c.radius_nm * Units.M_PER_NM; var dir := p / maxf(d, 1.0)
 			bow = maxf(bow, low * direct * c.strength * smoothstep(0.75, 0.96, dir.dot(anti)) * smoothstep(r * 3.2, r * 1.6, d))
-			if w.size() >= 5: continue
-			var seen: float = c.strength * smoothstep(r * 0.75, r * 1.5, d) * exp(-1.1 * maxf(d - r, 0.0) / state.vis_m) * smoothstep(85000.0, 45000.0, d) * smoothstep(0.0, 4000.0, sixth - d); var base: float = minf(state.base, 1500.0)
-			w.append(Vector4(dir.x, dir.y, clampf(atan(r / maxf(d, r)), 0.03, 0.8), clampf(seen, 0.0, 1.0))); more.append(Vector4(base / maxf(d - r * 0.6, 2500.0), (base + (3200.0 if c.thunder else 1500.0)) / maxf(d - r * 0.6, 2500.0), fposmod(_cloud_t * 0.0006, 1.0), 1.0 if state.snowfall > 0.05 or Sim.wx.temp_c < 0.0 else 0.0))
+			var seen: float = c.strength * smoothstep(r * 0.75, r * 1.5, d) * exp(-1.1 * maxf(d - r, 0.0) / state.vis_m) * smoothstep(85000.0, 45000.0, d); var base: float = minf(state.base, 1500.0); var wide_ := clampf(atan(r / maxf(d, r)), 0.03, 0.8)
+			if seen > 0.002: l.append([seen * wide_, Vector4(dir.x, dir.y, wide_, clampf(seen, 0.0, 1.0)), Vector4(base / maxf(d - r * 0.6, 2500.0), (base + (3200.0 if c.thunder else 1500.0)) / maxf(d - r * 0.6, 2500.0), fposmod(_cloud_t * 0.0006 + r * 0.00731, 1.0), 1.0 if state.snowfall > 0.05 or Sim.wx.temp_c < 0.0 else 0.0)])
+		l.sort_custom(func(a, b): return a[0] > b[0]); var sixth: float = l[5][0] if l.size() > 5 else 0.0      # only five fit into the shader: one that makes room for a bigger one has faded before
+		for x in l.slice(0, 5): x[1].w *= smoothstep(0.0, 0.03, x[0] - sixth); w.append(x[1]); more.append(x[2])
 	while w.size() < 5: w.append(Vector4.ZERO); more.append(Vector4(0.1, 0.2, 0, 0))
 	m.set_shader_parameter("walls", w); m.set_shader_parameter("wall_more", more); m.set_shader_parameter("veil", state.high); m.set_shader_parameter("bow", bow); state.bow = bow
 
