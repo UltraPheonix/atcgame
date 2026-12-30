@@ -23,6 +23,7 @@ func _ready() -> void:
 	signs = AfSigns.new()
 	signs.airfield(layout)
 	add_child(AfTerminal.new(signs).root)
+	add_child(AfTowerOut.new().root)
 	lights = AfLights.new(layout)
 	buildings = AfBuildings.new(signs, lights); add_child(buildings.root)
 	ramp = AfRamp.new(signs, lights); add_child(ramp)
