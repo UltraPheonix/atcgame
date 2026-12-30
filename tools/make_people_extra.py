@@ -49,7 +49,7 @@ def parted(sk, line, rng, part=-30, top=.016, side=.006, count=170, length=.05, 
         for r in np.argsort(P[:, 1]):
             p, n = P[r], N[r]; a, e = az[r], el[r]; u = ss(28, 48, e); front = ss(70, 20, abs(a)); over = 1.0 if (p[0] - sk.c[0]) > px else -1.0
             dr = lambda q, m_, t: np.array([over * 1.0, .1, .55 - .45 * front]) * u + np.array([0, -.62, .85]) * (1 - u)
-            path, nn = H.comb(ov, p, n, dr, length * (.6 + .5 * u) * rng.uniform(.8, 1.15), 6, lambda t: .0008 + .0016 * np.sin(np.pi * t) * u, .0002 * (r % 5), rng=rng, wob=.06); L.ribbon(path, nn, np.array([.7, 1, 1, .95, .7, .4]) * rng.uniform(.010, .016), rng.integers(0, 6), rng.random(), rng.uniform(.85, 1.15), ao0=.8, cup=.05)
+            path, nn = H.comb(ov, p, n, dr, length * (.6 + .5 * u) * rng.uniform(.8, 1.15), 6, lambda t: .0008 + .0016 * np.sin(np.pi * t) * u, .0002 * (r % 5), rng=rng, wob=.06, line=line); L.ribbon(path, nn, np.array([.7, 1, 1, .95, .7, .4]) * rng.uniform(.010, .016), rng.integers(0, 6), rng.random(), rng.uniform(.85, 1.15), ao0=.8, cup=.05)
         out.append(L.mesh())
     return out
 
@@ -72,7 +72,7 @@ def swept(sk, line, rng, top=.022, side=.011, count=200, length=.07):
     m, ov = shape(sk, line, thick, across, taper=.022); L = H.Locks(); mask = H.scalp_mask(sk, line, .004, sk.v); P, N = ov.scatter(np.maximum(mask, 0), count, rng); az, el = sk.az_el(P)
     for r in np.argsort(P[:, 1]):
         p, n = P[r], N[r]; s0 = np.sign(p[0] - sk.c[0]) or 1; u = ss(20, 60, el[r]); dr = lambda q, m_, t: np.array([s0 * .25, -.15, 1.0]) * u + np.array([0, -.75, .55]) * (1 - u)
-        path, nn = H.comb(ov, p, n, dr, length * rng.uniform(.7, 1.15), 7, lambda t: .0008 + .003 * np.sin(np.pi * t) * u, .0002 * (r % 5), rng=rng, wob=.12); L.ribbon(path, nn, np.array([.6, 1, 1, 1, .9, .7, .35]) * rng.uniform(.011, .017), rng.integers(0, 6), rng.random(), rng.uniform(.85, 1.15), ao0=.8, cup=.06)
+        path, nn = H.comb(ov, p, n, dr, length * rng.uniform(.7, 1.15), 7, lambda t: .0008 + .003 * np.sin(np.pi * t) * u, .0002 * (r % 5), rng=rng, wob=.12, line=line); L.ribbon(path, nn, np.array([.6, 1, 1, 1, .9, .7, .35]) * rng.uniform(.011, .017), rng.integers(0, 6), rng.random(), rng.uniform(.85, 1.15), ao0=.8, cup=.06)
     return [m, L.mesh()]
 
 
@@ -93,7 +93,7 @@ def back(sk, line, rng, knot=(-.022, .012), thick_=.007, count=170, tail=0.0, bu
         e = np.array(extra); m.v = np.r_[m.v, m.v[e]]; m.n = np.r_[m.n, m.n[e]]; uv = m.uv[e].copy(); uv[:, 0] += 2 * np.pi * .085; m.uv = np.r_[m.uv, uv]; m.uv2 = np.r_[m.uv2, m.uv2[e]]; m.col = np.r_[m.col, m.col[e]]; m.W = np.r_[m.W, m.W[e]]; m.root = m.v
     d = np.linalg.norm(m.v - kp, axis=1); m.uv[:, 1] = d; out = [m]; L = H.Locks(); mask = H.scalp_mask(sk, line, .004, sk.v); P, N = ov.scatter(np.maximum(mask, 0), count, rng)
     for r in np.argsort(np.linalg.norm(P - kp, axis=1)):
-        p, n = P[r], N[r]; ln = min(np.linalg.norm(p - kp) * 1.05, .20); path, nn = H.comb(ov, p, n, lambda q, m_, t: unit(kp - q) + np.array([0, .12 * (1 - t), 0]), ln, 8, lambda t: .0006 + .0010 * np.sin(np.pi * t), .0002 * (r % 5), rng=rng, wob=.02); L.ribbon(path, nn, np.array([.5, .9, 1, 1, .9, .8, .6, .4]) * rng.uniform(.010, .016), rng.integers(0, 5), rng.random(), rng.uniform(.88, 1.12), ao0=.85, cup=.05)
+        p, n = P[r], N[r]; ln = min(np.linalg.norm(p - kp) * 1.05, .20); path, nn = H.comb(ov, p, n, lambda q, m_, t: unit(kp - q) + np.array([0, .12 * (1 - t), 0]), ln, 8, lambda t: .0006 + .0010 * np.sin(np.pi * t), .0002 * (r % 5), rng=rng, wob=.02, line=line); L.ribbon(path, nn, np.array([.5, .9, 1, 1, .9, .8, .6, .4]) * rng.uniform(.010, .016), rng.integers(0, 5), rng.random(), rng.uniform(.88, 1.12), ao0=.85, cup=.05)
     if bun and not tail:
         # a coil: a thick rope wound one and a half times, plus a filled middle
         pts, rad = [], []

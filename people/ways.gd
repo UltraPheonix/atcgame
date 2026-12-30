@@ -1,0 +1,135 @@
+class_name PeopleWays
+extends RefCounted
+## Where people can walk: a grid of standing places on one or more floors, felt out once with the physics of the building, so that whatever is built later (another
+## desk, a higher platform) is walked around by itself. Chairs move, so they are looked at when a way is asked for.
+
+const CELL := 0.2
+const BODY := 0.21             ## m: half the width of somebody walking
+const STEP := 0.24             ## m: the highest step
+const CHAIR := 0.44            ## m kept from the middle of a chair
+
+var tower: Node3D
+var star := AStar3D.new()
+var at := {}                   ## Vector3i(x, z, level) -> point id; more floors than one lie above each other
+var ready := false
+var _todo: Array = []          ## [level, height, x, z]
+var _new: Array = []
+var _shape := CapsuleShape3D.new()
+var _skip: Array[RID] = []
+
+## levels: name -> [floor height, Rect2 in x and z] in tower space
+func _init(t: Node3D, levels: Dictionary) -> void:
+	tower = t; _shape.radius = BODY; _shape.height = 1.44; var n := 0
+	for l in levels:
+		var r: Rect2 = levels[l][1]
+		for i in range(ceili(r.position.x / CELL), floori(r.end.x / CELL) + 1):
+			for j in range(ceili(r.position.y / CELL), floori(r.end.y / CELL) + 1): _todo.append([n, float(levels[l][0]), float(levels[l][2]) if levels[l].size() > 2 else 0.5, i, j])
+		n += 1
+
+## Feels out some more of the building; true when it is all known.
+func work(ms := 1.5) -> bool:
+	if ready: return true
+	var sp := tower.get_world_3d().direct_space_state; var t0 := Time.get_ticks_usec(); var g := tower.global_transform
+	if _skip.is_empty(): for c: Node in tower.chairs.values(): if c is CollisionObject3D: _skip.append(c.get_rid())
+	while not _todo.is_empty():
+		var c: Array = _todo.pop_back(); _feel(sp, g, c[0], c[1], c[2], c[3], c[4])
+		if Time.get_ticks_usec() - t0 > ms * 1000.0: return false
+	for id: int in _new: _join(id)
+	_new.clear(); ready = true; return true
+
+func _feel(sp: PhysicsDirectSpaceState3D, g: Transform3D, n: int, y: float, depth: float, i: int, j: int) -> void:
+	var p := Vector3(i * CELL, y, j * CELL); var q := PhysicsRayQueryParameters3D.create(g * (p + Vector3(0, 0.6, 0)), g * (p - Vector3(0, depth, 0)), 1, _skip); var hit := sp.intersect_ray(q)
+	if hit.is_empty() or (hit.normal as Vector3).y < 0.7: return
+	var f: Vector3 = g.affine_inverse() * (hit.position as Vector3); var s := PhysicsShapeQueryParameters3D.new(); s.shape = _shape; s.collision_mask = 1 | 32; s.exclude = _skip
+	s.transform = Transform3D(Basis(), g * (f + Vector3(0, 0.26 + 0.72, 0)))
+	if not sp.intersect_shape(s, 1).is_empty(): return
+	var k := Vector3i(i, j, n); var id := star.get_available_point_id(); at[k] = id; star.add_point(id, f); star.set_point_weight_scale(id, 1.0); _new.append(id)
+
+func _join(id: int) -> void:
+	var p := star.get_point_position(id); var i := roundi(p.x / CELL); var j := roundi(p.z / CELL); var free := 0
+	for n in 4:
+		for a in [[1, 0], [0, 1], [1, 1], [1, -1], [-1, 0], [0, -1]]:
+			var o: int = at.get(Vector3i(i + a[0], j + a[1], n), -1)
+			if o < 0 or o == id: continue
+			var h := absf(star.get_point_position(o).y - p.y)
+			if h > STEP: continue
+			if absi(a[0]) + absi(a[1]) == 1: free += 1
+			if a[0] != 0 and a[1] != 0 and not (_has(i + a[0], j, p.y) and _has(i, j + a[1], p.y)): continue
+			star.connect_points(id, o)
+	if free < 4: star.set_point_weight_scale(id, 1.8)             # along walls and desks only when there is no better way
+
+func _has(i: int, j: int, y: float) -> bool:
+	for n in 4:
+		var o: int = at.get(Vector3i(i, j, n), -1)
+		if o >= 0 and absf(star.get_point_position(o).y - y) <= STEP: return true
+	return false
+
+func _near(p: Vector3, r := 1.4) -> int:
+	var i := roundi(p.x / CELL); var j := roundi(p.z / CELL); var best := -1; var bd := r * r; var m := ceili(r / CELL)
+	for n in 4:
+		for a in range(-m, m + 1):
+			for b in range(-m, m + 1):
+				var o: int = at.get(Vector3i(i + a, j + b, n), -1)
+				if o < 0 or star.is_point_disabled(o): continue
+				var q := star.get_point_position(o); var d := q.distance_squared_to(p) + 6.0 * (q.y - p.y) * (q.y - p.y)
+				if d < bd: bd = d; best = o
+	return best
+
+## The nearest place where somebody can stand (tower space); INF when there is none.
+func stand(p: Vector3, r := 1.4, avoid: Array = []) -> Vector3:
+	var off := _block(avoid); var id := _near(p, r); for o: int in off: star.set_point_disabled(o, false)
+	return Vector3.INF if id < 0 else star.get_point_position(id)
+
+## Room for a body at this very place?
+func room(p: Vector3) -> bool: return _has(roundi(p.x / CELL), roundi(p.z / CELL), p.y)
+
+func _block(avoid: Array) -> Array[int]:
+	var off: Array[int] = []
+	for a: Array in avoid:
+		var p: Vector3 = a[0]; var r: float = a[1]; var i := roundi(p.x / CELL); var j := roundi(p.z / CELL); var m := ceili(r / CELL)
+		for n in 4:
+			for x in range(-m, m + 1):
+				for z in range(-m, m + 1):
+					var o: int = at.get(Vector3i(i + x, j + z, n), -1)
+					if o < 0 or star.is_point_disabled(o): continue
+					var q := star.get_point_position(o)
+					if absf(q.y - p.y) < 0.6 and Vector2(q.x - p.x, q.z - p.z).length() < r: star.set_point_disabled(o, true); off.append(o)
+	return off
+
+## Chairs that stand around, as things to walk around.
+func chairs(but: Node = null) -> Array:
+	var o := []
+	for c: Node3D in tower.chairs.values():
+		if c != but and c is TowerChair and not c.has_meta("fixed"): o.append([tower.to_local(c.global_position), CHAIR])
+	return o
+
+## A way from a to b (tower space) as corner points, empty when there is none. avoid: [[place, radius], ...]
+func way(a: Vector3, b: Vector3, avoid: Array = []) -> PackedVector3Array:
+	var off := _block(avoid); var s := _near(a); var e := _near(b); var out := PackedVector3Array()
+	if s >= 0 and e >= 0:
+		var raw := star.get_point_path(s, e)
+		if raw.size() > 0: out = _straight(raw, a, b)
+	for o: int in off: star.set_point_disabled(o, false)
+	return out
+
+func _straight(raw: PackedVector3Array, a: Vector3, b: Vector3) -> PackedVector3Array:
+	var p := PackedVector3Array([a]); p.append_array(raw)
+	if raw[raw.size() - 1].distance_to(b) > 0.05: p.append(b)
+	var out := PackedVector3Array([p[0]]); var i := 0
+	while i < p.size() - 1:
+		var j := mini(i + 40, p.size() - 1)
+		while j > i + 1 and not _clear(p[i], p[j]): j -= 1
+		out.append(p[j]); i = j
+	return out
+
+func _clear(a: Vector3, b: Vector3) -> bool:
+	var n := ceili(Vector2(a.x - b.x, a.z - b.z).length() / (CELL * 0.5)); var last := a.y
+	for k in range(1, n):
+		var q := a.lerp(b, float(k) / n); var ok := false; var i := roundi(q.x / CELL); var j := roundi(q.z / CELL)
+		for m in 4:
+			var o: int = at.get(Vector3i(i, j, m), -1)
+			if o < 0 or star.is_point_disabled(o): continue
+			var y := star.get_point_position(o).y
+			if absf(y - last) <= STEP * 0.75 and absf(y - q.y) < 0.12: ok = true; last = y; break
+		if not ok: return false
+	return true

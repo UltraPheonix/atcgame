@@ -22,7 +22,7 @@ void fragment() {
 		t = vec4(clamp(0.70 + fine * 0.55 * f1 + mid * 0.45 * f2 + big * 0.18, 0.0, 1.0), clamp(0.80 + mid * 0.7 * f2 + big * 0.3, 0.0, 1.0), 0.0, 1.0); cover = smoothstep(0.0, 0.25, UV2.y * 1.25 - n1(s * 900.0 + 70.0) * f1 * 0.9 + 0.05);
 		col = mix(color, color2, clamp(0.35 + big * 0.7 + fine * 0.5 * f1 + mid * 0.4 * f2, 0.0, 1.0)); shade = mix(0.55, 1.05, t.r) * mix(0.7, 1.0, t.g); nn = normalize(nn + normalize(TANGENT) * (mid * 0.55 * f2 + big * 0.5)); rnd = 0.5; }
 	else if (rnd > 2.5) { cover = texture(lash, vec2(UV.x, 1.0 - UV.y)).r; shade = 0.55; col = color; }
-	else if (rnd > 1.5) { vec2 g = UV * 1000.0; vec2 c = floor(g); vec2 q = fract(g) - 0.5; float h = hash2(c + 317.0) * smoothstep(0.62, 0.28, length(q)); float layer = UV2.y; cover = smoothstep(layer - 0.10, layer + 0.10, (0.35 + 0.65 * h) * COLOR.a * 1.05); shade = 0.42 + 0.75 * layer + 0.22 * h; col = mix(color, color2, h * 0.4); }
+	else if (rnd > 1.5) { vec2 g = UV * 1000.0; vec2 c = floor(g); vec2 q = fract(g) - 0.5; float h = mix(0.5, hash2(c + 317.0) * smoothstep(0.62, 0.28, length(q)), clamp(1.7 - fwidth(UV.x) * 1300.0, 0.0, 1.0)); float layer = UV2.y; cover = smoothstep(layer - 0.10, layer + 0.10, (0.35 + 0.65 * h) * COLOR.a * 1.05); shade = 0.42 + 0.75 * layer + 0.22 * h; col = mix(color, color2, h * 0.4); }
 	ALPHA = cover; ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALBEDO = col * shade * (UV2.x > 1.5 && UV2.x < 2.5 ? 1.0 : 0.80 + 0.40 * COLOR.a); NORMAL = nn; ROUGHNESS = 0.5; SPECULAR = 0.0;
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(nn, 0.0)).xyz); vec3 o = COLOR.rgb; vec3 e = inside_light(wn, o, vec3(0.85, 1.0, 1.08)); IRRADIANCE = vec4(e, 1.0); AO = o.b; AO_LIGHT_AFFECT = 0.6;
