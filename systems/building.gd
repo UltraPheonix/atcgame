@@ -565,7 +565,7 @@ func _alarms() -> void:
 	_alarm("display", server_for("display") == "" and board.UPS and server_for("net") != "", "Wall screens have no picture", "info")
 
 # ================================================================== the endless airport remembers (core/freeplay.gd)
-const FORGET := ["history", "alarms", "lamp_test", "silenced", "blip", "shed", "load_kw"]
+const FORGET := ["hour", "cover", "wet", "damp", "outside_temp", "sunrise", "sunset", "sun_high", "solar_kw", "history", "alarms", "lamp_test", "silenced", "blip", "shed", "load_kw"]
 func save() -> Dictionary: return Keep.of(self, FORGET)
 func load(d: Dictionary) -> void:
 	Keep.into(self, d, FORGET); Keep.only(breakers, CIRCUITS.keys()); for x in [servers, server_switch, info]: Keep.only(x, SERVERS.keys())
