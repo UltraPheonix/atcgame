@@ -94,7 +94,7 @@ static func read(path: String) -> Dictionary:
 	for p in [path, path + ".bak"]:
 		if not FileAccess.file_exists(p): continue
 		there = true; var d := _parse(p); if d.is_empty(): continue
-		var j := JSON.new(); if j.parse(d.state) != OK: continue
+		var j := JSON.new(); if j.parse(d.state) != OK or not j.data is Dictionary or not j.data.has("type"): continue
 		var s: Variant = JSON.to_native(j.data)
 		if s is Dictionary: return {"ok": true, "head": d.head, "state": s, "text": "" if p == path else "The last save was damaged. The one before it was opened instead."}
 	return {"ok": false, "head": {}, "state": {}, "text": "The saved airport is damaged and cannot be opened." if there else ""}

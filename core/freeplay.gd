@@ -50,6 +50,7 @@ var _real := 0.0
 var _t_trim := 0.0
 var _asked := {}
 var _mail := 0
+var _mends: Array = []                   ## [{at, kind, id}]: technicians on their way
 var _lines: Array = []                   ## [{t, who, text}] waiting to be said
 var _voice: AudioStreamPlayer
 var _key := ""
@@ -91,7 +92,7 @@ func _start(at: Dictionary, more := {}) -> void:
 	_rng.seed = hash("free %d %d" % [_day, int(_last_h * 60.0)]); totals.visits = int(totals.get("visits", 0)) + 1
 	crew.desks = Crew.on_duty(_day, _last_h, crew.away); crew.shift = Crew.shift_at(_last_h); crew.joined = {}
 	var c := setup.duplicate(true); c.erase("day"); c.merge({"endless": true, "minutes": 0.0, "dynamic_weather": true, "living": true, "title": "Free play", "hour": _last_h, "date": date_of(_day), "seed": randi() % 1000000 + 1}, true); c.merge(more, true)
-	_opening = true; Game.start_shift(c); _opening = false
+	_opening = true; Game.start_shift(c); _opening = false; _mark = _counters(); _open_hour = {}; _mends.clear()
 	crew.joined = crew.wanted(_last_h); if not crew.joined.is_empty(): Bus.desks_joined.emit(crew.joined)
 	_new_day()
 
@@ -107,7 +108,10 @@ func resume() -> String:
 	if int(Keep.fit(0, r.head.get("version", 0))) > VERSION: return "This airport was saved by a newer version of the game."
 	var s: Dictionary = r.state; _take(s)
 	if not incident.is_empty() and incident.get("shut", false): reopen(s)
-	else: _start({"day": clampi(int(Keep.fit(Almanac.FIRST_DAY, s.get("day"))), 3650, 60000), "hour": clampf(Keep.fit(8.0, s.get("hour")), 0.0, 23.99)}, _weather_of(s).merged({"cold_start": Keep.fit(false, s.get("cold"))})); _machines(s); Sim.scoring.load(s.get("score", {}) if s.get("score") is Dictionary else {}); came = clampf(Keep.fit(came, s.get("came")), came - 240.0, came); totals.visits -= 1; _mark = {}
+	else:
+		_start({"day": clampi(int(Keep.fit(Almanac.FIRST_DAY, s.get("day"))), 3650, 60000), "hour": clampf(Keep.fit(8.0, s.get("hour")), 0.0, 23.99)}, _weather_of(s).merged({"cold_start": Keep.fit(false, s.get("cold"))}))
+		_machines(s); _mend_later(); if s.get("score") is Dictionary and Sim.scoring is ScoreKeeper: Sim.scoring.load(s.score)
+		came = clampf(Keep.fit(came, s.get("came")), came - 240.0, came); totals.visits -= 1; _mark = _counters()
 	if r.text != "": Bus.toast.emit(r.text, "warn")
 	return ""
 
@@ -156,9 +160,31 @@ func _notification(what: int) -> void:
 
 func _machines(s: Dictionary) -> void:
 	var m: Dictionary = s.machines if s.get("machines") is Dictionary else {}; var sys := _systems()
-	if Game.building != null and m.get("building") is Dictionary: Game.building.load(m.building)
-	if sys != null and sys.works != null and m.get("works") is Dictionary: sys.works.load(m.works)
+	var dark := Startup.it != null and Startup.it.quiet()                       # a tower that was never started is started from the beginning
+	if Game.building != null and m.get("building") is Dictionary and not dark: Game.building.load(m.building)
+	if not dark and sys != null and sys.works != null and m.get("works") is Dictionary: sys.works.load(m.works)
 	if Game.field != null and m.get("field") is Dictionary: Game.field.load(m.field)
+
+## What was broken when the airport was closed has no trouble behind it any more that would end it (systems/effects/trouble.gd starts new ones): the technicians come one after the other.
+func _mend_later() -> void:
+	var at := Sim.time + _rng.randf_range(150.0, 260.0); var b := Game.building; var sys := _systems()
+	if Startup.it != null and Startup.it.quiet(): return
+	if b != null:
+		for o in b.outages: _mends.append({"at": at, "kind": "mains", "id": o}); at += 45.0
+		for id in b.faults: _mends.append({"at": at, "kind": "tower", "id": id}); at += _rng.randf_range(90.0, 200.0)
+	if sys != null and sys.works != null:
+		for l in sys.works.status(): if l.state in ["warn", "fault"] and l.get("part", "") != "house" and not _mends.any(func(m): return m.id == l.part): _mends.append({"at": at, "kind": "works", "id": l.part, "name": l.name}); at += _rng.randf_range(90.0, 200.0)
+	if Game.field != null: for id in Game.field.faults: _mends.append({"at": Sim.time + _rng.randf_range(60.0, 240.0), "kind": "field", "id": id})
+
+func _mend() -> void:
+	for m in _mends.duplicate():
+		if Sim.time < m.at: continue
+		_mends.erase(m); var sys := _systems()
+		match m.kind:
+			"mains": Game.building.restore_mains(m.id)
+			"tower": if Game.building.faults.has(m.id): Game.building.fix_part(m.id); if Building.SERVERS.has(m.id): Bus.toast.emit("The technician has repaired %s." % Building.SERVERS[m.id][0], "good")
+			"works": if sys != null and sys.works != null: sys.works.parts[m.id].well(); Bus.toast.emit("The technician has finished: %s." % String(m.name).to_lower(), "good")
+			"field": if Game.field.faults.has(m.id) and not Game.field.faults[m.id].fixing: Game.field.order_job("repair", "", m.id)
 
 static func weather_words(w: WeatherState = null) -> String:
 	if w == null: w = Sim.wx
@@ -186,6 +212,7 @@ func second() -> void:
 	if int(h) != _hour:
 		if _hour >= 0: _hour_over()
 		_hour = int(h)
+	if not _mends.is_empty(): _mend()
 	_watch_crew(h); _watch_runway(); _watch_break(); _talk()
 	if Sim.time - _t_trim >= 60.0: _t_trim = Sim.time; trim()
 
@@ -357,7 +384,7 @@ func come_back(hour: float) -> void:
 func _leave(s: Dictionary, ahead: float, more := {}) -> void:
 	var from := abs_hour(int(s.day), float(s.hour)); var to := from + ahead; _take(s); var moved := _without_you(from, to)
 	_start({"day": floori(to / 24.0), "hour": fposmod(to, 24.0)}, _weather_later(s, ahead).merged(more, true)); _machines(s)
-	news = moved + _wear(ahead); news.append_array(_condition()); moved_on.emit(news); _greet(); save_now()
+	news = moved + _wear(ahead); _mend_later(); news.append_array(_condition()); moved_on.emit(news); _greet(); save_now()
 
 func _weather_later(s: Dictionary, ahead: float) -> Dictionary:
 	var o := _weather_of(s)
@@ -399,7 +426,9 @@ func _wear(h: float) -> Array:
 		for i in 120: f._surfaces(30.0)
 		for p in AirportField.PAIRS:
 			for q in f.surface[p]: q.snow = minf(q.snow, 1.0); q.slush = minf(q.slush, 0.5); q.ice = 0.0; q.rubber = minf(1.0, q.rubber + h * 0.004)
-			if f.surface[p].any(func(q): return q.rubber > 0.7) and h > 6.0: for q in f.surface[p]: q.rubber = 0.05; out.append("The rubber on runway %s was washed off at night." % p) if q == f.surface[p][0] else null
+			if f.surface[p].any(func(q): return q.rubber > 0.7) and h > 6.0:
+				for q in f.surface[p]: q.rubber = 0.05
+				out.append("Ops 1 has washed the rubber off runway %s." % p)
 			f.reported[p] = {"codes": range(3).map(func(i): return f.code(p, i)), "t": f.time, "by": "Ops 1", "text": f.surface_text(p, 1)}
 		var dark := 0
 		for c in f.lamps: f.lamps[c] = maxf(0.6, float(f.lamps[c]) - h * 0.0016 * _rng.randf_range(0.3, 1.8)); if f.lamps[c] < 0.95 and h > 5.0: f.lamps[c] = 1.0; dark += 1
