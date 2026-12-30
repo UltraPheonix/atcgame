@@ -25,6 +25,7 @@ const DEFAULTS := {
 	"game/readback_errors": true,
 	"game/subtitles": true,
 	"game/tutorial_done": false,
+	"boss/taught": false, "boss/level": "normal",
 	"game/best_scores": {},
 	"game/clean_calls": {},        # kind of call -> how often it went out without a mistake; the help at "controller" fades with it
 }

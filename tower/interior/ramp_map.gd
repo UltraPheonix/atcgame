@@ -104,6 +104,7 @@ static func state(id: String, a := on_stand(id), c := coming(id)) -> Array:
 	if bridge_stuck(id): return ["Bridge stuck", UiKit.WARN, "Out of use until it is repaired"]
 	var l := leaving(id); if l != null: return ["Leaving", UiKit.DEP, "%s is being pushed back" % l.callsign]
 	if c != null: return ["Reserved", UiKit.ARR, "%s: %s" % [c.callsign, where(c).to_lower()]]
+	var q := LongStay.on(id); if not q.is_empty(): return ["Long stay", UiKit.M_PARKED, "%s stays here until the stand is needed" % q.reg]
 	return ["Free", UiKit.DIM, "Ready for the next arrival"]
 static func usable(id: String) -> bool: return fld() == null or fld().stand_ok(id)
 
@@ -151,6 +152,7 @@ func paint() -> void:
 		elif a.is_arrival: _due[a.stand] = a
 	for id in Airport.stands:
 		if _on.has(id): used += 1; ready_ += int(_on[id].request == &"PUSH")
+		elif not LongStay.on(id).is_empty(): used += 1
 		if _due.has(id): inb += 1
 		if not usable(id): out += 1
 	var extra := "%d of %d stands taken, %d reserved, %d ready to go" % [used, Airport.stands.size(), inb, ready_] + (", %d out of use" % out if out > 0 else "")
@@ -213,6 +215,7 @@ func _stand(b: Block, id: String, mover: Aircraft) -> void:
 		_paint_box(r, Color.TRANSPARENT, Color(hc, 0.9), 2.0)
 	if a != null:
 		var pc := UiKit.ACCENT if x[0] == "De-icing" else UiKit.GOOD if a.request == &"PUSH" else Color("b9c8d1") if not a.is_arrival and a.phase == PH.PARKED else UiKit.ARR; _plane(b, a, pc.darkened(0.12))
+	elif not LongStay.on(id).is_empty(): var q := LongStay.on(id); draw_colored_polygon(Transform2D(PI, Vector2(b.s, b.s), 0.0, b.px(Airport.stand_pos(id, q.type))) * SurfaceMap.shape(q.type), Color(UiKit.M_PARKED, 0.75))
 	elif inc != null:
 		var tr := Transform2D(PI, Vector2(b.s, b.s), 0.0, b.px(Airport.stand_pos(id, inc.type))); var p: PackedVector2Array = tr * SurfaceMap.shape(inc.type); p.append(p[0]); draw_polyline(p, Color(UiKit.ARR, 0.55), 1.3, true)
 	# words behind the tail

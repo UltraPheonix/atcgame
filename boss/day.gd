@@ -40,6 +40,7 @@ func tick(dt: float) -> void:
 func minute() -> void:
 	_n += 1; for f in fig: _mean[f] += fig[f]
 	for i in b.incidents.list: for v in b.fx_of(i): if v.begins_with("late:"): _late(float(v.trim_prefix("late:")), i)
+	for a in b.after.list: for v in a.fx: if v.begins_with("late:"): _late(float(v.trim_prefix("late:")), {"title": a.title, "id": a.incident})
 	if b.runways.effective() < b.runways.rate - 4: hit("on_time", (b.runways.rate - b.runways.effective()) * 0.03, "Fewer landings than agreed")
 func _late(n: float, i: Dictionary) -> void:
 	hit("on_time", n * 0.022, "Flights wait: %s" % i.title, i.id); var l := b.w.parked(["gate", "remote", "cargo"]).filter(func(a): return a.sched_time < Sim.time + 900.0)

@@ -163,7 +163,7 @@ func _page_title() -> void:
 	if saved.has("day"): _strip(m, "Continue", saved_words(saved), "OPEN", UiKit.GOOD, _resume, 72.0)
 	if not done: _strip(m, "Your first shift", "Guided, about ten minutes", "START", UiKit.GOOD, func(): _launch(SCENARIOS[0]), 62.0)
 	_strip(m, "Free play", "An airport that never closes", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
-	# another way to play gets its strip here
+	_strip(m, "Boss mode", BossMenu.words(), "BOSS", UiKit.DEP, func(): show_page("boss"), 62.0)
 	_strip(m, "Shifts", "Eight set pieces, from calm to chaos", "SHIFT", UiKit.DEP, func(): show_page("shifts"), 62.0)
 	_strip(m, "How to play", "Controls and the four positions", "BRIEF", UiKit.ARR, func(): show_page("help"), 62.0)
 	_strip(m, "Guidebook", "Every desk, switch and problem explained", "BOOK", UiKit.ARR, func(): show_page("guide"), 62.0)
@@ -237,7 +237,10 @@ func _row_tower(v: Node) -> void:
 		var s := UiKit.Seg.new(o[0], o[1], 16, 42); s.size_flags_horizontal = Control.SIZE_EXPAND_FILL; s.picked.connect(o[2]); h.add_child(s)
 
 ## The way to the coat hook: hand over in a sentence, see the report, choose when you come back.
+func _page_boss() -> void: BossMenu.setup(self)
+
 func _page_home() -> void:
+	if BossMode.brain != null and BossMode.mine(): BossMenu.home(self); return
 	var r: Dictionary = Sim.report(); if inquiry != null: inquiry.fill(r)
 	r.clock_from = fposmod(Game.free.came, 24.0); r.clock_to = Sim.hour; _report = r; scrim.visible = false
 	var ways: Array = Game.free.returns().map(func(o): return {"text": o.text, "do": func(): Game.free.come_back(o.hour)}); ways.append({"text": "Carry on", "do": func(): Game.set_paused(false)})
@@ -302,7 +305,7 @@ func _toggles(p: Node, list: Array) -> void:
 		b.pressed.connect(func(): Settings.set_v(o[0], not Settings.get_v(o[0])); b.on = Settings.get_v(o[0])); h.add_child(b)
 
 func _page_pause() -> void:
-	var free := DayCurve.on(Game.config)
+	var free := DayCurve.on(Game.config); var boss: bool = BossMode.brain != null
 	_heading("Paused", "%s, %s local" % [Game.config.get("title", "Shift") if not free else Almanac.date_words(Game.free.day()), UiKit.clock()])
 	var m := _col(84, 172, 500, 9)
 	_strip(m, "Back to the tower", "", "RESUME", UiKit.GOOD, func(): Game.set_paused(false), 56.0)
@@ -310,6 +313,7 @@ func _page_pause() -> void:
 	_strip(m, "How to play", "", "BRIEF", UiKit.ARR, func(): show_page("help"), 56.0)
 	_strip(m, "Guidebook", "", "BOOK", UiKit.ARR, func(): show_page("guide"), 56.0)
 	_strip(m, "Settings", "", "SET", UiKit.ARR, func(): show_page("settings"), 56.0)
+	if boss and not BossMode.mine(): _strip(m, "Give the desk to Grace", "You are no longer the boss", "GRACE", UiKit.ARR, func(): BossMode.it.leave(); show_page("pause"), 56.0)
 	if free: _strip(m, "Leave", "The airport is saved", "MENU", UiKit.FAINT, func(): Game.to_menu(), 62.0); _pause_free(); return
 	_strip(m, "End shift", "See your report", "RELIEF", UiKit.WARN, func(): Game.end_shift(), 62.0)
 	_strip(m, "Leave without a report", "", "MENU", UiKit.FAINT, func(): Game.to_menu(), 56.0)
