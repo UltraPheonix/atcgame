@@ -40,6 +40,9 @@ const MAX_TEXT := 2400        ## characters; the airport information with every 
 const KEEP_FILES := 400       ## cached clips kept on disk between sessions (about 250 KB each)
 const KEEP_CLIPS := 64        ## clips kept in memory
 const BASE_WPM := 212.0
+const NATURAL_TEMPO := 1.2    ## what the natural voices are asked for at tempo 1.0: the speed of the radio
+const NATURAL_GAIN := 6.0     ## dB: the helper writes every clip at -23 LUFS, this brings them to the level of the others
+const AT_ONCE := 2            ## lines given to the helper; it always has the next one and never a pile
 const AHEAD := 10             ## prio of lines that are only made ahead; what is needed for certain goes first
 
 ## Pilot voice slots. `names` are tried in order (better downloaded voices first), then any voice of the locale, then any at all.
@@ -87,6 +90,12 @@ var rendered := 0                 ## clips made this session
 var failed := 0
 var _last := 0
 var dropped := 0                  ## lines made ahead that were not needed and never started
+var host: VoiceHost               ## the helper program of the natural voices, null when they are not used
+var last_ms := 0                  ## how long the latest natural line took to make
+var _under := Synth.NONE          ## the system synthesiser underneath, for when the helper cannot be started or ends
+var _sent := {}                   ## key -> the queue entry the helper is working on
+var _falls := 0
+static var natural_rev := ""      ## clips on disk from another word list or helper are not used
 var _louder := {}                 ## key -> dB
 var _ahead := {}                  ## group -> {key: true}
 var _exe := ""
@@ -146,19 +155,41 @@ static func pick_voice(list: Array, prof: Dictionary, avoid: String) -> String:
 	return "" if pool.is_empty() else pool[int(prof.get("slot", 0)) % pool.size()].name
 
 # ------------------------------------------------------------------ discovery
-func start(force := false) -> void:
+func start(force := false, natural := true) -> void:
 	if engine != Synth.NONE or _thread != null: return
 	if OS.get_name() == "macOS": _exe = SAY; engine = Synth.SAY
 	elif OS.get_name() == "Linux" and (force or OS.has_feature("template")):
 		for p in ["/usr/bin/espeak-ng", "/usr/local/bin/espeak-ng"]:
 			if FileAccess.file_exists(p): _exe = p; engine = Synth.ESPEAK; break
-	if engine == Synth.NONE: return
+	_under = engine; var found := VoiceHost.find() if natural and (force or OS.get_name() == "macOS" or OS.has_feature("template")) else {}
+	if engine == Synth.NONE and found.is_empty(): return
 	DirAccess.make_dir_recursive_absolute(CACHE)
+	if not found.is_empty(): _start_host(found)
 	_thread = Thread.new()
-	_thread.start(_discover.bind(engine, _exe))
+	_thread.start(_discover.bind(_under, _exe))
+
+func _start_host(found: Dictionary) -> void:
+	host = VoiceHost.new(); var words := VoiceHost.lay_out_words(CACHE)
+	natural_rev = (FileAccess.get_md5(words) + str(VoiceHost.PROTOCOL)).md5_text().left(8)
+	if host.start(found, CACHE, words): engine = Synth.NATURAL
+	else: host = null; engine = _under
+
+## The helper has ended. Once it is started again; after that the system synthesiser speaks. No line is lost: they keep their keys.
+func _host_gone(why: String) -> void:
+	_falls += 1; push_warning("Natural voices: %s" % why)
+	for k in _sent: var q: Dictionary = _sent[k]; q.at = Time.get_ticks_msec(); _state[k] = "wait"; _queue.append(q)
+	_sent.clear(); host = null; engine = _under
+	var found := VoiceHost.find() if _falls < 2 else {}
+	if not found.is_empty(): _start_host(found)
+	if engine == Synth.NONE: drop_waiting(); ready_to_speak = false
+
+## "Natural voices", "Mac voices" ... for the settings page.
+func engine_name() -> String:
+	return ["none", "Mac voices", "espeak-ng", "natural voices"][engine]
 
 func _discover(eng: int, exe: String) -> Array:
 	_prune()
+	if eng == Synth.NONE: return []
 	if eng == Synth.ESPEAK: return ESPEAK_VOICES.map(func(v): return {"name": v[0], "base": v[0], "loc": v[1], "quality": 0})
 	var out := []
 	OS.execute(exe, ["-v", "?"], out)
@@ -184,7 +215,7 @@ func _prune() -> void:
 	for f in DirAccess.get_files_at(CACHE):
 		var p := CACHE + "/" + f
 		if f.ends_with(".part.wav"): DirAccess.remove_absolute(p)
-		else: files.append([FileAccess.get_modified_time(p), p])
+		elif f.ends_with(".wav"): files.append([FileAccess.get_modified_time(p), p])
 	files.sort()
 	for i in maxi(0, files.size() - KEEP_FILES): DirAccess.remove_absolute(files[i][1])
 
@@ -231,21 +262,22 @@ static func plain(text: String) -> String:
 
 ## Queues a line for rendering. Lower prio goes first. Returns the clip key, "" when speech is off.
 func prepare(text: String, who: Dictionary, prio := 1) -> String:
-	if not enabled or not ready_to_speak or text == "" or who.voice == "": return ""
+	if not enabled or not ready_to_speak or text == "" or (who.voice == "" and engine != Synth.NATURAL): return ""
 	var key := key_of(engine, text, who)
 	var st: String = _state.get(key, "")
 	if st == "wait":
 		for q in _queue:
 			if q.key == key: q.prio = mini(q.prio, prio); q.at = Time.get_ticks_msec()
+	elif st == "work" and _sent.has(key) and prio < _sent[key].prio: _sent[key].prio = prio; _tell(_sent[key])      # made ahead, and now it is wanted
 	if st != "" and st != "failed": return key
 	var path := CACHE + "/" + key + ".wav"
 	if absf(float(who.get("loudness", 0.0))) > 0.01: _louder[key] = float(who.loudness)
-	if FileAccess.file_exists(path): _load_clip(key, path)
+	if FileAccess.file_exists(path): _load_clip(key, path, engine == Synth.NATURAL)
 	else: _state[key] = "wait"; _queue.append({"key": key, "text": text, "voice": who.voice, "wpm": who.wpm, "who": who, "prio": prio, "at": Time.get_ticks_msec()})
 	return key
 
 static func key_of(eng: int, text: String, who: Dictionary) -> String:
-	var t := "%d|%s|%d|%s" % [eng, who.voice, who.wpm, text] if eng != Synth.NATURAL else "%d|%d|%.2f|%s" % [eng, who.speaker, who.tempo, text]
+	var t := "%d|%s|%d|%s" % [eng, who.voice, who.wpm, text] if eng != Synth.NATURAL else "%d|%s|%d|%.2f|%s" % [eng, natural_rev, who.speaker, who.tempo, text]
 	if absf(float(who.get("loudness", 0.0))) > 0.01: t += "|%.1f dB" % who.loudness
 	return t.md5_text()
 
@@ -277,13 +309,14 @@ func drop_waiting() -> void:
 	_queue.clear(); _ahead.clear()
 
 func pending() -> int:
-	return _queue.size() + _jobs.size() + _loads.size()
+	return _queue.size() + _jobs.size() + _sent.size() + _loads.size()
 
 func _process(_delta: float) -> void:
 	var delta := minf((Time.get_ticks_msec() - _last) / 1000.0, 1.0); _last = Time.get_ticks_msec()      # other programs run in real time, whatever the game does
 	if _thread != null and not _thread.is_alive():
 		voices = _thread.wait_to_finish(); _thread = null
-		ready_to_speak = not voices.is_empty()
+	if _thread == null and not ready_to_speak: ready_to_speak = host.is_ready if host != null else not voices.is_empty()
+	if host != null: _hear()
 	for i in range(_jobs.size() - 1, -1, -1):
 		var j: Dictionary = _jobs[i]; j.t += delta
 		if OS.is_process_running(j.pid):
@@ -295,7 +328,8 @@ func _process(_delta: float) -> void:
 		else: _fail(j)
 	for q in _queue.duplicate():      # a slow program must not fall further and further behind
 		if Time.get_ticks_msec() - int(q.at) > TOO_LATE: _queue.erase(q); _state.erase(q.key)
-	while _jobs.size() < MAX_JOBS and not _queue.is_empty(): _launch()
+	if host != null: _feed()
+	else: while _jobs.size() < MAX_JOBS and not _queue.is_empty(): _launch()
 	for id in _loads.keys():
 		if not WorkerThreadPool.is_task_completed(id): continue
 		WorkerThreadPool.wait_for_task_completion(id)
@@ -306,12 +340,35 @@ func _process(_delta: float) -> void:
 		while _order.size() > KEEP_CLIPS:
 			var old: String = _order.pop_front(); _clips.erase(old); _state.erase(old); _louder.erase(old)
 
-func _launch() -> void:
+## The most urgent line, the oldest of them first.
+func _best() -> int:
 	var bi := 0
 	for i in _queue.size():
 		if _queue[i].prio < _queue[bi].prio: bi = i
-	var q: Dictionary = _queue[bi]; _queue.remove_at(bi)
-	var out: String = CACHE + "/" + q.key + ".wav"; var part: String = CACHE + "/" + q.key + ".part.wav"
+	return bi
+
+func _tell(q: Dictionary) -> bool:
+	return host.say(q.key, q.prio, q.who.speaker, clampf(q.who.tempo * NATURAL_TEMPO, 0.5, 2.4), VoiceText.say(clean(q.text)))
+
+func _feed() -> void:
+	while not _queue.is_empty() and host.is_ready:
+		var bi := _best(); var q: Dictionary = _queue[bi]
+		if _sent.size() >= AT_ONCE and (_sent.size() >= AT_ONCE + 3 or _sent.values().any(func(x): return x.prio <= q.prio)): return      # an urgent one may pass
+		if not _tell(q): return                      # poll() will find out why
+		_queue.remove_at(bi); _sent[q.key] = q; _state[q.key] = "work"
+
+func _hear() -> void:
+	for e in host.poll():
+		if e[0] == "gone": _host_gone(e[1]); return
+		if e[0] == "ready" or not _sent.has(e[1]): continue
+		_sent.erase(e[1])
+		if e[0] == "done": rendered += 1; last_ms = e[3]; _load_clip(e[1], CACHE + "/" + e[1] + ".wav", true)
+		else: _state[e[1]] = "failed"; failed += 1
+
+func _launch() -> void:
+	var bi := _best(); var q: Dictionary = _queue[bi]; _queue.remove_at(bi)
+	var file: String = key_of(engine, q.text, q.who) if q.has("who") else q.key      # a line that was meant for the natural voices must not lie under their name
+	var out: String = CACHE + "/" + file + ".wav"; var part: String = CACHE + "/" + file + ".part.wav"
 	var c := build_command(engine, _exe, q.text, q.voice, q.wpm, ProjectSettings.globalize_path(part))
 	var pid := OS.create_process(c.exe, c.args)
 	if pid <= 0: _state[q.key] = "failed"; failed += 1; return
@@ -322,12 +379,15 @@ func _fail(j: Dictionary) -> void:
 	_state[j.key] = "failed"; failed += 1
 	if FileAccess.file_exists(j.part): DirAccess.remove_absolute(j.part)
 
-func _load_clip(key: String, path: String) -> void:
+func _load_clip(key: String, path: String, natural := false) -> void:
 	_state[key] = "load"
-	_loads[WorkerThreadPool.add_task(_load_task.bind(key, path), true, "voice clip")] = key
+	_loads[WorkerThreadPool.add_task(_load_task.bind(key, path, natural), true, "voice clip")] = key
 
-func _load_task(key: String, path: String) -> void:
-	var r := process_wav(FileAccess.get_file_as_bytes(path))
+func _load_task(key: String, path: String, natural: bool) -> void:
+	var b := FileAccess.get_file_as_bytes(path); var r := parse_wav(b) if natural else process_wav(b)
+	if natural and not r.is_empty():                    # the helper has trimmed and levelled it
+		r.length = r.data.size() / 2.0 / r.rate; r.gain_db = NATURAL_GAIN
+		if r.length < 0.05: r = {}
 	if r.is_empty(): DirAccess.remove_absolute(path)
 	_mutex.lock(); _results[key] = r; _mutex.unlock()
 
@@ -371,6 +431,7 @@ static func to_stream(w: Dictionary) -> AudioStreamWAV:
 	return s
 
 func _exit_tree() -> void:
+	if host != null: host.stop(); host = null
 	for j in _jobs:
 		if OS.is_process_running(j.pid): OS.kill(j.pid)
 	if _thread != null: _thread.wait_to_finish(); _thread = null

@@ -89,6 +89,7 @@ func run() -> Array:
 func _live() -> void:
 	const Ph := preload("res://tests/radio_phraseology_test.gd")
 	var tree := Engine.get_main_loop() as SceneTree
+	OS.set_environment("HALDEN_VOICES", "off")      # this suite is about the system synthesiser; voices_natural_test is about the other
 	RadioVoices.clear_cache(); Radio.start_voices(true); var rv: RadioVoices = Radio.voices
 	for i in 200:
 		await tree.process_frame
