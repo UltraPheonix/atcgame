@@ -8,7 +8,7 @@ const FALL := {"cab": 0.10, "radar": 0.12, "lamps": 0.18, "roof": 0.35, "leds": 
 const GLOW_PANELS := ["asde_gnd", "command_twr", "delivery", "emergency", "radar_app"]      ## same order as tower._make_lights
 ## [position, faces (degrees clockwise from north), fixed to]
 const EMERGENCY := [
-	[Vector3(-2.35, 53.72, 4.55), 180.0, "ceiling"], [Vector3(2.05, 53.72, -3.4), 0.0, "ceiling"], [Vector3(0.95, 51.35, 2.895), 180.0, "wall"],
+	[Vector3(-2.35, 53.522, 4.55), 180.0, "ceiling"], [Vector3(2.05, 53.522, -3.4), 0.0, "ceiling"], [Vector3(0.95, 51.35, 2.895), 180.0, "wall"],
 	[Vector3(-0.62, 49.55, 4.05), 0.0, "wall"], [Vector3(-3.9, 47.95, 4.05), 0.0, "wall"], [Vector3(2.4, 47.95, 2.84), 0.0, "wall"],
 ]
 

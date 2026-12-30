@@ -37,7 +37,10 @@ const T := {
 	"wall_blue": ["render", Color(0.455, 0.545, 0.56), 1.0, 0.95, 0.0, 1.0],
 	"soffit": ["render", Color(0.76, 0.73, 0.675), 1.0, 1.05, 0.0, 0.8],
 	"ceiling": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0], "ceiling_dark": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0],
-	"felt_night": ["felt", Color(0.235, 0.255, 0.30), 1.0, 1.0, 0.0, 1.0],
+	"felt_night": ["felt", Color(0.235, 0.255, 0.30), 1.0, 1.0, 0.0, 1.0], "felt_band": ["felt", Color(0.545, 0.52, 0.485), 1.0, 1.0, 0.0, 1.0], "felt_petrol": ["felt", Color(0.165, 0.305, 0.34), 1.0, 1.0, 0.0, 1.0],
+	"carpet_walk": ["loop", Color(0.575, 0.53, 0.47), 1.0, 1.0, 0.0, 1.0], "carpet_lid": ["loop", Color(0.50, 0.47, 0.43), 1.0, 1.0, 0.0, 1.0],
+	"engraved": ["atlas_cab", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.25, 0.0, {"gloss": 0.42}], "engraved_floor": ["atlas_cab", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.6, 0.0, {"gloss": 0.40}], "print_cab": ["atlas_cab", Color(0.94, 0.94, 0.93), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.7}],
+	"locker_blue": ["powder", Color(0.30, 0.42, 0.455), 1.0, 0.95, 0.0, 0.8], "fabric_petrol": ["tweed", Color(0.17, 0.335, 0.375), 1.0, 1.0, 0.0, 1.0],
 	# the floors below (floors/)
 	"epoxy": ["coated", Color(0.55, 0.575, 0.565), 1.0, 1.0, 0.0, 1.0], "lino": ["desk", Color(0.62, 0.605, 0.565), 0.7, 0.9, 0.0, 1.0], "raised": ["desk", Color(0.52, 0.525, 0.52), 1.0, 0.85, 0.0, 0.8],
 	"glazed": ["coat", Color(0.20, 0.33, 0.30), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}], "glazed2": ["coat", Color(0.90, 0.885, 0.83), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}],
@@ -111,6 +114,7 @@ const T := {
 const GLOWS := {
 	"led_green": Vector3(0.10, 1.5, 0.35), "led_red": Vector3(1.6, 0.08, 0.05), "led_amber": Vector3(1.6, 0.75, 0.08), "screen_small": Vector3(0.12, 0.42, 0.52), "print_glow": Vector3(0.9, 0.9, 0.9), "glowstrip": Vector3(0.02, 0.035, 0.015), "star": Vector3(0.9, 1.0, 1.25), "glass_green": Vector3(0.0, 0.03, 0.012),
 }
+const LEAVES := ["ph_anthurium_botany_01", "ph_calathea_orbifolia_01", "ph_fern_02", "ph_potted_plant_02_leaves"]      ## cut out of their picture
 var inner := {}      ## name -> ShaderMaterial lit by baked interior light
 var outer := {}
 var glass := []      ## window glass
@@ -136,6 +140,10 @@ func get_mat(n: String, outside: bool) -> Material:
 		return special[n]
 	var cache := outer if outside else inner
 	if cache.has(n): return cache[n]
+	if n.begins_with("ph_"):       # a scanned thing: its two pictures lie in assets/cab
+		var s := ShaderMaterial.new(); s.shader = load("res://tower/surf_leaf.gdshader" if n in LEAVES else "res://tower/surf_thing.gdshader"); var file := "res://assets/cab/" + n.substr(3)
+		s.set_shader_parameter("tex_a", load(file + "_a.webp")); s.set_shader_parameter("tex_n", load(file + "_n.webp")); s.set_shader_parameter("use_map", _use); s.set_shader_parameter("core", core); s.set_shader_parameter("used", 0.25); cache[n] = s
+		return s
 	if not T.has(n): push_warning("tower: no material " + n)
 	var d: Array = T.get(n, T["plastic_grey"]); var kind: Dictionary = TEX.get(d[0], {"shader": "surf_in", "per": Vector2.ONE}); var x: Dictionary = d[6] if d.size() > 6 else {}
 	var m := ShaderMaterial.new(); m.shader = _out if outside else load("res://tower/%s.gdshader" % kind.shader)
