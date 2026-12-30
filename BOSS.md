@@ -36,6 +36,15 @@ people, machines), the best decision, the most expensive one, and what tomorrow 
 `systems/` (building, startup, machines with `works.status()`), `field/` (teams, surfaces, troubles), `sim/` (AI controllers, traffic, stands), `people/`, `floors/` (rooms).
 New code goes to `boss/`. The controllers of the AI get a skill, a tiredness and a load that change their reaction time and error rate.
 
+## Many screens, one voice (owner: "a bunch of screens, super immersive with a lot to think about, but not overwhelming")
+Targets: `docs/screens/operations_room.jpg` (an ordinary evening) and `operations_room_emergency.jpg` (the same wall during an emergency). `BOSS_ROOMS.md`, when present, has the details and goes before this section.
+- The wall holds many screens, each with one question; together they make the room alive. **Only one thing at a time is orange** and asks for the player; it is the same thing on every screen that shows it. Everything else waits in one short list, "For you: 1 now, 2 later".
+- People sort and speak: whoever knows makes a proposal in one sentence; the player says do it, show me, leave it, or calls them.
+- **What they may decide:** the player gives each colleague trust in one sentence ("Noor moves gates if nobody waits over 5 minutes"). More trust, fewer questions, their own mistakes.
+- Most thinking is about the next three hours: planes, weather, runway checks, repairs and people on one time line, where clashes can be seen long before they hurt.
+- In an emergency the ordinary screens go dim by themselves. What stays bright: the map, the sky, the cameras, what has been said (with times), what is not known yet, who is on the way. The keys are **people to talk to**, never answers.
+- Boss mode runs on the endless clock of `FREEPLAY.md`; the report comes at each handover and the game goes on.
+
 ## What the boss sees and touches (owner: "incredibly immersive, many screens, many different teams, see what's going on, take over any station at any point")
 - **Home** is the owner's desk on its platform in the cab, with the whole field below; the **operations room** is the monitoring centre on level 9 with its video wall, where the teams' stations are. Both show the same boards; cameras follow what is happening.
 - **Boards**, all in the look of SCREENS.md: *Today* (what comes next, one line each, on a time line of three hours), *People* (who is where, load, tiredness, breaks), *Upkeep* (each machine: condition, due, parts, a slot you can drag), *Gates* (stands against time, conflicts in orange, drag a plane to another stand), *Runways* (direction, rate, surface, works), *Incident* (only during an emergency: clock, who has been called, what is closed, the next three decisions).
