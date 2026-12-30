@@ -524,8 +524,8 @@ func trim() -> void:
 	if Sim.separation != null: _cut(Sim.separation.losses, 60)
 	# tables by aircraft: a last goodbye on the radio or a late baggage cart puts aircraft back that have already left
 	var here := {}; for x in Sim.aircraft: here[x.id] = true
-	for t in [[Radio, ["_errors", "_waiting", "_again", "_asked", "_contacted", "_greeted", "_last_cmds", "_last_call", "_declared", "_count"]], [Sim.modules.get("vehicles"), ["_jobs"]], [Sim.scoring, ["_since", "_prev", "_gave", "_pending"]]]:
-		if t[0] != null: for k in t[1]: if k in t[0] and t[0].get(k) is Dictionary: _gone(t[0].get(k), here)
+	for t in [[Radio, ["_errors", "_waiting", "_again", "_asked", "_contacted", "_greeted", "_last_cmds", "_last_call", "_declared", "_count"]], [Sim.modules.get("vehicles"), ["_jobs"]], [Sim.scoring, ["_since", "_prev", "_gave", "_pending"]], [UiKit.composer_node, ["_replies", "_drafts"]]]:
+		if is_instance_valid(t[0]): for k in t[1]: if k in t[0] and t[0].get(k) is Dictionary: _gone(t[0].get(k), here)
 	if Sim.scoring != null and "_blamed" in Sim.scoring: _forget(Sim.scoring._blamed, old)
 	var f := AirportSystems.it
 	if f != null: _cut(f.record, 1500); _cut(f.said, 120); _forget(f._told, old)
