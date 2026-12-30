@@ -1,6 +1,6 @@
 """Surfaces of everything inside the tower that can be touched, at true scale: rgb = colour, a = roughness, plus a normal map from a height in metres.
 Run: python3 tools/make_tower_surf.py [name ...]   -> assets/tower/<name>_a.png, <name>_n.png, use.png
-Every map tiles. SIZE says how many metres one copy covers (along u, along v); tower/tower_materials.gd reads the same numbers from its own table.
+Carpet, wood, leather, cloth, plaster and epoxy are photographs now (tools/make_photo.py). Every map tiles. SIZE says how many metres one copy covers (along u, along v); tower/tower_materials.gd reads the same numbers from its own table.
 Colours are kept near white and tinted in the game, except wood, which brings its own."""
 import math, os, re, sys, time
 import numpy as np
@@ -9,8 +9,8 @@ from scipy.spatial import cKDTree
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT = os.path.join(ROOT, "assets", "tower")
-SIZE = {"desk": (.5, .5), "powder": (.1, .1), "hairline": (.25, .25), "abs": (.08, .08), "gum": (.1, .1), "tuft": (.5, .5), "weave": (.064, .064), "felt": (.15, .15), "timber": (2.0, .5), "timber_end": (.2, .2),
-        "roller": (1.0, 1.0), "tiles": (1.2, 1.2), "epoxy": (1.0, 1.0), "hide": (.1, .1), "paper": (.2, .2)}
+SIZE = {"desk": (.5, .5), "powder": (.1, .1), "hairline": (.25, .25), "abs": (.08, .08), "gum": (.1, .1), "weave": (.064, .064), "felt": (.15, .15), "timber": (2.0, .5), "timber_end": (.2, .2),
+        "tiles": (1.2, 1.2), "paper": (.2, .2)}
 
 
 # ------------------------------------------------------------------ noise that tiles
@@ -106,18 +106,6 @@ def gum(rng):
     """Rubber: dead matt, tiny pits, a trace of dust in them."""
     n = 1024; g = grit(n, rng, 1.6); pit = step(1.6, 2.8, grit(n, rng, 1.8)); dust = np.clip(cloud(n, rng, 2, 1.1), -2, 3); save("gum", tone((.86, .86, .86), (g, (.012, .012, .012)), (pit, (.05, .05, .045)), (dust, (.022, .021, .018))), .80 + .03 * pit + .015 * dust, 7e-6 * g - 2.4e-5 * pit + 5e-6 * band(n, rng, 10, 40))
 
-def carpet(rng):
-    """One carpet tile of 50 cm: 200 rows of loops, the yarn runs along u. Every loop is a twisted strand of three heathered yarns whose colour holds for a hand's width."""
-    n = 2048; rows = 200; per = 150; v, u = np.mgrid[0:n, 0:n].astype(np.float32); wob = .16 * band(n, rng, 3, 14, .5); t = v / n * rows + wob; r = np.floor(t).astype(int) % rows; t = t - np.floor(t) - .5
-    ph = rng.random(rows)[r]; s = u / n * per + ph + .22 * (grit(n, rng, 9, 1.0) * .5); k = np.floor(s).astype(int) % per; s = s - np.floor(s) - .5
-    hi = rng.normal(0, 1, (rows, per)).astype(np.float32)[r, k]; off = .10 * rng.normal(0, 1, (rows, per)).astype(np.float32)[r, k]; q = np.clip(1 - (2 * (t + off) * .98) ** 2, 0, 1) ** .55; arch = np.clip(1 - (2 * s * .96) ** 2, 0, 1) ** .45
-    twist = .5 + .5 * np.sin(2 * math.pi * (s * 2.4 + t * 1.5 + hi * .3)); hair = grit(n, rng, 2.6, .55); h = q * (.30 + .70 * arch) * (1 + .10 * hi) + .07 * twist * q + .035 * hair
-    # colour along the yarn: three heathers, each row starts somewhere else
-    along = np.stack([np.interp((np.arange(per * 4) / 4.0) % per, np.linspace(0, per, 23), np.append(w[:-1], w[0])) for w in rng.normal(0, 1, (rows, 23))]).astype(np.float32); y = along[r, (((u / n * per + ph) * 4).astype(int)) % (per * 4)]
-    blue = step(1.25, 1.75, y + .3 * twist); sand = step(1.15, 1.7, -y + .3 * twist); deep = (1 - np.clip(h, 0, 1)) ** 1.5; fuzz = strokes(n, rng, 9000, lambda g, c: g.uniform(8, 26, c), .55, .9)
-    c = tone((.70, .695, .685), (hi, (.022, .022, .022)), (y, (.012, .012, .012)), (blue, (-.075, -.025, .055)), (sand, (.085, .055, .005)), (deep, (-.30, -.30, -.295)), (twist * q, (.03, .03, .03)), (hair, (.018, .018, .018)), (fuzz, (.07, .068, .062)))
-    save("tuft", c, .95 - .04 * np.clip(h, 0, 1), 6.5e-4 * soft(h, .9) + 4e-5 * fuzz, .85)
-
 def weave(rng):
     """Chair cloth: a crepe weave of thick two-tone yarns, 64 to the texture, with stray fibres."""
     n = 1024; m = 64; v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n * m; u = u + .055 * band(n, rng, 3, 20); v = v + .055 * band(n, rng, 3, 20)
@@ -160,28 +148,12 @@ def timber_end(rng):
     c = tone((.585, .450, .315), (early, (-.075, -.080, -.075)), (late, (-.045, -.050, -.050)), (dot, (-.20, -.19, -.16)), (ray, (.075, .070, .058)), (cloud(n, rng, 2, 1.3), (.022, .018, .012)), (grit(n, rng, .9), (.016, .015, .013)))
     save("timber_end", c, .60 + .16 * dot, -3.5e-5 * soft(dot, .6) + 5e-6 * grit(n, rng, 1.0))
 
-def roller(rng):
-    """Painted plaster: the soft stipple a nap roller leaves, overlapping lanes, here and there a filled spot."""
-    n = 2048; a = band(n, rng, 150, 330); b = band(n, rng, 60, 130); nap = step(-.4, 2.0, a + .45 * b); lane = np.convolve(np.r_[np.zeros(3)], [1])[:1]; v, u = np.mgrid[0:n, 0:n].astype(np.float32) / n; lap = np.exp(-((((u * 5 + .03 * band(n, rng, 1, 6)) % 1) - .5) / .045) ** 2)
-    filled = step(1.2, 2.2, band(n, rng, 3, 9)); h = 6.0e-5 * nap * (1 - .7 * filled) + 2.0e-5 * lap * (.4 + .6 * nap) + 9e-5 * cloud(n, rng, 1, 1.7)
-    save("roller", tone((.925, .924, .920), (nap, (.012, .012, .012)), (cloud(n, rng, 1, 1.4), (.005, .005, .006)), (lap, (.004, .004, .004)), (grit(n, rng, 1.0), (.004, .004, .004))), .86 - .05 * nap + .02 * filled, h)
-
 def tiles(rng):
     """Mineral ceiling tiles, 60 cm, two by two, in a white steel grid: sand-fine face, needle holes, a dark shadow gap at the edge of each tile."""
     n = 2048; px = 1.2 / n; v, u = np.mgrid[0:n, 0:n]; half = n // 2; e = np.minimum(np.minimum(u % half, half - 1 - u % half), np.minimum(v % half, half - 1 - v % half)) * px; bar = 1 - step(.0112, .0121, e); gap = step(.0112, .0120, e) * (1 - step(.0160, .0176, e)); lip = step(.0112, .0122, e) * (1 - step(.0200, .0220, e))
     hole = step(3.0, 3.7, grit(n, rng, 1.25) + .35); worm = step(2.35, 3.2, grit(n, rng, 5.0, 1.0)) * step(.0, .8, grit(n, rng, 60)); sand = grit(n, rng, .9); one = rng.normal(0, 1, (2, 2))[v // half, u // half]; face = 1 - bar
     c = .880 + .010 * sand * face - .40 * np.maximum(hole, .8 * worm) * face + .008 * one * face + .006 * cloud(n, rng, 1, 1.4) - .42 * gap; c = np.where(bar > .5, .905, c)
     save("tiles", tone((0, 0, 0), (c, (1.0, .997, .985))), np.where(bar > .5, .42, .93), 6e-5 * sand * face - 5e-4 * np.maximum(hole, worm) * face - 2.2e-3 * lip * face, .7)
-
-def epoxy(rng):
-    """Poured floor: glossy, long lazy waves, a pinch of quartz under the surface, fine scuffs from years of wheels."""
-    n = 2048; a = step(2.9, 3.6, grit(n, rng, 1.0)); b = step(2.9, 3.6, grit(n, rng, 1.1)); scuff = strokes(n, rng, 900, lambda g, c: g.uniform(40, 420, c), .55, .5); haze = cloud(n, rng, 2, 1.3)
-    save("epoxy", tone((.855, .855, .85), (a, (.09, .09, .085)), (b, (-.16, -.16, -.15)), (haze, (.009, .009, .009)), (scuff, (.03, .03, .03))), np.clip(.27 + .035 * haze + .16 * scuff, .1, 1), 4.0e-5 * band(n, rng, 14, 44) + 1.6e-4 * band(n, rng, 3, 9) - 1.5e-6 * scuff)
-
-def hide(rng):
-    """Leather: pebbles of a millimetre with folds between them, and longer creases."""
-    n = 1024; f1, f2, i = cells(n, 7600, rng, 1); f3, f4, _ = cells(n, 900, rng, 1); h = step(.0, .42, f2 - f1) * (.75 + .25 * rng.random(7600)[i]); fold = 1 - step(.0, .16, f4 - f3); fine = grit(n, rng, 1.4); h = soft(h - .55 * fold, .9)
-    save("hide", .84 + .10 * (h - .5) + .008 * fine, .50 - .10 * (h - .5) + .01 * fine, 5.5e-5 * h + 2.5e-6 * fine)
 
 def paper(rng):
     n = 1024; f = strokes(n, rng, 5000, lambda g, c: g.uniform(10, 40, c), .6, .8); g = grit(n, rng, 1.0); save("paper", .945 + .010 * f + .006 * g + .004 * cloud(n, rng, 2, 1.2), .88 - .02 * f, 4e-6 * f + 2.5e-6 * g)
@@ -198,7 +170,7 @@ def use(rng):
     Image.fromarray((np.dstack([r, g, b, a]).clip(0, 1) * 255).astype(np.uint8), "RGBA").save(OUT + "/use.png", optimize=True); print("use", [round(float(x.mean()), 3) for x in (r, g, b, a)], flush=True)
 
 
-ALL = {"desk": desk, "powder": powder, "hairline": hairline, "abs": plastic, "gum": gum, "tuft": carpet, "weave": weave, "felt": felt, "timber": timber, "timber_end": timber_end, "roller": roller, "tiles": tiles, "epoxy": epoxy, "hide": hide, "paper": paper, "use": use}
+ALL = {"desk": desk, "powder": powder, "hairline": hairline, "abs": plastic, "gum": gum, "weave": weave, "felt": felt, "timber": timber, "timber_end": timber_end, "tiles": tiles, "paper": paper, "use": use}
 
 def imports():
     """Graphics-card formats with mipmaps. Far away the bumps of the normal map become roughness, otherwise grained plastic would turn shiny with distance."""
