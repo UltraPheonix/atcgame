@@ -62,8 +62,8 @@ def things(sc, ns, cab):
     on(135, "stool", 2.10, 0, -6.22, 20, .92); collide((-.2, -.1, -.2), (.2, .70, .2), face(135) @ T(2.10, 0, -6.22))
     # ---- the corner to rest in: sofa, low table, two armchairs, cushions
     on(225, "sofa", -.80, 0, -6.68, 0); collide((-1.70, -.2, -7.1), (.10, .44, -6.30), face(225)); collide((-1.70, .3, -7.1), (.10, .70, -6.86), face(225))
-    on(225, "pillow1", -1.42, .44, -6.76, 24, .72, RX(-14)); on(225, "pillow2", -.16, .44, -6.76, -22, .72, RX(-14)); on(225, "lowtable", -.80, .012, -5.66, 90); collide((-1.38, -.1, -5.95), (-.22, .40, -5.37), face(225))
-    TY = .40; on(225, "notebook_shut", -1.10, TY, -5.74, 30); on(225, "teacup", -.55, TY + .012, -5.56, 60); on(225, "saucer", -.55, TY, -5.56); on(225, "spectacles", -.86, TY, -5.52, -30, .9); on(225, "books2", -.98, TY + .001, -5.50, 90, .8, RZ(90) @ T(.0, -.115, 0)) if False else None
+    on(225, "pillow1", -1.44, .42, -6.78, 24, .72, RX(-14)); on(225, "pillow2", -.16, .42, -6.78, -22, .72, RX(-14)); on(225, "lowtable", -.80, .012, -5.54, 90); collide((-1.40, -.1, -5.84), (-.20, .40, -5.24), face(225))
+    TY = .40; on(225, "notebook_shut", -1.10, TY, -5.62, 30); on(225, "teacup", -.55, TY + .012, -5.44, 60); on(225, "saucer", -.55, TY, -5.44); on(225, "spectacles", -.86, TY, -5.40, -30, .9); on(225, "books2", -.98, TY + .001, -5.50, 90, .8, RZ(90) @ T(.0, -.115, 0)) if False else None
     for t, a in ((-1.52, 200), (.02, 162)): on(225, "armchair", t, .012, -4.72, a, .92); collide((-.34, -.1, -.38), (.34, .70, .38), face(225) @ T(t, 0, -4.72) @ RY(a))
     q = face(202.5) @ Vector((0, 0, -6.98)); put(sc, "pachira", T(q.x, .31, q.z) @ RY(40), .98); pot(sc, T(*q), .235, .372, "terracotta"); collide((q.x - .22, 0, q.z - .22), (q.x + .22, 1.0, q.z + .22))
     q = face(112.5) @ Vector((0, 0, -7.03)); put(sc, "calathea", T(q.x, .31, q.z) @ RY(-40), 1.35); pot(sc, T(*q), .215, .362, "plastic_white"); collide((q.x - .2, 0, q.z - .2), (q.x + .2, 1.0, q.z + .2))
