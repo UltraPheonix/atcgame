@@ -112,7 +112,8 @@ func _write() -> void:
 	for l in facts(r): b.put(0, 0, l[0], 17, UiKit.DIM); b.put(W2, 0, l[1], 17, UiKit.TEXT, false, false, true); b.y += 28.0
 	b.finish_page()
 	# one tip
-	var t := _block(X2, top + b.y + 22.0, W2); var tp := tip(r); var near := almost(r); var y2 := 16.0
+	var t := _block(X2, top + b.y + 22.0, W2); var tp: String = str(r.get("logbook", {}).get("hint", "")) if not r.get("crashed", false) else ""; if tp == "": tp = tip(r)      # what several shifts say counts more
+	var near := almost(r); var y2 := 16.0
 	t.y = y2; t.para(20, W2 - 40, "For next time", 16, UiKit.ACCENT, true); t.y += 3.0; t.para(20, W2 - 40, tp, 18, UiKit.TEXT, false, 1.42)
 	if near != "": t.y += 9.0; t.para(20, W2 - 40, near, 16, Color("a9bcc6"))
 	t.y += 16.0; t.rect(Rect2(0, 0, W2, t.y), Color(UiKit.RAISED, 0.78), 7, Color(UiKit.LINE2, 0.7), true); t.finish_page()
@@ -133,8 +134,7 @@ func _logbook(y: float) -> void:
 	var l: Dictionary = r.get("logbook", {}); if l.is_empty(): return
 	var b := _block(X, y, W1); b.para(0, W1, "Your logbook", 18, UiKit.TEXT, true); b.y += 6.0
 	for x in l.rows: b.put(0, 0, x[0], 17, UiKit.DIM); b.put(W1, 0, x[1], 17, UiKit.TEXT, false, false, true); b.y += 26.0
-	for t in l.news.slice(0, 2): b.para(0, W1, t, 16, UiKit.GOOD, false, 1.35); b.y += 3.0
-	if l.hint != "" and l.news.size() < 2: b.y += 3.0; b.para(0, W1, l.hint, 16, Color("a9bcc6"), false, 1.35)
+	for t in l.news.slice(0, clampi(7 - l.rows.size(), 1, 4)): b.para(0, W1, t, 16, UiKit.GOOD, false, 1.35); b.y += 3.0
 	b.finish_page()
 
 func _leave_with(s: Signal) -> void:

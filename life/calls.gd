@@ -139,7 +139,7 @@ func _sooner(l: Array, yes: bool) -> String:
 	return "You are a star. They are on their way." if yes else "Then they fly a circle out here."
 
 func _every_two(_pos: StringName) -> Dictionary:
-	if life.slot_gap > 0.0 or _queue() < 2: return {}
+	if life.slot_gap > 0.0 or _queue() < 1 or _queue() > 3 or not life.sim.closed_runways.is_empty(): return {}
 	return {"who": "Center", "line": "center", "say": "Center here. We are short of people for ten minutes. Two and a half minutes between departures, please?", "ask": "2:30 between takeoffs for ten minutes", "note": "No: Center stops everybody for four minutes instead, then all is normal.", "yes_text": "Agree", "no_text": "We cannot",
 		"yes": func(): _slots(150.0, 600.0); return "Thank you. The strip board shows the next time.", "no": func(): _slots(240.0, 240.0); life.slot_at = life.sim.time + 240.0; return "Then nobody for four minutes. After that send them all."}
 

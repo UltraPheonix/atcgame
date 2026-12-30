@@ -152,7 +152,8 @@ func _end() -> void:
 
 # ================================================================== a student in the circuit
 func start_student() -> bool:
-	if student != null or not life.mine(&"TWR") or not life.sim.wx.is_vmc(): return false
+	if student != null or not life.mine(&"TWR") or not life.sim.wx.is_vmc() or _shut(_circuit_runway()): return false
+	var hour := fposmod(float(life.cfg.get("hour", 9.0)) + life.sim.time / 3600.0, 24.0); if hour < 7.0 or hour > 19.0: return false                  # not in the dark
 	var tr: TrafficManager = life.mod("traffic"); var a: Aircraft = tr.plans.make_arrival({"type": "C172", "ga": true}); var st := tr.pick_stand("C172"); if st == "": tr.plans.release(a); return false
 	var rw := _circuit_runway(); a.stand = st; a.type = "C172"; a.vfr = true; a.pax = 1; a.assigned_runway = rw; a.phase = P.ARRIVAL; a.on_ground = false; a.engines_on = true; a.controller = &"TWR"; a.checked_in = true
 	a.pos = Vector3(-_side(rw) * 2500.0, Units.y_from_alt(1500.0), -8200.0); a.heading = 180.0; a.track = 180.0; a.ias = 95.0; a.gs = 95.0; a.asg_heading = 180.0; a.asg_alt = 1500.0; a.asg_speed = 95.0
@@ -160,6 +161,7 @@ func start_student() -> bool:
 	tr._add_aircraft(a); student = a; _circ = {"leg": "join", "t": life.sim.time, "left": clampi(int((life.length() - life.passed()) / 420.0), 2, 5), "q": 0, "wait": 0.0}; _quiet_ai(a)
 	Radio.pilot_call(a, &"POSITION", {"text": "student pilot with a teacher, four miles north, we would like to fly %d circuits on runway %s" % [_circ.left, rw]}); life.note("A student pilot joins the circuit"); return true
 
+func _shut(rw: String) -> bool: return life.sim.closed_runways.has(Airport.RWY[rw].pair)
 func _circuit_runway() -> String: return "27R" if life.sim.rwy_config.flow == "WEST" else "09L"
 func _side(rw: String) -> float: return 1.0 if rw == "27R" else -1.0                       ## +1: the start of the runway is in the east
 func _quiet_ai(a: Aircraft) -> void: var ai: Variant = life.mod("ai_controllers"); if ai is AIControllers: ai._busy[a.id] = INF       ## nobody else gives him orders; the last landing gives him back
@@ -249,7 +251,7 @@ func _turn_in(after: bool, who: String) -> void:
 ## He flies on until there is a gap; too far out he makes a full turn and looks again.
 func _look_for_gap(a: Aircraft, rw: String, out: float, h: float) -> void:
 	if out > -1.9 or _circ.q != 0 and out > -3.4: return
-	if _circ.now or _in_the_way(a, rw, _eta(a, rw))[1] == null: _final(a, rw); return
+	if not _shut(rw) and (_circ.now or _in_the_way(a, rw, _eta(a, rw))[1] == null): _final(a, rw); return
 	if out > -3.4: return
 	if _circ.q != 0: life.field().withdraw(_circ.q); _circ.q = 0
 	_circ.leg = "orbit"; _circ.t = life.sim.time; _order(a, [{"t": "HEADING", "hdg": h, "turn": _away(rw)}]); Radio.pilot_call(a, &"POSITION", {"text": "traffic on final, we make one full turn here"})

@@ -68,7 +68,7 @@ static func mmss(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 
 
 # ------------------------------------------------------------------ what other files ask
 static func scan_s() -> float: return 12.0 if it != null and it.spare_radar else 4.8
-static func room() -> float: return 0.0 if it == null else it.extra_nm + (1.2 if it.spare_radar else 0.0)      ## more miles between arrivals
+static func room() -> float: return 0.0 if it == null else it.extra_nm + (1.2 if it.spare_radar else 0.0) + (1.6 if it._shut != "" else 0.0)      ## more miles between arrivals
 static func pushes() -> int: return 8 if it == null else it.push_max
 static func miles() -> float: return 4.0 if it != null and it.spare_radar else 3.0
 ## Why Center does not want this takeoff yet, "" when it may go.

@@ -57,6 +57,7 @@ func play(n: int) -> Dictionary:
 	for t in acts + [Sim.time]: o45 += int(t - last > 45.0); last = t
 	print("PACE %d %-8s %-9s: %.1f decisions a minute, longest gap %d s (%d over 45 s), longest quiet %d s, landed %d, departed %d, grade %s, waits %.0f s, by 2 minutes %s %s, events %s, %.0f s real%s" % [n, "+".join(PackedStringArray(desks)), str(Game.config.get("day", "-")), r.dpm, r.gap, o45, r.quiet, Sim.landed, Sim.departed, rep.get("grade", "?"), rep.get("average_wait", 0.0), per, kinds, Sim.events.history.map(func(x): return x.kind), (Time.get_ticks_msec() - t0) / 1000.0, " CRASHED" if Sim.crashed else ""])
 	print("     arrivals held: runway ", why[0], " s, too many ", why[1], " s, sequence full ", why[2], " s; on average inbound %.1f, delay %.0f s; rate %.0f" % [float(why[4]) / why[3], why[5] / why[3], Sim.modules.traffic.rate])
+	var dl: Dictionary = rep.get("delays", {}); print("     waits: ", dl.keys().map(func(k): return "%s %dx %d/%d s" % [k, dl[k].count, dl[k].average, dl[k].longest]))
 	if Life.it != null: print("     ", Life.it.director.moves, " ", Life.it.pilots.report(), " ", Life.it.wishes.report(), " losses ", Sim.separation.losses.map(func(l): return l.text))
 	return r
 
