@@ -21,6 +21,7 @@ var _ring := 0.0
 var _rings := 0
 var _line: Hotline
 var _key := ""                           ## the voice clip we are waiting for
+var _pitch := 1.0
 var _slow := 0.0
 
 func setup(places: Dictionary, hand: Node3D) -> DeskPhone:
@@ -30,7 +31,7 @@ func setup(places: Dictionary, hand: Node3D) -> DeskPhone:
 		var l := HwLamp.make("tile", {"lines": LINES[i][1], "w": KEY.x, "h": KEY.y, "color": "red" if id == "fire" else "amber", "seed": i + 40}); l.position = Vector3(at.x, at.y, places.top); add_child(l); keys[id] = l; _press[id] = 0.0
 		var t := _box(Vector3(KEY.x - 0.006, KEY.y - 0.006, 0.022), Vector3(at.x, at.y, places.top + 0.012)); t.used.connect(func(_p): press(id)); _touch[id] = t
 	_hook = _box(Vector3(0.080, 0.250, 0.060), places.handset); _hook.used.connect(func(_p): toggle())
-	voice.bus = &"RadioRx" if AudioServer.get_bus_index("RadioRx") >= 0 else &"Master"; voice.volume_db = -4.0; add_child(voice)
+	voice.bus = &"Phone" if AudioServer.get_bus_index("Phone") >= 0 else &"Master"; voice.volume_db = -4.0; add_child(voice)
 	return self
 
 func _box(size: Vector3, at: Vector3) -> Interactable:
@@ -106,7 +107,7 @@ func _hand(h: Hotline, dt: float) -> void:
 func _say(who: String, text: String, _urgent: bool) -> void:
 	_key = ""; voice.stop(); var v: Object = Radio.voices
 	if v != null and v.has_method("prepare"):
-		var idx: int = {"ops": 3, "winter": 9, "electric": 6, "fire": 12, "fuel": 15, "terminal": 21, "met": 18}.get(who, 3); var person: Variant = v.resolve(RadioVoices.profile(idx)); _key = str(v.prepare(spoken(text), person, 1))
+		var l := RadioSpoken.line(spoken(text), RadioSpoken.feel(RadioCast.staff(who), null)); _pitch = l.who.pitch; _key = str(v.prepare(l.text, v.resolve(l.who), 1))
 	if _key == "": _noise("radio_blip", -10.0)
 
 func _wait_for_voice() -> void:
@@ -114,7 +115,7 @@ func _wait_for_voice() -> void:
 	var v: Object = Radio.voices
 	if v == null or v.has_failed(_key): _key = ""; _noise("radio_blip", -10.0); return
 	var c: Dictionary = v.clip(_key)
-	if not c.is_empty() and c.get("stream") != null: _key = ""; voice.stream = c.stream; voice.volume_db = -4.0 + float(c.get("gain_db", 0.0)); voice.play()
+	if not c.is_empty() and c.get("stream") != null: _key = ""; voice.stream = c.stream; voice.volume_db = -4.0 + float(c.get("gain_db", 0.0)); voice.pitch_scale = _pitch; voice.play()
 
 ## Runways and codes the way people say them: "09L" becomes "zero nine left".
 static func spoken(t: String) -> String:

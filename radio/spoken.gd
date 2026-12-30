@@ -13,7 +13,7 @@ enum Mood { CALM, RUSH, TIRED, TENSE, EMERGENCY, RELIEVED }
 ##             tempo, pitch, dB,  breath, uh, commas kept
 const HOW := {
 	Mood.CALM: [0.95, 1.0, 0.0, 1.0, 1.0, 1.0], Mood.RUSH: [1.09, 1.008, 1.0, 0.3, 0.0, 0.45], Mood.TIRED: [0.86, 0.980, -1.5, 1.6, 1.5, 1.0],
-	Mood.TENSE: [1.03, 1.015, 1.5, 1.3, 0.3, 0.8], Mood.EMERGENCY: [1.07, 1.035, 2.5, 3.0, 0.0, 0.8], Mood.RELIEVED: [0.90, 0.990, -0.5, 3.0, 0.6, 1.0]}
+	Mood.TENSE: [1.03, 1.015, 1.5, 1.3, 0.3, 0.8], Mood.EMERGENCY: [1.07, 1.035, 2.5, 3.0, 0.0, 1.0], Mood.RELIEVED: [0.90, 0.990, -0.5, 3.0, 0.6, 1.0]}
 const WPS := 2.95                 ## words a second at speed 1.0 (measured with the lines of a whole shift)
 const NUMBERS := ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner", "nine"]
 const FREEZE := 120.0
@@ -51,6 +51,11 @@ static func line(text: String, person: Dictionary, plain := false) -> Dictionary
 
 static func forget() -> void: _kept.clear()
 
+## Clip of a message from the radio log, in the voice of whoever said it: the same clip as on the air when that was a moment ago. "" = cannot be spoken.
+static func again(m: Dictionary, prio := 2) -> String:
+	if Radio.voices == null or not Radio.voices.enabled or not Radio.voices.ready_to_speak or str(m.get("spoken", "")) == "": return ""
+	var l := line(m.spoken, feel(RadioCast.of_message(m), null)); return Radio.voices.prepare(l.text, Radio.voices.resolve(l.who), prio)
+
 static func _make(text: String, person: Dictionary, plain: bool) -> Dictionary:
 	var who := person.duplicate(); var s := join_letters(text)
 	who.tempo = snappedf(clampf(float(who.get("tempo", 1.0)), 0.7, 1.3), 0.02); who.pitch = snappedf(float(who.get("pitch", 1.0)), 0.005)
@@ -64,7 +69,7 @@ static func _make(text: String, person: Dictionary, plain: bool) -> Dictionary:
 	if who.uh > 0.0 and room > 0.45 and _roll(key + "uh") < who.uh:
 		var with_uh := look_for_word(s, key)
 		if with_uh != s: s = with_uh; room -= 0.45
-	var deep: float = who.breath * (1.3 if words > 13 else (0.7 if words > 6 else 0.25))
+	var deep: float = who.breath * (0.9 if words > 13 else (0.4 if words > 6 else 0.1))
 	if room > 0.4 and _roll(key + "breath") < deep: s = "{breath}" + s; room -= 0.42
 	if words > 24 and room > 0.4: s = breathe_between(s)
 	return {"text": s, "who": who}

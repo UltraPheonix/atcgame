@@ -10,7 +10,7 @@ extends RefCounted
 ##   desk(pos)      whoever works that desk now, the recorded airport information for &"ATIS"
 ##   staff(id)      a co-worker or a caller by id ("walter"), name ("Walter Holm"), first name, or place ("fire", "terminal", "police")
 ##   of_message(m)  who said a message of the radio log, also when the aircraft has left
-##   scene(ac, pos) what stands behind the voice and how far away it is: for RadioSpeaker.open()
+##   scene(ac, clean) what stands behind the voice and how far away it is: for RadioSpeaker.open()
 ##
 ## How the 54 speakers were chosen: every one read three lines; measured were pitch, pace, spectrum, how many words a speech recogniser got wrong,
 ## and how alike two of them are to a program that recognises people. Natural ones come first, rough ones are never used.
@@ -167,7 +167,8 @@ const EDGE_M := 82000.0                          ## and here it can just be unde
 const TRUCKS := ["Snow team", "Fire"]
 
 static func scene(ac: Aircraft, clean := false) -> Dictionary:
-	if clean or ac == null: return {"kind": &"clean", "behind": "", "far": 0.0, "set": {"lo": 230.0, "hi": 3500.0, "presence": 3.0, "box": -1.0, "drive": 0.24, "gain": -1.0}}
+	if clean: return {"kind": &"clean", "behind": "", "far": 0.0, "set": {"lo": 230.0, "hi": 3500.0, "presence": 3.0, "box": -1.0, "drive": 0.24, "gain": -1.0}}
+	if ac == null: return {"kind": &"radio", "far": 0.15, "behind": "air_jet", "behind_db": -18.0, "set": {}}         # on a tape, long gone
 	var k := ac.callsign; var d := Vector2(ac.pos.x, ac.pos.z).length(); var far := clampf((d - NEAR_M) / (EDGE_M - NEAR_M), 0.0, 1.0)
 	far = clampf(pow(far, 1.15) + 0.06 * _dice(k, 911), 0.0, 0.95)
 	# every set is another one: a little lower or brighter, more or less overdriven

@@ -716,7 +716,7 @@ func _process(delta: float) -> void:
 	if atis_playing:
 		var c := voices.clip(_atis_key)
 		_atis_left -= delta
-		if _atis_left <= 0.0 and not c.is_empty(): _atis_left = c.length + 2.5; _atis_speaker.open(_atis_key, RadioCast.ATIS.pitch, c.length + 0.6, false, false, RadioCast.scene(null))
+		if _atis_left <= 0.0 and not c.is_empty(): _atis_left = c.length + 2.5; _atis_speaker.open(_atis_key, RadioCast.ATIS.pitch, c.length + 0.6, false, false, RadioCast.scene(null, true))
 		elif voices.has_failed(_atis_key): stop_atis()
 
 func _on_state(s: int) -> void:
