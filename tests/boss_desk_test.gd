@@ -72,8 +72,8 @@ func _pictures(st: Node3D, d: BossDeskTop) -> void:
 ## The real cab, day or night, with real light: from the chair, bowed over the console, from behind the chair
 func _cab() -> void:
 	if DisplayServer.get_name() == "headless": return
-	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": "world,airfield,aircraft,tower,systems,field,interior,player,boss"}; tree.root.add_child(main); for i in 6: await tree.process_frame
-	BossMode.demo(float(a.get("wait", "400")), {"seed": 3, "hour": float(a.get("hour", "16.5"))}); Sim.running = false; p = Game.player; t = Game.tower; for i in 60: await tree.process_frame
+	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": a.get("mods", "world,airfield,aircraft,tower,systems,field,interior,player,boss")}; tree.root.add_child(main); for i in 6: await tree.process_frame
+	BossMode.demo(float(a.get("wait", "400")), {"seed": 3, "boss_bot": a.get("bot", "trust"), "hour": float(a.get("hour", "16.5"))}); Sim.running = false; p = Game.player; t = Game.tower; for i in 60: await tree.process_frame
 	p.go_to_position(&"BOSS"); for i in 90: await tree.process_frame
 	var c: TowerChair = t.chairs[&"BOSS"]; p.sit(c); for i in 90: await tree.process_frame
 	print("in the chair: ", p.seated == c, ", open: ", BossMode.brain.incidents.open().size())
@@ -81,6 +81,7 @@ func _cab() -> void:
 	for n: String in (a.get("shots", "seat,down,room") as String).split(","):
 		p.set_bow(n == "down"); for i in 60: await tree.process_frame
 		if n == "room": cam.fov = 60.0; cam.global_position = t.to_global(Vector3(-0.11 + 1.45, 50.54 + 1.85, -2.20 + 1.55)); cam.look_at(t.to_global(Vector3(-0.21, 50.54 + 0.80, -2.20 - 0.80)))
+		elif n == "whole": cam.fov = 74.0; cam.global_position = t.to_global(Vector3(-0.11, 50.54 + 1.72, -2.20 + 1.45)); cam.look_at(t.to_global(Vector3(-0.11, 50.54 + 0.86, -2.20 - 0.80)))      # straight from behind the chair, the whole desk
 		else: cam.fov = p.camera.fov; cam.global_transform = p.camera.global_transform
 		cam.make_current(); RenderingServer.render_loop_enabled = true; for i in 5: await tree.process_frame; cam.make_current()
 		await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png("%s/cab_%s_%s.png" % [a.out, n, a.get("hour", "16.5")]); print("picture cab ", n, " fov ", cam.fov); RenderingServer.render_loop_enabled = false

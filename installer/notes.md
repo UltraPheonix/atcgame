@@ -1,0 +1,27 @@
+**An early test version.** It has not been tried on a real Mac yet, only on the build computer. If something looks wrong or stops, please say what you did just before.
+
+## Install or update
+Open the **Terminal** (press Command and Space, type `Terminal`, press Return), paste this line and press Return:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/UltraPheonix/atcgame/main/install.sh | bash
+```
+
+A newer macOS may warn you the first time ("Possible malware, Paste blocked"), because the line comes from a web page. That is good to know in general: only paste lines from pages you trust. If you copied it from here, choose to paste it anyway.
+
+It downloads the game, checks the file and puts it into your Applications folder. The same line updates it later, and from this version on the start page also shows an update button. Your saved airport stays as it is.
+
+At every start the game asks GitHub once whether there is a newer version. It sends nothing about you. You can switch that off in the settings.
+
+You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
+
+## New since the last app
+- **Boss mode:** you run the whole airport from one curved desk with twelve screens and real switches: people, gates, repairs, runways and emergencies.
+- **Free play never ends:** the clock, the date and the weather move on, and the airport is saved.
+- **New desks** for Delivery, Ground, Tower and Approach, each with five screens and real dials.
+- **A rebuilt top room**, new light, new grass and woods.
+- **Different days**, eight kinds of emergencies, pilots who remember you, and natural voices that work without the internet.
+
+## Not finished
+- Career mode and the three smaller towers.
+- The sound of the voices and the speed on different Macs have not been checked.

@@ -77,6 +77,8 @@ func _ready() -> void:
 	Bus.shift_ended.connect(func(r): _report = r; if inquiry == null or not inquiry.holds_report(): show_page("report"))
 	if inquiry != null: inquiry.done.connect(func(_f): if Game.state == Game.State.REPORT: show_page("report"))
 	if Game.main and (Game.main.args.has("shift") or Game.main.args.has("shot") or Game.main.args.has("mock")) and not Game.main.args.has("menu"): hide_all(); return
+	if Updates.possible() and Settings.get_v("game/updates"):
+		var u := Updates.new(); u.name = "Updates"; add_child(u); u.found.connect(func(_v, _mb): if _page_name == "title" and in_menu(): show_page("title")); u.ask()
 	_attract()
 	show_page(Game.main.args.get("menu", "title") if Game.main and Game.main.args.get("menu", "1") != "1" else "title")
 
@@ -160,6 +162,7 @@ func _page_title() -> void:
 	_lbl(v, "Halden Bay International, KHDB", 18, UiKit.DIM)
 	var saved: Dictionary = Game.free.saved(); var m := _col(84, 226 if saved.has("day") else 262, 500, 8)
 	var done: bool = Settings.get_v("game/tutorial_done")
+	if not Updates.newest.is_empty(): _strip(_col(640, 226 if saved.has("day") else 262, 500), "Update to version %s" % Updates.newest.version, "%d MB. The game closes and opens again by itself" % Updates.newest.mb, "NEW", UiKit.GOOD, _update, 62.0)      # beside the list: it comes a moment later and must not push the list away under the mouse
 	if saved.has("day"): _strip(m, "Continue", saved_words(saved), "OPEN", UiKit.GOOD, _resume, 72.0)
 	if not done: _strip(m, "Your first shift", "Guided, about ten minutes", "START", UiKit.GOOD, func(): _launch(SCENARIOS[0]), 62.0)
 	_strip(m, "Free play", "An airport that never closes", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
@@ -172,6 +175,12 @@ func _page_title() -> void:
 
 static func saved_words(s: Dictionary) -> String:
 	return FreePlay.when_words(s.day, s.hour) + (". The airport reopens after the accident" if s.get("closed", false) else ", " + s.words if s.words != "" else "")
+
+## Opens the installer in the Terminal and makes room for it
+func _update() -> void:
+	if Updates.begin(): get_tree().quit()
+	else:
+		show_page("title"); _lbl(_col(640, 336, 500), "The update could not start. The page that opens now shows how to do it by hand.", 17, UiKit.WARN, false, 500); OS.shell_open("https://github.com/UltraPheonix/atcgame#install-and-update")
 
 func _resume() -> void:
 	var why: String = Game.free.resume()
@@ -290,7 +299,7 @@ func _page_settings() -> void:
 	_slide(w, "Master", "audio/master"); _slide(w, "Radio", "audio/radio"); _slide(w, "Ambience", "audio/ambience"); _slide(w, "Effects", "audio/effects")
 	_toggles(w, [["audio/voices", "Pilot voices"], ["audio/controller_voice", "Your own voice"]])
 	_gap(w, 8); _lbl(w, "Game", 15, UiKit.DIM)
-	_toggles(w, [["game/subtitles", "Radio subtitles"], ["game/tags", "Tags on all planes"], ["game/helpers", "Floating lists"]]); _toggles(w, [["game/readback_errors", "Wrong readbacks"], ["game/hints", "Supervisor tips"]])
+	_toggles(w, [["game/subtitles", "Radio subtitles"], ["game/tags", "Tags on all planes"], ["game/helpers", "Floating lists"]]); _toggles(w, [["game/readback_errors", "Wrong readbacks"], ["game/hints", "Supervisor tips"]]); _toggles(w, [["game/updates", "Look for updates on the internet at every start"]])
 	_back("title" if in_menu() else "pause")
 
 func _slide(p: Node, t: String, k: String, lo := 0.0, hi := 1.0, st := 0.05, f := Callable()) -> void:

@@ -14,6 +14,7 @@ func _get_name() -> String: return "Natural voices"
 
 func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _flags: int) -> void:
 	if not features.has("macos"): return
+	for f in ["CREDITS.md", "NOTICES.txt"]: add_shared_object(ProjectSettings.globalize_path("res://" + f), PackedStringArray(), "Contents/Resources")      # who made what, with or without voices
 	var root := ProjectSettings.globalize_path(FROM); var files := MAC.duplicate()
 	for f in MODEL: files["model/" + f] = "Contents/Resources/voices"
 	files["model/model.onnx" if FileAccess.file_exists(root + "model/model.onnx") else "model/model.int8.onnx"] = "Contents/Resources/voices"

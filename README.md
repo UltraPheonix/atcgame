@@ -2,16 +2,37 @@
 
 A 3D air traffic control game for Mac, made with [Godot 4.7](https://godotengine.org). You work in a control tower at a fictional airport, Halden Bay: look out of the windows, use the screens and switches around you, and guide planes by radio.
 
-**Unfinished.** This is work in progress, not a beta. What is here today:
+**Not finished yet, but you can play it.**
 
-- the airport, land, weather, planes and control tower in 3D
-- simulated traffic, radio calls, radar, flight strips and clearance delivery
-- a working model of the tower's power, computers and radios (its physical switches are still being made)
+## Install and update
+You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
-Not joined up yet: the instruction screens on the desks, career mode, and three of the four towers.
+1. Open the **Terminal**: press Command and Space, type `Terminal`, press Return.
+2. Paste this line and press Return:
 
-## Run it
-Open the folder in Godot 4.7.2 and press Play, or export with the "macOS" preset.
+```bash
+curl -fsSL https://raw.githubusercontent.com/UltraPheonix/atcgame/main/install.sh | bash
+```
+
+A newer macOS may warn you the first time ("Possible malware, Paste blocked"), because the line comes from a web page. That is good to know in general: only paste lines from pages you trust. If you copied it from here, choose to paste it anyway.
+
+It downloads the newest version, checks the file, puts the game into your Applications folder and opens it. **The same line updates the game later.** The start page of the game also shows a button when there is a new version. Your saved airport stays as it is.
+
+At every start the game asks GitHub once whether there is a newer version. It sends nothing about you. You can switch that off in the settings.
+
+To remove the game, put "Halden Tower" from the Applications folder into the Trash.
+
+## What is in it
+- **Four desks** in the top room of a tower, Delivery, Ground, Tower and Approach, each with five screens and real dials
+- **Boss mode:** you run the whole airport from one curved desk: people, gates, repairs, runways and emergencies
+- **Free play** that never ends: the clock, the date and the weather move on, and the airport is saved
+- A tower with six floors to walk through, with power, computers, radios and machines that really work and fail
+- Different days, eight kinds of emergencies, and natural voices that work without the internet
+
+Still to come: career mode and three smaller towers.
+
+## Build it yourself
+Open the folder in Godot 4.7.2 and press Play, or export with the "macOS" preset. `tools/release.sh` builds and checks everything that belongs to a release.
 
 Natural voices are fetched once, about 340 MB, and are not in the repository:
 
