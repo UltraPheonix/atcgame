@@ -58,7 +58,7 @@ func _near(it: Dictionary, items: Array, done: Array, leads: Array, fixed: Array
 	for f in fixed: if (f[0] as Rect2).intersects(z): o.fixed.append(f)
 	for t in items:
 		if t.key != it.key and z.has_point(t.p): o.points.append(Rect2(t.p, Vector2.ZERO).grow(radius * 0.5))
-		if t.has("line") and Rect2(t.p, Vector2.ZERO).expand(t.line).grow(1.0).intersects(z): o.lines.append([t.p, t.line])
+		if t.has("line") and Rect2(t.p, Vector2.ZERO).expand(t.line).grow(1.0).intersects(z): o.lines.append([t.p, t.line, 11.0, 0.0] if t.key == it.key else [t.p, t.line, 14.0, radius * 0.6]) # the track of another plane that ends at a block looks like the leader line of that block
 	return o
 
 func _cost(it: Dictionary, d: int, l: int, lens: Array, near: Dictionary, bounds: Rect2) -> float:
@@ -74,7 +74,7 @@ func _cost(it: Dictionary, d: int, l: int, lens: Array, near: Dictionary, bounds
 	for s in near.leads:
 		if _cuts(s[0], s[1], r): c += 18.0
 		elif Geometry2D.segment_intersects_segment(s[0], s[1], it.p, q) != null: c += 9.0
-	for s in near.lines: if _cuts(s[0], s[1], r): c += 4.0
+	for s in near.lines: if _cuts(s[0], s[1], r.grow(s[3])): c += s[2]
 	return c
 
 static func _cuts(a: Vector2, b: Vector2, r: Rect2) -> bool:

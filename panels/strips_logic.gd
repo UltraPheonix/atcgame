@@ -3,6 +3,7 @@ extends RefCounted
 ## Which strip belongs in which bay, in what order, and what is written on it. No drawing: tests call this directly.
 
 const P := Aircraft.Phase
+const Flow := preload("res://tower/interior/flow.gd")
 const REQ := {&"CLEARANCE": "Clearance", &"PUSH": "Pushback", &"TAXI": "Taxi", &"TAKEOFF": "Takeoff", &"CROSS": "Crossing", &"LANDING": "Landing", &"TAXI_IN": "Taxi in", &"CHECKIN": "An answer", &"HANDOFF": "The next desk", &"STUCK": "Help", &"VECTOR": "A heading"} ## "waits for ..."
 const ASKS := {&"TAKEOFF": "Ready to go", &"CHECKIN": "Checking in", &"HANDOFF": "Next desk", &"STUCK": "Cannot move", &"VECTOR": "Heading"} ## on the strip, where REQ would sound odd
 const EMERG := {"engine": "Engine out", "medical": "Medical", "fuel": "Low fuel", "radio": "No radio", "gear": "Gear", "bird": "Bird strike", "hydraulic": "Hydraulics"}
@@ -184,7 +185,7 @@ static func gliding(ac: Aircraft) -> bool:
 
 ## The two middle lines of the easy strip, in plain words: [where to or from, the number that matters at this desk]
 static func plain(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
-	var port: String = (ac.origin if ac.is_arrival else ac.destination).trim_prefix("K")
+	var port := PanelCommon.city(ac.origin, ac.origin_name) if ac.is_arrival else PanelCommon.city(ac.destination, ac.dest_name)
 	var a: String = "Coming back" if ac.is_arrival and ac.tags.get("returning", false) else (("From " if ac.is_arrival else "To ") + port if port != "" else "Local flight")
 	if ac.on_ground:
 		if ac.is_arrival: return [a, "Park at " + ac.stand if ac.stand != "" else "No stand yet"]
@@ -227,19 +228,18 @@ static func runway_state(pair: String) -> Dictionary:
 		if ac.on_ground and Airport.pair_of(ac.pos, 10.0) == pair and not ac.phase in [P.PARKED, P.ARRIVED]: return {"text": "Occupied by " + ac.callsign, "col": UiKit.WARN, "level": 2}
 	for v in Sim.vehicles:
 		if Airport.pair_of(v.get("pos", Vector3(0, 0, 9e5)), 4.0) == pair: return {"text": "Vehicle on the runway", "col": UiKit.WARN, "level": 2}
-	var best: Aircraft = null; var bd := 10.0
+	var best: Aircraft = null; var eta := 1e9          # the same time as on the ground radar and the wall
 	for ac in Sim.aircraft:
 		if not ac.is_arrival or ac.on_ground or _pair(landing_runway(ac)) != pair or not ac.phase in [P.FINAL, P.ARRIVAL] or ac.approach_runway == "": continue
 		var d := final_nm(ac)
-		if d > -0.3 and d < bd: bd = d; best = ac
+		if d > -0.3 and d < 10.0 and Flow.landing_eta(ac) < eta: eta = Flow.landing_eta(ac); best = ac
 	if best != null:
-		var eta := bd * 3600.0 / maxf(best.gs, 90.0)
 		return {"text": "%s lands in %s" % [best.callsign, UiKit.mmss(eta)] if eta >= 5.0 else best.callsign + " is landing", "col": UiKit.WARN if eta < 70.0 else UiKit.TEXT, "level": 1}
 	return {"text": "Free", "col": UiKit.GOOD, "level": 0}
 
-## A clearance that uses a runway carrying the player's "blocked" marker, or "".
+## A clearance that uses a closed runway, or one carrying the player's "blocked" marker, or "".
 static func blocked_conflict(pair: String) -> String:
-	if not PanelCommon.blocked.has(pair): return ""
+	if not PanelCommon.blocked.has(pair) and PanelCommon.closed_reason(pair) == "": return ""
 	for ac in Sim.aircraft:
 		if (ac.cleared_land and ac.is_arrival and ac.phase == P.FINAL or ac.cleared_takeoff and not ac.is_arrival and ac.on_ground) and _pair(landing_runway(ac) if ac.is_arrival else ac.assigned_runway) == pair: return ac.callsign
 	return ""

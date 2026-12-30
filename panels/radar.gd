@@ -204,12 +204,13 @@ func _lines(t: Dictionary) -> Array: # [[text, colour, bold]]; "^" and "v" becom
 	if not full: return [[ac.callsign, c, false], [alt + ar + "%02d" % roundi(t.gs / 10.0), c, false]]
 	var l1 := ac.callsign + (" " + ac.wake() if ac.wake() != "M" else "")
 	if ac.emergency != "": l1 += " EM"
-	var l2 := alt + ar + ("%03d" % roundi(ac.asg_alt / 100.0) if ac.asg_alt > 0.0 and absf(ac.asg_alt - t.alt) > 150.0 else "") + " %d" % roundi(t.gs)
+	var down := StripLogic.gliding(ac); var kt := ac.asg_speed if not down or PanelCommon.final_nm(ac) > 5.2 else -1.0 # the beam leads it down: the height it was given before means nothing any more, and it slows down by itself over the last five miles
+	var l2 := alt + ar + ("%03d" % roundi(ac.asg_alt / 100.0) if ac.asg_alt > 0.0 and not down and absf(ac.asg_alt - t.alt) > 150.0 else "") + " %d" % roundi(t.gs)
 	var asg := ""
 	if ac.direct_fix != "" and ac.asg_heading < 0.0: asg += ac.direct_fix + " "
 	elif ac.asg_heading >= 0.0: asg += "H" + Units.hdg3(ac.asg_heading) + " "
-	if ac.asg_speed > 0.0: asg += "S%d " % int(ac.asg_speed)
-	if ac.approach_runway != "": asg = ("I" if ac.approach_kind != "VIS" else "V") + ac.approach_runway + (" " + "S%d" % int(ac.asg_speed) if ac.asg_speed > 0.0 else "") + (" *" if ac.cleared_land else "")
+	if kt > 0.0: asg += "S%d " % int(kt)
+	if ac.approach_runway != "": asg = ("I" if ac.approach_kind != "VIS" else "V") + ac.approach_runway + (" S%d" % int(kt) if kt > 0.0 else "") + (" LAND" if ac.cleared_land else "")
 	var info := ac.type + " " + (ac.assigned_runway if ac.is_arrival else ac.fix)
 	t.w3 = maxi(info.length(), asg.strip_edges().length())
 	var l3 := info if asg == "" or fposmod(Time.get_ticks_msec() * 0.001, 5.0) < 2.2 else asg
@@ -225,7 +226,7 @@ func _layout_blocks(dt: float) -> void:
 	var items := []; var fs := _fs(); var cw := UiKit.width("0", fs, false, true); var box := Rect2(Vector2.ZERO, map.size).grow(-4.0 * u)
 	for id in tracks:
 		var t: Dictionary = tracks[id]; var p := _px(t.pos); t.px = p
-		if not box.grow(40.0 * u).has_point(p): blocks.erase(id); t.vis = false; continue
+		if not box.has_point(p): blocks.erase(id); t.vis = false; continue # no block without its plane
 		t.vis = true; t.lines = _lines(t); var n := 0
 		for l in t.lines: n = maxi(n, l[0].length())
 		if t.lines.size() > 2: n = maxi(n, t.get("w3", 0)) # keeps the size steady while the third line alternates
@@ -236,6 +237,7 @@ func _layout_blocks(dt: float) -> void:
 	var solid := []; var under: Array[Rect2] = []
 	for w in map.words: solid.append([w.r, w.w])
 	if map.opt.fixes: for f in Airport.FIXES: solid.append([Rect2(map.px(Airport.FIXES[f]), Vector2.ZERO).grow(9.0 * u), 5.0])
+	for id in Sim.rwy_config.arr: solid.append([map.final_course(id).grow(5.0 * u), 16.0])
 	blocks = tags.place(items, box, [26.0 * u, 52.0 * u, 84.0 * u, 120.0 * u], dt, 26.0 * u, solid)
 	for id in blocks: under.append(blocks[id].grow(3.0 * u)); under.append(Rect2(tracks[id].px, Vector2.ZERO).grow(11.0 * u))
 	map.give_way(under)
@@ -364,7 +366,7 @@ func _draw_top() -> void:
 	top.draw_rect(Rect2(Vector2.ZERO, top.size), UiKit.BG); top.draw_line(Vector2(0, top.size.y - 1), Vector2(top.size.x, top.size.y - 1), UiKit.LINE, 2.0)
 	var wx := Sim.wx; var fs := int(21 * u); var s := int(fposmod(Sim.hour * 3600.0, 60.0)); var x := 14.0 * u
 	var warn: bool = Sim.atis.get("stale", false)
-	var items := [["", "%s:%02d" % [UiKit.clock(), s], UiKit.TEXT], ["Altim", "%.2f" % wx.altimeter, UiKit.TEXT], ["Wind", wx.wind_text(), UiKit.TEXT], ["Info", str(Sim.atis.get("letter", "A")), UiKit.WARN if warn else UiKit.TEXT],
+	var items := [["", "%s:%02d" % [UiKit.clock(), s], UiKit.TEXT], ["Altim", "%.2f" % wx.altimeter, UiKit.TEXT], ["Wind", PanelCommon.mean_wind(), UiKit.TEXT], ["Info", str(Sim.atis.get("letter", "A")), UiKit.WARN if warn else UiKit.TEXT],
 		["Land", " ".join(Sim.rwy_config.arr), UiKit.ARR], ["Depart", " ".join(Sim.rwy_config.dep), UiKit.DEP]]
 	var need := 0.0
 	for i in items: need += UiKit.width(i[0], int(20 * u)) + UiKit.width(i[1], fs, true) + 8.0 * u

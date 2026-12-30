@@ -213,8 +213,8 @@ func _sync() -> void:
 func _draw_top() -> void:
 	top.draw_rect(Rect2(0, 0, size.x, TOP_H), UiKit.BG); top.draw_line(Vector2(0, TOP_H - 1), Vector2(size.x, TOP_H - 1), UiKit.LINE, 2.0)
 	var wx := Sim.wx; var x := 18.0
-	for i in [["", "%s:%02d" % [UiKit.clock(), int(fposmod(Sim.hour * 3600.0, 60.0))], UiKit.TEXT], ["Wind", wx.wind_text(), UiKit.TEXT], ["Altim", "%.2f" % wx.altimeter, UiKit.TEXT], ["Info", str(Sim.atis.get("letter", "A")), UiKit.WARN if Sim.atis.get("stale", false) else UiKit.TEXT],
-			["RVR" if wx.rvr_ft < 6000.0 else "Vis", "%d ft" % int(snappedf(wx.rvr_ft, 100.0)) if wx.rvr_ft < 6000.0 else "%d mi" % int(wx.vis_sm), UiKit.WARN if wx.rvr_ft < 6000.0 else UiKit.TEXT], ["Land", " ".join(Sim.rwy_config.arr), UiKit.ARR], ["Depart", " ".join(Sim.rwy_config.dep), UiKit.DEP]]:
+	for i in [["", "%s:%02d" % [UiKit.clock(), int(fposmod(Sim.hour * 3600.0, 60.0))], UiKit.TEXT], ["Wind", PanelCommon.mean_wind(), UiKit.TEXT], ["Altim", "%.2f" % wx.altimeter, UiKit.TEXT], ["Info", str(Sim.atis.get("letter", "A")), UiKit.WARN if Sim.atis.get("stale", false) else UiKit.TEXT],
+			["RVR" if wx.rvr_ft < 6000.0 else "Vis", "%d ft" % int(snappedf(wx.rvr_ft, 100.0)) if wx.rvr_ft < 6000.0 else PanelCommon.miles(wx.vis_sm), UiKit.WARN if wx.rvr_ft < 6000.0 else UiKit.TEXT], ["Land", " ".join(Sim.rwy_config.arr), UiKit.ARR], ["Depart", " ".join(Sim.rwy_config.dep), UiKit.DEP]]:
 		if i[0] != "": UiKit.text(top, Vector2(x, 33), i[0], 20, UiKit.DIM); x += UiKit.width(i[0], 20) + 9.0
 		UiKit.text(top, Vector2(x, 33), i[1], 21, i[2], true); x += UiKit.width(i[1], 21, true) + 34.0
 	var n := Sim.aircraft.filter(func(a): return a.on_ground and a.phase not in [Aircraft.Phase.PARKED, Aircraft.Phase.ARRIVED]).size()
@@ -232,7 +232,9 @@ func _draw_lists() -> void:
 	UiKit.box(lists, Rect2(Vector2.ZERO, lists.size), Color("0b161f"), 5, UiKit.LINE, 1)
 	UiKit.text(lists, Vector2(12, 23), "On final", 20, UiKit.ARR, true); UiKit.text(lists, Vector2(12, 157), "Holding for departure", 20, UiKit.DEP, true); lists.draw_line(Vector2(10, 134), Vector2(w - 10, 134), UiKit.LINE)
 	if finals.is_empty(): UiKit.text(lists, Vector2(12, 54), "Nobody", 20, UiKit.FAINT)
+	else: UiKit.label(lists, Rect2(230, 3, 120, 26), "lands in", 20, UiKit.DIM, UiKit.RIGHT)
 	if queue.is_empty(): UiKit.text(lists, Vector2(12, 186), "Nobody", 20, UiKit.FAINT)
+	else: UiKit.label(lists, Rect2(230, 137, 120, 26), "waits", 20, UiKit.DIM, UiKit.RIGHT)
 	for r in _rows():
 		var ac: Aircraft = r.ac; var y: float = r.y; var box := Rect2(5, y, w - 10, 26)
 		if ac == Game.selected or ac == hover: UiKit.box(lists, box, Color("173443") if ac == Game.selected else UiKit.RAISED2, 3)
@@ -240,14 +242,14 @@ func _draw_lists() -> void:
 		UiKit.label(lists, Rect2(106, y, 54, 26), ac.type, 20, UiKit.DIM)
 		if r.has("f"):
 			var f: Dictionary = r.f; var late: bool = f.eta < 60.0 and not ac.cleared_land
-			UiKit.label(lists, Rect2(164, y, 48, 26), f.rwy, 20, UiKit.TEXT)
-			UiKit.label(lists, Rect2(212, y, 74, 26), "%.1f nm" % f.d, 20, UiKit.DIM, UiKit.RIGHT)
-			UiKit.label(lists, Rect2(286, y, 56, 26), UiKit.mmss(f.eta), 20, UiKit.ALERT if late and UiKit.blink() else UiKit.TEXT, UiKit.RIGHT, true)
+			UiKit.label(lists, Rect2(160, y, 48, 26), f.rwy, 20, UiKit.TEXT)
+			UiKit.label(lists, Rect2(206, y, 86, 26), "%.1f nm" % f.d, 20, UiKit.DIM, UiKit.RIGHT)
+			UiKit.label(lists, Rect2(294, y, 56, 26), UiKit.mmss(f.eta), 20, UiKit.ALERT if late and UiKit.blink() else UiKit.TEXT, UiKit.RIGHT, true)
 			if ac.cleared_land: UiKit.tick(lists, Vector2(w - 24, y + 13), 7.0, UiKit.GOOD, 3.0)
 			else: lists.draw_arc(Vector2(w - 24, y + 13), 6.0, 0, TAU, 20, UiKit.ALERT if late else UiKit.FAINT, 2.0, true)
 		else:
-			UiKit.label(lists, Rect2(164, y, 48, 26), ac.assigned_runway, 20, UiKit.TEXT); UiKit.label(lists, Rect2(212, y, 74, 26), ac.fix, 20, UiKit.DIM)
-			UiKit.label(lists, Rect2(286, y, 56, 26), UiKit.mmss(Sim.time - ac.request_time), 20, UiKit.WARN if Sim.time - ac.request_time > 120.0 else UiKit.TEXT, UiKit.RIGHT, true)
+			UiKit.label(lists, Rect2(160, y, 48, 26), ac.assigned_runway, 20, UiKit.TEXT); UiKit.label(lists, Rect2(212, y, 74, 26), ac.fix, 20, UiKit.DIM)
+			UiKit.label(lists, Rect2(294, y, 56, 26), UiKit.mmss(Sim.time - ac.request_time), 20, UiKit.WARN if Sim.time - ac.request_time > 120.0 else UiKit.TEXT, UiKit.RIGHT, true)
 
 func _lists_input(e: InputEvent) -> void:
 	if not (e is InputEventMouse): return
@@ -266,6 +268,7 @@ class View extends Control:
 	var panel: Control; var main := true; var s := 0.45; var c := Vector2.ZERO; var key := ""; var title := ""
 	var still: Control; var lett: Control; var over: Control; var tags := Tags.new(); var rects := {}; var words := []; var ends := []; var note := {}
 	var _under: Array[Rect2] = []   ## what the letters have to give way to
+	var _field := []                ## [[Rect2, weight]] runways and holding bars: a tag lies on them only when there is no better place
 	var _press := {}; var _mouse := Vector2.ZERO; var _title: UiKit.Btn
 	func _init(p: Control, is_main: bool) -> void:
 		panel = p; main = is_main; clip_contents = true
@@ -282,7 +285,9 @@ class View extends Control:
 		if _title: _title.text = title
 		refresh()
 	func refresh() -> void:
-		words = Map.names(self, panel.opt); Tags.settle(words, _under)
+		words = Map.names(self, panel.opt); Tags.settle(words, _under); _field = []
+		for k in Airport.PAIRS: var q: Dictionary = Airport.PAIRS[k]; var a := m(Vector3(q.x0, 0, q.z - 22.5)); _field.append([Rect2(a, m(Vector3(q.x1, 0, q.z + 22.5)) - a), 24.0])
+		for n in Airport.nodes.values(): if n.kind == "hold": _field.append([Rect2(m(n.p), Vector2.ZERO).grow(9.0), 4.0])
 		for q in [still, lett, over]: q.size = size; q.queue_redraw()
 	func m(p: Vector3) -> Vector2: return size * 0.5 + (Vector2(p.x, p.z) - c) * s
 	func world(p: Vector2) -> Vector3: var q := (p - size * 0.5) / s + c; return Vector3(q.x, 0, q.y)
@@ -348,7 +353,7 @@ class View extends Control:
 			alive[ac.id] = true; var l := _lines(ac)
 			items.append({"key": ac.id, "p": p, "size": Vector2(maxf(UiKit.width(l[0], 20, true), UiKit.width(l[1], 20)) + 14.0, 47.0), "prio": 3.0 if ac == Game.selected else (2.0 if ac.controller == panel.position_id else 1.0), "pref": 0 if ac.pos.z < -300.0 else 1})
 		# what the tags should leave free
-		ends = _ends(); note = _banner(); var full := Rect2(Vector2.ZERO, size); var solid := []; _under = []
+		ends = _ends(); note = _banner(); var full := Rect2(Vector2.ZERO, size); var solid := _field.duplicate(); _under = []
 		for w in words: solid.append([w.r, w.w])
 		for e in ends: for q in [e.r, e.chip]: if q.size.x > 0.0: solid.append([q.grow(3.0), 90.0]); _under.append(q)
 		if not note.is_empty(): solid.append([note.r.grow(4.0), 90.0]); _under.append(note.r)
@@ -358,9 +363,9 @@ class View extends Control:
 			if (not ac.on_ground and ac.pos.y > 400.0) or not full.has_point(p): continue
 			var q := Rect2(p, Vector2.ZERO).grow(maxf(10.0, float(ac.perf().len) * 0.4 * s))
 			if not alive.has(ac.id): solid.append([q, 6.0 if still_there else 22.0])
-			if not still_there: _under.append(q)
+			if not still_there: _under.append(Rect2(p, Vector2.ZERO).grow(maxf(10.0, float(ac.perf().len) * 0.5 * s))) # the whole length of it: no letter under the nose
 		tags.forget(alive); var r := maxf(10.0, 18.0 * s)
-		rects = tags.place(items, box, [r + 6.0, r + 34.0, r + 70.0, r + 110.0, r + 155.0], dt, r * 1.6, solid); over.queue_redraw()
+		rects = tags.place(items, box, [r + 8.0, r + 34.0, r + 70.0, r + 110.0, r + 155.0], dt, r * 1.6, solid); over.queue_redraw()
 		for q: Rect2 in rects.values(): _under.append(q.grow(1.0))
 		if Tags.settle(words, _under): lett.queue_redraw()
 

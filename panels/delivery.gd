@@ -208,7 +208,7 @@ func tick(_d: float) -> void:
 			var nw := str(_code_new.get_meta("v", "")); var is_new := sq != "" and sq != old
 			_code_new.on = is_new; _code_new.text = sq if is_new else "New code"; _code_new.note = "new code" if is_new else "ask the computer"
 			if nw != "" and not is_new: _code_new.remove_meta("v")
-			_words = Radio.preview(&"DEL", ac, [command()]) if miss.is_empty() else "Still to choose: " + ", ".join(miss)
+			_words = PanelCommon.full_freqs(Radio.preview(&"DEL", ac, [command()])) if miss.is_empty() else "Still to choose: " + ", ".join(miss)
 			for b in _pick.find_children("*", "BaseButton", true, false): b.set_disabled_soft(not me)
 	queue_redraw(); _list.queue_redraw()
 
@@ -397,7 +397,7 @@ func _readback(w: Dictionary) -> void:
 		y += 38.0
 	var q := Rect2(r.position.x + 612, r.position.y + 12, r.size.x - 628, 246); UiKit.box(self, q, WELL, 5, UiKit.LINE, 1)
 	UiKit.label(self, Rect2(q.position + Vector2(12, 6), Vector2(q.size.x - 24, 28)), ac.callsign, 22, UiKit.DEP, UiKit.LEFT, true)
-	var txt: String = w.text
+	var txt := PanelCommon.full_freqs(w.text)
 	if st == "sent": txt = "Reading the clearance" if Radio.busy(&"DEL") and Radio.speaking(&"DEL").get("from", "") == "ATC" else "Waiting for the readback"
 	elif txt == "": txt = "Cleared as shown"
 	para(q.position + Vector2(12, 36), q.size.x - 24, txt.substr(0, int(txt.length() * k)) if st == "heard" else txt, 21, UiKit.TEXT if st != "sent" else UiKit.DIM, 1.28, 7)

@@ -114,7 +114,7 @@ func _process(delta: float) -> void:
 	if _at < lines.size(): _at = minf(_at + delta * 45.0, lines.size()); queue_redraw()
 	if _tick > 0.0: return
 	_tick = 0.25; _connect_tower()
-	var now := "%s%s%s" % [int(Time.get_ticks_msec() / 500) % 2 if _typing else 2, logic.suggest() if logic != null else "", _head()]
+	var now := "%s%s%s%s" % [int(Time.get_ticks_msec() / 500) % 2 if _typing else 2, logic.suggest() if logic != null else "", _head(), UiKit.clock()]
 	if now != _drawn: _drawn = now; queue_redraw()
 
 func _head() -> String:

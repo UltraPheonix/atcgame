@@ -220,7 +220,8 @@ static func open_step(f: AirportField, pair: String) -> Dictionary:
 	for j in f.jobs: if j.pair == pair and j.kind in ["inspect", "debris", "sweep"]: return {"note": job_words(f, j), "busy": true}
 	if f.report_age(pair) < since and since < INF: return {"label": "Open the runway", "note": "%s has looked: it is clean" % f.reported[pair].by, "run": open}
 	var car: bool = Sim.vehicles.any(func(v): return v is Dictionary and v.get("kind", "") == "ops" and str(v.get("state", "")).begins_with("inspect"))
-	return {"label": "Inspect it", "run": func(): return f.order_job("inspect", pair)}.merged({"note": "A car has been sent already"} if car else {})
+	if car: return {"note": "The airfield truck looks at it now. The runway opens by itself after that", "busy": true}
+	return {"label": "Inspect it", "run": func(): return f.order_job("inspect", pair)}
 
 const LEVEL_RANK := {"warning": 0, "caution": 1, "info": 2}
 const LEVEL_COL := {"warning": UiKit.ALERT, "caution": UiKit.WARN, "info": UiKit.ACCENT}
