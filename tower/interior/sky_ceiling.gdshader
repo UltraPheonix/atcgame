@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode unshaded, cull_back, shadows_disabled;
-// Stretched light ceiling over the deck: a soft copy of the sky outside. Bright by day, warm in the west at sunset, dark blue behind the fibre stars at night.
+// Stretched light ceiling over the deck: eight sheets of white cloth with lamps behind them that follow the sky outside. Even and calm by day, never blown out,
+// warm on the side of the sun in the evening, deep blue behind the fibre stars at night with the room's light on its rim.
 uniform vec3 sky_l = vec3(0.6, 0.7, 0.8);
 uniform vec3 room = vec3(0.0);
-uniform vec3 warm = vec3(1.0, 0.55, 0.30);
+uniform vec3 warm = vec3(1.0, 0.58, 0.32);
 uniform float dusk = 0.0;
 uniform float night = 0.0;
 uniform float side = -1.0;      // where the sun is: -1 west, 1 east
@@ -11,17 +12,17 @@ uniform float flash = 0.0;
 varying vec3 wp;
 void vertex() { wp = VERTEX; }
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p) { return n2(p) * 0.5 + n2(p * 2.1 + 7.0) * 0.27 + n2(p * 4.3 + 3.0) * 0.15 + n2(p * 8.9) * 0.08; }
 void fragment() {
-	vec2 p = wp.xz; float r = max(max(abs(p.x), abs(p.y)), (abs(p.x) + abs(p.y)) * 0.7071) / 2.98;
-	float edge = smoothstep(1.0, 0.72, r) * 0.30 + 0.70;
-	float cl = smoothstep(0.42, 0.72, fbm(p * 0.55 + vec2(TIME * 0.004, 0.0)));
-	vec3 day = sky_l * mix(vec3(0.62, 0.80, 1.0), vec3(1.05), cl) * 0.72;
-	float w = clamp(0.5 + 0.5 * p.x * side / 2.9, 0.0, 1.0);
-	day = mix(day, sky_l * mix(vec3(0.62, 0.55, 0.80), warm * 1.5, w * w) * 0.9, dusk * 0.8);
-	vec3 dark = vec3(0.0035, 0.0055, 0.013) * (0.7 + 0.6 * cl);
-	// seams of the eight stretched panels
-	float a = atan(p.y, p.x) + 0.3926991; float k = abs(fract(a / 0.7853982) - 0.5); float seam = smoothstep(0.0, 0.012 / max(length(p), 0.05), (0.5 - k) * 0.7853982);
-	ALBEDO = (mix(day, dark, smoothstep(0.55, 0.98, night)) * edge + room * 0.05 + vec3(flash * 0.3)) * mix(0.35, 1.0, seam);
+	vec2 p = wp.xz; vec2 q = abs(p); float r = clamp(max(max(q.x, q.y), (q.x + q.y) * 0.7071) / 2.98, 0.0, 1.0);
+	float l = dot(sky_l, vec3(0.2126, 0.7152, 0.0722)); vec3 cool = mix(sky_l, vec3(l) * vec3(0.90, 1.0, 1.10), 0.6) / max(l, 0.001);
+	// brightest where the lamps sit behind the cloth, falling off to the frame; a soft second ring where the sheets are held
+	float lit = mix(0.44, 0.24, smoothstep(0.10, 1.0, r)) * (1.0 - 0.06 * exp(-pow((r - 0.55) * 16.0, 2.0))) * smoothstep(1.02, 0.93, r);
+	vec3 day = cool * lit * clamp(l * 1.05, 0.0, 1.15);
+	float w = clamp(0.5 + 0.5 * p.x * side / 2.9, 0.0, 1.0); day = mix(day, warm * l * lit * (0.5 + 1.5 * w * w), clamp(dusk * 0.85 * w, 0.0, 1.0));
+	vec3 dark = vec3(0.0030, 0.0052, 0.0125) * (1.25 - 0.5 * r);
+	vec3 c = mix(day, dark, smoothstep(0.55, 0.98, night)) + room * mix(0.015, 0.10, smoothstep(0.55, 1.0, r)) + vec3(flash * 0.3);
+	// the seams of the eight sheets, and the weave from near by
+	float a = atan(p.y, p.x) + 0.3926991; float k = abs(fract(a / 0.7853982) - 0.5); float gap = (0.5 - k) * 0.7853982 * max(length(p), 0.05); float px = fwidth(gap) + 0.0006;
+	c *= mix(0.55, 1.0, smoothstep(0.003, 0.003 + px, gap)) * mix(0.80, 1.0, smoothstep(0.0, 0.07, gap)) * (1.0 + 0.02 * (h2(floor(p * 420.0)) - 0.5) * smoothstep(0.004, 0.001, fwidth(p.x)));
+	ALBEDO = c;
 }

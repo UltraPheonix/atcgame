@@ -3,6 +3,7 @@ render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_sc
 // Every switch, button and lamp body. The vertex says what it is made of (uv2.x), which moving part it belongs to (uv2.y), how open it lies (colour r)
 // and where paint wears off (colour g); see tools/make_switchgear.py. Room light comes in the same three baked parts as in tower/surf_in.gdshader.
 global uniform float g_tower_y;      // height of the tower model above the ground
+#include "res://tower/screens.gdshaderinc"
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;     // r grain, g scratches, b smudges, a chips. 5 cm
 uniform sampler2D normals : filter_linear_mipmap_anisotropic, repeat_enable;    // rg moulded or painted surface, ba brushed metal
 uniform vec4 base[32];              // colour (linear), roughness
@@ -25,12 +26,13 @@ varying flat int kind;
 varying float wy;
 varying vec3 wn;
 varying vec3 lp;
+varying vec3 wpos;
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void vertex() {
 	kind = int(UV2.x * 32.0); int part = int(UV2.y * 4.0); lp = VERTEX;
 	if (part == 1) { VERTEX = turn(q1, VERTEX) + t1.xyz; NORMAL = turn(q1, NORMAL); TANGENT = turn(q1, TANGENT); BINORMAL = turn(q1, BINORMAL); }
 	else if (part == 2) { VERTEX = turn(q2, VERTEX) + t2.xyz; NORMAL = turn(q2, NORMAL); TANGENT = turn(q2, TANGENT); BINORMAL = turn(q2, BINORMAL); }
-	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; wy = wpos.y; wn = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 }
 void fragment() {
 	int k = clamp(kind, 0, 31);
@@ -63,6 +65,7 @@ void fragment() {
 	c += hot * (0.10 * c + 0.006); glow += hot * c * 0.10;
 	vec3 w = normalize(wn); float up = w.y;
 	vec3 e = level.x * (sky_l + flash) * (0.86 + 0.24 * up) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) * (0.80 + 0.42 * up) + level.z * lamp_l * (0.78 + 0.46 * up);
+	e += screen_light(wpos, w);
 	ALBEDO = c; METALLIC = metal; ROUGHNESS = clamp(rough, 0.05, 1.0); SPECULAR = 0.5;
 	float sh = mix(0.10, 1.0, ao);
 	IRRADIANCE = vec4(e * sh, 1.0);

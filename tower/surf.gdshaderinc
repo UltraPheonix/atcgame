@@ -3,6 +3,7 @@
 // r = daylight through the windows, g = ceiling lights, b = desk lamps. Stored as square roots.
 // UV is in metres. Textures come from tools/make_tower_surf.py, the direction of grain and brushing from tools/make_grain.py.
 global uniform float g_tower_y;      // height of the tower model above the ground
+#include "res://tower/screens.gdshaderinc"
 uniform sampler2D tex_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D tex_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D use_map : filter_linear_mipmap, repeat_enable, hint_default_transparent;   // r broad unevenness, g smears, b scratches, a specks
@@ -25,6 +26,12 @@ uniform vec3 sky_l = vec3(0.6, 0.7, 0.8);
 uniform vec3 room_l = vec3(0.0);     // cab
 uniform vec3 room_l2 = vec3(0.0);    // radar room and stair
 uniform vec3 lamp_l = vec3(0.0);
+uniform vec3 edge_l = vec3(0.0);     // hidden strips: ceiling edge, platform step, above the keys (fourth baked part, in alpha when the model has it)
+uniform float four = 0.0;            // 1 = the model has it
+uniform vec3 fill = vec3(0.0);       // light that has met every wall twice: it reaches under the desks too, no corner is a hole
+uniform float every_room = 0.0;      // 1 = these materials belong to one of the floors below, fill counts there
+uniform vec3 sun_in = vec3(0.0);     // sunlight that has fallen through the windows and comes back from the floor
+uniform vec2 sun_to = vec2(0.0);     // where in the room it lies
 uniform float flash = 0.0;          // lightning
 instance uniform vec3 level = vec3(1.0);   // movable things carry only occlusion; this is how much of each light reaches them
 #ifdef WOOD
@@ -105,6 +112,10 @@ void fragment() {
 	if (level != vec3(1.0)) turned *= vec3(0.82 + 0.34 * dot(NORMAL, win), 0.86 + 0.28 * dot(NORMAL, up), 0.88 + 0.24 * dot(NORMAL, up));   // loose things have no light of their own in the bake
 	vec3 b2 = b * turned;
 	vec3 e = b2.r * (sky_l + flash) + b2.g * mix(room_l2, room_l, smoothstep(48.4, 50.0, wp.y - g_tower_y)) + b2.b * lamp_l;
+	vec3 wN = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; float cab = smoothstep(48.4, 50.0, wp.y - g_tower_y);
+	float hid = four > 0.5 ? COLOR.a * COLOR.a * (level != vec3(1.0) ? level.y : 1.0) : 0.0; e += hid * edge_l * cab;
+	e += sun_in * cab * b.r * (0.62 - 0.38 * wn.y) * (1.0 + 0.55 * clamp(dot(wp.xz - core, sun_to) / 7.0, -1.0, 1.0));
+	e += screen_light(wp, wN); e += fill * max(cab, every_room) * (0.75 + 0.25 * wn.y);
 	NORMAL = N;
 	ALBEDO = clamp(c, vec3(0.004), vec3(0.92));
 	METALLIC = metal;

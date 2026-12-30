@@ -36,7 +36,7 @@ var _rooms_shown := true
 var _light_t := 0.0
 var _light_key := ""
 var _probes: Array[ReflectionProbe] = []
-var _glow: Array = []                       ## [OmniLight3D, radar room?]
+var glow: TowerGlow                         ## screens and lamps near the player as real light
 var _clock: Array[Label3D] = []
 var _hands: Array[Node3D] = []
 var _door: Node3D
@@ -54,6 +54,7 @@ var _cable: MeshInstance3D
 var _rain: Array[MeshInstance3D] = []
 var _plant_shape: CollisionShape3D
 var _wet := 0.0                              ## how wet the windows still are
+var _has_edge: bool = (TowerLayout as Script).get_script_constant_map().get("FOUR", false)      ## the model carries a fourth baked light: hidden strips
 var _floor_v := PackedVector3Array()
 var _floor_c := PackedColorArray()
 
@@ -280,10 +281,7 @@ func _make_lights() -> void:
 	for r in [[Vector3(0, 51.93, 0), Vector3(16.6, 3.9, 16.6)], [Vector3(0, 47.05, -1.5), Vector3(14.6, 3.08, 11.2)]]:
 		var p := ReflectionProbe.new(); p.position = r[0]; p.size = r[1]; p.box_projection = true; p.interior = false; p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; p.enable_shadows = false; p.update_mode = ReflectionProbe.UPDATE_ONCE
 		p.max_distance = 400.0; p.cull_mask = 0xFFFFF & ~4; p.blend_distance = 0.25; p.origin_offset = Vector3(0, 0.3, 0.5); add_child(p); _probes.append(p)
-	# screens throw a little light on whoever sits at them
-	for s in [["asde_gnd", 0.8], ["command_twr", 1.0], ["delivery", 0.7], ["emergency", 0.35], ["radar_app", 1.5]]:
-		var o := OmniLight3D.new(); o.light_color = Color(0.55, 0.80, 0.92); o.omni_range = 2.4; o.omni_attenuation = 1.6; o.light_specular = 0.15; o.shadow_enabled = false; o.light_cull_mask = 3
-		var t := xf(TowerLayout.PANELS[s[0]]); o.position = t.origin + t.basis.z * 0.42; o.set_meta("k", s[1]); o.set_meta("radar", s[0] == "radar_app"); add_child(o); _glow.append(o)
+	glow = TowerGlow.new(self); add_child(glow)
 	# rotating beacon beams, seen only at night
 	for k in 2:
 		var m := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 9.0; c.bottom_radius = 0.18; c.height = 260.0; c.cap_top = false; c.cap_bottom = false; c.radial_segments = 20; c.rings = 6; m.mesh = c
@@ -295,7 +293,6 @@ func _make_lights() -> void:
 func _quality() -> void:
 	var q := Settings.quality()
 	for p in _probes: p.visible = true; p.intensity = 1.0
-	for o in _glow: o.set_meta("on", q >= 1)
 
 ## Mixes the three baked light layers for the time of day, the weather and the switches.
 func _update_light(force := false) -> void:
@@ -309,22 +306,25 @@ func _update_light(force := false) -> void:
 	var dusk := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0)
 	var sky_l := _daylight(n, cover, vis)
 	var rc: float = room_level.cab; var rr: float = room_level.radar
-	if rc < 0.0: rc = lerpf(0.30, 0.055, n) + 0.05 * dusk + 0.20 * cover * day      # the ceiling steps back at dusk and leaves the room to the desk lamps
+	var four := float(_has_edge); var hid := 1.0 if rc < 0.0 else rc * 1.1                        # the hidden strips under the ceiling edge: they carry the evening
+	if rc < 0.0: rc = lerpf(0.30, lerpf(0.17, 0.06, four), n) + 0.05 * dusk + 0.20 * cover * day      # the ceiling lamps step back at dusk; where the model has no strips they stay on a little, warm
 	if rr < 0.0: rr = 0.75
-	var room := Vector3(1.0, 0.94, 0.86)
-	var lamp := Vector3(1.0, 0.76, 0.50); var lv := lerpf(0.20, 0.78, smoothstep(0.30, 0.8, n))
+	var room := Vector3(1.0, 0.94, 0.86).lerp(Vector3(1.0, 0.80, 0.57), smoothstep(0.15, 0.75, n)); var edge := Vector3(1.0, 0.74, 0.47) * hid * lerpf(0.40, 1.0, smoothstep(0.10, 0.60, n))
+	var sun_ := _sun_inside(); mats.set_in("fill", sky_l * 0.040 + sun_ * 0.12 + room * rc * 0.12 + edge * 0.012 * (1.0 + 2.0 * n))
+	var lamp := Vector3(1.0, 0.76, 0.50); var lv := lerpf(0.34, 0.95, smoothstep(0.30, 0.8, n))      # the ring over the table and the desk lamps burn by day too
 	match lamp_mode:
 		"off": lv = 0.0
 		"warm": lv = 0.8
 		"red": lamp = Vector3(1.0, 0.10, 0.045); lv = 0.6
-	mats.set_in("sky_l", sky_l); mats.set_in("lamp_l", lamp * lv * 1.6)
-	mats.set_glow("lamp_glow", lamp * lv * 4.2); mats.set_glow("star", Vector3(0.9, 1.0, 1.25) * smoothstep(0.6, 1.0, n)); if _stars: _stars.visible = n > 0.6
+	mats.set_in("sky_l", sky_l); mats.set_in("lamp_l", lamp * lv * 1.6); mats.set_in("edge_l", edge); mats.set_in("four", four)
+	mats.set_glow("edge_glow", edge * 4.0); mats.set_glow("spot_warm", edge * 5.0); mats.set_glow("task_glow", lamp * lv * 3.2)
+	mats.set_glow("lamp_glow", lamp * lv * 6.0); mats.set_glow("star", Vector3(0.9, 1.0, 1.25) * smoothstep(0.6, 1.0, n)); if _stars: _stars.visible = n > 0.6
 	if mats.special.has("sky_ceiling"):
 		var sc: ShaderMaterial = mats.special.sky_ceiling
 		for q in [["sky_l", sky_l], ["night", n], ["dusk", dusk * (1.0 - cover * 0.6)], ["side", 1.0 if hour < 12.0 else -1.0], ["room", room * maxf(rc, 0.0)]]: sc.set_shader_parameter(q[0], q[1])
 	# both rooms share materials, so their ceiling lights are mixed by height in the shader
 	mats.set_in("room_l", room * rc); mats.set_in("room_l2", Vector3(0.80, 0.90, 1.0) * rr)
-	mats.set_glow("downlight", room * (0.25 + rc * 5.0))
+	mats.set_glow("downlight", room * (0.5 + rc * 6.5))
 	mats.set_glow("slit", Vector3(0.9, 0.72, 0.45) * n * 0.55); mats.set_glow("obstruction", Vector3(3.0, 0.12, 0.06) * maxf(n, 0.12)); mats.set_glow("beacon_white", Vector3(6, 5.8, 5.2) * n); mats.set_glow("beacon_green", Vector3(0.8, 6.0, 2.2) * n)
 	for k in mats.clear: mats.clear[k].set_shader_parameter("light", sky_l * 0.5 + room * rc * 0.4)
 	var rain := 0.0
@@ -335,15 +335,21 @@ func _update_light(force := false) -> void:
 		if r.visible: var a := r.basis.x; var wv: Vector3 = Sim.wx.wind_vec() if Sim.wx and Sim.wx.has_method("wind_vec") else Vector3.ZERO; r.material_override.set_shader_parameter("rain", rain); r.material_override.set_shader_parameter("wetness", _wet); r.material_override.set_shader_parameter("slant", clampf(a.dot(wv) * 0.03, -0.35, 0.35))
 	for g in mats.glass: g.set_shader_parameter("rain", 0.0 if fine else rain); g.set_shader_parameter("lamp", room * rc + lamp * lv * 0.4)
 	if not blinds.is_empty(): blinds[0].mat.set_shader_parameter("sky_l", sky_l)
-	for o in _glow:
-		var k: float = o.get_meta("k"); var amt := 1.0 if o.get_meta("radar") else smoothstep(0.15, 0.85, n)
-		o.light_energy = 0.16 * k * amt; o.visible = o.light_energy > 0.004 and o.get_meta("on", true)
+	if glow: glow.night = n
 	for b in _beams: b.visible = n > 0.25 and Game.lighting.get("beacon", true); b.material_override.set_shader_parameter("power", n * lerpf(0.35, 1.0, clampf(1.0 - vis / 8.0, 0.0, 1.0)))
 	for s in _obst: s.material_override.set_shader_parameter("power", clampf(n * 1.4, 0.08, 1.0))
 	var key := "%d %d %s %s %s" % [roundi(n * 12.0), roundi(hour * 1.5), cover > 0.6, lamp_mode, room_level]
 	if key != _light_key or force:
 		_light_key = key
 		for p in _probes: p.max_distance = 400.0 + randf() # any change makes a once-only probe draw again
+
+## Sunlight on the floor lights the room a second time from below: warm in the evening, and where it lies.
+func _sun_inside() -> Vector3:
+	var st: Variant = Game.world.get("state") if Game.world else null; var k := Vector3.ZERO; var to := Vector2.ZERO
+	if st is Dictionary and st.has("sun_col") and st.has("sun_dir"):
+		var d: Vector3 = st.sun_dir; var flat := Vector2(d.x, d.z); k = st.sun_col * 0.22 * flat.length() * smoothstep(-0.01, 0.05, d.y)
+		to = flat.normalized() * clampf((7.2 - 2.4 * flat.length() / maxf(d.y, 0.02)) / 7.0, -1.0, 1.0)      # low sun crosses the room and lands on the far side
+	mats.set_in("sun_in", k); mats.set_in("sun_to", to); return k
 
 ## Light that comes in through the windows. With world/ loaded it follows the real colour of the horizon; the eye gets used to dim light, so the room fades more slowly than the sky.
 func _daylight(n: float, cover: float, vis: float) -> Vector3:
@@ -395,7 +401,7 @@ func _process(delta: float) -> void:
 	for b in blinds:
 		if absf(b.now - b.goal) > 0.0005:
 			b.now = b.goal if b.now < 0.0 else move_toward(b.now, b.goal, delta * 0.22)
-			var ln: float = 0.10 + b.now * 2.75; b.film.scale.y = ln; b.film.position.y = -ln * 0.5; b.bar.position.y = -ln
+			var ln: float = maxf(b.now * 2.85, 0.012); b.film.visible = b.now > 0.004; b.film.scale.y = ln; b.film.position.y = -ln * 0.5; b.bar.position.y = -ln      # rolled up nothing hangs into the view
 
 func _tick_clock() -> void:
 	var s := int(Sim.hour * 3600.0) # local time, and UTC as the ATIS counts it
@@ -423,8 +429,10 @@ func _fallback_world() -> void:
 	var n := _night_from_hour(Sim.hour)
 	var we := WorldEnvironment.new(); var e := Environment.new(); var sk := Sky.new(); var pm := ProceduralSkyMaterial.new(); sk.sky_material = pm; e.background_mode = Environment.BG_SKY; e.sky = sk
 	pm.sky_top_color = Color(0.20, 0.38, 0.66).lerp(Color(0.006, 0.010, 0.022), n); pm.sky_horizon_color = Color(0.68, 0.76, 0.82).lerp(Color(0.035, 0.045, 0.065), n); pm.ground_bottom_color = Color(0.16, 0.19, 0.13).lerp(Color(0.004, 0.005, 0.006), n); pm.ground_horizon_color = pm.sky_horizon_color
-	e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.ssao_enabled = true; e.ssao_radius = 0.6; e.ssao_intensity = 1.6; e.glow_enabled = true; e.glow_intensity = 0.4; we.environment = e; add_child(we)
-	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-38, 155, 0); sun.light_energy = 1.6 * (1.0 - n); sun.light_color = Color(1.0, 0.94, 0.85); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 120.0; add_child(sun)
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX; e.tonemap_exposure = WorldTone.EXPOSURE; e.tonemap_agx_contrast = WorldTone.CONTRAST; e.tonemap_agx_white = WorldTone.WHITE; e.adjustment_enabled = true; e.adjustment_saturation = WorldTone.SATURATION
+	e.ssao_radius = 0.45; e.ssao_intensity = 2.2; e.glow_enabled = true; e.glow_intensity = 0.3; we.environment = e; add_child(we)
+	var d := WorldAtmos.sun(Sim.hour); var c := WorldAtmos.transmittance(60.0, maxf(d.y, 0.0), 1.6); var top := maxf(c.x, maxf(c.y, c.z)); var sun := DirectionalLight3D.new(); sun.basis = Basis.looking_at(-d); sun.light_energy = 3.0 * minf(top * 1.7, 1.0); sun.light_color = Color(c.x / top, c.y / top, c.z / top).linear_to_srgb(); sun.visible = d.y > 0.0; add_child(sun)
+	var moon := DirectionalLight3D.new(); moon.visible = false; add_child(moon); WorldGraphics.apply(get_viewport(), e, sun, moon); WorldGraphics.soft(sun)      # the same shadows as in the whole game
 	var flat := func(c: Vector3, s: Vector2, col: Color):
 		var m := MeshInstance3D.new(); var p := PlaneMesh.new(); p.size = s; m.mesh = p; var sm := StandardMaterial3D.new(); sm.albedo_color = col; sm.roughness = 0.95; m.material_override = sm; m.position = c - Airport.TOWER_POS; add_child(m)
 	flat.call(Vector3(0, -0.5, 0), Vector2(30000, 30000), Color(0.26, 0.33, 0.18))
