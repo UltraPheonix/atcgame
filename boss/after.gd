@@ -19,7 +19,8 @@ func rate() -> float:
 	var r := 99.0; for v: String in fx(): if v.begins_with("rate:"): r = minf(r, float(v.substr(5)))
 	return r
 func add(i: Dictionary, title: String, text: String, minutes: float, fx_: Array, more := {}) -> Dictionary:
-	var a := {"id": _id, "title": title, "text": text, "place": i.get("place", ""), "pair": "", "stand": "", "t": b.time, "until": b.time + minutes * 60.0, "fx": fx_, "incident": i.get("id", 0), "ending": i.get("ending", "bad")}; a.merge(more, true); _id += 1; list.append(a); b.touch("incidents"); return a
+	var a := {"id": _id, "title": title, "text": text, "place": i.get("place", ""), "pair": "", "stand": "", "t": b.time, "until": b.time + minutes * 60.0, "fx": fx_, "incident": i.get("id", 0), "ending": i.get("ending", "bad")}; a.merge(more, true); _id += 1; list.append(a); if i.has("n"): i["_mark"] = title
+	b.touch("incidents"); return a
 
 func _crew(i: Dictionary) -> Array:
 	var o := []; for t: Dictionary in i.tasks: if b.staff.p.has(t.who) and not o.has(t.who) and t.state in ["done", "working"]: o.append(t.who)

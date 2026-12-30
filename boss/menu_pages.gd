@@ -44,8 +44,16 @@ static func facts() -> Dictionary:
 	var b := BossMode.brain; if b == null: return {}
 	var d: Dictionary = b.day.report(); var worst: Array = b.incidents.done.duplicate(); worst.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x._worst * 100 + int(x.large) * 50 > y._worst * 100 + int(y.large) * 50)
 	var tired: Array = b.staff.p.values().filter(func(x: Dictionary) -> bool: return x.tired > 60.0).map(func(x: Dictionary) -> String: return x.short)
-	return {"mean": b.day.mean(), "now": b.day.figures(), "count": b.after.count.duplicate(), "open": b.incidents.list.size(), "worst": worst.slice(0, 5).map(func(i: Dictionary) -> Array: return [b.clock(i.t0), i.title, i.outcome, i.ending]), "landed": d.landed, "departed": d.departed, "late": d.late, "diverted": d.get("diverted", 0), "money": [b.upkeep.spent, b.upkeep.budget], "tomorrow": d.tomorrow, "tired": tired, "why": b.day.entries.filter(func(e: Dictionary) -> bool: return e.points < -1.0).size(), "trust": b.phones.trust.duplicate(), "best": d.best, "low": d.worst, "after": b.after.list.map(func(a: Dictionary) -> Array: return [a.title, b.clock(a.until)]), "doubts": [b.voice.refused, b.voice.insisted], "minutes": b.time / 60.0}
+	return {"mean": b.day.mean(), "now": b.day.figures(), "count": b.after.count.duplicate(), "open": b.incidents.list.size(), "worst": worst.slice(0, 5).map(func(i: Dictionary) -> Array: return [b.clock(i.t0), i.title, _story(i), i.ending]), "landed": d.landed, "departed": d.departed, "late": d.late, "diverted": d.get("diverted", 0), "money": [b.upkeep.spent, b.upkeep.budget], "tomorrow": d.tomorrow, "tired": tired, "why": b.day.entries.filter(func(e: Dictionary) -> bool: return e.points < -1.0).size(), "trust": b.phones.trust.duplicate(), "best": d.best, "low": d.worst, "after": _once(b), "doubts": [b.voice.refused, b.voice.insisted], "minutes": b.time / 60.0}
 
+## What one incident left behind, in one line: how long, and the mark it made
+static func _story(i: Dictionary) -> String:
+	var m := maxi(1, roundi((i.t1 - i.t0) / 60.0)); var long := "a minute" if m == 1 else "%d minutes" % m; var mark: String = i.get("_mark", "")
+	return "Over after %s. %s." % [long, mark] if mark != "" else "Over after %s. %s" % [long, i.outcome]
+## The same trouble twice is one line, with the later time
+static func _once(b: BossBrain) -> Array:
+	var last := {}; for a: Dictionary in b.after.list: last[a.title] = maxf(last.get(a.title, 0.0), a.until)
+	var o := last.keys(); o.sort_custom(func(x: String, y: String) -> bool: return last[x] > last[y]); return o.map(func(k: String) -> Array: return [k, b.clock(last[k])])
 static func grade(v: float) -> String: return "A very good evening" if v > 86.0 else ("A good evening" if v > 79.0 else ("An evening with scars" if v > 68.0 else ("A hard evening" if v > 52.0 else "It got away from you")))
 
 class Report extends Control:
