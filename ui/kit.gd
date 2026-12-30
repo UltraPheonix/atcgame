@@ -38,6 +38,7 @@ const M_THR := Color("a9b1b5")       ## threshold bars, runways on a radar
 const M_BUILD := Color("14181a")
 const M_BUILD_EDGE := Color("4a535a")
 const M_PARKED := Color("79838a")    ## planes at the gates, planes that are not ours
+const M_STAND := Color("57614e")     ## the line a plane parks on
 const M_NAME := Color("a3947a")      ## letters of taxiways
 const M_RING := Color("1f2528")      ## distance rings
 const M_RING_NO := Color("59636a")   ## their numbers, the compass
@@ -94,19 +95,22 @@ static func text(ci: CanvasItem, p: Vector2, s: String, size := 20, col := TEXT,
 	ci.draw_string(font(bold, mono), p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 	if spy.is_valid(): spy.call(ci, p, width(s, size, bold, mono), size, s, s)
 
+static var _widths := {}     ## the same words stand on the screens for minutes: measure them once
 static func width(s: String, size := 20, bold := false, mono := false) -> float:
-	return font(bold, mono).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var key := "%d%d%d%s" % [size, int(bold), int(mono), s]; var w: float = _widths.get(key, -1.0); if w >= 0.0: return w
+	w = font(bold, mono).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x; if _widths.size() > 6000: _widths.clear()
+	_widths[key] = w; return w
 
 ## Text on one line inside a rect, vertically centred on the capitals. Shrinks (down to 70 %) and then trims so it never overflows.
 static func label(ci: CanvasItem, r: Rect2, s: String, size := 20, col := TEXT, align := LEFT, bold := false, mono := false) -> void:
 	if s == "": return
 	var f := font(bold, mono); var full := s
-	var w := f.get_string_size(s, LEFT, -1, size).x
+	var w := width(s, size, bold, mono)
 	var sz := size
 	while w > r.size.x and sz > int(size * 0.7):
-		sz -= 1; w = f.get_string_size(s, LEFT, -1, sz).x
+		sz -= 1; w = width(s, sz, bold, mono)
 	while w > r.size.x and s.length() > 2:
-		s = s.substr(0, s.length() - 2).strip_edges() + "."; w = f.get_string_size(s, LEFT, -1, sz).x
+		s = s.substr(0, s.length() - 2).strip_edges() + "."; w = width(s, sz, bold, mono)
 	var x := r.position.x
 	if align == CENTER: x += (r.size.x - w) * 0.5
 	elif align == RIGHT: x += r.size.x - w
@@ -114,7 +118,12 @@ static func label(ci: CanvasItem, r: Rect2, s: String, size := 20, col := TEXT, 
 	if spy.is_valid(): spy.call(ci, Vector2(x, r.position.y + r.size.y * 0.5 + sz * 0.36), w, sz, s, full)
 
 ## Word-wrapped text; returns the lines.
+static var _wraps := {}      ## the logs show the same sentences for minutes: measure them once
 static func wrap(s: String, w: float, size := 20, bold := false, mono := false) -> PackedStringArray:
+	var key := [s, roundi(w), size, bold, mono]; if _wraps.has(key): return (_wraps[key] as PackedStringArray).duplicate()
+	var out := _wrap(s, w, size, bold, mono); if _wraps.size() > 500: _wraps.clear()
+	_wraps[key] = out.duplicate(); return out
+static func _wrap(s: String, w: float, size: int, bold: bool, mono: bool) -> PackedStringArray:
 	var out := PackedStringArray(); var cur := ""; var f := font(bold, mono)
 	for word in s.split(" ", false):
 		var t := word if cur == "" else cur + " " + word
@@ -383,7 +392,7 @@ static func final_view(ci: CanvasItem, r: Rect2, title: String, miles := 10, k :
 		if i % 2 == 0: label(ci, Rect2(x - 20 * k, a.y + 8 * k, 40 * k, 26 * k), str(i), int(18 * k), DIM, CENTER)
 	ci.draw_line(a, final_at(r, float(miles), miles * 318.4, miles, k), M_MARK.darkened(0.55), 1.5 * k, true)
 static func final_at(r: Rect2, nm: float, ft: float, miles := 10, k := 1.0) -> Vector2:
-	var y := r.end.y - 88 * k; return Vector2(r.position.x + 40 * k + (r.size.x - 64 * k) * nm / miles, y - (y - r.position.y - 62 * k) * ft / (miles * 318.4))
+	var y := r.end.y - 100 * k; return Vector2(r.position.x + 40 * k + (r.size.x - 64 * k) * nm / miles, y - (y - r.position.y - 62 * k) * ft / (miles * 318.4))
 
 static var _shapes := {}
 ## Outline of a type in metres, nose towards -y, origin at the main gear.

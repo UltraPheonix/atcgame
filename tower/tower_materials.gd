@@ -37,11 +37,17 @@ const T := {
 	"wall_blue": ["render", Color(0.455, 0.545, 0.56), 1.0, 0.95, 0.0, 1.0],
 	"soffit": ["render", Color(0.76, 0.73, 0.675), 1.0, 1.05, 0.0, 0.8],
 	"ceiling": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0], "ceiling_dark": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0],
-	"felt_night": ["felt", Color(0.235, 0.255, 0.30), 1.0, 1.0, 0.0, 1.0],
+	"felt_night": ["felt", Color(0.235, 0.255, 0.30), 1.0, 1.0, 0.0, 1.0], "felt_band": ["felt", Color(0.545, 0.52, 0.485), 1.0, 1.0, 0.0, 1.0], "felt_petrol": ["felt", Color(0.165, 0.305, 0.34), 1.0, 1.0, 0.0, 1.0],
+	"carpet_walk": ["loop", Color(0.575, 0.53, 0.47), 1.0, 1.0, 0.0, 1.0], "carpet_lid": ["loop", Color(0.50, 0.47, 0.43), 1.0, 1.0, 0.0, 1.0],
+	"engraved": ["atlas_cab", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.25, 0.0, {"gloss": 0.42}], "engraved_floor": ["atlas_cab", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.6, 0.0, {"gloss": 0.40}], "print_cab": ["atlas_cab", Color(0.94, 0.94, 0.93), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.7}],
+	"locker_blue": ["powder", Color(0.30, 0.42, 0.455), 1.0, 0.95, 0.0, 0.8], "fabric_petrol": ["tweed", Color(0.17, 0.335, 0.375), 1.0, 1.0, 0.0, 1.0],
 	# the floors below (floors/)
 	"epoxy": ["coated", Color(0.55, 0.575, 0.565), 1.0, 1.0, 0.0, 1.0], "lino": ["desk", Color(0.62, 0.605, 0.565), 0.7, 0.9, 0.0, 1.0], "raised": ["desk", Color(0.52, 0.525, 0.52), 1.0, 0.85, 0.0, 0.8],
 	"glazed": ["coat", Color(0.20, 0.33, 0.30), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}], "glazed2": ["coat", Color(0.90, 0.885, 0.83), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}],
 	"vent": ["powder", Color(0.17, 0.172, 0.18), 1.0, 1.1, 0.0, 1.0], "ceil_night": ["render", Color(0.255, 0.25, 0.245), 1.0, 1.0, 0.0, 0.8],
+	# the lantern: ceiling in two steps, console ring, platform (LIGHT: edge_glow, spot_warm and task_glow shine with the evening light, see tower.gd)
+	"oak_slat": ["oak", Color(0.93, 0.87, 0.80), 1.0, 1.0, 0.0, 1.0], "charcoal": ["desk", Color(0.235, 0.24, 0.245), 1.0, 1.0, 0.0, 1.0],
+	"carpet_blue": ["loop", Color(0.205, 0.335, 0.375), 1.0, 1.0, 0.0, 1.0], "carpet_worn": ["loop", Color(0.50, 0.495, 0.485), 1.0, 1.0, 0.0, 0.8], "brass_ring": ["hairline", Color(0.86, 0.72, 0.47), 1.6, 0.80, 1.0, 1.0],
 	# joinery and desks
 	"laminate": ["desk", Color(0.365, 0.372, 0.372), 1.0, 1.0, 0.0, 1.0],
 	"cabinet": ["powder", Color(0.76, 0.735, 0.68), 1.0, 0.95, 0.0, 0.8],
@@ -49,6 +55,7 @@ const T := {
 	"oak": ["oak", Color(0.945, 0.90, 0.855), 1.0, 1.0, 0.0, 1.0],
 	"oak_mid": ["oak", Color(0.87, 0.80, 0.735), 1.0, 0.95, 0.0, 1.0],
 	"oak_dark": ["walnut", Color(0.86, 0.81, 0.74), 1.0, 0.90, 0.0, 1.0],
+	"walnut": ["walnut", Color(0.74, 0.62, 0.52), 1.35, 0.72, 0.0, 0.8],      # the wood of the curved desks (BossDeskTop.LOOK), for what stands beside them
 	"bark": ["timber", Color(0.60, 0.60, 0.60), 3.0, 1.6, 0.0, 2.0, {"polish": 0.0, "used": 0.0}],
 	# cloth and leather
 	"leather": ["nappa", Color(0.215, 0.21, 0.21), 1.0, 1.0, 0.0, 1.0],
@@ -95,6 +102,7 @@ const T := {
 	"led_dark": ["abs", Color(0.12, 0.44, 0.26), 1.2, 0.8, 0.0, 0.5],
 	# little lights: emission is set by tower.gd
 	"downlight": ["coat", Color(0.80, 0.80, 0.80), 0.125, 1.0, 0.0, 0.0], "lamp_glow": ["coat", Color(0.7, 0.7, 0.7), 0.125, 1.0, 0.0, 0.0],
+	"edge_glow": ["coat", Color(0.78, 0.76, 0.72), 0.125, 1.0, 0.0, 0.0], "spot_warm": ["coat", Color(0.78, 0.76, 0.72), 0.125, 1.0, 0.0, 0.0], "task_glow": ["coat", Color(0.78, 0.76, 0.72), 0.125, 1.0, 0.0, 0.0],
 	"led_green": ["coat", Color(0.05, 0.10, 0.06), 0.125, 1.0, 0.0, 0.0], "led_blink": ["coat", Color(0.05, 0.10, 0.06), 0.125, 1.0, 0.0, 0.0], "led_red": ["coat", Color(0.16, 0.03, 0.03), 0.125, 1.0, 0.0, 0.0],
 	"led_amber": ["coat", Color(0.14, 0.09, 0.02), 0.125, 1.0, 0.0, 0.0], "screen_small": ["coat", Color(0.03, 0.05, 0.06), 0.125, 0.4, 0.0, 0.0], "glowstrip": ["coat", Color(0.62, 0.68, 0.55), 0.125, 1.0, 0.0, 0.0], "gun_lens": ["coat", Color(0.25, 0.27, 0.27), 0.125, 0.15, 0.0, 0.0],
 	# outside
@@ -111,6 +119,7 @@ const T := {
 const GLOWS := {
 	"led_green": Vector3(0.10, 1.5, 0.35), "led_red": Vector3(1.6, 0.08, 0.05), "led_amber": Vector3(1.6, 0.75, 0.08), "screen_small": Vector3(0.12, 0.42, 0.52), "print_glow": Vector3(0.9, 0.9, 0.9), "glowstrip": Vector3(0.02, 0.035, 0.015), "star": Vector3(0.9, 1.0, 1.25), "glass_green": Vector3(0.0, 0.03, 0.012),
 }
+const LEAVES := ["ph_anthurium_botany_01", "ph_calathea_orbifolia_01", "ph_fern_02", "ph_potted_plant_02_leaves"]      ## cut out of their picture
 var inner := {}      ## name -> ShaderMaterial lit by baked interior light
 var outer := {}
 var glass := []      ## window glass
@@ -136,6 +145,10 @@ func get_mat(n: String, outside: bool) -> Material:
 		return special[n]
 	var cache := outer if outside else inner
 	if cache.has(n): return cache[n]
+	if n.begins_with("ph_"):       # a scanned thing: its two pictures lie in assets/cab
+		var s := ShaderMaterial.new(); s.shader = load("res://tower/surf_leaf.gdshader" if n in LEAVES else "res://tower/surf_thing.gdshader"); var file := "res://assets/cab/" + n.substr(3)
+		s.set_shader_parameter("tex_a", load(file + "_a.webp")); s.set_shader_parameter("tex_n", load(file + "_n.webp")); s.set_shader_parameter("use_map", _use); s.set_shader_parameter("core", core); s.set_shader_parameter("used", 0.25); cache[n] = s
+		return s
 	if outside and AfTowerOut.TOWER.has(n): cache[n] = AfTowerOut.surface(AfTowerOut.TOWER[n]); return cache[n]     # joints, stains, uneven sheets: airfield/tower_out.gdshader
 	if not T.has(n): push_warning("tower: no material " + n)
 	var d: Array = T.get(n, T["plastic_grey"]); var kind: Dictionary = TEX.get(d[0], {"shader": "surf_in", "per": Vector2.ONE}); var x: Dictionary = d[6] if d.size() > 6 else {}

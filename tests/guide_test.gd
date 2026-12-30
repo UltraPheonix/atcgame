@@ -123,7 +123,7 @@ func layout() -> void:
 	ok(v.searching and v.query == "fuel" and not v.cols[0].is_empty(), "typing does not search: '%s'" % v.query); await tree.process_frame; await tree.process_frame; ok(v.clipped.is_empty(), "search results: %s" % [v.clipped]); key(v, KEY_ENTER); ok(not v.searching and v.page_id == Book.search("fuel")[0], "enter does not open the first result")
 	key(v, KEY_BACKSPACE); ok(v.page_id == "c_start", "back does not go back: " + v.page_id); var shut := [false]; v.closed.connect(func(): shut[0] = true); key(v, KEY_SLASH); key(v, KEY_ESCAPE); ok(not shut[0] and not v.searching, "the first Escape only ends the search"); key(v, KEY_ESCAPE); ok(shut[0], "Escape does not close the book")
 	ok(not key(v, KEY_W), "the book must leave other keys alone"); v.open("welcome"); v._turn = 1.0; v.queue_redraw(); await tree.process_frame; await tree.process_frame; var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = true
-	e.position = Vector2(1530, 160 + 115 * 4); v._gui_input(e); ok(v.page_id == "c_trouble", "a click on the tab opens " + v.page_id); v.free(); print("guidebook: %d double pages looked at" % sheets)
+	e.position = Vector2(1530, 160 + 115 * 5); v._gui_input(e); ok(v.page_id == "c_trouble", "a click on the tab opens " + v.page_id); v.free(); print("guidebook: %d double pages looked at" % sheets)
 
 func binder() -> void:
 	var main: Node3D = load("res://core/main.gd").new(); tree.root.add_child(main); for i in 10: await tree.process_frame

@@ -17,7 +17,7 @@ const CHANNELS := [["all", "All"], ["tower", "Tower"], ["fire", "Fire"], ["airfi
 const WHO_HEARS := {"all": "Everybody", "tower": "The controllers", "fire": "Fire and rescue", "airfield": "The airfield team", "ramp": "The ramp", "technicians": "The technicians", "snow": "The snow team"}
 ## our own surfaces: [taken from TowerMaterials, tint, {other values}]
 const LOOK := {
-	"walnut": ["oak_dark", Color(0.76, 0.495, 0.325), {"rough": 0.72, "bump": 0.8, "uv_scale": Vector2(1.35, 1.35), "spec": 0.42}], "black_metal": ["metal_dark", Color(0.085, 0.086, 0.090), {"rough": 0.80, "metal": 0.35}],
+	"walnut": ["oak_dark", Color(0.74, 0.62, 0.52), {"rough": 0.72, "bump": 0.8, "uv_scale": Vector2(1.35, 1.35), "spec": 0.42}], "black_metal": ["metal_dark", Color(0.085, 0.086, 0.090), {"rough": 0.80, "metal": 0.35}],
 	"bezel": ["metal_dark", Color(0.052, 0.053, 0.056), {"rough": 0.62, "metal": 0.3}], "console": ["metal_dark", Color(0.165, 0.167, 0.174), {"rough": 0.70, "metal": 0.45}], "console_warm": ["metal_dark", Color(0.300, 0.284, 0.258), {"rough": 0.72, "metal": 0.35}],
 	"leather": ["leather_tan", Color(0.40, 0.215, 0.115), {"rough": 0.80}], "leather_dark": ["leather_tan", Color(0.115, 0.066, 0.044), {"rough": 0.85}], "thread": ["print_white", Color(0.80, 0.68, 0.48), {}], "foam": ["rubber", Color(0.035, 0.035, 0.037), {}],
 	"shadow": ["rubber", Color(0.012, 0.012, 0.013), {}], "phone_black": ["plastic_black", Color(0.055, 0.056, 0.060), {"rough": 0.52}], "phone_red": ["red", Color(0.56, 0.030, 0.026), {"rough": 0.42}], "paper": ["print_white", Color(0.90, 0.885, 0.84), {}],
@@ -194,7 +194,7 @@ static func nearest(pair: String) -> Dictionary:
 		var d := PanelCommon.final_nm(a); if d >= 0.0 and d < best.d: best = {"d": d, "ac": a}
 	return best
 
-func crash() -> bool: return b().desk.alarm_level > 0 if b() != null else (room() != null and room().state.get("crash", false))
+func crash() -> bool: return b().desk.alarm_level > 1 if b() != null else (room() != null and room().state.get("crash", false))
 func set_crash(v: bool) -> void:
 	if b() != null: _order("crash_alarm", 2 if v else 0)
 	if room() != null and room().state.get("crash", false) != v: room().set_crash(v)
@@ -250,9 +250,9 @@ func report(id: String) -> void:
 	for c in b().desk.channels(): if c.id == id and c.says.any(func(s: Dictionary) -> bool: return s.id == "report"): answer("report", b().desk.speak(id, "report")); return
 	var n := 0
 	for i in b().incidents.open():
-		var team := str(i.get("team", "")); if id != "all" and team != {"technicians": "tech", "airfield": "field"}.get(id, id): continue
-		say(str(i.get("who", team)), str(i.get("title", i.get("name", ""))) + ".", "radio"); n += 1; if n >= 3: break
-	if n == 0: say("ops1", "Nothing new from us.", "radio")
+		var team := str(i.get("team", "")); if id != "all" and team != {"tower": "controllers"}.get(id, id): continue
+		var who: String = i.owner if b().staff.p.has(i.owner) else str(i.told.get("who", "")); b().say(who, b().incidents.report(i), "radio"); n += 1; if n >= 3: break
+	if n == 0: b().say({"tower": b().tower(), "fire": "chief", "airfield": "ops1", "ramp": "ramp", "technicians": "bea", "snow": "snow"}.get(id, "liaison"), "Nothing new from us.", "radio")
 
 func hush() -> void:
 	quiet = not quiet; _knew = {}
@@ -354,7 +354,7 @@ func say(who: String, text: String, how: String) -> void:
 	if how not in ["phone", "radio"] or who == "boss" or text == "": return
 	spoken.emit(who, text, how)
 	var where := "ear" if how == "phone" and phones.values().any(func(p: BossTelephone) -> bool: return p.up) else "room"; var v: Object = Radio.voices; var key := ""
-	if v != null and v.has_method("prepare"): key = str(v.prepare(DeskPhone.spoken(text), v.resolve(RadioVoices.profile(absi(hash(who)) % 23)), 1))
+	if v != null and v.has_method("prepare"): key = str(v.prepare(DeskPhone.spoken(text), v.resolve(RadioVoices.profile(int(b().staff.p[who].voice) if b() != null and b().staff.p.has(who) else absi(hash(who)) % 23)), 1))
 	if key != "": _say.append([key, where]); if _say.size() > 4: _say.pop_front()
 
 func _speak() -> void:

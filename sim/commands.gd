@@ -306,6 +306,12 @@ func execute(ac: Aircraft, cmd: Dictionary) -> Dictionary:
 		"RADAR_CONTACT", "ROGER":
 			clear_request(ac, [&"CHECKIN", &"STUCK"]); ac.checked_in = true; return _ok()
 		"STANDBY", "SAY_AGAIN", "WIND": return _ok()
+		"ASK":
+			if sim.events != null: sim.events.stories.asked(ac, str(cmd.get("what", "nature")))
+			return _ok()
+		"TELL_GEAR":
+			if sim.events == null or not sim.events.stories.can_see_gear(ac): return _no("You cannot see our wheels from there")
+			sim.events.stories.gear_seen(ac, str(cmd.get("gear", "unseen"))); return _ok()
 		"TRAFFIC":
 			ac.tags.traffic = cmd.get("id", 0); return _ok()
 		"LIGHT": return _light(ac, st, str(cmd.get("signal", "")))
@@ -675,6 +681,12 @@ func available(ac: Aircraft, pos: StringName) -> Array:
 	out.append(_d("ROGER", "Roger", "Information"))
 	out.append(_d("STANDBY", "Stand by", "Information", {}, [], waiting, "No request is waiting"))
 	out.append(_d("SAY_AGAIN", "Say again", "Information"))
+	var story: Dictionary = sim.events.stories._story_of(ac) if sim.events != null else {}
+	if not ac.phase in [P.PARKED, P.ARRIVED]:
+		var next: String = ["nature", "souls", "plan", "help"].filter(func(k): return not story.get("known", {}).has(k)).front() if story.get("known", {}).size() < 4 else "souls"
+		out.append(_d("ASK", "Ask the crew", "Information", {"what": next}, [{"key": "what", "label": "Question", "kind": "choice", "value": next, "options": [_opt("nature", "What is wrong?"), _opt("souls", "How many on board, how much fuel?"), _opt("plan", "What do you want to do?"), _opt("help", "What help do you need?")]}]))
+	if story.get("kind", "") == "gear" and sim.events.stories.can_see_gear(ac):
+		out.append(_d("TELL_GEAR", "What the wheels look like", "Information", {"gear": "unseen"}, [{"key": "gear", "label": "Nose gear", "kind": "choice", "value": "unseen", "options": [_opt("down", "Looks down"), _opt("up", "Not down"), _opt("unseen", "I cannot see it")]}]))
 	return out
 
 func _av_del(ac: Aircraft, st: Nav.AcState, out: Array) -> void:

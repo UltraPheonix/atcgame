@@ -15,6 +15,7 @@ const SHOTS := {
 
 func run() -> Array:
 	if DisplayServer.get_name() == "headless": return []
+	for s in OS.get_cmdline_user_args(): if s.begins_with("--set="): return await load("res://tests/light_shots_test.gd").new().run()      # several hours in one run
 	var a := {}
 	for s in OS.get_cmdline_user_args():
 		var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
@@ -27,7 +28,7 @@ func run() -> Array:
 	main.args.erase("shot"); tree.root.add_child(main); for i in 3: await tree.process_frame
 	Game.start_shift({"seed": 7, "hour": float(a.get("hour", "13")), "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.7})
 	if a.has("mocked"): load("res://core/mock_traffic.gd").populate()
-	Sim.running = false
+	Sim.running = false; _mem("started")
 	if a.has("warp"): # --warp=1200 --pick=TWR: the computer works that many seconds first (the player the last one of them), then a plane that waits at a desk is chosen
 		var was: Dictionary = Game.staffing.duplicate(); var n := int(float(a.warp) * 10.0); for k in was: Game.staffing[k] = "AI"
 		Bus.staffing_changed.emit()
@@ -41,6 +42,7 @@ func run() -> Array:
 	if a.has("room"): Game.tower.set_room_light(float(a.room))
 	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; main.add_child(cam)
 	for i in int(a.get("wait", "40")): await tree.process_frame
+	_mem("waited")
 	var bad := []
 	for n in a.get("player", "").split(",", false): # what the player sees: bino, gun, mug, phone, focus-<panel>, view
 		var p := Game.player; if p == null: bad.append("no player"); break
@@ -73,7 +75,11 @@ func run() -> Array:
 		for i in 4: await tree.process_frame; cam.make_current()
 		await RenderingServer.frame_post_draw
 		tree.root.get_texture().get_image().save_png("%s/%s.png" % [a.get("out", "user://"), n.replace("/", "_").replace(":", "_").replace(">", "-")])
-		print("SHOT ", n, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " prims ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+		_mem("drawn"); print("SHOT ", n, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), " prims ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
 		RenderingServer.render_loop_enabled = false
 	RenderingServer.render_loop_enabled = true
 	main.queue_free(); return bad
+
+## Where the memory goes, in MB, and the time since the start.
+func _mem(what: String) -> void:
+	print("MEM %s: %.0f s, own %d, textures %d, buffers %d, objects %d" % [what, Time.get_ticks_msec() / 1000.0, Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576, Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576, Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576, Performance.get_monitor(Performance.OBJECT_COUNT)])

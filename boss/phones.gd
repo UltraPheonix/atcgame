@@ -23,7 +23,8 @@ var _wait: Array = []
 var _next := 200.0
 var _id := 1
 var _talk := {}
-var _last := -1
+const PATIENCE := [50.0, 90.0]           ## how long somebody lets it ring, in seconds. Nobody gives up before one could have reached for the phone
+var _said: Array = []                   ## numbers of the last calls: nobody rings twice about the same thing in one evening
 
 func _init(brain: BossBrain) -> void: b = brain
 func waiting() -> Array: return _wait.map(func(c): return {"id": c.id, "who": c.who, "name": WHO[c.who][0], "about": c.about, "line": WHO[c.who][1], "rings_s": b.time - c.t, "incident": 0, "decision": 0})
@@ -75,6 +76,11 @@ func tick(dt: float) -> void:
 	for c in _wait.duplicate(): if b.time - c.t > c.patience: _wait.erase(c); _miss(c); b.hung_up.emit(c.id, "gave up"); b.touch("calls")
 	_next -= dt; if _next > 0.0 or not b.reports("liaison", ""): return
 	_next = b.rng.randf_range(170.0, 330.0) / b.lv.speed; if _wait.size() >= 2 or not b.fx_none("phones"): return
-	var n := b.rng.randi() % CALLS.size(); if n == _last: n = (n + 1) % CALLS.size()
-	_last = n; var q: Array = CALLS[n]; if q[0] == "press" and b.incidents.done.is_empty(): return
-	var c := {"id": _id, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(35.0, 60.0)}; _id += 1; _wait.append(c); b.rang.emit(waiting()[-1]); b.touch("calls")
+	var n := b.rng.randi() % CALLS.size(); while n in _said and _said.size() < CALLS.size(): n = (n + 1) % CALLS.size()
+	if CALLS[n][0] == "press" and b.incidents.done.is_empty(): return
+	call_in(n)
+## Somebody rings about number n of CALLS
+func call_in(n: int) -> Dictionary:
+	if n < 0 or n >= CALLS.size(): return {}
+	_said.append(n); if _said.size() > CALLS.size() * 2 / 3: _said.pop_front()
+	var q: Array = CALLS[n]; var c := {"id": _id, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c); b.rang.emit(waiting()[-1]); b.touch("calls"); return c

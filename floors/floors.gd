@@ -256,7 +256,7 @@ func _light(force: bool) -> void:
 	if level in [&"12", &"Roof"] and not force: return
 	var wx: WeatherState = Sim.wx; var sky: Vector3 = tower._daylight(tower.night, wx.cover if wx else 0.3, wx.vis_sm if wx else 10.0); var room := room_color()
 	var b: Building = Game.building; var lv: float = (lerpf(0.42, 0.80, tower.night) if lamps_on else 0.0) * (1.0 if b == null or b.board.UPS else 0.0); var lamp := Vector3(1.0, 0.76, 0.50) * lv
-	mats.set_in("sky_l", sky); mats.set_in("room_l", room); mats.set_in("room_l2", room); mats.set_in("lamp_l", lamp * 1.6)
+	mats.set_in("sky_l", sky); mats.set_in("room_l", room); mats.set_in("room_l2", room); mats.set_in("lamp_l", lamp * 1.6); mats.set_in("fill", room * 0.05 + sky * 0.02); mats.set_in("every_room", 1.0)
 	mats.set_glow("downlight", room * 5.5); mats.set_glow("lamp_glow", lamp * 4.2)
 	for k in mats.clear: mats.clear[k].set_shader_parameter("light", sky * 0.4 + room * 0.4)
 	for g in mats.glass: g.set_shader_parameter("lamp", room + lamp * 0.4); g.set_shader_parameter("rain", wx.precip_rate if wx and wx.precip == "rain" else 0.0)

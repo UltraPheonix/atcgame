@@ -42,8 +42,18 @@ func _draw() -> void:
 	paint()
 
 func build() -> void: pass
-func tick(_dt: float) -> void: queue_redraw()
+func tick(_dt: float) -> void: again()
 func paint() -> void: pass
+## Everything the page shows, as one value: the page is drawn again only when this has changed. null = draw every time.
+func look() -> Variant: return null
+var _looked := 0
+func again() -> void:
+	var l: Variant = look()
+	if l != null:
+		var h := hash(l)
+		if h == _looked: return
+		_looked = h
+	queue_redraw()
 ## A new shift has begun: forget everything about the old one.
 func fresh() -> void: pass
 
@@ -64,6 +74,64 @@ func card(r: Rect2, title := "", bg := CARD, border := Color.TRANSPARENT) -> voi
 	UiKit.box(self, r, bg, 12, border, 0 if border.a == 0.0 else 2)
 	if title != "": UiKit.label(self, Rect2(r.position + Vector2(16, 8), Vector2(r.size.x - 32, 28)), title, 22, UiKit.DIM)
 
+# ------------------------------------------------------------------ planes in trouble: every screen of every desk shows the same ones
+const DESK := {&"DEL": "Delivery", &"GND": "Ground", &"TWR": "Tower", &"APP": "Approach", &"CTR": "Center"}
+static func desk_name(pos: StringName) -> String: return DESK.get(pos, "nobody")
+
+## Has it called for help? Only then is it an emergency on the glass. A crew that says "stand by" is a plane like all others, and a silent one too until it sends the code 7600.
+static func sos(a: Aircraft) -> bool: return a.emergency != "" and (a.emergency != "radio" or a.squawk == "7600")
+
+## What a crew in trouble has told until now: [{key (what to ask), cap, val ("" = nobody has asked)}]. Empty for everybody else, also for a crew that only said "stand by" and was not asked.
+static func crew(a: Aircraft) -> Array:
+	var c: Dictionary = Sim.events.stories._story_of(a) if Sim.events != null and a != null else {}
+	if c.is_empty() or c.kind == "radio" or (c.get("said", {}).is_empty() and not sos(a)): return []
+	var out := []; var said: Dictionary = c.get("said", {})
+	for q in [["nature", "Trouble"], ["souls", "On board"], ["plan", "Wants"], ["help", "Needs"]]:
+		var t := str(said.get(q[0], "")).replace(" people on board", " people").trim_prefix("we want to ").trim_prefix("we would like to ").trim_prefix("we need to ").trim_prefix("we need ").trim_suffix(", please"); out.append({"key": q[0], "cap": q[1], "val": t.left(1).to_upper() + t.substr(1)})
+	return out
+## The same in one line: "158 people, 24 minutes of fuel"
+static func crew_line(a: Aircraft) -> String:
+	for q in crew(a): if q.key == "souls": return q.val
+	return ""
+## People and fuel for two small cells: ["158", "24 min"], [] before somebody has asked
+static func crew_facts(a: Aircraft) -> Array:
+	var t := crew_line(a); if not ", " in t: return []
+	var f := t.get_slice(", ", 1); return [t.get_slice(" ", 0), f.get_slice(" ", 0) + " min" if f.left(1).is_valid_int() else "Over 1 h"]
+
+## Everybody with an emergency, whoever talks to them: the ones of this desk first, then the longest ones.
+static func emergencies(pos := &"") -> Array:
+	var out := Sim.aircraft.filter(func(a): return PanelCommon.sos(a) and a.phase != Aircraft.Phase.ARRIVED)
+	out.sort_custom(func(a, b): return a.id < b.id if (a.controller == pos) == (b.controller == pos) else a.controller == pos); return out
+
+## "SKL2705 engine failure, with Tower": the red line on top of both radars. "" when nobody is in trouble; whole words that fit into `w`.
+static func sos_line(pos: StringName, w := INF, fs := 23) -> String:
+	var l := emergencies(pos); if l.is_empty(): return ""
+	var a: Aircraft = l[0]; var t := "%s %s" % [a.callsign, trouble(a).to_lower()]; var who := t + ", with " + ("you" if a.controller == pos else desk_name(a.controller)); var all := who + (", and %d more" % (l.size() - 1) if l.size() > 1 else "")
+	for q: String in [all, who, t]: if UiKit.width(q, fs, true) <= w: return q
+	return a.callsign + ": emergency"
+
+## What a desk is busy with, in one short line for the others.
+static func desk_news(pos: StringName, all := true) -> String:
+	var l := handled(pos); var c := callers(pos).size(); var wait := ", %d waiting" % c if c > 0 and all else ""
+	match pos:
+		&"DEL": return "%d want their route" % c if c > 1 else ("1 wants its route" if c == 1 else "Nobody waits")
+		&"GND": var n := l.filter(func(a): return a.phase in [PH.PUSHBACK, PH.TAXI_OUT, PH.TAXI_IN]).size(); return "%d moving%s" % [n, wait]
+		&"APP": var n := l.filter(func(a): return a.is_arrival).size(); return "%d coming in%s" % [n, wait]
+	var best: Aircraft = null; var eta := 1e9
+	for a in l: if a.is_arrival and not a.on_ground: var t := StripLogic.Flow.landing_eta(a); if t < eta: eta = t; best = a
+	return ("%s lands in %s" % [best.callsign, UiKit.mmss(eta)] if best != null else "Nobody lands") + wait
+
+## The volume knob ("volume", 0..10) and the headset or loudspeaker ("speaker", true) of a desk. The radio box in the room shows the same, so it is asked first.
+static func radio_box(what: String, pos: StringName, v: Variant) -> void:
+	var s: Node = Game.main.get_node_or_null("Systems") if Game.get("main") is Node and is_instance_valid(Game.main) else null; var room: Variant = s.get("room") if s != null else null; var key := "%s_%s" % [what, String(pos).to_lower()]
+	if room != null and is_instance_valid(room) and room.state.has(key): room.put(key, v)
+	if what == "volume": Radio.set_volume(pos, float(v))
+	elif Radio.channels.has(pos) and Radio.channels[pos].loud != bool(v): Radio.set_loudspeaker(pos, bool(v), Radio.channels[pos].desk)
+
+## "Engine failure", "Engine on fire"
+static func trouble(a: Aircraft) -> String:
+	var t: String = StripLogic.EMERG.get(a.emergency, a.emergency.capitalize()); return "Engine on fire" if a.on_fire and a.emergency == "engine" else ("On fire, " + t.to_lower() if a.on_fire else t)
+
 # ------------------------------------------------------------------ how the positions are doing
 static func handled(pos: StringName) -> Array:
 	return Sim.aircraft.filter(func(a): return a.controller == pos)
@@ -80,7 +148,7 @@ static func load_word(v: float) -> String:
 ## What a colleague would tell you when you ask how it is going: short sentences, most urgent first.
 static func briefing(pos: StringName) -> PackedStringArray:
 	var out: PackedStringArray = []; var l := handled(pos); var c := callers(pos)
-	for a in l: if a.emergency != "": out.append("%s has declared an emergency, %s." % [a.callsign, str(StripLogic.EMERG.get(a.emergency, a.emergency)).to_lower()])
+	for a in l: if PanelCommon.sos(a): out.append("%s has declared an emergency, %s." % [a.callsign, str(StripLogic.EMERG.get(a.emergency, a.emergency)).to_lower()])
 	if l.is_empty(): out.append("Nobody on the frequency.")
 	else: out.append("%d aircraft on the frequency%s." % [l.size(), "" if c.is_empty() else ", %d waiting for an answer" % c.size()])
 	if not c.is_empty(): out.append("%s has waited longest, %s, for %s." % [c[0].callsign, UiKit.mmss(waited(c[0])), str(StripLogic.REQ.get(c[0].request, "an answer")).to_lower()])
@@ -148,6 +216,15 @@ static func arrow(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w := 4.0, 
 static func help() -> String:
 	var h = Settings.get_v("game/help")
 	return h if h is String and h in HELP else "trainee"
+
+## How much the game shows of the right answer for this kind of call: 2 = it lights the right choice and marks mistakes, 1 = only a hint in words, 0 = nothing.
+## Easy: always 2. Normal: 2 for the first five clean calls of a kind, 1 up to the tenth, then 0. Expert: always 0.
+static func guide(kind: String) -> int:
+	match help():
+		"trainee": return 2
+		"expert": return 0
+	var b := UiKit.composer(); var n: int = b.clean_calls(kind) if b != null and b.has_method("clean_calls") else 0
+	return 2 if n < 5 else (1 if n < 10 else 0)
 
 ## Runway ends with a word behind the ones that are closed: "27R (closed), 27L", "nowhere"
 static func ends_text(l: Array, between := ", ") -> String:

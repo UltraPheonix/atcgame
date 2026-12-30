@@ -15,7 +15,7 @@ const FIX_SPOKEN := {"HARBR": "Harbor", "KELPP": "Kelp", "WINDR": "Winder", "MOS
 const COMPASS := ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]
 
 ## Order in which instructions are spoken and carried out within one transmission.
-const ORDER := ["RADAR_CONTACT", "ROGER", "NEGATIVE", "SAY_AGAIN", "STANDBY", "CANCEL_TAKEOFF", "GO_AROUND", "HOLD_POSITION", "CANCEL_APPROACH", "CLEARANCE", "PUSHBACK", "GIVE_WAY", "CROSS", "CONTINUE_TAXI", "TAXI", "TAXI_GATE", "DIRECT", "HEADING", "ALTITUDE", "SPEED", "APPROACH", "TRAFFIC", "CONTINUE", "LUAW", "WIND", "TAKEOFF", "LAND", "EXIT", "LIGHT", "CONTACT"]
+const ORDER := ["RADAR_CONTACT", "ROGER", "NEGATIVE", "SAY_AGAIN", "TELL_GEAR", "ASK", "STANDBY", "CANCEL_TAKEOFF", "GO_AROUND", "HOLD_POSITION", "CANCEL_APPROACH", "CLEARANCE", "PUSHBACK", "GIVE_WAY", "CROSS", "CONTINUE_TAXI", "TAXI", "TAXI_GATE", "DIRECT", "HEADING", "ALTITUDE", "SPEED", "APPROACH", "TRAFFIC", "CONTINUE", "LUAW", "WIND", "TAKEOFF", "LAND", "EXIT", "LIGHT", "CONTACT"]
 
 ## Speaking manner by voice slot: 0 US brisk, 1 US relaxed, 2 British/Irish, 3 Australian/South African, 4 Indian.
 enum Style { BRISK, RELAXED, BRITISH, SOUTHERN, INDIAN }
@@ -465,6 +465,8 @@ static func _atc_part(c: Dictionary, pos: StringName, ac: Aircraft, all: Array) 
 		"RADAR_CONTACT": return "radar contact"
 		"ROGER": return "roger"
 		"SAY_AGAIN": return "say again"
+		"ASK": return {"souls": "say people on board and fuel remaining", "plan": "say your intentions", "help": "what assistance do you need on the ground?"}.get(str(c.get("what", "")), "what is the nature of your problem?")
+		"TELL_GEAR": return {"down": "from the tower your nose gear looks down", "up": "from the tower your nose gear does not look down"}.get(str(c.get("gear", "")), "we cannot see your nose gear from the tower")
 		"STANDBY": return "stand by"
 		"NEGATIVE": return "negative"
 		"WIND": return "" if has_cmd(all, "LAND") or has_cmd(all, "TAKEOFF") else "{wind}"
@@ -651,6 +653,8 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 		"ROGER", "WIND", "NEGATIVE": return "" if all.size() > 1 else pick(["roger", "copy, thanks", "thank you"], k)
 		"STANDBY": return pick(["standing by", "standby", "roger, standing by"], k)
 		"SAY_AGAIN", "LIGHT": return ""
+		"ASK": return tokenize(Sim.events.stories.answer(ac, str(c.get("what", "nature")))) if Sim.events != null else "everything is normal here"
+		"TELL_GEAR": return pick(["roger, thank you for looking", "copied, thanks for the look"], k)
 		"TRAFFIC":
 			var o := find_aircraft(c.get("id", -1))
 			var seen: bool = o != null and Units.dist_nm(ac.pos, o.pos) < minf(Sim.wx.vis_sm * 0.8, 6.0) and absf(o.alt() - Sim.wx.ceiling_ft) > 300.0 and (o.alt() < Sim.wx.ceiling_ft) == (ac.alt() < Sim.wx.ceiling_ft)
@@ -804,6 +808,7 @@ static func _emergency(ac: Aircraft, kind: StringName, key: String, data: Dictio
 	var souls := int(data.get("souls", ac.pax + (6 if ac.airline != "" else (1 if ac.type == "C172" else 2)))) # one pilot in the small one: it has four seats
 	var urgent := kind == &"MAYDAY"
 	var head := "mayday, mayday, mayday, {fac}, {cs}" if urgent else "pan-pan, pan-pan, pan-pan, {fac}, {cs}"
+	if not data.get("all", false) and Sim.events != null and Sim.events.current.get("ac") == ac: return head + ", %s, %s" % [said, want]      # who and how many comes when somebody asks
 	return head + ", %s, %s. {mins:%d} souls on board, %s of fuel" % [said, want, souls, _minutes(ac.fuel_min)]
 
 static func _repeat_call(ac: Aircraft, kind: StringName, rep: int, waited: float, key: String, data: Dictionary, alive := false) -> String:

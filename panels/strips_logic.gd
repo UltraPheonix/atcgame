@@ -6,7 +6,7 @@ const P := Aircraft.Phase
 const Flow := preload("res://tower/interior/flow.gd")
 const REQ := {&"CLEARANCE": "Clearance", &"PUSH": "Pushback", &"TAXI": "Taxi", &"TAKEOFF": "Takeoff", &"CROSS": "Crossing", &"LANDING": "Landing", &"TAXI_IN": "Taxi in", &"CHECKIN": "An answer", &"HANDOFF": "The next desk", &"STUCK": "Help", &"VECTOR": "A heading"} ## "waits for ..."
 const ASKS := {&"TAKEOFF": "Ready to go", &"CHECKIN": "Checking in", &"HANDOFF": "Next desk", &"STUCK": "Cannot move", &"VECTOR": "Heading"} ## on the strip, where REQ would sound odd
-const EMERG := {"engine": "Engine out", "medical": "Medical", "fuel": "Low fuel", "radio": "No radio", "gear": "Gear", "bird": "Bird strike", "hydraulic": "Hydraulics"}
+const EMERG := {"engine": "Engine failure", "medical": "Sick passenger", "fuel": "Low on fuel", "radio": "Radio is dead", "gear": "Wheels stuck", "bird": "Hit a bird", "hydraulic": "Brakes weak"}
 const LEGEND := {
 	&"DEL": ["Flight", "Stand", "Runway", "Departure", "Level", "Status"], &"GND": ["Flight", "Stand", "Runway", "Route", "Level", "Status"],
 	&"TWR": ["Flight", "Stand", "Runway", "Route", "Level", "Status"], &"APP": ["Flight", "Squawk", "Runway", "Route", "Altitude", "Status"]}
@@ -15,12 +15,16 @@ const WAKE_LIGHT := 60.0         ## a light behind a medium
 
 static var _holds := {}          ## aircraft id -> [where, holding point name], saves searching the taxiway graph again and again
 
-## Bays of a position from top to bottom: {id, name, pair?, rwy?, sort}
+## Bays of a position from top to bottom: {id, name, pair?, rwy?, sort}. The first one is there only while a plane on another desk is in trouble, the last
+## one shows who comes to this desk next, as many as there is room for.
 static func bays(pos: StringName) -> Array:
+	return [{"id": "sos", "name": "Emergency on another desk"}] + _own_bays(pos) + [{"id": "soon", "name": "Coming to you"}, {"id": "rest", "name": "At the other desks"}]
+
+static func _own_bays(pos: StringName) -> Array:
 	match pos:
-		&"DEL": return [{"id": "pending", "name": "Pending"}, {"id": "cleared", "name": "Cleared"}, {"id": "ground", "name": "With Ground"}]
-		&"GND": return [{"id": "push", "name": "Push"}, {"id": "out", "name": "Taxi out"}, {"id": "in", "name": "Taxi in"}]
-		&"APP": return [{"id": "inbound", "name": "Inbound"}, {"id": "vector", "name": "Vectoring"}, {"id": "final", "name": "Final"}, {"id": "dep", "name": "Departures"}]
+		&"DEL": return [{"id": "pending", "name": "Need their route"}, {"id": "cleared", "name": "Have their route"}, {"id": "ground", "name": "With Ground"}]
+		&"GND": return [{"id": "push", "name": "At the gates"}, {"id": "out", "name": "To the runway"}, {"id": "in", "name": "To the gates"}]
+		&"APP": return [{"id": "final", "name": "On final"}, {"id": "vector", "name": "You steer them"}, {"id": "inbound", "name": "Coming in"}, {"id": "dep", "name": "Flying away"}]
 	# Tower: a group for each runway, landings first, then who crosses or leaves the runway, then who flies away
 	var l := [_runway_bay("09L/27R"), _runway_bay("09R/27L")]
 	if l[1].lands and not l[0].lands: l.reverse()
@@ -97,8 +101,28 @@ static func coming(ac: Aircraft, pos: StringName) -> String:
 			if ac.controller == &"TWR" and not ac.is_arrival and ac.phase in [P.LINED_UP, P.TAKEOFF_ROLL]: return "dep"
 	return ""
 
+## Everybody who will talk to this desk some day soon, for the room below the own planes: further ahead than coming().
+static func next_here(ac: Aircraft, pos: StringName) -> bool:
+	if coming(ac, pos) != "": return true
+	if ac.phase in [P.CRASHED, P.ARRIVED] or ac.controller == pos or bay_of(ac, pos) != "": return false
+	match pos:
+		&"GND": return ac.is_arrival and not ac.on_ground or not ac.is_arrival and ac.phase == P.PARKED and ac.controller in [&"DEL", &""]
+		&"TWR": return ac.is_arrival and not ac.on_ground or not ac.is_arrival and ac.phase in [P.PARKED, P.PUSHBACK, P.TAXI_OUT, P.HOLD_SHORT]
+		&"APP": return ac.is_arrival and not ac.on_ground and ac.controller != &"TWR" or not ac.is_arrival and ac.on_ground and ac.phase != P.PARKED
+		&"DEL": return ac.is_arrival
+	return false
+
+## Seconds until a plane that is on its way to this desk will probably call here.
+static func calls_in(ac: Aircraft, pos: StringName) -> float:
+	if ac.is_arrival and not ac.on_ground: var t := Flow.landing_eta(ac); return t + 60.0 if pos == &"GND" else (maxf(t - 240.0, 0.0) if pos == &"TWR" else maxf(t - 900.0, 0.0))
+	if ac.is_arrival: return 20.0
+	if pos == &"DEL" and ac.is_arrival: return 1e4 + Flow.landing_eta(ac)
+	var off := Flow.takeoff_eta(ac); return maxf(ac.sched_time - Sim.time, 0.0) if pos == &"GND" else maxf(off - 60.0, 0.0)
+
 ## Lower comes first.
-static func sort_key(ac: Aircraft, bay: String) -> float:
+static func sort_key(ac: Aircraft, bay: String, pos := &"") -> float:
+	if bay == "soon": return calls_in(ac, pos)
+	if bay == "rest": return Units.dist_nm(ac.pos, Vector3.ZERO)
 	if bay == "final": return final_nm(ac)
 	if bay.begins_with("rwy:"): # on the runway, on final, waiting before it, on the way to it
 		if ac.on_ground and (ac.phase in [P.LINED_UP, P.TAKEOFF_ROLL, P.LANDING_ROLL] or ac.luaw or ac.cleared_takeoff or Airport.pair_of(ac.pos, 14.0) != ""): return -1.0 if ac.phase != P.LINED_UP else -0.5
@@ -166,7 +190,7 @@ static func marks(ac: Aircraft) -> Array:
 static func fields(ac: Aircraft, pos: StringName) -> Dictionary:
 	var app := pos == &"APP"
 	var f := {"call": ac.callsign, "type": ac.type, "wake": ac.wake(), "a": ac.stand if ac.stand != "" else "-", "b": ac.squawk if ac.squawk != "" else "VFR", "rwy": landing_runway(ac) if ac.is_arrival else ac.assigned_runway, "rwy2": "",
-		"via": "", "via2": "", "lvl": "", "lvl2": "", "way": 0, "status": _status(ac), "sub": "", "req": "", "wait": 0.0, "emergency": str(EMERG.get(ac.emergency, ac.emergency.capitalize())), "marks": marks(ac), "preview": is_preview(ac, pos)}
+		"via": "", "via2": "", "lvl": "", "lvl2": "", "way": 0, "status": _status(ac), "sub": "", "req": "", "wait": 0.0, "emergency": PanelCommon.trouble(ac) if PanelCommon.sos(ac) else "", "marks": marks(ac), "preview": is_preview(ac, pos)}
 	if f.rwy == "": f.rwy = "-"
 	var air := not ac.on_ground
 	if ac.is_arrival:
@@ -188,7 +212,7 @@ static func fields(ac: Aircraft, pos: StringName) -> Dictionary:
 	if ac.is_arrival and air: f.sub = ("%.1f nm" % final_nm(ac) if final_nm(ac) > 0.05 else "") if ac.phase == P.FINAL else "%d nm" % roundi(Units.dist_nm(ac.pos, Vector3.ZERO))
 	elif ac.phase in [P.LANDING_ROLL, P.TAKEOFF_ROLL]: f.sub = "%d kt" % int(ac.gs)
 	elif air: f.sub = ("%.1f nm" if Units.dist_nm(ac.pos, Vector3.ZERO) < 1.0 else "%.0f nm") % Units.dist_nm(ac.pos, Vector3.ZERO)
-	elif ac.phase in [P.PARKED, P.PUSHBACK] and ac.sched_time > 0.0: f.sub = ("Leaves at " if ac.sched_time > Sim.time else "Was due at ") + PanelCommon.clock_at(ac.sched_time)
+	elif ac.phase in [P.PARKED, P.PUSHBACK] and ac.sched_time > 0.0: f.sub = ("Leaves at " if ac.sched_time > Sim.time else "Late since ") + PanelCommon.clock_at(ac.sched_time)
 	if f.preview: f.status = {&"APP": "With Approach", &"TWR": "With Tower", &"GND": "With Ground", &"DEL": "With Delivery"}.get(ac.controller, f.status)
 	if ac.request != &"" and ac.controller == pos:
 		f.req = ASKS.get(ac.request, REQ.get(ac.request, String(ac.request).capitalize())); f.wait = PanelCommon.waited(ac)
@@ -215,17 +239,19 @@ static func where(ac: Aircraft) -> String:
 ## The four cells of a row (UiKit.row): who, two facts for this desk, and what it does with the one number that matters now.
 static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> Array:
 	var out := [{"head": true, "w": 178, "val": f.call, "cap": type_name(ac.type)}]; var mid := []
-	var wk := ["Wake", UiKit.wake_name(ac.wake())]; var stand := ["Stand", ac.stand if ac.stand != "" else "none"]; var sq := ["Squawk", ac.squawk if ac.squawk != "" else "none"]; var route := ["Route", ac.sid if ac.sid != "" else (ac.fix if ac.fix != "" else "VFR")]
+	var wk := ["Wake", UiKit.wake_name(ac.wake())]; var stand := ["Gate", ac.stand if ac.stand != "" else "none"]; var sq := ["Squawk", ac.squawk if ac.squawk != "" else "none"]; var route := ["Route", ac.sid if ac.sid != "" else (ac.fix if ac.fix != "" else "VFR")]
 	match pos:
 		&"DEL": mid = [stand, route]
-		&"GND": mid = [stand, (["To", ac.assigned_runway] if ac.assigned_runway != "" else route) if not ac.is_arrival else wk]
+		&"GND": mid = [["From", ac.stand if ac.stand != "" else "none"], (["Runway", ac.assigned_runway] if ac.assigned_runway != "" else route)] if not ac.is_arrival else [["To gate", ac.stand if ac.stand != "" else "none"], wk]
 		&"APP": mid = [wk, ["Speed", "%d" % roundi(ac.ias)]] if not ac.on_ground else [wk, route]
 		_: mid = ([stand, ["From", landing_runway(ac)]] if ac.phase == P.VACATING else [stand, wk]) if ac.is_arrival else [route, sq]
+	var told := PanelCommon.crew_facts(ac) if f.emergency != "" else []; if not told.is_empty(): mid = [["On board", told[0]], ["Fuel", told[1]]]      # what counts now
 	out.append({"w": 116, "cap": mid[0][0], "val": mid[0][1]}); out.append({"w": 118, "cap": mid[1][0], "val": mid[1][1]})
 	var last := doing(ac, f, pos); var c := {"cap": last[0], "val": last[1]}
+	if f.preview and f.emergency == "": c = {"cap": f.status, "val": last[1]}
 	if f.req != "": c = {"cap": f.req if last[2] == "" else last[2], "val": UiKit.mmss(f.wait) if ac.request != &"LANDING" else last[1], "wait": true}
 	elif not wake.is_empty(): c = {"cap": "Wake of " + str(wake.behind), "val": UiKit.mmss(wake.left)}
-	if f.emergency != "": c = {"cap": f.emergency, "val": c.val if f.req == "" else UiKit.mmss(f.wait), "bad": true}
+	if f.emergency != "": c = {"cap": f.emergency, "val": f.status if f.preview else (c.val if f.req == "" else UiKit.mmss(f.wait)), "bad": true}
 	out.append(c); return out
 
 ## [caption, value, caption while it asks for something] of the last cell.
@@ -234,8 +260,8 @@ static func doing(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
 	match ac.phase:
 		P.PARKED:
 			if ac.sched_time <= 0.0 and not ac.has_clearance: return ["Has not called", "At gate", ""]
-			return ["Clearance given" if ac.has_clearance else ("Leaves at" if ac.sched_time > Sim.time else "Was due at"), PanelCommon.clock_at(ac.sched_time) if ac.sched_time > 0.0 else "At gate", ""]
-		P.PUSHBACK: return ["Pushing back", ac.stand, ""]
+			return ["Leaves at" if ac.sched_time > Sim.time else "Late since", PanelCommon.clock_at(ac.sched_time) if ac.sched_time > 0.0 else "any time", ""]
+		P.PUSHBACK: return ["Now", "Pushing back", ""]
 		P.TAXI_OUT:
 			if ac.give_way_to != "": return ["Gives way to", ac.give_way_to, ""]
 			if ac.luaw or ac.cleared_takeoff: return ["Entering", landing_runway(ac), ""]

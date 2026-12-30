@@ -21,12 +21,12 @@ const MAX_CMDS := 5
 const Fake := preload("res://ui/composer_fake.gd")
 
 const KEYS := {"CLEARANCE": "C", "PUSHBACK": "P", "TAXI": "X", "TAXI_GATE": "X", "GIVE_WAY": "V", "HOLD_POSITION": "Z", "CONTINUE_TAXI": "U", "CROSS": "R", "LUAW": "L", "TAKEOFF": "K", "CANCEL_TAKEOFF": "X",
-	"CONTINUE": "U", "LAND": "L", "GO_AROUND": "G", "EXIT": "X", "HEADING": "V", "ALTITUDE": "L", "SPEED": "K", "DIRECT": "I", "APPROACH": "P", "CANCEL_APPROACH": "X", "CONTACT": "O", "RADAR_CONTACT": "R", "ROGER": "Y", "WIND": "I", "TRAFFIC": "J", "STANDBY": "M", "SAY_AGAIN": "N", "LIGHT": "P"}
+	"CONTINUE": "U", "LAND": "L", "GO_AROUND": "G", "EXIT": "X", "HEADING": "V", "ALTITUDE": "L", "SPEED": "K", "DIRECT": "I", "APPROACH": "P", "CANCEL_APPROACH": "X", "CONTACT": "O", "RADAR_CONTACT": "R", "ROGER": "Y", "WIND": "I", "TRAFFIC": "J", "STANDBY": "M", "SAY_AGAIN": "N", "LIGHT": "P", "ASK": "C", "TELL_GEAR": "Z"}
 const KEY_POOL := "CGIJKLMNOPRUVXYZ" # not WASD, E, Q, B, F (next caller), H (help), T (transmit)
 const CONFLICTS := [["HEADING", "DIRECT"], ["LUAW", "TAKEOFF", "HOLD_POSITION", "CANCEL_TAKEOFF"], ["LAND", "CONTINUE", "GO_AROUND"], ["HOLD_POSITION", "CONTINUE_TAXI", "TAXI", "TAXI_GATE"], ["HOLD_POSITION", "CROSS"], ["APPROACH", "CANCEL_APPROACH"], ["CLEARANCE", "CONTACT"]]
-const ORDER := ["ROGER", "RADAR_CONTACT", "TRAFFIC", "WIND", "CANCEL_APPROACH", "HEADING", "DIRECT", "ALTITUDE", "SPEED", "APPROACH", "CLEARANCE", "PUSHBACK", "GIVE_WAY", "TAXI", "TAXI_GATE", "CROSS", "LUAW", "LAND", "TAKEOFF", "EXIT", "CONTACT"]
+const ORDER := ["ROGER", "RADAR_CONTACT", "TELL_GEAR", "ASK", "TRAFFIC", "WIND", "CANCEL_APPROACH", "HEADING", "DIRECT", "ALTITUDE", "SPEED", "APPROACH", "CLEARANCE", "PUSHBACK", "GIVE_WAY", "TAXI", "TAXI_GATE", "CROSS", "LUAW", "LAND", "TAKEOFF", "EXIT", "CONTACT"]
 const SHORT := {"HEADING": "Heading", "ALTITUDE": "Altitude", "SPEED": "Speed", "DIRECT": "Direct", "APPROACH": "Approach", "TAXI": "Taxi", "TAXI_GATE": "Taxi in", "LAND": "Land", "TAKEOFF": "Takeoff", "LUAW": "Line up", "CONTACT": "Contact", "CLEARANCE": "Clearance", "PUSHBACK": "Pushback",
-	"CROSS": "Cross", "EXIT": "Exit", "GIVE_WAY": "Give way", "RADAR_CONTACT": "Radar contact", "TRAFFIC": "Traffic", "WIND": "Wind", "CONTINUE": "Continue", "LIGHT": "Light gun"}
+	"CROSS": "Cross", "EXIT": "Exit", "GIVE_WAY": "Give way", "RADAR_CONTACT": "Radar contact", "TRAFFIC": "Traffic", "WIND": "Wind", "CONTINUE": "Continue", "LIGHT": "Light gun", "ASK": "Ask", "TELL_GEAR": "Wheels"}
 
 ## The choice that shapes the rest of the sentence. It is asked first, and the scopes only see a command once it is made.
 const MAIN := {"HEADING": "hdg", "ALTITUDE": "ft", "SPEED": "kt", "EXIT": "name", "TRAFFIC": "id", "GIVE_WAY": "to", "DIRECT": "fix"}
@@ -37,6 +37,7 @@ const DEPENDS := {"TAXI": {"runway": ["!entry", "!route", "!short"], "entry": ["
 	"TRAFFIC": {"id": ["!clock", "!nm", "!dir", "!alt"]}, "GIVE_WAY": {"to": ["side"]}, "CROSS": {"runway": ["at"]}, "LUAW": {"runway": ["at"]}, "TAKEOFF": {"runway": ["at"]}}
 ## Decisions stay as they are once they stand in the sentence; measured values (distance, wind, who is on final) keep following the instruments.
 const DECISIONS := ["route", "entry", "stand", "hdg", "ft", "kt", "fix", "to", "id", "face", "signal", "kind", "reason", "until", "then", "after", "heading", "follow"]
+const YOURS := ["runway", "entry", "stand", "route", "short", "follow", "to", "id"]      ## what a controller who knows the call decides alone: where, and who first
 const CALL_WEIGHT := 0.25               ## share of InstructionBook.grade that goes into the shift's points
 
 var ac: Aircraft = null
@@ -152,7 +153,7 @@ func due(p: StringName) -> Array:
 		elif p == &"TWR" and a.is_arrival and a.phase in [P.VACATING, P.TAXI_IN] and Airport.pair_of(a.pos) == "" and a.pos.z > -300.0: text = "Hand to Ground"; rank = 45.0; tone = "due"
 		elif p == &"APP" and a.is_arrival and a.established: text = "Hand to Tower"; rank = 40.0; tone = "due"
 		elif p == &"APP" and not a.is_arrival and a.checked_in and a.alt() > 8500.0: text = "Hand to Center"; rank = 35.0; tone = "due"
-		if a.emergency != "": text = "Emergency" + (", " + text.left(1).to_lower() + text.substr(1) if text != "" else ""); rank += 900.0; tone = "emergency"
+		if PanelCommon.sos(a): text = "Emergency" + (", " + text.left(1).to_lower() + text.substr(1) if text != "" else ""); rank += 900.0; tone = "emergency"
 		if text != "": out.append({"ac": a, "text": text, "calling": calling, "since": since if calling else -1.0, "rank": rank, "tone": tone})
 	out.sort_custom(func(x, y): return x.rank > y.rank if x.rank != y.rank else x.ac.id < y.ac.id)
 	return out
@@ -428,6 +429,8 @@ func _fill(c: Dictionary) -> void:
 				var k := InstructionBook.known(trial, ac, pos)
 				for n in k: if not trial.has(n): trial[n] = k[n]; add[n] = k[n]
 		"expert": if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND")
+	if lvl == "controller" and PanelCommon.guide(c.t) == 0:      # ten clean ones: from now on the real decisions stay open
+		for k in YOURS: add.erase(k)
 	var allowed := {}
 	var trial2 := _public(c); trial2.merge(add)
 	for s in InstructionBook.slots(trial2, ac, pos):
@@ -505,6 +508,7 @@ func _grade(cmds: Array, answer: bool) -> void:
 	if routine:
 		if g.issues.is_empty(): streak += 1; best_streak = maxi(best_streak, streak)
 		else: streak = 0
+		_learn(cmds, g.issues.is_empty())
 		r.streak = streak
 		r.points = roundi(g.points * CALL_WEIGHT * ((1.0 + minf(streak, 10) * 0.05) if g.points > 0 else 1.0))
 		if r.points != 0 and "scoring" in Sim and Sim.scoring != null and Sim.scoring.has_method("add"):
@@ -512,6 +516,15 @@ func _grade(cmds: Array, answer: bool) -> void:
 	last = r; stats.append(r)
 	if stats.size() > 600: stats.pop_front()
 	graded.emit(r)
+
+## How often each kind of call went out without a mistake. At Normal the help fades with it (PanelCommon.guide): five clean ones and the lamp stays dark,
+## ten and nothing is filled in that you have to decide. A wrong call takes two back.
+func clean_calls(kind: String) -> int: return int((Settings.get_v("game/clean_calls") as Dictionary).get(kind, 0))
+func _learn(cmds: Array, clean: bool) -> void:
+	if _level != "controller": return
+	var n: Dictionary = (Settings.get_v("game/clean_calls") as Dictionary).duplicate()
+	for c in cmds: n[c.t] = maxi(0, int(n.get(c.t, 0)) + (1 if clean else -2))
+	Settings.set_v("game/clean_calls", n)
 
 func _on_radio(m: Dictionary) -> void:
 	if m.get("from") != "PILOT": return

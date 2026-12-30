@@ -15,7 +15,7 @@ var map: MapLayer = MapLayer.new()
 var wx_rect: ColorRect
 var tl: Control            ## targets layer
 var top: Control
-var labels := KitLabels.new()
+var labels := KitLabels.new(1.12)      # a little larger than the kit: read from the chair
 var tags: Tags = labels.tags
 var tracks := {}           ## aircraft id -> what the radar last saw
 var blocks := {}           ## aircraft id -> Rect2 of its data block
@@ -41,12 +41,13 @@ func setup(ctx: Dictionary) -> void:
 	position_id = ctx.get("position", &"APP")
 
 func _ready() -> void:
+	if size.x > 1000.0: labels = KitLabels.new(1.25); tags = labels.tags
 	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
 	var bg := ColorRect.new(); bg.color = UiKit.BG; bg.size = size; bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
 	var top_h := UiKit.TOP_H
 	wx_rect = ColorRect.new(); wx_rect.position = Vector2(0, top_h); wx_rect.size = Vector2(size.x, size.y - top_h); wx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := ShaderMaterial.new(); m.shader = preload("res://panels/radar_wx.gdshader"); m.set_shader_parameter("noise", _noise_tex()); m.set_shader_parameter("px", 3.0 * u); wx_rect.material = m; add_child(wx_rect)
-	map.position = Vector2(0, top_h); map.size = wx_rect.size; map.mid = map.size * 0.5; add_child(map)
+	map.name = "Still"; map.position = Vector2(0, top_h); map.size = wx_rect.size; map.mid = map.size * 0.5; add_child(map)
 	tl = Control.new(); tl.position = map.position; tl.size = map.size; tl.clip_contents = true; tl.mouse_filter = Control.MOUSE_FILTER_IGNORE; tl.draw.connect(_draw_targets); add_child(tl)
 	top = Control.new(); top.size = Vector2(size.x, top_h); top.mouse_filter = Control.MOUSE_FILTER_STOP; top.draw.connect(_draw_top); add_child(top)
 	_set_view(Vector2.ZERO, 10.0 if position_id == &"TWR" else 30.0)
@@ -158,7 +159,18 @@ func _process(d: float) -> void:
 		_slow = 0.5; _alerts(); _spacing(); top.queue_redraw()
 		var w := Sim.wx.wind_vec() * 1.6 / Units.M_PER_NM * 0.5 * (Sim.time_scale if Sim.running else 0.0)
 		_wx_drift += Vector2(w.x, -w.z); _wx_params()
-	_layout_blocks(step); tl.queue_redraw()
+	_layout_blocks(step); var sig := _shown_now()
+	if sig != _drawn: _drawn = sig; tl.queue_redraw()
+
+## Everything the target layer shows, as one number: it is drawn again only when this changes.
+var _drawn := 0
+func _shown_now() -> int:
+	var l := [Game.selected, hover, _alarm, ruler, ptl, show_tags, map.ctr, map.range_nm, _press, _mouse if not _press.is_empty() else Vector2.ZERO]; var c := UiKit.composer()
+	if c != null and Game.selected != null: l.append(c.pending_cmd("HEADING")); l.append(c.pending_cmd("DIRECT"))
+	for id in tracks: var t: Dictionary = tracks[id]; l.append([t.get("px", Vector2.ZERO), t.hist.size(), t.ac.controller, _alert_of.get(id, ""), _bad(t.ac)])
+	for it in labels.items: l.append([it.key, it.call, it.text, it.o.get("col2", 0), Vector2i(labels.rects[it.key].position * 2.0) if labels.rects.has(it.key) else 0])
+	for q in _sep: l.append(snappedf(q.d, 0.1))
+	return hash(l)
 
 # ------------------------------------------------------------------ alerts and spacing
 func _alerts() -> void:
@@ -174,6 +186,7 @@ func _alerts() -> void:
 		if air and a.get("level", "") in ["alert", "warning", "caution"]:
 			var bad: bool = a.level == "alert"
 			if _alarm.is_empty() or bad and not _alarm.bad: _alarm = {"text": str(a.text), "bad": bad}
+	if _alarm.is_empty() or not _alarm.bad: var t := PanelCommon.sos_line(position_id, map.size.x - 40.0, 23); if t != "": _alarm = {"text": t, "bad": true}
 
 static func _as_aircraft(q: Variant) -> Aircraft:
 	if q is Aircraft: return q
@@ -211,8 +224,8 @@ func _full(ac: Aircraft) -> bool:
 func _lines(t: Dictionary) -> Array:
 	var ac: Aircraft = t.ac; var arrow := "" if absf(t.vs) < 200.0 else ("\u2191" if t.vs > 0.0 else "\u2193")
 	var l2 := "%s%s %d" % [UiKit.thousands(snappedi(roundi(t.alt), 100)), arrow, roundi(t.gs)]
+	if PanelCommon.sos(ac): return [ac.callsign, l2 + "\n" + PanelCommon.trouble(ac)]
 	if _alert_of.has(ac.id): return [ac.callsign, l2 + "\n" + LEVEL[_alert_of[ac.id]]]
-	if ac.emergency != "": return [ac.callsign, l2 + "\nEmergency"]
 	if not _full(ac): return [ac.callsign, l2]
 	for q in _sep: if q.back.ac == ac and q.d < q.req * 1.6: return [ac.callsign, l2 + "\n%.1f mi behind" % q.d]
 	if position_id == &"APP":
@@ -226,7 +239,7 @@ func _lines(t: Dictionary) -> Array:
 	if ac.cleared_land: return [ac.callsign, l2 + "\nCleared to land"]
 	return [ac.callsign, l2 + "\n" + ac.type]
 
-func _bad(ac: Aircraft) -> bool: return _alert_of.has(ac.id) or ac.emergency != ""
+func _bad(ac: Aircraft) -> bool: return _alert_of.has(ac.id) or PanelCommon.sos(ac)
 
 func _layout_blocks(dt: float) -> void:
 	var box := Rect2(Vector2.ZERO, map.size).grow(-6.0); labels.begin()
@@ -251,8 +264,6 @@ func _layout_blocks(dt: float) -> void:
 # ------------------------------------------------------------------ drawing
 func _draw_targets() -> void:
 	var sel := Game.selected
-	if Sim.running: # antenna beam, barely there
-		var o: Vector2 = map.px(Vector2.ZERO); var d := Vector2(0, -1).rotated(deg_to_rad(_sweep)); tl.draw_line(o, o + d * map.range_nm * map.ppn, Color(UiKit.TEXT, 0.05), 2.0, true)
 	_draw_spacing()
 	for id in tracks:
 		var t: Dictionary = tracks[id]

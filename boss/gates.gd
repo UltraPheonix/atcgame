@@ -14,6 +14,7 @@ var held := {}                           ## visit key -> s still to hold
 var _visits: Array = []
 var _n := 0
 var _tows: Array = []
+var moves := 0                           ## how many planes the boss has sent to another stand
 
 func _init(brain: BossBrain) -> void: b = brain; Bus.aircraft_added.connect(_added)
 func release() -> void: Bus.aircraft_added.disconnect(_added)
@@ -100,7 +101,7 @@ func move(key: String, stand: String, sure := false) -> Dictionary:
 	if v.ac_id != 0: var a: Aircraft = Sim.by_id(v.ac_id); a.stand = stand
 	else: for p in b.w.tr.pending: if p.get("key", "") == key: p.stand = stand
 	if b.w.f != null and Airport.stands[stand].kind == "remote": b.day.spend(0.4, "Buses")
-	refresh(); b.incidents.list.filter(func(i): return i.kind == "gate_blocked" and i.ref.get("waiting", 0) == v.ac_id and v.ac_id != 0).map(func(i): b.incidents._close(i, "Another gate"))
+	moves += 1; refresh(); b.incidents.list.filter(func(i): return i.kind == "gate_blocked" and i.ref.get("waiting", 0) == v.ac_id and v.ac_id != 0).map(func(i): b.incidents._close(i, "Another gate"))
 	return b.yes("%s goes to %s%s." % [v.callsign, "gate " + stand if Airport.stands[stand].kind == "gate" else "stand " + stand, ". Two minutes more to walk" if c.walk_min > 1 else ""], "ramp")
 func tow(key: String, stand: String, sure := false) -> Dictionary:
 	var v := visit(key); if v.is_empty() or v.ac_id == 0: return b.no("There is nothing to tow yet.")
@@ -108,7 +109,7 @@ func tow(key: String, stand: String, sure := false) -> Dictionary:
 	var x: Dictionary = b.staff.p.tug; if not x.task.is_empty() and not sure: return b.ask_sure("We are busy. Shall we leave what we do?", "tug")
 	if not x.task.is_empty(): b.incidents.drop_task(x.task)
 	var s := b.staff.go("tug", "stand:" + v.stand, func(): _tows.append({"id": v.ac_id, "stand": stand, "t": b.time + 150.0}); x.state = "work"; x.doing = "towing %s" % v.callsign, "going to tow %s" % v.callsign)
-	b.w.close_stand(stand, "A plane is being towed here"); return b.yes("We tow it. %s, all in all." % b.span(s + 150.0).capitalize(), "tug")
+	moves += 1; b.w.close_stand(stand, "A plane is being towed here"); return b.yes("%s All in all %s." % [b.voice.of("tug", "go", b.up(b.span(s))), b.span(s + 150.0)], "tug")
 func hurry(key: String, _sure := false) -> Dictionary:
 	var a: Aircraft = _ac(key); if a == null or a.phase != P.PARKED: return b.no("It is not boarding.", "ramp")
 	a.sched_time = minf(a.sched_time, Sim.time + 150.0); a.tags.call_at = minf(a.tags.get("call_at", INF), Sim.time + 5.0); b.day.hit("people", 0.8, "%s left without some of its bags" % a.callsign); return b.yes("Doors close in two minutes. Some bags stay here.", "ramp")

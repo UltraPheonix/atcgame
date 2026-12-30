@@ -41,8 +41,8 @@ func run() -> Array:
 	rv.foresee(&"other", [["one", w]]); rv.foresee(g, []); same(rv._queue.map(func(q): return q.text), ["one", "two"], "a guess of two groups stays while one of them needs it")
 	ok(rv.has_failed(V.key_of(S.NONE, "four", w)) and not rv.has_failed(V.key_of(S.NONE, "one", w)), "state of a dropped line"); rv.free()
 	# ---- the helper's command line and files
-	var args := VoiceHost.build_args("/A pp/model", "/Users/x/my clips", "/w.lst", "/l.log", 16, true)
-	ok(args.has("/A pp/model") and args.has("/Users/x/my clips") and args.has("--nice"), "arguments %s" % [args]); same([1, 4, 8, 14, 64].map(func(n): return VoiceHost.threads(n)), [1, 1, 3, 6, 6], "threads")
+	var args := VoiceHost.build_args("/A pp/model", "/home/x/my clips", "/w.lst", "/l.log", 16, true)
+	ok(args.has("/A pp/model") and args.has("/home/x/my clips") and args.has("--nice"), "arguments %s" % [args]); same([1, 4, 8, 14, 64].map(func(n): return VoiceHost.threads(n)), [1, 1, 3, 6, 6], "threads")
 	for p in VoiceHost.WORDS: ok(FileAccess.file_exists(p), "missing " + p)
 	var known := {}; const SOUNDS := " ;:,.!?—…AIOQSTWYabcdefhijklmnopqrstuvwxyzæçðŋɐɑɒɔɕəɚɛɜɟɡɥɨɪɹɾʁʃʈʊʋʌʎʒʔʤʧʣʦβθχˈˌːᵊᵻ"
 	for p in VoiceHost.WORDS:
