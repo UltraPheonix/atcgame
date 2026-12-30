@@ -373,6 +373,10 @@ func takeoff_advice(ac: Aircraft, rw: String) -> Dictionary:
 		return _adv(false, "%s is on the runway" % o.callsign)
 	for x in inbound(pair, 6.0):
 		if x[0] > -0.6 and (x[0] < 2.2 or seconds_out(x[0], x[1]) < 65.0): return _adv(false, "%s is %.1f miles out" % [x[1].callsign, maxf(x[0], 0.0)])
+	for o in sim.aircraft: # the runways have been turned round and somebody still comes in the old way: the two would meet head on
+		if o == ac or o.phase != P.FINAL or not Airport.RWY.has(o.approach_runway) or absf(Units.turn(Airport.RWY[o.approach_runway].hdg, Airport.RWY[rw].hdg)) < 90.0: continue
+		var m: float = -Airport.rwy_local(o.approach_runway, o.pos).x / NM
+		if m > -0.3 and m < 8.0: return _adv(false, "%s comes the other way, %d miles out" % [o.callsign, maxi(roundi(m), 1)])
 	var d: Dictionary = dep_log.get(pair, {})
 	if not d.is_empty():
 		var gap: float = sim.time - d.time

@@ -313,9 +313,10 @@ func _localizer(ac: Aircraft, st: Nav.AcState, gv: Vector3) -> void:
 	var closing := l.y * sin(deg_to_rad(-ang)) < 0.0
 	if absf(ang) < 6.0 and absf(l.y) < 260.0: _capture(ac, st); return
 	if not closing or absf(l.y) > lead: return
-	if absf(ang) <= 36.5 and ac.ias < 232.0: _capture(ac, st); return
+	var cut := minf(absf(ang), absf(Units.turn(ac.heading, hdg)))      # the heading they were told counts: a side wind is not their controller's fault
+	if cut <= 36.5 and absf(ang) < 52.0 and ac.ias < 232.0: _capture(ac, st); return
 	if absf(l.y) < 120.0: # crossed it without being able to turn on
-		var why := "the intercept angle was %d degrees" % roundi(absf(ang)) if absf(ang) > 36.5 else "we were too fast"
+		var why := "the intercept angle was %d degrees" % roundi(maxf(cut, 37.0) if cut > 36.5 else absf(ang)) if cut > 36.5 or absf(ang) >= 52.0 else "we were too fast"
 		ac.approach_runway = ""; ac.approach_kind = ""
 		if ac.asg_heading < 0.0: st.hdg_after = ac.heading
 		sim.commands.flew_through(ac, st, rw, why)

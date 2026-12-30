@@ -42,7 +42,8 @@ func day(lk: LinkKit, name: String, minutes: float) -> Array:
 	if watch: for r in lk.radio: if r.cs in ["Ops 1", "Snow team", "Electrician"]: print("      radio %5d %s: %s" % [int(r.t), r.from, r.text])
 	if s.teams.close_calls > 0: bad.append("%d close calls with a team" % s.teams.close_calls)
 	for g in ga: if g.ends_with(": ") or "no hazard" in g or "vehicle" in g: bad.append("unexplained go-around: " + g)
-	if Sim.landed < minutes * 0.25: bad.append("only %d landings" % Sim.landed)
+	var flying := minutes - (10.0 if Sim.rwy_config.flow != c.flow else 0.0)      # runways turned round: whoever was on the way in has to fly to the other end, 25 miles and more
+	if Sim.landed < flying * 0.25: bad.append("only %d landings" % Sim.landed)
 	if Sim.departed < minutes * 0.2: bad.append("only %d departures" % Sim.departed)
 	for l in Sim.separation.losses: if l.kind == "runway": bad.append("incursion: " + l.text)
 	bad.append_array(lk.k.fails); return bad.map(func(x): return name + ": " + x)
