@@ -105,7 +105,7 @@ func _do_late(a: Array) -> void: if str(a[1]) in ["open", "slots", "spare_radar"
 
 func second() -> void:
 	if endless(): _follow_calendar()
-	if not _told and sim.time > 1.0: _told = true; _show(); _checks = Logbook.checks(desks())
+	if not _told and sim.time > 1.0: _told = true; _show(); _checks = [] if endless() else Logbook.checks(desks())      # an airport without an end has no result that could pass one
 	if not _checks.is_empty() and sim.time > 45.0:
 		for d in _checks: var lv := int(Logbook.desk(Logbook.book(), d).rating); tell("This is your check shift at %s for %s: %d points or more, and nobody too close." % [Logbook.DESK[d], Logbook.LEVELS[lv + 1], Logbook.NEED[lv]], "info")
 		_checks = []

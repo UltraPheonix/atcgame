@@ -45,13 +45,20 @@ func past(id: String) -> Dictionary: return memory.get(id, {"met": 0, "good": 0,
 
 func _on_added(ac: Aircraft) -> void:
 	if ac.tags.has("no_regular") or rng.randf() > SHARE: return
-	var pool := all().filter(func(p): return p.airline == ac.airline and not met.has(p.id)); if pool.is_empty(): return
+	var pool := all().filter(func(p): return p.airline == ac.airline and _free(p.id)); if pool.is_empty(): return
 	var w := pool.map(func(p): return 2.2 if int(past(p.id).met) == 0 else 1.0); var r: float = rng.randf() * float(w.reduce(func(a, b): return a + b)); var i := 0
 	while i < pool.size() - 1 and r > w[i]: r -= w[i]; i += 1
 	seat(ac, pool[i])
 
+var _last := {}          ## who -> when we put him into a plane
+## Once in a shift. The endless airport sees them again: after 40 minutes, and when they have left.
+func _free(id: String) -> bool:
+	if not met.has(id): return true
+	return life.endless() and life.sim.time - float(_last.get(id, 0.0)) > 2400.0 and not flying.values().any(func(q: Dictionary) -> bool: return q.id == id)
+
 func seat(ac: Aircraft, p: Dictionary) -> void:
-	flying[ac.id] = p; met.append(p.id); ac.voice = int(p.voice); ac.tags.pilot = p.name; _treated[ac.id] = {"good": 0, "why": ""}
+	flying[ac.id] = p; _last[p.id] = life.sim.time; if not met.has(p.id): met.append(p.id)
+	ac.voice = int(p.voice); ac.tags.pilot = p.name; _treated[ac.id] = {"good": 0, "why": ""}
 
 # ------------------------------------------------------------------ how they fly and listen (asked by radio/radio.gd)
 ## Chance that this crew reads something back wrongly.

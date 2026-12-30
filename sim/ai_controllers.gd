@@ -145,11 +145,12 @@ func _best(list: Array) -> Dictionary:
 func _supervise() -> void:
 	if sim.time < 60.0 or fmod(sim.time, 5.0) > 0.11: return
 	var w = module("weather")
-	if w is WeatherModel and Game.staffing.get(&"TWR", "AI") != "PLAYER" and closed.is_empty():
+	if w is WeatherModel and Game.staffing.get(&"TWR", "AI") != "PLAYER" and closed.size() < 2:
+		if _one and closed.is_empty(): _one = false; sim.set_runway_config(config_for(sim.rwy_config.flow))      # both runways again
 		var want: String = w.preferred_flow(sim.rwy_config.flow)
 		if want == sim.rwy_config.flow: _cfg_due = -1.0
 		elif _cfg_due < 0.0: _cfg_due = sim.time + 60.0
-		elif sim.time > _cfg_due: _cfg_due = -1.0; sim.set_runway_config(config_for(want))
+		elif sim.time > _cfg_due: _cfg_due = -1.0; _one = not closed.is_empty(); sim.set_runway_config(_open_only(config_for(want)))
 	if sim.atis.get("stale", false) and Game.staffing.get(&"DEL", "AI") != "PLAYER":
 		if _atis_due < 0.0: _atis_due = sim.time + rng.randf_range(15.0, 35.0)
 		elif sim.time > _atis_due: _atis_due = -1.0; sim.publish_atis()
@@ -157,6 +158,13 @@ func _supervise() -> void:
 
 static func config_for(flow: String) -> Dictionary:
 	return {"flow": "WEST", "arr": ["27R"], "dep": ["27L"]} if flow == "WEST" else {"flow": "EAST", "arr": ["09L"], "dep": ["09R"]}
+
+var _one := false        ## the airport was turned round while one runway was closed, so everybody uses the other one
+## The same direction without the closed runway.
+func _open_only(c: Dictionary) -> Dictionary:
+	var other := {"27R": "27L", "27L": "27R", "09L": "09R", "09R": "09L"}
+	for k in ["arr", "dep"]: c[k] = c[k].map(func(r): return other[r] if closed.has(Airport.RWY[r].pair) else r)
+	return c
 
 ## Another operations module by its file name.
 func module(n: String) -> RefCounted:
