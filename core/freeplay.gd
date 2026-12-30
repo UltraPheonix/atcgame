@@ -13,7 +13,8 @@ extends Node
 ## What the other parts have to offer (all optional, asked with has_method):
 ##   Sim.date, Sim.day_speed, Sim.clock_at(t)                 the clock (sim/sim.gd); cfg.date and cfg.day_speed set it
 ##   Sim.weather.save() -> Dictionary                         comes back as cfg.weather_state: weather.setup() goes on from there up to cfg.date and cfg.hour
-##   Life.cause(day number, from, to) -> {}                   life/: the cause of one clock day {id, name, brief, plan, from, to, mult}: see today
+##   life/days.gd LIST                                        the kinds of day. One of them is the cause of a clock day: today = {id, name, brief, plan, from, to, mult}. Signal
+##                                                            day_began(today) when it starts; cause_passed() and cause_length() take the place of a shift's time and length
 ##   Building, AirportField, TowerWorks, MachinePart: save() and load(Dictionary)
 
 const PATH := "user://airport.json"
@@ -26,6 +27,7 @@ const CALM := {"landed": 0, "departed": 0, "points": 0, "losses": 0, "go_arounds
 
 signal moved_on(news)                    ## the player is back: [sentences] what happened meanwhile
 signal going_home                        ## somebody reaches for the coat: ui/main_menu.gd opens the page
+signal day_began(today)                  ## the cause of this clock day starts to matter (life/)
 signal saved_now(text)                   ## "" or why it did not work
 
 var crew := Crew.new()
@@ -55,6 +57,8 @@ var _lines: Array = []                   ## [{t, who, text}] waiting to be said
 var _voice: AudioStreamPlayer
 var _key := ""
 var _opening := false
+var _began := false                      ## day_began was sent
+var _rest := 0                           ## s on a seat of the break room
 var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
@@ -213,6 +217,7 @@ func second() -> void:
 		if _hour >= 0: _hour_over()
 		_hour = int(h)
 	if not _mends.is_empty(): _mend()
+	if not _began and cause_passed() >= 0.0: _began = true; day_began.emit(today)
 	_watch_crew(h); _watch_runway(); _watch_break(); _talk()
 	if Sim.time - _t_trim >= 60.0: _t_trim = Sim.time; trim()
 
@@ -266,11 +271,27 @@ func mail_due(t: float) -> bool:
 func _on_added(ac: Aircraft) -> void:
 	if ac.airline == "NVC" and ac.type == "AT76": ac.pax = 0; ac.tags.mail = true
 
-## Every morning at four a new cause (life/). Without that part every day is an ordinary one.
+## Every morning at four a new cause, from the kinds of day in life/days.gd. Weather is not among them, it has its own plan (sim/climate.gd); and some days are just days.
+const NOT_CAUSES := ["fog", "front", "snow", "storms"]
+const ONLY_ON := {"school": [0], "match": [0, 6]}       ## weekdays, 0 = Sunday
+const CAUSE_MIN := 75.0                                 ## real minutes that such a thing lasts, however fast the day passes
+var causes := "res://life/days.gd"
+
 func _new_day() -> void:
-	today = {}; var d := day(); var life: Variant = load("res://life/life.gd") if ResourceLoader.exists("res://life/life.gd") else null
-	if life is GDScript and life.get_script_method_list().any(func(m): return m.name == "cause"):
-		var c: Variant = life.cause(d, maxf(now(), abs_hour(d, 4.0)), abs_hour(d + 1, 4.0)); if c is Dictionary: today = c
+	today = {}; _began = false; if not ResourceLoader.exists(causes): return
+	var d := day() if Sim.hour >= 4.0 else day() - 1; var rng := RandomNumberGenerator.new(); rng.seed = hash("cause %d %d" % [d, int(totals.get("since", 0))]); var last := days.filter(func(x): return int(x.day) < d).slice(-3).map(func(x): return x.get("cause", "")); var wd := DayCurve.weekday_of(date_of(d))
+	var l: Array = load(causes).get_script_constant_map().get("LIST", []).filter(func(x): return not x.id in NOT_CAUSES and not x.id in last and wd in ONLY_ON.get(x.id, [wd])); if l.is_empty() or rng.randf() < 0.3: return
+	var x: Dictionary = l[rng.randi() % l.size()]; var h: float = rng.randf_range(x.hours[0], x.hours[1]); var from := abs_hour(d + int(h < 4.0), h); var to := from + clampf(CAUSE_MIN * DayCurve.speed(Sim) / 60.0, 1.25, 8.0)
+	if now() > lerpf(from, to, 0.5): return
+	today = {"id": x.id, "name": x.name, "from": from, "to": to, "mult": float(x.get("mult", 1.0))}
+	for k in ["brief", "plan"]:
+		var t: String = x.get(k, ""); for m in RegEx.create_from_string("\\{([0-9.]+)\\}").search_all(t): t = t.replace(m.get_string(), UiKit.clock(roundf(fposmod(lerpf(from, to, float(m.get_string(1))), 24.0) * 12.0) / 12.0 + 0.001))
+		today[k] = t
+	tell(crew.who(&"TWR" if not Game.is_player(&"TWR") else &"GND"), "%s, from %s. %s" % [today.name, UiKit.clock(fposmod(from, 24.0)), today.brief], 40.0)
+
+## Real seconds since the cause of the day began (negative before it), and how long it lasts: what a shift is to life/life.gd in ordinary play.
+func cause_passed() -> float: return (now() - float(today.get("from", INF))) * 3600.0 / DayCurve.speed(Sim) if not today.is_empty() else -INF
+func cause_length() -> float: return (today.to - today.from) * 3600.0 / DayCurve.speed(Sim) if not today.is_empty() else 0.0
 
 # ================================================================== people
 func _watch_crew(h: float) -> void:
@@ -281,7 +302,7 @@ func _watch_crew(h: float) -> void:
 	if want != crew.joined:
 		var more := want.size() > crew.joined.size(); crew.joined = want; Bus.desks_joined.emit(want)
 		if not more and want.is_empty(): tell(crew.who(&"DEL"), "Morning. I take Delivery back, every desk has its own person again.")
-		elif more: tell(crew.who(&"TWR" if want.has(&"GND") else &"GND"), "It is quiet. I work %s from my desk until morning." % ("Ground and Delivery" if want.has(&"GND") else "Delivery"))
+		elif more: tell(crew.who(&"TWR" if want.has(&"GND") else &"GND"), "It is quiet. I work %s from my desk until morning." % ("Ground and Delivery" if want.has(&"GND") else "Delivery"), 14.0)
 	_ask_to_join(h)
 
 func _hand_over(out_: Dictionary) -> void:
@@ -309,7 +330,9 @@ func _ask_to_join(h: float) -> void:
 
 ## Somebody in the room says something: a line on the screen, a voice, and a signal for the people you see.
 func tell(who_: String, text: String, later := 0.0) -> void:
-	if text != "": _lines.append({"t": Sim.time + later, "who": who_, "text": text})
+	if text == "": return
+	var i := 0; while i < _lines.size() and _lines[i].t <= Sim.time + later: i += 1
+	_lines.insert(i, {"t": Sim.time + later, "who": who_, "text": text})
 
 func _talk() -> void:
 	if _lines.is_empty() or _lines[0].t > Sim.time or Radio.busy(Game.active_position): return
@@ -330,7 +353,8 @@ static func in_break_room() -> bool:
 
 func _watch_break() -> void:
 	if on_break.is_empty():
-		if in_break_room(): start_break()
+		_rest = _rest + 1 if in_break_room() else 0
+		if _rest >= 5 and Sim.alerts.is_empty() and (Startup.it == null or not Startup.it.quiet()): start_break()
 		return
 	if on_break.phase == "rest":
 		if in_break_room(): return
@@ -440,7 +464,7 @@ func _wear(h: float) -> Array:
 
 func _condition() -> Array:
 	var o := ["%s now, wind %s, landing %s." % [weather_words().left(1).to_upper() + weather_words().substr(1), Sim.wx.wind_text(), " and ".join(PackedStringArray(Sim.rwy_config.arr))]]
-	if not today.is_empty(): o.append("Today: %s. %s" % [today.get("name", ""), today.get("brief", "")])
+	if not today.is_empty(): o.append("Today: %s. %s" % [today.name, today.brief])
 	return o
 
 func _greet() -> void:

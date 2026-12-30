@@ -28,6 +28,7 @@ func _ready() -> void:
 				"player": Game.player = n
 			add_child(n)
 	if Game.tower != null: preload("res://guide/binder.gd").place_all(Game.tower)
+	if Game.tower != null: Game.tower.add_child(preload("res://tower/coat_hook.gd").new())
 	if args.has("shot") or args.has("shift") or args.has("mock"): await _harness()
 
 func arg_f(k: String, d: float) -> float:

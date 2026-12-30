@@ -30,7 +30,7 @@ func run() -> Array:
 	var hear := func(who, text): said.append("%s: %s" % [who, text])
 	Bus.staff_said.connect(hear)
 	await tree.process_frame
-	_files(); _opening(); _continue(); _home(); _crash(); _night(); _break(); _damaged()
+	_files(); _opening(); _continue(); _home(); _crash(); _night(); _causes(); _break(); _damaged()
 	Bus.staff_said.disconnect(hear); Game.to_menu(); Keep.erase(FILE); fp.path = FreePlay.PATH; Game.main = was; main.queue_free(); await tree.process_frame
 	return f
 
@@ -108,6 +108,23 @@ func _night() -> void:
 	if not ap.questions.is_empty(): ap.answer(ap.questions[0].id, true); _need(Game.is_player(&"DEL"), "yes changes nothing")
 	_open({"hour": 2.0}); _need(fp.crew.joined.get(&"GND") == &"TWR", "deep night: %s" % fp.crew.joined); _go(1500.0); print("     night: %d landed, %d left in 25 minutes" % [Sim.landed, Sim.departed]); _need(Sim.landed + Sim.departed >= 1, "nothing moves at night")
 	for a in Sim.aircraft: _need(a.request == &"" or Sim.time - a.request_time < 240.0, "%s waits %d s for %s at a joined desk" % [a.callsign, Sim.time - a.request_time, a.request])
+
+## One cause for a clock day, the same one after Continue, in its own hours, never the weather, and school only on Sundays.
+func _causes() -> void:
+	var w := FileAccess.open("user://causes_test.gd", FileAccess.WRITE)
+	w.store_string("extends RefCounted\nconst LIST := [{\"id\": \"fog\", \"name\": \"Fog\", \"hours\": [6.0, 8.0]}, {\"id\": \"works\", \"name\": \"Works\", \"hours\": [21.0, 22.0], \"mult\": 0.5, \"brief\": \"Closed until {0.7}.\"}, {\"id\": \"visit\", \"name\": \"Visit\", \"hours\": [9.0, 11.0], \"mult\": 0.9, \"brief\": \"At {0.5}.\"}, {\"id\": \"school\", \"name\": \"School\", \"hours\": [9.0, 14.0]}]\n"); w.close()
+	var was := fp.causes; fp.causes = "user://causes_test.gd"; var seen := {}; var none := 0
+	for d in 40:
+		_open({"day": 20728 + d, "hour": 5.0}); var c := fp.today; Game.to_menu()
+		if c.is_empty(): none += 1; continue
+		seen[c.id] = seen.get(c.id, 0) + 1; _need(c.id != "fog" and c.to > c.from + 1.0 and not "{" in c.get("brief", ""), "a wrong cause: %s" % c); if c.id == "school": _need(Almanac.weekday(20728 + d) == 0, "school on a %s" % Almanac.DAYS[Almanac.weekday(20728 + d)])
+	_need(seen.has("works") and seen.has("visit") and none > 3 and none < 25, "causes in 40 days: %s, none %d" % [seen, none])
+	for d in 30:
+		_open({"day": 20728 + d, "hour": 8.9}); if fp.today.get("id", "") == "visit": break
+	var x := fp.today.duplicate(); var began := []; var on := func(t): began.append(t.id)
+	fp.day_began.connect(on); fp.save_now(); Game.to_menu(); fp.resume(); _need(fp.today.get("id") == x.get("id") and absf(fp.today.get("from", 0.0) - x.get("from", 1.0)) < 0.001, "after Continue the day has another cause: %s, before %s" % [fp.today, x])
+	if x.get("id") == "visit": Sim.hour = fposmod(x.from, 24.0) - 0.001; _go(8.0); _need(began == ["visit"] and fp.cause_passed() >= 0.0 and absf(fp.cause_length() - 4500.0) < 5.0 and absf(fp.traffic_factor(Sim.time + 60.0) - 0.9) < 0.001, "the day did not begin: %s %.0f s of %.0f" % [began, fp.cause_passed(), fp.cause_length()])
+	fp.day_began.disconnect(on); fp.causes = was; DirAccess.remove_absolute(ProjectSettings.globalize_path("user://causes_test.gd"))
 
 func _break() -> void:
 	_open({"staffing": _staff([&"TWR"])}); _go(5.0); fp.start_break(); _need(not Game.is_player(&"TWR") and Sim.time_scale > 1.0, "a break changes nothing")
