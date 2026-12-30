@@ -29,7 +29,7 @@ const CIRCUITS := {
 	"big_screens": ["Table and wall screens", "MAIN", 2.6], "deck_lights": ["Deck and ring light", "MAIN", 0.4],
 	"beacon": ["Beacon and obstruction", "ESS", 1.1], "radio_main": ["Main radios", "ESS", 2.2], "radio_stby": ["Standby radios", "ESS", 1.2], "cooling": ["Equipment cooling", "ESS", 4.8], "lamps": ["Desk lamps", "ESS", 0.3], "ups_in": ["Battery charger", "ESS", 6.0],
 	"rack_a": ["Rack A", "UPS", 1.6], "rack_b": ["Rack B", "UPS", 1.6], "rack_c": ["Rack C", "UPS", 1.2], "desk_del": ["Delivery desk", "UPS", 0.5], "desk_gnd": ["Ground desk", "UPS", 0.6], "desk_twr": ["Tower desk", "UPS", 0.6], "desk_app": ["Approach desk", "UPS", 0.8],
-	"desk_ramp": ["Ramp desk", "UPS", 0.5], "desk_ops": ["Flow and systems desks", "UPS", 0.8], "shared": ["Weather and lighting desk", "UPS", 0.5], "alarms": ["Alarm panel", "UPS", 0.1], "sensors": ["Weather sensors", "UPS", 0.3],
+	"desk_ramp": ["Ramp desk", "UPS", 0.5], "desk_ops": ["Flow and systems desks", "UPS", 0.8], "desk_boss": ["Boss desk", "UPS", 0.6], "shared": ["Weather and lighting desk", "UPS", 0.5], "alarms": ["Alarm panel", "UPS", 0.1], "sensors": ["Weather sensors", "UPS", 0.3],
 }
 ## id: [name, rack circuit, boot s, heat kW]. A pair shares a job; "A" leads while it runs.
 const SERVERS := {
@@ -40,7 +40,7 @@ const SERVERS := {
 }
 ## panel id prefix: [jobs it needs]; the desk circuit follows from the position. A job runs on any server whose name starts with it.
 const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": [],
-	"ramp_map": ["surface"], "ramp_list": ["flight"], "ramp_cctv": ["camera"], "flow": ["flow", "radar", "flight"], "flow_wx": ["wx"], "flow_field": ["display"], "sys_power": [], "sys_net": ["net"], "sys_log": [], "boss_sys": [], "boss_cctv": ["camera"], "boss_staff": ["flight"],
+	"ramp_map": ["surface"], "ramp_list": ["flight"], "ramp_cctv": ["camera"], "flow": ["flow", "radar", "flight"], "flow_wx": ["wx"], "flow_field": ["display"], "sys_power": [], "sys_net": ["net"], "sys_log": [], "boss_camera": ["camera"], "boss_airport": ["surface"], "boss_sky": ["radar"],
 	"table": ["display", "surface"], "big_air": ["display", "radar"], "wall_wind": ["display", "wx"], "wall_rwy": ["display", "surface"], "wall_arr": ["display", "flight"], "wall_dep": ["display", "flight"], "wall_field": ["display"], "wall_sys": ["display"], "wall_cctv": ["display", "camera"],
 	"mon_net": ["net"], "mon_list": [], "mon_sys": [], "mon_power": [], "mon_log": [], "mon_load": [], "mon_cam": ["camera"], "mon_cam2": ["camera"], "mon_cam3": [], "mon_wx": ["wx"], "mon_airport": ["surface"], "mon_field": [], "arch_tape": ["record"],
 	"vid_air": ["display", "radar"], "vid_status": ["display"], "vid_cctv": ["display", "camera"], "vid_rwy": ["display", "surface"], "vid_arr": ["display", "flight"], "vid_wind": ["display", "wx"], "brief_wall": ["display"]}
@@ -164,7 +164,8 @@ static func desk_circuit(panel_id: String) -> String:
 	if panel_id.begins_with("vid_") or panel_id == "brief_wall": return "big_screens"
 	if panel_id.begins_with("mon_"): return "desk_ops"
 	if panel_id.begins_with("ramp_"): return "desk_ramp"
-	if panel_id == "flow" or panel_id.begins_with("flow_") or panel_id.begins_with("sys_") or panel_id.begins_with("boss_"): return "desk_ops"
+	if panel_id == "flow" or panel_id.begins_with("flow_") or panel_id.begins_with("sys_"): return "desk_ops"
+	if panel_id.begins_with("boss_"): return "desk_boss"
 	return "desk_del" if panel_id == "delivery" else ("alarms" if panel_id == "emergency" else "shared")
 
 ## The jobs behind a screen: its own line in NEEDS, else the one of its family ("radar_twr" -> "radar")

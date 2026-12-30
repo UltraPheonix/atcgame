@@ -24,7 +24,7 @@ func _complete(b: Building) -> void:
 	# server hall, telecom and plant hall have their own table; five breakers and generator 2 sit on power board 2 in the radar room (tower/interior)
 	for id in MachinePlaces.CONTROLS: all += "%s;%s\n" % [MachinePlaces.CONTROLS[id].set, MachinePlaces.CONTROLS[id].get("hold", "")]
 	var board2 := FileAccess.get_file_as_string("res://tower/interior/interior.gd")
-	for c in b.breakers: ok(all.contains("set_breaker(\"%s\"" % c) or (c in ["rack_c", "desk_ramp", "desk_ops", "big_screens", "deck_lights"] and board2.contains("\"%s\"" % c)), "no breaker for " + c)
+	for c in b.breakers: ok(all.contains("set_breaker(\"%s\"" % c) or (c in ["rack_c", "desk_ramp", "desk_ops", "big_screens", "deck_lights", "desk_boss"] and board2.contains("\"%s\"" % c)), "no breaker for " + c)
 	for s in b.server_switch: ok(all.contains("set_server(\"%s\"" % s) and all.contains("restart_server(\"%s\")" % s), "no power button for " + s)
 	for p in b.radio_sel: ok(all.contains("set_radio(\"%s\"" % p), "no radio switch for " + p)
 	for k in b.knobs: ok(all.contains("set_knob(\"%s\"" % k), "no knob for " + k)

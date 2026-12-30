@@ -47,9 +47,20 @@ const P := {
 	"wall_field": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "field"}, "title": "Airfield"},
 	"wall_sys": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "systems"}, "title": "Tower systems"},
 	"wall_cctv": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1120, 630), "size": Vector2(0.62, 0.34875), "ctx": {"mode": "cctv"}, "title": "Cameras"},
-	"boss_sys": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "systems"}, "title": "Tower systems"},
-	"boss_cctv": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "cctv"}, "title": "Cameras"},
-	"boss_staff": {"script": "res://panels/staffing.gd", "res": Vector2i(1100, 760), "size": Vector2(0.56, 0.387), "ctx": {}, "title": "Position board"},
+	# ---- the boss desk (boss/desk.gd builds it, tools/make_boss_desk.py the furniture): 0.45 mm per pixel, one script each in boss/panels/. A file that is not there yet shows black glass with its name ----
+	"boss_people": {"script": "res://boss/panels/people.gd", "res": Vector2i(800, 600), "size": Vector2(0.360, 0.270), "ctx": {}, "title": "People"},
+	"boss_gates": {"script": "res://boss/panels/gates.gd", "res": Vector2i(773, 600), "size": Vector2(0.348, 0.270), "ctx": {}, "title": "Gates"},
+	"boss_incidents": {"script": "res://boss/panels/incidents.gd", "res": Vector2i(1644, 600), "size": Vector2(0.740, 0.270), "ctx": {}, "title": "Incidents"},
+	"boss_systems": {"script": "res://boss/panels/systems.gd", "res": Vector2i(933, 600), "size": Vector2(0.420, 0.270), "ctx": {}, "title": "Systems"},
+	"boss_phone": {"script": "res://boss/panels/phone.gd", "res": Vector2i(640, 600), "size": Vector2(0.288, 0.270), "ctx": {}, "title": "Phone"},
+	"boss_sky": {"script": "res://boss/panels/sky.gd", "res": Vector2i(640, 467), "size": Vector2(0.288, 0.210), "ctx": {}, "title": "Sky"},
+	"boss_camera": {"script": "res://boss/panels/cameras.gd", "res": Vector2i(933, 467), "size": Vector2(0.420, 0.210), "ctx": {}, "title": "Cameras"},
+	"boss_airport": {"script": "res://boss/panels/airport.gd", "res": Vector2i(1644, 467), "size": Vector2(0.740, 0.210), "ctx": {}, "title": "Airport"},
+	"boss_next": {"script": "res://boss/panels/next_hours.gd", "res": Vector2i(1600, 467), "size": Vector2(0.720, 0.210), "ctx": {}, "title": "Next three hours"},
+	"boss_bar_l": {"script": "res://boss/panels/bar.gd", "res": Vector2i(1600, 100), "size": Vector2(0.720, 0.045), "ctx": {"part": "left"}, "title": "Status"},
+	"boss_bar": {"script": "res://boss/panels/bar.gd", "res": Vector2i(1644, 100), "size": Vector2(0.740, 0.045), "ctx": {"part": "middle"}, "title": "Status"},
+	"boss_bar_r": {"script": "res://boss/panels/bar.gd", "res": Vector2i(1600, 100), "size": Vector2(0.720, 0.045), "ctx": {"part": "right"}, "title": "Status"},
+	# ---- end boss desk ----
 	# ramp desk at the west window: who stands where, and what happens at the gates
 	"ramp_map": {"script": "res://tower/interior/ramp_map.gd", "res": Vector2i(1600, 900), "size": Vector2(0.92, 0.5175), "ctx": {}, "title": "Gates"},
 	"ramp_list": {"script": "res://tower/interior/ramp_list.gd", "res": Vector2i(900, 1200), "size": Vector2(0.42, 0.56), "ctx": {}, "title": "Turnarounds"},
