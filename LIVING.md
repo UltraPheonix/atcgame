@@ -1,5 +1,7 @@
 # Why the tenth shift must not feel like the first
 
+**Emergencies: `EMERGENCIES.md` stands above everything here. Real situations that are solved with the tools of every day and that matter afterwards, never mini games.**
+
 The owner: "it's really fun, it just gets boring quickly, can you add a bunch of features, they should not be gimmicky, as immersive and realistic as possible."
 A feature belongs here only if a real controller would recognise it and if it changes what the player **decides**.
 

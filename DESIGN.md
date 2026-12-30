@@ -142,3 +142,4 @@ Look: a believable late-2020s regional-hub airport in warm coastal light, seen f
   shorten, reorder or replace it.
 - **After a week of play:** "it's really fun, it just gets boring quickly". Asked for depth without gimmicks (`LIVING.md`), boss mode (`BOSS.md`), better textures, more realism, a new layout of the
   screens ("it's confusing and I don't like it it looks sloppy") and bug fixes. Order: "make the main tower as good as possible before adding the other features".
+- **Free play is continuous** ("not 30 min shifts"; "time should move, weather should change, and stuff"): see `FREEPLAY.md`. Boss mode runs on the same endless clock.
