@@ -18,7 +18,7 @@ func run() -> Array:
 		if got.has("trust") and got.has("nothing"): ok(got.trust.score > got.nothing.score + 25.0, "%s: a good boss (%.0f) ends hardly better than none (%.0f)" % [lv, got.trust.score, got.nothing.score]); ok(got.trust.bad * 3 < maxi(3, got.nothing.bad), "%s: %d bad endings with a good boss, %d with none" % [lv, got.trust.bad, got.nothing.bad])
 		if got.has("slow") and got.has("trust"): ok(got.trust.score > got.slow.score + 8.0, "%s: the slow boss (%.0f) does as well as the good one (%.0f)" % [lv, got.slow.score, got.trust.score])
 		if got.has("slow") and got.has("nothing"): ok(got.slow.score > got.nothing.score + 5.0, "%s: the slow boss (%.0f) does no better than nobody (%.0f)" % [lv, got.slow.score, got.nothing.score])
-	if not long: await _lesson_alone(); await _not_helped()
+	if not long: await _lesson_alone(); await _not_helped(); await _opened_early()
 	return fails
 
 ## A plane that nobody helps does not circle for ever: it goes to Port Alder, and it is a bad ending
@@ -30,6 +30,16 @@ func _not_helped() -> void:
 	var t := r.until(func() -> bool: return i.state == "closed", 2900.0); print("  a plane without help: closed after %.0f s, %s, %s" % [t, i.ending, i.status])
 	ok(t > 0.0, "the plane without help is still open"); ok(i.status == "Landed at Port Alder", "it did not go to Port Alder: %s" % i.status); ok(i.ending == "bad", "ending %s" % i.ending); ok(Sim.by_id(id) == null, "it is still in the sky here"); r.go(120.0)
 	r.stop()
+## A runway that is closed for a check after an accident: opening it early is possible, he is asked first, and it can go wrong. The less of the check is done, the more often
+func _opened_early() -> void:
+	var r := Rig.new(); var b: BossBrain = await r.start({"boss_bot": "nothing"}); var pair := "09R/27L"; b.rng.seed = 11; var went := {0.05: 0, 0.9: 0}; var n := 60
+	for part: float in went: for k in n:
+		b.incidents._soon.clear(); b.after.list.clear(); b.runways.close(pair, 60, "a check after ice", true); var a := b.after.add({"id": 0}, "Runway 27L is closed", "", 60.0, [], {"pair": pair}); a.t = b.time - part * 3600.0; a.until = a.t + 3600.0
+		if k == 0: var q := b.runways.open(pair); ok(q.get("sure", false) and Sim.closed_runways.has(pair), "nobody asks before it is opened early: %s" % q.text)
+		ok(b.runways.open(pair, true).ok and not Sim.closed_runways.has(pair) and b.after.list.is_empty(), "it stays closed"); went[part] += int(b.incidents._soon.any(func(x: Dictionary) -> bool: return x.kind == "debris" and x.ref.pair == pair))
+	print("  opened early: something lay there in %d of %d just after the closing, in %d of %d near the end" % [went[0.05], n, went[0.9], n]); ok(went[0.05] > n / 2 and went[0.9] < n / 5, "the risk does not follow the check: %s" % went)
+	b.incidents._soon.clear(); b.runways.close(pair, 60, "Closed by the boss", true); ok(b.runways.open(pair).ok, "a runway he has closed himself cannot be opened without a question")
+	b.incidents.later("debris", 1.0, [], {"pair": pair}); r.go(5.0); ok(b.incidents.list.any(func(i: Dictionary) -> bool: return i.kind == "debris" and i.ref.pair == pair), "nothing lies there after all"); r.stop()
 ## Grace explains, and nobody listens: she must come to an end by herself, and then the evening begins
 func _lesson_alone() -> void:
 	var r := Rig.new(); var b: BossBrain = await r.start({"boss_first": true, "boss_bot": "nothing"}); ok(b.lesson.on, "no lesson"); var t := r.until(func() -> bool: return not b.lesson.on, 900.0); ok(t > 0.0 and t < 660.0, "the lesson takes %.0f s when nobody does anything" % t); var n: int = b.incidents.list.size() + b.incidents.done.size(); r.go(600.0); ok(b.incidents.list.size() + b.incidents.done.size() > n + 3, "after the lesson nothing happens"); print("  Grace alone: %.0f s, %d incidents meanwhile" % [t, n]); r.stop()

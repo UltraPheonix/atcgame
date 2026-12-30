@@ -56,5 +56,13 @@ func _bad(i: Dictionary, crew: Array, far: Dictionary) -> void:
 ## What it was, short enough for a line on the glass
 func _what(i: Dictionary) -> String: return {"fire": "the fire engines", "snow": "ice", "airfield": "the damage"}.get(i._k.team, "the landing") if i._k.src != "plane" else "the landing"
 
+## The check that still keeps a runway closed, or {}
+func check_of(pair: String) -> Dictionary:
+	for a: Dictionary in list: if a.pair == pair and pair != "" and a.title.ends_with("is closed") and b.time < a.until: return a
+	return {}
+## Opened before it was looked at from end to end: the less of it is done, the more likely something still lies there
+func skipped(a: Dictionary) -> void:
+	var left := clampf((a.until - b.time) / maxf(1.0, a.until - a.t), 0.0, 1.0); list.erase(a); b.touch("incidents"); var x: Dictionary = b.staff.p.get("ops1", {}); if not x.is_empty(): x.bond = maxf(0.0, x.bond - 4.0)
+	if b.rng.randf() < left * 0.8: b.incidents.later("debris", b.rng.randf_range(90.0, 420.0), [], {"pair": a.pair})
 func tick(_dt: float) -> void:
 	for a: Dictionary in list.duplicate(): if b.time >= a.until: list.erase(a); b.happened("after", "%s: that is over" % a.title, a.place, "good", a.incident); b.touch("incidents")
