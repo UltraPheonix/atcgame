@@ -78,13 +78,8 @@ static func by_id(id: String) -> Dictionary:
 	return {}
 
 ## The days worked most recently, newest first.
-static func recent() -> Array:
-	var j: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE)) if FileAccess.file_exists(FILE) else null
-	return j if j is Array else []
-
-static func remember(id: String) -> void:
-	var l := recent(); l.push_front(id); DirAccess.make_dir_recursive_absolute("user://life")
-	var f := FileAccess.open(FILE, FileAccess.WRITE); if f != null: f.store_string(JSON.stringify(l.slice(0, 12)))
+static func recent() -> Array: return Logbook.read(FILE, [])
+static func remember(id: String) -> void: Logbook.write(FILE, ([id] + recent().filter(func(x): return x != id)).slice(0, 12))
 
 ## Never yesterday's day, seldom one of the last few; days that matter at the player's desks come more often.
 static func pick(random_seed: int, last: Array, desks := []) -> String:

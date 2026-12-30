@@ -16,6 +16,10 @@ var slot_gap := 0.0                      ## s between two takeoffs that Center a
 var slot_at := 0.0                       ## the next takeoff may happen now or later than this
 var early := 0                           ## takeoffs that Center did not want yet
 var log_: Array = []                     ## [{t, text}] what this day did, for the report and the tests
+var pilots: Pilots
+var wishes: Wishes
+var director: Director
+var parts: Array = []
 var _acts: Array = []
 var _told := false
 
@@ -25,9 +29,10 @@ static func wanted(c: Dictionary) -> bool:
 func _init(s, c: Dictionary) -> void:
 	sim = s; cfg = c; it = self; rng.seed = hash("life") + int(c.get("seed", 1)); day = Days.by_id(str(c.get("day", ""))); words = Days.words(c)
 	for a in day.get("acts", []): _acts.append(a.duplicate())
-	Bus.phase_changed.connect(_on_phase)
+	Bus.phase_changed.connect(_on_phase); pilots = Pilots.new(self); wishes = Wishes.new(self); director = Director.new(self); parts = [pilots, wishes, director]
 
 func close() -> void:
+	for x in parts: x.close()
 	if Bus.phase_changed.is_connected(_on_phase): Bus.phase_changed.disconnect(_on_phase)
 	if it == self: it = null
 
@@ -42,6 +47,13 @@ func tell(text: String, kind := "info") -> void:
 	else: Bus.toast.emit(text, kind)
 func length() -> float: return maxf(float(cfg.get("minutes", 30.0)), 5.0) * 60.0
 func passed() -> float: var t: Variant = mod("traffic"); return sim.time - (t._t0 if t is TrafficManager else 0.0)
+## Words of our own on a frequency ("approved", "unable, traffic ahead"). The crew answers "roger".
+func controller_says(pos: StringName, ac: Aircraft, text: String) -> void:
+	if not Radio.channels.has(pos) or not sim.aircraft.has(ac): return
+	var line := Phraseology.render("{cs}, " + Phraseology.tokenize(text), ac); line.kind = "INFO"; line.cmds = []
+	Radio._sync(); Radio._enqueue(Radio.channels[pos], {"type": "ATC", "ac": ac, "cmds": [], "line": line, "player": mine(pos), "prio": 1, "wait": 0.1, "fixed": {"life": true}})
+func offer_call(_p: StringName) -> bool: return false
+func offer_guest(_p: StringName) -> bool: return false
 static func mmss(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
 
 # ------------------------------------------------------------------ what other files ask
@@ -57,6 +69,7 @@ func briefing() -> String: return "" if words.is_empty() else "%s %s" % [words.b
 
 # ------------------------------------------------------------------ before the first aircraft appears
 func prepare() -> void:
+	if day.has("id"): Days.remember(day.id)
 	while not _acts.is_empty() and _acts[0][0] <= 0.0: _do(_acts.pop_front())
 
 func second() -> void:
@@ -65,6 +78,7 @@ func second() -> void:
 	if slot_gap > 0.0 and not _waiting().is_empty() and slot_text() != "": sim.raise_alert("info", "center", slot_text() + ".", [], "center_slot")
 	else: sim.clear_alert("center_slot")
 	if day.get("id", "") == "works" and _shut != "": _one_runway()
+	for x in parts: x.second()
 
 func _show() -> void:
 	if words.is_empty(): return
@@ -135,4 +149,6 @@ func _on_phase(ac: Aircraft, _old, now) -> void:
 	else: slot_at = maxf(sim.time, slot_at) + slot_gap
 
 func report() -> Dictionary:
-	return {"day": day.get("id", ""), "day_name": words.get("name", ""), "day_log": log_.duplicate(true)}
+	var r := {"day": day.get("id", ""), "day_name": words.get("name", ""), "day_log": log_.duplicate(true)}
+	for x in parts: r.merge(x.report())
+	return r

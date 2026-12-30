@@ -21,7 +21,7 @@ static func arg(n: String, d: String) -> String:
 func run() -> Array:
 	var fails := []; var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame
 	s = AirportSystems.new(); s.set_process(false); tree.root.add_child(s); s.set_process(false); Sim.set_process(false)
-	Bus.radio_message.connect(_on_msg); var all := []; var was: String = Settings.data["game/help"]; Settings.data["game/help"] = arg("help", "controller")
+	Bus.radio_message.connect(_on_msg); var all := []; var was: String = Settings.data["game/help"]; Settings.data["game/help"] = arg("help", "controller"); Settings.data["game/readback_errors"] = true
 	for n in arg("shifts", "1,2,3,4,5,6,7,8").split(","): all.append(play(int(n)))
 	var q: Array = all.map(func(r): return r.dpm); var g: Array = all.map(func(r): return r.gap); var h: Array = all.map(func(r): return r.quiet)
 	print("PACE all: decisions a minute %.1f (lowest %.1f, highest %.1f); longest gap between decisions %s, middle %d s; longest quiet %s, middle %d s" % [q.reduce(func(a, b): return a + b) / q.size(), q.min(), q.max(), g, _mid(g), h, _mid(h)])
@@ -43,17 +43,32 @@ func play(n: int) -> Dictionary:
 	var c := {"seed": 100 + n, "hour": 8.5, "weather": "fair", "traffic": 0.45, "minutes": mins + 1.0, "flow": "WEST", "events": true, "dynamic_weather": true, "staffing": staff, "title": "Free shift"}
 	if arg("life", "1") == "1": c["living"] = true; c["day"] = arg("day", "auto")
 	acts.clear(); heard.clear(); kinds.clear(); _seen.clear(); _open.clear(); _err.clear(); _flow_t = -1.0; rng.seed = n
+	var why := [0, 0, 0, 0, 0, 0.0]; var watch := float(arg("watch", "0"))
 	Game.start_shift(c); Sim.set_process(false); var t0 := Time.get_ticks_msec(); var next := 0.0
 	while Sim.time < mins * 60.0 and not Sim.crashed:
 		Sim.step(0.1); s.advance(0.1)
 		if Sim.time >= next: next += 0.5; _think()
+		if fmod(Sim.time, 1.0) < 0.09: var tr: TrafficManager = Sim.modules.traffic; why[0] += int(tr.flow_stop); why[1] += int(tr._inbound() > 12); why[2] += int(tr._backlog() > 100.0); why[3] += 1; why[4] += tr._inbound(); why[5] += tr._backlog()
+		if watch > 0.0 and Sim.time >= watch: watch += 60.0; _show()
 	var r := {"n": n, "dpm": acts.size() / (Sim.time / 60.0), "gap": _gap(acts), "quiet": _gap(heard), "drown": 0}; var per := []
 	for i in int(mins / 2.0): per.append(acts.filter(func(t): return t >= i * 120.0 and t < (i + 1) * 120.0).size() * 0.5)
 	for i in per.size() - 1: r.drown += int(per[i] > 5.0 and per[i + 1] > 5.0)
 	var rep := Sim.report(); var o45 := 0; var last := 0.0
 	for t in acts + [Sim.time]: o45 += int(t - last > 45.0); last = t
 	print("PACE %d %-8s %-9s: %.1f decisions a minute, longest gap %d s (%d over 45 s), longest quiet %d s, landed %d, departed %d, grade %s, waits %.0f s, by 2 minutes %s %s, events %s, %.0f s real%s" % [n, "+".join(PackedStringArray(desks)), str(Game.config.get("day", "-")), r.dpm, r.gap, o45, r.quiet, Sim.landed, Sim.departed, rep.get("grade", "?"), rep.get("average_wait", 0.0), per, kinds, Sim.events.history.map(func(x): return x.kind), (Time.get_ticks_msec() - t0) / 1000.0, " CRASHED" if Sim.crashed else ""])
+	print("     arrivals held: runway ", why[0], " s, too many ", why[1], " s, sequence full ", why[2], " s; on average inbound %.1f, delay %.0f s; rate %.0f" % [float(why[4]) / why[3], why[5] / why[3], Sim.modules.traffic.rate])
+	if Life.it != null: print("     ", Life.it.director.moves, " ", Life.it.pilots.report(), " ", Life.it.wishes.report(), " losses ", Sim.separation.losses.map(func(l): return l.text))
 	return r
+
+## --watch=1400: what everybody is doing, once a minute from then on
+func _show() -> void:
+	print("  -- ", int(Sim.time), " questions ", s.questions.map(func(q): return q.text), " closed ", Sim.closed_runways.keys())
+	for p in Airport.POSITIONS: print("     ", p, " busy ", Radio.busy(p), " queue ", Radio.channels[p].q.slice(0, 6).map(func(x): return [x.type, x.get("kind", ""), x.ac.callsign]) if "q" in Radio.channels[p] else Radio.queue_len(p), " holds ", Sim.ai.holds.get(p), " next ", Sim.ai.think(p).get("why", "-"))
+	print("      parked and due: ", Sim.aircraft.filter(func(a): return a.phase == Aircraft.Phase.PARKED and not a.is_arrival).map(func(a): return [a.callsign, a.controller, a.request, int(a.sched_time - Sim.time)]), " turning ", Sim.modules.traffic.turnarounds.map(func(x): return int(x.sched - Sim.time)), " coming ", Sim.modules.traffic.pending.map(func(x): return int(x.slot - Sim.time)))
+	for a in Sim.aircraft:
+		if a.phase == Aircraft.Phase.HOLD_SHORT: print("      advice ", a.callsign, " ", Sim.separation.takeoff_advice(a, a.assigned_runway), " next ", Sim.ai.think(&"TWR").get("why", "-"), " events ", Sim.events.current.map(func(e): return [e.kind, e.get("stage", e.get("step", ""))]) if "current" in Sim.events and Sim.events.current is Array else Sim.events.current)
+		var st: Variant = Sim.state_of(a)
+		if a.on_ground and a.phase != Aircraft.Phase.PARKED or a.request != &"": print("     %-9s %-12s at %s %-8s v%.0f stand %s %s nodes %s %s hold %s why %s tags %s" % [a.callsign, Aircraft.Phase.keys()[a.phase], a.controller, a.request, a.gs, a.stand, a.assigned_runway, Airport.nearest_node(a.pos), a.taxi_nodes.slice(0, 3), st.hold_cmd if st != null else "-", st.get("why") if st != null else "", a.tags.keys().filter(func(k): return k in ["was_lost", "wish", "tug", "event_disabled"])])
 
 func _gap(l: Array) -> int:
 	var last := 0.0; var g := 0.0
