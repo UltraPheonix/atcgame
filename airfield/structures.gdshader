@@ -111,7 +111,8 @@ void fragment() {
 	} else if (k == 5) { // luminous
 		col = base * 0.8; emis = base * mix(0.03, 1.0, g_night) * max(glow, 0.2) * 1.5 * (0.80 + 0.35 * nz.b); rough = 0.4;   // tubes behind a painted sheet: even, not blinding
 	} else if (k == 6) { // paint
-		col = base * (1.0 + (nz.r - 0.5) * 0.10); rough = 0.38; spec = 0.5;
+		// painted steel: strong colours bleach in the sun, rain leaves streaks, mud splashes the foot
+		float gy = dot(base, vec3(0.30, 0.59, 0.11)); col = mix(base, vec3(gy * 1.15 + 0.02), 0.14 + 0.16 * nz.g); col *= 1.0 + (nz.r - 0.5) * 0.12 - 0.12 * smoothstep(0.5, 0.85, streak.r) - 0.16 * smoothstep(0.7, 0.0, wp.y); rough = 0.40 + 0.16 * nz.b; spec = 0.5;
 	} else if (k == 7) { // punched windows: random rooms lit at night
 		vec2 cell = floor(UV / vec2(1.8, max(par, 2.8))); vec2 q = fract(UV / vec2(1.8, max(par, 2.8)));
 		float win = smoothstep(0.10, 0.10 + px.x, q.x) * smoothstep(0.90, 0.90 - px.x, q.x) * smoothstep(0.25, 0.25 + px.y, q.y) * smoothstep(0.80, 0.80 - px.y, q.y);

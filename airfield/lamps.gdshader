@@ -54,7 +54,7 @@ void vertex() {
 	float power = COLOR.b * level[grp] * on;
 	float haze = exp(-2.6 * d / max(g_visibility_m, 100.0));
 	float fall = min(1.0, pow(320.0 / d, 0.55));
-	float lum = power * haze * fall * mix(grp >= 14 ? 0.8 : 3.2, 2.6, g_night);
+	float lum = power * haze * fall * mix(grp >= 14 ? 0.8 : grp >= 6 && grp <= 9 ? 1.5 : 3.2, 2.6, g_night);
 	tint = c * lum;
 
 	float mpp = 2.0 * d / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y); // metres per pixel
