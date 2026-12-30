@@ -21,8 +21,28 @@ func run() -> Array:
 			var l: Transform3D = boxes[i][1].affine_inverse() * boxes[j][1]
 			for x in [-0.5, 0.0, 0.5]: for y in [-0.5, 0.0, 0.5]:
 				var q: Vector3 = l * Vector3(x * boxes[j][2].x, y * boxes[j][2].y, 0.0); ok(not (absf(q.x) < boxes[i][2].x * 0.5 and absf(q.y) < boxes[i][2].y * 0.5 and absf(q.z) < 0.02), "%s: %s lies in %s" % [st, boxes[j][0], boxes[i][0]])
+		if st != "APP": # from the cab both runways, over the desk, along their whole middle part
+			for rw: String in ["27L", "27R"]:
+				var r: Dictionary = Airport.RWY[rw]; var e := eye + Airport.TOWER_POS; var down := rad_to_deg(atan2(e.y, absf(e.z - (r.thr.z + r.width * 0.5)))); ok(down < 13.0 - 1.5 or st == "DEL", "%s: the desk covers runway %s, %.1f degrees down" % [st, rw, down])
+		await _strips(st, base)
 	if a.has("out") and DisplayServer.get_name() != "headless": await _pictures(a)
 	return f
+
+## The metal strips with the real controls rest on the slope: above the wood, clear of each other.
+func _strips(st: String, base: Transform3D) -> void:
+	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var l := []
+	for k: String in ["voice", "planes", "large", "second", "talk"]:
+		var id: String = P.SCREENS[st][k]; var p := PanelScreen.new().setup(id); tree.root.add_child(p); p.transform = TowerLayout.xf(TowerLayout.PANELS[id]); await tree.process_frame
+		if p.strip != null:
+			var g: Transform3D = p.transform * p.strip.transform; var b := []
+			for x: float in [-0.5, 0.5]: for y: float in [-0.5, 0.5]: var c := base.affine_inverse() * (g * Vector3(p.strip.width * x, p.strip.high * y, -0.010)); b.append(c); ok(c.y > P.TOP + 0.002, "%s: the strip of %s sinks %.0f mm into the wood" % [st, id, (P.TOP - c.y) * 1000.0])
+			l.append([id, g, Vector2(p.strip.width, p.strip.high)])
+		else: ok(false, "%s: no controls under %s" % [st, id])
+		p.queue_free()
+	for i in l.size(): for j in l.size():
+		if i == j: continue
+		for x in [-0.5, -0.25, 0.0, 0.25, 0.5]: for y in [-0.5, 0.0, 0.5]:
+			var q: Vector3 = (l[i][1] as Transform3D).affine_inverse() * (l[j][1] * Vector3(l[j][2].x * x, l[j][2].y * y, 0.0)); ok(not (absf(q.x) < l[i][2].x * 0.5 and absf(q.y) < l[i][2].y * 0.5 and absf(q.z) < 0.03), "%s: the strips of %s and %s touch" % [st, l[i][0], l[j][0]])
 
 func _pictures(a: Dictionary) -> void:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var st: String = a.get("desk", "TWR"); var root := Node3D.new(); tree.root.add_child(root); Game.building = Building.new()
