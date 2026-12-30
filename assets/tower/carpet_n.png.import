@@ -4,16 +4,15 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b07a3b7qr5wd1"
 path.s3tc="res://.godot/imported/carpet_n.png-51374ce0c59b3aa2047afae7c50ffb00.s3tc.ctex"
-path.etc2="res://.godot/imported/carpet_n.png-51374ce0c59b3aa2047afae7c50ffb00.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/carpet_n.png"
-dest_files=["res://.godot/imported/carpet_n.png-51374ce0c59b3aa2047afae7c50ffb00.s3tc.ctex", "res://.godot/imported/carpet_n.png-51374ce0c59b3aa2047afae7c50ffb00.etc2.ctex"]
+dest_files=["res://.godot/imported/carpet_n.png-51374ce0c59b3aa2047afae7c50ffb00.s3tc.ctex"]
 
 [params]
 

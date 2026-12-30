@@ -4,16 +4,15 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bip343i333k46"
 path.s3tc="res://.godot/imported/ceiling_n.png-cd11738eeef3a014d6bb16f3e4103f3f.s3tc.ctex"
-path.etc2="res://.godot/imported/ceiling_n.png-cd11738eeef3a014d6bb16f3e4103f3f.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/ceiling_n.png"
-dest_files=["res://.godot/imported/ceiling_n.png-cd11738eeef3a014d6bb16f3e4103f3f.s3tc.ctex", "res://.godot/imported/ceiling_n.png-cd11738eeef3a014d6bb16f3e4103f3f.etc2.ctex"]
+dest_files=["res://.godot/imported/ceiling_n.png-cd11738eeef3a014d6bb16f3e4103f3f.s3tc.ctex"]
 
 [params]
 

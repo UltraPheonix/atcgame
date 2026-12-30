@@ -4,16 +4,15 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b21hv84xlllhy"
 path.s3tc="res://.godot/imported/rubber_n.png-b329aa00c3acc1c25e12831576cc9aba.s3tc.ctex"
-path.etc2="res://.godot/imported/rubber_n.png-b329aa00c3acc1c25e12831576cc9aba.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/rubber_n.png"
-dest_files=["res://.godot/imported/rubber_n.png-b329aa00c3acc1c25e12831576cc9aba.s3tc.ctex", "res://.godot/imported/rubber_n.png-b329aa00c3acc1c25e12831576cc9aba.etc2.ctex"]
+dest_files=["res://.godot/imported/rubber_n.png-b329aa00c3acc1c25e12831576cc9aba.s3tc.ctex"]
 
 [params]
 

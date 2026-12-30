@@ -4,16 +4,15 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://00wvopjbvi7m"
 path.s3tc="res://.godot/imported/coat_n.png-d3cf5e9e3f9814021e45dfec1278b6ef.s3tc.ctex"
-path.etc2="res://.godot/imported/coat_n.png-d3cf5e9e3f9814021e45dfec1278b6ef.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/coat_n.png"
-dest_files=["res://.godot/imported/coat_n.png-d3cf5e9e3f9814021e45dfec1278b6ef.s3tc.ctex", "res://.godot/imported/coat_n.png-d3cf5e9e3f9814021e45dfec1278b6ef.etc2.ctex"]
+dest_files=["res://.godot/imported/coat_n.png-d3cf5e9e3f9814021e45dfec1278b6ef.s3tc.ctex"]
 
 [params]
 

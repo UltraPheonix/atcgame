@@ -4,16 +4,15 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://u2mgrdo2hfry"
 path.s3tc="res://.godot/imported/fabric_n.png-b51d3e80eefe56e611902f68de43dcd5.s3tc.ctex"
-path.etc2="res://.godot/imported/fabric_n.png-b51d3e80eefe56e611902f68de43dcd5.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/fabric_n.png"
-dest_files=["res://.godot/imported/fabric_n.png-b51d3e80eefe56e611902f68de43dcd5.s3tc.ctex", "res://.godot/imported/fabric_n.png-b51d3e80eefe56e611902f68de43dcd5.etc2.ctex"]
+dest_files=["res://.godot/imported/fabric_n.png-b51d3e80eefe56e611902f68de43dcd5.s3tc.ctex"]
 
 [params]
 

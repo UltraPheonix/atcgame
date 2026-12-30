@@ -81,12 +81,9 @@ func _hook() -> void:
 # ------------------------------------------------------------------ building it
 func _own_materials() -> void:
 	var p: ShaderMaterial = mats.get_mat("print2", false).duplicate(); p.set_shader_parameter("tex_a", load("res://assets/floors/print.png")); mats.inner["print3"] = p
-	var fr: ShaderMaterial = mats.get_mat("plaster", false).duplicate(); fr.set_shader_parameter("tint", Color(0.50, 0.56, 0.54)); fr.set_shader_parameter("rough", 0.3); fr.set_shader_parameter("bump", 0.0); fr.set_shader_parameter("glow", Vector3(0.13, 0.145, 0.13)); mats.inner["frosted"] = fr; tower.mats.inner["frosted"] = fr
+	var fr: ShaderMaterial = mats.get_mat("plaster", false).duplicate(); fr.set_shader_parameter("tint", Color(0.50, 0.56, 0.54)); fr.set_shader_parameter("rough", 0.3); fr.set_shader_parameter("bump", 0.0); fr.set_shader_parameter("used", 0.0); fr.set_shader_parameter("glow", Vector3(0.13, 0.145, 0.13)); mats.inner["frosted"] = fr; tower.mats.inner["frosted"] = fr
 	var up: ShaderMaterial = tower.mats.get_mat("print2", false).duplicate(); up.set_shader_parameter("tex_a", load("res://assets/floors/print.png")); tower.mats.inner["print3"] = up      # the landing on 11 is lit like the radar room
-	for m in [["epoxy", "concrete", Color(0.47, 0.50, 0.49), 0.45, 0.0, 0.35, 0.5], ["glazed", "coat", Color(0.20, 0.33, 0.30), 0.30, 0.0, 0.5, 6.0], ["glazed2", "coat", Color(0.88, 0.86, 0.80), 0.30, 0.0, 0.5, 6.0], ["vent", "coat", Color(0.055, 0.057, 0.06), 1.2, 0.0, 0.4, 4.0],
-		["lino", "coat", Color(0.50, 0.485, 0.45), 0.62, 0.0, 0.35, 3.0], ["ceil_night", "coat", Color(0.205, 0.20, 0.195), 1.3, 0.0, 0.6, 3.0]]:
-		var q: ShaderMaterial = mats.get_mat("plaster", false).duplicate(); q.set_shader_parameter("tex_a", load("res://assets/tower/%s_a.png" % m[1])); q.set_shader_parameter("tex_n", load("res://assets/tower/%s_n.png" % m[1]))
-		q.set_shader_parameter("tint", m[2]); q.set_shader_parameter("rough", m[3]); q.set_shader_parameter("metal", m[4]); q.set_shader_parameter("bump", m[5]); q.set_shader_parameter("uv_scale", Vector2.ONE * m[6]); mats.inner[m[0]] = q
+	mats.inner["laminate"] = mats.get_mat("raised", false)      # down here "laminate" is the raised floor of the server hall, not a desk
 
 func _meshes(file: String) -> Array:
 	var o := []; var scn: Node = load("res://assets/floors/%s.glb" % file).instantiate()

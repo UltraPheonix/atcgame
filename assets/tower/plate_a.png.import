@@ -4,16 +4,15 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://fmrmyxhistev"
 path.s3tc="res://.godot/imported/plate_a.png-487395a9b8075e2b646112e5378783c4.s3tc.ctex"
-path.etc2="res://.godot/imported/plate_a.png-487395a9b8075e2b646112e5378783c4.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/plate_a.png"
-dest_files=["res://.godot/imported/plate_a.png-487395a9b8075e2b646112e5378783c4.s3tc.ctex", "res://.godot/imported/plate_a.png-487395a9b8075e2b646112e5378783c4.etc2.ctex"]
+dest_files=["res://.godot/imported/plate_a.png-487395a9b8075e2b646112e5378783c4.s3tc.ctex"]
 
 [params]
 
