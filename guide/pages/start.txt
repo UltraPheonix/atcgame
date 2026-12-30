@@ -35,6 +35,7 @@ Choose *Free shift* and pick one desk, clear weather and little traffic. Add a s
 = [Tab] | Free the mouse pointer while you stand or sit.
 = [Q] and [E] | On a dial: Q turns it left, E turns it right. Hold the key to keep turning. With the mouse, click its left or right half.
 = [Pinch] or [+] [-] | Zoom in on a screen you lean in to. Two fingers move the picture.
+= [V] | Hold: look at the plane you have chosen, or at the next one to land. [Option] does the same while you write an order.
 = [B] | Binoculars. Pinch, two fingers or the mouse wheel zooms.
 = [R] | In the binoculars: show heading and distance.
 = [Q] | Put down what you hold.
