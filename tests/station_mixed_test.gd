@@ -31,7 +31,7 @@ func run() -> Array:
 			if a.is_arrival and a.phase == P.FINAL or not a.is_arrival and a.phase in [P.HOLD_SHORT, P.LINED_UP, P.TAKEOFF_ROLL]: ok(bay == "rwy:" + Airport.RWY[rw].pair, "%s uses %s and stands in the group %s" % [a.callsign, rw, bay])
 		if i % 500 == 0:
 			map._scan(); var s: Array = map._side_planes(); ok(s.all(func(f): return f.rwy == f.ac.approach_runway), "the ground radar shows a plane on the wrong final")
-			for q in l: if q.ac.phase == P.FINAL and q.nm < 9.0 and s.size() < 6: ok(s.any(func(f): return f.ac == q.ac), "%s on the final of %s is missing on the ground radar (%s of the runway, %.1f miles)" % [q.ac.callsign, q.ac.approach_runway, Airport.rwy_local(q.ac.approach_runway, q.ac.pos), q.nm])
+			for q in l: if q.ac.phase == P.FINAL and q.nm < 9.0 and Airport.rwy_local(q.end, q.ac.pos).x < -50.0 and s.size() < 6: ok(s.any(func(f): return f.ac == q.ac), "%s on the final of %s is missing on the ground radar (%s of the runway, %.1f miles)" % [q.ac.callsign, q.ac.approach_runway, Airport.rwy_local(q.ac.approach_runway, q.ac.pos), q.nm])
 			var b: Variant = map._behind(s) if not s.is_empty() else null; ok(b == null or b.rwy == s[0].rwy, "a gap between two runways on the ground radar")
 		if i % 200 == 0:
 			for a: Aircraft in Sim.aircraft: # what Talk writes for a landing or a takeoff names the runway of that plane

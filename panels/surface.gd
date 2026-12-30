@@ -163,7 +163,7 @@ func _process(d: float) -> void:
 	var step := maxf(d, 0.09 - _t); _t = 0.09
 	_scan(); if view == "follow": _follow()
 	main_view.live(step); for v in insets: v.live(step)
-	if side: _side_live(step)
+	if side: _side_live()
 	if _slow <= 0.0: _slow = 0.4; top.queue_redraw(); _busiest(); _check_plan()
 
 func set_hover(ac: Aircraft) -> void:
@@ -262,15 +262,15 @@ static func _behind(l: Array) -> Variant:
 func _side_words(l: Array) -> Array:
 	if l.is_empty(): return []
 	var a: Aircraft = l[0].ac; var mine: bool = a.controller == &"TWR"; var out := []
-	out.append([a.callsign, UiKit.ON, true]); out.append([("lands on %s in " % l[0].rwy if Sim.rwy_config.arr.size() > 1 else "lands in ") + UiKit.mmss(l[0].eta), UiKit.TEXT, false])
+	out.append([a.callsign, UiKit.ON, true]); out.append([("lands on %s " % l[0].rwy if Sim.rwy_config.arr.size() > 1 else "lands ") + ("in " + UiKit.mmss(l[0].eta) if l[0].eta >= 3.0 else "now"), UiKit.TEXT, false])
 	if a.cleared_land: out.append(["cleared to land", UiKit.GO, false])
 	elif not mine: out.append(["still with %s" % PanelCommon.desk_name(a.controller), UiKit.DIM, false])
 	else: out.append(["not cleared yet", UiKit.WAIT, false])
 	return out
 
 var _side_sig := 0
-func _side_live(step: float) -> void:
-	_side_labels.set_meta("dt", step); var l := _side_planes(); var sig := hash([Sim.rwy_config.arr, Game.selected, l.map(func(f): return [f.ac.id, snappedf(f.d, 0.02), roundi(f.ac.gs), int(f.eta), f.ac.controller, f.ac.cleared_land, f.ac.emergency])])
+func _side_live() -> void:
+	var l := _side_planes(); var sig := hash([Sim.rwy_config.arr, Game.selected, l.map(func(f): return [f.ac.id, snappedf(f.d, 0.02), roundi(f.ac.gs), int(f.eta), f.ac.controller, f.ac.cleared_land, f.ac.emergency])])
 	if sig != _side_sig: _side_sig = sig; side.queue_redraw()
 
 func _draw_side() -> void:
@@ -280,7 +280,7 @@ func _draw_side() -> void:
 	for f in l:
 		var ac: Aircraft = f.ac; var p := UiKit.final_at(r, minf(f.d, 10.2), minf(ac.alt(), 3600.0)); var mine: bool = ac.controller == &"TWR"; var c := UiKit.BAD if PanelCommon.sos(ac) else (UiKit.ARR if mine else UiKit.ARR.darkened(0.35))
 		UiKit.plane(side, p, -90.0, c, UiKit.plane_px(ac.type, 27.0), ac.type); _side_labels.add(ac.id, p, ac.callsign, ("%s, " % f.rwy if arr.size() > 1 else "") + "%d kt" % roundi(ac.gs), c, {"r": 13.0, "on": ac == Game.selected, "pref": 2, "dim": 0.0 if mine else 0.3})
-	_side_labels.solve(Rect2(8, 34, r.size.x - 16, on_line.y - 48.0), float(_side_labels.get_meta("dt", 1.0)), [[Rect2(0, on_line.y - 14, r.size.x, 50), 90.0]]); _side_labels.draw(side)
+	_side_labels.solve(Rect2(8, 34, r.size.x - 16, on_line.y - 48.0), 9.0, [[Rect2(0, on_line.y - 14, r.size.x, 50), 90.0]]); _side_labels.draw(side)
 	var b: Variant = _behind(l); var y := r.end.y - (45.0 if b != null else 32.0); var fs := UiKit.S_SMALL
 	if l.is_empty(): UiKit.label(side, Rect2(20, y - 14, 400, 28), "Nobody on final", fs, UiKit.DIM); return
 	var x := 20.0; for w in _side_words(l): UiKit.text(side, Vector2(x, y), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0

@@ -1,6 +1,6 @@
 extends RefCounted
 ## All screens of a station with real traffic and nothing else of the game: quick to run. Finds words that overlap or are cut in several states.
-##   --out=/dir (pictures)  --states=calm,rush,picked,emergency,storm,fault  --pos=twr  --only=asde_twr  --help_level=trainee|controller|expert  --mock (standing traffic, for a quick look)
+##   --out=/dir (pictures)  --states=calm,rush,picked,emergency,storm,fault  --pos=twr  --only=asde_twr  --help_level=trainee|controller|expert  --scale=2 (twice as sharp, to show around)  --mock (standing traffic, for a quick look)
 ## mixed = both runways for landing and takeoff; blind = no radar, no flight data and fog. storm = bad weather and the southern runway closed; fault = no electricity from outside and a broken main radio.
 const Audit := preload("res://tests/panels_audit_test.gd")
 const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0, "mixed": 1700.0, "blind": 1500.0}      ## seconds into the shift; the last four are shifts of their own
@@ -27,7 +27,7 @@ func run() -> Array:
 	var ids: Array = IDS[p]
 	if a.has("only"): ids = a.only.split(",")
 	if a.has("help_level"): Settings.set_v("game/help", a.help_level, false)
-	var t := 0.0; var desk := StringName(p.to_upper())
+	var big := int(a.get("scale", "1")); var t := 0.0; var desk := StringName(p.to_upper())
 	_begin("fair", 17.0)
 	if a.has("mock"): Sim.time = 900.0; load(MOCK).populate()
 	for st in a.get("states", ",".join(STATES.keys())).split(","):
@@ -53,8 +53,9 @@ func run() -> Array:
 			Game.select(pick)
 		else: Game.select(null)
 		for id in ids:
-			var v := SubViewport.new(); v.size = PanelRegistry.P[id].res; v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; tree.root.add_child(v); var c := PanelScreen.make_content(id); v.add_child(c)
-			var g := Glass.new(); g.id = id; g.res = v.size; g.size_m = PanelRegistry.P[id].size; g.content = c; open.append([id, v, c, g])
+			var v := SubViewport.new(); v.size = PanelRegistry.P[id].res * big; if big > 1: v.size_2d_override = PanelRegistry.P[id].res; v.size_2d_override_stretch = true
+			v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; tree.root.add_child(v); var c := PanelScreen.make_content(id); v.add_child(c)
+			var g := Glass.new(); g.id = id; g.res = PanelRegistry.P[id].res; g.size_m = PanelRegistry.P[id].size; g.content = c; open.append([id, v, c, g])
 		for i in 12: await tree.process_frame; for k in (0 if a.has("mock") else 5): Sim.step(0.1); Radio._process(0.1); t += 0.1
 		for i in 40: await tree.process_frame
 		for o in open: au._redraw(o[2])
