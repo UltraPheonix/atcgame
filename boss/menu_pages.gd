@@ -2,6 +2,7 @@ class_name BossMenu
 extends RefCounted
 ## The pages of boss mode in the menu: how the evening shall be, and what became of it. ui/main_menu.gd calls them and lends its helpers (m).
 
+const PICTURE := "res://assets/boss/desk_menu.jpg"
 static var _s := {}
 
 ## What the strip on the first page says
@@ -27,6 +28,8 @@ static func setup(m: Node) -> void:
 		var c := UiKit.Btn.new("Continue", UiKit.Btn.PRIMARY, 20, Vector2(316, 62)); c.note = words(); c.sound = "confirm"; c.pressed.connect(func() -> void: resume(m)); b.add_child(c); go.kind = UiKit.Btn.NORMAL; go.custom_minimum_size.x = 316; go.note = "A new evening replaces the saved one"
 	go.pressed.connect(func() -> void: BossMode.open(_s.merged({"day": Almanac.start_day(_s.season)}))); b.add_child(go); m._back("title")
 	var w: Node = m._col(800, 170, 430, 16)
+	if ResourceLoader.exists(PICTURE):                       # the desk as it really looks, from the chair
+		var f := TextureRect.new(); f.texture = load(PICTURE); f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; f.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; f.custom_minimum_size = Vector2(430, 242); f.clip_contents = true; w.add_child(f)
 	for q: Array in [["One desk", "Twelve screens and about seventy real controls under your hands. Look down to use them, lean in to read."], ["Your people", "Fifteen of them. They have names, get tired, and tell you when they think that you are wrong."], ["Every incident is real", "It breaks something at the airport, it gets worse while you look elsewhere, and how it ends you feel for hours."], ["Take over", "One key puts you into the chair of any station. Get up, and you are back at your desk."]]:
 		var c := VBoxContainer.new(); c.add_theme_constant_override("separation", 2); w.add_child(c); m._lbl(c, q[0], 19, UiKit.TEXT, true); m._lbl(c, q[1], 16, UiKit.DIM, false, 420)
 
