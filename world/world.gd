@@ -127,7 +127,7 @@ func _haze_sides(haze: Vector3, sky_h: Vector3, az: Vector3, turb: float, gain: 
 	var open := WorldAtmos.scatter(Vector3(az.x * -0.88, 0.42, az.z * -0.88), sun_dir, turb, 8) * gain; open *= _lum(off) / maxf(_lum(open), 1e-6)
 	var share := haze / sky_h.max(Vector3.ONE * 1e-5)                                       # what weather and towns have made of the average stays in
 	haze_away = haze.lerp((off.lerp(open, 0.36) + rest) * share, clear); haze_sun = haze.lerp((to + rest) * share, clear)
-	sky_mat.set_shader_parameter("haze_color", haze_away); sky_mat.set_shader_parameter("haze_sun", haze_sun)
+	sky_mat.set_shader_parameter("haze_away", haze_away); sky_mat.set_shader_parameter("haze_sun", haze_sun)
 
 static func _vis_metres(wx: WeatherState) -> float:
 	# "10 miles or more" is a reporting limit; clean air between the clouds goes on to the mountains

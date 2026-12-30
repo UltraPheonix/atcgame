@@ -47,7 +47,7 @@ func _old(on: bool, field: Node3D, card: MeshInstance3D, code: String) -> void:
 	if not on: return
 	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM); env.ssil_enabled = false
 	for l in [w.sun, w.moon]: l.directional_shadow_max_distance = 1700.0; l.directional_shadow_split_1 = 14.0 / 1700.0; l.directional_shadow_split_2 = 230.0 / 1700.0; l.directional_shadow_split_3 = 620.0 / 1700.0
-	var hz: Color = w.haze_color; var v := Vector3(hz.r, hz.g, hz.b); w.sky_mat.set_shader_parameter("haze_color", v); w.sky_mat.set_shader_parameter("haze_sun", v)
+	var hz: Color = w.haze_color; var v := Vector3(hz.r, hz.g, hz.b); w.sky_mat.set_shader_parameter("haze_away", v); w.sky_mat.set_shader_parameter("haze_sun", v)
 	env.fog_light_color = hz.linear_to_srgb(); env.fog_aerial_perspective *= 0.55 / 0.85; env.fog_sun_scatter *= 0.4; var dark := smoothstep(0.2, 1.0, w.night); env.ambient_light_energy = lerpf(1.0, 2.3, dark); w.moon.light_energy *= 0.34 / 0.18
 	if field:
 		for s: SpotLight3D in field.buildings.floods: s.rotation_degrees.x = -38.0; s.spot_range = 135.0; s.spot_angle = 66.0; s.spot_attenuation = 0.9; s.spot_angle_attenuation = 0.55; s.light_color = Color(1.0, 0.90, 0.76); s.shadow_enabled = false; s.light_energy *= 95.0 / 163.0
