@@ -1,0 +1,36 @@
+diff --git a/systems/room/room.gd b/systems/room/room.gd
+index af98fc7..295e5c8 100644
+--- a/systems/room/room.gd
++++ b/systems/room/room.gd
+@@ -58,6 +58,7 @@ var _probe_key := ""
+ var _probe_t := 0.0
+ var _shade := 0.0
+ var _lift_t := 0.0
++var real_lift: Node = null             ## floors/lift.gd puts itself here: the button then calls a lift one can ride in
+ var _wash_t := 0.0
+ var _wipe_t := -1.0
+ var _inside := false
+@@ -318,7 +319,9 @@ func _things_move(dt: float) -> void:
+ 		_wash_t -= dt; if _wash_t <= 0.0: put("washer", false)
+ 	if _wipe_t >= 0.0:
+ 		_wipe_t -= dt; if _wipe_t < 0.0 and int(b.knobs.wipers) == 1: b.set_knob("wipers", 0)
+-	if state.lift_called:
++	if real_lift != null:
++		state.lift_called = real_lift.queue.has(&"11") or real_lift.to == &"11"; state.lift_floor = real_lift.number()
++	elif state.lift_called:
+ 		if b.live("lift"):
+ 			_lift_t += dt
+ 			if _lift_t > 1.15: _lift_t = 0.0; state.lift_floor += 1; if state.lift_floor >= LIFT_TOP: put("lift_called", false); fx.ding("lift_plate"); _toast("The lift is here. It waits until your break.")
+@@ -359,10 +362,12 @@ func reset_part(id: String) -> void:
+ func release_door() -> void: if tower != null and tower.has_method("open_door"): tower.open_door(not tower.door_open)
+ func door_open() -> bool: return tower != null and tower.get("door_open") == true
+ func call_lift() -> void:
++	if real_lift != null: real_lift.call_to(&"11"); return
+ 	if not b.live("lift"): _toast("The lift has no electricity. Take the stairs."); return
+ 	if state.lift_floor >= LIFT_TOP: _toast("The lift is already here. It waits until your break."); return
+ 	_lift_t = 0.0; put("lift_called", true)
+ func lift_words() -> String:
++	if real_lift != null: return real_lift.words(&"11")
+ 	if not b.live("lift"): return "The lift has no electricity"
+ 	if state.lift_called: return "The lift is coming: floor %d of %d" % [state.lift_floor, LIFT_TOP]
+ 	return "The lift is here" if state.lift_floor >= LIFT_TOP else "The lift is on floor %d. Press to call it" % state.lift_floor

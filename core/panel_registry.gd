@@ -58,4 +58,28 @@ const P := {
 	# airfield desk (field/desk/desk.gd)
 	"airport": {"script": "res://panels/airport_desk.gd", "res": Vector2i(1600, 1000), "size": Vector2(0.80, 0.50), "ctx": {}, "title": "Airfield"},
 	"airport_line": {"script": "res://panels/airport_line.gd", "res": Vector2i(800, 600), "size": Vector2(0.24, 0.18), "ctx": {}, "title": "Hotline"},
+	# ---- new floors: monitoring centre, briefing room, archive, break room, training room (floors/) ----
+	"vid_air": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(2560, 720), "size": Vector2(2.56, 0.72), "ctx": {"mode": "airspace"}, "title": "Airspace"},
+	"vid_status": {"script": "res://floors/status_panel.gd", "res": Vector2i(2560, 720), "size": Vector2(2.56, 0.72), "ctx": {"area": "all", "wide": true}, "title": "Tower status"},
+	"vid_cctv": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 720), "size": Vector2(1.28, 0.72), "ctx": {"mode": "cctv", "camera": "follow"}, "title": "Cameras"},
+	"vid_rwy": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 720), "size": Vector2(1.28, 0.72), "ctx": {"mode": "runways"}, "title": "Runways"},
+	"vid_arr": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 720), "size": Vector2(1.28, 0.72), "ctx": {"mode": "arrivals"}, "title": "Arrivals"},
+	"vid_wind": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 720), "size": Vector2(1.28, 0.72), "ctx": {"mode": "wind"}, "title": "Wind"},
+	"mon_net": {"script": "res://tower/interior/network_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.68, 0.425), "ctx": {}, "title": "Computers"},
+	"mon_sys": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "systems"}, "title": "Tower systems"},
+	"mon_list": {"script": "res://floors/status_panel.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"area": "computers"}, "title": "Computer status"},
+	"mon_power": {"script": "res://tower/interior/power_screen.gd", "res": Vector2i(1600, 900), "size": Vector2(0.74, 0.41625), "ctx": {}, "title": "Electricity"},
+	"mon_log": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "journal"}, "title": "Logbook"},
+	"mon_load": {"script": "res://floors/status_panel.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"area": "power"}, "title": "Power status"},
+	"mon_cam": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.74, 0.4625), "ctx": {"mode": "cctv", "camera": "runway_s"}, "title": "Cameras"},
+	"mon_cam2": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"mode": "cctv", "camera": "equipment"}, "title": "Building cameras"},
+	"mon_cam3": {"script": "res://floors/status_panel.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"area": "cameras"}, "title": "Doors and fire"},
+	"mon_airport": {"script": "res://panels/airport_desk.gd", "res": Vector2i(1600, 1000), "size": Vector2(0.72, 0.45), "ctx": {}, "title": "Airfield"},
+	"mon_wx": {"script": "res://panels/weather.gd", "res": Vector2i(1024, 768), "size": Vector2(0.4667, 0.35), "ctx": {}, "title": "Weather"},
+	"mon_field": {"script": "res://floors/status_panel.gd", "res": Vector2i(1280, 800), "size": Vector2(0.56, 0.35), "ctx": {"area": "field"}, "title": "Radio, radar and weather"},
+	"brief_wall": {"script": "res://floors/briefing_panel.gd", "res": Vector2i(1920, 1080), "size": Vector2(2, 1.125), "ctx": {}, "title": "Shift briefing"},
+	"arch_tape": {"script": "res://floors/tape_panel.gd", "res": Vector2i(1280, 800), "size": Vector2(0.62, 0.3875), "ctx": {}, "title": "Recordings"},
+	"break_tv": {"script": "res://floors/tv_panel.gd", "res": Vector2i(1280, 720), "size": Vector2(1.3, 0.73125), "ctx": {}, "title": "Television"},
+	"train_desk": {"script": "res://floors/train_panel.gd", "res": Vector2i(1280, 800), "size": Vector2(0.68, 0.425), "ctx": {}, "title": "Training"},
+	# ---- end new floors ----
 }

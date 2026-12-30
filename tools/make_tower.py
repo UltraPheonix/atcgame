@@ -46,25 +46,26 @@ def panel(id, m, border=0.016, depth=0.028, mat="plastic_black", housing=0.0):
 # ================================================================== exterior
 def exterior():
     sc.group = "ext"; TESS[0] = 1.4
-    sh = 3.35
+    sh = 3.35; DR = 32.0; FB = 28.5        # half width of the shaft, foot of the drum, foot of the flare
     with sc.at(T(0, 0, 0)):
-        sc.ring([(sh, 42.6), (sh, FOOT)], ALL, "concrete")
+        sc.ring([(sh, FB + 1.0), (sh, FOOT)], ALL, "concrete")
         for i in range(8):   # corner fins
             a = math.radians(22.5 + 45 * i); R = sh / math.cos(math.radians(22.5)); c, s_ = math.cos(a), math.sin(a)
-            beam(sc, (R * c, FOOT, R * s_), (R * c, 42.4, R * s_), 0.34, 0.5, "concrete", (c, 0, s_), 0.05)
+            beam(sc, (R * c, FOOT, R * s_), (R * c, FB + .8, R * s_), 0.34, 0.5, "concrete", (c, 0, s_), 0.05)
         for h in (0, 180):   # stair windows
             with sc.at(face(h)):
-                sc.boxa((-0.62, -10, -sh - 0.05), (0.62, 41.4, -sh + 0.2), "clad_dark", 0.02)
-                for k in range(22): sc.boxa((-0.46, -9.4 + k * 2.3, -sh - 0.07), (0.46, -7.6 + k * 2.3, -sh), "slit", 0.01)
+                sc.boxa((-0.62, -10, -sh - 0.05), (0.62, FB - .2, -sh + 0.2), "clad_dark", 0.02)
+                for k in range(16): sc.boxa((-0.46, -9.4 + k * 2.3, -sh - 0.07), (0.46, -7.6 + k * 2.3, -sh), "slit", 0.01)
         for h in (90, 270):
-            with sc.at(face(h)): sc.boxa((-0.05, -11, -sh - 0.09), (0.05, 42, -sh), "steel", 0.01)     # lightning conductor / cable duct
+            with sc.at(face(h)): sc.boxa((-0.05, -11, -sh - 0.09), (0.05, FB + .4, -sh), "steel", 0.01)     # lightning conductor / cable duct
         # flare and drum
-        fl = [(7.52, 45.1)] + [(sh + (7.52 - sh) * (1 - math.sin(k / 10 * math.pi / 2)) ** 0.9, 45.1 - 3.4 * k / 10) for k in range(1, 10)] + [(sh, 41.6)]
-        sc.ring(fl, ALL, "clad", smooth=30) if False else sc.ring(fl, ALL, "clad")
+        fl = [(7.52, DR)] + [(sh + (7.52 - sh) * (1 - math.sin(k / 10 * math.pi / 2)) ** 0.9, DR - 3.4 * k / 10) for k in range(1, 10)] + [(sh, FB)]
+        sc.ring(fl, ALL, "clad")
         for h in ALL:        # radial ribs under the flare
             for tt in (-0.5, 0.5):
                 with sc.at(face(h)):
                     for a, b in zip(fl, fl[1:]): beam(sc, (tt * a[0] * T225 * 1.0, a[1] - 0.02, -a[0]), (tt * b[0] * T225, b[1] - 0.02, -b[0]), 0.07, 0.16, "clad_dark", (0, 0, 1), 0.0)
+        lower_drum(DR); lift_shaft()
         TESS[0] = 0.9
         sc.ring([(7.52, 47.30), (7.52, 45.1)], ALL, "clad"); sc.ring([(7.56, 45.34), (7.56, 45.1), (7.45, 45.05)], ALL, "clad_dark"); sc.ring([(7.52, 48.92), (7.52, 48.36)], ALL, "clad")
         sc.ring([(7.52, 47.30), (7.52, 48.36)][::-1], [135, 180, 225], "clad")
@@ -99,6 +100,45 @@ def exterior():
             for k in range(1, 5): sc.boxa((sx * (0.72 + .26 * (k - 1)), CAB - .19 * k - .04, 7.50), (sx * (0.72 + .26 * k + .02), CAB - .19 * k, 8.72), "plate", 0.003)
             for z in (7.52, 8.70): beam(sc, (sx * .70, CAB - .10, z), (sx * 1.80, CAB - .90, z), 0.03, 0.2, "steel_ext")
         rails()
+
+
+# windows of the floors below, the same places as PANES and WIN in tools/make_floors.py: face -> [(from, to)], heights
+LOW_WIN = {39.25: (38.15, {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]}),
+           35.05: (33.45, {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 0: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]})}
+
+def lower_drum(foot):
+    """Three floors under the radar room: cladding with two bands of windows, a dark joint at every floor."""
+    D = 7.52; TESS[0] = 1.1; edges = [45.1] + [y for top, (low, _) in sorted(LOW_WIN.items(), reverse=True) for y in (top, low)] + [foot]
+    for y1, y0 in zip(edges[::2], edges[1::2]): sc.ring([(D, y1), (D, y0)], ALL, "clad")
+    for y1, (y0, faces) in LOW_WIN.items():
+        for h in ALL:
+            gaps = faces.get(h, []); x = None
+            for t0, t1 in gaps: sc.ring([(D, y1), (D, y0)], [h], "clad", x, t0); x = t1
+            sc.ring([(D, y1), (D, y0)], [h], "clad", x, None)
+            with sc.at(face(h)):
+                for t0, t1 in gaps:            # frame round the opening, back to the glass
+                    for q0, q1 in (((t0 - .05, y1 - .012, 0), (t1 + .05, y1 + .06, 0)), ((t0 - .05, y0 - .06, 0), (t1 + .05, y0 + .012, 0)), ((t0 - .05, y0, 0), (t0 + .012, y1, 0)), ((t1 - .012, y0, 0), (t1 + .05, y1, 0))): sc.boxa((q0[0], q0[1], -D - .045), (q1[0], q1[1], -7.42), "clad_dark", .006, tess=0)
+                    n = max(1, round((t1 - t0) / 1.2))
+                    for k in range(1, n): x_ = t0 + (t1 - t0) * k / n; sc.boxa((x_ - .025, y0, -D - .02), (x_ + .025, y1, -7.42), "clad_dark", .005, tess=0)
+        sc.ring([(D + .30, y1 + .16), (D + .30, y1 + .11), (D, y1 + .09)], ALL, "clad_dark"); sc.ring([(D, y1 + .20), (D + .30, y1 + .16)][::-1], ALL, "clad")          # sunshade
+    for y in (41.0, 40.35, 36.72, 32.42): sc.ring([(D + .015, y + .02), (D + .015, y - .02)], ALL, "clad_dark")
+    sc.ring([(D + .04, foot + .24), (D + .04, foot), (D - .07, foot - .05)], ALL, "clad_dark")
+
+def lift_shaft():
+    """The lift runs beside the shaft in the south-west: a slim pier with a ladder of shadow joints, tied to the shaft every ten metres."""
+    x0, x1, z0, z1 = -6.14, -4.16, 4.05, 6.02; TESS[0] = 1.4; top = 48.70
+    IN = 31.8          # from here up the lift doors open into the building: the pier has no side towards the rooms
+    sc.boxa((x0, FOOT, z0), (x1, IN, z1), "concrete", .06); sc.boxa((x0 - .05, top, z0 - .05), (x1 + .05, top + .16, z1 + .05), "clad_dark", .02)
+    def sides(y0, y1, o, mat):
+        for a, b in (((x0 - o, z0), (x0 - o, z1 + o)), ((x0 - o, z1 + o), (x1 + o, z1 + o)), ((x1 + o, z1 + o), (x1 + o, z0))): sc.quads([[(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])]], mat)
+    sides(IN - .06, top, 0, "concrete"); y = FOOT + 3.5
+    while y < top - 1:
+        if y < IN: sc.boxa((x0 - .006, y - .025, z0 - .006), (x1 + .006, y + .025, z1 + .006), "clad_dark", 0)
+        else: sides(y - .025, y + .025, .006, "clad_dark")
+        y += 3.0
+    for a, b in (((x0 - .03, FOOT + 3, 4.85), (x0 + .05, 31.4, 5.22)), ((-5.34, FOOT + 3, z1 - .05), (-4.97, 31.4, z1 + .03))): sc.boxa(a, b, "slit", .004)      # a strip of glass on the two outer sides
+    sc.boxa((x0 - .35, FOOT, 4.40), (x0 + .02, FOOT + 2.9, 5.70), "clad_dark", .02); sc.boxa((x0 - .37, FOOT, 4.62), (x0 - .34, FOOT + 2.3, 5.48), "slit", .004)     # door at the foot
+    for y in (-20.0, -10.0, 0.0, 10.0, 20.0): beam(sc, (-4.35, y, 4.25), (-2.1, y, 2.1), .9, .34, "concrete", bevel=.03); beam(sc, (-4.35, y + .20, 4.25), (-2.1, y + .20, 2.1), .98, .05, "clad_dark", bevel=.01)
 
 
 def rails():
