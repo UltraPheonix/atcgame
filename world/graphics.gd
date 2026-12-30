@@ -41,6 +41,10 @@ static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D, moon:
 	env.glow_enabled = true
 	RenderingServer.environment_glow_set_use_bicubic_upscale(q >= 2)
 
+## Shadows of the sun and the moon without teeth: the engine keeps the soft edge beyond the first split only while neighbouring splits blend.
+static func soft(l: DirectionalLight3D) -> void:
+	l.shadow_enabled = true; l.shadow_bias = 0.06; l.shadow_normal_bias = 1.4; l.shadow_blur = 1.0; l.directional_shadow_blend_splits = true; l.directional_shadow_fade_start = 0.85; l.directional_shadow_pancake_size = 60.0
+
 ## The picture may be put together from several frames: only MetalFX does that well at full size, and only from "high" on.
 static func steady(can: bool, q: int) -> bool: return can and q >= 2 and bool(Settings.get_v("gfx/steady"))
 

@@ -8,7 +8,7 @@ const ACTIONS := {
 	"cursor": ["Free the mouse pointer (tap or hold)", [KEY_TAB]], "binoculars": ["Binoculars", [KEY_B]], "bino_readout": ["Binoculars: heading and distance", [KEY_R]], "put_down": ["Put things down", [KEY_Q]],
 	"desk_view": ["Boss desk: look down at the controls", [KEY_C]],
 	"zoom_in": ["Zoom in on a screen", [KEY_EQUAL, KEY_KP_ADD]], "zoom_out": ["Zoom out", [KEY_MINUS, KEY_KP_SUBTRACT]],
-	"look_at": ["Look at the chosen plane (hold)", [KEY_ALT]],
+	"look_at": ["Look at the chosen plane (hold)", [KEY_V, KEY_ALT]],      # V is a letter of the order screen too while an order is being written: Option always works
 	"goto_del": ["Go to Delivery", [KEY_1]], "goto_gnd": ["Go to Ground", [KEY_2]], "goto_twr": ["Go to Tower", [KEY_3]], "goto_app": ["Go to Approach", [KEY_4]],
 }
 const MOUSE := {"Select an aircraft, press a button": "Left button", "Binoculars (hold)": "Right button", "Zoom / scroll": "Wheel or two fingers", "Zoom in on a screen": "Pinch, or + and -", "Turn a dial": "Click its left or right side, hold to keep turning", "Free the mouse pointer": "Middle button"}

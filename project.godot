@@ -92,3 +92,11 @@ g_light_level={
 "type": "float",
 "value": 1.0
 }
+g_screens={
+"type": "sampler2D",
+"value": ""
+}
+g_screen_look={
+"type": "sampler2D",
+"value": ""
+}
