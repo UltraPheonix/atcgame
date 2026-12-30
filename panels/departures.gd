@@ -22,6 +22,7 @@ var tags := KitLabels.new()
 var _says_t := 0.0
 var _hot := 0
 var _coast := []                     ## the shore in pixels, made once
+var _shore := PackedVector2Array()   ## the part of it inside the rings, two points for every line
 
 func build() -> void:
 	rate = 0.25; mouse_exited.connect(func(): _hot = 0; tick(0.0)); Bus.selection_changed.connect(func(_a): tick(0.0))
@@ -137,10 +138,12 @@ func _map() -> void:
 			if r < 3.0: continue
 			var col := UiKit.WAIT if float(c.strength) >= 0.5 and c.kind != "wide" else UiKit.DEP
 			for i in 3: draw_circle(p, r * (1.0 - i * 0.28), Color(col, 0.09), true, -1.0, true)
-	for pts: PackedVector2Array in _coast:
-		for i in pts.size() - 1: if pts[i].distance_to(o) < RADIUS and pts[i + 1].distance_to(o) < RADIUS: draw_line(pts[i], pts[i + 1], UiKit.M_WATER, 1.5, true)
-	for i in [1, 2, 3]: draw_arc(o, i * 10.0 * RADIUS / REACH, 0, TAU, 96, UiKit.M_RING, 1.5, true); UiKit.label(self, Rect2(o.x + 5, o.y - i * 10.0 * RADIUS / REACH + 2, 30, 18), str(i * 10), 17, UiKit.M_RING_NO)
-	draw_arc(o, RADIUS + 6.0, 0, TAU, 128, UiKit.LINE2, 2.0, true); draw_line(o - Vector2(7, 0), o + Vector2(7, 0), UiKit.TEXT, 4.0)
+	if _shore.is_empty():
+		for pts: PackedVector2Array in _coast:
+			for i in pts.size() - 1: if pts[i].distance_to(o) < RADIUS and pts[i + 1].distance_to(o) < RADIUS: _shore.append(pts[i]); _shore.append(pts[i + 1])
+	if not _shore.is_empty(): draw_multiline(_shore, UiKit.M_WATER, 1.5, true)
+	for i in [1, 2, 3]: draw_arc(o, i * 10.0 * RADIUS / REACH, 0, TAU, 64, UiKit.M_RING, 1.5, true); UiKit.label(self, Rect2(o.x + 5, o.y - i * 10.0 * RADIUS / REACH + 2, 30, 18), str(i * 10), 17, UiKit.M_RING_NO)
+	draw_arc(o, RADIUS + 6.0, 0, TAU, 72, UiKit.LINE2, 2.0, true); draw_line(o - Vector2(7, 0), o + Vector2(7, 0), UiKit.TEXT, 4.0)
 	var sel := fix_of(Game.selected) if Game.selected != null and not Game.selected.is_arrival else ""
 	for k: String in WAYS:
 		var e := px(Airport.FIXES[k]); var d := (e - o).normalized(); var on := k == sel or k == way; var col := UiKit.ON if on else (Color(UiKit.DEP, 0.65) if way == "" else UiKit.LINE2)

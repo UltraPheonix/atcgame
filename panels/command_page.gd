@@ -196,7 +196,7 @@ func _elsewhere(bottom: float, whole := true) -> void:
 ## What a caller wants, as a caption and a word: ["Wants to cross", "Runway 27L"]
 static func wants(x: Dictionary) -> Array:
 	var a: Aircraft = x.ac; var rw := a.approach_runway if a.approach_runway != "" else a.assigned_runway; var t := str(x.text)
-	if PanelCommon.sos(a): return ["Emergency", str(StripLogic.EMERG.get(a.emergency, "Needs help"))]
+	if PanelCommon.sos(a): return ["Emergency", PanelCommon.trouble(a)]
 	if x.tone == "ask": return ["Asks", t.trim_prefix("Asks: ").left(1).to_upper() + t.trim_prefix("Asks: ").substr(1)]
 	if t.begins_with("Hand to "): return ["Finished here, send it to", t.trim_prefix("Hand to ")]
 	if a.request == &"":
@@ -288,13 +288,14 @@ func _work(a: Aircraft, y0: float) -> void:
 	if whole or few > 0.0: _elsewhere(size.y - FOOT, whole)
 	_foot()
 
+const ASK := {"nature": "Ask what is wrong", "souls": "Ask how many people, how much fuel", "plan": "Ask what they want to do", "help": "Ask what help they need"}
 ## What a crew in trouble has told, one line for each question. A line that is still empty asks for it with one touch; which one is worth asking is the player's business.
 func _crew(l: Array, y: float, mine: bool) -> void:
 	for q in l:
 		var t := UiKit.wrap(q.val, size.x - 210.0, UiKit.S_HEARD); var h := LINE if t.size() < 2 else 66.0; var id := "crew_" + str(q.key); var r := Rect2(0, y, size.x, h)
 		if hot == id: draw_rect(r, UiKit.UP)
 		UiKit.label(self, Rect2(UiKit.SIDE, y, 158, h), q.cap, UiKit.S_SMALL, UiKit.DIM)
-		if t.is_empty(): UiKit.label(self, Rect2(192, y, size.x - 210, h), "Ask" if mine else "Not known yet", UiKit.S_HEARD, UiKit.DIM)
+		if t.is_empty(): UiKit.label(self, Rect2(192, y, size.x - 210, h), str(ASK.get(q.key, "Ask")) if mine else "Not known yet", UiKit.S_HEARD, UiKit.DIM)
 		for i in mini(t.size(), 2): UiKit.label(self, Rect2(192, y + (0.0 if t.size() < 2 else 4.0 + i * 29.0), size.x - 206, h if t.size() < 2 else 29.0), t[i], UiKit.S_HEARD, UiKit.TEXT)
 		if mine: target(id, r, func(): brain.pick("ASK"); brain.set_value("what", q.key))
 		y += h; UiKit.hline(self, 0, size.x, y)

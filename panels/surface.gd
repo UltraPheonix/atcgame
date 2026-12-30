@@ -276,7 +276,7 @@ func _draw_side() -> void:
 		var ac: Aircraft = f.ac; var p := UiKit.final_at(r, minf(f.d, 10.2), minf(ac.alt(), 3600.0)); var mine: bool = ac.controller == &"TWR"; var c := UiKit.BAD if PanelCommon.sos(ac) else (UiKit.ARR if mine else UiKit.ARR.darkened(0.35))
 		UiKit.plane(side, p, -90.0, c, UiKit.plane_px(ac.type, 27.0), ac.type); _side_labels.add(ac.id, p, ac.callsign, "%d kt" % roundi(ac.gs), c, {"r": 13.0, "on": ac == Game.selected, "pref": 2, "dim": 0.0 if mine else 0.3})
 	_side_labels.solve(Rect2(8, 34, r.size.x - 16, on_line.y - 48.0), float(_side_labels.get_meta("dt", 1.0)), [[Rect2(0, on_line.y - 14, r.size.x, 50), 90.0]]); _side_labels.draw(side)
-	var y := r.end.y - 41.0; var fs := UiKit.S_SMALL
+	var y := r.end.y - (45.0 if l.size() > 1 else 32.0); var fs := UiKit.S_SMALL
 	if l.is_empty(): UiKit.label(side, Rect2(20, y - 14, 400, 28), "Nobody on final", fs, UiKit.DIM); return
 	var x := 20.0; for w in _side_words(l): UiKit.text(side, Vector2(x, y), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0
 	if l.size() > 1: # and under it the room behind

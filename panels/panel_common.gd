@@ -128,9 +128,9 @@ static func radio_box(what: String, pos: StringName, v: Variant) -> void:
 	if what == "volume": Radio.set_volume(pos, float(v))
 	elif Radio.channels.has(pos) and Radio.channels[pos].loud != bool(v): Radio.set_loudspeaker(pos, bool(v), Radio.channels[pos].desk)
 
-## "Engine failure", "Fire, engine failure"
+## "Engine failure", "Engine on fire"
 static func trouble(a: Aircraft) -> String:
-	var t: String = StripLogic.EMERG.get(a.emergency, a.emergency.capitalize()); return "Fire, " + t.to_lower() if a.on_fire else t
+	var t: String = StripLogic.EMERG.get(a.emergency, a.emergency.capitalize()); return "Engine on fire" if a.on_fire and a.emergency == "engine" else ("On fire, " + t.to_lower() if a.on_fire else t)
 
 # ------------------------------------------------------------------ how the positions are doing
 static func handled(pos: StringName) -> Array:

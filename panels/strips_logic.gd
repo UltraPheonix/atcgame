@@ -190,7 +190,7 @@ static func marks(ac: Aircraft) -> Array:
 static func fields(ac: Aircraft, pos: StringName) -> Dictionary:
 	var app := pos == &"APP"
 	var f := {"call": ac.callsign, "type": ac.type, "wake": ac.wake(), "a": ac.stand if ac.stand != "" else "-", "b": ac.squawk if ac.squawk != "" else "VFR", "rwy": landing_runway(ac) if ac.is_arrival else ac.assigned_runway, "rwy2": "",
-		"via": "", "via2": "", "lvl": "", "lvl2": "", "way": 0, "status": _status(ac), "sub": "", "req": "", "wait": 0.0, "emergency": str(EMERG.get(ac.emergency, ac.emergency.capitalize())) if PanelCommon.sos(ac) else "", "marks": marks(ac), "preview": is_preview(ac, pos)}
+		"via": "", "via2": "", "lvl": "", "lvl2": "", "way": 0, "status": _status(ac), "sub": "", "req": "", "wait": 0.0, "emergency": PanelCommon.trouble(ac) if PanelCommon.sos(ac) else "", "marks": marks(ac), "preview": is_preview(ac, pos)}
 	if f.rwy == "": f.rwy = "-"
 	var air := not ac.on_ground
 	if ac.is_arrival:

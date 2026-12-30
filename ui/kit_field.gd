@@ -55,7 +55,9 @@ func draw(ci: CanvasItem, opt := {}) -> void:
 	var aprons := [[-1400.0, 1400.0, -92.0, 56.0], [-1345.0, -1010.0, 40.0, 96.0]]
 	# all edges first, then all the grey, so that joints have no seams
 	for q in aprons: slab.call(q[0], q[1], q[2], q[3], lw, UiKit.M_EDGE)
-	var joints := {}; for l in lines: joints[l[0]] = true; joints[l[1]] = true      # every crossing once
+	var ways := {}      # every crossing once, and none where the way just goes straight on
+	for l in lines: var d: Vector2 = (l[1] - l[0]).normalized(); ways.get_or_add(l[0], []).append(d); ways.get_or_add(l[1], []).append(-d)
+	var joints := ways.keys().filter(func(q): return ways[q].size() != 2 or ways[q][0].dot(ways[q][1]) > -0.9995)
 	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_EDGE, w + lw * 2.0)
 	for q in joints: ci.draw_circle(q, w * 0.5 + lw, UiKit.M_EDGE, true, -1.0, true)
 	for q in aprons: slab.call(q[0], q[1], q[2], q[3], 0.0, UiKit.M_PAVE)

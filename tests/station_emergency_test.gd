@@ -20,7 +20,7 @@ func _red(open: Dictionary, a: Aircraft, kind: String, must: bool) -> void:
 			if id.begins_with("command"): continue      # the words of the crew stand in its log
 			said.clear(); _again(open[id][1])
 			for i in 2: await tree.process_frame
-			var words := str(StripLogic.EMERG.get(kind, kind)).to_lower(); var hit := said.any(func(t): return t.to_lower().contains(words) or t.to_lower().contains("emergency"))
+			var words := PanelCommon.trouble(a).to_lower() if must else str(StripLogic.EMERG.get(kind, kind)).to_lower(); var hit := said.any(func(t): return t.to_lower().contains(words) or t.to_lower().contains("emergency"))
 			if hit != must: fails.append("%s: %s %s" % [id, kind, "is missing after the call for help" if must else "is shown before the crew has said so: %s" % [said.filter(func(t): return t.to_lower().contains(words) or t.to_lower().contains("emergency"))]])
 			else: n_ok += 1
 
