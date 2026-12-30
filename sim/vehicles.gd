@@ -24,6 +24,7 @@ var _next_id := 1
 var _chk := 0.0
 var _jobs := {}                  ## aircraft id -> {kind: true} already served or being served
 var _emergency_ac: Aircraft = null
+var _alerted := -1.0              ## when the engines were called out without anybody to help
 var _inspection := {}            ## {pair, points, done: Callable, state}
 
 func setup(s) -> void:
@@ -288,8 +289,35 @@ func respond(ac: Aircraft) -> void:
 	var x := -500.0 if Airport.RWY.get(rwy, Airport.RWY["27R"]).hdg > 180.0 else 500.0
 	_trucks_to(Vector3(x, 0, -262.0))
 
+## The crash alarm, the red telephone and "send the engines" on any screen (sim.alert_rescue): engines that are at home and in order set
+## off, at most n of them; those that are out already are sent on. Nobody to help yet: they wait beside the runway in use.
+## Returns what the fire station answers.
+func alert(ac: Aircraft, n := 3) -> String:
+	var f: AirportField = Game.field; var fire := list.filter(func(v): return v.kind == "fire"); var out := []; var home := []
+	for i in fire.size():
+		var v: Dictionary = fire[i]; var t: Dictionary = f.trucks[i] if f != null and i < f.trucks.size() else {"state": "station", "water": 12000.0}
+		if v.state == "return" and t.state == "refill" and t.water > 8000.0: t.state = "station"      # turned round on the way home, the tank is still full
+		if v.state in ["respond", "standby"]: out.append(v)
+		elif t.state == "station": home.append(v)
+	var going := out + home.slice(0, maxi(0, n - out.size()))
+	if going.is_empty(): return _answer("No engine is ready. We tell you when the first one is full.")
+	if f != null: f.call_fire(going.size())
+	_alerted = sim.time; var side := -1.0 if Airport.RWY[sim.rwy_config.arr[0]].hdg > 180.0 else 1.0; var goal := Vector3(500.0 * side, 0, -262.0)
+	if ac != null:
+		_emergency_ac = ac; ac.tags.erase("trucks_at"); var r: String = ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway
+		if ac.on_ground and ac.gs < 30.0: goal = ac.pos + Units.dir(ac.heading + 90.0) * 38.0
+		elif Airport.RWY.has(r): goal.x = -500.0 if Airport.RWY[r].hdg > 180.0 else 500.0
+	for k in going.size(): _taxiway_drive(going[k], goal + Vector3((k - 1) * 24.0, 0, 0)); going[k].state = "respond"; going[k].lights = true
+	var many: String = ["", "One engine is", "Two engines are", "Three engines are"][mini(going.size(), 3)]
+	return _answer("%s rolling%s." % [many, " for " + ac.callsign if ac != null else ". We wait beside runway %s" % sim.rwy_config.arr[0]])
+
+func _answer(text: String) -> String:
+	if Game.field != null: Game.field.line.emit("fire", text, false)
+	return text
+
 func recall() -> void:
-	_emergency_ac = null
+	_emergency_ac = null; _alerted = -1.0
+	if Game.field != null: Game.field.fire_return(0.0)
 	for v in list:
 		if v.kind == "fire" and v.state != "idle": _taxiway_home(v)
 
@@ -321,7 +349,9 @@ func _taxiway_home(v: Dictionary) -> void:
 
 func _run_emergency() -> void:
 	var a := _emergency_ac
-	if a == null: return
+	if a == null:
+		if _alerted >= 0.0 and sim.time - _alerted > 600.0 and trucks_ready(): _answer("Nobody needs us here. We are going home."); recall()
+		return
 	if not sim.aircraft.has(a): recall(); return
 	if a.on_ground and a.gs < 8.0 and not a.tags.has("trucks_at"):
 		if _runway_quiet(a): a.tags.trucks_at = true; _trucks_to(a.pos + Units.dir(a.heading + 90.0) * 38.0 - Units.dir(a.heading) * 20.0)

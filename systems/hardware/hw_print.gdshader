@@ -46,7 +46,7 @@ void fragment() {
 		float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0); a = 0.035 + 0.6 * f; c = vec3(0.0); shine = 1.0 / a;
 	}
 	ALBEDO = c * a; METALLIC = 0.0; ROUGHNESS = mode == 5 ? 0.04 : 0.6; SPECULAR = 0.5 * a * shine;
-	IRRADIANCE = vec4(e, 1.0); AO = clamp(dot(level, vec3(1.2)) + 0.2, 0.0, 1.0);
+	IRRADIANCE = vec4(e, 1.0);
 	EMISSION = (mode <= 1 || mode == 3) ? back.rgb * back.a * c * a : vec3(0.0);
 	ALPHA = a;
 }

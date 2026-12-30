@@ -298,6 +298,15 @@ func clear_alert(id: String) -> void:
 	if not alerts.has(id): return
 	alerts.erase(id); Bus.alert_cleared.emit(id)
 
+## The crash alarm: fire engines that are ready leave the station and drive, to the aircraft in trouble or to the runway in use.
+## Returns what the fire station answers.
+func alert_rescue(ac: Aircraft = null, n := 3) -> String:
+	if vehicles_mod != null: return vehicles_mod.alert(ac, n)
+	var k: int = Game.field.call_fire(n) if Game.field != null else 0      # no airport on wheels (tests, menu)
+	return "%s to the runway." % ["No engine is ready to go", "One engine is rolling", "Two engines are rolling", "Three engines are rolling"][k]
+func recall_rescue() -> void:
+	if vehicles_mod != null: vehicles_mod.recall()
+
 func crash(a: Aircraft, b: Aircraft = null) -> void:
 	for x in [a, b]:
 		if x == null: continue

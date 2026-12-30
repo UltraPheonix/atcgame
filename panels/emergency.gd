@@ -53,12 +53,10 @@ func flip() -> void:
 
 func alarm() -> void:
 	if not _open: return
-	_press = 1.0; _called = Sim.time; Bus.ui_sound.emit("alarm"); var a := subject(); var ev = Sim.get("events"); var v = Sim.get("vehicles_mod")
-	if ev != null and ev.has_method("alert_fire"): ev.alert_fire(a)
-	elif v != null and v.has_method("respond") and a != null: v.respond(a)
+	_press = 1.0; _called = Sim.time; Bus.ui_sound.emit("alarm"); var a := subject(); var said: String = Sim.alert_rescue(a) if Sim.has_method("alert_rescue") else ""
 	if a != null:
 		for k in KIND: for i in KIND[k][1].size(): if KIND[k][1][i] == "Fire service called": ticks["%d:%s:%d" % [a.id, k, i]] = true
-	Bus.toast.emit("Fire service called" + (" for " + a.callsign if a != null else ""), "warn"); tick(0.0)
+	Bus.toast.emit("Fire station: " + said if said != "" else "Fire service called", "warn"); tick(0.0)
 
 func toggle_closed(p: String) -> void:
 	PanelCommon.set_closed(p, PanelCommon.closed_reason(p) == ""); tick(0.0)

@@ -24,6 +24,6 @@ void fragment() {
 	float v = clamp(dot(nn, VIEW), 0.0, 1.0); float rim = pow(1.0 - v, 3.0) * fuzz;
 	ALBEDO = c * shade * (1.0 + rim * 0.55); METALLIC = k.w < 0.0 ? 0.85 : 0.0; ROUGHNESS = k.z; SPECULAR = k.x > -0.5 || k.x < -1.5 ? 0.22 : 0.5;
 	vec3 op = COLOR.rgb * mix(1.0, UV2.y, sit); vec3 e = inside_light(wp, op, vec3(0.92, 1.0, 1.04)); IRRADIANCE = vec4(e * (FRONT_FACING ? 1.0 : 0.45), 1.0);
-	AO = op.b * clamp(dot(level, vec3(1.4)) + 0.2, 0.0, 1.0); AO_LIGHT_AFFECT = 0.2; EMISSION = c * e * rim * 0.35;
+	AO = op.b; AO_LIGHT_AFFECT = 0.2; EMISSION = c * e * rim * 0.35;
 	if (s == 17) { float b = pow(clamp(dot(nn, VIEW), 0.0, 1.0), 2.0); EMISSION += vec3(0.75, 0.78, 0.80) * dot(e, vec3(0.33)) * 0.6 * b; }      // the bright bands of the vests throw light back
 }

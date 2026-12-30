@@ -181,6 +181,10 @@ func _flood(p: Vector3, hdg: float) -> void:
 	s.spot_range = 135.0; s.spot_angle = 57.0; s.spot_attenuation = 0.9; s.spot_angle_attenuation = 0.8; s.light_color = Color(1.0, 0.92, 0.82)
 	s.light_energy = 0.0; s.visible = false; s.light_specular = 0.6; s.light_bake_mode = Light3D.BAKE_DISABLED
 	s.distance_fade_enabled = true; s.distance_fade_begin = 1500.0; s.distance_fade_length = 400.0
+	# a lamp that fades with the distance as light does: 1 at the aircraft, half of that between two stands, a seventh on the taxi lane; the cone ends in front of the terminal
+	s.rotation_degrees.x = -29.0; s.spot_range = 200.0; s.spot_angle = 56.0; s.spot_attenuation = 1.3; s.spot_angle_attenuation = 1.8
+	s.light_color = Color(0.93, 0.96, 1.0) if floods.size() % 3 == 1 else Color(1.0, 0.89, 0.74)      # every third mast has its new lamps already
+	s.shadow_bias = 0.06; s.shadow_normal_bias = 1.6; s.shadow_blur = 1.4
 	floods.append(s); root.add_child(s)
 
 ## Light hanging in wet air under the masts; the shader folds it away on clear nights.
@@ -197,6 +201,20 @@ func set_floods(level: float, quality: int) -> void:
 		var on := level > 0.01 and (quality > 0 or i % 2 == 0)
 		floods[i].visible = on; floods[i].light_energy = level * (44.0 if quality > 0 else 70.0)
 		floods[i].shadow_enabled = quality >= 3 and absf(floods[i].position.x) < 300.0
+		floods[i].light_energy = level * (163.0 if quality > 0 else 254.0)
+	_flood_q = quality if level > 0.01 else 0; _flood_eye = Vector3.INF; shade_floods()
+
+const SHADED := 6                       ## masts with shadows: eight fit into the picture's shadow store, two are left for others
+var _flood_q := 0
+var _flood_eye := Vector3.INF
+
+## The masts nearest to the eye throw shadows, so that aircraft and trucks stand on the ground at night. Called every frame, works only when the eye has moved.
+func shade_floods() -> void:
+	if not root.is_inside_tree(): return
+	var c := root.get_viewport().get_camera_3d(); var eye := c.global_position if c != null else Airport.TOWER_POS
+	if _flood_eye != Vector3.INF and _flood_eye.distance_to(eye) < 15.0: return
+	_flood_eye = eye; var by: Array = floods.duplicate(); by.sort_custom(func(a: SpotLight3D, b: SpotLight3D) -> bool: return a.position.distance_squared_to(eye) < b.position.distance_squared_to(eye))
+	for i in by.size(): by[i].shadow_enabled = _flood_q >= 2 and i < SHADED
 
 func _radar() -> void:
 	var k := A.new(); var org := Color(0.82, 0.30, 0.08); var nx := 12; var ny := 6

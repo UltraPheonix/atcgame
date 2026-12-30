@@ -20,7 +20,7 @@ void fragment() {
 	// light coming through thin places from the far side
 	float thin = UV2.y; vec3 through = vec3(1.0, 0.20, 0.09) * thin * (1.0 - 0.6 * dark) * (sky_l * level.r * 0.55 * clamp(0.5 - dot(wn, window) * 0.5, 0.0, 1.0) + room_l * level.g * 0.2);
 	IRRADIANCE = vec4(e + through, 1.0);
-	float o = clamp(COLOR.b * 1.25, 0.0, 1.0); AO = o * clamp(dot(level, vec3(1.4)) + 0.2, 0.0, 1.0); AO_LIGHT_AFFECT = 0.25;
+	float o = clamp(COLOR.b * 1.25, 0.0, 1.0); AO = o; AO_LIGHT_AFFECT = 0.25;
 	float v = clamp(dot(NORMAL, VIEW), 0.0, 1.0); vec3 r = normalize((INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz); float gl = pow(1.0 - v, 4.0) * 0.55 + 0.035;
 	EMISSION = sky_l * level.r * gl * o * o * (0.28 + 0.25 * dark) * smoothstep(-0.25, 0.45, r.y + 0.1) * (1.0 - ROUGHNESS * 0.7);
 }

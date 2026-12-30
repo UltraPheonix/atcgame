@@ -43,7 +43,7 @@ func _process(dt: float) -> void:
 	if _tick <= 0.0: _tick = 0.5; _update_lighting(); _update_stop_bars()
 	lights.step(dt); ramp.step(dt)
 	if absf(_flood - lights.level[AfLights.APRON]) > 0.002: _flood = lights.level[AfLights.APRON]; buildings.set_floods(_flood, Settings.quality())
-	buildings.dish.rotate_y(-dt * TAU / 4.8)
+	buildings.dish.rotate_y(-dt * TAU / 4.8); buildings.shade_floods()
 
 static func night_now() -> float:
 	if is_instance_valid(Game.world) and "night" in Game.world: return Game.world.night

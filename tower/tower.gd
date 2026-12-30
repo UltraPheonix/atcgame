@@ -65,7 +65,7 @@ func _ready() -> void:
 	_make_rain(); _make_panels(); _make_colliders(); _make_things(); _make_lights()
 	_update_light(true)
 	Bus.thunder.connect(func(_p): _flash = 1.0)
-	Bus.settings_changed.connect(_quality); _quality()
+	Bus.settings_changed.connect(_quality); _quality(); add_child(TowerContacts.new(self))
 
 static func xf(a: Array) -> Transform3D:
 	return TowerLayout.xf(a)
@@ -311,8 +311,8 @@ func _update_light(force := false) -> void:
 	var rc: float = room_level.cab; var rr: float = room_level.radar
 	if rc < 0.0: rc = lerpf(0.30, 0.055, n) + 0.05 * dusk + 0.20 * cover * day      # the ceiling steps back at dusk and leaves the room to the desk lamps
 	if rr < 0.0: rr = 0.75
-	var room := Vector3(1.0, 0.88, 0.72)
-	var lamp := Vector3(1.0, 0.74, 0.46); var lv := lerpf(0.20, 0.80, smoothstep(0.22, 0.62, n))
+	var room := Vector3(1.0, 0.94, 0.86)
+	var lamp := Vector3(1.0, 0.76, 0.50); var lv := lerpf(0.20, 0.78, smoothstep(0.30, 0.8, n))
 	match lamp_mode:
 		"off": lv = 0.0
 		"warm": lv = 0.8

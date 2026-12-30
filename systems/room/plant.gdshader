@@ -39,5 +39,5 @@ void fragment() {
 	METALLIC = metal; SPECULAR = spec; ROUGHNESS = clamp(rough, 0.05, 1.0);
 	vec3 e = b.r * (sky_l + flash) + b.g * mix(room_l2, room_l, smoothstep(48.7, 50.0, wy - g_tower_y)) + b.b * lamp_l;
 	IRRADIANCE = vec4(e, 1.0);
-	AO = mix(1.0, clamp(dot(b, vec3(3.0)) + 0.25, 0.0, 1.0), 1.0 - metal * 0.5); AO_LIGHT_AFFECT = 0.0;
+	AO = 1.0; AO_LIGHT_AFFECT = 0.0;
 }

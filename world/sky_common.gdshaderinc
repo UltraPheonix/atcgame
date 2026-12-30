@@ -11,7 +11,7 @@ uniform vec3 cloud_sun = vec3(2.0);     // light reaching the clouds (sun or moo
 uniform vec3 cloud_dir = vec3(0.3, 0.5, 0.6);
 uniform vec3 amb_top = vec3(0.3, 0.4, 0.6);
 uniform vec3 amb_bottom = vec3(0.2);
-uniform vec3 haze_color = vec3(0.6);
+uniform vec3 haze_away = vec3(0.6);
 uniform vec3 ground_color = vec3(0.1);
 uniform vec3 night_glow = vec3(0.0);    // airglow
 #include "res://world/murk.gdshaderinc"
@@ -193,6 +193,12 @@ vec4 clouds(vec3 rd, float dither, int n, int nl) {
 	}
 	return vec4(C, T);
 }
+
+// The haze is blue opposite the sun and golden beneath it: haze_away is the end away from the sun, haze_sun the other one.
+// haze_color stands for the haze in the direction rd, here and in the two shaders that include this file.
+uniform vec3 haze_sun = vec3(0.6);
+vec3 haze_at(vec3 d) { float k = 0.5 + 0.5 * dot(d, sun_dir); return mix(haze_away, haze_sun, k * k * k); }
+#define haze_color haze_at(rd)
 
 // Extinction through the hazy ground layer along a ray to infinity / to a height
 float haze_amount(vec3 rd, float top) {

@@ -351,8 +351,8 @@ class Bubble extends Control:
 		for l in _rows(): UiKit.label(self, Rect2(20, y, 392, 27), l, 20, Color("b7c8d2")); y += 27.0
 
 static func _engines(f: AirportField, home: bool) -> void:
-	if home: f.fire_return(0.0)
-	else: f.call_fire(2)
+	if home: f.fire_return(0.0); Sim.recall_rescue()
+	else: Sim.alert_rescue(null, 2)
 
 ## Title, a sentence or two and one thing to do for whatever was tapped
 static func about(f: AirportField, h: Dictionary) -> Dictionary:
