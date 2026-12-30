@@ -20,7 +20,7 @@ const JOB_SHORT := {"inspect": "Inspect", "debris": "Pick up debris", "birds": "
 const JOB_WANTS := {"inspect": "wants to inspect", "debris": "wants to pick up something on", "birds": "wants to chase birds from", "sweep": "wants to sweep", "plough": "wants to clear snow from", "deice": "wants to de-ice", "rubber": "wants to clean rubber off", "lamps": "wants to change lamps on"}
 const JOB_DOES := {"inspect": "inspects", "debris": "searches", "birds": "chases birds from", "sweep": "sweeps", "plough": "clears snow from", "deice": "de-ices", "rubber": "cleans", "lamps": "changes lamps on"}
 const LINES := ["ops", "fire", "electric", "fuel", "terminal", "met"]
-const LINE_NAME := {"ops": "Ops", "fire": "Fire", "electric": "Electrician", "fuel": "Fuel", "terminal": "Terminal", "met": "Weather office", "winter": "Snow team"}
+const LINE_NAME := {"ops": "Ops", "fire": "Fire", "electric": "Electrician", "fuel": "Fuel", "terminal": "Terminal", "met": "Weather office", "winter": "Snow team", "center": "Control room"}
 
 static func field() -> AirportField: return Game.field
 

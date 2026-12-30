@@ -19,9 +19,18 @@ var log_: Array = []                     ## [{t, text}] what this day did, for t
 var pilots: Pilots
 var wishes: Wishes
 var director: Director
+var calls: Calls
+var others: Others
+var chains: Chains
 var parts: Array = []
+var slot_end := INF                      ## the gap between takeoffs ends at this time
+var extra_nm := 0.0                      ## more room between arrivals, agreed on the phone
+var extra_until := -1.0
+var push_max := 5                        ## how many departures Ground lets out at the same time
+var push_until := -1.0
 var _acts: Array = []
 var _told := false
+var _checks: Array = []                  ## desks where this is the check shift, until it has been said
 
 static func wanted(c: Dictionary) -> bool:
 	return (c.get("living", false) or str(c.get("day", "")) != "") and str(c.get("tutorial", "")) == "" and not c.get("empty", false) and not c.get("attract", false)
@@ -29,7 +38,7 @@ static func wanted(c: Dictionary) -> bool:
 func _init(s, c: Dictionary) -> void:
 	sim = s; cfg = c; it = self; rng.seed = hash("life") + int(c.get("seed", 1)); day = Days.by_id(str(c.get("day", ""))); words = Days.words(c)
 	for a in day.get("acts", []): _acts.append(a.duplicate())
-	Bus.phase_changed.connect(_on_phase); pilots = Pilots.new(self); wishes = Wishes.new(self); director = Director.new(self); parts = [pilots, wishes, director]
+	Bus.phase_changed.connect(_on_phase); pilots = Pilots.new(self); wishes = Wishes.new(self); calls = Calls.new(self); others = Others.new(self); chains = Chains.new(self); director = Director.new(self); parts = [pilots, wishes, calls, others, chains, director]
 
 func close() -> void:
 	for x in parts: x.close()
@@ -45,6 +54,7 @@ func tell(text: String, kind := "info") -> void:
 	var s := field()
 	if s != null: s.say_to_player(text, kind)
 	else: Bus.toast.emit(text, kind)
+func desks() -> Array: return Airport.POSITIONS.filter(func(p): return mine(p)).map(func(p): return String(p))
 func length() -> float: return maxf(float(cfg.get("minutes", 30.0)), 5.0) * 60.0
 func passed() -> float: var t: Variant = mod("traffic"); return sim.time - (t._t0 if t is TrafficManager else 0.0)
 ## Words of our own on a frequency ("approved", "unable, traffic ahead"). The crew answers "roger".
@@ -52,12 +62,14 @@ func controller_says(pos: StringName, ac: Aircraft, text: String) -> void:
 	if not Radio.channels.has(pos) or not sim.aircraft.has(ac): return
 	var line := Phraseology.render("{cs}, " + Phraseology.tokenize(text), ac); line.kind = "INFO"; line.cmds = []
 	Radio._sync(); Radio._enqueue(Radio.channels[pos], {"type": "ATC", "ac": ac, "cmds": [], "line": line, "player": mine(pos), "prio": 1, "wait": 0.1, "fixed": {"life": true}})
-func offer_call(_p: StringName) -> bool: return false
-func offer_guest(_p: StringName) -> bool: return false
+func offer_call(p: StringName) -> bool: return calls.offer(p)
+func offer_guest(p: StringName) -> bool: return others.offer(p)
 static func mmss(s: float) -> String: return "%d:%02d" % [int(s) / 60, int(s) % 60]
 
 # ------------------------------------------------------------------ what other files ask
 static func scan_s() -> float: return 12.0 if it != null and it.spare_radar else 4.8
+static func room() -> float: return 0.0 if it == null else it.extra_nm + (1.2 if it.spare_radar else 0.0)      ## more miles between arrivals
+static func pushes() -> int: return 8 if it == null else it.push_max
 static func miles() -> float: return 4.0 if it != null and it.spare_radar else 3.0
 ## Why Center does not want this takeoff yet, "" when it may go.
 static func slot_text() -> String:
@@ -73,11 +85,17 @@ func prepare() -> void:
 	while not _acts.is_empty() and _acts[0][0] <= 0.0: _do(_acts.pop_front())
 
 func second() -> void:
-	if not _told and sim.time > 1.0: _told = true; _show()
+	if not _told and sim.time > 1.0: _told = true; _show(); _checks = Logbook.checks(desks())
+	if not _checks.is_empty() and sim.time > 45.0:
+		for d in _checks: var lv := int(Logbook.desk(Logbook.book(), d).rating); tell("This is your check shift at %s for %s: %d points or more, and nobody too close." % [Logbook.DESK[d], Logbook.LEVELS[lv + 1], Logbook.NEED[lv]], "info")
+		_checks = []
 	while not _acts.is_empty() and passed() >= float(_acts[0][0]) * length(): _do(_acts.pop_front())
 	if slot_gap > 0.0 and not _waiting().is_empty() and slot_text() != "": sim.raise_alert("info", "center", slot_text() + ".", [], "center_slot")
 	else: sim.clear_alert("center_slot")
 	if day.get("id", "") == "works" and _shut != "": _one_runway()
+	if sim.time > slot_end: slot_end = INF; slot_gap = 0.0; sim.clear_alert("center_slot"); tell("Center: takeoffs as you like again.", "good")
+	if extra_nm > 0.0 and sim.time > extra_until: extra_nm = 0.0
+	if push_max < 5 and sim.time > push_until: push_max = 5
 	for x in parts: x.second()
 
 func _show() -> void:

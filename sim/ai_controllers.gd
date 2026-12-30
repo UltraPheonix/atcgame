@@ -73,8 +73,7 @@ func final_spacing() -> float: ## nm between arrivals that we aim for
 	var t: float = (sim.cfg if "cfg" in sim else {}).get("traffic", 0.5)
 	var nm := lerpf(4.9, 4.1, clampf(t, 0.0, 1.0))
 	if sim.wx.rvr_ft < 2600.0: nm += 1.0
-	if Life.miles() > 3.0: nm += 1.2
-	return nm
+	return nm + Life.room()
 
 func wait_of(ac: Aircraft) -> float:
 	return sim.time - ac.request_time if ac.request != &"" else 0.0
@@ -231,7 +230,7 @@ func _remaining(a: Aircraft) -> Array:
 
 ## Pushback: the lane it will use, from the stand to the way out, must not be needed the other way by anybody for a few minutes.
 func _push(a: Aircraft, field: Array) -> Dictionary:
-	if _outbound() >= (5 if Life.it != null else 8) or dep_runway() == "": return {}
+	if _outbound() >= Life.pushes() or dep_runway() == "": return {}
 	var s: Dictionary = Airport.stands[a.stand]
 	var reach: float = a.perf().len + 45.0
 	for o in field:

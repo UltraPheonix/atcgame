@@ -135,6 +135,7 @@ func step(dt: float) -> void:
 	for ac: Aircraft in aircraft.duplicate():
 		var st: Nav.AcState = _states.get(ac.id)
 		if st == null: continue
+		if ac.tags.has("driver"): ac.tags.driver.call(ac, st, dt); continue                 # moves itself for a while (life/others.gd)
 		if ac.on_ground: ground.step(ac, st, dt)
 		elif ac.phase == P.CRASHED: _falling(ac, st, dt)
 		else: flight.step(ac, st, dt)
@@ -282,4 +283,5 @@ func report() -> Dictionary:
 			var x: Dictionary = modules[k].report()
 			if k == "score": r.merge(x, true)
 			else: r.merge(x, false)
+	if Life.it != null and Game.state == Game.State.REPORT: r["logbook"] = Logbook.add(r, Life.it.desks(), str(r.get("day", "")))
 	return r

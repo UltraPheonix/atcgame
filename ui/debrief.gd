@@ -89,7 +89,7 @@ func _write() -> void:
 		g.put(0, 0, row[0], 18, UiKit.TEXT, true); g.put(W1, 0, str(roundi(v)), 18, c, true, true, true); g.y += 30.0
 		g.rect(Rect2(0, g.y, W1, 4), UiKit.LINE, 2); g.rect(Rect2(0, g.y, maxf(W1 * v / 100.0, 3.0), 4), Color(c, 0.9), 2); g.y += 10.0
 		g.para(0, W1, row[2], 16, UiKit.DIM, false, 1.4); g.y += 16.0
-	g.finish_page()
+	g.finish_page(); _logbook(top + g.y + 20.0)
 	# goals, streak, traffic
 	var b := _block(X2, top, W2)
 	var goals: Array = r.get("goals", [])
@@ -127,6 +127,15 @@ func _write() -> void:
 		_chips = HBoxContainer.new(); _chips.add_theme_constant_override("separation", 6); _chips.alignment = BoxContainer.ALIGNMENT_END; _chips.modulate.a = 0.0; add_child(_chips); blocks.append(_chips)
 		for i in clips.size():
 			var c := UiKit.Btn.new(clip_name(clips, i), UiKit.Btn.NORMAL, 15, Vector2(0, 38)); c.custom_minimum_size.x = UiKit.width(c.text, 15) + 34.0; c.pressed.connect(func(): _next = c.get_index() if c.get_index() != _shown else -1); _chips.add_child(c)
+
+## Hours, rating and personal bests (life/logbook.gd), as far as there is room above the buttons.
+func _logbook(y: float) -> void:
+	var l: Dictionary = r.get("logbook", {}); if l.is_empty(): return
+	var b := _block(X, y, W1); b.para(0, W1, "Your logbook", 18, UiKit.TEXT, true); b.y += 6.0
+	for x in l.rows: b.put(0, 0, x[0], 17, UiKit.DIM); b.put(W1, 0, x[1], 17, UiKit.TEXT, false, false, true); b.y += 26.0
+	for t in l.news.slice(0, 2): b.para(0, W1, t, 16, UiKit.GOOD, false, 1.35); b.y += 3.0
+	if l.hint != "" and l.news.size() < 2: b.y += 3.0; b.para(0, W1, l.hint, 16, Color("a9bcc6"), false, 1.35)
+	b.finish_page()
 
 func _leave_with(s: Signal) -> void:
 	if host != null: host.hide_clip()

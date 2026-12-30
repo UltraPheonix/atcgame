@@ -50,7 +50,7 @@ func update() -> void:
 	_stamp = sim.time
 	_airborne.clear(); tracks.clear()
 	for a in sim.aircraft:
-		if a.is_airborne() and a.phase != P.CRASHED: _airborne.append(a); tracks[a.id] = predict(a)
+		if a.is_airborne() and a.phase != P.CRASHED and not a.tags.has("circuit"): _airborne.append(a); tracks[a.id] = predict(a)
 	_sequence()
 
 ## Shortest way in from here, assuming the base turn happens as soon as geometry allows.

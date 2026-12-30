@@ -14,6 +14,7 @@ const MIX := {"mix_runway": ["LAND", "APPROACH"], "mix_height": ["ALTITUDE"], "m
 const SHARE := 0.6                       ## of the flights at the player's desks that are flown by somebody known
 
 static var _all: Array = []
+static var always := false              ## for tests: every order that can be misheard is
 var life: Life
 var memory := {}                         ## id -> {met, good, last: "", shift}
 var flying := {}                         ## aircraft id -> pilot
@@ -56,6 +57,7 @@ func seat(ac: Aircraft, p: Dictionary) -> void:
 ## Chance that this crew reads something back wrongly.
 func slip_rate(ac: Aircraft, base: float) -> float:
 	var p := of(ac); if p.is_empty(): return base
+	if always: return 1.0
 	var bad: bool = p.habits.any(func(h): return MIX.has(h)); return clampf((0.55 if bad else base) * (1.35 - float(p.skill)) * (1.0 - 0.08 * clampf(float(past(p.id).good), -2.0, 5.0)), 0.0, 0.5)
 
 ## Out of the orders that can be misheard, the ones this crew mixes up; all of them when it has no such habit.
