@@ -155,9 +155,11 @@ func _flying(c: Dictionary, a: Aircraft) -> void:
 		if not c.has("near_t"): pilot(a, "we turn around and stay close to the airport"); note(c, "Nobody gives %s a heading, so it turns back towards the airport" % a.callsign)
 		c.near_t = sim.time + 40.0; c.steering = true; sim.commands.execute(a, {"t": "HEADING", "hdg": fposmod(roundf(Units.bearing(a.pos, Vector3(0, 0, 3000.0 if a.pos.z > -600.0 else -4200.0))) - 1.0, 360.0) + 1.0, "turn": ""}); c.erase("steering")
 	if c.has("own"): _steer(c, a)
-	elif a.approach_runway == "" and sim.time - float(c.patience) > float(PATIENCE.get(c.kind, 600.0)) * (0.6 if a.on_fire else 1.0) and not c.has("wait"): own_way(c, a, "we cannot wait any longer")
+	elif _free(a) and sim.time - float(c.patience) > float(PATIENCE.get(c.kind, 600.0)) * (0.6 if a.on_fire else 1.0) and not c.has("wait"): own_way(c, a, "we cannot wait any longer")
 
 ## The crew stops waiting: it turns in by itself and says so. Everybody else has to get out of the way.
+## It flies, but on no approach: nobody has given it one, or it has gone around.
+func _free(a: Aircraft) -> bool: return a.approach_runway == "" or a.phase == P.GO_AROUND
 func own_way(c: Dictionary, a: Aircraft, why: String) -> void:
 	if c.has("own"): return
 	c.own = true; c.steer = 0.0; c.alone = true; a.checked_in = true
@@ -179,7 +181,7 @@ func _steer(c: Dictionary, a: Aircraft) -> void:
 	elif far > 1.3: var goal := Vector2(clampf(dn.x - far, 3.4, 9.0), 0.0); way = goal - dn
 	c.steering = true
 	for x: Dictionary in [{"t": "HEADING", "hdg": fposmod(roundf(G.hdg_dn(way, rw)) - 1.0, 360.0) + 1.0, "turn": ""}, {"t": "ALTITUDE", "ft": maxf(ft, ceilf(b._mva(a.pos) / 100.0) * 100.0)}, {"t": "SPEED", "kt": 180.0 if turn_in else 200.0}]: sim.commands.execute(a, x)
-	if turn_in and far < 4.0 and a.approach_runway == "": sim.commands.execute(a, {"t": "APPROACH", "runway": rw, "kind": "VIS" if sim.wx.vis_sm > 3.5 and sim.wx.ceiling_ft > 1800.0 else "ILS"})
+	if turn_in and far < 4.0 and _free(a): sim.commands.execute(a, {"t": "APPROACH", "runway": rw, "kind": "VIS" if sim.wx.vis_sm > 3.5 and sim.wx.ceiling_ft > 1800.0 else "ILS"})
 	c.erase("steering")
 
 # ------------------------------------------------------------------ fuel
@@ -190,7 +192,7 @@ func _fuel_signs(c: Dictionary, a: Aircraft) -> void:
 ## The way home, and some minutes to land: with less than that no crew flies on, whatever it is told.
 func _too_far(a: Aircraft) -> bool: return a.fuel_min < Units.dist_nm(a.pos, Vector3.ZERO) / 3.2 + 6.0
 func _fuel_air(c: Dictionary, a: Aircraft) -> void:
-	if (a.fuel_min < 9.5 or _too_far(a)) and a.approach_runway == "" and not c.has("firm"): c.firm = true; own_way(c, a, "we have %d minutes left" % int(a.fuel_min))
+	if (a.fuel_min < 9.5 or _too_far(a)) and _free(a) and not c.has("firm"): c.firm = true; own_way(c, a, "we have %d minutes left" % int(a.fuel_min))
 	if a.fuel_min > 0.0: return
 	var near: bool = a.approach_runway != "" and -Airport.rwy_local(a.approach_runway, a.pos).x / Units.M_PER_NM < minf(6.0, a.alt() / 300.0)
 	if not c.has("quiet"): c.quiet = true; pilot(a, "both engines have stopped", &"MAYDAY", {"intentions": "we glide in" if near else "we do not reach the airport"}); note(c, "The engines of %s stop %s" % [a.callsign, "on final" if near else "%d miles from the runway" % roundi(Units.dist_nm(a.pos, Vector3.ZERO))])
@@ -231,7 +233,13 @@ func _patient(c: Dictionary, a: Aircraft) -> void:
 	if c.health <= 0.0 and not c.has("lost"): c.lost = true; pilot(a, "there is no more hurry"); note(c, "The passenger dies on board")
 func _at_stand(c: Dictionary, a: Aircraft) -> void:
 	_patient(c, a)
-	if a.phase == P.VACATING and a.controller == &"TWR" and sim.time - c.landed > 150.0: note(c, "Nobody tells %s where to go, so it calls Ground by itself" % a.callsign); c.landed = sim.time + 600.0; sim.commands.execute(a, {"t": "CONTACT", "pos": &"GND"})
+	if a.controller == &"TWR" and mine() and sim.time - maxf(c.landed, float(c.get("moved", 0.0))) > 120.0: # nobody at the desk answers it: a colleague does, with somebody ill on board
+		if not c.has("moved"): colleague("%s waits with somebody ill on board, I take it from here." % a.callsign); note(c, "%s waits for an answer, a colleague brings it to its stand" % a.callsign)
+		c.moved = sim.time
+		if a.request == &"CROSS":
+			if sim.separation.crossing_advice(a, "09R/27L").get("ok", false): sim.commands.execute(a, {"t": "CROSS", "runway": ""})
+			else: c.moved = sim.time - 108.0                                          # somebody is landing there, look again soon
+		else: sim.commands.execute(a, {"t": "CONTACT", "pos": &"GND"})
 	if a.phase != P.ARRIVED: return
 	if sim.time < float(c.get("amb", sim.time)):
 		if not c.has("missing"): c.missing = true; _line("terminal", "%s is at its stand, but the ambulance is not here yet." % a.callsign, true)
