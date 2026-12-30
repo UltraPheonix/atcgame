@@ -1,87 +1,112 @@
 class_name TowerMaterials
 extends RefCounted
 ## All surface materials of the tower, by the names used in tools/make_tower.py.
-## Columns: texture, tint (sRGB), repeats per metre (0 = unique UVs), roughness multiplier, metallic, normal strength, extras.
+## TEX: what the maps from tools/make_tower_surf.py are: shader, repeats per metre along u and v at true scale, and how they behave:
+##   used    how much smears, scratches and dust show      untile  1 hides the repetition
+##   polish  edges rubbed smooth                            fuzz    light caught by the pile of cloth
+## T: texture, tint (sRGB), scale (1 = true size, 2 = twice as fine; 0 = unique UVs), roughness multiplier, metallic, normal strength, extras (see TEX; "gloss": roughness of prints).
+## Colours stay between charcoal (about 0.15) and fresh paint (about 0.94): nothing in a room is blacker or whiter than that.
 
+const TEX := {
+	"desk": {"shader": "surf_in", "per": Vector2(2, 2), "used": 0.8, "untile": 1.0, "polish": 0.8},
+	"powder": {"shader": "surf_in", "per": Vector2(10, 10), "used": 0.7, "untile": 1.0, "polish": 0.8},
+	"abs": {"shader": "surf_in", "per": Vector2(12.5, 12.5), "used": 0.7, "untile": 1.0, "polish": 1.0},
+	"gum": {"shader": "surf_in", "per": Vector2(10, 10), "used": 0.5, "untile": 1.0, "polish": 0.5},
+	"tiles": {"shader": "surf_in", "per": Vector2(0.83333, 0.83333), "used": 0.2},
+	"paper": {"shader": "surf_in", "per": Vector2(5, 5), "used": 0.15},
+	"hairline": {"shader": "surf_metal", "per": Vector2(4, 4), "used": 0.8, "polish": 0.35},
+	"weave": {"shader": "surf_cloth", "per": Vector2(15.625, 15.625), "used": 0.35, "fuzz": 1.0},
+	"felt": {"shader": "surf_cloth", "per": Vector2(6.6667, 6.6667), "used": 0.2, "fuzz": 1.0},
+	"timber": {"shader": "surf_wood", "per": Vector2(0.5, 2), "used": 0.7, "polish": 0.7},
+	"coat": {"shader": "surf_in", "per": Vector2(8, 8), "used": 0.4},
+	"concrete": {"shader": "surf_in", "per": Vector2(0.25, 0.25), "used": 0.7},
+	"grain": {"shader": "surf_in", "per": Vector2(5, 5)},
+	# photographs (world/photo.gd says how many metres one tile covers)
+	"loop": {"shader": "surf_carpet", "used": 0.3, "fuzz": 0.4}, "oak": {"shader": "surf_wood", "used": 0.7, "polish": 0.7}, "walnut": {"shader": "surf_wood", "used": 0.7, "polish": 0.7},
+	"render": {"shader": "surf_in", "used": 0.35, "untile": 1.0}, "coated": {"shader": "surf_in", "used": 1.0, "untile": 1.0},
+	"nappa": {"shader": "surf_in", "used": 0.8, "untile": 1.0, "polish": 0.6}, "saddle": {"shader": "surf_in", "used": 0.8, "untile": 1.0, "polish": 0.6},
+	"tweed": {"shader": "surf_cloth", "used": 0.35, "fuzz": 1.0}, "wool": {"shader": "surf_cloth", "used": 0.2, "fuzz": 1.0},
+	"tread": {"shader": "surf_in", "used": 0.6}, "galva": {"shader": "surf_in", "used": 0.6, "untile": 1.0}, "houseleaf": {"shader": "surf_in", "per": Vector2.ONE},
+}
 const T := {
-	"carpet": ["carpet2", Color(0.45, 0.425, 0.405), 0.75, 1.0, 0.0, 0.8],
-	"cabinet_green": ["laminate", Color(0.285, 0.375, 0.33), 2.0, 0.95, 0.0, 1.0],
-	"soffit": ["coat", Color(0.70, 0.665, 0.60), 3.0, 1.5, 0.0, 0.5],
-	"felt_night": ["fabric", Color(0.085, 0.10, 0.135), 5.0, 1.2, 0.0, 0.8],
-	"oak_dark": ["oak", Color(0.42, 0.335, 0.275), 1.0, 0.85, 0.0, 1.0],
-	"oak_mid": ["oak", Color(0.71, 0.655, 0.60), 1.0, 0.95, 0.0, 1.0],
-	"leather_green": ["coat", Color(0.10, 0.20, 0.155), 7.0, 0.9, 0.0, 1.6],
-	"leather_tan": ["coat", Color(0.52, 0.30, 0.165), 6.0, 0.85, 0.0, 1.8],
-	"velvet": ["fabric", Color(0.13, 0.245, 0.27), 12.5, 1.1, 0.0, 0.5],
-	"wool": ["fabric", Color(0.74, 0.42, 0.24), 5.0, 1.2, 0.0, 1.4],
-	"terracotta": ["coat", Color(0.66, 0.36, 0.24), 5.0, 1.4, 0.0, 0.8],
-	"glass_green": ["coat", Color(0.035, 0.20, 0.115), 1.0, 0.12, 0.0, 0.0],
-	"enamel_green": ["coat", Color(0.075, 0.17, 0.14), 4.0, 0.25, 0.0, 0.0],
-	"croissant": ["oak", Color(0.86, 0.56, 0.26), 9.0, 0.8, 0.0, 0.6],
-	"star": ["coat", Color(0.5, 0.5, 0.5), 1.0, 1.0, 0.0, 0.0],
-	"print2": ["atlas2", Color(0.96, 0.96, 0.95), 0.0, 1.0, 0.0, 0.0, 0.7],
-	"ceiling": ["ceiling", Color(0.62, 0.62, 0.61), 0.8333, 1.0, 0.0, 0.8],
-	"ceiling_dark": ["ceiling", Color(0.62, 0.62, 0.61), 0.8333, 1.0, 0.0, 0.8],
-	"plaster": ["coat", Color(0.75, 0.71, 0.64), 3.0, 1.45, 0.0, 0.7],
-	"plaster_dark": ["coat", Color(0.66, 0.65, 0.62), 3.0, 1.45, 0.0, 0.7],
-	"wall_blue": ["coat", Color(0.42, 0.52, 0.54), 3.0, 1.35, 0.0, 0.7],
-	"laminate": ["laminate", Color(0.29, 0.28, 0.272), 2.0, 0.95, 0.0, 1.0],
-	"cabinet": ["laminate", Color(0.70, 0.67, 0.61), 2.0, 1.0, 0.0, 1.0],
-	"oak": ["oak", Color(0.80, 0.765, 0.725), 1.0, 0.95, 0.0, 1.0],
-	"metal_dark": ["coat", Color(0.18, 0.175, 0.17), 6.0, 0.95, 0.25, 0.8],
-	"metal_light": ["brushed", Color(0.74, 0.745, 0.75), 4.0, 0.95, 0.9, 1.0],
-	"alu": ["brushed", Color(0.72, 0.725, 0.73), 4.0, 1.1, 0.85, 1.0],
-	"steel": ["brushed", Color(0.66, 0.665, 0.67), 6.0, 0.85, 1.0, 0.6],
-	"brass": ["brushed", Color(0.83, 0.65, 0.38), 6.0, 0.95, 0.95, 0.7],
-	"linen": ["fabric", Color(0.93, 0.86, 0.74), 10.0, 1.1, 0.0, 0.8],
-	"hivis": ["fabric", Color(0.86, 0.78, 0.12), 10.0, 1.0, 0.0, 0.8],
-	"rug": ["fabric", Color(0.41, 0.205, 0.145), 6.0, 1.2, 0.0, 1.2], "rug_dark": ["fabric", Color(0.17, 0.16, 0.17), 6.0, 1.2, 0.0, 1.2], "rug_light": ["fabric", Color(0.80, 0.70, 0.54), 6.0, 1.2, 0.0, 1.2],
-	"chrome": ["brushed", Color(0.86, 0.87, 0.88), 6.0, 0.22, 1.0, 0.1],
-	"rubber": ["coat", Color(0.13, 0.13, 0.135), 8.0, 1.5, 0.0, 1.0],
-	"plastic_black": ["coat", Color(0.115, 0.12, 0.13), 10.0, 0.85, 0.0, 0.8],
-	"plastic_grey": ["coat", Color(0.56, 0.565, 0.56), 10.0, 0.95, 0.0, 0.8],
-	"plastic_white": ["coat", Color(0.90, 0.895, 0.87), 8.0, 0.6, 0.0, 0.4],
-	"red": ["coat", Color(0.74, 0.085, 0.07), 8.0, 0.6, 0.0, 0.5],
-	"marker_blue": ["coat", Color(0.13, 0.28, 0.50), 8.0, 0.6, 0.0, 0.4],
-	"book_green": ["fabric", Color(0.27, 0.42, 0.33), 14.0, 0.9, 0.0, 0.5],
-	"strip_blue": ["coat", Color(0.28, 0.48, 0.70), 8.0, 0.7, 0.0, 0.3],
-	"strip_amber": ["coat", Color(0.86, 0.66, 0.22), 8.0, 0.7, 0.0, 0.3],
-	"leather": ["coat", Color(0.165, 0.16, 0.16), 5.0, 1.0, 0.0, 2.2],
-	"fabric_blue": ["fabric", Color(0.27, 0.36, 0.43), 12.5, 1.0, 0.0, 0.8],
-	"fabric_warm": ["fabric", Color(0.78, 0.46, 0.22), 12.5, 1.0, 0.0, 0.9],
-	"fabric_dark": ["fabric", Color(0.27, 0.262, 0.25), 6.25, 1.0, 0.0, 0.8],
-	"cork": ["grain", Color(0.80, 0.60, 0.42), 4.0, 1.0, 0.0, 0.6],
-	"soil": ["grain", Color(0.23, 0.165, 0.12), 5.0, 1.1, 0.0, 2.0],
-	"bark": ["oak", Color(0.42, 0.36, 0.30), 8.0, 1.6, 0.0, 1.0],
-	"leaf": ["leaf", Color(0.88, 0.95, 0.80), 0.0, 1.0, 0.0, 0.7],
-	"leaf2": ["leaf", Color(0.66, 0.86, 0.62), 0.0, 0.85, 0.0, 0.8],
-	"coffee": ["coat", Color(0.13, 0.07, 0.04), 4.0, 0.25, 0.0, 0.0],
-	"ball_blue": ["coat", Color(0.12, 0.30, 0.62), 4.0, 0.18, 0.0, 0.0],
-	"apple": ["coat", Color(0.72, 0.16, 0.10), 8.0, 0.55, 0.0, 0.2],
-	"apple2": ["coat", Color(0.55, 0.66, 0.20), 8.0, 0.55, 0.0, 0.2],
-	"smoke_glass": ["coat", Color(0.06, 0.065, 0.07), 1.0, 0.14, 0.0, 0.0],
-	"lens": ["coat", Color(0.06, 0.05, 0.10), 1.0, 0.08, 0.3, 0.0],
-	"gun_body": ["coat", Color(0.30, 0.32, 0.29), 10.0, 0.95, 0.3, 1.0],
-	"print": ["atlas", Color(0.96, 0.96, 0.95), 0.0, 1.0, 0.0, 0.0, 0.85],
-	"mug_print": ["atlas", Color(1, 1, 1), 0.0, 1.0, 0.0, 0.0, 0.3],
-	"print_gloss": ["atlas", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.0, 0.0, 0.16],
-	"print_glow": ["atlas", Color(0.5, 0.5, 0.5), 0.0, 1.0, 0.0, 0.0, 0.5],
-	"print_white": ["coat", Color(0.93, 0.925, 0.90), 6.0, 1.6, 0.0, 0.2],
-	"led_dark": ["coat", Color(0.10, 0.42, 0.24), 6.0, 0.7, 0.0, 0.3],
+	# floors, walls, ceilings
+	"carpet": ["loop", Color(0.455, 0.435, 0.42), 1.0, 1.0, 0.0, 1.0],
+	"rug": ["tweed", Color(0.50, 0.255, 0.18), 0.6, 1.05, 0.0, 1.0], "rug_dark": ["tweed", Color(0.235, 0.225, 0.235), 0.6, 1.05, 0.0, 1.0], "rug_light": ["tweed", Color(0.90, 0.80, 0.63), 0.6, 1.05, 0.0, 1.0],
+	"plaster": ["render", Color(0.79, 0.755, 0.69), 1.0, 1.0, 0.0, 1.0],
+	"plaster_dark": ["render", Color(0.70, 0.69, 0.66), 1.0, 1.0, 0.0, 1.0],
+	"wall_blue": ["render", Color(0.455, 0.545, 0.56), 1.0, 0.95, 0.0, 1.0],
+	"soffit": ["render", Color(0.76, 0.73, 0.675), 1.0, 1.05, 0.0, 0.8],
+	"ceiling": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0], "ceiling_dark": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0],
+	"felt_night": ["felt", Color(0.235, 0.255, 0.30), 1.0, 1.0, 0.0, 1.0],
+	# the floors below (floors/)
+	"epoxy": ["coated", Color(0.55, 0.575, 0.565), 1.0, 1.0, 0.0, 1.0], "lino": ["desk", Color(0.62, 0.605, 0.565), 0.7, 0.9, 0.0, 1.0], "raised": ["desk", Color(0.52, 0.525, 0.52), 1.0, 0.85, 0.0, 0.8],
+	"glazed": ["coat", Color(0.20, 0.33, 0.30), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}], "glazed2": ["coat", Color(0.90, 0.885, 0.83), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}],
+	"vent": ["powder", Color(0.17, 0.172, 0.18), 1.0, 1.1, 0.0, 1.0], "ceil_night": ["render", Color(0.255, 0.25, 0.245), 1.0, 1.0, 0.0, 0.8],
+	# joinery and desks
+	"laminate": ["desk", Color(0.365, 0.372, 0.372), 1.0, 1.0, 0.0, 1.0],
+	"cabinet": ["powder", Color(0.76, 0.735, 0.68), 1.0, 0.95, 0.0, 0.8],
+	"cabinet_green": ["powder", Color(0.315, 0.405, 0.36), 1.0, 0.90, 0.0, 0.8],
+	"oak": ["oak", Color(0.945, 0.90, 0.855), 1.0, 1.0, 0.0, 1.0],
+	"oak_mid": ["oak", Color(0.87, 0.80, 0.735), 1.0, 0.95, 0.0, 1.0],
+	"oak_dark": ["walnut", Color(0.86, 0.81, 0.74), 1.0, 0.90, 0.0, 1.0],
+	"bark": ["timber", Color(0.60, 0.60, 0.60), 3.0, 1.6, 0.0, 2.0, {"polish": 0.0, "used": 0.0}],
+	# cloth and leather
+	"leather": ["nappa", Color(0.215, 0.21, 0.21), 1.0, 1.0, 0.0, 1.0],
+	"leather_green": ["nappa", Color(0.135, 0.235, 0.185), 1.0, 0.95, 0.0, 0.8],
+	"leather_tan": ["saddle", Color(0.60, 0.37, 0.225), 1.0, 0.95, 0.0, 1.0],
+	"velvet": ["felt", Color(0.20, 0.345, 0.375), 2.0, 0.9, 0.0, 0.5, {"fuzz": 3.0}],
+	"wool": ["wool", Color(0.88, 0.54, 0.34), 1.0, 1.0, 0.0, 1.0, {"fuzz": 1.4}],
+	"linen": ["weave", Color(0.97, 0.91, 0.80), 1.3, 1.0, 0.0, 0.8, {"fuzz": 0.4}],
+	"hivis": ["weave", Color(0.94, 0.87, 0.20), 2.2, 0.9, 0.0, 0.5, {"fuzz": 0.2}],
+	"fabric_blue": ["tweed", Color(0.34, 0.44, 0.515), 1.0, 1.0, 0.0, 1.0],
+	"fabric_warm": ["tweed", Color(0.88, 0.54, 0.285), 1.0, 1.0, 0.0, 1.0],
+	"fabric_dark": ["tweed", Color(0.325, 0.318, 0.305), 1.0, 1.0, 0.0, 1.0],
+	"book_green": ["weave", Color(0.33, 0.49, 0.40), 3.0, 0.75, 0.0, 0.4, {"fuzz": 0.0}],
+	# metal
+	"metal_dark": ["powder", Color(0.255, 0.252, 0.248), 1.0, 1.0, 0.0, 1.1],
+	"metal_light": ["hairline", Color(0.835, 0.84, 0.845), 1.0, 1.0, 1.0, 1.0],
+	"alu": ["hairline", Color(0.815, 0.82, 0.825), 1.0, 1.15, 1.0, 1.0],
+	"steel": ["hairline", Color(0.785, 0.785, 0.78), 1.6, 0.85, 1.0, 1.0],
+	"brass": ["hairline", Color(0.90, 0.79, 0.565), 1.6, 0.85, 1.0, 1.0],
+	"chrome": ["coat", Color(0.87, 0.88, 0.89), 0.75, 0.16, 1.0, 0.03, {"used": 0.25}],
+	"gun_body": ["powder", Color(0.345, 0.365, 0.335), 1.0, 0.95, 0.0, 1.0],
+	# plastic, rubber, paint
+	"rubber": ["gum", Color(0.185, 0.185, 0.19), 1.0, 1.0, 0.0, 1.0],
+	"plastic_black": ["abs", Color(0.178, 0.182, 0.19), 1.0, 1.0, 0.0, 1.8],
+	"plastic_grey": ["abs", Color(0.625, 0.63, 0.62), 1.0, 1.0, 0.0, 1.8],
+	"plastic_white": ["abs", Color(0.955, 0.95, 0.925), 1.2, 0.8, 0.0, 1.3],
+	"red": ["abs", Color(0.76, 0.115, 0.095), 1.2, 0.75, 0.0, 0.5],
+	"marker_blue": ["abs", Color(0.16, 0.315, 0.54), 1.2, 0.8, 0.0, 0.6],
+	"strip_blue": ["abs", Color(0.32, 0.52, 0.74), 1.2, 0.8, 0.0, 0.5], "strip_amber": ["abs", Color(0.90, 0.70, 0.27), 1.2, 0.8, 0.0, 0.5],
+	"terracotta": ["render", Color(0.70, 0.405, 0.285), 2.0, 1.0, 0.0, 1.0],
+	"glass_green": ["coat", Color(0.035, 0.20, 0.115), 0.125, 0.12, 0.0, 0.0],
+	"enamel_green": ["coat", Color(0.105, 0.205, 0.17), 0.5, 0.25, 0.0, 0.06],
+	"cork": ["grain", Color(0.80, 0.60, 0.42), 0.8, 1.0, 0.0, 0.6], "soil": ["grain", Color(0.27, 0.205, 0.16), 1.0, 1.1, 0.0, 2.0],
+	"croissant": ["timber", Color(1.0, 0.80, 0.52), 6.0, 0.8, 0.0, 0.6, {"polish": 0.0, "used": 0.0}],
+	"coffee": ["coat", Color(0.17, 0.105, 0.07), 0.5, 0.25, 0.0, 0.0], "ball_blue": ["coat", Color(0.12, 0.30, 0.62), 0.5, 0.18, 0.0, 0.0],
+	"apple": ["coat", Color(0.72, 0.16, 0.10), 1.0, 0.55, 0.0, 0.2], "apple2": ["coat", Color(0.55, 0.66, 0.20), 1.0, 0.55, 0.0, 0.2],
+	"smoke_glass": ["coat", Color(0.06, 0.065, 0.07), 0.125, 0.14, 0.0, 0.0], "lens": ["coat", Color(0.06, 0.05, 0.10), 0.125, 0.08, 0.0, 0.0],
+	"leaf": ["houseleaf", Color(0.92, 0.95, 0.80), 0.0, 1.0, 0.0, 1.0], "leaf2": ["houseleaf", Color(0.70, 0.86, 0.66), 0.0, 0.85, 0.0, 1.0],
+	# print
+	"print": ["atlas", Color(0.94, 0.94, 0.93), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.82}], "print2": ["atlas2", Color(0.94, 0.94, 0.93), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.7}],
+	"mug_print": ["atlas", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.3}], "print_gloss": ["atlas", Color(0.94, 0.94, 0.94), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.16}],
+	"print_glow": ["atlas", Color(0.5, 0.5, 0.5), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.5}],
+	"print_white": ["paper", Color(0.95, 0.945, 0.925), 1.0, 1.0, 0.0, 1.0],
+	"led_dark": ["abs", Color(0.12, 0.44, 0.26), 1.2, 0.8, 0.0, 0.5],
 	# little lights: emission is set by tower.gd
-	"downlight": ["coat", Color(0.80, 0.80, 0.80), 1.0, 1.0, 0.0, 0.0], "lamp_glow": ["coat", Color(0.7, 0.7, 0.7), 1.0, 1.0, 0.0, 0.0],
-	"led_green": ["coat", Color(0.05, 0.10, 0.06), 1.0, 1.0, 0.0, 0.0], "led_blink": ["coat", Color(0.05, 0.10, 0.06), 1.0, 1.0, 0.0, 0.0], "led_red": ["coat", Color(0.16, 0.03, 0.03), 1.0, 1.0, 0.0, 0.0],
-	"led_amber": ["coat", Color(0.14, 0.09, 0.02), 1.0, 1.0, 0.0, 0.0], "screen_small": ["coat", Color(0.03, 0.05, 0.06), 1.0, 0.4, 0.0, 0.0], "glowstrip": ["coat", Color(0.62, 0.68, 0.55), 1.0, 1.0, 0.0, 0.0], "gun_lens": ["coat", Color(0.25, 0.27, 0.27), 1.0, 0.15, 0.0, 0.0],
+	"downlight": ["coat", Color(0.80, 0.80, 0.80), 0.125, 1.0, 0.0, 0.0], "lamp_glow": ["coat", Color(0.7, 0.7, 0.7), 0.125, 1.0, 0.0, 0.0],
+	"led_green": ["coat", Color(0.05, 0.10, 0.06), 0.125, 1.0, 0.0, 0.0], "led_blink": ["coat", Color(0.05, 0.10, 0.06), 0.125, 1.0, 0.0, 0.0], "led_red": ["coat", Color(0.16, 0.03, 0.03), 0.125, 1.0, 0.0, 0.0],
+	"led_amber": ["coat", Color(0.14, 0.09, 0.02), 0.125, 1.0, 0.0, 0.0], "screen_small": ["coat", Color(0.03, 0.05, 0.06), 0.125, 0.4, 0.0, 0.0], "glowstrip": ["coat", Color(0.62, 0.68, 0.55), 0.125, 1.0, 0.0, 0.0], "gun_lens": ["coat", Color(0.25, 0.27, 0.27), 0.125, 0.15, 0.0, 0.0],
 	# outside
-	"concrete": ["concrete", Color(0.86, 0.85, 0.83), 0.25, 1.0, 0.0, 1.0],
-	"clad": ["coat", Color(0.83, 0.84, 0.835), 1.0, 0.85, 0.15, 0.4],
-	"clad_dark": ["coat", Color(0.25, 0.27, 0.29), 1.5, 0.85, 0.3, 0.5],
-	"roof": ["concrete", Color(0.66, 0.66, 0.66), 0.5, 1.0, 0.0, 0.5],
-	"plate": ["plate", Color(0.60, 0.61, 0.62), 2.5, 1.0, 0.45, 1.0],
-	"steel_ext": ["coat", Color(0.66, 0.68, 0.69), 6.0, 0.85, 0.55, 0.6],
-	"solar": ["coat", Color(0.035, 0.055, 0.12), 1.0, 0.18, 0.35, 0.0],
-	"slit": ["coat", Color(0.10, 0.12, 0.14), 1.0, 0.2, 0.2, 0.0],
-	"obstruction": ["coat", Color(0.55, 0.05, 0.04), 1.0, 0.3, 0.0, 0.0], "beacon_white": ["coat", Color(0.7, 0.7, 0.68), 1.0, 0.2, 0.0, 0.0], "beacon_green": ["coat", Color(0.10, 0.45, 0.25), 1.0, 0.2, 0.0, 0.0],
+	"concrete": ["concrete", Color(0.86, 0.85, 0.83), 1, 1.0, 0.0, 1.0],
+	"clad": ["galva", Color(0.83, 0.84, 0.835), 1.0, 0.85, 0.15, 0.6],
+	"clad_dark": ["galva", Color(0.25, 0.27, 0.29), 1.0, 0.85, 0.3, 0.6],
+	"roof": ["concrete", Color(0.66, 0.66, 0.66), 2, 1.0, 0.0, 0.5],
+	"plate": ["tread", Color(0.60, 0.61, 0.62), 1, 1.0, 0.45, 1.0],
+	"steel_ext": ["galva", Color(0.66, 0.68, 0.69), 1.0, 0.85, 0.55, 0.6],
+	"solar": ["coat", Color(0.035, 0.055, 0.12), 0.125, 0.18, 0.35, 0.0],
+	"slit": ["coat", Color(0.10, 0.12, 0.14), 0.125, 0.2, 0.2, 0.0],
+	"obstruction": ["coat", Color(0.55, 0.05, 0.04), 0.125, 0.3, 0.0, 0.0], "beacon_white": ["coat", Color(0.7, 0.7, 0.68), 0.125, 0.2, 0.0, 0.0], "beacon_green": ["coat", Color(0.10, 0.45, 0.25), 0.125, 0.2, 0.0, 0.0],
 }
 const GLOWS := {
 	"led_green": Vector3(0.10, 1.5, 0.35), "led_red": Vector3(1.6, 0.08, 0.05), "led_amber": Vector3(1.6, 0.75, 0.08), "screen_small": Vector3(0.12, 0.42, 0.52), "print_glow": Vector3(0.9, 0.9, 0.9), "glowstrip": Vector3(0.02, 0.035, 0.015), "star": Vector3(0.9, 1.0, 1.25), "glass_green": Vector3(0.0, 0.03, 0.012),
@@ -91,10 +116,11 @@ var outer := {}
 var glass := []      ## window glass
 var clear := {}
 var special := {}    ## surfaces with a shader of their own (tower/interior/)
-var _in := preload("res://tower/surf_in.gdshader")
 var _out := preload("res://tower/surf_out.gdshader")
 var _clear := preload("res://tower/clear.gdshader")
 var _flat: ImageTexture
+var _use := preload("res://assets/tower/use.png")
+var core := Vector2(Airport.TOWER_POS.x, Airport.TOWER_POS.z)
 
 func _init() -> void:
 	var im := Image.create(4, 4, false, Image.FORMAT_RGB8); im.fill(Color(0.5, 0.5, 1.0)); _flat = ImageTexture.create_from_image(im)
@@ -111,16 +137,39 @@ func get_mat(n: String, outside: bool) -> Material:
 	var cache := outer if outside else inner
 	if cache.has(n): return cache[n]
 	if not T.has(n): push_warning("tower: no material " + n)
-	var d: Array = T.get(n, T["plastic_grey"])
-	var m := ShaderMaterial.new(); m.shader = _out if outside else _in
-	m.set_shader_parameter("tex_a", load("res://assets/tower/%s.png" % d[0] if d[0].begins_with("atlas") else "res://assets/tower/%s_a.png" % d[0]))
-	m.set_shader_parameter("tex_n", _flat if d[0].begins_with("atlas") or d[5] == 0.0 else load("res://assets/tower/%s_n.png" % d[0]))
-	m.set_shader_parameter("tint", d[1]); m.set_shader_parameter("uv_scale", Vector2.ONE * (d[2] if d[2] > 0.0 else 1.0))
-	m.set_shader_parameter("rough", d[6] if d.size() > 6 else d[3]); m.set_shader_parameter("metal", d[4]); m.set_shader_parameter("bump", d[5])
+	var d: Array = T.get(n, T["plastic_grey"]); var kind: Dictionary = TEX.get(d[0], {"shader": "surf_in", "per": Vector2.ONE}); var x: Dictionary = d[6] if d.size() > 6 else {}
+	var m := ShaderMaterial.new(); m.shader = _out if outside else load("res://tower/%s.gdshader" % kind.shader)
+	dress(m, d[0], d[5] == 0.0)
+	var per: Vector2 = kind.per if kind.has("per") else Vector2.ONE / float(Photo.SIZE[d[0]])
+	m.set_shader_parameter("tint", d[1]); m.set_shader_parameter("uv_scale", per * (d[2] if d[2] > 0.0 else 1.0))
+	m.set_shader_parameter("rough", x.get("gloss", d[3])); m.set_shader_parameter("metal", d[4]); m.set_shader_parameter("bump", d[5])
+	if not outside: for k in ["used", "untile", "polish", "fuzz"]: m.set_shader_parameter(k, x.get(k, kind.get(k, 0.0)))
 	if GLOWS.has(n): m.set_shader_parameter("glow", GLOWS[n])
 	if n == "print_glow": m.set_shader_parameter("glow_tex", 1.0)
+	if not outside: m.set_shader_parameter("core", core)
 	cache[n] = m
 	return m
+
+## Puts the maps of a texture family on a material.
+func dress(m: ShaderMaterial, tex: String, smooth := false) -> void:
+	m.set_shader_parameter("tex_a", load(map(tex, "a"))); m.set_shader_parameter("tex_n", _flat if smooth or tex.begins_with("atlas") else load(map(tex, "n"))); m.set_shader_parameter("use_map", _use)
+	if TEX.get(tex, {}).get("shader", "") == "surf_wood": m.set_shader_parameter("end_a", load("res://assets/tower/timber_end_a.png")); m.set_shader_parameter("end_n", load("res://assets/tower/timber_end_n.png"))
+
+## Where the colour (a) and normal (n) picture of a family lies: photographs in assets/photo, computed ones in assets/tower.
+static func map(tex: String, which: String) -> String:
+	if Photo.SIZE.has(tex): return "res://assets/photo/%s_%s.webp" % [tex, which]
+	return "res://assets/tower/%s.png" % (tex if tex.begins_with("atlas") else tex + "_" + which)
+
+## The desks of the cab are worn where people lean on them, the carpet where they put their feet. where: [x, z, reach, strength] in tower space.
+func wear(where: Array, front: float) -> void:
+	while where.size() < 4: where.append(Vector4.ZERO)
+	for n in ["laminate", "oak"]: get_mat(n, false).set_shader_parameter("rim", Vector4(front - (0.016 if n == "oak" else 0.004), 0.17, 50.6, 1.0)); get_mat(n, false).set_shader_parameter("seat", where.map(func(s: Vector4) -> Vector4: return Vector4(s.x, s.y, s.z, s.w)))
+	var feet := where.map(func(s: Vector4) -> Vector4: var v := Vector2(s.x, s.y); v *= maxf(v.length() - 0.55, 0.0) / maxf(v.length(), 0.01); return Vector4(v.x, v.y, s.z * 1.25, s.w * 0.8))
+	get_mat("carpet", false).set_shader_parameter("seat", feet)
+
+## Window glass knows where its frame is: cleaning leaves its smears there.
+func glaze(m: ShaderMaterial, mesh: Mesh) -> void:
+	var b := mesh.get_aabb(); m.set_shader_parameter("use_map", _use); m.set_shader_parameter("pane", Vector2(b.position.y, b.end.y)); glass.append(m)
 
 func set_in(param: String, v: Variant) -> void:
 	for k in inner: inner[k].set_shader_parameter(param, v)

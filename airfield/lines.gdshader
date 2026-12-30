@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled;
 
 global uniform float g_wetness;
+#include "res://world/murk.gdshaderinc"
 uniform sampler2D glyphs : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 
@@ -73,9 +74,10 @@ void fragment() {
 		a *= (1.0 - smoothstep(0.15, 0.95, r)) * (0.4 + texture(noise, wp.xz / 3.1).g);
 	}
 	if (a < 0.002) discard;
-	ALBEDO = COLOR.rgb * mix(1.0, 0.72, g_wetness);
+	float grey = dot(COLOR.rgb, vec3(0.3, 0.6, 0.1)); float film = pat.w < 0.5 || pat.w > 1.5 && pat.w < 2.5 ? 0.30 * smoothstep(0.35, 0.75, texture(noise, wp.xz / 29.0).r) : 0.0;   // tyres and dust leave a grey film on paint
+	ALBEDO = mix(COLOR.rgb, vec3(0.10 + 0.35 * grey), film) * mix(1.0, 0.72, g_wetness);
 	ALPHA = a;
 	ROUGHNESS = mix(0.8, 0.22, g_wetness);
-	SPECULAR = 0.4;
+	SPECULAR = 0.4; EMISSION = murk(wp, CAMERA_POSITION_WORLD);
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 }

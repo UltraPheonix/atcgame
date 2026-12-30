@@ -1,4 +1,4 @@
-"""Prints and textures for the new cab interior: assets/tower/atlas2.png (nameplate, newspapers, notes, labels) and a calmer carpet.
+"""Prints and textures for the new cab interior: assets/tower/atlas2.png (nameplate, newspapers, notes, labels), soil and cork.
 Run: python3 tools/make_interior_tex.py. tools/make_interior.py reads RECT2 from here."""
 import os, random, sys
 A2W, A2H = 2048, 1536
@@ -53,12 +53,7 @@ def main():
     sheet("roster2", "WHO SITS WHERE", [("DESK", "EARLY", "LATE"), ("Delivery", "Jo", "Ana"), ("Ground", "Sam", "Theo"), ("Tower", "you", "you"), ("Approach", "Ines", "Kai"), ("Kettle", "Theo", "Sam")], (24, 130, 235))
     sheet("wx2", "DAILY CHECKS", [("WHAT", "DONE"), ("Radios, both sets", "0605"), ("Crash phone", "0610"), ("Lights, all steps", "0615"), ("Signal lamp", "0620"), ("Generator, 5 min", "0640"), ("Clocks", "0641"), ("Biscuits", "low!")], (24, 240))
     im = im.resize((A2W, A2H), Image.LANCZOS); a = np.asarray(im).astype(np.float32); a += np.random.default_rng(2).normal(0, 1.6, a.shape[:2])[..., None]; Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(mt.OUT + "/atlas2.png")
-    # carpet: long low-contrast tiles laid like bricks, woven in warm charcoal with a few blue and ochre threads
-    n = 1024; rng = np.random.default_rng(12); yy, xx = np.mgrid[0:n, 0:n]; row = yy // 256; xs = (xx + (row % 2) * 512 + row * 170) % n; tile = rng.random((4, 2))[row, xs // 512]
-    lo = mt.blur(rng.random((n, n)), 1.5); lo = (lo - lo.min()) / np.ptp(lo); rib = .5 + .5 * np.sin(yy * 2 * np.pi / 12 + 1.2 * np.sin(xs * 2 * np.pi / 512)); streak = mt.nd.gaussian_filter1d(rng.random((n, n)), 14, axis=1, mode="wrap"); streak = (streak - streak.mean()) / streak.std()
-    seam = np.minimum(np.minimum(xs % 512, 511 - xs % 512), np.minimum(yy % 256, 255 - yy % 256)); sm = np.clip(seam / 2.2, 0, 1); h = lo * .8 + rib * .4; big = mt.fbm(n, 5, rng); c = (.60 + .26 * (h - .55) + .045 * (tile - .5) + .035 * streak + .12 * (big - .5)) * (.84 + .16 * sm)
-    blu = mt.nd.gaussian_filter1d((rng.random((n, n)) > .996).astype(float), 9, axis=1, mode="wrap") * 9; och = mt.nd.gaussian_filter1d((rng.random((n, n)) > .9975).astype(float), 8, axis=1, mode="wrap") * 9
-    mt.save("carpet2", np.dstack([c + och * .16 - blu * .04, c * .985 + och * .09 + blu * .02, c * .97 + blu * .12]), .95 + 0 * c, h * (.4 + .6 * sm), 2.4)
+    rng = np.random.default_rng(12)
     # grain: potting soil and cork
     n = 512; q = mt.blur(rng.random((n, n)), 2.2); q = (q - q.mean()) / q.std(); f = mt.blur(rng.random((n, n)), .8); f = (f - f.mean()) / f.std(); big = mt.fbm(n, 6, rng); mt.save("grain", np.clip(.62 + q * .13 + f * .05 + .2 * (big - .5), 0, 1), .95 + 0 * q, q + .3 * f, .9); mt.imports()
 

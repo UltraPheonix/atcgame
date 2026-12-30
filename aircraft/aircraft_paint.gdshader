@@ -5,6 +5,7 @@ render_mode cull_back, diffuse_burley, specular_schlick_ggx;
 
 global uniform float g_night;
 global uniform float g_wetness;
+#include "res://world/murk.gdshaderinc"
 
 uniform vec4 dims = vec4(37.6, 3.85, 2.07, 1.975); // length, centreline height, half height, half width
 uniform vec4 ck_rect = vec4(0.0, 1.0, 0.0, 1.0);
@@ -175,13 +176,27 @@ void fragment() {
 			// weathering: soft streaks below doors and wing root, darker keel
 			float n = vnoise(vec2(p.z * 0.9, p.y * 3.0)) * 0.6 + vnoise(vec2(p.z * 5.0, p.y * 1.3)) * 0.4;
 			alb *= 1.0 - dirt * 0.16 * smoothstep(-0.3, -1.0, h) * n; alb *= 1.0 - dirt * 0.05 * n;
+			// the airflow draws everything aft: oil and grime from the wheel wells and drains in long thin lines under the belly, soot on the tail cone round the auxiliary turbine
+			float fz = p.z / dims.x; float run = vnoise(vec2(p.z * 0.16, arc * 8.0)) * 0.65 + vnoise(vec2(p.z * 0.5, arc * 21.0)) * 0.35;
+			alb *= 1.0 - dirt * 0.62 * smoothstep(0.46, 0.80, run) * smoothstep(-0.42, -0.90, h) * smoothstep(0.40, 0.52, fz) * (1.0 - 0.6 * smoothstep(0.6, 0.95, fz));
+			alb = mix(alb, vec3(0.05, 0.046, 0.042), dirt * 0.75 * smoothstep(0.962, 0.998, fz + (run - 0.5) * 0.02));
+			// rain drags dust down from the door sills and window frames
+			float drip = smoothstep(0.62, 0.90, vnoise(vec2(p.z * 5.5, p.y * 0.35 + seed))) * smoothstep(0.35, 0.05, h) * smoothstep(-0.65, -0.15, h); alb *= 1.0 - dirt * 0.17 * drip * near;
+			// radome: another workshop, another batch of paint, and a joint all round
+			float rd = dims.x * 0.034; alb *= 1.0 - 0.045 * cov(p.z - rd, px); alb *= 1.0 - 0.45 * line(p.z - rd, 0.014, px);
+			// thin skin on frames and stringers is never quite flat: the mirrored horizon wobbles from plate to plate
+			if (near > 0.01) {
+				vec2 w = vec2(p.z / 0.53, arc / 0.62); vec2 cell = floor(w); vec2 b = (fract(w) - 0.5) * (0.010 + 0.014 * h21(cell + seed)); vec2 lo = vec2(vnoise(w * 0.31), vnoise(w * 0.27 + 9.0)) - 0.5;
+				vec2 t = (b * 0.7 + lo * 0.022) * near; vec3 ax = (VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz; NORMAL = normalize(NORMAL + ax * t.x + normalize(cross(NORMAL, ax)) * t.y * side);
+				alb *= 1.0 + (h21(floor(vec2(p.z / (dims.x / 11.0) + 0.5, arc / (dims.z * 0.85) + 20.0)) + seed) - 0.5) * 0.035;
+			}
 		}
 		if (mid == 3 && emblem_rect.z > 0.0) {
 			vec2 uv = vec2((p.z - emblem_rect.x) * (emblem_rect.w > 0.5 ? -side : 1.0), emblem_rect.y - p.y) / emblem_rect.z + 0.5; vec4 m = sdf_mark(emblem_tex, uv, emblem_rect.z, px);
 			alb = mix(alb, c_em1, m.r); alb = mix(alb, c_em2, m.g);
 		}
 		if (mid == 3) emi += alb * logo * g_night * 0.55 * smoothstep(fin.x - 1.0, fin.x + 1.0, p.y) * (1.0 - 0.45 * clamp((p.y - fin.x) / (fin.z - fin.x), 0.0, 1.0));
-		if (mid == 4) alb *= 1.0 - dirt * 0.10 * vnoise(p.zy * vec2(1.4, 5.0));
+		if (mid == 4) { float s4 = vnoise(p.zy * vec2(0.5, 7.0)) * 0.6 + vnoise(p.zy * vec2(1.4, 19.0)) * 0.4; alb *= 1.0 - dirt * 0.30 * smoothstep(0.35, 0.8, s4); }
 		if (mid == 14) alb *= 1.0 - dirt * 0.22 * (0.4 + 0.6 * vnoise(vec2(p.z * 0.8, p.x * 2.5)));
 	} else if (mid == 1 || mid == 16) {
 		alb = mid == 1 ? vec3(0.50, 0.525, 0.545) : mix(c_base, vec3(0.62), 0.55); rough = 0.40; coat = 0.35;
@@ -190,6 +205,9 @@ void fragment() {
 		float ax = max(fwidth(arc), 1e-5); sp1 = clamp((0.0012 + ax * 0.5 - min(abs(a - 0.15), abs(a - 0.615))) / ax, 0.0, 1.0) * min(1.0, 0.0024 / ax);
 		alb *= 1.0 - 0.28 * clamp(rib + sp1, 0.0, 1.0);
 		float n = vnoise(vec2(x * 2.2, p.z * 0.55)) * 0.6 + vnoise(vec2(x * 9.0, p.z * 0.9)) * 0.4; alb *= 1.0 - dirt * 0.22 * n * smoothstep(0.1, 0.9, a);
+		// plates of slightly different metal and age, fuel and oil drawn back over them, walkway edge near the root
+		vec2 pl = vec2(x / 2.7, a * 3.2 + step(0.15, a) * 7.0 + step(0.615, a) * 13.0); alb *= 1.0 + (h21(floor(pl) + seed + step(0.0, p.x) * 31.0) - 0.5) * 0.10 * (1.0 - smoothstep(0.15, 0.8, px));
+		float st = vnoise(vec2(x * 5.0, p.z * 0.22 + seed)) * 0.6 + vnoise(vec2(x * 17.0, p.z * 0.4)) * 0.4; alb *= 1.0 - dirt * 0.34 * smoothstep(0.50, 0.85, st) * smoothstep(0.30, 0.95, a); rough += 0.10 * st;
 		if (arc < 0.0) alb *= 0.93;
 	} else if (mid == 2) { alb = vec3(0.80, 0.81, 0.82); metal = 1.0; rough = 0.20 + 0.12 * vnoise(p.zx * 6.0); }
 	else if (mid == 24) { alb = vec3(0.68, 0.70, 0.72); metal = 0.85; rough = 0.34; }
@@ -211,6 +229,6 @@ void fragment() {
 	if (soot > 0.0) { float n = vnoise(p.zy * 0.7 + seed) * 0.6 + vnoise(p.zx * 2.1) * 0.4; float k = clamp(soot * 1.7 - n, 0.0, 1.0); alb = mix(alb, vec3(0.018, 0.016, 0.015), k); rough = mix(rough, 0.95, k); coat *= 1.0 - k; metal *= 1.0 - k; emi *= 1.0 - k; }
 	if (glow > 0.0) emi += alb * vec3(1.0, 0.42, 0.12) * glow;
 	float wet = g_wetness * (1.0 - metal) * 0.45; rough = mix(rough, 0.16, wet); alb *= 1.0 - 0.10 * wet;
-	ALBEDO = alb; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = emi; CLEARCOAT = coat; CLEARCOAT_ROUGHNESS = 0.06;
+	ALBEDO = alb; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = emi + murk((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD); CLEARCOAT = coat; CLEARCOAT_ROUGHNESS = 0.06;
 	AO = mix(0.55, 1.0, smoothstep(-0.2, 2.2, p.y)); AO_LIGHT_AFFECT = 0.0;
 }

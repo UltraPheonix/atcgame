@@ -2,10 +2,10 @@ class_name AfLines
 extends RefCounted
 ## Collects painted lines, stains and painted text into one mesh for lines.gdshader. Drawn in the order added.
 
-const WHITE := Color(0.80, 0.80, 0.77)
-const YELLOW := Color(0.83, 0.52, 0.045)
+const WHITE := Color(0.74, 0.74, 0.71)
+const YELLOW := Color(0.70, 0.445, 0.050)
 const BLACK := Color(0.018, 0.018, 0.02)
-const RED := Color(0.40, 0.030, 0.026)
+const RED := Color(0.255, 0.024, 0.020)
 const Y := 0.004
 
 var _v := PackedVector3Array(); var _c := PackedColorArray(); var _uv := PackedVector2Array(); var _uv2 := PackedVector2Array()

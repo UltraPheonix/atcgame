@@ -3,7 +3,7 @@ extends RefCounted
 ## Tiny mesh builder for buildings and equipment. Everything shares structures.gdshader: colour in COLOR (sRGB),
 ## night glow in COLOR.a, surface pattern in UV2.x with one parameter in UV2.y, metres in UV.
 
-enum {PLAIN, SEAM, CORRUGATED, CURTAIN, PANEL, GLOW, PAINT, WINDOWS, ROOF, SKYLIGHT, LOUVER, DOOR, SOLAR, CHROME, LEAF, GLASS, CARPAINT}
+enum {PLAIN, SEAM, CORRUGATED, CURTAIN, PANEL, GLOW, PAINT, WINDOWS, ROOF, SKYLIGHT, LOUVER, DOOR, SOLAR, CHROME, LEAF, GLASS, CARPAINT, BARK}
 
 var v := PackedVector3Array(); var n := PackedVector3Array(); var c := PackedColorArray(); var uv := PackedVector2Array(); var uv2 := PackedVector2Array(); var ix := PackedInt32Array()
 var xf := Transform3D.IDENTITY
@@ -11,7 +11,7 @@ static var _mat: ShaderMaterial
 
 static func material() -> ShaderMaterial:
 	if _mat == null:
-		_mat = ShaderMaterial.new(); _mat.shader = load("res://airfield/structures.gdshader"); _mat.set_shader_parameter("noise", load("res://assets/airfield/noise.png"))
+		_mat = ShaderMaterial.new(); _mat.shader = load("res://airfield/structures.gdshader"); _mat.set_shader_parameter("noise", load("res://assets/airfield/noise.png")); Photo.lay(_mat, {"zinc_": "zinc", "cast": "cast", "felt_": "felt_roof", "bark": "bark"})
 	return _mat
 
 ## p0..p3 clockwise seen from the front. uv in metres: u along p0->p1, v along p0->p3.
