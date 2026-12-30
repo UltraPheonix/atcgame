@@ -102,13 +102,17 @@ func begin(i: Dictionary) -> bool:
 			r.callsign = a.callsign; r.ac_id = a.id; _plane_begin(k, a); if r.pair == "": r.pair = b.w.pair_of(a.runway if "runway" in a and str(a.runway) != "" else b.w.landing())
 		_:
 			match k:
-				"flat_tyre": var a: Aircraft = _pick(Sim.aircraft.filter(func(o): return o.phase in [P.TAXI_IN, P.TAXI_OUT])); if a == null: return false; r.callsign = a.callsign; r.ac_id = a.id; r.stand = a.stand; n.taxi = Airport.nearest_node(a.pos, ["taxi"]); i.place = "taxi:" + n.taxi; i.where = "Taxiway " + n.taxi.left(1)
+				"flat_tyre":
+					var a: Aircraft = _pick(Sim.aircraft.filter(func(o): return o.phase in [P.TAXI_IN, P.TAXI_OUT])); if a == null: return false
+					r.callsign = a.callsign; r.ac_id = a.id; r.stand = a.stand; n.taxi = Airport.nearest_node(a.pos, ["taxi"]); i.place = "taxi:" + n.taxi; i.where = "Taxiway " + n.taxi.left(1)
 				"deer", "stranger": pass
 				"lift_stuck": if bld() != null and bld().breakers.lift == "on": bld().set_breaker("lift", false); n.lift = true
 				"ground_power": b.plants.power = 0.0
 				"deice_short": if f() != null: n.fluid = f().deicing.fluid_l; f().deicing.fluid_l = minf(f().deicing.fluid_l, 4200.0)
 				"fence_hole": b.plants.fence_hole = true
-				"desk_ill": var who: String = b.staff.seat.get(r.desk, ""); if not b.staff.p.has(who) or b.staff.p[who].ill: return false; b.staff.p[who].ill = true; r.person = who
+				"desk_ill":
+					var who: String = b.staff.seat.get(r.desk, ""); if not b.staff.p.has(who) or b.staff.p[who].ill: return false
+					b.staff.p[who].ill = true; r.person = who
 				"desk_full": r.person = b.staff.seat.get(r.desk, "")
 				"close_call": r.desk = "APP" if b.rng.randf() < 0.6 else "TWR"; r.person = b.staff.seat.get(r.desk, "")
 				"tyre_burst", "long_landing": _drop(i)
@@ -158,6 +162,8 @@ func tick(i: Dictionary, dt: float) -> void:
 		"drone": if f() != null and not f().drone.is_empty(): f().drone.t = minf(f().drone.t, 300.0)
 		"deice_short": if f() != null: f()._said.erase("fluid")
 		"gate_blocked", "bridge", "tow_broken", "flight_crew", "flat_tyre": _stay(i, dt)
+		"fuel_spill", "stand_fire", "truck_crash": if f() != null and f().fuel_stop: _pressed(i, "switch:fuel_stop")
+		"gen_stops": if bld().gen2_mode == "RUN" and Building.turning(bld().gen2): _pressed(i, "switch:gen2")
 	if x.has("t") and x.has("part"): x.t += dt
 	if i._k.src == "plane": _fly(i, dt)
 	if i.kind == "drone" and x.has("t") == false: x.t = 0.0
@@ -165,6 +171,17 @@ func tick(i: Dictionary, dt: float) -> void:
 func _stay(i: Dictionary, dt: float) -> void:
 	var a: Aircraft = Sim.by_id(i.ref.ac_id) if i.ref.ac_id != 0 else null; if a == null: return
 	if a.phase == P.PARKED: w.delay(a, dt); b.gates.why[a.id] = i.title
+	if i.kind == "flat_tyre" and a.phase in [P.TAXI_IN, P.TAXI_OUT]: _halt(a, true)
+func _halt(a: Aircraft, on: bool) -> void:
+	var st: Variant = Sim.state_of(a); if st != null: st.hold_cmd = on; a.holding = on or st.at_stop
+## He has done it with the real button, wherever that is: then the incident knows, and does not offer it once more
+func _pressed(i: Dictionary, id: String) -> void:
+	if i._used.has(id): return
+	for wy: Dictionary in i._ways:
+		if wy.id != id: continue
+		i._used[id] = "yes"; i._hold = minf(i._hold, wy.get("hold", 1.0)); i.proposal = {}
+		for v: String in String(wy.get("fx", "")).split(" ", false): i._fx.append(v)
+		b.incidents._refresh(i)
 func _fly(i: Dictionary, dt: float) -> void:
 	if i._landed: return
 	var a: Aircraft = Sim.by_id(i.ref.ac_id)
@@ -322,6 +339,7 @@ func close(i: Dictionary) -> void:
 	if k == "lift_stuck" and x.get("lift", false): bld().set_breaker("lift", true)
 	if k == "desk_ill" and b.staff.p.has(i.ref.person): var q: Dictionary = b.staff.p[i.ref.person]; q.tired = maxf(q.tired, 70.0);
 	if k == "drone" and f() != null: f().drone = {}
+	if k == "flat_tyre": var a: Aircraft = Sim.by_id(i.ref.ac_id); if a != null and a.phase in [P.TAXI_IN, P.TAXI_OUT]: _halt(a, false)
 	if i._k.src == "plane": var a: Aircraft = Sim.by_id(i.ref.ac_id); if a != null: a.emergency = ""; a.on_fire = false; a.tags.erase("gear_stuck"); a.tags.erase("event_go_around")
 	if i.large and w.f != null and Sim.vehicles_mod != null and b.with_cars: Sim.vehicles_mod.recall()
 ## What the next incident in the chain is about

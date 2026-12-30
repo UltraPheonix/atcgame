@@ -13,9 +13,9 @@ In the first [[grace]] minutes of a shift nothing breaks. Use them to look aroun
 You get full points if you are quick, fewer if you are slow. If you act on the warning, before it happens, you still get more than half.
 -> now
 -> alarm_list
--> f_planes
+-> fault_planes
 -> e_help
-=== f_planes | What a fault does to the planes
+=== fault_planes | What a fault does to the planes
 A fault inside the tower reaches the sky within seconds. It is over when the machine works again, not before.
 = Approach radar dead | Center sends half as many planes, and they come 4 miles further apart. The waiting line outside grows.
 = Flight data dead | Delivery writes every clearance by hand: one in two and a half minutes. Planes wait at the gates.

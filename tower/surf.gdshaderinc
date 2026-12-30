@@ -124,7 +124,9 @@ void fragment() {
 	vec3 wN = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; float cab = smoothstep(48.4, 50.0, wp.y - g_tower_y);
 	float hid = four > 0.5 ? COLOR.a * COLOR.a * (level != vec3(1.0) ? level.y : 1.0) : 0.0; e += hid * edge_l * cab;
 	e += sun_in * cab * b.r * (0.62 - 0.38 * wn.y) * (1.0 + 0.55 * clamp(dot(wp.xz - core, sun_to) / 7.0, -1.0, 1.0));
-	e += screen_light(wp, wN); e += fill * max(cab, every_room) * (0.75 + 0.25 * wn.y);
+	e += screen_light(wp, wN); // the lamps' share of what bounces about: in the cab, in the rooms below, in the floors
+	vec3 back = mix(mix(room_l2 * 0.08, room_l * 0.05, every_room), room_l * 0.14 + lamp_l * 0.05, cab);
+	e += (fill * max(cab, every_room) + back) * (0.75 + 0.25 * wn.y);
 	NORMAL = N;
 	ALBEDO = clamp(c, vec3(0.004), vec3(0.92));
 	METALLIC = shiny;

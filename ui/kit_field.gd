@@ -109,7 +109,7 @@ func runway(ci: CanvasItem, pair: String, opt := {}) -> void:
 func solid() -> Array:
 	var out := []
 	for pair in Airport.PAIRS: var q: Dictionary = Airport.PAIRS[pair]; var a := at(q.x0 - 60.0, q.z); var b := at(q.x1 + 60.0, q.z); out.append([Rect2(a, b - a).grow_individual(0, strip_h() * 0.5, 0, strip_h() * 0.5), 20.0]); out.append([Rect2(b.x, b.y - 16, 70, 32), 60.0]); out.append([Rect2(a.x - 70, a.y - 16, 70, 32), 60.0])
-	for n in letters(): out.append([Rect2(n[1], Vector2.ZERO).grow(11.0 * k), 30.0])
+	for n in letters(): out.append([Rect2(n[1], Vector2.ZERO).grow(11.0 * k), 70.0])
 	for id in Airport.stands: # the numbers of the gates
 		var st: Dictionary = Airport.stands[id]; var p := at(st.x, st.z + 46.0)
 		if (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(p): out.append([Rect2(p, Vector2.ZERO).grow_individual(12.0 * k, 9.0 * k, 12.0 * k, 9.0 * k), 24.0])

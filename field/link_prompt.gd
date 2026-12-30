@@ -27,10 +27,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 class Card extends Control:
 	var p: LinkPrompt
+	## High up at the right, over the window: from the chair it must not hide a screen that is needed for the answer.
 	func _draw() -> void:
 		var q: Dictionary = p._q; if q.is_empty(): return
 		var a := smoothstep(0.0, 1.0, p._in); var body := UiKit.wrap(q.text, W - 44.0, 18); var under := UiKit.wrap(q.note, W - 44.0, 15); var h := 72.0 + body.size() * 23.0 + under.size() * 20.0
-		var r := Rect2(size.x - W - 18.0 + (1.0 - a) * 24.0, size.y * 0.5 - h * 0.5, W, h); var c: Color = UiKit.ALERT if q.urgent else UiKit.WARN
+		var r := Rect2(size.x - W - 18.0 + (1.0 - a) * 24.0, size.y * 0.13, W, h); var c: Color = UiKit.ALERT if q.urgent else UiKit.WARN
 		UiKit.box(self, r, Color(UiKit.BG, 0.88 * a), 6, Color(UiKit.LINE2, a), 1); draw_rect(Rect2(r.position + Vector2(0, 6), Vector2(4, h - 12)), Color(c, a))
 		var y := r.position.y + 31.0
 		for s in body: UiKit.text(self, Vector2(r.position.x + 22, y), s, 18, Color(UiKit.TEXT, a), true); y += 23.0

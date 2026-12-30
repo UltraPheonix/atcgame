@@ -105,9 +105,16 @@ static func _mi(v: float) -> String: return "%d" % int(v) if absf(v - roundf(v))
 func _wind_cells() -> Array:
 	var e: String = StripLogic.active_end(show) if show != "all" else (str(Sim.rwy_config.arr[0]) if not Sim.rwy_config.arr.is_empty() else "27R"); var w := Sim.wx.components(Airport.RWY[e].hdg); var h := roundi(w.x); var c := roundi(absf(w.y))
 	var st := StripLogic.runway_state(Airport.RWY[e].pair); var b: Building = Game.building; var blind: bool = b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == "")
-	var who := str(st.text).trim_prefix("Occupied by ") if st.level == 2 else ""
-	return [{"w": 206, "head": true, "val": e, "cap": "Runway to land on"}, {"w": 216, "cap": "Wind from the front" if h >= 0 else "Wind from behind", "val": "No data" if blind else "%d knots" % absi(h), "wait": h < -8 or blind}, {"w": 150, "cap": "From the side", "val": "No data" if blind else ("none" if c == 0 else "%d %s" % [c, "right" if w.y > 0.0 else "left"]), "wait": c > 22 and not blind},
-		{"cap": "Runway now", "val": ["Free", "Free", who if who != "Vehicle on the runway" else "A car", "Closed"][int(st.level)], "bad": st.level == 3, "col": UiKit.ARR if st.level == 2 else UiKit.GO}]
+	var who := str(st.text).trim_prefix("Occupied by ") if st.level == 2 else ""; var both := {}
+	if show == "all" and Sim.rwy_config.arr.size() > 1: # two runways to land on: say of both whether they are free
+		var used := []; var shut := []
+		for q in Sim.rwy_config.arr:
+			var lv := int(StripLogic.runway_state(Airport.RWY[q].pair).level)
+			if lv == 3: shut.append(q)
+			elif lv == 2: used.append(q)
+		both = {"cap": "Runways now", "val": "%s closed" % shut[0] if not shut.is_empty() else ("Both taken" if used.size() > 1 else ("%s taken" % used[0] if used.size() == 1 else "Both free")), "bad": not shut.is_empty(), "col": UiKit.GO if used.is_empty() else UiKit.ARR}
+	return [{"w": 206, "head": true, "val": " ".join(Sim.rwy_config.arr) if not both.is_empty() else e, "cap": "Runways to land on" if not both.is_empty() else "Runway to land on"}, {"w": 216, "cap": "Wind from the front" if h >= 0 else "Wind from behind", "val": "No data" if blind else "%d knots" % absi(h), "wait": h < -8 or blind}, {"w": 150, "cap": "From the side", "val": "No data" if blind else ("none" if c == 0 else "%d %s" % [c, "right" if w.y > 0.0 else "left"]), "wait": c > 22 and not blind},
+		both if not both.is_empty() else {"cap": "Runway now", "val": ["Free", "Free", who if who != "Vehicle on the runway" else "A car", "Closed"][int(st.level)], "bad": st.level == 3, "col": UiKit.ARR if st.level == 2 else UiKit.GO}]
 
 # ------------------------------------------------------------------ the page
 func paint() -> void:
@@ -115,7 +122,7 @@ func paint() -> void:
 	if says != "": UiKit.top(self, size.x, "Landing order", says, 1.0, UiKit.ON)
 	else: UiKit.top(self, size.x, "Landing order", "%d coming, %d of them yours" % [list.size(), coming] if not list.is_empty() else "nobody is coming")
 	var y := UiKit.TOP_H; var st := _state(); var h := UiKit.STRIP_H; rows.clear()
-	UiKit.headline(self, y, size.x, "Both runways" if show == "all" else "Runway " + StripLogic.active_end(show), "next lands in " + UiKit.mmss(list[0].t) if not list.is_empty() else "nobody on the way", st[0], st[1]); y += UiKit.BAY_H
+	UiKit.headline(self, y, size.x, "Both runways" if show == "all" else "Runway " + StripLogic.active_end(show), ("next lands in " + UiKit.mmss(list[0].t) if list[0].t >= 5.0 else "one lands now") if not list.is_empty() else "nobody on the way", st[0], st[1]); y += UiKit.BAY_H
 	var n := mini(_seen(), list.size())
 	for i in n:
 		var a: Aircraft = list[i].ac; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, _cells(list[i]), {"fit": 760.0, "side": "arr" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id, "dim": 0.35 if a.controller != position_id and not PanelCommon.sos(a) and a != Game.selected else 0.0}); y += h
@@ -138,7 +145,8 @@ func _side(r: Rect2) -> void:
 		var a: Aircraft = q.ac; var p := UiKit.final_at(r, clampf(q.nm, 0.0, 10.0), clampf(a.alt() - Units.FIELD_ELEV_FT, 0.0, 3400.0)); var c := UiKit.BAD if PanelCommon.sos(a) else UiKit.ARR
 		UiKit.plane(self, p, -90.0, c if a.controller == position_id else UiKit.M_PARKED, 34.0, a.type); if a == Game.selected: draw_arc(p, 24.0, 0, TAU, 40, UiKit.ON, 2.0, true)
 		tags.add(a.id, p, a.callsign, "%s ft" % thousands(int(snappedf(a.alt(), 100.0))), c, {"on": a == Game.selected, "r": 14.0, "pref": 0})
-	tags.solve(r.grow_individual(-8, -36, -8, -44), 9.0, [], [22.0, 40.0, 62.0]); tags.draw(self)
+	var line := UiKit.final_at(r, 0.0, 0.0).y      # the miles under the line stay free
+	tags.solve(r.grow_individual(-8, -36, -8, -44), 9.0, [[Rect2(r.position.x, line - 13.0, r.size.x, 48.0), 90.0]], [22.0, 40.0, 62.0]); tags.draw(self)
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:

@@ -91,12 +91,14 @@ func eta(id: String, place: String) -> float: return b.w.travel(p[id].place if p
 # ------------------------------------------------------------------ moving
 func go(id: String, place: String, then := Callable(), doing := "") -> float:
 	var x: Dictionary = p[id]; var from: String = x.place; var s := eta(id, place)
+	for d: String in helper: if helper[d] == id and place != "beside:" + d: helper[d] = ""      # whoever walks away helps nobody
 	if place == from and x.state != "way": s = 2.0
 	x.from = from; x.place = place; x.state = "way"; x.way_s = s; x.left_s = s; x.then = then; x.doing = doing
 	b.w.send_car(x, place, s); b.moved.emit(id, from, place, s); b.touch("staff"); return s
 func _arrive(id: String) -> void:
 	var x: Dictionary = p[id]; x.state = "free"; x.from = x.place; var c: Callable = x.then; x.then = Callable()
-	if c.is_valid(): c.call()
+	if c.is_valid(): c.call(); return
+	var d := String(x.home).trim_prefix("desk:"); if x.place == x.home and seat.get(d, "-") == "" and x.desk == "": _sit(id, d); b.w.desk_empty(d, false); b.incidents.desk_changed(d, id); b.touch("staff")      # back from the break, and the chair is empty
 func _sit(id: String, d: String) -> void:
 	var old: String = seat.get(d, ""); if old != "" and old != id and p.has(old): p[old].desk = ""
 	seat[d] = id; if id != "boss" and p.has(id): var x: Dictionary = p[id]; x.desk = d; x.place = "desk:" + d; x.state = "work"; x.doing = ""; x.since = b.time
@@ -116,6 +118,9 @@ func assign(id: String, d: String, sure := false, rest_old := false) -> Dictiona
 func _beside(id: String, d: String, old: String, rest_old: bool) -> void:
 	var x: Dictionary = p[id]; x.state = "way"; x.left_s = SIT_S if old != "" and p.has(old) else 8.0; x.way_s = 0.0; x.doing = "listening at %s" % d
 	x.then = func():
+		var now: String = seat.get(d, ""); if now != id and p.has(now): old = now            # somebody has sat down there meanwhile
+		var o: String = joined[d]; if o != "": joined[d] = ""; joined[o] = ""
+		if o != "" and seat[o] == old: seat[o] = id; joined[d] = o; joined[o] = d              # he had two desks, and I take both
 		_sit(id, d); b.w.desk_empty(d, false); helper[d] = "" if helper[d] == id else helper[d]
 		var t := b.w.desk_words(d); b.handed_over.emit(d, old if old != "" else id, t, false); b.say(old if p.has(old) else id, t, "desk")
 		if p.has(old): p[old].desk = ""; _leave(old, 12.0 if rest_old or p[old].ill else 0.0)
@@ -141,14 +146,14 @@ func help(d: String, id: String, sure := false) -> Dictionary:
 	if not p.has(id) or not p[id].skills.has(d): return b.no("%s cannot help there." % name_of(id))
 	if p[id].desk != "" and not sure: return b.ask_sure("Then nobody is at %s. Do you mean it?" % Airport.POSITION_NAMES[StringName(p[id].desk)])
 	if p[id].desk != "": var o: String = p[id].desk; seat[o] = ""; p[id].desk = ""; b.w.desk_empty(o, true)
-	var s := go(id, "beside:" + d, func(): helper[d] = id; p[id].state = "work"; p[id].doing = "helps %s" % name_of(seat[d]); b.incidents.desk_changed(d, id); b.touch("staff"), "goes to help %s" % name_of(seat[d]))
+	var s := go(id, "beside:" + d, func(): helper[d] = id; p[id].since = b.time; p[id].state = "work"; p[id].doing = "helps %s" % name_of(seat[d]); b.incidents.desk_changed(d, id); b.touch("staff"), "goes to help %s" % name_of(seat[d]))
 	return b.yes("I sit down beside %s. %s." % [name_of(seat[d]), b.span(s).capitalize()], id)
 func unhelp(d: String, _sure := false) -> Dictionary:
 	var id: String = helper[d]; if id == "": return b.no("Nobody helps there.")
 	helper[d] = ""; p[id].state = "free"; p[id].doing = ""; go(id, "break"); return b.yes("Good. It is quiet enough now.", id)
 func join(d: String, with: String, _sure := false) -> Dictionary:
 	var id: String = seat.get(with, ""); if not p.has(id) or joined[with] != "": return b.no("That does not work now.")
-	var old: String = seat[d]; seat[d] = id; joined[with] = d; joined[d] = with; b.w.desk_empty(d, false)
+	var old: String = seat[d]; seat[d] = id; joined[with] = d; joined[d] = with; p[id].since = b.time; b.w.desk_empty(d, false)
 	if p.has(old) and old != id: p[old].desk = ""; _leave(old, 30.0 if p[old].ill else 0.0)
 	b.incidents.desk_changed(d, id); b.touch("staff"); return b.yes("I take both. Do not leave me with this for too long.", id)
 func split(d: String, _sure := false) -> Dictionary:
@@ -192,6 +197,7 @@ func tick(dt: float) -> void:
 			if x.break_s <= 0.0: x.state = "free"
 		elif x.state == "free" and x.task.is_empty():
 			x.tired = maxf(0.0, x.tired - dt * 1.2 / 60.0); x.doing = ""
+			if x.ill and x.desk == "" and x.tired < 30.0: x.ill = false; b.touch("staff")            # rested, and well again
 			if not x.queue.is_empty(): b.incidents.start_task(x.queue.pop_front())
 			elif x.place != x.home and x.desk == "" and b.time - x.since > 25.0: go(id, x.home, Callable(), "on the way back")
 		elif x.state == "work":
@@ -204,6 +210,9 @@ func tick(dt: float) -> void:
 
 ## A minute at the desks: mistakes, and somebody who should get up
 func minute() -> void:
+	for d: String in helper: if helper[d] != "" and b.time - p[helper[d]].since > 300.0 and load_of(d) < 0.35: unhelp(d)            # quiet again: nobody has to sit there twice
+	for d: String in joined:                                                                                                       # and two desks are two people again
+		if joined[d] != "" and p.has(seat[d]) and b.time - p[seat[d]].since > 900.0 and reserves(d).any(func(c: Dictionary) -> bool: return c.desk == "" and c.state == "free" and not p[c.id].ill): split(d); break
 	for d in seat:
 		var who: String = seat[d]; if who == "boss" or who == "": continue
 		if b.rng.randf() < error(d) * 4.0:

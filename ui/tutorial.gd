@@ -5,6 +5,7 @@ extends Control
 ## not clear in time is cleared by the supervisor, and the next one is another chance.
 
 const P := Aircraft.Phase
+const Talk := preload("res://panels/command_page.gd")      ## an order is called here what it is called on the screen
 const LESSONS := ["land", "takeoff", "away", "cross", "ground", "look", "lean", "walk"]
 const TITLE := {"land": "Let it land", "takeoff": "Send one into the air", "away": "Hand it on to Approach", "cross": "Bring it across the runway", "ground": "Hand it on to Ground",
 	"look": "Look around", "lean": "Look closer", "walk": "Stretch your legs"}
@@ -113,7 +114,7 @@ func _coach(ac: Aircraft, order: String) -> Dictionary:
 	if b.cmd_of(order).is_empty():
 		var d: Dictionary = b.desc(order)
 		if d.is_empty() or not d.enabled: return _quiet()
-		c.merge({"kind": "order", "key": b.key_of(order), "act": "Choose \"%s\"" % str(d.label), "more": "or the metal key \"%s\" below the Talk screen" % METAL[order] if METAL.has(order) else ""}); return c
+		c.merge({"kind": "order", "key": b.key_of(order), "act": "Choose \"%s\"" % Talk.name_of(d), "more": "or the metal key \"%s\" below the Talk screen" % METAL[order] if METAL.has(order) else ""}); return c
 	var open: Array = b.open_blanks(b.cmd_of(order))
 	if not open.is_empty(): c.merge({"kind": "blank", "key": "Click", "act": "Fill in what is orange: %s" % str(open[0].label).to_lower(), "more": "on the Talk screen, at the right"}); return c
 	c.merge({"kind": "send", "key": "Space", "act": "Say it: this is the key Transmit", "body": "The whole sentence stands on the Talk screen. Read it once."}); return c

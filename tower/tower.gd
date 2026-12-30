@@ -306,15 +306,15 @@ func _update_light(force := false) -> void:
 	night = n
 	var day := 1.0 - n
 	var dusk := clampf(1.0 - absf(n - 0.5) * 2.0, 0.0, 1.0)
-	var sky_l := _daylight(n, cover, vis)
+	var sky_l := _daylight(n, cover, vis) * lerpf(1.35, 1.0, n)      # by day the eye is used to a bright room, not to the runway
 	var rc: float = room_level.cab; var rr: float = room_level.radar
 	var four := float(_has_edge); var hid := 1.0 if rc < 0.0 else rc * 1.1                        # the hidden strips under the ceiling edge: they carry the evening
 	if rc < 0.0: rc = lerpf(0.30, lerpf(0.17, 0.06, four), n) + 0.05 * dusk + 0.20 * cover * day      # the ceiling lamps step back at dusk; where the model has no strips they stay on a little, warm
 	if rr < 0.0: rr = 0.75
 	var room := Vector3(1.0, 0.94, 0.86).lerp(Vector3(1.0, 0.80, 0.57), smoothstep(0.15, 0.75, n)); var edge := Vector3(1.0, 0.74, 0.47) * hid * lerpf(0.40, 1.0, smoothstep(0.10, 0.60, n))
-	var sun_ := _sun_inside(); mats.set_in("fill", sky_l * 0.040 + sun_ * 0.12 + room * rc * 0.12 + edge * 0.012 * (1.0 + 2.0 * n))
-	var lamp := Vector3(1.0, 0.76, 0.50); var gloom := 0.65 * smoothstep(1.1, 0.4, sky_l.dot(Vector3(0.2126, 0.7152, 0.0722)))
-	var lv := lerpf(0.34, 0.95, maxf(smoothstep(0.30, 0.8, n), gloom))      # the ring over the table and the desk lamps burn by day too, brighter when the day is dull
+	var sun_ := _sun_inside(); mats.set_in("fill", sky_l * 0.10 + sun_ * 0.15)      # the lamps' share is added in the shader, so that it goes out with them
+	var lamp := Vector3(1.0, 0.76, 0.50); var gloom := maxf(0.7 * smoothstep(1.5, 0.5, sky_l.dot(Vector3(0.2126, 0.7152, 0.0722))), smoothstep(0.02, 0.6, n))
+	var lv := lerpf(lerpf(0.22, 0.66, gloom), 0.42, smoothstep(0.75, 1.0, n))      # ring, strips and desk lamps burn by day too, most at dusk and on a dull day; late at night the eye needs less
 	match lamp_mode:
 		"off": lv = 0.0
 		"warm": lv = 0.8

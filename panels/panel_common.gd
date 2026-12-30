@@ -118,8 +118,10 @@ static func desk_news(pos: StringName, all := true) -> String:
 		&"GND": var n := l.filter(func(a): return a.phase in [PH.PUSHBACK, PH.TAXI_OUT, PH.TAXI_IN]).size(); return "%d moving%s" % [n, wait]
 		&"APP": var n := l.filter(func(a): return a.is_arrival).size(); return "%d coming in%s" % [n, wait]
 	var best: Aircraft = null; var eta := 1e9
-	for a in l: if a.is_arrival and not a.on_ground: var t := StripLogic.Flow.landing_eta(a); if t < eta: eta = t; best = a
-	return ("%s lands in %s" % [best.callsign, UiKit.mmss(eta)] if best != null else "Nobody lands") + wait
+	for a: Aircraft in Sim.aircraft: # the next one that lands, also while Approach still talks to it
+		if not a.is_arrival or a.on_ground: continue
+		var t := StripLogic.Flow.landing_eta(a); if t >= 0.0 and t < eta: eta = t; best = a
+	return ("%s lands %s" % [best.callsign, "in " + UiKit.mmss(eta) if eta >= 3.0 else "now"] if best != null and eta < 600.0 else "Nobody lands soon") + wait
 
 ## The volume knob ("volume", 0..10) and the headset or loudspeaker ("speaker", true) of a desk. The radio box in the room shows the same, so it is asked first.
 static func radio_box(what: String, pos: StringName, v: Variant) -> void:

@@ -49,8 +49,20 @@ func begin_here() -> void:
 ## He hands the desk to Grace and is a visitor again (only in the free game that began without a boss)
 func leave() -> void:
 	if brain == null: return
-	brain.say("liaison", "I take the desk. Go and look out of the window.", "phone"); stop(); Game.free.setup.boss = ""; Game.free.boss = {}; for c: Dictionary in [Game.config, Sim.cfg]: c.boss = false
-	Game.free.save_now()
+	brain.say("liaison", "I take the desk. Go and look out of the window.", "phone"); _give_back(); stop(); Game.free.setup.boss = ""; Game.free.boss = {}
+	var ev: bool = Game.free.setup.events; for c: Dictionary in [Game.config, Sim.cfg]: c.boss = false; c.events = ev
+	var sys: TowerSystems = Game.main.mods.get("systems") if Game.main != null else null; var air := AirportSystems.it      # the airport has its own troubles again
+	if sys != null: sys.trouble.enabled = ev
+	if air != null: air.hazards = ev; air.trouble.enabled = ev
+	if Sim.events != null: Sim.events.enabled = ev
+	Game.free._mend_later(); Game.free.save_now()
+## What is open is settled by the others, without a bill and without an ending: nothing stays closed, dark or broken because he has left
+func _give_back() -> void:
+	for i: Dictionary in brain.incidents.list.duplicate(): brain.incidents.real.mend(i, 0); brain.incidents.real.close(i)
+	for d: Dictionary in brain.upkeep.debts.duplicate(): brain.upkeep._mend(d)
+	for p: String in brain.runways.until.keys(): brain.w.open_runway(p, "boss")
+	for s: String in brain.gates.closed_until.keys(): brain.w.close_stand(s, "")
+	for t: Dictionary in brain.gates._tows: brain.w.close_stand(t.stand, "")
 
 ## At the start he sits at the desk already
 func _sit() -> void:

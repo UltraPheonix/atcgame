@@ -73,8 +73,11 @@ static func warnings(pos := &"") -> Array:
 	for a in l:
 		var t := str(a.text); if seen.keys().any(func(c): return t.contains(c)) and not str(a.get("level", "")) == "alert": continue # already said, and shorter
 		out.append([t, rank.get(str(a.get("level", "")), 0) >= 2])
+	if l.is_empty() and pos != &"": # a red lamp in this bar never stands under "No warnings"
+		for h in health(pos): if h[1] == UiKit.BAD: out.append([DEAD.get(h[0], "%s does not work" % h[0]), false])
 	if Sim.wx.thunder: out.append(["Thunderstorm in the area", false])
 	return out
+const DEAD := {"Radar": "The radar is dead", "Ground radar": "The ground radar is dead", "Radio": "Your radio is dead", "Power": "No electricity", "Network": "The network is dead"}
 ## The one warning that matters: [text, urgent] or [].
 static func warning(pos := &"") -> Array: var l := warnings(pos); return l[0] if not l.is_empty() else []
 
