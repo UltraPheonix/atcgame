@@ -30,7 +30,7 @@ const TEX := {
 }
 const T := {
 	# floors, walls, ceilings
-	"carpet": ["loop", Color(0.455, 0.435, 0.42), 1.0, 1.0, 0.0, 1.0],
+	"carpet": ["loop", Color(0.425, 0.43, 0.44), 1.0, 1.0, 0.0, 1.0],
 	"rug": ["tweed", Color(0.50, 0.255, 0.18), 0.6, 1.05, 0.0, 1.0], "rug_dark": ["tweed", Color(0.235, 0.225, 0.235), 0.6, 1.05, 0.0, 1.0], "rug_light": ["tweed", Color(0.90, 0.80, 0.63), 0.6, 1.05, 0.0, 1.0],
 	"plaster": ["render", Color(0.79, 0.755, 0.69), 1.0, 1.0, 0.0, 1.0],
 	"plaster_dark": ["render", Color(0.70, 0.69, 0.66), 1.0, 1.0, 0.0, 1.0],
