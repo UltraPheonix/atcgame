@@ -74,7 +74,7 @@ func setup(p: Node, who_: String, role_: String) -> void:
 	for i in 24: _ph.append(_rng.randf() * TAU)
 	_t = _rng.randf() * 60.0; _blink_in = _rng.randf_range(1.0, 5.0); _shift_t = _rng.randf_range(2.0, 8.0)
 	look = PeopleLook.build(who_); add_child(look.root); body = PeopleBody.new(look.skeleton, who.tall); _hipy = body.hips_y
-	for mi: MeshInstance3D in look.near + look.far:
+	for mi: MeshInstance3D in look.near:
 		for i in mi.get_blend_shape_count():
 			var n := String((mi.mesh as ArrayMesh).get_blend_shape_name(i)); if not _shapes.has(n): _shapes[n] = []
 			_shapes[n].append([mi, i])
@@ -539,6 +539,4 @@ func _light(d: float) -> void:
 ## Near or far copies of the figure.
 func detail(far: bool, face_far: bool) -> void:
 	if _far == far and look.get("ff", -1) == int(face_far): return
-	_far = far; look["ff"] = int(face_far); look.body.visible = not far; look.far_body.visible = far
-	for n in ["face", "eyes", "hair"]: look[n].visible = not face_far
-	look.far_face.visible = face_far; look.far_hair.visible = face_far; _val.clear(); _light_t = 0.0
+	_far = far; look["ff"] = int(face_far); _val.clear(); _light_t = 0.0

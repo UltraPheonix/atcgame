@@ -44,7 +44,7 @@ func offer(pos: StringName) -> bool:
 	if pos != &"TWR": return false
 	var l := ["rescue", "coast"]; if life.sim.time - float(_last.get("rescue", -9999.0)) < life.sim.time - float(_last.get("coast", -9999.0)): l.reverse()
 	if life.sim.time > 240.0 and life.sim.time - float(_last.get(l[0], -9999.0)) > 900.0 and start_heli(l[0]): return true
-	if _pupil and life.sim.time > 300.0 and life.length() - life.passed() > 1100.0 and start_student(): _pupil = false; return true
+	if _pupil and life.sim.time > 300.0 and (life.endless() or life.length() - life.passed() > 1100.0) and start_student(): _pupil = false; return true
 	return false
 
 # ================================================================== helicopters
@@ -158,7 +158,7 @@ func start_student() -> bool:
 	var rw := _circuit_runway(); a.stand = st; a.type = "C172"; a.vfr = true; a.pax = 1; a.assigned_runway = rw; a.phase = P.ARRIVAL; a.on_ground = false; a.engines_on = true; a.controller = &"TWR"; a.checked_in = true
 	a.pos = Vector3(-_side(rw) * 2500.0, Units.y_from_alt(1500.0), -8200.0); a.heading = 180.0; a.track = 180.0; a.ias = 95.0; a.gs = 95.0; a.asg_heading = 180.0; a.asg_alt = 1500.0; a.asg_speed = 95.0
 	a.lights = {"nav": true, "beacon": true, "strobe": true, "landing": true, "taxi": false}; a.tags.no_regular = true; a.tags.circuit = true; a.tags.no_turn = true
-	tr._add_aircraft(a); student = a; _circ = {"leg": "join", "t": life.sim.time, "left": clampi(int((life.length() - life.passed()) / 420.0), 2, 5), "q": 0, "wait": 0.0}; _quiet_ai(a)
+	tr._add_aircraft(a); student = a; _circ = {"leg": "join", "t": life.sim.time, "left": (3 if life.endless() else clampi(int((life.length() - life.passed()) / 420.0), 2, 5)), "q": 0, "wait": 0.0}; _quiet_ai(a)
 	Radio.pilot_call(a, &"POSITION", {"text": "student pilot with a teacher, four miles north, we would like to fly %d circuits on runway %s" % [_circ.left, rw]}); life.note("A student pilot joins the circuit"); return true
 
 func _shut(rw: String) -> bool: return life.sim.closed_runways.has(Airport.RWY[rw].pair)

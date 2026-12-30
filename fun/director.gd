@@ -41,13 +41,13 @@ func second() -> void:
 	var full: float = FULL.get(help(), 4.4)
 	if (pace() > full or n >= 6 and pace() > full * 0.6) and held < MOST_HELD and life.sim.time - _held_at > 30.0:
 		var tr: Variant = life.mod("traffic"); if tr is TrafficManager: tr.hold_back(30.0); held += 30.0; _held_at = life.sim.time; moves["hold"] = moves.get("hold", 0) + 1
-	if life.sim.time < _next or quiet < _patience() or n >= 5 or life.passed() > life.length() - 45.0: return
+	if life.sim.time < _next or quiet < _patience() or n >= 5 or not life.endless() and life.passed() > life.length() - 45.0: return
 	_next = life.sim.time + 4.0; mine = mine.duplicate(); if mine.size() > 1: mine.sort_custom(func(a, b): return float(_last.get(a, 0.0)) < float(_last.get(b, 0.0)))
 	for p in mine: if _something(p): _last[p] = life.sim.time; _next = life.sim.time + 9.0; return
 
 ## Patience follows the shape of the shift: a breather may be a breather.
 func _patience() -> float:
-	return clampf(float(WAIT.get(help(), 20.0)) / clampf(ShiftShape.intensity(life.passed() / life.length(), life.beats()), 0.75, 1.4), 9.0, 40.0)
+	return clampf(float(WAIT.get(help(), 20.0)) / clampf((ShiftShape.intensity(life.passed() / life.length(), life.beats()) if not life.endless() or not life.day.is_empty() else 1.0), 0.75, 1.4), 9.0, 40.0)
 
 func _something(p: StringName) -> bool:
 	var l := ["wish", "traffic", "call", "team", "guest"]; var order := {}
