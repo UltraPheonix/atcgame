@@ -54,6 +54,7 @@ func _try(pos: StringName, id: String, p: PanelScreen, k: String) -> void:
 			if id == "asde_gnd" and k == "move" or id == "asde_twr" and k == "move": p.strip.control("zoom").turn(1); p.strip.control("zoom").turn(1)
 			if k in ["labels", "ahead", "routes"]: Game.select(null)
 			if k == "listen": c.picked = &"GUARD"
+			if k == "labels" and id.begins_with("radar"): c._set_view(Vector2.ZERO, 40.0)
 			var get := func() -> Variant: return p.strip.bright if d.kind == "bright" else d.read.call()
 			h.poll(false); var v0: Variant = get.call(); var g0: int = await _glass(p); var way := 1
 			if not h.turn(1) or get.call() == v0: way = -1; h.turn(-1)
