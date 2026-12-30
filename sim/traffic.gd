@@ -251,8 +251,8 @@ func _give_clearance(ac: Aircraft) -> void:
 	ac.tags.cleared_dep = true
 
 ## A departure that has already left its stand, some way along the route to the runway.
-func _stage_taxi(i: int) -> void:
-	var ac := plans.make_departure({"clean": true, "sizes": [3, 2] if i % 2 == 0 else [2, 3, 4]})
+func _stage_taxi(i: int, more := {}) -> void:
+	var ac := plans.make_departure({"clean": true, "sizes": [3, 2] if i % 2 == 0 else [2, 3, 4]}.merged(more))
 	var rwy := dep_rwy(); var en: Dictionary = Airport.entries(rwy)[0]
 	var start := pick_stand(ac.type)
 	if start == "": plans.release(ac); return

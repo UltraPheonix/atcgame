@@ -75,8 +75,8 @@ func set_speed(s: float) -> void:
 
 ## The next one in the order of the command screens, most urgent first.
 func next_caller() -> void:
-	if callers.is_empty(): toast("Nobody is waiting on you", "good"); return
 	var brain := UiKit.composer()
+	if callers.is_empty() and (brain == null or not brain.has_method("next_caller") or brain.next_caller() == null): toast("Nobody is waiting on you", "good"); return
 	if brain != null and brain.has_method("select_next"): brain.select_next(); return
 	var i := callers.find(Game.selected)
 	var ac: Aircraft = callers[(i + 1) % callers.size()]

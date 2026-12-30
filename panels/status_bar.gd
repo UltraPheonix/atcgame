@@ -137,7 +137,7 @@ func _state() -> void:
 			else: UiKit.label(self, Rect2(x, 20, much, 44), "+ %d more" % (l.size() - n), int(UiKit.S_FACT * k), UiKit.DIM); break
 			n += 1
 	var lights := health(position_id); var hs := int(20 * k); var gap := 22.0
-	if part == "right" and not lights.is_empty(): var sum := 0.0; for h in lights: sum += UiKit.width(h[0], hs) + 24.0; gap = clampf((room - sum) / lights.size(), 14.0, 60.0)
+	if part == "right" and not lights.is_empty(): var sum := 0.0; for h in lights: sum += UiKit.width(h[0], hs) + 24.0; gap = clampf((room - sum) / lights.size(), 14.0, 120.0)
 	var hx := _x
 	for h in lights:
 		var hw := UiKit.width(h[0], hs) + 24.0

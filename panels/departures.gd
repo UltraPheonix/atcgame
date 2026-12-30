@@ -166,8 +166,8 @@ func _way_words(k: String, box: Rect2, col: Color) -> void:
 	match k:
 		"SALTY": r = Rect2(e.x + 34, box.position.y + 12, 250, 84)
 		"DUNES": r = Rect2(e.x + 34, box.end.y - 90, 250, 84)
-		"EMBER": r = Rect2(box.end.x - 176, e.y - 116, 162, 84); a = UiKit.RIGHT
-		_: r = Rect2(16, e.y - 116, 162, 84)
+		"EMBER": r = Rect2(box.end.x - 214, e.y - 42, 200, 84); a = UiKit.RIGHT      # beside the end of its arrow
+		_: r = Rect2(16, e.y - 42, 200, 84)
 	if k in ["SALTY", "DUNES"]: r.position.x = box.end.x - 214; r.size.x = 200; a = UiKit.RIGHT
 	UiKit.label(self, Rect2(r.position, Vector2(r.size.x, 28)), "%s %s" % [Airport.DEP_FIXES[k].sid, WAYS[k]], 21, col, a, true)
 	UiKit.label(self, Rect2(r.position + Vector2(0, 28), Vector2(r.size.x, 26)), "%d to go%s" % [w[0], ", next " + w[1] if w[1] != "" else ""] if w[0] > 0 else "nobody waits", 19, UiKit.DIM, a)
