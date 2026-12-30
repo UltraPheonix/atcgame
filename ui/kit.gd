@@ -233,7 +233,7 @@ class Btn extends BaseButton:
 		if note != "":
 			var lh := minf(fs * 1.2, (r.size.y - 3.0) * 0.56); var nh := minf(ns * 1.2, (r.size.y - 3.0) * 0.44); var ty := (r.size.y - lh - nh) * 0.5
 			UiKit.label(self, Rect2(ir.position.x, ty, ir.size.x, lh), text, fs, fg, align, bold or kind == PRIMARY)
-			UiKit.label(self, Rect2(ir.position.x, ty + lh, ir.size.x, nh), note, ns, UiKit.mix(UiKit.DIM, UiKit.TEXT, 0.75 if kind == PRIMARY else 0.3 if on else 0.0) if not disabled else UiKit.FAINT, align)
+			UiKit.label(self, Rect2(ir.position.x, ty + lh, ir.size.x, nh), note, ns, UiKit.mix(UiKit.DIM, UiKit.TEXT, 0.3 if on else 0.0) if not disabled else UiKit.FAINT, align)
 		else: UiKit.label(self, ir, text, fs, fg, align, bold or kind == PRIMARY)
 		if deco.is_valid(): deco.call(self)
 		if badge > 0:
