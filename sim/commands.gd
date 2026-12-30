@@ -248,10 +248,13 @@ func _noticed(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> String:
 			if c.has("alt") and float(c.alt) < 1000.0: return "Confirm the altitude for the go-around?"
 	return ""
 
+## Orders for a plane that can roll. One that has stopped for good on a runway, or beside it, waits for the tug.
+const DRIVES := ["CONTINUE_TAXI", "CROSS", "TAXI", "TAXI_GATE", "PUSHBACK", "EXIT", "LUAW", "TAKEOFF", "CONTACT"]
 func execute(ac: Aircraft, cmd: Dictionary) -> Dictionary:
 	var st: Nav.AcState = sim.state_of(ac)
 	if st == null: return _no("Not on this frequency")
 	if ac.phase == P.CRASHED: return _no("No answer")
+	if ac.tags.has("excursion") and str(cmd.get("t", "")) in DRIVES: return _no("We cannot move, we stay where we are")
 	cmd = InstructionBook.to_sim(cmd)
 	var doubt := _noticed(ac, st, cmd)
 	if doubt != "": return _no(doubt)
@@ -685,6 +688,7 @@ func available(ac: Aircraft, pos: StringName) -> Array:
 	if not ac.phase in [P.PARKED, P.ARRIVED]:
 		var next: String = ["nature", "souls", "plan", "help"].filter(func(k): return not story.get("known", {}).has(k)).front() if story.get("known", {}).size() < 4 else "souls"
 		out.append(_d("ASK", "Ask the crew", "Information", {"what": next}, [{"key": "what", "label": "Question", "kind": "choice", "value": next, "options": [_opt("nature", "What is wrong?"), _opt("souls", "How many on board, how much fuel?"), _opt("plan", "What do you want to do?"), _opt("help", "What help do you need?")]}]))
+	if ac.tags.has("excursion"): for d: Dictionary in out: if d.t in DRIVES: d.enabled = false; d.primary = false; d.reason = "It cannot move, it waits for the tug"
 	if story.get("kind", "") == "gear" and sim.events.stories.can_see_gear(ac):
 		out.append(_d("TELL_GEAR", "What the wheels look like", "Information", {"gear": "unseen"}, [{"key": "gear", "label": "Nose gear", "kind": "choice", "value": "unseen", "options": [_opt("down", "Looks down"), _opt("up", "Not down"), _opt("unseen", "I cannot see it")]}]))
 	return out

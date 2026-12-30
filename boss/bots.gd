@@ -52,6 +52,10 @@ func _quiet() -> void:
 	for d in ["TWR", "APP", "GND", "DEL"]:
 		var who: String = b.staff.seat[d]; if b.staff.p.has(who) and b.staff.p[who].tired > 66.0: var r := b.staff.reserves(d).filter(func(c): return c.desk == "" and c.tired < 40.0); if not r.is_empty(): b.staff.relieve(d, r[0].id, true); orders += 1; return
 	if b.incidents.list.any(func(i): return i.waits == "you"): return
+	for id: String in b.staff.p:                                  # his people: a break for the tired one, a kind word for the one who is fed up
+		var x: Dictionary = b.staff.p[id]; if x.state in ["away", "aside", "break"] or x.desk != "": continue
+		if x.tired > 60.0 and x.task.is_empty(): b.staff.rest(id, 8.0, true); orders += 1; return
+		if x.mood < 66.0 and b.time - x.talked > 900.0: b.staff.talk(id); orders += 1; return
 	for m in b.upkeep.list(true).slice(0, 4):
 		if m.slot != 0 or m.part_state == "ordered": continue
 		if m.part_state == "missing":

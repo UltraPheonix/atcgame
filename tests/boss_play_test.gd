@@ -10,13 +10,17 @@ var fails := []
 func ok(c: bool, t: String) -> void: if not c: fails.append(t)
 
 func run() -> Array:
-	var long := E.arg("long") != ""; var minutes := float(E.arg("boss_min", "180" if long else "60")); var levels := E.arg("boss_levels", "normal,hard" if long else "normal").split(","); var ways: Array = Array(E.arg("boss_ways", ",".join(WAYS.keys())).split(","))
+	var long := E.arg("long") != ""; var minutes := float(E.arg("boss_min", "180" if long else "60")); var levels := E.arg("boss_levels", "normal,hard" if long else "normal").split(","); var evenings := int(E.arg("evenings", "2" if E.arg("real") == "" else "1")); var ways: Array = Array(E.arg("boss_ways", ",".join(WAYS.keys())).split(","))
 	for lv: String in levels:
 		var got := {}
-		for w: String in ways: got[w] = await play(lv, w, minutes, int(E.arg("seed", "3"))); _print(lv, w, got[w])
+		for w: String in ways:                                       # not one lucky evening: the mean of several, and in every single one the good boss before the slow one before nobody
+			var l := []; for s in evenings: var o: Dictionary = await play(lv, w, minutes, int(E.arg("seed", "3")) + s); l.append(o); _print(lv, w, o)
+			got[w] = {"score": E.avg(l.map(func(o: Dictionary) -> float: return o.score)), "bad": E.avg(l.map(func(o: Dictionary) -> float: return o.bad)), "each": l.map(func(o: Dictionary) -> float: return o.score)}
+		if ways.size() > 1: print("  %-7s mean of %d evenings: %s" % [lv, evenings, ", ".join(PackedStringArray(ways.map(func(w: String) -> String: return "%s %.1f" % [WAYS.get(w, w), got[w].score])))])
+		if got.has("trust") and got.has("slow") and got.has("nothing"): for s in evenings: ok(got.trust.each[s] > got.slow.each[s] and got.slow.each[s] > got.nothing.each[s], "%s, evening %d: %.0f, %.0f, %.0f" % [lv, s, got.trust.each[s], got.slow.each[s], got.nothing.each[s]])
 		if ways.size() < 2: continue
-		if got.has("trust") and got.has("nothing"): ok(got.trust.score > got.nothing.score + 25.0, "%s: a good boss (%.0f) ends hardly better than none (%.0f)" % [lv, got.trust.score, got.nothing.score]); ok(got.trust.bad * 3 < maxi(3, got.nothing.bad), "%s: %d bad endings with a good boss, %d with none" % [lv, got.trust.bad, got.nothing.bad])
-		if got.has("slow") and got.has("trust"): ok(got.trust.score > got.slow.score + 8.0, "%s: the slow boss (%.0f) does as well as the good one (%.0f)" % [lv, got.slow.score, got.trust.score])
+		if got.has("trust") and got.has("nothing"): ok(got.trust.score > got.nothing.score + 25.0, "%s: a good boss (%.0f) ends hardly better than none (%.0f)" % [lv, got.trust.score, got.nothing.score]); ok(got.trust.bad * 3 < maxf(3.0, got.nothing.bad), "%s: %.1f bad endings with a good boss, %.1f with none" % [lv, got.trust.bad, got.nothing.bad])
+		if got.has("slow") and got.has("trust"): ok(got.trust.score > got.slow.score + 12.0, "%s: the slow boss (%.0f) does as well as the good one (%.0f)" % [lv, got.slow.score, got.trust.score])
 		if got.has("slow") and got.has("nothing"): ok(got.slow.score > got.nothing.score + 5.0, "%s: the slow boss (%.0f) does no better than nobody (%.0f)" % [lv, got.slow.score, got.nothing.score])
 	if not long: await _lesson_alone(); await _not_helped(); await _opened_early()
 	return fails

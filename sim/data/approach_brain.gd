@@ -319,7 +319,8 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	if ac.phase == P.GO_AROUND and ac.alt() < 1600.0: return {}
 	# ---- on the localizer: hand over, or trim the speed
 	if ac.approach_runway != "":
-		var out := _turned_round(ac, x, side)
+		var out := _other_runway(ac, x)
+		if out.is_empty(): out = _turned_round(ac, x, side)
 		if out.is_empty(): out = _break_out(ac, x, side)
 		if out.is_empty(): out = _last_moment(ac, x, side)
 		if not out.is_empty(): return out
@@ -398,10 +399,11 @@ func _arrival(ac: Aircraft) -> Dictionary:
 		if closing <= 0.15 and a0 < 75.0 and an < 4.0 or closing > 0.15 and an <= trig:
 			var cut := need - (an * 2.0 + maxf(d - an * 1.732, 4.0))    # miles it would be too close to the one ahead
 			var sq := _squeeze(ac, x, an * 2.0 + maxf(d - an * 1.732, 4.0), true)
-			if sq[2] != null and sq[0] < sq[1] + 0.35 or cut > (2.6 if a0 > 36.0 else 3.4) and x.has("lead") and d < 24.0: # it would run into another one: take it out again
+			var bare: bool = not ai.covered(ac) and d < 13.0      # the fire engines are all with somebody else: it would only have to go around
+			if bare or sq[2] != null and sq[0] < sq[1] + 0.35 or cut > (2.6 if a0 > 36.0 else 3.4) and x.has("lead") and d < 24.0: # it would run into another one: take it out again
 				leg = "out"; m.base = false; tweak = false
 				hdg = G.hdg_dn(Vector2(0.866, 0.5 * side) if an > 1.2 or closing < 0.2 else Vector2(0.4, -side), rw); u = 80.0
-				why = "Too tight behind %s: take it out for another turn" % (sq[2].callsign if sq[2] != null and sq[0] < sq[1] + 0.35 else x.lead.callsign)
+				why = "No fire engine is free for its size: another turn" if bare else "Too tight behind %s: take it out for another turn" % (sq[2].callsign if sq[2] != null and sq[0] < sq[1] + 0.35 else x.lead.callsign)
 			elif closing > 0.15 and an < turn_room + v_nm * closing * 14.0 - 0.1: # it will cross the localizer before it can turn: join from the other side
 				hdg = G.hdg_dn(Vector2(-0.875, side * 0.485), rw); u = 90.0; tweak = false; leg = "across"
 				why = "Too late for a clean turn: take it across and join from the other side"
@@ -547,6 +549,19 @@ func _squeeze(ac: Aircraft, x: Dictionary, togo: float, joining := false) -> Arr
 			if togo - y.togo < 3.0: left = minf(left, togo - y.togo)
 		if left - need < out[0] - out[1]: out = [left, need, o]
 	return out
+
+## Its runway has closed while it was on the way: over to the other one, as long as it is far enough out to join a new localizer.
+func _other_runway(ac: Aircraft, x: Dictionary) -> Dictionary:
+	var rw := ac.approach_runway; var to: String = ai.beside(rw)
+	if not ai.closed.has(Airport.RWY[rw].pair) or to == "" or not sim.rwy_config.arr.has(to) or x.d < 5.6 or not sim.nav: return {}
+	var dn := G.to_dn(ac.pos, to); var side := signf(dn.y); var an := absf(dn.y); var cmds := []; var hdg := _is_flying(ac)
+	if ac.established or not sim.nav.approach_check(ac, to, "ILS", hdg).ok:
+		hdg = fposmod(roundf(G.hdg_dn(Vector2(-0.94, -0.342 * side), to) / 5.0) * 5.0, 360.0); hdg = hdg if hdg > 0.5 else 360.0
+		if an > 0.12: cmds.append({"t": "HEADING", "hdg": hdg, "turn": _turn(ac, hdg)})
+	var join := maxf(dn.x - an * 2.75 - 0.4, 3.5); var al := maxf(clampf(floorf((Units.alt_ft(Airport.glide_y(join * Units.M_PER_NM)) - 120.0) / 500.0) * 500.0, 1500.0, 4000.0), _mva(ac.pos) if x.d > 12.0 else 1500.0)
+	if ac.alt() > al + 100.0 and absf(al - ac.asg_alt) > 50.0: cmds.append({"t": "ALTITUDE", "ft": al})
+	cmds.append({"t": "APPROACH", "runway": to, "kind": "ILS"})
+	return {"cmds": cmds, "why": "Runway %s is closed: over to %s" % [rw, to], "u": 98.0}
 
 ## Cleared for the approach but it will end up too close to another one whatever its speed: better to take it out while there is room.
 func _break_out(ac: Aircraft, x: Dictionary, side: float) -> Dictionary:

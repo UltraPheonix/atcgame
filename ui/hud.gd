@@ -16,7 +16,7 @@ func _ready() -> void:
 	view = View.new(); view.hud = self; view.set_anchors_preset(Control.PRESET_FULL_RECT); view.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(view)
 	Bus.toast.connect(toast)
 	Bus.radio_message.connect(_on_msg)
-	Bus.score_event.connect(func(e): if absf(float(e.get("points", 0))) >= 1.0 and Game.state == Game.State.SHIFT: pops.push_front({"text": e.get("text", ""), "points": int(e.get("points", 0)), "t": 5.0}); pops = pops.slice(0, 4))
+	Bus.score_event.connect(func(e): if absf(float(e.get("points", 0))) >= 1.0 and Game.state == Game.State.SHIFT and not Sim.aircraft.any(func(a): return a.emergency != ""): pops.push_front({"text": e.get("text", ""), "points": int(e.get("points", 0)), "t": 5.0}); pops = pops.slice(0, 4))
 	Bus.weather_changed.connect(func(_w): if Sim.time > 5.0 and Game.state == Game.State.SHIFT: toast("Weather update: wind %s, visibility %s" % [Sim.wx.wind_text(), _vis()], "info"))
 	Bus.shift_started.connect(_on_start)
 	Bus.game_state_changed.connect(func(s): visible = s == Game.State.SHIFT)

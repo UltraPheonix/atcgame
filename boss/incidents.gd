@@ -151,7 +151,7 @@ func order(id: int, oid: String, sure := false, by := "boss") -> Dictionary:
 	else: r = b.no("I do not know how.")
 	if r.ok:
 		i._idle = 0.0; i._orders += 1; i.proposal = {}
-		if by == "boss": _given += 1; _tell(i, "boss", order_label(i, oid) + ".")
+		if by == "boss": _given += 1; _tell(i, "boss", order_label(i, oid) + "."); b.trust.told(i)
 		_refresh(i); sort(); b.touch("incidents")
 	return r
 func leave(id: int) -> Dictionary:
@@ -313,7 +313,7 @@ func _work(i: Dictionary, t: Dictionary, dt: float) -> void:
 	if t.left > 0.0: return
 	var x: Dictionary = b.staff.p[t.who]; x.mood = minf(100.0, x.mood + 1.5); x.skill = minf(0.98, x.skill + 0.002); _free(t)
 	if t.way != "": for w in i._ways: if w.id == t.way: _way_works(i, w); return
-	if t.alone: var a: String = b.voice.of(t.who, "alone", "Nobody answered, so I did it my way."); _tell(i, t.who, a); b.day.hit("people", 0.6, "%s had to decide alone" % x.short); x.bond = maxf(0.0, x.bond - 2.0)
+	if t.alone: var a: String = b.voice.of(t.who, "alone", "Nobody answered, so I did it my way."); _tell(i, t.who, a); b.day.hit("people", 0.6, "%s had to decide alone" % x.short); x.bond = maxf(0.0, x.bond - 3.0); x.mood = maxf(0.0, x.mood - 5.0)
 	if t.need >= 0: _need_done(i, t.need)
 func _need_done(i: Dictionary, n: int) -> void:
 	var nd: Dictionary = i._needs[n]; if nd.done: return

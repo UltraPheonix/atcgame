@@ -353,7 +353,12 @@ func _taxiway_home(v: Dictionary) -> void:
 
 func _run_emergency() -> void:
 	var a := _emergency_ac
-	if Game.field != null: Game.field.standing_by = 0 if a != null and a.on_ground else list.filter(func(v): return v.kind == "fire" and v.state in ["respond", "standby"]).size()
+	if Game.field != null:
+		var fire := list.filter(func(v): return v.kind == "fire"); var near := 0; var f: AirportField = Game.field
+		for i in fire.size():
+			var full: bool = i < f.trucks.size() and f.trucks[i].state == "refill" and f.trucks[i].water > 8000.0      # on the way home with a full tank: it can turn round
+			if fire[i].state in ["respond", "standby"] or fire[i].state == "return" and full: near += 1
+		Game.field.standing_by = near if a == null or not a.on_ground else (near - 1 if _calm(a) else 0)
 	if a == null:
 		if _alerted >= 0.0 and sim.time - _alerted > 600.0 and trucks_ready(): _answer("Nobody needs us here. We are going home."); recall()
 		return
@@ -361,6 +366,14 @@ func _run_emergency() -> void:
 	if not a.on_ground and _wait_at != "" and a.approach_runway != "" and Airport.RWY[a.approach_runway].pair != Airport.RWY[_wait_at].pair and trucks_ready(): _wait_at = a.approach_runway; _trucks_to(waiting_place(_wait_at))      # it comes to the other runway
 	if a.on_ground and a.gs < 8.0 and not a.tags.has("trucks_at"):
 		if _runway_quiet(a): a.tags.trucks_at = true; _trucks_to(a.pos + Units.dir(a.heading + 90.0) * 38.0 - Units.dir(a.heading) * 20.0)
+
+## The plane stands, nothing burns and the first look is done: one engine stays with it, the others are on call again for everybody else.
+func _calm(a: Aircraft) -> bool:
+	if a.on_fire or not a.tags.has("trucks_at") or not trucks_ready(): a.tags.erase("calm_t"); return false
+	if not a.tags.has("calm_t"): a.tags.calm_t = sim.time
+	if sim.time - float(a.tags.calm_t) < 90.0: return false
+	if not a.tags.has("calm"): a.tags.calm = true; _answer("Nothing burns at %s. One engine stays there, the others are on call again." % a.callsign)
+	return true
 
 func _runway_quiet(me: Aircraft, pair := "09R/27L") -> bool: # nobody is about to use the runway that the trucks may have to cross
 	for o in sim.aircraft:

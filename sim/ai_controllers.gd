@@ -28,7 +28,7 @@ func setup(s) -> void:
 	sim = s
 	rng.seed = hash("ai") + int((sim.cfg if "cfg" in sim else {}).get("seed", 1))
 	approach = ApproachBrain.new(); approach.setup(self)
-	closed.clear(); holds.clear(); _busy.clear(); _open.clear(); _refused.clear(); _dep_log.clear(); _cfg_due = -1.0; _atis_due = -1.0; _written = -1e9
+	closed.clear(); holds.clear(); _busy.clear(); _open.clear(); _refused.clear(); _dep_log.clear(); _cfg_due = -1.0; _atis_due = -1.0; _written = -1e9; _before = {}; _instead = {}; _shut_at = -1.0; _free_at = -1.0
 	for p in sent_count: sent_count[p] = 0
 	if not Bus.command_executed.is_connected(_on_executed):
 		Bus.command_executed.connect(_on_executed); Bus.command_rejected.connect(_on_rejected); Bus.phase_changed.connect(_on_phase)
@@ -57,7 +57,7 @@ func _on_phase(ac: Aircraft, _old, now) -> void:
 
 ## True when the aircraft has nothing outstanding from us.
 func available(ac: Aircraft) -> bool:
-	return sim.time >= _busy.get(ac.id, -1.0)
+	return sim.time >= _busy.get(ac.id, -1.0) and not ac.tags.has("excursion")      # stands where it stopped until the tug comes
 
 func refused(ac: Aircraft, t: String, within := 20.0) -> bool:
 	return sim.time - _refused.get("%d|%s" % [ac.id, t], -1e9) < within
@@ -145,11 +145,12 @@ func _best(list: Array) -> Dictionary:
 func _supervise() -> void:
 	if sim.time < 60.0 or fmod(sim.time, 5.0) > 0.11: return
 	var w = module("weather")
-	if w is WeatherModel and Game.staffing.get(&"TWR", "AI") != "PLAYER" and closed.is_empty():
+	if w is WeatherModel and Game.staffing.get(&"TWR", "AI") != "PLAYER" and closed.size() < 2:
+		_keep_open()
 		var want: String = w.preferred_flow(sim.rwy_config.flow)
 		if want == sim.rwy_config.flow: _cfg_due = -1.0
 		elif _cfg_due < 0.0: _cfg_due = sim.time + 60.0
-		elif sim.time > _cfg_due: _cfg_due = -1.0; sim.set_runway_config(config_for(want))
+		elif sim.time > _cfg_due: _cfg_due = -1.0; _turn_round(want)
 	if sim.atis.get("stale", false) and Game.staffing.get(&"DEL", "AI") != "PLAYER":
 		if _atis_due < 0.0: _atis_due = sim.time + rng.randf_range(15.0, 35.0)
 		elif sim.time > _atis_due: _atis_due = -1.0; sim.publish_atis()
@@ -157,6 +158,44 @@ func _supervise() -> void:
 
 static func config_for(flow: String) -> Dictionary:
 	return {"flow": "WEST", "arr": ["27R"], "dep": ["27L"]} if flow == "WEST" else {"flow": "EAST", "arr": ["09L"], "dep": ["09R"]}
+
+var _before := {}        ## the runways in use before one of them closed
+var _instead := {}       ## what the Tower uses since then; when somebody else has chosen differently in the meantime, that stays
+var _shut_at := -1.0
+var _free_at := -1.0
+
+## One of the runways in use has closed: everybody uses the other one until it opens again.
+func _keep_open() -> void:
+	if closed.is_empty():
+		_shut_at = -1.0
+		if _before.is_empty(): return
+		if _free_at < 0.0: _free_at = sim.time
+		elif sim.time - _free_at > 20.0:
+			if sim.rwy_config == _instead: sim.set_runway_config(_before)
+			_before = {}; _free_at = -1.0
+		return
+	_free_at = -1.0; var c := _open_only(sim.rwy_config.duplicate(true))
+	if c.arr == sim.rwy_config.arr and c.dep == sim.rwy_config.dep: _shut_at = -1.0; return
+	if _shut_at < 0.0: _shut_at = sim.time
+	elif sim.time - _shut_at > 12.0: _shut_at = -1.0; _before = sim.rwy_config.duplicate(true); sim.set_runway_config(c); _instead = sim.rwy_config
+
+func _turn_round(flow: String) -> void:
+	var c := config_for(flow); _before = {} if closed.is_empty() else c.duplicate(true); sim.set_runway_config(_open_only(c)); _instead = sim.rwy_config
+
+## The other runway of the same direction, "" when it is closed as well.
+func beside(rw: String) -> String:
+	var o: String = OTHER[rw]; return "" if closed.has(Airport.RWY[o].pair) else o
+
+const OTHER := {"27R": "27L", "27L": "27R", "09L": "09R", "09R": "09L"}
+## The same direction without the closed runway.
+func _open_only(c: Dictionary) -> Dictionary:
+	for k in ["arr", "dep"]:
+		var l := []
+		for r in c[k]:
+			var n: String = r if not closed.has(Airport.RWY[r].pair) or beside(r) == "" else beside(r)
+			if not l.has(n): l.append(n)
+		c[k] = l
+	return c
 
 ## Another operations module by its file name.
 func module(n: String) -> RefCounted:
@@ -517,6 +556,11 @@ func _tower_arrival(a: Aircraft, pics: Dictionary, list: Array) -> void:
 	var d: float = -Airport.rwy_local(rw, a.pos).x / Units.M_PER_NM
 	var t := _secs(d, a)
 	if closed.has(pair):
+		var to := beside(rw)
+		if to != "" and a.checked_in and d > 3.3 and d < 9.0 and sim.wx.is_vmc() and not refused(a, "LAND", 12.0): # lined up with the closed one and the other one in sight
+			var q: Dictionary = pics[Airport.RWY[to].pair]
+			if (q.lined == null or q.lined.cleared_takeoff) and q.arr.all(func(o): return o[1] == a or absf(o[0] - d) > 3.0):
+				list.append(_act(a, [{"t": "LAND", "runway": to}], "Runway %s is closed: over to %s, cleared to land there" % [rw, to], 105.0)); return
 		if d < 5.0 and a.alt() < 2400.0: list.append(_act(a, [{"t": "GO_AROUND"}], "The runway is closed: send it around", 100.0))
 		return
 	# ---- is anything in the way that will not be gone in time?
@@ -600,20 +644,24 @@ func _depart(a: Aircraft, rw: String, pic: Dictionary, list: Array) -> void:
 		if Units.dist_h(g.pos, Airport.RWY[rw].end) < 9000.0 and g.alt() < 4500.0: prev_ok = false
 	for o in sim.aircraft: # somebody low over the departure end who has just gone around or is coming back in trouble
 		if o.is_arrival and not o.on_ground and o.approach_runway == "" and o.alt() < 4500.0 and Units.dist_h(o.pos, Airport.RWY[rw].end) < 9000.0: prev_ok = false
+	var slow := false; var cover: bool = covered(a)
 	for o in sim.aircraft: # a slow one still straight ahead
-		if o != a and o.phase == P.CLIMB and o.alt() < 5000.0 and Units.dist_h(o.pos, a.pos) < (6500.0 if ApproachGeometry.is_slow(a.type) else 9500.0) and o.gs < 150.0: prev_ok = false
+		if o != a and o.phase == P.CLIMB and o.alt() < 5000.0 and Units.dist_h(o.pos, a.pos) < (6500.0 if ApproachGeometry.is_slow(a.type) else 9500.0) and o.gs < 150.0: prev_ok = false; slow = true
 	var room: float = 3.0 if on_rwy else 4.6
 	var arr_ok: bool = d > room
-	if others.is_empty() and prev_ok and not crossing_soon and since > need and arr_ok and _advice("takeoff", a, rw):
+	if others.is_empty() and prev_ok and cover and not crossing_soon and since > need and arr_ok and _advice("takeoff", a, rw):
 		var hdg := -1.0
 		var against: bool = not sim.rwy_config.dep.has(rw) and not sim.rwy_config.arr.any(func(r): return Airport.RWY[r].hdg == Airport.RWY[rw].hdg)
 		against = against or sim.aircraft.any(func(o): return o.phase == P.FINAL and Airport.RWY.has(o.approach_runway) and absf(Units.turn(Airport.RWY[o.approach_runway].hdg, Airport.RWY[rw].hdg)) > 90.0)
 		if against or ApproachGeometry.is_slow(a.type): hdg = fposmod(Airport.RWY[rw].hdg + (50.0 if against else 30.0) * (-1.0 if Airport.RWY[rw].hdg > 180.0 else 1.0), 360.0)     # the runways were turned round while it waited: out of the way of those who now come in on that side
 		if hdg < 0.0 and sim.rwy_config.dep.size() > 1: hdg = sim.separation.away_heading(rw)      # both runways send planes out: turn each one away from the other
 		list.append(_act(a, [{"t": "TAKEOFF", "runway": rw, "heading": hdg}], "Runway %s is clear and the one ahead is far enough away" % rw, 72.0 + minf(wait_of(a), 60.0) * 0.25))
-	elif not on_rwy and _advice("lineup", a, rw) and pic.lined == null and not crossing_soon and pic.crossing.is_empty() and d > 6.5 and since > 8.0 and since > need - 55.0 and (pic.rolling == null or pic.rolling.gs > 60.0) and pic.landing == null and pic.go.is_empty():
+	elif not on_rwy and cover and not slow and _advice("lineup", a, rw) and pic.lined == null and not crossing_soon and pic.crossing.is_empty() and d > 6.5 and since > 8.0 and since > need - 55.0 and (pic.rolling == null or pic.rolling.gs > 60.0) and pic.landing == null and pic.go.is_empty():
 		if _waiting_to_cross() >= 2 and since < need - 20.0: return
 		list.append(_act(a, [{"t": "LUAW", "runway": rw}], "It can line up while the one ahead gets away", 47.0 + minf(wait_of(a), 60.0) * 0.1))
+
+## Enough fire engines on call for its size: without them no crew takes off or lands.
+func covered(a: Aircraft) -> bool: return Game.field == null or a.emergency != "" or Game.field.fire_cover_ok(a.perf().len)
 
 func _cross_pending(o: Aircraft, pair: String) -> bool:
 	var st = _state(o)

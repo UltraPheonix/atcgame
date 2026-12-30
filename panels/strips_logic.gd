@@ -247,7 +247,7 @@ static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> A
 		_: mid = ([stand, ["From", landing_runway(ac)]] if ac.phase == P.VACATING else [stand, wk]) if ac.is_arrival else [route, sq]
 	if f.preview: mid[1] = ["With", PanelCommon.desk_name(ac.controller)]
 	var told := PanelCommon.crew_facts(ac) if f.emergency != "" else []; if not told.is_empty(): mid = [["On board", told[0]], ["Fuel", told[1]]]      # what counts now
-	out.append({"w": 116, "cap": mid[0][0], "val": mid[0][1]}); out.append({"w": 118, "cap": mid[1][0], "val": mid[1][1]})
+	out.append({"w": 116, "cap": mid[0][0], "val": mid[0][1]}); out.append({"w": 118, "cap": mid[1][0], "val": mid[1][1], "bad": mid[1][0] == "Runway" and PanelCommon.closed_reason(_pair(str(mid[1][1]))) != ""})      # sent to a runway that is closed: another one is needed
 	var last := doing(ac, f, pos); var c := {"cap": last[0], "val": last[1]}
 	if f.preview and f.emergency == "": last = ahead(ac, f, pos); c = {"cap": last[0], "val": last[1]}
 	if f.req != "": c = {"cap": f.req if last[2] == "" else last[2], "val": UiKit.mmss(f.wait) if ac.request != &"LANDING" else last[1], "wait": true}
@@ -257,7 +257,7 @@ static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> A
 
 ## The last cell of a plane that is still with somebody else: when it will be here, or what it does now.
 static func ahead(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
-	if ac.is_arrival and not ac.on_ground and ac.phase != P.GO_AROUND: var t := Flow.landing_eta(ac); return ["Lands in", UiKit.mmss(t)] if t < 3600.0 else ["Coming in", "%d mi" % roundi(Units.dist_nm(ac.pos, Vector3.ZERO))]
+	if ac.is_arrival and not ac.on_ground and ac.phase != P.GO_AROUND: var t := Flow.landing_eta(ac); return ["Lands in", UiKit.mmss(t) if t >= 5.0 else "now"] if t < 3600.0 else ["Coming in", "%d mi" % roundi(Units.dist_nm(ac.pos, Vector3.ZERO))]
 	if ac.phase == P.VACATING and ac.holding: return ["Waits to cross", cross_runway(ac)]
 	return doing(ac, f, pos)
 
