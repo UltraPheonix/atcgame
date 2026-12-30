@@ -60,6 +60,7 @@ static func prepare(folder: String, app: String, now := SCRIPT_NOW) -> String:
 	var src := FileAccess.get_file_as_string(SCRIPT_IN); if src.is_empty(): return ""
 	var a := FileAccess.open(folder.path_join("install.sh"), FileAccess.WRITE); if a == null: return ""
 	a.store_string(src); a.close()
+	if FileAccess.get_file_as_string(folder.path_join("install.sh")) != src: return ""      # the disk is full
 	var p := folder.path_join("Update Halden Tower.command"); var b := FileAccess.open(p, FileAccess.WRITE); if b == null: return ""
 	b.store_string("""#!/bin/bash
 clear

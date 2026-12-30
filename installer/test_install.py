@@ -133,6 +133,9 @@ def not_the_game():
 def swap_fails_half_way():
     m = Mac(have="0.2.0", mv_fail="Appli cations/Halden Tower.app"); m.run(Web()); ok(m.code != 0 and m.ver() == "0.2.0", "the old version is gone", m); ok(m.left() == [], f"left {m.left()}")
 @t
+def interrupted_in_the_swap():
+    m = Mac(have="0.2.0"); b = m.d / "bin/mv"; b.write_text(f'#!/bin/sh\n/bin/mv "$@"\ncase "$2" in *old.app) kill -INT $PPID; /bin/sleep 0.3;; esac\n'); b.chmod(0o755); m.run(Web()); ok(m.code != 0 and m.ver() == "0.2.0" and m.left() == [], f"the game is gone, left {m.left()}", m)
+@t
 def old_cannot_be_moved():
     m = Mac(have="0.2.0", mv_fail="old.app"); m.run(Web()); ok(m.code != 0 and m.ver() == "0.2.0" and m.left() == [], "changed", m)
 @t

@@ -8,6 +8,7 @@ func run() -> Array:
 	for s in OS.get_cmdline_user_args():
 		var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var tree := Engine.get_main_loop() as SceneTree; await tree.process_frame
+	if a.has("q"): Settings.data["gfx/preset"] = a.q
 	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": a.get("mods", "world,airfield,aircraft,tower,panels,systems,interior,floors,player")}
 	Sim.hour = float(a.get("hour", "13")); Sim.wx = WeatherState.from_preset(a.get("wx", "fair"))
 	RenderingServer.render_loop_enabled = false
@@ -37,7 +38,7 @@ func run() -> Array:
 		if Game.player != null: Game.player.global_position = cam.global_position - Vector3(0, 1.68, 0); Game.player.set_physics_process(false); Game.player.visible = false
 		for i in 12: await tree.process_frame; cam.make_current()
 		RenderingServer.render_loop_enabled = true
-		for i in 5: await tree.process_frame; cam.make_current()
+		for i in int(a.get("frames", "5")): await tree.process_frame; cam.make_current()
 		await RenderingServer.frame_post_draw
 		tree.root.get_texture().get_image().save_png("%s/%s.png" % [a.get("out", "user://"), n.replace("/", "_").replace(":", "_").replace(">", "-")]); print("SHOT ", n, " level ", fl.level, " draws ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 		RenderingServer.render_loop_enabled = false

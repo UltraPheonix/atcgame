@@ -7,7 +7,7 @@ Open the **Terminal** (press Command and Space, type `Terminal`, press Return), 
 curl -fsSL https://raw.githubusercontent.com/UltraPheonix/atcgame/main/install.sh | bash
 ```
 
-A newer macOS may warn you the first time ("Possible malware, Paste blocked"), because the line comes from a web page. That is good to know in general: only paste lines from pages you trust. If you copied it from here, choose to paste it anyway.
+A newer macOS may warn you the first time ("Possible malware, Paste blocked"), because the line comes from a web page. That is good to know in general: only paste lines from pages you trust. If you copied it from here, press "Paste Anyway".
 
 It downloads the game, checks the file and puts it into your Applications folder. The same line updates it later, and from this version on the start page also shows an update button. Your saved airport stays as it is.
 

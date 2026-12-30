@@ -14,7 +14,7 @@ You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 curl -fsSL https://raw.githubusercontent.com/UltraPheonix/atcgame/main/install.sh | bash
 ```
 
-A newer macOS may warn you the first time ("Possible malware, Paste blocked"), because the line comes from a web page. That is good to know in general: only paste lines from pages you trust. If you copied it from here, choose to paste it anyway.
+A newer macOS may warn you the first time ("Possible malware, Paste blocked"), because the line comes from a web page. That is good to know in general: only paste lines from pages you trust. If you copied it from here, press "Paste Anyway".
 
 It downloads the newest version, checks the file, puts the game into your Applications folder and opens it. **The same line updates the game later.** The start page of the game also shows a button when there is a new version. Your saved airport stays as it is.
 

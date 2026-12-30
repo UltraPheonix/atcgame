@@ -43,12 +43,12 @@ MACOS="$(sw_vers -productVersion)"
 [ "${MACOS%%.*}" -ge 12 ] 2>/dev/null || stop "The game needs macOS 12 or newer. This Mac has macOS $MACOS."
 
 # ---- where is it, or where will it go?
-case "$HERE" in /*"/$NAME.app") [ -f "$HERE/Contents/Info.plist" ] && [ -w "$(dirname "$HERE")" ] && APP="$HERE" ;; esac
+case "$HERE" in /*"/$NAME.app") [ -f "$HERE/Contents/Info.plist" ] && [ -w "$HERE" ] && [ -w "$(dirname "$HERE")" ] && APP="$HERE" ;; esac
 for d in "$APPS" "$HOME/Applications"; do      # a copy in a place that belongs to somebody else stays as it is
-  if [ -z "$APP" ] && [ -d "$d/$NAME.app" ] && [ -w "$d" ]; then APP="$d/$NAME.app"; fi
+  if [ -z "$APP" ] && [ -d "$d/$NAME.app" ] && [ -w "$d" ] && [ -w "$d/$NAME.app" ]; then APP="$d/$NAME.app"; fi
 done
 if [ -z "$APP" ]; then
-  if [ -w "$APPS" ]; then APP="$APPS/$NAME.app"; else APP="$HOME/Applications/$NAME.app"; fi
+  if [ -w "$APPS" ] && [ ! -e "$APPS/$NAME.app" ]; then APP="$APPS/$NAME.app"; else APP="$HOME/Applications/$NAME.app"; fi
 fi
 DIR="$(dirname "$APP")"
 HAVE=""
@@ -120,8 +120,8 @@ if playing; then
   done
 fi
 if [ -d "$APP" ]; then
-  mv "$APP" "$WORK/old.app" || stop "I couldn't move the old version. Nothing was changed."
-  OLD="$WORK/old.app"
+  OLD="$WORK/old.app"      # first, so that tidy finds it even if somebody presses Ctrl-C between the two
+  mv "$APP" "$OLD" || stop "I couldn't move the old version. Nothing was changed."
 fi
 mv "$FRESH" "$APP" || stop "I couldn't put the new version in place. The old one is back."
 OLD=""
