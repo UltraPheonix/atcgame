@@ -83,7 +83,7 @@ func _carrier() -> void:
 
 ## Two crews on the button at the same moment: both voices torn to pieces under the tone of their carriers.
 func clash(keys: Array, slot: float, scene := {}) -> void:
-	var s := scene.duplicate(); s.behind = "air_squeal"; s.behind_db = 1.0; s.far = 0.5; s.set = {"lo": 420.0, "hi": 2600.0, "presence": 6.0, "drive": 0.5}
+	var s := scene.duplicate(); s.kind = &"radio"; s.behind = "air_squeal"; s.behind_db = 1.0; s.far = 0.5; s.set = {"lo": 420.0, "hi": 2600.0, "presence": 6.0, "drive": 0.5}
 	open(keys[0] if keys.size() > 0 else "", 1.0, slot, false, false, s)
 	if _second == null: _second = AudioStreamPlayer.new(); add_child(_second); _second.bus = _way
 	var c: Dictionary = voices.clip(keys[1]) if keys.size() > 1 and voices != null else {}

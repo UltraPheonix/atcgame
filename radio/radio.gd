@@ -52,6 +52,7 @@ class Channel:
 	var gap := 0.0
 	var load := 0.0                   ## share of the last minute or so that was occupied
 	var blocked_at := -999.0
+	var both := []                    ## clips of the two crews that pressed the button at once
 	var speaker: RadioSpeaker
 	var dead := ""                    ## why this desk has no radio, "" while it works
 	var volume := 7.0                 ## 0..10, the knob at the desk
@@ -438,6 +439,7 @@ func _maybe_blocked(c: Channel, it: Dictionary) -> bool:
 		if q != it and q.type == "PILOT" and q.at <= now and not q.kind in URGENT and q.ac != it.ac: other = q; break
 	if other.is_empty() or _rng.randf() > 0.05 + 0.15 * c.load: return false
 	c.blocked_at = now; it.at = now + _rng.randf_range(3.5, 5.0); other.at = now + _rng.randf_range(7.5, 11.0)
+	c.both = [it, other].map(func(q): return _prepare(c, q.line.spoken, _voice_for(c.pos, false, q.ac, true), 1))
 	_say(c, {"text": "(two aircraft calling at once, unreadable)", "spoken": "blocked", "kind": "BLOCKED"}, "PILOT", null, {"dur": 1.5})
 	return true
 
@@ -649,8 +651,8 @@ func set_monitor(pos: StringName, on: bool) -> void:
 	monitor_changed.emit(pos, on)
 
 func _voice_for(pos: StringName, player: bool, ac: Aircraft, pilot: bool) -> Dictionary:
-	if pilot: return RadioVoices.profile(ac.voice)
-	return RadioVoices.PLAYER_VOICE if player else RadioVoices.STAFF_VOICES[pos]
+	if pilot: return RadioSpoken.feel(RadioCast.pilot(ac), ac, load_of(pos), waiting_time(ac))
+	return RadioSpoken.feel(RadioCast.player() if player else RadioCast.desk(pos), null, load_of(pos))
 
 func _speech_on(pos: StringName) -> bool:
 	return voices != null and voices.ready_to_speak and voices.enabled and is_audible(pos) and Sim.time_scale < 3.0
@@ -663,18 +665,19 @@ func _spoken_now(s: String) -> String:
 
 func _prepare(c: Channel, spoken: String, prof: Dictionary, prio: int) -> String:
 	if not _speech_on(c.pos): return ""
-	return voices.prepare(_spoken_now(spoken), voices.resolve(prof, _fast()), prio)
+	var l := RadioSpoken.line(_spoken_now(spoken), prof, _fast() > 1.0)
+	return voices.prepare(l.text, voices.resolve(l.who, _fast()), prio)
 
 func _present(c: Channel, m: Dictionary, ac: Aircraft) -> void:
 	if c.speaker == null or not is_audible(c.pos) or Game.state != Game.State.SHIFT: return
 	var slot: float = m.dur / maxf(Sim.time_scale, 0.1)
 	c.speaker.level_db = (0.0 if c.pos == Game.active_position else -8.0) + c.trim
-	if m.kind == "BLOCKED": c.speaker.open("", 1.0, slot, false, false); Audio.play_ui("radio_blocked"); return
+	if m.kind == "BLOCKED": c.speaker.clash(c.both, slot, RadioCast.scene(null)); return
 	var own: bool = m.player
 	var prof := _voice_for(c.pos, own, ac, m.from == "PILOT")
 	var mute: bool = own and not Settings.get_v("audio/controller_voice")
 	var key := "" if mute else _prepare(c, m.spoken, prof, 0)
-	c.speaker.open(key, float(prof.pitch), slot, own, not mute)
+	c.speaker.open(key, float(prof.pitch), slot, own, not mute, RadioCast.scene(ac, m.from != "PILOT"))
 
 # ------------------------------------------------------------------ the radio box at each desk
 func set_volume(pos: StringName, v: float) -> void: if channels.has(pos): channels[pos].volume = clampf(v, 0.0, 10.0)
@@ -708,12 +711,12 @@ func _process(delta: float) -> void:
 	if _preview.text != "":
 		_preview.t += delta
 		if _preview.t > 0.3:
-			if voices.ready_to_speak and Settings.get_v("audio/controller_voice") and Sim.time_scale < 3.0: voices.prepare(_spoken_now(_preview.text), voices.resolve(RadioVoices.PLAYER_VOICE, _fast()), 2)
+			if voices.ready_to_speak and Settings.get_v("audio/controller_voice") and Sim.time_scale < 3.0: _prepare(channels[Game.active_position], _preview.text, _voice_for(Game.active_position, true, null, false), 2)
 			_preview = {"text": "", "t": 0.0}
 	if atis_playing:
 		var c := voices.clip(_atis_key)
 		_atis_left -= delta
-		if _atis_left <= 0.0 and not c.is_empty(): _atis_left = c.length + 2.5; _atis_speaker.open(_atis_key, 1.0, c.length + 0.6, false, false)
+		if _atis_left <= 0.0 and not c.is_empty(): _atis_left = c.length + 2.5; _atis_speaker.open(_atis_key, RadioCast.ATIS.pitch, c.length + 0.6, false, false, RadioCast.scene(null))
 		elif voices.has_failed(_atis_key): stop_atis()
 
 func _on_state(s: int) -> void:
@@ -736,7 +739,7 @@ func play_atis() -> bool:
 	if voices == null or not voices.ready_to_speak or not voices.enabled: return false
 	var s := str(Sim.atis.get("spoken", ""))
 	if s == "": s = Phraseology.atis(str(Sim.atis.get("letter", "A"))).spoken
-	_atis_key = voices.prepare(s, voices.resolve(RadioVoices.STAFF_VOICES[&"ATIS"]), 1)
+	_atis_key = voices.prepare(s, voices.resolve(RadioSpoken.line(s, RadioCast.desk(&"ATIS")).who), 1)
 	_atis_speaker.level_db = -4.0; _atis_left = 0.0; atis_playing = _atis_key != ""
 	return atis_playing
 
