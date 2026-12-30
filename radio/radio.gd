@@ -748,7 +748,7 @@ func play_atis() -> bool:
 	if voices == null or not voices.ready_to_speak or not voices.enabled: return false
 	var s := str(Sim.atis.get("spoken", ""))
 	if s == "": s = Phraseology.atis(str(Sim.atis.get("letter", "A"))).spoken
-	_atis_key = voices.prepare(s, voices.resolve(RadioSpoken.line(s, RadioCast.desk(&"ATIS")).who), 1)
+	var l := RadioSpoken.line(s, RadioCast.desk(&"ATIS")); _atis_key = voices.prepare(l.text, voices.resolve(l.who), 1)
 	_atis_speaker.level_db = -4.0; _atis_left = 0.0; atis_playing = _atis_key != ""
 	return atis_playing
 
