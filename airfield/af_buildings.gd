@@ -177,8 +177,8 @@ func _nav(k: AfKit) -> void:
 
 ## The real light behind the lamps: one shadowless spot per mast.
 func _flood(p: Vector3, hdg: float) -> void:
-	var s := SpotLight3D.new(); s.position = p; s.rotation_degrees = Vector3(-38.0, -hdg, 0)
-	s.spot_range = 135.0; s.spot_angle = 66.0; s.spot_attenuation = 0.9; s.spot_angle_attenuation = 0.55; s.light_color = Color(1.0, 0.91, 0.79)
+	var s := SpotLight3D.new(); s.position = p; s.rotation_degrees = Vector3(-33.0, -hdg, 0)
+	s.spot_range = 135.0; s.spot_angle = 57.0; s.spot_attenuation = 0.9; s.spot_angle_attenuation = 0.8; s.light_color = Color(1.0, 0.92, 0.82)
 	s.light_energy = 0.0; s.visible = false; s.light_specular = 0.6; s.light_bake_mode = Light3D.BAKE_DISABLED
 	s.distance_fade_enabled = true; s.distance_fade_begin = 1500.0; s.distance_fade_length = 400.0
 	floods.append(s); root.add_child(s)
@@ -195,7 +195,7 @@ func set_floods(level: float, quality: int) -> void:
 	haze_mat.set_shader_parameter("level", level)
 	for i in floods.size():
 		var on := level > 0.01 and (quality > 0 or i % 2 == 0)
-		floods[i].visible = on; floods[i].light_energy = level * (50.0 if quality > 0 else 78.0)
+		floods[i].visible = on; floods[i].light_energy = level * (44.0 if quality > 0 else 70.0)
 		floods[i].shadow_enabled = quality >= 3 and absf(floods[i].position.x) < 300.0
 
 func _radar() -> void:
