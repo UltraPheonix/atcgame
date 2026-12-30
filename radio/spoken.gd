@@ -57,7 +57,8 @@ static func again(m: Dictionary, prio := 2) -> String:
 	var l := line(m.spoken, feel(RadioCast.of_message(m), null)); return Radio.voices.prepare(l.text, Radio.voices.resolve(l.who), prio)
 
 static func _make(text: String, person: Dictionary, plain: bool) -> Dictionary:
-	var who := person.duplicate(); var s := join_letters(text)
+	var who := person.duplicate(); var s := text
+	if Radio.voices == null or Radio.voices.engine != RadioVoices.Synth.ESPEAK: s = join_letters(text)              # espeak would read ILS as a word
 	who.tempo = snappedf(clampf(float(who.get("tempo", 1.0)), 0.7, 1.3), 0.02); who.pitch = snappedf(float(who.get("pitch", 1.0)), 0.005)
 	if RadioCast.ABOUT.size() > int(who.speaker): who.tempo = snappedf(who.tempo * RadioCast.ABOUT[int(who.speaker)][1], 0.01)
 	if plain or not who.has("mood"): return {"text": s, "who": who}

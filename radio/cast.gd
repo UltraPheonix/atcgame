@@ -165,6 +165,7 @@ static func of_callsign(cs: String) -> Dictionary:
 const NEAR_M := 14000.0                          ## up to here a signal is perfect
 const EDGE_M := 82000.0                          ## and here it can just be understood
 const TRUCKS := ["Snow team", "Fire"]
+const CARS := ["Ops 1", "Snow team", "Electrician"]
 
 static func scene(ac: Aircraft, clean := false) -> Dictionary:
 	if clean: return {"kind": &"clean", "behind": "", "far": 0.0, "set": {"lo": 230.0, "hi": 3500.0, "presence": 3.0, "box": -1.0, "drive": 0.24, "gain": -1.0}}
@@ -174,7 +175,7 @@ static func scene(ac: Aircraft, clean := false) -> Dictionary:
 	# every set is another one: a little lower or brighter, more or less overdriven
 	var s := {"lo": 300.0 + 60.0 * _dice(k, 912), "hi": lerpf(2700.0, 3150.0, _dice(k, 913)) - 350.0 * far, "presence": 3.5 + 3.0 * _dice(k, 914), "box": -1.0 + 3.0 * _dice(k, 915), "drive": 0.36 + 0.09 * _dice(k, 916)}
 	var out := {"kind": &"radio", "far": far, "behind": "air_jet", "behind_db": -18.0, "set": s}
-	if ac.id < 0 and ac.id > -200 or KNOWN.has(ac.callsign) and AircraftTypes.get_type(ac.type).eng == "piston":
+	if ac.callsign in CARS or ac.id < 0 and ac.id > -200:
 		out.behind = "air_truck" if ac.callsign in TRUCKS else "air_car"; out.behind_db = -15.0; out.far = 0.05 * _dice(k, 911); s.lo = 340.0; s.box = 3.0; return out
 	var t := ac.perf(); var eng: String = t.eng
 	if ac.callsign.begins_with("RESCUE") or ac.callsign.begins_with("COAST") or eng == "rotor": out.behind = "air_rotor"; out.behind_db = -12.0; out.shake = 0.8; s.drive = 0.45; return out
