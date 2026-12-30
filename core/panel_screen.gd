@@ -150,7 +150,7 @@ func pointer_scroll(px: Vector2, up: bool) -> void:
 ## Global camera transform that frames the screen, and the metal strip under it, for a vertical fov and aspect ratio.
 func focus_transform(fov_deg: float, aspect: float, fill := 0.9) -> Transform3D:
 	var up := size_m.y * 0.5; var down := up; var side := size_m.x * 0.5
-	if strip != null:
+	if strip != null and strip.framed:
 		for c: Vector2 in [Vector2(-0.5, -0.5), Vector2(0.5, -0.5)]: var q := strip.transform * Vector3(c.x * strip.width, c.y * strip.high, 0); down = maxf(down, -q.y); side = maxf(side, absf(q.x))
 	var hh := (up + down) * 0.5 / fill; var hw := side / fill; var k := tan(deg_to_rad(fov_deg) * 0.5)
 	var d := maxf(hh / k, hw / (k * aspect)); var t := global_transform.orthonormalized()

@@ -31,15 +31,15 @@ var _hello := 0.0
 
 func setup(line_: String, hand: Node3D) -> BossTelephone:
 	line = line_; name = "Phone_" + line; handset = hand; add_child(handset); var red := line == "red"
-	home = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0 if red else -0.045, 0.0, 0.0095)); handset.transform = home
-	hook = Interactable.new("Lift the handset"); var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(0.064, 0.176, 0.050); c.shape = b; hook.add_child(c); hook.position = Vector3(home.origin.x, 0, 0.028); hook.name = "Hook"; add_child(hook); hook.used.connect(func(_p: Variant) -> void: toggle())
+	home = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.013 if red else -0.042, 0.0, 0.0095)); handset.transform = home
+	hook = Interactable.new("Lift the handset"); var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(0.050 if red else 0.060, 0.168, 0.050); c.shape = b; hook.add_child(c); hook.position = Vector3(home.origin.x, 0, 0.028); hook.name = "Hook"; add_child(hook); hook.used.connect(func(_p: Variant) -> void: toggle())
 	if red:
-		lamp = HwLamp.make("led", {"size": 0.0100, "color": "red", "label": "", "tell": func() -> String: return words()}); lamp.position = Vector3(-0.056, -0.066, 0.0); add_child(lamp); lamp.bind(func() -> Variant: return _lamp())
+		lamp = HwLamp.make("led", {"size": 0.0100, "color": "red", "label": "", "tell": func() -> String: return words()}); lamp.position = Vector3(0.0300, -0.0765, 0.0); add_child(lamp); lamp.bind(func() -> Variant: return _lamp())
 		return self
 	# the display: who, and what it is about
 	for l: Label3D in [who, what]:
 		l.font = load("res://assets/fonts/B612-Bold.ttf") if l == who else load("res://assets/fonts/B612-Regular.ttf"); l.font_size = 48; l.pixel_size = 0.00010; l.shaded = false; l.double_sided = false; l.modulate = Color(1.0, 0.62, 0.16); l.outline_size = 0; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.no_depth_test = false; l.width = 580; l.autowrap_mode = TextServer.AUTOWRAP_OFF; add_child(l)
-	who.position = Vector3(0.0075, 0.0655, 0.0031); what.position = Vector3(0.0075, 0.0525, 0.0031); what.modulate = Color(0.86, 0.47, 0.10); what.pixel_size = 0.000078
+	who.position = Vector3(0.0080, 0.0635, 0.0031); what.position = Vector3(0.0080, 0.0505, 0.0031); what.modulate = Color(0.86, 0.47, 0.10); what.pixel_size = 0.000078
 	later = Hw.make("button", {"strip": Vector2(0.060, 0.024), "cap": "Later", "color": "charcoal", "lamp": true, "what": "Later", "say": func(_v: Variant) -> String: return "Later: this phone stops ringing, the caller waits" if not call_().is_empty() else "Later. Stops the ringing"}); later.position = Vector3(0.0365, 0.012, 0.0); add_child(later); later.moved.connect(func(_v: Variant) -> void: hush())
 	later.lamp = func() -> String: return "amber" if hushed.has(call_().get("id", -1)) else ""
 	lamp = HwLamp.make("led", {"size": 0.0085, "color": "amber", "label": "", "tell": func() -> String: return words()}); lamp.position = Vector3(0.0365, -0.030, 0.0); add_child(lamp); lamp.bind(func() -> Variant: return _lamp())

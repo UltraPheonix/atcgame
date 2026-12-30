@@ -27,6 +27,7 @@ const LAMPS := {"on": "green", "true": "green", "false": "", "wait": "amber", "b
 var panel: PanelScreen
 var width := 0.27
 var high := H
+var framed := true                   ## leaning into the screen shows the strip too (false: it lies elsewhere, as on the console of the boss)
 var items := {}                      ## id -> Hw
 var info := {}                       ## id -> its Dictionary
 var keys: Array[String] = []         ## what the number keys press, in order

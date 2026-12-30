@@ -6,6 +6,7 @@ const ACTIONS := {
 	"walk_forward": ["Walk forward", [KEY_W, KEY_UP]], "walk_back": ["Walk back", [KEY_S, KEY_DOWN]], "walk_left": ["Step left", [KEY_A, KEY_LEFT]], "walk_right": ["Step right", [KEY_D, KEY_RIGHT]],
 	"walk_fast": ["Walk faster", [KEY_SHIFT]], "use": ["Use / look closer / turn right", [KEY_E]], "turn_left": ["Turn a dial left", [KEY_Q]], "leave": ["Step back from a screen", [KEY_ESCAPE]],
 	"cursor": ["Free the mouse pointer (tap or hold)", [KEY_TAB]], "binoculars": ["Binoculars", [KEY_B]], "bino_readout": ["Binoculars: heading and distance", [KEY_R]], "put_down": ["Put things down", [KEY_Q]],
+	"desk_view": ["Boss desk: look down at the controls", [KEY_C]],
 	"zoom_in": ["Zoom in on a screen", [KEY_EQUAL, KEY_KP_ADD]], "zoom_out": ["Zoom out", [KEY_MINUS, KEY_KP_SUBTRACT]],
 	"goto_del": ["Go to Delivery", [KEY_1]], "goto_gnd": ["Go to Ground", [KEY_2]], "goto_twr": ["Go to Tower", [KEY_3]], "goto_app": ["Go to Approach", [KEY_4]],
 }
