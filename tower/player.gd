@@ -73,6 +73,7 @@ var _composer_wants := false
 var _mug_t := -1.0
 var _phone_t := -1.0
 var _zone := &""
+var _told := false                   ## the hint about the look at an aircraft has been given
 var _peek := false                   ## the key "look at the chosen plane" is held
 var _peek_k := 0.0                   ## how far the head has turned to it, 0..1
 var _peek_at := Vector3.ZERO
@@ -392,6 +393,7 @@ func sit(chair: TowerChair) -> void:
 		if _room_at(Vector3(t.origin.x, low, t.origin.z)): break
 		t.origin += back
 	_travel(t, clampf(t.origin.y - low, 1.0, 1.7)); _rest = 4.0 if at_desk and chair.pos_id == &"TWR" else -1.0
+	if at_desk and not _told and Settings.get_v("game/hints"): _told = true; Bus.toast.emit("Hold %s to look at the plane you have chosen" % Controls.label("look_at"), "info")
 
 func _floor_under(at: Vector3, chair: TowerChair) -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 2.2, 0), 1 | 32, [get_rid(), chair.get_rid()]))
@@ -647,7 +649,7 @@ func _prompt() -> String:
 	if seated:
 		if _thing: return "Click   %s" % _thing.prompt
 		if _panel and Settings.get_v("game/hints"): return ("Click   %s" if _panel_far else "Double-click   Lean in: %s") % _panel.title
-		return "W A S D   Roll the chair      %s   Get up      Hold %s   Look at the plane" % [k, Controls.label("look_at")] if Time.get_ticks_msec() * 0.001 - _sat_at < 8.0 else ""
+		return "W A S D   Roll the chair      %s   Get up" % k if Time.get_ticks_msec() * 0.001 - _sat_at < 8.0 else ""
 	if _thing: return "%s   %s" % [k, _thing.prompt]
 	if _panel and Settings.get_v("game/hints"): return "%s   %s" % [k, _panel.title]
 	return ""

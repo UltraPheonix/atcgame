@@ -235,8 +235,8 @@ vec4 low_sky(vec3 rd, vec2 px, int n, int nl, int na) {
 	float fl = flash.w * (exp((dot(rd, flash.xyz) - 1.0) * 14.0) + 0.10) * (1.0 - c.a);
 	col += vec3(0.75, 0.82, 1.0) * fl;
 	float hz = haze_amount(rd, mix(1e6, cloud_base, clamp(stratus * 2.0, 0.0, 1.0)));
-	col = mix(col, haze_at(rd) * (1.0 + fl * 0.4), hz); T *= 1.0 - hz;
-	return vec4(col, T);
+	col = mix(col, haze_color * (1.0 + fl * 0.4), hz); T *= 1.0 - hz;
+	return vec4(col + (haze_at(rd) - haze_color) * (1.0 + fl * 0.4) * hz, T);      // the haze of this direction instead of the average
 }
 
 vec3 stars(vec3 rd, float px) {

@@ -118,6 +118,17 @@ func _corners(d: float) -> void:
 	var room: bool = is_instance_valid(Game.tower) and Game.tower.has_method("zone_of") and not Game.tower.zone_of(c.global_position) in [&"outside", &"roof"]
 	env.ssao_radius = move_toward(env.ssao_radius, 0.45 if room else 1.6, d * 2.5); env.ssao_intensity = move_toward(env.ssao_intensity, 2.2 if room else 1.8, d)
 
+## Haze has a direction: blue opposite the sun, where the light of the open sky fills it, golden beneath the sun. Wet air and a closed deck make it one colour again.
+## haze: the average that everybody else uses; clear 0..1: how much of the difference shows.
+func _haze_sides(haze: Vector3, sky_h: Vector3, az: Vector3, turb: float, gain: float, clear: float) -> void:
+	var to := WorldAtmos.scatter(az + Vector3(0, 0.035, 0), sun_dir, turb, 8) * gain; var off := Vector3.ZERO
+	for a in [PI * 0.5, PI, PI * 1.5]: off += WorldAtmos.scatter(az.rotated(Vector3.UP, a) + Vector3(0, 0.035, 0), sun_dir, turb, 8) * gain / 3.0
+	var rest := (sky_h - to * 0.25 - off * 0.75).max(Vector3.ZERO)                          # moon, blue hour and towns come from everywhere
+	var open := WorldAtmos.scatter(Vector3(az.x * -0.88, 0.42, az.z * -0.88), sun_dir, turb, 8) * gain; open *= _lum(off) / maxf(_lum(open), 1e-6)
+	var share := haze / sky_h.max(Vector3.ONE * 1e-5)                                       # what weather and towns have made of the average stays in
+	haze_away = haze.lerp((off.lerp(open, 0.36) + rest) * share, clear); haze_sun = haze.lerp((to + rest) * share, clear)
+	sky_mat.set_shader_parameter("haze_color", haze_away); sky_mat.set_shader_parameter("haze_sun", haze_sun)
+
 static func _vis_metres(wx: WeatherState) -> float:
 	# "10 miles or more" is a reporting limit; clean air between the clouds goes on to the mountains
 	if wx.vis_sm < 9.5: return maxf(wx.vis_sm * 1609.0, 120.0)
@@ -200,17 +211,6 @@ func _relight() -> void:
 	state.deck = deck; state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h; state.fill = bounce * 1.6 + sky_h * 0.16 * (1.0 - night)
 	_place_decals()
 	relit.emit()
-
-## Haze has a direction: blue opposite the sun, where the light of the open sky fills it, golden beneath the sun. Wet air and a closed deck make it one colour again.
-## haze: the average that everybody else uses; clear 0..1: how much of the difference shows.
-func _haze_sides(haze: Vector3, sky_h: Vector3, az: Vector3, turb: float, gain: float, clear: float) -> void:
-	var to := WorldAtmos.scatter(az + Vector3(0, 0.035, 0), sun_dir, turb, 8) * gain; var off := Vector3.ZERO
-	for a in [PI * 0.5, PI, PI * 1.5]: off += WorldAtmos.scatter(az.rotated(Vector3.UP, a) + Vector3(0, 0.035, 0), sun_dir, turb, 8) * gain / 3.0
-	var rest := (sky_h - to * 0.25 - off * 0.75).max(Vector3.ZERO)                          # moon, blue hour and towns come from everywhere
-	var open := WorldAtmos.scatter(Vector3(az.x * -0.88, 0.42, az.z * -0.88), sun_dir, turb, 8) * gain; open *= _lum(off) / maxf(_lum(open), 1e-6)
-	var share := haze / sky_h.max(Vector3.ONE * 1e-5)                                       # what weather and towns have made of the average stays in
-	haze_away = haze.lerp((off.lerp(open, 0.36) + rest) * share, clear); haze_sun = haze.lerp((to + rest) * share, clear)
-	sky_mat.set_shader_parameter("haze_color", haze_away); sky_mat.set_shader_parameter("haze_sun", haze_sun)
 
 static func _srgb(v: Vector3) -> Vector3: # Environment colours are given in sRGB
 	var c := Color(v.x, v.y, v.z).linear_to_srgb(); return Vector3(c.r, c.g, c.b)
