@@ -73,6 +73,12 @@ var _composer_wants := false
 var _mug_t := -1.0
 var _phone_t := -1.0
 var _zone := &""
+var _peek := false                   ## the key "look at the chosen plane" is held
+var _peek_k := 0.0                   ## how far the head has turned to it, 0..1
+var _peek_at := Vector3.ZERO
+var _peek_lens := 50.0
+var _out := 0.0                      ## 1 = in the chair and looking out of the window: the eyes narrow to the runway
+var _rest := -1.0                    ## s until a quiet head in the Tower chair turns to where the next one lands; < 0 = not wanted
 var _mouse_seen := Vector2(-1, -1)
 var lens := 1.0                      ## how much a screen is magnified while leaning in, 1 .. LENS
 var _lens_to := 1.0
@@ -116,7 +122,7 @@ func _on_state(s: int) -> void:
 
 ## A menu or another window has taken the mouse: whatever a finger held down is let go, because nobody will tell us when it really is.
 func _let_go() -> void:
-	shining = false; _looking = false; _release_panel()
+	shining = false; _looking = false; _peek = false; _release_panel()
 	if _bino_held: set_binoculars(false)
 
 func _drop_everything() -> void:
@@ -166,6 +172,8 @@ func step_back() -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not _playing(): return
+	if not e is InputEventMouseMotion or e.relative.length() > 1.5: _rest = -1.0      # somebody is at work: the head stays where it is
+	if _peek_k > 0.02 and not e is InputEventKey: return
 	if e is InputEventMouseMotion: _motion(e)
 	elif e is InputEventMouseButton: _button(e)
 	elif e is InputEventKey: _key(e)
@@ -204,6 +212,7 @@ func _key(e: InputEventKey) -> void:
 		if e.pressed: _tab_t = Time.get_ticks_msec() / 1000.0; set_cursor_mode(not cursor_mode)
 		elif Time.get_ticks_msec() / 1000.0 - _tab_t > 0.35: set_cursor_mode(not cursor_mode)
 		get_viewport().set_input_as_handled(); return
+	if e.is_action("look_at"): _peek = e.pressed and _can_peek(); return
 	if not e.pressed or e.meta_pressed or e.ctrl_pressed: return
 	if focused_panel_id != "":
 		if e.is_action("walk_back") or e.is_action("use"): unfocus()
@@ -382,7 +391,7 @@ func sit(chair: TowerChair) -> void:
 	for i in 10:
 		if _room_at(Vector3(t.origin.x, low, t.origin.z)): break
 		t.origin += back
-	_travel(t, clampf(t.origin.y - low, 1.0, 1.7))
+	_travel(t, clampf(t.origin.y - low, 1.0, 1.7)); _rest = 4.0 if at_desk and chair.pos_id == &"TWR" else -1.0
 
 func _floor_under(at: Vector3, chair: TowerChair) -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 2.2, 0), 1 | 32, [get_rid(), chair.get_rid()]))
@@ -499,7 +508,7 @@ func take_stairs(at: Transform3D, seconds: float, half_way := Callable()) -> voi
 # ------------------------------------------------------------------ every frame
 func _process(d: float) -> void:
 	if not _playing(): shining = false
-	_follow_composer(); _zone_sound(); _look_closer(d); _camera(d); _hands(d)
+	_follow_composer(); _zone_sound(); _look_closer(d); _gaze(d); _camera(d); _hands(d)
 	if _playing(): _aim(); _keep_turning(d)
 	_overlay.update(d)
 
@@ -535,7 +544,7 @@ func _eye_transform() -> Transform3D:
 	return Transform3D(b, o)
 
 func _camera(d: float) -> void:
-	var fov := float(Settings.get_v("gfx/fov")); var t := _eye_transform()
+	var t := _eye_transform(); var fov := _lens()
 	if focused_panel_id != "":
 		var r := get_viewport().get_visible_rect().size; fov = 46.0
 		t = _tower.panels[focused_panel_id].focus_transform(fov, r.x / maxf(r.y, 1.0), 0.93)
@@ -551,7 +560,40 @@ func _camera(d: float) -> void:
 		_cam_t = minf(1.0, _cam_t + d / _cam_dur); var k := _cam_t * _cam_t * (3.0 - 2.0 * _cam_t)
 		t = _cam_from.interpolate_with(t, k); fov = lerpf(camera.fov, fov, k)
 		if _cam_t >= 1.0 and focused_panel_id != "" and _mouse_seen.x >= 0.0: _focus_move.call_deferred(_mouse_seen)
+	if _peek_k > 0.0:
+		var e := _eye_transform(); var k := smoothstep(0.0, 1.0, _peek_k); e.basis = Basis.looking_at(_peek_at - e.origin)
+		t = t.interpolate_with(e, k); fov = lerpf(fov, _peek_lens, k)
 	camera.global_transform = t; camera.fov = fov
+
+## The angle of view, upright, in degrees. The setting holds for standing and for the screens; out of the window it is a sixth narrower,
+## as eyes do when they look for something: the runway and the aircraft on it come closer.
+func _lens() -> float:
+	var f := float(Settings.get_v("gfx/fov")); return lerpf(f, f * 0.835, smoothstep(0.0, 1.0, _out))
+
+func _can_peek() -> bool: return not binoculars_on and (_tower == null or not _tower.closed_room(_zone)) and _looked_for() != null
+## The chosen aircraft, or the next one to land.
+func _looked_for() -> Aircraft:
+	if Game.selected != null and Sim.aircraft.has(Game.selected): return Game.selected
+	var best: Aircraft = null; var near := INF
+	for a: Aircraft in Sim.aircraft:
+		if a.phase != Aircraft.Phase.FINAL or not Airport.RWY.has(a.approach_runway): continue
+		var m: float = a.pos.distance_to(Airport.RWY[a.approach_runway].thr)
+		if m < near: near = m; best = a
+	return best
+
+func _gaze(d: float) -> void:
+	_out = move_toward(_out, 1.0 if seated != null and not _gliding and focused_panel_id == "" and pitch > (-0.27 if _out > 0.5 else -0.21) else 0.0, d / 0.4)
+	var a := _looked_for() if _peek and _playing() else null; _peek_k = move_toward(_peek_k, 1.0 if a != null else 0.0, d / 0.6)
+	if a != null:
+		var p := a.pos + Vector3(0, 3, 0); _peek_at = p if _peek_k < 0.05 or _peek_at.distance_to(p) > 1500.0 else _peek_at.lerp(p, 1.0 - exp(-d * 9.0))
+		_peek_lens = clampf(rad_to_deg(2.0 * atan(110.0 / maxf(camera.global_position.distance_to(p), 1.0))), 26.0, 50.0)
+	# nobody touches anything: the head turns to where the next one lands, once each time somebody sits down
+	if _rest < 0.0 or seated == null or not _playing(): return
+	if focused_panel_id != "" or cursor_mode or binoculars_on or _gliding or _peek or auto_move != Vector2.ZERO: _rest = -1.0 if not _gliding else _rest; return
+	_rest -= d
+	if _rest > 0.0: return
+	var want := (-1.0 if Airport.RWY[Sim.rwy_config.arr[0]].thr.x > 0.0 else 1.0) * deg_to_rad(38.0)
+	yaw = lerp_angle(yaw, want, 1.0 - exp(-d * 1.6)); pitch = lerpf(pitch, -0.10, 1.0 - exp(-d * 1.6)); _rest = 0.0 if absf(wrapf(yaw - want, -PI, PI)) > 0.01 else -1.0
 
 func set_binoculars(b: bool) -> void:
 	if b and (focused_panel_id != "" or gun_on or cursor_mode and _composer_wants or _tower != null and _tower.closed_room(_zone)): return
@@ -605,7 +647,7 @@ func _prompt() -> String:
 	if seated:
 		if _thing: return "Click   %s" % _thing.prompt
 		if _panel and Settings.get_v("game/hints"): return ("Click   %s" if _panel_far else "Double-click   Lean in: %s") % _panel.title
-		return "W A S D   Roll the chair      %s   Get up" % k if Time.get_ticks_msec() * 0.001 - _sat_at < 8.0 else ""
+		return "W A S D   Roll the chair      %s   Get up      Hold %s   Look at the plane" % [k, Controls.label("look_at")] if Time.get_ticks_msec() * 0.001 - _sat_at < 8.0 else ""
 	if _thing: return "%s   %s" % [k, _thing.prompt]
 	if _panel and Settings.get_v("game/hints"): return "%s   %s" % [k, _panel.title]
 	return ""
@@ -643,8 +685,7 @@ func crash_phone() -> void:
 	_phone_t = 0.0; Audio.play_ui("click")
 	var em: Aircraft = null
 	for ac in Sim.aircraft: if ac.emergency != "" and ac.emergency != "radio": em = ac
-	if Sim.has_method("alert_rescue"): Sim.alert_rescue(em)
-	Bus.toast.emit("Rescue and Fire: " + ("copied, crews are rolling for %s." % em.callsign if em else "line check loud and clear, standing by."), "good" if em else "info")
+	Bus.toast.emit("Rescue and Fire: " + (Sim.alert_rescue(em) if em else "line check loud and clear, standing by."), "good" if em else "info")
 
 func _hands(d: float) -> void:
 	if _tower == null: return
