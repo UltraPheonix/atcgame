@@ -1,0 +1,35 @@
+# Boss mode: you run the tower, other people hold the microphones
+
+You are the duty manager. Four controllers, two technicians, the airfield crew, the ramp and the fire station work for you. You never have to clear a plane;
+you make sure that the people who do can. You may still sit down at any desk, but while you do, nobody is running the airport.
+
+## The loop, every 20 to 40 seconds
+Something needs you: a person walks over, a phone rings, a board changes, or you see it out of the window. You decide **who, when, and what it costs**. Then you
+**see it happen**: the technician gets up and takes the lift, the van drives out, the lights of the runway go dark, the gate empties. No floating menus: you use the
+owner's desk, phones, the whiteboard, the boards in the rooms, or you walk over and talk to somebody.
+
+## Six jobs that pull against each other
+| Job | What you decide | What goes wrong if you do not |
+|---|---|---|
+| **People** | Who works which desk, breaks, splitting and joining desks, who gets trained | Tired or overloaded people miss calls, then make mistakes |
+| **Upkeep** | When each machine is serviced, by whom, with which part | Worn machines fail, usually at the busiest moment |
+| **Gates** | Which plane gets which of the 37 stands, tows, late planes, de-icing order | Landed planes wait with engines running, block the taxiway, miss connections |
+| **Runways and rate** | Direction, landings an hour agreed with Center, inspection and snow windows | Holding, diversions, or empty runways |
+| **Emergencies** | Alarm level, closing the runway, ambulance and police, where the others go, towing, reopening | Every minute closed fills the sky and the gates |
+| **The outside** | Airlines, Center, police, the press: short phone calls with a real choice | Less trust: worse slots, louder complaints |
+
+## Rules that keep it honest
+- Every trouble has a cause that could be seen before (a trend on a board, a noise, a forecast, a tired voice) and a consequence that can be seen after.
+- One technician can only be in one place. Walking takes real time. Parts are in the workshop or they are not.
+- A planned job always costs something: servicing the landing beam needs 20 quiet minutes in good weather. Putting it off is allowed and is written down.
+- Never more than one large trouble at a time unless one causes the other.
+- Orders can be wrong. People tell you once if they think so, then they do it.
+- Real life first: categories, wake, fire cover, stand sizes and tow times come from real airports.
+
+## A day
+Briefing on level 9 (weather, planned works, who is on, one thing to watch) -> the shift, with a forecast you can plan by -> handover: four figures (safety, on time,
+people, machines), the best decision, the most expensive one, and what tomorrow inherits. Machines, parts and people carry over to the next day.
+
+## Built from what exists
+`systems/` (building, startup, machines with `works.status()`), `field/` (teams, surfaces, troubles), `sim/` (AI controllers, traffic, stands), `people/`, `floors/` (rooms).
+New code goes to `boss/`. The controllers of the AI get a skill, a tiredness and a load that change their reaction time and error rate.

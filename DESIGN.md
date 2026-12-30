@@ -140,4 +140,5 @@ Look: a believable late-2020s regional-hub airport in warm coastal light, seen f
 - Away from the desk there is no handheld command device: run back.
 - **The start-up of the dark tower stays as it is** (asked "is the startup process realistic"; offered a shorter morning opening beside it: "Keep it as it is"). Do not
   shorten, reorder or replace it.
-- **Boss mode waits** until the new floors and rooms are finished.
+- **After a week of play:** "it's really fun, it just gets boring quickly". Asked for depth without gimmicks (`LIVING.md`), boss mode (`BOSS.md`), better textures, more realism, a new layout of the
+  screens ("it's confusing and I don't like it it looks sloppy") and bug fixes. Order: "make the main tower as good as possible before adding the other features".
