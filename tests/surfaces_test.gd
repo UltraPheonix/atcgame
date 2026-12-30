@@ -10,8 +10,8 @@ func run() -> Array:
 	for n: String in TowerMaterials.T:
 		var d: Array = TowerMaterials.T[n]; var tex: String = d[0]; if tex.begins_with("atlas"): continue
 		if not mean.has(tex):
-			for e in ["_a", "_n"]: if not ResourceLoader.exists("res://assets/tower/%s%s.png" % [tex, e]): bad.append("no picture %s%s for %s" % [tex, e, n])
-			mean[tex] = _mean("res://assets/tower/%s_a.png" % tex)
+			for e in ["a", "n"]: if not ResourceLoader.exists(TowerMaterials.map(tex, e)): bad.append("no picture %s%s for %s" % [tex, e, n])
+			mean[tex] = _mean(TowerMaterials.map(tex, "a"))
 		if TowerMaterials.GLOWS.has(n) or n.begins_with("led") or n in ["downlight", "lamp_glow", "gun_lens", "solar", "slit", "obstruction"]: continue
 		var c: Color = d[1].srgb_to_linear(); var a: Color = mean[tex]; var l := 0.2126 * c.r * a.r + 0.7152 * c.g * a.g + 0.0722 * c.b * a.b
 		if l > 0.86: bad.append("%s is whiter than paint: %.3f" % [n, l])

@@ -26,58 +26,64 @@ const TEX := {
 	"plate": {"shader": "surf_in", "per": Vector2(2.5, 2.5), "used": 0.6},
 	"concrete": {"shader": "surf_in", "per": Vector2(0.25, 0.25), "used": 0.7},
 	"grain": {"shader": "surf_in", "per": Vector2(5, 5)},
+	# photographs (world/photo.gd says how many metres one tile covers)
+	"loop": {"shader": "surf_carpet", "used": 0.3, "fuzz": 0.4}, "oak": {"shader": "surf_wood", "used": 0.7, "polish": 0.7}, "walnut": {"shader": "surf_wood", "used": 0.7, "polish": 0.7},
+	"render": {"shader": "surf_in", "used": 0.35, "untile": 1.0}, "coated": {"shader": "surf_in", "used": 1.0, "untile": 1.0}, "rubber": {"shader": "surf_in", "used": 0.5, "untile": 1.0, "polish": 0.5},
+	"nappa": {"shader": "surf_in", "used": 0.8, "untile": 1.0, "polish": 0.6}, "saddle": {"shader": "surf_in", "used": 0.8, "untile": 1.0, "polish": 0.6},
+	"tweed": {"shader": "surf_cloth", "used": 0.35, "fuzz": 1.0}, "wool": {"shader": "surf_cloth", "used": 0.2, "fuzz": 1.0}, "brushed": {"shader": "surf_metal", "used": 0.8, "polish": 0.35},
+	"tread": {"shader": "surf_in", "used": 0.6}, "galva": {"shader": "surf_in", "used": 0.6, "untile": 1.0}, "houseleaf": {"shader": "surf_in", "per": Vector2.ONE},
 }
 const T := {
 	# floors, walls, ceilings
-	"carpet": ["tuft", Color(0.455, 0.435, 0.42), 1.0, 1.0, 0.0, 1.0],
-	"rug": ["weave", Color(0.50, 0.255, 0.18), 0.45, 1.05, 0.0, 1.0], "rug_dark": ["weave", Color(0.235, 0.225, 0.235), 0.45, 1.05, 0.0, 1.0], "rug_light": ["weave", Color(0.90, 0.80, 0.63), 0.45, 1.05, 0.0, 1.0],
-	"plaster": ["roller", Color(0.79, 0.755, 0.69), 1.0, 1.0, 0.0, 1.0],
-	"plaster_dark": ["roller", Color(0.70, 0.69, 0.66), 1.0, 1.0, 0.0, 1.0],
-	"wall_blue": ["roller", Color(0.455, 0.545, 0.56), 1.0, 0.95, 0.0, 1.0],
-	"soffit": ["roller", Color(0.76, 0.73, 0.675), 1.0, 1.05, 0.0, 0.8],
+	"carpet": ["loop", Color(0.455, 0.435, 0.42), 1.0, 1.0, 0.0, 1.0],
+	"rug": ["tweed", Color(0.50, 0.255, 0.18), 0.6, 1.05, 0.0, 1.0], "rug_dark": ["tweed", Color(0.235, 0.225, 0.235), 0.6, 1.05, 0.0, 1.0], "rug_light": ["tweed", Color(0.90, 0.80, 0.63), 0.6, 1.05, 0.0, 1.0],
+	"plaster": ["render", Color(0.79, 0.755, 0.69), 1.0, 1.0, 0.0, 1.0],
+	"plaster_dark": ["render", Color(0.70, 0.69, 0.66), 1.0, 1.0, 0.0, 1.0],
+	"wall_blue": ["render", Color(0.455, 0.545, 0.56), 1.0, 0.95, 0.0, 1.0],
+	"soffit": ["render", Color(0.76, 0.73, 0.675), 1.0, 1.05, 0.0, 0.8],
 	"ceiling": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0], "ceiling_dark": ["tiles", Color(0.70, 0.70, 0.69), 1.0, 1.0, 0.0, 1.0],
 	"felt_night": ["felt", Color(0.235, 0.255, 0.30), 1.0, 1.0, 0.0, 1.0],
 	# the floors below (floors/)
-	"epoxy": ["epoxy", Color(0.55, 0.575, 0.565), 1.0, 1.0, 0.0, 1.0], "lino": ["desk", Color(0.62, 0.605, 0.565), 0.7, 0.9, 0.0, 1.0], "raised": ["desk", Color(0.52, 0.525, 0.52), 1.0, 0.85, 0.0, 0.8],
+	"epoxy": ["coated", Color(0.55, 0.575, 0.565), 1.0, 1.0, 0.0, 1.0], "lino": ["desk", Color(0.62, 0.605, 0.565), 0.7, 0.9, 0.0, 1.0], "raised": ["desk", Color(0.52, 0.525, 0.52), 1.0, 0.85, 0.0, 0.8],
 	"glazed": ["coat", Color(0.20, 0.33, 0.30), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}], "glazed2": ["coat", Color(0.90, 0.885, 0.83), 0.75, 0.24, 0.0, 0.12, {"used": 0.5, "polish": 0.5}],
-	"vent": ["powder", Color(0.17, 0.172, 0.18), 1.0, 1.1, 0.0, 1.0], "ceil_night": ["roller", Color(0.255, 0.25, 0.245), 1.0, 1.0, 0.0, 0.8],
+	"vent": ["powder", Color(0.17, 0.172, 0.18), 1.0, 1.1, 0.0, 1.0], "ceil_night": ["render", Color(0.255, 0.25, 0.245), 1.0, 1.0, 0.0, 0.8],
 	# joinery and desks
 	"laminate": ["desk", Color(0.365, 0.372, 0.372), 1.0, 1.0, 0.0, 1.0],
 	"cabinet": ["powder", Color(0.76, 0.735, 0.68), 1.0, 0.95, 0.0, 0.8],
 	"cabinet_green": ["powder", Color(0.315, 0.405, 0.36), 1.0, 0.90, 0.0, 0.8],
-	"oak": ["timber", Color(0.945, 0.90, 0.855), 1.0, 1.0, 0.0, 1.0],
-	"oak_mid": ["timber", Color(0.87, 0.80, 0.735), 1.0, 0.95, 0.0, 1.0],
-	"oak_dark": ["timber", Color(0.60, 0.515, 0.45), 1.0, 0.90, 0.0, 1.0],
+	"oak": ["oak", Color(0.945, 0.90, 0.855), 1.0, 1.0, 0.0, 1.0],
+	"oak_mid": ["oak", Color(0.87, 0.80, 0.735), 1.0, 0.95, 0.0, 1.0],
+	"oak_dark": ["walnut", Color(0.86, 0.81, 0.74), 1.0, 0.90, 0.0, 1.0],
 	"bark": ["timber", Color(0.60, 0.60, 0.60), 3.0, 1.6, 0.0, 2.0, {"polish": 0.0, "used": 0.0}],
 	# cloth and leather
-	"leather": ["hide", Color(0.215, 0.21, 0.21), 1.0, 1.0, 0.0, 1.0],
-	"leather_green": ["hide", Color(0.135, 0.235, 0.185), 1.3, 0.95, 0.0, 0.8],
-	"leather_tan": ["hide", Color(0.60, 0.37, 0.225), 1.0, 0.95, 0.0, 1.0],
+	"leather": ["nappa", Color(0.215, 0.21, 0.21), 1.0, 1.0, 0.0, 1.0],
+	"leather_green": ["nappa", Color(0.135, 0.235, 0.185), 1.0, 0.95, 0.0, 0.8],
+	"leather_tan": ["saddle", Color(0.60, 0.37, 0.225), 1.0, 0.95, 0.0, 1.0],
 	"velvet": ["felt", Color(0.20, 0.345, 0.375), 2.0, 0.9, 0.0, 0.5, {"fuzz": 3.0}],
-	"wool": ["felt", Color(0.88, 0.54, 0.34), 1.0, 1.0, 0.0, 1.6, {"fuzz": 1.4}],
+	"wool": ["wool", Color(0.88, 0.54, 0.34), 1.0, 1.0, 0.0, 1.0, {"fuzz": 1.4}],
 	"linen": ["weave", Color(0.97, 0.91, 0.80), 1.3, 1.0, 0.0, 0.8, {"fuzz": 0.4}],
 	"hivis": ["weave", Color(0.94, 0.87, 0.20), 2.2, 0.9, 0.0, 0.5, {"fuzz": 0.2}],
-	"fabric_blue": ["weave", Color(0.34, 0.44, 0.515), 1.0, 1.0, 0.0, 1.0],
-	"fabric_warm": ["weave", Color(0.88, 0.54, 0.285), 1.0, 1.0, 0.0, 1.0],
-	"fabric_dark": ["weave", Color(0.325, 0.318, 0.305), 1.0, 1.0, 0.0, 1.0],
+	"fabric_blue": ["tweed", Color(0.34, 0.44, 0.515), 1.0, 1.0, 0.0, 1.0],
+	"fabric_warm": ["tweed", Color(0.88, 0.54, 0.285), 1.0, 1.0, 0.0, 1.0],
+	"fabric_dark": ["tweed", Color(0.325, 0.318, 0.305), 1.0, 1.0, 0.0, 1.0],
 	"book_green": ["weave", Color(0.33, 0.49, 0.40), 3.0, 0.75, 0.0, 0.4, {"fuzz": 0.0}],
 	# metal
 	"metal_dark": ["powder", Color(0.255, 0.252, 0.248), 1.0, 1.0, 0.0, 1.1],
-	"metal_light": ["hairline", Color(0.835, 0.84, 0.845), 1.0, 1.0, 1.0, 1.0],
-	"alu": ["hairline", Color(0.815, 0.82, 0.825), 1.0, 1.15, 1.0, 1.0],
-	"steel": ["hairline", Color(0.785, 0.785, 0.78), 1.6, 0.85, 1.0, 1.0],
-	"brass": ["hairline", Color(0.90, 0.79, 0.565), 1.6, 0.85, 1.0, 1.0],
+	"metal_light": ["brushed", Color(0.835, 0.84, 0.845), 1.0, 1.0, 1.0, 1.0],
+	"alu": ["brushed", Color(0.815, 0.82, 0.825), 1.0, 1.15, 1.0, 1.0],
+	"steel": ["brushed", Color(0.785, 0.785, 0.78), 1.4, 0.85, 1.0, 1.0],
+	"brass": ["brushed", Color(0.90, 0.79, 0.565), 1.4, 0.85, 1.0, 1.0],
 	"chrome": ["coat", Color(0.87, 0.88, 0.89), 0.75, 0.16, 1.0, 0.03, {"used": 0.25}],
 	"gun_body": ["powder", Color(0.345, 0.365, 0.335), 1.0, 0.95, 0.0, 1.0],
 	# plastic, rubber, paint
-	"rubber": ["gum", Color(0.185, 0.185, 0.19), 1.0, 1.0, 0.0, 1.0],
+	"rubber": ["rubber", Color(0.185, 0.185, 0.19), 1.0, 1.0, 0.0, 1.0],
 	"plastic_black": ["abs", Color(0.178, 0.182, 0.19), 1.0, 1.0, 0.0, 1.8],
 	"plastic_grey": ["abs", Color(0.625, 0.63, 0.62), 1.0, 1.0, 0.0, 1.8],
 	"plastic_white": ["abs", Color(0.955, 0.95, 0.925), 1.2, 0.8, 0.0, 1.3],
 	"red": ["abs", Color(0.76, 0.115, 0.095), 1.2, 0.75, 0.0, 0.5],
 	"marker_blue": ["abs", Color(0.16, 0.315, 0.54), 1.2, 0.8, 0.0, 0.6],
 	"strip_blue": ["abs", Color(0.32, 0.52, 0.74), 1.2, 0.8, 0.0, 0.5], "strip_amber": ["abs", Color(0.90, 0.70, 0.27), 1.2, 0.8, 0.0, 0.5],
-	"terracotta": ["roller", Color(0.70, 0.405, 0.285), 3.0, 1.0, 0.0, 1.0],
+	"terracotta": ["render", Color(0.70, 0.405, 0.285), 2.0, 1.0, 0.0, 1.0],
 	"glass_green": ["coat", Color(0.035, 0.20, 0.115), 0.125, 0.12, 0.0, 0.0],
 	"enamel_green": ["coat", Color(0.105, 0.205, 0.17), 0.5, 0.25, 0.0, 0.06],
 	"cork": ["grain", Color(0.80, 0.60, 0.42), 0.8, 1.0, 0.0, 0.6], "soil": ["grain", Color(0.27, 0.205, 0.16), 1.0, 1.1, 0.0, 2.0],
@@ -85,7 +91,7 @@ const T := {
 	"coffee": ["coat", Color(0.17, 0.105, 0.07), 0.5, 0.25, 0.0, 0.0], "ball_blue": ["coat", Color(0.12, 0.30, 0.62), 0.5, 0.18, 0.0, 0.0],
 	"apple": ["coat", Color(0.72, 0.16, 0.10), 1.0, 0.55, 0.0, 0.2], "apple2": ["coat", Color(0.55, 0.66, 0.20), 1.0, 0.55, 0.0, 0.2],
 	"smoke_glass": ["coat", Color(0.06, 0.065, 0.07), 0.125, 0.14, 0.0, 0.0], "lens": ["coat", Color(0.06, 0.05, 0.10), 0.125, 0.08, 0.0, 0.0],
-	"leaf": ["leaf", Color(0.88, 0.95, 0.80), 0.0, 1.0, 0.0, 0.7], "leaf2": ["leaf", Color(0.66, 0.86, 0.62), 0.0, 0.85, 0.0, 0.8],
+	"leaf": ["houseleaf", Color(0.92, 0.95, 0.80), 0.0, 1.0, 0.0, 1.0], "leaf2": ["houseleaf", Color(0.70, 0.86, 0.66), 0.0, 0.85, 0.0, 1.0],
 	# print
 	"print": ["atlas", Color(0.94, 0.94, 0.93), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.82}], "print2": ["atlas2", Color(0.94, 0.94, 0.93), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.7}],
 	"mug_print": ["atlas", Color(0.96, 0.96, 0.96), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.3}], "print_gloss": ["atlas", Color(0.94, 0.94, 0.94), 0.0, 1.0, 0.0, 0.0, {"gloss": 0.16}],
@@ -98,11 +104,11 @@ const T := {
 	"led_amber": ["coat", Color(0.14, 0.09, 0.02), 0.125, 1.0, 0.0, 0.0], "screen_small": ["coat", Color(0.03, 0.05, 0.06), 0.125, 0.4, 0.0, 0.0], "glowstrip": ["coat", Color(0.62, 0.68, 0.55), 0.125, 1.0, 0.0, 0.0], "gun_lens": ["coat", Color(0.25, 0.27, 0.27), 0.125, 0.15, 0.0, 0.0],
 	# outside
 	"concrete": ["concrete", Color(0.86, 0.85, 0.83), 1, 1.0, 0.0, 1.0],
-	"clad": ["coat", Color(0.83, 0.84, 0.835), 0.125, 0.85, 0.15, 0.4],
-	"clad_dark": ["coat", Color(0.25, 0.27, 0.29), 0.1875, 0.85, 0.3, 0.5],
+	"clad": ["galva", Color(0.83, 0.84, 0.835), 1.0, 0.85, 0.15, 0.6],
+	"clad_dark": ["galva", Color(0.25, 0.27, 0.29), 1.0, 0.85, 0.3, 0.6],
 	"roof": ["concrete", Color(0.66, 0.66, 0.66), 2, 1.0, 0.0, 0.5],
-	"plate": ["plate", Color(0.60, 0.61, 0.62), 1, 1.0, 0.45, 1.0],
-	"steel_ext": ["coat", Color(0.66, 0.68, 0.69), 0.75, 0.85, 0.55, 0.6],
+	"plate": ["tread", Color(0.60, 0.61, 0.62), 1, 1.0, 0.45, 1.0],
+	"steel_ext": ["galva", Color(0.66, 0.68, 0.69), 1.0, 0.85, 0.55, 0.6],
 	"solar": ["coat", Color(0.035, 0.055, 0.12), 0.125, 0.18, 0.35, 0.0],
 	"slit": ["coat", Color(0.10, 0.12, 0.14), 0.125, 0.2, 0.2, 0.0],
 	"obstruction": ["coat", Color(0.55, 0.05, 0.04), 0.125, 0.3, 0.0, 0.0], "beacon_white": ["coat", Color(0.7, 0.7, 0.68), 0.125, 0.2, 0.0, 0.0], "beacon_green": ["coat", Color(0.10, 0.45, 0.25), 0.125, 0.2, 0.0, 0.0],
@@ -139,7 +145,8 @@ func get_mat(n: String, outside: bool) -> Material:
 	var d: Array = T.get(n, T["plastic_grey"]); var kind: Dictionary = TEX.get(d[0], {"shader": "surf_in", "per": Vector2.ONE}); var x: Dictionary = d[6] if d.size() > 6 else {}
 	var m := ShaderMaterial.new(); m.shader = _out if outside else load("res://tower/%s.gdshader" % kind.shader)
 	dress(m, d[0], d[5] == 0.0)
-	m.set_shader_parameter("tint", d[1]); m.set_shader_parameter("uv_scale", kind.per * (d[2] if d[2] > 0.0 else 1.0))
+	var per: Vector2 = kind.per if kind.has("per") else Vector2.ONE / float(Photo.SIZE[d[0]])
+	m.set_shader_parameter("tint", d[1]); m.set_shader_parameter("uv_scale", per * (d[2] if d[2] > 0.0 else 1.0))
 	m.set_shader_parameter("rough", x.get("gloss", d[3])); m.set_shader_parameter("metal", d[4]); m.set_shader_parameter("bump", d[5])
 	if not outside: for k in ["used", "untile", "polish", "fuzz"]: m.set_shader_parameter(k, x.get(k, kind.get(k, 0.0)))
 	if GLOWS.has(n): m.set_shader_parameter("glow", GLOWS[n])
@@ -150,9 +157,13 @@ func get_mat(n: String, outside: bool) -> Material:
 
 ## Puts the maps of a texture family on a material.
 func dress(m: ShaderMaterial, tex: String, smooth := false) -> void:
-	var one := tex.begins_with("atlas"); m.set_shader_parameter("tex_a", load("res://assets/tower/%s.png" % tex if one else "res://assets/tower/%s_a.png" % tex))
-	m.set_shader_parameter("tex_n", _flat if one or smooth else load("res://assets/tower/%s_n.png" % tex)); m.set_shader_parameter("use_map", _use)
-	if tex == "timber": m.set_shader_parameter("end_a", load("res://assets/tower/timber_end_a.png")); m.set_shader_parameter("end_n", load("res://assets/tower/timber_end_n.png"))
+	m.set_shader_parameter("tex_a", load(map(tex, "a"))); m.set_shader_parameter("tex_n", _flat if smooth or tex.begins_with("atlas") else load(map(tex, "n"))); m.set_shader_parameter("use_map", _use)
+	if TEX.get(tex, {}).get("shader", "") == "surf_wood": m.set_shader_parameter("end_a", load("res://assets/tower/timber_end_a.png")); m.set_shader_parameter("end_n", load("res://assets/tower/timber_end_n.png"))
+
+## Where the colour (a) and normal (n) picture of a family lies: photographs in assets/photo, computed ones in assets/tower.
+static func map(tex: String, which: String) -> String:
+	if Photo.SIZE.has(tex): return "res://assets/photo/%s_%s.webp" % [tex, which]
+	return "res://assets/tower/%s.png" % (tex if tex.begins_with("atlas") else tex + "_" + which)
 
 ## The desks of the cab are worn where people lean on them, the carpet where they put their feet. where: [x, z, reach, strength] in tower space.
 func wear(where: Array, front: float) -> void:

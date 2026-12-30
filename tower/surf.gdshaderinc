@@ -49,8 +49,9 @@ void fragment() {
 	float shade = 1.0;
 #ifdef CARPET
 	// tiles of 50 cm, every second one turned by a quarter; each shows another piece of the yarn
+	float cut = uv_scale.x * 0.5;                                            // how much of the picture one tile shows
 	vec2 p = UV * 2.0; vec2 cell = floor(p); vec2 f = p - cell; vec2 h = hash2(cell + 7.0); float turn = step(0.5, fract((cell.x + cell.y) * 0.5));
-	vec2 q = mix(f, f.yx, turn) + h; vec2 gx = mix(dFdx(p), dFdx(p).yx, turn); vec2 gy = mix(dFdy(p), dFdy(p).yx, turn);
+	vec2 q = mix(f, f.yx, turn) * cut + h; vec2 gx = mix(dFdx(p), dFdx(p).yx, turn) * cut; vec2 gy = mix(dFdy(p), dFdy(p).yx, turn) * cut;
 	t = textureGrad(tex_a, q, gx, gy); n = textureGrad(tex_n, q, gx, gy).xy * 2.0 - 1.0; n = mix(n, -n.yx, turn);
 	vec2 rest = min(f, 1.0 - f) * 0.5; float seam = smoothstep(0.0003, 0.0024 + foot, min(rest.x, rest.y)); seam = mix(seam, 1.0, smoothstep(0.004, 0.02, foot));
 	vec2 lean = (turn > 0.5 ? vec2(0.0, 1.0) : vec2(1.0, 0.0)) * (h.x > 0.5 ? 1.0 : -1.0);

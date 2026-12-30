@@ -64,8 +64,8 @@ void fragment() {
 		float fresh = step(0.965, hash(c + 71.0)) * seen; float old = step(0.95, hash(c + 23.0)) * seen;
 		col = vec3(0.312, 0.306, 0.290) * (1.0 + tone * 0.55 + slab * 0.13 + (age - 0.5) * 0.17 * bseen);
 		col = mix(col, col * vec3(1.05, 1.0, 0.92), step(0.62, age) * bseen * 0.8);
-		col *= mix(vec3(1.0), air, 0.35 + 0.75 * hash(c + 53.0)) * grit.rgb;                                        // some slabs have seen twenty years of oil, others were poured last summer
-		col = mix(col, vec3(0.42, 0.415, 0.395), fresh * 0.8); col *= 1.0 - 0.17 * old;
+		col *= mix(vec3(1.0), air, 0.30 + 0.60 * hash(c + 53.0)) * grit.rgb;                                        // some slabs have seen twenty years of oil, others were poured last summer
+		col = mix(col, vec3(0.395, 0.390, 0.372), fresh * 0.75); col *= 1.0 - 0.17 * old;
 		float j = max(joint(p.x, 7.5, 0.07, px.x), joint(p.y, 7.5, 0.07, px.y));
 		float d = min(abs(mod(p.x + 3.75, 7.5) - 3.75), abs(mod(p.y + 3.75, 7.5) - 3.75));
 		col *= 1.0 - 0.62 * j;

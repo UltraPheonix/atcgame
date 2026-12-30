@@ -11,6 +11,7 @@ uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D zinc_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; uniform float zinc_s = 0.4167;     // weathered sheet metal
 uniform sampler2D cast_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; uniform sampler2D cast_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable; uniform float cast_s = 0.369;    // concrete out of a form
 uniform sampler2D felt_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; uniform float felt_s = 0.0526;    // roofing felt, 19 m of it
+uniform sampler2D bark_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; uniform sampler2D bark_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable; uniform float bark_s = 1.0;
 
 varying vec3 wp;
 varying vec3 wn;
@@ -155,6 +156,7 @@ void fragment() {
 		float j = max(cover(UV.x, 1.0, 0.05, px.x), cover(UV.y, 1.7, 0.05, px.y));
 		col = mix(vec3(0.010, 0.016, 0.040), vec3(0.35), j); rough = 0.10; spec = 0.8;
 	} else if (k == 13) { rough = 0.22; metal = 0.9;
+	} else if (k == 17) { vec2 bu = UV * vec2(0.84, 1.0) * bark_s; col = base * photo_tone(bark_a, bu, dFdx(bu), dFdy(bu)); vec2 bn = texture(bark_n, bu).rg * 2.0 - 1.0; hu = -bn.x; hv = bn.y; rough = 0.95; spec = 0.2;   // tree trunks
 	} else if (k == 15) { col = base; rough = 0.05; spec = 0.95;                                                    // car glass
 	} else if (k == 16) { col = base * (0.94 + 0.12 * nz.r); rough = 0.20; spec = 0.75; metal = 0.12; col = mix(col, vec3(0.20, 0.18, 0.15), 0.20 * smoothstep(0.75, 0.30, UV.y)); }   // car paint with road dirt along the sills
 	else { col = base * (1.0 + (nz.r - 0.5) * 0.16) * mix(vec3(1.0), age, 0.6); emis = base * glow * g_night; }
