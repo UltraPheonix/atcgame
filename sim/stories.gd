@@ -80,7 +80,7 @@ func begin(c: Dictionary, a: Aircraft, data: Dictionary) -> void:
 
 func declare(c: Dictionary, a: Aircraft, urgent: bool, text: String, want: String) -> void:
 	a.emergency = c.kind; a.tags.erase("situation"); c.declared = sim.time; c.patience = sim.time; c.step = "flying"; c.text = "%s has declared an emergency: %s" % [a.callsign, "engine fire" if a.on_fire else str(WORD.get(c.kind, "trouble"))]
-	Radio.pilot_call(a, &"MAYDAY" if urgent else &"PAN", {"text": text, "intentions": want}); note(c, "%s calls %s: %s" % [a.callsign, "mayday" if urgent else "pan-pan", text]); c.known.nature = true; c.get_or_add("said", {}).nature = text; c.said.plan = want
+	Radio.pilot_call(a, &"MAYDAY" if urgent else &"PAN", {"text": text, "intentions": want, "pos": a.controller}); note(c, "%s calls %s: %s" % [a.callsign, "mayday" if urgent else "pan-pan", text]); c.known.nature = true; c.get_or_add("said", {}).nature = text; c.said.plan = want
 	Bus.emergency_started.emit(a, c.kind); ev._raise()
 
 # ------------------------------------------------------------------ questions and answers
@@ -211,7 +211,7 @@ func _gear_signs(c: Dictionary, a: Aircraft) -> void:
 		return
 	if a.phase == P.GO_AROUND: _gear_around(c, a); return
 	if sim.time > c.until or ev._final_nm(a) < 1.6:
-		if sim.execute(a, {"t": "GO_AROUND"}).get("ok", false): Radio.pilot_call(a, &"GOING_AROUND", {"reason": "the light for the nose gear stays dark"})
+		if sim.execute(a, {"t": "GO_AROUND"}).get("ok", false): Radio.pilot_call(a, &"GOING_AROUND", {"reason": "the light for the nose gear stays dark", "pos": a.controller})
 		_gear_around(c, a)
 func _gear_around(c: Dictionary, a: Aircraft) -> void:
 	a.tags.event_go_around = true; c.wait = true; c.until = sim.time + 210.0

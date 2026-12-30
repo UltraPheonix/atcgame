@@ -38,9 +38,9 @@ func drop(ac: Aircraft, pair: String, kind: String) -> void:
 	var f := life.field().f; f.drop_debris(pair, -1.0, PARTS[kind]); f.debris[pair].known = true; parts = {"pair": pair, "t": life.sim.time, "kind": kind, "send": life.sim.time + rng.randf_range(40.0, 90.0) if not life.mine(&"TWR") and rng.randf() < 0.8 else INF}; steps = [kind, "parts"]; Radio.pilot_call(ac, &"POSITION", {"text": "we may have lost something on the runway"}); life.note("%s may have left %s on runway %s" % [ac.callsign, PARTS[kind], pair])
 
 func _burst(ac: Aircraft, pair: String) -> void:
-	var text := "%s rolled over %s and burst a tyre. Runway %s is closed" % [ac.callsign, PARTS[parts.kind], pair]; parts = {}
-	if not _events().trigger("debris", {"pair": pair, "ac": ac, "text": text, "say": "we rolled over something, a tyre has burst"}): return
-	life.field().f.debris.erase(pair); steps.append("tyre"); hint = "%s, then parts on the runway, then a burst tyre. A runway inspection right after the first landing would have stopped it." % SAID[steps[0]]
+	var text := "%s rolled over %s and burst a tyre. Runway %s is closed" % [ac.callsign, PARTS[parts.kind], pair]
+	if not _events().trigger("debris", {"pair": pair, "ac": ac, "text": text, "say": "we rolled over something, a tyre has burst"}): return      # something else is going on: the parts still lie there for the next one
+	parts = {}; life.field().f.debris.erase(pair); steps.append("tyre"); hint = "%s, then parts on the runway, then a burst tyre. A runway inspection right after the first landing would have stopped it." % SAID[steps[0]]
 
 func second() -> void:
 	if not active(): return

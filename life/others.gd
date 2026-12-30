@@ -108,6 +108,11 @@ func _says_later(text: String) -> void: _later = {"t": life.sim.time + 7.0, "tex
 
 func _step_heli() -> void:
 	if not _later.is_empty() and life.sim.time > _later.t: _says(_later.text); _later = {}
+	if heli.state in ["wait", "held"] and not life.mine(&"TWR"):      # the player has given the desk away: the colleague waits for a gap and lets them cross
+		if heli.q != 0: life.field().withdraw(heli.q); heli.q = 0
+		heli.asked = 0; heli.t = life.sim.time; var l := look()
+		if l.begins_with("Both") or l.begins_with("Nobody"): heli.state = "go"; heli["i"] = 0
+		return
 	match heli.state:
 		"wait":
 			heli.held += 1.0
@@ -131,9 +136,9 @@ func _fly(dt: float) -> void:
 	heli.pos += d.normalized() * minf(heli.v * dt, d.length()); _near()
 	if heli.pos.distance_to(to) > 6.0: return
 	heli.i += 1; if heli.i < heli["way"].size(): return
-	if heli.leg == 1: heli.pos = HeliView.PAD; heli.v = 0.0; _says("on the pad, thank you"); _points(20 if heli.held < 60.0 else 8, "Rescue two brought its patient in %s" % ("without waiting" if heli.held < 60.0 else "after a wait")); heli.state = "done"; heli.t = life.sim.time + 90.0
+	if heli.leg == 1: heli.pos = HeliView.PAD; heli.v = 0.0; _says("on the pad, thank you"); _heli_points(20 if heli.held < 60.0 else 8, "Rescue two brought its patient in %s" % ("without waiting" if heli.held < 60.0 else "after a wait")); heli.state = "done"; heli.t = life.sim.time + 90.0
 	elif heli.who == "rescue": _says("clear of the runways to the north, see you soon"); heli.state = "away"; heli.t = life.sim.time + rng.randf_range(200.0, 330.0)
-	else: _says("across, thank you for your help"); _points(8, "Coastguard seven could go on with its search"); heli.state = "done"; heli.t = life.sim.time + 5.0
+	else: _says("across, thank you for your help"); _heli_points(8, "Coastguard seven could go on with its search"); heli.state = "done"; heli.t = life.sim.time + 5.0
 
 func _back() -> void:
 	heli.leg = 1; heli.asked = 0; heli.held = 0.0; heli.near = false; heli.v = 20.0; heli.hdg = 180.0; heli.pos = Vector3(200, 180, -5600); heli["way"] = [Vector3(-600, 160, -2200), Vector3(-840, 120, -800), Vector3(-880, 105, -400), HeliView.PAD + Vector3(0, 30, -70), HeliView.PAD]; _ask_heli()
@@ -142,7 +147,7 @@ func _near() -> void:
 	if heli.near: return
 	for a: Aircraft in life.sim.aircraft:
 		if a.gs < 60.0 or absf(a.pos.y - heli.pos.y) > 130.0 or Units.dist_h(a.pos, heli.pos) > CLOSE_M: continue
-		heli.near = true; close_calls += 1; _points(-40, "%s flew close to %s" % [HELIS[heli.who].say, a.callsign], a); _says("that was close, traffic right in front of us")
+		heli.near = true; close_calls += 1; _heli_points(-40, "%s flew close to %s" % [HELIS[heli.who].say, a.callsign], a); _says("that was close, traffic right in front of us")
 		if a.phase == P.FINAL and a.pos.y > 60.0: a.tags.event_go_around = true; life.sim.flight.go_around(a, life.sim.state_of(a), "A helicopter in front")
 		return
 
@@ -152,8 +157,8 @@ func _end() -> void:
 
 # ================================================================== a student in the circuit
 func start_student() -> bool:
-	if student != null or not life.mine(&"TWR") or not life.sim.wx.is_vmc() or _shut(_circuit_runway()): return false
-	var hour := fposmod(float(life.cfg.get("hour", 9.0)) + life.sim.time / 3600.0, 24.0); if hour < 7.0 or hour > 19.0: return false                  # not in the dark
+	if student != null or life.field() == null or not life.mine(&"TWR") or not life.sim.wx.is_vmc() or _shut(_circuit_runway()): return false
+	var hour := float(life.sim.hour); if hour < 7.0 or hour > 19.0: return false                  # not in the dark
 	var tr: TrafficManager = life.mod("traffic"); var a: Aircraft = tr.plans.make_arrival({"type": "C172", "ga": true}); var st := tr.pick_stand("C172"); if st == "": tr.plans.release(a); return false
 	var rw := _circuit_runway(); a.stand = st; a.type = "C172"; a.vfr = true; a.pax = 1; a.assigned_runway = rw; a.phase = P.ARRIVAL; a.on_ground = false; a.engines_on = true; a.controller = &"TWR"; a.checked_in = true
 	a.pos = Vector3(-_side(rw) * 2500.0, Units.y_from_alt(1500.0), -8200.0); a.heading = 180.0; a.track = 180.0; a.ias = 95.0; a.gs = 95.0; a.asg_heading = 180.0; a.asg_alt = 1500.0; a.asg_speed = 95.0
@@ -298,6 +303,8 @@ func _result(end: String) -> void:
 	if f == null or rng.randf() > 0.34: life.tell("Check one: all beams are exact. We land next time.", "good"); _points(10, "The landing beams are checked"); return
 	f.break_part("gp_%s_%d" % [end, int(f.ils[end].tx)]); life.tell("Check one: the glide path of runway %s is too low. Please switch it over and have it repaired." % end, "warn")
 
+## What a helicopter does while a colleague works Tower is not on the player's sheet.
+func _heli_points(n: int, text: String, a: Aircraft = null) -> void: if life.mine(&"TWR"): _points(n, text, a)
 func _points(n: int, text: String, a: Aircraft = null) -> void:
 	var sc: Variant = life.mod("score"); if sc is ScoreKeeper: sc.add(n, text, "service", a, absi(n) >= 20)
 

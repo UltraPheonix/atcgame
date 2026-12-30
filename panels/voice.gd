@@ -70,8 +70,9 @@ func guard_call() -> Dictionary:
 	for i in range(Radio.log.size() - 1, -1, -1):
 		var m: Dictionary = Radio.log[i]
 		if Sim.time - m.time > 90.0: break
-		var t: String = m.text.to_lower(); if m.from == "PILOT" and (t.contains("mayday") or t.contains("pan pan")): return m
+		if m.from == "PILOT" and _distress(m): return m
 	return {}
+static func _distress(m: Dictionary) -> bool: var t := str(m.text).to_lower(); return t.contains("mayday") or t.contains("pan-pan")
 
 # ------------------------------------------------------------------ what is true now
 func tick(d: float) -> void:
@@ -105,7 +106,7 @@ func _loud(p: StringName) -> String: return _num(volume(p))
 func said(most: int) -> Array:
 	var l := []
 	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 200), -1):
-		var m: Dictionary = Radio.log[i]; if not hears(m.pos) and not (guard_on and str(m.text).to_lower().contains("mayday")): continue
+		var m: Dictionary = Radio.log[i]; if not hears(m.pos) and not (guard_on and _distress(m)): continue
 		l.append({"time": m.time, "pos": m.pos, "text": str(m.text), "pilot": m.from == "PILOT", "id": int(m.get("ac_id", -1)), "note": false, "m": m}); if l.size() >= most: break
 	for n in _notes.slice(-4): l.append({"time": n.time, "pos": n.pos, "text": n.text, "pilot": false, "id": -1, "note": true})
 	l.sort_custom(func(a, b): return a.time < b.time); return l.slice(-most)

@@ -199,6 +199,9 @@ func _run() -> void:
 	if c.get("step", "") == "dirty": stories.tick(c, null); return
 	if a == null or not sim.aircraft.has(a) or a.phase == P.CRASHED:
 		var bad: bool = a != null and a.phase == P.CRASHED
+		if c.has("shut") and not bad:      # nobody stands on that runway any more
+			stories._open_again(c.pair); var v = _mod("vehicles")
+			if v is GroundVehicles: v.recall()
 		_finish(not bad, "%s %s" % [a.callsign if a != null else "The plane", "crashed" if bad else "went on without needing us"], -100 if bad else 0); return
 	if c.kind == "vip": _run_vip(c, a, sim.time - c.t0)
 	else: stories.tick(c, a)

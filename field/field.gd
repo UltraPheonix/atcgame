@@ -550,4 +550,6 @@ func load(d: Dictionary) -> void:
 	Keep.into(self, d, FORGET); Keep.only(lamps, circuits()); deicing.queue = []; deicing.busy = {}
 	for id in faults.keys(): if not FAULTS.has(id.get_slice("_", 0)): faults.erase(id)
 	jobs = jobs.filter(func(j): return JOBS.has(j.kind) and TEAMS.has(j.team)); _next = 1; for j in jobs: _next = maxi(_next, int(j.id) + 1)
+	for id in faults: faults[id].fixing = jobs.any(func(j): return j.kind == "repair" and j.target == id)      # nobody waits for a team that has no order
+	for t in trucks: if t.state == "out": t.state = "refill"; t.t = 60.0 + (12000.0 - t.water) / 45.0          # the plane they went out for is not kept, so nobody would call them home
 	changed.emit("surface"); changed.emit("job")

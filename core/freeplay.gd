@@ -90,7 +90,7 @@ static func _sane_setup(s: Dictionary) -> Dictionary:
 	if not WeatherState.PRESETS.has(o.weather): o.weather = "fair"
 	if not o.flow in ["WEST", "EAST"]: o.flow = "WEST"
 	var st := {}; var had: Dictionary = s.staffing if s.get("staffing") is Dictionary else {}
-	for p in Airport.POSITIONS: st[p] = "PLAYER" if str(had.get(p, had.get(String(p), ""))) == "PLAYER" else "AI"
+	for p in Airport.POSITIONS: st[p] = "PLAYER" if o.boss == "" and str(had.get(p, had.get(String(p), ""))) == "PLAYER" else "AI"      # the boss has no desk of his own
 	o.staffing = st; return o
 
 ## Starts the shift the game knows, on the endless clock.
@@ -122,7 +122,7 @@ func resume(from := "") -> String:
 	else:
 		_start({"day": clampi(int(Keep.fit(Almanac.FIRST_DAY, s.get("day"))), 3650, 60000), "hour": clampf(Keep.fit(8.0, s.get("hour")), 0.0, 23.99)}, _weather_of(s).merged({"cold_start": Keep.fit(false, s.get("cold"))}))
 		_machines(s); BossMemory.after_machines(); _mend_later(); if s.get("score") is Dictionary and Sim.scoring is ScoreKeeper: Sim.scoring.load(s.score)
-		came = clampf(Keep.fit(came, s.get("came")), came - 240.0, came); totals.visits -= 1; _mark = _counters()
+		came = clampf(Keep.fit(came, s.get("came")), came - 240.0, came); totals.visits -= 1; _mark = _counters(); _open_hour = Keep.fit({}, s.get("open_hour")); _runways_of(s)
 	if r.text != "": Bus.toast.emit(r.text, "warn")
 	return ""
 
@@ -147,7 +147,7 @@ func _weather_of(s: Dictionary) -> Dictionary:
 # ================================================================== saving
 func collect() -> Dictionary:
 	_count(); var wx := Keep.of(Sim.wx); var sys := _systems()
-	var s := {"setup": setup, "day": day(), "hour": Sim.hour, "came": came, "flow": Sim.rwy_config.flow, "wx": wx, "hours": hours, "days": days, "tally": tally, "totals": totals, "incident": incident, "crew": crew.save(), "cold": Startup.it != null and Startup.it.quiet(), "machines": {}}
+	var s := {"setup": setup.merged({"staffing": _desks()}, true), "rwy": Sim.rwy_config, "open_hour": _open_hour, "day": day(), "hour": Sim.hour, "came": came, "flow": Sim.rwy_config.flow, "wx": wx, "hours": hours, "days": days, "tally": tally, "totals": totals, "incident": incident, "crew": crew.save(), "cold": Startup.it != null and Startup.it.quiet(), "machines": {}}
 	if Sim.weather != null and Sim.weather.has_method("save"): s.weather = Sim.weather.save()
 	if Sim.scoring is ScoreKeeper: s.score = Sim.scoring.save()
 	if BossMode.brain != null: s.boss = BossMemory.of(BossMode.brain)
@@ -156,6 +156,18 @@ func collect() -> Dictionary:
 	if Game.field != null: s.machines.field = Game.field.save()
 	if sys != null and sys.works != null: s.machines.works = sys.works.save()
 	return s.duplicate(true)
+
+## Who works where when the tower opens again: what the player has now. A desk he only left for a break is his, one that a colleague lent him for the night is not.
+func _desks() -> Dictionary:
+	var d := {}
+	for p in Airport.POSITIONS: d[p] = "PLAYER" if setup.get("boss", "") == "" and _asked.get(p, "") != "yes" and (Game.is_player(p) or on_break.get("desks", []).has(p)) else "AI"
+	return d
+
+## The runways his Tower had chosen. The direction itself comes with the weather.
+func _runways_of(s: Dictionary) -> void:
+	var r: Variant = s.get("rwy"); if not Game.is_player(&"TWR") or not r is Dictionary or r.get("flow") != Sim.rwy_config.flow: return
+	for k in ["arr", "dep"]: if not r.get(k) is Array or r[k].is_empty() or not r[k].all(func(x): return AirportField.SIDE.has(x)): return
+	if r.arr != Sim.rwy_config.arr or r.dep != Sim.rwy_config.dep: Sim.set_runway_config(r.duplicate(true)); Sim.publish_atis()
 
 static func _systems() -> TowerSystems:
 	return Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null
@@ -178,6 +190,8 @@ func _machines(s: Dictionary) -> void:
 	if Game.building != null and m.get("building") is Dictionary and not dark: Game.building.load(m.building)
 	if not dark and sys != null and sys.works != null and m.get("works") is Dictionary: sys.works.load(m.works)
 	if Game.field != null and m.get("field") is Dictionary: Game.field.load(m.field)
+	# the spill for which the fuel was stopped is gone, unless the boss still has it on his list
+	if Game.field != null and (BossMode.brain == null or not BossMode.brain.incidents.list.any(func(i): return i._used.has("switch:fuel_stop"))): Game.field.fuel_stop = false
 
 ## What was broken when the airport was closed has no trouble behind it any more that would end it (systems/effects/trouble.gd starts new ones): the technicians come one after the other.
 func _mend_later() -> void:
@@ -364,6 +378,7 @@ static func in_break_room() -> bool:
 	var id := String(p.seated.pos_id); return ["SOFA8", "TUB8", "TABLE8", "WIN8"].any(func(x): return id.begins_with(x))
 
 func _watch_break() -> void:
+	if on_break.is_empty() and setup.get("boss", "") != "": _rest = 0; return      # the boss may sit down, but his telephone does not ring four times as fast for it
 	if on_break.is_empty():
 		_rest = _rest + 1 if in_break_room() else 0
 		if _rest >= 5 and Sim.alerts.is_empty() and (Startup.it == null or not Startup.it.quiet()): start_break()
@@ -419,7 +434,7 @@ func come_back(hour: float) -> void:
 ## The same airport, `ahead` clock hours later.
 func _leave(s: Dictionary, ahead: float, more := {}) -> void:
 	var from := abs_hour(int(s.day), float(s.hour)); var to := from + ahead; _take(s); if not boss.is_empty(): boss.away = ahead
-	var moved := _without_you(from, to)
+	var moved := _without_you(from, to, Keep.fit({}, s.get("open_hour")))
 	_start({"day": floori(to / 24.0), "hour": fposmod(to, 24.0)}, _weather_later(s, ahead).merged(more, true)); _machines(s); BossMemory.after_machines(ahead)
 	news = moved + _wear(ahead); _mend_later(); news.append_array(_condition()); moved_on.emit(news); _greet(); save_now()
 
@@ -429,14 +444,15 @@ func _weather_later(s: Dictionary, ahead: float) -> Dictionary:
 		var n: String = ["fair", "fair", "clear", "overcast", "overcast", "rain"][_rng.randi() % 6]; o = {"weather": n, "flow": o.flow}
 	return o
 
-## The hours nobody played: movements as the curve would have had them, and the days they belong to.
-func _without_you(from: float, to: float) -> Array:
+## The hours nobody played: movements as the curve would have had them, and the days they belong to. had = what the player did in the hour he left in.
+func _without_you(from: float, to: float, had := {}) -> Array:
 	var x := from; var rate := lerpf(12.0, 60.0, setup.traffic) / maxf(setup.day_speed, 1.0); var sum := 0
 	while x < to - 0.01:
 		var n := minf(floorf(x) + 1.0, to); var d := floori(x / 24.0); var h := x - d * 24.0; var wd := DayCurve.weekday_of(date_of(d)); var part := n - x; var e := CALM.merged({"day": d, "h": int(h), "wait": 0.0, "away": true})
 		e.landed = roundi(rate * 0.5 * part * DayCurve.share(h, wd, true) + _rng.randf_range(-0.4, 0.4)); e.departed = roundi(rate * 0.5 * part * DayCurve.share(h, wd, false) + _rng.randf_range(-0.4, 0.4)); e.landed = maxi(e.landed, 0); e.departed = maxi(e.departed, 0); sum += e.landed + e.departed
 		hours.append(e)
 		for t in [tally, totals]: t.landed = t.get("landed", 0) + e.landed; t.departed = t.get("departed", 0) + e.departed
+		if x == from: for k in had: e[k] = e.get(k, 0) + had[k]      # the day and the total know these already
 		x = n
 		if absf(fposmod(x, 24.0)) < 0.001: _day_over(d)
 	hours = hours.slice(-KEEP_HOURS); return ["%d planes landed and left while you were away." % sum] if sum > 0 else []
@@ -458,6 +474,7 @@ func _wear(h: float) -> Array:
 		if h > 4.0 and not bad.is_empty() and str(bad.get("part", "")) != "house": out.append("The technicians have repaired this: %s." % String(bad.name).to_lower())
 	if f != null:
 		for id in f.faults.keys(): if mended.call(3.5): var t := f.fault_text(id); f.fix_part(id); out.append("Repaired: %s." % t)
+		for id in f.faults: f.faults[id].fixing = false
 		f.jobs.clear(); f.debris.clear(); if h > 1.0: for t in f.trucks: if not f.faults.has("truck_%d" % (f.trucks.find(t) + 1)): t.state = "station"; t.water = 12000.0; t.foam = 1500.0; t.t = 0.0
 		if f.tank_l < 250000.0: f.tank_l = 640000.0; out.append("A tanker has filled the fuel store.")
 		for i in 120: f._surfaces(30.0)
