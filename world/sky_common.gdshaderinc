@@ -244,7 +244,7 @@ vec4 low_sky(vec3 eye, vec3 rd, vec2 px, int n, int nl, int na) {
 	col += vec3(0.75, 0.82, 1.0) * fl;
 	float hz = haze_amount(rd, mix(1e6, cloud_base, clamp(stratus * 2.0, 0.0, 1.0)));
 	col = mix(col, haze_color * (1.0 + fl * 0.4), hz); T *= 1.0 - hz;
-	if (g_murk.r > 0.0004) col = max(col + (murk_dir(eye, rd, min(max(cloud_base - eye.y, 60.0) / max(rd.y, 0.004), 30000.0)) - g_murk.rgb * MURK_FAR * hz) * smoothstep(0.0, 0.10, rd.y) + deck_light(rd, eye) * smoothstep(0.0, 0.05, rd.y), vec3(0.0));
+	if (g_murk.r > 0.0004) col = max(col + (murk_dir(eye, rd, min(max(cloud_base - eye.y, 60.0) / max(rd.y, 0.004), 30000.0)) - g_murk.rgb * MURK_FAR * hz) * smoothstep(0.05, 0.24, rd.y) + deck_light(rd, eye) * smoothstep(0.02, 0.10, rd.y), vec3(0.0));
 	return vec4(col, T);
 }
 

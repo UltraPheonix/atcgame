@@ -178,8 +178,8 @@ func _relight() -> void:
 	haze_color = _c(hz); state.fog_top = lerpf(lerpf(520.0, 170.0, s.fogbank), 190.0, s.storm)      # clearer air under a thundercloud: the dark base shows above a pale horizon
 	# light of the apron and the town caught by low cloud, drizzle and fog (world/murk.gdshaderinc)
 	var lit := dark * (1.0 if Game.lighting.get("apron", true) else 0.12); var thick_air := smoothstep(16000.0, 3000.0, s.vis_m)
-	var mk := Vector3(1.0, 0.84, 0.62) * lit * thick_air * lerpf(0.075, 0.13, smoothstep(3000.0, 700.0, s.vis_m)); murk = Vector4(mk.x, mk.y, mk.z, 3.0 / s.vis_m)
-	RenderingServer.global_shader_parameter_set("g_murk", murk); hz += mk * 0.42; haze_color = _c(hz); var dg := Vector3(1.0, 0.76, 0.50) * 0.17 * lit * st
+	var mk := Vector3(1.0, 0.90, 0.75) * lit * thick_air * lerpf(0.075, 0.13, smoothstep(3000.0, 700.0, s.vis_m)); murk = Vector4(mk.x, mk.y, mk.z, 3.0 / s.vis_m)
+	RenderingServer.global_shader_parameter_set("g_murk", murk); hz += mk * 0.28; haze_color = _c(hz); var dg := Vector3(1.0, 0.80, 0.58) * 0.17 * lit * st
 	var fl := flash * 0.9; var m := sky_mat
 	m.set_shader_parameter("deck_glow", Vector4(dg.x, dg.y, dg.z, 4.5 * st))
 	m.set_shader_parameter("sun_dir", sun_dir); m.set_shader_parameter("moon_dir", moon_dir); m.set_shader_parameter("sun_gain", gain if alt > -17.0 else 0.0); m.set_shader_parameter("moon_gain", mg if mg > 0.001 else 0.0)

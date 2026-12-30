@@ -106,7 +106,7 @@ void fragment() {
 		float j = max(cover(UV.x, 3.0, 0.03, px.x), cover(UV.y, 3.0, 0.03, px.y));
 		col = base * (1.0 + (hash(floor(UV / 3.0)) - 0.5) * 0.07 + (nz.r - 0.5) * 0.18 - 0.16 * smoothstep(0.55, 0.85, streak.r)) * (1.0 - 0.4 * j) * (1.0 - 0.26 * smoothstep(1.5, 0.0, wp.y + nz.g * 0.6));
 	} else if (k == 5) { // luminous
-		col = base * 0.8; emis = base * mix(0.12, 1.0, g_night) * max(glow, 0.2) * 2.4; rough = 0.4;
+		col = base * 0.8; emis = base * mix(0.03, 1.0, g_night) * max(glow, 0.2) * 1.5 * (0.80 + 0.35 * nz.b); rough = 0.4;   // tubes behind a painted sheet: even, not blinding
 	} else if (k == 6) { // paint
 		col = base * (1.0 + (nz.r - 0.5) * 0.10); rough = 0.38; spec = 0.5;
 	} else if (k == 7) { // punched windows: random rooms lit at night

@@ -8,5 +8,5 @@ void fragment() {
 	float a = smoothstep(0.502 - w, 0.502 + w, sd);
 	if (a < 0.004) discard;
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
-	ALBEDO = c * 0.8; ALPHA = a; ROUGHNESS = 0.5; EMISSION = c * COLOR.a * mix(0.10, 1.7, g_night);
+	ALBEDO = c * 0.8; ALPHA = a; ROUGHNESS = 0.5; EMISSION = c * COLOR.a * mix(0.03, 1.05, g_night);
 }

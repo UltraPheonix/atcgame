@@ -195,7 +195,7 @@ func set_floods(level: float, quality: int) -> void:
 	haze_mat.set_shader_parameter("level", level)
 	for i in floods.size():
 		var on := level > 0.01 and (quality > 0 or i % 2 == 0)
-		floods[i].visible = on; floods[i].light_energy = level * (72.0 if quality > 0 else 112.0)
+		floods[i].visible = on; floods[i].light_energy = level * (50.0 if quality > 0 else 78.0)
 		floods[i].shadow_enabled = quality >= 3 and absf(floods[i].position.x) < 300.0
 
 func _radar() -> void:
