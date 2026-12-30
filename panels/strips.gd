@@ -91,7 +91,7 @@ func _toggle_block(pair: String) -> void:
 # ------------------------------------------------------------------ keeping up with the traffic
 func tick(d: float) -> void:
 	_sound_t -= d
-	var here := {}; var soon := []
+	var here := {}; var soon := []; var gone := []
 	for ac in Sim.aircraft:
 		var id := StripLogic.bay_of(ac, position_id) if show != "later" else ""
 		if id == "" and show != "mine": id = StripLogic.coming(ac, position_id)
@@ -99,11 +99,20 @@ func tick(d: float) -> void:
 		if id == "" and StripLogic.next_here(ac, position_id): soon.append(ac); continue
 		if id == "" and show == "all" and ac.controller != position_id and not ac.phase in [PH.CRASHED, PH.ARRIVED, PH.PARKED]: id = "rest"      # everybody who moves
 		if id == "" or bay(id).is_empty(): continue
+		if id == "ground" and show == "mine" and ac != Game.selected: gone.append(ac); continue
 		here[ac.id] = true
 		var s: FlightStrip = strips.get(ac.id)
 		if s == null: s = _new_strip(ac)
 		if s.leaving: s.leaving = false
 		if s.bay != id: _move(s, id)
+	# Delivery is finished with these: only as many as there is room for, never half a row
+	if position_id == &"DEL": bay("ground")["all"] = gone.size()
+	gone.sort_custom(func(x, y): return x.sched_time < y.sched_time)
+	for ac in gone.slice(0, maxi(0, int((view.size.y - _own_need(here)) / _h))):
+		here[ac.id] = true; var s: FlightStrip = strips.get(ac.id)
+		if s == null: s = _new_strip(ac)
+		s.leaving = false
+		if s.bay != "ground": _move(s, "ground")
 	# the room below the own planes: who comes to this desk next, dimmed
 	var key := {}; for ac in soon: key[ac.id] = StripLogic.calls_in(ac, position_id)
 	soon.sort_custom(func(x, y): return key[x.id] < key[y.id])
@@ -141,7 +150,7 @@ func tick(d: float) -> void:
 func _bays_look() -> Array:
 	var l := []
 	for b in bays:
-		l.append_array([b.y, b.h, b.list.size(), b.manual])
+		l.append_array([b.y, b.h, b.list.size(), b.get("all", 0), b.manual])
 		if b.has("pair"): l.append_array([StripLogic.runway_state(b.pair).text, PanelCommon.blocked.get(b.pair, 0), _heads[b.pair].get_meta("hot")])
 	return l
 
@@ -301,7 +310,7 @@ func _paint_bays() -> void:
 				var q := Rect2(0, b.sy, _w, _h); board.draw_rect(q, UiKit.BAD_BG); board.draw_rect(Rect2(q.position, Vector2(6, _h)), UiKit.BAD); UiKit.hline(board, 0, _w, q.end.y)
 				UiKit.label(board, Rect2(18, q.position.y, 340, _h), "Runway blocked", 27, UiKit.BAD, UiKit.LEFT, true); UiKit.label(board, Rect2(360, q.position.y, _w - 378, _h), "for " + UiKit.mmss(Sim.time - PanelCommon.blocked[b.pair]), 23, UiKit.DIM, UiKit.RIGHT)
 		else:
-			UiKit.headline(board, b.y, _w, _bay_name(b), "" if n > 0 else "nobody", str(n) if n > 1 else "")
+			var all := maxi(n, int(b.get("all", 0))); UiKit.headline(board, b.y, _w, _bay_name(b), "" if all > 0 else "nobody", str(all) if all == n and n > 1 else ("%d of %d" % [n, all] if all > n else ""))
 			if b.id == "sos": board.draw_rect(Rect2(0, b.y, _w, UiKit.BAY_H), UiKit.BAD_BG); UiKit.label(board, Rect2(UiKit.SIDE, b.y, _w - 36, UiKit.BAY_H), b.name, UiKit.S_HEAD, UiKit.BAD, UiKit.LEFT, true)
 		if b.manual: UiKit.label(board, Rect2(_w - 330, b.y, 200, UiKit.BAY_H), "your order", 20, UiKit.WAIT, UiKit.RIGHT) if state.length() < 14 else null
 

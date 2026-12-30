@@ -45,7 +45,7 @@ func _strips(st: String, base: Transform3D) -> void:
 		for x in [-0.5, -0.25, 0.0, 0.25, 0.5]: for y in [-0.5, 0.0, 0.5]:
 			var q: Vector3 = (l[i][1] as Transform3D).affine_inverse() * (l[j][1] * Vector3(l[j][2].x * x, l[j][2].y * y, 0.0)); ok(not (absf(q.x) < l[i][2].x * 0.5 and absf(q.y) < l[i][2].y * 0.5 and absf(q.z) < 0.03), "%s: the strips of %s and %s touch" % [st, l[i][0], l[j][0]])
 
-const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0, "standby": 900.0, "asked": 900.0}      ## seconds into the shift
+const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0, "mixed": 1700.0, "blind": 1500.0, "standby": 900.0, "asked": 900.0}      ## seconds into the shift
 const EVERY := ["DEL", "GND", "TWR", "APP"]
 func _run(s: float) -> void: var d := 0.25 if s > 100.0 else 0.1; for i in int(s / d): Sim.step(d); Radio._process(d)
 func _staff(who: String) -> void:
@@ -57,18 +57,26 @@ func _begin(weather: String, hour: float) -> void:
 ## Lets the shift run up to the state that is asked for. The last minute the player has all desks: callers wait.
 func _to(state: String, st: String) -> void:
 	if state in ["asked", "emergency"] and Sim.events != null and Sim.events.current.has("step"): _trouble(state); return      # the same crew, a little later
-	if state in ["storm", "fault"] or Sim.time > STATES[state]: _begin("storm" if state == "storm" else ("rain" if state == "fault" else "fair"), 16.0 if state in ["storm", "fault"] else 17.0)
+	const WX := {"storm": "storm", "fault": "rain", "mixed": "fair", "blind": "fog"}
+	if WX.has(state) or Sim.time > STATES[state]: _begin(WX.get(state, "fair"), 16.0 if WX.has(state) else 17.0)
+	if state == "mixed": Sim.set_runway_config({"flow": "WEST", "arr": ["27R", "27L"], "dep": ["27R", "27L"]})
 	_staff("AI"); _run(maxf(0.0, STATES[state] - 60.0 - Sim.time)); _staff("PLAYER"); Game.set_active_position(StringName(st)); Game.select(null); _run(60.0)
 	match state:
 		"picked":
 			var pick: Aircraft = null
-			for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == StringName(st) and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
-			Game.select(pick)
+			for n in 40: # until somebody calls this desk
+				for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == StringName(st) and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
+				if pick != null: break
+				_run(10.0)
+			Game.select(pick); _run(2.0)
 		"standby", "asked", "emergency": # a crew that only said "stand by" / one that has declared and was asked two things, chosen / one that has declared, nobody chosen. --kind=engine
 			var kinds: Array = ["gear", "engine", "medical", "fuel"]; for q in OS.get_cmdline_user_args(): if q.begins_with("--kind="): kinds = [q.trim_prefix("--kind=")]
 			for k in kinds: if Sim.events.trigger(k, {"fire": true}): break
 			_run(8.0); _trouble(state)
 		"storm": PanelCommon.set_closed("09R/27L", true, "lightning damage"); _run(20.0)
+		"blind": # no radar, no ground radar, no flight data
+			for k in ["radar_a", "radar_b", "surface", "flight_a", "flight_b"]: Game.building.break_part(k)
+			for i in 900: Game.building.step(0.1); Sim.step(0.1); Radio._process(0.1)
 		"fault": Game.building.break_part("radio_main"); Game.building.fail_mains(); for i in 40: Game.building.step(0.1)
 
 func _trouble(state: String) -> void:
