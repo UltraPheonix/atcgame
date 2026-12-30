@@ -46,7 +46,7 @@ func order(line: String) -> void:
 	queue_redraw()
 func words(id: String) -> String: return id.replace("_", " ")
 
-static func trouble(b: Building, id: String) -> bool: return b.servers[id].state in [S.FAULT, S.HOT] or b.servers[id].state == S.OFF and b.server_switch[id]
+static func ill(b: Building, id: String) -> bool: return b.servers[id].state in [S.FAULT, S.HOT] or b.servers[id].state == S.OFF and b.server_switch[id]
 static func state_color(b: Building, id: String) -> Color:
 	match b.servers[id].state:
 		S.RUN: return UiKit.GOOD
@@ -97,7 +97,7 @@ func _row(b: Building, id: String, r: Rect2, second: bool) -> void:
 	if picked == id: UiKit.box(self, r, Color("16323f"), 4, UiKit.ACCENT, 1)
 	elif hot: UiKit.box(self, r, UiKit.RAISED2, 4)
 	if second and picked != id: draw_line(Vector2(X.name, r.position.y - 1), Vector2(r.end.x - 12, r.position.y - 1), Color(UiKit.LINE, 0.7), 1.0)
-	draw_circle(Vector2(35, cy), 7.0, col if not trouble(b, id) or UiKit.blink(1.0) else col.darkened(0.6), true, -1.0, true)
+	draw_circle(Vector2(35, cy), 7.0, col if not ill(b, id) or UiKit.blink(1.0) else col.darkened(0.6), true, -1.0, true)
 	var cell := func(k: String, w: float, t: String, c: Color, bold := false): UiKit.label(self, Rect2(X[k], r.position.y, w, r.size.y), t, 19, c, UiKit.LEFT, bold)
 	cell.call("name", 194.0, Building.SERVERS[id][0], UiKit.TEXT if on else UiKit.DIM)
 	var leads: bool = b.server_for(Building.job_of(id)) == id; var pair := Building.partner(id) != ""

@@ -159,7 +159,9 @@ def main():
         F.write("const TOP := %s\nconst EYE := %s\nconst DESKS := {%s}\n" % (TOP, EYE, ", ".join('"%s": %s' % (s, twelve(base(s))) for s in STAND)))
         F.write("## which screen of the game stands where on the desk\nconst SCREENS := {%s}\n" % ", ".join('"%s": {%s}' % (s, ", ".join('"%s": "%s"' % kv for kv in d.items())) for s, d in STATIONS.items()))
         F.write("## the bare metal under the voice panel, 0.36 x 0.10 m, in the frame of the desk; y runs up the slope, z comes out of the metal\nconst PLATE := %s\n" % twelve(FACE["L"] @ T(SCREENS["voice"][1], *mid(S0, S1)[::-1]) @ RX(-(90 - ST))))
-        F.write("## boxes for feet and chairs: size, middle, turn in degrees\nconst BOXES := [%s]\n" % ", ".join("[[%.3f, 1.16, .30], [%.4f, .58, %.4f], %s]" % ({"L": .74, "M": .60, "R": .74}[f], *(lambda v: (v.x, v.z))(FACE[f] @ Vector((0, 0, -.86))), {"L": TURN, "M": 0.0, "R": -TURN}[f]) for f in "LMR"))
+        def box(f, w, h, d, z, y, t=90.0): return "[[%.3f, %.3f, %.3f], %s]" % (w, h, d, twelve(FACE[f] @ T(0, y, z) @ RX(-(90 - t))))
+        g = go(mid(S0, B1), 48, 0, -.045); W = {"L": .74, "M": .60, "R": .74}     # a thin slab behind the glass, so that a hand reaches every screen, and the body below for feet and chairs
+        F.write("## solid parts: size, place\nconst BOXES := [%s]\n" % ", ".join(q for f in "LMR" for q in (box(f, W[f], .640, .03, *g, 48.0), box(f, W[f], .66, .26, -.800, .33))))
         F.write("\nstatic func at(a: Array) -> Transform3D: return Transform3D(Basis(Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8]), Vector3(a[9], a[10], a[11])), Vector3(a[0], a[1], a[2]))\n")
     top = max(go(B1, BT, .012, .020)[1], go(B1, BT, .014)[1]); print("highest point %.3f at %.3f: %.1f degrees below the horizon" % (top, B1[0], math.degrees(math.atan2(EYE - top, -B1[0]))))
     if "--places" in sys.argv: return
