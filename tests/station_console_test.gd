@@ -1,6 +1,7 @@
 extends RefCounted
 ## The curved desks of the four stations: every screen stands on its desk, faces the chair, overlaps no other and hides neither runway; the metal strips lie on the wood side of the glass.
 ## --out=DIR [--shots=seat,room,back] pictures of one desk alone with its real screens (needs a display). --desk=TWR
+## --states=calm,rush,picked,emergency,storm,fault  one set of pictures for each, with you at the desk.  --flat  every screen for itself as well, pixel for pixel
 const P := preload("res://tower/station_places.gd")
 var f := []
 func ok(c: bool, t: String) -> void: if not c: f.append(t)
@@ -44,19 +45,55 @@ func _strips(st: String, base: Transform3D) -> void:
 		for x in [-0.5, -0.25, 0.0, 0.25, 0.5]: for y in [-0.5, 0.0, 0.5]:
 			var q: Vector3 = (l[i][1] as Transform3D).affine_inverse() * (l[j][1] * Vector3(l[j][2].x * x, l[j][2].y * y, 0.0)); ok(not (absf(q.x) < l[i][2].x * 0.5 and absf(q.y) < l[i][2].y * 0.5 and absf(q.z) < 0.03), "%s: the strips of %s and %s touch" % [st, l[i][0], l[j][0]])
 
+const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0}      ## seconds into the shift
+const EVERY := ["DEL", "GND", "TWR", "APP"]
+func _run(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)
+func _staff(who: String) -> void:
+	var d := {}; for p in EVERY: d[StringName(p)] = who
+	Game.staffing = d; Bus.staffing_changed.emit()
+func _begin(weather: String, hour: float) -> void:
+	Game.building = Building.new(); Game.start_shift({"seed": 21, "hour": hour, "weather": weather, "traffic": 1.0, "minutes": 60.0, "events": false, "dynamic_weather": false, "cold_start": false, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}}); Sim.running = false
+
+## Lets the shift run up to the state that is asked for. The last minute the player has all desks: callers wait.
+func _to(state: String, st: String) -> void:
+	if state in ["storm", "fault"] or Sim.time > STATES[state]: _begin("storm" if state == "storm" else ("rain" if state == "fault" else "fair"), 16.0 if state in ["storm", "fault"] else 17.0)
+	_staff("AI"); _run(maxf(0.0, STATES[state] - 60.0 - Sim.time)); _staff("PLAYER"); Game.set_active_position(StringName(st)); Game.select(null); _run(60.0)
+	match state:
+		"picked":
+			var pick: Aircraft = null
+			for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == StringName(st) and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
+			Game.select(pick)
+		"emergency":
+			for k in ["gear", "engine", "medical", "fuel"]: if Sim.events.trigger(k): break
+			_run(40.0)
+		"storm": PanelCommon.set_closed("09R/27L", true, "lightning damage"); _run(20.0)
+		"fault": Game.building.break_part("radio_main"); Game.building.fail_mains(); for i in 40: Game.building.step(0.1)
+
 func _pictures(a: Dictionary) -> void:
-	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var st: String = a.get("desk", "TWR"); var root := Node3D.new(); tree.root.add_child(root); Game.building = Building.new()
-	Game.start_shift({"seed": 21, "hour": 17.0, "weather": "fair", "traffic": 1.0, "minutes": 60.0, "events": false, "dynamic_weather": false, "cold_start": false, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}}); Sim.running = false
-	for i in 3000: Sim.step(0.1)
+	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var st: String = a.get("desk", "TWR"); var root := Node3D.new(); tree.root.add_child(root); RenderingServer.render_loop_enabled = false
+	var brain = load("res://ui/composer.gd").new(); tree.root.add_child(brain); var field := AirportSystems.new(); tree.root.add_child(field); _begin("fair", 17.0); var list: Array = a.get("states", "calm").split(",")
 	var d := StationDesk.new().setup(st); root.add_child(d); var env := WorldEnvironment.new(); env.environment = Environment.new(); env.environment.background_mode = Environment.BG_COLOR; env.environment.background_color = Color(0.55, 0.62, 0.70); env.environment.tonemap_mode = Environment.TONE_MAPPER_AGX; root.add_child(env)
 	var fl := MeshInstance3D.new(); var pl := PlaneMesh.new(); pl.size = Vector2(8, 8); fl.mesh = pl; var m := StandardMaterial3D.new(); m.albedo_color = Color(0.20, 0.19, 0.18); fl.material_override = m; fl.transform = d.transform; root.add_child(fl)
 	var sun := DirectionalLight3D.new(); sun.rotation_degrees = Vector3(-42, 150, 0); sun.light_energy = 0.8; root.add_child(sun)
 	for k: String in P.SCREENS[st]: var id: String = P.SCREENS[st][k]; var p := PanelScreen.new().setup(id); root.add_child(p); p.transform = TowerLayout.xf(TowerLayout.PANELS[id])
 	var cam := Camera3D.new(); root.add_child(cam); cam.current = true
-	for i in 30: await tree.process_frame
-	for v: String in a.get("shots", "seat,room").split(","):
-		var q: Array = {"seat": [Vector3(0, P.EYE, 0.05), Vector3(0, 0.93, -0.95), 72.0], "room": [Vector3(1.55, 1.75, 1.35), Vector3(0, 0.80, -0.70), 52.0], "back": [Vector3(-1.4, 1.7, -2.6), Vector3(0, 0.75, -0.70), 50.0], "left": [Vector3(0.1, 1.40, 0.0), Vector3(-0.75, 0.85, -0.55), 60.0]}[v]
-		cam.global_transform = d.transform * Transform3D(Basis.IDENTITY, q[0]).looking_at(q[1]); cam.fov = q[2]
-		for i in 6: await tree.process_frame
-		await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png("%s/%s_%s.png" % [a.out, st, v]); print("SHOT ", v)
-	root.queue_free(); await tree.process_frame
+	for state: String in list:
+		_to(state, st)
+		for i in 40: await tree.process_frame
+		RenderingServer.render_loop_enabled = true
+		for i in 30: await tree.process_frame
+		if a.has("flat"): for p in root.get_children(): if p is PanelScreen: p.viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		var q := 0
+		for v: String in a.get("shots", "seat,room").split(",", false): q += 1; await _shoot(tree, cam, d, "%s/%s_%s_%s.png" % [a.out, st, state, v], v)
+		if a.has("flat"):
+			for i in 3: await tree.process_frame
+			await RenderingServer.frame_post_draw
+			for p in root.get_children(): if p is PanelScreen: p.viewport.get_texture().get_image().save_png("%s/%s_%s.png" % [a.out, p.id, state])
+		RenderingServer.render_loop_enabled = false; print("STATE ", state, " ", q)
+	RenderingServer.render_loop_enabled = true; Game.select(null); brain.queue_free(); field.queue_free(); root.queue_free(); await tree.process_frame
+
+func _shoot(tree: SceneTree, cam: Camera3D, d: Node3D, to: String, v: String) -> void:
+	var q: Array = {"seat": [Vector3(0, P.EYE, 0.05), Vector3(0, 0.93, -0.95), 72.0], "room": [Vector3(1.55, 1.75, 1.35), Vector3(0, 0.80, -0.70), 52.0], "back": [Vector3(-1.4, 1.7, -2.6), Vector3(0, 0.75, -0.70), 50.0], "left": [Vector3(0.1, 1.40, 0.0), Vector3(-0.75, 0.85, -0.55), 60.0]}[v]
+	cam.global_transform = d.transform * Transform3D(Basis.IDENTITY, q[0]).looking_at(q[1]); cam.fov = q[2]
+	for i in 6: await tree.process_frame
+	await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png(to); print("SHOT ", v)

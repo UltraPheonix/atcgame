@@ -15,7 +15,7 @@ var map: MapLayer = MapLayer.new()
 var wx_rect: ColorRect
 var tl: Control            ## targets layer
 var top: Control
-var labels := KitLabels.new()
+var labels := KitLabels.new(1.12)      # a little larger than the kit: read from the chair
 var tags: Tags = labels.tags
 var tracks := {}           ## aircraft id -> what the radar last saw
 var blocks := {}           ## aircraft id -> Rect2 of its data block

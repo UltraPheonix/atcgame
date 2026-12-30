@@ -37,6 +37,7 @@ const DEPENDS := {"TAXI": {"runway": ["!entry", "!route", "!short"], "entry": ["
 	"TRAFFIC": {"id": ["!clock", "!nm", "!dir", "!alt"]}, "GIVE_WAY": {"to": ["side"]}, "CROSS": {"runway": ["at"]}, "LUAW": {"runway": ["at"]}, "TAKEOFF": {"runway": ["at"]}}
 ## Decisions stay as they are once they stand in the sentence; measured values (distance, wind, who is on final) keep following the instruments.
 const DECISIONS := ["route", "entry", "stand", "hdg", "ft", "kt", "fix", "to", "id", "face", "signal", "kind", "reason", "until", "then", "after", "heading", "follow"]
+const YOURS := ["runway", "entry", "stand", "route", "short", "follow", "to", "id"]      ## what a controller who knows the call decides alone: where, and who first
 const CALL_WEIGHT := 0.25               ## share of InstructionBook.grade that goes into the shift's points
 
 var ac: Aircraft = null
@@ -428,6 +429,8 @@ func _fill(c: Dictionary) -> void:
 				var k := InstructionBook.known(trial, ac, pos)
 				for n in k: if not trial.has(n): trial[n] = k[n]; add[n] = k[n]
 		"expert": if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND")
+	if lvl == "controller" and PanelCommon.guide(c.t) == 0:      # ten clean ones: from now on the real decisions stay open
+		for k in YOURS: add.erase(k)
 	var allowed := {}
 	var trial2 := _public(c); trial2.merge(add)
 	for s in InstructionBook.slots(trial2, ac, pos):
@@ -521,7 +524,7 @@ func _learn(cmds: Array, clean: bool) -> void:
 	if _level != "controller": return
 	var n: Dictionary = (Settings.get_v("game/clean_calls") as Dictionary).duplicate()
 	for c in cmds: n[c.t] = maxi(0, int(n.get(c.t, 0)) + (1 if clean else -2))
-	Settings.data["game/clean_calls"] = n; Settings.save_file()
+	Settings.set_v("game/clean_calls", n)
 
 func _on_radio(m: Dictionary) -> void:
 	if m.get("from") != "PILOT": return

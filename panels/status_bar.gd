@@ -3,7 +3,7 @@ extends PanelCommon
 ## the information letter, "right" the warning and what works. It shows time, wind, altimeter, visibility, clouds, both runways, information letter, the one warning that
 ## matters, and what works: radars, landing beams, radio, power, network. Everything comes from the simulation, what is not known is left out.
 
-const K := 1.0
+var k := 1.0                     ## size of the words: as large as there is room for, so that it can be read from the chair
 var part := ""                   ## "", "left", "middle" or "right"
 var _hist: Array = []            ## [[sim time, altimeter]], one a minute: which way the pressure goes
 var _x := 0.0
@@ -81,21 +81,22 @@ static func warning(pos := &"") -> Array: var l := warnings(pos); return l[0] if
 var _row: Array = []             ## the cells of this bar: [width, func(x)]
 func _cell(cap: String, val: String, col := UiKit.ON, more := "") -> void:
 	var w := maxf(UiKit.width(cap, UiKit.S_FACT), UiKit.width(val, UiKit.S_STAT, true) + (UiKit.width(more, 24) + 10.0 if more != "" else 0.0))
-	_row.append([w, func(x: float) -> void: UiKit.status(self, Vector2(x, 24), cap, val, col, K, false, more, UiKit.S_STAT)])
+	_row.append([w, func(x: float) -> void: UiKit.status(self, Vector2(x, _top()), cap, val, col, k, false, more, UiKit.S_STAT)])
+func _top() -> float: return 70.0 - 46.0 * k
 
 ## Puts the cells side by side with a hairline between them; in a bar of its own they share the whole width.
 func _lay(share: bool) -> void:
 	var sum := 0.0; for c in _row: sum += c[0]
 	var gap := 52.0
-	if share and not _row.is_empty(): gap = clampf((size.x - 36.0 - sum) / _row.size(), 22.0, 150.0)
+	if share and not _row.is_empty(): k = clampf((size.x - 40.0 - _row.size() * 36.0) / sum, 1.0, 1.3); sum *= k; gap = clampf((size.x - 36.0 - sum) / _row.size(), 22.0, 150.0)
 	elif sum + gap * _row.size() > size.x - 800.0: gap = 34.0
 	for i in _row.size():
-		var c: Array = _row[i]; (c[1] as Callable).call(_x); _x += c[0] + gap
+		var c: Array = _row[i]; (c[1] as Callable).call(_x); _x += c[0] * k + gap
 		if i < _row.size() - 1 or not share: UiKit.vline(self, _x - gap * 0.5, 10, 130)
 	_row.clear()
 
 func paint() -> void:
-	_x = 26.0; _row.clear()
+	_x = 26.0; _row.clear(); k = 1.0
 	if part in ["", "left"]: _weather()
 	if part in ["", "middle"]: _runways()
 	if part != "right": _lay(part != "")
@@ -105,41 +106,43 @@ func _weather() -> void:
 	var wx := Sim.wx; var w = Sim.get("weather"); var dir: float = w.mean_dir if w != null else wx.wind_dir; var kt: float = w.mean_kt if w != null else wx.wind_kt; var gust: float = w.mean_gust if w != null else wx.gust_kt
 	var t := UiKit.clock(); var tw := UiKit.width(t, UiKit.S_CLOCK, true); var day := Almanac.date_words(Sim.day_no)
 	_row.append([maxf(tw + 46.0, UiKit.width(day, UiKit.S_FACT)), func(x: float) -> void:
-		UiKit.text(self, Vector2(x, 54), day, UiKit.S_FACT, UiKit.DIM); UiKit.text(self, Vector2(x, 102), t, UiKit.S_CLOCK, UiKit.ON, true)
-		UiKit.text(self, Vector2(x + tw + 2, 102), ":%02d" % int(fposmod(Sim.hour * 3600.0, 60.0)), 30, UiKit.DIM)])
+		UiKit.text(self, Vector2(x, _top() + 30.0 * k), day, int(UiKit.S_FACT * k), UiKit.DIM); UiKit.text(self, Vector2(x, _top() + 77.0 * k), t, int(UiKit.S_CLOCK * k), UiKit.ON, true)
+		UiKit.text(self, Vector2(x + tw * k + 2, _top() + 77.0 * k), ":%02d" % int(fposmod(Sim.hour * 3600.0, 60.0)), int(30 * k), UiKit.DIM)])
 	var b: Building = Game.building
 	if b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == ""): _cell("Weather masts", "No data", UiKit.WAIT); return
 	var words := "%s°" % Units.hdg3(snappedf(dir, 10.0)) if kt >= 2.5 else "Calm"; var more := "%d kt%s" % [roundi(kt), ", gusts %d" % roundi(gust) if gust > kt + 4.0 else ""] if kt >= 2.5 else ""
 	_row.append([122.0 + maxf(UiKit.width(words, UiKit.S_STAT, true) + UiKit.width(more, 24) + 10.0, 60.0), func(x: float) -> void:
-		UiKit.wind(self, Vector2(x + 50, 70), 46.0, dir, kt, 1.0, 90.0); UiKit.status(self, Vector2(x + 122.0, 24), "Wind", words, UiKit.ON, K, false, more, UiKit.S_STAT)])
+		UiKit.wind(self, Vector2(x + 50 * k, 70), 46.0 * k, dir, kt, 1.0, 90.0); UiKit.status(self, Vector2(x + 122.0 * k, _top()), "Wind", words, UiKit.ON, k, false, more, UiKit.S_STAT)])
 	_cell("Altimeter", "%.2f" % wx.altimeter, UiKit.ON, trend())
 	var v := sight(); _cell("Visibility", v[0], UiKit.WAIT if wx.rvr_ft < 6000.0 else UiKit.ON, v[1]); var c := clouds()
 	if b == null or b.cloud_meter: _cell("Clouds", c[0], UiKit.ON, c[1])
 
 func _runways() -> void:
 	var bays := StripLogic.bays(&"TWR")
-	for b in bays: if b.has("pair"): var r := runway(b.pair); _cell(r[0], r[1], r[2], _short(r[3], 236.0))
+	for b in bays: if b.has("pair"): var r := runway(b.pair); _cell(r[0], r[1], r[2], _short(r[3], 250.0))
 	var stale: bool = Sim.atis.get("stale", false); _cell("Information", str(Sim.atis.get("letter", "A")), UiKit.WAIT if stale else UiKit.ON, "out of date" if stale else (PanelCommon.clock_at(float(Sim.atis.time)) if Sim.atis.has("time") else ""))
 
 ## The warning, and under it what works.
 func _state() -> void:
-	var l := warnings(position_id); var room := size.x - _x - 24.0; var sos: bool = not l.is_empty() and l[0][1]
+	var l := warnings(position_id); var room := size.x - _x - 24.0; var sos: bool = not l.is_empty() and l[0][1]; k = 1.3 if part == "right" else 1.0; var fs := int(26 * k); var much := 110.0 * k
 	if sos and part == "right": draw_rect(Rect2(Vector2.ZERO, size), UiKit.BAD_BG); draw_rect(Rect2(0, 0, 6, size.y), UiKit.BAD)
 	elif sos: draw_rect(Rect2(_x - 25.0, 0, size.x - _x + 25.0, size.y), UiKit.BAD_BG); draw_rect(Rect2(_x - 25.0, 0, 6, size.y), UiKit.BAD)
-	if l.is_empty(): UiKit.label(self, Rect2(_x, 22, room, 40), "No warnings", UiKit.S_FACT, UiKit.FAINT)
+	if l.is_empty(): UiKit.label(self, Rect2(_x, 20, room, 44), "No warnings", int(24 * k), UiKit.DIM)
 	else:
 		var x := _x; var n := 0
 		for w in l: # as many as there is room for, whole ones only
-			var col := UiKit.BAD if w[1] else UiKit.WAIT; var ww := UiKit.width(w[0], 26, true)
-			if n == 0: var t := _short(w[0], room - (0.0 if l.size() == 1 else 110.0), 26, true); UiKit.label(self, Rect2(x, 22, room, 40), t, 26, col, UiKit.LEFT, true); x += UiKit.width(t, 26, true) + 34.0
-			elif x + ww < size.x - 24.0 - (110.0 if n < l.size() - 1 else 0.0): draw_rect(Rect2(x - 18.0, 30, 2, 24), UiKit.LINE2); UiKit.label(self, Rect2(x, 22, ww + 4.0, 40), w[0], 26, col, UiKit.LEFT, true); x += ww + 34.0
-			else: UiKit.label(self, Rect2(x, 22, 110, 40), "+ %d more" % (l.size() - n), UiKit.S_FACT, UiKit.DIM); break
+			var col := UiKit.BAD if w[1] else UiKit.WAIT; var ww := UiKit.width(w[0], fs, true)
+			if n == 0: var t := _short(w[0], room - (0.0 if l.size() == 1 else much), fs, true); UiKit.label(self, Rect2(x, 20, room, 44), t, fs, col, UiKit.LEFT, true); x += UiKit.width(t, fs, true) + 34.0
+			elif x + ww < size.x - 24.0 - (much if n < l.size() - 1 else 0.0): draw_rect(Rect2(x - 18.0, 30, 2, 24), UiKit.LINE2); UiKit.label(self, Rect2(x, 20, ww + 4.0, 44), w[0], fs, col, UiKit.LEFT, true); x += ww + 34.0
+			else: UiKit.label(self, Rect2(x, 20, much, 44), "+ %d more" % (l.size() - n), int(UiKit.S_FACT * k), UiKit.DIM); break
 			n += 1
+	var lights := health(position_id); var hs := int(20 * k); var gap := 22.0
+	if part == "right" and not lights.is_empty(): var sum := 0.0; for h in lights: sum += UiKit.width(h[0], hs) + 24.0; gap = clampf((room - sum) / lights.size(), 14.0, 60.0)
 	var hx := _x
-	for h in health(position_id):
-		var hw := UiKit.width(h[0], 20) + 20.0
+	for h in lights:
+		var hw := UiKit.width(h[0], hs) + 24.0
 		if hx + hw > size.x - 10.0: break
-		draw_rect(Rect2(hx, 90, 11, 11), h[1]); UiKit.text(self, Vector2(hx + 20, 103), h[0], 20, UiKit.DIM if h[1] == UiKit.GO else h[1]); hx += hw + 22.0
+		draw_rect(Rect2(hx, 90, 14, 14), h[1]); UiKit.text(self, Vector2(hx + 24, 104), h[0], hs, UiKit.DIM if h[1] == UiKit.GO else h[1]); hx += hw + gap
 
 ## Whole words that fit.
 static func _short(s: String, w: float, fs := 24, bold := false) -> String:

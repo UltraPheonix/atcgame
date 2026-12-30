@@ -92,7 +92,7 @@ func _cells(p: StringName) -> Array:
 		var g := guard_call(); var hot := not g.is_empty() and guard_on
 		return [{"head": true, "w": 200.0, "val": "Guard", "cap": "121.500"}, {"w": 372.0, "cap": "For emergencies", "val": "%s, with %s" % [g.callsign, desk_name(g.pos)] if hot else ("All quiet" if on else "Nobody hears it"), "bad": hot}, {"w": 110.0, "cap": "Volume", "val": _loud(p), "col": UiKit.TEXT if on else UiKit.FAINT}, {"cap": "You hear", "val": "Yes" if on else "No", "col": UiKit.GO if on else UiKit.FAINT}]
 	var m := Radio.speaking(p); var dead := PanelCommon.radio_fault(p) != ""; var who := "You work here" if Game.is_player(p) else "A colleague works here"
-	var now := {"w": 372.0, "cap": who, "val": PanelCommon.desk_news(p)}
+	var now := {"w": 372.0, "cap": who, "val": PanelCommon.desk_news(p, false)}
 	if dead: now.cap = "Radio"; now.val = "Dead: try the spare" if Game.building.radio_sel.get(p, "MAIN") == "MAIN" else "Dead"; now.bad = true
 	elif not m.is_empty(): now.cap = "Speaks now"; now.val = str(m.get("callsign", "")) if m.get("from", "") == "PILOT" else desk_name(p); now.col = UiKit.DEP
 	return [{"head": true, "w": 200.0, "val": desk_name(p), "cap": str(Airport.FREQ[p])}, now, {"w": 110.0, "cap": "Volume", "val": _loud(p), "col": UiKit.TEXT if on else UiKit.FAINT}, {"cap": "You hear", "val": "Always" if Game.is_player(p) else ("Yes" if on else "No"), "col": UiKit.GO if on else UiKit.FAINT}]
@@ -118,7 +118,7 @@ func look() -> Variant:
 # ------------------------------------------------------------------ the page
 func paint() -> void:
 	var n := [&"DEL", &"GND", &"TWR", &"APP"].filter(func(p): return hears(p)).size(); var dead := PanelCommon.radio_fault(position_id)
-	UiKit.top(self, size.x, "Radio", says if says != "" else (dead if dead != "" else "You hear %d of 4 desks" % n), 1.0, UiKit.WAIT if says != "" else (UiKit.BAD if dead != "" else UiKit.DIM)); var y := UiKit.TOP_H; _rows.clear()
+	UiKit.top(self, size.x, "All radios", says if says != "" else (dead if dead != "" else "You hear %d of 4 desks" % n), 1.0, UiKit.WAIT if says != "" else (UiKit.BAD if dead != "" else UiKit.DIM)); var y := UiKit.TOP_H; _rows.clear()
 	for p in ORDER:
 		if p == &"DEL": UiKit.headline(self, y, size.x, "The four desks", "", "%s radio, %s" % ["spare" if _spare() else "main", "loudspeaker" if _in_room() else "headset"]); y += UiKit.BAY_H
 		if p == &"GUARD": UiKit.headline(self, y, size.x, "Emergency radio"); y += UiKit.BAY_H

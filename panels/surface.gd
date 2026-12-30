@@ -34,7 +34,7 @@ var plan := {}             ## route being built: {ac, cmd, via}
 var _t := 0.0
 var _slow := 0.0
 var _screen: Node = null
-var _side_labels := KitLabels.new()
+var _side_labels := KitLabels.new(1.15)
 var _place_t := {}         ## window -> seconds since its place changed
 
 func setup(ctx: Dictionary) -> void:
@@ -276,13 +276,13 @@ func _draw_side() -> void:
 		var ac: Aircraft = f.ac; var p := UiKit.final_at(r, minf(f.d, 10.2), minf(ac.alt(), 3600.0)); var mine: bool = ac.controller == &"TWR"; var c := UiKit.BAD if ac.emergency != "" else (UiKit.ARR if mine else UiKit.ARR.darkened(0.35))
 		UiKit.plane(side, p, -90.0, c, UiKit.plane_px(ac.type, 27.0), ac.type); _side_labels.add(ac.id, p, ac.callsign, "%d kt" % roundi(ac.gs), c, {"r": 13.0, "on": ac == Game.selected, "pref": 2, "dim": 0.0 if mine else 0.3})
 	_side_labels.solve(Rect2(8, 34, r.size.x - 16, on_line.y - 48.0), float(_side_labels.get_meta("dt", 1.0)), [[Rect2(0, on_line.y - 14, r.size.x, 50), 90.0]]); _side_labels.draw(side)
-	var y := r.end.y - 28.0; var fs := UiKit.S_SMALL
+	var y := r.end.y - 41.0; var fs := UiKit.S_SMALL
 	if l.is_empty(): UiKit.label(side, Rect2(20, y - 14, 400, 28), "Nobody on final", fs, UiKit.DIM); return
 	var x := 20.0; for w in _side_words(l): UiKit.text(side, Vector2(x, y), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0
 	if l.size() > 1: # and under it the room behind
 		var need := Flow.final_need_s(l[0].ac, l[1].ac); var gap: float = l[1].eta - l[0].eta; var close := gap < need - 8.0; var room: bool = gap >= need + 55.0; var mixed: bool = arr[0] in Sim.rwy_config.dep
 		var q := [["Gap behind it", UiKit.DIM, false], ["%.1f mi" % (l[1].d - l[0].d), UiKit.ON, true], ["Too close, %.1f mi needed" % maxf(2.5, Flow.Separation.wake_need(l[0].ac, l[1].ac)) if close else ("Far enough apart" if not mixed else ("Room for one departure" if room else "No room for a departure")), UiKit.BAD if close else (UiKit.GO if room or not mixed else UiKit.DIM), false]]
-		x = 20.0; for w in q: UiKit.text(side, Vector2(x, y + 25.0), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0
+		x = 20.0; for w in q: UiKit.text(side, Vector2(x, y + 27.0), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0
 
 func _side_input(e: InputEvent) -> void:
 	if not (e is InputEventMouse): return
@@ -296,7 +296,8 @@ class View extends Control:
 	var panel: Control; var main := true; var f := KitField.new(); var z := 1.0; var c := Vector2(0, -390); var key := ""; var title := ""
 	var s: float:                                  ## pixels per metre east to west
 		get: return f.s
-	var still: Control; var over: Control; var labels := KitLabels.new(); var _solid := []; var _sig := ""; var _box := Rect2()
+	var still: Control; var over: Control; var labels := KitLabels.new(1.15)      # a little larger than the kit: read from the chair
+	var _solid := []; var _sig := ""; var _box := Rect2()
 	var _press := {}
 	func _init(p: Control, is_main: bool) -> void:
 		panel = p; main = is_main; clip_contents = true; still = Control.new(); over = Control.new()
@@ -403,7 +404,9 @@ class View extends Control:
 			var p := m(v.pos); if full.has_point(p) and panel.opt.tags: labels.add(-1000 - v.id, p, panel.NAMES.get(v.kind, "Vehicle"), "on the runway" if Airport.pair_of(v.pos, 4.0) != "" else ("%d kt" % roundi(v.speed / Units.MS_PER_KT) if v.speed > 1.0 else "waiting"), "car", {"r": 9.0, "prio": 1.5})
 		if main: solid.append([Rect2(10, size.y - 48, 260, 44), 90.0])
 		if not panel.banner.is_empty() and main: solid.append([Rect2(0, 0, size.x, 44), 90.0]); _box = _box.grow_individual(0, -44, 0, 0)
-		labels.solve(_box, dt, solid); var shown := _shown_now(); if shown != _drawn: _drawn = shown; over.queue_redraw()
+		labels.solve(_box, dt, solid)
+		for id in labels.rects.keys(): if not full.grow(1.0).encloses(labels.rects[id]): labels.rects.erase(id)      # better no label than half of one
+		var shown := _shown_now(); if shown != _drawn: _drawn = shown; over.queue_redraw()
 
 	## Everything the moving layer shows, as one number: drawn again only when this changes.
 	var _drawn := 0
