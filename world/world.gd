@@ -63,8 +63,7 @@ func _ready() -> void:
 
 func _light(n: String) -> DirectionalLight3D:
 	var l := DirectionalLight3D.new(); l.name = n; l.shadow_enabled = true; l.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	l.shadow_bias = 0.06; l.shadow_normal_bias = 1.4; l.shadow_blur = 1.0; l.directional_shadow_blend_splits = true; l.directional_shadow_fade_start = 0.85; l.directional_shadow_pancake_size = 60.0
-	l.light_angular_distance = 0.0; l.light_specular = 1.0; add_child(l); return l
+	WorldGraphics.soft(l); l.light_specular = 1.0; add_child(l); return l
 
 func _setup_env() -> void:
 	env.background_mode = Environment.BG_SKY; env.sky = _sky
