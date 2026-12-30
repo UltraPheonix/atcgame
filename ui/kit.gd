@@ -95,11 +95,11 @@ static func text(ci: CanvasItem, p: Vector2, s: String, size := 20, col := TEXT,
 	ci.draw_string(font(bold, mono), p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 	if spy.is_valid(): spy.call(ci, p, width(s, size, bold, mono), size, s, s)
 
-static var _widths := {}     ## the same words stand on the screens for minutes: measure them once
+static var _widths := {}     ## size and weight -> {text: width}. The same words stand on the screens for minutes: measure them once
 static func width(s: String, size := 20, bold := false, mono := false) -> float:
-	var key := "%d%d%d%s" % [size, int(bold), int(mono), s]; var w: float = _widths.get(key, -1.0); if w >= 0.0: return w
-	w = font(bold, mono).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x; if _widths.size() > 6000: _widths.clear()
-	_widths[key] = w; return w
+	var k := size * 4 + (2 if bold else 0) + (1 if mono else 0); var d: Dictionary = _widths.get_or_add(k, {}); var w: float = d.get(s, -1.0); if w >= 0.0: return w
+	w = font(bold, mono).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x; if d.size() > 1500: d.clear()
+	d[s] = w; return w
 
 ## Text on one line inside a rect, vertically centred on the capitals. Shrinks (down to 70 %) and then trims so it never overflows.
 static func label(ci: CanvasItem, r: Rect2, s: String, size := 20, col := TEXT, align := LEFT, bold := false, mono := false) -> void:
@@ -301,7 +301,7 @@ static func status(ci: CanvasItem, p: Vector2, caption: String, value: String, c
 
 ## Label beside a plane on a map: the callsign, one or two short lines ("B748 74 kt\nStand 52"). No box: a dark halo keeps it readable. Its size: tag_size(). Where to put it: KitLabels.
 static func tag(ci: CanvasItem, r: Rect2, call_: String, line := "", side: Variant = "", on := false, k := 1.0, a := 1.0, line_col := Color.TRANSPARENT) -> void:
-	var y := r.position.y + 19 * k; _halo(ci, Vector2(r.position.x + 4 * k, y), call_, int(21 * k), fade(ON if on else TEXT, a), true)
+	var y := r.position.y + 19 * k; _halo(ci, Vector2(r.position.x + 4 * k, y), call_, int(21 * k), fade(line_col if line == "" and line_col.a > 0.0 else (ON if on else TEXT), a), true)
 	var i := 0
 	for l in line.split("\n", false): y += 20 * k; _halo(ci, Vector2(r.position.x + 4 * k, y), l, int(18 * k), fade(line_col if line_col.a > 0.0 and i == 0 else (side_col(side) if i == 0 else DIM), a), false); i += 1
 static func tag_size(call_: String, line := "", k := 1.0) -> Vector2:
