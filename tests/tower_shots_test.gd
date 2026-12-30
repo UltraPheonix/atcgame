@@ -1,6 +1,7 @@
 extends RefCounted
 ## Several pictures of the tower in one run (needs a display, skipped when headless). Used while building the tower:
-##   xvfb-run godot ... res://tests/runner.tscn -- --suite=tower_shots --out=DIR --shots=name,name --hour=13 --wx=fair --mods=tower
+##   xvfb-run godot ... res://tests/runner.tscn -- --suite=tower_shots --out=DIR --shots=name,name --hour=13 --wx=fair --mods=tower [--lite]
+## --lite needs far less memory (tests/picture_lite.gd): good for looking at shapes, places and light levels, NOT for judging shadow edges, reflections or how sharp a texture is.
 ## A shot is one of SHOTS or "seat:TWR", "sit:TWR", "focus:radar_twr", or "x/y/z>x/y/z@fov".
 const SHOTS := {
 	"ramp": [Vector3(-4.2, 51.7, -0.9), Vector3(-7.2, 50.5, -1.1), 78], "east2": [Vector3(3.9, 51.7, -0.8), Vector3(7.0, 50.6, -0.9), 78], "ops": [Vector3(0.6, 47.3, 1.8), Vector3(0.0, 46.7, -7.0), 82], "ops_flow": [Vector3(-2.3, 47.1, -2.3), Vector3(-5.0, 46.5, -5.0), 72], "ops_sys": [Vector3(2.3, 47.1, -2.3), Vector3(5.2, 46.4, -4.6), 72], "board2": [Vector3(5.0, 47.0, 1.45), Vector3(6.9, 46.85, 1.45), 60], "shaft": [Vector3(-30, 18, 30), Vector3(0, 32, 0), 60],
@@ -40,6 +41,7 @@ func run() -> Array:
 	if a.has("room"): Game.tower.set_room_light(float(a.room))
 	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; main.add_child(cam)
 	for i in int(a.get("wait", "40")): await tree.process_frame
+	if a.has("lite"): await PictureLite.apply(tree, a.lite)
 	_mem("waited")
 	var bad := []
 	for n in a.get("player", "").split(",", false): # what the player sees: bino, gun, mug, phone, focus-<panel>, view
