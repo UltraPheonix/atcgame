@@ -123,9 +123,10 @@ void fragment() {
 	vec3 p = rp; float side = p.x < 0.0 ? -1.0 : 1.0;
 	vec3 alb = vec3(0.6); float rough = 0.42, metal = 0.0, coat = 0.0; vec3 emi = vec3(0.0); float spec = 0.5;
 	float h = (p.y - dims.y) / dims.z;
+	float coat_r = 0.10 + 0.05 * h11(seed * 7.0 + 1.0);     // how long ago it was polished
 	bool painted = mid == 0 || mid == 3 || mid == 4 || mid == 13 || mid == 14;
 	if (painted) {
-		rough = 0.36; coat = 1.0;
+		rough = 0.30 + 0.08 * h11(seed * 3.0 + 5.0); coat = 1.0;
 		if (mid == 4) { alb = c_eng; }
 		else if (mid == 13) { alb = c_tail; }
 		else if (mid == 14) alb = scheme(p, px, false);
@@ -155,11 +156,18 @@ void fragment() {
 				float u = (p.z - r.x) / r.w; float id = floor(u) + side * 200.0 + float(i) * 731.0; vec2 q = vec2((fract(u) - 0.5) * r.w, y - r.z);
 				if (abs(q.y) > win_size.y) continue;
 				float s = rbox(q, win_size * 0.5, win_size.x * 0.46); float g = cov(s, px); float fr = cov(s - 0.028, px);
+				// the pane lies 14 mm behind the skin in a rounded rim, the cabin wall another hand behind it
+				float deep = 1.0 - smoothstep(0.008, 0.035, px); vec3 rimlit = vec3(0.0); vec2 back = vec2(0.0);
+				if (deep > 0.01) {
+					vec3 az = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz); vec3 ay = normalize(cross(NORMAL, az)); if ((INV_VIEW_MATRIX * vec4(ay, 0.0)).y < 0.0) ay = -ay;
+					vec2 par = vec2(dot(VIEW, az), dot(VIEW, ay)) / max(dot(VIEW, NORMAL), 0.25); vec2 qi = q - par * 0.014; float si = rbox(qi, win_size * 0.5, win_size.x * 0.46); float pane_ = cov(max(s, si), px);
+					rimlit = vec3((g - pane_) * deep * (q.y > 0.0 ? 0.10 : 0.42)); back = q - par * 0.16; g = mix(g, pane_, deep); NORMAL = normalize(NORMAL - (az * q.x + ay * q.y) / (length(q) + 0.01) * 0.55 * line(s - 0.006, 0.016, px) * deep);
+				}
 				float far = smoothstep(0.25, 0.7, px / r.w); float band = cov(abs(q.y) - win_size.y * 0.5, px) * win_size.x / r.w * 0.9; g = mix(g, band, far); fr = mix(fr, band, far);
 				float rnd = h11(id + seed * 17.0); float shade = rnd > 0.72 ? (rnd - 0.72) * 3.2 : 0.0; // lowered blinds
 				float blind = step(win_size.y * (0.5 - shade), q.y) * (1.0 - far);
-				alb = mix(alb, alb * 0.55 + 0.05, fr * 0.8); vec3 pane = mix(vec3(0.012, 0.014, 0.018), vec3(0.42, 0.41, 0.38), blind);
-				alb = mix(alb, pane, g); rough = mix(rough, 0.12, g);
+				alb = mix(alb, alb * 0.55 + 0.05, fr * 0.8); alb = mix(alb, rimlit * 0.8, step(0.001, rimlit.r)); vec3 dark = vec3(0.012, 0.014, 0.018) + deep * (vec3(0.040, 0.037, 0.032) * smoothstep(0.02, 0.10, back.y) + vec3(0.020, 0.022, 0.030) * smoothstep(-0.02, -0.09, back.y) * step(0.4, h11(id * 3.1 + seed)));
+				vec3 pane = mix(dark, vec3(0.42, 0.41, 0.38) * (0.8 + 0.2 * h11(id)), blind); alb = mix(alb, pane, g); rough = mix(rough, 0.10 + 0.12 * h11(id + 4.0), g); coat *= 1.0 - g * 0.8;
 				float lit = cabin * (0.55 + 0.6 * h11(id * 1.7 + 3.0 + seed)) * step(0.10, h11(id * 2.3 + seed)) * mix(1.0, 0.25, blind);
 				emi += vec3(1.0, 0.80, 0.55) * lit * g * 1.5;
 			}
@@ -180,6 +188,17 @@ void fragment() {
 			float fz = p.z / dims.x; float run = vnoise(vec2(p.z * 0.16, arc * 8.0)) * 0.65 + vnoise(vec2(p.z * 0.5, arc * 21.0)) * 0.35;
 			alb *= 1.0 - dirt * 0.62 * smoothstep(0.46, 0.80, run) * smoothstep(-0.42, -0.90, h) * smoothstep(0.40, 0.52, fz) * (1.0 - 0.6 * smoothstep(0.6, 0.95, fz));
 			alb = mix(alb, vec3(0.05, 0.046, 0.042), dirt * 0.75 * smoothstep(0.962, 0.998, fz + (run - 0.5) * 0.02));
+			// the keel goes grey, some more than others; hatches, drains and service panels low on the body, each with its outline, a small notice and a stain behind it
+			alb = mix(alb, vec3(0.20, 0.19, 0.175), dirt * 0.36 * smoothstep(-0.55, -1.0, h) * (0.55 + 0.45 * n));
+			if (near > 0.01 && h < 0.25) {
+				vec2 hw = vec2(p.z / 1.55, arc / 0.78); vec2 hc = floor(hw); float hr = h21(hc * 1.7 + 11.0 + side * 3.0);
+				if (hr > 0.52 && in_door < 0.5) {
+					vec2 hq = (fract(hw) - 0.5) * vec2(1.55, 0.78); vec2 hb = vec2(0.10 + 0.24 * h21(hc + 5.0), 0.08 + 0.14 * h21(hc + 7.0)); hq.x += 0.30; float hs = rbox(hq, hb, 0.035); float lum = dot(alb, vec3(0.33)); vec3 ink = lum > 0.10 ? alb * 0.42 : alb + 0.12;
+					alb *= 1.0 + 0.05 * (h21(hc + 23.0) - 0.5) * cov(hs, px); alb = mix(alb, ink, 0.75 * line(hs, 0.012, px) * near); if (hr > 0.86) alb = mix(alb, vec3(0.45, 0.04, 0.03), 0.8 * line(hs - 0.035, 0.014, px) * near);
+					vec2 nq = hq - vec2(hb.x + 0.13, 0.0); float note = step(abs(nq.x), 0.075) * step(abs(nq.y), 0.045) * step(0.45, fract(nq.y / 0.026)) * step(0.25, h21(floor(nq / vec2(0.011, 0.026)) + hc)); alb = mix(alb, ink, 0.7 * note * (1.0 - smoothstep(0.004, 0.014, px)));
+					float tail_ = hq.x - hb.x; float reach = 0.5 + 0.8 * h21(hc + 31.0); alb *= 1.0 - dirt * 0.42 * step(0.0, tail_) * smoothstep(reach, 0.0, tail_) * smoothstep(hb.y, hb.y * 0.2, abs(hq.y + 0.02)) * (0.4 + 0.6 * vnoise(vec2(p.z * 1.2, arc * 40.0))) * step(0.68, h21(hc + 41.0) + 0.2 * dirt);
+				}
+			}
 			// rain drags dust down from the door sills and window frames
 			float drip = smoothstep(0.62, 0.90, vnoise(vec2(p.z * 5.5, p.y * 0.35 + seed))) * smoothstep(0.35, 0.05, h) * smoothstep(-0.65, -0.15, h); alb *= 1.0 - dirt * 0.17 * drip * near;
 			// radome: another workshop, another batch of paint, and a joint all round
@@ -188,7 +207,9 @@ void fragment() {
 			if (near > 0.01) {
 				vec2 w = vec2(p.z / 0.53, arc / 0.62); vec2 cell = floor(w); vec2 b = (fract(w) - 0.5) * (0.010 + 0.014 * h21(cell + seed)); vec2 lo = vec2(vnoise(w * 0.31), vnoise(w * 0.27 + 9.0)) - 0.5;
 				vec2 t = (b * 0.7 + lo * 0.022) * near; vec3 ax = (VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz; NORMAL = normalize(NORMAL + ax * t.x + normalize(cross(NORMAL, ax)) * t.y * side);
-				alb *= 1.0 + (h21(floor(vec2(p.z / (dims.x / 11.0) + 0.5, arc / (dims.z * 0.85) + 20.0)) + seed) - 0.5) * 0.035;
+				vec2 st = vec2(p.z / 0.53, arc / 0.205); vec2 sb = (fract(st) - 0.5) * (0.004 + 0.007 * h21(floor(st) + seed + 3.0)) * (1.0 - smoothstep(0.012, 0.05, px)); NORMAL = normalize(NORMAL + ax * sb.x + normalize(cross(NORMAL, ax)) * sb.y * side);
+				vec2 plate = floor(vec2(p.z / (dims.x / 11.0) + 0.5, arc / (dims.z * 0.85) + 20.0)); float pr = h21(plate + seed); alb *= 1.0 + (pr - 0.5) * 0.045; float redone = step(0.94, h21(floor(vec2(p.z / 1.06, arc / 0.62)) + seed * 3.0 + 50.0)) * (1.0 - in_door);
+				alb = mix(alb, alb * vec3(0.97, 0.965, 0.93) + 0.012, redone); coat_r += (0.07 * pr + 0.05 * redone + 0.10 * dirt * n) * near; rough += 0.09 * (h21(plate + 9.0) - 0.5) * near;
 			}
 		}
 		if (mid == 3 && emblem_rect.z > 0.0) {
@@ -196,7 +217,10 @@ void fragment() {
 			alb = mix(alb, c_em1, m.r); alb = mix(alb, c_em2, m.g);
 		}
 		if (mid == 3) emi += alb * logo * g_night * 0.55 * smoothstep(fin.x - 1.0, fin.x + 1.0, p.y) * (1.0 - 0.45 * clamp((p.y - fin.x) / (fin.z - fin.x), 0.0, 1.0));
-		if (mid == 4) { float s4 = vnoise(p.zy * vec2(0.5, 7.0)) * 0.6 + vnoise(p.zy * vec2(1.4, 19.0)) * 0.4; alb *= 1.0 - dirt * 0.30 * smoothstep(0.35, 0.8, s4); }
+		if (mid == 4) { // cowling: joints where the fan doors and the reverser meet, latches along the bottom, a red line that means keep away
+			float cj = line((fract(p.z / 1.62 + 0.21) - 0.5) * 1.62, 0.014, px); alb *= 1.0 - 0.38 * clamp(cj, 0.0, 1.0); alb *= 1.0 + (h21(vec2(floor(p.z / 1.62 + 0.71), side + seed)) - 0.5) * 0.05; vec2 wv = vec2(p.z / 0.42, arc / 0.38);
+			vec2 wb = (fract(wv) - 0.5) * 0.012 * near; vec3 ax4 = (VIEW_MATRIX * MODEL_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz; NORMAL = normalize(NORMAL + ax4 * wb.x + normalize(cross(NORMAL, ax4) + 1e-5) * wb.y); coat_r += 0.08 * dirt;
+			float s4 = vnoise(p.zy * vec2(0.5, 7.0)) * 0.6 + vnoise(p.zy * vec2(1.4, 19.0)) * 0.4; alb *= 1.0 - dirt * 0.30 * smoothstep(0.35, 0.8, s4); }
 		if (mid == 14) alb *= 1.0 - dirt * 0.22 * (0.4 + 0.6 * vnoise(vec2(p.z * 0.8, p.x * 2.5)));
 	} else if (mid == 1 || mid == 16) {
 		alb = mid == 1 ? vec3(0.50, 0.525, 0.545) : mix(c_base, vec3(0.62), 0.55); rough = 0.40; coat = 0.35;
@@ -208,7 +232,10 @@ void fragment() {
 		// plates of slightly different metal and age, fuel and oil drawn back over them, walkway edge near the root
 		vec2 pl = vec2(x / 2.7, a * 3.2 + step(0.15, a) * 7.0 + step(0.615, a) * 13.0); alb *= 1.0 + (h21(floor(pl) + seed + step(0.0, p.x) * 31.0) - 0.5) * 0.10 * (1.0 - smoothstep(0.15, 0.8, px));
 		float st = vnoise(vec2(x * 5.0, p.z * 0.22 + seed)) * 0.6 + vnoise(vec2(x * 17.0, p.z * 0.4)) * 0.4; alb *= 1.0 - dirt * 0.34 * smoothstep(0.50, 0.85, st) * smoothstep(0.30, 0.95, a); rough += 0.10 * st;
-		if (arc < 0.0) alb *= 0.93;
+		if (arc < 0.0) { // tank covers in a row under the wing, stained where they weep
+			alb *= 0.93; vec2 tq = vec2((fract(x / 0.68) - 0.5) * 0.68, (a - 0.36) * 4.5); float ts = length(tq / vec2(0.20, 0.30)) - 1.0; float tn = 1.0 - smoothstep(0.03, 0.12, px); alb *= 1.0 - 0.30 * line(ts * 0.2, 0.014, px) * tn; float weep = step(0.78, h21(vec2(floor(x / 0.68), seed * 9.0 + step(0.0, p.x)))) * smoothstep(0.12, 0.0, abs(tq.x)) * smoothstep(0.0, 0.05, a - 0.40) * smoothstep(0.95, 0.45, a); alb *= 1.0 - dirt * 0.45 * weep;
+		}
+		coat_r = 0.20;
 	} else if (mid == 2) { alb = vec3(0.80, 0.81, 0.82); metal = 1.0; rough = 0.20 + 0.12 * vnoise(p.zx * 6.0); }
 	else if (mid == 24) { alb = vec3(0.68, 0.70, 0.72); metal = 0.85; rough = 0.34; }
 	else if (mid == 5) { alb = vec3(0.022); rough = 0.85; }
@@ -229,6 +256,6 @@ void fragment() {
 	if (soot > 0.0) { float n = vnoise(p.zy * 0.7 + seed) * 0.6 + vnoise(p.zx * 2.1) * 0.4; float k = clamp(soot * 1.7 - n, 0.0, 1.0); alb = mix(alb, vec3(0.018, 0.016, 0.015), k); rough = mix(rough, 0.95, k); coat *= 1.0 - k; metal *= 1.0 - k; emi *= 1.0 - k; }
 	if (glow > 0.0) emi += alb * vec3(1.0, 0.42, 0.12) * glow;
 	float wet = g_wetness * (1.0 - metal) * 0.45; rough = mix(rough, 0.16, wet); alb *= 1.0 - 0.10 * wet;
-	ALBEDO = alb; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = emi + murk((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD); CLEARCOAT = coat; CLEARCOAT_ROUGHNESS = 0.06;
+	ALBEDO = alb; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = emi + murk((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, CAMERA_POSITION_WORLD); CLEARCOAT = coat; CLEARCOAT_ROUGHNESS = clamp(coat_r, 0.08, 0.26);
 	AO = mix(0.55, 1.0, smoothstep(-0.2, 2.2, p.y)); AO_LIGHT_AFFECT = 0.0;
 }

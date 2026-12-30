@@ -19,9 +19,9 @@ const BIG := 1.3                         ## dials here are so much larger than t
 ## more: size (keys), text, scale, names, cap. Keys of screens are counted 1 to 6 in this order when they have an n.
 const TABLE := {
 	"people": {"screen": "boss_people", "under": true, "name": "People", "main": "call", "list": "pick", "c": [
-		["pick", "list", -0.1420, 0.0040, {"text": "Pick", "scale": 1.40}], ["page", "turn", -0.0440, 0.0040, {"text": "Show", "names": ["Now", "Trust", "Shifts"], "scale": 1.30}],
-		["call", "key", 0.0560, 0.0270, {"text": "Call", "size": Vector2(0.066, 0.040), "n": 1}], ["send", "key", 0.1290, 0.0270, {"text": "Send", "size": Vector2(0.066, 0.040), "n": 2}],
-		["break", "key", 0.0560, -0.0260, {"text": "Break", "size": Vector2(0.066, 0.040), "n": 3}], ["kind", "key", 0.1290, -0.0260, {"text": "Kind word", "size": Vector2(0.066, 0.040), "n": 4}]]},
+		["pick", "list", -0.1460, 0.0040, {"text": "Pick", "scale": 1.40}], ["page", "turn", -0.0530, 0.0040, {"text": "Show", "names": ["Now", "Trust", "Shifts"], "scale": 1.25}],
+		["call", "key", 0.0400, 0.0270, {"text": "Call", "size": Vector2(0.056, 0.040), "n": 1}], ["send", "key", 0.1000, 0.0270, {"text": "Send", "size": Vector2(0.056, 0.040), "n": 2}], ["take", "key", 0.1600, 0.0270, {"text": "Take|over", "size": Vector2(0.056, 0.040), "n": 3}],
+		["break", "key", 0.0400, -0.0260, {"text": "Break", "size": Vector2(0.056, 0.040), "n": 4}], ["kind", "key", 0.1000, -0.0260, {"text": "Kind|word", "size": Vector2(0.056, 0.040), "n": 5}], ["trust", "key", 0.1600, -0.0260, {"text": "Trust", "size": Vector2(0.056, 0.040), "n": 6}]]},
 	"gates": {"screen": "boss_gates", "under": true, "name": "Gates", "main": "confirm", "list": "plane", "c": [
 		["plane", "list", -0.1360, 0.0040, {"text": "Pick a plane", "scale": 1.30}], ["stand", "list", -0.0530, 0.0040, {"text": "Move to stand", "scale": 1.30}], ["page", "turn", 0.0430, 0.0040, {"text": "Show", "names": ["Terminal", "Cargo", "Remote"], "scale": 1.20}],
 		["confirm", "white", 0.1360, 0.0270, {"text": "Confirm", "size": Vector2(0.066, 0.040), "n": 1}], ["tow", "key", 0.1360, -0.0260, {"text": "Tow", "size": Vector2(0.066, 0.040), "n": 2}]]},
@@ -85,7 +85,9 @@ class Group extends ControlStrip:
 				"big": o = {"strip": "l", "drop": 0.0520, "cap_size": 0.0048}
 				"turn": o = {"strip": "m", "drop": 0.0295, "cap_size": NAME / k, "place_size": 0.0048 / k}
 				"switch": o = {"strip": "m", "drop": 0.0275, "cap_size": NAME / 1.12}
-			var h := _build(d, o); h.position = Vector3(q[2], q[3], 0.0); h.scale = Vector3.ONE * k
+			if d.has("hold"): o.hold = 0.7
+			var h := _build(d, o); if d.has("hold"): h.long_press.connect(func() -> void: if _alive(): d.hold.call())
+			h.position = Vector3(q[2], q[3], 0.0); h.scale = Vector3.ONE * k
 			if q[1] == "order": _wide_lamp(h, Vector2(0.052, 0.050))
 			if q[1] == "big": _heavy(h)
 			if h.kind == "toggle": h.scale = Vector3.ONE * 1.12
@@ -190,8 +192,10 @@ func _process(dt: float) -> void:
 		_t = 0.2; var u := _first(); if u != urgent: _still(); urgent = u; _beat = 0.0
 		var n: float = Game.tower.night if is_instance_valid(Game.tower) and "night" in Game.tower else 0.0; var v := snappedf(n * lerpf(0.05, 0.9, desk.dim), 0.01) if desk.alive() else 0.0
 		if v != _night: _night = v; for m in _letters: m.set_instance_shader_parameter("back", Vector4(1.0, 0.88, 0.70, v))
-	if is_instance_valid(urgent): var g := HwKit.glow(urgent.look._lamp, Color.WHITE); urgent.look.body.set_instance_shader_parameter("lit", Vector4(g.x, g.y, g.z, 0.20 + 1.35 * (0.5 - 0.5 * cos(_beat * TAU * 0.9))))
+	if is_instance_valid(urgent): var g := HwKit.glow(urgent.look._lamp if urgent.look._lamp in ["amber", "red", "green", "white"] else "white", Color.WHITE); urgent.look.body.set_instance_shader_parameter("lit", Vector4(g.x, g.y, g.z, 0.20 + 1.35 * (0.5 - 0.5 * cos(_beat * TAU * 0.9))))
 func _first() -> Hw:
+	var l: BossLesson = BossMode.brain.lesson if BossMode.brain != null else null
+	if l != null and l.on and not l.help.is_empty(): var t := control(l.help[0], l.help[1]); if t != null: return t                       # Grace points at it
 	for q: Array in URGENT: var h := control(q[0], q[1]); if h != null and h.look._lamp in ["amber", "red"]: return h
 	return null
 func _still() -> void: if is_instance_valid(urgent): var c := urgent.look._lamp; urgent.look._lamp = "-"; urgent.look.lamp(c)

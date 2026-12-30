@@ -39,7 +39,7 @@ const SERVERS := {
 	"flow": ["Flow computer", "rack_c", 16.0, 0.12], "display": ["Display server", "rack_c", 12.0, 0.12], "camera": ["Camera recorder", "rack_c", 10.0, 0.12],
 }
 ## panel id prefix: [jobs it needs]; the desk circuit follows from the position. A job runs on any server whose name starts with it.
-const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": [],
+const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "gates": ["flight"], "departures": ["flight"], "order": ["radar"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": [],
 	"ramp_map": ["surface"], "ramp_list": ["flight"], "ramp_cctv": ["camera"], "flow": ["flow", "radar", "flight"], "flow_wx": ["wx"], "flow_field": ["display"], "sys_power": [], "sys_net": ["net"], "sys_log": [], "boss_camera": ["camera"], "boss_airport": ["surface"], "boss_sky": ["radar"],
 	"table": ["display", "surface"], "big_air": ["display", "radar"], "wall_wind": ["display", "wx"], "wall_rwy": ["display", "surface"], "wall_arr": ["display", "flight"], "wall_dep": ["display", "flight"], "wall_field": ["display"], "wall_sys": ["display"], "wall_cctv": ["display", "camera"],
 	"mon_net": ["net"], "mon_list": [], "mon_sys": [], "mon_power": [], "mon_log": [], "mon_load": [], "mon_cam": ["camera"], "mon_cam2": ["camera"], "mon_cam3": [], "mon_wx": ["wx"], "mon_airport": ["surface"], "mon_field": [], "arch_tape": ["record"],
@@ -159,7 +159,7 @@ func server_for(job: String) -> String:
 
 static func desk_circuit(panel_id: String) -> String:
 	for p in ["del", "gnd", "twr", "app"]:
-		if panel_id.ends_with("_" + p): return "desk_" + p
+		if panel_id.trim_suffix("_l").trim_suffix("_r").ends_with("_" + p): return "desk_" + p      # also the three parts of the status bar
 	if panel_id == "console": return "rack_a"
 	if panel_id == "table" or panel_id == "big_air" or panel_id.begins_with("wall_"): return "big_screens"
 	if panel_id.begins_with("vid_") or panel_id == "brief_wall": return "big_screens"

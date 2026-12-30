@@ -141,8 +141,9 @@ func _controls() -> void:
 	# staffing
 	q = await _panel("staffing"); q[0].ask(&"APP"); await _wait(); await _hit(q, "I have it"); ok(Game.is_player(&"APP"), "taking a position over"); q[0].ask(&"APP"); await _wait(); await _hit(q, "Hand it over"); ok(not Game.is_player(&"APP"), "handing back"); q[1].queue_free()
 	# radio
-	q = await _panel("voice_twr"); await _wait(); var b: Control = q[0]._listen[&"APP"]; var was: bool = Radio.monitored(&"APP"); await _click(q[1], b.get_global_rect().get_center()); ok(Radio.monitored(&"APP") != was, "listen switch"); await _click(q[1], q[0]._call[&"GND"].get_global_rect().get_center()); ok(q[0]._notes.size() == 1, "hotline")
-	await _click(q[1], q[0]._listen[&"GND"].get_global_rect().get_center()); ok(Game.active_position == &"GND", "transmit on Ground"); await _click(q[1], q[0]._listen[&"TWR"].get_global_rect().get_center()); ok(Game.active_position == &"TWR", "transmit on Tower"); q[1].queue_free()
+	q = await _panel("voice_twr"); await _wait(); var at := func(p: StringName, x: float) -> Vector2: return q[0].get_global_transform() * Vector2(x, (q[0]._rows.filter(func(r): return r[1] == p)[0][0] as Rect2).get_center().y)
+	var was: bool = Radio.monitored(&"APP"); await _click(q[1], at.call(&"APP", 300.0)); ok(q[0].picked == &"APP" and Radio.monitored(&"APP") == was, "touching a desk chooses it"); await _click(q[1], at.call(&"APP", 740.0)); ok(Radio.monitored(&"APP") != was, "listen switch"); q[0].hotline(&"GND"); ok(q[0]._notes.size() == 1, "hotline")
+	await _click(q[1], at.call(&"GND", 300.0)); ok(Game.active_position == &"GND", "transmit on Ground"); await _click(q[1], at.call(&"TWR", 300.0)); ok(Game.active_position == &"TWR", "transmit on Tower"); q[1].queue_free()
 	# strips: click selects, dragging down reorders, dragging sideways cocks, block button
 	q = await _panel("strips_twr"); c = q[0]; await _wait(30); a = _find(PH.HOLD_SHORT); var s: Control = c.strips[a.id]; Game.select(null); await _click(q[1], s.get_global_rect().position + Vector2(260, 20)); ok(Game.selected == a, "click on a strip does not select")
 	var hold: Dictionary = c.bay(s.bay)

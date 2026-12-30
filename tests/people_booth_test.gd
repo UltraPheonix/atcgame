@@ -21,15 +21,13 @@ func run() -> Array:
 		if not PeopleLook.ready_to_use(who): continue
 		var o := PeopleLook.build(who); st.add_child(o.root); o.root.position.y = 50.0
 		var sk: Skeleton3D = o.skeleton; var eye := (sk.get_bone_global_rest(sk.find_bone("eyeL")).origin + sk.get_bone_global_rest(sk.find_bone("eyeR")).origin) * 0.5 + Vector3(0, 50.0, 0)
-		for f in o.far: f.visible = a.has("far")
-		for f in o.near: f.visible = not a.has("far")
 		for x in ["L", "R"]:       # arms down
 			var g := 1.0 if x == "L" else -1.0; sk.set_bone_pose_rotation(sk.find_bone("uarm" + x), Quaternion(Vector3(0, 0, 1), g * 0.72)); sk.set_bone_pose_rotation(sk.find_bone("farm" + x), Quaternion(Vector3(1, 0, 0), 0.25))
 		for kv in a.get("shape", "").split(",", false): var q: PackedStringArray = kv.split(":"); for mi in o.near: var i: int = mi.find_blend_shape_by_name(q[0]); if i >= 0: mi.set_blend_shape_value(i, float(q[1]))
 		for l in a.get("light", "day").split(","):
 			var L: Dictionary = LIGHT[l]; e.background_color = L.bg; sun.visible = L.sun > 0.0; sun.light_energy = L.sun
 			for k in o.mats: var m: ShaderMaterial = o.mats[k]; m.set_shader_parameter("sky_l", L.sky); m.set_shader_parameter("room_l", L.room); m.set_shader_parameter("room_l2", L.room); m.set_shader_parameter("lamp_l", L.lamp)
-			for mi in o.near + o.far: mi.set_instance_shader_parameter("level", L.level); mi.set_instance_shader_parameter("window", Vector3(-0.55, 0.12, -0.8).normalized() * 0.85); mi.set_instance_shader_parameter("lamp", Vector3(0.3, -0.5, -0.8))
+			for mi in o.near: mi.set_instance_shader_parameter("level", L.level); mi.set_instance_shader_parameter("window", Vector3(-0.55, 0.12, -0.8).normalized() * 0.85); mi.set_instance_shader_parameter("lamp", Vector3(0.3, -0.5, -0.8))
 			for n in a.get("shots", "face").split(","):
 				var s: Array = SHOTS[n]; cam.fov = s[2]; cam.look_at_from_position(eye + s[0], eye + s[1])
 				for i in 3: await tree.process_frame

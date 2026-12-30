@@ -124,7 +124,7 @@ func _voice() -> void:
 	Radio.set_monitor(&"GND", true); Game.select(_find(PH.FINAL))
 	await _shot("voice_twr", "voice_twr", [func(c, _v): c.hotline(&"GND"), func(c, _v): c.replay()], 6)
 	Radio.log.append({"time": Sim.time - 3.0, "pos": &"APP", "freq": "", "from": "PILOT", "callsign": "MBA214", "ac_id": 1, "text": "Mayday, mayday, mayday, Meridian 214, engine failure", "spoken": "", "dur": 4.0, "kind": "EMERGENCY", "player": false, "error": null})
-	await _shot("voice_alert", "voice_gnd", [func(c, _v): press(c, "All monitored")], 6)
+	await _shot("voice_alert", "voice_gnd", [func(c, _v): c.step(1)], 6)
 
 func _atis() -> void:
 	if not _want("atis"): return

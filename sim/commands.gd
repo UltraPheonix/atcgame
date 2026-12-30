@@ -842,7 +842,8 @@ func _free_stand(ac: Aircraft, _st: Nav.AcState) -> String:
 	var taken := []
 	for o: Aircraft in sim.aircraft:
 		if o != ac and o.stand != "" and (o.is_arrival or o.phase in [P.PARKED, P.PUSHBACK, P.ARRIVED]): taken.append(o.stand)
-	return Airport.find_stand(ac.type, taken, Airport.stands.has(ac.stand) and Airport.stands[ac.stand].kind == "cargo")
+	var cargo: bool = Airport.stands.has(ac.stand) and Airport.stands[ac.stand].kind == "cargo"; var s := Airport.find_stand(ac.type, taken + LongStay.stands(), cargo)
+	return s if s != "" else Airport.find_stand(ac.type, taken, cargo)       # a plane that stays for days makes room
 
 ## A departure close to its runway, or anybody who has to cross one, belongs to Tower.
 func _needs_tower(ac: Aircraft, st: Nav.AcState) -> bool:

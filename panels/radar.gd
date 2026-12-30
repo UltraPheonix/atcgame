@@ -158,7 +158,18 @@ func _process(d: float) -> void:
 		_slow = 0.5; _alerts(); _spacing(); top.queue_redraw()
 		var w := Sim.wx.wind_vec() * 1.6 / Units.M_PER_NM * 0.5 * (Sim.time_scale if Sim.running else 0.0)
 		_wx_drift += Vector2(w.x, -w.z); _wx_params()
-	_layout_blocks(step); tl.queue_redraw()
+	_layout_blocks(step); var sig := _shown_now()
+	if sig != _drawn: _drawn = sig; tl.queue_redraw()
+
+## Everything the target layer shows, as one number: it is drawn again only when this changes.
+var _drawn := 0
+func _shown_now() -> int:
+	var l := [Game.selected, hover, _alarm, ruler, ptl, show_tags, map.ctr, map.range_nm, _press, _mouse if not _press.is_empty() else Vector2.ZERO]; var c := UiKit.composer()
+	if c != null and Game.selected != null: l.append(c.pending_cmd("HEADING")); l.append(c.pending_cmd("DIRECT"))
+	for id in tracks: var t: Dictionary = tracks[id]; l.append([t.get("px", Vector2.ZERO), t.hist.size(), t.ac.controller, _alert_of.get(id, ""), _bad(t.ac)])
+	for it in labels.items: l.append([it.key, it.call, it.text, it.o.get("col2", 0), Vector2i(labels.rects[it.key].position * 2.0) if labels.rects.has(it.key) else 0])
+	for q in _sep: l.append(snappedf(q.d, 0.1))
+	return hash(l)
 
 # ------------------------------------------------------------------ alerts and spacing
 func _alerts() -> void:
@@ -174,6 +185,7 @@ func _alerts() -> void:
 		if air and a.get("level", "") in ["alert", "warning", "caution"]:
 			var bad: bool = a.level == "alert"
 			if _alarm.is_empty() or bad and not _alarm.bad: _alarm = {"text": str(a.text), "bad": bad}
+	if _alarm.is_empty() or not _alarm.bad: var t := PanelCommon.sos_line(position_id, map.size.x - 40.0, 23); if t != "": _alarm = {"text": t, "bad": true}
 
 static func _as_aircraft(q: Variant) -> Aircraft:
 	if q is Aircraft: return q
@@ -212,7 +224,7 @@ func _lines(t: Dictionary) -> Array:
 	var ac: Aircraft = t.ac; var arrow := "" if absf(t.vs) < 200.0 else ("\u2191" if t.vs > 0.0 else "\u2193")
 	var l2 := "%s%s %d" % [UiKit.thousands(snappedi(roundi(t.alt), 100)), arrow, roundi(t.gs)]
 	if _alert_of.has(ac.id): return [ac.callsign, l2 + "\n" + LEVEL[_alert_of[ac.id]]]
-	if ac.emergency != "": return [ac.callsign, l2 + "\nEmergency"]
+	if ac.emergency != "": return [ac.callsign, l2 + "\n" + PanelCommon.trouble(ac)]
 	if not _full(ac): return [ac.callsign, l2]
 	for q in _sep: if q.back.ac == ac and q.d < q.req * 1.6: return [ac.callsign, l2 + "\n%.1f mi behind" % q.d]
 	if position_id == &"APP":
@@ -251,8 +263,6 @@ func _layout_blocks(dt: float) -> void:
 # ------------------------------------------------------------------ drawing
 func _draw_targets() -> void:
 	var sel := Game.selected
-	if Sim.running: # antenna beam, barely there
-		var o: Vector2 = map.px(Vector2.ZERO); var d := Vector2(0, -1).rotated(deg_to_rad(_sweep)); tl.draw_line(o, o + d * map.range_nm * map.ppn, Color(UiKit.TEXT, 0.05), 2.0, true)
 	_draw_spacing()
 	for id in tracks:
 		var t: Dictionary = tracks[id]

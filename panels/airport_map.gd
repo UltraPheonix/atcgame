@@ -200,6 +200,7 @@ func _stands(ci: Control, f: AirportField) -> void:
 			elif f.treated.has(ac.id): col = Color("7fe3e0")
 			elif ac.id in f.deicing.queue: col = UiKit.WARN
 			UiKit.box(ci, r, col, 3)
+		elif not LongStay.on(str(id)).is_empty(): UiKit.box(ci, r, UiKit.mix(UiKit.DIM, UiKit.LINE2, 0.75), 3)
 		else: UiKit.box(ci, r, Color(0.05, 0.10, 0.14, 0.7), 3, Color(UiKit.LINE2, 0.8), 1)
 		if shut: UiKit.cross(ci, r.get_center(), 8.0, UiKit.ALERT, 3.0)
 		_hits_c.append({"r": r.grow_individual(3, 6, 3, 6), "kind": "stand", "id": str(id)})
