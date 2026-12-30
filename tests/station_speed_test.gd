@@ -4,9 +4,16 @@ extends RefCounted
 var tree: SceneTree
 const IDS := ["bar_twr_l", "bar_twr", "bar_twr_r", "voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd", "strips_app", "radar_app", "order_app", "command_app", "strips_del", "delivery", "departures_del", "command_del"]
 var _n := 0; var _t0 := 0
-func _again(n: Node) -> void:
-	if n is CanvasItem: n.queue_redraw()
-	for c in n.get_children(): _again(c)
+## what: "still" = only the map under the planes (made once, and when a runway changes), "" = everything else
+func _again(n: Node, what: String) -> void:
+	if n is CanvasItem and (n.name == "Still") == (what == "still"): n.queue_redraw()
+	for c in n.get_children(): _again(c, what)
+func _cost(c: Control, what: String) -> float:
+	var rest := []; var full := []
+	for i in 40:
+		if i % 2 == 0: _again(c, what)
+		var t := Time.get_ticks_usec(); await tree.process_frame; (full if i % 2 == 0 else rest).append((Time.get_ticks_usec() - t) / 1000.0)
+	rest.sort(); full.sort(); return full[5] - rest[5]      # the quiet quarter: other programs on this computer do not count
 func _hook(n: Node, c: Array) -> void:
 	if n is CanvasItem: n.draw.connect(func(): c[0] += 1)
 	for k in n.get_children(): _hook(k, c)
@@ -25,15 +32,10 @@ func run() -> Array:
 	for id: String in IDS:
 		var v := SubViewport.new(); v.size = PanelRegistry.P[id].res; v.disable_3d = true; tree.root.add_child(v); var c := PanelScreen.make_content(id); v.add_child(c); Game.set_active_position(StringName(id.get_slice("_", id.get_slice_count("_") - 1).to_upper()) if not id.begins_with("bar") else &"TWR")
 		for i in 30: await tree.process_frame
-		# the frame with everything drawn again, against the same frame without
-		var rest := []; var full := []
-		for i in 24:
-			if i % 2 == 0: _again(c)
-			var t := Time.get_ticks_usec(); await tree.process_frame; (full if i % 2 == 0 else rest).append((Time.get_ticks_usec() - t) / 1000.0)
-		rest.sort(); full.sort(); var ms: float = full[4] - rest[4]
+		var ms: float = await _cost(c, ""); var map: float = await _cost(c, "still") if c.find_child("Still", true, false) != null else 0.0
 		var count := [0]; _hook(c, count); for i in 180: await tree.process_frame      # three seconds in which nothing moves
 		var still: int = count[0]
-		print("%-15s %.2f ms to draw it all, %d drawings in 3 quiet seconds" % [id, ms, still])
+		print("%-15s %.2f ms to draw it%s, %d drawings in 3 quiet seconds" % [id, ms, ", its map %.2f ms" % map if map > 0.0 else "", still])
 		if ms > limit: fails.append("%s takes %.2f ms to draw" % [id, ms])
 		if still > 20: fails.append("%s is drawn %d times in 3 s although nothing changes" % [id, still])
 		v.queue_free(); await tree.process_frame

@@ -13,16 +13,21 @@ The tower has three rooms that matter most. The stairs join them.
 Delivery reads every departing plane its route before it leaves the gate. Nothing moves yet, so this is the calmest desk.
 @plan cab | seat:DEL=Delivery
 ## What to do
-1. A flight plan appears on *Flight data*. Compare it: destination, route, height, runway.
+1. A flight plan appears on the large screen. Compare it: destination, route, height, runway.
 2. Look for a mistake. Example: planes going east use odd levels, planes going west use even levels.
-3. If something is wrong, touch *Correct it*.
-4. Touch *Read clearance*. Then listen to the pilot repeat it.
-5. Right? Touch *Readback correct*. Then *Hand to Ground*.
+3. Something is wrong? Turn the knob below it to the right value.
+4. Press the long key *Next step*: you read the route to the pilot. Then listen to the pilot repeat it.
+5. All right? Press *Next step* again, and once more to send the plane to Ground. Something wrong? Press *Correct it*.
 ## Your screens
-= *Flight data* | The plan, what to compare, and what the pilot said back.
-= *Delivery strips* | One strip for every plane that waits.
-= *Command screen* | Everything else you want to say.
-= *ATIS* | The weather message for pilots. Record a new one when the weather changes.
+= *Planes* | One line for every plane that waits. Push the knob for the one that waits longest.
+= *Flight plan* | What the airline wants, what you say, and what the pilot said back, side by side.
+= *Departures* | Who leaves when, which way, and where rain is. *Hold 5 min* keeps a plane at its gate.
+= *Talk* | Everything else you want to say.
+## Your knobs
+= *Way out* | North, east, south or west.
+= *First height* | How high it may climb at first.
+= *Later height* | How high it flies later.
+= *New code* | Another radar code, when two planes have the same.
 > The squawk code is four digits. With it, the radar knows which dot is which plane.
 -> say_del
 === gnd | Ground
@@ -30,14 +35,20 @@ Ground moves planes between the stands and the runways. You own the taxiways, no
 @plan cab | seat:GND=Ground
 ## What to do
 1. A pilot asks to leave the stand. Look behind the plane: is the taxiway free? Then allow the pushback.
-2. Give the whole route: every taxiway in order, and the runway where it must stop.
+2. Give the whole route: every taxiway in order, and the runway where it must stop. Touch the taxiways on *Ground radar*, then press *Use way*.
 3. Two planes meet? Tell one to give way.
 4. At the runway, hand the plane to Tower.
 5. Planes that have landed call you too. Send them to their stand.
 ## Your screens
-= *Surface radar* | The airport from above. Click a plane, then click taxiways to draw its route.
-= *Ground strips* | Everybody you look after, sorted by what they do.
-= *Command screen* | Where you give the orders.
+= *Planes* | Everybody you look after, sorted by what they do.
+= *Ground radar* | The airport from above. *View* shows the whole field, one end of a runway, or the gates.
+= *Gates* | Which gate is free, taken or closed. *Other gate* sends a plane somewhere else, *Ice truck* sends the truck.
+= *Talk* | Here you give the orders.
+## Draw a way
+1. Choose a plane.
+2. Touch the taxiways in order. The way lights up.
+3. Wrong turn? *Undo* takes one back, *Clear* takes all.
+4. *Use way* puts it into your order.
 ! A plane may never cross a runway without a word from Tower.
 @airport
 -> say_gnd
@@ -51,10 +62,11 @@ Tower owns both runways. Only one plane may use a runway at a time, and you deci
 4. Not safe any more? Say go around, early and clearly.
 5. When a plane has left the runway, send it to Ground. When it has taken off, send it to Approach.
 ## Your screens
-= *Tower radar* | Who comes, and how many miles are left.
-= *Surface radar* | Who is on the runway. Useful in fog.
-= *Tower strips* | Your planes in order.
-= *Command screen* | Where you give the orders.
+= *Planes* | Your planes in order: who lands, who takes off, who wants to cross.
+= *Ground radar* | Who is on the runway. Below it, the last ten miles from the side. Very useful in fog.
+= *Air radar* | Who comes, and how many miles are left.
+= *Talk* | Here you give the orders. The metal keys *Land*, *Take-off*, *Line up* and *Cross* start one at once.
+= The bar above | Is the runway clear? Who lands next, and in how many minutes?
 > The wake timers under the Tower desk count [[timers]] minutes. Press one when a heavy plane takes off, and let the next plane wait until it rings.
 -> say_twr
 -> spacing
@@ -67,6 +79,11 @@ Approach guides arriving planes from far out to the runway, and leads departures
 3. Bring it down step by step, and slow it down.
 4. Line the planes up, one behind the other, on the way to the runway.
 5. Clear it for the approach. When it follows the landing beam, hand it to Tower.
+## Your screens
+= *Planes* | Who is on final, whom you steer, who comes in and who flies away.
+= *Air radar* | All planes around you. The line in front of a plane shows where it will be in a minute.
+= *Landing order* | Who lands first, second, third, and whether the gap between them is big enough.
+= *Talk* | Here you give the orders. *Heading*, *Height* and *Speed* are metal keys. The knob *Fill in* turns the number.
 ## Keep them apart
 = Side by side | At least 3 miles
 = Above each other | At least 1,000 feet

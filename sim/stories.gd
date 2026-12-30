@@ -80,7 +80,7 @@ func begin(c: Dictionary, a: Aircraft, data: Dictionary) -> void:
 
 func declare(c: Dictionary, a: Aircraft, urgent: bool, text: String, want: String) -> void:
 	a.emergency = c.kind; a.tags.erase("situation"); c.declared = sim.time; c.patience = sim.time; c.step = "flying"; c.text = "%s has declared an emergency: %s" % [a.callsign, "engine fire" if a.on_fire else str(WORD.get(c.kind, "trouble"))]
-	Radio.pilot_call(a, &"MAYDAY" if urgent else &"PAN", {"text": text, "intentions": want}); note(c, "%s calls %s: %s" % [a.callsign, "mayday" if urgent else "pan-pan", text]); c.known.nature = true
+	Radio.pilot_call(a, &"MAYDAY" if urgent else &"PAN", {"text": text, "intentions": want}); note(c, "%s calls %s: %s" % [a.callsign, "mayday" if urgent else "pan-pan", text]); c.known.nature = true; c.get_or_add("said", {}).nature = text; c.said.plan = want
 	Bus.emergency_started.emit(a, c.kind); ev._raise()
 
 # ------------------------------------------------------------------ questions and answers
@@ -103,6 +103,7 @@ func answer(a: Aircraft, what: String) -> String:
 
 func asked(a: Aircraft, what: String) -> void:
 	var c := _story_of(a); if c.is_empty(): return
+	c.get_or_add("said", {})[what] = answer(a, what)      # the desk screens keep what the crew said
 	if not c.known.has(what): c.known[what] = true; note(c, {"nature": "The tower asks %s what is wrong", "souls": "The tower asks %s how many people and how much fuel are on board", "plan": "The tower asks %s what they want to do", "help": "The tower asks %s what help they need"}.get(what, "The tower asks %s") % a.callsign)
 	if what == "nature" and c.declared < 0.0 and c.kind != "radio": c.until = minf(c.until, sim.time + 9.0); if c.kind == "fuel": c.early = true
 	if what == "help" and c.kind == "medical": _ambulance(c, "The ambulance was called when the crew asked for it")

@@ -30,7 +30,7 @@ func build() -> void:
 		var r := PanelCommon.Rocker.new(p, UiKit.ALERT, Vector2(258, 58)); r.position = Vector2(26, y); r.pressed.connect(toggle_closed.bind(p)); add_child(r); _close[p] = r; y += 66.0
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	Bus.emergency_started.connect(func(a, k): _show_kind(str(k)); if Game.selected == null and a != null: Game.select(a))
-	Bus.selection_changed.connect(func(a): if a != null and a.emergency != "": _show_kind(a.emergency))
+	Bus.selection_changed.connect(func(a): if a != null and PanelCommon.sos(a): _show_kind(a.emergency))
 
 func fresh() -> void: ticks.clear(); _called = -999.0; _open = false
 
@@ -38,7 +38,7 @@ func _show_kind(k: String) -> void:
 	if KIND.has(k): kind = k; tick(0.0)
 
 func in_trouble() -> Array:
-	var l := Sim.aircraft.filter(func(a): return a.emergency != "" or a.on_fire or a.phase == PH.CRASHED)
+	var l := Sim.aircraft.filter(func(a): return PanelCommon.sos(a) or a.on_fire or a.phase == PH.CRASHED)
 	l.sort_custom(func(a, b): return a.fuel_min < b.fuel_min)
 	return l
 
@@ -159,7 +159,7 @@ func _checklist(r: Rect2) -> void:
 	UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1); _boxes.clear(); var a := subject(); var items: Array = KIND[kind][1]
 	for i in items.size():
 		var q := Rect2(r.position + Vector2(8, 10 + i * 41), Vector2(r.size.x - 16, 40)); _boxes.append(q)
-		var auto: bool = a != null and a.emergency != "" and _known(a, items[i]); var on: bool = auto or ticks.get("%d:%s:%d" % [a.id if a != null else 0, kind, i], false); var b := Rect2(q.position + Vector2(8, 7), Vector2(26, 26))
+		var auto: bool = a != null and PanelCommon.sos(a) and _known(a, items[i]); var on: bool = auto or ticks.get("%d:%s:%d" % [a.id if a != null else 0, kind, i], false); var b := Rect2(q.position + Vector2(8, 7), Vector2(26, 26))
 		UiKit.box(self, b, PanelCommon.WELL, 4, UiKit.GOOD if on else UiKit.LINE2, 2)
 		if on: UiKit.tick(self, b.get_center(), 7.0, UiKit.GOOD, 3.0)
 		UiKit.label(self, Rect2(q.position + Vector2(48, 0), Vector2(q.size.x - 60, 40)), items[i], 22, UiKit.DIM if on else UiKit.TEXT)

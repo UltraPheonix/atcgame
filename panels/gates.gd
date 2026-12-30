@@ -20,6 +20,7 @@ var tiles := []                  ## [[Rect2, id], ...] to touch
 var rows := []                   ## [[Rect2, Aircraft], ...]
 var _says_t := 0.0
 var _by := {}                    ## stand -> {here, coming, leaving}
+var _seen := {}           ## gate -> state(), until the next look at the airport
 var _next := []
 var _hot := ""
 var _hand := false               ## the player has turned to a gate: it stays there
@@ -85,7 +86,7 @@ func ice() -> void:
 # ------------------------------------------------------------------ what is true now
 func tick(d: float) -> void:
 	_says_t -= d; if _says_t <= 0.0: says = ""
-	_by.clear()
+	_by.clear(); _seen.clear()
 	for a: Aircraft in Sim.aircraft:
 		if not Airport.stands.has(a.stand) or a.phase == PH.CRASHED: continue
 		var q: Dictionary = _by.get_or_add(a.stand, {})
@@ -113,6 +114,9 @@ func _coming_and_going() -> Array:
 
 ## [kind, name, small word at the right] of one field
 func state(id: String) -> Array:
+	if _seen.has(id): return _seen[id]      # asked three times for one drawing
+	return _state_of(id)
+func _state_of(id: String) -> Array:
 	var q: Dictionary = _by.get(id, {}); var shut := Ramp.closed(id) != ""
 	if q.has("here"):
 		var a: Aircraft = q.here
@@ -125,6 +129,7 @@ func state(id: String) -> Array:
 	return ["free", "free", ""]
 
 func look() -> Variant:
+	_seen.clear(); for id in order: _seen[id] = _state_of(id)
 	var l := [UiKit.clock_s(), picked, show, says, _hot, Game.selected.id if Game.selected != null else 0]
 	for id in order: l.append(state(id))
 	for n in _next.slice(0, 6): l.append(_line(n))
@@ -132,6 +137,7 @@ func look() -> Variant:
 
 # ------------------------------------------------------------------ the page
 func paint() -> void:
+	if _seen.is_empty(): look()
 	var n := {}; for id in order: var k: String = state(id)[0]; n[k] = n.get(k, 0) + 1
 	var shut: int = n.get("shut", 0) + n.get("shut_in", 0); var soon: int = n.get("coming", 0); var free: int = n.get("free", 0); var taken := order.size() - soon - free - int(n.get("shut", 0))
 	if says != "": UiKit.top(self, size.x, "Gates", says, 1.0, UiKit.ON)
@@ -158,13 +164,17 @@ func _tiles(g: Dictionary, x0: float, y: float, w: float) -> float:
 	var tw: float = w / float(g.cols)
 	for i in g.ids.size():
 		var id: String = g.ids[i]; var r := Rect2(x0 + (i % int(g.cols)) * tw, y + (i / int(g.cols)) * TILE_H, tw, TILE_H); tiles.append([r, id]); _tile(r, id)
-	return y + ceilf(float(g.ids.size()) / g.cols) * TILE_H
+	var n := int(ceilf(float(g.ids.size()) / g.cols)); var last: int = g.ids.size() - (n - 1) * int(g.cols)      # the grid in one go, not a frame for every gate
+	for i in n + 1: UiKit.hline(self, x0, x0 + (w if i < n or last == int(g.cols) else last * tw), y + i * TILE_H)
+	for i in int(g.cols) + 1: UiKit.vline(self, x0 + i * tw, y, y + (n if i <= last else n - 1) * TILE_H)
+	return y + n * TILE_H
 
 func _tile(r: Rect2, id: String) -> void:
 	var s := state(id); var on := id == picked; var kind: String = s[0]
 	var bg: Color = UiKit.WAIT_BG if kind == "ask" else UiKit.BAD_BG if kind in ["shut", "shut_in"] else UiKit.UP2 if on else UiKit.UP if _hot == id else UiKit.BG
 	var edge: Color = {"in": UiKit.ARR, "out": UiKit.DEP, "ask": UiKit.WAIT, "shut": UiKit.BAD, "shut_in": UiKit.BAD, "leaving": UiKit.DEP}.get(kind, UiKit.LINE)
-	draw_rect(r, bg); draw_rect(r, UiKit.LINE, false, UiKit.HAIR); var slim := r.size.x < 100.0 # eight in a row: everything one size smaller, all of them alike
+	if bg != UiKit.BG: draw_rect(r, bg)
+	var slim := r.size.x < 100.0 # eight in a row: everything one size smaller, all of them alike
 	if edge != UiKit.LINE: draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(5, r.size.y - 2)), edge)
 	var x := r.position.x + 12.0; var w := r.size.x - 17.0; var nw := UiKit.width(id, 19) + 5.0
 	UiKit.label(self, Rect2(x, r.position.y + 5, nw, 24), id, 19, UiKit.ON if on else UiKit.DIM)
