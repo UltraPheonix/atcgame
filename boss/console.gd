@@ -123,6 +123,15 @@ class Group extends ControlStrip:
 		var h: Hw = items.get(hint); if h == null: return ""
 		var s := h.sides(); return "%s ‹ %s        %s        %s › %s" % [left, s[0], h.prompt, s[1], right] if not h.opts.get("endless", false) else "%s ‹        %s        › %s" % [left, h.prompt, right]
 
+## The screens without a group of their own (Phone, the bars): the keys and the knob of the incidents work for them too. Nothing of it can be seen under them.
+class Link extends ControlStrip:
+	var to: Group
+	func press_key(n: int) -> bool: return to.press_key(n)
+	func hand_turn(way: int) -> bool: return to.hand_turn(way)
+	func hand_words(left: String, right: String) -> String: return to.hand_words(left, right)
+	func _ready() -> void: pass
+	func _process(_d: float) -> void: pass
+
 # ================================================================== building
 var heavy: Array = []                    ## [[Hw, axle], ...] knobs with a model of their own
 var metal: Array[Node3D] = []            ## pieces that need the light of the room
@@ -134,6 +143,9 @@ func setup(d: BossDeskTop) -> BossConsole:
 		var s: String = TABLE[id].get("screen", ""); if s == "" or not desk.screens.has(s): continue
 		var p: PanelScreen = desk.screens[s]; if p.strip != null: p.strip.get_parent().remove_child(p.strip); p.strip.free(); p.strip = null
 		var g := Group.new().setup(id, self, p); g.transform = p.transform.affine_inverse() * (_plates[id] as Transform3D); p.strip = g; p.add_child(g); groups[id] = g
+	for s: String in ["boss_phone", "boss_bar_l", "boss_bar", "boss_bar_r"]:
+		var p: PanelScreen = desk.screens[s]; if p.strip != null: p.remove_child(p.strip); p.strip.free()
+		var k := Link.new(); k.to = groups.incidents; k.panel = p; k.framed = false; p.strip = k; p.add_child(k)
 	return self
 
 func of(id: String) -> Group: return groups.get(id)

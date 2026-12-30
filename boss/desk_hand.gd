@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ##   var hand := BossDeskTop.it.hand
 ##   hand.incident()                    the open line on Incidents ({} = none); hand.orders() its orders, in the order of the keys 1 to 6
+##   hand.question()                    or a question of somebody, when that is what the knob stands on: then hand.orders() are the answers
 ##   hand.take("incident", 17)          a touch on the glass chooses it, and the knob on the desk knows it
 ##   hand.chosen.connect(func(what): if what == "incident": queue_redraw())
 ##
@@ -18,6 +19,8 @@ const NOBODY := "Nobody reports to this desk. That starts with boss mode."
 
 var desk: BossDeskTop
 var incident_id := 0                     ## 0 = the top one
+var question_id := 0                     ## a question of somebody (b.decisions) instead of an incident: then 1 to 6 are its answers
+var _on_keys := {"of": "", "ids": []}    ## which order lies on which key: it stays there, so that a finger never presses something else than it meant
 var person := ""
 var plane := ""
 var stand := ""
@@ -37,12 +40,13 @@ var said := ""                           ## the last answer, also shown as a mes
 func _init(d: BossDeskTop) -> void: desk = d
 static func b() -> BossBrain: return BossMode.brain
 
-func forget() -> void: incident_id = 0; person = ""; plane = ""; stand = ""; system = ""; bar = {}; shift_min = 0.0
+func forget() -> void: incident_id = 0; question_id = 0; person = ""; plane = ""; stand = ""; system = ""; bar = {}; shift_min = 0.0
 
 ## Chooses something: from the glass, from a knob, from anywhere.
 func take(what: String, value: Variant) -> void:
 	match what:
-		"incident": incident_id = int(value)
+		"incident": incident_id = int(value); question_id = 0
+		"question": question_id = int(value); what = "incident"
 		"person": person = str(value)
 		"plane": plane = str(value); stand = ""; stand = _next_of(stands(), "", 1)
 		"stand": stand = str(value)
@@ -74,31 +78,54 @@ func incident() -> Dictionary:
 ## At most six, those that can be given first; key 1 gives the first of them.
 func orders() -> Array: return _keep("orders", _orders)
 func _orders() -> Array:
+	var q := question(); if not q.is_empty(): return q.options.slice(0, 6).map(func(o: Dictionary) -> Dictionary: return {"id": o.id, "label": o.label, "note": str(o.get("note", "")), "ok": o.get("ok", true), "why": str(o.get("why", "")), "group": "answer"})
 	var i := incident(); if i.is_empty(): return []
-	var l := b().incidents.orders(i.id); return (l.filter(func(o: Dictionary) -> bool: return o.ok) + l.filter(func(o: Dictionary) -> bool: return not o.ok)).slice(0, 6)
+	var now := {}; for o in b().incidents.orders(i.id): now[o.id] = o
+	if _on_keys.of != str(i.id): _on_keys = {"of": str(i.id), "ids": []}
+	var ids: Array = _on_keys.ids; for n in ids.size(): if not now.has(ids[n]): ids[n] = ""
+	for good: bool in [true, false]:
+		for k: String in now:
+			if ids.has(k) or now[k].ok != good: continue
+			var gap := ids.find(""); if gap >= 0: ids[gap] = k
+			elif ids.size() < 6: ids.append(k)
+			elif good: for n in 6: if not now[ids[n]].ok: ids[n] = k; break                 # something one can do now is worth more than something one cannot
+	return ids.map(func(k: String) -> Dictionary: return now[k] if now.has(k) else {"id": "", "label": "", "note": "", "ok": false, "why": "Nothing on this key now", "group": ""})
+## The question the knob stands on, {} = none. Without an open incident it is the first one that waits.
+func question() -> Dictionary:
+	if b() == null: return {}
+	var q := b().decision(question_id); if q.is_empty(): question_id = 0; return b().decisions[0] if incident().is_empty() and not b().decisions.is_empty() else {}
+	return q
 func step_incident(way: int) -> void:
 	if b() == null: tell(NOBODY); return
-	var l := b().incidents.open(); if l.is_empty(): tell("No incident is open."); return
-	var now := incident(); var i := l.find(now); take("incident", l[posmod(i + way, l.size())].id); var n := incident(); said = "%s, %s" % [n.title, n.where]
+	var l := b().incidents.open().map(func(x: Dictionary) -> Array: return ["incident", x.id]) + b().decisions.map(func(x: Dictionary) -> Array: return ["question", x.id]); if l.is_empty(): tell("No incident is open."); return
+	var q := question(); var i := l.find(["question", q.id] if not q.is_empty() else ["incident", incident().id]); var to: Array = l[posmod(i + way, l.size())]; take(to[0], to[1]); said = words()
+## What the big knob stands on, in one line
+func words() -> String:
+	var q := question(); if not q.is_empty(): return str(q.title)
+	var i := incident(); return "Pick incident" if i.is_empty() else "%s, %s" % [i.title, i.where]
 ## The one that gets worse first and waits for you.
 func pressing() -> Dictionary:
 	if b() == null: return {}
 	for i in b().incidents.open(): if i.level in ["danger", "worse"] and (i.waits == "you" or i.owner == ""): return i
 	return {}
 func _next_incident() -> void:
-	var i := pressing(); if i.is_empty() or i == incident(): step_incident(1); return
+	var i := pressing(); if i.is_empty() or i == incident() and question().is_empty(): step_incident(1); return
 	take("incident", i.id)
 func press_order(n: int) -> void:
 	var l := orders(); if b() == null: tell(NOBODY); return
-	if n >= l.size(): tell("Nothing on key %d now." % (n + 1) if not incident().is_empty() else "No incident is open."); return
-	var i := incident(); var o: Dictionary = l[n]
+	if l.is_empty(): tell("No incident is open."); return
+	if n >= l.size() or l[n].id == "": tell("Nothing on key %d now." % (n + 1)); return
+	var i := incident(); var o: Dictionary = l[n]; var q := question()
 	if not o.ok: tell("%s: %s" % [o.label, o.why if o.why != "" else "not possible now"]); return
+	if not q.is_empty(): give("answer%d%s" % [q.id, o.id], func(_s: bool) -> Dictionary: return b().answer(q.id, o.id)); question_id = 0; chosen.emit("incident"); return
 	incident_id = i.id; give("order%d%s" % [i.id, o.id], func(sure: bool) -> Dictionary: return b().incidents.order(i.id, o.id, sure))
 func order_words(n: int) -> String:
-	var l := orders(); if n >= l.size(): return "Key %d: nothing to order now" % (n + 1)
+	var l := orders(); if n >= l.size() or l[n].id == "": return "Key %d: nothing to order now" % (n + 1)
 	return "%d  %s. %s" % [n + 1, l[n].label, l[n].note if l[n].ok else l[n].why]
 func _order_lamp(n: int) -> String:
-	var l := orders(); var i := incident(); if n >= l.size() or not l[n].ok or i.level not in ["danger", "worse"]: return ""
+	var l := orders(); if n >= l.size() or not l[n].ok: return ""
+	if not question().is_empty(): return "green"
+	if incident().level not in ["danger", "worse"]: return ""
 	return "amber" if l[n].id == _keep("best", _best) else "green"
 ## What somebody has proposed, otherwise what would help most.
 func _best() -> String:
@@ -194,12 +221,13 @@ func _way(what: String) -> Array:
 	return []
 func _switch(what: String) -> void:
 	var r := row(); if r.is_empty(): tell(NOBODY); return
+	var far := b().systems.remote_block(system); if far != "": tell("%s: %s" % [r.name, far]); return
 	var w := _way(what)
 	if w.is_empty(): tell("%s: %s" % [r.name, {"start": "there is nothing to start from here", "stop": "this cannot be stopped from here", "reset": "nothing to reset", "auto": "this one has no automatic"}[what]]); return
 	give(what + system, func(sure: bool) -> Dictionary: return b().systems.control(system, w[0].id, w[1], sure))
 func _switch_lamp(what: String) -> String:
 	var r := row(); if r.is_empty(): return ""
-	var w := _way(what); if w.is_empty() or not w[0].ok: return ""
+	var w := _way(what); if w.is_empty() or not w[0].ok or b().systems.remote_block(system) != "": return ""
 	match what:
 		"auto": return "green" if str(w[0].value) == "AUTO" else ""
 		"start": return "green" if r.state in ["bad", "off"] else ""
@@ -243,7 +271,7 @@ func _put(where: Dictionary, k: String, v: Variant, what: String) -> void: where
 func of(panel: String) -> Array:
 	match panel:
 		"boss_incidents":
-			var l := [{"id": "pick", "write": step_incident, "say": func() -> String: var i := incident(); return "Pick incident" if i.is_empty() else "%s, %s" % [i.title, i.where]}]
+			var l := [{"id": "pick", "write": step_incident, "say": words}]
 			for n in 6: l.append({"id": "order%d" % (n + 1), "n": n + 1, "press": press_order.bind(n), "lamp": _order_lamp.bind(n), "say": order_words.bind(n)})
 			l.append_array([{"id": "call", "press": _call_there, "say": "Call whoever is there"},
 				{"id": "send", "press": _send_best, "lamp": func() -> bool: var i := incident(); return not i.is_empty() and i.owner == "" and i.level in ["danger", "worse"], "say": "Send the best one who is free"},

@@ -30,7 +30,7 @@ func _alone() -> void:
 		for o in used.get(g, []): ok(not (o[1] as Rect2).grow(0.0012).intersects(r.grow(0.0012)), "%s: %s touches %s" % [g, n.name, o[0]])
 		used.get_or_add(g, []).append([n.name, r])
 	print("  %d controls on the console, and %d telephones" % [count, d.phones.size()]); ok(count >= 60 and count <= 78, "%d controls" % count)
-	for id: String in d.screens: ok(d.screens[id].strip == null or d.screens[id].strip is BossConsole.Group, "%s still has a metal strip" % id)
+	for id: String in d.screens: ok(d.screens[id].strip is BossConsole.Group or d.screens[id].strip is BossConsole.Link, "%s still has a metal strip" % id)
 	if DisplayServer.get_name() != "headless" and a.has("out"): await _pictures(st, d)
 	st.queue_free(); await tree.process_frame
 
@@ -128,7 +128,8 @@ func _looks_down(d: BossDeskTop, eye: Vector3) -> void:
 		for q: Array in all:
 			var n: Node3D = q[1]; var c := middle(n); var s := on_screen(c); if s == Vector2.INF or not Rect2(0.02, 0.02, 0.96, 0.96).has_point(s): continue
 			var from: Vector3 = p.camera.global_position; var hit := t.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (c - from) * 1.2, 1 | 4 | 8)); if not hit.is_empty() and (hit.collider == n or n.is_ancestor_of(hit.collider)): seen[n] = true
-	for q: Array in all: if not d.lids.has(d.controls.find_key(q[1])): ok(seen.has(q[1]), "%s/%s is not to be had while looking down" % [q[0], q[1].name])
+			elif not seen.has(n): seen[str(n.get_instance_id())] = "%.1f %s %s" % [at, s, "nothing" if hit.is_empty() else str(hit.collider.name)]
+	for q: Array in all: if not d.lids.has(d.controls.find_key(q[1])): ok(seen.has(q[1]), "%s/%s is not to be had while looking down: %s" % [q[0], q[1].name, seen.get(str(q[1].get_instance_id()), "out of sight")])
 	ok(low < 0.36, "the screens reach down to %.2f of the picture" % low); ok(top - low > 0.36, "the console is only %.2f of the picture" % (top - low))
 	p.bow_at = 0.0; p._bow_now = 0.0; p._camera(0.0); await tree.physics_frame
 	var h: Hw = d.console.control("incidents", "pick"); p._thing = h; var was: float = h.value; key(KEY_E); ok(h.value > was, "E does not turn the big knob"); key(KEY_Q); key(KEY_Q); ok(h.value < was, "Q does not turn it back")
@@ -151,7 +152,7 @@ func _leans_in(d: BossDeskTop) -> void:
 var told := []
 func world(d: BossDeskTop) -> String:
 	var h := d.hand; var u: Building = Game.building; var m: Dictionary = h.camera.duplicate()
-	var o := [h.row().get("controls", []), h.incident().get("id", 0), h.person, h.plane, h.stand, h.system, h.bar, h.shift_min, h.people_page, h.gates_page, h.systems_page, h.hours, h.sky, h.airport, m, d.channel, d.quiet, d.dim, d.volume, d.crash(), d.evacuated(), Sim.closed_runways.keys(), Game.lighting, Game.field.fuel_stop, u.gen_mode, u.gen2_mode, BossDeskTop.interior().scene if BossDeskTop.interior() != null else ""]
+	var o := [h.row().get("controls", []), h.question().get("id", -1), h.incident().get("id", 0), h.person, h.plane, h.stand, h.system, h.bar, h.shift_min, h.people_page, h.gates_page, h.systems_page, h.hours, h.sky, h.airport, m, d.channel, d.quiet, d.dim, d.volume, d.crash(), d.evacuated(), Sim.closed_runways.keys(), Game.lighting, Game.field.fuel_stop, u.gen_mode, u.gen2_mode, BossDeskTop.interior().scene if BossDeskTop.interior() != null else ""]
 	return var_to_str(o)
 func work(d: BossDeskTop, q: Array) -> void:
 	var n: Hw = q[1]; var k: Variant = d.controls.find_key(n); if d.lids.has(k): d.lift_lid(k, true)
@@ -223,6 +224,12 @@ func _console_with_boss(d: BossDeskTop, b: BossBrain) -> void:
 	var orders := d.hand.orders(); var key1: Hw = g.control("incidents", "order1"); var before := var_to_str([i.owner, i.tasks.size(), i.story.size(), i.state]); key1.use_at(); key1.release(); var how := d.hand.said
 	if before == var_to_str([i.owner, i.tasks.size(), i.story.size(), i.state]): key1.use_at(); key1.release()          # "Do you mean it?"
 	ok(before != var_to_str([i.owner, i.tasks.size(), i.story.size(), i.state]), "key 1 (%s) changes nothing: %s" % [orders[0].label, how])
+	# somebody asks something: the knob finds the question, the keys are its answers
+	b.decisions.clear(); b.ask({"kind": "test", "team": "liaison", "who": "liaison", "via": "desk", "title": "Shall I?", "text": "Shall I?", "options": [{"id": "yes", "label": "Yes", "ok": true}, {"id": "no", "label": "No", "ok": true}], "by_itself": ""})
+	for x in 12: if d.hand.question().is_empty(): pick.turn(1)
+	ok(d.hand.question().get("title", "") == "Shall I?", "the knob does not find the question"); ok(d.hand.orders().size() == 2, "%d answers" % d.hand.orders().size()); g.control("incidents", "order2").use_at(); g.control("incidents", "order2").release(); ok(b.decisions.is_empty(), "key 2 does not answer"); ok(d.hand.question().is_empty() and not d.hand.incident().is_empty(), "the question stays in the hand")
+	# an order stays on its key even when it cannot be given any more
+	var ids := d.hand.orders().map(func(o: Dictionary) -> String: return o.id); d.hand._kept.clear(); await tree.process_frame; ok(ids == d.hand.orders().map(func(o: Dictionary) -> String: return o.id), "the orders wander from key to key")
 	# one lamp pulses, never two
 	var n := 0; for q: Array in everything(d): if q[1] is Hw and q[1] == g.urgent: n += 1
 	ok(n <= 1, "%d lamps pulse" % n)

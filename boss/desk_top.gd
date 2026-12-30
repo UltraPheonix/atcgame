@@ -365,7 +365,8 @@ func _speak() -> void:
 func _process(dt: float) -> void:
 	if b() != _brain:
 		_brain = b(); channel = ""; quiet = false; _say.clear(); for l in lids: lift_lid(l, false)
-		if _brain != null: _brain.line.connect(say); _brain.hung_up.connect(func(id: int, how: String) -> void: for p in phones.values(): p.gone(id, how)); _brain.rang.connect(func(c: Dictionary) -> void: if not _knew.has(c.get("id", -1)): quiet = false)
+		if hand != null: hand.forget()
+		if _brain != null: _brain.line.connect(say); _brain.asked.connect(func(d: Dictionary) -> void: if int(d.get("call", 0)) != 0 or phones.values().any(func(p: BossTelephone) -> bool: return p.up): hand.take("question", d.id)); _brain.hung_up.connect(func(id: int, how: String) -> void: for p in phones.values(): p.gone(id, how)); _brain.rang.connect(func(c: Dictionary) -> void: if not _knew.has(c.get("id", -1)): quiet = false)
 	for l: Dictionary in lids.values():
 		var to := 1.0 if l.open else 0.0
 		if l.at != to: l.at = move_toward(l.at, to, dt * 5.0); (l.node as Node3D).transform = (l.home as Transform3D) * Transform3D(Basis(Vector3.RIGHT, -smoothstep(0.0, 1.0, l.at) * deg_to_rad(104.0)), Vector3.ZERO)
