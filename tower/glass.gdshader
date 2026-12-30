@@ -8,6 +8,11 @@ uniform float reflect_gain = 1.0;
 uniform vec3 lamp = vec3(0.0);      // light caught by the drops at night
 uniform float glint = 0.0;            // sun sparkle, only for the outside faces (inside it would sit in the middle of the view)
 global uniform float g_night;
+uniform sampler2D use_map : filter_linear_mipmap, repeat_enable, hint_default_transparent;   // the marks of tools/make_tower_surf.py: g smears, a specks
+uniform vec2 pane = vec2(0.0);      // lower and upper edge of the windows, in the height of the model
+varying vec3 at;
+varying float smear;                  // what cleaning has left: thin in the middle, more towards the frame. Only seen against the light
+void vertex() { at = VERTEX; }
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // returns normal offset xy and coverage
 vec3 drops(vec2 uv, float t, float amount) {
@@ -34,10 +39,15 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = 0.5 * reflect_gain * (glint > 0.0 ? 1.0 : 0.15);   // from inside the pane mirrors the dim room, not the open sky
 	ROUGHNESS = 0.03;
-	EMISSION = d.z * (vec3(0.10, 0.115, 0.125) * (1.0 - g_night) * (0.5 + 0.8 * clamp(-d.y, 0.0, 1.0)) + lamp * 0.05);
+	vec4 w = texture(use_map, UV * 0.62 + at.zx * 0.043); vec4 w2 = texture(use_map, UV.yx * 1.9);
+	vec2 q = abs(at.xz); float far = max(max(q.x, q.y), (q.x + q.y) * 0.70711); float side = (1.0 - abs(UV.x) / (far * 0.41421)) * 3.0;    // metres to the corner post
+	float up = pane.y > pane.x ? min(at.y - pane.x, pane.y - at.y) : 9.0; float rimmed = clamp(exp(-max(side, 0.0) * 5.0) + exp(-max(up, 0.0) * 6.0), 0.0, 1.0);
+	smear = glint > 0.0 ? 0.0 : clamp((0.10 + 0.90 * rimmed) * (w.g * 0.8 + 0.25 * w2.g + 0.15 * w.r) + 0.5 * w2.a, 0.0, 1.0);
+	EMISSION = smear * vec3(0.016, 0.017, 0.018) * (1.0 - g_night) + d.z * (vec3(0.10, 0.115, 0.125) * (1.0 - g_night) * (0.5 + 0.8 * clamp(-d.y, 0.0, 1.0)) + lamp * 0.05);
 	ALPHA = clamp(dim + fr + d.z * 0.32, 0.0, 1.0);
 }
 void light() {
 	float s = pow(clamp(dot(NORMAL, normalize(VIEW + LIGHT)), 0.0, 1.0), 1400.0);
 	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * s * glint;
+	SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * smear * (0.030 * pow(clamp(dot(-VIEW, LIGHT), 0.0, 1.0), 10.0) + 0.0012);
 }

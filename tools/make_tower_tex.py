@@ -240,37 +240,15 @@ def save(name, col, rough, height, strength):
 
 
 def surfaces():
+    """What is left here lies outside or is smooth; everything that is touched comes from tools/make_tower_surf.py."""
     rng = np.random.default_rng(11); n = 1024; yy, xx = np.mgrid[0:n, 0:n]
-    # carpet tiles: 1 texture = 1 m, four 0.5 m tiles laid quarter-turn, tufted loops
-    lo = rng.random((n, n)); tuft = blur(lo, 1.6); tuft = (tuft - tuft.min()) / np.ptp(tuft); rib = 0.5 + 0.5 * np.sin(xx * 2 * np.pi / 16); ribv = 0.5 + 0.5 * np.sin(yy * 2 * np.pi / 16); q = ((xx < 512) ^ (yy < 512)); r = np.where(q, rib, ribv)
-    seam = np.minimum(np.minimum(xx % 512, 511 - xx % 512), np.minimum(yy % 512, 511 - yy % 512)); sm = np.clip(seam / 3.0, 0, 1)
-    fleck = blur((rng.random((n, n)) > 0.985).astype(float), 1.4) * 4; big = fbm(n, 5, rng); h = tuft * 0.8 + r * 0.45
-    c = (0.62 + 0.3 * (h - 0.6) + 0.16 * (big - 0.5) + np.where(q, 0.03, -0.03)) * (0.72 + 0.28 * sm); col = np.dstack([c + fleck * 0.10, c + fleck * 0.08, c + fleck * 0.02])
-    save("carpet", col, 0.93 + 0 * c, h * (0.4 + 0.6 * sm), 2.6)
-    # acoustic ceiling: 1.2 m, 2 x 2 tiles, T grid, fissures and pinholes
-    pin = (rng.random((n, n)) > 0.9965).astype(float); pin = np.clip(blur(pin, 1.5) * 9, 0, 1); fis = np.clip((fbm(n, 6, rng, 24, 0.7) - 0.66) * 9, 0, 1); seam = np.minimum(np.minimum(xx % 512, 511 - xx % 512), np.minimum(yy % 512, 511 - yy % 512)); grid = (seam < 9).astype(float); rev = ((seam >= 9) & (seam < 14)).astype(float)
-    c = 0.80 - pin * 0.42 - fis * 0.14 - rev * 0.4 + grid * 0.10 + 0.05 * (fbm(n, 6, rng) - 0.5); save("ceiling", np.where(grid > 0, 0.86, c), np.where(grid > 0, 0.45, 0.95), blur(-pin * 1.6 - fis * 0.8 - rev * 3 + grid * 1.2, 0.7), 1.6)
     n = 512; yy, xx = np.mgrid[0:n, 0:n]
-    # woven fabric: 1 texture = 8 cm
-    p = 2 * np.pi / 32; w1 = np.abs(np.sin(xx * p)) ** 0.6; w2 = np.abs(np.sin(yy * p)) ** 0.6; ov = (np.sin(xx * p) * np.sin(yy * p) > 0); h = np.where(ov, w1 * (0.6 + 0.4 * np.abs(np.cos(yy * p))), w2 * (0.6 + 0.4 * np.abs(np.cos(xx * p)))); h = blur(h + 0.16 * rng.random((n, n)), 0.8)
-    save("fabric", 0.45 + 0.5 * h + 0.10 * (fbm(n, 5, rng) - 0.5), 0.92 + 0 * h, h, 2.4)
-    # brushed metal, streaks along U
-    s = nd.gaussian_filter1d(rng.random((n, n)), 60, axis=1, mode="wrap"); s = (s - s.mean()) / s.std(); save("brushed", np.clip(0.86 + s * 0.022, 0, 1), np.clip(0.34 + s * 0.05, 0, 1), s, 0.10)
     # powder coat / moulded plastic: fine orange peel
     h = blur(rng.random((n, n)), 2.4); h = (h - h.mean()) / h.std(); sc = fbm(n, 5, rng); save("coat", 0.90 + 0.05 * (sc - 0.5), np.clip(0.52 + 0.16 * (sc - 0.5) + h * 0.01, 0, 1), h, 0.16)
-    # laminate desk: faint speckle, handled smoother patches
-    sp = blur(rng.random((n, n)), 0.9); sp = (sp - sp.mean()) / sp.std(); w = fbm(n, 6, rng, 3); save("laminate", 0.80 + sp * 0.022 + 0.05 * (w - 0.5), np.clip(0.46 + 0.30 * (w - 0.5), 0, 1), sp, 0.05)
-    # rubber stud / anti-slip tread
-    st = np.exp(-(((xx % 64) - 32.0) ** 2 + ((yy % 64) - 32.0) ** 2) / 150.0); save("rubber", 0.7 + 0.12 * st + 0.1 * (fbm(n, 6, rng) - 0.5), 0.78 - 0.18 * st, blur(np.clip(st * 1.6, 0, 1), 1), 2.0)
     n = 1024; yy, xx = np.mgrid[0:n, 0:n]
     # exterior concrete: 1 texture = 4 m, board joints every metre, tie holes, streaks
     big = fbm(n, 8, rng, 3, 0.62); streak = nd.gaussian_filter1d(fbm(n, 7, rng, 16, 0.7), 40, axis=0, mode="wrap"); j = np.minimum(yy % 256, 255 - yy % 256); jv = np.minimum(xx % 512, 511 - xx % 512); jn = np.minimum(j, jv); ho = np.exp(-(((xx % 256) - 128.0) ** 2 + ((yy % 256) - 128.0) ** 2) / 16.0); pit = np.clip(blur((rng.random((n, n)) > 0.9985).astype(float), 1.0) * 5, 0, 1)
     c = 0.70 + 0.14 * (big - 0.5) + 0.22 * (streak - streak.mean()) - 0.18 * np.exp(-jn / 1.6) - 0.35 * ho - 0.14 * pit; save("concrete", np.dstack([c * 1.0, c * 0.985, c * 0.955]), 0.86 + 0 * c, blur(-np.exp(-jn / 1.8) * 2.4 - ho * 2.5 - pit * 1.2 + big * 1.2, 0.7), 1.5)
-    # oak veneer: 1 texture = 1 m, grain along U
-    y = yy / n + 0.035 * nd.gaussian_filter1d(fbm(n, 4, rng, 3), 60, axis=1, mode="wrap"); g = np.zeros((n, n)); 
-    for k, a in ((7, 0.5), (19, 0.35), (53, 0.25), (131, 0.2)): g += a * np.sin(2 * np.pi * (k * y + rng.random()))
-    fine = nd.gaussian_filter1d(rng.random((n, n)), 26, axis=1, mode="wrap"); fine = (fine - fine.mean()) / fine.std(); pore = np.clip(fine - 1.7, 0, 1); t = np.clip(0.5 + g * 0.22 + fine * 0.10, 0, 1)[..., None]
-    col = np.array([0.56, 0.40, 0.26]) * (1 - t) + np.array([0.75, 0.58, 0.40]) * t - pore[..., None] * 0.22; save("oak", col, np.clip(0.48 + 0.1 * pore, 0, 1), -pore + 0.2 * g, 0.6)
     # diamond plate for the catwalk: 1 texture = 0.4 m
     n = 512; yy, xx = np.mgrid[0:n, 0:n]; h = np.zeros((n, n))
     for i in range(8):
@@ -284,8 +262,9 @@ def surfaces():
 
 def imports():
     """Import settings: GPU-compressed with mipmaps, normal maps flagged. (Godot fills in the rest.)"""
+    import make_tower_surf
     for fn in sorted(os.listdir(OUT)):
-        if not fn.endswith(".png"): continue
+        if not fn.endswith(".png") or re.sub(r"(_[an])?\.png$", "", fn) in make_tower_surf.ALL: continue
         p = OUT + "/" + fn + ".import"; t = open(p).read() if os.path.exists(p) else '[remap]\n\nimporter="texture"\ntype="CompressedTexture2D"\n\n[params]\n\ncompress/mode=0\ncompress/high_quality=false\ncompress/normal_map=0\nmipmaps/generate=false\ndetect_3d/compress_to=1\n'
         for k, v in {"compress/mode": 2, "compress/high_quality": "true" if fn.startswith("atlas") else "false", "compress/normal_map": 1 if fn.endswith("_n.png") else 2, "mipmaps/generate": "true", "detect_3d/compress_to": 0}.items(): t = re.sub(r"(?m)^" + re.escape(k) + "=.*$", f"{k}={v}", t)
         open(p, "w").write(t)
@@ -294,5 +273,5 @@ def imports():
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     if len(sys.argv) < 2 or sys.argv[1] == "atlas": atlas()
-    if len(sys.argv) < 2 or sys.argv[1] == "surf": surfaces()
+    if len(sys.argv) < 2 or sys.argv[1] == "surf": surfaces(); import make_tower_surf; make_tower_surf.main([])
     imports()
