@@ -11,7 +11,7 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
-import make_people_base as B, make_people_cast as C, make_people_mesh as M, make_people_cloth as K, make_people_hair as H, make_people_tex as X
+import make_people_base as B, make_people_cast as C, make_people_mesh as M, make_people_cloth as K, make_people_hair as H, make_people_tex as X, make_people_extra as E
 from make_people_mesh import IDX, NAMES, Mesh, normals, tris
 
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "people")
@@ -19,13 +19,14 @@ FAST = "--fast" in sys.argv
 unit = H.unit; ss = X.ss
 ARMS = [n + x for n in ("uarm", "uarmt", "farm", "farmt") for x in "LR"]; HANDS = [n + x for n in ["hand"] + M.FINGERS for x in "LR"]
 # material slots of the clothes shader (people/look.gd has the colours): uv2.x
-SLOT = {n: i for i, n in enumerate(("top", "rib", "shirt", "trousers", "shoe", "sole", "belt", "metal", "plastic", "foam", "ribbon", "card", "button", "strap", "glassframe", "sock"))}
+SLOT = {n: i for i, n in enumerate(("top", "rib", "shirt", "trousers", "shoe", "sole", "belt", "metal", "plastic", "foam", "ribbon", "card", "button", "strap", "glassframe", "sock", "vest", "band"))}
 
 
 class Ctx:
     """One person while they are being made: body, both poses, and helpers that work in both at once."""
     def __init__(s, src, p):
-        s.p = p; s.src = src; s.b = M.Body(src, C.shape(src, p)); s.face = M.FaceRig(s.b); nz = p.get("face", {})
+        s.p = p; s.src = src; s.b = M.Body(src, C.shape(src, p)); s.face = M.FaceRig(s.b); nz = {k: w for k, w in p.get("face", {}).items() if k != "SMILE"}; sm = p.get("face", {}).get("SMILE", 0.0)       # a small smile is several muscles
+        for k, w in (("MouthLeftPullUp", .55), ("MouthRightPullUp", .55), ("LeftCheekUp", .30), ("RightCheekUp", .30), ("lowerLipUp", .30)): nz[k] = nz.get(k, 0.0) + w * sm
         if nz: d = s.face.deltas(nz, s.b.v); s.b.v = s.b.v + d; s.neutral = d
         s.st, s.si = K.poses(s.b); s.M0 = s.b.pose(s.st); s.M1 = s.b.pose(s.si); s.f = src.f[s.b.body]; W = s.b.W; s.sum = lambda ns: W[:, [IDX[n] for n in ns]].sum(1)
         s.hand = s.sum(HANDS); s.arm = s.sum(ARMS); s.leg = s.sum([n + x for n in ("shin", "foot", "toes") for x in "LR"]); s.foot = s.sum([n + x for n in ("foot", "toes") for x in "LR"]); s.tree = BVHTree.FromPolygons(s.b.v.tolist(), tris(s.f).tolist())
@@ -143,7 +144,18 @@ def fabric_uv(c, p, v0, W):
 
 
 def neckline(c, drop=.0, tilt=.55):
-    n = c.P("neck1"); return lambda v: (v[:, 1] - (n[1] - .012 - drop)) - tilt * (v[:, 2] - n[2])
+    n = c.P("neck1"); return lambda v: np.minimum((v[:, 1] - (n[1] - .012 - drop)) - tilt * (v[:, 2] - n[2]), .086 + .5 * drop - np.hypot(v[:, 0], np.minimum(v[:, 2] - n[2], 0) * .8))
+
+
+def bridge(v, amount):
+    """Moves points out to the convex outline of the body at their height."""
+    from scipy.spatial import ConvexHull
+    out = v.copy(); idx = np.nonzero(amount > .01)[0]
+    for y in np.arange(v[idx, 1].min(), v[idx, 1].max() + .012, .012):
+        near = idx[np.abs(v[idx, 1] - y) < .013]; me = idx[np.abs(v[idx, 1] - y) <= .006]
+        if len(near) < 8 or not len(me): continue
+        P = v[near][:, [0, 2]]; hl = P[ConvexHull(P).vertices]; c = hl.mean(0); a = np.arctan2(*(hl - c).T); o = np.argsort(a); g = np.linspace(-np.pi, np.pi, 181); q = np.r_[hl[o], hl[o][:1]]; pts = np.concatenate([q[i] + (q[i + 1] - q[i]) * np.linspace(0, 1, 24)[:, None] for i in range(len(q) - 1)]); an = np.arctan2(*(pts - c).T); k = np.argsort(an); r = np.interp(np.arctan2(*(v[me][:, [0, 2]] - c).T), an[k], np.linalg.norm(pts - c, axis=1)[k], period=2 * np.pi); d = v[me][:, [0, 2]] - c; l = np.linalg.norm(d, axis=1); f = 1 + (np.maximum(r / np.maximum(l, 1e-6), 1) - 1) * amount[me]; out[me[:, None], [0, 2]] = c + d * f[:, None]
+    return out
 
 
 def top(c, spec):
@@ -152,9 +164,10 @@ def top(c, spec):
     p = p.cut(hem - p.v[:, 1], lambda q: abs(q[0]) < .3); p = p.cut(nd(p.v), lambda q: abs(q[0]) < .13)
     for x in "LR": e, w = c.P("farm" + x), c.P("hand" + x); a = unit(w - e); ln = np.linalg.norm(w - e); p = p.cut((p.v - e) @ a - ln * spec["sleeve"], lambda q, e=e, a=a: (q - e) @ a > -.05 and abs(q[0]) > .2 and q[0] * e[0] > 0)
     p = K.subdivide(p); A = p.A(); arm = p.W[:, [IDX[n] for n in ARMS]].sum(1); torso = 1 - arm; c0 = M.lbs(p.v, p.W, c.M0); c0 = M.smooth(c0, A, spec.get("smooth", 34), .5, np.clip(torso, .28, 1)); belly = ss(hip[1] + .30, hip[1] + .06, c0[:, 1]) * torso
+    c0 = bridge(c0, torso * ss(hip[1] + .16, hip[1] + .06, c0[:, 1]))
     c0 = c0 + normals(c0, p.tri()) * (spec["ease"] + spec["loose"] * (torso * (.5 + .5 * belly) + arm * .6))[:, None]
     if spec.get("open"):            # cut open down the front, with a v at the neck
-        vy = c.P("spine3")[1] - spec["open"]; w = .004 + .30 * np.maximum(0, c0[:, 1] - vy); q = K.Piece(c0, p.W, p.f); fr = c0[:, 2] < c.P("spine2")[2]; d = np.where(fr, w - np.abs(c0[:, 0]), -1.0); pin0 = p.v; q = q.cut(d, lambda z: z[2] < c.P("spine2")[2] and abs(z[0]) < .16); p = K.Piece(M.unlbs(q.v, q.W, c.M0), q.W, q.f); c0 = q.v; A = p.A(); arm = p.W[:, [IDX[n] for n in ARMS]].sum(1); torso = 1 - arm
+        vy = c.P("spine3")[1] - spec["open"]; w = .004 + .30 * np.maximum(0, c0[:, 1] - vy); q = K.Piece(c0, p.W, p.f); fr = c0[:, 2] < c.P("spine2")[2]; d = np.where(fr, w - np.abs(c0[:, 0]), -1.0); pin0 = p.v; q = q.cut(d, lambda z: z[2] < c.P("spine2")[2] and abs(z[0]) < .16); p = K.Piece(M.unlbs(q.v, q.W, c.M0), q.W, q.f); c0 = q.v; A = p.A(); arm = p.W[:, [IDX[n] for n in ARMS]].sum(1); torso = 1 - arm; belly = ss(hip[1] + .30, hip[1] + .06, c0[:, 1]) * torso
     nk = np.clip(1 + nd(M.unlbs(c0, p.W, c.M0)) / .035, 0, 1) * (np.abs(c0[:, 0]) < .15); hm = np.clip(1 - (c0[:, 1] - hem) / .03, 0, 1) * torso; pin = np.maximum(nk, hm * spec.get("hempin", .5))
     if spec.get("open"): ed = np.unique(np.concatenate([np.array(l) for l in p.loops()])); front = (np.abs(c0[:, 0]) < .12) & (c0[:, 2] < c.P("spine2")[2]); dist = cKDTree(c0[ed][front[ed]]).query(c0)[0]; pin = np.maximum(pin, ss(.035, .0, dist) * front * .8)
     grow = spec.get("grow", .05) * (.35 + .65 * np.maximum(arm, belly * .8))
@@ -163,7 +176,7 @@ def top(c, spec):
     cl = Cloth(c, p, r[0][0], r[1][0]); cl.nd = nd; cl.hem = hem; ms = [cl.mesh(spec["slot"], fabric_uv(c, p, cl.v0, p.W))]; L = cl.loops
     for l in L:
         P = cl.v0[l]; m = P.mean(0)
-        if spec.get("open") and len(l) == max(len(q) for q in L): cl.front = l; ms.append(band(c, cl, l, .021, "rib", .0022, uvs=1.0)); continue
+        if spec.get("open") and len(l) == max(len(q) for q in L): cl.front = l; eg = spec.get("edge", ("rib", .021)); ms.append(band(c, cl, l, eg[1], eg[0], .0022, uvs=1.0)); continue
         if abs(m[0]) > .16: ms.append(band(c, cl, l, spec["cuff"][0], spec["cuff"][1], spec["cuff"][3], spec["cuff"][2], uvs=1.0))
         elif m[1] > hip[1] + .25 and spec.get("collar") == "crew": ms.append(band(c, cl, l, .019, "rib", .0026, .004, uvs=1.0))
         elif m[1] < hip[1] + .2 and spec.get("hemband"): ms.append(band(c, cl, l, .05, "rib", .0022, .006, uvs=1.0))
@@ -186,23 +199,33 @@ def shirt_front(c, spec):
     p = p.cut(nd(p.v), lambda q: abs(q[0]) < .13); p = K.subdivide(p); p = p.cut(np.where(p.v[:, 2] < n[2], .55 * np.maximum(0, p.v[:, 1] - vy) - np.abs(p.v[:, 0]), -1), lambda q: q[2] < n[2] and abs(q[0]) < .07); A = p.A(); v0 = M.smooth(M.lbs(p.v, p.W, c.M0), A, 14, .5); v0 = v0 + normals(v0, p.tri()) * .0055; v1 = M.lbs(M.unlbs(v0, p.W, c.M0), p.W, c.M1); cl = Cloth(c, p, v0, v1); return cl, [cl.mesh("shirt", fabric_uv(c, p, v0, p.W))]
 
 
-def collar(c, spec, slot="shirt"):
-    """A shirt collar: stands up around the neck, folds over, points at the front."""
-    n = c.P("neck1"); nd = .55; gap = np.radians(spec.get("gap", 13)); th = np.linspace(gap, 2 * np.pi - gap, 57); ax = lambda y: np.array([0, y, n[2] - .30 * (y - n[1])]); rows0, W = [], []
-    hs, hb, hf = spec.get("stand", .030), .044, spec.get("point", .066); prof = [(0, 0, 0), (.5, .0, 0), (.92, .0008, 0), (1.05, .004, 0), (1.0, .0085, .05), (.75, .0105, .3), (.4, .0115, .6), (.1, .012, .85), (0, .012, 1.0), (.0, .0095, 1.0), (.3, .0088, .6)]
-    s3, n1 = IDX["spine3"], IDX["neck1"]
+def collar(c, spec, cl, slot="shirt"):
+    """A shirt collar: stands up around the neck, folds over and comes to rest on whatever is below it. band: only the part that stands."""
+    n = c.P("neck1"); nd = .55; gap = np.radians(spec.get("gap", 13)); th = np.linspace(gap, 2 * np.pi - gap, 61); ax = lambda y: np.array([0, y, n[2] - .30 * (y - n[1])]); hs, hb, hf = spec.get("stand", .030), spec.get("back", .040), spec.get("point", .066); s3, n1 = IDX["spine3"], IDX["neck1"]
+    floor_ = BVHTree.FromPolygons(np.r_[M.unlbs(cl.v0, cl.W, c.M0), c.b.v].tolist(), np.r_[cl.t, tris(c.f[c.sum(["head"])[c.f].max(1) < .3]) + len(cl.v0)].tolist()); A, B_ = [], []
     for a in th:
-        d = np.array([np.sin(a), 0, -np.cos(a)]); front = (1 + np.cos(a)) / 2; yb = n[1] - .016 + nd * .072 * (.5 - front) - .010 * front; fall = hb + (hf - hb) * front ** 3; st = hs * (1 - .25 * front ** 4)
-        def R(y):
-            r = c.ray(ax(y), d); return r if r is not None and r < .16 else .066
-        r0, r1 = R(yb), R(yb + st * .7); row = []
-        for u, o, dn in prof:
-            if dn == 0: y = yb + st * min(u, 1.02); r = (r0 + .0075) * (1 - min(u, 1)) + (min(r1, r0) + .0085) * min(u, 1) + o
-            else: y = yb + st * 1.02 - fall * dn; k = R(y); r = max(min(r1, r0) + .0085 + o + .010 * dn, (k + .0095 + (o - .0088)) if y < yb + .01 else 0)
-            row.append(ax(yb + st * .5) * [1, 0, 1] + [0, y, 0] + d * r)
-        rows0.append(row)
-    v = np.array(rows0).reshape(-1, 3); k = len(prof); w = np.zeros((len(v), len(NAMES))); cm = cKDTree(c.b.v[:13380]).query(v, k=6)[1]; w = c.b.W[cm].mean(1); w = w * 0; w[:, s3] = .72; w[:, n1] = .28; g = np.linspace(0, 1, len(th)); uv = np.stack([np.repeat(g * .42, k), np.tile(np.linspace(0, .12, k), len(th))], 1)
-    m = Mesh("cloth", v, grid(len(th), k), None, uv, np.tile([SLOT[slot], 0.], (len(v), 1)), W=w, shapes={}); out = v - ax(0) * [1, 0, 1]; out[:, 1] = 0; return facing(m, out)
+        d = np.array([np.sin(a), 0, -np.cos(a)]); front = (1 + np.cos(a)) / 2; yb = n[1] - .016 + nd * .072 * (.5 - front) - .010 * front; st = hs * (1 - .25 * front ** 4)
+        def R(y): r = c.ray(ax(y), d); return r if r is not None and r < .16 else .066
+        r0, r1 = R(yb), min(R(yb + st * .7), R(yb) + .004); low = ax(yb) + d * (r0 + .006); hi = ax(yb + st) + d * (r1 + .0075); A.append([low, low * .5 + hi * .5 + d * .0005, hi, hi + d * .0022 + [0, .0010, 0]]); B_.append((hi + d * .0046, d, hb + (hf - hb) * front ** 3))
+    A = np.array(A)
+    if not spec.get("band"):
+        F = []
+        for p, d, fall in B_:
+            row = [p]; k = 6
+            for i in range(k):
+                q = row[-1] + (d * np.sin(np.radians(26 + 6 * i)) - np.array([0, np.cos(np.radians(26 + 6 * i)), 0])) * fall / k; h = floor_.ray_cast(Vector(q + [0, .07, 0]), Vector((0, -1, 0)), .075); lift = .0075
+                if h[0] is not None and h[0][1] + lift > q[1]: q = np.array([q[0], h[0][1] + lift, q[2]]); g = q - row[-1]; q = row[-1] + g / np.linalg.norm(g) * fall / k
+                row.append(q)
+            F.append(row)
+        F = np.array(F)
+        for _ in range(9): F[1:-1] = F[1:-1] * .5 + (F[2:] + F[:-2]) * .25
+        for i in range(len(F)):          # after smoothing nothing may dip into what it lies on
+            for j in range(1, F.shape[1]):
+                h = floor_.ray_cast(Vector(F[i, j] + [0, .07, 0]), Vector((0, -1, 0)), .085)
+                if h[0] is not None: F[i, j, 1] = max(F[i, j, 1], h[0][1] + .0062)
+        und = F[:, ::-1] * 1.0; und[:, :, 1] -= .0022; A = np.concatenate([A, F, und[:, :3]], 1)
+    v = A.reshape(-1, 3); k = A.shape[1]; w = np.zeros((len(v), len(NAMES))); w[:, s3] = .72; w[:, n1] = .28; g = np.linspace(0, 1, len(th)); uv = np.stack([np.repeat(g * .42, k), np.tile(np.linspace(0, .12, k), len(th))], 1)
+    m = Mesh("cloth", v, grid(len(th), k), None, uv, np.tile([SLOT[slot], 0.], (len(v), 1)), W=w, shapes={}); out = v - ax(0) * [1, 0, 1]; out[:, 1] = .02; return facing(m, out)
 
 
 def placket(c, cl, y0, y1, slot, buttons, off=0.0, lift=.0015, step=.085):
@@ -219,7 +242,7 @@ def placket(c, cl, y0, y1, slot, buttons, off=0.0, lift=.0015, step=.085):
 def trousers(c, spec):
     b = c.b; f = c.f; hip = c.P("hips"); sel = (c.foot[f].max(1) < .9) & (c.arm[f].max(1) < .05) & (c.hand[f].max(1) < .02) & (b.v[f][:, :, 1].max(1) < hip[1] + .22); p = K.Piece(b.v, b.W, f[sel]).compact(); wy = hip[1] + spec.get("waist", .055); p = p.cut(p.v[:, 1] - wy)
     for x in "LR": e, w = c.P("shin" + x), c.P("foot" + x); a = unit(w - e); ln = np.linalg.norm(w - e); p = p.cut((p.v - e) @ a - ln * spec.get("length", .985), lambda q, e=e: q[1] < .3 and q[0] * e[0] > 0)
-    p = K.subdivide(p); A = p.A(); c0 = M.lbs(p.v, p.W, c.M0); up = ss(.55, .85, c0[:, 1] / hip[1]); c0 = M.smooth(c0, A, 26, .5, .35 + .65 * up); low = ss(.62, .10, c0[:, 1] / hip[1]); c0 = c0 + normals(c0, p.tri()) * (.008 + spec["cut"] * (.35 + .65 * low) * (1 - .6 * ss(.93, 1.04, c0[:, 1] / hip[1])))[:, None]; pin = np.maximum(np.clip(1 - (wy - c0[:, 1]) / .03, 0, 1), .35 * ss(.10, .05, c0[:, 1]))
+    p = K.subdivide(p); A = p.A(); c0 = M.lbs(p.v, p.W, c.M0); up = ss(.55, .85, c0[:, 1] / hip[1]); c0 = bridge(c0, ss(hip[1] - .055, hip[1] - .01, c0[:, 1]) * .8); c0 = M.smooth(c0, A, 26, .5, .35 + .65 * up); low = ss(.62, .10, c0[:, 1] / hip[1]); c0 = c0 + normals(c0, p.tri()) * (.008 + spec["cut"] * (.35 + .65 * low) * (1 - .6 * ss(.93, 1.04, c0[:, 1] / hip[1])))[:, None]; pin = np.maximum(np.clip(1 - (wy - c0[:, 1]) / .03, 0, 1), .35 * ss(.10, .05, c0[:, 1]))
     if FAST: r = [(c0, None), (M.lbs(M.unlbs(c0, p.W, c.M0), p.W, c.M1), None)]
     else: r = K.drape(b, p, c0, (c.st, c.si), c.collider((c.arm < .1) & (c.hand < .1) & (b.v[:, 1] < hip[1] + .25)), pin, steps=(40, 54), grow=.012 + .05 * low * (1 - .3 * up), bend=.14, leash=.030, seed=c.p["age"] + 7, log=c.p["id"] + " trousers")
     cl = Cloth(c, p, r[0][0], r[1][0]); ms = [cl.mesh("trousers", fabric_uv(c, p, cl.v0, p.W))]
@@ -237,20 +260,8 @@ def trousers(c, spec):
 
 
 def shoes(c, spec):
-    """Taken from the foot, with the toes smoothed into one shape, on a sole."""
-    ms = []; b = c.b
-    for x in "LR":
-        fs = b.W[:, [IDX["foot" + x], IDX["toes" + x]]].sum(1); ank = c.P("foot" + x); f = c.f[(fs[c.f].min(1) > .35) & (b.v[c.f][:, :, 1].max(1) < ank[1] + .075)]; p = K.Piece(b.v, b.W, f).compact(); A = p.A(); v = p.v; toe = ss(ank[2] - .09, ank[2] - .16, v[:, 2]); v = M.smooth(v, A, 90, .6, np.clip(.12 + .88 * toe, 0, 1)); n = normals(v, p.tri()); v = v + n * (.0065 + .004 * toe)[:, None]; tip = v[:, 2].min(); v[:, 2] -= .012 * ss(tip + .05, tip, v[:, 2])
-        so = .022; low = v[:, 1] < so + .004; v[:, 1] = np.maximum(v[:, 1], so - .002); W = np.zeros((len(v), len(NAMES))); tw = ss(ank[2] - .125, ank[2] - .165, v[:, 2]); W[:, IDX["foot" + x]] = 1 - tw; W[:, IDX["toes" + x]] = tw; q = K.Piece(v, W, p.f); q = K.subdivide(q); v, W = q.v, q.W; v[:, 1] = np.maximum(v[:, 1], so - .002); t = q.tri()
-        if spec.get("lace", True): fr = ss(.012, .0, np.abs(v[:, 0] - (ank[0] * 1.03 + (v[:, 2] - ank[2]) * (-.12 if x == "R" else .12)))) * ss(ank[2] - .115, ank[2] - .09, v[:, 2]) * ss(ank[2] + .0, ank[2] - .03, v[:, 2]); v = v + normals(v, t) * (.0022 * fr * (.6 + .4 * np.sin(v[:, 2] * 520)))[:, None]
-        m = Mesh("cloth", v, t, None, np.stack([v[:, 0], v[:, 2]], 1) * 1.0, np.tile([SLOT["shoe"], 0.], (len(v), 1)), W=W); ms.append(facing(m, v - v.mean(0)))
-        for l in q.loops():
-            P = v[l]; k = len(l); inn = np.array([P.mean(0)[0], 0, P.mean(0)[2]]); r = np.concatenate([P, P + [0, .003, 0] + unit((inn - P) * [1, 0, 1]) * .004, P - [0, .02, 0] + unit((inn - P) * [1, 0, 1]) * .008]); r = r.reshape(3, k, 3).transpose(1, 0, 2).reshape(-1, 3); ms.append(facing(Mesh("cloth", r, grid(k, 3, True), None, r[:, :2], np.tile([SLOT["shoe"], 0.], (len(r), 1)), W=np.repeat(W[l], 3, 0)), r - r.mean(0) + [0, .02, 0]))
-        from scipy.spatial import ConvexHull
-        P = v[v[:, 1] < .045][:, [0, 2]]; hl = P[ConvexHull(P).vertices]; hl = np.concatenate([hl, hl[:1]]); s_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(hl, axis=0), axis=1))]; g = np.linspace(0, s_[-1], 45)[:-1]; o = np.stack([np.interp(g, s_, hl[:, 0]), np.interp(g, s_, hl[:, 1])], 1)
-        for _ in range(3): o = o + ((np.roll(o, 1, 0) + np.roll(o, -1, 0)) / 2 - o) * .5
-        ce = o.mean(0); mid = (o[:, 1] > ank[2] - .075) & (o[:, 1] < ank[2] - .005); k = len(o); d = unit(o - ce); rings = [np.c_[o[:, 0] - d[:, 0] * .010, np.full(k, so + .002), o[:, 1] - d[:, 1] * .010], np.c_[o[:, 0] + d[:, 0] * .003, np.full(k, so + .001), o[:, 1] + d[:, 1] * .003], np.c_[o[:, 0] + d[:, 0] * .004, np.full(k, so - .004), o[:, 1] + d[:, 1] * .004], np.c_[o[:, 0] + d[:, 0] * .002, np.where(mid, .010, .001), o[:, 1] + d[:, 1] * .002], np.c_[o[:, 0] * .3 + ce[0] * .7, np.full(k, .001), o[:, 1] * .3 + ce[1] * .7]]
-        r = np.stack(rings, 1).reshape(-1, 3); tw = ss(ank[2] - .125, ank[2] - .165, r[:, 2]); W = np.zeros((len(r), len(NAMES))); W[:, IDX["foot" + x]] = 1 - tw; W[:, IDX["toes" + x]] = tw; ms.append(facing(Mesh("cloth", r, grid(k, 5, True), None, r[:, [0, 2]], np.tile([SLOT["sole"], 0.], (len(r), 1)), W=W), r - [ce[0], .02, ce[1]]))
+    ms = []
+    for x in "LR": ms += E.shoe(c, x, SLOT["shoe"], SLOT["sole"], spec.get("boot", 0.0)) + E.sock(c, x, SLOT["sock"])
     return ms
 
 
@@ -324,21 +335,27 @@ def eyes(c):
 
 
 # ------------------------------------------------------------------ light that does not reach everywhere
-def occlusion(c, meshes, casters, rays=40):
-    """Vertex colour: r = open to the windows (sideways and up), g = open to the ceiling, b = open all round, measured while sitting at work (feet and trousers: standing as well)."""
-    cv, ct, k = [], [], 0
-    for m in casters: v = M.lbs(m.v + m.shapes.get("sit", 0), m.W, c.M1); cv.append(v); ct.append(m.t + k); k += len(v)
-    tr = BVHTree.FromPolygons(np.concatenate(cv).tolist(), np.concatenate(ct).tolist()); i = np.arange(rays) + .5; ph = np.arccos(1 - 2 * i / rays); th = np.pi * (1 + 5 ** .5) * i; D = np.stack([np.cos(th) * np.sin(ph), np.cos(ph), np.sin(th) * np.sin(ph)], 1); wall = np.exp(-((D[:, 1] - .12) / .42) ** 2); ceil = np.clip(D[:, 1], 0, 1) ** 1.2 + .02
-    for m in meshes:
-        P = M.lbs(m.v + m.shapes.get("sit", 0), m.W, c.M1); A = np.einsum("vb,bij->vij", m.W, c.M1[:, :3, :3]); N = unit(np.einsum("vij,vj->vi", A, m.n)); key = np.round(P / .0045).astype(int); _, u, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); out = np.zeros((len(u), 3))
-        for a, q in enumerate(u):
-            n = N[q]; dn = D @ n; o = Vector(P[q] + n * .0025); acc = np.zeros(3); tot = np.zeros(3)
-            for r in np.nonzero(dn > .05)[0]:
-                w = np.array([wall[r], ceil[r], 1.0]) * dn[r]; tot += w; h = tr.ray_cast(o, Vector(D[r]), .45)
-                if h[0] is None: acc += w
-                else: acc += w * min(1, h[3] / .45) ** 2 * .6
-            out[a] = acc / np.maximum(tot, 1e-6)
-        m.col = np.c_[out[inv], m.col[:, 3]]
+def occlusion(c, meshes, casters, rays=40, poses=None):
+    """Vertex colour: r = open to the windows (sideways and up), g = open to the ceiling, b = open all round, measured sitting at work. poses: measures a list of
+    (skin matrices, share of the "sit" shape) instead and returns the results."""
+    one = poses is None; res = []
+    for Mt, sit in poses or [(c.M1, 1.0)]:
+        cv, ct, k = [], [], 0
+        for m in casters: v = M.lbs(m.v + m.shapes.get("sit", np.zeros_like(m.v)) * sit, m.W, Mt); cv.append(v); ct.append(m.t + k); k += len(v)
+        tr = BVHTree.FromPolygons(np.concatenate(cv).tolist(), np.concatenate(ct).tolist()); i = np.arange(rays) + .5; ph = np.arccos(1 - 2 * i / rays); th = np.pi * (1 + 5 ** .5) * i; D = np.stack([np.cos(th) * np.sin(ph), np.cos(ph), np.sin(th) * np.sin(ph)], 1); wall = np.exp(-((D[:, 1] - .12) / .42) ** 2); ceil = np.clip(D[:, 1], 0, 1) ** 1.2 + .02; got = []
+        for m in meshes:
+            P = M.lbs(m.v + m.shapes.get("sit", np.zeros_like(m.v)) * sit, m.W, Mt); A = np.einsum("vb,bij->vij", m.W, Mt[:, :3, :3]); N = unit(np.einsum("vij,vj->vi", A, m.n)); key = np.round(P / .0045).astype(int); _, u, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); out = np.zeros((len(u), 3))
+            for a, q in enumerate(u):
+                n = N[q]; dn = D @ n; o = Vector(P[q] + n * .0025); acc = np.zeros(3); tot = np.zeros(3)
+                for r in np.nonzero(dn > .05)[0]:
+                    w = np.array([wall[r], ceil[r], 1.0]) * dn[r]; tot += w; h = tr.ray_cast(o, Vector(D[r]), .45)
+                    if h[0] is None: acc += w
+                    else: acc += w * min(1, h[3] / .45) ** 2 * .6
+                out[a] = acc / np.maximum(tot, 1e-6)
+            got.append(out[inv])
+            if one: m.col = np.c_[out[inv], m.col[:, 3]]
+        res.append(got)
+    return res
 
 
 def far_copy(ms, target, name):
@@ -372,7 +389,7 @@ def build(src, p):
     cl, ms = top(c, s["top"]); cloth = ms; under = None
     if s["top"].get("turned"): cloth += turned(c, s, cl)
     if s.get("under"): under, m2 = shirt_front(c, s["under"]); cloth += m2
-    if s.get("collar"): cloth.append(collar(c, s["collar"], "shirt" if s.get("under") else "top"))
+    if s.get("collar"): cloth.append(collar(c, s["collar"], cl, s["collar"].get("slot", "shirt" if s.get("under") else "top")))
     ny = (c.M0[IDX["spine3"]] @ np.r_[c.P("neck1"), 1])[1]
     if s.get("placket"): cloth += placket(c, under or cl, ny - s["placket"][0], (c.P("spine3")[1] - s["under"]["depth"] + .03) if under else cl.hem + .03, "shirt" if under else "top", "button")
     if s["top"].get("open"):
@@ -380,13 +397,14 @@ def build(src, p):
         for k in range(5):
             y = vy - .012 - k * (vy - cl.hem - .03) / 4.6; h = btree.ray_cast(Vector((0, y, z)), Vector((0, 0, 1)))
             if h[0] is not None: cloth.append(disc(c, cl, np.array(h[0]) + [0, 0, 0], .0095, .0095, "button", 14))
+    if s.get("vest"): cloth += E.vest(c, cl, "vest", "band", (Cloth, ribbon, band), SLOT)[1]
     tcl, m3 = trousers(c, s["trousers"]); cloth += m3; cloth += shoes(c, s.get("shoes", {}))
     if s.get("lanyard"): cloth += lanyard(c, cl, s["lanyard"])
     if s.get("watch"): cloth += watch(c, s["watch"])
     # hair
-    line = H.hairline(p["hairline"]); rng = np.random.default_rng(p["age"] * 7); hair = {"parted": H.style_parted, "bun": H.style_bun, "crop": H.style_crop, "bob": H.style_bob}[p["style"]](sk, line, rng, **p.get("style_args", {}))
-    gear = headset(c, sk, s["headset"], hair)
-    if s.get("glasses"): gear += glasses(c, sk, s["glasses"])
+    line = H.hairline(p["hairline"]); rng = np.random.default_rng(p["age"] * 7); hair = {"parted": E.parted, "bun": E.back, "crop": E.crop, "bob": E.bob, "swept": E.swept}[p["style"]](sk, line, rng, **p.get("style_args", {}))
+    gear = headset(c, sk, s["headset"], hair) if "headset" in s else []
+    if "glasses" in s: gear += glasses(c, sk, s["glasses"])
     lens = [m for m in gear if m.name == "lens"]; cloth += [m for m in gear if m.name != "lens"]
     # skin that shows
     f = c.f; uv, area = X.atlas(src, b.body); V = b.v[f]; keep = area != "body"; nd = cl.nd(b.v)[f].max(1); keep |= (nd > -.045) & (np.abs(V[:, :, 0]).max(1) < .16) & (c.arm[f].max(1) < .5)
@@ -413,12 +431,19 @@ def build(src, p):
     if p.get("beard"):
         bs = p["beard"]
         def bm(P_):
-            ax = np.abs(P_[..., 0]); y = P_[..., 1] - e[1]; z = P_[..., 2] - e[2]; ly = c.lip[1] - e[1]; jaw = ss(bs.get("top", .030), bs.get("top", .030) - .02, (y - ly) - np.interp(ax, [0, .03, .062, .075], [-.012, -.012, .022, .055])); jaw = jaw * ss(-.075, -.055, y - ly); must = ss(.004, .008, y - ly) * ss(.024, .019, y - ly) * ss(.036, .028, ax); jaw = np.maximum(jaw * ss(.0, .006, np.hypot(ax / 1.9, (y - ly)) - .009), must); return np.clip(jaw * ss(.095, .075, z), 0, 1)
+            ax = np.abs(P_[..., 0]); y = P_[..., 1] - e[1]; z = P_[..., 2] - e[2]; ly = c.lip[1] - e[1]; jaw = ss(bs.get("top", .030), bs.get("top", .030) - .02, (y - ly) - np.interp(ax, [0, .03, .062, .075], [-.012, -.012, .022, .055])); jaw = jaw * ss(-.075, -.055, y - ly); must = ss(.004, .008, y - ly) * ss(.024 - (.003 if bs.get("must") else 0), .017, y - ly - .10 * ax * bool(bs.get("must"))) * ss(.036, .026, ax); jaw = np.maximum(jaw * ss(.0, .006, np.hypot(ax / 1.9, (y - ly)) - .009) * (0 if bs.get("must") else 1), must * (1.15 if bs.get("must") else 1)); return np.clip(jaw * ss(.095, .075, z), 0, 1)
         beard = bm; mv = bm(raw) * (np.interp(np.arange(len(raw)), [0, 1], [1, 1]))
+        if bs.get("shell"): bv = np.zeros(len(b.v)); bv[sk.idx] = mv * (1 - np.clip(mk["lips"][sk.idx] * 1.8, 0, 1)); fz += E.beard(c, bv, bs["shell"])
         if bs.get("count"): fz.append(H.fuzz(sk, sample_mask(sk, mv * (1 - np.clip(mk["lips"][sk.idx] * 1.6, 0, 1))), rng, bs["count"], lambda q: bs["len"] * (1.0 if q[1] < c.lip[1] else .75), .0105, lambda q, n: np.array([np.sign(q[0]) * .35, -1.0, -.15]) if q[1] < c.lip[1] else np.array([np.sign(q[0]) * .9, -.8, -.1]), cols=(3, 4, 5), lift=.0030))
     fuzz = M.join("fuzz", fz); root = np.concatenate([m.root for m in fz]); near = nearest_skin(c, root); fuzz.shapes = {n: np.einsum("nk,nki->ni", near[1], d[near[0]]) for n, d in shapes.items()}; fuzz.W = np.einsum("nk,nkb->nb", near[1], b.W[near[0]])
     cloth = budget(cloth, 31500); eye = eyes(c); hairm = M.join("hair", hair); clothm = M.join("cloth", cloth); mouth = M.join("mouth", inner); print("  triangles near:", {m.name: len(m.t) for m in (skin, mouth, fuzz, eye, hairm, clothm)}, sum(len(m.t) for m in (skin, mouth, fuzz, eye, hairm, clothm)), f"{time.time() - t0:.0f} s", flush=True)
-    hold = {m.name: m.col[:, 3].copy() for m in (hairm, fuzz)}; solidhair = [m for m in hair if m.uv2[0, 0] != 2.0][:1] + [m for m in hair if m.uv2[0, 0] != 2.0][1:]; occlusion(c, [skin, clothm], [skin, clothm] + solidhair, 26 if FAST else 48); occlusion(c, [eye, mouth], [skin], 40); rc = hairm.col[:, 0:3].copy(); hs = Mesh("x", hairm.v, hairm.t, unit(hairm.n), None, None, None, hairm.W); occlusion(c, [hs], [skin, clothm], 20); hairm.col[:, :3] = hs.col[:, :3] * rc
+    hold = {m.name: m.col[:, 3].copy() for m in (hairm, fuzz)}; solidhair = [m for m in hair if m.uv2[0, 0] != 2.0][:1] + [m for m in hair if m.uv2[0, 0] != 2.0][1:]; (st_s, st_c), (si_s, si_c) = occlusion(c, [skin, clothm], [skin, clothm] + solidhair, 26 if FAST else 48, [(c.M0, 0.0), (c.M1, 1.0)]); hd = c.sum(HANDS + ["farmL", "farmR", "farmtL", "farmtR"])[skin.vid][:, None]; skin.col = np.c_[si_s * (1 - hd) + np.maximum(st_s, si_s) * hd, skin.col[:, 3]]
+    _, wi = np.unique(np.round(clothm.v / 2e-5).astype(np.int64), axis=0, return_inverse=True); wi = wi.ravel(); nb = M.neighbours(wi[clothm.t], wi.max() + 1); cnt = np.bincount(wi)[:, None]
+    def calm(x):
+        q = np.stack([np.bincount(wi, x[:, k]) for k in range(3)], 1) / cnt
+        for _ in range(4): q = q + (nb @ q - q) * .5
+        return (.16 + .84 * q)[wi]
+    st_c, si_c = calm(st_c), calm(si_c); clothm.col = np.c_[st_c, clothm.col[:, 3]]; clothm.uv2[:, 1] = np.clip((si_c[:, 2] + .06) / (st_c[:, 2] + .06), .05, 1.6); occlusion(c, [eye, mouth], [skin], 40); rc = hairm.col[:, 0:3].copy(); hs = Mesh("x", hairm.v, hairm.t, unit(hairm.n), None, None, None, hairm.W); occlusion(c, [hs], [skin, clothm], 20); hairm.col[:, :3] = hs.col[:, :3] * rc
     print(f"  light {time.time() - t0:.0f} s", flush=True)
     far = [far_copy([Mesh("skin", skin.v, skin.t, skin.n, skin.uv, skin.uv2, skin.col, skin.W, shapes={n: skin.shapes[n] for n in ("jaw", "blinkL", "blinkR", "smile")}, weld=skin.weld)], 3000, "skin"), far_cloth(cloth, 3700), far_copy([hairm], 1300, "hair")]
     far[1].shapes = {"sit": far[1].shapes["sit"]}

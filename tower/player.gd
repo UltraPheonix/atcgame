@@ -368,11 +368,12 @@ func go_to_position(pos: StringName) -> void:
 	unfocus(); set_binoculars(false)
 	if gun_on and pos == &"APP": put_light_gun()
 	if seated: seated.leave(); seated = null
-	var t: Transform3D = _tower.seat_transform(pos)
+	var t: Transform3D = People.beside(pos, _tower.seat_transform(pos))
 	_set_active(pos); _travel(t, EYE)
 
 func sit(chair: TowerChair) -> void:
 	if seated: return
+	People.make_room(chair)
 	var at_desk := chair.near_desk(); seated = chair; rolled = false; _sat_at = Time.get_ticks_msec() * 0.001; chair.take()
 	var t: Transform3D
 	if at_desk: t = _tower.seat_transform(chair.pos_id, true); _set_active(chair.pos_id)

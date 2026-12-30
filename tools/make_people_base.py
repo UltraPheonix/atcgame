@@ -89,6 +89,7 @@ def macro(src, v, gender, age, muscle, weight, height, race, prop=.6, cup=.5, fi
     tri = lambda x, lo, mid, hi: {lo: max(0, 1 - 2 * x), mid: 1 - abs(2 * x - 1), hi: max(0, 2 * x - 1)}
     M = tri(muscle, "minmuscle", "averagemuscle", "maxmuscle"); W = tri(weight, "minweight", "averageweight", "maxweight")
     def add(n, w):
+        if w > .004 and not src.has(n): print('  shape not in the pack, left out:', n, round(float(w), 3)); return
         if w > .004: i, d = src.target(n); v[i] += d * w
     for g, gw in G.items():
         for ag, aw in ages.items():

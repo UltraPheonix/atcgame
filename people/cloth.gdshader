@@ -3,10 +3,11 @@ render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specula
 // Everything a person wears. UV2.x picks the slot (see SLOTS in people/look.gd): its colour, weave, thread size and shine. UV is in metres on cloth.
 #include "res://people/light.gdshaderinc"
 uniform sampler2DArray weave : filter_linear_mipmap_anisotropic, repeat_enable;    // rg relief, b shade
-uniform vec3 colors[16];           // linear
-uniform vec4 kinds[16];            // x: weave 0..3, or -1 smooth, -2 ribbed, -3 the ID card  y: tiles per metre  z: roughness  w: fuzz (wool) or metal when below zero
+uniform vec3 colors[18];           // linear
+uniform vec4 kinds[18];            // x: weave 0..3, or -1 smooth, -2 ribbed, -3 the ID card  y: tiles per metre  z: roughness  w: fuzz (wool) or metal when below zero
 uniform vec3 trim = vec3(0.10, 0.25, 0.45);
 uniform float far = 0.0;
+instance uniform float sit = 0.0;       // 1 = sitting: the lap is in the shade then
 void vertex() { wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
 float box(vec2 p, vec2 a, vec2 b) { vec2 q = smoothstep(a - 0.004, a + 0.004, p) * (1.0 - smoothstep(b - 0.004, b + 0.004, p)); return q.x * q.y; }
 void fragment() {
@@ -22,6 +23,7 @@ void fragment() {
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(nn, 0.0)).xyz); vec3 px = normalize(TANGENT * n.x + BINORMAL * n.y + nn); vec3 wp = normalize((INV_VIEW_MATRIX * vec4(px, 0.0)).xyz);
 	float v = clamp(dot(nn, VIEW), 0.0, 1.0); float rim = pow(1.0 - v, 3.0) * fuzz;
 	ALBEDO = c * shade * (1.0 + rim * 0.55); METALLIC = k.w < 0.0 ? 0.85 : 0.0; ROUGHNESS = k.z; SPECULAR = k.x > -0.5 || k.x < -1.5 ? 0.22 : 0.5;
-	vec3 e = inside_light(wp, COLOR.rgb, vec3(0.92, 1.0, 1.04)); IRRADIANCE = vec4(e * (FRONT_FACING ? 1.0 : 0.45), 1.0);
-	AO = COLOR.b * clamp(dot(level, vec3(1.4)) + 0.2, 0.0, 1.0); AO_LIGHT_AFFECT = 0.2; EMISSION = c * e * rim * 0.35;
+	vec3 op = COLOR.rgb * mix(1.0, UV2.y, sit); vec3 e = inside_light(wp, op, vec3(0.92, 1.0, 1.04)); IRRADIANCE = vec4(e * (FRONT_FACING ? 1.0 : 0.45), 1.0);
+	AO = op.b * clamp(dot(level, vec3(1.4)) + 0.2, 0.0, 1.0); AO_LIGHT_AFFECT = 0.2; EMISSION = c * e * rim * 0.35;
+	if (s == 17) { float b = pow(clamp(dot(nn, VIEW), 0.0, 1.0), 2.0); EMISSION += vec3(0.75, 0.78, 0.80) * dot(e, vec3(0.33)) * 0.6 * b; }      // the bright bands of the vests throw light back
 }

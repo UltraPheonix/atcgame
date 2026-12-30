@@ -83,7 +83,7 @@ func run() -> Array:
 	# positions, chairs, screens
 	for pos in Airport.POSITIONS:
 		p.go_to_position(pos); for i in 110: await tree.physics_frame
-		var want: Vector3 = t.seat_transform(pos).origin; check(p.global_position.distance_to(want - Vector3(0, 1.68, 0)) < 0.1, "go_to %s ended %s" % [pos, loc()])
+		var want: Vector3 = People.beside(pos, t.seat_transform(pos)).origin; check(p.global_position.distance_to(want - Vector3(0, 1.68, 0)) < 0.1, "go_to %s ended %s" % [pos, loc()])
 	check(loc().y < 46.0, "Approach is in the radar room")
 	p.sit(t.chairs[&"APP"]); for i in 80: await tree.physics_frame
 	check(absf(p._eye - (t.seat_transform(&"APP", true).origin.y - p.global_position.y)) < 0.02 and p._eye > 1.1 and p._eye < 1.5 and p.seated != null, "sitting, the eye is at %.2f m" % p._eye); p.stand_up(); for i in 80: await tree.physics_frame
