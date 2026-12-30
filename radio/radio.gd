@@ -108,6 +108,7 @@ func start_voices(force := false) -> void:
 	if voices != null: return
 	voices = RadioVoices.new(); voices.name = "Voices"; add_child(voices)
 	voices.enabled = bool(Settings.get_v("audio/voices")); voices.start(force)
+	for n in [&"RadioStby", &"RadioSpk"]: if AudioServer.get_bus_index(n) < 0: _add_bus(n)      # before the speakers take theirs: a bus can only send to an older one
 	for p in channels:
 		var s := RadioSpeaker.new(); s.name = "Speaker_" + String(p); s.voices = voices; s.by_itself = false; add_child(s); channels[p].speaker = s
 	_atis_speaker = RadioSpeaker.new(); _atis_speaker.name = "Speaker_ATIS"; _atis_speaker.voices = voices; _atis_speaker.by_itself = false; add_child(_atis_speaker)
@@ -688,15 +689,10 @@ func trim_db(pos: StringName) -> float:
 ## Which way a frequency sounds: normal, the spare radio (an older, smaller set: less bass, less treble) or the loudspeaker (small and boxy, in a room).
 func _colour(c: Channel) -> void:
 	if c.speaker == null: return
-	var db := trim_db(c.pos); var players := c.speaker.get_children()
-	if absf(db - c.trim) > 0.05:
-		c.speaker.level_db += db - c.trim
-		for p in players: if p is AudioStreamPlayer: p.volume_db += db - c.trim
-		c.trim = db
+	var db := trim_db(c.pos)
+	if absf(db - c.trim) > 0.05: c.speaker.level_db += db - c.trim; c.trim = db
 	var rx := &"RadioStby" if on_standby(c.pos) else (&"RadioSpk" if c.loud else &"RadioRx")
-	if AudioServer.get_bus_index(rx) < 0: _add_bus(rx)
-	for p in players:
-		if p is AudioStreamPlayer and p.bus != rx and p.bus in [&"RadioRx", &"RadioStby", &"RadioSpk"]: p.bus = rx
+	c.speaker.route(rx)
 
 func _add_bus(n: StringName) -> void:
 	var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, n); AudioServer.set_bus_send(i, &"RadioRx")

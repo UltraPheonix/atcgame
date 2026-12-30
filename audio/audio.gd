@@ -7,6 +7,7 @@ extends Node
 ##   loop_at("siren", node)                 looping AudioStreamPlayer3D as a child of the node (free it or stop() it yourself)
 ##   set_inside(m)                          0 = open air on the catwalk, about 0.7 = behind the cab glass (default), 1 = the windowless radar room
 ##   attach_aircraft(ac, visual)            engine sound that follows the aircraft; removed together with the visual
+##   take_way() tune_way() free_way()       a radio of its own for one voice (radio/speaker.gd); buses Phone, RedLine, Hall and Room for the other ways to an ear
 ## Alarms (Bus.alert_raised), thunder, touchdowns, crash phone, sirens, ui_sound, wind, rain, room tone and menu music need no calls.
 
 const DIR := "res://assets/audio/"
@@ -30,6 +31,8 @@ var _alarms := {}                     ## alert id -> {sound, t, n}
 var _alarm := AudioStreamPlayer.new()
 var _siren: AudioStreamPlayer3D
 var _lp: Array[AudioEffectLowPassFilter] = []
+var _free_ways: Array[StringName] = []
+var _way_count := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -71,25 +74,76 @@ func _make_buses() -> void:
 	for n in [&"Radio", &"Ambience", &"Effects", &"UI"]: _bus(n, &"Master")
 	if AudioServer.get_bus_index(&"RadioRx") >= 0: return
 	var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -1.0; lim.release = 0.15; AudioServer.add_bus_effect(0, lim)
-	# received speech: narrow band, a little grit, levelled like an AM receiver with automatic gain
+	# the receiver in the tower: everything that comes in by radio leaves it equally loud (microphone and transmitter of each voice: take_way)
 	var rx := _bus(&"RadioRx", &"Radio")
-	var hp := AudioEffectHighPassFilter.new(); hp.cutoff_hz = 350.0; hp.db = AudioEffectFilter.FILTER_24DB; hp.resonance = 0.5
-	var cp := AudioEffectCompressor.new(); cp.threshold = -22.0; cp.ratio = 5.0; cp.attack_us = 3000.0; cp.release_ms = 120.0; cp.gain = 13.0
-	var ds := AudioEffectDistortion.new(); ds.mode = AudioEffectDistortion.MODE_ATAN; ds.pre_gain = 3.0; ds.drive = 0.10; ds.keep_hf_hz = 16000.0; ds.post_gain = 0.0
-	var lp := AudioEffectLowPassFilter.new(); lp.cutoff_hz = 3000.0; lp.db = AudioEffectFilter.FILTER_24DB; lp.resonance = 0.5
-	var up := AudioEffectAmplify.new(); up.volume_db = 8.0 # the compressor and the shaper cost level
-	for e in [hp, cp, ds, lp, up]: AudioServer.add_bus_effect(rx, e)
+	_band(rx, 260.0, 3700.0, false); _squeeze(rx, -19.0, 2.6, 2.0, 5.0, 220.0)
 	# the player's own voice in the headset: same microphone, no radio path
 	var tx := _bus(&"RadioTx", &"Radio")
-	var hp2 := AudioEffectHighPassFilter.new(); hp2.cutoff_hz = 180.0; hp2.db = AudioEffectFilter.FILTER_12DB
-	var lp2 := AudioEffectLowPassFilter.new(); lp2.cutoff_hz = 5200.0; lp2.db = AudioEffectFilter.FILTER_12DB
-	var cp2 := AudioEffectCompressor.new(); cp2.threshold = -18.0; cp2.ratio = 2.5; cp2.gain = 10.0
-	for e in [hp2, lp2, cp2]: AudioServer.add_bus_effect(tx, e)
+	_band(tx, 150.0, 6200.0, false); _squeeze(tx, -20.0, 2.5, 6.0)
 	AudioServer.set_bus_volume_db(tx, -3.0)
+	# other ways to an ear: the telephone, the red line (an old set on its own wire), the loudspeaker of the hall, somebody beside you
+	var ph := _bus(&"Phone", &"Radio"); _band(ph, 300.0, 3300.0, true); _squeeze(ph, -24.0, 3.0, 8.5); _bite(ph, 0.26)
+	var red := _bus(&"RedLine", &"Radio"); _band(red, 430.0, 2550.0, true); _squeeze(red, -26.0, 4.0, 10.0); _bite(red, 0.42)
+	var hall := _bus(&"Hall", &"Radio"); _band(hall, 330.0, 4600.0, false); _squeeze(hall, -24.0, 3.0, 8.0); _bite(hall, 0.24)
+	var slap := AudioEffectDelay.new(); slap.dry = 1.0; slap.tap1_delay_ms = 62.0; slap.tap1_level_db = -11.0; slap.tap1_pan = 0.5; slap.tap2_delay_ms = 118.0; slap.tap2_level_db = -15.0; slap.tap2_pan = -0.5; slap.feedback_active = false; AudioServer.add_bus_effect(hall, slap)
+	var big := AudioEffectReverb.new(); big.room_size = 0.78; big.damping = 0.55; big.wet = 0.20; big.dry = 0.85; big.predelay_msec = 45.0; big.hipass = 0.15; AudioServer.add_bus_effect(hall, big)
+	var room := _bus(&"Room", &"Radio"); _band(room, 85.0, 11000.0, false); _squeeze(room, -18.0, 1.8, 3.0)
+	var near := AudioEffectReverb.new(); near.room_size = 0.24; near.damping = 0.72; near.wet = 0.075; near.dry = 0.97; near.predelay_msec = 9.0; AudioServer.add_bus_effect(room, near)
 	for b in [[&"Outside", &"Effects"], [&"OutsideAmb", &"Ambience"]]:
 		var i := _bus(b[0], b[1]); var f := AudioEffectLowPassFilter.new(); f.db = AudioEffectFilter.FILTER_12DB; f.resonance = 0.4
 		AudioServer.add_bus_effect(i, f); _lp.append(f)
 	_bus(&"Music", &"Ambience")
+
+func _band(bus: int, lo: float, hi: float, steep: bool) -> void:
+	var h := AudioEffectHighPassFilter.new(); h.cutoff_hz = lo; h.resonance = 0.8; var l := AudioEffectLowPassFilter.new(); l.cutoff_hz = hi; l.resonance = 0.8
+	h.db = AudioEffectFilter.FILTER_24DB if steep else AudioEffectFilter.FILTER_12DB; l.db = h.db
+	AudioServer.add_bus_effect(bus, h); AudioServer.add_bus_effect(bus, l)
+
+## Evens out the level. ratio is the true one: the engine counts every decibel over the threshold 2.08 times, so its own number has to be smaller
+## (its 5:1 would make loud words softer than quiet ones).
+func _squeeze(bus: int, from_db: float, ratio: float, gain: float, attack_ms := 3.0, release_ms := 95.0) -> void:
+	var c := AudioEffectCompressor.new(); c.threshold = from_db; c.ratio = 1.0 / (1.0 - (1.0 - 1.0 / ratio) / 2.08136898); c.gain = gain; c.attack_us = attack_ms * 1000.0; c.release_ms = release_ms; AudioServer.add_bus_effect(bus, c)
+
+## Overdrive, 0.1 barely .. 0.5 a microphone that is shouted into; louder peaks are bent, the level stays.
+func _bite(bus: int, drive: float) -> void:
+	var d := AudioEffectDistortion.new(); d.mode = AudioEffectDistortion.MODE_ATAN; d.keep_hf_hz = 16000.0; AudioServer.add_bus_effect(bus, d); _set_bite(d, drive)
+static func _set_bite(d: AudioEffectDistortion, drive: float) -> void:
+	var m := pow(10.0, drive * drive * 3.0) - 0.999; d.drive = drive; d.pre_gain = 0.0; d.post_gain = clampf(linear_to_db(atan(m) * (1.0 + drive * 8.0) / atan(m * 0.5) * 0.5), 0.0, 60.0)
+
+# ------------------------------------------------------------------ ways: one for every voice that can be on the air at the same time
+## Microphone and transmitter of one speaker, a bus of its own: band, presence, automatic level, overdrive, band again. Returns its name.
+## tune_way() makes it the set of whoever talks now; free_way() gives it back.
+func take_way() -> StringName:
+	if not _free_ways.is_empty(): return _free_ways.pop_back()
+	_way_count += 1
+	var n := StringName("Way%d" % _way_count); var i := _bus(n, &"RadioRx")
+	var h := AudioEffectHighPassFilter.new(); h.db = AudioEffectFilter.FILTER_12DB; h.resonance = 0.5
+	var eq := AudioEffectEQ10.new()
+	var l := AudioEffectLowPassFilter.new(); l.db = AudioEffectFilter.FILTER_24DB; l.resonance = 0.8
+	var h2 := AudioEffectHighPassFilter.new(); h2.db = AudioEffectFilter.FILTER_24DB; h2.resonance = 0.8
+	for e in [h, eq]: AudioServer.add_bus_effect(i, e)
+	_squeeze(i, -28.0, 5.0, 16.0, 2.0, 80.0); _bite(i, 0.4)
+	for e in [h2, l]: AudioServer.add_bus_effect(i, e)
+	tune_way(n, {}); return n
+
+func free_way(n: StringName) -> void:
+	if AudioServer.get_bus_index(n) >= 0 and not _free_ways.has(n): AudioServer.set_bus_send(AudioServer.get_bus_index(n), &"RadioRx"); _free_ways.append(n)
+
+## set: lo, hi (Hz), presence (dB around 2 kHz), box (dB around 500 Hz: a hollow mask is above 0), drive (0.1..0.5), gain (dB)
+func tune_way(n: StringName, set_: Dictionary) -> void:
+	var i := AudioServer.get_bus_index(n)
+	if i < 0: return
+	var lo: float = set_.get("lo", 320.0); var hi: float = set_.get("hi", 2900.0); var pres: float = set_.get("presence", 5.0); var box: float = set_.get("box", 0.0)
+	AudioServer.get_bus_effect(i, 0).cutoff_hz = lo * 0.6
+	var eq: AudioEffectEQ10 = AudioServer.get_bus_effect(i, 1)
+	for b in [[2, -5.0], [3, -3.0], [4, box], [5, pres * 0.4], [6, pres], [7, pres * 0.5]]: eq.set_band_gain_db(b[0], b[1])
+	_set_bite(AudioServer.get_bus_effect(i, 3), set_.get("drive", 0.4))
+	AudioServer.get_bus_effect(i, 4).cutoff_hz = lo; AudioServer.get_bus_effect(i, 5).cutoff_hz = hi
+	AudioServer.set_bus_volume_db(i, set_.get("gain", 0.0))
+
+func send_way(n: StringName, to: StringName) -> void:
+	var i := AudioServer.get_bus_index(n)
+	if i >= 0 and AudioServer.get_bus_send(i) != to: AudioServer.set_bus_send(i, to)
 
 func _volumes() -> void:
 	for b in [[&"Master", "audio/master"], [&"Radio", "audio/radio"], [&"Ambience", "audio/ambience"], [&"Effects", "audio/effects"]]:
