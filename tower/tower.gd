@@ -174,6 +174,7 @@ func _make_rain() -> void:
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4; mi.basis = Basis(Vector3.UP, -i * PI / 4.0); mi.visible = false; add_child(mi); _rain.append(mi)
 
 func _make_panels() -> void:
+	for st: String in StationPlaces.DESKS: var d := StationDesk.new().setup(st); d.add_to_group("station_desk"); add_child(d); _upstairs.append(d)
 	for id in TowerLayout.PANELS: _upstairs.append(add_panel(id, xf(TowerLayout.PANELS[id]), self))
 
 func add_panel(id: String, where: Transform3D, parent: Node) -> PanelScreen:

@@ -159,7 +159,7 @@ func server_for(job: String) -> String:
 
 static func desk_circuit(panel_id: String) -> String:
 	for p in ["del", "gnd", "twr", "app"]:
-		if panel_id.ends_with("_" + p): return "desk_" + p
+		if panel_id.trim_suffix("_l").trim_suffix("_r").ends_with("_" + p): return "desk_" + p      # also the three parts of the status bar
 	if panel_id == "console": return "rack_a"
 	if panel_id == "table" or panel_id == "big_air" or panel_id.begins_with("wall_"): return "big_screens"
 	if panel_id.begins_with("vid_") or panel_id == "brief_wall": return "big_screens"

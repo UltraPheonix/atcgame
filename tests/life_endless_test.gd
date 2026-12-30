@@ -9,7 +9,7 @@ func run() -> Array:
 		fp.open({"day": 20728 + d, "hour": 5.0, "traffic": 0.4, "staffing": {&"TWR": "PLAYER"}, "events": false}); var c: Dictionary = fp.today.duplicate()
 		if c.is_empty() or seen.has(c.id) or not c.id in ["works", "slots", "radar", "visit", "freight"]: Game.to_menu(); continue
 		var life: Life = Life.it; _need(life != null, "no life in endless play"); if life == null: break
-		_need(life.day.is_empty(), "%s began before its time" % c.id); Sim.hour = fposmod(c.from, 24.0) - 0.002
+		_need(life.day.is_empty(), "%s began before its time" % c.id); Sim.date = Almanac.date(int(floorf(c.from / 24.0))); Sim.hour = fposmod(c.from, 24.0) - 0.002
 		var did := {"shut": 0, "gap": 0.0, "radar": false}; var speed: float = DayCurve.speed(Sim)
 		for i in 60: Sim.step(0.1)
 		var t := 0.0
