@@ -8,8 +8,8 @@ const HALF := 760.0                                               ## where the l
 const HEARD := [["dest", "Flies to"], ["sid", "Way out"], ["alt", "First height"], ["cruise", "Later height"], ["freq", "Radio after take-off"], ["squawk", "Radar code"]]
 const FL_NOTE := ["even", "odd"]
 const HEAD_H := 90.0
-const ROW_H := 58.0
-const FACT_H := 44.0
+const ROW_H := 66.0
+const FACT_H := 50.0
 
 var ac: Aircraft = null
 var work := {}                   ## aircraft id -> {draft, stage: draft|sent|heard|done|handed, cmd, heard, text, t, note, checks}
@@ -290,7 +290,7 @@ func _table(y: float, w: Dictionary) -> void:
 
 func _checks(y: float, w: Dictionary) -> void:
 	var show := PanelCommon.guide("CLEARANCE") == 2; var l := facts(); var bad := l.filter(func(f): return not f.good).size()
-	UiKit.headline(self, y, HALF, "Compare first", "", ("%d not right" % bad if bad > 0 else "all right") if show else "touch what you have checked", UiKit.WAIT if show and bad > 0 else UiKit.DIM); y += UiKit.BAY_H; _check_y = y
+	UiKit.headline(self, y, size.x, "", ""); UiKit.headline(self, y, HALF, "Compare first", "", ("%d not right" % bad if bad > 0 else "all right") if show else "touch what you have checked", UiKit.WAIT if show and bad > 0 else UiKit.DIM); y += UiKit.BAY_H; _check_y = y
 	for f in l:
 		var c := Vector2(32, y + FACT_H * 0.5); var wrong: bool = show and not f.good; var ticked: bool = f.good if show else w.checks.get(f.key, false)
 		if wrong: draw_rect(Rect2(0, y, HALF, FACT_H), UiKit.WAIT_BG); UiKit.label(self, Rect2(c.x - 12, y, 24, FACT_H), "!", 25, UiKit.WAIT, UiKit.CENTER, true)
@@ -301,8 +301,8 @@ func _checks(y: float, w: Dictionary) -> void:
 
 ## A compass with the four ways out: where the flight goes and which way leaves in that direction. East of the line fly the odd heights, west of it the even ones.
 func _rose(r: Rect2) -> void:
-	UiKit.headline(self, r.position.y, size.x, "", "", "Where it goes"); draw_rect(Rect2(0, r.position.y + 1, 0, 0), UiKit.UP); UiKit.vline(self, r.position.x, r.position.y, r.end.y)
-	var c := Vector2(r.position.x + r.size.x * 0.5, r.position.y + UiKit.BAY_H + (r.size.y - UiKit.BAY_H) * 0.5); var rad := 66.0; var crs := course(); var up := Vector2(0, -1)
+	UiKit.label(self, Rect2(r.position.x + UiKit.SIDE, r.position.y, r.size.x - UiKit.SIDE * 2.0, UiKit.BAY_H), "Where it goes", UiKit.S_HEAD, UiKit.TEXT, UiKit.LEFT, true); UiKit.vline(self, r.position.x, r.position.y, r.end.y)
+	var c := Vector2(r.position.x + r.size.x * 0.5, r.position.y + UiKit.BAY_H + (r.size.y - UiKit.BAY_H) * 0.5); var rad := 76.0; var crs := course(); var up := Vector2(0, -1)
 	draw_arc(c, rad, 0, TAU, 72, UiKit.LINE2, 2.0, true); draw_line(c - Vector2(0, rad), c + Vector2(0, rad), UiKit.LINE, 2.0)
 	for a in range(0, 360, 30): var v := up.rotated(deg_to_rad(a)); draw_line(c + v * rad, c + v * (rad - (10 if a % 90 == 0 else 6)), UiKit.M_MARK, 2.0, true)
 	var said := job(); var sid := str((said.draft if said.stage == "draft" else said.cmd).get("sid", ""))

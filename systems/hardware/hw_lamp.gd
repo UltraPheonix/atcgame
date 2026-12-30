@@ -6,7 +6,7 @@ extends Node3D
 ##
 ## kinds:  led    small light in a bezel            value: bool | 0..1 | "green" "amber" "red" "blue" "white" "off", plus " blink", " fast" (blinks fast), " busy" (network traffic)
 ##         pilot  22 mm domed lamp                  value: the same
-##         tile   alarm window with two lines       value: the same, or "on", "on blink"          opts: lines ["Mains", "lost"], w 0.090, h 0.056
+##         tile   alarm window with two lines       value: the same, or "on", "on blink"          opts: lines ["Mains", "lost"], w 0.090, h 0.056, dark: true = a black window, only its letters light up
 ##         gauge  needle instrument                 value: a number     opts: min, max, unit, marks (numbers on the scale), zones [[from, to, "red"], ...], size (0.096), damping, round: true = needle in the middle
 ##         seven  segment digits                    value: a number or a text of digits, "-" and "."     opts: digits 4, decimals 0, size (digit height 0.020)
 ##         bar    row of light segments             value: 0..1         opts: segments 10, w 0.10, h 0.018 (taller than wide = stands up), low (below this it is red)
@@ -128,6 +128,7 @@ func _show() -> void:
 			var q := Quaternion(Vector3.BACK, lerpf(_sweep[0], _sweep[1], _now)); var t := _pivot - q * _pivot; body.set_instance_shader_parameter("q1", Vector4(q.x, q.y, q.z, q.w)); body.set_instance_shader_parameter("t1", Vector4(t.x, t.y, t.z, 0))
 		"bar": window.set_instance_shader_parameter("form", Vector4(1.0, float(opts.get("segments", 10)), window.get_meta("aspect"), _now + 0.0001))
 		"seven": pass
+		"tile" when opts.get("dark", false): letters.set_instance_shader_parameter("back", Vector4(_color.x, _color.y, _color.z, _now * 5.0))
 		_:
 			body.set_instance_shader_parameter("lit", Vector4(_color.x, _color.y, _color.z, _now * float(opts.get("bright", {"led": 2.0, "pilot": 1.25, "tile": 0.60}[kind]))))
 			if _omni: _omni.light_energy = _now * float(opts.get("light_energy", 0.35)); _omni.visible = _now > 0.01; _omni.light_color = Color(_color.x, _color.y, _color.z)
@@ -159,10 +160,10 @@ func _build() -> void:
 					_: pr.text(label, Vector2(g, 0), cap, ink, -1.0); size.x += w + 0.004
 		"pilot": var y := _plated(Vector2.ONE * 0.0155, 0.0155, bits, pr, 2); bits.append(["pilot", Transform3D(Basis(), Vector3(0, y, HwLook.TH if bits.size() > 0 else 0.0)), Vector2.ZERO, -1])
 		"tile":
-			size = Vector2(float(o.get("w", 0.090)), float(o.get("h", 0.056))); bits = [["tile", Transform3D.IDENTITY, size - Vector2(0.060, 0.060), -1]]; pr.shadow(Vector2.ZERO, size * 0.5, 0.0016, 0.5); pr.z = 0.0066
+			size = Vector2(float(o.get("w", 0.090)), float(o.get("h", 0.056))); var black: bool = o.get("dark", false); bits = [["tile", Transform3D.IDENTITY, size - Vector2(0.060, 0.060), -1]] if not black else [HwKit.plate(size.x, size.y, Vector2.ZERO, "black", 0)[0]]; pr.shadow(Vector2.ZERO, size * 0.5, 0.0016, 0.5); pr.z = 0.0066 if not black else 0.0024
 			var ls: PackedStringArray = PackedStringArray(o.lines) if o.has("lines") else HwKit.broken(label, 0.009, size.x - 0.014, 2); var cap := float(o.get("cap_size", minf(0.0100, (size.y - 0.012) / (ls.size() * 1.45)))); var wide := 0.001
 			for l in ls: wide = maxf(wide, HwKit.width(l, cap))
-			cap *= minf(1.0, (size.x - 0.013) / wide); pr.lines(ls, cap * (ls.size() * 1.45 - 0.45) * 0.5, 0.0, cap, Color(0.045, 0.045, 0.05), 0.0, false)
+			cap *= minf(1.0, (size.x - 0.013) / wide); pr.lines(ls, cap * (ls.size() * 1.45 - 0.45) * 0.5, 0.0, cap, Color(0.045, 0.045, 0.05) if not black else Color(0.50, 0.51, 0.52), 0.0, false)
 			if label == "": label = " ".join(ls)
 		"gauge": _build_gauge(bits, pr, white)
 		"seven", "bar":

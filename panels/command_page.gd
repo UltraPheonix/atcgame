@@ -60,7 +60,7 @@ func state() -> Array:
 	return ["Receiving", UiKit.DEP] if m.get("from") == "PILOT" else (["Sending", UiKit.WAIT] if m.get("player", false) else ["Computer talks", UiKit.DIM])
 
 func _head() -> void:
-	var s := state(); UiKit.top(self, size.x, "Radio", str(Airport.FREQ.get(panel.position_id, "")), 1.0, UiKit.TEXT, Color.TRANSPARENT, s[0], s[1])
+	var s := state(); UiKit.top(self, size.x, "Talk", str(Airport.FREQ.get(panel.position_id, "")), 1.0, UiKit.TEXT, Color.TRANSPARENT, s[0], s[1])
 
 ## What this desk should do now, in one short sentence: [step, words, colour]
 func guide() -> Array:
@@ -106,7 +106,7 @@ func _log(y: float, h: float) -> void:
 			if out.is_empty(): l = l.slice(0, maxi(1, int((room - 8.0) / lh))); l[-1] = _short(l[-1] + " ...", w, fs); out.append([m, l]) # the newest is always there
 			break
 		out.append([m, l]); room -= need
-		if out.size() > 11: break
+		if out.size() > 17: break
 	if out.is_empty(): UiKit.label(self, Rect2(UiKit.SIDE, y + 8, size.x - 36, 32), "Nothing said yet", UiKit.S_FACT, UiKit.FAINT); return
 	y += 10.0
 	for i in range(out.size() - 1, -1, -1):
@@ -163,7 +163,7 @@ func _nobody(y: float) -> void:
 	# what there is room for: the log, who needs you, who else is here, and what the other desks do. The log takes what is left over
 	var least := UiKit.BAY_H + LINE * mini(rest.size(), 2) if not rest.is_empty() else 0.0; var room := bottom - y - LOG_LOW - UiKit.BAY_H
 	var full := _elsewhere_h(true); var few := _elsewhere_h(false); var n := mini(list.size(), int((room - least - few) / rh)); var left := room - n * rh - least; var whole := left >= full; left -= full if whole else few
-	var more := clampi(rest.size() - 2, 0, int(maxf(left, 0.0) / LINE)); left -= more * LINE; var logh := LOG_LOW + minf(maxf(left, 0.0), 420.0); _log(y, logh); y += logh
+	var more := clampi(rest.size() - 2, 0, int(maxf(left, 0.0) / LINE)); left -= more * LINE; var logh := LOG_LOW + minf(maxf(left, 0.0), 700.0); _log(y, logh); y += logh
 	UiKit.headline(self, y, size.x, "Needs you" if here else "On this frequency", ("" if not list.is_empty() else "nobody") if n == list.size() else "%d more below" % (list.size() - n), "%d calling" % calling if calling > 0 else "", UiKit.WAIT); y += UiKit.BAY_H
 	for i in n:
 		var x: Dictionary = list[i]; var a: Aircraft = x.ac; var id := "call_%d" % a.id; var r := Rect2(0, y, size.x, rh); var bad: bool = x.tone == "emergency"

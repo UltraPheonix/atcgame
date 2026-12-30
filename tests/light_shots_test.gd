@@ -18,6 +18,7 @@ func run() -> Array:
 	cam.near = 0.05; cam.far = 90000.0; main.add_child(cam); card = _cards(); cam.add_child(card); card.position = Vector3(0, 0, -0.35); if a.has("lamps"): Game.tower.set_lamps(a.lamps)
 	for i in 20: await tree.process_frame
 	Sim.running = false; _memory("loaded")
+	if a.has("lite"): await PictureLite.apply(tree, a.lite)
 	if a.has("probe"): await tree.create_timer(3.0).timeout; _memory("3 s later"); main.queue_free(); return bad
 	if Game.player != null: Game.player.set_physics_process(false); Game.player.visible = a.has("hands")
 	for it: String in a.set.split(";", false):
@@ -38,7 +39,7 @@ func run() -> Array:
 	RenderingServer.render_loop_enabled = true; main.queue_free(); return bad
 
 func _memory(when: String) -> void:
-	var rss := ""; for l in FileAccess.get_file_as_string("/proc/self/status").split("\n"): if l.begins_with("Rss") or l.begins_with("VmRSS"): rss += l.replace("\t", " ").replace("  ", "") + "  "
+	var f := FileAccess.open("/proc/self/statm", FileAccess.READ); var rss := "resident %d MB" % (int(f.get_line().split(" ")[1]) / 256) if f != null else ""
 	var n := []; for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]: n.append(RenderingServer.get_rendering_info(k))
 	printerr("MEM %s: textures %d MB, buffers %d MB, static %d MB, pipelines canvas/mesh/surface/draw/special %s, %s at %d s" % [when, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576, OS.get_static_memory_usage() / 1048576, n, rss, Time.get_ticks_msec() / 1000])
 

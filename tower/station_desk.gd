@@ -66,7 +66,7 @@ func _corners() -> void:
 	c.set_meta("size", Vector2.ONE * CASE * 2.0); HwKit.set_level(c, HwKit.level_at(self))
 	var r := Node3D.new(); r.name = "Lamps"; r.transform = P.at(P.CORNERS.R); add_child(r); var pairs := AirportField.PAIRS
 	for q: Array in [["north", [pairs[0].replace("/", " "), "IN USE"], "red", 0.0455], ["south", [pairs[1].replace("/", " "), "IN USE"], "red", 0.0], ["call", ["SOMEBODY", "CALLS YOU"], "amber", -0.0455]]:
-		var k: String = q[0]; var l := HwLamp.make("tile", {"lines": q[1], "w": 0.070, "h": 0.041, "color": q[2], "seed": 30 + lamps.size(), "tell": func() -> String: return _tell(k)}); l.name = k.capitalize(); l.position = Vector3(0, q[3], 0.0004)
+		var k: String = q[0]; var l := HwLamp.make("tile", {"lines": q[1], "w": 0.070, "h": 0.041, "color": q[2], "seed": 30 + lamps.size(), "dark": true, "tell": func() -> String: return _tell(k)}); l.name = k.capitalize(); l.position = Vector3(0, q[3], 0.0004)
 		r.add_child(l); lamps[k] = l; l.bind(func() -> Variant: return lamp(k))
 
 ## Red: something is on this runway. Amber: you closed it, or somebody waits for an answer on your radio.
@@ -95,7 +95,7 @@ func light() -> void:
 		if s != null: day = s
 		if r != null: room = r
 		if f != null: fl = float(f)
-	mats.set_in("sky_l", day); mats.set_in("room_l", room); mats.set_in("room_l2", room); mats.set_in("flash", fl); mats.set_in("lamp_l", WARM * (0.10 + 0.70 * on * on) if on > 0.0 else Vector3.ZERO)
+	mats.set_in("sky_l", day); mats.set_in("room_l", room); mats.set_in("room_l2", room); mats.set_in("flash", fl); mats.set_in("lamp_l", WARM * (0.10 + 0.70 * on * on) if on > 0.0 else Vector3.ZERO); mats.lit_like(from)
 	_mat("opal").set_shader_parameter("glow", WARM * 2.6 * on * on)
 
 func _process(_d: float) -> void:

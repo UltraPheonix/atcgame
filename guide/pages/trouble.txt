@@ -18,7 +18,7 @@ You get full points if you are quick, fewer if you are slow. If you act on the w
 === f_planes | What a fault does to the planes
 A fault inside the tower reaches the sky within seconds. It is over when the machine works again, not before.
 = Approach radar dead | Center sends half as many planes, and they come 4 miles further apart. The waiting line outside grows.
-= Flight data dead | Delivery writes every clearance by hand: one in a minute and a half. Planes wait at the gates.
+= Flight data dead | Delivery writes every clearance by hand: one in two and a half minutes. Planes wait at the gates.
 = Ground radar dead in fog | Nobody sees the taxiways. One plane moves at a time, and Center sends half as many.
 = Runway lights off at night | Nobody lands. Every crew goes around until the lights are on.
 = Lights too bright at night | A crew asks you to turn them down. Medium is enough on a clear night.
