@@ -128,7 +128,7 @@ With a right they start at the first sign and do not ask. Without it they propos
 | `can_use(key, stand)` | `{ok, why, late_s, walk_min}` while a plane is dragged over another row |
 | `best(key, n := 3)` | the best other stands: `[{stand, score, note}]` |
 | `deicing()` | `{needed bool, order [key], working [key], fluid_l, minutes_each}` |
-| `free(kind := "terminal")` | `{free, of}` |
+| `free_stands(kind := "terminal")` | `{free, of}` |
 Orders: `move(key, stand)` - `tow(key, stand)` a parked plane, with the tow team - `hurry(key)` leaves sooner, some bags stay - `hold(key, minutes)` waits for passengers - `close(stand, minutes, why)` - `open(stand)` - `deice_first(key)`.
 These are the stands the simulation really uses: what you move here is where the plane goes.
 
@@ -154,7 +154,7 @@ Worn machines are the ones that fail. Drag a slot: call `check()` while it moves
 
 ## Phones: `b.phones`
 `waiting()` = `[{id, who "center", name "Bay Center", about "wants to know your landing rate", line "red"|"outside"|"inside", rings_s, incident, decision}]`, `log` `[{t, name, text, how "answered"|"missed"|"made"}]`, `book()` `[{id, name, can [{id, label, ok}]}]`.
-Orders: `pick_up(id)` the caller speaks, and what he knows or wants is there (new incident, new fact, or a decision) - `call(who, what)` from the phone book - `hang_up(id)`. `trust` `{center, airlines, police, press, town}` 0..100, `trust_words(who)`.
+Orders: `pick_up(id)` the caller speaks, and what he knows or wants is there (new incident, new fact, or a decision) - `ring(who, what)` from the phone book - `hang_up(id)`. `trust` `{center, airlines, police, press, town}` 0..100, `trust_words(who)`.
 
 ## The desk top: `b.desk` (the real things; the same functions, wired here)
 `items()` = `[{id, name, kind "phone"|"mic"|"cover"|"key"|"knob"|"lamp", value, ok, why, covered bool, note}]`: `phone_1 phone_2 red_line mic crash_alarm close_n close_s lights gen_start evacuate call_lamp`.

@@ -1,0 +1,110 @@
+class_name BossUpkeep
+extends RefCounted
+## Machines that wear out, the work that keeps them going, spare parts, and everything that was only patched. Worn machines are the ones that fail.
+
+const M := {    ## system -> [points an hour, min of work, who, part, what the service costs]
+	"gen1": [1.2, 12, "tech", "oil", "No first generator for 12 minutes"], "transformer": [0.8, 14, "tech", "fan", "The generator carries the tower"], "fuel_store": [0.7, 8, "tech", "seal", ""], "batteries": [0.6, 10, "tech", "battery", "Fewer minutes in a power cut"], "lines": [0.7, 9, "tech", "", ""], "board_main": [0.6, 8, "tech", "", ""],
+	"chillers": [1.6, 12, "tech", "filter", "One chiller for 12 minutes"], "water": [1.4, 10, "tech", "seal", "One pump for 10 minutes"], "cooling_unit": [2.2, 8, "tech", "filter", "The server hall gets a little warmer"], "computers": [1.3, 7, "tech", "card", ""], "network": [0.7, 6, "tech", "card", ""], "radar_computers": [0.9, 7, "tech", "card", "One radar computer"], "radio_main": [1.1, 9, "tech", "relay", "Spare radios for 9 minutes"], "aerials": [1.0, 8, "tech", "", ""], "hoses": [0.6, 6, "tech", "seal", ""], "lifts": [1.8, 9, "tech", "", "Everybody takes the stairs"], "doors": [0.8, 4, "tech", "", ""], "cameras": [1.0, 4, "tech", "", ""], "cloud": [1.2, 5, "tech", "", ""], "links": [0.3, 10, "tech", "", ""], "phones": [0.7, 6, "tech", "card", ""],
+	"grid": [0.5, 15, "electric", "", "No spare line"], "runway_lights": [1.0, 10, "electric", "lamp", "Works on the runway"], "approach_lights": [1.4, 9, "electric", "lamp", ""], "ils_27R": [1.6, 14, "electric", "", "14 minutes without the landing beam 27R"], "ils_09L": [1.3, 14, "electric", "", "14 minutes without the landing beam 09L"], "radar_head": [0.8, 14, "electric", "relay", "The spare radar for 14 minutes"], "wind": [1.0, 7, "electric", "", ""], "visibility": [1.2, 5, "electric", "", ""], "drains": [1.8, 12, "electric", "", ""],
+	"fuel_farm": [1.3, 11, "electric", "seal", "One fuel pump"], "bridges": [2.0, 8, "electric", "motor", "One gate"], "ground_power": [1.1, 7, "electric", "", ""], "baggage": [2.0, 8, "ramp", "belt", "One belt"], "fire_station": [0.8, 10, "electric", "battery", "One engine"], "vehicles": [1.2, 8, "ramp", "", ""], "fence": [0.6, 9, "guard", "", ""], "runway_n": [1.1, 9, "airfield", "", "Runway 09L/27R"], "runway_s": [1.1, 9, "airfield", "", "Runway 09R/27L"], "deice_store": [0.5, 5, "snow", "", ""],
+}
+const PART := {"oil": ["Oil and filters", 1.0], "fan": ["Fan motor", 3.0], "seal": ["Pump seals", 1.0], "battery": ["Batteries", 4.0], "filter": ["Air filters", 0.5], "card": ["Computer cards", 3.0], "relay": ["Relays", 1.5], "lamp": ["Lamps", 0.5], "motor": ["Wheel motors", 2.5], "belt": ["Belt rollers", 1.5]}
+
+var b: BossBrain
+var budget := 60.0
+var spent := 0.0
+var slots: Array = []
+var notes: Array = []
+var debts: Array = []                    ## [{sys, kind, text, i, t}] patched, not repaired
+var cond := {}
+var stock := {}
+var coming: Array = []                   ## [{part, t}]
+var _slot := 1
+var _idle := {}
+
+func _init(brain: BossBrain) -> void:
+	b = brain; for m in M: cond[m] = clampf(b.rng.randfn(66.0, 17.0), 14.0, 98.0)
+	for p in PART: stock[p] = b.rng.randi_range(0, 3)
+func condition(id: String) -> float: return cond.get(id, 80.0)
+## 0..1: how likely it fails soon
+func risk(id: String) -> float: return smoothstep(58.0, 8.0, condition(id)) if cond.has(id) else 0.3
+func note_of(id: String) -> String:
+	for d in debts: if d.sys == id: return "It was only patched last time"
+	for n in notes: if n.get("sys", "") == id: return "Its service was put off"
+	return ""
+func wear(id: String, n: float) -> void: if cond.has(id): cond[id] = maxf(3.0, cond[id] - n)
+func owe(id: String, kind: String, text: String, i: Dictionary) -> void:
+	if id == "ils": id = i.system if M.has(i.system) else "ils_27R"
+	debts.append({"sys": id, "kind": kind, "text": text, "i": i, "t": b.time}); if cond.has(id): cond[id] = minf(cond[id], 24.0)
+	b.touch("upkeep")
+func debt(id: String) -> Dictionary:
+	for d in debts: if d.sys == id: return d
+	return {}
+func machine(id: String) -> Dictionary:
+	if not M.has(id): return {}
+	var m: Array = M[id]; var c: float = cond[id]; var d := debt(id); var s: Dictionary = {}; for q in slots: if q.machine == id and q.state in ["planned", "walking", "working"]: s = q
+	var late := 0; for n in notes: if n.get("sys", "") == id: late += 1
+	return {"id": id, "name": BossSystems.S[id][0], "place": BossSystems.S[id][3], "place_name": b.place_name(BossSystems.S[id][3]), "condition": c, "trend": -m[0], "state": "working" if s.get("state", "") == "working" else ("broken" if not d.is_empty() else ("good" if c > 60.0 else ("worn" if c > 40.0 else ("due" if c > 22.0 else "failing")))), "word": d.text if not d.is_empty() else ("Fine" if c > 60.0 else ("A bit tired" if c > 40.0 else ("Wants its service" if c > 22.0 else "Will not last long"))), "due_t": b.time + maxf(0.0, c - 25.0) / m[0] * 3600.0, "risk": risk(id), "needs_min": m[1], "crew": m[2], "part": m[3], "part_state": "none needed" if m[3] == "" else ("in stock" if stock[m[3]] > 0 else ("ordered" if coming.any(func(x): return x.part == m[3]) else "missing")), "part_t": _part_t(m[3]), "closes": m[4] if m[4].begins_with("Runway") else "", "cost": m[4], "weather_ok": BossSystems.S[id][1] == "tower" or not b.w.wx().thunder, "slot": s.get("id", 0), "late_days": late, "used": ""}
+func _part_t(p: String) -> float:
+	for x in coming: if x.part == p: return x.t
+	return 0.0
+func list(only_due := false) -> Array: var l := M.keys().map(machine); l.sort_custom(func(x, y): return (x.condition - (40.0 if x.state == "broken" else 0.0)) < (y.condition - (40.0 if y.state == "broken" else 0.0))); return l.filter(func(x): return x.state in ["due", "failing", "broken"]) if only_due else l
+func parts() -> Array: return PART.keys().map(func(p): return {"id": p, "name": PART[p][0], "stock": stock[p], "coming": coming.filter(func(x): return x.part == p).size(), "eta_t": _part_t(p), "price": PART[p][1], "express_price": PART[p][1] * 2.5})
+func check(id: String, t0: float, who := "") -> Dictionary:
+	var m := machine(id); if m.is_empty(): return {"ok": false, "text": "That needs no service.", "clash": "", "landings_hit": 0, "t1": t0}
+	var t1: float = t0 + m.needs_min * 60.0; var hit := b.w.tr.pending.filter(func(p): return p.slot > Sim.time + t0 - b.time and p.slot < Sim.time + t1 - b.time).size() if b.w.tr != null and (m.closes != "" or id.begins_with("ils") or id == "radar_head") else 0; var c := ""; var t := "Fine."
+	if m.part_state == "missing": c = "part"; t = "The part is missing. Order it first."
+	elif m.part_state == "ordered" and m.part_t > t0: c = "part"; t = "The part comes at %s." % b.clock(m.part_t)
+	elif not m.weather_ok: c = "weather"; t = "Not outside in a thunderstorm."
+	elif slots.any(func(s): return s.state == "planned" and s.who == who and who != "" and s.t0 < t1 and t0 < s.t1): c = "person"; t = "%s has other work then." % b.staff.name_of(who)
+	elif hit > 3: c = "traffic"; t = "%d planes want to land in that time." % hit
+	return {"ok": c == "" or c == "traffic", "text": t, "clash": c, "landings_hit": hit, "t1": t1}
+
+# ------------------------------------------------------------------ orders
+func plan(id: String, t0: float, who := "", sure := false) -> Dictionary:
+	var c := check(id, t0, who); if not c.ok: return b.no(c.text, "olav")
+	if c.clash == "traffic" and not sure: return b.ask_sure(c.text + " Do you mean it?", "olav")
+	for s in slots: if s.machine == id and s.state == "planned": s.state = "off"
+	var x := {"id": _slot, "machine": id, "name": BossSystems.S[id][0], "who": who, "t0": t0, "t1": c.t1, "state": "planned", "closes": M[id][4], "cost": 0.0, "late": false}; _slot += 1; slots.append(x); b.touch("upkeep")
+	return b.yes("%s, at %s." % [x.name, b.clock(t0)] if t0 > b.time + 30.0 else "I do that now.", who if who != "" else "olav")
+func now(id: String, who := "", sure := false) -> Dictionary: return plan(id, b.time, who, sure)
+func move(slot: int, t0: float, sure := false) -> Dictionary:
+	for s in slots:
+		if s.id != slot or s.state != "planned": continue
+		var c := check(s.machine, t0, s.who); if not c.ok and not sure: return b.no(c.text)
+		s.t0 = t0; s.t1 = c.t1; b.touch("upkeep"); return b.yes("Moved to %s." % b.clock(t0), "olav")
+	return b.no("That work has started already.")
+func cancel(slot: int, _sure := false) -> Dictionary:
+	for s in slots: if s.id == slot and s.state == "planned": s.state = "off"; b.touch("upkeep"); return b.yes("Struck out.", "olav")
+	return b.no("That work has started already.")
+func put_off(id: String, reason := "", _sure := false) -> Dictionary: notes.append({"t": b.time, "sys": id, "text": "%s put off%s" % [BossSystems.S[id][0], (": " + reason) if reason != "" else ""]}); return b.yes("I write it down.", "olav")
+func order_part(p: String, express := false, _sure := false) -> Dictionary:
+	if not PART.has(p): return b.no("I do not know that part.")
+	var price: float = PART[p][1] * (2.5 if express else 1.0); b.day.spend(price, PART[p][0]); coming.append({"part": p, "t": b.time + (b.rng.randf_range(1200.0, 1800.0) if express else b.rng.randf_range(9000.0, 16000.0))}); return b.yes("Ordered. It is here at %s." % b.clock(coming[-1].t), "olav")
+func test_generator(_sure := false) -> Dictionary:
+	var d := b.w.bld; if d == null or d.faults.has("gen_start"): return b.no("It does not start.", "olav")
+	d.set_gen_mode("RUN"); b.later_do(90.0, func(): d.set_gen_mode("AUTO")); cond.gen1 = maxf(cond.gen1, 45.0); return b.yes("It runs. I let it go for a minute and a half.", "olav")
+
+# ------------------------------------------------------------------ time
+func tick(dt: float) -> void:
+	for m in cond: cond[m] = maxf(3.0, cond[m] - M[m][0] * dt / 3600.0 * 3.0)
+	for x in coming.duplicate(): if b.time > x.t: coming.erase(x); stock[x.part] += 1; b.happened("part", "%s have arrived" % PART[x.part][0], "workshop", "good")
+	for s in slots: if s.state == "planned" and b.time >= s.t0: _begin(s)
+	for w in ["bea", "olav", "electric"]:  # nobody has asked for anything for a while: he mends what was only patched
+		var x: Dictionary = b.staff.p[w]; _idle[w] = _idle.get(w, 0.0) + dt if x.task.is_empty() and x.state == "free" and x.queue.is_empty() else 0.0
+		if _idle[w] > 200.0: for d in debts: if (M.get(d.sys, ["", 0, "tech"])[2] == "electric") == (w == "electric") and not slots.any(func(s): return s.machine == d.sys and s.state in ["planned", "walking", "working"]): _idle[w] = 0.0; plan(d.sys, b.time, w, true); break
+func _begin(s: Dictionary) -> void:
+	var role: String = M[s.machine][2]; var who: String = s.who if s.who != "" else b.incidents.best_free(role, BossSystems.S[s.machine][3])
+	if who == "" or not b.staff.p[who].task.is_empty() or b.staff.p[who].desk != "" or b.staff.p[who].state in ["away", "break"]: s.late = true; return
+	s.who = who; s.state = "walking"; var t := {"id": -s.id, "slot": s, "incident": 0, "need": -1, "way": "", "who": who, "text": "servicing: %s" % String(s.name).to_lower(), "state": "waits", "left_s": 0.0, "work": M[s.machine][1] * 22.0, "left": M[s.machine][1] * 22.0, "job": 0, "alone": false, "danger": false, "slow": 1.0}; resume(t)
+func resume(t: Dictionary) -> void:
+	var x: Dictionary = b.staff.p[t.who]; x.task = t; t.state = "going"; b.staff.go(t.who, BossSystems.S[t.slot.machine][3], func(): t.state = "working"; t.slot.state = "working"; x.state = "work"; x.doing = t.text, t.text)
+func work(dt: float) -> void:
+	for id in b.staff.p:
+		var t: Dictionary = b.staff.p[id].task; if not t.has("slot") or t.state != "working": continue
+		t.left -= dt * b.staff.speed(id); if t.left > 0.0: continue
+		var s: Dictionary = t.slot; b.incidents._free(t); s.state = "done"; s.t1 = b.time; cond[s.machine] = clampf(90.0 + b.rng.randf_range(-6.0, 6.0), 0.0, 100.0); var pt: String = M[s.machine][3]; if pt != "": stock[pt] = maxi(0, stock[pt] - 1)
+		for d in debts.duplicate(): if d.sys == s.machine: debts.erase(d); _mend(d)
+		notes = notes.filter(func(n): return n.get("sys", "") != s.machine); b.day.good("machines", 1.5, "%s is in good order again" % s.name); b.happened("service", "%s is in good order again" % s.name, BossSystems.S[s.machine][3], "good"); b.touch("upkeep")
+func _mend(d: Dictionary) -> void:
+	var i: Dictionary = d.i; b.incidents.real.mend(i, 0); if i._k.src == "works": b.w.works.repair(i._x); b.w.works.finish(i._x)
