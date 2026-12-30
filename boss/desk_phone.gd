@@ -106,10 +106,10 @@ func _state(dt: float) -> void:
 		if _end > 0.0:
 			_end -= dt
 			if _end <= 0.0: put_down()
-	# it rings, and softer when nobody comes. "Later" and the key Quiet stop the bell, not the caller
+	# it rings, clearly and as loud at the end as at the start. "Later" and the key Quiet stop the bell, not the caller
 	if not c.is_empty() and not up and not hushed.has(c.id) and not (BossDeskTop.it != null and BossDeskTop.it.quiet):
 		_ring -= dt
-		if _ring <= 0.0: _ring = EVERY + minf(_rings * 0.4, 4.0); _noise("phone_ring", -11.0 - minf(_rings * 0.8, 9.0) + (4.0 if line == "red" else 0.0), TONE[line]); _rings += 1
+		if _ring <= 0.0: _ring = EVERY; _noise("phone_ring", -8.0 + (4.0 if line == "red" else 0.0), TONE[line]); _rings += 1
 	else: _ring = 0.0; _rings = 0
 
 ## The other end has put down: a moment later so do we.

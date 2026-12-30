@@ -34,7 +34,7 @@ func draw(ci: CanvasItem) -> void:
 	for it in items: # all lines before the first word
 		if not rects.has(it.key): continue
 		var q := Tags.attach(it.p, (rects[it.key] as Rect2).grow_individual(1.0, -4.0 * k, 1.0, -6.0 * k)); var d: Vector2 = q - it.p; var r0: float = float(it.o.get("r", 12.0)) * 0.9
-		if d.length() > r0 + 2.0: ci.draw_line(it.p + d.normalized() * r0, q, Color(UiKit.ON if it.o.get("on", false) else UiKit.side_col(it.side), 0.75), 1.7 * k, true)
+		if d.length() > r0 + 2.0: ci.draw_line(it.p + d.normalized() * r0, q, Color(UiKit.ON if it.o.get("on", false) else UiKit.side_col(it.side), 0.75 * (1.0 - float(it.o.get("dim", 0.0)))), 1.7 * k, true)
 	for it in items:
 		if rects.has(it.key): UiKit.tag(ci, rects[it.key], it.call, it.text, it.side, it.o.get("on", false), k, 1.0 - float(it.o.get("dim", 0.0)), it.o.get("col2", Color.TRANSPARENT))
 

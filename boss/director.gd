@@ -21,7 +21,7 @@ func tick(dt: float) -> void:
 	if left <= 0.0: _turn()
 	if _next <= 0.0 and phase != "breather":
 		var n: int = b.incidents.list.size()
-		if n >= b.lv.most - 2: _next = 20.0
+		if n >= b.lv.many + 3.0: _next = 20.0                    # enough for anybody: first the ones that are open
 		else:
 			_next = (b.lv.build if phase == "build" else b.lv.peak) * b.rng.randf_range(0.55, 1.45) * (1.0 + maxf(0.0, n - b.lv.many) * 0.18) * lerpf(1.35, 0.8, b.upkeep.mean_risk())
 			var k := choose(); if k != "" and not b.incidents.start(k, {}, [], _why(k)).is_empty(): made += 1; _recent[k] = b.time

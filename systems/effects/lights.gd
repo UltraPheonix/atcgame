@@ -5,7 +5,6 @@ extends Node3D
 
 const RISE := {"cab": 0.35, "radar": 0.45, "lamps": 0.25, "roof": 0.5, "leds": 0.2, "sockets": 0.2}
 const FALL := {"cab": 0.10, "radar": 0.12, "lamps": 0.18, "roof": 0.35, "leds": 0.05, "sockets": 0.05}
-const GLOW_PANELS := ["asde_gnd", "command_twr", "delivery", "emergency", "radar_app"]      ## same order as tower._make_lights
 ## [position, faces (degrees clockwise from north), fixed to]
 const EMERGENCY := [
 	[Vector3(-2.35, 53.522, 4.55), 180.0, "ceiling"], [Vector3(2.05, 53.522, -3.4), 0.0, "ceiling"], [Vector3(0.95, 51.35, 2.895), 180.0, "wall"],
@@ -35,7 +34,8 @@ func _ready() -> void:
 	for e in EMERGENCY: var u := SysEmergencyLight.new(); u.setup(e[0], e[1], e[2]); add_child(u); units.append(u)
 	_split_radar_glow(t)
 	_tap("room_l", "cab", func(): return t.mats.inner.values()); _tap("room_l2", "radar", func(): return t.mats.inner.values()); _tap("lamp_l", "lamps", func(): return t.mats.inner.values())
-	for g in [["downlight", "cab"], ["lamp_glow", "lamps"], ["slit", "radar"], ["cove", "radar"], ["obstruction", "roof"], ["beacon_white", "roof"], ["beacon_green", "roof"], ["led_green", "leds"], ["led_red", "leds"], ["led_amber", "leds"], ["screen_small", "sockets"]]:
+	_tap("edge_l", "cab", func(): return t.mats.inner.values())
+	for g in [["downlight", "cab"], ["edge_glow", "cab"], ["spot_warm", "cab"], ["task_glow", "lamps"], ["lamp_glow", "lamps"], ["slit", "radar"], ["cove", "radar"], ["obstruction", "roof"], ["beacon_white", "roof"], ["beacon_green", "roof"], ["led_green", "leds"], ["led_red", "leds"], ["led_amber", "leds"], ["screen_small", "sockets"]]:
 		_tap("glow", g[1], func(): return [t.mats.inner.get(g[0]), t.mats.outer.get(g[0])].filter(func(m): return m != null))
 
 ## The ceiling lights of both rooms share one material in tower/. The radar room gets its own, so that each breaker darkens one room.
@@ -108,7 +108,6 @@ func _apply(force: bool) -> void:
 	var sky: Variant = t.mats.inner.values()[0].get_shader_parameter("sky_l")
 	if sky != null: for c in t.mats.clear: t.mats.clear[c].set_shader_parameter("light", sky * 0.5 + room * kc * 0.4)
 	if redo or force:
-		for i in mini(t._glow.size(), GLOW_PANELS.size()): if t.panels[GLOW_PANELS[i]].machine.dark(): t._glow[i].visible = false
 		var on: bool = _now.roof > 0.05
 		if not on: for m in t._beams: m.visible = false
 		if _now.roof < 0.999: for o in t._obst: o.material_override.set_shader_parameter("power", clampf(t.night * 1.4, 0.08, 1.0) * _now.roof)

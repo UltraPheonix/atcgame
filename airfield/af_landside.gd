@@ -14,7 +14,6 @@ static var _roads := []
 var root := Node3D.new()
 var lt: AfLights
 var cars: Array = []        ## MultiMeshInstance3D, thinned at low quality
-var trees: MultiMeshInstance3D
 
 static func _road(p: Array, w: float, mark: String, r := 26.0) -> void:
 	_roads.append({"pts": Airport.smooth_path(p.map(func(q): return Vector3(q[0], 0, q[1])), r), "w": w, "mark": mark})
@@ -55,7 +54,7 @@ static func paint(ln: AfLines) -> void:
 func _init(lights: AfLights) -> void:
 	if lights == null: return
 	root.name = "Landside"; lt = lights
-	_garage(); _cars(); _trees(); _lamps(); _fence()
+	_garage(); _cars(); _lamps(); _fence()
 
 ## Quad that always faces away from `mid`, whichever way round its corners are given.
 func _out(k: AfKit, q: Array, mid: Vector3, col: Color, pat: int) -> void:
@@ -148,7 +147,6 @@ func set_quality(q: int) -> void:
 	for m in cars:
 		m.multimesh.visible_instance_count = -1 if q >= 2 else int(m.multimesh.instance_count * (0.7 if q == 1 else 0.45))
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q >= 3 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	trees.multimesh.visible_instance_count = -1 if q >= 1 else int(trees.multimesh.instance_count * 0.6)
 
 func _cars() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = 77
@@ -164,7 +162,7 @@ func _cars() -> void:
 				var n := int((lot.size.x - 16.0) / STALL)
 				for i in n:
 					if (i + 3) % 24 < 2: continue # planted island
-					if rng.randf() < lerpf(0.26, 0.80, near) * (1.0 if li == 0 else 0.72): put.call(Vector3(lot.position.x + 8 + (i + 0.55) * STALL, 0.0, q[0]), q[1] + (PI if rng.randf() < 0.18 else 0.0))
+					if rng.randf() < lerpf(0.26, 0.80, near) * (1.0 if li == 0 else 0.72) * (0.55 + 0.75 * (0.5 + 0.5 * sin(i * 0.31 + z * 0.7) * cos(i * 0.113 + z))): put.call(Vector3(lot.position.x + 8 + (i + 0.55) * STALL + rng.randfn(0.0, 0.10), 0.0, q[0] + rng.randfn(0.0, 0.22)), q[1] + (PI if rng.randf() < 0.24 else 0.0) + rng.randfn(0.0, 0.022))
 			z += 17.4
 	for i in 70: # roof of the garage
 		var c := i % 35; var row := i / 35
@@ -217,48 +215,6 @@ func _garage() -> void:
 	for z in [g.position.y + 8.0, g.end.y - 8.0]: # stair towers
 		k.box(Vector3(g.end.x + 1.5, 0, z), Vector3(6, 16.5, 8), Color(0.42, 0.50, 0.53), A.CURTAIN, 3.1, Color(0.6, 0.6, 0.58), A.ROOF)
 	root.add_child(k.node("Garage"))
-
-func _trees() -> void:
-	var k := A.new(); var rng := RandomNumberGenerator.new(); rng.seed = 4; var bark := Color(0.40, 0.34, 0.27)
-	k.cyl(Vector3.ZERO, 0.19, 0.12, 2.5, 7, bark, A.BARK, 0.0, false)
-	for i in 5: # limbs
-		var a := TAU * i / 5.0 + 0.4; var from := Vector3(0, 1.9 + 0.22 * i, 0); var to := from + Vector3(cos(a) * 1.25, 1.7 + 0.2 * (i % 2), sin(a) * 1.25); var side := Vector3(-sin(a), 0, cos(a)) * 0.055
-		k.quad(from - side, to - side * 0.4, to + side * 0.4, from + side, bark, A.BARK); k.quad(from + side, to + side * 0.4, to - side * 0.4, from - side, bark, A.BARK)
-	var mesh := k.mesh(); _crown(mesh, rng)
-	var xf := []; var cl := []
-	var put := func(p: Vector3, s: float) -> void:
-		xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.25), s)), p)); var h := rng.randf_range(0.8, 1.15); cl.append(Color(h, h * rng.randf_range(0.95, 1.05), [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 3.0, 3.0][rng.randi() % 9], rng.randf()))
-	for lot in LOTS:
-		var z: float = lot.position.y + 6.0
-		while z + 17.4 < lot.end.y:
-			var n := int((lot.size.x - 16.0) / STALL)
-			for i in n:
-				if (i + 3) % 24 == 0:
-					for q in [z + 2.6, z + 14.8]: put.call(Vector3(lot.position.x + 8 + (i + 1.0) * STALL, 0, q), rng.randf_range(0.75, 1.05))
-			z += 17.4
-	for i in 46: # avenue along the loop road
-		var x := -405.0 + i * 18.0
-		put.call(Vector3(x, 0, 436.0), rng.randf_range(0.9, 1.3)); put.call(Vector3(x + 7, 0, 466.0), rng.randf_range(1.0, 1.5))
-	for i in 15:
-		put.call(Vector3(-446.0, 0, 200.0 + i * 16), rng.randf_range(0.9, 1.4)); put.call(Vector3(446.0, 0, 280.0 + i * 24), rng.randf_range(0.9, 1.5)); put.call(Vector3(394.0, 0, 478.0 + i * 12), rng.randf_range(0.9, 1.4))
-		for s in [-1.0, 1.0]: put.call(Vector3(s * 162.0, 0, 200 + i * 15), rng.randf_range(0.8, 1.2))
-	for i in 150: # loose groups beyond the car parks
-		var c := i / 10; var ctr := Vector3(-380 + c * 54.0 + 20 * sin(c * 3.0), 0, 505 + 55 * cos(c * 2.1)); put.call(ctr + Vector3(rng.randfn(0, 13), 0, rng.randfn(0, 13)), rng.randf_range(0.9, 1.9))
-	trees = k.multi("Trees", xf, cl, 2600.0); trees.multimesh.mesh = mesh; root.add_child(trees)
-
-## Leaf cards on the surface of a few overlapping lobes. Normals point away from the crown, so the cards shade like one round body.
-func _crown(mesh: ArrayMesh, rng: RandomNumberGenerator) -> void:
-	var v := PackedVector3Array(); var n := PackedVector3Array(); var uv := PackedVector2Array(); var c := PackedColorArray(); var mid := Vector3(0, 4.3, 0)
-	for l in [[Vector3(0, 4.3, 0), 1.75, 30], [Vector3(1.05, 3.6, 0.5), 1.15, 13], [Vector3(-0.95, 3.7, -0.65), 1.2, 13], [Vector3(0.1, 5.5, -0.2), 1.1, 13], [Vector3(-0.3, 3.5, 1.05), 1.0, 10]]:
-		for i in int(l[2]):
-			var y := 1.0 - 2.0 * (i + 0.5) / float(l[2]); var a := i * 2.39996 + rng.randf() * 0.5; var d := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
-			if d.y < -0.75: continue
-			var at: Vector3 = l[0] + d * (l[1] as float) * rng.randf_range(0.55, 0.95); var s := rng.randf_range(0.62, 0.95); var o := (at - mid) / Vector3(2.4, 2.3, 2.4); var deep := clampf(o.length(), 0.25, 1.0) * lerpf(0.72, 1.0, clampf((at.y - 2.4) / 3.2, 0.0, 1.0))
-			var f := (d + Vector3(rng.randf_range(-0.7, 0.7), rng.randf_range(-0.5, 0.7), rng.randf_range(-0.7, 0.7))).normalized(); var r := f.cross(Vector3(0.13, 1, 0.07)).normalized(); var u := r.cross(f).normalized(); var t := rng.randf() * TAU; var r2 := r * cos(t) + u * sin(t); var u2 := u * cos(t) - r * sin(t)
-			var q := [at - r2 * s - u2 * s, at + r2 * s - u2 * s, at + r2 * s + u2 * s, at - r2 * s + u2 * s]; var w := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
-			for j in [0, 1, 2, 0, 2, 3]: v.append(q[j]); n.append(((q[j] as Vector3) - mid + Vector3(0, 0.5, 0)).normalized()); uv.append(w[j]); c.append(Color(deep, fmod(i * 0.618 + (l[1] as float) * 3.0, 1.0), 0))
-	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = n; arr[Mesh.ARRAY_TEX_UV] = uv; arr[Mesh.ARRAY_COLOR] = c
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); var m := ShaderMaterial.new(); m.shader = load("res://airfield/leaf_tree.gdshader"); m.set_shader_parameter("atlas", Photo.a("leaves")); mesh.surface_set_material(mesh.get_surface_count() - 1, m)
 
 static func _lot_lamps() -> Array:
 	var out := []

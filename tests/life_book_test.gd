@@ -59,6 +59,6 @@ func chain() -> void:
 
 ## The runway for the arrivals stays shut and nobody gives them the other one: one of them runs short of fuel. Then the first story ends too.
 func shut() -> void:
-	var l := shift(); go(100.0); ok(Sim.events.trigger("debris", {"pair": "09L/27R"}), "no debris"); Sim.events.current.reopen = Sim.time + 9000.0; var first: Dictionary = Sim.events.current
+	var l := shift(); go(100.0); ok(Sim.events.trigger("debris", {"pair": "09L/27R", "shut": true}), "no debris"); Sim.events.current.reopen = Sim.time + 9000.0; var first: Dictionary = Sim.events.current
 	var low := go(500.0, func(): first.erase("done"); return "fuel" in l.chains.steps, false); print("  shut: ", l.chains.report(), " ", Sim.events.current.get("text", "")); ok(low, "nobody runs short of fuel"); if not low: return
 	ok(Sim.closed_runways.has("09L/27R") and not Sim.events._side.is_empty(), "the closure is forgotten"); first["done"] = true; first.reopen = Sim.time; ok(go(400.0, func(): return Sim.closed_runways.is_empty()), "the runway never opens again"); ok(Sim.events._side.is_empty() and Sim.events.current.get("kind", "") == "fuel", "the two stories got mixed up: %s" % [Sim.events.current.get("kind", "-")])

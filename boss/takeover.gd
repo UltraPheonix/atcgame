@@ -41,7 +41,7 @@ static func back(s := "") -> Dictionary:
 	return r
 
 static func _leave_for(s: String) -> void:
-	var h := _hand(); var p := _player(); place = {"station": s, "yaw": 0.0, "pitch": 0.0, "incident": h.incident_id if h != null else 0, "question": h.question_id if h != null else 0, "person": h.person if h != null else "", "t": Time.get_ticks_msec(), "sat": false, "focus": ""}
+	var h := _hand(); var p := _player(); place = {"station": s, "yaw": 0.0, "pitch": 0.0, "incident": h.incident_id if h != null else 0, "question": h.question_id if h != null else 0, "person": h.person if h != null else "", "age": 0.0, "sat": false, "focus": ""}
 	if p == null or not is_instance_valid(Game.tower): return
 	place.yaw = p.yaw; place.pitch = p.pitch
 	if WORK_AT.has(s):
@@ -81,7 +81,8 @@ static func tick(dt: float) -> void:
 		var mine := Game.is_player(StringName(d))
 		if mine and not d in b().holding: b().take(d)
 		elif not mine and d in b().holding: b().give_back(d); stay.erase(d); if place.get("station", "") == d: _return()
-	if place.is_empty() or p == null or Time.get_ticks_msec() - int(place.t) < 2500: return
-	if place.focus != "": if p.focused_panel_id == "": back(place.station)
-	elif place.sat and p.seated == null: back(place.station)
+	if not place.is_empty(): place.age += 0.25
+	if place.is_empty() or p == null or float(place.age) < 2.5: return
+	var gone: bool = p.focused_panel_id == "" if place.focus != "" else place.sat and p.seated == null
+	if gone: back(place.station)
 static func reset() -> void: place = {}; stay = {}

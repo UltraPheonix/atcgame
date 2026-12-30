@@ -147,7 +147,11 @@ func _looks_down(d: BossDeskTop, eye: Vector3) -> void:
 		for q: Array in all:
 			var n: Node3D = q[1]; var c := middle(n); var s := on_screen(c); if s == Vector2.INF or not Rect2(0.02, 0.02, 0.96, 0.96).has_point(s): continue
 			var from: Vector3 = p.camera.global_position; var hit := t.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (c - from) * 1.2, 1 | 4 | 8)); if not hit.is_empty() and (hit.collider == n or n.is_ancestor_of(hit.collider)): seen[n] = true
-			elif not seen.has(n): seen[str(n.get_instance_id())] = "%.1f %s %s" % [at, s, "nothing" if hit.is_empty() else str(hit.collider.name)]
+			for dx: float in [-0.006, 0.006]:             # and not only its very middle: whoever aims at its edge must not press the neighbour
+				var c2 := c + n.global_basis.x.normalized() * dx; var h2 := t.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (c2 - from) * 1.2, 1 | 4 | 8)); if not h2.is_empty() and h2.collider is Hw and h2.collider != n and not n.is_ancestor_of(h2.collider): seen["%d %s" % [n.get_instance_id(), dx]] = str(h2.collider.name)
+				else: seen["%d %s ok" % [n.get_instance_id(), dx]] = true
+			if not seen.has(n): seen[str(n.get_instance_id())] = "%.1f %s %s" % [at, s, "nothing" if hit.is_empty() else str(hit.collider.name)]
+	for q: Array in all: for dx: float in [-0.006, 0.006]: var k := "%d %s" % [q[1].get_instance_id(), dx]; ok(not seen.has(k) or seen.has(k + " ok"), "%s/%s: a click %+d mm beside its middle goes to %s" % [q[0], q[1].name, roundi(dx * 1000.0), seen.get(k, "")])
 	for q: Array in all: if not d.lids.has(d.controls.find_key(q[1])): ok(seen.has(q[1]), "%s/%s is not to be had while looking down: %s" % [q[0], q[1].name, seen.get(str(q[1].get_instance_id()), "out of sight")])
 	ok(low < 0.36, "the screens reach down to %.2f of the picture" % low); ok(top - low > 0.36, "the console is only %.2f of the picture" % (top - low))
 	p.bow_at = 0.0; p._bow_now = 0.0; p._camera(0.0); await tree.physics_frame
