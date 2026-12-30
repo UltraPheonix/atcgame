@@ -257,7 +257,7 @@ func paint() -> void:
 		UiKit.label(self, Rect2(0, 420, size.x, 44), "All flights have their route", 30, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(0, 470, size.x, 34), "The next plan comes up here by itself", 22, UiKit.FAINT, UiKit.CENTER); return
 	var w := job(); var y := UiKit.TOP_H; var st: String = w.stage; var nm := _nm()
 	var word: Dictionary = {"cap": "Asks for its route", "val": UiKit.mmss(waited(ac)), "wait": true} if ac.request == &"CLEARANCE" else {"cap": "Now", "val": "Wants Ground" if ac.request == &"HANDOFF" else ("With " + desk_name(ac.controller) if not handles(ac) else ("Has its route" if ac.has_clearance else "Not called yet"))}
-	if ac.emergency != "": word = {"cap": trouble(ac), "val": "Needs help", "bad": true}
+	if PanelCommon.sos(ac): word = {"cap": trouble(ac), "val": "Needs help", "bad": true}
 	UiKit.row(self, Rect2(0, y, size.x, HEAD_H), [{"head": true, "w": 230, "val": ac.callsign, "cap": StripLogic.type_name(ac.type)}, {"w": 100, "cap": "Gate", "val": ac.stand}, {"w": 134, "cap": "Late since" if ac.sched_time < Sim.time else "Leaves at", "val": clock_at(ac.sched_time) if ac.sched_time > 0.0 else "any time"},
 		{"w": 270, "cap": "Flies to", "val": PanelCommon.city(ac.destination, ac.dest_name)}, {"w": 118, "cap": "Miles", "val": PanelCommon.thousands(nm) if nm > 0 else "local"}, {"w": 106, "cap": "Runway", "val": ac.assigned_runway if ac.assigned_runway != "" else str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "none"}, word], {"side": "dep"}); y += HEAD_H
 	_table(y, w); y += UiKit.BAY_H + HEARD.size() * ROW_H

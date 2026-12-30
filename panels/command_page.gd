@@ -70,7 +70,7 @@ func guide() -> Array:
 	if a == null: return [0, "The computer works this desk", UiKit.DIM] if not here else ([1, "Wait for the next call", UiKit.DIM] if list.is_empty() else [1, "Touch a plane to talk to it", UiKit.DIM])
 	if not panel.mine(): return [0, whereabouts(a) if a.controller != panel.position_id else "The computer talks to " + a.callsign, UiKit.TEXT]
 	if not brain.stack.is_empty():
-		if not a.on_ground and a.emergency == "radio" and brain.stack.any(func(c): return c.t != "LIGHT"): return [2, "It cannot hear you. Use the light", UiKit.BAD]
+		if not a.on_ground and PanelCommon.sos(a) and a.emergency == "radio" and brain.stack.any(func(c): return c.t != "LIGHT"): return [2, "It cannot hear you. Use the light", UiKit.BAD]
 		var n: int = brain.open_count(); var warn: String = brain.advice() if brain.help() != "expert" else ""
 		if n == 0: return [3, warn, UiKit.WAIT] if warn != "" else [3, "Ready. Press Transmit", UiKit.GO]
 		return [2, "%s still open" % many(n, "word"), UiKit.WAIT]
@@ -196,7 +196,7 @@ func _elsewhere(bottom: float, whole := true) -> void:
 ## What a caller wants, as a caption and a word: ["Wants to cross", "Runway 27L"]
 static func wants(x: Dictionary) -> Array:
 	var a: Aircraft = x.ac; var rw := a.approach_runway if a.approach_runway != "" else a.assigned_runway; var t := str(x.text)
-	if a.emergency != "": return ["Emergency", str(StripLogic.EMERG.get(a.emergency, "Needs help"))]
+	if PanelCommon.sos(a): return ["Emergency", str(StripLogic.EMERG.get(a.emergency, "Needs help"))]
 	if x.tone == "ask": return ["Asks", t.trim_prefix("Asks: ").left(1).to_upper() + t.trim_prefix("Asks: ").substr(1)]
 	if t.begins_with("Hand to "): return ["Finished here, send it to", t.trim_prefix("Hand to ")]
 	if a.request == &"":
@@ -245,6 +245,7 @@ func _other(a: Aircraft, y: float) -> void:
 	if SHORT_POS.has(a.controller): UiKit.field(self, y, size.x, "On", str(Airport.FREQ[a.controller]), {"capw": 176.0}); y += UiKit.FIELD_H
 	var why := "Computer works this desk" if a.controller == panel.position_id else ("You, at that desk" if Game.is_player(a.controller) else ("Far away" if a.controller == &"CTR" else ("The computer" if name_ != "" else "")))
 	if why != "" and a.controller != panel.position_id: UiKit.field(self, y, size.x, "Worked by", why, {"capw": 176.0}); y += UiKit.FIELD_H
+	var told := PanelCommon.crew(a); if not told.is_empty() and y + _crew_h(told) < size.y - FOOT - _elsewhere_h(true) - 66.0: _crew(told, y, false); y += _crew_h(told)
 	line("back", Rect2(0, y + 14, size.x, 52), "Back to your planes" if Game.is_player(panel.position_id) else "Close", "%d calling" % list.filter(func(x): return x.calling).size(), func(): Game.select(null)); _elsewhere(size.y - FOOT); _foot()
 
 # ------------------------------------------------------------------ the order
@@ -253,6 +254,7 @@ func _work(a: Aircraft, y0: float) -> void:
 	var rows := l.filter(func(s): return c.has(s.key) or not s.optional or s.key == brain.blank); var say := _sentence_size(a); var orders := _orders(a) if pg == "list" else []
 	var open: Dictionary = brain.current_slot() if pg == "pick" else {}; var inline := _inline(open); var ph: float = 0.0 if open.is_empty() or inline else picker.height(open) + 34.0
 	var room := size.y - FOOT - y0 - UiKit.BAY_H; var k := 1.0; var low := 74.0
+	var told := PanelCommon.crew(a); var short: String = PanelCommon.crew_line(a) if pg != "list" else ""; var th := _crew_h(told) if pg == "list" else (LINE if short != "" else 0.0); room -= th
 	var need := func(kk: float) -> float: return UiKit.FIELD_H * kk * (rows.size() + 1) + ph + say.h + orders.size() * 44.0
 	while k > 0.72 and need.call(k) > room - low: k -= 0.02
 	var lh := 44.0; if orders.size() > 0: lh = clampf((room - low - UiKit.FIELD_H * k - say.h) / orders.size(), 36.0, 44.0)
@@ -260,7 +262,10 @@ func _work(a: Aircraft, y0: float) -> void:
 	if not whole and room - used - few < 40.0: few = 0.0 # no room at all: the bar above the screens still shows it
 	var logh := clampf(room - used - (_elsewhere_h(true) if whole else few), low, 460.0); _log(y0, logh)
 	var y := y0 + logh; var t := PanelCommon.waited(a)
-	UiKit.headline(self, y, size.x, a.callsign, _spoken_name(a), ("%s %s" % [{"TAKEOFF": "ready", "LANDING": "on final", "CLEARANCE": "waits", "CHECKIN": "says hello"}.get(String(a.request), "waits"), UiKit.mmss(t)]) if a.request != &"" else ("Emergency" if a.emergency != "" else _place(a)), UiKit.BAD if a.emergency != "" else UiKit.DIM); y += UiKit.BAY_H
+	UiKit.headline(self, y, size.x, a.callsign, _spoken_name(a), ("%s %s" % [{"TAKEOFF": "ready", "LANDING": "on final", "CLEARANCE": "waits", "CHECKIN": "says hello"}.get(String(a.request), "waits"), UiKit.mmss(t)]) if a.request != &"" else ("Emergency" if PanelCommon.sos(a) else _place(a)), UiKit.BAD if PanelCommon.sos(a) else UiKit.DIM); y += UiKit.BAY_H
+	if pg == "list": _crew(told, y, true)
+	elif short != "": UiKit.label(self, Rect2(UiKit.SIDE, y, 158, LINE), "On board", UiKit.S_SMALL, UiKit.DIM); UiKit.label(self, Rect2(176 + 16, y, size.x - 210, LINE), short, UiKit.S_HEARD, UiKit.TEXT); UiKit.hline(self, 0, size.x, y + LINE)
+	y += th
 	# which order
 	var others: Array = brain.stack.filter(func(q): return q.t != brain.editing); var names := others.map(func(q): return brain.chip_text(q)); var ids := others.map(func(q): return "cmd_" + q.t); var dos: Array = others.map(func(q): return brain.open_editor.bind(q.t))
 	if not brain.stack.is_empty():
@@ -282,6 +287,18 @@ func _work(a: Aircraft, y0: float) -> void:
 	_sentence(say, y + 12.0)
 	if whole or few > 0.0: _elsewhere(size.y - FOOT, whole)
 	_foot()
+
+## What a crew in trouble has told, one line for each question. A line that is still empty asks for it with one touch; which one is worth asking is the player's business.
+func _crew(l: Array, y: float, mine: bool) -> void:
+	for q in l:
+		var t := UiKit.wrap(q.val, size.x - 210.0, UiKit.S_HEARD); var h := LINE if t.size() < 2 else 66.0; var id := "crew_" + str(q.key); var r := Rect2(0, y, size.x, h)
+		if hot == id: draw_rect(r, UiKit.UP)
+		UiKit.label(self, Rect2(UiKit.SIDE, y, 158, h), q.cap, UiKit.S_SMALL, UiKit.DIM)
+		if t.is_empty(): UiKit.label(self, Rect2(192, y, size.x - 210, h), "Ask" if mine else "Not known yet", UiKit.S_HEARD, UiKit.DIM)
+		for i in mini(t.size(), 2): UiKit.label(self, Rect2(192, y + (0.0 if t.size() < 2 else 4.0 + i * 29.0), size.x - 206, h if t.size() < 2 else 29.0), t[i], UiKit.S_HEARD, UiKit.TEXT)
+		if mine: target(id, r, func(): brain.pick("ASK"); brain.set_value("what", q.key))
+		y += h; UiKit.hline(self, 0, size.x, y)
+func _crew_h(l: Array) -> float: return l.reduce(func(h, q): return h + (LINE if UiKit.wrap(q.val, size.x - 210.0, UiKit.S_HEARD).size() < 2 else 66.0), 0.0)
 
 func _field(y: float, k: float, cap: String, val: String, wait: bool, names := [], ids := [], dos := [], picked := -1, here := false) -> void:
 	var r := UiKit.field(self, y, size.x, cap, val, {"capw": 176.0 / k, "wait": wait, "choices": names, "picked": picked, "hot": ids.find(hot)}, k)
@@ -321,6 +338,8 @@ func _orders(a: Aircraft) -> Array:
 	for t in EXPLAIN: if by_t.has(t) and not by_t[t].enabled: rest.append(by_t[t])
 	lead.sort_custom(func(x, y): return _rank(x) < _rank(y))
 	if lead.is_empty(): lead = rest; rest = []
+	elif not _more: # a word with the crew is always on the first page, for every plane: nothing there tells who is in trouble
+		for t in ["TELL_GEAR", "ASK"]: if by_t.has(t) and by_t[t].enabled: lead.append(by_t[t]); rest.erase(by_t[t])
 	elif _more: lead = rest
 	for d in lead:
 		var warn: String = brain.warning(d); var o := {"id": "say_" + d.t, "name": name_of(d), "note": str(DOES.get(d.t, "")) if lvl == "trainee" else "", "do": say.bind(d.t), "w": 236.0, "on": not brain.cmd_of(d.t).is_empty(), "lamp": d.get("primary", false) and d.enabled and PanelCommon.guide(d.t) == 2 and brain.cmd_of(d.t).is_empty()}

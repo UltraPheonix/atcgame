@@ -78,9 +78,29 @@ func card(r: Rect2, title := "", bg := CARD, border := Color.TRANSPARENT) -> voi
 const DESK := {&"DEL": "Delivery", &"GND": "Ground", &"TWR": "Tower", &"APP": "Approach", &"CTR": "Center"}
 static func desk_name(pos: StringName) -> String: return DESK.get(pos, "nobody")
 
+## Has it called for help? Only then is it an emergency on the glass. A crew that says "stand by" is a plane like all others, and a silent one too until it sends the code 7600.
+static func sos(a: Aircraft) -> bool: return a.emergency != "" and (a.emergency != "radio" or a.squawk == "7600")
+
+## What a crew in trouble has told until now: [{key (what to ask), cap, val ("" = nobody has asked)}]. Empty for everybody else, also for a crew that only said "stand by" and was not asked.
+static func crew(a: Aircraft) -> Array:
+	var c: Dictionary = Sim.events.stories._story_of(a) if Sim.events != null and a != null else {}
+	if c.is_empty() or c.kind == "radio" or (c.get("said", {}).is_empty() and not sos(a)): return []
+	var out := []; var said: Dictionary = c.get("said", {})
+	for q in [["nature", "Trouble"], ["souls", "On board"], ["plan", "Wants"], ["help", "Needs"]]:
+		var t := str(said.get(q[0], "")).replace(" people on board", " people").trim_prefix("we want to ").trim_prefix("we would like to ").trim_prefix("we need to ").trim_prefix("we need ").trim_suffix(", please"); out.append({"key": q[0], "cap": q[1], "val": t.left(1).to_upper() + t.substr(1)})
+	return out
+## The same in one line: "158 people, 24 minutes of fuel"
+static func crew_line(a: Aircraft) -> String:
+	for q in crew(a): if q.key == "souls": return q.val
+	return ""
+## People and fuel for two small cells: ["158", "24 min"], [] before somebody has asked
+static func crew_facts(a: Aircraft) -> Array:
+	var t := crew_line(a); if not ", " in t: return []
+	var f := t.get_slice(", ", 1); return [t.get_slice(" ", 0), f.get_slice(" ", 0) + " min" if f.left(1).is_valid_int() else "Over 1 h"]
+
 ## Everybody with an emergency, whoever talks to them: the ones of this desk first, then the longest ones.
 static func emergencies(pos := &"") -> Array:
-	var out := Sim.aircraft.filter(func(a): return a.emergency != "" and a.phase != Aircraft.Phase.ARRIVED)
+	var out := Sim.aircraft.filter(func(a): return PanelCommon.sos(a) and a.phase != Aircraft.Phase.ARRIVED)
 	out.sort_custom(func(a, b): return a.id < b.id if (a.controller == pos) == (b.controller == pos) else a.controller == pos); return out
 
 ## "SKL2705 engine failure, with Tower": the red line on top of both radars. "" when nobody is in trouble; whole words that fit into `w`.
@@ -128,7 +148,7 @@ static func load_word(v: float) -> String:
 ## What a colleague would tell you when you ask how it is going: short sentences, most urgent first.
 static func briefing(pos: StringName) -> PackedStringArray:
 	var out: PackedStringArray = []; var l := handled(pos); var c := callers(pos)
-	for a in l: if a.emergency != "": out.append("%s has declared an emergency, %s." % [a.callsign, str(StripLogic.EMERG.get(a.emergency, a.emergency)).to_lower()])
+	for a in l: if PanelCommon.sos(a): out.append("%s has declared an emergency, %s." % [a.callsign, str(StripLogic.EMERG.get(a.emergency, a.emergency)).to_lower()])
 	if l.is_empty(): out.append("Nobody on the frequency.")
 	else: out.append("%d aircraft on the frequency%s." % [l.size(), "" if c.is_empty() else ", %d waiting for an answer" % c.size()])
 	if not c.is_empty(): out.append("%s has waited longest, %s, for %s." % [c[0].callsign, UiKit.mmss(waited(c[0])), str(StripLogic.REQ.get(c[0].request, "an answer")).to_lower()])

@@ -45,7 +45,7 @@ func _strips(st: String, base: Transform3D) -> void:
 		for x in [-0.5, -0.25, 0.0, 0.25, 0.5]: for y in [-0.5, 0.0, 0.5]:
 			var q: Vector3 = (l[i][1] as Transform3D).affine_inverse() * (l[j][1] * Vector3(l[j][2].x * x, l[j][2].y * y, 0.0)); ok(not (absf(q.x) < l[i][2].x * 0.5 and absf(q.y) < l[i][2].y * 0.5 and absf(q.z) < 0.03), "%s: the strips of %s and %s touch" % [st, l[i][0], l[j][0]])
 
-const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0}      ## seconds into the shift
+const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0, "standby": 900.0, "asked": 900.0}      ## seconds into the shift
 const EVERY := ["DEL", "GND", "TWR", "APP"]
 func _run(s: float) -> void: var d := 0.25 if s > 100.0 else 0.1; for i in int(s / d): Sim.step(d); Radio._process(d)
 func _staff(who: String) -> void:
@@ -63,11 +63,22 @@ func _to(state: String, st: String) -> void:
 			var pick: Aircraft = null
 			for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == StringName(st) and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x
 			Game.select(pick)
-		"emergency":
-			for k in ["gear", "engine", "medical", "fuel"]: if Sim.events.trigger(k): break
-			_run(40.0)
+		"standby", "asked", "emergency": # a crew that only said "stand by" / one that has declared and was asked two things, chosen / one that has declared, nobody chosen. --kind=engine
+			var kinds: Array = ["gear", "engine", "medical", "fuel"]; for q in OS.get_cmdline_user_args(): if q.begins_with("--kind="): kinds = [q.trim_prefix("--kind=")]
+			for k in kinds: if Sim.events.trigger(k, {"fire": true}): break
+			var a: Aircraft = Sim.events.current.ac; _run(8.0)
+			if state != "standby": trouble_called(a, _run)
+			if state != "emergency": Game.select(a)
+			print("trouble: ", a.callsign, " ", Sim.events.current.kind, " with ", a.controller, ", said: ", Sim.events.current.get("said", {}))
 		"storm": PanelCommon.set_closed("09R/27L", true, "lightning damage"); _run(20.0)
 		"fault": Game.building.break_part("radio_main"); Game.building.fail_mains(); for i in 40: Game.building.step(0.1)
+
+## Runs on until the crew has called for help and has answered two questions.
+static func trouble_called(a: Aircraft, run: Callable) -> void:
+	var n := 0
+	while float(Sim.events.current.get("declared", -1.0)) < 0.0 and n < 40: n += 1; run.call(5.0)
+	run.call(12.0)
+	for w in ["nature", "souls"]: Radio.transmit(a.controller, a, [{"t": "ASK", "what": w}]); run.call(16.0)
 
 func _pictures(a: Dictionary) -> void:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var st: String = a.get("desk", "TWR"); var root := Node3D.new(); tree.root.add_child(root); RenderingServer.render_loop_enabled = false

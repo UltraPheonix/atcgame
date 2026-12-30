@@ -67,7 +67,7 @@ func _part(a: Aircraft) -> String: return "gate" if a.phase in GATE else "moving
 func tick(d: float) -> void:
 	_says_t -= d; if _says_t <= 0.0: says = ""
 	list = leaving().filter(func(a): return (way == "" or fix_of(a) == way) and (show == "all" or _part(a) == show))
-	var key := {}; for a in list: key[a.id] = (-1e6 if a.emergency != "" else 0.0) + off_at(a)
+	var key := {}; for a in list: key[a.id] = (-1e6 if PanelCommon.sos(a) else 0.0) + off_at(a)
 	list.sort_custom(func(a, b): return key[a.id] < key[b.id]); again()
 
 func look() -> Variant:
@@ -105,13 +105,13 @@ func paint() -> void:
 	UiKit.headline(self, y, size.x, "Next to leave" if show != "air" else "On the way", ("to the " + WAYS[way]) if way != "" else "", str(list.size()) if list.size() > 1 else ("nobody" if list.is_empty() else "")); y += UiKit.BAY_H
 	var room := int((size.y - y + 2.0) / UiKit.STRIP_H); var h := (size.y - y) / room
 	for i in mini(room, list.size()):
-		var a: Aircraft = list[i]; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, cells(a), {"side": "dep" if a.emergency == "" else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id}); y += h
+		var a: Aircraft = list[i]; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, cells(a), {"side": "dep" if not PanelCommon.sos(a) else UiKit.BAD, "on": a == Game.selected, "hot": _hot == a.id}); y += h
 	if list.is_empty(): UiKit.label(self, Rect2(18, y, size.x - 36, 82), "Nobody on this way. Turn the metal knobs to see more", UiKit.S_FACT, UiKit.DIM)
 
 static func cells(a: Aircraft) -> Array:
 	var out := [{"head": true, "w": 206, "val": a.callsign, "cap": "to " + PanelCommon.city(a.destination, a.dest_name)}, {"w": 128, "cap": "Route", "val": a.sid if a.sid != "" else (a.fix if a.fix != "" else "free")}]
 	var t := Flow.takeoff_eta(a); out.append({"w": 118, "cap": "Takes off" if t >= 0.0 else "Took off", "val": clock_at(Sim.time + t) if t >= 0.0 else (clock_at(float(a.tags.airborne_time)) if a.tags.has("airborne_time") else "in the air")})
-	if a.emergency != "": out.append({"cap": trouble(a), "val": "Needs help", "bad": true}); return out
+	if PanelCommon.sos(a): out.append({"cap": trouble(a), "val": "Needs help", "bad": true}); return out
 	match a.phase:
 		PH.PARKED:
 			if a.request == &"CLEARANCE": out.append({"cap": "Asks for its route", "val": UiKit.mmss(waited(a)), "wait": true})
@@ -152,9 +152,9 @@ func _map() -> void:
 	for a in leaving():
 		if a.on_ground: continue
 		var p := _at(a); if p.distance_to(o) > RADIUS + 4.0: continue
-		var on: bool = a == Game.selected; var c: Color = UiKit.BAD if a.emergency != "" else UiKit.DEP
+		var on: bool = a == Game.selected; var c: Color = UiKit.BAD if PanelCommon.sos(a) else UiKit.DEP
 		UiKit.plane(self, p, a.track, c, 22.0, a.type); if on: draw_arc(p, 16.0, 0, TAU, 32, UiKit.ON, 2.0, true)
-		tags.add(a.id, p, a.callsign, "" if a.emergency == "" else trouble(a), c, {"on": on, "r": 11.0})
+		tags.add(a.id, p, a.callsign, "" if not PanelCommon.sos(a) else trouble(a), c, {"on": on, "r": 11.0})
 	tags.solve(ring, 9.0, solid, [18.0, 34.0, 54.0]); tags.draw(self)
 
 ## What is written beside the end of a way out: its name, who waits, who flies it, and a storm.

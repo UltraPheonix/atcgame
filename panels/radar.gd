@@ -225,7 +225,7 @@ func _lines(t: Dictionary) -> Array:
 	var ac: Aircraft = t.ac; var arrow := "" if absf(t.vs) < 200.0 else ("\u2191" if t.vs > 0.0 else "\u2193")
 	var l2 := "%s%s %d" % [UiKit.thousands(snappedi(roundi(t.alt), 100)), arrow, roundi(t.gs)]
 	if _alert_of.has(ac.id): return [ac.callsign, l2 + "\n" + LEVEL[_alert_of[ac.id]]]
-	if ac.emergency != "": return [ac.callsign, l2 + "\n" + PanelCommon.trouble(ac)]
+	if PanelCommon.sos(ac): return [ac.callsign, l2 + "\n" + PanelCommon.trouble(ac)]
 	if not _full(ac): return [ac.callsign, l2]
 	for q in _sep: if q.back.ac == ac and q.d < q.req * 1.6: return [ac.callsign, l2 + "\n%.1f mi behind" % q.d]
 	if position_id == &"APP":
@@ -239,7 +239,7 @@ func _lines(t: Dictionary) -> Array:
 	if ac.cleared_land: return [ac.callsign, l2 + "\nCleared to land"]
 	return [ac.callsign, l2 + "\n" + ac.type]
 
-func _bad(ac: Aircraft) -> bool: return _alert_of.has(ac.id) or ac.emergency != ""
+func _bad(ac: Aircraft) -> bool: return _alert_of.has(ac.id) or PanelCommon.sos(ac)
 
 func _layout_blocks(dt: float) -> void:
 	var box := Rect2(Vector2.ZERO, map.size).grow(-6.0); labels.begin()

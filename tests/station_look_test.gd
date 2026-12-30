@@ -37,7 +37,7 @@ func run() -> Array:
 		while t < until and not a.has("mock"): Sim.step(0.1); Radio._process(0.1); t += 0.1
 		if st == "emergency":
 			for k in ["gear", "engine", "medical", "fuel"]: if Sim.events.trigger(k): print("emergency: ", k, " ", Sim.events.current.ac.callsign); break
-			for i in 500: Sim.step(0.1); Radio._process(0.1); t += 0.1
+			load("res://tests/station_console_test.gd").trouble_called(Sim.events.current.ac, func(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)); t = Sim.time
 		if st == "storm": PanelCommon.set_closed("09R/27L", true, "lightning damage"); for i in 300: Sim.step(0.1); Radio._process(0.1); t += 0.1
 		if st == "fault":
 			Game.building.break_part("radio_main"); Game.building.fail_mains()
