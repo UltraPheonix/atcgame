@@ -1,0 +1,109 @@
+# More words for the natural voices, read after sounds.txt (which is made by tools/make_sounds.py from the texts of the game).
+# This list is written by hand: words whose sound depends on the next one, short forms, places and names that may still come.
+# word <tab> sounds <tab> British sounds (only when they are more than the usual difference)
+# Capitals count for capitals only: ATIS here, "atis" is another entry. close_the = "close" before "the".
+# Sounds: A as in day, I my, O go, W now, Y boy, ʤ joy, ʧ chip, ʃ she, θ thin, ð the, ŋ sing, ɹ red, ɾ the quick t of water,
+# ə about, ɚ is written əɹ, ᵻ roses, ˈ before the strong syllable, ˌ before a weaker one. 
+
+# --- radio
+quebec	kəbˈɛk	kəbˈɛk
+papa	pəpˈɑ	pəpˈɑː
+papi	pˈæpi
+PAPI	pˈæpi
+TCAS	tˈikæs
+NOTAM	nˈOtəm
+notam	nˈOtəm
+notams	nˈOtəmz
+SID	sˈɪd
+STAR	stˈɑɹ
+METAR	mˈitɑɹ
+metar	mˈitɑɹ
+CAVOK	kˌævˈOkˌA
+AWACS	ˈAwæks
+MSAW	ˌɛmsˈɔ
+ACARS	ˈAkɑɹz
+SELCAL	sˈɛlkˌæl
+squawking	skwˈɔkɪŋ
+taxiing	tˈæksiɪŋ
+taxi	tˈæksi
+backtrack	bˈæktɹˌæk
+overrun	ˈOvəɹɹˌʌn
+windsock	wˈɪndsˌɑk
+centreline	sˈɛntəɹlˌIn
+crosswind	kɹˈɔswˌɪnd
+tailwind	tˈAlwˌɪnd
+headwind	hˈɛdwˌɪnd
+downwind	dˌWnwˈɪnd
+upwind	ˌʌpwˈɪnd
+touchdown	tˈʌʧdˌWn
+airbridge	ˈɛɹbɹˌɪʤ
+deice	dˌiˈIs
+deicing	dˌiˈIsɪŋ
+hmm	hˈəm
+mm	ˈəm
+er	ˈɜɹ	ˈɜː
+erm	ˈɜɹm	ˈɜːm
+hz	hˈɜɹts
+km	kɪlˈɑmətəɹz
+kts	nˈɑts
+kt	nˈɑts
+ft	fˈit
+nm	mˈIlz
+rwy	ɹˈʌnwˌA
+twy	tˈæksiwˌA
+trafo	tɹænsfˈɔɹməɹ
+vs	vˈɜɹsəs
+st	stɹˈit
+dr	dˈɑktəɹ
+mr	mˈɪstəɹ
+mrs	mˈɪsəz
+close_the	klˈOz
+close_a	klˈOz
+close_it	klˈOz
+close_that	klˈOz
+close_this	klˈOz
+close_runway	klˈOz
+close_taxiway	klˈOz
+close_gate	klˈOz
+close_stand	klˈOz
+close_your	klˈOz
+close_our	klˈOz
+read_back	ɹˈid
+live_wire	lˈIv
+
+# --- airlines and aircraft
+meridian	məɹˈɪdiən
+bellwether	bˈɛlwˌɛðəɹ
+vertex	vˈɜɹtˌɛks
+skylark	skˈIlˌɑɹk
+bombardier	bˌɔmbɑɹdjˈA
+airbus	ˈɛɹbˌʌs
+neo	nˈiO
+
+# --- places
+maarten	mˈɑɹtən
+keflavik	kˈɛfləvˌɪk
+reykjavik	ɹˈAkjəvˌɪk
+dulles	dˈʌləs
+logan	lˈOɡən
+laguardia	ləɡwˈɑɹdiə
+newark	nˈuəɹk
+
+# --- first names
+allison	ˈæləsən
+aman	əmˈɑn
+catherine	kˈæθɹɪn
+eric	ˈɛɹɪk
+gordon	ɡˈɔɹdən
+isha	ˈiʃə
+joelle	ʤOˈɛl
+moira	mˈYɹə
+neel	nˈil
+noelle	nOˈɛl
+sangeeta	sənɡˈitə
+serena	səɹˈinə
+stephanie	stˈɛfəni
+suvi	sˈuvi
+
+# --- family names
+ostby	ˈʌstbi

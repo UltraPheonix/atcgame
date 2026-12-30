@@ -75,12 +75,10 @@ func replay(m := {}) -> void:
 	if m.is_empty(): Bus.ui_sound.emit("error"); return
 	_repeat = m; _repeat_t = 0.0; _key = ""
 	if _speaker != null and Radio.voices.ready_to_speak and Radio.voices.enabled and not str(m.get("spoken", "")).is_empty():
-		_key = Radio.voices.prepare(m.spoken, Radio.voices.resolve(_profile(m)), 2)
+		_key = RadioSpoken.again(m)
 
 func _profile(m: Dictionary) -> Dictionary:
-	if m.from == "ATC": return RadioVoices.PLAYER_VOICE if m.get("player", false) else RadioVoices.STAFF_VOICES.get(m.pos, RadioVoices.PLAYER_VOICE)
-	for a in Sim.aircraft: if a.id == m.get("ac_id", -1): return RadioVoices.profile(a.voice)
-	return RadioVoices.profile(int(m.get("ac_id", 0)))
+	return RadioCast.of_message(m)
 
 # ------------------------------------------------------------------ every tenth of a second
 func tick(d: float) -> void:
@@ -95,7 +93,7 @@ func tick(d: float) -> void:
 		_repeat_t += maxf(d, 0.1)
 		if _key != "" and _speaker != null:
 			var c: Dictionary = Radio.voices.clip(_key)
-			if not c.is_empty(): _speaker.open(_key, float(_profile(_repeat).get("pitch", 1.0)), c.length + 0.5, false, true); _key = ""; _repeat_t = 0.0
+			if not c.is_empty(): _speaker.open(_key, float(_profile(_repeat).get("pitch", 1.0)), c.length + 0.5, false, true, RadioCast.scene(Sim.by_id(int(_repeat.get("ac_id", -1))), _repeat.get("from", "") != "PILOT")); _key = ""; _repeat_t = 0.0
 			elif Radio.voices.has_failed(_key): _key = ""
 		if _repeat_t > maxf(3.0, float(_repeat.get("dur", 3.0))): _repeat = {}
 	_layout_log(); queue_redraw(); _paper.queue_redraw()

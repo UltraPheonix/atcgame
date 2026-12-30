@@ -20,6 +20,10 @@ const T := {
 	# radio
 	"squelch_in": ["wav", 0, false, 0.0, 2.0, false], "squelch_out": ["wav", 0, false, 0.0, 2.0, false], "mic_click": ["wav", 0, false, -4.0, 2.0, false], "radio_blip": ["wav", 0, false, 0.0, 2.0, false],
 	"radio_noise": ["ogg", 0, true, 0.0, 2.0, false], "radio_blocked": ["wav", 0, false, -12.0, 2.0, false],
+	# behind a voice (tools/make_radio_audio.py): cockpits, cabs and rooms as a microphone hears them, all equally loud; radio/speaker.gd sets how much of it
+	"air_jet": ["ogg", 0, true, 0.0, 2.0, false], "air_heavy": ["ogg", 0, true, 0.0, 2.0, false], "air_biz": ["ogg", 0, true, 0.0, 2.0, false], "air_prop": ["ogg", 0, true, 0.0, 2.0, false], "air_piston": ["ogg", 0, true, 0.0, 2.0, false], "air_rotor": ["ogg", 0, true, 0.0, 2.0, false],
+	"air_car": ["ogg", 0, true, 0.0, 2.0, false], "air_truck": ["ogg", 0, true, 0.0, 2.0, false], "air_siren": ["ogg", 0, true, 0.0, 2.0, false], "air_office": ["ogg", 0, true, 0.0, 2.0, false], "air_yard": ["ogg", 0, true, 0.0, 2.0, false], "air_chime": ["ogg", 0, true, 0.0, 2.0, false],
+	"air_crackle": ["ogg", 0, true, 0.0, 2.0, false], "air_squeal": ["ogg", 0, true, 0.0, 2.0, false], "air_hum": ["ogg", 0, true, 0.0, 2.0, false], "air_key": ["wav", 3, false, 0.0, 2.0, false], "air_tail": ["wav", 3, false, 0.0, 2.0, false], "air_lift": ["wav", 2, false, -6.0, 2.0, false], "air_gong": ["ogg", 0, false, -6.0, 2.0, false],
 	# alerts
 	"conflict_alert": ["wav", 0, false, -9.0, 3.0, false], "caution_chime": ["wav", 0, false, -11.0, 3.0, false], "incursion_alarm": ["wav", 0, false, -9.0, 3.0, false],
 	# interface

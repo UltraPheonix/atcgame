@@ -143,9 +143,8 @@ func _speak(e: Dictionary) -> void:
 	if not ("voices" in Radio) or Radio.voices == null or not ("channels" in Radio) or not Radio.channels.has(e.pos) or str(e.get("spoken", "")) == "": return
 	var sp = Radio.channels[e.pos].speaker
 	if sp == null or e.player and not Settings.get_v("audio/controller_voice"): return
-	var prof: Dictionary = RadioVoices.profile(e.voice) if e.from == "PILOT" else (RadioVoices.PLAYER_VOICE if e.player else RadioVoices.STAFF_VOICES[e.pos])
-	var key: String = Radio.voices.prepare(e.spoken, Radio.voices.resolve(prof), 0) if Radio.voices.enabled and Radio.voices.ready_to_speak else ""
-	sp.level_db = 0.0; sp.open(key, float(prof.pitch), e.dur, e.player, true); _voice = sp; _voice_t = e.dur
+	var key := RadioSpoken.again(e, 0)
+	sp.level_db = 0.0; sp.open(key, float(RadioCast.of_message(e).pitch), e.dur, e.player, true, RadioCast.scene(Sim.by_id(int(e.ids[0])), e.from != "PILOT")); _voice = sp; _voice_t = e.dur
 
 func _hush() -> void:
 	if is_instance_valid(_voice): _voice.hush()

@@ -115,7 +115,8 @@ void fragment() {
 #endif
 	IRRADIANCE = vec4(e, 1.0);
 	// reflections fade where little light arrives, otherwise corners under the desks would shine
-	AO = mix(1.0, clamp(dot(b, vec3(3.0)) + 0.25, 0.0, 1.0), 1.0 - metal * 0.5);
+	// the baked light is dark there already: darken only the reflection, never the light a second time
+	AO = 1.0; SPECULAR = spec * mix(smoothstep(0.0, 0.05, max(e.r, max(e.g, e.b))), 1.0, metal * 0.5);
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = glow * mix(vec3(1.0), t.rgb, glow_tex);
 #ifdef CLOTH
