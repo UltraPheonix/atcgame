@@ -14,7 +14,7 @@ var _arm: Node3D
 
 static func make_stick(arm: Node3D, o := {}) -> DeskStick:
 	var s := DeskStick.new(); o.merge({"strip": "l", "endless": true}); s._setup("knob", o); s.look.body.mesh = null; s.look.letters.mesh = null; s.look.foot = 0.026
-	var c: CollisionShape3D = s.get_child(0); (c.shape as BoxShape3D).size = Vector3(0.056, 0.056, 0.056); c.position = Vector3(0, 0, 0.028); s.look.box = AABB(Vector3(-0.028, -0.028, 0), Vector3(0.056, 0.056, 0.056)); s.look.set_meta("rect", Rect2(-0.031, -0.031, 0.062, 0.062)); s.size = Vector2(0.062, 0.062)
+	var c: CollisionShape3D = s.get_child(0); (c.shape as BoxShape3D).size = Vector3(0.040, 0.046, 0.044); c.position = Vector3(0, 0, 0.022); s.look.box = AABB(Vector3(-0.028, -0.028, 0), Vector3(0.056, 0.056, 0.056)); s.look.set_meta("rect", Rect2(-0.031, -0.031, 0.062, 0.062)); s.size = Vector2(0.062, 0.062)
 	s._arm = arm; s.add_child(arm); s._lean(); return s
 
 func dial() -> bool: return true

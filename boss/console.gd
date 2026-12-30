@@ -90,6 +90,7 @@ class Group extends ControlStrip:
 			h.position = Vector3(q[2], q[3], 0.0); h.scale = Vector3.ONE * k
 			if q[1] == "order": _wide_lamp(h, Vector2(0.052, 0.050))
 			if q[1] == "big": _heavy(h)
+			else: _low(h)
 			if h.kind == "toggle": h.scale = Vector3.ONE * 1.12
 		for k in items: if info[k].has("n"): keys.append(k)
 		keys.sort_custom(func(a: String, b: String) -> bool: return info[a].n < info[b].n); main_id = t.main; list_id = t.list; hint = t.list
@@ -99,6 +100,9 @@ class Group extends ControlStrip:
 	## The large keys 1 to 6: a wide lens over the number instead of a small one.
 	func _wide_lamp(h: Hw, s: Vector2) -> void:
 		h.look.body.mesh = HwKit.mesh([["s_key", Transform3D.IDENTITY, s - Vector2(0.0218, 0.0198), HwKit.PLATES.charcoal], ["s_lamp", Transform3D(Basis(), Vector3(0, s.y * 0.5 - 0.0085, 0)), Vector2(0.0240, 0.0030), -1]])
+	## Seen from the side a high lever would stand in front of its neighbour and take the click: what the hand can touch lies low.
+	func _low(h: Hw) -> void:
+		var c: CollisionShape3D = h.get_child(0); var x: BoxShape3D = c.shape; var foot: float = c.position.z - x.size.z * 0.5; var deep := minf(x.size.z, 0.0075); x.size.z = deep; c.position.z = foot + deep * 0.5
 	## The 60 mm knob: our own model turns, the small one of the kit is only its bearing.
 	func _heavy(h: Hw) -> void:
 		var m := console.desk.piece("knob60"); h.look.body.mesh = null; h.look.letters.mesh = _ring(); h.look.foot = 0.030; h.set_meta("turns", m); m.transform.basis = Basis(Vector3.RIGHT, PI * 0.5); var a := Node3D.new(); a.name = "Axle"; a.add_child(m); h.add_child(a)

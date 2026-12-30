@@ -4,7 +4,7 @@ extends RefCounted
 ##   nothing    never says a word
 ##   random     presses anything on the desk: mostly orders that belong to some incident, sometimes a switch, a break, a gate
 ##   queue      first come, first served: stays with the two oldest until they are over, then takes the next
-##   slow       sees what is urgent but needs two minutes for every decision, never looks ahead and lets the phone ring
+##   slow       sees what is urgent but needs a minute and a half for every decision, never looks ahead and lets the phone ring
 ##   urgent     what gets worse first, people in danger before everything
 ##   trust      the same, and has told his people beforehand what they may decide alone. So he has time for what comes next
 
@@ -23,7 +23,7 @@ func tick(dt: float) -> void:
 	if kind == "nothing": return
 	if kind == "trust" and not _gave: _gave = true; for r in RIGHTS: b.trust.give(r)
 	_t -= dt; if _t > 0.0: return
-	_t = HAND_S * b.rng.randf_range(0.8, 1.25) * (4.5 if kind == "slow" else 1.0)
+	_t = HAND_S * b.rng.randf_range(0.8, 1.25) * (3.2 if kind == "slow" else 1.0)
 	var l: Array = b.incidents.list.duplicate()
 	if kind == "random":
 		if l.is_empty() or b.rng.randf() < 0.5: _anything(); return

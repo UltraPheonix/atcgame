@@ -282,7 +282,7 @@ func _run(i: Dictionary, dt: float) -> void:
 	if i.stage == 3:
 		i._hurt_t += dt; if i._hurt_t > 200.0: i._hurt_t = 0.0; _hurt(i, 0.45); if not i.large: _lead(i, 0.5)
 	# ---- out of hand for a long time: the others stop waiting for the boss. It is over then, and it is expensive
-	i._out = i._out + dt * (0.45 if busy > 0.0 else 1.0) if i.stage == 3 and i._k.src != "plane" else 0.0; if i._out > 1200.0: _others(i); return
+	i._out = i._out + dt * (0.45 if busy > 0.0 else 1.0) if i.stage == 3 and (i._k.src != "plane" or i._landed) else 0.0; if i._out > 1200.0: _others(i); return
 	# ---- nobody has said anything
 	if i.owner == "" and i._handed == "": i._idle += dt
 	if i._handed != "" and b.time > i._lit: i._lit = b.time + 20.0; _by_himself(i, i._handed)
@@ -333,6 +333,7 @@ func _stage(i: Dictionary, st: int) -> void:
 	real.stage(i, st); _hurt(i, [0.0, 0.35, 1.0, 1.7][st]); _lead(i); _refresh(i)
 	b.staged.emit(i, old, st); b.happened("worse", "%s: %s" % [i.title, k.say[st]], i.place, "bad" if st >= 2 else "warn", i.id); b.touch("incidents")
 func _lead(i: Dictionary, less := 1.0) -> void:
+	if list.size() >= b.lv.many + 4.0: return                   # who is under water already does not get more water
 	for l in i._k.get("leads", {}).get(i.stage, []):
 		if b.rng.randf() < l[1] * less * b.lv.chain and not _soon.any(func(s): return s.kind == l[0]): later(l[0], b.rng.randf_range(8.0, 50.0), [i.id], real.hand_on(i, l[0]))
 func _hurt(i: Dictionary, share: float) -> void:

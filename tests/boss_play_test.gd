@@ -18,9 +18,18 @@ func run() -> Array:
 		if got.has("trust") and got.has("nothing"): ok(got.trust.score > got.nothing.score + 25.0, "%s: a good boss (%.0f) ends hardly better than none (%.0f)" % [lv, got.trust.score, got.nothing.score]); ok(got.trust.bad * 3 < maxi(3, got.nothing.bad), "%s: %d bad endings with a good boss, %d with none" % [lv, got.trust.bad, got.nothing.bad])
 		if got.has("slow") and got.has("trust"): ok(got.trust.score > got.slow.score + 8.0, "%s: the slow boss (%.0f) does as well as the good one (%.0f)" % [lv, got.slow.score, got.trust.score])
 		if got.has("slow") and got.has("nothing"): ok(got.slow.score > got.nothing.score + 5.0, "%s: the slow boss (%.0f) does no better than nobody (%.0f)" % [lv, got.slow.score, got.nothing.score])
-	if not long: await _lesson_alone()
+	if not long: await _lesson_alone(); await _not_helped()
 	return fails
 
+## A plane that nobody helps does not circle for ever: it goes to Port Alder, and it is a bad ending
+func _not_helped() -> void:
+	var r := Rig.new(); var b: BossBrain = await r.start({"boss_bot": "nothing"}); r.go(30.0); var i := b.incidents.start("low_fuel")
+	if i.is_empty(): r.go(300.0); i = b.incidents.start("low_fuel")
+	ok(not i.is_empty(), "no plane can be short of fuel"); if i.is_empty(): r.stop(); return
+	var id: int = i.ref.ac_id; Sim.by_id(id).tags.left = 99999.0          # nobody lets it land
+	var t := r.until(func() -> bool: return i.state == "closed", 2900.0); print("  a plane without help: closed after %.0f s, %s, %s" % [t, i.ending, i.status])
+	ok(t > 0.0, "the plane without help is still open"); ok(i.status == "Landed at Port Alder", "it did not go to Port Alder: %s" % i.status); ok(i.ending == "bad", "ending %s" % i.ending); ok(Sim.by_id(id) == null, "it is still in the sky here"); r.go(120.0)
+	r.stop()
 ## Grace explains, and nobody listens: she must come to an end by herself, and then the evening begins
 func _lesson_alone() -> void:
 	var r := Rig.new(); var b: BossBrain = await r.start({"boss_first": true, "boss_bot": "nothing"}); ok(b.lesson.on, "no lesson"); var t := r.until(func() -> bool: return not b.lesson.on, 900.0); ok(t > 0.0 and t < 660.0, "the lesson takes %.0f s when nobody does anything" % t); var n: int = b.incidents.list.size() + b.incidents.done.size(); r.go(600.0); ok(b.incidents.list.size() + b.incidents.done.size() > n + 3, "after the lesson nothing happens"); print("  Grace alone: %.0f s, %d incidents meanwhile" % [t, n]); r.stop()
