@@ -41,8 +41,9 @@ void fragment() {
 	ROUGHNESS = 0.03;
 	vec4 w = texture(use_map, UV * 0.62 + at.zx * 0.043); vec4 w2 = texture(use_map, UV.yx * 1.9);
 	vec2 q = abs(at.xz); float far = max(max(q.x, q.y), (q.x + q.y) * 0.70711); float side = (1.0 - abs(UV.x) / (far * 0.41421)) * 3.0;    // metres to the corner post
-	float up = pane.y > pane.x ? min(at.y - pane.x, pane.y - at.y) : 9.0; float rimmed = clamp(exp(-max(side, 0.0) * 5.0) + exp(-max(up, 0.0) * 6.0), 0.0, 1.0);
-	smear = glint > 0.0 ? 0.0 : clamp((0.10 + 0.90 * rimmed) * (w.g * 0.8 + 0.25 * w2.g + 0.15 * w.r) + 0.5 * w2.a, 0.0, 1.0);
+	bool pan = pane.y > pane.x; float low = pan ? max(at.y - pane.x, 0.0) : 9.0; float top = pan ? max(pane.y - at.y, 0.0) : 9.0;
+	float rimmed = clamp(0.55 * exp(-max(side, 0.0) * 7.0) + 0.75 * exp(-low * 7.0) + 0.12 * exp(-top * 12.0), 0.0, 1.0);      // the upper edge is seen against the bright sky: hardly anything there
+	smear = glint > 0.0 ? 0.0 : clamp((0.06 + 0.80 * rimmed) * (w.g * 0.8 + 0.25 * w2.g + 0.15 * w.r) + 0.5 * w2.a, 0.0, 1.0);
 	EMISSION = smear * vec3(0.016, 0.017, 0.018) * (1.0 - g_night) + d.z * (vec3(0.10, 0.115, 0.125) * (1.0 - g_night) * (0.5 + 0.8 * clamp(-d.y, 0.0, 1.0)) + lamp * 0.05);
 	ALPHA = clamp(dim + fr + d.z * 0.32, 0.0, 1.0);
 }

@@ -59,21 +59,6 @@ In *Free shift*, touch the desks you want under *Your positions*. During a shift
 -> gnd
 -> twr
 -> app
-=== boss | Looking after the whole tower
-Somebody has to watch the building while the others talk to pilots. The owner's desk stands in the middle of the cab, one step higher, so you can see every desk and both runways.
-## What you can do from there
-1. *Position board*: see how busy every desk is, take one over, or hand one to the computer.
-2. *Tower systems*: power, computers and radios at a glance.
-3. *Cameras*: look at the gates, the runways and the rooms below.
-4. The red microphone button sends for the technician. The technician needs about [[tech_s]] seconds and repairs one thing at a time.
-> Example: the radar stops and two planes call at once. Send the technician for the computer, and talk to the pilots yourself.
-## What to do first when several things go wrong
-1. Planes in the air. They cannot wait.
-2. Radios, so that everybody can hear you.
-3. Electricity, because everything else hangs on it.
-4. All the rest.
--> boss_desk
--> now
 === points | How you earn points
 You get points for planes that move safely, and for problems you solve.
 = Clearance read correctly | 10

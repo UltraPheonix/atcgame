@@ -69,6 +69,10 @@ func add(pts: int, text: String, kind := "info", ac: Aircraft = null, notable :=
 	if notable or pts <= -40: moments.append({"time": sim.time, "clock": UiKit.clock(sim.hour), "text": text, "good": pts >= 0, "points": pts}); _least_out()
 	Bus.score_event.emit({"points": pts, "text": text, "kind": kind, "ac": ac, "time": sim.time})
 
+## An emergency: it counts in the report, nothing pops up while or after people were in danger.
+func quietly(pts: int, text: String, good: bool) -> void:
+	points += pts; _publish(); moments.append({"time": sim.time, "clock": UiKit.clock(sim.hour), "text": text, "good": good, "points": pts}); _least_out()
+
 ## Endless play makes endless moments: the smallest ones go.
 func _least_out() -> void:
 	if moments.size() <= 80: return

@@ -30,9 +30,12 @@ func _log(y: float) -> void:
 	for p: Dictionary in b.phones.book(): for c: Dictionary in p.can: if c.ok: l.append([p.id, c.id, p.name, c.label])
 	var most := int((size.y - y - 8.0) / 42.0); var log_: Array = b.phones.log.slice(-2) if most > 7 else []; most -= log_.size() + (1 if not log_.is_empty() else 0); var rank := ["center", "airline", "press", "ambulance", "police", "firm", "buses", "town_fire", "tanker"]
 	l.sort_custom(func(p: Array, q: Array) -> bool: var a: int = rank.find(p[0]); var c: int = rank.find(q[0]); return (a if a >= 0 else 99) < (c if c >= 0 else 99))
+	var before := ""
 	for q: Array in l.slice(0, most):
 		var r := Rect2(0, y, size.x, 42); if touch(r, func() -> void: hand.dial(q[0], q[1])): draw_rect(r, UiKit.UP)
-		fit(20, y, 268, 42, q[2], 24, UiKit.TEXT, true); fit(296, y, size.x - 310, 42, q[3], 23, UiKit.DIM); UiKit.hline(self, 0, size.x, y + 42); y += 42.0
+		if q[0] != before: UiKit.hline(self, 0, size.x, y); fit(20, y, 268, 42, q[2], 24, UiKit.TEXT, true)
+		before = q[0]; fit(296, y, size.x - 310, 42, q[3], 23, UiKit.DIM); y += 42.0
+	UiKit.hline(self, 0, size.x, y)
 	if not log_.is_empty():
 		y += 6.0
 		for q: Dictionary in log_: put(20, y, 76, 36, b.clock(q.t), 22, UiKit.FAINT); fit(100, y, size.x - 116, 36, "%s %s" % [q.name, {"answered": "called", "missed": "gave up", "made": "was called"}.get(q.how, q.how)], 23, UiKit.FAINT if q.how != "missed" else UiKit.ARR); y += 38.0

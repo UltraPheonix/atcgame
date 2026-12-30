@@ -5,8 +5,10 @@ var _field := KitField.new()
 var _map := Control.new()
 var _was := ""
 var _labels := KitLabels.new(1.2)
-var _mid := Vector2(0, -390)
-var _wide := 4300.0
+const HOME := Vector2(0, -345)           ## the whole airport, with room for the names below the terminal
+const WIDE := 4560.0
+var _mid := HOME
+var _wide := WIDE
 
 func build() -> void:
 	_map.set_anchors_preset(PRESET_FULL_RECT); _map.size = size; _map.show_behind_parent = true; _map.mouse_filter = MOUSE_FILTER_IGNORE; add_child(_map); _map.draw.connect(_ground)
@@ -16,7 +18,7 @@ func _ground() -> void:
 	_map.draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG); var shut := {}; for p: String in Sim.closed_runways: shut[p] = true
 	_field.draw(_map, {"closed": shut, "use": Sim.rwy_config.arr + Sim.rwy_config.dep, "letters": _field.close(), "numbers": _field.close()})
 func tick(dt: float) -> void:
-	var z: float = hand.airport.zoom; var i := hand.incident(); var goal := Vector2(0, -390); var wide := 4300.0 / z
+	var z: float = hand.airport.zoom; var i := hand.incident(); var goal := HOME; var wide := WIDE / z
 	if z > 1.05: var p := _where(i) if not i.is_empty() else Vector3(0, 0, -200); goal = Vector2(p.x, p.z)
 	_mid = _mid.lerp(goal, 1.0 - exp(-dt * 4.0)) if _mid.distance_to(goal) > 2.0 else goal; _wide = lerpf(_wide, wide, 1.0 - exp(-dt * 4.0)) if absf(_wide - wide) > 4.0 else wide
 	_field.look(_rect(), _mid, _wide, 1.0 + 0.0 * z); var now := "%s %d %s %s %s" % [_mid.round(), int(_wide), Sim.closed_runways.keys(), Sim.rwy_config.arr, Sim.rwy_config.dep]
@@ -46,8 +48,16 @@ func paint() -> void:
 		_field.plane(self, a, col, 24.0); if a.emergency != "" or show_ == "all" and not a.phase in [PH.PARKED, PH.ARRIVED]: _labels.add("a%d" % a.id, p, a.callsign, "", "arr" if a.is_arrival else "dep", {"r": 13.0})
 	if show_ == "all": for v: Dictionary in Sim.vehicles: if v.get("who", "") == "" and v.has("pos") and r.has_point(_field.m(v.pos)): _field.car(self, v.pos, UiKit.M_PARKED)
 	if b != null: _teams(r); _incidents(open, r, solid)
-	_labels.solve(r.grow(-6), 0.25, solid, [18.0, 34.0, 58.0, 90.0]); _labels.draw(self)
+	_labels.solve(r.grow(-6), 0.25, solid, [18.0, 34.0, 58.0, 90.0, 130.0]); _tidy(r.grow(-4)); _labels.draw(self)
 	if show_ == "teams" and b != null: _key(r)
+## No name leaves the glass; a team that waits at home gives way to one that works
+func _tidy(r: Rect2) -> void:
+	for it: Dictionary in _labels.items:
+		if not _labels.rects.has(it.key): continue
+		var q: Rect2 = _labels.rects[it.key]; q.position = q.position.clamp(r.position, r.end - q.size); _labels.rects[it.key] = q
+		if float(it.o.get("dim", 0.0)) <= 0.0: continue
+		for o: Dictionary in _labels.items:
+			if o.key != it.key and _labels.rects.has(o.key) and (_labels.rects[o.key] as Rect2).intersects(q): _labels.rects.erase(it.key); break
 func _teams(r: Rect2) -> void:
 	var jobs: Array = b.w.f.jobs if b.w.f != null else []
 	for id: String in b.staff.p:
@@ -58,7 +68,7 @@ func _teams(r: Rect2) -> void:
 		var col := UiKit.CAR if not home else UiKit.M_PARKED
 		if x.state == "way": var to := _field.m(b.place_pos(x.place)); if to.distance_to(p) > 16.0: UiKit.dash(self, PackedVector2Array([p, to]), UiKit.fade(UiKit.CAR, 0.8), 2.0, 7.0, 6.0, Time.get_ticks_msec() * 0.02)
 		draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), col, id == hand.person or not home); if id == hand.person: draw_rect(Rect2(p - Vector2(11, 11), Vector2(22, 22)), UiKit.ON, false, 2.0)
-		touch(Rect2(p - Vector2(16, 16), Vector2(32, 32)), func() -> void: hand.take("person", id)); _labels.add("p" + id, p, x.short, "" if home else ("there " + b.clock(b.time + x.left_s) if x.state == "way" else ("until " + b.clock(b.time + b.staff.left(id)) if b.staff.left(id) > 0.0 else "")), "car", {"r": 9.0, "dim": home, "prio": 0 if home else 2})
+		touch(Rect2(p - Vector2(16, 16), Vector2(32, 32)), func() -> void: hand.take("person", id)); _labels.add("p" + id, p, x.short, "" if home else ("there " + b.clock(b.time + x.left_s) if x.state == "way" else ("until " + b.clock(b.time + b.staff.left(id)) if b.staff.left(id) > 0.0 else "")), "car", {"r": 9.0, "dim": 0.4 if home else 0.0, "prio": 0 if home else 2})
 func _incidents(open: Array, r: Rect2, solid: Array) -> void:
 	var tower := []; var air := []; var spots := []
 	for i: Dictionary in open:
@@ -69,10 +79,11 @@ func _incidents(open: Array, r: Rect2, solid: Array) -> void:
 	var taken := []
 	for q: Array in spots:
 		var p: Vector2 = q[0]; while taken.any(func(o: Vector2) -> bool: return o.distance_to(p) < 34.0): p += Vector2(36, 0)
-		taken.append(p); _spot(p, q[1]); solid.append([Rect2(p - Vector2(18, 18), Vector2(36, 36)), 60.0])
-	var t := _field.m(Airport.TOWER_POS); if not tower.is_empty() and r.grow(-10).has_point(t):
-		var w := 34.0 * tower.size() + 84.0; var x := clampf(t.x + 20, r.position.x + 10, r.end.x - w - 10); var y := clampf(t.y + 6, r.position.y + 24, r.end.y - 24); put(x, y - 17, 80, 34, "Tower", 24, UiKit.DIM); for k in tower.size(): _spot(Vector2(x + 98 + k * 36, y), tower[k])
-		solid.append([Rect2(x - 4, y - 20, w + 8, 40), 60.0])
+		taken.append(p); _spot(p, q[1]); solid.append([Rect2(p - Vector2(18, 18), Vector2(36, 36)), 90.0])
+	# what is inside the tower stands in one line below, always at the same place
+	if not tower.is_empty():
+		var x := r.position.x + 18.0; var y := r.end.y - 25.0; put(x, y - 17, 140, 34, "In the tower", 24, UiKit.DIM); for k in tower.size(): _spot(Vector2(x + 168 + k * 36, y), tower[k])
+		solid.append([Rect2(x - 4, y - 20, 160.0 + 36.0 * tower.size(), 40), 90.0])
 	if not air.is_empty(): put(r.position.x + 18, r.position.y + 8, 130, 34, "Not here", 24, UiKit.DIM); for k in air.size(): _spot(Vector2(r.position.x + 148 + k * 36, r.position.y + 25), air[k])
 func _spot(p: Vector2, i: Dictionary) -> void:
 	if i.id == hand.incident().get("id", 0): draw_rect(Rect2(p - Vector2(20, 20), Vector2(40, 40)), UiKit.ON, false, 2.5)

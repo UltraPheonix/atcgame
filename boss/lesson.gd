@@ -23,6 +23,7 @@ var at := -1                             ## index in STEPS, -1 = before the firs
 var text := ""
 var help: Array = []
 var done: Array = []                     ## ids of the steps that the boss did himself
+var from := 0                            ## where it goes on after a pause of a day
 var _t := 0.0
 var _again := false
 var _mark := {}
@@ -34,12 +35,12 @@ func calm() -> bool: return on and at < 6
 func skip() -> void: if on: _finish("Good. Then I leave you to it.")
 func _finish(t: String) -> void:
 	on = false; at = STEPS.size(); help = []; text = ""; b.all_hands(); if t != "": b.say("liaison", t, "phone")
-	if b.cfg.get("boss_save", true): Settings.set_v("boss/taught", true)
+	if BossMode.brain == b: Settings.set_v("boss/taught", true)
 	b.touch("lesson")
 
 func tick(dt: float) -> void:
 	if not on: return
-	if at < 0: _t += dt; if _t > 2.5: _go(0)
+	if at < 0: _t += dt; if _t > 2.5: _go(from)
 	if at < 0: return
 	_t += dt; var s: Dictionary = STEPS[at]; var ok := false
 	if s.has("wait"): ok = _t >= float(s.wait)
@@ -57,7 +58,7 @@ func _begin(id: String) -> bool:
 	_mark = {"orders": b.incidents._given, "ids": b.incidents.list.map(func(i: Dictionary) -> int: return i.id)}
 	match id:
 		"first": return _start(["pump_stops", "transformer_hot", "chiller_trips", "water_filter"])
-		"second": return _start(["radio_down", "breaker_trips", "aerial_wet", "bridge_stuck", "belt_stops", "sweep", "debris"])
+		"second": return _start(["radio_down", "breaker_trips", "aerial_wet", "bridge", "bags", "drain", "debris"])
 		"phone":
 			var c := b.phones.call_in(5); if c.is_empty(): return false
 			c.patience = 90.0; _mark.call = c.id; return true

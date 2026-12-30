@@ -31,7 +31,7 @@ func _ready() -> void:
 	_piece("desk"); for t: String in ON_IT[id].things: _piece(t)
 	var solid := StaticBody3D.new(); solid.collision_layer = 1; solid.collision_mask = 0; add_child(solid)
 	for q: Array in P.BOXES:
-		var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(q[0][0], q[0][1], q[0][2]); c.shape = b; c.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(q[2])), Vector3(q[1][0], q[1][1], q[1][2])); solid.add_child(c)
+		var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(q[0][0], q[0][1], q[0][2]); c.shape = b; c.transform = P.at(q[1]); solid.add_child(c)
 	light(); set_process(true)
 
 func _exit_tree() -> void:
@@ -57,7 +57,11 @@ func light() -> void:
 	var from: ShaderMaterial = null; var t: Object = Game.tower
 	if is_instance_valid(t) and "mats" in t and t.mats != null: from = t.mats.inner.get("oak_dark", t.mats.inner.get("oak"))
 	var day := Vector3(0.62, 0.68, 0.76); var room := Vector3(0.30, 0.27, 0.22); var fl := 0.0; var on := 0.55 if alive() else 0.0
-	if from != null: day = from.get_shader_parameter("sky_l"); room = from.get_shader_parameter("room_l"); var f: Variant = from.get_shader_parameter("flash"); fl = float(f) if f != null else 0.0
+	if from != null:                                       # null: the tower has not lit its room yet
+		var s: Variant = from.get_shader_parameter("sky_l"); var r: Variant = from.get_shader_parameter("room_l"); var f: Variant = from.get_shader_parameter("flash")
+		if s != null: day = s
+		if r != null: room = r
+		if f != null: fl = float(f)
 	mats.set_in("sky_l", day); mats.set_in("room_l", room); mats.set_in("room_l2", room); mats.set_in("flash", fl); mats.set_in("lamp_l", WARM * (0.10 + 0.70 * on * on) if on > 0.0 else Vector3.ZERO)
 	_mat("opal").set_shader_parameter("glow", WARM * 2.6 * on * on)
 

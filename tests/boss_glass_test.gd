@@ -13,7 +13,22 @@ func run() -> Array:
 	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var rig := Rig.new(); var c := {"boss_level": a.get("boss_level", "normal"), "weather": a.get("weather", "fair"), "hour": float(a.get("hour", 16.5)), "seed": int(a.get("seed", 7))}; if a.has("boss_bot"): c.boss_bot = a.boss_bot
 	var br := await rig.start(c); rig.go(float(a.get("min", 25)) * 60.0); if not a.has("off"): BossMode.brain = br
-	await _look(a.get("tag", "")); BossMode.brain = null; rig.stop(); return fails
+	if a.has("pages"): await _pages(br)
+	else: await _look(a.get("tag", ""))
+	BossMode.brain = null; rig.stop(); return fails
+## The pages of the menu that belong to boss mode, on an empty background: --pages=title,boss,pause,home
+func _pages(br: BossBrain) -> void:
+	BossMode.brain = null; var m: Node = load("res://ui/main_menu.gd").new(); tree.root.add_child(m); for i in 3: await tree.process_frame
+	for n: String in ("title,boss,pause,home" if a.pages == "1" else a.pages).split(","):
+		if n in ["pause", "home"]: BossMode.brain = br; Game.free.file = BossMode.PATH; Sim.cfg = br.cfg.merged({"endless": true, "day": Almanac.start_day("autumn")}, true); Game.config = Sim.cfg; Game.state = Game.State.PAUSED
+		m.show_page(n); for i in 3: await tree.process_frame
+		UiKit.spy = _heard; lines.clear(); for x: Node in m.page.find_children("*", "Control", true, false): x.queue_redraw()
+		for i in 30: await tree.process_frame
+		UiKit.spy = Callable(); var l := []; for k: int in lines: l.append_array(lines[k])
+		print("  %s: %d words and lines" % [n, l.size()])
+		for q: Array in l: if q[1] != q[2]: fails.append("%s: “%s” is cut to “%s”" % [n, q[2], q[1]])
+		if a.has("out"): await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png("%s/page_%s.png" % [a.out, n])
+	m.queue_free(); Game.free.file = ""
 func _look(tag: String) -> void:
 	var boxes := []
 	for n: String in (a.only.split(",") if a.has("only") else ALL):

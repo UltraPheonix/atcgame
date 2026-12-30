@@ -135,7 +135,7 @@ func _load_model() -> void:
 		if grp == "glass": _glass(mi, mat); continue
 		var outside := grp == "ext" or grp in ["dyn_radar", "dyn_beacon", "dyn_anemo", "dyn_vane"]
 		mi.material_override = mats.get_mat(mat, outside)
-		if mat in ["clear_glass", "case_glass", "sky_ceiling", "star", "water", "print", "print_gloss", "print_glow", "downlight", "lamp_glow"] or mat.begins_with("led_"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mat in ["clear_glass", "case_glass", "sky_ceiling", "star", "water", "print", "print_gloss", "print_glow", "print_cab", "engraved", "engraved_floor", "downlight", "lamp_glow"] or mat.begins_with("led_"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if grp.begins_with("dyn_"):
 			var k := grp.substr(4)
 			if not parts.has(k): parts[k] = Node3D.new(); parts[k].name = k
@@ -144,7 +144,7 @@ func _load_model() -> void:
 			if grp != "ext":
 				mi.visibility_range_end = 900.0 if grp == "cab" else 250.0
 				mi.layers = 2 # interiors: no cloud-shadow decals (layer 1) in here
-			if mat == "carpet":
+			if mat in ["carpet", "carpet_walk"]:
 				for s in mi.mesh.get_surface_count():
 					var a: Array = mi.mesh.surface_get_arrays(s); if a[Mesh.ARRAY_COLOR] != null: _floor_v.append_array(a[Mesh.ARRAY_VERTEX]); _floor_c.append_array(a[Mesh.ARRAY_COLOR])
 			if mat == "star": _stars = mi
@@ -257,6 +257,7 @@ func _make_things() -> void:
 			if w == 0: _clock.append(lb)
 	for k in 3:
 		var hnd := Node3D.new(); hnd.transform = _spot("wall_clock"); add_child(hnd); var m := MeshInstance3D.new(); var bxm := BoxMesh.new(); bxm.size = Vector3([0.009, 0.006, 0.002][k], [0.085, 0.125, 0.14][k], 0.0015); m.mesh = bxm; m.material_override = mats.get_mat("red" if k == 2 else "rubber", false); m.position = Vector3(0, bxm.size.y * 0.42, 0.003 * k); hnd.add_child(m); _lit(hnd, Vector3(0.05, 0.25, 0.05)); _hands.append(hnd)
+	add_child((load("res://tower/cab_life.gd").new() as Node3D).setup(self))
 	# on the roof
 	for n in [["radar", "radar_bar"], ["beacon", "beacon"], ["anemo", "anemometer"], ["vane", "vane"]]:
 		add_child(parts[n[0]]); parts[n[0]].transform = _spot(n[1])
@@ -278,7 +279,7 @@ func _next_blind(i: int) -> void:
 
 # ------------------------------------------------------------------ light
 func _make_lights() -> void:
-	for r in [[Vector3(0, 51.93, 0), Vector3(16.6, 3.9, 16.6)], [Vector3(0, 47.05, -1.5), Vector3(14.6, 3.08, 11.2)]]:
+	for r in [[Vector3(0, 52.05, 0), Vector3(16.6, 4.14, 16.6)], [Vector3(0, 47.05, -1.5), Vector3(14.6, 3.08, 11.2)]]:
 		var p := ReflectionProbe.new(); p.position = r[0]; p.size = r[1]; p.box_projection = true; p.interior = false; p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; p.enable_shadows = false; p.update_mode = ReflectionProbe.UPDATE_ONCE
 		p.max_distance = 400.0; p.cull_mask = 0xFFFFF & ~4; p.blend_distance = 0.25; p.origin_offset = Vector3(0, 0.3, 0.5); add_child(p); _probes.append(p)
 	# screens throw a little light on whoever sits at them

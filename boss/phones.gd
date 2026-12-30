@@ -23,6 +23,7 @@ var _wait: Array = []
 var _next := 200.0
 var _id := 1
 var _talk := {}
+const PATIENCE := [50.0, 90.0]           ## how long somebody lets it ring, in seconds. Nobody gives up before one could have reached for the phone
 var _said: Array = []                   ## numbers of the last calls: nobody rings twice about the same thing in one evening
 
 func _init(brain: BossBrain) -> void: b = brain
@@ -82,4 +83,4 @@ func tick(dt: float) -> void:
 func call_in(n: int) -> Dictionary:
 	if n < 0 or n >= CALLS.size(): return {}
 	_said.append(n); if _said.size() > CALLS.size() * 2 / 3: _said.pop_front()
-	var q: Array = CALLS[n]; var c := {"id": _id, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(35.0, 60.0)}; _id += 1; _wait.append(c); b.rang.emit(waiting()[-1]); b.touch("calls"); return c
+	var q: Array = CALLS[n]; var c := {"id": _id, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c); b.rang.emit(waiting()[-1]); b.touch("calls"); return c

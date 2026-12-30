@@ -63,10 +63,12 @@ static func pos(place: String) -> Vector3:
 	if place.begins_with("stand:"): var s := place.trim_prefix("stand:"); return Vector3(Airport.stands[s].x, 0.0, Airport.stands[s].z) if Airport.stands.has(s) else OUTSIDE.terminal
 	if place.begins_with("taxi:"): var n := place.trim_prefix("taxi:"); return Airport.nodes[n].p if Airport.nodes.has(n) else Vector3(100, 0, -145)
 	return OUTSIDE.get(place, Vector3.ZERO)
+## The name of a runway as everybody says it now: by the end they land on
+static func rw(pair: String) -> String: return pair if not "/" in pair else (pair.get_slice("/", 1) if Sim.rwy_config.get("flow", "WEST") == "WEST" else pair.get_slice("/", 0))
 func place_name(place: String) -> String:
 	if place.begins_with("desk:") or place.begins_with("beside:"): return "%s desk" % Airport.POSITION_NAMES.get(StringName(place.get_slice(":", 1)), "")
 	if place.begins_with("level:"): return {"B": "Plant hall, basement", "G": "Ground floor", "8": "Level 8"}.get(place.get_slice(":", 1), "Level " + place.get_slice(":", 1))
-	if place.begins_with("runway:"): return "Runway " + place.trim_prefix("runway:")
+	if place.begins_with("runway:"): return "Runway " + rw(place.trim_prefix("runway:"))
 	if place.begins_with("stand:"): return "Stand " + place.trim_prefix("stand:")
 	if place.begins_with("taxi:"): return "Taxiway " + place.trim_prefix("taxi:").left(1)
 	return {"boss": "Your desk", "ops": "Operations room", "break": "Break room", "stairs": "Stairs", "workshop": "Workshop", "station": "Fire station", "terminal": "Terminal", "bags": "Baggage hall", "farm": "Fuel farm", "gate:west": "West gate", "field": "Airfield", "out": "Off the airport"}.get(place, place.capitalize())

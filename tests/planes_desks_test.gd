@@ -89,7 +89,7 @@ func _forgotten() -> void:
 	Bus.radio_message.connect(f); go(200); Bus.radio_message.disconnect(f); ok(said.any(func(x): return "heading" in x), "an arrival that flies out of the airspace never says a word: %s" % [said])
 
 func _closed() -> void:
-	start([&"TWR"]); var a := at_line("CLO1"); tell(a, {"t": "TAKEOFF", "runway": "27L"}); go(3); Game.set_staffing(&"TWR", "AI"); Sim.events.trigger("debris", {"pair": "09R/27L"})
+	start([&"TWR"]); var a := at_line("CLO1"); tell(a, {"t": "TAKEOFF", "runway": "27L"}); go(3); Game.set_staffing(&"TWR", "AI"); Sim.events.trigger("debris", {"pair": "09R/27L", "shut": true})
 	ok(until(func(): return not a.on_ground or not Sim.closed_runways.has("09R/27L"), 700.0) > 60.0 and a.on_ground, "it takes off from a closed runway")
 	ok(until(func(): return not a.on_ground, 700.0) >= 0.0, "it never leaves after the runway has been opened again")
 	start([&"TWR"]); var b := on_final("CLO2", 4.0); Sim.closed_runways["09L/27R"] = "debris"; var pts: int = Sim.score.points; tell(b, {"t": "GO_AROUND"}); go(1)
@@ -111,7 +111,7 @@ func _radio_out() -> void:
 
 ## Tower's player takes it off the approach at once, so it cannot go around any more: the checklist still has to end.
 func _gear_off() -> void:
-	start([&"TWR", &"APP"]); var a := on_final("GER1", 6.0); go(2); ok(Sim.events.trigger("gear", {"ac": a}), "no gear problem"); go(3); tell(a, {"t": "CONTACT", "pos": &"APP"}); go(6); tell(a, {"t": "HEADING", "hdg": 330}); tell(a, {"t": "ALTITUDE", "ft": 3000})
+	start([&"TWR", &"APP"]); var a := on_final("GER1", 6.0); go(2); ok(Sim.events.trigger("gear", {"ac": a, "real": false}), "no gear problem"); go(3); tell(a, {"t": "CONTACT", "pos": &"APP"}); go(6); tell(a, {"t": "HEADING", "hdg": 330}); tell(a, {"t": "ALTITUDE", "ft": 3000})
 	Game.set_staffing(&"TWR", "AI"); Game.set_staffing(&"APP", "AI"); ok(until(func(): return a.on_ground, 2600.0) >= 0.0, "it never lands"); ok(a.gear > 0.9, "it lands with the gear only %d%% down" % (a.gear * 100.0)); ok(until(func(): return Sim.events.current.is_empty(), 300.0) >= 0.0, "the gear emergency never ends")
 
 ## A desk is only charged for the time the player had it.
