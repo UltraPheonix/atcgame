@@ -4,6 +4,8 @@ x east, z south). It uses the same modelling kit, material names and light bake 
 import math, random
 from make_tower_lib import *
 from make_interior_tex import RECT2, A2W, A2H
+import make_cab as cabin
+import make_cab_things as things
 
 R = random.Random(21)
 PLAT = (-3.10, 3.10, -3.50, 1.60, 1.25); PH = .54                   # deck: x0, x1, z0, z1, corner cut, height. Three steps of 18 cm lead up at both back corners
@@ -15,6 +17,7 @@ P = None; OUT = None; panel = collide = spot = pic = None
 def setup(ns):
     global P, OUT, panel, collide, spot, pic
     P, OUT, panel, collide, spot, pic = ns["props"], ns["OUT"], ns["panel"], ns["collide"], ns["spot"], ns["pic"]
+    cabin.setup(ns, __import__("make_interior"))
 
 
 def uv2(n): x, y, w, h = RECT2[n]; return ((x + 1) / A2W, (y + 1) / A2H, (x + w - 1) / A2W, (y + h - 1) / A2H)
@@ -63,14 +66,10 @@ def strip(sc, a, b, w, m_down=True, power=6.0, mat="lamp_glow", chan="b"):
 # ------------------------------------------------------------------ ceiling
 def ceiling(sc):
     C = 3.72; ns = TESS[0]; TESS[0] = .3
-    # soffit above the desks with downlights and long air slots, then a step up to the oak
-    sc.ring([(7.62, 3.60), (5.66, 3.60)], ALL8, "soffit", tess=.25); sc.ring([(5.66, 3.60), (5.62, 3.602), (5.62, 3.72)], ALL8, "soffit", tess=.3)
-    octa(sc, 3.06, C, "sky_ceiling", False, tess=0); sc.ring([(5.7, C), (3.05, C)], ALL8, "metal_dark", tess=.4); sc.ring([(3.06, C), (3.06, C - .10), (3.00, C - .10), (3.00, C)], ALL8, "oak_dark", tess=.4)
-    OUT["SKYLIGHT"] = [list(sc.M() @ Vector((0, C - .03, 0))), 2.9, 30.0]
+    # the felt round it and the raised, lit field in the middle: tools/make_cab.py. Here the oak ring between them
+    sc.ring([(5.66, 3.60), (5.62, 3.602), (5.62, 3.72)], ALL8, "soffit", tess=.3); sc.ring([(5.7, C), (3.24, C)], ALL8, "metal_dark", tess=.4); sc.ring([(3.28, 3.608), (3.03, 3.608)], ALL8, "metal_dark", tess=.4)
     for h in ALL8:
         with sc.at(face(h)):
-            for t in (-1.25, 1.25): P.downlight(sc, t, 3.60, -6.25); q = sc.M() @ Vector((t, 3.58, -6.25)); OUT["DOWNLIGHTS"].append([round(v, 3) for v in q])
-            sc.boxa((-1.0, 3.592, -7.02), (1.0, 3.604, -6.96), "metal_dark", .002, tess=0); [sc.boxa((-.985, 3.5895, -7.012 + .017 * i), (.985, 3.593, -7.004 + .017 * i), "alu", 0, tess=0) for i in range(3)]
             # concentric oak slats between two rims; a warm light line hides behind the outer one
             d = RIB0 + .10
             while d < RIB1 - .06:
@@ -81,11 +80,6 @@ def ceiling(sc):
     for i in range(8):      # ribs on the corners
         a = math.radians(22.5 + 45 * i); k = 1 / math.cos(math.radians(22.5)); c, s = math.cos(a), math.sin(a)
         beam(sc, (RIB0 * k * c, YS + .005, RIB0 * k * s), (RIB1 * k * c, YS + .005, RIB1 * k * s), .055, .11, "oak", bevel=.003, tess=.4)
-    # night sky over the middle: tiny fibre lights, a few real constellations among them
-    stars = [(R.uniform(-2.7, 2.7), R.uniform(-2.7, 2.7), R.choice((.0035, .0045, .006))) for _ in range(130)]
-    dip = [(-1.6, -1.2), (-1.25, -1.35), (-1.0, -1.25), (-.72, -1.22), (-.62, -.98), (-.25, -1.0), (-.22, -1.33)]; ori = [(1.0, .5), (1.6, .42), (1.22, .95), (1.34, .93), (1.46, .91), (1.08, 1.5), (1.72, 1.42)]
-    for x, z, r in stars + [(x, z, .009) for x, z in dip + ori]:
-        if max(abs(x), abs(z), (abs(x) + abs(z)) / 1.4142) < 2.85: sc.cyl(r, .003, "star", T(x, C - .0015, z), 8, tess=0)
     # the light ring over the table: a rounded rectangle, black outside, glowing underneath
     y = 3.02; W, D, r = 2.5, 1.5, .55; pts = rrect(W, D, r, 10); n = len(pts)
     with sc.at(T(TABLE[0], y, TABLE[1])):
@@ -104,10 +98,9 @@ def ceiling(sc):
         if sum(f.normal.y for f in bm.faces) > 0: bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
         sc.emit(bm, "lamp_glow", tess=0)
         for sx in (-1, 1):
-            for sz in (-1, 1): sc.rod((sx * .95, .06, sz * D / 2), (sx * .95, 3.72 - y, sz * D / 2), .0022, "steel", 6, tess=0); sc.cyl(.02, .012, "metal_dark", T(sx * .95, .066, sz * D / 2), 14, .002, tess=0)
+            for sz in (-1, 1): sc.rod((sx * .95, .06, sz * D / 2), (sx * .95, 4.10 - y, sz * D / 2), .0022, "steel", 6, tess=0); sc.cyl(.02, .012, "metal_dark", T(sx * .95, .066, sz * D / 2), 14, .002, tess=0)
         for a, b in (((-W / 2 + .3, 0, -D / 2), (W / 2 - .3, 0, -D / 2)), ((-W / 2 + .3, 0, D / 2), (W / 2 - .3, 0, D / 2)), ((-W / 2, 0, -D / 2 + .3), (-W / 2, 0, D / 2 - .3)), ((W / 2, 0, -D / 2 + .3), (W / 2, 0, D / 2 - .3))):
             a, b = Vector(a), Vector(b); c = sc.M() @ ((a + b) / 2 + Vector((0, -.006, 0))); x = (b - a).normalized(); OUT["STRIPS"].append(["b", tuple(c), tuple(x), (0, -1, 0), (b - a).length, .04, 11.0])
-    for x, z in ((2.1, 2.1), (-2.1, 1.9), (0, -2.75)): P.speaker(sc, x, C, z)
     TESS[0] = ns
 
 ALL8 = [0, 45, 90, 135, 180, 225, 270, 315]
@@ -148,15 +141,8 @@ def platform(sc):
             m = sc.M(); low = [(-W / 2, -.1, -.02), (W / 2, -.1, -.02), (-W / 2, -.1, 3 * RUN), (W / 2, -.1, 3 * RUN), (-W / 2, PH, -.02), (W / 2, PH, -.02), (-W / 2, 0, 3 * RUN), (W / 2, 0, 3 * RUN)]
             OUT["HULLS"].append([[round(v, 4) for v in m @ Vector(p)] for p in low])
             for s_ in (-1, 1): post(sc, s_ * (W / 2 + .055), -.055)
-    # a low rail at both sides: black posts, a round oak bar to rest a hand on, two steel lines under it
-    for sx in (-1, 1):
-        x = sx * (x1 - .065); a, b = z0 + c + .02, z1 - c - .02
-        for i in range(5): sc.rod((x, PH, a + (b - a) * i / 4), (x, PH + RAIL - .02, a + (b - a) * i / 4), .011, "metal_dark", 14, tess=.3); sc.cyl(.026, .008, "metal_dark", T(x, PH + .004, a + (b - a) * i / 4), 22, .002, tess=0)
-        sc.rod((x, PH + RAIL, a - .05), (x, PH + RAIL, b + .05), .021, "oak_dark", 20, .006, tess=.25)
-        for y in (.17, .33): sc.rod((x, PH + y, a), (x, PH + y, b), .0035, "steel", 8, tess=0)
-        collide((x - .02, PH, a - .05), (x + .02, PH + RAIL + .02, b + .05))
+    cabin.deck_rail(sc); cabin.deck_things(sc)
 
-RAIL = .50
 def post(sc, x, z):
     """Short light post beside the steps."""
     sc.boxa((x - .020, PH, z - .020), (x + .020, PH + .30, z + .020), "metal_dark", .004, tess=.2); sc.boxa((x - .0205, PH + .235, z - .0205), (x + .0205, PH + .262, z + .0205), "lamp_glow", 0, tess=0); collide((x - .02, PH, z - .02), (x + .02, PH + .30, z + .02))
@@ -208,20 +194,10 @@ def succulent(sc, m, s):
 
 # ------------------------------------------------------------------ screens on the ceiling rail, instruments on the window posts
 def overhead(sc):
-    TESS[0] = .3; y, d = 3.10, 6.46
-    for h in (315, 0, 45):
-        with sc.at(face(h)):
-            hl = d * T225; sc.rod((-hl - .01, y, -d), (hl + .01, y, -d), .021, "metal_dark", 16, tess=.3)
-            for t in ((-hl + .02), 0, (hl - .02)) if h == 0 else (0, hl - .02) if h == 315 else (-hl + .02, 0): sc.rod((t, y, -d), (t, 3.60, -d), .013, "metal_dark", 12, tess=0); sc.cyl(.045, .010, "metal_dark", T(t, 3.594, -d), 22, .003, tess=0)
-            for s in (-1, 1): sc.tube([(-hl + .05 + i * (2 * hl - .1) / 12, y + .028 + .006 * math.sin(i * 2.1 + s), -d + s * .010) for i in range(13)], .005, "rubber", seg=6, tess=0)
-    for h, id, t in ((0, "wall_wind", -1.80), (0, "wall_rwy", -1.08), (0, "wall_arr", 2.00), (315, "wall_field", -.36), (315, "wall_dep", .38), (45, "wall_sys", -.38), (45, "wall_cctv", .36)):
-        with sc.at(face(h)):
-            panel(id, T(t, 2.80, -6.30) @ RX(16), .012, .024, housing=.030)
-            for s in (-.09, .09): sc.tube([(t + s, 2.88, -6.37), (t + s, 3.02, -6.42), (t + s, y, -d)], .008, "metal_dark", seg=8, tess=0)
-            sc.box((.24, .10, .016), "metal_dark", T(t, 2.86, -6.365) @ RX(16), .003, tess=0)
+    TESS[0] = .3; cabin.overhead(sc)
     # needles that need no electricity, on the two posts in front of the Tower and Ground desks
     for a, names in ((22.5, ("g_wdir", "g_wspd", "g_qnh")), (-22.5, ("g_wdir2", "g_wspd2", "g_temp"))):
-        with sc.at(RY(-a) @ T(0, 1.42, -(7.28 + (1.42 - .75) * math.tan(math.radians(15))) / math.cos(math.radians(22.5)) + .085) @ RX(15)):
+        with sc.at(RY(-a) @ T(0, 1.42, -(7.28 + (1.42 - .75) * math.tan(math.radians(15))) / math.cos(math.radians(22.5)) + .147) @ RX(15)):
             sc.rbox((.150, .50, .022), .014, "metal_dark", T(0, .05, 0), .004, 3, tess=.15)
             for i, n in enumerate(names): spot(n, T(0, .205 - i * .155, .0115))
             for sx in (-1, 1):
@@ -232,24 +208,12 @@ def overhead(sc):
 def consoles_more(sc):
     TESS[0] = .14; YL, DF, DS = .68, 6.15, 6.40; ye, de = .68 + .62 * math.sin(math.radians(26)), 6.40 + .62 * math.cos(math.radians(26))
     slope = lambda t, s: T(t, YL + s * math.sin(math.radians(26)), -(DS + s * math.cos(math.radians(26)))) @ RX(-64)
-    for h, t0, t1, peds in ((0, -2.5, 2.5, (-.24,)), (315, -2.2, 2.5, (1.02,)), (45, -2.5, 2.3, (-1.52, .22))):
-        with sc.at(face(h)):
-            strip(sc, (t0 + .05, YL - .034, -(DF + .045)), (t1 - .05, YL - .034, -(DF + .045)), .008, power=1.7 * (t1 - t0))
-            sc.rod((t0 + .1, .15, -6.52), (t1 - .1, .15, -6.52), .016, "steel", 14, tess=.4); [sc.rod((t0 + .2 + i * (t1 - t0 - .4) / 4, .01, -6.52), (t0 + .2 + i * (t1 - t0 - .4) / 4, .15, -6.52), .009, "steel", 10, tess=0) for i in range(5)]
-            for t in peds:
-                sc.boxa((t - .02, .03, -6.80), (t + .42, YL - .035, -6.24), "laminate", .004); sc.boxa((t, 0, -6.78), (t + .40, .03, -6.28), "rubber", 0, tess=0)
-                for a, b in ((.045, .27), (.28, .45), (.46, .635)): slat(sc, (.424, b - a, .016), "oak", T(t + .20, (a + b) / 2, -6.232), .002, tess=.15); sc.rod((t + .13, (a + b) / 2 + .02, -6.212), (t + .27, (a + b) / 2 + .02, -6.212), .005, "brass", 8, tess=0)
     coaster = lambda t, z: sc.cyl(.048, .004, "cork", T(t, YL + .002, z), 26, .001, tess=0)
-    with sc.at(face(0)):
-        calc(sc, T(-.42, YL, -6.27) @ RY(14)); coaster(2.36, -6.27); P.mug(sc, T(2.36, YL + .004, -6.27), "terracotta", 120)
-        glasses(sc, T(-.56, YL, -6.24) @ RY(-20)); tissue(sc, T(-.62, ye, -7.0)); candy(sc, T(2.32, ye, -7.0)); penpot(sc, T(-.30, ye, -7.0)); penpot(sc, T(.38, ye, -7.0), "terracotta")
-        notes(sc, slope, [(-.24, .52, "g"), (.24, .55, "p"), (2.425, .37, "y"), (2.43, .28, "b")])
-        for i, t in enumerate((.08, .18, .28)): spot("timer%d" % i, slope(t - .02, .045) @ T(0, 0, .001))
-    with sc.at(face(315)):
-        clipboard(sc, slope(1.42, .32) @ RZ(-4), "roster2"); coaster(1.30, -6.28); snack(sc, T(1.62, YL, -6.27)); penpot(sc, T(.62, ye, -7.0)); plantlet(sc, T(-2.02, ye, -7.0)); calc(sc, T(.95, YL, -6.27) @ RY(-10))
-        notes(sc, slope, [(-1.46, .54, "p"), (.72, .565, "y"), (.86, .56, "p")]); glasses(sc, T(1.92, YL, -6.28) @ RY(30)); book_pile(sc, T(1.55, ye, -7.0))
+    with sc.at(face(315)): penpot(sc, T(.70, ye, -7.0)); plantlet(sc, T(1.05, ye, -7.0)); book_pile(sc, T(1.40, ye, -7.0)); coaster(1.52, -6.27); P.mug(sc, T(1.52, YL + .004, -6.27), "marker_blue", 20)
     with sc.at(face(45)):
-        coaster(1.62, -6.27); penpot(sc, T(-.05, ye, -7.0)); fan(sc, T(2.18, YL, -6.42) @ RY(-28)); candy(sc, T(-1.38, ye, -7.0)); plantlet(sc, T(-2.32, ye, -7.0)); notes(sc, slope, [(-1.33, .57, "y"), (-1.005, .56, "p")])
+        for i, s_ in enumerate((.14, .27, .40)): spot("timer%d" % i, slope(-1.968, s_) @ T(0, 0, .0066))
+        clipboard(sc, slope(1.74, .32) @ RZ(-4), "roster2"); coaster(1.62, -6.27); penpot(sc, T(.36, ye, -7.0)); fan(sc, T(2.18, YL, -6.42) @ RY(-28)); candy(sc, T(-1.38, ye, -7.0)); plantlet(sc, T(-1.95, ye, -7.0)); notes(sc, slope, [(.24, .50, "y"), (.34, .52, "p"), (.245, .40, "g")])
+        calc(sc, T(1.86, YL, -6.27) @ RY(14)); glasses(sc, T(.28, YL, -6.25) @ RY(-20)); snack(sc, T(2.06, YL, -6.24)); tissue(sc, T(1.80, ye, -7.0)); penpot(sc, T(-.62, ye, -7.0), "terracotta")
 
 def clipboard(sc, m, name):
     with sc.at(m @ T(0, 0, .002)): sc.rbox((.235, .325, .004), .008, "oak_dark", T(0, 0, .002), .001, tess=0); pic2(sc, name, .205, T(0, -.010, .0046)); sc.rbox((.09, .022, .010), .004, "steel", T(0, .148, .008), .002, tess=0)
@@ -345,11 +309,7 @@ def briefing(sc):
 
 def lounge(sc):
     with sc.at(face(225)):
-        TESS[0] = .15; tub_chair(sc, T(-1.62, .012, -4.86) @ RY(196), "leather_tan"); tub_chair(sc, T(.10, .012, -4.90) @ RY(158), "leather_tan"); planter(sc, T(-.75, 0, -4.05), 1.9)
-        # woollen blanket over the end of the bench
-        sc.surf(lambda u, v: (.35 + .30 * u, .468 + .004 * math.sin(u * 20) if v < .55 else .468 - (v - .55) * .62, -6.98 + .36 * min(v / .55, 1) + .008 * math.sin(u * 13 + v * 5)), 18, 14, "wool", None, .010, tess=0, smooth=70)
-    leafy(sc, T(*(face(202.5) @ Vector((0, 0, -7.0)))) @ T(0, .34, 0), 1.25, 15, .55, "leaf", .24, .46, 3); q = face(202.5) @ Vector((0, 0, -7.0)); sc.lathe([(0, 0), (.17, 0), (.18, .01), (.235, .36), (.225, .372), (.205, .36), (.19, .30), (0, .30)], "terracotta", T(*q), 40, tess=.12); collide((q.x - .22, 0, q.z - .22), (q.x + .22, 1.0, q.z + .22))
-    q = face(112.5) @ Vector((0, 0, -7.05)); leafy(sc, T(q.x, .34, q.z), 1.05, 13, .48, "leaf2", .20, .40, 9); sc.lathe([(0, 0), (.16, 0), (.17, .01), (.215, .35), (.205, .362), (.185, .35), (.17, .30), (0, .30)], "plastic_white", T(*q), 40, tess=.12); collide((q.x - .2, 0, q.z - .2), (q.x + .2, 1.0, q.z + .2))
+        TESS[0] = .15; planter(sc, T(-.75, 0, -4.05), 1.9)
 
 def museum(sc):
     """How it all began: a glass case with the things from the first hut."""
@@ -401,19 +361,16 @@ def ramp_desk(sc):
     YL, DF, DS, SL, ST = .68, 6.15, 6.40, 26, .62; de = DS + ST * math.cos(math.radians(SL)); ye = YL + ST * math.sin(math.radians(SL)); h, a, b = 270, -.32, 2.40; TESS[0] = .13
     slope = lambda t, s: T(t, YL + s * math.sin(math.radians(SL)), -(DS + s * math.cos(math.radians(SL)))) @ RX(-(90 - SL))
     top = [(DF, YL - .022), (DF, YL - .006), (DF + .006, YL), (DS - .004, YL), (DS + .004, YL + .003), (de - .004, ye - .002), (de + .004, ye), (7.07, ye), (7.075, ye - .005), (7.075, ye - .05)]
-    sc.ring(top, [h], "laminate", a, b); sc.ring([(DF + .02, YL - .022), (DF - .012, YL - .022), (DF - .016, YL - .016), (DF - .016, YL - .006), (DF - .010, YL + .001), (DF + .004, YL + .001)], [h], "oak", a, b)
-    sc.ring([(7.075, ye - .05), (7.075, .56), (6.55, .56), (DF + .02, YL - .022)], [h], "metal_dark", a, b); sc.ring([(7.02, 0), (7.02, .56)], [h], "metal_dark", a, b)
+    sc.ring(top, [h], "laminate", a, b)
+    sc.ring([(7.075, ye - .05), (7.075, .60), (6.55, .60), (DF + .02, YL - .022)], [h], "metal_dark", a, b)
     with sc.at(face(h)):
         for t in (a - .012, b + .012): sc.prism([(-DF, .04), (-DF, YL), (-DS, YL), (-de, ye), (-7.07, ye), (-7.07, .04)][::-1], .03, "oak", T(t, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
         collide((a, -.2, -7.2), (b, ye, -(de + .01))); collide((a, -.2, -7.2), (b, YL, -DF)); collide((a, 0, -.25), (b, ST, -.008), slope(0, 0))
+        cabin.fascia(sc, slope, -.26, 1.845, .012, .608)
         for id, t in (("ramp_list", -.02), ("ramp_map", .72), ("ramp_cctv", 1.53)): panel(id, slope(t, .31) @ T(0, 0, .006), .013, .02)
         ph = T(2.06, YL + .30 * math.sin(math.radians(SL)) - .02, -(DS + .30 * math.cos(math.radians(SL)))) @ RX(SL); P.phone(sc, ph @ RY(-6)); pic2(sc, "n_ramp", .15, slope(1.53, .055) @ T(0, 0, .002))
         P.keyboard(sc, T(.66, YL, -(DF + .13))); P.trackball(sc, T(1.02, YL, -(DF + .13))); P.mug(sc, T(1.62, YL, -(DF + .12)), "plastic_white", 60); P.headset(sc, T(1.36, YL, -(DF + .13)) @ RY(-20)); P.pad(sc, T(.16, YL, -(DF + .125)) @ RY(5), "paper", .15); P.pen(sc, T(.30, YL, -(DF + .11)) @ RY(30), "marker_blue"); P.desk_lamp(sc, T(-.28, ye, -7.03), 25); P.desk_lamp(sc, T(2.32, ye, -7.03), -20)
         plantlet(sc, T(1.12, ye, -7.0)); penpot(sc, T(.32, ye, -7.0)); P.model_plane(sc, T(1.78, ye, -6.99) @ RY(24) @ S(.8)); notes(sc, slope, [(2.28, .55, "y"), (1.88, .57, "b")])
-        strip(sc, (a + .05, YL - .034, -(DF + .045)), (b - .05, YL - .034, -(DF + .045)), .008, power=1.7 * (b - a)); sc.rod((a + .1, .15, -6.52), (b - .1, .15, -6.52), .016, "steel", 14, tess=.4)
-        for t in (-.26, 1.32):
-            sc.boxa((t - .02, .03, -6.80), (t + .42, YL - .035, -6.24), "laminate", .004); sc.boxa((t, 0, -6.78), (t + .40, .03, -6.28), "rubber", 0, tess=0)
-            for y0, y1 in ((.045, .27), (.28, .45), (.46, .635)): slat(sc, (.424, y1 - y0, .016), "oak", T(t + .20, (y0 + y1) / 2, -6.232), .002, tess=.15); sc.rod((t + .13, (y0 + y1) / 2 + .02, -6.212), (t + .27, (y0 + y1) / 2 + .02, -6.212), .005, "brass", 8, tess=0)
         M = sc.M(); seat("RAMP", M @ T(.72, 1.68, -5.42) @ RX(-7), M @ T(.72, 1.46, -5.52) @ RX(-7), M @ T(1.35, 0, -4.95) @ RY(28), M @ T(.72, 0, -5.48))
 
 
@@ -490,7 +447,7 @@ def solar(sc):
 
 def build(sc, ns):
     setup(ns); OUT.setdefault("STRIPS", []); keep = TESS[0]; P.pic = pic
-    ceiling(sc); platform(sc); table(sc); boss_place(sc); overhead(sc); consoles_more(sc); briefing(sc); lounge(sc); museum(sc); telescope(sc); pendants(sc); ramp_desk(sc); TESS[0] = keep
+    cabin.ceiling(sc); ceiling(sc); cabin.joinery(sc); platform(sc); table(sc); boss_place(sc); overhead(sc); consoles_more(sc); briefing(sc); lounge(sc); museum(sc); telescope(sc); pendants(sc); ramp_desk(sc); things.things(sc, ns, cabin); TESS[0] = keep
 
 def build_radar(sc): keep, g = TESS[0], sc.group; sc.group = "radar"; operations(sc); sc.group = g; TESS[0] = keep
 def build_outside(sc): solar(sc)

@@ -35,7 +35,7 @@ signal monitor_changed(pos, on)
 const REQUESTS := [&"CLEARANCE", &"PUSH", &"TAXI", &"TAKEOFF", &"CROSS", &"LANDING", &"TAXI_IN", &"CHECKIN", &"HANDOFF", &"STUCK"]
 const URGENT := [&"MAYDAY", &"PAN", &"GOING_AROUND", &"REJECTED_TAKEOFF", &"ABORT"]
 const POSITION_KINDS := [&"LANDING", &"CHECKIN", &"POSITION", &"HANDOFF", &"TAXI_IN"]
-const SOFT := ["ROGER", "STANDBY", "WIND", "TRAFFIC", "SAY_AGAIN", "RADAR_CONTACT", "NEGATIVE"] ## do not settle a request
+const SOFT := ["ROGER", "STANDBY", "ASK", "TELL_GEAR", "WIND", "TRAFFIC", "SAY_AGAIN", "RADAR_CONTACT", "NEGATIVE"] ## do not settle a request
 const CORRECTION_TIME := 8.0          ## seconds the player has after a wrong readback
 ## A newer instruction that makes a wrong readback pointless: nobody lands on the wrong runway after "go around".
 const REPLACES := {"GO_AROUND": ["LAND", "APPROACH", "HEADING", "ALTITUDE", "SPEED"], "CANCEL_TAKEOFF": ["TAKEOFF"], "HOLD_POSITION": ["TAKEOFF"], "CANCEL_APPROACH": ["APPROACH", "LAND"], "DIRECT": ["HEADING"]}

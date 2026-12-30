@@ -15,7 +15,7 @@ extends RefCounted
 ## A new page needs only text here. A new trouble in SystemTrouble or FieldTrouble needs a page "t_<kind>" or "f_<kind>":
 ## the test tells you. @@machines makes one by itself for every trouble of SystemTrouble that has no text here but stands in systems/machines/book.gd.
 
-const CHAPTERS := [["start", "Start here", Color("2f6f9f")], ["stations", "Stations", Color("2e7d5b")], ["machines", "Machines", Color("b0651d")], ["dark", "Start-up", Color("6a4c93")],
+const CHAPTERS := [["start", "Start here", Color("2f6f9f")], ["stations", "Stations", Color("2e7d5b")], ["boss", "Boss mode", Color("8a4b2a")], ["machines", "Machines", Color("b0651d")], ["dark", "Start-up", Color("6a4c93")],
 	["trouble", "Trouble", Color("b8352f")], ["radio", "Radio talk", Color("1d7f87")], ["words", "Words", Color("6b6f3a")]]
 const GROUP := {"power": "Electricity", "computers": "Computers", "radios": "Radios", "weather": "Weather", "radar": "Radar", "lights": "Runway lights", "beams": "Landing beams", "checks": "Last checks"}
 const LEARN := {"power": ["power", "batteries"], "computers": ["computers", "cooling"], "radios": ["radios"], "weather": ["weather"], "radar": ["radar"], "lights": ["lights"], "beams": ["beams"], "checks": ["alarms"]}

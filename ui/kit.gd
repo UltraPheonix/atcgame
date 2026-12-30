@@ -38,6 +38,7 @@ const M_THR := Color("a9b1b5")       ## threshold bars, runways on a radar
 const M_BUILD := Color("14181a")
 const M_BUILD_EDGE := Color("4a535a")
 const M_PARKED := Color("79838a")    ## planes at the gates, planes that are not ours
+const M_STAND := Color("57614e")     ## the line a plane parks on
 const M_NAME := Color("a3947a")      ## letters of taxiways
 const M_RING := Color("1f2528")      ## distance rings
 const M_RING_NO := Color("59636a")   ## their numbers, the compass
@@ -114,7 +115,12 @@ static func label(ci: CanvasItem, r: Rect2, s: String, size := 20, col := TEXT, 
 	if spy.is_valid(): spy.call(ci, Vector2(x, r.position.y + r.size.y * 0.5 + sz * 0.36), w, sz, s, full)
 
 ## Word-wrapped text; returns the lines.
+static var _wraps := {}      ## the logs show the same sentences for minutes: measure them once
 static func wrap(s: String, w: float, size := 20, bold := false, mono := false) -> PackedStringArray:
+	var key := [s, roundi(w), size, bold, mono]; if _wraps.has(key): return (_wraps[key] as PackedStringArray).duplicate()
+	var out := _wrap(s, w, size, bold, mono); if _wraps.size() > 500: _wraps.clear()
+	_wraps[key] = out.duplicate(); return out
+static func _wrap(s: String, w: float, size: int, bold: bool, mono: bool) -> PackedStringArray:
 	var out := PackedStringArray(); var cur := ""; var f := font(bold, mono)
 	for word in s.split(" ", false):
 		var t := word if cur == "" else cur + " " + word

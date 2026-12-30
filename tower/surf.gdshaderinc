@@ -53,8 +53,14 @@ void fragment() {
 	vec4 w2 = texture(use_map, UV.yx * 2.9 + at.yz * 0.7);              // the same marks at hair size
 	float broad = texture(use_map, UV * 0.19 + at.xy * 0.13 + 0.37).r * 0.6 + w.r * 0.4 - 0.5;
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float shade = 1.0;
-#ifdef CARPET
+	float shade = 1.0; float shiny = metal;
+#ifdef THING
+	// scanned things: a roughness, n.b metal; leaves are cut out by a instead
+	t = texture(tex_a, UV); vec3 nm = texture(tex_n, UV).xyz; n = nm.xy * 2.0 - 1.0; shiny = nm.z;
+#ifdef LEAF
+	ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = 0.42; t.a = 0.52; shiny = 0.0;
+#endif
+#elif defined(CARPET)
 	// tiles of 50 cm, every second one turned by a quarter; each shows another piece of the yarn
 	float cut = uv_scale.x * 0.5;                                            // how much of the picture one tile shows
 	vec2 p = UV * 2.0; vec2 cell = floor(p); vec2 f = p - cell; vec2 h = hash2(cell + 7.0); float turn = step(0.5, fract((cell.x + cell.y) * 0.5));
@@ -75,6 +81,9 @@ void fragment() {
 	}
 #endif
 	n *= bump;
+#ifdef CARPET
+	float trod = (1.0 - COLOR.a) * (0.65 + 0.7 * clamp(broad + 0.5, 0.0, 1.0)); shade *= 1.0 + 0.16 * trod; n *= 1.0 - 0.6 * trod;      // where people walk the pile lies flat (tools/make_cab.py worn)
+#endif
 	vec3 c = t.rgb * tint.rgb * shade;
 	float r = t.a * rough;
 	// ---- use: hands and cloths bring every surface nearer to the same dull shine, scratches catch the light
@@ -93,7 +102,7 @@ void fragment() {
 #endif
 	}
 	r = mix(r, 0.40, greasy * used * 0.42) + (broad * 0.16 + scr * 0.12) * used;
-	c *= 1.0 + (broad * 0.10 - greasy * 0.035) * used; c += (c * 0.20 + 0.006) * scr * used * (1.0 - metal);
+	c *= 1.0 + (broad * 0.10 - greasy * 0.035) * used; c += (c * 0.20 + 0.006) * scr * used * (1.0 - shiny);
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	c = mix(c, vec3(0.30, 0.285, 0.26), w2.a * 0.35 * used * clamp(wn.y, 0.0, 1.0));
 	// ---- edges: where the surface turns within a few millimetres it is touched most
@@ -118,7 +127,7 @@ void fragment() {
 	e += screen_light(wp, wN); e += fill * max(cab, every_room) * (0.75 + 0.25 * wn.y);
 	NORMAL = N;
 	ALBEDO = clamp(c, vec3(0.004), vec3(0.92));
-	METALLIC = metal;
+	METALLIC = shiny;
 	SPECULAR = spec;
 	ROUGHNESS = clamp(r, 0.04, 1.0);
 #ifdef METAL
@@ -127,7 +136,7 @@ void fragment() {
 	IRRADIANCE = vec4(e, 1.0);
 	// reflections fade where little light arrives, otherwise corners under the desks would shine
 	// the baked light is dark there already: darken only the reflection, never the light a second time
-	AO = 1.0; SPECULAR = spec * mix(smoothstep(0.0, 0.05, max(e.r, max(e.g, e.b))), 1.0, metal * 0.5);
+	AO = 1.0; SPECULAR = spec * mix(smoothstep(0.0, 0.05, max(e.r, max(e.g, e.b))), 1.0, shiny * 0.5);
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = glow * mix(vec3(1.0), t.rgb, glow_tex);
 #ifdef CLOTH

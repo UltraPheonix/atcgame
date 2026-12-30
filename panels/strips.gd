@@ -199,7 +199,7 @@ func _alerts() -> void:
 	var hit := {}
 	for al in Sim.alerts.values():
 		var acs := PanelCommon.alert_aircraft(al); var mine := acs.any(func(a): return strips.has(a.id))
-		if not mine: continue
+		if not mine or acs.any(func(a): return a.emergency != ""): continue # that one lies in red on the board already
 		if PanelCommon.is_urgent(al):
 			for a in acs: hit[a.id] = true
 		if banner.is_empty() or PanelCommon.is_urgent(al) and not PanelCommon.is_urgent(banner): banner = al
