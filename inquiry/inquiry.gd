@@ -186,14 +186,17 @@ func _leave() -> void:
 
 ## Runs before anybody else reads the report, so the career finds the finding in it.
 func _on_ended(r: Dictionary) -> void:
-	recorder.finish()
+	recorder.finish(); fill(r)
+	if Sim.crashed and enabled:
+		if _phase == MOMENT: _find(); _go_dark.call_deferred() # ended by the clock or by the player before the screen was black
+		if not finding.is_empty() and finding.kind == "crash": r["inquiry"] = finding
+
+## What the tape and the goals add to a report. Endless play asks for one while the game goes on.
+func fill(r: Dictionary) -> void:
 	r["best_streak"] = maxi(recorder.best_streak, int(r.get("best_streak", 0)))
 	if not r.has("goals") and not goals.goals.is_empty(): r["goals"] = goals.list()
 	r["closest"] = recorder.closest.duplicate()
 	r["near_misses"] = near_misses.map(func(f): return {"title": f.title, "clock": f.clock, "cost": f.cost, "yours": f.yours})
-	if Sim.crashed and enabled:
-		if _phase == MOMENT: _find(); _go_dark.call_deferred() # ended by the clock or by the player before the screen was black
-		if not finding.is_empty() and finding.kind == "crash": r["inquiry"] = finding
 
 func _input(e: InputEvent) -> void:
 	if _phase in [MOMENT, DARK, LEAVING] and (e is InputEventKey or e is InputEventMouseButton): get_viewport().set_input_as_handled()
