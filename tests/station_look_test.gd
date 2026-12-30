@@ -25,7 +25,9 @@ func run() -> Array:
 		while t < until - 60.0 and not a.has("mock"): Sim.step(0.1); Radio._process(0.1); t += 0.1
 		Game.staffing = {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}; Bus.staffing_changed.emit(); Game.set_active_position(desk)
 		while t < until and not a.has("mock"): Sim.step(0.1); Radio._process(0.1); t += 0.1
-		if st == "emergency": Sim.events.trigger("engine"); for i in 500: Sim.step(0.1); Radio._process(0.1); t += 0.1
+		if st == "emergency":
+			for k in ["gear", "engine", "medical", "fuel"]: if Sim.events.trigger(k): print("emergency: ", k, " ", Sim.events.current.ac.callsign); break
+			for i in 500: Sim.step(0.1); Radio._process(0.1); t += 0.1
 		if st == "picked":
 			var pick: Aircraft = null
 			for x: Aircraft in Sim.aircraft: if x.request != &"" and x.controller == desk and (pick == null or x.phase == Aircraft.Phase.HOLD_SHORT): pick = x

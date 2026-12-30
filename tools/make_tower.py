@@ -246,7 +246,7 @@ def cab():
     sc.pop()
 
 
-TS = {"DEL": -.60, "GND": -1.45, "TWR": 1.25}                # middle of each row of screens and of its chair, sideways along the desk
+TS = {"DEL": -.80, "GND": -1.60, "TWR": 1.10}                # middle of each row of screens and of its chair, sideways along the desk
 SL = 26.0; YL = 0.68; DF = 6.15; DS = 6.40; SLEN = 0.62       # console: slope angle, ledge height, front edge, start of slope
 def slope(t, s): return T(t, YL + s * math.sin(math.radians(SL)), -(DS + s * math.cos(math.radians(SL)))) @ RX(-(90 - SL))      # point on the sloped face, +Z out of it
 
@@ -289,20 +289,20 @@ def consoles():
     with sc.at(face(0)):
         over = lambda d: YL + max(0.0, d - DS) * math.tan(math.radians(SL))
         station("GND", TS["GND"], 6.33, .752, over); station("TWR", TS["TWR"], 6.33, .752, over)
-        for id, t in (("voice_gnd", -.49), ("voice_twr", 2.24)): panel(id, slope(t, mid) @ T(0, 0, .006), .013, .02)
-        pic("n_GND", .15, slope(-.49, .075) @ T(0, 0, .002)); pic("n_TWR", .15, slope(2.24, .075) @ T(0, 0, .002))
-        for i, t in enumerate((-2.52, .02, 2.52)): props.desk_lamp(sc, T(t, ye, -7.03), [25, 0, -25][i])
+        for id, t in (("voice_gnd", -.42), ("voice_twr", 2.24)): panel(id, slope(t, mid) @ T(0, 0, .006), .013, .02)
+        pic("n_GND", .15, slope(-.42, .075) @ T(0, 0, .002)); pic("n_TWR", .15, slope(2.24, .075) @ T(0, 0, .002))
+        for i, t in enumerate((-2.52, -.06, 2.52)): props.desk_lamp(sc, T(t, ye, -7.03), [0, 0, -25][i])
         # what lies about lies between the two stations and at the ends, never in front of a screen
-        props.pad(sc, T(-.06, YL, -(DF + .125)) @ RY(-6), "pad", .13); props.pen(sc, T(.07, YL, -(DF + .13)) @ RY(72)); props.pad(sc, T(.24, YL, -(DF + .125)) @ RY(4), "paper", .14)
-        props.mug(sc, T(-2.40, YL, -(DF + .13)), "plastic_white", 200); props.headset(sc, T(2.24, YL, -(DF + .14)) @ RY(20)); props.pen(sc, T(.36, YL, -(DF + .10)) @ RY(-70), "marker_blue")
-        for n, w, t, r, q in (("stick_y", .075, .10, -4, .42), ("stick_p", .075, .11, 5, .30)): pic(n, w, slope(t, q) @ T(0, 0, .003) @ RZ(r), .006)
-        pic("lightgun", .20, T(.24, ye + .070, -7.045) @ RX(-14), .004); pic("wake", .13, T(-.20, ye + .068, -7.045) @ RX(-14), .003); props.stripstack(sc, T(-.42, ye, -7.01), 5)
-        props.bottle(sc, T(.40, ye, -7.02)); props.snake_plant(sc, T(-2.80, ye, -6.99), .52, 7)
+        props.pad(sc, T(-.06, YL, -(DF + .125)) @ RY(-6), "pad", .13); props.pen(sc, T(.04, YL, -(DF + .13)) @ RY(72)); props.pad(sc, T(.17, YL, -(DF + .125)) @ RY(4), "paper", .14)
+        props.mug(sc, T(-2.40, YL, -(DF + .13)), "plastic_white", 200); props.headset(sc, T(-.25, YL, -(DF + .14)) @ RY(20)); props.pen(sc, T(.28, YL, -(DF + .10)) @ RY(-70), "marker_blue")
+        for n, w, t, r, q in (("stick_y", .075, .02, -4, .42), ("stick_p", .075, .03, 5, .30)): pic(n, w, slope(t, q) @ T(0, 0, .003) @ RZ(r), .006)
+        pic("lightgun", .20, T(.14, ye + .070, -7.045) @ RX(-14), .004); pic("wake", .13, T(-.20, ye + .068, -7.045) @ RX(-14), .003); props.stripstack(sc, T(-.42, ye, -7.01), 5)
+        props.bottle(sc, T(.29, ye, -7.02)); props.snake_plant(sc, T(-2.80, ye, -6.99), .52, 7)
     with sc.at(face(315)):
         station("DEL", TS["DEL"], 6.33, .752, over)
         for id, t in (("voice_del", .36), ("atis", .76)): panel(id, slope(t, mid) @ T(0, 0, .006), .013, .02)
         pic("n_DEL", .15, slope(.36, .075) @ T(0, 0, .002))
-        props.desk_lamp(sc, T(-1.62, ye, -7.03), 8); props.desk_lamp(sc, T(1.09, ye, -7.03), -20); props.strip_printer(sc, T(-1.80, YL - .002, -(DF + .34)))
+        props.desk_lamp(sc, T(-1.66, ye, -7.03), -12); props.desk_lamp(sc, T(1.09, ye, -7.03), -20); props.strip_printer(sc, T(-1.80, YL - .002, -(DF + .34)))
         props.headset(sc, T(.62, YL, -(DF + .13)) @ RY(-25)); props.pad(sc, T(.34, YL, -(DF + .125)) @ RY(5), "freqs", .14); props.pen(sc, T(.46, YL, -(DF + .12)) @ RY(80)); props.stripstack(sc, T(.55, ye, -7.01), 7); props.mug(sc, T(1.3, YL, -(DF + .13)), "marker_blue", 20)
         pic("stick_b", .075, slope(1.09, .30) @ T(0, 0, .003) @ RZ(3), .006); pic("stick_g", .075, slope(1.09, .21) @ T(0, 0, .003) @ RZ(-4), .006)
     with sc.at(face(45)):
@@ -318,7 +318,7 @@ def consoles():
         for x in (-.36, .36): sc.rod((x, .09, -.01), (x, CEIL - 2.86, -.01), .009, "metal_dark", 10); sc.cyl(.03, .012, "metal_dark", T(x, CEIL - 2.866, -.01), 16, .003)
     for p, h, t, d in (("DEL", 315, TS["DEL"], 5.42), ("GND", 0, TS["GND"], 5.42), ("TWR", 0, TS["TWR"], 5.42)):
         with sc.at(face(h)):
-            OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -d) @ RX(-7)), "sit": g3(sc.M() @ T(t, 1.46, -(d + .10)) @ RX(-7))}
+            OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -d) @ RX(-7)), "sit": g3(sc.M() @ T(t, 1.46, -(d + .10)) @ RX(-13))}        # seated: the runways above the bar and the metal strips below the screens in one look
             OUT["CHAIRS"].append([p, g3(sc.M() @ T(t + .78, 0, -(d - .55)) @ RY({"DEL": 40, "GND": 28, "TWR": -24}[p])), g3(sc.M() @ T(t, 0, -(d + .06)))])
     with sc.at(face(45)): OUT["CHAIRS"].append(["SPARE", g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.35) @ RY(-16)), g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.55))]); OUT["SEATS"]["SPARE"] = {"stand": g3(sc.M() @ T(.65, 1.68, -5.42) @ RX(-7)), "sit": g3(sc.M() @ T(.65, 1.46, -5.5) @ RX(-7))}
 
@@ -456,7 +456,7 @@ def radar_console():
     with sc.at(secs[2][0]):
         for id, t, h_ in (("voice_app", -.08, .30), ("weather_app", .30, .30)): panel(id, T(t, 0, 0) @ fp2(h_, .008), .014, .025)
         pic("radar_label", .22, T(.30, 0, 0) @ fp2(.70, .003))
-    with sc.at(secs[1][0]): props.desk_lamp(sc, T(-.38, yd, -(F + .32)), 60); props.mug(sc, T(-.25, yd, -(F + .14)), "plastic_white", 120); props.pad(sc, T(-.10, yd, -(F + .14)) @ RY(6), "pad", .13); props.pen(sc, T(.0, yd, -(F + .10)) @ RY(80))
+    with sc.at(secs[1][0]): props.desk_lamp(sc, T(-.38, yd, -(F + .32)), 60); props.mug(sc, T(-.25, yd, -(F + .14)), "plastic_white", 120)
     with sc.at(secs[2][0]): props.desk_lamp(sc, T(.56, yd, -(F + .36)), -60); props.headset(sc, T(.10, yd, -(F + .15)) @ RY(-30)); props.phone(sc, T(.38, yd, -(F + .14)) @ RY(-10))
     OUT["SEATS"]["APP"] = {"stand": g3(sc.M() @ T(0, 1.68, -4.45) @ RX(-13)), "sit": g3(sc.M() @ T(0, 1.32, -4.76) @ RX(-10))}
     OUT["CHAIRS"].append(["APP", g3(sc.M() @ T(.85, 0, -4.05) @ RY(-35)), g3(sc.M() @ T(0, 0, -4.70))])

@@ -159,11 +159,11 @@ func _nobody(y: float) -> void:
 	UiKit.headline(self, y, size.x, "Needs you" if here else "On this frequency", "" if not list.is_empty() else "nobody", "%d calling" % calling if calling > 0 else "", UiKit.WAIT); y += UiKit.BAY_H
 	var bottom := size.y - FOOT; var rest := Sim.aircraft.filter(func(a): return a.controller == panel.position_id and not a.phase in [P.CRASHED, P.ARRIVED] and (a.phase != P.PARKED or a.request != &"") and not list.any(func(x): return x.ac == a))
 	rest.sort_custom(func(a, b): return _order(a) < _order(b) if _order(a) != _order(b) else a.id < b.id)
-	var least := UiKit.BAY_H + 44.0 * mini(rest.size(), 2) if not rest.is_empty() else 0.0; var fit := int((bottom - least - y) / 62.0); var n := mini(list.size(), fit)
+	var least := UiKit.BAY_H + 44.0 * mini(rest.size(), 2) if not rest.is_empty() else 0.0; var rh := clampf((bottom - least - y) / maxf(list.size(), 1.0), 70.0, 82.0); var n := mini(list.size(), int((bottom - least - y) / rh))
 	for i in n:
-		var x: Dictionary = list[i]; var a: Aircraft = x.ac; var id := "call_%d" % a.id; var r := Rect2(0, y, size.x, 62); var bad: bool = x.tone == "emergency"
+		var x: Dictionary = list[i]; var a: Aircraft = x.ac; var id := "call_%d" % a.id; var r := Rect2(0, y, size.x, rh); var bad: bool = x.tone == "emergency"
 		UiKit.row(self, r, [{"head": true, "w": 196.0, "val": a.callsign, "cap": _type_name(a)}, {"w": 320.0, "cap": wants(x)[0], "val": wants(x)[1], "bad": bad}, {"cap": "Waits" if x.calling else "", "val": UiKit.mmss(Sim.time - x.since) if x.calling else "", "wait": x.calling and not bad}], {"side": UiKit.ac_color(a), "hot": hot == id})
-		target(id, r, panel.choose.bind(a)); y += 62.0
+		target(id, r, panel.choose.bind(a)); y += rh
 	if rest.is_empty(): _foot(); return
 	UiKit.headline(self, y, size.x, "Also here", "", "%d more" % (list.size() - n) if n < list.size() else ""); y += UiKit.BAY_H; var per := maxi(1, int((bottom - y) / 44.0))
 	for i in mini(per, rest.size()):

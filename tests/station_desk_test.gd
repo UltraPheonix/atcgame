@@ -33,6 +33,9 @@ func run() -> Array:
 			for pair: String in ["27L", "27R"]:
 				var r: Dictionary = Airport.RWY[pair]; var near: float = r.thr.z + r.width * 0.5; var e := eye + Airport.TOWER_POS; var a := rad_to_deg(atan2(e.y, absf(e.z - near)))
 				ok(a < steep - 2.0 or pos == "DEL", "%s: the bar covers runway %s: %.1f degrees down, the bar ends at %.1f" % [pos, r.pair, a, steep])
+		var voice := "voice_" + pos.to_lower(); var tv := TowerLayout.xf(TowerLayout.PANELS[voice]); var sv: Vector2 = PanelRegistry.P[voice].size
+		for c: Vector2 in [Vector2(-0.5, -0.5), Vector2(-0.5, 0.5), Vector2(0.5, 0.5), Vector2(0.5, -0.5)]:
+			for i in 4: ok(not _crosses(eye, tv * Vector3(sv.x * c.x, sv.y * c.y, 0.002), at[i][0], at[i][1]), "%s: %s hides the voice panel from the chair" % [pos, row[i]])
 		# the strips under the glass
 		var feet := []
 		for i in 4:
@@ -50,6 +53,12 @@ func run() -> Array:
 				var a: Vector3 = feet[i][0] * Vector3(feet[i][1] * 0.5, 0.1 * y, 0); var b: Vector3 = feet[i + 1][0] * Vector3(-feet[i + 1][1] * 0.5, 0.1 * y, 0)
 				ok((b - a).dot(at[1][0].basis.x) > 0.001, "%s: the strips of %s and %s touch" % [pos, feet[i][2], feet[i + 1][2]])
 	return f
+
+## True when the line from a to b goes through a screen with its frame.
+func _crosses(a: Vector3, b: Vector3, t: Transform3D, size: Vector2) -> bool:
+	var p := t.affine_inverse() * a; var q := t.affine_inverse() * b
+	if p.z * q.z >= 0.0: return false
+	var h := p.lerp(q, p.z / (p.z - q.z)); return absf(h.x) < size.x * 0.5 + 0.005 and absf(h.y) < size.y * 0.5 + 0.005
 
 ## True when b is not covered by a when both are seen from the eye (compared upwards, at the same side angle).
 func _above(eye: Vector3, b: Vector3, a: Vector3, side: Vector3) -> bool:
