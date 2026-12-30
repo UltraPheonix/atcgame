@@ -149,13 +149,13 @@ func paint() -> void:
 	_tiles(groups[2], 0.0, y, size.x * 0.5); y = _tiles(groups[3], size.x * 0.5, y, size.x * 0.5)
 	# the gate you turned to
 	var d := _detail(); UiKit.headline(self, y, size.x, "Gate " + picked, d.word, d.state, UiKit.WAIT if d.warn else UiKit.DIM); y += UiKit.BAY_H
-	UiKit.row(self, Rect2(0, y, size.x, UiKit.STRIP_H), d.a, {"side": d.side}); y += UiKit.STRIP_H
-	UiKit.row(self, Rect2(0, y, size.x, UiKit.STRIP_H), d.b, {"side": UiKit.LINE2}); y += UiKit.STRIP_H
+	UiKit.row(self, Rect2(0, y, size.x, UiKit.STRIP_H), d.a, {"fit": 760.0, "side": d.side}); y += UiKit.STRIP_H
+	UiKit.row(self, Rect2(0, y, size.x, UiKit.STRIP_H), d.b, {"fit": 760.0, "side": UiKit.LINE2}); y += UiKit.STRIP_H
 	# who comes and goes
 	UiKit.headline(self, y, size.x, {"all": "Next at the gates", "out": "Leaving next", "in": "Coming in next"}[show], "" if not _next.is_empty() else "nobody", str(_next.size()) if _next.size() > 1 else ""); y += UiKit.BAY_H; rows.clear()
 	var m := maxi(1, int((size.y - y + 2.0) / UiKit.STRIP_H)); var h := (size.y - y) / m
 	for i in mini(m, _next.size()):
-		var a: Aircraft = _next[i].ac; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, _line(_next[i]), {"side": "dep" if _next[i].out else "arr", "on": a == Game.selected, "hot": _hot == a.callsign}); y += h
+		var a: Aircraft = _next[i].ac; var r := Rect2(0, y, size.x, h); rows.append([r, a]); UiKit.row(self, r, _line(_next[i]), {"fit": 760.0, "side": "dep" if _next[i].out else "arr", "on": a == Game.selected, "hot": _hot == a.callsign}); y += h
 
 func _busy(g: Dictionary) -> String:
 	var n: int = g.ids.filter(func(i): return state(i)[0] == "free").size(); return "%d free" % n if n > 0 else "all taken"
@@ -174,7 +174,7 @@ func _tile(r: Rect2, id: String) -> void:
 	var bg: Color = UiKit.WAIT_BG if kind == "ask" else UiKit.BAD_BG if kind in ["shut", "shut_in"] else UiKit.UP2 if on else UiKit.UP if _hot == id else UiKit.BG
 	var edge: Color = {"in": UiKit.ARR, "out": UiKit.DEP, "ask": UiKit.WAIT, "shut": UiKit.BAD, "shut_in": UiKit.BAD, "leaving": UiKit.DEP}.get(kind, UiKit.LINE)
 	if bg != UiKit.BG: draw_rect(r, bg)
-	var slim := r.size.x < 100.0 # eight in a row: everything one size smaller, all of them alike
+	var slim := r.size.x < 108.0 # eight in a row: everything one size smaller, all of them alike
 	if edge != UiKit.LINE: draw_rect(Rect2(r.position + Vector2(1, 1), Vector2(5, r.size.y - 2)), edge)
 	var x := r.position.x + 12.0; var w := r.size.x - 17.0; var nw := UiKit.width(id, 19) + 5.0
 	UiKit.label(self, Rect2(x, r.position.y + 5, nw, 24), id, 19, UiKit.ON if on else UiKit.DIM)

@@ -58,7 +58,7 @@ func setup(panel_id: String) -> PanelScreen:
 	on_screen = VisibleOnScreenNotifier3D.new()
 	on_screen.aabb = AABB(Vector3(-size_m.x / 2, -size_m.y / 2, -0.02), Vector3(size_m.x, size_m.y, 0.04))
 	add_child(on_screen); bright = bright
-	strip = ControlStrip.for_panel(self); if strip: add_child(strip)
+	strip = ControlStrip.for_panel(self, PanelRegistry.P[panel_id].get("strip", {})); if strip: add_child(strip)
 	return self
 
 ## Builds the panel's Control on its own (also used for flat screenshots).
