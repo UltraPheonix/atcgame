@@ -4,7 +4,7 @@ extends Node3D
 ## draws and gets a Texture2D. Only cameras somebody looked at within the last second are filmed, one picture at a time, about 8 a second in total.
 ## How: two small SubViewports take turns filming, and a flat third one (the wall) keeps the latest picture of every camera, with the look of a real camera on it.
 
-const NAMES := ["gates", "terminal", "runway_n", "runway_s", "west_end", "east_end", "roof", "follow", "equipment"]
+const NAMES := ["gates", "terminal", "runway_n", "runway_s", "west_end", "east_end", "roof", "follow", "equipment", "boss0", "boss1", "boss2", "boss3", "boss4", "boss5", "boss6"]
 const TITLES := {"gates": "Gates", "terminal": "Terminal", "runway_n": "North runway", "runway_s": "South runway", "west_end": "West end", "east_end": "East end", "roof": "Tower roof", "follow": "Follow", "equipment": "Equipment room"}
 const RES := Vector2i(640, 400)
 const COLS := 3
@@ -22,6 +22,8 @@ const SPOTS := {
 	"roof": [Airport.TOWER_POS + Vector3(0, 66, -7), Vector3(0, 20, -600), 62.0, false], "follow": [Airport.TOWER_POS + Vector3(0, 62, -13), Vector3(900, 0, -400), 12.0, true], "equipment": [Airport.TOWER_POS + Vector3(3.4, 48.05, 5.0), Airport.TOWER_POS + Vector3(-0.9, 46.4, 5.6), 80.0, false],
 }
 static var it: TowerCameras = null
+## Cameras the boss desk turns itself (boss/panels/cameras.gd): "boss0" .. "boss6" -> {from, at, fov}
+var custom := {}
 
 var target := ""               ## who the "follow" camera watches, for the caption
 var filmed := {}               ## name -> how many pictures so far (tests)
@@ -63,8 +65,14 @@ func _exit_tree() -> void:
 # ================================================================== for the screens
 ## The newest picture of a camera. Calling it is what keeps the camera filming. Null for an unknown name.
 func view(cam: String) -> Texture2D:
-	if not _tex.has(cam): return null
+	if not _tex.has(cam) or not SPOTS.has(cam) and not custom.has(cam): return null
 	_want[cam] = _t; return _tex[cam]
+
+## Where a camera hangs and looks at the moment: {from, at, fov}, {} for an unknown one
+func where(cam: String) -> Dictionary:
+	if custom.has(cam): return custom[cam]
+	if not SPOTS.has(cam): return {}
+	return {"from": SPOTS[cam][0], "at": _aim.get(cam, SPOTS[cam][1]), "fov": _fov.get(cam, SPOTS[cam][2])}
 
 ## False until the first picture is there.
 func ready_to_show(cam: String) -> bool: return filmed.get(cam, 0) > 1
@@ -100,7 +108,7 @@ func _process(d: float) -> void:
 	_film(best, minf(age, 0.6))
 
 func _film(cam: String, dt: float) -> void:
-	var i := _next; _next = 1 - _next; var c := _cams[i]; var s: Array = SPOTS[cam]
+	var i := _next; _next = 1 - _next; var c := _cams[i]; var s: Array = SPOTS[cam] if SPOTS.has(cam) else [custom[cam].from, custom[cam].at, custom[cam].fov, false]
 	var from: Vector3 = s[0]; var at: Vector3 = s[1]; var fov: float = s[2]
 	if s[3]:
 		var w := _watch(cam)

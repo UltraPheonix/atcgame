@@ -250,9 +250,9 @@ func report(id: String) -> void:
 	for c in b().desk.channels(): if c.id == id and c.says.any(func(s: Dictionary) -> bool: return s.id == "report"): answer("report", b().desk.speak(id, "report")); return
 	var n := 0
 	for i in b().incidents.open():
-		var team := str(i.get("team", "")); if id != "all" and team != {"technicians": "tech", "airfield": "field"}.get(id, id): continue
-		say(str(i.get("who", team)), str(i.get("title", i.get("name", ""))) + ".", "radio"); n += 1; if n >= 3: break
-	if n == 0: say("ops1", "Nothing new from us.", "radio")
+		var team := str(i.get("team", "")); if id != "all" and team != {"tower": "controllers"}.get(id, id): continue
+		var who: String = i.owner if b().staff.p.has(i.owner) else str(i.told.get("who", "")); b().say(who, b().incidents.report(i), "radio"); n += 1; if n >= 3: break
+	if n == 0: b().say({"tower": b().tower(), "fire": "chief", "airfield": "ops1", "ramp": "ramp", "technicians": "bea", "snow": "snow"}.get(id, "liaison"), "Nothing new from us.", "radio")
 
 func hush() -> void:
 	quiet = not quiet; _knew = {}
@@ -354,7 +354,7 @@ func say(who: String, text: String, how: String) -> void:
 	if how not in ["phone", "radio"] or who == "boss" or text == "": return
 	spoken.emit(who, text, how)
 	var where := "ear" if how == "phone" and phones.values().any(func(p: BossTelephone) -> bool: return p.up) else "room"; var v: Object = Radio.voices; var key := ""
-	if v != null and v.has_method("prepare"): key = str(v.prepare(DeskPhone.spoken(text), v.resolve(RadioVoices.profile(absi(hash(who)) % 23)), 1))
+	if v != null and v.has_method("prepare"): key = str(v.prepare(DeskPhone.spoken(text), v.resolve(RadioVoices.profile(int(b().staff.p[who].voice) if b() != null and b().staff.p.has(who) else absi(hash(who)) % 23)), 1))
 	if key != "": _say.append([key, where]); if _say.size() > 4: _say.pop_front()
 
 func _speak() -> void:

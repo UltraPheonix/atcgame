@@ -144,6 +144,7 @@ func get_mat(n: String, outside: bool) -> Material:
 		var s := ShaderMaterial.new(); s.shader = load("res://tower/surf_leaf.gdshader" if n in LEAVES else "res://tower/surf_thing.gdshader"); var file := "res://assets/cab/" + n.substr(3)
 		s.set_shader_parameter("tex_a", load(file + "_a.webp")); s.set_shader_parameter("tex_n", load(file + "_n.webp")); s.set_shader_parameter("use_map", _use); s.set_shader_parameter("core", core); s.set_shader_parameter("used", 0.25); cache[n] = s
 		return s
+	if outside and AfTowerOut.TOWER.has(n): cache[n] = AfTowerOut.surface(AfTowerOut.TOWER[n]); return cache[n]     # joints, stains, uneven sheets: airfield/tower_out.gdshader
 	if not T.has(n): push_warning("tower: no material " + n)
 	var d: Array = T.get(n, T["plastic_grey"]); var kind: Dictionary = TEX.get(d[0], {"shader": "surf_in", "per": Vector2.ONE}); var x: Dictionary = d[6] if d.size() > 6 else {}
 	var m := ShaderMaterial.new(); m.shader = _out if outside else load("res://tower/%s.gdshader" % kind.shader)

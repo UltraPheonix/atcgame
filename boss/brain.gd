@@ -25,7 +25,7 @@ const LEVELS := {
 }
 const JOIN := {"controllers": 0.0, "technicians": 0.0, "airfield": 0.0, "fire": 180.0, "ramp": 330.0, "security": 480.0, "snow": 600.0, "liaison": 720.0}
 const JOIN_SYS := {"Electricity": 0.0, "Runways": 0.0, "Cooling": 150.0, "Computers": 270.0, "Lights": 390.0, "Landing aids": 500.0, "Radio": 600.0, "Apron": 330.0, "Building": 700.0, "Weather": 780.0, "Safety": 840.0}
-const STATIONS := {"DEL": ["Delivery", ["delivery", "command_DEL"]], "GND": ["Ground", ["asde", "command_GND"]], "TWR": ["Tower", ["strips_TWR", "command_TWR"]], "APP": ["Approach", ["radar_APP", "command_APP"]], "TECH": ["Technicians", ["sys_power", "sys_net"]], "FIELD": ["Airfield", ["flow_field", "lighting"]], "GATES": ["Gates", ["ramp_map", "ramp_list"]], "FIRE": ["Fire and rescue", ["emergency", "wall_field"]], "SNOW": ["Snow team", ["flow_field", "flow_wx"]]}
+const STATIONS := {"DEL": ["Delivery", ["strips_del", "delivery", "departures_del", "command_del"]], "GND": ["Ground", ["strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"]], "TWR": ["Tower", ["strips_twr", "asde_twr", "radar_twr", "command_twr"]], "APP": ["Approach", ["strips_app", "radar_app", "order_app", "command_app"]], "TECH": ["Technicians", ["sys_power", "sys_net"]], "FIELD": ["Airfield", ["airport", "lighting"]], "GATES": ["Gates", ["gates_gnd", "ramp_map"]], "FIRE": ["Fire and rescue", ["emergency", "wall_field"]], "SNOW": ["Snow team", ["flow_field", "flow_wx"]]}
 const LEADS := {"TECH": "olav", "FIELD": "ops1", "GATES": "ramp", "FIRE": "chief", "SNOW": "snow"}
 
 var cfg := {}
@@ -48,6 +48,10 @@ var phones: BossPhones
 var desk: BossDesk
 var day: BossDay
 var director: BossDirector
+var voice: BossVoice
+var after: BossAfter                     ## what stays of the closed incidents for the next hours
+var lesson: BossLesson                   ## the first ten minutes
+var mute := false                        ## nobody speaks while an old evening is being laid out again
 var bot: BossBots
 var decisions: Array = []
 var holding: Array = []
@@ -67,14 +71,14 @@ var _mending := 0
 
 func _init(c := {}, world := {}) -> void:
 	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal); rng.seed = hash("boss") + int(c.get("seed", 1))
-	w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
-	gates = BossGates.new(self); runways = BossRunways.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self)
+	voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
+	gates = BossGates.new(self); runways = BossRunways.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self)
 	if c.get("boss_save", true): load_saved()
 	if c.has("boss_bot"): bot = BossBots.new(self, String(c.boss_bot))
 	gates.plan(); w.desk_count(); gates.refresh()
 func release() -> void:
 	save(); gates.release(); w.release()
-	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot]: if x != null: x.b = null
+	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson]: if x != null: x.b = null
 	incidents.real.w = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
 	for id in staff.p: staff.p[id].then = Callable(); staff.p[id].task = {}; staff.p[id].queue = []
 
@@ -85,9 +89,9 @@ func step(dt: float) -> void:
 func tick(dt: float) -> void:
 	time += dt; _sec += dt; _five += dt; _ten += dt; _min -= dt; _fx.clear()
 	for x in _later.duplicate(): if time >= x.t: _later.erase(x); x.f.call()
-	staff.tick(dt); incidents.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
+	staff.tick(dt); incidents.tick(dt); after.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
 	if _sec >= 1.0:
-		var s := _sec; _sec = 0.0; w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); if bot != null: bot.tick(s)
+		var s := _sec; _sec = 0.0; w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); lesson.tick(s); if bot != null: bot.tick(s)
 	if _five >= 5.0: gates.tick(_five); upkeep.tick(_five); plants.step(_five); director.watch(); _five = 0.0; gates.plan()
 	if _ten >= 10.0: _ten = 0.0; systems.sample(); gates.refresh()
 	if _min <= 0.0: _min += 60.0; incidents.minute(); day.minute(); staff.minute(); touch("figures")
@@ -98,19 +102,26 @@ func later_do(s: float, f: Callable) -> void: _later.append({"t": time + s, "f":
 
 # ------------------------------------------------------------------ words
 func yes(text: String, who := "") -> Dictionary:
-	if who != "": line.emit(who, text, "radio")
+	if who != "": say(who, text)
 	return {"ok": true, "text": text}
 func no(text: String, who := "") -> Dictionary:
-	if who != "": line.emit(who, text, "radio")
+	if who != "": say(who, text)
 	return {"ok": false, "text": text}
-func ask_sure(text: String, _who := "") -> Dictionary: return {"ok": false, "sure": true, "text": text}
-func say(who: String, text: String, how := "radio") -> void: line.emit(who, text, how)
+func ask_sure(text: String, who := "") -> Dictionary:
+	if who != "": say(who, text)
+	return {"ok": false, "sure": true, "text": text}
+func say(who: String, text: String, how := "radio") -> void: if not mute: line.emit(who, text, how)
 func happened(kind: String, text: String, place := "", lvl := "info", incident := 0) -> void:
 	var e := {"t": time, "kind": kind, "text": text, "place": place, "pos": place_pos(place), "ref": {}, "incident": incident, "level": lvl}; events.append(e); if events.size() > 300: events.pop_front()
 	event.emit(e)
 static func span(s: float) -> String:
 	if s < 45.0: return "half a minute"
 	var m := roundi(s / 60.0); return "one minute" if m <= 1 else ("%s minutes" % (["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][m - 2] if m <= 10 else str(m)))
+## For the glass: "4 min"
+static func mins(s: float) -> String: return "%d min" % maxi(1, roundi(s / 60.0))
+## The same with a capital, for the start of a sentence
+static func up(t: String) -> String: return t.left(1).to_upper() + t.substr(1)
+static func low(t: String) -> String: return t if t.length() < 2 or t[1] == t[1].to_upper() and t[1] != " " and t[1] != "'" else t[0].to_lower() + t.substr(1)
 func clock(t: float) -> String:
 	var h: float = Sim.clock_at(Sim.time + t - time) if Sim.has_method("clock_at") else fposmod(Sim.hour + (t - time) / 3600.0, 24.0); var m := int(h * 60.0 + 0.001); return "%02d:%02d" % [m / 60, m % 60]
 func tower() -> String: var s: String = staff.seat.get("TWR", ""); return s if staff.p.has(s) else "liaison"
@@ -123,7 +134,10 @@ func fx_of(i: Dictionary) -> Array:
 	for s in range(i.stage, -1, -1): if f.has(s): o += f[s]; break
 	return o
 func fx_on(what: String) -> bool:
-	if _fx.is_empty(): _fx["."] = true; for i in incidents.list: for v in fx_of(i): _fx[v] = true
+	if _fx.is_empty():
+		_fx["."] = true
+		for i in incidents.list: for v in fx_of(i): _fx[v] = true
+		for v in after.fx(): _fx[v] = true
 	return _fx.has(what)
 func fx_none(what: String) -> bool: return not fx_on(what)
 func fx_rate() -> float:

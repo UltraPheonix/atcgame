@@ -9,6 +9,7 @@ instance uniform float wear = 0.35;
 instance uniform float belt_run = 0.0;
 uniform sampler2D decals : filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform float g_night; global uniform float g_wetness;
+#include "res://world/relief.gdshaderinc"
 varying flat int mat; varying vec3 rest; varying vec3 wn;
 float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float vn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
@@ -43,6 +44,13 @@ void fragment() {
 	else if (mat == 22) { a = vec3(0.35, 0.12, 0.02); e = vec3(1.0, 0.40, 0.05) * (0.4 + 2.2 * g_night); dirty = false; }
 	else if (mat == 23) { float s = abs(fract(rest.y * 22.0 + (abs(NORMAL.y) > 0.8 ? rest.z * 22.0 : 0.0)) - 0.5) * 2.0; a = vec3(mix(0.05, 0.015, mix(s, 0.5, clamp(px * 30.0, 0.0, 1.0)))); r = 0.7; }
 	else if (mat == 24) { float s = abs(fract(rest.z * 3.0 + belt_run) - 0.5) * 2.0; a = vec3(0.03) * (0.8 + 0.5 * smoothstep(0.85, 0.95, s)); r = 0.8; }
+	// bodywork: gaps between panels and doors, sheets that are not quite flat, a gutter that drips, uneven gloss
+	if (mat == 0 || mat == 1 || mat == 13 || mat == 14) {
+		vec3 ax = normalize((MODEL_MATRIX * vec4(1.0, 0.0, 0.0, 0.0)).xyz), ay = normalize((MODEL_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), az = normalize((MODEL_MATRIX * vec4(0.0, 0.0, 1.0, 0.0)).xyz); vec3 n = normalize(wn); vec3 an = abs(vec3(dot(n, ax), dot(n, ay), dot(n, az)));
+		vec2 q; vec3 tu, tv; if (an.x >= an.y && an.x >= an.z) { q = rest.zy; tu = az; tv = ay; } else if (an.y >= an.z) { q = rest.xz; tu = ax; tv = az; } else { q = rest.xy; tu = ax; tv = ay; }
+		vec2 pitch = vec2(1.12, 0.86); vec2 c = (q + vec2(0.31, 0.12)) / pitch; float g = max(rl_line(q.x + 0.31, pitch.x, 0.009, px), rl_line(q.y + 0.12, pitch.y, 0.009, px)); vec2 sl = rl_sheet(floor(c) + float(mat), fract(c), 0.020, px / 0.86) + vec2(rl_joint(q.x + 0.31, pitch.x, 0.012, px), rl_joint(q.y + 0.12, pitch.y, 0.012, px)) * 0.6;
+		a *= 1.0 - 0.55 * g; a *= 0.97 + 0.06 * rl_hash(floor(c) + 3.0); r += 0.12 * (rl_hash(floor(c) + 11.0) - 0.5); if (an.y < 0.5) a = mix(a, vec3(0.09, 0.08, 0.068), wear * 0.55 * rl_streak(q.x * 1.6, max(2.6 - rest.y, 0.0), 2.2, 1.0) * rl_fade(0.2, px)); NORMAL = normalize((VIEW_MATRIX * vec4(rl_bend(n, tu, tv, sl), 0.0)).xyz);
+	}
 	if (dirty) {
 		float n = vn(rest * 2.3 + wear * 40.0) * 0.6 + vn(rest * 9.0) * 0.4; float low = smoothstep(1.3, 0.2, rest.y); float d = clamp(low * 0.55 + n * 0.5 - 0.35, 0.0, 1.0) * wear * 1.3;
 		a = mix(a, vec3(0.10, 0.088, 0.072), d); r = mix(r, 0.8, d); cc *= 1.0 - d; float sh = smoothstep(0.0, 0.9, rest.y); a *= mix(0.72, 1.0, sh);

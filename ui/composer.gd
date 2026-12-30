@@ -505,6 +505,7 @@ func _grade(cmds: Array, answer: bool) -> void:
 	if routine:
 		if g.issues.is_empty(): streak += 1; best_streak = maxi(best_streak, streak)
 		else: streak = 0
+		_learn(cmds, g.issues.is_empty())
 		r.streak = streak
 		r.points = roundi(g.points * CALL_WEIGHT * ((1.0 + minf(streak, 10) * 0.05) if g.points > 0 else 1.0))
 		if r.points != 0 and "scoring" in Sim and Sim.scoring != null and Sim.scoring.has_method("add"):
@@ -512,6 +513,15 @@ func _grade(cmds: Array, answer: bool) -> void:
 	last = r; stats.append(r)
 	if stats.size() > 600: stats.pop_front()
 	graded.emit(r)
+
+## How often each kind of call went out without a mistake. At Normal the help fades with it (PanelCommon.guide): five clean ones and the lamp stays dark,
+## ten and nothing is filled in that you have to decide. A wrong call takes two back.
+func clean_calls(kind: String) -> int: return int((Settings.get_v("game/clean_calls") as Dictionary).get(kind, 0))
+func _learn(cmds: Array, clean: bool) -> void:
+	if _level != "controller": return
+	var n: Dictionary = (Settings.get_v("game/clean_calls") as Dictionary).duplicate()
+	for c in cmds: n[c.t] = maxi(0, int(n.get(c.t, 0)) + (1 if clean else -2))
+	Settings.data["game/clean_calls"] = n; Settings.save_file()
 
 func _on_radio(m: Dictionary) -> void:
 	if m.get("from") != "PILOT": return

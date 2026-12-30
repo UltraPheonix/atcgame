@@ -32,11 +32,12 @@ static func roads() -> Array:
 	_road([[668, 62], [668, 222], [2282, 222], [2282, -1238], [-2282, -1238], [-2282, 222], [-1386, 222], [-1386, 30], [-1330, 30]], 5.0, "", 40.0)
 	_road([[-660, 60], [-660, 186], [-1003, 186], [-1003, 60]], 5.5, "plain", 14.0)
 	_road([[-1300, 56], [1076, 56]], 6.4, "")
+	AfNorth.roads(_road)
 	return _roads
 
 static func paving() -> Array:
 	return [{"r": Rect2(-222, 150, 444, 11.4), "k": "paving"}, {"r": Rect2(-222, 173.5, 444, 4), "k": "paving"}, {"r": LOTS[0], "k": "road"}, {"r": LOTS[1], "k": "road"}, {"r": GARAGE.grow(4), "k": "road"},
-		{"r": Rect2(-1352, 131, 332, 104), "k": "road"}, {"r": Rect2(-985, 170, 325, 12), "k": "road"}, {"r": Rect2(1200, 76, 152, 26), "k": "road"}, {"r": Rect2(-625, 136, 404, 26), "k": "road"}, {"r": Rect2(222, 136, 413, 26), "k": "road"}, {"r": Rect2(-26, 186, 52, 10), "k": "paving"}]
+		{"r": Rect2(-1352, 131, 332, 104), "k": "road"}, {"r": Rect2(-985, 170, 325, 12), "k": "road"}, {"r": Rect2(1200, 76, 152, 26), "k": "road"}, {"r": Rect2(-625, 136, 404, 26), "k": "road"}, {"r": Rect2(222, 136, 413, 26), "k": "road"}, {"r": Rect2(-26, 186, 52, 10), "k": "paving"}] + AfNorth.paving()
 
 ## Stall lines, zebra crossings: one dashed ribbon paints a whole row.
 static func paint(ln: AfLines) -> void:
@@ -48,9 +49,11 @@ static func paint(ln: AfLines) -> void:
 			z += 17.4
 	for x in [-95.0, 0.0, 95.0]:
 		for z in [167.0, 181.5]: ln.line(Vector3(x - 3.6, 0, z), Vector3(x + 3.6, 0, z), 10.4 if z < 170.0 else 6.8, L.WHITE, Vector2(1.2, 0.6))
+	AfNorth.paint(ln)
 	for i in 34: ln.line(Vector3(-1335.0 + i * 9.4, 0, 131.5), Vector3(-1335.0 + i * 9.4, 0, 148.0), 0.12, L.WHITE)
 
 func _init(lights: AfLights) -> void:
+	if lights == null: return
 	root.name = "Landside"; lt = lights
 	_garage(); _cars(); _trees(); _lamps(); _fence()
 
@@ -137,6 +140,9 @@ func car(kind: int, low := false) -> AfKit:
 		k.box(Vector3(0, 0.24, 0), Vector3(hw * 2.0 - 0.02, 0.10, 2.0), Color(0.05, 0.05, 0.05))
 	k.flat(Rect2(-hw + 0.10, nose + 0.25, hw * 2.0 - 0.2, tail - nose - 0.5), 0.02, Color(0.09, 0.09, 0.09), A.PLAIN) # deep shade underneath
 	return k
+
+## The far version of a hatchback, for those who put cars somewhere else.
+static func car_far() -> AfKit: var o: AfLandside = AfLandside.new(null); return o.car(3, true)
 
 func set_quality(q: int) -> void:
 	for m in cars:

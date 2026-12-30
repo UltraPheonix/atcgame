@@ -39,6 +39,9 @@ func _init(brain: BossBrain) -> void:
 
 # ------------------------------------------------------------------ questions
 func name_of(id: String) -> String: return p[id].short if p.has(id) else {"boss": "You", "firm": "The firm", "tanker": "The tanker", "ambulance": "The ambulance", "police": "The police"}.get(id, id.capitalize())
+## Inside a sentence: "the tow team", "Olav"
+func the(id: String) -> String: return "the " + String(p[id].short).to_lower() if p.has(id) and id in ["electric", "guard", "chief", "ramp", "tug", "snow"] else name_of(id)
+func The(id: String) -> String: return BossBrain.up(the(id))
 func busy(id: String) -> bool: return not p[id].task.is_empty() or p[id].state in ["away", "aside"] or p[id].desk != "" or p[id].then.is_valid()
 func list() -> Array: return p.keys().map(func(id): return person(id))
 func person(id: String) -> Dictionary:
@@ -130,7 +133,7 @@ func rest(id: String, minutes := 8.0, sure := false) -> Dictionary:
 	if not x.task.is_empty() and not sure: return b.ask_sure("Then nobody finishes this. Do you mean it?")
 	if not x.task.is_empty(): b.incidents.drop_task(x.task)
 	if x.desk != "": var d: String = x.desk; seat[d] = ""; x.desk = ""; b.w.desk_empty(d, true)
-	go(id, "break", func(): x.state = "break"; x.break_s = minutes * 60.0); x.mood = minf(100.0, x.mood + 4.0); return b.yes("Thank you. %d minutes." % int(minutes), id)
+	go(id, "break", func(): x.state = "break"; x.break_s = minutes * 60.0); x.mood = minf(100.0, x.mood + 4.0); return b.yes(b.voice.of(id, "rest", "Thank you."), id)
 func recall(id: String, _sure := false) -> Dictionary:
 	if not p.has(id) or p[id].state != "break": return b.no("%s is not on a break." % name_of(id))
 	p[id].state = "free"; p[id].break_s = 0.0; p[id].mood -= 3.0; return b.yes("I am coming.", id)
@@ -138,7 +141,7 @@ func help(d: String, id: String, sure := false) -> Dictionary:
 	if not p.has(id) or not p[id].skills.has(d): return b.no("%s cannot help there." % name_of(id))
 	if p[id].desk != "" and not sure: return b.ask_sure("Then nobody is at %s. Do you mean it?" % Airport.POSITION_NAMES[StringName(p[id].desk)])
 	if p[id].desk != "": var o: String = p[id].desk; seat[o] = ""; p[id].desk = ""; b.w.desk_empty(o, true)
-	var s := go(id, "beside:" + d, func(): helper[d] = id; p[id].state = "work"; p[id].doing = "helping at %s" % d; b.incidents.desk_changed(d, id); b.touch("staff"), "going to help at %s" % d)
+	var s := go(id, "beside:" + d, func(): helper[d] = id; p[id].state = "work"; p[id].doing = "helps %s" % name_of(seat[d]); b.incidents.desk_changed(d, id); b.touch("staff"), "goes to help %s" % name_of(seat[d]))
 	return b.yes("I sit down beside %s. %s." % [name_of(seat[d]), b.span(s).capitalize()], id)
 func unhelp(d: String, _sure := false) -> Dictionary:
 	var id: String = helper[d]; if id == "": return b.no("Nobody helps there.")
@@ -159,7 +162,7 @@ func teach(id: String, d: String, _sure := false) -> Dictionary:
 func talk(id: String, _sure := false) -> Dictionary:
 	var x: Dictionary = p.get(id, {}); if x.is_empty(): return b.no("Who?")
 	if b.time - x.talked < 600.0: return b.yes("You are kind. We have talked already.", id)
-	x.talked = b.time; x.mood = minf(100.0, x.mood + 10.0); x.bond = minf(100.0, x.bond + 5.0); x.tired = maxf(0.0, x.tired - 3.0); return b.yes(["That does me good.", "Thank you for asking.", "It is a hard evening. But we are good."][b.rng.randi() % 3], id)
+	x.talked = b.time; x.mood = minf(100.0, x.mood + 10.0); x.bond = minf(100.0, x.bond + 5.0); x.tired = maxf(0.0, x.tired - 3.0); return b.yes(b.voice.of(id, "kind", "Thank you for asking."), id)
 func extra(role: String, _sure := false) -> Dictionary:
 	var like: String = {"technician": "olav", "controller": "jonas", "airfield": "ops1", "security": "guard", "ramp": "ramp", "electrician": "electric"}.get(role, ""); var id := "extra_" + role
 	if like == "" or p.has(id): return b.no("Nobody else answers the telephone.")

@@ -55,8 +55,12 @@ func tell(text: String, kind := "info") -> void:
 	if s != null: s.say_to_player(text, kind)
 	else: Bus.toast.emit(text, kind)
 func desks() -> Array: return Airport.POSITIONS.filter(func(p): return mine(p)).map(func(p): return String(p))
-func length() -> float: return maxf(float(cfg.get("minutes", 30.0)), 5.0) * 60.0
-func passed() -> float: var t: Variant = mod("traffic"); return sim.time - (t._t0 if t is TrafficManager else 0.0)
+## In endless play a kind of day lasts from `from` to `to` of its cause (core/freeplay.gd); between causes it is an ordinary hour without an end.
+func endless() -> bool: return cfg.get("endless", false)
+func length() -> float: return maxf(float(cfg.get("minutes", 30.0)), 5.0) * 60.0 if not endless() else (Game.free.cause_length() if not day.is_empty() else 7200.0)
+func passed() -> float:
+	if endless(): return clampf(Game.free.cause_passed(), 0.0, length()) if not day.is_empty() else fposmod(sim.time, 3600.0)
+	var t: Variant = mod("traffic"); return sim.time - (t._t0 if t is TrafficManager else 0.0)
 ## Words of our own on a frequency ("approved", "unable, traffic ahead"). The crew answers "roger".
 func controller_says(pos: StringName, ac: Aircraft, text: String) -> void:
 	if not Radio.channels.has(pos) or not sim.aircraft.has(ac): return
@@ -84,12 +88,31 @@ func prepare() -> void:
 	if day.has("id"): Days.remember(day.id)
 	while not _acts.is_empty() and _acts[0][0] <= 0.0: _do(_acts.pop_front())
 
+## Endless play: the day of the calendar brings its cause, its acts run on the clock, and at its end everything it changed is put back.
+func _follow_calendar() -> void:
+	var c: Dictionary = Game.free.today; var on: bool = not c.is_empty() and Game.free.cause_passed() >= 0.0 and Game.free.now() < float(c.to); var id := str(c.get("id", "")) if on else ""
+	if id == str(day.get("id", "")): return
+	while not _acts.is_empty(): _do_late(_acts.pop_front())
+	if spare_radar: _do([0.0, "spare_radar", 0.0])
+	if slot_gap > 0.0: _do([0.0, "slots", 0.0])
+	if _shut != "": var s := _shut; _shut = ""; _open(s)
+	day = Days.by_id(id) if on else {}; words = {"name": c.name, "brief": c.brief, "plan": c.plan} if on else {}; cfg["day"] = id
+	for a in day.get("acts", []): _acts.append(a.duplicate())
+	if on: Days.remember(id); note("%s begins" % c.name); _show()
+
+## What is long over when the player comes back is not done again: a guest has landed, a runway is only opened, never closed for a moment.
+func _do_late(a: Array) -> void: if str(a[1]) in ["open", "slots", "spare_radar"] and (str(a[1]) == "open" or float(a[2]) <= 0.0): _do(a)
+
 func second() -> void:
+	if endless(): _follow_calendar()
 	if not _told and sim.time > 1.0: _told = true; _show(); _checks = Logbook.checks(desks())
 	if not _checks.is_empty() and sim.time > 45.0:
 		for d in _checks: var lv := int(Logbook.desk(Logbook.book(), d).rating); tell("This is your check shift at %s for %s: %d points or more, and nobody too close." % [Logbook.DESK[d], Logbook.LEVELS[lv + 1], Logbook.NEED[lv]], "info")
 		_checks = []
-	while not _acts.is_empty() and passed() >= float(_acts[0][0]) * length(): _do(_acts.pop_front())
+	while not _acts.is_empty() and passed() >= float(_acts[0][0]) * length():
+		var a: Array = _acts.pop_front()
+		if endless() and str(a[1]) == "visit" and passed() - float(a[0]) * length() > 120.0: continue
+		_do(a)
 	if slot_gap > 0.0 and not _waiting().is_empty() and slot_text() != "": sim.raise_alert("info", "center", slot_text() + ".", [], "center_slot")
 	else: sim.clear_alert("center_slot")
 	if day.get("id", "") == "works" and _shut != "": _one_runway()

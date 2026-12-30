@@ -93,7 +93,9 @@ func _crash() -> void:
 	_need(Game.state == Game.State.REPORT, "no report after an accident"); _need(fp.saved().get("closed", false) and fp.incident.pair == "09R/27L", "the accident was not written down: %s" % fp.incident)
 	Game.to_menu(); _need(fp.resume() == "", "cannot open after the accident"); _need(Game.state == Game.State.SHIFT and not Sim.crashed and FreePlay.abs_hour(fp.day(), Sim.hour) > FreePlay.abs_hour(d, h) + 3.0, "the airport did not reopen later")
 	_need(Sim.closed_runways.has("09R/27L") and not "27L" in Sim.rwy_config.arr + Sim.rwy_config.dep, "the runway of the accident is in use: %s %s" % [Sim.closed_runways, Sim.rwy_config]); _need(fp.traffic_factor(Sim.time) < 0.8, "as much traffic as before"); print("     ", fp.news[0])
-	fp.incident.runway_until = fp.now() + 0.05; _go(3600.0 * 0.06 / DayCurve.speed(Sim) + 5.0); _need(not Sim.closed_runways.has("09R/27L"), "the runway never opens again"); _go(600.0); _need(Sim.landed > 0 and Game.state == Game.State.SHIFT, "no traffic after the accident")
+	fp.incident.runway_until = fp.now() + 0.05; _go(3600.0 * 0.06 / DayCurve.speed(Sim) + 5.0); _need(not Sim.closed_runways.has("09R/27L"), "the runway never opens again"); _go(600.0)
+	if Sim.landed == 0: _go(900.0)                   # one runway is back, the airlines come back slowly
+	_need(Sim.landed > 0 and Game.state == Game.State.SHIFT, "no traffic after the accident: hour %.1f, today %s, factor %.2f, landed %d, planes %s, closed %s, runways %s" % [Sim.hour, fp.today.get("id", "-"), fp.traffic_factor(Sim.time), Sim.landed, Sim.aircraft.map(func(x): return "%s %s" % [x.callsign, Aircraft.Phase.keys()[x.phase]]), Sim.closed_runways, Sim.rwy_config])
 
 # ------------------------------------------------------------------ night, joined desks, the crews
 func _night() -> void:

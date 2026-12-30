@@ -15,7 +15,7 @@ const SEE := 5.0                     ## how far away a screen can be walked up t
 const PICK_DEG := 1.2
 const SIGNALS := ["steady_green", "flashing_green", "steady_red", "flashing_red", "flashing_white", "alternating"]
 const SIGNAL_NAMES := ["Steady green", "Flashing green", "Steady red", "Flashing red", "Flashing white", "Red and green"]
-const NEIGHBOURS := [["strips_del", "delivery", "departures_del", "command_del", "bar_del", "voice_del", "atis", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd", "bar_gnd", "voice_gnd", "strips_twr", "asde_twr", "radar_twr", "command_twr", "bar_twr", "voice_twr", "lighting", "emergency", "runway_config"], ["strips_app", "radar_app", "order_app", "command_app", "bar_app", "voice_app", "weather_app"],
+const NEIGHBOURS := [["strips_del", "delivery", "departures_del", "command_del", "bar_del_l", "bar_del", "bar_del_r", "voice_del", "atis", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd", "bar_gnd_l", "bar_gnd", "bar_gnd_r", "voice_gnd", "strips_twr", "asde_twr", "radar_twr", "command_twr", "bar_twr_l", "bar_twr", "bar_twr_r", "voice_twr", "lighting", "emergency", "runway_config"], ["strips_app", "radar_app", "order_app", "command_app", "bar_app_l", "bar_app", "bar_app_r", "voice_app", "weather_app"],
 	["mon_sys", "mon_net", "mon_list"], ["mon_log", "mon_power", "mon_load"], ["mon_cam2", "mon_cam", "mon_cam3"], ["mon_wx", "mon_airport", "mon_field"]]
 
 var camera: Camera3D

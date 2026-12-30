@@ -59,6 +59,7 @@ var visuals := {}                    # Aircraft -> Entry
 var puffs: AircraftPuffs
 var vehicles: Node3D
 var overflights: Node3D
+var parked: AircraftParked            ## the planes that stay for days (sim/long_stay.gd)
 var glare: MultiMeshInstance3D
 var glare_buf := PackedFloat32Array()
 var glare_n := 0
@@ -89,6 +90,7 @@ func _ready() -> void:
 		var s = load("res://vehicles/ground_vehicles.gd")
 		if s and s.can_instantiate(): vehicles = s.new(); vehicles.name = "GroundVehicles"; vehicles.set("layer", self); add_child(vehicles)
 	overflights = AircraftOverflights.new(); overflights.name = "Overflights"; add_child(overflights)
+	parked = AircraftParked.new(); parked.name = "Parked"; parked.layer = self; add_child(parked)
 	Bus.aircraft_added.connect(_add); Bus.aircraft_removed.connect(_remove); Bus.crash.connect(_on_crash)
 	Bus.shift_started.connect(func(_c): _resync()); Bus.settings_changed.connect(_quality)
 	_quality(); _resync()
@@ -162,6 +164,7 @@ func _process(delta: float) -> void:
 		_effects(e, sdt)
 		if (ac.lights.get("landing", false) or ac.lights.get("taxi", false)) and ac.pos.y < 90.0 and night > 0.25: lit.append(e)
 	_spots(lit)
+	parked.update(sdt, cam)
 	if vehicles: vehicles.update(dt, sdt, cp)
 	_flush()
 

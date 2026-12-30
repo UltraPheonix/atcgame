@@ -26,7 +26,7 @@ func run() -> Array:
 	for q in open:
 		if not q[0].begins_with("strips"): continue
 		var c = q[1]; c.tick(0.1)
-		var want := Sim.aircraft.filter(func(a): return StripLogic.bay_of(a, c.position_id) != "").size()
+		var want: int = Sim.aircraft.filter(func(a): return StripLogic.bay_of(a, c.position_id) != "" or a.emergency != "" and a.controller != c.position_id and a.phase != Aircraft.Phase.ARRIVED).size() + c.bay("soon").list.size()
 		if c.strips.size() != want: fails.append("%s shows %d strips, %d expected" % [q[0], c.strips.size(), want])
 		var listed := 0
 		for b in c.bays: listed += b.list.size()

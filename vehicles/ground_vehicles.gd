@@ -5,6 +5,7 @@ extends Node3D
 const Vis = preload("res://vehicles/ground_vehicle.gd")
 const TERMINAL_Z := 58.0             # south of this the terminal hides vehicles from the tower
 const VEST := Color(.8, .8, .8)
+const ONLY := {"clean": ["catering", "stairs"], "fuel": ["fuel", "stairs"], "load": ["belt", "loader", "stairs"], "stairs": ["stairs"]}      ## who works on a plane that stays for days
 
 class Item:                          # one dressing vehicle at a stand
 	var vis: Vis
@@ -53,14 +54,16 @@ var chocks: MultiMesh
 var t := 0.0
 var scan := 0.0
 var lanes: Array = []
+var _roads_due := false
+var roads: RoadLife                  ## traffic that no flight asked for
 var provided := {}
 var cp := Vector3.ZERO
 
 func _ready() -> void:
-	cones = _mm("cone", 420); chocks = _mm("chock", 160)
+	cones = _mm("cone", 640); chocks = _mm("chock", 260)
 	Bus.settings_changed.connect(func(): scan = 0.0)
 	Bus.shift_started.connect(func(_c): clear())
-	clear()
+	roads = RoadLife.new(); roads.name = "Roads"; roads.boss = self; add_child(roads); clear()
 
 func _mm(kind: String, n: int) -> MultiMesh:
 	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.mesh = Vis.library(kind).solid; m.instance_count = n; m.visible_instance_count = 0; m.custom_aabb = AABB(Vector3(-1500, -1, -900), Vector3(3500, 4, 1100))
@@ -72,11 +75,14 @@ func clear() -> void:
 	for ac in walkers: walkers[ac].vis.queue_free()
 	sim_vis.clear(); dressed.clear(); walkers.clear(); scan = 0.0; lanes = []
 	for id in Airport.stands: lanes.append(Airport.stands[id].x) # the career airport can grow between shifts
+	_roads_due = true
 
 func update(dt: float, sdt: float, eye: Vector3) -> void:
 	t += dt; cp = eye; _sim(sdt, dt); scan -= dt
 	if scan <= 0.0: scan = .5; _scan()
 	for id in dressed: _stand(dressed[id], sdt)
+	if _roads_due: _roads_due = false; roads.start()
+	roads.update(sdt)
 	_walkers(sdt); _cones()
 
 func _px(p: Vector3, size: float) -> float: return size * layer.view_h * .5 / layer.fov_tan / maxf(cp.distance_to(p), 1.0)
@@ -169,6 +175,11 @@ func _scan() -> void:
 		if s and s.ac != ac and s.ac.type == ac.type and not s.gone: s.ac = ac # the arrival has become the next departure: keep the crew
 		elif s and s.ac != ac: _free_stand(s); dressed.erase(ac.stand); s = null
 		if s == null: dressed[ac.stand] = _dress(ac)
+	for q in LongStay.list: # those that stay: cones and chocks for all, a crew for some
+		if q.stand == "" or here.has(q.stand): continue
+		here[q.stand] = q.ac; var s: Stand = dressed.get(q.stand)
+		if s and s.ac != q.ac: _free_stand(s); dressed.erase(q.stand); s = null
+		if s == null: dressed[q.stand] = _dress(q.ac)
 	for id in dressed.keys():
 		var s: Stand = dressed[id]
 		if not here.has(id):
@@ -187,8 +198,9 @@ func _lane(x: float, sg: float) -> float: ## distance from the stand centre line
 func _dress(ac: Aircraft) -> Stand:
 	var s := Stand.new(); s.id = ac.stand; s.ac = ac; var st: Dictionary = Airport.stands[ac.stand]; var T: Dictionary = AircraftTypes.T[ac.type]; var d: Dictionary = AircraftData.D[ac.type]; s.nose = Vector3(ac.pos.x, 0, ac.pos.z + T.nose); var r := _rng(ac); var due := _due(ac)
 	var fresh := ac.phase == Aircraft.Phase.ARRIVED # just parked: the crew drives in; otherwise it has been here for a while
+	var stay: bool = ac.tags.has("long"); var crew: String = ac.tags.long.crew if stay else ""
 	var C: float = d.C; var add := func(kind: String, side: float, back: float, sill: float, gap: float, leave: float, delay: float) -> void:
-		if due < leave: return
+		if due < leave or stay and not kind in ONLY.get(crew, []): return
 		var it := Item.new(); it.kind = kind; it.sill = sill; it.leave = leave; it.lane = _lane(s.nose.x, side); it.t = delay; it.vis = Vis.new(); it.vis.setup(kind); it.vis.set_meta("side", side); it.vis.set_meta("back", back); it.vis.set_meta("lat", minf(d.W + gap, it.lane - 1.0)); add_child(it.vis); s.items.append(it)
 		_make_path(s, it, true)
 		if fresh: it.vis.visible = false
@@ -207,11 +219,11 @@ func _dress(ac: Aircraft) -> Stand:
 			if r > .3: add.call("catering", -1.0, pax[-1][0] - (.0 if pax.size() < 3 else .0), C + pax[-1][1], 3.95, 480.0 + 200.0 * r, 30.0 + 20.0 * r)
 			if (wide or r < .4) and pax[0][0] < d.cargo[0][0] - 2.2: add.call("catering", -1.0, pax[0][0], C + pax[0][1], 3.95, 600.0, 42.0)
 		if st.kind != "gate" and pax.size() > 0: add.call("stairs", 1.0, pax[0][0], C + pax[0][1], 3.45, 150.0, 12.0 + 6.0 * r)
-		if not provided.has("fuel") and r > .35: add.call("fuel", -1.0, d.L * (.34 if T.size < 4 else .30), 0.0, 11.2, 420.0, 60.0)
+		if stay or not provided.has("fuel") and r > .35: add.call("fuel", -1.0, d.L * (.34 if T.size < 4 else .30), 0.0, 11.2, 420.0, 60.0)
 		# crew
 		var lb: float = d.cargo[-1][0] if not d.cargo.is_empty() else d.L * .7
-		for q in [[-(d.W + 9.4), lb - .9], [-(d.W + 8.6), lb + 1.9]]: _person(s, "load", _at(s, q[0], q[1]), 90.0 + r * 30.0, fresh)
-		_person(s, "agent", _at(s, -3.2, -1.8), 0.0, fresh)
+		if not stay or crew == "load": for q in [[-(d.W + 9.4), lb - .9], [-(d.W + 8.6), lb + 1.9]]: _person(s, "load", _at(s, q[0], q[1]), 90.0 + r * 30.0, fresh)
+		if not stay or crew != "": _person(s, "agent", _at(s, -3.2, -1.8), 0.0, fresh)
 	# cones: wing tips, engines, nose and tail
 	var tx: float = d.tip[0]; var tz: float = d.tip[2]
 	for sd in [-1.0, 1.0]:

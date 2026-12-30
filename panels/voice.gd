@@ -1,190 +1,154 @@
 extends PanelCommon
-## Voice switch of one position: its frequency, which colleagues are overheard, hotlines to them, guard, and what was said.
+## The radio of a desk, beside the planes: which desks you hear, what is going on there, the emergency radio, and what was said last. The metal under it: which desk,
+## listen, call the colleague, say it again, how loud, which radio set, headset or loudspeaker. Everything works on the same radio as the rest of the tower.
 
-const TOP := 66.0
-const ROW := 62.0
-const ROWS_Y := 176.0
-const LOG_Y := 566.0
-const ORDER: Array[StringName] = [&"DEL", &"GND", &"TWR", &"APP"]
+const ORDER: Array[StringName] = [&"DEL", &"GND", &"TWR", &"APP", &"GUARD"]
+const ROW := 84.0
+static var guard_on := true
 
-var _listen := {}                ## pos -> Btn: listen in on an AI position, or transmit on one of your own
-var _call := {}                  ## pos -> Btn
-var _guard: UiKit.Btn
-var _replay: UiKit.Btn
-var _vol: UiKit.Slide
-var _all: UiKit.Btn
-var _view: PanelCommon.Scroller
-var _paper: Control
-var _notes: Array = []           ## what colleagues answered on the hotline: {time, pos, text}
-var _lines: Array = []           ## laid out transcript: {y, h, m, rows, cs}
-var _sig := ""
-var _fresh_log := true           ## jump to the newest line instead of gliding there
-var _wide := false               ## transcript of every monitored frequency instead of only this one
-var _level := 0.0
-var _repeat := {}                ## message being shown again
+var picked: StringName = &""             ## the row the knob stands on
+var says := ""
+var _says_t := 0.0
+var _hot: StringName = &""
+var _notes: Array = []                   ## what colleagues answered on the telephone: {time, pos, text}
+var _rows := []                          ## [[Rect2, desk], ...]
+var _lines := []                         ## [[Rect2, aircraft id], ...]
+var _repeat := {}                        ## message that is played again
 var _repeat_t := 0.0
 var _speaker: RadioSpeaker
 var _key := ""
-static var guard_on := true
 
 func build() -> void:
-	var y := ROWS_Y
-	for p in ORDER:
-		var l := UiKit.Btn.new("Listen", UiKit.Btn.NORMAL, 22, Vector2(140, 44)); l.position = Vector2(400, y + 9); l.sound = "switch"; l.pressed.connect(_toggle_listen.bind(p)); add_child(l); _listen[p] = l
-		var c := UiKit.Btn.new("Call", UiKit.Btn.NORMAL, 22, Vector2(140, 44)); c.position = Vector2(552, y + 9); c.sound = "phone"; c.pressed.connect(hotline.bind(p)); add_child(c); _call[p] = c
-		if p == position_id: c.visible = false
-		y += ROW
-	_guard = UiKit.Btn.new("Listen", UiKit.Btn.NORMAL, 22, Vector2(140, 44)); _guard.position = Vector2(400, y + 9); _guard.sound = "switch"; _guard.pressed.connect(func(): guard_on = not guard_on; tick(0.0)); add_child(_guard)
-	_vol = UiKit.Slide.new("Radio volume", float(Settings.get_v("audio/radio")) if Settings.get_v("audio/radio") != null else 0.8, 20); _vol.position = Vector2(20, 500); _vol.size = Vector2(330, 48); _vol.changed.connect(func(v): Settings.set_v("audio/radio", v)); add_child(_vol)
-	_replay = UiKit.Btn.new("Replay last", UiKit.Btn.NORMAL, 22, Vector2(152, 44)); _replay.position = Vector2(540, 506); _replay.pressed.connect(replay); add_child(_replay)
-	_all = UiKit.Btn.new("All monitored", UiKit.Btn.TAB, 20, Vector2(160, 44)); _all.position = Vector2(372, 506); _all.pressed.connect(func(): _wide = not _wide; _sig = ""; _fresh_log = true; tick(0.0)); add_child(_all)
-	_view = PanelCommon.Scroller.new(); _view.position = Vector2(14, LOG_Y); _view.size = Vector2(size.x - 24, size.y - LOG_Y - 12); _view.stick_bottom = true; add_child(_view)
-	_paper = Control.new(); _paper.size = _view.size; _paper.mouse_filter = Control.MOUSE_FILTER_PASS; _paper.draw.connect(_draw_log); _paper.gui_input.connect(_log_input); _view.content.add_child(_paper)
-	var fade := Control.new(); fade.mouse_filter = Control.MOUSE_FILTER_IGNORE; fade.position = _view.position; fade.size = Vector2(_view.size.x - 14, 30); add_child(fade) # old lines fade out under the edge
-	fade.draw.connect(func(): if _view.offset > 4.0: for i in 10: fade.draw_rect(Rect2(0, i * 3.0, fade.size.x, 3.0), Color(UiKit.BG, 1.0 - i / 10.0)))
-	_view.draw.connect(_paper.queue_redraw); _paper.draw.connect(fade.queue_redraw) # only the lines in view are drawn, so scrolling has to redraw
-	Bus.radio_message.connect(func(_m): _sig = ""); Bus.staffing_changed.connect(func(): tick(0.0)); Bus.settings_changed.connect(_sync_volume)
+	rate = 0.2; picked = position_id
+	mouse_exited.connect(func(): _hot = &""; tick(0.0)); Bus.radio_message.connect(func(_m): tick(0.0)); Bus.staffing_changed.connect(func(): tick(0.0))
 	if Radio.get("voices") != null and DisplayServer.get_name() != "headless": _speaker = RadioSpeaker.new(); _speaker.voices = Radio.voices; add_child(_speaker)
 
-func fresh() -> void: _notes.clear(); _sig = ""; _repeat = {}; _fresh_log = true
+func fresh() -> void: _notes.clear(); _repeat = {}; says = ""; picked = position_id
 
-func _sync_volume() -> void:
-	var v: Variant = Settings.get_v("audio/radio")
-	if v != null and absf(float(v) - _vol.value) > 0.01: _vol.value = float(v)
+## The metal strip under this screen (core/control_strip.gd).
+func controls() -> Array:
+	return [
+		{"kind": "list", "id": "pick", "text": "Turn: which desk", "say": "next desk, press: call the colleague there", "write": step, "press": func(): hotline(picked)},
+		{"kind": "switch", "id": "listen", "text": "Listen", "read": func(): return hears(picked), "write": func(v): listen(picked, v)},
+		{"kind": "knob", "id": "volume", "text": "Volume", "min": 0.0, "max": 10.0, "step": 0.5, "read": func(): return volume(picked), "write": func(v): PanelCommon.radio_box("volume", _heard_on(), v); tick(0.0)},
+		{"kind": "keys", "cols": 1, "keys": [
+			{"id": "call", "text": "Call desk", "say": "telephone the colleague at the chosen desk", "press": func(): hotline(picked)},
+			{"id": "again", "text": "Say again", "say": "hear the last pilot again", "press": replay, "lamp": func(): return "on" if not _repeat.is_empty() else ""}]},
+		{"kind": "turn", "id": "set", "text": "Radio", "names": ["Main", "Spare"], "values": ["MAIN", "STANDBY"], "read": func(): return "MAIN" if Game.building == null else Game.building.radio_sel.get(position_id, "MAIN"), "write": func(v): if Game.building != null: Game.building.set_radio(position_id, v); tick(0.0)},
+		{"kind": "switch", "id": "sound", "text": "Sound", "names": ["Ears", "Room"], "say": "headset or loudspeaker", "read": func(): return Radio.channels.has(position_id) and Radio.channels[position_id].loud, "write": func(v): PanelCommon.radio_box("speaker", position_id, v); tick(0.0)}]
 
-# ------------------------------------------------------------------ actions
-func _toggle_listen(p: StringName) -> void:
-	if Game.is_player(p): Game.set_active_position(p) # your own positions are always heard: choose which one you speak on
-	elif Radio.has_method("set_monitor"): Radio.set_monitor(p, not Radio.monitored(p))
-	_sig = ""; tick(0.0)
+func tell(t: String, good := true) -> void: says = t; _says_t = 6.0; UiKit.click("confirm" if good else "error"); tick(0.0)
+func step(by: int) -> void: picked = ORDER[posmod(ORDER.find(picked) + by, ORDER.size())]; tick(0.0)
+func hears(p: StringName) -> bool: return guard_on if p == &"GUARD" else Radio.is_audible(p)
+func _heard_on() -> StringName: return position_id if picked == &"GUARD" else picked
+func volume(p: StringName) -> float: var q: StringName = position_id if p == &"GUARD" else p; return Radio.channels[q].volume if Radio.channels.has(q) else 7.0
 
-## Asks a colleague how it is going. The answer appears in the transcript, like a voice on the hotline.
+func listen(p: StringName, on: bool) -> void:
+	if p == &"GUARD": guard_on = on; tell("You hear the emergency radio" if on else "The emergency radio is off", on)
+	elif Game.is_player(p): tell("Your own desk is always on", false) if not on else tell("You always hear %s" % desk_name(p))
+	else: Radio.set_monitor(p, on); tell("You hear %s now" % desk_name(p) if on else "%s is off" % desk_name(p))
+
+## Asks a colleague how it is going. The answer appears below, like a voice on the telephone.
 func hotline(p: StringName) -> void:
-	var said := PanelCommon.briefing(p); var t := " ".join(Array(said.slice(0, 4)).filter(func(x): return not x.begins_with("Last said")))
-	if Game.is_player(p): t = "That is your own position. " + t
-	_notes.append({"time": Sim.time, "pos": p, "text": short(p) + ": " + t}); _sig = ""; tick(0.0); _view.goal = _view.room()
+	if p == &"GUARD": tell("The emergency radio is for listening", false); return
+	var said := PanelCommon.briefing(p); var t := " ".join(Array(said.slice(0, 3)).filter(func(x): return not x.begins_with("Last said")))
+	if Game.is_player(p): t = "That is your own desk. " + t
+	_notes.append({"time": Sim.time, "pos": p, "text": t}); UiKit.click("phone"); tell("%s answers" % desk_name(p))
 
 func last_message() -> Dictionary:
-	for i in range(Radio.log.size() - 1, -1, -1):
-		var m: Dictionary = Radio.log[i]
-		if m.pos == position_id and m.from == "PILOT": return m
+	for i in range(Radio.log.size() - 1, -1, -1): if Radio.log[i].pos == position_id and Radio.log[i].from == "PILOT": return Radio.log[i]
 	return {}
 
 func replay(m := {}) -> void:
 	if m.is_empty(): m = last_message()
-	if m.is_empty(): Bus.ui_sound.emit("error"); return
-	_repeat = m; _repeat_t = 0.0; _key = ""
-	if _speaker != null and Radio.voices.ready_to_speak and Radio.voices.enabled and not str(m.get("spoken", "")).is_empty():
-		_key = RadioSpoken.again(m)
+	if m.is_empty(): tell("No pilot has said anything yet", false); return
+	_repeat = m; _repeat_t = 0.0; _key = ""; tell("Again: %s" % m.get("callsign", ""))
+	if _speaker != null and Radio.voices.ready_to_speak and Radio.voices.enabled and not str(m.get("spoken", "")).is_empty(): _key = RadioSpoken.again(m)
 
-func _profile(m: Dictionary) -> Dictionary:
-	return RadioCast.of_message(m)
-
-# ------------------------------------------------------------------ every tenth of a second
-func tick(d: float) -> void:
-	var on_air := Radio.speaking(position_id); var talking := not on_air.is_empty()
-	_level = lerpf(_level, (0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.011) * sin(Time.get_ticks_msec() * 0.0173))) if talking else 0.0, 0.5)
-	for p in ORDER:
-		if Game.is_player(p): var on: bool = Game.active_position == p; _listen[p].on = on; _listen[p].text = "Transmit"
-		else: var hears: bool = Radio.monitored(p) if Radio.has_method("monitored") else false; _listen[p].on = hears; _listen[p].text = "Listening" if hears else "Listen"
-		_call[p].badge = PanelCommon.callers(p).size() if Game.is_player(p) else 0
-	_guard.on = guard_on; _guard.text = "Listening" if guard_on else "Listen"; _all.on = _wide; _replay.set_disabled_soft(last_message().is_empty())
-	if not _repeat.is_empty():
-		_repeat_t += maxf(d, 0.1)
-		if _key != "" and _speaker != null:
-			var c: Dictionary = Radio.voices.clip(_key)
-			if not c.is_empty(): _speaker.open(_key, float(_profile(_repeat).get("pitch", 1.0)), c.length + 0.5, false, true, RadioCast.scene(Sim.by_id(int(_repeat.get("ac_id", -1))), _repeat.get("from", "") != "PILOT")); _key = ""; _repeat_t = 0.0
-			elif Radio.voices.has_failed(_key): _key = ""
-		if _repeat_t > maxf(3.0, float(_repeat.get("dur", 3.0))): _repeat = {}
-	_layout_log(); queue_redraw(); _paper.queue_redraw()
-
-## Distress on a frequency nobody at this desk hears comes in over guard.
+## Distress on a frequency nobody at this desk hears comes in over the emergency radio.
 func guard_call() -> Dictionary:
 	for i in range(Radio.log.size() - 1, -1, -1):
 		var m: Dictionary = Radio.log[i]
 		if Sim.time - m.time > 90.0: break
-		if m.from == "PILOT" and (m.text.to_lower().begins_with("mayday") or m.text.to_lower().contains("pan pan") or m.text.to_lower().contains("mayday")): return m
+		var t: String = m.text.to_lower(); if m.from == "PILOT" and (t.contains("mayday") or t.contains("pan pan")): return m
 	return {}
 
-# ------------------------------------------------------------------ transcript
-func _shown(m: Dictionary) -> bool:
-	return m.pos == position_id or (_wide and (Radio.is_audible(m.pos) if Radio.has_method("is_audible") else true))
+# ------------------------------------------------------------------ what is true now
+func tick(d: float) -> void:
+	_says_t -= d; if _says_t <= 0.0: says = ""
+	if not _repeat.is_empty():
+		_repeat_t += maxf(d, 0.05)
+		if _key != "" and _speaker != null:
+			var c: Dictionary = Radio.voices.clip(_key)
+			if not c.is_empty(): _speaker.open(_key, float(RadioCast.of_message(_repeat).get("pitch", 1.0)), c.length + 0.5, false, true, RadioCast.scene(Sim.by_id(int(_repeat.get("ac_id", -1))), _repeat.get("from", "") != "PILOT")); _key = ""; _repeat_t = 0.0
+			elif Radio.voices.has_failed(_key): _key = ""
+		if _repeat_t > maxf(3.0, float(_repeat.get("dur", 3.0))): _repeat = {}
+	again()
 
-func _layout_log() -> void:
-	var sig := "%d %d %s" % [Radio.log.size(), _notes.size(), _wide]
-	if sig == _sig: return
-	_sig = sig; _lines.clear()
-	var l: Array = Radio.log.slice(-160).filter(_shown).slice(-60).map(func(m): return {"time": m.time, "m": m})
-	for n in _notes.slice(-8): l.append({"time": n.time, "n": n})
-	l.sort_custom(func(a, b): return a.time < b.time)
-	var y := 6.0; var w := _paper.size.x - 116.0
-	for e in l:
-		var t: String = e.m.text if e.has("m") else e.n.text
-		if e.has("m") and _wide and e.m.pos != position_id: t = "(%s) %s" % [UiKit.pos_name(e.m.pos), t]
-		var rows := UiKit.wrap(PanelCommon.full_freqs(t), w, 21); e.rows = rows; e.y = y; e.h = rows.size() * 27.0 + 9.0; y += e.h; _lines.append(e)
-	var stay: bool = _view.goal >= _view.room() - 70.0; var first: bool = _fresh_log; _fresh_log = false
-	_view.content.size = Vector2(_view.size.x, maxf(y, _view.size.y)); _paper.size = Vector2(_view.size.x - 12, _view.content.size.y); _view.content_h = y
-	if first: _view.to_end()
-	elif stay: _view.goal = _view.room()
+## The cells of one row: who, what happens there, how loud, and whether you hear it.
+func _cells(p: StringName) -> Array:
+	var on := hears(p)
+	if p == &"GUARD":
+		var g := guard_call(); var hot := not g.is_empty() and guard_on
+		return [{"head": true, "w": 200.0, "val": "Guard", "cap": "121.500"}, {"w": 372.0, "cap": "For emergencies", "val": "%s, with %s" % [g.callsign, desk_name(g.pos)] if hot else ("All quiet" if on else "Nobody hears it"), "bad": hot}, {"w": 110.0, "cap": "Volume", "val": _loud(p), "col": UiKit.TEXT if on else UiKit.FAINT}, {"cap": "You hear", "val": "Yes" if on else "No", "col": UiKit.GO if on else UiKit.FAINT}]
+	var m := Radio.speaking(p); var dead := PanelCommon.radio_fault(p) != ""; var who := "You work here" if Game.is_player(p) else "A colleague works here"
+	var now := {"w": 372.0, "cap": who, "val": PanelCommon.desk_news(p)}
+	if dead: now.cap = "Radio"; now.val = "Dead: try the spare" if Game.building.radio_sel.get(p, "MAIN") == "MAIN" else "Dead"; now.bad = true
+	elif not m.is_empty(): now.cap = "Speaks now"; now.val = str(m.get("callsign", "")) if m.get("from", "") == "PILOT" else desk_name(p); now.col = UiKit.DEP
+	return [{"head": true, "w": 200.0, "val": desk_name(p), "cap": str(Airport.FREQ[p])}, now, {"w": 110.0, "cap": "Volume", "val": _loud(p), "col": UiKit.TEXT if on else UiKit.FAINT}, {"cap": "You hear", "val": "Always" if Game.is_player(p) else ("Yes" if on else "No"), "col": UiKit.GO if on else UiKit.FAINT}]
+func _spare() -> bool: return Game.building != null and Game.building.radio_sel.get(position_id, "MAIN") != "MAIN"
+func _in_room() -> bool: return Radio.channels.has(position_id) and Radio.channels[position_id].loud
+static func _num(v: float) -> String: return "%d" % int(v) if is_equal_approx(v, roundf(v)) else "%.1f" % v
+func _loud(p: StringName) -> String: return _num(volume(p))
 
-func _log_input(e: InputEvent) -> void:
-	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT): return
-	for l in _lines:
-		if e.position.y >= l.y and e.position.y < l.y + l.h and l.has("m"):
-			for a in Sim.aircraft: if a.id == l.m.get("ac_id", -1): PanelCommon.pick(a)
+## What was said on everything you hear, newest at the end: [{time, pos, text, pilot, id, note}]
+func said(most: int) -> Array:
+	var l := []
+	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 200), -1):
+		var m: Dictionary = Radio.log[i]; if not hears(m.pos) and not (guard_on and str(m.text).to_lower().contains("mayday")): continue
+		l.append({"time": m.time, "pos": m.pos, "text": str(m.text), "pilot": m.from == "PILOT", "id": int(m.get("ac_id", -1)), "note": false, "m": m}); if l.size() >= most: break
+	for n in _notes.slice(-4): l.append({"time": n.time, "pos": n.pos, "text": n.text, "pilot": false, "id": -1, "note": true})
+	l.sort_custom(func(a, b): return a.time < b.time); return l.slice(-most)
 
-func _draw_log() -> void:
-	var help_on := PanelCommon.help() != "expert"; var a: float = _view.offset - 60.0; var b: float = _view.offset + _view.size.y + 10.0; var sel: int = Game.selected.id if Game.selected != null else -1
-	if _lines.is_empty(): UiKit.label(_paper, Rect2(12, 10, 500, 30), "Nothing said yet", 21, UiKit.FAINT)
-	for l in _lines:
-		if l.y + l.h < a or l.y > b: continue
-		var m: Dictionary = l.get("m", {}); var col := UiKit.TEXT; var bar := UiKit.LINE2
-		if l.has("n"): col = Color("b9c4a8"); bar = Color("8d9a72")
-		elif m.from == "ATC": col = UiKit.ACCENT if m.get("player", false) else UiKit.ACCENT.lerp(UiKit.DIM, 0.55); bar = UiKit.ACCENT if m.get("player", false) else UiKit.LINE2
-		if sel >= 0 and m.get("ac_id", -2) == sel: _paper.draw_rect(Rect2(0, l.y - 2, _paper.size.x, l.h - 3), Color(1, 1, 1, 0.045))
-		if not _repeat.is_empty() and m == _repeat: _paper.draw_rect(Rect2(0, l.y - 2, _paper.size.x, l.h - 3), Color(UiKit.ACCENT, 0.16 if UiKit.blink(1.6) else 0.08))
-		_paper.draw_rect(Rect2(0, l.y, 3, l.h - 8), bar)
-		UiKit.label(_paper, Rect2(12, l.y - 1, 78, 26), PanelCommon.clock_at(l.time), 20, UiKit.DIM)
-		if help_on and m.get("error", null) and _over(m): UiKit.label(_paper, Rect2(74, l.y - 1, 16, 26), "*", 22, UiKit.WARN, UiKit.CENTER) # small on purpose
-		for i in l.rows.size(): UiKit.text(_paper, Vector2(94, l.y + 19 + i * 27), l.rows[i], 21, col)
+func look() -> Variant:
+	var l := [UiKit.clock_s(), picked, says, _hot, Radio.log.size(), _notes.size(), Game.selected, _repeat.is_empty(), Game.active_position, _spare(), _in_room()]
+	for p in ORDER: l.append(_cells(p))
+	return l
 
-static func short(p: StringName) -> String: return "Delivery" if p == &"DEL" else UiKit.pos_name(p)
-
-func _over(m: Dictionary) -> bool: # the player had the chance to hear it first
-	return Sim.time - m.time > float(m.get("dur", 4.0)) + 9.0
-
-# ------------------------------------------------------------------ painting
+# ------------------------------------------------------------------ the page
 func paint() -> void:
-	var own := Game.is_player(position_id)
-	title_bar("Radio", UiKit.pos_name(position_id) + (", you" if own else ", AI controller"), UiKit.ACCENT if own else UiKit.DIM)
-	var m := Radio.speaking(position_id); var tx: bool = m.get("from", "") == "ATC"; var rx: bool = m.get("from", "") == "PILOT"
-	var r := Rect2(12, TOP, size.x - 24, 102); UiKit.box(self, r, PanelCommon.WELL, 6, UiKit.ALERT if PanelCommon.radio_fault(position_id) != "" else (UiKit.WARN if tx else (UiKit.GOOD if rx else UiKit.LINE2)), 2)
-	UiKit.label(self, Rect2(28, TOP + 8, 270, 60), Airport.FREQ[position_id], 58, Color("ffe2ae") if own else UiKit.DIM, UiKit.LEFT, true)
-	var who: String = "%s is speaking" % m.get("callsign", "") if rx else ("Transmitting" if tx and m.get("player", false) else ("%s to %s" % [UiKit.pos_name(position_id), m.get("callsign", "")] if tx else ("Waiting for the channel" if Radio.queue_len(position_id) > 0 else "Clear")))
-	var dead := PanelCommon.radio_fault(position_id)
-	UiKit.label(self, Rect2(28, TOP + 70, 420, 28), dead if dead != "" else who, 21, UiKit.ALERT if dead != "" else (UiKit.WARN if tx else (UiKit.GOOD if rx else UiKit.DIM)))
-	for q in [["TX", tx, UiKit.WARN, 0], ["RX", rx, UiKit.GOOD, 1]]:
-		var c := Vector2(476 + q[3] * 118, TOP + 32); PanelCommon.lamp(self, c, 11.0, q[2], q[1]); UiKit.label(self, Rect2(c.x + 24, c.y - 16, 60, 32), q[0], 24, UiKit.TEXT if q[1] else UiKit.DIM, UiKit.LEFT, true)
-	for i in 16: # level meter
-		var on: bool = _level * 16.0 > i; draw_rect(Rect2(462 + i * 14, TOP + 66, 10, 22), (UiKit.GOOD if i < 11 else (UiKit.WARN if i < 14 else UiKit.ALERT)) if on else Color(1, 1, 1, 0.06))
-	var y := ROWS_Y
-	for p in ORDER: _row(p, y); y += ROW
-	_guard_row(y)
-	draw_line(Vector2(12, 558), Vector2(size.x - 12, 558), UiKit.LINE, 1.0)
+	var n := [&"DEL", &"GND", &"TWR", &"APP"].filter(func(p): return hears(p)).size(); var dead := PanelCommon.radio_fault(position_id)
+	UiKit.top(self, size.x, "Radio", says if says != "" else (dead if dead != "" else "You hear %d of 4 desks" % n), 1.0, UiKit.WAIT if says != "" else (UiKit.BAD if dead != "" else UiKit.DIM)); var y := UiKit.TOP_H; _rows.clear()
+	for p in ORDER:
+		if p == &"DEL": UiKit.headline(self, y, size.x, "The four desks", "", "%s radio, %s" % ["spare" if _spare() else "main", "loudspeaker" if _in_room() else "headset"]); y += UiKit.BAY_H
+		if p == &"GUARD": UiKit.headline(self, y, size.x, "Emergency radio"); y += UiKit.BAY_H
+		var r := Rect2(0, y, size.x, ROW); UiKit.row(self, r, _cells(p), {"side": UiKit.DEP if p == position_id else "", "on": p == picked, "hot": p == _hot}); _rows.append([r, p]); y += ROW
+	UiKit.headline(self, y, size.x, "Said last", "on every desk you hear"); y += UiKit.BAY_H; _log(y + 10.0, size.y - y - 16.0)
 
-func _row(p: StringName, y: float) -> void:
-	var r := Rect2(12, y + 3, size.x - 24, ROW - 6); var here := p == position_id; var ai := not Game.is_player(p); var s := Radio.speaking(p)
-	UiKit.box(self, r, Color("12303f") if here else PanelCommon.CARD, 5, UiKit.ACCENT.darkened(0.35) if here else UiKit.LINE, 1)
-	PanelCommon.lamp(self, Vector2(34, y + ROW * 0.5), 8.0, UiKit.GOOD if s.get("from", "") != "ATC" else UiKit.WARN, not s.is_empty())
-	UiKit.label(self, Rect2(54, y + 5, 190, 28), short(p), 23, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(self, Rect2(54, y + 31, 100, 26), Airport.FREQ[p], 20, UiKit.DIM)
-	var v := PanelCommon.workload(p)
-	UiKit.label(self, Rect2(250, y + 5, 136, 28), PanelCommon.load_word(v).capitalize(), 20, PanelCommon.load_color(v) if v >= 0.45 else UiKit.DIM); PanelCommon.load_bar(self, Rect2(250, y + 38, 130, 10), v)
-	UiKit.label(self, Rect2(156, y + 31, 88, 26), "AI" if ai else "You", 20, UiKit.DIM if ai else UiKit.ACCENT)
-	if here: UiKit.label(self, Rect2(552, y, 140, ROW), "This desk", 21, UiKit.ACCENT, UiKit.CENTER)
+func _log(y: float, room: float) -> void:
+	var fs := UiKit.S_HEARD; var lh := fs * 1.33; var out := []; var w := size.x - 236.0; var l := said(16); l.reverse(); _lines.clear()
+	for m in l:
+		var t := UiKit.wrap(PanelCommon.full_freqs(m.text), w, fs); var need := t.size() * lh + 8.0
+		if need > room: break
+		out.append([m, t]); room -= need
+	if out.is_empty(): UiKit.label(self, Rect2(UiKit.SIDE, y, 500, 32), "Nothing said yet", UiKit.S_FACT, UiKit.FAINT); return
+	for i in range(out.size() - 1, -1, -1):
+		var m: Dictionary = out[i][0]; var who: Aircraft = Sim.by_id(m.id) if m.id >= 0 else null; var col := UiKit.DIM; var h: float = out[i][1].size() * lh + 8.0
+		if m.note: col = UiKit.GO
+		elif m.pilot: col = UiKit.ON if i == 0 else (UiKit.ac_color(who).lerp(UiKit.TEXT, 0.25) if who != null else UiKit.TEXT)
+		elif i == 0: col = UiKit.TEXT
+		if who != null and who == Game.selected or not _repeat.is_empty() and m.get("m") == _repeat: draw_rect(Rect2(0, y - 3.0, size.x, h - 1.0), UiKit.UP2)
+		UiKit.text(self, Vector2(UiKit.SIDE, y + fs), PanelCommon.clock_at(m.time), UiKit.S_SMALL, UiKit.FAINT); UiKit.text(self, Vector2(88, y + fs), "Phone" if m.note else desk_name(m.pos), UiKit.S_SMALL, UiKit.DIM if m.pos == position_id and not m.note else UiKit.FAINT)
+		_lines.append([Rect2(0, y - 3.0, size.x, h), m.id]); for t in out[i][1]: UiKit.text(self, Vector2(184, y + fs), t, fs, col); y += lh
+		y += 8.0
 
-func _guard_row(y: float) -> void:
-	var g := guard_call(); var hot := not g.is_empty() and guard_on; var r := Rect2(12, y + 3, size.x - 24, ROW - 6); var b := UiKit.blink(1.4)
-	UiKit.box(self, r, Color(UiKit.ALERT, 0.28 if b else 0.14) if hot else PanelCommon.CARD, 5, UiKit.ALERT if hot else UiKit.LINE, 2 if hot else 1)
-	PanelCommon.lamp(self, Vector2(34, y + ROW * 0.5), 8.0, UiKit.ALERT, hot and b)
-	UiKit.label(self, Rect2(54, y + 5, 190, 28), "Guard", 23, UiKit.TEXT, UiKit.LEFT, true); UiKit.label(self, Rect2(54, y + 31, 120, 26), "121.500", 20, UiKit.DIM)
-	UiKit.label(self, Rect2(180, y + 5, 210, 28), "For emergencies", 20, Color.WHITE if hot else UiKit.DIM); UiKit.label(self, Rect2(180, y + 31, 210, 26), "%s on %s" % [g.callsign, short(g.pos)] if hot else ("All quiet" if guard_on else "You do not hear it"), 20, Color.WHITE if hot else UiKit.DIM)
+func _gui_input(e: InputEvent) -> void:
+	if not (e is InputEventMouse): return
+	var hit: StringName = &""; for r in _rows: if r[0].has_point(e.position): hit = r[1]
+	if hit != _hot: _hot = hit; tick(0.0)
+	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT): return
+	if hit != &"":
+		if hit == picked and e.position.x > 682.0 and not Game.is_player(hit): listen(hit, not hears(hit)) # touching "You hear" again
+		else: picked = hit; UiKit.click(); if hit != &"GUARD" and Game.is_player(hit): Game.set_active_position(hit)
+		tick(0.0); return
+	for r in _lines: if r[0].has_point(e.position) and r[1] >= 0: var a: Aircraft = Sim.by_id(r[1]); if a != null: PanelCommon.pick(a); UiKit.click()
