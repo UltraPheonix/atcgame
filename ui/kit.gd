@@ -1,42 +1,49 @@
 class_name UiKit
 extends RefCounted
-## The one look of every screen ("black glass", SCREENS.md): palette, text sizes, theme, ready parts to draw and a few widgets.
+## The one look of every screen (SCREENS.md, docs/screens/tower_station.jpg): palette, text sizes, theme, ready parts to draw and a few widgets.
 ## How to use it, with examples: docs/screens/KIT.md. The map of the airfield is ui/kit_field.gd (KitField).
 ## Everything is static or an inner class, e.g. UiKit.text(self, Vector2(20, 40), "Hello", 22), UiKit.Btn.new().
 
 # ------------------------------------------------------------------ the palette: the only place with numbers of colour
-const BG := Color("060708")          ## black glass
-const UP := Color("101214")          ## one step up: a key that is dead, a quiet field
-const UP2 := Color("1a1d20")         ## two steps up: a key, a filled blank, the chosen strip
-const UP3 := Color("262a2e")         ## under the pointer
-const LINE := Color("23272b")        ## the one hairline
-const LINE2 := Color("3a4046")       ## scales, marks on maps, tracks of sliders
-const TEXT := Color("f3f4f5")
-const DIM := Color("9ca1a6")         ## what explains the white
-const FAINT := Color("646a70")       ## not in use, numbers of a scale
-const ARR := Color("ffcf80")         ## arriving
-const DEP := Color("8ec9ff")         ## departing
-const WAIT := Color("ff7d3f")        ## waits for you (a filled pill)
-const BAD := Color("ff4a3d")         ## danger
-const GO := Color("45cf7c")          ## free, good
-const ON := Color("f3f4f5")          ## selected, or the key that is on
-const ON_INK := Color("000000")      ## text on white
-const WAIT_INK := Color("1a0800")    ## text on orange, red, green, sand and blue
+const BG := Color("0a0c0d")          ## the glass
+const UP := Color("101315")          ## one step up: top line, headline of a group
+const UP2 := Color("171b1e")         ## two steps up: a choice on the glass, the chosen row
+const UP3 := Color("262c30")         ## under the pointer, or on
+const LINE := Color("23292d")        ## the hairline between cells, 2 px
+const LINE2 := Color("3a4248")       ## edge of a choice, scales, tracks
+const TEXT := Color("dde2e4")
+const DIM := Color("8d969c")         ## captions: what explains the value
+const FAINT := Color("5b646b")       ## not in use, times, numbers of a scale
+const ARR := Color("d9bf85")         ## arriving
+const DEP := Color("8fb8d8")         ## departing
+const CAR := Color("c9a1e0")         ## vehicles on the field
+const WAIT := Color("f08c3e")        ## needs you
+const WAIT_BG := Color("2b1f16")     ## ground of a cell that needs you
+const BAD := Color("ef5145")         ## danger
+const BAD_BG := Color("331614")
+const GO := Color("7dbb8c")          ## free, good
+const ON := Color("ffffff")          ## selected, callsigns, the title
+const ON_INK := Color("0a0c0d")      ## text on white
+const WAIT_INK := Color("1a0c02")    ## text on orange, red, green, sand and blue
 # maps
-const M_PAVE := Color("212528")      ## taxiways
-const M_APRON := Color("15181a")
-const M_RWY := Color("353a3f")
-const M_RWY_BUSY := Color("4a3a22")  ## somebody is on it
-const M_MARK := Color("8b9197")      ## centre line of a runway
-const M_THR := Color("c9cdd1")       ## threshold bars, runways on a radar
-const M_BUILD := Color("2a2e32")
-const M_PARKED := Color("7d848b")    ## planes at the gates, planes that are not ours
-const M_NAME := Color("8f959b")      ## letters of taxiways
-const M_RING := Color("1b1f22")      ## distance rings
-const M_RING_NO := Color("565c62")
-const M_WATER := Color("2c4a50")     ## coast and rivers
+const M_PAVE := Color("191d20")      ## taxiways and aprons
+const M_EDGE := Color("444d53")      ## their edges
+const M_APRON := Color("191d20")
+const M_LINE := Color("4d4a35")      ## yellow centre line of a taxiway
+const M_RWY := Color("22272a")
+const M_RWY_EDGE := Color("59636a")
+const M_RWY_BUSY := Color("2b2517")  ## somebody is on it (its edge is then ARR)
+const M_MARK := Color("7d868c")      ## centre line of a runway, scales
+const M_THR := Color("a9b1b5")       ## threshold bars, runways on a radar
+const M_BUILD := Color("14181a")
+const M_BUILD_EDGE := Color("4a535a")
+const M_PARKED := Color("79838a")    ## planes at the gates, planes that are not ours
+const M_NAME := Color("a3947a")      ## letters of taxiways
+const M_RING := Color("1f2528")      ## distance rings
+const M_RING_NO := Color("59636a")   ## their numbers, the compass
+const M_WATER := Color("33505a")     ## coast and rivers
 
-# names from before the black glass, still used by many screens
+# older names, still used by many screens
 const RAISED := UP2
 const RAISED2 := UP3
 const PRESSED := UP
@@ -47,22 +54,25 @@ const ALERT := BAD
 
 # ------------------------------------------------------------------ text sizes, in pixels of a station screen (0.45 mm each). Three per screen.
 const MM := 0.45                     ## mm per pixel on the desks; a screen with another scale passes k = MM / its own mm per pixel
-const S_CLOCK := 62                  ## the time in the status bar
-const S_BIG := 54                    ## the plane you talk to
-const S_STAT := 38                   ## values in the status bar
-const S_CALL := 36                   ## callsigns in strips
-const S_SAY := 35                    ## the sentence you are about to say
-const S_TITLE := 33                  ## what the screen is for
-const S_VALUE := 31                  ## the number at the right of a strip
-const S_HEARD := 29                  ## what the pilot said
-const S_FACT := 27                   ## the one fact in the top line
-const S_KEY := 26                    ## keys, first line of a strip
-const S_HEAD := 25                   ## headline of a group
-const S_SMALL := 23                  ## second line; nothing on a desk is smaller
-const TOP_H := 78.0                  ## height of the top line
-const KEYS_H := 104.0                ## height of the key row with the space around it
-const STRIP_H := 96.0
-const SIDE := 28.0                   ## where text starts, from the edge of the glass
+const S_CLOCK := 46                  ## the time in the status bar
+const S_BIG := 38                    ## one large number
+const S_STAT := 36                   ## values in the status bar
+const S_CALL := 31                   ## callsigns in rows
+const S_VALUE := 27                  ## the value under a caption, and in a field
+const S_SAY := 25                    ## the sentence you are about to say
+const S_TITLE := 23                  ## what the screen is for
+const S_HEARD := 23                  ## the log
+const S_KEY := 22                    ## a choice on the glass, caption of a field
+const S_FACT := 21                   ## facts beside the title
+const S_HEAD := 20                   ## headline of a group
+const S_SMALL := 19                  ## captions; the smallest on a desk is 17, on maps only
+const TOP_H := 50.0                  ## height of the top line
+const BAY_H := 36.0                  ## height of a headline
+const KEYS_H := 72.0                 ## a row of choices on the glass (a station has metal keys instead: control_strip.gd)
+const STRIP_H := 82.0                ## one row of a grid
+const FIELD_H := 58.0                ## one row of a form
+const SIDE := 18.0                   ## where text starts, from the edge of the glass
+const HAIR := 2.0                    ## thickness of a hairline
 
 const LEFT := HORIZONTAL_ALIGNMENT_LEFT
 const CENTER := HORIZONTAL_ALIGNMENT_CENTER
@@ -125,7 +135,7 @@ static func sbox(bg: Color, radius := 5, border := Color.TRANSPARENT, bw := 0) -
 	return s
 
 static func box(ci: CanvasItem, r: Rect2, bg: Color, radius := 5, border := Color.TRANSPARENT, bw := 0) -> void:
-	ci.draw_style_box(sbox(bg, radius, border, bw), r)
+	ci.draw_style_box(sbox(bg, mini(radius, 3), border, bw), r) # real screens have no round corners
 
 ## Filled triangle pointing along `ang` degrees (0 = up, clockwise).
 static func tri(ci: CanvasItem, c: Vector2, s: float, ang: float, col: Color) -> void:
@@ -174,108 +184,206 @@ static func ink(bg: Color) -> Color:
 static func glide(v: float, to: float, d: float, speed := 10.0) -> float:
 	var n := lerpf(v, to, 1.0 - exp(-speed * d)); return to if absf(n - to) < 0.3 else n
 
-## Black glass over the whole control. Call it first in _draw.
+## Dark glass over the whole control. Call it first in _draw.
 static func glass(ci: CanvasItem, size: Vector2) -> void:
 	ci.draw_rect(Rect2(Vector2.ZERO, size), BG)
 
-## Top line: what the screen is for, and one fact at the right. `dot` puts a small round light before the fact.
-static func top(ci: CanvasItem, w: float, title: String, fact := "", k := 1.0, fact_col := DIM, dot := Color.TRANSPARENT) -> void:
-	var fw := minf(width(fact, int(S_FACT * k)), w * 0.6); var r := Rect2(SIDE * k, 0, w - SIDE * 2.0 * k, TOP_H * k)
-	label(ci, Rect2(r.position, Vector2(r.size.x - fw - 20.0 * k, r.size.y)), title, int(S_TITLE * k), TEXT, LEFT, true)
-	if fact != "": label(ci, Rect2(r.end.x - fw - 1.0, 0, fw + 2.0, r.size.y), fact, int(S_FACT * k), fact_col, RIGHT)
-	if dot.a > 0.0: ci.draw_circle(Vector2(r.end.x - fw - 17.0 * k, r.size.y * 0.5 + 1.0), 6.0 * k, dot, true, -1.0, true)
+static func hline(ci: CanvasItem, x0: float, x1: float, y: float, col := LINE, w := HAIR) -> void: ci.draw_rect(Rect2(x0, y - w * 0.5, x1 - x0, w), col)
+static func vline(ci: CanvasItem, x: float, y0: float, y1: float, col := LINE, w := HAIR) -> void: ci.draw_rect(Rect2(x - w * 0.5, y0, w, y1 - y0), col)
 
-## Headline of a group: "27R" white and bold, "landing" beside it, the state at the right. y = top; takes 44 * k.
+## Top line: the name of the screen, one fact beside it, the clock (or another word) at the right. `dot` puts a small square light before the fact.
+## Returns the free pixels between fact and clock: [from, to], for lights().
+static func top(ci: CanvasItem, w: float, title: String, fact := "", k := 1.0, fact_col := DIM, dot := Color.TRANSPARENT, right := "clock", right_col := DIM) -> Array:
+	var h := TOP_H * k; ci.draw_rect(Rect2(0, 0, w, h), UP); hline(ci, 0, w, h - HAIR * 0.5)
+	if right == "clock": right = clock_s()
+	var fs := int(S_FACT * k); var rw := width(right, fs) if right != "" else 0.0; var e := w - SIDE * k - rw
+	var ts := int(S_TITLE * k); var tw := minf(width(title, ts, true), e - SIDE * k); label(ci, Rect2(SIDE * k, 0, tw + 2.0, h), title, ts, ON, LEFT, true)
+	var x := SIDE * k + tw + 20.0 * k
+	if dot.a > 0.0 and fact != "": ci.draw_rect(Rect2(x, h * 0.5 - 5.0 * k, 11.0 * k, 11.0 * k), dot); x += 20.0 * k
+	if fact != "": var fw := minf(width(fact, fs), e - x - 14.0 * k); label(ci, Rect2(x, 0, fw + 2.0, h), fact, fs, fact_col); x += fw
+	if right != "": label(ci, Rect2(e - 1.0, 0, rw + 2.0, h), right, fs, right_col, RIGHT)
+	return [x + 20.0 * k, e - 18.0 * k]
+
+## Small square lights with a word, right to left from `x`: [["Radar", UiKit.GO], ...]. Returns where they begin.
+static func lights(ci: CanvasItem, x: float, mid: float, l: Array, k := 1.0) -> float:
+	for i in range(l.size() - 1, -1, -1):
+		var w := width(l[i][0], int(S_HEAD * k)); x -= w; label(ci, Rect2(x, mid - 16 * k, w + 1, 32 * k), l[i][0], int(S_HEAD * k), DIM if l[i][1] in [GO, FAINT] else l[i][1]); x -= 20.0 * k
+		ci.draw_rect(Rect2(x, mid - 5.0 * k, 11.0 * k, 11.0 * k), l[i][1]); x -= 22.0 * k
+	return x
+
+## Headline of a group: "27R arrivals" bold, "next in 2:46" beside it, the state at the right. y = top; takes BAY_H * k.
 static func headline(ci: CanvasItem, y: float, w: float, strong: String, word := "", state := "", state_col := DIM, k := 1.0, x := SIDE) -> void:
-	var s := int(S_HEAD * k); var r := Rect2(x * k, y, w - x * 2.0 * k, 44.0 * k); var sw := width(strong, s, true) + (9.0 * k if strong != "" else 0.0)
-	var tw := minf(width(state, s), r.size.x * 0.6)
+	var s := int(S_HEAD * k); var h := BAY_H * k; ci.draw_rect(Rect2(0, y, w, h), UP); hline(ci, 0, w, y); hline(ci, 0, w, y + h)
+	var r := Rect2(x * k, y, w - x * 2.0 * k, h); var sw := width(strong, s, true) + (10.0 * k if strong != "" else 0.0); var tw := minf(width(state, s), maxf(r.size.x - sw, 0.0))
 	if strong != "": label(ci, r, strong, s, TEXT, LEFT, true)
-	label(ci, Rect2(r.position.x + sw, y, r.size.x - sw - tw - 14.0 * k, r.size.y), word, s, DIM)
-	if state != "": label(ci, Rect2(r.end.x - tw - 1.0, y, tw + 2.0, r.size.y), state, s, state_col, RIGHT)
+	if word != "": label(ci, Rect2(r.position.x + sw, y, r.size.x - sw - tw - 14.0 * k, h), word, s, DIM)
+	if state != "": label(ci, Rect2(r.end.x - tw - 1.0, y, tw + 2.0, h), state, s, state_col, RIGHT)
 
 enum { KEY_OFF, KEY_ON, KEY_DEAD, KEY_WAIT, KEY_BAD, KEY_HOT, KEY_DOWN }
-## A key, drawn. For keys that work by themselves use Keys or Btn.
+## A choice on the glass, drawn. For ones that work by themselves use Keys or Btn.
 static func key(ci: CanvasItem, r: Rect2, t: String, state := KEY_OFF, k := 1.0, size := S_KEY) -> void:
-	var bg: Color = [UP2, ON, UP, WAIT, BAD, UP3, UP][state]; var fg := FAINT if state == KEY_DEAD else ink(bg); var strong := state in [KEY_ON, KEY_WAIT, KEY_BAD]
-	box(ci, r, bg, int(12 * k))
-	if state in [KEY_OFF, KEY_HOT]: ci.draw_line(r.position + Vector2(12 * k, 0.5), Vector2(r.end.x - 12 * k, r.position.y + 0.5), Color(1, 1, 1, 0.08), 1.0)
-	label(ci, r.grow_individual(-8 * k, 0, -8 * k, 0), t, int(size * k), fg, CENTER, strong)
+	var bg: Color = [UP2, UP3, UP, WAIT_BG, BAD_BG, UP3, UP][state]; var fg: Color = [TEXT, ON, FAINT, WAIT, BAD, ON, DIM][state]; var edge: Color = [LINE2, FAINT, LINE, WAIT, BAD, LINE2, LINE2][state]
+	box(ci, r, bg, 3, edge, maxi(1, int(2 * k)))
+	if state == KEY_ON: ci.draw_rect(Rect2(r.position.x + 2 * k, r.end.y - 5 * k, r.size.x - 4 * k, 4 * k), ON)
+	label(ci, r.grow_individual(-8 * k, 0, -8 * k, 0), t, int(size * k), fg, CENTER)
 
-## An orange pill: this waits for you. Its right edge and middle are at `at`; returns its rect. Pass another colour for danger or good.
-static func pill(ci: CanvasItem, at: Vector2, t: String, k := 1.0, col := WAIT, size := 28) -> Rect2:
-	var s := int(size * k); var w := width(t, s, true) + 32.0 * k; var r := Rect2(at.x - w, at.y - size * 0.96 * k, w, size * 1.92 * k)
-	box(ci, r, col, int(10 * k)); label(ci, r, t, s, ink(col), CENTER, true); return r
+## A short orange word at the right of a line. Its right edge and middle are at `at`; returns its rect. Pass another colour for danger or good.
+static func pill(ci: CanvasItem, at: Vector2, t: String, k := 1.0, col := WAIT, size := S_VALUE) -> Rect2:
+	var s := int(size * k); var w := width(t, s, true) + 24.0 * k; var r := Rect2(at.x - w, at.y - size * 0.9 * k, w, size * 1.8 * k)
+	ci.draw_rect(r, UP2.lerp(col, 0.12)); label(ci, r, t, s, col, CENTER, true); return r
 
-## One plane in a list. s: call, side ("arr", "dep" or ""), a and b (two short lines), value (bold, right), quiet (grey word at the right, "next"),
-## pill (orange, "Ready 1:19"), pill_col, value_col, on (selected), hot (pointer over it), dim (0..1, fades it)
+## One row of a grid: hairlines between the cells, a caption over each value, a 6 px edge in the colour of the plane.
+## cells: [{w (pixels, the last one takes the rest), cap, val, col, wait (needs you: orange), bad, head (a callsign: the value stands above the caption)}]
+## o: side ("arr", "dep", "car" or a colour), on (chosen: white frame), hot (pointer over it), dim 0..1
+static func row(ci: CanvasItem, r: Rect2, cells: Array, o := {}, k := 1.0) -> void:
+	var a := 1.0 - float(o.get("dim", 0.0)); var on: bool = o.get("on", false)
+	if on or o.get("hot", false): ci.draw_rect(r, UP2 if on else UP)
+	var x := r.position.x + 6.0 * k; var cs := int(S_SMALL * k)
+	for i in cells.size():
+		var c: Dictionary = cells[i]; var w: float = r.end.x - x if i == cells.size() - 1 else float(c.get("w", 100.0)) * k; var q := Rect2(x + 12.0 * k, r.position.y, w - 20.0 * k, r.size.y); var y := r.position.y + r.size.y * 0.5 - 32.0 * k
+		var wait: bool = c.get("wait", false); var bad: bool = c.get("bad", false); var cap := str(c.get("cap", "")); var val := str(c.get("val", "")); var vc: Color = WAIT if wait else BAD if bad else c.get("col", ON if c.get("head", false) else TEXT)
+		if wait or bad: ci.draw_rect(Rect2(x, r.position.y, w, r.size.y), WAIT_BG if wait else BAD_BG)
+		if c.get("head", false):
+			label(ci, Rect2(q.position.x, y, q.size.x, 36 * k), val, int(S_CALL * k), fade(vc, a), LEFT, true); label(ci, Rect2(q.position.x, y + 37 * k, q.size.x, 24 * k), cap, cs, fade(DIM, a))
+		else:
+			label(ci, Rect2(q.position.x, y, q.size.x, 24 * k), cap, cs, fade(DIM, a)); label(ci, Rect2(q.position.x, y + 25 * k, q.size.x, 36 * k), val, int(S_VALUE * k), fade(vc, a), LEFT, true)
+		x += w
+		if i < cells.size() - 1: vline(ci, x, r.position.y, r.end.y)
+	ci.draw_rect(Rect2(r.position, Vector2(6.0 * k, r.size.y)), fade(side_col(o.get("side", "")), a)); hline(ci, r.position.x, r.end.x, r.end.y)
+	if on: ci.draw_rect(r.grow(-1.5 * k), ON, false, 3.0 * k)
+
+## The same row from fewer words. s: call, side, a (caption under the callsign), b and value (caption and value at the right), quiet or pill instead of value, on, hot, dim
 static func strip(ci: CanvasItem, r: Rect2, s: Dictionary, k := 1.0) -> void:
-	var a := 1.0 - float(s.get("dim", 0.0)); var on: bool = s.get("on", false); var mid := r.get_center().y; var call_w: float = float(s.get("call_w", 186.0)) * k
-	if on: box(ci, r, UP2, int(12 * k), ON, maxi(2, int(3 * k)))
-	elif s.get("hot", false): box(ci, r, UP, int(12 * k))
-	box(ci, Rect2(r.position.x + 10 * k, r.position.y + 20 * k, 7 * k, r.size.y - 40 * k), fade(side_col(s.get("side", "")), a), int(4 * k))
-	label(ci, Rect2(r.position.x + 28 * k, r.position.y, call_w - 10 * k, r.size.y), s.get("call", ""), int(S_CALL * k), fade(TEXT, a), LEFT, true)
-	var x := r.position.x + 28 * k + call_w; var e := r.end.x - 14 * k
-	if s.get("pill", "") != "": e = pill(ci, Vector2(e, mid), s.pill, k, s.get("pill_col", WAIT)).position.x - 12 * k
-	elif s.get("value", "") != "": var vw := width(s.value, int(S_VALUE * k), true); label(ci, Rect2(e - vw - 1, r.position.y, vw + 2, r.size.y), s.value, int(S_VALUE * k), fade(s.get("value_col", TEXT), a), RIGHT, true); e -= vw + 12 * k
-	elif s.get("quiet", "") != "": var qw := width(s.quiet, int(S_VALUE * 0.9 * k)); label(ci, Rect2(e - qw - 1, r.position.y, qw + 2, r.size.y), s.quiet, int(S_VALUE * 0.9 * k), fade(DIM, a), RIGHT); e -= qw + 12 * k
-	var one: bool = s.get("b", "") == ""
-	label(ci, Rect2(x, mid - (17 if one else 33) * k, e - x, 34 * k), s.get("a", ""), int(S_KEY * k), fade(TEXT, a))
-	if not one: label(ci, Rect2(x, mid + 1 * k, e - x, 30 * k), s.b, int(S_SMALL * k), fade(DIM, a))
+	var p := str(s.get("pill", "")); var last := {"cap": s.get("b", ""), "val": p if p != "" else s.get("value", s.get("quiet", ""))}
+	if p != "": last["wait"] = s.get("pill_col", WAIT) == WAIT; last["col"] = s.get("pill_col", WAIT)
+	elif s.has("value_col"): last["col"] = s.value_col
+	row(ci, r, [{"head": true, "w": s.get("call_w", 230.0), "val": s.get("call", ""), "cap": s.get("a", "")}, last], s, k)
 
 static func side_col(side: Variant) -> Color:
-	return side if side is Color else ARR if str(side) == "arr" else DEP if str(side) == "dep" else M_PARKED
+	return side if side is Color else ARR if str(side) == "arr" else DEP if str(side) == "dep" else CAR if str(side) == "car" else M_PARKED
 
-## A blank in a sentence: filled = dark grey, still open = orange. p = left end of the baseline. Returns its rect.
+## One row of a form: caption, value and up to a few choices at the right. o: wait (orange, still open), choices [text, ...], picked (index), hot (index), capw. Takes FIELD_H; returns the rects of the choices.
+static func field(ci: CanvasItem, y: float, w: float, caption: String, value: String, o := {}, k := 1.0) -> Array:
+	var h := FIELD_H * k; var cw: float = float(o.get("capw", 150.0)) * k; var wait: bool = o.get("wait", false); var out := []
+	if wait: ci.draw_rect(Rect2(0, y, w, h), WAIT_BG)
+	hline(ci, 0, w, y); hline(ci, 0, w, y + h); vline(ci, cw, y, y + h)
+	label(ci, Rect2(SIDE * k, y, cw - SIDE * k - 8 * k, h), caption, int(S_KEY * k), WAIT if wait else DIM); var e := w - 10.0 * k; var ch: Array = o.get("choices", [])
+	for i in range(ch.size() - 1, -1, -1):
+		var t := str(ch[i]); var bw := width(t, int(S_HEARD * k)) + 28.0 * k; e -= bw; var r := Rect2(e, y + 8 * k, bw, h - 16 * k); out.push_front(r)
+		key(ci, r, t, KEY_ON if o.get("picked", -1) == i else KEY_HOT if o.get("hot", -1) == i else KEY_OFF, k, S_HEARD); e -= 6.0 * k
+	label(ci, Rect2(cw + 16 * k, y, e - cw - 24 * k, h), value, int(S_VALUE * k), WAIT if wait else o.get("col", ON)); return out
+
+## A blank in a sentence: filled = plain and underlined, still open = orange. p = left end of the baseline. Returns its rect.
 static func blank(ci: CanvasItem, p: Vector2, t: String, state := KEY_OFF, size := S_SAY, k := 1.0) -> Rect2:
-	var s := int(size * k); var w := width(t, s, true) + 28.0 * k; var r := Rect2(p.x, p.y - s * 1.02, w, s * 1.4); var bg: Color = [UP2, ON, UP, WAIT, BAD, UP3, UP][state]
-	box(ci, r, bg, int(10 * k)); label(ci, r, t, s, FAINT if state == KEY_DEAD else ink(bg), CENTER, true); return r
+	var s := int(size * k); var w := width(t, s); var c: Color = [TEXT, ON, FAINT, WAIT, BAD, ON, DIM][state]; text(ci, p, t, s, c)
+	ci.draw_rect(Rect2(p.x, p.y + 5 * k, w, 2 * k), c if state in [KEY_WAIT, KEY_BAD, KEY_ON, KEY_HOT] else LINE2); return Rect2(p.x - 4 * k, p.y - s * 1.0, w + 8 * k, s * 1.4)
 
 ## A bar that is filled from the left. share 0..1.
 static func bar(ci: CanvasItem, r: Rect2, share: float, col := TEXT) -> void:
-	var rad := int(minf(r.size.y * 0.5, 8.0)); box(ci, r, UP2, rad)
-	var w := r.size.x * clampf(share, 0.0, 1.0)
-	if w >= 1.0: box(ci, Rect2(r.position, Vector2(maxf(w, minf(r.size.y, r.size.x)), r.size.y)), col, rad)
+	ci.draw_rect(r, UP3); ci.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(share, 0.0, 1.0), r.size.y)), col)
 
-## Caption over a large value, for status bars. p = top left; height 100 * k. Returns the width it took.
-static func status(ci: CanvasItem, p: Vector2, caption: String, value: String, col := TEXT, k := 1.0, hairline := true) -> float:
-	var cs := int(S_SMALL * k); var vs := int(S_STAT * k); var w := maxf(width(caption, cs), width(value, vs, true))
-	text(ci, p + Vector2(0, 31 * k), caption, cs, DIM); text(ci, p + Vector2(0, 76 * k), value, vs, col, true)
-	if hairline: ci.draw_line(p + Vector2(w + 28 * k, 6 * k), p + Vector2(w + 28 * k, 88 * k), LINE, 2.0)
+## Caption over a large value with a small grey unit or word behind it, for status bars. p = top left; 118 * k high. Returns the width it took, without the margin.
+static func status(ci: CanvasItem, p: Vector2, caption: String, value: String, col := ON, k := 1.0, hairline := true, more := "", vsize := S_STAT) -> float:
+	var cs := int(S_FACT * k); var vs := int(vsize * k); var ms := int(24 * k); var vw := width(value, vs, true); var w := maxf(width(caption, cs), vw + (width(more, ms) + 10 * k if more != "" else 0.0))
+	text(ci, p + Vector2(0, 30 * k), caption, cs, DIM); text(ci, p + Vector2(0, 74 * k), value, vs, col, true)
+	if more != "": text(ci, p + Vector2(vw + 10 * k, 74 * k), more, ms, DIM)
+	if hairline: vline(ci, p.x + w + 26 * k, p.y - 14 * k, p.y + 110 * k)
 	return w
 
-## Label beside a plane on a map: the callsign and one short line, on glass so that the map stays readable. Its size: tag_size().
-static func tag(ci: CanvasItem, r: Rect2, call_: String, line := "", side: Variant = "", on := false, k := 1.0, a := 1.0) -> void:
-	box(ci, r, Color(BG, 0.92 * a), int(9 * k), ON if on else Color.TRANSPARENT, maxi(2, int(3 * k)) if on else 0)
-	box(ci, Rect2(r.position + Vector2(9, 9) * k, Vector2(5 * k, r.size.y - 18 * k)), fade(side_col(side), a), int(3 * k))
-	var x := r.position.x + 22 * k; var w := r.end.x - x - 6 * k
-	label(ci, Rect2(x, r.position.y + (7 if line != "" else 0) * k, w, 27 * k if line != "" else r.size.y), call_, int(S_HEAD * k), fade(TEXT, a), LEFT, true)
-	if line != "": label(ci, Rect2(x, r.position.y + 32 * k, w, 24 * k), line, int(20 * k), fade(DIM, a))
+## Label beside a plane on a map: the callsign, one or two short lines ("B748 74 kt\nStand 52"). No box: a dark halo keeps it readable. Its size: tag_size(). Where to put it: KitLabels.
+static func tag(ci: CanvasItem, r: Rect2, call_: String, line := "", side: Variant = "", on := false, k := 1.0, a := 1.0, line_col := Color.TRANSPARENT) -> void:
+	var y := r.position.y + 19 * k; _halo(ci, Vector2(r.position.x + 4 * k, y), call_, int(21 * k), fade(ON if on else TEXT, a), true)
+	var i := 0
+	for l in line.split("\n", false): y += 20 * k; _halo(ci, Vector2(r.position.x + 4 * k, y), l, int(18 * k), fade(line_col if line_col.a > 0.0 and i == 0 else (side_col(side) if i == 0 else DIM), a), false); i += 1
 static func tag_size(call_: String, line := "", k := 1.0) -> Vector2:
-	return Vector2(maxf(width(call_, int(S_HEAD * k), true), width(line, int(20 * k))) + 33 * k, (62 if line != "" else 42) * k)
+	var w := width(call_, int(21 * k), true); var n := 0
+	for l in line.split("\n", false): w = maxf(w, width(l, int(18 * k))); n += 1
+	return Vector2(w + 8 * k, (26 + 20 * n) * k)
+static func _halo(ci: CanvasItem, p: Vector2, s: String, size: int, col: Color, bold: bool) -> void:
+	ci.draw_string_outline(font(bold), p, s, LEFT, -1, size, 7, Color(BG, col.a)); text(ci, p, s, size, col, bold)
 
 ## Round dots along a line on the screen: the way ahead. Give `walk` a slowly growing number to let them wander forwards.
 static func dots(ci: CanvasItem, pts: PackedVector2Array, col := TEXT, k := 1.0, walk := 0.0, gap := 13.0) -> void:
-	var g := gap * k; var left := g - fposmod(walk, g); var rad := 2.1 * k; if left >= g: left = 0.0
+	dash(ci, pts, col, 2.0 * k, 7.0 * k, (gap - 7.0) * k, walk)
+
+## A dashed line through several points.
+static func dash(ci: CanvasItem, pts: PackedVector2Array, col := TEXT, w := 2.0, on := 7.0, off := 6.0, walk := 0.0) -> void:
+	var g := on + off; var s := 0.0
 	for i in pts.size() - 1:
 		var a := pts[i]; var l := a.distance_to(pts[i + 1])
 		if l < 0.01: continue
-		var d := (pts[i + 1] - a) / l; var t := left
-		while t <= l: ci.draw_circle(a + d * t, rad, col, true, -1.0, true); t += g
-		left = t - l
+		var d := (pts[i + 1] - a) / l; var t := -fposmod(s - walk, g) # where the dash that is running began
+		while t < l:
+			var x0 := maxf(t, 0.0); var x1 := minf(t + on, l)
+			if x1 > x0: ci.draw_line(a + d * x0, a + d * x1, col, w, true)
+			t += g
+		s += l
 
-## The pilot's voice as a row of thin bars. levels 0..1, one bar each 6 px; what has not been heard yet is a dotted line.
+## The pilot's voice as a row of thin bars. levels 0..1, one bar each 5 px; what has not been heard yet is a flat line.
 static func wave(ci: CanvasItem, r: Rect2, levels: PackedFloat32Array, heard := 1.0, col := DEP, k := 1.0) -> void:
-	var n := int(r.size.x / (6.0 * k)); var c := r.get_center().y
+	var n := int(r.size.x / (5.0 * k)); var c := r.get_center().y
 	for i in n:
-		var x := r.position.x + i * 6.0 * k; var u := float(i) / n
-		if u > heard or levels.is_empty(): ci.draw_rect(Rect2(x, c - 1, 3 * k, 2), LINE2)
-		else: var h := maxf(3.0, levels[mini(int(u * levels.size()), levels.size() - 1)] * r.size.y); box(ci, Rect2(x, c - h * 0.5, 3 * k, h), col, 1)
+		var x := r.position.x + i * 5.0 * k; var u := float(i) / n
+		if u > heard or levels.is_empty(): ci.draw_rect(Rect2(x, c - 1, 2 * k, 2), LINE2)
+		else: var h := maxf(3.0, levels[mini(int(u * levels.size()), levels.size() - 1)] * r.size.y); ci.draw_rect(Rect2(x, c - h * 0.5, 2 * k, h), col)
 
-## An arrow that shows where the wind blows to. from_deg = the direction it comes from; below 1 knot it is a dot.
-static func wind(ci: CanvasItem, c: Vector2, radius: float, from_deg: float, kt: float, k := 1.0) -> void:
-	ci.draw_arc(c, radius, 0, TAU, 48, LINE2, 3.0 * k, true)
-	if kt < 1.0: ci.draw_circle(c, 5 * k, TEXT, true, -1.0, true); return
-	var d := Vector2.UP.rotated(deg_to_rad(from_deg + 180.0)); var l := radius * 0.72; ci.draw_line(c - d * l, c + d * (l - 14 * k), TEXT, 5.0 * k, true); tri(ci, c + d * (l - 11 * k), 12 * k, from_deg + 180.0, TEXT)
+## The wind as a small instrument: a ring of ticks, the runway as a grey bar, an arrow the way the wind blows. from_deg = where it comes from.
+static func wind(ci: CanvasItem, c: Vector2, radius: float, from_deg: float, kt: float, k := 1.0, runway_deg := 90.0) -> void:
+	ci.draw_arc(c, radius, 0, TAU, 64, LINE2, 2.0 * k, true)
+	for i in 36: var d := Vector2.UP.rotated(deg_to_rad(i * 10.0)); ci.draw_line(c + d * radius, c + d * radius * (0.89 if i % 9 else 0.78), M_MARK, (1.5 if i % 9 else 2.5) * k, true)
+	var rd := Vector2.UP.rotated(deg_to_rad(runway_deg)) * radius * 0.65; ci.draw_line(c - rd, c + rd, FAINT, radius * 0.2)
+	if kt < 1.0: ci.draw_circle(c, 5 * k, ON, true, -1.0, true); return
+	var v := Vector2.UP.rotated(deg_to_rad(from_deg + 180.0)); var l := radius * 0.82; var e := c + v * l * 0.45; var n := v.orthogonal() * radius * 0.17
+	ci.draw_line(c - v * l, e, ON, 3.5 * k, true); ci.draw_line(e, e - v * radius * 0.26 + n, ON, 3.5 * k, true); ci.draw_line(e, e - v * radius * 0.26 - n, ON, 3.5 * k, true)
+
+# ------------------------------------------------------------------ parts of a radar
+## Ticks every 10 degrees and numbers every 30 round a circle. Only what lies inside `inside` is drawn.
+static func compass(ci: CanvasItem, c: Vector2, radius: float, inside: Rect2, k := 1.0) -> void:
+	for i in 36:
+		var d := Vector2.UP.rotated(deg_to_rad(i * 10.0)); var e := c + d * radius
+		if inside.has_point(e): ci.draw_line(e, e - d * (7.0 if i % 3 else 14.0) * k, M_RING_NO, 1.5 * k, true)
+		if i % 3 == 0:
+			var q := c + d * (radius - 29.0 * k); var r := Rect2(q - Vector2(20, 11) * k, Vector2(40, 22) * k)
+			if inside.encloses(r): label(ci, r, "%03d" % (360 if i == 0 else i * 10), int(17 * k), M_RING_NO, CENTER)
+
+## Distance rings with their number at the top. at: distances, px = pixels for one of them.
+static func rings(ci: CanvasItem, c: Vector2, px: float, at: Array, inside: Rect2, k := 1.0) -> void:
+	for i in at.size():
+		var r: float = float(at[i]) * px; ci.draw_arc(c, r, 0, TAU, 128, M_RING if i < at.size() - 1 else LINE2, 1.5 * k, true); var q := Rect2(c.x + 5 * k, c.y - r + 3 * k, 34 * k, 20 * k)
+		if inside.encloses(q): label(ci, q, str(at[i]), int(17 * k), M_RING_NO)
+
+## Where a plane has been: dots that fade, newest first.
+static func trail(ci: CanvasItem, pts: Array, col: Color, k := 1.0) -> void:
+	for i in pts.size(): ci.draw_circle(pts[i], maxf(1.2, 2.6 - i * 0.3) * k, Color(col, maxf(0.12, 0.7 - i * 0.13)), true, -1.0, true)
+
+## A target on a radar.
+static func target(ci: CanvasItem, p: Vector2, col: Color, k := 1.0, on := false) -> void:
+	var s := 7.2 * k; ci.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, 0), p + Vector2(0, s), p + Vector2(-s, 0)]), col)
+	if on: ci.draw_arc(p, 14.0 * k, 0, TAU, 32, ON, 2.0 * k, true)
+
+## A length to compare with: 100, 200, 500 m or 1, 2 km, whatever comes near 130 px. p = left end.
+static func scale_bar(ci: CanvasItem, p: Vector2, px_per_m: float, k := 1.0) -> void:
+	var m := 50.0
+	for q in [100.0, 200.0, 500.0, 1000.0, 2000.0]: if q * px_per_m <= 175.0 * k: m = q
+	var w := m * px_per_m; ci.draw_line(p, p + Vector2(w, 0), M_MARK, 2.0 * k); vline(ci, p.x, p.y - 6 * k, p.y + 6 * k, M_MARK, 2 * k); vline(ci, p.x + w, p.y - 6 * k, p.y + 6 * k, M_MARK, 2 * k)
+	text(ci, p + Vector2(w + 12 * k, 6 * k), "%d m" % int(m) if m < 1000.0 else "%d km" % int(m / 1000.0), int(17 * k), DIM)
+
+## The name plate of a second window, top left in it, and the hairline round it.
+static func inset(ci: CanvasItem, r: Rect2, title: String, k := 1.0) -> void:
+	var w := width(title, int(18 * k)) + 24 * k; ci.draw_rect(Rect2(r.position, Vector2(w, 30 * k)), BG); label(ci, Rect2(r.position.x + 12 * k, r.position.y, w - 12 * k, 30 * k), title, int(18 * k), DIM)
+	ci.draw_rect(r, LINE, false, HAIR)
+
+## Side view of a final approach: miles to the runway along the bottom, the 3 degree beam, and each plane at its true height.
+## planes: [{call, nm, ft, line ("142 kt"), type, col, on}], nearest first. Draws the still part; put the planes' labels with KitLabels at final_at().
+static func final_view(ci: CanvasItem, r: Rect2, title: String, miles := 10, k := 1.0) -> void:
+	label(ci, Rect2(r.position.x + 20 * k, r.position.y + 8 * k, r.size.x * 0.6, 28 * k), title, int(18 * k), DIM)
+	var a := final_at(r, 0.0, 0.0, miles, k); var b := final_at(r, float(miles), 0.0, miles, k); ci.draw_line(a, b, M_RWY_EDGE, 2.0 * k)
+	for i in miles + 1:
+		var x := lerpf(a.x, b.x, float(i) / miles); vline(ci, x, a.y - (12 if i % 2 == 0 else 6) * k, a.y, M_MARK, 1.5 * k)
+		if i % 2 == 0: label(ci, Rect2(x - 20 * k, a.y + 8 * k, 40 * k, 26 * k), str(i), int(18 * k), DIM, CENTER)
+	ci.draw_line(a, final_at(r, float(miles), miles * 318.4, miles, k), M_MARK.darkened(0.55), 1.5 * k, true)
+static func final_at(r: Rect2, nm: float, ft: float, miles := 10, k := 1.0) -> Vector2:
+	var y := r.end.y - 88 * k; return Vector2(r.position.x + 40 * k + (r.size.x - 64 * k) * nm / miles, y - (y - r.position.y - 62 * k) * ft / (miles * 318.4))
 
 static var _shapes := {}
 ## Outline of a type in metres, nose towards -y, origin at the main gear.
@@ -319,6 +427,10 @@ static func clock(h := -1.0) -> String:
 	if h < 0.0: h = Sim.hour
 	var s := int(fposmod(h, 24.0) * 3600.0)
 	return "%02d:%02d" % [s / 3600, (s / 60) % 60]
+
+## With seconds, as the top lines show it: "17:13:24"
+static func clock_s() -> String:
+	return "%s:%02d" % [clock(), int(fposmod(Sim.hour * 3600.0, 60.0))]
 
 static func mmss(sec: float) -> String:
 	var s := maxi(0, int(sec)); return "%d:%02d" % [s / 60, s % 60]
@@ -395,15 +507,16 @@ class Btn extends BaseButton:
 	func set_disabled_soft(v: bool) -> void:
 		if disabled != v: disabled = v; mouse_default_cursor_shape = Control.CURSOR_ARROW if v else Control.CURSOR_POINTING_HAND; queue_redraw()
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size); var rad := int(clampf(fs * 0.46, 5.0, 14.0)); var lit := on or kind == PRIMARY
+		var r := Rect2(Vector2.ZERO, size); var lit := on or kind == PRIMARY; var edge := UiKit.LINE2
 		var bg := UiKit.mix(UiKit.UP2, UiKit.UP3, _h); var fg := UiKit.TEXT; var down := button_pressed or get_draw_mode() == DRAW_PRESSED or get_draw_mode() == DRAW_HOVER_PRESSED
-		if lit: bg = (accent if on else UiKit.ON).darkened(0.06 * _h); fg = UiKit.ink(bg)
+		if kind == PRIMARY: bg = UiKit.TEXT.lerp(UiKit.ON, _h); fg = UiKit.ON_INK; edge = bg
+		elif on: bg = UiKit.UP3; fg = UiKit.ON; edge = UiKit.FAINT
 		elif kind == DANGER: fg = UiKit.mix(UiKit.BAD, UiKit.WAIT_INK, _h); bg = UiKit.mix(UiKit.UP2, UiKit.BAD, _h)
-		elif kind in [GHOST, TAB]: bg = Color(UiKit.UP2, _h); fg = UiKit.mix(UiKit.DIM, UiKit.TEXT, _h)
+		elif kind in [GHOST, TAB]: bg = Color(UiKit.UP2, _h); fg = UiKit.mix(UiKit.DIM, UiKit.TEXT, _h); edge = Color(edge, _h)
 		if down and not disabled: bg = bg.darkened(0.25)
-		if disabled: bg = Color(UiKit.UP, 0.0 if kind in [GHOST, TAB] else 1.0); fg = UiKit.FAINT; lit = false
-		if bg.a > 0.0: UiKit.box(self, r, bg, rad)
-		if not lit and not disabled and kind in [NORMAL, DANGER]: draw_line(Vector2(rad, 0.5), Vector2(r.size.x - rad, 0.5), Color(1, 1, 1, 0.07), 1.0)
+		if disabled: bg = Color(UiKit.UP, 0.0 if kind in [GHOST, TAB] else 1.0); fg = UiKit.FAINT; lit = false; edge = Color(UiKit.LINE, bg.a)
+		UiKit.box(self, r, bg, 3, edge, 2 if fs >= 18 else 1)
+		if on and not disabled: draw_rect(Rect2(2, r.size.y - 5.0, r.size.x - 4, 4.0), accent if accent != UiKit.ACCENT else UiKit.ON)
 		var pad := minf(fs * 0.6, r.size.x * 0.1); var ns := mini(int(fs * 0.8), note_fs) if note_fs > 0 else int(fs * 0.8)
 		var ir := r.grow_individual(-pad, 0, -pad, 0)
 		if key != "":
@@ -488,14 +601,14 @@ class Keys extends HBoxContainer:
 	var radio := true                    ## picking a key also puts it on
 	var _lit := {}
 	func _init(options := [], start := "", scale_k := 1.0) -> void:
-		k = scale_k; add_theme_constant_override("separation", int(10 * k)); set_keys(options, start)
+		k = scale_k; add_theme_constant_override("separation", int(6 * k)); set_keys(options, start)
 	## Puts the row at the bottom of a screen.
 	func place(on_what: Control) -> Keys:
-		on_what.add_child(self); set_anchors_preset(Control.PRESET_BOTTOM_WIDE); offset_left = 20 * k; offset_right = -20 * k; offset_top = -90 * k; offset_bottom = -20 * k; return self
+		on_what.add_child(self); set_anchors_preset(Control.PRESET_BOTTOM_WIDE); offset_left = 12 * k; offset_right = -12 * k; offset_top = -63 * k; offset_bottom = -9 * k; return self
 	func set_keys(options: Array, start := "") -> void:
 		for c in get_children(): remove_child(c); c.queue_free()
 		for o in options:
-			var b := Btn.new(str(o.text), Btn.NORMAL, int(UiKit.S_KEY * k), Vector2(10, 70 * k)); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.size_flags_stretch_ratio = float(o.get("wide", 1.0)); b.set_meta("id", str(o.id)); b.tooltip_text = str(o.get("tip", ""))
+			var b := Btn.new(str(o.text), Btn.NORMAL, int(UiKit.S_KEY * k), Vector2(10, 54 * k)); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.size_flags_stretch_ratio = float(o.get("wide", 1.0)); b.set_meta("id", str(o.id)); b.tooltip_text = str(o.get("tip", ""))
 			b.pressed.connect(_press.bind(str(o.id), o.get("radio", true)))
 			add_child(b)
 		on = start
