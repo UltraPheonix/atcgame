@@ -1,6 +1,7 @@
 extends RefCounted
 ## The boss desk (boss/desk_top.gd, tools/make_boss_desk.py): everything stands where BOSS_DESK.md wants it, can be read, reached and used from the chair, hides nothing, and
 ## every switch really does something, with and without boss mode. First the desk alone, then in the tower with a player in the chair (skip with --alone).
+## In the real cab with a running evening of boss mode: --cab --out=DIR [--hour=16.5] [--wait=400] [--shots=seat,down,room]
 ## With a display also pictures of the desk alone:  xvfb-run -a godot --path . --rendering-method forward_plus --resolution 1600x900 res://tests/runner.tscn -- --suite=boss_desk --out=DIR [--shots=seat,wood] [--night]
 var fails := []
 var tree: SceneTree
@@ -10,6 +11,7 @@ func ok(c: bool, t: String) -> void: if not c: fails.append(t)
 func run() -> Array:
 	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	tree = Engine.get_main_loop() as SceneTree; await tree.process_frame; RenderingServer.render_loop_enabled = false
+	if a.has("cab"): await _cab(); RenderingServer.render_loop_enabled = true; return fails
 	await _alone()
 	if not a.has("out") and not a.has("alone"): await _in_the_tower()
 	RenderingServer.render_loop_enabled = true; return fails
@@ -66,6 +68,23 @@ func _pictures(st: Node3D, d: BossDeskTop) -> void:
 		var s: Array = SHOTS[n]; cam.fov = s[2]; cam.position = s[0]; cam.look_at(s[1]); RenderingServer.render_loop_enabled = true
 		for i in 5: await tree.process_frame
 		await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png("%s/desk_%s%s.png" % [a.out, n, "_night" if night else ""]); print("picture ", n); RenderingServer.render_loop_enabled = false
+
+## The real cab, day or night, with real light: from the chair, bowed over the console, from behind the chair
+func _cab() -> void:
+	if DisplayServer.get_name() == "headless": return
+	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": "world,airfield,aircraft,tower,systems,field,interior,player,boss"}; tree.root.add_child(main); for i in 6: await tree.process_frame
+	BossMode.demo(float(a.get("wait", "400")), {"seed": 3, "hour": float(a.get("hour", "16.5"))}); Sim.running = false; p = Game.player; t = Game.tower; for i in 60: await tree.process_frame
+	p.go_to_position(&"BOSS"); for i in 90: await tree.process_frame
+	var c: TowerChair = t.chairs[&"BOSS"]; p.sit(c); for i in 90: await tree.process_frame
+	print("in the chair: ", p.seated == c, ", open: ", BossMode.brain.incidents.open().size())
+	var cam := Camera3D.new(); cam.near = 0.03; cam.far = 90000.0; main.add_child(cam)
+	for n: String in (a.get("shots", "seat,down,room") as String).split(","):
+		p.set_bow(n == "down"); for i in 60: await tree.process_frame
+		if n == "room": cam.fov = 60.0; cam.global_position = t.to_global(Vector3(-0.11 + 1.45, 50.54 + 1.85, -2.20 + 1.55)); cam.look_at(t.to_global(Vector3(-0.21, 50.54 + 0.80, -2.20 - 0.80)))
+		else: cam.fov = p.camera.fov; cam.global_transform = p.camera.global_transform
+		cam.make_current(); RenderingServer.render_loop_enabled = true; for i in 5: await tree.process_frame; cam.make_current()
+		await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png("%s/cab_%s_%s.png" % [a.out, n, a.get("hour", "16.5")]); print("picture cab ", n, " fov ", cam.fov); RenderingServer.render_loop_enabled = false
+	main.queue_free(); await tree.process_frame
 
 # ================================================================== in the tower, with a person in the chair
 var p: Node3D

@@ -18,7 +18,7 @@ const WHO_HEARS := {"all": "Everybody", "tower": "The controllers", "fire": "Fir
 ## our own surfaces: [taken from TowerMaterials, tint, {other values}]
 const LOOK := {
 	"walnut": ["oak_dark", Color(0.76, 0.495, 0.325), {"rough": 0.72, "bump": 0.8, "uv_scale": Vector2(1.35, 1.35), "spec": 0.42}], "black_metal": ["metal_dark", Color(0.085, 0.086, 0.090), {"rough": 0.80, "metal": 0.35}],
-	"bezel": ["metal_dark", Color(0.052, 0.053, 0.056), {"rough": 0.62, "metal": 0.3}], "console": ["metal_dark", Color(0.150, 0.152, 0.158), {"rough": 0.74, "metal": 0.45}],
+	"bezel": ["metal_dark", Color(0.052, 0.053, 0.056), {"rough": 0.62, "metal": 0.3}], "console": ["metal_dark", Color(0.165, 0.167, 0.174), {"rough": 0.70, "metal": 0.45}], "console_warm": ["metal_dark", Color(0.300, 0.284, 0.258), {"rough": 0.72, "metal": 0.35}],
 	"leather": ["leather_tan", Color(0.40, 0.215, 0.115), {"rough": 0.80}], "leather_dark": ["leather_tan", Color(0.115, 0.066, 0.044), {"rough": 0.85}], "thread": ["print_white", Color(0.80, 0.68, 0.48), {}], "foam": ["rubber", Color(0.035, 0.035, 0.037), {}],
 	"shadow": ["rubber", Color(0.012, 0.012, 0.013), {}], "phone_black": ["plastic_black", Color(0.055, 0.056, 0.060), {"rough": 0.52}], "phone_red": ["red", Color(0.56, 0.030, 0.026), {"rough": 0.42}], "paper": ["print_white", Color(0.90, 0.885, 0.84), {}],
 	"cable_black": ["rubber", Color(0.060, 0.060, 0.064), {"rough": 1.0}], "cable_blue": ["rubber", Color(0.10, 0.22, 0.40), {"rough": 1.0}], "cable_amber": ["rubber", Color(0.62, 0.34, 0.06), {"rough": 1.0}], "cable_tie": ["fabric_dark", Color(0.10, 0.10, 0.11), {}],
@@ -116,7 +116,7 @@ func _key(key: String, group: String, x: float, y: float, size: Vector2, cap: St
 ## The controls that belong to no screen: microphone, alarms, runways, power, light. The rest makes boss/console.gd out of its table.
 func _switches() -> void:
 	# ---- the light in the room and on this desk
-	put("scene", Hw.make("rotary", {"strip": "m", "label": "", "positions": ["Day", "Evening", "Night", "Red"], "values": [0, 1, 2, 3], "what": "Room light"}).bind(func() -> int: return maxi(0, ["day", "evening", "night", "red"].find(interior().scene)) if interior() != null else 0, func(v: Variant) -> void: if interior() != null: interior().set_scene(int(v))), "room", 0, -0.0060)
+	put("scene", Hw.make("rotary", {"strip": "m", "label": "", "positions": ["Day", "Evening", "Night", "Red"], "values": [0, 1, 2, 3], "what": "Room light"}).bind(func() -> int: return maxi(0, ["day", "evening", "night", "red"].find(interior().scene)) if interior() != null else 0, func(v: Variant) -> void: if interior() != null: interior().set_scene(int(v))), "room", 0, -0.0060, 1.15)
 	var br := Hw.make("knob", {"strip": "m", "label": "Bright", "min": 0.05, "max": 1.0, "step": 0.05, "drop": 0.0290, "cap_size": 0.0044, "what": "Brightness of this desk", "say": func(v: Variant) -> String: return "Brightness of this desk: %d percent" % roundi(float(v) * 100.0)}).bind(func() -> float: return dim, func(v: Variant) -> void: set_dim(float(v)))
 	put("dim", br, "room", 0, 0); br.transform = place(P.CORNERS.bright)
 	# ---- everybody out

@@ -199,9 +199,10 @@ def desk(sc):
 # ------------------------------------------------------------------ what stands on the wood
 def screw(sc, m): sc.lathe([(0, .0011), (.0009, .0011), (.0012, .0014), (.0021, .0013), (.0025, .0006), (.0025, 0)][::-1], "steel", m, 12, tess=0); sc.box((.0032, .0004, .0006), "shadow", m @ T(0, .00145, 0) @ RY(R.uniform(0, 180)), 0, tess=0)
 
+WARM = ("sky", "cameras", "mic", "airport", "runways", "power", "next", "room")      # the row at the hand is warm grey, the row under the screens black: the eye tells them apart at once
 def plate(sc, name):
     """One group of controls: its own plate of dark metal on the black housing, held by four screws. The lettering and the controls come from boss/console.gd."""
-    f, x, v, w, d = GROUPS[name]; m = con(f, x, v); sc.rbox((w, d, PL + .001), .0042, "console", m @ T(0, (PL - .001) / 2, 0) @ RX(-90), .0009, 3, tess=.035)
+    f, x, v, w, d = GROUPS[name]; m = con(f, x, v); sc.rbox((w, d, PL + .001), .0042, "console_warm" if name in WARM else "console", m @ T(0, (PL - .001) / 2, 0) @ RX(-90), .0009, 3, tess=.035)
     for a in (-1, 1):
         for b in (-1, 1): screw(sc, m @ T(a * (w / 2 - .0058), PL, b * (d / 2 - .0058)))
 
@@ -333,7 +334,7 @@ def chair(sc):
 
 OUT_ = {}
 # ------------------------------------------------------------------ light, export
-ALBEDO = {"walnut": .11, "black_metal": .05, "bezel": .05, "console": .05, "leather": .22, "leather_dark": .06, "opal": .7, "lamp_opal": .7, "brass": .45, "steel": .5, "alu": .5, "paper": .75, "print": .5, "aux_floor": .20, "shadow": .02, "phone_black": .05, "knob_black": .05, "knob_base": .03}
+ALBEDO = {"walnut": .11, "black_metal": .05, "bezel": .05, "console": .05, "console_warm": .09, "leather": .22, "leather_dark": .06, "opal": .7, "lamp_opal": .7, "brass": .45, "steel": .5, "alu": .5, "paper": .75, "print": .5, "aux_floor": .20, "shadow": .02, "phone_black": .05, "knob_black": .05, "knob_base": .03}
 AIM = {"r": .150, "g": .118}                                     # what a table top in the middle of the deck gets in the light of the tower (assets/tower/tower.glb): the two bakes must agree
 
 def lights():
@@ -355,7 +356,7 @@ def main():
     solo = {"handset", "handset_red", "lid_yellow", "lid_red", "lid_black", "chair", "knob60", "stick", "stick_base"}
     if "--nobake" in sys.argv: res = {o: np.tile(np.array([.15, .12, .05], np.float32), (len(o.data.loops), 1)) for o in obs.values()}
     else:
-        res = K.bake(obs, {}, lights(), samples, ALBEDO, solo); K.denoise(obs, res, {"walnut": .04, "black_metal": .05, "console": .04, "leather": .03})
+        res = K.bake(obs, {}, lights(), samples, ALBEDO, solo); K.denoise(obs, res, {"walnut": .04, "black_metal": .05, "console": .04, "console_warm": .04, "leather": .03})
         o = obs["desk__walnut"]; me = o.data; vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)[vi]; nn = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
         top = (nn[:, 2] > .95) & (abs(co[:, 2] - TOP) < .002) & (abs(co[:, 0]) < .3) & (co[:, 1] < .41); print("on the wood before", res[o][top].mean(0).round(4), "after the lamp", res[o][top][:, 2].max().round(3))
         k = np.array([AIM["r"] / max(res[o][top][:, 0].mean(), 1e-6), AIM["g"] / max(res[o][top][:, 1].mean(), 1e-6), .16 / max(res[o][top][:, 2].mean(), 1e-6)], np.float32); print("scaled by", k.round(3))

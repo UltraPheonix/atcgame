@@ -10,7 +10,7 @@ const P := preload("res://boss/desk_places.gd")
 const INK := HwLook.ENGRAVING
 const TITLE := 0.0070                    ## capitals of the names of the groups
 const FRAME := 0.0100                    ## from the edge of a plate to the engraved line
-const CAP := 0.0052                      ## on the keys
+const CAP := 0.0074                      ## on the keys
 const BIG := 1.3                         ## dials here are so much larger than those under a screen: a hand works them, not two fingers
 
 ## group: {screen, under: it lies right below that glass, name, main (Return), list (E, Q, wheel while leaning in), c: [[id, kind, x, y, more], ...], lines: [[from, to], ...]}. x, y from the middle of the plate, m; y runs away from the user.
@@ -36,11 +36,11 @@ const TABLE := {
 	"sky": {"screen": "boss_sky", "name": "Sky", "main": "", "list": "range", "c": [
 		["range", "turn", -0.0530, 0.0010, {"text": "Range", "names": ["30", "60"], "scale": 1.15}], ["rain", "switch", -0.0060, 0.0010, {"text": "Rain", "names": ["", ""], "n": 1}], ["holding", "switch", 0.0290, 0.0010, {"text": "Holding", "names": ["", ""], "n": 2}], ["fuel", "switch", 0.0640, 0.0010, {"text": "Fuel", "names": ["", ""], "n": 3}]]},
 	"cameras": {"screen": "boss_camera", "name": "Cameras", "main": "follow", "list": "zoom", "c": [
-		["picture1", "key", -0.1160, 0.0220, {"text": "1", "size": Vector2(0.030, 0.034), "n": 1, "cap": 0.0062}], ["picture2", "key", -0.0820, 0.0220, {"text": "2", "size": Vector2(0.030, 0.034), "n": 2, "cap": 0.0062}], ["picture3", "key", -0.0480, 0.0220, {"text": "3", "size": Vector2(0.030, 0.034), "n": 3, "cap": 0.0062}],
-		["picture4", "key", -0.1160, -0.0200, {"text": "4", "size": Vector2(0.030, 0.034), "n": 4, "cap": 0.0062}], ["picture5", "key", -0.0820, -0.0200, {"text": "5", "size": Vector2(0.030, 0.034), "n": 5, "cap": 0.0062}], ["picture6", "key", -0.0480, -0.0200, {"text": "6", "size": Vector2(0.030, 0.034), "n": 6, "cap": 0.0062}],
+		["picture1", "key", -0.1160, 0.0220, {"text": "1", "size": Vector2(0.030, 0.034), "n": 1, "cap": 0.0100}], ["picture2", "key", -0.0820, 0.0220, {"text": "2", "size": Vector2(0.030, 0.034), "n": 2, "cap": 0.0100}], ["picture3", "key", -0.0480, 0.0220, {"text": "3", "size": Vector2(0.030, 0.034), "n": 3, "cap": 0.0100}],
+		["picture4", "key", -0.1160, -0.0200, {"text": "4", "size": Vector2(0.030, 0.034), "n": 4, "cap": 0.0100}], ["picture5", "key", -0.0820, -0.0200, {"text": "5", "size": Vector2(0.030, 0.034), "n": 5, "cap": 0.0100}], ["picture6", "key", -0.0480, -0.0200, {"text": "6", "size": Vector2(0.030, 0.034), "n": 6, "cap": 0.0100}],
 		["stick", "stick", 0.0060, 0.0010, {}], ["zoom", "knob", 0.0700, 0.0010, {"text": "Zoom", "scale": 1.0}], ["follow", "switch", 0.1150, 0.0010, {"text": "Follow", "names": ["", ""]}]]},
 	"airport": {"screen": "boss_airport", "name": "Airport", "main": "next", "list": "zoom", "c": [
-		["show", "turn", -0.0340, -0.0020, {"text": "Show", "names": ["Teams", "All", "Lights", "Surface"], "scale": 1.05}], ["zoom", "knob", 0.0460, 0.0220, {"text": "Zoom", "size_": "s", "scale": 1.0}], ["next", "key", 0.0460, -0.0350, {"text": "Next|incident", "size": Vector2(0.056, 0.034), "n": 1, "cap": 0.0040}]]},
+		["show", "turn", -0.0340, -0.0020, {"text": "Show", "names": ["Teams", "All", "Lights", "Surface"], "scale": 1.15}], ["zoom", "knob", 0.0460, 0.0220, {"text": "Zoom", "size_": "s", "scale": 1.0}], ["next", "key", 0.0460, -0.0350, {"text": "Next|incident", "size": Vector2(0.056, 0.034), "n": 1, "cap": 0.0056}]]},
 	"next": {"screen": "boss_next", "name": "Next hours", "main": "confirm", "list": "pick", "c": [
 		["hours", "turn", -0.0960, 0.0010, {"text": "Hours", "names": ["3", "6", "12"], "scale": 1.15}], ["pick", "list", -0.0320, 0.0010, {"text": "Pick a bar", "scale": 1.20}],
 		["earlier", "key", 0.0390, 0.0230, {"text": "Earlier", "size": Vector2(0.056, 0.034), "n": 1}], ["later", "key", 0.1000, 0.0230, {"text": "Later", "size": Vector2(0.056, 0.034), "n": 2}], ["confirm", "white", 0.0695, -0.0190, {"text": "Confirm", "size": Vector2(0.117, 0.034), "n": 3}]]},
