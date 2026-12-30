@@ -4,6 +4,7 @@ extends BossPanel
 var part := "left"
 func setup(ctx: Dictionary) -> void: super(ctx); part = str(ctx.get("part", "left"))
 func paint() -> void:
+	if part == "middle" and b != null and b.lesson.on and b.lesson.text != "": UiKit.label(self, Rect2(22, 0, 120, 100), "Grace", 30, UiKit.ACCENT, UiKit.LEFT, true); _say(b.lesson.text); return
 	var c: Array = {"left": _left, "middle": _middle, "right": _right}[part].call(); var x := 22.0; var want := []; var sum := 0.0
 	for q: Array in c: var w := maxf(UiKit.width(q[0], 23), UiKit.width(q[1], 38, true) + (UiKit.width(q[2], 25) + 12.0 if q[2] != "" else 0.0)); want.append(w); sum += w
 	var gap := clampf((size.x - 44.0 - sum) / maxf(1.0, c.size()), 20.0, 120.0); var k := minf(1.0, (size.x - 44.0) / (sum + gap * c.size()))
@@ -39,3 +40,8 @@ func _right() -> Array:
 		["Late planes", str(late.size()), "%d min on average" % int(mean) if not late.is_empty() else "", UiKit.WAIT if late.size() > 7 else UiKit.ON], ["Money today", "%d" % int(q.money.spent), "of %d thousand" % int(q.money.budget), UiKit.WAIT if q.money.spent > q.money.budget else UiKit.ON],
 		["Incidents", "%d open" % c.open, "%d without anybody" % c.unowned if c.unowned > 0 else "", UiKit.BAD if c.danger > 0 else (UiKit.WAIT if c.unowned > 0 else UiKit.ON)]]
 	return o
+
+## What Grace says in the first ten minutes: at most two lines, as large as they can be
+func _say(t: String) -> void:
+	var sz := 33; while sz > 25 and UiKit.wrap(t, size.x - 170.0, sz).size() > 2: sz -= 1
+	var l := UiKit.wrap(t, size.x - 170.0, sz).slice(0, 2); for i in l.size(): UiKit.label(self, Rect2(150, 50 - l.size() * sz * 0.66 + i * sz * 1.32, size.x - 165, sz * 1.32), l[i], sz, UiKit.ON)

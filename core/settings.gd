@@ -25,6 +25,7 @@ const DEFAULTS := {
 	"game/readback_errors": true,
 	"game/subtitles": true,
 	"game/tutorial_done": false,
+	"boss/taught": false, "boss/level": "normal",
 	"game/best_scores": {},
 }
 const CHOICES := {"gfx/preset": ["low", "medium", "high", "ultra"], "game/help": ["trainee", "controller", "expert"]}

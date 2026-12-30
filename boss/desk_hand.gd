@@ -201,6 +201,16 @@ func _trust_person() -> void:
 	var l := b().trust.rights(person); if l.is_empty(): tell("%s has a desk. That is enough to decide." % c.short); return
 	var on: bool = not l.all(func(q: Dictionary) -> bool: return q.on); give("trust" + person, func(_s: bool) -> Dictionary: return b().trust.give_all(person, on)); people_page = "trust"; chosen.emit("people")
 
+## The chair of the person who is chosen: there and back with the same key. Held down: the boss takes it and stays where he is
+func _take_over(stay: bool) -> void:
+	var c := card(); if c.is_empty(): tell(NOBODY); return
+	var s := BossTakeover.who_has(person); if s == "": tell("%s has no desk that you could take." % c.short); return
+	give("take" + s, func(_s: bool) -> Dictionary: return BossTakeover.hold(s) if stay else BossTakeover.press(s)); chosen.emit("people")
+func _take_words() -> String:
+	var c := card(); if c.is_empty(): return "Take over a station"
+	var s := BossTakeover.who_has(person); if s == "": return "%s has no desk that you could take" % c.short
+	return "Give %s back to %s" % [BossTakeover.name_of(s), c.short] if s in b().holding else "Take over %s from %s. Hold it: take it and stay here" % [BossTakeover.name_of(s), c.short]
+
 func planes() -> Array:
 	if b() == null: return []
 	var out := []; var bad := []
@@ -288,7 +298,7 @@ func bar_now() -> Dictionary:
 	return {"name": b().upkeep.machine(str(bar.machine)).get("name", ""), "t0": b().time + 600.0 + shift_min * 60.0, "new": true}
 func _step_bar(by: int) -> void:
 	var l := bars(); if l.is_empty(): tell("No work is planned and nothing is due." if b() != null else NOBODY); return
-	bar_now(); take("bar", l[posmod(l.find(bar) + by, l.size())])
+	var was := bar; bar_now(); take("bar", l[posmod(l.find(bar) + by, l.size())]); if bar == was or l.size() == 1: tell("%s is the only one." % bar_now().get("name", ""))
 func _push(by: float) -> void:
 	var x := bar_now(); if x.is_empty(): tell("No work is planned and nothing is due." if b() != null else NOBODY); return
 	if b().time > float(x.t0) + by * 60.0: tell("%s: earlier than now is not possible." % x.name); return
@@ -326,6 +336,8 @@ func of(panel: String) -> Array:
 			{"id": "call", "press": _call_person, "say": func() -> String: return "Call %s" % card().get("short", "this person")},
 			{"id": "send", "press": _send_person, "lamp": _person_lamp, "say": func() -> String: return "Send %s to the open incident" % card().get("short", "this person")},
 			{"id": "break", "press": _break_person, "lamp": func() -> String: return "" if card().is_empty() or card().state == "break" or float(card().tired) < 70.0 else "amber", "say": func() -> String: return "End the break" if card().get("state", "") == "break" else "Eight minutes of break"},
+			{"id": "take", "press": _take_over.bind(false), "hold": _take_over.bind(true), "lamp": func() -> String: return "white" if b() != null and BossTakeover.who_has(person) in b().holding else "", "say": _take_words},
+			{"id": "trust", "press": _trust_person, "lamp": func() -> String: return "green" if b() != null and b().staff.p.has(person) and not b().trust.rights(person).is_empty() and b().trust.rights(person).all(func(q: Dictionary) -> bool: return q.on) else "", "say": func() -> String: var c := card(); return "Trust: this person decides alone" if c.is_empty() else ("%s asks you first again" % c.short if not b().trust.rights(person).is_empty() and b().trust.rights(person).all(func(q: Dictionary) -> bool: return q.on) else "%s may decide alone what belongs to the job" % c.short)},
 			{"id": "kind", "press": func() -> void: _with_card("kind", func(_s: bool) -> Dictionary: return b().staff.talk(person)), "say": "A kind word"}]
 		"boss_gates": return [
 			{"id": "plane", "write": _step_plane, "say": func() -> String: var v := visit(); return "Pick a plane" if v.is_empty() else "%s, stand %s" % [v.callsign, v.stand]},

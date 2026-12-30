@@ -41,6 +41,8 @@ var incident := {}                       ## the last accident: {day, hour, pair,
 var news: Array = []                     ## what the player was told on coming back
 var on_break := {}                       ## {desks: [positions], phase "rest"|"back"}
 var path := PATH                         ## tests write somewhere else
+var file := ""                           ## "" = path, or the other file this airport lives in: boss mode has its own (boss/boss_mode.gd)
+var boss := {}                           ## the evening of the boss as it was left (boss/memory.gd), until his desk has read it
 var came := 0.0                          ## abs hour at which this visit began
 var save_ms := 0.0
 
@@ -77,12 +79,12 @@ static func date_of(n: int) -> Dictionary: return Almanac.date(n)
 
 # ================================================================== opening, continuing
 func open(s: Dictionary) -> void:
-	setup = _sane_setup(s); hours.clear(); days.clear(); tally = CALM.duplicate(); totals = CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": setup.day}, true); incident = {}; news = []; today = {}
+	file = str(s.get("file", "")); setup = _sane_setup(s); hours.clear(); days.clear(); tally = CALM.duplicate(); totals = CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": setup.day}, true); incident = {}; news = []; today = {}
 	crew = Crew.new(); _mail = 0
 	_start({"day": setup.day, "hour": setup.hour}, {"cold_start": setup.cold_start, "weather": setup.weather, "flow": setup.flow})
 
 static func _sane_setup(s: Dictionary) -> Dictionary:
-	var o: Dictionary = Keep.fit({"day": Almanac.FIRST_DAY, "hour": 8.0, "weather": "fair", "traffic": 0.45, "events": true, "day_speed": 4.0, "flow": "WEST", "cold_start": false, "seed": 0}, s)
+	var o: Dictionary = Keep.fit({"day": Almanac.FIRST_DAY, "hour": 8.0, "weather": "fair", "traffic": 0.45, "events": true, "day_speed": 4.0, "flow": "WEST", "cold_start": false, "seed": 0, "boss": "", "boss_first": false}, s)
 	o.day = clampi(o.day, 3650, 60000); o.hour = clampf(o.hour, 0.0, 23.99); o.traffic = clampf(o.traffic, 0.05, 1.0); o.day_speed = 1.0 if o.day_speed < 2.5 else (4.0 if o.day_speed < 6.0 else 8.0)
 	if not WeatherState.PRESETS.has(o.weather): o.weather = "fair"
 	if not o.flow in ["WEST", "EAST"]: o.flow = "WEST"
@@ -96,21 +98,25 @@ func _start(at: Dictionary, more := {}) -> void:
 	_rng.seed = hash("free %d %d" % [_day, int(_last_h * 60.0)]); totals.visits = int(totals.get("visits", 0)) + 1
 	crew.desks = Crew.on_duty(_day, _last_h, crew.away); crew.shift = Crew.shift_at(_last_h); crew.joined = {}
 	var c := setup.duplicate(true); c.erase("day"); c.merge({"endless": true, "minutes": 0.0, "dynamic_weather": true, "living": true, "title": "Free play", "hour": _last_h, "date": date_of(_day), "seed": randi() % 1000000 + 1}, true); c.merge(more, true)
+	c.erase("boss"); c.erase("boss_first"); c.merge(boss_config(), true)
 	_opening = true; Game.start_shift(c); _opening = false; _mark = _counters(); _open_hour = {}; _mends.clear()
 	crew.joined = crew.wanted(_last_h); if not crew.joined.is_empty(): Bus.desks_joined.emit(crew.joined)
 	_new_day()
 
-func saved() -> Dictionary:
-	var r := Keep.read(path); if not r.ok: return {"damaged": true} if r.text != "" else {}
+## What the shift has to know when somebody sits at the desk of the boss
+func boss_config() -> Dictionary: return {} if setup.get("boss", "") == "" else {"boss": true, "boss_level": setup.boss, "boss_first": setup.boss_first, "boss_save": false, "events": false, "title": "Boss mode"}
+
+func saved(at := "") -> Dictionary:
+	var r := Keep.read(at if at != "" else path); if not r.ok: return {"damaged": true} if r.text != "" else {}
 	var h: Dictionary = r.head
 	if int(Keep.fit(0, h.get("version", 0))) > VERSION: return {}
 	return Keep.fit({"day": Almanac.FIRST_DAY, "hour": 8.0, "words": "", "closed": false}, h)
 
-func resume() -> String:
-	var r := Keep.read(path)
+func resume(from := "") -> String:
+	var r := Keep.read(from if from != "" else path)
 	if not r.ok: return r.text if r.text != "" else "There is no saved airport."
 	if int(Keep.fit(0, r.head.get("version", 0))) > VERSION: return "This airport was saved by a newer version of the game."
-	var s: Dictionary = r.state; _take(s)
+	var s: Dictionary = r.state; file = from; _take(s)
 	if not incident.is_empty() and incident.get("shut", false): reopen(s)
 	else:
 		_start({"day": clampi(int(Keep.fit(Almanac.FIRST_DAY, s.get("day"))), 3650, 60000), "hour": clampf(Keep.fit(8.0, s.get("hour")), 0.0, 23.99)}, _weather_of(s).merged({"cold_start": Keep.fit(false, s.get("cold"))}))
@@ -123,7 +129,7 @@ func _take(s: Dictionary) -> void:
 	setup = _sane_setup(s.setup if s.get("setup") is Dictionary else {})
 	hours = _sums(s.get("hours"), KEEP_HOURS); days = _sums(s.get("days"), KEEP_DAYS); tally = Keep.fit(CALM, s.get("tally")); totals = Keep.fit(CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": Almanac.FIRST_DAY}), s.get("totals"))
 	incident = Keep.fit({}, s.get("incident", {})); if not incident.is_empty(): incident = Keep.fit({"day": 0, "hour": 0.0, "pair": "", "at": 0.0, "runway_until": 0.0, "slow_until": 0.0, "shut": false, "text": ""}, incident)
-	crew = Crew.new(); crew.load(s.crew if s.get("crew") is Dictionary else {}); news = []; today = {}
+	crew = Crew.new(); crew.load(s.crew if s.get("crew") is Dictionary else {}); news = []; today = {}; boss = s.boss if s.get("boss") is Dictionary and setup.boss != "" else {}
 
 static func _sums(v: Variant, most: int) -> Array:
 	if not v is Array: return []
@@ -143,6 +149,8 @@ func collect() -> Dictionary:
 	var s := {"setup": setup, "day": day(), "hour": Sim.hour, "came": came, "flow": Sim.rwy_config.flow, "wx": wx, "hours": hours, "days": days, "tally": tally, "totals": totals, "incident": incident, "crew": crew.save(), "cold": Startup.it != null and Startup.it.quiet(), "machines": {}}
 	if Sim.weather != null and Sim.weather.has_method("save"): s.weather = Sim.weather.save()
 	if Sim.scoring is ScoreKeeper: s.score = Sim.scoring.save()
+	if BossMode.brain != null: s.boss = BossMemory.of(BossMode.brain)
+	elif not boss.is_empty(): s.boss = boss
 	if Game.building != null: s.machines.building = Game.building.save()
 	if Game.field != null: s.machines.field = Game.field.save()
 	if sys != null and sys.works != null: s.machines.works = sys.works.save()
@@ -151,11 +159,11 @@ func collect() -> Dictionary:
 static func _systems() -> TowerSystems:
 	return Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null
 
-func _head(s: Dictionary) -> Dictionary: return {"game": "halden-airport", "version": VERSION, "day": s.day, "hour": s.hour, "words": weather_words(), "closed": not incident.is_empty() and incident.get("shut", false), "saved": Time.get_datetime_string_from_system()}
+func _head(s: Dictionary) -> Dictionary: return {"game": "halden-airport", "version": VERSION, "day": s.day, "hour": s.hour, "words": weather_words(), "closed": not incident.is_empty() and incident.get("shut", false), "saved": Time.get_datetime_string_from_system(), "open": s.get("boss", {}).get("open", []).size()}
 
 func save_now() -> String:
 	if not active() or _opening: return ""
-	var t := Time.get_ticks_usec(); var s := collect(); var text := Keep.write(path, _head(s), s); save_ms = (Time.get_ticks_usec() - t) / 1000.0; _real = 0.0
+	var t := Time.get_ticks_usec(); var s := collect(); var text := Keep.write(file if file != "" else path, _head(s), s); save_ms = (Time.get_ticks_usec() - t) / 1000.0; _real = 0.0
 	if text != "": Bus.toast.emit(text, "warn")
 	saved_now.emit(text); return text
 
@@ -172,7 +180,7 @@ func _machines(s: Dictionary) -> void:
 ## What was broken when the airport was closed has no trouble behind it any more that would end it (systems/effects/trouble.gd starts new ones): the technicians come one after the other.
 func _mend_later() -> void:
 	var at := Sim.time + _rng.randf_range(150.0, 260.0); var b := Game.building; var sys := _systems()
-	if Startup.it != null and Startup.it.quiet(): return
+	if Startup.it != null and Startup.it.quiet() or setup.boss != "": return      # with a boss they come when he sends them
 	if b != null:
 		for o in b.outages: _mends.append({"at": at, "kind": "mains", "id": o}); at += 45.0
 		for id in b.faults: _mends.append({"at": at, "kind": "tower", "id": id}); at += _rng.randf_range(90.0, 200.0)
@@ -295,6 +303,7 @@ func cause_length() -> float: return (today.to - today.from) * 3600.0 / DayCurve
 
 # ================================================================== people
 func _watch_crew(h: float) -> void:
+	if setup.get("boss", "") != "": return                                    # his people have their own names and hours (boss/staff.gd)
 	var s := Crew.shift_at(h)
 	if s != crew.shift:
 		var out_ := crew.desks.duplicate(); crew.shift = s; crew.desks = Crew.on_duty(day(), h, crew.away); _hand_over(out_)
@@ -331,6 +340,7 @@ func _ask_to_join(h: float) -> void:
 ## Somebody in the room says something: a line on the screen, a voice, and a signal for the people you see.
 func tell(who_: String, text: String, later := 0.0) -> void:
 	if text == "": return
+	if BossMode.brain != null: BossMode.brain.say(BossMode.brain.tower(), text); return
 	var i := 0; while i < _lines.size() and _lines[i].t <= Sim.time + later: i += 1
 	_lines.insert(i, {"t": Sim.time + later, "who": who_, "text": text})
 
@@ -406,7 +416,8 @@ func come_back(hour: float) -> void:
 
 ## The same airport, `ahead` clock hours later.
 func _leave(s: Dictionary, ahead: float, more := {}) -> void:
-	var from := abs_hour(int(s.day), float(s.hour)); var to := from + ahead; _take(s); var moved := _without_you(from, to)
+	var from := abs_hour(int(s.day), float(s.hour)); var to := from + ahead; _take(s); if not boss.is_empty(): boss.away = ahead
+	var moved := _without_you(from, to)
 	_start({"day": floori(to / 24.0), "hour": fposmod(to, 24.0)}, _weather_later(s, ahead).merged(more, true)); _machines(s)
 	news = moved + _wear(ahead); _mend_later(); news.append_array(_condition()); moved_on.emit(news); _greet(); save_now()
 

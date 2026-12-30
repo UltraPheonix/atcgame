@@ -16,6 +16,7 @@ var _recent := {}                        ## kind -> time
 func _init(brain: BossBrain) -> void: b = brain; _large = b.rng.randf_range(14.0, 24.0) * 60.0; log.append({"t": 0.0, "phase": phase})
 
 func tick(dt: float) -> void:
+	if b.lesson.calm(): return
 	left -= dt; _next -= dt; _large -= dt
 	if left <= 0.0: _turn()
 	if _next <= 0.0 and phase != "breather":

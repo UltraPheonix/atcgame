@@ -106,7 +106,7 @@ func can(kind: String) -> bool: return BossKinds.K.has(kind) and not running(kin
 func start(kind: String, ref := {}, from := [], seen := "") -> Dictionary:
 	if not BossKinds.K.has(kind): return {}
 	var k: Dictionary = BossKinds.K[kind]; var i := {"id": _next, "n": _number(), "kind": kind, "title": k.t, "where": k.at, "place": k.place, "pos": Vector3.ZERO, "team": k.team, "stage": 0, "stage_word": BossKinds.STAGE[0], "heat": 0.02, "trend": "worse", "level": "worse", "pulse": false, "next": "", "owner": "", "status": "", "waits": "you",
-		"tasks": [], "proposal": {}, "told": {}, "known": [], "story": [], "from": from.duplicate(), "led_to": [], "system": k.sys, "ref": {"callsign": "", "ac_id": 0, "stand": "", "pair": "", "end": "", "person": "", "machine": "", "desk": ""}, "large": k.get("large", false), "services": [], "t0": b.time, "state": "open", "outcome": "", "leaves": [], "cause": "",
+		"tasks": [], "proposal": {}, "told": {}, "known": [], "story": [], "from": from.duplicate(), "led_to": [], "system": k.sys, "ref": {"callsign": "", "ac_id": 0, "stand": "", "pair": "", "end": "", "person": "", "machine": "", "desk": ""}, "large": k.get("large", false), "services": [], "t0": b.time, "state": "open", "outcome": "", "ending": "", "leaves": [], "cause": "",
 		"_k": k, "_needs": [], "_ways": [], "_used": {}, "_hold": 1.0, "_fx": [], "_x": {}, "_idle": 0.0, "_left_alone": false, "_handed": "", "_safe": false, "_wait": [], "_worst": 0, "_hurt_t": 0.0, "_eta": -1.0, "_landed": false, "_trust": "", "_key": 0.0, "_orders": 0, "_lit": 0.0}
 	for q in ref: i.ref[q] = ref[q]
 	if not real.begin(i): return {}
@@ -138,6 +138,10 @@ func order(id: int, oid: String, sure := false, by := "boss") -> Dictionary:
 	var i := get_one(id); if i.is_empty() or i.state == "closed": return b.no("That is over.")
 	var r: Dictionary
 	var way := {}; for w in i._ways: if w.id == oid: way = w
+	var whom: String = "" if by != "boss" else (oid.trim_prefix("send:") if oid.begins_with("send:") else (i.told.who if not way.is_empty() else ""))
+	if whom != "" and (oid.begins_with("send:") or way_ok(i, way) == ""):
+		var no := b.voice.doubt(i, oid, whom, way); if no != "": _tell(i, whom, no); return b.ask_sure(no, whom)
+		b.voice.insist(i, oid, whom)
 	if not way.is_empty(): r = _go_way(i, way, by)
 	elif oid.begins_with("send:"): r = _send(i, oid.trim_prefix("send:"), sure, by)
 	elif oid.begins_with("call:"): r = _call(i, oid.trim_prefix("call:"))
@@ -150,16 +154,16 @@ func order(id: int, oid: String, sure := false, by := "boss") -> Dictionary:
 	return r
 func leave(id: int) -> Dictionary:
 	var i := get_one(id); if i.is_empty(): return b.no("That is over.")
-	i._left_alone = true; i.proposal = {}; _given += 1; _tell(i, "boss", "This one can wait."); return b.yes("All right. I tell you when it gets worse.", i.told.who)
+	i._left_alone = true; i.proposal = {}; _given += 1; _tell(i, "boss", "This one can wait."); return b.yes(b.voice.of(i.told.who, "wait", "All right. I tell you when it gets worse."), i.told.who)
 func hand_to(id: int, who: String, _sure := false) -> Dictionary:
 	var i := get_one(id); if i.is_empty() or not b.staff.p.has(who): return b.no("That is over.")
-	i._handed = who; i._lit = b.time + 12.0; b.staff.p[who].bond = minf(100.0, b.staff.p[who].bond + 1.0); return b.yes("I look after it.", who)
+	i._handed = who; i._lit = b.time + 12.0; b.staff.p[who].bond = minf(100.0, b.staff.p[who].bond + 1.0); return b.yes(b.voice.of(who, "have", "I look after it."), who)
 
 func _go_way(i: Dictionary, w: Dictionary, by: String) -> Dictionary:
 	var no := way_ok(i, w); if no != "": return b.no(no + ".")
 	if w.has("role"):
 		var who := best_free(w.role, i.place); var t := _new_task(i, -1, who, w.label); t.way = w.id; t.work = w.get("work", 60.0); t.left = t.work; i._used[w.id] = "going"; start_task(t)
-		return b.yes("On my way. %s." % b.span(b.staff.left(who)).capitalize(), who)
+		return b.yes(b.voice.of(who, "go", b.up(b.span(b.staff.left(who)))), who)
 	i._used[w.id] = "yes"
 	if w.get("cost", 0) > 0: b.day.spend(w.cost, w.label)
 	if w.has("need"):
@@ -210,9 +214,9 @@ func _send(i: Dictionary, who: String, sure: bool, by: String) -> Dictionary:
 		if x.desk != "": return b.ask_sure("Then nobody is at %s. Do you mean it?" % Airport.POSITION_NAMES[StringName(x.desk)], who) if not sure else b.no("Find somebody for my desk first.", who)
 		var t := _new_task(i, c.need, who, nd.text); t.alone = by == "alone"
 		if not x.task.is_empty() and not sure and not x.task.has("slot"):      # a service can wait, trouble cannot
-			x.queue.append(t); return b.yes("I do that next. About %s." % b.span(c.eta_s), who)
+			x.queue.append(t); return b.yes("%s %s." % [b.voice.of(who, "next", "I do that next."), b.up(b.span(c.eta_s))], who)
 		if not x.task.is_empty(): var old: Dictionary = x.task; drop_task(old, false); old.state = "waits"; x.queue.push_front(old); if old.need >= 0: get_one(old.incident)._needs[old.need].task = old.id
-		start_task(t); return b.yes("On my way. %s." % b.span(b.staff.left(who)).capitalize() if by != "alone" else "I go and look.", who)
+		start_task(t); return b.yes(b.voice.of(who, "go", b.up(b.span(b.staff.left(who)))) if by != "alone" else "I go and look.", who)
 	return b.no("I cannot help with that.", who)
 func _new_task(i: Dictionary, need: int, who: String, text: String) -> Dictionary:
 	var t := {"id": _task, "incident": i.id, "need": need, "way": "", "who": who, "text": text, "state": "waits", "left_s": 0.0, "work": 60.0, "left": 60.0, "job": 0, "alone": false, "danger": i.large, "slow": 1.0, "t0": b.time}; _task += 1
@@ -292,7 +296,7 @@ func _work(i: Dictionary, t: Dictionary, dt: float) -> void:
 	if t.left > 0.0: return
 	var x: Dictionary = b.staff.p[t.who]; x.mood = minf(100.0, x.mood + 1.5); x.skill = minf(0.98, x.skill + 0.002); _free(t)
 	if t.way != "": for w in i._ways: if w.id == t.way: _way_works(i, w); return
-	if t.alone: var a: String = ["Did it without waiting for you. It took longer.", "Nobody answered, so I did it my way."][b.rng.randi() % 2]; _tell(i, t.who, a); b.day.hit("people", 0.6, "%s had to decide alone" % x.short); x.bond = maxf(0.0, x.bond - 2.0)
+	if t.alone: var a: String = b.voice.of(t.who, "alone", "Nobody answered, so I did it my way."); _tell(i, t.who, a); b.day.hit("people", 0.6, "%s had to decide alone" % x.short); x.bond = maxf(0.0, x.bond - 2.0)
 	if t.need >= 0: _need_done(i, t.need)
 func _need_done(i: Dictionary, n: int) -> void:
 	var nd: Dictionary = i._needs[n]; if nd.done: return
@@ -395,10 +399,11 @@ func _close(i: Dictionary, how: String) -> void:
 	real.close(i); i._fx.clear()
 	var w: int = i._worst; i.outcome = ["It was over before anybody outside noticed.", "Settled before it cost much.", "It got serious, then it was settled.", "It got out of hand. We have it back now."][w]
 	if i._k.left != "" and i.leaves.is_empty() and (w >= 1 or i.large): i.leaves.append(i._k.left); b.upkeep.wear(i.system, 6.0 + 5.0 * w)
+	b.after.settle(i)
 	if w <= 1: for f in i._k.hurt: b.day.good(f, 0.5 if w == 1 else 1.0, i.title)
 	_tell(i, i.owner, i.outcome); i.status = how; done.append(i); if done.size() > 300: by_id.erase(done.pop_front().id)
 	b.closed.emit(i); b.happened("closed", "%s: %s" % [i.title, i.outcome], i.place, "good" if w <= 2 else "warn", i.id); b.touch("incidents")
-	var who: String = i.owner if b.staff.p.has(i.owner) else i.told.who; b.say(who, ["That is done.", "Finished here.", "It works again.", "All clear here."][b.rng.randi() % 4], "radio")
+	var who: String = i.owner if b.staff.p.has(i.owner) else i.told.who; b.say(who, b.voice.of(who, {"good": "done", "slow": "slow", "bad": "bad"}[i.ending], "That is done."), "radio")
 
 # ================================================================== large ones, by hand
 func alarm(level: int) -> Dictionary: return b.desk.alarm(level)
