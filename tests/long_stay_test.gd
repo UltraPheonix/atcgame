@@ -24,6 +24,6 @@ func run() -> Array:
 		print("STAY %s: full %.0f to %.0f, mean %.0f percent; long stays %d to %d; least free middle %d big %d; no stand %d, clashes %d" % [c, lo * 100, hi * 100, mid * 100, r.stays.min(), r.stays.max(), r.free_mid, r.free_big, r.no_stand, r.clash])
 		if r.clash > 0: bad.append("%s: %d times a flight and a long-stay plane on one stand" % [c, r.clash])
 		if r.no_stand > 0: bad.append("%s: flights without a stand" % c)
-		if mid < (0.80 if c.hour > 22.0 else 0.55): bad.append("%s: only %.0f percent of the stands are full" % [c, mid * 100])
+		if mid < (0.80 if c.hour > 22.0 else 0.64): bad.append("%s: only %.0f percent of the stands are full" % [c, mid * 100])
 	Sim.reset({"modules": false}); if not LongStay.list.is_empty(): bad.append("long-stay planes left over after the shift")
 	return bad
