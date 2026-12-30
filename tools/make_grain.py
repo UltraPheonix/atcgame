@@ -10,7 +10,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-WOOD = {"oak", "oak_mid", "oak_dark"}
+WOOD = {"oak", "oak_mid", "oak_dark", "walnut"}
 METAL = {"alu", "steel", "metal_light", "brass"}
 LEAVE = {"print", "print_cab", "engraved", "engraved_floor", "print2", "print3", "print_gloss", "print_glow", "mug_print", "leaf", "leaf2", "glass", "clear_glass", "water", "case_glass", "sky_ceiling", "star", "frosted", "bark"}
 FILES = ["tower/tower.glb"] + [f"floors/{k}.glb" for k in ("l8", "l9", "l10", "lb", "land11", "lift", "move")]

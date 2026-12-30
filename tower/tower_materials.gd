@@ -52,6 +52,7 @@ const T := {
 	"oak": ["oak", Color(0.945, 0.90, 0.855), 1.0, 1.0, 0.0, 1.0],
 	"oak_mid": ["oak", Color(0.87, 0.80, 0.735), 1.0, 0.95, 0.0, 1.0],
 	"oak_dark": ["walnut", Color(0.86, 0.81, 0.74), 1.0, 0.90, 0.0, 1.0],
+	"walnut": ["walnut", Color(0.74, 0.62, 0.52), 1.35, 0.72, 0.0, 0.8],      # the wood of the curved desks (BossDeskTop.LOOK), for what stands beside them
 	"bark": ["timber", Color(0.60, 0.60, 0.60), 3.0, 1.6, 0.0, 2.0, {"polish": 0.0, "used": 0.0}],
 	# cloth and leather
 	"leather": ["nappa", Color(0.215, 0.21, 0.21), 1.0, 1.0, 0.0, 1.0],

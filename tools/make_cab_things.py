@@ -7,6 +7,7 @@ from make_tower_lib import *
 HERE = os.path.dirname(os.path.abspath(__file__)); D = None; TONE = {}; collide = None; P = None; COUNT = 0
 def load():
     global D, TONE
+    if D is None and not os.path.exists(HERE + "/cab_scans.npz"): D = {"n": {}}; return D
     if D is None: z = np.load(HERE + "/cab_scans.npz"); D = {k: z[k] for k in z.files}; TONE = json.loads(str(D["tone"])); D["n"] = {}
     return D
 def tones(): load(); return {k: v[0] for k, v in TONE.items()}      # how bright each one is, for the bake
@@ -26,7 +27,9 @@ def normals(key):
 def put(sc, key, m, s=1.0):
     """One thing: standing on the origin of m, its front towards +z."""
     global COUNT
-    load(); COUNT += 1; M = sc.M() @ m @ S(s); A = np.array([list(r) for r in M]); R3 = A[:3, :3]; V = D[key + "|v"] @ R3.T + A[:3, 3]; Nm = np.linalg.inv(R3).T; N = normals(key) @ Nm.T; N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9); F, UV, mi = D[key + "|f"], D[key + "|uv"], D[key + "|m"]
+    load(); COUNT += 1
+    if key + "|v" not in D: print("no scan", key); return
+    M = sc.M() @ m @ S(s); A = np.array([list(r) for r in M]); R3 = A[:3, :3]; V = D[key + "|v"] @ R3.T + A[:3, 3]; Nm = np.linalg.inv(R3).T; N = normals(key) @ Nm.T; N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9); F, UV, mi = D[key + "|f"], D[key + "|uv"], D[key + "|m"]
     for i, t in enumerate(D[key + "|t"]):
         q = np.nonzero(mi == i)[0]
         if not len(q): continue

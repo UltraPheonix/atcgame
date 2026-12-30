@@ -148,8 +148,8 @@ def sill(sc, gd):
     for h in ALL8:
         rng = [(None, None)] if h != 180 else [(None, -.62), (.62, None)]
         for a, b in rng:
-            sc.ring([(d0 + .004, .73), (d0 + .004, y0 - .030)], [h], "oak", a, b); sc.ring([(d1, y1), (gd(.76) - .012, .755)], [h], "metal_dark", a, b)
-            sc.ring([(d0 + .012, y0 - .034), (d0 - .004, y0 - .034), (d0 - .010, y0 - .028), (d0 - .010, y0 - .006), (d0 - .004, y0 + .001), (d0 + .004, y0 + .001)], [h], "oak", a, b)
+            sc.ring([(d0 + .004, .73), (d0 + .004, y0 - .030)], [h], "walnut", a, b); sc.ring([(d1, y1), (gd(.76) - .012, .755)], [h], "metal_dark", a, b)
+            sc.ring([(d0 + .012, y0 - .034), (d0 - .004, y0 - .034), (d0 - .010, y0 - .028), (d0 - .010, y0 - .006), (d0 - .004, y0 + .001), (d0 + .004, y0 + .001)], [h], "walnut", a, b)
             for q in ([a] if a is not None else []) + ([b] if b is not None else []): sc.prism([(-d0, .76), (-d1 - .02, .76), (-d1 - .02, y1), (-d0, y0)], .012, "metal_dark", face(h) @ T(q, 0, 0) @ RY(90) @ S(-1, 1, -1), .002, tess=0)
         # the engraved face as a grid, cut at the corners, picture coordinates by place
         bm = bmesh.new(); lay = bm.loops.layers.uv.new("UVMap"); u0, v0, u1, v1 = uv3("sill%d" % h); half = d1 * T225; n = 24
@@ -211,10 +211,10 @@ def unit(sc, a, b, kind, n):
     z = -(DF + .055); y0, y1 = .085, YL - .040; g = .0025; w = b - a; c = (a + b) / 2; TESS[0] = .16
     def pull(y, L=.12): sc.rod((c - L / 2, y, z + .030), (c + L / 2, y, z + .030), .0050, "brass", 10, tess=0); [sc.rod((c + s * (L / 2 - .012), y, z + .002), (c + s * (L / 2 - .012), y, z + .030), .0038, "brass", 8, tess=0) for s in (-1, 1)]
     if kind == "drawers":
-        for f0, f1 in ((0, .42), (.42, .71), (.71, 1)): lo, hi = y0 + (y1 - y0) * f0 + g, y0 + (y1 - y0) * f1 - g; I.slat(sc, (w - 2 * g, hi - lo, .018), "oak", T(c, (lo + hi) / 2, z - .009), .003, tess=.15); pull(hi - .035)
+        for f0, f1 in ((0, .42), (.42, .71), (.71, 1)): lo, hi = y0 + (y1 - y0) * f0 + g, y0 + (y1 - y0) * f1 - g; I.slat(sc, (w - 2 * g, hi - lo, .018), "walnut", T(c, (lo + hi) / 2, z - .009), .003, tess=.15); pull(hi - .035)
         sc.cyl(.009, .004, "brass", T(b - .045, y1 - .022, z + .002) @ RX(90), 16, .001, tess=0)
     elif kind == "door":
-        I.slat(sc, (y1 - y0 - 2 * g, w - 2 * g, .018), "oak", T(c, (y0 + y1) / 2, z - .009) @ RZ(90), .003, tess=.15); s = 1 if n % 2 else -1; x = c + s * (w / 2 - .035); sc.rod((x, y1 - .20, z + .030), (x, y1 - .06, z + .030), .005, "brass", 10, tess=0); [sc.rod((x, yy, z + .002), (x, yy, z + .030), .0038, "brass", 8, tess=0) for yy in (y1 - .19, y1 - .07)]
+        I.slat(sc, (y1 - y0 - 2 * g, w - 2 * g, .018), "walnut", T(c, (y0 + y1) / 2, z - .009) @ RZ(90), .003, tess=.15); s = 1 if n % 2 else -1; x = c + s * (w / 2 - .035); sc.rod((x, y1 - .20, z + .030), (x, y1 - .06, z + .030), .005, "brass", 10, tess=0); [sc.rod((x, yy, z + .002), (x, yy, z + .030), .0038, "brass", 8, tess=0) for yy in (y1 - .19, y1 - .07)]
     elif kind == "felt":
         sc.rbox((w - 2 * g, y1 - y0 - 2 * g, .020), .006, "felt_petrol", T(c, (y0 + y1) / 2, z - .010), .005, tess=.15); [sc.box((.0035, y1 - y0 - .05, .002), "metal_dark", T(a + w * (i + 1) / 5, (y0 + y1) / 2, z + .0002), 0, tess=0) for i in range(4)]
     elif kind == "vent":
@@ -222,8 +222,8 @@ def unit(sc, a, b, kind, n):
         for i in range(k): sc.box((w - .055, .013, .004), "metal_dark", T(c, y0 + .038 + i * .021, z - .012) @ RX(-32), 0, tess=0)
         sc.boxa((a + .02, y0 + .02, z - .06), (b - .02, y1 - .02, z - .05), "rubber", 0, tess=0); [sc.box((.006, .003, .002), q, T(c + (i - 1) * .022, y1 - .020, z - .0015), 0, tess=0) for i, q in enumerate(("led_green", "led_green", "led_amber"))]
     elif kind == "shelf":
-        for x in (a + g + .009, b - g - .009): sc.boxa((x - .009, y0, z - .33), (x + .009, y1, z), "oak", .002, tess=.2)
-        for y in (y0 + .009, (y0 + y1) / 2, y1 - .009): sc.boxa((a + .02, y - .008, z - .33), (b - .02, y + .008, z - .004), "oak", .002, tess=.2)
+        for x in (a + g + .009, b - g - .009): sc.boxa((x - .009, y0, z - .33), (x + .009, y1, z), "walnut", .002, tess=.2)
+        for y in (y0 + .009, (y0 + y1) / 2, y1 - .009): sc.boxa((a + .02, y - .008, z - .33), (b - .02, y + .008, z - .004), "walnut", .002, tess=.2)
         sc.boxa((a + .01, y0, z - .34), (b - .01, y1, z - .325), "felt_petrol", 0, tess=.2); return
     sc.boxa((a + g, y0, z - .50), (b - g, y1, z - .018), "metal_dark", 0, tess=0)
 
@@ -241,7 +241,7 @@ def joinery(sc):
                 for i, k in enumerate(kinds): unit(sc, a + i * w, a + (i + 1) * w, k, i)
                 TESS[0] = .2; sc.boxa((a + .01, 0, -7.0), (b - .01, .085, -(DF + .115)), "rubber", 0, tess=.3)                 # plinth, back in the shade
                 for x in (a, b):
-                    if lo + .05 < x < hi - .05: sc.boxa((x - .009, .02, -6.92), (x + .009, YL - .035, -(DF + .05)), "oak", .003)       # the cheek beside the knees
+                    if lo + .05 < x < hi - .05: sc.boxa((x - .009, .02, -6.92), (x + .009, YL - .035, -(DF + .05)), "walnut", .003)       # the cheek beside the knees
             for a, b in knees:      # where the knees go: felt with upright ribs behind, a closed channel for cables, foot rail, a line of warm light under the edge
                 TESS[0] = .16; sc.boxa((a, .06, -6.90), (b, YL - .06, -6.88), "felt_petrol", 0, tess=.16); n = int((b - a) / .12)
                 for i in range(1, n): sc.boxa((a + (b - a) * i / n - .006, .07, -6.882), (a + (b - a) * i / n + .006, .47, -6.868), "metal_dark", 0, tess=0)
@@ -250,7 +250,7 @@ def joinery(sc):
                 for s in (.20,): sc.rod((a + .02, .16, -6.47), (b - .02, .16, -6.47), .017, "steel", 16, tess=.4); [sc.rod((q, .01, -6.47), (q, .16, -6.47), .010, "steel", 10, tess=0) for q in (a + .12, (a + b) / 2, b - .12)]; [sc.cyl(.024, .006, "steel", T(q, .003, -6.47), 18, .001, tess=0) for q in (a + .12, (a + b) / 2, b - .12)]
                 I.strip(sc, (a + .05, YL - .040, -(DF + .06)), (b - .05, YL - .040, -(DF + .06)), .008, power=2.2 * (b - a))
             # the thick rounded nosing of oak
-            sc.ring([(DF + .045, YL - .046), (DF - .006, YL - .046), (DF - .017, YL - .040), (DF - .023, YL - .030), (DF - .024, YL - .018), (DF - .020, YL - .006), (DF - .011, YL + .0008), (DF + .012, YL + .0014), (DF + .020, YL - .001)], [0], "oak", lo - .015, hi + .03, tess=.14)
+            sc.ring([(DF + .045, YL - .046), (DF - .006, YL - .046), (DF - .017, YL - .040), (DF - .023, YL - .030), (DF - .024, YL - .018), (DF - .020, YL - .006), (DF - .011, YL + .0008), (DF + .012, YL + .0014), (DF + .020, YL - .001)], [0], "walnut", lo - .015, hi + .03, tess=.14)
     # felt between the stations: a low screen that follows the slope, with an oak cap
     for h, t in ((315, .56), (45, .105), (45, -2.06), (270, -.28)):
         with sc.at(face(h)): divider(sc, t)
@@ -268,7 +268,7 @@ def low_cabinets(sc):
     H = .735; d0, d1 = 6.74, 7.19
     for h, a, b, show in ((270, 2.43, None, 1), (315, None, .495, 0), (315, 2.075, None, 1), (0, None, None, 0), (45, None, -2.125, 1), (45, 2.375, None, 1), (90, None, -1.95, 1)):
         TESS[0] = .16; L = d0 * T225; x0, x1 = (-L if a is None else a), (L if b is None else b)
-        sc.ring([(d1, H - .034), (d0 - .012, H - .034), (d0 - .020, H - .026), (d0 - .021, H - .010), (d0 - .015, H - .002), (d0 - .006, H), (d1, H)], [h], "oak", a, b, tess=.14)
+        sc.ring([(d1, H - .034), (d0 - .012, H - .034), (d0 - .020, H - .026), (d0 - .021, H - .010), (d0 - .015, H - .002), (d0 - .006, H), (d1, H)], [h], "walnut", a, b, tess=.14)
         sc.ring([(d0 + .024, H - .034), (d0 + .024, .085)], [h], "metal_dark", a, b, tess=.3); sc.ring([(d0 + .075, .085), (d0 + .075, 0)], [h], "rubber", a, b, tess=.3); sc.ring([(d0 + .075, .085), (d0 + .0, .085)], [h], "metal_dark", a, b, tess=.3)
         with sc.at(face(h)):
             n = max(1, round((x1 - x0) / .58)); w = (x1 - x0) / n; y0, y1 = .090, H - .040
@@ -278,9 +278,9 @@ def low_cabinets(sc):
                     frame(sc, w - .056, y1 - y0 - .056, .025, .016, "metal_dark", T(c, (y0 + y1) / 2, -d0 - .004), .005, .002, .002, back=False, tess=.2)
                     for j in range(int((y1 - y0 - .07) / .024)): sc.box((w - .06, .014, .004), "metal_dark", T(c, y0 + .044 + j * .024, -d0 - .012) @ RX(-32), 0, tess=0)
                 else:
-                    I.slat(sc, (y1 - y0, w - .005, .018), "oak", T(c, (y0 + y1) / 2, -d0 - .009) @ RZ(90), .003, tess=.15)
+                    I.slat(sc, (y1 - y0, w - .005, .018), "walnut", T(c, (y0 + y1) / 2, -d0 - .009) @ RZ(90), .003, tess=.15)
                     if show: x = c + (1 if i % 2 else -1) * (w / 2 - .035); sc.rod((x, y1 - .20, -d0 + .030), (x, y1 - .07, -d0 + .030), .005, "brass", 10, tess=0); [sc.rod((x, q, -d0), (x, q, -d0 + .030), .0038, "brass", 8, tess=0) for q in (y1 - .19, y1 - .08)]
-            for q in ([x0] if a is not None else []) + ([x1] if b is not None else []): sc.boxa((q - .009, .02, -d1), (q + .009, H - .034, -d0 - .002), "oak", .003, tess=.2)
+            for q in ([x0] if a is not None else []) + ([x1] if b is not None else []): sc.boxa((q - .009, .02, -d1), (q + .009, H - .034, -d0 - .002), "walnut", .003, tess=.2)
             collide((x0, -.2, -7.2), (x1, H, -d0 + .02))
 
 def barograph(sc, m):
@@ -334,13 +334,13 @@ def deck_things(sc):
     rug(sc, T(-.11, y, -1.92), 3.70, 2.30)
     P.side_table(sc, T(2.52, y, -.86)); collide((2.34, y - .1, -1.04), (2.70, y + .46, -.68)); P.mug(sc, T(2.64, y + .46, -.90), "terracotta", 40)
     with sc.at(T(-2.70, y, -.98) @ RY(90)):      # long side on x, doors towards the middle of the room
-        L, D, H = 1.62, .40, .56; sc.boxa((-L / 2 + .02, .06, -D / 2 + .012), (L / 2 - .02, H - .02, D / 2 - .016), "metal_dark", 0, tess=.2); I.slat(sc, (L, .028, D), "oak", T(0, H - .006, 0), .004, tess=.14)
-        for s in (-1, 1): I.slat(sc, (H - .03, .022, D - .01), "oak", T(s * (L / 2 - .011), (H - .03) / 2 + .01, 0) @ RZ(90), .003, tess=.15); sc.boxa((s * (L / 2 - .25) - .012, 0, -D / 2 + .05), (s * (L / 2 - .25) + .012, .06, D / 2 - .05), "metal_dark", .002, tess=0)
+        L, D, H = 1.62, .40, .56; sc.boxa((-L / 2 + .02, .06, -D / 2 + .012), (L / 2 - .02, H - .02, D / 2 - .016), "metal_dark", 0, tess=.2); I.slat(sc, (L, .028, D), "walnut", T(0, H - .006, 0), .004, tess=.14)
+        for s in (-1, 1): I.slat(sc, (H - .03, .022, D - .01), "walnut", T(s * (L / 2 - .011), (H - .03) / 2 + .01, 0) @ RZ(90), .003, tess=.15); sc.boxa((s * (L / 2 - .25) - .012, 0, -D / 2 + .05), (s * (L / 2 - .25) + .012, .06, D / 2 - .05), "metal_dark", .002, tess=0)
         w = (L - .06) / 3
         for i in range(3):
             x = -L / 2 + .03 + w * (i + .5)
             if i == 1:
-                for k in range(2): I.slat(sc, (w - .006, .222, .016), "oak", T(x, .075 + .111 + k * .228, D / 2 - .008), .003, tess=.15); sc.rod((x - .06, .245 + k * .228, D / 2 + .024), (x + .06, .245 + k * .228, D / 2 + .024), .0048, "brass", 10, tess=0)
+                for k in range(2): I.slat(sc, (w - .006, .222, .016), "walnut", T(x, .075 + .111 + k * .228, D / 2 - .008), .003, tess=.15); sc.rod((x - .06, .245 + k * .228, D / 2 + .024), (x + .06, .245 + k * .228, D / 2 + .024), .0048, "brass", 10, tess=0)
             else: sc.rbox((w - .006, .45, .016), .005, "felt_petrol", T(x, .30, D / 2 - .008), .003, tess=.15); sc.rod((x + (.18 if i == 0 else -.18), .40, D / 2 + .022), (x + (.18 if i == 0 else -.18), .48, D / 2 + .022), .0048, "brass", 10, tess=0)
         collide((-L / 2, -.1, -D / 2), (L / 2, H + .01, D / 2)); h = H + .008
         P.shade_lamp(sc, T(-.62, h, -.03), .40, .115, 3.4, False); P.model_plane(sc, T(.52, h, .02) @ RY(24)); P.books(sc, T(.10, h, -.04), 5)
@@ -372,9 +372,9 @@ def wall(sc, z, x0, x1, whole):
         w = W1 - S0; dp = .235
         for x in (-w / 2, 0, w / 2): sc.boxa((x - .010, .09, -dp), (x + .010, 1.96, 0), "metal_dark", .003, tess=.25)
         sc.boxa((-w / 2, .09, -.012), (w / 2, 1.96, -.002), "felt_petrol", 0, tess=.2)
-        for i, y in enumerate(SHELVES): I.slat(sc, (w + .02, .026, dp + .012), "oak", T(0, y, -dp / 2 - .002), .004, tess=.2)
+        for i, y in enumerate(SHELVES): I.slat(sc, (w + .02, .026, dp + .012), "walnut", T(0, y, -dp / 2 - .002), .004, tess=.2)
         for y in SHELVES[2:]: I.strip(sc, (-w / 2 + .03, y - .0145, -dp + .035), (w / 2 - .03, y - .0145, -dp + .035), .008, power=3.2)
-        for s in (-1, 1): I.slat(sc, (w / 2 - .014, .40, .016), "oak", T(s * w / 4, .30, -dp - .002), .003, tess=.15); sc.rod((s * .045, .40, -dp - .034), (s * .045, .48, -dp - .034), .005, "brass", 10, tess=0); [sc.rod((s * .045, yy, -dp - .008), (s * .045, yy, -dp - .034), .0038, "brass", 8, tess=0) for yy in (.41, .47)]
+        for s in (-1, 1): I.slat(sc, (w / 2 - .014, .40, .016), "walnut", T(s * w / 4, .30, -dp - .002), .003, tess=.15); sc.rod((s * .045, .40, -dp - .034), (s * .045, .48, -dp - .034), .005, "brass", 10, tess=0); [sc.rod((s * .045, yy, -dp - .008), (s * .045, yy, -dp - .034), .0038, "brass", 8, tess=0) for yy in (.41, .47)]
     return W1
 
 SHELVES = [.103, .515, .875, 1.235, 1.595, 1.947]

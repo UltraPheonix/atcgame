@@ -38,9 +38,6 @@ props.setup(sc, uvr, pic, OUT, spot)
 PSIZE = {**{k: (.86, .48375) for k in ("wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv")}, "table": (2.0, 1.125), "ramp_map": (.92, .5175), "ramp_list": (.42, .56), "ramp_cctv": (.56, .35), "flow": (.92, .5175), "flow_wx": (.44, .33), "flow_field": (.56, .35), "sys_power": (.92, .5175), "sys_net": (.56, .35), "sys_log": (.56, .35), "big_air": (3.2, .9), 
          "voice_del": (.26, .325), "voice_gnd": (.26, .325), "voice_twr": (.26, .325), "voice_app": (.26, .325), "weather": (.645, .48375), "weather_app": (.44, .33), "atis": (.44, .3344), "lighting": (.56, .37625), "runway_config": (.44, .3344), "emergency": (.34, .255), "staffing": (.62, .4284)}
 # The four working stations: every screen 0.45 mm per point and 468 mm high, sizes as in core/panel_registry.gd
-ROWS = {"DEL": ("strips_del", "delivery", "departures_del", "command_del"), "GND": ("strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"),
-        "TWR": ("strips_twr", "asde_twr", "radar_twr", "command_twr"), "APP": ("strips_app", "radar_app", "order_app", "command_app")}
-for _p, _r in ROWS.items(): PSIZE.update(dict(zip(_r, ((.27, .468), (.531, .468), (.342, .468), (.288, .468))))); PSIZE["bar_" + _p.lower()] = (1.4967, .063)
 def panel(id, m, border=0.016, depth=0.028, mat="plastic_black", housing=0.0, r=0.014):
     w, h = PSIZE[id]; OUT["PANELS"][id] = g3(sc.M() @ m)
     frame(sc, w, h, border, depth, mat, m, r=r, lip=0.005)
@@ -242,16 +239,6 @@ TS = {"DEL": -.80, "GND": -1.60, "TWR": 1.10}                # middle of each ro
 SL = 26.0; YL = 0.68; DF = 6.15; DS = 6.40; SLEN = 0.62       # console: slope angle, ledge height, front edge, start of slope
 def slope(t, s): return T(t, YL + s * math.sin(math.radians(SL)), -(DS + s * math.cos(math.radians(SL)))) @ RX(-(90 - SL))      # point on the sloped face, +Z out of it
 
-def station(pos, t, d0, y0, tilt=36.0, fold=6.0):
-    """Places for the four screens, the status bar and the telephone panel of a station: one line, bent a little around the chair; t = middle of the row, d0 and y0 = lower edge of the glass.
-    The station itself is a model of its own, a curved console that stands free in the room: 2.5 m wide, from 5.2 to 6.72 m from the middle. Nothing is built there."""
-    ids = ROWS[pos]; B, G = .005, .0219; W = sum(PSIZE[i][0] for i in ids) + 3 * G; base = T(t, y0, -d0) @ RX(-(90 - tilt)); x = -W / 2; put = lambda id, m: OUT["PANELS"].__setitem__(id, g3(sc.M() @ m))
-    for i, id in enumerate(ids):
-        w, h = PSIZE[id]; s = {0: 1, 3: -1}.get(i, 0)      # the outer screens fold inwards along the edge to their neighbour
-        put(id, base @ T(x + w / 2, h / 2, 0) if s == 0 else base @ T(x + (w + B if s > 0 else -B), 0, 0) @ RY(fold * s) @ T(-s * (B + w / 2), h / 2, 0)); x += w + G
-    put("bar_" + pos.lower(), base @ T(0, PSIZE[ids[1]][1] + .022, .020) @ RX(14) @ T(0, .0315, 0)); put("voice_" + pos.lower(), base @ T(W / 2 + .16, .3055, .03))
-
-
 def consoles():
     """The desks between the stations: weather and strips on the north-west side, runway lights, alarms and a free seat on the north-east side."""
     de = DS + SLEN * math.cos(math.radians(SL)); ye = YL + SLEN * math.sin(math.radians(SL)); mid = SLEN / 2
@@ -262,11 +249,11 @@ def consoles():
         sc.ring([(7.075, ye - .05), (7.075, .60), (6.55, .60), (DF + .02, YL - .022)], [h], "metal_dark", *r)      # what is under the top: tools/make_cab.py
         with sc.at(face(h)):
             collide((lo, -.2, -7.2), (hi, ye, -(de + .01))); collide((lo, -.2, -7.2), (hi, YL, -DF)); collide((lo, 0, -.25), (hi, SLEN, -.008), slope(0, 0))
-            for t in (lo - .012, hi + .012): sc.prism([(-DF, .04), (-DF, YL), (-DS, YL), (-de, ye), (-7.07, ye), (-7.07, .04)][::-1], .03, "oak", T(t, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
+            for t in (lo - .012, hi + .012): sc.prism([(-DF, .04), (-DF, YL), (-DS, YL), (-de, ye), (-7.07, ye), (-7.07, .04)][::-1], .03, "walnut", T(t, 0, 0) @ RY(90) @ S(-1, 1, -1), .004)
     with sc.at(face(0)):
-        station("GND", TS["GND"], 6.33, .752); station("TWR", TS["TWR"], 6.33, .752); props.snake_plant(sc, T(-2.72, .735, -6.93), .52, 7)
+        props.snake_plant(sc, T(-2.72, .735, -6.93), .52, 7)
     with sc.at(face(315)):
-        station("DEL", TS["DEL"], 6.33, .752); cabin.fascia(sc, slope, .64, 1.16, .045, .585)
+        cabin.fascia(sc, slope, .64, 1.16, .045, .585)
         panel("atis", slope(.90, mid + .015) @ T(0, 0, .006), .010, .02); props.strip_printer(sc, T(1.80, YL - .002, -(DF + .34))); cabin.barograph(sc, slope(1.40, .30) @ RX(64) @ T(0, .001, 0) @ RX(26))
         props.headset(sc, T(.80, YL, -(DF + .13)) @ RY(-25)); props.pad(sc, T(1.16, YL, -(DF + .125)) @ RY(5), "freqs", .14); props.pen(sc, T(1.28, YL, -(DF + .12)) @ RY(80)); props.stripstack(sc, T(1.72, ye, -7.01), 7); props.desk_lamp(sc, T(1.95, ye, -7.03), 25)
     with sc.at(face(45)):
@@ -388,8 +375,8 @@ def radar():
 
 
 def radar_console():
-    """Approach has a curved console of its own (see station). Beside it stands a narrow cabinet with the weather."""
-    TESS[0] = .14; station("APP", 0.0, 5.475, .792)
+    """Approach has a curved desk of its own (tools/make_station_desk.py). Beside it stands a narrow cabinet with the weather."""
+    TESS[0] = .14; 
     with sc.at(T(1.62, 0, -5.98) @ RY(-32)):
         w, d = .56, .46; sc.boxa((-w / 2 + .01, .06, -d / 2), (w / 2 - .01, .70, d / 2 - .02), "metal_dark", .003); sc.boxa((-w / 2 + .03, 0, -d / 2 + .02), (w / 2 - .03, .06, d / 2 - .06), "rubber", 0, tess=0); sc.boxa((-w / 2, .70, -d / 2), (w / 2, .73, d / 2), "oak", .005)
         for y0, y1 in ((.075, .38), (.385, .69)): interior.slat(sc, (w - .03, y1 - y0, .018), "oak", T(0, (y0 + y1) / 2, d / 2 - .010), .003, tess=.15); sc.rod((-.07, y1 - .04, d / 2 + .022), (.07, y1 - .04, d / 2 + .022), .005, "brass", 10, tess=0)
@@ -445,7 +432,7 @@ def glazing():
 
 
 # ================================================================== light baking
-ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .30, "plaster": .42, "plaster_dark": .36, "wall_blue": .26, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55, "cabinet_green": .09, "sky_ceiling": .5, "case_glass": 0.0, "soil": .03, "felt_band": .16, "felt_petrol": .06, "engraved": .08, "engraved_floor": .35, "carpet_walk": .15, "carpet_lid": .12, "locker_blue": .20, "fabric_dark": .08, "fabric_petrol": .07, "print_cab": .5, "velvet_dark": .05}; ALBEDO.update(__import__("make_cab_things").tones())
+ALBEDO = {"carpet": .07, "ceiling": .34, "ceiling_dark": .30, "plaster": .42, "plaster_dark": .36, "wall_blue": .26, "laminate": .10, "cabinet": .40, "oak": .30, "metal_dark": .05, "alu": .45, "steel": .4, "rubber": .04, "plastic_black": .04, "plastic_white": .7, "print": .6, "print_gloss": .7, "concrete": .4, "clad": .6, "clad_dark": .15, "roof": .35, "plate": .25, "soffit": .44, "felt_night": .015, "oak_dark": .10, "oak_mid": .24, "leather_green": .03, "leather_tan": .13, "velvet": .05, "wool": .2, "terracotta": .16, "enamel_green": .04, "glass_green": .04, "croissant": .25, "print2": .55, "cabinet_green": .09, "sky_ceiling": .5, "case_glass": 0.0, "soil": .03, "felt_band": .16, "felt_petrol": .06, "engraved": .08, "engraved_floor": .35, "carpet_walk": .15, "carpet_lid": .12, "locker_blue": .20, "fabric_dark": .08, "fabric_petrol": .07, "print_cab": .5, "velvet_dark": .05, "walnut": .11}; ALBEDO.update(__import__("make_cab_things").tones())
 def gpu():
     """The graphics chip of a Mac bakes this in a minute or two; everything else uses the processor."""
     import bpy
@@ -456,8 +443,22 @@ def gpu():
     except Exception as e: print("no graphics chip for the bake:", e)
     return "CPU"
 
+def guests():
+    """The curved desks and the desk of the boss are models of their own, but they stand in the light: they throw their shade into the bake and are taken out again."""
+    import bpy, make_station_desk as desk
+    from mathutils import Matrix as Mx
+    C = Mx(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))); out = []; m12 = lambda a: Mx(((a[3], a[6], a[9], a[0]), (a[4], a[7], a[10], a[1]), (a[5], a[8], a[11], a[2]), (0, 0, 0, 1)))
+    def bring(path, places):
+        old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=ROOT + path); new = [o for o in bpy.data.objects if o not in old]; solid = [o for o in new if o.type == "MESH" and o.name.split("__")[0] == "desk" and not o.name.split("__")[1].startswith(("shadow", "opal"))]
+        for a in places:
+            for o in solid: c = o.copy(); bpy.context.collection.objects.link(c); c.matrix_world = C @ (m12(a) if isinstance(a, (list, tuple)) else a) @ C.inverted() @ o.matrix_world; out.append(c)
+        for o in new: bpy.data.objects.remove(o)
+    bring("/assets/tower/station_desk.glb", [desk.base(k) for k in desk.STAND]); bring("/assets/boss/boss_desk.glb", [OUT["SPOTS"]["boss_desk"][0]])
+    return out
+
 def bake(obs, samples):
     import bpy
+    away = guests()
     s = bpy.context.scene; s.render.engine = "CYCLES"; s.cycles.device = gpu(); s.cycles.samples = samples; s.cycles.use_denoising = False; s.cycles.max_bounces = 5; s.cycles.diffuse_bounces = 5; s.cycles.use_adaptive_sampling = False; s.render.threads_mode = "FIXED"; s.render.threads = 4
     s.cycles.caustics_reflective = False; s.cycles.caustics_refractive = False
     for m in bpy.data.materials:
@@ -510,6 +511,7 @@ def bake(obs, samples):
     J = joined("static", stat)
     for ch, k in enumerate("rgb"): t = time.time(); show(k); run(J, stat, [ch]); print("bake", k, round(time.time() - t), "s", flush=True)
     # movable things only get their own ambient occlusion
+    for o in away: bpy.data.objects.remove(o)
     show("r"); ramp.inputs["To Min"].default_value = .75; J.hide_render = True; s.cycles.samples = min(samples, 128)
     for pre in sorted({d.name.split("__")[0] for d in dyn}): m = [d for d in dyn if d.name.startswith(pre + "__")]; j = joined(pre, m); run(j, m, [0, 1, 2]); j.hide_render = True; bpy.data.objects.remove(j)
     bpy.data.objects.remove(J)
@@ -602,6 +604,7 @@ def main():
     for m in bpy.data.materials: m.use_nodes = True
     bpy.ops.export_scene.gltf(filepath=ROOT + "/assets/tower/tower.glb", export_format="GLB", export_yup=True, export_normals=True, export_tangents=False, export_texcoords=True, export_materials="EXPORT", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False, export_lights=False, export_cameras=False, export_image_format="NONE")
     import make_grain; make_grain.fix(ROOT + "/assets/tower/tower.glb")      # grain and brushing along every part
+    import make_station_desk; make_station_desk.patch_layout()                # the screens of the four curved desks
     print("done", round(time.time() - t), "s", os.path.getsize(ROOT + "/assets/tower/tower.glb") // 1024, "KB")
 
 
