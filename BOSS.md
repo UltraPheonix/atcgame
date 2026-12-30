@@ -33,3 +33,10 @@ people, machines), the best decision, the most expensive one, and what tomorrow 
 ## Built from what exists
 `systems/` (building, startup, machines with `works.status()`), `field/` (teams, surfaces, troubles), `sim/` (AI controllers, traffic, stands), `people/`, `floors/` (rooms).
 New code goes to `boss/`. The controllers of the AI get a skill, a tiredness and a load that change their reaction time and error rate.
+
+## What the boss sees and touches (owner: "incredibly immersive, many screens, many different teams, see what's going on, take over any station at any point")
+- **Home** is the owner's desk on its platform in the cab, with the whole field below; the **operations room** is the monitoring centre on level 9 with its video wall, where the teams' stations are. Both show the same boards; cameras follow what is happening.
+- **Boards**, all in the look of SCREENS.md: *Today* (what comes next, one line each, on a time line of three hours), *People* (who is where, load, tiredness, breaks), *Upkeep* (each machine: condition, due, parts, a slot you can drag), *Gates* (stands against time, conflicts in orange, drag a plane to another stand), *Runways* (direction, rate, surface, works), *Incident* (only during an emergency: clock, who has been called, what is closed, the next three decisions).
+- **Teams** (each with named, visible people or vehicles, a voice and a radio channel): controllers, technicians, airfield, fire and rescue, ramp and gates, snow and de-icing in winter, the liaison to Center and airlines.
+- **Take over:** sit down at any desk or station at any time; that person hands over in one sentence and steps aside, and you do the job with the same screens as in a controller's shift. Stand up and they take it back, telling you what changed.
+- **You hear it before you read it:** a voice that gets faster, two phones at once, the generator, rain on the glass, somebody calling your name.
