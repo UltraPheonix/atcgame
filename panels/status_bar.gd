@@ -88,7 +88,7 @@ func _top() -> float: return 70.0 - 46.0 * k
 func _lay(share: bool) -> void:
 	var sum := 0.0; for c in _row: sum += c[0]
 	var gap := 52.0
-	if share and not _row.is_empty(): k = clampf((size.x - 40.0 - _row.size() * 36.0) / sum, 1.0, 1.3); sum *= k; gap = clampf((size.x - 36.0 - sum) / _row.size(), 22.0, 150.0)
+	if share and not _row.is_empty(): k = clampf((size.x - 40.0 - _row.size() * 36.0) / sum, 1.0, 1.3); sum *= k; gap = clampf((size.x - 36.0 - sum) / _row.size(), 22.0, 300.0)
 	elif sum + gap * _row.size() > size.x - 800.0: gap = 34.0
 	for i in _row.size():
 		var c: Array = _row[i]; (c[1] as Callable).call(_x); _x += c[0] * k + gap
@@ -137,7 +137,7 @@ func _state() -> void:
 			else: UiKit.label(self, Rect2(x, 20, much, 44), "+ %d more" % (l.size() - n), int(UiKit.S_FACT * k), UiKit.DIM); break
 			n += 1
 	var lights := health(position_id); var hs := int(20 * k); var gap := 22.0
-	if part == "right" and not lights.is_empty(): var sum := 0.0; for h in lights: sum += UiKit.width(h[0], hs) + 24.0; gap = clampf((room - sum) / lights.size(), 14.0, 60.0)
+	if part == "right" and not lights.is_empty(): var sum := 0.0; for h in lights: sum += UiKit.width(h[0], hs) + 24.0; gap = clampf((room - sum) / lights.size(), 14.0, 120.0)
 	var hx := _x
 	for h in lights:
 		var hw := UiKit.width(h[0], hs) + 24.0

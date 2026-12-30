@@ -5,7 +5,7 @@ extends RefCounted
 const P := Aircraft.Phase
 const Flow := preload("res://tower/interior/flow.gd")
 const REQ := {&"CLEARANCE": "Clearance", &"PUSH": "Pushback", &"TAXI": "Taxi", &"TAKEOFF": "Takeoff", &"CROSS": "Crossing", &"LANDING": "Landing", &"TAXI_IN": "Taxi in", &"CHECKIN": "An answer", &"HANDOFF": "The next desk", &"STUCK": "Help", &"VECTOR": "A heading"} ## "waits for ..."
-const ASKS := {&"TAKEOFF": "Ready to go", &"CHECKIN": "Checking in", &"HANDOFF": "Next desk", &"STUCK": "Cannot move", &"VECTOR": "Heading"} ## on the strip, where REQ would sound odd
+const ASKS := {&"CLEARANCE": "Asks for its route", &"PUSH": "Asks to push back", &"TAXI": "Asks to taxi", &"TAXI_IN": "Asks to taxi", &"TAKEOFF": "Ready to go", &"CHECKIN": "Checking in", &"HANDOFF": "Asks for next desk", &"STUCK": "Cannot move", &"VECTOR": "Asks for heading"} ## on the strip, where REQ would sound odd
 const EMERG := {"engine": "Engine failure", "medical": "Sick passenger", "fuel": "Low on fuel", "radio": "Radio is dead", "gear": "Wheels stuck", "bird": "Hit a bird", "hydraulic": "Brakes weak"}
 const LEGEND := {
 	&"DEL": ["Flight", "Stand", "Runway", "Departure", "Level", "Status"], &"GND": ["Flight", "Stand", "Runway", "Route", "Level", "Status"],
@@ -281,11 +281,11 @@ static func doing(ac: Aircraft, f: Dictionary, pos: StringName) -> Array:
 			var w: String = "To " + ac.direct_fix if ac.direct_fix != "" and ac.asg_heading < 0.0 else ("Heading " + Units.hdg3(ac.asg_heading) if ac.asg_heading >= 0.0 else ("On approach" if ac.approach_runway != "" else "Coming in"))
 			return [w, high if pos == &"APP" else "%d mi" % roundi(final_nm(ac) if ac.established else Units.dist_nm(ac.pos, Vector3.ZERO)), ""]
 		P.FINAL: return [("With Approach" if ac.controller == &"APP" and pos != &"APP" else ("Cleared to land" if ac.cleared_land else "Not cleared yet")), "%.1f mi" % maxf(final_nm(ac), 0.0), "Not cleared yet"]
-		P.LANDING_ROLL: return ["Rolling out", "%d kt" % roundi(ac.gs), ""]
+		P.LANDING_ROLL: return ["Slowing down", "%d kt" % roundi(ac.gs), ""]
 		P.VACATING:
 			var over := Airport.pair_of(ac.pos, 8.0); var at := where(ac)
 			if ac.holding: return ["Holding at", at if at != "" else "the line", "Cross %s, at %s" % [cross_runway(ac), at] if ac.request == &"CROSS" and at != "" else ""]
-			return ["Crossing" if over != "" and over != _pair(landing_runway(ac)) or ac.tags.get("cross_ok", false) else "Vacating", "%d kt" % roundi(ac.gs), ""]
+			return ["Crossing" if over != "" and over != _pair(landing_runway(ac)) or ac.tags.get("cross_ok", false) else "Off the runway", "%d kt" % roundi(ac.gs), ""]
 		P.TAXI_IN:
 			if ac.give_way_to != "": return ["Gives way to", ac.give_way_to, ""]
 			var on := where(ac); return ["Holding" if ac.holding or ac.taxi_nodes.is_empty() else "Taxiing", "on " + on if on != "" else "%d kt" % roundi(ac.gs), ""]

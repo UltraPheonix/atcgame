@@ -113,10 +113,14 @@ func select_next() -> void:
 	var n := next_caller()
 	if n != null: Game.set_active_position(n.controller); Game.select(n)
 
+var first: Aircraft = null              ## the guide of the first shift speaks of this one: F brings it before all others
 ## Whom the key F brings: most urgent first at all desks of the player, again and again down the list.
 func next_caller() -> Aircraft:
-	var w := []
-	for p in Airport.POSITIONS: if Game.is_player(p): w.append_array(due(p).filter(func(x): return x.calling))
+	if first != null and first != ac and Sim.aircraft.has(first) and Game.is_player(first.controller): return first
+	var w := []; var all := []
+	for p in Airport.POSITIONS: if Game.is_player(p): all.append_array(due(p))
+	w = all.filter(func(x): return x.calling)
+	if w.is_empty(): w = all                             # nobody calls: then the ones that are finished here and go to the next desk
 	if w.is_empty(): return null
 	w.sort_custom(func(a, b): return a.rank > b.rank)
 	var i := -1

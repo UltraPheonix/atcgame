@@ -90,17 +90,17 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 			return [_s("to", "Give way to", "traffic", "window", _others(ac, func(o): return o.on_ground and not o.phase in [P.PARKED, P.ARRIVED])),
 				_s("side", "Coming from", "choice", "window", [_o("ahead", "Ahead"), _o("left", "Left"), _o("right", "Right")])]
 		"CROSS":
-			return [_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw)),
+			return [_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw) + [
 				_s("after", "Then", "choice", "you", [_o("", "Continue"), _o("short", "Hold short of the next runway"), _o("ground", "Contact Ground")])]
 		"LUAW":
-			return [_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw)),
+			return [_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw) + [
 				_s("final", "Traffic on final", "choice", "radar", _final_traffic())]
 		"TAKEOFF":
 			return [_s("wake", "Wake caution, behind", "traffic", "radar", [_o("", "None")] + _others(ac, func(o): return not o.is_arrival and not o.on_ground)),
 				_s("final", "Traffic on final", "choice", "radar", _final_traffic()),
 				_s("heading", "After takeoff", "heading", "strip", [_o(-1, "Fly the departure"), _o(-2, "Runway heading")]),
 				_s("wind", "Wind", "wind", "wind", [], true),
-				_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw))]
+				_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw)
 		"CONTINUE", "LAND":
 			var out := [_s("sequence", "Number", "choice", "radar", range(1, 6).map(func(n): return _o(n, str(n))))]
 			if int(cmd.get("sequence", 1)) > 1:
@@ -162,6 +162,9 @@ static func _sorted(a: Array) -> Array:
 static func _short_options() -> Array:
 	return Airport.RWY.keys().map(func(r): return _o(r, r))
 
+## The taxiway is only asked for while the plane stands at a line. One that is lined up already, or is still far away, has none to name.
+static func _where_it_holds(ac: Aircraft, rw: String) -> Array:
+	return [_s("at", "At taxiway", "choice", "surface", _hold_options(rw))] if ac.phase != P.LINED_UP and Phraseology.hold_point(ac) != "" else []
 static func _hold_options(rw: String) -> Array:
 	var pair: String = Airport.RWY[rw].pair if Airport.RWY.has(rw) else rw
 	var seen := {}

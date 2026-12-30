@@ -1,22 +1,29 @@
 extends RefCounted
-## "Your first shift" from the first card to the last, played by somebody who does what the cards say, slowly, and once by somebody who does nothing.
+## "Your first shift", played by somebody who reads every card slowly and does exactly what it says, with the keys that it names, and once by somebody who does nothing.
+## Measured: when the first pilot calls, when the first plane lands, and how long the player ever has nothing to do in the first eight minutes.
+const READ := 5.0                  ## s that a new player needs for one card
+const FIRST_CALL := 20.0
+const FIRST_LANDING := 120.0
+const NEXT_JOB := 40.0
+const IDLE := 45.0
 var out := []
 var tree: SceneTree
 func ok(b: bool, what: String) -> void:
-	if not b: out.append(what)
+	if not b and not out.has(what): out.append(what)
 func frames(n := 3) -> void:
 	for i in n: await tree.process_frame
 
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame
-	var had: Dictionary = Settings.data.duplicate(true); Settings.data["game/tutorial_done"] = false
+	var had: Dictionary = Settings.data.duplicate(true); Settings.data["game/tutorial_done"] = false; Settings.data["game/help"] = "trainee"
 	var main: Node3D = load("res://core/main.gd").new(); tree.root.add_child(main); await frames(6); var menu = main.mods.menu; var hud = main.mods.hud
 	for lazy in [false, true]:
-		menu._launch(menu.SCENARIOS[0]); await frames(2); Sim.running = false
+		menu._launch(menu.SCENARIOS[0]); await frames(3); Sim.running = false
 		var tut = hud.tutorial; ok(tut != null, "no guide appears"); if tut == null: break
+		ok(Game.player.seated != null and Game.player.seated.pos_id == &"TWR", "the player does not sit at the Tower desk")
 		if not lazy: await corner(hud, tut)
-		if lazy: await idle(tut)
-		else: await walk(tut)
+		if lazy: idle(tut)
+		else: await play(tut)
 		Game.to_menu(); await frames(2)
 	Settings.data = had; Settings.save_file(); main.queue_free(); await frames(3)
 	return out
@@ -37,42 +44,62 @@ func corner(hud, tut) -> void:
 		for i in l.size():
 			ok(l[i][2] == l[i][3], "%s: '%s' is cut to '%s'" % [where, l[i][3], l[i][2]])
 			for j in range(i + 1, l.size()): if (l[i][1] as Rect2).grow(-1.0).intersects(l[j][1]): out.append("%s: '%s' and '%s' lie on top of each other" % [where, l[i][2].left(40), l[j][2].left(40)])
-		var card: Rect2 = tut.get("card") if tut.get("card") != null else Rect2(18, tut.size.y - 176.0, 432, 146)
+		var card: Rect2 = tut.card
 		for x in l: if x[0] == hud.view: ok(not card.grow(-4.0).intersects(x[1]), "%s: '%s' is behind the card" % [where, x[2].left(50)])
-	UiKit.spy = Callable(); hud.tip = {}; hud.lines = []; hud.toasts = []; Game.player.unfocus(); tree.root.size = was; await frames(2)
+	UiKit.spy = Callable(); hud.tip = {}; hud.lines = []; hud.toasts = []; Game.player.unfocus(); tut.learnt.clear(); tree.root.size = was; await frames(2)
 
-## Somebody who does not touch a thing: the cards must not tick themselves.
+func step(tut) -> void: Sim.step(0.1); tut._process(0.1); if tut.brain() != null: tut.brain()._process(0.1)
+
+## Somebody who does not touch a thing: no card ticks itself, nobody crashes, and the first planes land all the same.
 func idle(tut) -> void:
-	tut._turned = 200.0; tut._from = Vector3(900, 0, 0); tut.seen.focus = "x"
-	var done := []
-	for k in 6000:
-		Sim.step(0.1); tut._process(0.1)
-		if tut.i >= 3 and not done.has(tut.i): done.append(tut.i)
-	ok(tut.i <= 3 and Game.selected == null, "nobody touched anything, and the guide is at '%s'" % tut.steps[mini(tut.i, tut.steps.size() - 1)].title)
-	var given: Array = tut.seen.keys().filter(func(k): return str(k) in ["CONTACT", "to_ground", "to_approach"]); ok(given.is_empty(), "the other desks sent planes on, and the guide thinks it was the player: %s" % [given])
+	for k in 6000: step(tut); if not is_instance_valid(tut) or tut.is_queued_for_deletion(): break
+	ok(is_instance_valid(tut) and not tut.is_queued_for_deletion(), "the guide went away although nobody did anything"); if not is_instance_valid(tut): return
+	ok(tut.learnt.is_empty(), "nobody touched anything, and the guide thinks these are learnt: %s" % [tut.learnt.keys()]); ok(Game.selected == null, "a plane is chosen by itself")
+	ok(Sim.landed >= 2, "without help from the player %d planes land in ten minutes" % Sim.landed); ok(Sim.go_arounds == 0, "%d go-arounds while the supervisor should help" % Sim.go_arounds); ok(not Sim.crashed, "a crash in the first shift")
 
-func walk(tut) -> void:
-	var at := {}; var last := -1; var wait := 0.0; var first_plane := -1.0; var tw: Vector3 = Game.player.global_position
-	while Sim.time < 1500.0:
-		Sim.step(0.1)
-		if not is_instance_valid(tut) or tut.is_queued_for_deletion(): break
-		tut._process(0.1); wait -= 0.1
-		if first_plane < 0.0 and not Sim.aircraft.is_empty(): first_plane = Sim.time
-		if tut.i != last: last = tut.i; at[last] = roundi(Sim.time); wait = 12.0       # reading takes a while
-		if tut.i >= tut.steps.size(): break
-		match tut.i:
-			0: tut._turned += 2.0
-			1: if wait < 0.0: Game.player.global_position = tw + Vector3(3, 0, 0)
-			2: if wait < 0.0: Bus.player_focus_changed.emit("asde_twr"); Bus.player_focus_changed.emit("")
-			_:
-				if wait > 0.0 or Radio.busy(&"TWR") or Radio.queue_len(&"TWR") > 0: continue
-				var s: Dictionary = Sim.ai.suggest(&"TWR")
-				if tut.i == 3:
-					if not tut._mine().is_empty(): Game.select(tut._mine()[0])
-				elif not s.is_empty(): Game.select(s.ac); Radio.transmit(&"TWR", s.ac, s.cmds); wait = 14.0
-	print("  cards begin at (s): ", at, " landed ", Sim.landed, " departed ", Sim.departed, " go-arounds ", Sim.go_arounds)
-	ok(first_plane >= 0.0, "not a single aircraft in the first shift")
-	ok(at.size() >= 12 and (not is_instance_valid(tut) or tut.is_queued_for_deletion() or tut.i >= tut.steps.size()), "the guide stops at card %d of 12: %s" % [last + 1, tut.steps[last].title if is_instance_valid(tut) and last < tut.steps.size() else ""])
-	ok(Sim.time < 1300.0, "it takes %d minutes, the shift has 25" % roundi(Sim.time / 60.0)); ok(Sim.go_arounds == 0, "%d go-arounds although every card was followed" % Sim.go_arounds)
-	ok(Settings.get_v("game/tutorial_done"), "it is not ticked off in the menu")
+## Does what the card says, five seconds after it says it, with the key that stands on it.
+func play(tut) -> void:
+	var b = tut.brain(); var first_call := -1.0; var landing := -1.0; var job := -1.0; var quiet := 0.0; var worst := 0.0; var worst_at := 0.0; var card := ""; var since := 0.0; var story := []; var done_at := -1.0; var learnt := {}
+	b.desks = [Desk.new()]
+	while Sim.time < 900.0:
+		step(tut)
+		if not is_instance_valid(tut) or tut.is_queued_for_deletion(): done_at = Sim.time; break
+		var c: Dictionary = tut.card_now; if c.is_empty(): continue
+		if first_call < 0.0 and Sim.aircraft.any(func(a): return a.controller == &"TWR" and a.request == &"LANDING"): first_call = Sim.time
+		if landing < 0.0 and tut._landed != null: landing = Sim.time
+		if landing >= 0.0 and job < 0.0 and c.has("t"): job = Sim.time
+		for l in tut.learnt: if not learnt.has(l): learnt[l] = roundi(Sim.time)
+		# something to do: a card that asks for a hand, or a voice on the own frequency
+		if c.kind in ["wait", "watch"] and not Radio.busy(&"TWR"):
+			quiet += 0.1
+			if quiet > worst and Sim.time < 480.0: worst = quiet; worst_at = Sim.time - quiet
+		else: quiet = 0.0
+		var name_ := "%s %s %s %s" % [c.kind, c.get("t", ""), c.ac.callsign if c.has("ac") else "", c.get("key", "")]
+		if name_ != card: card = name_; since = Sim.time; story.append("%4d  %-12s %s | %s | [%s] %s" % [Sim.time, c.kind, c.title, c.body, c.get("key", ""), c.get("act", "")])
+		if Sim.time - since < READ: continue
+		since = Sim.time
+		match c.kind:
+			"select": b.select_next(); ok(Game.selected == c.ac, "F brings %s and the card speaks of %s" % [Game.selected.callsign if Game.selected else "nobody", c.ac.callsign])
+			"order", "undo": ok(b.type_key(KEY_BACKSPACE if c.key == "Backspace" else OS.find_keycode_from_string(c.key)), "the key %s does nothing (%s)" % [c.key, c.act])
+			"send": ok(b.type_key(KEY_SPACE), "Space does not say it")
+			"alone": # knows how it goes by now
+				if Game.selected != c.ac or b.ac != c.ac: Game.select(c.ac)
+				elif b.cmd_of(c.t).is_empty(): b.pick(c.t)
+				else: b.type_key(KEY_SPACE)
+			"blank": ok(false, "a blank stays open at the easiest level: %s" % c.act)
+			"look": tut._turned += 100.0; tut._learn("look")
+			"lean": Bus.player_focus_changed.emit("asde_twr"); Bus.player_focus_changed.emit("")
+			"walk": Game.player.stand_up(); tut._stood = Game.player.global_position + Vector3(3, 0, 0); tut._up = true
+			"sit": Game.player._place(Game.tower.seat_transform(&"TWR", true)); Game.player._gliding = false; Game.player.sit(Game.tower.chairs[&"TWR"])
+	for s in story: print("  ", s)
+	print("  first call %.0f s, first landing %.0f s, next job %.0f s later, longest time without anything to do %.0f s (from %.0f s), learnt %s, over at %.0f s; landed %d, departed %d, go-arounds %d" % [first_call, landing, job - landing, worst, worst_at, learnt, done_at, Sim.landed, Sim.departed, Sim.go_arounds])
+	ok(first_call >= 0.0 and first_call <= FIRST_CALL, "the first pilot calls after %.0f s" % first_call); ok(landing >= 0.0 and landing <= FIRST_LANDING, "the first landing comes after %.0f s" % landing)
+	ok(job >= 0.0 and job - landing <= NEXT_JOB, "%.0f s after the landing there is something to do" % (job - landing)); ok(worst <= IDLE, "%.0f s without anything to do, from %.0f s on" % [worst, worst_at])
+	ok(learnt.size() == tut.LESSONS.size() if is_instance_valid(tut) else learnt.size() == 8, "not everything was learnt: %s" % [learnt]); ok(done_at > 0.0, "the guide never ends")
+	ok(Sim.go_arounds == 0, "%d go-arounds although every card was followed" % Sim.go_arounds); ok(Settings.get_v("game/tutorial_done"), "it is not ticked off in the menu")
 	await frames(2)
+
+## Stands in for the Talk screen: the player is always near enough.
+class Desk extends Node:
+	var position_id := &"TWR"
+	func in_reach() -> bool: return true
