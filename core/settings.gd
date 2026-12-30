@@ -52,6 +52,7 @@ func get_v(key: String) -> Variant:
 	return data.get(key, DEFAULTS.get(key))
 
 func set_v(key: String, value: Variant, save := true) -> void:
+	if value is float: value = float("%.4f" % value)      # 0.95000000000000007 from a slider is not what comes back from the file
 	if data.get(key) == value: return
 	data[key] = value
 	if save: save_file()
