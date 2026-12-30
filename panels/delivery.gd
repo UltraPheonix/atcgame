@@ -1,60 +1,74 @@
 extends PanelCommon
-## Flight data desk of Clearance Delivery: the filed plan as a form, what a controller compares before speaking, the clearance being
-## put together, and the readback next to what was said. Strips can carry mistakes; the panel lays the facts side by side and leaves
-## it to the player to notice (trainee help also marks what looks wrong).
+## Flight plan: the flight that Delivery gives its route to. On top who it is; then a table with what the plan says, what you are going to say and what the
+## pilot read back; below it the facts to compare before you speak, a compass with the ways out, the whole sentence, and what the white key does next.
+## The values are set with the metal knobs under the screen. Plans can carry mistakes: the page lays the facts side by side and leaves it to the player to see it.
 
-const LX := 14.0
-const LW := 290.0
-const MX := 318.0
-const FW := 560.0
-const RX := 892.0
-const RW := 374.0
-const TOP := 68.0
-const PICK_Y := 508.0
-const HEARD := [["dest", "Cleared to"], ["sid", "Departure"], ["alt", "First altitude"], ["cruise", "Cruise"], ["freq", "Departure frequency"], ["squawk", "Code"]]
+const COL := [0.0, 236.0, 520.0, 800.0]                       ## caption, plan, you say, read back
+const HEARD := [["dest", "Flies to"], ["sid", "Way out"], ["alt", "First height"], ["cruise", "Later height"], ["freq", "Radio after take-off"], ["squawk", "Radar code"]]
 const FL_NOTE := ["even", "odd"]
+const HEAD_H := 90.0
+const ROW_H := 58.0
+const FACT_H := 44.0
 
 var ac: Aircraft = null
 var work := {}                   ## aircraft id -> {draft, stage: draft|sent|heard|done|handed, cmd, heard, text, t, note, checks}
-var queue: PanelCommon.Scroller
-var _list: Control
-var _rows: Array = []            ## [[aircraft or heading text, y, h], ...]
-var _pick: Control               ## pickers, shown while the clearance is being put together
-var _sid: UiKit.Seg; var _alt: UiKit.Seg; var _fl: UiKit.Seg
-var _code_old: UiKit.Btn; var _code_new: UiKit.Btn
-var _read: UiKit.Btn; var _wait_btn: UiKit.Btn; var _accept: UiKit.Btn; var _correct: UiKit.Btn; var _hand: UiKit.Btn
-var _hot := -1
 var _words := ""
+var _new := ""                   ## the code the computer gave
+var _check_y := 0.0
 
 func build() -> void:
-	queue = PanelCommon.Scroller.new(); queue.position = Vector2(LX, TOP + 40); queue.size = Vector2(LW, size.y - TOP - 54); add_child(queue)
-	_list = Control.new(); _list.size = queue.size; _list.mouse_filter = Control.MOUSE_FILTER_PASS; _list.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_list.draw.connect(_draw_queue); _list.gui_input.connect(_queue_input); _list.mouse_exited.connect(func(): _hot = -1; _list.queue_redraw()); queue.content.add_child(_list)
-	_pick = Control.new(); _pick.position = Vector2(MX, PICK_Y); _pick.size = Vector2(size.x - MX - 14, 200); _pick.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_pick)
-	_sid = _seg(Vector2(14, 34), 450, Airport.DEP_FIXES.keys().map(func(k): return {"value": Airport.DEP_FIXES[k].sid, "label": Airport.DEP_FIXES[k].sid, "note": {"SALTY": "north", "EMBER": "east", "DUNES": "south", "WESTN": "west"}.get(k, "")}), "sid")
-	_alt = _seg(Vector2(484, 34), 450, [3000, 4000, 5000, 6000, 7000].map(func(a): return {"value": a, "label": PanelCommon.thousands(a), "note": "standard" if a == 5000 else " "}), "alt")
-	_fl = _seg(Vector2(14, 132), 450, [], "cruise")
-	_code_old = UiKit.Btn.new("", UiKit.Btn.NORMAL, 22, Vector2(218, 56)); _code_old.position = Vector2(484, 132); _code_old.pressed.connect(func(): _set_value("squawk", _code_old.get_meta("v", ""))); _pick.add_child(_code_old)
-	_code_new = UiKit.Btn.new("New code", UiKit.Btn.NORMAL, 22, Vector2(218, 56)); _code_new.position = Vector2(714, 132); _code_new.note = "ask the computer"; _code_new.pressed.connect(_new_code); _pick.add_child(_code_new)
-	var by := size.y - 82.0
-	_wait_btn = _button("Stand by", UiKit.Btn.NORMAL, Vector2(MX + 14, by), 170, func(): Radio.transmit(&"DEL", ac, [{"t": "STANDBY"}]))
-	_read = _button("Read clearance", UiKit.Btn.PRIMARY, Vector2(size.x - 14 - 14 - 300, by), 300, read)
-	_correct = _button("Correct it", UiKit.Btn.DANGER, Vector2(size.x - 28 - 300 - 220, by), 204, correct)
-	_accept = _button("Readback correct", UiKit.Btn.PRIMARY, Vector2(size.x - 28 - 300, by), 300, accept)
-	_hand = _button("Hand to Ground", UiKit.Btn.PRIMARY, Vector2(size.x - 28 - 300, by), 300, hand_over)
 	Bus.selection_changed.connect(func(_a): tick(0.0)); Bus.radio_message.connect(_on_radio); Bus.aircraft_removed.connect(func(a): work.erase(a.id); if ac == a: ac = null)
 	Bus.staffing_changed.connect(func(): tick(0.0)); Bus.settings_changed.connect(func(): tick(0.0))
 
 func fresh() -> void:
 	work.clear(); ac = null
 
-func _seg(p: Vector2, w: float, options: Array, key: String) -> UiKit.Seg:
-	var s := UiKit.Seg.new(options, null, 22, 56.0); s.position = p; s.picked.connect(func(v): _set_value(key, v)); _pick.add_child(s); PanelCommon.even(s, w, 56.0)
-	return s
+## The metal strip under this screen (core/control_strip.gd).
+func controls() -> Array:
+	var ways: Array = ["SALTY", "EMBER", "DUNES", "WESTN"].map(func(k): return Airport.DEP_FIXES[k].sid)
+	return [
+		{"kind": "list", "id": "pick", "text": "Turn: next flight", "say": "next flight, press: who waits longest", "write": step, "press": _longest},
+		{"kind": "turn", "id": "way", "text": "Way out", "names": ["N", "E", "S", "W"], "values": ways, "read": func(): return _now("sid"), "write": func(v): _set_value("sid", v)},
+		{"kind": "turn", "id": "height", "text": "First height", "names": ["3", "4", "5", "6", "7"], "values": [3000, 4000, 5000, 6000, 7000], "read": func(): return _now("alt"), "write": func(v): _set_value("alt", v)},
+		{"kind": "knob", "id": "cruise", "text": "Later height", "min": 30.0, "max": 430.0, "step": 10.0, "read": _cruise, "write": func(v): _set_value("cruise", int(v))},
+		{"kind": "keys", "cols": 3, "keys": [
+			{"id": "code", "text": "New code", "say": "ask the computer for another radar code", "press": _new_code, "lamp": func(): return "wait" if ac != null and PanelCommon.guide("CLEARANCE") == 2 and _stage() == "draft" and not _used(str(_now("squawk"))).is_empty() else ""},
+			{"id": "standby", "text": "Stand by", "say": "tell the pilot to wait a moment", "press": stand_by},
+			{"id": "correct", "text": "Correct it", "say": "the pilot read it back wrong: say it again", "press": correct, "lamp": func(): return "wait" if _stage() == "heard" else ""}]},
+		{"kind": "wide", "id": "go", "text": "Next step", "say": func(): return next_step(), "press": go, "lamp": func(): return "white" if _stage() in ["draft", "heard", "done"] and mine() else ""}]
 
-func _button(t: String, kind: int, p: Vector2, w: float, f: Callable) -> UiKit.Btn:
-	var b := UiKit.Btn.new(t, kind, 24, Vector2(w, 56)); b.position = p; b.size = Vector2(w, 56); b.pressed.connect(f); add_child(b)
-	return b
+func _longest() -> void: var w := waiting(); if not w.is_empty(): PanelCommon.pick(w[0])
+func _stage() -> String: return str(job().get("stage", ""))
+func _cruise() -> float: var v: Variant = _now("cruise"); return float(v) if v != null else 30.0
+func _now(k: String) -> Variant: var w := job(); return null if w.is_empty() else (w.draft if w.stage == "draft" else w.cmd).get(k)
+
+## Everybody who can stand on this desk, in the order of the knob: who calls, who has the route already, who comes later.
+func queue() -> Array:
+	var l := Sim.aircraft.filter(func(a): return handles(a) and a.request == &""); l.sort_custom(func(a, b): return a.sched_time < b.sched_time if a.has_clearance == b.has_clearance else a.has_clearance); return waiting() + l
+func step(by: int) -> void:
+	var l := queue(); if l.is_empty(): return
+	var i := l.find(ac); PanelCommon.pick(l[posmod(i + by, l.size()) if i >= 0 else 0]); tick(0.0)
+
+## What the white key does now.
+func next_step() -> String:
+	if ac == null: return "Nobody is on this screen"
+	match _stage():
+		"draft": return "Say it to %s" % ac.callsign if missing().is_empty() else "Still to choose: " + ", ".join(missing())
+		"sent": return "Wait for the pilot"
+		"heard": return "Everything is right"
+		"done": return "Send %s to Ground" % ac.callsign
+	return "Next flight"
+func go() -> void:
+	if not mine() or ac == null: UiKit.click("error"); return
+	var st := _stage()
+	if st == "draft" and missing().is_empty(): read()
+	elif st == "heard" and _progress(job()) >= 1.0: accept()
+	elif st == "done" and ac.has_clearance: hand_over()
+	elif st == "handed": step(1)
+	else: UiKit.click("error")
+func stand_by() -> void:
+	if ac == null or not mine() or ac.request == &"" or _stage() != "draft": UiKit.click("error"); return
+	Radio.transmit(&"DEL", ac, [{"t": "STANDBY"}]); job().note = "They wait until you call"; tick(0.0)
 
 # ------------------------------------------------------------------ the flight on the desk
 func mine() -> bool: return Game.is_player(&"DEL")
@@ -70,25 +84,20 @@ func waiting() -> Array:
 func _choose() -> void:
 	if handles(Game.selected) and Sim.aircraft.has(Game.selected): _show(Game.selected); return
 	if ac != null and Sim.aircraft.has(ac) and handles(ac): return
-	var w := waiting()
-	if w.is_empty(): w = Sim.aircraft.filter(func(a): return handles(a) and not a.has_clearance)
+	var w := queue() # nobody at the gates any more: the last one that went to Ground stays to be read
+	if w.is_empty(): w = Sim.aircraft.filter(func(a): return not a.is_arrival and a.on_ground and a.phase != PH.CRASHED)
 	_show(w[0] if not w.is_empty() else null)
 
 func _show(a: Aircraft) -> void:
 	if a == ac: return
-	ac = a
-	if ac == null: return
-	var o := []
-	for k in range(-2, 3):
-		var v: int = ac.cruise_fl + k * 10
-		if v >= 30 and v <= 430: o.append({"value": v, "label": level_text(v), "note": FL_NOTE[(v / 10) % 2]})
-	_fl.set_options(o, null, 56.0); PanelCommon.even(_fl, 450.0, 56.0)
+	ac = a; _new = ""
 
 func job() -> Dictionary:
 	if ac == null: return {}
 	if not work.has(ac.id):
-		var filled := PanelCommon.help() == "trainee"
-		work[ac.id] = {"stage": "draft", "draft": filed(ac) if filled else {}, "cmd": {}, "heard": {}, "text": "", "t": 0.0, "note": "", "checks": {}, "filed": filed(ac)}
+		# Easy: everything is filled in. Normal: what the computer knows by itself; the way out and the first height are yours. Expert: nothing
+		var full := filed(ac); var draft: Dictionary = full if PanelCommon.guide("CLEARANCE") == 2 else ({"cruise": full.cruise, "squawk": full.squawk} if PanelCommon.help() == "controller" else {})
+		work[ac.id] = {"stage": "draft", "draft": draft.duplicate(), "cmd": {}, "heard": {}, "text": "", "t": 0.0, "note": "", "checks": {}, "filed": filed(ac)}
 	var w: Dictionary = work[ac.id]
 	if ac.has_clearance and w.stage in ["draft", "sent"] and w.cmd.is_empty(): w.stage = "done"; w.cmd = {"dest": ac.destination, "sid": ac.sid, "alt": ac.initial_alt, "cruise": ac.cruise_fl, "squawk": ac.squawk, "freq": Airport.FREQ[&"APP"]}; w.heard = w.cmd
 	return w
@@ -112,18 +121,19 @@ func _new_code() -> void:
 	var w := job()
 	if w.is_empty(): return
 	var planned := str(ac.tags.get("plan", {}).get("squawk", ""))
-	if same_code(ac).is_empty() and (planned == "" or planned == ac.squawk): _set_value("squawk", ac.squawk); w.note = "%s is free. The computer keeps it" % ac.squawk; return
-	if planned != "" and planned != ac.squawk: _code_new.set_meta("v", planned); _set_value("squawk", planned); return
+	if same_code(ac).is_empty() and (planned == "" or planned == ac.squawk): _set_value("squawk", ac.squawk); w.note = "%s is free: the computer keeps it" % ac.squawk; return
+	if planned != "" and planned != ac.squawk: _new = planned; _set_value("squawk", planned); return
 	var used := {}
 	for a in Sim.aircraft: used[a.squawk] = true
 	var c := "";
 	for i in 200:
 		c = "%d%d%d%d" % [randi_range(1, 6), randi_range(0, 7), randi_range(0, 7), randi_range(1, 7)]
 		if not used.has(c): break
-	_code_new.set_meta("v", c); _set_value("squawk", c)
+	_new = c; _set_value("squawk", c)
 
 static func same_code(a: Aircraft) -> Array:
 	return Sim.aircraft.filter(func(o): return o != a and o.squawk == a.squawk and a.squawk != "" and o.phase != Aircraft.Phase.ARRIVED)
+func _used(code: String) -> Array: return Sim.aircraft.filter(func(o): return o != ac and o.squawk == code and code != "" and code != "<null>" and o.phase != PH.ARRIVED)
 
 func command() -> Dictionary:
 	var c := {"t": "CLEARANCE", "dest": ac.destination, "after": 10, "freq": Airport.FREQ[&"APP"]}
@@ -132,7 +142,7 @@ func command() -> Dictionary:
 
 func missing() -> Array:
 	var d: Dictionary = job().get("draft", {}); var out := []
-	for k in [["sid", "a departure"], ["alt", "a first altitude"], ["cruise", "a cruise level"], ["squawk", "a code"]]:
+	for k in [["sid", "the way out"], ["alt", "the first height"], ["cruise", "the later height"], ["squawk", "a code"]]:
 		if not d.has(k[0]) or str(d[k[0]]) == "": out.append(k[1])
 	return out
 
@@ -192,108 +202,17 @@ func hand_over() -> void:
 
 # ------------------------------------------------------------------ every tenth of a second
 func tick(_d: float) -> void:
-	_choose(); _rebuild_rows()
-	var w := job(); var st: String = w.get("stage", ""); var me := mine() and ac != null
-	_pick.visible = st == "draft" and ac != null
-	_read.visible = st in ["draft", "sent"] and ac != null; _wait_btn.visible = _read.visible and st == "draft"; _accept.visible = st == "heard"; _correct.visible = st == "heard"; _hand.visible = st in ["done", "handed"]
-	if ac != null:
-		var miss := missing()
-		_read.set_disabled_soft(not me or st != "draft" or not miss.is_empty()); _read.text = "Reading" if st == "sent" else "Read clearance"
-		_wait_btn.set_disabled_soft(not me or ac.request == &""); _accept.set_disabled_soft(not me or _progress(w) < 1.0); _correct.set_disabled_soft(not me or _progress(w) < 0.4)
-		_hand.set_disabled_soft(not me or st != "done" or not ac.has_clearance)
-		if st == "draft":
-			_sid.value = w.draft.get("sid"); _alt.value = w.draft.get("alt"); _fl.value = w.draft.get("cruise")
-			var sq := str(w.draft.get("squawk", "")); var old: String = w.filed.squawk
-			_code_old.text = old; _code_old.note = "filed"; _code_old.set_meta("v", old); _code_old.on = sq == old and old != ""
-			var nw := str(_code_new.get_meta("v", "")); var is_new := sq != "" and sq != old
-			_code_new.on = is_new; _code_new.text = sq if is_new else "New code"; _code_new.note = "new code" if is_new else "ask the computer"
-			if nw != "" and not is_new: _code_new.remove_meta("v")
-			_words = PanelCommon.full_freqs(Radio.preview(&"DEL", ac, [command()])) if miss.is_empty() else "Still to choose: " + ", ".join(miss)
-			for b in _pick.find_children("*", "BaseButton", true, false): b.set_disabled_soft(not me)
-	queue_redraw(); _list.queue_redraw()
+	_choose(); var w := job()
+	if not w.is_empty() and w.stage == "draft": var miss := missing(); _words = PanelCommon.full_freqs(Radio.preview(&"DEL", ac, [command()])) if miss.is_empty() else ""
+	again()
 
 func _progress(w: Dictionary) -> float:
 	return clampf((Sim.time - float(w.get("t", 0.0))) / maxf(float(w.get("dur", 4.0)), 0.1), 0.0, 1.0)
 
-# ------------------------------------------------------------------ queue on the left
-func _rebuild_rows() -> void:
-	_rows.clear(); var y := 0.0; var calling := waiting()
-	for a in calling: _rows.append([a, y, 72.0]); y += 78.0
-	if calling.is_empty(): _rows.append(["Nobody is calling", y, 34.0]); y += 40.0
-	var ready := Sim.aircraft.filter(func(a): return handles(a) and a.has_clearance and a.request == &"")
-	if not ready.is_empty():
-		_rows.append(["Cleared, still here", y + 6, 30.0]); y += 42.0
-		for a in ready: _rows.append([a, y, 72.0]); y += 78.0
-	var later := Sim.aircraft.filter(func(a): return handles(a) and not a.has_clearance and a.request == &"")
-	later.sort_custom(func(a, b): return a.sched_time < b.sched_time)
-	if not later.is_empty():
-		_rows.append(["Later", y + 6, 30.0]); y += 42.0
-		for a in later: _rows.append([a, y, 72.0]); y += 78.0
-	queue.content.size = Vector2(LW, maxf(y, queue.size.y)); _list.size = queue.content.size; queue.content_h = y
-
-func _row_at(p: Vector2) -> int:
-	for i in _rows.size():
-		if _rows[i][0] is Aircraft and p.y >= _rows[i][1] and p.y < _rows[i][1] + _rows[i][2]: return i
-	return -1
-
-func _queue_input(e: InputEvent) -> void:
-	if e is InputEventMouseMotion:
-		var h := _row_at(e.position)
-		if h != _hot: _hot = h; _list.queue_redraw()
-	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _row_at(e.position) >= 0:
-		_list.accept_event(); Bus.ui_sound.emit("strip"); PanelCommon.pick(_rows[_row_at(e.position)][0]); tick(0.0)
-
-func _draw_queue() -> void:
-	for i in _rows.size():
-		var q: Array = _rows[i]; var r := Rect2(0, q[1], LW - 12, q[2])
-		if not q[0] is Aircraft: UiKit.label(_list, r.grow_individual(-6, 0, 0, 0), q[0], 21, UiKit.DIM); continue
-		var a: Aircraft = q[0]; var on := a == ac
-		UiKit.box(_list, r, Color("1c3c4d") if on else (Color("14242f") if i == _hot else Color("101f2e")), 4, UiKit.ACCENT if on else UiKit.LINE, 2 if on else 1)
-		_list.draw_rect(Rect2(r.position + Vector2(2, 2), Vector2(6, r.size.y - 4)), UiKit.DEP)
-		UiKit.label(_list, Rect2(18, q[1] + 5, 160, 34), a.callsign, 25, UiKit.TEXT, UiKit.LEFT, true)
-		UiKit.label(_list, Rect2(18, q[1] + 38, 170, 28), "%s  %s" % [a.destination, a.type], 21, UiKit.DIM.lightened(0.1), UiKit.LEFT, false, true)
-		if a.request != &"":
-			var t := PanelCommon.waited(a); UiKit.label(_list, Rect2(r.end.x - 90, q[1] + 5, 78, 34), UiKit.mmss(t), 24, PanelCommon.wait_color(t), UiKit.RIGHT)
-			PanelCommon.meter(_list, Rect2(r.end.x - 74, q[1] + 47, 62, 10), t / 120.0, PanelCommon.wait_color(t))
-		else: UiKit.label(_list, Rect2(r.end.x - 90, q[1] + 5, 78, 34), PanelCommon.clock_at(a.sched_time), 22, UiKit.DIM, UiKit.RIGHT)
-
-# ------------------------------------------------------------------ the page
-func paint() -> void:
-	title_bar("Flight data", "Clearance Delivery %s" % Airport.FREQ[&"DEL"] if mine() else "Delivery is worked by the AI controller", UiKit.DIM)
-	UiKit.label(self, Rect2(LX, TOP, LW, 32), "Calling", 22, UiKit.TEXT, UiKit.LEFT, true)
-	var n := waiting().size(); UiKit.label(self, Rect2(LX + 92, TOP, 60, 32), str(n) if n > 0 else "", 22, UiKit.WARN if n > 2 else UiKit.DIM, UiKit.LEFT, false, true)
-	if ac == null:
-		card(Rect2(MX, TOP, size.x - MX - 14, size.y - TOP - 14))
-		UiKit.label(self, Rect2(MX, 400, size.x - MX - 14, 40), "No departures on this desk", 28, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(MX, 442, size.x - MX - 14, 34), "The next flight plan appears here as soon as it is filed", 22, UiKit.FAINT, UiKit.CENTER)
-		return
-	var w := job()
-	_form(Rect2(MX, TOP, FW, 262), w); _checks(Rect2(MX, TOP + 270, FW, 162), w); _rose(Rect2(RX, TOP, RW, 432))
-	if w.stage == "draft": _pickers(w)
-	else: _readback(w)
-
-func _field(x: float, y: float, w: float, name: String, v: String, fs := 24, col := UiKit.TEXT, bold := false, mono := false) -> void:
-	UiKit.label(self, Rect2(x, y - 1, w, 26), name, 22, UiKit.DIM); UiKit.label(self, Rect2(x, y + 24, w, 32), v, fs, col, UiKit.LEFT, bold, mono)
-
-func _form(r: Rect2, w: Dictionary) -> void:
-	UiKit.box(self, r, CARD, 6, UiKit.LINE, 1); var x := r.position.x + 16; var y := r.position.y + 8; var d: Dictionary = w.filed
-	draw_rect(Rect2(r.position + Vector2(1, 6), Vector2(5, r.size.y - 12)), UiKit.DEP)
-	for i in range(1, 4): draw_line(Vector2(x, y + i * 63 - 3), Vector2(r.end.x - 16, y + i * 63 - 3), UiKit.LINE, 1.0)
-	_field(x, y, 170, "Flight", ac.callsign, 28, UiKit.TEXT, true)
-	_field(x + 180, y, 200, "Aircraft", "%s, %s" % [ac.type, UiKit.wake_name(ac.wake()).to_lower()], 24, UiKit.WARN if ac.wake() in ["H", "J"] else UiKit.TEXT)
-	_field(x + 390, y, 62, "Stand", ac.stand); _field(x + 460, y, 76, "People", str(ac.pax) if ac.pax > 0 else "cargo" if ac.airline != "" else "-", 24)
-	y += 63.0
-	var nm := _nm(); _field(x, y, 380, "To", "%s  %s" % [ac.destination, PanelCommon.city(ac.destination, ac.dest_name)], 24); _field(x + 390, y, 146, "Distance", "%s nm" % PanelCommon.thousands(nm) if nm > 0 else "-", 24)
-	y += 63.0
-	_field(x, y, 380, "Filed route", ac.route if ac.route != "" else ac.fix, 23, UiKit.TEXT, false, true); _field(x + 390, y, 146, "Off stand", PanelCommon.clock_at(ac.sched_time) if ac.sched_time > 0.0 else "-", 24)
-	y += 63.0
-	# what was filed; once another clearance is given the old value is struck out and the new one stands beside it, as on a paper strip
-	var said: Dictionary = w.cmd if w.stage != "draft" else {}; var at := x; var i := 0; var stop := [x + 180, x + 300, x + 390]
-	for q in [["sid", "Filed departure" if said.is_empty() else "Departure", d.sid], ["cruise", "Level", level_text(d.cruise)], ["squawk", "Code", d.squawk if d.squawk != "" else "none"]]:
-		var now: String = q[2] if not said.has(q[0]) else level_text(int(said.cruise)) if q[0] == "cruise" else str(said[q[0]]); var dx := 0.0
-		if now != q[2]:
-			dx = UiKit.width(q[2], 17, true) + 8.0; UiKit.label(self, Rect2(at, y + 25, dx, 32), q[2], 17, UiKit.DIM, UiKit.LEFT, true); draw_line(Vector2(at - 1, y + 41), Vector2(at + dx - 7, y + 41), UiKit.DIM, 2.0)
-		_field(at, y, 170, q[1], "", 24); UiKit.label(self, Rect2(at + dx, y + 24, 120, 32), now, 24, UiKit.TEXT, UiKit.LEFT, true, q[0] == "squawk"); at = maxf(stop[i], at + dx + UiKit.width(now, 24, true, q[0] == "squawk") + 12.0); i += 1
-	_field(at, y, 146, "Runway", ac.assigned_runway if ac.assigned_runway != "" else str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "-", 24, UiKit.TEXT, true)
+func look() -> Variant:
+	var l := [UiKit.clock_s(), mine(), waiting().size(), Sim.atis.get("letter", "A")]
+	if ac == null: return l
+	var w := job(); l.append_array([ac.id, ac.stand, ac.request, ac.has_clearance, ac.controller, w.stage, w.note, str(w.draft), str(w.cmd), str(w.heard), int(_progress(w) * 60.0), w.text, _words, str(w.checks), PanelCommon.guide("CLEARANCE"), str(facts()), _rest()]); return l
 
 func _nm() -> int:
 	if ac.tags.has("dist"): return roundi(ac.tags.dist)
@@ -308,114 +227,127 @@ func course() -> float:
 	if a.has("bearing"): return a.bearing
 	return Units.bearing(Vector3.ZERO, Airport.fix_pos(ac.fix)) if Airport.FIXES.has(ac.fix) else 90.0
 
-## Facts to compare: {key, text, good}. `good` is only shown at trainee level.
+## Facts to compare: {key, text, good}. `good` is only shown as long as the game helps.
 func facts() -> Array:
 	var w := job(); var d: Dictionary = w.draft if w.stage == "draft" else w.cmd
 	var sid := str(d.get("sid", w.filed.sid)); var cr := int(d.get("cruise", w.filed.cruise)); var code := str(d.get("squawk", w.filed.squawk)); var c := course(); var east := fposmod(c, 360.0) < 180.0
 	var fix := ""
 	for k in Airport.DEP_FIXES: if Airport.DEP_FIXES[k].sid == sid: fix = k
-	var used := Sim.aircraft.filter(func(o): return o != ac and o.squawk == code and code != "" and o.phase != PH.ARRIVED)
+	var used := _used(code)
 	return [
-		{"key": "sid", "text": "Route leaves over %s, %s goes to %s" % [ac.fix, sid, fix if fix != "" else "?"], "good": fix == ac.fix},
-		{"key": "cruise", "text": "Course %s, so %s levels. %s is %s" % [Units.hdg3(c), "odd" if east else "even", level_text(cr), FL_NOTE[(cr / 10) % 2]], "good": ((cr / 10) % 2 == 1) == east},
-		{"key": "squawk", "text": "Code %s is %s" % [code, "not used by anyone else" if used.is_empty() else "also on " + used[0].callsign], "good": used.is_empty()},
-		{"key": "atis", "text": "Information %s is %s" % [Sim.atis.get("letter", "A"), "out of date" if Sim.atis.get("stale", false) else "current"], "good": not Sim.atis.get("stale", false)}]
-
-func _checks(r: Rect2, w: Dictionary) -> void:
-	UiKit.box(self, r, CARD, 6, UiKit.LINE, 1); var y := r.position.y + 5; var show := PanelCommon.help() == "trainee"
-	for f in facts():
-		var c := Vector2(r.position.x + 30, y + 19); var ticked: bool = f.good if show else w.checks.get(f.key, false)
-		var bad: bool = show and not f.good
-		var q := Rect2(c - Vector2(13, 13), Vector2(26, 26)); UiKit.box(self, q, Color(UiKit.WARN, 0.2) if bad else WELL, 4, UiKit.WARN if bad else (UiKit.GOOD if ticked else UiKit.LINE2), 2)
-		if bad: UiKit.label(self, q, "!", 22, UiKit.WARN, UiKit.CENTER, true)
-		elif ticked: UiKit.tick(self, c, 7.0, UiKit.GOOD, 3.0)
-		UiKit.label(self, Rect2(r.position.x + 58, y, r.size.x - 72, 38), f.text, 21, UiKit.WARN if bad else UiKit.TEXT); y += 38.0
+		{"key": "sid", "text": "The route leaves over %s. %s goes to %s" % [ac.fix, sid, fix if fix != "" else "nowhere"], "good": fix == ac.fix},
+		{"key": "cruise", "text": "It flies %s, so an %s height. %s is %s" % ["east" if east else "west", "odd" if east else "even", level_text(cr), FL_NOTE[(cr / 10) % 2]], "good": ((cr / 10) % 2 == 1) == east},
+		{"key": "squawk", "text": "Code %s is %s" % [code, "free" if used.is_empty() else "also used by " + used[0].callsign], "good": used.is_empty()},
+		{"key": "atis", "text": "Airport information %s is %s" % [Sim.atis.get("letter", "A"), "out of date" if Sim.atis.get("stale", false) else "up to date"], "good": not Sim.atis.get("stale", false)}]
 
 func _gui_input(e: InputEvent) -> void: # without help the boxes are the player's own ticks
-	if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or ac == null or PanelCommon.help() == "trainee": return
-	var r := Rect2(MX, TOP + 275, FW, 152)
-	if r.has_point(e.position):
-		var k: String = facts()[clampi(int((e.position.y - r.position.y) / 38.0), 0, 3)].key; var c: Dictionary = job().checks; c[k] = not c.get(k, false); Bus.ui_sound.emit("click"); queue_redraw(); accept_event()
+	if not (e is InputEventMouseButton and e.pressed): return
+	accept_event()
+	if e.button_index == MOUSE_BUTTON_WHEEL_UP: step(-1); return
+	if e.button_index == MOUSE_BUTTON_WHEEL_DOWN: step(1); return
+	if e.button_index != MOUSE_BUTTON_LEFT or ac == null or PanelCommon.guide("CLEARANCE") == 2: return
+	if Rect2(0, _check_y, 640, FACT_H * 4.0).has_point(e.position):
+		var k: String = facts()[clampi(int((e.position.y - _check_y) / FACT_H), 0, 3)].key; var c: Dictionary = job().checks; c[k] = not c.get(k, false); Bus.ui_sound.emit("click"); tick(0.0)
 
-## Compass picture: exit fixes where they lie, the direction to the destination, and which half flies odd levels.
-func _rose(r: Rect2) -> void:
-	UiKit.box(self, r, CARD, 6, UiKit.LINE, 1)
-	var c := r.position + Vector2(r.size.x * 0.5, 196); var rad := 128.0; var crs := course(); var up := Vector2(0, -1)
-	draw_circle(c, rad, Color("081722"), true, -1.0, true)
-	draw_colored_polygon(_half(c, rad, 0.0), Color(UiKit.ACCENT, 0.07))
-	draw_line(c + Vector2(0, -rad), c + Vector2(0, rad), Color(UiKit.ACCENT, 0.25), 1.0)
-	for k in [0.5, 1.0]: draw_arc(c, rad * k, 0, TAU, 72, UiKit.LINE2 if k == 1.0 else UiKit.LINE, 2.0 if k == 1.0 else 1.0, true)
-	for a in range(0, 360, 30):
-		var v := up.rotated(deg_to_rad(a)); draw_line(c + v * rad, c + v * (rad - (12 if a % 90 == 0 else 7)), UiKit.LINE2, 2.0, true)
-	for q in [["N", 0], ["E", 90], ["S", 180], ["W", 270]]:
-		var v := up.rotated(deg_to_rad(q[1])); UiKit.label(self, Rect2(c + v * (rad + 17) - Vector2(14, 14), Vector2(28, 28)), q[0], 22, UiKit.TEXT, UiKit.CENTER, true)
-	UiKit.label(self, Rect2(r.position.x + 14, r.position.y + 6, 140, 28), "Even levels", 22, UiKit.DIM); UiKit.label(self, Rect2(r.end.x - 154, r.position.y + 6, 140, 28), "Odd levels", 22, UiKit.ACCENT.lerp(UiKit.DIM, 0.4), UiKit.RIGHT)
-	var fv := Vector2.ZERO
-	if Airport.FIXES.has(ac.fix): var p: Vector2 = Airport.FIXES[ac.fix]; fv = Vector2(p.x, -p.y).normalized() * rad * 0.62
-	var tip := c + up.rotated(deg_to_rad(crs)) * (rad - 4)
-	draw_line(c, c + fv, Color(UiKit.DEP, 0.8), 3.0, true); PanelCommon.arrow(self, c + fv, tip, UiKit.DEP, 3.0, 13.0)
-	for k in Airport.DEP_FIXES: # fixes at their true bearing, on the inner ring; the name on a side where the drawn way does not cross it
-		var p: Vector2 = Airport.FIXES[k]; var v := Vector2(p.x, -p.y).normalized(); var at := c + v * rad * 0.62; var on: bool = k == ac.fix
-		UiKit.tri(self, at, 8.0, 0.0, UiKit.DEP if on else UiKit.LINE2)
-		var lw := UiKit.width(k, 21, on) + 4.0; var below := Rect2(at + Vector2(-lw * 0.5, 9), Vector2(lw, 26)); var above := Rect2(at + Vector2(-lw * 0.5, -37), Vector2(lw, 26)); var lab := below if absf(v.x) < 0.5 else above
-		for q: Rect2 in [lab, above, below, Rect2(at + Vector2(14, -13), Vector2(lw, 26)), Rect2(at + Vector2(-14 - lw, -13), Vector2(lw, 26))]:
-			if not range(0, 21).any(func(i): return q.grow(2).has_point(c.lerp(c + fv, i / 20.0)) or q.grow(2).has_point((c + fv).lerp(tip, i / 20.0))): lab = q; break
-		UiKit.label(self, lab, k, 21, UiKit.DEP if on else UiKit.FAINT, UiKit.CENTER, on)
-	draw_circle(c, 5.0, UiKit.TEXT, true, -1.0, true)
-	var y := r.end.y - 78
-	UiKit.label(self, Rect2(r.position.x + 14, y, r.size.x - 28, 34), PanelCommon.city(ac.destination, ac.dest_name), 26, UiKit.TEXT, UiKit.CENTER, true)
-	UiKit.label(self, Rect2(r.position.x + 14, y + 34, r.size.x - 28, 30), "Course %s, %s nm" % [Units.hdg3(crs), PanelCommon.thousands(_nm())] if _nm() > 0 else "Course " + Units.hdg3(crs), 22, UiKit.DIM, UiKit.CENTER)
+# ------------------------------------------------------------------ the page
+func paint() -> void:
+	var n := waiting().size()
+	UiKit.top(self, size.x, "Flight plan", ("Delivery, %s" % Airport.FREQ[&"DEL"] if mine() else "a colleague works here") + (", %d waiting" % n if n > 0 else ", nobody waits"))
+	if ac == null:
+		UiKit.label(self, Rect2(0, 420, size.x, 44), "All flights have their route", 30, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(0, 470, size.x, 34), "The next plan comes up here by itself", 22, UiKit.FAINT, UiKit.CENTER); return
+	var w := job(); var y := UiKit.TOP_H; var st: String = w.stage; var nm := _nm()
+	var word: Dictionary = {"cap": "Asks for its route", "val": UiKit.mmss(waited(ac)), "wait": true} if ac.request == &"CLEARANCE" else {"cap": "Now", "val": "Wants Ground" if ac.request == &"HANDOFF" else ("With " + desk_name(ac.controller) if not handles(ac) else ("Has its route" if ac.has_clearance else "Not called yet"))}
+	if ac.emergency != "": word = {"cap": trouble(ac), "val": "Needs help", "bad": true}
+	UiKit.row(self, Rect2(0, y, size.x, HEAD_H), [{"head": true, "w": 230, "val": ac.callsign, "cap": StripLogic.type_name(ac.type)}, {"w": 100, "cap": "Gate", "val": ac.stand}, {"w": 134, "cap": "Late since" if ac.sched_time < Sim.time else "Leaves at", "val": clock_at(ac.sched_time) if ac.sched_time > 0.0 else "any time"},
+		{"w": 270, "cap": "Flies to", "val": PanelCommon.city(ac.destination, ac.dest_name)}, {"w": 118, "cap": "Miles", "val": PanelCommon.thousands(nm) if nm > 0 else "local"}, {"w": 106, "cap": "Runway", "val": ac.assigned_runway if ac.assigned_runway != "" else str(Sim.rwy_config.dep[0]) if not Sim.rwy_config.dep.is_empty() else "none"}, word], {"side": "dep"}); y += HEAD_H
+	_table(y, w); y += UiKit.BAY_H + HEARD.size() * ROW_H
+	_checks(y, w); _rose(Rect2(640, y, size.x - 640, UiKit.BAY_H + FACT_H * 4.0)); y += UiKit.BAY_H + FACT_H * 4.0
+	_sentence(y, w, st)
 
-func _half(c: Vector2, rad: float, from: float) -> PackedVector2Array:
-	var pts := PackedVector2Array()
-	for i in 25: pts.append(c + Vector2(0, -1).rotated(deg_to_rad(from + i * 7.5)) * rad)
-	return pts
-
-func _pickers(w: Dictionary) -> void:
-	var r := Rect2(MX, PICK_Y, size.x - MX - 14, 200); UiKit.box(self, r, CARD, 6, UiKit.LINE, 1)
-	for q in [["Departure", 14, 4], ["First altitude", 484, 4], ["Cruise", 14, 102], ["Code", 484, 102]]: UiKit.label(self, Rect2(r.position + Vector2(q[1], q[2]), Vector2(300, 30)), q[0], 22, UiKit.DIM)
-	var b := Rect2(MX, PICK_Y + 208, size.x - MX - 14, 170); UiKit.box(self, b, CARD, 6, UiKit.LINE, 1)
-	var note: String = w.note; var ready := missing().is_empty()
-	para(b.position + Vector2(16, 8), b.size.x - 32, "\"%s\"" % _words if ready and _words != "" else _words, 22, UiKit.TEXT if ready else UiKit.DIM, 1.3, 3)
-	if note != "": UiKit.label(self, Rect2(b.position.x + 200, b.end.y - 66, 420, 56), note, 21, UiKit.WARN)
-	elif ac.request == &"" and mine(): UiKit.label(self, Rect2(b.position.x + 200, b.end.y - 66, 420, 56), "They have not called yet", 21, UiKit.FAINT)
-
-func _readback(w: Dictionary) -> void:
-	var r := Rect2(MX, PICK_Y, size.x - MX - 14, size.y - PICK_Y - 14); UiKit.box(self, r, CARD, 6, UiKit.LINE, 1)
-	var x := r.position.x + 16; var cols := [0.0, 230.0, 420.0]; var st: String = w.stage; var k := _progress(w) if st == "heard" else 1.0
-	for q in [["Clearance", 0], ["You said", 1], ["Heard", 2]]: UiKit.label(self, Rect2(x + cols[q[1]], r.position.y + 6, 180, 30), q[0], 22, UiKit.DIM)
-	var y := r.position.y + 38; var help_on := PanelCommon.help() == "trainee"
+func _table(y: float, w: Dictionary) -> void:
+	var said: Dictionary = w.draft if w.stage == "draft" else w.cmd; var k := _progress(w) if w.stage == "heard" else 1.0; var tell: bool = PanelCommon.guide("CLEARANCE") == 2 and w.stage != "draft"
+	UiKit.headline(self, y, size.x, "Route", "", ""); for q in [["The plan says", 1], ["You say", 2], ["Your knob" if w.stage == "draft" else "The pilot read back", 3]]: UiKit.label(self, Rect2(COL[q[1]] + 16, y, 280, UiKit.BAY_H), q[0], UiKit.S_HEAD, UiKit.DIM)
+	y += UiKit.BAY_H; var plan: Dictionary = {"dest": ac.destination, "sid": w.filed.sid, "alt": null, "cruise": w.filed.cruise, "freq": null, "squawk": w.filed.squawk}
+	var hint := {"dest": "", "sid": "Way out: N, E, S or W", "alt": "First height, in thousands", "cruise": "Later height: turn it", "freq": "", "squawk": "Key: New code"}
 	for i in HEARD.size():
-		var h: Array = HEARD[i]; var v: Variant = w.cmd.get(h[0])
-		if i % 2 == 0: draw_rect(Rect2(r.position.x + 6, y, 590, 38), Color(1, 1, 1, 0.025))
-		UiKit.label(self, Rect2(x, y, 220, 38), h[1], 22, UiKit.TEXT); UiKit.label(self, Rect2(x + cols[1], y, 170, 38), _say(h[0], v), 24, UiKit.TEXT, UiKit.LEFT, true)
-		if not w.heard.is_empty() and k * (HEARD.size() + 0.5) > i + 0.5: # filled in as the pilot says it
-			var o := _say(h[0], w.heard.get(h[0])); var diff: bool = o != _say(h[0], v)
-			UiKit.label(self, Rect2(x + cols[2], y, 160, 38), o, 24, (UiKit.WARN if diff and help_on else UiKit.TEXT), UiKit.LEFT, true)
-			if diff and help_on: UiKit.label(self, Rect2(x + cols[2] - 24, y, 20, 38), "!", 24, UiKit.WARN, UiKit.LEFT, true)
-		elif st == "sent": UiKit.label(self, Rect2(x + cols[2], y, 160, 38), "...", 24, UiKit.FAINT)
-		y += 38.0
-	var q := Rect2(r.position.x + 612, r.position.y + 12, r.size.x - 628, 246); UiKit.box(self, q, WELL, 5, UiKit.LINE, 1)
-	UiKit.label(self, Rect2(q.position + Vector2(12, 6), Vector2(q.size.x - 24, 28)), ac.callsign, 22, UiKit.DEP, UiKit.LEFT, true)
-	var txt := PanelCommon.full_freqs(w.text)
-	if st == "sent": txt = "Reading the clearance" if Radio.busy(&"DEL") and Radio.speaking(&"DEL").get("from", "") == "ATC" else "Waiting for the readback"
-	elif txt == "": txt = "Cleared as shown"
-	para(q.position + Vector2(12, 36), q.size.x - 24, txt.substr(0, int(txt.length() * k)) if st == "heard" else txt, 21, UiKit.TEXT if st != "sent" else UiKit.DIM, 1.28, 7)
-	var msg := ""; var col := UiKit.DIM
-	match st:
-		"heard":
-			msg = "Is every item right?" if k >= 1.0 else "Listen"
-			if w.note != "": msg = w.note; col = UiKit.WARN
-			var left := clampf(1.0 - (Sim.time - w.t - w.dur) / 8.0, 0.0, 1.0)
-			if k >= 1.0 and left > 0.0: PanelCommon.meter(self, Rect2(x, r.end.y - 22, 380, 10), left, UiKit.ACCENT)
-		"sent": msg = w.note
-		"done": msg = ("Cleared. Now they ask for Ground, %s" if ac.request == &"HANDOFF" else "Cleared. Ground is on %s") % Airport.FREQ[&"GND"] if ac.has_clearance else "Taking it down"
-		"handed": msg = "Sent to Ground"
-	UiKit.label(self, Rect2(x, r.end.y - 62, 590 if st == "done" else 380, 36), msg, 22, col)
+		var h: Array = HEARD[i]; var r := Rect2(0, y, size.x, ROW_H); var v: Variant = said.get(h[0]) if not h[0] in ["dest", "freq"] else {"dest": ac.destination, "freq": Airport.FREQ[&"APP"]}[h[0]]; var open: bool = v == null or str(v) == ""
+		if open and w.stage == "draft": draw_rect(Rect2(COL[2], y, COL[3] - COL[2], ROW_H), UiKit.WAIT_BG)
+		UiKit.label(self, Rect2(18, y, COL[1] - 26, ROW_H), h[1], UiKit.S_KEY, UiKit.DIM)
+		UiKit.label(self, Rect2(COL[1] + 16, y, COL[2] - COL[1] - 26, ROW_H), _long(h[0], plan[h[0]]) if plan[h[0]] != null and str(plan[h[0]]) != "" else ("no code yet" if h[0] == "squawk" else "you decide" if h[0] == "alt" else "always the same"), UiKit.S_KEY, UiKit.DIM if plan[h[0]] == null else UiKit.TEXT)
+		UiKit.label(self, Rect2(COL[2] + 16, y, COL[3] - COL[2] - 26, ROW_H), _long(h[0], v) if not open else "not chosen", UiKit.S_VALUE, UiKit.WAIT if open else UiKit.ON, UiKit.LEFT, not open)
+		var q := Rect2(COL[3] + 16, y, size.x - COL[3] - 30, ROW_H)
+		if w.stage == "draft": UiKit.label(self, q, hint[h[0]], UiKit.S_KEY, UiKit.FAINT)
+		elif not w.heard.is_empty() and k * (HEARD.size() + 0.5) > i + 0.5: # filled in as the pilot says it
+			var o := _long(h[0], w.heard.get(h[0])); var diff: bool = str(w.heard.get(h[0])) != str(w.cmd.get(h[0])) and w.cmd.has(h[0])
+			if diff and tell: draw_rect(Rect2(COL[3], y, size.x - COL[3], ROW_H), UiKit.WAIT_BG)
+			UiKit.label(self, q, o, UiKit.S_VALUE, UiKit.WAIT if diff and tell else UiKit.TEXT, UiKit.LEFT, true)
+			if tell and diff: UiKit.cross(self, Vector2(size.x - 30, y + ROW_H * 0.5), 7.0, UiKit.WAIT, 3.0)
+			elif tell: UiKit.tick(self, Vector2(size.x - 30, y + ROW_H * 0.5), 7.0, UiKit.GO, 3.0)
+		elif w.stage in ["sent", "heard"]: UiKit.label(self, q, "listening" if w.stage == "heard" else "waiting for the pilot", UiKit.S_KEY, UiKit.FAINT)
+		y += ROW_H; UiKit.hline(self, 0, size.x, y)
+	for i in [1, 2, 3]: UiKit.vline(self, COL[i], y - HEARD.size() * ROW_H, y)
 
-static func _say(k: String, v: Variant) -> String:
-	if v == null: return "-"
+func _checks(y: float, w: Dictionary) -> void:
+	var show := PanelCommon.guide("CLEARANCE") == 2; var l := facts(); var bad := l.filter(func(f): return not f.good).size()
+	UiKit.headline(self, y, 640, "Compare first", "", ("%d not right" % bad if bad > 0 else "all right") if show else "touch what you have checked", UiKit.WAIT if show and bad > 0 else UiKit.DIM); y += UiKit.BAY_H; _check_y = y
+	for f in l:
+		var c := Vector2(32, y + FACT_H * 0.5); var wrong: bool = show and not f.good; var ticked: bool = f.good if show else w.checks.get(f.key, false)
+		if wrong: draw_rect(Rect2(0, y, 640, FACT_H), UiKit.WAIT_BG); UiKit.label(self, Rect2(c.x - 12, y, 24, FACT_H), "!", 25, UiKit.WAIT, UiKit.CENTER, true)
+		else:
+			draw_rect(Rect2(c - Vector2(11, 11), Vector2(22, 22)), UiKit.LINE2, false, 2.0)
+			if ticked: UiKit.tick(self, c, 7.0, UiKit.GO, 3.0)
+		UiKit.label(self, Rect2(58, y, 574, FACT_H), f.text, UiKit.S_FACT, UiKit.WAIT if wrong else UiKit.TEXT); y += FACT_H; UiKit.hline(self, 0, 640, y)
+
+## A compass with the four ways out: where the flight goes and which way leaves in that direction. East of the line fly the odd heights, west of it the even ones.
+func _rose(r: Rect2) -> void:
+	UiKit.headline(self, r.position.y, size.x, "", "", "Where it goes"); draw_rect(Rect2(0, r.position.y + 1, 0, 0), UiKit.UP); UiKit.vline(self, r.position.x, r.position.y, r.end.y)
+	var c := Vector2(r.position.x + r.size.x * 0.5, r.position.y + UiKit.BAY_H + (r.size.y - UiKit.BAY_H) * 0.5); var rad := 66.0; var crs := course(); var up := Vector2(0, -1)
+	draw_arc(c, rad, 0, TAU, 72, UiKit.LINE2, 2.0, true); draw_line(c - Vector2(0, rad), c + Vector2(0, rad), UiKit.LINE, 2.0)
+	for a in range(0, 360, 30): var v := up.rotated(deg_to_rad(a)); draw_line(c + v * rad, c + v * (rad - (10 if a % 90 == 0 else 6)), UiKit.M_MARK, 2.0, true)
+	var said := job(); var sid := str((said.draft if said.stage == "draft" else said.cmd).get("sid", ""))
+	for k in Airport.DEP_FIXES:
+		var p: Vector2 = Airport.FIXES[k]; var v := Vector2(p.x, -p.y).normalized(); var on: bool = Airport.DEP_FIXES[k].sid == sid; var at := c + v * (rad + 4.0); var nw := UiKit.width(Airport.DEP_FIXES[k].sid, 19, on) + 4.0
+		if on: draw_line(c, c + v * rad, UiKit.ON, 3.0, true)
+		var q := Rect2(at.x - nw * 0.5 + v.x * (nw * 0.5 + 6.0), at.y - 11 + v.y * 9.0, nw, 22); if absf(v.x) < 0.5: q.position.x = at.x + 12.0; q.position.y = at.y - 11 - v.y * 8.0
+		UiKit.label(self, q, Airport.DEP_FIXES[k].sid, 19, UiKit.ON if on else UiKit.FAINT, UiKit.LEFT, on)
+	PanelCommon.arrow(self, c, c + up.rotated(deg_to_rad(crs)) * (rad - 8.0), UiKit.DEP, 3.0, 11.0); draw_circle(c, 4.0, UiKit.TEXT, true, -1.0, true)
+	UiKit.label(self, Rect2(r.position.x + 14, r.end.y - 34, 130, 28), "even heights", 19, UiKit.FAINT); UiKit.label(self, Rect2(r.end.x - 144, r.end.y - 34, 130, 28), "odd heights", 19, UiKit.FAINT, UiKit.RIGHT)
+	UiKit.label(self, Rect2(r.position.x + 14, r.position.y + UiKit.BAY_H + 4, 150, 28), "heading %s" % Units.hdg3(crs), 19, UiKit.DEP)
+
+## The whole sentence, and under it what happens next.
+func _sentence(y: float, w: Dictionary, st: String) -> void:
+	var foot := size.y - 74.0; var title := "You will say"; var txt := _words; var col := UiKit.TEXT
+	match st:
+		"draft":
+			if txt == "": txt = "Still to choose: " + ", ".join(missing()) + "."; col = UiKit.WAIT
+		"sent": title = "You are speaking" if Radio.busy(&"DEL") and Radio.speaking(&"DEL").get("from", "") == "ATC" else "Waiting for the pilot"; txt = PanelCommon.full_freqs(Radio.preview(&"DEL", ac, [w.cmd])); col = UiKit.DIM
+		"heard", "done", "handed": title = "The pilot said"; txt = PanelCommon.full_freqs(w.text) if w.text != "" else "%s has its route as shown above." % ac.callsign; txt = txt.substr(0, int(txt.length() * (_progress(w) if st == "heard" else 1.0)))
+	UiKit.headline(self, y, size.x, title, "", ""); y += UiKit.BAY_H; var fs := UiKit.S_SAY; var lines := UiKit.wrap(txt, size.x - 40.0, fs); var lh := 38.0
+	if lines.size() * lh > foot - y - 12.0: fs = 21; lines = UiKit.wrap(txt, size.x - 40.0, fs); lh = 30.0
+	var ty := y + 34.0
+	for l in lines: if ty < foot - 6.0: UiKit.text(self, Vector2(18, ty), l, fs, col); ty += lh
+	# the last line: what the white key does, and a word about it
+	var act: bool = mine() and st in ["draft", "heard", "done", "handed"] and (st != "draft" or missing().is_empty()) and (st != "heard" or _progress(w) >= 1.0); draw_rect(Rect2(0, foot, size.x, 74), UiKit.UP); UiKit.hline(self, 0, size.x, foot)
+	UiKit.label(self, Rect2(18, foot, 122, 74), "White key", UiKit.S_KEY, UiKit.DIM); UiKit.label(self, Rect2(146, foot, 480, 74), next_step() if mine() else "A colleague does this", UiKit.S_VALUE, UiKit.ON if act else UiKit.FAINT, UiKit.LEFT, act)
+	var note: String = w.note
+	if note == "":
+		match st:
+			"draft": note = "The pilot has not called yet" if ac.request == &"" else ""
+			"heard": note = "Compare it with what you said" if _progress(w) >= 1.0 else "Listen"
+			"done": note = "Ground is on %s" % Airport.FREQ[&"GND"] if ac.has_clearance else "The pilot is writing it down"
+			"handed": note = "%s talks to Ground now" % ac.callsign
+	if note == "": note = _rest()
+	UiKit.label(self, Rect2(640, foot, size.x - 658, 74), note, UiKit.S_KEY, UiKit.WAIT if w.note != "" else UiKit.DIM, UiKit.RIGHT)
+
+## Who else waits: "Then RDG3397, 2 more"
+func _rest() -> String:
+	var l := waiting().filter(func(a): return a != ac); return "" if l.is_empty() else "Then %s%s" % [l[0].callsign, ", %d more" % (l.size() - 1) if l.size() > 1 else ""]
+
+func _long(k: String, v: Variant) -> String:
+	if v == null: return "nothing"
 	match k:
-		"alt": return PanelCommon.thousands(int(v))
-		"cruise": return level_text(int(v))
+		"alt": return PanelCommon.thousands(int(v)) + " feet"
+		"cruise": return level_text(int(v)) + ("" if int(v) >= 180 else " feet")
+		"dest": return PanelCommon.city(str(v), ac.dest_name if str(v) == ac.destination else str(v))
+		"sid": return "%s, %s" % [v, {"SALTY2": "north", "EMBER5": "east", "DUNES1": "south", "WESTN3": "west"}.get(str(v), "")] if Airport.DEP_FIXES.values().any(func(q): return q.sid == str(v)) else str(v)
 	return str(v)

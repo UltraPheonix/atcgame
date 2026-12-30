@@ -42,8 +42,18 @@ func _draw() -> void:
 	paint()
 
 func build() -> void: pass
-func tick(_dt: float) -> void: queue_redraw()
+func tick(_dt: float) -> void: again()
 func paint() -> void: pass
+## Everything the page shows, as one value: the page is drawn again only when this has changed. null = draw every time.
+func look() -> Variant: return null
+var _looked := 0
+func again() -> void:
+	var l: Variant = look()
+	if l != null:
+		var h := hash(l)
+		if h == _looked: return
+		_looked = h
+	queue_redraw()
 ## A new shift has begun: forget everything about the old one.
 func fresh() -> void: pass
 
@@ -63,6 +73,30 @@ func title_bar(title: String, extra := "", extra_col := UiKit.DIM, h := 56.0, cl
 func card(r: Rect2, title := "", bg := CARD, border := Color.TRANSPARENT) -> void:
 	UiKit.box(self, r, bg, 12, border, 0 if border.a == 0.0 else 2)
 	if title != "": UiKit.label(self, Rect2(r.position + Vector2(16, 8), Vector2(r.size.x - 32, 28)), title, 22, UiKit.DIM)
+
+# ------------------------------------------------------------------ planes in trouble: every screen of every desk shows the same ones
+const DESK := {&"DEL": "Delivery", &"GND": "Ground", &"TWR": "Tower", &"APP": "Approach", &"CTR": "Center"}
+static func desk_name(pos: StringName) -> String: return DESK.get(pos, "nobody")
+
+## Everybody with an emergency, whoever talks to them: the ones of this desk first, then the longest ones.
+static func emergencies(pos := &"") -> Array:
+	var out := Sim.aircraft.filter(func(a): return a.emergency != "" and a.phase != Aircraft.Phase.ARRIVED)
+	out.sort_custom(func(a, b): return a.id < b.id if (a.controller == pos) == (b.controller == pos) else a.controller == pos); return out
+
+## What a desk is busy with, in one short line for the others.
+static func desk_news(pos: StringName) -> String:
+	var l := handled(pos); var c := callers(pos).size(); var wait := ", %d waiting" % c if c > 0 else ""
+	match pos:
+		&"DEL": return "%d want their route" % c if c > 1 else ("1 wants its route" if c == 1 else "Nobody waits")
+		&"GND": var n := l.filter(func(a): return a.phase in [PH.PUSHBACK, PH.TAXI_OUT, PH.TAXI_IN]).size(); return "%d moving%s" % [n, wait]
+		&"APP": var n := l.filter(func(a): return a.is_arrival).size(); return "%d coming in%s" % [n, wait]
+	var best: Aircraft = null; var eta := 1e9
+	for a in l: if a.is_arrival and not a.on_ground: var t := StripLogic.Flow.landing_eta(a); if t < eta: eta = t; best = a
+	return ("%s lands in %s" % [best.callsign, UiKit.mmss(eta)] if best != null else "Nobody lands") + wait
+
+## "Engine failure", "Fire, engine failure"
+static func trouble(a: Aircraft) -> String:
+	var t: String = StripLogic.EMERG.get(a.emergency, a.emergency.capitalize()); return "Fire, " + t.to_lower() if a.on_fire else t
 
 # ------------------------------------------------------------------ how the positions are doing
 static func handled(pos: StringName) -> Array:
@@ -148,6 +182,15 @@ static func arrow(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w := 4.0, 
 static func help() -> String:
 	var h = Settings.get_v("game/help")
 	return h if h is String and h in HELP else "trainee"
+
+## How much the game shows of the right answer for this kind of call: 2 = it lights the right choice and marks mistakes, 1 = only a hint in words, 0 = nothing.
+## Easy: always 2. Normal: 2 for the first five clean calls of a kind, 1 up to the tenth, then 0. Expert: always 0.
+static func guide(kind: String) -> int:
+	match help():
+		"trainee": return 2
+		"expert": return 0
+	var b := UiKit.composer(); var n: int = b.clean_calls(kind) if b != null and b.has_method("clean_calls") else 0
+	return 2 if n < 5 else (1 if n < 10 else 0)
 
 ## Runway ends with a word behind the ones that are closed: "27R (closed), 27L", "nowhere"
 static func ends_text(l: Array, between := ", ") -> String:

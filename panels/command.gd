@@ -73,7 +73,7 @@ func _order(l: Array) -> void:
 func _lamp(l: Array) -> String:
 	if brain == null or not mine(): return ""
 	if brain.stack.any(func(c): return c.t in l): return "white"
-	var d := _possible(l); return "amber" if not d.is_empty() and d.enabled and d.get("primary", false) and brain.stack.is_empty() and brain.help() != "expert" else ""
+	var d := _possible(l); return "amber" if not d.is_empty() and d.enabled and d.get("primary", false) and brain.stack.is_empty() and PanelCommon.guide(d.t) == 2 else ""
 
 func _knob_says() -> String:
 	var s: Dictionary = brain.current_slot() if brain != null and mine() else {}
