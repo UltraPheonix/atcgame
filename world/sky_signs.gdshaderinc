@@ -35,7 +35,7 @@ vec3 sky_front(vec3 rd, vec3 col, inout float T) {
 		float ang = degrees(acos(clamp(dot(rd, -sun_dir), -1.0, 1.0))); float x = (42.4 - ang) / 2.0; float y = (ang - 50.4) / 3.2; float low = smoothstep(0.55, 0.05, rd.y);
 		vec3 c1 = vec3(smoothstep(0.0, 0.16, x) * smoothstep(0.52, 0.22, x), smoothstep(0.20, 0.45, x) * smoothstep(0.78, 0.5, x), smoothstep(0.48, 0.74, x) * smoothstep(1.06, 0.8, x));
 		vec3 c2 = vec3(smoothstep(0.0, 0.16, y) * smoothstep(0.52, 0.22, y), smoothstep(0.20, 0.45, y) * smoothstep(0.78, 0.5, y), smoothstep(0.48, 0.74, y) * smoothstep(1.06, 0.8, y));
-		col += sun_disc / max(max(sun_disc.r, max(sun_disc.g, sun_disc.b)), 0.001) * (c1 + 0.28 * c2 + 0.05 * smoothstep(42.0, 30.0, ang)) * bow * low * dot(haze_color, vec3(0.3333)) * 0.42;
+		col += sun_disc / max(max(sun_disc.r, max(sun_disc.g, sun_disc.b)), 0.001) * (c1 + 0.28 * c2 + 0.05 * smoothstep(42.0, 30.0, ang)) * bow * low * dot(haze_color, vec3(0.3333)) * 0.75;
 	}
 	return col;
 }

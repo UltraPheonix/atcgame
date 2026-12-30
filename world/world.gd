@@ -204,7 +204,7 @@ func _signs(m: ShaderMaterial, direct: float, ts: Vector3) -> void:
 			if c.kind == "wide": continue
 			var p := Vector2(c.pos.x, c.pos.z); var d := p.length(); var r: float = c.radius_nm * Units.M_PER_NM; var dir := p / maxf(d, 1.0)
 			bow = maxf(bow, low * direct * c.strength * smoothstep(0.75, 0.96, dir.dot(anti)) * smoothstep(r * 3.2, r * 1.6, d))
-			var seen: float = c.strength * smoothstep(r * 0.75, r * 1.5, d) * exp(-1.1 * maxf(d - r, 0.0) / state.vis_m) * smoothstep(85000.0, 45000.0, d); var base: float = minf(state.base, 1500.0); var wide_ := clampf(atan(r / maxf(d, r)), 0.03, 0.8)
+			var seen: float = c.strength * smoothstep(r * 0.75, r * 1.5, d) * exp(-0.6 * maxf(d - r, 0.0) / state.vis_m) * smoothstep(85000.0, 45000.0, d); var base: float = minf(state.base, 1500.0); var wide_ := clampf(atan(r / maxf(d, r)), 0.03, 0.8)
 			if seen > 0.002: l.append([seen * wide_, Vector4(dir.x, dir.y, wide_, clampf(seen, 0.0, 1.0)), Vector4(base / maxf(d - r * 0.6, 2500.0), (base + (3200.0 if c.thunder else 1500.0)) / maxf(d - r * 0.6, 2500.0), fposmod(_cloud_t * 0.0006 + r * 0.00731, 1.0), 1.0 if state.snowfall > 0.05 or Sim.wx.temp_c < 0.0 else 0.0)])
 		l.sort_custom(func(a, b): return a[0] > b[0]); var sixth: float = l[5][0] if l.size() > 5 else 0.0      # only five fit into the shader: one that makes room for a bigger one has faded before
 		for x in l.slice(0, 5): x[1].w *= smoothstep(0.0, 0.03, x[0] - sixth); w.append(x[1]); more.append(x[2])
