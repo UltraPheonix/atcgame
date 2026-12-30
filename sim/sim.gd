@@ -11,7 +11,7 @@ const P := Aircraft.Phase
 const SLICE := 0.1
 const LEAVE_NM := 55.0            ## departures are dropped here if nobody else has done it
 ## Operations modules, built in this order when their files exist: property, file
-const MODULES := [["weather", "weather"], ["atis_mod", "atis"], ["traffic", "traffic"], ["ai", "ai_controllers"], ["scoring", "score"], ["events", "events"], ["vehicles_mod", "vehicles"]]
+const MODULES := [["weather", "weather"], ["atis_mod", "atis"], ["traffic", "traffic"], ["ai", "ai_controllers"], ["scoring", "score"], ["events", "events"], ["vehicles_mod", "vehicles"], ["outage", "outage"]]
 
 var running := false
 var time := 0.0
@@ -49,6 +49,7 @@ var ai: RefCounted
 var scoring: RefCounted
 var events: RefCounted
 var vehicles_mod: RefCounted
+var outage: Outage = null         ## dead machines in the tower and what they do to the traffic
 var modules := {}                 ## file name -> module ("score" and "ai_controllers" included)
 
 var _states := {}                 ## aircraft id -> Nav.AcState
@@ -164,6 +165,7 @@ func step(dt: float) -> void:
 	if atis_mod: atis_mod.step(dt)
 	if traffic: traffic.step(dt)
 	if events: events.step(dt)
+	if outage: outage.step(dt)
 	if ai: ai.step(dt)
 	if _radio_steps: Radio.step(dt)
 	_turn += 1
@@ -267,9 +269,13 @@ func set_runway_config(c: Dictionary) -> void:
 	rwy_config = {"flow": str(c.get("flow", old.flow)), "arr": Array(c.get("arr", old.arr)).duplicate(), "dep": Array(c.get("dep", old.dep)).duplicate()}
 	if rwy_config == old: return
 	atis.stale = true
-	for a in aircraft: # crews still at the gate, or not yet on an approach, plan for the new runways
-		if not a.is_arrival and a.phase in [P.PARKED, P.PUSHBACK] and not rwy_config.dep.is_empty() and not rwy_config.dep.has(a.assigned_runway): a.assigned_runway = rwy_config.dep[0]
-		elif a.is_arrival and a.phase == P.ARRIVAL and a.approach_runway == "" and not rwy_config.arr.is_empty() and not rwy_config.arr.has(a.assigned_runway): a.assigned_runway = rwy_config.arr[0]
+	var out := []; var home := []              # crews still at the gate, or not yet on an approach, plan for the new runways; with two of a kind they are shared out again
+	for a in aircraft:
+		if not a.is_arrival and a.phase in [P.PARKED, P.PUSHBACK] and not rwy_config.dep.is_empty() and (not rwy_config.dep.has(a.assigned_runway) or rwy_config.dep.size() > 1 and a.phase == P.PARKED): out.append(a)
+		elif a.is_arrival and a.phase == P.ARRIVAL and a.approach_runway == "" and not rwy_config.arr.is_empty() and not rwy_config.arr.has(a.assigned_runway): home.append(a)
+	for a in out + home: a.assigned_runway = ""
+	for a in out: a.assigned_runway = traffic.dep_rwy(a.fix) if traffic is TrafficManager else rwy_config.dep[0]
+	for a in home: a.assigned_runway = traffic.arr_rwy() if traffic is TrafficManager else rwy_config.arr[0]
 	Bus.runway_config_changed.emit(rwy_config)
 
 func publish_atis(letter := "") -> void:

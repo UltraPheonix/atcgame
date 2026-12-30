@@ -34,7 +34,7 @@ var plan := {}             ## route being built: {ac, cmd, via}
 var _t := 0.0
 var _slow := 0.0
 var _screen: Node = null
-var _side_labels := KitLabels.new()
+var _side_labels := KitLabels.new(1.15)
 var _place_t := {}         ## window -> seconds since its place changed
 
 func setup(ctx: Dictionary) -> void:
@@ -51,7 +51,7 @@ func _ready() -> void:
 	var hair := Control.new(); hair.size = size; hair.mouse_filter = Control.MOUSE_FILTER_IGNORE; hair.draw.connect(func(): UiKit.hline(hair, 0, size.x, size.y - LOW_H + 1); UiKit.vline(hair, SIDE_W + 1, size.y - LOW_H, size.y)); add_child(hair)
 	top = Control.new(); top.size = Vector2(size.x, TOP_H); top.draw.connect(_draw_top); add_child(top)
 	route_bar = Control.new(); route_bar.visible = false; route_bar.mouse_filter = Control.MOUSE_FILTER_STOP; route_bar.size = Vector2(size.x, 62); route_bar.position = Vector2(0, size.y - LOW_H - 61.0); route_bar.draw.connect(_draw_route_bar); add_child(route_bar)
-	_build_route_bar(); _default_insets(); set_view("field")
+	_default_insets(); set_view("field")
 	Bus.runway_config_changed.connect(func(_c): _default_insets(); set_view(view)); Bus.selection_changed.connect(_on_select)
 	Bus.shift_started.connect(func(_c): _default_insets(); plan = {}; _plan_changed()); Bus.command_executed.connect(func(a, c): if not plan.is_empty() and plan.ac == a and c.get("t", "") in ["TAXI", "TAXI_GATE"]: plan = {}; _plan_changed())
 	var v := get_viewport()
@@ -60,13 +60,16 @@ func _ready() -> void:
 
 ## The metal strip under this screen (core/control_strip.gd).
 func controls() -> Array:
-	return [
+	var out := [
 		{"kind": "turn", "id": "view", "text": "View", "names": ["27R", "Field", "27L", "Gates", "Follow"], "values": ["27R", "field", "27L", "gates", "follow"], "read": func(): return view, "write": set_view},
 		{"kind": "knob", "id": "zoom", "text": "Zoom", "min": 1.0, "max": 8.0, "step": 0.25, "read": func(): return main_view.z, "write": func(v): main_view.set_zoom(v)},
 		{"kind": "knob", "id": "move", "text": "Move", "min": -1900.0, "max": 1900.0, "step": 50.0, "read": func(): return main_view.c.x, "write": func(v): main_view.c.x = v; main_view.refresh()},
 		{"kind": "switch", "id": "labels", "text": "Labels", "read": func(): return opt.tags, "write": func(v): opt.tags = v},
-		{"kind": "switch", "id": "routes", "text": "Routes", "read": func(): return opt.routes, "write": func(v): opt.routes = v},
-		{"kind": "bright"}]
+		{"kind": "switch", "id": "routes", "text": "Routes", "read": func(): return opt.routes, "write": func(v): opt.routes = v}]
+	if position_id == &"GND": out.append({"kind": "keys", "id": "way", "cols": 1, "keys": [
+		{"text": "Use way", "id": "use", "press": use_route, "lamp": func(): return "wait" if not plan.is_empty() else ""},
+		{"text": "Undo", "id": "undo", "press": undo_route}, {"text": "Clear", "id": "clear", "press": clear_route}]})
+	out.append({"kind": "bright"}); return out
 
 ## Which part of the airport: the whole field, the busy end of one runway, the gates, or the chosen plane wherever it goes.
 func set_view(v: String) -> void:
@@ -145,6 +148,14 @@ func _scan() -> void:
 			var text := str(a.get("text", "Runway incursion")); var pairs := Airport.PAIRS.keys().filter(func(p): return Array(p.split("/")).any(func(e): return text.contains(e)))
 			if pairs.is_empty(): pairs = occupied.keys().filter(func(p): return occupied[p].any(func(o): return o is Aircraft and ids.has(o.id)))
 			var urgent: bool = str(a.get("level", "alert")) in ["alert", "warning"]; banner = {"text": text, "ac": ids if urgent else {}, "pairs": pairs, "urgent": urgent}; break # who only reported something is in no danger
+	if not banner.get("urgent", false):
+		var t := PanelCommon.sos_line(position_id, size.x - 40.0, 24); 
+		if t != "": banner = {"text": t, "ac": _ids(PanelCommon.emergencies()), "pairs": [], "urgent": true}
+
+static func _ids(l: Array) -> Dictionary:
+	var out := {}
+	for a: Aircraft in l: out[a.id] = true
+	return out
 
 func _process(d: float) -> void:
 	_t -= d; _slow -= d
@@ -152,7 +163,7 @@ func _process(d: float) -> void:
 	var step := maxf(d, 0.09 - _t); _t = 0.09
 	_scan(); if view == "follow": _follow()
 	main_view.live(step); for v in insets: v.live(step)
-	if side: _side_labels.set_meta("dt", step); side.queue_redraw()
+	if side: _side_live(step)
 	if _slow <= 0.0: _slow = 0.4; top.queue_redraw(); _busiest(); _check_plan()
 
 func set_hover(ac: Aircraft) -> void:
@@ -216,11 +227,8 @@ func _hand_over() -> void:
 func use_route() -> void:
 	if plan.is_empty(): return
 	_hand_over(); UiKit.click("confirm"); plan = {}; _plan_changed()
-
-func _build_route_bar() -> void:
-	var x := size.x - 14.0
-	for b in [["Use route", UiKit.Btn.PRIMARY, 140.0, use_route], ["Clear", UiKit.Btn.NORMAL, 90.0, func(): plan = {}; _plan_changed()], ["Undo", UiKit.Btn.NORMAL, 90.0, func(): plan.via.pop_back(); _plan_changed()]]:
-		x -= b[2]; var q := UiKit.Btn.new(b[0], b[1], 21, Vector2(b[2], 44)); q.position = Vector2(x, 9); q.size = Vector2(b[2], 44); q.pressed.connect(b[3]); route_bar.add_child(q); x -= 6.0
+func undo_route() -> void: if not plan.is_empty(): plan.via.pop_back(); _plan_changed()
+func clear_route() -> void: plan = {}; _plan_changed()
 
 func _draw_route_bar() -> void:
 	if plan.is_empty(): return
@@ -231,8 +239,8 @@ func _draw_route_bar() -> void:
 		var w := UiKit.width(names[i], 23, true) + 22.0
 		if x + w > 520.0: UiKit.text(route_bar, Vector2(x, 40), "...", 22, UiKit.DIM); x += 26.0; break
 		UiKit.key(route_bar, Rect2(x, 11, w, 40), names[i], UiKit.KEY_ON if plan.via.has(names[i]) else UiKit.KEY_OFF, 1.0, 23); x += w + 6.0
-	var goal := "to %s, runway %s" % [plan.cmd.get("entry", ""), plan.cmd.get("runway", "")] if plan.cmd.t == "TAXI" else "to stand %s" % plan.cmd.get("stand", "")
-	UiKit.label(route_bar, Rect2(x + 10, 5, size.x - 356 - x, 28), goal, 22, UiKit.TEXT); UiKit.label(route_bar, Rect2(x + 10, 31, size.x - 356 - x, 26), SurfaceRoute.describe(plan.cmd.get("route", [])), 19, UiKit.DIM)
+	var goal := "to %s, runway %s" % [plan.cmd.get("entry", ""), plan.cmd.get("runway", "")] if plan.cmd.t == "TAXI" else "to gate %s" % plan.cmd.get("stand", "")
+	UiKit.label(route_bar, Rect2(x + 10, 5, size.x - 300 - x, 28), goal, 22, UiKit.TEXT); UiKit.label(route_bar, Rect2(x + 10, 31, size.x - 300 - x, 26), SurfaceRoute.describe(plan.cmd.get("route", [])), 19, UiKit.DIM); UiKit.label(route_bar, Rect2(size.x - 290, 0, 272, 62), "Key: Use this way", 20, UiKit.WAIT, UiKit.RIGHT)
 
 # ------------------------------------------------------------------ top line and the final from the side
 func _draw_top() -> void:
@@ -245,23 +253,36 @@ func _side_planes() -> Array:
 	var rw: String = Sim.rwy_config.arr[0] if not Sim.rwy_config.arr.is_empty() else ""
 	return finals.filter(func(f): return f.rwy == rw and f.d < 10.6).slice(0, 5)
 
+## The words under the final: who comes first and what it was told, and how much room there is behind it.
+func _side_words(l: Array) -> Array:
+	if l.is_empty(): return []
+	var a: Aircraft = l[0].ac; var mine: bool = a.controller == &"TWR"; var out := []
+	out.append([a.callsign, UiKit.ON, true]); out.append(["lands in " + UiKit.mmss(l[0].eta), UiKit.TEXT, false])
+	if a.cleared_land: out.append(["cleared to land", UiKit.GO, false])
+	elif not mine: out.append(["still with %s" % PanelCommon.desk_name(a.controller), UiKit.DIM, false])
+	else: out.append(["not cleared yet", UiKit.WAIT, false])
+	return out
+
+var _side_sig := 0
+func _side_live(step: float) -> void:
+	_side_labels.set_meta("dt", step); var l := _side_planes(); var sig := hash([Sim.rwy_config.arr, Game.selected, l.map(func(f): return [f.ac.id, snappedf(f.d, 0.02), roundi(f.ac.gs), int(f.eta), f.ac.controller, f.ac.cleared_land, f.ac.emergency])])
+	if sig != _side_sig: _side_sig = sig; side.queue_redraw()
+
 func _draw_side() -> void:
 	var r := Rect2(Vector2.ZERO, side.size); var arr: Array = Sim.rwy_config.arr
-	if arr.is_empty(): UiKit.label(side, Rect2(20, 8, 400, 28), "No runway in use for landing", 18, UiKit.DIM); return
+	if arr.is_empty(): UiKit.label(side, Rect2(20, 8, 400, 28), "No runway in use for landing", UiKit.S_SMALL, UiKit.DIM); return
 	UiKit.final_view(side, r, "Final %s, miles" % arr[0]); var l := _side_planes(); _side_labels.begin(); var on_line := UiKit.final_at(r, 0.0, 0.0)
 	for f in l:
-		var ac: Aircraft = f.ac; var p := UiKit.final_at(r, minf(f.d, 10.2), minf(ac.alt(), 3600.0)); var mine: bool = ac.controller == &"TWR"; var c := UiKit.ARR if mine else UiKit.ARR.darkened(0.35)
-		UiKit.plane(side, p, -90.0, c, UiKit.plane_px(ac.type, 27.0), ac.type); _side_labels.add(ac.id, p, ac.callsign, "%d kt" % roundi(ac.gs), c, {"r": 13.0, "on": ac == Game.selected, "pref": 2})
+		var ac: Aircraft = f.ac; var p := UiKit.final_at(r, minf(f.d, 10.2), minf(ac.alt(), 3600.0)); var mine: bool = ac.controller == &"TWR"; var c := UiKit.BAD if PanelCommon.sos(ac) else (UiKit.ARR if mine else UiKit.ARR.darkened(0.35))
+		UiKit.plane(side, p, -90.0, c, UiKit.plane_px(ac.type, 27.0), ac.type); _side_labels.add(ac.id, p, ac.callsign, "%d kt" % roundi(ac.gs), c, {"r": 13.0, "on": ac == Game.selected, "pref": 2, "dim": 0.0 if mine else 0.3})
 	_side_labels.solve(Rect2(8, 34, r.size.x - 16, on_line.y - 48.0), float(_side_labels.get_meta("dt", 1.0)), [[Rect2(0, on_line.y - 14, r.size.x, 50), 90.0]]); _side_labels.draw(side)
-	var y := r.end.y - 34.0
-	if l.is_empty(): UiKit.label(side, Rect2(20, y - 14, 400, 28), "Nobody on final", 20, UiKit.DIM); return
-	var ac: Aircraft = l[0].ac; var words := "Not cleared to land yet" if not ac.cleared_land else "Cleared to land"
-	if l.size() > 1:
-		var t := "Gap behind " + ac.callsign; UiKit.text(side, Vector2(20, y + 6), t, 20, UiKit.DIM); var x := 20.0 + UiKit.width(t, 20) + 14.0; var g := "%.1f mi" % (l[1].d - l[0].d); UiKit.text(side, Vector2(x, y + 6), g, 22, UiKit.ON, true); x += UiKit.width(g, 22, true) + 14.0
-		var tt := UiKit.mmss(l[1].eta - l[0].eta); UiKit.text(side, Vector2(x, y + 6), tt, 22, UiKit.TEXT); x += UiKit.width(tt, 22) + 34.0
-		var need := Flow.final_need_s(ac, l[1].ac); var close: bool = l[1].eta - l[0].eta < need - 8.0; words = "Too close, %.1f mi needed" % maxf(2.5, Flow.Separation.wake_need(ac, l[1].ac)) if close else words
-		UiKit.label(side, Rect2(x, y - 14, r.end.x - x - 10, 28), words, 20, UiKit.BAD if close else (UiKit.GO if ac.cleared_land else UiKit.WAIT))
-	else: var t := "%s lands in %s" % [ac.callsign, UiKit.mmss(l[0].eta)]; UiKit.text(side, Vector2(20, y + 6), t, 20, UiKit.TEXT); UiKit.label(side, Rect2(60 + UiKit.width(t, 20), y - 14, 300, 28), words, 20, UiKit.GO if ac.cleared_land else UiKit.WAIT)
+	var y := r.end.y - (45.0 if l.size() > 1 else 32.0); var fs := UiKit.S_SMALL
+	if l.is_empty(): UiKit.label(side, Rect2(20, y - 14, 400, 28), "Nobody on final", fs, UiKit.DIM); return
+	var x := 20.0; for w in _side_words(l): UiKit.text(side, Vector2(x, y), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0
+	if l.size() > 1: # and under it the room behind
+		var need := Flow.final_need_s(l[0].ac, l[1].ac); var gap: float = l[1].eta - l[0].eta; var close := gap < need - 8.0; var room: bool = gap >= need + 55.0; var mixed: bool = arr[0] in Sim.rwy_config.dep
+		var q := [["Gap behind it", UiKit.DIM, false], ["%.1f mi" % (l[1].d - l[0].d), UiKit.ON, true], ["Too close, %.1f mi needed" % maxf(2.5, Flow.Separation.wake_need(l[0].ac, l[1].ac)) if close else ("Far enough apart" if not mixed else ("Room for one departure" if room else "No room for a departure")), UiKit.BAD if close else (UiKit.GO if room or not mixed else UiKit.DIM), false]]
+		x = 20.0; for w in q: UiKit.text(side, Vector2(x, y + 27.0), w[0], fs, w[1], w[2]); x += UiKit.width(w[0], fs, w[2]) + 14.0
 
 func _side_input(e: InputEvent) -> void:
 	if not (e is InputEventMouse): return
@@ -275,10 +296,12 @@ class View extends Control:
 	var panel: Control; var main := true; var f := KitField.new(); var z := 1.0; var c := Vector2(0, -390); var key := ""; var title := ""
 	var s: float:                                  ## pixels per metre east to west
 		get: return f.s
-	var still: Control; var over: Control; var labels := KitLabels.new(); var _solid := []; var _sig := ""; var _box := Rect2()
+	var still: Control; var over: Control; var labels := KitLabels.new(1.15)      # a little larger than the kit: read from the chair
+	var _solid := []; var _sig := ""; var _box := Rect2()
 	var _press := {}
 	func _init(p: Control, is_main: bool) -> void:
-		panel = p; main = is_main; clip_contents = true; still = Control.new(); over = Control.new()
+		panel = p; main = is_main; if main: labels = KitLabels.new(1.25)
+		clip_contents = true; still = Control.new(); over = Control.new(); still.name = "Still"
 		for q in [still, over]: q.mouse_filter = Control.MOUSE_FILTER_IGNORE; q.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(q)
 		still.draw.connect(_draw_still); over.draw.connect(_draw_over); mouse_exited.connect(func(): panel.set_hover(null)); resized.connect(refresh)
 	func look(k: String) -> void:
@@ -358,7 +381,7 @@ class View extends Control:
 				"TAXI", "TAXI_IN": return [a + "taxi " + t, UiKit.WAIT]
 				"LANDING": return [a + "wants to land", UiKit.WAIT]
 			return [a + "calls " + t, UiKit.WAIT]
-		if ac.phase == P.PARKED: return [a + "stand " + ac.stand, Color.TRANSPARENT]
+		if ac.phase == P.PARKED: return [a + "gate " + ac.stand, Color.TRANSPARENT]
 		if ac.phase == P.HOLD_SHORT: return [a + ("cleared" if ac.cleared_takeoff or ac.luaw else "holding short"), Color.TRANSPARENT]
 		if ac.phase == P.LINED_UP: return [a + ("cleared to go" if ac.cleared_takeoff else "lined up"), Color.TRANSPARENT]
 		if ac.gs < 1.0: return [a + ("holding" if ac.holding or ac.taxi_nodes.is_empty() else "stopped"), Color.TRANSPARENT]
@@ -375,14 +398,28 @@ class View extends Control:
 			var p := m(ac.pos); if not full.has_point(p): continue
 			var r := f.len_px(ac.type, 28.0) * 0.5
 			if _tagged(ac):
-				var l := _line(ac); var bad: bool = panel.banner.get("ac", {}).has(ac.id) or ac.emergency != ""
+				var l := _line(ac); var bad: bool = panel.banner.get("ac", {}).has(ac.id) or PanelCommon.sos(ac)
 				labels.add(ac.id, p, ac.callsign, l[0], UiKit.ac_color(ac), {"on": ac == Game.selected, "r": r, "prio": 3.0 if ac == Game.selected else (2.0 if ac.controller == panel.position_id else 1.0), "pref": 0 if ac.pos.z < -300.0 else 1, "col2": UiKit.BAD if bad else l[1], "dim": 0.0 if ac.controller == panel.position_id or ac == Game.selected else 0.25})
 			else: solid.append([Rect2(p, Vector2.ZERO).grow(r * 0.8), 12.0])
 		for v in _cars():
 			var p := m(v.pos); if full.has_point(p) and panel.opt.tags: labels.add(-1000 - v.id, p, panel.NAMES.get(v.kind, "Vehicle"), "on the runway" if Airport.pair_of(v.pos, 4.0) != "" else ("%d kt" % roundi(v.speed / Units.MS_PER_KT) if v.speed > 1.0 else "waiting"), "car", {"r": 9.0, "prio": 1.5})
 		if main: solid.append([Rect2(10, size.y - 48, 260, 44), 90.0])
 		if not panel.banner.is_empty() and main: solid.append([Rect2(0, 0, size.x, 44), 90.0]); _box = _box.grow_individual(0, -44, 0, 0)
-		labels.solve(_box, dt, solid); over.queue_redraw()
+		labels.solve(_box, dt, solid)
+		for id in labels.rects.keys(): if not full.grow(1.0).encloses(labels.rects[id]): labels.rects.erase(id)      # better no label than half of one
+		var shown := _shown_now(); if shown != _drawn: _drawn = shown; over.queue_redraw()
+
+	## Everything the moving layer shows, as one number: drawn again only when this changes.
+	var _drawn := 0
+	func _shown_now() -> int:
+		var l := [Game.selected, panel.hover, panel.banner, panel.opt, panel.plan, f.s, c, title]; var comp := UiKit.composer(); var full := Rect2(Vector2.ZERO, size).grow(50.0)
+		if comp and Game.selected != null: l.append(comp.pending_cmd("TAXI")); l.append(comp.pending_cmd("TAXI_GATE"))
+		for ac in Sim.aircraft:
+			if not ac.on_ground and ac.pos.y > 400.0: continue
+			var p := m(ac.pos); if full.has_point(p): l.append([ac.id, Vector2i(p * 3.0), roundi(ac.heading), ac.phase, ac.request, ac.emergency, ac.controller, ac.taxi_path.size(), ac.taxi_nodes.size(), ac.luaw, ac.cleared_takeoff])
+		for v in _cars(): l.append(Vector2i(m(v.pos) * 3.0))
+		for it in labels.items: l.append([it.key, it.call, it.text, it.o.get("col2", 0), Vector2i(labels.rects[it.key].position * 2.0) if labels.rects.has(it.key) else 0])
+		return hash(l)
 
 	## Fire engines, airfield cars and tugs that are out on the taxiways or runways.
 	func _cars() -> Array:
@@ -417,11 +454,13 @@ class View extends Control:
 		if main and sel != null and sel.on_ground and not sel.is_arrival: # the holding point it goes to
 			var e := StripLogic.entry_name(sel); if Airport.nodes.has("H_" + e): f.stop_bar(over, "H_" + e, UiKit.GO if sel.luaw or sel.cleared_takeoff else UiKit.BAD, 4.0)
 		for v in _cars(): f.car(over, v.pos, UiKit.BAD if v.kind == "fire" else UiKit.CAR)
-		# planes
+		# planes that stay for days, then those that fly
+		for q in LongStay.list:
+			var lp := m(q.pos); if Rect2(Vector2.ZERO, size).grow(50).has_point(lp): UiKit.plane(over, lp, f.turn(q.heading), Color(UiKit.M_PARKED, 0.6), f.len_px(q.type, 28.0) * (0.72 if not f.close() else 1.0), q.type)
 		for ac in Sim.aircraft:
 			if not ac.on_ground and ac.pos.y > 400.0: continue
 			var p := m(ac.pos); if not Rect2(Vector2.ZERO, size).grow(50).has_point(p): continue
-			var quiet: bool = ac.phase in [P.PARKED, P.ARRIVED] and ac.request == &""; var bad: bool = panel.banner.get("ac", {}).has(ac.id) or ac.phase == P.CRASHED or ac.emergency != ""
+			var quiet: bool = ac.phase in [P.PARKED, P.ARRIVED] and ac.request == &""; var bad: bool = panel.banner.get("ac", {}).has(ac.id) or ac.phase == P.CRASHED or PanelCommon.sos(ac)
 			var col := UiKit.BAD if bad else (UiKit.M_PARKED if quiet else UiKit.ac_color(ac)); var l := f.len_px(ac.type, 28.0) * (0.72 if quiet and not f.close() else 1.0)
 			UiKit.plane(over, p, f.turn(ac.heading), col, l, ac.type)
 			if ac == sel: over.draw_arc(p, l * 0.5 + 6.0, 0, TAU, 48, UiKit.ON, 2.0, true)

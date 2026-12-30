@@ -3,6 +3,7 @@
 // r = daylight through the windows, g = ceiling lights, b = desk lamps. Stored as square roots.
 // UV is in metres. Textures come from tools/make_tower_surf.py, the direction of grain and brushing from tools/make_grain.py.
 global uniform float g_tower_y;      // height of the tower model above the ground
+#include "res://tower/screens.gdshaderinc"
 uniform sampler2D tex_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D tex_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D use_map : filter_linear_mipmap, repeat_enable, hint_default_transparent;   // r broad unevenness, g smears, b scratches, a specks
@@ -25,6 +26,12 @@ uniform vec3 sky_l = vec3(0.6, 0.7, 0.8);
 uniform vec3 room_l = vec3(0.0);     // cab
 uniform vec3 room_l2 = vec3(0.0);    // radar room and stair
 uniform vec3 lamp_l = vec3(0.0);
+uniform vec3 edge_l = vec3(0.0);     // hidden strips: ceiling edge, platform step, above the keys (fourth baked part, in alpha when the model has it)
+uniform float four = 0.0;            // 1 = the model has it
+uniform vec3 fill = vec3(0.0);       // light that has met every wall twice: it reaches under the desks too, no corner is a hole
+uniform float every_room = 0.0;      // 1 = these materials belong to one of the floors below, fill counts there
+uniform vec3 sun_in = vec3(0.0);     // sunlight that has fallen through the windows and comes back from the floor
+uniform vec2 sun_to = vec2(0.0);     // where in the room it lies
 uniform float flash = 0.0;          // lightning
 instance uniform vec3 level = vec3(1.0);   // movable things carry only occlusion; this is how much of each light reaches them
 #ifdef WOOD
@@ -46,8 +53,14 @@ void fragment() {
 	vec4 w2 = texture(use_map, UV.yx * 2.9 + at.yz * 0.7);              // the same marks at hair size
 	float broad = texture(use_map, UV * 0.19 + at.xy * 0.13 + 0.37).r * 0.6 + w.r * 0.4 - 0.5;
 	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float shade = 1.0;
-#ifdef CARPET
+	float shade = 1.0; float shiny = metal;
+#ifdef THING
+	// scanned things: a roughness, n.b metal; leaves are cut out by a instead
+	t = texture(tex_a, UV); vec3 nm = texture(tex_n, UV).xyz; n = nm.xy * 2.0 - 1.0; shiny = nm.z;
+#ifdef LEAF
+	ALPHA = t.a; ALPHA_SCISSOR_THRESHOLD = 0.42; t.a = 0.52; shiny = 0.0;
+#endif
+#elif defined(CARPET)
 	// tiles of 50 cm, every second one turned by a quarter; each shows another piece of the yarn
 	float cut = uv_scale.x * 0.5;                                            // how much of the picture one tile shows
 	vec2 p = UV * 2.0; vec2 cell = floor(p); vec2 f = p - cell; vec2 h = hash2(cell + 7.0); float turn = step(0.5, fract((cell.x + cell.y) * 0.5));
@@ -68,6 +81,9 @@ void fragment() {
 	}
 #endif
 	n *= bump;
+#ifdef CARPET
+	float trod = (1.0 - COLOR.a) * (0.65 + 0.7 * clamp(broad + 0.5, 0.0, 1.0)); shade *= 1.0 + 0.16 * trod; n *= 1.0 - 0.6 * trod;      // where people walk the pile lies flat (tools/make_cab.py worn)
+#endif
 	vec3 c = t.rgb * tint.rgb * shade;
 	float r = t.a * rough;
 	// ---- use: hands and cloths bring every surface nearer to the same dull shine, scratches catch the light
@@ -86,7 +102,7 @@ void fragment() {
 #endif
 	}
 	r = mix(r, 0.40, greasy * used * 0.42) + (broad * 0.16 + scr * 0.12) * used;
-	c *= 1.0 + (broad * 0.10 - greasy * 0.035) * used; c += (c * 0.20 + 0.006) * scr * used * (1.0 - metal);
+	c *= 1.0 + (broad * 0.10 - greasy * 0.035) * used; c += (c * 0.20 + 0.006) * scr * used * (1.0 - shiny);
 	vec3 wn = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	c = mix(c, vec3(0.30, 0.285, 0.26), w2.a * 0.35 * used * clamp(wn.y, 0.0, 1.0));
 	// ---- edges: where the surface turns within a few millimetres it is touched most
@@ -105,9 +121,13 @@ void fragment() {
 	if (level != vec3(1.0)) turned *= vec3(0.82 + 0.34 * dot(NORMAL, win), 0.86 + 0.28 * dot(NORMAL, up), 0.88 + 0.24 * dot(NORMAL, up));   // loose things have no light of their own in the bake
 	vec3 b2 = b * turned;
 	vec3 e = b2.r * (sky_l + flash) + b2.g * mix(room_l2, room_l, smoothstep(48.4, 50.0, wp.y - g_tower_y)) + b2.b * lamp_l;
+	vec3 wN = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; float cab = smoothstep(48.4, 50.0, wp.y - g_tower_y);
+	float hid = four > 0.5 ? COLOR.a * COLOR.a * (level != vec3(1.0) ? level.y : 1.0) : 0.0; e += hid * edge_l * cab;
+	e += sun_in * cab * b.r * (0.62 - 0.38 * wn.y) * (1.0 + 0.55 * clamp(dot(wp.xz - core, sun_to) / 7.0, -1.0, 1.0));
+	e += screen_light(wp, wN); e += fill * max(cab, every_room) * (0.75 + 0.25 * wn.y);
 	NORMAL = N;
 	ALBEDO = clamp(c, vec3(0.004), vec3(0.92));
-	METALLIC = metal;
+	METALLIC = shiny;
 	SPECULAR = spec;
 	ROUGHNESS = clamp(r, 0.04, 1.0);
 #ifdef METAL
@@ -116,7 +136,7 @@ void fragment() {
 	IRRADIANCE = vec4(e, 1.0);
 	// reflections fade where little light arrives, otherwise corners under the desks would shine
 	// the baked light is dark there already: darken only the reflection, never the light a second time
-	AO = 1.0; SPECULAR = spec * mix(smoothstep(0.0, 0.05, max(e.r, max(e.g, e.b))), 1.0, metal * 0.5);
+	AO = 1.0; SPECULAR = spec * mix(smoothstep(0.0, 0.05, max(e.r, max(e.g, e.b))), 1.0, shiny * 0.5);
 	AO_LIGHT_AFFECT = 0.0;
 	EMISSION = glow * mix(vec3(1.0), t.rgb, glow_tex);
 #ifdef CLOTH

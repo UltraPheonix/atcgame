@@ -13,6 +13,48 @@ In the first [[grace]] minutes of a shift nothing breaks. Use them to look aroun
 You get full points if you are quick, fewer if you are slow. If you act on the warning, before it happens, you still get more than half.
 -> now
 -> alarm_list
+-> f_planes
+-> e_help
+=== f_planes | What a fault does to the planes
+A fault inside the tower reaches the sky within seconds. It is over when the machine works again, not before.
+= Approach radar dead | Center sends half as many planes, and they come 4 miles further apart. The waiting line outside grows.
+= Flight data dead | Delivery writes every clearance by hand: one in two and a half minutes. Planes wait at the gates.
+= Ground radar dead in fog | Nobody sees the taxiways. One plane moves at a time, and Center sends half as many.
+= Runway lights off at night | Nobody lands. Every crew goes around until the lights are on.
+= Lights too bright at night | A crew asks you to turn them down. Medium is enough on a clear night.
+> When one of two computers fails, the other takes over, and outside nobody notices. That is why the second one is worth repairing before the first one fails too.
+-> now
+=== e_help | A crew in trouble
+A crew that has a problem first flies the plane and only then talks. So it begins with a small sentence: *stand by, we have a problem*.
+## Ask, in this order
+Select the plane on the *Talk* screen, touch *Ask the crew*, choose one question at a time.
+1. What is wrong?
+2. How many people on board, and how much fuel?
+3. What do you want to do?
+4. What help do you need on the ground?
+> You do not have to guess and nobody shows you a list of right answers. The crew tells you what it needs.
+## Then help
+1. Press the *crash alarm* early. The fire engines need minutes to drive, the plane does not wait.
+2. Give the crew a heading and a runway. Without one it turns in by itself after a while, and everybody else has to get out of its way.
+3. Keep other planes away from that runway.
+" You | Albatross 24, say people on board and fuel remaining.
+" Pilot | 184 people on board, 52 minutes of fuel, Albatross 24.
+-> e_kinds
+-> e_after
+=== e_kinds | What crews report
+= Engine failed or burning | It can fly with one. A fire gets worse every minute: the shortest way in.
+= Birds in an engine | It may go on or come back. Have the runway looked at.
+= Somebody is ill | Ask what help they need, then an ambulance waits at the gate. Shortest way in, shortest way to the stand.
+= Short of fuel | It asks how long it will take, long before it says mayday. Take that seriously: no delay, no detour.
+= Nose gear | It goes around and reads its checklist. Take the binoculars, look at the wheels, tell them what you see. If you cannot see it, say so.
+= Silent radio | It does not answer, then the radar shows the code 7600. Use the light gun: steady green means cleared to land.
+! Tell a crew only what you really saw. They will believe you.
+=== e_after | After the landing
+A plane that stops on the runway stays there for a while, and the runway is closed.
+1. The fire crews ask how many people were on board. If you asked the crew, they know. If not, they search the cabin twice.
+2. Send everybody else to the other runway, or let them wait.
+3. Buses take the passengers, a tug takes the plane, a car sweeps the runway.
+4. Then it opens again. The whole story, with its times, is in the report at the end.
 === t_power_cut | Power cut
 ## What you notice
 First the lights flicker. Then the cab goes dark, the horn sounds and *Mains power lost* lights up. Screens stay on.

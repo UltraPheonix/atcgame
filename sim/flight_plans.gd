@@ -4,6 +4,7 @@ extends RefCounted
 ## Strip data may contain a mistake: `ac.plan_errors` lists the wrong keys ("cruise" "sid" "squawk"); the right values
 ## are always available from correct(ac).
 
+const FIX_SIDE := {"SALTY": 1, "DUNES": -1}      ## leaves to the north (1) or to the south (-1): which runway keeps the routes apart
 const AIRLINES_PATH := "res://sim/data/airlines.json"
 const AIRPORTS_PATH := "res://sim/data/airports.json"
 const INITIAL_ALT := 5000

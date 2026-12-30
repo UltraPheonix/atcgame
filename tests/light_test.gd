@@ -83,7 +83,7 @@ func _contacts() -> void:
 		for q: Array in l: ok(q[1] > TowerContacts.FLOOR[k] - 0.05 and q[1] < TowerContacts.FLOOR[k] + 2.2 and q[3] < 0.85 and q[4] < 0.85 and absf(q[0]) < 9.0 and absf(q[2]) < 9.0, "a patch on level %s lies at %s" % [k, q])
 	c._t = 0.0; c._process(0.1); ok(c.level == "12", "in the cab the patches of level '%s' show" % c.level)
 	for id in Game.tower.chairs:
-		var h: Node3D = Game.tower.chairs[id]; var fl: float = h.floor_y if h is FloorChair else 45.5 if Game.tower.to_local(h.global_position).y < 49.0 else 50.17 if id == &"BOSS" else 50.0
+		var h: Node3D = Game.tower.chairs[id]; var fl: float = h.floor_y if h is FloorChair else 45.5 if Game.tower.to_local(h.global_position).y < 49.0 else 50.54 if id == &"BOSS" else 50.0
 		ok(h.has_node("Contact") and absf(Game.tower.to_local(h.get_node("Contact").global_position).y - fl) < 0.03, "%s: no patch under the chair, or %.3f m off the floor" % [id, Game.tower.to_local(h.global_position).y - fl])
 
 # ------------------------------------------------------------------ the eyes
@@ -102,8 +102,8 @@ func _lens() -> void:
 	Game.select(Sim.aircraft[0]); var ac: Aircraft = Sim.aircraft[0]; var b0: Basis = p.camera.global_basis
 	for from in ["", "radar_twr"]:
 		if from != "": p.focus_panel(from); await _wait(60); b0 = p.camera.global_basis
-		_key(KEY_ALT, true); await _wait(60); var to: Vector3 = (ac.pos + Vector3(0, 3, 0) - p.camera.global_position).normalized(); ok(-p.camera.global_basis.z.dot(to) > 0.9995, "the look at the aircraft%s misses it by %.1f degrees" % [" from a screen" if from != "" else "", rad_to_deg(acos(clampf(-p.camera.global_basis.z.dot(to), -1, 1)))])
-		_key(KEY_ALT, false); await _wait(60); ok(p.camera.global_basis.is_equal_approx(b0) or (-p.camera.global_basis.z).dot(-b0.z) > 0.9999, "the head does not come back%s" % (" to the screen" if from != "" else ""))
+		_key(KEY_V if from == "" else KEY_ALT, true); await _wait(60); var to: Vector3 = (ac.pos + Vector3(0, 3, 0) - p.camera.global_position).normalized(); ok(-p.camera.global_basis.z.dot(to) > 0.9995, "the look at the aircraft%s misses it by %.1f degrees" % [" from a screen" if from != "" else "", rad_to_deg(acos(clampf(-p.camera.global_basis.z.dot(to), -1, 1)))])
+		_key(KEY_V if from == "" else KEY_ALT, false); await _wait(60); ok(p.camera.global_basis.is_equal_approx(b0) or (-p.camera.global_basis.z).dot(-b0.z) > 0.9999, "the head does not come back%s" % (" to the screen" if from != "" else ""))
 	p.unfocus(); p.stand_up(); Settings.set_v("gfx/fov", set_); await _wait(40)
 
 # ------------------------------------------------------------------ the alarm

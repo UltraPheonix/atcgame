@@ -1,46 +1,68 @@
 extends RefCounted
-## Light before and after, in one run of the whole game, for review. Does nothing headless:
-##   godot --rendering-method forward_plus --resolution 640x360 res://tests/runner.tscn -- --suite=light_shots --out=/tmp/x --set="name|hour|preset|level|from|to|fov;..."
-## level: 12, 11, 10, 9, 8, B or ext; from and to: x,y,z from the floor of that level (ext: from the foot of the tower). "to" and "fov" may be two, before~after.
-## Every item gives name_a.png (the light this game had before) and name_b.png (now). Level "cards": a dark screen page with grey fields.
-## --surf= and --screen=: files with the shaders of the rooms and of the screens as they were.
-var env: Environment
-var w: Node3D
-var fl: Node
+## Pictures of the light, several hours in one run, with numbers read from them. Does nothing headless:
+##   godot --rendering-method forward_plus --resolution 960x540 res://tests/runner.tscn -- --suite=light_shots --out=DIR --mods=world,tower,interior,boss --set="seat:TWR@17.3;room@12;card@12;x/y/z>x/y/z^50@22@rain"
+## A shot is a name of tests/tower_shots_test.gd, "seat:ID", "sit:ID" (as the player sees it, with his lens), "out:x/y/z>x/y/z^fov" (from the foot of the tower), "x/y/z>x/y/z^fov" (in the tower) or "card"
+## (a dark screen page with grey fields). For each: mean, share of black (every channel below 6), share of white.
 var a := {}
+var cam := Camera3D.new()
 var card: MeshInstance3D
-var _now := {}
 
 func run() -> Array:
-	var dry := DisplayServer.get_name() == "headless"; if dry and not OS.get_cmdline_user_args().has("--dry"): return []      # --dry: everything but the pictures, to try a list of shots
-	for s in OS.get_cmdline_user_args():
-		var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	if not a.has("out"): return []
-	for s in FileAccess.get_file_as_string(a.out + "/args.txt").split("\n", false): a[s.get_slice("=", 0)] = s.substr(s.find("=") + 1)      # options may also stand in this file, one a line
-	Settings.data["gfx/preset"] = a.get("q", "high"); Settings.data["gfx/vsync"] = false; var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var vp := tree.root.get_viewport(); RenderingServer.render_loop_enabled = false
-	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": "world,airfield,aircraft,vehicles,tower,panels,systems,interior,floors,player"}; tree.root.add_child(main); for i in 3: await tree.process_frame
-	Game.start_shift({"seed": 7, "hour": 12.0, "weather": "fair", "dynamic_weather": false, "events": false, "traffic": 0.9}); if Sim.has_method("warp"): Sim.warp(300.0)
-	w = Game.world; env = w.env; fl = main.mods.get("floors"); var field: Node = main.mods.get("airfield"); var cam := Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; main.add_child(cam); card = _cards(); cam.add_child(card); card.position = Vector3(0, 0, -0.35)
+	if DisplayServer.get_name() == "headless": return []
+	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if not a.has("set") or not a.has("out"): return []
+	var tree := Engine.get_main_loop() as SceneTree; await tree.process_frame; var bad := []; var vp := tree.root.get_viewport(); Settings.data["gfx/preset"] = a.get("q", "high"); Settings.data["gfx/vsync"] = false; RenderingServer.render_loop_enabled = false
+	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": a.get("mods", "world,tower,interior,boss")}; tree.root.add_child(main); for i in 3: await tree.process_frame
+	Game.start_shift({"seed": 7, "hour": 12.0, "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.8})
+	for i in int(a.get("warp", "0")) * 10: Sim.step(0.1)
+	cam.near = 0.05; cam.far = 90000.0; main.add_child(cam); card = _cards(); cam.add_child(card); card.position = Vector3(0, 0, -0.35); if a.has("lamps"): Game.tower.set_lamps(a.lamps)
 	for i in 20: await tree.process_frame
-	Sim.running = false; Game.player.set_physics_process(false); Game.player.visible = false
-	for it: String in a.set.split(";"):
-		var p := it.split("|"); Sim.hour = float(p[1]); Sim.wx = WeatherState.from_preset(p[2]); card.visible = p[3] == "cards"; var l: StringName = &"12" if p[3] in ["ext", "cards"] else StringName(p[3]); fl.go(l)
-		var base: Vector3 = Airport.TOWER_POS + Vector3(0, 0.0 if p[3] == "ext" else fl.FLOOR[l], 0)
-		for k in ["a", "b"]:
-			var n := 0 if k == "a" else -1; cam.fov = float(p[6].split("~")[n]); cam.global_position = base + _v(p[4]); cam.look_at(base + _v(p[5].split("~")[n])); Game.player.global_position = cam.global_position - Vector3(0, 1.68, 0)
-			_light(false); w.set_process(true); fl.set_process(true); Game.tower.set_process(true); field.set_process(true); w._snap = true
-			for i in 25: cam.make_current(); await tree.process_frame
-			field.lights.snap(); field.buildings.set_floods(field.lights.level[AfLights.APRON], Settings.quality())
-			if k == "a": _light(true)
-			RenderingServer.render_loop_enabled = true; vp.scaling_3d_scale = 0.2
-			for i in 12: cam.make_current(); await tree.process_frame
-			vp.scaling_3d_scale = 1.0
-			for i in 3: cam.make_current(); await tree.process_frame
-			if dry: print("dry ", p[0], "_", k, " level ", fl.level, " fog ", env.fog_light_color, " ssao ", env.ssao_radius, " flood ", field.buildings.floods[3].light_energy); continue
-			await RenderingServer.frame_post_draw; vp.get_texture().get_image().save_png("%s/%s_%s.png" % [a.out, p[0], k]); RenderingServer.render_loop_enabled = false; print("shot ", p[0], "_", k, " at ", Time.get_ticks_msec() / 1000, " s")
-	RenderingServer.render_loop_enabled = true; return []
+	Sim.running = false; _memory("loaded")
+	if a.has("lite"): await PictureLite.apply(tree, a.lite)
+	if a.has("probe"): await tree.create_timer(3.0).timeout; _memory("3 s later"); main.queue_free(); return bad
+	if Game.player != null: Game.player.set_physics_process(false); Game.player.visible = a.has("hands")
+	for it: String in a.set.split(";", false):
+		var p := it.split("@"); Sim.hour = float(p[1]) if p.size() > 1 else 12.0; Sim.wx = WeatherState.from_preset(p[2] if p.size() > 2 else a.get("wx", "fair")); card.visible = p[0] == "card"
+		if not _aim(p[0]): bad.append("no shot " + p[0]); continue
+		if Game.world != null and "_snap" in Game.world: Game.world._snap = true
+		if Game.player != null and not a.has("hands"): Game.player.global_position = cam.global_position - Vector3(0, 1.68, 0)
+		for i in 25: cam.make_current(); await tree.process_frame
+		if Game.tower != null: Game.tower._update_light(true); Game.tower.glow._slow = 0.0; Game.tower.glow._t = 0.0
+		RenderingServer.render_loop_enabled = true; vp.scaling_3d_scale = 0.2
+		for i in int(a.get("settle", "12")): cam.make_current(); await tree.process_frame
+		vp.scaling_3d_scale = 1.0
+		for i in 3: cam.make_current(); await tree.process_frame
+		if a.has("mem"): _memory(it)
+		await RenderingServer.frame_post_draw; var img := vp.get_texture().get_image(); RenderingServer.render_loop_enabled = false
+		var f: String = "%s_%s%s" % [p[0].replace("/", "_").replace(":", "_").replace(">", "-"), p[1] if p.size() > 1 else "12", "_" + p[2] if p.size() > 2 else ""]; img.save_png("%s/%s.png" % [a.out, f])
+		print("SHOT %s  %s  at %d s" % [f, _numbers(img), Time.get_ticks_msec() / 1000])
+	RenderingServer.render_loop_enabled = true; main.queue_free(); return bad
 
-static func _v(s: String) -> Vector3: var c := s.split_floats(","); return Vector3(c[0], c[1], c[2])
+func _memory(when: String) -> void:
+	var f := FileAccess.open("/proc/self/statm", FileAccess.READ); var rss := "resident %d MB" % (int(f.get_line().split(" ")[1]) / 256) if f != null else ""
+	var n := []; for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]: n.append(RenderingServer.get_rendering_info(k))
+	printerr("MEM %s: textures %d MB, buffers %d MB, static %d MB, pipelines canvas/mesh/surface/draw/special %s, %s at %d s" % [when, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576, OS.get_static_memory_usage() / 1048576, n, rss, Time.get_ticks_msec() / 1000])
+
+func _aim(n: String) -> bool:
+	var shots: Dictionary = load("res://tests/tower_shots_test.gd").SHOTS
+	if n == "card": cam.fov = 60.0; cam.global_transform = Game.tower.seat_transform(&"TWR", true) if Game.tower != null else Transform3D(Basis(), Vector3(0, 80, 90))
+	elif shots.has(n): var s: Array = shots[n]; cam.fov = s[2]; cam.global_position = s[0] + Airport.TOWER_POS; cam.look_at(s[1] + Airport.TOWER_POS)
+	elif n.begins_with("seat:") or n.begins_with("sit:"):
+		cam.global_transform = Game.tower.seat_transform(StringName(n.get_slice(":", 1)), n.begins_with("sit:")); cam.fov = 60.0 if cam.global_basis.z.y > 0.25 else 50.0 if n.begins_with("sit:") else 60.0
+	elif n.contains(">"):
+		var q := n.trim_prefix("out:").replace("^", ">").split(">"); var v := []; var base := Airport.TOWER_POS - Vector3(0, 30, 0) if n.begins_with("out:") else Airport.TOWER_POS
+		for k in 2: var c := q[k].split_floats("/"); v.append(base + Vector3(c[0], c[1], c[2]))
+		cam.fov = float(q[2]) if q.size() > 2 else 60.0; cam.global_position = v[0]; cam.look_at(v[1])
+	else: return false
+	return true
+
+static func _numbers(img: Image) -> String:
+	var s := img.duplicate() as Image; s.convert(Image.FORMAT_RGB8); s.resize(480, 270, Image.INTERPOLATE_NEAREST); var d := s.get_data(); var n := d.size() / 3; var sum := Vector3.ZERO; var black := 0; var white := 0
+	for i in n:
+		var r := d[i * 3]; var g := d[i * 3 + 1]; var b := d[i * 3 + 2]; sum += Vector3(r, g, b)
+		if r < 6 and g < 6 and b < 6: black += 1
+		elif r > 250 and g > 250 and b > 250: white += 1
+	sum /= n; return "mean %d,%d,%d  black %.1f %%  white %.1f %%" % [sum.x, sum.y, sum.z, 100.0 * black / n, 100.0 * white / n]
 
 ## A dark page as the desks show it: background, two layers, middle grey, white, with the values the designers wrote down.
 func _cards() -> MeshInstance3D:
@@ -48,27 +70,3 @@ func _cards() -> MeshInstance3D:
 	for i in 10: img.fill_rect(Rect2i(8 + (i % 5) * 62, 14 + (i / 5) * 82, 56, 70), Color8(c[i][0], c[i][1], c[i][2]))
 	img.generate_mipmaps(); var m := MeshInstance3D.new(); var q := QuadMesh.new(); q.size = Vector2(0.62, 0.35); m.mesh = q; var s := ShaderMaterial.new(); s.shader = load("res://core/screen.gdshader")
 	s.set_shader_parameter("tex", ImageTexture.create_from_image(img)); s.set_shader_parameter("res", Vector2(320, 180)); m.material_override = s; return m
-
-func _code(shader: String, file: String, old: bool) -> void:
-	if file == "": return
-	var s: Shader = load(shader); if not _now.has(shader): _now[shader] = s.code
-	s.code = FileAccess.get_file_as_string(file) if old else _now[shader]
-
-func _light(old: bool) -> void:
-	_code("res://core/screen.gdshader", a.get("screen", ""), old); _code("res://tower/surf_in.gdshader", a.get("surf", ""), old)
-	WorldGraphics.apply(w.get_viewport(), env, w.sun, w.moon); w.sun.directional_shadow_blend_splits = not old; w.moon.directional_shadow_blend_splits = not old; var t: TowerContacts = Game.tower.get_node("Contacts"); t.visible = not old
-	for c: Node3D in Game.tower.chairs.values(): if c.has_node("Contact"): c.get_node("Contact").visible = not old
-	env.tonemap_agx_contrast = 1.5 if old else WorldTone.CONTRAST; env.adjustment_contrast = 1.04 if old else 1.0; env.adjustment_saturation = 1.10 if old else WorldTone.SATURATION
-	var floods: Array = Game.main.mods.airfield.buildings.floods
-	if not _now.has("floods"): _now.floods = floods.map(func(s: SpotLight3D) -> Array: return [s.rotation_degrees.x, s.spot_range, s.spot_angle, s.spot_attenuation, s.spot_angle_attenuation, s.light_color])
-	for i in floods.size(): var n: Array = _now.floods[i]; var s: SpotLight3D = floods[i]; s.rotation_degrees.x = n[0]; s.spot_range = n[1]; s.spot_angle = n[2]; s.spot_attenuation = n[3]; s.spot_angle_attenuation = n[4]; s.light_color = n[5]
-	if not old: return
-	for n: Node in [w, fl, Game.tower, Game.main.mods.airfield]: n.set_process(false)
-	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM); env.ssil_enabled = false; env.ssao_radius = 1.6; env.ssao_intensity = 1.8; RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
-	for l in [w.sun, w.moon]: l.directional_shadow_max_distance = 1700.0; l.directional_shadow_split_1 = 14.0 / 1700.0; l.directional_shadow_split_2 = 230.0 / 1700.0; l.directional_shadow_split_3 = 620.0 / 1700.0
-	var hz: Color = w.haze_color; var v := Vector3(hz.r, hz.g, hz.b); w.sky_mat.set_shader_parameter("haze_away", v); w.sky_mat.set_shader_parameter("haze_sun", v)
-	env.fog_light_color = hz.linear_to_srgb(); env.fog_aerial_perspective *= 0.55 / 0.85; env.fog_sun_scatter *= 0.4; var dark := smoothstep(0.2, 1.0, w.night); env.ambient_light_energy = lerpf(1.0, 2.3, dark); w.moon.light_energy *= 0.34 / 0.18
-	for s: SpotLight3D in Game.main.mods.airfield.buildings.floods: s.rotation_degrees.x = -38.0; s.spot_range = 135.0; s.spot_angle = 66.0; s.spot_attenuation = 0.9; s.spot_angle_attenuation = 0.55; s.light_color = Color(1.0, 0.90, 0.76); s.shadow_enabled = false; s.light_energy *= 95.0 / 163.0
-	var warm := {&"11": Vector3(1.0, 0.88, 0.72) * 0.50, &"9": Vector3(1.0, 0.86, 0.68) * 0.70}
-	if warm.has(fl.level): for q in ["room_l", "room_l2"]: fl.mats.set_in(q, warm[fl.level])
-	elif fl.level == &"12": Game.tower.mats.set_in("room_l", Vector3(1.0, 0.88, 0.72) * (lerpf(0.30, 0.05, w.night) + 0.06))

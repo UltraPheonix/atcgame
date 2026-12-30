@@ -27,6 +27,7 @@ const DEFAULTS := {
 	"game/tutorial_done": false,
 	"boss/taught": false, "boss/level": "normal",
 	"game/best_scores": {},
+	"game/clean_calls": {},        # kind of call -> how often it went out without a mistake; the help at "controller" fades with it
 }
 const CHOICES := {"gfx/preset": ["low", "medium", "high", "ultra"], "game/help": ["trainee", "controller", "expert"]}
 const LIMITS := {"gfx/render_scale": [0.5, 1.0], "gfx/fov": [45.0, 95.0], "control/mouse_sens": [0.2, 3.0], "audio/master": [0.0, 1.0], "audio/radio": [0.0, 1.0], "audio/ambience": [0.0, 1.0], "audio/effects": [0.0, 1.0]}

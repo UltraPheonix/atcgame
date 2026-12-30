@@ -3,6 +3,7 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 // City, suburbs, sheds, containers. COLOR = wall colour, INSTANCE_CUSTOM = seed, type, buried share of the height, lit share.
 // type: 0 house 1 flats 2 ribbon-window office 3 curtain wall 4 shed 5 plain
 #include "res://world/land_common.gdshaderinc"
+#include "res://world/relief.gdshaderinc"
 global uniform float g_night;
 global uniform float g_wetness;
 uniform float window_light = 1.0;   // evening .. small hours
@@ -62,6 +63,15 @@ void fragment() {
 		if (type == 1 || type == 2) col *= 1.0 + 0.12 * g_night;
 		em += pow(wall, vec3(2.2)) * vec3(1.0, 0.66, 0.36) * g_night * 0.055 * smoothstep(16.0, 0.0, v);   // street light on the lower walls
 	}
+	// depth: ribs on sheds, seams and tiles on roofs, windows set back, panes that hang unevenly, streaks from every edge
+	vec3 wax = MODEL_MATRIX[0].xyz / sz.x, way = vec3(0.0, 1.0, 0.0), waz = MODEL_MATRIX[2].xyz / sz.z; vec3 wnn = normalize((MODEL_MATRIX * vec4(ln / (sz * sz), 0.0)).xyz); vec2 sl = vec2(0.0); vec3 tu = abs(ln.x) > 0.5 ? waz : wax; float u0 = abs(ln.x) > 0.5 ? lp.z : lp.x;
+	if (roof) { if (type == 4 || type == 5) sl.x = 1.4 * rl_joint(u0, 0.5, 0.05, px); else if (type == 0) sl.x = 0.8 * sin(u0 * 28.0) * rl_fade(0.22, px); rough += 0.12 * (h21(floor(lp.xz / 3.0), seed) - 0.5); }
+	else {
+		if (type == 4 || type == 5) { sl.x = rl_ribs(u0, 0.27, 0.8, px); sl += rl_sheet(floor(vec2(u0, lp.y) / vec2(1.08, 5.0)) + seed * 90.0, fract(vec2(u0, lp.y) / vec2(1.08, 5.0)), 0.012, px / 1.08); }
+		else { vec2 pc = vec2(u0 / 1.55, lp.y / 3.3); sl = rl_sheet(floor(pc) + seed * 70.0, fract(pc), 0.016, px / 1.55) * glassy; }
+		col *= 1.0 - 0.20 * rl_streak(u0 * 0.7, max(H - lp.y, 0.0), 0.5 * H, seed) * (1.0 - glassy) * rl_fade(1.2, px) - 0.24 * rl_foot(lp.y, u0) * rl_fade(1.5, px);
+	}
+	if (sl != vec2(0.0)) NORMAL = normalize((VIEW_MATRIX * vec4(rl_bend(wnn, tu, roof ? waz : way, sl), 0.0)).xyz);
 	if (roof) col = mix(col, vec3(0.80, 0.84, 0.90), snow_cover * 0.9);
 	float wet = g_wetness; col *= 1.0 - 0.22 * wet; if (roof) rough = mix(rough, 0.35, wet);
 	ALBEDO = col; METALLIC = metal; ROUGHNESS = rough; SPECULAR = spec; EMISSION = em + col * (1.0 - metal) * fill * (roof ? 0.0 : 0.6);

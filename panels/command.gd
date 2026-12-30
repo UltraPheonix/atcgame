@@ -48,7 +48,7 @@ func controls() -> Array:
 	return [
 		{"kind": "keys", "id": "orders", "cols": 3, "keys": l},
 		{"kind": "list", "id": "value", "text": "Fill in", "say": func(): return _knob_says(), "write": func(d: int): page.turn(d), "press": func(): page.accept()},
-		{"kind": "knob", "id": "volume", "text": "Volume", "min": 0.0, "max": 10.0, "step": 0.5, "read": func(): return Radio.channels[position_id].volume if Radio.channels.has(position_id) else 7.0, "write": func(v: float): Radio.set_volume(position_id, v)},
+		{"kind": "knob", "id": "volume", "text": "Volume", "min": 0.0, "max": 10.0, "step": 0.5, "read": func(): return Radio.channels[position_id].volume if Radio.channels.has(position_id) else 7.0, "write": func(v: float): PanelCommon.radio_box("volume", position_id, v)},
 		{"kind": "wide", "id": "transmit", "text": "Transmit", "press": transmit}]
 
 func _possible(l: Array) -> Dictionary:
@@ -73,7 +73,7 @@ func _order(l: Array) -> void:
 func _lamp(l: Array) -> String:
 	if brain == null or not mine(): return ""
 	if brain.stack.any(func(c): return c.t in l): return "white"
-	var d := _possible(l); return "amber" if not d.is_empty() and d.enabled and d.get("primary", false) and brain.stack.is_empty() and brain.help() != "expert" else ""
+	var d := _possible(l); return "amber" if not d.is_empty() and d.enabled and d.get("primary", false) and brain.stack.is_empty() and PanelCommon.guide(d.t) == 2 else ""
 
 func _knob_says() -> String:
 	var s: Dictionary = brain.current_slot() if brain != null and mine() else {}
@@ -130,4 +130,6 @@ func _process(d: float) -> void:
 	_hear += d; if _hear > 0.05: _hear = 0.0; page.listen(); if page.levels.size() > 0 and page.levels[-1] > 0.0: page.queue_redraw()
 	_t -= d
 	if _t > 0.0: return
-	_t = 0.25; page.update(); page.queue_redraw()
+	_t = 0.25; page.update(); var sec := int(Sim.hour * 3600.0) * 2 + int(Game.hovered != null) # the clock and the waiting times; everything else says so itself (_attach)
+	if sec != _sec: _sec = sec; page.queue_redraw()
+var _sec := -1

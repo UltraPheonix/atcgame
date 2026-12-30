@@ -8,6 +8,7 @@ var signs: AfSigns
 var buildings: AfBuildings
 var ramp: AfRamp
 var landside: AfLandside
+var plants: AfPlants
 var _tick := 0.0
 var _flood := -1.0
 
@@ -23,10 +24,13 @@ func _ready() -> void:
 	signs = AfSigns.new()
 	signs.airfield(layout)
 	add_child(AfTerminal.new(signs).root)
+	add_child(AfTowerOut.new().root)
 	lights = AfLights.new(layout)
 	buildings = AfBuildings.new(signs, lights); add_child(buildings.root)
 	ramp = AfRamp.new(signs, lights); add_child(ramp)
 	landside = AfLandside.new(lights); add_child(landside.root)
+	add_child(AfNorth.new(signs, lights).root)
+	plants = AfPlants.new(); plants.name = "Plants"; add_child(plants); plants.airport(layout, roads, AfLandside.paving())
 	add_child(AfWind.new(layout, lights).root)
 	lights.build(); add_child(lights)
 	signs.build(self)
@@ -59,7 +63,7 @@ static func auto_step(night: float, vis_sm: float, ceiling_ft: float) -> int:
 
 func _apply_quality() -> void:
 	var q := Settings.quality(); _flood = -1.0
-	landside.set_quality(q); ramp.set_quality(q)
+	landside.set_quality(q); ramp.set_quality(q); plants.set_quality(q)
 
 func _update_lighting() -> void:
 	var L: Dictionary = Game.lighting; var night := night_now(); var wx: WeatherState = Sim.wx

@@ -23,6 +23,7 @@ var _seen_drag: FlightStrip = null
 var _sound_t := 0.0
 var _cfg := ""
 var _waiting := 0
+var _last := 0
 
 func build() -> void:
 	rate = 0.15
@@ -90,16 +91,27 @@ func _toggle_block(pair: String) -> void:
 # ------------------------------------------------------------------ keeping up with the traffic
 func tick(d: float) -> void:
 	_sound_t -= d
-	var here := {}
+	var here := {}; var soon := []
 	for ac in Sim.aircraft:
 		var id := StripLogic.bay_of(ac, position_id) if show != "later" else ""
 		if id == "" and show != "mine": id = StripLogic.coming(ac, position_id)
+		if PanelCommon.sos(ac) and ac.controller != position_id and not ac.phase in [PH.CRASHED, PH.ARRIVED]: id = "sos"      # trouble on another desk is everybody's business
+		if id == "" and StripLogic.next_here(ac, position_id): soon.append(ac); continue
+		if id == "" and show == "all" and ac.controller != position_id and not ac.phase in [PH.CRASHED, PH.ARRIVED, PH.PARKED]: id = "rest"      # everybody who moves
 		if id == "" or bay(id).is_empty(): continue
 		here[ac.id] = true
 		var s: FlightStrip = strips.get(ac.id)
 		if s == null: s = _new_strip(ac)
 		if s.leaving: s.leaving = false
 		if s.bay != id: _move(s, id)
+	# the room below the own planes: who comes to this desk next, dimmed
+	var key := {}; for ac in soon: key[ac.id] = StripLogic.calls_in(ac, position_id)
+	soon.sort_custom(func(x, y): return key[x.id] < key[y.id])
+	for ac in soon.slice(0, maxi(0, int((view.size.y - _own_need(here) - UiKit.BAY_H) / _h)) if show == "mine" else 99):
+		here[ac.id] = true; var s: FlightStrip = strips.get(ac.id)
+		if s == null: s = _new_strip(ac)
+		s.leaving = false
+		if s.bay != "soon": _move(s, "soon")
 	for id in strips.keys():
 		if not here.has(id): _leave(id)
 	for b in bays: _order(b)
@@ -122,7 +134,29 @@ func tick(d: float) -> void:
 		var who := StripLogic.blocked_conflict(p)
 		if who != "": conflict = "%s is cleared onto %s runway %s" % [who, "closed" if PanelCommon.closed_reason(p) != "" else "blocked", StripLogic.active_end(p)]
 	view.size.y = size.y - TOP - (NOTE_H if conflict != "" or not banner.is_empty() else 0.0)
-	board.queue_redraw(); queue_redraw()
+	var now := hash([UiKit.clock_s(), show, conflict, banner.get("text", ""), Game.is_player(position_id), _w, _bays_look()])
+	if now != _last: _last = now; board.queue_redraw(); queue_redraw()
+
+## Everything the headlines say, to know whether they have to be drawn again.
+func _bays_look() -> Array:
+	var l := []
+	for b in bays:
+		l.append_array([b.y, b.h, b.list.size(), b.manual])
+		if b.has("pair"): l.append_array([StripLogic.runway_state(b.pair).text, PanelCommon.blocked.get(b.pair, 0), _heads[b.pair].get_meta("hot")])
+	return l
+
+## What the groups of this desk take, without the ones that only come.
+func _own_need(here: Dictionary) -> float:
+	var need := 0.0; var n := {}
+	for id in here: var s: FlightStrip = strips.get(id); if s != null: n[s.bay] = n.get(s.bay, 0) + 1
+	for b in bays:
+		if b.id in ["soon", "rest"]: continue
+		var k: int = n.get(b.id, 0) + (1 if b.has("pair") and PanelCommon.blocked.has(b.pair) else 0)
+		need += 0.0 if k == 0 and _hides(b) else UiKit.BAY_H + k * _h
+	return need
+
+## Groups that show no headline while nobody is in them.
+func _hides(b: Dictionary) -> bool: return b.id in ["sos", "soon", "rest"] or not b.has("pair") and position_id == &"TWR"
 
 func _new_strip(ac: Aircraft) -> FlightStrip:
 	var s := FlightStrip.new(ac); s.full_w = _w; s.size = Vector2(_w, _h)
@@ -157,7 +191,7 @@ func _order(b: Dictionary) -> void:
 		if b.list.size() < 2: b.manual = false
 		return
 	var key := {}
-	for i in b.list: key[i] = StripLogic.sort_key(strips[i].ac, b.id)
+	for i in b.list: key[i] = StripLogic.sort_key(strips[i].ac, b.id, position_id)
 	b.list.sort_custom(func(x, y): return key[x] < key[y] if absf(key[x] - key[y]) > 0.05 else x < y)
 
 func _alerts() -> void:
@@ -165,7 +199,7 @@ func _alerts() -> void:
 	var hit := {}
 	for al in Sim.alerts.values():
 		var acs := PanelCommon.alert_aircraft(al); var mine := acs.any(func(a): return strips.has(a.id))
-		if not mine: continue
+		if not mine or acs.any(func(a): return PanelCommon.sos(a)): continue # that one lies in red on the board already
 		if PanelCommon.is_urgent(al):
 			for a in acs: hit[a.id] = true
 		if banner.is_empty() or PanelCommon.is_urgent(al) and not PanelCommon.is_urgent(banner): banner = al
@@ -189,6 +223,7 @@ func _after(c: Array) -> Aircraft: return c[(c.find(Game.selected) + 1) % c.size
 func _next_call() -> void:
 	var c := _calls()
 	if not c.is_empty(): PanelCommon.pick(_after(c)); Bus.ui_sound.emit("strip")
+	else: Bus.toast.emit("Nobody waits for you right now", "info")
 
 # ------------------------------------------------------------------ where everything goes
 func _layout() -> void:
@@ -197,7 +232,7 @@ func _layout() -> void:
 	if need > view.size.y: _w -= 8.0
 	for b in bays:
 		b.y = y; var n: int = b.list.size(); var mark: bool = b.has("pair") and PanelCommon.blocked.has(b.pair)
-		if n == 0 and not b.has("pair") and position_id == &"TWR": b.h = 0.0; b.sy = y; continue # nobody there: no headline either
+		if n == 0 and _hides(b): b.h = 0.0; b.sy = y; continue # nobody there: no headline either
 		y += UiKit.BAY_H; b.sy = y
 		if mark: y += _h
 		for id in b.list:
@@ -210,7 +245,7 @@ func _layout() -> void:
 
 func _need(b: Dictionary) -> float:
 	var n: int = b.list.size() + (1 if b.has("pair") and PanelCommon.blocked.has(b.pair) else 0)
-	return 0.0 if n == 0 and not b.has("pair") and position_id == &"TWR" else UiKit.BAY_H + n * _h
+	return 0.0 if n == 0 and _hides(b) else UiKit.BAY_H + n * _h
 
 func _process(d: float) -> void:
 	super(d)
@@ -265,7 +300,9 @@ func _paint_bays() -> void:
 			if mark:
 				var q := Rect2(0, b.sy, _w, _h); board.draw_rect(q, UiKit.BAD_BG); board.draw_rect(Rect2(q.position, Vector2(6, _h)), UiKit.BAD); UiKit.hline(board, 0, _w, q.end.y)
 				UiKit.label(board, Rect2(18, q.position.y, 340, _h), "Runway blocked", 27, UiKit.BAD, UiKit.LEFT, true); UiKit.label(board, Rect2(360, q.position.y, _w - 378, _h), "for " + UiKit.mmss(Sim.time - PanelCommon.blocked[b.pair]), 23, UiKit.DIM, UiKit.RIGHT)
-		else: UiKit.headline(board, b.y, _w, _bay_name(b), "" if n > 0 else "nobody", str(n) if n > 1 else "")
+		else:
+			UiKit.headline(board, b.y, _w, _bay_name(b), "" if n > 0 else "nobody", str(n) if n > 1 else "")
+			if b.id == "sos": board.draw_rect(Rect2(0, b.y, _w, UiKit.BAY_H), UiKit.BAD_BG); UiKit.label(board, Rect2(UiKit.SIDE, b.y, _w - 36, UiKit.BAY_H), b.name, UiKit.S_HEAD, UiKit.BAD, UiKit.LEFT, true)
 		if b.manual: UiKit.label(board, Rect2(_w - 330, b.y, 200, UiKit.BAY_H), "your order", 20, UiKit.WAIT, UiKit.RIGHT) if state.length() < 14 else null
 
 func _bay_name(b: Dictionary) -> String:

@@ -112,6 +112,8 @@ func _assign() -> void:
 		if ac.phase == Aircraft.Phase.PARKED and (ac.request == &"PUSH" or ac.engines_on or ac.push_face != "" or (ac.has_clearance and ac.controller == &"GND")): continue
 		var nose: float = ac.pos.z + ac.perf().nose
 		want[ac.stand] = Vector3(ac.pos.x + ac.perf().fus_d * 0.5 + 1.75, SILL.get(ac.type, 3.4), nose - DOOR_X.get(ac.type, 5.0))
+	for q in LongStay.list:
+		if q.bridge and bridges.has(q.stand) and not want.has(q.stand): var t := AircraftTypes.get_type(q.type); want[q.stand] = Vector3(q.pos.x + t.fus_d * 0.5 + 1.75, SILL.get(q.type, 3.4), q.pos.z + t.nose - DOOR_X.get(q.type, 5.0))
 	for id in bridges:
 		bridges[id].target = 1.0 if want.has(id) else 0.0
 		if want.has(id) and bridges[id].ext < 0.02: bridges[id].dock = want[id]

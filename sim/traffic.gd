@@ -48,13 +48,14 @@ func setup(s) -> void:
 		rate = minf(_shape.movements(desks, String(cfg.get("help", "controller")), float(cfg.get("limit", 72.0))) * float(cfg.get("mult", 1.0)), float(cfg.get("limit", 72.0)))
 	pending.clear(); turnarounds.clear(); _entry_last.clear()
 	paused = false; flow_stop = false; _chk = 0.0; _spawned = 0; _last_ga = -1200.0; _t0 = 0.0
-	if String(cfg.get("tutorial", "")) != "" or cfg.get("empty", false): paused = true; return
+	LongStay.clear()
+	if String(cfg.get("tutorial", "")) != "" or cfg.get("empty", false): paused = true; LongStay.setup(self); return
 	if cfg.get("cold_start", false):        # parked aircraft only; nobody calls before open_airport()
 		_fleet(); paused = true
 		for a in sim.aircraft: a.tags.call_at = INF
-		return
+		LongStay.setup(self); return
 	if life != null: life.prepare()
-	_populate()
+	_populate(); LongStay.setup(self)
 
 ## Cold start: the tower has just opened. The parked aircraft may call from now on and the first arrivals are on their way.
 func open_airport() -> void:
@@ -76,11 +77,23 @@ func _find_plans() -> FlightPlans:
 # ------------------------------------------------------------------ helpers
 func arr_rwy() -> String:
 	var a: Array = sim.rwy_config.get("arr", [])
-	return a[0] if not a.is_empty() else ("27R" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09L")
+	return _emptier(a, true) if not a.is_empty() else ("27R" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09L")
 
-func dep_rwy() -> String:
+func dep_rwy(fix := "") -> String:
 	var a: Array = sim.rwy_config.get("dep", [])
-	return a[0] if not a.is_empty() else ("27L" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09R")
+	return _emptier(a, false, fix) if not a.is_empty() else ("27L" if sim.rwy_config.get("flow", "WEST") == "WEST" else "09R")
+
+## Both runways in use for the same thing: the one that fewer aircraft are planned for.
+func _emptier(l: Array, landing: bool, fix := "") -> String:
+	if l.size() == 1: return l[0]
+	var n := {}
+	for r in l: n[r] = 100 if sim.closed_runways.has(Airport.RWY[r].pair) else 0
+	for a in sim.aircraft: if a.is_arrival == landing and n.has(a.assigned_runway) and (not landing or not a.on_ground): n[a.assigned_runway] += 1
+	var side := int(FlightPlans.FIX_SIDE.get(fix, 0))      # leaving to the north from the northern runway keeps the routes apart: worth two places in the queue
+	if side != 0: for r in l: if (Airport.RWY[r].thr.z < Airport.RWY["27L"].thr.z - 50.0) != (side > 0): n[r] += 2
+	var best: String = l[0]
+	for r in l: if n[r] < n[best]: best = r
+	return best
 
 func headwind(rwy: String) -> float:
 	return sim.wx.components(Airport.RWY[rwy].hdg).x
@@ -110,7 +123,7 @@ func taken_stands(except: Aircraft = null) -> Array:
 	return out
 
 func stand_free(id: String, except: Aircraft = null) -> bool:
-	return Airport.stands.has(id) and not taken_stands(except).has(id)
+	return Airport.stands.has(id) and not taken_stands(except).has(id)      # planes that stay for days make room, see LongStay.tick
 
 ## A stand for a type; varies the choice so the gates do not fill from one end.
 func pick_stand(type: String, cargo := false, except: Aircraft = null) -> String:
@@ -118,9 +131,12 @@ func pick_stand(type: String, cargo := false, except: Aircraft = null) -> String
 	var extra := taken.duplicate()
 	for id in Airport.stands:
 		if not extra.has(id) and rng.randf() < 0.55: extra.append(id)
+	var long := LongStay.stands(); extra.append_array(long)              # planes that stay for days; a flight that finds nothing else gets their place
 	var s: String = Airport.find_stand(type, extra, cargo)
 	if s != "" and (Airport.stands[s].size == int(AircraftTypes.get_type(type).size) or AircraftTypes.get_type(type).size == 2): return s
-	return Airport.find_stand(type, taken, cargo)
+	s = Airport.find_stand(type, taken + long, cargo)
+	if s == "" and LongStay.make_room(type, cargo): s = Airport.find_stand(type, taken + LongStay.stands(), cargo)
+	return s
 
 func _is_cargo(ac: Aircraft) -> bool:
 	return FlightPlans.airline(ac.airline).get("cargo", false)
@@ -157,6 +173,7 @@ func invite(opts: Dictionary, later := 0.0, then := Callable()) -> void:
 
 func detach() -> void:
 	if life != null: life.close(); life = null
+	LongStay.clear()
 
 func _add_aircraft(ac: Aircraft) -> void:
 	sim.add_aircraft(ac)
@@ -172,7 +189,7 @@ func add_departure(opts: Dictionary, sched: float, stand := "") -> Aircraft:
 	if stand == "": stand = pick_stand(ac.type, opts.get("cargo", false) or _is_cargo(ac))
 	if stand == "": plans.release(ac); return null
 	park(ac, stand)
-	ac.sched_time = sched; ac.assigned_runway = dep_rwy()
+	ac.sched_time = sched; ac.assigned_runway = dep_rwy(ac.fix)
 	ac.tags.call_at = maxf(sim.time + 2.0, sched - CALL_AHEAD * rng.randf_range(0.8, 1.2))
 	_add_aircraft(ac)
 	return ac
@@ -232,13 +249,13 @@ func _stage_push(ac: Aircraft, delay := 8.0) -> void:
 func _give_clearance(ac: Aircraft) -> void:
 	var c := FlightPlans.correct(ac)
 	ac.sid = c.sid; ac.cruise_fl = c.cruise; ac.squawk = c.squawk; ac.initial_alt = c.alt
-	ac.plan_errors = []; ac.has_clearance = true; ac.assigned_runway = dep_rwy()
+	ac.plan_errors = []; ac.has_clearance = true; ac.assigned_runway = dep_rwy(ac.fix)
 	ac.tags.cleared_dep = true
 
 ## A departure that has already left its stand, some way along the route to the runway.
-func _stage_taxi(i: int) -> void:
-	var ac := plans.make_departure({"clean": true, "sizes": [3, 2] if i % 2 == 0 else [2, 3, 4]})
-	var rwy := dep_rwy(); var en: Dictionary = Airport.entries(rwy)[0]
+func _stage_taxi(i: int, more := {}) -> void:
+	var ac := plans.make_departure({"clean": true, "sizes": [3, 2] if i % 2 == 0 else [2, 3, 4]}.merged(more))
+	var rwy := dep_rwy(ac.fix); var en: Dictionary = Airport.entries(rwy)[0]
 	var start := pick_stand(ac.type)
 	if start == "": plans.release(ac); return
 	var east: bool = Airport.nodes[en.node].p.x > 0.0
@@ -362,10 +379,13 @@ func step(dt: float) -> void:
 	if _chk > 0.0: return
 	_chk = 1.0
 	_retire()
-	_turnround()
+	_turnround(); LongStay.tick(self)
 	if paused: return
 	while _next_slot < sim.time + 1500.0:
 		_schedule_arrival(_next_slot); _next_slot += _interval(_next_slot)
+	if Outage.half():                        # Center lets half as many through: for them the clock runs at half speed
+		for p in pending: p.spawn += 0.5; p.slot += 0.5
+		_next_slot += 0.5
 	if flow_stop or _inbound() > 12 or _backlog() > MAX_BACKLOG: # Center keeps the next ones outside for now
 		for p in pending: p.spawn += 1.0; p.slot += 1.0
 		_next_slot += 1.0

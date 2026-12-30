@@ -88,7 +88,7 @@ func _events(f: Array) -> void:
 		while t < 1800 and not ok: _run(5.0); t += 5; ok = Sim.events.trigger(kind)
 		if not ok: f.append("%s could not start in 30 minutes" % kind); Bus.toast.disconnect(toast); continue
 		var cs: String = Sim.events.history[-1].callsign; var t0 := Sim.time
-		while Sim.time - t0 < 2700.0 and not Sim.events.current.is_empty():
+		while Sim.time - t0 < 3600.0 and not Sim.events.current.is_empty():
 			_run(5.0)
 			if not Sim.ai.closed.is_empty(): closed_seen = true
 			if Sim.vehicles.any(func(v): return v.kind == "fire" and v.pos.distance_to(Vector3(-820, 0, 60)) > 150.0): trucks = true

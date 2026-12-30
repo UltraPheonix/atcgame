@@ -27,6 +27,7 @@ const LAMPS := {"on": "green", "true": "green", "false": "", "wait": "amber", "b
 var panel: PanelScreen
 var width := 0.27
 var high := H
+## o: width (m), x (m to the right of the middle of the glass), high, tilt, gap: "strip" of a screen in core/panel_registry.gd
 var framed := true                   ## leaning into the screen shows the strip too (false: it lies elsewhere, as on the console of the boss)
 var items := {}                      ## id -> Hw
 var info := {}                       ## id -> its Dictionary
@@ -34,7 +35,9 @@ var keys: Array[String] = []         ## what the number keys press, in order
 var main_id := ""                    ## what Return presses when the pointer is on nothing: the white key, or the list knob
 var list_id := ""
 var bright := 0.72:                  ## the brightness knob: the glass and, at night, the light behind the engraving
-	set(v): bright = clampf(v, 0.0, 1.0); if is_instance_valid(panel): panel.bright = bright
+	set(v):
+		var w := clampf(v, 0.0, 1.0); bright = w      # w and not bright: reading it here asks the glass, which still has the old value
+		if is_instance_valid(panel): panel.bright = w
 	get: return panel.bright if is_instance_valid(panel) else bright
 var _back := -1.0
 var _t := 0.0
@@ -45,12 +48,12 @@ static func for_panel(p: PanelScreen, o := {}) -> ControlStrip:
 	if p.content == null or not p.content.has_method("controls"): return null
 	var l: Array = p.content.controls(); if l.is_empty(): return null
 	var s := ControlStrip.new(); s.panel = p; s.width = float(o.get("width", p.size_m.x + 0.014)); s.high = float(o.get("high", H)); s._make(l)
-	s.place(float(o.get("tilt", TILT)), float(o.get("gap", GAP)))
+	s.place(float(o.get("tilt", TILT)), float(o.get("gap", GAP)), float(o.get("x", 0.0)))
 	return s
 
 ## Under the glass, its upper edge just in front of the bezel.
-func place(tilt := TILT, gap := GAP) -> void:
-	transform = Transform3D(Basis(), Vector3(0, -panel.size_m.y * 0.5 - gap, 0.006)) * Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(tilt)), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -high * 0.5, 0))
+func place(tilt := TILT, gap := GAP, x := 0.0) -> void:
+	transform = Transform3D(Basis(), Vector3(x, -panel.size_m.y * 0.5 - gap, 0.006)) * Transform3D(Basis(Vector3.RIGHT, -deg_to_rad(tilt)), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -high * 0.5, 0))
 
 func control(id: String) -> Hw: return items.get(id)
 
@@ -126,7 +129,7 @@ func _build(d: Dictionary, o: Dictionary) -> Hw:
 	var h: Hw
 	match d.kind:
 		"bright":
-			o.merge({"label": text if text != "" else "Bright", "min": 0.0, "max": 1.0, "step": 0.05}); o.what = "Brightness"; h = Hw.make("knob", o); h.bind(func() -> float: return bright, func(v: float) -> void: bright = v)
+			o.merge({"label": text if text != "" else "Bright", "min": 0.0, "max": 1.0, "step": 0.04}); o.what = "Brightness"; h = Hw.make("knob", o); h.bind(func() -> float: return bright, func(v: float) -> void: bright = v)
 		"knob":
 			o.merge({"label": text, "min": d.get("min", 0.0), "max": d.get("max", 1.0), "step": d.get("step", 0.05), "unit": d.get("unit", ""), "digits": d.get("digits", 0 if float(d.get("step", 0.05)) >= 1.0 else 1), "endless": d.get("endless", false)}); h = Hw.make("knob", o); h.bind(d.get("read", Callable()), d.get("write", Callable()))
 		"list":

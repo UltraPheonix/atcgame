@@ -47,6 +47,7 @@ var came := 0.0                          ## abs hour at which this visit began
 var save_ms := 0.0
 
 var _day := 0
+var _planned := -1                       ## the calendar day whose cause has been chosen
 var _hour := -1
 var _last_h := 0.0
 var _mark := {}
@@ -251,7 +252,7 @@ func _hour_over() -> void:
 	hours.append(e); if hours.size() > KEEP_HOURS: hours = hours.slice(-KEEP_HOURS)
 	if _hour == 23: _day_over(d)
 	Bus.clock_hour_passed.emit(e)
-	if int(Sim.hour) == 4: _new_day()
+	if int(Sim.hour) >= 4 and _planned != day() and (today.is_empty() or now() >= float(today.to)): _new_day()      # what began in the night ends first
 
 func _day_over(d: int) -> void:
 	tally.merge({"day": d, "cause": today.get("id", "")}, true); days.append(tally); if days.size() > KEEP_DAYS: days = days.slice(-KEEP_DAYS)
@@ -286,8 +287,8 @@ const CAUSE_MIN := 75.0                                 ## real minutes that suc
 var causes := "res://life/days.gd"
 
 func _new_day() -> void:
-	today = {}; _began = false; if not ResourceLoader.exists(causes): return
-	var d := day() if Sim.hour >= 4.0 else day() - 1; var rng := RandomNumberGenerator.new(); rng.seed = hash("cause %d %d" % [d, int(totals.get("since", 0))]); var last := days.filter(func(x): return int(x.day) < d).slice(-3).map(func(x): return x.get("cause", "")); var wd := DayCurve.weekday_of(date_of(d))
+	var d := day() if Sim.hour >= 4.0 else day() - 1; _planned = d; today = {}; _began = false; if not ResourceLoader.exists(causes): return
+	var rng := RandomNumberGenerator.new(); rng.seed = hash("cause %d %d" % [d, int(totals.get("since", 0))]); var last := days.filter(func(x): return int(x.day) < d).slice(-3).map(func(x): return x.get("cause", "")); var wd := DayCurve.weekday_of(date_of(d))
 	var l: Array = load(causes).get_script_constant_map().get("LIST", []).filter(func(x): return not x.id in NOT_CAUSES and not x.id in last and wd in ONLY_ON.get(x.id, [wd])); if l.is_empty() or rng.randf() < 0.3: return
 	var x: Dictionary = l[rng.randi() % l.size()]; var h: float = rng.randf_range(x.hours[0], x.hours[1]); var from := abs_hour(d + int(h < 4.0), h); var to := from + clampf(CAUSE_MIN * DayCurve.speed(Sim) / 60.0, 1.25, 8.0)
 	if now() > lerpf(from, to, 0.5): return

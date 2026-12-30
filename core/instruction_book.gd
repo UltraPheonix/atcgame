@@ -20,7 +20,7 @@ extends RefCounted
 const HELP := ["trainee", "controller", "expert"]   ## Settings "game/help": filled in for you | you fill in every blank | no notes, more points
 ## Without these the crew cannot carry the instruction out: they ask, and do nothing until they know.
 const ESSENTIAL := {"CLEARANCE": ["sid", "alt", "squawk"], "PUSHBACK": ["face"], "TAXI": ["runway", "entry", "route"], "TAXI_GATE": ["stand", "route"], "GIVE_WAY": ["to"], "CROSS": ["runway"], "LUAW": ["runway"],
-	"TAKEOFF": ["runway"], "LAND": ["runway"], "EXIT": ["name"], "HEADING": ["hdg"], "ALTITUDE": ["ft"], "SPEED": ["kt"], "DIRECT": ["fix"], "APPROACH": ["kind", "runway"], "CONTACT": ["pos"], "TRAFFIC": ["id"], "LIGHT": ["signal"]}
+	"TAKEOFF": ["runway"], "LAND": ["runway"], "EXIT": ["name"], "HEADING": ["hdg"], "ALTITUDE": ["ft"], "SPEED": ["kt"], "DIRECT": ["fix"], "APPROACH": ["kind", "runway"], "CONTACT": ["pos"], "TRAFFIC": ["id"], "LIGHT": ["signal"], "ASK": ["what"], "TELL_GEAR": ["gear"]}
 const HELP_FACTOR := {"trainee": 1.0, "controller": 1.5, "expert": 2.0}
 const APPROACH := {"ILS": "ILS", "RNAV": "RNAV", "VIS": "visual"}
 const URGENT := ["GO_AROUND", "CANCEL_TAKEOFF", "HOLD_POSITION"]  ## one touch, always pre-filled: no form to fill in when seconds count
@@ -90,17 +90,17 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 			return [_s("to", "Give way to", "traffic", "window", _others(ac, func(o): return o.on_ground and not o.phase in [P.PARKED, P.ARRIVED])),
 				_s("side", "Coming from", "choice", "window", [_o("ahead", "Ahead"), _o("left", "Left"), _o("right", "Right")])]
 		"CROSS":
-			return [_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw)),
+			return [_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw) + [
 				_s("after", "Then", "choice", "you", [_o("", "Continue"), _o("short", "Hold short of the next runway"), _o("ground", "Contact Ground")])]
 		"LUAW":
-			return [_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw)),
+			return [_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw) + [
 				_s("final", "Traffic on final", "choice", "radar", _final_traffic())]
 		"TAKEOFF":
 			return [_s("wake", "Wake caution, behind", "traffic", "radar", [_o("", "None")] + _others(ac, func(o): return not o.is_arrival and not o.on_ground)),
 				_s("final", "Traffic on final", "choice", "radar", _final_traffic()),
 				_s("heading", "After takeoff", "heading", "strip", [_o(-1, "Fly the departure"), _o(-2, "Runway heading")]),
 				_s("wind", "Wind", "wind", "wind", [], true),
-				_s("runway", "Runway", "runway", "surface", _rwys(ac)), _s("at", "At taxiway", "choice", "surface", _hold_options(rw))]
+				_s("runway", "Runway", "runway", "surface", _rwys(ac))] + _where_it_holds(ac, rw)
 		"CONTINUE", "LAND":
 			var out := [_s("sequence", "Number", "choice", "radar", range(1, 6).map(func(n): return _o(n, str(n))))]
 			if int(cmd.get("sequence", 1)) > 1:
@@ -147,6 +147,8 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 			return [_s("id", "About", "traffic", "radar", _others(ac, func(o): return not o.on_ground or ac.on_ground).map(func(o): return _o(Phraseology.find_aircraft(o.value).id, o.label, o.note))),
 				_s("clock", "O'clock", "clock", "radar", range(1, 13).map(func(n): return _o(n, str(n)))), _s("nm", "Miles", "miles", "radar"),
 				_s("dir", "Heading", "choice", "radar", Array(Phraseology.COMPASS).map(func(d): return _o(d, String(d).capitalize() + "bound")))] + ([] if about != null and about.on_ground else [_s("alt", "Altitude", "altitude", "radar")])
+		"ASK": return [_s("what", "Question", "choice", "you", [_o("nature", "What is wrong?"), _o("souls", "How many people, how much fuel?"), _o("plan", "What do you want to do?"), _o("help", "What help do you need?")])]
+		"TELL_GEAR": return [_s("gear", "Nose wheel", "choice", "window", [_o("down", "Looks down"), _o("up", "Not down"), _o("unseen", "I cannot see it")])]
 		"LIGHT":
 			var g := not ac.on_ground
 			return [_s("signal", "Light signal", "choice", "you", [_o("steady_green", "Steady green", "Cleared to land" if g else "Cleared for takeoff"), _o("flashing_green", "Flashing green", "Return for landing" if g else "Cleared to taxi"),
@@ -160,6 +162,9 @@ static func _sorted(a: Array) -> Array:
 static func _short_options() -> Array:
 	return Airport.RWY.keys().map(func(r): return _o(r, r))
 
+## The taxiway is only asked for while the plane stands at a line. One that is lined up already, or is still far away, has none to name.
+static func _where_it_holds(ac: Aircraft, rw: String) -> Array:
+	return [_s("at", "At taxiway", "choice", "surface", _hold_options(rw))] if ac.phase != P.LINED_UP and Phraseology.hold_point(ac) != "" else []
 static func _hold_options(rw: String) -> Array:
 	var pair: String = Airport.RWY[rw].pair if Airport.RWY.has(rw) else rw
 	var seen := {}
@@ -438,7 +443,7 @@ static func question(issue: Dictionary) -> String:
 		"squawk": "say the squawk for {cs}?", "freq": "say the frequency for {cs}?", "sid": "which departure for {cs}?", "alt": "say the altitude for {cs}?", "ft": "say the altitude for {cs}?", "dest": "confirm our destination, {cs}?",
 		"follow": "who are we following, {cs}?", "stand": "which stand for {cs}?", "hdg": "say the heading for {cs}?", "kt": "say the speed for {cs}?", "fix": "direct to where, {cs}?", "altimeter": "say the altimeter for {cs}?",
 		"until": "how long do you need that speed, {cs}?", "to": "give way to which one, {cs}?", "name": "which exit for {cs}?", "heading": "heading after departure for {cs}?", "traffic": "is the runway clear for {cs}?",
-		"id": "which traffic for {cs}?", "pos": "who do you want {cs} to contact?",
+		"what": "say again your question for {cs}?", "gear": "how does our nose gear look, {cs}?", "id": "which traffic for {cs}?", "pos": "who do you want {cs} to contact?",
 	}.get(issue.key, "")
 
 ## Points for one transmission. seconds = time from first touch to Transmit.
@@ -603,6 +608,7 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 			w.add("", "id", func(_i): return "{typ:%s}" % o.type if o != null else "type unknown")
 			if o != null and o.on_ground: w.lit("on the ground")
 			else: w.add("", "alt", _alt)
+		"ASK", "TELL_GEAR": w.add("", "what" if cmd.t == "ASK" else "gear", func(_x): return Phraseology._atc_part(cmd, _pos, ac, [cmd]))
 		"LIGHT": w.add("light gun: ", "signal", func(x): return str(x).replace("_", " "))
 	return ", ".join(w.out)
 
