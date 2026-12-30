@@ -353,6 +353,7 @@ func _taxiway_home(v: Dictionary) -> void:
 
 func _run_emergency() -> void:
 	var a := _emergency_ac
+	if Game.field != null: Game.field.standing_by = 0 if a != null and a.on_ground else list.filter(func(v): return v.kind == "fire" and v.state in ["respond", "standby"]).size()
 	if a == null:
 		if _alerted >= 0.0 and sim.time - _alerted > 600.0 and trucks_ready(): _answer("Nobody needs us here. We are going home."); recall()
 		return

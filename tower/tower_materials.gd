@@ -52,10 +52,10 @@ const T := {
 	"laminate": ["desk", Color(0.365, 0.372, 0.372), 1.0, 1.0, 0.0, 1.0],
 	"cabinet": ["powder", Color(0.76, 0.735, 0.68), 1.0, 0.95, 0.0, 0.8],
 	"cabinet_green": ["powder", Color(0.315, 0.405, 0.36), 1.0, 0.90, 0.0, 0.8],
-	"oak": ["oak", Color(0.945, 0.90, 0.855), 1.0, 1.0, 0.0, 1.0],
-	"oak_mid": ["oak", Color(0.87, 0.80, 0.735), 1.0, 0.95, 0.0, 1.0],
-	"oak_dark": ["walnut", Color(0.86, 0.81, 0.74), 1.0, 0.90, 0.0, 1.0],
-	"walnut": ["walnut", Color(0.74, 0.62, 0.52), 1.35, 0.72, 0.0, 0.8],      # the wood of the curved desks (BossDeskTop.LOOK), for what stands beside them
+	"oak": ["oak", Color(0.945, 0.925, 0.96), 1.0, 1.0, 0.0, 1.0],
+	"oak_mid": ["oak", Color(0.87, 0.825, 0.83), 1.0, 0.95, 0.0, 1.0],
+	"oak_dark": ["walnut", Color(0.86, 0.82, 0.79), 1.0, 0.90, 0.0, 1.0],
+	"walnut": ["walnut", Color(0.75, 0.685, 0.63), 1.35, 0.72, 0.0, 0.8],      # the wood of the curved desks (BossDeskTop.LOOK), for what stands beside them
 	"bark": ["timber", Color(0.60, 0.60, 0.60), 3.0, 1.6, 0.0, 2.0, {"polish": 0.0, "used": 0.0}],
 	# cloth and leather
 	"leather": ["nappa", Color(0.215, 0.21, 0.21), 1.0, 1.0, 0.0, 1.0],
@@ -193,7 +193,9 @@ func lit_like(from: ShaderMaterial) -> void:
 	if from == null: return
 	for k in ["fill", "sun_in", "sun_to"]:
 		var v: Variant = from.get_shader_parameter(k)
-		if v != null: set_in(k, v)
+		if v != null: set_in(k, v if k != "fill" else v + _or_dark(from.get_shader_parameter("lamp_l")) * 0.05)      # a desk has its own lamps; the room's lamps reach it this way
+
+static func _or_dark(v: Variant) -> Vector3: return v if v is Vector3 else Vector3.ZERO
 
 func set_glow(n: String, v: Vector3) -> void:
 	for c in [inner, outer]:

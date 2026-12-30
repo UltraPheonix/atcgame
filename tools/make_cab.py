@@ -204,7 +204,7 @@ def floor(sc, hole):
 # ------------------------------------------------------------------ joinery of the desks
 YL, DF, DS, SLEN = .68, 6.15, 6.40, .62; SL = math.radians(26); YE = YL + SLEN * math.sin(SL); DE = DS + SLEN * math.cos(SL)
 KNEES = {315: [], 45: [(.12, 1.50)], 270: [(0.02, 1.42)]}
-SPAN = {315: (.52, 2.05), 45: (-2.10, 2.35), 270: (-.32, 2.40)}
+SPAN = {315: (.52, 2.05), 45: (-2.36, 2.35), 270: (-.32, 2.40)}
 
 def unit(sc, a, b, kind, n):
     """One cabinet under the top, a..b along the desk. kinds: drawers, door, vent, shelf"""
@@ -252,7 +252,7 @@ def joinery(sc):
             # the thick rounded nosing of oak
             sc.ring([(DF + .045, YL - .046), (DF - .006, YL - .046), (DF - .017, YL - .040), (DF - .023, YL - .030), (DF - .024, YL - .018), (DF - .020, YL - .006), (DF - .011, YL + .0008), (DF + .012, YL + .0014), (DF + .020, YL - .001)], [0], "walnut", lo - .015, hi + .03, tess=.14)
     # felt between the stations: a low screen that follows the slope, with an oak cap
-    for h, t in ((315, .56), (45, .105), (45, -2.06), (270, -.28)):
+    for h, t in ((315, .56), (45, .105), (45, -2.32), (270, -.28)):
         with sc.at(face(h)): divider(sc, t)
 
 def fascia(sc, slope, t0, t1, s0, s1):
@@ -274,7 +274,7 @@ def radio_feet(sc):
 def low_cabinets(sc):
     """The oak ring under the windows: cupboards 46 cm deep behind the curved consoles and between the desks, so that no wall and no cable is seen."""
     H = .735; d0, d1 = 6.74, 7.19
-    for h, a, b, show in ((270, 2.43, None, 1), (315, None, .495, 0), (315, 2.075, None, 1), (0, None, None, 0), (45, None, -2.125, 1), (45, 2.375, None, 1), (90, None, -1.95, 1)):
+    for h, a, b, show in ((270, 2.43, None, 1), (315, None, .495, 0), (315, 2.075, None, 1), (0, None, None, 0), (45, None, -2.385, 1), (45, 2.375, None, 1), (90, None, -1.95, 1)):
         TESS[0] = .16; L = d0 * T225; x0, x1 = (-L if a is None else a), (L if b is None else b)
         sc.ring([(d1, H - .034), (d0 - .012, H - .034), (d0 - .020, H - .026), (d0 - .021, H - .010), (d0 - .015, H - .002), (d0 - .006, H), (d1, H)], [h], "walnut", a, b, tess=.14)
         sc.ring([(d0 + .024, H - .034), (d0 + .024, .085)], [h], "metal_dark", a, b, tess=.3); sc.ring([(d0 + .075, .085), (d0 + .075, 0)], [h], "rubber", a, b, tess=.3); sc.ring([(d0 + .075, .085), (d0 + .0, .085)], [h], "metal_dark", a, b, tess=.3)
@@ -360,7 +360,10 @@ def wall(sc, z, x0, x1, whole):
     TESS[0] = .22; f = z - .12; S0 = 1.00                       # the shelves begin here
     sc.boxa((W0, 0, f), (W1, WH, z - .005), "plaster", .006); sc.boxa((W0 - .02, WH, f - .06), (W1 + .02, WH + .04, z + .012), "oak", .006); sc.boxa((W0 - .01, 0, f - .012), (W1 + .01, .09, f + .02), "rubber", .003); collide((W0, -.3, f), (W1, WH, z)); collide((S0 - .02, -.3, f - .24), (W1 + .02, 1.96, f))
     sc.boxa((W0 + .01, .09, f - .004), (S0, WH - .005, f + .001), "felt_night", 0, tess=.2); n = 58; pw = (S0 - W0 - .02) / n
-    for i in range(n): sc.boxa((W0 + .01 + i * pw + .009, .095, f - .030), (W0 + .01 + (i + 1) * pw - .009, WH - .004, f - .003), "oak", .003, tess=.22)
+    for i in range(n):
+        xc = W0 + .01 + (i + .5) * pw; parts = ((.095, 1.215), (1.545, WH - .004)) if abs(xc + 1.51) < .12 else ((.095, WH - .004),)      # a gap for the fire alarm (tools/make_plant.py fire_cab)
+        for lo, hi in parts: sc.boxa((xc - pw / 2 + .009, lo, f - .030), (xc + pw / 2 - .009, hi, f - .003), "oak", .003, tess=.22)
+    sc.rbox((.25, .32, .012), .008, "metal_dark", T(-1.51, 1.38, f - .010), .003, tess=0)
     for x in (W0 + .06, W1 - .06): pass
     I.strip(sc, (W0 + .06, WH - .006, f - .046), (W1 - .06, WH - .006, f - .046), .010, power=16.0)                                    # light from the cornice down the slats
     with sc.at(T(0, 0, z - .005)):                              # the back, seen from the stair: petrol felt, the chart of the field with a lamp over it, two posters

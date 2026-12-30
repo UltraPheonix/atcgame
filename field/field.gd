@@ -208,7 +208,9 @@ func true_rvr(pair: String, third: int) -> float:
 
 # ---- fire cover
 func trucks_ready() -> int: return trucks.filter(func(t): return t.state == "station" and t.water > 8000.0 and t.foam > 700.0).size()
-func fire_category() -> int: return [0, 5, 7, 9][trucks_ready()]
+## Engines on the way to a runway, or waiting beside it, for somebody still in the air can be at any other plane as fast as from the station: they count.
+var standing_by := 0
+func fire_category() -> int: return [0, 5, 7, 9][mini(3, trucks_ready() + standing_by)]
 static func category_needed(length_m: float) -> int:
 	for c in [[9.0, 1], [12.0, 2], [18.0, 3], [24.0, 4], [28.0, 5], [39.0, 6], [49.0, 7], [61.0, 8], [76.0, 9]]:
 		if length_m < c[0]: return c[1]

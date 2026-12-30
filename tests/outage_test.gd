@@ -86,10 +86,10 @@ func _mixed(f: Array) -> void:
 		_start({"seed": 12, "traffic": 1.0}); if both: Sim.set_runway_config({"flow": "WEST", "arr": ["27R", "27L"], "dep": ["27L", "27R"]})
 		var n := {}; var close := [0]
 		var on := func(ac: Aircraft, _o, now): if now == P.LANDING_ROLL or now == P.TAKEOFF_ROLL: var k := ("land " if now == P.LANDING_ROLL else "leave ") + Airport.pair_of(ac.pos, 60.0); n[k] = int(n.get(k, 0)) + 1
-		Bus.phase_changed.connect(on); _run(3600.0); Bus.phase_changed.disconnect(on); close[0] = Sim.separation.losses.size()
+		Bus.phase_changed.connect(on); _run(4500.0); Bus.phase_changed.disconnect(on); close[0] = Sim.separation.losses.size()
 		for l in Sim.separation.losses.slice(0, 5): print("    %d s: %s" % [l.time, l.text])
 		print("  %s: %s, %d too close, crash %s" % ["both runways for both" if both else "one each", n, close[0], Sim.crashed])
 		if Sim.crashed: f.append("%s: two planes collided" % ("mixed" if both else "one each"))
 		if both:
-			for k in ["land 09L/27R", "land 09R/27L", "leave 09L/27R", "leave 09R/27L"]: if int(n.get(k, 0)) < 5: f.append("mixed: only %d times '%s' in an hour" % [int(n.get(k, 0)), k])
+			for k in ["land 09L/27R", "land 09R/27L", "leave 09L/27R", "leave 09R/27L"]: if int(n.get(k, 0)) < 5: f.append("mixed: only %d times '%s' in 75 minutes" % [int(n.get(k, 0)), k])
 			if close[0] > 1: f.append("mixed: %d times too close" % close[0])

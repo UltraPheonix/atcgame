@@ -378,6 +378,10 @@ func takeoff_advice(ac: Aircraft, rw: String) -> Dictionary:
 		if o == ac or o.phase != P.FINAL or not Airport.RWY.has(o.approach_runway) or absf(Units.turn(Airport.RWY[o.approach_runway].hdg, Airport.RWY[rw].hdg)) < 90.0: continue
 		var m: float = -Airport.rwy_local(o.approach_runway, o.pos).x / NM
 		if m > -0.3 and m < 8.0: return _adv(false, "%s comes the other way, %d miles out" % [o.callsign, maxi(roundi(m), 1)])
+	for o in sim.aircraft: # somebody leaves the other runway: side by side is only free when that one has a heading away from us and the routes part
+		if o == ac or o.is_arrival or not Airport.RWY.has(o.assigned_runway) or Airport.RWY[o.assigned_runway].pair == pair or parted(ac, rw, o): continue
+		if o.phase == P.TAKEOFF_ROLL or (o.phase == P.LINED_UP and o.cleared_takeoff): return _adv(false, "%s leaves the other runway right now, and nothing turns it away from you" % o.callsign)
+		if o.phase == P.CLIMB and o.alt() < 7000.0 and Units.dist_nm(o.pos, ac.pos) < 3.2: return _adv(false, "%s left the other runway and is only %.1f miles ahead" % [o.callsign, Units.dist_nm(o.pos, ac.pos)])
 	if Life.slot_text() != "": return _adv(false, Life.slot_text())
 	var d: Dictionary = dep_log.get(pair, {})
 	if not d.is_empty():
@@ -387,6 +391,20 @@ func takeoff_advice(ac: Aircraft, rw: String) -> Dictionary:
 		var o: Aircraft = sim.by_id(d.id)
 		if o != null and not o.on_ground and Units.dist_h(o.pos, ac.pos) < 4200.0 and gap < 90.0: return _adv(false, "%s is only %.1f miles ahead" % [o.callsign, Units.dist_nm(o.pos, ac.pos)])
 	return _adv(true)
+
+## The heading that leads away from the other runway: 15 degrees to the north from the northern one, to the south from the southern one.
+static func away_heading(rw: String, deg := 15.0) -> float:
+	var r: Dictionary = Airport.RWY[rw]; var north: bool = r.thr.z < -600.0
+	return fposmod(r.hdg + deg * (1.0 if north == (r.hdg > 180.0) else -1.0), 360.0)
+
+## `o` has left, or is leaving, the other runway: does it turn away from `ac`, and do the two routes stay apart later on?
+static func parted(ac: Aircraft, rw: String, o: Aircraft) -> bool:
+	var ow: String = o.assigned_runway
+	if absf(Units.turn(Airport.RWY[rw].hdg, Airport.RWY[ow].hdg)) > 90.0: return false
+	var north := ac; var south := o
+	if Airport.RWY[rw].thr.z > Airport.RWY[ow].thr.z: north = o; south = ac
+	if int(FlightPlans.FIX_SIDE.get(north.fix, 0)) <= int(FlightPlans.FIX_SIDE.get(south.fix, 0)): return false
+	return o.asg_heading >= 0.0 and absf(Units.turn(o.asg_heading, away_heading(ow, 25.0))) < 13.0
 
 func lineup_advice(ac: Aircraft, rw: String) -> Dictionary:
 	if not Airport.RWY.has(rw): return _adv(false, "No runway assigned")

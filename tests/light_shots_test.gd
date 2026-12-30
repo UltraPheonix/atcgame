@@ -18,7 +18,7 @@ func run() -> Array:
 	cam.near = 0.05; cam.far = 90000.0; main.add_child(cam); card = _cards(); cam.add_child(card); card.position = Vector3(0, 0, -0.35); if a.has("lamps"): Game.tower.set_lamps(a.lamps)
 	for i in 20: await tree.process_frame
 	Sim.running = false; _memory("loaded")
-	if a.has("lite"): await PictureLite.apply(tree, a.lite)
+	if a.has("lite"): await PictureLite.apply(tree, a.lite); _memory("lite")
 	if a.has("probe"): await tree.create_timer(3.0).timeout; _memory("3 s later"); main.queue_free(); return bad
 	if Game.player != null: Game.player.set_physics_process(false); Game.player.visible = a.has("hands")
 	for it: String in a.set.split(";", false):
@@ -29,19 +29,26 @@ func run() -> Array:
 		for i in 25: cam.make_current(); await tree.process_frame
 		if Game.tower != null: Game.tower._update_light(true); Game.tower.glow._slow = 0.0; Game.tower.glow._t = 0.0
 		RenderingServer.render_loop_enabled = true; vp.scaling_3d_scale = 0.2
-		for i in int(a.get("settle", "12")): cam.make_current(); await tree.process_frame
+		for i in int(a.get("settle", "12")):
+			cam.make_current(); await tree.process_frame
+			if a.has("mem") and i < 3: _memory("frame %d" % i)
 		vp.scaling_3d_scale = 1.0
 		for i in 3: cam.make_current(); await tree.process_frame
 		if a.has("mem"): _memory(it)
 		await RenderingServer.frame_post_draw; var img := vp.get_texture().get_image(); RenderingServer.render_loop_enabled = false
 		var f: String = "%s_%s%s" % [p[0].replace("/", "_").replace(":", "_").replace(">", "-"), p[1] if p.size() > 1 else "12", "_" + p[2] if p.size() > 2 else ""]; img.save_png("%s/%s.png" % [a.out, f])
-		print("SHOT %s  %s  at %d s" % [f, _numbers(img), Time.get_ticks_msec() / 1000])
+		_note("SHOT %s  %s  at %d s" % [f, _numbers(img), Time.get_ticks_msec() / 1000])
 	RenderingServer.render_loop_enabled = true; main.queue_free(); return bad
 
 func _memory(when: String) -> void:
 	var f := FileAccess.open("/proc/self/statm", FileAccess.READ); var rss := "resident %d MB" % (int(f.get_line().split(" ")[1]) / 256) if f != null else ""
 	var n := []; for k in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]: n.append(RenderingServer.get_rendering_info(k))
-	printerr("MEM %s: textures %d MB, buffers %d MB, static %d MB, pipelines canvas/mesh/surface/draw/special %s, %s at %d s" % [when, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576, OS.get_static_memory_usage() / 1048576, n, rss, Time.get_ticks_msec() / 1000])
+	_note("MEM %s: textures %d MB, buffers %d MB, static %d MB, pipelines canvas/mesh/surface/draw/special %s, %s at %d s" % [when, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) / 1048576, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) / 1048576, OS.get_static_memory_usage() / 1048576, n, rss, Time.get_ticks_msec() / 1000])
+
+## Straight into the file: what a stopped run has printed is lost otherwise.
+func _note(s: String) -> void:
+	print(s); var f := FileAccess.open(a.out + "/notes.txt", FileAccess.READ_WRITE if FileAccess.file_exists(a.out + "/notes.txt") else FileAccess.WRITE)
+	if f != null: f.seek_end(); f.store_line(s); f.close()
 
 func _aim(n: String) -> bool:
 	var shots: Dictionary = load("res://tests/tower_shots_test.gd").SHOTS

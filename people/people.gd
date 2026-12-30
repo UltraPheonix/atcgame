@@ -152,7 +152,7 @@ func seat_of(d: StringName, p: Coworker) -> Dictionary:
 	return {"kind": "chair", "chair": tower.chairs[d], "desk": d, "yaw": yaw, "height": 0.50, "at": t * Vector3(x, 0, z), "out": t * Vector3(x, 0, OUT), "stand": t * Vector3(x, 0, OUT - 0.34 * m), "keys": t * Vector3(k[0], h + 0.024, k[3]), "ball": t * Vector3(k[1], h + 0.03, k[3] + 0.01), "edge": t * Vector3(x, h, k[5]), "mug": t * Vector3(k[2], h + 0.004, k[3] + 0.04)}
 
 func bench(i: int) -> Dictionary:
-	var a := deg_to_rad(225.0); var dir := Vector3(sin(a), 0, -cos(a)); var rt := Vector3(cos(a), 0, sin(a)); var o: Vector3 = rt * float([-1.55, -0.12][i]); return {"kind": "bench", "yaw": atan2(dir.x, dir.z), "height": 0.46, "at": o + dir * 6.80 + Vector3(0, 50.0, 0), "stand": o + dir * 6.42 + Vector3(0, 50.0, 0), "n": i}
+	var a := deg_to_rad(225.0); var dir := Vector3(sin(a), 0, -cos(a)); var rt := Vector3(cos(a), 0, sin(a)); var o: Vector3 = rt * float([-1.15, -0.45][i]); return {"kind": "bench", "yaw": atan2(dir.x, dir.z), "height": 0.41, "at": o + dir * 6.62 + Vector3(0, 50.0, 0), "stand": o + dir * 6.07 + Vector3(0, 50.0, 0), "n": i}
 
 func _side(s: Dictionary, p: Coworker, sx := 0.0) -> Vector3:
 	var b := Basis(Vector3.UP, s.yaw)

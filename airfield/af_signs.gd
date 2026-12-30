@@ -33,6 +33,9 @@ func guidance(p: Vector3, face: Vector3, panels: Array, h := 1.25, both := false
 	var n := maxi(2, int(total / 1.6) + 1)
 	for i in n: kit.box(Vector3(lerpf(-total * 0.5 + 0.25, total * 0.5 - 0.25, float(i) / (n - 1)), 0, -0.12), Vector3(0.08, y0, 0.08), Color(0.75, 0.42, 0.05))
 	kit.box(Vector3(0, -0.03, -0.12), Vector3(total + 0.9, 0.05, 1.1), Color(0.5, 0.5, 0.48))
+	if not both: # the back: grey sheet in a frame, stiffeners, the box with the lamps' feed
+		kit.box(Vector3(0, y0 + 0.02, -0.235), Vector3(total - 0.06, h - 0.02, 0.02), Color(0.40, 0.41, 0.41), AfKit.PAINT); for i in n: kit.box(Vector3(lerpf(-total * 0.5 + 0.25, total * 0.5 - 0.25, float(i) / (n - 1)), y0, -0.26), Vector3(0.07, h, 0.05), Color(0.27, 0.28, 0.28), AfKit.PAINT)
+		kit.box(Vector3(total * 0.5 - 0.55, y0 + 0.12, -0.29), Vector3(0.34, 0.26, 0.12), Color(0.55, 0.56, 0.55), AfKit.PAINT)
 	for side in ([1.0, -1.0] if both else [1.0]):
 		var x := -total * 0.5
 		for i in panels.size():
