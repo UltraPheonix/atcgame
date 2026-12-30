@@ -61,7 +61,8 @@ func _ready() -> void:
 	name = "Tower"; position = Airport.TOWER_POS; RenderingServer.global_shader_parameter_set("g_tower_y", Airport.TOWER_POS.y)
 	mats = TowerMaterials.new()
 	if Game.world == null: _fallback_world()
-	_load_model(); _make_rain(); _make_panels(); _make_colliders(); _make_things(); _make_lights()
+	_load_model(); mats.wear(["DEL", "GND", "TWR", "SPARE"].map(func(p: String) -> Vector4: var o := xf(TowerLayout.SEATS[p].sit).origin; o *= 6.22 / maxf(Vector2(o.x, o.z).length(), 1.0); return Vector4(o.x, o.z, 0.62, 1.0 if p != "SPARE" else 0.5)), 6.15)
+	_make_rain(); _make_panels(); _make_colliders(); _make_things(); _make_lights()
 	_update_light(true)
 	Bus.thunder.connect(func(_p): _flash = 1.0)
 	Bus.settings_changed.connect(_quality); _quality()
@@ -155,7 +156,7 @@ func _glass(mi: MeshInstance3D, kind: String) -> void:
 	var m := ShaderMaterial.new(); m.shader = preload("res://tower/glass.gdshader")
 	mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4
 	mi.sorting_offset = -5.0 if kind.begins_with("glass_out") else 0.0
-	m.set_shader_parameter("glint", 6.0 if kind.begins_with("glass_out") else 0.0); mats.glass.append(m); add_child(mi)
+	m.set_shader_parameter("glint", 6.0 if kind.begins_with("glass_out") else 0.0); mats.glaze(m, mi.mesh); add_child(mi)
 
 ## Rain on the cab windows: drops that bend the view (world/rain_glass.gdshader). Without that shader the glass draws its own simple drops.
 func _make_rain() -> void:

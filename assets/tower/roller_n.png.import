@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bcy88771jcj5b"
 path.s3tc="res://.godot/imported/roller_n.png-ec2f48d1573695d939660b7f9bb2fe8a.s3tc.ctex"
+path.etc2="res://.godot/imported/roller_n.png-ec2f48d1573695d939660b7f9bb2fe8a.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/roller_n.png"
-dest_files=["res://.godot/imported/roller_n.png-ec2f48d1573695d939660b7f9bb2fe8a.s3tc.ctex"]
+dest_files=["res://.godot/imported/roller_n.png-ec2f48d1573695d939660b7f9bb2fe8a.s3tc.ctex", "res://.godot/imported/roller_n.png-ec2f48d1573695d939660b7f9bb2fe8a.etc2.ctex"]
 
 [params]
 

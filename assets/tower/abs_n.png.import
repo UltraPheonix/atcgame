@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8yhxitoo1btt"
 path.s3tc="res://.godot/imported/abs_n.png-163464730c22b1b2e34ce0ba23ff7622.s3tc.ctex"
+path.etc2="res://.godot/imported/abs_n.png-163464730c22b1b2e34ce0ba23ff7622.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/abs_n.png"
-dest_files=["res://.godot/imported/abs_n.png-163464730c22b1b2e34ce0ba23ff7622.s3tc.ctex"]
+dest_files=["res://.godot/imported/abs_n.png-163464730c22b1b2e34ce0ba23ff7622.s3tc.ctex", "res://.godot/imported/abs_n.png-163464730c22b1b2e34ce0ba23ff7622.etc2.ctex"]
 
 [params]
 

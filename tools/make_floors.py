@@ -5,6 +5,7 @@ Coordinates as in the tower: x east, z south, y up, metres from Airport.TOWER_PO
 import json, math, os, random, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_tower as mt
+import make_grain as mg
 from make_tower_lib import *
 import make_tower_props as P
 import make_interior as I
@@ -966,7 +967,7 @@ def main():
             part = {n: o for n, o in obs.items() if n not in pane}; bpy.context.scene.cycles.sample_clamp_indirect = 1.5; again = "--reuse" in sys.argv; (mt.reuse(part, f"{dst}/{f}.glb") if again else (mt.bake(part, int(arg("samples", 128))), mt.denoise(part), calm(part)))          # --reuse: the light of the last bake, for small changes
         flatcol(obs, {"move": (.8, .8, .8, 1), "land11": (.28, .52, .12, 1), "roof": (.9, .9, .9, 1)}.get(f, (.6, .5, .3, 1)))
         for o in obs.values(): o.hide_render = False
-        export(f"{dst}/{f}.glb"); print("  ", f, "done in", round(time.time() - t), "s", os.path.getsize(f"{dst}/{f}.glb") // 1024, "KB", flush=True)
+        export(f"{dst}/{f}.glb"); mg.fix(f"{dst}/{f}.glb") if f != "roof" else None; print("  ", f, "done in", round(time.time() - t), "s", os.path.getsize(f"{dst}/{f}.glb") // 1024, "KB", flush=True)
         keep[f] = {k: json.loads(json.dumps(v)) for k, v in {**{k: OUT[k] for k in ("PANELS", "SEATS", "SPOTS", "BOXES", "CHAIRS", "LAMPS", "SHADES")}, "DOORS": DOORS, "SITS": SITS}.items()}
         for i, (tag, size, at) in enumerate(keep[f]["BOXES"]): assert min(size) > 0, (f, tag, size)
     json.dump(keep, open(side, "w"))

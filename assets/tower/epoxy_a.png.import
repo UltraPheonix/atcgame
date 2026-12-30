@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dd614fl2a41sq"
 path.s3tc="res://.godot/imported/epoxy_a.png-8fca8543acf7c9f4eed2fe303e318c93.s3tc.ctex"
+path.etc2="res://.godot/imported/epoxy_a.png-8fca8543acf7c9f4eed2fe303e318c93.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/epoxy_a.png"
-dest_files=["res://.godot/imported/epoxy_a.png-8fca8543acf7c9f4eed2fe303e318c93.s3tc.ctex"]
+dest_files=["res://.godot/imported/epoxy_a.png-8fca8543acf7c9f4eed2fe303e318c93.s3tc.ctex", "res://.godot/imported/epoxy_a.png-8fca8543acf7c9f4eed2fe303e318c93.etc2.ctex"]
 
 [params]
 

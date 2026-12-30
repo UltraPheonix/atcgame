@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cxw2ohhlmxvno"
 path.s3tc="res://.godot/imported/tiles_a.png-4c7827fe914451d1f596c0b5050d6cee.s3tc.ctex"
+path.etc2="res://.godot/imported/tiles_a.png-4c7827fe914451d1f596c0b5050d6cee.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/tiles_a.png"
-dest_files=["res://.godot/imported/tiles_a.png-4c7827fe914451d1f596c0b5050d6cee.s3tc.ctex"]
+dest_files=["res://.godot/imported/tiles_a.png-4c7827fe914451d1f596c0b5050d6cee.s3tc.ctex", "res://.godot/imported/tiles_a.png-4c7827fe914451d1f596c0b5050d6cee.etc2.ctex"]
 
 [params]
 

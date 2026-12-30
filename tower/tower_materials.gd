@@ -161,6 +161,10 @@ func wear(where: Array, front: float) -> void:
 	var feet := where.map(func(s: Vector4) -> Vector4: var v := Vector2(s.x, s.y); v *= maxf(v.length() - 0.55, 0.0) / maxf(v.length(), 0.01); return Vector4(v.x, v.y, s.z * 1.25, s.w * 0.8))
 	get_mat("carpet", false).set_shader_parameter("seat", feet)
 
+## Window glass knows where its frame is: cleaning leaves its smears there.
+func glaze(m: ShaderMaterial, mesh: Mesh) -> void:
+	var b := mesh.get_aabb(); m.set_shader_parameter("use_map", _use); m.set_shader_parameter("pane", Vector2(b.position.y, b.end.y)); glass.append(m)
+
 func set_in(param: String, v: Variant) -> void:
 	for k in inner: inner[k].set_shader_parameter(param, v)
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dniybtmbavkvn"
 path.s3tc="res://.godot/imported/gum_a.png-1919ff704898331122aa7f0bc0246656.s3tc.ctex"
+path.etc2="res://.godot/imported/gum_a.png-1919ff704898331122aa7f0bc0246656.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/gum_a.png"
-dest_files=["res://.godot/imported/gum_a.png-1919ff704898331122aa7f0bc0246656.s3tc.ctex"]
+dest_files=["res://.godot/imported/gum_a.png-1919ff704898331122aa7f0bc0246656.s3tc.ctex", "res://.godot/imported/gum_a.png-1919ff704898331122aa7f0bc0246656.etc2.ctex"]
 
 [params]
 

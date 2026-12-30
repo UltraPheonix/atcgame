@@ -1,5 +1,6 @@
 shader_type spatial;
-// The front of a real monitor: a lit image behind a sheet of glass that also reflects the room.
+// The front of a real monitor: a lit image a millimetre behind a sheet of black glass that also reflects the room.
+// Between the picture and the frame a narrow black border stays dark; the raised frame keeps the room's light off the outermost millimetres.
 // Far away it is a clean picture; lean in and the pixels, fingerprints and dust appear.
 render_mode cull_back, specular_schlick_ggx;
 uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -12,6 +13,10 @@ uniform float fault = 0.0;      // 0 = clean signal .. 1 = barely a picture
 uniform float seed = 0.0;
 uniform float smudge = 0.5;     // fingerprints: touchscreens collect them
 uniform int kind = 0;           // 0 modern LCD, 1 old LCD, 2 tube
+
+varying vec2 span;              // size of the glass in metres
+
+void vertex() { span = abs(VERTEX.xy) * 2.0; }
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21) + seed * 0.013); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
@@ -26,10 +31,15 @@ float finger(vec2 p, vec2 at, float ang) {
 }
 
 void fragment() {
-	vec2 uv = UV;
+	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	vec2 spot = (UV - 0.5) * span; float rim = kind == 0 ? 0.0022 : 0.0035; vec2 pic = span - 2.0 * rim;      // metres on the glass; the lit part
+	vec2 slip2 = vec2(-dot(VIEW, TANGENT), dot(VIEW, BINORMAL)) / (ndv + 0.35) * (kind == 0 ? 0.0008 : 0.0022);   // the picture lies deeper than the glass
+	vec2 uv = (spot + slip2) / pic + 0.5;
 	vec2 c2 = uv - 0.5;
 	if (kind == 2) { uv += c2 * dot(c2, c2) * 0.10; c2 = uv - 0.5; }
-	float edge = smoothstep(0.0, 0.003, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+	vec2 box = abs(c2) * pic - pic * 0.5 + 0.0016; float beyond = length(max(box, vec2(0.0))) + min(max(box.x, box.y), 0.0) - 0.0016; float blur = max(fwidth(beyond), 0.00012);
+	float edge = 1.0 - smoothstep(-blur, blur, beyond);
+	vec2 wall = span * 0.5 - abs(spot); float lip = min(wall.x, wall.y);                                          // distance to the frame
 
 	// a bad cable or feed: rows slip sideways, colours drop out
 	if (fault > 0.001) {
@@ -54,7 +64,6 @@ void fragment() {
 	stripe *= smoothstep(0.50, 0.40, abs(cell.y - 0.5));
 	c = mix(c, c * stripe * 2.6, close * smoothstep(5.0, 12.0, texel));
 
-	float ndv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float off = 1.0 - ndv;
 	float worn = kind == 0 ? age * 0.5 : mix(0.35, 1.0, age);
 	c *= mix(1.0, kind == 1 ? 0.45 : 0.78, off * off);                  // looking from the side
@@ -71,20 +80,25 @@ void fragment() {
 	}
 	EMISSION = (c * edge + black * edge) * brightness * power + vec3(0.02, 0.05, 0.07) * hover * (1.0 - edge) * power;
 
-	// the glass
+	// the glass: its coating swallows most of the room; windows and lamps stay as soft dim shapes, broken by finger marks
 	vec2 m = UV * vec2(res.x / res.y, 1.0);
-	float prints = 0.0;
+	float prints = 0.0; float wipe = 0.0;
 	if (smudge > 0.01) {
 		for (int i = 0; i < 7; i++) {
 			vec2 at = vec2(hash(vec2(float(i), 2.0)), 0.25 + 0.7 * hash(vec2(float(i), 5.0))) * vec2(res.x / res.y, 1.0);
 			prints += finger(m * 0.4, at * 0.4, hash(vec2(float(i), 9.0)) * 2.0 - 1.0);
 		}
-		prints = clamp(prints + 0.55 * smoothstep(0.55, 0.85, noise(m * vec2(2.2, 5.0) + 3.0)) * noise(m * 38.0), 0.0, 1.0) * smudge;
+		// short swipes, all leaning the way a right hand moves, and the broad bows of a cloth
+		vec2 w = mat2(vec2(0.940, 0.342), vec2(-0.342, 0.940)) * spot;
+		float swipe = smoothstep(0.70, 0.90, noise(w * vec2(75.0, 9.0) + 11.0)) * (0.5 + 0.5 * noise(w * vec2(900.0, 25.0)));
+		wipe = noise(vec2(length(spot - vec2(0.05, 0.34)) * 90.0, atan(spot.y - 0.34, spot.x - 0.05) * 3.0)) * noise(spot * 14.0 + 5.0);
+		prints = clamp(prints + 0.55 * swipe + 0.30 * smoothstep(0.55, 0.85, noise(m * vec2(2.2, 5.0) + 3.0)) * noise(m * 38.0), 0.0, 1.0) * smudge;
 	}
 	float dust = step(0.9975, hash(floor(m * 420.0))) * (0.3 + age);
-	ALBEDO = vec3(0.012) + vec3(0.05) * dust + vec3(0.018) * prints;
-	ROUGHNESS = clamp((kind == 0 ? 0.24 : (kind == 1 ? 0.38 : 0.10)) + prints * 0.30 + 0.03 * noise(m * 900.0), 0.05, 1.0);
-	SPECULAR = 0.5;
+	ALBEDO = vec3(0.012) + vec3(0.05) * dust + vec3(0.016) * prints + vec3(0.004) * wipe * smudge;
+	ROUGHNESS = clamp((kind == 0 ? 0.15 : (kind == 1 ? 0.36 : 0.08)) + prints * 0.28 + wipe * smudge * 0.10 + 0.02 * noise(m * 900.0), 0.05, 1.0);
+	SPECULAR = kind == 0 ? 0.36 : 0.5;
+	AO = mix(0.22, 1.0, smoothstep(0.0, 0.008, lip)); AO_LIGHT_AFFECT = 0.5;
 	METALLIC = 0.0;
 }
 

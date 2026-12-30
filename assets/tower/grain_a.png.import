@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cpci8qgwuu06p"
 path.s3tc="res://.godot/imported/grain_a.png-b1dd029f7f233f6748051698776083b1.s3tc.ctex"
+path.etc2="res://.godot/imported/grain_a.png-b1dd029f7f233f6748051698776083b1.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/grain_a.png"
-dest_files=["res://.godot/imported/grain_a.png-b1dd029f7f233f6748051698776083b1.s3tc.ctex"]
+dest_files=["res://.godot/imported/grain_a.png-b1dd029f7f233f6748051698776083b1.s3tc.ctex", "res://.godot/imported/grain_a.png-b1dd029f7f233f6748051698776083b1.etc2.ctex"]
 
 [params]
 

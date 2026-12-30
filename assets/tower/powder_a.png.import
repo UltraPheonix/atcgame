@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdosp78ug788b"
 path.s3tc="res://.godot/imported/powder_a.png-36197940e0f112fb7c5ca32b1638e02e.s3tc.ctex"
+path.etc2="res://.godot/imported/powder_a.png-36197940e0f112fb7c5ca32b1638e02e.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tower/powder_a.png"
-dest_files=["res://.godot/imported/powder_a.png-36197940e0f112fb7c5ca32b1638e02e.s3tc.ctex"]
+dest_files=["res://.godot/imported/powder_a.png-36197940e0f112fb7c5ca32b1638e02e.s3tc.ctex", "res://.godot/imported/powder_a.png-36197940e0f112fb7c5ca32b1638e02e.etc2.ctex"]
 
 [params]
 

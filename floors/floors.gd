@@ -140,7 +140,7 @@ func _veil(mi: MeshInstance3D, l: StringName) -> void:
 
 func _glass(mi: MeshInstance3D, kind: String) -> void:
 	var m := ShaderMaterial.new(); m.shader = load("res://tower/glass.gdshader"); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4
-	mi.sorting_offset = -5.0 if kind.begins_with("glass_out") else 0.0; m.set_shader_parameter("glint", 6.0 if kind.begins_with("glass_out") else 0.0); mats.glass.append(m)
+	mi.sorting_offset = -5.0 if kind.begins_with("glass_out") else 0.0; m.set_shader_parameter("glint", 6.0 if kind.begins_with("glass_out") else 0.0); mats.glaze(m, mi.mesh)
 
 ## Loose parts: every group becomes a Node3D that things.gd and lift.gd copy.
 func _parts(file: String) -> void:
