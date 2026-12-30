@@ -20,21 +20,21 @@ const HERE := [16, 3, 17, 21, 14, 2]            ## the player, the recorded info
 
 ## speaker -> [how gladly it is used 0..1, pace: 1.1 = by nature a tenth slower than the others and asked to hurry by that much]
 const ABOUT := [
-	[0.8, 0.97], [0.73, 1.05], [1, 1.04], [1, 1.00], [0.55, 0.93], [0.8, 1.11], [0, 1.20], [0.8, 0.96], [0.55, 0.94], [0.8, 0.99], [0.55, 0.97],      # 0.. American women
-	[0.35, 1.00], [0.55, 0.96], [0.46, 0.92], [0.8, 1.12], [0.53, 0.94], [0.8, 1.09], [0.55, 0.98], [0.8, 1.08], [0.3, 1.08],      # 11.. American men
-	[0.55, 1.05], [1, 0.95], [0.8, 0.97], [0.55, 1.01], [0.55, 0.96], [0.8, 1.00], [0.8, 1.05], [0.55, 1.04],      # 20.. British
-	[0.55, 0.91], [0.55, 0.92], [0.71, 1.05], [0.8, 1.04], [0.8, 0.98], [0.8, 1.04], [0.8, 1.01], [0.8, 0.93], [0.8, 0.94],      # 28.. Spanish, French, Indian, Italian
-	[0.35, 1.04], [0.8, 1.09], [0.25, 1.09], [0, 1.06], [0.55, 1.08], [0, 0.91], [0.55, 1.00], [0.3, 1.00],      # 37.. Japanese, Brazilian
-	[0.3, 1.00], [0.3, 1.00], [0.3, 1.00], [0.3, 1.00], [0.3, 1.00], [0.3, 1.00], [0.3, 1.00], [0.3, 1.00], [0.3, 1.00],      # 45.. Chinese, Spanish
+	[0.8, 0.99], [0.73, 1.08], [1, 1.06], [1, 1.02], [0.55, 0.95], [0.8, 1.14], [0, 1.20], [0.8, 0.98], [0.55, 0.96], [0.8, 1.01], [0.55, 0.99],      # 0.. American women
+	[0.35, 1.02], [0.55, 0.98], [0.46, 0.94], [0.8, 1.14], [0.53, 0.96], [0.8, 1.11], [0.55, 1.00], [0.8, 1.10], [0, 1.10],      # 11.. American men
+	[0.55, 1.07], [1, 0.97], [0.8, 0.99], [0.55, 1.03], [0.55, 0.98], [0.8, 1.02], [0.8, 1.07], [0.55, 1.06],      # 20.. British
+	[0.55, 0.93], [0.55, 0.93], [0.71, 1.07], [0.8, 1.06], [0.8, 1.00], [0.8, 1.06], [0.8, 1.04], [0.8, 0.95], [0.8, 0.96],      # 28.. Spanish, French, Indian, Italian
+	[0.35, 1.07], [0.8, 1.11], [0.25, 1.12], [0, 1.09], [0.55, 1.10], [0, 0.93], [0, 0.95], [0, 1.00],      # 37.. Japanese, Brazilian
+	[0.28, 1.10], [0.3, 0.97], [0.15, 1.00], [0, 0.96], [0.3, 0.97], [0.3, 0.93], [0, 0.96], [0.28, 0.92], [0, 0.98],      # 45.. Chinese, Spanish
 ]
 ## Speakers that can be mixed up on a radio.
 const ALIKE := {2: [3], 3: [2, 7], 7: [3], 24: [26], 26: [24], 38: [39], 39: [38]}
 
 ## Where crews come from: airline -> share of accents. us and gb speak their own English, the others the light accent of somebody who flies in English every day.
 const HOME := {
-	"MBA": {"us": 80, "gb": 6, "es": 5, "in": 5, "br": 4}, "NTC": {"us": 86, "gb": 6, "fr": 8}, "ALB": {"gb": 38, "fr": 16, "it": 16, "es": 16, "br": 6, "us": 8},
-	"SKL": {"us": 84, "es": 10, "gb": 6}, "VTX": {"us": 66, "gb": 12, "in": 12, "es": 10}, "RDG": {"us": 92, "fr": 8}, "HBL": {"us": 82, "gb": 12, "fr": 6}, "SNT": {"us": 46, "es": 34, "br": 14, "gb": 6},
-	"PCR": {"jp": 42, "cn": 38, "gb": 14, "us": 6}, "AUR": {"it": 42, "es": 26, "fr": 18, "br": 14}, "NVC": {"us": 76, "es": 14, "gb": 10}, "BLW": {"us": 90, "gb": 10}, "": {"us": 84, "gb": 10, "es": 6}}
+	"MBA": {"us": 80, "gb": 6, "es": 9, "in": 5}, "NTC": {"us": 86, "gb": 6, "fr": 8}, "ALB": {"gb": 38, "fr": 16, "it": 18, "es": 20, "us": 8},
+	"SKL": {"us": 84, "es": 10, "gb": 6}, "VTX": {"us": 66, "gb": 12, "in": 12, "es": 10}, "RDG": {"us": 92, "fr": 8}, "HBL": {"us": 82, "gb": 12, "fr": 6}, "SNT": {"us": 54, "es": 40, "gb": 6},
+	"PCR": {"jp": 42, "cn": 38, "gb": 14, "us": 6}, "AUR": {"it": 42, "es": 36, "fr": 22}, "NVC": {"us": 76, "es": 14, "gb": 10}, "BLW": {"us": 90, "gb": 10}, "": {"us": 84, "gb": 10, "es": 6}}
 ## The wording of a crew (Phraseology.style_of) pulls the accent the same way: 2 and 3 say "cheers" and "g'day", 4 is careful and polite.
 const LEAN := {2: {"gb": 5.0}, 3: {"gb": 8.0}, 4: {"in": 14.0, "jp": 1.5, "cn": 1.5}}
 
@@ -44,8 +44,8 @@ const KNOWN := {
 	"Gus Lindqvist": [25, 0.93, 0.96], "Marcy Doyle": [22, 1.0, 1.03], "Sam Whitfield": [27, 0.97, 1.0], "Ines Caldera": [28, 0.93, 1.05], "Oskar Lund": [24, 0.98, 1.03], "Beth Carrow": [0, 1.04, 1.02], "Marco Tessari": [36, 0.97, 1.0],
 	"Joanna Pike": [8, 1.05, 1.0], "Theo Grant": [15, 1.05, 1.0], "Lola Quist": [4, 1.04, 1.0], "Frank Dorsey": [12, 0.97, 0.97], "Nadia Ruzic": [35, 0.94, 0.97], "Abel Stone": [26, 0.92, 0.97], "Kim Harlan": [10, 1.02, 1.0],
 	"Pete Novak": [13, 1.0, 1.0], "Lucy Amari": [7, 1.0, 1.02], "Dex Rowland": [15, 1.08, 0.97], "Ruth Calder": [5, 0.95, 0.98], "Milo Senn": [12, 1.0, 1.03], "Agnes Holt": [20, 0.96, 0.97], "Jory Pell": [18, 1.05, 1.03],
-	"Carla Benes": [28, 0.94, 0.97], "Rolf Easton": [27, 0.95, 0.96], "Tina Marlow": [1, 1.05, 1.03], "Kenji Arata": [41, 0.94, 1.0], "Mele Tuiasau": [38, 0.97, 0.97], "Stefan Vrba": [43, 0.90, 0.97], "Irina Solano": [35, 0.90, 1.03],
-	"Bruno Keller": [29, 0.93, 0.96], "Paula Winters": [7, 0.97, 0.97], "Yusuf Demir": [33, 0.93, 1.0], "Harriet Voss": [23, 1.0, 1.0], "Leo Marchetti": [36, 1.0, 1.04], "Old Benny Crane": [27, 0.86, 0.94], "Vera Stokes": [20, 0.93, 0.95], "Dr Paul Emmett": [13, 0.95, 0.96],
+	"Carla Benes": [28, 0.94, 0.97], "Rolf Easton": [27, 0.95, 0.96], "Tina Marlow": [1, 1.05, 1.03], "Kenji Arata": [41, 0.94, 1.0], "Mele Tuiasau": [38, 0.97, 0.97], "Stefan Vrba": [29, 0.90, 0.97], "Irina Solano": [35, 0.90, 1.03],
+	"Bruno Keller": [25, 0.92, 0.98], "Paula Winters": [7, 0.97, 0.97], "Yusuf Demir": [33, 0.93, 1.0], "Harriet Voss": [23, 1.0, 1.0], "Leo Marchetti": [36, 1.0, 1.04], "Old Benny Crane": [27, 0.86, 0.94], "Vera Stokes": [20, 0.93, 0.95], "Dr Paul Emmett": [13, 0.95, 0.96],
 	"RESCUE2": [18, 1.04, 0.98], "COAST7": [9, 1.0, 0.97], "CHECK1": [27, 0.96, 0.98], "Ops 1": [28, 1.0, 1.0], "Snow team": [13, 0.96, 0.95], "Electrician": [36, 0.98, 0.97]}
 
 ## Everybody who works here or rings up. One voice on the radio, on the telephone and beside you.
@@ -53,16 +53,16 @@ const KNOWN := {
 const PEOPLE := {
 	# the regular controllers and the other two teams of the endless airport
 	"walter": [17, 0.94, 0.99, 0.10, 0.35, "m"], "ingrid": [21, 0.96, 0.99, 0.0, 0.1, "f"], "samuel": [14, 1.02, 0.97, 0.12, 0.2, "m"], "noor": [2, 1.04, 1.03, 0.08, 0.15, "f"],
-	"hana": [38, 1.0, 1.0, 0.03, 0.1, "f"], "tomas": [43, 0.96, 0.98, 0.10, 0.25, "m"], "grace": [7, 0.98, 0.99, 0.05, 0.2, "f"], "emil": [25, 1.02, 1.0, 0.10, 0.15, "m"],
+	"hana": [38, 1.0, 1.0, 0.03, 0.1, "f"], "tomas": [29, 0.96, 0.98, 0.10, 0.25, "m"], "grace": [7, 0.98, 0.99, 0.05, 0.2, "f"], "emil": [25, 1.02, 1.0, 0.10, 0.15, "m"],
 	"viktor": [12, 0.95, 0.96, 0.05, 0.2, "m"], "priya": [31, 1.02, 1.0, 0.03, 0.1, "f"], "callum": [24, 1.03, 1.0, 0.12, 0.2, "m"], "rosa": [30, 1.0, 1.0, 0.06, 0.2, "f"],
 	"elif": [35, 1.0, 1.0, 0.05, 0.15, "f"], "jonas": [15, 1.04, 1.0, 0.18, 0.2, "m"],
 	# technicians, teams, the duty officer
 	"june": [4, 1.07, 1.03, 0.10, 0.2, "f"], "bea": [9, 1.0, 1.0, 0.08, 0.2, "f"], "olav": [27, 0.92, 0.96, 0.10, 0.3, "m"], "helena": [20, 0.92, 0.94, 0.0, 0.1, "f"],
 	"ops1": [28, 1.0, 1.0, 0.08, 0.25, "f"], "electric": [36, 0.98, 0.97, 0.12, 0.25, "m"], "guard": [33, 0.95, 0.96, 0.05, 0.2, "m"], "chief": [5, 0.98, 0.96, 0.0, 0.3, "f"],
-	"ramp": [29, 1.05, 0.98, 0.12, 0.3, "m"], "tug": [23, 1.0, 0.98, 0.08, 0.2, "f"], "snow": [13, 0.96, 0.95, 0.10, 0.35, "m"], "liaison": [22, 1.0, 1.0, 0.0, 0.1, "f"],
+	"ramp": [12, 1.05, 0.98, 0.12, 0.3, "m"], "tug": [23, 1.0, 0.98, 0.08, 0.2, "f"], "snow": [13, 0.96, 0.95, 0.10, 0.35, "m"], "liaison": [22, 1.0, 1.0, 0.0, 0.1, "f"],
 	# at the other end of a line
 	"fuel": [26, 0.94, 0.97, 0.15, 0.25, "m"], "terminal": [8, 1.02, 1.0, 0.06, 0.1, "f"], "met": [34, 0.95, 1.0, 0.05, 0.1, "m"], "center": [18, 1.02, 0.97, 0.0, 0.1, "m"], "airline": [0, 1.0, 1.0, 0.06, 0.1, "f"],
-	"police": [11, 0.95, 0.96, 0.0, 0.2, "m"], "hospital": [10, 1.0, 1.0, 0.04, 0.2, "f"], "firm": [19, 0.95, 0.96, 0.15, 0.2, "m"], "press": [1, 1.05, 1.0, 0.05, 0.2, "f"], "town": [27, 0.92, 1.03, 0.10, 0.2, "m"], "fence": [29, 1.0, 1.04, 0.10, 0.3, "m"]}
+	"police": [11, 0.95, 0.96, 0.0, 0.2, "m"], "hospital": [10, 1.0, 1.0, 0.04, 0.2, "f"], "firm": [25, 0.95, 0.96, 0.15, 0.2, "m"], "press": [1, 1.05, 1.0, 0.05, 0.2, "f"], "town": [24, 0.92, 1.03, 0.10, 0.2, "m"], "fence": [50, 1.0, 1.04, 0.10, 0.3, "m"]}
 const ALSO := {"ops": "ops1", "winter": "snow", "fire": "chief", "security": "guard", "electrician": "electric", "ops 1": "ops1", "fire chief": "chief", "ramp chief": "ramp", "tow team": "tug", "snow team": "snow", "duty officer": "helena",
 	"marta reyes": "ops1", "pavel novak": "electric", "karim aziz": "guard", "rosa lund": "chief", "tomas vega": "ramp", "una kelly": "tug", "gustav moen": "snow", "grace tan": "liaison", "bay center": "center", "ctr": "center"}
 const REGULARS := {&"DEL": "noor", &"GND": "samuel", &"TWR": "walter", &"APP": "ingrid", &"CTR": "center"}
@@ -144,7 +144,7 @@ static func candidates(ac: Aircraft, name_: String) -> Array:
 		if ABOUT[i][0] > 0.0 and not i in HERE: many[RadioVoices.SPEAKERS[i][2]] = many.get(RadioVoices.SPEAKERS[i][2], 0.0) + ABOUT[i][0]
 	for i in ABOUT.size():
 		if ABOUT[i][0] <= 0.0 or i in HERE: continue
-		var r: String = RadioVoices.SPEAKERS[i][2]; var share: float = (float(home.get(r, 0.6)) + (12.0 if lean.has(r) else 0.0)) * float(lean.get(r, 1.0)) * ABOUT[i][0] / many[r]
+		var r: String = RadioVoices.SPEAKERS[i][2]; var share: float = (float(home.get(r, 0.6)) + (12.0 if lean.has(r) else 0.0)) * float(lean.get(r, 1.0)) * ABOUT[i][0] / many[r] * (0.72 if RadioVoices.SPEAKERS[i][1] == "f" else 1.0)
 		l.append([pow(_dice(name_ + ac.airline, i), 100.0 / share), i])          # a lottery in which every speaker has as many tickets as his share
 	l.sort_custom(func(a, b): return a[0] > b[0]); return l.map(func(x): return x[1])
 
