@@ -53,7 +53,8 @@ export_it() {
   local log="build/export-$1.txt" t=$2; log=$(echo "$log" | tr -d ' '); mkdir -p "$(dirname "$t")"; rm -f "${t:?}"
   show() { grep -E 'SCRIPT ERROR|ERROR: |Natural voices|Graphics programs|Pictures packed' "$log" | sort | uniq -c | head -n 30 || true; }
   if [ -z "${HEADLESS:-}" ]; then
-    echo "exporting $1, with a window"
+    # Godot remembers which files it has looked at for an earlier export and leaves them out the next time, and their graphics programs with them. So it has to forget that.
+    echo "exporting $1, with a window"; rm -rf .godot/exported
     if [ "$(uname)" = Linux ]; then
       command -v xvfb-run >/dev/null || die "xvfb-run is missing (or say HEADLESS=1)"
       xvfb-run -a -s "-screen 0 640x360x24" "$GODOT" --path . --rendering-driver vulkan --audio-driver Dummy --export-release "$1" "$t" > "$log" 2>&1 || true
@@ -70,6 +71,7 @@ check_pack() {
   d=$(mktemp -d "${TMPDIR:-/tmp}/halden-pack.XXXXXX"); cp tools/check_pack.gd "$d/"
   (cd "$d" && HOME="$d" XDG_DATA_HOME="$d" "$g" --headless --main-pack "$p" -s "$d/check_pack.gd") > build/pack.txt 2>&1 || { grep -E 'does not load|ERROR|Package:' build/pack.txt | head -n 20; rm -rf "${d:?}"; die "the package is not complete, see build/pack.txt"; }
   rm -rf "${d:?}"; grep '^Package:' build/pack.txt
+  if grep -aq 'shader_cache/SceneForwardClusteredShaderRD' "$1"; then echo "Graphics programs: they are in the package"; else echo "WARNING: no graphics programs in the package, the first start will be long"; fi
 }
 
 # ---------------------------------------------------------------- Mac
