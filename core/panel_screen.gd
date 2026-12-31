@@ -63,14 +63,29 @@ func setup(panel_id: String) -> PanelScreen:
 	body.add_child(cs); body.set_meta("panel", self); add_child(body)
 	on_screen = VisibleOnScreenNotifier3D.new(); on_screen.layers = SIGHT
 	on_screen.aabb = AABB(Vector3(-size_m.x / 2, -size_m.y / 2, -0.02), Vector3(size_m.x, size_m.y, 0.04))
-	on_screen.screen_entered.connect(set_process.bind(true)); add_child(on_screen); bright = bright
+	on_screen.screen_entered.connect(func() -> void: _came = Engine.get_process_frames(); _far_t = 0.0; set_process(true)); add_child(on_screen); bright = bright
 	strip = ControlStrip.for_panel(self, PanelRegistry.P[panel_id].get("strip", {})); if strip: add_child(strip)
 	return self
 
 ## Is this screen in the picture? Nothing has to be drawn for one that is not.
-func seen() -> bool: return on_screen.is_on_screen() if stand_in.is_empty() else stand_in.has(self)
+## One across the room, too small to be read, says yes only now and then: its page thinks and draws about once in FAR_EVERY seconds.
+func seen() -> bool: return stand_in.has(self) if not stand_in.is_empty() else in_sight() and (not _far or _turn)
+func in_sight() -> bool: return on_screen.is_on_screen() and not (_came >= lent_at and Engine.get_process_frames() - lent_at < LENT)
+const FAR_EVERY := 0.7
+const LENT := 5                          ## pictures: a room is shown for a security camera (tower/tower.gd lend), its screens are not woken for that
+static var lent_at := -1000
+var _came := -1                          ## the picture in which it came into sight
+var _far := false
+var _turn := false
+var _far_t := 0.0
+## From here one cannot read it: less than about eight degrees high
+func _distance(delta: float) -> void:
+	_turn = false; _far_t -= delta
+	if _far_t > 0.0: return
+	_turn = true; _far_t = FAR_EVERY; var cam := get_viewport().get_camera_3d() if stand_in.is_empty() else null
+	_far = cam != null and not focused and not hovered and size_m.y / maxf(cam.global_position.distance_to(global_position), 0.1) * (60.0 / clampf(cam.fov, 5.0, 60.0)) < 0.14
 ## Out of sight for certain. Without a window nothing is ever in sight: there the pages are still drawn when somebody asks for it.
-func hidden() -> bool: return not seen() and (not stand_in.is_empty() or DisplayServer.get_name() != "headless")
+func hidden() -> bool: return not (in_sight() if stand_in.is_empty() else stand_in.has(self)) and (not stand_in.is_empty() or DisplayServer.get_name() != "headless")
 
 ## Builds the panel's Control on its own (also used for flat screenshots).
 static func make_content(panel_id: String) -> Control:
@@ -102,14 +117,14 @@ func set_fault(f: float) -> void:
 
 ## Asleep as long as nobody can see it and nothing is on its way: most of the screens of the tower stand in other rooms or behind the back.
 func _process(delta: float) -> void:
-	_clock += delta
+	_clock += delta; _distance(delta)
 	while not _late.is_empty() and _late[0][0] <= _clock: _late.pop_front()[1].call()
 	var on := 0.0 if machine.dark() else 1.0
 	if _warm != on: _warm = move_toward(_warm, on, delta * (1.1 if on > 0.0 else 7.0)); _mat.set_shader_parameter("power", _warm * _warm)
 	_t -= delta
 	if _t > 0.0: return
-	if not seen():
-		if _late.is_empty() and _warm == on: set_process(false)
+	if hidden() or not stand_in.is_empty() and not seen():
+		if _late.is_empty() and _warm == on and Engine.get_process_frames() - lent_at >= LENT: set_process(false)
 	elif machine.state != Machine.S.FROZEN:
 		var live := focused or hovered or machine.busy()
 		var every := 1.0 / hz_idle; _same += every; _t = (1.0 / hz_max if hz_max > 0.0 else 0.0) if live else every

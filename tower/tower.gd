@@ -106,7 +106,9 @@ func belongs(n: Node3D, room := "") -> void:
 	if room == "": room = "cab" if n.position.y > Airport.CAB_FLOOR_Y - 0.6 else "radar"
 	in_room[room].append(n); n.visible = _rooms_shown and room_seen[room]; TowerShade.tidy(n)
 
-func lend(on: bool) -> void: _lent = on; _look()
+func lend(on: bool) -> void:
+	if on: PanelScreen.lent_at = Engine.get_process_frames()
+	_lent = on; _look()
 
 ## Which of the two rooms an eye can see (tower space). They meet only in the stair hole: from most of the cab one sees the steps at best, from the consoles of the
 ## radar room not even those. Found with rays through the hole from every place where one can stand or sit (tests/rooms_seen_test.gd does it again).

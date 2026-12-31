@@ -105,7 +105,7 @@ func _process(d: float) -> void:
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
 	var gap := 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY
-	if age < gap or best == "equipment" and age < 2.0: return      # nothing moves there, and a room full of machines is the dearest picture of all
+	if age < gap or best == "equipment" and age < 4.0: return      # nothing moves there, and a room full of machines is the dearest picture of all
 	_film(best, minf(age, 0.6))
 
 func _film(cam: String, dt: float) -> void:
