@@ -118,6 +118,7 @@ func set_fault(f: float) -> void:
 ## Asleep as long as nobody can see it and nothing is on its way: most of the screens of the tower stand in other rooms or behind the back.
 func _process(delta: float) -> void:
 	_clock += delta; _distance(delta)
+	if viewport.size != res and is_visible_in_tree() and not hidden() and _may_come_back(): _keep_picture(true)
 	while not _late.is_empty() and _late[0][0] <= _clock: _late.pop_front()[1].call()
 	var on := 0.0 if machine.dark() else 1.0
 	if _warm != on: _warm = move_toward(_warm, on, delta * (1.1 if on > 0.0 else 7.0)); _mat.set_shader_parameter("power", _warm * _warm)
@@ -197,11 +198,19 @@ func focus_transform(fov_deg: float, aspect: float, fill := 0.9) -> Transform3D:
 
 ## A screen in a room that is not shown gives its picture back: with smooth edges one takes 4 to 45 MB on the graphics card, all 98 of the tower 1.5 GB. The content does not notice, it keeps its size.
 func _notification(what: int) -> void:
-	if (what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_POST_ENTER_TREE) and viewport != null: _keep_picture(is_visible_in_tree())
+	if (what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_POST_ENTER_TREE) and viewport != null:
+		if not is_visible_in_tree(): _keep_picture(false)
+		else: set_process(true)          # it takes its picture back as soon as somebody can see it (_process), never for a security camera that films its room
+## Taking a picture back means drawing the whole page once: a room full of them does it a few at a time, or the game stands still for a moment
+const BACK := 4                          ## screens in one picture of the game
+static var _back := [-1, 0]
+static func _may_come_back() -> bool:
+	var f := Engine.get_process_frames(); if _back[0] != f: _back = [f, 0]
+	_back[1] += 1; return _back[1] <= BACK
 func _keep_picture(on: bool) -> void:
 	if (viewport.size == res) == on: return
 	if on: viewport.size = res; viewport.size_2d_override_stretch = false; viewport.size_2d_override = Vector2i.ZERO; _t = 0.0; set_process(true); viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	else: viewport.size_2d_override = res; viewport.size_2d_override_stretch = true; viewport.size = Vector2i(2, 2); viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	else: viewport.size_2d_override = res; viewport.size_2d_override_stretch = true; viewport.size = Vector2i(2, 2); viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if is_inside_tree() and global_position.distance_to(TowerCameras.SPOTS.equipment[1]) < 6.0 else SubViewport.UPDATE_DISABLED      # the camera of the equipment room still sees which of them glow
 ## Smooth edges of lines on the screens: the lower two levels take two samples a point instead of four, 430 MB less for the 73 screens of the cab and the radar room
 static func edges() -> Viewport.MSAA: return Viewport.MSAA_4X if Settings.quality() >= 2 else Viewport.MSAA_2X
 func _smooth() -> void: if viewport.msaa_2d != edges(): viewport.msaa_2d = edges(); if viewport.size == res: viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

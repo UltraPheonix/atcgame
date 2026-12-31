@@ -85,6 +85,7 @@ const P := {
 	},
 	# ---- Bea Lindqvist, technician. Gives you a number and wants to do it properly
 	"bea": {
+		"failed": ["That wasn't it.", "No change here. Give me a second to think.", "It came up and dropped out again."],
 		"go": ["Got my tools. {t}.", "I'm heading over. {t}.", "Give me {_t}.", "{t}, and don't let anybody touch it.", "Walking. {t}.", "Right, let's see. {t}."],
 		"next": ["I'm up to my elbows in this one. Right after.", "Let me close this one up first.", "I'm not leaving this one open. Then yours."], "have": ["Good. Then stay off the radio and let me work.", "Fine. I'll do it properly, then."],
 		"wait": ["Fine by me. Just don't blame me if it gets worse.", "I'd do it now. But you decide."], "rest": ["If you insist. I'm taking the good chair.", "Okay. And I want my screwdriver back after."], "kind": ["The machines never say that. Thanks.", "Thanks. That's better than a new wrench."],
@@ -97,7 +98,8 @@ const P := {
 	},
 	# ---- Olav Strand, technician. Grumbles, listens to machines, has told you so
 	"olav": {
-		"go": ["Yeah, yeah, I'm walking. {t}.", "On my way. {t}.", ["tower !lift", "{t}, if the elevator feels like it."], ["tower lift", "The stairs, then. {t}."], "Coming, coming. {t}.", "Let me find my hammer. {t}.", "Hm. {t}."],
+		"failed": ["It didn't take. Of course it didn't.", "No. It hums and does nothing.", "Same as before. It's old, I keep saying it."],
+		"go": ["Yeah, yeah, I'm walking. {t}.", "I'm up, I'm up. {t}.", ["tower !lift", "{t}, if the elevator feels like it."], ["tower lift", "The stairs, then. {t}."], "Coming, coming. {t}.", "Let me find my hammer. {t}.", "Hm. {t}."],
 		"next": ["I've only got two hands. This first, then yours.", "Get in line. You're next."], "have": ["Fine. It's mine, then.", "All right. Then nobody talks me into anything."],
 		"wait": ["If it's still broken tomorrow, I'll look at it tomorrow.", "Suits me. It won't run away."], "rest": ["My knees thank you.", "Good. There's tea."], "kind": ["Hm. Well. Thanks.", "You feeling all right?"],
 		"thanks": ["Thanks. Tell that to the machine.", "Good. I'll be here.", "Hm. Put it in writing."],
@@ -121,7 +123,8 @@ const P := {
 	},
 	# ---- Pavel Novak, electrician. Careful, checks twice, is a little late
 	"electric": {
-		"go": ["Van's loaded, I'm heading over. {t}.", "On my way. {t}.", "Starting the van. {t}.", "{t}. I'm bringing the tester.", "I'll be {at} in {_t}.", "Right, I've got the long ladder. {t}."],
+		"failed": ["Still dead. It isn't that one.", "It tripped again right away.", "No luck with that. The fault's further in."],
+		"go": ["Van's loaded, I'm heading over. {t}.", "Leaving now, with the long bag. {t}.", "Starting the van. {t}.", "{t}. I'm bringing the tester.", "I'll be {at} in {_t}.", "Right, I've got the long ladder. {t}."],
 		"next": ["Let me finish up here first, then I'll come to you.", "I have to make this one safe first."], "have": ["I've got it. Just make sure nobody flips a switch while I'm in there."],
 		"wait": ["Okay. I'll put a sign on it so nobody touches it."], "rest": ["Thanks, I could use a coffee."], "kind": ["Thanks. People mostly call me when the lights go out."],
 		"thanks": ["Thanks. Nobody says that to the electrician, normally.", "Cheers. I'll check it once more tomorrow.", "That's nice. I had the easy part."],
@@ -133,6 +136,7 @@ const P := {
 	},
 	# ---- Karim Aziz, guard. Says little; one has to ask
 	"guard": {
+		"failed": ["Tried it. No use.", "That did nothing at all."],
 		"go": ["I'm heading over. {t}.", "Security, on my way. {t}.", "Taking the dog. {t}.", "Going. {t}.", "I'll be {at} in {_t}."],
 		"next": ["I've got someone at the gate. Then I'll come."], "have": ["That's what I'm here for."], "wait": ["Okay. I'll keep an eye on it."], "rest": ["Good. The dog could use a break too."], "kind": ["Nobody ever calls the gate just to say that."],
 		"thanks": ["Thank you. That's the job.", "Appreciated.", "I'll tell the dog."],
@@ -144,6 +148,7 @@ const P := {
 	},
 	# ---- Rosa Lund, fire chief. Decides, in plain words, never loud
 	"chief": {
+		"failed": ["No effect. We need another way.", "That got us nowhere."],
 		"go": ["Engines are out the door. {t}.", "Fire chief, we're rolling. {t}.", "On our way. {t}.", "Lund here. We'll be {at} in {_t}.", "Doors are up. {t}."],
 		"next": ["I'm not leaving a scene half done. You're next.", "One at a time. We finish this first."], "have": ["Then I'm in command. Keep everyone else out of my way."], "wait": ["I don't like that word. But it's your desk."], "rest": ["The crew's got soup on. Thank you."],
 		"kind": ["I'll pass that on. They'll like it."], "thanks": ["I'll pass it on to the crew.", "Thank you. They earned it.", "Good people. I only point."],
@@ -155,7 +160,8 @@ const P := {
 	},
 	# ---- Tomas Vega, ramp chief. Juggles, shouts, tells you half of it
 	"ramp": {
-		"go": ["On my way. {t}.", "I'll go yell at them myself. {t}.", "Going, going. {t}.", "Hold my radio. {t}.", "I'll be {at} in {_t}. Tell them I'm coming.", "Yes. Running. {t}."],
+		"failed": ["Didn't help. We're still standing here.", "No use, that one."],
+		"go": ["I'm in the cart already. {t}.", "I'll go yell at them myself. {t}.", "Going, going. {t}.", "Hold my radio. {t}.", "I'll be {at} in {_t}. Tell them I'm coming.", "Yes. Running. {t}."],
 		"next": ["I've got my hands full. Get in line.", "After this one. And the one behind it."], "have": ["Mine. Tell the airlines to call me, not you."], "wait": ["They're going to scream at me. But fine."], "rest": ["Who are you, and what have you done with my boss?"],
 		"kind": ["Now I'm worried. No, really, thanks."], "thanks": [["rain", "I'll tell them. They're soaked, they'll be glad."], "Thanks. We're not done yet, though.", "I'll tell them. They won't believe me."],
 		"tired": [["fresh:tug", "I've lost my voice and my list. Una's fresher than me."], "I've lost my voice and my list. Not me, please."], "trade": ["I load planes. That's not a plane."],

@@ -29,7 +29,7 @@ func status() -> Array:
 	else:
 		var s: String = dead[0]; var far: bool = Building.SERVERS[s][1] == "rack_c"; var alone := b.server_for(Building.job_of(s)) == ""
 		o.append(line("computers", "Computers", "10" if far else "11", "Server hall" if far else ROOM, "fault" if alone else "warn", "%s %s." % [Building.SERVERS[s][0], "has stopped" if b.servers[s].state == Building.Srv.FAULT else "switched itself off, it is too hot"], ("You lose: %s." % Building.JOB_LOSS.get(Building.job_of(s), "its screens")) if alone else "Its partner does the work alone.",
-			"Type \"restart %s\" on the Systems desk, or hold its button on the rack." % s.replace("_", " ") if b.servers[s].state == Building.Srv.FAULT else "Get the cooling going first.", false))
+			"Touch Restart on the Computers screen of the systems desk, or hold its button on the rack." if b.servers[s].state == Building.Srv.FAULT else "Get the cooling going first.", false))
 	var hot := b.rack_temp > 32.0
 	if b.faults.has("cooling") or b.knobs.get("cooling_on", true) == false: o.append(line("cooling_unit", "Cooling unit", "11", ROOM, "fault", "It stands still, the racks have %d degrees." % roundi(b.rack_temp), "The computers switch themselves off at 46 degrees.", "Press Reset on the unit, or switch it off and on, equipment room.", false))
 	else: o.append(line("cooling_unit", "Cooling unit", "11", ROOM, "warn" if hot else ("ok" if b.live("cooling") else "off"), "The racks have %d degrees." % roundi(b.rack_temp), "Too warm for the computers." if hot else "", "Look at chillers and cooling water, plant hall." if hot else "", false))

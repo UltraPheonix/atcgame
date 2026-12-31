@@ -111,7 +111,7 @@ class Fuel extends BossRequestKind:
 	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); plane = true; easy = true; fig = "on_time"; points = 0.3
 	func _line() -> Array: return b.ramp._queue("fuel").filter(func(u: Dictionary) -> bool: return Sim.by_id(u.id) != null)
 	func find() -> Dictionary:
-		var l := _line(); if l.size() < 3: return {}
+		var l := _line(); if l.size() < 2: return {}      # somebody else is first in the queue, that is enough to ask
 		var o := l.slice(1).filter(func(u: Dictionary) -> bool: var a: Aircraft = Sim.by_id(u.id); return a.airline != "" and a.pax > 0 and not u.first)
 		var u: Variant = some(o); if u == null: return {}
 		var a: Aircraft = Sim.by_id(u.id); var f: Aircraft = Sim.by_id(l[0].id); return {"party": "airline:" + a.airline, "ref": {"cs": a.callsign, "cs2": f.callsign, "stand": a.stand}, "by": b.time + 540.0, "x": {"n": a.pax, "late": maxf(0.0, Sim.time - a.sched_time), "before": l.find(u)}}

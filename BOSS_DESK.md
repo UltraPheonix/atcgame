@@ -15,7 +15,7 @@ experience feels very scripted and easy." "I like the phones and calls." "Not th
 |---|---|---|
 | Middle, low | Incidents | Three pages. Open: left what needs you, what somebody is on, what you have put aside (filters: all, mine, no news, put aside); right what is known and from whom, what was ordered and what came of it, and one column of what you can do. Over today: how each one ended. Log: everything that was reported, ordered and said. A serious emergency gets a page of its own: facts with name, time and certainty, who is there and who is coming, open questions, sentences to people, the log |
 | Middle, high | Airport | Map with four pages. Two runway cards: inspect, birds, sweep, close, reopen. Landings an hour, turning the runways |
-| Left, low | People, Gates | Send, break, take over. Timeline of the gates; fuel, bags, cleaning and boarding of the chosen plane; trucks and teams |
+| Left, low | People, Gates | Send, break, take over. Gates is a table in words: who is here and what it is doing, who comes next, one sentence about the most urgent thing, what the chosen plane still needs. When an airline is on the telephone about a plane, the screen turns to it: who, which flight, what they want, every gate where it fits with the time and the walk, and the answers. Afterwards it goes back |
 | Right, low | Talk, Systems | Every channel of the airport to listen to and to speak on; one person, the telephones, a whole team. Machines and what hangs on them |
 | Left, high | What comes | The next hours; push a job earlier or later and plan it |
 | Right, high | Sky, Cameras | Radar picture; four pictures that follow the incidents |

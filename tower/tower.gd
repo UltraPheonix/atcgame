@@ -187,7 +187,7 @@ func _load_model() -> void:
 
 ## One mesh throws the shadows of a whole room (tools/make_merge.py). That of the cab stays while one is downstairs: it keeps the sun off the stairs.
 func _shade(mi: MeshInstance3D, grp: String) -> void:
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = mats.get_mat("plaster", false); mi.visibility_range_end = 900.0 if grp == "cab" else 250.0; add_child(mi); belongs(mi, "radar" if grp == "radar" else "both")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = TowerShade.grey(); mi.visibility_range_end = 900.0 if grp == "cab" else 250.0; add_child(mi); belongs(mi, "radar" if grp == "radar" else "both")
 
 func _glass(mi: MeshInstance3D, kind: String) -> void:
 	var m := ShaderMaterial.new(); m.shader = preload("res://tower/glass.gdshader")

@@ -21,7 +21,7 @@ var field: AirportField = null       ## the airport as a machine (field/field.gd
 const DEFAULT_CONFIG := {
 	"seed": 0, "hour": 9.0, "weather": "fair", "traffic": 0.5, "minutes": 30.0, "flow": "WEST",
 	"staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"},
-	"events": true, "dynamic_weather": true, "tutorial": "", "title": "Free shift",
+	"events": true, "dynamic_weather": true, "tutorial": "", "title": "Free play",
 }
 
 func _ready() -> void:

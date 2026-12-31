@@ -20,9 +20,9 @@ A breaker is a switch that protects a cable. If too much current flows, it falls
 @breakers
 ## A breaker has tripped
 1. Go to the equipment room and open the grey door of the breaker board.
-2. Find the handle that points down or stands in the middle.
+2. Find the handle that stands in the middle.
 3. Too much switched on? Turn something off first, for example the window heating.
-4. Push the handle up.
+4. Push the handle right down first, then up: two clicks.
 > From the systems desk it is one touch: open *Electricity* and touch the circuit.
 ## Where to look
 = Top row | Everyday things
@@ -174,7 +174,7 @@ Computers make heat. One big air conditioner in the equipment room takes it away
 = *Reset* | Starts it again after a fault.
 = *Filter* lamp | Amber: it will soon stop. Press *Reset* now.
 = *Fault* lamp | Red: it has stopped.
-! After the cooling fails you have about six minutes. At [[hot_stop]] °C all racks switch off to protect themselves. They come back below [[hot_back]] °C.
+! After the cooling fails you have about six minutes, less on a hot day. At [[hot_stop]] °C all racks switch off to protect themselves. They come back below [[hot_back]] °C.
 -> t_cooling_fails
 === windows | Windows and lift
 ## Fogged glass
@@ -192,13 +192,32 @@ When something fails, a horn sounds and a window blinks on the alarm panel.
 @plan cab | alarm_panel=Alarm panel
 @alarm_tiles
 1. Press *Acknowledge*. The horn stops and the window stays lit. Now you can think.
-2. Read the window. Look it up here.
+2. Read the window. Look it up on the page of the windows, below.
 3. Repair it. The window goes dark by itself.
 Once in every shift, press *Lamp test*: all lamps light up for three seconds. A lamp that stays dark is broken and would never warn you.
 > Silent does not mean solved. A lit window is a job that is still open.
 -> now
+-> alarm_windows
 -> alarm_list
-=== alarm_list | What each alarm means
+=== alarm_windows | The sixteen windows
+The windows on the alarm panel, row by row. One window can stand for several machines: look at it, and the words at the bottom name the one.
+= *Mains failed* > t_power_cut | No electricity from the town
+= *Generator check* > batteries | A generator runs, or did not start
+= *On battery* > batteries | The computers live on batteries
+= *Fuel low* > batteries | A generator tank runs low
+= *Lights shed* > batteries | Some lights are off to spare generator 2
+= *Breaker tripped* > t_breaker_trips | Push it down, then up
+= *Room too hot* > t_cooling_fails | Look at the cooling
+= *Machines check* > cooling | Chiller, water, cooling unit or transformer
+= *Computer stopped* > t_server_hang | A computer, a card or the recorder
+= *Network down* > computers | Start Network A or B
+= *Screens cameras* > computers | Wall screens or cameras are dark
+= *Radio failed* > t_radio_down | Use the standby radio
+= *Radar or wind* > radar | The radar, a wind mast or the cloud meter
+= *Runway lights off* > lights | Check breakers and regulators
+= *Fire* > t_hall_smoke | Smoke, or no pressure in the hoses
+= *Door open* > t_door_open | A door stands open
+=== alarm_list | What the systems screen says
 = *Mains power lost* > t_power_cut | The town has no power
 = *Generator did not start* > t_power_cut_gen_fails | Press *Reset* on it
 = *Generator 2 did not start* > batteries | Press *Reset* on power board 2
@@ -210,7 +229,7 @@ Once in every shift, press *Lamp test*: all lamps light up for three seconds. A 
 = *Generator fuel low* > batteries | Less than a fifth left
 = *Generator 2 fuel low* > batteries | Less than a fifth left
 = *Equipment room too hot* > t_cooling_fails | Look at the cooling
-= *Breaker tripped* > t_breaker_trips | Push it up again
+= *Breaker tripped* > t_breaker_trips | Push it down, then up
 = *Server fault* > t_server_hang | A computer has stopped
 = *Main radio failed* > t_radio_down | Use the standby radio
 = *Runway lights off* > lights | Check breakers and regulators

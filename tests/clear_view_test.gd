@@ -14,6 +14,7 @@ func run() -> Array:
 	for i in 6: await tree.process_frame
 	Game.start_shift({"seed": 3, "events": false, "traffic": 0.3})
 	for i in 20: await tree.process_frame
+	for c: Node3D in Game.tower.chairs.values(): if c.get("visual") != null: c.visual.rotation.y = 0.0      # they start turned by chance, and whoever sits in one turns it to the desk
 	var t: Node3D = Game.tower; var seen := func() -> Array: return tree.root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null and m.is_visible_in_tree())
 	var all: Array = seen.call(); print("%d screens, %d meshes" % [t.panels.size(), all.size()])
 	if OS.get_cmdline_user_args().has("--why"):

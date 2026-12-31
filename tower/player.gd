@@ -143,7 +143,7 @@ func _drop_everything() -> void:
 
 ## True while Escape means "step back" rather than "pause" (the player swallows the key itself).
 func wants_escape() -> bool:
-	return focused_panel_id != "" or binoculars_on or gun_on or seated != null
+	return focused_panel_id != "" or binoculars_on or gun_on or bow      # in the chair it pauses: E is the key that gets him up
 
 # ------------------------------------------------------------------ mouse pointer
 func set_cursor_mode(b: bool) -> void:
@@ -179,7 +179,6 @@ func step_back() -> void:
 	elif focused_panel_id != "": unfocus()
 	elif bow: set_bow(false)
 	elif gun_on: put_light_gun()
-	elif seated: stand_up()
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not _playing(): return
@@ -344,7 +343,7 @@ func focus_panel(id: String) -> void:
 		var home: StringName = _tower.panel_seat[id] if _tower.panel_seat.has(id) else (p.content.get_meta("position", &"APP") if p.global_position.y < Airport.CAB_WORLD_Y else &"TWR")
 		_place(_tower.seat_transform(home)); _cam_t = 1.0
 	lens = 1.0; _lens_to = 1.0
-	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit(Controls.here("Too small to read? Pinch, or press + and -, to zoom in on any screen"), "info")
+	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit(Controls.here("Too small to read? Pinch, or press %s and %s, to zoom in on any screen" % [Controls.sign_on(KEY_EQUAL), Controls.sign_on(KEY_MINUS)]), "info")
 	did("lean"); focused_panel_id = id; p.focused = true; prompt_text = ""; aim_aircraft = null; Game.hovered = null
 	_cam_start(0.45); _mouse(); _set_active(_position_of(id)); _mouse_seen = Vector2(-1, -1)
 	Bus.player_focus_changed.emit(id)
@@ -464,6 +463,10 @@ func _set_hover(p: PanelScreen) -> void:
 func go_to_position(pos: StringName) -> void:
 	if _tower == null: return
 	unfocus(); set_bow(false); set_binoculars(false)
+	if seated and not _gliding and seated.pos_id == pos and seated.near_desk(): # he sits there already
+		_set_active(pos)
+		if rolled: var c := seated; seated = null; sit(c)      # a little away from the desk: the chair slides back
+		return
 	if gun_on and pos == &"APP": put_light_gun()
 	if seated: seated.leave(); seated = null
 	var t: Transform3D = People.beside(pos, _tower.seat_transform(pos))

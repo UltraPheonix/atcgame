@@ -18,23 +18,25 @@ func _ends() -> void:
 	# put down without a word
 	c = p.call_in(3); p.pick_up(c.id); p.hang_up(c.id); ok(_asks() == 1, "answered on the screen, and he is gone before one has read a word"); go(4.0); p.hang_up(c.id); go(1.0); ok(_asks() == 0 and _rings() == 0, "he has hung up, and the question still stands there")
 	# an airline names the flight and its gate, and whoever calls says it once
-	var said := []; b.line.connect(func(_w: String, t: String, _h: String) -> void: said.append(t)); c = p.call_in(1); var a := p._waits(); ok(a != null and c.text.contains(a.callsign) and c.text.contains("gate " + a.stand), "which flight, which gate? " + c.text); var was: float = a.sched_time
-	p.pick_up(c.id); b.answer(b.decisions[0].id, "yes"); go(3.0); ok(said.count(c.text) == 1, "he says it %d times" % said.count(c.text)); ok(a.sched_time > was + 500.0, "another plane waits, not %s" % a.callsign); print("  “%s”" % c.text)
+	var said := []; b.line.connect(func(_w: String, t: String, _h: String) -> void: said.append(t)); var until_: float = b.time + 3000.0; c = p.call_in(1); while c.is_empty() and b.time < until_: go(30.0); c = p.call_in(1)
+	ok(not c.is_empty(), "no airline ever asks a plane to wait"); if c.is_empty(): return
+	var a := Sim.find(c.ref.cs); ok(a != null and c.text.contains(a.callsign) and c.text.contains(BossAirlines.spot(a.stand)), "which flight, which gate? " + c.text); var was: float = a.sched_time
+	p.pick_up(c.id); b.answer(b.decisions[0].id, "yes"); go(3.0); ok(said.count(c.text) == 1, "he says it %d times" % said.count(c.text)); ok(a.sched_time > was + c.ref.min * 60.0 - 40.0, "another plane waits, not %s" % a.callsign); print("  “%s”" % c.text)
 	# nobody answers the question, nobody goes to the telephone
-	c = p.call_in(1); p.pick_up(c.id); go(140.0); ok(_asks() == 0, "the question never goes away"); c = p.call_in(7); go(95.0); ok(_rings() == 0 and [c.id, "gave up"] in how, "it rings for ever")
-	# three questions already: he goes on ringing and is not lost
+	c = p.call_in(3); p.pick_up(c.id); go(140.0); ok(_asks() == 0, "the question never goes away"); c = p.call_in(7); go(95.0); ok(_rings() == 0 and [c.id, "gave up"] in how, "it rings for ever")
+	# three questions already: he can take the call all the same
 	for i in 3: b.ask({"kind": "test", "title": "x", "text": "x", "options": [{"id": "a", "label": "A", "note": "", "ok": true}]})
-	c = p.call_in(0); ok(not p.pick_up(c.id).ok and _rings() == 1, "a fourth question is lost"); b.decisions.clear(); p._wait.clear()
+	c = p.call_in(0); ok(p.pick_up(c.id).ok and _rings() == 0 and _asks() == 1, "with three questions open one cannot take a call"); b.decisions.clear(); p._wait.clear()
 	# the same with the requests: put down, run out, and one of your own who stands at the desk
 	p.requests = q; b.upkeep.cond.chillers = 34.0; b.upkeep.stock.filter = 2; b.staff.p.bea.state = "free"; var step := func(s: float) -> void: var t := b.time + s; while b.time < t: rig.step()
 	var r := _call("line"); ok(not r.is_empty(), "nobody wants the line"); p.pick_up(r.id); ok(_asks() == 1, "no question from Sven"); step.call(4.0); p.hang_up(r.id); ok(q.over(r) and _asks() == 0, "put down, and still there: %s" % r.state)
 	q._last.clear(); r = _call("line"); p.pick_up(r.id); step.call(BossRequests.LISTENS + 5.0); ok(q.over(r) and _asks() == 0, "run out, and still there: %s" % r.state)
 	r = _call("own"); ok(not r.is_empty(), "Bea wants nothing"); step.call(2.0); ok(b.talk.waiting.has("bea") and b.talk.waiting.bea.matter == "request", "Bea does not stand there"); step.call(BossRequests.LISTENS + 5.0); ok(q.over(r) and not (b.talk.waiting.has("bea") and b.talk.waiting.bea.matter == "request"), "Bea stands there for ever"); p.requests = null
 func _large() -> void:
-	await fresh({"hour": 16.5, "seed": 4}); var p := b.phones; go(20.0); var c := p.call_in(1); var was: float = p.trust.airlines; p.requests = q; var r := q.call_in("line"); ok(_rings() == 2, "nobody rings")
+	await fresh({"hour": 16.5, "seed": 4}); var p := b.phones; go(20.0); var c := p.call_in(0); var was: float = p.trust.center; p.requests = q; var r := q.call_in("line"); ok(_rings() == 2, "nobody rings")
 	var i := b.incidents.start("stand_fire")
 	ok(not i.is_empty() and i.large, "nothing large has happened"); var t := b.time; while b.time < t + 3.0: rig.step()
-	ok(_rings() == 0, "they ring while %s" % i.get("kind", "?")); ok(p.trust.airlines == was, "they mind that nobody had time"); ok(not c.is_empty(), "nobody rang")
+	ok(_rings() == 0, "they ring while %s" % i.get("kind", "?")); ok(p.trust.center == was, "they mind that nobody had time"); ok(not c.is_empty(), "nobody rang")
 	var back := 0.0; while b.time < t + 400.0 and back == 0.0: rig.step(); back = b.time - t if not r.is_empty() and _rings() > 0 else 0.0
 	print("  %s: quiet, then the electricity company again after %d s" % [i.get("kind", "?"), back]); ok(back >= BossPhones.SHOCK and back < 400.0, "he rings again after %d s" % back); p.requests = null
 ## An hour as it is played. Every second: is it one at a time, is it quiet in between, is it quiet when something large happens?

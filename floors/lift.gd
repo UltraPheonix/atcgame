@@ -39,6 +39,7 @@ var _show: Array[Label3D] = []
 var _way: Array[MeshInstance3D] = []
 var _hum: AudioStreamPlayer3D
 var _burns := false             ## the fire alarm rang a moment ago
+var _was_live := true
 
 func setup(floors: TowerFloors) -> void: f = floors; name = "Lift"
 
@@ -131,6 +132,7 @@ func _noise(n: String) -> void: f.things.play(n, car.to_global(Vector3(-5.15, 1.
 # ------------------------------------------------------------------ moving
 func _physics_process(dt: float) -> void:
 	if _with and state in ["moving", "stuck"] and not inside(): _with = false      # he went to a desk with a key
+	if live() != _was_live: _was_live = live(); _tell()
 	var burns := fire()
 	if burns != _burns:
 		_burns = burns; _wait = 0.0
@@ -195,8 +197,9 @@ func _place_leaves() -> void:
 func _tell() -> void:
 	var n := number(); var w := "B" if n < 8 and at == &"B" and state not in ["moving", "stuck"] else ("B" if n <= 0 else str(n)); var way := 0
 	if state in ["moving", "stuck"]: way = signi(NUMBER[to] - NUMBER[_from])
-	for x in _show: x.text = w
-	for m in _way: m.visible = way != 0; m.rotation.z = 0.0 if way > 0 else PI
+	var on := live()      # the numbers glow with the electricity of the lift
+	for x in _show: x.text = w; x.visible = on
+	for m in _way: m.visible = way != 0 and on; m.rotation.z = 0.0 if way > 0 else PI
 	for b in buttons: buttons[b].set_lit(queue.has(b) or to == b)
 	for c in calls: calls[c].set_lit(queue.has(c) or to == c)
 

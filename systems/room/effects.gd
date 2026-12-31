@@ -112,6 +112,7 @@ func _process(dt: float) -> void:
 	var fd: RoomPart = room.parts.fridge_door; _fridge.visible = fd.open_k > 0.0
 	if _fridge.visible: var m: ShaderMaterial = _fridge.material_override; m.set_shader_parameter("lamp", 1.0 if power else 0.0); m.set_shader_parameter("room", _cab_light() * 0.35)
 	var ring := room.bells(); loop("bell", ring, _nearest(["fire_cab", "fire_radar", "fire_equipment"])); loop("klaxon", room.state.crash, room.panels.crash_box.global_position)
+	for n in _loops: if _loops[n] != null: _loops[n].stream_paused = Game.state != Game.State.SHIFT      # quiet in the pause and under the report; the music goes on where it was
 
 func _at(spot: String) -> Vector3: return room.global_transform * _spot(spot).origin if room.is_inside_tree() else _spot(spot).origin
 func _cab_light() -> Vector3:
