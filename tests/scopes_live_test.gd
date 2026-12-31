@@ -22,6 +22,7 @@ func _play() -> void:
 	if Fake.sim_is_stub() or Fake.radio_is_stub(): print("skipped: simulation or radio is still a stub"); ended = true; return
 	var mins := 40.0
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--minutes="): mins = float(a.substr(10))
+	var level = Settings.get_v("game/help", "trainee"); Settings.set_v("game/help", "trainee", false)     # the level that fills every blank in: at the others the player chooses those words
 	Game.start_shift({"seed": 11, "hour": 9.0, "weather": "fair", "traffic": 1.0, "staffing": {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}, "events": false, "dynamic_weather": false})
 	Sim.running = false
 	var c = load("res://ui/composer.gd").new(); tree.root.add_child(c); await tree.process_frame
@@ -56,5 +57,5 @@ func _play() -> void:
 	print("rejected: ", rejected); print("opened: ", opened.size())
 	ok(sent > 40, "only %d transmissions" % sent); ok(Sim.landed > 0 and Sim.departed > 0, "nobody landed or departed")
 	var wait: int = c._replies.values().filter(func(r): return r.get("wait", false)).size(); ok(wait < 6, "%d still waiting for a reply" % wait)
-	c.queue_free(); Game.select(null)
+	c.queue_free(); Game.select(null); Settings.set_v("game/help", level, false)
 	ended = true
