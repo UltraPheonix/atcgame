@@ -99,7 +99,7 @@ func look() -> Variant: return [full.waits.map(func(x): return [x.ac.id, x.what,
 
 func paint() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Style.M_GROUND); rows = []; var n: int = full.waits.filter(func(x): return not x.quiet).size() + full.more; var y := HEAD
-	UiKit.text(self, Vector2(28, 48), "Waiting for you" if n > 0 else "Nobody waits for you" if Game.is_player(position_id) else "The computer works here", Style.S_LIST, UiKit.DIM)
+	UiKit.text(self, Vector2(28, 48), "Waiting for you" if n > 0 else "The computer works here" if not Game.is_player(position_id) else "Nobody waits for you" if full.waits.is_empty() else "Ready for the next desk", Style.S_LIST, UiKit.DIM)
 	for x: Dictionary in full.waits:
 		var r := Rect2(0, y, W, ROW_BIG); var a: Aircraft = x.ac; Style.waiting(self, r, a.callsign, x.what, x.time, {"on": a == Game.selected, "bad": x.bad, "quiet": x.quiet, "col": UiKit.ac_color(a), "hot": hot == a.id}); rows.append({"r": r, "ac": a, "card": true}); y += STEP
 	if full.more > 0: UiKit.text(self, Vector2(28, y + 28), "%d more wait" % full.more if full.more > 1 else "1 more waits", Style.S_LIST, UiKit.WAIT); y += 44.0
