@@ -158,7 +158,7 @@ func _sim(sdt: float, dt: float) -> void:
 			e.still = e.still + sdt if not v.lights and v.get("state", "") != "ready" and v.speed < .01 and v.pos == e.at and v.ac_id == e.with else 0.0; e.at = v.pos; e.with = v.ac_id
 			if e.still > 3.0 and e.vis.pos == e.rest and _rest(v.id): continue
 			e.late += sdt; var state: String = v.get("state", "")
-			if state != "ready" and state != "push" and e.rest != Vector3.INF and _rest(v.id, _pace(e.vis, maxf(v.speed, 1.0), 5)): _glow(e.vis, v.lights, v.kind, v.id); continue
+			if state != "ready" and state != "push" and e.rest != Vector3.INF and _rest(v.id, _pace(e.vis, maxf(v.speed, 6.5 if state != "service" and absf(float(e.get("shift", 0.0))) > .05 else 1.0), 5)): _glow(e.vis, v.lights, v.kind, v.id); continue
 			e.rest = e.vis.pos
 		var ac: Aircraft = _aircraft(v.ac_id); var model: String = v.kind if VehicleData.D.has(v.kind) else "ops"
 		if v.kind == "tug" and ac and AircraftTypes.T[ac.type].size >= 4: model = "tug_heavy"

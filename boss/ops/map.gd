@@ -2,6 +2,7 @@ class_name BossOpMap
 ## A serious emergency on the map of the airport: the scene, the west gate where the city's cars wait, every car on its way with the road before it and its minutes.
 
 static func draw(p: BossPanel, field: KitField, labels: KitLabels, r: Rect2, solid: Array) -> void:
+	var cars := []      # [where, key, name, words]: cars that drive close together share one label
 	for o: BossOp in p.b.ops.live.values():
 		var at := field.m(p.b.ops.spot(o)); var out: bool = BossWorld.level(o.scene()) == 99 and r.grow(-10).has_point(at) and o.scene() != "out"; var big: bool = o.i.id == p.hand.incident().get("id", 0)
 		if out: p.draw_arc(at, 34.0, 0, TAU, 40, UiKit.fade(UiKit.BAD if o.i.stage >= 2 else UiKit.WAIT, 0.9 if big else 0.5), 2.5, true)
@@ -17,7 +18,11 @@ static func draw(p: BossPanel, field: KitField, labels: KitLabels, r: Rect2, sol
 				else: var n: int = stand.get("s", 0); stand.s = n + 1; c = at + Vector2.from_angle(-2.4 + 0.62 * n) * 34.0
 			if not r.grow(-6).has_point(c): c = c.clamp(r.position + Vector2(14, 14), r.end - Vector2(14, 14))
 			if x.state == "way": _road(p, field, p.b.ops.way(u), p.b.ops.gone(u), r)
-			p.draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), UiKit.CAR); if x.state == "way": labels.add("u" + u, c, BossBrain.up(BossOps.name_of(u).trim_prefix("The ")), "there " + p.b.clock(x.t), "car", {"r": 9.0})
+			p.draw_rect(Rect2(c - Vector2(5, 5), Vector2(10, 10)), UiKit.CAR); if x.state != "way": continue
+			var called := BossBrain.up(BossOps.name_of(u).trim_prefix("The ")); var with := cars.filter(func(q: Array) -> bool: return q[0].distance_to(c) < 70.0)
+			if with.is_empty(): cars.append([c, "u" + u, called, "there " + p.b.clock(x.t)])
+			else: with[0][3] += "\n%s %s" % [called, p.b.clock(x.t)]
+	for q: Array in cars: labels.add(q[1], q[0], q[2], q[3], "car", {"r": 9.0})
 ## The rest of its way, along the roads it takes
 static func _road(p: BossPanel, field: KitField, w: FieldKit.Way, k: float, r: Rect2) -> void:
 	var l := PackedVector2Array([field.m(w.pos(w.len * k))]); for n in w.p.size(): if w.at[n] > w.len * k: l.append(field.m(w.p[n]))
