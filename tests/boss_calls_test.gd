@@ -24,9 +24,9 @@ func _ends() -> void:
 	p.pick_up(c.id); b.answer(b.decisions[0].id, "yes"); go(3.0); ok(said.count(c.text) == 1, "he says it %d times" % said.count(c.text)); ok(a.sched_time > was + c.ref.min * 60.0 - 40.0, "another plane waits, not %s" % a.callsign); print("  “%s”" % c.text)
 	# nobody answers the question, nobody goes to the telephone
 	c = p.call_in(3); p.pick_up(c.id); go(140.0); ok(_asks() == 0, "the question never goes away"); c = p.call_in(7); go(95.0); ok(_rings() == 0 and [c.id, "gave up"] in how, "it rings for ever")
-	# three questions already: he is taken all the same
+	# three questions already: he can take the call all the same
 	for i in 3: b.ask({"kind": "test", "title": "x", "text": "x", "options": [{"id": "a", "label": "A", "note": "", "ok": true}]})
-	c = p.call_in(0); ok(p.pick_up(c.id).ok and _rings() == 0 and _asks() == 1, "a fourth question is lost"); b.decisions.clear(); p._wait.clear()
+	c = p.call_in(0); ok(p.pick_up(c.id).ok and _rings() == 0 and _asks() == 1, "with three questions open one cannot take a call"); b.decisions.clear(); p._wait.clear()
 	# the same with the requests: put down, run out, and one of your own who stands at the desk
 	p.requests = q; b.upkeep.cond.chillers = 34.0; b.upkeep.stock.filter = 2; b.staff.p.bea.state = "free"; var step := func(s: float) -> void: var t := b.time + s; while b.time < t: rig.step()
 	var r := _call("line"); ok(not r.is_empty(), "nobody wants the line"); p.pick_up(r.id); ok(_asks() == 1, "no question from Sven"); step.call(4.0); p.hang_up(r.id); ok(q.over(r) and _asks() == 0, "put down, and still there: %s" % r.state)

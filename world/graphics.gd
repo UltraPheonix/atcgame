@@ -56,10 +56,18 @@ static func limit(most: String, vsync: bool, screen: float) -> int:
 	if most == "60" and hz > 61.0: return 60
 	return 0 if vsync else roundi(hz)
 
+static var _full := -1              ## what the switch in the settings said last: until it is touched again the window's own button may do as it likes
+
+static func is_full() -> bool: return DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+## The settings page shows what the window really does.
+static func see_window() -> void:
+	if DisplayServer.get_name() != "headless" and is_full() != bool(Settings.get_v("gfx/fullscreen")): _full = int(is_full()); Settings.set_v("gfx/fullscreen", is_full())
+
 static func apply_window() -> void:
 	if DisplayServer.get_name() == "headless": return
 	var most: String = Settings.get_v("gfx/max_fps"); var vsync: bool = Settings.get_v("gfx/vsync") and most != "none"
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED); Engine.max_fps = limit(most, vsync, DisplayServer.screen_get_refresh_rate())
-	var full: bool = Settings.get_v("gfx/fullscreen"); var mode := DisplayServer.window_get_mode(); var is_full := mode in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	var full: bool = Settings.get_v("gfx/fullscreen"); if int(full) == _full: return
+	_full = int(full)
 	# Windows puts a window over the whole screen together with everything behind it, which costs time and stumbles; the exclusive one goes straight to the screen
-	if full != is_full: DisplayServer.window_set_mode((DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN if OS.get_name() == "Windows" else DisplayServer.WINDOW_MODE_FULLSCREEN) if full else DisplayServer.WINDOW_MODE_WINDOWED)
+	if full != is_full(): DisplayServer.window_set_mode((DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN if OS.get_name() == "Windows" else DisplayServer.WINDOW_MODE_FULLSCREEN) if full else DisplayServer.WINDOW_MODE_WINDOWED)

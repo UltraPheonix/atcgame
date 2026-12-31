@@ -254,7 +254,7 @@ func _words(id: String, news := []) -> String:
 	if id == "server":
 		for s in (news if not news.is_empty() else Building.SERVERS.keys()):
 			var c: String = Building.SERVERS[s][1]; var rack: String = "r" + String(Building.CIRCUITS[c][0]).substr(1)
-			if b.servers[s].state == Building.Srv.FAULT and c == "rack_c": return "%s has stopped. Type \"restart %s\" on the Systems desk, or hold its button on %s in the server hall, level 10." % [Building.SERVERS[s][0], s.replace("_", " "), rack]
+			if b.servers[s].state == Building.Srv.FAULT and c == "rack_c": return "%s has stopped. Touch Restart on the systems desk, or hold its button on %s in the server hall, level 10." % [Building.SERVERS[s][0], rack]
 			if b.servers[s].state == Building.Srv.FAULT: return "%s has stopped. Hold its button on %s downstairs to restart it." % [Building.SERVERS[s][0], rack]
 			if b.servers[s].state == Building.Srv.HOT: return "The computers switched themselves off because they are too hot. Get the cooling going again, downstairs."
 	if id == "breaker":

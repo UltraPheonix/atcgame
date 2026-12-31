@@ -188,7 +188,7 @@ The last 12 miles before the runway are squeezed in at the edge. The small ticks
 In the north-east corner of the cab are the panels for the lights, the alarms and the building.
 @plan cab | light_desk=Light desk, alarm_panel=Alarm panel, power_panel=Power, window_panel=Windows, climate_panel=Climate, crash_box=Crash alarm
 = Light desk | Brightness of all lamps outside.
-= Alarm panel | Twelve windows that light up when something fails.
+= Alarm panel | Sixteen windows that light up when something fails.
 = Power panel | *Start* starts the generator from up here. *Emergency lights* for the stairs.
 = Window panel | *Wipers*, *Washer*, *Heating* and the sun shades: *Up*, *Stop*, *Down*.
 = Climate | *Temperature* in the cab.

@@ -46,6 +46,7 @@ func done() -> Array:
 func _ground(l: Array) -> void:
 	var late := l.has("early"); await fresh({"hour": 19.2 if late else 16.5, "seed": 11 if late else 7}); go(240.0)
 	b.upkeep.cond.chillers = 34.0; b.upkeep.stock.filter = 2; b.staff.p.bea.state = "free"; b.runways.rate = 30; b.upkeep.cond.runway_n = 50.0
+	if l.has("fuel"): for c: Dictionary in b.ramp.of_kind("fuel").slice(2): c.state = "down"; c.until = b.time + 9000.0      # two trucks in the workshop: then they queue
 	if l.has("horses"): b.w.tr.invite({"type": "B763", "airline": "VTX", "cargo": true}, 60.0)
 func _call(k: String) -> Dictionary:
 	var o := [{}]; until(func() -> bool: o[0] = q.call_in(k); return not o[0].is_empty(), 1500.0); return o[0]

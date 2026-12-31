@@ -5,7 +5,6 @@ extends Node3D
 
 const SCENES := [["day", 1.0, "off"], ["evening", 0.35, "warm"], ["night", 0.06, "warm"], ["red", 0.0, "red"]]
 const TIMERS := [[120, "2"], [180, "3"], [60, "1"]]          ## seconds, what is printed under the button
-const TECH_S := 40.0           ## how long the technician walks
 const MUSEUM := ["The first radio. It ran 18 hours on one battery and it still works.", "The first mug. Chipped in the first winter, never replaced.",
 	"The first earnings of this airport: one landing fee, framed the same night.", "The hut where it all began. Look down to the runway: it is still standing there."]
 const FEEDS := {"rack_c": "Rack C", "desk_ramp": "Ramp desk", "desk_ops": "Radar room desks", "big_screens": "Big screens", "deck_lights": "Deck lights", "desk_boss": "Boss desk"}
@@ -13,7 +12,6 @@ const FEEDS := {"rack_c": "Rack C", "desk_ramp": "Ramp desk", "desk_ops": "Radar
 var controls := {}             ## name -> Hw
 var lamps := {}                ## name -> HwLamp
 var scene := ""
-var tech := {}                 ## {t, kind, id}: the technician is on the way
 var left := [0.0, 0.0, 0.0]    ## s on each wake timer
 var _fact := 0
 var _slow := 0.0
@@ -27,7 +25,7 @@ func _ready() -> void:
 	_dials(); _timers(); _board(); _things(); var desk := BossDeskTop.new(); add_child(desk); t.belongs(desk, "cab")
 	if desk.has_node("Desk"): TowerShade.join(desk.get_node("Desk"))
 	if TowerCameras.it == null: get_parent().add_child.call_deferred(TowerCameras.new())
-	Bus.shift_started.connect(func(_c: Dictionary) -> void: tech = {}; left = [0.0, 0.0, 0.0])
+	Bus.shift_started.connect(func(_c: Dictionary) -> void: left = [0.0, 0.0, 0.0])
 
 static func at(spot: String) -> Transform3D:
 	return TowerLayout.xf(TowerLayout.SPOTS[spot][0]) if TowerLayout.SPOTS.has(spot) else Transform3D.IDENTITY
@@ -84,35 +82,9 @@ func _board() -> void:
 	_lamp("l_shed", "pilot", "b2_lamp_shed", {"label": "Dropped", "color": "amber", "tell": func() -> String: return "Amber: generator 2 is too small, so something was switched off to save it"}, func() -> bool: return b() != null and not b().shed.is_empty())
 	_lamp("l_sun", "pilot", "b2_lamp_sun", {"label": "Sun", "color": "yellow"}, func() -> bool: return b() != null and b().solar_kw > 1.0)
 
-# ------------------------------------------------------------------ light scenes and the technician
+# ------------------------------------------------------------------ light scenes
 func set_scene(i: int) -> void:
 	scene = SCENES[i][0]; Game.tower.set_lamps(SCENES[i][2]); Game.tower.set_room_light(SCENES[i][1], "cab")
-
-## What is wrong that a person with a screwdriver can put right? {} = nothing
-func first_fault() -> Dictionary:
-	var u := b(); if u == null: return {}
-	for c in u.breakers: if u.breakers[c] == "tripped": return {"kind": "breaker", "id": c, "text": "the breaker of %s" % String(Building.CIRCUITS[c][0]).to_lower()}
-	if u.gen == Building.Gen.FAILED: return {"kind": "gen", "id": "", "text": "the generator"}
-	if u.gen2 == Building.Gen.FAILED: return {"kind": "gen2", "id": "", "text": "generator 2"}
-	for s in u.servers:
-		if u.server_switch.get(s, true) and not u.running(s) and u.live(Building.SERVERS[s][1]) and not u.servers[s].state in [Building.Srv.BOOT, Building.Srv.UPDATE]: return {"kind": "server", "id": s, "text": String(Building.SERVERS[s][0])}
-	return {}
-
-func call_technician() -> void:
-	Game.tower.sound("caution_chime", to_global(at("boss_desk").origin + Vector3(0, 0.75, -0.5)), -8.0)
-	if not tech.is_empty(): Bus.toast.emit("The technician is already on the way to %s." % tech.text, "info"); return
-	var f := first_fault()
-	if f.is_empty(): Bus.toast.emit("Technician: everything works down here.", "info"); return
-	tech = f; tech.t = TECH_S; Bus.toast.emit("Technician: on my way to %s. About %d seconds." % [f.text, int(TECH_S)], "info")
-
-func _mend() -> void:
-	var u := b(); var f := tech; tech = {}; if u == null: return
-	match f.kind:
-		"breaker": u.set_breaker(f.id, true)
-		"gen": u.reset_gen()
-		"gen2": u.reset_gen2()
-		"server": u.restart_server(f.id)
-	Bus.toast.emit("Technician: %s should be back now." % f.text, "good")
 
 # ------------------------------------------------------------------ things
 func _things() -> void:
@@ -130,9 +102,6 @@ func _process(dt: float) -> void:
 		if left[i] <= 0.0: continue
 		left[i] -= dt * Sim.time_scale if "time_scale" in Sim else dt
 		if left[i] <= 0.0: left[i] = 0.0; Game.tower.sound("caution_chime", to_global(at("timer%d" % i).origin), -6.0); Bus.toast.emit("Wake timer: %s minute%s over. The air is calm again." % [TIMERS[i][1], "" if TIMERS[i][1] == "1" else "s"], "good")
-	if not tech.is_empty():
-		tech.t -= dt
-		if tech.t <= 0.0: _mend()
 	_slow -= dt
 	if _slow > 0.0: return
 	_slow = 0.5; var u := b()

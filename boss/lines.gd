@@ -173,6 +173,7 @@ func crowded() -> bool:
 func aloud(who: String, raw: String, t: String) -> bool:
 	if talking: return true
 	if _again(who, t) and not (not _order.is_empty() and _order.t == b.time): return false      # the same person, the same words, a moment later
+	if _face: return true                                                      # he stands at the desk or is on the telephone: that one hears
 	var q := _about(who, raw, t); if q.is_empty(): return not ASIDE.any(func(s: String) -> bool: return s in raw) and _room(who, raw)
 	var i: Dictionary = q.i; if i.get("_came", -9.0) == b.time and q.what in ["new", "worse"]: return true      # it was done without him until now, and now it is his
 	if i.large or b.ops.of(i) != null: return q.what == "answer" and _mine_order(i) or _room(who, raw)
