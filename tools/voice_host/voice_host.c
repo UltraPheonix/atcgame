@@ -22,6 +22,10 @@
 #include <pthread.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
+#include <malloc/malloc.h>
+#endif
+#ifdef __GLIBC__
+#include <malloc.h>
 #endif
 #include <signal.h>
 #include <stdarg.h>
@@ -237,10 +241,18 @@ static void unlink_job(Job *j) { for (Job **p = &jobs; *p; p = &(*p)->next) if (
 #ifndef _WIN32
 static int is_folder(const char *path) { struct stat st; return stat(path, &st) == 0 && S_ISDIR(st.st_mode); }
 static void go_easy(int by) { setpriority(PRIO_PROCESS, 0, by); }
-static long memory_mb(void) {
+/* What was freed goes back to the system, otherwise the next engine is put beside the empty rooms of the last one. */
+static void give_back(void) {
 #ifdef __APPLE__
-  struct mach_task_basic_info i; mach_msg_type_number_t n = MACH_TASK_BASIC_INFO_COUNT;
-  return task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&i, &n) == KERN_SUCCESS ? (long)(i.resident_size >> 20) : 0;
+  malloc_zone_pressure_relief(NULL, 0);
+#elif defined(__GLIBC__)
+  malloc_trim(0);
+#endif
+}
+static long memory_mb(void) {
+#ifdef __APPLE__                      /* the number the activity monitor shows; freed pages still count as resident there */
+  task_vm_info_data_t i; mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+  return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n) == KERN_SUCCESS ? (long)(i.phys_footprint >> 20) : 0;
 #else
   long all, here = 0; FILE *f = fopen("/proc/self/statm", "r"); if (!f) return 0;
   if (fscanf(f, "%ld %ld", &all, &here) != 2) here = 0;
@@ -248,13 +260,13 @@ static long memory_mb(void) {
 #endif
 }
 #endif
-static long shift = 0;
+static long shift = 0;               /* measured once, at the start. Measured again after a renewal it would lift the limits each time */
 static void measure(void) { long mb = memory_mb() - MB_FRESH; shift = mb < 0 ? 0 : mb > 400 ? 400 : mb; }
 /* Only the thread that speaks uses the engine, so nothing else has to know. */
 static void renew(long mb) {
-  double t = now_ms(); SherpaOnnxDestroyOfflineTts(tts); tts = SherpaOnnxCreateOfflineTts(&setup);
+  double t = now_ms(); SherpaOnnxDestroyOfflineTts(tts); give_back(); long low = memory_mb(); tts = SherpaOnnxCreateOfflineTts(&setup);
   if (!tts) { fprintf(stderr, "the engine does not start again\n"); _exit(4); }                 /* the game starts the helper once more */
-  measure(); fprintf(stderr, "engine started afresh in %.0f ms, %ld MB -> %ld MB\n", now_ms() - t, mb, memory_mb());
+  fprintf(stderr, "engine started afresh in %.0f ms, %ld MB -> %ld MB (empty %ld MB, limits +%ld MB)\n", now_ms() - t, mb, memory_mb(), low, shift);
 }
 
 static void *work(void *arg) {
