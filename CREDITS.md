@@ -14,4 +14,4 @@
   - ambientCG (https://ambientcg.com): [Grass004](https://ambientcg.com/a/Grass004), [LeafSet009](https://ambientcg.com/a/LeafSet009), [LeafSet010](https://ambientcg.com/a/LeafSet010), [CorrugatedSteel005](https://ambientcg.com/a/CorrugatedSteel005).
 - Fonts: B612 by Airbus, SIL Open Font License 1.1 (`assets/fonts/B612-OFL.txt`).
 - Engine: Godot, MIT licence (https://godotengine.org/license).
-- The seven co-workers: figures, photographs and face shapes from the Microsoft Rocketbox avatar library, MIT licence, Copyright (c) Microsoft Corporation (https://github.com/microsoft/Microsoft-Rocketbox). Turned into our own joints by `tools/rocketbox`.
+- The co-workers (seven on every shift, five more on an evening with a boss): figures, photographs and face shapes from the Microsoft Rocketbox avatar library, MIT licence, Copyright (c) Microsoft Corporation (https://github.com/microsoft/Microsoft-Rocketbox). Turned into our own joints by `tools/rocketbox`.

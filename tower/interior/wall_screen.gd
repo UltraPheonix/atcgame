@@ -546,6 +546,7 @@ static func lines(n: int) -> Array:
 		for j in Game.building.journal.slice(-n): out.append({"hour": Sim.clock_at(Sim.time - (now - j.t)), "text": j.text, "col": UiKit.ACCENT, "who": "Tower"})
 	if Game.field != null:
 		for j in Game.field.journal.slice(-n): out.append({"hour": j.hour, "text": j.text, "col": UiKit.GOOD, "who": "Airfield"})
+	if BossBoard.on(): out.append_array(BossBoard.journal(n))
 	for a in _alerts.slice(-n): out.append({"hour": a.hour, "text": a.text, "col": UiKit.ALERT if a.level == "alert" else UiKit.WARN, "who": "Safety"})
 	out.sort_custom(func(a, b): return fposmod(Sim.hour - a.hour + 0.01, 24.0) < fposmod(Sim.hour - b.hour + 0.01, 24.0))      # by age, also across midnight
 	return out.slice(0, n)

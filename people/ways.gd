@@ -16,6 +16,11 @@ var _todo: Array = []          ## [level, height, x, z]
 var _new: Array = []
 var _shape := CapsuleShape3D.new()
 var _skip: Array[RID] = []
+var _ids := PackedInt64Array()
+var _n := 0
+var _seen := {}
+var _front: Array[int] = []
+var _groups: Array = []        ## places that hang together, the largest one is the floor
 
 ## levels: name -> [floor height, Rect2 in x and z] in tower space
 func _init(t: Node3D, levels: Dictionary) -> void:
@@ -31,11 +36,29 @@ func work(ms := 1.5) -> bool:
 	if ready: return true
 	var sp := tower.get_world_3d().direct_space_state; var t0 := Time.get_ticks_usec(); var g := tower.global_transform
 	if _skip.is_empty(): for c: Node in tower.chairs.values(): if c is CollisionObject3D: _skip.append(c.get_rid())
+	if tower.get("floors") != null and tower.floors.things != null: for d: Dictionary in tower.floors.things.doors.values(): if not d.node.get_rid() in _skip: _skip.append(d.node.get_rid())          # doors open for whoever walks through them
+	var room := TowerLift._room(); if room != null and room.parts.has("door") and not room.parts.door.get_rid() in _skip: _skip.append(room.parts.door.get_rid())
 	while not _todo.is_empty():
 		var c: Array = _todo.pop_back(); _feel(sp, g, c[0], c[1], c[2], c[3], c[4])
 		if Time.get_ticks_usec() - t0 > ms * 1000.0: return false
-	for id: int in _new: _join(id)
-	_new.clear(); ready = true; return true
+	while not _new.is_empty():
+		_join(_new.pop_back()); if Time.get_ticks_usec() - t0 > ms * 1000.0: return false
+	if not _islands(t0 + int(minf(ms, 1e6) * 1000.0)): return false
+	ready = true; return true
+
+## Corners that nobody can walk to (behind a sofa, on a cupboard) are no places: whoever stood up beside one would find no way out. True when they are gone.
+func _islands(until: int) -> bool:
+	if _ids.is_empty(): _ids = star.get_point_ids()
+	while _n < _ids.size() or not _front.is_empty():
+		if _front.is_empty():
+			var id := _ids[_n]; _n += 1; if not _seen.has(id): _seen[id] = true; _groups.append([id]); _front.append(id)
+		else:
+			for o: int in star.get_point_connections(_front.pop_back()): if not _seen.has(o): _seen[o] = true; _groups[-1].append(o); _front.append(o)
+		if Time.get_ticks_usec() > until: return false
+	_groups.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size()); var dead := {}
+	for g: Array in _groups.slice(1): for id: int in g: dead[id] = true; star.remove_point(id)
+	if not dead.is_empty(): for k: Vector3i in at.keys(): if dead.has(at[k]): at.erase(k)
+	_groups.clear(); _seen.clear(); _ids = PackedInt64Array(); return true
 
 func _feel(sp: PhysicsDirectSpaceState3D, g: Transform3D, n: int, y: float, depth: float, i: int, j: int) -> void:
 	var p := Vector3(i * CELL, y, j * CELL); var q := PhysicsRayQueryParameters3D.create(g * (p + Vector3(0, 0.6, 0)), g * (p - Vector3(0, depth, 0)), 1, _skip); var hit := sp.intersect_ray(q)

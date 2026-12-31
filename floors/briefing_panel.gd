@@ -76,10 +76,12 @@ func _traffic(r: Rect2) -> void:
 	UiKit.text(self, Vector2(r.position.x + 30, r.end.y - 26), "%d landings" % sum[0], 25, UiKit.ARR, true); UiKit.text(self, Vector2(r.position.x + 240, r.end.y - 26), "%d take-offs" % sum[1], 25, UiKit.DEP, true)
 
 func _look_out(r: Rect2) -> void:
+	if BossBoard.on(): _head(r, "Open now"); BossBoard.open_card(self, r); return
 	_head(r, "Look out for this today"); var y := r.position.y + 74.0
 	for s in watch_for(): draw_circle(Vector2(r.position.x + 44, y + 18), 7, UiKit.ACCENT, true, -1.0, true); y = para(Vector2(r.position.x + 72, y), r.size.x - 110, s, 28, UiKit.TEXT, 1.3, 2) + 16.0
 
 func _works(r: Rect2) -> void:
+	if BossBoard.on(): _head(r, "Who is where"); BossBoard.people_card(self, r); return
 	_head(r, "Works and repairs"); var y := r.position.y + 72.0; var rows := []
 	for p in Airport.PAIRS: if closed_reason(p) != "": rows.append([UiKit.ALERT, "Runway %s closed" % p, closed_reason(p)])
 	if Game.get("field") != null: for j in Game.field.jobs: rows.append([UiKit.ACCENT, str(j.name), "%s %s" % [{"driving": "on the way to", "asks": "asks to enter", "working": "working on", "leaving": "leaving", "queued": "comes later to"}.get(j.state, j.state), j.pair if str(j.pair) != "" else "the airfield"]])

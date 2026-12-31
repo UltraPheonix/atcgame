@@ -106,7 +106,7 @@ func _takeover() -> void:
 	check(People.at(&"TWR") == null, "somebody sits at the player's own desk")
 
 func _orders() -> void:
-	var p := People.get_person("walter"); var hit := []; check(People.send("walter", "desk:GND", "talk", func(): hit.append(1)), "walter refuses"); check(await until(func(): return hit.size() == 1, 40.0), "walter does not arrive at GND: %s at %s" % [p._step, p.at]); check(p.at.distance_to(People.at(&"GND").at) < 1.7, "walter stands %.1f m from the desk" % p.at.distance_to(People.at(&"GND").at))
+	var p := People.get_person("walter"); var hit := []; check(People.send("walter", "desk:GND", "talk", func(): hit.append(1)), "walter refuses"); check(await until(func(): return hit.size() == 1, 40.0), "walter does not arrive at GND: %s at %s" % [p._step, p.at]); check(p.at.distance_to(People.at(&"GND").at) < 1.7, "walter stands %.1f m from the desk: %s, the desk %s, %s, step %s" % [p.at.distance_to(People.at(&"GND").at), p.at, People.at(&"GND").at, People.at(&"GND").id, p._step])
 	People.say("walter", "Hello there."); check(p.speaking > 0.5 and p.line == "Hello there.", "say() does nothing"); p.tired = 0.9; await wait(1.0); look(p); await wait(1.0); check(p.body.round_ > 0.6, "tired does not show"); p.tired = 0.1; People.release("walter"); await wait(0.5); check(People.find(&"GND") == People.at(&"GND"), "find() by desk")
 
 func _lift() -> void:

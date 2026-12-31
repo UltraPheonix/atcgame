@@ -135,7 +135,10 @@ func _lock() -> void:
 	locker_open = not locker_open; play("click", _locker.global_position + Vector3.UP); create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT).tween_property(_locker, "basis", f.spot(&"8", "my_locker").basis * Basis(Vector3.UP, -1.75 if locker_open else 0.0), 0.7)
 
 func _phone(_p: Node, who: String) -> void:
-	if BossMode.brain != null and BossHandRadio.phone("Telephone", _p.global_position): play("click", _p.global_position + Vector3.UP); return      # the boss reaches everybody from every telephone
+	var ba: BossAround = BossAround.it              # an evening with a boss: whoever waits for him is on the line, otherwise he reaches everybody from every telephone
+	if ba != null and (ba.phone_at != Vector3.INF or not ba.b.phones.waiting().is_empty() or not ba.b.talk.waiting.is_empty() or not ba.b.decisions.is_empty()): ba.phone(ba.nearest_phone()); return
+	if BossMode.brain != null and BossHandRadio.phone("Telephone", _p.global_position): play("click", _p.global_position + Vector3.UP); return
+	if ba != null: ba.phone(ba.nearest_phone()); return
 	play("click", _p.global_position + Vector3.UP); var s: Variant = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null; var works: Variant = s.get("works") if s != null else null; var say := ""
 	match who:
 		"phone_MON_NET", "phone_MON_POWER":

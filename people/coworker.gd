@@ -68,6 +68,8 @@ var _wait := 0.0
 var _far := false
 var _blob: Decal
 var _hold := []                              ## what each hand carries
+var _kneel := 0.0                            ## 0 standing .. 1 down on the right knee, at a pump or a low cabinet
+var _knelt := false
 
 func setup(p: Node, who_: String, role_: String) -> void:
 	people = p; id = who_; name = "Person_" + who_; role = role_; who = PeopleLook.WHO[who_]; _rng.seed = hash(who_) + 77
@@ -98,17 +100,18 @@ func is_free() -> bool: return plan.is_empty() and _step.is_empty()
 
 # ------------------------------------------------------------------ being put somewhere at once
 func place(p: Vector3, y: float) -> void:
-	state = STAND; at = p; yaw = y; _floor_y = p.y; _off = Vector3.ZERO; _sit = 0.0; seat = {}; path = PackedVector3Array(); speed = 0.0; plan.clear(); _step = {}; _plant(); _snap()
+	if not seat.is_empty() and seat.get("chair") != null and is_instance_valid(seat.chair) and seat.chair.occupied and (Game.player == null or Game.player.get("seated") != seat.chair): seat.chair.leave(true)
+	state = STAND; at = p; yaw = y; _floor_y = p.y; _off = Vector3.ZERO; _sit = 0.0; seat = {}; path = PackedVector3Array(); speed = 0.0; plan.clear(); _step = {}; _knelt = false; _kneel = 0.0; _plant(); _snap()
 
 func put_in(s: Dictionary) -> void:
-	seat = s; state = SIT; at = s.at; yaw = s.yaw; _floor_y = s.at.y; _off = Vector3.ZERO; _sit = 1.0; path = PackedVector3Array(); speed = 0.0; plan.clear(); _step = {}
+	_knelt = false; _kneel = 0.0; seat = s; state = SIT; at = s.at; yaw = s.yaw; _floor_y = s.at.y; _off = Vector3.ZERO; _sit = 1.0; path = PackedVector3Array(); speed = 0.0; plan.clear(); _step = {}
 	if s.get("chair") != null: s.chair.take(); s.chair.ride(to_t(at), yaw, 10.0)
 	if s.get("desk", &"") != &"": desk = s.desk
 	_plant(); _snap()
 
 func leave_building() -> void:
 	if not seat.is_empty() and seat.get("chair") != null and is_instance_valid(seat.chair) and seat.chair.occupied: seat.chair.leave(true)
-	seat = {}; state = AWAY; plan.clear(); _step = {}; path = PackedVector3Array(); visible = false; speaking = 0.0
+	seat = {}; state = AWAY; plan.clear(); _step = {}; path = PackedVector3Array(); visible = false; speaking = 0.0; _knelt = false; _kneel = 0.0
 
 func _plant() -> void:
 	for x in 2: var h := _home(x); _feet[x] = {"p": h, "yaw": yaw, "pitch": 0.0, "on": -1.0}
@@ -122,6 +125,7 @@ func _snap() -> void:
 func _home(x: int) -> Vector3:
 	var sx := -1.0 if x == 0 else 1.0; var m := body.m
 	if not seat.is_empty(): return at + right() * sx * 0.115 * m + fwd() * ((0.36 + _tuck[x]) * m)
+	if _knelt: return at + right() * (sx * 0.105 * m) + fwd() * ((0.33 if x == 0 else -0.37) * m)
 	return at + right() * (sx * 0.088 * m) + fwd() * (sx * _tuck[0] * 0.25)
 
 func _ground(p: Vector3) -> Vector3:
@@ -219,6 +223,9 @@ func _begin() -> void:
 		"pull": var c: TowerChair = _step.seat.chair; c.take(); _step.c0 = people.tower.to_local(c.global_position); _step.cy = c.global_rotation.y; var v: Vector3 = _step.seat.out - at; _step.yaw = atan2(-v.x, -v.z)
 		"act": act = _step.act; act_t = _step.get("secs", 4.0); _enter_act(_step.get("at", Vector3.INF))
 		"say": say(_step.text)
+		"kneel": _knelt = true; _shift_to = 0.0; _step.from = _kneel; hand(0, "knee", 0.7); if _holding(1) == "": hand(1, "hang", 0.6)
+		"getup": _step.from = _kneel; hand(0, "knee", 0.4); if _holding(1) == "": hand(1, "hang", 0.6)
+		"down", "pick": hand(1, "set", 0.75, _step.at)
 		"take": _carry(_step.prop, _step.get("hand", 1), true)
 		"put": _carry(_step.prop, _step.get("hand", 1), false)
 		"call": _step.fn.call()
@@ -259,6 +266,17 @@ func _do(d: float) -> bool:
 			return k >= 1.0
 		"act":
 			_act(d); _settle(d); return act_t <= 0.0
+		"kneel":                                                      # a foot forward, a foot back, and slowly down
+			var secs := 1.55 + 0.6 * tired; _settle(d); _kneel = lerpf(_step.from, 1.0, smoothstep(0.22, 1.0, _st / secs)); return _st >= secs
+		"getup":
+			var secs := 1.35 + 0.7 * tired; _kneel = lerpf(_step.from, 0.0, smoothstep(0.0, 0.85, _st / secs))
+			if _st >= secs * 0.8: _knelt = false; _settle(d)
+			if _st >= secs + 0.5: hands_free(); return true
+			return false
+		"down", "pick":                                               # the toolbox stands on the floor while one works, and is taken along again
+			_settle(d); if _st < 0.75: return false
+			if props.has("toolbox"): props.toolbox.set_meta("hand", -1 if _step.do == "down" else 1); props.toolbox.set_meta("spot", _step.at); _hand[1].curl = "soft" if _step.do == "down" else "grip"
+			return true
 		"wait":
 			_settle(d); _idle_hands(d)
 			if _step.has("until"): return _step.until.call() or _st > _step.get("secs", 60.0)
@@ -284,7 +302,7 @@ func hand(x: int, goal: String, dur := 0.6, p := Vector3.INF, curl := "") -> voi
 	var h: Dictionary = _hand[x]
 	if h.goal == goal and (p == Vector3.INF or h.at == p): return
 	h.p0 = h.p; h.f0 = h.f; h.w0 = h.w; h.t = 0.0; h.dur = dur; h.goal = goal; h.at = p
-	h.curl = curl if curl != "" else ("mug" if _holding(x) == "mug" else "grip" if _holding(x) == "toolbox" else {"keys": "keys", "ball": "ball", "touch": "tap", "point": "point", "rest": "flat", "lap": "flat", "push": "flat"}.get(goal, "soft"))
+	h.curl = curl if curl != "" else ("mug" if _holding(x) == "mug" else "grip" if _holding(x) == "toolbox" else {"keys": "keys", "ball": "ball", "touch": "tap", "point": "point", "rest": "flat", "lap": "flat", "push": "flat", "knee": "flat", "fix": "grip", "cross": "flat"}.get(goal, "soft"))
 
 func _holding(x: int) -> String:
 	for k: String in props: if props[k].get_meta("hand", -1) == x: return k
@@ -326,6 +344,13 @@ func _goal(x: int, h: Dictionary) -> Array:
 			b.elbow[x] = Vector3(sx * 0.3, -1.0, -0.1); return [b.head_at + b.head_basis * (b.eye_off + Vector3(sx * 0.050, -0.185, 0.0) * m), b.head_basis * Vector3(-sx * 0.35, 0.80, -0.20), b.head_basis * Vector3(-sx * 0.55, 0.15, 1.0)]
 		"chest": return [sh + flat * Vector3(-sx * 0.055 + drift(11, 0.4) * 0.01, -0.285 + drift(12, 0.35) * 0.012, -0.275) * m, flat * Vector3(-sx * 0.72, 0.10, -0.68), flat * Vector3(-sx * 0.65, -0.05, 0.70)]
 		"mouth": b.elbow[x] = Vector3(sx * 0.75, -0.8, 0.0); var mo := b.mouth(); return [mo + b.head_basis * Vector3(sx * 0.135, -0.080, -0.085) * m, b.head_basis * Vector3(-sx * 0.75, 0.42, -0.40), b.head_basis * Vector3(-sx * 0.40, -0.05, 0.90)]
+		"fix":                                                       # turns something with a tool: the wrist goes round a little and back
+			var to: Vector3 = inv * ((h.at as Vector3) - at) + Vector3(sx * 0.085, 0, 0); var turn := maxf(sin(_t * 1.9 + _ph[9] + x * 1.1), -0.3) * 0.036; to += Vector3(turn * 0.6, turn, 0.0); var f := to - sh; f = (f.normalized() + flat * Vector3(-sx * 0.25, 0.10, 0)).normalized(); b.elbow[x] = Vector3(sx * 0.6, -1.0, 0.25)
+			return [to - f * 0.115 * m, f, Vector3(-sx * 0.75, -0.55 + turn * 4.0, 0.3)]
+		"knee":                                                       # on the front knee, to get down and up again
+			var kn: Vector3 = b.knee[0]; return [kn + Vector3(sx * 0.02 + 0.03 * x, 0.085 * m, 0.045), Vector3(-sx * 0.25, -0.35, -1.0), Vector3(-sx * 0.1, -1.0, -0.1)]
+		"cross":                                                      # arms crossed
+			b.elbow[x] = Vector3(sx * 0.9, -0.75, -0.15); return [sh + flat * Vector3(-sx * (0.255 if x == 0 else 0.235), -0.245 if x == 0 else -0.290, -0.215 if x == 0 else -0.175) * m, flat * Vector3(-sx * 1.0, 0.16 if x == 0 else -0.05, 0.10 if x == 0 else 0.22), flat * Vector3(-sx * 0.12, -0.15 if x == 0 else -0.1, 1.0)]
 		"set": var to: Vector3 = inv * ((h.at as Vector3) - at); return [to + Vector3(sx * 0.09, 0.05, 0.10) * m, _basis_desk() * Vector3(-sx * 0.55, -0.05, -0.80), _basis_desk() * Vector3(-sx * 0.75, -0.05, 0.55)]
 		"point":
 			b.elbow[x] = Vector3(sx * 0.5, -1.0, 0.1); var dir := ((inv * ((h.at as Vector3) - at)) - sh).normalized(); return [sh + dir * b.arm_len * 0.93, (dir + Vector3(0, 0.04, 0)).normalized(), Vector3(-sx * 0.55, -0.8, 0)]
@@ -406,7 +431,7 @@ func _face(d: float) -> void:
 			var rest_ := _rng.randf() < 0.13; _syl = rnd(0.16, 0.42) if rest_ else rnd(0.10, 0.23); _jaw_to = 0.0 if rest_ else rnd(0.14, 0.52); _oo_to = rnd(0.35, 0.8) if not rest_ and _rng.randf() < 0.28 else 0.0; _ee_to = rnd(0.25, 0.6) if not rest_ and _oo_to == 0.0 and _rng.randf() < 0.4 else 0.0
 		if speaking <= 0.0: line = ""
 	else: _jaw_to = 0.0; _oo_to = 0.0; _ee_to = 0.0
-	var k := 1.0 - exp(-d * 20.0); _jaw = lerpf(_jaw, _jaw_to, k); _oo = lerpf(_oo, _oo_to, k); _ee = lerpf(_ee, _ee_to, k); _smile = lerpf(_smile, _smile_to + 0.06, 1.0 - exp(-d * 3.0))
+	var k := 1.0 - exp(-d * 20.0); _jaw = lerpf(_jaw, _jaw_to, k); _oo = lerpf(_oo, _oo_to, k); _ee = lerpf(_ee, _ee_to, k); _smile = lerpf(_smile, _smile_to + grin + 0.06, 1.0 - exp(-d * 3.0))
 	_shape("jaw", _jaw); _shape("oo", _oo); _shape("ee", _ee); _shape("smile", _smile); _shape("squint", 0.10 * tired + 0.25 * _smile)
 
 func _shape(n: String, v: float) -> void:
@@ -433,6 +458,7 @@ func _enter_act(p := Vector3.INF) -> void:
 		"work": hand(0, "talk", 0.6); hand(1, "touch", 0.6, p); if p != Vector3.INF: eyes_on([[p, 1.0]]); _lean_to = 0.18
 		"look": _idle(p)
 		"stand": _idle(p)
+		"fix": _fix_at = p; _shift_hand = rnd(4.0, 9.0); hand(0, "fix", 0.7, p); hand(1, "fix", 0.8, p); eyes_on([[p, 1.0]]); watch(p, 3.0)
 
 func _idle(p: Vector3) -> void:
 	if p != Vector3.INF: watch(p, rnd(2.0, 5.0)); eyes_on([[p, 2.0], [eyes() + fwd() * 6.0 + right() * rnd(-4, 4), 1.0]])
@@ -443,8 +469,12 @@ func _idle_hands(d: float, now := false) -> void:
 	if _shift_hand > 0.0 and not now: return
 	_shift_hand = rnd(7.0, 20.0); if state != STAND: return
 	var g: String = ["hang", "clasp", "behind", "hang"][_rng.randi() % 4]
+	if cross > 0.0 and _rng.randf() < cross and _holding(0) == "" and _holding(1) == "": g = "cross"
 	for x in 2: if _holding(x) == "": hand(x, g if _holding(1 - x) == "" else "hang", rnd(0.8, 1.2))
 var _shift_hand := 5.0
+var _fix_at := Vector3.INF
+var grin := 0.0                              ## a trace of a smile that stays (somebody who is proud)
+var cross := 0.0                             ## 0..1: how often the arms are crossed while standing about (somebody who is fed up)
 
 func _act(d: float) -> void:
 	act_t -= d
@@ -462,9 +492,17 @@ func _act(d: float) -> void:
 				hand(1, "set", 0.9, mug)
 				if _hand[1].t >= 1.0 and act_t < 1.0: _carry("mug", 1, false); people.put_mug(self); act_t = 0.0
 		"stand", "look": _idle_hands(d)
+		"fix":                                                       # another screw, a look at it, the other hand
+			_shift_hand -= d
+			if _shift_hand <= 0.0 and _fix_at != Vector3.INF:
+				_shift_hand = rnd(3.5, 9.0); var q := _fix_at + right() * rnd(-0.16, 0.16) + Vector3(0, rnd(-0.12, 0.12), 0); var one := _rng.randf()
+				if one < 0.45: hand(0, "fix", 0.7, q); hand(1, "fix", 0.8, q)
+				elif one < 0.75: hand(1, "fix", 0.7, q); hand(0, "knee" if _kneel > 0.5 else "hang", 0.8)
+				else: hand(0, "touch", 0.6, q + right() * -0.10); hand(1, "chin" if _kneel < 0.5 else "fix", 0.9, Vector3.INF if _kneel < 0.5 else q)
+				eyes_on([[q, 3.0], [q + right() * rnd(-0.5, 0.5) + Vector3(0, 0.3, 0), 1.0]])
 
 # ------------------------------------------------------------------ every frame
-func _hips_want() -> float: return lerpf(body.hips_y - 0.014 * body.m, _seat_y(), _sit)
+func _hips_want() -> float: return lerpf(lerpf(body.hips_y - 0.014 * body.m, _seat_y(), _sit), 0.50 * body.m, _kneel)
 func _seat_y() -> float: return (float(seat.height) if seat.has("height") else 0.50) + 0.088 * body.m
 
 ## d: seconds since the last call. fine: somebody is near enough to see fingers and face.
@@ -487,7 +525,10 @@ func update(d: float, seen: bool, fine: bool) -> void:
 	var t0 := Time.get_ticks_usec(); _look(d); _pose(d); _hands(d, fine); body.pose()
 	if fine: _face(d)
 	elif speaking > 0.0 or _val.get("jaw", 0.0) > 0.01: _face(d)
-	for k: String in props: var x: int = props[k].get_meta("hand"); var f := body.fist(x); props[k].transform = _in_hand(k, x, f)
+	for k: String in props:
+		var x: int = props[k].get_meta("hand")
+		if x < 0: props[k].global_transform = people.tower.global_transform * Transform3D(Basis(Vector3.UP, yaw + 0.35), (props[k].get_meta("spot") as Vector3)); continue
+		props[k].transform = _in_hand(k, x, body.fist(x))
 	_light(d); cost = lerpf(cost, Time.get_ticks_usec() - t0, 0.1)
 
 func _in_hand(k: String, x: int, f: Transform3D) -> Transform3D:
@@ -502,7 +543,7 @@ func _pose(d: float) -> void:
 	var b := body; var inv := Basis(Vector3.UP, -yaw); var m := b.m; var k := 1.0 - exp(-d * 5.0); var s := clampf(speed / WALK, 0.0, 1.1); var g := TAU * _g
 	# leaning towards what the hands want when the arm alone does not reach
 	var need := 0.0
-	for x in 2: if _hand[x].goal in ["touch", "set", "keys", "ball"]: need = maxf(need, ((_goal(x, _hand[x])[0] as Vector3) - b.shoulder[x]).length() - b.arm_len * 0.95)
+	for x in 2: if _hand[x].goal in ["touch", "set", "keys", "ball", "fix"]: need = maxf(need, ((_goal(x, _hand[x])[0] as Vector3) - b.shoulder[x]).length() - b.arm_len * 0.95)
 	_reach = clampf(_reach + need * minf(d * 6.0, 0.5) if need > 0.0 else _reach + maxf(need, -0.1) * minf(d * 1.5, 0.3), 0.0, 0.62) if _sit > 0.5 or need > 0.0 else move_toward(_reach, 0.0, d)
 	_lean = lerpf(_lean, _lean_to, k); _back = lerpf(_back, _back_to, k * 0.6); _twist = lerpf(_twist, _twist_to, k * 0.8)
 	_shift_t -= d
@@ -512,11 +553,12 @@ func _pose(d: float) -> void:
 	_shift = lerpf(_shift, _shift_to if s < 0.05 else 0.0, 1.0 - exp(-d * 1.4)); b.breath = sin(_t * TAU * (0.23 + 0.06 * busy) + _ph[0]); b.round_ = lerpf(0.12, 0.85, tired) * (1.0 - 0.3 * s)
 	var bend := sin(PI * clampf(_sit, 0.0, 1.0)); var seated := _sit; var moving: bool = _step.get("do", "") in ["sit", "rise"]
 	b.pelvis.x = lerpf(0.02 + 0.03 * s, -0.08 - 0.16 * tired - _back, seated) + (bend * 0.42 if moving else 0.0); b.lean = lerpf(0.01 + 0.05 * s + _lean + _reach, 0.15 + _lean + _reach - _back * 0.6 + drift(9, 0.17) * 0.025, seated) + (bend * 0.36 if moving else 0.0)
+	b.pelvis.x += 0.03 * _kneel; b.lean += 0.10 * _kneel + 0.30 * sin(PI * clampf(_kneel, 0.0, 1.0)) * 0.6
 	b.pelvis.y = sin(g + 0.4) * 0.075 * s; b.twist = _twist - sin(g + 0.4) * 0.15 * s + drift(10, 0.15) * 0.03; b.pelvis.z = _shift * 0.035 * (1.0 - seated) + cos(g) * 0.035 * s; b.side = -_shift * 0.045 * (1.0 - 0.4 * seated) - cos(g) * 0.03 * s
-	for x in 2: b.foot_at[x] = inv * ((_feet[x].p as Vector3) - at); b.foot_yaw[x] = wrapf(_feet[x].yaw - yaw, -PI, PI) + (-1.0 if x == 1 else 1.0) * 0.06; b.foot_pitch[x] = _feet[x].pitch
+	for x in 2: b.foot_at[x] = inv * ((_feet[x].p as Vector3) - at); b.foot_yaw[x] = wrapf(_feet[x].yaw - yaw, -PI, PI) + (-1.0 if x == 1 else 1.0) * 0.06; b.foot_pitch[x] = _feet[x].pitch + (1.12 * _kneel if x == 1 else 0.0)
 	var hz := lerpf(0.0, 0.015, seated); var h := inv * _off + Vector3(_shift * 0.028 * m * (1.0 - seated) - sin(g) * 0.018 * s, 0, (b.rest.hips.z as float) * (1.0 - 0.25 * (1.0 - seated)) + hz)
 	var y := _hips_want() - 0.022 * s * m - absf(_shift) * 0.006 * (1.0 - seated) - 0.010 * tired * (1.0 - seated)
-	if seated < 0.98:
+	if seated < 0.98 and _kneel < 0.05:
 		for x in 2:                                                  # a foot in the air counts by where it will come down, more and more
 			var f: Dictionary = _feet[x]; var l := b.hip_limit(x, h)
 			if f.on >= 0.0 and f.has("to"): var keep: Vector3 = b.foot_at[x]; b.foot_at[x] = inv * ((f.to as Vector3) - at); l = minf(l, lerpf(y, b.hip_limit(x, h), smoothstep(0.15, 0.9, _swung[x]))); b.foot_at[x] = keep

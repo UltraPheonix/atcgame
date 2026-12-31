@@ -308,6 +308,7 @@ func _voices() -> void:
 func say(who: String, text: String, how: String) -> void:
 	if how not in ["phone", "radio"] or who == "boss" or text == "": return
 	spoken.emit(who, text, how)
+	if BossAround.takes(who, how): return                  # he stands beside the desk and says it himself
 	var where := "ear" if how == "phone" and phones.values().any(func(p: BossTelephone) -> bool: return p.up) else "room"; var v: Object = Radio.voices; var key := ""
 	if v != null and v.has_method("prepare"): key = BossEar.key_for(who, text, &"phone" if how == "phone" else &"room")
 	if key != "": _say.append([key, where]); if _say.size() > 4: _say.pop_front()
