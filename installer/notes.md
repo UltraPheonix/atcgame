@@ -1,7 +1,7 @@
 **An early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update on a Mac
-**The easy way:** download `HaldenTower-0.3.0.dmg` below, open it, and drag Halden Tower onto the Applications folder.
+**The easy way:** download `HaldenTower-0.3.5.dmg` below, open it, and drag Halden Tower onto the Applications folder.
 
 The game isn't registered with Apple, so your Mac blocks it the first time you open it. That's normal for a game like this. Open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
 
@@ -20,11 +20,20 @@ At every start the game asks GitHub once whether there is a newer version. It se
 You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
 ## Install or update on Windows
-Download `HaldenTower-0.3.0-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
+Download `HaldenTower-0.3.5-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
 
 You need Windows 10 or 11 (64 bits, no ARM chip), about 3 GB of free space and a graphics card that knows Vulkan or Direct3D 12, with a driver from the last few years. If the picture is wrong, use "Halden Tower (if the picture is wrong)" in the Start menu.
 
-**The Windows version is new and was not yet tried on a real PC.** Please say so if something doesn't work.
+**The Windows version has run on one PC so far.** Version 0.3.0 stuttered there and looked blurry in full screen. This version has the first fixes for that, but nobody has tried them on a PC yet. Please say how it runs on yours.
+
+## New in 0.3.5
+- **A clear gate screen.** One line for every gate: who is there, what is still missing, when it leaves and who comes next. When an airline calls, the screen turns to their plane and says what they want.
+- **Calmer boss mode.** People say things once, talk less about small jobs and stop asking whether they may take care of something. Airlines always name the plane.
+- **The job buttons work again** when you start free play.
+- **The stairs.** The carpet no longer lies across the opening, and you cannot look through the walls on the way down.
+- **Sharper and smoother.** The game picks the sharpness that fits your screen and tries again when you go to full screen. The short stop every few seconds at the boss desk is gone.
+- **Lower floors:** the lift shows nothing without electricity, lightning reaches every floor with windows, and the table football really plays.
+- **The guidebook** explains the new gate screen.
 
 ## New in 0.3.0
 - **Every channel.** On the Talk screen of the boss desk you listen in on pilots, fire crews, technicians, fuel trucks, security and Bay Center, several at once. You can whisper to a controller or speak to the pilots yourself.
