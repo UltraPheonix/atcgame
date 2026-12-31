@@ -64,7 +64,10 @@ func run() -> Array:
 			var desk: StringName = a.controller; Game.select(a); Game.set_active_position(desk); brain.pick("ASK"); brain.set_value("what", "souls"); var asked: Array = brain.stack.map(func(q): return [q.t, q.get("what", "")])
 			if asked != [["ASK", "souls"]]: fails.append("%s: the question is %s" % [kind, asked])
 			brain.clear(); if PanelCommon.crew_facts(a).size() > 0: fails.append("%s: people and fuel are known before anybody asked" % kind)
-			Radio.transmit(desk, a, [{"t": "ASK", "what": "souls"}]); _step(20.0); var facts := PanelCommon.crew_facts(a)
+			var facts := []
+			for q in 3:      # it may be handed to the next desk right now: then one asks again there
+				Radio.transmit(a.controller, a, [{"t": "ASK", "what": "souls"}]); _step(30.0); facts = PanelCommon.crew_facts(a)
+				if facts.size() == 2: break
 			if facts.size() != 2 or int(facts[0]) < 1: fails.append("%s: the crew was asked, the desk knows %s" % [kind, facts])
 			for id: String in ["command_%s" % String(desk).to_lower(), "strips_%s" % String(desk).to_lower()]:
 				said.clear(); _again(open[id][1])

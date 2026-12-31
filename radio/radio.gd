@@ -563,6 +563,7 @@ func _realism() -> bool:
 
 func _roll_error(ac: Aircraft, it: Dictionary) -> Dictionary:
 	if not it.player or not it.fixed.is_empty() or not _realism() or _errors.has(ac.id): return {}
+	for c: Dictionary in it.cmds: if c.t == "CONTACT" and not c.has("freq") and not c.is_read_only(): c.freq = str(Airport.FREQ.get(StringName(str(c.get("pos", ""))), ""))      # the frequency the player has just said, so that it can be misheard
 	var leaves := Phraseology.has_cmd(it.cmds, "CONTACT")        # gone to the next frequency: only a wrong frequency can still be put right here
 	var can: Array = it.cmds.filter(func(c): return (c.t == "CONTACT" or not leaves) and not _wrong(c, 0).is_empty())
 	if Life.it != null: can = Life.it.pilots.likes(ac, can)                                    # everybody has his own favourite mistake
