@@ -888,7 +888,7 @@ def lift():
 
 def land11():
     """What the radar room needs: frame of the lift and the stairs door on the slanting wall in the south-west."""
-    sc.group = "land11"; TESS[0] = .12; lift_front(); room_shelf(T(-.55, 0, -1.72) @ RY(4), 2.3, 6)
+    sc.group = "land11"; TESS[0] = .12; lift_front(); room_shelf(T(1.80, 0, -1.50) @ RY(-14), 2.0, 6)      # behind the planning table, clear of the way from the lift to the Approach desk
     with sc.at(face(225)): stairs_door(T(2.227, 0, -6.985), None, "10")
 
 
