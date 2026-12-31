@@ -143,7 +143,7 @@ func _meaning(br: BossBrain, by: Dictionary, h: BossHand, rig: Object) -> int:
 	if by.has("systems") and br.w.bld != null and br.w.works != null:
 		var d: Building = br.w.bld; d.set_breaker("rack_c", false); d.rack_temp = 43.0; for s: Dictionary in br.w.works.power.strings: s.health = 1.0; s.on = true
 		br.w.works.power.strings[1].on = false; rig.works.step(1.0); br.systems._at = -9.0; h._kept.clear(); h.systems_page = "all"; await _check([by.systems], ""); n += 1; var t: Array = _says(by.systems)
-		ok("2 of 3 run" in t and "43 °C" in t and ("3 of 4 work" in t or d.on_battery()), "systems: a rack and a battery string are off, and the picture says %s" % [t.slice(0, 40)])
+		ok("2 of 3" in t and "43 °C" in t and ("3 of 4 work" in t or d.on_battery()), "systems: a rack and a battery string are off, and the picture says %s" % [t.slice(0, 40)])
 		ok(br.systems.one("computers").state == "watch" and br.systems.one("cooling_unit").state == "bad" and br.systems.one("batteries").state in ["watch", "bad"], "systems: the colours: %s" % [["computers", "cooling_unit", "batteries"].map(func(s: String) -> String: return br.systems.one(s).state)])
 	return n
 func ok(c: bool, t: String) -> void: if not c and not fails.has(t): fails.append(t)

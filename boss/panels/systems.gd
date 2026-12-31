@@ -83,7 +83,7 @@ func _power(y: float) -> float:
 		var r: Dictionary = _row_of(use[k][0]); var x := 12.0 + (k + 0.5) * uw; UiKit.vline(self, x, by, uy, UiKit.M_PARKED if r.get("state", "") != "bad" else UiKit.WAIT); var word: String = {"good": "good", "watch": "watch it", "bad": "down", "off": "off"}[r.get("state", "good")]
 		if use[k][0] == "runway_lights" and word == "down": word = "dark"
 		if use[k][0] == "cooling_unit": word = "%d °C" % int(d.rack_temp)
-		if use[k][0] == "computers" and b.systems.racks() < 3: word = "%d of 3 run" % b.systems.racks()
+		if use[k][0] == "computers" and b.systems.racks() < 3: word = "%d of 3" % b.systems.racks()
 		_box(Rect2(x - uw * 0.5 + 3, uy, uw - 6, 56), use[k][0], use[k][1], word, good_col(r.state) if r.state != "good" else UiKit.M_PARKED)
 	return uy + 66.0
 func _switch(x: float, y0: float, y1: float, on: bool) -> void:
