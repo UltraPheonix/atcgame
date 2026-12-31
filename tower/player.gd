@@ -15,14 +15,12 @@ const SEE := 5.0                     ## how far away a screen can be walked up t
 const PICK_DEG := 1.2
 const SIGNALS := ["steady_green", "flashing_green", "steady_red", "flashing_red", "flashing_white", "alternating"]
 const SIGNAL_NAMES := ["Steady green", "Flashing green", "Steady red", "Flashing red", "Flashing white", "Red and green"]
-## From screen to screen with A and D, as they stand around the chair: voice panel, map, radio (an older desk: voice, planes, the large one, the second one, talk, and with W up to the bar above).
+## From screen to screen with A and D, as they stand around the chair: voice panel, map, radio.
 const NEIGHBOURS := [["voice_del", "work_del", "talk_del", "atis",
 	"voice_gnd", "work_gnd", "talk_gnd",
 	"voice_twr", "work_twr", "talk_twr", "lighting", "emergency", "runway_config"],
 	["voice_app", "work_app", "talk_app", "weather_app"],
-	
 	["mon_sys", "mon_net", "mon_list"], ["mon_log", "mon_power", "mon_load"], ["mon_cam2", "mon_cam", "mon_cam3"], ["mon_wx", "mon_airport", "mon_field"]]
-const ABOVE := {"voice": "_l", "strips": "_l", "delivery": "", "asde": "", "radar_app": "", "gates": "_r", "departures": "_r", "order": "_r", "command": "_r"}
 
 var camera: Camera3D
 var aim_aircraft: Aircraft = null
@@ -236,7 +234,6 @@ func _key(e: InputEventKey) -> void:
 		elif e.is_action("walk_back") or e.is_action("use"): unfocus()
 		elif e.is_action("walk_left"): _neighbour(-1)
 		elif e.is_action("walk_right"): _neighbour(1)
-		elif e.is_action("walk_forward"): _up()
 		elif e.is_action("zoom_in"): magnify(1.35)
 		elif e.is_action("zoom_out"): magnify(1.0 / 1.35)
 		else: _goto_key(e)
@@ -362,15 +359,6 @@ func _neighbour(d: int) -> void:
 		while i >= 0 and i < row.size() and not _tower.panels.has(row[i]): i += d          # not every desk has every screen
 		if i >= 0 and i < row.size(): focus_panel(row[i])
 		return
-
-## The part of the status bar that stands above this screen.
-func _up() -> void:
-	var to := above(focused_panel_id)
-	if to != "" and _tower.panels.has(to): focus_panel(to)
-
-static func above(id: String) -> String:
-	var k: Variant = ABOVE.get(id, ABOVE.get(id.get_slice("_", 0))); var pos := String(_position_of(id)).to_lower()
-	return "bar_" + pos + str(k) if k != null and pos != "" else ""
 
 static func _position_of(id: String) -> StringName:
 	return PanelRegistry.P[id].ctx.get("position", &"")
