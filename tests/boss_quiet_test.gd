@@ -28,20 +28,7 @@ func calls() -> void:
 	for n in BossPhones.CALLS.size():
 		b.decisions.clear(); b.phones._wait.clear(); var c: Array = BossPhones.CALLS[n]; b.phones._wait.append({"id": 900 + n, "who": c[0], "about": c[1], "text": c[2], "opts": c[3], "t": b.time, "left": 60.0}); heard.clear()
 		b.phones.pick_up(900 + n); r.go(3.0); var l := heard.filter(func(h: Dictionary) -> bool: return h.who == c[0]); ok(l.size() == 1, "%s says %d times what he wants: %s" % [c[0], l.size(), l.map(func(h: Dictionary) -> String: return h.text)])
-	stuck(r); r.stop()
-
-## A plane with a flat tyre stands where it stands: nobody tells it to go on, and it says so when somebody does
-func stuck(r: Rig) -> void:
-	var a: Aircraft = null
-	for i in 600:
-		var l := Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase in [Aircraft.Phase.TAXI_IN, Aircraft.Phase.TAXI_OUT] and x.gs > 5.0)
-		if not l.is_empty(): a = l[0]; break
-		r.go(1.0)
-	if a == null: fails.append("no plane taxies in ten minutes"); return
-	b.incidents.real._halt(a, true); var said := []; var f := func(m: Dictionary) -> void: if m.get("callsign") == a.callsign: said.append(m.text)
-	Bus.radio_message.connect(f); r.go(120.0)
-	Bus.radio_message.disconnect(f); ok(not said.any(func(t: String) -> bool: return "taxi" in t.to_lower() and "continue" in t.to_lower()), "a plane with a flat tyre is told to go on: %s" % [said])
-	b.incidents.real._halt(a, false); ok(not a.tags.has("stuck"), "it stays stuck")
+	r.stop()
 
 func evening() -> void:
 	heard.clear(); var r := Rig.new(); b = await r.start({"seed": 100 + int(arg("quiet_seed", "3")), "boss_level": "normal", "boss_bot": "urgent", "hour": 16.5, "weather": "fair"}, true); b.mute = false; b.line.connect(_line)

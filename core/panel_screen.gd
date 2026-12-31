@@ -33,6 +33,7 @@ var on_screen: VisibleOnScreenNotifier3D
 var _new := true                 ## something on it has been drawn since the last picture
 var _same := 0.0                 ## s the picture has stayed the same
 var _moves := false              ## it has parts that move without being drawn again (the sweep and the weather of a radar): a picture at every turn
+const SIGHT := 1 << 19           ## the layer on which a screen asks whether it is in sight. The eyes of people see it, the security cameras (tower/interior/cameras.gd) do not: a screen that only they film need not be drawn for them
 static var stand_in := {}        ## a run without a picture has no view: tests write here which screens are in sight (screen -> true)
 
 func setup(panel_id: String) -> PanelScreen:
@@ -60,7 +61,7 @@ func setup(panel_id: String) -> PanelScreen:
 	var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0 # layer 3 = "panel"
 	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(size_m.x, size_m.y, 0.01); cs.shape = bx
 	body.add_child(cs); body.set_meta("panel", self); add_child(body)
-	on_screen = VisibleOnScreenNotifier3D.new()
+	on_screen = VisibleOnScreenNotifier3D.new(); on_screen.layers = SIGHT
 	on_screen.aabb = AABB(Vector3(-size_m.x / 2, -size_m.y / 2, -0.02), Vector3(size_m.x, size_m.y, 0.04))
 	on_screen.screen_entered.connect(set_process.bind(true)); add_child(on_screen); bright = bright
 	strip = ControlStrip.for_panel(self, PanelRegistry.P[panel_id].get("strip", {})); if strip: add_child(strip)

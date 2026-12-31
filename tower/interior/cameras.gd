@@ -13,7 +13,8 @@ const RATE_MANY := 12.0        ## for all of them together when several are on s
 const KEEP := 1.0              ## s without anybody looking before a camera rests
 const FAR := 5200.0
 const FAR_FOLLOW := 9000.0     ## this one has the long lens
-const LAYERS_OUT := 0xFFFFF & ~(2 | 8)     ## everything but the inside of the tower (layer 2) and its glass (layer 4)
+const LAYERS_ALL := 0xFFFFF & ~PanelScreen.SIGHT
+const LAYERS_OUT := LAYERS_ALL & ~(2 | 8)     ## everything but the inside of the tower (layer 2) and its glass (layer 4)
 ## name: [where it hangs, what it looks at, field of view, turns with traffic]
 const SPOTS := {
 	"gates": [Vector3(-440, 25, 40), Vector3(-150, 2, 4), 56.0, false], "terminal": [Vector3(330, 34, 268), Vector3(20, 6, 120), 50.0, false],
@@ -104,7 +105,7 @@ func _process(d: float) -> void:
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
 	var gap := 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY
-	if age < gap or best == "equipment" and age < 0.5: return
+	if age < gap or best == "equipment" and age < 2.0: return      # nothing moves there, and a room full of machines is the dearest picture of all
 	_film(best, minf(age, 0.6))
 
 func _film(cam: String, dt: float) -> void:
@@ -117,7 +118,7 @@ func _film(cam: String, dt: float) -> void:
 	elif cam == "gates": at += Vector3(sin(_t * 0.06) * 70.0, 0, 0)
 	if not _aim.has(cam) or dt > 0.5: _aim[cam] = at; _fov[cam] = fov
 	var k := 1.0 - exp(-dt * 2.6); _aim[cam] = _aim[cam].lerp(at, k); _fov[cam] = lerpf(_fov[cam], fov, k)
-	c.cull_mask = 0xFFFFF if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else (FAR_FOLLOW if cam == "follow" else FAR)
+	c.cull_mask = LAYERS_ALL if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else (FAR_FOLLOW if cam == "follow" else FAR)
 	c.global_position = from; c.look_at_from_position(from, _aim[cam] if _aim[cam].distance_to(from) > 0.5 else at, Vector3.UP); c.fov = clampf(_fov[cam], 1.2, 80.0)
 	if cam == "equipment": _peek(true)
 	_copy_env(); _vps[i].render_target_update_mode = SubViewport.UPDATE_ONCE
