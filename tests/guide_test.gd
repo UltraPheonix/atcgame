@@ -82,6 +82,9 @@ func coverage(src: String) -> void:
 	var rows: Array = Book.page("alarm_list").blocks.map(func(b): return str(b.get("a", "")).replace("*", ""))
 	for m in RegEx.create_from_string("_alarm\\(\"(\\w+)\",.*?\"([A-Z][^\"]+)\"").search_all(FileAccess.get_file_as_string("res://systems/building.gd")):
 		ok(Book.ALARM.has(m.get_string(1)), "alarm '%s' leads to no page" % m.get_string(1)); ok(m.get_string(2) in rows, "alarm '%s' is not in the list of alarms" % m.get_string(2))
+	var windows: Array = Book.page("alarm_windows").blocks.map(func(b): return str(b.get("a", "")).replace("*", "")).filter(func(a: String) -> bool: return a != "")      # and the windows of the alarm panel, word for word
+	ok(windows.size() == SystemPlaces.ALARM_WINDOWS.size(), "the guide lists %d windows, the panel has %d" % [windows.size(), SystemPlaces.ALARM_WINDOWS.size()])
+	for k in SystemPlaces.ALARM_WINDOWS: var on: String = SystemPlaces.LAMPS["alarm_" + k].label; ok(on in windows, "the window '%s' is not in the guide" % on)
 	for a in Book.ALARM: ok(Book.pages().has(Book.ALARM[a]) and "\"%s\"" % a in src, "alarm %s" % a)
 	for k in AirportField.FAULTS: ok(Book.FAULT.has(k), "airport fault '%s' leads to no page" % k)
 	for a in Book.FAULT.values() + Book.FIELD_ALARM.values(): ok(Book.pages().has(a), "no page " + a)

@@ -24,10 +24,6 @@ func run() -> Array:
 	it.start_timer(0); ok(it.left[0] == 120.0, "timer"); it.start_timer(0); ok(it.left[0] == 0.0, "timer stops")
 	# scenes
 	it.set_scene(3); ok(Game.tower.lamp_mode == "red" and Game.tower.room_level.cab == 0.0, "red scene"); it.set_scene(0); ok(Game.tower.room_level.cab == 1.0, "day scene")
-	# the technician repairs what he finds
-	u.trip("deck_lights"); ok(it.first_fault().get("id", "") == "deck_lights", "technician sees %s" % it.first_fault()); it.call_technician(); ok(not it.tech.is_empty(), "nobody comes"); it.tech.t = 0.05
-	await _wait(tree, 0.3); ok(u.breakers.deck_lights == "on" and it.tech.is_empty(), "not mended: %s" % u.breakers.deck_lights)
-	ok(it.first_fault().is_empty(), "still a fault: %s" % it.first_fault())
 	# sun reaches the building
 	await _wait(tree, 0.7); ok(absf(u.hour - Sim.hour) < 0.1, "hour %s" % u.hour); ok(u.sun_kw() > 5.0, "no sun power at noon: %.1f" % u.sun_kw())
 	ok(TowerCameras.it != null, "no cameras")

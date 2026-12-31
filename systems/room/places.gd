@@ -288,14 +288,14 @@ const THINGS := {
 
 ## Alarm windows: id -> alarms of the Building (or of the SystemRoom: fire, door) that light it.
 const ALARM_WINDOWS := {
-	"mains": {"color": "red", "alarms": ["mains", "lines", "transformer"]},
+	"mains": {"color": "red", "alarms": ["mains", "lines"]},
 	"generator": {"color": "amber", "alarms": ["gen_fail", "gen_on", "gen2_fail", "gen2_on"]},
 	"battery": {"color": "amber", "alarms": ["battery", "battery_low", "strings"]},
 	"fuel": {"color": "amber", "alarms": ["fuel", "fuel2", "fuel_store"]},
 	"shed": {"color": "amber", "alarms": ["shed"]},
 	"breaker": {"color": "amber", "alarms": ["breaker"]},
 	"heat": {"color": "red", "alarms": ["rack_hot"]},
-	"machines": {"color": "amber", "alarms": ["chillers", "water", "cooling_unit"]},
+	"machines": {"color": "amber", "alarms": ["chillers", "water", "cooling_unit", "transformer"]},
 	"server": {"color": "amber", "alarms": ["server", "recorder", "cards"]},
 	"network": {"color": "red", "alarms": ["network", "fibre"]},
 	"screens": {"color": "amber", "alarms": ["display", "cameras", "cams"]},

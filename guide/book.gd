@@ -39,7 +39,7 @@ static var _facts := {}
 static func facts() -> Dictionary:
 	if not _facts.is_empty(): return _facts
 	var c := Building.CIRCUITS; var w: Dictionary = preload("res://sim/separation.gd").WAKE_NM
-	_facts = {"tech_s": TowerInterior.TECH_S, "timers": "%s, %s and %s" % TowerInterior.TIMERS.map(func(t): return t[1]), "wake_hh": w.HH, "wake_hm": w.HM, "wake_hl": w.HL, "wake_ml": w.ML,
+	_facts = {"timers": "%s, %s and %s" % TowerInterior.TIMERS.map(func(t): return t[1]), "wake_hh": w.HH, "wake_hm": w.HM, "wake_hl": w.HL, "wake_ml": w.ML,
 		"freq_DEL": Airport.FREQ[&"DEL"], "freq_GND": Airport.FREQ[&"GND"], "freq_TWR": Airport.FREQ[&"TWR"], "freq_APP": Airport.FREQ[&"APP"], "freq_ATIS": Airport.FREQ[&"ATIS"], "emergency": Startup.EMERGENCY,
 		"mains_kw": Building.MAINS_LIMIT, "gen_kw": Building.GEN_LIMIT, "gen2_kw": Building.GEN2_LIMIT, "solar_kw": Building.SOLAR_KW, "gen_tank": Building.TANK_L, "gen_lph": Building.FUEL_LPH, "gen_back": 10,
 		"kw_glass_heat": c.glass_heat[2], "kw_lift": c.lift[2], "kw_hvac_cab": c.hvac_cab[2], "hot_stop": 46, "hot_back": 34, "cat3": 600,
