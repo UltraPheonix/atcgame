@@ -1,6 +1,6 @@
 extends RefCounted
 ## What lies under the evening: three rows of dice, the doorman, answers that fit, and the machines with a hidden cause, without a spare and out for work.
-##   --machines_only=dice,door,words,late,truths,spare,window   --machines_sign=warm   --machines_min=60 --machines_seeds=3
+##   --machines_only=dice,door,words,late,truths,spare,window,small,gone   --machines_sign=warm   --machines_min=60 --machines_seeds=3
 ## Without arguments it takes about a minute and a half: one evening, and a part of the causes and machines. All of them, five minutes: --machines_all=1
 const Rig := preload("res://tests/boss_rig_test.gd")
 
@@ -17,7 +17,7 @@ func end() -> void: rig.stop(); b = null
 
 func run() -> Array:
 	var only := arg("machines_only").split(",", false)
-	for t: String in ["dice", "door", "words", "late", "truths", "spare", "window"]:
+	for t: String in ["dice", "door", "words", "late", "truths", "spare", "window", "small", "gone"]:
 		if not only.is_empty() and not t in only: continue
 		var n := fails.size(); var t0 := Time.get_ticks_msec(); await call("_" + t); print("  %-7s %s, %.1f s" % [t, "ok" if fails.size() == n else "%d wrong" % (fails.size() - n), (Time.get_ticks_msec() - t0) / 1000.0])
 	return fails
@@ -287,3 +287,64 @@ func _truths() -> void:
 	await begin(); rig.go(5.0); quiet(); var c := BossFound.new(b); ok(c.may("pump_stops") and not c.may("press"), "may() is wrong"); c.begin(1, "pump_stops"); ok(not c.may("water_leak"), "two cases with one sign"); c.looked(1, "olav"); ok(c.may("water_leak"), "the first is settled, the second may not begin")
 	b.incidents.list.append({"kind": "blackout", "large": true, "asks": [], "level": "worse", "heat": 0.0}); ok(not c.may("power_cut"), "the dark evening and its own sign at once"); b.incidents.list.clear()
 	c.lay({"cases": [1, {"sign": "x"}, {"sign": "warm", "cause": "frost"}]}); ok(c.cases.is_empty(), "a broken file"); end()
+
+# ------------------------------------------------------------------ small things without the boss
+var _heard: Array = []
+func _small() -> void:
+	for k: String in BossKinds.SMALL:
+		var d: Dictionary = BossKinds.K[k]; ok(d.needs.size() == 1 and BossStaff.CAN.has(d.needs[0][0]), "%s needs more than one person" % k); ok(not d.get("large", false) and not d.get("danger", false) and not d.has("danger_at") and not d.get("fx", {}).has(0), "%s is not small" % k); ok(not d.ways.any(func(w: Dictionary) -> bool: return str(w.id).begins_with("close:")), "%s closes something" % k)
+	var done := 0; var up := 0
+	for k: String in BossKinds.SMALL:
+		if not all and BossKinds.SMALL.find(k) % 3 != 0: continue
+		await begin({"weather": "snow" if k == "radar_ice" else "clear"}); rig.go(20.0); quiet(); for id: String in b.staff.p: b.staff.p[id].tired = 15.0
+		if not b.incidents.can(k): end(); continue
+		_heard = []; b.line.connect(func(who: String, text: String, _how: String) -> void: _heard.append([who, text])); var n0 := b.incidents.for_boss().size()
+		var i := b.incidents.start(k, {}, [], "", {}, true); ok(i.quiet and i.owner != "" and i.waits != "you", "%s waits for the boss: %s" % [k, i.status]); ok(b.incidents.open().has(i) and b.incidents.for_boss().size() == n0, "%s: not in the list, or counted as his" % k); i.stage = 0
+		var t := 0.0; while i.state != "closed" and i.quiet and t < 1500.0: rig.go(5.0); t += 5.0; ok(i.asks.is_empty() and not b.decisions.any(func(q: Dictionary) -> bool: return q.get("ref", {}).get("incident", 0) == i.id), "%s asks the boss" % k)
+		if i.quiet: ok(i.state == "closed", "%s: not done after %.0f s" % [k, t]); ok(not _heard.any(func(h: Array) -> bool: return h[1] in i._k.say or h[0] == i.owner), "%s is heard: %s" % [k, _heard]); done += 1
+		else: up += 1; ok(i.stage >= 2 and _heard.any(func(h: Array) -> bool: return h[1] in i._k.say), "%s has come to the boss without a word" % k)
+		end()
+	print("    %d done without the boss, %d have got worse and come to him" % [done, up])
+	# what does reach him: started by hand, caused by something, somebody tired, somebody busy, and the lesson
+	await begin(); rig.go(20.0); quiet(); var s := b.incidents; ok(not s.start("camera_dirty").quiet, "started by hand, and nobody hears of it"); s.list.clear(); ok(not s.start("camera_dirty", {}, [1], "", {}, true).quiet, "it comes from something else, and nobody says so"); s.list.clear()
+	for id: String in b.staff.p: b.staff.p[id].tired = 80.0
+	ok(not s.start("camera_dirty", {}, [], "", {}, true).quiet, "too tired, and does it alone"); s.list.clear(); for id: String in b.staff.p: b.staff.p[id].tired = 10.0
+	b.lesson.on = true; ok(s.by_one({"kind": "camera_dirty", "large": false, "from": []}) == "", "the lesson has nothing to show"); b.lesson.on = false
+	var one := s.start("battery_string", {}, [], "", {}, true); var two := s.start("server_hang", {}, [], "", {}, true); var three := s.start("card_fails", {}, [], "", {}, true); ok(one.quiet and two.quiet and one.owner != two.owner and not three.quiet and three.waits == "you", "three for two technicians: %s, %s, %s" % [one.owner, two.owner, three.status])
+	# he takes the man away: after a moment it is his
+	_heard = []; b.line.connect(func(who: String, text: String, _how: String) -> void: _heard.append([who, text])); s.order(three.id, "send:" + one.owner, true); rig.go(30.0); ok(not one.quiet and _heard.any(func(h: Array) -> bool: return h[1] in one._k.say), "nobody is on it, and nobody says so"); ok(s.for_boss().has(one), "and it does not count")
+	# saved in the middle
+	var paper: Variant = str_to_var(var_to_str(BossMemory.of(b))); end(); await begin(); BossMemory.into(b, paper); ok(b.incidents.list.any(func(i: Dictionary) -> bool: return i.kind == "server_hang" and i.quiet) and b.incidents.list.any(func(i: Dictionary) -> bool: return i.kind == "card_fails" and not i.quiet), "after loading: %s" % [b.incidents.list.map(func(i: Dictionary) -> Array: return [i.kind, i.quiet])]); end()
+
+# ------------------------------------------------------------------ when it is over, nothing of it is left
+func _gone() -> void:
+	var kinds: Array = BossKinds.K.keys().filter(func(k: String) -> bool: return not BossKinds.K[k].has("op") and BossKinds.K[k].src != "plane")
+	for k: String in kinds:
+		if not all and kinds.find(k) % 9 != 0: continue
+		for how in ["going", "working"]:
+			await begin({"weather": "clear"}); rig.go(40.0); quiet(); var shut := Sim.closed_runways.duplicate(); var i := b.incidents.start(k); if i.is_empty(): end(); continue
+			for o: Dictionary in b.incidents.orders(i.id): if (o.group == "send" or o.group == "call") and o.ok and i.state != "closed": b.incidents.order(i.id, o.id, true)
+			rig.go(12.0 if how == "going" else 240.0); if i.state == "closed": pass
+			else: for w: Dictionary in i._ways: if str(w.id).begins_with("close:") and i.state != "closed": b.incidents.order(i.id, w.id, true)
+			var on_way: Array = b.staff.p.keys().filter(func(id: String) -> bool: return b.staff.p[id].state == "way" and b.staff.p[id].task.get("incident", 0) == i.id and b.staff.p[id].queue.is_empty()); var was := {}; for id: String in on_way: was[id] = b.staff.pos_of(id)
+			if i.state != "closed": for n in i._needs.size(): b.incidents.real.mend(i, n)
+			if i.state != "closed": b.incidents._close(i, "")
+			for id: String in on_way: var x: Dictionary = b.staff.p[id]; ok(b.staff.pos_of(id).distance_to(was[id]) < 60.0 or not b.staff.pos_of(id).is_finite(), "%s: %s jumps %.0f m when it is over" % [k, id, b.staff.pos_of(id).distance_to(was[id])]); ok(x.place != i.place or x.from == x.place or x.home == i.place, "%s: %s still walks to it" % [k, id])
+			ok(not b.incidents.list.has(i) and not b.incidents.open().has(i), "%s: still a row" % k); ok(b.incidents.at(i.place).filter(func(o: Dictionary) -> bool: return o.id == i.id).is_empty(), "%s: still a mark" % k)
+			for id: String in b.staff.p: var x: Dictionary = b.staff.p[id]; ok(x.task.get("incident", 0) != i.id and not x.queue.any(func(t: Dictionary) -> bool: return t.get("incident", 0) == i.id), "%s: %s still has it (%s)" % [k, id, how])
+			ok(not i.tasks.any(func(t: Dictionary) -> bool: return t.state in ["waits", "going", "working"]), "%s: a task goes on" % k); ok(Sim.closed_runways.keys().all(func(p: String) -> bool: return shut.has(p)), "%s: a runway stays closed: %s" % [k, Sim.closed_runways]); ok(b.fx_of(i).is_empty() or not b.incidents.list.has(i), "%s: still slows something down" % k)
+			ok(not b.decisions.any(func(q: Dictionary) -> bool: return q.get("ref", {}).get("incident", 0) == i.id), "%s: a question about it is left" % k); ok(b.incidents.get_one(i.id).state == "closed", "%s is not in the day's list" % k)
+			rig.go(2.0); ok(i.system == "" or int(b.systems.one(i.system).get("incident", 0)) != i.id, "%s: the system still points to it" % k)
+			rig.go(240.0); for id: String in on_way: var x: Dictionary = b.staff.p[id]; ok(x.place != i.place or x.home == i.place or x.task.has("incident"), "%s: %s stands there minutes later" % [k, id])
+			end()
+	# the large ones with a story of their own
+	var n := 0
+	for k: String in BossKinds.STORY:
+		if not all and BossKinds.STORY.find(k) % 4 != 0: continue
+		await begin(); rig.go(400.0); quiet(); var i := b.incidents.start(k); if i.is_empty(): end(); continue
+		for t in 8: rig.go(20.0); for o: Dictionary in b.incidents.orders(i.id).slice(0, 2): if o.ok and i.state != "closed": b.incidents.order(i.id, o.id, true)
+		if i.state != "closed": b.incidents._close(i, "")
+		n += 1; ok(not b.incidents.list.has(i) and b.ops.of(i) == null, "%s: still a row" % k); rig.go(5.0)
+		for id: String in b.staff.p: ok(b.staff.p[id].task.get("incident", 0) != i.id, "%s: %s still has it" % [k, id])
+		ok(not b.decisions.any(func(q: Dictionary) -> bool: return q.get("ref", {}).get("incident", 0) == i.id) and i.asks.is_empty(), "%s: a question about it is left" % k); ok(not Sim.closed_runways.values().has(i.title), "%s: a runway stays closed for it: %s" % [k, Sim.closed_runways]); end()
+	print("    %d large ones looked at" % n)

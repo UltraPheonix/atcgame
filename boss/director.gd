@@ -23,11 +23,11 @@ func tick(dt: float) -> void:
 	if _story <= 0.0: _story_comes()
 	if left <= 0.0: _turn()
 	if _next <= 0.0 and phase != "breather":
-		var n: int = b.incidents.list.size()
+		var n: int = b.incidents.for_boss().size()
 		if n >= b.lv.many + 3.0: _next = 20.0                    # enough for anybody: first the ones that are open
 		else:
 			_next = (b.lv.build if phase == "build" else b.lv.peak) * b.rng_next.randf_range(0.55, 1.45) * (1.0 + maxf(0.0, n - b.lv.many) * 0.18) * lerpf(1.35, 0.8, b.upkeep.mean_risk())
-			var k := choose(); if k != "" and not b.incidents.start(k, {}, [], _why(k)).is_empty(): made += 1; _recent[k] = b.time
+			var k := choose(); if k != "" and not b.incidents.start(k, {}, [], _why(k), {}, true).is_empty(): made += 1; _recent[k] = b.time
 	if _large <= 0.0:
 		_large = 45.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng_next.randf() < 0.3): return
 		var l := b.mixed(BossKinds.LARGE, b.rng_next); l.sort_custom(func(x, y): return _recent.get(x, -9e9) < _recent.get(y, -9e9))

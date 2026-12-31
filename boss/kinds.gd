@@ -306,6 +306,9 @@ const K := {
 ## Large ones that may come by themselves, on top of everything else
 const LARGE := ["bird_strike", "low_fuel", "truck_crash", "terminal_smoke"]
 ## The serious ones, played over ten to twenty-five minutes (boss/ops/). They have a clock of their own
+## Small things that belong to one person: somebody good and rested who is free does them alone, and the boss only finds them in the list (boss/incidents.gd, by_one).
+## Not in here: whatever is dangerous, needs two people or somebody from outside, closes a runway, holds up planes at once or has a price that somebody has to choose
+const SMALL := ["battery_string", "fuel_pump", "breaker_trips", "pump_stops", "chiller_trips", "water_air", "water_filter", "hose_pressure", "server_hang", "card_fails", "radar_air", "radar_ice", "camera_dirty", "cloud_dirty", "door_open", "fence_hole", "mast_stuck", "wind_sensor", "lights", "bags"]
 const STORY := ["engine_fail", "smoke_cabin", "gear_stuck", "skid", "two_sick", "tower_fire", "big_spill", "lone_bag", "intruder", "blackout", "deaf", "big_storm"]
 const TEAM_NAME := {"technicians": "Technicians", "airfield": "Airfield", "fire": "Fire and rescue", "ramp": "Ramp", "snow": "Snow team", "controllers": "Controllers", "security": "Security", "liaison": "Center and airlines", "outside": "From outside"}
 const STAGE := ["first sign", "clear", "serious", "out of hand"]

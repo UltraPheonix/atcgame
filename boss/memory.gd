@@ -8,7 +8,7 @@ extends RefCounted
 const PERSON := ["place", "state", "tired", "mood", "bond", "skill", "ill", "break_s", "desk", "talked"]
 const UPKEEP := ["spent", "budget", "stock", "cond", "notes", "coming", "_slot"]
 const DAY := ["number", "fig", "entries", "money", "_mean", "_n", "_t0"]
-const OPEN := ["stage", "heat", "cause", "_hold", "_fx", "_safe", "_worst", "_handed", "_orders", "_left_alone", "story", "large"]
+const OPEN := ["stage", "heat", "cause", "_hold", "_fx", "_safe", "_worst", "_handed", "_orders", "_left_alone", "story", "large", "quiet"]
 
 static func _read(o: Object, names: Array) -> Dictionary:
 	var d := {}; for n: String in names: var v: Variant = o.get(n); d[n] = v.duplicate(true) if v is Dictionary or v is Array else v
