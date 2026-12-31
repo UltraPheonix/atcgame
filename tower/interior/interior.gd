@@ -24,7 +24,8 @@ func _ready() -> void:
 	name = "Interior"; var t := Game.tower
 	if t == null: set_process(false); return
 	transform = t.global_transform
-	_dials(); _timers(); _board(); _things(); add_child(BossDeskTop.new())
+	_dials(); _timers(); _board(); _things(); var desk := BossDeskTop.new(); add_child(desk); t.belongs(desk, "cab")
+	if desk.has_node("Desk"): TowerShade.join(desk.get_node("Desk"))
 	if TowerCameras.it == null: get_parent().add_child.call_deferred(TowerCameras.new())
 	Bus.shift_started.connect(func(_c: Dictionary) -> void: tech = {}; left = [0.0, 0.0, 0.0])
 
@@ -32,7 +33,7 @@ static func at(spot: String) -> Transform3D:
 	return TowerLayout.xf(TowerLayout.SPOTS[spot][0]) if TowerLayout.SPOTS.has(spot) else Transform3D.IDENTITY
 
 func _put(n: Node3D, spot: String, off := Vector3.ZERO) -> void:
-	var x := at(spot); n.transform = x * Transform3D(Basis.IDENTITY, off); add_child(n)
+	var x := at(spot); n.transform = x * Transform3D(Basis.IDENTITY, off); add_child(n); Game.tower.belongs(n)
 
 func _hw(id: String, kind: String, spot: String, o: Dictionary, read: Callable, write: Callable, off := Vector3.ZERO) -> Hw:
 	var h := Hw.make(kind, o); h.name = id; _put(h, spot, off); h.bind(read, write); controls[id] = h; return h

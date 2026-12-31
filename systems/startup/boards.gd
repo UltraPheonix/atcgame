@@ -40,7 +40,9 @@ func setup(systems: Node, equipment_room: Node3D) -> Node3D:
 	var s := StaticBody3D.new(); s.name = "Solid"; s.collision_layer = 1; s.collision_mask = 0; add_child(s)
 	for q in StartupPlaces.BOXES: var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(q[0][0], q[0][1], q[0][2]); cs.shape = bx; cs.transform = SystemPlaces.xf(q[1]); s.add_child(cs)
 	for id in panels: HwKit.merge_prints(panels[id])
-	for id in panels: if StartupPlaces.PANELS[id].room: room.adopt(panels[id])
+	for id in panels:
+		if StartupPlaces.PANELS[id].room: room.adopt(panels[id])
+		elif room.tower != null and room.tower.has_method("belongs"): room.tower.belongs(panels[id])
 	layer = CanvasLayer.new(); layer.layer = 4; add_child(layer); line = Line.new(); line.boards = self; line.set_anchors_preset(Control.PRESET_FULL_RECT); line.mouse_filter = Control.MOUSE_FILTER_IGNORE; layer.add_child(line)
 	return self
 

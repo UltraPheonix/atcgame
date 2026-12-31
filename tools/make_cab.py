@@ -196,7 +196,8 @@ def floor(sc, hole):
     for x in (-1, 1):      # its two ends beside the stair
         with sc.at(face(180) @ T(x * (w0 + w1) / 2 * T225, 0, -(w0 + w1) / 2) @ RY(-22.5 * x)): L = (w1 - w0) / 2 / math.cos(math.radians(22.5)); sc.boxa((-.007, 0, -L), (.007, .0042, L), "brass", 0, tess=0)
     for h, t in ((315, .9), (45, -.75), (90, -1.2), (270, 1.6)):      # cable ramps from the floor boxes to the desks
-        with sc.at(face(h) @ T(t, 0, 0)): sc.prism([(-.055, 0), (.055, 0), (.030, .011), (-.030, .011)], 1.34, "rubber", T(0, .0005, -5.62), .001, tess=.5); [sc.boxa((-.030, .0112, -q - .012), (.030, .0128, -q + .012), "steel", 0, tess=0) for q in (4.99, 6.24)]
+        far = 5.315 if h == 90 else 6.29      # the cables of the Airfield desk go on under its rubber mat
+        with sc.at(face(h) @ T(t, 0, 0)): sc.prism([(-.055, 0), (.055, 0), (.030, .011), (-.030, .011)], far - 4.95, "rubber", T(0, .0005, -(far + 4.95) / 2), .001, tess=.5); [sc.boxa((-.030, .0112, -q - .012), (.030, .0128, -q + .012), "steel", 0, tess=0) for q in (4.99, far - .05)]
     for h in ALL8:
         bm = bmesh.new(); lay = bm.loops.layers.uv.new("UVMap"); u0, v0, u1, v1 = uv3("ring%d" % h); half = d1 * T225; n = 20; V = [[bm.verts.new((d * T225 * (2 * i / n - 1), .0022, -d)) for i in range(n + 1)] for d in (d0, d1)]
         for i in range(n):
@@ -265,8 +266,9 @@ def joinery(sc):
                 I.strip(sc, (a + .05, YL - .040, -(DF + .06)), (b - .05, YL - .040, -(DF + .06)), .008, power=2.2 * (b - a))
             # the thick rounded nosing of oak
             sc.ring([(DF + .045, YL - .046), (DF - .006, YL - .046), (DF - .017, YL - .040), (DF - .023, YL - .030), (DF - .024, YL - .018), (DF - .020, YL - .006), (DF - .011, YL + .0008), (DF + .012, YL + .0014), (DF + .020, YL - .001)], [0], "walnut", lo - .015, hi + .03, tess=.14)
-    # felt between the stations: a low screen that follows the slope, with an oak cap
-    for h, t in ((315, .56), (45, .105), (45, -2.32), (270, -.28)):
+    # felt between the stations: a low screen that follows the slope, with an oak cap. The one in the middle of the long desk stands in the gap between the plate of the airfield lights (it ends at .194)
+    # and the alarm board (it begins at .231); tests/pierce_test.gd looks after that
+    for h, t in ((315, .56), (45, .2125), (45, -2.334), (270, -.28)):
         with sc.at(face(h)): divider(sc, t)
 
 def fascia(sc, slope, t0, t1, s0, s1):
@@ -288,7 +290,7 @@ def radio_feet(sc):
 def low_cabinets(sc):
     """The oak ring under the windows: cupboards 46 cm deep behind the curved consoles and between the desks, so that no wall and no cable is seen."""
     H = .735; d0, d1 = 6.74, 7.19
-    for h, a, b, show in ((270, 2.43, None, 1), (315, None, .495, 0), (315, 2.075, None, 1), (0, None, None, 0), (45, None, -2.385, 1), (45, 2.375, None, 1), (90, None, -1.95, 1)):
+    for h, a, b, show in ((270, 2.43, None, 1), (315, None, .495, 0), (315, 2.075, None, 1), (0, None, None, 0), (45, None, -2.385, 1), (45, 2.375, None, 1), (90, None, -2.01, 1)):
         TESS[0] = .16; L = d0 * T225; x0, x1 = (-L if a is None else a), (L if b is None else b)
         sc.ring([(d1, H - .034), (d0 - .012, H - .034), (d0 - .020, H - .026), (d0 - .021, H - .010), (d0 - .015, H - .002), (d0 - .006, H), (d1, H)], [h], "walnut", a, b, tess=.14)
         sc.ring([(d0 + .024, H - .034), (d0 + .024, .085)], [h], "metal_dark", a, b, tess=.3); sc.ring([(d0 + .075, .085), (d0 + .075, 0)], [h], "rubber", a, b, tess=.3); sc.ring([(d0 + .075, .085), (d0 + .0, .085)], [h], "metal_dark", a, b, tess=.3)

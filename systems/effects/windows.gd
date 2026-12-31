@@ -84,6 +84,7 @@ func _make_arms() -> void:
 			for q in parts:
 				var mi := MeshInstance3D.new(); mi.mesh = q[0]; mi.material_override = mats.get_mat(q[2], true); mi.visibility_range_end = 120.0; mi.layers = 1
 				(arm if q[1] == "arm" else base).add_child(mi)
+			TowerShade.join(arm, [], "wiper_arm"); TowerShade.join(base, [arm], "wiper_base")
 	_pose()
 
 func _patch_rain() -> void:

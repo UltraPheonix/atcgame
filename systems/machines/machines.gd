@@ -59,6 +59,7 @@ func setup(_building: Building, tower_: Node3D, systems: Node = null) -> Machine
 
 func _ready() -> void:
 	if tower != null and tower.get("mats") != null: for n in mats_up.inner: tower.mats.inner["machines_" + n] = mats_up.inner[n]
+	if tower != null and tower.has_method("belongs"): tower.belongs(halls["11"], "radar")
 	_follow(); show_level(level)
 
 func _exit_tree() -> void:

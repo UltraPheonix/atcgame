@@ -29,6 +29,7 @@ func _ready() -> void:
 		for m: MeshInstance3D in g.find_children("*", "MeshInstance3D", true, false): _parts.get_or_add(String(m.name).get_slice("__", 0), []).append([String(m.name).get_slice("__", 1), m.mesh])
 		g.free()
 	_piece("desk"); for t: String in ON_IT[id].things: _piece(t)
+	TowerShade.join(self, [], "station" + "".join(ON_IT[id].things))
 	var solid := StaticBody3D.new(); solid.collision_layer = 1; solid.collision_mask = 0; add_child(solid)
 	for q: Array in P.BOXES:
 		var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(q[0][0], q[0][1], q[0][2]); c.shape = b; c.transform = P.at(q[1]); solid.add_child(c)

@@ -6,11 +6,12 @@ import json, os, struct
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+import make_merge
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 LEVELS = {"tower/tower": {"12": 50.0, "11": 45.5}, "floors/l10": {"10": 41.2}, "floors/l9": {"9": 36.9}, "floors/l8": {"8": 32.6}, "floors/lb": {"B": -36.0}}
 HIGH = {"12": 4.2, "11": 3.6, "10": 3.4, "9": 3.4, "8": 3.4, "B": 5.0}      # ceiling above the floor
-SKIP = ("glass", "out", "sky", "ext", "roof")
+SKIP = ("glass", "out", "sky", "ext", "roof", "shade")
 MOST = 70                                                                  # patches on one level
 
 def meshes(path):
@@ -22,7 +23,12 @@ def meshes(path):
     for nd in j["nodes"]:
         if "mesh" not in nd or nd["name"].startswith("dyn"): continue
         off = np.array(nd.get("translation", [0, 0, 0]))
-        for p in j["meshes"][nd["mesh"]]["primitives"]: yield nd["name"], acc(p["attributes"]["POSITION"]).astype(float) + off, acc(p["indices"]).astype(int).reshape(-1, 3)
+        for p in j["meshes"][nd["mesh"]]["primitives"]:
+            v = acc(p["attributes"]["POSITION"]).astype(float) + off; t = acc(p["indices"]).astype(int).reshape(-1, 3)
+            if "__fam_" not in nd["name"]: yield nd["name"], v, t; continue
+            who = acc(p["attributes"]["COLOR_0"])[:, 3][t[:, 0]]                      # one by one the materials that tools/make_merge.py put together
+            room, fam = nd["name"].split("__fam_"); one = make_merge.families()[fam]; who = np.round(who * (255 if who.dtype.kind == "f" else 255 / np.iinfo(who.dtype).max)).astype(int)
+            for k in np.unique(who): u, i = np.unique(t[who == k], return_inverse=True); yield room + "__" + one[k], v[u], i.reshape(-1, 3)
 
 def rect(p):
     """smallest rectangle around points on the ground: centre, size, turn"""

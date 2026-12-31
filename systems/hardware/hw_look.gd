@@ -160,7 +160,7 @@ func _build(label: String) -> void:
 	var w := maxf(x1 - x0 + side * 2.0, float(o.get("plate_min", Vector2.ZERO).x)); var h := maxf(c.size.y + (M * 2.0 if plated else 0.0), float(o.get("plate_min", Vector2.ZERO).y)); w = ceilf(w * 500.0) / 500.0; h = ceilf(h * 500.0) / 500.0
 	var mid := Vector2((x0 + x1) * 0.5, c.get_center().y); size = Vector2(w, h); _off = Vector3(-mid.x, -mid.y, th); pr.move(Vector3(-mid.x, -mid.y, 0))
 	var bits := HwKit.plate(w, h, Vector2.ZERO, color, int(o.get("screws", screws))) if plated else []
-	bits.append([shape, Transform3D(Basis(), _off), Vector2.ZERO, -1]); body.mesh = HwKit.mesh(bits); letters.mesh = pr.commit()
+	bits.append([shape, Transform3D(Basis(), _off), Vector2.ZERO, -1]); HwKit.wear(body, HwKit.mesh(bits)); letters.mesh = pr.commit()
 	for i in 2: _pivot[i] = KIND[k][1 + i] + _off
 	var pad := 0.004; var hb := half + Vector2(pad, pad); var mb: Vector2 = (extra[0] if not extra.is_empty() else Vector2.ZERO) - mid
 	box = AABB(Vector3(-w * 0.5, -h * 0.5, 0), Vector3(w, h, 0.004)); if not plated: box = AABB(Vector3(mb.x - hb.x, mb.y - hb.y, 0), Vector3(hb.x * 2.0, hb.y * 2.0, 0.004))
@@ -205,7 +205,7 @@ func _build_strip(label: String, pr: HwKit.Print) -> void:
 			for l in ls: wide = maxf(wide, HwKit.width(l, cap))
 			cap *= minf(1.0, (s.x - 0.0060) / maxf(wide, 0.001)); pr.part = 1; pr.z = 0.00938; var hh := cap * (ls.size() * 1.45 - 0.45); pr.lines(ls, hh * 0.5 - (0.0024 if lamped else 0.0), 0.0, cap, Color(0.06, 0.06, 0.065) if white else Color(0.88, 0.885, 0.88), 0.0, false); pr.part = 0; pr.z = 0.0001; z = 0.0095
 	if label != "": var q: Rect2 = put.call(label, Vector2(0, -float(o.get("drop", foot + 0.0105))), float(o.get("cap_size", ENGRAVED)) if not k.begins_with("button") else ENGRAVED, 0.0); r = r.merge(q)
-	var hw_ := maxf(-r.position.x, r.end.x); size = Vector2(hw_ * 2.0, r.size.y); set_meta("rect", r); _off = Vector3.ZERO; reach_mid = 0.0; body.mesh = HwKit.mesh(bits); letters.mesh = pr.commit()
+	var hw_ := maxf(-r.position.x, r.end.x); size = Vector2(hw_ * 2.0, r.size.y); set_meta("rect", r); _off = Vector3.ZERO; reach_mid = 0.0; HwKit.wear(body, HwKit.mesh(bits)); letters.mesh = pr.commit()
 	for i in 2: _pivot[i] = KIND[k][1 + i]
 	box = AABB(Vector3(-foot - 0.002, -foot - 0.002, 0), Vector3(foot * 2.0 + 0.004, foot * 2.0 + 0.004, z))
 	if k.begins_with("button"): box = AABB(Vector3(r.position.x, r.position.y if label == "" else -foot, 0), Vector3(r.size.x, foot * 2.0, z))
@@ -228,11 +228,11 @@ func _build_breaker(label: String, pr: HwKit.Print) -> void:
 		if wide > lw - 0.024: cap *= (lw - 0.024) / wide
 		var hh := cap * (ls.size() * 1.45 - 0.45); var ph := ceilf((hh + 0.0100) * 500.0) / 500.0; var x := (w * 0.5 + 0.004 + lw * 0.5) * (-1.0 if side == "left" else 1.0)
 		bits.append_array(HwKit.plate(lw, ph, Vector2(x, 0.0), color, 2)); pr.z = TH + 0.0001; pr.lines(ls, hh * 0.5, x, cap, HwKit.ink_on(color)); size.x += lw + 0.004; box = box.merge(AABB(Vector3(x - lw * 0.5, -maxf(ph, 0.05) * 0.5, 0), Vector3(lw, maxf(ph, 0.05), 0.003)))
-	body.mesh = HwKit.mesh(bits); letters.mesh = pr.commit()
+	HwKit.wear(body, HwKit.mesh(bits)); letters.mesh = pr.commit()
 
 func _build_call_point(label: String, pr: HwKit.Print) -> void:
 	var white := Color(0.93, 0.92, 0.88); var red := Color(0.60, 0.03, 0.03); _pivot = [KIND.call_point[1], KIND.call_point[2]]; size = Vector2(0.087, 0.087); reach = 0.02; box = AABB(Vector3(-0.0435, -0.0435, 0), Vector3(0.087, 0.087, 0.049))
 	pr.shadow(Vector2.ZERO, Vector2(0.0432, 0.0432), 0.007, 0.7); pr.z = 0.0461; var t := label if label != "" else "Fire alarm"; pr.text(t, Vector2(-0.004, 0.0322), minf(0.0066, 0.0066 * 0.056 / HwKit.width(t, 0.0066)), white, 0.0, false)
 	pr.z = 0.04345; pr.part = 1; pr.text("Break glass", Vector2(0, 0.0080), 0.0062, red, 0.0, false); pr.part = 2; pr.disc(Vector2(0, -0.0155), 0.0062, Color(0.03, 0.03, 0.03))
 	for s in [-1.0, 1.0]: pr.line(Vector2(s * 0.022, -0.0155), Vector2(s * 0.0115, -0.0155), 0.0018, Color(0.03, 0.03, 0.03)); pr.line(Vector2(s * 0.0155, -0.0120), Vector2(s * 0.0112, -0.0155), 0.0018, Color(0.03, 0.03, 0.03)); pr.line(Vector2(s * 0.0155, -0.0190), Vector2(s * 0.0112, -0.0155), 0.0018, Color(0.03, 0.03, 0.03))
-	body.mesh = HwKit.mesh([["call_point", Transform3D.IDENTITY, Vector2.ZERO, -1]]); letters.mesh = pr.commit()
+	HwKit.wear(body, HwKit.mesh([["call_point", Transform3D.IDENTITY, Vector2.ZERO, -1]])); letters.mesh = pr.commit()

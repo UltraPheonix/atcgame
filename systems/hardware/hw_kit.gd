@@ -126,6 +126,10 @@ static func show_mesh(m: Mesh, mat: Material = null, shadow := true) -> MeshInst
 	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.visibility_range_end = FAR; mi.layers = 2; mi.extra_cull_margin = 0.05
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; return mi
 
+## A new shape for a switch or a lamp; it throws a shadow if it is big enough for one.
+static func wear(mi: MeshInstance3D, m: Mesh) -> void:
+	mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if TowerShade.flat(m.get_aabb().size) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
 # ================================================================== printing
 static func width(s: String, cap: float, hand := false) -> float:
 	var f: Dictionary = HwFont.HAND if hand else HwFont.PRINT; var em := cap / (HwFont.HAND_CAP if hand else HwFont.CAP); var w := 0.0
