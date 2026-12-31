@@ -194,7 +194,7 @@ func _order(a: Aircraft, cmds: Array) -> void: for c in cmds: life.sim.commands.
 
 func _step_student() -> void:
 	var a := student; if not life.sim.aircraft.has(a) or a.phase == P.CRASHED: student = null; return
-	if life.extra_until < life.sim.time + 5.0: life.extra_nm = 2.0 + 1.5 * mini(int(_circ.get("turns", 0)), 2); life.extra_until = life.sim.time + 30.0            # Approach leaves him room, and more the longer he turns in circles
+	if life.extra_until < life.sim.time + 5.0: life.extra_nm = 2.0 + 1.5 * mini(int(_circ.get("turns", 0)), 2); life.extra_until = life.sim.time + 30.0            # Approach leaves him room, and more for the rest of his visit once he had to turn in circles
 	var rw := a.assigned_runway; var l := Airport.rwy_local(rw, a.pos); var out := l.x / NM; var side := absf(l.y) / NM; var h := Airport.RWY[rw].hdg as float; var away := 0.0; var t: float = life.sim.time
 	match str(_circ.leg):
 		"join":
@@ -284,7 +284,7 @@ func _away(rw: String) -> String: return "L" if rw == "27R" else "R"
 func _final(a: Aircraft, rw: String) -> void:
 	if _circ.q != 0: life.field().withdraw(_circ.q); _circ.q = 0
 	if not life.sim.commands.execute(a, {"t": "APPROACH", "runway": rw, "kind": "VIS"}).ok: return                # too close in still: a little farther
-	_circ.leg = "final"; _circ["turns"] = 0; life.sim.ai._busy.erase(a.id)
+	_circ.leg = "final"; life.sim.ai._busy.erase(a.id)
 	if a.request != &"LANDING": life.sim.commands.raise_request(a, life.sim.state_of(a), &"LANDING", {"text": "turning in for runway %s" % rw}, &"POSITION")
 
 ## Rolls for a moment, then takes off again. Called by the simulation instead of its own taxi and roll code.
