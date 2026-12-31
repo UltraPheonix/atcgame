@@ -6,6 +6,7 @@ const DATA := "res://assets/world/world.res"
 const SEA_Y := -6.1
 var mats: Array[ShaderMaterial] = []      ## everything lit that takes cloud shadows
 var m_terrain: ShaderMaterial
+var m_range: ShaderMaterial      ## the snowy range behind the land
 var m_sea: ShaderMaterial
 var m_trees: ShaderMaterial
 var m_build: ShaderMaterial
@@ -59,9 +60,11 @@ func build() -> bool:
 	if not ResourceLoader.exists(DATA): push_warning("world: " + DATA + " missing, run tools/make_world.py and world/bake_world.gd"); return false
 	_data = load(DATA)
 	m_terrain = _mat("terrain.gdshader", {"land_near": "land_near.png", "land_far": "land_far.png", "mask_near": "mask_near.png", "mask_far": "mask_far.png", "detail": "detail.png"}); m_terrain.set_shader_parameter("edges", load("res://assets/airfield/edges.png")); m_terrain.set_shader_parameter("fringe", load("res://assets/airfield/fringe.png")); Photo.lay(m_terrain, {"turf": "turf", "straw": "straw", "gravel": "gravel", "meadow_": "meadow", "verge_": "verge"})
+	m_range = _mat("range.gdshader", {"range_a": "range.png", "range_n": "range_n.png", "detail": "detail.png"})
 	m_sea = _mat("sea.gdshader", {"waves": "waves.png", "sea_map": "sea.png", "detail": "detail.png"})
 	for k in _data.meshes:
 		if k.begins_with("terrain_"): _mesh_node(_data.meshes[k], m_terrain).name = k
+		elif k.begins_with("range_"): _mesh_node(_data.meshes[k], m_range).name = k
 		elif k.begins_with("sea_"): _mesh_node(_data.meshes[k], m_sea).name = k
 	# woods
 	m_trees = _mat("trees.gdshader", {"atlas": "trees.png", "atlas_n": "trees_n.png"})
@@ -176,7 +179,7 @@ func update(delta: float, s: Dictionary) -> void:
 	if Game.field == null: RenderingServer.global_shader_parameter_set("snow_cover", s.snow)      # in a shift field/world/field_surface.gd lets it grow and melt
 	for m in mats: m.set_shader_parameter("cloud_shadow", s.cloud_shadow)
 	for m in m_timed: m.set_shader_parameter("t", _t)
-	m_terrain.set_shader_parameter("ceiling", Vector4(s.haze.x, s.haze.y, s.haze.z, s.ceil))
+	for m in [m_terrain, m_range]: m.set_shader_parameter("ceiling", Vector4(s.haze.x, s.haze.y, s.haze.z, s.ceil))
 	m_build.set_shader_parameter("window_light", s.window_light); m_build.set_shader_parameter("fill", s.fill)
 	_sway += delta * (0.5 + s.wind_ms * 0.16); m_trees.set_shader_parameter("sway", _sway)
 	# waves follow the wind slowly: they are laid out from the middle of the airport, a quick turn would sweep them sideways over the bay

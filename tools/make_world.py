@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generates the land around Halden Bay: heights, colour maps, masks, the view-adapted terrain mesh and all scattered instances.
-Usage: python3 tools/make_world.py [stage ...]     stages: height colour mesh scatter (default: all)
+Usage: python3 tools/make_world.py [stage ...]     stages: height colour mesh range scatter (default: all)
 Raw arrays go to tools/cache/world/ (not shipped); world/bake_world.gd turns them into .res files. Textures go to assets/world/*.png.
 World axes: x east, z SOUTH, metres, tower at the origin. Everything is deterministic.
 """
@@ -295,6 +295,6 @@ def drop(x, z):
 exec(open(os.path.join(ROOT, "tools", "make_world_parts.py")).read())
 
 if __name__ == "__main__":
-    st = sys.argv[1:] or ["height", "colour", "mesh", "scatter"]
+    st = sys.argv[1:] or ["height", "colour", "mesh", "range", "scatter"]
     for s in st: log("== " + s); globals()["stage_" + s]()
     log("done")
