@@ -39,7 +39,7 @@ Measured in decisions, not buttons: 24 today, 29 or 30 afterwards. New pages on 
 
 | | **Small** (new) | **Medium** (today + part 1) | **Large** (new) |
 |---|---|---|---|
-| Top room | 8 x 8 m, 64 m2, 26 m up | 14.4 m across, 172 m2, 80 m up | the same room, one more desk |
+| Top room | 8 x 8 m, 64 m2, 35 m up | 14.4 m across, 172 m2, 80 m up | the same room, one more desk |
 | Below it | a service room, then a plain shaft with stairs | 18 m of floors, 15.5 m wide | 31 m of floors. The lowest two form a ring 22 m wide |
 | Floors | 2, stairs only | 6 and the roof, elevator | 8 in use and the roof, a ninth kept for later |
 | New rooms | both | none | apron control and an operations hall, each about 380 m2: twice as big as any room today |
@@ -109,7 +109,7 @@ The hut from the old plan (Small starts in the small tower), a wider or higher t
 
 ## What could go wrong
 1. **Small looks empty.** That would be the worst start for a new player. Guard: try the small airport first, and build its tower only when an evening in it is fun.
-2. **The view from the small tower.** It would stand on free grass beside the light aircraft. A picture from that spot is still to come; if the runway is hard to see, the tower gets higher.
+2. **The view from the small tower.** It stands on free grass between the regional stands and the light aircraft. Checked with pictures from 27, 37 and 45 m: at 27 m the runway is only a thin strip, from 37 m it is a clear band. So the floor is 35 m up. Still to be tried: whether you can follow small planes from there.
 3. **Changing the tower inside a running game.** Nothing in the code does that today. Fallback: the game restarts itself behind the dark page.
 4. **Large is not busier.** Without closer landings it gets people and floors, but hardly more planes.
 5. **Numbers.** Every price and hour here is calculated, not played. They will be set again after real evenings.
