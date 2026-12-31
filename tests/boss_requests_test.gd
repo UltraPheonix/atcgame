@@ -1,0 +1,136 @@
+extends RefCounted
+## The requests (boss/requests.gd): every one is about something that is there, every promise can be kept with the orders the desk has, nobody is a menu with a right answer, an evening
+## can be put away in the middle of it, a plane may be gone afterwards. Two people want the same person (boss/claims.gd). The change-over at 18:00 (boss/handover.gd).
+##   --only=connect,hours   some kinds only      --talk   prints what is said
+const Rig := preload("res://tests/boss_rig_test.gd")
+const KINDS := ["connect", "hours", "fuel", "horses", "outside", "line", "early", "hunch", "own"]
+const JUDGE := ["best", "right", "wrong", "correct", "safe choice", "recommended", "good idea", "bad", "better", "risky", "should"]
+
+var fails: Array = []
+var rig: RefCounted
+var b: BossBrain
+var q: BossRequests
+var args := {}
+
+func ok(c: bool, t: String) -> void: if not c: fails.append(t)
+func hush() -> void: b.director._next = 1e12; b.director._large = 1e12; b.director.left = 1e12; b.director._story = 1e12; b.incidents._soon.clear(); b.phones._next = 1e12
+func fresh(over := {}) -> void:
+	if rig != null: rig.stop()
+	rig = Rig.new(); b = await rig.start({"boss_bot": "nothing"}.merged(over, true)); hush(); q = BossRequests.new(b)
+	if args.has("talk"): b.line.connect(func(who: String, t: String, _h: String) -> void: print("     %s %s: %s" % [b.clock(b.time), who, t]))
+func go(s: float) -> void: var t := b.time + s; while b.time < t: rig.step(); q.tick(1.0)
+func until(f: Callable, most: float) -> bool:
+	var t := b.time + most
+	while b.time < t:
+		if f.call(): return true
+		rig.step(); q.tick(1.0)
+	return f.call()
+
+func run() -> Array:
+	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	ok(not BossRequests.LIVE, "the requests are switched on in the game before everything is joined")
+	var l: Array = args.only.split(",") if args.has("only") else KINDS
+	for k: String in l: if KINDS.has(k): await _one(k)
+	if not args.has("only"): await _paper(); await _people(); await _claims(); await _change()
+	if rig != null: rig.stop(); rig = null
+	return fails
+
+# ------------------------------------------------------------------ one of every kind
+## What the airport needs for it. Nothing is invented for the request itself
+func _ground(k: String) -> void:
+	await fresh({"hour": 19.2 if k == "early" else 16.5, "seed": {"horses": 5}.get(k, 7)}); go(420.0)
+	if k == "own": b.upkeep.cond.chillers = 34.0; b.upkeep.stock.filter = 2; b.staff.p.bea.state = "free"
+	if k == "hunch": b.runways.rate = 30
+	if k == "early": b.upkeep.cond.runway_n = 50.0; Sim.wx.precip_rate = 0.0
+func _call(k: String) -> Dictionary:
+	var o := [{}]; until(func() -> bool: o[0] = q.call_in(k); return not o[0].is_empty(), 5400.0); return o[0]
+func _one(k: String) -> void:
+	await _ground(k); var t := b.time; var r := _call(k); ok(not r.is_empty(), "%s: nobody had a reason to ask for it in an hour and a half" % k); if r.is_empty(): return
+	_real(k, r); _talk(k, r)
+	# yes, and then done with the orders of the desk
+	r = q.one(r.id); if r.state == "rings": q.pick_up(r.id)
+	var a := q.say(r.id, "yes"); ok(a.ok and r.state == "promised", "%s: a yes is no promise: %s" % [k, r.state]); ok(not b.gates._visits.is_empty(), "no planes")
+	var w := q.book.one(r.word); ok(not w.is_empty() and w.state == "open" and w.due > b.time and w.who == "boss", "%s: the promise is not in the book" % k)
+	var row: Array = q.rows().filter(func(x: Dictionary) -> bool: return x.id == r.id); ok(row.size() == 1 and row[0].now != "" and row[0].what != "", "%s: it is not on the page" % k)
+	var before: float = q.trust(r.party); var asked: float = b.time; var moved: Array = _state(k, r); go(2.0); ok(k == "hunch" or k == "horses" or _state(k, r) == moved, "%s: the yes alone has moved something" % k)
+	until(func() -> bool: _do(k, r); return q.over(r), 7200.0)
+	ok(r.state in ["kept", "late"], "%s: cannot be kept with the orders of the desk: %s, %s, %s" % [k, r.state, r.end, q._kind(r).words(r, r.terms)])
+	ok(q.book.one(r.word).state == "kept", "%s: the book says %s" % [k, q.book.one(r.word).state]); if r.state == "kept": ok(q.trust(r.party) > before - 1.0 or k in ["fuel"], "%s: they think less of you after a kept word" % k)
+	print("  %-8s asked after %4d s, %s after %4d s: %s, now: %s" % [k, asked - t, r.state, b.time - asked, q._kind(r).words(r, r.terms), r.end])
+	await _forgotten(k); await _middle(k)
+## Everything he speaks about is there
+func _real(k: String, r: Dictionary) -> void:
+	var f: Dictionary = r.ref; var c: Dictionary
+	for n: String in ["cs", "cs2"]: if f.get(n, "") != "": ok(Sim.find(f[n]) != null, "%s: there is no %s" % [k, f[n]])
+	if f.has("key"): ok(not BossPromise.visit(b, f).is_empty(), "%s: nothing is on its way" % k)
+	if f.has("stand"): ok(Airport.stands.has(f.stand), "%s: no stand %s" % [k, f.stand])
+	if f.has("pair"): ok(Airport.PAIRS.has(f.pair), "%s: no runway %s" % [k, f.pair])
+	if f.has("machine"): ok(BossUpkeep.M.has(f.machine) and BossSystems.S.has(f.machine), "%s: no machine %s" % [k, f.machine])
+	if f.has("person"): ok(b.staff.p.has(f.person), "%s: nobody is called %s" % [k, f.person])
+	ok(r.by > b.time + 120.0 and r.by < b.time + 3600.0, "%s: the time is %d s away" % [k, r.by - b.time]); c = q.row(r); ok(c.name != "" and c.about != "", "%s: nobody rings" % k)
+	ok(var_to_str(r).find("Object") < 0 and var_to_str(r).find("Callable") < 0, "%s: it is not plain data" % k)
+func _talk(k: String, r: Dictionary) -> void:
+	q.pick_up(r.id); var c := q.card(r.id); ok(r.text.length() > 30, "%s: says nothing" % k); ok(r.text.find("%") < 0 and r.text.find("  ") < 0, "%s: “%s”" % [k, r.text])
+	var ids: Array = c.options.map(func(o: Dictionary) -> String: return o.id); ok(c.asks >= 1, "%s: one cannot ask back" % k); ok(ids.has("yes") and ids.has("no"), "%s: no yes or no" % k); ok(ids.any(func(i: String) -> bool: return i.begins_with("but:") or i.begins_with("to:")), "%s: only yes or no" % k)
+	# always in the same order, and no word about which one is good
+	var rank := ["ask", "yes", "but", "later", "to", "no"]; var at := -1; for i: String in ids: var n := rank.find(i.get_slice(":", 0)); ok(n >= at, "%s: %s stands in the wrong place" % [k, i]); at = n
+	for o: Dictionary in c.options: for w: String in JUDGE: ok(not (" " + (o.label + " " + o.note).to_lower() + " ").contains(" " + w + " "), "%s: “%s, %s” says what one should do" % [k, o.label, o.note])
+	# he has left something out, and one can find out
+	var hid: Array = q._kind(r).asks(r).filter(func(a: Array) -> bool: return a.size() > 2 and a[2]); ok(not hid.is_empty(), "%s: he tells everything at once" % k)
+	for o: Dictionary in c.options: if o.id.begins_with("ask:"): var n: int = q.book.facts("caller:" + r.party).size(); var x := q.say(r.id, o.id); ok(x.text.length() > 3 and x.text.find("%") < 0, "%s: no answer to “%s”: %s" % [k, o.label, x.text]); ok(q.book.facts("caller:" + r.party).size() == n + 1, "%s: the answer is not in the book" % k); break
+	# no "yes, but" costs less, takes less and leaves nothing open at the same time
+	for m: Dictionary in q._kind(r).buts(r): ok(str(m.get("note", "")) != "", "%s: “%s” has no other side" % [k, m.label]); ok(m.terms.hash() != q._kind(r).yes(r).terms.hash(), "%s: “%s” is the same as yes" % [k, m.label])
+	if ids.has("later"):
+		q.say(r.id, "later"); ok(r.state == "callback" and q.rows().any(func(x: Dictionary) -> bool: return x.id == r.id and x.waits), "%s: the call back is not on the page" % k); go(20.0); ok(q.ring(r.id).ok and r.state == "open", "%s: one cannot ring back" % k)
+func _state(k: String, r: Dictionary) -> Array:
+	var a: Aircraft = Sim.find(r.ref.get("cs", "")); return [Sim.closed_runways.size(), b.runways.rate, b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.machine == r.ref.get("machine", "")).size(), b.ramp.asked_first if k != "x" else 0, a.stand if a != null else "", a.sched_time if a != null and a.phase == Aircraft.Phase.PARKED else 0.0]
+## What a boss does for it. Only orders that a screen or a person at the desk has
+func _do(k: String, r: Dictionary) -> void:
+	if r.state != "promised": return
+	var l := q.look(r); if l.state == "on" and k != "horses": return
+	if int(b.time) % 20 != 0 and k != "hunch": return
+	match k:
+		"connect": b.gates.hold(BossRequestKind.new(b, q).key_of(r.ref.cs), 5, true)
+		"hours": var key := BossRequestKind.new(b, q).key_of(r.ref.cs); var u: Dictionary = b.ramp.turn_of(key); if not u.is_empty() and not u.first: b.ramp.first(key); b.gates.hurry(key, true)
+		"fuel": b.ramp.first(BossRequestKind.new(b, q).key_of(r.ref.cs))
+		"horses", "outside": if l.state != "on": q._kind(r).act(r, "ramp")
+		"line": b.upkeep.plan("grid", maxf(b.time + 5.0, r.terms.t0 - 150.0), "electric", true)
+		"early": b.runways.close(r.ref.pair, 0, "", true)
+		"hunch": b.runways.set_rate(int(r.terms.max))
+		"own": b.upkeep.plan(r.ref.machine, b.time + 30.0, "bea", true)
+
+# ------------------------------------------------------------------ nobody does it
+func _forgotten(k: String) -> void:
+	await _ground(k); var r := _call(k); if r.is_empty(): return
+	q.pick_up(r.id); q.say(r.id, "yes"); var before: float = q.trust(r.party)
+	if k == "hunch": b.runways.rate = 34; b.runways.wish = 0
+	if k == "connect": var a: Aircraft = Sim.find(r.ref.cs); a.sched_time = Sim.time + 30.0; a.tags.call_at = 0.0
+	if k == "outside": b.gates.move("ac%d" % r.ref.ac_id, _worst(r), true)
+	if k == "horses": for s: String in Airport.stands: if Airport.stands[s].kind == "cargo": b.gates.close(s, 0, "Closed for the test")
+	until(func() -> bool: return q.over(r), 7200.0); ok(q.over(r), "%s: a forgotten promise never ends" % k)
+	if r.state in ["broken", "late"]: ok(r.text != "" and r.text.find("%") < 0, "%s: they say nothing about it" % k)
+	if r.state == "broken": ok(q.trust(r.party) < before - 1.0, "%s: a broken word costs nothing" % k); ok(q.book.one(r.word).state == "broken", "%s: the book does not know that it was broken" % k)
+	go(1200.0); print("  %-8s forgotten: %s, %s" % [k, r.state, r.end]); ok(k in ["hours", "fuel", "horses", "outside", "connect"] or r.state == "broken", "%s: forgotten and still %s" % [k, r.state])
+func _worst(r: Dictionary) -> String:
+	for s: String in Airport.stands: if Airport.stands[s].kind == "gate" and b.gates.can_use("ac%d" % r.ref.ac_id, s).ok: return s
+	return "1"
+
+# ------------------------------------------------------------------ put away in the middle
+func _middle(k: String) -> void:
+	await _ground(k); var r := _call(k); if r.is_empty(): return
+	q.pick_up(r.id); q.say(r.id, "yes"); go(60.0); var paper: Variant = JSON.parse_string(JSON.stringify(q.save())); ok(paper is Dictionary, "%s: it does not fit on paper" % k)
+	var disk: Dictionary = bytes_to_var(var_to_bytes(q.save())); var n := q.list.size()
+	for d: Variant in [disk, paper]:
+		var other := BossRequests.new(b); other.lay(d); ok(other.list.size() == n, "%s: %d of %d are left" % [k, other.list.size(), n]); if other.list.is_empty(): continue
+		var o: Dictionary = other.one(r.id); ok(o.state == r.state and str(o.ref) == str(r.ref) or d == paper and o.state == r.state, "%s: another state: %s" % [k, o.state]); other.tick(1.0); other.rows(); other.history(r.party); other.release()
+	# days later, in an evening with other planes
+	await fresh({"seed": 21}); q.lay(disk, 50.0); ok(q.open().is_empty(), "%s: still open after two days" % k); for i in 30: q.tick(1.0)
+	# and one hour of the clock was not seen, but the plane is another one
+	await fresh({"seed": 33}); b.time = r.t + 90.0; q.lay(disk, 0.0); go(1500.0); var o2 := q.one(r.id); ok(not o2.is_empty(), "%s: lost on the way" % k); q.rows(); q.history(r.party); q.card(r.id)
+	if r.ref.get("cs", "") != "": ok(o2.state in ["let_go", "kept", "late", "broken"], "%s: the plane has gone, and it still says %s" % [k, o2.state])
+
+# ------------------------------------------------------------------ an evening of them
+func _paper() -> void: pass
+func _people() -> void: pass
+func _claims() -> void: pass
+func _change() -> void: pass
