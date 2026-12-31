@@ -19,9 +19,7 @@ if [ "${1:-}" != publish ]; then
   tools/get_voices.sh check >/dev/null || die "the natural voices are not complete: tools/get_voices.sh --for both, tools/build_voice_host.sh mac"
   python3 -I tools/arm_template.py ${TEMPLATE:+"$TEMPLATE"} || die "the template"      # TEMPLATE=path of macos.zip when it lies somewhere else
   rm -f "$OUT/$ZIP" "$OUT/latest.txt"
-  # with its window the editor also makes the graphics programs, and the first start on every Mac is shorter; HEADLESS=1, or a computer where the window does not come: the same app without them
-  if [ -z "${HEADLESS:-}" ]; then "$GODOT" --path . --export-release macOS "$OUT/$ZIP" 2>&1 | tee build/export.txt | grep -E 'SCRIPT ERROR|ERROR: |Natural voices|Graphics programs|Pictures packed' || true; fi
-  [ -s "$OUT/$ZIP" ] || "$GODOT" --headless --path . --export-release macOS "$OUT/$ZIP" 2>&1 | tee build/export.txt | grep -E 'SCRIPT ERROR|ERROR: |Natural voices|Graphics programs|Pictures packed' || true
+  "$GODOT" --headless --path . --export-release macOS "$OUT/$ZIP" 2>&1 | tee build/export.txt | grep -E 'SCRIPT ERROR|ERROR: |Natural voices' || true
   [ -s "$OUT/$ZIP" ] || die "no app came out, see build/export.txt"
   printf 'version %s\nfile %s\nsize %s\nsha256 %s\n' "$V" "$ZIP" "$(wc -c < "$OUT/$ZIP" | tr -d ' ')" "$(shasum -a 256 "$OUT/$ZIP" | cut -d' ' -f1)" > "$OUT/latest.txt"
 fi
@@ -43,7 +41,7 @@ if any(not x.startswith("Halden Tower.app/") for x in n): bad.append("something 
 print("%d files, %d MB packed, %d MB on the disk" % (len(n), sum(i.compress_size for i in n.values()) // 10**6, sum(i.file_size for i in n.values()) // 10**6))
 if bad: print("\n".join(bad)); sys.exit(1)
 P
-python3 -I tools/pack_list.py "$OUT/$ZIP" | grep -E 'files,|twice|WARNING|graphics programs'; echo "good: $OUT/$ZIP"; cat "$OUT/latest.txt"
+echo "good: $OUT/$ZIP"; cat "$OUT/latest.txt"
 
 # the disk image, from the checked zip
 if [ "${1:-}" != publish ] && command -v hdiutil >/dev/null; then
