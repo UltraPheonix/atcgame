@@ -491,6 +491,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 		var al := clampf(floorf((gsf - 120.0) / 500.0) * 500.0, 1500.0, 4000.0)
 		if ac.asg_alt > 0.0 and ac.asg_alt < al: al = ac.asg_alt
 		al = maxf(al, _mva(ac.pos))
+		if al < ac.asg_alt - 50.0 and ac.asg_alt < gsf + 350.0 and not check(ac, predict(ac, hdg, al), 9)[0]: al = ac.asg_alt      # somebody on the final beside it is less than 1,000 feet below that: it stays where it is until the glide path takes it down
 		if absf(al - ac.asg_alt) > 50.0: cmds.append({"t": "ALTITUDE", "ft": al})
 		cmds.append({"t": "APPROACH", "runway": rw, "kind": "ILS"})
 		if not G.is_slow(ac.type) and (ac.asg_speed < 0.0 or ac.asg_speed > 185.0): cmds.append({"t": "SPEED", "kt": 180.0})
@@ -767,6 +768,13 @@ func _departure(ac: Aircraft) -> Dictionary:
 		if a > asg + 50.0 and (a - asg >= 1900.0 or a == top or asg - alt < 500.0):
 			cmds.append({"t": "ALTITUDE", "ft": a}); u = maxf(u, 36.0 + clampf(12.0 - (asg - alt) / 250.0, 0.0, 14.0))
 			if why == "": why = "Clear above: let it climb"
+	var floor_ := _mva_way(ac, use_h if use_h >= 0.0 else _is_flying(ac), 8000.0)      # kept low because somebody was above it: not into the hills
+	if floor_ > asg + 50.0:
+		if cmds.any(func(x): return x.t == "ALTITUDE"): u = maxf(u, 80.0)      # before the others on a busy frequency
+		elif sim.time - m.alt_t > 10.0 and check(ac, predict(ac, use_h, floor_), 16)[0]: cmds.append({"t": "ALTITUDE", "ft": floor_}); u = maxf(u, 80.0); why = "High ground ahead: %d feet is the minimum there" % int(floor_)
+		elif ac.request != &"CHECKIN" and not _hold(ac):
+			var low := _lower_ground(ac, asg)
+			if low >= 0.0: return {"cmds": [{"t": "HEADING", "hdg": low, "turn": _turn(ac, low)}], "why": "High ground ahead and traffic above it: turn it away", "u": 84.0, "avoid": true}
 	# ---- hand over
 	var out := Vector2(ac.pos.x, ac.pos.z).length() / Units.M_PER_NM
 	if ac.checked_in and ac.request != &"CHECKIN" and cmds.is_empty() and asg >= top - 50.0 and (alt > 8000.0 or alt > top - 1500.0) and out > 9.0 and ac.direct_fix == fx:
