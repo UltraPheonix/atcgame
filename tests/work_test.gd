@@ -1,6 +1,7 @@
 extends RefCounted
 ## The long glass of a desk (panels/work.gd): one choice of plane for list, map and Talk; a plane that calls opens its answer; what the page has opened by itself never gets in the way;
-## what is said stands beside the plane; "Say it" sends.  --out=DIR [--shots=half,speak,nobody,orders,air,wind] pictures of it with real traffic (needs a display)
+## what is said stands beside the plane; "Say it" sends.  the parts work wherever a layout puts them.
+## --out=DIR [--shots=half,speak,nobody,orders,air,wind] [--layout=res://panels/work_layout_map.gd] pictures of it with real traffic (needs a display)
 var tree: SceneTree; var f := []; var page: Control; var view: SubViewport; var brain: Node; var _field: AirportSystems
 func ok(c: bool, t: String) -> void: if not c: f.append(t)
 func _run(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)
@@ -19,11 +20,19 @@ func run() -> Array:
 	if AirportSystems.it == null or not is_instance_valid(AirportSystems.it): _field = AirportSystems.new(); tree.root.add_child(_field)
 	Game.start_shift({"seed": 21, "hour": 17.0, "weather": "fair", "traffic": 1.0, "minutes": 60.0, "events": false, "dynamic_weather": false, "cold_start": false, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}}); Sim.running = false
 	_run(float(a.get("at", "1240"))); Game.staffing = {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}; Bus.staffing_changed.emit(); Game.set_active_position(&"TWR"); Game.select(null)
-	view = SubViewport.new(); view.size = PanelRegistry.P.work_twr.res; view.disable_3d = true; view.msaa_2d = Viewport.MSAA_4X; tree.root.add_child(view); page = PanelScreen.make_content("work_twr"); view.add_child(page); await _frames(20)
+	await _show(a.get("layout", ""))
 	if a.has("out") and DisplayServer.get_name() != "headless": await _pictures(a)
 	else: await _behaves()
 	Game.select(null); view.queue_free(); brain.queue_free(); if _field: _field.queue_free()
 	await _frames(2); return f
+
+## The page, in the usual arrangement or in another one
+func _show(layout: Variant) -> void:
+	if view != null: Game.select(null); view.queue_free(); await _frames(2)
+	view = SubViewport.new(); view.size = PanelRegistry.P.work_twr.res; view.disable_3d = true; view.msaa_2d = Viewport.MSAA_4X; tree.root.add_child(view)
+	if layout is String and layout == "": page = PanelScreen.make_content("work_twr")
+	else: page = WorkScreen.new(); page.setup({"position": &"TWR", "layout": layout})
+	view.add_child(page); await _frames(20)
 
 const Calls := ["CROSS", "TAKEOFF", "LANDING"]
 func _calls(x: Aircraft) -> bool: return String(x.request) in Calls and not PanelCommon.sos(x)
@@ -37,7 +46,7 @@ func _behaves() -> void:
 	var x := await _until_open(); ok(x != null, "no plane called whose answer can be given at once"); if x == null: return
 	ok(page.planes.strips.has(x.id) and page.planes.strips[x.id].bay == "calls", "who calls stands on top of the list")
 	ok(brain.stack.size() == 1 and brain.stack[0].t == page.ANSWER[String(x.request)], "touching a plane that calls opens the answer to what it asked: %s for %s" % [brain.stack, x.request])
-	ok(page.only_opened(), "it knows that nobody has touched this order")
+	ok(page.only_opened(), "it knows that nobody has touched this order"); ok(brain.open_count() == 0, "a trainee answers with one touch: everything is filled in, %s" % [brain.stack])
 	# another plane: the untouched order is forgotten, a touched one is kept
 	Game.select(null); ok(not brain._drafts.has(x.id), "an order nobody has touched is not kept"); Game.select(x); ok(brain.stack.size() == 1, "it opens again")
 	page.talk.page.say("HOLD_POSITION" if x.on_ground else "SPEED"); ok(brain.stack.size() <= 1, "another order takes its place"); brain.clear(); page.talk.page.say(page.ANSWER[String(x.request)])
@@ -57,8 +66,10 @@ func _behaves() -> void:
 	# Field | Air: only the one that is shown works
 	page.set_mode("air"); await _frames(3); ok(page.air.is_visible_in_tree() and not page.field.is_visible_in_tree(), "Air shows the radar"); page.set_mode("field")
 	page.unfold(true); ok(page.status.visible, "the top line unfolds"); page.unfold(false)
+	await _asked_for()
 	await _all_orders()
 	_next_ones()
+	await _elsewhere(); x = await _until_open(); ok(x != null, "nobody called afterwards"); if x == null: return
 	# say it
 	brain.clear(); page.talk.page.say(page.ANSWER[String(x.request)]); for i in 12:
 		var q: Dictionary = brain.current_slot(); if q.is_empty(): break
@@ -127,3 +138,46 @@ func _next_ones() -> void:
 	var last: int = p.bay("soon").list[-1]; p.later._gui_input(e); ok(p.bay("soon").list.size() <= 4 and not last in p.bay("soon").list, "another touch only the first")
 	Game.select(p.strips[last].ac if p.strips.has(last) else Sim.aircraft.filter(func(a): return a.id == last)[0]); p.tick(0.1); ok(last in p.bay("soon").list, "the chosen plane is always shown")
 	p.set_show("all"); ok(not p.later.visible, "with everybody shown there is no such line"); p.set_show("mine"); Game.select(null); p.tick(0.1)
+
+## What a pilot has asked for by name is filled in, also for a controller who decides the rest alone.
+func _asked_for() -> void:
+	Settings.set_v("game/help", "controller", false)
+	for q in [[&"CROSS", "CROSS", func(a): return StripLogic.cross_runway(a)], [&"TAKEOFF", "TAKEOFF", func(a): return a.assigned_runway], [&"LANDING", "LAND", func(a): return a.approach_runway]]:
+		Game.select(null); brain._drafts.clear(); var y: Aircraft = _until(func(a): return a.request == q[0] and not PanelCommon.sos(a)); if y == null: print("  nobody asked for ", q[0]); continue
+		Game.select(y); brain.clear(); brain.pick(q[1]); var c: Dictionary = brain.cmd_of(q[1]); ok(str(c.get("runway", "")) == q[2].call(y), "%s asks for %s: %s" % [y.callsign, q[2].call(y), c]); if q[1] == "CROSS": ok(brain.open_count() == 0, "to let him cross is one touch: %s" % [c])
+		brain.clear()
+	Game.select(null); Settings.set_v("game/help", "trainee", false)
+
+## A band of the planes that wait on top, the list at the right, the answer in the middle of the map: only to see that nothing depends on a place.
+class Band extends "res://panels/work_layout.gd":
+	func parts() -> Dictionary: return {"waiting": {}, "top": {}, "planes": {}, "order": {"shows": ["who", "said", "answer", "say"]}, "radio": {}, "modes": {}}
+	func map() -> Rect2: return Rect2(0, 176, w.size.x - 440.0, w.size.y - 176.0)
+	func over() -> Array: return ["order"]
+	func lines() -> Array: return []
+	func place() -> Dictionary:
+		var m := map(); var out := {"waiting": Rect2(0, 0, w.size.x, 120), "top": Rect2(0, 120, w.size.x, TOP), "planes": Rect2(m.end.x, 176, 440, 600), "radio": Rect2(m.end.x, 776, 440, w.size.y - 776.0), "modes": Rect2(m.position + Vector2(10, 10), Vector2(190, 46)), "status": Rect2(m.position, Vector2(m.size.x, STATUS_H))}
+		if w.chosen() != null: out.order = Rect2(700, 300, 620, minf(w.need("order"), m.size.y - 130.0))
+		return out
+
+func _touch(p: Vector2) -> void:
+	var m := InputEventMouseMotion.new(); m.position = p; m.global_position = p; view.push_input(m); await _frames(1)
+	for down in [true, false]: var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down; e.position = p; e.global_position = p; view.push_input(e); await _frames(1)
+
+## The same parts in two other arrangements: nothing lies over anything it should not, and a touch does what it says.
+func _elsewhere() -> void:
+	for l: Variant in ["res://panels/work_layout_map.gd", Band.new()]:
+		await _show(l); var name_ := "map" if l is String else "band"; var x := await _until_open(); if x == null: ok(false, "nobody called for the layout " + name_); continue
+		page.arrange(); await _frames(4); var glass := Rect2(Vector2.ZERO, page.size); var over: Array = page.layout.over()
+		for n: String in page.parts:
+			var c: Control = page.parts[n]; if not c.visible: continue
+			var r := Rect2(c.position, c.size); ok(glass.encloses(r), "%s: %s lies outside the glass, %s" % [name_, n, r])
+			for o: String in page.parts: if o > n and page.parts[o].visible and not (n in ["modes"] or o in ["modes"]): ok(not r.grow(-1.0).intersects(Rect2(page.parts[o].position, page.parts[o].size).grow(-1.0)), "%s: %s lies over %s" % [name_, n, o])
+			if n in ["order", "say"]: ok(c.targets.size() > 0, "%s: nothing to touch on %s" % [name_, n])
+		if page.layout.tied() != "": # beside the plane, not on him
+			var p: Vector2 = page.spot(x) + page.map_rect().position; var r := Rect2(page.parts.order.position, page.parts.order.size); ok(not r.has_point(p) and p.distance_to(p.clamp(r.position, r.end)) < 270.0, "%s: the answer stands beside the plane, %s and %s" % [name_, r, p])
+			ok(page.keep.any(func(k): return k.encloses(Rect2(r.position - page.map_rect().position, r.size))), "%s: no labels under the answer" % name_)
+		if page.parts.has("waiting"): var w: Dictionary = page.parts.waiting.bay("calls"); ok(x.id in w.list and page.planes.bay("calls").is_empty(), "%s: who waits stands apart from the others" % name_); if w.list.size() > 1: ok(page.parts.waiting.strips[w.list[1]].target.x > 400.0, "%s: beside each other on a wide part" % name_)
+		var key: Control = page.parts.say if page.parts.has("say") else page.parts.order; var k: Dictionary = key.find("say_it"); ok(not k.is_empty() and brain.open_count() == 0, "%s: the answer can be said at once" % name_); if k.is_empty(): continue
+		await _touch(key.position + k.r.get_center()); ok(brain.stack.is_empty(), "%s: a touch on Say it sends it" % name_)
+		ok(page.part_at(page.map_rect().get_center()) != "", "%s: the pointer knows where it is" % name_)
+	await _show("")

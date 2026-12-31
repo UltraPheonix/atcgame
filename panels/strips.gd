@@ -9,6 +9,7 @@ const NOTE_H := 40.0
 const Long := preload("res://panels/strips_long.gd")
 
 var inside := false              ## a part of the long glass of a desk (panels/work.gd): no title of its own, who calls stands on top in large rows, everybody else in one line
+var only: Array = []             ## inside: just these groups, or with a minus all but these (panels/work_layout.gd: "waiting")
 var top_h := TOP
 var hovered := false             ## the pointer is over the rows
 var _due := {}                   ## aircraft id -> what the brain says about a plane that calls (inside only)
@@ -79,6 +80,7 @@ func _make_bays() -> void:
 	var old := {}
 	for b in bays: old[b.id] = b
 	bays = StripLogic.bays(position_id) if not inside else Long.bays(position_id)
+	if not only.is_empty(): bays = bays.filter(func(b): return b.id in only or str(only[0]).begins_with("-") and not "-" + str(b.id) in only)
 	for b in bays:
 		b.list = old.get(b.id, {}).get("list", []); b.manual = old.get(b.id, {}).get("manual", false); b.y = 0.0; b.sy = 0.0; b.h = 0.0
 		if b.has("pair") and not _heads.has(b.pair):
@@ -128,6 +130,7 @@ func tick(d: float) -> void:
 	var key := {}; for ac in soon: key[ac.id] = StripLogic.calls_in(ac, position_id)
 	soon.sort_custom(func(x, y): return key[x.id] < key[y.id])
 	var room := maxi(0, int((view.size.y - _own_need(here) - UiKit.BAY_H) / _hb("soon"))) if show == "mine" else 99
+	if bay("soon").is_empty(): soon = []
 	if inside: room = later.share(soon, room) if show == "mine" else later.off(room)
 	for ac in soon.slice(0, room):
 		here[ac.id] = true; var s: FlightStrip = strips.get(ac.id)
@@ -177,11 +180,14 @@ func _own_need(here: Dictionary) -> float:
 	for b in bays:
 		if b.id in ["soon", "rest"]: continue
 		var k: int = n.get(b.id, 0) + (1 if b.has("pair") and PanelCommon.blocked.has(b.pair) else 0)
-		need += 0.0 if k == 0 and _hides(b) else UiKit.BAY_H + k * _hb(b.id)
+		need += 0.0 if k == 0 and _hides(b) else UiKit.BAY_H + ceili(k / float(_cols(b.id))) * _hb(b.id)
 	return need
 
 ## How high the rows of a group are: on the long glass only who calls gets a large one.
 func _hb(id: String) -> float: return _h if not inside else (Long.CALL_H if id in ["calls", "sos"] else Long.LINE_H)
+
+## How many of them stand beside each other
+func _cols(id: String) -> int: return maxi(1, int(size.x / Long.CARD_W)) if inside and id in ["calls", "sos"] else 1
 
 ## Groups that show no headline while nobody is in them.
 func _hides(b: Dictionary) -> bool: return b.id in ["sos", "soon", "rest"] or inside and not b.has("pair") and b.id != "calls" or not b.has("pair") and position_id == &"TWR"
@@ -264,10 +270,12 @@ func _layout() -> void:
 		if n == 0 and _hides(b): b.h = 0.0; b.sy = y; continue # nobody there: no headline either
 		var h := _hb(b.id); y += UiKit.BAY_H; b.sy = y
 		if mark: y += h
-		for id in b.list:
-			var s: FlightStrip = strips[id]; s.full_w = _w
+		var cols := _cols(b.id); var cw := _w / cols
+		for i in n:
+			var s: FlightStrip = strips[b.list[i]]; s.full_w = cw
 			if s.size.y != h: s.size.y = h; s.queue_redraw()
-			s.target = Vector2(0, y); y += h
+			s.target = Vector2((i % cols) * cw, y + (i / cols) * h)
+		y += ceili(n / float(cols)) * h
 		if inside and b.id == "soon" and later.visible: later.position = Vector2(0, y); later.size = Vector2(_w, Long.LINE_H); y += Long.LINE_H
 		b.h = y - b.y
 		if b.has("pair"): _heads[b.pair].position = Vector2(0, b.y); _heads[b.pair].size.x = _w
@@ -275,7 +283,7 @@ func _layout() -> void:
 
 func _need(b: Dictionary) -> float:
 	var n: int = b.list.size() + (1 if b.has("pair") and PanelCommon.blocked.has(b.pair) else 0)
-	return 0.0 if n == 0 and _hides(b) else UiKit.BAY_H + n * _hb(b.id) + (Long.LINE_H if inside and b.id == "soon" and later.visible else 0.0)
+	return 0.0 if n == 0 and _hides(b) else UiKit.BAY_H + ceili(n / float(_cols(b.id))) * _hb(b.id) + (Long.LINE_H if inside and b.id == "soon" and later.visible else 0.0)
 
 ## The words on the strips follow in the next pictures, a few at a time.
 var _todo := []

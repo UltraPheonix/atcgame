@@ -42,7 +42,7 @@ about 35 degrees from flat so that no screen is seen edge-on; the top edge of th
 7. **A fact has one home.** Other screens show it only when it is needed there to decide.
 8. **Words:** whole words, plain English, sentence case. "Slowing", "6 miles out", "Ready 1:19". Codes only where real controllers use them and the player has learned them.
 9. **Calm:** things keep their place. Only orange and red may pulse, slowly. A new strip slides in; nothing jumps.
-10. All colours, sizes and shapes come from `ui/kit.gd`; no numbers of colour in the panels. The palette is one table, so the look can be changed in one place.
+10. All colours, sizes and shapes come from `ui/kit.gd`; no numbers of colour in the panels. What they look like stands in one file, `ui/style.gd`: another look is another file like it, named in one line at the top of `ui/kit.gd`.
 11. Night and age: the brightness knob and the reflections of core/screen.gdshader still apply; day and night must both be readable.
 
 Maps: see above. White numbers of the direction in use, planes as true silhouettes, the way ahead of the chosen plane as a white dashed line, a runway with a plane on it with a sand edge. The field may be stretched north to south so that it fills the screen.

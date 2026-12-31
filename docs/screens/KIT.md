@@ -1,6 +1,6 @@
 # The kit: how to build a screen
 
-`ui/kit.gd` (`UiKit`), `ui/kit_field.gd` (`KitField`) and `ui/kit_labels.gd` (`KitLabels`). Every colour, size and shape comes from here: **no `Color("...")` in a panel.** The rules are in `SCREENS.md`,
+`ui/kit.gd` (`UiKit`), `ui/kit_field.gd` (`KitField`) and `ui/kit_labels.gd` (`KitLabels`). Every colour, size and shape comes from here: **no `Color("...")` in a panel.** What they look like (letters, colours, sizes, thickness of lines, the shape of a row, a key, a blank, a plane and its label) stands in `ui/style.gd` alone; a new look is a copy of that file, named in the line `const Style` of `ui/kit.gd`. The rules are in `SCREENS.md`,
 the targets are `tower_station.jpg` and `boss_desk_busy.jpg` beside this file, all parts in one picture: `kit.jpg` (made by the suite `kit_look`, `--out=dir`).
 The look: grids with 2 px hairlines, a small grey caption with its value, no round corners, no coloured buttons. Orange only for what needs the player now, red only for danger.
 
@@ -17,7 +17,7 @@ All four stations have the same frame. **0.45 mm per pixel**, every main screen 
 A script that does not exist yet shows black glass with its name, so just create the file. Other desks (ramp, airfield, flow, systems, boss): use the same frame and the same scale if you can;
 with another scale pass `k = 0.45 / your millimetres per pixel` as the last argument of every part.
 
-## Colours (one table at the top of ui/kit.gd)
+## Colours (one table at the top of ui/style.gd)
 `BG` glass, `UP` top line and headlines, `UP2` the chosen row, `UP3` on or under the pointer, `LINE` the hairline, `LINE2` edges and scales, `ON` white (callsigns, titles, chosen), `TEXT`, `DIM` captions, `FAINT`.
 `ARR` arriving, `DEP` departing, `CAR` vehicles, `WAIT` needs you (ground `WAIT_BG`), `BAD` danger (`BAD_BG`), `GO` free or good. Maps: `M_...`.
 The old names (`RAISED`, `ACCENT`, `WARN`, `ALERT`, `GOOD`, ...) still work and point at these.

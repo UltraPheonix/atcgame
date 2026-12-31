@@ -10,6 +10,7 @@ extends RefCounted
 ##
 ## m(world) -> pixel, back(pixel) -> world; s = pixels per metre east to west, sz = north to south.
 
+const Style := UiKit.Style
 const X0 := -2050.0
 const X1 := 2050.0
 const Z0 := -985.0
@@ -46,7 +47,7 @@ func see(a: Vector2, b: Vector2, g := 30.0) -> bool: return rect.grow(g).interse
 ## opt: busy {pair: true} tints a runway sand; closed {pair: true} red and crossed; use: runway ends in use (their numbers are white);
 ## letters (true), stands (true), numbers of stands (true), terminal (true)
 func draw(ci: CanvasItem, opt := {}) -> void:
-	var w := pave(); var lw := 1.5 * k; var lines := []
+	var w := pave(); var lw := Style.MAP_LINE * k; var lines := []
 	var slab := func(x0: float, x1: float, z0: float, z1: float, grow: float, col: Color): var a := at(x0, z0); ci.draw_rect(Rect2(a, at(x1, z1) - a).grow(grow), col)
 	for id in Airport.edges:
 		var e: Dictionary = Airport.edges[id]
@@ -64,7 +65,7 @@ func draw(ci: CanvasItem, opt := {}) -> void:
 	for q in aprons: slab.call(q[0], q[1], q[2], q[3], 0.0, UiKit.M_PAVE)
 	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_PAVE, w)
 	for q in joints: ci.draw_circle(q, w * 0.5, UiKit.M_PAVE, true, -1.0, true)
-	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_LINE, 1.2 * k, true)
+	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_LINE, Style.MAP_CENTRE * k, true)
 	# buildings
 	if opt.get("terminal", true):
 		var t: Dictionary = Airport.TERMINAL; var pts := PackedVector2Array([at(t.x0, t.z0 + 8), at(t.x1, t.z0 + 8), at(t.x1, t.z1), at(230, t.z1), at(230, t.z1 + 30), at(-230, t.z1 + 30), at(-230, t.z1), at(t.x0, t.z1)])
@@ -74,7 +75,7 @@ func draw(ci: CanvasItem, opt := {}) -> void:
 	if opt.get("stands", true):
 		for id in Airport.stands:
 			var st: Dictionary = Airport.stands[id]; ci.draw_line(at(st.x, st.z + 8.0), at(st.x, st.z - 34.0), UiKit.M_STAND, maxf(1.2 * k, 0.4 * s), true)
-			if opt.get("numbers", true) and (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(at(st.x, st.z + 46.0)): UiKit.label(ci, Rect2(at(st.x, st.z + 46.0) - Vector2(20, 11) * k, Vector2(40, 22) * k), str(id), int(17 * k), UiKit.M_RING_NO, UiKit.CENTER)
+			if opt.get("numbers", true) and (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(at(st.x, st.z + 46.0)): UiKit.label(ci, Rect2(at(st.x, st.z + 46.0) - Vector2(20, 11) * k, Vector2(40, 22) * k), str(id), int(Style.S_MAP_GATE * k), UiKit.M_RING_NO, UiKit.CENTER)
 	for pair in Airport.PAIRS: runway(ci, pair, opt)
 	# stop bars: where a plane must wait before a runway
 	for id in Airport.nodes:
@@ -103,7 +104,7 @@ func runway(ci: CanvasItem, pair: String, opt := {}) -> void:
 		for u in [0.12, 0.31, 0.5, 0.69, 0.88]: UiKit.cross(ci, a.lerp(b, u), h * 0.36, UiKit.BAD, 3.0 * k)
 	var ends := pair.split("/"); var use: Array = opt.get("use", [])
 	for i in 2:
-		var lit: bool = ends[i] in use; var fs := int((25 if lit else 20) * k); var tw := UiKit.width(ends[i], fs, lit); var p := (a - Vector2(tw + 12 * k, 0)) if i == 0 else (b + Vector2(12 * k, 0))
+		var lit: bool = ends[i] in use; var fs := int((Style.S_MAP_USE if lit else Style.S_MAP_END) * k); var tw := UiKit.width(ends[i], fs, lit); var p := (a - Vector2(tw + 12 * k, 0)) if i == 0 else (b + Vector2(12 * k, 0))
 		if rect.grow(4).has_point(p) and rect.grow(4).has_point(p + Vector2(tw, 0)): UiKit.text(ci, p + Vector2(0, fs * 0.36), ends[i], fs, UiKit.ON if lit else UiKit.FAINT, lit)
 
 ## The rectangles that labels should leave free: runways a little, letters more. For KitLabels.solve().
@@ -145,12 +146,12 @@ func _free(c: Vector2, along: bool) -> Vector2:
 	return c
 
 func letter(ci: CanvasItem, c: Vector2, n: String, col := UiKit.M_NAME) -> void:
-	var fs := int(19 * k); var w := UiKit.width(n, fs, true) + 6 * k; var r := Rect2(c - Vector2(w * 0.5, 10 * k), Vector2(w, 20 * k)); ci.draw_rect(r, UiKit.BG); UiKit.label(ci, r, n, fs, col, UiKit.CENTER, true)
+	var fs := int(Style.S_MAP_WAY * k); var w := UiKit.width(n, fs, true) + 6 * k; var r := Rect2(c - Vector2(w * 0.5, 10 * k), Vector2(w, 20 * k)); ci.draw_rect(r, UiKit.BG); UiKit.label(ci, r, n, fs, col, UiKit.CENTER, true)
 
 ## One plane, true to its type. on = the white ring of the plane you work with.
 func plane(ci: CanvasItem, ac: Aircraft, col: Color, base := 30.0, on := false) -> void:
 	var c := m(ac.pos); var l := len_px(ac.type, base); UiKit.plane(ci, c, turn(ac.heading), col, l, ac.type)
-	if on: ci.draw_arc(c, l * 0.5 + 6 * k, 0, TAU, 48, UiKit.ON, 2.0 * k, true)
+	if on: Style.ring(ci, c, l * 0.5, k)
 
 ## A vehicle: an open violet square.
 func car(ci: CanvasItem, p: Vector3, col := UiKit.CAR) -> void:
@@ -160,4 +161,4 @@ func car(ci: CanvasItem, p: Vector3, col := UiKit.CAR) -> void:
 func way(ci: CanvasItem, route: Array, col := UiKit.ON, walk := 0.0) -> void:
 	var pts := PackedVector2Array()
 	for n in route: if n is Vector3 or Airport.nodes.has(n): pts.append(m(n if n is Vector3 else Airport.nodes[n].p))
-	if pts.size() > 1: UiKit.dash(ci, pts, col, 2.0 * k, 7.0 * k, 6.0 * k, walk)
+	if pts.size() > 1: UiKit.dash(ci, pts, col, Style.MAP_WAY * k, 7.0 * k, 6.0 * k, walk)
