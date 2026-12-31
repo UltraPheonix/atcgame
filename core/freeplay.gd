@@ -60,6 +60,7 @@ var _lines: Array = []                   ## [{t, who, text}] waiting to be said
 var _voice: AudioStreamPlayer
 var _key := ""
 var _opening := false
+var _was := {}                           ## the cause of the day as it was saved
 var _began := false                      ## day_began was sent
 var _rest := 0                           ## s on a seat of the break room
 var _rng := RandomNumberGenerator.new()
@@ -80,7 +81,7 @@ static func date_of(n: int) -> Dictionary: return Almanac.date(n)
 
 # ================================================================== opening, continuing
 func open(s: Dictionary) -> void:
-	file = str(s.get("file", "")); setup = _sane_setup(s); hours.clear(); days.clear(); tally = CALM.duplicate(); totals = CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": setup.day}, true); incident = {}; news = []; today = {}; boss = {}
+	file = str(s.get("file", "")); setup = _sane_setup(s); hours.clear(); days.clear(); tally = CALM.duplicate(); totals = CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": setup.day}, true); incident = {}; news = []; today = {}; _was = {}; boss = {}
 	crew = Crew.new(); _mail = 0
 	_start({"day": setup.day, "hour": setup.hour}, {"cold_start": setup.cold_start, "weather": setup.weather, "flow": setup.flow})
 
@@ -123,6 +124,8 @@ func resume(from := "") -> String:
 		_start({"day": clampi(int(Keep.fit(Almanac.FIRST_DAY, s.get("day"))), 3650, 60000), "hour": clampf(Keep.fit(8.0, s.get("hour")), 0.0, 23.99)}, _weather_of(s).merged({"cold_start": Keep.fit(false, s.get("cold"))}))
 		_machines(s); BossMemory.after_machines(); _mend_later(); if s.get("score") is Dictionary and Sim.scoring is ScoreKeeper: Sim.scoring.load(s.score)
 		came = clampf(Keep.fit(came, s.get("came")), came - 240.0, came); totals.visits -= 1; _mark = _counters(); _open_hour = Keep.fit({}, s.get("open_hour")); _runways_of(s)
+		if str(s.get("atis", "")) in AtisBuilder.LETTERS.split(""): Sim.publish_atis(s.atis)
+	_lights_of(s)
 	if r.text != "": Bus.toast.emit(r.text, "warn")
 	return ""
 
@@ -135,7 +138,7 @@ func _take(s: Dictionary) -> void:
 	setup = _sane_setup(s.setup if s.get("setup") is Dictionary else {})
 	hours = _sums(s.get("hours"), KEEP_HOURS); days = _sums(s.get("days"), KEEP_DAYS); tally = Keep.fit(CALM, s.get("tally")); totals = Keep.fit(CALM.merged({"days": 0, "visits": 0, "accidents": 0, "since": Almanac.FIRST_DAY}), s.get("totals"))
 	incident = Keep.fit({}, s.get("incident", {})); if not incident.is_empty(): incident = Keep.fit({"day": 0, "hour": 0.0, "pair": "", "at": 0.0, "runway_until": 0.0, "slow_until": 0.0, "shut": false, "text": ""}, incident)
-	crew = Crew.new(); crew.load(s.crew if s.get("crew") is Dictionary else {}); news = []; today = {}; boss = s.boss if s.get("boss") is Dictionary and setup.boss != "" else {}
+	crew = Crew.new(); crew.load(s.crew if s.get("crew") is Dictionary else {}); news = []; today = {}; _was = s.today if s.get("today") is Dictionary else {}; boss = s.boss if s.get("boss") is Dictionary and setup.boss != "" else {}
 
 static func _sums(v: Variant, most: int) -> Array:
 	if not v is Array: return []
@@ -153,6 +156,7 @@ func _weather_of(s: Dictionary) -> Dictionary:
 func collect() -> Dictionary:
 	_count(); var wx := Keep.of(Sim.wx); var sys := _systems()
 	var s := {"setup": setup.merged({"staffing": _desks()}, true), "rwy": Sim.rwy_config, "open_hour": _open_hour, "day": day(), "hour": Sim.hour, "came": came, "flow": Sim.rwy_config.flow, "wx": wx, "hours": hours, "days": days, "tally": tally, "totals": totals, "incident": incident, "crew": crew.save(), "cold": Startup.it != null and Startup.it.quiet(), "machines": {}}
+	s.today = today; s.atis = str(Sim.atis.get("letter", "A")); s.lights = Game.lighting.duplicate(true); s.lights.erase("power")
 	if Sim.weather != null and Sim.weather.has_method("save"): s.weather = Sim.weather.save()
 	if Sim.scoring is ScoreKeeper: s.score = Sim.scoring.save()
 	if BossMode.brain != null: s.boss = BossMemory.of(BossMode.brain)
@@ -173,6 +177,12 @@ func _runways_of(s: Dictionary) -> void:
 	var r: Variant = s.get("rwy"); if not Game.is_player(&"TWR") or not r is Dictionary or r.get("flow") != Sim.rwy_config.flow: return
 	for k in ["arr", "dep"]: if not r.get(k) is Array or r[k].is_empty() or not r[k].all(func(x): return AirportField.SIDE.has(x)): return
 	if r.arr != Sim.rwy_config.arr or r.dep != Sim.rwy_config.dep: Sim.set_runway_config(r.duplicate(true)); Sim.publish_atis()
+
+## The lights of the airfield as he had set them.
+func _lights_of(s: Dictionary) -> void:
+	if not s.get("lights") is Dictionary: return
+	Game.reset_lighting(); var l: Dictionary = Keep.fit(Game.lighting, s.lights); Keep.only(l, Game.lighting.keys()); for k in ["rwy", "als", "papi"]: Keep.only(l[k], Airport.PAIRS.keys())
+	Game.lighting = l; Bus.lighting_changed.emit(l)
 
 static func _systems() -> TowerSystems:
 	return Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null
@@ -311,7 +321,7 @@ func _new_day() -> void:
 	var rng := RandomNumberGenerator.new(); rng.seed = hash("cause %d %d" % [d, int(totals.get("since", 0))]); var last := days.filter(func(x): return int(x.day) < d).slice(-3).map(func(x): return x.get("cause", "")); var wd := DayCurve.weekday_of(date_of(d))
 	var l: Array = load(causes).get_script_constant_map().get("LIST", []).filter(func(x): return not x.id in NOT_CAUSES and not x.id in last and wd in ONLY_ON.get(x.id, [wd])); if l.is_empty() or rng.randf() < 0.3: return
 	var x: Dictionary = l[rng.randi() % l.size()]; var h: float = rng.randf_range(x.hours[0], x.hours[1]); var from := abs_hour(d + int(h < 4.0), h); var to := from + clampf(CAUSE_MIN * DayCurve.speed(Sim) / 60.0, 1.25, 8.0)
-	if now() > lerpf(from, to, 0.5): return
+	if now() >= to or now() > lerpf(from, to, 0.5) and str(_was.get("id", "")) != str(x.id): return      # too late to begin, unless he was in the middle of it when he went
 	today = {"id": x.id, "name": x.name, "from": from, "to": to, "mult": float(x.get("mult", 1.0))}
 	for k in ["brief", "plan"]:
 		var t: String = x.get(k, ""); for m in RegEx.create_from_string("\\{([0-9.]+)\\}").search_all(t): t = t.replace(m.get_string(), UiKit.clock(roundf(fposmod(lerpf(from, to, float(m.get_string(1))), 24.0) * 12.0) / 12.0 + 0.001))

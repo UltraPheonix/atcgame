@@ -68,7 +68,7 @@ func open(record: Record, o: Dictionary) -> bool:
 	return true
 
 func _swap_in() -> void:
-	_kept = {"aircraft": Sim.aircraft, "states": Sim._states, "ids": Sim._ids, "vehicles": Sim.vehicles, "hour": Sim.hour, "selected": Game.selected, "camera": get_viewport().get_camera_3d()}
+	_kept = {"sky": Sim.wx, "aircraft": Sim.aircraft, "states": Sim._states, "ids": Sim._ids, "vehicles": Sim.vehicles, "hour": Sim.hour, "selected": Game.selected, "camera": get_viewport().get_camera_3d()}
 	var list: Array[Aircraft] = []; var states := {}; var ids := {}; ghosts = {}
 	for id in rec.tracks:
 		var tr: Record.Track = rec.tracks[id]
@@ -78,6 +78,7 @@ func _swap_in() -> void:
 		var st: Nav.AcState = Nav.AcState.new(); st.ac = g
 		list.append(g); states[id] = st; ids[id] = g; ghosts[id] = g
 	Game.select(null)
+	Sim.wx = _sky(Sim.wx, rec.weather_at(t0)); if Game.world != null and "_snap" in Game.world: Game.world._snap = true
 	Sim.aircraft = list; Sim._states = states; Sim._ids = ids; _first = list[0] if not list.is_empty() else null
 	Sim.vehicles = _kept.vehicles.filter(func(v): return v is Dictionary and str(v.get("kind", "")) != "fire" and ghosts.has(v.get("ac_id", 0)) and ghosts[v.ac_id].phase == P.PARKED)
 	_layer = Game.main.mods.get("aircraft") if Game.main != null and "mods" in Game.main else null
@@ -88,7 +89,8 @@ func close() -> void:
 	if not is_open: return
 	is_open = false; playing = false; lifted = false
 	if _first != null and Sim.aircraft.has(_first):
-		Sim.aircraft = _kept.aircraft; Sim._states = _kept.states; Sim._ids = _kept.ids; Sim.vehicles = _kept.vehicles; Sim.hour = _kept.hour
+		Sim.aircraft = _kept.aircraft; Sim._states = _kept.states; Sim._ids = _kept.ids; Sim.vehicles = _kept.vehicles; Sim.hour = _kept.hour; Sim.wx = _kept.sky
+		if Game.world != null and "_snap" in Game.world: Game.world._snap = true
 		if _kept.selected != null and Sim.aircraft.has(_kept.selected): Game.select(_kept.selected)
 		if is_instance_valid(_layer) and _layer.has_method("_resync"): _layer._resync(); _clear_smoke()
 	camera.current = false
@@ -174,6 +176,14 @@ func _lift(v: bool) -> void:
 		if Sim.wx == _kept.clear: Sim.wx = _kept.wx
 		_kept.erase("wx")
 	if Game.world != null and "_snap" in Game.world: Game.world._snap = true
+
+## The weather of that moment. What the tape does not hold stays as it is now.
+const TAPE := {"vis": "vis_sm", "ceiling": "ceiling_ft", "rvr": "rvr_ft", "wind_dir": "wind_dir", "wind_kt": "wind_kt", "gust": "gust_kt", "cover": "cover", "precip": "precip", "rate": "precip_rate", "thunder": "thunder", "high": "high", "wet": "wetness"}
+static func _sky(wx: WeatherState, tape: Dictionary) -> WeatherState:
+	var w := WeatherState.new()
+	for p in wx.get_property_list(): if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE: w.set(p.name, wx.get(p.name))
+	for k in TAPE: if tape.has(k): w.set(TAPE[k], tape[k])
+	return w
 
 static func _clear_copy(wx: WeatherState) -> WeatherState:
 	var w := WeatherState.from_preset("fair")

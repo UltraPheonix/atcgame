@@ -4,13 +4,21 @@ extends Node3D
 ## nodes "rotor" and "tail_rotor" turn). Until then a plain one is built here from simple bodies.
 
 const MODEL := "res://assets/aircraft/HELI.glb"
-const PAD := Vector3(-905.0, 0.0, 18.0)  ## beside the fire station
+const PAD := Vector3(-748.0, 0.0, 10.0)  ## beside the fire station
 
 var rotor: Node3D
 var tail: Node3D
 var beacon: MeshInstance3D
 var speed := 1.0                         ## rotor: 0 stands, 1 flies
 var _t := 0.0
+var _from := [Vector3.ZERO, Vector3.ZERO]
+var _to := [Vector3.ZERO, Vector3.ZERO]
+var _at := -1.0
+
+## Where it is now, told once a second of the simulation: it glides there until the next one.
+func move_to(p: Vector3, r: Vector3) -> void:
+	if _at < 0.0 or p.distance_to(position) > 150.0: position = p; rotation = r
+	_from = [position, rotation]; _to = [p, r]; _at = Sim.time
 
 static func make(color: Color, stripe: Color) -> HeliView:
 	var v := HeliView.new(); v.name = "Helicopter"
@@ -50,6 +58,9 @@ static func pad() -> Node3D:
 	return n
 
 func _process(dt: float) -> void:
-	_t += dt; beacon.visible = fmod(_t, 1.0) < 0.14
+	_t += dt; beacon.visible = speed > 0.0 and fmod(_t, 1.0) < 0.14
+	if _at >= 0.0:
+		var k := clampf(Sim.time - _at, 0.0, 1.0); position = _from[0].lerp(_to[0], k)
+		rotation = Vector3(lerpf(_from[1].x, _to[1].x, k), lerp_angle(_from[1].y, _to[1].y, k), 0.0)
 	if rotor != null: rotor.rotate_y(-dt * 38.0 * speed)
 	if tail != null: tail.rotate_x(dt * 90.0 * speed)
