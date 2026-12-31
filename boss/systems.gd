@@ -18,7 +18,23 @@ const S := {    ## id: [name, side, group, place, feeds, who looks after it]
 	"fire_station": ["Fire engines", "airport", "Safety", "station", [], "electric"], "vehicles": ["Cars and tugs", "airport", "Safety", "station", [], "ramp"], "fence": ["Fence", "airport", "Safety", "gate:west", [], "guard"],
 }
 const LINE := {"lines": "lines", "transformer": "transformer", "fuel_store": "fuel_store", "batteries": "strings", "chillers": "chillers", "water": "water", "cooling_unit": "cooling_unit", "computers": "cards", "radio_main": "transmitters", "aerials": "aerials", "links": "fibre", "fire_alarm": "smoke", "hoses": "fire_pump", "doors": "doors", "cameras": "cams", "cloud": "cloud"}
-const MINUTES := {"mains": 1, "board_main": 1, "board_ess": 1, "board_ups": 25, "gen1": 1, "fuel_store": 120, "transformer": 1, "chillers": 4, "water": 3, "cooling_unit": 6, "grid": 1, "network": 1}      ## min until what hangs on it goes down too
+const RACKS := {"rack_a": "A", "rack_b": "B", "rack_c": "C"}
+## What the airport has to do without when it is down: a sentence for people, not a list of other machines
+const WITHOUT := {
+	"mains": "Without it: the generators carry the tower, as long as their fuel lasts.", "lines": "Without them: the generators carry the tower, as long as their fuel lasts.", "transformer": "Without it: the generators carry the tower, as long as their fuel lasts.",
+	"gen1": "Without it: only Generator 2 is left when the city power goes.", "gen2": "Without it: only Generator 1 is left when the city power goes.", "fuel_store": "Without it: the generators run dry.", "batteries": "Without them: every screen is dark until a generator runs.",
+	"board_main": "Without it: no lift, no heating and no light in the tower.", "board_ess": "Without it: no cooling and no radios, and the desks live on the batteries.", "board_ups": "Without it: every desk and every server stops at once.",
+	"chillers": "Without them: the cooling water is warm in 4 min.", "water": "Without it: the server hall gets hot in 3 min.", "cooling_unit": "Without it: the server hall gets hot, and the servers switch themselves off.",
+	"computers": "Without them: no strips on the desks, no radar picture, no recording.", "network": "Without it: every screen stands still.", "radar_computers": "Without them: Approach sees no planes on its screen.", "flight_data": "Without it: no strips on the desks and no gate list.", "recorder": "Without it: nothing that is said is kept.", "clocks": "Without them: every desk goes by its own watch.",
+	"radio_main": "Without them: the desks talk over the spare radios.", "radio_standby": "Without them: nothing is left when the main radios go.", "aerials": "Without them: no plane hears the tower.", "phones": "Without them: nobody outside can reach us.",
+	"fire_alarm": "Without it: a fire is noticed when somebody smells it.", "hoses": "Without them: a fire in the tower waits for the engines.", "doors": "When they stay open, anybody can walk in.", "lifts": "Without it: everybody takes the stairs, with everything they carry.", "cameras": "Without them: somebody has to walk there and look.", "desks": "Without them: the controllers have only the window.", "lights": "Without them: the cab is dark.", "heating": "Without it: the windows fog up.",
+	"grid": "Without it: no runway lights, no landing beams, no fuel pumps.", "runway_lights": "Without them: nobody lands in the dark or in fog.", "approach_lights": "Without them: nobody lands in fog.", "taxi_lights": "Without them: planes creep to their gates in the dark.", "stop_bars": "Without them: in fog only a voice keeps a plane off the runway.",
+	"ils_27R": "Without it: nobody lands on 27R in fog or low cloud.", "ils_27L": "Without it: nobody lands on 27L in fog or low cloud.", "ils_09L": "Without it: nobody lands on 09L in fog or low cloud.", "ils_09R": "Without it: nobody lands on 09R in fog or low cloud.",
+	"radar_head": "Without it: Approach works with the small spare radar.", "surface_radar": "Without it: Ground sees only what the windows show.", "wind": "Without them: the pilots get an old wind.", "visibility": "Without them: nobody knows how far one sees on the runways.", "cloud": "Without it: somebody has to guess how low the clouds are.", "links": "Without them: no radar, no wind and no landing beams from the field.",
+	"runway_n": "Without it: 09R/27L has to take everybody.", "runway_s": "Without it: 09L/27R has to take everybody.", "drains": "Without them: water stands on both runways as soon as it rains.", "birds": "One bird in an engine can end a flight.",
+	"fuel_farm": "Without it: the fuel trucks have nothing to fill up with.", "deice_store": "Without it: nobody leaves when there is ice.", "bridges": "Without them: the passengers take the stairs.", "ground_power": "Without it: every plane runs its own engine at the gate.", "baggage": "Without it: the bags pile up, and the planes wait for them.",
+	"fire_station": "Without them: nobody can put out a plane.", "vehicles": "Without them: the teams walk, and everything takes longer.", "fence": "Without it: anybody can walk onto the field.",
+}
 
 var b: BossBrain
 var fed_by := {}
@@ -37,8 +53,9 @@ func f() -> AirportField: return b.w.f
 # ------------------------------------------------------------------ how it is: [state, text, level 0..1]
 func _state(id: String) -> Array:
 	var d := bld(); var a := f(); var works := b.w.works
+	if id == "cooling_unit" and d != null and d.rack_temp > 40.0: return ["bad", "The racks have %d degrees. At 46 the servers switch themselves off." % roundi(d.rack_temp), _level(id, "fault")]
 	if LINE.has(id) and works != null:
-		var l: Dictionary = works.find(LINE[id]); if not l.is_empty(): return [{"ok": "good", "warn": "watch", "fault": "bad", "off": "off"}[l.state], l.text, _level(id, l.state)]
+		var l: Dictionary = works.find(LINE[id]); if not l.is_empty(): if id != "computers" or l.state != "off": return [{"ok": "good", "warn": "watch", "fault": "bad", "off": "bad"}[l.state], l.text, _level(id, l.state)]      # "off" is a machine that has no electricity: that is down, and not at rest
 	if d != null:
 		match id:
 			"mains": return ["good", "%d volts from the town" % int(d.mains_volts), clampf(d.mains_volts / 400.0, 0.0, 1.0)] if d.mains and d.mains_volts > 370.0 else (["watch", "Only %d volts" % int(d.mains_volts), d.mains_volts / 400.0] if d.mains else ["bad", "Dark" if d.outages.has("town") else "Cut off", 0.0])
@@ -47,6 +64,8 @@ func _state(id: String) -> Array:
 			"board_main", "board_ess", "board_ups":
 				var k: String = {"board_main": "MAIN", "board_ess": "ESS", "board_ups": "UPS"}[id]; var out := d.breakers.keys().filter(func(c): return Building.CIRCUITS[c][1] == k and d.breakers[c] == "tripped").size(); if not d.board[k]: return ["bad", "No electricity", 0.0]
 				return ["watch" if out > 0 else "good", "%d %s out" % [out, "breaker" if out == 1 else "breakers"] if out > 0 else "%d kilowatts" % int(d.load_kw[k]), clampf(d.load_kw[k] / 100.0, 0.0, 1.0)]
+			"computers":      # a rack is off: three of the servers with C, half of all pairs with A or B
+				var dark := RACKS.keys().filter(func(k: String) -> bool: return not d.live(k)).map(func(k: String) -> String: return RACKS[k]); return ["watch" if dark.size() == 1 else "bad", "Rack %s has no electricity" % " and ".join(PackedStringArray(dark)), 1.0 - dark.size() / 3.0]
 			"network": return _job("net")
 			"radar_computers": return _job("radar")
 			"flight_data": return _job("flight")
@@ -116,12 +135,10 @@ func one(id: String) -> Dictionary:
 	if not S.has(id): return {}
 	_fresh(); var r: Dictionary = _rows[id].duplicate(); r.needles = b.incidents.found.needles(id) if b.incidents.found != null else ""      # who opens it reads them
 	r.controls = controls(id); r.parts = parts(id); return r
-func chain(id: String) -> Array:
-	var o := []; var seen := {id: true}; var todo := [[id, 0.0]]
-	while not todo.is_empty():
-		var x: Array = todo.pop_front(); var m: float = x[1] + MINUTES.get(x[0], 2)
-		for q in S.get(x[0], ["", "", "", "", []])[4]: if not seen.has(q): seen[q] = true; todo.append([q, m]); o.append({"id": q, "name": S[q][0], "after": "at once" if m < 2.0 else "in about %d minutes" % int(m)})
-	return o
+## What one has to do without
+func without(id: String) -> String: return WITHOUT.get(id, "")
+## Racks that have electricity, of three
+func racks() -> int: return RACKS.keys().filter(func(k: String) -> bool: return bld() != null and bld().live(k)).size()
 func sample() -> void:
 	_fresh(); for id in S: _hist[id].append(_rows[id].level); if _hist[id].size() > 60: _hist[id].pop_front()
 

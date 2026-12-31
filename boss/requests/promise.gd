@@ -97,7 +97,7 @@ static func _line(b: BossBrain, t: Dictionary, x: Dictionary) -> Dictionary:
 	if x.get("back", 0.0) > 0.0: return _is("done", "back since %s" % b.clock(x.back))
 	if x.get("off", 0.0) > 0.0: return _is("on", "off since %s" % b.clock(x.off), {"busy": true})
 	if b.w.f == null or b.w.f.faults.has("feed_north") or b.w.f.faults.has("feed_south"): return _is("lost", "one line is dead anyway")
-	if at_switch(b, t): return _is("on", "%s is on it" % b.staff.name_of("electric"))
+	if at_switch(b, t): return _is("on", "%s is on it" % b.staff.The("electric"))
 	var s := _slot(b, "grid", t.t0 - 420.0, t.t0 + 360.0); return _is("on", "%s goes at %s" % [b.staff.name_of("electric"), b.clock(s.t0)]) if not s.is_empty() else _is("wait", "nobody at the switch yet")
 static func _runway(b: BossBrain, t: Dictionary, x: Dictionary) -> Dictionary:
 	var shut: bool = Sim.closed_runways.has(t.pair)
@@ -112,6 +112,6 @@ static func _rate(b: BossBrain, t: Dictionary, x: Dictionary) -> Dictionary:
 	x.over = float(x.get("over", 0.0)) if float(x.get("over", 0.0)) > 0.0 else b.time; return _is("fail" if b.time - x.over > 150.0 else "wait", "%d an hour now" % r)
 static func _machine(b: BossBrain, t: Dictionary) -> Dictionary:
 	var s := _slot(b, t.id, t.t - 60.0, INF)
-	if not s.is_empty() and s.state in ["working", "done"]: return _is("done", "%s is on it" % b.staff.name_of(s.who) if s.state == "working" else "done")
+	if not s.is_empty() and s.state in ["working", "done"]: return _is("done", "%s is on it" % b.staff.The(s.who) if s.state == "working" else "done")
 	if not s.is_empty(): return _is("on", "%s goes there now" % b.staff.name_of(s.who) if s.state == "walking" else ("planned for %s" % b.clock(s.t0) if s.t0 > b.time else "nobody is free for it"), {})
 	return _is("wait", "not planned yet")

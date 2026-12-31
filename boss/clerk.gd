@@ -32,7 +32,7 @@ func release() -> void: b = null; _in.clear(); _last.clear()
 static func key(i: Dictionary) -> String: return "inc:%d" % i.id
 
 # ================================================================== what the screens ask
-func mine(i: Dictionary) -> bool: return (i.waits == "you" or not i.get("asks", []).is_empty()) and not aside.has(i.id) and i.state != "closed"
+func mine(i: Dictionary) -> bool: return (i.waits == "you" and i.get("_handed", "") == "" or not i.get("asks", []).is_empty()) and not aside.has(i.id) and i.state != "closed"
 func look(i: Dictionary) -> Dictionary:
 	var me := mine(i); return {"mine": me, "new": me and not seen.has(i.id), "told": not i.get("sure", true), "danger": i.get("level", "") == "danger", "aside": aside.has(i.id)}
 func lists() -> Dictionary:
@@ -52,12 +52,13 @@ func due(w: Dictionary) -> Array:
 	if w.due < 0.0: return ["", false]
 	return ["said %s, %s" % [b.clock(w.due), _late(w.due)], true] if w.state == "late" or w.due < b.time else [("there " if w.text == WAY else "until ") + b.clock(w.due), false]
 func _late(t: float) -> String: return "%s over" % b.mins(maxf(b.time - t, 60.0))
+const HAS := "Sees it through"
 func who_until(i: Dictionary) -> Array:
 	if aside.has(i.id): return ["until %s" % b.clock(aside[i.id]), false]
 	if not i.get("asks", []).is_empty() or b.ops.of(i) != null or i.waits == "runway": return [str(i.status), false]
 	var l: Array = b.book.words(key(i)).filter(func(w: Dictionary) -> bool: return w.state in ["open", "late"] and w.who != "boss"); var on := {}
 	for w: Dictionary in l: if on.is_empty() or w.due >= 0.0 and (on.due < 0.0 or w.who == i.owner or on.who != i.owner): on = w
-	if on.is_empty(): return ["nobody" if i.waits == "you" else str(i.status), false]
+	if on.is_empty() or on.text == HAS and on.due < 0.0: return ["%s sees it through" % b.staff.The(i._handed) if i._handed != "" else ("nobody" if i.waits == "you" else str(i.status)), false]
 	var d := due(on); return [name_of(on.who) + (" " if d[1] else ", ") + d[0] if d[0] != "" else "%s: %s" % [name_of(on.who), BossBrain.low(on.text)], d[1]]
 ## What somebody has said about his own work: ["there 16:58", false]; ["4 min over", true] when that time has passed, ["", false] when he gave none
 func says(who: String) -> Array:
@@ -168,7 +169,7 @@ func _follow(i: Dictionary) -> void:
 			m[q] = b.book.word(k, w.label, i.told.who, "boss", at)
 		if st == "yes": b.book.settle(m[q], "kept", "Done %s" % b.clock(b.time))
 		elif st == "failed": b.book.settle(m[q], "broken", "It did not work")
-	if i._handed != "" and not m.has("h" + i._handed): m["h" + i._handed] = b.book.word(k, "Sees it through", i._handed, "boss")
+	if i._handed != "" and not m.has("h" + i._handed): m["h" + i._handed] = b.book.word(k, HAS, i._handed, "boss")
 ## He goes on with another piece of work under the same order: the old line is done, a new one begins
 func renew(i: Dictionary, t: Dictionary, note: String) -> void:
 	var m: Dictionary = _in.get(i.id, {}); var q := "t%d" % t.id; if m.has(q): b.book.settle(m[q], "kept", note)
@@ -267,5 +268,5 @@ func lay(d: Dictionary, hours := 0.0) -> void:
 		for t: Dictionary in i.tasks: if t.who == w.who and t.state in ["going", "working"] and (w.text == WAY) == (t.state == "going"): m["t%d" % t.id] = w.id; m["t%ds" % t.id] = t.state
 		for n in i.services.size(): var s: Dictionary = i.services[n]; if s.id == w.who and (w.text == WAY) == (s.state == "coming"): m["s%d" % n] = w.id; m["s%ds" % n] = s.state
 		for q: Dictionary in i._ways: if q.label == w.text and w.who == i.told.who: m["w" + str(q.id)] = w.id
-		if w.who == i._handed and w.text == "Sees it through": m["h" + i._handed] = w.id
+		if w.who == i._handed and w.text == HAS: m["h" + i._handed] = w.id
 	for i: Dictionary in b.incidents.list: for q: Dictionary in i._ways: if i._used.get(q.id, "") in ["yes", "failed"]: _in[i.id]["w%ss" % q.id] = i._used[q.id]

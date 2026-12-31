@@ -102,7 +102,7 @@ func _changed(j: Dictionary, s: Dictionary) -> void:
 			var tail := func(): _team_says(j, "entering runway %s, will report vacated" % rw, &"VEHICLE_READBACK")
 			if not s.said_permit: s.by_desk = true; _tower_says(j, "proceed onto runway %s, report vacated" % rw, tail)
 			else: tail.call()
-			sys.close_runway(j.pair, "team%d" % j.id, "%s is on it" % j.name, need(j) > LONG); sys.note("ops", "%s entered runway %s for %s" % [j.name, j.pair, WHAT[j.kind]])
+			sys.close_runway(j.pair, "team%d" % j.id, "%s is on it" % (j.name if j.name.begins_with("Ops") else "The " + j.name.to_lower()), need(j) > LONG); sys.note("ops", "%s entered runway %s for %s" % [j.name, j.pair, WHAT[j.kind]])
 		"leaving":
 			if j.done < 1.0:
 				if not s.off: s.off = true; _tower_says(j, "vacate runway %s now" % rw)        # called off at the airfield desk

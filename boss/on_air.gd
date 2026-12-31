@@ -61,7 +61,7 @@ func targets(ch: String, way: String) -> Array:
 	var o := []
 	if way in ["all", "hall"]: return o
 	match ch:
-		"TWR", "GND", "DEL", "APP": if way == "whisper": o.append({"key": "", "name": _short(_seat(ch)), "sub": "Nobody in particular", "hot": b.talk.waiting.has(_seat(ch))})
+		"TWR", "GND", "DEL", "APP": if way == "whisper": o.append({"key": "", "name": _short(_seat(ch)), "sub": str(b.talk.waiting.get(_seat(ch), {}).get("text", "")).get_slice(". ", 0), "hot": b.talk.waiting.has(_seat(ch))})
 		"center":
 			for q: Dictionary in b.phones.waiting(): if not o.any(func(x: Dictionary) -> bool: return x.key == q.who): o.append({"key": q.who, "name": q.name, "sub": "Is calling", "hot": true})
 			for q: Dictionary in b.decisions: if q.get("via", "") == "phone" and not o.any(func(x: Dictionary) -> bool: return x.key == q.who): o.push_front({"key": q.who, "name": c.called(q.who), "sub": "On the line", "hot": true})

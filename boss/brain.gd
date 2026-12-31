@@ -157,7 +157,11 @@ static func span(s: float) -> String:
 static func mins(s: float) -> String: return "%d min" % maxi(1, roundi(s / 60.0))
 ## The same with a capital, for the start of a sentence
 static func up(t: String) -> String: return t.left(1).to_upper() + t.substr(1)
-static func low(t: String) -> String: return t if t.length() < 2 or t[1] == t[1].to_upper() and t[1] != " " and t[1] != "'" else t[0].to_lower() + t.substr(1)
+## The beginning of a sentence in the middle of another one. Names stay as they are
+const NAMES := ["Ops 1", "Ops one", "Center", "Bay Center", "Halden", "Walter", "Ingrid", "Samuel", "Noor", "Elif", "Jonas", "Bea", "Olav", "Marta", "Pavel", "Karim", "Rosa", "Tomas", "Una", "Gustav", "Grace", "I "]
+static func low(t: String) -> String:
+	if t.length() < 2 or t[1] == t[1].to_upper() and t[1] != " " and t[1] != "'" or t.begins_with("I'"): return t
+	return t if NAMES.any(func(n: String) -> bool: return t.begins_with(n) and (n.ends_with(" ") or t.length() == n.length() or t[n.length()].to_lower() == t[n.length()].to_upper())) else t[0].to_lower() + t.substr(1)
 func clock(t: float) -> String:
 	var h: float = Sim.clock_at(Sim.time + t - time) if Sim.has_method("clock_at") else fposmod(Sim.hour + (t - time) / 3600.0, 24.0); var m := int(h * 60.0 + 0.001); return "%02d:%02d" % [m / 60, m % 60]
 func tower() -> String: var s: String = staff.seat.get("TWR", ""); return s if staff.p.has(s) else "liaison"

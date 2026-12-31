@@ -119,6 +119,31 @@ func _every(br: BossBrain, rig: Object) -> void:
 			var was: Dictionary = Sim.closed_runways.duplicate(); h.airport.show = "teams"
 			for t: String in BossKinds.K.values().filter(func(d: Dictionary) -> bool: return d.get("place", "") == "runway").map(func(d: Dictionary) -> String: return d.t): Sim.closed_runways["09L/27R"] = t; await _check([by.airport], ""); n += 1
 			Sim.closed_runways.assign(was)
+		if m is String: n += await _meaning(br, by, h, rig)
 		for x in boxes: x[1].queue_free()
 		await tree.process_frame; h.forget(); h.incidents_page = "open"; h.incidents_show = "all"; h.log_show = "all"
 	print("  %d pages looked at" % n)
+func _says(x: Array) -> Array: return lines.get(x[2].get_instance_id(), []).map(func(q: Array) -> String: return q[1])
+## Moments that seldom come together: many bars in one lane, incidents that no camera sees, machines without electricity. The word and its colour say what is so
+func _meaning(br: BossBrain, by: Dictionary, h: BossHand, rig: Object) -> int:
+	var n := 0; var was: Dictionary = Sim.closed_runways.duplicate(); var why := ["Ops 1 is on it", "The electrician is on it", "The snow team is on it", "Water stands on the runway", "A plane stopped beyond the end of the runway", "closed by the tower"]
+	if by.has("next"):
+		var r := RandomNumberGenerator.new(); r.seed = 5; h._kept.clear()
+		for k in 18:
+			for id: String in br.staff.p: br.staff.p[id].tired = r.randf_range(15.0, 72.0)
+			Sim.closed_runways.clear(); for p: String in Airport.PAIRS: if r.randf() < 0.7: Sim.closed_runways[p] = why[r.randi() % why.size()]; br.runways.until[p] = br.time + r.randf_range(-600.0, 5000.0)
+			h.hours = [3, 6, 12][k % 3]; await _check([by.next], ""); n += 1
+			for t: String in _says(by.next): if "ops 1" in t or "Electrician is" in t or "Snow team is" in t: fails.append("next: nobody writes it like that: “%s”" % t)
+		Sim.closed_runways.assign(was)
+	if by.has("camera"):
+		var l: Array = br.incidents.open(); var at: Array = l.map(func(i: Dictionary) -> String: return i.place); for i: Dictionary in l: i.place = "level:B"
+		h.camera.follow = true; for k in range(1, 7): h.take("camera", k); await _check([by.camera], ""); n += 1; var t: Array = _says(by.camera); ok(not "No camera" in " ".join(PackedStringArray(t)) and by.camera[2].FIXED.filter(func(f: Array) -> bool: return t.any(func(s: String) -> bool: return s.begins_with(f[1]))).size() >= 4, "camera: with number %d there is an empty picture: %s" % [k, t])
+		for k in l.size(): l[k].place = at[k]
+	for id: String in BossSystems.S: ok(br.systems.without(id).length() > 20, "systems: nobody says what is missing without %s" % id)
+	if by.has("systems") and br.w.bld != null and br.w.works != null:
+		var d: Building = br.w.bld; d.set_breaker("rack_c", false); d.rack_temp = 43.0; for s: Dictionary in br.w.works.power.strings: s.health = 1.0; s.on = true
+		br.w.works.power.strings[1].on = false; rig.works.step(1.0); br.systems._at = -9.0; h._kept.clear(); h.systems_page = "all"; await _check([by.systems], ""); n += 1; var t: Array = _says(by.systems)
+		ok("2 of 3 run" in t and "43 °C" in t and ("3 of 4 work" in t or d.on_battery()), "systems: a rack and a battery string are off, and the picture says %s" % [t.slice(0, 40)])
+		ok(br.systems.one("computers").state == "watch" and br.systems.one("cooling_unit").state == "bad" and br.systems.one("batteries").state in ["watch", "bad"], "systems: the colours: %s" % [["computers", "cooling_unit", "batteries"].map(func(s: String) -> String: return br.systems.one(s).state)])
+	return n
+func ok(c: bool, t: String) -> void: if not c and not fails.has(t): fails.append(t)
