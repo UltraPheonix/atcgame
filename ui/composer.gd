@@ -26,7 +26,7 @@ const KEY_POOL := "CGIJKLMNOPRUVXYZ" # not WASD, E, Q, B, F (next caller), H (he
 const CONFLICTS := [["HEADING", "DIRECT"], ["LUAW", "TAKEOFF", "HOLD_POSITION", "CANCEL_TAKEOFF"], ["LAND", "CONTINUE", "GO_AROUND"], ["HOLD_POSITION", "CONTINUE_TAXI", "TAXI", "TAXI_GATE"], ["HOLD_POSITION", "CROSS"], ["APPROACH", "CANCEL_APPROACH"], ["CLEARANCE", "CONTACT"]]
 const ORDER := ["ROGER", "RADAR_CONTACT", "TELL_GEAR", "ASK", "TRAFFIC", "WIND", "CANCEL_APPROACH", "HEADING", "DIRECT", "ALTITUDE", "SPEED", "APPROACH", "CLEARANCE", "PUSHBACK", "GIVE_WAY", "TAXI", "TAXI_GATE", "CROSS", "LUAW", "LAND", "TAKEOFF", "EXIT", "CONTACT"]
 const SHORT := {"HEADING": "Heading", "ALTITUDE": "Altitude", "SPEED": "Speed", "DIRECT": "Direct", "APPROACH": "Approach", "TAXI": "Taxi", "TAXI_GATE": "Taxi in", "LAND": "Land", "TAKEOFF": "Takeoff", "LUAW": "Line up", "CONTACT": "Contact", "CLEARANCE": "Clearance", "PUSHBACK": "Pushback",
-	"CROSS": "Cross", "EXIT": "Exit", "GIVE_WAY": "Give way", "RADAR_CONTACT": "Radar contact", "TRAFFIC": "Traffic", "WIND": "Wind", "CONTINUE": "Continue", "LIGHT": "Light gun", "ASK": "Ask", "TELL_GEAR": "Wheels"}
+	"CROSS": "Cross", "EXIT": "Exit", "GIVE_WAY": "Give way", "RADAR_CONTACT": "Radar contact", "TRAFFIC": "Traffic", "WIND": "Wind", "CONTINUE": "Continue", "LIGHT": "Light signal", "ASK": "Ask", "TELL_GEAR": "Wheels"}
 
 ## The choice that shapes the rest of the sentence. It is asked first, and the scopes only see a command once it is made.
 const MAIN := {"HEADING": "hdg", "ALTITUDE": "ft", "SPEED": "kt", "EXIT": "name", "TRAFFIC": "id", "GIVE_WAY": "to", "DIRECT": "fix"}
@@ -185,7 +185,9 @@ func _ready() -> void:
 		_drafts.erase(a.id); _replies.erase(a.id)
 		if a == Game.selected: Game.select(null))
 	Bus.request_raised.connect(func(_a): calls_changed.emit()); Bus.request_cleared.connect(func(_a): calls_changed.emit())
-	Bus.controller_changed.connect(func(a, _o, _n): if a == ac: _on_select(ac, true))
+	Bus.controller_changed.connect(func(a, _o, _n):      # another desk has it now: a call that was begun here is of no use there
+		if a == ac: _on_select(ac, true)
+		else: _drafts.erase(a.id))
 	Bus.phase_changed.connect(func(a, _o, _n): if a == ac: refresh())
 	Bus.command_rejected.connect(func(a, _c, why):
 		var r: Dictionary = _replies.get(a.id, {})
@@ -226,13 +228,13 @@ func _on_select(a, keep := false) -> void:
 		if stack.is_empty(): _drafts.erase(ac.id)
 		else: _drafts[ac.id] = stack
 	if hint != "" and (a != ac or a == null): hint = ""; hint_changed.emit()    # it was about the plane before
-	ac = a; entry = ""; if not keep: left_empty = -1
+	ac = a; entry = ""; _typed = {}; if not keep: left_empty = -1
 	if not keep: touches = 0; keys = 0; _t0 = -1.0
 	if ac == null: pos = &""; stack = []; descs = []; _sig = ""; editing = ""; blank = ""; selection_changed.emit(false); draft_changed.emit(); calls_changed.emit(); return
 	pos = ac.controller if Game.is_player(ac.controller) else &""
 	if not keep: stack = _drafts.get(ac.id, []); editing = ""; blank = ""
 	elif pos == &"": stack = []; editing = ""; blank = ""
-	refresh()
+	refresh(); if not keep: stack = stack.filter(func(c): return c.has("_ask") or c.has("_fix") or c.has("_again") or not desc(c.t).is_empty())      # what this desk cannot say does not stand there
 	if keep: # another desk's commands do not carry over
 		stack = stack.filter(func(c): return not desc(c.t).is_empty())
 		if editing != "" and cmd_of(editing).is_empty(): editing = ""; blank = ""
@@ -309,7 +311,7 @@ func pick(t: String) -> void:
 
 func _add(d: Dictionary) -> Dictionary:
 	if d.is_empty(): return {}
-	if is_fix(): stack = []
+	if is_fix(): stack = _covered()
 	if stack.size() >= MAX_CMDS: flash("That is enough for one call"); return {}
 	var c := {"t": d.t, "_by": {}}
 	for g in CONFLICTS:
@@ -317,7 +319,7 @@ func _add(d: Dictionary) -> Dictionary:
 	stack.append(c)
 	stack.sort_custom(func(a, b): return _rank(a.t) < _rank(b.t))
 	if _t0 < 0.0: _t0 = Sim.time
-	_fill(c)
+	_fill(c); _follow(c.t)
 	return c
 
 func _rank(t: String) -> int:
@@ -326,8 +328,8 @@ func _rank(t: String) -> int:
 func remove(t: String) -> void:
 	stack = stack.filter(func(c): return c.t != t)
 	if editing == t: editing = ""; blank = ""; entry = ""; editing_changed.emit(true)
-	if stack.is_empty(): _t0 = -1.0
-	changed()
+	if stack.is_empty(): _t0 = -1.0; if ac != null: left_empty = ac.id      # taken back is taken back, with Backspace as with Erase all
+	_follow(t); changed()
 
 var left_empty := -1                    ## the plane whose call the player has erased: nothing is proposed for it again until it asks for something else
 func erase() -> void: clear(); if ac != null: left_empty = ac.id
@@ -353,7 +355,7 @@ func slots(c: Dictionary) -> Array:
 				for o in s.options: if notes.get(str(o.value), "") != "": o.note = notes[str(o.value)]
 		if s.kind == "altitude" and s.options.is_empty() and c.t == "APPROACH":
 			var l := [1500] + range(2000, 11001, 1000); var now := int(ac.asg_alt if ac.asg_alt > 0.0 else snappedf(ac.alt(), 100.0))
-			if now >= 1000 and now <= 11000 and not now in l: l.append(now); l.sort()      # what it flies now can always be said: over the hills that is 2,500
+			for ft in [now, int(InstructionBook.told(stack))]: if ft >= 1000 and ft <= 11000 and not ft in l: l.append(ft); l.sort()      # what it flies now can always be said: over the hills that is 2,500
 			s.options = l.map(func(a): return {"value": a, "label": "%d,%03d" % [a / 1000, a % 1000], "note": ""})
 	_slot_cache[c.t] = out
 	return out
@@ -387,13 +389,13 @@ func _next(c: Dictionary, key: String) -> String:
 func open_editor(t: String, animate := true) -> void:
 	var c := cmd_of(t)
 	if c.is_empty(): return
-	editing = t; entry = ""; blank = _next(c, "")
+	editing = t; entry = ""; _typed = {}; blank = _next(c, "")
 	if blank == "" and _level == "trainee" and MAIN.has(t) and t in ["HEADING", "ALTITUDE", "SPEED", "DIRECT"] and by(c, MAIN[t]) == "game": blank = MAIN[t]  # a suggestion, but the choice is the player's
 	editing_changed.emit(animate); hint_changed.emit()
 
 func open_blank(t: String, key: String) -> void:
 	if slot(cmd_of(t), key).is_empty(): return
-	editing = t; blank = key; entry = ""; editing_changed.emit(true)
+	editing = t; blank = key; entry = ""; _typed = {}; editing_changed.emit(true)
 
 ## Back to the list of instructions, keeping what is written.
 func close_editor(animate := true) -> void:
@@ -417,12 +419,17 @@ func set_value(key: String, v: Variant, next := true) -> void:
 	c[key] = v; c._by[key] = "you"; entry = ""; hint = ""
 	if key == "route": c.via = SurfaceRoute.say_names(v)
 	if s.sticky: _memory[_mem_key(c.t, key)] = v
-	_slot_cache.clear(); _fill(c); _slot_cache.clear()
+	_slot_cache.clear(); _fill(c); _slot_cache.clear(); _follow(c.t)
 	if next:
 		blank = _next(c, key)
 		if blank == "": for o in stack: if o != c and not open_blanks(o).is_empty(): editing = o.t; blank = _next(o, ""); break
 		editing_changed.emit(true)
 	changed()
+
+## A new height in the call is also the height until established, unless the player has said another one.
+func _follow(t: String) -> void:
+	var c := cmd_of("APPROACH") if t == "ALTITUDE" else {}
+	if not c.is_empty(): _slot_cache.clear(); _fill(c); _slot_cache.clear()
 
 func _mem_key(t: String, key: String) -> String: return key if key in ["wind", "altimeter", "info"] else t + "/" + key
 
@@ -445,7 +452,7 @@ func _fill(c: Dictionary) -> void:
 			var trial := _public(c)
 			if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND"); trial.merge(add)
 			for i in 2:
-				var k := InstructionBook.known(trial, ac, pos)
+				var k := InstructionBook.known(trial, ac, pos, InstructionBook.told(stack))
 				for n in k: if not trial.has(n): trial[n] = k[n]; add[n] = k[n]
 		"expert": if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND")
 	if lvl == "controller" and PanelCommon.guide(c.t) == 0:      # ten clean ones: from now on the real decisions stay open
@@ -492,7 +499,7 @@ func _suggest(c: Dictionary) -> Dictionary:
 	full.merge(base)
 	if c.t == "TAXI" and not full.has("entry") and Airport.RWY.has(full.get("runway", "")): full.entry = Airport.entries(full.runway)[0].name
 	if c.t in ["TAXI", "TAXI_GATE"] and full.get("route", []).is_empty(): SurfaceRoute.fill(ac, full, [])
-	return InstructionBook.complete(full, ac, pos)
+	return InstructionBook.complete(full, ac, pos, InstructionBook.told(stack))
 
 # ------------------------------------------------------------------ the call
 func chip_text(c: Dictionary) -> String: return SHORT.get(c.t, str(desc(c.t).get("label", String(c.t).capitalize().to_lower().capitalize())))
@@ -532,8 +539,8 @@ func transmit() -> void:
 		stack = stack.filter(func(c): return c.t != "LIGHT")
 		if cmd_of(editing).is_empty(): editing = ""; blank = ""
 		changed(); return
-	var cmds := _clean(stack); var opts := _opts(); var words := preview(); var answer: bool = opts.answer; var said := stack
-	_replies[ac.id] = {"text": "", "atc": words, "time": Sim.time, "wait": true, "msg": {}, "can_correct": false, "any": cmds.size() == 1 and cmds[0].t == "SAY_AGAIN", "idle": 0.0}
+	var cmds := _clean(stack); var opts := _opts(); var words := preview(); var answer: bool = opts.answer; var said := stack; var light: bool = cmds.all(func(c): return c.t == "LIGHT")
+	_replies[ac.id] = {"text": "", "light": light, "atc": words if not light else words.get_slice(": ", 1).left(1).to_upper() + words.get_slice(": ", 1).substr(1), "time": Sim.time, "wait": true, "msg": {}, "can_correct": false, "any": cmds.size() == 1 and cmds[0].t == "SAY_AGAIN", "idle": 0.0}
 	Game.set_active_position(pos)
 	UiKit.click("confirm")
 	_grade(cmds, answer); _replies[ac.id].merge({"grade": last, "stack": said})
@@ -621,12 +628,15 @@ func is_fix() -> bool: return not stack.is_empty() and stack[0].has("_fix")
 func wrong() -> Dictionary: return Radio.pending_error(ac) if can_correct() and _level != "expert" else {}
 ## The right words, ready to be said. A second touch takes them away again.
 func fix() -> void:
-	if is_fix(): clear(); return
+	if is_fix(): put_back(); return
 	if not can_correct(): return
 	var e: Dictionary = Radio.pending_error(ac)
 	if e.is_empty(): _replies[ac.id].can_correct = false; flash("It was repeated as you said it"); reply_changed.emit(); return
-	var c: Dictionary = e.cmd.duplicate(true); c._by = {}; c._fix = {"cmd": e.cmd, "key": e.key}; for k in e.cmd: if k != "t": c._by[k] = "you"
+	var c: Dictionary = e.cmd.duplicate(true); c._by = {}; c._fix = {"cmd": e.cmd, "key": e.key, "before": stack}; for k in e.cmd: if k != "t": c._by[k] = "you"
 	stack = [c]; editing = ""; blank = ""; entry = ""; _t0 = Sim.time; editing_changed.emit(true); changed()
+## A correction lies on top of the call that was begun: when it is said or put away, that one is there again.
+func _covered() -> Array: return stack[0]._fix.before.filter(func(c): return not desc(c.t).is_empty()) if is_fix() else []
+func put_back() -> void: var l := _covered(); clear(); if not l.is_empty(): stack = l; _t0 = Sim.time; _fill_all(); changed()
 func _fix_words() -> Array:
 	var c := _public(stack[0]); var k: String = stack[0]._fix.key; var t := Phraseology.fill(Phraseology._atc_part(c, pos, ac, [c]).replace("{wind}, ", ""), ac); var s := slot(stack[0], k); var v := InstructionBook.value_text(s, c.get(k)).trim_suffix(" kt") if not s.is_empty() else ""; var i := t.find(v) if v != "" else -1
 	return [{"text": t.left(i), "key": "", "state": ""}, {"text": v, "key": k, "state": "set"}, {"text": t.substr(i + v.length()), "key": "", "state": ""}].filter(func(w): return w.text != "") if i >= 0 else [{"text": t, "key": k if not s.is_empty() else "", "state": "set" if not s.is_empty() else ""}]
@@ -642,7 +652,7 @@ func _once_more() -> void:
 	var words := preview(); var c := _public(stack[0]); var ok: bool = c == stack[0]._fix.cmd and Radio.correct(ac) if is_fix() else Radio.repeat_last(ac)
 	if not ok and is_fix(): Radio.transmit(pos, ac, [c], {"book": true})      # too late, or another value: then it is a new order
 	_replies[ac.id] = {"text": "", "atc": words, "time": Sim.time, "wait": true, "msg": {}, "can_correct": false, "idle": 0.0}; Game.set_active_position(pos); UiKit.click("confirm")
-	stack = []; _drafts.erase(ac.id); editing = ""; blank = ""; entry = ""; _t0 = -1.0; touches = 0; keys = 0; editing_changed.emit(true); changed(); reply_changed.emit()
+	stack = _covered(); _drafts.erase(ac.id); editing = ""; blank = ""; entry = ""; _t0 = -1.0 if stack.is_empty() else Sim.time; touches = 0; keys = 0; editing_changed.emit(true); changed(); reply_changed.emit()
 
 func wants_repeat() -> bool:
 	return ac != null and pos != &"" and Radio.has_method("needs_repeat") and Radio.needs_repeat(ac)
@@ -726,12 +736,35 @@ func type_key(k: int) -> bool:
 			else: return false
 		_:
 			if ch.length() != 1: return false
+			if ch.is_valid_int() and _goes_on(ch): return true
 			if blank != "" and type_char(ch): UiKit.click(); return true
+			if blank != "" and ch.is_valid_int() and _leaning(): flash("A word is open: choose one, or press Esc"); return true
 			var hit := ""
 			for t in _key_of: if _key_of[t] == ch: hit = t
 			if hit == "" or pos == &"": return false
 			UiKit.click(); pick(hit)
 	return true
+
+## More digits belong to the number that was typed last, for a moment: 2 is 2,000 at once, and with 5 0 0 behind it 2,500. None of them reaches the metal keys, where 5 erases everything.
+const TYPING_MS := 1500
+var _typed := {}
+func _goes_on(ch: String) -> bool:
+	if _typed.is_empty() or entry != "" or Time.get_ticks_msec() - int(_typed.ms) > TYPING_MS: _typed = {}; return false
+	var s := current_slot(); var c := cmd_of(_typed.t); if c.is_empty(): _typed = {}; return false
+	var takes: bool = PAD.has(str(s.get("kind", ""))) or s.get("kind", "") == "choice" and s.options.any(func(o): return o.value is int)
+	if takes and not (_typed.feet and ch in ["0", "5"]): _typed = {}; return false      # it begins the number after that one; none of them begins with 0 or 5
+	_typed.ms = Time.get_ticks_msec(); _typed.s += ch; if not _typed.feet: return true
+	var e := editing; var b := blank; editing = _typed.t; var v: Variant = _feet(slot(c, _typed.k), int(_typed.s))
+	if v != null and int(v) != int(c.get(_typed.k, 0)): set_value(_typed.k, v, false)
+	editing = e; blank = b; changed(); return true
+## 2, 25 or 2500: the height that is meant, null = none that can be given here
+func _feet(s: Dictionary, n: int) -> Variant:
+	var l: Array = s.options.map(func(o): return int(o.value)); var hundreds: bool = editing in ["ALTITUDE", "APPROACH"]
+	if l.is_empty(): return null if n <= 0 else n * 100 if n < 1000 else int(snappedf(n, 100.0))      # another plane: 45 or 4500
+	for v in [n * 1000, n * 100, n]: if v in l or hundreds and not l.is_empty() and v % 100 == 0 and v >= l.min() and v <= l.max(): return v
+	return null
+## Somebody leans in to the radio screen: the numbers are its metal keys then
+func _leaning() -> bool: return desks.any(func(d): return is_instance_valid(d) and d.get("position_id") in [null, pos] and (d.get("_screen") == null or d._screen.get("focused") == true))
 
 ## Digits (and letters for the ATIS) go straight into the open blank. True = used.
 func type_char(ch: String) -> bool:
@@ -739,9 +772,8 @@ func type_char(ch: String) -> bool:
 	if s.is_empty(): return false
 	if s.kind == "letter": if ch >= "A" and ch <= "Z": set_value(blank, ch); return true
 	if not ch.is_valid_int(): return false
-	var n := int(ch)
 	match str(s.kind):
-		"choice", "runway", "traffic", "route":
+		"choice", "runway", "traffic", "route": # only where the words are numbers themselves: in a list nobody sees which one is the third
 			var o: Array = s.options
 			if not o.is_empty() and o.all(func(x): return x.value is int) and s.kind == "choice" and s.key != "cruise": # numbers mean themselves
 				for x in o:
@@ -750,9 +782,7 @@ func type_char(ch: String) -> bool:
 					set_value(blank, x.value); return true
 				if entry != "" or not o.any(func(y): return str(y.value).begins_with(ch)): return false
 				entry = ch; changed(); return true
-			if s.kind == "route": o = route_options()
-			if n < 1 or n > o.size(): return false
-			set_value(blank, o[n - 1].value); return true
+			return false
 	return _digit(s, ch)
 
 const PAD := {"heading": 3, "altitude": 3, "speed": 3, "wind": 7, "miles": 2, "altimeter": 4, "code": 4, "clock": 2}
@@ -764,7 +794,9 @@ func _digit(s: Dictionary, ch: String) -> bool:
 	if s.kind == "altitude" and not s.options.is_empty() and entry != "1": full = true   # thousands: 4 = 4,000
 	if s.kind == "miles" and int(entry) > 4 or s.kind == "clock" and entry != "1": full = true
 	if s.kind == "wind" and entry.length() == 5: _take(s, false); return true
-	if full and not accept_entry(): entry = ""; flash("That is not possible here")
+	var was := {"t": editing, "k": blank, "s": entry, "feet": s.kind == "altitude", "ms": Time.get_ticks_msec()}
+	if full and accept_entry(): _typed = was
+	elif full: entry = ""; flash("That is not possible here")
 	changed()
 	return true
 
@@ -775,9 +807,7 @@ func entry_value(s: Dictionary) -> Variant:
 	match str(s.kind):
 		"heading": return null if n > 360 or entry.length() < 3 and n > 36 else ((360 if n == 0 else n) if entry.length() == 3 else n * 10)
 		"altitude":
-			if s.options.is_empty(): return n * 100 if n > 0 else null
-			for v in [n * 1000, n * 100]: if s.options.any(func(o): return int(o.value) == v): return v
-			return null
+			return _feet(s, n)
 		"speed": return n if n >= 100 and n <= 350 else null
 		"miles": return n if n > 0 else null
 		"clock": return n if n >= 1 and n <= 12 else null

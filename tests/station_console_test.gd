@@ -32,7 +32,7 @@ func run() -> Array:
 ## The metal strips with the real controls rest on the slope: above the wood, clear of each other.
 func _strips(st: String, base: Transform3D) -> void:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var l := []
-	for k: String in ["voice", "planes", "large", "second", "talk"]:
+	for k: String in P.SCREENS[st]:
 		var id: String = P.SCREENS[st][k]; var p := PanelScreen.new().setup(id); tree.root.add_child(p); p.transform = TowerLayout.xf(TowerLayout.PANELS[id]); await tree.process_frame
 		if p.strip != null:
 			var g: Transform3D = p.transform * p.strip.transform; var b := []

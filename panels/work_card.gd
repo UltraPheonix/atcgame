@@ -56,8 +56,8 @@ func _keys_of(b: Node) -> void:
 	for i: int in l[0].size():
 		var t: String = l[0][i]
 		if i == 0 and not set_.is_empty(): # what is being filled in: the same call as on the radio glass
-			var open := []; for c in b.stack: open.append_array(b.open_blanks(c))
-			keys.append({"id": "say_" + t, "text": Answers.words(set_, _ac) + (" \u2026" if not open.is_empty() else ""), "main": open.is_empty(), "do": _say_it.bind(b, t), "tell": ""}); continue
+			var open := []; for c in b.stack: for q in b.open_blanks(c): open.append([str(c.t), str(q.key)])      # a word is missing: the key asks for it, "Which exit?"
+			keys.append({"id": "say_" + t, "text": Answers.words(set_, _ac) if open.is_empty() else Words.first(Words.missing(open[0][0], open[0][1])), "main": open.is_empty(), "do": _say_it.bind(b, t), "tell": ""}); continue
 		var q := Answers.trial(b, t); if not q.is_empty(): keys.append({"id": "say_" + t, "text": Answers.words(q.c, _ac), "main": i == 0 and l[1], "do": _say_now.bind(b, t), "tell": q.text})
 	if Way.others(b).size() > 1: keys = keys.slice(0, 2); keys.insert(1, {"id": "another", "text": "Another way", "main": false, "do": Way.another.bind(b), "tell": ""})
 	while keys.size() > 1 and keys.reduce(func(s, k): return s + _kw(k) + 9.0, 0.0) > 790.0: keys.pop_back()      # "More" always has room

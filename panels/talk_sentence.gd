@@ -32,7 +32,7 @@ static func _order(b: Node, t: String, words: Array) -> Array:
 	for i in said.size():
 		var w: Dictionary = said[i]; var k: String = w.key; var typed: String = b.entry if k != "" and b.editing == t and b.blank == k else ""
 		if k == "":
-			var s: String = w.text; if t == "LIGHT": s = s.trim_prefix("light gun: ")
+			var s: String = w.text; if t == "LIGHT": s = s.trim_prefix("signal lamp: ")
 			if i > 0 and said[i - 1].key == "dir" and said[i - 1].state == "open": s = s.trim_prefix("bound")
 			if i > 0 and said[i - 1].key == "dir" and said[i - 1].state == "set" and s.begins_with("bound"): out[-1].s += "bound"; s = s.trim_prefix("bound")
 			if s != "": out.append(_p(s))

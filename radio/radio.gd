@@ -245,7 +245,7 @@ func preview(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -> String:
 	if ac == null or cmds.is_empty(): return ""
 	if opts.get("answer", false): cmds = _short_answer(ac, cmds)
 	var r := Phraseology.controller(pos, ac, cmds.filter(func(c): return c.t != "LIGHT"), {"first": _greeted.get(ac.id, &"") != pos, "book": opts.get("book", false)})
-	if r.cmds.is_empty(): return "Light gun: " + str(cmds[0].get("signal", "")).replace("_", " ")
+	if r.cmds.is_empty(): return "Signal lamp: " + str(cmds[0].get("signal", "")).replace("_", " ")
 	if voices != null and Game.is_player(pos) and r.spoken != _preview.text: _preview = {"text": r.spoken, "t": 0.0, "pos": pos, "ac": ac, "cmds": r.cmds}
 	return r.text
 
@@ -564,7 +564,7 @@ func _ask_again(c: Channel, ac: Aircraft, it: Dictionary) -> void:
 
 func _light_gun(pos: StringName, ac: Aircraft, cmd: Dictionary) -> void:
 	var sig := str(cmd.get("signal", "")).replace("_", " ")
-	var m := {"time": Sim.time, "pos": pos, "freq": "", "from": "ATC", "callsign": ac.callsign, "ac_id": ac.id, "text": "Light gun to %s: %s." % [ac.callsign, sig], "spoken": "", "dur": 0.0, "kind": "LIGHT", "player": Game.is_player(pos), "error": false, "heard": false}
+	var m := {"time": Sim.time, "pos": pos, "freq": "", "from": "ATC", "callsign": ac.callsign, "ac_id": ac.id, "text": "Signal lamp to %s: %s." % [ac.callsign, sig], "spoken": "", "dur": 0.0, "kind": "LIGHT", "player": Game.is_player(pos), "error": false, "heard": false}
 	log.append(m); Bus.radio_message.emit(m)
 	execute.call(ac, cmd)
 

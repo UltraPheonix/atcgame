@@ -974,8 +974,8 @@ func _av_twr(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 			out.append(_d("CONTACT", "Contact Approach", "Handoff", {"pos": &"APP"}, [], true, "", ac.phase in [P.GO_AROUND, P.ARRIVAL]))
 		else:
 			out.append(_d("CONTACT", "Contact Approach", "Handoff", {"pos": &"APP"}, [], true, "", ac.alt() > 900.0))
-	if ac.emergency == "radio" or not ac.checked_in and sim.time - st.last_call > 60.0:
-		out.append(_d("LIGHT", "Light gun", "Safety", {"signal": "steady_green"}, [{"key": "signal", "label": "Signal", "kind": "choice", "value": "steady_green", "options": LIGHT_SIGNALS.map(func(x): return _opt(x[0], x[1], _light_note(ac, x[0])))}], true, "", ac.emergency == "radio" and ac.phase == P.FINAL and not ac.cleared_land))
+	if ac.emergency == "radio" or not ac.checked_in and sim.time - st.last_call > 60.0 or Radio.out_of_order(&"TWR") != "":      # with a dead radio in the tower the light is what is left
+		out.append(_d("LIGHT", "Light signal", "Safety", {"signal": "steady_green"}, [{"key": "signal", "label": "Signal", "kind": "choice", "value": "steady_green", "options": LIGHT_SIGNALS.map(func(x): return _opt(x[0], x[1], _light_note(ac, x[0])))}], true, "", ac.emergency == "radio" and ac.phase == P.FINAL and not ac.cleared_land))
 	out.append(_d("WIND", "Wind check", "Information"))
 	_traffic_cmd(ac, out)
 

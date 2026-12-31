@@ -116,6 +116,7 @@ def save_mesh(name, P, N, I, extra=None):
     d = os.path.join(CACHE, name); P.astype("<f4").tofile(d + ".pos"); N.astype("<f4").tofile(d + ".nrm"); I.astype("<i4").tofile(d + ".idx")
 
 exec(open(os.path.join(ROOT, "tools", "make_world_land.py")).read())
+exec(open(os.path.join(ROOT, "tools", "make_world_range.py")).read())
 
 def stage_mesh():
     meta = {"terrain": stage_land(), "sea": []}

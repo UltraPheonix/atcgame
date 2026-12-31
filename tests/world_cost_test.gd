@@ -105,7 +105,7 @@ func _rules() -> Array:
 	for i in 40: await tree.process_frame
 	var land := 0; var sea := 0; var pieces := 0
 	for c in Game.world.scenery.get_children():
-		if c is MeshInstance3D and String(c.name).begins_with("terrain_"): land += _tris(c.mesh); pieces += 1
+		if c is MeshInstance3D and (String(c.name).begins_with("terrain_") or String(c.name).begins_with("range_")): land += _tris(c.mesh); pieces += 1
 		if c is MeshInstance3D and String(c.name).begins_with("sea_"): sea += _tris(c.mesh)
 	if land == 0 or land > 200000: bad.append("the land has %d triangles" % land)
 	if sea == 0 or sea > 12000: bad.append("the sea has %d triangles" % sea)

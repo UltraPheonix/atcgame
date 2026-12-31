@@ -4,6 +4,7 @@
 #   tools/build_voice_host.sh mac       for Apple chips on any computer, with zig (from ZIG=path, or PyPI: ziglang 0.17.1, about 100 MB, thrown away afterwards)
 #   tools/build_voice_host.sh windows   for Windows (x86_64) on any computer, with the same zig
 #   tools/build_voice_host.sh try       lets the program for this computer speak one line and says how long it took
+#   tools/build_voice_host.sh fresh mac  is the one that lies there (mac, windows, linux) made from the present source?
 #   tools/build_voice_host.sh sounds "text"   shows how a text will be pronounced
 # First: tools/get_voices.sh (for another system: tools/get_voices.sh --for windows).
 set -euo pipefail
@@ -15,6 +16,8 @@ name() { case "$1" in mac) echo voice_host.bin;; windows) echo voice_host.exe;; 
 RUN="$V/$HOST/$(name $HOST)"
 die() { echo "build_voice_host: $*" >&2; exit 1; }
 WARN="-O2 -Wall -Wextra -std=gnu11"
+# what the program is made from; it stands beside the finished one, so that a release does not take an old one (the game would refuse it and speak with the voice of the system)
+stamp() { cat tools/voice_host/*.[ch] | (sha256sum 2>/dev/null || shasum -a 256) | cut -d' ' -f1; }
 
 PYPI=https://files.pythonhosted.org/packages
 # zig ARGUMENTS...: a C compiler that builds for every system. The package from PyPI is checked against its sum and thrown away afterwards.
@@ -36,6 +39,7 @@ zig() {
 }
 
 case "${1:-}" in
+  fresh) [ "$(cat "$V/made_from_$2.txt" 2>/dev/null)" = "$(stamp)" ]; exit;;
   try)
     out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
     cat radio/sounds.txt radio/words.txt > "$out/words.lst" 2>/dev/null || true
@@ -49,7 +53,7 @@ case "${1:-}" in
     printf '16 %s\n26 %s\n' "${2:-}" "${2:-}" | "$RUN" --model "$V/model" --phones --words "$w"; exit 0;;
   mac|windows) FOR=$1;;
   "") FOR=$HOST;;
-  *) sed -n '2,9p' "$0"; exit 2;;
+  *) sed -n '2,10p' "$0"; exit 2;;
 esac
 
 [ -f "$V/include/sherpa-onnx/c-api/c-api.h" ] || die "run tools/get_voices.sh first"
@@ -67,5 +71,5 @@ mac)
     codesign --force --identifier com.haldentower.voices --sign - "$NEW"
   else zig cc -target aarch64-macos.11.0 $WARN -s -I$V/include $SRC -o "$NEW" -L$V/mac -lsherpa-onnx-c-api -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../../Frameworks; fi;;
 esac
-chmod 755 "$NEW"; mv -f "$NEW" "$OUT"; rm -rf "$NEWDIR"
+chmod 755 "$NEW"; mv -f "$NEW" "$OUT"; rm -rf "$NEWDIR"; stamp > "$V/made_from_$FOR.txt"
 echo "built $OUT ($(wc -c < "$OUT" | tr -d ' ') bytes)"

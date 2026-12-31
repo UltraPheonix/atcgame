@@ -6,9 +6,9 @@ LIGHT = 0.045            # change of the normal, where the shader still uses it:
 SPOKES, RINGS, TILE = 1536, 512, 64
 WEDGES, HEART = 6, 1500.0      # pieces the land is drawn in, so that those behind the back drop out; the middle is a piece of its own
 
-def land_error(Y, NX, NZ, X, Z):
+def land_error(Y, NX, NZ, X, Z, SPOKES=SPOKES, RINGS=RINGS, loose=1.0):
     """How much each vertex is missed where the triangle over it stays whole, 1 = just seen; includes everything finer below it."""
-    R = np.hypot(X, Z); m = np.maximum(np.abs(X), np.abs(Z)); tol = np.maximum(R, 500.0) * EYE; near = np.where(m < 5950, 1.0, 0.15) / LIGHT; H = np.maximum(Y + drop(X, Z), -13.0) - drop(X, Z)
+    R = np.hypot(X, Z); m = np.maximum(np.abs(X), np.abs(Z)); tol = np.maximum(R, 500.0) * EYE * loose; near = np.where(m < 5950, 1.0, 0.15) / LIGHT; H = np.maximum(Y + drop(X, Z), -13.0) - drop(X, Z)
     dry = Y + drop(X, Z) > -11.5; n = SPOKES; E = np.zeros_like(H)
     def own(i, j, i0, j0, i1, j1):
         i0 = i0 % n; i1 = i1 % n; e = np.abs(H[i, j] - 0.5 * (H[i0, j0] + H[i1, j1])) / tol[i, j]
@@ -26,7 +26,7 @@ def land_error(Y, NX, NZ, X, Z):
         E[i, j] = below(i, j, [(-s, 0), (s, 0), (0, -s), (0, s)], own(i, j, i - s, j - d, i + s, j + d)); s *= 2
     return E
 
-def land_triangles(E):
+def land_triangles(E, SPOKES=SPOKES, RINGS=RINGS):
     p, q = [a.ravel() for a in np.meshgrid(np.arange(SPOKES // TILE), np.arange(RINGS // TILE), indexing="ij")]; i0, j0, i1, j1 = p * TILE, q * TILE, (p + 1) * TILE, (q + 1) * TILE; ev = (p + q) % 2 == 0
     # hypotenuse a b, corner c
     A = np.where(ev[:, None], np.stack([i0, j0], -1), np.stack([i1, j0], -1)); B = np.where(ev[:, None], np.stack([i1, j1], -1), np.stack([i0, j1], -1))

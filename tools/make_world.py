@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Generates the land around Halden Bay: heights, colour maps, masks, the view-adapted terrain mesh and all scattered instances.
-Usage: python3 tools/make_world.py [stage ...]     stages: height colour mesh scatter (default: all)
+Usage: python3 tools/make_world.py [stage ...]     stages: height colour mesh range scatter (default: all)
 Raw arrays go to tools/cache/world/ (not shipped); world/bake_world.gd turns them into .res files. Textures go to assets/world/*.png.
 World axes: x east, z SOUTH, metres, tower at the origin. Everything is deterministic.
 """
@@ -163,10 +163,9 @@ def shore(x, z):
 
 # ------------------------------------------------------------------ heights
 def mountain_mask(x, z):
-    # One high mountain in the north west where nobody flies low, and lower hills beside it: the downwind and the base leg for 09L pass over those.
+    # Wooded hills in the north west: the downwind and the base leg for 09L pass over them. The high mountains stand behind the land, where nobody flies low (make_world_range.py).
     # The least heights in sim/nav.gd belong to this land (tests/fixed_traffic_test.gd, _land, compares them).
-    d = seg_dist(x, z, [(-18500, -31500), (-14600, -27300)]); e = seg_dist(x, z, [(-32500, -8500), (-26500, -16500), (-19500, -24000), (-14500, -28000)])
-    return np.exp(-(d / 2700.0) ** 1.45), np.exp(-(e / 5200.0) ** 2)
+    return np.exp(-(seg_dist(x, z, [(-32500, -8500), (-26500, -16500), (-19500, -24000), (-14500, -28000)]) / 5200.0) ** 2)
 
 def height_raw(x, z, sd, detail=7):
     """Height above the airport surface before mountain erosion."""
@@ -186,11 +185,9 @@ def height_raw(x, z, sd, detail=7):
     h = lerp(south, hills, north)
     # headlands by the bridge and at the bay mouth stand up a little
     h = h + 26 * np.exp(-(np.hypot(x - 8000, z + 6400) / 700) ** 2) * sstep(0, 160, sd)
-    m, mf = mountain_mask(x, z)
-    peaks = ridged(x + 1800 * gnoise(x / 7000, z / 7000, 61), z + 1800 * gnoise(x / 7000, z / 7000, 62), 9500, detail + 1, 63, 0.52)
-    h = h + mf * 330 * sstep(0, 2500, sd) * (0.6 + fbm(x, z, 5000, 4, 64)) + m * (1350 + 900 * peaks)
-    # under the least heights of nav.gd: 2,500 and 3,000 feet, and 7,500 round the mountain
-    top = 600 + 130 * sstep(-14900, -17500, x) + np.minimum(1.1 * np.maximum(np.minimum(-11200 - x, -25100 - z), 0), 1420)
+    h = h + mountain_mask(x, z) * 330 * sstep(0, 2500, sd) * (0.6 + fbm(x, z, 5000, 4, 64))
+    # under the least heights of nav.gd: 2,500 and 3,000 feet
+    top = 600 + 130 * sstep(-14900, -17500, x)
     h = np.where(z < -5000, -np.logaddexp(-h / 22.0, -top / 22.0) * 22.0, h)
     # obstacle surfaces: approach and departure paths stay low to the west
     lat = np.abs(z + 600); back = np.maximum(-2350 - x, 0)
@@ -266,13 +263,12 @@ def erode(h, px, iters=220, rain=0.012):
 
 def stage_height():
     log("height: far"); xf, zf = grid(FAR_HALF, FAR_N); sdf = shore(xf, zf); hf = height_raw(xf, zf, sdf)
-    n = FAR_N // 2 + 160                           # north-west quadrant holds the mountains
-    q = hf[:n, :n]; m, mf = mountain_mask(xf[:n, :n], zf[:n, :n])
+    n = FAR_N // 2 + 160                           # north-west quadrant holds the highest hills
+    q = hf[:n, :n]; mf = mountain_mask(xf[:n, :n], zf[:n, :n])
     log("eroding", q.shape, q.max()); e = erode(q, 2 * FAR_HALF / FAR_N); log("eroded", e.max())
-    rough = ridged(xf[:n, :n], zf[:n, :n], 420, 3, 91) * 46 * m
     edge = np.minimum(1, np.minimum(sstep(n - 1, n - 140, np.arange(n))[None, :], sstep(n - 1, n - 140, np.arange(n))[:, None]))
     w = np.clip(mf * 1.8, 0, 1) * edge
-    hf[:n, :n] = lerp(q, e + rough - 20 * m, w)
+    hf[:n, :n] = lerp(q, e, w)
     hf = finish_height(xf, zf, hf, sdf)
     log("height: near"); xn, zn = grid(NEAR_HALF, NEAR_N); sdn = shore(xn, zn); hn = finish_height(xn, zn, height_raw(xn, zn, sdn, 8), sdn)
     np.savez(os.path.join(CACHE, "height.npz"), hf=hf, hn=hn, sdf=sdf, sdn=sdn)
@@ -295,6 +291,6 @@ def drop(x, z):
 exec(open(os.path.join(ROOT, "tools", "make_world_parts.py")).read())
 
 if __name__ == "__main__":
-    st = sys.argv[1:] or ["height", "colour", "mesh", "scatter"]
+    st = sys.argv[1:] or ["height", "colour", "mesh", "range", "scatter"]
     for s in st: log("== " + s); globals()["stage_" + s]()
     log("done")

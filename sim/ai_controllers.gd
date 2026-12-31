@@ -665,7 +665,7 @@ func _depart(a: Aircraft, rw: String, pic: Dictionary, list: Array) -> void:
 	for g in pic.go: # a missed approach is climbing out over the departure end
 		if Units.dist_h(g.pos, Airport.RWY[rw].end) < 9000.0 and g.alt() < 4500.0: prev_ok = false
 	for o in sim.aircraft: # somebody low over the departure end who has just gone around or is coming back in trouble
-		if o.is_arrival and not o.on_ground and o.approach_runway == "" and o.alt() < 4500.0 and Units.dist_h(o.pos, Airport.RWY[rw].end) < 9000.0: prev_ok = false
+		if o.is_arrival and not o.on_ground and o.approach_runway == "" and o.alt() < 4500.0 and Units.dist_h(o.pos, Airport.RWY[rw].end) < 9000.0 and _ahead_of(o, rw): prev_ok = false
 	var slow := false; var cover: bool = covered(a)
 	for o in sim.aircraft: # a slow one still straight ahead
 		if o != a and o.phase == P.CLIMB and o.alt() < 5000.0 and Units.dist_h(o.pos, a.pos) < (6500.0 if ApproachGeometry.is_slow(a.type) else 9500.0) and o.gs < 150.0: prev_ok = false; slow = true
@@ -681,6 +681,14 @@ func _depart(a: Aircraft, rw: String, pic: Dictionary, list: Array) -> void:
 	elif not on_rwy and cover and not slow and _advice("lineup", a, rw) and pic.lined == null and not crossing_soon and pic.crossing.is_empty() and d > 6.5 and since > 8.0 and since > need - 55.0 and (pic.rolling == null or pic.rolling.gs > 60.0) and pic.landing == null and pic.go.is_empty():
 		if _waiting_to_cross() >= 2 and since < need - 20.0: return
 		list.append(_act(a, [{"t": "LUAW", "runway": rw}], "It can line up while the one ahead gets away", 47.0 + minf(wait_of(a), 60.0) * 0.1))
+
+## Is this one where a departure from here will fly? Not when it has turned off and moves away to the side, and not when it is on its way round:
+## else one plane that waits on the runway sends the next one round, and that one keeps it waiting for the one after.
+func _ahead_of(o: Aircraft, rw: String) -> bool:
+	var side: float = Airport.rwy_local(rw, o.pos).y
+	if absf(side) > 4500.0: return false
+	var turned := Units.turn(Airport.RWY[rw].hdg, o.heading)      # to the right is plus, like the side
+	return absf(side) < 1200.0 or absf(turned) < 50.0 or signf(turned) != signf(side) or absf(turned) > 175.0
 
 ## Enough fire engines on call for its size: without them no crew takes off or lands.
 func covered(a: Aircraft) -> bool: return Game.field == null or a.emergency != "" or Game.field.fire_cover_ok(a.perf().len)

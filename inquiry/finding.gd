@@ -625,7 +625,7 @@ func _single() -> void:
 		if not root.is_empty():
 			step(root.t, "order", said(root), low.text.split(", ")[-1].capitalize() + "." if ", " in low.text else low.text, [a.id], root.by, true)
 			headline = "%s sent %s too low for the ground below it." % [who(root.pos, root.by), a.callsign]; give(side(root.by), 0.85); give("crew", 0.1)
-			way_out("Stay above the minimum height on the radar map, 7,500 feet round the mountain in the north west.", root.t)
+			way_out("Stay above the minimum height on the radar map, 9,500 feet at the high mountains in the north west.", root.t)
 		else: headline = "%s went below the safe height by itself." % a.callsign; step(low.t, "pilots", "%s went below the safe height." % a.callsign, low.text, [a.id], "crew", true); give("crew", 0.8)
 		lesson = "The heights on the radar map are floors. Never clear anybody below them."
 	else:

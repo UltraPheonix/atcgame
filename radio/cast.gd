@@ -190,7 +190,7 @@ static func scene(ac: Aircraft, clean := false) -> Dictionary:
 	# quiet at the gate, loud in the climb
 	if not ac.engines_on: out.behind_db -= 6.0
 	elif ac.on_ground: out.behind_db -= 1.0
-	else: out.behind_db += minf(clampf((ac.ias - 160.0) / 60.0, 0.0, 1.0) + ac.thrust, 2.0)
+	else: out.behind_db += minf(clampf((ac.ias - 160.0) / 60.0, 0.0, 1.0) + ac.thrust, 1.4)
 	if ac.emergency != "" or ac.on_fire: out.level = maxf(out.level, -3.0)
 	if ac.emergency in ["engine", "hydraulic", "bird"] and not ac.on_ground or ac.on_fire: out.alarm = true
 	return out

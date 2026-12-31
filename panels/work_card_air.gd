@@ -16,7 +16,7 @@ func _other_keys(b: Node) -> void:
 	for f: Array in FIELDS: if Answers.can(b, f[0]): fields.append(_field(b, f))
 	if b.stack.is_empty(): return
 	var n: int = b.stack.size(); var open := []; for c in b.stack: for q in b.open_blanks(c): open.append([str(c.t), str(q.key)])
-	var was := keys; keys = [{"id": "say_" + str(b.stack[0].t), "text": Words.first(Words.missing(open[0][0], open[0][1])) if not open.is_empty() else ["Say it", "Say both", "Say all three", "Say all four"][mini(n, 4) - 1], "main": open.is_empty(), "do": _say_it.bind(b, b.stack[0].t), "tell": ""}]
+	var was := keys; keys = [{"id": "say_" + str(b.stack[0].t), "text": Words.first(Words.missing(open[0][0], open[0][1])) if not open.is_empty() else ["Say it", "Say both", "Say all three", "Say all four", "Say all five"][mini(n, 5) - 1], "main": open.is_empty(), "do": _say_it.bind(b, b.stack[0].t), "tell": ""}]
 	if Answers.can(b, "APPROACH"): var on: bool = not b.cmd_of("APPROACH").is_empty(); keys.append({"id": "beam", "text": ("Without the beam " if on else "And the beam ") + StripLogic.landing_runway(_ac), "main": false, "do": _beam.bind(b), "tell": ""})
 	keys.append({"id": "more", "text": "More", "main": false, "do": func(): b.touches += 1; house.to_radio(), "tell": ""})
 	for k in keys: for o in was: if o.id == k.id and o.has("r"): k.r = o.r
@@ -24,12 +24,13 @@ func _other_keys(b: Node) -> void:
 func _beam(b: Node) -> void:
 	b.touches += 1; if b.cmd_of("APPROACH").is_empty(): b.pick("APPROACH")
 	else: b.remove("APPROACH")
+const WAY := {"climb": "Up to", "descend": "Down to", "stay": "Stay at", "reduce": "Slow to", "increase": "Speed up to"}   ## the word that will be said, so the card and the call never differ
 func _field(b: Node, f: Array) -> Dictionary:
 	var c: Dictionary = b.cmd_of(f[0]); var on := c.has(f[1]); var v := float(c[f[1]]) if on else _now(f[0]); var t := ""; var cap := "Turn"
 	match f[0]:
 		"HEADING": var turn := str(c.get("turn", "")); var left := turn == "L" or turn != "R" and Units.turn(_ac.heading, v) < 0.0; t = ("left " if left else "right ") + Units.hdg3(int(v)) + "\u00b0" if on else Units.hdg3(roundi(v)) + "\u00b0"; cap = "Turn" if on else "Flies"
-		"ALTITUDE": t = UiKit.thousands(roundi(v)) + " ft"; cap = ("Down to" if v < _ac.alt() - 100.0 else "Up to") if on else "Height"
-		"SPEED": t = "%d kt" % roundi(v) if v > 0.0 else "as it likes"; cap = ("Slow to" if v < _ac.ias else "Speed up to") if on else "Speed"
+		"ALTITUDE": t = UiKit.thousands(roundi(v)) + " ft"; cap = WAY.get(str(c.get("way", "")), "Down to" if v < _ac.alt() - 100.0 else "Up to") if on else "Height"
+		"SPEED": t = "%d kt" % roundi(v) if v > 0.0 else "as it likes"; cap = WAY.get(str(c.get("way", "")), "Slow to" if v < _ac.ias else "Speed up to") if on else "Speed"
 	return {"t": f[0], "key": f[1], "step": f[2], "cap": cap, "val": t, "on": on}
 func _now(t: String) -> float:
 	match t:
