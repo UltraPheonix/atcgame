@@ -1,6 +1,6 @@
 extends RefCounted
 ## What the bug hunt of 31 December found in the traffic, on the apron, in the report after an accident and in saved airports: each check fails without its repair.
-## --only=closed,tugs,cars,engines,glide,tow,pull,speed,tape,heli,student,saved,land,cover
+## --only=closed,tugs,cars,engines,glide,tow,pull,speed,tape,heli,student,saved,land,cover,round
 const Kit := preload("res://tests/flight_kit_test.gd")
 const Recorder := preload("res://inquiry/recorder.gd")
 const Finding := preload("res://inquiry/finding.gd")
@@ -18,7 +18,7 @@ func ok(c: bool, what: String) -> void: if not c and not what in fails: fails.ap
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame
 	var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
-	for f in [_closed, _tugs, _cars, _engines, _glide, _tow, _pull, _speed, _tape, _heli, _student, _saved, _land, _cover]:
+	for f in [_closed, _tugs, _cars, _engines, _glide, _tow, _pull, _speed, _tape, _heli, _student, _saved, _land, _cover, _round]:
 		var nm: String = f.get_method().trim_prefix("_"); if only != "" and not nm in only.split(","): continue
 		var n := fails.size(); var t0 := Time.get_ticks_msec(); await f.call(); print("  %-10s %s  %.1f s" % [nm, "ok" if fails.size() == n else "FAILED", (Time.get_ticks_msec() - t0) / 1000.0])
 	return fails
@@ -237,3 +237,11 @@ func _cover() -> void:
 	open.call([], 0.0); var a := arr("GAP1", "A320", "MOSSI", "", {"fuel_min": 80.0}); fly.call(30.0, func(): return false); var b: LinkBrain = Sim.ai.approach; b.update(); var pair: String = AirportField.SIDE[b.info[a.id].rwy]; b.window = {"pair": pair, "t0": Sim.time + 60.0, "t1": Sim.time + 1500.0, "first": []}
 	b._stamp = -1.0; b.update(); ok(b.info[a.id].slot > 1400.0, "Approach plans the vectors without the gap: slot in %.0f s" % b.info[a.id].slot); b._note(a).base = true; b._stamp = -1.0; b.update(); ok(b.info[a.id].slot > 1400.0, "on the base leg it does not count any more"); b.window.first.append(a.id); a.phase = P.GO_AROUND; b._stamp = -1.0; b.update(); ok(b.window.first.is_empty(), "after a go-around it flies into the gap")
 	Bus.radio_message.disconnect(hear); Game.state = was; s.queue_free(); await tree.process_frame
+
+## A plane that has gone round keeps the one on the runway waiting only while it is ahead of it: else each one that waits sends the next one round, and that one keeps it waiting for the one after.
+func _round() -> void:
+	world(); await tree.process_frame
+	for rw: String in Airport.RWY:
+		var h: float = Airport.RWY[rw].hdg; var on := Units.dir(h); var right := Units.dir(h + 90.0); var o := Aircraft.new(); var at := func(x: float, y: float, turned: float) -> bool: o.pos = Airport.RWY[rw].thr + on * x + right * y; o.heading = fposmod(h + turned, 360.0); return Sim.ai._ahead_of(o, rw)
+		ok(at.call(4000.0, 0.0, 0.0), rw + ": straight ahead does not count"); ok(at.call(6500.0, 2000.0, 10.0), rw + ": hardly turned does not count"); ok(at.call(6500.0, 3000.0, -90.0), rw + ": one that comes back across does not count")
+		for side in [-1.0, 1.0]: ok(not at.call(6900.0, side * 1600.0, side * 77.0), rw + ": one that has turned off still counts"); ok(not at.call(900.0, side * 6500.0, side * 149.0), rw + ": one on its way round still counts")
