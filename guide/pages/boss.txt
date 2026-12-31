@@ -145,18 +145,22 @@ Walk to a station, talk to its controller and say *Let me sit here for a while*.
 > Nothing stops while you are on another floor. Go down when it is worth it.
 -> boss_people
 -> boss_incidents
-=== boss_gates | Tight gates
-Every line is a gate, every bar a plane. The white line is now.
-1. An orange edge: two planes want the gate at the same time.
-2. Click one of them, then the gate you want for it.
-3. The dashed bar shows where it would stand. The button below says how far the walk is, and whether it has to wait.
-4. *Send* gives a plane that is coming in another gate. *Tow* pulls away one that already stands there.
+=== boss_gates | Gates
+Every line is a gate: which plane is there, what it still needs, when it leaves, and who comes next.
+- The sentence at the top is about the plane that is most in trouble.
+- Orange means that something is wrong at that gate.
+- *Free* below the list shows the gates with nobody on them.
+1. Click a plane. Below you see how many people are on board, what is still missing and when it leaves.
+2. *Tow it to another place* moves a plane that stands at a gate. A plane that is still coming can be sent to another gate the same way.
+3. Now the free gates are listed. One that does not fit says why. Click one, and it is done.
+= *Hold it 5 minutes* | It leaves later. The next plane for this gate waits as well.
+## When an airline calls
+The screen turns to the plane they are talking about and says what they want. You can answer here or on the telephone.
 ## Before it can leave
-- Every plane needs fuel, bags, cleaning and boarding. The four bars show how far it is.
-- You have four fuel trucks, five baggage teams and three cleaning teams. When they are all out, the next plane waits, and so does the one that wants its gate.
+Every plane needs fuel, bags, cleaning and boarding. You have four fuel trucks, five baggage teams and three cleaning teams. When they are all out, the next plane waits.
 = *Serve it first* | The next free truck and team go to this one.
-= *Close the doors* | It goes now. Some bags stay here, and people will complain.
-= *+1* | One more truck or team from the firm in town. It costs money and takes about ten minutes.
+= *Leave without the late bags* | It goes sooner. Some bags stay here, and people will complain.
+= *One more* | One more truck or team from the firm in town. It costs money and takes about ten minutes.
 ! Thunderstorm near the airport: nobody may work outside. Fuel and bags stop until it has gone.
 -> boss_runways
 === boss_runways | The runways
