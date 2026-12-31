@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Runs install.sh in a made-up Mac: stand-ins for the programs of macOS, a small web server that can lie, stall and break off."""
-import json, http.server, threading, os, sys, subprocess, tempfile, shutil, hashlib, zipfile, time, signal, pathlib
+"""Runs install.sh in a made-up Mac: stand-ins for the programs of macOS, a small web server that can lie, stall and break off.
+Then tools/release.sh with made-up files and a made-up GitHub: does it refuse half releases? (The setup for Windows has a test of its own, test_windows_setup.py.)"""
+import json, struct, http.server, threading, os, sys, subprocess, tempfile, shutil, hashlib, zipfile, time, signal, pathlib
 HERE = pathlib.Path(__file__).resolve().parent
-SCRIPT = sys.argv[1] if len(sys.argv) > 1 else str(HERE / "install.sh")
+SCRIPT = sys.argv[1] if len(sys.argv) > 1 else str(HERE.parent / "install.sh")
 BASH = os.environ.get("TEST_BASH", "/bin/bash"); BENV = {k: v for k, v in os.environ.items() if k == "LD_LIBRARY_PATH"}
 NAME = "Halden Tower"; fails = []; names = []
 
@@ -195,7 +196,90 @@ def a_copy_that_is_not_there():
 def unknown_option():
     m = Mac(have="0.2.0"); m.run(Web(), "--what"); ok(m.code != 0 and m.ver() == "0.2.0", "went on", m)
 
-for f in names: cur = f.__name__; 
+WINDOWS = "windows_file HaldenTower-0.3.0-Setup.exe\nwindows_size 600000001\nwindows_sha256 " + "b" * 64 + "\n"
+@t
+def a_release_for_both_systems():
+    w = Web(); w.text += WINDOWS; m = Mac(have="0.2.0"); m.run(w); ok(m.code == 0 and m.ver() == "0.3.0" and not any("Setup" in x for x in w.asked), "does not take the Mac app: %s" % w.asked, m)
+    w = Web(); lines = w.text.split("\n"); w.text = lines[0] + "\n" + WINDOWS + "\n".join(lines[1:]); m = Mac(have="0.2.0"); m.run(w); ok(m.code == 0 and m.ver() == "0.3.0", "the lines for Windows first", m)
+
+# ---------------------------------------------------------------- tools/release.sh
+GH = r'''#!/usr/bin/env python3
+import json, os, sys
+a = sys.argv[1:]; D = os.environ["GH_STATE"]; S = json.load(open(D)); url = next(x for x in a[1:] if "repos/" in x); f = dict(x.split("=", 1) for i, x in enumerate(a) if i and a[i - 1] in ("-f", "-F")); method = a[a.index("--method") + 1] if "--method" in a else "POST" if f else "GET"
+S["log"].append(method + " " + url + " " + json.dumps(f)); out = ""; code = 0
+if url.endswith("releases?per_page=100"): out = S.get("there", "")
+elif method == "POST" and url.endswith("/releases"): S["draft"] = f["draft"]; S["tag"] = f["tag_name"]; out = "77"
+elif "/assets?name=" in url:
+    n = url.split("name=")[1]; z = os.path.getsize(a[a.index("--input") + 1])
+    if n == S.get("fails"): code = 1
+    else: S["files"][n] = z - (n == S.get("short")); out = "uploaded %s %d" % (n, z)
+elif url.endswith("/assets?per_page=100"): out = "\n".join("%s %d" % x for x in S["files"].items())
+elif method == "PATCH": S["draft"] = f["draft"]; out = "https://example.org/release"
+else: code = 9
+json.dump(S, open(D, "w")); print(out); sys.exit(code)
+'''
+class Works:
+    """A small project with both halves of version 0.3.0 in build/release"""
+    def __init__(self):
+        self.d = pathlib.Path(tempfile.mkdtemp(prefix="mac")); r = self.r = self.d / "work"; (r / "tools").mkdir(parents=True); (r / "installer").mkdir(); (r / "bin").mkdir(); self.o = r / "build/release"; self.o.mkdir(parents=True)
+        shutil.copy(HERE.parent / "tools/release.sh", r / "tools/release.sh"); (r / "project.godot").write_text('config/version="0.3.0"\n'); (r / "export_presets.cfg").write_text('application/short_version="0.3.0"\n'); (r / "installer/notes.md").write_text("New in 0.3.0\n"); (r / ".gitignore").write_text("build/\nbin/\nstate\n")
+        (r / "bin/gh").write_text(GH); (r / "bin/gh").chmod(0o755); self.state = r / "state"; self.set()
+        for c in [["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=x", "-c", "user.email=x@example.org", "commit", "-q", "-m", "x"], ["init", "-q", "--bare", str(self.d / "hub")], ["remote", "add", "origin", str(self.d / "hub")], ["push", "-q", "origin", "main"]]: self.git(*c)
+        self.commit = self.git("rev-parse", "HEAD"); self.mac(); self.windows()
+    def git(self, *a): return subprocess.run(["git", *a], cwd=self.r, check=True, stdout=subprocess.PIPE, text=True, env={"PATH": "/usr/bin:/bin", "HOME": str(self.d), "GIT_CONFIG_NOSYSTEM": "1"}).stdout.strip()
+    def set(self, **k): self.state.write_text(json.dumps({"log": [], "files": {}, **k}))
+    def got(self): return json.loads(self.state.read_text())
+    def facts(self, name, *keys, **more):
+        lines = [f"version {more.get('version', '0.3.0')}"]
+        for k, f in keys: b = (self.o / f).read_bytes(); q = "" if k == "file" else k + "_"; lines += [f"{k} {f}", f"{q}size {len(b)}", f"{q}sha256 {hashlib.sha256(b).hexdigest()}"]
+        (self.o / name).write_text("\n".join(lines + [f"commit {more.get('commit', self.commit)}"]) + "\n")
+    def mac(self, dmg=True, **more):
+        import plistlib
+        A = "Halden Tower.app/Contents/"
+        with zipfile.ZipFile(self.o / "HaldenTower-0.3.0.zip", "w") as z:
+            for f in ["MacOS/Halden Tower", "_CodeSignature/CodeResources", "Resources/Halden Tower.pck", "Resources/CREDITS.md", "Resources/NOTICES.txt", "Resources/voices/voice_host.bin", "Resources/voices/voices.bin", "Resources/voices/LICENSE.txt", "Frameworks/libonnxruntime.dylib", "Frameworks/libsherpa-onnx-c-api.dylib"]:
+                i = zipfile.ZipInfo(A + f); i.create_system = 3; i.external_attr = 0o100755 << 16; z.writestr(i, struct.pack("<II", 0xfeedfacf, 0x0100000c) + b"x" * 90)
+            z.writestr(A + "Info.plist", plistlib.dumps({"CFBundleShortVersionString": "0.3.0"}))
+        (self.o / "HaldenTower-0.3.0.dmg").write_bytes(b"image" * 9); self.facts("mac.txt", ("file", "HaldenTower-0.3.0.zip"), *([("image", "HaldenTower-0.3.0.dmg")] if dmg else []), **more)
+    def windows(self, **more):
+        def pe(sub): b = bytearray(400); b[:2] = b"MZ"; struct.pack_into("<I", b, 60, 128); b[128:132] = b"PE\0\0"; struct.pack_into("<H", b, 132, 0x8664); struct.pack_into("<H", b, 128 + 24 + 68, sub); return bytes(b) + b"".join((k + "\0" + v + "\0").encode("utf-16-le") for k, v in [("ProductName", "Halden Tower"), ("ProductVersion", "0.3.0.0")]) + b"\0" * 90
+        with zipfile.ZipFile(self.o / "HaldenTower-0.3.0-Windows.zip", "w") as z:
+            for f in ["Halden Tower.exe", "Halden Tower.pck", "CREDITS.md", "NOTICES.txt", "voices/voice_host.exe", "voices/onnxruntime.dll", "voices/sherpa-onnx-c-api.dll", "voices/voices.bin", "voices/LICENSE.txt"]: z.writestr("Halden Tower/" + f, pe(2 if "Halden Tower.exe" in f else 3))
+        (self.o / "HaldenTower-0.3.0-Setup.exe").write_bytes(pe(2)); self.facts("windows.txt", ("file", "HaldenTower-0.3.0-Setup.exe"), ("zip", "HaldenTower-0.3.0-Windows.zip"), **more)
+    def run(self, *a):
+        p = subprocess.run([BASH, str(self.r / "tools/release.sh"), *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={"PATH": f"{self.r}/bin:/usr/bin:/bin", "HOME": str(self.d), "GH_STATE": str(self.state), **BENV}); self.out = p.stdout; self.code = p.returncode; return self
+    def refused(self, why): self.run("publish"); g = self.got(); return self.code != 0 and why in self.out and g.get("draft", "true") == "true" and not any(x.startswith("PATCH") for x in g["log"])
+
+@t
+def release_complete():
+    w = Works(); w.run("check"); lines = (w.o / "latest.txt").read_text().split("\n") if (w.o / "latest.txt").exists() else []
+    ok(w.code == 0 and [x.split(" ")[0] for x in lines] == ["version", "file", "size", "sha256", "windows_file", "windows_size", "windows_sha256", ""] and lines[1] == "file HaldenTower-0.3.0.zip" and lines[4] == "windows_file HaldenTower-0.3.0-Setup.exe", "latest.txt %s" % lines, w)
+    w.run("publish"); g = w.got(); want = {f: (w.o / f).stat().st_size for f in ["HaldenTower-0.3.0.zip", "HaldenTower-0.3.0.dmg", "HaldenTower-0.3.0-Setup.exe", "HaldenTower-0.3.0-Windows.zip", "latest.txt"]}
+    ok(w.code == 0 and g["files"] == want and g["draft"] == "false" and g["tag"] == "v0.3.0" and g["log"][-1].startswith("PATCH"), "published %s" % g, w)
+@t
+def release_half():
+    w = Works(); (w.o / "windows.txt").unlink(); ok(w.refused("windows.txt is missing") and not w.got()["log"], "only the Mac", w)
+    w = Works(); (w.o / "mac.txt").unlink(); ok(w.refused("mac.txt is missing") and not w.got()["log"], "only Windows", w)
+    w = Works(); w.mac(dmg=False); ok(w.refused("dmg is missing") and not w.got()["log"], "no disk image", w)
+    w = Works(); (w.o / "HaldenTower-0.3.0-Windows.zip").unlink(); ok(w.refused("is missing"), "no zip for Windows", w)
+@t
+def release_mixed():
+    w = Works(); w.windows(commit="0" * 40); ok(w.refused("different commits"), "halves of different commits", w)
+    w = Works(); w.mac(commit="0" * 40); w.windows(commit="0" * 40); ok(w.refused("made from"), "files of an older commit", w)
+    w = Works(); w.windows(version="0.2.9"); ok(w.refused("build again"), "another version", w)
+    w = Works(); f = w.o / "HaldenTower-0.3.0-Setup.exe"; b = bytearray(f.read_bytes()); b[-1] ^= 1; f.write_bytes(b); ok(w.refused("is not the file"), "a damaged setup", w)
+@t
+def release_not_from_the_page():
+    w = Works(); (w.r / "project.godot").write_text('config/version="0.3.0"\n\n'); ok(w.refused("made from"), "changes that are not committed", w)
+    w = Works(); w.git("-c", "user.name=x", "-c", "user.email=x@example.org", "commit", "-q", "--allow-empty", "-m", "y"); w.commit = w.git("rev-parse", "HEAD"); w.mac(); w.windows(); ok(w.refused("push this commit"), "a commit that is not pushed", w)
+    w = Works(); (w.r / "export_presets.cfg").write_text('application/short_version="0.2.9"\n'); ok(w.refused("export_presets.cfg says"), "two versions", w)
+@t
+def release_github_says_no():
+    w = Works(); w.set(there="5 false"); ok(w.refused("published already"), "the number is taken", w)
+    w = Works(); w.set(there="5 true"); ok(w.refused("unfinished release"), "an unfinished one is there", w)
+    w = Works(); w.set(fails="HaldenTower-0.3.0-Setup.exe"); ok(w.refused("could not be uploaded"), "an upload breaks off", w)
+    w = Works(); w.set(short="HaldenTower-0.3.0.dmg"); ok(w.refused("does not have the same files"), "a file arrives too short", w)
+
 for f in names:
     cur = f.__name__
     try: f()

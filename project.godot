@@ -49,6 +49,9 @@ enabled=PackedStringArray("res://addons/natural_voices/plugin.cfg", "res://addon
 
 renderer/rendering_method="forward_plus"
 rendering_device/driver.macos="metal"
+rendering_device/driver.windows="vulkan"
+rendering_device/fallback_to_d3d12.windows=true
+rendering_device/fallback_to_opengl3.windows=false
 textures/vram_compression/import_etc2_astc=true
 textures/vram_compression/import_s3tc_bptc=true
 textures/default_filters/anisotropic_filtering_level=4

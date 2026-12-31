@@ -1,6 +1,6 @@
 /* voice_host: keeps the speech model loaded and turns lines of text into clips for the game (radio/voice_host.gd).
  *
- *   voice_host --model DIR --out DIR [--words FILE] [--threads N] [--nice N] [--log FILE] [--finish]
+ *   voice_host --model DIR --out DIR [--words FILE] [--threads N] [--nice N] [--log FILE] [--receipts] [--finish]
  *   voice_host --model DIR --phones [--words FILE]      reads "speaker text", writes the sounds; needs no speech engine
  *
  * One order a line on standard input, fields separated by tabs, UTF-8:
@@ -9,15 +9,16 @@
  *   ping WORD, quit
  * Answers on standard output:
  *   ready PROTOCOL SPEAKERS RATE LOAD_MS          part KEY N OF          done KEY SECONDS WORK_MS WAIT_MS          fail KEY REASON          pong WORD
+ *   got BYTES                            with --receipts: how much was read. The game on Windows writes no more than fits into the pipe (radio/voice_host.gd)
  *
  * It ends when standard input closes, when the program that started it is gone, or on "quit". It never uses the network, never starts
- * another program, and writes only DIR/KEY.wav (first as KEY.part.wav, so that a half written clip is never seen) and the log. */
+ * another program, and writes only DIR/KEY.wav (first as KEY.part.wav, so that a half written clip is never seen) and the log.
+ * The same program on the Mac, on Linux and on Windows; what Windows does differently is in win.h. */
 #define _GNU_SOURCE
 #define _DARWIN_C_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
-#include <poll.h>
 #include <pthread.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
@@ -25,13 +26,18 @@
 #include <signal.h>
 #include <stdarg.h>
 #include <strings.h>
-#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
-#include "words.h"
 #include "sherpa-onnx/c-api/c-api.h"
+#ifdef _WIN32
+#include "win.h"
+#else
+#include <poll.h>
+#include <sys/resource.h>
+#endif
+#include "words.h"
 
 #define PROTOCOL 1
 #define LINE_MAX_BYTES 16384
@@ -44,6 +50,7 @@
 #define MB_IDLE 570             /* the engine keeps every piece of memory it ever needed. Above this it is started afresh as soon as nobody has waited for a moment, */
 #define MB_BUSY 620             /* above this before a line that is not urgent, */
 #define MB_MOST 670             /* above this before any line */
+#define MB_FRESH 450            /* what it needs when it has just been started. If that is more on some computer, the three limits move up by as much, or it would start again and again */
 #define HEAD 56
 #define RADIO_LOSS -3.7         /* what the average voice loses between 300 and 3000 Hz, in dB */
 #define LEVEL_LUFS -23.0        /* every clip is equally loud; voices.gd adds what is missing to its own level */
@@ -59,7 +66,7 @@ typedef struct Job {
 static Words words;
 static const SherpaOnnxOfflineTts *tts;
 static SherpaOnnxOfflineTtsConfig setup;
-static int rate = 24000, speakers = 0, out_fd = 1, finish = 0;
+static int rate = 24000, speakers = 0, out_fd = 1, finish = 0, receipts = 0;
 static char out_dir[2048];
 static Job *jobs; static long seq; static int job_count, closing;
 static Job *current;
@@ -227,6 +234,9 @@ static const char *write_clip(Job *j) {
 /* ---------------------------------------------------------------- the two threads */
 static void unlink_job(Job *j) { for (Job **p = &jobs; *p; p = &(*p)->next) if (*p == j) { *p = j->next; job_count--; return; } }
 
+#ifndef _WIN32
+static int is_folder(const char *path) { struct stat st; return stat(path, &st) == 0 && S_ISDIR(st.st_mode); }
+static void go_easy(int by) { setpriority(PRIO_PROCESS, 0, by); }
 static long memory_mb(void) {
 #ifdef __APPLE__
   struct mach_task_basic_info i; mach_msg_type_number_t n = MACH_TASK_BASIC_INFO_COUNT;
@@ -237,11 +247,14 @@ static long memory_mb(void) {
   fclose(f); return here * (sysconf(_SC_PAGESIZE) / 1024) / 1024;
 #endif
 }
+#endif
+static long shift = 0;
+static void measure(void) { long mb = memory_mb() - MB_FRESH; shift = mb < 0 ? 0 : mb > 400 ? 400 : mb; }
 /* Only the thread that speaks uses the engine, so nothing else has to know. */
 static void renew(long mb) {
   double t = now_ms(); SherpaOnnxDestroyOfflineTts(tts); tts = SherpaOnnxCreateOfflineTts(&setup);
   if (!tts) { fprintf(stderr, "the engine does not start again\n"); _exit(4); }                 /* the game starts the helper once more */
-  fprintf(stderr, "engine started afresh in %.0f ms, %ld MB -> %ld MB\n", now_ms() - t, mb, memory_mb());
+  measure(); fprintf(stderr, "engine started afresh in %.0f ms, %ld MB -> %ld MB\n", now_ms() - t, mb, memory_mb());
 }
 
 static void *work(void *arg) {
@@ -253,7 +266,7 @@ static void *work(void *arg) {
       if (fresh) { pthread_cond_wait(&wake, &lock); continue; }
       struct timespec until; clock_gettime(CLOCK_REALTIME, &until); until.tv_sec += 2;
       if (pthread_cond_timedwait(&wake, &lock, &until) == 0 || jobs || closing) continue;
-      long mb = memory_mb(); if (mb > MB_IDLE) { pthread_mutex_unlock(&lock); renew(mb); pthread_mutex_lock(&lock); }
+      long mb = memory_mb(); if (mb > MB_IDLE + shift) { pthread_mutex_unlock(&lock); renew(mb); pthread_mutex_lock(&lock); }
       fresh = 1;
     }
     Job *j = jobs; for (Job *q = jobs; q; q = q->next) if (q->prio < j->prio || (q->prio == j->prio && q->seq < j->seq)) j = q;
@@ -261,7 +274,7 @@ static void *work(void *arg) {
     pthread_mutex_unlock(&lock);
     const char *err = NULL; double t0 = now_ms(); Run *r = &j->run[j->done];
     if (!stop && r->c.n) {
-      if (!fresh) { long mb = memory_mb(); if (mb > MB_MOST || (mb > MB_BUSY && j->prio > 0)) renew(mb); }
+      if (!fresh) { long mb = memory_mb(); if (mb > MB_MOST + shift || (mb > MB_BUSY + shift && j->prio > 0)) renew(mb); }
       fresh = 0;
       SherpaOnnxGenerationConfig g; memset(&g, 0, sizeof g);
       g.speed = (float)j->tempo; g.sid = j->speaker; g.silence_scale = 1.0f; int32_t len = r->c.n;
@@ -314,14 +327,22 @@ static void order(char *line) {
 }
 
 static void listen_to_orders(void) {
-  static char b[LINE_MAX_BYTES]; size_t n = 0; int skip = 0; pid_t parent = getppid();
+  static char b[LINE_MAX_BYTES]; size_t n = 0; int skip = 0;
+#ifdef _WIN32
+  if (!finish) watch_parent();
+#else
+  pid_t parent = getppid();
+#endif
   for (;;) {
+#ifndef _WIN32
     struct pollfd p = {0, POLLIN, 0}; int r = poll(&p, 1, 1000);
     if (!finish && getppid() != parent) _exit(0);                        /* the game is gone, even if somebody else holds the pipe */
     if (r == 0 || (r < 0 && errno == EINTR)) continue;
+#endif
     char in[4096]; ssize_t got = read(0, in, sizeof in);
     if (got < 0 && (errno == EINTR || errno == EAGAIN)) continue;
     if (got <= 0) { if (!finish) _exit(0); pthread_mutex_lock(&lock); closing = 1; pthread_cond_signal(&wake); pthread_mutex_unlock(&lock); return; }
+    if (receipts) answer("got\t%d", (int)got);
     for (ssize_t i = 0; i < got; i++) {
       char c = in[i];
       if (c == '\n') { if (skip) answer("fail\t?\tline too long"); else { b[n] = 0; order(b); } n = 0; skip = 0; continue; }
@@ -335,7 +356,7 @@ static void listen_to_orders(void) {
 static void show_sounds(void) {              /* for the tests: "speaker text" in, sounds out, guessed words marked with a question mark */
   char line[LINE_MAX_BYTES]; Piece *p = need(malloc(sizeof(Piece) * MAX_PIECES));
   while (fgets(line, sizeof line, stdin)) {
-    line[strcspn(line, "\n")] = 0; char *t; long sp = strtol(line, &t, 10); while (*t == ' ' || *t == '\t') t++;
+    line[strcspn(line, "\r\n")] = 0; char *t; long sp = strtol(line, &t, 10); while (*t == ' ' || *t == '\t') t++;
     int n = split_line(&words, t, is_british((int)sp) ? GB : US, p, MAX_PIECES, NULL);
     for (int i = 0; i < n; i++) {
       char s[MAX_SOUND]; int known = 1;
@@ -352,11 +373,19 @@ static int arg(int argc, char **argv, const char *name) { for (int i = 1; i < ar
 static const char *value(int argc, char **argv, const char *name, const char *other) { int i = arg(argc, argv, name); return i && i + 1 < argc ? argv[i + 1] : other; }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+  SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);      /* no windows with errors in them: the game reads the log */
+  setmode(0, O_BINARY); setmode(1, O_BINARY); setmode(2, O_BINARY); if (!(argv = win_words(&argc))) return 4;
+#endif
   const char *model = value(argc, argv, "--model", NULL), *out = value(argc, argv, "--out", NULL), *own = value(argc, argv, "--words", NULL), *log = value(argc, argv, "--log", NULL);
   int phones = arg(argc, argv, "--phones"), threads = atoi(value(argc, argv, "--threads", "2")), nice_by = atoi(value(argc, argv, "--nice", "0")); double t0 = now_ms();
-  finish = arg(argc, argv, "--finish") != 0;
-  if (!model || (!out && !phones)) { fprintf(stderr, "voice_host --model DIR --out DIR [--words FILE] [--threads N] [--nice N] [--log FILE] [--finish]\nvoice_host --model DIR --phones [--words FILE]\n"); return 2; }
+  finish = arg(argc, argv, "--finish") != 0; receipts = arg(argc, argv, "--receipts") != 0;
+  if (!model || (!out && !phones)) { fprintf(stderr, "voice_host --model DIR --out DIR [--words FILE] [--threads N] [--nice N] [--log FILE] [--receipts] [--finish]\nvoice_host --model DIR --phones [--words FILE]\n"); return 2; }
+#ifdef _WIN32
+  static char whole_out[6600]; if (out) out = full_path(out, whole_out, sizeof whole_out);
+#else
   signal(SIGPIPE, SIG_IGN);
+#endif
   char p[5][2200]; static const char *names[] = {"model.onnx", "voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt"};
   for (int i = 0; i < 5; i++) snprintf(p[i], sizeof p[i], "%s/%s", model, names[i]);
   if (access(p[0], R_OK) != 0) snprintf(p[0], sizeof p[0], "%s/model.int8.onnx", model);
@@ -365,16 +394,27 @@ int main(int argc, char **argv) {
   if (phones) { show_sounds(); return 0; }
   out_fd = dup(1);                                                          /* answers only; whatever a library prints goes to the log */
   int lf = log ? open(log, O_WRONLY | O_CREAT | O_TRUNC, 0644) : -1; if (lf >= 0) { dup2(lf, 2); close(lf); }
-  dup2(2, 1); setvbuf(stderr, NULL, _IOLBF, 0);
+  dup2(2, 1);
+#ifdef _WIN32
+  setvbuf(stderr, NULL, _IONBF, 0);                                         /* there are no lines in the buffers of Windows */
+  SetStdHandle(STD_OUTPUT_HANDLE, (HANDLE)_get_osfhandle(2)); SetStdHandle(STD_ERROR_HANDLE, (HANDLE)_get_osfhandle(2));
+#else
+  setvbuf(stderr, NULL, _IOLBF, 0);
+#endif
   snprintf(out_dir, sizeof out_dir, "%s", out);
-  struct stat st; if (stat(out_dir, &st) != 0 || !S_ISDIR(st.st_mode)) { fprintf(stderr, "no folder %s\n", out_dir); return 1; }
-  if (nice_by > 0) setpriority(PRIO_PROCESS, 0, nice_by);
+  if (!is_folder(out_dir)) { fprintf(stderr, "no folder %s\n", out_dir); return 1; }
+  if (nice_by > 0) go_easy(nice_by);
   for (int i = 0; i < 3; i++) if (access(p[i], R_OK) != 0) { fprintf(stderr, "missing %s\n", p[i]); return 1; }
   static char keep[3][2200]; for (int i = 0; i < 3; i++) memcpy(keep[i], p[i], sizeof keep[i]);
+#ifdef _WIN32
+  if (!enter_folder(model) || !load_engine()) return 1;
+  for (int i = 0; i < 3; i++) strcpy(keep[i], strrchr(p[i], '/') + 1);
+#endif
   setup.model.kokoro.model = keep[0]; setup.model.kokoro.voices = keep[1]; setup.model.kokoro.tokens = keep[2]; setup.model.kokoro.length_scale = 1.0f; setup.model.kokoro.lexicon = "";
   setup.model.num_threads = threads < 1 ? 1 : threads > 8 ? 8 : threads; setup.model.provider = "cpu"; setup.max_num_sentences = 1; setup.silence_scale = 1.0f;
   tts = SherpaOnnxCreateOfflineTts(&setup);
   if (!tts) { fprintf(stderr, "the engine does not start\n"); return 1; }
+  measure(); fprintf(stderr, "the engine stands, %ld MB\n", memory_mb());
   rate = SherpaOnnxOfflineTtsSampleRate(tts); speakers = SherpaOnnxOfflineTtsNumSpeakers(tts);
   answer("ready\t%d\t%d\t%d\t%.0f", PROTOCOL, speakers, rate, now_ms() - t0);
   pthread_t w; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 8u << 20);
