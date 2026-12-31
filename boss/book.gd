@@ -74,5 +74,5 @@ func lay(d: Dictionary, shift := 0.0) -> void:
 		if n.id <= 0 or _id.has(n.id): continue
 		n.t += shift; if n.get("due", -1.0) >= 0.0: n.due += shift
 		_put(n)
-## Nobody was at the desk for hours: the team has seen to what was still open. Silent, like lay()
-func away(note: String) -> void: for e: Dictionary in _words: if e.state in ["open", "late"]: e.state = "kept"; e.note = note
+## Nobody was at the desk for hours: the team has seen to what was still open (about this key). Silent, like lay()
+func away(note: String, key := "") -> void: for e: Dictionary in _words: if e.state in ["open", "late"] and (key == "" or e.key == key): e.state = "kept"; e.note = note
