@@ -58,6 +58,8 @@ var lesson: BossLesson                   ## the first ten minutes
 var ops: BossOps                         ## the large emergencies, played over ten to twenty-five minutes (boss/ops/)
 var mute := false                        ## nobody speaks while an old evening is being laid out again
 var bot: BossBots
+var book := BossBook.new()               ## what people said is so, and what somebody said will happen (boss/book.gd)
+var clerk: BossClerk                     ## writes the incidents into it, and keeps what the screens show beside them (boss/clerk.gd)
 var decisions: Array = []
 var holding: Array = []
 var events: Array = []
@@ -79,13 +81,13 @@ func _init(c := {}, world := {}) -> void:
 	voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
 	lines = BossLines.new(self)
 	gates = BossGates.new(self); runways = BossRunways.new(self); ramp = BossRamp.new(self); talk = BossTalk.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self); channels = BossChannels.new(self)
-	ops = BossOps.new(self)
+	ops = BossOps.new(self); clerk = BossClerk.new(self)
 	if c.get("boss_save", true): load_saved()
 	if c.has("boss_bot"): bot = BossBots.new(self, String(c.boss_bot))
 	gates.plan(); w.desk_count(); gates.refresh()
 func release() -> void:
 	save(); channels.release(); ops.release(); ramp.release(); talk.release(); gates.release(); w.release()
-	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk, ops, channels]: if x != null: x.b = null
+	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk, ops, channels, clerk]: if x != null: x.b = null
 	incidents.real.w = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
 	for id in staff.p: staff.p[id].then = Callable(); staff.p[id].task = {}; staff.p[id].queue = []
 	lines.release()
@@ -95,11 +97,11 @@ func step(dt: float) -> void:
 	_left += dt; if _left < TICK: return
 	var t0 := Time.get_ticks_usec(); var d := _left; _left = 0.0; tick(d); cost_ms = lerpf(cost_ms, (Time.get_ticks_usec() - t0) / 1000.0 * 0.1 / d, 0.02)
 func tick(dt: float) -> void:
-	time += dt; _sec += dt; _five += dt; _ten += dt; _min -= dt; _fx.clear()
+	time += dt; _sec += dt; _five += dt; _ten += dt; _min -= dt; _fx.clear(); book.tick(time)
 	for x in _later.duplicate(): if time >= x.t: _later.erase(x); x.f.call()
 	channels.tick(dt); staff.tick(dt); incidents.tick(dt); ops.tick(dt); after.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
 	if _sec >= 1.0:
-		var s := _sec; _sec = 0.0; w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); ramp.tick(s); talk.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); lesson.tick(s); if bot != null: bot.tick(s)
+		var s := _sec; _sec = 0.0; clerk.tick(s); w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); ramp.tick(s); talk.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); lesson.tick(s); if bot != null: bot.tick(s)
 	if _five >= 5.0: gates.tick(_five); upkeep.tick(_five); plants.step(_five); director.watch(); _five = 0.0; gates.plan()
 	if _ten >= 10.0: _ten = 0.0; systems.sample(); gates.refresh()
 	if _min <= 0.0: _min += 60.0; incidents.minute(); day.minute(); staff.minute(); touch("figures")

@@ -15,6 +15,7 @@ var k := 1.0
 var items := []
 var rects := {}                      ## key -> Rect2, after solve()
 var tags := Tags.new()
+var ground := 0.0                    ## how dark the ground behind the words is, 0 = none (over a map with many lines)
 
 func _init(scale_k := 1.0) -> void: k = scale_k
 func begin() -> void: items = []
@@ -36,6 +37,7 @@ func draw(ci: CanvasItem) -> void:
 		var q := Tags.attach(it.p, (rects[it.key] as Rect2).grow_individual(1.0, -4.0 * k, 1.0, -6.0 * k)); var d: Vector2 = q - it.p; var r0: float = float(it.o.get("r", 12.0)) * 0.9
 		if d.length() > r0 + 2.0: ci.draw_line(it.p + d.normalized() * r0, q, Color(UiKit.ON if it.o.get("on", false) else UiKit.side_col(it.side), 0.75 * (1.0 - float(it.o.get("dim", 0.0)))), 1.7 * k, true)
 	for it in items:
+		if rects.has(it.key) and ground > 0.0: ci.draw_rect((rects[it.key] as Rect2).grow_individual(1.0, -2.0, 1.0, -1.0), Color(UiKit.BG, ground))
 		if rects.has(it.key): UiKit.tag(ci, rects[it.key], it.call, it.text, it.side, it.o.get("on", false), k, 1.0 - float(it.o.get("dim", 0.0)), it.o.get("col2", Color.TRANSPARENT))
 
 ## The label under a point, or null.

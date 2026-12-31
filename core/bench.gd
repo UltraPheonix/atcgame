@@ -3,7 +3,8 @@ extends RefCounted
 ##   from the project folder:  godot --path . --fixed-fps 60 --resolution 1920x1080 res://tests/runner.tscn -- --suite=bench --level=high
 ##   the finished app:         "Halden Tower.app/Contents/MacOS/Halden Tower" --fixed-fps 60 --resolution 1920x1080 -- --bench --level=high     (--fixed-fps ties the clock of the airport to the pictures)
 ##   --level=low,medium,high (all three without it; ultra too)   --views=tower,boss,...   --pictures=120   --scale=1.0   --out=FILE (the lines again, in a file; in a folder it is called bench.txt)   --mods=... (only these parts)
-##   --off=ssil,ssao,ssr,glow,shadows,msaa,screens,people,clouds (or --off=all): each of them alone switched off in every view, and what that saves
+##   --steady=0   a Mac draws the way Windows does, without MetalFX
+##   --off=ssil,ssao,ssr,glow,shadows,msaa,screens,people,clouds,lamps,probes,light (or --off=all): each of them alone switched off in every view, and what that saves
 ## A line: view, level | frame, script, draw, card: middle / 95 of 100 pictures in ms | draw calls (those for shadows) | video memory.
 ## On Metal the card has no clock: "~" is the time of the whole frame while the processor waits for the card, "<" says that the card is faster than the processor.
 
@@ -19,7 +20,7 @@ const VIEWS := {
 	"night": ["Tower chair, night and rain", 22.5, "rain", "sit:TWR"],
 	"boss": ["Boss chair, all screens", 16.5, "fair", "sit:BOSS"],
 }
-const SWITCHES := ["ssil", "ssao", "ssr", "glow", "shadows", "msaa", "screens", "people", "clouds"]
+const SWITCHES := ["ssil", "ssao", "ssr", "glow", "shadows", "msaa", "screens", "people", "clouds", "lamps", "probes", "light"]
 var a := {}
 var bad := []
 var tree: SceneTree
@@ -32,7 +33,8 @@ var _keep := {}
 func run(main: Node3D, args: Dictionary) -> Array:
 	a = args; tree = main.get_tree(); vp = main.get_viewport(); var had := Settings.data.duplicate(true); var to: String = a.get("out", ""); if DirAccess.dir_exists_absolute(to): to = to.path_join("bench.txt")
 	if to != "": _file = FileAccess.open(to, FileAccess.WRITE); if _file == null: bad.append("cannot write " + to)
-	Settings.data["gfx/vsync"] = false; Settings.data["gfx/show_fps"] = false; Settings.data["gfx/render_scale"] = clampf(float(a.get("scale", "1.0")), 0.5, 1.0); if Settings.data.has("gfx/max_fps"): Settings.data["gfx/max_fps"] = "none"
+	Settings.data["gfx/vsync"] = false; Settings.data["gfx/show_fps"] = false; if a.has("steady"): Settings.data["gfx/steady"] = a.steady != "0"
+	Settings.data["gfx/render_scale"] = clampf(float(a.get("scale", "1.0")), 0.5, 1.0); if Settings.data.has("gfx/max_fps"): Settings.data["gfx/max_fps"] = "none"
 	cam.near = 0.05; cam.far = 90000.0; main.add_child(cam); var s := vp.get_visible_rect().size; var px: Vector2i = vp.size if vp is Window else Vector2i(s)
 	_say("BENCH Halden Tower %s, %s, %s (%s), %d x %d, %s%s" % [ProjectSettings.get_setting("application/config/version"), OS.get_name(), RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(), px.x, px.y, "debug build" if OS.is_debug_build() else "release build", "" if Engine.get_process_frames() > 0 and _fixed() else ", clock not fixed (start with --fixed-fps 60)"])
 	for l: String in a.get("level", "low,medium,high").split(",", false):
@@ -90,6 +92,9 @@ func _switch(w: String, on: bool) -> bool:
 		"ssil", "ssao", "ssr", "glow": _set_all([env], w + "_enabled", false, on)
 		"shadows": _set_all(vp.find_children("*", "Light3D", true, false), "shadow_enabled", false, on)
 		"msaa": for p: Array in [["msaa_3d", Viewport.MSAA_DISABLED], ["screen_space_aa", Viewport.SCREEN_SPACE_AA_DISABLED], ["use_taa", false], ["scaling_3d_mode", Viewport.SCALING_3D_MODE_BILINEAR]]: _set_all([vp], p[0], p[1], on)
+		"lamps": _set_all(vp.find_children("*", "OmniLight3D", true, false) + vp.find_children("*", "SpotLight3D", true, false), "visible", false, on)
+		"probes": _set_all(vp.find_children("*", "ReflectionProbe", true, false), "visible", false, on)
+		"light": _set_all([vp], "debug_draw", Viewport.DEBUG_DRAW_UNSHADED, on)      # what all light together costs: surfaces show only their colour
 		"screens": _set_all(vp.find_children("*", "PanelScreen", true, false), "process_mode", Node.PROCESS_MODE_DISABLED, on)
 		"people": var p: Node3D = Game.main.mods.get("people") if Game.main != null else null; _set_all([p], "visible", false, on); _set_all([p], "process_mode", Node.PROCESS_MODE_DISABLED, on)
 		"clouds":
@@ -102,5 +107,5 @@ func _set_all(l: Array, prop: String, v: Variant, back: bool) -> void:
 	for n: Object in l:
 		if n == null: continue
 		var k := "%d %s" % [n.get_instance_id(), prop]
-		if back: if _keep.has(k): n.set(prop, _keep[k]); _keep.erase(k)
-		else: _keep[k] = n.get(prop); n.set(prop, v)
+		if not back: _keep[k] = n.get(prop); n.set(prop, v)
+		elif _keep.has(k): n.set(prop, _keep[k]); _keep.erase(k)

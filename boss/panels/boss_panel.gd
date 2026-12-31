@@ -26,8 +26,9 @@ var _hot := Vector2(-9, -9)
 var _heard: BossHand
 
 func _ready() -> void:
-	super(); rate = 0.25; mouse_exited.connect(func() -> void: _hot = Vector2(-9, -9); queue_redraw())
+	super(); rate = 0.5; mouse_exited.connect(func() -> void: _hot = Vector2(-9, -9); queue_redraw())
 func tick(_dt: float) -> void:
+	rate = 0.25 if _screen != null and is_instance_valid(_screen) and (_screen.focused or _screen.hovered) else 0.5      # who works on it sees it at once: a touch draws by itself
 	if _heard != hand: _heard = hand; hand.chosen.connect(func(_w: String) -> void: queue_redraw())
 	queue_redraw()
 func _draw() -> void: _hits.clear(); _nums.clear(); shown.clear(); super()
@@ -56,14 +57,18 @@ func button(r: Rect2, t: String, f: Callable, o := {}) -> void:
 	shown.append([t, f, not dead])
 	if ask: t = "Yes, do it"
 	var on: bool = o.get("on", false); var edge: Color = UiKit.WAIT if ask else (UiKit.LINE if dead else (UiKit.TEXT if hot else o.get("tint", UiKit.LINE2)))
-	UiKit.box(self, r, UiKit.WAIT_BG if ask else (UiKit.UP if dead else (UiKit.UP3 if hot or on else UiKit.UP2)), 5, edge, 2); if on: draw_rect(Rect2(r.position.x + 5, r.end.y - 6, r.size.x - 10, 3), UiKit.ON)
-	var sz: int = o.get("sz", 24); var col: Color = UiKit.WAIT if ask else (UiKit.FAINT if dead else UiKit.ON); var sub: String = o.get("sub", ""); var x := r.position.x + 12.0; var w := r.size.x - 22.0
+	if o.get("flat", false):           # a line in a list of orders: no box, only the hairline below it
+		if ask or hot or on: draw_rect(r, UiKit.WAIT_BG if ask else UiKit.UP2)
+		UiKit.hline(self, r.position.x, r.end.x, r.end.y); if ask: draw_rect(Rect2(r.position.x, r.position.y + 1, 5, r.size.y - 2), UiKit.WAIT)
+	else: UiKit.box(self, r, UiKit.WAIT_BG if ask else (UiKit.UP if dead else (UiKit.UP3 if hot or on else UiKit.UP2)), 5, edge, 2); if on: draw_rect(Rect2(r.position.x + 5, r.end.y - 6, r.size.x - 10, 3), UiKit.ON)
+	var sz: int = o.get("sz", 24); var col: Color = UiKit.WAIT if ask else (UiKit.FAINT if dead else UiKit.ON); var sub: String = o.get("sub", "") if not ask else ""; var x := r.position.x + 12.0; var w := r.size.x - 22.0
 	point_at(r, t)
-	if n > 0: put(x, r.position.y, 20, r.size.y, str(n), 20, UiKit.FAINT); x += 24.0; w -= 24.0
-	if sub != "": fit(x, r.position.y + r.size.y * 0.5 - 29.0, w, 32, t, sz, col, true); fit(x, r.position.y + r.size.y * 0.5 + 1.0, w, 26, sub, 20, UiKit.FAINT if dead else UiKit.DIM)
-	else:
-		while sz > 19 and UiKit.width(t, sz) > w: sz -= 1
-		fit(x, r.position.y, w, r.size.y, t, sz, col, false, UiKit.LEFT if n > 0 or o.get("left", false) else UiKit.CENTER)
+	if n > 0: put(x, r.position.y, 20, r.size.y, str(n), 20, UiKit.FAINT)
+	if n > 0 or o.get("indent", false): x += 24.0; w -= 24.0      # indent: below buttons with numbers, without one of its own
+	var al := UiKit.LEFT if n > 0 or sub != "" or o.get("left", false) else UiKit.CENTER; var pad := 4.0; if al == UiKit.CENTER: x -= 7.0; w += 14.0; pad = 0.0
+	var l := _lay_two(t, sub, w, r.size.y - 6.0, sz); var y: float = r.get_center().y - l[4] * 0.5
+	for q: String in l[1]: put(x, y, w + pad, l[0] * LINE_H, q, l[0], col, sub != "", al); y += l[0] * LINE_H
+	for q: String in l[3]: put(x, y, w + 4.0, l[2] * LINE_H, q, l[2], UiKit.FAINT if dead else UiKit.DIM); y += l[2] * LINE_H
 ## The frame of the first evening: Grace means this place
 func point_at(r: Rect2, what: String) -> void:
 	if b == null or not b.lesson.on or b.lesson.help.is_empty() or b.lesson.help[0] != str((get_script() as Script).resource_path).get_file().get_basename() or not what.begins_with(b.lesson.help[1]): return
@@ -84,8 +89,63 @@ func top_tabs(l: Array, now: Variant, f: Callable) -> void:
 # ------------------------------------------------------------------ drawing
 func top(title: String, fact := "", col := UiKit.DIM) -> void: UiKit.top(self, size.x, title, fact, K, col, Color.TRANSPARENT, "clock")
 func put(x: float, y: float, w: float, h: float, s: String, sz := M, col := UiKit.TEXT, bold := false, al := UiKit.LEFT) -> void: UiKit.label(self, Rect2(x, y, w, h), s, sz, col, al, bold)
-## The same, but a long text loses its last words before the letters get too small to read
-func fit(x: float, y: float, w: float, h: float, s: String, sz := M, col := UiKit.TEXT, bold := false, al := UiKit.LEFT) -> void: UiKit.label(self, Rect2(x, y, w, h), cut(s, w / 0.86, sz, bold), sz, col, al, bold)
+## The same, and no word is lost: a long text gets smaller, then stands in as many lines as there is room for. When even that is not enough its last words go, and `lost` hears of it: the test fails
+func fit(x: float, y: float, w: float, h: float, s: String, sz := M, col := UiKit.TEXT, bold := false, al := UiKit.LEFT) -> void:
+	if s == "": return
+	var l := lay(s, w, h, sz, bold)
+	if l.is_empty(): _lose(s, cut(s, w, LEAST, bold)); l = [LEAST, [cut(s, w, LEAST, bold)]]
+	var lh: float = l[0] * LINE_H; var top_y: float = y + (h - lh * l[1].size()) * 0.5
+	for q: String in l[1]: put(x, top_y, w + 1.0, lh, q, l[0], col, bold, al); top_y += lh
+const LEAST := 19                        ## no letters smaller than this
+const LINE_H := 1.22
+static var lost := Callable()            ## tests/boss_glass_test.gd listens: (screen, the whole text, what is left of it)
+func _lose(s: String, left: String) -> void: if lost.is_valid() and s != left: lost.call(self, s, left)
+## How a text stands in a box: [size, lines], the largest letters that keep every word; one line is preferred to two that are only a little larger. [] = it does not go in
+static var _lays := {}
+static func lay(s: String, w: float, h: float, sz: int, bold := false) -> Array:
+	if UiKit.width(s, sz, bold) <= w: return [sz, [s]]
+	var k := [s, roundi(w), roundi(h), sz, bold]; if _lays.has(k): return _lays[k]
+	if _lays.size() > 600: _lays.clear()
+	var o := []; var one := mini(sz, floori(sz * w / UiKit.width(s, sz, bold))); while one >= LEAST and UiKit.width(s, one, bold) > w: one -= 1
+	if one >= LEAST and one >= sz * 0.87: o = [one, [s]]
+	else:
+		for q in range(sz, LEAST - 1, -1):
+			if q <= one: o = [one, [s]]; break
+			var l := UiKit.wrap(s, w, q, bold); if l.size() * q * LINE_H <= h + 1.0 and not Array(l).any(func(t: String) -> bool: return UiKit.width(t, q, bold) > w): o = [q, _pause(s, w, q, bold, Array(l))]; break
+	_lays[k] = o; return o
+## Two lines break where one would pause: "Bea said 17:04, / 11 min over"
+static func _pause(s: String, w: float, sz: int, bold: bool, l: Array) -> Array:
+	if l.size() != 2: return l
+	var n := maxi(s.rfind(", "), s.rfind(". "))
+	while n > 0:
+		var a := UiKit.width(s.left(n + 1), sz, bold); if a < w * 0.55: break      # a short first line looks torn
+		if a <= w and UiKit.width(s.substr(n + 2), sz, bold) <= w: return [s.left(n + 1), s.substr(n + 2)]
+		n = maxi(s.rfind(", ", n - 1), s.rfind(". ", n - 1))
+	return l
+## Two lines of about the same length: "Quick look, / then open" and not "Quick look, then / open"
+static func _even(s: String, w: float, sz: int, bold: bool, l: PackedStringArray) -> PackedStringArray:
+	if l.size() != 2: return l
+	var o := l; var k := w * 0.94
+	while k > w * 0.5:
+		var n := UiKit.wrap(s, k, sz, bold); if n.size() != 2 or UiKit.width(n[0], sz, bold) > k or UiKit.width(n[1], sz, bold) > k: break
+		o = n; k -= w * 0.06
+	return o
+## The height a flat button needs for its words
+func tall(t: String, sub: String, w: float, sz: int, pad := 12.0) -> float:
+	var a := lay(t, w - 22.0, 200.0, sz, sub != "")
+	var s := lay(sub, w - 22.0, 1.0, 20) if sub != "" else [0, []]; if s.is_empty(): s = lay(sub, w - 22.0, 200.0, 20)
+	return ((a[0] * a[1].size() if not a.is_empty() else sz) + (s[0] * s[1].size() if not s.is_empty() else 20)) * LINE_H + pad
+## The words of a button and its second line: [size, lines, size, lines, height of all]
+func _lay_two(t: String, sub: String, w: float, h: float, sz: int) -> Array:
+	var bold := sub != ""
+	for n: int in ([1, 2] if sub != "" else [0]):
+		var hs := n * 20 * LINE_H; if n > 0 and h - hs < LEAST * LINE_H: break
+		var a := lay(t, w, h - hs, sz, bold); var s := lay(sub, w, hs, 20) if n > 0 else [20, []]
+		if not a.is_empty() and not s.is_empty(): return [a[0], Array(_even(t, w, a[0], bold, PackedStringArray(a[1]))), s[0], s[1], (a[0] * a[1].size() + s[0] * s[1].size()) * LINE_H]
+	var a := lay(t, w, h - 20 * LINE_H if sub != "" else h, sz, bold); if a.is_empty(): a = [LEAST, [cut(t, w, LEAST, bold)]]; _lose(t, a[1][0])
+	var c := cut(sub, w, LEAST) if sub != "" else ""; _lose(sub, c)
+	return [a[0], a[1], LEAST, [c] if c != "" else [], (a[0] * a[1].size() + (LEAST if c != "" else 0)) * LINE_H]
+## Only for what somebody has said and for logs, where the whole text can be read somewhere else
 func cut(s: String, w: float, sz: int, bold := false) -> String:                ## as many whole words as fit
 	if UiKit.width(s, sz, bold) <= w: return s
 	var o := ""; var end := s.rfind(". ")               # whole sentences first
@@ -110,10 +170,23 @@ func asleep(title: String, what: String) -> bool:
 # ------------------------------------------------------------------ words and colours every screen shares
 static func inc_col(i: Dictionary) -> Color:
 	return {"danger": UiKit.BAD, "worse": UiKit.WAIT, "held": UiKit.TEXT}.get(i.get("level", ""), UiKit.FAINT)
-## The mark of an incident, the same on every screen: a square in its colour. In hand: only its edge.
-func square(c: Vector2, i: Dictionary, h := 32.0) -> void:
-	var col := inc_col(i); h = minf(h * 0.62, 20.0); var r := Rect2(c - Vector2(h, h) * 0.5, Vector2(h, h)); var held: bool = i.get("level", "") in ["held", "after"]
-	draw_rect(r.grow(2.0), UiKit.BG); draw_rect(r, UiKit.UP2 if held else col); if held: draw_rect(r.grow(-1.0), col, false, 2.5)
+var now_line := Rect2()                  ## the white line of the present time, for the test: no word may lie on it
+var now_cut: Array = []                  ## where it stops for a word that has no other place: [Rect2, ...]
+## Words that would lie under a line begin right of it
+static func clear_of(x: float, w: float, line: float) -> float: return line + 8.0 if x < line + 4.0 and x + w > line - 4.0 else x
+func draw_now(x: float, y0: float, y1: float) -> void:
+	now_line = Rect2(x - 1.5, y0, 3, y1 - y0); var y := y0; now_cut.sort_custom(func(p: Rect2, q: Rect2) -> bool: return p.position.y < q.position.y)
+	for c: Rect2 in now_cut: draw_rect(Rect2(x - 1.5, y, 3, maxf(0.0, c.position.y - y)), UiKit.ON); y = c.end.y
+	draw_rect(Rect2(x - 1.5, y, 3, maxf(0.0, y1 - y)), UiKit.ON)
+## The mark of an incident, the same on every screen: a small square with its number. Orange and slowly blinking: new. Orange: waits for you. Only an edge: somebody is on it. Dashed: somebody has only
+## told it, nobody has seen it. Red: people in danger. Dark: put aside
+func mark(c: Vector2, i: Dictionary, h := 26.0) -> void:
+	var q: Dictionary = b.clerk.look(i); var n := str(i.get("n", "")); var r := Rect2(c - Vector2(h, h) * 0.5, Vector2(h, h)).abs(); if n.length() > 1: r = r.grow_individual(h * 0.14, 0, h * 0.14, 0)
+	var hue: Color = UiKit.BAD if q.danger else (UiKit.WAIT if q.mine else (UiKit.FAINT if q.aside else UiKit.DIM)); var full: bool = (q.mine or q.danger) and not q.told and not q.aside; var dark: bool = q.new and not UiKit.blink(0.8)
+	draw_rect(r.grow(2.0), UiKit.BG); draw_rect(r, (hue if not dark else hue.darkened(0.6)) if full else UiKit.UP2)
+	if q.told: UiKit.dash(self, PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]), hue if not dark else hue.darkened(0.5), 2.0, 5.0, 4.0)
+	elif not full: draw_rect(r.grow(-1.0), hue, false, 2.0)
+	put(r.position.x, r.position.y, r.size.x, r.size.y, n, int(h * 0.76), (UiKit.BG if not dark else UiKit.ON) if full else (hue if q.mine or q.danger else (UiKit.FAINT if q.aside else UiKit.TEXT)), true, UiKit.CENTER)
 static func good_col(state: String) -> Color: return {"good": UiKit.GO, "watch": UiKit.ARR, "bad": UiKit.WAIT, "off": UiKit.FAINT}.get(state, UiKit.TEXT)
 static func number(n: int) -> String: return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][n] if n < 10 else str(n)
 func name_of(who: String) -> String:

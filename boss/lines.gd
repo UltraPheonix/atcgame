@@ -8,7 +8,7 @@ extends RefCounted
 ## The rules. A sentence of five words or more is not said twice in an evening while there is another one. One order has one answer: who has just said how it ended does not say "Done." after it.
 ## An answer names what has happened. What somebody else has reported is not reported again word for word by the one who gets there. Nobody jokes while something serious is going on.
 ## Small routine work is quiet: it is written down, and the answer to an order stands on the screen. Aloud is what the boss has to decide, what has clearly got worse, how something serious ended, and the answer to somebody he has spoken to.
-## For one small job at most one sentence is heard. No two people say the same three words or more in one evening while there are others.
+## For one small job at most one sentence is heard that nobody asked for; the answer to an order of the boss is always heard. No two people say the same three words or more in one evening while there are others.
 ## It has its own row of dice and draws once for each choice, however many sentences there are: a new sentence changes no evening.
 
 const LONG := 5                          ## words: from here on people notice that they have heard it before
@@ -159,11 +159,15 @@ func small(i: Dictionary) -> bool: return not i.large and i.stage <= 1 and i._wo
 func _entrusted(i: Dictionary) -> bool: var r: String = b.trust.of_kind.get(i.kind, ""); return i._handed != "" or r != "" and b.trust.on[r]
 func aloud(who: String, raw: String, t: String) -> bool:
 	if talking: return true
+	if _again(who, t) and not (not _order.is_empty() and _order.t == b.time): return false      # the same person, the same words, a moment later
 	var q := _about(who, raw, t); if q.is_empty(): return not ASIDE.any(func(s: String) -> bool: return s in raw)
 	var i: Dictionary = q.i; if i.large or b.ops.of(i) != null: return true
 	if not small(i): return not q.what in ["there", "self"]
-	var k := _id(i, 0); if _voiced.has(k) or q.what != "answer" and (q.what != "new" or _entrusted(i)): return false
+	var k := _id(i, 0); if q.what in ["answer", "end"] and _mine_order(i): _voiced[k] = b.time; return true      # he has spoken to them a moment ago
+	if _voiced.has(k) or not q.what in ["answer", "new"] or _entrusted(i): return false
 	_voiced[k] = b.time; return true
+func _again(who: String, t: String) -> bool: return t.split(" ", false).size() >= LONG and b.time - _age(t) < 120.0 and split(t).all(func(s: String) -> bool: return s.split(" ", false).size() < 3 or _mouth.get(key(s), "") == who)
+func _mine_order(i: Dictionary) -> bool: return not _order.is_empty() and _order.i.id == i.id and b.time - _order.t < 3.0
 ## Which incident is it about, and what about it: "new" "worse" "there" "answer" (to an order) "self" (he goes by himself) "snag" "nothing" "end". {}: about none
 func _about(who: String, raw: String, t: String) -> Dictionary:
 	for i: Dictionary in b.incidents.list:
@@ -188,7 +192,7 @@ func _better(who: String, text: String) -> String:
 	if text in BossIncidents.SNAG: return by(who, "snag")
 	for k: String in BossIncidents.NOTHING: if text in BossIncidents.NOTHING[k]: return pick(BossIncidents.NOTHING[k])
 	for s: String in BossIncidents.SERVICE: if text.begins_with(BossIncidents.SERVICE[s][0] + " is on the way."): return _coming(s, text.substr(text.find(" way.") + 5).strip_edges())
-	for g: Array in BossPhrases.SAME: if text in g: return text if _age(text) == -INF else pick(g)      # the first time as it is written on the screens
+	for g: Array in BossPhrases.SAME: if text in g: return text if _age(text) == -INF and not _others(text, who) else pick(g, {"who": who})      # the first time as it is written on the screens
 	return _report(who, text)
 ## "The police are coming. Five minutes."
 func _coming(s: String, rest: String) -> String:

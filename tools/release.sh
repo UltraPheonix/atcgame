@@ -48,6 +48,8 @@ import_all() {      # on a fresh copy Godot has to look at every picture and mod
 # ==== THE GRAPHICS PROGRAMS (shader baker) ====
 # With shader_baker/enabled in the preset the editor puts ready graphics programs into the package, and the first start is much shorter. It can only do that when it runs with a window and
 # a graphics driver: on a Mac with its own (Metal programs can only be made there; with Xcode they are finished ones), on Linux with a picture that nobody sees (xvfb-run) and Vulkan.
+# For the Mac it is switched off in export_presets.cfg: Godot 4.7.2 writes the programs for the oldest Apple chip, which knows only 16 samplers in one program. Ours need more, they came out
+# empty and the game stopped after 20 seconds (seen on an M4 Max, 31 December). The Mac makes them itself at its first start and keeps them.
 # HEADLESS=1 switches that off. If the window does not come, the export is done once more without them, and says so: the game is the same, only its first start is long.
 export_it() {
   local log="build/export-$1.txt" t=$2; log=$(echo "$log" | tr -d ' '); mkdir -p "$(dirname "$t")"; rm -f "${t:?}"
@@ -73,7 +75,7 @@ check_pack() {
   d=$(mktemp -d "${TMPDIR:-/tmp}/halden-pack.XXXXXX"); cp tools/check_pack.gd "$d/"
   (cd "$d" && HOME="$d" XDG_DATA_HOME="$d" "$g" --headless --main-pack "$p" -s "$d/check_pack.gd") > build/pack.txt 2>&1 || { grep -E 'does not load|ERROR|Package:' build/pack.txt | head -n 20; rm -rf "${d:?}"; die "the package is not complete, see build/pack.txt"; }
   rm -rf "${d:?}"; grep '^Package:' build/pack.txt
-  if grep -aq 'shader_cache/SceneForwardClusteredShaderRD' "$1"; then echo "Graphics programs: they are in the package"; else echo "WARNING: no graphics programs in the package, the first start will be long"; fi
+  if grep -aq 'shader_cache/SceneForwardClusteredShaderRD' "$1"; then echo "Graphics programs: they are in the package"; else echo "No graphics programs in the package (meant so for the Mac): the first start makes them"; fi
 }
 
 # ---------------------------------------------------------------- Mac

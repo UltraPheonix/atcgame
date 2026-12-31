@@ -8,6 +8,7 @@ config/description="A first-person air traffic control tower simulation."
 config/version="0.3.0"
 config/icon="res://assets/ui/icon.png"
 run/main_scene="res://core/main.tscn"
+run/flush_stdout_on_print=true
 config/features=PackedStringArray("4.7", "Forward Plus")
 boot_splash/bg_color=Color(0.02, 0.03, 0.045, 1)
 boot_splash/show_image=false

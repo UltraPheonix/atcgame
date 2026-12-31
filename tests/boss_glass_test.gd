@@ -1,6 +1,7 @@
 extends RefCounted
 ## The twelve screens of the boss desk as flat pictures, with a running brain behind them and planes that are only clocks (boss_rig_test, light). Checks every one of them for text that
 ## is cut off, overlaps or leaves the glass, and that none of them is still without a picture of its own.
+## --pages=all: every page of every screen, with every incident, person, plane and machine chosen once, in three moments of the evening and one with a large emergency (--moments=1 for one)
 ##   --only=incidents,people --out=/dir --min=25 --boss_level=normal --boss_bot=trust --pick=1 --page=trust --weather=storm --hour=17 --off (nobody on duty)
 const Rig := preload("res://tests/boss_rig_test.gd")
 const ALL := ["incidents", "people", "gates", "systems", "phone", "bar_l", "bar", "bar_r", "sky", "camera", "airport", "next"]
@@ -8,12 +9,16 @@ var a := {}; var lines := {}; var fails := []; var tree: SceneTree
 func _heard(ci: CanvasItem, p: Vector2, w: float, fs: int, s: String, full: String) -> void:
 	var k := ci.get_instance_id(); if not lines.has(k): lines[k] = []
 	lines[k].append([Rect2(p.x, p.y - fs * 0.74, w, fs * 0.78), s, full, fs])
+func _lose(p: Control, full: String, left: String) -> void: var t := "%s loses words: “%s” is only “%s”" % [str((p.get_script() as Script).resource_path).get_file().get_basename(), full, left]; if not fails.has(t): fails.append(t)
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame
 	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var rig := Rig.new(); var c := {"boss_level": a.get("boss_level", "normal"), "weather": a.get("weather", "fair"), "hour": float(a.get("hour", 16.5)), "seed": int(a.get("seed", 7))}; if a.has("boss_bot"): c.boss_bot = a.boss_bot
 	var br := await rig.start(c); rig.go(float(a.get("min", 25)) * 60.0); if not a.has("off"): BossMode.brain = br
-	if a.has("pages"): await _pages(br)
+	if a.has("speak"):      # --speak=ingrid:how,...: he has talked to them
+		for t: String in a.speak.split(","): br.talk.speak(t.get_slice(":", 0), t.get_slice(":", 1)); rig.go(20.0)
+	if a.get("pages", "") == "all": await _every(br, rig)
+	elif a.has("pages"): await _pages(br)
 	else: await _look(a.get("tag", ""))
 	BossMode.brain = null; rig.stop(); return fails
 ## The pages of the menu that belong to boss mode, on an empty background: --pages=title,boss,pause,home
@@ -35,25 +40,68 @@ func _channel(c: BossChannels, k: String, v: String) -> void:
 	elif k == "way": c.way[c.front] = v
 	elif k == "listen": for id in v.split(","): c.listen(id, true)
 func _look(tag: String) -> void:
+	var boxes := _boxes()
+	for x: Array in boxes:
+		var p: Control = x[2]; if not p is BossPanel: continue
+		if a.has("pick"): var l: Array = p.b.incidents.open(); if not l.is_empty(): p.hand.take("incident", l[mini(int(a.pick), l.size() - 1)].id)
+		for k in ["incidents_page", "incidents_show", "log_show", "people_page", "gates_page", "systems_page", "talk_page"]: if a.has(k): p.hand.set(k, a[k])
+		if a.has("airport_show"): p.hand.airport.show = a.airport_show
+		if a.has("person"): p.hand.person = a.person
+		for k in ["front", "way", "listen"]: if a.has(k): _channel(p.b.channels, k, a[k])
+	for i in 40: await tree.process_frame
+	await _check(boxes, tag); for x in boxes: x[1].queue_free()
+func _boxes() -> Array:
 	var boxes := []
 	for n: String in (a.only.split(",") if a.has("only") else ALL):
 		var id := "boss_" + n; var d: Dictionary = PanelRegistry.P[id]
 		if not ResourceLoader.exists(d.script): fails.append("%s has no picture yet" % id); continue
 		var v := SubViewport.new(); v.size = d.res; v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var p := PanelScreen.make_content(id); v.add_child(p); boxes.append([n, v, p])
-		if p is BossPanel:
-			if a.has("pick"): var l: Array = p.b.incidents.open(); if not l.is_empty(): p.hand.take("incident", l[mini(int(a.pick), l.size() - 1)].id)
-			for k in ["people_page", "gates_page", "systems_page", "talk_page"]: if a.has(k): p.hand.set(k, a[k])
-			for k in ["front", "way", "listen"]: if a.has(k): _channel(p.b.channels, k, a[k])
-	for i in 40: await tree.process_frame
-	UiKit.spy = _heard; lines.clear(); for x in boxes: x[2].queue_redraw()
-	await tree.process_frame; await tree.process_frame; UiKit.spy = Callable()
+	return boxes
+func _check(boxes: Array, tag: String) -> void:
+	UiKit.spy = _heard; BossPanel.lost = _lose; lines.clear(); for x in boxes: x[2].queue_redraw()
+	await tree.process_frame; await tree.process_frame; UiKit.spy = Callable(); BossPanel.lost = Callable()
 	for x in boxes:
-		var l: Array = lines.get(x[2].get_instance_id(), []); var glass := Rect2(Vector2.ZERO, x[1].size).grow(1.0)
-		if l.is_empty(): fails.append("%s: nothing is written on it" % x[0])
+		var l: Array = lines.get(x[2].get_instance_id(), []); var glass := Rect2(Vector2.ZERO, x[1].size).grow(1.0); var bad := []; var seen := {}
+		if l.is_empty(): bad.append("%s: nothing is written on it" % x[0])
+		for q: Array in l: seen["%s %s" % [q[0], q[1]]] = q      # some are drawn twice while we listen
+		l = seen.values()
 		for q: Array in l:
-			if not glass.encloses(q[0]): fails.append("%s: “%s” leaves the glass at %s" % [x[0], q[1], q[0].position])
-			if q[1] != q[2]: fails.append("%s: “%s” is cut to “%s”" % [x[0], q[2], q[1]])
-			if q[3] < 19: fails.append("%s: “%s” is only %d high" % [x[0], q[1], q[3]])
-		for i in l.size(): for j in range(i + 1, l.size()): if l[i][0].grow(-2.0).intersects(l[j][0].grow(-2.0)) and l[i][1] != l[j][1]: fails.append("%s: “%s” over “%s”" % [x[0], l[j][1], l[i][1]])
+			if not glass.encloses(q[0]): bad.append("%s: “%s” leaves the glass at %s" % [x[0], q[1], q[0].position])
+			if q[1] != q[2]: bad.append("%s: “%s” is cut to “%s”" % [x[0], q[2], q[1]])
+			if q[3] < 19: bad.append("%s: “%s” is only %d high" % [x[0], q[1], q[3]])
+		for i in l.size(): for j in range(i + 1, l.size()): if l[i][0].grow(-2.0).intersects(l[j][0].grow(-2.0)) and l[i][1] != l[j][1]: bad.append("%s: “%s” over “%s”" % [x[0], l[j][1], l[i][1]])
+		if x[2] is BossPanel and x[2].now_line.size.x > 0.0:      # the line of the present time goes through no word
+			for q: Array in l: if x[2].now_line.intersects(q[0]) and not x[2].now_cut.any(func(c: Rect2) -> bool: return c.intersects(q[0])): bad.append("%s: the present time runs through “%s”" % [x[0], q[1]])
+		if x[0] == "airport" and x[2] is BossPanel:      # no name on a runway, none on another
+			var rs: Dictionary = x[2]._labels.rects; for k: Variant in rs: for q: Rect2 in x[2].runs: if q.intersects(rs[k]): bad.append("airport: the name of %s lies on a runway" % k)
+			var ks := rs.keys(); for n in ks.size(): for m in range(n + 1, ks.size()): if (rs[ks[n]] as Rect2).intersects(rs[ks[m]]): bad.append("airport: %s lies on %s" % [ks[n], ks[m]])
+		for t: String in bad: if not fails.has(t): fails.append(t)
 		if a.has("out"): await RenderingServer.frame_post_draw; x[1].get_texture().get_image().save_png("%s/%s%s.png" % [a.out, x[0], tag])
-	for x in boxes: x[1].queue_free()
+
+## Every page, one after the other. Which word is lost where, is told once
+func _every(br: BossBrain, rig: Object) -> void:
+	var moments: Array = [0.0, 20.0, 45.0].slice(0, int(a.get("moments", 3))); a.erase("out"); var h: BossHand = null; var n := 0
+	for m: Variant in moments + ["big"]:
+		if m is float: if m > 0.0: BossMode.brain = null; rig.go((m - (20.0 if m > 20.0 else 0.0)) * 60.0); BossMode.brain = br
+		else:
+			for k: String in ["tower_fire", "big_spill", "skid", "lone_bag"]: if br.incidents.can(k): br.incidents.start(k); break
+			BossMode.brain = null; rig.go(240.0); BossMode.brain = br
+		var boxes := _boxes(); var by := {}; for x: Array in boxes: by[x[0]] = x; if x[2] is BossPanel: h = x[2].hand
+		for i in 4: await tree.process_frame
+		await _check(boxes, ""); n += 1
+		var plan := [["incidents,camera,airport,next", br.incidents.open().map(func(i: Dictionary) -> Callable: return func() -> void: h.incidents_page = "open"; h.take("incident", i.id))],
+			["incidents", ["mine", "quiet", "aside"].map(func(v: String) -> Callable: return func() -> void: h.incidents_show = v) + [func() -> void: h.incidents_show = "all"; h.incidents_page = "over"] + ["all", "one", "orders", "calls", "machines", "runways", "ramp", "people"].map(func(v: String) -> Callable: return func() -> void: h.incidents_page = "log"; h.log_show = v)],
+			["incidents", br.decisions.map(func(d: Dictionary) -> Callable: return func() -> void: h.incidents_page = "open"; h.take("question", d.id))],
+			["people", ["now", "shifts", "trust"].map(func(v: String) -> Callable: return func() -> void: h.people_page = v)], ["people,phone", br.staff.p.keys().map(func(id: String) -> Callable: return func() -> void: h.people_page = "now"; h.talk_page = "talk"; h.person = id)],
+			["phone", ["channels", "calls", "all"].map(func(v: String) -> Callable: return func() -> void: h.talk_page = v)], ["phone", br.desk.channels().map(func(c: Dictionary) -> Callable: return func() -> void: h.talk_page = "all"; h.channel = c.id)], ["phone", BossChannels.LIST.keys().map(func(c: String) -> Callable: return func() -> void: h.talk_page = "channels"; br.channels.take(str(c)))],
+			["airport", ["teams", "all", "lights", "surface"].map(func(v: String) -> Callable: return func() -> void: h.airport.show = v)], ["next", [3, 6, 12].map(func(v: int) -> Callable: return func() -> void: h.hours = v)], ["sky", [60, 30].map(func(v: int) -> Callable: return func() -> void: h.sky.range = v)], ["camera", [1, 2, 3, 4, 5, 6].map(func(v: int) -> Callable: return func() -> void: h.take("camera", v))]]
+		for g: String in ["terminal", "cargo", "remote"]:
+			h.gates_page = g; h.plane = ""; h.stand = ""; var ks: Array = h.planes(); plan.append(["gates", ks.map(func(k: String) -> Callable: return func() -> void: h.gates_page = g; h.take("plane", k))]); plan.append(["gates", ks.slice(0, 6).map(func(k: String) -> Callable: return func() -> void: h.gates_page = g; h.take("plane", k); var st := h.stands(); h.stand = st[-1] if not st.is_empty() else "")])
+		for g: String in BossHand.GROUPS: h.systems_page = g; h._kept.clear(); plan.append(["systems", h.systems().map(func(s: String) -> Callable: return func() -> void: h.systems_page = g; h.take("system", s))])
+		h.hours = 12; plan.append(["next", h.bars().map(func(q: Variant) -> Callable: return func() -> void: h.take("bar", q))])
+		for q: Array in plan:
+			var some: Array = Array(q[0].split(",")).filter(func(k: String) -> bool: return by.has(k)).map(func(k: String) -> Array: return by[k]); if some.is_empty(): continue
+			for f: Callable in q[1]: f.call(); h._kept.clear(); await _check(some, ""); n += 1
+		for x in boxes: x[1].queue_free()
+		await tree.process_frame; h.forget(); h.incidents_page = "open"; h.incidents_show = "all"; h.log_show = "all"
+	print("  %d pages looked at" % n)

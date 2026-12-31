@@ -22,7 +22,7 @@ const PART := ["id", "fault", "n", "card", "branch", "door", "cam", "way", "site
 static func of(b: BossBrain) -> Dictionary:
 	var s := {"v": 2, "time": b.time, "hands": b._hands, "open": [], "people": {}, "seat": b.staff.seat.duplicate(), "helper": b.staff.helper.duplicate(), "joined": b.staff.joined.duplicate(), "upkeep": _read(b.upkeep, UPKEEP), "day": _read(b.day, DAY), "trust": b.phones.trust.duplicate(), "rights": b.trust.on.duplicate(), "wrong": b.trust.wrong.duplicate(), "used": b.trust.used.duplicate(),
 		"after": b.after.list.duplicate(true), "count": b.after.count.duplicate(), "rate": b.runways.rate, "seen": b.runways.seen.duplicate(), "until": b.runways.until.duplicate(), "stands": b.gates.closed_until.duplicate(), "why": {}, "debts": [], "slots": [], "director": _read(b.director, ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"]),
-		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "ops": b.ops.save(), "channels": b.channels.keep(), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
+		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "ops": b.ops.save(), "channels": b.channels.keep(), "book": b.book.save(), "clerk": b.clerk.save(), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
 	for p: String in b.runways.until: s.why[p] = str(Sim.closed_runways.get(p, ""))
 	s.lines = b.lines.save()
 	for id: String in b.staff.p: var x: Dictionary = b.staff.p[id]; s.people[id] = _pick(x, PERSON); if x.extra: s.people[id].extra = x.role
@@ -31,9 +31,9 @@ static func of(b: BossBrain) -> Dictionary:
 		var c := q.duplicate(); if q.state != "planned": c.t1 = b.time + maxf(60.0, float(c.t1) - float(c.t0)); c.t0 = b.time      # begun: it is taken up again at once, however long ago that was
 		c.state = "planned"; s.slots.append(c)
 	for i: Dictionary in b.incidents.list:
-		if b.ops.of(i) != null: s.open.append({"kind": i.kind, "n": i.n, "age": b.time - i.t0, "ref": i.ref.duplicate(), "story": i.story.duplicate(true), "handed": i._handed, "op": b.ops.of(i).save()}); continue      # it goes on where it was, with its plane
+		if b.ops.of(i) != null: s.open.append({"kind": i.kind, "id": i.id, "n": i.n, "age": b.time - i.t0, "ref": i.ref.duplicate(), "story": i.story.duplicate(true), "handed": i._handed, "op": b.ops.of(i).save()}); continue      # it goes on where it was, with its plane
 		if i._k.src == "plane" or i.kind == "flat_tyre": s.last.append({"title": i.title, "outcome": "The tyre was changed while you were away." if i.kind == "flat_tyre" else "It landed safely while you were away.", "ending": "good", "t1": b.time}); continue
-		var o := _pick(i, OPEN); o.kind = i.kind; o.n = i.n; o.age = b.time - i.t0; o.ref = i.ref.duplicate(); o.ref.ac_id = 0; o.ref.callsign = ""; o.needs = i._needs.map(func(n: Dictionary) -> Dictionary: return {"done": n.done, "left": n.left, "work": n.work}); o.used = i._used.duplicate(); o.x = _pick(i._x, PART)
+		var o := _pick(i, OPEN); o.kind = i.kind; o.id = i.id; o.n = i.n; o.age = b.time - i.t0; o.ref = i.ref.duplicate(); o.ref.ac_id = 0; o.ref.callsign = ""; o.needs = i._needs.map(func(n: Dictionary) -> Dictionary: return {"done": n.done, "left": n.left, "work": n.work}); o.used = i._used.duplicate(); o.x = _pick(i._x, PART)
 		o.services = i.services.filter(func(v: Dictionary) -> bool: return v.state in ["coming", "there", "working"]).map(func(v: Dictionary) -> Dictionary: return {"id": v.id, "left_s": v.left_s, "need": v.need, "state": "coming" if v.state == "coming" else "there", "work": v.work})
 		o.who = i.tasks.filter(func(t: Dictionary) -> bool: return t.need >= 0 and t.state in ["waits", "going", "working"]).map(func(t: Dictionary) -> String: return t.who); s.open.append(o)
 	return s
@@ -43,7 +43,7 @@ static func _pick(x: Dictionary, names: Array) -> Dictionary:
 
 static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	if int(Keep.fit(0, s.get("v", 0))) != 2: return
-	b.mute = true; var gone := hours * 3600.0; b.time = Keep.fit(0.0, s.get("time")) + gone; b._hands = Keep.fit(false, s.get("hands")) or hours > 0.0
+	b.mute = true; b.book.quiet = true; var gone := hours * 3600.0; b.time = Keep.fit(0.0, s.get("time")) + gone; b._hands = Keep.fit(false, s.get("hands")) or hours > 0.0
 	_lay(b.upkeep, s.get("upkeep"), UPKEEP); _lay(b.day, s.get("day"), DAY); Keep.only(b.upkeep.cond, BossUpkeep.M.keys()); Keep.only(b.upkeep.stock, BossUpkeep.PART.keys()); b.upkeep.coming = b.upkeep.coming.filter(func(c: Variant) -> bool: return c is Dictionary and BossUpkeep.PART.has(c.get("part")) and c.has("t"))
 	b.day._landed0 = Sim.landed - int(Keep.fit(0, s.get("landed"))); b.day._dep0 = Sim.departed - int(Keep.fit(0, s.get("departed")))
 	b.channels.lay(s.get("channels")); b.phones.trust = Keep.fit(b.phones.trust, s.get("trust")); b.phones.log = Keep.fit([], s.get("calls")); for k: String in ["rights", "wrong", "used"]: var d: Dictionary = {"rights": b.trust.on, "wrong": b.trust.wrong, "used": b.trust.used}[k]; var v: Variant = s.get(k); if v is Dictionary: for r: String in d.keys(): d[r] = Keep.fit(d[r], v.get(r))
@@ -68,6 +68,8 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	else:
 		for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary and BossKinds.K.has(o.get("kind")): var k: Dictionary = BossKinds.K[o.kind]; b.upkeep.wear(k.sys, 12.0); if k.left != "": b.upkeep.notes.append({"t": b.time, "sys": k.sys, "text": k.left})
 	b.ops.settle(); var l: int = Keep.fit(-9, s.get("lesson")); b.lesson.on = l != -9 and hours <= 0.0; b.lesson.at = -1; b.lesson.from = maxi(0, l)
+	b.book.lay(Keep.fit({}, s.get("book"))); b.book.now = b.time; b.book.quiet = false; if hours >= 0.75: b.book.away("The team saw to it while you were away.")
+	b.clerk.lay(Keep.fit({}, s.get("clerk")), hours)
 	b.mute = false; b.gates.plan(); b.w.desk_count(); b.gates.refresh(); b.incidents.sort(); b.touch("incidents"); b.touch("staff"); b.touch("upkeep")
 
 const REF := {"pair": "", "end": "", "stand": "", "desk": "", "machine": "", "ac_id": 0, "callsign": "", "person": ""}
@@ -114,9 +116,9 @@ static func _open(b: BossBrain, o: Dictionary) -> void:
 	var ref: Dictionary = Keep.fit(REF, o.get("ref"))
 	if ref.stand != "" and not Airport.stands.has(ref.stand) or ref.desk != "" and not b.staff.seat.has(ref.desk): return
 	if o.get("op") is Dictionary:
-		ref.ac_id = 0; var e := b.incidents.start(k, ref, [], "", o.op); if e.is_empty(): return
+		ref.ac_id = 0; var e := _again(b, o, ref, "", o.op); if e.is_empty(): return
 		e.t0 = b.time - float(Keep.fit(0.0, o.get("age"))); e.story = Keep.fit([], o.get("story")); var h := str(o.get("handed", "")); e._handed = h if b.staff.p.has(h) else ""; return
-	var i := b.incidents.start(k, ref, [], str(o.get("cause", ""))); if i.is_empty(): return
+	var i := _again(b, o, ref, str(o.get("cause", ""))); if i.is_empty(): return
 	if o.get("x") is Dictionary:
 		for q: String in PART: if o.x.has(q): i._x[q] = Keep.fit(i._x.get(q), o.x[q])
 		if k == "server_hang": i.ref.machine = i._x.id
@@ -133,3 +135,7 @@ static func _open(b: BossBrain, o: Dictionary) -> void:
 		var need: int = Keep.fit(-1, v.get("need")); i.services.append({"id": v.id, "name": BossIncidents.SERVICE[v.id][0], "state": v.state, "left_s": Keep.fit(60.0, v.get("left_s")), "work": Keep.fit(60.0, v.get("work")), "need": need if need < i._needs.size() else -1, "act": ""}); if need >= 0 and need < i._needs.size(): i._needs[need].service = v.id
 	for w: Variant in Keep.fit([], o.get("who")): if w is String and b.staff.p.has(w): b.incidents._send(i, w, true, "boss")
 	b.incidents._refresh(i)
+## It begins once more under the number it had: the book speaks about "inc:12"
+static func _again(b: BossBrain, o: Dictionary, ref: Dictionary, cause: String, kept := {}) -> Dictionary:
+	var nx := b.incidents._next; var id: int = Keep.fit(0, o.get("id")); if id > 0 and not b.incidents.by_id.has(id): b.incidents._next = id
+	var i := b.incidents.start(str(o.kind), ref, [], cause, kept); b.incidents._next = maxi(nx, b.incidents._next); return i

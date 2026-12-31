@@ -58,6 +58,10 @@ func _ready() -> void:
 		_still = Control.new(); _still.size = size; _still.mouse_filter = Control.MOUSE_FILTER_IGNORE; _still.show_behind_parent = true; _still.draw.connect(_draw_land); add_child(_still)
 		Bus.runway_config_changed.connect(func(_c = null): _still.queue_redraw())
 
+const Turns := preload("res://core/turns.gd")
+var _cost := 400.0               ## µs one turn takes (core/turns.gd)
+var _waits := 0.0
+
 func _process(d: float) -> void:
 	_clock += d
 	if mode == "wind": _sample_wind()
@@ -67,7 +71,8 @@ func _process(d: float) -> void:
 		if _turned > CCTV_TURN: _turned = 0.0; _step(1)
 	_t -= d
 	if _t > 0.0 or (_screen and not _screen.seen()): return
-	_t = {"wind": 0.12, "cctv": 0.1, "airspace": 0.25}.get(mode, 0.5)
+	if not Turns.may(_cost, _waits): _waits += d; return
+	_waits = 0.0; _t = {"wind": 0.12, "cctv": 0.1, "airspace": 0.25}.get(mode, 0.5)
 	queue_redraw()
 
 func _gui_input(e: InputEvent) -> void:
@@ -79,6 +84,8 @@ func _gui_input(e: InputEvent) -> void:
 		accept_event()
 
 func _draw() -> void:
+	var t0 := Time.get_ticks_usec(); _page(); _cost = lerpf(_cost, Time.get_ticks_usec() - t0, 0.3)
+func _page() -> void:
 	hits.clear()
 	if mode != "airspace": draw_rect(Rect2(Vector2.ZERO, size), BG)
 	match mode:

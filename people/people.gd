@@ -55,6 +55,7 @@ var _alarm_t := 0.0
 var _frame := 0
 var _next_talk := 20.0
 var _taking := &""
+var _sit_next := {}             ## a chair that has been given up for the player: he sits once its person has stepped clear of it
 var _light_t := 0.0
 var _voice := {}                             ## person id -> AudioStreamPlayer3D
 var _wait_voice := []
@@ -113,7 +114,7 @@ func begin() -> void:
 	elif not Startup.it.opened.is_connected(_opened): Startup.it.opened.connect(_opened)      # asked here and not in _ready: the consoles come to life after the people
 
 func clear() -> void:
-	open = false; _todo.clear(); _wait_voice.clear(); borrowed.clear(); _away_t.clear(); _taking = &""; _next_talk = randf_range(15.0, 40.0)
+	open = false; _todo.clear(); _wait_voice.clear(); borrowed.clear(); _away_t.clear(); _taking = &""; _sit_next = {}; _next_talk = randf_range(15.0, 40.0)
 	for p: Coworker in all.values(): p.desk = &""; p.job = ""; p.cross = 0.0; p.grin = 0.0; for k: String in p.props.keys(): p._carry(k, 1, false)
 	for p: Coworker in all.values(): p.set_meta("order", {}); p.set_meta("chat", 0); _body(p, false); p.leave_building(); p.tired = randf_range(0.05, 0.3)
 	for m: Node in mugs.values(): m.queue_free()
@@ -172,6 +173,7 @@ func _side(s: Dictionary, p: Coworker, sx := 0.0) -> Vector3:
 	var b := Basis(Vector3.UP, s.yaw)
 	if sx == 0.0:
 		var pl := _cam; var l: Vector3 = s.out + b * Vector3(-0.68, 0, -0.18); var r: Vector3 = s.out + b * Vector3(0.68, 0, -0.18); sx = -1.0 if l.distance_to(pl) > r.distance_to(pl) else 1.0
+		var goes: float = boss.side_of(p.id) if boss != null else 0.0; if goes != 0.0: sx = goes          # up on the side where he will stand, not round behind you
 		if ways.ready and not ways.room(s.out + b * Vector3(sx * 0.68, 0, -0.18)): sx = -sx
 	return s.out + b * Vector3(sx * 0.68, 0, -0.18)
 
@@ -229,8 +231,20 @@ func take_over(d: StringName) -> void:
 
 func _hand_over(d: StringName, p: Coworker, s: Dictionary) -> void:
 	_taking = &""; borrowed[d] = p; _away_t[d] = 0.0; Game.set_staffing(d, "PLAYER"); Game.set_active_position(d); var pl: Node3D = Game.player
-	if pl != null and pl.seated == null and _cam.distance_to(s.at + Vector3(0, 1.6, 0)) < 2.8: pl.sit(s.chair)
-	p.desk = &""; p.watch(_cam, 3.0); p.then([{"do": "wait", "secs": 1.2}]); _stand_by(p)
+	if pl != null and pl.seated == null: _sit_next = {"chair": s.chair, "at": s.at, "t": 0.0}
+	p.desk = &""; p.watch(_cam, 3.0); p.then([{"do": "wait", "secs": 0.3}]); _stand_by(p)
+
+## Has everybody stepped clear of this chair? Before that nobody sits down in it: his jacket would fill the whole view.
+func clear_of(at_: Vector3, far := 0.85) -> bool:
+	for p: Coworker in all.values(): if p.state != Coworker.AWAY and absf(p.at.y - at_.y) < 1.2 and Vector2(p.at.x - at_.x, p.at.z - at_.z).length() < far: return false
+	return true
+func _sit_when_clear(d: float) -> void:
+	if _sit_next.is_empty(): return
+	_sit_next.t += d; var pl: Node3D = Game.player; var c: TowerChair = _sit_next.chair
+	if pl == null or pl.seated != null or not is_instance_valid(c) or c.occupied or _sit_next.t > 9.0: _sit_next = {}; return
+	if not clear_of(_sit_next.at) and _sit_next.t < 5.0: return
+	if _cam.distance_to(_sit_next.at + Vector3(0, 1.6, 0)) < 2.8: pl.sit(c)
+	_sit_next = {}
 
 ## A colleague's few words before the chair changes hands: danger first, then who waits, then how much there is.
 static func handover(d: StringName) -> String:
@@ -514,7 +528,7 @@ func _process(d: float) -> void:
 	if _light_t <= 0.0: _light_t = 0.5; _copy_light()
 	if not _wait_voice.is_empty(): _voices(d)
 	if not _todo.is_empty(): _later(d)
-	_watch_desks(d); var zoomed: bool = Game.player != null and String(Game.player.get("focused_panel_id")) != ""
+	_sit_when_clear(d); _watch_desks(d); var zoomed: bool = Game.player != null and String(Game.player.get("focused_panel_id")) != ""
 	for p: Coworker in all.values():
 		_think(p); var id := p.id; _acc[id] += d
 		if p.state == Coworker.AWAY and p.plan.is_empty() and p._step.is_empty(): continue
