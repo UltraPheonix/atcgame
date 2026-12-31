@@ -239,12 +239,12 @@ def shells(lv, big, se, sw, H=3.0):
 
 def planks(poly, w=.16, y=.004):
     """Oak boards, each with its own piece of the grain, cut to the room."""
-    hflat(poly, 0, "oak_dark", tess=1.0); z0, z1 = min(p[1] for p in poly), max(p[1] for p in poly); x0, x1 = min(p[0] for p in poly), max(p[0] for p in poly); z = z0; g = .0012
+    z0, z1 = min(p[1] for p in poly), max(p[1] for p in poly); x0, x1 = min(p[0] for p in poly), max(p[0] for p in poly); z = z0; g = 0      # laid tight: a gap thinner than a pixel is a row of black dashes from a few steps away
     while z < z1 - .01:
         x = x0 - R.uniform(0, 1.2)
         while x < x1:
             L = R.uniform(1.1, 2.0); q = cut(poly, x + g, x + L - g, z + g, min(z + w, z1) - g); x += L
-            if len(q) > 2: ox, oz = R.uniform(0, 3), R.uniform(0, 3); sc.push(T(-ox, 0, -oz)); hflat([(a + ox, b + oz) for a, b in q], y, "oak_mid", tess=.32); sc.pop()
+            if len(q) > 2: ox, oz = R.uniform(0, 3), R.uniform(0, 3); sc.push(T(-ox, 0, -oz)); hflat([(a + ox, b + oz) for a, b in q], y, "oak" if R.random() < .34 else "oak_mid", tess=.32); sc.pop()
         z += w
 
 def fixed_seat(id, m, words, eye=1.12, stand=(0, 0, .75)):
@@ -326,6 +326,39 @@ def shelf(m, w, n, H=2.05, D=.30, mat="oak_mid"):
         sc.boxa((-w / 2, .05, 0), (w / 2, H, .008), "felt_night", 0, tess=.3); collide((-w / 2, 0, 0), (w / 2, H, D))
     return ys
 
+
+def room_shelf(m, L=2.0, seed=1):
+    """Low open shelf that stands in the room and parts it: books and boxes below, a trough of plants on top. +z is the side one walks along."""
+    rr = __import__("random").Random(seed); h = L / 2
+    with sc.at(m):
+        for x in (-h + .015, 0, h - .015): sc.boxa((x - .015, .04, -.17), (x + .015, .80, .17), "oak_dark", .003, tess=.2)
+        for y in (.06, .42, .79): sc.boxa((-h, y, -.175), (h, y + .028, .175), "oak_mid", .004, tess=.18)
+        for x in (-h + .12, h - .12): sc.boxa((x - .05, 0, -.13), (x + .05, .06, .13), "metal_dark", .003, tess=0)
+        for x, y, n in ((-h + .32, .448, 6), (h * .34, .448, 5), (h - .42, .088, 6)): P.books(sc, T(x, y, .02), n)
+        for i, (x, w, c) in enumerate(((-h * .30, .30, "cork"), (-h + .30, .34, "fabric_blue"), (h * .30, .32, "cork"))): y = .088 if i else .448; sc.box((w, .20, .26), c, T(x, y + .10, 0) @ RY(rr.uniform(-4, 4)), .010, tess=.2); sc.rod((x - .05, y + .13, .137), (x + .05, y + .13, .137), .005, "brass", 8, tess=0)
+        a, b = -h + .10, h * .42; sc.boxa((a, .818, -.12), (b, .985, .12), "metal_dark", .010, tess=.2); sc.boxa((a + .015, .980, -.105), (b - .015, .988, .105), "soil", 0, tess=.2); n = max(2, round((b - a) / .30))
+        for i in range(n): I.leafy(sc, T(a + (i + .5) * (b - a) / n, .985, 0), rr.uniform(.30, .52), 9, .24, "leaf2" if i % 2 else "leaf", .09, .24, seed * 10 + i)
+        collide((-h, 0, -.18), (h, .84, .18))
+
+def bar_stool(m, H=.68, mat="leather_tan"):
+    with sc.at(m):
+        sc.lathe([(0, H - .065), (.15, H - .065), (.178, H - .045), (.182, H - .02), (.165, H), (0, H + .004)], mat, None, 40, tess=.1)
+        for i in range(4): a = math.radians(45 + 90 * i); c, d = math.cos(a), math.sin(a); sc.rod((.10 * c, H - .06, .10 * d), (.205 * c, 0, .205 * d), .014, "oak_dark", 14, r2=.011, tess=0)
+        sc.tube([(.158 * math.cos(i / 28 * math.tau), .27, .158 * math.sin(i / 28 * math.tau)) for i in range(29)], .007, "brass", seg=8, tess=0); collide((-.17, 0, -.17), (.17, H, .17))
+
+def island(m):
+    """Kitchen island: work on one side, bar stools on the other, three lamps above."""
+    with sc.at(m):
+        w = 1.12; sc.boxa((-w, .08, -.24), (w, .88, .36), "cabinet_green", .004, tess=.2); sc.boxa((-w + .03, 0, -.20), (w - .03, .08, .32), "rubber", 0); sc.boxa((-w - .05, .88, -.56), (w + .05, .925, .40), "oak_mid", .007, tess=.14)
+        for i in range(4): x = -w + (i + .5) * w / 2; sc.boxa((x - w / 4 + .004, .10, .36), (x + w / 4 - .004, .865, .378), "cabinet_green", .003, tess=.2); sc.rod((x + (.20 if i % 2 == 0 else -.20), .66, .393), (x + (.20 if i % 2 == 0 else -.20), .80, .393), .005, "brass", 8, tess=0)
+        for i in range(26): x = -w + (i + .5) * 2 * w / 26; I.slat(sc, (.78, .034, .018), "oak_mid", T(x, .48, -.249) @ RZ(90), .002, tess=.3)
+        for x in (-w + .02, w - .02): sc.rod((x, 0, -.50), (x, .88, -.50), .016, "metal_dark", 14, tess=.3)
+        P.fruit(sc, T(-.62, .925, .10)); P.towel(sc, T(.96, .925, .22)); sc.box((.40, .018, .26), "oak_dark", T(.18, .934, .14) @ RY(8), .006, tess=0); sc.lathe([(0, 0), (.055, 0), (.075, .03), (.070, .055), (.040, .070), (0, .074)], "croissant", T(.13, .943, .13), 20, tess=0); sc.box((.17, .002, .015), "steel", T(.27, .945, .20) @ RY(30), 0, tess=0)
+        sc.lathe([(0, 0), (.05, 0), (.062, .05), (.052, .15), (.030, .20), (.034, .225), (.026, .222), (0, .16)], "glazed2", T(.62, .925, -.02), 28, tess=0); I.leafy(sc, T(.62, 1.10, -.02), .34, 9, .16, "leaf2", .05, .15, 44)
+        for x, z, c, a in ((-.74, -.36, "marker_blue", 40), (.06, -.33, "plastic_white", 190)): P.mug(sc, T(x, .925, z), c, a)
+        I.pic2(sc, "news", .27, T(-.30, .9262, -.36) @ RX(-90) @ RZ(9))
+        collide((-w - .04, 0, -.24), (w + .04, .925, .40)); collide((-w - .04, .86, -.56), (w + .04, .925, -.2))
+        for i, x in enumerate((-.74, 0, .74)): bar_stool(T(x, 0, -.78)); fixed_seat("BAR8%d" % i, T(x, 0, -.78) @ RY(180), "Sit at the counter", 1.40, (0, 0, -.62)); pendant(x, -.10, 3.0, 1.70, .16, 6.0, "enamel_green")
 
 # ================================================================== level 9: monitoring centre, briefing room, archive
 def level9():
@@ -491,11 +524,18 @@ def level8():
         for i, (x, z, a, c) in enumerate(((-.55, .74, 180, "fabric_warm"), (.52, .80, 172, "fabric_blue"), (-.50, -.78, 6, "fabric_blue"), (.55, -.74, 0, "fabric_warm"))): simple_chair(T(x, 0, z) @ RY(a), c); fixed_seat("TABLE8%d" % i, T(x, 0, z) @ RY(a + 180), "Sit at the table", 1.16)
         P.fruit(sc, T(0, .743, 0)); [P.mug(sc, T(x, .743, z), c, a) for x, z, c, a in ((-.60, .26, "plastic_white", 30), (.42, -.25, "red", 140))]; [sc.lathe([(0, .002), (.10, 0), (.13, .012), (.126, .014), (.09, .006), (0, .006)], "plastic_white", T(x, .743, z), 32, tess=0) for x, z in ((-.42, .24), (.58, -.24))]; sc.lathe([(0, 0), (.028, .001), (.036, .012), (.030, .026), (0, .024)], "croissant", T(-.42, .752, .24), 16, tess=0)
         pendant(-.52, 0, 3.0, 1.60, .21, 7.0); pendant(.52, 0, 3.0, 1.60, .21, 7.0)
+    # ---- the middle: an island in front of the kitchen, a green shelf behind the sofa, two chairs with a view in the north
+    island(T(1.75, 0, -1.02)); room_shelf(face(315) @ T(0, 0, -2.52), 2.1, 3)
+    P.rug(sc, T(1.75, 0, -4.92), 2.5, 1.9)
+    for i, (x, t, c) in enumerate(((1.02, -20, "velvet"), (2.50, 22, "fabric_warm"))): I.tub_chair(sc, T(x, .012, -4.62) @ RY(t), c); fixed_seat("READ8%d" % i, T(x, 0, -4.66) @ RY(t), "Sit in the armchair", 1.08)
+    P.side_table(sc, T(1.76, .012, -4.86), .46, .23); P.mug(sc, T(1.70, .472, -4.80), "book_green", 20); I.pic2(sc, "news", .23, T(1.84, .4735, -4.93) @ RX(-90) @ RZ(-25)); P.shade_lamp(sc, T(.36, 0, -4.28), 1.56, .20, 7.0); collide((.24, 0, -4.40), (.48, 1.3, -4.16)); I.leafy(sc, T(3.30, .32, -5.35), 1.0, 13, .42, "leaf2", .18, .36, 31); sc.lathe([(0, 0), (.15, 0), (.16, .01), (.205, .34), (.195, .352), (.175, .34), (.16, .29), (0, .29)], "terracotta", T(3.30, 0, -5.35), 36, tess=.12); collide((3.10, 0, -5.55), (3.50, 1.0, -5.15))
     # ---- football by the west window, seats along the north and east windows, plants, darts
     table_football(T(-5.25, 0, -.62) @ RY(90)); bench_window(0, -2.7, 2.7, "WIN8N"); bench_window(45, -1.9, 1.9, "WIN8E")
     fern(6.55, -.55, 1.5, 7); fern(-6.62, .72, 1.45, 15)
     with sc.at(face(270)): p3("dart", .46, T(-1.40, 1.72, -(A - .035))); frame(sc, .46, .46, .02, .03, "oak_dark", T(-1.40, 1.72, -(A - .030)), .23, .006, tess=0); spot("darts", T(-1.40, 1.72, -(A - .036)))
-    TESS[0] = .25; I.raft(sc, 3.0, .1, 5.0, 1.3, 2.70, 3.0); lights([(-5.6, .4), (-3.6, .4), (-1.0, .4), (-5.25, -1.4), (0, -4.2), (-1.7, -1.6), (1.4, -2.2)], 3.0, 26)
+    TESS[0] = .25; I.raft(sc, 3.0, .1, 5.0, 1.3, 2.70, 3.0)
+    with sc.at(face(315)): I.raft(sc, 0, -4.05, 3.0, 1.9, 2.70, 3.0)
+    lights([(-5.6, .4), (-3.6, .4), (-1.0, .4), (-5.25, -1.4), (0, -4.2), (-1.7, -1.6), (1.4, -2.2)], 3.0, 26)
     training8(); lockers8()
 
 def training8():
@@ -551,16 +591,20 @@ def cable_tray(a, b, y, w=.42, H=3.0):
 
 def tiles(poly, s=.6):
     """Raised floor of square plates with thin joints."""
-    hflat(poly, -.004, "rubber", tess=1.0); x0, x1, z0, z1 = min(p[0] for p in poly), max(p[0] for p in poly), min(p[1] for p in poly), max(p[1] for p in poly); i0 = math.floor(x0 / s); j0 = math.floor(z0 / s)
+    x0, x1, z0, z1 = min(p[0] for p in poly), max(p[0] for p in poly), min(p[1] for p in poly), max(p[1] for p in poly); i0 = math.floor(x0 / s); j0 = math.floor(z0 / s)
     for i in range(i0, math.ceil(x1 / s)):
         for j in range(j0, math.ceil(z1 / s)):
-            q = cut(poly, i * s + .0015, (i + 1) * s - .0015, j * s + .0015, (j + 1) * s - .0015)
+            q = cut(poly, i * s, (i + 1) * s, j * s, (j + 1) * s)
             if len(q) > 2: hflat(q, 0, "laminate" if (i * 7 + j * 5) % 11 else "vent", tess=.3)
+    for i in range(i0, math.ceil(x1 / s) + 1):         # the joints lie on top, a little darker than the plates, so that they are seen as lines and not as dots
+        q = cut(poly, i * s - .003, i * s + .003); hflat(q, .0006, "plastic_grey", tess=.3) if len(q) > 2 else None
+    for j in range(j0, math.ceil(z1 / s) + 1):
+        q = cut(poly, None, None, j * s - .003, j * s + .003); hflat(q, .0006, "plastic_grey", tess=.3) if len(q) > 2 else None
 
 def level10():
     lobby("10", (("server", "Server hall"), ("telecom", "Telecom room"), ("battery", "Battery room")))
-    o = {"floor": None, "side": "plaster_dark", "low": "wall_blue", "lowh": 1.1, "top": "soffit"}; ps = shells("10", o, o, {"floor": "concrete", "side": "plaster_dark", "low": "wall_blue", "lowh": 1.1, "top": "soffit"}); TESS[0] = .3; tiles(ps[0]); tiles(ps[1])
-    for z in (-5.6, -3.4, -1.2): [batten_lamp(x, z, 1.4, 0, 3.0, 44) for x in ((-1.9, 0.0, 1.9) if z < -5 else (-4.4, -1.5, 1.5, 4.4))]
+    o = {"floor": None, "side": "plaster", "low": "wall_blue", "lowh": 1.1, "top": "soffit"}; ps = shells("10", o, o, {"floor": "concrete", "side": "plaster", "low": "wall_blue", "lowh": 1.1, "top": "soffit"}); TESS[0] = .3; tiles(ps[0]); tiles(ps[1])
+    for z in (-5.6, -3.4, -1.2): [batten_lamp(x, z, 1.4, 0, 3.0, 66) for x in ((-1.9, 0.0, 1.9) if z < -5 else (-4.4, -1.5, 1.5, 4.4))]
     batten_lamp(3.0, 2.7, 1.4, 0, 3.0, 40); batten_lamp(5.0, 2.7, 1.4, 0, 3.0, 40); batten_lamp(3.0, 5.0, 1.4, 0, 3.0, 40); batten_lamp(-.6, 5.0, 1.2, 0, 3.0, 34); batten_lamp(-.6, 6.4, 1.2, 0, 3.0, 34)
     cable_tray((-6.4, -2.3), (6.4, -2.3), 2.62); cable_tray((-6.4, -4.5), (6.4, -4.5), 2.62); cable_tray((0, .9), (0, -6.6), 2.74, .5); cable_tray((1.5, 3.8), (6.0, 3.8), 2.62)
     with sc.at(T(0, 0, 1.4 - W) @ RY(180)): p3("volt", .22, T(2.0, 1.62, .004)); P.extinguisher(sc, T(-.12, 0, .13)); pic("extsign", .10, T(-.12, .74, .003)); collide((-.22, 0, 0), (-.02, .55, .24)); frame_pic("map", .80, T(-2.2, 1.62, 0))
@@ -844,7 +888,7 @@ def lift():
 
 def land11():
     """What the radar room needs: frame of the lift and the stairs door on the slanting wall in the south-west."""
-    sc.group = "land11"; TESS[0] = .12; lift_front()
+    sc.group = "land11"; TESS[0] = .12; lift_front(); room_shelf(T(-.55, 0, -1.72) @ RY(4), 2.3, 6)
     with sc.at(face(225)): stairs_door(T(2.227, 0, -6.985), None, "10")
 
 
@@ -954,6 +998,7 @@ def main():
     only = arg("only"); names = [k for k in FILES if only is None or k in only.split(",")]; dst = ROOT + "/assets/floors"; os.makedirs(dst, exist_ok=True); os.makedirs(ROOT + "/floors", exist_ok=True)
     if "--tex" in sys.argv or not os.path.exists(dst + "/print.png"): draw_atlas(ROOT, dst + "/print.png")
     if "--sound" in sys.argv or not os.path.exists(dst + "/ding.wav"): sounds(dst)
+    mt.guests = lambda: []                 # the curved desks stand in the top room only
     side = ROOT + "/tools/floors_layout.json"; keep = json.load(open(side)) if os.path.exists(side) else {}
     for f in names:
         lv, fn = FILES[f]; t = time.time(); R.seed(9); P.R.seed(4) if hasattr(P, "R") else None; I.R.seed(4) if hasattr(I, "R") else None

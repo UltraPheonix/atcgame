@@ -375,7 +375,7 @@ func _speak_when_ready() -> void:
 # ================================================================== a break
 static func in_break_room() -> bool:
 	var p: Variant = Game.player; if not is_instance_valid(p) or not "seated" in p or p.seated == null: return false
-	var id := String(p.seated.pos_id); return ["SOFA8", "TUB8", "TABLE8", "WIN8"].any(func(x): return id.begins_with(x))
+	var id := String(p.seated.pos_id); return ["SOFA8", "TUB8", "TABLE8", "WIN8", "READ8", "BAR8"].any(func(x): return id.begins_with(x))
 
 func _watch_break() -> void:
 	if on_break.is_empty() and setup.get("boss", "") != "": _rest = 0; return      # the boss may sit down, but his telephone does not ring four times as fast for it

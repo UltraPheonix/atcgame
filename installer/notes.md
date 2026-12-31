@@ -24,6 +24,7 @@ You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 - **Talk to anybody.** Ask how it's going, or tell them what you want. They answer from what's really happening, and they object when they think you're wrong.
 - **Fuel, bags, cleaning and boarding.** There are only so many trucks and teams, and a late one keeps the gate full for the next plane.
 - **Less predictable.** Reports can be wrong, work can take longer than expected, and no screen tells you what's best.
+- **Fuller rooms.** The break room has a kitchen island and a reading corner, the radar room a green shelf in the middle, and the server hall is brighter. The dotted lines on the floors are gone.
 - **A loading screen** instead of a black window at the start.
 
 ## New in 0.2.0
