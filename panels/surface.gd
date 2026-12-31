@@ -417,7 +417,9 @@ class View extends Control:
 		return [a + "%d kt" % roundi(ac.gs), Color.TRANSPARENT]
 
 	func live(dt: float) -> void:
-		f.planes = []
+		f.planes = []; var home := f.letters()
+		for r: Rect2 in labels.rects.values(): # a label that has no other place lies on a letter: the letter moves along its taxiway until the label has gone
+			if home.any(func(n): return r.grow(6.0).has_point(n[1])): for i in int(r.size.x / 20.0) + 1: f.planes.append([Vector2(minf(r.position.x + i * 20.0, r.end.x), r.get_center().y), r.size.y * 0.4])
 		for ac in Sim.aircraft: if ac.on_ground: var q := m(ac.pos); if f.rect.grow(20).has_point(q): f.planes.append([q, f.len_px(ac.type, 28.0) * 0.45]); if ac.request == &"CROSS": for i in 12: f.planes.append([Vector2(q.x, m(Vector3(0, 0, -620.0 + i * 30.0)).y), 1.0])      # the dashed way across: letters stand beside it
 		var sig := str(_still_opt()) + str(f.letters().map(func(n): return Vector2i(n[1])))
 		if sig != _sig: _sig = sig; _solid = f.solid(); still.queue_redraw()

@@ -70,6 +70,25 @@ Tower owns both runways. Only one plane may use a runway at a time, and you deci
 > The wake timers under the Tower desk count [[timers]] minutes. Press one when a heavy plane takes off, and let the next plane wait until it rings.
 -> say_twr
 -> spacing
+=== ahead | Thinking ahead
+Three things need a plan and not a fast click. They come one at a time, and never while somebody is in trouble.
+## Take-off slots
+Center has room for some flights only in a short window. It stands on the strip and on the departures screen.
+= *Slot opens* | Not before this time.
+= *Slot ends* | Not after this time.
+1. A plane needs about eight minutes from the gate to the runway. Ground pushes it in time.
+2. Too early or too late? Then Center gives it a new window, and it stands in the way until then.
+> Example: one plane has waited eight minutes. Behind it stands one whose slot ends in two minutes. Who goes first?
+## Fog in three steps
+On the airfield desk under *Fog*:
+1. *Prepare*: Ops clears the ground at the landing beams. It takes four minutes and lasts for twenty.
+2. *Put in force*: crews may land in thick fog, but a third of the landings is lost.
+3. *End them*: when pilots can see far again.
+> Example: the weather office says fog in ten minutes. It can come in five. Too early costs landings. Too late, and the first crew goes around.
+## A quiet night
+From 22:00 to 06:00 the town wants landings over the sea, on runway 27. The wind may come from behind there: up to 10 knots is allowed.
+> Example: you agree, and then the wind turns. Three landings over the town, and your word is broken.
+-> beams
 === app | Approach
 Approach guides arriving planes from far out to the runway, and leads departures away. You work in the dark radar room below the cab.
 @plan radar | seat:APP=Approach

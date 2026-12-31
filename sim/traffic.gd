@@ -7,6 +7,7 @@ const P := Aircraft.Phase
 const TURNAROUND := {1: [18.0, 30.0], 2: [20.0, 30.0], 3: [26.0, 40.0], 4: [42.0, 62.0]}  ## minutes by stand size
 const CALL_AHEAD := 480.0       ## clearance is requested this long before the scheduled push
 const MIN_SLOT := 104.0         ## s between landings at full demand
+var least := MIN_SLOT           ## the same for this shift; the test of the landing gaps wants more planes than the runway can take
 const MAX_BACKLOG := 100.0      ## s of delay in the approach sequence above which new arrivals are held outside
 const SHAPE := "res://fun/shift_shape.gd"
 const ENTRY_NM := 7.0           ## in-trail spacing at an entry fix
@@ -109,9 +110,9 @@ func demand(t: float) -> float:
 
 ## Mean seconds between landings at time t.
 func _interval(t: float) -> float:
-	if DayCurve.on_sim(sim): return maxf(MIN_SLOT, DayCurve.after(self, t, rng.randf_range(0.72, 1.28)) - t)
+	if DayCurve.on_sim(sim): return maxf(least, DayCurve.after(self, t, rng.randf_range(0.72, 1.28)) - t)
 	var bank := demand(t)
-	return maxf(MIN_SLOT, 3600.0 / (rate * 0.5 * bank) * rng.randf_range(0.72, 1.28))
+	return maxf(least, 3600.0 / (rate * 0.5 * bank) * rng.randf_range(0.72, 1.28))
 
 func taken_stands(except: Aircraft = null) -> Array:
 	var out := []
@@ -386,15 +387,21 @@ func step(dt: float) -> void:
 	if Outage.half():                        # Center lets half as many through: for them the clock runs at half speed
 		for p in pending: p.spawn += 0.5; p.slot += 0.5
 		_next_slot += 0.5
-	if flow_stop or _inbound() > 12 or _backlog() > MAX_BACKLOG: # Center keeps the next ones outside for now
-		for p in pending: p.spawn += 1.0; p.slot += 1.0
-		_next_slot += 1.0
-		return
-	for p in pending.duplicate():
-		if p.spawn > sim.time: break
+	var due := pending.filter(func(p): return p.spawn <= sim.time)
+	for p in (due if not flow_stop and _inbound() <= 12 else []): # the first one the line has room for; the others wait outside
+		var waited: float = sim.time - float(p.get_or_add("since", sim.time))      # nobody waits for ever because smaller ones fit in; a flight that was sent for comes sooner
+		if _delay(p) > MAX_BACKLOG + (waited if p.has("then") else minf(waited * 0.25, 50.0)): continue
 		if _spawn_at_fix(p): pending.erase(p)
 		elif sim.time - p.spawn > 240.0: pending.erase(p)
-		break
+		return
+	if due.is_empty() and not flow_stop: return
+	for p in pending: p.spawn += 1.0; p.slot += 1.0          # Center keeps the next ones outside for now
+	_next_slot += 1.0
+
+## Seconds this one would have to lose behind those who are here already, or would make somebody else lose.
+func _delay(p: Dictionary) -> float:
+	var ai = sim.modules.get("ai_controllers") if "modules" in sim else null; var rwy := arr_rwy(); var type := str(p.opts.get("type", "A320"))
+	return ai.approach.delay_with(transit(p.fix, type, rwy), type, rwy) if ai is AIControllers else 0.0
 
 func _backlog() -> float:
 	var ai = sim.modules.get("ai_controllers") if "modules" in sim else null
@@ -441,7 +448,7 @@ func _swap(old: Aircraft, sched: float) -> void:
 
 ## The stand an arrival was promised may still be occupied; Ground asks for another one here.
 func reassign_stand(ac: Aircraft) -> String:
-	var s := pick_stand(ac.type, _is_cargo(ac), ac)
+	var s := pick_stand(ac.type, _is_cargo(ac))      # its own stand counts as taken: it is another one that is wanted
 	if s != "": ac.stand = s
 	return s
 
