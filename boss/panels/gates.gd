@@ -108,10 +108,9 @@ func _doing(v: Dictionary) -> String:
 	else:
 		match j.state:
 			"work": o = {"fuel": "fuel %d %%", "bags": "bags %d %%", "clean": "cleaning %d %%", "board": "boarding %d %%"}[k] % int(100.0 * (1.0 - j.left / j.need))
-			"way": o = {"fuel": "fuel truck comes", "bags": "baggage team comes", "clean": "cleaners come"}[k]
+			"way": o = {"fuel": "fuel truck comes", "bags": "loaders come", "clean": "cleaners come"}[k]
 			_: o = {"fuel": "waits for fuel", "bags": "waits for bags", "clean": "waits for cleaners", "board": "boards soon"}[k]
-	if v.late_s <= 300.0: return o
-	return "ready, %d min late" % roundi(v.late_s / 60.0) if k == "" else o + ", late"
+	return "ready, %d min late" % roundi(v.late_s / 60.0) if k == "" and v.late_s > 300.0 else o
 ## Free places, each one can be touched: then the plane that is chosen can go there. On some of them stands a plane that has nothing to do and is towed away when a flight needs its place
 func _free(y: float, l: Array, v: Dictionary) -> void:
 	for g: Array in _groups(l, v):
