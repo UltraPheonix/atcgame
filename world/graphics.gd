@@ -14,16 +14,16 @@ static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D, moon:
 		if temporal:
 			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
 			if scale >= 0.995: vp.texture_mipmap_bias = -0.5      # the frames average out the grain, so writing may be sampled sharper (the engine does this itself only below full size)
-		else: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+		else: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q >= 1 else Viewport.SCALING_3D_MODE_FSR      # FSR 2 costs a built-in graphics chip more than the smaller picture saves; the first FSR is nearly free
 		vp.msaa_3d = Viewport.MSAA_DISABLED
 	else:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][q]
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 and scale >= 0.995 else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 and vp.scaling_3d_mode in [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR] else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][q]
 	vp.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.7][q]
 	# ---- shadows
-	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], q < 2)
+	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], q < 3)      # 16 bits are 5 cm of depth in the widest split, a tenth of a point of the map there; 32 bits cost 128 MB more
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_HIGH, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
 	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
 	for l in [sun, moon]:
@@ -48,8 +48,17 @@ static func soft(l: DirectionalLight3D) -> void:
 ## The picture may be put together from several frames: only MetalFX does that well at full size, and only from "high" on.
 static func steady(can: bool, q: int) -> bool: return can and q >= 2 and bool(Settings.get_v("gfx/steady"))
 
+## Pictures a second the game may draw at most, 0 = nothing to do. V-sync holds the picture to the screen by itself, and two clocks for the same thing would stumble over each other. Godot cannot tell
+## whether a computer runs on its battery, so 60 is the player's choice (settings page).
+static func limit(most: String, vsync: bool, screen: float) -> int:
+	if most == "none": return 0
+	var hz := screen if screen > 1.0 else 60.0                # -1: the system does not say
+	if most == "60" and hz > 61.0: return 60
+	return 0 if vsync else roundi(hz)
+
 static func apply_window() -> void:
 	if DisplayServer.get_name() == "headless": return
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if Settings.get_v("gfx/vsync") else DisplayServer.VSYNC_DISABLED)
+	var most: String = Settings.get_v("gfx/max_fps"); var vsync: bool = Settings.get_v("gfx/vsync") and most != "none"
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED); Engine.max_fps = limit(most, vsync, DisplayServer.screen_get_refresh_rate())
 	var full: bool = Settings.get_v("gfx/fullscreen"); var mode := DisplayServer.window_get_mode(); var is_full := mode in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
 	if full != is_full: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)

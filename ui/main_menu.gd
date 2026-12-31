@@ -289,7 +289,11 @@ func _page_settings() -> void:
 	var v := _col(84, 136, 460, 10); var w := _col(600, 136, 460, 10)
 	_lbl(v, "Graphics", 15, UiKit.DIM)
 	var q := UiKit.Seg.new([{"value": "low", "label": "Low"}, {"value": "medium", "label": "Medium"}, {"value": "high", "label": "High"}, {"value": "ultra", "label": "Ultra"}], Settings.get_v("gfx/preset"), 16, 42); q.picked.connect(func(x): Settings.set_v("gfx/preset", x)); v.add_child(q)
+	var b := UiKit.Btn.new("Find the best setting for this computer", UiKit.Btn.NORMAL, 15, Vector2(460, 40)); v.add_child(b); b.pressed.connect(_find_best)
+	if not _best.is_empty(): _lbl(v, _best, 15, UiKit.GOOD)
 	_slide(v, "Resolution scale", "gfx/render_scale", 0.5, 1.0, 0.05); _slide(v, "Field of view", "gfx/fov", 45, 95, 1, func(x): return "%d°" % int(x))
+	_lbl(v, "Highest frame rate", 15, UiKit.DIM); var h := UiKit.Seg.new([{"value": "60", "label": "60"}, {"value": "screen", "label": "Like the screen"}, {"value": "none", "label": "No limit"}], Settings.get_v("gfx/max_fps"), 16, 42); v.add_child(h)
+	h.picked.connect(func(x: String) -> void: Settings.set_v("gfx/max_fps", x))
 	_toggles(v, [["gfx/fullscreen", "Full screen"], ["gfx/vsync", "V-sync"], ["gfx/show_fps", "Show FPS"]])
 	_toggles(v, [["gfx/steady", "Steady picture (High and Ultra)"]])
 	_gap(v, 8); _lbl(v, "Controls", 15, UiKit.DIM)
@@ -301,6 +305,11 @@ func _page_settings() -> void:
 	_gap(w, 8); _lbl(w, "Game", 15, UiKit.DIM)
 	_toggles(w, [["game/subtitles", "Radio subtitles"], ["game/tags", "Tags on all planes"], ["game/helpers", "Floating lists"]]); _toggles(w, [["game/readback_errors", "Wrong readbacks"], ["game/hints", "Supervisor tips"]]); _toggles(w, [["game/updates", "Look for updates on the internet at every start"]])
 	_back("title" if in_menu() else "pause")
+
+var _best := ""                    ## what the search found, shown until the page is left
+func _find_best() -> void:
+	var r: Dictionary = await Game.main.find_best(); if _page_name != "settings": return
+	_best = "%s, resolution %d %%: %s" % [str(r.level).capitalize(), roundi(r.scale * 100.0), "%.0f ms for a picture, 60 a second need less than 17" % r.ms if r.ms <= 16.7 else "the lightest one, but this computer cannot draw 60 a second"]; show_page("settings"); _best = ""
 
 func _slide(p: Node, t: String, k: String, lo := 0.0, hi := 1.0, st := 0.05, f := Callable()) -> void:
 	var s := UiKit.Slide.new(t, 0, 16); s.lo = lo; s.hi = hi; s.step = st; s.value = Settings.get_v(k)
