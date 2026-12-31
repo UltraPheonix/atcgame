@@ -243,7 +243,7 @@ func shifts() -> void:
 		for i in 900: Sim.step(0.1)
 		var mine := Sim.aircraft.filter(func(a): return Game.is_player(a.controller)); if not mine.is_empty(): Game.select(mine[0])
 		Game.hovered = Sim.aircraft[0]; Sim.time_scale = 4.0; Game.set_lighting("auto", false); Game.set_lighting("twy", 5); Game.set_lighting("beacon", false)
-		var ids: Array = Game.tower.panels.keys(); Game.player.focus_panel("command_twr" if "command_twr" in ids else ids[0]); Game.player.set_cursor_mode(true)
+		var ids: Array = Game.tower.panels.keys(); Game.player.focus_panel("talk_twr" if "talk_twr" in ids else ids[0]); Game.player.set_cursor_mode(true)
 		if n == 1: Game.player.unfocus(); Game.player.go_to_position(&"GND"); await frames(3)
 		if not mine.is_empty(): var s: Dictionary = Sim.ai.suggest(&"TWR"); if not s.is_empty(): Radio.transmit(&"TWR", s.ac, s.cmds)
 		Sim.step(0.1)

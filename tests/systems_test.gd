@@ -204,7 +204,7 @@ func _career() -> void:
 	check(s.b.alarms.size() <= 0, "alarms in a small tower: %s" % s.b.alarms); odd_are({}, "small tower"); go(24.0); odd_are(also(of("asde", "no_signal"), "asde", "no_signal"), "planned fault"); go(60.0); odd_are({}, "planned fault over"); go(10.0); check(odd().size() == t.panels.size(), "without batteries every screen goes dark: %d" % odd().size()); go(120.0); odd_are({}, "planned power cut over")
 
 func _leaks() -> void:
-	fresh(); t.panels.strips_twr.set_fault(0.0); var old := s.b; s.trouble.trigger("power_cut_gen_fails"); s.b.ups_kwh = 0.01; s.b.set_knob("wipers", 2); s.b.set_knob("emergency_lights", "ON"); go(30.0); check(odd().size() == t.panels.size(), "all dark")
+	fresh(); t.panels.work_twr.set_fault(0.0); var old := s.b; s.trouble.trigger("power_cut_gen_fails"); s.b.ups_kwh = 0.01; s.b.set_knob("wipers", 2); s.b.set_knob("emergency_lights", "ON"); go(30.0); check(odd().size() == t.panels.size(), "all dark")
 	fresh(); check(s.b != old and Game.building == s.b, "a new building"); all_well("next shift"); check(s.b.alarms.is_empty() and s.b.knobs.wipers == 0 and s.windows.parked, "old switches"); check(room_l().length() > 0.01, "next shift is dark"); old.trip("cab_lights"); go(1.0); all_well("the old building is forgotten")
 	check(old.changed.get_connections().is_empty() and old.sound.get_connections().is_empty(), "still listening to the old building"); go(120.0); check(s.trouble.history.is_empty(), "old trouble continues"); Radio.stop_all(); check(Radio.channels[&"TWR"].dead == "", "radio still dead")
 

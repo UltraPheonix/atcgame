@@ -2,7 +2,7 @@ extends RefCounted
 ## What the screens of the stations cost with a full board: one drawing of each (all of its layers), and how often it is drawn while nothing happens and while planes move.
 ##   --limit=2.0 (ms for one drawing)
 var tree: SceneTree
-const IDS := ["bar_twr_l", "bar_twr", "bar_twr_r", "voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd", "strips_app", "radar_app", "order_app", "command_app", "strips_del", "delivery", "departures_del", "command_del"]
+const IDS := ["voice_twr", "work_twr", "talk_twr", "work_gnd", "talk_gnd", "work_app", "talk_app", "work_del", "talk_del"]
 var _n := 0; var _t0 := 0
 ## what: "still" = only the map under the planes (made once, and when a runway changes), "" = everything else
 func _again(n: Node, what: String) -> void:
@@ -20,13 +20,13 @@ func _hook(n: Node, c: Array) -> void:
 func _step(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)
 
 ## --play[=id+id,id]  how many ms of a second of play each group of screens takes together, thinking and drawing, with a plane chosen while the traffic moves
-const GROUPS := "strips_twr+asde_twr+radar_twr+command_twr+bar_twr_l+bar_twr+bar_twr_r,work_twr,radar_twr,strips_twr,asde_twr,command_twr"
+const GROUPS := "work_twr+talk_twr,work_twr,talk_twr,work_gnd+talk_gnd,work_app+talk_app,work_del+talk_del"
 func _play(what: String) -> void:
-	var sums := {}; var seconds := 4; Game.set_active_position(&"TWR")
-	for x: Aircraft in Sim.aircraft: if x.controller == &"TWR" and x.request != &"": Game.select(x)
+	var sums := {}; var seconds := 4
 	for turn in 3: # in turns, so that a busy minute on this computer meets all of them
 		for g: String in ["-"] + Array((what if what != "" else GROUPS).split(",")):
-			var l := []
+			var l := []; var desk := &"TWR" if g == "-" else StringName(str(PanelRegistry.P[g.get_slice("+", 0)].ctx.get("position", "TWR"))); Game.set_active_position(desk); Game.select(null)
+			for x: Aircraft in Sim.aircraft: if Game.selected == null and x.controller == desk and x.request != &"": Game.select(x)
 			if g != "-": for id in g.split("+"): var v := SubViewport.new(); v.size = PanelRegistry.P[id].res; v.disable_3d = true; tree.root.add_child(v); v.add_child(PanelScreen.make_content(id)); l.append(v)
 			for i in 20: await tree.process_frame
 			var us := 0

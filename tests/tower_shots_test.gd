@@ -37,7 +37,6 @@ func run() -> Array:
 			if i == n - 600: Game.staffing = was; Bus.staffing_changed.emit()
 			Sim.step(0.1); Radio._process(0.1)
 		for x: Aircraft in Sim.aircraft: if a.has("pick") and Game.selected == null and x.controller == StringName(a.pick) and x.request != &"": Game.select(x)
-	if a.has("long"): _long(a)
 	if a.has("lamps"): Game.tower.set_lamps(a.lamps)
 	if a.has("blinds"): for i in [0, 7]: Game.tower.set_blind(i, float(a.blinds))
 	if a.has("door"): Game.tower.open_door(true)
@@ -82,12 +81,6 @@ func run() -> Array:
 		RenderingServer.render_loop_enabled = false
 	RenderingServer.render_loop_enabled = true
 	main.queue_free(); return bad
-
-## --long: the long glass of the Tower desk (panels/work.gd) in front of the old one, until the desk is made for it. The air radar moves to the right face, the bars go.
-func _long(_a: Dictionary) -> void:
-	var t := Game.tower; var at: Transform3D = t.panels.asde_twr.transform; var side: Transform3D = t.panels.command_twr.transform; var home: Node = t.panels.asde_twr.get_parent()
-	for id in ["strips_twr", "asde_twr", "radar_twr", "command_twr", "bar_twr_l", "bar_twr", "bar_twr_r"]: t.panels[id].free()
-	at.origin += at.basis.z.normalized() * 0.15; t.add_panel("work_twr", at, home); t.add_panel("radar_twr", side, home)
 
 ## Where the memory goes, in MB, and the time since the start.
 func _mem(what: String) -> void:
