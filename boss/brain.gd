@@ -57,6 +57,7 @@ var lesson: BossLesson                   ## the first ten minutes
 var ops: BossOps                         ## the large emergencies, played over ten to twenty-five minutes (boss/ops/)
 var mute := false                        ## nobody speaks while an old evening is being laid out again
 var bot: BossBots
+var book := BossBook.new()               ## what people said is so, and what somebody said will happen (boss/book.gd)
 var decisions: Array = []
 var holding: Array = []
 var events: Array = []
@@ -92,7 +93,7 @@ func step(dt: float) -> void:
 	_left += dt; if _left < TICK: return
 	var t0 := Time.get_ticks_usec(); var d := _left; _left = 0.0; tick(d); cost_ms = lerpf(cost_ms, (Time.get_ticks_usec() - t0) / 1000.0 * 0.1 / d, 0.02)
 func tick(dt: float) -> void:
-	time += dt; _sec += dt; _five += dt; _ten += dt; _min -= dt; _fx.clear()
+	time += dt; _sec += dt; _five += dt; _ten += dt; _min -= dt; _fx.clear(); book.tick(time)
 	for x in _later.duplicate(): if time >= x.t: _later.erase(x); x.f.call()
 	channels.tick(dt); staff.tick(dt); incidents.tick(dt); ops.tick(dt); after.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
 	if _sec >= 1.0:
