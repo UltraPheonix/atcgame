@@ -165,8 +165,10 @@ void fragment() {
 	col *= mix(1.0, 0.62, wet * (k == 3 || k == 9 ? 0.0 : 1.0));
 	rough = mix(rough, min(rough, 0.18 + 0.2 * nz.b), wet);
 	// snow lies on everything that looks up; warm skylights and lamps keep a hole in it, floors inside open buildings (plain, with their own glow) stay bare
-	float hold = k == 9 ? 0.35 : (k == 5 ? 0.15 : (k == 0 && glow > 0.01 ? 0.0 : 1.0)); float patchy = nz.r * 0.45 + texture(noise, wp.xz / 4.7).r * 0.35;
-	float sn = smoothstep(0.0, 0.35, snow_cover * 1.35 * hold - patchy * (1.0 - snow_cover * 0.75)) * smoothstep(0.45, 0.80, up); float drift = texture(noise, wp.xz / 13.0 + 0.37).r;
-	col = mix(col, vec3(0.80, 0.84, 0.90) * (0.90 + 0.12 * drift), sn); rough = mix(rough, 0.92, sn); metal *= 1.0 - sn; spec = mix(spec, 0.25, sn); emis *= 1.0 - 0.9 * sn;
+	if (snow_cover > 0.0) {
+		float hold = k == 9 ? 0.35 : (k == 5 ? 0.15 : (k == 0 && glow > 0.01 ? 0.0 : 1.0)); float patchy = nz.r * 0.45 + textureGrad(noise, wp.xz / 4.7, ex.xz / 4.7, ey.xz / 4.7).r * 0.35;
+		float sn = smoothstep(0.0, 0.35, snow_cover * 1.35 * hold - patchy * (1.0 - snow_cover * 0.75)) * smoothstep(0.45, 0.80, up); float drift = textureGrad(noise, wp.xz / 13.0 + 0.37, ex.xz / 13.0, ey.xz / 13.0).r;
+		col = mix(col, vec3(0.80, 0.84, 0.90) * (0.90 + 0.12 * drift), sn); rough = mix(rough, 0.92, sn); metal *= 1.0 - sn; spec = mix(spec, 0.25, sn); emis *= 1.0 - 0.9 * sn;
+	}
 	ALBEDO = col; ROUGHNESS = clamp(rough, 0.03, 1.0); METALLIC = metal; SPECULAR = spec; EMISSION = emis + murk(wp, CAMERA_POSITION_WORLD);
 }

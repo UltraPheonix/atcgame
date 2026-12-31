@@ -116,6 +116,33 @@ func node(nm: String, shadow := true) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
+## For things that never move: one node to look at, which throws no shadow. Its triangles go into the common shade of the airport instead.
+func spread(nm: String) -> MeshInstance3D:
+	shade(); return node(nm, false)
+
+const SQUARE := 400.0
+static var _shade := {}                ## square -> [points, indices, point -> index]
+
+## Adds the triangles to the common shade, at every one of these places.
+func shade(at: Array = [Transform3D.IDENTITY]) -> void:
+	for t: Transform3D in at:
+		var p := t * v
+		for i in range(0, ix.size(), 3):
+			var m := (p[ix[i]] + p[ix[i + 1]] + p[ix[i + 2]]) / 3.0; var q: Array = _shade.get_or_add(Vector2i((Vector2(m.x, m.z) / SQUARE).floor()), [PackedVector3Array(), PackedInt32Array(), {}])
+			for j in 3:
+				var o := p[ix[i + j]]; var k: int = q[2].get(o, -1)
+				if k < 0: k = q[0].size(); q[0].append(o); q[2][o] = k
+				q[1].append(k)
+
+## Everything shade() has collected, as squares that only throw shadows. The sun's shadow reaches 1300 m in four steps: each step draws the few squares it covers
+## instead of every building, mast and trolley of the airport four times.
+static func shades() -> Node3D:
+	var root := Node3D.new(); root.name = "Shade"
+	for id: Vector2i in _shade:
+		var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _shade[id][0]; a[Mesh.ARRAY_INDEX] = _shade[id][1]; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		var mi := MeshInstance3D.new(); mi.name = "Shade_%d_%d" % [id.x, id.y]; mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; root.add_child(mi)
+	_shade.clear(); return root
+
 ## Many copies of this mesh. xfs: Array[Transform3D], cols: tints (white = unchanged).
 func multi(nm: String, xfs: Array, cols := [], far := 0.0, shadow := true) -> MultiMeshInstance3D:
 	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = mesh(); m.instance_count = xfs.size()

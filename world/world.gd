@@ -1,8 +1,8 @@
 extends Node3D
 ## The environment module: light, sky, weather, land and sea. Follows Sim.hour and Sim.wx during a shift; behind the menu it runs its own slow golden hour.
-## Public: night (0..1), sun_dir, env, sun, moon, state (smoothed weather, see _state), haze_color, flash (0..1 lightning right now), environment_changed().
+## Public: night (0..1), sun_dir, env, sun, moon, reach (metres to the last shadow), to_light (towards what throws them), state (smoothed weather, see _state), haze_color, flash (0..1 lightning right now), environment_changed().
 
-signal relit                              ## light colours were recomputed (about 8 times a second, or at once after a jump)
+signal relit                              ## light colours were recomputed (about twice a second, more often when time runs fast, or at once after a jump)
 
 const BACKDROP_HOUR := 17.15
 const BACKDROP_SPAN := 0.75               ## hours the menu light drifts through, there and back
@@ -23,12 +23,17 @@ var state := {}                           ## smoothed: cover stratus base thick 
 var sky_mat: ShaderMaterial
 var scenery: WorldScenery
 var fx: WorldWeatherFx
+var reach: float:
+	get: return sun.directional_shadow_max_distance
+var to_light: Vector3:
+	get: return (sun if sun.visible or not moon.visible else moon).global_basis.z
 var _we: WorldEnvironment
 var _sky: Sky
 var _cloud_off := Vector2(3100, 5200)
 var _cirrus_off := Vector2.ZERO
 var _cloud_t := 0.0
 var _acc := 99.0
+var _acc_light := 99.0                    ## seconds of the day since the last _relight
 var _backdrop_t := 0.0
 var _gust_t := 0.0
 var _decals: Array[Decal] = []
@@ -36,6 +41,7 @@ var _decal_cover := -1.0
 var _backdrop_wx: WeatherState
 var _flash_dir := Vector3.FORWARD
 var _flashes: Array = []                  ## [delay, strength] pulses still to come
+var _slant := Vector2.ZERO                ## how far the sun throws the shadow of a cloud sideways
 var _snap := true
 var _last_hour := -1.0
 var _flicker_in := 4.0
@@ -85,7 +91,7 @@ func _on_settings() -> void:
 	sky_mat.set_shader_parameter("steps", [18, 30, 46, 68][q])
 	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL; _sky.radiance_size = Sky.RADIANCE_SIZE_128 if q < 3 else Sky.RADIANCE_SIZE_256
 	if fx: fx.set_quality(q)
-	_acc = 99.0
+	_acc = 99.0; _acc_light = 99.0
 
 # ------------------------------------------------------------------ per frame
 func _process(delta: float) -> void:
@@ -103,9 +109,9 @@ func _process(delta: float) -> void:
 	_cloud_off -= aloft * delta * speed; _cloud_off = Vector2(fposmod(_cloud_off.x, 26000.0 * 34.0), fposmod(_cloud_off.y, 26000.0 * 34.0)); _cirrus_off -= aloft.rotated(0.35) * 1.6 * delta * speed; _cloud_t = fposmod(_cloud_t + delta * speed, 9000.0)
 	_run_flashes(delta)
 	_corners(delta)
-	_acc += delta
-	if _acc > 0.12 or jump or flash > 0.0:
-		_acc = 0.0; _relight()
+	_acc += delta; _acc_light += delta * speed
+	if jump or flash > 0.0 or _acc > 0.12 and _acc_light > 0.5: _acc = 0.0; _acc_light = 0.0; _relight()
+	elif _acc > 0.12: _acc = 0.0; _drift()
 	_gust_t += delta
 	var gust := 1.0 + 0.16 * sin(_gust_t * 0.7) * sin(_gust_t * 0.23 + 1.0) + (0.22 * maxf(0.0, sin(_gust_t * 0.41) * sin(_gust_t * 0.13)) if state.gust > 0.0 else 0.0)
 	RenderingServer.global_shader_parameter_set("g_night", night); RenderingServer.global_shader_parameter_set("g_wetness", state.wetness)
@@ -157,6 +163,11 @@ static func _adapt(alt: float) -> float:
 
 static func _c(v: Vector3) -> Color: return Color(v.x, v.y, v.z)
 static func _lum(v: Vector3) -> float: return v.dot(Vector3(0.2126, 0.7152, 0.0722))
+
+## Between two times of _relight only the clouds and their shadows move on.
+func _drift() -> void:
+	sky_mat.set_shader_parameter("cloud_offset", _cloud_off); sky_mat.set_shader_parameter("cirrus_offset", _cirrus_off); sky_mat.set_shader_parameter("cloud_time", _cloud_t)
+	var sh := _cloud_off + _slant; state.cloud_shadow.x = fposmod(sh.x, 26000.0); state.cloud_shadow.y = fposmod(sh.y, 26000.0); _place_decals()
 
 func _relight() -> void:
 	sun_dir = WorldAtmos.sun(hour); var moon_dir := WorldAtmos.moon(hour)
@@ -214,8 +225,8 @@ func _relight() -> void:
 	env.fog_density = 3.0 / s.vis_m; env.fog_light_color = _c(_srgb(haze_away)); env.fog_light_energy = 1.0 + fl * 0.5; env.fog_aerial_perspective = lerpf(0.85, 0.0, clampf(st * 1.3 + smoothstep(20000.0, 6000.0, s.vis_m), 0.0, 1.0)); env.fog_sun_scatter = 0.25 * direct
 	env.ambient_light_energy = lerpf(1.25, 1.5, dark)      # by day the sky fills the shadows (asphalt 6 to 8 : 1), at night eyes that have got used to the dark still make out the field
 	# a drop-shadow map of the cloud field for everything on the ground
-	var cy := maxf(cdir.y, 0.10); var slant: Vector2 = Vector2(cdir.x, cdir.z) / cy * (s.base + 150.0); var k := 0.80 * (1.0 - smoothstep(0.55, 0.85, s.cover)) * smoothstep(0.04, 0.10, s.cover) * smoothstep(0.02, 0.12, cdir.y)
-	var sh: Vector2 = _cloud_off + slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0) * smoothstep(7.5, 5.0, hour if hour <= 12.0 else 0.0)), 0.55, smoothstep(4.7, 6.2, hour) * (1.0 - smoothstep(11.0, 12.0, hour)))
+	var cy := maxf(cdir.y, 0.10); _slant = Vector2(cdir.x, cdir.z) / cy * (s.base + 150.0); var k := 0.80 * (1.0 - smoothstep(0.55, 0.85, s.cover)) * smoothstep(0.04, 0.10, s.cover) * smoothstep(0.02, 0.12, cdir.y)
+	var sh := _cloud_off + _slant; state.cloud_shadow = Vector4(fposmod(sh.x, 26000.0), fposmod(sh.y, 26000.0), s.cover, k); state.haze = hz; state.window_light = lerpf(lerpf(1.0, 0.30, smoothstep(21.0, 24.5, hour if hour > 12.0 else hour + 24.0) * smoothstep(7.5, 5.0, hour if hour <= 12.0 else 0.0)), 0.55, smoothstep(4.7, 6.2, hour) * (1.0 - smoothstep(11.0, 12.0, hour)))
 	state.deck = deck; state.sun_col = ts * se * direct; state.day = 1.0 - night; state.sun_dir = sun_dir; state.amb = sky_h; state.fill = bounce * 1.6 + sky_h * 0.16 * (1.0 - night)
 	_place_decals()
 	relit.emit()

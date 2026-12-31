@@ -78,6 +78,9 @@ var fov_tan := 0.7
 var view_h := 900.0
 var vis_m := 30000.0
 var light_dim := 1.0
+var eye := Vector3.ZERO
+var reach := 1300.0                  ## metres from the eye to the last shadow
+var to_light := Vector3.UP
 const MAX_GLARE := 640
 const MAX_POOL := 48
 var _n := 0
@@ -175,6 +178,8 @@ func _process(delta: float) -> void:
 	var cp := Vector3(0, 52, 95); var cf := Vector3.FORWARD
 	if cam: cp = cam.global_position; fov_tan = tan(deg_to_rad(cam.fov) * 0.5); cf = -cam.global_basis.z
 	vis_m = maxf(Sim.wx.vis_sm, 0.05) * 1609.0; light_dim = lerpf(0.10, 1.0, clampf(night * 1.15 + (0.35 if Sim.wx.vis_sm < 3.0 else 0.0), 0.0, 1.0))
+	eye = cp; var w: Node = Game.world if is_instance_valid(Game.world) else null
+	if w and "reach" in w: reach = w.reach; to_light = w.to_light
 	glare_n = 0; pool_n = 0
 	puffs.advance(sdt, Sim.wx.wind_vec())
 	var lit := []
@@ -191,6 +196,10 @@ func _process(delta: float) -> void:
 	parked.update(sdt, cam)
 	if vehicles: vehicles.update(dt, sdt, cp)
 	_flush()
+
+## Whether the shadow of something at p (size metres long) can be seen: shadows end `reach` metres from the eye, and high up the thing is far from its shadow.
+func shades(p: Vector3, size: float) -> bool:
+	return eye.distance_to(p) < reach + size or p.y > 5.0 and eye.distance_to(p - to_light * (p.y / maxf(to_light.y, 0.03))) < reach + size
 
 func _night() -> float:
 	var w = Game.world
@@ -232,7 +241,7 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 	var n1 := _n1_target(ac); e.n1 += (n1 - e.n1) * (1.0 - exp(-sdt * (0.9 if n1 > e.n1 else 0.45))); e.steer = move_toward(e.steer, clampf(ac.steer, -70.0, 70.0), sdt * 40.0)
 	var lod := 0 if e.px > 210.0 else (1 if e.px > 46.0 else 2)
 	if Settings.quality() == 0: lod = mini(lod + (1 if e.px < 420.0 else 0), 2)
-	v.set_lod(lod)
+	v.set_lod(lod); v.cast(shades(ac.pos, d.L))
 	if f > 0.01 and not e.wrecked:
 		var k: float = v.k; v.model.position = Vector3(0, e.heave * minf(k, 1.6) if ac.on_ground else 0.0, v.z_off); v.model.rotation.x = e.dive
 		v.spin(e.n1, sdt)
@@ -241,6 +250,7 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 		if lod == 0:
 			if ac.on_ground: v.wheels(ac.gs * Units.MS_PER_KT * sdt * (-1.0 if absf(Units.turn(ac.track, ac.heading)) > 100.0 else 1.0))
 			_surfaces(e, sdt)
+		v.flush()
 	var still: bool = not ac.engines_on and ac.on_ground and ac.gs < 0.01 and ac.pos == e.at and lod > 0 and not d.has("prop") and e.flaps == ac.flaps and e.spoil == ac.spoilers and e.rev == ac.reverse and absf(e.heave_v) < 0.002 and not ac.lights.get("beacon", false) and not ac.on_fire and ac.phase != Aircraft.Phase.CRASHED
 	e.calm = e.calm + dt if still else 0.0; e.at = ac.pos
 	e.last_gs = ac.gs; e.last_vs = ac.vs; e.on_ground = ac.on_ground; e.last_head = ac.heading; e.last_pitch = ac.pitch; e.last_bank = ac.bank
@@ -420,7 +430,7 @@ func _wreck(e: Entry, sdt: float) -> void:
 	var v := e.vis; var d: Dictionary = v.d; var ac := e.ac
 	if not e.wrecked:
 		e.wrecked = true; var side := 1.0 if e.seed_ > 0.5 else -1.0; var xf := Transform3D(Basis(Vector3.UP, Units.yaw(ac.heading + (e.seed_ - .5) * 50.0)), ac.pos); v.transform = xf
-		v.set_lod(mini(v.lod, 1)); v.model.rotation = Vector3(deg_to_rad(-1.6), 0, deg_to_rad(5.5 * side)); v.model.position.y = -(d.C - d.R) * 0.80; v.gear(0.0, 0.0); v.flaps(0.6); v.spin(0.0, 0.0); v.mat.set_shader_parameter("soot", 0.85); v.mat.set_shader_parameter("cabin", 0.0)
+		v.set_lod(mini(v.lod, 1)); v.model.rotation = Vector3(deg_to_rad(-1.6), 0, deg_to_rad(5.5 * side)); v.model.position.y = -(d.C - d.R) * 0.80; v.gear(0.0, 0.0); v.flaps(0.6); v.spin(0.0, 0.0); v.flush(); v.mat.set_shader_parameter("soot", 0.85); v.mat.set_shader_parameter("cabin", 0.0)
 		v.add_child(AircraftPuffs.debris(d, e.seed_, v.mat))
 	v.position = ac.pos      # it slides on until it stops
 	v.mat.set_shader_parameter("glow", 0.22 + 0.10 * sin(t * 13.0) * sin(t * 7.7)); e.fire_acc += sdt * 22.0; var k: float = clampf(v.k, .3, 1.8)

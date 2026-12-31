@@ -1,12 +1,13 @@
 extends RefCounted
 ## Every type loads with all moving parts, matches the size tables, and the layer survives add / remove / reset / crash.
 
-func _bounds(n: Node, xf: Transform3D, out: Array) -> void:
-	for c in n.get_children():
-		if c is Node3D:
-			var t: Transform3D = xf * c.transform
-			if c is MeshInstance3D and c.mesh and not String(c.name).begins_with("propdisc"): out.append(t * c.get_aabb())
-			_bounds(c, t, out)
+## The box round all vertices of one level of detail, posed as the shader does it.
+func _box(v: AircraftVisual, l: int) -> AABB:
+	var a: Array = v.rig.mesh[l].surface_get_arrays(0); var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var C: PackedColorArray = a[Mesh.ARRAY_COLOR]; var b := AABB(V[0], Vector3.ZERO)
+	for i in V.size():
+		var p := roundi(C[i].a * 255.0); var q := v._pose[p * 2]; var t := v._pose[p * 2 + 1]
+		if t.w > 0.5: b = b.expand(Quaternion(q.x, q.y, q.z, q.w) * V[i] + Vector3(t.x, t.y, t.z))
+	b.position += v.model.position; return b
 
 func run() -> Array:
 	var fails := []
@@ -17,17 +18,15 @@ func run() -> Array:
 		if not AircraftData.D.has(id): fails.append(id + " has no model data"); continue
 		var v := AircraftVisual.new(); v.setup_static(id, "MBA"); tree.root.add_child(v)
 		for n in ["body", "flap1_L", "flap1_R", "ail_L", "ail_R", "elev_L", "elev_R", "rudder", "steer_N", "wheel_N0", "wheel_L0", "wheel_R0"]:
-			if not v.P[0].has(n): fails.append("%s lacks part %s" % [id, n])
+			if not v.has_part(n): fails.append("%s lacks part %s" % [id, n])
 		for i in T.engines if T.eng.begins_with("jet") else 0:
 			for n in ["fan_%d", "fanblur_%d", "rev_%d"]:
-				if not v.P[0].has(n % (i + 1)): fails.append("%s lacks part %s" % [id, n % (i + 1)])
+				if not v.has_part(n % (i + 1)): fails.append("%s lacks part %s" % [id, n % (i + 1)])
 		if T.eng in ["prop", "piston"]:
 			for i in T.engines:
-				if not v.P[0].has("prop_%d" % (i + 1)): fails.append(id + " lacks a propeller")
+				if not v.has_part("prop_%d" % (i + 1)): fails.append(id + " lacks a propeller")
 		for l in 3:
-			var bs := []; _bounds(v.roots[l], Transform3D(Basis(), v.model.position) * v.roots[l].transform, bs)
-			var b: AABB = bs[0]
-			for q in bs: b = b.merge(q)
+			v.set_lod(l); v.pose(); var b := _box(v, l)
 			if absf(b.size.x - T.span) > T.span * 0.02 + 0.1: fails.append("%s L%d span %.1f, table %.1f" % [id, l, b.size.x, T.span])
 			if absf(b.size.z - T.len) > T.len * 0.03 + 0.1: fails.append("%s L%d length %.1f, table %.1f" % [id, l, b.size.z, T.len])
 			if absf(b.end.y - T.height) > 0.4: fails.append("%s L%d height %.2f, table %.2f" % [id, l, b.end.y, T.height])

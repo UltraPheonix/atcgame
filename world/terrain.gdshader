@@ -26,17 +26,18 @@ uniform vec4 ceiling = vec4(0.5, 0.5, 0.5, 9000.0);   // colour of the cloud dec
 uniform vec3 lamp_color : source_color = vec3(1.0, 0.68, 0.38);
 varying vec3 wp;
 
-void vertex() { wp = VERTEX; v_sun = cloud_shade(VERTEX.xz); }
+void vertex() { wp = VERTEX; }
 
 uniform vec4 grain_eye = vec4(0.0, 82.0, 92.0, 1.0);   // the tower cab: grass and tufts are drawn upright as seen from here; w = strength
 float hash1(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 vec2 rot(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
 
 void fragment() {
+	v_sun = cloud_shade(wp.xz);      // per pixel: the triangles are far too big for the edge of a cloud
 	vec2 p = wp.xz; float d = length(wp - CAMERA_POSITION_WORLD); vec3 nw = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float m = max(abs(p.x), abs(p.y)); float far_w = smoothstep(5400.0, 5950.0, m);
 	vec3 col = vec3(0.0); vec4 mk = vec4(0.0); vec4 mf = vec4(0.5, 0.5, 0.0, 0.0);
-	if (far_w < 1.0) { vec2 uv = p / 12000.0 + 0.5; col = texture(land_near, uv).rgb; mk = texture(mask_near, uv); }
+	if (far_w < 1.0) { vec2 uv = p / 12000.0 + 0.5; mk = texture(mask_near, uv); if (mk.a < 0.995 || far_w > 0.0) col = texture(land_near, uv).rgb; }      // on the airfield the lawn covers it
 	if (far_w > 0.0) {
 		vec2 uv = p / 64000.0 + 0.5; col = mix(col, texture(land_far, uv).rgb, far_w); mf = texture(mask_far, uv); vec2 n2 = mf.rg * 2.0 - 1.0;
 		nw = normalize(mix(nw, vec3(n2.x, sqrt(max(0.05, 1.0 - dot(n2, n2))), n2.y), far_w * 0.85)); mk = mix(mk, vec4(mf.b, 0.0, 0.0, 0.0), far_w);
@@ -45,14 +46,16 @@ void fragment() {
 	vec2 fu = (p - vec2(-1700.0, 690.0)) / vec2(3400.0, 620.0);
 	if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) { vec2 b = min(fu, 1.0 - fu) * vec2(3400.0, 620.0); park = smoothstep(0.0, 26.0, b.x) * smoothstep(0.0, 14.0, fu.y < 0.5 ? 14.0 : b.y); yard = texture(fringe, fu).rgb * park; air = max(air, park); }
 	// layered detail at unrelated scales and angles: nothing repeats visibly
-	vec4 a1 = texture(detail, rot(p, 0.4) / 31.0); vec4 a2 = texture(detail, rot(p, 1.9) / 173.0); vec4 a3 = texture(detail, rot(p, 2.7) / 1130.0); vec4 a4 = texture(detail, rot(p, 0.9) / 6.1);
-	float near_k = 1.0 - smoothstep(900.0, 4000.0, d);
+	// what weighs nothing out there is not read
+	float near_k = 1.0 - smoothstep(900.0, 4000.0, d); bool lawn = air > 0.01; vec4 a1 = vec4(0.5), a4 = vec4(0.5);
+	vec4 a2 = texture(detail, rot(p, 1.9) / 173.0); vec4 a3 = texture(detail, rot(p, 2.7) / 1130.0); if (near_k > 0.0 || lawn) a1 = texture(detail, rot(p, 0.4) / 31.0); if (d < 700.0 || lawn) a4 = texture(detail, rot(p, 0.9) / 6.1);
 	float v = (a1.r - 0.5) * 0.42 * near_k + (a2.g - 0.5) * 0.34 + (a3.g - 0.5) * 0.24 + (a4.r - 0.5) * 0.30 * (1.0 - smoothstep(150.0, 700.0, d));
 	// the meadow photo carries the picture in the middle distance: once at its true size, once four times finer
 	vec2 px = dFdx(p), py = dFdy(p); vec2 sa, sb; float sf; photo_pair(a3.g, sa, sb, sf); vec2 slope = vec2(0.0); float close_up = 1.0 - smoothstep(110.0, 190.0, d);
-	vec3 wide = photo_a(meadow_a, rot(p, 0.5) * meadow_s, rot(px, 0.5) * meadow_s, rot(py, 0.5) * meadow_s, sa, sb, sf).rgb; vec3 finer = photo_tone(meadow_a, rot(p, 2.3) * meadow_s * 3.9, rot(px, 2.3) * meadow_s * 3.9, rot(py, 2.3) * meadow_s * 3.9);
+	vec3 wide = vec3(1.0); if (near_k > 0.0 || lawn) wide = photo_a(meadow_a, rot(p, 0.5) * meadow_s, rot(px, 0.5) * meadow_s, rot(py, 0.5) * meadow_s, sa, sb, sf).rgb;
 	col *= 1.0 + v * mix(0.55, 0.6, air); col *= mix(vec3(1.0), wide, 0.55 * near_k * (1.0 - air) * (1.0 - 0.6 * mk.r));
-	if (air > 0.01) {
+	if (lawn) {
+		vec3 finer = photo_tone(meadow_a, rot(p, 2.3) * meadow_s * 3.9, rot(px, 2.3) * meadow_s * 3.9, rot(py, 2.3) * meadow_s * 3.9);
 		// airfield turf in early autumn. Order comes from the mower: fields cut on different days, long passes, straight edges. Soil and wheels disturb it
 		vec3 V = normalize(CAMERA_POSITION_WORLD - wp); vec4 a6 = texture(detail, rot(p, 2.2) / 74.0); vec4 a7 = texture(detail, rot(p, 1.3) / 420.0);
 		vec2 eu = (p - vec2(-2350.0, -1280.0)) / vec2(4700.0, 1960.0); float ed = 40.0;
@@ -78,7 +81,7 @@ void fragment() {
 		}
 		// blades stand up: far off you look at their sides, so the grain keeps its size in the eye instead of smearing into streaks (measured from the tower)
 		vec2 er = p - grain_eye.xz; float el = length(er); vec2 gu = vec2(atan(er.y, er.x) * 3.8197, grain_eye.y / max(el, 1.0) * 2.7); float up_g = smoothstep(140.0, 420.0, el) * grain_eye.w;
-		vec4 tuft = textureGrad(detail, gu, vec2(length(vec2(dFdx(er.x) * er.y - dFdx(er.y) * er.x, dFdy(er.x) * er.y - dFdy(er.y) * er.x)) / max(el * el, 1.0) * 3.8197, 0.0), vec2(0.0, fwidth(gu.y)));
+		vec4 tuft = vec4(0.5); if (up_g > 0.0) tuft = textureGrad(detail, gu, vec2(length(vec2(dFdx(er.x) * er.y - dFdx(er.y) * er.x, dFdy(er.x) * er.y - dFdy(er.y) * er.x)) / max(el * el, 1.0) * 3.8197, 0.0), vec2(0.0, fwidth(gu.y)));
 		// soil: damp hollows, dry rises whose edge is ragged and not a blur
 		float mott = a2.g * 0.36 + a7.g * 0.38 + a3.g * 0.26; float close = 1.0 - smoothstep(350.0, 1100.0, d); float ragd = ((a6.r - 0.5) * 0.34 + (a1.r - 0.5) * 0.22) * mix(0.35, 1.0, close) + (tuft.r - 0.5) * 0.30 * up_g;
 		float dry = smoothstep(0.50, 0.66, mott + ragd * 0.8); float damp = smoothstep(0.44, 0.30, mott + ragd * 0.5);
@@ -104,10 +107,11 @@ void fragment() {
 		float rut = (1.0 - smoothstep(0.0, max(0.30, lw * 4.0), abs(abs(ed - 4.6) - 0.95))) * smoothstep(0.35, 0.62, a7.b) * min(1.0, 0.7 / max(0.30, lw * 4.0)); vec3 soil = vec3(0.158, 0.128, 0.086) * (0.75 + 0.5 * a4.b);
 		turf = mix(turf, soil, max(tr * 0.40, rut * 0.45));
 		// beside the pavement: bare soil and grit, then a scorched strip, then a lush line fed by the run-off
-		vec3 grit = photo_tone(verge_a, rot(p, 0.3) * verge_s, rot(px, 0.3) * verge_s, rot(py, 0.3) * verge_s); soil *= grit * stalk.rgb; float bare = 1.0 - smoothstep(0.15, 1.7 + 2.6 * smoothstep(0.50, 0.66, a7.b * 0.6 + a3.r * 0.4), rag); float worn = smoothstep(0.46, 0.62, a7.b * 0.6 + a3.r * 0.4); float burnt = (1.0 - smoothstep(1.2, mix(6.0, 13.0, worn), rag + (a2.r - 0.5) * 5.0)) * (1.0 - bare); float lush = smoothstep(4.5, 7.0, rag) * (1.0 - smoothstep(8.5, 13.0, rag));
+		float bare = 1.0 - smoothstep(0.15, 1.7 + 2.6 * smoothstep(0.50, 0.66, a7.b * 0.6 + a3.r * 0.4), rag); float worn = smoothstep(0.46, 0.62, a7.b * 0.6 + a3.r * 0.4); float burnt = (1.0 - smoothstep(1.2, mix(6.0, 13.0, worn), rag + (a2.r - 0.5) * 5.0)) * (1.0 - bare); float patch_ = smoothstep(0.70, 0.86, a6.b * 0.55 + a2.b * 0.45);       // mole hills and thin spots
+		vec3 grit = vec3(1.0); if (max(bare, max(burnt, patch_)) > 0.0) grit = photo_tone(verge_a, rot(p, 0.3) * verge_s, rot(px, 0.3) * verge_s, rot(py, 0.3) * verge_s); soil *= grit * stalk.rgb; float lush = smoothstep(4.5, 7.0, rag) * (1.0 - smoothstep(8.5, 13.0, rag));
 		turf = mix(turf, turf * vec3(0.72, 0.90, 0.70), lush * 0.60); turf = mix(turf, straw * (0.85 + 0.5 * (a4.r - 0.3)), burnt * 0.80) * mix(vec3(1.0), grit, burnt * 0.6); turf = mix(turf, soil * 1.10, bare * 0.85); slope = mix(slope, kn * close_up, bare);
 		float loose = (1.0 - smoothstep(0.25, 0.75, ed + (a1.g - 0.5) * 0.7 - (stone.a - 0.5) * 0.35)) * smoothstep(0.30, 0.55, a7.g + a1.b * 0.2); turf = mix(turf, vec3(0.200, 0.190, 0.172) * stone.rgb, loose * 0.9); slope = mix(slope, gn * close_up, loose);   // chips that the sweeper threw out
-		float patch_ = smoothstep(0.70, 0.86, a6.b * 0.55 + a2.b * 0.45); turf = mix(turf, soil, patch_ * 0.45);       // mole hills and thin spots
+		turf = mix(turf, soil, patch_ * 0.45);
 		float gust = texture(detail, (p - g_wind * shimmer_t * 1.2) / 160.0).g;
 		turf *= 1.0 + (gust - 0.5) * mix(0.10, 0.26, tall) * clamp(length(g_wind) / 9.0, 0.0, 1.0) * (1.0 - g_wetness * 0.6);
 		turf = mix(turf, dot(turf, vec3(0.3, 0.6, 0.1)) * vec3(1.06, 1.05, 0.62), 0.22 * smoothstep(700.0, 2400.0, d));     // seen edge-on only the pale tips are left

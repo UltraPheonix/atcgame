@@ -20,12 +20,12 @@ func _init(lay: AfLayout, lights: AfLights) -> void:
 		k.cyl(p, 0.10, 0.065, 7.2, 8, Color(0.86, 0.36, 0.08), A.PAINT)
 		k.beam(p + Vector3(-0.55, 7.15, 0), p + Vector3(0.55, 7.15, 0), 0.05, Color(0.7, 0.7, 0.7)); k.beam(p + Vector3(0, 7.15, -0.55), p + Vector3(0, 7.15, 0.55), 0.05, Color(0.7, 0.7, 0.7))
 		lights.lamp(p + Vector3(0, 7.5, 0), AfLights.RED, 0.8, AfLights.OBSTRUCTION)
-	root.add_child(k.node("Poles"))
-	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.mesh = _cone(); m.instance_count = spots.size()
-	for i in spots.size(): m.set_instance_transform(i, Transform3D(Basis.IDENTITY, spots[i] + Vector3(0, 6.75, 0)))
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = m; mi.name = "Socks"; mi.extra_cull_margin = 8.0
-	var sm := ShaderMaterial.new(); sm.shader = load("res://airfield/windsock.gdshader"); mi.material_override = sm
-	root.add_child(mi)
+	root.add_child(k.spread("Poles"))
+	var sm := ShaderMaterial.new(); sm.shader = load("res://airfield/windsock.gdshader"); var cone := _cone()
+	for i in spots.size():
+		for shade in [false, true]:
+			var mi := MeshInstance3D.new(); mi.mesh = cone; mi.name = ("Shade%d" if shade else "Sock%d") % i; mi.position = spots[i] + Vector3(0, 6.75, 0); mi.extra_cull_margin = 8.0; mi.material_override = sm; root.add_child(mi)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if shade else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _cone() -> ArrayMesh:
 	var v := PackedVector3Array(); var u := PackedVector2Array(); var n := PackedVector3Array(); var ix := PackedInt32Array()

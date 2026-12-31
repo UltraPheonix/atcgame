@@ -30,7 +30,7 @@ static func paint(ln: AfLines) -> void:
 
 func _init(signs: AfSigns, lights: AfLights) -> void:
 	root.name = "North"; sg = signs; lt = lights
-	var w := A.new(); _heli(w); _fire(w); root.add_child(w.node("NorthWest")); var e := A.new(); _club(e); _dome(e); _boats(e); root.add_child(e.node("NorthEast")); _cars()
+	var w := A.new(); _heli(w); _fire(w); root.add_child(w.spread("NorthWest")); var e := A.new(); _club(e); _dome(e); _boats(e); root.add_child(e.spread("NorthEast")); _cars()
 
 ## A gabled shed with its ridge along z (gable towards the airport) or along x.
 func _shed(k: AfKit, p: Vector3, s: Vector3, rise: float, wall: Color, pat: int, roof: Color, along_x := false, trim := Color(0.86, 0.86, 0.84)) -> void:

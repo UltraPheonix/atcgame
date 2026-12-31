@@ -15,7 +15,7 @@ uniform vec3 deep_color = vec3(0.010, 0.034, 0.042);
 uniform vec3 shallow_color = vec3(0.050, 0.120, 0.105);
 varying vec3 wp;
 
-void vertex() { wp = VERTEX; v_sun = cloud_shade(VERTEX.xz); }
+void vertex() { wp = VERTEX; }
 
 vec2 slope(vec2 p, float tile, float speed, float ang, float px, inout float lost, float w) {
 	float c = cos(ang), s = sin(ang); vec2 d = vec2(wind_dir.x * c - wind_dir.y * s, wind_dir.x * s + wind_dir.y * c); vec2 n = vec2(-d.y, d.x);
@@ -25,6 +25,7 @@ vec2 slope(vec2 p, float tile, float speed, float ang, float px, inout float los
 }
 
 void fragment() {
+	v_sun = cloud_shade(wp.xz);      // per pixel: the triangles are far too big for the edge of a cloud
 	vec2 p = wp.xz; vec3 toc = CAMERA_POSITION_WORLD - wp; float dist = length(toc); vec3 V = toc / dist;
 	vec4 mp = vec4(1.0, 1.0, 0.0, 0.0); if (max(abs(p.x), abs(p.y)) < 16000.0) mp = textureLod(sea_map, p / 32000.0 + 0.5, 0.0);
 	float shelter = mp.b * 0.62; float W = wind_ms * (1.0 - shelter * 0.45);

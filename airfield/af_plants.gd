@@ -1,7 +1,7 @@
 class_name AfPlants
 extends Node3D
 ## Trees, bushes and standing grass on the airport. The nearest are drawn leaf by leaf, all others as three crossed cards; who is near is sorted out
-## twice a second. One MultiMesh per kind and distance, so a thousand trees cost a dozen draw calls. Models: tools/make_plants.py.
+## twice a second. One MultiMesh per kind for the near ones and a single one for all far ones, so a thousand trees cost a handful of draw calls. Models: tools/make_plants.py.
 
 const NEAR := {"fir": 150.0, "broad": 150.0, "bush_a": 90.0, "bush_b": 90.0}      ## metres; a longer lens looks further
 const MOST := {"fir": 12, "broad": 16, "bush_a": 24, "bush_b": 24}
@@ -12,10 +12,10 @@ class Kind:
 	var at: Array = []                    # Transform3D
 	var tint: Array = []                  # Color
 	var near: MultiMeshInstance3D
-	var far: MultiMeshInstance3D
 	var shown := PackedInt32Array()
 
 var kinds := {}
+var far: MultiMeshInstance3D          ## the cards of all kinds
 var grass: MultiMeshInstance3D
 var spots: Array = []        ## [position, size] of every tuft
 var _t := 0.0
@@ -42,24 +42,27 @@ func _model(kind: String) -> Mesh:
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mi.mesh.surface_get_arrays(0)); out.surface_set_material(out.get_surface_count() - 1, _mat("%s_%s" % [fam, n], {"bark": 1.0 if n == "trunk" else 0.0, "tex_px": 1024.0 if fam == "fir" else 512.0}))
 	s.free(); return out
 
-## Three cards through the middle, each with the picture taken from its side. Normals of a round crown.
-func _cards(kind: String) -> ArrayMesh:
-	var size: Array = JSON.parse_string(FileAccess.get_file_as_string(DIR + "cards.json"))["bush" if kind.begins_with("bush") else kind]; var w: float = size[0]; var h: float = size[1]; var v := PackedVector3Array(); var n := PackedVector3Array(); var u := PackedVector2Array(); var c := PackedColorArray(); var ix := PackedInt32Array(); var row: int = ROW[kind]; var mid := Vector3(0, h * 0.42, 0)
+## Three cards through the middle, each with the picture taken from its side, a metre wide and high: airfield/plant.gdshader gives them the size and the row of their kind.
+func _cards() -> ArrayMesh:
+	var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(DIR + "cards.json")); var v := PackedVector3Array(); var n := PackedVector3Array(); var u := PackedVector2Array(); var ix := PackedInt32Array()
 	for k in 3:
 		var a := deg_to_rad(60.0 * k); var r := Vector3(cos(a), 0, -sin(a)); var b := v.size()
-		for q in [[-0.5, 0.0], [0.5, 0.0], [0.5, 1.0], [-0.5, 1.0]]: var p: Vector3 = r * w * float(q[0]) + Vector3(0, h * float(q[1]), 0); v.append(p); n.append((p - mid + Vector3(0, h * 0.18, 0)).normalized()); u.append(Vector2((k + 0.5 + float(q[0]) * 0.985) / 3.0, (row + 0.995 - 0.99 * float(q[1])) / 3.0)); c.append(Color.WHITE)
+		for q in [[-0.5, 0.0], [0.5, 0.0], [0.5, 1.0], [-0.5, 1.0]]: v.append(r * float(q[0]) + Vector3(0, float(q[1]), 0)); n.append(Vector3.UP); u.append(Vector2((k + 0.5 + float(q[0]) * 0.985) / 3.0, 0.995 - 0.99 * float(q[1])))
 		ix.append_array([b, b + 1, b + 2, b, b + 2, b + 3])
-	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = n; arr[Mesh.ARRAY_TEX_UV] = u; arr[Mesh.ARRAY_COLOR] = c; arr[Mesh.ARRAY_INDEX] = ix
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); m.surface_set_material(0, _mat("cards", {"card": 1.0, "tex_px": 1536.0})); return m
+	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = n; arr[Mesh.ARRAY_TEX_UV] = u; arr[Mesh.ARRAY_INDEX] = ix
+	var sizes := PackedVector2Array(); for k in ["fir", "broad", "bush"]: sizes.append(Vector2(all[k][0], all[k][1]))
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); m.surface_set_material(0, _mat("cards", {"card": 1.0, "lot": 1.0, "sizes": sizes, "tex_px": 1536.0})); return m
 
 func _multi(nm: String, mesh: Mesh, n: int, box: AABB, shadow: bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.mesh = mesh; mm.instance_count = n; mm.visible_instance_count = 0; mm.custom_aabb = box
 	var i := MultiMeshInstance3D.new(); i.multimesh = mm; i.name = nm; i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(i); return i
 
 func grow() -> void:
+	var all := AABB(kinds.values()[0].at[0].origin, Vector3.ZERO); var many := 0
 	for id in kinds:
 		var k: Kind = kinds[id]; var box := AABB(k.at[0].origin, Vector3.ZERO); for x in k.at: box = box.expand(x.origin)
-		box = box.grow(12.0); k.near = _multi("Near_" + id, _model(id), mini(MOST[id], k.at.size()), box, true); k.far = _multi("Far_" + id, _cards(id), k.at.size(), box, true); k.far.visibility_range_end = 5200.0
+		all = all.merge(box); many += k.at.size(); k.near = _multi("Near_" + id, _model(id), mini(MOST[id], k.at.size()), box.grow(12.0), true)
+	far = _multi("Far", _cards(), many, all.grow(12.0), true); far.visibility_range_end = 5200.0
 	_sort(Vector3(0, 82, 95), 1.0)
 
 ## Tufts along the edges of the lawns in view of the tower. list: [position, size]
@@ -77,7 +80,7 @@ func tufts(list: Array) -> void:
 
 func set_quality(q: int) -> void:
 	_cam = Vector3.INF; if grass != null: grass.visible = q >= 1
-	for id in kinds: kinds[id].far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _process(dt: float) -> void:
 	_t -= dt; if _t > 0.0: return
@@ -85,17 +88,26 @@ func _process(dt: float) -> void:
 	if cam.global_position.distance_to(_cam) > 6.0: _cam = cam.global_position; _sort(_cam, 1.0)
 
 func _sort(cp: Vector3, zoom: float) -> void:
+	var changed := far.multimesh.visible_instance_count == 0
 	for id in kinds:
 		var k: Kind = kinds[id]; var reach: float = NEAR[id] * zoom * (0.6 if Settings.quality() == 0 else 1.0); var close := []
 		for i in k.at.size():
 			var d: float = k.at[i].origin.distance_squared_to(cp); if d < reach * reach: close.append([d, i])
 		close.sort_custom(func(a, b) -> bool: return a[0] < b[0]); if close.size() > MOST[id]: close.resize(MOST[id])
-		var now := PackedInt32Array(); for c in close: now.append(c[1])
-		var key := now.duplicate(); key.sort(); if key == k.shown and k.far.multimesh.visible_instance_count > 0: continue
-		k.shown = key; var hot := {}; var n := 0; for i in now: hot[i] = true; k.near.multimesh.set_instance_transform(n, k.at[i]); k.near.multimesh.set_instance_custom_data(n, k.tint[i]); n += 1
-		k.near.multimesh.visible_instance_count = n; k.near.visible = n > 0; n = 0
-		for i in k.at.size(): if not hot.has(i): k.far.multimesh.set_instance_transform(n, k.at[i]); k.far.multimesh.set_instance_custom_data(n, k.tint[i]); n += 1
-		k.far.multimesh.visible_instance_count = n
+		var key := PackedInt32Array(); for c in close: key.append(c[1])
+		key.sort(); if key == k.shown: continue
+		k.shown = key; changed = true; var n := 0; for i in key: k.near.multimesh.set_instance_transform(n, k.at[i]); k.near.multimesh.set_instance_custom_data(n, k.tint[i]); n += 1
+		k.near.multimesh.visible_instance_count = n; k.near.visible = n > 0; if n == 0: continue
+		var box := AABB(k.at[key[0]].origin, Vector3.ZERO); for i in key: box = box.expand(k.at[i].origin)
+		k.near.multimesh.custom_aabb = box.grow(12.0)      # so that they drop out of the picture, and out of the steps of the sun's shadow, when they are elsewhere
+	if not changed: return
+	var mm := far.multimesh; var n := 0
+	for id in kinds:
+		var k: Kind = kinds[id]; var hot := {}; for i in k.shown: hot[i] = true
+		for i in k.at.size():
+			if hot.has(i): continue
+			var t: Color = k.tint[i]; t.b += 4.0 * ROW[id]; mm.set_instance_transform(n, k.at[i]); mm.set_instance_custom_data(n, t); n += 1
+	mm.visible_instance_count = n
 
 # ------------------------------------------------------------------ where they stand
 const GREEN := 0.0

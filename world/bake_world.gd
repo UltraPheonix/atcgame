@@ -1,12 +1,14 @@
 extends SceneTree
 ## Offline step after tools/make_world.py: packs tools/cache/world/* into assets/world/world.res.
+## A third word "land" changes only land and sea and keeps the rest of the file as it is (when only "make_world.py height mesh" was run).
 ## AGENT=environment tools/gd.sh raw --headless --script res://world/bake_world.gd -- /abs/repo/tools/cache/world /abs/repo/assets/world/world.res
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.size() < 2: print("usage: -- <cache dir> <output .res>"); quit(1); return
-	var dir: String = a[0]; var d := WorldData.new()
+	var dir: String = a[0]; var land := a.size() > 2 and a[2] == "land"; var d: WorldData = load(a[1]) if land else WorldData.new()
 	var mj: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/mesh.json"))
-	var sc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + "/scatter.json"))
+	var sc: Dictionary = {"meshes": []} if land else JSON.parse_string(FileAccess.get_file_as_string(dir + "/scatter.json"))
+	for k: String in d.meshes.keys(): if k.begins_with("terrain_") or k.begins_with("sea_"): d.meshes.erase(k)
 	for k in ["terrain", "sea"]:
 		for i in mj[k].size(): d.meshes["%s_%02d" % [k, i]] = _mesh(dir, "%s_%02d" % [k, i], false)
 	for n in sc.meshes: d.meshes[n] = _mesh(dir, n, true)

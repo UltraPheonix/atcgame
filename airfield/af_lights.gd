@@ -5,6 +5,8 @@ extends Node3D
 enum {RWY_S, RWY_N, ALS_27L, ALS_09R, ALS_27R, ALS_09L, PAPI_27L, PAPI_09R, PAPI_27R, PAPI_09L, SEQ_27L, SEQ_09R, SEQ_27R, SEQ_09L, TWY_EDGE, TWY_CL, STOPBAR, GUARD, APRON, OBSTRUCTION, LANDSIDE, BEACON, COUNT}
 enum {WHITE, YELLOW, GREEN, RED, BLUE, FLASH, WARM, FLOOD}
 const ENDS := ["27L", "09R", "27R", "09L"]
+const FITTING_SQUARE := 200.0
+const FITTING_REACH := 520.0          ## as in airfield/fitting.gdshader
 const STEP := [0.0, 0.16, 0.32, 0.62, 1.15, 2.1]   ## visual brightness of control-panel steps 0..5
 
 var level := PackedFloat32Array()     ## shown now
@@ -16,6 +18,12 @@ var als_posts: Array = []             ## [pos, width along z] for the structures
 var _l: Array = []                    ## [pos, front heading, sharpness, papi, flash, colour, back, intensity, circuit]
 var mm: MultiMesh
 var lay: AfLayout
+var fittings: MultiMesh               ## the hardware under the lamps near the eye
+var _fit: MultiMeshInstance3D
+var _squares := {}                    ## all of it: square -> [box, buffer]
+var _near := []
+var _eye := Vector3.INF
+var _reach := 0.0
 
 func _init(l: AfLayout) -> void:
 	name = "Lights"; lay = l
@@ -174,23 +182,34 @@ func build() -> void:
 	mat.set_shader_parameter("level", level)
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.name = "Lamps"
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(mi); add_child(_fittings())
+	add_child(mi); _fittings()
 
-## The hardware under the elevated lamps.
-func _fittings() -> MultiMeshInstance3D:
+## The hardware under the elevated lamps, in one MultiMesh that holds the squares near the eye (see _near_fittings).
+func _fittings() -> void:
 	var k := AfKit.new(); var metal := Color(0.62, 0.60, 0.52, 0.0)
 	k.box(Vector3(0, -0.33, 0), Vector3(0.34, 0.05, 0.34), Color(0.30, 0.30, 0.30, 0.0), 0)
 	k.cyl(Vector3(0, -0.30, 0), 0.035, 0.035, 0.18, 5, metal, 0, 0.0, false)
 	k.cyl(Vector3(0, -0.13, 0), 0.075, 0.09, 0.07, 7, metal); k.cyl(Vector3(0, -0.06, 0), 0.08, 0.045, 0.13, 7, Color(1, 1, 1, 1))
-	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = k.mesh()
-	var sets := [[fixtures.edge, Color(0.9, 0.9, 0.85)], [fixtures.twy, Color(0.10, 0.22, 0.9)]]
-	m.instance_count = fixtures.edge.size() + fixtures.twy.size(); var i := 0
-	for q in sets:
-		for p in q[0]: m.set_instance_transform(i, Transform3D(Basis.IDENTITY, p)); m.set_instance_custom_data(i, q[1]); i += 1
-	m.custom_aabb = AABB(Vector3(-1800, -1, -900), Vector3(3500, 3, 900))
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = m; mi.name = "Fittings"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var sm := ShaderMaterial.new(); sm.shader = load("res://airfield/fitting.gdshader"); mi.material_override = sm
-	return mi
+	fittings = MultiMesh.new(); fittings.transform_format = MultiMesh.TRANSFORM_3D; fittings.use_custom_data = true; fittings.mesh = k.mesh()
+	for q in [[fixtures.edge, Color(0.9, 0.9, 0.85)], [fixtures.twy, Color(0.10, 0.22, 0.9)]]:
+		for p: Vector3 in q[0]:
+			var s: Array = _squares.get_or_add(Vector2i((Vector2(p.x, p.z) / FITTING_SQUARE).floor()), [AABB(p, Vector3.ZERO), PackedFloat32Array()]); var c: Color = q[1]
+			s[0] = s[0].expand(p); s[1].append_array(PackedFloat32Array([1, 0, 0, p.x, 0, 1, 0, p.y, 0, 0, 1, p.z, c.r, c.g, c.b, c.a]))
+	var sm := ShaderMaterial.new(); sm.shader = load("res://airfield/fitting.gdshader")
+	_fit = MultiMeshInstance3D.new(); _fit.multimesh = fittings; _fit.name = "Fittings"; _fit.material_override = sm; _fit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _fit.visible = false; add_child(_fit)
+
+## fitting.gdshader folds each fitting away beyond 520 m (more through a longer lens): squares that lie wholly beyond are not in the MultiMesh at all.
+func _near_fittings() -> void:
+	var cam := get_viewport().get_camera_3d(); if cam == null: return
+	var p := cam.global_position; var reach := FITTING_REACH / maxf(tan(deg_to_rad(cam.fov) * 0.5) * 1.7, 0.01)
+	if p.distance_squared_to(_eye) < 100.0 and absf(reach - _reach) < 1.0: return
+	_eye = p; _reach = reach; var near := []
+	for id: Vector2i in _squares: var b: AABB = _squares[id][0]; if (p - p.clamp(b.position, b.end)).length() < reach + 12.0: near.append(id)
+	if near == _near: return
+	_near = near; _fit.visible = not near.is_empty(); if near.is_empty(): return
+	var buf := PackedFloat32Array(); var box: AABB = _squares[near[0]][0]
+	for id: Vector2i in near: buf.append_array(_squares[id][1]); box = box.merge(_squares[id][0])
+	fittings.instance_count = buf.size() / 16; fittings.buffer = buf; fittings.custom_aabb = box.grow(0.5)
 
 func _quad() -> ArrayMesh:
 	var v := PackedVector3Array(); var u := PackedVector2Array(); var u2 := PackedVector2Array(); var ix := PackedInt32Array()
@@ -211,6 +230,7 @@ func set_stop_bar(id: String, on: bool) -> void:
 		var a: Array = _l[i]; mm.set_instance_color(i, Color(a[5], a[6], a[7] if on else 0.0, a[8]))
 
 func step(dt: float) -> void:
+	_near_fittings()
 	var moved := false
 	for i in COUNT:
 		if absf(level[i] - target[i]) > 0.001:

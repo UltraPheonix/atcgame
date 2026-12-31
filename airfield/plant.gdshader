@@ -8,9 +8,15 @@ uniform float bark = 0.0;       // 1 = trunk
 uniform float card = 0.0;       // 1 = far card: the light in the crown is already in the picture
 uniform float sway = 1.0;
 uniform float tex_px = 1024.0;
+uniform float lot = 0.0;        // 1 = far cards of all kinds in one MultiMesh: the mesh is one square metre and INSTANCE_CUSTOM.b also says which kind, 4 for each row of the picture
+uniform vec2 sizes[3];          // width and height of each kind
 varying flat vec4 cu; varying float dep;
 void vertex() {
-	cu = INSTANCE_CUSTOM; dep = mix(COLOR.r, 1.0, card); vec3 o = MODEL_MATRIX[3].xyz; float w = length(g_wind);
+	cu = INSTANCE_CUSTOM;
+	if (lot > 0.5) {      // a round crown: the normals point away from its middle
+		float row = floor(cu.b * 0.25 + 0.01); cu.b -= row * 4.0; vec2 wh = sizes[int(row)]; VERTEX *= vec3(wh.x, wh.y, wh.x); NORMAL = normalize(VERTEX - vec3(0.0, wh.y * 0.24, 0.0)); UV.y = (row + UV.y) / 3.0;
+	}
+	dep = mix(COLOR.r, 1.0, card); vec3 o = MODEL_MATRIX[3].xyz; float w = length(g_wind);
 	VERTEX.xz += sway * (g_wind * 0.0030 * VERTEX.y * (0.6 + 0.4 * sin(TIME * (0.8 + cu.a) + o.x * 0.11 + VERTEX.x * 0.6)) + (1.0 - bark) * (1.0 - card) * sin(TIME * vec2(2.7, 3.1) + VERTEX.zy * 1.9 + cu.a * 9.0) * 0.006 * min(w, 12.0));
 }
 void fragment() {
