@@ -76,7 +76,7 @@ func _worth(matter: String) -> bool:
 	var i := b.incidents.get_one(matter.trim_prefix("op").get_slice(":", 0).to_int()) if matter.begins_with("op") else {}; return i.is_empty() or not b.lines.small(i)
 ## Somebody comes to the boss and wants to know something. options: [[id, label, Callable], ...]
 func ask(id: String, matter: String, text: String, options: Array) -> void:
-	if waiting.has(id): return
+	if waiting.has(id) or not b.door.desk(matter): return
 	_told[id + matter] = b.time; if not b.lines._mine.has(text): for g: Array in BossPhrases.SAME: if text in g: var t := _pick(g); b.lines._swap(text, t); text = t
 	waiting[id] = {"text": text, "options": options.map(func(o: Array) -> Dictionary: return {"id": o[0], "label": o[1], "do": o[2]}), "t": b.time, "matter": matter}; b.touch("staff")
 	if _worth(matter): _says(id, text)

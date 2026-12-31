@@ -36,7 +36,7 @@ func settle(i: Dictionary) -> void:
 		"slow":
 			for w: String in crew: b.staff.p[w].tired = minf(100.0, b.staff.p[w].tired + 6.0)
 			far.airlines = maxf(0.0, far.airlines - 2.0); b.day.spend(2.0, "%s took too long" % i.title); var m := b.rng.randf_range(HOLD_MIN.slow[0], HOLD_MIN.slow[1])
-			add(i, "Late planes", "Flights are late because of it: %s." % b.low(i.title), m, ["late:4"])
+			_late(i, m, 4)
 		"bad": _bad(i, crew, far)
 func _bad(i: Dictionary, crew: Array, far: Dictionary) -> void:
 	for w: String in crew: var x: Dictionary = b.staff.p[w]; x.tired = minf(100.0, x.tired + 16.0); x.mood = maxf(0.0, x.mood - 12.0); x.bond = maxf(0.0, x.bond - 3.0)
@@ -52,8 +52,29 @@ func _bad(i: Dictionary, crew: Array, far: Dictionary) -> void:
 		add(i, "Center sends fewer planes", "They have heard how full our desks are.", m, ["rate:24"]); return
 	if i.system != "" and b.upkeep.cond.has(i.system): b.upkeep.cond[i.system] = minf(b.upkeep.cond[i.system], 14.0)
 	if i.team == "technicians": add(i, "No spare: %s" % b.low(BossSystems.S[i.system][0]) if BossSystems.S.has(i.system) else "No spare left", "Until it has cooled down and is checked, Center sends us fewer planes.", m, ["rate:25"]); return
-	add(i, "Late planes", "The delay of it runs through the whole evening: %s." % b.low(i.title), m, ["late:7"])
+	_late(i, m, 7)
 
+## Planes that leave late because of it: which ones, and why. The names change as they go
+func _late(i: Dictionary, minutes: float, n: int) -> void: var a := add(i, "Late planes: %s" % b.low(i.title), "", minutes, ["late:%d" % n], {"why": i.title}); a.text = names(i.title)
+func names(why: String) -> String:
+	var l := late().filter(func(a: Aircraft) -> bool: return b.gates.why.get(a.id, "") == why).map(func(a: Aircraft) -> String: return a.callsign)
+	return "The next ones at the gates leave later." if l.is_empty() else ("%s leaves late because of it." % l[0] if l.size() == 1 else "%s and %s leave late because of it." % [", ".join(PackedStringArray(l.slice(0, 3 if l.size() > 3 else -1))), l[-1] if l.size() <= 3 else "%d more" % (l.size() - 3)])
+## Every plane that stands five minutes longer than planned. All screens count these, and nothing else
+func late() -> Array: return Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.phase == Aircraft.Phase.PARKED and Sim.time - a.sched_time > 300.0)
+## And none of them without a reason: what it waits for, when nothing has happened to it
+const ASKS := {&"CLEARANCE": "DEL", &"PUSH": "GND", &"TAXI": "GND"}
+func _reason(a: Aircraft) -> String:
+	if Sim.closed_runways.size() >= Airport.PAIRS.size(): return "Both runways are closed"
+	for k: String in ["no_push", "no_clearance"]: if b.talk.force.has(k): return "You hold them at the gates"
+	if ASKS.has(a.request): var d: String = ASKS[a.request]; return "Nobody sits at the %s desk" % Airport.POSITION_NAMES[StringName(d)] if b.staff.seat.get(d, "") == "" else "%s has not answered yet" % Airport.POSITION_NAMES[StringName(d)]
+	return "It came in late"
+func _reasons() -> void:
+	for a: Aircraft in late():
+		var w: String = b.gates.why.get(a.id, ""); if w == "" or _own.get(a.id, "") == w: _own[a.id] = _reason(a); b.gates.why[a.id] = _own[a.id]
+	for id: int in _own.keys(): if Sim.by_id(id) == null: _own.erase(id)
+	for e: Dictionary in list: if e.get("why", "") != "": e.text = names(e.why)
+var _own := {}                           ## plane -> the reason we have found ourselves: that one may change
+var _look := 0.0
 ## What it was, short enough for a line on the glass
 func _what(i: Dictionary) -> String: return {"fire": "the fire engines", "snow": "ice", "airfield": "the damage"}.get(i._k.team, "the landing") if i._k.src != "plane" else "the landing"
 
@@ -65,5 +86,6 @@ func check_of(pair: String) -> Dictionary:
 func skipped(a: Dictionary) -> void:
 	var left := clampf((a.until - b.time) / maxf(1.0, a.until - a.t), 0.0, 1.0); list.erase(a); b.touch("incidents"); var x: Dictionary = b.staff.p.get("ops1", {}); if not x.is_empty(): x.bond = maxf(0.0, x.bond - 4.0)
 	if b.rng.randf() < left * 0.8: b.incidents.later("debris", b.rng.randf_range(90.0, 420.0), [], {"pair": a.pair})
-func tick(_dt: float) -> void:
-	for a: Dictionary in list.duplicate(): if b.time >= a.until: list.erase(a); b.happened("after", "%s: that is over" % a.title, a.place, "good", a.incident); b.touch("incidents")
+func tick(dt: float) -> void:
+	_look -= dt; if _look <= 0.0: _look = 10.0; _reasons()
+	for a: Dictionary in list.duplicate(): if b.time >= a.until: list.erase(a); b.happened("after", "Over: %s" % b.low(a.title), a.place, "good", a.incident); b.touch("incidents")

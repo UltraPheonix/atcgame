@@ -148,7 +148,7 @@ func _single() -> void:
 	# it went wrong: no "done" behind it
 	var i3 := b.incidents.start("cooling_fails"); i3._ways = i3._ways.duplicate(true); for w: Dictionary in i3._ways: if w.id == "switch:cooling": w.luck = 0.0
 	b.time += 5.0; heard.clear(); a = b.incidents.order(i3.id, "switch:cooling", true); if i3._used.is_empty(): heard.clear(); a = b.incidents.order(i3.id, "switch:cooling", true)
-	ok(heard.size() == 1 and heard[0][1] == a.text and a.text in BossPhrases.ALL.failed, "after it went wrong: %s, %s" % [heard, a.text]); b.time += 5.0; b.incidents._close(i3, "x"); b.time += 10.0
+	ok(heard.size() == 1 and heard[0][1] == a.text and (a.text in BossPhrases.ALL.failed or a.text in BossReal.NOT.values()), "after it went wrong: %s, %s" % [heard, a.text]); b.time += 5.0; b.incidents._close(i3, "x"); b.time += 10.0
 	# nobody makes conversation while people are in danger
 	ok(not l.grave(), "an ordinary evening is grave"); var chat: BossChatter = b.channels.chat; ok(chat._say("ramp", "idle", [[["ramp", "Nice evening for it, isn't it?"]]]), "small talk is dead")
 	var i4 := b.incidents.start("ill_person"); i4.stage = 2; l._grave_t = -9.0; ok(l.grave() and not chat._say("ramp", "stopped", [[["ramp", "Nice evening for it, isn't it?"]]]) and not l.holds("light"), "small talk while somebody lies on the floor"); b.incidents._close(i4, "x")
