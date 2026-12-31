@@ -12,6 +12,7 @@ func ok(c: bool, t: String) -> void: if not c: fails.append(t)
 class Talker extends BossBots:
 	var r2 := RandomNumberGenerator.new()
 	var asked := {}
+	var spoke := {}                      # whom the boss has spoken to himself, and when
 	func tick(dt: float) -> void:
 		_t -= dt; if _t > 0.0: return
 		_t = HAND_S * b.rng.randf_range(0.8, 1.25)
@@ -20,22 +21,33 @@ class Talker extends BossBots:
 		for i: Dictionary in l:
 			if i._handed != "" and (b.time - i.t0 < 25.0 or i.tasks.any(func(t: Dictionary) -> bool: return t.state in ["going", "working"]) and i.waits != "you" and not i.large): continue
 			var o: String = b.incidents.best_order(i, 0.93); if _useful(i, o): _do(i, o); return
-		if not b.phones._wait.is_empty(): b.phones.pick_up(b.phones._wait[0].id); _t += 8.0; return
+		if not b.phones._wait.is_empty(): spoke[str(b.phones._wait[0].who)] = b.time; b.phones.pick_up(b.phones._wait[0].id); _t += 8.0; return
 		if not b.decisions.is_empty(): b.answer(b.decisions[0].id, b.decisions[0].options[r2.randi() % 2 if b.decisions[0].kind == "call" else 0].id); return
-		if not b.talk.waiting.is_empty(): var id: String = b.talk.waiting.keys()[0]; var q: Dictionary = b.talk.waiting[id]; b.talk.decide(id, q.options[r2.randi() % q.options.size()].id); return
+		if not b.talk.waiting.is_empty(): var id: String = b.talk.waiting.keys()[0]; var q: Dictionary = b.talk.waiting[id]; spoke[id] = b.time; b.talk.decide(id, q.options[r2.randi() % q.options.size()].id); return
 		for i: Dictionary in l:
-			for t: Dictionary in i.tasks: if t.state == "working" and b.staff.p.has(t.who) and not asked.has(i.id): asked[i.id] = true; b.talk.speak(t.who, ["sees", "long"][r2.randi() % 2]); return
-		for d: String in ["APP", "TWR", "GND", "DEL"]: if b.time - float(asked.get(d, -9e9)) > 500.0 and b.staff.p.has(b.staff.seat[d]): asked[d] = b.time; b.talk.speak(b.staff.seat[d], "how"); return
+			for t: Dictionary in i.tasks: if t.state == "working" and b.staff.p.has(t.who) and not asked.has(i.id): asked[i.id] = true; spoke[t.who] = b.time; b.talk.speak(t.who, ["sees", "long"][r2.randi() % 2]); return
+		for d: String in ["APP", "TWR", "GND", "DEL"]: if b.time - float(asked.get(d, -9e9)) > 500.0 and b.staff.p.has(b.staff.seat[d]): asked[d] = b.time; spoke[b.staff.seat[d]] = b.time; b.talk.speak(b.staff.seat[d], "how"); return
 		_quiet()
 
 ## An evening, and everything that was said in it: {said: [[t, who, text, how]], heard: [[t, who, text]] all channels, kinds, t0, score}
 func evening(seed_: int, minutes: float, level := "normal", words := 0) -> Dictionary:
 	seed(1); var r := Rig.new(); var b: BossBrain = await r.start({"seed": 100 + seed_, "boss_level": level, "boss_bot": "urgent", "hour": [16.5, 6.2, 19.0, 9.5][seed_ % 4], "weather": ["fair", "rain", "fair", "marginal"][seed_ % 4]})
 	b.bot = Talker.new(b, "urgent"); b.bot.r2.seed = seed_ + 5; if words != 0 and b.get("lines") != null: b.lines.rng.seed = words
-	var o := {"said": [], "heard": []}; b.line.connect(func(who: String, t: String, how: String) -> void: o.said.append([b.time, who, t, how])); b.channels.said.connect(func(id: String, e: Dictionary) -> void: if e.how != "air" and e.how != "tape" and not e.me: o.heard.append([e.t, e.who, e.text, id]))
+	var o := {"said": [], "heard": []}; b.line.connect(func(who: String, t: String, how: String) -> void: o.said.append([b.time, who, t, how, b.time - float(b.bot.spoke.get(who, -99.0)) < 6.0])); b.channels.said.connect(func(id: String, e: Dictionary) -> void: if e.how != "air" and e.how != "tape" and not e.me: o.heard.append([e.t, e.who, e.text, id]))
 	r.go(minutes * 60.0); var all: Array = b.incidents.done + b.incidents.list; o.kinds = all.map(func(i: Dictionary) -> String: return i.kind); o.t0 = all.map(func(i: Dictionary) -> float: return snappedf(i.t0, 0.1)); o.score = b.day.mean().total; o.moods = b.staff.p.values().map(func(x: Dictionary) -> int: return int(x.mood + x.bond + x.tired))
-	r.stop(); return o
+	o.jobs = all.map(func(i: Dictionary) -> Dictionary: return _spoken(i, o.said)); r.stop(); return o
 
+## What was said aloud about this one, without being asked: by whoever told it or worked on it, in the seconds when something happened to it
+static func _spoken(i: Dictionary, said: Array) -> Dictionary:
+	var at: Array = i.story.map(func(s: Dictionary) -> float: return s.t); var who := [i.told.get("who", ""), i.owner, i._handed]
+	for t: Dictionary in i.tasks: at.append(float(t.get("t0", -9.0))); who.append(t.who)
+	if i.has("t1"): at.append(i.t1)
+	var l := said.filter(func(l: Array) -> bool: return l[1] in who and l[1] != "" and not l[4] and at.any(func(t: float) -> bool: return absf(t - l[0]) < 0.8))
+	return {"kind": i.kind, "small": not i.large and i._worst <= 1 and i._k.src != "plane" and not BossWho.family(i.kind) in BossLines.DEADLY, "lines": l.map(func(x: Array) -> String: return "%s: %s" % [x[1], x[2]])}
+## Sentences of three words or more that two different people have said
+static func two_mouths(lines: Array) -> Array:
+	var by := {}; for l: Array in lines: if l[1] != "boss": for s: String in _split(l[2]): if s.split(" ", false).size() >= 3: by.get_or_add(s, {})[l[1]] = true
+	return by.keys().filter(func(s: String) -> bool: return by[s].size() > 1).map(func(s: String) -> String: return "%s (%s)" % [s, ", ".join(PackedStringArray(by[s].keys()))])
 static func long_ones(lines: Array) -> Array:
 	var o := []; for l: Array in lines: if l[1] != "boss": for s: String in _split(l[2]): if s.split(" ", false).size() >= 5: o.append(s)
 	return o
@@ -67,9 +79,13 @@ func run() -> Array:
 	for s in range(first, first + int(E.arg("lines_seeds", "1"))):
 		var o := await evening(s, minutes, level); var a := again(o.said); var h := again(o.heard); var d := double(o.said)
 		print("  %s, evening %d: %d lines of your people, %d long sentences, %.1f %% said before; all channels %d, %.1f %%; %d times two answers; %d incidents, score %.1f" % [level, s, o.said.size(), a.of, a.share * 100.0, h.of, h.share * 100.0, d.size(), o.kinds.size(), o.score])
+		var said: Array = o.said.filter(func(l: Array) -> bool: return l[1] != "boss"); var own: Array = said.filter(func(l: Array) -> bool: return not l[4]); var small: Array = o.jobs.filter(func(j: Dictionary) -> bool: return j.small); var two := two_mouths(o.said); var per: float = small.reduce(func(a: float, j: Dictionary) -> float: return a + j.lines.size(), 0.0) / maxf(1.0, small.size()); var most: int = small.reduce(func(a: int, j: Dictionary) -> int: return maxi(a, j.lines.size()), 0)
+		print("     spoken: %.2f lines a minute, %.2f of them without being asked; %d small jobs, %.2f lines each, at most %d; %d sentences from two people" % [said.size() / minutes, own.size() / minutes, small.size(), per, most, two.size()])
+		if E.arg("lines_top") != "": print("     two people: ", "\n      ".join(PackedStringArray(two)), "\n     small jobs with more than one: ", "\n      ".join(PackedStringArray(small.filter(func(j: Dictionary) -> bool: return j.lines.size() > 1).map(func(j: Dictionary) -> String: return "%s | %s" % [j.kind, " | ".join(PackedStringArray(j.lines))]))))
 		if E.arg("lines_top") != "": print("     ", "\n      ".join(PackedStringArray(a.top)), "\n     channels: ", "\n      ".join(PackedStringArray(h.top.slice(0, 25))), "\n     two answers: ", "\n      ".join(PackedStringArray(d)))
 		if E.arg("lines_read") != "": for l: Array in o.said: print("     %5d %-9s %-6s %s" % [l[0], l[1], l[3], l[2]])
 		ok(a.share < 0.10, "evening %d: %.0f of 100 long sentences are said a second time" % [s, a.share * 100.0])
+		ok(most <= 1, "evening %d: somebody talks %d times about one small job" % [s, most]); ok(two.is_empty(), "evening %d: two people with the same words: %s" % [s, "; ".join(PackedStringArray(two.slice(0, 4)))]); ok(said.size() / minutes < 3.0, "evening %d: %.1f lines a minute" % [s, said.size() / minutes])
 		ok(d.is_empty(), "evening %d: two answers in one second: %s" % [s, "; ".join(PackedStringArray(d.slice(0, 3)))])
 		for l: Array in o.said: if "{" in l[2] or "%s" in l[2] or "%d" in l[2] or l[2].strip_edges() == "": fails.append("evening %d: a sentence with a hole in it: %s" % [s, l[2]])
 		print("  after %d s" % int(Time.get_ticks_msec() / 1000.0))
@@ -77,11 +93,11 @@ func run() -> Array:
 
 ## The tables: short enough to say, nothing in them that nobody can fill in, no condition that nobody knows, and an answer for every order there is
 func _tables() -> void:
-	var all := []; var let_me := {}
+	var all := []
 	for who: String in BossPhrases.P:
 		for act: String in BossPhrases.P[who]: for e: Variant in BossPhrases.P[who][act]: all.append([who + " " + act, e])
-		for act: String in ["go", "next", "alone", "goes", "let_me", "slow", "bad", "thanks", "tired", "trade"]: ok(BossPhrases.P[who].has(act), "%s has no words of his own for %s" % [who, act])
-		for e: Variant in BossPhrases.P[who].get("let_me", []): ok(not let_me.has(e), "two people say: %s" % e); let_me[e] = who
+		for act: String in ["go", "next", "alone", "goes", "slow", "bad", "thanks", "tired", "trade"]: ok(BossPhrases.P[who].has(act), "%s has no words of his own for %s" % [who, act])
+		ok(not BossPhrases.P[who].has("let_me") and not BossPhrases.ALL.has("let_me"), "%s offers to take care of things" % who)
 	for act: String in BossPhrases.ALL: for e: Variant in BossPhrases.ALL[act]: all.append(["all " + act, e])
 	for t: Array in [["again", BossPhrases.AGAIN], ["over", BossPhrases.OVER]]:
 		for k: String in t[1]: ok(BossKinds.K.has(k), "%s: there is no %s" % [t[0], k]); for x: Variant in t[1][k]: for e: Variant in t[1][k][x]: all.append(["%s %s %s" % [t[0], k, x], e])
@@ -115,16 +131,23 @@ func _single() -> void:
 	# the same sentence twice in one breath, and an answer that says nothing after the ending
 	b.say("bea", "This is said on two telephones.", "phone"); b.say("bea", "This is said on two telephones.", "radio"); ok(heard.size() == 1, "said twice in one breath: %s" % [heard])
 	b.time += 10.0; heard.clear(); var i := b.incidents.start("breaker_trips"); var first := str(i.told.text); ok(heard.size() == 1 and heard[0][1] == first and i.story[0].text == first, "the list and the voice tell it differently")
-	b.time += 5.0; heard.clear(); b.incidents.order(i.id, "switch:breaker", true); if i.state != "closed": heard.clear(); b.incidents.order(i.id, "switch:breaker", true)
-	ok(i.state == "closed" and heard.size() == 1 and heard[0][1] in BossPhrases.OVER.breaker_trips["switch:breaker"], "one order, one answer: %s" % [heard])
+	b.time += 5.0; heard.clear(); var a := b.incidents.order(i.id, "switch:breaker", true); if i.state != "closed": a = b.incidents.order(i.id, "switch:breaker", true)
+	ok(i.state == "closed" and heard.is_empty() and a.text in BossPhrases.OVER.breaker_trips["switch:breaker"], "a small job, told once: the answer stands on the screen and nobody says it: %s, %s" % [heard, a.text])
 	# the second time in one evening it is told in other words, and who gets there does not say the same as the one who called
 	b.time += 60.0; heard.clear(); var i2 := b.incidents.start("breaker_trips"); ok(str(i2.told.text) != first, "the second breaker is told like the first")
-	b.time += 5.0; heard.clear(); i2.tasks.append({"who": "olav", "state": "working", "need": 0, "left": 1.0, "work": 1.0, "job": 0, "way": ""}); b.say("olav", BossKinds.K.breaker_trips.say[0], "radio"); ok(heard.size() == 1 and heard[0][1] != str(i2.told.text) and not heard[0][1] in BossKinds.K.breaker_trips.say, "he repeats what he was told: %s" % [heard])
-	i2.tasks.clear(); b.incidents._close(i2, "x"); b.time += 400.0
+	b.time += 5.0; heard.clear(); i2.tasks.append({"who": "olav", "state": "working", "need": 0, "left": 1.0, "work": 1.0, "job": 0, "way": ""}); var there := b.say("olav", BossKinds.K.breaker_trips.say[0], "radio"); ok(heard.is_empty() and there != str(i2.told.text) and not there in BossKinds.K.breaker_trips.say, "he calls to say that he is there, or repeats what he was told: %s, %s" % [heard, there])
+	# nobody calls about a small one once it is settled. When it gets out of hand it is said, and also how that ended
+	b.incidents._close(i2, "x"); ok(heard.is_empty(), "a small job is over, and somebody calls: %s" % [heard]); b.time += 60.0; var ia := b.incidents.start("server_hang"); b.time += 5.0; heard.clear(); b.incidents._stage(ia, 1); ok(heard.is_empty(), "a little worse, and somebody calls"); b.time += 5.0; b.incidents._stage(ia, 2); ok(heard.size() == 1, "it gets out of hand and nobody says so: %s" % [heard]); b.time += 5.0; heard.clear(); b.incidents._close(ia, "x"); ok(heard.size() == 1, "the end of something serious: %s" % [heard]); b.time += 60.0
+	# somebody sees to these by himself: then there is nothing to decide and nothing to hear. A fire is always heard
+	var rt: String = b.trust.of_kind.get("camera_dirty", "x"); heard.clear(); if b.trust.on.has(rt): b.trust.on[rt] = true; var ib := b.incidents.start("camera_dirty"); ok(heard.is_empty() and not ib.story.is_empty(), "what is in good hands is told all the same: %s" % [heard]); b.incidents._close(ib, "x"); b.trust.on[rt] = false
+	b.time += 60.0; heard.clear(); var ic := b.incidents.start("hall_smoke"); ok(heard.size() == 1, "smoke, and nobody says a word"); b.incidents._close(ic, "x"); b.time += 60.0; heard.clear()
+	b.say("ramp", "Fuel truck 2 is running again.", "radio"); ok(heard.is_empty(), "every truck of the ramp is in his ear"); b.talk._says("olav", "I am fine, thank you for asking."); ok(heard.size() == 1, "he is asked and says nothing")
+	b.time += 60.0; b.say("bea", "Everybody says the same thing.", "phone"); ok(b.lines._others("Everybody says the same thing.", "olav") and not b.lines._others("Everybody says the same thing.", "bea"), "nobody notices who has said it")
+	b.time += 400.0
 	# it went wrong: no "done" behind it
 	var i3 := b.incidents.start("cooling_fails"); i3._ways = i3._ways.duplicate(true); for w: Dictionary in i3._ways: if w.id == "switch:cooling": w.luck = 0.0
-	b.time += 5.0; heard.clear(); b.incidents.order(i3.id, "switch:cooling", true); if heard.size() == 1 and i3._used.is_empty(): heard.clear(); b.incidents.order(i3.id, "switch:cooling", true)
-	ok(heard.size() == 1 and heard[0][1] in BossPhrases.ALL.failed, "after it went wrong: %s" % [heard]); b.time += 5.0; b.incidents._close(i3, "x"); b.time += 10.0
+	b.time += 5.0; heard.clear(); a = b.incidents.order(i3.id, "switch:cooling", true); if i3._used.is_empty(): a = b.incidents.order(i3.id, "switch:cooling", true)
+	ok(heard.is_empty() and a.text in BossPhrases.ALL.failed, "after it went wrong: %s, %s" % [heard, a.text]); b.time += 5.0; b.incidents._close(i3, "x"); b.time += 10.0
 	# nobody makes conversation while people are in danger
 	ok(not l.grave(), "an ordinary evening is grave"); var chat: BossChatter = b.channels.chat; ok(chat._say("ramp", "idle", [[["ramp", "Nice evening for it, isn't it?"]]]), "small talk is dead")
 	var i4 := b.incidents.start("ill_person"); i4.stage = 2; l._grave_t = -9.0; ok(l.grave() and not chat._say("ramp", "stopped", [[["ramp", "Nice evening for it, isn't it?"]]]) and not l.holds("light"), "small talk while somebody lies on the floor"); b.incidents._close(i4, "x")
