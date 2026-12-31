@@ -121,6 +121,16 @@ func _ends() -> Dictionary:
 		out[pair] = [e, t, col, e.begins_with("27")]
 	return out
 
+func _end_rect(k: String, e: Array) -> Rect2:
+	var q: Dictionary = Airport.PAIRS[k]; var w := maxf(UiKit.width(e[1], Style.S_MAP_STATE), 80.0); var p := f.at(q.x1 + 60.0, q.z) + Vector2(18, 0) if e[3] else f.at(q.x0 - 60.0, q.z) - Vector2(18 + w, 0)
+	return Rect2(p.x - 4, p.y - 30, w + 8, 76)
+## Tower: a touch on the name of a runway writes a note on it that it is closed, or takes the note away. It stops nobody.
+func _note_at(p: Vector2) -> bool:
+	if position_id != &"TWR" or not whole(): return false
+	var e := _ends()
+	for k: String in e: if _end_rect(k, e[k]).has_point(p): PanelCommon.set_marker(k, not PanelCommon.blocked.has(k)); UiKit.click(); tick(0.0); return true
+	return false
+
 func _still_opt() -> Dictionary:
 	var o := {"busy": {}, "closed": {}, "bad": {}, "ends": _ends() if whole() else {}, "use": Sim.rwy_config.arr + Sim.rwy_config.dep}
 	for k: String in Airport.PAIRS:
@@ -157,7 +167,7 @@ func word_of(a: Aircraft) -> Array:
 
 func _label(d: float, o: Dictionary) -> void:
 	labels.begin(); var solid := f.solid().map(func(q): return [q[0], 60.0 if q[1] >= 20.0 else q[1]]); var room := Rect2(Vector2(352, 4), size - Vector2(360, 8)); var slip: Rect2 = house.card_on(self) if house != null else Rect2()
-	for k: String in o.ends: var e: Array = o.ends[k]; var q: Dictionary = Airport.PAIRS[k]; var w := maxf(UiKit.width(e[1], Style.S_MAP_STATE), 80.0); var p := f.at(q.x1 + 60.0, q.z) + Vector2(18, 0) if e[3] else f.at(q.x0 - 60.0, q.z) - Vector2(18 + w, 0); solid.append([Rect2(p.x - 4, p.y - 30, w + 8, 76), 90.0])
+	for k: String in o.ends: solid.append([_end_rect(k, o.ends[k]), 90.0])
 	for rw: String in Sim.rwy_config.arr: var w := way_in(rw); if not w.is_empty(): solid.append([Rect2(w.at, Vector2.ZERO).expand(_mile(w, FAR)).grow_individual(4, 9, 4, 9), 60.0])
 	if slip.has_area(): solid.append([slip.grow(6.0), 90.0])
 	for q: Rect2 in house.keeps(self) if house != null else []: solid.append([q, 90.0])
@@ -294,7 +304,7 @@ func _over(a: Aircraft) -> void: if a != Game.hovered: Game.hovered = a; mouse_d
 func click(p: Vector2) -> void:
 	var a := pick_at(p)
 	if a != null and a != Game.selected: UiKit.click(); PanelCommon.pick(a)
-	elif a == null and (house == null or not house.take_from_map(f.back(p), f.s)):
+	elif a == null and (house == null or not house.take_from_map(f.back(p), f.s)) and not _note_at(p):
 		Game.select(null); if position_id == &"GND": Gate.picked = _gate_at(f.back(p))
 ## The gate at this place, "" = none; only when the map is shown large enough to hit one.
 func _gate_at(p: Vector3) -> String:

@@ -81,6 +81,9 @@ func _behaves() -> void:
 	Settings.set_v("game/help", "trainee", false); Game.select(x); brain.clear()
 	# Field | Air: only the one that is shown works
 	if desk == &"TWR": page.set_mode("air"); await _frames(3); ok(page.air.is_visible_in_tree() and not page.field.is_visible_in_tree(), "Air shows the radar"); page.set_mode("field")
+	if desk == &"TWR":
+		Game.select(null); await _now(); var e: Dictionary = page.field._ends(); var k: String = e.keys()[0]; var at: Vector2 = page.field._end_rect(k, e[k]).get_center(); page.field.click(at); ok(PanelCommon.blocked.has(k), "a touch on the name of a runway writes no note")
+		await _now(); page.field.click(page.field._end_rect(k, page.field._ends()[k]).get_center()); ok(not PanelCommon.blocked.has(k), "the note cannot be taken away"); Game.select(x)
 	page.unfold(true); ok(page.status.visible, "the top line unfolds"); page.unfold(false)
 	await _asked_for(); await _card_and_labels(); await _all_orders()
 	await _blind()

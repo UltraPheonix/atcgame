@@ -119,3 +119,6 @@ const P := {
 	"train_desk": {"script": "res://floors/train_panel.gd", "res": Vector2i(1280, 800), "size": Vector2(0.68, 0.425), "ctx": {}, "title": "Training"},
 	# ---- end new floors ----
 }
+## The separate screens the desks had before the two glasses, by their first word; and all the others, that really stand in the tower.
+const OLD := ["strips", "asde", "radar", "gates", "order", "departures", "command", "bar", "delivery"]
+static func standing() -> Array: return P.keys().filter(func(id: String) -> bool: return not id.get_slice("_", 0) in OLD)

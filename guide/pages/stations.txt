@@ -62,7 +62,7 @@ Tower owns both runways. Only one plane may use a runway at a time, and you deci
 4. Not safe any more? Say go around, early and clearly.
 5. When a plane has left the runway, send it to Ground. When it has taken off, send it to Approach.
 ## Your map
-= The two runways | Yellow means that something is on it. The name of who it is stands at the end.
+= The two runways | Yellow means that something is on it. The name of who it is stands at the end. Touch the name of the runway to write yourself a note that it is closed.
 = The line beside a runway | The last ten miles. Who comes, and how many miles are left.
 = At the left edge | Who waits, and who is next on each runway.
 = *Air* | Changes the map to the radar: everybody in the air around you. *Field* changes it back.

@@ -4,12 +4,11 @@ extends RefCounted
 const L := preload("res://tower/layout.gd")
 const P := preload("res://tower/station_places.gd")
 const Player := preload("res://tower/player.gd")
-const OLD := ["strips", "asde", "gates", "order", "departures", "command", "bar", "delivery"]      ## the separate screens there were before
 var fails: Array = []
 func check(c: bool, t: String) -> void: if not c: fails.append(t)
 
 func run() -> Array:
-	var boxes := {}; check(P.DESKS.size() == 4, "%d desks" % P.DESKS.size()); for id: String in L.PANELS: check(not id.get_slice("_", 0) in OLD, "the old screen %s still stands somewhere" % id)
+	var boxes := {}; check(P.DESKS.size() == 4, "%d desks" % P.DESKS.size()); for id: String in L.PANELS: check(not id.get_slice("_", 0) in PanelRegistry.OLD, "the old screen %s still stands somewhere" % id)
 	for st: String in P.SCREENS:
 		var desk: Transform3D = P.at(P.DESKS[st]); var ids: Array = ["voice", "map", "radio"].map(func(k): return P.SCREENS[st][k]); var last := -INF; var row: Array = []
 		for r: Array in Player.NEIGHBOURS: if r.has(ids[0]): row = r
