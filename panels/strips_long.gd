@@ -4,6 +4,7 @@ extends RefCounted
 
 const CALL_H := 84.0
 const LINE_H := 46.0
+const NEXT := 4                  ## so many of those who will come to this desk later, the others behind a line to touch
 const Page := preload("res://panels/command_page.gd")
 
 static func bays(pos: StringName) -> Array:

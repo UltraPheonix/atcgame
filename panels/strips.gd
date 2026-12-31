@@ -21,6 +21,7 @@ var banner := {}                 ## the alert at the foot of the screen
 var conflict := ""               ## clearance onto a runway that carries the blocked marker
 var show := "mine"               ## "mine", "all" (and who will come later) or "later" (only those)
 var _heads := {}                 ## pair -> the headline to touch
+var later: Later                 ## "3 more" below the ones who come next (inside only)
 var _w := 600.0
 var _h := UiKit.STRIP_H
 var _gap := 0.0
@@ -41,6 +42,7 @@ func build() -> void:
 	Bus.staffing_changed.connect(queue_redraw)
 	Bus.aircraft_removed.connect(func(a): _leave(a.id))
 	view.mouse_entered.connect(func(): hovered = true); view.mouse_exited.connect(func(): hovered = view.get_global_rect().has_point(view.get_global_mouse_position()))
+	if inside: later = Later.new(); later.panel = self; later.visible = false; view.content.add_child(later)
 	_make_bays()
 
 ## The metal strip under this screen (core/control_strip.gd).
@@ -125,7 +127,9 @@ func tick(d: float) -> void:
 	# the room below the own planes: who comes to this desk next, dimmed
 	var key := {}; for ac in soon: key[ac.id] = StripLogic.calls_in(ac, position_id)
 	soon.sort_custom(func(x, y): return key[x.id] < key[y.id])
-	for ac in soon.slice(0, maxi(0, int((view.size.y - _own_need(here) - UiKit.BAY_H) / _hb("soon"))) if show == "mine" else 99):
+	var room := maxi(0, int((view.size.y - _own_need(here) - UiKit.BAY_H) / _hb("soon"))) if show == "mine" else 99
+	if inside: room = later.share(soon, room) if show == "mine" else later.off(room)
+	for ac in soon.slice(0, room):
 		here[ac.id] = true; var s: FlightStrip = strips.get(ac.id)
 		if s == null: s = _new_strip(ac)
 		s.leaving = false
@@ -264,13 +268,14 @@ func _layout() -> void:
 			var s: FlightStrip = strips[id]; s.full_w = _w
 			if s.size.y != h: s.size.y = h; s.queue_redraw()
 			s.target = Vector2(0, y); y += h
+		if inside and b.id == "soon" and later.visible: later.position = Vector2(0, y); later.size = Vector2(_w, Long.LINE_H); y += Long.LINE_H
 		b.h = y - b.y
 		if b.has("pair"): _heads[b.pair].position = Vector2(0, b.y); _heads[b.pair].size.x = _w
 	view.content.size = Vector2(size.x, maxf(y, view.size.y)); board.size = view.content.size; view.content_h = y
 
 func _need(b: Dictionary) -> float:
 	var n: int = b.list.size() + (1 if b.has("pair") and PanelCommon.blocked.has(b.pair) else 0)
-	return 0.0 if n == 0 and _hides(b) else UiKit.BAY_H + n * _hb(b.id)
+	return 0.0 if n == 0 and _hides(b) else UiKit.BAY_H + n * _hb(b.id) + (Long.LINE_H if inside and b.id == "soon" and later.visible else 0.0)
 
 ## The words on the strips follow in the next pictures, a few at a time.
 var _todo := []
@@ -343,7 +348,7 @@ func _paint_bays() -> void:
 				var h := _hb(b.id); var q := Rect2(0, b.sy, _w, h); board.draw_rect(q, UiKit.BAD_BG); board.draw_rect(Rect2(q.position, Vector2(6, h)), UiKit.BAD); UiKit.hline(board, 0, _w, q.end.y)
 				UiKit.label(board, Rect2(18, q.position.y, 340, h), "Runway blocked", 27 if not inside else 23, UiKit.BAD, UiKit.LEFT, true); UiKit.label(board, Rect2(_w - 218 if inside else 360.0, q.position.y, 200 if inside else _w - 378, h), "for " + UiKit.mmss(Sim.time - PanelCommon.blocked[b.pair]), 23, UiKit.DIM, UiKit.RIGHT)
 		else:
-			var all := maxi(n, int(b.get("all", 0))); UiKit.headline(board, b.y, _w, _bay_name(b), "" if all > 0 else ("nobody" if b.id != "calls" else "nobody right now"), str(all) if all == n and n > 1 else ("%d of %d" % [n, all] if all > n else ""))
+			var all := maxi(n, int(b.get("all", 0))); UiKit.headline(board, b.y, _w, _bay_name(b), "" if all > 0 else ("nobody" if b.id != "calls" else "nobody right now"), str(all) if all == n and n > 1 else ("%d of %d" % [n, all] if all > n and not inside else str(all) if all > n else ""))
 			if b.id == "sos": board.draw_rect(Rect2(0, b.y, _w, UiKit.BAY_H), UiKit.BAD_BG); UiKit.label(board, Rect2(UiKit.SIDE, b.y, _w - 36, UiKit.BAY_H), b.name, UiKit.S_HEAD, UiKit.BAD, UiKit.LEFT, true)
 		if b.manual: UiKit.label(board, Rect2(_w - 330, b.y, 200, UiKit.BAY_H), "your order", 20, UiKit.WAIT, UiKit.RIGHT) if state.length() < 14 else null
 
@@ -380,3 +385,27 @@ func _start_word(b: Dictionary) -> String:
 func _in_line(b: Dictionary) -> String:
 	var n: int = _all_of(b).filter(func(i): return strips.has(i) and not strips[i].ac.is_arrival and strips[i].ac.phase in [PH.HOLD_SHORT, PH.TAXI_OUT] and strips[i].ac.controller == position_id).size()
 	return "" if n == 0 else "%d waiting" % n
+
+## The line below the ones who come next: how many more there are. A touch shows them all, another one only the first.
+class Later extends Control:
+	var panel: Control
+	var all := false
+	var more := 0
+	var hot := false
+	func _ready() -> void:
+		mouse_filter = Control.MOUSE_FILTER_PASS; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND; mouse_entered.connect(func(): hot = true; queue_redraw()); mouse_exited.connect(func(): hot = false; queue_redraw())
+	func words() -> String: return "Show fewer" if all else ("%d more" % more if more > 0 else "")
+	func off(room: int) -> int: all = false; more = 0; visible = false; panel.bay("soon").erase("all"); return room
+	## How many of them are shown. The chosen plane is always among them.
+	func share(l: Array, room: int) -> int:
+		var was := words(); all = all and l.size() > Long.NEXT; var most := l.size() if all else mini(room, Long.NEXT)
+		if most < l.size(): most = mini(most, maxi(0, room - 1))      # the line itself needs a place
+		var i := l.find(Game.selected); if i >= most and most > 0: l.insert(most - 1, l.pop_at(i))
+		more = maxi(0, l.size() - most); panel.bay("soon")["all"] = l.size(); visible = words() != "" and most > 0
+		if words() != was: queue_redraw()
+		return most
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: all = not all; UiKit.click("click"); panel.tick(0.0); accept_event()
+	func _draw() -> void:
+		if hot: draw_rect(Rect2(Vector2.ZERO, size), UiKit.UP)
+		UiKit.label(self, Rect2(150, 0, size.x - 174, size.y), words(), 20, UiKit.TEXT if hot else UiKit.DIM); UiKit.tri(self, Vector2(UiKit.SIDE + 8.0, size.y * 0.5), 6.0, 0.0 if all else 180.0, UiKit.TEXT if hot else UiKit.DIM); UiKit.hline(self, 0, size.x, size.y)

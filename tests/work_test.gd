@@ -48,7 +48,9 @@ func _behaves() -> void:
 	# the map fills a blank it knows, and a finger beside it loses nothing
 	Settings.set_v("game/help", "controller", false); Game.select(null); brain._drafts.clear(); var y: Aircraft = _until(func(q): return q.request == &"CROSS" and not PanelCommon.sos(q)); if y != null:
 		Game.select(y); brain.clear(); brain.pick("CROSS"); if brain.cmd_of("CROSS").size() > 0:
-			brain.open_blank("CROSS", "runway"); var pair: String = Airport.RWY[StripLogic.cross_runway(y)].pair; var mid: Vector3 = (Airport.RWY[pair.get_slice("/", 0)].thr + Airport.RWY[pair.get_slice("/", 1)].thr) * 0.5
+			ok(str(brain.cmd_of("CROSS").get("runway", "")) == StripLogic.cross_runway(y), "the runway he has asked for stands in the answer: %s" % [brain.stack]); ok(page.only_opened() or brain.by(brain.cmd_of("CROSS"), "runway") == "game", "and it can still be changed")
+			var pair: String = Airport.RWY[StripLogic.cross_runway(y)].pair; for o in ["09L", "27R", "09R", "27L"]: if not o in pair.split("/"): brain.set_value("runway", o)
+			ok(not str(brain.cmd_of("CROSS").get("runway", "")) in pair.split("/"), "another runway can be chosen"); brain.open_blank("CROSS", "runway"); var mid: Vector3 = (Airport.RWY[pair.get_slice("/", 0)].thr + Airport.RWY[pair.get_slice("/", 1)].thr) * 0.5
 			page.field.main_view._click(page.field.main_view.m(mid)); ok(str(brain.cmd_of("CROSS").get("runway", "")) in pair.split("/"), "a touch on the runway of the map fills the blank: %s" % [brain.stack])
 			page.field.main_view._click(Vector2(700, 20)); ok(Game.selected == y and not brain.stack.is_empty(), "a touch beside the runways loses nothing of a half filled order"); brain.clear()
 	Settings.set_v("game/help", "trainee", false); Game.select(x); brain.clear()
@@ -56,6 +58,7 @@ func _behaves() -> void:
 	page.set_mode("air"); await _frames(3); ok(page.air.is_visible_in_tree() and not page.field.is_visible_in_tree(), "Air shows the radar"); page.set_mode("field")
 	page.unfold(true); ok(page.status.visible, "the top line unfolds"); page.unfold(false)
 	await _all_orders()
+	_next_ones()
 	# say it
 	brain.clear(); page.talk.page.say(page.ANSWER[String(x.request)]); for i in 12:
 		var q: Dictionary = brain.current_slot(); if q.is_empty(): break
@@ -112,3 +115,15 @@ func _all_orders() -> void:
 	Area.auditing = false; var once := {}; for w in Area.audit: once[w] = true
 	for w in once.keys().slice(0, 8): ok(false, w)
 	print("  %d orders looked at" % seen.size()); Settings.set_v("game/help", "trainee", false)
+
+## Of the planes that only come later there are four, the others behind a line.
+func _next_ones() -> void:
+	var p: Control = page.planes; Game.select(null); for i in 40: # until enough are on their way
+		p.tick(0.1); if int(p.bay("soon").get("all", 0)) > 5: break
+		_run(20.0)
+	var n := int(p.bay("soon").get("all", 0)); if n <= 5: print("  never more than five come later"); return
+	ok(p.bay("soon").list.size() <= 4 and p.later.visible and p.later.words() == "%d more" % (n - p.bay("soon").list.size()), "%d of %d come later, the line says %s" % [p.bay("soon").list.size(), n, p.later.words()])
+	var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = true; p.later._gui_input(e); ok(p.bay("soon").list.size() == n and p.later.words() == "Show fewer", "a touch shows all %d: %d" % [n, p.bay("soon").list.size()])
+	var last: int = p.bay("soon").list[-1]; p.later._gui_input(e); ok(p.bay("soon").list.size() <= 4 and not last in p.bay("soon").list, "another touch only the first")
+	Game.select(p.strips[last].ac if p.strips.has(last) else Sim.aircraft.filter(func(a): return a.id == last)[0]); p.tick(0.1); ok(last in p.bay("soon").list, "the chosen plane is always shown")
+	p.set_show("all"); ok(not p.later.visible, "with everybody shown there is no such line"); p.set_show("mine"); Game.select(null); p.tick(0.1)

@@ -435,6 +435,7 @@ func _fill(c: Dictionary) -> void:
 		"expert": if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND")
 	if lvl == "controller" and PanelCommon.guide(c.t) == 0:      # ten clean ones: from now on the real decisions stay open
 		for k in YOURS: add.erase(k)
+	if lvl == "controller" and c.t == "CROSS" and ac.request == &"CROSS": var asked := InstructionBook.truth(_public(c), ac, pos); if asked.has("runway"): add.runway = asked.runway      # he has named this one himself
 	var allowed := {}
 	var trial2 := _public(c); trial2.merge(add)
 	for s in InstructionBook.slots(trial2, ac, pos):
