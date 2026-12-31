@@ -1,6 +1,6 @@
 # Boss Mode, the deeper version: the plan
 
-Design, not built yet.
+The plan as it was written. What is in the game now is described in `BOSS_DESK.md`; where the two differ, that file is right. In the game: people who say only what they can know, signs that somebody has to look into, spares and services with a price, requests with a date, the page "Agreed", and two promises that need the same person. Built and tested but not in the evening: the change-over at 18:00 (`boss/handover.gd`), because five people would get another name and voice at once.
 
 ## 1. What is missing today
 

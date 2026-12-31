@@ -80,11 +80,15 @@ func memory() -> void:
 	var life := shift(["TWR"]); life.pilots.memory = {}; var ac: Aircraft = Sim.aircraft[0]; life.pilots.flying.erase(ac.id); life.pilots.seat(ac, crew("visual")); life.pilots._heard[ac.id] = true; life.pilots.impression(ac, 1, "favour"); var id: String = crew("visual").id
 	life = shift(["TWR"]); var m := life.pilots.past(id); ok(int(m.met) == 1 and int(m.good) == 1 and m.last == "favour", "forgotten: %s" % [m]); ok("last time" in life.pilots._hello(null, crew("visual")), "no word about last time")
 
+func life_kinds(desk: String) -> Array: return {"APP": ["visual", "speed"], "TWR": ["sidestep", "wind", "not_ready"], "GND": ["stop"], "DEL": ["level", "early"]}[desk]
+
 ## Every favour can be asked for; yes gives the real order, no is said on the radio.
 func favours() -> void:
 	var seen := {}; var yes := {}; var plans := {"APP": {"weather": "fair"}, "TWR": {"weather": "rain"}, "GND": {}, "DEL": {}}
 	for desk in plans:
-		for round in 2:
+		var kinds: Array = life_kinds(desk)
+		for round in 5:                          # what is asked for is a matter of chance: go on until everything has come up
+			if round > 1 and kinds.all(func(k: String) -> bool: return seen.has(k)): break
 			var life := shift([desk], plans[desk].merged({"seed": 20 + round, "traffic": 0.7})); var next := 0.0; var ai: AIControllers = Sim.ai; var try := 30.0
 			for i in 15000:
 				Sim.step(0.1); s.advance(0.1)

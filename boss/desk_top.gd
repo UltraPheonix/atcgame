@@ -301,8 +301,8 @@ func _light() -> void:
 	_glow = on; _mat("opal").set_shader_parameter("glow", WARM * 2.6 * on * on); _mat("lamp_opal").set_shader_parameter("glow", Vector3(1.0, 0.86, 0.68) * 3.4 * on if lamp_on else Vector3.ZERO); _spot.light_energy = 0.9 * on if lamp_on else 0.0; _spot.visible = _spot.light_energy > 0.0
 
 func _voices() -> void:
-	var ear := AudioStreamPlayer.new(); ear.bus = &"RadioRx" if AudioServer.get_bus_index("RadioRx") >= 0 else &"Master"; add_child(ear); _voice.ear = ear
-	var r := AudioStreamPlayer3D.new(); r.bus = ear.bus; r.unit_size = 1.6; r.max_distance = 14.0; r.position = Vector3(-0.49, 1.0, -0.98); add_child(r); _voice.room = r
+	var ear := AudioStreamPlayer.new(); ear.bus = &"Phone" if AudioServer.get_bus_index(&"Phone") >= 0 else &"Master"; add_child(ear); _voice.ear = ear
+	var r := AudioStreamPlayer3D.new(); r.bus = &"Ear" if AudioServer.get_bus_index(&"Ear") >= 0 else &"Master"; r.unit_size = 1.6; r.max_distance = 14.0; r.position = Vector3(-0.49, 1.0, -0.98); add_child(r); _voice.room = r
 
 ## Somebody speaks: at the ear when he is on the telephone, else from the loudspeaker in the corner of the desk.
 func say(who: String, text: String, how: String) -> void:
@@ -311,14 +311,14 @@ func say(who: String, text: String, how: String) -> void:
 	if BossAround.takes(who, how): return                  # he stands beside the desk and says it himself
 	var where := "ear" if how == "phone" and phones.values().any(func(p: BossTelephone) -> bool: return p.up) else "room"; var v: Object = Radio.voices; var key := ""
 	if v != null and v.has_method("prepare"): key = BossEar.key_for(who, text, &"phone" if how == "phone" else &"room")
-	if key != "": _say.append([key, where]); if _say.size() > 4: _say.pop_front()
+	if key != "": _say.append([key, where, BossEar.pitch_of(who)]); if _say.size() > 4: _say.pop_front()
 
 func _speak() -> void:
 	if _say.is_empty() or _voice.ear.playing or _voice.room.playing: return
 	var v: Object = Radio.voices; var q: Array = _say[0]
 	if v == null or v.has_failed(q[0]): _say.pop_front(); return
 	var c: Dictionary = v.clip(q[0]); if c.is_empty() or c.get("stream") == null: return
-	_say.pop_front(); var p: Node = _voice[q[1]]; p.stream = c.stream; p.volume_db = float(c.get("gain_db", 0.0)) + (-4.0 if q[1] == "ear" else linear_to_db(maxf(volume, 0.001)) - 2.0); p.play()
+	_say.pop_front(); var p: Node = _voice[q[1]]; p.stream = c.stream; p.volume_db = float(c.get("gain_db", 0.0)) + (-5.0 if q[1] == "ear" else linear_to_db(maxf(volume, 0.001)) - 2.0); p.pitch_scale = q[2]; p.play()
 
 func _process(dt: float) -> void:
 	if b() != _brain:

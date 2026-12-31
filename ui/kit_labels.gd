@@ -32,6 +32,7 @@ func solve(bounds: Rect2, dt := 1.0, solid := [], lens := [20.0, 38.0, 64.0, 100
 	var fixed := items.filter(func(it): return it.o.has("at")); var free := items if fixed.is_empty() else items.filter(func(it): return not it.o.has("at")); for it in fixed: solid = solid + [[it.o.at, 90.0]]
 	tags.forget(alive); var far := 8.0
 	for it in items: far = maxf(far, float(it.o.get("r", 12.0)))
+	tags.glide = not big      # half way to its new place a name would lie on others; what keeps it from hopping about is _rest
 	rects = tags.place(free, bounds, lens.map(func(l): return l * k), dt, far * 1.4, solid)
 	for it in fixed: rects[it.key] = it.o.at
 	if big: _rest(items, solid, bounds, dt)
@@ -47,9 +48,10 @@ var _view: Variant = null
 func _rest(l: Array, solid: Array, bounds: Rect2, dt: float) -> void:
 	if view != _view or dt <= 0.0: _view = view; _held.clear()
 	for id in _held.keys(): if not rects.has(id): _held.erase(id)
+	var new := {}      # the places as they were found, all of them free of each other
 	for it in l:
 		if not rects.has(it.key): continue
-		var r := Rect2((rects[it.key] as Rect2).position.round(), rects[it.key].size); rects[it.key] = r
+		var r := Rect2((rects[it.key] as Rect2).position.round(), rects[it.key].size); rects[it.key] = r; new[it.key] = r
 		if not _held.has(it.key): _held[it.key] = [r, it.p, 0.0]; continue
 		var q: Array = _held[it.key]; q[2] = lerpf(q[2], it.p.distance_to(q[1]) / dt, minf(dt * 2.0, 1.0)); q[1] = it.p; var h := Rect2(q[0].position, r.size); var way := h.position.distance_to(r.position); var slack := clampf(q[2] * 2.2, 5.0, 70.0)
 		if way > slack and way < slack * 2.0 and not it.o.has("at"): # half a step ahead of a plane that rolls, so that the name rests longer
@@ -57,6 +59,11 @@ func _rest(l: Array, solid: Array, bounds: Rect2, dt: float) -> void:
 		elif way > slack: h = r
 		if h != r and not _free(it, h, l, solid) and (way > slack or _free(it, r, l, solid)): h = r      # both lie on something: then it stays
 		q[0] = h; rects[it.key] = h
+	var ids := new.keys()      # one that rests may lie where the next one has to go: then both take their new places
+	for i in ids.size():
+		for j in i:
+			if (rects[ids[i]] as Rect2).grow(-2.0).intersects((rects[ids[j]] as Rect2).grow(-2.0)) and not (new[ids[i]] as Rect2).grow(-2.0).intersects((new[ids[j]] as Rect2).grow(-2.0)):
+				for id: Variant in [ids[i], ids[j]]: rects[id] = new[id]; _held[id][0] = new[id]
 func _free(it: Dictionary, h: Rect2, l: Array, solid: Array) -> bool:
 	if h.grow(float(it.o.get("r", 12.0)) * 0.8).has_point(it.p): return false
 	for q in l: if q.key != it.key and (h.has_point(q.p) or rects.has(q.key) and h.intersects(rects[q.key])): return false

@@ -15,3 +15,30 @@ English speakers 0 to 27 (American women 0-10, men 11-19, British women 20-23, m
 5. **Every way sounds different:** aircraft radio (300 to 3000 Hz, compressor, cockpit of that type behind it, distance, squelch tail, weak and noisy far away, a squeal when two talk at once), vehicle radio with an engine behind, telephone, red line, loudspeaker in the hall, and a clean voice in the room that comes from where the person sits.
 6. **Your own voice** in the headset: natural, a little sidetone, can be switched off.
 7. **Measured:** time from order to sound, loudness even to 1.5 dB, no clipping, no cut-off ends, 40 minutes of dense traffic without a missing line, memory under 700 MB.
+
+## How the radio sounds (audio/audio.gd, radio/speaker.gd, radio/cast.gd)
+One voice has two buses: **WayN** is his microphone and transmitter (band, presence, automatic level, overdrive), **SetN** the receiver of this one voice in the tower. Hiss, clicks and crackle join on the Set; it evens out the level, and its volume is how loud the frequency is (`Audio.level_way`), behind the automatic level: 8 dB softer is 8 dB softer, words and noise alike. Then RadioRx, or the spare set, the loudspeaker or one side. Clips without a RadioSpeaker use the bus Ear.
+Never squeeze harder than now: with 16 dB of make-up gain the cockpit came up in every pause and was as loud as the words. `tests/voices_air_test.gd` records every scene from the engine and measures it (in real time, without `--fixed-fps`):
+
+| dB between the words and what is behind them, 0.35 to 1.85 s after the last word | before | now |
+|---|---|---|
+| jets (flying, climbing, on the ground, heavy, business) | -0.2 to 1.2 | 14 to 17 |
+| helicopter | -0.1 | 9.0 |
+| propeller, piston | 0.1, 1.7 | 14.9, 14.7 |
+| fire truck, car | 0.9, 0.5 | 13.4, 15.2 |
+| a frequency set 8 dB / 16 dB softer is softer by | 1.2 / 2.7 | 8.0 / 16.0 |
+
+Every crew comes in a little softer or louder than the next (-5 to +2 dB, never below -3 in an emergency), the same all day.
+
+## Who answers when (radio/radio.gd, radio/speaker.gd)
+On a busy frequency people wait for each other for a third of a second, not for one or two. An answer comes after a time that is mostly short and sometimes long: log-normal, in the middle 0.35 s on Tower and 0.52 s on Approach. The button is pressed a moment before the first word and let go a moment after the last (`BUTTON`), and the frequency belongs to a line as long as its sound really lasts (`air_time()`), not as long as the text was estimated: a quick voice frees it earlier, a slow one is never cut off. `tests/voices_turns_test.gd` holds that: 4.10 s of words take the frequency for 4.40 s, and 8.70 s of words in a slot of 7.10 s are heard to the end.
+
+## One voice for each person (radio/cast.gd)
+Whoever speaks beside you, on the telephone, on the red line and on the radio takes his voice from `RadioCast.PEOPLE` and nowhere else; `people/`, `boss/`, `field/desk/` and `core/freeplay.gd` only ask for it. In the room he talks slower than on the radio (`RadioTalker.PACE`), and the room answers a little (bus Room, a short reverb). A crew has the same voice on every frequency and all day.
+
+## How they talk (radio/spoken.gd, radio/talker.gd, tools/voice_host/shape.h)
+Pauses are what makes a voice sound read. The helper finds the pauses inside a finished line and brings each between two limits that fit the mood (`RadioSpoken.REST`: calm 0.10 to 0.25 s, in a rush 0.05 to 0.12, in an emergency 0.20 to 0.42). Nobody breathes loudly on a radio: a breath is 0.03 of the voice, 0.08 in an emergency, and there is none in a rush. "Uh" only where somebody looks something up. Figures that belong together stay together, a squawk is never interrupted by a breath, and a comma before a callsign stays. The subtitle is the text before any of this, so it has the same words as the voice.
+An order to the helper is one line with ten fields (`tools/voice_host/voice_host.c`, protocol 2): pitch, melody, breath and the two limits of the pauses go with every line.
+
+## Fear is higher (radio/spoken.gd FEAR, tools/voice_host/bend.h)
+Somebody with a dead engine speaks about a quarter higher and with more melody, not only faster. The helper bends the finished line (PSOLA: whole periods of the voice are moved, words and formants stay), at most 1.25 times up. Tense crews get 1.10. It costs 50 to 80 ms a line, once, in the helper.

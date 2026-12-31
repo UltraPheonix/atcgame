@@ -1,7 +1,7 @@
 class_name LinkTeams
 extends RefCounted
 ## Ops 1, the snow team and the electrician on the Tower frequency. They ask, a controller answers, and only then does anybody drive onto a
-## runway. The answer comes from the player (command screen, airfield desk or one key) or from the AI tower, which waits for a gap that is long
+## runway. The answer comes from the player (radio screen, airfield desk or one key) or from the AI tower, which waits for a gap that is long
 ## enough, asks Approach for one, or moves the traffic to the other runway for long work. Nobody stays when an aircraft comes too close.
 ##
 ##   permit(job id) / hold(job id) / call_off(job id)    say it on the radio, then it happens
@@ -102,7 +102,7 @@ func _changed(j: Dictionary, s: Dictionary) -> void:
 			var tail := func(): _team_says(j, "entering runway %s, will report vacated" % rw, &"VEHICLE_READBACK")
 			if not s.said_permit: s.by_desk = true; _tower_says(j, "proceed onto runway %s, report vacated" % rw, tail)
 			else: tail.call()
-			sys.close_runway(j.pair, "team%d" % j.id, "%s is on it" % j.name, need(j) > LONG); sys.note("ops", "%s entered runway %s for %s" % [j.name, j.pair, WHAT[j.kind]])
+			sys.close_runway(j.pair, "team%d" % j.id, "%s is on it" % (j.name if j.name.begins_with("Ops") else "The " + j.name.to_lower()), need(j) > LONG); sys.note("ops", "%s entered runway %s for %s" % [j.name, j.pair, WHAT[j.kind]])
 		"leaving":
 			if j.done < 1.0:
 				if not s.off: s.off = true; _tower_says(j, "vacate runway %s now" % rw)        # called off at the airfield desk

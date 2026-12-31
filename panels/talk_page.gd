@@ -1,330 +1,419 @@
-extends "res://panels/command_page.gd"
-## The radio glass of a desk, to the right of its map (panels/work.gd): what was said on top, below it the chosen plane, one row for each part of the order with the choices as words, the sentence
-## in full, and one white key that says it. Everything that can be ordered is reached here; the card on the map only has the usual answers.
-## A part that is known has its value in white and is changed with a touch. A part that still waits for a choice has its caption in orange. A choice that needs a dial or a long list opens in place of
-## the other rows. What can be ordered and what belongs into it comes from ui/composer.gd and core/instruction_book.gd; what a row is called and what stands together is here.
+extends "res://panels/command_area.gd"
+## The radio glass of a desk, to the right of its map (panels/work.gd). The sentence is the screen: what the pilot will hear stands there in large letters, every word that can be changed in a grey
+## box, a missing one in orange. From top to bottom, always in the same places: who else waits; the chosen plane and what it said; the sentence; and below it either all orders of the desk or the
+## choices for the word that was touched. The sentence goes out with the bar "Say it" on the metal below (panels/command.gd), and nowhere else.
+##
+## What can be ordered comes from ui/composer.gd (brain) and core/instruction_book.gd, the words for it from talk_words.gd, the lines of the sentence from talk_sentence.gd, the choices from talk_pick.gd.
 
+const Words := preload("res://panels/talk_words.gd")
+const Sentence := preload("res://panels/talk_sentence.gd")
+const Pick := preload("res://panels/talk_pick.gd")
 const Answers := preload("res://panels/work_answers.gd")
-const Style := UiKit.Style
-const PAD := 26.0
-const COL := 186.0                       ## from the caption to the choices
-const HEADLINE := 60.0
-const NAME_H := 66.0
-const FOOT_H := 100.0
-const LINE_MIN := 46.0
-const LINE_MAX := 62.0
-## What the parts are called
-const CAP := {"runway": "Runway", "at": "At", "after": "Then", "final": "Coming in", "wake": "Careful behind", "heading": "After take-off", "wind": "Wind", "sequence": "Number", "follow": "Follow", "follow_nm": "It is ahead", "approach": "Approach", "traffic": "On the runway", "exit": "Leave at",
-	"alt": "Climb to", "reason": "Because", "side": "Turn", "name": "Leave at", "pos": "Send to", "freq": "On", "id": "Traffic", "clock": "Where", "nm": "How far", "dir": "Flies", "to": "Give way to", "what": "Ask", "gear": "Nose wheel", "signal": "Light"}
-## Parts that stand in one row, by the first of them: they are one thought.
-const WITH := {"runway": ["at"], "sequence": ["follow", "follow_nm"], "clock": ["nm", "dir", "alt"], "pos": ["freq"], "side": ["name"], "to": ["side"], "nm": ["dir"]}
-## Choices that are the player's own: they stand there as words, the chosen one among them. Everything else is a fact, and only its value is shown.
-const DECIDE := ["after", "heading", "exit", "reason", "short", "side", "name", "what", "signal", "follow", "to", "id", "gear", "turn", "until", "then", "fix", "sid", "face", "wake"]
-## The words of a choice, where the label of the book is too long or says too little: "order/part/value"
-const WORDS := {"CROSS/after/": "goes on", "CROSS/after/short": "stops before the next one", "CROSS/after/ground": "calls Ground", "TAKEOFF/heading/-1": "as on its route", "TAKEOFF/heading/-2": "straight on", "TAKEOFF/wake/": "nobody", "LAND/traffic/": "nobody", "CONTINUE/traffic/": "nobody", "LAND/traffic/departing": "one takes off",
-	"CONTINUE/traffic/departing": "one takes off", "LAND/traffic/landing": "one has landed", "CONTINUE/traffic/landing": "one has landed", "LAND/traffic/crossing": "one crosses", "CONTINUE/traffic/crossing": "one crosses", "ASK/what/nature": "what is wrong", "ASK/what/souls": "people and fuel", "ASK/what/plan": "their plan", "ASK/what/help": "what help"}
-const FREE := {"LAND/exit": "where it likes", "GO_AROUND/reason": "say no reason"}      ## a part that may be left out: the word for it
-const NOBODY := ["TRAFFIC", "WIND", "ASK", "EXIT", "TELL_GEAR", "ROGER", "STANDBY"]     ## what can go with another order: the row "Also say"
-const ALSO := {"TRAFFIC": "traffic", "WIND": "wind", "ASK": "ask the crew", "EXIT": "where to leave", "TELL_GEAR": "its wheels", "ROGER": "roger", "STANDBY": "stand by"}
+const Route := preload("res://panels/work_route.gd")
+const Gate := preload("res://panels/work_gate.gd")
+const P := Aircraft.Phase
 
-var waits := Control.new()               ## how long the chosen plane waits: every second only this is drawn again
-var _since := -1.0
-var _wait_at := Vector2.ZERO
-var rows: Array = []                     ## what stands there now, for tests: [{cap, items: [{id, t, on}], open}]
-var heard: Array = []                    ## and of the conversation: [{who, ac}]
+const X := 32.0
+const W := 796.0
+const WHO := 126.0
+const SAY := 264.0
+const LOW := {&"TWR": 604.0, &"GND": 604.0, &"APP": 656.0, &"DEL": 656.0}       ## where the lower part begins: fixed for each desk
+const END := 1030.0
+const KEY_H := 46.0
+const GAP := Vector2(8, 6)
+const S := 24                                ## letters of everything that is not the plane or the sentence
+const QUESTIONS := {"nature": "What is wrong?", "souls": "How many people, how much fuel?", "plan": "What do you want to do?", "help": "What help do you need?"}
+
+var list: Array = []                         ## who calls or needs something soon, most urgent first (brain.due)
+var band: Array = []                         ## what stands in the two places at the top
+var rows: Array = []                         ## the lines of the sentence as they stand there now, for tests
+var said := ""                               ## and the whole sentence
+var half := {}                               ## a value that takes two touches (wind, height), after the first one
+var _touched := {}
+var _alone := ""                             ## an order without any word to change whose box was touched
+var _all := -1                               ## the plane in trouble for which "All orders" was touched
+var _why := ["", 0]                          ## why the last faint key cannot be used, and until when it stands there
+var _from := 0                               ## the first line of a long list
+var _open := ""
+var _due := true
 
 func _init() -> void:
-	super._init(); counts = false; waits.name = "Waits"; waits.mouse_filter = Control.MOUSE_FILTER_IGNORE; waits.draw.connect(_draw_waits); add_child(waits)
-func also() -> String: var a: Aircraft = panel.ac(); return "" if a == null else kind_of(a) + str(int(Sim.time * 0.5) if not brain.stack.is_empty() else 0)
-func second() -> void: if _since >= 0.0: waits.queue_redraw()
-func _draw_waits() -> void:
-	if _since >= 0.0: var a: Aircraft = panel.ac(); UiKit.label(waits, Rect2(size.x - PAD - 140, _wait_at.y, 140, 46), UiKit.mmss(Sim.time - _since), Style.S_NAME_TIME, UiKit.BAD if a != null and PanelCommon.sos(a) else UiKit.WAIT, UiKit.RIGHT, true)
+	super._init()
+	part("Band", _paint_band, func(): return band.map(func(q): return [q.st, q.name, q.t, q.get("since", -1.0)]))
+	part("Who", _paint_who, func(): var a: Aircraft = panel.ac(); return [_key(), Words.kind_of(a) if a != null else "", _quote(a), brain.wrong().get("wrong"), brain.can_correct(), PanelCommon.sos(a) if a != null else false, Game.is_player(panel.position_id)])
+	part("Say", _paint_say, func(): return [_key(), _line(), brain.reply().get("wait", false), Radio.log.size() if panel.ac() == null else 0, Radio._greeted.get(panel.ac().id if panel.ac() != null else -1, &"")])
+	part("Low", _paint_low, _low_shows)
+	part("Clock", _paint_clock, func(): return [_waits(), int(Sim.time) if not _waits().is_empty() else 0])
+func low() -> float: return LOW[panel.position_id]
 
-## An order from the metal or from the list: it takes the place of what stood there by itself and of an order that is about something else.
-func say(t: String) -> void:
-	if brain.cmd_of(t).is_empty() and WorkScreen.untouched(brain.stack): brain.clear()
-	super.say(t)
+## All that the call depends on.
+func _key() -> Array:
+	var a: Aircraft = panel.ac(); return [a.id if a != null else -1, a.controller if a != null else &"", panel.mine(), hash(brain.stack), brain._sig, page(), brain.editing, brain.blank, brain.entry, _alone, brain.help()]
+func _low_shows() -> Array:
+	var a: Aircraft = panel.ac(); var gate: Array = [Gate.picked, Gate.said(), Gate.state(Gate.picked) if Gate.picked != "" else "", Gate.held(a), Gate.icy(a), Gate.shut(a.stand) if a != null and a.stand != "" else false] if panel.position_id in [&"GND", &"DEL"] else []
+	return [_key(), str(half), _from, _why[0], gate, PanelCommon.crew(a) if a != null else [], int(Sim.time * 0.5) if brain.current_slot().get("kind", "") == "traffic" or a == null else 0]
 
-func paint() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG); _since = -1.0; rows = []; heard = []; _bar(); var a: Aircraft = panel.ac()
-	if a == null: _nobody_there()
-	elif page() == "other": _far(a)
-	else: _order_of(a)
-	waits.visible = _since >= 0.0; waits.queue_redraw(); meter.queue_redraw()
+# ------------------------------------------------------------------ what it shows now
+## "" nobody chosen, "other" a plane of another desk, "pick" the choices for one word, "ask" the questions to a crew in trouble, "orders" all orders of the desk
+func page() -> String:
+	var a: Aircraft = panel.ac(); if a == null: return ""
+	if not panel.mine(): return "other"
+	if not brain.current_slot().is_empty() or _alone != "" and not brain.cmd_of(_alone).is_empty(): return "pick"
+	return "ask" if PanelCommon.sos(a) and a.emergency != "radio" and _all != a.id and not PanelCommon.crew(a).is_empty() else "orders"
 
-func _bar() -> void:
-	draw_rect(Rect2(0, 0, size.x, HEADLINE), UiKit.UP); var s := state(); UiKit.label(self, Rect2(PAD, 0, 120, HEADLINE), "Radio", Style.S_HEADLINE, UiKit.ON, UiKit.LEFT, true); UiKit.label(self, Rect2(PAD + 104, 0, 160, HEADLINE), str(Airport.FREQ.get(panel.position_id, "")), Style.S_HEADLINE, UiKit.TEXT)
-	UiKit.label(self, Rect2(size.x - 330, 0, 330 - PAD, HEADLINE), {"Two at once": "Two call at once"}.get(s[0], s[0]), Style.S_HEADCAP, UiKit.FAINT if s[1] == UiKit.DIM else s[1], UiKit.RIGHT); wave = Rect2(PAD + 270, 14, 220, 32)
+func update(_force := false) -> void:
+	_due = true; if _why[0] != "" and Time.get_ticks_msec() > _why[1]: _why[0] = ""
+	look()
+func think() -> void:
+	var now := "%s|%s|%s" % [panel.ac().id if panel.ac() != null else -1, brain.editing, brain.blank]
+	if now != _open: _open = now; half = {}; _touched = {}; _from = 0; _why[0] = ""
+	if brain.editing != _alone and brain.blank != "": _alone = ""
+	if panel.ac() == null or panel.ac().id != _all: _all = -1
+	if _due: _due = false; list = brain.due(panel.position_id) if Game.is_player(panel.position_id) else []; _look_who()
 
-# ------------------------------------------------------------------ what was said
-## The latest words on this frequency from top to bottom, as many as fit. A touch on one chooses the plane it came from or went to.
-func _conversation(y0: float, y1: float) -> void:
-	var out := []; var room := y1 - y0; var w := size.x - PAD * 2.0 - 150.0; var fs := Style.S_HEAR; var last := {}
-	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 160), -1):
+## Who waits is asked four times a second, but the words are looked up again only when somebody new calls, something was said, or a call was begun.
+var _whose := 0
+func _look_who() -> void:
+	var a: Aircraft = panel.ac(); var drafts: Array = brain._drafts.keys().filter(func(id): return not brain._drafts[id].is_empty()); var last: Dictionary = Radio.log[-1] if not Radio.log.is_empty() else {}
+	var h := hash([a.id if a != null else -1, Radio.log.size(), last.get("time", 0.0), last.get("text", ""), int(Sim.time / 5.0), drafts, list.map(func(x): return [x.ac.id, x.calling, x.rank >= 60.0, x.tone, x.since, x.ac.phase, x.ac.assigned_runway, x.ac.emergency])])
+	if h != _whose: _whose = h; band = _band_now()
+
+## Two places: who else waits, or the last thing heard. A call that was begun for another plane has the second one.
+func _band_now() -> Array:
+	var a: Aircraft = panel.ac(); var pos: StringName = panel.position_id; var waits := []; var kept := {}; var heard := {}; var none := {"st": "none", "name": "Nobody else waits" if a != null else "Nobody waits", "t": "", "ac": null}
+	for x in list: if x.ac != a and (x.calling or x.rank >= 60.0): waits.append({"st": "wait", "name": x.ac.callsign, "t": _wants(x), "short": Answers.wish(x), "ac": x.ac, "since": x.since if x.calling else -1.0, "bad": x.tone == "emergency"})
+	for id in brain._drafts: var o: Aircraft = Sim.by_id(id); if o != null and o != a and o.controller == pos and not brain._drafts[id].is_empty(): kept = {"st": "kept", "name": o.callsign, "t": "Your call is begun and not said yet", "ac": o}
+	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 40), -1):
+		var m: Dictionary = Radio.log[i]; var o: Aircraft = Sim.by_id(int(m.get("ac_id", -1))); if Sim.time - float(m.time) > 120.0: break
+		if heard.is_empty() and m.pos == pos and m.get("from", "") == "PILOT" and o != null and o != a and not waits.any(func(q): return q.ac == o) and kept.get("ac") != o: heard = {"st": "old", "name": o.callsign, "t": Words.short(str(m.text), o), "short": Answers.doing(o).left(1).to_upper() + Answers.doing(o).substr(1), "ac": o}
+	if not kept.is_empty(): return [waits[0] if not waits.is_empty() else none, kept]
+	if waits.size() > 1: return waits.slice(0, 2)
+	if waits.size() == 1: return [heard, waits[0]] if not heard.is_empty() else waits
+	return [heard, none] if not heard.is_empty() else [none]
+## What it asked for in its own words, or what it needs next
+func _wants(x: Dictionary) -> String:
+	if x.tone == "emergency": return PanelCommon.trouble(x.ac)
+	if x.ac.phase == P.LINED_UP: return "Lined up on %s, waits for take-off" % x.ac.assigned_runway
+	var m := Words.last_of(x.ac, panel.position_id) if x.calling and x.tone != "ask" else {}; return Words.short(str(m.text), x.ac) if not m.is_empty() and float(m.time) > x.since - 20.0 else Answers.wish(x)
+func _quote(a: Aircraft, n := 2) -> Array:
+	if a == null or not panel.mine(): return [[], 26]
+	if a.emergency == "radio" and PanelCommon.sos(a): return [["No answer on the radio"], 26]
+	var m := Words.last_of(a, panel.position_id); return Words.quote(str(m.text), a, W - 12.0, n) if not m.is_empty() else [[], 26]
+## [height, since] of every waiting time on the glass
+func _waits() -> Array:
+	var out := []; for i in band.size(): if Answers.waited(band[i].get("since", -1.0)) != "": out.append([10.0 + i * 52.0, band[i].since, band[i].get("bad", false)])
+	var a: Aircraft = panel.ac(); if a != null and panel.mine() and not PanelCommon.sos(a): for x in list: if x.ac == a and x.calling and Answers.waited(x.since) != "": out.append([WHO, x.since, false])
+	return out
+
+# ------------------------------------------------------------------ the top
+func _paint_band() -> void:
+	for i in band.size():
+		var q: Dictionary = band[i]; var r := Rect2(X, 10.0 + i * 52.0, W, KEY_H); var id := "band_%d" % i; var c := {"wait": UiKit.WAIT_BG, "kept": UiKit.UP2}.get(q.st, Color.TRANSPARENT) as Color
+		if hot == id: c = _lit(c if c.a > 0.0 else UiKit.UP)
+		if c.a > 0.0: UiKit.box(on, r, c, 3)
+		var strong: bool = q.st in ["wait", "kept"]; var nw := UiKit.width(q.name, S, strong); UiKit.label(on, Rect2(X + 14, r.position.y, W - 28, KEY_H), q.name, S, UiKit.BAD if q.get("bad", false) else UiKit.ON if strong else UiKit.FAINT, UiKit.LEFT, strong)
+		if q.t != "": var x := X + 14.0 + maxf(124.0, nw + 16.0); var w := X + W - 14.0 - x - (150.0 if q.get("since", -1.0) >= 0.0 else 0.0); UiKit.label(on, Rect2(x, r.position.y, w, KEY_H), q.t if UiKit.width(q.t, S) <= w else q.get("short", q.t), S, UiKit.TEXT if strong else UiKit.FAINT)
+		if q.get("ac") != null: target(id, r, panel.choose.bind(q.ac))
+func _paint_clock() -> void:
+	for q in _waits(): UiKit.label(on, Rect2(X, q[0], W - (14.0 if q[0] < WHO else 0.0), KEY_H if q[0] < WHO else 48.0), "waits " + UiKit.mmss(Sim.time - q[1]), S if q[0] < WHO else 26, UiKit.BAD if q[2] else UiKit.WAIT, UiKit.RIGHT, true)
+
+func _paint_who() -> void:
+	var a: Aircraft = panel.ac(); if a == null: _nobody(); return
+	var bad := PanelCommon.sos(a); var right := UiKit.width(PanelCommon.trouble(a), 26, true) if bad else UiKit.width("waits 00:00", 26, true); var w := UiKit.width(a.callsign, 40, true)
+	UiKit.label(on, Rect2(X, WHO, w + 4, 48), a.callsign, 40, UiKit.ON, UiKit.LEFT, true); UiKit.label(on, Rect2(X + w + 18, WHO, W - w - 18 - right - 20, 48), Words.kind_of(a), 25, UiKit.DIM)
+	if bad: UiKit.label(on, Rect2(X, WHO, W, 48), PanelCommon.trouble(a), 26, UiKit.BAD, UiKit.RIGHT, true)
+	var y := WHO + 48.0; var e: Dictionary = brain.wrong(); var again: bool = brain.is_fix() or brain.can_correct() and (not e.is_empty() or brain.help() == "expert"); var l: Array = _quote(a, 1 if again else 2)
+	for t in l[0]: UiKit.label(on, Rect2(X, y, W, 36), t, l[1], UiKit.TEXT); y += 36.0
+	if not again: return
+	y = WHO + 84.0; var r := _key_at("fix", Rect2(X + W - UiKit.width("Correct the readback", S, true) - 28.0, y, 0, KEY_H), "Correct the readback", brain.fix, "in" if brain.is_fix() else "")
+	if brain.is_fix() and e.is_empty(): e = Radio.pending_error(a)
+	if e.is_empty() or brain.help() == "expert": return
+	var x := X; var s: Dictionary = InstructionBook.slots(e.cmd, a, panel.position_id).filter(func(q): return q.key == e.key).pop_front() if e.has("cmd") else {}; if s == null: s = {}
+	for q in [["You said", _value(s, e.right), UiKit.ON], ["They answered", _value(s, e.wrong), UiKit.BAD]]:
+		if x > X and x + UiKit.width(q[0], 26) + UiKit.width(q[1], 36, true) + 14.0 > r.position.x: UiKit.label(on, Rect2(x, y, r.position.x - x - 12.0, KEY_H), "%s %s" % [q[0], q[1]], 26, q[2]); break
+		UiKit.label(on, Rect2(x, y, 300, KEY_H), q[0], 26, UiKit.DIM); x += UiKit.width(q[0], 26) + 8.0; var fs := 36 if q[1].length() < 8 else 26; UiKit.label(on, Rect2(x, y, 400, KEY_H), q[1], fs, q[2], UiKit.LEFT, true); x += UiKit.width(q[1], fs, true) + 32.0
+static func _value(s: Dictionary, v: Variant) -> String: return InstructionBook.value_text(s, v).trim_suffix(" kt").trim_suffix(" nm") if not s.is_empty() else str(v)
+
+# ------------------------------------------------------------------ the sentence
+## [words, colour] at the right above the sentence: something that is true and speaks against it, never what to do about it
+func _line() -> Array:
+	if brain.hint != "": return [brain.hint, UiKit.WAIT]
+	var a: Aircraft = panel.ac(); var pos: StringName = panel.position_id
+	if PanelCommon.radio_fault(pos) != "" and Game.is_player(pos): return ["Your radio is dead. " + Words.way_out(pos), UiKit.BAD]
+	if a == null or not panel.mine(): return ["", UiKit.DIM]
+	if not a.on_ground and PanelCommon.sos(a) and a.emergency == "radio" and brain.stack.any(func(c): return c.t != "LIGHT"): return ["It cannot hear you, it only sees the light", UiKit.BAD]
+	var m: Dictionary = brain.on_air(pos); if str(m.get("kind", "")) == "BLOCKED": return ["Two call at once", UiKit.WAIT]
+	if brain.wants_repeat() and brain.stack.any(func(c): return c.has("_again")): return ["It did not hear you", UiKit.WAIT]
+	if brain.help() != "expert":
+		var t: String = brain.advice(); if t == "": t = Answers.fact(brain)
+		if t != "": return [t, UiKit.ARR]
+		var l: Dictionary = brain.last; if brain.stack.is_empty() and not l.is_empty() and l.ac_id == a.id and not l.issues.is_empty() and Time.get_ticks_msec() - int(l.real) < 12000: return ["%s %s" % [str(l.issues[0].label), "was left out" if l.issues[0].level == "missing" else "was wrong"], UiKit.WAIT]
+	return ["Touch a marked word to change it" if page() == "orders" and not brain.stack.is_empty() and brain.help() != "expert" else "", UiKit.DIM]
+func _freq() -> String: return "%s %s" % [PanelCommon.desk_name(panel.position_id), Sentence.full(str(Airport.FREQ.get(panel.position_id, "")))]
+
+func _paint_say() -> void:
+	var end := low(); on.draw_rect(Rect2(0, SAY, size.x, end - SAY), UiKit.UP); rows = []; said = ""; var a: Aircraft = panel.ac(); var line := _line(); var show: bool = brain.stack.any(func(c): return c.t == "LIGHT"); var r: Dictionary = brain.reply(); var sent: bool = brain.stack.is_empty() and r.get("wait", false) and str(r.get("atc", "")) != "" and panel.mine()
+	var cap := "Heard on " + _freq() if a == null else "" if not panel.mine() else "You will show with the signal lamp" if show else ("You said on " if sent else "You will say on ") + _freq(); var cw := UiKit.width(cap, S)
+	if line[0] == "" or UiKit.width(line[0], S) <= W - cw - 30.0: UiKit.label(on, Rect2(X, SAY + 14, W, 36), cap, S, UiKit.DIM)
+	elif line[1] == UiKit.DIM: UiKit.label(on, Rect2(X, SAY + 14, W, 36), cap, S, UiKit.DIM); line = ["", UiKit.DIM]
+	else: cw = -30.0
+	UiKit.label(on, Rect2(X + cw + 30.0, SAY + 14, W - cw - 30.0, 36), line[0], S, line[1], UiKit.RIGHT if cw > 0.0 else UiKit.LEFT)
+	if a == null: _heard(SAY + 50.0, end - 10.0); return
+	if not panel.mine(): _far(a); return
+	var y0: float = SAY + 50.0; var groups: Array = [[{"s": Words.tidy(str(r.atc)), "t": "", "k": "", "st": ""}]] if sent else Sentence.pieces(brain); var q := Sentence.lay(groups, W, end - 10.0 - y0); var fs: int = q.fs; var lh: float = q.lh; rows = q.rows
+	for i in q.rows.size():
+		var y: float = y0 + i * lh
+		for w: Dictionary in q.rows[i]:
+			said += w.s + " "; var b := Rect2(X + w.x, y + 1.0, w.w, clampf(lh - 8.0, 33.0, 68.0)); if not w.box: UiKit.label(on, Rect2(b.position, Vector2(b.size.x + 2.0, b.size.y)), w.s, fs, UiKit.DIM if sent else UiKit.TEXT); continue
+			var id := "word_%s_%s" % [w.t, w.k]; var here: bool = brain.editing == w.t and brain.blank == w.k and w.k != "" or _alone == w.t and w.k == "*"; var miss: bool = w.st == "open" and not here
+			if miss: UiKit.box(on, b, UiKit.WAIT_BG if hot != id or w.k == "" else _lit(UiKit.WAIT_BG), 3, UiKit.WAIT, 2)
+			else: UiKit.box(on, b, UiKit.ON if here and w.st != "open" else UiKit.WAIT if here else _lit(UiKit.UP3) if hot == id else UiKit.UP3, 3)
+			UiKit.label(on, Rect2(b.position.x + Sentence.PAD, b.position.y, b.size.x - Sentence.PAD * 2.0 + 2.0, b.size.y), w.s, fs, UiKit.WAIT if miss else UiKit.ON_INK if here else UiKit.ON, UiKit.LEFT, true)
+			if w.k != "": target(id if on.targets.all(func(t): return t.id != id) else id + "_%d" % on.targets.size(), b, _word.bind(w.t, w.k))
+func _word(t: String, k: String) -> void:
+	_why[0] = ""; if k == "*": _alone = t; brain.close_editor(); queue_redraw(); return
+	_alone = ""; brain.open_blank(t, k)
+
+## The last things said on this frequency, the newest at the bottom. A touch chooses the plane.
+func _heard(y0: float, y1: float) -> void:
+	var out := []; var room := y1 - y0
+	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 80), -1):
 		var m: Dictionary = Radio.log[i]; if m.pos != panel.position_id: continue
-		var l := UiKit.wrap(str(m.text), w, fs); if l.size() > 3: l = l.slice(0, 3); l[2] = _short(l[2] + " ...", w, fs)
-		var need := l.size() * Style.HEAR_LINE + 13.0; if need > room and not out.is_empty(): break
-		out.push_front([m, l]); room -= need; if room < 40.0: break
-	if out.is_empty(): UiKit.label(self, Rect2(PAD, y0, size.x - PAD * 2.0, 40), "Nothing was said yet", fs, UiKit.FAINT); return
-	for q in out: if q[0].get("from", "") == "PILOT": last[int(q[0].get("ac_id", -1))] = q[0]
+		var l := Array(UiKit.wrap(Words.tidy(str(m.text)), W - 150.0, S))
+		if l.size() * 32.0 + 10.0 > room: break
+		room -= l.size() * 32.0 + 10.0; out.push_front([m, l])
+	if out.is_empty(): UiKit.label(on, Rect2(X, y0, W, 40), "Nothing was said yet", S, UiKit.FAINT); return
 	var y := y0
 	for i in out.size():
-		var m: Dictionary = out[i][0]; var a: Aircraft = Sim.by_id(int(m.get("ac_id", -1))); var pilot: bool = m.get("from", "") == "PILOT"; var h: float = out[i][1].size() * Style.HEAR_LINE + 13.0; var r := Rect2(0, y - 4, size.x, h); var id := "heard_%d" % i
-		var waits_: bool = pilot and a != null and a.request != &"" and a.controller == panel.position_id and is_same(last.get(a.id), m); var c: Color = UiKit.DIM if not pilot or a == null else UiKit.BAD if PanelCommon.sos(a) else UiKit.WAIT if waits_ else UiKit.ac_color(a)
-		if hot == id and a != null: draw_rect(r, UiKit.UP)
-		UiKit.text(self, Vector2(PAD, y + 24), "You" if m.get("player", false) else (a.callsign if pilot and a != null else "Computer" if not pilot else "Pilot"), Style.S_WHO, c, true)
-		for t in out[i][1]: UiKit.text(self, Vector2(PAD + 150, y + 24), t, fs, UiKit.ON if waits_ or i == out.size() - 1 else UiKit.DIM); y += Style.HEAR_LINE
-		y += 13.0; heard.append({"who": a, "id": id}); if a != null: target(id, r, panel.choose.bind(a))
+		var m: Dictionary = out[i][0]; var a: Aircraft = Sim.by_id(int(m.get("ac_id", -1))); var pilot: bool = m.get("from", "") == "PILOT"; var id := "heard_%d" % i; var r := Rect2(X - 14, y, W + 28, out[i][1].size() * 32.0 + 6.0)
+		if hot == id: UiKit.box(on, r, UiKit.UP2, 3)
+		UiKit.label(on, Rect2(X, y + 3, 140, 32), "You" if m.get("player", false) else a.callsign if pilot and a != null else "Pilot" if pilot else "Computer", S, UiKit.ON if pilot else UiKit.DIM, UiKit.LEFT, pilot)
+		for t in out[i][1]: UiKit.label(on, Rect2(X + 150, y + 3, W - 150, 32), t, S, UiKit.TEXT if pilot else UiKit.DIM); y += 32.0
+		y += 10.0; if a != null: target(id, r, panel.choose.bind(a))
 
-# ------------------------------------------------------------------ the chosen plane and the order
-## "Citation Excel, at M"
-static func kind_of(a: Aircraft) -> String:
-	var t := StripLogic.type_name(a.type); var w := Answers.doing(a)
-	match a.phase:
-		P.LINED_UP: w = "on runway " + a.assigned_runway
-		P.TAKEOFF_ROLL: w = "takes off on " + a.assigned_runway
-		P.FINAL: w = "%s out" % many(maxi(roundi(PanelCommon.final_nm(a)), 0), "mile")
-		P.VACATING, P.HOLD_SHORT, P.TAXI_OUT: if a.request == &"CROSS" and Phraseology.hold_point(a) != "": w = "short of %s at %s" % [StripLogic.cross_runway(a), Phraseology.hold_point(a)]
-		P.CLIMB, P.ARRIVAL, P.GO_AROUND: w += ", " + feet(snappedf(a.alt(), 100.0))
-	return t + ", " + w
+# ------------------------------------------------------------------ the lower part
+func _paint_low() -> void:
+	var a: Aircraft = panel.ac()
+	match page():
+		"": _nobody_low()
+		"other": _far_low(a)
+		"pick": _picks()
+		"ask": _questions(a)
+		_: _orders(a)
 
-func _head_of(a: Aircraft, y: float) -> void:
-	var due := {}; for x in list: if x.ac == a: due = x
-	draw_rect(Rect2(0, y, size.x, size.y - y), UiKit.UP); var bad := PanelCommon.sos(a); if due.get("calling", false): _since = due.since; _wait_at = Vector2(0, y + 8)
-	var w := UiKit.width(a.callsign, Style.S_NAME, true); UiKit.label(self, Rect2(PAD, y + 6, w + 4, 50), a.callsign, Style.S_NAME, UiKit.BAD if bad else UiKit.ON, UiKit.LEFT, true); UiKit.label(self, Rect2(PAD + w + 20, y + 10, size.x - PAD * 2 - w - 20 - (130 if _since >= 0.0 else 0), 46), kind_of(a), Style.S_LIST, UiKit.DIM)
+static func _lit(c: Color) -> Color: return c.lerp(UiKit.ON, 0.14)
+## A key of the glass. st: "" can be chosen, "in" in this call, "on" the value of now, "no" not possible. note stands behind the words. A width of 0 is as wide as its words.
+func _key_at(id: String, r: Rect2, t: String, do: Callable, st := "", left := true, note := "") -> Rect2:
+	var bold := st in ["in", "on"]; if r.size.x <= 0.0: r.size.x = UiKit.width(t, S, true) + 28.0
+	var bg: Color = {"in": UiKit.UP3, "on": UiKit.ON, "no": Color.TRANSPARENT}.get(st, UiKit.UP2); if hot == id and st != "on": bg = _lit(bg) if st != "no" else UiKit.UP
+	if bg.a > 0.0: UiKit.box(on, r, bg, 3)
+	var col: Color = {"in": UiKit.ON, "on": UiKit.ON_INK, "no": UiKit.FAINT}.get(st, UiKit.TEXT); var pad := 14.0 if left else 4.0; var nw := UiKit.width(note, S) + 16.0 if note != "" else 0.0
+	UiKit.label(on, Rect2(r.position.x + pad, r.position.y, r.size.x - pad * 2.0 - nw, r.size.y), t, S, col, UiKit.LEFT if left else UiKit.CENTER, bold)
+	if note != "": UiKit.label(on, Rect2(r.position.x + pad, r.position.y, r.size.x - pad * 2.0, r.size.y), note, S, UiKit.ON_INK if st == "on" else UiKit.DIM if st != "no" else UiKit.FAINT, UiKit.RIGHT)
+	if do.is_valid(): target(id, r, do)
+	return r
+func _label(y: float, t: String, right := "", col := UiKit.FAINT, x := X, w := W) -> void: UiKit.label(on, Rect2(x, y - 3.0, w, 36), t, S, UiKit.DIM); if right != "": UiKit.label(on, Rect2(x + UiKit.width(t, S) + 20.0, y - 3.0, w - UiKit.width(t, S) - 20.0, 36), right, S, col, UiKit.RIGHT)
+func _third(i: int, y: float) -> Rect2: return Rect2(X + (i % 3) * 268.0, y + (i / 3) * (KEY_H + GAP.y), 260.0, KEY_H)
 
-func _order_of(a: Aircraft) -> void:
-	var form: bool = brain.editing != "" and not brain.cmd_of(brain.editing).is_empty(); var open: Dictionary = brain.current_slot() if form else {}; var l: Array; var dial := 0.0
-	if form and _big(open): dial = picker.height(open) + 44.0; l = [_choice_row(), _slot_row(brain.cmd_of(brain.editing), [open.key], true)]
-	else: l = _form() if form else _all_orders(a)
-	var say := _sentence_size(a); var fact := _fact(); var sh: float = say.h + (34.0 if fact[0] != "" and not brain.stack.is_empty() else 0.0); var n := 0; for r in l: r.lines = _lay(r); n += r.lines.size()
-	var floor_ := size.y - FOOT_H - sh - 12.0; var most := floor_ - HEADLINE - 24.0 - NAME_H - dial - 96.0; var rh := clampf(most / maxi(n, 1), 34.0, LINE_MAX); var y := floor_ - dial - n * rh - NAME_H
-	var top := clampf(y, HEADLINE + 110.0, 330.0); _conversation(HEADLINE + 16.0, top - 6.0); _head_of(a, top); y = top + NAME_H; rh = clampf((floor_ - dial - y) / maxi(n, 1), 34.0, LINE_MAX)
-	for r in l:
-		_row(r, y, rh); y += r.lines.size() * rh
-	if dial > 0.0:
-		var why: String = InstructionBook.why(brain.cmd_of(open_of()), open.key) if brain.help() == "trainee" else ""; UiKit.hline(self, PAD, size.x - PAD, y); UiKit.label(self, Rect2(PAD, y + 2, size.x - PAD * 2 - 150, 38), why if why != "" else "Touch it on the map, or choose here" if WorkScreen.on_map(open) else str(LOOK.get(open.where, "Choose one")), Style.S_NOTE, UiKit.DIM)
-		if brain.cmd_of(brain.editing).has(open.key): _small("back", Rect2(size.x - PAD - 140, y + 2, 140, 40), "all parts", brain.overview)
-		picker.draw(open, Rect2(PAD, y + 42, size.x - PAD * 2.0, dial - 50.0))
-	_say_box(say, fact, size.y - FOOT_H - sh); _keys_below()
-func open_of() -> String: return brain.editing
-const LOOK := {"Your decision": "Choose one", "Wind display": "The wind stands on top of the map", "Weather screen": "It stands on top of the map", "ATIS panel": "The letter stands on top of the map", "Radar": "See the planes that come in, on the map", "Surface radar": "See the map", "Flight strip": "See the left edge of the map", "Runway panel": "See the map"}
+## Where an order stands never changes, so the hand learns the places. Bold = in this call, faint = not possible now.
+func orders_of() -> Array:
+	var g: Array = Words.PLACES[panel.position_id].duplicate(true); for d in brain.descs: if d.enabled and not d.t in g[0] and not d.t in g[1] and not d.t in Words.METAL: g[1].append(d.t)
+	return g
+func _orders(a: Aircraft) -> void:
+	var y := low() + 18.0; var g := orders_of(); var free: bool = brain.stack.is_empty(); var plan: bool = panel.position_id == &"DEL"; var note: Array = [_why[0], UiKit.TEXT] if _why[0] != "" else ["The flight plan" if plan else "Faint: not possible now, touch to see why" if free else "Bold: in this call. Faint: not possible now", UiKit.FAINT]
+	for i in 2:
+		if i == 1: y += 14.0
+		var cap: String = (["Choose what to say", "Or one of these"] if free else ["Or say instead", "Add to this call"])[i]
+		if i == 0 and plan and _why[0] == "": _label(y, cap, "", UiKit.FAINT, X, 290.0); UiKit.label(on, Rect2(X + 300.0, y - 3.0, 400, 36), "The flight plan", S, UiKit.DIM)
+		else: _label(y, cap, note[0] if i == 0 else "", note[1])
+		y += 36.0; for k in g[i].size(): var id: String = g[i][k]; _key_at("say_" + id, _third(k, y) if not plan else Rect2(X, y + k * 52.0, 260.0, KEY_H), _name(id), say.bind(id), state_of(id))
+		y += (ceilf(g[i].size() / 3.0) if not plan else float(g[i].size())) * (KEY_H + GAP.y) - GAP.y
+	if plan: _plan(a, low() + 54.0)
+	if panel.position_id in [&"GND", &"DEL"]: _gate(a, y + 14.0)
 
-# ------------------------------------------------------------------ rows
-## One thing in a row. on: chosen, known: a value that is simply true, open: still to be chosen, off: not possible
-static func it(id: String, t: String, do := Callable(), o := {}) -> Dictionary: var q := {"id": id, "t": t, "do": do}; q.merge(o); return q
-func _w(q: Dictionary) -> float: return UiKit.width(q.t, Style.S_KNOWN, true) + 26.0 if q.get("known", false) else Style.word_w(q.t, q.get("on", false))
+func _name(id: String) -> String: return Words.name_of(brain.desc(id), id, "" if id != "CONTACT" else str(brain.cmd_of("CONTACT").get("pos", brain.desc("CONTACT").get("cmd", {}).get("pos", _next_desk()))))
+func _next_desk() -> String: return str({&"DEL": &"GND", &"GND": &"TWR", &"TWR": &"APP" if panel.ac() == null or not panel.ac().is_arrival else &"GND", &"APP": &"CTR" if panel.ac() == null or not panel.ac().is_arrival else &"TWR"}[panel.position_id])
+func state_of(id: String) -> String:
+	var t := id.get_slice("/", 0); var c: Dictionary = brain.cmd_of(t) if not brain.is_fix() else {}
+	var k := id.get_slice("/", 1) if "/" in id else ""; if k == "" and not c.is_empty() or k != "" and c.has(k) and str(c[k]) != str(Words.NOTHING.get(id)): return "in"
+	return "" if no(id) == "" else "no"
+## Why an order cannot be given now, "" = it can
+func no(id: String) -> String:
+	var t := id.get_slice("/", 0); var d: Dictionary = brain.desc(t); var a: Aircraft = panel.ac()
+	if d.is_empty(): return Words.why_not(t, a)
+	if not d.enabled: var w := str(d.get("reason", "")).trim_suffix("."); return Words.lower(w) if w != "" else Words.why_not(t, a)
+	if "/" in id and brain.cmd_of(t).is_empty() and not brain.stack.is_empty() and brain.stack.any(func(c): return c.t in Words.PLACES[panel.position_id][0]): return "it goes with \u201c%s\u201d" % Words.NAMES[t]
+	return ""
 
-## The things of a row in lines. A row that must stay in one line (one) drops what does not fit before its last thing.
-func _lay(r: Dictionary) -> Array:
-	var w: float = size.x - PAD * 2.0 - COL - (UiKit.width(r.note, Style.S_NOTE) + 12.0 if r.get("note", "") != "" else 0.0); var out := [[]]; var x := 0.0; var l: Array = r.items
-	if r.get("one", true):
-		var sum: float = l.reduce(func(s, q): return s + _w(q) + 4.0, 0.0); l = l.duplicate()
-		while sum > w and l.size() > 1:
-			var k := l.size() - 1; while k > 0 and (l[k].get("on", false) or l[k].get("stay", false) or l[k].get("known", false)): k -= 1
-			if l[k].get("on", false) or l[k].get("stay", false): break
-			sum -= _w(l[k]) + 4.0; l.remove_at(k)
-	for q in l:
-		var qw := _w(q); if x > 0.0 and x + qw > w and not r.get("one", true): out.append([]); x = 0.0
-		q.x = x; q.w = qw; out[-1].append(q); x += qw + 4.0
+## An order was touched, here or on the metal. One that is in the call already opens its first word.
+func say(id: String) -> void:
+	if not panel.mine(): return
+	var t := id.get_slice("/", 0); var w := no(id) if brain.cmd_of(t).is_empty() or brain.is_fix() else ""; _alone = ""
+	if w != "": _why = ["%s: %s" % [_name(id), w], Time.get_ticks_msec() + 6000]; UiKit.click("error"); queue_redraw(); return
+	_why[0] = ""; if brain.is_fix(): brain.clear()
+	if "/" in id:
+		if brain.cmd_of(t).is_empty(): _room_for(t); brain.pick(t)
+		if not brain.cmd_of(t).is_empty(): brain.open_blank(t, id.get_slice("/", 1))
+	elif not brain.cmd_of(t).is_empty():
+		if t in Words.METAL: brain.remove(t)
+		else: _open_first(t)
+	else: _room_for(t); brain.pick(t)
+	queue_redraw()
+## What takes the place of what: the first group of a desk is one choice, except at Approach, and three things are always said by themselves.
+func _room_for(t: String) -> void:
+	var first: Array = Words.PLACES[panel.position_id][0]
+	if t in Words.ALONE or brain.stack.any(func(c): return c.t in Words.ALONE) or t in first and WorkScreen.untouched(brain.stack): brain.clear()
+	elif t in first and panel.position_id != &"APP": brain.stack = brain.stack.filter(func(c): return not c.t in first)
+func _open_first(t: String) -> void:
+	var c: Dictionary = brain.cmd_of(t); var k: String = brain._next(c, ""); var l: Array = brain.slots(c); if k == "": k = str(brain.MAIN.get(t, "runway" if l.any(func(s): return s.key == "runway") else ""))
+	if k == "": for w in InstructionBook.tokens(brain._public(c), brain.ac, brain.pos): if k == "" and w.key != "" and w.state in ["set", "open"]: k = w.key
+	if k == "" and not l.is_empty(): k = l[0].key
+	if k == "": _alone = t; brain.close_editor()
+	else: brain.open_blank(t, k)
+
+# ------------------------------------------------------------------ the choices for one word
+func put(t: String, k: String, v: Variant) -> void:
+	if brain.cmd_of(t).is_empty(): return
+	brain.editing = t; brain.blank = k; brain.set_value(k, v); queue_redraw()
+## One half of a value that takes two touches. What stood there before stays until the other half is chosen, too.
+func put_half(k: String, what: String, v: int) -> void:
+	var c: Dictionary = brain.cmd_of(brain.editing); var wind := k == "wind"; if c.is_empty(): return
+	if half.is_empty() and c.has(k): half = c[k].duplicate() if wind else {"th": int(c[k]) / 1000, "hu": int(c[k]) % 1000 / 100}
+	half[what] = v; _touched[what] = true; var done: bool = _touched.has("dir") and _touched.has("kt") or _touched.has("th") and _touched.has("hu")
+	if wind and half.has("dir") and half.has("kt"): if int(half.get("gust", 0)) <= int(half.kt) + 4: half.gust = 0
+	if wind and int(half.get("dir", 0)) > 0 and int(half.get("kt", 0)) > 0: brain.set_value(k, {"dir": int(half.dir), "kt": int(half.kt), "gust": int(half.get("gust", 0))}, done)
+	elif not wind and half.has("th") and half.has("hu"): brain.set_value(k, int(half.th) * 1000 + int(half.hu) * 100, done)
+	queue_redraw()
+func new_code() -> void: Pick.new_code(brain); queue_redraw()
+## The page stays open while the way is put together letter by letter.
+func letter(n: String) -> void: Route.letter(brain, n); _stay()
+func undo_letter() -> void: Route.undo(brain); _stay()
+func _stay() -> void: var c := Route.order(brain); if not c.is_empty(): brain.open_blank(c.t, "route")
+
+func take_out() -> void:
+	var t: String = _alone if _alone != "" else brain.editing; var c: Dictionary = brain.cmd_of(t); var k: String = brain.blank if _alone == "" else ""; var id := "%s/%s" % [t, k]; _alone = ""
+	if brain.is_fix(): brain.erase()
+	elif Words.NOTHING.has(id): brain.set_value(k, Words.NOTHING[id])
+	elif k != "" and brain.slot(c, k).get("optional", false) and c.has(k): c.erase(k); c._by.erase(k); brain.close_editor(); brain.changed()
+	elif brain.stack.size() == 1: brain.erase()
+	else: brain.remove(t)
+	queue_redraw()
+func _out_name() -> String:
+	var t: String = _alone if _alone != "" else brain.editing; var k: String = brain.blank if _alone == "" else ""; var id := "%s/%s" % [t, k]; var own: bool = Words.NOTHING.has(id) or k != "" and brain.slot(brain.cmd_of(t), k).get("optional", false) and brain.cmd_of(t).has(k)
+	return "Take out " + (Words.OUT.get(id, Words.also(t, k).left(1).to_lower() + Words.also(t, k).substr(1)) if own else Words.OUT.get(t, "it"))
+func all_orders() -> void:
+	_alone = ""; if panel.ac() != null: _all = panel.ac().id
+	brain.close_editor(); queue_redraw()
+
+func _picks() -> void:
+	var t: String = _alone if _alone != "" and brain.current_slot().is_empty() else brain.editing; var c: Dictionary = brain.cmd_of(t); var s: Dictionary = brain.current_slot(); var y := low() + 18.0
+	var gone: bool = not s.is_empty() and not c.has(s.key) and not s.optional; var x := X + W; var r := _key_at("all_orders", Rect2(x - UiKit.width("All orders", S) - 28.0, y, UiKit.width("All orders", S) + 28.0, KEY_H), "All orders", all_orders); x = r.position.x - 8.0
+	var o := _out_name(); r = _key_at("take_out", Rect2(x - UiKit.width(o, S) - 28.0, y, UiKit.width(o, S) + 28.0, KEY_H), o, take_out); x = r.position.x
+	var head: String = Words.name_of(brain.desc(t), t) if s.is_empty() else Words.title(t, s.key) + (" to %s" % c.entry if s.key == "route" and str(c.get("entry", "")) != "" else " to stand %s" % c.stand if s.key == "route" and str(c.get("stand", "")) != "" else ""); if gone: var m := Words.missing(t, s.key); head = "Still missing: " + m if UiKit.width("Still missing: " + m, 25, true) <= x - X - 24.0 else m.left(1).to_upper() + m.substr(1)
+	UiKit.label(on, Rect2(X, y, x - X - 24.0, KEY_H), head, 25, UiKit.WAIT if gone else UiKit.ON, UiKit.LEFT, true); y += KEY_H + 12.0; if s.is_empty(): return
+	var l := Pick.of(self, c, s); var more := _also(c, s)
+	if not more.is_empty(): l.append({"label": "Also say", "cols": 3, "left": true, "keys": more}); if _height(l, 35.0) > END - y: l.pop_back()      # no room: it stands beside another word of the order
+	var why: String = InstructionBook.why(brain._public(c), s.key) if brain.help() == "trainee" else ""; var end := _blocks(l, y, END)
+	if why != "" and end + 44.0 <= END and UiKit.width(why, S) <= W: UiKit.label(on, Rect2(X, END - 38.0, W, 36), why, S, UiKit.FAINT)
+## What can still be said with this order and is not said yet
+func _also(c: Dictionary, s: Dictionary) -> Array:
+	var out := []; if c.has("_fix"): return out
+	var here := Pick.keys_of(c.t, s.key); for w in InstructionBook.tokens(brain._public(c), brain.ac, brain.pos): if w.key != "" and w.state in ["quiet", "extra"] and not w.key in here and not "%s/%s" % [c.t, w.key] in Words.PLACES[&"TWR"][1] and not out.any(func(q): return q.k == w.key): out.append({"id": "also_" + w.key, "k": w.key, "t": Words.also(c.t, w.key), "do": brain.open_blank.bind(c.t, w.key)})
 	return out
 
-func _row(r: Dictionary, y: float, rh: float) -> void:
-	Style.caption(self, Rect2(PAD, y, size.x - PAD * 2.0, rh), r.cap, r.get("open", false)); var h := minf(46.0, rh - 4.0); var shown := []
-	for i in r.lines.size():
-		for q in r.lines[i]:
-			var b := Rect2(PAD + COL + q.x, y + i * rh + (rh - h) * 0.5, q.w, h); var off: bool = q.get("off", false); shown.append(q)
-			if q.get("known", false): UiKit.label(self, Rect2(b.position, Vector2(b.size.x, h)), q.t, Style.S_KNOWN, UiKit.ON if hot != q.id else UiKit.WAIT_BG.lerp(UiKit.ON, 0.9), UiKit.LEFT, true)
-			else: Style.word(self, b, q.t, q.get("on", false), hot == q.id and not off, r.get("open", false) or q.get("open", false), off)
-			if q.get("known", false) and hot == q.id: UiKit.hline(self, b.position.x, b.end.x - 26.0, b.end.y - 6.0, UiKit.DIM)
-			if q.do.is_valid() and not off: target(q.id, b, q.do)
-	if r.get("note", "") != "": UiKit.label(self, Rect2(PAD, y, size.x - PAD * 2.0, rh), r.note, Style.S_NOTE, r.get("note_col", UiKit.DIM), UiKit.RIGHT)
-	rows.append({"cap": r.cap, "items": shown, "open": r.get("open", false)})
-func _small(id: String, r: Rect2, t: String, do: Callable) -> void: Style.word(self, r, t, false, hot == id); target(id, r, do)
+## Lays the blocks of talk_pick.gd one below the other. When they are too high for the place the lines get a little lower, and the longest list gets pages.
+func _blocks(l: Array, y0: float, y1: float) -> float:
+	var kh := KEY_H; for h: float in [46.0, 42.0, 38.0, 35.0]: kh = h; if _height(l, h) <= y1 - y0: break
+	if _height(l, kh) > y1 - y0: kh = KEY_H if l.any(func(b): return b.get("more", false)) else kh
+	var y := y0; var over := _height(l, kh) - (y1 - y0)
+	for i in l.size():
+		var b: Dictionary = l[i]; if i > 0: y += 12.0 if _has_label(b) else 6.0
+		if b.has("beside"):
+			var x := X; var h := 0.0; var rest: float = W - b.beside.reduce(func(n, q): return n + q.w + 24.0, -24.0)
+			for q in b.beside: var w: float = q.w if q.w > 0.0 else rest; h = maxf(h, _block(q, x, y, w, kh, 99)); x += w + 24.0
+			y += h; continue
+		var n := 99; if over > 0.0 and b.get("more", false): n = maxi(1, ceili(b.keys.size() / float(b.cols)) - ceili(over / (kh + 6.0)))
+		y += _block(b, X, y, W, kh, n)
+	return y
+func _has_label(b: Dictionary) -> bool: return b.get("label", "") != "" and not b.has("inline") or b.has("beside")
+func _height(l: Array, kh: float) -> float:
+	var y := 0.0
+	for i in l.size():
+		var b: Dictionary = l[i]; if i > 0: y += 12.0 if _has_label(b) else 6.0
+		var h := 0.0; for q in b.get("beside", [b]): h = maxf(h, (36.0 if q.label != "" and not q.has("inline") else 0.0) + ceilf(q.keys.size() / float(q.cols)) * (kh + 6.0) - 6.0)
+		y += h
+	return y
+## n: as many lines fit. A longer list ends with the key "More".
+func _block(b: Dictionary, x: float, y: float, w: float, kh: float, n: int) -> float:
+	var y0 := y; var cols: int = b.cols; var kw := (w - GAP.x * (cols - 1)) / cols; var keys: Array = b.keys; var at := 1 if b.has("inline") else 0
+	if at == 1: UiKit.label(on, Rect2(x, y, kw, kh), b.label, S, UiKit.DIM)
+	elif b.label != "": _label(y, b.label, "", UiKit.FAINT, x, w); y += 36.0
+	if ceili(keys.size() / float(cols)) > n:
+		var each := n * cols - 1; var on_ := keys.filter(func(q): return q.get("on", false)); if _from * each >= keys.size(): _from = 0
+		if _from == 0 and not on_.is_empty() and keys.find(on_[0]) >= each: keys = on_ + keys.filter(func(q): return not q.get("on", false))      # what stands in the sentence is on the first page
+		keys = keys.slice(_from * each, (_from + 1) * each) + [{"id": "more", "t": "More", "do": func(): _from += 1; queue_redraw()}]
+	for i in keys.size():
+		var q: Dictionary = keys[i]; var j := i + at; _key_at(q.id, Rect2(x + (j % cols) * (kw + GAP.x), y + (j / cols) * (kh + 6.0), kw, kh), q.t, q.do if not q.get("off", false) else Callable(), "on" if q.get("on", false) else "no" if q.get("off", false) else "", b.get("left", false), q.get("note", ""))
+	return y - y0 + ceilf(keys.size() / float(cols)) * (kh + 6.0) - 6.0
 
-## What the call is about, and what else could be said instead. "..." shows everything, also what is not possible now and why.
-func _choice_row() -> Dictionary:
-	var m := Answers.main_of(brain.stack); var l := [it("cmd_" + m, _name(m), brain.open_editor.bind(m), {"on": true})]
-	for t: String in Answers.ALSO.get(m, []) + LEAD: if t != m and not t in ["CONTACT", "EXIT", "GO_AROUND", "CANCEL_TAKEOFF"] and Answers.can(brain, t) and brain.cmd_of(t).is_empty() and l.all(func(q): return q.id != "say_" + t): l.append(it("say_" + t, _name(t), _instead.bind(t)))
-	l.append(it("more", "\u2026", brain.close_editor, {"stay": true})); return {"cap": "Order", "items": l}
-const NAMED := {"HOLD_POSITION": "Hold position", "CONTINUE_TAXI": "Go on", "GIVE_WAY": "Give way", "LUAW": "Line up", "GO_AROUND": "Go around", "CANCEL_TAKEOFF": "Stop, no take-off", "CONTINUE": "Keep coming", "CONTACT": "Send on", "SAY_AGAIN": "Say again", "STANDBY": "Stand by", "ROGER": "Roger", "LIGHT": "Light signal", "PUSHBACK": "Push back", "TAXI": "Taxi", "TRAFFIC": "Traffic", "EXIT": "Where to leave"}
-func _name(t: String) -> String: var c: Dictionary = brain.cmd_of(t); return "Cross " + StripLogic.cross_runway(panel.ac()) if t == "CROSS" and c.is_empty() else Answers.words({"t": "CROSS", "runway": c.get("runway", "")}, panel.ac()) if t == "CROSS" else str(NAMED.get(t, NAMES.get(t, t.capitalize())))
-## Another order instead of this one; what goes with it (traffic, wind, the next desk) stays.
-func _instead(t: String) -> void:
-	var m := Answers.main_of(brain.stack); brain.stack = brain.stack.filter(func(c): return c.t != m); brain.editing = ""; brain.pick(t)
+# ------------------------------------------------------------------ a crew in trouble
+func _questions(a: Aircraft) -> void:
+	var y := low() + 18.0; var c: Dictionary = brain.cmd_of("ASK"); var x := X + W; var r := _key_at("all_orders", Rect2(x - UiKit.width("All orders", S) - 28.0, y, UiKit.width("All orders", S) + 28.0, KEY_H), "All orders", all_orders)
+	UiKit.label(on, Rect2(X, y, r.position.x - X - 20.0, KEY_H), "Ask the crew" if brain.stack.is_empty() else "Add a question to this call", 25, UiKit.ON, UiKit.LEFT, true); y += KEY_H + 12.0
+	UiKit.label(on, Rect2(X + 472, y - 4, W - 472, 36), "The crew told you", S, UiKit.DIM); y += 38.0
+	for q in PanelCommon.crew(a):
+		_key_at("ask_" + str(q.key), Rect2(X, y, 444, KEY_H), QUESTIONS[q.key], ask.bind(str(q.key)), "in" if str(c.get("what", "")) == str(q.key) else ""); y += _told(q.val, y) + 8.0
+## What the crew has answered, at the right of the question
+func _told(val: String, y: float) -> float:
+	var l := Words.whole(val if val != "" else "Not known yet", W - 472.0, S, 4); var top := y + maxf(0.0, (KEY_H - l.size() * 30.0) * 0.5)
+	for i in l.size(): UiKit.label(on, Rect2(X + 472, top + i * 30.0, W - 472, 30), l[i], S, UiKit.ON if val != "" else UiKit.DIM)
+	return maxf(KEY_H, l.size() * 30.0)
+func ask(k: String) -> void:
+	if str(brain.cmd_of("ASK").get("what", "")) == k: brain.remove("ASK"); queue_redraw(); return
+	if brain.cmd_of("ASK").is_empty(): _room_for("ASK"); if brain.is_fix(): brain.clear()
+	if brain.cmd_of("ASK").is_empty(): brain.pick("ASK")
+	if not brain.cmd_of("ASK").is_empty(): brain.editing = "ASK"; brain.set_value("what", k); brain.close_editor()
+	queue_redraw()
 
-## All parts of the order that lies open, then what goes with it.
-func _form() -> Array:
-	var m := Answers.main_of(brain.stack); var c: Dictionary = brain.cmd_of(m); var out := [_choice_row()]; out.append_array(_slot_rows(c))
-	for q in brain.stack: if q.t != m and q.t != "CONTACT": out.append_array(_with(q))
-	if not (m in ["CONTACT", "TAKEOFF", "LUAW"] and brain.cmd_of("CONTACT").is_empty() or m == "CONTACT") and not c.has("after") and (Answers.can(brain, "CONTACT") or not brain.cmd_of("CONTACT").is_empty()):
-		var on: Dictionary = brain.cmd_of("CONTACT"); var to: Dictionary = brain.desc("CONTACT").get("cmd", {}); var p := StringName(str((on if on.has("pos") else to).get("pos", "")))
-		out.append({"cap": "Then", "items": [it("then_stay", "stays with you", brain.remove.bind("CONTACT"), {"on": on.is_empty()}), it("then_go", "%s %s" % [PanelCommon.desk_name(p), str(on.get("freq", Airport.FREQ.get(p, "")))], _go_on, {"on": not on.is_empty()})] + ([it("row_CONTACT_pos", "\u2026", brain.open_blank.bind("CONTACT", "pos"))] if not on.is_empty() else [])})
-	var l := []; for t in NOBODY: if Answers.can(brain, t) and brain.cmd_of(t).is_empty() and t != m and not (t == "EXIT" and brain.slots(c).any(func(s): return s.key == "exit") or t == "WIND" and brain.slots(c).any(func(s): return s.key == "wind")): l.append(it("say_" + t, ALSO[t], _add_to.bind(t, m)))
-	if not l.is_empty(): out.append({"cap": "Also say", "items": l})
-	return out
-func _go_on() -> void: if brain.cmd_of("CONTACT").is_empty(): _add_to("CONTACT", Answers.main_of(brain.stack))
-## Something that goes with the order: it opens only when a word in it is missing, else the order stays in view.
-func _add_to(t: String, m: String) -> void:
-	brain.pick(t); var c: Dictionary = brain.cmd_of(t); if not c.is_empty() and brain.open_blanks(c).is_empty() and not brain.cmd_of(m).is_empty(): brain.editing = m; brain.blank = ""; brain.editing_changed.emit(true)
-
-func _with(c: Dictionary) -> Array:
-	if brain.slots(c).is_empty(): return [{"cap": "Also say", "items": [it("cmd_" + c.t, str(ALSO.get(c.t, _name(c.t))), brain.remove.bind(c.t), {"on": true}), it("off_" + c.t, "leave out", brain.remove.bind(c.t))]}]
-	var l := _slot_rows(c); if not l.is_empty(): l[0].items.append(it("off_" + c.t, "leave out", brain.remove.bind(c.t), {"stay": true}))
-	return l
-
-func _slot_rows(c: Dictionary) -> Array:
-	var all: Array = brain.slots(c).map(func(s): return s.key); var done := {}; var out := []
-	for k: String in all:
-		if done.has(k): continue
-		var l := [k]; for o: String in WITH.get(k, []): if o in all and not (k == "to" and c.t != "GIVE_WAY"): l.append(o)
-		for o in l: done[o] = true
-		out.append(_slot_row(c, l))
-	return out
-
-## One row for one part of an order, or for a few that belong together. bare: only its value, the choices stand below it (a dial or a list).
-func _slot_row(c: Dictionary, keys_: Array, bare := false) -> Dictionary:
-	var l := []; var first: Dictionary = brain.slot(c, keys_[0]); var r := {"cap": CAP.get(first.key, ROWS.get(first.label, first.label)), "open": false}; if c.t == "TRAFFIC" and first.key == "id": r.cap = "Traffic"
-	if c.t == "RADAR_CONTACT": r.cap = {"nm": "You see it", "info": "Information", "altimeter": "Altimeter"}.get(first.key, r.cap)
-	for k: String in keys_:
-		var s: Dictionary = brain.slot(c, k); var has := c.has(k); var here: bool = brain.editing == c.t and brain.blank == k; var id := "row_%s_%s" % [c.t, k]; var free: bool = s.optional and not has
-		if not has and not s.optional: r.open = true
-		if bare: l.append(it(id, _shown(c, s) if has else "?", Callable(), {"known": true})); continue
-		var words: bool = (k in DECIDE or here) and not _big(s) and not s.options.is_empty()
-		if not words: l.append(it(id, _shown(c, s) if has else "choose", brain.open_blank.bind(c.t, k), {"known": has, "open": not has})); continue
-		if s.optional: l.append(it("free_%s_%s" % [c.t, k], FREE.get("%s/%s" % [c.t, k], "nothing"), _leave_out.bind(c.t, k), {"on": free}))
-		for o: Dictionary in _options(c, s): l.append(it("opt_%s_%s_%s" % [c.t, k, str(o.value)], _word_of(c, s, o), _put.bind(c.t, k, o.value), {"on": has and PICK.same(o.value, c[k])}))
-		if s.kind in ["heading", "traffic"] or s.options.size() > 4: l.append(it(id, "\u2026", _open_all.bind(c.t, k), {"stay": true}))
-	r.items = l; return r
-
-## The choices that stand in the row: a few likely ones first, the chosen one always among them.
-func _options(c: Dictionary, s: Dictionary) -> Array:
-	var a: Aircraft = panel.ac(); var l: Array = s.options.duplicate()
-	if c.t == "TAKEOFF" and s.key == "heading":
-		var h := int(Airport.RWY[a.assigned_runway].hdg) if Airport.RWY.has(a.assigned_runway) else 270; for d: int in [-30, 30]: l.append({"value": posmod(h + d, 360), "label": "%s %s\u00b0" % ["left" if d < 0 else "right", Units.hdg3(h + d)]})
-	elif s.kind == "traffic": l.sort_custom(func(p, q): return _dist(p, a) < _dist(q, a))
-	if s.key == "short": l = l.filter(func(o): return PICK.same(o.value, c.get("short")) or str(o.value) == Answers.one(str(Airport.RWY[o.value].pair)) if Airport.RWY.has(str(o.value)) else true)      # one name for each runway: the end in use
-	if s.options.size() > 8: l = l.slice(0, 8)
-	if c.has(s.key) and not l.any(func(o): return PICK.same(o.value, c[s.key])): l.insert(1 if l.size() > 1 else 0, {"value": c[s.key], "label": _shown(c, s)})
-	return l
-static func _dist(o: Dictionary, a: Aircraft) -> float: var q := Phraseology.find_aircraft(o.value) if str(o.value) != "" else null; return Units.dist_h(q.pos, a.pos) if q != null else -1.0
-static func _word_of(c: Dictionary, s: Dictionary, o: Dictionary) -> String:
-	var t: String = WORDS.get("%s/%s/%s" % [c.t, s.key, str(o.value)], ""); if t != "": return t
-	t = str(o.label); return t if t.length() < 3 or t.to_upper() == t or s.kind in ["runway", "traffic"] or s.key in ["pos", "sid", "fix"] else t.left(1).to_lower() + t.substr(1)
-
-## A value in words: "2 o'clock", "3 miles", "at M"
-func _shown(c: Dictionary, s: Dictionary) -> String:
-	var v: Variant = c[s.key]; var t := InstructionBook.value_text(s, v).replace(" nm", " miles").replace(" gusts", ", gusts")
-	match str(s.key):
-		"at": return "at " + t
-		"clock": return t + " o'clock"
-		"sequence": return t if int(v) != 1 else "the first to land"
-		"nm": return "1 mile" if int(v) == 1 else "%d miles" % int(v)
-		"follow_nm": return "1 mile out" if int(v) == 1 else "%d miles out" % int(v)
-		"heading": return t + "\u00b0" if int(v) >= 0 else t
-		"approach", "freq": return t
-		"traffic": return WORDS.get("%s/traffic/%s" % [c.t, str(v)], t)
-		"final": return "nobody" if int(v) == 0 else "%d miles out" % int(v) if int(v) > 1 else "1 mile out"
-	return t
-
-func _put(t: String, k: String, v: Variant) -> void: brain.editing = t; brain.set_value(k, v)
-func _open_all(t: String, k: String) -> void: _wide = "%s/%s" % [t, k]; brain.open_blank(t, k)
-var _wide := ""                          ## a part whose long list was asked for
-func _leave_out(t: String, k: String) -> void:
-	var c: Dictionary = brain.cmd_of(t); if c.has(k): c.erase(k); c._by.erase(k)
-	brain.editing = t; brain.blank = ""; brain.editing_changed.emit(true); brain.changed()
-
-## Does this part need room of its own: a dial, digits, or a long list?
-func _big(s: Dictionary) -> bool:
-	if s.is_empty(): return false
-	if s.kind in ["wind", "altimeter", "code", "route", "letter", "miles", "clock"] or s.kind == "altitude" and s.options.is_empty(): return true
-	var asked: bool = _wide == "%s/%s" % [brain.editing, s.key] and brain.blank == s.key
-	return asked and (s.kind in ["heading", "traffic"] or s.options.size() > 4) or s.key == "dir" or s.kind == "altitude" and s.options.size() > 8 or not s.key in DECIDE and s.options.size() > 8
-
-# ------------------------------------------------------------------ everything that can be said
-func _all_orders(a: Aircraft) -> Array:
-	var out := []; var by_t := {}; for d in brain.descs: by_t[d.t] = d
-	for q in PanelCommon.crew(a): out.append({"cap": q.cap, "items": [it("crew_" + str(q.key), q.val if q.val != "" else str(ASK.get(q.key, "Ask")), _ask.bind(q.key), {"known": q.val != "", "open": q.val == ""})]})
-	var lead := LEAD.filter(func(t): return by_t.has(t) and by_t[t].enabled); var rest := by_t.keys().filter(func(t): return not t in LEAD and by_t[t].enabled); var no := EXPLAIN.filter(func(t): return by_t.has(t) and not by_t[t].enabled); var u := Answers.usual(brain)
-	lead.sort_custom(func(x, y): return LEAD.find(x) - (100 if x == u else 0) < LEAD.find(y) - (100 if y == u else 0))
-	for q in [["Order", lead], ["Or say", rest]]:
-		if not q[1].is_empty(): out.append({"cap": q[0], "one": false, "items": q[1].map(func(t): return it("say_" + t, _name(t), say.bind(t), {"on": not brain.cmd_of(t).is_empty(), "open": true}))})
-	if out.size() < 6: for t in no.slice(0, 3): out.append({"cap": "Not now" if t == no[0] else "", "items": [it("no_" + t, _name(t), Callable(), {"off": true})], "note": str(by_t[t].reason), "note_col": UiKit.FAINT})
-	return out
-func _ask(k: String) -> void: say("ASK"); brain.editing = "ASK"; brain.set_value("what", k)
-
-# ------------------------------------------------------------------ the sentence and the keys
-func _sentence_size(a: Aircraft) -> Dictionary:
-	if brain.stack.is_empty(): return {"h": 78.0, "lines": []}
-	var words := _items(a).filter(func(q): return not q.st in ["quiet", "extra"]); var fs := Style.S_FULL; var lines := _flow(words, fs, size.x - PAD * 2.0 - 16.0); if lines.size() > 5: fs = UiKit.S_SAY; lines = _flow(words, fs, size.x - PAD * 2.0 - 16.0)
-	return {"h": 48.0 + lines.size() * Style.SAY_LINE, "lines": lines, "fs": fs}
-
-## [words, colour]: something that is true and speaks against the order, never what to do about it.
-func _fact() -> Array:
-	if brain.hint != "": return [brain.hint, UiKit.WAIT]
-	if PanelCommon.radio_fault(panel.position_id) != "" and Game.is_player(panel.position_id): return ["Your radio is dead. " + _way_out(), UiKit.BAD]
-	var a: Aircraft = panel.ac(); if a != null and not a.on_ground and PanelCommon.sos(a) and a.emergency == "radio" and brain.stack.any(func(c): return c.t != "LIGHT"): return ["It cannot hear you, it only sees the light", UiKit.BAD]
-	if brain.help() == "expert": return ["", UiKit.ARR]
-	var t: String = brain.advice(); return [t if t != "" else Answers.fact(brain), UiKit.ARR]
-
-var _fs := Style.S_FULL
-func _say_box(s: Dictionary, fact: Array, y: float) -> void:
-	var r := Rect2(14, y, size.x - 28, size.y - FOOT_H - y - 4.0); UiKit.box(self, r, UiKit.BG); var x := PAD + 8.0
-	if brain.stack.is_empty():
-		var g := guide(); var q: Dictionary = brain.reply(); var sent: bool = str(q.get("atc", "")) != "" and g[0] == 3
-		UiKit.label(self, Rect2(x, y + 4, r.size.x - 40, 36), fact[0] if fact[0] != "" else {"Choose an order": "Choose what to say"}.get(g[1], g[1]), Style.S_ROW, fact[1] if fact[0] != "" else UiKit.TEXT if sent else UiKit.DIM)
-		if sent: UiKit.label(self, Rect2(x, y + 38, r.size.x - 30, 34), _short(str(q.atc), r.size.x - 40, UiKit.S_SAY), UiKit.S_SAY, UiKit.DIM)
-		return
-	UiKit.label(self, Rect2(x, y + 4, 300, 34), "You will say", Style.S_ROW, UiKit.DIM); var ly := y + 40.0; _fs = s.fs
-	for l in s.lines:
-		for q in l: q.x += PAD + 8.0 - UiKit.SIDE; _item(q, ly)
-		ly += Style.SAY_LINE
-	if fact[0] != "": UiKit.label(self, Rect2(x, ly, r.size.x - 30, 34), fact[0], Style.S_ROW, fact[1])
-
-## At the first call a desk also says its own name, as in brain.preview(): what stands here is what the pilot hears.
-func _items(a: Aircraft) -> Array:
-	var out := super._items(a); var head := "%s, %s," % [Phraseology.callsign_text(a), Phraseology.facility(panel.position_id, a)]; if str(brain.preview()).begins_with(head): out[0].s = head
-	return out
-## A word of the sentence. One that is still open is orange and opens its row.
-func _item(q: Dictionary, y: float) -> void:
-	var at := Vector2(q.x, y + _fs); var open: bool = q.st == "open"; UiKit.text(self, at, q.text, _fs, UiKit.WAIT if open else UiKit.ON)
-	if q.get("post", "") != "": UiKit.text(self, at + Vector2(q.w, 0), q.post, _fs, UiKit.ON)
-	if q.k == "": return
-	var id := "word_%s_%s" % [q.t, q.k]; if hot == id or open: draw_rect(Rect2(q.x, at.y + 5, q.w, 2), UiKit.WAIT if open else UiKit.DIM)
-	target(id, Rect2(q.x - 4, y, q.w + 8, Style.SAY_LINE), brain.open_blank.bind(q.t, q.k))
-## "cross runway ___" and not "cross runway runway ___": the word before the blank has said it already.
-func _flow(items: Array, fs: int, w: float) -> Array:
-	for i in range(1, items.size()):
-		var q: Dictionary = items[i]; if q.s != "" or q.k == "": continue
-		var s: Dictionary = brain.slot(brain.cmd_of(q.t), q.k); if str(items[i - 1].s).to_lower().ends_with(str(ROWS.get(s.get("label", ""), s.get("label", "?"))).to_lower()): q.s = "____"
-	return super._flow(items, fs, w)
-
-static func cap_of(s: Dictionary) -> String: return CAP.get(s.key, ROWS.get(s.label, s.label))
-func _keys_below() -> void:
-	var y := size.y - FOOT_H; var a := Rect2(14, y, 560, 82); var b := Rect2(586, y, size.x - 600, 82); var open := []; for c in brain.stack: for s in brain.open_blanks(c): open.append([c.t, s])
-	if brain.stack.is_empty():
-		if brain.wants_repeat(): _key("fix", a, "Say it again", brain.correct, true)
-		elif brain.can_correct(): _key("fix", a, "No, correct it", brain.correct, false)
-		else: Style.button(self, a, "Say it", false, false, Style.S_MAIN, true)
-		_key("close", b, "Close", func(): Game.select(null), false, Style.S_SECOND); return
-	if open.is_empty(): _key("say_it", a, "Say it", panel.transmit, true)
-	else: _key("say_it", a, "Choose: " + cap_of(open[0][1]).to_lower(), brain.open_blank.bind(open[0][0], open[0][1].key), false)
-	_key("clear", b, "Clear", brain.clear, false, Style.S_SECOND)
-func _key(id: String, r: Rect2, t: String, do: Callable, main: bool, fs := Style.S_MAIN) -> void: Style.button(self, r, t, main, hot == id, fs); target(id, r, do)
+# ------------------------------------------------------------------ Ground and Delivery: the gate and the plan
+func gate_keys(a: Aircraft) -> Array:
+	if a == null or not Airport.stands.has(a.stand) or a.phase in [P.TAXI_OUT, P.HOLD_SHORT, P.PUSHBACK, P.CLIMB, P.LINED_UP, P.TAKEOFF_ROLL]: return []
+	var l := []; if Gate.can_hold(a): l.append({"id": "gate_hold", "t": "Let it go" if Gate.held(a) else "Hold it 5 minutes", "do": Gate.hold.bind(a), "on": Gate.held(a)})
+	if Gate.can_move(a): l.append({"id": "gate_other", "t": "Another gate", "do": Gate.other.bind(a)})
+	if Gate.icy(a): l.append({"id": "gate_ice", "t": "Send the ice truck", "do": Gate.ice.bind(a)})
+	l.append({"id": "gate_close", "t": "Open the gate" if Gate.shut(a.stand) else "Close the gate", "do": Gate.close.bind(a.stand), "on": Gate.shut(a.stand)}); return l
+func _gate(a: Aircraft, y: float) -> void:
+	var l := gate_keys(a); if l.is_empty(): return
+	_label(y, "Gate %s, without the radio" % a.stand, Gate.said(), UiKit.TEXT); for i in l.size(): _key_at(l[i].id, _third(i, y + 36.0), l[i].t, l[i].do, "in" if l[i].get("on", false) else "")
+## What the plan says, to compare the clearance with. A plan can carry mistakes; to see them is up to the player.
+func _plan(a: Aircraft, y: float) -> void:
+	var c: Dictionary = brain.cmd_of("CLEARANCE"); for q in [["dest", "Flies to"], ["sid", "Leaves"], ["cruise", "Flies"], ["squawk", "Code " + str(c.get("squawk", a.squawk))]]:
+		var f := Pick.fact(brain, q[0], c); if f[0] == "": continue
+		UiKit.label(on, Rect2(X + 300, y, W - 300, 38), q[1], S, UiKit.DIM); var x := X + 300.0 + UiKit.width(q[1], S) + 12.0; UiKit.label(on, Rect2(x, y, X + W - x, 38), f[0], S, UiKit.ARR if f[1] else UiKit.TEXT); y += 40.0
 
 # ------------------------------------------------------------------ nobody chosen, or a plane of another desk
-func _nobody_there() -> void:
-	var bad := _afar(); var here := Game.is_player(panel.position_id); var y := size.y - 74.0 - 3 * 56.0 - bad.size() * 56.0 - 130.0; _conversation(HEADLINE + 16.0, y - 10.0); draw_rect(Rect2(0, y, size.x, size.y - y), UiKit.UP); var dead := PanelCommon.radio_fault(panel.position_id) != ""
-	UiKit.label(self, Rect2(PAD, y + 14, size.x - PAD * 2, 50), "Touch a plane to talk to it" if here else "The computer works this desk", Style.S_NAME_TIME, UiKit.ON, UiKit.LEFT, true)
-	UiKit.label(self, Rect2(PAD, y + 62, size.x - PAD * 2, 40), "Your radio is dead. " + _way_out() if dead and here else brain.hint if brain.hint != "" else "On the map, at the left edge, or in what was said above" if here else "Take it over on the position board", Style.S_ROW, UiKit.BAD if dead and here else UiKit.WAIT if brain.hint != "" else UiKit.DIM); y += 130.0
-	for a: Aircraft in bad: _desk_row("sos_%d" % a.id, y, a.callsign, "%s, with %s" % [PanelCommon.trouble(a), PanelCommon.desk_name(a.controller)], "", UiKit.BAD, panel.choose.bind(a)); y += 56.0
-	for p: StringName in OTHERS: if p != panel.position_id: var off: bool = PanelCommon.radio_fault(p) != ""; _desk_row("", y, PanelCommon.desk_name(p), "Its radio is dead" if off else PanelCommon.desk_news(p), str(Airport.FREQ[p]), UiKit.BAD if off else UiKit.TEXT); y += 56.0
-func _desk_row(id: String, y: float, name_: String, what: String, freq: String, col: Color, do := Callable()) -> void:
-	var r := Rect2(PAD, y, size.x - PAD * 2, 56); if id != "" and hot == id: draw_rect(r, UiKit.UP3)
-	Style.caption(self, r, name_); UiKit.label(self, Rect2(PAD + COL, y, r.size.x - COL - 110, 56), what, Style.S_ROW, col); UiKit.label(self, r, freq, Style.S_NOTE, UiKit.DIM, UiKit.RIGHT); if id != "": target(id, r, do)
-
+func _nobody() -> void:
+	var here := Game.is_player(panel.position_id); UiKit.label(on, Rect2(X, WHO, W, 48), "Touch a plane to talk to it" if here else "The computer works this desk", 40, UiKit.ON, UiKit.LEFT, true)
+	UiKit.label(on, Rect2(X, WHO + 48, W, 36), "On the map, or at its left edge" if here else "Take it over on the position board", 26, UiKit.TEXT)
+func _nobody_low() -> void:
+	var y := low() + 18.0; var pos: StringName = panel.position_id; var bad := Sim.aircraft.filter(func(a): return PanelCommon.sos(a) and a.controller != pos and a.phase != P.CRASHED)
+	if pos in [&"GND", &"DEL"] and Gate.picked != "" and Game.is_player(pos):
+		_label(y, "Gate %s: %s" % [Gate.picked, Gate.state(Gate.picked)], Gate.said(), UiKit.TEXT); _key_at("gate_close", Rect2(X, y + 36.0, 260, KEY_H), "Open the gate" if Gate.shut(Gate.picked) else "Close the gate", Gate.close.bind(Gate.picked)); y += 100.0
+	if not bad.is_empty():
+		_label(y, "In trouble at another desk"); y += 36.0
+		for a: Aircraft in bad.slice(0, 3): _key_at("sos_%d" % a.id, Rect2(X, y, W, KEY_H), "%s: %s" % [a.callsign, PanelCommon.trouble(a)], panel.choose.bind(a), "", true, "with " + PanelCommon.desk_name(a.controller)); y += 52.0
+		y += 14.0
+	_label(y, "The other desks"); y += 36.0
+	for p: StringName in [&"DEL", &"GND", &"TWR", &"APP"]: if p != pos:
+		var off: bool = PanelCommon.radio_fault(p) != ""; UiKit.label(on, Rect2(X, y, 150, 40), PanelCommon.desk_name(p), S, UiKit.DIM); UiKit.label(on, Rect2(X + 150, y, W - 270, 40), "Its radio is dead" if off else PanelCommon.desk_news(p), S, UiKit.BAD if off else UiKit.TEXT); UiKit.label(on, Rect2(X, y, W, 40), Sentence.full(str(Airport.FREQ[p])), S, UiKit.FAINT, UiKit.RIGHT); y += 40.0
 func _far(a: Aircraft) -> void:
-	var told := PanelCommon.crew(a); var y := size.y - FOOT_H - 90.0 - told.size() * 56.0 - NAME_H; _conversation(HEADLINE + 16.0, y - 10.0); _head_of(a, y); y += NAME_H; var name_: String = SHORT_POS.get(a.controller, "")
-	UiKit.label(self, Rect2(PAD, y, size.x - PAD * 2, 50), "The computer talks to it" if a.controller == panel.position_id else "Talks to %s, %s" % [name_, Airport.FREQ[a.controller]] if name_ != "" else "Talks to nobody right now", Style.S_KNOWN, UiKit.TEXT); y += 66.0
-	for q in told: _desk_row("", y, q.cap, q.val if q.val != "" else "Not known yet", "", UiKit.TEXT if q.val != "" else UiKit.DIM); y += 56.0
-	_key("back", Rect2(14, size.y - FOOT_H, size.x - 28, 82), "Back to your planes" if Game.is_player(panel.position_id) else "Close", func(): Game.select(null), false, Style.S_SECOND)
+	var n: String = Words.SHORT_POS.get(a.controller, ""); var mine_: bool = a.controller == panel.position_id
+	UiKit.label(on, Rect2(X, SAY + 50, W, 76), "The computer talks to it" if mine_ else "It talks to nobody now" if n == "" else "It talks to " + n, 48, UiKit.TEXT)
+	if n != "" and not mine_: UiKit.label(on, Rect2(X, SAY + 126, W, 54), "on %s, not on yours" % Sentence.full(str(Airport.FREQ[a.controller])), 32, UiKit.DIM)
+func _far_low(a: Aircraft) -> void:
+	var y := low() + 18.0; _key_at("back", Rect2(X, y, 0, KEY_H), "Back to your planes" if Game.is_player(panel.position_id) else "Close", func(): Game.select(null)); y += 66.0
+	var told := PanelCommon.crew(a); if told.is_empty(): return
+	_label(y, "The crew told %s" % PanelCommon.desk_name(a.controller)); y += 40.0
+	for q in told: UiKit.label(on, Rect2(X, y, 444, KEY_H), QUESTIONS[q.key], S, UiKit.DIM); y += _told(q.val, y)
+
+static func whereabouts(a: Aircraft) -> String: return "%s is on %s, %s" % [a.callsign, Words.SHORT_POS[a.controller], Airport.FREQ[a.controller]] if Words.SHORT_POS.has(a.controller) else "%s talks to nobody right now" % a.callsign

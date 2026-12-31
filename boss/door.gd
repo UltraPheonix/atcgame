@@ -53,9 +53,13 @@ func _still(d: Dictionary) -> Dictionary: return tired(d.who) if d.kind == "brea
 func tired(p: String) -> Dictionary:
 	var x: Dictionary = b.staff.p.get(p, {}); if x.is_empty() or x.desk == "" or x.ill or x.tired < 60.0: return {}
 	var r := b.staff.reserves(x.desk).filter(func(c: Dictionary) -> bool: return c.desk == ""); if r.is_empty(): return {}
-	return {"id": b._dec, "kind": "break", "team": "controllers", "who": p, "via": "desk", "title": "%s asks for a break" % x.short, "text": b.lines.by(p, "break_ask"), "facts": r.map(func(c: Dictionary) -> Array: return [c.short, c.why]),
+	return {"id": b._dec, "kind": "break", "team": "controllers", "who": p, "via": "desk", "title": "%s asks for a break" % x.short, "text": _asks(p), "facts": r.map(func(c: Dictionary) -> Array: return [c.short, c.why]),
 		"options": [{"id": "yes", "label": "%s takes over" % b.staff.p[r[0].id].short, "note": b.staff.p[r[0].id].role, "ok": true}, {"id": "no", "label": "Hold on a little longer", "note": "", "ok": true}], "by_itself": "They settle it among themselves",
 		"effects": [["yes", "", "", "relieve:%s:%s" % [x.desk, r[0].id]], ["no", "", "", "mood:%s:-6" % p]], "urgent": false, "small": false, "until": 0.0, "t": b.time, "place": "boss", "ref": {}, "call": 0, "waits": 130.0}
+## He remembers that you have said no, or later, and what you had promised
+func _asks(p: String) -> String:
+	var m := b.incidents.minds; var t := m.owed(p, "break") if m != null else ""; if t == "" and m != null: t = m.recall(p, {"act": "break"})
+	return t if t != "" else b.lines.by(p, "break_ask")
 ## What an answer does, in words. false = it is none of these (boss/phones.gd knows the others)
 func effect(e: String) -> bool:
 	var q := e.split(":"); if q.size() < 3: return false

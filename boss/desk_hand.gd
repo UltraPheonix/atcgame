@@ -25,7 +25,7 @@ var incidents_page := "open"             ## Incidents: "open", "over" today, "lo
 var incidents_show := "all"              ## which of the open ones: "all" "mine" "quiet" (nobody has said anything for a while) "aside"
 var log_show := "all"                    ## and of the log: "all" "one" (the open incident) "orders" "calls" "machines" "runways" "ramp" "people"
 var people_page := "now"
-var talk_page := "channels"              ## Talk: "channels" the voice system, "talk" to one of them, "calls" the telephones, "all" to a whole team
+var talk_page := "channels"              ## Talk: "channels" the voice system, "talk" to one of them, "calls" the telephones, "agreed" what you have promised, "all" to a whole team
 var channel := "all"                     ## the team one speaks to on that page
 var gates_page := "terminal"
 var systems_page := "all"
@@ -50,7 +50,7 @@ func take(what: String, value: Variant) -> void:
 		"person": person = str(value)
 		"plane": plane = str(value); stand = ""      # which gate it goes to is his choice: none is filled in
 		"stand": stand = str(value)
-		"system": system = str(value)
+		"system": system = str(value); if b() != null and b().incidents.found != null: b().incidents.found.glance(system)      # who opens it reads its needles
 		"bar": bar = value; shift_min = 0.0
 		"camera": camera.picture = int(value)
 	_kept.clear(); chosen.emit(what)

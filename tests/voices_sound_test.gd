@@ -26,6 +26,8 @@ func run() -> Array:
 	sp.open("k", 1.0, 0.6, false); await tree.create_timer(1.6).timeout
 	if not sp._noise.playing: f.append("a frequency closes although the radio has not said so")
 	sp.hush(); sp.by_itself = true; sp.open("k", 1.0, 0.6, false); await tree.create_timer(1.6).timeout
+	if not sp.is_speaking(): f.append("a replay is cut off at the end of its slot")      # three seconds of words in a slot of 0.6
+	await tree.create_timer(3.0).timeout
 	if sp._noise.playing: f.append("the hiss of a replay never ends")
 	sp.queue_free()
 	# the whole airport information fits

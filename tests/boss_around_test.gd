@@ -55,6 +55,10 @@ func _there() -> void:
 	for d in ["TWR", "GND", "DEL", "APP"]: var p := People.at(StringName(d)); check(p != null and p.id == b.staff.seat[d] and p.state == Coworker.SIT, "%s: not the one the brain has there" % d)
 	check(body("elif").at.distance_to(body("jonas").at) > 0.5, "Elif and Jonas sit in each other")
 
+## Somebody may have a reason against it. He says it once, and whoever orders it again means it: then he goes, or something is wrong
+func _send(who: String, id: int) -> bool:
+	var r := b.staff.send(who, id, true); if r.ok: return true
+	print("    %s: %s" % [who, r.text]); return bool(r.get("sure", false)) and bool(b.staff.send(who, id, true).ok)
 ## With nobody there to see it, and with the boss in the room: at the machine when the brain says "arrived", within some seconds
 func _sent() -> void:
 	for watch: bool in [false, true]:
@@ -62,7 +66,7 @@ func _sent() -> void:
 		var q := A.crew.at_incident(i)
 		if watch: await stand(Vector3(0.0, 41.2, -0.6), Vector3(-5.0, 42.6, 1.0))
 		else: await stand(Vector3(2.0, 50.0, 0.5), Vector3(0, 51.2, -5))
-		var who := "olav"; check(b.staff.send(who, i.id).get("ok", false), "Olav does not go"); await wait(0.4); check(level(who) != &"10", "he is there at once"); var s: float = b.staff.p[who].left_s
+		var who := "olav"; check(_send(who, i.id), "Olav does not go"); await wait(0.4); check(level(who) != &"10", "he is there at once"); var s: float = b.staff.p[who].left_s
 		check(await until(func() -> bool: return b.staff.p[who].state == "work", s + 6.0), "the brain does not let him arrive"); var at_brain := b.time
 		check(await until(func() -> bool: return A.crew.arrived_at.has(who), 12.0), "one never sees Olav arrive (%s)" % ("seen" if watch else "unseen")); var late: float = A.crew.arrived_at.get(who, 1e9) - at_brain
 		check(absf(late) < 5.0, "Olav stands at the machine %.1f s after the brain has him there (%s)" % [late, "seen" if watch else "unseen"]); check(level(who) == &"10" and body(who).at.distance_to(q[1]) < 1.0, "he stands %.1f m from the computer" % body(who).at.distance_to(q[1]))
@@ -80,7 +84,7 @@ func _floors() -> void:
 func _machine() -> void:
 	var i := b.incidents.start("pump_stops"); if i.is_empty(): i = b.incidents.start("water_filter")
 	check(not i.is_empty(), "no trouble at the cooling water"); if i.is_empty(): return
-	i.bogus = false; var q := A.crew.at("water"); await stand(q[1] + Vector3(-1.6, 0, 1.2), q[2]); check(b.staff.send("bea", i.id).get("ok", false), "Bea does not go"); var p := body("bea")
+	i.bogus = false; var q := A.crew.at("water"); await stand(q[1] + Vector3(-1.6, 0, 1.2), q[2]); check(_send("bea", i.id), "Bea does not go"); var p := body("bea")
 	check(await until(func() -> bool: return p._knelt and p._kneel > 0.98, 40.0), "she does not kneel at the pump"); await wait(1.5); check(p.props.has("toolbox") and p.props.toolbox.get_meta("hand") == -1, "the toolbox does not stand on the floor")
 	check(p.body.knee[1].y < 0.13 and p.body.knee[1].y > 0.02, "her knee is %.2f m above the floor" % p.body.knee[1].y); check(p.body.hip.y < 0.6, "hips at %.2f m" % p.body.hip.y)
 	check(await until(func() -> bool: return p.act == "fix" and p._hand[1].t >= 1.0 and p.body.hand_at[1].distance_to(p.body.wrist[1]) < 0.05, 12.0), "her hand does not reach the pump (%.2f m short)" % p.body.hand_at[1].distance_to(p.body.wrist[1]))

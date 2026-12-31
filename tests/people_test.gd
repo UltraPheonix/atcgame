@@ -25,6 +25,8 @@ func run() -> Array:
 	P = People.it; t = Game.tower; pl = Game.player; check(P != null, "no people module")
 	if P == null: return f
 	Game.start_shift({"seed": 3, "events": false, "traffic": 0.5}); await wait(1.0)
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--seeds="):      # --seeds=4,5,6 --part=sitting: the hands on the keyboard in other shifts, too
+		for n in a.trim_prefix("--seeds=").split(","): Game.start_shift({"seed": int(n), "events": false, "traffic": 1.0}); await wait(4.0 + int(n) % 5); await _sitting(); print("  seed %s: %d wrong" % [n, f.size()])
 	for part in ["sitting", "walking", "takeover", "orders", "lift", "bumped", "solid", "zoom", "chat", "cost"]:
 		if only != "" and part != only: continue
 		var n := f.size(); await call("_" + part); print("  %-9s %s" % [part, "ok" if f.size() == n else "FAILED"])
@@ -34,21 +36,25 @@ func run() -> Array:
 func look(p: Coworker, dist := 1.8, sidew := 1.0) -> void:
 	var b := Basis(Vector3.UP, p.yaw); var q: Vector3 = p.at + b * Vector3(sidew, 0, 1.0).normalized() * dist; pl.global_position = t.to_global(q); var v := p.at + Vector3(0, 1.1, 0) - q - Vector3(0, 1.6, 0); pl.yaw = atan2(-v.x, -v.z); pl.pitch = atan2(v.y, Vector2(v.x, v.z).length()); pl.velocity = Vector3.ZERO
 
+## No gesture is playing: nothing planned, and both hands have arrived at the keyboard.
+func _types(p: Coworker) -> bool: return p.act == "type" and p.is_free() and p._hand.all(func(h: Dictionary) -> bool: return h.goal == "keys" and h.t >= 1.0)
 func _sitting() -> void:
-	check(P.all.size() == 7, "only %d people" % P.all.size())
+	check(P.all.size() == 7, "only %d people" % P.all.size()); var ran := Sim.running; Sim.running = false      # nobody calls meanwhile: who listens or talks has the hand somewhere else
 	for d: StringName in [&"DEL", &"GND", &"APP", &"RAMP", &"SYS"]:
 		var p := People.at(d); check(p != null and p.state == Coworker.SIT, "nobody sits at %s" % d)
 		if p == null: continue
 		look(p); await wait(1.5); var c: TowerChair = t.chairs[d]; check(c.occupied, "%s: the chair counts as empty" % d); check(t.to_local(c.global_position).distance_to(p.at) < 0.05, "%s: chair %.2f m from its person" % [d, t.to_local(c.global_position).distance_to(p.at)])
 		for i in 5:                                        # again when the radio comes in between
 			await until(func(): return p.is_free() and p.act != "radio" and p.act != "listen", 12.0); p.act = "type"; p.act_t = 4.0; p._enter_act(); await wait(2.2)
-			if p.act == "type": break
+			if _types(p): break
+		check(_types(p), "%s: never got to type (%s, hands %s)" % [d, p.act, p._hand.map(func(h): return h.goal)])
 		for x in 2:
 			var w: Vector3 = p.at + Basis(Vector3.UP, p.yaw) * p.body.wrist[x]; var tip: Vector3 = p.at + Basis(Vector3.UP, p.yaw) * (p.body.wrist[x] + p.body.hand_f[x] * 0.138 * p.body.m); var k: Vector3 = p.seat.keys
 			check(tip.distance_to(k) < 0.17, "%s: hand %d ends %.2f m from the keyboard" % [d, x, tip.distance_to(k)]); check(w.y > k.y - 0.01 and w.y < k.y + 0.16, "%s: wrist %.2f m over the desk" % [d, w.y - k.y]); check(p.body.hand_at[x].distance_to(p.body.wrist[x]) < 0.02, "%s: hand %d does not reach (%.2f m short)" % [d, x, p.body.hand_at[x].distance_to(p.body.wrist[x])])
 		var hy: float = p.body.hip.y; check(absf(hy - 0.588) < 0.06, "%s: hips at %.2f m" % [d, hy]); var belly: float = (p.seat.edge - (p.at + p._off)).dot(p.fwd()); check(belly > 0.22, "%s: the desk edge is %.2f m from the back bone" % [d, belly])
 		for x in 2: check(p.body.knee[x].y < 0.66, "%s: knee %.2f m high, the desk begins at 0.66" % [d, p.body.knee[x].y])
 		print("    %-5s %-7s hips %.2f knees %.2f %.2f, edge %.2f m, feet %.2f %.2f, lean %.2f" % [d, p.id, hy, p.body.knee[0].y, p.body.knee[1].y, belly, p._feet[0].p.y - p.at.y, p._feet[1].p.y - p.at.y, p.body.lean])
+	Sim.running = ran
 	var a: Array = []; var ps: Array = P.all.values()
 	for i in 240:
 		var row := []; for p: Coworker in ps: row.append(p.drift(3, 0.4))

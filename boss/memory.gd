@@ -8,7 +8,7 @@ extends RefCounted
 const PERSON := ["place", "state", "tired", "mood", "bond", "skill", "ill", "break_s", "desk", "talked"]
 const UPKEEP := ["spent", "budget", "stock", "cond", "notes", "coming", "_slot"]
 const DAY := ["number", "fig", "entries", "money", "_mean", "_n", "_t0"]
-const OPEN := ["stage", "heat", "cause", "_hold", "_fx", "_safe", "_worst", "_handed", "_orders", "_left_alone", "story", "large", "quiet"]
+const OPEN := ["stage", "heat", "cause", "_hold", "_fx", "_safe", "_worst", "_handed", "_orders", "_left_alone", "story", "large", "quiet", "sure"]
 
 static func _read(o: Object, names: Array) -> Dictionary:
 	var d := {}; for n: String in names: var v: Variant = o.get(n); d[n] = v.duplicate(true) if v is Dictionary or v is Array else v
@@ -25,6 +25,10 @@ static func of(b: BossBrain) -> Dictionary:
 		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "ops": b.ops.save(), "channels": b.channels.keep(), "book": b.book.save(), "clerk": b.clerk.save(), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
 	s.door = b.door.save(); s.soon = b.incidents._soon.map(func(q: Dictionary) -> Dictionary: return {"left": q.t - b.time, "kind": q.kind, "ref": q.ref.duplicate()})
 	for p: String in b.runways.until: s.why[p] = str(Sim.closed_runways.get(p, ""))
+	if b.incidents.minds != null: s.minds = b.incidents.minds.save()
+	if b.incidents.found != null: s.found = b.incidents.found.save()
+	if b.incidents.spare != null: s.spare = b.incidents.spare.save()
+	if b.upkeep.window != null: s.window = b.upkeep.window.save()
 	s.lines = b.lines.save(); s.airlines = b.phones.air.save()
 	for id: String in b.staff.p: var x: Dictionary = b.staff.p[id]; s.people[id] = _pick(x, PERSON); if x.extra: s.people[id].extra = x.role
 	for d: Dictionary in b.upkeep.debts: s.debts.append({"sys": d.sys, "kind": d.kind, "text": d.text, "t": d.t, "x": _pick(d.i._x, PART), "ref": d.i.ref.duplicate(), "system": d.i.system})
@@ -38,6 +42,7 @@ static func of(b: BossBrain) -> Dictionary:
 		o.services = i.services.filter(func(v: Dictionary) -> bool: return v.state in ["coming", "there", "working"]).map(func(v: Dictionary) -> Dictionary: return {"id": v.id, "left_s": v.left_s, "need": v.need, "state": "coming" if v.state == "coming" else "there", "work": v.work})
 		o.who = i.tasks.filter(func(t: Dictionary) -> bool: return t.need >= 0 and t.state in ["waits", "going", "working"]).map(func(t: Dictionary) -> String: return t.who); s.open.append(o)
 	if b.phones.requests != null: s.requests = b.phones.requests.save()
+	if b.phones.claims != null: s.claims = b.phones.claims.save()
 	return s
 static func _pick(x: Dictionary, names: Array) -> Dictionary:
 	var d := {}; for n: String in names: if x.has(n): var v: Variant = x[n]; d[n] = v.duplicate(true) if v is Dictionary or v is Array else v
@@ -51,6 +56,10 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	b.channels.lay(s.get("channels")); b.phones.trust = Keep.fit(b.phones.trust, s.get("trust")); b.phones.log = Keep.fit([], s.get("calls")); for k: String in ["rights", "wrong", "used"]: var d: Dictionary = {"rights": b.trust.on, "wrong": b.trust.wrong, "used": b.trust.used}[k]; var v: Variant = s.get(k); if v is Dictionary: for r: String in d.keys(): d[r] = Keep.fit(d[r], v.get(r))
 	b.after.count = Keep.fit(b.after.count, s.get("count")); b.runways.rate = clampi(Keep.fit(30, s.get("rate")), 10, 36); b.incidents._next = maxi(1, Keep.fit(1, s.get("next")))
 	for p: String in Airport.PAIRS: b.runways.seen[p] = float(s.get("seen", {}).get(p, b.runways.seen[p]))
+	if b.incidents.minds != null: b.incidents.minds.lay(s.get("minds"), gone)
+	if b.incidents.found != null: b.incidents.found.lay(Keep.fit({}, s.get("found")), gone)
+	if b.incidents.spare != null: b.incidents.spare.lay(Keep.fit({}, s.get("spare")), gone)
+	if b.upkeep.window != null: b.upkeep.window.lay(Keep.fit({}, s.get("window")), gone)
 	b.lines.lay(s.get("lines")); if gone < 2700.0: b.phones.air.lay(s.get("airlines"))      # what he has promised an airline
 	_people(b, s, gone); _lay(b.director, s.get("director"), ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"])
 	# ---- what was closed stays closed
@@ -74,6 +83,7 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	b.book.lay(Keep.fit({}, s.get("book"))); b.book.now = b.time; b.book.quiet = false; if hours >= 0.75: b.book.away("The team saw to it while you were away.")
 	b.clerk.lay(Keep.fit({}, s.get("clerk")), hours)
 	if b.phones.requests != null: b.phones.requests.lay(s.get("requests"), hours)
+	if b.phones.claims != null: b.phones.claims.lay(s.get("claims"), hours)
 	b.mute = false; b.gates.plan(); b.w.desk_count(); b.gates.refresh(); b.incidents.sort(); b.touch("incidents"); b.touch("staff"); b.touch("upkeep")
 
 const REF := {"pair": "", "end": "", "stand": "", "desk": "", "machine": "", "ac_id": 0, "callsign": "", "person": ""}
@@ -130,7 +140,8 @@ static func _open(b: BossBrain, o: Dictionary) -> void:
 	for q: String in OPEN: if o.has(q): i[q] = Keep.fit(i[q], o[q])
 	var no: int = Keep.fit(i.n, o.get("n")); if no > 0 and no < 100 and not b.incidents.list.any(func(x: Dictionary) -> bool: return x != i and x.n == no): i.n = no
 	i.stage = clampi(i.stage, 0, 3); i.stage_word = BossKinds.STAGE[i.stage]; i.t0 = b.time - float(o.get("age", 0.0)); i._used = Keep.fit({}, o.get("used")); for u: String in i._used.keys(): if i._used[u] == "going": i._used.erase(u)
-	i.told.text = i._k.say[i.stage]; for st: int in i.stage + 1: b.incidents.real.stage(i, st)                      # what an earlier stage has closed is closed too
+	i.told.text = i._k.say[i.stage]; if b.incidents.minds != null: b.incidents.minds.again(i)
+	for st: int in i.stage + 1: b.incidents.real.stage(i, st)                      # what an earlier stage has closed is closed too
 	if i._used.get("close:rwy", "") == "yes" or i._used.get("tell:one_runway", "") == "yes": b.incidents.real.way_done(i, {"id": "close:rwy"})
 	var n: Array = Keep.fit([], o.get("needs"))
 	for q in mini(n.size(), i._needs.size()): i._needs[q].done = Keep.fit(false, n[q].get("done")); i._needs[q].left = Keep.fit(60.0, n[q].get("left")); i._needs[q].work = Keep.fit(60.0, n[q].get("work"))
