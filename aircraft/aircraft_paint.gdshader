@@ -66,7 +66,15 @@ float line(float d, float w, float px) { return clamp((w * 0.5 + px * 0.5 - abs(
 float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
 float ridge(float x) { float a = 0.0, k = 1.0, f = 0.085; for (int i = 0; i < 4; i++) { a += k * abs(fract(x * f + 0.37 * float(i)) * 2.0 - 1.0); k *= 0.42; f *= 2.3; } return a; }
 
+// The parts that move: two vectors each, a turn and a shift with the size (0 = not shown). COLOR.a holds the number of the part.
+uniform bool rigged = false;
+uniform vec4 pose[96];
+
 void vertex() {
+	if (rigged) {
+		int part = int(COLOR.a * 255.0 + 0.5);
+		if (part > 0 && part < 48) { vec4 turn = pose[part * 2], at = pose[part * 2 + 1]; VERTEX = (VERTEX + 2.0 * cross(turn.xyz, cross(turn.xyz, VERTEX) + turn.w * VERTEX)) * at.w + at.xyz; NORMAL += 2.0 * cross(turn.xyz, cross(turn.xyz, NORMAL) + turn.w * NORMAL); }
+	}
 	mid = int(COLOR.r * 255.0 + 0.5); ex = int(COLOR.b * 255.0 + 0.5);
 	rp = vec3(UV2.x, UV.y, UV.x); arc = UV2.y;
 }

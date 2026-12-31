@@ -217,6 +217,7 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 		if lod == 0:
 			if ac.on_ground: v.wheels(ac.gs * Units.MS_PER_KT * sdt * (-1.0 if absf(Units.turn(ac.track, ac.heading)) > 100.0 else 1.0))
 			_surfaces(e, sdt)
+		v.flush()
 	e.last_gs = ac.gs; e.last_vs = ac.vs; e.on_ground = ac.on_ground; e.last_head = ac.heading; e.last_pitch = ac.pitch; e.last_bank = ac.bank
 	# lamps and cabin on the airframe itself
 	if v.model.visible:
@@ -392,7 +393,7 @@ func _wreck(e: Entry, sdt: float) -> void:
 	var v := e.vis; var d: Dictionary = v.d; var ac := e.ac
 	if not e.wrecked:
 		e.wrecked = true; var side := 1.0 if e.seed_ > 0.5 else -1.0; var xf := Transform3D(Basis(Vector3.UP, Units.yaw(ac.heading + (e.seed_ - .5) * 50.0)), ac.pos); v.transform = xf
-		v.set_lod(mini(v.lod, 1)); v.model.rotation = Vector3(deg_to_rad(-1.6), 0, deg_to_rad(5.5 * side)); v.model.position.y = -(d.C - d.R) * 0.80; v.gear(0.0, 0.0); v.flaps(0.6); v.spin(0.0, 0.0); v.mat.set_shader_parameter("soot", 0.85); v.mat.set_shader_parameter("cabin", 0.0)
+		v.set_lod(mini(v.lod, 1)); v.model.rotation = Vector3(deg_to_rad(-1.6), 0, deg_to_rad(5.5 * side)); v.model.position.y = -(d.C - d.R) * 0.80; v.gear(0.0, 0.0); v.flaps(0.6); v.spin(0.0, 0.0); v.flush(); v.mat.set_shader_parameter("soot", 0.85); v.mat.set_shader_parameter("cabin", 0.0)
 		v.add_child(AircraftPuffs.debris(d, e.seed_, v.mat))
 	v.position = ac.pos      # it slides on until it stops
 	v.mat.set_shader_parameter("glow", 0.22 + 0.10 * sin(t * 13.0) * sin(t * 7.7)); e.fire_acc += sdt * 22.0; var k: float = clampf(v.k, .3, 1.8)
