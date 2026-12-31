@@ -290,7 +290,7 @@ func _page_settings() -> void:
 	_lbl(v, "Graphics", 15, UiKit.DIM)
 	var q := UiKit.Seg.new([{"value": "low", "label": "Low"}, {"value": "medium", "label": "Medium"}, {"value": "high", "label": "High"}, {"value": "ultra", "label": "Ultra"}], Settings.get_v("gfx/preset"), 16, 42); q.picked.connect(func(x): Settings.set_v("gfx/preset", x)); v.add_child(q)
 	var b := UiKit.Btn.new("Find the best setting for this computer", UiKit.Btn.NORMAL, 15, Vector2(460, 40)); v.add_child(b); b.pressed.connect(_find_best)
-	if not _best.is_empty(): _lbl(v, _best, 15, UiKit.GOOD)
+	if not _best.is_empty(): _lbl(v, _best, 15, UiKit.WARN if _best.contains("cannot") else UiKit.GOOD, false, 450)
 	_slide(v, "Resolution scale", "gfx/render_scale", 0.5, 1.0, 0.05); _slide(v, "Field of view", "gfx/fov", 45, 95, 1, func(x): return "%d°" % int(x))
 	_lbl(v, "Highest frame rate", 15, UiKit.DIM); var h := UiKit.Seg.new([{"value": "60", "label": "60"}, {"value": "screen", "label": "Like the screen"}, {"value": "none", "label": "No limit"}], Settings.get_v("gfx/max_fps"), 16, 42); v.add_child(h)
 	h.picked.connect(func(x: String) -> void: Settings.set_v("gfx/max_fps", x))
@@ -309,7 +309,7 @@ func _page_settings() -> void:
 var _best := ""                    ## what the search found, shown until the page is left
 func _find_best() -> void:
 	var r: Dictionary = await Game.main.find_best(); if _page_name != "settings": return
-	_best = "%s, resolution %d %%: %s" % [str(r.level).capitalize(), roundi(r.scale * 100.0), "%.0f ms for a picture, 60 a second need less than 17" % r.ms if r.ms <= 16.7 else "the lightest one, but this computer cannot draw 60 a second"]; show_page("settings"); _best = ""
+	_best = "%s, resolution %d %%: %s" % [str(r.level).capitalize(), roundi(r.scale * 100.0), "a picture takes %.0f ms, and 60 a second allow 17" % r.ms if r.ms <= 16.7 else "the lightest one, but this computer cannot draw 60 a second"]; show_page("settings"); _best = ""
 
 func _slide(p: Node, t: String, k: String, lo := 0.0, hi := 1.0, st := 0.05, f := Callable()) -> void:
 	var s := UiKit.Slide.new(t, 0, 16); s.lo = lo; s.hi = hi; s.step = st; s.value = Settings.get_v(k)

@@ -63,9 +63,9 @@ func get_v(key: String) -> Variant:
 
 func set_v(key: String, value: Variant, save := true) -> void:
 	if value is float: value = float("%.4f" % value)      # 0.95000000000000007 from a slider is not what comes back from the file
-	if data.get(key) == value: return
-	data[key] = value
-	if key == "gfx/preset" or key == "gfx/render_scale": data["gfx/auto"] = false
+	var own: bool = key in ["gfx/preset", "gfx/render_scale"] and data["gfx/auto"]      # the player picks, even if it is what the game had picked: from now on it stays
+	if data.get(key) == value and not own: return
+	data[key] = value; if own: data["gfx/auto"] = false
 	if save: save_file()
 	Bus.settings_changed.emit()
 
