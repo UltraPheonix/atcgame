@@ -18,6 +18,7 @@ const END := ["kept", "late", "broken", "let_go", "declined", "missed"]
 const OPEN_MOST := {"easy": 2, "normal": 3, "hard": 4}
 const EVERY := {"easy": 900.0, "normal": 600.0, "hard": 450.0}      ## s from one new request to the next
 const PATIENCE := [50.0, 90.0]
+const MOST := 7                          ## answers on one card
 const LISTENS := 150.0                   ## s somebody stays on the line without an answer
 const SAME_KIND := 5400.0                ## s until somebody comes with the same matter again
 const SAME_PLANE := 2100.0               ## and with one that is about a plane: another plane, another airline
@@ -130,11 +131,12 @@ func about_key(r: Dictionary) -> String:
 func card(id: int) -> Dictionary:
 	var r := one(id); if r.is_empty() or r.state != "open": return {}
 	var k := _kind(r); var o := []; var n := 0
-	for a: Array in k.asks(r): if not a[0] in r.asked and not a[0] in r.told and r.asked.size() < 2: o.append({"id": "ask:" + a[0], "label": a[1], "note": "", "ok": true}); n += 1
+	for a: Array in k.asks(r): if n == 0 and not a[0] in r.asked and not a[0] in r.told and r.asked.size() < 2: o.append({"id": "ask:" + a[0], "label": a[1], "note": "", "ok": true}); n += 1
 	var y := k.yes(r); o.append({"id": "yes", "label": y.get("label", "Yes."), "note": y.get("note", ""), "ok": true})
 	for m: Dictionary in k.buts(r): o.append({"id": "but:" + m.id, "label": m.label, "note": m.get("note", ""), "ok": true})
 	if r.party != "own:bea" and not r.get("called_back", false): o.append({"id": "later", "label": "I'll call you back.", "note": "Before %s" % b.clock(_ring_by(r)), "ok": true})
-	for p: String in k.hands(r): o.append({"id": "to:" + p, "label": _to_words(r, p), "note": _able(p), "ok": b.staff.p.has(p) and not b.staff.p[p].state in ["away", "aside"]})
+	# one question at a time and one name, whoever has his hands free: more than MOST lines do not go on the glass
+	var l: Array = k.hands(r).filter(func(p: String) -> bool: return b.staff.p.has(p) and not b.staff.p[p].state in ["away", "aside"]); var free := l.filter(func(p: String) -> bool: return not b.staff.busy(p)); if not l.is_empty(): var p: String = free[0] if not free.is_empty() else l[0]; o.append({"id": "to:" + p, "label": _to_words(r, p), "note": _able(p), "ok": true})
 	o.append({"id": "no", "label": "No.", "note": "", "ok": true}); return {"id": id, "who": r.who, "name": name_of(r.party), "text": r.text, "options": o, "asks": n}
 func _to_words(r: Dictionary, p: String) -> String: return "You decide when, Bea." if r.party == "own:bea" and p == "bea" else "%s sees to it." % OWN[p]
 func _able(p: String) -> String: var x: Dictionary = b.staff.p.get(p, {}); return "" if x.is_empty() else ("Busy: " + x.doing if b.staff.busy(p) and x.doing != "" else ("Very tired" if x.tired > 72.0 else ""))

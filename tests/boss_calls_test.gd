@@ -16,7 +16,7 @@ func _ends() -> void:
 	var c := p.call_in(0); ok(_rings() == 1 and p.busy() and not p.may_ring() and p.may_ring(true), "who may ring now?"); p.pick_up(c.id); ok(_rings() == 0 and _asks() == 1, "no question"); b.answer(b.decisions[0].id, "same"); go(2.0); ok(_asks() == 0 and [c.id, "done"] in how, "the receiver stays up: %s" % [how])
 	ok(not p.may_ring(), "the next one rings at once"); go(BossPhones.APART + 2.0); ok(p.may_ring(), "it never gets quiet")
 	# put down without a word
-	c = p.call_in(3); p.pick_up(c.id); p.hang_up(c.id); go(1.0); ok(_asks() == 0 and _rings() == 0, "he has hung up, and the question still stands there")
+	c = p.call_in(3); p.pick_up(c.id); p.hang_up(c.id); ok(_asks() == 1, "answered on the screen, and he is gone before one has read a word"); go(4.0); p.hang_up(c.id); go(1.0); ok(_asks() == 0 and _rings() == 0, "he has hung up, and the question still stands there")
 	# nobody answers the question, nobody goes to the telephone
 	c = p.call_in(1); p.pick_up(c.id); go(140.0); ok(_asks() == 0, "the question never goes away"); c = p.call_in(7); go(95.0); ok(_rings() == 0 and [c.id, "gave up"] in how, "it rings for ever")
 	# three questions already: he goes on ringing and is not lost
@@ -24,7 +24,7 @@ func _ends() -> void:
 	c = p.call_in(0); ok(not p.pick_up(c.id).ok and _rings() == 1, "a fourth question is lost"); b.decisions.clear(); p._wait.clear()
 	# the same with the requests: put down, run out, and one of your own who stands at the desk
 	p.requests = q; b.upkeep.cond.chillers = 34.0; b.upkeep.stock.filter = 2; b.staff.p.bea.state = "free"; var step := func(s: float) -> void: var t := b.time + s; while b.time < t: rig.step()
-	var r := _call("line"); ok(not r.is_empty(), "nobody wants the line"); p.pick_up(r.id); ok(_asks() == 1, "no question from Sven"); step.call(2.0); p.hang_up(r.id); ok(q.over(r) and _asks() == 0, "put down, and still there: %s" % r.state)
+	var r := _call("line"); ok(not r.is_empty(), "nobody wants the line"); p.pick_up(r.id); ok(_asks() == 1, "no question from Sven"); step.call(4.0); p.hang_up(r.id); ok(q.over(r) and _asks() == 0, "put down, and still there: %s" % r.state)
 	q._last.clear(); r = _call("line"); p.pick_up(r.id); step.call(BossRequests.LISTENS + 5.0); ok(q.over(r) and _asks() == 0, "run out, and still there: %s" % r.state)
 	r = _call("own"); ok(not r.is_empty(), "Bea wants nothing"); step.call(2.0); ok(b.talk.waiting.has("bea") and b.talk.waiting.bea.matter == "request", "Bea does not stand there"); step.call(BossRequests.LISTENS + 5.0); ok(q.over(r) and not (b.talk.waiting.has("bea") and b.talk.waiting.bea.matter == "request"), "Bea stands there for ever"); p.requests = null
 func _large() -> void:

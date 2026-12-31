@@ -89,6 +89,7 @@ func _real(k: String, r: Dictionary) -> void:
 func _talk(k: String, r: Dictionary) -> void:
 	q.pick_up(r.id); var c := q.card(r.id); ok(r.text.length() > 30, "%s: says nothing" % k); ok(r.text.find("%") < 0 and r.text.find("  ") < 0, "%s: “%s”" % [k, r.text])
 	var ids: Array = c.options.map(func(o: Dictionary) -> String: return o.id); ok(c.asks >= 1, "%s: one cannot ask back" % k); ok(ids.has("yes") and ids.has("no"), "%s: no yes or no" % k); ok(ids.any(func(i: String) -> bool: return i.begins_with("but:") or i.begins_with("to:")), "%s: only yes or no" % k)
+	ok(ids.size() <= BossRequests.MOST and UiKit.wrap("“%s”" % r.text, 756.0, 27).size() * 36 + 156 + ids.size() * 66 <= 770, "%s: %d answers and “%s” do not go on the glass" % [k, ids.size(), r.text])
 	# always in the same order, and no word about which one is good
 	var rank := ["ask", "yes", "but", "later", "to", "no"]; var at := -1; for i: String in ids: var n := rank.find(i.get_slice(":", 0)); ok(n >= at, "%s: %s stands in the wrong place" % [k, i]); at = n
 	for o: Dictionary in c.options: for w: String in JUDGE: ok(not (" " + (o.label + " " + o.note).to_lower() + " ").contains(" " + w + " "), "%s: “%s, %s” says what one should do" % [k, o.label, o.note])
@@ -144,7 +145,8 @@ func _forgotten(l: Array) -> void:
 	for k: String in o:
 		var r: Dictionary = o[k]; print("  %-8s forgotten: %s after %d s, %s, trust %+.1f" % [k, r.state, at[k] - r.t, r.end, y[k] - x[k]]); ok(q.over(r), "%s: a forgotten promise never ends" % k)
 		if r.state in ["broken", "late"]: ok(r.text != "" and r.text.find("%") < 0, "%s: they say nothing about it" % k)
-		if r.state == "broken": ok(y[k] < x[k] - 3.0, "%s: a broken word costs only %.1f" % [k, x[k] - y[k]]); ok(q.book.one(r.word).state == "broken", "%s: the book does not know that it was broken" % k)
+		if r.state == "broken" and not o.keys().any(func(n: String) -> bool: return n != k and o[n].party == r.party and at[n] == at[k]): ok(y[k] < x[k] - 3.0, "%s: a broken word costs only %.1f" % [k, x[k] - y[k]])
+		if r.state == "broken": ok(q.book.one(r.word).state == "broken", "%s: the book does not know that it was broken" % k)
 		ok(k in ["hours", "fuel", "horses", "outside", "connect"] or r.state == "broken", "%s: forgotten and still %s" % [k, r.state])
 func _worst(r: Dictionary) -> String:
 	for s: String in Airport.stands: if Airport.stands[s].kind == "gate" and b.gates.can_use("ac%d" % r.ref.ac_id, s).ok: return s

@@ -54,14 +54,14 @@ func pick_up(id: int, _sure := false) -> Dictionary:
 	if b.decisions.size() >= 3 and _wait.any(func(c: Dictionary) -> bool: return c.id == id): return b.no("You have three people waiting for an answer already.")
 	for c in _wait:
 		if c.id != id: continue
-		_wait.erase(c); log.append({"t": b.time, "name": WHO[c.who][0], "text": c.text, "how": "answered"}); _talk = c; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
+		_wait.erase(c); log.append({"t": b.time, "name": WHO[c.who][0], "text": c.text, "how": "answered"}); _talk = c; c.at = b.time; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
 		b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": "%s: %s" % [WHO[c.who][0], c.about], "text": c.text, "facts": [], "options": c.opts.map(func(o): return {"id": o[0], "label": o[1], "note": o[2], "ok": true}), "by_itself": "Grace answers for you", "effects": c.opts, "call": id}); b.touch("calls"); return b.yes(c.text, c.who)
 	return b.no("They've hung up.")
 ## A request on the line: everything one can say is an option of one decision. After a question or a refusal it stands there again with what is left
 func _open(id: int) -> Dictionary:
 	var own: bool = requests.one(id).get("party", "").begins_with("own:"); if b.decisions.size() >= 3 and not own: return b.no("You have three people waiting for an answer already.")
 	var r := requests.pick_up(id); if not r.get("ok", false): return r
-	log.append({"t": b.time, "name": BossRequests.name_of(requests.one(id).party), "text": r.text, "how": "answered"}); _talk = {"id": id}; b.hung_up.emit(id, "answered"); _card(id); return r
+	log.append({"t": b.time, "name": BossRequests.name_of(requests.one(id).party), "text": r.text, "how": "answered"}); _talk = {"id": id, "at": b.time}; b.hung_up.emit(id, "answered"); _card(id); return r
 ## You ring somebody you have agreed something with. Whoever waits for your call has his question in front of you again
 func call_back(id: int, _sure := false) -> Dictionary:
 	if requests == null: return b.no("Nobody answers.")
@@ -74,6 +74,7 @@ func _card(id: int) -> void:
 	b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": c.name, "text": c.text, "options": c.options, "by_itself": "They hang up", "waits": 1e9, "call": id, "effects": c.options.map(func(o: Dictionary) -> Array: return [o.id, "", "", func() -> void: requests.say(id, o.id); _card(id)])}); b.touch("calls")
 ## You put the receiver down. Whoever has had no answer yet gets it from Grace, and nothing of the call stays behind
 func hang_up(id: int, _sure := false) -> Dictionary:
+	if int(_talk.get("id", -1)) == id and b.time - float(_talk.get("at", -1e9)) < 2.0: return b.yes("Click.")      # answered on the screen, too far from the telephone: the receiver falls back at once, and the caller is still there
 	var r: Dictionary = requests.one(id) if requests != null else {}
 	if r.get("state", "") == "rings": requests._miss(r); return b.yes("Click.")
 	if r.get("state", "") == "open" and b.time - r.since < 0.5: return b.yes("")      # you have only just asked him something: he is talking
@@ -142,7 +143,7 @@ func tick(dt: float) -> void:
 	if not _talk.is_empty() and not b.decisions.any(func(d: Dictionary) -> bool: return int(d.call) == int(_talk.id)): var id: int = _talk.id; _talk = {}; b.hung_up.emit(id, "done"); b.touch("calls")      # it is said: the receiver goes down by itself
 	if requests != null and requests.on: return           # they ring instead of the nine calls above
 	_next -= dt; if _next > 0.0 or not b.reports("liaison", ""): return
-	var l := range(CALLS.size()).filter(func(n: int) -> bool: return b.time - float(_last.get(n, -1e9)) > AGAIN and (GRACE.has(n) or _real(n)) and (n != 4 or not b.incidents.done.is_empty()))
+	var l := range(CALLS.size()).filter(func(n: int) -> bool: return b.time - float(_last.get(n, -1e9)) > AGAIN and (GRACE.has(n) or _real(n)) and (n != 4 or not b.incidents.done.is_empty()) and (GRACE.has(n) or not log.any(func(e: Dictionary) -> bool: return e.name == WHO[CALLS[n][0]][0] and e.how != "made" and b.time - e.t < AGAIN)))      # the log is saved with the evening: nobody rings again only because you were away
 	if l.is_empty() or not may_ring(): _next = 45.0; return
 	_next = b.rng.randf_range(600.0, 1000.0) / b.lv.speed; var n: int = l[b.rng.randi() % l.size()]
 	if GRACE.has(n): _last[n] = b.time; grace(CALLS[n][0], GRACE[n])
