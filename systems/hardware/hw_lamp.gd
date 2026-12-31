@@ -31,6 +31,7 @@ var _omni: OmniLight3D
 var _t := 0.0
 var _now := 0.0                      ## brightness now, or where the needle stands (0..1)
 var _speed := 0.0
+var _shown := -9.0                   ## what the mesh shows of _now: a blinking lamp is written when it changes, not in every picture
 var _want := 0.0
 var _way := ""                       ## "" steady, "blink", "fast", "busy"
 var _color := Vector3.ONE
@@ -92,7 +93,7 @@ func set_value(v: Variant) -> void:
 				elif b[0] == "on": _color = _own
 				if kind == "led" or kind == "pilot": if HwKit.COLORS.has(b[0]) and opts.get("seed", null) != -1: _lens(b[0])
 			else: _want = clampf(float(v), 0.0, 1.0); _way = ""; _color = _own
-	set_process(true)
+	_shown = -9.0; set_process(true)
 
 ## A light of several colours has a clear lens in the colour it shows; when dark it is a milky grey.
 func _lens(c: String) -> void:
@@ -119,10 +120,11 @@ func _process(dt: float) -> void:
 				"busy": goal *= 1.0 if fposmod(sin(floorf(_t * 13.0) * 12.9898) * 43758.5453, 1.0) > 0.42 else 0.12
 			if test_all: goal = 1.0
 			_now = move_toward(_now, goal, dt * (30.0 if kind == "led" else 9.0)); busy = _way != "" or _now != goal
-	_show()
+	if _now != _shown: _show()
 	if not busy: set_process(false)
 
 func _show() -> void:
+	_shown = _now
 	match kind:
 		"gauge":
 			var q := Quaternion(Vector3.BACK, lerpf(_sweep[0], _sweep[1], _now)); var t := _pivot - q * _pivot; body.set_instance_shader_parameter("q1", Vector4(q.x, q.y, q.z, q.w)); body.set_instance_shader_parameter("t1", Vector4(t.x, t.y, t.z, 0))

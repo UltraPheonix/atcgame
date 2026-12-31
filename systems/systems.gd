@@ -181,10 +181,14 @@ func _step(s: float) -> void:
 func cooling_runs() -> bool: return b.live("cooling") and not b.faults.has("cooling") and b.knobs.get("cooling_on", true) != false
 
 ## Everything that can be seen or heard, in real time.
+var _late := 0.0                         ## s since the lamps were looked at
+var _n := 0
 func frame(delta: float) -> void:
 	_poll -= delta
 	if _dirty or _poll <= 0.0: refresh()
-	screens.tick(delta); lights.tick(delta); field.tick(delta); windows.tick(delta); sounds.tick(delta)
+	_late += delta; _n += 1
+	if not lights.still or _n % 6 == 0: lights.tick(_late if lights.still else delta); _late = 0.0
+	screens.tick(delta); field.tick(delta); windows.tick(delta); sounds.tick(delta)
 
 func refresh() -> void:
 	if _dirty: screens.refresh()

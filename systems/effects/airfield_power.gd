@@ -50,7 +50,11 @@ func has_power(c: String) -> bool:
 	return sys.b.airfield_light(c) and (c != "beacon" or sys.startup == null or sys.startup.obstruction)
 
 ## The regulator on the station console that feeds this row of lamps, "" = none
+static var _regulators := PackedStringArray()
 static func regulator(i: int) -> String:
+	if _regulators.is_empty(): for k in 24: _regulators.append(_regulator(k))
+	return _regulators[i]
+static func _regulator(i: int) -> String:
 	if i == AfLights.RWY_N or i == AfLights.RWY_S: return "rwy_n" if i == AfLights.RWY_N else "rwy_s"
 	if i in [AfLights.TWY_EDGE, AfLights.TWY_CL]: return "twy"
 	if i in [AfLights.STOPBAR, AfLights.GUARD]: return "stop"
@@ -64,6 +68,7 @@ static func row_wait(i: int) -> float:
 	return 1.2 if i >= AfLights.SEQ_27L and i < AfLights.SEQ_27L + 4 else 0.9 if i >= AfLights.PAPI_27L and i < AfLights.PAPI_27L + 4 else 0.0
 
 func _rows(delta: float) -> bool:
+	if row.count(1.0) == 24 and not _by_hand(): return false           # every group has been on for long
 	var moved := false
 	for i in 24:
 		var r := regulator(i)
