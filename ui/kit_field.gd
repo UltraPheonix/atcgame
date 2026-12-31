@@ -23,6 +23,7 @@ var sz := 0.46
 var mid := Vector2(0, -390)          ## the place in the middle of the rect, x and z in metres
 var veil := Rect2()                  ## something lies over the map here (the title of a small window): no letters under it
 var k := 1.0                         ## scale of text and lines, 1 on the desks
+var big := false                     ## the map glass of a desk (panels/work_field.gd): wide pavement, no yellow lines, no gates, and beside a runway in use what is on it (opt.ends)
 
 func fit(r: Rect2, stretch := STRETCH) -> KitField:
 	rect = r; s = r.size.x / (X1 - X0); sz = minf(s * stretch, r.size.y / (Z1 - Z0)); mid = Vector2((X0 + X1) * 0.5, (Z0 + Z1) * 0.5); return self
@@ -40,12 +41,12 @@ func turn(heading: float) -> float:
 ## Length of a plane in pixels: true to scale in a close-up, large enough to see on the whole field.
 func len_px(type: String, base := 30.0) -> float: return maxf(float(AircraftTypes.get_type(type).len) * s, UiKit.plane_px(type, base) * k)
 func close() -> bool: return s > 0.55
-func pave() -> float: return maxf(30.0 * s, 12.5 * k)                     ## width of a taxiway in pixels
-func strip_h() -> float: return maxf(58.0 * sz, 23.0 * k)                 ## width of a runway in pixels
+func pave() -> float: return maxf(30.0 * s, (Style.MAP_WAY_BIG if big else 12.5) * k)                     ## width of a taxiway in pixels
+func strip_h() -> float: return maxf(58.0 * sz, (Style.MAP_RWY_BIG if big else 23.0) * k)                 ## width of a runway in pixels
 func see(a: Vector2, b: Vector2, g := 30.0) -> bool: return rect.grow(g).intersects(Rect2(a, Vector2.ZERO).expand(b).grow(1.0))
 
 ## opt: busy {pair: true} tints a runway sand; closed {pair: true} red and crossed; use: runway ends in use (their numbers are white);
-## letters (true), stands (true), numbers of stands (true), terminal (true)
+## letters (true), stands (true), numbers of stands (true), terminal (true). big: ends {pair: [name, state, colour, east end?]}
 func draw(ci: CanvasItem, opt := {}) -> void:
 	var w := pave(); var lw := Style.MAP_LINE * k; var lines := []
 	var slab := func(x0: float, x1: float, z0: float, z1: float, grow: float, col: Color): var a := at(x0, z0); ci.draw_rect(Rect2(a, at(x1, z1) - a).grow(grow), col)
@@ -65,14 +66,14 @@ func draw(ci: CanvasItem, opt := {}) -> void:
 	for q in aprons: slab.call(q[0], q[1], q[2], q[3], 0.0, UiKit.M_PAVE)
 	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_PAVE, w)
 	for q in joints: ci.draw_circle(q, w * 0.5, UiKit.M_PAVE, true, -1.0, true)
-	for l in lines: ci.draw_line(l[0], l[1], UiKit.M_LINE, Style.MAP_CENTRE * k, true)
+	if not big or close(): for l in lines: ci.draw_line(l[0], l[1], UiKit.M_LINE, Style.MAP_CENTRE * k, true)
 	# buildings
 	if opt.get("terminal", true):
 		var t: Dictionary = Airport.TERMINAL; var pts := PackedVector2Array([at(t.x0, t.z0 + 8), at(t.x1, t.z0 + 8), at(t.x1, t.z1), at(230, t.z1), at(230, t.z1 + 30), at(-230, t.z1 + 30), at(-230, t.z1), at(t.x0, t.z1)])
 		ci.draw_colored_polygon(pts, UiKit.M_BUILD); pts.append(pts[0]); ci.draw_polyline(pts, UiKit.M_BUILD_EDGE, lw, true)
 		if close():
 			for b in [[-1330.0, -1030.0, 104.0, 150.0], [770.0, 1060.0, 70.0, 104.0], [1225.0, 1335.0, 26.0, 60.0]]: slab.call(b[0], b[1], b[2], b[3], lw, UiKit.M_BUILD_EDGE); slab.call(b[0], b[1], b[2], b[3], 0.0, UiKit.M_BUILD)
-	if opt.get("stands", true):
+	if opt.get("stands", true) and (not big or close()):
 		for id in Airport.stands:
 			var st: Dictionary = Airport.stands[id]; ci.draw_line(at(st.x, st.z + 8.0), at(st.x, st.z - 34.0), UiKit.M_STAND, maxf(1.2 * k, 0.4 * s), true)
 			if opt.get("numbers", true) and (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(at(st.x, st.z + 46.0)): UiKit.label(ci, Rect2(at(st.x, st.z + 46.0) - Vector2(20, 11) * k, Vector2(40, 22) * k), str(id), int(Style.S_MAP_GATE * k), UiKit.M_RING_NO, UiKit.CENTER)
@@ -80,7 +81,7 @@ func draw(ci: CanvasItem, opt := {}) -> void:
 	# stop bars: where a plane must wait before a runway
 	for id in Airport.nodes:
 		var n: Dictionary = Airport.nodes[id]
-		if n.kind == "hold": var p := m(n.p); if rect.has_point(p): stop_bar(ci, str(id), UiKit.BAD)
+		if n.kind == "hold": var p := m(n.p); if rect.has_point(p): stop_bar(ci, str(id), Style.M_HOLD if big else UiKit.BAD)
 	if opt.get("letters", true):
 		for n in letters(): letter(ci, n[1], n[0])
 
@@ -102,6 +103,8 @@ func runway(ci: CanvasItem, pair: String, opt := {}) -> void:
 		for x0 in [q.x0 + 8.0, q.x1 - 8.0 - (45.0 if close() else 60.0)]: ci.draw_rect(Rect2(at(x0, q.z).x, a.y + i * h / (bars * 2.0 + 2.0) - maxf(0.8 * k, 1.2 * s) * 0.5, (45.0 if close() else 60.0) * s, maxf(1.6 * k, 2.0 * s)), UiKit.M_THR)
 	if shut: # a runway that is closed wears white crosses in the world, red ones here
 		for u in [0.12, 0.31, 0.5, 0.69, 0.88]: UiKit.cross(ci, a.lerp(b, u), h * 0.36, UiKit.BAD, 3.0 * k)
+	if big: var w: Array = opt.get("ends", {}).get(pair, []); if not w.is_empty(): Style.runway_end(ci, Vector2(b.x + 18.0, a.y) if w[3] else Vector2(a.x - 18.0, a.y), w[0], w[1], w[2], not w[3])
+	if big: return
 	var ends := pair.split("/"); var use: Array = opt.get("use", [])
 	for i in 2:
 		var lit: bool = ends[i] in use; var fs := int((Style.S_MAP_USE if lit else Style.S_MAP_END) * k); var tw := UiKit.width(ends[i], fs, lit); var p := (a - Vector2(tw + 12 * k, 0)) if i == 0 else (b + Vector2(12 * k, 0))
@@ -112,6 +115,7 @@ func solid() -> Array:
 	var out := []
 	for pair in Airport.PAIRS: var q: Dictionary = Airport.PAIRS[pair]; var a := at(q.x0 - 60.0, q.z); var b := at(q.x1 + 60.0, q.z); out.append([Rect2(a, b - a).grow_individual(0, strip_h() * 0.5, 0, strip_h() * 0.5), 20.0]); out.append([Rect2(b.x, b.y - 16, 70, 32), 60.0]); out.append([Rect2(a.x - 70, a.y - 16, 70, 32), 60.0])
 	for n in letters(): out.append([Rect2(n[1], Vector2.ZERO).grow(11.0 * k), 70.0])
+	if big and not close(): return out
 	for id in Airport.stands: # the numbers of the gates
 		var st: Dictionary = Airport.stands[id]; var p := at(st.x, st.z + 46.0)
 		if (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(p): out.append([Rect2(p, Vector2.ZERO).grow_individual(12.0 * k, 9.0 * k, 12.0 * k, 9.0 * k), 24.0])
@@ -146,6 +150,7 @@ func _free(c: Vector2, along: bool) -> Vector2:
 	return c
 
 func letter(ci: CanvasItem, c: Vector2, n: String, col := UiKit.M_NAME) -> void:
+	if big: ci.draw_string_outline(UiKit.font(true), c + Vector2(-UiKit.width(n, Style.S_MAP_WAY_BIG, true) * 0.5, 7.5), n, UiKit.LEFT, -1, Style.S_MAP_WAY_BIG, 9, UiKit.M_PAVE); UiKit.text(ci, c + Vector2(-UiKit.width(n, Style.S_MAP_WAY_BIG, true) * 0.5, 7.5), n, Style.S_MAP_WAY_BIG, col, true); return
 	var fs := int(Style.S_MAP_WAY * k); var w := UiKit.width(n, fs, true) + 6 * k; var r := Rect2(c - Vector2(w * 0.5, 10 * k), Vector2(w, 20 * k)); ci.draw_rect(r, UiKit.BG); UiKit.label(ci, r, n, fs, col, UiKit.CENTER, true)
 
 ## One plane, true to its type. on = the white ring of the plane you work with.

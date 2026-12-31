@@ -1,158 +1,148 @@
 class_name WorkScreen
 extends PanelCommon
-## The long glass of a desk: everything the job needs on one screen. It is made of parts that know nothing of each other's place: the list of planes (strips.gd), the field from above and the air
-## radar (surface.gd, radar.gd), the answer to a plane (command_long.gd, with command.gd behind it), the radio (work_radio.gd), the other desks (work_desks.gd), the line across the top (work_top.gd).
-## Each keeps its own turn and is drawn only when it has changed. Where they stand says a layout (work_layout.gd), what they look like ui/style.gd.
-## What belongs to all of them is here: one plane is chosen everywhere at once, a plane that calls opens its answer (_open_answer), and what is said stands beside the plane (work_speech.gd).
+## The map glass of a desk: who waits and who comes next at the left (work_list.gd), the airport with everybody on it (work_field.gd) or the air (radar.gd), the answer beside the chosen plane
+## (work_card.gd), what you will say and the last call at the foot (work_foot.gd), and one line across the top (work_top.gd). To the right of it stands the radio glass (command.gd with talk_page.gd):
+## there the same order lies open in all its parts. Both show what the one shared brain holds (ui/composer.gd), so what is chosen or built on one glass stands on the other in the same moment.
+## What belongs to all parts is here: a plane that is chosen gets the usual answer to what it asked (_open_answer), and the card finds a place where it covers nobody.
 
-const FULL := Vector2(2400, 1040)
-const LAYOUT := "res://panels/work_layout.gd"
+const Answers := preload("res://panels/work_answers.gd")
 const Status := preload("res://panels/status_bar.gd")
+const Style := UiKit.Style
+const FULL := Vector2(2400, 1040)
+const TOP := 60.0
+const FOOT := 72.0
+const LIST := 336.0
 const MODES := [["field", "Field"], ["air", "Air"]]
-const SCRIPTS := {"top": "res://panels/work_top.gd", "planes": "res://panels/strips.gd", "waiting": "res://panels/strips.gd", "order": "res://panels/command_long.gd", "say": "res://panels/command_long.gd", "desks": "res://panels/work_desks.gd", "radio": "res://panels/work_radio.gd"}
 
-var layout: RefCounted           ## where everything stands
-var parts := {}                  ## name -> Control: everything the layout can place
-var planes: Control              ## who is here
-var field: Control               ## the airport from above and the final from the side
-var air: Control                 ## the air radar
-var talk: Control                ## the radio of this desk, without a picture of its own: the answer, the sentence and the log are its pages
-var speech: Control              ## the words of the one who speaks, beside the plane
-var modes: Control               ## Field | Air
-var status: Control              ## everything about weather and runways, unfolded by a touch on the top line
+var top: Control
+var list: Control
+var field: Control
+var air: Control
+var card: Control
+var foot: Control
+var modes: Control                       ## Field | Air
+var status: Control                      ## everything about weather and runways, unfolded by a touch on the top line
 var mode := "field"
-var keep: Array[Rect2] = []      ## places of the map that something lies on: Field | Air first. No labels there
-var _frames := Control.new()     ## the frames of what lies over the map
-var _opened := {}                ## the answer this page has opened by itself: {id, stack}
+var _wire := Control.new()               ## the line from the card to its plane
+var _opened := {}                        ## the answer this page has opened by itself: {id, stack}
 
 ## The parts stand from the beginning: the metal under the glass is made before anybody sees the page.
 func setup(ctx: Dictionary) -> void:
-	super(ctx); size = FULL; var l: Variant = ctx.get("layout", LAYOUT); layout = l if l is RefCounted else load(str(l)).new(); layout.w = self; var c := {"position": position_id}; var m: Rect2 = layout.map(); var list: Dictionary = layout.parts()
-	field = _part("res://panels/surface.gd", c, {"inside": true, "keep": keep, "final": layout.final()}, m); air = _part("res://panels/radar.gd", c, {"inside": true, "keep": keep}, m); air.visible = false
-	speech = load("res://panels/work_speech.gd").new(); speech.page = self; speech.position = m.position; speech.size = m.size; add_child(speech); talk = load("res://panels/command.gd").new(); talk.setup(c); talk.house = self
-	for n: String in list:
-		if n == "modes": continue
-		var more: Dictionary = list[n].duplicate(); if n in ["planes", "waiting"]: more.inside = true; if list.has("waiting"): more["only"] = ["calls", "sos"] if n == "waiting" else ["-calls", "-sos"]
-		if n in ["top", "desks"]: more.house = self
-		if n == "radio": more.talk = talk
-		parts[n] = _part(SCRIPTS[n], c, more); parts[n].name = n.capitalize(); if n in ["order", "say"]: talk.pages.append(parts[n])
-	planes = parts.planes; add_child(talk)
-	modes = Control.new(); modes.name = "Modes"; modes.draw.connect(_draw_modes); modes.gui_input.connect(_modes_input); modes.mouse_exited.connect(modes.queue_redraw); add_child(modes); if list.has("modes"): parts.modes = modes
-	modes.visible = list.has("modes")
-	_frames.name = "Frames"; _frames.size = size; _frames.mouse_filter = Control.MOUSE_FILTER_IGNORE; _frames.draw.connect(_draw_frames); add_child(_frames)
-	status = Status.new(); status.name = "Status"; status.setup({"position": position_id, "part": "more"}); status.visible = false; add_child(status); arrange()
+	super(ctx); size = FULL; var m := map_rect()
+	field = _part("res://panels/work_field.gd", m, {"house": self}); air = _part("res://panels/radar.gd", Rect2(LIST + 16.0, TOP, FULL.x - LIST - 16.0, m.size.y), {"inside": true}); air.visible = false
+	list = _part("res://panels/work_list.gd", Rect2(0, TOP, LIST + 16.0, m.size.y)); foot = _part("res://panels/work_foot.gd", Rect2(0, FULL.y - FOOT, FULL.x, FOOT), {"house": self}); top = _part("res://panels/work_top.gd", Rect2(0, 0, FULL.x, TOP), {"house": self})
+	_wire.name = "Wire"; _wire.size = FULL; _wire.mouse_filter = Control.MOUSE_FILTER_IGNORE; _wire.draw.connect(_draw_wire); add_child(_wire); card = _part("res://panels/work_card.gd", Rect2(0, 0, 500, 120), {"house": self}); card.visible = false
+	modes = Control.new(); modes.name = "Modes"; modes.position = Vector2(FULL.x - 206.0, FULL.y - FOOT - 56.0); modes.size = Vector2(194, 46); modes.draw.connect(_draw_modes); modes.gui_input.connect(_modes_input); modes.mouse_exited.connect(modes.queue_redraw); add_child(modes)
+	status = Status.new(); status.name = "Status"; status.setup({"position": position_id, "part": "more"}); status.visible = false; add_child(status); status.position = Vector2(0, TOP); status.size = Vector2(FULL.x, 256.0)
 
-func build() -> void: rate = 0.1 if layout.moves() else 0.25; status.mouse_filter = Control.MOUSE_FILTER_IGNORE; Bus.selection_changed.connect(func(_a): arrange_soon()); arrange()
+func build() -> void: rate = 0.1; status.mouse_filter = Control.MOUSE_FILTER_IGNORE; Bus.selection_changed.connect(func(_a): _place.call_deferred())
 
-func _part(script: String, ctx: Dictionary, more: Dictionary, r := Rect2()) -> Control:
-	var c: Control = load(script).new(); if c.has_method("setup"): c.setup(ctx)
-	for k in more: c.set(k, more[k])
-	c.position = r.position; c.size = r.size; add_child(c); return c
+func _part(script: String, r: Rect2, more := {}) -> Control:
+	var q: Control = load(script).new(); if q.has_method("setup"): q.setup({"position": position_id})
+	for k: String in more: q.set(k, more[k])
+	q.name = script.get_file().get_basename().trim_prefix("work_").capitalize(); q.position = r.position; q.size = r.size; add_child(q); return q
 
-# ------------------------------------------------------------------ where everything stands
-func map_rect() -> Rect2: return layout.map()
-## The plane that is answered at this desk, or null.
-func chosen() -> Aircraft: return talk.ac() if talk.mine() else null
-func need(part: String) -> float:
-	if not _need.has(part): _need[part] = parts[part].need()
-	return _need[part]
-var _need := {}
-var _late := false
-## Something has changed that can change the places. It is done once, after everything else of this picture and before anything is drawn.
-func arrange_soon() -> void: if not _late: _late = true; arrange.call_deferred()
-func arrange() -> void: _late = false; _need = {}; _put()
-
-func _put() -> void:
-	var at: Dictionary = layout.place(); var m: Rect2 = layout.map(); var changed := false
-	for n: String in parts:
-		var c: Control = parts[n]; var r: Rect2 = at.get(n, Rect2()); var on := r.has_area()
-		if c.visible != on: c.visible = on; c.set_process(on); changed = true
-		if on and (c.position != r.position or c.size != r.size): c.position = r.position; c.size = r.size; changed = true
-	var s: Rect2 = at.status; status.position = s.position; status.size = s.size
-	if changed or _tie() != _tied: _frames.queue_redraw()
-	if not changed: return
-	keep.clear(); if parts.has("modes"): keep.append(Rect2(modes.position - m.position, modes.size).grow_individual(10, 10, 10, 6))
-	for n: String in layout.over(): if parts[n].visible: keep.append(Rect2(parts[n].position - m.position, parts[n].size).grow(4.0))
-	if final_apart().has_area(): keep.append(final_apart())
-	queue_redraw()
-func final_apart() -> Rect2: return layout.final() if field.visible and field.side != null else Rect2()
-
-var _tied := Vector2.INF
-func _tie() -> Vector2: var a := chosen(); return spot(a) + map_rect().position if a != null and layout.tied() != "" else Vector2.INF
-func _draw_frames() -> void:
-	_tied = _tie(); for n: String in layout.over(): if parts[n].visible: UiKit.Style.card(_frames, Rect2(parts[n].position, parts[n].size), _tied if n == layout.tied() else Vector2.INF)
-
-## Where a plane is on the map that is shown, in its pixels: on the field, on the final from the side, on the radar; else the edge of the map in its direction.
-func spot(a: Aircraft) -> Vector2:
-	var m := the_map(); if m == air: return m._px(a.pos).clamp(Vector2(12, 12), m.size - Vector2(12, 12))
-	var v: Control = m.main_view; var p: Vector2 = v.position + v.m(a.pos)
-	if Rect2(v.position, v.size).grow(-6).has_point(p): return p
-	if m.side != null: for f in m._side_planes(): if f.ac == a: return m.side.position + UiKit.final_at(Rect2(Vector2.ZERO, m.side.size), minf(f.d, 10.2), minf(a.alt(), 3600.0))
-	return p.clamp(v.position + Vector2(12, 12), v.position + v.size - Vector2(12, 12))
-
-## A place for a box of this size beside a point of the map, where it covers the fewest planes, labels and runways. a: the plane it belongs to, avoid: what must stay free.
-func beside(p: Vector2, sz: Vector2, a: Aircraft, avoid := []) -> Rect2:
-	var m := the_map(); var room := Rect2(Vector2(8, 66), m.size - Vector2(16, 74)); if sz.y > room.size.y: room = Rect2(Vector2(8, 8), m.size - Vector2(16, 16))
-	var best := Rect2(); var least := INF; var pts := []; for b: Aircraft in Sim.aircraft: if b != a and not (b.phase == Aircraft.Phase.PARKED and b.request == &""): pts.append(spot(b))
-	var rects: Array = [] if m == air else m.main_view.labels.rects.values(); var ways: Array = []
-	if m == field: for k in Airport.PAIRS: var e: PackedStringArray = k.split("/"); ways.append(Rect2(m.main_view.m(Airport.RWY[e[0]].thr), Vector2.ZERO).expand(m.main_view.m(Airport.RWY[e[1]].thr)).grow(14))
-	for gap: float in [34.0, 80.0, 140.0]:
-		for d: Vector2 in [Vector2(1, -1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, -1), Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)]:
-			var q := Rect2(p + Vector2(d.x * gap + (0.0 if d.x > 0 else -sz.x if d.x < 0 else -sz.x * 0.5), d.y * gap + (0.0 if d.y > 0 else -sz.y if d.y < 0 else -sz.y * 0.5)), sz); var c := gap * 0.02
-			if not room.encloses(q): c += 40.0; q.position = q.position.clamp(room.position, room.end - sz); if q.grow(16).has_point(p): c += 90.0
-			for b in pts: if q.grow(8).has_point(b): c += 6.0
-			for r: Rect2 in rects: if q.intersects(r.grow(4)): c += 4.0
-			for r: Rect2 in ways: if q.intersects(r): c += 1.5
-			for r: Rect2 in avoid: if q.intersects(r): c += 60.0
-			if c < least: least = c; best = q
-	return best
-
+func map_rect() -> Rect2: return Rect2(0, TOP, FULL.x, FULL.y - TOP - FOOT)
 func the_map() -> Control: return field if mode == "field" else air
 func set_mode(m: String) -> void:
 	if m == mode: return
-	mode = m; field.visible = m == "field"; air.visible = m == "air"; modes.queue_redraw(); arrange(); speech.place(true)
+	mode = m; field.visible = m == "field"; air.visible = m == "air"; modes.queue_redraw(); _at = Rect2(); _place()
 
-## What lies on top at a place of the glass: a part, "map", or "".
+## The plane that is answered at this desk, or null.
+func chosen() -> Aircraft: return _brain.ac if _brain != null and _brain.ac != null and _brain.pos == position_id else null
+## Where it is, in pixels of this glass. INF = not on the map that is shown.
+func spot(a: Aircraft) -> Vector2:
+	if mode == "field": var p: Vector2 = field._spots.get(a.id, Vector2.INF); return p + field.position if p != Vector2.INF else p
+	var q: Vector2 = air._px(a.pos); return q + air.position if Rect2(Vector2.ZERO, air.size).has_point(q) else Vector2.INF
+
+# ------------------------------------------------------------------ the card
+var _at := Rect2()                       ## where it stands
+var _for := -1                           ## and the plane it belongs to
+var _tied := Vector2.INF
+func card_on(m: Control) -> Rect2: return Rect2(card.position - m.position, card.size) if card.visible else Rect2()
+func keeps(m: Control) -> Array: return [Rect2(modes.position - m.position, modes.size).grow(8.0)]
+
+## It stays where it is as long as that is a good place: nothing slides away under the finger.
+func _place() -> void:
+	var a := chosen(); var tied := Vector2.INF
+	if a == null: card.visible = false; _for = -1
+	else:
+		card.fill(); var sz: Array = card.sizes(); var p := spot(a); var keep := a.id == _for and _at.size == sz[1 if card.tall else 0]
+		if keep and p != Vector2.INF: keep = not _at.grow(12.0).has_point(p) and p.distance_to(p.clamp(_at.position, _at.end)) < 330.0
+		if not keep and not (card._hot != "" and a.id == _for and _at.size.y >= sz[0].y):
+			if p == Vector2.INF: var r: Rect2 = list.row_of(a); card.tall = false; _at = Rect2(Vector2(LIST + 44.0, clampf(TOP + r.position.y, TOP + 14.0, FULL.y - FOOT - sz[0].y - 14.0)), sz[0])
+			else: _find(p, sz, a)
+		_for = a.id; tied = p; if card.position != _at.position or card.size != _at.size: card.position = _at.position; card.size = _at.size; card.again(); field.soon()
+		if not card.visible: card.visible = true; card.again()
+	if tied != _tied: _tied = tied; _wire.queue_redraw()
+
+## The best place beside a plane, and the better of the two shapes: over the fewest planes, never over a runway or its name if there is another one.
+func _find(p: Vector2, sizes: Array, a: Aircraft) -> void:
+	var room := Rect2(LIST + 30.0, TOP + 12.0, FULL.x - LIST - 44.0, FULL.y - TOP - FOOT - 24.0); var least := INF; var pts := []; var ways := []
+	for b: Aircraft in Sim.aircraft: if b != a: var q := spot(b); if q != Vector2.INF: pts.append([q, 2.0 if b.phase == Aircraft.Phase.PARKED and b.request == &"" else 14.0 if b.controller == position_id else 7.0])
+	if mode == "field":
+		var f: KitField = field.f
+		for k: String in Airport.PAIRS: var q: Dictionary = Airport.PAIRS[k]; ways.append([Rect2(f.at(q.x0 - 60.0, q.z) + field.position, Vector2.ZERO).expand(f.at(q.x1 + 60.0, q.z) + field.position).grow_individual(150, 26, 170, 44), 26.0])
+		for rw: String in Sim.rwy_config.arr: var w: Dictionary = field.way_in(rw); if not w.is_empty(): ways.append([Rect2(w.at, Vector2.ZERO).expand(field._mile(w, 10.0)).grow(24.0), 16.0]); ways[-1][0].position += field.position
+	for i: int in sizes.size():
+		var sz: Vector2 = sizes[i]
+		for gap: float in [52.0, 90.0, 140.0, 210.0]:
+			for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(-1, 1), Vector2(0, -1), Vector2(0, 1)]:
+				var g := gap * (0.75 if d.x != 0.0 and d.y != 0.0 else 1.0); var q := Rect2(p + Vector2(d.x * g + (0.0 if d.x > 0 else -sz.x if d.x < 0 else -sz.x * 0.5), d.y * g + (0.0 if d.y > 0 else -sz.y if d.y < 0 else -sz.y * 0.5)), sz); var cost := gap * 0.03 + i * 4.0
+				if not room.encloses(q): q.position = q.position.clamp(room.position, room.end - sz); cost += 8.0
+				if q.grow(30.0).has_point(p): cost += 200.0
+				for b: Array in pts: if q.grow(24.0).has_point(b[0]): cost += b[1]
+				for r: Array in ways: if q.intersects(r[0]): cost += r[1]
+				if q.grow(6.0).intersects(Rect2(modes.position, modes.size)): cost += 30.0
+				if cost < least: least = cost; _at = q; card.tall = i == 1
+
+func _draw_wire() -> void: if card.visible and _tied != Vector2.INF: Style.card_line(_wire, _at, _tied, 28.0)
+
+## What lies on top at a place of the glass: "top", "list", "foot", "card", "modes" or "map".
 func part_at(p: Vector2) -> String:
-	for n: String in parts: if parts[n].visible and Rect2(parts[n].position, parts[n].size).has_point(p): return n
+	for q: Array in [["card", card], ["modes", modes], ["top", top], ["foot", foot], ["list", list]]: if q[1].visible and Rect2(q[1].position, q[1].size).has_point(p): return q[0]
 	return "map" if map_rect().has_point(p) else ""
-## The wheel turns the map under the pointer larger, and scrolls the list; over Talk it brings the glass closer (tower/player.gd).
-func zooms_here() -> bool: return part_at(get_local_mouse_position()) in ["map", "modes"]
-func scrolls_here() -> bool: return part_at(get_local_mouse_position()) in ["map", "modes", "planes", "waiting"]
+## The wheel turns the map under the pointer larger; anywhere else it brings the glass closer (tower/player.gd).
+func zooms_here() -> bool: return part_at(get_local_mouse_position()) == "map"
+func scrolls_here() -> bool: return zooms_here()
 
 # ------------------------------------------------------------------ one choice, and the answer to it
 var _brain: Node = null
+var _wish: StringName = &""
 func _join() -> void:
-	if talk.brain == null or talk.brain == _brain: return
-	_brain = talk.brain; _brain.selection_changed.connect(_chosen)
-	if _brain.ac != null: _chosen(false)
+	var b := UiKit.composer(); if b == null or b == _brain: return
+	_brain = b; b.selection_changed.connect(_chosen); b.draft_changed.connect(func(): _place.call_deferred()); if b.ac != null: _chosen(false)
 
 func _chosen(same: bool) -> void:
-	if same or _brain != talk.brain: return
+	if same: return
 	if not _opened.is_empty() and (_brain.ac == null or _brain.ac.id != _opened.id): # nobody has touched what was opened: the next time it is opened anew, with what is true then
 		if untouched(_opened.stack): _brain._drafts.erase(_opened.id)
 		_opened = {}
-	_open_answer()
+	_wish = _brain.ac.request if _brain.ac != null else &""; _open_answer()
 
 static func untouched(l: Array) -> bool: return l.all(func(c): return not "you" in c.get("_by", {}).values())
-## True while Talk shows only what this page has opened by itself: another order then takes its place instead of going with it.
+## True while only that is being said what this page has opened by itself: another order then takes its place instead of going with it.
 func only_opened() -> bool: return not _opened.is_empty() and _brain != null and _brain.ac != null and _brain.ac.id == _opened.id and _brain.stack == _opened.stack and untouched(_brain.stack)
 
-const ANSWER := {"CLEARANCE": "CLEARANCE", "PUSH": "PUSHBACK", "TAXI": "TAXI", "TAXI_IN": "TAXI_GATE", "TAKEOFF": "TAKEOFF", "CROSS": "CROSS", "LANDING": "LAND", "HANDOFF": "CONTACT"}
-## A plane that calls has asked for one thing: the order that grants it is open at once. Not when the tower sees something against it: then all orders are shown, and the choice is the player's.
+## The usual answer lies open as soon as a plane is chosen. If something speaks against it, that stands there as a fact (talk_page.gd); what to do about it is the player's choice.
 func _open_answer() -> void:
-	var a: Aircraft = _brain.ac
-	if a == null or _brain.pos != position_id or not _brain.stack.is_empty() or a.request == &"" or PanelCommon.sos(a) or _brain.can_correct() or _brain.wants_repeat() or _brain.reply().get("wait", false): return
-	var t: String = ANSWER.get(String(a.request), ""); var d: Dictionary = _brain.desc(t) if t != "" else {}
-	if d.is_empty() or not d.enabled or _brain.warning(d) != "": return
-	_brain.pick(t); _opened = {"id": a.id, "stack": _brain.stack}
+	if chosen() == null or not _brain.stack.is_empty() or _brain.can_correct() or _brain.wants_repeat() or _brain.reply().get("wait", false): return
+	var t: String = Answers.usual(_brain); if t == "": return
+	_brain.pick(t); _opened = {"id": _brain.ac.id, "stack": _brain.stack} if not _brain.stack.is_empty() else {}
+
+## It asks for something else now, or the usual answer has changed: what nobody has touched follows.
+func _keep_up() -> void:
+	var a := chosen(); if a == null or card._hot != "": return
+	if a.request != _wish: _wish = a.request; if only_opened(): _brain.clear()
+	if _brain.stack.is_empty() and a.request != &"": _open_answer(); return
+	if only_opened() and _brain.stack.size() == 1: var t: String = Answers.usual(_brain); if t != "" and t != _brain.stack[0].t: _brain.clear(); _open_answer()
 
 const PLACES := ["entry", "at", "exit", "name", "short"]
 ## Does the map know what can stand in this blank: a runway, or a place where a plane holds or leaves it?
 static func on_map(s: Dictionary) -> bool: return s.get("kind", "") == "runway" or s.get("key", "") in PLACES
 ## A touch on the pavement fills the open blank. True when nothing else may come of it: a half filled order is not lost by a finger beside the runway.
 func take_from_map(p: Vector3, px_per_m: float) -> bool:
-	if _brain == null or _brain.ac == null or _brain.pos != position_id or _brain.stack.is_empty(): return false
+	if chosen() == null or _brain.stack.is_empty(): return false
 	var s: Dictionary = _brain.current_slot(); var v: Variant = null
 	if on_map(s):
 		var ends := Airport.pair_of(p, maxf(6.0, 9.0 / px_per_m)); var o: Array = s.options.map(func(x): return str(x.value))
@@ -163,43 +153,45 @@ func take_from_map(p: Vector3, px_per_m: float) -> bool:
 	return not only_opened()
 
 # ------------------------------------------------------------------ now and then
+var _slow := 0.0
 func tick(d: float) -> void:
-	_join(); if layout.moves(): _put()
-	again(); if status.visible: _fold -= d if not (parts.has("top") and parts.top.over) else 0.0; if _fold <= 0.0: unfold(false)
-func look() -> Variant: return layout.lines()
-func paint() -> void: for r: Rect2 in layout.lines(): draw_rect(r, UiKit.LINE)
+	_join(); _slow -= d; if _brain != null and _slow <= 0.0: _slow = 0.5; _keep_up()
+	_place(); again(); if status.visible: _fold -= d if not top.over else 0.0; if _fold <= 0.0: unfold(false)
+func look() -> Variant: return 1
+func paint() -> void: draw_rect(Rect2(Vector2.ZERO, size), Style.M_GROUND)
 
-var _fold := 0.0                 ## s until the unfolded line goes away by itself
+var _fold := 0.0                         ## s until the unfolded line goes away by itself
 ## The whole status line, with altimeter, visibility, clouds, every warning and what works.
-func unfold(on: bool) -> void:
-	status.visible = on; _fold = 12.0; if parts.has("top"): parts.top.queue_redraw()
-	if on: status.tick(0.0); status.queue_redraw()
+func unfold(on: bool) -> void: status.visible = on; _fold = 12.0; top.queue_redraw(); if on: status.tick(0.0); status.queue_redraw()
 
 # ------------------------------------------------------------------ Field | Air
-func _mode_rect(i: int) -> Rect2: return Rect2(i * 95.0, 0, 92, 44)
+func _mode_rect(i: int) -> Rect2: return Rect2(i * 98.0, 0, 94, 46)
 func _draw_modes() -> void:
-	var p := modes.get_local_mouse_position()
-	for i in MODES.size(): var r := _mode_rect(i); UiKit.key(modes, r, MODES[i][1], UiKit.KEY_ON if MODES[i][0] == mode else UiKit.KEY_HOT if r.has_point(p) else UiKit.KEY_OFF, 1.0, 22)
+	var p := modes.get_local_mouse_position(); for i in MODES.size(): var r := _mode_rect(i); Style.word(modes, r, MODES[i][1], MODES[i][0] == mode, r.has_point(p))
 func _modes_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion: modes.queue_redraw()
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: for i in MODES.size(): if _mode_rect(i).has_point(e.position): UiKit.click("click"); set_mode(MODES[i][0])
+	if e is InputEventMouse: modes.accept_event()
 
 # ------------------------------------------------------------------ the metal under it
-## Everything the three parts had under their own glass, on one plate: the planes at the left, the map in the middle, the radio at the right.
 func controls() -> Array:
-	var left: Array = planes.controls(); var mid := []; var right: Array = talk.controls()
-	for c: Dictionary in field.controls():
-		if c.kind == "bright": continue
-		if c.id == "view": c.names.append("Air"); c.values.append("air"); c.read = func() -> String: return "air" if mode == "air" else field.view; c.write = _view
-		elif c.id == "zoom": c.read = func() -> float: return field.main_view.z if mode == "field" else remap(-air.map.range_nm, -40.0, -5.0, 1.0, 8.0); c.write = _zoom
-		mid.append(c)
-	mid.append({"kind": "switch", "id": "rain", "text": "Rain", "read": func(): return air.show_wx, "write": func(v): air.show_wx = v; air._wx_params()})
-	for c: Dictionary in right: if c.kind == "keys": for i in c.keys.size(): c.keys[i].n = i + 1      # the numbers 1 to 6 stay the usual orders
-	return left + mid + right + [{"kind": "bright"}]
+	return [
+		{"kind": "list", "id": "pick", "text": "Plane", "say": func(): var a := Game.selected; return a.callsign if a != null else "Turn to choose", "write": _turn, "press": func(): if _brain != null: _brain.select_next()},
+		{"kind": "turn", "id": "view", "text": "View", "names": ["27R", "Field", "27L", "Gates", "Follow", "Air"], "values": ["27R", "field", "27L", "gates", "follow", "air"], "read": func() -> String: return "air" if mode == "air" else field.view, "write": _view},
+		{"kind": "knob", "id": "zoom", "text": "Zoom", "min": 1.0, "max": 8.0, "step": 0.25, "read": func() -> float: return field.z if mode == "field" else remap(-air.map.range_nm, -40.0, -5.0, 1.0, 8.0), "write": _zoom},
+		{"kind": "switch", "id": "labels", "text": "Labels", "read": func(): return field.opt.tags, "write": func(v): field.opt.tags = v},
+		{"kind": "switch", "id": "routes", "text": "Routes", "read": func(): return field.opt.routes, "write": func(v): field.opt.routes = v},
+		{"kind": "switch", "id": "rain", "text": "Rain", "read": func(): return air.show_wx, "write": func(v): air.show_wx = v; air._wx_params()},
+		{"kind": "bright"}]
 
 func _view(v: String) -> void:
 	set_mode("air" if v == "air" else "field")
 	if v != "air": field.set_view(v)
 func _zoom(v: float) -> void:
-	if mode == "field": field.main_view.set_zoom(v)
+	if mode == "field": if field.whole(): field.c = field.f.mid
+	if mode == "field": field.set_zoom(v)
 	else: air._set_view(air.map.ctr, -remap(v, 1.0, 8.0, -40.0, -5.0))
+## The knob Plane: down the left edge, one after the other.
+func _turn(d: int) -> void:
+	var l: Array = list.rows.map(func(q): return q.ac); if l.is_empty(): return
+	var i := l.find(Game.selected); PanelCommon.pick(l[posmod(i + d, l.size()) if i >= 0 else 0])

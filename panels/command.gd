@@ -4,7 +4,7 @@ extends Control
 ## frequency. What is drawn and touched: command_page.gd, with command_pick.gd for the larger choices.
 
 const REACH_M := 2.6
-const PAGE := preload("res://panels/command_page.gd")
+const PAGE := "res://panels/command_page.gd"      ## or another one, named in core/panel_registry.gd ("ctx": {"page": ...}): the radio glass of a desk is talk_page.gd
 ## The six usual orders of each desk on the metal: [engraving, orders it stands for, the first that is possible counts]
 const KEYS := {
 	&"DEL": [["Clearance", ["CLEARANCE"]], ["Say again", ["SAY_AGAIN"]], ["Hand off", ["CONTACT"]]],
@@ -13,8 +13,7 @@ const KEYS := {
 	&"APP": [["Heading", ["HEADING"]], ["Height", ["ALTITUDE"]], ["Speed", ["SPEED"]], ["Point", ["DIRECT"]], ["Approach", ["APPROACH"]], ["Hand off", ["CONTACT"]]],
 }
 var position_id: StringName = &"TWR"
-var house: Control = null                ## the long glass of a desk (panels/work.gd): then this has no picture of its own, its pages stand there where the layout wants them
-var pages: Array = []                    ## what shows this talk; the first of them is `page`
+var page_script := PAGE
 var brain: Node = null
 var page: Control
 ## older names of its parts
@@ -33,19 +32,16 @@ var _t := 0.0
 var _hear := 0.0
 var _tries := 0
 
-func setup(ctx: Dictionary) -> void: position_id = StringName(ctx.get("position", &"TWR"))
+func setup(ctx: Dictionary) -> void: position_id = StringName(ctx.get("position", &"TWR")); page_script = str(ctx.get("page", PAGE))
 
 func _ready() -> void:
 	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
 	var v := get_viewport()
 	if v and v.get_parent() and "on_screen" in v.get_parent(): _screen = v.get_parent()
-	_many += 1; _nr = _many
-	if house == null: page = PAGE.new(); page.size = size; page.name = "Page"; pages = [page]; add_child(page)
-	else: page = pages[0]; mouse_filter = Control.MOUSE_FILTER_IGNORE; clip_contents = false
-	for p in pages: p.panel = self
+	_many += 1; _nr = _many; page = load(page_script).new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
 	_attach()
 
-func _draw() -> void: if house == null: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)
+func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)
 
 ## The metal strip under this screen (core/control_strip.gd).
 func controls() -> Array:
@@ -121,7 +117,7 @@ func _attach() -> void:
 		if _tries < 5: return
 		brain = load("res://ui/composer.gd").new(); add_child(brain)      # shown on its own, without the game around it
 		if Game.selected != null: brain._on_select(Game.selected)
-	brain.add_desk(self); for p in pages: p.brain = brain
+	brain.add_desk(self); page.brain = brain
 	for s in [brain.draft_changed, brain.commands_changed, brain.parameters_changed, brain.reply_changed, brain.hint_changed, brain.calls_changed]: s.connect(show_now if s != brain.calls_changed else page.update)
 	brain.selection_changed.connect(func(_s): refresh()); brain.editing_changed.connect(func(_a): show_now()); Bus.settings_changed.connect(refresh); Bus.radio_message.connect(func(_m): _missed = maxi(_missed, 1 + _nr % 4); if _screen == null or not awake(): show_now())
 	refresh()
@@ -131,24 +127,19 @@ func refresh() -> void: page.update(true)
 ## Draws the page again, or as soon as somebody can see it. What came over the radio is not drawn on all four desks in the same picture.
 func show_now() -> void:
 	if _screen != null and is_instance_valid(_screen) and _screen.hidden(): _missed = 1
-	else: _missed = 0; _again()
-func _again() -> void:
-	for p in pages: p.list = page.list; p.queue_redraw()
-	if house != null: house.arrange_soon()
+	else: _missed = 0; page.queue_redraw()
 var _missed := 0                         ## pictures until it is drawn again, 0 = up to date
 var _nr := 0
 static var _many := 0
 
 func _process(d: float) -> void:
 	if brain == null: _attach(); return
-	if not is_instance_valid(brain):
-		brain = null; _tries = 0; for p in pages: p.brain = null
-		return
+	if not is_instance_valid(brain): brain = null; page.brain = null; _tries = 0; return
 	if not awake(): return
-	if _missed > 0: _missed -= 1; if _missed == 0: _again()
+	if _missed > 0: _missed -= 1; if _missed == 0: page.queue_redraw()
 	_hear += d; if _hear > 0.05: _hear = 0.0; page.listen(); if page.levels.size() > 0 and page.levels[-1] > 0.0: page.meter.queue_redraw()
 	_t -= d
 	if _t > 0.0: return
 	_t = 0.25; page.update(); var sec := int(Sim.hour * 3600.0) * 2 + int(Game.hovered != null) # the clock and the waiting times; everything else says so itself (_attach)
-	if sec != _sec: _sec = sec; (page.waits if house != null else page).queue_redraw()
+	if sec != _sec: _sec = sec; page.second()
 var _sec := -1

@@ -163,6 +163,7 @@ func update(force := false) -> void:
 	_sig = s; panel.show_now()
 
 var counts := true                       ## the waiting times are drawn with the page: once a second
+func second() -> void: queue_redraw()    ## another second has begun
 func also() -> String: return ""         ## what else has to be true for the page to stay as it is
 
 func _nobody(y: float) -> void:
@@ -369,9 +370,9 @@ func say(t: String) -> void:
 	_more = false; brain.pick(t)
 
 # ------------------------------------------------------------------ the sentence
-func _sentence_size(a: Aircraft, w := -1.0) -> Dictionary:
+func _sentence_size(a: Aircraft) -> Dictionary:
 	if brain.stack.is_empty(): return {"h": 0.0, "lines": [], "extra": []}
-	var items := _items(a); var words := items.filter(func(it): return not it.st in ["quiet", "extra"]); var lines := _flow(words, UiKit.S_SAY, size.x - 40.0 if w < 0.0 else w); var extra := items.filter(func(it): return it.st == "extra"); var quiet := items.filter(func(it): return it.st == "quiet")
+	var items := _items(a); var words := items.filter(func(it): return not it.st in ["quiet", "extra"]); var lines := _flow(words, UiKit.S_SAY, size.x - 40.0); var extra := items.filter(func(it): return it.st == "extra"); var quiet := items.filter(func(it): return it.st == "quiet")
 	return {"h": 24.0 + lines.size() * LINE_H + (44.0 if not extra.is_empty() else 0.0), "lines": lines, "extra": extra, "quiet": quiet}
 
 func _sentence(s: Dictionary, y: float) -> void:

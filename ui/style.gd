@@ -1,40 +1,41 @@
 extends RefCounted
 ## The look of every screen, all of it in this one file: letters, colours, sizes of words, thickness of lines, and the shape of a row, a button, a blank, a plane and its label.
 ## Another look is another file with the same names: copy this one, change it, and name it in the line `const Style := preload(...)` at the top of ui/kit.gd. No screen has to change.
-## Screens never ask this file for a number of a colour: they draw with UiKit (docs/screens/KIT.md), and the long glass of a desk (panels/work.gd) also with the shapes from here (UiKit.Style).
-## Where the parts of the long glass stand is not a matter of look: panels/work_layout.gd.
+## Screens never ask this file for a number of a colour: they draw with UiKit (docs/screens/KIT.md), and the two glasses of a desk (panels/work.gd, panels/talk_page.gd) also with the shapes from here (UiKit.Style).
 
 # ------------------------------------------------------------------ letters: usual, bold, and both with equally wide signs
 const FONTS := [preload("res://assets/fonts/B612-Regular.ttf"), preload("res://assets/fonts/B612-Bold.ttf"), preload("res://assets/fonts/B612Mono-Regular.ttf"), preload("res://assets/fonts/B612Mono-Bold.ttf")]
 
 # ------------------------------------------------------------------ colours: the only place with numbers of colour
-const BG := Color("0a0c0d")          ## the glass
-const UP := Color("101315")          ## one step up: top line, headline of a group
-const UP2 := Color("171b1e")         ## two steps up: a choice on the glass, the chosen row
-const UP3 := Color("262c30")         ## under the pointer, or on
-const LINE := Color("23292d")        ## the hairline between cells, 2 px
-const LINE2 := Color("3a4248")       ## edge of a choice, scales, tracks
+const BG := Color("0c0f10")          ## the glass
+const UP := Color("14191b")          ## one step up: top line, headline of a group
+const UP2 := Color("1c2326")         ## two steps up: a choice on the glass, the chosen row
+const UP3 := Color("2a3236")         ## under the pointer, or on
+const LINE := Color("2a3236")        ## the hairline between cells, 2 px
+const LINE2 := Color("46515a")       ## edge of a choice, scales, tracks
 const TEXT := Color("dde2e4")
-const DIM := Color("8d969c")         ## captions: what explains the value
-const FAINT := Color("5b646b")       ## not in use, times, numbers of a scale
+const DIM := Color("98a1a7")         ## captions: what explains the value
+const FAINT := Color("69737a")       ## not in use, times, numbers of a scale
 const ARR := Color("d9bf85")         ## arriving
 const DEP := Color("8fb8d8")         ## departing
 const CAR := Color("c9a1e0")         ## vehicles on the field
 const WAIT := Color("f08c3e")        ## needs you
-const WAIT_BG := Color("2b1f16")     ## ground of a cell that needs you
+const WAIT_BG := Color("2e2117")     ## ground of a cell that needs you
 const BAD := Color("ef5145")         ## danger
-const BAD_BG := Color("331614")
+const BAD_BG := Color("351715")
 const GO := Color("7dbb8c")          ## free, good
 const ON := Color("ffffff")          ## selected, callsigns, the title
 const ON_INK := Color("0a0c0d")      ## text on white
 const WAIT_INK := Color("1a0c02")    ## text on orange, red, green, sand and blue
 # maps
-const M_PAVE := Color("191d20")      ## taxiways and aprons
-const M_EDGE := Color("444d53")      ## their edges
-const M_APRON := Color("191d20")
+const M_GROUND := Color("050707")   ## the grass: the darkest of all, so that everything else stands on it
+const M_HOLD := Color("c9483e")     ## the bar where a plane must wait before a runway
+const M_PAVE := Color("191e21")      ## taxiways and aprons
+const M_EDGE := Color("454f56")      ## their edges
+const M_APRON := Color("171b1e")
 const M_LINE := Color("4d4a35")      ## yellow centre line of a taxiway
-const M_RWY := Color("22272a")
-const M_RWY_EDGE := Color("59636a")
+const M_RWY := Color("22282b")
+const M_RWY_EDGE := Color("606b72")
 const M_RWY_BUSY := Color("2b2517")  ## somebody is on it (its edge is then ARR)
 const M_MARK := Color("7d868c")      ## centre line of a runway, scales
 const M_THR := Color("a9b1b5")       ## threshold bars, runways on a radar
@@ -42,7 +43,7 @@ const M_BUILD := Color("14181a")
 const M_BUILD_EDGE := Color("4a535a")
 const M_PARKED := Color("79838a")    ## planes at the gates, planes that are not ours
 const M_STAND := Color("57614e")     ## the line a plane parks on
-const M_NAME := Color("a3947a")      ## letters of taxiways
+const M_NAME := Color("b5a485")      ## letters of taxiways
 const M_RING := Color("1f2528")      ## distance rings
 const M_RING_NO := Color("59636a")   ## their numbers, the compass
 const M_WATER := Color("33505a")     ## coast and rivers
@@ -60,24 +61,41 @@ const S_KEY := 22                    ## a choice on the glass, caption of a fiel
 const S_FACT := 21                   ## facts beside the title
 const S_HEAD := 20                   ## headline of a group
 const S_SMALL := 19                  ## captions; the smallest on a desk is 17, on maps only
-# the long glass of a desk
-const S_NAME := 42                   ## the plane that is chosen
-const S_MAIN := 31                   ## the one key that matters, "Say it"
-const S_WANT := 29                   ## what the chosen plane wants
-const S_FILL := 26                   ## what stands in a blank
-const S_LINE_CALL := 24              ## a plane in one line: who
-const S_LINE := 22                   ## its value at the right
-const S_LINE_CAP := 20               ## the words between
-const S_TITLE_NAME := 25             ## top line: the desk and the time
-const S_TITLE_VAL := 24              ## a value in it
-const S_TITLE_CAP := 22              ## the word before a value
-const S_BUBBLE := 21                 ## what is said, beside the plane
+# the two glasses of a desk: the map and the radio
+const S_HEADLINE := 30               ## top line: the desk, the time and the values
+const S_HEADCAP := 26                ## in it: the word before a value, the warning
+const S_LIST := 25                   ## left edge: headline of a group, what a plane wants
+const S_LIST_NAME := 33              ## left edge: who waits
+const S_LIST_TIME := 31              ## and for how long
+const S_LIST_ROW := 26               ## who comes next
+const S_CARD := 29                   ## the card beside the chosen plane: its name
+const S_CARD_TIME := 28
+const S_CARD_TEXT := 24              ## what it has said, and the first key
+const S_CARD_KEY := 23               ## the other keys
+const S_SPEAK := 30                  ## foot of the map: what you will say (bold); when it is long S_SPEAK_LONG, then two lines of S_CARD_TEXT
+const S_SPEAK_LONG := 26
+const S_HEAR := 25                   ## what was said, foot and radio
+const S_WHO := 24                    ## who said it
+const S_NAME := 38                   ## radio: the chosen plane
+const S_NAME_TIME := 32
+const S_ROW := 24                    ## radio: a part of the order and its choices
+const S_KNOWN := 27                  ## a part that is known already
+const S_NOTE := 22
+const S_FULL := 28                   ## the sentence in full
+const S_MAIN := 32                   ## "Say it"
+const S_SECOND := 27                 ## "Clear"
 # maps
 const S_TAG := 21                    ## the name beside a plane
 const S_TAG_LINE := 18               ## the line below it
 const S_MAP_END := 20                ## the end of a runway
 const S_MAP_USE := 25                ## the end of a runway that is in use
 const S_MAP_WAY := 19                ## the letter of a taxiway
+const S_MAP_WAY_BIG := 21            ## on the map glass
+const S_MAP_RWY := 36                ## the runway in use, beside its end (map glass)
+const S_MAP_STATE := 24              ## and below it: free, or who is on it
+const S_MAP_NAME := 27               ## the name beside a plane (map glass)
+const S_MAP_WORD := 23               ## and what it does
+const S_MAP_FAR := 21                ## a plane another desk talks to: only its name
 const S_MAP_GATE := 17               ## the number of a gate
 
 # ------------------------------------------------------------------ thickness of lines, heights, distances
@@ -90,19 +108,15 @@ const SIDE := 18.0                   ## where text starts, from the edge of the 
 const HAIR := 2.0                    ## thickness of a hairline
 const EDGE := 6.0                    ## the edge at the left of a row, in the colour of the plane
 const FRAME := 3.0                   ## the white frame round what is chosen
-const RADIUS := 3                    ## corners of keys, never rounder than this
-const CALL_H := 84.0                 ## long glass: the row of a plane that waits
-const LINE_H := 46.0                 ## and of one that does not
-const HEAD_H := 92.0                 ## the head of the chosen plane
-const WANT_H := 56.0                 ## below it: what it wants
-const MAIN_H := 76.0                 ## "Say it", with the air round it
-const FILL_H := 66.0                 ## a blank of the form
-const PICK_H := 62.0                 ## one thing one can say
-const TALK_LINE := 27.0              ## from line to line in the radio log
-const BUBBLE_W := 330.0              ## the words beside a plane: how wide, and from line to line
-const BUBBLE_LINE := 28.0
+const RADIUS := 4                    ## corners of keys, never rounder than this
+const SAY_LINE := 36.0               ## from line to line in the sentence
+const HEAR_LINE := 31.0              ## and in the conversation
 const MAP_LABELS := 1.25             ## the labels on the large map of a desk are so much larger
 const MAP_PLANE := 28.0              ## a plane on the whole field, in pixels
+const MAP_PLANE_BIG := 44.0          ## and on the map glass of a desk
+const MAP_PLANE_FAR := 32.0          ## there: one another desk talks to
+const MAP_WAY_BIG := 19.0            ## there a taxiway is at least so wide
+const MAP_RWY_BIG := 46.0            ## and a runway
 const MAP_LINE := 1.5                ## edges of the pavement
 const MAP_CENTRE := 1.2              ## the yellow line of a taxiway
 const MAP_WAY := 2.0                 ## the way ahead of a plane
@@ -131,6 +145,12 @@ static func tag(ci: CanvasItem, r: Rect2, call_: String, line := "", side: Varia
 	var y := r.position.y + 19 * k; _halo(ci, Vector2(r.position.x + 4 * k, y), call_, int(S_TAG * k), UiKit.fade(line_col if line == "" and line_col.a > 0.0 else (ON if on else TEXT), a), true)
 	var i := 0
 	for l in line.split("\n", false): y += 20 * k; _halo(ci, Vector2(r.position.x + 4 * k, y), l, int(S_TAG_LINE * k), UiKit.fade(line_col if line_col.a > 0.0 and i == 0 else (side_col(side) if i == 0 else DIM), a), false); i += 1
+## Labels of the map glass: larger, and a plane of another desk has only its name, small and grey.
+static func tag_big(ci: CanvasItem, r: Rect2, call_: String, line: String, col: Color, far := false, on := false) -> void:
+	if far: _halo(ci, Vector2(r.position.x + 4, r.position.y + S_MAP_FAR), call_, S_MAP_FAR, TEXT if on else col, false); return
+	_halo(ci, Vector2(r.position.x + 4, r.position.y + S_MAP_NAME - 2), call_, S_MAP_NAME, ON, true); if line != "": _halo(ci, Vector2(r.position.x + 4, r.position.y + S_MAP_NAME + 25), line, S_MAP_WORD, col, false)
+static func tag_big_size(call_: String, line := "", far := false) -> Vector2:
+	return Vector2(UiKit.width(call_, S_MAP_FAR) + 8, 27) if far else Vector2(maxf(UiKit.width(call_, S_MAP_NAME, true), UiKit.width(line, S_MAP_WORD)) + 8, 60 if line != "" else 32)
 static func tag_size(call_: String, line := "", k := 1.0) -> Vector2:
 	var w := UiKit.width(call_, int(S_TAG * k), true); var n := 0
 	for l in line.split("\n", false): w = maxf(w, UiKit.width(l, int(S_TAG_LINE * k))); n += 1
@@ -140,20 +160,6 @@ static func _halo(ci: CanvasItem, p: Vector2, s: String, size: int, col: Color, 
 
 ## The thin line from a plane to its label.
 static func leader(ci: CanvasItem, a: Vector2, b: Vector2, side: Variant, on := false, k := 1.0, a_ := 1.0) -> void: ci.draw_line(a, b, Color(ON if on else side_col(side), 0.75 * a_), 1.7 * k, true)
-
-## The words of the one who speaks, in a box beside his plane. mine: they are yours. at = the plane.
-static func bubble(ci: CanvasItem, r: Rect2, at: Vector2, col: Color, lines: PackedStringArray, mine: bool) -> void:
-	var e := at.clamp(r.position, r.end); ci.draw_line(at, e, col, 2.0, true); ci.draw_circle(at, 4.0, col, true, -1.0, true)
-	ci.draw_rect(r, Color(UP2, 0.96)); ci.draw_rect(Rect2(r.position, Vector2(4, r.size.y)), col); ci.draw_rect(r, UiKit.fade(col, 0.55), false, 1.5)
-	for i in lines.size(): UiKit.text(ci, r.position + Vector2(18, 8 + S_BUBBLE + i * BUBBLE_LINE), lines[i], S_BUBBLE, ON if not mine else TEXT)
-static func bubble_size(lines: PackedStringArray) -> Vector2:
-	var w := 0.0; for l in lines: w = maxf(w, UiKit.width(l, S_BUBBLE))
-	return Vector2(w + 32.0, lines.size() * BUBBLE_LINE + 14.0)
-
-## A part of the long glass that lies over the map: what sets it off from the map. at = the plane it belongs to, INF = none.
-static func card(ci: CanvasItem, r: Rect2, at := Vector2.INF, col := ON) -> void:
-	if at != Vector2.INF: var e := at.clamp(r.position, r.end); ci.draw_line(at, e, col, 2.0, true); ci.draw_circle(at, 4.0, col, true, -1.0, true)
-	ci.draw_rect(r.grow(1.0), LINE2, false, HAIR)
 
 # ================================================================== rows
 static func side_col(side: Variant) -> Color:
@@ -176,15 +182,6 @@ static func row(ci: CanvasItem, r: Rect2, cells: Array, o := {}, k := 1.0) -> vo
 	ci.draw_rect(Rect2(r.position, Vector2(EDGE * k, r.size.y)), UiKit.fade(side_col(o.get("side", "")), a)); UiKit.hline(ci, r.position.x, r.end.x, r.end.y)
 	if on: ci.draw_rect(r.grow(-FRAME * 0.5 * k), ON, false, FRAME * k)
 
-## A plane in one line: who, a word, and the value at the right. o: side, on (chosen), hot (pointer over it), dim 0..1
-static func line(ci: CanvasItem, r: Rect2, call_: String, word: String, value: String, o := {}) -> void:
-	var on: bool = o.get("on", false); var a := 1.0 - float(o.get("dim", 0.0)); if on or o.get("hot", false): ci.draw_rect(r, UP2 if on else UP)
-	var x := r.position.x + SIDE; var tw := UiKit.width(call_, S_LINE_CALL, true); var vw := UiKit.width(value, S_LINE)
-	UiKit.label(ci, Rect2(x, r.position.y, tw + 2.0, r.size.y), call_, S_LINE_CALL, UiKit.fade(ON, a), LEFT, true); x = maxf(x + tw + 16.0, r.position.x + 150.0)
-	UiKit.label(ci, Rect2(x, r.position.y, r.end.x - 24.0 - vw - x, r.size.y), word, S_LINE_CAP, UiKit.fade(DIM, a)); UiKit.label(ci, Rect2(r.end.x - 15.0 - vw, r.position.y, vw + 1.0, r.size.y), value, S_LINE, UiKit.fade(TEXT, a), RIGHT)
-	ci.draw_rect(Rect2(r.position, Vector2(EDGE, r.size.y)), UiKit.fade(side_col(o.get("side", "")), a)); UiKit.hline(ci, r.position.x, r.end.x, r.end.y)
-	if on: ci.draw_rect(r.grow(-FRAME * 0.5), ON, false, FRAME)
-
 static func headline(ci: CanvasItem, y: float, w: float, strong: String, word := "", state := "", state_col := DIM, k := 1.0, x := SIDE) -> void:
 	var s := int(S_HEAD * k); var h := BAY_H * k; ci.draw_rect(Rect2(0, y, w, h), UP); UiKit.hline(ci, 0, w, y); UiKit.hline(ci, 0, w, y + h)
 	var r := Rect2(x * k, y, w - x * 2.0 * k, h); var sw := UiKit.width(strong, s, true) + (10.0 * k if strong != "" else 0.0); var tw := minf(UiKit.width(state, s), maxf(r.size.x - sw, 0.0))
@@ -206,20 +203,43 @@ static func pill(ci: CanvasItem, at: Vector2, t: String, k := 1.0, col := WAIT, 
 	var s := int(size * k); var w := UiKit.width(t, s, true) + 24.0 * k; var r := Rect2(at.x - w, at.y - size * 0.9 * k, w, size * 1.8 * k)
 	ci.draw_rect(r, UP2.lerp(col, 0.12)); UiKit.label(ci, r, t, s, col, CENTER, true); return r
 
-# ================================================================== the plane one talks to, and the answer to it
-## Its head: the name, the type below it. more = room at the right that belongs to since().
-static func head(ci: CanvasItem, r: Rect2, call_: String, what: String, col: Color, more := 0.0) -> void:
-	ci.draw_rect(r, UP); ci.draw_rect(Rect2(r.position, Vector2(EDGE, r.size.y)), col); var x := r.position.x + SIDE; var w := r.size.x - SIDE * 2.0 - more
-	UiKit.label(ci, Rect2(x, r.position.y + 10, w, 46), call_, S_NAME, ON, LEFT, true); UiKit.label(ci, Rect2(x, r.position.y + 56, w, 28), what, S_KEY, DIM)
-const SINCE_W := 118.0               ## how wide since() is
-## At the right of the head: for how long it waits.
-static func since(ci: CanvasItem, r: Rect2, t: String) -> void:
-	var x := r.end.x - SIDE - SINCE_W; UiKit.label(ci, Rect2(x, r.position.y + 12, SINCE_W, 24), "Waits", S_HEAD, WAIT, RIGHT); UiKit.label(ci, Rect2(x, r.position.y + 38, SINCE_W, 44), t, S_BIG, WAIT, RIGHT, true)
-## What it wants, the one line that has to be seen first. hot: it waits for an answer.
-static func want(ci: CanvasItem, r: Rect2, word: String, what: String, col: Color, hot := false, bad := false) -> void:
-	ci.draw_rect(Rect2(r.position.x + EDGE, r.position.y, r.size.x - EDGE, r.size.y), BAD_BG if bad else WAIT_BG if hot else BG); ci.draw_rect(Rect2(r.position, Vector2(EDGE, r.size.y)), col); UiKit.hline(ci, r.position.x, r.end.x, r.end.y)
-	var x := r.position.x + SIDE; var cw := UiKit.width(word, S_KEY); var most := r.size.x * 0.6; UiKit.label(ci, Rect2(x, r.position.y, minf(cw + 2, most), r.size.y), word, S_KEY, DIM if not hot and not bad else TEXT)
-	UiKit.label(ci, Rect2(x + minf(cw, most) + 14, r.position.y, r.size.x - SIDE * 2.0 - minf(cw, most) - 14, r.size.y), what, S_WANT, BAD if bad else WAIT if hot else TEXT, LEFT, true)
+# ================================================================== the two glasses of a desk
+## Left edge of the map: a plane that waits. o: on (chosen), bad (in trouble), quiet (it does not wait, but something is to be done), col (its colour when quiet), hot
+static func waiting(ci: CanvasItem, r: Rect2, name_: String, what: String, time: String, o := {}) -> void:
+	var on: bool = o.get("on", false); var bad: bool = o.get("bad", false); var quiet: bool = o.get("quiet", false) and not bad; var g: Color = UP3 if on else BAD_BG if bad else UP if quiet else WAIT_BG; var c: Color = BAD if bad else o.get("col", DIM) if quiet else WAIT
+	ci.draw_rect(r, g.lightened(0.05) if o.get("hot", false) and not on else g); ci.draw_rect(Rect2(r.position, Vector2(8, r.size.y)), c); var x := r.position.x + 28.0; var tw := UiKit.width(time, S_LIST_TIME, true)
+	UiKit.label(ci, Rect2(x, r.position.y + 11, r.size.x - 46 - tw - 6, 42), name_, S_LIST_NAME, ON, LEFT, true); UiKit.label(ci, Rect2(x, r.position.y + 53, r.size.x - 40, 34), what, S_LIST, TEXT)
+	if time != "": UiKit.label(ci, Rect2(r.end.x - 20 - tw, r.position.y + 11, tw + 2, 42), time, S_LIST_TIME, c, RIGHT, true)
+	if on: var y := r.position.y + 49.0; ci.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - 0.5, y - 16), Vector2(r.end.x + 16, y), Vector2(r.end.x - 0.5, y + 16)]), g)
+## Below them: who comes next, one line. col = the colour of the word at the right
+static func next(ci: CanvasItem, r: Rect2, name_: String, word: String, col := DIM, on := false, hot := false) -> void:
+	if on or hot: ci.draw_rect(r, UP3 if on else UP)
+	var w := UiKit.width(word, S_LIST_ROW); UiKit.label(ci, Rect2(r.position.x + 28, r.position.y, r.size.x - 52 - w, r.size.y), name_, S_LIST_ROW, ON if on else TEXT); UiKit.label(ci, Rect2(r.end.x - 20 - w, r.position.y, w + 2, r.size.y), word, S_LIST_ROW, col, RIGHT)
+
+## The card beside the chosen plane, and the line to it. at = the plane; r0 = the ring round it
+static func card(ci: CanvasItem, r: Rect2) -> void: UiKit.box(ci, r, UP2, 5, ON, 3)
+static func card_line(ci: CanvasItem, r: Rect2, at: Vector2, r0: float) -> void:
+	var e := at.clamp(r.position + Vector2(8, 8), r.end - Vector2(8, 8)); var d := e - at; if d.length() > r0 + 2.0: ci.draw_line(at + d.normalized() * r0, e, ON, 2.0, true)
+
+## A key on the glass. main: white, the one that matters. dead: not now.
+static func button(ci: CanvasItem, r: Rect2, t: String, main := false, hot := false, size := S_CARD_KEY, dead := false) -> void:
+	UiKit.box(ci, r, UP if dead else (TEXT if hot else ON) if main else UP3 if hot else UP2, RADIUS, Color.TRANSPARENT if main and not dead else LINE if dead else LINE2, 0 if main and not dead else 2)
+	UiKit.label(ci, r.grow_individual(-6, 0, -6, 0), t, size, FAINT if dead else ON_INK if main else TEXT, CENTER, main)
+
+## One word that can be chosen in a row of the order. on: chosen. open: the row still waits for a choice. off: not possible now
+static func word(ci: CanvasItem, r: Rect2, t: String, on := false, hot := false, open := false, off := false) -> void:
+	if on: UiKit.box(ci, r, UP3, RADIUS, ON, 2)
+	elif hot: UiKit.box(ci, r, UP2, RADIUS)
+	UiKit.label(ci, r, t, S_ROW, FAINT if off else ON if on or hot else TEXT if open else DIM, CENTER, on)
+static func word_w(t: String, on := false) -> float: return UiKit.width(t, S_ROW, on) + 26.0
+## The caption of a row. open: something has to be chosen here
+static func caption(ci: CanvasItem, r: Rect2, t: String, open := false) -> void: UiKit.hline(ci, r.position.x, r.end.x, r.position.y); UiKit.label(ci, r, t, S_ROW, WAIT if open else DIM)
+
+## The end of a runway in use, beside it, and below it what is on it. right: the words end at p (the runway lies to the right of them)
+static func runway_end(ci: CanvasItem, p: Vector2, name_: String, state: String, col: Color, right := false) -> void:
+	for q in [[name_, S_MAP_RWY, ON, true, 4.0], [state, S_MAP_STATE, col, false, 34.0]]: var x: float = p.x - UiKit.width(q[0], q[1], q[3]) if right else p.x; _halo(ci, Vector2(x, p.y + q[4]), q[0], q[1], q[2], q[3])
+## Words on a map, with a dark edge round them
+static func words(ci: CanvasItem, p: Vector2, t: String, size: int, col: Color, bold := false) -> void: _halo(ci, p, t, size, col, bold)
 
 enum { KEY_OFF, KEY_ON, KEY_DEAD, KEY_WAIT, KEY_BAD, KEY_HOT, KEY_DOWN }
 static func key(ci: CanvasItem, r: Rect2, t: String, state := KEY_OFF, k := 1.0, size := S_KEY) -> void:
@@ -228,57 +248,9 @@ static func key(ci: CanvasItem, r: Rect2, t: String, state := KEY_OFF, k := 1.0,
 	if state == KEY_ON: ci.draw_rect(Rect2(r.position.x + 2 * k, r.end.y - 5 * k, r.size.x - 4 * k, 4 * k), ON)
 	UiKit.label(ci, r.grow_individual(-8 * k, 0, -8 * k, 0), t, int(size * k), fg, CENTER)
 
-## One thing one can say. o: off (not now), on (part of the call, or what fits best), hot, col (another colour of the words), bad_note
-static func choice(ci: CanvasItem, r: Rect2, t: String, note := "", o := {}) -> void:
-	var off: bool = o.get("off", false); var on: bool = o.get("on", false); UiKit.box(ci, r, UP if off else UP3 if o.get("hot", false) or on else UP2, RADIUS, LINE if off else ON if on else LINE2, 2)
-	var two := note != "" and r.size.y > 50.0; UiKit.label(ci, Rect2(r.position.x + 12, r.position.y + (5 if two else 0), r.size.x - 20, 28 if two else r.size.y), t, S_HEARD, FAINT if off else o.get("col", ON if on else TEXT), LEFT, on)
-	if two: UiKit.label(ci, Rect2(r.position.x + 12, r.position.y + 31, r.size.x - 20, 20), note, S_SMALL, FAINT if off else BAD if o.get("bad_note", false) else DIM)
-
-## The order that is being filled in, among the others of the same call (key()).
-static func open_order(ci: CanvasItem, r: Rect2, t: String) -> void: UiKit.box(ci, r, UP3, RADIUS, ON, 2); UiKit.label(ci, r, t, S_HEARD, ON, CENTER, true)
-
-## A blank of the form. o: has (filled), here (open now), hot, k (how much lower than usual, 0.76 to 1), hint (what to do while it is empty)
-static func fill(ci: CanvasItem, r: Rect2, word: String, value: String, o := {}) -> void:
-	var here: bool = o.get("here", false); var has: bool = o.get("has", false); var k: float = o.get("k", 1.0); var x := r.position.x + SIDE; var y := r.position.y
-	if here or o.get("hot", false): ci.draw_rect(r, UP3 if here else UP)
-	elif not has: ci.draw_rect(r, UP2)
-	UiKit.label(ci, Rect2(x, y + 6 * k, r.size.x - 30, 24 * k), word, int(S_SMALL * maxf(k, 0.9)), DIM if not here else TEXT)
-	UiKit.label(ci, Rect2(x, y + 29 * k, r.size.x - 30, 32 * k), value if has or here else "?", int(S_FILL * k), ON if has or here else TEXT, LEFT, true)
-	if not has and not here: UiKit.label(ci, Rect2(x + 26, y + 29 * k, r.size.x - 60, 32 * k), o.get("hint", ""), S_SMALL, DIM)
-	UiKit.hline(ci, r.position.x, r.end.x, r.end.y)
-static func fill_frame(ci: CanvasItem, r: Rect2) -> void: ci.draw_rect(r.grow(-2), ON, false, 2.5)
-## The ground of the choices that hang on the open blank
-static func fill_ground(ci: CanvasItem, r: Rect2) -> void: ci.draw_rect(r, UP); ci.draw_rect(Rect2(r.position, Vector2(5, r.size.y)), ON); UiKit.hline(ci, r.position.x, r.end.x, r.end.y)
-
 static func blank(ci: CanvasItem, p: Vector2, t: String, state := KEY_OFF, size := S_SAY, k := 1.0) -> Rect2:
 	var s := int(size * k); var w := UiKit.width(t, s); var c: Color = [TEXT, ON, FAINT, WAIT, BAD, ON, DIM][state]; UiKit.text(ci, p, t, s, c)
 	ci.draw_rect(Rect2(p.x, p.y + 5 * k, w, 2 * k), c if state in [KEY_WAIT, KEY_BAD, KEY_ON, KEY_HOT] else LINE2); return Rect2(p.x - 4 * k, p.y - s * 1.0, w + 8 * k, s * 1.4)
-
-## A word of the sentence that is still open. here: its blank is the one being filled in.
-static func open_word(ci: CanvasItem, r: Rect2, p: Vector2, t: String, here: bool) -> void:
-	ci.draw_rect(r, UP3); ci.draw_rect(Rect2(r.position.x, r.end.y - 3, r.size.x, 3), ON if here else DIM); UiKit.text(ci, p, t, S_SAY, ON)
-
-enum { MAIN_READY, MAIN_NOT_YET, MAIN_SAYS }
-## The one key that matters: MAIN_READY white, a touch does it; MAIN_NOT_YET quiet, the note says what is missing; MAIN_SAYS only a word to the player.
-static func main_key(ci: CanvasItem, r: Rect2, t: String, state := MAIN_READY, note := "", hot := false, size := S_MAIN) -> void:
-	if state == MAIN_SAYS: UiKit.box(ci, r, UP2, RADIUS, LINE2, 2); UiKit.label(ci, r, t, S_HEARD, TEXT, CENTER); return
-	var ready := state == MAIN_READY; if ready: UiKit.box(ci, r, ON if not hot else TEXT, RADIUS)
-	else: UiKit.box(ci, r, UP if not hot else UP2, RADIUS, LINE2, 2)
-	if ready and note == "": UiKit.label(ci, r, t, size, ON_INK, CENTER, true); return
-	UiKit.label(ci, Rect2(r.position.x + 22, r.position.y, 110, r.size.y), t, size, ON_INK if ready else FAINT, LEFT, true); UiKit.label(ci, Rect2(r.position.x + 146, r.position.y, r.size.x - 164, r.size.y), note, S_KEY, ON_INK if ready else TEXT, RIGHT)
-
-## What was said on the radio, one message. y = top; returns where the next one begins. col = the edge, now: it is the latest one
-static func said(ci: CanvasItem, x: float, y: float, lines: PackedStringArray, col: Color, now: bool) -> float:
-	ci.draw_rect(Rect2(x, y + 4, 4, lines.size() * TALK_LINE - 4), col)
-	for t in lines: UiKit.text(ci, Vector2(x + 16, y + 21), t, S_FACT, TEXT if now else DIM); y += TALK_LINE
-	return y + 5.0
-
-# ================================================================== the top line of the long glass, and a status bar
-static func title_ground(ci: CanvasItem, r: Rect2, hot: bool) -> void: ci.draw_rect(r, UP if not hot else UP2); UiKit.hline(ci, r.position.x, r.end.x, r.end.y - 1)
-## The one warning. Its words end at `end`; more = how many others there are.
-static func warning(ci: CanvasItem, end: float, h: float, t: String, more: String, bad: bool) -> void:
-	var w := UiKit.width(t, S_TITLE_VAL, true) + UiKit.width(more, S_TITLE_CAP) + 36.0; var r := Rect2(end - w, 0, w, h - 2); ci.draw_rect(r, BAD_BG if bad else UP3); ci.draw_rect(Rect2(r.position, Vector2(EDGE, r.size.y)), BAD if bad else TEXT)
-	UiKit.label(ci, Rect2(r.position.x + 20, 0, w, h), t, S_TITLE_VAL, BAD if bad else TEXT, LEFT, true); if more != "": UiKit.label(ci, Rect2(r.end.x - 14 - UiKit.width(more, S_TITLE_CAP), 0, 200, h), more, S_TITLE_CAP, DIM)
 
 static func bar(ci: CanvasItem, r: Rect2, share: float, col := TEXT) -> void:
 	ci.draw_rect(r, UP3); ci.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(share, 0.0, 1.0), r.size.y)), col)

@@ -15,13 +15,14 @@ var k := 1.0
 var items := []
 var rects := {}                      ## key -> Rect2, after solve()
 var tags := Tags.new()
+var big := false                     ## the map glass of a desk: larger, and with o.far only a small grey name
 var ground := 0.0                    ## how dark the ground behind the words is, 0 = none (over a map with many lines)
 
 func _init(scale_k := 1.0) -> void: k = scale_k
 func begin() -> void: items = []
 
 func add(key: Variant, p: Vector2, call_: String, line := "", side: Variant = "", o := {}) -> void:
-	var it := {"key": key, "p": p, "size": UiKit.tag_size(call_, line, k), "prio": float(o.get("prio", 3.0 if o.get("on", false) else 1.0)), "pref": int(o.get("pref", 0)), "call": call_, "text": line, "side": side, "o": o}
+	var it := {"key": key, "p": p, "size": UiKit.tag_size(call_, line, k) if not big else UiKit.Style.tag_big_size(call_, line, o.get("far", false)), "prio": float(o.get("prio", 3.0 if o.get("on", false) else 1.0)), "pref": int(o.get("pref", 0)), "call": call_, "text": line, "side": side, "o": o}
 	if o.has("to"): it["line"] = o.to
 	items.append(it)
 
@@ -38,7 +39,8 @@ func draw(ci: CanvasItem) -> void:
 		if d.length() > r0 + 2.0: UiKit.Style.leader(ci, it.p + d.normalized() * r0, q, it.side, it.o.get("on", false), k, 1.0 - float(it.o.get("dim", 0.0)))
 	for it in items:
 		if rects.has(it.key) and ground > 0.0: ci.draw_rect((rects[it.key] as Rect2).grow_individual(1.0, -2.0, 1.0, -1.0), Color(UiKit.BG, ground))
-		if rects.has(it.key): UiKit.tag(ci, rects[it.key], it.call, it.text, it.side, it.o.get("on", false), k, 1.0 - float(it.o.get("dim", 0.0)), it.o.get("col2", Color.TRANSPARENT))
+		if rects.has(it.key) and big: UiKit.Style.tag_big(ci, rects[it.key], it.call, it.text, it.o.get("col2", UiKit.DIM if it.o.get("far", false) else UiKit.side_col(it.side)), it.o.get("far", false), it.o.get("on", false))
+		elif rects.has(it.key): UiKit.tag(ci, rects[it.key], it.call, it.text, it.side, it.o.get("on", false), k, 1.0 - float(it.o.get("dim", 0.0)), it.o.get("col2", Color.TRANSPARENT))
 
 ## The label under a point, or null.
 func at(p: Vector2) -> Variant:

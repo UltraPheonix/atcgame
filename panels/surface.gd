@@ -17,9 +17,6 @@ const PLACES := {          ## for the second window: centre x, z. The name of th
 const NAMES := {"fire": "Fire truck", "ops": "Ops 1", "follow": "Follow me", "tug": "Tug", "fuel": "Fuel truck", "baggage": "Baggage", "bus": "Bus"}
 
 var position_id: StringName = &"GND"
-var inside := false            ## the map of the long glass of a desk (panels/work.gd): no title line and no second window; what is urgent stands in the title of the glass
-var final := Rect2()           ## inside: where the final from the side stands on the map; no area = across its foot
-var keep: Array[Rect2] = []    ## places of the large map that belong to the glass around it: no labels there
 var main_view: View = View.new(self, true)
 var insets: Array[View] = []
 var side: Control              ## the final from the side (Tower)
@@ -47,16 +44,14 @@ func setup(ctx: Dictionary) -> void:
 func _ready() -> void:
 	clip_contents = true; theme = UiKit.theme(); mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := ColorRect.new(); bg.color = UiKit.BG; bg.size = size; bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
-	var top_h := 0.0 if inside else TOP_H; var low := LOW_H if not inside else (218.0 if position_id == &"TWR" and not final.has_area() else 0.0); var sx := SIDE_W + 2.0 if not inside else 0.0
-	add_child(main_view); main_view.position = Vector2(0, top_h); main_view.size = Vector2(size.x, size.y - top_h - low)
-	for i in 0 if inside else (1 if position_id == &"TWR" else 2):
+	add_child(main_view); main_view.position = Vector2(0, TOP_H); main_view.size = Vector2(size.x, size.y - TOP_H - LOW_H)
+	for i in (1 if position_id == &"TWR" else 2):
 		var v := View.new(self, false); insets.append(v); add_child(v); v.position = Vector2(0 if i == 0 else SIDE_W + 2.0, size.y - LOW_H + 2.0); v.size = Vector2(SIDE_W if i == 0 else size.x - SIDE_W - 2.0, LOW_H - 2.0)
 	if position_id == &"TWR":
-		side = Control.new(); side.position = Vector2(sx, size.y - low + 2.0); side.size = Vector2(size.x - sx, low - 2.0); if final.has_area(): side.position = final.position; side.size = final.size
-		side.draw.connect(_draw_side); side.gui_input.connect(_side_input); add_child(side)
-	var hair := Control.new(); hair.size = size; hair.mouse_filter = Control.MOUSE_FILTER_IGNORE; hair.draw.connect(func(): if low > 0.0: UiKit.hline(hair, 0, size.x, size.y - low + 1); if not inside: UiKit.vline(hair, SIDE_W + 1, size.y - LOW_H, size.y)); add_child(hair)
-	top = Control.new(); top.size = Vector2(size.x, TOP_H); top.draw.connect(_draw_top); top.visible = not inside; add_child(top)
-	route_bar = Control.new(); route_bar.visible = false; route_bar.mouse_filter = Control.MOUSE_FILTER_STOP; route_bar.size = Vector2(size.x, 62); route_bar.position = Vector2(0, size.y - low - 61.0); route_bar.draw.connect(_draw_route_bar); add_child(route_bar)
+		side = Control.new(); side.position = Vector2(SIDE_W + 2.0, size.y - LOW_H + 2.0); side.size = Vector2(size.x - SIDE_W - 2.0, LOW_H - 2.0); side.draw.connect(_draw_side); side.gui_input.connect(_side_input); add_child(side)
+	var hair := Control.new(); hair.size = size; hair.mouse_filter = Control.MOUSE_FILTER_IGNORE; hair.draw.connect(func(): UiKit.hline(hair, 0, size.x, size.y - LOW_H + 1); UiKit.vline(hair, SIDE_W + 1, size.y - LOW_H, size.y)); add_child(hair)
+	top = Control.new(); top.size = Vector2(size.x, TOP_H); top.draw.connect(_draw_top); add_child(top)
+	route_bar = Control.new(); route_bar.visible = false; route_bar.mouse_filter = Control.MOUSE_FILTER_STOP; route_bar.size = Vector2(size.x, 62); route_bar.position = Vector2(0, size.y - LOW_H - 61.0); route_bar.draw.connect(_draw_route_bar); add_child(route_bar)
 	_default_insets(); set_view("field")
 	Bus.runway_config_changed.connect(func(_c): _default_insets(); set_view(view)); Bus.selection_changed.connect(_on_select)
 	Bus.shift_started.connect(func(_c): _default_insets(); plan = {}; _plan_changed()); Bus.command_executed.connect(func(a, c): if not plan.is_empty() and plan.ac == a and c.get("t", "") in ["TAXI", "TAXI_GATE"]: plan = {}; _plan_changed())
@@ -171,7 +166,7 @@ static func _ids(l: Array) -> Dictionary:
 
 func _process(d: float) -> void:
 	_t -= d; _slow -= d
-	if _screen and not _screen.seen() or not is_visible_in_tree(): return
+	if _screen and not _screen.seen(): return
 	if _t > 0.0: _rest(1); return
 	_rest(9); _step = maxf(d, _due - _t); _due = PanelCommon.next_turn(_due, _t, 0.09); _t = _due
 	_scan(); if view == "follow": _follow()
@@ -212,7 +207,6 @@ func _check_plan() -> void:
 
 ## A click on the pavement while an aircraft that can taxi is selected. Returns false when it means nothing.
 func plan_click(p: Vector3, px_per_m: float) -> bool:
-	if inside and get_parent().take_from_map(p, px_per_m): return true
 	var ac := Game.selected; var d := _taxi_desc(ac)
 	if d.is_empty(): return false
 	var reach := maxf(20.0, 16.0 / px_per_m); var entry := ""
@@ -300,9 +294,8 @@ func _side_live() -> void:
 
 func _draw_side() -> void:
 	var r := Rect2(Vector2.ZERO, side.size); var arr: Array = Sim.rwy_config.arr
-	if final.has_area(): side.draw_rect(r, UiKit.BG); side.draw_rect(r.grow(-1.0), UiKit.LINE2, false, UiKit.HAIR)
 	if arr.is_empty(): UiKit.label(side, Rect2(20, 8, 400, 28), "No runway in use for landing", UiKit.S_SMALL, UiKit.DIM); return
-	UiKit.final_view(side, r, ("Final %s, miles" if not inside else "Coming in to land on %s, miles to go") % " and ".join(arr)); var l := _side_planes(); _side_labels.begin(); var on_line := UiKit.final_at(r, 0.0, 0.0)
+	UiKit.final_view(side, r, "Final %s, miles" % " and ".join(arr)); var l := _side_planes(); _side_labels.begin(); var on_line := UiKit.final_at(r, 0.0, 0.0)
 	for f in l:
 		var ac: Aircraft = f.ac; var p := UiKit.final_at(r, minf(f.d, 10.2), minf(ac.alt(), 3600.0)); var mine: bool = ac.controller == &"TWR"; var c := UiKit.BAD if PanelCommon.sos(ac) else (UiKit.ARR if mine else UiKit.ARR.darkened(0.35))
 		UiKit.plane(side, p, -90.0, c, UiKit.plane_px(ac.type, 27.0), ac.type); _side_labels.add(ac.id, p, ac.callsign, ("%s, " % f.rwy if arr.size() > 1 else "") + "%d kt" % roundi(ac.gs), c, {"r": 13.0, "on": ac == Game.selected, "pref": 2, "dim": 0.0 if mine else 0.3})
@@ -331,7 +324,7 @@ class View extends Control:
 	var _solid := []; var _sig := ""; var _box := Rect2()
 	var _press := {}
 	func _init(p: Control, is_main: bool) -> void:
-		panel = p; main = is_main; if main: labels = KitLabels.new(UiKit.Style.MAP_LABELS)
+		panel = p; main = is_main; if main: labels = KitLabels.new(1.25)
 		clip_contents = true; still = Control.new(); over = Control.new(); still.name = "Still"
 		for q in [still, over]: q.mouse_filter = Control.MOUSE_FILTER_IGNORE; q.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(q)
 		still.draw.connect(_draw_still); over.draw.connect(_draw_over); mouse_exited.connect(func(): panel.set_hover(null)); resized.connect(refresh)
@@ -403,7 +396,7 @@ class View extends Control:
 		return true
 	## What stands under the callsign: type and speed, or in orange what it wants from this desk.
 	func _line(ac: Aircraft) -> Array:
-		var P := Aircraft.Phase; var a := ac.type + " " if not panel.inside else ""
+		var P := Aircraft.Phase; var a := ac.type + " "
 		if ac.request != &"" and ac.controller == panel.position_id:
 			var t := UiKit.mmss(PanelCommon.waited(ac))
 			match String(ac.request):
@@ -421,7 +414,7 @@ class View extends Control:
 
 	func live(dt: float) -> void:
 		f.planes = []
-		for ac in Sim.aircraft: if ac.on_ground: var q := m(ac.pos); if f.rect.grow(20).has_point(q): f.planes.append([q, f.len_px(ac.type, UiKit.Style.MAP_PLANE) * 0.45]); if ac.request == &"CROSS": for i in 12: f.planes.append([Vector2(q.x, m(Vector3(0, 0, -620.0 + i * 30.0)).y), 1.0])      # the dashed way across: letters stand beside it
+		for ac in Sim.aircraft: if ac.on_ground: var q := m(ac.pos); if f.rect.grow(20).has_point(q): f.planes.append([q, f.len_px(ac.type, 28.0) * 0.45]); if ac.request == &"CROSS": for i in 12: f.planes.append([Vector2(q.x, m(Vector3(0, 0, -620.0 + i * 30.0)).y), 1.0])      # the dashed way across: letters stand beside it
 		var sig := str(_still_opt()) + str(f.letters().map(func(n): return Vector2i(n[1])))
 		if sig != _sig: _sig = sig; _solid = f.solid(); still.queue_redraw()
 		var full := Rect2(Vector2.ZERO, size); var solid := _solid.duplicate(); labels.begin(); _box = full.grow(-5.0); if not main: _box.position.y += 28.0; _box.size.y -= 28.0
@@ -429,15 +422,15 @@ class View extends Control:
 		for ac in Sim.aircraft:
 			if (not ac.on_ground and ac.pos.y > 400.0): continue
 			var p := m(ac.pos); if not full.has_point(p) or f.veil.has_point(p): continue
-			var r := f.len_px(ac.type, UiKit.Style.MAP_PLANE) * 0.5
+			var r := f.len_px(ac.type, 28.0) * 0.5
 			if _tagged(ac):
 				var l := _line(ac); var bad: bool = panel.banner.get("ac", {}).has(ac.id) or PanelCommon.sos(ac)
 				labels.add(ac.id, p, ac.callsign, "" if terse else l[0], UiKit.ac_color(ac), {"on": ac == Game.selected, "r": r, "prio": 3.0 if ac == Game.selected else (2.0 if ac.controller == panel.position_id else 1.0), "pref": 0 if ac.pos.z < -300.0 else 1, "col2": UiKit.BAD if bad else l[1], "dim": 0.0 if ac.controller == panel.position_id or ac == Game.selected else 0.25})
 			else: solid.append([Rect2(p, Vector2.ZERO).grow(r * 0.8), 12.0])
 		for v in _cars():
 			var p := m(v.pos); if full.has_point(p) and panel.opt.tags: labels.add(-1000 - v.id, p, panel.NAMES.get(v.kind, "Vehicle"), "on the runway" if Airport.pair_of(v.pos, 4.0) != "" else ("%d kt" % roundi(v.speed / Units.MS_PER_KT) if v.speed > 1.0 else "waiting"), "car", {"r": 9.0, "prio": 1.5})
-		if main: solid.append([Rect2(10, size.y - 48, 260, 44), 90.0]); for q in panel.keep: solid.append([q, 90.0])
-		if not panel.banner.is_empty() and main and not panel.inside: solid.append([Rect2(0, 0, size.x, 44), 90.0]); _box = _box.grow_individual(0, -44, 0, 0)
+		if main: solid.append([Rect2(10, size.y - 48, 260, 44), 90.0])
+		if not panel.banner.is_empty() and main: solid.append([Rect2(0, 0, size.x, 44), 90.0]); _box = _box.grow_individual(0, -44, 0, 0)
 		labels.solve(_box, dt, solid)
 		for id in labels.rects.keys(): if not full.grow(1.0).encloses(labels.rects[id]): labels.rects.erase(id)      # better no label than half of one
 		var shown := _shown_now(); if shown != _drawn: _drawn = shown; over.queue_redraw()
@@ -489,17 +482,17 @@ class View extends Control:
 		for v in _cars(): f.car(over, v.pos, UiKit.BAD if v.kind == "fire" else UiKit.CAR)
 		# planes that stay for days, then those that fly
 		for q in LongStay.list:
-			var lp := m(q.pos); if Rect2(Vector2.ZERO, size).grow(50).has_point(lp): UiKit.plane(over, lp, f.turn(q.heading), Color(UiKit.M_PARKED, 0.6), f.len_px(q.type, UiKit.Style.MAP_PLANE) * (0.72 if not f.close() else 1.0), q.type)
+			var lp := m(q.pos); if Rect2(Vector2.ZERO, size).grow(50).has_point(lp): UiKit.plane(over, lp, f.turn(q.heading), Color(UiKit.M_PARKED, 0.6), f.len_px(q.type, 28.0) * (0.72 if not f.close() else 1.0), q.type)
 		for ac in Sim.aircraft:
 			if not ac.on_ground and ac.pos.y > 400.0: continue
 			var p := m(ac.pos); if not Rect2(Vector2.ZERO, size).grow(50).has_point(p): continue
 			var quiet: bool = ac.phase in [P.PARKED, P.ARRIVED] and ac.request == &""; var bad: bool = panel.banner.get("ac", {}).has(ac.id) or ac.phase == P.CRASHED or PanelCommon.sos(ac)
-			var col := UiKit.BAD if bad else (UiKit.M_PARKED if quiet else UiKit.ac_color(ac)); var l := f.len_px(ac.type, UiKit.Style.MAP_PLANE) * (0.72 if quiet and not f.close() else 1.0)
+			var col := UiKit.BAD if bad else (UiKit.M_PARKED if quiet else UiKit.ac_color(ac)); var l := f.len_px(ac.type, 28.0) * (0.72 if quiet and not f.close() else 1.0)
 			UiKit.plane(over, p, f.turn(ac.heading), col, l, ac.type)
 			if ac == sel: over.draw_arc(p, l * 0.5 + 6.0, 0, TAU, 48, UiKit.ON, 2.0, true)
 			elif ac == panel.hover: over.draw_arc(p, l * 0.5 + 6.0, 0, TAU, 48, UiKit.DIM, 1.5, true)
 		labels.draw(over)
 		if not main: UiKit.inset(over, Rect2(Vector2.ZERO, size).grow(1.0), title); return
-		if not panel.banner.is_empty() and not panel.inside:
+		if not panel.banner.is_empty():
 			var r := Rect2(0, 0, size.x, 42); var bad: bool = panel.banner.get("urgent", true); over.draw_rect(r, UiKit.BAD_BG if bad else UiKit.WAIT_BG); UiKit.hline(over, 0, size.x, 42); over.draw_rect(Rect2(0, 0, 6, 42), UiKit.BAD if bad else UiKit.WAIT)
 			UiKit.label(over, Rect2(UiKit.SIDE, 0, size.x - 36, 42), panel.banner.text, 24, UiKit.BAD if bad else UiKit.WAIT, UiKit.LEFT, true)
