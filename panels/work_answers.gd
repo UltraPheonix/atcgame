@@ -123,6 +123,10 @@ static func way(c: Dictionary) -> Array:
 static func _by(c: Dictionary) -> String:
 	var l := way(c); return " by " + ", ".join(l.map(func(n): return str(n))) if not l.is_empty() and l.size() < 6 else ""
 
+## How long somebody waits, "" in the first seconds: nobody waits yet who has only just called.
+const SOON := 10.0
+static func waited(since: float) -> String: return UiKit.mmss(Sim.time - since) if since >= 0.0 and Sim.time - since >= SOON else ""
+
 ## What is on the runway the order is about, or comes to it soon: a fact and nothing else. "" = nobody.
 static func fact(b: Node) -> String:
 	for c: Dictionary in b.stack:

@@ -16,6 +16,7 @@ var _ac: Aircraft = null
 var _quote := {}                         ## the message that stands on the card
 var _words := ""
 var _time := ""
+var _calls := false     ## it calls: the card keeps room for the time from the start
 var _facts: Array = []
 var _hot := ""
 var _sig := 0
@@ -36,10 +37,10 @@ func _paint_more(_y: float) -> void: pass
 
 ## Writes the card anew. True when it has other words than before, and so perhaps another size.
 func fill() -> bool:
-	var b := UiKit.composer(); _ac = b.ac if b != null and b.pos == position_id else null; _quote = {}; _words = ""; _time = ""; _facts = []
+	var b := UiKit.composer(); _ac = b.ac if b != null and b.pos == position_id else null; _quote = {}; _words = ""; _time = ""; _calls = false; _facts = []
 	if _ac == null: keys = []; _of = 0; return _new()
 	var due := {}; for x: Dictionary in b.due(position_id): if x.ac == _ac: due = x
-	if due.get("calling", false): _time = UiKit.mmss(Sim.time - due.since)
+	if due.get("calling", false): _calls = true; _time = Answers.waited(due.since)
 	var bad := PanelCommon.sos(_ac); if bad: _facts = _known(_ac)
 	_quote = _last(_ac) if due.get("calling", false) and not bad else {}; if not _quote.is_empty() and float(_quote.time) < _ac.request_time - 1.0: _quote = {}      # what it said long ago is not what it wants now
 	_words = PanelCommon.trouble(_ac) if bad else "\u201c%s\u201d" % Words.short(str(_quote.text), _ac) if not _quote.is_empty() else _state(_ac)
@@ -62,7 +63,7 @@ func _keys_of(b: Node) -> void:
 	while keys.size() > 1 and keys.reduce(func(s, k): return s + _kw(k) + 9.0, 0.0) > 790.0: keys.pop_back()      # "More" always has room
 	keys.append({"id": "more", "text": "More", "main": false, "do": func(): b.touches += 1; b.close_editor(); house.to_radio(), "tell": ""})
 	for k in keys: for o in was: if o.id == k.id and o.has("r"): k.r = o.r      # they lie where they were until the card is drawn again
-func _new() -> bool: var h := hash([_ac, _words, _time.length(), _facts, _more(), keys.map(func(k): return k.text)]); var out := h != _sig; _sig = h; return out
+func _new() -> bool: var h := hash([_ac, _words, _calls, _facts, _more(), keys.map(func(k): return k.text)]); var out := h != _sig; _sig = h; return out
 
 func _say_now(b: Node, t: String) -> void:
 	Answers.say(b, t); if b.open_count() > 0: house.to_radio()
@@ -94,7 +95,7 @@ func _state(a: Aircraft) -> String:
 # ------------------------------------------------------------------ how large, and how it looks
 func _kw(k: Dictionary) -> float: return UiKit.width(k.text, Style.S_CARD_TEXT if k.main else Style.S_CARD_KEY, k.main) + 34.0
 func _name_w() -> float: return UiKit.width(_ac.callsign, Style.S_CARD, true)
-func _time_w() -> float: return UiKit.width("00:00", Style.S_CARD_TIME, true) + 18.0 if _time != "" else 0.0
+func _time_w() -> float: return UiKit.width("00:00", Style.S_CARD_TIME, true) + 18.0 if _calls else 0.0
 
 ## Two shapes, the wide one first: everything in two rows, or one thing below the other.
 func sizes() -> Array:
@@ -141,8 +142,8 @@ func _place_keys(y: float) -> void:
 
 func _over(id: String) -> void:
 	if _hot == id: return
-	_hot = id; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if id != "" else Control.CURSOR_ARROW; var t := ""; for k in keys: if k.id == id: t = k.tell
-	if house != null: house.foot.tell(t)
+	_hot = id; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if id != "" else Control.CURSOR_ARROW; var t := ["", ""]; for k in keys: if k.id == id: t = [k.tell, k.text]
+	if house != null: house.foot.tell(t[0], t[1])
 	again()
 func _gui_input(e: InputEvent) -> void:
 	if not e is InputEventMouse: return

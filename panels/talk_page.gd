@@ -81,11 +81,11 @@ func _look_who() -> void:
 ## Two places: who else waits, or the last thing heard. A call that was begun for another plane has the second one.
 func _band_now() -> Array:
 	var a: Aircraft = panel.ac(); var pos: StringName = panel.position_id; var waits := []; var kept := {}; var heard := {}; var none := {"st": "none", "name": "Nobody else waits" if a != null else "Nobody waits", "t": "", "ac": null}
-	for x in list: if x.ac != a and (x.calling or x.rank >= 60.0): waits.append({"st": "wait", "name": x.ac.callsign, "t": _wants(x), "ac": x.ac, "since": x.since if x.calling else -1.0, "bad": x.tone == "emergency"})
+	for x in list: if x.ac != a and (x.calling or x.rank >= 60.0): waits.append({"st": "wait", "name": x.ac.callsign, "t": _wants(x), "short": Answers.wish(x), "ac": x.ac, "since": x.since if x.calling else -1.0, "bad": x.tone == "emergency"})
 	for id in brain._drafts: var o: Aircraft = Sim.by_id(id); if o != null and o != a and o.controller == pos and not brain._drafts[id].is_empty(): kept = {"st": "kept", "name": o.callsign, "t": "Your call is begun and not said yet", "ac": o}
 	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 40), -1):
 		var m: Dictionary = Radio.log[i]; var o: Aircraft = Sim.by_id(int(m.get("ac_id", -1))); if Sim.time - float(m.time) > 120.0: break
-		if heard.is_empty() and m.pos == pos and m.get("from", "") == "PILOT" and o != null and o != a and not waits.any(func(q): return q.ac == o) and kept.get("ac") != o: heard = {"st": "old", "name": o.callsign, "t": Words.short(str(m.text), o), "ac": o}
+		if heard.is_empty() and m.pos == pos and m.get("from", "") == "PILOT" and o != null and o != a and not waits.any(func(q): return q.ac == o) and kept.get("ac") != o: heard = {"st": "old", "name": o.callsign, "t": Words.short(str(m.text), o), "short": Answers.doing(o).left(1).to_upper() + Answers.doing(o).substr(1), "ac": o}
 	if not kept.is_empty(): return [waits[0] if not waits.is_empty() else none, kept]
 	if waits.size() > 1: return waits.slice(0, 2)
 	if waits.size() == 1: return [heard, waits[0]] if not heard.is_empty() else waits
@@ -95,14 +95,14 @@ func _wants(x: Dictionary) -> String:
 	if x.tone == "emergency": return PanelCommon.trouble(x.ac)
 	if x.ac.phase == P.LINED_UP: return "Lined up on %s, waits for take-off" % x.ac.assigned_runway
 	var m := Words.last_of(x.ac, panel.position_id) if x.calling and x.tone != "ask" else {}; return Words.short(str(m.text), x.ac) if not m.is_empty() and float(m.time) > x.since - 20.0 else Answers.wish(x)
-func _quote(a: Aircraft) -> String:
-	if a == null or not panel.mine(): return ""
-	if a.emergency == "radio" and PanelCommon.sos(a): return "No answer on the radio"
-	var m := Words.last_of(a, panel.position_id); return "\u201c%s\u201d" % Words.tidy(str(m.text)) if not m.is_empty() else ""
+func _quote(a: Aircraft, n := 2) -> Array:
+	if a == null or not panel.mine(): return [[], 26]
+	if a.emergency == "radio" and PanelCommon.sos(a): return [["No answer on the radio"], 26]
+	var m := Words.last_of(a, panel.position_id); return Words.quote(str(m.text), a, W - 12.0, n) if not m.is_empty() else [[], 26]
 ## [height, since] of every waiting time on the glass
 func _waits() -> Array:
-	var out := []; for i in band.size(): if band[i].get("since", -1.0) >= 0.0: out.append([10.0 + i * 52.0, band[i].since, band[i].get("bad", false)])
-	var a: Aircraft = panel.ac(); if a != null and panel.mine() and not PanelCommon.sos(a): for x in list: if x.ac == a and x.calling: out.append([WHO, x.since, false])
+	var out := []; for i in band.size(): if Answers.waited(band[i].get("since", -1.0)) != "": out.append([10.0 + i * 52.0, band[i].since, band[i].get("bad", false)])
+	var a: Aircraft = panel.ac(); if a != null and panel.mine() and not PanelCommon.sos(a): for x in list: if x.ac == a and x.calling and Answers.waited(x.since) != "": out.append([WHO, x.since, false])
 	return out
 
 # ------------------------------------------------------------------ the top
@@ -112,7 +112,7 @@ func _paint_band() -> void:
 		if hot == id: c = _lit(c if c.a > 0.0 else UiKit.UP)
 		if c.a > 0.0: UiKit.box(on, r, c, 3)
 		var strong: bool = q.st in ["wait", "kept"]; var nw := UiKit.width(q.name, S, strong); UiKit.label(on, Rect2(X + 14, r.position.y, W - 28, KEY_H), q.name, S, UiKit.BAD if q.get("bad", false) else UiKit.ON if strong else UiKit.FAINT, UiKit.LEFT, strong)
-		if q.t != "": var x := X + 14.0 + maxf(124.0, nw + 16.0); var w := X + W - 14.0 - x - (150.0 if q.get("since", -1.0) >= 0.0 else 0.0); UiKit.label(on, Rect2(x, r.position.y, w, KEY_H), Words.fit(q.t, w, S), S, UiKit.TEXT if strong else UiKit.FAINT)
+		if q.t != "": var x := X + 14.0 + maxf(124.0, nw + 16.0); var w := X + W - 14.0 - x - (150.0 if q.get("since", -1.0) >= 0.0 else 0.0); UiKit.label(on, Rect2(x, r.position.y, w, KEY_H), q.t if UiKit.width(q.t, S) <= w else q.get("short", q.t), S, UiKit.TEXT if strong else UiKit.FAINT)
 		if q.get("ac") != null: target(id, r, panel.choose.bind(q.ac))
 func _paint_clock() -> void:
 	for q in _waits(): UiKit.label(on, Rect2(X, q[0], W - (14.0 if q[0] < WHO else 0.0), KEY_H if q[0] < WHO else 48.0), "waits " + UiKit.mmss(Sim.time - q[1]), S if q[0] < WHO else 26, UiKit.BAD if q[2] else UiKit.WAIT, UiKit.RIGHT, true)
@@ -122,9 +122,8 @@ func _paint_who() -> void:
 	var bad := PanelCommon.sos(a); var right := UiKit.width(PanelCommon.trouble(a), 26, true) if bad else UiKit.width("waits 00:00", 26, true); var w := UiKit.width(a.callsign, 40, true)
 	UiKit.label(on, Rect2(X, WHO, w + 4, 48), a.callsign, 40, UiKit.ON, UiKit.LEFT, true); UiKit.label(on, Rect2(X + w + 18, WHO, W - w - 18 - right - 20, 48), Words.kind_of(a), 25, UiKit.DIM)
 	if bad: UiKit.label(on, Rect2(X, WHO, W, 48), PanelCommon.trouble(a), 26, UiKit.BAD, UiKit.RIGHT, true)
-	var y := WHO + 48.0; var e: Dictionary = brain.wrong(); var again: bool = brain.is_fix() or brain.can_correct() and (not e.is_empty() or brain.help() == "expert"); var l := Words.lines(_quote(a), W - 12.0, 26, 1 if again else 2)
-	if not l.is_empty() and l[-1].ends_with("\u2026"): l[-1] += "\u201d"
-	for t in l: UiKit.label(on, Rect2(X, y, W, 36), t, 26, UiKit.TEXT); y += 36.0
+	var y := WHO + 48.0; var e: Dictionary = brain.wrong(); var again: bool = brain.is_fix() or brain.can_correct() and (not e.is_empty() or brain.help() == "expert"); var l: Array = _quote(a, 1 if again else 2)
+	for t in l[0]: UiKit.label(on, Rect2(X, y, W, 36), t, l[1], UiKit.TEXT); y += 36.0
 	if not again: return
 	y = WHO + 84.0; var r := _key_at("fix", Rect2(X + W - UiKit.width("Correct the readback", S, true) - 28.0, y, 0, KEY_H), "Correct the readback", brain.fix, "in" if brain.is_fix() else "")
 	if brain.is_fix() and e.is_empty(): e = Radio.pending_error(a)
@@ -180,7 +179,7 @@ func _heard(y0: float, y1: float) -> void:
 	var out := []; var room := y1 - y0
 	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 80), -1):
 		var m: Dictionary = Radio.log[i]; if m.pos != panel.position_id: continue
-		var l := Words.lines(Words.tidy(str(m.text)), W - 150.0, S, 2)
+		var l := Array(UiKit.wrap(Words.tidy(str(m.text)), W - 150.0, S))
 		if l.size() * 32.0 + 10.0 > room: break
 		room -= l.size() * 32.0 + 10.0; out.push_front([m, l])
 	if out.is_empty(): UiKit.label(on, Rect2(X, y0, W, 40), "Nothing was said yet", S, UiKit.FAINT); return
@@ -366,7 +365,7 @@ func _questions(a: Aircraft) -> void:
 		_key_at("ask_" + str(q.key), Rect2(X, y, 444, KEY_H), QUESTIONS[q.key], ask.bind(str(q.key)), "in" if str(c.get("what", "")) == str(q.key) else ""); y += _told(q.val, y) + 8.0
 ## What the crew has answered, at the right of the question
 func _told(val: String, y: float) -> float:
-	var l := Words.lines(val if val != "" else "Not known yet", W - 472.0, S, 3); var top := y + maxf(0.0, (KEY_H - l.size() * 30.0) * 0.5)
+	var l := Words.whole(val if val != "" else "Not known yet", W - 472.0, S, 4); var top := y + maxf(0.0, (KEY_H - l.size() * 30.0) * 0.5)
 	for i in l.size(): UiKit.label(on, Rect2(X + 472, top + i * 30.0, W - 472, 30), l[i], S, UiKit.ON if val != "" else UiKit.DIM)
 	return maxf(KEY_H, l.size() * 30.0)
 func ask(k: String) -> void:

@@ -33,7 +33,7 @@ func place(items: Array, bounds: Rect2, lens: Array, dt := 1.0, radius := 12.0, 
 		else:
 			var near := _near(it, items, done, leads, fixed, lens[-1], radius); var loyal := 0.0; var bc := INF; var bd: int = st.dir; var bl: int = mini(st.len, lens.size() - 1)
 			if not fresh: loyal = 10.0 + maxf(0.0, 3.0 - st.age) * 3.0; bc = _cost(it, bd, bl, lens, near, bounds) # a block that has just moved stays put unless it is really in the way
-			if bc > loyal and st.rest <= 0.0:
+			if bc > loyal and st.rest <= (0.0 if glide or bc < 75.0 else 0.3): # one that lies on another looks again soon
 				for l in lens.size():
 					for d in DIRS.size():
 						var c := _cost(it, d, l, lens, near, bounds) + (loyal if not fresh else (0.0 if d == it.get("pref", 0) else 1.0))

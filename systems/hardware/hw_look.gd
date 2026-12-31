@@ -216,6 +216,8 @@ func recap(t: String, ink: Color, note := "") -> void:
 	var pr := HwKit.Print.new(); var s: Vector2 = hw.opts.strip; var cap := float(hw.opts.get("cap_size", 0.0036)); pr.part = 1; pr.z = 0.00938; cap *= minf(1.0, (s.x - 0.0060) / maxf(HwKit.width(t, cap), 0.001))
 	pr.text(t, Vector2.ZERO, cap, ink, 0.0, false); if note != "": pr.text(note, Vector2(s.x * 0.5 - 0.0110, 0.0), cap * 0.72, ink, 1.0, false)
 	letters.mesh = pr.commit()
+## Matt plastic: the letters are read under any lamp.
+func matt() -> void: body.set_instance_shader_parameter("dull", 1.0)
 ## A long key with a lamp behind it: lit while it can be used, dark while it cannot.
 func shine(c: Color, on: bool) -> void:
 	var l := HwKit.lin(c, seed_ * 0.137); body.set_instance_shader_parameter("tint", l); body.set_instance_shader_parameter("lit", Vector4(l.x, l.y, l.z, 1.5 if on else 0.0))

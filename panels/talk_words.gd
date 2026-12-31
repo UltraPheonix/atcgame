@@ -101,16 +101,18 @@ static func short(t: String, a: Aircraft) -> String:
 static func tidy(t: String) -> String: return t.replace("takeoff", "take-off").replace("Takeoff", "Take-off")
 ## "Has to be pushed back first" in the middle of a line. Names keep their large letters.
 static func lower(t: String) -> String: return t if t.length() > 1 and t[1] == t[1].to_upper() and t[1] != " " and t[1] != "'" else t.left(1).to_lower() + t.substr(1)
-## Whole words, as many as fit
-static func fit(s: String, w: float, fs: int) -> String:
-	if UiKit.width(s, fs) <= w: return s
-	while UiKit.width(s + " \u2026", fs) > w and s.contains(" "): s = s.rsplit(" ", true, 1)[0]
-	return s.trim_suffix(",").trim_suffix(".") + " \u2026"
-## The lines of a text, at most n: the last one then ends with dots
-static func lines(t: String, w: float, fs: int, n: int) -> Array:
-	var l := Array(UiKit.wrap(t, w, fs)); if l.size() <= n: return l
-	l = l.slice(0, n); var s: String = l[-1]; while UiKit.width(s + " \u2026", fs) > w and s.contains(" "): s = s.rsplit(" ", true, 1)[0]
-	l[-1] = s.trim_suffix(",").trim_suffix(".") + " \u2026"; return l
+## A text in at most n lines, never cut in the middle of a thought: where it does not fit whole, what was said last is left out. [] = not even the first part fits
+static func whole(t: String, w: float, fs: int, n: int, quote := false) -> Array:
+	var parts := Array(t.split(", "))
+	while not parts.is_empty():
+		var s: String = ", ".join(parts); if parts.size() > 1 or t.ends_with("."): s = s.trim_suffix(".") + ("." if t.ends_with(".") else "")
+		var l := Array(UiKit.wrap("\u201c%s\u201d" % s if quote else s, w, fs)); if l.size() <= n and l.all(func(q): return UiKit.width(q, fs) <= w): return l
+		parts.pop_back()
+	return []
+## What a plane has said: whole, else without the names it begins with, else a little smaller. [lines, size of the letters]
+static func quote(t: String, a: Aircraft, w: float, n: int) -> Array:
+	for q: Array in [[tidy(t), 26], [short(t, a), 26], [short(t, a), 23]]: var l := Array(UiKit.wrap("\u201c%s\u201d" % q[0], w, q[1])); if l.size() <= n: return [l, q[1]]
+	return [whole(short(t, a), w, 23, n, true), 23]
 static func first(t: String) -> String: return t.left(1).to_upper() + t.substr(1)
 ## The radio of this desk is dead: does the other one still work?
 static func way_out(pos: StringName) -> String:

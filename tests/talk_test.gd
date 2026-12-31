@@ -16,6 +16,7 @@ func _look_hard(where: String) -> void:
 	await _fresh_page(); for t in talk.flaws(): _bad("%s: %s" % [where, t])
 	for i in words.size():
 		var a: Dictionary = words[i]; if a.t != a.full: _bad("%s: \u201c%s\u201d is cut to \u201c%s\u201d" % [where, a.full, a.t])
+		if a.t.contains("\u2026"): _bad("%s: \u201c%s\u201d ends in dots" % [where, a.t])
 		if a.fs < 19: _bad("%s: \u201c%s\u201d is only %d high" % [where, a.t, a.fs])
 		if not Rect2(0, 0, 860, 1036).encloses(a.r): _bad("%s: \u201c%s\u201d sticks out" % [where, a.t])
 		for k in i: if words[k].r.grow(-1).intersects(a.r.grow(-1)): _bad("%s: \u201c%s\u201d lies on \u201c%s\u201d" % [where, a.t, words[k].t])
@@ -170,12 +171,12 @@ func _stage(s: String, a: Dictionary) -> Aircraft:
 		"2": x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP); Game.select(x); if x != null: for t in ["TAKEOFF", "TRAFFIC", "CONTACT"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
 		"3": x = _until(func(q): return q.request == &"TAXI"); Game.select(x); if x != null: brain.pick("GIVE_WAY"); brain.open_blank("TAXI", "route")
 		"4": # everything is said but why
-			Settings.set_v("game/help", "controller", false); x = _until(func(q): return q.is_arrival and not q.on_ground and q.approach_runway == "" and Units.dist_nm(q.pos, Vector3.ZERO) < 25.0); Game.select(x); if x == null: return null
+			Settings.set_v("game/help", "controller", false); x = _until(func(q): return q.is_arrival and not q.on_ground and q.approach_runway == "" and q.alt() > 5000.0 and Units.dist_nm(q.pos, Vector3.ZERO) < 25.0); Game.select(x); if x == null: return null
 			brain.erase(); for t in ["HEADING", "ALTITUDE", "SPEED", "APPROACH"]: brain.pick(t)
 			for n in 16:
 				var l := []; for c in brain.stack: for q in brain.open_blanks(c): if q.key != "reason": l.append([c.t, q])
 				if l.is_empty(): break
-				var q: Dictionary = l[0][1]; brain.open_blank(l[0][0], q.key); brain.set_value(q.key, {"hdg": 300, "ft": 3000, "kt": 180, "alt": 3000, "altimeter": roundi(Sim.wx.altimeter * 100.0)}.get(q.key, q.options[0].value if not q.options.is_empty() else 1))
+				var c_: Dictionary = brain.cmd_of(l[0][0]); var q: Dictionary = l[0][1]; brain.open_blank(l[0][0], q.key); brain.set_value(q.key, {"hdg": 300, "ft": 3000, "kt": 180, "alt": 3000, "altimeter": roundi(Sim.wx.altimeter * 100.0), "way": "descend" if c_.t == "ALTITUDE" else "reduce", "turn": "R" if Units.turn(x.heading, 300.0) > 0.0 else "L"}.get(q.key, q.options[0].value if not q.options.is_empty() else 1))
 			brain.open_blank("HEADING", "reason")
 		"5", "9": # an emergency and a wrong readback; 5 = the right words stand there already
 			x = _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 8.0 or desk != &"TWR" and q.is_arrival and not q.on_ground); Game.select(x); if x == null: return null

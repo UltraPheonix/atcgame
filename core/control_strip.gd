@@ -109,8 +109,8 @@ func _top() -> float: return 0.0025
 ## The metal of the radio: large letters, because everything here is a word one says.
 const CALL_KEY := 0.027
 const CALL_BAR := 0.0324
-const CALL_INK := [Color(0.90, 0.88, 0.83), Color(0.51, 0.49, 0.45)]
-const BAR := [Color(0.84, 0.80, 0.70), Color(0.105, 0.098, 0.094), Color(0.56, 0.53, 0.49)]      ## the plastic, its letters while it is lit, and while it is dark
+const CALL_INK := [Color(0.90, 0.88, 0.83), Color(0.60, 0.58, 0.54)]
+const BAR := [[Color(0.84, 0.80, 0.70), Color(0.105, 0.098, 0.094)], [Color(0.40, 0.375, 0.34), Color(0.66, 0.635, 0.585)]]      ## the plastic and its letters: lit, and dark
 func _make_call(l: Array) -> void:
 	var side := 0.0145; var knob := 0.062; var x0 := -width * 0.5 + side; var w := width - side * 2.0 - knob; var y := (CALL_KEY + 0.009 + CALL_BAR) * 0.5
 	for d: Dictionary in l:
@@ -121,7 +121,9 @@ func _make_call(l: Array) -> void:
 				for i in ws.size(): var q: Dictionary = d.keys[i]; q.kind = "key"; var kw: float = ws[i] + more; var h := _build(q, {"strip": Vector2(kw, CALL_KEY), "cap_size": 0.0066}); h.position = Vector3(x + kw * 0.5, y - CALL_KEY * 0.5, _top()); x += kw + gap
 			"bar": var h := _build(d, {"strip": Vector2(w, CALL_BAR), "cap_size": 0.0092, "glows": true}); h.position = Vector3(x0 + w * 0.5, -y + CALL_BAR * 0.5, _top()); main_id = str(d.id)
 			_: var h := _build(d, {"strip": "l", "drop": 0.0290, "cap_size": 0.0062}); h.position = Vector3(width * 0.5 - side - knob * 0.5 + 0.006, 0.0085, _top())
-	for id in items: if info[id].kind == "key": keys.append(id)
+	for id in items:
+		if info[id].kind == "key": keys.append(id)
+		if info[id].kind in ["key", "bar"]: items[id].look.matt()
 	_say_states()
 
 ## What the words and the bar say now. Only what has changed is printed again.
@@ -131,7 +133,7 @@ func _say_states() -> void:
 		var d: Dictionary = info[id]; if not d.has("dim") and d.kind != "bar": continue
 		var now: Array = [bool(d.dim.call())] if d.has("dim") else [bool(d.ready.call()), str(d.text.call())]; if _said.get(id) == now: continue
 		_said[id] = now; var k: HwLook = items[id].look
-		if d.kind == "bar": k.shine(BAR[0], now[0]); k.recap(now[1], BAR[1 if now[0] else 2], str(d.get("note", "")))
+		if d.kind == "bar": var c: Array = BAR[0 if now[0] else 1]; k.shine(c[0], now[0]); k.recap(now[1], c[1], str(d.get("note", "")))
 		else: k.recap(str(d.text), CALL_INK[1 if now[0] else 0])
 
 func _block(d: Dictionary) -> Dictionary: return d
@@ -177,7 +179,7 @@ func _build(d: Dictionary, o: Dictionary) -> Hw:
 			o.merge({"cap": text, "color": "white" if d.kind == "wide" else "charcoal", "lamp": d.has("lamp")}); if d.kind == "bar" and not o.has("say"): o.say = func(_v: Variant) -> String: return "%s, or press Space" % str(d.text.call()) if d.ready.call() else "Something is still missing"
 			if not o.has("say"): o.say = func(_v: Variant) -> String: return "%s. Press the key" % o.what
 			h = Hw.make("button", o); h.moved.connect(func(_v: Variant) -> void: if d.has("press") and _alive(): d.press.call())
-			h.lamp = func() -> String: return _lamp(d)
+			if d.kind != "bar": h.lamp = func() -> String: return _lamp(d)      # the bar has its own light: _say_states
 	add_child(h); items[id] = h; info[id] = d; h.name = id.to_pascal_case() if id != "" else "Control"; return h
 
 ## A key does nothing while its screen is dark or busy; knobs and switches still turn.

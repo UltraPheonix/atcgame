@@ -22,6 +22,7 @@ instance uniform vec4 q2 = vec4(0.0, 0.0, 0.0, 1.0);
 instance uniform vec4 t2 = vec4(0.0);
 instance uniform float hot = 0.0;                          // the player points at it
 instance uniform float age = 0.5;
+instance uniform float dull = 0.0;                         // 1 = a matt key: no lamp is mirrored over its letters
 varying flat int kind;
 varying float wy;
 varying vec3 wn;
@@ -66,7 +67,7 @@ void fragment() {
 	vec3 w = normalize(wn); float up = w.y;
 	vec3 e = level.x * (sky_l + flash) * (0.86 + 0.24 * up) + level.y * mix(room_l2, room_l, smoothstep(48.4, 50.0, wy - g_tower_y)) * (0.80 + 0.42 * up) + level.z * lamp_l * (0.78 + 0.46 * up);
 	e += screen_light(wpos, w);
-	ALBEDO = c; METALLIC = metal; ROUGHNESS = clamp(rough, 0.05, 1.0); SPECULAR = 0.5;
+	ALBEDO = c; METALLIC = metal; ROUGHNESS = clamp(mix(rough, 1.0, dull * 0.9), 0.05, 1.0); SPECULAR = 0.5 * (1.0 - 0.85 * dull);
 	float sh = mix(0.10, 1.0, ao);
 	IRRADIANCE = vec4(e * sh, 1.0);
 	AO = mix(0.12, 1.0, open); AO_LIGHT_AFFECT = 0.55;

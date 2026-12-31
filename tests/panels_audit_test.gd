@@ -46,7 +46,7 @@ func _state(st: String) -> void:
 	for id in ids:
 		var p: PanelScreen = t.panels[id]
 		_redraw(p.content)
-	for i in 3: await tree.process_frame
+	for i in 40: await tree.process_frame      # names on the maps look for a new place every 0.4 s
 	for id in ids: _check(st, id, t.panels[id])
 	if out != "" and DisplayServer.get_name() != "headless":
 		for id in ids: (t.panels[id] as PanelScreen).viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
