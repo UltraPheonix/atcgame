@@ -213,7 +213,7 @@ func _progress(w: Dictionary) -> float:
 func look() -> Variant:
 	var l := [UiKit.clock_s(), mine(), waiting().size(), Sim.atis.get("letter", "A")]
 	if ac == null: return l
-	var w := job(); l.append_array([ac.id, ac.stand, ac.request, ac.has_clearance, ac.controller, w.stage, w.note, str(w.draft), str(w.cmd), str(w.heard), int(_progress(w) * 60.0), w.text, _words, str(w.checks), PanelCommon.guide("CLEARANCE"), str(facts()), _rest()]); return l
+	var w := job(); l.append_array([ac.id, ac.stand, ac.request, ac.has_clearance, ac.controller, w.stage, w.note, str(w.draft), str(w.cmd), str(w.heard), int(_progress(w) * 60.0), w.text, _words, str(w.checks), PanelCommon.guide("CLEARANCE"), str(facts()), _rest(), int(waited(ac))]); return l
 
 func _nm() -> int:
 	if ac.tags.has("dist"): return roundi(ac.tags.dist)

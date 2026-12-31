@@ -170,15 +170,16 @@ func _process(d: float) -> void:
 	if _t > 0.0: _rest(1); return
 	_rest(9); _step = maxf(d, _due - _t); _due = PanelCommon.next_turn(_due, _t, 0.09); _t = _due
 	_scan(); if view == "follow": _follow()
-	main_view.live(_step); _part = 0
+	_part = -1
 	if d > 0.04: _rest(9)
 
-## The small windows and the lines around the map follow one by one in the next pictures, so that none has to carry all of it.
+## The large map, the small windows and the lines around them follow one by one in the next pictures, so that none has to carry all of it.
 var _part := 99
 var _step := 0.09
 func _rest(n: int) -> void:
 	while n > 0 and _part <= insets.size():
-		if _part < insets.size(): insets[_part].live(_step)
+		if _part < 0: main_view.live(_step)
+		elif _part < insets.size(): insets[_part].live(_step)
 		else:
 			if side: _side_live()
 			if _slow <= 0.0: _slow = 0.4; top.queue_redraw(); _busiest(); _check_plan()

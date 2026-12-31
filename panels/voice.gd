@@ -112,7 +112,7 @@ func said(most: int) -> Array:
 	l.sort_custom(func(a, b): return a.time < b.time); return l.slice(-most)
 
 func look() -> Variant:
-	var l := [picked, says, _hot, Radio.log.size(), Radio.log[-1].time if not Radio.log.is_empty() else 0.0, _notes.size(), Game.selected, _repeat.get("time", -1.0), Game.active_position, _spare(), _in_room(), PanelCommon.radio_fault(position_id)]
+	var l := [picked, says, _hot, Radio.log.size(), Radio.log[-1].time if not Radio.log.is_empty() else 0.0, _notes.size(), Game.selected, _repeat.get("time", -1.0), Game.active_position, _spare(), _in_room(), PanelCommon.radio_fault(position_id), Sim.aircraft.size()]
 	for p in ORDER: l.append(_cells(p))
 	return l
 
