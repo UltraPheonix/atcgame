@@ -37,6 +37,7 @@ var shown := {}                 ## level -> dyn meshes: "leaf", "leafw", "toy", 
 var power := 1.0                ## 0..1: the ceiling lights now
 var lamps_on := true            ## the desk lamps down here
 var _battery := 0.0
+var _flash := 0.0               ## lightning on the levels with windows
 var veils := {}                 ## level -> the windows of a floor nobody is on
 var _units := {}                ## level -> [SysEmergencyLight]
 var _floor := {}                ## level -> [positions, colours]
@@ -102,7 +103,7 @@ func _load(l: StringName) -> void:
 	var all := _meshes(FILES[l]); var one: bool = all.any(func(q: Array) -> bool: return q[1] == "shade")
 	for q in all:
 		var mi: MeshInstance3D = q[2]; root.add_child(mi)
-		if q[1] == "shade": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = by.get_mat("plaster", false); continue      # throws the shadows of the whole floor (tools/make_merge.py)
+		if q[1] == "shade": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = TowerShade.grey(); continue      # throws the shadows of the whole floor (tools/make_merge.py)
 		if q[0] == "glass": _glass(mi, q[1]); continue
 		if q[0] == "veil": _veil(mi, StringName(String(q[1]).trim_prefix("veil_"))); continue
 		_dress(mi, q[1], by, q[0] == "ext"); if one and q[0] != "ext" and not q[1] in TowerMaterials.LEAVES: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -123,7 +124,7 @@ func _load(l: StringName) -> void:
 		tower.extra_seats[id] = {"sit": d.SITS[id].sit, "stand": d.SITS[id].stand}; var f := FixedSeat.new(); f.place(tower, StringName(id), d.SITS[id].words, xf(d.SITS[id].at)); root.add_child(f)
 	for c in d.CHAIRS:
 		var ch := FloorChair.new(); var look: Node3D = tower.chair_model.duplicate(); ch.floor_y = FLOOR[l]; ch.setup(tower, StringName(c[0]), look, xf(c[1]), xf(c[2])); root.add_child(ch); tower.chairs[StringName(c[0])] = ch
-		for mi in look.find_children("*", "MeshInstance3D", true, false): _dress(mi, String(mi.name).split("__")[1] if "__" in String(mi.name) else "leather", mats)
+		for mi in look.find_children("*", "MeshInstance3D", true, false): if mi.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: _dress(mi, String(mi.name).split("__")[1] if "__" in String(mi.name) else "leather", mats)
 		lit(ch, light_at(ch.position))
 	if l == &"11": tower.belongs(root, "radar")
 	_units[l] = []
@@ -245,6 +246,8 @@ func _process(dt: float) -> void:
 		for k in veils: var c: Color = LIGHT[k][0]; veils[k].material_override.set_shader_parameter("room", Vector3(c.r, c.g, c.b) * LIGHT[k][1] * (1.0 if on2 else 0.05)); veils[k].material_override.set_shader_parameter("day", 1.0 - tower.night)
 	if level in [&"12", &"Roof"]: return
 	var b: Building = Game.building; var on: float = 1.0 if b == null or b.board.MAIN else 0.0; var bat: float = 1.0 if b != null and b.emergency_lights() else 0.0; var was := Vector2(power, _battery)
+	var fl: float = tower._flash if level in [&"8", &"9"] else 0.0      # these two have windows
+	if fl != _flash: _flash = fl; mats.set_in("flash", fl)
 	power = move_toward(power, on, dt / (0.4 if on > power else 0.12)); _battery = move_toward(_battery, bat, dt / 0.5)
 	for u in _units.get(level, []): u.shine(_battery)
 	_t -= dt
@@ -262,6 +265,7 @@ func _light(force: bool) -> void:
 	var wx: WeatherState = Sim.wx; var sky: Vector3 = tower._daylight(tower.night, wx.cover if wx else 0.3, wx.vis_sm if wx else 10.0); var room := room_color()
 	var b: Building = Game.building; var lv: float = (lerpf(0.42, 0.80, tower.night) if lamps_on else 0.0) * (1.0 if b == null or b.board.UPS else 0.0); var lamp := Vector3(1.0, 0.76, 0.50) * lv
 	mats.set_in("sky_l", sky); mats.set_in("room_l", room); mats.set_in("room_l2", room); mats.set_in("lamp_l", lamp * 1.6); mats.set_in("fill", sky * 0.02); mats.set_in("every_room", 1.0)
+	var stair := Vector3(0.13, 0.145, 0.13) * clampf(power + 0.15 * _battery, 0.0, 1.0); mats.set_glow("frosted", stair); tower.mats.set_glow("frosted", stair)      # the panes in the stairs doors: the light behind them hangs on the same mains
 	mats.set_glow("downlight", room * 5.5); mats.set_glow("lamp_glow", lamp * 4.2)
 	for k in mats.clear: mats.clear[k].set_shader_parameter("light", sky * 0.4 + room * 0.4)
 	for g in mats.glass: g.set_shader_parameter("lamp", room + lamp * 0.4); g.set_shader_parameter("rain", wx.precip_rate if wx and wx.precip == "rain" else 0.0)

@@ -18,7 +18,7 @@ var _reels: Array[Node3D] = []
 var _hands: Array = []          ## [three hands]
 var _busy := {}                 ## toy or table in use
 var _locker: Node3D
-var _ball: MeshInstance3D
+var _football: Node3D
 var _players: Array[AudioStreamPlayer3D] = []
 var _streams := {}
 var _tip := 0
@@ -40,8 +40,7 @@ func _ready() -> void:
 			if absf(p[1] - f.FLOOR[l]) < 1.9: _box(l, "Desk lamps", Transform3D(Basis(), Vector3(p[0], p[1], p[2])), Vector3(0.24, 0.22, 0.24), Vector3.ZERO, func(_p: Node) -> void: _lamps())
 	_touch(&"8", "darts", "Throw a dart", Vector3(0.50, 0.50, 0.08), Vector3.ZERO, func(_p: Node) -> void: _throw())
 	_touch(&"8", "football", "Play table football", Vector3(1.34, 0.30, 0.80), Vector3(0, -0.02, 0), func(_p: Node) -> void: _kick())
-	_ball = MeshInstance3D.new(); var sm := SphereMesh.new(); sm.radius = 0.016; sm.height = 0.032; sm.radial_segments = 16; sm.rings = 8; _ball.mesh = sm; _ball.material_override = f.mats.get_mat("plastic_white", false); _ball.layers = 2; f.roots[&"8"].add_child(_ball)
-	_ball.transform = f.spot(&"8", "football") * Transform3D(Basis(), Vector3(0.10, -0.074, 0.06)); f.lit(_ball, f.light_at(_ball.position))
+	_football = preload("res://floors/football.gd").new(); f.roots[&"8"].add_child(_football); _football.setup(f)
 	_locker = f.shown.locker.duplicate(); f.roots[&"8"].add_child(_locker); _locker.transform = f.spot(&"8", "my_locker"); f.lit(_locker, f.light_at(_locker.position))
 	_box(&"8", "Your locker", Transform3D.IDENTITY, Vector3(0.37, 1.73, 0.05), Vector3(0.185, 0.865, 0), func(_p: Node) -> void: _lock(), _locker)
 	_box(&"Roof", "Climb up to the roof", f.spot(&"Roof", "ladder_up"), Vector3(0.6, 2.2, 0.35), Vector3.ZERO, func(_p: Node) -> void: f.climb(true))
@@ -125,11 +124,9 @@ func _clear_darts() -> void:
 
 func _kick() -> void:
 	if _busy.has("football"): return
-	_busy["football"] = true; var t := f.spot(&"8", "football"); var tw := create_tween(); var last := Vector3(0, -0.074, 0); var mine := randf() < 0.55; tw.tween_property(_ball, "position", t * last, 0.2)
-	for i in 6: last = Vector3(randf_range(-0.55, 0.55), -0.074, randf_range(-0.28, 0.28)); tw.tween_property(_ball, "position", t * last, randf_range(0.16, 0.34)); tw.tween_callback(func() -> void: play("kick", f.to_global(t.origin), randf_range(0.85, 1.2)))
-	tw.tween_property(_ball, "position", t * Vector3(0.62 if mine else -0.62, -0.074, randf_range(-0.05, 0.05)), 0.14)
-	tw.tween_callback(func() -> void: play("goal", f.to_global(t.origin)); goals[0 if mine else 1] += 1; Bus.toast.emit("%s  You %d : %d the rest of the shift" % ["Goal!" if mine else "They scored.", goals[0], goals[1]], "good" if mine else "info"))
-	tw.tween_interval(0.7); tw.tween_property(_ball, "position", t * Vector3(0.0, -0.074, 0.0), 0.3); tw.tween_callback(func() -> void: _busy.erase("football"))
+	_busy["football"] = true; var at := f.to_global(_football.position); var mine := randf() < 0.55
+	_football.play(mine, func() -> void: play("kick", at, randf_range(0.85, 1.2)), func() -> void: play("goal", at); goals[0 if mine else 1] += 1; Bus.toast.emit("%s  You %d : %d the rest of the shift" % ["Goal!" if mine else "They scored.", goals[0], goals[1]], "good" if mine else "info"),
+		func() -> void: _busy.erase("football"))
 
 func _lock() -> void:
 	locker_open = not locker_open; play("click", _locker.global_position + Vector3.UP); create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT).tween_property(_locker, "basis", f.spot(&"8", "my_locker").basis * Basis(Vector3.UP, -1.75 if locker_open else 0.0), 0.7)
@@ -146,7 +143,8 @@ func _phone(_p: Node, who: String) -> void:
 			if w.is_empty(): say = "%s: nothing is broken. I am having my coffee." % me
 			else:
 				var kind: String = w.kind if w.get("kind", "") != "" else w.id; var secs: float = s.trouble.send_technician(kind, "The " + me.to_lower(), 0.6) if s.trouble.has_method("send_technician") else -1.0
-				say = "%s: on my way. %s in about %s." % [me, w.name, "%d min" % ceili(secs / 60.0)] if secs > 0.0 else "%s: I know about %s, somebody is on it." % [me, String(w.name).to_lower()]
+				var there: bool = not (w.get("tech", {}) as Dictionary).is_empty()
+				say = "%s: on my way. %s in about %s." % [me, w.name, "%d min" % ceili(secs / 60.0)] if secs > 0.0 else ("%s: I know about %s, somebody is on it." % [me, String(w.name).to_lower()] if there else "%s: %s? That one is yours. %s" % [me, w.name, w.todo])
 		"phone_MON_CAM": say = "Guard: I am looking after that door." if works != null and works.quick("door_open") else "Guard: all doors are shut, the gates are quiet."
 		"phone_MON_FIELD":
 			var n := 0; if Game.get("field") != null and "jobs" in Game.field: n = Game.field.jobs.size()

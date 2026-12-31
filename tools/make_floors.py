@@ -469,12 +469,7 @@ def table_football(m):
         for sx in (-1, 1): sc.boxa((sx * L / 2 - .014, .66, -W_ / 2), (sx * L / 2 + .014, .91, W_ / 2), "oak_mid", .004); sc.boxa((sx * (L / 2 - .016) - .004, .775, -.10), (sx * (L / 2 - .016) + .004, .85, .10), "rubber", 0, tess=0)
         p3("football", L - .03, T(0, .770, 0) @ RX(-90) @ S(1, (W_ - .03) / h3("football", L - .03), 1)); sc.boxa((-L / 2, .66, -W_ / 2), (L / 2, .765, W_ / 2), "oak_dark", 0, tess=0)
         for i in range(8):
-            x = -L / 2 + (i + .5) * L / 8; red = i in (0, 1, 3, 5); n = (1, 2, 3, 5, 5, 3, 2, 1)[i]; s = -1 if red else 1
-            sc.rod((x, .855, -W_ / 2 - (.05 if red else .24)), (x, .855, W_ / 2 + (.24 if red else .05)), .007, "chrome", 12, tess=0); sc.rod((x, .855, -s * (W_ / 2 + .15)), (x, .855, -s * (W_ / 2 + .27)), .016, "rubber", 14, .004, tess=0)
-            a = R.uniform(-14, 14)
-            for k in range(n):
-                z = (k - (n - 1) / 2) * (W_ - .16) / max(n, 2); q = T(x, .855, z) @ RZ(a); mat = "red" if red else "marker_blue"
-                sc.box((.020, .062, .026), mat, q @ T(0, -.012, 0), .006, tess=0); sc.box((.022, .018, .024), "rubber", q @ T(.002, -.052, 0), .003, tess=0); sc.lathe([(0, -.012), (.010, -.008), (.012, 0), (.008, .010), (0, .012)], "cork", q @ T(0, .030, 0), 12, tess=0)
+            R.uniform(-14, 14)      # the rods and their men turn and slide: floors/football.gd. (The number is still drawn, so that everything after it stays where it is)
         spot("football", T(0, .861, 0)); collide((-L / 2 - .02, 0, -W_ / 2 - .02), (L / 2 + .02, .92, W_ / 2 + .02))
 
 def kitchen(m, L):
@@ -500,7 +495,7 @@ def kitchen(m, L):
 def level8():
     lobby("8", (("break", "Break room"), ("training", "Training room"), ("lockers", "Lockers")))
     shells("8", {"floor": None, "side": "plaster", "top": "soffit"}, {"side": "plaster"}, {"side": "plaster", "low": "wall_blue", "lowh": 1.05, "floor": "lino"}); windows("8"); TESS[0] = .22
-    planks([(-7.2, 1.34), (-7.2, -2.98), (-2.98, -7.2), (2.98, -7.2), (7.2, -2.98), (7.2, 1.34)]); sc.boxa((-1.6, -.01, 1.32), (-.4, .008, 1.48), "alu", .001, tess=.3)
+    planks([(-7.2, 1.34), (-7.2, -2.98), (-2.98, -7.2), (2.98, -7.2), (7.2, -2.98), (7.2, 1.34)]); hflat([(-7.2, 1.34), (-7.2, -2.98), (-2.98, -7.2), (2.98, -7.2), (7.2, -2.98), (7.2, 1.34)], -.005, "oak_dark", tess=1.2); sc.boxa((-1.6, -.01, 1.32), (-.4, .008, 1.48), "alu", .001, tess=.3)
     # ---- wall to the lobby: kitchen east of the door, television west of it
     kitchen(T(5.75, 0, 1.4 - W) @ RY(180), 5.4)
     with sc.at(T(0, 0, 1.4 - W) @ RY(180)):            # x runs west
@@ -703,6 +698,7 @@ def levelB():
     hflat([(3, 1), (9, 1), (9, 7), (3, 7)], .001, "epoxy")          # its ceiling is the one of the hall
     # lift lobby, lower
     HL = 3.0; room([(-7.2, LZ), (-7.2, 2.2 + W), (-2.3 - W, 2.2 + W), (-2.3 - W, LZ)], HL, "epoxy", "soffit", "plaster", "wall_blue", 1.25, holes=[((LIFT_X - LW / 2, LZ), (LIFT_X + LW / 2, LZ), 0, LH, "door"), (lob[0], lob[1], 0, 2.4, "door")]); lift_front(); call_plate(); stairs_door(T(STAIR_X, 0, LZ) @ RY(180), "8", None); lights([(-5.8, 3.1), (-3.6, 3.1)], HL, 30)
+    sc.boxa((-4.9, -.01, 2.12), (-3.3, .008, 2.28), "alu", .001, tess=.3)      # the sill of the opening to the hall: the two floors end at the faces of the wall
     with sc.at(T(0, 0, LZ) @ RY(180)): p3("directory", .36, T(4.05, 1.62, .010)); spot("directory", T(4.05, 1.62, .012), w=.36, h=h3("directory", .36)); p3("volt", .24, T(6.55, 1.75, .004)); P.extinguisher(sc, T(6.95, 0, .13)); collide((6.85, 0, 0), (7.05, .55, .24))
     with sc.at(T(0, 0, 2.2 - W) @ RY(180)): p3("lv_B", .62, T(5.5, 1.95, .008)); p3("n_lift", .62, T(4.1, 2.62, .004))
     for m, w, hh in ((T(-4.1, 0, 2.2), 1.6, 2.4), (T(3, 0, 2.5) @ RY(90), 1.2, 2.4)):         # steel frames round the two openings
