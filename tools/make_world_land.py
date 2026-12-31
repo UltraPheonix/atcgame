@@ -4,7 +4,7 @@ even slopes keep only a few of them. A vertex goes when nobody at the airport ca
 EYE = 0.00025            # height against distance, radians
 LIGHT = 0.045            # change of the normal, where the shader still uses it: beyond 5.9 km it reads a picture of them
 SPOKES, RINGS, TILE = 1536, 512, 64
-WEDGES, HEART = 12, 1500.0      # pieces the land is drawn in, so that those behind the back drop out; the middle is a piece of its own
+WEDGES, HEART = 6, 1500.0      # pieces the land is drawn in, so that those behind the back drop out; the middle is a piece of its own
 
 def land_error(Y, NX, NZ, X, Z):
     """How much each vertex is missed where the triangle over it stays whole, 1 = just seen; includes everything finer below it."""
@@ -44,7 +44,7 @@ def stage_land():
     t = land_triangles(land_error(Y, N[..., 0], N[..., 2], x, z)); t[..., 0] %= SPOKES; k = t[..., 0] * (RINGS + 1) + t[..., 1]; k[t[..., 1] == 0] = 0      # the middle is one point
     P = np.stack([x, Y, z], -1).reshape(-1, 3); N = N.reshape(-1, 3); hh = h.ravel(); k = k[(hh[k].max(1) > -11.5) & (k[:, 0] != k[:, 1]) & (k[:, 1] != k[:, 2]) & (k[:, 2] != k[:, 0])]
     f = np.cross(P[k[:, 1]] - P[k[:, 0]], P[k[:, 2]] - P[k[:, 0]]); up = f[:, 1] > 0; k[up] = k[up][:, ::-1]; log("land triangles", len(k), "thin ones", int((np.abs(f[:, 1]) < 1e-3).sum()))      # clockwise from above, as Godot wants it
-    c = P[k].mean(1); w = ((np.arctan2(c[:, 0], -c[:, 2]) / (2 * np.pi)) % 1.0 * WEDGES).astype(int) + 1; w[np.hypot(P[k][..., 0], P[k][..., 2]).max(1) < HEART] = 0; count = []
+    c = P[k].mean(1); w = ((np.arctan2(c[:, 0], -c[:, 2]) / (2 * np.pi) + 0.5 / WEDGES) % 1.0 * WEDGES).astype(int) + 1; w[np.hypot(P[k][..., 0], P[k][..., 2]).max(1) < HEART] = 0; count = []
     for s in range(WEDGES + 1):
         q = k[w == s]; used = np.unique(q); mp = np.full(len(P), -1, np.int64); mp[used] = np.arange(len(used)); save_mesh("terrain_%02d" % s, P[used], N[used], mp[q].ravel()); count.append(int(len(used)))
     log("land vertices", sum(count), count); return count

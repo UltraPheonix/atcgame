@@ -199,4 +199,6 @@ func _stroll(w: Walker, dt: float) -> void:
 	if sp > 0.0: w.pos += v / dist * minf(w.sp * dt, dist); w.h = fposmod(w.h + Units.turn(w.h, Units.hdg_of(v)) * (1.0 - exp(-dt * 5.0)), 360.0)
 	w.phase += dt * w.sp * 4.4; var px: float = boss._px(w.pos, 1.8); w.vis.visible = px > 2.2 and boss.cp.distance_to(w.pos) < boss.layer.vis_m
 	if not w.vis.visible: return
-	w.vis.position = w.pos; w.vis.rotation.y = Units.yaw(w.h); if px > 7.0: w.vis.stride(w.phase, clampf(w.sp / 1.2, 0.0, 1.0))
+	w.vis.position = w.pos; w.vis.rotation.y = Units.yaw(w.h); boss.throw(w.vis, w.pos, 1.8, px)
+	if px > 7.0: w.vis.stride(w.phase, clampf(w.sp / 1.2, 0.0, 1.0))
+	else: w.vis.stand()

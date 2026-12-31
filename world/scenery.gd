@@ -33,21 +33,26 @@ func _mesh_node(mesh: Mesh, mat: Material, shadows := false) -> MeshInstance3D:
 	n.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(n); return n
 
-## One MultiMeshInstance3D per chunk so that whole sectors drop out of view.
-func _multi(key: String, mesh: Mesh, mat: Material, colors: bool, custom: bool, shadow_chunks := 0, aabb := AABB()) -> Array:
+## Which of the sectors in the file are drawn together: enough pieces that what lies behind the eye drops out, few enough that the tower's view to the north is three of them.
+const WOODS := [[2, 3, 4], [5, 6], [7, 8, 9], [23, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22]]      ## twelve sectors near the airport, twelve far out
+const TOWNS := [[6, 7, 0, 1], [2, 3], [4, 5]]                                                                    ## eight sectors, the north nearly empty
+
+## One MultiMeshInstance3D per group of sectors.
+func _multi(key: String, mesh: Mesh, mat: Material, colors: bool, custom: bool, shadow_chunks := 0, aabb := AABB(), groups := [[0]]) -> Array:
 	var out := []
 	if not _data.buffers.has(key): return out
-	var inf: Dictionary = _data.info[key]; var st := int(inf.stride); var buf: PackedFloat32Array = _data.buffers[key]; var at := 0; var i := 0
-	for c in inf.get("chunks", [inf.n]):
-		var n := int(c)
+	var inf: Dictionary = _data.info[key]; var st := int(inf.stride); var buf: PackedFloat32Array = _data.buffers[key]; var sizes: Array = inf.get("chunks", [inf.n]); var first := [0]
+	for c in sizes: first.append(first[-1] + int(c))
+	for i in groups.size():
+		var some := PackedFloat32Array(); for c: int in groups[i]: some.append_array(buf.slice(first[c] * st, first[c + 1] * st))
+		var n := some.size() / st
 		if n > 0:
 			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = colors; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = n
-			mm.buffer = buf.slice(at * st, (at + n) * st)
+			mm.buffer = some
 			if aabb.size != Vector3.ZERO: mm.custom_aabb = aabb
 			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i < shadow_chunks else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mi); out.append(mi)
-		at += n; i += 1
+			mi.name = "%s_%d" % [key, i]; add_child(mi, true); out.append(mi)
 	return out
 
 func build() -> bool:
@@ -56,15 +61,15 @@ func build() -> bool:
 	m_terrain = _mat("terrain.gdshader", {"land_near": "land_near.png", "land_far": "land_far.png", "mask_near": "mask_near.png", "mask_far": "mask_far.png", "detail": "detail.png"}); m_terrain.set_shader_parameter("edges", load("res://assets/airfield/edges.png")); m_terrain.set_shader_parameter("fringe", load("res://assets/airfield/fringe.png")); Photo.lay(m_terrain, {"turf": "turf", "straw": "straw", "gravel": "gravel", "meadow_": "meadow", "verge_": "verge"})
 	m_sea = _mat("sea.gdshader", {"waves": "waves.png", "sea_map": "sea.png", "detail": "detail.png"})
 	for k in _data.meshes:
-		if k.begins_with("terrain_"): _mesh_node(_data.meshes[k], m_terrain)
-		elif k.begins_with("sea_"): _mesh_node(_data.meshes[k], m_sea)
+		if k.begins_with("terrain_"): _mesh_node(_data.meshes[k], m_terrain).name = k
+		elif k.begins_with("sea_"): _mesh_node(_data.meshes[k], m_sea).name = k
 	# woods
 	m_trees = _mat("trees.gdshader", {"atlas": "trees.png", "atlas_n": "trees_n.png"})
-	var tn := _multi("trees", _quad(), m_trees, false, true, 12)
+	var tn := _multi("trees", _quad(), m_trees, false, true, 3, AABB(), WOODS)
 	for n in tn: n.extra_cull_margin = 40.0
 	# towns
 	m_build = _mat("buildings.gdshader")
-	_multi("b_box", _box(), m_build, true, true); _multi("b_gable", _gable(), m_build, true, true)
+	_multi("b_box", _box(), m_build, true, true, 0, AABB(), TOWNS); _multi("b_gable", _gable(), m_build, true, true, 0, AABB(), TOWNS)
 	# bridge, cranes, lighthouse, masts
 	var m_props := _mat("props.gdshader")
 	if _data.meshes.has("props"): _mesh_node(_data.meshes.props, m_props)
@@ -77,7 +82,7 @@ func build() -> bool:
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m_rotor; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 	# lamps
 	var m_l := _mat("lamps.gdshader", {}, false); m_timed.append(m_l)
-	night_nodes.append_array(_multi("lights", _quad_c(), m_l, true, false))
+	night_nodes.append_array(_multi("lights", _quad_c(), m_l, true, false, 0, AABB(), TOWNS))
 	# road traffic
 	if _data.info.has("paths"):
 		var pi: Dictionary = _data.info.paths; var bytes: PackedByteArray = _data.buffers.paths.to_byte_array()

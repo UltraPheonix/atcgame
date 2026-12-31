@@ -33,6 +33,7 @@ var shade: MeshInstance3D            # throws the shadow of the finest level wit
 var discs: Array[MeshInstance3D] = []
 var rig: Rig
 var lod := -1
+var casts := true
 var z_off := 0.0                     # model offset along the fuselage
 var fan_angle := 0.0
 var wheel_angle := 0.0
@@ -89,9 +90,17 @@ func setup_static(t: String, code: String, seed_ := 0.37) -> void:
 
 func set_lod(i: int) -> void:
 	if i == lod: return
-	lod = i; skin.mesh = rig.mesh[i]; shade.visible = i == 0
-	skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if i == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	lod = i; skin.mesh = rig.mesh[i]; _shades()
 	for j in discs.size(): discs[j].mesh = rig.discs[i][j][0]
+
+## The nearest model has a simpler one that throws its shadow, the others throw their own.
+func _shades() -> void:
+	shade.visible = casts and lod == 0
+	skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if casts and lod > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## No shadow where nobody can see it (AircraftLayer.shades).
+func cast(on: bool) -> void:
+	if on != casts and rig != null: casts = on; _shades()
 
 ## The pose of a part and of what hangs on it, for the shader.
 func _follow(i: int) -> void:

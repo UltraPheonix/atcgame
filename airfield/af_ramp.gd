@@ -30,7 +30,7 @@ func _init(sg: AfSigns, lt: AfLights) -> void:
 		k.box(Vector3(b.x, 7.55, 59.6), Vector3(4.2, 2.7, 0.5), Color(0.035, 0.07, 0.12), A.PAINT); sg.text(id, Vector3(b.x, 8.9, 59.33), Vector3(0, 0, -1), 1.9, Color(1.0, 0.80, 0.16), 1.0)
 		# docking guidance board facing the pilot
 		k.box(Vector3(s.x, 5.0, 61.6), Vector3(1.5, 2.1, 0.5), DARK, A.PAINT); k.wall(Vector2(s.x + 0.6, 61.33), Vector2(s.x - 0.6, 61.33), 5.3, 6.8, Color(0.10, 0.06, 0.01), A.GLOW, 0.0, 0.35)
-	add_child(k.node("GateFixed"))
+	add_child(k.spread("GateFixed"))
 	var parts := {"TunnelA": _tunnel(3.3, 2.95, true), "TunnelB": _tunnel(2.85, 2.55, false), "Cab": _cab(), "Drive": _drive()}
 	for p in parts:
 		var xf := []; xf.resize(i); xf.fill(Transform3D(Basis.IDENTITY, Vector3(0, -50, 0)))
@@ -40,9 +40,7 @@ func _init(sg: AfSigns, lt: AfLights) -> void:
 
 func set_quality(q: int) -> void:
 	for c in get_children():
-		if c is MultiMeshInstance3D and not _mm.has(String(c.name)) and c.name != "Cones":
-			c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q >= 1 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			c.visibility_range_end = [450.0, 700.0, 1100.0, 1600.0][q]
+		if c is MultiMeshInstance3D and not _mm.has(String(c.name)) and c.name != "Cones": c.visibility_range_end = [450.0, 700.0, 1100.0, 1600.0][q]
 
 func _strip(k: AfKit, a: Vector3, b: Vector3, h: float, side: float) -> void:
 	if side < 0.0: k.wall(Vector2(a.x, a.z), Vector2(b.x, b.z), a.y - h * 0.5, a.y + h * 0.5, WHITE, A.SKYLIGHT, 0.0, 1.0)
@@ -183,4 +181,5 @@ func _equipment() -> void:
 	for i in 10: put.call("Carts", Vector3(646.0, 0, 0.0 + i * 3.6), 0.0, 3)
 	for i in 5: put.call("Pushbacks", Vector3(1078.0, 0, -12.0 + i * 10.5), 0.0)
 	for n in g:
-		if not xf[n].is_empty(): add_child(g[n].multi(n, xf[n], cl[n], 350.0 if n == "Cones" else 900.0, n != "Cones"))
+		if xf[n].is_empty(): continue
+		add_child(g[n].multi(n, xf[n], cl[n], 350.0 if n == "Cones" else 900.0, false)); if n != "Cones": g[n].shade(xf[n])

@@ -3,7 +3,9 @@ render_mode use_quarter_res_pass;
 #include "res://world/sky_common.gdshaderinc"
 void sky() {
 	vec3 rd = EYEDIR;
-	if (AT_CUBEMAP_PASS) {
+	if (AT_CUBEMAP_PASS && AT_QUARTER_RES_PASS) {
+		COLOR = vec3(0.0);      // the reflections have a small pass of their own too, which nobody reads
+	} else if (AT_CUBEMAP_PASS) {
 		// ambient light and rough reflections: cheap, no discs or stars
 		vec3 q = rd; q.y = abs(q.y) + 0.002; q = normalize(q);
 		vec3 c = low_sky(POSITION, q, vec2(3.0, 7.0), 10, 2, 8).rgb;

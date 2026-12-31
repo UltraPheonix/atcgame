@@ -24,7 +24,7 @@ func run() -> Array:
 	return fails
 
 func _budget() -> void:
-	var tris := 0; var draws := 0; var leaves := 0; var stack: Array = [af]
+	var tris := 0; var draws := 0; var leaves := 0; var shades := 0; var stack: Array = [af]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back(); stack.append_array(n.get_children())
 		var m: Mesh = null; var k := 1
@@ -32,10 +32,11 @@ func _budget() -> void:
 		elif n is MultiMeshInstance3D: m = n.multimesh.mesh; k = n.multimesh.instance_count
 		if m == null: continue
 		ok(m.get_surface_count() > 0, "empty mesh " + n.name)
+		if n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY: shades += 1; continue      # the same again for the sun's shadow, in squares (AfKit.spread): few of them at a time
 		if n.get_parent() is AfPlants and n.name.begins_with("Near_"): leaves += m.get_faces().size() / 3 * k      # room for so many near trees; from the cab few of them are near
 		else: tris += m.get_faces().size() / 3 * k
 		draws += m.get_surface_count()
-	print("  airfield: %d triangles, %d more when it is full of near trees, %d draws (one pass)" % [tris, leaves, draws]); ok(leaves < 500000, "near trees over their budget: %d" % leaves)
+	print("  airfield: %d triangles, %d more when it is full of near trees, %d draws (one pass), %d squares that only throw shadows" % [tris, leaves, draws, shades]); ok(leaves < 500000, "near trees over their budget: %d" % leaves)
 	ok(tris < 1500000, "over the triangle budget: %d" % tris); ok(draws < 200, "too many draws: %d" % draws)
 
 ## Nothing of ours may stand in the 14 x 14 m the tower shaft comes up through.

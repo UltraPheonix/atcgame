@@ -75,6 +75,9 @@ var fov_tan := 0.7
 var view_h := 900.0
 var vis_m := 30000.0
 var light_dim := 1.0
+var eye := Vector3.ZERO
+var reach := 1300.0                  ## metres from the eye to the last shadow
+var to_light := Vector3.UP
 const MAX_GLARE := 640
 const MAX_POOL := 48
 
@@ -154,6 +157,8 @@ func _process(delta: float) -> void:
 	var cp := Vector3(0, 52, 95); var cf := Vector3.FORWARD
 	if cam: cp = cam.global_position; fov_tan = tan(deg_to_rad(cam.fov) * 0.5); cf = -cam.global_basis.z
 	vis_m = maxf(Sim.wx.vis_sm, 0.05) * 1609.0; light_dim = lerpf(0.10, 1.0, clampf(night * 1.15 + (0.35 if Sim.wx.vis_sm < 3.0 else 0.0), 0.0, 1.0))
+	eye = cp; var w: Node = Game.world if is_instance_valid(Game.world) else null
+	if w and "reach" in w: reach = w.reach; to_light = w.to_light
 	glare_n = 0; pool_n = 0
 	puffs.advance(sdt, Sim.wx.wind_vec())
 	var lit := []
@@ -167,6 +172,10 @@ func _process(delta: float) -> void:
 	parked.update(sdt, cam)
 	if vehicles: vehicles.update(dt, sdt, cp)
 	_flush()
+
+## Whether the shadow of something at p (size metres long) can be seen: shadows end `reach` metres from the eye, and high up the thing is far from its shadow.
+func shades(p: Vector3, size: float) -> bool:
+	return eye.distance_to(p) < reach + size or p.y > 5.0 and eye.distance_to(p - to_light * (p.y / maxf(to_light.y, 0.03))) < reach + size
 
 func _night() -> float:
 	var w = Game.world
@@ -208,7 +217,7 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 	var n1 := _n1_target(ac); e.n1 += (n1 - e.n1) * (1.0 - exp(-sdt * (0.9 if n1 > e.n1 else 0.45))); e.steer = move_toward(e.steer, clampf(ac.steer, -70.0, 70.0), sdt * 40.0)
 	var lod := 0 if e.px > 210.0 else (1 if e.px > 46.0 else 2)
 	if Settings.quality() == 0: lod = mini(lod + (1 if e.px < 420.0 else 0), 2)
-	v.set_lod(lod)
+	v.set_lod(lod); v.cast(shades(ac.pos, d.L))
 	if f > 0.01 and not e.wrecked:
 		var k: float = v.k; v.model.position = Vector3(0, e.heave * minf(k, 1.6) if ac.on_ground else 0.0, v.z_off); v.model.rotation.x = e.dive
 		v.spin(e.n1, sdt)

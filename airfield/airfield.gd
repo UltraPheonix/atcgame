@@ -11,6 +11,7 @@ var landside: AfLandside
 var plants: AfPlants
 var _tick := 0.0
 var _flood := -1.0
+var _reach := 0.0
 
 func _ready() -> void:
 	var t := Time.get_ticks_msec()
@@ -31,7 +32,7 @@ func _ready() -> void:
 	landside = AfLandside.new(lights); add_child(landside.root)
 	add_child(AfNorth.new(signs, lights).root)
 	plants = AfPlants.new(); plants.name = "Plants"; add_child(plants); plants.airport(layout, roads, AfLandside.paving())
-	add_child(AfWind.new(layout, lights).root)
+	add_child(AfWind.new(layout, lights).root); add_child(AfKit.shades())
 	lights.build(); add_child(lights)
 	signs.build(self)
 	Bus.lighting_changed.connect(func(_s): _update_lighting())
@@ -44,10 +45,17 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_tick -= dt
-	if _tick <= 0.0: _tick = 0.5; _update_lighting(); _update_stop_bars()
+	if _tick <= 0.0: _tick = 0.5; _update_lighting(); _update_stop_bars(); _shade_reach()
 	lights.step(dt); ramp.step(dt)
 	if absf(_flood - lights.level[AfLights.APRON]) > 0.002: _flood = lights.level[AfLights.APRON]; buildings.set_floods(_flood, Settings.quality())
 	buildings.dish.rotate_y(-dt * TAU / 4.8); buildings.shade_floods()
+
+## What only throws a shadow is left out where the sun's shadow no longer reaches.
+func _shade_reach() -> void:
+	var r: float = Game.world.reach if is_instance_valid(Game.world) and "reach" in Game.world else 1800.0
+	if r == _reach: return
+	_reach = r
+	for n: GeometryInstance3D in find_children("Shade*", "GeometryInstance3D", true, false): n.visibility_range_end = r + n.get_aabb().size.length() * 0.5 + 150.0
 
 static func night_now() -> float:
 	if is_instance_valid(Game.world) and "night" in Game.world: return Game.world.night

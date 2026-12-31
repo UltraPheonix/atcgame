@@ -20,11 +20,11 @@ var beacon_pos := Vector3(706, 33.4, 176)
 func _init(signs: AfSigns, lights: AfLights) -> void:
 	root.name = "Buildings"; sg = signs; lt = lights
 	var w := A.new(); _hangar(w, -942.0, 80.0, "MERIDIAN TECHNICAL", Color(0.10, 0.20, 0.36), 0.42); _hangar(w, -716.0, 80.0, "NORTHCOAST", Color(0.06, 0.32, 0.34), 0.0)
-	_fire_station(w); root.add_child(w.node("Maintenance"))
-	var c := A.new(); _cargo(c); root.add_child(c.node("Cargo"))
-	var e := A.new(); _ga(e); _fuel(e); _beacon_mast(e); root.add_child(e.node("EastSide"))
-	var f := A.new(); _nav(f); _als(f); root.add_child(f.node("NavAids"))
-	var m := A.new(); _masts(m); root.add_child(m.node("Masts")); _flood_haze()
+	_fire_station(w); root.add_child(w.spread("Maintenance"))
+	var c := A.new(); _cargo(c); root.add_child(c.spread("Cargo"))
+	var e := A.new(); _ga(e); _fuel(e); _beacon_mast(e); root.add_child(e.spread("EastSide"))
+	var f := A.new(); _nav(f); _als(f); root.add_child(f.spread("NavAids"))
+	var m := A.new(); _masts(m); root.add_child(m.spread("Masts")); _flood_haze()
 	_radar()
 
 func _obst(p: Vector3) -> void: lt.lamp(p, AfLights.RED, 0.8, AfLights.OBSTRUCTION)

@@ -30,7 +30,7 @@ func _init(signs: AfSigns) -> void:
 		var k := A.new(); _concourse(k, seg[1], seg[2], z0)
 		if seg[0] == "Centre": _hall(k)
 		else: _wing(k, seg[1], seg[2], seg[0] == "West")
-		root.add_child(k.node(seg[0]))
+		root.add_child(k.spread(seg[0]))
 
 func _concourse(k: AfKit, x0: float, x1: float, z0: float) -> void:
 	var parts := [[x0, x1]] if x0 > 0.0 or x1 < 0.0 else [[x0, WELL.position.x], [WELL.end.x, x1]]

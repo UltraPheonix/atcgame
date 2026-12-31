@@ -3,6 +3,7 @@ extends Node3D
 ## Created by aircraft/aircraft_layer.gd, which calls update() every frame. Nothing here changes the simulation.
 
 const Vis = preload("res://vehicles/ground_vehicle.gd")
+const A = preload("res://airfield/af_kit.gd")
 const TERMINAL_Z := 58.0             # south of this the terminal hides vehicles from the tower
 const VEST := Color(.8, .8, .8)
 const ONLY := {"clean": ["catering", "stairs"], "fuel": ["fuel", "stairs"], "load": ["belt", "loader", "stairs"], "stairs": ["stairs"]}      ## who works on a plane that stays for days
@@ -49,8 +50,12 @@ var layer: Node3D
 var sim_vis := {}                    # vehicle id -> {vis, off, rev, h, model}
 var dressed := {}                    # stand id -> Stand
 var walkers := {}                    # Aircraft -> Person (push-back headset, marshaller)
-var cones: MultiMesh
+var cones: MultiMesh                 # those near the eye
+var cones_far: MultiMesh             # those a few pixels high
 var chocks: MultiMesh
+var boxes: MultiMesh                 # what throws the shadows of everything small in the picture
+var _boxed := 0
+var _around := AABB()
 var t := 0.0
 var scan := 0.0
 var lanes: Array = []
@@ -60,7 +65,7 @@ var provided := {}
 var cp := Vector3.ZERO
 
 func _ready() -> void:
-	cones = _mm("cone", 640); chocks = _mm("chock", 260)
+	cones = _mm("cone", 640); cones_far = _mm("cone", 640); cones_far.mesh = _coarse(cones.mesh); chocks = _mm("chock", 260); boxes = _boxes(512)
 	Bus.settings_changed.connect(func(): scan = 0.0)
 	Bus.shift_started.connect(func(_c): clear())
 	roads = RoadLife.new(); roads.name = "Roads"; roads.boss = self; add_child(roads); clear()
@@ -68,6 +73,31 @@ func _ready() -> void:
 func _mm(kind: String, n: int) -> MultiMesh:
 	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.mesh = Vis.library(kind).solid; m.instance_count = n; m.visible_instance_count = 0; m.custom_aabb = AABB(Vector3(-1500, -1, -900), Vector3(3500, 4, 1100))
 	var i := MultiMeshInstance3D.new(); i.multimesh = m; i.material_override = Vis.material(); i.name = kind.capitalize() + "s"; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(i); i.set_instance_shader_parameter("wear", .5); return m
+
+const BOX := 22.0                    ## pixels: a vehicle no longer than that throws the shadow of a box
+const BOX_UP := 12.0                 ## the same with its deck or belt at the door
+
+func _boxes(n: int) -> MultiMesh:
+	var cube := A.new(); cube.box(Vector3(0, -0.5, 0), Vector3.ONE, Color.WHITE, 0, 0.0, Color(0, 0, 0, 0), -1, true); var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.mesh = cube.mesh(); m.instance_count = n; m.visible_instance_count = 0
+	var i := MultiMeshInstance3D.new(); i.multimesh = m; i.name = "FarShadows"; i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; i.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; add_child(i); return m
+
+## The shadow of a vehicle or a person `px` pixels long: none below five pixels (it would be one or two) and none where the sun's shadow does not reach, that of a box,
+## all of them in one draw, up to BOX, its own above.
+func throw(v: Vis, p: Vector3, size: float, px: float) -> void:
+	var seen: bool = px > 5.0 and layer.shades(p, size + 40.0); var small := px <= (BOX if v.stowed else BOX_UP) and _boxed + v.trailers.size() < boxes.instance_count; v.cast(seen and not small)
+	if not seen or not small: return
+	_box(v)
+	for c in v.trailers: _box(c)
+
+func _box(v: Vis) -> void:
+	var b := v.box(); boxes.set_instance_transform(_boxed, b); _around = AABB(b.origin, Vector3.ZERO) if _boxed == 0 else _around.expand(b.origin); _boxed += 1
+
+## The coarsest level the vehicle bake made of a mesh, as a mesh of its own.
+func _coarse(m: Mesh) -> ArrayMesh:
+	var d: Dictionary = RenderingServer.mesh_get_surface(m.get_rid(), 0); var lods: Array = d.get("lods", []); if lods.is_empty(): return m
+	var a := m.surface_get_arrays(0); var raw: PackedByteArray = lods[-1].index_data; var ix := PackedInt32Array(); var wide: bool = d.vertex_count > 65535
+	for i in raw.size() / (4 if wide else 2): ix.append(raw.decode_u32(i * 4) if wide else raw.decode_u16(i * 2))
+	a[Mesh.ARRAY_INDEX] = ix; var out := ArrayMesh.new(); out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); return out
 
 func clear() -> void:
 	for id in sim_vis: sim_vis[id].vis.queue_free()
@@ -78,18 +108,18 @@ func clear() -> void:
 	_roads_due = true
 
 func update(dt: float, sdt: float, eye: Vector3) -> void:
-	t += dt; cp = eye; _sim(sdt, dt); scan -= dt
+	t += dt; cp = eye; _boxed = 0; _sim(sdt, dt); scan -= dt
 	if scan <= 0.0: scan = .5; _scan()
 	for id in dressed: _stand(dressed[id], sdt)
 	if _roads_due: _roads_due = false; roads.start()
 	roads.update(sdt)
-	_walkers(sdt); _cones()
+	_walkers(sdt); _cones(); boxes.visible_instance_count = _boxed; if _boxed > 0: boxes.custom_aabb = _around.grow(9.0)
 
 func _px(p: Vector3, size: float) -> float: return size * layer.view_h * .5 / layer.fov_tan / maxf(cp.distance_to(p), 1.0)
 
 func _look(v: Vis, p: Vector3) -> void: ## level of detail and shadows
 	var l: float = v.d.get("len", 1.8); var px := _px(p, l); var fog: bool = cp.distance_to(p) < layer.vis_m * 1.5; v.visible = px > 1.6 and fog
-	if v.visible: v.set_close(px > 42.0 and absf(v.speed) > .05 or px > 110.0)
+	if v.visible: throw(v, p, l, px); v.set_close(px > 42.0 and absf(v.speed) > .05 or px > 110.0)
 
 # ------------------------------------------------------------------ vehicles of the simulation
 func _sim(sdt: float, dt: float) -> void:
@@ -320,9 +350,10 @@ func _walk(p: Person, dt: float, work := 0.0, l := Vector2.ZERO, r := Vector2.ZE
 	var want := Units.hdg_of(v) if dist > .4 else p.face; p.heading = fposmod(p.heading + Units.turn(p.heading, want) * (1.0 - exp(-dt * 5.0)), 360.0); p.phase += dt * (p.sp * 4.4 + (1.1 if work > 0.0 else 0.0))
 	var px := _px(p.pos, 1.8); p.vis.visible = px > 2.2 and cp.distance_to(p.pos) < layer.vis_m
 	if not p.vis.visible: return
-	p.vis.position = p.pos + Vector3(0, absf(sin(p.phase)) * .03 * minf(p.sp, 1.0), 0); p.vis.rotation.y = Units.yaw(p.heading)
+	p.vis.position = p.pos + Vector3(0, absf(sin(p.phase)) * .03 * minf(p.sp, 1.0), 0); p.vis.rotation.y = Units.yaw(p.heading); throw(p.vis, p.pos, 1.8, px)
 	if work > 0.0 and p.sp < .2: var a := 35.0 + 40.0 * maxf(sin(p.phase), 0.0); l = Vector2(a, 6); r = Vector2(a, 6)
 	if px > 7.0: p.vis.stride(p.phase, clampf(p.sp / 1.2, 0.0, 1.0), l, r)
+	else: p.vis.stand()
 
 # ------------------------------------------------------------------ marshaller and headset man
 func _walkers(dt: float) -> void:
@@ -349,13 +380,15 @@ func _walker_goal(ac: Aircraft, role: String) -> Vector3:
 	var d: Dictionary = AircraftData.D[ac.type]; return ac.pos * Vector3(1, 0, 1) + Units.dir(ac.heading) * (AircraftTypes.T[ac.type].nose - d.nlg + 1.0) + Units.dir(ac.heading + 90.0) * (4.5 + d.W)
 
 func _cones() -> void:
-	var n := 0; var c := 0; var small: bool = layer.fov_tan > .9
+	var n := 0; var far := 0; var c := 0; var small: bool = layer.fov_tan > .9
 	for id in dressed:
 		var s: Stand = dressed[id]
 		if cp.distance_to(s.nose) > 1700.0: continue
+		var near := _px(s.nose, .75) > 14.0
 		for i in mini(int(ceil(s.cones_n)), s.cones.size()):
-			if n >= cones.instance_count: break
-			cones.set_instance_transform(n, Transform3D(Basis(), s.cones[i])); n += 1
+			if n >= cones.instance_count or far >= cones_far.instance_count: break
+			if near: cones.set_instance_transform(n, Transform3D(Basis(), s.cones[i])); n += 1
+			else: cones_far.set_instance_transform(far, Transform3D(Basis(), s.cones[i])); far += 1
 		if s.cones_n > 1.0 and not small:
 			for q in s.chocks: if c < chocks.instance_count: chocks.set_instance_transform(c, Transform3D(Basis().scaled(Vector3(1, 1, clampf(q[1] / .5, .45, 1.3))), q[0])); c += 1
-	cones.visible_instance_count = n; chocks.visible_instance_count = c
+	cones.visible_instance_count = n; cones_far.visible_instance_count = far; chocks.visible_instance_count = c

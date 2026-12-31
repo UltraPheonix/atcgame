@@ -1,7 +1,8 @@
 """Builds what stands round and hangs on the control tower: the operations building at its foot with the entrance, the plant on its roof, the parts on the
 shaft and the drum (fins, letters, aerials, cable tray, lights).
    python3 tools/make_tower_out.py      -> assets/tower_out/base.glb, assets/tower_out/skin.glb
-Origin = the foot of the tower on the ground, y up, -z north (the apron). Materials are only names: airfield/af_tower_out.gd dresses them."""
+Origin = the foot of the tower on the ground, y up, -z north (the apron). Materials are only names: airfield/af_tower_out.gd dresses them.
+Afterwards: import, then godot --headless --script res://airfield/bake_shade.gd joins what throws a shadow into one mesh for each file."""
 import math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_tower_lib import *
@@ -176,7 +177,7 @@ def skin():
         with sc.at(face(h)):
             name = h in (0, 180)
             if not name:
-                for k in range(-10, 11): x = k * .2935; sc.boxa((x - .022, lo, -D - .17), (x + .022, hi, -D - .02), "bronze", .003)
+                for k in range(-10, 11): x = k * .2935; sc.boxa((x - .022, lo, -D - .17), (x + .022, hi, -D - .02), "bronze", 0)
                 for y in (lo + .45, (lo + hi) / 2, hi - .45): sc.boxa((-3.05, y - .03, -D - .06), (3.05, y + .03, -D), "steel_dark", 0)
             else: sign("HALDEN", 1.12, 0, U + 42.35, D, "letters", .12); [sc.boxa((-2.9, y - .025, -D - .055), (2.9, y + .025, -D), "steel_dark", 0) for y in (U + 42.5, U + 43.3)]; sign("KHDB", .42, 0, U + 41.25, D, "sign_dark", .04)
             sc.boxa((-3.13, lo - .10, -D - .20), (3.13, lo - .04, -D), "alu", .004); sc.boxa((-3.13, hi + .02, -D - .20), (3.13, hi + .08, -D), "alu", .004)
@@ -191,13 +192,13 @@ def skin():
         for k in range(22): y = 27.0 + 1.45 * k; sc.boxa((-.34, y, -3.47), (.34, y + .05, -3.36), "galva", 0)
         for i, x in enumerate((-.22, -.13, -.05, .06, .15, .24)): sc.rod((x, 26.4, -3.44), (x, 58.4, -3.44), (.035, .022, .028, .04, .022, .03)[i], "rubber" if i % 3 else "steel_dark", 6)
     with sc.at(face(135)):
-        for x in (-.22, .22): sc.rod((x, 26.4, -3.62), (x, 58.0, -3.62), .025, "steel", 6)
-        for k in range(105): sc.rod((-.22, 26.7 + .30 * k, -3.62), (.22, 26.7 + .30 * k, -3.62), .013, "steel", 4)
+        for x in (-.22, .22): sc.rod((x, 26.4, -3.62), (x, 58.0, -3.62), .025, "ladder", 6)
+        for k in range(105): sc.rod((-.22, 26.7 + .30 * k, -3.62), (.22, 26.7 + .30 * k, -3.62), .013, "ladder", 4)
         for k in range(31):
             y = 28.8 + .95 * k; pts = [(.36 * math.sin(t), y, -3.62 - .36 - .36 * math.cos(math.pi - t)) for t in [math.radians(-150 + 30 * j) for j in range(11)]]; pts = [(p[0], y, -3.62 - .34 + .36 * math.cos(math.radians(-150 + 30 * j)) * -1) for j, p in enumerate(pts)]
-            for a, b in zip(pts, pts[1:]): beam(sc, a, b, .05, .008, "steel")
-        for x, z in ((0, -4.32), (-.31, -4.14), (.31, -4.14)): sc.rod((x, 28.8, z), (x, 57.4, z), .010, "steel", 4)
-        for k in range(16): y = 27.4 + 2.0 * k; [sc.rod((x, y, -3.62), (x, y, -3.34), .016, "steel", 4) for x in (-.22, .22)]
+            for a, b in zip(pts, pts[1:]): beam(sc, a, b, .05, .008, "ladder", bevel=0)
+        for x, z in ((0, -4.32), (-.31, -4.14), (.31, -4.14)): sc.rod((x, 28.8, z), (x, 57.4, z), .010, "ladder", 4)
+        for k in range(16): y = 27.4 + 2.0 * k; [sc.rod((x, y, -3.62), (x, y, -3.34), .016, "ladder", 4) for x in (-.22, .22)]
     # two radio links with drums, floodlights, red lights half way up
     for h, y, r_ in ((45, 55.6, .62), (0, 53.4, .46), (270, 54.6, .46)):
         with sc.at(face(h)):

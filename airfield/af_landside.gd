@@ -190,7 +190,7 @@ func _cars() -> void:
 	for i in 34:
 		if rng.randf() < 0.42: tx.append(Transform3D(Basis.IDENTITY, Vector3(-1330.3 + i * 9.4, 0, 138.0))); tc.append([Color(0.9, 0.9, 0.88, 0), Color(0.80, 0.36, 0.07, 0), Color(0.14, 0.24, 0.42, 0), Color(0.62, 0.64, 0.65, 0)][rng.randi() % 4])
 	for i in 9: tx.append(Transform3D(Basis.IDENTITY, Vector3([-590, -528, -466, -404, -342, 260, 384, 446, 570][i], 0, 143.5))); tc.append([Color(0.9, 0.9, 0.88, 0), Color(0.13, 0.30, 0.46, 0), Color(0.72, 0.72, 0.70, 0)][i % 3])
-	root.add_child(k.multi("Lorries", tx, tc, 1800.0))
+	root.add_child(k.multi("Lorries", tx, tc, 1800.0, false)); k.shade(tx)
 
 ## Staff cars in the business park (places from tools/make_fringe.py), in the plain far version.
 func _park_cars() -> void:
@@ -214,7 +214,7 @@ func _garage() -> void:
 		for z in [g.position.y + 0.8, g.end.y - 0.8]: k.box(Vector3(g.position.x + 2 + i * 8.0, 0, z), Vector3(0.6, 12.2, 0.6), conc)
 	for z in [g.position.y + 8.0, g.end.y - 8.0]: # stair towers
 		k.box(Vector3(g.end.x + 1.5, 0, z), Vector3(6, 16.5, 8), Color(0.42, 0.50, 0.53), A.CURTAIN, 3.1, Color(0.6, 0.6, 0.58), A.ROOF)
-	root.add_child(k.node("Garage"))
+	root.add_child(k.spread("Garage"))
 
 static func _lot_lamps() -> Array:
 	var out := []

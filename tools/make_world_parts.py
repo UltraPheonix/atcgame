@@ -123,8 +123,8 @@ def stage_mesh():
     SEC2, BA, BR = 720, 3, 2; r = [1100.0]
     while r[-1] < 62000 or len(r) % BR != 1: r.append(r[-1] + max(40.0, r[-1] * 0.05))
     r = np.array(r, F); th = np.linspace(0, 2 * np.pi, SEC2 + 1)
-    for s in range(8):
-        a = th[s * SEC2 // 8:(s + 1) * SEC2 // 8 + 1]; R, A = np.meshgrid(r, a); x, z = (R * np.sin(A)).astype(F), (-R * np.cos(A)).astype(F)
+    for s in range(1):      # ten thousand triangles are one draw: cut into eight they were four of them in most views
+        a = th[s * SEC2:(s + 1) * SEC2 + 1]; R, A = np.meshgrid(r, a); x, z = (R * np.sin(A)).astype(F), (-R * np.cos(A)).astype(F)
         sd = shore(x, z); far = np.maximum(np.abs(x), np.abs(z)) > 33000; sd = np.where(far, np.where(x > 14000, -500, 500), sd)
         P = np.stack([x, SEA - drop(x, z).astype(F), z], -1); na, nr = R.shape; wet = ndi.minimum_filter(sd, 3); corners = lambda M: np.stack([M[:-1, :-1], M[1:, :-1], M[1:, 1:], M[:-1, 1:]], -1)
         keep = corners(wet).min(-1) < np.maximum(60, corners(R).max(-1) * 0.03); keep = keep.reshape((na - 1) // BA, BA, (nr - 1) // BR, BR).any((1, 3))

@@ -6,12 +6,13 @@ func run() -> Array:
 	var all := 0; var line := ""; var wrong := {}
 	for id in pl.kinds:
 		var k: AfPlants.Kind = pl.kinds[id]; all += k.at.size(); line += "%s %d (north %d), " % [id, k.at.size(), k.at.filter(func(x: Transform3D) -> bool: return x.origin.z < -900.0).size()]
-		if k.near.multimesh.visible_instance_count + k.far.multimesh.visible_instance_count != k.at.size(): bad.append("%s: some are drawn twice or not at all" % id)
 		for x: Transform3D in k.at:
 			var p := x.origin; if AfLayout.on_runway(p, 60.0): wrong["runway"] = p
 			if AfLayout.on_apron(p, 3.0): wrong["apron"] = p
 			if lay.on_taxiway(p, -10.0): wrong["taxiway"] = p
 			for r in roads: var pts: PackedVector3Array = r["pts"]; for i in pts.size() - 1: if Units.dist_h(Geometry3D.get_closest_point_to_segment(p, pts[i], pts[i + 1]), p) < (r["w"] as float) * 0.5: wrong["road at %.0f/%.0f" % [p.x, p.z]] = p
+	var drawn := pl.far.multimesh.visible_instance_count; for id in pl.kinds: drawn += pl.kinds[id].near.multimesh.visible_instance_count
+	if drawn != all: bad.append("%d plants, %d of them drawn: some twice or not at all" % [all, drawn])
 	var g := pl.grass.multimesh
 	for q in pl.spots:
 		var p: Vector3 = q[0]; if AfLayout.on_apron(p, 5.9) or AfLayout.on_runway(p, 7.4) or lay.on_taxiway(p, 0.1 - AfLayout.SHOULDER): wrong["grass on pavement"] = p

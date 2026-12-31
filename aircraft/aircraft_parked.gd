@@ -43,8 +43,9 @@ func update(sdt: float, cam: Camera3D) -> void:
 	var cp: Vector3 = cam.global_position if cam != null else Airport.TOWER_POS + Vector3(0, 52, 0); var n: float = layer.night
 	for it in items:
 		var L: float = AircraftData.D[it.q.type].L; var px: float = L * layer.view_h * 0.5 / layer.fov_tan / maxf(cp.distance_to(it.q.pos), 1.0); var lod := 0 if px > 260.0 else (1 if px > 46.0 else 2)
-		if lod != it.lod: it.lod = lod; it.near.mesh = AircraftVisual.rig_of(it.q.type).mesh[lod]; it.near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if lod == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		it.near.visible = px > 1.0 and cp.distance_to(it.q.pos) < layer.vis_m * 1.6; it.shade.visible = lod == 0 and it.near.visible
+		if lod != it.lod: it.lod = lod; it.near.mesh = AircraftVisual.rig_of(it.q.type).mesh[lod]
+		var cast: bool = layer.shades(it.q.pos, L); it.near.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast and lod > 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		it.near.visible = px > 1.0 and cp.distance_to(it.q.pos) < layer.vis_m * 1.6; it.shade.visible = lod == 0 and it.near.visible and cast
 		it.mat.set_shader_parameter("cabin", 0.55 * n if it.q.crew in ["clean", "load"] else 0.0); it.mat.set_shader_parameter("logo", n if it.q.bridge else 0.0)
 	if changed: _place_covers()
 
