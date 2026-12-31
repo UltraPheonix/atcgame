@@ -1,7 +1,7 @@
 extends RefCounted
 ## Every instruction at every desk is built by touch alone on the radio glass (PanelScreen.pointer_button), sent, and has to reach
 ## the simulation exactly as written, at every help level. That every word has a way to it and nothing is cut: the suite "talk".
-## --help=trainee,controller,expert   --only=LAND,TAXI   --seconds=300 (at most, for each level)
+## --help=trainee,controller,expert   --only=LAND,TAXI   --seconds=300 (at most, for each level)   --seed=11
 var fails: Array = []
 var tree: SceneTree
 var brain: Node
@@ -108,7 +108,7 @@ func build(p: StringName, d: Dictionary, a: Aircraft) -> Dictionary:
 		done.append(s.key); if v == null and s.optional: continue
 		if not ok(v != null, "%s %s: no value for %s" % [p, d.t, s.key]): return {}
 		if not ok(await open(p, d.t, s.key), "%s %s: no way to %s (%s)" % [p, d.t, s.key, brain.help()]): return {}
-		if not ok(await enter(p, d.t, s.key, v), "%s %s: could not enter %s for %s (%s, %s)" % [p, d.t, v, s.key, s.kind, brain.help()]): return {}
+		if not ok(await enter(p, d.t, s.key, v), "%s %s: could not enter %s for %s (%s, %s), there are %s" % [p, d.t, v, s.key, s.kind, brain.help(), s.options.map(func(o): return o.value)]): return {}
 		c = brain.cmd_of(d.t); ok(c.has(s.key), "%s %s: %s did not take %s (%s)" % [p, d.t, s.key, v, brain.help()])
 		if d.t in ["TAXI", "TAXI_GATE"]: want = plan(d, a, p); done.erase("route")
 	return brain.cmd_of(d.t)
@@ -137,7 +137,7 @@ const EXPECT := {&"DEL": ["CLEARANCE", "CONTACT"], &"GND": ["PUSHBACK", "TAXI", 
 	&"APP": ["RADAR_CONTACT", "HEADING", "ALTITUDE", "SPEED", "DIRECT", "APPROACH", "CANCEL_APPROACH", "CONTACT", "TRAFFIC"]}
 
 func _level(h: String, only: String, table: Dictionary) -> void:
-	shift({"seed": 11 + h.length()}); await wait(2)
+	shift({"seed": int(arg("seed", "11")) + h.length()}); await wait(2)
 	var seen := {}; var t0 := Time.get_ticks_msec(); var limit := float(arg("seconds", "300")) * 1000.0; var bad := {}
 	while Sim.time < 3000.0 and Time.get_ticks_msec() - t0 < limit:
 		for i in 60: Sim.step(0.1)
@@ -160,7 +160,7 @@ func _level(h: String, only: String, table: Dictionary) -> void:
 					if not go.is_empty() and await _one(pos, a, go[0], table): seen["%s %s" % [pos, next]] = true
 				break
 	for p in EXPECT: Sim.ai.holds.erase(p)
-	print("  %s: %d of the %d instructions used at %.0f min, still missing %s" % [h, seen.size(), EXPECT.values().reduce(func(n, l): return n + l.size(), 0), Sim.time / 60.0, _missing(seen, only)])
+	print("  %s: %d of the %d instructions used at %.0f min, still missing %s" % [h, seen.size(), EXPECT.values().reduce(func(n, l): return n + l.size(), 0), Sim.time / 60.0, _missing(seen, only)]); if not bad.is_empty(): print("    tried and refused: ", bad)
 	ok(_missing(seen, only).size() <= (1 if only == "" else 0), "%s: never got to try %s" % [h, _missing(seen, only)])
 
 func _missing(seen: Dictionary, only: String) -> Array:

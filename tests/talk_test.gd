@@ -118,6 +118,11 @@ func _states() -> void:
 	Game.select(null); brain._drafts.clear(); var x := await _until_open(); if x == null: return
 	# erased means erased
 	ok(talk.panel.ready_to_say(), "the usual answer is there, and the bar is dark: %s" % [brain.stack]); talk.panel.erase(); page.tick(1.0); ok(brain.stack.is_empty(), "what was erased comes back by itself"); await _look_hard("nothing chosen"); ok(talk.said.contains("what?"), "an empty sentence says: " + talk.said)
+	# an order that is begun and that the plane can no longer be given: nothing on offer belongs to it any more
+	for t: String in ["APPROACH", "TAKEOFF", "LAND", "CROSS", "CLEARANCE", "PUSHBACK"]:
+		if not brain.desc(t).is_empty(): continue
+		brain.stack = [{"t": t, "_by": {}}]; brain._slot_cache.clear(); ok(brain.advice() == "" and brain.warning(brain.desc(t)) == "", "%s is not on offer any more, and there is a warning about it" % t); await _look_hard("%s, not on offer any more" % t)
+	ok(brain._add({}).is_empty(), "an order that is not on offer was added"); brain.erase()
 	# a faint order says why
 	var dim: Array = talk.orders_of()[0].filter(func(id): return talk.state_of(id) == "no"); if not dim.is_empty(): talk.find("say_" + dim[0]).do.call(); await _look_hard("a faint order"); ok(brain.stack.is_empty() and talk._why[0].length() > talk._name(dim[0]).length() + 6, "a faint order gives no reason: " + talk._why[0])
 	# the metal words
