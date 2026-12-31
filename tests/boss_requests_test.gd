@@ -129,7 +129,7 @@ func _asked(kind: String) -> Dictionary:
 
 # ------------------------------------------------------------------ nobody does it
 func _forgotten(l: Array) -> void:
-	var x := {}; var y := {}
+	var x := {}; var y := {}; var at := {}
 	var yes := func(k: String, r: Dictionary) -> void:
 		q.pick_up(r.id); q.say(r.id, "yes"); x[k] = _trust(r.party)
 		if k == "connect": var a: Aircraft = Sim.find(r.ref.cs); a.sched_time = Sim.time + 30.0; a.tags.call_at = 0.0
@@ -138,11 +138,11 @@ func _forgotten(l: Array) -> void:
 		if all.has("hunch"): b.runways.rate = 34; b.runways.wish = 0
 		for k: String in all:      # what they think of you just before it is broken, and just after: the same airline may have something else with you
 			if not q.over(all[k]): x[k] = _trust(all[k].party)
-			elif not y.has(k): y[k] = _trust(all[k].party)
+			elif not y.has(k): y[k] = _trust(all[k].party); at[k] = b.time
 	var o: Dictionary = await _all(l, yes, work)
 	go(900.0)
 	for k: String in o:
-		var r: Dictionary = o[k]; print("  %-8s forgotten: %s, %s" % [k, r.state, r.end]); ok(q.over(r), "%s: a forgotten promise never ends" % k)
+		var r: Dictionary = o[k]; print("  %-8s forgotten: %s after %d s, %s, trust %+.1f" % [k, r.state, at[k] - r.t, r.end, y[k] - x[k]]); ok(q.over(r), "%s: a forgotten promise never ends" % k)
 		if r.state in ["broken", "late"]: ok(r.text != "" and r.text.find("%") < 0, "%s: they say nothing about it" % k)
 		if r.state == "broken": ok(y[k] < x[k] - 3.0, "%s: a broken word costs only %.1f" % [k, x[k] - y[k]]); ok(q.book.one(r.word).state == "broken", "%s: the book does not know that it was broken" % k)
 		ok(k in ["hours", "fuel", "horses", "outside", "connect"] or r.state == "broken", "%s: forgotten and still %s" % [k, r.state])

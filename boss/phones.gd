@@ -62,6 +62,7 @@ func _card(id: int) -> void:
 	if requests.one(id).party.begins_with("own:"): b.talk.waiting[c.who] = {"text": c.text, "options": c.options.map(func(o: Dictionary) -> Dictionary: return {"id": o.id, "label": o.label, "do": func() -> void: requests.say(id, o.id); _card(id)}), "t": b.time, "matter": "request"}; b.touch("staff"); return
 	b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": c.name, "text": c.text, "options": c.options, "by_itself": "They hang up", "waits": BossRequests.LISTENS + 30.0, "call": id, "effects": c.options.map(func(o: Dictionary) -> Array: return [o.id, "", "", func() -> void: requests.say(id, o.id); _card(id)])}); b.touch("calls")
 func hang_up(id: int, _sure := false) -> Dictionary:
+	if requests != null and requests.one(id).get("state", "") == "rings": requests._miss(requests.one(id)); return b.yes("Click.")
 	_talk = {}; for c in _wait: if c.id == id: _wait.erase(c); _miss(c, 0.5); b.hung_up.emit(id, "done"); return b.yes("Click.")
 	b.hung_up.emit(id, "done"); return b.yes("Click.")
 func ring(who: String, what: String, sure := false) -> Dictionary:

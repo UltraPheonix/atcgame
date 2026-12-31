@@ -9,6 +9,7 @@ extends RefCounted
 ## A claim: {id, t, who, state: open settled past, sides: [{kind, key, by, what, why, else, from, to, ref}, ...], heard: [], choice, by}. Plain data
 
 const SOON := 2400.0                     ## s ahead: what lies further away can still move by itself
+const DRIVE := 1260.0                    ## s until one from home is here for certain (boss/staff.gd extra)
 const EACH := {"task": 0, "promise": 1, "slot": 2, "rest": 3}
 
 var b: BossBrain
@@ -64,6 +65,8 @@ func _other(c: Dictionary) -> Dictionary:
 		var role := _role(c, s); if role == "": continue
 		var able: Dictionary = b.staff.able(role); for id: String in able: if id != c.who and b.staff.p.has(id) and not b.staff.busy(id) and not b.staff.p[id].state in ["away", "break"]: return {"side": n, "who": id, "skill": able[id]}
 	return {}
+## Which side is work on the plan, -1 = none: only that can wait for somebody who still has to drive in
+func _slot(c: Dictionary) -> int: return 0 if c.sides[0].kind == "slot" else (1 if c.sides[1].kind == "slot" else -1)
 func _role(c: Dictionary, s: Dictionary) -> String:
 	if s.kind == "slot": return BossUpkeep.M[s.ref.machine][2]
 	var i := b.incidents.get_one(int(s.ref.get("incident", 0))); var t: Dictionary = b.staff.p[c.who].task; if i.is_empty() or int(t.get("need", -1)) < 0 or int(t.get("incident", 0)) != i.id: return ""
@@ -72,7 +75,7 @@ func card(id: int) -> Dictionary:
 	var c := one(id); if c.is_empty() or c.state != "open": return {}
 	var o := []; for n in 2: o.append({"id": "first:%d" % n, "label": "%s first." % BossBrain.up(c.sides[n].what), "note": "%s has to wait" % BossBrain.up(c.sides[1 - n].what), "ok": true})
 	var x := _other(c); if not x.is_empty(): o.append({"id": "other", "label": "%s does %s." % [_who(x.who), c.sides[x.side].what], "note": "Slower at it" if x.skill < 0.9 or b.staff.p[x.who].skill < b.staff.p[c.who].skill else "Then nobody is left over", "ok": true})
-	var role: String = b.staff.p[c.who].role; if not b.staff.p.has("extra_" + role) and role in ["technician", "airfield", "security", "ramp", "electrician"]: o.append({"id": "home", "label": "Call one in from home.", "note": "Here in a quarter of an hour, costs 4 thousand. Until then nothing changes", "ok": true})
+	var role: String = b.staff.p[c.who].role; if _slot(c) >= 0 and not b.staff.p.has("extra_" + role) and role in ["technician", "airfield", "security", "ramp", "electrician"]: o.append({"id": "home", "label": "Call one in from home for %s." % c.sides[_slot(c)].what, "note": "Here in a quarter of an hour or a little more, costs 4 thousand. Until then it waits", "ok": true})
 	o.append({"id": "they", "label": "Settle it among yourselves.", "note": "", "ok": true})
 	return {"id": id, "who": c.who, "text": opening(c), "sides": c.sides.map(func(s: Dictionary) -> Dictionary: return {"by": s.by, "name": _who(s.by), "what": s.what, "why": s.why if c.sides.find(s) in c.heard else ""}), "options": o, "heard": c.heard.duplicate()}
 
@@ -84,7 +87,11 @@ func decide(id: int, option: String) -> Dictionary:
 		"other":
 			var x := _other(c); if x.is_empty(): return b.no("Nobody else is free.")
 			_hand(c, x.side, x.who); _end(c, option); return b.yes("All right, I'll take it.", x.who)
-		"home": var r: Dictionary = b.staff.extra(b.staff.p[c.who].role); if not r.ok: return r
+		"home":
+			var n := _slot(c); if n < 0: return b.no("There's nothing he could take over.")
+			var role: String = b.staff.p[c.who].role; var r: Dictionary = b.staff.extra(role); if not r.ok: return r
+			for x: Dictionary in b.upkeep.slots: if x.id == int(c.sides[n].ref.slot) and x.state == "planned": x.who = "extra_" + role; b.upkeep.move(x.id, maxf(x.t0, b.time + DRIVE), true)
+			if c.sides[1 - n].kind == "rest": b.staff.rest(c.who, 10.0, true)
 		"they":      # whoever stands closer to him gets him, not whoever needs him more
 			var l: Array = c.sides.map(func(s: Dictionary) -> float: return float(b.staff.p[s.by].bond) if b.staff.p.has(s.by) else 30.0); win = 0 if l[0] >= l[1] else 1; if c.heard.size() < 2 and b.staff.p.has(c.sides[1 - win].by): var y: Dictionary = b.staff.p[c.sides[1 - win].by]; y.mood = maxf(0.0, y.mood - 4.0)
 			_wait(c, 1 - win)

@@ -16,6 +16,11 @@ func _claims() -> void:
 	# decided without asking the other side: it is remembered
 	b.staff.p.guard.tired = 90.0; b.staff.p.guard.task = {}; b.staff.p.guard.state = "free"; b.upkeep.cond.fence = 30.0; b.upkeep.plan("fence", b.time + 120.0, "guard", true); l = c.find().filter(func(x: Dictionary) -> bool: return x.who == "guard"); ok(not l.is_empty(), "a tired man is nobody's business"); if l.is_empty(): return
 	var bond: float = b.staff.p.guard.bond; var rest: int = 0 if l[0].sides[0].kind == "rest" else 1; c.decide(l[0].id, "first:%d" % (1 - rest)); ok(b.staff.p.guard.bond < bond - 2.0, "he does not mind that nobody asked"); for i in 3: c.tick(1.0)
+	# somebody from home really takes it over, and not before he is here; and the tired one sits down
+	var m: String = ["chillers", "pump1", "server", "gen1"].filter(func(n: String) -> bool: return BossUpkeep.M.has(n) and BossUpkeep.M[n][2] == "tech")[0]; b.staff.p.olav.merge({"tired": 90.0, "task": {}, "state": "free"}, true); b.upkeep.stock.filter = 3; b.upkeep.plan(m, b.time + 120.0, "olav", true)
+	l = c.find().filter(func(x: Dictionary) -> bool: return x.who == "olav"); ok(not l.is_empty(), "nobody sees that he can't any more"); if l.is_empty(): return
+	ok(c.card(l[0].id).options.any(func(o: Dictionary) -> bool: return o.id == "home"), "nobody can be called in"); ok(c.decide(l[0].id, "home").ok and b.staff.p.has("extra_technician"), "nobody drives in")
+	var s3: Array = b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.machine == m and s.state == "planned"); ok(s3.size() == 1 and s3[0].who == "extra_technician" and s3[0].t0 >= b.time + 1200.0, "he drives in for nothing: %s" % [s3]); ok(b.staff.p.olav.state in ["break", "way"], "the tired one goes on: %s" % b.staff.p.olav.state)
 
 # ------------------------------------------------------------------ 18:00
 func _change() -> void:
