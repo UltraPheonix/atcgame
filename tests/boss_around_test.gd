@@ -95,7 +95,7 @@ func _talk() -> void:
 	A.words.say(said); check(await until(func() -> bool: return b.talk.lines("elif").size() >= n + 2, 8.0), "she does not answer"); check(not A.heard.is_empty() and A.heard[-1][0] == "elif" and A.heard[-1][2] == "mouth", "the answer comes from elsewhere: %s" % str(A.heard.slice(-3)))
 	# somebody who waits for a decision: the same options as on the glass, and the answer counts
 	var got := [""]; b.talk.ask("elif", "test", "Shall I go up and help?", [["yes", "Yes, go up", func() -> void: got[0] = "yes"], ["no", "Not now", func() -> void: got[0] = "no"]]); check(A.words_for(body("elif")) != "" and A.options("elif").size() == 2, "her question is not among the words")
-	await until(func() -> bool: return A.words.on() and A.words.page().size() == 2, 12.0); A.words.say(1); check(await until(func() -> bool: return got[0] == "no", 6.0), "the answer face to face does not count (%s)" % got[0]); await stand(Vector3(-2.0, 32.6, 2.4), Vector3(-5, 34, 3)); await wait(0.5); check(A.talking == "" and not A.words.on(), "one walks away and the words stay")
+	check(await until(func() -> bool: return A.words.on() and A.words.page().size() == 2, 30.0), "her question is never offered"); A.words.say(1); check(await until(func() -> bool: return got[0] == "no", 6.0), "the answer face to face does not count (%s)" % got[0]); await stand(Vector3(-2.0, 32.6, 2.4), Vector3(-5, 34, 3)); await wait(0.5); check(A.talking == "" and not A.words.on(), "one walks away and the words stay")
 
 func _seen() -> void:
 	var i := b.incidents.start("chiller_trips"); if i.is_empty(): i = b.incidents.start("water_filter")
@@ -152,13 +152,15 @@ func _lesson() -> void:
 	await stand(Vector3(0.9, 50.0, -0.2), Vector3(0, 51, -5)); check(level("liaison") == &"9", "Grace is not on her floor"); b.lesson.on = true; b.lesson.at = 0; b.lesson._t = -1e6; check(await until(func() -> bool: return level("liaison") == &"12", 20.0), "Grace does not come"); await wait(1.0); A.heard.clear(); b.say("liaison", "This is your desk now.", "phone"); check(not A.heard.is_empty() and A.heard[-1][2] == "mouth", "she speaks through a loudspeaker beside him")
 	b.lesson.on = false; b.lesson.at = 99; check(await until(func() -> bool: return level("liaison") == &"9", 60.0), "she never goes back (%s)" % level("liaison"))
 
-## In the middle of it all he saves and goes; when he comes back everybody is somewhere sensible at once
+## In the middle of it all he saves and goes home; when he comes back everybody is somewhere sensible at once, and who was on his way goes on
 func _saved() -> void:
-	var i := b.incidents.start("tx_stuck"); i.bogus = false; var c := b.staff.send("bea", i.id if not i.is_empty() else 0); check(not i.is_empty() and c.get("ok", false), "Bea is not sent"); await wait(6.0); check(b.staff.p.bea.state == "way", "she is there already"); var old := BossMemory.of(b); old = JSON.parse_string(JSON.stringify(old)); check(not old.is_empty(), "nothing to save")
-	_begin(); BossMemory.into(b, old, 0.0); _calm(); await wait(6.0); A = BossAround.it; check(A != null and A.crew != null, "nobody after loading"); if A == null or A.crew == null: return
+	Keep.erase(BossMode.PATH); BossMode.open({"day": Almanac.start_day("autumn"), "hour": 16.0, "weather": "fair", "traffic": 0.3, "day_speed": 1.0, "level": "normal"}); await wait(0.5); b = BossMode.brain; A = BossAround.it; check(b != null and A != null, "no evening"); if b == null or A == null: return
+	_calm(); await until(func() -> bool: return A.crew != null and A.crew._maps.is_empty(), 60.0); await wait(1.0); var i := b.incidents.start("tx_stuck"); i.bogus = false; check(b.staff.send("bea", i.id).get("ok", false), "Bea is not sent"); await wait(6.0); check(b.staff.p.bea.state == "way", "she is there already"); var seats: Dictionary = b.staff.seat.duplicate()
+	var no: String = Game.free.save_now(); check(no == "", "it cannot be saved: " + no); Game.to_menu(); await wait(0.5); check(BossAround.it == null and People.boss == null, "the building waits for a boss in the menu"); no = BossMode.resume(); check(no == "", "it cannot be continued: " + no); await wait(0.5); b = BossMode.brain; A = BossAround.it; check(b != null and A != null, "no evening after loading"); if b == null or A == null: return
+	_calm(); check(await until(func() -> bool: return A.crew != null and A.crew._maps.is_empty(), 60.0), "nobody after loading"); await wait(1.0); check(b.staff.seat == seats, "other people at the desks: %s" % b.staff.seat)
 	for id: String in ["walter", "ingrid", "samuel", "noor", "elif", "jonas", "olav", "liaison"]:
 		var want := BossCrew.floor_of(b.staff.p[id].place); if b.staff.p[id].state != "way": check(level(id) == want, "after loading %s is on %s, the brain says %s" % [id, level(id), b.staff.p[id].place])
-	check(await until(func() -> bool: return b.staff.p.bea.state == "work", 90.0), "Bea forgot where she was going"); check(await until(func() -> bool: return level("bea") == &"10", 8.0), "and one does not see her there")
+	check(b.staff.p.bea.state == "way" or b.staff.p.bea.state == "work", "Bea forgot where she was going (%s, open: %s)" % [b.staff.p.bea.state, b.incidents.list.map(func(q: Dictionary) -> String: return q.kind)]); check(await until(func() -> bool: return b.staff.p.bea.state == "work", 90.0), "she does not arrive"); check(await until(func() -> bool: return level("bea") == &"10", 8.0), "and one does not see her there"); Keep.erase(BossMode.PATH)
 
 func _cost() -> void:
 	await stand(Vector3(3.0, 50.0, 1.6), Vector3(0, 51, -5)); var top := 0.0; var sum := 0.0; var n := 0; await wait(1.0)
