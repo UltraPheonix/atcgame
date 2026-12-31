@@ -139,7 +139,7 @@ func through(who: String, text: String) -> Dictionary:
 	var t := text if _mine.has(text) else _better(who, text); _mine.erase(t)
 	if t == "": count.kept_back += 1; return {"text": _now[-1].text if not _now.is_empty() and _now[-1].t == b.time and text in EMPTY else "", "on": false}      # what has just been said is the answer on the screen
 	if t != text: _swap(text, t)
-	_now.append({"t": b.time, "who": who, "raw": text, "text": t}); if aloud(who, text, t): note(t, who); return {"text": t, "on": true}
+	_now.append({"t": b.time, "who": who, "raw": text, "text": t}); if aloud(who, text, t): note(t, who); _loud.append(b.time); return {"text": t, "on": true}
 	count.quiet += 1; if b.staff.p.has(who): b.talk._note(who, false, t)
 	if ASIDE.slice(3).any(func(s: String) -> bool: return s in text): b.happened("ramp", t, "terminal", "info")
 	return {"text": t, "on": false}
@@ -157,11 +157,22 @@ func _spoke(who := "") -> bool: return _now.any(func(r: Dictionary) -> bool: ret
 func small(i: Dictionary) -> bool: return not i.large and i.stage <= 1 and i._worst <= 1 and i.level != "danger" and i._k.src != "plane" and not BossWho.family(i.kind) in DEADLY and b.ops.of(i) == null
 ## Somebody sees to these without being told (boss/trust.gd): then there is nothing to decide
 func _entrusted(i: Dictionary) -> bool: var r: String = b.trust.of_kind.get(i.kind, ""); return i._handed != "" or r != "" and b.trust.on[r]
+## Many voices at once are no help: when so many lines were said within a minute, a plain "The gate's open." of a large emergency is only written down.
+## Questions to the boss, his answers and the people beside the plane always come through.
+const CROWD := 6
+const FIRST := ["chief", "ambulance", "hospital", "press"]
+var _loud: Array[float] = []
+func _room(who: String, raw: String) -> bool:
+	if "?" in raw or who in FIRST or b.phones != null and str(b.phones._talk.get("who", "")) == who or not crowded(): return true      # who is on the telephone with him is always heard
+	note(raw, who); return false                                               # it stands on the screen: nobody else says it with the same words
+func crowded() -> bool:
+	while not _loud.is_empty() and (_loud[0] < b.time - 60.0 or _loud[0] > b.time): _loud.pop_front()
+	return _loud.size() >= CROWD
 func aloud(who: String, raw: String, t: String) -> bool:
 	if talking: return true
 	if _again(who, t) and not (not _order.is_empty() and _order.t == b.time): return false      # the same person, the same words, a moment later
-	var q := _about(who, raw, t); if q.is_empty(): return not ASIDE.any(func(s: String) -> bool: return s in raw)
-	var i: Dictionary = q.i; if i.large or b.ops.of(i) != null: return true
+	var q := _about(who, raw, t); if q.is_empty(): return not ASIDE.any(func(s: String) -> bool: return s in raw) and _room(who, raw)
+	var i: Dictionary = q.i; if i.large or b.ops.of(i) != null: return q.what == "answer" and _mine_order(i) or _room(who, raw)
 	if not small(i): return not q.what in ["there", "self"]
 	var k := _id(i, 0); if q.what in ["answer", "end"] and _mine_order(i): _voiced[k] = b.time; return true      # he has spoken to them a moment ago
 	if _voiced.has(k) or not q.what in ["answer", "new"] or _entrusted(i): return false
