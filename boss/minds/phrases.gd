@@ -179,7 +179,7 @@ const P := {
 	},
 	# ---- Una Kelly, tow team. Easy-going, concrete, says what Tomas leaves out
 	"tug": {
-		"go": ["Tug's running. {t}.", "Hooking up now. {t}.", "Sure. {t}.", "Coming round. {t}.", "I'll be {at} in {_t}, it's not a sports car."],
+		"go": ["Tug's running. {t}.", "Hooking up the bar. {t}.", "Sure. {t}.", "Coming round. {t}.", "I'll be {at} in {_t}, it's not a sports car."],
 		"next": ["I've got a big one on the bar. Right after that.", "Let me park this one first."], "have": ["Sure, I'll see it through."], "wait": ["Okay. I'll leave the engine running."], "rest": ["Nice. This seat is like sitting on a rock."],
 		"kind": ["Cheers. Come down and drive it sometime."], "thanks": ["Ha. Thanks.", "You're welcome.", "Tell Tomas. He'll faint."],
 		"tired": ["I just clipped a cone. A cone, not a wing. Up to you."], "trade": ["I can tow it. That's all I can do with it."],
@@ -261,6 +261,50 @@ const ALL := {
 	"patch": ["That's not really a repair. It'll fail again, and worse. Let me do it properly.", "I can do that, but then we've got no backup left. Are you sure?", "Quick and dirty, then. Guess who gets the call at three in the morning. Are you sure?", "It'll run, but I wouldn't lean on it. Do you want it anyway?", "That buys us time, nothing else. Is that enough for you?", "I'd rather mend it than work around it. Your decision."],
 }
 
+## For boss/minds/minds.gd, which is not switched on yet: what somebody says from what he knows, what he has done, what he remembers and what he has against an order. Act -> person ("" = anybody) -> sentences
+## {thing} "the pump"  {at} where it is  {other} a colleague  {way} what he would do instead  {cost} what that takes  {n} how often  {ago} when it was
+const MIND := {
+	# ---- first word: from a gauge, from hearsay, from far away. Nobody says more than he can know
+	"gauge": {"olav": ["My panel says it's {thing}. Or the meter's lying. I can't tell from down here."], "bea": ["I've got a red number for {thing}. Could be real, could be the sensor. I'd bet on real."], "ingrid": ["It says so on my screen. I don't trust the screen yet."], "guard": ["I've got a light on my panel. That's all I've got."], "": ["There's a light on for {thing}. I haven't seen it myself.", "The panel says something's wrong with {thing}. That's only the panel."]},
+	"heard": {"jonas": ["Somebody said something about {thing}, {at}. I think. I'm not sure I got the place right."], "ramp": ["Somebody's shouting about {thing}. I can't see it from here."], "": ["I only heard it: something with {thing}, {at}.", "I heard somebody mention {thing}. Don't ask me more than that."]},
+	"noise": {"olav": ["Something doesn't sound right, not far from me."], "bea": ["I can hear it from here, and it isn't a good noise."], "": ["Something's wrong down here. I can hear it, I can't see it.", "There's a noise that wasn't there before."]},
+	"window": {"walter": ["I can see something {at}. It's a long way off."], "": ["There's something {at}. From up here I can't tell what.", "I can see it from the window. That's all I can say."]},
+	"told": {"tug": ["Tomas told me half of it: {thing}, {at}."], "": ["{Other} told me it's {thing}. I haven't been there.", "I've got that from {other}: {thing}, {at}."]},
+	"seen": {"": ["I'm looking at it. It's {thing}, all right.", "It's {thing}. I've got it right in front of me."]},
+	"why": {"bea": ["I know what it is now. {Why}."], "olav": ["Told you. {Why}."], "": ["I've found it. {Why}.", "Now I see it. {Why}."]},
+	"unknown": {"olav": ["How should I know? I'm {here}. Ask {other}."], "bea": ["I'm {here}. I can't see through walls."], "jonas": ["I don't know. Sorry. Should I go and look?"], "guard": ["Can't tell you. I'm {here}."], "": ["I don't know. I'm {here}.", "No idea. {Other} might know."]},
+	# ---- he has looked, and it is not what was said
+	"fix_where": {"jonas": ["Sorry, wrong place. It's {at}. I wrote it down this time."], "": ["It isn't where they said. It's {at}.", "Correction. It's {at}."]},
+	"fix_bad": {"bea": ["Forget what I said. It's worse up close."], "": ["It's worse than what I told you.", "I made it too small. It's bigger."]},
+	"fix_less": {"olav": ["All that noise for that. It's half as bad."], "": ["It's not as bad as it sounded.", "It's smaller than they said."]},
+	"fix_long": {"": ["What I said about the time was wrong. It's {cost}.", "It'll take longer than I said. {Cost}."]},
+	# ---- how the work turned out
+	"clean": {"bea": ["New seal, clean screws, done. That one's off my list."], "olav": ["That'll hold. You can write that down."], "electric": ["Measured, closed, labeled."], "": ["That's properly done.", "That one won't come back tonight."]},
+	"holds": {"olav": ["It runs. I wouldn't lean on it."], "bea": ["It'll do for now. I'm not proud of it."], "electric": ["It works, but I'd like to come back for it."], "": ["It's working. It's not a real repair, though.", "That holds for now. Only for now."]},
+	"wrong": {"olav": ["I fixed the wrong thing. It's not what I thought. Again, then."], "bea": ["That wasn't it. I've got to start from the other end."], "jonas": ["I did everything right, and it's still broken."], "": ["That wasn't the problem. I'm starting over.", "I was wrong about it. Give me more time."]},
+	"broke": {"olav": ["It's done. And something else has just gone bang."], "bea": ["I've got one thing mended and one thing broken. Sorry."], "": ["That one's fixed. The thing next to it isn't any more."]},
+	"hides": {"elif": ["Done. Next one."], "ramp": ["Sorted. Don't look too closely."], "olav": ["It's running, isn't it?"], "": ["It's done.", "It's working."]},
+	"unsure": {"jonas": ["It's working. I'm not completely sure why. Could {other} look at it later?"], "": ["It works. I'd still like somebody to look at it."]},
+	# ---- he remembers
+	"r_same": {"olav": ["{Thing} again? That's {n} tonight. I'm starting to take it personally."], "bea": ["I've had my hands in {thing} already tonight. That's not normal."], "ops1": ["I was out there for {thing} already. That doesn't come from nothing."], "": ["{Thing} again. I did that one {ago} ago.", "I know that one. I was there {ago} ago."]},
+	"r_hurried": {"bea": ["Last time you hurried me, I had to go back. So, ten minutes, or twice?"], "olav": ["You wanted it fast last time. You got it twice."], "": ["The last time I hurried, it came back.", "I rushed the last one for you. That didn't end well."]},
+	"r_refused": {"ingrid": ["I asked you for a break, and you said later. It's later."], "olav": ["My knees asked you for a break {ago} ago."], "": ["You told me to hang on. I'm still hanging on.", "I asked for a break {ago} ago, remember?"]},
+	"r_praised": {"samuel": ["You said good work earlier. I'm still living off that."], "": ["You were kind earlier. So, sure.", "Since you asked nicely before: sure."]},
+	"r_right": {"olav": ["I did say so. I'm only mentioning it."], "ingrid": ["I'd like it noted that I said so."], "bea": ["I'm not saying I told you. But I told you."], "": ["That's what I was afraid of when I asked.", "I had a feeling about that one."]},
+	"r_boss": {"olav": ["You were right about {thing}. Don't get used to it."], "ingrid": ["You were right about {thing}. I wasn't."], "jonas": ["You were right about {thing}. How did you know?"], "": ["You were right about {thing}.", "Okay, that was the better idea. {Thing}, I mean."]},
+	"r_room": {"ingrid": ["You listened to me before, and it went well. I'd like that again."], "": ["You listened to me last time. That helped.", "It was good that you asked me before."]},
+	"p_kept": {"ingrid": ["On time. I had bet against you."], "olav": ["You didn't forget. Hm."], "": ["You said it, and you did it. Thanks.", "You kept your word. I noticed."]},
+	"p_broken": {"ingrid": ["You said twenty minutes. I'm getting up now."], "ramp": ["I've told people it's coming because you said so. Is it?"], "": ["You promised me something {ago} ago. I'm still waiting.", "I counted on that. It didn't come."]},
+	# ---- he sees it differently: a reason, what he would do, what it takes
+	"o_patch": {"olav": ["I can switch it over. It'll be back, and then it's me on the stairs. {Way}, {cost}."], "bea": ["That's a plaster, not a repair. {Way}, {cost}, and nobody has to come back."], "": ["That only hides it. {Way}. {Cost}."]},
+	"o_slow": {"olav": ["Mend it? Now? I can switch that over in a second. {Way}."], "elif": ["Why walk? {Way}, done."], "": ["That takes ages. {Way} instead?", "I'd do the quick one. {Way}."]},
+	"o_foreign": {"olav": ["You want me on that? {Other} knows it better than I do."], "electric": ["I'd be guessing. {Other} wouldn't."], "": ["{Other} is better at this than I am. {Cost}.", "That's {other}'s kind of thing, not mine."]},
+	"o_tired": {"bea": ["I'd drop half the screws. {Other} is fresher."], "": ["I'm not good enough for that right now. {Other} is.", "Ask {other}. I'm running on coffee."]},
+	"o_open": {"ops1": ["You want me on a runway that's still open? {Way} first."], "": ["They're still landing on it. {Way} first."]},
+	"o_storm": {"tug": ["It's flashing out here. I'd like to stay in one piece."], "": ["There's lightning right above it. Give it a few minutes.", "Nobody should be out there while it's flashing."]},
+	"o_agree": {"": ["{Other}'s right, if you ask me.", "I'd do it like {other}."]}, "o_against": {"": ["No, {other}'s too careful. Go ahead.", "I see it differently from {other}. Do it."]},
+}
+
 ## A new sentence for a thing that comes a second time in one evening. kind -> stage -> ways to say it
 const AGAIN := {
 	"power_cut": {0: ["City power's gone. The generator caught it.", "There goes the town. We're running on the generator."], 1: ["The town's black. Only the generator keeps us going, and the elevator's out."]},
@@ -307,7 +351,7 @@ const OVER := {
 	"lights": {"hands": ["The approach lights are complete again.", "All of them are burning. I counted."]}, "ils": {"hands": ["The beam's back on the air.", "The landing beam's up, and I've checked it."], "switch:tx": ["The second transmitter's on. There's the beam.", "We're on the other transmitter. That's all we have."]}, "debris": {"hands": ["I've got it. The runway's clean.", "Picked it up, looked left and right. It's clean."]}, "fire_engine": {"hands": ["The engine starts. We're three again.", "It runs. It's back in its place."]},
 	"wind_sensor": {"hands": ["The sensor's free. The reading's moving.", "It moves with the wind again."]}, "vis_sensor": {"hands": ["The sensor's clean. It says what I see.", "Wiped it. The reading jumped straight up."]}, "radar_head": {"hands": ["The big radar's turning again.", "The main radar's back. You can send the backup to bed."]}, "drone": {"hands": ["I've got the owner, and his drone's in the car.", "It's down. He says he didn't know."], "call:police": ["The police have him. The drone's on the ground."]},
 	"fence_hole": {"hands": ["The hole's closed. I pulled on it, it holds.", "There's new wire in the fence."], "call:firm": ["The fence firm's closed it."]}, "deer": {"hands": ["They're through the gate, all of them.", "The deer are out. The gate's shut."]}, "stranger": {"hands": ["I've got him. He's coming with me.", "He's off the apron. We had a talk."], "call:police": ["The police took him along."]}, "flat_tyre": {"hands": ["New wheel, and it's off the taxiway.", "The taxiway's free. They can roll."]},
-	"low_fog": {"hands": ["The short cuts are closed, and Center knows.", "We're set up for fog now."]}, "holding": {"hands": ["Everybody up there has a time now.", "Center and I have a new order. They're coming in one by one."]}, "wind_turned": {"hands": ["The runways are turned. They've got the wind in their faces.", "We're landing the other way round now."]}, "ramp_storm": {"hands": ["Everybody's in, and everything's tied down.", "They're all inside. I counted."]},
+	"low_fog": {"hands": ["The short cuts are closed, and Center knows.", "We're set up for fog now."]}, "holding": {"hands": ["Everybody up there has a time now.", "Center and I have a new order. They're coming in one by one."]}, "wind_turned": {"hands": ["The wind's gone back round. We can stay as we are.", "The wind's changed its mind. No need to turn."]}, "ramp_storm": {"hands": ["Everybody's in, and everything's tied down.", "They're all inside. I counted."]},
 	"fuel_pump_farm": {"hands": ["Both pumps are running. The trucks are filling up.", "The pump's back. Fueling's at full speed."]}, "fuel_spill": {"hands": ["It's covered and washed away. No fire.", "The fuel's gone. You can use the stand again soon."]}, "bags": {"hands": ["The belt's running. Somebody's suitcase isn't pretty.", "It's moving. We're sorting out the pile."], "switch:belt": ["It ran backwards, and now it runs.", "The belt's moving again. Let's hope nothing tore."]},
 	"bridge": {"hands": ["The bridge moves. The plane can go.", "It's off the door. Up, down, both ways."], "send:push": ["We pulled the plane back. The bridge didn't like it.", "The plane's free. The bridge has a dent."]}, "gate_blocked": {"hands": ["The gate's empty. The next one's rolling in.", "Towed it out. The gate's free."], "tell:gate": ["I've found it another gate. It's a longer walk.", "It's going to a different gate. Its people are walking over."], "tell:hurry": ["It's gone, without the last bags.", "The first one left. Some suitcases didn't."]},
 	"tow_broken": {"hands": ["We've got another bar on. It's moving.", "New bar, and the plane's out of the way."]}, "ground_power": {"hands": ["The gates have power again.", "The power's back at the stands. The cabins can cool down."]}, "deice_short": {"hands": ["The tanker's here, and the tank's full.", "We've got fluid for everybody."]}, "bag_alone": {"hands": ["It's harmless. I've talked to the owner.", "The bag's got an owner, and he's red in the face."], "tell:desk": ["Somebody came running for it. It's his."], "call:police": ["The dog wasn't interested. It's only a bag."]},
@@ -356,4 +400,4 @@ const SAME := [
 	["That leaves us one short for a while.", "So we're one less until it's fixed.", "The others have to do its share."],
 ]
 ## A sentence that starts another way each time a team is sent. Name of the team in front
-const COMING := ["is on the way", "is coming", "is moving", "has just left", "is out the door", "is rolling"]
+const COMING := ["is on the way", "is coming", "has just left", "is out the door", "is rolling"]

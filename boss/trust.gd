@@ -65,6 +65,6 @@ func told(i: Dictionary) -> void:
 	var r: String = of_kind.get(i.kind, ""); if r == "" or on[r]: return
 	var who: String = RIGHTS[r][0]; var l: Array = _told.get(who, []).filter(func(t: float) -> bool: return b.time - t < 1200.0); l.append(b.time); _told[who] = l; if l.size() < OFTEN: return
 	var x: Dictionary = b.staff.p[who]; x.mood = maxf(0.0, x.mood - 4.0); x.bond = maxf(0.0, x.bond - 1.5)
-	if not _said.has(who) and not x.state in ["away", "aside"]: _said[who] = true; b.say(who, b.lines.by(who, "let_me"), "radio")
+	if not _said.has(who) and not x.state in ["away", "aside"] and not b.lines.grave(): _said[who] = true; b.later_do(11.0, func() -> void: b.say(who, b.lines.by(who, "let_me"), "radio"))      # not in the same breath as his answer
 func mistake(who: String) -> float:
 	var x: Dictionary = b.staff.p[who]; return clampf(0.27 - 0.22 * x.skill + 0.0016 * maxf(0.0, x.tired - 30.0) + 0.05 * maxi(0, count(who) - MANY), 0.03, 0.4)

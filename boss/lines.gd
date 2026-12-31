@@ -153,10 +153,12 @@ func _report(who: String, text: String) -> String:
 		var me := "%s|%s" % [_id(i, 0), who]; if _there.has(me) or not i.tasks.any(func(t: Dictionary) -> bool: return t.who == who and t.state == "working"): return ""
 		_there[me] = b.time; return there(i, who, plane)
 	_told[k] = b.time; if plane: return text                                                        # the crew's own words, passed on
-	return pick([text] + BossPhrases.AGAIN.get(i.kind, {}).get(st, []), {"who": who, "inc": i, "cs": str(i.ref.callsign)})
-static func _id(i: Dictionary, st: int) -> String: return "%s|%d|%d" % [i.kind, int(i.t0), st]
+	var other: Array = BossPhrases.AGAIN.get(i.kind, {}).get(st, []); if not _told.keys().any(func(x: String) -> bool: return x.begins_with(i.kind + "|") and not x.begins_with(_id(i, 0).trim_suffix("0"))): other = other.filter(func(t: String) -> bool: return not _twice(t))      # "again" only when it has happened before
+	return pick([text] + other, {"who": who, "inc": i, "cs": str(i.ref.callsign)})
+static func _twice(t: String) -> bool: return [" again", "nother ", " back in ", " back to "].any(func(w: String) -> bool: return w in t)
+static func _id(i: Dictionary, st: int) -> String: return "%s|%d|%d" % [i.kind, roundi(i.t0 * 2.0), st]
 func there(i: Dictionary, who: String, plane := false) -> String:
-	var from: String = i.told.get("who", ""); return by(who, "there_plane" if plane and not i._landed else ("there_fast" if i.large or i.stage >= 3 else "there"), {"at": b.w.spot(i.place), "from": from, "teller": b.staff.the(from) if b.staff.p.has(from) else "", "inc": i, "place": i.place})
+	var from: String = i.told.get("who", ""); return by(who, "there_plane" if plane and not i._landed else ("there_fast" if i.large or BossWho.family(i.kind) in DEADLY else "there"), {"at": b.w.spot(i.place), "from": from, "teller": b.staff.the(from) if b.staff.p.has(from) else "", "inc": i, "place": i.place})
 ## The incident, the question and the open telephone call know the sentence the way it was really said
 func _swap(old: String, new: String) -> void:
 	for i: Dictionary in b.incidents.list:
@@ -184,7 +186,7 @@ func _closed(i: Dictionary) -> void:
 ## How it ended, from the one who has seen to it. how: "done" "slow" "bad"
 func over(who: String, how: String) -> String:
 	var i := _over if _over_t == b.time else {}; if i.is_empty(): return by(who, how)
-	if i.bogus: return ""                                                                         # he has just said what it was
+	if i.bogus or i.status == "Another gate" or i.kind == "wind_turned" and b.runways.turning > 0.0: return ""      # he has just said what it was, or the answer to the order says it
 	var by_way := settled_by(i); var set: Dictionary = BossPhrases.OVER.get(i.kind, {}); var o := {"who": who, "inc": i, "from": str(i.ref.person), "teller": b.staff.the(i.ref.person) if b.staff.p.has(i.ref.person) else ""}
 	if _spoke(who) or by_way != "hands" and _spoke(): return ""                                   # whoever does it has answered
 	var did: bool = i.tasks.any(func(t: Dictionary) -> bool: return t.who == who and t.left <= 0.0 and t.state == "done"); var l: Array = set.get(by_way, [])
