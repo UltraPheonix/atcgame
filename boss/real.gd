@@ -318,7 +318,7 @@ const NOW := {
 ## What takes a moment: it is not done yet, and he says so
 const SOON := {"tell:turn_later": "Four more this way, then we turn. About three minutes.", "tell:hurry": "They're closing the doors without those bags. Two minutes.", "tell:desk": "I'm calling the owner now. Give it a minute.", "call:town_fire": "The town's sending one. About five minutes."}
 ## What has not worked
-const NOT := {"switch:cooling": "It started, and stopped again. That didn't work.", "switch:restart": "It hangs again. That didn't work.", "switch:heat": "It shook, but it's still stuck.", "switch:wash": "I've washed it, and it still shows nonsense.", "switch:belt": "It moved a bit and stopped again. That didn't work.", "tell:desk": "Nobody's come for it.", "tell:first_out": "They didn't make it. They've run out of hours."}
+const NOT := {"switch:cooling": "It started, and stopped again.", "switch:restart": "It hangs again.", "switch:heat": "It shook, but it's still stuck.", "switch:wash": "I've washed it, and it still shows nonsense.", "switch:belt": "It moved a bit and stopped again.", "tell:desk": "Nobody's come for it.", "tell:first_out": "They didn't make it. They've run out of hours."}
 ## Orders to somebody at a desk: he answers himself, and nobody says "done" on top of it
 const HIMSELF := ["tell:turn", "tell:turn_later", "tell:join", "tell:relief"]
 ## What the person answers when the order is given

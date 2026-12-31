@@ -45,8 +45,9 @@ static func _spoken(i: Dictionary, said: Array) -> Dictionary:
 	var l := said.filter(func(l: Array) -> bool: return l[1] in who and l[1] != "" and not l[4] and not l[5] and at.any(func(t: float) -> bool: return absf(t - l[0]) < 0.8))
 	return {"kind": i.kind, "small": not i.large and i._worst <= 1 and i._k.src != "plane" and not BossWho.family(i.kind) in BossLines.DEADLY, "lines": l.map(func(x: Array) -> String: return "%s: %s" % [x[1], x[2]])}
 ## Sentences of three words or more that two different people have said
+const SPAN := [" minutes", " minute", " seconds", " a minute"]
 static func two_mouths(lines: Array) -> Array:
-	var by := {}; for l: Array in lines: if l[1] != "boss": for s: String in _split(l[2]): if s.split(" ", false).size() >= 3: by.get_or_add(s, {})[l[1]] = true
+	var by := {}; for l: Array in lines: if l[1] != "boss": for s: String in _split(l[2]): if s.split(" ", false).size() >= 3 and not SPAN.any(func(e: String) -> bool: return s.trim_suffix(".").ends_with(e)): by.get_or_add(s, {})[l[1]] = true      # how long it takes is no phrase of his own
 	return by.keys().filter(func(s: String) -> bool: return by[s].size() > 1).map(func(s: String) -> String: return "%s (%s)" % [s, ", ".join(PackedStringArray(by[s].keys()))])
 static func long_ones(lines: Array) -> Array:
 	var o := []; for l: Array in lines: if l[1] != "boss": for s: String in _split(l[2]): if s.split(" ", false).size() >= 5: o.append(s)
