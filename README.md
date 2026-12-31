@@ -31,6 +31,14 @@ You need Windows 10 or 11 (64 bits, not a PC with an ARM chip), about 3 GB of fr
 
 The Windows version is new. It was tested with a stand-in for Windows and not yet on a real PC, so please say so if something doesn't work.
 
+The quick way: open PowerShell from the Start menu and paste this line. It loads the newest setup, checks it and installs it. The same line later brings the game up to date.
+
+```powershell
+irm https://raw.githubusercontent.com/UltraPheonix/atcgame/next040/install.ps1 | iex
+```
+
+Or by hand:
+
 1. Open the [newest release](https://github.com/UltraPheonix/atcgame/releases) and download the file that ends in `-Setup.exe`.
 2. Open it. Windows shows a blue window: **"Windows protected your PC"**. It does that with every program that isn't signed with a paid certificate, and this game isn't. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page.
 3. Follow the setup. It needs no administrator. The game is in the Start menu afterwards.
