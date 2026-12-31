@@ -38,6 +38,7 @@ class Outside extends BossRequestKind:
 		var v := BossPromise.visit(b, r.ref); if v.is_empty(): return false
 		var l := _spots(v, r.terms.kinds); if v.stand in l: return true
 		return not l.is_empty() and b.gates.move(v.key, l[0], true).ok
+	func too_late(r: Dictionary) -> String: return "%s is at %s already, I can see it. We'll walk, then." % [r.ref.cs, stands(r)] if stands(r) != "" else ""
 	func nudge(r: Dictionary) -> Array: return ["Brandt again. My screen still has %s at the terminal." % r.ref.cs, "My people are waiting for %s, and it's still down for the terminal." % r.ref.cs]
 	func thanks(r: Dictionary) -> Array: return ["We've got him. He even said thank you. %s is all yours again." % r.ref.cs, "%s: that was quiet. Just as I like it." % r.ref.cs]
 	func on_kept(r: Dictionary) -> void: if q.cold(r.party): _shut(r, 10)

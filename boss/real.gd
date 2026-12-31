@@ -70,6 +70,13 @@ func _plane(kind: String) -> Aircraft:
 		_: l = Sim.aircraft.filter(func(a): return a.phase == P.ARRIVAL and a.emergency == "" and a.pax > 0 and a.airline != "")
 	return _pick(l)
 
+## A plane that still stands where another one is meant to come, the next one first. That one's name goes into r: {waiting, waiting_cs}
+func _in_the_way(r: Dictionary) -> Aircraft:
+	var best := {}; var on: Aircraft = null
+	for a: Aircraft in w.parked():
+		for v: Dictionary in b.gates._visits: if v.stand == a.stand and v.ac_id != 0 and v.ac_id != a.id and v.kind == "arrival" and v.state in ["inbound", "landed"] and v.callsign != "" and (best.is_empty() or v.t0 < best.t0): best = v; on = a
+	if on != null: r.waiting = best.ac_id; r.waiting_cs = best.callsign
+	return on
 ## False when it cannot happen now after all
 func begin(i: Dictionary) -> bool:
 	var k: String = i.kind; var r: Dictionary = i.ref; var n := {}
@@ -78,7 +85,7 @@ func begin(i: Dictionary) -> bool:
 	if r.end == "": r.end = w.landing() if w.pair_of(w.landing()) == r.pair else w.departing()
 	if i._k.place == "desk" and r.desk == "": r.desk = _busiest() if k == "desk_full" else ["DEL", "GND", "TWR", "APP"][b.rng.randi() % 4]
 	if i._k.place == "stand" and r.stand == "":
-		var a: Aircraft = null
+		var a: Aircraft = _in_the_way(r) if k == "gate_blocked" else null
 		if k in ["fuel_spill", "big_spill"]: for v in Sim.vehicles: if v is Dictionary and v.kind == "fuel" and v.state == "service": a = Sim.by_id(v.ac_id)
 		if a == null or not Airport.stands.has(a.stand): a = _pick(w.parked())
 		if a == null: r.stand = Airport.stands.keys()[b.rng.randi() % Airport.stands.size()]
@@ -205,13 +212,18 @@ func _pressed(i: Dictionary, id: String) -> void:
 		i._used[id] = "yes"; i._hold = minf(i._hold, wy.get("hold", 1.0)); i.proposal = {}
 		for v: String in String(wy.get("fx", "")).split(" ", false): i._fx.append(v)
 		b.incidents._refresh(i)
+## How it gets worse once the plane stands: what the crew said in the air is over
+const DOWN := ["%s stands on the runway, and it can't move before somebody has looked at it.", "The crew of %s wants to know where the fire engines are.", "They've opened the doors of %s themselves. There are people walking on the runway!"]
 func _fly(i: Dictionary, dt: float) -> void:
 	if i._landed: return
 	var a: Aircraft = Sim.by_id(i.ref.ac_id)
 	if a == null or a.phase == P.CRASHED: i._landed = true; i._eta = 0.0; i.heat = 0.99 if a != null else i.heat
 	elif a.on_ground and a.gs < 30.0:
-		i._landed = true; i._eta = 0.0; i.place = "runway:" + (w.pair_of(a.assigned_runway)); i.pos = a.pos; var late: bool = not i._needs[0].done
-		b.incidents._tell(i, i.told.who, "It is on the ground%s." % (". Nobody is there yet" if late else ", and we are beside it")); b.say(i.told.who, "They're down%s." % ("! Where are the engines" if late else ""), "radio")
+		i._landed = true; i._eta = 0.0; i.place = "runway:" + (w.pair_of(a.assigned_runway)); i.pos = a.pos; var late := not _ready_for(i)
+		b.incidents._tell(i, i.told.who, "%s is down, and %s." % [i.ref.callsign, "nobody's there yet" if late else "we're right beside it"]); b.say(i.told.who, "%s is down. Where are the engines?" % i.ref.callsign if late else "%s is down, and the engines are right behind it." % i.ref.callsign, "radio")
+		for n: int in i._needs.size():      # nobody has to clear the way for it any more
+			if i._needs[n].role != "liaison" or i._needs[n].done: continue
+			i._needs[n].done = true; i._needs[n].task = 0; for t: Dictionary in i.tasks: if t.need == n and t.state in ["waits", "going", "working"]: b.incidents._free(t)
 		if late: i.heat = minf(0.99, i.heat + 0.18); b.day.hit("people", 3.0, "%s landed and nobody was ready" % i.ref.callsign, i.id)
 		else: b.day.good("safety", 3.0, "%s landed, everybody was ready" % i.ref.callsign)
 	else:
@@ -220,6 +232,10 @@ func _fly(i: Dictionary, dt: float) -> void:
 		if i.kind == "gear_stuck" and b.time - i.t0 > 240.0: a.tags.erase("gear_stuck")
 		if b.time - i.t0 > 1500.0:                                   # nobody has brought it down here: it goes to Port Alder while it still can
 			i._landed = true; i._eta = 0.0; i.heat = maxf(i.heat, 0.9); a.emergency = ""; a.on_fire = false; b.day.hit("safety", 4.0, "%s had to land at Port Alder" % i.ref.callsign, i.id); b.day.hit("on_time", 3.0, "%s had to land at Port Alder" % i.ref.callsign, i.id); b.incidents._tell(i, i.told.who, "It could not wait for us. It has landed at Port Alder."); b.say(i.told.who, "They couldn't wait for us. They landed at Port Alder.", "radio"); Sim.traffic.plans.release(a); Sim.remove_aircraft(a); i._worst = 3; b.incidents._close(i, "Landed at Port Alder")
+## The engines stand at the runway: they wait there, or they have been there. Who else has something to do for it does not count
+func _ready_for(i: Dictionary) -> bool:
+	for n: int in i._needs.size(): if i._needs[n].role == "fire" and (i._needs[n].done or i.tasks.any(func(t: Dictionary) -> bool: return t.need == n and t.state == "working")): return true
+	return false
 ## The tower works well enough by some way round
 func eased(i: Dictionary) -> bool:
 	match String(i._k.src):
@@ -289,12 +305,18 @@ func way_block(i: Dictionary, wy: Dictionary) -> String:
 		"switch:grid": return "" if not f().faults.has("feed_" + ("south" if f().grid == "north" else "north")) else "The other line is dead too"
 		"switch:tx": return "" if not f().faults.has("%s_%s_%d" % [String(i._x.fault).get_slice("_", 0), i.ref.end, 3 - f().ils[i.ref.end].tx]) else "The other transmitter is broken too"
 		"switch:gen2": return "" if bld().fuel2 > 1.0 else "It has no fuel"
-		"switch:generator", "switch:quick": if i.kind in ["brownout", "transformer_hot"] and bld().faults.has("gen_start"): return "The generator does not start"
+		"switch:generator", "switch:quick": if i.kind in ["brownout", "transformer_hot"]: return _no_generator()
 		"tell:join": return "" if b.staff.p.has(b.staff.seat.get(_beside(i.ref.desk), "")) and b.staff.joined[i.ref.desk] == "" else "The neighbour has two desks already"
 		"tell:relief": return "" if b.staff.reserves(i.ref.desk).any(func(c): return c.desk == "") else "Nobody is free to take over"
 		"tell:gate": return "" if b.gates.free_stands("terminal").free > 0 else "No other gate is free"
-		"close:rwy": return "" if Sim.closed_runways.size() - int(Sim.closed_runways.has(i.ref.pair)) < 1 else "The other runway is closed already"
+		"close:rwy", "tell:one_runway": return "" if Sim.closed_runways.size() - int(Sim.closed_runways.has(i.ref.pair)) < 1 else "The other runway is closed already"
 	return ""
+## Why neither generator can take the tower now, "" = one of them can
+func _no_generator() -> String:
+	var d := bld(); if d.gen == Building.Gen.RUN or d.gen2 == Building.Gen.RUN: return ""
+	if d.faults.has("gen_start"): return "The generator does not start"
+	if d.gen_mode == "OFF": return "They're working on the generator" if b.upkeep.slots.any(func(s: Dictionary) -> bool: return s.machine == "gen1" and s.state == "working") else "Its key is on Off"
+	return "" if d.fuel > 1.0 else "It has no fuel"
 ## What the machines show has happened, whoever did it: by itself, on the Systems screen, or because of another incident. Nobody can order it once more
 func already(i: Dictionary, wy: Dictionary) -> String:
 	var d := bld(); var fire: FireSite = w.works.fire if w.works != null else null; var water: Object = w.works.water if w.works != null else null

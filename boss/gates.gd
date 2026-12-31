@@ -98,11 +98,12 @@ func move(key: String, stand: String, sure := false) -> Dictionary:
 	if not c.ok: return b.no(c.why + ".", "ramp")
 	if c.late_s > 0.0 and not sure: return b.ask_sure("Then it has to wait about %s for the other one. Are you sure?" % b.span(c.late_s), "ramp")
 	if v.state == "here" or v.state == "leaving": return tow(key, stand, sure)
+	var more := BossAirlines.walk(stand) - BossAirlines.walk(v.stand) if v.stand != "" and Airport.stands[stand].kind == "gate" else 0
 	if v.ac_id != 0: var a: Aircraft = Sim.by_id(v.ac_id); a.stand = stand
 	else: for p in b.w.tr.pending: if p.get("key", "") == key: p.stand = stand
 	if b.w.f != null and Airport.stands[stand].kind == "remote": b.day.spend(0.4, "Buses")
 	moves += 1; refresh(); b.incidents.list.filter(func(i): return i.kind == "gate_blocked" and i.ref.get("waiting", 0) == v.ac_id and v.ac_id != 0).map(func(i): b.incidents._close(i, "Another gate"))
-	return b.yes("%s goes to %s%s." % [v.callsign, "gate " + stand if Airport.stands[stand].kind == "gate" else "stand " + stand, ". Two minutes more to walk" if c.walk_min > 1 else ""], "ramp")
+	return b.yes("%s goes to %s%s." % [v.callsign, "gate " + stand if Airport.stands[stand].kind == "gate" else "stand " + stand, ". That's %s minutes more to walk" % BossPanel.number(more) if more > 1 else ""], "ramp")
 const TOW := "A plane is being towed here"
 func tow(key: String, stand: String, sure := false) -> Dictionary:
 	var v := visit(key); if v.is_empty() or v.ac_id == 0: return b.no("There is nothing to tow yet.")
@@ -123,8 +124,9 @@ func hold(key: String, minutes := 5, _sure := false) -> Dictionary:
 func close(stand: String, minutes := 0, reason := "The boss closed it", _sure := false) -> Dictionary:
 	if not Airport.stands.has(stand): return b.no("Which one?")
 	b.w.close_stand(stand, reason if reason != "" else "Closed"); if minutes > 0: closed_until[stand] = b.time + minutes * 60.0
-	return b.yes("Stand %s is closed." % stand, "ramp")
-func open(stand: String, _sure := false) -> Dictionary: b.w.close_stand(stand, ""); closed_until.erase(stand); return b.yes("Stand %s is open again." % stand, "ramp")
+	return b.yes("%s is closed." % place(stand), "ramp")
+func open(stand: String, _sure := false) -> Dictionary: b.w.close_stand(stand, ""); closed_until.erase(stand); return b.yes("%s is open again." % place(stand), "ramp")
+static func place(stand: String) -> String: return ("Gate " if Airport.stands[stand].kind == "gate" else "Stand ") + stand
 func deice_first(key: String, _sure := false) -> Dictionary:
 	var a: Aircraft = _ac(key); if a == null or b.w.f == null: return b.no("It isn't here.", "snow")
 	b.w.f.deicing.queue.erase(a.id); b.w.f.deicing.queue.push_front(a.id); return b.yes("%s is next." % a.callsign, "snow")
@@ -139,7 +141,7 @@ func tick(_dt: float) -> void:
 		if a != null and a.phase == P.PARKED: a.stand = t.stand; a.pos = Airport.stand_pos(t.stand, a.type); b.happened("tow", "%s stands at %s now" % [a.callsign, t.stand], "stand:" + t.stand, "good")
 	for a: Aircraft in Sim.aircraft:       # one has landed and somebody still stands on its gate
 		if not a.is_arrival or not a.on_ground or a.stand == "" or a.phase == P.ARRIVED or a.phase == P.CRASHED or a.tags.has("boss_wait"): continue
-		var o := b.w.at_stand(a.stand); if o != null and o != a: a.tags.boss_wait = true; if b.incidents.can("gate_blocked"): b.incidents.start("gate_blocked", {"stand": a.stand, "callsign": a.callsign, "ac_id": o.id, "waiting": a.id})
+		var o := b.w.at_stand(a.stand); if o != null and o != a: a.tags.boss_wait = true; if b.incidents.can("gate_blocked"): b.incidents.start("gate_blocked", {"stand": a.stand, "callsign": o.callsign, "ac_id": o.id, "waiting": a.id, "waiting_cs": a.callsign})
 func clear_stand(i: Dictionary) -> void:
 	var a: Aircraft = Sim.by_id(i.ref.ac_id); if a == null or a.phase != P.PARKED: return
 	var c := best("ac%d" % a.id, 1); if not c.is_empty(): a.stand = c[0].stand; a.pos = Airport.stand_pos(a.stand, a.type)

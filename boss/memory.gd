@@ -8,7 +8,8 @@ extends RefCounted
 const PERSON := ["place", "state", "tired", "mood", "bond", "skill", "ill", "break_s", "desk", "talked"]
 const UPKEEP := ["spent", "budget", "stock", "cond", "notes", "coming", "_slot"]
 const DAY := ["number", "fig", "entries", "money", "_mean", "_n", "_t0"]
-const OPEN := ["stage", "heat", "cause", "_hold", "_fx", "_safe", "_worst", "_handed", "_orders", "_left_alone", "story", "large", "quiet", "sure"]
+const OPEN := ["stage", "heat", "cause", "_hold", "_fx", "_safe", "_worst", "_handed", "_orders", "_left_alone", "story", "large", "quiet", "sure", "bogus", "_pace"]
+const MORE := ["end", "snagged", "words"]      ## what only some of them have: how good the work was
 
 static func _read(o: Object, names: Array) -> Dictionary:
 	var d := {}; for n: String in names: var v: Variant = o.get(n); d[n] = v.duplicate(true) if v is Dictionary or v is Array else v
@@ -21,9 +22,10 @@ static func _lay(o: Object, d: Variant, names: Array) -> void:
 const PART := ["id", "fault", "n", "card", "branch", "door", "cam", "way", "sites", "line", "pump", "pos", "end", "aerial", "kind", "part"]
 static func of(b: BossBrain) -> Dictionary:
 	var s := {"v": 2, "time": b.time, "hands": b._hands, "open": [], "people": {}, "seat": b.staff.seat.duplicate(), "helper": b.staff.helper.duplicate(), "joined": b.staff.joined.duplicate(), "upkeep": _read(b.upkeep, UPKEEP), "day": _read(b.day, DAY), "trust": b.phones.trust.duplicate(), "rights": b.trust.on.duplicate(), "wrong": b.trust.wrong.duplicate(), "used": b.trust.used.duplicate(),
-		"after": b.after.list.duplicate(true), "count": b.after.count.duplicate(), "rate": b.runways.rate, "seen": b.runways.seen.duplicate(), "until": b.runways.until.duplicate(), "stands": b.gates.closed_until.duplicate(), "why": {}, "debts": [], "slots": [], "director": _read(b.director, ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"]),
+		"after": b.after.list.duplicate(true), "count": b.after.count.duplicate(), "rate": b.runways.rate, "rate_back": [b.runways.back.was, b.runways.back.set, b.runways.back.t - b.time] if not b.runways.back.is_empty() else [], "seen": b.runways.seen.duplicate(), "until": b.runways.until.duplicate(), "stands": b.gates.closed_until.duplicate(), "why": {}, "debts": [], "slots": [], "director": _read(b.director, ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"]),
 		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "ops": b.ops.save(), "channels": b.channels.keep(), "book": b.book.save(), "clerk": b.clerk.save(), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
-	s.door = b.door.save(); s.soon = b.incidents._soon.map(func(q: Dictionary) -> Dictionary: return {"left": q.t - b.time, "kind": q.kind, "ref": q.ref.duplicate()})
+	s.door = b.door.save(); s.soon = b.incidents._soon.map(func(q: Dictionary) -> Dictionary: return {"left": q.t - b.time, "kind": q.kind, "ref": q.ref.duplicate(), "owed": q.get("owed", "-")})
+	s.force = b.talk.force.keys(); s.stop = maxf(0.0, b.w.stop_until - Sim.time); s.close = maxf(0.0, b.talk.close_t - b.time)
 	for p: String in b.runways.until: s.why[p] = str(Sim.closed_runways.get(p, ""))
 	if b.incidents.minds != null: s.minds = b.incidents.minds.save()
 	if b.incidents.found != null: s.found = b.incidents.found.save()
@@ -38,7 +40,8 @@ static func of(b: BossBrain) -> Dictionary:
 	for i: Dictionary in b.incidents.list:
 		if b.ops.of(i) != null: s.open.append({"kind": i.kind, "id": i.id, "n": i.n, "age": b.time - i.t0, "ref": i.ref.duplicate(), "story": i.story.duplicate(true), "handed": i._handed, "op": b.ops.of(i).save()}); continue      # it goes on where it was, with its plane
 		if i._k.src == "plane" or i.kind == "flat_tyre": s.last.append({"title": i.title, "outcome": "The tyre was changed while you were away." if i.kind == "flat_tyre" else "It landed safely while you were away.", "ending": "good", "t1": b.time}); continue
-		var o := _pick(i, OPEN); o.kind = i.kind; o.id = i.id; o.n = i.n; o.age = b.time - i.t0; o.ref = i.ref.duplicate(); o.ref.ac_id = 0; o.ref.callsign = ""; o.needs = i._needs.map(func(n: Dictionary) -> Dictionary: return {"done": n.done, "left": n.left, "work": n.work}); o.used = i._used.duplicate(); o.x = _pick(i._x, PART)
+		var o := _pick(i, OPEN + MORE); o.kind = i.kind; o.wait = i._wait.map(func(w: Dictionary) -> Array: return [w.w.id, w.t - b.time]); for p: Array in BossSpare.PLAYED.values(): if p[0] == i.title: o.title = i.title
+		o.id = i.id; o.n = i.n; o.age = b.time - i.t0; o.ref = i.ref.duplicate(); o.ref.ac_id = 0; o.ref.callsign = ""; o.needs = i._needs.map(func(n: Dictionary) -> Dictionary: return {"done": n.done, "left": n.left, "work": n.work}); o.used = i._used.duplicate(); o.x = _pick(i._x, PART)
 		o.services = i.services.filter(func(v: Dictionary) -> bool: return v.state in ["coming", "there", "working"]).map(func(v: Dictionary) -> Dictionary: return {"id": v.id, "left_s": v.left_s, "need": v.need, "state": "coming" if v.state == "coming" else "there", "work": v.work})
 		o.who = i.tasks.filter(func(t: Dictionary) -> bool: return t.need >= 0 and t.state in ["waits", "going", "working"]).map(func(t: Dictionary) -> String: return t.who); s.open.append(o)
 	if b.phones.requests != null: s.requests = b.phones.requests.save()
@@ -78,7 +81,12 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 		for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary: _open(b, o)
 	else:
 		for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary and BossKinds.K.has(o.get("kind")): var k: Dictionary = BossKinds.K[o.kind]; b.upkeep.wear(k.sys, 12.0); if k.left != "": b.upkeep.notes.append({"t": b.time, "sys": k.sys, "text": k.left})
-	b.door.lay(s.get("door"), gone); if gone <= 0.0: for q: Variant in Keep.fit([], s.get("soon")): if q is Dictionary and BossKinds.K.has(q.get("kind")): b.incidents.later(q.kind, Keep.fit(60.0, q.get("left")), [], Keep.fit({}, q.get("ref")))
+	b.door.lay(s.get("door"), gone); if gone <= 0.0: for q: Variant in Keep.fit([], s.get("soon")): if q is Dictionary and BossKinds.K.has(q.get("kind")): b.incidents.later(q.kind, Keep.fit(60.0, q.get("left")), [], Keep.fit({}, q.get("ref"))); if str(q.get("owed", "-")) != "-": b.incidents._soon[-1].owed = str(q.owed)      # only patched: it asks whether somebody has mended it since
+	if gone <= 0.0:                                                                # what he had told the desks, and Center
+		for k: Variant in Keep.fit([], s.get("force")): if BossTalk.ORDERS.has(k): b.talk.force[k] = b.time
+		var c: float = Keep.fit(0.0, s.get("close")); b.talk.close_t = b.time + c if c > 0.0 else 0.0
+		var a: Array = Keep.fit([], s.get("rate_back")); if a.size() == 3: b.runways.back = {"was": clampi(int(a[0]), 10, 36), "set": int(a[1]), "t": b.time + float(a[2])}
+		b.w.stop_until = Sim.time + float(Keep.fit(0.0, s.get("stop"))); b.talk._obey()
 	b.ops.settle(); var l: int = Keep.fit(-9, s.get("lesson")); b.lesson.on = l != -9 and hours <= 0.0; b.lesson.at = -1; b.lesson.from = maxi(0, l)
 	b.book.lay(Keep.fit({}, s.get("book"))); b.book.now = b.time; b.book.quiet = false; if hours >= 0.75: b.book.away("The team saw to it while you were away.")
 	b.clerk.lay(Keep.fit({}, s.get("clerk")), hours)
@@ -138,9 +146,12 @@ static func _open(b: BossBrain, o: Dictionary) -> void:
 		if k == "server_hang": i.ref.machine = i._x.id
 		if k == "tx_stuck" and i._x.has("pos"): i.ref.desk = i._x.pos
 	for q: String in OPEN: if o.has(q): i[q] = Keep.fit(i[q], o[q])
+	for q: String in MORE: if o.has(q): i[q] = o[q]
+	for a: Variant in Keep.fit([], o.get("wait")): if a is Array and a.size() == 2: for w: Dictionary in i._ways: if w.id == a[0]: i._wait.append({"t": b.time + float(a[1]), "w": w})      # it is on its way, and paid for
 	var no: int = Keep.fit(i.n, o.get("n")); if no > 0 and no < 100 and not b.incidents.list.any(func(x: Dictionary) -> bool: return x != i and x.n == no): i.n = no
-	i.stage = clampi(i.stage, 0, 3); i.stage_word = BossKinds.STAGE[i.stage]; i.t0 = b.time - float(o.get("age", 0.0)); i._used = Keep.fit({}, o.get("used")); for u: String in i._used.keys(): if i._used[u] == "going": i._used.erase(u)
-	i.told.text = i._k.say[i.stage]; if b.incidents.minds != null: b.incidents.minds.again(i)
+	i.stage = clampi(i.stage, 0, 3); i.stage_word = BossKinds.STAGE[i.stage]; i.t0 = b.time - float(o.get("age", 0.0)); i._used = Keep.fit({}, o.get("used")); for u: String in i._used.keys(): if i._used[u] == "going" and not i._wait.any(func(a: Dictionary) -> bool: return a.w.id == u): i._used.erase(u)
+	i.told.text = i._k.say[i.stage]; for p: Array in BossSpare.PLAYED.values(): if p[0] == o.get("title", ""): i.title = p[0]; i.told.text = p[1] if i.stage == 0 else i.told.text
+	if b.incidents.minds != null: b.incidents.minds.again(i)
 	for st: int in i.stage + 1: b.incidents.real.stage(i, st)                      # what an earlier stage has closed is closed too
 	if i._used.get("close:rwy", "") == "yes" or i._used.get("tell:one_runway", "") == "yes": b.incidents.real.way_done(i, {"id": "close:rwy"})
 	var n: Array = Keep.fit([], o.get("needs"))

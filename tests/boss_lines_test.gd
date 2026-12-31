@@ -109,7 +109,7 @@ func _tables() -> void:
 		for n in d.needs.size():
 			var l: Array = BossPhrases.HALF.get(k, []); if n >= l.size() or l[n].is_empty(): fails.append("nobody can say that it is half done: %s, %s" % [k, d.needs[n][2]]); continue
 			for e: String in l[n]: ok(e != d.needs[n][2] and not e.begins_with("Done") and e.ends_with(".") and e[0] == e[0].to_upper(), "%s: nobody talks like that: %s" % [k, e])
-	var hole := RegEx.create_from_string("\\{(\\w+)\\}"); var known := ["t", "_t", "at", "At", "rw", "cs", "Cs", "teller", "Teller", "job", "n", "N", "name", "Name", "with", "thing", "Thing"]; var conds := {}
+	var hole := RegEx.create_from_string("\\{(\\w+)\\}"); var known := ["t", "_t", "at", "At", "rw", "cs", "Cs", "Next", "teller", "Teller", "job", "n", "N", "name", "Name", "with", "thing", "Thing"]; var conds := {}
 	for l: Array in all:
 		var e: String = l[1][1] if l[1] is Array else l[1]; if l[1] is Array: for c: String in str(l[1][0]).split(" "): conds[c.trim_prefix("!").get_slice(":", 0)] = true
 		for m: RegExMatch in hole.search_all(e): ok(m.get_string(1) in known, "%s: nobody knows what %s is" % [l[0], m.get_string(0)])

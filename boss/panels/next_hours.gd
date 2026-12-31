@@ -20,7 +20,7 @@ func turn(way: int) -> bool:
 	hand.bar_now(); hand.take("bar", l[posmod(l.find(hand.bar) + way, l.size())]); return true
 func paint() -> void:
 	if asleep("What comes", "Sit down, and you see what comes."): return
-	var h: int = hand.hours; _span = h * 3600.0 + 600.0; _t0 = b.time - 600.0; top("What comes", "%d jobs planned, %d due" % [b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state in ["planned", "walking", "working"]).size(), b.upkeep.list(true).size()])
+	var h: int = hand.hours; _span = h * 3600.0 + 600.0; _t0 = b.time - 600.0; top("What comes", "%s planned, %d due" % [count(b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state in ["planned", "walking", "working"]).size(), "job"), b.upkeep.list(true).size()])
 	top_tabs([[3, "3 hours"], [6, "6 hours"], [12, "12 hours"]], h, func(v: int) -> void: hand.hours = v; hand.chosen.emit("next"))
 	if b.time - _fc_at > 8.0 or _fc_h != h or b.time < _fc_at: _fc = b.day.forecast(h); _fc_at = b.time; _fc_h = h
 	var y0 := TOP + 32.0; var step := {3: 1800.0, 6: 3600.0, 12: 7200.0}[h] as float; var sod := Sim.hour * 3600.0; var t := ceilf((sod - 600.0) / step) * step - sod + b.time
@@ -43,7 +43,7 @@ func _foot(y: float) -> void:
 ## What the job is that one has touched: [words, does something stand in its way]
 func _job(x: Dictionary) -> Array:
 	if x.is_empty(): return ["No work is planned, and nothing is due.", false]
-	var id := str(hand.bar.get("machine", "")); var who := ""; var late := false; if hand.bar.has("slot"): for s: Dictionary in b.upkeep.slots: if s.id == hand.bar.slot: id = s.machine; who = s.who; late = s.late
+	var id := str(hand.bar.get("machine", "")); var who := str(x.get("who", "")); var late := false; if hand.bar.has("slot"): for s: Dictionary in b.upkeep.slots: if s.id == hand.bar.slot: id = s.machine; who = s.who; late = s.late
 	var m: Dictionary = b.upkeep.machine(id); if m.is_empty(): return ["", false]
 	var o := "Takes %s.%s" % [BossBrain.mins(m.needs_min * 60.0), " Meanwhile: %s." % BossBrain.low(m.closes) if m.closes != "" else ""]; if late: return [o + " Nobody is free to do it.", true]
 	var c: Dictionary = b.upkeep.check(id, x.t0, who) if x.new or hand.shift_min != 0.0 else {"text": "Fine."}; return [o + (" " + c.text if c.text != "Fine." else ""), c.text != "Fine."]

@@ -14,6 +14,7 @@ const ORDERS := {"space": ["APP", "more room between planes"], "close": ["APP", 
 var b: BossBrain
 var waiting := {}                        ## id -> {text, options: [{id, label, do: Callable}], t}
 var force := {}                          ## order -> the time it began
+var close_t := 0.0                       ## b.time when "closer together" ends by itself, 0 = when he says so
 var _log := {}                           ## id -> [{t, me, text}]
 var _due: Array = []                     ## answers on their way: [t, id, Callable]
 var _told := {}                          ## id + matter -> when they last came with it
@@ -147,7 +148,7 @@ func _reply(id: String, what: String) -> void:
 			_push(id)
 		"drop":
 			if x.task.is_empty(): _says(id, _by(id, "nothing_on")); return
-			_object(id, _by(id, "drop"), func() -> void: b.staff.call_off(id))
+			_object(id, _by(id, "drop"), func() -> void: b.staff.call_off(id), [], ["Yes, come back", "No, finish it"])
 func _push(id: String) -> void:
 	var x: Dictionary = b.staff.p[id]; if x.task.is_empty(): return
 	x.task.pushed = true; x.task.left *= 0.72; x.tired = minf(100.0, x.tired + 7.0); x.mood = maxf(0.0, x.mood - 2.0); _says(id, _by(id, "hurry" if b.lines._used.get("hurry" + id, -9e9) < b.time - 1500.0 else "push")); b.lines._used["hurry" + id] = b.time
@@ -177,9 +178,9 @@ func _ramp() -> String:
 	bad.sort_custom(func(l: Array, r: Array) -> bool: return l[0] > r[0]); var t: Dictionary = b.ramp._queue(bad[0][1])[0]
 	return {"fuel": "I'm short of fuel trucks. %s waiting, %s is next.", "bags": "Not enough hands for the bags. %s waiting, %s is next.", "clean": "The cleaners can't keep up. %s waiting, %s is next."}[bad[0][1]] % [BossBrain.up(_n(bad[0][0], "plane")), t.cs]
 ## With a reason against it. The boss can insist; that costs a little of their liking
-func _object(id: String, text: String, f: Callable, other := []) -> void:
-	var o := [["do", "Do it anyway", func() -> void: _insist(id); f.call()]]; if not other.is_empty(): o.append(other)
-	o.append(["leave", "You're right, leave it", func() -> void: _says(id, _by(id, "kept")); b.staff.p[id].bond = minf(100.0, b.staff.p[id].bond + 1.5)]); ask(id, "object", text, o)
+func _object(id: String, text: String, f: Callable, other := [], words := ["Do it anyway", "You're right, leave it"]) -> void:
+	var o := [["do", words[0], func() -> void: _insist(id); f.call()]]; if not other.is_empty(): o.append(other)
+	o.append(["leave", words[1], func() -> void: _says(id, _by(id, "kept")); b.staff.p[id].bond = minf(100.0, b.staff.p[id].bond + 1.5)]); ask(id, "object", text, o)
 func _insist(id: String) -> void: var x: Dictionary = b.staff.p[id]; x.bond = maxf(0.0, x.bond - 3.0); x.mood = maxf(0.0, x.mood - 4.0)
 
 # ------------------------------------------------------------------ instructions to the desks
@@ -193,7 +194,7 @@ func _told_to(id: String, what: String) -> void:
 			if force.has("close"): _says(id, "Closer than this isn't allowed."); return
 			var why := "In this visibility? If one of them needs longer on the runway, the next one has to go around." if wx.vis_sm < 3.0 else ("The runway is wet, they need longer to get off it. I'd rather not." if wx.precip != "none" else ("I'm at my limit as it is. Closer means faster, and I can't talk any faster." if b.staff.load_of("APP") > 0.72 else ""))
 			var f := func() -> void: _on("close"); _says(id, _by(id, "close_ok"))
-			if why != "": _object(id, why, f, ["short", "Only for ten minutes", func() -> void: _on("close"); b.later_do(600.0, func() -> void: if force.has("close"): _off("close"); _says(id, "That's ten minutes. I'm giving them their room back.")); _says(id, "Ten minutes. I can do that.")])
+			if why != "": _object(id, why, f, ["short", "Only for ten minutes", func() -> void: _on("close"); close_t = b.time + 600.0; _says(id, "Ten minutes. I can do that.")])
 			else: f.call()
 		"no_landing":
 			var f := func() -> void: _on("no_landing"); b.w.stop_until = Sim.time + 600.0; b.phones.trust.center = maxf(0.0, b.phones.trust.center - 4.0); _says(id, "I'm sending them round. Ten minutes, not longer.")
@@ -216,6 +217,7 @@ func _least_fuel() -> float:
 	var l := 999.0; for a: Aircraft in Sim.aircraft: if a.phase == Aircraft.Phase.ARRIVAL and a.fuel_min > 0.0: l = minf(l, a.fuel_min)
 	return l
 func _on(k: String) -> void:
+	if k in ["space", "close"]: close_t = 0.0
 	if k == "space": force.erase("close")
 	if k == "close": force.erase("space")
 	force[k] = b.time; _obey()
@@ -243,6 +245,7 @@ func tick(dt: float) -> void:
 		var t := _by(id, "held_self" if m == "held" else ("left" if m == "object" else "never_mind")); if m != "held": _note(id, false, t); continue      # nobody calls to say that it is settled
 		_says(id, t); for k: String in ["no_takeoff", "no_push", "no_clearance"]: if ORDERS[k][0] == b.staff.p[id].desk: _off(k)
 	if force.has("no_landing") and Sim.time > b.w.stop_until: _off("no_landing"); var a: String = b.staff.seat.get("APP", ""); if b.staff.p.has(a): _says(a, "Ten minutes are over. They're coming in again.")
+	if close_t > 0.0 and b.time > close_t: close_t = 0.0; if force.has("close"): _off("close"); var a: String = b.staff.seat.get("APP", ""); if b.staff.p.has(a): _says(a, "That's ten minutes. I'm giving them their room back.")
 	_check -= dt; if _check > 0.0: return
 	_check = 4.0; for d: String in DESKS: if _desk(d): return
 ## You have asked for twenty minutes more. He counts them

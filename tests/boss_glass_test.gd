@@ -139,6 +139,17 @@ func _meaning(br: BossBrain, by: Dictionary, h: BossHand, rig: Object) -> int:
 		var l: Array = br.incidents.open(); var at: Array = l.map(func(i: Dictionary) -> String: return i.place); for i: Dictionary in l: i.place = "level:B"
 		h.camera.follow = true; for k in range(1, 7): h.take("camera", k); await _check([by.camera], ""); n += 1; var t: Array = _says(by.camera); ok(not "No camera" in " ".join(PackedStringArray(t)) and by.camera[2].FIXED.filter(func(f: Array) -> bool: return t.any(func(s: String) -> bool: return s.begins_with(f[1]))).size() >= 4, "camera: with number %d there is an empty picture: %s" % [k, t])
 		for k in l.size(): l[k].place = at[k]
+	if by.has("people"):      # one of a thing is no plural
+		var q0: Dictionary = br.w._q; h.people_page = "shifts"; h._kept.clear(); br.w._q = {"TWR": {"planes": 1, "waiting": 1, "wait": 10.0, "cs": []}}; await _check([by.people], ""); n += 1; _one("people", _says(by.people)); br.w._q = q0
+		var r_: String = BossTrust.RIGHTS.keys()[0]; var u0: int = br.trust.used.get(r_, 0); br.trust.used[r_] = 1; h.people_page = "trust"; h.person = BossTrust.RIGHTS[r_][0]; h._kept.clear(); await _check([by.people], ""); n += 1; _one("people", _says(by.people)); br.trust.used[r_] = u0
+	if by.has("next"): var sl: Array = br.upkeep.slots.duplicate(); br.upkeep.slots = [{"id": 1, "machine": "lifts", "name": "Lift", "t0": br.time + 600.0, "t1": br.time + 1200.0, "who": "olav", "state": "planned", "closes": "", "late": false}]; await _check([by.next], ""); n += 1; _one("next", _says(by.next)); br.upkeep.slots = sl
+	if by.has("airport"):
+		var ac: Aircraft = Sim.aircraft[0]; var keep := [ac.phase, ac.on_ground, ac.approach_runway, ac.pos, ac.assigned_runway]; ac.phase = Aircraft.Phase.ARRIVAL; ac.on_ground = false; ac.approach_runway = Sim.rwy_config.arr[0]; ac.assigned_runway = ac.approach_runway; ac.pos = Vector3(0, 100, 0)
+		var shut: Dictionary = Sim.closed_runways.duplicate(); Sim.closed_runways.clear(); var others: Array = Sim.aircraft.duplicate(); Sim.aircraft.assign([ac])
+		for d: float in [0.3, 1.0, 1.4, 4.0]:
+			var x: float = Airport.rwy_local(ac.approach_runway, ac.pos).x; ac.pos += _along(ac, -d * Units.M_PER_NM - x); await _check([by.airport], ""); n += 1; _one("airport", _says(by.airport)); var t: Array = _says(by.airport).filter(func(s: String) -> bool: return s.begins_with("Next one"))
+			ok(t.size() == 1 and not "0 miles" in t[0] and ("4 miles" in t[0]) == (d == 4.0), "airport: a plane is %.1f miles out, and it says %s" % [d, t])
+		Sim.aircraft.assign(others); Sim.closed_runways.assign(shut); ac.phase = keep[0]; ac.on_ground = keep[1]; ac.approach_runway = keep[2]; ac.pos = keep[3]; ac.assigned_runway = keep[4]
 	for id: String in BossSystems.S: ok(br.systems.without(id).length() > 20, "systems: nobody says what is missing without %s" % id)
 	if by.has("systems") and br.w.bld != null and br.w.works != null:
 		var d: Building = br.w.bld; d.set_breaker("rack_c", false); d.rack_temp = 43.0; for s: Dictionary in br.w.works.power.strings: s.health = 1.0; s.on = true
@@ -146,4 +157,7 @@ func _meaning(br: BossBrain, by: Dictionary, h: BossHand, rig: Object) -> int:
 		ok("2 of 3" in t and "43 °C" in t and ("3 of 4 work" in t or d.on_battery()), "systems: a rack and a battery string are off, and the picture says %s" % [t.slice(0, 40)])
 		ok(br.systems.one("computers").state == "watch" and br.systems.one("cooling_unit").state == "bad" and br.systems.one("batteries").state in ["watch", "bad"], "systems: the colours: %s" % [["computers", "cooling_unit", "batteries"].map(func(s: String) -> String: return br.systems.one(s).state)])
 	return n
+func _one(k: String, l: Array) -> void: var r := RegEx.create_from_string("(^|[^0-9.])1 (planes|jobs|times|miles)"); for t: String in l: ok(r.search(t) == null, "%s: “%s”" % [k, t])
+## So far along the approach
+func _along(ac: Aircraft, m: float) -> Vector3: var o := Airport.rwy_local(ac.approach_runway, ac.pos); var e := Airport.rwy_local(ac.approach_runway, ac.pos + Vector3(1, 0, 0)); var z := Airport.rwy_local(ac.approach_runway, ac.pos + Vector3(0, 0, 1)); return Vector3(e.x - o.x, 0, z.x - o.x) * m
 func ok(c: bool, t: String) -> void: if not c and not fails.has(t): fails.append(t)

@@ -230,7 +230,9 @@ func _report(who: String, text: String) -> String:
 	_told[k] = b.time; if plane or b.incidents.hidden(i): return text                                                        # the crew's own words, passed on
 	var other: Array = BossPhrases.AGAIN.get(i.kind, {}).get(st, []); if not _told.keys().any(func(x: String) -> bool: return x.begins_with(i.kind + "|") and not x.begins_with(_id(i, 0).trim_suffix("0"))): other = other.filter(func(t: String) -> bool: return not _twice(t))      # "again" only when it has happened before
 	var l := [text] + other; if _others(text, who): l = l.filter(func(e: Variant) -> bool: return not _others(e[1] if e is Array else e, who)) if other.any(func(e: Variant) -> bool: return not _others(e[1] if e is Array else e, who)) else l
-	return pick(l, {"who": who, "inc": i, "cs": str(i.ref.callsign)})
+	return pick(l, {"who": who, "inc": i, "cs": str(i.ref.callsign), "next": _waits(i)})
+## The plane that has landed and cannot get to its gate, "" when none is down yet
+static func _waits(i: Dictionary) -> String: var a: Aircraft = Sim.by_id(int(i.ref.get("waiting", 0))); return a.callsign if a != null and a.on_ground else ""
 static func _twice(t: String) -> bool: return [" again", "nother ", " back in ", " back to "].any(func(w: String) -> bool: return w in t)
 static func _id(i: Dictionary, st: int) -> String: return "%s|%d|%d" % [i.kind, roundi(i.t0 * 2.0), st]
 func there(i: Dictionary, who: String, plane := false) -> String:

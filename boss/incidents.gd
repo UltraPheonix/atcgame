@@ -3,7 +3,7 @@ extends RefCounted
 ## The heart of boss mode: everything that gets worse if nobody deals with it, many at a time. What an incident is made of is in boss/kinds.gd,
 ## what it does to the simulated machines in boss/real.gd. Nothing here ends because time has passed: somebody has to do something about it.
 
-const SERVICE := {"ambulance": ["The ambulance", 330.0, 0.0], "police": ["The police", 300.0, 0.0], "firm": ["The firm", 110.0, 1.0], "tanker": ["The tanker", 280.0, 2.0], "buses": ["Buses", 140.0, 1.0], "town_fire": ["The town's fire engine", 420.0, 6.0]}
+const SERVICE := {"ambulance": ["The ambulance", 330.0, 0.0], "police": ["The police", 300.0, 0.0], "firm": ["The firm", 110.0, 1.0], "tanker": ["The tanker", 280.0, 2.0], "buses": ["The buses", 140.0, 1.0], "town_fire": ["The town's fire engine", 420.0, 6.0]}
 const LEAD := {"technicians": ["olav", "bea"], "airfield": ["ops1", "electric"], "fire": ["chief"], "ramp": ["ramp", "tug"], "snow": ["snow"], "security": ["guard"], "liaison": ["liaison"], "controllers": ["walter"]}
 const MAYBE := ["stranger", "deer", "bag_alone", "fence_hole", "door_open", "drone"]      ## what people sometimes only think they have seen
 const NOTHING := {"stranger": ["Found him. He works here, he just forgot his vest.", "Nobody here. I've looked everywhere."], "deer": ["No deer. Just a couple of bushes in the wind.", "They're outside the fence. No problem."], "bag_alone": ["Found the owner. She was getting a coffee.", "It belongs to the cleaning crew. All good."],
@@ -38,6 +38,8 @@ var found: BossFound = null
 ## Two of a kind (boss/spare.gd). second: [title, words] while the second one of two gives up
 var spare: BossSpare = null
 var second: Array = []
+## "The police are here", "The ambulance is here"
+static func are(name: String, one: String, many: String) -> String: return "%s %s" % [name, many if name in ["The police", "The buses"] else one]
 func hidden(i: Dictionary) -> bool: return found != null and found.open(i.id)
 
 # ================================================================== questions
@@ -104,10 +106,10 @@ func way_ok(i: Dictionary, w: Dictionary) -> String:
 	if spare != null and w.id in ["switch:quick", "switch:tx"]: var none: String = spare.none_left(i.kind); if none != "": return none
 	if String(w.id).get_slice(":", 0) in ["switch", "try", "help"]: var r := b.systems.remote_block(i.system); if r != "": return r
 	return real.way_block(i, w)
-func best_free(role: String, place: String) -> String:
+func best_free(role: String, place: String, idle := false) -> String:
 	var best := ""; var bs := INF; var able := b.staff.able(role)
 	for who in able:
-		var x: Dictionary = b.staff.p[who]; if not x.task.is_empty() and not x.task.has("slot") or x.desk != "" or x.state in ["away", "aside", "break"]: continue
+		var x: Dictionary = b.staff.p[who]; if not x.task.is_empty() and (idle or not x.task.has("slot")) or x.desk != "" or x.state in ["away", "aside", "break"]: continue
 		var s: float = b.staff.eta(who, place) + 120.0 / able[who] + x.tired; if s < bs: bs = s; best = who
 	return best
 ## What a sensible person would order next. skill: how often it is really the best
@@ -200,6 +202,7 @@ func _words(i: Dictionary) -> void:
 	elif i.where == "Runway": i.where = "Runway " + (str(r.end) if r.end != "" else BossWorld.rw(r.pair)) if r.end != "" or r.pair != "" else "At the runways"
 	elif i.place == "stand": i.place = "stand:" + r.stand; i.where = "%s %s" % ["Gate" if Airport.stands.get(r.stand, {}).get("kind", "") == "gate" else "Stand", r.stand]
 	elif i.place == "desk": i.place = "desk:" + r.desk; i.where = "%s desk" % Airport.POSITION_NAMES[StringName(r.desk)]; var w: String = b.staff.seat.get(r.desk, ""); r.person = w if b.staff.p.has(w) else ""
+	if r.get("waiting_cs", "") != "" and i.kind == "gate_blocked": i.title = "%s is still on %s's gate" % [r.callsign, r.waiting_cs]
 	if r.callsign != "" and not r.callsign in i.title: i.title = String(i.title).replace("A plane's", r.callsign + ":").replace("A plane", r.callsign); if not r.callsign in i.title: i.where += ", " + r.callsign
 	i.pos = b.place_pos(i.place)
 ## Who reports it: whoever sees it, has it on his panel or hears it from where he is now. When nobody of ours can know, somebody has rung up the ones who look after it
@@ -396,7 +399,8 @@ func drop_task(t: Dictionary, stop := true) -> void:
 	if t.job != 0: b.w.drop_job(t.job); t.job = 0
 	if not i.is_empty() and t.need >= 0: i._needs[t.need].left = t.left; i._needs[t.need].task = 0
 	if stop: t.state = "stopped"; if t.way != "" and not i.is_empty(): i._used.erase(t.way)
-	if stop and t.has("slot"): b.upkeep.leave(t.slot); t.slot.state = "planned"; t.slot.who = ""; t.slot.t0 = b.time + 900.0; t.slot.t1 = t.slot.t0 + BossUpkeep.M[t.slot.machine][1] * 60.0; b.touch("upkeep")      # a service that was stopped is done later
+	if t.has("slot"): b.upkeep.leave(t.slot)      # nobody is at it: the machine runs again until he is back
+	if stop and t.has("slot"): t.slot.state = "planned"; t.slot.who = ""; t.slot.t0 = b.time + 900.0; t.slot.t1 = t.slot.t0 + BossUpkeep.M[t.slot.machine][1] * 60.0; b.touch("upkeep")      # a service that was stopped is done later
 	if x.task == t: x.task = {}; x.then = Callable(); if x.desk == "": x.since = b.time; _turn_round(t.who, stop)
 	if not i.is_empty(): if i.owner == t.who and stop: i.owner = ""
 func _free(t: Dictionary) -> void:
@@ -423,6 +427,7 @@ func tick(dt: float) -> void:
 	for s in _soon.duplicate():
 		if b.time < s.t: continue
 		_soon.erase(s); if s.get("owed", "") != "" and b.upkeep.debt(s.owed).is_empty(): continue      # it was only patched, and somebody has mended it since
+		if int(s.ref.get("ac_id", 0)) != 0 and BossKinds.K[s.kind].place == "stand": var a: Aircraft = Sim.by_id(int(s.ref.ac_id)); if a == null or a.phase != Aircraft.Phase.PARKED: continue      # that plane has left meanwhile
 		if s.has("owed") and spare != null:                    # what comes back and the last one of two have one budget
 			if not spare.may_fail(): _soon.append(s.merged({"t": b.time + 60.0}, true)); continue
 			spare.fails.append(b.time)
@@ -445,6 +450,7 @@ func _run(i: Dictionary, dt: float) -> void:
 	if busy > 0.0: h *= 0.4 if alone else 0.14
 	elif i.tasks.any(func(t): return t.state == "going"): h *= 0.6      # somebody is on the way and talks them through it
 	if i._needs[0].done: h *= 0.1
+	elif found != null and found.near(i.id): h *= 0.45
 	var rate: float = 0.25 / g * b.lv.speed * h * float(i.get("_pace", 1.0)); var was: float = i.heat; i.heat = clampf(i.heat + rate * dt - (0.0004 * dt if busy > 0.0 and i.heat > 0.3 else 0.0), 0.0, 1.0 if not i.get("bogus", false) else 0.22)
 	i.trend = "worse" if h > 0.4 else ("better" if i.heat < was else "held"); i._rate = rate
 	var st := clampi(int(i.heat * 4.0), 0, 3); if st > i.stage: _stage(i, st)
@@ -460,10 +466,11 @@ func _run(i: Dictionary, dt: float) -> void:
 	elif i._idle > (b.lv.patience * (0.4 if i.large else (1.5 if i._left_alone else 1.0))) and (i.stage >= 1 or i.large): i._idle = b.lv.patience * 0.55; _alone(i)
 	if b.time - i._key > 2.0: i._key = b.time; _refresh(i)
 
-## Grace and the firms do it without him
+## Grace does it without him: with a firm when a machine is broken, else with whoever has a say in it
 func _others(i: Dictionary) -> void:
-	i._worst = 3; b.day.spend(8.0 if i.large else 5.0, "A firm for: %s" % i.title); b.day.hit("people", 1.5, "Nobody decided about it: %s" % i.title); for w: String in b.staff.p: b.staff.p[w].bond = maxf(0.0, b.staff.p[w].bond - 0.6)
-	_tell(i, "liaison", "Nobody decided, so I called a firm. It's done now, but it wasn't cheap."); for n in i._needs.size(): if i.state != "closed" and not i._needs[n].done: _need_done(i, n)
+	var firm: bool = i.system != "" and i.team in ["technicians", "airfield", "ramp"] and not i.kind in ["birds", "debris", "deer", "low_fog"]
+	i._worst = 3; b.day.spend(8.0 if i.large else 5.0, ("A firm for: %s" if firm else "Settled without you: %s") % i.title); b.day.hit("people", 1.5, "Nobody decided about it: %s" % i.title); for w: String in b.staff.p: b.staff.p[w].bond = maxf(0.0, b.staff.p[w].bond - 0.6)
+	_tell(i, "liaison", "Nobody decided, so I called a firm. It's done now, but it wasn't cheap." if firm else "Nobody decided, so I've rung round until somebody did. It's over now, but it has cost us."); for n in i._needs.size(): if i.state != "closed" and not i._needs[n].done: _need_done(i, n)
 	if i.state != "closed": _close(i, "Settled by others")
 func _work(i: Dictionary, t: Dictionary, dt: float) -> void:
 	if t.job != 0:                       # the airfield teams do it in the real simulation: ask for the runway, drive on, work, come back
@@ -490,7 +497,7 @@ func _serve(i: Dictionary, s: Dictionary, dt: float) -> void:
 	match s.state:
 		"coming":
 			s.left_s -= dt * (1.0 if b.fx_none("phones") else 0.7)
-			if s.left_s <= 0.0: s.state = "there"; s.left_s = s.work; _tell(i, "", "%s is here." % s.name); b.happened("service", "%s is here" % s.name, i.place, "info", i.id)
+			if s.left_s <= 0.0: s.state = "there"; s.left_s = s.work; _tell(i, "", are(s.name, "is here.", "are here.")); b.happened("service", are(s.name, "is here", "are here"), i.place, "info", i.id)
 		"there", "working":
 			var n: int = s.need; if n >= 0 and i._needs[n].after >= 0 and not i._needs[i._needs[n].after].done: return
 			if i.kind in ["bird_strike", "engine_fail", "smoke_cabin", "gear_stuck"] and not i._landed: return
@@ -500,13 +507,13 @@ func _serve(i: Dictionary, s: Dictionary, dt: float) -> void:
 			if n >= 0: _need_done(i, n)
 			else: i._hold *= 0.8
 func _stage(i: Dictionary, st: int) -> void:
-	var old: int = i.stage; i.stage = st; i._worst = maxi(i._worst, st); i.stage_word = BossKinds.STAGE[st]; i._left_alone = false; var k: Dictionary = i._k
+	var old: int = i.stage; i.stage = st; i._worst = maxi(i._worst, st); i.stage_word = BossKinds.STAGE[st]; i._left_alone = false; var k: Dictionary = i._k; var text: String = k.say[st] if not i._landed or st == 0 or b.ops.of(i) != null else BossReal.DOWN[st - 1] % i.ref.callsign
 	for n in i._needs: if not n.done: n.left *= 1.2 if st < 3 else 1.35; n.work = maxf(n.work, n.left)
 	if st >= 2: i.sure = true; if i.quiet: _up(i)
 	var who := _at_desk(i); if who == "": who = i.told.who
-	_tell(i, who, k.say[st]); i.told = {"who": who, "how": "radio", "text": k.say[st]}; if i.large or st == 2: b.say(who, k.say[st], "radio")
+	_tell(i, who, text); i.told = {"who": who, "how": "radio", "text": text}; if i.large or st == 2: b.say(who, text, "radio")
 	real.stage(i, st); _hurt(i, [0.0, 0.35, 1.0, 1.7][st]); _lead(i); _refresh(i)
-	b.staged.emit(i, old, st); b.happened("worse", "%s: %s" % [i.title, k.say[st]], i.place, "bad" if st >= 2 else "warn", i.id); b.touch("incidents")
+	b.staged.emit(i, old, st); b.happened("worse", "%s: %s" % [i.title, text], i.place, "bad" if st >= 2 else "warn", i.id); b.touch("incidents")
 func _lead(i: Dictionary, less := 1.0) -> void:
 	if list.size() >= b.lv.many + 4.0: return                   # who is under water already does not get more water
 	for l in i._k.get("leads", {}).get(i.stage, []):
@@ -554,7 +561,7 @@ func _refresh(i: Dictionary) -> void:
 			"going": i.status = "%s comes, there %s" % [n, b.clock(b.time + b.staff.p[best.who].left_s)]
 			_: i.status = "Waits for %s, busy" % b.staff.the(best.who); i.waits = "person"
 	elif i.owner != "": i.status = "%s takes over" % b.staff.The(i.owner); i.waits = ""
-	elif not sv.is_empty() and not i._needs.any(func(nd): return not nd.done and nd.service == "" and nd.task == 0 and not nd.opt): i.status = "%s %s" % [sv[0].name, "is working" if sv[0].state == "working" else ("is here" if sv[0].state == "there" else "comes, here %s" % b.clock(b.time + sv[0].left_s))]; i.waits = "outside"
+	elif not sv.is_empty() and not i._needs.any(func(nd): return not nd.done and nd.service == "" and nd.task == 0 and not nd.opt): i.status = are(sv[0].name, "is working", "are working") if sv[0].state == "working" else (are(sv[0].name, "is here", "are here") if sv[0].state == "there" else are(sv[0].name, "comes", "come") + ", here %s" % b.clock(b.time + sv[0].left_s)); i.waits = "outside"
 	elif i._needs[0].done and i._eta > 0.0 and not i._landed: i.status = "All ready, it lands %s" % b.clock(b.time + i._eta); i.waits = "outside"
 	elif i._handed != "": i.status = "%s has it" % b.staff.The(i._handed); i.waits = "person"
 	elif i._hold < 0.5: i.status = "Held for now. Waits for you"

@@ -45,7 +45,7 @@ func _shifts() -> void:
 		var r := Rect2(0, y, size.x, h); var x: Dictionary = b.staff.person(d.who) if b.staff.p.has(d.who) else {}; var hot: bool = not x.is_empty() and touch(r, func() -> void: hand.take("person", d.who)); if hot or d.who == hand.person and d.who != "": draw_rect(r, UiKit.UP2 if not hot else UiKit.UP)
 		UiKit.hline(self, 0, size.x, r.end.y); put(18, y + 6, 200, 36, _desk(d.pos), 26, UiKit.ON, true); put(18, y + 42, 220, 32, ("You" if d.boss else name_of(d.who)) if d.who != "" else "Nobody", 24, UiKit.WAIT if d.who == "" else UiKit.TEXT)
 		if d.helper != "": put(18, y + 72, 240, 30, "with %s" % name_of(d.helper), 21, UiKit.DIM)
-		put(250, y + 6, size.x - 264, 34, "%d planes, %d waiting" % [d.planes, d.waiting], 23, {"bad": UiKit.WAIT, "watch": UiKit.ARR}.get(d.state, UiKit.TEXT)); var rule: String = b.talk.rule(d.pos); if rule != "": put(250, y + 66, size.x - 264, 30, "You said: " + rule, 21, UiKit.ARR)
+		put(250, y + 6, size.x - 264, 34, "%s, %d waiting" % [count(d.planes, "plane"), d.waiting], 23, {"bad": UiKit.WAIT, "watch": UiKit.ARR}.get(d.state, UiKit.TEXT)); var rule: String = b.talk.rule(d.pos); if rule != "": put(250, y + 66, size.x - 264, 30, "You said: " + rule, 21, UiKit.ARR)
 		if not x.is_empty(): fit(250, y + 38, size.x - 264, 30, "%s, sitting there for %d min" % [x.tired_word, int(minf(x.since_min, 599.0))], 21, UiKit.WAIT if x.tired >= 72.0 else UiKit.DIM)
 		y += h
 
@@ -55,7 +55,7 @@ func _alone() -> void:
 	if l.is_empty(): put(18, y, size.x - 30, 34, "Nothing. A desk is enough to decide." if c.get("desk", "") != "" else "Nothing.", 23, UiKit.DIM)
 	for q: Dictionary in l:
 		var ws := UiKit.wrap(q.text, size.x - 190.0, 23); var h := maxf(58.0, ws.size() * 30.0 + 38.0); for k in ws.size(): put(18, y + k * 30.0, size.x - 180, 30, ws[k], 23, UiKit.ON if q.on else UiKit.TEXT)
-		fit(18, y + ws.size() * 30.0, size.x - 190, 28, "%d times%s" % [q.used, ", %d wrong" % q.mistakes if q.mistakes > 0 else ""] if q.used > 0 else "Not yet", 20, UiKit.FAINT); button(Rect2(size.x - 156, y + 2, 142, 44), "Asks you" if not q.on else "Decides alone", func() -> void: hand.trust_one(q.id), {"on": q.on, "sz": 21}); y += h
+		fit(18, y + ws.size() * 30.0, size.x - 190, 28, "%s%s" % ["Once" if q.used == 1 else "%d times" % q.used, ", %d wrong" % q.mistakes if q.mistakes > 0 else ""] if q.used > 0 else "Not yet", 20, UiKit.FAINT); button(Rect2(size.x - 156, y + 2, 142, 44), "Asks you" if not q.on else "Decides alone", func() -> void: hand.trust_one(q.id), {"on": q.on, "sz": 21}); y += h
 
 # ------------------------------------------------------------------ the chosen one
 func _foot(c: Dictionary) -> void:

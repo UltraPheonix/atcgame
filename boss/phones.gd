@@ -50,11 +50,16 @@ var claims: BossClaims = null            ## somebody of yours is wanted in two p
 func _init(brain: BossBrain) -> void:
 	b = brain; air = BossAirlines.new(b); if BossRequests.LIVE and b.cfg.get("boss_requests", true): requests = BossRequests.new(b); claims = BossClaims.new(b, requests)
 static func caller(c: Dictionary) -> String: return c.get("name", WHO[c.who][0])
+const HOME := {"technician": "a technician", "controller": "a controller", "airfield": "an airfield driver", "security": "a guard", "ramp": "a loader for the ramp", "electrician": "an electrician"}
+## What he has asked for on the telephone, as it stands on the screen and in the log
+const DID := {"center.fewer": "Asked Bay Center for fewer planes", "center.stop": "Asked Bay Center to stop the landings", "center.more": "Told Bay Center that we can take more", "airline.news": "Told the airlines what's going on", "press.news": "Told the paper what we know",
+	"ambulance.come": "Called an ambulance", "police.come": "Called the police", "firm.come": "Called the repair firm", "tanker.come": "Called the fuel tanker", "buses.come": "Called the buses", "town_fire.come": "Called the town's fire engine"}
+static func did(who: String, what: String) -> String: return "Called in %s from home" % HOME[who.trim_prefix("extra_")] if who.begins_with("extra_") else str(DID.get(who + "." + what, "Called %s" % BossBrain.low(str(WHO.get(who, [who])[0]))))
 func waiting() -> Array: return (requests.waiting() if requests != null else []) + _wait.map(func(c): return {"id": c.id, "who": c.who, "name": caller(c), "ref": c.get("ref", {}), "about": c.about, "line": WHO[c.who][1], "rings_s": b.time - c.t, "incident": 0, "decision": 0})
 func book() -> Array:
 	var o := [{"id": "center", "name": WHO.center[0], "can": [{"id": "fewer", "label": "Fewer planes for 15 minutes", "ok": true}, {"id": "stop", "label": "None for 10 minutes", "ok": true}, {"id": "more", "label": "We can take more again", "ok": true}]}, {"id": "airline", "name": WHO.airline[0], "can": [{"id": "news", "label": "Tell them what's going on", "ok": true}]}, {"id": "press", "name": WHO.press[0], "can": [{"id": "news", "label": "Tell them what we know", "ok": true}]}]
 	for s in BossIncidents.SERVICE: o.append({"id": s, "name": BossIncidents.SERVICE[s][0], "can": [{"id": "come", "label": "Please come", "ok": not b.incidents.list.is_empty()}]})
-	for r in ["technician", "controller", "airfield", "security", "ramp", "electrician"]: if not b.staff.p.has("extra_" + r): o.append({"id": "extra_" + r, "name": "One more %s from home" % r, "can": [{"id": "come", "label": "Please come in", "ok": true}]})
+	for r in ["technician", "controller", "airfield", "security", "ramp", "electrician"]: if not b.staff.p.has("extra_" + r): o.append({"id": "extra_" + r, "name": "Call in %s from home" % HOME[r], "can": [{"id": "come", "label": "Please come in", "ok": true}]})
 	return o
 func pick_up(id: int, _sure := false) -> Dictionary:
 	if requests != null and id >= BossRequests.FIRST: return _open(id)
@@ -74,7 +79,7 @@ func _open(id: int) -> Dictionary:
 func call_back(id: int, _sure := false) -> Dictionary:
 	if requests == null: return b.no("Nobody answers.")
 	var open_: bool = requests.one(id).get("state", "") == "callback"
-	var q := requests.one(id); if not q.is_empty() and not BossRequests.at_desk(q): _talk = {"id": id, "at": b.time, "who": q.who, "text": ""}; log.append({"t": b.time, "name": BossRequests.name_of(q.party), "text": "", "how": "made"})
+	var q := requests.one(id); if not q.is_empty() and not BossRequests.at_desk(q): _talk = {"id": id, "at": b.time, "who": q.who, "text": ""}; log.append({"t": b.time, "name": BossRequests.name_of(q.party), "text": "", "how": "made", "line": "Called %s back" % BossRequests.short(q.party) if open_ else "Called %s" % BossRequests.short(q.party)})
 	var r := requests.ring(id); if open_ and r.get("ok", false): _card(id)
 	return r
 func _card(id: int) -> void:
@@ -115,12 +120,12 @@ func _real(n: int) -> bool:
 		7: return b.upkeep.cond.fence < 75.0
 	return false
 func ring(who: String, what: String, sure := false) -> Dictionary:
-	log.append({"t": b.time, "name": WHO.get(who, [who.capitalize()])[0], "text": what, "how": "made"})
+	log.append({"t": b.time, "name": WHO.get(who, [who.capitalize()])[0], "text": what, "how": "made", "line": did(who, what)})
 	if who.begins_with("extra_"): return b.staff.extra(who.trim_prefix("extra_"))
 	match who + "." + what:
-		"center.fewer": b.runways.set_rate(20); return b.yes("Bay Center. Fewer it is, for a while.", "center")
+		"center.fewer": return b.runways.fewer(20, 900.0)
 		"center.stop": return stop(10.0, sure)
-		"center.more": b.w.stop_until = 0.0; b.runways.set_rate(32); return b.yes("Good to hear. We'll send them.", "center")
+		"center.more": return b.runways.more(32)
 		"airline.news": trust.airlines = minf(100.0, trust.airlines + 4.0); b.day.good("people", 0.8, "The airlines know what's going on"); return b.yes("Thank you for telling us.", "airline")
 		"press.news":
 			trust.press = minf(100.0, trust.press + 4.0); for i in b.incidents.list: if i.kind == "press": b.incidents.order(i.id, "tell:press")

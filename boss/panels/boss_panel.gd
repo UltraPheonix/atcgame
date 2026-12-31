@@ -188,6 +188,7 @@ func mark(c: Vector2, i: Dictionary, h := 26.0) -> void:
 	elif not full: draw_rect(r.grow(-1.0), hue, false, 2.0)
 	put(r.position.x, r.position.y, r.size.x, r.size.y, n, int(h * 0.76), (UiKit.BG if not dark else UiKit.ON) if full else (hue if q.mine or q.danger else (UiKit.FAINT if q.aside else UiKit.TEXT)), true, UiKit.CENTER)
 static func good_col(state: String) -> Color: return {"good": UiKit.GO, "watch": UiKit.ARR, "bad": UiKit.WAIT, "off": UiKit.FAINT}.get(state, UiKit.TEXT)
+static func count(n: int, what: String) -> String: return "%d %s%s" % [n, what, "" if n == 1 else "s"]
 static func number(n: int) -> String: return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][n] if n < 10 else str(n)
 func name_of(who: String) -> String:
 	if who == "boss": return "You"

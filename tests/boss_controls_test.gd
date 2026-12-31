@@ -59,6 +59,7 @@ func _incidents() -> void:
 		if i.state == "closed": continue
 		h.take("question", 0); h.take("incident", i.id); await draw(x); var ids := h.orders().map(func(o: Dictionary) -> String: return o.id)
 		for o: Dictionary in h.orders().duplicate():
+			if b.incidents.get_one(i.id).get("state", "closed") == "closed": break      # the order before has ended it: its page is gone, and the screen shows the next one
 			var g: String = o.group; h._kept.clear(); if tried.has(g) or not o.ok or g == "send" and (not b.staff.p.has(o.who) or b.staff.busy(o.who)) or not h.orders().any(func(q: Dictionary) -> bool: return q.id == o.id): continue
 			var one: Dictionary = b.incidents.get_one(i.id); var f := func() -> String: return var_to_str([one.state, one._orders, one._handed, one.tasks.size()])
 			var before: String = f.call(); var words: String = b.staff.The(o.who) if g == "send" else ("%s, see this" % b.staff.name_of(o.who) if g == "hand" else str(o.label)); var there := await push(x, words, func() -> bool: return f.call() != before); ok(there, "no button “%s”" % words); ok(f.call() != before, "“%s” changes nothing (%s)" % [words, h.said]); tried[g] = true

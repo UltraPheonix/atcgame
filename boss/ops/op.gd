@@ -260,6 +260,7 @@ func tick(dt: float) -> void:
 	for x: Dictionary in d.due.duplicate(): if b.time >= x.t: d.due.erase(x); _when(x.what, x.arg); if b == null or i.is_empty() or i.state == "closed": return
 	for id: String in d.people.keys():
 		var q: Dictionary = d.people.get(id, {}); if q.is_empty() or q.state != "working" or q.work <= 0.0: continue
+		if b.staff.p[id].task.get("incident", 0) != i.id: continue      # called away this moment: _pulled() strikes him off
 		q.left -= dt * b.staff.speed(id); b.staff.p[id].task.left = maxf(1.0, q.left); if q.left > 0.0: continue
 		var then: String = q.then; let_go(id); if then != "": _when(then, id); if i.is_empty() or i.state == "closed": return
 	d.sec = float(d.get("sec", 0.0)) + dt; if d.sec < 1.0: return

@@ -47,8 +47,12 @@ class Connect extends BossRequestKind:
 	func act(r: Dictionary, _who: String) -> bool:
 		var a: Aircraft = Sim.find(r.ref.cs); if a == null or a.phase != P.PARKED: return false
 		var s: float = r.terms.until - bt(a.sched_time); return s <= 0.0 or b.gates.hold("ac%d" % a.id, ceili(s / 60.0), true).ok
+	func too_late(r: Dictionary) -> String: return "Too late. %s has just closed its doors and gone. I'll look for beds." % r.ref.cs if rolls(r) else ""
 	func nudge(r: Dictionary) -> Array: return ["My board still says %s leaves on time. You said it waits." % r.ref.cs, "%s is closing its doors, they say. You promised me." % r.ref.cs]
 	func thanks(r: Dictionary) -> Array:
+		# he has waited as long as he had promised, and the other plane has still not come
+		var o: Aircraft = Sim.find(r.ref.cs2); if o != null and not o.on_ground: return ["You held %s, and %s still isn't down. They've missed it. That's not on you." % [r.ref.cs, r.ref.cs2], "%s had to go. %s is still in the air. You waited, and I won't forget it." % [r.ref.cs, r.ref.cs2]]
+		if o != null and o.is_arrival and o.phase != P.ARRIVED and o.phase != P.PARKED: return ["%s has only just landed. Nobody runs that fast. But you did hold %s." % [r.ref.cs2, r.ref.cs]]
 		var left: int = r.terms.get("n", 0); if left > 0: return ["%d made it onto %s, %d didn't. They'll live." % [r.x.n - left, r.ref.cs, left]]
 		return ["They're on %s. All of them%s. Thank you." % [r.ref.cs, ", %d in the end" % r.x.n if r.x.guess != r.x.n else ""], "The last one's through the door of %s. I owe you one." % r.ref.cs, "They made it onto %s. One of them ran in socks." % r.ref.cs]
 	func alone(r: Dictionary) -> String:
@@ -93,6 +97,7 @@ class Hours extends BossRequestKind:
 		if not r.x.extend or r.x.has("used") or b.time < r.due - 5.0: return
 		var a: Aircraft = Sim.find(r.ref.cs); if a == null or a.phase != P.PARKED: return
 		var u: Dictionary = b.ramp.turn_of("ac%d" % a.id); r.x.used = true; if u.is_empty() or b.ramp.ready_in(u) < 480.0: r.due += 600.0; q._tells(r, "The captain of %s gives you ten more minutes. Because it's you. Not eleven." % r.ref.cs)
+	func too_late(r: Dictionary) -> String: return "%s is rolling already. The captain made it by herself." % r.ref.cs if rolls(r) else ""
 	func nudge(r: Dictionary) -> Array: return ["The captain of %s has taken her shoes off already. That's a bad sign." % r.ref.cs, "%s is still on the gate. The clock's running, you know." % r.ref.cs]
 	func thanks(r: Dictionary) -> Array: return ["%s is rolling, with time left. Thank you." % r.ref.cs, "%s is on its way. The captain says hello." % r.ref.cs]
 	func late(r: Dictionary) -> Array: return ["The captain of %s stretched it for you. Don't ask her twice." % r.ref.cs]
@@ -136,6 +141,9 @@ class Fuel extends BossRequestKind:
 		var k := key_of(r.ref.cs); if k == "": return false
 		if who == "liaison": on_yes(r)
 		return b.ramp.first(k).ok
+	func too_late(r: Dictionary) -> String:
+		if rolls(r): return "%s is rolling. It got its fuel without us two." % r.ref.cs
+		return "There's the truck for %s. Never mind." % r.ref.cs if BossPromise.look(b, yes(r).terms, r.x).state == "done" else ""
 	func nudge(r: Dictionary) -> Array: return ["The truck just drove past %s. Waved, even." % r.ref.cs, "Still no fuel on %s. You did say first." % r.ref.cs]
 	func thanks(r: Dictionary) -> Array: return ["There's the truck for %s. Thank you. I won't make a habit of it." % r.ref.cs, "The hose is on at %s. You're a star." % r.ref.cs]
 	func alone(r: Dictionary) -> String: return "Forget the fuel for %s. We'll wait like everybody else. I'll remember it, though." % r.ref.cs
@@ -186,6 +194,7 @@ class Horses extends BossRequestKind:
 		if not r.x.has("truck_t"): r.x.truck_t = b.time
 		if not b.staff.busy("guard") and b.time - r.x.truck_t > 45.0: r.x.truck_in = true; b.say("guard", "The horse truck's in. I'm driving ahead of it.", "radio")
 		elif not r.x.has("truck_said") and b.time - r.x.truck_t > 100.0: r.x.truck_said = true; q._tells(r, "My truck's at your west gate and nobody lets it in!")
+	func too_late(r: Dictionary) -> String: return "It's at %s, and the horses are coming off already. We'll manage." % stands(r) if stands(r) != "" else ""
 	func nudge(r: Dictionary) -> Array: return ["Lou again. %s still has no stand I can get a horse out on. The pilot's asking." % _name(r), "I still don't have a stand for %s. Horses can't read a clock, you know." % _name(r)]
 	func thanks(_r: Dictionary) -> Array: return ["All eleven horses are on the truck. One of them ate the driver's hat.", "The horses are off, and nobody got kicked. Thank you."]
 	func alone(r: Dictionary) -> String:

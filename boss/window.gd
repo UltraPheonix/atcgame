@@ -12,8 +12,9 @@ const LONGER := 0.25                     ## how many jobs take longer
 const EXTRA := [0.3, 0.7]                ## by how much
 const BACK := [120.0, 240.0]             ## s to put it together again
 const HOT := 33.0                        ## the server hall must not be warmer than this when its cooling is taken away
-## Why it takes longer. Nobody knew before
-const MORE := ["One bolt has rusted in. We need longer.", "It's worse inside than it looked. Give us more time.", "The new part doesn't fit. We have to file it down.", "We've found another crack. We need longer."]
+## Why it takes longer. Nobody knew before. First what goes with the machine, else "": what goes with every one
+const MORE := {"card": ["One card won't start.", "Everything came up and went down again. Once more from the beginning."], "relay": ["One relay sticks.", "There's a burnt wire behind it."], "seal": ["One bolt has rusted in.", "The new seal leaks. It has to come out again."], "filter": ["One bolt has rusted in.", "There's more dirt behind the filter than in it."],
+	"lamp": ["There's water in one of the lamps.", "One cable is chewed through. Rabbits, I think."], "runway": ["There's a crack in it that has to be filled first.", "There's more rubber on it than it looked."], "motor": ["The new motor doesn't fit. It has to be filed down.", "One bolt has rusted in."], "": ["It's worse inside than it looked.", "The last one who was in there has put it together wrong."]}
 
 var b: BossBrain
 var jobs: Array = []
@@ -152,17 +153,19 @@ func _close(j: Dictionary, o: Array) -> void:
 
 # ------------------------------------------------------------------ the services of boss/upkeep.gd
 ## The machine is taken away, for as long as the work lasts. s: the seconds of work. A patched machine is out already: they work on that one, and nothing more goes
-func take_for(machine: String, slot: int, who: String, s: float) -> void:
+## Whoever was called away has given it back (BossIncidents.drop_task), and takes it once more when he returns. said: he has told already that it takes longer
+func take_for(machine: String, slot: int, who: String, s: float, said := false) -> void:
 	var j := {"id": _id, "machine": machine, "name": BossSystems.S[machine][0], "who": who, "t0": b.time, "t1": b.time + s, "len": s, "ends": 1e12, "state": "open", "price": BossUpkeep.M[machine][4], "taken": [], "longer": false, "tell": -1.0, "waits": false, "called": true, "slot": slot}; _id += 1
 	if b.upkeep.debt(machine).is_empty(): j.taken = _what(j).filter(_take)
-	if j.price != "" and b.rng.randf() < LONGER: j.tell = s * b.rng.randf_range(0.2, 0.5)
+	if j.price != "" and b.rng.randf() < LONGER and not said: j.tell = s * b.rng.randf_range(0.2, 0.5)
 	jobs.append(j)
 ## It takes longer than he thought, once. left: his seconds of work still to do. {} or {s, text}
 func more(slot: int, left: float) -> Dictionary:
 	for j: Dictionary in jobs:
 		if j.get("slot", 0) != slot or j.state != "open" or j.tell < 0.0 or left > j.tell: continue
-		j.longer = true; j.tell = -1.0; return {"s": j.len * b.rng.randf_range(EXTRA[0], EXTRA[1]), "text": MORE[int(j.id) % MORE.size()]}
+		j.longer = true; j.tell = -1.0; return {"s": j.len * b.rng.randf_range(EXTRA[0], EXTRA[1]), "text": _why(j)}
 	return {}
+func _why(j: Dictionary) -> String: var l: Array = MORE.get("runway" if str(j.machine).begins_with("runway_") else str(BossUpkeep.M[j.machine][3]), MORE[""]); return l[int(j.id) % l.size()]
 func give_back(slot: int) -> void:
 	for j: Dictionary in jobs.duplicate():
 		if j.get("slot", 0) != slot or j.state != "open": continue

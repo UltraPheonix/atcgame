@@ -102,7 +102,7 @@ func tick(_s: float) -> void:
 		var i := b.incidents.get_one(id); if i.is_empty() or i.state == "closed": aside.erase(id); continue
 		if i._left_alone and b.time < aside[id]: continue          # it also comes back when it has got worse (incidents.gd _stage)
 		take_back(id); seen.erase(id)
-	while _calls < b.phones.log.size(): var c: Dictionary = b.phones.log[_calls]; _calls += 1; _write("calls", "boss" if c.how == "made" else c.name, "Called %s: %s" % [c.name, c.text] if c.how == "made" else {"answered": "Called: %s", "missed": "Rang and gave up: %s"}.get(c.how, "%s") % c.text, 0, c.t)
+	while _calls < b.phones.log.size(): var c: Dictionary = b.phones.log[_calls]; _calls += 1; _write("calls", "boss" if c.how == "made" else c.name, str(c.get("line", "Called %s" % c.name)) if c.how == "made" else {"answered": "Called: %s", "missed": "Rang and gave up: %s"}.get(c.how, "%s") % c.text, 0, c.t)
 	_calls = mini(_calls, b.phones.log.size())
 func _write(cat: String, who: String, text: String, id := 0, t := -1.0) -> void:
 	if b.mute or text == "": return
@@ -124,7 +124,7 @@ func _event(e: Dictionary) -> void:
 	if e.kind == "slip" and log.slice(-30).any(func(q: Dictionary) -> bool: return q.who == who and q.text == t and b.time - q.t < 900.0): return      # once is enough
 	_write(CAT.get(e.kind, TEAM.get(i.get("team", ""), "")), who, t, e.incident)
 func _settled(d: Dictionary, option: String, by: String) -> void:
-	for o: Dictionary in d.options: if o.id == option: _write("orders" if by == "boss" else "people", by if by == "boss" else str(d.get("who", "")), "%s: %s." % [d.title, BossBrain.low(str(o.label))])
+	for o: Dictionary in d.options: if o.id == option: _write("orders" if by == "boss" else "people", by if by == "boss" else str(d.get("who", "")), "%s: %s." % [d.title, BossBrain.low(str(o.label)).rstrip(".?!")])
 func _closed(i: Dictionary) -> void:
 	if b.mute: return
 	_follow(i); var k := key(i); var l: Array = i.story.filter(func(s: Dictionary) -> bool: return not s.who in ["", "boss"] and s.text != i.outcome); var who: String = i.owner if i.owner != "" else i.told.who
