@@ -21,6 +21,7 @@ var _bold: Font = load("res://assets/fonts/B612-Regular.ttf")
 
 func _ready() -> void: visible = false; set_process(false)
 func on() -> bool: return visible
+func unsaid() -> bool: return _said < 0
 
 func offer(o: Array, anchor: Callable, pick: Callable) -> void:
 	options = o; _anchor = anchor; _pick = pick; _page = 0; _at = Vector3.INF; _in = 0.0; _said = -1; _fill(); visible = not o.is_empty(); set_process(visible)

@@ -201,6 +201,7 @@ func _talk(d: float) -> void:
 		var q := phone_q; words.offer(q.options, func() -> Vector3: return phone_at + Vector3(0, 0.55, 0) if phone_at != Vector3.INF else Vector3.ZERO, func(o: Dictionary) -> void: phone_q = {}; _wait = 4.0; q.do.call(o.id)); return
 	if talking == "": return
 	var p := _body(talking); if p == null or People.level_of(p.at) != People.it._room or People.it.near(p) > REACH or Game.player != null and Game.player.seated != null: _end_talk(); return
+	if words.on() and words.unsaid() and b.talk.waiting.has(talking) and not words.options.any(func(o: Dictionary) -> bool: return o.get("wait", false)): words.away(); _wait = 0.0      # a question of theirs goes before the small talk
 	if words.on() or _wait > 0.0 and p.speaking <= 0.0 and _wait > 1.0 or p.speaking > 0.0: return
 	if _wait > 0.0: return
 	if p._gaze_t < 2.0: _turn_to(p)

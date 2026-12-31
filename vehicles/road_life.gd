@@ -15,6 +15,8 @@ const FLEET := [["baggage", 3, 6.0, null], ["baggage", 2, 6.0, null], ["ops", 0,
 	["ops", 0, 8.0, Color(.78, .50, .05)], ["fuel", 0, 6.5, null], ["tug", 0, 6.5, null], ["baggage", 2, 6.0, null], ["catering", 0, 7.0, Color(.12, .30, .22)], ["ops", 0, 8.5, Color(.10, .20, .42)],
 	["belt", 0, 5.5, null], ["bus", 0, 7.5, null], ["stairs", 0, 5.5, null], ["ops", 0, 8.0, Color(.80, .81, .80)], ["baggage", 1, 6.4, null]]
 const WALKERS := 12
+const ROOM := 2.9                     ## metres from middle to middle of two vehicles that pass each other
+const EDGE := 1.9                     ## as far as that there is still asphalt under the wheels
 const PATROL := 720.0                 ## seconds between two rounds of the patrol car
 
 class Car:
@@ -36,6 +38,8 @@ class Car:
 	var want := 0.0                    # the speed it has decided on, and
 	var due := 0.0                     # s since it last looked around
 	var late := 0.0                    # s since it last moved
+	var side := 0.0                    # metres to the right of its line, to let another one pass, and
+	var over := 0.0                    # where it wants to be
 	var clear_at := 0.0                # metres after which the first of its lanes is free again
 	var road := HEAD
 
@@ -153,22 +157,37 @@ func _decide(c: Car, dt: float) -> void:
 		for o in Sim.vehicles: # they do not see us: a faster one behind pushes us along
 			if o.speed > 1.0 and absf(o.pos.x - here.x) < 16.0 and absf(o.pos.z - here.z) < 16.0 and absf(Units.turn(o.heading, c.h)) < 50.0:
 				var r: Vector3 = here - o.pos; if r.dot(Units.dir(o.heading)) > 0.0 and c.wait <= 0.0: want = maxf(want, o.speed + .6)
+		c.over = 0.0
+		for o in Sim.vehicles: # they keep to their line: whoever meets one moves over, or drives on when it stands in its way
+			if o.speed < 1.0: continue
+			var f := Units.dir(c.h); var r: Vector3 = o.pos - here; r.y = 0.0; var along := r.dot(f); var right := Units.dir(c.h + 90.0); var lat := r.dot(right); var turn := absf(Units.turn(o.heading, c.h))
+			if absf(lat) > ROOM or absf(along) > 26.0 or turn > 40.0 and turn < 140.0: continue
+			if along > 4.0 and turn < 40.0 or along < -4.0 and turn > 140.0: continue               # in front of us and on its way, or already past
+			c.over = clampf(lat - ROOM if lat > 0.3 else lat + ROOM, -EDGE, EDGE); if turn < 40.0 and c.wait > 0.0: c.wait = 0.0
+			if c.v < 1.5 and not _in_way(here): want = maxf(want, 1.6)
 		c.want = want
 		if c.lanes.size() == 2 and c.s > c.clear_at: c.lanes.pop_front()
 
 func _put(c: Car, dt: float, jump: bool) -> void:
-	var p := _point(c, c.s); var wb: float = Vis.WHEELBASE.get(c.kind, 2.8); var back := _point(c, maxf(c.s - .1, 0.0)); var ahead := _point(c, c.s + wb * .8); var want := Units.bearing(back, ahead) if back.distance_to(ahead) > .4 else c.h
+	c.side = move_toward(c.side, c.over, dt * minf(1.8, c.v * 0.7)) if not jump else 0.0
+	var p := _point(c, c.s) + Units.dir(c.h + 90.0) * c.side; var wb: float = Vis.WHEELBASE.get(c.kind, 2.8); var back := _point(c, maxf(c.s - .1, 0.0)); var ahead := _point(c, c.s + wb * .8); var want := Units.bearing(back, ahead) if back.distance_to(ahead) > .4 else c.h
 	c.h = want if jump else fposmod(c.h + Units.turn(c.h, want) * (1.0 - exp(-dt * 6.0)), 360.0)
 	c.vis.place(p, c.h, dt); boss._look(c.vis, p)
 	if not c.vis.visible: return
 	var n: float = boss.layer.night; var on := c.v > .3 or c.wait <= 0.0; c.vis.lamps((1.0 if n > .15 else 0.0) * float(on), n * .4 * float(on) + c.vis.braking * .8, boss._flash(c.kind, c.vis.get_index()) if on else 0.0, n * .3)
 	boss._glow(c.vis, on, c.kind, c.vis.get_index())
 
+## The way of a plane that will turn in to its stand in a moment: across the road behind the tails and up to the building.
+func _turns_in(a: Aircraft, p: Vector3) -> bool:
+	if a.phase != Aircraft.Phase.TAXI_IN or a.gs < 1.0 or not Airport.stands.has(a.stand): return false
+	var x: float = Airport.stands[a.stand].x; return absf(p.x - x) < a.perf().span * 0.5 + 5.0 and p.z > TAIL - 14.0 and p.z < HEAD - 6.0 and Vector2(a.pos.x - x, a.pos.z - TAIL).length() < 110.0
+
 ## Already where a plane is about to roll, or to be pushed: then out of there, not stop.
 func _in_way(p: Vector3) -> bool:
 	for a in Sim.aircraft:
 		var pushed: bool = a.phase == Aircraft.Phase.PUSHBACK
 		if not a.on_ground or (a.gs < 1.0 and not pushed): continue
+		if _turns_in(a, p): return true
 		var r: Vector3 = p - a.pos; r.y = 0.0; var f := Units.dir(a.heading) * (-1.0 if pushed else 1.0); var before := r.dot(f)
 		if before > 0.0 and before < 90.0 and (r - f * before).length() < a.perf().span * 0.5 + 5.0: return true
 	return false
@@ -178,6 +197,7 @@ func _blocked(c: Car, p: Vector3) -> bool:
 	for a in Sim.aircraft: # planes on the move come first, a big one long before it is there
 		if not a.on_ground or a.gs < 1.0 and a.phase != Aircraft.Phase.PUSHBACK: continue
 		var r: Vector3 = a.pos - p; r.y = 0.0; var reach: float = a.perf().span * .5 + 9.0
+		if _turns_in(a, p + d * minf(look, 24.0)): return true
 		if r.length() > 70.0 + reach: continue
 		var ahead := r.dot(d); if ahead > -2.0 and ahead < look + reach and (r - d * ahead).length() < reach: return true
 	for o in Sim.vehicles:
