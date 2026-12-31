@@ -43,6 +43,12 @@ func run() -> Array:
 	if a.has("room"): Game.tower.set_room_light(float(a.room))
 	var cam := Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; main.add_child(cam)
 	for i in int(a.get("wait", "40")): await tree.process_frame
+	if a.has("run"):      # --run=4: the airport goes on for so many seconds, so that every screen has caught up with it
+		Sim.running = true; var t0 := Sim.time
+		while Sim.time - t0 < float(a.run): await tree.process_frame
+		if a.has("pick") and Game.selected == null: for x: Aircraft in Sim.aircraft: if Game.selected == null and x.controller == StringName(a.pick) and x.request != &"": Game.select(x)
+		for i in 40: await tree.process_frame
+		Sim.running = false
 	if a.has("lite"): await PictureLite.apply(tree, a.lite)
 	_mem("waited")
 	var bad := []
