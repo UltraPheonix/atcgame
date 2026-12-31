@@ -84,6 +84,7 @@ func _cars() -> void:
 		for v in Sim.vehicles_mod.list:
 			if not v.kind in ["baggage", "fuel", "bus"] or v.path.is_empty(): continue
 			for a in Sim.aircraft: if a.phase == P.PARKED and a.id != v.ac_id and inside(v, a): hit[v.id] = hit.get(v.id, 0.0) + 0.1; if hit[v.id] > most: most = hit[v.id]; who = "%s at %s, stand %s" % [v.kind, v.pos.round(), a.stand]
+	var v: GroundVehicles = Sim.vehicles_mod; for l: float in v._lanes: for dx in [-3.0, 3.0]: var pts: Array = v._to_road(Vector3(l + dx, 0, -66.0)); ok(absf(pts[0].x - l) < 1.0, "a car beside its lane at %d drives to the one behind the neighbour" % l)
 	print("    cars inside parked planes: %.1f s, %s" % [most, who])
 	ok(most < 0.25, "cars drive through parked planes for %.1f s: %s" % [most, who])
 
@@ -194,11 +195,20 @@ func _saved() -> void:
 
 # ------------------------------------------------------------------ the ground under the least heights
 func _land() -> void:
-	Kit.fresh(); var d: WorldData = load("res://assets/world/world.res"); var worst := {}; var top := 0.0; var where := Vector3.ZERO
+	Kit.fresh(); var cells := {}; var d: WorldData = load("res://assets/world/world.res"); var worst := {}; var top := 0.0; var where := Vector3.ZERO
 	for k: String in d.meshes:
 		if not k.begins_with("terrain_"): continue
 		for p: Vector3 in d.meshes[k].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 			var ft := Units.alt_ft(p.y + maxf(Vector2(p.x, p.z).length() - 2500.0, 0.0) ** 2 / (2.0 * 6371000.0)); if ft > top: top = ft; where = p
+			var q := Vector2i(floori(p.x / 1000.0), floori(p.z / 1000.0)); cells[q] = maxf(cells.get(q, 0.0), ft)
 			if maxf(absf(p.x), absf(p.z)) > 31000.0: continue
 			var m: float = Sim.nav.min_altitude(p); if ft > worst.get(m, [0.0])[0]: worst[m] = [ft, p]
 	print("    highest ground %d feet at %.1f, %.1f miles; under each least height: %s" % [top, where.x / 1852.0, -where.z / 1852.0, worst]); for m in worst: ok(worst[m][0] < m - 400.0, "least height %d: the ground reaches %d feet at %.1f east, %.1f north" % [m, worst[m][0], worst[m][1].x / 1852.0, -worst[m][1].z / 1852.0])
+	# and with landings from the west nobody comes near it
+	world([], {"traffic": 1.0, "flow": "EAST"}); var least := 1e9; var who := ""
+	for i in 1500:
+		for k in 8: Sim.step(0.1)
+		for a: Aircraft in Sim.aircraft:
+			if a.on_ground or a.pos.length() < 9000.0: continue
+			var room: float = a.alt() - cells.get(Vector2i(floori(a.pos.x / 1000.0), floori(a.pos.z / 1000.0)), 0.0); if room < least: least = room; who = "%s at %d feet, %.1f east, %.1f north, %s" % [a.callsign, a.alt(), a.pos.x / 1852.0, -a.pos.z / 1852.0, a.phase_name()]
+	print("    least room over the ground: %d feet, %s" % [least, who]); ok(least > 350.0, "%d feet over the ground: %s" % [least, who])
