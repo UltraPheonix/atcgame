@@ -188,7 +188,9 @@ func _process(delta: float) -> void:
 	for ac in visuals:
 		var e: Entry = visuals[ac]
 		if e.calm > 2.0 and not _jump and ac.pos == e.at and not ac.engines_on and (_n + ac.id) % 8 != 0: _lamps(e, cp); continue            # a parked plane needs a look only now and then
-		_animate(e, dt, sdt, cp)
+		e.dt += dt; e.sdt += sdt
+		if e.px > 0.0 and e.px < 210.0 and not _jump and not e.wrecked and (_n + ac.id) % 2 != 0: e.vis.transform = _stands(e)      # small on the screen: it moves in every picture, its flaps, lamps and springs in every other one
+		else: _animate(e, e.dt, e.sdt, cp); e.dt = 0.0; e.sdt = 0.0
 		_lamps(e, cp)
 		_effects(e, sdt)
 		if (ac.lights.get("landing", false) or ac.lights.get("taxi", false)) and ac.pos.y < 90.0 and night > 0.25: lit.append(e)
@@ -210,8 +212,13 @@ func _n1_target(ac: Aircraft) -> float:
 	if not ac.engines_on: return clampf(Sim.wx.wind_kt * 0.0011, 0.0, 0.05) if ac.phase != Aircraft.Phase.CRASHED else 0.0 # windmilling
 	return 0.26 + 0.74 * clampf(maxf(ac.thrust, ac.reverse * 0.7), 0.0, 1.0)
 
+## Where the model stands. It hangs a little behind `pos`, so it turns about the real main wheels while it is on the runway
+func _stands(e: Entry) -> Transform3D:
+	var ac := e.ac; var xf := ac.transform(); if ac.pos.y < 6.0: xf.origin.y += e.vis.z_off * sin(deg_to_rad(ac.pitch)) * (1.0 - clampf(ac.pos.y / 6.0, 0.0, 1.0))
+	return xf
+
 func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
-	var ac := e.ac; var v := e.vis; var d: Dictionary = v.d; var xf := ac.transform()
+	var ac := e.ac; var v := e.vis; var d: Dictionary = v.d; var xf := _stands(e)
 	e.dist = maxf(cp.distance_to(xf.origin), 1.0); var focal := view_h * 0.5 / fov_tan; e.px = d.L * focal / e.dist
 	# cloud and visibility
 	var f := 1.0; var wx := Sim.wx
@@ -231,8 +238,6 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 		e.heave_v += (-e.heave * 42.0 - e.heave_v * 6.5 + bump * 9.0) * h; e.heave += e.heave_v * h; e.heave = clampf(e.heave, -0.30, 0.14)
 		var want := acc * 0.0042 if ac.on_ground else 0.0; e.dive_v += ((want - e.dive) * 16.0 - e.dive_v * 5.0) * h; e.dive += e.dive_v * h
 	e.droop = move_toward(e.droop, 0.0 if ac.on_ground else 1.0, sdt * (7.0 if ac.on_ground else 1.4))
-	# the model hangs a little behind `pos`, so rotate about the real main wheels while on the runway
-	if ac.pos.y < 6.0: xf.origin.y += v.z_off * sin(deg_to_rad(ac.pitch)) * (1.0 - clampf(ac.pos.y / 6.0, 0.0, 1.0))
 	if not e.wrecked: v.transform = xf
 	e.pick_t -= dt
 	if e.pick_t <= 0.0: e.pick_t = 0.15 + e.seed_ * 0.1; _update_pick(e)

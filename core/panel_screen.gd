@@ -30,6 +30,9 @@ var _t := 0.0
 var _last_px := Vector2.ZERO
 var _inside := false
 var on_screen: VisibleOnScreenNotifier3D
+var _new := true                 ## something on it has been drawn since the last picture
+var _same := 0.0                 ## s the picture has stayed the same
+var _moves := false              ## it has parts that move without being drawn again (the sweep and the weather of a radar): a picture at every turn
 static var stand_in := {}        ## a run without a picture has no view: tests write here which screens are in sight (screen -> true)
 
 func setup(panel_id: String) -> PanelScreen:
@@ -44,7 +47,7 @@ func setup(panel_id: String) -> PanelScreen:
 	viewport.msaa_2d = edges(); Bus.settings_changed.connect(_smooth)
 	add_child(viewport)
 	content = make_content(panel_id)
-	viewport.add_child(content)
+	viewport.add_child(content); _watch(content); _t = fposmod(float(hash(panel_id) % 997) * 0.618, 1.0) / hz_idle      # not all of them in the first picture
 	machine = Machine.new().setup(title, d.ctx, Vector2(res)); machine.screen = self; machine.state_changed.connect(func(_s: int) -> void: set_process(true)); viewport.add_child(machine)
 	_mesh = MeshInstance3D.new()
 	var q := QuadMesh.new(); q.size = size_m; _mesh.mesh = q
@@ -108,8 +111,16 @@ func _process(delta: float) -> void:
 		if _late.is_empty() and _warm == on: set_process(false)
 	elif machine.state != Machine.S.FROZEN:
 		var live := focused or hovered or machine.busy()
-		_t = (1.0 / hz_max if hz_max > 0.0 else 0.0) if live else 1.0 / hz_idle
-		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		var every := 1.0 / hz_idle; _same += every; _t = (1.0 / hz_max if hz_max > 0.0 else 0.0) if live else every
+		if live or _new or _moves or _same > STILL: _new = false; _same = 0.0; viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+const STILL := 0.6                       ## s after which it gets a new picture in any case
+## Is told when a part of the page is drawn, also of the parts that come later
+func _watch(n: Node) -> void:
+	if n.child_entered_tree.is_connected(_watch): return
+	if n is CanvasItem: n.draw.connect(_drawn); if n.material is ShaderMaterial or n is TextureRect and n.texture is ViewportTexture: _moves = true
+	n.child_entered_tree.connect(_watch); for c in n.get_children(true): _watch(c)
+func _drawn() -> void: _new = true
 
 ## A slow machine reacts late.
 func _soon(f: Callable) -> void:

@@ -1,6 +1,7 @@
 extends CanvasLayer
 ## Title screen, free play, set shifts, settings, controls, pause, going home and the report. The live airport, run by AI controllers, plays behind the title.
 
+const Best := preload("res://core/best.gd")
 const SCENARIOS := [
 	{"id": "learn", "title": "Your first shift", "sub": "A guided shift on Tower. Start here.", "tag": "TWR", "cfg": {"hour": 9.2, "weather": "fair", "traffic": 0.22, "minutes": 25.0, "events": false, "dynamic_weather": false, "tutorial": "tower", "seed": 4107}},
 	{"id": "bank", "title": "Morning bank", "sub": "Everybody wants to leave before eight.", "tag": "TWR", "cfg": {"hour": 7.3, "weather": "fair", "traffic": 0.5, "minutes": 30.0}},
@@ -59,7 +60,8 @@ var fade: ColorRect
 var _shot := -1
 var _shot_t := 0.0
 var _page_name := ""
-var _setup := {}
+var _setup := {}                  ## what the page on the screen has chosen (the rows below write into it)
+var _free := {}                   ## the choices of free play. Boss mode keeps its own (boss/menu_pages.gd)
 var _report := {}
 var _new: StripBtn                ## the update button
 var inquiry: Node                 ## inquiry/inquiry.gd: the tape, the investigation, the clips for the report
@@ -165,7 +167,7 @@ func _page_title() -> void:
 	var saved: Dictionary = Game.free.saved(); var m := _col(84, 226 if saved.has("day") else 262, 500, 8)
 	var done: bool = Settings.get_v("game/tutorial_done")
 	if not Updates.newest.is_empty(): _new = _strip(_col(640, 226 if saved.has("day") else 262, 500), "Update to version %s" % Updates.newest.version, Updates.says(), "NEW", UiKit.GOOD, _update, 62.0)      # beside the list: it comes a moment later and must not push the list away under the mouse
-	if saved.has("day"): _strip(m, "Continue", saved_words(saved), "OPEN", UiKit.GOOD, _resume, 72.0)
+	if saved.has("day"): _strip(m, "Continue", saved_words(saved), "OPEN", UiKit.GOOD, func(): _resume(), 72.0)
 	if not done: _strip(m, "Your first shift", "Guided, about ten minutes", "START", UiKit.GOOD, func(): _launch(SCENARIOS[0]), 62.0)
 	_strip(m, "Free play", "An airport that never closes", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
 	_strip(m, "Boss mode", BossMenu.words(), "BOSS", UiKit.DEP, func(): show_page("boss"), 62.0)
@@ -185,8 +187,10 @@ func _update() -> void:
 	else:
 		show_page("title"); _lbl(_col(640, 336, 500), "The update could not start. The page that opens now shows how to do it by hand.", 17, UiKit.WARN, false, 500); OS.shell_open("https://github.com/UltraPheonix/atcgame#install-and-update")
 
-func _resume() -> void:
+## desks: where he wants to work this time, [] = where he worked last
+func _resume(desks: Array = []) -> void:
 	var why: String = Game.free.resume()
+	if why == "" and not desks.is_empty(): Game.free.work_at(desks)
 	if why != "": show_page("title"); _lbl(_col(84, 184, 560), why, 17, UiKit.WARN, false, 560)
 
 func _launch(s: Dictionary) -> void:
@@ -206,22 +210,50 @@ func _page_shifts() -> void:
 # ------------------------------------------------------------------ free play: an airport that never closes (core/freeplay.gd)
 func _page_setup() -> void:
 	_heading("Free play", "The airport is open day and night. Stay as long as you like, go home, come back.")
-	if _setup.is_empty(): _setup = {"hour": 8.5, "season": "autumn", "weather": "fair", "traffic": 0.45, "events": true, "day_speed": 4.0, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}}
+	var saved: Dictionary = Game.free.saved()
+	if _free.is_empty():
+		_free = {"hour": 8.5, "season": "autumn", "weather": "fair", "traffic": 0.45, "events": true, "day_speed": 4.0, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}}
+		var last: Array = saved.get("desks", []); if not last.is_empty(): for p in Airport.POSITIONS: _free.staffing[p] = "PLAYER" if last.has(String(p)) else "AI"
+	_setup = _free
 	var v := _col(84, 164, 640, 12); var go := UiKit.Btn.new("Open the tower", UiKit.Btn.PRIMARY, 20, Vector2(316, 62))
-	_row_desks(v, go); _gap(v, 4); _row_weather(v); _row_when(v); _row_traffic(v); _gap(v, 2); _row_time(v, _setup.day_speed, func(x): _setup.day_speed = x); _row_tower(v); _gap(v, 10)
+	_row_desks(v); _gap(v, 2); _row_weather(v); _row_when(v); _row_traffic(v); _gap(v, 2); _row_time(v, _setup.day_speed, func(x): _setup.day_speed = x); _row_tower(v); _gap(v, 10)
 	# at the bottom the airport that is already there, and the new one
-	var saved: Dictionary = Game.free.saved(); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); v.add_child(h); go.sound = "confirm"
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); v.add_child(h); go.sound = "confirm"
 	if saved.has("day"):
-		var c := UiKit.Btn.new("Continue", UiKit.Btn.PRIMARY, 20, Vector2(316, 62)); c.note = "%s, %s" % [Almanac.date_words(saved.day, true), UiKit.clock(saved.hour)]; c.sound = "confirm"; c.pressed.connect(_resume); h.add_child(c); go.kind = UiKit.Btn.NORMAL; go.note = "A new airport replaces the saved one"
+		var c := UiKit.Btn.new("Continue", UiKit.Btn.PRIMARY, 20, Vector2(316, 62)); c.note = "%s, %s" % [Almanac.date_words(saved.day, true), UiKit.clock(saved.hour)]; c.sound = "confirm"; c.pressed.connect(func(): _resume(Airport.POSITIONS.filter(func(p): return _setup.staffing[p] == "PLAYER"))); h.add_child(c); go.kind = UiKit.Btn.NORMAL; go.note = "A new airport replaces the saved one"
 	else: go.custom_minimum_size.x = 640
 	go.pressed.connect(func(): Game.free.open(_setup.merged({"day": Almanac.start_day(_setup.season)}))); h.add_child(go)
 	_back("title")
 
-func _row_desks(v: Node, go: UiKit.Btn) -> void:
-	_lbl(v, "Where you work", 15, UiKit.DIM); var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); v.add_child(row); go.set_disabled_soft(not _setup.staffing.values().has("PLAYER"))
+## Where he works. A touch takes that desk and leaves the other one; "More than one desk" keeps those he has. There is always one, so the tower can always be opened.
+func _row_desks(v: Node) -> void:
+	var st: Dictionary = _setup.staffing; var mine := func() -> Array: return Airport.POSITIONS.filter(func(p): return st[p] == "PLAYER")
+	if mine.call().is_empty(): st[&"TWR"] = "PLAYER"
+	if not _setup.has("many"): _setup.many = mine.call().size() > 1
+	var top := HBoxContainer.new(); v.add_child(top); _lbl(top, "Where you work", 15, UiKit.DIM).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var more := UiKit.Btn.new("More than one desk", UiKit.Btn.NORMAL, 14, Vector2(190, 28)); more.on = _setup.many; top.add_child(more)
+	var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); v.add_child(row); var tiles := {}; var said := _lbl(v, "", 15, UiKit.TEXT)
+	var show := func() -> void:
+		for p in tiles: tiles[p].on = st[p] == "PLAYER"
+		more.on = _setup.many; said.text = desk_words(mine.call())
 	for p in Airport.POSITIONS:
-		var b := UiKit.Btn.new(Airport.POSITION_NAMES[p].replace("Clearance ", ""), UiKit.Btn.NORMAL, 17, Vector2(154, 58)); b.note = {&"DEL": "Flight plans", &"GND": "Push and taxi", &"TWR": "Runways", &"APP": "Radar"}[p]; b.on = _setup.staffing[p] == "PLAYER"; row.add_child(b)
-		b.pressed.connect(func(): _setup.staffing[p] = "AI" if _setup.staffing[p] == "PLAYER" else "PLAYER"; b.on = _setup.staffing[p] == "PLAYER"; go.set_disabled_soft(not _setup.staffing.values().has("PLAYER")))
+		var b := UiKit.Btn.new(Airport.POSITION_NAMES[p].replace("Clearance ", ""), UiKit.Btn.NORMAL, 17, Vector2(154, 58)); b.note = {&"DEL": "Flight plans", &"GND": "Push and taxi", &"TWR": "Runways", &"APP": "Radar"}[p]; row.add_child(b); tiles[p] = b
+		b.pressed.connect(func():
+			if not _setup.many: for q in Airport.POSITIONS: st[q] = "PLAYER" if q == p else "AI"
+			elif st[p] != "PLAYER": st[p] = "PLAYER"
+			elif mine.call().size() > 1: st[p] = "AI"
+			show.call())
+	more.pressed.connect(func():
+		_setup.many = not _setup.many
+		if not _setup.many: var l: Array = mine.call(); for q in l.slice(1): st[q] = "AI"
+		show.call())
+	show.call()
+## "You work at Ground. Colleagues take the other desks."
+static func desk_words(l: Array) -> String:
+	var n: Array = l.map(func(p): return Airport.POSITION_NAMES[p].replace("Clearance ", ""))
+	if n.size() >= 4: return "You work at all four desks, alone."
+	var w: String = n[0] if n.size() == 1 else ", ".join(n.slice(0, -1)) + " and " + n[-1]
+	return "You work at %s. Colleagues take the other %s." % [w, "desk" if n.size() == 3 else "desks"]
 
 func _row_weather(v: Node) -> void:
 	_lbl(v, "Weather to start with. After that it changes by itself.", 15, UiKit.DIM)
@@ -324,7 +356,12 @@ func _toggles(p: Node, list: Array) -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 8); p.add_child(h)
 	for o in list:
 		var b := UiKit.Btn.new(o[1], UiKit.Btn.NORMAL, 15, Vector2(0, 40)); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.on = Settings.get_v(o[0])
-		b.pressed.connect(func(): Settings.set_v(o[0], not Settings.get_v(o[0])); b.on = Settings.get_v(o[0])); h.add_child(b)
+		b.pressed.connect(func(): Settings.set_v(o[0], not Settings.get_v(o[0])); b.on = Settings.get_v(o[0]); if o[0] == "gfx/fullscreen": _other_size()); h.add_child(b)
+
+## Full screen has more points than the window: the level that was right for one is wrong for the other. The game looks again, unless the player has chosen himself.
+func _other_size() -> void:
+	for i in 8: await get_tree().process_frame
+	if _page_name == "settings" and Game.main != null and Best.needed(DisplayServer.window_get_size()): _find_best()
 
 func _page_pause() -> void:
 	var free := DayCurve.on(Game.config); var boss: bool = BossMode.brain != null

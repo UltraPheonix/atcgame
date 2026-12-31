@@ -32,10 +32,15 @@ func _ready() -> void:
 	Bus.selection_changed.connect(func(_a): queue_redraw())
 	think()
 
+const Turns := preload("res://core/turns.gd")
+var _cost := 400.0               ## µs one turn takes (core/turns.gd)
+var _waits := 0.0
+
 func _process(d: float) -> void:
 	_t -= d
 	if _t > 0.0 or (_screen and not _screen.seen()): return
-	_t = 0.4; think(); queue_redraw()
+	if not Turns.may(_cost, _waits): _waits += d; return
+	_waits = 0.0; _t = 0.4; think(); queue_redraw()
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
@@ -197,6 +202,8 @@ func _advise() -> void:
 static func level_color(l: String) -> Color: return {"good": UiKit.GOOD, "watch": UiKit.WARN, "bad": UiKit.ALERT}.get(l, UiKit.TEXT)
 
 func _draw() -> void:
+	var t0 := Time.get_ticks_usec(); _page(); _cost = lerpf(_cost, Time.get_ticks_usec() - t0, 0.3)
+func _page() -> void:
 	hits.clear()
 	draw_rect(Rect2(Vector2.ZERO, size), Color("060d14"))
 	UiKit.label(self, Rect2(28, 0, 420, HEAD), "Traffic flow", 34, UiKit.TEXT, UiKit.LEFT, true)

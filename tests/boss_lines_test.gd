@@ -77,11 +77,10 @@ func run() -> Array:
 
 ## The tables: short enough to say, nothing in them that nobody can fill in, no condition that nobody knows, and an answer for every order there is
 func _tables() -> void:
-	var all := []; var let_me := {}
+	var all := []
 	for who: String in BossPhrases.P:
 		for act: String in BossPhrases.P[who]: for e: Variant in BossPhrases.P[who][act]: all.append([who + " " + act, e])
-		for act: String in ["go", "next", "alone", "goes", "let_me", "slow", "bad", "thanks", "tired", "trade"]: ok(BossPhrases.P[who].has(act), "%s has no words of his own for %s" % [who, act])
-		for e: Variant in BossPhrases.P[who].get("let_me", []): ok(not let_me.has(e), "two people say: %s" % e); let_me[e] = who
+		for act: String in ["go", "next", "alone", "goes", "slow", "bad", "thanks", "tired", "trade"]: ok(BossPhrases.P[who].has(act), "%s has no words of his own for %s" % [who, act])
 	for act: String in BossPhrases.ALL: for e: Variant in BossPhrases.ALL[act]: all.append(["all " + act, e])
 	for t: Array in [["again", BossPhrases.AGAIN], ["over", BossPhrases.OVER]]:
 		for k: String in t[1]: ok(BossKinds.K.has(k), "%s: there is no %s" % [t[0], k]); for x: Variant in t[1][k]: for e: Variant in t[1][k][x]: all.append(["%s %s %s" % [t[0], k, x], e])

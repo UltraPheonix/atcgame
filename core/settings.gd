@@ -8,6 +8,7 @@ const DEFAULTS := {
 	"gfx/vsync": true,
 	"gfx/max_fps": "screen",       # the highest frame rate: 60 | screen (as often as the screen shows a new picture) | none
 	"gfx/auto": true,              # the game picks level and resolution (core/best.gd); false as soon as the player picks one himself
+	"gfx/steps": 0,                # of which version of the search (core/best.gd) that is
 	"gfx/found": "",               # the graphics card and the size of the window they were picked for
 	"gfx/fov": 60.0,               # upright, degrees, standing up; seated the eyes narrow to the runway (tower/player.gd)
 	"gfx/steady": true,            # picture put together from several frames (MetalFX): thin lines, clouds and shadows hold still
