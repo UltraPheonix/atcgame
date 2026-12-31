@@ -143,3 +143,7 @@ Look: a believable late-2020s regional-hub airport in warm coastal light, seen f
 - **After a week of play:** "it's really fun, it just gets boring quickly". Asked for depth without gimmicks (`LIVING.md`), boss mode (`BOSS.md`), better textures, more realism, a new layout of the
   screens ("it's confusing and I don't like it it looks sloppy") and bug fixes. Order: "make the main tower as good as possible before adding the other features".
 - **Free play is continuous** ("not 30 min shifts"; "time should move, weather should change, and stuff"): see `FREEPLAY.md`. Boss mode runs on the same endless clock.
+- **Every desk is one big map with the orders beside the clicked plane, and the full radio screen next to it** (concept C: "Look amazing, implement into the game please"). The radio screen
+  is being redesigned ("really confusing"); the owner picks from drawings.
+- **Voices:** recording 3, the new voices with the clearer radio.
+- **The small tower starts right after version 0.4.0** (asked whether now or after: "After 0.4.0"). It uses the same desks and the same radio screen. See `PROGRESSION.md`.

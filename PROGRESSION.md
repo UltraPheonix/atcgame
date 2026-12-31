@@ -1,6 +1,6 @@
 # From a small tower to a large one
 
-Design for the owner, 31 December. Nothing in here is built yet.
+Design for the owner, 31 December. Built so far: changes 2, 3 and 6 of part 1 and closer landings, for 0.4.0. Not built: changes 1, 4 and 5, the small and the large airport. Small starts right after 0.4.0 (the owner's decision).
 Made from five studies of the game and of real towers, three competing designs and one critic. Hours, megabytes and play times are estimates.
 
 ## The idea in three lines
