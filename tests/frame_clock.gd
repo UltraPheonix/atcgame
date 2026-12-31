@@ -25,6 +25,8 @@ var _fysics := []                        ## and between the last _physics_proces
 var _fy := 0
 var _drawn := {}                         ## name of a page -> microseconds of drawing, all pictures
 var _times := {}                         ## name of a page -> how often it was drawn
+var _pages := []                         ## per picture: name of a page -> microseconds of drawing
+var _here := {}
 var _d_last := 0
 var _d_who := ""
 var _end := 0
@@ -44,12 +46,13 @@ func _collect(n: Node) -> void:
 	if n is PanelScreen: _panels.append(n)
 	for c in n.get_children(): _collect(c)
 func _look() -> void:
-	var cam := get_viewport().get_camera_3d(); PanelScreen.stand_in = {self: true}; if cam == null: return
+	var cam := get_viewport().get_camera_3d(); var before := PanelScreen.stand_in; PanelScreen.stand_in = {self: true}; if cam == null: return
 	for p in _panels:
 		if not is_instance_valid(p) or not p.is_visible_in_tree(): continue
 		var h: Vector2 = p.size_m * 0.5
 		for q: Vector3 in [Vector3.ZERO, Vector3(-h.x, -h.y, 0), Vector3(h.x, -h.y, 0), Vector3(-h.x, h.y, 0), Vector3(h.x, h.y, 0)]:
 			if cam.is_position_in_frustum(p.to_global(q)): PanelScreen.stand_in[p] = true; break
+		if PanelScreen.stand_in.has(p) and not before.has(p): p.on_screen.screen_entered.emit()
 
 static func part_of(n: Node) -> String:
 	var s: Script = n.get_script(); if s == null: return "engine: " + n.get_class()
@@ -94,6 +97,7 @@ func _hook(n: Node) -> void:
 func _drew(who: String) -> void:
 	if not _on: return
 	var t := Time.get_ticks_usec(); if _d_who != "": _drawn[_d_who] = _drawn.get(_d_who, 0) + t - _d_last
+	if _d_who != "": _here[_d_who] = _here.get(_d_who, 0) + t - _d_last
 	_times[who] = _times.get(who, 0) + 1; _d_who = who; _d_last = t
 
 func tock(part: int) -> void: var t := Time.get_ticks_usec() - last; now[part] += t if t < 200 else fair(t); last = Time.get_ticks_usec()
@@ -110,7 +114,9 @@ func start() -> void:
 func begin(phys: bool) -> void:
 	var t := Time.get_ticks_usec(); if _end > 0: t = _end + fair(t - _end)
 	elif not phys: t = last + fair(t - last)
-	if _end > 0: _gap.append(t - _end); _fysics.append(_fy); _rows.append(now.duplicate()); now.fill(0); _end = 0; _fy = 0; _d_who = ""
+	if _end > 0:
+		if _d_who != "": _here[_d_who] = _here.get(_d_who, 0) + t - _d_last
+		_pages.append(_here); _here = {}; _gap.append(t - _end); _fysics.append(_fy); _rows.append(now.duplicate()); now.fill(0); _end = 0; _fy = 0; _d_who = ""
 	elif not phys: _fy = t - last
 	last = Time.get_ticks_usec()
 func over() -> void:
@@ -131,7 +137,7 @@ static func stats(v: Array) -> Dictionary:
 	return {"mean": sum / s.size() / 1000.0, "median": s[s.size() / 2] / 1000.0, "p95": s[int(s.size() * 0.95)] / 1000.0, "worst": s[-1] / 1000.0}
 func result() -> Dictionary:
 	var parts := {}; var all := []; var pro := []; var fys := []; var whole := []
-	_rows = _rows.slice(3); _gap = _gap.slice(3); _fysics = _fysics.slice(3)       # the first ones carry the start of the clocks
+	_rows = _rows.slice(3); _gap = _gap.slice(3); _pages = _pages.slice(3); _fysics = _fysics.slice(3)       # the first ones carry the start of the clocks
 	for k in _rows.size():
 		var p := 0; var f := 0; var r := _rows[k]
 		for i in r.size():
@@ -142,5 +148,9 @@ func result() -> Dictionary:
 		var s := stats(_rows.map(func(r: PackedInt64Array) -> int: return r[i] if i < r.size() else 0)); if s.worst <= 0.0005: continue
 		s.nodes = _nodes.get(names[i], 0); parts[names[i]] = s
 	for k in _drawn: parts[k] = {"mean": _drawn[k] / 1000.0 / maxf(_rows.size(), 1.0), "median": 0.0, "p95": 0.0, "worst": 0.0, "nodes": _times.get(k, 0)}
-	return {"pictures": _rows.size(), "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "nodes_process": _n[false], "nodes_physics": _n[true], "seen": PanelScreen.stand_in.size() - 1, "parts": parts,
+	var slow := range(_rows.size()); slow.sort_custom(func(x: int, y: int) -> bool: return whole[x] > whole[y]); var peaks := []
+	for k: int in slow.slice(0, 8):
+		var r := _rows[k]; var l := range(r.size()); l.sort_custom(func(x: int, y: int) -> bool: return r[x] > r[y]); peaks.append("picture %d: %.1f ms, drawing %.1f, engine %.1f, %s" % [k, whole[k] / 1000.0, _gap[k] / 1000.0, _fysics[k] / 1000.0, ", ".join(l.slice(0, 4).map(func(i: int) -> String: return "%s %.1f" % [names[i], r[i] / 1000.0]))])
+		var w: Array = _pages[k].keys(); w.sort_custom(func(x: String, y: String) -> bool: return _pages[k][x] > _pages[k][y]); peaks[-1] += "; " + ", ".join(w.slice(0, 5).map(func(x: String) -> String: return "%s %.1f" % [x, _pages[k][x] / 1000.0]))
+	return {"peaks": peaks, "pictures": _rows.size(), "nodes": Performance.get_monitor(Performance.OBJECT_NODE_COUNT), "nodes_process": _n[false], "nodes_physics": _n[true], "seen": PanelScreen.stand_in.size() - 1, "parts": parts,
 		"total": {"all scripts": stats(all), "_process": stats(pro), "_physics_process": stats(fys), "after them: drawing": stats(_gap), "physics engine, waiters": stats(_fysics), "whole picture": stats(whole)}}

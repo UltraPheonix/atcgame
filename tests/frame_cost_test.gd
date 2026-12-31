@@ -26,6 +26,7 @@ func run() -> Array:
 			"boss": await boss()
 			"walk": await walk()
 			"steps": await steps()
+			_: await call(k)
 	if a.has("cost_out"): var f := FileAccess.open(a.cost_out, FileAccess.WRITE); f.store_string(JSON.stringify(out, "\t")); f.close()
 	PanelScreen.stand_in = {}; Game.to_menu(); await tree.process_frame; main.queue_free(); await tree.process_frame; return fails
 
@@ -56,7 +57,7 @@ func walk() -> void:
 
 func measure(what: String, n := 0) -> void:
 	if n == 0: n = int(arg("pictures", "900"))
-	var c := Clock.new(); tree.root.add_child(c); c.eyes(Game.tower); await wait(30); c.start()
+	var c := Clock.new(); tree.root.add_child(c); c.eyes(main); await wait(30); c.start()
 	while c.pictures() < n: await tree.process_frame
 	c.stop(); var r: Dictionary = c.result(); out[what] = r; show(what, r); c.queue_free(); await tree.process_frame
 
@@ -64,13 +65,17 @@ func show(what: String, r: Dictionary) -> void:
 	print("\n=== %s: %d pictures, %d aircraft, %d nodes run _process, %d _physics_process (of %d); %d screens in sight" % [what, r.pictures, Sim.aircraft.size(), r.nodes_process, r.nodes_physics, r.nodes, r.seen])
 	print("%-42s %5s  %7s %7s %7s %7s  ms" % ["", "nodes", "mean", "median", "95 %", "worst"])
 	for k in r.total: _line(k, r.total[k], 0)
+	if arg("cost_peaks", "1") != "0": print("the slowest pictures: " + "\n    ".join(r.peaks))
 	var l: Array = r.parts.keys(); l.sort_custom(func(x, y): return r.parts[x].mean > r.parts[y].mean)
 	for k in l.slice(0, int(arg("cost_top", "30"))): _line(k, r.parts[k], r.parts[k].nodes)
 func _line(k: String, v: Dictionary, n: int) -> void: print("%-42s %5s  %7.3f %7.3f %7.3f %7.3f" % [k, str(n) if n > 0 else "", v.mean, v.median, v.p95, v.worst])
 
 # ------------------------------------------------------------------ inside the two big ones
 var _by := {}
-func take(k: String, f: Callable) -> void: var t := Time.get_ticks_usec(); f.call(); if not _by.has(k): _by[k] = []; _by[k].append(Time.get_ticks_usec() - t)
+func take(k: String, f: Callable) -> void:
+	var t := Time.get_ticks_usec(); f.call(); t = Time.get_ticks_usec() - t
+	if not _by.has(k): _by[k] = []
+	_by[k].append(t)
 func steps() -> void:
 	if Game.state != Game.State.SHIFT or BossMode.brain != null: Game.free.open({"day": 20000, "hour": 9.0, "weather": "fair", "traffic": 0.9, "events": true, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); warp(900.0); await wait(60)
 	for dt: float in [1.0 / 60.0, 0.1]:
@@ -98,6 +103,13 @@ func steps() -> void:
 	for k in 5:
 		for n: Node in hub._items: take("hub: " + str(n.get("kind")), n.poll)
 	_table("the hub: every switch and lamp once (it does five rounds a second), %d of them" % hub._items.size(), 5)
+	_by.clear(); var l: Node = main.mods.aircraft; var dt := 1.0 / 60.0; var cp: Vector3 = l.cam.global_position if l.cam != null else Vector3(0, 52, 95)
+	for n in 300:
+		l.t += dt; l.glare_n = 0; l.pool_n = 0; take("puffs", l.puffs.advance.bind(dt, Vector3.ZERO)); var lit := []
+		for ac in l.visuals:
+			var e: RefCounted = l.visuals[ac]; take("animate", l._animate.bind(e, dt, dt, cp)); take("lamps", l._lamps.bind(e, cp)); take("effects", l._effects.bind(e, dt))
+		take("spots", l._spots.bind(lit)); take("parked", l.parked.update.bind(dt, l.cam)); take("vehicles", l.vehicles.update.bind(dt, dt, cp)); take("flush", l._flush)
+	_table("the aircraft layer, %d planes and %d vehicles" % [l.visuals.size(), Sim.vehicles.size()], 300)
 func _table(title: String, n: int) -> void:
 	print("\n--- %s" % title); var ks := _by.keys(); var sum := {}; for k in ks: sum[k] = 0; for t in _by[k]: sum[k] += t
 	ks.sort_custom(func(x, y): return sum[x] > sum[y])
