@@ -20,6 +20,7 @@ var _think := 0.0
 var _dead := {}                          ## position -> s without a radio
 var _answer := {}                        ## question id -> when the player answers it
 var waited := 0.0
+var _state := {}                         ## job id -> state (--play_watch)
 var _out := {}                           ## job id -> since when a crew is out for it
 
 func arg(n: String, d: String) -> String: return Shift.arg(n, d)
@@ -102,6 +103,7 @@ func _hand(dt: float) -> void:
 ## Once a second: who stands, who flies for ever, which crew is out.
 func _look() -> void:
 	for j in fi.f.jobs: if not _out.has(j.id): _out[j.id] = Sim.time
+	if watch: for j in fi.f.jobs: if _state.get(j.id, "") != j.state: _state[j.id] = j.state; print("%6d   CREW %d %s %s %s %s, %d%% done" % [int(Sim.time), j.id, j.name, j.kind, j.pair, j.state, int(j.done * 100.0)])
 	for a in Sim.aircraft:
 		if not born.has(a.id): born[a.id] = Sim.time
 		if a.phase in [P.PARKED, P.ARRIVED, P.CRASHED]: still.erase(a.id); continue
