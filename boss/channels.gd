@@ -50,12 +50,12 @@ var _letter := ""
 func _init(brain: BossBrain) -> void:
 	b = brain; rng.seed = hash("channels") + int(b.cfg.get("seed", 1)); for id: String in LIST: ch[id] = {"on": id == "TWR", "vol": 7.0, "log": [], "cur": {}, "q": [], "alert": -1.0, "fresh": 0, "last_t": -99.0}
 	for p: String in AIR: _was[p] = Radio.monitored(StringName(p))
-	chat = BossChatter.new(self); air = BossOnAir.new(self); b.line.connect(_line); Bus.radio_message.connect(_air); if b.w.f != null: b.w.f.line.connect(_field)
+	chat = BossChatter.new(self); air = BossOnAir.new(self); b.line.connect(_line); b.written.connect(_written); Bus.radio_message.connect(_air); if b.w.f != null: b.w.f.line.connect(_field)
 	ear = BossEar.new(); ear.c = self; ear.name = "BossEar"; Radio.add_child(ear); set_ = BossHandRadio.new(); set_.c = self; ear.add_child(set_); hear()
 func release() -> void:
 	if b == null: return
 	if is_instance_valid(set_): set_.put_away(); set_.c = null
-	if b.line.is_connected(_line): b.line.disconnect(_line)
+	if b.line.is_connected(_line): b.line.disconnect(_line); b.written.disconnect(_written)
 	if Bus.radio_message.is_connected(_air): Bus.radio_message.disconnect(_air)
 	if b.w.f != null and b.w.f.line.is_connected(_field): b.w.f.line.disconnect(_field)
 	for p: String in AIR: Radio.set_monitor(StringName(p), _was[p])
@@ -144,11 +144,13 @@ func _put(id: String, who: String, text: String, o := {}) -> void:
 	if o.get("voice", false) and ear != null: var s := ear.length(id, text); if s > 0.0: e.until = b.time + (s + 0.5) * maxf(1.0, Sim.time_scale)
 	if not o.get("voice", false) and c.q.any(func(n: Array) -> bool: return n[0] == who and n[2].get("talk", false)): c.q = c.q.filter(func(n: Array) -> bool: return not n[2].get("talk", false))      # he had to say something else: the small talk ends there
 	c.log.append(e); if c.log.size() > KEEP: c.log.pop_front()
+	if o.get("written", false): b.touch("channels"); return                    # read, not heard: nobody has to wait for it, and it is no news
 	c.cur = e; c.last_t = b.time
 	if id != front: c.fresh += 1
 	if e.lvl >= 2 and not (id == front or hears(id)): c.alert = b.time
 	if o.get("voice", false) and ear != null: ear.play(id, e)
 	said.emit(id, e); b.touch("channels")
+func _written(who: String, text: String, how: String) -> void: if who != "boss": _put(of(who), who, text, {"how": "wire", "written": true} if how == "phone" else {"written": true})
 func _line(who: String, text: String, how: String) -> void:
 	if who == "boss": mine(aim, text); aim = "all"; return
 	if air != null and air.near.has(who) and how != "phone": _put(air.near[who][0], who, text, {"how": "low"}); return

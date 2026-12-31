@@ -8,6 +8,7 @@ signal closed(i)
 signal asked(d)
 signal settled(d, option_id, by)
 signal line(who, text, how)
+signal written(who, text, how)            ## the same for what is not said aloud: it can be read in its channel
 signal moved(person_id, from, to, travel_s)
 signal rang(call)
 signal hung_up(call_id, how)
@@ -132,6 +133,7 @@ func ask_sure(text: String, who := "") -> Dictionary:
 func say(who: String, text: String, how := "radio") -> String:
 	if mute: return text
 	var l := lines.through(who, text); if l.on: line.emit(who, l.text, how)
+	elif l.get("written", false) and not mute: written.emit(who, l.text, how)
 	return l.text
 func happened(kind: String, text: String, place := "", lvl := "info", incident := 0) -> void:
 	var e := {"t": time, "kind": kind, "text": text, "place": place, "pos": place_pos(place), "ref": {}, "incident": incident, "level": lvl}; events.append(e); if events.size() > 300: events.pop_front()

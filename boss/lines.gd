@@ -142,7 +142,7 @@ func through(who: String, text: String) -> Dictionary:
 	_now.append({"t": b.time, "who": who, "raw": text, "text": t}); if aloud(who, text, t): note(t, who); _loud.append(b.time); return {"text": t, "on": true}
 	count.quiet += 1; if b.staff.p.has(who): b.talk._note(who, false, t)
 	if ASIDE.slice(3).any(func(s: String) -> bool: return s in text): b.happened("ramp", t, "terminal", "info")
-	return {"text": t, "on": false}
+	return {"text": t, "on": false, "written": true}
 func note(t: String, who := "") -> void:
 	for s: String in split(t): if who != "" and s.split(" ", false).size() >= 3 and not _mouth.has(key(s)): _mouth[key(s)] = who
 	if _mouth.size() > KEEP: for k: String in _mouth.keys().slice(0, KEEP / 4): _mouth.erase(k)
@@ -172,7 +172,8 @@ func aloud(who: String, raw: String, t: String) -> bool:
 	if talking: return true
 	if _again(who, t) and not (not _order.is_empty() and _order.t == b.time): return false      # the same person, the same words, a moment later
 	var q := _about(who, raw, t); if q.is_empty(): return not ASIDE.any(func(s: String) -> bool: return s in raw) and _room(who, raw)
-	var i: Dictionary = q.i; if i.large or b.ops.of(i) != null: return q.what == "answer" and _mine_order(i) or _room(who, raw)
+	var i: Dictionary = q.i; if i.get("_came", -9.0) == b.time and q.what in ["new", "worse"]: return true      # it was done without him until now, and now it is his
+	if i.large or b.ops.of(i) != null: return q.what == "answer" and _mine_order(i) or _room(who, raw)
 	if not small(i): return not q.what in ["there", "self"]
 	var k := _id(i, 0); if q.what in ["answer", "end"] and _mine_order(i): _voiced[k] = b.time; return true      # he has spoken to them a moment ago
 	if _voiced.has(k) or not q.what in ["answer", "new"] or _entrusted(i): return false

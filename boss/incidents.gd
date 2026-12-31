@@ -150,7 +150,7 @@ func by_one(i: Dictionary) -> String:
 	return best
 ## It needs the boss after all: it has got worse, or nobody is on it any more
 func _up(i: Dictionary) -> void:
-	i.quiet = false; i._idle = 0.0; b.happened("incident", i.title, i.place, "warn", i.id); b.touch("incidents")
+	i.quiet = false; i._idle = 0.0; i._came = b.time; b.happened("incident", i.title, i.place, "warn", i.id); b.touch("incidents")
 ## Small things are not called across the room one after the other: they stand on the screen. A voice only when it is large, or when nobody takes it by himself and it has been quiet for a while.
 const HUSH := 45.0                       ## s between two small things that are said aloud
 var _hush := -INF
