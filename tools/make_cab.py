@@ -65,6 +65,7 @@ def ceiling(sc):
             L = 2 * (IN + .12) * T225 - .02; sc.boxa((-L / 2, SOFF + .016, -(IN + .145)), (L / 2, SOFF + .024, -(IN + .125)), "lamp_glow", 0, tess=0)
             lamp(sc, "b", (0, SOFF + .035, -(IN + .13)), (1, 0, 0), (0, .93, .36), L, .03, 44.0); lamp(sc, "g", (0, SOFF + .035, -(IN + .10)), (1, 0, 0), (0, .93, .36), L, .03, 18.0)
     octa(sc, IN + .25, TOPF, "felt_night", False, tess=.5)
+    sc.ring([(7.62, SOFF + .055), (IN + .245, SOFF + .055)], ALL8, "felt_night", tess=.5)      # the black back of the band, its joints and the air slot: without it the sky shows between the blades
     # radial slats: 72 long ones, 72 that begin where there is room for them
     N = 72; dev = lambda a: (a + 22.5) % 45 - 22.5
     for i in range(2 * N):
@@ -187,13 +188,17 @@ def floor(sc, hole):
     d0, d1 = TX.RING_D0, TX.RING_D1
     octa(sc, d0, 0.0, "carpet_walk", True, hole, tess=.12); sc.ring([(7.24, 0), (d1, 0)][::-1], ALL8, "carpet", tess=.14)
     # a runner in petrol between two lines of brass goes round the platform, only the stair interrupts it
-    w0, w1 = 4.02, 4.62; west, east = -w1 * T225, w1 * T225
+    w0, w1 = 4.02, 4.62; edge = hole[2] + .085      # the nosing of the top step: here the runner ends in the south-east, its way would go on over the open stair
+    m = face(135); at = lambda x, z: m.inverted() @ Vector((x, 0, z)); a, b, c, d = (at(x, z) for x, z in ((w1, w1 * T225), (w0, w0 * T225), (edge, w0 * math.sqrt(2) - edge), (edge, w1 * math.sqrt(2) - edge)))
+    sc.quads([[(p.x, .0028, p.z) for p in (a, b, c, d)]], "carpet_blue", m, tess=.12)
+    with sc.at(m):
+        for p, q in ((b, c), (a, d)): t = sorted((p.x, q.x)); sc.boxa((t[0], 0, p.z - .007), (t[1], .0042, p.z + .007), "brass", 0, tess=.5)
     for h in ALL8:
-        if h == 180: continue
+        if h in (135, 180): continue
         sc.ring([(w0, .0028), (w1, .0028)], [h], "carpet_blue", tess=.12)
         with sc.at(face(h)):
             for d in (w0, w1): L = d * T225; sc.boxa((-L, 0, -d - .007), (L, .0042, -d + .007), "brass", 0, tess=.5)
-    for x in (-1, 1):      # its two ends beside the stair
+    for x in (1,):      # its end west of the stair (x runs to the west in this frame)
         with sc.at(face(180) @ T(x * (w0 + w1) / 2 * T225, 0, -(w0 + w1) / 2) @ RY(-22.5 * x)): L = (w1 - w0) / 2 / math.cos(math.radians(22.5)); sc.boxa((-.007, 0, -L), (.007, .0042, L), "brass", 0, tess=0)
     for h, t in ((315, .9), (45, -.75), (90, -1.2), (270, 1.6)):      # cable ramps from the floor boxes to the desks
         far = 5.315 if h == 90 else 6.29      # the cables of the Airfield desk go on under its rubber mat
