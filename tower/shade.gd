@@ -32,10 +32,13 @@ static func join(root: Node3D, skip := [], key := "") -> MeshInstance3D:
 		if key != "": _made[key] = m
 	var o := one(m); o.layers = layers; o.visibility_range_end = 0.0 if far == INF else far; root.add_child(o); return o
 
+static func grey() -> StandardMaterial3D:
+	if _grey == null: _grey = StandardMaterial3D.new()
+	return _grey
+
 ## A mesh nobody sees that throws a shadow.
 static func one(m: Mesh) -> MeshInstance3D:
-	if _grey == null: _grey = StandardMaterial3D.new()
-	var o := MeshInstance3D.new(); o.name = "Shade"; o.mesh = m; o.material_override = _grey; o.layers = 2; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; return o
+	var o := MeshInstance3D.new(); o.name = "Shade"; o.mesh = m; o.material_override = grey(); o.layers = 2; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; return o
 
 static func tidy(root: Node) -> void:
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
