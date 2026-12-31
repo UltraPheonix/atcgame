@@ -17,6 +17,7 @@ NO_GROUP = ("ext", "glass", "veil", "dyn")
 NO_SHADE = {"clear_glass", "case_glass", "sky_ceiling", "star", "water", "print", "print2", "print3", "print_gloss", "print_glow", "print_cab", "engraved", "engraved_floor", "downlight", "downlight_cove", "cove", "lamp_glow", "mug_print"}
 LEAVES = {"ph_anthurium_botany_01", "ph_calathea_orbifolia_01", "ph_fern_02", "ph_potted_plant_02_leaves"}       # cut out of their picture: they go on throwing their own shadow
 STAIR = np.array([[-1.65, 47.0, 2.80], [2.95, 50.05, 4.10]])
+SLAB = np.array([[-3.20, 47.0, 2.80], [3.00, 50.05, 4.20]])      # the boards round the hole reach further west, as far as the soffit over the flight
 KIND = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}; MANY = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
 def families():
@@ -63,7 +64,9 @@ def split(nodes):
     """radar, cab -> radar, cab, stair, triangle by triangle. Of the cab only the walls of the hole below its floor: one sees them from below everywhere"""
     for n in [n for n in nodes if n.startswith(("radar__", "cab__"))]:
         p = nodes[n][0]; t = p["i"].reshape(-1, 3); q = p["POSITION"][t]; k = ((q.max(1) > STAIR[0]) & (q.min(1) < STAIR[1])).all(1); room, m = n.split("__", 1)
-        if room == "cab": c = q.mean(1); k &= (q[:, :, 1].max(1) < 50.012) & (q[:, :, 1].min(1) < 49.97) & (c > STAIR[0]).all(1) & (c < STAIR[1]).all(1)
+        c = q.mean(1)
+        if room == "radar": k |= (c > SLAB[0]).all(1) & (c < SLAB[1]).all(1) & (c[:, 1] > 48.57)
+        else: k &= (q[:, :, 1].max(1) < 50.012) & (q[:, :, 1].min(1) < 49.97) & (c > SLAB[0]).all(1) & (c < SLAB[1]).all(1)
         if not k.any(): continue
         del nodes[n]
         for g, f in ((room, ~k), ("stair", k)):

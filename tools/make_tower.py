@@ -218,13 +218,12 @@ def cab():
         pic("doorsign", 0.13, T(.74, 0.98, -7.30) @ RX(-15)); sc.box((.34, .16, .045), "plastic_white", T(0, 2.40, -gd(2.40) + .07) @ RX(0), 0.006); pic("exit", 0.31, T(0, 2.40, -gd(2.40) + .0945), mat="print_glow")
     # ceiling
     interior.ceiling_stub = None      # ceiling, deck, furniture: tools/make_interior.py
-    # stair well: lining, high wall with the boards, glass balustrade
-    y0 = RCEIL + RAD - CAB
-    for a, b in (((HOLE[0], SZ0), (XT, SZ0)), ((XT, SZ0), (XT, SZ1)), ((XT, SZ1), (HOLE[0], SZ1)), ((HOLE[0], SZ1), (HOLE[0], SZ0))):
-        d = Vector((b[0] - a[0], 0, b[1] - a[1])); m = Matrix.Translation(((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2)) @ RY(math.degrees(math.atan2(-d.z, d.x)))
-        lo = -.40 if a[0] == HOLE[0] and b[0] == HOLE[0] else y0 + .02
-        sc.quads([[(d.length / 2, lo, 0), (-d.length / 2, lo, 0), (-d.length / 2, 0, 0), (d.length / 2, 0, 0)][::-1]], "plaster", m)
-        sc.box((d.length + .05, .02, .05), "brass", m @ T(0, .004, 0), 0.004)
+    # stair well: frame of the opening (the boards below it: radar()), high wall with the boards, glass balustrade
+    for z in (SZ0, SZ1): sc.boxa((HOLE[0] - .025, -.006, z - .025), (XT + .025, .014, z + .025), "brass", 0.004)
+    sc.boxa((HOLE[0] - .025, -.006, SZ0), (HOLE[0] + .025, .014, SZ1), "brass", 0.004)
+    # the edge of the top step: a metal nosing as wide as a foot is thick, with two strips of rubber
+    sc.boxa((XT - .012, -.006, SZ0 + .026), (XT + .085, .010, SZ1 - .026), "alu", .003); sc.boxa((XT - .012, -.055, SZ0 + .004), (XT - .001, .006, SZ1 - .004), "alu", .002)
+    for x in (.016, .050): sc.boxa((XT + x, .009, SZ0 + .05), (XT + x + .022, .0125, SZ1 - .05), "rubber", .001)
     W0 = -1.62; W1 = cabin.wall(sc, SZ0, HOLE[0], XT, None)      # oak wall with the name, clocks, boards and shelves
     sc.boxa((W0, 0, SZ0 - .005), (W0 + .10, 1.02, SZ1 + .05), "plaster", 0.006); sc.boxa((W0 - .01, 1.02, SZ0 - .0), (W0 + .115, 1.045, SZ1 + .06), "oak", 0.004); collide((W0, -.3, SZ0), (W0 + .07, 1.1, SZ1 + .05))
     props.balustrade(sc, [(W1, 0, SZ0 - .05), (XT - .03, 0, SZ0 - .05)]); collide((W1, -.3, SZ0 - .09), (XT, 1.1, SZ0 - .01))
@@ -336,10 +335,15 @@ def radar():
             sc.tube(smooth(pts, 1), .019, "oak", seg=14, tess=.25)
             for a, b in zip(pts, pts[1:]):
                 for f in ((.3, .8) if abs(a[0] - b[0]) > 1.5 else (.5,)): p = [a[i] + (b[i] - a[i]) * f for i in range(3)]; w = SZ0 if z < 3.5 else SZ1; sc.tube([(p[0], p[1] - .02, p[2]), (p[0], p[1] - .06, p[2]), (p[0], p[1] - .07, w)], .007, "steel", seg=8, tess=0)
+        # The slab between the ceiling below and this floor: solid boards on all four sides, 2 mm proud of the walls below and 2 cm over their joint. West of the opening the soffit
+        # climbs from the ceiling to the slab over the heads of those who go down, and the sides go with it.
+        y0 = RCEIL + RAD - CAB; xw = -3.05
+        for z in (SZ0 - .013, SZ1 + .013): sc.prism([(xw - .04, y0 - .02), (XT + .03, y0 - .02), (XT + .03, -.003), (HOLE[0] - .04, -.003), (HOLE[0] - .04, -.37), (xw - .04, y0 + .02)], .030, "plaster", T(0, 0, z), .002)
+        sc.boxa((XT - .002, y0 - .02, SZ0 - .02), (XT + .03, -.003, SZ1 + .02), "plaster", .002)
+        sc.prism([(xw - .04, y0 - .012), (xw, y0 - .012), (HOLE[0], -.412), (HOLE[0], -.003), (HOLE[0] - .04, -.003), (HOLE[0] - .04, -.36), (xw - .04, y0 + .03)], SZ1 - SZ0 + .02, "plaster", T(0, 0, (SZ0 + SZ1) / 2), .002)
     sc.push(T(0, RAD, 0))
     octa(sc, 7.05, 0, "carpet"); collide((-7.4, -.3, -7.4), (7.4, 0, 7.4))
     octa(sc, 7.05, RCEIL, "ceiling_dark", False, (-3.05, SZ0, XT, SZ1), tess=.3)
-    sc.quads([[(-3.05, RCEIL, SZ0), (HOLE[0], CAB - RAD - .40, SZ0), (HOLE[0], CAB - RAD - .40, SZ1), (-3.05, RCEIL, SZ1)]], "plaster"); 
     WY0, WY1 = 1.84, 2.82; wf = [270, 315, 0, 45, 90]
     sc.ring([(RAP, 0), (RAP, WY0)], wf, "wall_blue"); sc.ring([(RAP, WY1), (RAP, RCEIL)], wf, "plaster_dark"); sc.ring([(RAP, 0), (RAP, RCEIL)], [135], "wall_blue"); sc.ring([(RAP, 0), (RAP, RCEIL)], [225], "wall_blue", 1.22, None); sc.ring([(RAP - .014, 0), (RAP - .014, .10), (RAP, .105)], [h for h in ALL if h != 225], "rubber"); sc.ring([(RAP - .014, 0), (RAP - .014, .10), (RAP, .105)], [225], "rubber", 1.22, None)
     sc.ring([(RAP - .02, WY0 - .03), (RAP - .02, WY0), (7.40, WY0)], wf, "oak"); sc.ring([(7.40, WY1), (RAP, WY1)], wf, "plaster_dark")
@@ -573,7 +577,7 @@ def reuse(obs, path):
         h, t, w = map(float, q.split(",")); r = math.radians(h); side = P[:, 0] * math.cos(r) + P[:, 2] * math.sin(r); deep = P[:, 0] * math.sin(r) - P[:, 2] * math.cos(r)
         keep = ~((G == "cab") & (np.abs(side - t) < w) & (deep > 6.05) & (deep < 7.12) & (P[:, 1] % 50.0 > .55) & (P[:, 1] % 50.0 < 1.6)); print("light forgotten at", int((~keep).sum()), "corners"); P, N, C, G = P[keep], N[keep], C[keep], G[keep]
     for g in groups:
-        i = G == g; tree = cKDTree(np.hstack([P[i], N[i] * .15])); cc = C[i]
+        i = (G == g) | ((G == "stair") if g in ("cab", "radar") else False); tree = cKDTree(np.hstack([P[i], N[i] * .15])); cc = C[i]
         for name, o in obs.items():
             if name.split("__")[0] != g and not (g == "radar" and name.split("__")[0] not in groups): continue      # a new moving part borrows the light of the radar room
             me = o.data; nl = len(me.loops); vi = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)[vi]; nn = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
