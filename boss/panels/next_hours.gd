@@ -11,6 +11,7 @@ var _fc: Array = []
 var _fc_at := -99.0
 var _fc_h := 0
 var _y := 0.0
+var _end := 0.0                          ## the right edge of what the last bar has drawn, its words included: the next one begins behind it
 
 func _x(t: float) -> float: return LEFT + (t - _t0) / _span * (size.x - LEFT - 14.0)
 func fresh() -> void: _fc_at = -99.0
@@ -44,23 +45,23 @@ func _job(x: Dictionary) -> Array:
 	if x.is_empty(): return ["No work is planned, and nothing is due.", false]
 	var id := str(hand.bar.get("machine", "")); var who := ""; var late := false; if hand.bar.has("slot"): for s: Dictionary in b.upkeep.slots: if s.id == hand.bar.slot: id = s.machine; who = s.who; late = s.late
 	var m: Dictionary = b.upkeep.machine(id); if m.is_empty(): return ["", false]
-	var o := "Takes %s%s." % [BossBrain.mins(m.needs_min * 60.0), ", nobody lands on %s" % m.closes if m.closes != "" else ""]; if late: return [o + " Nobody is free to do it.", true]
+	var o := "Takes %s.%s" % [BossBrain.mins(m.needs_min * 60.0), " Meanwhile: %s." % BossBrain.low(m.closes) if m.closes != "" else ""]; if late: return [o + " Nobody is free to do it.", true]
 	var c: Dictionary = b.upkeep.check(id, x.t0, who) if x.new or hand.shift_min != 0.0 else {"text": "Fine."}; return [o + (" " + c.text if c.text != "Fine." else ""), c.text != "Fine."]
 ## One bar in the lane that is being drawn. Its words may run out behind it when there is room
 func _bar(t0: float, t1: float, s: String, col: Color, o := {}) -> Rect2:
-	var a := maxf(_x(t0), LEFT); var e := minf(_x(t1), size.x - 6.0); if e <= a or a > size.x - 8.0: return Rect2()
+	var a := maxf(_x(t0), LEFT); var e := minf(_x(t1), size.x - 6.0); _end = -INF; if e <= a or a > size.x - 8.0: return Rect2()
 	var r := Rect2(a, _y + 4, maxf(e - a, 8), LANE - 8); draw_rect(r, UiKit.BG.lerp(col, 0.18)); draw_rect(r.grow(-1), UiKit.ON if o.get("on", false) else col, false, 3.0 if o.get("on", false) else 1.5)
-	var end: float = o.get("room", size.x - 8.0); var now := _x(b.time); var short: String = o.get("short", "")
+	_end = r.end.x; var end: float = o.get("room", size.x - 8.0); var inside := minf(e, end) if end > a else e; var now := _x(b.time); var short: String = o.get("short", "")
 	var word := func(x: float, to: float, t: String, sz := 22) -> bool:      # never under the line of the present time
 		var w := UiKit.width(t, sz); var p := clear_of(x, w, now); if t == "" or p + w > to: return false
-		put(p, _y, w + 2, LANE, t, sz, UiKit.TEXT); return true
-	if word.call(a + 8.0, e - 6.0, s) or word.call(e + 6.0, end - 6.0, s): return r
+		put(p, _y, w + 2, LANE, t, sz, UiKit.TEXT); _end = maxf(_end, p + w); return true
+	if word.call(a + 8.0, inside - 6.0, s) or word.call(e + 6.0, end - 6.0, s): return r
 	var before := a - UiKit.width(s, 22) - 8.0; if o.has("from") and before > float(o.from) + 6.0 and clear_of(before, a - 8.0 - before, now) == before and word.call(before, a, s): return r      # or before it
-	if word.call(a + 6.0, e - 4.0, short) or word.call(e + 6.0, end - 6.0, short): return r
-	var name_: String = o.get("name", ""); if word.call(a + 6.0, e - 4.0, s, 19) or word.call(e + 6.0, end - 2.0, name_, 19): return r
+	if word.call(a + 6.0, inside - 4.0, short) or word.call(e + 6.0, end - 6.0, short): return r
+	var name_: String = o.get("name", ""); if word.call(a + 6.0, inside - 4.0, s, 19) or word.call(e + 6.0, end - 2.0, name_, 19): return r
 	var w := UiKit.width(name_, 19)      # else only the name in the bar, or the bar alone: with fewer hours on the glass its words come back
-	if name_ != "" and w + 8.0 < r.size.x:
-		put(a + 5.0, _y, w + 2, LANE, name_, 19, UiKit.TEXT); if clear_of(a + 5.0, w, now) != a + 5.0: now_cut.append(r)
+	if name_ != "" and w + 8.0 < inside - a:
+		put(a + 5.0, _y, w + 2, LANE, name_, 19, UiKit.TEXT); _end = maxf(_end, a + 5.0 + w); if clear_of(a + 5.0, w, now) != a + 5.0: now_cut.append(r)
 	return r
 func _can() -> float: return maxf(1.0, b.runways.possible() / 6.0)
 func _planes() -> void:
@@ -86,12 +87,21 @@ func _wind() -> void:
 		for x: Dictionary in _fc: if x.t >= q[0] - 1.0 and x.t < q[1]: lo = minf(lo, x.wind_kt); hi = maxf(hi, maxf(x.wind_kt, x.gust_kt))
 		_bar(q[0], q[1], "%s, %s kt" % ["West" if q[2] == "WEST" else "East", "%d to %d" % [int(lo), int(hi)] if int(lo) < int(hi) else str(int(hi))], UiKit.DEP if q[2] == Sim.rwy_config.flow else UiKit.WAIT, {"room": 0.0, "short": "West" if q[2] == "WEST" else "East"})
 func _runway(p: String) -> void:
-	for s: Dictionary in b.upkeep.slots: if s.closes != "" and s.state in ["planned", "walking", "working"] and p.split("/")[1] in str(s.closes): _bar(s.t0, s.t1, s.name, UiKit.DEP)
-	if Sim.closed_runways.has(p):
-		var u: float = b.runways.until.get(p, 0.0); _bar(b.time - 120.0, u if u > b.time else b.time + 1500.0, "Closed: %s%s" % [BossBrain.low(str(Sim.closed_runways[p])), "" if u > b.time else ", nobody has said until when"], UiKit.BAD, {"short": "Closed"}); return
-	for i: Dictionary in b.incidents.open():
-		if i.ref.pair == p and str(i.place).begins_with("runway"): var u := b.clerk.end_of(i); _bar(i.t0, maxf(u, b.time + 120.0), b.incidents.called(i), inc_col(i) if i.level != "held" else UiKit.DEP); return
-	var due: float = b.runways.seen[p] + 7200.0; if due < _t0 + _span: _bar(maxf(due, b.time), maxf(due, b.time) + 480.0, "Look at it", UiKit.ARR if due > b.time else UiKit.WAIT)
+	var l := []; for s: Dictionary in b.upkeep.slots: if s.closes != "" and s.state in ["planned", "walking", "working"] and p.split("/")[1] in str(s.closes): l.append([s.t0, s.t1, s.name, UiKit.DEP, {}])
+	var here: Array = b.incidents.open().filter(func(i: Dictionary) -> bool: return i.ref.pair == p and str(i.place).begins_with("runway")); var shut: bool = Sim.closed_runways.has(p)
+	if shut or not here.is_empty(): l = l.filter(func(q: Array) -> bool: return q[0] > b.time)      # what goes on there now is one bar; the work itself stands under Repairs
+	if shut:
+		var u: float = b.runways.until.get(p, 0.0); l.push_front([b.time - 120.0, u if u > b.time else b.time + 1500.0, "Closed%s: %s" % ["" if u > b.time else ", no time given", BossBrain.low(str(Sim.closed_runways[p]))], UiKit.BAD, {"short": "Closed"}])
+	elif not here.is_empty(): l.push_front([here[0].t0, maxf(b.clerk.end_of(here[0]), b.time + 120.0), b.incidents.called(here[0]), inc_col(here[0]) if here[0].level != "held" else UiKit.DEP, {}])
+	else: var due: float = b.runways.seen[p] + 7200.0; l.append([maxf(due, b.time), maxf(due, b.time) + 480.0, "Look at it", UiKit.ARR if due > b.time else UiKit.WAIT, {}])
+	_row(l)
+## The bars of one lane, one behind the other: [from, to, words, colour, {short, name}]. What would begin under the words of the one before it is left out; the first of two that begin together wins
+func _row(l: Array) -> void:
+	for k in l.size(): l[k].append(k)
+	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0] or p[0] == q[0] and p[5] < q[5]); var last := -INF; var now := _x(b.time) + 6.0
+	for k in l.size():
+		var q: Array = l[k]; if q[0] >= _t0 + _span or maxf(_x(q[0]), LEFT) < last: continue
+		_bar(q[0], q[1], q[2], q[3], (q[4] as Dictionary).merged({"room": clampf(_x(l[k + 1][0]), LEFT, size.x - 8.0) if k + 1 < l.size() else size.x - 8.0, "from": maxf(last, now)})); last = maxf(last, _end + 4.0)
 ## Every open incident, its mark at the time somebody has said it will be over; its name behind it when there is room for all of it. Those nobody has given a time for stand together at the right.
 ## Behind them what a bad ending has left
 func _open() -> void:
@@ -132,22 +142,18 @@ func _repairs() -> void:
 func _people() -> void:
 	var l := []
 	for id: String in b.staff.p:
-		var x: Dictionary = b.staff.p[id]
-		if x.state == "break" and x.break_s > 0.0: l.append([b.time - 60.0, b.time + x.break_s, "%s rests" % x.short, UiKit.DEP, x.short, x.short])
+		var x: Dictionary = b.staff.p[id]; var n: String = b.staff.The(id)
+		if x.state == "break" and x.break_s > 0.0: l.append([b.time - 60.0, b.time + x.break_s, "%s rests" % n, UiKit.DEP, {"short": x.short, "name": x.short}])
 		elif x.desk != "":
-			var to: float = b.time + maxf(0.0, 72.0 - x.tired) / maxf(0.1, 0.25 + 0.75 * b.staff.load_of(x.desk)) * 60.0; if to < _t0 + _span: l.append([to, to + 480.0, "%s needs a break" % x.short, UiKit.WAIT if to < b.time + 600.0 else UiKit.ARR, "%s: break" % x.short, x.short])
-	for hh: float in BossDay.HANDOVER:
-		var t: float = b.time + fposmod(hh - Sim.hour, 24.0) * 3600.0; if t < _t0 + _span: l.append([t, t + 600.0, "New shift", UiKit.DEP, "Shift"])
-	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0]); var last := -INF
-	for k in l.size():
-		var q: Array = l[k]; if _x(q[0]) < last: continue
-		var r := _bar(q[0], q[1], q[2], q[3], {"short": q[4] if q.size() > 4 else "", "name": q[5] if q.size() > 5 else "", "room": _x(l[k + 1][0]) if k + 1 < l.size() else size.x - 8.0, "from": maxf(last, _x(b.time) + 6.0)}); last = r.end.x + 2.0 + (UiKit.width(q[2], 22) if r.size.x <= UiKit.width(q[2], 22) + 14.0 and (_x(l[k + 1][0]) if k + 1 < l.size() else size.x) - r.end.x > UiKit.width(q[2], 22) + 12.0 else 0.0)
+			var to: float = b.time + maxf(0.0, 72.0 - x.tired) / maxf(0.1, 0.25 + 0.75 * b.staff.load_of(x.desk)) * 60.0; if to < _t0 + _span: l.append([to, to + 480.0, "%s needs a break" % n, UiKit.WAIT if to < b.time + 600.0 else UiKit.ARR, {"short": "%s: break" % x.short, "name": x.short}])
+	for hh: float in BossDay.HANDOVER: var t: float = b.time + fposmod(hh - Sim.hour, 24.0) * 3600.0; l.append([t, t + 600.0, "New shift", UiKit.DEP, {"short": "Shift"}])
+	_row(l)
 func _outside() -> void:
 	var l := []
 	for i: Dictionary in b.incidents.open(): for s: Dictionary in i.services: if s.state in ["called", "coming"]: l.append([b.time + s.left_s, BossBrain.up(str(s.name).trim_prefix("The "))])
 	for x: Dictionary in b.upkeep.coming: l.append([x.t, BossUpkeep.PART[x.part][0]])
-	if b.w.stop_until > Sim.time: _bar(b.time, b.time + b.w.stop_until - Sim.time, "No landings", UiKit.WAIT)
-	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0]); var last := -INF
+	var last := -INF; if b.w.stop_until > Sim.time: _bar(b.time, b.time + b.w.stop_until - Sim.time, "No landings", UiKit.WAIT); last = _end + 8.0
+	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
 	for q: Array in l:
 		var x := _x(q[0]); if q[0] >= _t0 + _span or x <= last: continue
 		draw_rect(Rect2(x - 3, _y + 6, 7, LANE - 12), UiKit.ON); var w := UiKit.width(q[1], 22); last = x + w + 24.0

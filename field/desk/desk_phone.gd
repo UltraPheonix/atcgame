@@ -105,10 +105,10 @@ func _hand(h: Hotline, dt: float) -> void:
 	var g := from.interpolate_with(ear, k); g.origin += global_transform.basis.z.normalized() * 0.10 * sin(k * PI); handset.global_transform = g
 
 # ================================================================== the voice at the ear
-func _say(who: String, text: String, _urgent: bool) -> void:
+func _say(who: String, text: String, urgent: bool) -> void:
 	_key = ""; voice.stop(); var v: Object = Radio.voices
 	if v != null and v.has_method("prepare"):
-		var l := RadioSpoken.line(spoken(text), RadioSpoken.feel(RadioCast.staff(who), null)); _pitch = l.who.pitch; _key = str(v.prepare(l.text, v.resolve(l.who), 1))
+		var l := RadioSpoken.line(VoiceText.say(text), RadioTalker.manner(RadioCast.staff(who), &"phone", urgent)); _pitch = l.who.pitch; _key = str(v.prepare(l.text, v.resolve(l.who), 1))
 	if _key == "": _noise("radio_blip", -10.0)
 
 func _wait_for_voice() -> void:

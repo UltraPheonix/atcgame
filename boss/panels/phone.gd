@@ -1,17 +1,19 @@
 extends BossPanel
-## Talk: you and your people. "Channels": the voice system, listening in and speaking on every channel (boss/panels/channels.gd). "Talk": one of them, what has been said, and what you can say now. "Calls": who rings, who is on the line, the numbers you can dial. "To all": a whole team at once.
+## Talk: you and your people. "Channels": the voice system, listening in and speaking on every channel (boss/panels/channels.gd). "Talk": one of them, what has been said, and what you can say now. "Calls": who rings, who is on the line, the numbers you can dial. "Agreed": every word you have given (boss/panels/agreed.gd). "To all": a whole team at once.
 ## Nobody is a menu: they answer from what is really going on, object when they see it differently (boss/talk.gd), and come to you with their own trouble.
 
 const NAMES := 207.0
 
 var page := BossChannelPage.new(self)
+var agreed := BossAgreedPage.new(self)
 var _step := -99
 
 func _ready() -> void: super(); hand.chosen.connect(page.chosen)
 func enter() -> void: if hand.talk_page == "channels" and b != null: page.enter(); queue_redraw()
-func wheel(at: Vector2, way: int) -> bool: queue_redraw(); return hand.talk_page == "channels" and b != null and page.wheel(at, way)
+func wheel(at: Vector2, way: int) -> bool: queue_redraw(); return hand.talk_page == "agreed" and b != null and agreed.wheel(at, way) or hand.talk_page == "channels" and b != null and page.wheel(at, way)
 func turn(way: int) -> bool:
 	if hand.talk_page == "channels" and b != null: page.turn(way); queue_redraw(); return true
+	if hand.talk_page == "agreed" and b != null: agreed.turn(way); queue_redraw(); return true
 	if hand.talk_page != "talk" or b == null: return false
 	var l := _people(); hand.take("person", l[posmod(l.find(hand.person) + way, l.size())]); return true
 func paint() -> void:
@@ -19,10 +21,11 @@ func paint() -> void:
 	if b.lesson.on and _step != b.lesson.at and not b.lesson.help.is_empty() and b.lesson.help[0] == "phone": _step = b.lesson.at; hand.talk_page = "calls" if b.lesson.help[1] == "Answer" else "talk"      # Grace points at a button of that page
 	var w: Array = b.phones.waiting(); var d := _line(); var n: int = b.talk.waiting.size(); var fact := "%s rings" % w[0].name if w.size() == 1 else ("%s lines ring" % BossBrain.up(number(w.size())) if w.size() > 1 else ("on the line: " + _caller(d) if not d.is_empty() else ("%s to talk to you" % (name_of(b.talk.waiting.keys()[0]) + " wants" if n == 1 else BossBrain.up(number(n)) + " want") if n > 0 else "")))
 	top("Talk", fact, UiKit.WAIT if not w.is_empty() or n > 0 else UiKit.DIM)
-	tabs(6, TOP, [["channels", "Channels", not b.channels.alerts().is_empty()], ["talk", "One of them", n > 0], ["calls", "Calls" + (" (%d)" % w.size() if not w.is_empty() else ""), not w.is_empty() or not d.is_empty()], ["all", "A whole team"]], hand.talk_page, func(v: String) -> void: hand.talk_page = v; hand.chosen.emit("phone")); UiKit.hline(self, 0, size.x, TOP + 42)
+	tabs(6, TOP, [["channels", "Channels", not b.channels.alerts().is_empty()], ["talk", "One of them", n > 0], ["calls", "Calls" + (" (%d)" % w.size() if not w.is_empty() else ""), not w.is_empty() or not d.is_empty()], ["agreed", "Agreed", agreed.waits() > 0], ["all", "A whole team"]], hand.talk_page, func(v: String) -> void: hand.talk_page = v; hand.chosen.emit("phone")); UiKit.hline(self, 0, size.x, TOP + 42)
 	match hand.talk_page:
 		"channels": page.paint()
 		"calls": _calls(w, d)
+		"agreed": agreed.paint()
 		"all": _team()
 		_: _talk()
 func _line() -> Dictionary:

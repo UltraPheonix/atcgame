@@ -44,8 +44,11 @@ func _clerk() -> void:
 	var rig := Rig.new(); var b := await rig.start({"seed": 5}); rig.go(30.0); var i := {}; for r: String in b.trust.on: b.trust.on[r] = false      # nobody starts by himself: it is the boss who waits for the call
 	for k: String in ["breaker_trips", "drain", "pump_stops", "fence", "aerial_wet"]: if i.is_empty() and b.incidents.can(k): i = b.incidents.start(k)
 	if i.is_empty(): ok(false, "no incident for the clerk"); rig.stop(); return
-	i.bogus = false; i.sure = false; var key := BossClerk.key(i); var f: Array = b.book.facts(key); ok(f.size() == 1 and f[0].text == i.told.text and f[0].who == i.told.who and f[0].sure == "reported" and f[0].how == "told", "the first call: %s, told %s" % [f, i.told]); ok(b.clerk.look(i).new and b.clerk.look(i).told and b.clerk.look(i).mine, "its mark: %s" % b.clerk.look(i))
+	i.bogus = false; i.sure = false; var key := BossClerk.key(i); var f: Array = b.book.facts(key); ok(f.size() == 1 and f[0].text == i.told.text and f[0].who == i.told.who and f[0].sure == "reported" and f[0].how == BossClerk._how(i), "the first call: %s, told %s" % [f, i.told]); ok(b.clerk.look(i).new and b.clerk.look(i).told and b.clerk.look(i).mine, "its mark: %s" % b.clerk.look(i))
 	b.clerk.opened(i.id); ok(not b.clerk.look(i).new, "still new after he has opened it"); ok(b.clerk.who_until(i)[0] == "nobody", "somebody is on it: %s" % [b.clerk.who_until(i)]); var secret := b.clerk.machine_words(i); ok(not f.any(func(q: Dictionary) -> bool: return secret.has(q.text)), "the machine's own words before anybody has looked")
+	# one truth about who has it: the list says the same as the head of the page, and it is his, not the boss's
+	var had: String = i._handed; for w0: String in ["you", "person"]: i.waits = w0; i._handed = "walter"; ok(b.clerk.who_until(i)[0] == "Walter sees it through" and not b.clerk.mine(i), "the list says of what Walter has: %s" % [b.clerk.who_until(i)])
+	i._handed = had; i.waits = "you"
 	var who := ""; for o: Dictionary in b.incidents.orders(i.id): if who == "" and o.group == "send" and o.ok and b.staff.p.has(o.who) and not b.staff.busy(o.who): who = o.who; b.incidents.order(i.id, o.id, true)
 	ok(who != "", "nobody can be sent"); if who == "": rig.stop(); return
 	rig.go(2.0); var w: Array = b.book.words(key, "open").filter(func(q: Dictionary) -> bool: return q.who == who); ok(w.size() == 1 and w[0].text == BossClerk.WAY and w[0].due > b.time, "he does not say when he is there: %s" % [w]); if w.is_empty(): rig.stop(); return
@@ -55,7 +58,7 @@ func _clerk() -> void:
 	# the talk with him: before his answer stands what he was told, as it is said to him; and no codes for places
 	var l: Array = b.clerk.talk(who); var at := -1; for q in l.size(): if at < 0 and l[q].me: at = q
 	ok(at >= 0 and str(l[at].text).ends_with("please go there.") and at + 1 < l.size() and not l[at + 1].me and l[at + 1].t == l[at].t, "his answer stands alone: %s" % [l])
-	ok(not b.clerk.talk("ingrid").any(func(q: Dictionary) -> bool: return q.me and "go there" in q.text), "the order stands with somebody else too"); ok(b.clerk.words_of("hand:olav.") == "Olav, take care of this one.", b.clerk.words_of("hand:olav."))
+	ok(not b.clerk.talk("ingrid").any(func(q: Dictionary) -> bool: return q.me and "go there" in q.text), "the order stands with somebody else too"); ok(b.clerk.words_of("hand:olav.") == "Olav, see this one through.", b.clerk.words_of("hand:olav."))
 	ok(b.clerk.doing({"doing": "", "place": "desk:DEL"}) == "at Delivery" and b.clerk.doing({"doing": "taking over GND", "place": "stairs"}) == "taking over Ground" and b.clerk.doing({"doing": "", "place": "workshop"}) == "in the workshop", "where somebody is: %s" % b.clerk.doing({"doing": "", "place": "desk:DEL"}))
 	ok(not b.clerk.on_his_own(i, w[0]), "he was sent, and the screen says he went without an order"); i.story = i.story.filter(func(q: Dictionary) -> bool: return q.who != "boss"); b.staff.p[who].task.alone = true; ok(b.clerk.on_his_own(i, w[0]), "nobody sent him, and the screen says it was an order")
 	# it takes longer than he said: his word stays, then it is late; only when he says so there is a new one

@@ -1,6 +1,6 @@
 extends RefCounted
 ## What lies under the evening: three rows of dice, the doorman, answers that fit, and the machines with a hidden cause, without a spare and out for work.
-##   --machines_only=dice,door,words,late,truths,spare,window,small,gone   --machines_sign=warm   --machines_min=60 --machines_seeds=3
+##   --machines_only=dice,door,words,late,truths,spare,window,small,gone,already,played   --machines_sign=warm   --machines_min=60 --machines_seeds=3
 ## Without arguments it takes about a minute and a half: one evening, and a part of the causes and machines. All of them, five minutes: --machines_all=1
 const Rig := preload("res://tests/boss_rig_test.gd")
 
@@ -17,7 +17,7 @@ func end() -> void: rig.stop(); b = null
 
 func run() -> Array:
 	var only := arg("machines_only").split(",", false)
-	for t: String in ["dice", "door", "words", "late", "truths", "spare", "window", "small", "gone"]:
+	for t: String in ["dice", "door", "words", "late", "truths", "spare", "window", "small", "gone", "already", "played"]:
 		if not only.is_empty() and not t in only: continue
 		var n := fails.size(); var t0 := Time.get_ticks_msec(); await call("_" + t); print("  %-7s %s, %.1f s" % [t, "ok" if fails.size() == n else "%d wrong" % (fails.size() - n), (Time.get_ticks_msec() - t0) / 1000.0])
 	return fails
@@ -121,6 +121,29 @@ func _late() -> void:
 	# the same number of landings on every screen, also when they come in closer together
 	await begin(); rig.go(20.0); b.talk._on("close"); rig.go(5.0); var real := int(round(b.runways.effective())); ok(real > b.runways.rate, "closer together does not bring more"); var had: BossBrain = BossMode.brain; BossMode.brain = b; var bar: Object = load("res://boss/panels/bar.gd").new(); var row: Array = bar._middle().filter(func(x: Array) -> bool: return x[0] == "Landings an hour"); ok(row.size() == 1 and row[0][1] == str(real), "the bar says %s, it is %d" % [row, real]); bar.free(); BossMode.brain = had; end()
 
+# ------------------------------------------------------------------ what is so already cannot be ordered
+## Another incident, the Systems screen or the machine itself has done it: the order says why it makes no sense, and nobody who decides alone gives it
+func _already() -> void:
+	var l := [["hall_smoke", "switch:gas", func(_i: Dictionary) -> void: b.w.works.fire.gas = "empty"], ["hall_smoke", "switch:gas", func(_i: Dictionary) -> void: b.w.works.fire.gas = "out"], ["hall_smoke", "switch:quick", func(_i: Dictionary) -> void: b.w.bld.set_breaker("rack_c", false)],
+		["water_leak", "switch:quick", func(_i: Dictionary) -> void: b.w.works.water.fresh = true], ["cooling_fails", "switch:fresh", func(_i: Dictionary) -> void: b.w.works.water.fresh = true], ["water_filter", "switch:bypass", func(_i: Dictionary) -> void: b.w.works.water.bypass = true],
+		["gen_stops", "switch:gen2", func(_i: Dictionary) -> void: b.w.bld.gen2_mode = "RUN"], ["brownout", "switch:generator", func(_i: Dictionary) -> void: b.w.bld.transfer = "GEN"], ["fuel_spill", "switch:fuel_stop", func(_i: Dictionary) -> void: b.w.f.fuel_stop = true], ["low_fog", "switch:lowvis", func(_i: Dictionary) -> void: b.w.f.low_vis = true],
+		["door_open", "switch:lock", func(i: Dictionary) -> void: b.w.works.doors.open.erase(i._x.get("door", ""))], ["radio_down", "switch:standby", func(_i: Dictionary) -> void: for p: StringName in b.w.bld.radio_sel: b.w.bld.radio_sel[p] = "STANDBY"]]
+	var seen := 0
+	for q: Array in l:
+		await begin({"weather": "clear"}); rig.go(30.0); quiet(); var i := b.incidents.start(q[0]); if i.is_empty(): end(); continue
+		var w: Array = i._ways.filter(func(x: Dictionary) -> bool: return x.id == q[1]); if w.is_empty(): fails.append("%s has no %s" % [q[0], q[1]]); end(); continue
+		var before: String = b.incidents.way_ok(i, w[0]); (q[2] as Callable).call(i); var why: String = b.incidents.way_ok(i, w[0]); seen += int(before == "")
+		ok(why != "", "%s: %s can still be ordered, although it is so already" % q.slice(0, 2)); ok(why.length() < 45 and why[0] == why[0].to_upper(), "%s: %s" % [q[0], why])
+		for n in 30: if b.incidents.best_order(i, 0.5) == q[1]: fails.append("%s: he orders %s, and it is so already" % q.slice(0, 2)); break
+		if not b.incidents.hidden(i): var o: Array = b.incidents.orders(i.id).filter(func(x: Dictionary) -> bool: return x.id == q[1]); ok(o.is_empty() or not o[0].ok and o[0].why == why, "%s: the button for %s does not say why" % q.slice(0, 2))
+		end()
+	ok(seen >= 9, "only %d orders could be looked at" % seen)
+	# a runway that is closed is not closed once more
+	await begin({"weather": "clear"}); rig.go(30.0); quiet(); var r := b.incidents.start("debris"); var c: Array = r.get("_ways", []).filter(func(x: Dictionary) -> bool: return x.id == "close:rwy")
+	if c.is_empty(): fails.append("nobody can close a runway with something on it")
+	else: var open: String = b.incidents.way_label(r, c[0]); Sim.closed_runways[r.ref.pair] = "Ops 1 is on it"; var shut: String = b.incidents.way_label(r, c[0]); ok(open.begins_with("Close ") and shut.begins_with("Keep ") and not "  " in shut, "the label for a runway that is closed: %s" % shut)
+	end()
+
 # ------------------------------------------------------------------ a window for work
 ## What must be gone while they work, measured on the machine itself: 1 = as always
 func here(m: String) -> float:
@@ -149,7 +172,7 @@ func _window() -> void:
 	var machines: Array = BossUpkeep.M.keys().filter(func(m: String) -> bool: return BossUpkeep.M[m][4] != "")
 	for m: String in machines:
 		if not all and machines.find(m) % 3 != 0: continue
-		await begin(); rig.go(60.0); quiet(); var w := BossWindow.new(b); ok(here(m) == 1.0, "%s: not there before the work" % m); b.upkeep.cond[m] = 30.0; ok(w.blocked(m) == "", "%s: %s" % [m, w.blocked(m)])
+		await begin({"boss_causes": false}); rig.go(60.0); quiet(); var w := BossWindow.new(b); ok(here(m) == 1.0, "%s: not there before the work" % m); b.upkeep.cond[m] = 30.0; ok(w.blocked(m) == "", "%s: %s" % [m, w.blocked(m)])
 		var j := w.plan(m, b.time + 60.0, 3.0, "olav"); ok(not j.is_empty() and w.plan(m, b.time, 5.0).is_empty(), "%s: planned twice" % m); w.tick(1.0); ok(j.state == "planned" and here(m) == 1.0, "%s: they begin too early" % m)
 		rig.go(61.0); var o := w.tick(1.0); ok(o.size() == 1 and o[0].what == "opened" and j.price in o[0].text, "%s: %s" % [m, o]); rig.go(30.0); ok(here(m) < 1.0, "%s: they work on it, and nothing is missing" % m); ok(w.out(m), "%s is not listed" % m)
 		# on paper, and back into an evening where everything is whole
@@ -164,7 +187,7 @@ func _window() -> void:
 		late += 1; ok(j.ends > j.t1 + j.len * 0.29 and j.ends < j.t1 + j.len * 0.71 and j.tell < j.t1, "%.0f s instead of %.0f" % [j.ends - j.t0, j.len]); j.state = "done"
 	ok(late > 70 and late < 130, "%d of 400 take longer" % late)
 	# called back: soon there again, and as worn as before
-	w.jobs.clear(); b.upkeep.cond.water = 30.0; var j := w.plan("water", b.time, 20.0); w.tick(1.0); ok(j.state == "open" and here("water") < 1.0, "they do not begin"); var s := w.call_back(j.id); ok(s >= 100.0 and s <= 240.0, "back in %.0f s" % s); rig.go(s - 5.0); w.tick(1.0); ok(here("water") < 1.0, "it is back at once"); rig.go(8.0); var o := w.tick(1.0); ok(here("water") == 1.0 and b.upkeep.condition("water") < 40.0 and o.size() == 1 and "nothing" in o[0].text, "called back: %s" % [o])
+	w.jobs.clear(); b.upkeep.cond.water = 30.0; var j := w.plan("water", b.time, 20.0); w.tick(1.0); ok(j.state == "open" and here("water") < 1.0, "they do not begin"); var s := w.call_back(j.id); ok(s >= 100.0 and s <= 240.0, "back in %.0f s" % s); rig.go(s - 5.0); w.tick(1.0); ok(here("water") < 1.0, "it is back at once"); rig.go(8.0); var o := w.tick(1.0); ok(here("water") == 1.0 and b.upkeep.condition("water") < 40.0 and o.size() == 1 and "as it was" in o[0].text, "called back: %s" % [o])
 	# the last one of two is never taken away, and what is broken already is the one they work on
 	b.w.works.water.pumps.well[1] = false; j = w.plan("water", b.time, 5.0); w.tick(1.0); ok(j.state == "open" and b.w.works.water.pumps.well[2] and j.taken.is_empty(), "they take the last pump"); w.call_back(j.id); rig.go(260.0); w.tick(1.0); ok(not b.w.works.water.pumps.well[1], "called back, and the broken one runs")
 	Sim.closed_runways.clear(); b.w.close_runway("09L/27R", "x", "ice"); ok(w.blocked("runway_s") != "", "they close the last runway"); j = w.plan("runway_s", b.time, 5.0); o = w.tick(1.0); ok(j.state == "planned" and o.size() == 1 and o[0].what == "waits", "%s" % [o]); ok(w.tick(1.0).is_empty(), "he says it every second"); b.w.open_runway("09L/27R", "x"); w.tick(1.0); ok(j.state == "open", "they never begin")
@@ -173,7 +196,7 @@ func _window() -> void:
 # ------------------------------------------------------------------ running without a spare
 func _spare() -> void:
 	for level: String in ["easy", "normal", "hard"]:
-		await begin({"boss_level": level}); rig.go(20.0); quiet(); var s := BossSpare.new(b); ok(s.list().is_empty(), "%s: %s has no spare at the start" % [level, s.list()])
+		await begin({"boss_level": level, "boss_causes": false}); rig.go(20.0); quiet(); var s := BossSpare.new(b); ok(s.list().is_empty(), "%s: %s has no spare at the start" % [level, s.list()])
 		for id: String in BossSpare.PAIR:
 			if level != "normal": continue
 			var n := s.now(id); ok(s.state(id) == "spare" and s.button(id).ok, "%s: %s" % [id, s.state(id)]); s.fail(id); b.w.bld.step(0.1); var st := s.state(id); ok(st in ["waiting", "alone"], "%s: broken, and it says %s" % [id, st])
@@ -210,7 +233,8 @@ func make(cause: String, e: String) -> Dictionary:
 	return i
 var case: BossFound
 func with(cause: String, sign_: String) -> Dictionary:
-	await begin({"seed": 31, "weather": "clear", "wx": {"temp_c": -4.0}} if cause == "frost" else {"seed": 31, "weather": "clear"}); b.w.bld.set_gen_mode("AUTO"); if cause == "fibre_cut": b.w.works.fibre.port = {"radar": 1 if sign_ == "radar" else 2, "radio": 1 if sign_ == "mute" else 2, "ils": 1, "wx": 1}
+	await begin({"seed": 31, "weather": "clear", "boss_causes": false, "wx": {"temp_c": -4.0}} if cause == "frost" else {"seed": 31, "weather": "clear", "boss_causes": false})      # by itself: what the evening makes of it is _played
+	b.w.bld.set_gen_mode("AUTO"); if cause == "fibre_cut": b.w.works.fibre.port = {"radar": 1 if sign_ == "radar" else 2, "radio": 1 if sign_ == "mute" else 2, "ils": 1, "wx": 1}
 	rig.go(30.0); quiet(); var e := b.w.landing(); var i := make(cause, e)
 	if cause == "fibre_cut": b.w.works.fibre.good = {1: false, 2: true}; b.w.works.fibre._mend = {1: 1e9, 2: 0.0}; i._x.way = 1; i._x.sites = ["radar" if sign_ == "radar" else "radio", "ils", "wx"]
 	var ref := {"end": e, "pair": b.w.pair_of(e)}; case = BossFound.new(b); case.begin(1, cause, ref); rig.step(); return {"e": e, "ref": ref}
@@ -348,3 +372,46 @@ func _gone() -> void:
 		for id: String in b.staff.p: ok(b.staff.p[id].task.get("incident", 0) != i.id, "%s: %s still has it" % [k, id])
 		ok(not b.decisions.any(func(q: Dictionary) -> bool: return q.get("ref", {}).get("incident", 0) == i.id) and i.asks.is_empty(), "%s: a question about it is left" % k); ok(not Sim.closed_runways.values().has(i.title), "%s: a runway stays closed for it: %s" % [k, Sim.closed_runways]); end()
 	print("    %d large ones looked at" % n)
+
+# ------------------------------------------------------------------ and all of it in the evening itself: this part notices when somebody cuts a wire
+var said: Array = []
+func evening_of(over := {}) -> void: await begin({"seed": 41, "weather": "clear"}.merged(over, true)); rig.go(20.0); quiet(); said = []; b.line.connect(func(who: String, text: String, _how: String) -> void: said.append([who, text]))
+func busy() -> void: for w: String in ["bea", "olav", "electric"]: b.staff.p[w].tired = 58.0      # nobody sees to a small thing alone
+func ids(i: Dictionary) -> Array: return b.incidents.orders(i.id).map(func(o: Dictionary) -> String: return o.id)
+func until(c: Callable, s: float) -> bool:
+	for n in int(s / 2.0):
+		if c.call(): return true
+		rig.go(2.0)
+	return c.call()
+func _played() -> void:
+	var I := func() -> Dictionary: return b.incidents.list[0] if not b.incidents.list.is_empty() else {}
+	# ---- a pump stops: nobody says a word before the hall is warm, and then nobody says "pump"
+	await evening_of(); busy(); b.incidents.start("pump_stops", {}, [], "", {}, true); ok(b.incidents.list.is_empty() and not b.w.works.water.pumps.works(), "the pump is broken, and somebody knows it at once"); ok(until(func() -> bool: return not I.call().is_empty(), 230.0), "the hall gets warm, and nobody says so")
+	var i: Dictionary = I.call(); if i.is_empty(): end(); return
+	var warm: Dictionary = BossTruths.SIGN.warm; ok(b.incidents.hidden(i) and i.title == warm.t and b.w.bld.rack_temp > 24.0, "it begins as \"%s\" at %.0f degrees" % [i.title, b.w.bld.rack_temp]); var l := ids(i)
+	ok(l.has("ask:it") and l.has("try:pump") and l.has("help:spares") and not l.has("switch:quick"), "what one can do gives it away: %s" % [l]); for t: String in [i.told.text, i.where, i.status, i.cause] + b.incidents.orders(i.id).map(func(o: Dictionary) -> String: return o.label + o.note) + b.book.facts(BossClerk.key(i)).map(func(f: Dictionary) -> String: return f.text): ok(not "pump has" in t.to_lower() and not "plant hall" in t.to_lower(), "before anybody knows: \"%s\"" % t)
+	ok(b.systems.one("water").text == "Not as it should be" and b.systems.one("water").needles == "", "the list of systems says \"%s\"" % b.systems.one("water").text)
+	var r := b.incidents.order(i.id, "ask:it", true); ok(r.ok and r.text == warm.ask.a.pump_stops and b.incidents.hidden(i) and not ids(i).has("ask:it"), "asked: %s" % r); ok(b.book.facts(BossClerk.key(i)).any(func(f: Dictionary) -> bool: return f.text == r.text), "the answer does not stand in what we know")
+	said.clear(); b.incidents.order(i.id, "try:chiller", true); rig.go(BossTruths.TRY.chiller.s + 3.0); ok(said.any(func(q: Array) -> bool: return q[1] == BossTruths.TRY.chiller.no) and b.incidents.hidden(i), "the wrong switch: %s" % [said])
+	said.clear(); b.incidents.order(i.id, "try:pump", true); rig.go(BossTruths.TRY.pump.s + 3.0); ok(i.state == "closed" and i.title == BossKinds.K.pump_stops.t and b.w.works.water.pumps.works() and not b.upkeep.debt("water").is_empty(), "the right switch: %s, \"%s\", debts %s" % [i.state, i.title, b.upkeep.debts.size()]); ok(said.size() == 2 and said[0][1] == BossTruths.TRY.pump.go and said[1][1] == BossTruths.TRY.pump.yes, "one word when he switches and one when the needle moves: %s" % [said])
+	# ---- and now the last one of two goes: said before, one incident with its own name, nothing to change to, and the next problem waits
+	var sp := b.incidents.spare; b.upkeep.debts.clear(); rig.go(3.0); ok(sp.state("water_pump") == "alone" and sp.due.has("water_pump"), "nobody counts the spare: %s" % sp.state("water_pump")); said.clear(); b.director.phase = "build"; b.director.left = 1e6; sp.due.water_pump.at = b.time + 80.0; var next: float = b.director._next
+	ok(until(func() -> bool: return b.incidents.running("pump_stops"), 160.0), "the last pump never goes"); i = I.call(); ok(i.get("title", "") == BossSpare.PLAYED.water_pump[0] and not b.incidents.hidden(i), "the second one is called %s" % i.get("title", "")); ok(said.size() == 2 and said[0][1] == BossSpare.PAIR.water_pump.warn and said[1][1].ends_with(BossSpare.PLAYED.water_pump[1]), "said about it: %s" % [said])
+	ok(b.incidents.orders(i.id).any(func(o: Dictionary) -> bool: return o.id == "switch:quick" and not o.ok), "one can change to a pump that is broken"); ok(b.director._next > next - 160.0 + 5.0, "it comes on top of the next problem"); end()
+	# ---- somebody goes and looks: he finds it, says it once, and mends it without another order
+	await evening_of(); busy(); i = b.incidents.start("mast_stuck", {}, [], "", {}, true); ok(b.incidents.hidden(i) and i.title == BossTruths.SIGN.winds.t, "the mast: \"%s\"" % i.title); said.clear(); b.incidents.order(i.id, "send:electric", true); ok(until(func() -> bool: return not b.incidents.hidden(i), 500.0), "he is there and finds nothing")
+	ok(i.title == BossKinds.K.mast_stuck.t and i.tasks.any(func(t: Dictionary) -> bool: return t.who == "electric" and t.state == "working"), "he has found it and does not mend it: %s" % [i.tasks.map(func(t: Dictionary) -> String: return t.who + " " + t.state)]); ok(said.filter(func(q: Array) -> bool: return q[1] == BossFound.IT.mast_stuck[1]).size() == 1, "what he found: %s" % [said]); ok(until(func() -> bool: return i.state == "closed", 400.0), "it never ends"); end()
+	# ---- the needles on the Systems screen, read by opening them. Paper in between: still nobody knows, and the lines on the screen are the same
+	await evening_of(); i = b.incidents.start("line_fails", {}, [], "", {}, true); ok(b.incidents.hidden(i), "the line: \"%s\"" % i.title); b.incidents.order(i.id, "ask:it", true); var paper: Dictionary = str_to_var(var_to_str(BossMemory.of(b))); var was := [i.title, i.where, ids(i)]; var it_id: int = i.id; end()
+	await evening_of(); BossMemory.into(b, paper); i = b.incidents.get_one(it_id); ok(not i.is_empty() and b.incidents.hidden(i) and [i.title, i.where, ids(i)] == was, "from paper it is %s, before %s" % [[i.get("title", ""), i.get("where", "")], was])
+	if not i.is_empty(): b.incidents.found.glance("lines"); ok(not b.incidents.hidden(i) and i.title == BossKinds.K.line_fails.t and ids(i).has("switch:quick"), "the needle says one line is dead, and it is still \"%s\"" % i.title)
+	end()
+	# ---- a service takes the machine away, and gives it back whoever stops it
+	await evening_of(); for n in 2:
+		b.upkeep.stock.oil = 2; b.upkeep.cond.gen1 = 30.0; b.upkeep.now("gen1", "bea", true); ok(until(func() -> bool: return b.w.bld.gen_mode == "OFF", 200.0), "they work on a generator that is on"); ok(b.upkeep.window.out("gen1"), "nobody knows that it is out")
+		if n == 0: b.staff.call_off("bea"); rig.go(2.0); b.upkeep.slots.clear(); ok(b.upkeep.cond.gen1 < 40.0, "called back, and it is as good as new")
+		else: ok(until(func() -> bool: return b.upkeep.cond.gen1 > 80.0, 900.0), "the service never ends")
+		ok(b.w.bld.gen_mode == "AUTO" and not b.upkeep.window.out("gen1"), "the work is over, and the generator stays off")
+	b.w.bld.fail_mains(-1.0, "town"); said.clear(); b.upkeep.now("gen1", "bea", true); rig.go(150.0); ok(b.w.bld.gen_mode != "OFF" and said.any(func(q: Array) -> bool: return "carrying the tower" in q[1]), "they take the only generator away: %s" % [said]); end()
+	# ---- how many of an evening, and the switch for an evening without
+	await evening_of({"boss_causes": false}); busy(); i = b.incidents.start("mast_stuck", {}, [], "", {}, true); ok(i.title == BossKinds.K.mast_stuck.t and b.incidents.spare == null and b.upkeep.window == null, "without the hidden causes it is \"%s\"" % i.title); end()

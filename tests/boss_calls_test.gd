@@ -1,5 +1,5 @@
 extends "res://tests/boss_requests_test.gd"
-## Few calls, and every one of them matters (boss/phones.gd). For the nine calls of today and for the requests that will take their place: one caller at a time, a minute and a half of quiet
+## Few calls, and every one of them matters (boss/phones.gd). For the requests, and for the nine calls that were there before them (cfg "boss_requests": false): one caller at a time, a minute and a half of quiet
 ## between two, nobody in the first minute after something large, and what is over is gone from the telephone, the Talk screen and the questions.
 ##   --minutes=60 --seed=101 --level=normal   the evening      --rings=1   prints every call
 func run() -> Array:
@@ -42,7 +42,7 @@ func _large() -> void:
 ## An hour as it is played. Every second: is it one at a time, is it quiet in between, is it quiet when something large happens?
 func _hour(bot: String, new_ones: bool) -> void:
 	if rig != null: rig.stop()
-	rig = Rig.new(); b = await rig.start({"hour": 16.5, "seed": int(args.get("seed", "101")), "boss_level": args.get("level", "normal"), "boss_bot": bot}); q = BossRequests.new(b); if new_ones: b.phones.requests = q; q.on = true
+	rig = Rig.new(); b = await rig.start({"hour": 16.5, "seed": int(args.get("seed", "101")), "boss_level": args.get("level", "normal"), "boss_bot": bot, "boss_requests": new_ones}); q = b.phones.requests if new_ones else BossRequests.new(b)
 	var minutes := float(args.get("minutes", "60")); var rings := []; var notes := [0]; var bad := {}; var ended := -1e9
 	b.rang.connect(func(c: Dictionary) -> void: rings.append([b.time, c.name, c.about])); b.book.written.connect(func(e: Dictionary) -> void: if str(e.key).begins_with("caller:") and e.who == "liaison": notes[0] += 1)
 	var urgent := func(c: Dictionary) -> bool: return new_ones and int(c.id) >= BossRequests.FIRST and q._kind(q.one(c.id)).urgent
@@ -56,6 +56,6 @@ func _hour(bot: String, new_ones: bool) -> void:
 		if b.phones.busy(): ended = b.time
 		if not w.is_empty() and b.incidents.list.any(func(i: Dictionary) -> bool: return i.large and b.time - float(i.t0) > 2.0 and b.time - float(i.t0) < BossPhones.SHOCK - 1.0): bad["somebody rings in the first minute of something large"] = b.clock(b.time)
 		for d: Dictionary in b.decisions: if int(d.call) != 0 and b.time - d.t > 200.0: bad["a call stands there for %d s" % (b.time - d.t)] = d.title
-	var h := minutes / 60.0; print("  CALLS %s, %s: %.1f an hour ring, Grace settles %.1f" % [bot, "requests" if new_ones else "today's calls", rings.size() / h, notes[0] / h])
+	var h := minutes / 60.0; print("  CALLS %s, %s: %.1f an hour ring, Grace settles %.1f" % [bot, "requests" if new_ones else "the nine calls", rings.size() / h, notes[0] / h])
 	if args.has("rings"): for x: Array in rings: print("     %s %s %s" % [b.clock(x[0]), x[1], x[2]])
-	ok(bad.is_empty(), "%s: %s" % [bot, bad]); ok(rings.size() / h <= 8.0, "%s: %.1f calls an hour" % [bot, rings.size() / h]); ok(rings.size() >= 1, "%s: nobody ever rings" % bot); if new_ones: b.phones.requests = null
+	ok(bad.is_empty(), "%s: %s" % [bot, bad]); ok(rings.size() / h <= 8.0, "%s: %.1f calls an hour" % [bot, rings.size() / h]); ok(rings.size() >= 1, "%s: nobody ever rings" % bot)

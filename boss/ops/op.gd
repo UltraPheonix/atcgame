@@ -234,7 +234,9 @@ func orders() -> Array:
 func doubt(id: String) -> String:
 	if said[id].size() < 5 or said[id][4] == "": return ""
 	var x: Dictionary = b.staff.p[said[id][4]]; var t: Dictionary = x.task; if t.is_empty() or t.get("incident", 0) in [0, i.id] or t.state != "working": return ""
-	var o := b.incidents.get_one(t.incident); return "I'm in the middle of something: %s. Do I leave it?" % BossBrain.low(str(o.title)) if not o.is_empty() else ""
+	var o := b.incidents.get_one(t.incident); if o.is_empty(): return ""
+	d.doubts = int(d.get("doubts", 0)) + 1; var n: String = str(o.title)      # asked again, he does not say the same again
+	return "I'm in the middle of something: %s. Do I leave it?" % BossBrain.low(n) if d.doubts < 2 else ("You want me to leave this one? %s." % n if d.doubts == 2 else "Say it once more and I'll drop it. I'm on this: %s." % BossBrain.low(n))
 func order(id: String, sure_ := false, by := "boss") -> Dictionary:
 	if id.begins_with("hand:"): i._handed = id.trim_prefix("hand:"); i._lit = b.time + 8.0; note("boss", "You lead this one."); return b.yes("All right. I'll take it from here.", i._handed)
 	if not said.has(id): return b.no("I don't know how to do that.")
@@ -355,7 +357,7 @@ func done_base(id: String, _by := "boss") -> String:
 		"stop_dep": put("no_dep"); d.used.erase("dep"); b.talk.force.no_takeoff = b.time; b.talk._obey(); return one(["Nobody leaves.", "They're standing still. I've told them why.", "All right. The next one was just about to go."])
 		"dep": put("no_dep", false); d.used.erase("stop_dep"); b.talk._off("no_takeoff"); return one(["They're moving again.", "The first one's rolling.", "Good. There are five of them in the queue."])
 		"hands": var h := _helper(); d.hands = 2; b.staff.go(h, "ops", Callable(), "helps with the phones"); return "%s sits down with me." % b.staff.name_of(h)
-		"over": _the_end("over"); return "I'll tell them."
+		"over": _the_end("over"); return "Good. Then I'll thank everybody and send them home."
 		"debrief":
 			put("debrief"); for w: String in b.staff.p: if b.staff.p[w].get("in_op", 0) == i.id and b.staff.p[w].desk == "" and b.staff.p[w].task.is_empty(): b.staff.go(w, "ops", Callable(), "talks about it")
 			later(span(70.0, 110.0), "debrief"); return "I'll get them together."

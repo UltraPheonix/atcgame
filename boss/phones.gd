@@ -26,7 +26,8 @@ var b: BossBrain:
 		b = v; if v != null: return
 		if air != null: air.b = null
 		if requests != null: requests.release()
-		requests = null
+		if claims != null: claims.b = null; claims.q = null
+		requests = null; claims = null
 var trust := {"center": 60.0, "airlines": 55.0, "police": 65.0, "press": 50.0, "town": 55.0}
 var log: Array = []
 var _wait: Array = []
@@ -43,13 +44,13 @@ var _last := {}                         ## number of CALLS -> when it was last h
 var _used := -1e9                        ## when the line was last in use
 
 var air: BossAirlines                   ## the airlines and their flights: numbers 1, 2 and 9 of CALLS
-var requests: BossRequests = null        ## what people want from you about real things (boss/requests.gd). Null while BossRequests.LIVE is off: then the calls above ring
+var requests: BossRequests = null        ## what people want from you about real things (boss/requests.gd). They ring instead of the calls above. Null with cfg "boss_requests": false (tests, and what it was before): then the calls above ring
+var claims: BossClaims = null            ## somebody of yours is wanted in two places, and one of them is a word you have given (boss/claims.gd)
 
 func _init(brain: BossBrain) -> void:
-	b = brain; air = BossAirlines.new(b); if BossRequests.LIVE: requests = BossRequests.new(b)
+	b = brain; air = BossAirlines.new(b); if BossRequests.LIVE and b.cfg.get("boss_requests", true): requests = BossRequests.new(b); claims = BossClaims.new(b, requests)
 static func caller(c: Dictionary) -> String: return c.get("name", WHO[c.who][0])
 func waiting() -> Array: return (requests.waiting() if requests != null else []) + _wait.map(func(c): return {"id": c.id, "who": c.who, "name": caller(c), "ref": c.get("ref", {}), "about": c.about, "line": WHO[c.who][1], "rings_s": b.time - c.t, "incident": 0, "decision": 0})
-func trust_words(who: String) -> String: var t: float = trust.get(who, 50.0); return "They believe you" if t > 70.0 else ("They're polite" if t > 45.0 else ("They're losing patience" if t > 25.0 else "They don't trust you"))
 func book() -> Array:
 	var o := [{"id": "center", "name": WHO.center[0], "can": [{"id": "fewer", "label": "Fewer planes for 15 minutes", "ok": true}, {"id": "stop", "label": "None for 10 minutes", "ok": true}, {"id": "more", "label": "We can take more again", "ok": true}]}, {"id": "airline", "name": WHO.airline[0], "can": [{"id": "news", "label": "Tell them what's going on", "ok": true}]}, {"id": "press", "name": WHO.press[0], "can": [{"id": "news", "label": "Tell them what we know", "ok": true}]}]
 	for s in BossIncidents.SERVICE: o.append({"id": s, "name": BossIncidents.SERVICE[s][0], "can": [{"id": "come", "label": "Please come", "ok": not b.incidents.list.is_empty()}]})
@@ -64,17 +65,21 @@ func pick_up(id: int, _sure := false) -> Dictionary:
 	return b.no("They've hung up.")
 ## A request on the line: everything one can say is an option of one decision. After a question or a refusal it stands there again with what is left
 func _open(id: int) -> Dictionary:
-	var r := requests.pick_up(id); if not r.get("ok", false): return r
-	log.append({"t": b.time, "name": BossRequests.name_of(requests.one(id).party), "text": r.text, "how": "answered"}); _talk = {"id": id, "at": b.time}; b.hung_up.emit(id, "answered"); _card(id); return r
+	var q := requests.one(id); if q.is_empty(): return b.no("They've hung up.")
+	var here: bool = BossRequests.at_desk(q); var was := _talk; if not here: _talk = {"id": id, "at": b.time, "who": q.who, "text": ""}      # whoever is on the line is always heard (boss/lines.gd)
+	var r := requests.pick_up(id); if not r.get("ok", false): _talk = was; return r
+	if not here: _talk.text = q.text; log.append({"t": b.time, "name": BossRequests.name_of(q.party), "text": q.text, "how": "answered"}); b.hung_up.emit(id, "answered")
+	_card(id); return r
 ## You ring somebody you have agreed something with. Whoever waits for your call has his question in front of you again
 func call_back(id: int, _sure := false) -> Dictionary:
 	if requests == null: return b.no("Nobody answers.")
 	var open_: bool = requests.one(id).get("state", "") == "callback"
+	var q := requests.one(id); if not q.is_empty() and not BossRequests.at_desk(q): _talk = {"id": id, "at": b.time, "who": q.who, "text": ""}; log.append({"t": b.time, "name": BossRequests.name_of(q.party), "text": "", "how": "made"})
 	var r := requests.ring(id); if open_ and r.get("ok", false): _card(id)
 	return r
 func _card(id: int) -> void:
 	var c := requests.card(id); if c.is_empty(): return
-	if requests.one(id).party.begins_with("own:"): b.talk.waiting[c.who] = {"text": c.text, "options": c.options.map(func(o: Dictionary) -> Dictionary: return {"id": o.id, "label": o.label, "do": func() -> void: requests.say(id, o.id); _card(id)}), "t": b.time, "matter": "request"}; b.touch("staff"); return
+	if BossRequests.at_desk(requests.one(id)): b.talk.waiting[c.who] = {"text": c.text, "options": c.options.map(func(o: Dictionary) -> Dictionary: return {"id": o.id, "label": o.label, "do": func() -> void: requests.say(id, o.id); _card(id)}), "t": b.time, "matter": "request"}; b.touch("staff"); return
 	b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": c.name, "name": c.name, "text": c.text, "options": c.options, "by_itself": "They hang up", "waits": 1e9, "call": id, "effects": c.options.map(func(o: Dictionary) -> Array: return [o.id, "", "", func() -> void: requests.say(id, o.id); _card(id)])}); b.touch("calls")
 ## You put the receiver down. Whoever has had no answer yet gets it from Grace, and nothing of the call stays behind
 func hang_up(id: int, _sure := false) -> Dictionary:
@@ -143,6 +148,7 @@ func tick(dt: float) -> void:
 		if shock(): _wait.erase(c); _last.erase(c.get("n", -1)); grace(c.who, "%s rang: %s. I said that you'll have time later." % [caller(c), c.about]); b.hung_up.emit(c.id, "gave up"); b.touch("calls")      # something large has happened: she takes a message, and nobody minds
 		elif b.time - c.t > c.patience: _wait.erase(c); _miss(c); b.hung_up.emit(c.id, "gave up"); b.touch("calls")
 	if requests != null: requests.tick(dt); _clean()
+	if claims != null: claims.play(dt)
 	if not _talk.is_empty() and not b.decisions.any(func(d: Dictionary) -> bool: return int(d.call) == int(_talk.id)): var id: int = _talk.id; _talk = {}; b.hung_up.emit(id, "done"); b.touch("calls")      # it is said: the receiver goes down by itself
 	if requests != null and requests.on: return           # they ring instead of the nine calls above
 	_next -= dt; if _next > 0.0 or not b.reports("liaison", ""): return
@@ -155,7 +161,7 @@ func tick(dt: float) -> void:
 func _clean() -> void:
 	for d: Dictionary in b.decisions.duplicate(): if int(d.call) >= BossRequests.FIRST and requests.one(d.call).get("state", "") != "open": b.decisions.erase(d); b.touch("incidents")
 	for who: String in b.talk.waiting.keys(): if b.talk.waiting[who].matter == "request" and not requests.list.any(func(r: Dictionary) -> bool: return r.state == "open" and r.party == "own:" + who): b.talk.waiting.erase(who); b.touch("staff")
-	for c: Dictionary in requests.waiting(): if c.line == "desk" and not b.talk.waiting.has(c.who): _open(c.id)      # one of your own does not ring, she stands there
+	for c: Dictionary in requests.waiting(): if c.line == "desk" and not b.talk.waiting.has(c.who): b.door.last = b.time; _open(c.id)      # one of your own does not ring, she stands there
 ## Somebody rings about number n of CALLS
 func call_in(n: int) -> Dictionary:
 	if n < 0 or n >= CALLS.size(): return {}

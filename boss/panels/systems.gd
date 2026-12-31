@@ -70,7 +70,8 @@ func _power(y: float) -> float:
 	for k in 2:
 		var q: Array = gens[k]; var run: bool = src == q[3]; var state := "runs, %d l" % int(q[4]) if run else ("does not start" if q[2] == Building.Gen.FAILED else ("starts" if q[2] in [Building.Gen.CRANK, Building.Gen.WARM] else ("ready, %d l" % int(q[4]) if (d.gen_mode if k == 0 else d.gen2_mode) != "OFF" else "key is on Off")))
 		_box(Rect2(cx[2 + k] - w * 0.5 + 4, y, w - 8, 56), q[0], q[1], state, UiKit.ARR if run else (UiKit.WAIT if q[2] == Building.Gen.FAILED else UiKit.M_PARKED))
-	var bat: bool = d.on_battery(); _box(Rect2(cx[4] - w * 0.5 + 4, y, w - 8, 56), "batteries", "Batteries", "%d%%, %d min" % [int(d.ups_share() * 100.0), int(d.ups_minutes())], UiKit.WAIT if bat else good_col(_row_of("batteries").get("state", "good")))
+	var bat: bool = d.on_battery(); var bs: String = _row_of("batteries").get("state", "good"); var weak: int = pw.strings.filter(func(s: Dictionary) -> bool: return not s.on or s.health < 0.6).size() if pw != null else 0      # a colour, and the word that goes with it
+	_box(Rect2(cx[4] - w * 0.5 + 4, y, w - 8, 56), "batteries", "Batteries", "%d min left" % int(d.ups_minutes()) if bat else ("%d of %d work" % [pw.strings.size() - weak, pw.strings.size()] if weak > 0 else "full, %d min" % int(d.ups_minutes()) if d.ups_share() > 0.97 else "%d%%, %d min" % [int(d.ups_share() * 100.0), int(d.ups_minutes())]), UiKit.WAIT if bat else (good_col(bs) if bs != "good" else UiKit.M_PARKED))
 	# the boards: three bars, and the switches between sources and bars
 	var by := y + 92.0; var bars := [["board_main", "Main", 12.0, cx[1] + w * 0.42, "MAIN"], ["board_ess", "Essential", cx[1] + w * 0.5, cx[3] + w * 0.42, "ESS"], ["board_ups", "Safe", cx[3] + w * 0.5, size.x - 12.0, "UPS"]]; var lit := UiKit.TEXT
 	var feed := [[cx[0], line_ == "A" and src == "mains"], [cx[1], line_ == "B" and src == "mains"], [cx[2], src == "gen"], [cx[3], src == "gen2"], [cx[4], bat]]
@@ -82,6 +83,7 @@ func _power(y: float) -> float:
 		var r: Dictionary = _row_of(use[k][0]); var x := 12.0 + (k + 0.5) * uw; UiKit.vline(self, x, by, uy, UiKit.M_PARKED if r.get("state", "") != "bad" else UiKit.WAIT); var word: String = {"good": "good", "watch": "watch it", "bad": "down", "off": "off"}[r.get("state", "good")]
 		if use[k][0] == "runway_lights" and word == "down": word = "dark"
 		if use[k][0] == "cooling_unit": word = "%d °C" % int(d.rack_temp)
+		if use[k][0] == "computers" and b.systems.racks() < 3: word = "%d of 3" % b.systems.racks()
 		_box(Rect2(x - uw * 0.5 + 3, uy, uw - 6, 56), use[k][0], use[k][1], word, good_col(r.state) if r.state != "good" else UiKit.M_PARKED)
 	return uy + 66.0
 func _switch(x: float, y0: float, y1: float, on: bool) -> void:
@@ -95,10 +97,10 @@ func _detail(r: Dictionary, y: float) -> void:
 	var far: String = b.systems.remote_block(r.id); put(18, y + 4, 560, 36, r.name, 27, UiKit.ON, true); fit(18, y + 38, size.x - 36, 32, _says(r), 23, {"bad": UiKit.WAIT, "watch": UiKit.ARR}.get(r.state, UiKit.TEXT))
 	var way: String = {"worse": "getting worse", "better": "getting better"}.get(r.trend, ""); if way != "": put(size.x - 196, y + 6, 180, 32, way, 21, UiKit.DIM, false, UiKit.RIGHT)
 	# what hangs on it, and how it was looked after: facts, no advice
-	var ch: Array = b.systems.chain(r.id).slice(0, 3); var t := "Nothing else hangs on it."; var down: bool = r.state in ["bad", "watch"]
-	if not ch.is_empty(): t = ("With it goes: " if down else "It carries: ") + ", ".join(PackedStringArray(ch.map(func(c: Dictionary) -> String: return BossBrain.low(c.name) + (" (%s)" % str(c.after).replace("in about ", "").replace("minutes", "min") if down else "")))) + "."
+	var t: String = b.systems.without(r.id)
 	var m: Dictionary = b.upkeep.machine(r.id); t += {"due": " Its service is due.", "failing": " Its service is long overdue.", "broken": " It was only patched last time."}.get(m.get("state", ""), "")
-	fit(18, y + 70, size.x - 36, 50, t, 21, UiKit.DIM)
+	if r.get("needles", "") != "": fit(18, y + 70, size.x - 36, 50, r.needles, 22, UiKit.ON)      # nobody knows yet what is wrong: then the needles count, and not what hangs on it
+	else: fit(18, y + 70, size.x - 36, 50, t, 21, UiKit.DIM)
 	if far != "": fit(18, y + 124, size.x - 36, 60, far, 24, UiKit.WAIT); return
 	# what one can switch from here
 	var can := []; for k: String in ["start", "stop", "reset", "auto"]: if hand.way_words(k) != "": can.append(k)
@@ -109,4 +111,4 @@ func _detail(r: Dictionary, y: float) -> void:
 func _no_key(r: Dictionary) -> String:
 	var i: Dictionary = b.incidents.get_one(r.incident); if r.state == "bad" and i.is_empty(): return "Nothing to switch here. Somebody has to go there."
 	if i.is_empty(): return "There is nothing to switch from here. It is only watched."
-	return "Nothing to switch here%s." % [", and nobody is on it" if i.owner == "" else ", %s is on it" % BossBrain.low(name_of(i.owner)) if not b.staff.p.has(i.owner) else ", %s is on it" % name_of(i.owner)]
+	return "Nothing to switch here, and nobody is on it." if i.owner == "" else "Nothing to switch here. %s is on it." % b.clerk.name_of(i.owner)

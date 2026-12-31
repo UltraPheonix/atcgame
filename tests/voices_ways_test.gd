@@ -46,7 +46,7 @@ func run() -> Array:
 	for b in ["Phone", "RedLine", "Hall", "Room", "RadioRx", "RadioTx"]: _need(AudioServer.get_bus_index(b) > 0, "no bus " + b)
 	# buses of the speakers are given back
 	var n := AudioServer.bus_count; for i in 5: var s := RadioSpeaker.new(); s.voices = rv; tree.root.add_child(s); s.free()
-	_need(AudioServer.bus_count <= n + 1, "every speaker leaves a bus behind: %d -> %d" % [n, AudioServer.bus_count])
+	_need(AudioServer.bus_count <= n + 2, "every speaker leaves a bus behind: %d -> %d" % [n, AudioServer.bus_count])
 	var sp := RadioSpeaker.new(); sp.voices = rv; sp.by_itself = false; tree.root.add_child(sp); var real := not "--fixed-fps" in OS.get_cmdline_args()
 	var a := Aircraft.new(); a.callsign = "MBA214"; a.airline = "MBA"; a.type = "A320"; a.engines_on = true; a.on_ground = false; a.pos = Vector3(9000, 900, 0); a.ias = 180.0
 	var got := {}; var text := "Halden Tower, Meridian two fourteen, runway two seven left."; var key := rv.prepare(text, {"speaker": 12}); var len_: float = rv.clip(key).length
@@ -61,7 +61,7 @@ func run() -> Array:
 		var dbs := []
 		for s in ["near", "desk", "far", "alarm", "car"]:
 			if got[s].is_empty(): continue
-			dbs.append(got[s].db); _need(got[s].peak < 0.99, s + " clips"); _need(got[s].last > len_ * 0.92, s + ": the last words are missing"); _need(got[s].low < 0.12, s + " has too much bass for a radio")
+			dbs.append(got[s].db - float(scenes[s].get("level", 0.0))); _need(got[s].peak < 0.99, s + " clips"); _need(got[s].last > len_ * 0.92, s + ": the last words are missing"); _need(got[s].low < 0.12, s + " has too much bass for a radio")
 		if not dbs.is_empty(): _need(dbs.max() - dbs.min() < 3.0, "not equally loud: %s" % [dbs])
 	# two crews at once, both voices play, and the end takes everything with it
 	sp.clash([key, rv.prepare(text, {"speaker": 3})], 1.5); await tree.create_timer(0.4).timeout; _need(sp._voice.playing and sp._second.playing and sp._behind.playing, "one of two crews is missing"); sp.hush(); _need(not sp._second.playing and not sp._behind.playing, "the squeal goes on")

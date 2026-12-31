@@ -4,7 +4,9 @@
  *   voice_host --model DIR --phones [--words FILE]      reads "speaker text", writes the sounds; needs no speech engine
  *
  * One order a line on standard input, fields separated by tabs, UTF-8:
- *   say KEY PRIO SPEAKER TEMPO TEXT      makes DIR/KEY.wav. Lower PRIO first; a long text makes way for an urgent one between two sentences.
+ *   say KEY PRIO SPEAKER TEMPO PITCH RANGE BREATH PAUSES TEXT      makes DIR/KEY.wav. Lower PRIO first; a long text makes way for an urgent one between two sentences.
+ *       BREATH = how loud a {breath} is, 0.03 on a radio. PAUSES = "0.10:0.25", the shortest and the longest pause between two groups of words, "0:0" = as they come.
+ *       PITCH 1.25 = a quarter higher with the same colour, RANGE 1.10 = the melody a tenth wider. 1 and 1 leave the voice alone (bend.h).
  *   drop KEY                             forgets a line that is not needed any more
  *   ping WORD, quit
  * Answers on standard output:
@@ -22,6 +24,10 @@
 #include <pthread.h>
 #ifdef __APPLE__
 #include <mach/mach.h>
+#include <malloc/malloc.h>
+#endif
+#ifdef __GLIBC__
+#include <malloc.h>
 #endif
 #include <signal.h>
 #include <stdarg.h>
@@ -39,7 +45,7 @@
 #endif
 #include "words.h"
 
-#define PROTOCOL 1
+#define PROTOCOL 2
 #define LINE_MAX_BYTES 16384
 #define MAX_PIECES 2048
 #ifndef MAX_TOKENS
@@ -59,7 +65,7 @@ typedef struct { int32_t *codes; int n, cap; } Codes;
 typedef struct { double at; double pause; int breath; } Mark;          /* at = share of the run (0..1) where the pause belongs */
 typedef struct { Codes c; Mark mark[32]; int marks; double weight; double gap; } Run;
 typedef struct Job {
-  char key[65]; int prio, speaker, stop; double tempo, t_in, work; long seq;
+  char key[65]; int prio, speaker, stop; double tempo, pitch, range, breath, rest_lo, rest_hi, t_in, work; long seq;
   Run *run; int runs, done; float *pcm; size_t n, cap; struct Job *next;
 } Job;
 
@@ -84,6 +90,9 @@ static void answer(const char *fmt, ...) {
   pthread_mutex_unlock(&out_lock);
 }
 static void *need(void *p) { if (!p) { fprintf(stderr, "out of memory\n"); _exit(4); } return p; }
+
+#include "shape.h"
+#include "bend.h"
 
 /* ---------------------------------------------------------------- text -> runs of sounds */
 static int is_british(int speaker) { return (speaker >= 20 && speaker <= 27) || (speaker >= 31 && speaker <= 34); }      /* Indian English follows the British one */
@@ -126,7 +135,7 @@ static void add_pcm(Job *j, const float *s, size_t n) {
   size_t f = (size_t)(0.004 * rate); if (f * 2 > n) f = n / 2;
   for (size_t i = 0; i < f; i++) { float g = (float)i / (float)f; o[i] *= g; o[n - 1 - i] *= g; }
 }
-/* A short breath in through the mouth: soft noise that rises quickly and falls away. Quiet, about 25 dB below the voice. */
+/* A short breath in through the mouth: soft noise that rises quickly and falls away. Hardly there: one notices when it is missing. */
 static void add_breath(Job *j, double sec, float peak) {
   static uint32_t seed = 2463534242u; size_t n = (size_t)(sec * rate), lead = (size_t)(0.05 * rate); grow(j, n); float *o = j->pcm + j->n;
   double hp = 0, l1 = 0, l2 = 0, prev = 0, f = 1.0 - exp(-2 * M_PI * 3800.0 / rate), h = exp(-2 * M_PI * 700.0 / rate);
@@ -135,7 +144,7 @@ static void add_breath(Job *j, double sec, float peak) {
     seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; double x = (double)seed / 2147483648.0 - 1.0;
     hp = h * (hp + x - prev); prev = x; l1 += f * (hp - l1); l2 += f * (l1 - l2);
     double u = i < lead || i > n - lead ? 0.0 : (double)(i - lead) / m, env = u <= 0 ? 0 : pow(sin(M_PI * pow(u, 0.62)), 1.5);
-    o[i] = (float)(l2 * env * peak * 0.16);
+    o[i] = (float)(l2 * env * peak * j->breath);
   }
   j->n += n;
 }
@@ -165,7 +174,8 @@ static void add_run(Job *j, Run *r, const float *s, size_t n) {
   while (a + w < b && frame_rms(s + a, w) < peak * 0.004) a += w;          /* what the model leaves empty at both ends */
   while (b > a + w && frame_rms(s + b - w, w) < peak * 0.0025) b -= w;
   a = a > 4 * w ? a - 4 * w : 0; b = b + 6 * w < n ? b + 6 * w : n;
-  s += a; n = b - a;
+  s += a; n = b - a; float *own = NULL;
+  if (j->rest_hi > 0) { uint32_t seed = 5381; for (const char *c = j->key; *c; c++) seed = seed * 33 + (unsigned char)*c; s = own = pauses(s, &n, j->rest_lo, j->rest_hi, j->rest_lo * 0.65 > 0.09 ? j->rest_lo * 0.65 : 0.09, seed); }
   size_t at = 0; double total = r->weight > 0 ? r->weight : 1;
   for (int i = 0; i < r->marks; i++) {
     Mark *m = &r->mark[i]; double x = m->at / total;
@@ -175,6 +185,7 @@ static void add_run(Job *j, Run *r, const float *s, size_t n) {
     if (m->breath) add_breath(j, m->pause, peak); else add_silence(j, m->pause);
   }
   if (n > at) add_pcm(j, s + at, n - at);
+  free(own);
   if (r->gap > 0) add_silence(j, r->gap / j->tempo);
 }
 
@@ -237,10 +248,18 @@ static void unlink_job(Job *j) { for (Job **p = &jobs; *p; p = &(*p)->next) if (
 #ifndef _WIN32
 static int is_folder(const char *path) { struct stat st; return stat(path, &st) == 0 && S_ISDIR(st.st_mode); }
 static void go_easy(int by) { setpriority(PRIO_PROCESS, 0, by); }
-static long memory_mb(void) {
+/* What was freed goes back to the system, otherwise the next engine is put beside the empty rooms of the last one. */
+static void give_back(void) {
 #ifdef __APPLE__
-  struct mach_task_basic_info i; mach_msg_type_number_t n = MACH_TASK_BASIC_INFO_COUNT;
-  return task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&i, &n) == KERN_SUCCESS ? (long)(i.resident_size >> 20) : 0;
+  malloc_zone_pressure_relief(NULL, 0);
+#elif defined(__GLIBC__)
+  malloc_trim(0);
+#endif
+}
+static long memory_mb(void) {
+#ifdef __APPLE__                      /* the number the activity monitor shows; freed pages still count as resident there */
+  task_vm_info_data_t i; mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+  return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n) == KERN_SUCCESS ? (long)(i.phys_footprint >> 20) : 0;
 #else
   long all, here = 0; FILE *f = fopen("/proc/self/statm", "r"); if (!f) return 0;
   if (fscanf(f, "%ld %ld", &all, &here) != 2) here = 0;
@@ -248,13 +267,13 @@ static long memory_mb(void) {
 #endif
 }
 #endif
-static long shift = 0;
+static long shift = 0;               /* measured once, at the start. Measured again after a renewal it would lift the limits each time */
 static void measure(void) { long mb = memory_mb() - MB_FRESH; shift = mb < 0 ? 0 : mb > 400 ? 400 : mb; }
 /* Only the thread that speaks uses the engine, so nothing else has to know. */
 static void renew(long mb) {
-  double t = now_ms(); SherpaOnnxDestroyOfflineTts(tts); tts = SherpaOnnxCreateOfflineTts(&setup);
+  double t = now_ms(); SherpaOnnxDestroyOfflineTts(tts); give_back(); long low = memory_mb(); tts = SherpaOnnxCreateOfflineTts(&setup);
   if (!tts) { fprintf(stderr, "the engine does not start again\n"); _exit(4); }                 /* the game starts the helper once more */
-  measure(); fprintf(stderr, "engine started afresh in %.0f ms, %ld MB -> %ld MB\n", now_ms() - t, mb, memory_mb());
+  fprintf(stderr, "engine started afresh in %.0f ms, %ld MB -> %ld MB (empty %ld MB, limits +%ld MB)\n", now_ms() - t, mb, memory_mb(), low, shift);
 }
 
 static void *work(void *arg) {
@@ -280,7 +299,9 @@ static void *work(void *arg) {
       g.speed = (float)j->tempo; g.sid = j->speaker; g.silence_scale = 1.0f; int32_t len = r->c.n;
       g.phoneme_codepoints = r->c.codes; g.phoneme_codepoints_lens = &len; g.phoneme_codepoints_num_sentences = 1;
       const SherpaOnnxGeneratedAudio *a = SherpaOnnxOfflineTtsGenerateWithConfig(tts, "", &g, NULL, NULL);
-      if (!a || a->n <= 0 || !a->samples) err = "the engine gave nothing"; else add_run(j, r, a->samples, (size_t)a->n);
+      if (!a || a->n <= 0 || !a->samples) err = "the engine gave nothing";
+      else if (j->pitch != 1 || j->range != 1) { size_t n; Bend b = bend_look(a->samples, a->n); float *s = bend_make(&b, 1, (float)j->pitch, (float)j->range, 0, &n); add_run(j, r, s, n); free(s); bend_free(&b); }
+      else add_run(j, r, a->samples, (size_t)a->n);
       if (a) SherpaOnnxDestroyOfflineTtsGeneratedAudio(a);
     }
     j->work += now_ms() - t0; j->done++;
@@ -297,16 +318,20 @@ static void *work(void *arg) {
 }
 static int good_key(const char *k) { size_t n = strlen(k); if (n < 1 || n > 64) return 0; for (; *k; k++) if (!isalnum((unsigned char)*k) && *k != '_' && *k != '-') return 0; return 1; }
 
+static int number(const char *s, double lo, double hi, double *v) { char *e; *v = strtod(s, &e); return e != s && !*e && *v >= lo && *v <= hi; }      /* not a number is refused as well */
+
+#define FIELDS 10
 static void order(char *line) {
-  char *f[6]; int n = 0;
-  for (char *p = line; n < 6;) { f[n++] = p; char *t = n < 6 ? strchr(p, '\t') : NULL; if (!t) break; *t = 0; p = t + 1; }
+  char *f[FIELDS]; int n = 0;
+  for (char *p = line; n < FIELDS;) { f[n++] = p; char *t = n < FIELDS ? strchr(p, '\t') : NULL; if (!t) break; *t = 0; p = t + 1; }
   if (!strcmp(f[0], "say")) {
     if (n < 2 || !good_key(f[1])) { answer("fail\t?\tbad key"); return; }
-    if (n < 6) { answer("fail\t%s\ttoo few fields", f[1]); return; }
-    char *e1, *e2, *e3; long prio = strtol(f[2], &e1, 10), sp = strtol(f[3], &e2, 10); double tempo = strtod(f[4], &e3);
-    if (*e1 || *e2 || *e3 || e1 == f[2] || e2 == f[3] || e3 == f[4] || sp < 0 || sp >= speakers || !(tempo >= 0.4 && tempo <= 2.5)) { answer("fail\t%s\tbad speaker or tempo", f[1]); return; }
-    Job *j = need(calloc(1, sizeof *j)); strcpy(j->key, f[1]); j->prio = (int)prio; j->speaker = (int)sp; j->tempo = tempo; j->t_in = now_ms();
-    build_runs(j, f[5]);
+    if (n < FIELDS) { answer("fail\t%s\ttoo few fields", f[1]); return; }
+    char *e1, *e2, *rest = strchr(f[8], ':'); long prio = strtol(f[2], &e1, 10), sp = strtol(f[3], &e2, 10); double tempo, pitch, range, breath, lo, hi; if (rest) *rest++ = 0;
+    if (*e1 || *e2 || e1 == f[2] || e2 == f[3] || sp < 0 || sp >= speakers || !number(f[4], 0.4, 2.5, &tempo)) { answer("fail\t%s\tbad speaker or tempo", f[1]); return; }
+    if (!number(f[5], 0.5, 2.0, &pitch) || !number(f[6], 0.0, 3.0, &range) || !number(f[7], 0.0, 0.5, &breath) || !rest || !number(f[8], 0.0, 3.0, &lo) || !number(rest, lo, 3.0, &hi)) { answer("fail\t%s\tbad manner", f[1]); return; }
+    Job *j = need(calloc(1, sizeof *j)); strcpy(j->key, f[1]); j->prio = (int)prio; j->speaker = (int)sp; j->tempo = tempo; j->pitch = pitch; j->range = range; j->breath = breath; j->rest_lo = lo; j->rest_hi = hi; j->t_in = now_ms();
+    build_runs(j, f[FIELDS - 1]);
     if (!j->run[0].c.n) { answer("fail\t%s\tnothing to say", j->key); free_job(j); return; }
     pthread_mutex_lock(&lock);
     Job *same = jobs; while (same && (strcmp(same->key, j->key) || same->stop)) same = same->next;

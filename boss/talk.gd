@@ -142,6 +142,7 @@ func _reply(id: String, what: String) -> void:
 		"faster":
 			var t: Dictionary = x.task; if t.is_empty(): _says(id, _by(id, "done_already")); return
 			if t.get("pushed", false): _says(id, _by(id, "pushed")); x.mood = maxf(0.0, x.mood - 3.0); return
+			var was: String = b.incidents.minds.recall(id, {"act": "hurry"}) if b.incidents.minds != null else ""; if was != "": _object(id, was, _push.bind(id)); return
 			if x.tired > 60.0 or x.bond < 35.0: _object(id, _by(id, "push_no"), _push.bind(id)); return
 			_push(id)
 		"drop":
@@ -153,14 +154,15 @@ func _push(id: String) -> void:
 func _thank(id: String) -> void:
 	var x: Dictionary = b.staff.p[id]; var gone: float = b.time - float(_thanked.get(id, -9e9)); _thanked[id] = b.time
 	if gone < 900.0: _says(id, _by(id, "thanked")); return
+	var m := b.incidents.minds; var was := m.recall(id, {"act": "thanks"}) if m != null else ""; if m != null: m.remember(id, {"what": "praised"})
 	if x.mood < 25.0: _says(id, _by(id, "thanks_low"))
-	else: _says(id, _by(id, "thanks"))
+	else: _says(id, was if was != "" else _by(id, "thanks"))
 	x.mood = minf(100.0, x.mood + 8.0); x.bond = minf(100.0, x.bond + 4.0); x.talked = b.time
 func _where(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; return _by(id, "where_way" if x.state == "way" else "where", {"at": b.w.spot(x.place), "t": b.span(x.left_s)})
 func _long(id: String) -> String:
-	var s: float = b.staff.left(id); if s <= 20.0: return _by(id, "soon")
-	return _by(id, "long", {"t": b.span(s * b.lines.rng.randf_range(0.8, 1.25))})
+	var x: Dictionary = b.staff.p[id]; var s: float = b.staff.left(id); if s <= 20.0: return _by(id, "soon")
+	return _by(id, "long", {"t": b.span(s * b.lines.rng.randf_range(0.8, 1.25) if b.incidents.minds == null or x.task.is_empty() or x.task.has("slot") else b.incidents.said_left(x.task))})
 func _sees(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; var i: Dictionary = b.incidents.get_one(int(x.task.get("incident", 0))); if x.state == "way": return _by(id, "sees_way", {"t": b.span(x.left_s)})
 	if i.is_empty(): return _by(id, "sees_job")
@@ -243,6 +245,8 @@ func tick(dt: float) -> void:
 	if force.has("no_landing") and Sim.time > b.w.stop_until: _off("no_landing"); var a: String = b.staff.seat.get("APP", ""); if b.staff.p.has(a): _says(a, "Ten minutes are over. They're coming in again.")
 	_check -= dt; if _check > 0.0: return
 	_check = 4.0; for d: String in DESKS: if _desk(d): return
+## You have asked for twenty minutes more. He counts them
+func _twenty(id: String) -> void: if b.incidents.minds != null: b.incidents.minds.promise(id, "break", 1200.0)
 func _desk(d: String) -> bool:
 	var id: String = b.staff.seat.get(d, ""); if not b.staff.p.has(id) or not b.reports("controllers", "") or waiting.has(id): return false
 	var x: Dictionary = b.staff.p[id]; var l: float = b.staff.load_of(d); _hot[d] = float(_hot.get(d, 0.0)) + 4.0 if l > 0.86 else 0.0; var spare := _spare(d); var q: Dictionary = b.w.desk_queue(d)
@@ -256,9 +260,10 @@ func _desk(d: String) -> bool:
 		if d == "GND": o.append(["stop", "Stop the pushbacks", func() -> void: _on("no_push"); _says(id, "Good. Let me sort out the ones that are rolling.")])
 		o.append(["on", "Hang on a bit longer", func() -> void: x.mood = maxf(0.0, x.mood - 5.0); _says(id, _by(id, "hang_on"))])
 		ask(id, "over", _by(id, "over_" + d, {"n": _n(q.planes, "plane")}), o); return true
-	if x.tired > 70.0 and _since(id, "tired") > 900.0:
+	var m := b.incidents.minds; if x.tired > 70.0 and _since(id, "tired") > 900.0 and (m == null or not m.waits(id, "break")):      # you have said twenty minutes: he waits for them
+		var was := "" if m == null else m.owed(id, "break"); if was == "" and m != null: was = m.recall(id, {"act": "break"})
 		var o := []; if not spare.is_empty(): o.append(["go", "Go, %s takes over" % spare.short, func() -> void: b.staff.relieve(d, spare.id, true); x.bond = minf(100.0, x.bond + 2.0)])
-		o.append(["later", "Can you do another twenty minutes?", func() -> void: x.mood = maxf(0.0, x.mood - 3.0); _says(id, _by(id, "twenty"))]); ask(id, "tired", _by(id, "tired_ask"), o); return true
+		o.append(["later", "Can you do another twenty minutes?", func() -> void: x.mood = maxf(0.0, x.mood - 3.0); _twenty(id); _says(id, _by(id, "twenty"))]); ask(id, "tired", was if was != "" else _by(id, "tired_ask"), o); return true
 	var turn: float = b.runways.turn_time()
 	if d == "TWR" and turn > 0.0 and turn < b.time + 900.0 and b.runways.turning <= 0.0 and _since(id, "wind") > 1500.0:
 		var to: String = "EAST" if Sim.rwy_config.flow == "WEST" else "WEST"; ask(id, "wind", _by(id, "wind_ask", {"t": b.span(turn - b.time)}), [["now", "Now", func() -> void: b.runways.turn(to, true)], ["then", "When it gets there", func() -> void: b.later_do(maxf(30.0, turn - b.time), func() -> void: if Sim.rwy_config.flow != to: b.runways.turn(to, true)); _says(id, "OK. I'll do it when it's time.")], ["no", "I'll tell you", func() -> void: _says(id, "Fine. Don't forget it.")]]); return true

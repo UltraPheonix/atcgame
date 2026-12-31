@@ -103,9 +103,9 @@ func _flow(ok: Dictionary) -> void:
 		if can and int(tries.get(ac.id, 0)) < 3: _wait.erase(ac.id); continue
 		_wait[ac.id] = float(_wait.get(ac.id, 0.0)) + 1.0
 		if ac.phase == P.FINAL and sys.final_nm(ac) < 6.0 or ac.phase == P.GO_AROUND: continue
-		var gives_up: bool = float(_wait[ac.id]) > PATIENCE or int(tries.get(ac.id, 0)) >= 3 or int(tries.get(ac.id, 0)) == 2 and not can
+		var gives_up: bool = float(_wait[ac.id]) > PATIENCE or not can and ac.fuel_min < LinkRamp.KEEP + 3.0 or int(tries.get(ac.id, 0)) >= 3 or int(tries.get(ac.id, 0)) == 2 and not can
 		if gives_up and (worst == null or _wait[ac.id] > _wait[worst.id]): worst = ac
-		elif _wait[ac.id] > 200.0 and not _told.has("%d/hold" % ac.id) and ac.checked_in: _told["%d/hold" % ac.id] = true; Radio.pilot_call(ac, &"HOLDING", {"text": "we can wait another ten minutes, then we go to " + DIVERT[ac.id % DIVERT.size()]})
+		elif _wait[ac.id] > 200.0 and not _told.has("%d/hold" % ac.id) and ac.checked_in: _told["%d/hold" % ac.id] = true; Radio.pilot_call(ac, &"HOLDING", {"text": "we can wait another %d minutes, then we go to " % clampi(int(ac.fuel_min - LinkRamp.KEEP), 1, 10) + DIVERT[ac.id % DIVERT.size()]})
 	if worst != null and Sim.time > _next_divert: _next_divert = Sim.time + 40.0; divert(worst, "we cannot land here")
 
 ## It stops being an arrival and leaves like a departure, so every controller knows what to do with it.

@@ -13,7 +13,7 @@ extends Node
 ## Text is written as on the screen ("Runway 27L closed at 14:30"); figures become words by themselves.
 
 const WAYS := {&"room": [&"Room", -5.0], &"phone": [&"Phone", -5.0], &"red": [&"RedLine", -4.0], &"hall": [&"Hall", -5.0]}      ## bus, dB
-const PACE := {&"room": 0.86, &"phone": 0.90, &"red": 0.92, &"hall": 0.80}
+const PACE := {&"room": 0.78, &"phone": 0.82, &"red": 0.92, &"hall": 0.80}
 const OUTSIDE := ["ops1", "electric", "ramp", "tug", "fence", "guard", "fuel"]
 const TOO_LATE := 14.0               ## s: what could not be said by then is no longer said
 const POLITE := 6.0                  ## s a colleague in the room waits for the frequency to be quiet
@@ -69,7 +69,8 @@ static func opening(p: Node) -> float:
 static func manner(p: Dictionary, way: StringName, urgent := false) -> Dictionary:
 	var f := RadioSpoken.feel(p, null)
 	if urgent: var h: Array = RadioSpoken.HOW[RadioSpoken.Mood.TENSE]; f.merge({"mood": RadioSpoken.Mood.TENSE, "tempo": p.tempo * h[0], "pitch": p.pitch * h[1], "loudness": h[2], "commas": 1.0, "uh": 0.0}, true)
-	f.tempo *= PACE[way] * (1.08 if urgent else 1.0); return f
+	if urgent: f["raise"] = 1.06
+	f.rest = [0.12, 0.30] if urgent else [0.12, 0.45]; f.air = 0.05; f.tempo *= PACE[way] * (1.08 if urgent else 1.0); return f
 
 # ------------------------------------------------------------------
 func _add(who: String, text: String, way: StringName, at: Variant, urgent: bool) -> bool:

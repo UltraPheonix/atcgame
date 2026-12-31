@@ -58,6 +58,7 @@ var _mail := 0
 var _mends: Array = []                   ## [{at, kind, id}]: technicians on their way
 var _lines: Array = []                   ## [{t, who, text}] waiting to be said
 var _voice: AudioStreamPlayer
+var _pitch := 1.0
 var _key := ""
 var _opening := false
 var _was := {}                           ## the cause of the day as it was saved
@@ -380,12 +381,12 @@ func _talk() -> void:
 	var l: Dictionary = _lines.pop_front(); if not _lines.is_empty(): _lines[0].t = maxf(_lines[0].t, Sim.time + 5.0)
 	Bus.staff_said.emit(l.who, l.text); Bus.toast.emit(("%s: %s" % [Crew.first(l.who), l.text]) if Crew.STAFF.has(l.who) else l.text, "info")
 	if DisplayServer.get_name() == "headless" or Radio.voices == null or Sim.time_scale > 1.5 or not Crew.STAFF.has(l.who): return
-	_key = Radio.voices.prepare(DeskPhone.spoken(l.text), Radio.voices.resolve(RadioVoices.profile(Crew.STAFF[l.who][3])), 1)
+	var s := RadioSpoken.line(VoiceText.say(l.text), RadioTalker.manner(RadioCast.staff(l.who), &"room")); _pitch = s.who.pitch; _key = Radio.voices.prepare(s.text, Radio.voices.resolve(s.who), 1)
 
 func _speak_when_ready() -> void:
 	if Radio.voices == null or Radio.voices.has_failed(_key): _key = ""; return
 	var c: Dictionary = Radio.voices.clip(_key); if c.is_empty() or c.get("stream") == null: return
-	_key = ""; _voice.stream = c.stream; _voice.volume_db = -6.0 + float(c.get("gain_db", 0.0)); _voice.bus = &"Effects" if AudioServer.get_bus_index(&"Effects") >= 0 else &"Master"; _voice.play()
+	_key = ""; _voice.stream = c.stream; _voice.volume_db = RadioTalker.WAYS[&"room"][1] + float(c.get("gain_db", 0.0)); _voice.bus = &"Room" if AudioServer.get_bus_index(&"Room") >= 0 else &"Master"; _voice.pitch_scale = _pitch; _voice.play()
 
 # ================================================================== a break
 static func in_break_room() -> bool:
