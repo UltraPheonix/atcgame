@@ -9,7 +9,8 @@
 #   tools/release.sh try mac|windows    starts the finished game and waits for the start page (Windows on Linux: WINE=program that runs wine)
 #   tools/release.sh publish    puts all files on GitHub as release vX.Y.Z, with the notes from installer/notes.md. It refuses when one of them is missing, damaged,
 #                               or made from another commit than the one that is checked out and pushed. Nobody sees the release before every file is there.
-# First, once: tools/get_tools.sh mac|windows (Godot and its templates, makensis), tools/get_voices.sh --for mac|windows, tools/build_voice_host.sh mac|windows.
+# First, once: tools/get_tools.sh mac|windows (Godot and its templates, makensis), tools/get_voices.sh --for mac|windows, tools/build_voice_host.sh mac|windows
+# (on a Mac for the Mac without a word behind it: then Apple's own compiler does it).
 # The version stands in project.godot and in the Mac part of export_presets.cfg and has to be the same in both.
 #   GODOT=program      another Godot 4.7.2 than the one in .tools or the one called "godot"
 #   HEADLESS=1         no window: the graphics programs (shaders) are then not in the package, and the first start of the game is long. See export_it()
@@ -215,5 +216,5 @@ case "${1:-}" in
   check) [ ! -s "$MACLIST" ] || check_mac; [ ! -s "$WINLIST" ] || check_windows; latest;;
   try) try_it "${2:-}";;
   publish) publish;;
-  *) sed -n '2,16p' "$0"; exit 2;;
+  *) sed -n '2,17p' "$0"; exit 2;;
 esac

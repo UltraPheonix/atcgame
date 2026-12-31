@@ -2,6 +2,7 @@
 """Tries the setup for Windows (installer/windows.nsi) with two small stand-ins for the game, versions 1.0.0 and 1.1.0: install, update, a game that is open, a swap that was cut off, remove.
    python3 -I installer/test_windows_setup.py make FOLDER                 builds the stand-ins and their setups (needs makensis, any system)
    python3 -I installer/test_windows_setup.py run FOLDER [--wine PROGRAM]  runs them: on Windows, or on Linux with wine and a display (xvfb)
+   python3 -I installer/test_windows_setup.py real SETUP.exe [--wine PROGRAM]  installs the real game, starts it (tools/try_game.py), and removes it
 On Windows it installs into the real folders of this user and removes everything again, so there it only runs on a build machine (CI=true)."""
 import glob, os, shutil, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); NAME = "Halden Tower"; KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\HaldenTower"
@@ -97,11 +98,19 @@ def run(folder, wine):
         if os.path.exists(w.started): os.remove(w.started)
     print("%d of %d good" % (w.n - w.fails, w.n)); return w.fails
 
+def real(setup, wine):
+    w = World(os.path.dirname(os.path.abspath(setup)), wine); ok = w.ok; exe = os.path.join(w.dir, NAME + ".exe")
+    if os.path.exists(w.dir): sys.exit("the game is on this computer: not here")
+    t = time.time(); ok(w.start(os.path.abspath(setup), "/S").wait(1200) == 0 and all(os.path.exists(os.path.join(w.dir, x)) for x in THINGS), "installed in %.0f s" % (time.time() - t))
+    ok(not glob.glob(os.path.join(w.dir, "*.tmp")), "nothing left over")
+    ok(subprocess.run([sys.executable, "-X", "utf8", "-I", os.path.join(os.path.dirname(HERE), "tools", "try_game.py"), exe, *(["--wine", wine] if wine else [])]).returncode == 0, "the installed game starts and speaks"); time.sleep(3)
+    ok(w.remove() == 0 and w.until(lambda: not os.path.exists(w.dir), 60), "removed, nothing stays"); print("%d of %d good" % (w.n - w.fails, w.n)); return w.fails
+
 if __name__ == "__main__":
-    if len(sys.argv) < 3 or sys.argv[1] not in ("make", "run"): sys.exit(__doc__)
+    if len(sys.argv) < 3 or sys.argv[1] not in ("make", "run", "real"): sys.exit(__doc__)
     if sys.argv[1] == "make": make(sys.argv[2])
     else:
         wine = sys.argv[4] if sys.argv[3:4] == ["--wine"] else ""
         if not wine and os.name != "nt": sys.exit("this needs Windows, or wine")
         if not wine and os.environ.get("CI") != "true": sys.exit("only on a build machine: it would use the folders of this user")
-        sys.exit(1 if run(sys.argv[2], wine) else 0)
+        sys.exit(1 if (real if sys.argv[1] == "real" else run)(sys.argv[2], wine) else 0)

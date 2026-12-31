@@ -1,0 +1,178 @@
+# Builds the Mac app and the Windows version, tries both, and only when both are good puts them on the page of the project as ONE release.
+# It runs when somebody presses "Run workflow" (it publishes only if that is ticked) or when a tag like v0.3.0 is pushed (then it publishes).
+# All the work is in tools/release.sh and its helpers, which do the same on any Mac or Linux computer. Every download is compared with the sums in tools/get_tools.sh,
+# tools/get_voices.sh and tools/build_voice_host.sh; the two packages of the Windows job come from Ubuntu's own signed archive.
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release when everything is good"
+        type: boolean
+        default: false
+      shaders:
+        description: "Put ready graphics programs into the packages (slower to build, much shorter first start)"
+        type: boolean
+        default: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # the switch for the shader baker: anything in HEADLESS switches it off, see export_it() in tools/release.sh
+  HEADLESS: ${{ github.event_name == 'workflow_dispatch' && !inputs.shaders && '1' || '' }}
+
+jobs:
+  mac:
+    name: Mac
+    runs-on: macos-15          # an Apple chip, with Xcode: its metal compiler is what the shader baker needs
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1          # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9             # v6.1.0
+        with:
+          path: |
+            .tools
+            vendor/voices
+            ~/Library/Application Support/Godot/export_templates
+          key: tools-mac-${{ hashFiles('tools/get_tools.sh', 'tools/get_voices.sh') }}
+      - name: Godot, voices
+        run: |
+          tools/get_tools.sh mac
+          tools/get_voices.sh --for mac
+          tools/build_voice_host.sh
+      - name: The installer for the Terminal, and what a release must have
+        run: python3 -I installer/test_install.py
+      - name: Is there a metal compiler?
+        run: xcrun -f metal || echo "::warning::No metal compiler. The graphics programs go in as text, and the first start on a Mac takes longer."
+      - name: Build and check
+        run: tools/release.sh mac
+      - name: Start it, without a picture
+        run: tools/release.sh try mac
+      - name: Start it with its window (a borrowed Mac may not have the graphics for that)
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          TRY_ARGS: --window --no-voices
+        run: tools/release.sh try mac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: release-mac
+          path: build/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        if: always()
+        with:
+          name: logs-mac
+          path: build/*.txt
+          retention-days: 7
+
+  windows:
+    name: Windows
+    runs-on: ubuntu-24.04      # Godot and makensis build for Windows on Linux; the next job starts the result on a real Windows
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1          # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9             # v6.1.0
+        with:
+          path: |
+            .tools
+            vendor/voices
+            ~/.local/share/godot/export_templates
+          key: tools-windows-${{ hashFiles('tools/get_tools.sh', 'tools/get_voices.sh') }}
+      - name: A picture nobody sees, for the shader baker
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -q -y --no-install-recommends xvfb xauth mesa-vulkan-drivers
+      - name: Godot, makensis, voices
+        run: |
+          tools/get_tools.sh windows
+          tools/get_voices.sh --for windows
+          tools/build_voice_host.sh windows
+      - name: Build and check
+        run: tools/release.sh windows
+      - name: Small stand-ins to test the setup with
+        run: |
+          export PATH="$PWD/.tools/nsis/usr/bin:$PATH" NSISDIR="$PWD/.tools/nsis/usr/share/nsis"
+          python3 -I installer/test_windows_setup.py make build/standins
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: release-windows
+          path: build/release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: standins
+          path: build/standins/
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        if: always()
+        with:
+          name: logs-windows
+          path: build/*.txt
+          retention-days: 7
+
+  try-windows:
+    name: Windows, tried out
+    needs: windows
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Leave the line ends alone
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1          # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-windows
+          path: build/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: standins
+          path: build/standins
+      - name: The setup, with stand-ins for the game
+        run: python -X utf8 -I installer/test_windows_setup.py run build/standins
+      - name: The real setup. Install, start the game, make the voices speak, remove
+        run: python -X utf8 -I installer/test_windows_setup.py real build/release/HaldenTower-*-Setup.exe
+
+  publish:
+    name: Publish
+    needs: [mac, windows, try-windows]
+    if: github.ref_type == 'tag' || inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write          # only this job may write, and only it sees the token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1          # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: build/release
+          merge-multiple: true
+      - name: One release with all files, or none
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/release.sh publish
