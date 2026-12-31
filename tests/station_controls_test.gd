@@ -138,7 +138,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 		"hold":
 			var a: Aircraft = null
 			if id == "gates_gnd":
-				for i in 20: if a == null: _step(30.0 if i > 0 else 0.0); for g in c.order: if a == null: c.picked = g; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED: a = x
+				for i in 20: if a == null: _step(30.0 if i > 0 else 0.0); for g in c.order: if a == null: c.picked = g; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
 			else:
 				for x in Sim.aircraft: if a == null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
 				Game.select(a); await tree.process_frame
@@ -182,7 +182,8 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 			await _flight(c); var n := _calls; h.push(); for i in 6: if _calls == n: _step(6.0)      # the frequency may be busy
 			ok(_calls > n, what + ": the pilot hears nothing")
 		"correct":
-			await _flight(c); var w: Dictionary = c.job(); w.cmd = c.command() if c.missing().is_empty() else w.draft.duplicate(); w.stage = "heard"; w.heard = w.cmd.duplicate(); w.heard.squawk = "7777"; var n := _calls; ok(p.strip._lamp(p.strip.info[k]) == "amber", what + ": no lamp for a wrong readback"); h.push(); _step(6.0); ok(_calls > n, what + ": nothing is said")
+			await _flight(c); var w: Dictionary = c.job(); w.cmd = c.command() if c.missing().is_empty() else w.draft.duplicate(); w.stage = "heard"; w.heard = w.cmd.duplicate(); w.heard.squawk = "7777"; var n := _calls; ok(p.strip._lamp(p.strip.info[k]) == "amber", what + ": no lamp for a wrong readback"); h.push(); for i in 6: if _calls == n: _step(6.0)
+			ok(_calls > n, what + ": nothing is said")
 		"transmit":
 			var a := _callable(p); if a == null: fails.append(what + ": nobody to talk to"); return
 			Game.select(a); await tree.process_frame; var t: String = _first(c.brain); c.page.say(t); await tree.process_frame; var n := _calls; h.push(); _step(8.0); ok(_calls > n, "%s: %s to %s is not said" % [what, t, a.callsign]); Game.select(null)
