@@ -58,6 +58,7 @@ func _here(id: String) -> bool: return b.staff.p.has(id) and not b.staff.p[id].s
 func _due(topic: String, wait: float) -> bool: return b.time - float(_topic.get(topic, -9e9)) > wait
 ## One of these conversations, the one that has been away the longest. all: [[[who, what], ...], ...]
 func _say(id: String, topic: String, all: Array, o := {}) -> bool:
+	if topic in BossLines.LIGHT and b.lines.grave(): return false                            # nobody makes conversation while people are in danger
 	var best := -1; var t := b.time - AGAIN; var k0 := c.rng.randi() % maxi(1, all.size())
 	for n in all.size(): var k := (k0 + n) % all.size(); var at: float = _used.get("%s#%d" % [topic, k], -9e9); if at < t: t = at; best = k
 	if best < 0: return false
