@@ -48,13 +48,16 @@ func _keys_of(b: Node) -> void:
 		if i == 0 and not set_.is_empty(): # what is being filled in: the same call as on the radio glass
 			var open := []; for c in b.stack: open.append_array(b.open_blanks(c))
 			keys.append({"id": "say_" + t, "text": Answers.words(set_, _ac) + (", choose: " + Page.cap_of(open[0]).to_lower() if not open.is_empty() else ""), "main": open.is_empty(), "do": _say_it.bind(b, t), "tell": ""}); continue
-		var q := Answers.trial(b, t); if not q.is_empty(): keys.append({"id": "say_" + t, "text": Answers.words(q.c, _ac), "main": i == 0 and l[1], "do": Answers.say.bind(b, t), "tell": q.text})
-	keys.append({"id": "more", "text": "More", "main": false, "do": func(): b.touches += 1; b.close_editor(), "tell": ""})
+		var q := Answers.trial(b, t); if not q.is_empty(): keys.append({"id": "say_" + t, "text": Answers.words(q.c, _ac), "main": i == 0 and l[1], "do": _say_now.bind(b, t), "tell": q.text})
+	keys.append({"id": "more", "text": "More", "main": false, "do": func(): b.touches += 1; b.close_editor(); house.to_radio(), "tell": ""})
 	for k in keys: for o in was: if o.id == k.id and o.has("r"): k.r = o.r      # they lie where they were until the card is drawn again
 func _new() -> bool: var h := hash([_ac, _words, _time.length(), _facts, keys.map(func(k): return k.text)]); var out := h != _sig; _sig = h; return out
 
+func _say_now(b: Node, t: String) -> void:
+	Answers.say(b, t); if b.open_count() > 0: house.to_radio()
 func _say_it(b: Node, t: String) -> void:
 	b.touches += 1; if b.open_count() == 0: b.transmit(); return
+	house.to_radio()
 	for q in b.stack: if not b.open_blanks(q).is_empty(): b.open_editor(q.t); return
 	b.open_editor(t)
 

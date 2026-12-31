@@ -78,11 +78,10 @@ func _behaves() -> void:
 	# say it, with the card and with the big key
 	for way in ["card", "radio"]:
 		Game.select(null); brain._drafts.clear(); brain.clear(); x = await _until_open(); ok(x != null, "nobody called afterwards"); if x == null: return
-		await _now(); ok(brain.open_count() == 0, "all words are there: %s" % [brain.stack]); var r := Rect2()
-		if way == "card": var k: Dictionary = page.answer.key("say_" + brain.stack[0].t); if k.is_empty() or not k.has("r"): ok(false, "the card has no key for the answer: %s" % [page.answer.keys]); continue
-			else: r = k.r; await _touch(view, page.answer.position + r.get_center())
-		else: var k: Dictionary = talk.find("say_it"); if k.is_empty(): ok(false, "the radio glass has no key to say it"); continue
-			else: await _touch(side, k.r.get_center())
+		await _now(); ok(brain.open_count() == 0, "all words are there: %s" % [brain.stack]); var k: Dictionary = page.answer.key("say_" + brain.stack[0].t) if way == "card" else talk.find("say_it")
+		if k.is_empty() or not k.has("r"): ok(false, "the %s has no key for the answer: %s" % [way, page.answer.keys]); continue
+		if way == "card": await _touch(view, page.answer.position + k.r.get_center())
+		else: await _touch(side, k.r.get_center())
 		ok(brain.stack.is_empty(), "a touch on the %s sends the order" % way)
 
 ## What a pilot has asked for by name is filled in, also for a controller who decides the rest alone.

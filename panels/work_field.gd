@@ -10,6 +10,7 @@ const P := Aircraft.Phase
 const WIDE := 5647.0                     ## metres from edge to edge when the whole field is shown
 const TALL := 1.912                      ## then it is stretched so much north to south
 const MID := {"WEST": Vector2(156.5, -313.8), "EAST": Vector2(-928.0, -313.8)}      ## what is in the middle: the way in needs its room at the side they come from
+const LIST_W := 352.0                    ## the list lies over this much of it at the left
 const GAP := 126.0                       ## from the end of the runway to the beginning of the way in: its name stands there
 const MILE := 40.0                       ## pixels
 const FAR := 10.0                        ## miles
@@ -64,21 +65,31 @@ func refresh() -> void:
 # ------------------------------------------------------------------ where everybody is
 ## The way in to a runway: {at: its beginning, d: +1 to the right or -1}, {} while the map is shown larger.
 func way_in(rw: String) -> Dictionary:
-	if not whole() or not Airport.RWY.has(rw) or not rw in Sim.rwy_config.arr: return {}
+	if position_id != &"TWR" or not whole() or not Airport.RWY.has(rw) or not rw in Sim.rwy_config.arr: return {}
 	var q: Dictionary = Airport.PAIRS[Airport.RWY[rw].pair]; var right: bool = rw.begins_with("27"); return {"at": f.at(q.x1 + 60.0, q.z) + Vector2(GAP, 0) if right else f.at(q.x0 - 60.0, q.z) - Vector2(GAP, 0), "d": 1.0 if right else -1.0}
 static func _mile(w: Dictionary, m: float) -> Vector2: return w.at + Vector2(w.d * m * MILE, 0)
 
 ## The place of a plane on the map that is shown, INF = it is not on it.
-func spot(a: Aircraft) -> Vector2:
+func place(a: Aircraft) -> Vector2:
 	if a.on_ground: return f.m(a.pos)
 	var p := f.m(a.pos); if a.is_arrival and a.phase in [P.FINAL, P.ARRIVAL] and a.approach_runway != "" and whole():
 		var w := way_in(a.approach_runway); if w.is_empty(): return Vector2.INF
 		var l := Airport.rwy_local(a.approach_runway, a.pos); var d := -l.x / Units.M_PER_NM; if absf(l.y) > 900.0 or d > FAR + 0.3: return Vector2.INF
 		return p if d <= 0.0 else f.m(Airport.RWY[a.approach_runway].thr).lerp(_mile(w, 0.4), d / 0.4) if d < 0.4 else _mile(w, d)
 	return p if a.pos.y < 400.0 and Rect2(Vector2(360, 0), size - Vector2(360, 0)).grow(-20.0).has_point(p) else Vector2.INF
+func spot(a: Aircraft) -> Vector2: return _spots.get(a.id, Vector2.INF)
+## What the card should not cover, and how bad it would be: the runways with their names, the way in.
+func ways() -> Array:
+	var out := []
+	for k: String in Airport.PAIRS: var q: Dictionary = Airport.PAIRS[k]; out.append([Rect2(f.at(q.x0 - 60.0, q.z), Vector2.ZERO).expand(f.at(q.x1 + 60.0, q.z)).grow_individual(150 if east() else 10, 26, 10 if east() else 170, 44), 26.0])
+	for rw: String in Sim.rwy_config.arr: var w := way_in(rw); if not w.is_empty(): out.append([Rect2(w.at, Vector2.ZERO).expand(_mile(w, FAR)).grow(24.0), 16.0])
+	return out
+func home() -> void: set_view("field")
 func _len(a: Aircraft) -> float: return f.len_px(a.type, Style.MAP_PLANE_BIG if a.controller == position_id or a == Game.selected else Style.MAP_PLANE_FAR) * (0.7 if _quiet(a) and not f.close() else 1.0)
 static func _quiet(a: Aircraft) -> bool: return a.phase in [P.PARKED, P.ARRIVED] and a.request == &""
 
+## Without the computer of the ground radar nobody can be seen here: the map stays, the planes are gone, and it says so.
+func blind() -> bool: return Game.building != null and Game.building.server_for("surface") == ""
 func _scan() -> void:
 	occupied.clear(); danger = {}; var ids := {}
 	for a: Aircraft in Sim.aircraft: if a.on_ground and not a.phase in [P.PARKED, P.ARRIVED]: var p := Airport.pair_of(a.pos, 6.0); if p != "": occupied[p] = occupied.get(p, []) + [a]
@@ -119,7 +130,8 @@ func _still_opt() -> Dictionary:
 func tick(d: float) -> void:
 	if view == "follow": _follow_soft()
 	_scan(); f.planes = []; _spots.clear()
-	for a: Aircraft in Sim.aircraft: var p := spot(a); if p != Vector2.INF: _spots[a.id] = p; f.planes.append([p, _len(a) * 0.45])
+	if not blind():
+		for a: Aircraft in Sim.aircraft: var p := place(a); if p != Vector2.INF: _spots[a.id] = p; f.planes.append([p, _len(a) * 0.45])
 	var o := _still_opt(); var sig := hash([o, f.letters().map(func(n): return Vector2i(n[1])), f.s, f.mid, size]); if sig != _still_sig: _still_sig = sig; still.queue_redraw()
 	_label(maxf(d, 0.0), o); sig = _moving_sig(); if sig != _over_sig: _over_sig = sig; over.queue_redraw()
 func _follow_soft() -> void: var a := Game.selected; if a != null and a.pos.length() < 4500.0 and c.distance_to(Vector2(a.pos.x, a.pos.z)) > 12.0: c = Vector2(a.pos.x, a.pos.z); var r := Rect2(Vector2.ZERO, size); f.look(r, c, WIDE / z, lerpf(TALL, 1.0, clampf((z - 1.0) / 1.5, 0.0, 1.0)))
@@ -156,7 +168,7 @@ func _label(d: float, o: Dictionary) -> void:
 	for id in labels.rects.keys(): if not Rect2(Vector2.ZERO, size).encloses(labels.rects[id]): labels.rects.erase(id)
 
 ## Fire engines, airfield cars and tugs that are out on the taxiways or runways, and one name for several of a kind.
-func _cars() -> Array: return Sim.vehicles.filter(func(v): return v.has("pos") and (v.pos.z < -105.0 or v.kind in ["fire", "ops", "follow"] and v.get("lights", false)))
+func _cars() -> Array: return [] if blind() else Sim.vehicles.filter(func(v): return v.has("pos") and (v.pos.z < -105.0 or v.kind in ["fire", "ops", "follow"] and v.get("lights", false)))
 func _cars_named() -> Array:
 	var by := {}; for v in _cars(): by.get_or_add(v.kind, []).append(v)
 	var out := []
@@ -164,7 +176,7 @@ func _cars_named() -> Array:
 	return out
 
 func _moving_sig() -> int:
-	var b := UiKit.composer(); var l := [Game.selected, Game.hovered, danger, opt, f.s, f.mid, b.stack if b != null and b.pos == position_id else []]
+	var b := UiKit.composer(); var l := [Game.selected, Game.hovered, blind(), danger, opt, f.s, f.mid, b.stack if b != null and b.pos == position_id else []]
 	for a: Aircraft in Sim.aircraft: if _spots.has(a.id): l.append([a.id, Vector2i(_spots[a.id] * 2.0), roundi(a.heading / 2.0), a.phase, a.request, a.controller, a.taxi_path.size(), a.luaw, a.cleared_takeoff])
 	for v in _cars(): l.append(Vector2i(f.m(v.pos) * 2.0))
 	for it in labels.items: l.append([it.key, it.call, it.text, it.o.get("col2", 0), Vector2i(labels.rects[it.key].position) if labels.rects.has(it.key) else 0])
@@ -193,6 +205,7 @@ func _draw_over() -> void:
 		if (on.has("TAKEOFF") or on.has("LUAW")) and Airport.RWY.has(sel.assigned_runway): _way_out(sel, on.get("TAKEOFF", {}), on.has("TAKEOFF"))
 		if on.has("LAND") and not sel.on_ground and Airport.RWY.has(sel.approach_runway): UiKit.dash(over, PackedVector2Array([_spots[sel.id], f.m(Airport.RWY[sel.approach_runway].thr)]), UiKit.ON, 3.0, 12.0, 8.0)
 	for v in _cars(): var p := f.m(v.pos); over.draw_rect(Rect2(p - Vector2(10, 6), Vector2(20, 12)), UiKit.CAR)
+	if blind(): UiKit.label(over, Rect2(LIST_W, size.y * 0.5 - 90.0, size.x - LIST_W, 50), "No picture from the ground radar", Style.S_NAME, UiKit.BAD, UiKit.CENTER, true); UiKit.label(over, Rect2(LIST_W, size.y * 0.5 - 40.0, size.x - LIST_W, 40), "Look out of the window, or ask the pilots", Style.S_LIST, UiKit.TEXT, UiKit.CENTER); return
 	for q in LongStay.list: var p := f.m(q.pos); if Rect2(Vector2.ZERO, size).grow(50).has_point(p): UiKit.plane(over, p, f.turn(q.heading), Color(UiKit.M_PARKED, 0.45), f.len_px(q.type, Style.MAP_PLANE_FAR) * (0.7 if not f.close() else 1.0), q.type)
 	for a: Aircraft in Sim.aircraft:
 		if not _spots.has(a.id): continue

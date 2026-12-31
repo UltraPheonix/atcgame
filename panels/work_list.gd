@@ -28,6 +28,9 @@ func _waits() -> Array:
 func _groups(waits: Array) -> Array:
 	match position_id:
 		&"TWR": return _runways(waits)
+		&"GND": return _ground(waits)
+		&"APP": return _air(waits)
+		&"DEL": return _routes(waits)
 	return []
 
 ## Tower: for each runway in use who lands and who leaves there next, then everybody else who listens here.
@@ -45,6 +48,40 @@ func _runways(waits: Array) -> Array:
 	var rest := Sim.aircraft.filter(func(a): return a.controller == position_id and not seen.has(a.id) and not a.phase in [Aircraft.Phase.CRASHED, Aircraft.Phase.ARRIVED])
 	if not rest.is_empty(): out.append(["Also with you", rest.map(func(a): return [a, Answers.doing(a), UiKit.ac_color(a), 0.0])])
 	return out
+
+const P := Aircraft.Phase
+const Out := preload("res://panels/departures.gd")
+## Ground: who moves, and who will soon belong here: a plane that lands, or one at its gate that leaves.
+func _ground(waits: Array) -> Array:
+	var seen := {}; for x in waits: seen[x.ac.id] = true
+	var on := []; var soon := []
+	for a: Aircraft in Sim.aircraft:
+		if seen.has(a.id): continue
+		if a.controller == position_id and a.on_ground and not a.phase in [P.PARKED, P.ARRIVED, P.CRASHED]: on.append([a, Answers.doing(a), UiKit.ac_color(a), a.id])
+		elif a.is_arrival and a.controller != position_id and not a.phase in [P.PARKED, P.ARRIVED, P.CRASHED, P.TAXI_IN]:
+			var t := Flow.landing_eta(a) if not a.on_ground else 0.0; if t >= 0.0 and t < 480.0: soon.append([a, "in " + UiKit.mmss(t) if t > 0.0 else Answers.doing(a), UiKit.DIM, t])
+		elif not a.is_arrival and a.phase == P.PARKED and a.has_clearance: var t := a.sched_time - Sim.time; if t < 900.0: soon.append([a, PanelCommon.clock_at(a.sched_time), UiKit.DIM, maxf(t, 0.0)])
+	for l: Array in [on, soon]: l.sort_custom(func(p, q): return p[3] < q[3])
+	return [["On the move", on], ["Coming to you", soon]]
+
+## Approach: for each runway who lands there and when, then who flies away.
+func _air(waits: Array) -> Array:
+	var asks := {}; for x in waits: if not x.quiet: asks[x.ac.id] = true
+	var out := []
+	for e: String in Sim.rwy_config.arr:
+		var l := []; for a: Aircraft in Sim.aircraft:
+			if a.is_arrival and not a.on_ground and a.phase != P.CRASHED and Flow.arr_end(a) == e: var t := Flow.landing_eta(a); if t >= 0.0: l.append([a, UiKit.mmss(t), UiKit.BAD if PanelCommon.sos(a) else UiKit.WAIT if asks.has(a.id) else UiKit.ARR if a.controller == position_id else UiKit.DIM, t])
+		l.sort_custom(func(p, q): return p[3] < q[3]); out.append(["Landing on " + e, l])
+	var away := []; for a: Aircraft in Sim.aircraft: if not a.is_arrival and not a.on_ground and a.phase != P.CRASHED and a.controller in [position_id, &"TWR"]: away.append([a, "with Tower" if a.controller != position_id else Out.fix_of(a) if Out.fix_of(a) != "" else Answers.doing(a), UiKit.DEP if a.controller == position_id else UiKit.DIM, Units.dist_nm(a.pos, Vector3.ZERO)])
+	away.sort_custom(func(p, q): return p[3] < q[3]); out.append(["Flying away", away]); return out
+
+## Delivery: who will ask for a route later, and who has one and waits for the tug.
+func _routes(waits: Array) -> Array:
+	var seen := {}; for x in waits: seen[x.ac.id] = true
+	var later := []; var have := []
+	for a: Aircraft in Sim.aircraft: if not a.is_arrival and a.phase == P.PARKED and not seen.has(a.id): (have if a.has_clearance else later).append([a, PanelCommon.clock_at(a.sched_time), UiKit.DEP if a.has_clearance else UiKit.DIM, a.sched_time])
+	for l: Array in [later, have]: l.sort_custom(func(p, q): return p[3] < q[3])
+	return [["Need it later", later], ["Have their route", have]]
 
 ## Everything that is shown, cut to the room there is: first the groups get shorter, then the row of those who wait.
 func _what() -> Dictionary:

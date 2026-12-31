@@ -50,10 +50,10 @@ func _ready() -> void:
 	var top_h := UiKit.TOP_H if not inside else 0.0
 	wx_rect = ColorRect.new(); wx_rect.position = Vector2(0, top_h); wx_rect.size = Vector2(size.x, size.y - top_h); wx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := ShaderMaterial.new(); m.shader = preload("res://panels/radar_wx.gdshader"); m.set_shader_parameter("noise", _noise_tex()); m.set_shader_parameter("px", 3.0 * u); wx_rect.material = m; add_child(wx_rect)
-	map.name = "Still"; map.position = Vector2(0, top_h); map.size = wx_rect.size; map.mid = map.size * 0.5; add_child(map)
+	map.big = inside; map.name = "Still"; map.position = Vector2(0, top_h); map.size = wx_rect.size; map.mid = map.size * 0.5; add_child(map)
 	tl = Control.new(); tl.position = map.position; tl.size = map.size; tl.clip_contents = true; tl.mouse_filter = Control.MOUSE_FILTER_IGNORE; tl.draw.connect(_draw_targets); add_child(tl)
 	top = Control.new(); top.size = Vector2(size.x, top_h); top.mouse_filter = Control.MOUSE_FILTER_STOP; top.draw.connect(_draw_top); top.visible = not inside; add_child(top)
-	_set_view(Vector2.ZERO, 10.0 if position_id == &"TWR" else 30.0)
+	home()
 	mouse_exited.connect(func(): _set_hover(null))
 	Bus.runway_config_changed.connect(func(_c): map.queue_redraw()); Bus.selection_changed.connect(func(_a): tl.queue_redraw())
 	Bus.shift_started.connect(func(_c): tracks.clear(); ruler = {}; _last_time = -1.0; tags.state.clear(); map._mva.clear(); map._mva_lbl.clear())
@@ -85,6 +85,7 @@ static func nearest(l: Array, v: float) -> float:
 	return best
 
 # ------------------------------------------------------------------ view
+func home() -> void: _set_view(Vector2.ZERO, 10.0 if position_id == &"TWR" else 30.0)
 func _set_view(c: Vector2, r: float) -> void:
 	map.range_nm = clampf(r, 5.0, 60.0); map.ppn = (minf(map.size.x, map.size.y) * 0.5 - 14.0) / map.range_nm
 	map.ctr = c.limit_length(55.0); map.queue_redraw(); _wx_params(); tl.queue_redraw(); top.queue_redraw()

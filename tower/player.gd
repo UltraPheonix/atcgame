@@ -15,14 +15,14 @@ const SEE := 5.0                     ## how far away a screen can be walked up t
 const PICK_DEG := 1.2
 const SIGNALS := ["steady_green", "flashing_green", "steady_red", "flashing_red", "flashing_white", "alternating"]
 const SIGNAL_NAMES := ["Steady green", "Flashing green", "Steady red", "Flashing red", "Flashing white", "Red and green"]
-## From screen to screen with A and D, as they stand around the chair: radio, planes, the large one, the second one, talk. W goes up to the bar above.
+## From screen to screen with A and D, as they stand around the chair: voice panel, map, radio (an older desk: voice, planes, the large one, the second one, talk, and with W up to the bar above).
 const NEIGHBOURS := [["voice_del", "strips_del", "delivery", "departures_del", "command_del", "atis",
 	"voice_gnd", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd",
-	"voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr", "lighting", "emergency", "runway_config"],
+	"voice_twr", "work_twr", "talk_twr", "lighting", "emergency", "runway_config"],
 	["voice_app", "strips_app", "radar_app", "order_app", "command_app", "weather_app"],
-	["bar_del_l", "bar_del", "bar_del_r"], ["bar_gnd_l", "bar_gnd", "bar_gnd_r"], ["bar_twr_l", "bar_twr", "bar_twr_r"], ["bar_app_l", "bar_app", "bar_app_r"],
+	["bar_del_l", "bar_del", "bar_del_r"], ["bar_gnd_l", "bar_gnd", "bar_gnd_r"], ["bar_app_l", "bar_app", "bar_app_r"],
 	["mon_sys", "mon_net", "mon_list"], ["mon_log", "mon_power", "mon_load"], ["mon_cam2", "mon_cam", "mon_cam3"], ["mon_wx", "mon_airport", "mon_field"]]
-const ABOVE := {"voice": "_l", "strips": "_l", "delivery": "", "asde": "", "radar_app": "", "radar_twr": "_r", "gates": "_r", "departures": "_r", "order": "_r", "command": "_r"}
+const ABOVE := {"voice": "_l", "strips": "_l", "delivery": "", "asde": "", "radar_app": "", "gates": "_r", "departures": "_r", "order": "_r", "command": "_r"}
 
 var camera: Camera3D
 var aim_aircraft: Aircraft = null

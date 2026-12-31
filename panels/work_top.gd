@@ -11,7 +11,7 @@ func _over(on: bool) -> void: if over != on: over = on; queue_redraw()
 
 ## Everything that is wrong, the worst first: [[words, danger], ...]
 func alarm() -> Array:
-	var l := Status.warnings(position_id); var t := str(house.field.danger.get("text", ""))
+	var l := Status.warnings(position_id); var t: String = house.danger_text()
 	if t != "" and PanelCommon.emergencies(position_id).is_empty(): l.push_front([t, true])
 	return l
 

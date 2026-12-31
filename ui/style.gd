@@ -148,9 +148,13 @@ static func tag(ci: CanvasItem, r: Rect2, call_: String, line := "", side: Varia
 ## Labels of the map glass: larger, and a plane of another desk has only its name, small and grey.
 static func tag_big(ci: CanvasItem, r: Rect2, call_: String, line: String, col: Color, far := false, on := false) -> void:
 	if far: _halo(ci, Vector2(r.position.x + 4, r.position.y + S_MAP_FAR), call_, S_MAP_FAR, TEXT if on else col, false); return
-	_halo(ci, Vector2(r.position.x + 4, r.position.y + S_MAP_NAME - 2), call_, S_MAP_NAME, ON, true); if line != "": _halo(ci, Vector2(r.position.x + 4, r.position.y + S_MAP_NAME + 25), line, S_MAP_WORD, col, false)
+	_halo(ci, Vector2(r.position.x + 4, r.position.y + S_MAP_NAME - 2), call_, S_MAP_NAME, ON, true); var y := r.position.y + S_MAP_NAME + 25; var c := col
+	for l in line.split("\n", false): _halo(ci, Vector2(r.position.x + 4, y), l, S_MAP_WORD, c, false); y += 27; c = DIM      # a third line is only a fact
 static func tag_big_size(call_: String, line := "", far := false) -> Vector2:
-	return Vector2(UiKit.width(call_, S_MAP_FAR) + 8, 27) if far else Vector2(maxf(UiKit.width(call_, S_MAP_NAME, true), UiKit.width(line, S_MAP_WORD)) + 8, 60 if line != "" else 32)
+	if far: return Vector2(UiKit.width(call_, S_MAP_FAR) + 8, 27)
+	var w := UiKit.width(call_, S_MAP_NAME, true); var n := 0
+	for l in line.split("\n", false): w = maxf(w, UiKit.width(l, S_MAP_WORD)); n += 1
+	return Vector2(w + 8, 32 + 27 * n + (1 if n > 0 else 0))
 static func tag_size(call_: String, line := "", k := 1.0) -> Vector2:
 	var w := UiKit.width(call_, int(S_TAG * k), true); var n := 0
 	for l in line.split("\n", false): w = maxf(w, UiKit.width(l, int(S_TAG_LINE * k))); n += 1

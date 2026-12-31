@@ -22,10 +22,10 @@ const DESK := {
 }
 const OUT := 0.14                            ## m behind its desk place: the chair pushed back far enough to stand up
 const SCREENS := {
-	&"GND": [["asde_gnd", 3.0], ["strips_gnd", 2.0], ["command_gnd", 1.5], ["voice_gnd", 0.4]], &"TWR": [["strips_twr", 2.0], ["asde_twr", 1.6], ["radar_twr", 1.6], ["command_twr", 1.2]], &"DEL": [["delivery", 2.5], ["strips_del", 1.5], ["command_del", 1.2], ["atis", 0.5]],
+	&"GND": [["asde_gnd", 3.0], ["strips_gnd", 2.0], ["command_gnd", 1.5], ["voice_gnd", 0.4]], &"TWR": [["work_twr", 4.6], ["talk_twr", 1.6], ["voice_twr", 0.4]], &"DEL": [["delivery", 2.5], ["strips_del", 1.5], ["command_del", 1.2], ["atis", 0.5]],
 	&"APP": [["radar_app", 5.0], ["strips_app", 1.4], ["command_app", 1.2], ["big_air", 0.8]], &"RAMP": [["ramp_map", 2.0], ["ramp_list", 2.0], ["ramp_cctv", 1.4]], &"SYS": [["sys_power", 2.0], ["sys_net", 2.0], ["sys_log", 1.2]], &"FLOW": [["flow", 2.0], ["flow_field", 1.4], ["flow_wx", 1.4]],
 }
-const TOUCH := {&"GND": "command_gnd", &"TWR": "command_twr", &"DEL": "command_del", &"RAMP": "ramp_map", &"APP": "radar_app", &"SYS": "sys_power", &"FLOW": "flow"}
+const TOUCH := {&"GND": "command_gnd", &"TWR": "talk_twr", &"DEL": "command_del", &"RAMP": "ramp_map", &"APP": "radar_app", &"SYS": "sys_power", &"FLOW": "flow"}
 ## Language, names for an engine that has them, tempo, pitch, and the speaker of the natural voices (radio/voices.gd SPEAKERS)
 const VOICES := {"walter": ["en_GB", ["Daniel", "Reed"], 0.94, 0.92, 25], "ingrid": ["en_US", ["Moira", "Flo"], 1.02, 1.0, 23], "samuel": ["en_US", ["Rishi", "Eddy"], 1.02, 0.95, 17], "noor": ["en_US", ["Samantha", "Shelley"], 1.05, 1.02, 7], "helena": ["en_GB", ["Karen", "Kate"], 0.98, 0.95, 5], "olav": ["en_US", ["Fred", "Rocko"], 0.95, 0.92, 15], "bea": ["en_US", ["Tessa", "Sandy"], 1.06, 1.03, 1],
 	"elif": ["en_GB", ["Serena", "Kate"], 1.05, 1.0, 22], "jonas": ["en_GB", ["Oliver", "Jamie"], 1.03, 1.0, 18], "liaison": ["en_US", ["Ava", "Allison"], 1.0, 1.0, 9], "electric": ["en_GB", ["Jamie", "Oliver"], 0.96, 0.95, 13], "extra_controller": ["en_US", ["Evan", "Tom"], 1.0, 0.97, 24], "extra_technician": ["en_US", ["Joelle", "Susan"], 1.0, 0.97, 8], "extra_electrician": ["en_US", ["Joelle", "Susan"], 1.0, 1.0, 20]}
