@@ -52,6 +52,7 @@ func _ready() -> void:
 	_screen("airport", on_slope("screen") * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.020)))
 	_screen("airport_line", p * Transform3D(Basis.IDENTITY, Vector3(ON_PHONE.line_screen.x, ON_PHONE.line_screen.y, PLATE + 0.008)))
 	_panel(); _solid(); _join.call_deferred()
+	if Game.tower != null and Game.tower.has_method("belongs"): Game.tower.belongs(self, "cab")
 
 func _exit_tree() -> void:
 	if it == self: it = null

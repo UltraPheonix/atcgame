@@ -216,6 +216,9 @@ func _room_light() -> void:
 	for id in panels: if in_room(id): _room_hw.append(panels[id])
 	for id in parts: if SystemPlaces.PARTS[id].floor < 49.0 and not SystemPlaces.PARTS[id].has("parent") and id != "door": _room_hw.append(parts[id])
 	_room_hw.append(_probe)
+	if tower != null and tower.has_method("belongs"):      # what hangs in the two rooms outside: drawn while somebody can see them
+		for id in panels: if not in_room(id): tower.belongs(panels[id])
+		for id in parts: if not SystemPlaces.PARTS[id].has("parent") and not parts[id] in _room_hw: tower.belongs(parts[id])
 
 # ================================================================== the table's small language
 ## Text -> something to call. Runs on the present Building; v, room and game are known.

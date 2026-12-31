@@ -72,6 +72,7 @@ func _ready() -> void:
 	screens = SysScreens.new(self); field = SysAirfield.new(self); trouble = SystemTrouble.new(self)
 	lights = SysLights.new(); lights.setup(self); add_child(lights)
 	windows = SysWindows.new(); windows.setup(self); add_child(windows)
+	if Game.tower != null and Game.tower.has_method("belongs"): Game.tower.belongs(windows, "cab")
 	sounds = SysSounds.new(); sounds.setup(self); add_child(sounds)
 	Bus.shift_started.connect(rebuild)
 	Bus.thunder.connect(func(p): if Game.state == Game.State.SHIFT: trouble.on_thunder(p))

@@ -53,7 +53,7 @@ func _ready() -> void:
 	name = "Floors"; tower = Game.tower
 	if tower == null: set_process(false); return
 	it = self; tower.floors = self; transform = tower.global_transform
-	mats = TowerMaterials.new(); _own_materials()
+	mats = TowerMaterials.new(); mats.alias["laminate"] = "raised"; _own_materials()
 	for l in FILES: _load(l)
 	for f in ["lift", "move"]: _parts(f)
 	things = FloorThings.new(); things.setup(self); add_child(things)
@@ -99,11 +99,14 @@ func _dress(mi: MeshInstance3D, mat: String, by: TowerMaterials, outside := fals
 func _load(l: StringName) -> void:
 	var root := Node3D.new(); root.name = "Level" + String(l); add_child(root); roots[l] = root
 	var by: TowerMaterials = tower.mats if l in [&"11", &"Roof"] else mats; var vs := PackedVector3Array(); var cs := PackedColorArray()
-	for q in _meshes(FILES[l]):
+	var all := _meshes(FILES[l]); var one: bool = all.any(func(q: Array) -> bool: return q[1] == "shade")
+	for q in all:
 		var mi: MeshInstance3D = q[2]; root.add_child(mi)
+		if q[1] == "shade": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = by.get_mat("plaster", false); continue      # throws the shadows of the whole floor (tools/make_merge.py)
 		if q[0] == "glass": _glass(mi, q[1]); continue
 		if q[0] == "veil": _veil(mi, StringName(String(q[1]).trim_prefix("veil_"))); continue
-		_dress(mi, q[1], by, q[0] == "ext"); if l == &"11": mi.set_instance_shader_parameter("level", Vector3(1, 1, 1))
+		_dress(mi, q[1], by, q[0] == "ext"); if one and q[0] != "ext" and not q[1] in TowerMaterials.LEAVES: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if l == &"11": mi.set_instance_shader_parameter("level", Vector3(1, 1, 1))
 		if q[1] in FLOORS_OF:
 			for s in mi.mesh.get_surface_count(): var a: Array = mi.mesh.surface_get_arrays(s); if a[Mesh.ARRAY_COLOR] != null: vs.append_array(a[Mesh.ARRAY_VERTEX]); cs.append_array(a[Mesh.ARRAY_COLOR])
 	# the floors above and below are not drawn while somebody is here: a lid that only throws a shadow keeps their sunlight out
@@ -122,6 +125,7 @@ func _load(l: StringName) -> void:
 		var ch := FloorChair.new(); var look: Node3D = tower.chair_model.duplicate(); ch.floor_y = FLOOR[l]; ch.setup(tower, StringName(c[0]), look, xf(c[1]), xf(c[2])); root.add_child(ch); tower.chairs[StringName(c[0])] = ch
 		for mi in look.find_children("*", "MeshInstance3D", true, false): _dress(mi, String(mi.name).split("__")[1] if "__" in String(mi.name) else "leather", mats)
 		lit(ch, light_at(ch.position))
+	if l == &"11": tower.belongs(root, "radar")
 	_units[l] = []
 	for e in EMERGENCY.get(l, []): var u := SysEmergencyLight.new(); u.setup(e[0] + Vector3(0, FLOOR[l], 0), e[1], e[2]); root.add_child(u); u.shine(0.0); _units[l].append(u)
 
@@ -182,7 +186,7 @@ static func level_at(p: Vector3) -> StringName:
 
 func _show(l: StringName) -> void:
 	level = l; var up := l in [&"12", &"11", &"Roof"]
-	for k in roots: roots[k].visible = k == l or k == &"Roof" or (k == &"11" and up)
+	for k in roots: if k != &"11": roots[k].visible = k == l or k == &"Roof"      # the landing on 11 belongs to the radar room, the tower shows it
 	for k in veils: veils[k].visible = k != l
 	tower.show_rooms(up)
 	if up:
@@ -234,6 +238,7 @@ func _process(dt: float) -> void:
 	if Game.player != null and Game.player.camera != null and not lift.carries():
 		var l := level_at(to_local(Game.player.camera.global_position - Vector3(0, 0.6, 0)))
 		if l != level: _show(l)
+	lift.visible = lift.carries() or (tower.room_seen.radar if level in [&"12", &"Roof"] else absf(lift.car.position.y - FLOOR[level]) < 4.6)      # its cabin and the doors before it stand on one floor only
 	_veil_t -= dt
 	if _veil_t <= 0.0:
 		_veil_t = 0.5; var on2: bool = Game.building == null or Game.building.board.MAIN

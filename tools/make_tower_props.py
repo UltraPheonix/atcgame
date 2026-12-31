@@ -313,7 +313,7 @@ def rug(sc, m, w, d):
 
 def dynamics(sc):
     TESS[0] = 0; keep = sc.group
-    # chair (front is -z)
+    # chair (front is -z); its arms are low enough to go under the edge of every desk (.628)
     sc.group = "dyn_chair"
     for i in range(5):
         with sc.at(RY(72 * i + 20)):
@@ -330,7 +330,7 @@ def dynamics(sc):
     slab(.245, .245, .042, -.012, "fabric_petrol", T(0, .475, -.01) @ RX(90) @ S(1, 1, -1) @ S(1, 1, -1))
     slab(.225, .30, .026, -.045, "fabric_petrol", T(0, .87, .235) @ RX(9)); slab(.17, .09, .034, -.02, "fabric_petrol", T(0, .66, .205) @ RX(4)); slab(.14, .075, .026, -.03, "fabric_petrol", T(0, 1.235, .285) @ RX(4))
     sc.tube(smooth([(0, .39, .12), (0, .40, .24), (0, .50, .285), (0, .75, .285), (0, .98, .295), (0, 1.22, .325)], 5), .020, "plastic_black", seg=12); sc.rbox((.30, .05, .02), .02, "plastic_black", T(0, .92, .29) @ RX(9), .006)
-    for s_ in (-1, 1): sc.tube(smooth([(s_ * .10, .40, .04), (s_ * .24, .41, .05), (s_ * .285, .47, .05), (s_ * .29, .64, .04)], 6), .015, "plastic_black", seg=10); sc.rbox((.085, .25, .028), .035, "leather", T(s_ * .285, .665, -.01) @ RX(-90), .010, 3)
+    for s_ in (-1, 1): sc.tube(smooth([(s_ * .10, .40, .04), (s_ * .24, .41, .05), (s_ * .285, .47, .05), (s_ * .29, .578, .04)], 6), .015, "plastic_black", seg=10); sc.rbox((.085, .25, .028), .035, "leather", T(s_ * .285, .603, -.01) @ RX(-90), .010, 3)
     # door leaf: hinge at the origin, leaf towards -x, outside is -z
     sc.group = "dyn_door"; w, h = .99, 2.08
     sc.boxa((-w, .012, -.022), (0, .95, .022), "metal_dark", .004, tess=.3); sc.boxa((-w, 1.95, -.022), (0, h, .022), "metal_dark", .004); sc.boxa((-w, .95, -.022), (-w + .10, 1.95, .022), "metal_dark", .004); sc.boxa((-.10, .95, -.022), (0, 1.95, .022), "metal_dark", .004); sc.boxa((-w + .10, .95, -.005), (-.10, 1.95, .005), "clear_glass", 0)

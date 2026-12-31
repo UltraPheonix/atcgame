@@ -12,7 +12,7 @@ const SIZE := Vector3(0.262, 0.046, 0.318)
 ## where binders lie, in tower metres: [position, turn in degrees, first page]
 const SPOTS := {
 	"tower": [Vector3(4.397, 50.681, -4.467), 45.0, "c_stations"],         ## on the ledge of the desk beside the Tower console, spine to the room
-	"radar": [Vector3(-1.027, 46.222, -5.239), 28.0, "c_stations"],         ## Approach desk, on the left wing beside the screens
+	"radar": [Vector3(0.700, 46.3965, 0.017), 166.0, "c_stations"],          ## planning table behind the Approach chair, on the corner near it
 	"equipment": [Vector3(3.375, 46.412, 5.785), -135.0, "c_machines"],       ## workbench, left of the logbook
 }
 const FLY := 0.32
@@ -46,11 +46,11 @@ class Sheet extends CanvasLayer:
 
 static func place_all(tower: Node3D) -> void:
 	for id in SPOTS:
-		var b: Node3D = new(); var s: Array = SPOTS[id]; b.name = "Guidebook_" + id; b.start = s[2]; b.position = s[0]; b.rotation_degrees.y = s[1]; tower.add_child(b); all[id] = b
+		var b: Node3D = new(); var s: Array = SPOTS[id]; b.name = "Guidebook_" + id; b.start = s[2]; b.position = s[0]; b.rotation_degrees.y = s[1]; tower.add_child(b); all[id] = b; if tower.has_method("belongs"): tower.belongs(b)
 
 func _ready() -> void:
 	add_child(_body); _build(); _thing = Interactable.new("Read the guidebook"); var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = SIZE + Vector3(0.02, 0.03, 0.02); cs.shape = b; cs.position.y = SIZE.y * 0.5
-	_thing.add_child(cs); add_child(_thing); _thing.used.connect(read); set_process(false)
+	_thing.add_child(cs); add_child(_thing); _thing.used.connect(read); set_process(false); TowerShade.join(_body, [], "guidebook")
 
 func is_open() -> bool: return _want > 0.0
 

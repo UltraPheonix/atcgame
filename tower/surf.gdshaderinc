@@ -7,18 +7,27 @@ global uniform float g_tower_y;      // height of the tower model above the grou
 uniform sampler2D tex_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D tex_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D use_map : filter_linear_mipmap, repeat_enable, hint_default_transparent;   // r broad unevenness, g smears, b scratches, a specks
+#ifdef FAMILY
+// several surfaces in one mesh (tools/make_merge.py): which one stands in the alpha of the vertex colour, the lists come from tower_materials.gd
+uniform vec4 pal_tint[16] : source_color;
+uniform vec4 pal_a[16];              // uv_scale, rough, metal
+uniform vec4 pal_b[16];              // bump, used, fuzz, polish
+uniform int rimmed = -1;             // the one of them that rim means
+varying flat int who;
+#else
 uniform vec4 tint : source_color = vec4(1.0);
 uniform vec2 uv_scale = vec2(1.0);
 uniform float rough = 1.0;          // multiplies the roughness in tex_a.a
 uniform float metal = 0.0;
 uniform float bump = 1.0;
+uniform float used = 0.0;           // how much of the use map shows
+uniform float polish = 0.0;         // edges rubbed smooth and a little lighter
+uniform float fuzz = 0.0;           // cloth: light caught by the pile at grazing angles
+#endif
 uniform float spec = 0.5;
 uniform vec3 glow = vec3(0.0);      // emission colour
 uniform float glow_tex = 0.0;       // 1 = emission follows the texture
-uniform float used = 0.0;           // how much of the use map shows
 uniform float untile = 0.0;         // 1 = hides the repetition of textures without a direction
-uniform float polish = 0.0;         // edges rubbed smooth and a little lighter
-uniform float fuzz = 0.0;           // cloth: light caught by the pile at grazing angles
 uniform vec4 rim = vec4(0.0);       // front edge of the desks: distance from the middle of the room, width of the worn strip, height, strength
 uniform vec4 seat[4];               // where people sit: x, z, reach, strength (room coordinates)
 uniform vec2 core = vec2(0.0);      // where the tower stands
@@ -41,11 +50,22 @@ uniform sampler2D end_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_
 varying vec3 wp;
 varying vec3 at;
 
-void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; at = VERTEX; }
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; at = VERTEX;
+#ifdef FAMILY
+	who = clamp(int(COLOR.a * 255.0 + 0.5), 0, 15);
+#endif
+}
 
 vec2 hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
 
 void fragment() {
+#ifdef FAMILY
+	vec4 tint = pal_tint[who]; vec4 pa = pal_a[who]; vec4 pb = pal_b[who]; vec2 uv_scale = pa.xy; float rough = pa.z; float metal = pa.w; float bump = pb.x; float used = pb.y; float fuzz = pb.z; float polish = pb.w;
+	bool worn = who == rimmed;
+#else
+	const bool worn = true;
+#endif
 	vec2 uv = UV * uv_scale;
 	vec4 t; vec2 n;
 	float foot = length(fwidth(VERTEX)) * 0.7;                    // size of a screen pixel on the surface, metres
@@ -88,7 +108,7 @@ void fragment() {
 	float r = t.a * rough;
 	// ---- use: hands and cloths bring every surface nearer to the same dull shine, scratches catch the light
 	float greasy = w.g; float scr = w2.b * smoothstep(0.50, 0.72, w.r) * smoothstep(0.0016, 0.0005, foot);
-	if (rim.w > 0.0 || seat[0].w > 0.0) {
+	if (worn && (rim.w > 0.0 || seat[0].w > 0.0)) {
 		vec2 a = abs(at.xz); float d = max(max(a.x, a.y), (a.x + a.y) * 0.70711); float near = 0.0;
 		for (int i = 0; i < 4; i++) { vec2 v = (at.xz - seat[i].xy) / max(seat[i].z, 0.01); near = max(near, exp(-dot(v, v)) * seat[i].w); }
 #ifdef CARPET
@@ -122,7 +142,9 @@ void fragment() {
 	vec3 b2 = b * turned;
 	vec3 e = b2.r * (sky_l + flash) + b2.g * mix(room_l2, room_l, smoothstep(48.4, 50.0, wp.y - g_tower_y)) + b2.b * lamp_l;
 	vec3 wN = (INV_VIEW_MATRIX * vec4(N, 0.0)).xyz; float cab = smoothstep(48.4, 50.0, wp.y - g_tower_y);
+#ifndef FAMILY
 	float hid = four > 0.5 ? COLOR.a * COLOR.a * (level != vec3(1.0) ? level.y : 1.0) : 0.0; e += hid * edge_l * cab;
+#endif
 	e += sun_in * cab * b.r * (0.62 - 0.38 * wn.y) * (1.0 + 0.55 * clamp(dot(wp.xz - core, sun_to) / 7.0, -1.0, 1.0));
 	e += screen_light(wp, wN); // the lamps' share of what bounces about: in the cab, in the rooms below, in the floors
 	vec3 back = mix(mix(room_l2 * 0.08, room_l * 0.05, every_room), room_l * 0.14 + lamp_l * 0.05, cab);

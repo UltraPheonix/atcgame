@@ -116,6 +116,28 @@ const T := {
 	"slit": ["coat", Color(0.10, 0.12, 0.14), 0.125, 0.2, 0.2, 0.0],
 	"obstruction": ["coat", Color(0.55, 0.05, 0.04), 0.125, 0.3, 0.0, 0.0], "beacon_white": ["coat", Color(0.7, 0.7, 0.68), 0.125, 0.2, 0.0, 0.0], "beacon_green": ["coat", Color(0.10, 0.45, 0.25), 0.125, 0.2, 0.0, 0.0],
 }
+## Surfaces with the same pictures that differ only in what stands behind the picture's name in T. tools/make_merge.py joins them in the models of the rooms: one mesh, one draw call;
+## which of them a corner belongs to stands in the alpha of its vertex colour. Lights (GLOWS), carpets (their alpha says how worn they are) and scanned things stay alone.
+const FAMILY := {
+	"abs": ["plastic_black", "plastic_grey", "plastic_white", "red", "marker_blue", "strip_blue", "strip_amber"],
+	"powder": ["metal_dark", "cabinet", "cabinet_green", "locker_blue", "gun_body", "vent"],
+	"hairline": ["metal_light", "alu", "steel", "brass", "brass_ring"],
+	"coat": ["chrome", "enamel_green", "coffee", "ball_blue", "apple", "apple2", "smoke_glass", "lens", "glazed", "glazed2"],
+	"render": ["plaster", "plaster_dark", "wall_blue", "soffit", "ceil_night", "terracotta"],
+	"desk": ["laminate", "charcoal", "lino", "raised"],
+	"tweed": ["rug", "rug_dark", "rug_light", "fabric_petrol", "fabric_blue", "fabric_warm", "fabric_dark"],
+	"felt": ["felt_night", "felt_band", "felt_petrol", "velvet"],
+	"oak": ["oak", "oak_mid", "oak_slat"],
+	"walnut": ["walnut", "oak_dark"],
+	"timber": ["bark", "croissant"],
+	"weave": ["linen", "hivis", "book_green"],
+	"grain": ["cork", "soil"],
+	"nappa": ["leather", "leather_green"],
+	"houseleaf": ["leaf", "leaf2"],
+	"atlas": ["print", "print_gloss"],
+	"atlas_cab": ["engraved", "engraved_floor", "print_cab"],
+	"tiles": ["ceiling", "ceiling_dark"],
+}
 const GLOWS := {
 	"led_green": Vector3(0.10, 1.5, 0.35), "led_red": Vector3(1.6, 0.08, 0.05), "led_amber": Vector3(1.6, 0.75, 0.08), "screen_small": Vector3(0.12, 0.42, 0.52), "print_glow": Vector3(0.9, 0.9, 0.9), "glowstrip": Vector3(0.02, 0.035, 0.015), "star": Vector3(0.9, 1.0, 1.25), "glass_green": Vector3(0.0, 0.03, 0.012),
 }
@@ -124,6 +146,7 @@ var inner := {}      ## name -> ShaderMaterial lit by baked interior light
 var outer := {}
 var glass := []      ## window glass
 var clear := {}
+var alias := {}      ## name -> other name in T: the floors have a laminate of their own
 var special := {}    ## surfaces with a shader of their own (tower/interior/)
 var _out := preload("res://tower/surf_out.gdshader")
 var _clear := preload("res://tower/clear.gdshader")
@@ -150,6 +173,7 @@ func get_mat(n: String, outside: bool) -> Material:
 		s.set_shader_parameter("tex_a", load(file + "_a.webp")); s.set_shader_parameter("tex_n", load(file + "_n.webp")); s.set_shader_parameter("use_map", _use); s.set_shader_parameter("core", core); s.set_shader_parameter("used", 0.25); cache[n] = s
 		return s
 	if outside and AfTowerOut.TOWER.has(n): cache[n] = AfTowerOut.surface(AfTowerOut.TOWER[n]); return cache[n]     # joints, stains, uneven sheets: airfield/tower_out.gdshader
+	if n.begins_with("fam_"): cache[n] = _family(n.trim_prefix("fam_")); return cache[n]
 	if not T.has(n): push_warning("tower: no material " + n)
 	var d: Array = T.get(n, T["plastic_grey"]); var kind: Dictionary = TEX.get(d[0], {"shader": "surf_in", "per": Vector2.ONE}); var x: Dictionary = d[6] if d.size() > 6 else {}
 	var m := ShaderMaterial.new(); m.shader = _out if outside else load("res://tower/%s.gdshader" % kind.shader)
@@ -164,6 +188,17 @@ func get_mat(n: String, outside: bool) -> Material:
 	cache[n] = m
 	return m
 
+## One material for all surfaces of a family: tint, size of the picture and shine come from lists, see surf.gdshaderinc FAMILY.
+func _family(f: String) -> ShaderMaterial:
+	var tint: Array[Color] = []; var a: Array[Vector4] = []; var b: Array[Vector4] = []; var kind: Dictionary = TEX.get(f, {"shader": "surf_in", "per": Vector2.ONE}); var m := ShaderMaterial.new(); m.shader = load("res://tower/%s_f.gdshader" % kind.shader)
+	dress(m, f); var per: Vector2 = kind.per if kind.has("per") else Vector2.ONE / float(Photo.SIZE[f])
+	for i in 16:
+		var n: String = FAMILY[f][mini(i, FAMILY[f].size() - 1)]; var d: Array = T[alias.get(n, n)]; var x: Dictionary = d[6] if d.size() > 6 else {}; var u: Vector2 = per * (d[2] if d[2] > 0.0 else 1.0)
+		if d[0] != f: push_error("tower: %s is no %s" % [n, f])
+		tint.append(d[1]); a.append(Vector4(u.x, u.y, x.get("gloss", d[3]), d[4])); b.append(Vector4(d[5], x.get("used", kind.get("used", 0.0)), x.get("fuzz", kind.get("fuzz", 0.0)), x.get("polish", kind.get("polish", 0.0))))
+	m.set_shader_parameter("pal_tint", tint); m.set_shader_parameter("pal_a", a); m.set_shader_parameter("pal_b", b); m.set_shader_parameter("untile", kind.get("untile", 0.0)); m.set_shader_parameter("core", core)
+	m.set_shader_parameter("rimmed", {"desk": 0, "oak": 0}.get(f, -1)); return m
+
 ## Puts the maps of a texture family on a material.
 func dress(m: ShaderMaterial, tex: String, smooth := false) -> void:
 	m.set_shader_parameter("tex_a", load(map(tex, "a"))); m.set_shader_parameter("tex_n", _flat if smooth or tex.begins_with("atlas") else load(map(tex, "n"))); m.set_shader_parameter("use_map", _use)
@@ -177,7 +212,7 @@ static func map(tex: String, which: String) -> String:
 ## The desks of the cab are worn where people lean on them, the carpet where they put their feet. where: [x, z, reach, strength] in tower space.
 func wear(where: Array, front: float) -> void:
 	while where.size() < 4: where.append(Vector4.ZERO)
-	for n in ["laminate", "oak"]: get_mat(n, false).set_shader_parameter("rim", Vector4(front - (0.016 if n == "oak" else 0.004), 0.17, 50.6, 1.0)); get_mat(n, false).set_shader_parameter("seat", where.map(func(s: Vector4) -> Vector4: return Vector4(s.x, s.y, s.z, s.w)))
+	for n in ["laminate", "oak", "fam_desk", "fam_oak"]: get_mat(n, false).set_shader_parameter("rim", Vector4(front - (0.016 if n.ends_with("oak") else 0.004), 0.17, 50.6, 1.0)); get_mat(n, false).set_shader_parameter("seat", where.map(func(s: Vector4) -> Vector4: return Vector4(s.x, s.y, s.z, s.w)))
 	var feet := where.map(func(s: Vector4) -> Vector4: var v := Vector2(s.x, s.y); v *= maxf(v.length() - 0.55, 0.0) / maxf(v.length(), 0.01); return Vector4(v.x, v.y, s.z * 1.25, s.w * 0.8))
 	get_mat("carpet", false).set_shader_parameter("seat", feet)
 

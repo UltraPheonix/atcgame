@@ -171,7 +171,7 @@ func _build() -> void:
 			var outer := win * 0.5 + Vector2.ONE * 0.004; var y := _plated(outer, 0.003, bits, pr, 0 if label == "" else 2); th = HwLook.TH if bits.size() > 0 else 0.0
 			bits.append(["display", Transform3D(Basis(), Vector3(0, y, th)), win - Vector2(0.052, 0.022), -1]); window = MeshInstance3D.new(); var q := QuadMesh.new(); q.size = win; window = HwKit.show_mesh(q, HwKit.digits(), false); window.position = Vector3(0, y, th + 0.0060); add_child(window); window.set_meta("aspect", win.x / win.y)
 			window.set_instance_shader_parameter("form", Vector4(0.0 if kind == "seven" else 1.0, n if kind == "seven" else int(o.get("segments", 10)), win.x / win.y, 0.0)); window.set_instance_shader_parameter("lit", Vector4(_own.x, _own.y, _own.z, float(o.get("bright", 1.9)))); var r := HwKit.glow("red"); window.set_instance_shader_parameter("low", Vector4(r.x, r.y, r.z, float(o.get("low", 0.0))))
-	body.mesh = HwKit.mesh(bits); letters.mesh = pr.commit()
+	HwKit.wear(body, HwKit.mesh(bits)); letters.mesh = pr.commit()
 
 ## A plate with the label above something with half size h; returns how high that thing sits on the plate.
 func _plated(h: Vector2, corner: float, bits: Array, pr: HwKit.Print, screws: int) -> float:

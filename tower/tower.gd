@@ -6,6 +6,8 @@ extends Node3D
 ##   zone_of(p: Vector3) -> StringName    "cab" | "radar" | "outside" for a global position; with floors/ also "level10", "level9", "level8", "basement", "lift", "roof"
 ##   add_panel(id, where, parent)         hangs a screen of core/panel_registry.gd anywhere; extra_seats, panel_seat: where one works at it (floors/)
 ##   show_rooms(bool)                     cab and radar room with everything in them; hidden while the player is on another floor
+##   belongs(node, room := "")            a thing that stands in the "cab" or down in the "radar" and equipment room (found by its height): drawn only while that room can be seen from the eye
+##   lend(bool)                           both rooms for one picture of another camera
 ##   set_room_light(level 0..1 or -1 auto), set_lamps("auto"|"off"|"warm"|"red"), set_blind(face 0..7, amount 0..1), open_door(bool)
 
 const GLASS_LAYER := 32                     ## physics layer 6: windows and railings (the player collides, sight rays pass)
@@ -30,7 +32,9 @@ var floors: Node3D = null                   ## floors/floors.gd, when the other 
 var extra_seats := {}                       ## id -> {stand, sit}: seats on the other floors, tower space
 var panel_seat := {}                        ## panel id -> seat id, for screens on the other floors
 var chair_model: Node3D                     ## one office chair, for whoever wants more of them
-var _upstairs: Array[Node3D] = []           ## what show_rooms() hides
+var in_room := {"cab": [], "radar": [], "both": []}      ## what show_rooms() hides, by room; both: the stair between them and the shadows of the cab
+var room_seen := {"cab": true, "radar": true, "both": true}
+var _lent := false
 var _rooms_shown := true
 
 var _light_t := 0.0
@@ -67,6 +71,7 @@ func _ready() -> void:
 	_update_light(true)
 	Bus.thunder.connect(func(_p): _flash = 1.0)
 	Bus.settings_changed.connect(_quality); _quality(); add_child(TowerContacts.new(self))
+	RenderingServer.frame_pre_draw.connect(_look)      # when everybody has moved: no picture misses a room
 
 static func xf(a: Array) -> Transform3D:
 	return TowerLayout.xf(a)
@@ -95,8 +100,30 @@ static func closed_room(zone: StringName) -> bool: return zone in [&"radar", &"l
 
 func show_rooms(on: bool) -> void:
 	if on == _rooms_shown: return
-	_rooms_shown = on
-	for n in _upstairs: if is_instance_valid(n): n.visible = on
+	_rooms_shown = on; _look(true)
+
+func belongs(n: Node3D, room := "") -> void:
+	if room == "": room = "cab" if n.position.y > Airport.CAB_FLOOR_Y - 0.6 else "radar"
+	in_room[room].append(n); n.visible = _rooms_shown and room_seen[room]; TowerShade.tidy(n)
+
+func lend(on: bool) -> void: _lent = on; _look()
+
+## Which of the two rooms an eye can see (tower space). They meet only in the stair hole: from most of the cab one sees the steps at best, from the consoles of the
+## radar room not even those. Found with rays through the hole from every place where one can stand or sit (tests/rooms_seen_test.gd does it again).
+static func seen_from(p: Vector3) -> Dictionary:
+	var o := {"cab": true, "radar": true, "both": true}; var d := 0.0
+	for i in 4: d = maxf(d, absf(p.x * sin(i * PI / 4.0) - p.z * cos(i * PI / 4.0)))
+	if d > 7.2: return o                                                       # from outside, through the windows
+	if p.y > Airport.CAB_FLOOR_Y + 0.95 and p.y < 54.3: o.radar = p.x > 1.0 and p.z > 1.2 and p.z < 5.8 or p.x > -2.6 and p.z > 4.1 and p.z < 4.4
+	elif p.y > Airport.RADAR_FLOOR_Y - 0.3 and p.y < Airport.RADAR_FLOOR_Y + 2.1: o.cab = p.z > 1.0 and p.z < 4.4
+	return o
+
+func _look(force := false) -> void:
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null; var now := {"cab": true, "radar": true, "both": true}
+	if not _lent and cam != null: now = seen_from(to_local(cam.global_position))
+	if now == room_seen and not force: return
+	room_seen = now
+	for r: String in in_room: for n: Variant in in_room[r]: if is_instance_valid(n): n.visible = _rooms_shown and now[r]
 
 func set_room_light(v: float, room := "cab") -> void:
 	room_level[room] = v; _update_light(true)
@@ -127,7 +154,8 @@ func light_at(local: Vector3) -> Vector3:
 # ------------------------------------------------------------------ building
 var _stars: MeshInstance3D
 func _load_model() -> void:
-	var root: Node = load("res://assets/tower/tower.glb").instantiate()
+	var root: Node = load("res://assets/tower/tower.glb").instantiate(); var one := {}
+	for mi in root.find_children("*__shade", "MeshInstance3D", true, false): one[String(mi.name).get_slice("__", 0)] = true
 	for mi in root.find_children("*", "MeshInstance3D", true, false):
 		var bits: PackedStringArray = String(mi.name).split("__"); if bits.size() < 2: continue
 		var grp := bits[0]; var mat := bits[1]
@@ -135,6 +163,7 @@ func _load_model() -> void:
 		mi.owner = null; mi.get_parent().remove_child(mi); mi.transform = Transform3D.IDENTITY
 		if grp == "glass": _glass(mi, mat); continue
 		var outside := grp == "ext" or grp in ["dyn_radar", "dyn_beacon", "dyn_anemo", "dyn_vane"]
+		if mat == "shade": _shade(mi, grp); continue
 		mi.material_override = mats.get_mat(mat, outside)
 		if mat in ["clear_glass", "case_glass", "sky_ceiling", "star", "water", "print", "print_gloss", "print_glow", "print_cab", "engraved", "engraved_floor", "downlight", "lamp_glow"] or mat.begins_with("led_"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if grp.begins_with("dyn_"):
@@ -145,13 +174,18 @@ func _load_model() -> void:
 			if grp != "ext":
 				mi.visibility_range_end = 900.0 if grp == "cab" else 250.0
 				mi.layers = 2 # interiors: no cloud-shadow decals (layer 1) in here
+			if one.has(grp) and not mat in TowerMaterials.LEAVES: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # its shadow comes from the "shade" of the room
 			if mat in ["carpet", "carpet_walk"]:
 				for s in mi.mesh.get_surface_count():
 					var a: Array = mi.mesh.surface_get_arrays(s); if a[Mesh.ARRAY_COLOR] != null: _floor_v.append_array(a[Mesh.ARRAY_VERTEX]); _floor_c.append_array(a[Mesh.ARRAY_COLOR])
 			if mat == "star": _stars = mi
 			add_child(mi)
-			if grp != "ext": _upstairs.append(mi)
+			if grp != "ext": belongs(mi, {"cab": "cab", "radar": "radar"}.get(grp, "both"))
 	root.queue_free()
+
+## One mesh throws the shadows of a whole room (tools/make_merge.py). That of the cab stays while one is downstairs: it keeps the sun off the stairs.
+func _shade(mi: MeshInstance3D, grp: String) -> void:
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = mats.get_mat("plaster", false); mi.visibility_range_end = 900.0 if grp == "cab" else 250.0; add_child(mi); belongs(mi, "radar" if grp == "radar" else "both")
 
 func _glass(mi: MeshInstance3D, kind: String) -> void:
 	var m := ShaderMaterial.new(); m.shader = preload("res://tower/glass.gdshader")
@@ -175,8 +209,8 @@ func _make_rain() -> void:
 		var mi := MeshInstance3D.new(); mi.mesh = st.commit(); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4; mi.basis = Basis(Vector3.UP, -i * PI / 4.0); mi.visible = false; add_child(mi); _rain.append(mi)
 
 func _make_panels() -> void:
-	for st: String in StationPlaces.DESKS: var d := StationDesk.new().setup(st); d.add_to_group("station_desk"); add_child(d); _upstairs.append(d)
-	for id in TowerLayout.PANELS: _upstairs.append(add_panel(id, xf(TowerLayout.PANELS[id]), self))
+	for st: String in StationPlaces.DESKS: var d := StationDesk.new().setup(st); d.add_to_group("station_desk"); add_child(d); belongs(d)
+	for id in TowerLayout.PANELS: belongs(add_panel(id, xf(TowerLayout.PANELS[id]), self))
 
 func add_panel(id: String, where: Transform3D, parent: Node) -> PanelScreen:
 	var p := PanelScreen.new().setup(id); parent.add_child(p); p.transform = where; panels[id] = p
@@ -208,9 +242,10 @@ func _lit(n: Node, level: Vector3) -> void:
 	for mi in n.find_children("*", "MeshInstance3D", true, false): mi.set_instance_shader_parameter("level", level)
 
 func _make_things() -> void:
+	for k in ["chair", "gun", "bino", "door", "radar", "beacon", "anemo", "vane"]: TowerShade.join(parts[k])
 	# chairs
 	for c in TowerLayout.CHAIRS:
-		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); chairs[StringName(c[0])] = ch; _upstairs.append(ch)
+		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); chairs[StringName(c[0])] = ch; belongs(ch)
 		if c[0] == "BOSS": _reupholster(ch)
 		_lit(ch, light_at(ch.position))
 	chair_model = parts.chair; parts.erase("chair")
@@ -238,15 +273,17 @@ func _make_things() -> void:
 	for p in TowerLayout.LAMPS: _thing("Desk lamps", Transform3D(Basis(), Vector3(p[0], p[1] - 0.02, p[2])), Vector3(0.12, 0.10, 0.16), func(_p): _next_lamp())
 	for p in TowerLayout.SHADES: _thing("Lamps", Transform3D(Basis(), Vector3(p[0], p[1], p[2])), Vector3(0.36, 0.34, 0.36), func(_p): _next_lamp())
 	# roller shades with a bead chain at the right of each window
-	var bm := ShaderMaterial.new(); bm.shader = preload("res://tower/blind.gdshader")
+	var bm := ShaderMaterial.new(); bm.shader = preload("res://tower/blind.gdshader"); var bars := {}      # one mesh for equal ones: they are drawn together
+	var cm := CylinderMesh.new(); cm.top_radius = 0.0035; cm.bottom_radius = 0.0035; cm.height = 1.5; cm.radial_segments = 6; cm.rings = 1
 	for i in 8:
 		var h := i * 45.0; var f := Basis(Vector3.UP, -deg_to_rad(h)); var lean := deg_to_rad(15.0); var n := Node3D.new(); n.transform = Transform3D(f * Basis(Vector3.RIGHT, lean), f * Vector3(0, Airport.CAB_FLOOR_Y + 3.66, -7.86)); add_child(n)
 		var film := MeshInstance3D.new(); var q := PlaneMesh.new(); q.orientation = PlaneMesh.FACE_Z; q.size = Vector2(5.70 if i != 4 else 2.2, 1.0); film.mesh = q; film.material_override = bm; film.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(film)
 		if i == 4: film.position.x = -1.75
-		var bar := MeshInstance3D.new(); var cy := BoxMesh.new(); cy.size = Vector3(q.size.x + 0.02, 0.03, 0.016); bar.mesh = cy; bar.material_override = mats.get_mat("alu", false); bar.position.x = film.position.x; n.add_child(bar); _lit(n, Vector3(0.5, 0.2, 0.05))
-		var chain := MeshInstance3D.new(); var cm := CylinderMesh.new(); cm.top_radius = 0.0035; cm.bottom_radius = 0.0035; cm.height = 1.5; cm.radial_segments = 6; cm.rings = 1; chain.mesh = cm; chain.material_override = mats.get_mat("steel", false); add_child(chain)
+		if not bars.has(q.size.x): var cy := BoxMesh.new(); cy.size = Vector3(q.size.x + 0.02, 0.03, 0.016); bars[q.size.x] = cy
+		var bar := MeshInstance3D.new(); bar.mesh = bars[q.size.x]; bar.material_override = mats.get_mat("alu", false); bar.position.x = film.position.x; n.add_child(bar); _lit(n, Vector3(0.5, 0.2, 0.05))
+		var chain := MeshInstance3D.new(); chain.mesh = cm; chain.material_override = mats.get_mat("steel", false); add_child(chain)
 		var ct := Transform3D(f, f * Vector3(2.90, Airport.CAB_FLOOR_Y + 2.72, -7.50)); chain.transform = ct * Transform3D(Basis(Vector3.RIGHT, 0.0), Vector3.ZERO); _lit(chain, Vector3(0.5, 0.2, 0.05))
-		var b := {"film": film, "bar": bar, "now": -1.0, "goal": 0.0, "mat": bm}; blinds.append(b)
+		var b := {"film": film, "bar": bar, "now": -1.0, "goal": 0.0, "mat": bm}; blinds.append(b); belongs(n, "cab"); belongs(chain, "cab")
 		_thing("Sun shade", ct, Vector3(0.16, 1.5, 0.16), func(_p): _next_blind(i))
 	# working clocks
 	var cb := _spot("clock_bar")
@@ -282,7 +319,7 @@ func _next_blind(i: int) -> void:
 func _make_lights() -> void:
 	for r in [[Vector3(0, 52.05, 0), Vector3(16.6, 4.14, 16.6)], [Vector3(0, 47.05, -1.5), Vector3(14.6, 3.08, 11.2)]]:
 		var p := ReflectionProbe.new(); p.position = r[0]; p.size = r[1]; p.box_projection = true; p.interior = false; p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; p.enable_shadows = false; p.update_mode = ReflectionProbe.UPDATE_ONCE
-		p.max_distance = 400.0; p.cull_mask = 0xFFFFF & ~4; p.blend_distance = 0.25; p.origin_offset = Vector3(0, 0.3, 0.5); add_child(p); _probes.append(p)
+		p.max_distance = 400.0; p.cull_mask = 0xFFFFF & ~4; p.blend_distance = 0.25; p.origin_offset = Vector3(0, 0.3, 0.5); add_child(p); _probes.append(p); belongs(p, "cab" if _probes.size() == 1 else "radar")      # one that waits is drawn as soon as its room is seen again
 	glow = TowerGlow.new(self); add_child(glow)
 	# rotating beacon beams, seen only at night
 	for k in 2:
@@ -294,7 +331,7 @@ func _make_lights() -> void:
 
 func _quality() -> void:
 	var q := Settings.quality()
-	for p in _probes: p.visible = true; p.intensity = 1.0
+	for p in _probes: p.intensity = 1.0
 
 ## Mixes the three baked light layers for the time of day, the weather and the switches.
 func _update_light(force := false) -> void:

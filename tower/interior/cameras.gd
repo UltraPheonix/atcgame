@@ -137,7 +137,7 @@ func _peek(on: bool) -> void:
 	if on == _peeking: return
 	var sys: Node = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null
 	if not is_instance_valid(sys) or not is_instance_valid(sys.get("room")): _peeking = false; _lent.clear(); return
-	_peeking = on
+	_peeking = on; if Game.tower != null and Game.tower.has_method("lend"): Game.tower.lend(on)
 	if on: for n in [sys.room, sys.get("boards")]: if n is Node3D and not n.visible: n.visible = true; _lent.append(n)
 	if not on:
 		var below: bool = Game.tower != null and Game.tower.floors != null and not Game.tower._rooms_shown      # else the player came up meanwhile: it stays

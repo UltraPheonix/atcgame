@@ -25,6 +25,7 @@ func _ready() -> void:
 	var level: Vector3 = Game.tower.light_at(AT + Vector3(0, 0.2, 0)); for x in find_children("*", "MeshInstance3D", true, false): x.set_instance_shader_parameter("level", level)
 	var i := Interactable.new("Take your coat and go home"); var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(0.52, 1.8, 0.52); c.shape = b; c.position.y = 0.92; i.add_child(c); add_child(i); i.used.connect(_take)
 	var body := StaticBody3D.new(); var bs := CollisionShape3D.new(); var cy := CylinderShape3D.new(); cy.radius = 0.2; cy.height = 1.8; bs.shape = cy; bs.position.y = 0.9; body.add_child(bs); add_child(body)
+	TowerShade.join(_coat); TowerShade.join(self, [_coat])
 	Bus.shift_started.connect(func(_c): _hang(false)); Bus.game_state_changed.connect(func(st): if st == Game.State.SHIFT: _hang(false))
 
 func _hook(i: int) -> Vector3: var a := i * TAU / 6.0 + 0.3; return Vector3(cos(a) * 0.118, TOP - 0.06 + 0.012, sin(a) * 0.118)

@@ -260,7 +260,7 @@ def consoles():
         cabin.fascia(sc, slope, -2.315, -.445, .045, .585)
         for id, t in (("lighting", -1.89), ("emergency", -1.41), ("runway_config", -.70)): panel(id, slope(t, mid + .015) @ T(0, 0, .006), .010, .02, "red" if id == "emergency" else "plastic_black")
         props.crash_phone(sc, slope(-1.10, mid) @ RX(90)); pic("crash", .16, slope(-1.10, .085) @ T(0, 0, .0065)); spot("crash_phone", slope(-1.10, mid) @ T(0, 0, .05))
-        pic("n_SPR", .15, slope(.81, .06) @ T(0, 0, .002)); props.desk_lamp(sc, T(.22, ye, -7.03), 15); props.desk_lamp(sc, T(2.1, ye, -7.03), -20)
+        pic("n_SPR", .15, slope(.81, .06) @ T(0, 0, .002)); props.desk_lamp(sc, T(.275, ye, -7.03), 0); props.desk_lamp(sc, T(2.1, ye, -7.03), -20)
         props.laptop(sc, T(.62, YL, -(DF + .14))); props.pad(sc, T(1.05, YL, -(DF + .13)) @ RY(-8), "paper", .19); props.mug(sc, T(1.62, YL, -(DF + .12)), "plastic_black", 60); props.headset(sc, T(1.40, YL, -(DF + .14)) @ RY(-15)); props.books(sc, T(1.2, ye - .001, -7.0), 4)
     for p, h, t, d in (("DEL", 315, TS["DEL"], 5.42), ("GND", 0, TS["GND"], 5.42), ("TWR", 0, TS["TWR"], 5.42)):
         with sc.at(face(h)):
@@ -409,7 +409,7 @@ def radar_furniture():
         for n, w, x, y, r in (("roster", .30, -1.12, 1.74, 1), ("freqs", .20, -1.78, 1.68, -2), ("lightgun", .26, -1.50, 1.74, 1), ("wx", .20, -1.50, 1.40, -2), ("paper", .20, -1.16, 1.36, 2), ("stick_g", .08, -1.76, 1.32, 5), ("stick_b", .08, -1.30, 1.55, -5)): pic(n, w, T(x, y, .011) @ RZ(r), .008); props.pin(sc, T(x, y + w * RECT[n][3] / RECT[n][2] / 2 - .012, .014))
         spot("wall_clock", T(-3.20, 2.42, .02)); props.wall_clock(sc, T(-3.20, 2.42, 0)); props.dimmer(sc, T(-.62, 1.2, .005)); spot("dimmer_radar", T(-.62, 1.2, .03))
     with sc.at(T(0, 0, SZ1) @ RY(180)): pic("poster", .42, T(2.35, 1.75, .02)); frame(sc, .42, .60, .018, .02, "metal_dark", T(2.35, 1.75, .012), .003); props.extinguisher(sc, T(4.42, 0, .14)); pic("extsign", .10, T(4.42, .75, .004))
-    with sc.at(face(135)): props.ficus(sc, T(-2.35, 0, -6.35), 3); collide((-2.55, -.2, -6.6), (-2.15, 1, -6.1))
+    with sc.at(face(135)): props.ficus(sc, T(-2.62, 0, -6.20), 3); collide((-2.82, -.2, -6.4), (-2.42, 1, -6.0))
 
 
 # ================================================================== glass
@@ -603,7 +603,7 @@ def main():
     n = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--samples=")), 192)
     old = next((a.split("=")[1] for a in sys.argv if a.startswith("--reuse=")), None)
     if old:
-        reuse(obs, old); denoise(obs)
+        reuse(obs, old)      # it was smoothed when it was baked
         for o in obs.values():
             if not len(o.data.color_attributes): o.data.color_attributes.new("bake", "FLOAT_COLOR", "CORNER")
     elif "--nobake" not in sys.argv: bake(obs, n); denoise(obs)
@@ -616,6 +616,7 @@ def main():
     for m in bpy.data.materials: m.use_nodes = True
     bpy.ops.export_scene.gltf(filepath=ROOT + "/assets/tower/tower.glb", export_format="GLB", export_yup=True, export_normals=True, export_tangents=False, export_texcoords=True, export_materials="EXPORT", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False, export_lights=False, export_cameras=False, export_image_format="NONE")
     import make_grain; make_grain.fix(ROOT + "/assets/tower/tower.glb")      # grain and brushing along every part
+    import make_merge; make_merge.merge(ROOT + "/assets/tower/tower.glb")    # one mesh for each family of surfaces, one for all shadows
     import make_station_desk; make_station_desk.patch_layout()                # the screens of the four curved desks
     print("done", round(time.time() - t), "s", os.path.getsize(ROOT + "/assets/tower/tower.glb") // 1024, "KB")
 

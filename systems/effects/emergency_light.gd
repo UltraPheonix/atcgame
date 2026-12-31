@@ -25,6 +25,7 @@ func setup(at: Vector3, facing: float, mount: String) -> void:
 			var mi := MeshInstance3D.new(); mi.mesh = part[0]; mi.material_override = _mats.get_mat(part[1], false); mi.layers = 2; mi.visibility_range_end = 40.0; add_child(mi)
 			mi.set_instance_shader_parameter("level", level)
 			if part[1] in ["sys_lens", "led_green"]: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		TowerShade.join(self, [], "emergency_" + mount)
 	for side in [-1.0, 1.0]:
 		var s := SpotLight3D.new(); s.light_color = WARM; s.spot_range = 7.5; s.spot_angle = 58.0; s.spot_angle_attenuation = 0.7; s.spot_attenuation = 1.1; s.light_specular = 0.4; s.light_cull_mask = 3; s.visible = false
 		s.shadow_enabled = false; s.shadow_bias = 0.04; s.shadow_blur = 1.4
