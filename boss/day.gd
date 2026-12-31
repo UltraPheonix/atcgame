@@ -40,7 +40,7 @@ func tick(dt: float) -> void:
 func minute() -> void:
 	_n += 1; for f in fig: _mean[f] += fig[f]
 	for i in b.incidents.list: for v in b.fx_of(i): if v.begins_with("late:"): _late(float(v.trim_prefix("late:")), i)
-	for a in b.after.list: for v in a.fx: if v.begins_with("late:"): _late(float(v.trim_prefix("late:")), {"title": a.title, "id": a.incident})
+	for a in b.after.list: for v in a.fx: if v.begins_with("late:"): _late(float(v.trim_prefix("late:")), {"title": a.get("why", a.title), "id": a.incident})
 	if b.runways.effective() < b.runways.rate - 4: hit("on_time", (b.runways.rate - b.runways.effective()) * 0.03, "Fewer landings than agreed")
 func _late(n: float, i: Dictionary) -> void:
 	hit("on_time", n * 0.022, "Flights wait: %s" % i.title, i.id); var l := b.w.parked(["gate", "remote", "cargo"]).filter(func(a): return a.sched_time < Sim.time + 900.0)
@@ -52,7 +52,7 @@ func report() -> Dictionary:
 	var s := entries.duplicate(); s.sort_custom(func(l, r): return l.points > r.points); var kinds := {}; for i in b.incidents.done: kinds[i.title] = kinds.get(i.title, 0) + 1
 	var next := b.upkeep.debts.map(func(d): return d.text) + b.upkeep.notes.map(func(n): return n.text); for i in b.incidents.list: next.append("Still open: %s" % i.title)
 	var orders := 0; for c in b.incidents.curve(): orders += c.orders
-	return {"figures": figures(), "best": {"text": s[0].text, "points": s[0].points} if not s.is_empty() else {"text": "", "points": 0}, "worst": {"text": s[-1].text, "points": s[-1].points} if not s.is_empty() else {"text": "", "points": 0}, "tomorrow": next.slice(0, 8), "landed": Sim.landed - _landed0, "departed": Sim.departed - _dep0, "late": b.gates.why.size(), "diverted": b.w.air.aids.diverted.size() if b.w.air != null else 0, "incidents": b.incidents.done.size() + b.incidents.list.size(), "by_kind": kinds, "orders": orders, "story": b.incidents.last_closed(6).map(func(i): return "%s. %s" % [i.title, i.outcome])}
+	return {"figures": figures(), "best": {"text": s[0].text, "points": s[0].points} if not s.is_empty() else {"text": "", "points": 0}, "worst": {"text": s[-1].text, "points": s[-1].points} if not s.is_empty() else {"text": "", "points": 0}, "tomorrow": next.slice(0, 8), "landed": Sim.landed - _landed0, "departed": Sim.departed - _dep0, "late": b.after.late().size(), "diverted": b.w.air.aids.diverted.size() if b.w.air != null else 0, "incidents": b.incidents.done.size() + b.incidents.list.size(), "by_kind": kinds, "orders": orders, "story": b.incidents.last_closed(6).map(func(i): return "%s. %s" % [i.title, i.outcome])}
 func briefing() -> Dictionary:
 	var w := b.w.forecast(Sim.time + 5400.0); var due := b.upkeep.list(true).slice(0, 3); var tired := b.staff.p.keys().filter(func(id): return b.staff.p[id].tired > 35.0).slice(0, 3)
 	return {"day": number, "title": words(w) if words(w) != words(b.w.forecast(Sim.time)) else "An evening like any other", "lines": ["%d planes want to land in the next hour." % (b.w.tr.pending.filter(func(p): return p.slot < Sim.time + 3600.0).size() if b.w.tr != null else 0), "Winds of %d knots." % int(b.w.wx().wind_kt)], "weather": forecast(3.0), "works": b.upkeep.slots.filter(func(s): return s.state == "planned").map(func(s): return "%s at %s" % [s.name, b.clock(s.t0)]), "people": tired.map(func(id): return "%s starts tired" % b.staff.p[id].short), "watch": "%s: %s" % [due[0].name, String(due[0].word).to_lower()] if not due.is_empty() else "Nothing is due today"}

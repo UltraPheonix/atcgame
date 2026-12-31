@@ -51,7 +51,7 @@ func run() -> Array:
 	Sim.remove_aircraft(Sim.aircraft[3]); await tree.process_frame
 	if L.visuals.size() != Sim.aircraft.size(): fails.append("visual not removed")
 	# cloud swallows what is above the ceiling, distance picks the level of detail
-	Sim.wx.cover = 1.0; Sim.wx.ceiling_ft = 300.0; L._process(.05);
+	Sim.wx.cover = 1.0; Sim.wx.ceiling_ft = 300.0; for i in 4: L._process(.05)      # small planes take turns
 	for a in Sim.aircraft:
 		var en = L.visuals[a]
 		if a.pos.y > 250.0 and en.vis.model.visible: fails.append(a.callsign + " is visible inside cloud")

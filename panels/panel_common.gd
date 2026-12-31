@@ -77,7 +77,7 @@ func _out_of_sight() -> bool: return _screen != null and is_instance_valid(_scre
 ## Something was said on the radio: look at it at once, but not all pages in the same picture.
 func soon() -> void:
 	if visible_now(): _acc = maxf(_acc, rate - (_nr % 4) * 0.0166)
-	elif not _out_of_sight(): tick(0.0)
+	elif not _out_of_sight() and not _screen.in_sight(): tick(0.0)      # a run without a picture
 ## The clock of the title line gets a canvas of its own, for a page whose look() names everything else it shows. Call it in build().
 var clock_face: UiKit.Clock
 func own_clock() -> void: clock_face = UiKit.Clock.new(); add_child(clock_face); clock_face.size = size; clock_face.set_anchors_preset(Control.PRESET_FULL_RECT)

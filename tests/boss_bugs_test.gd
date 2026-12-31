@@ -198,7 +198,9 @@ func flat_tyre_drives() -> void:
 		go(20.0); hush(b)
 	ok(not i.is_empty(), "nobody taxies for twenty minutes"); if i.is_empty(): return
 	var a: Aircraft = Sim.by_id(i.ref.ac_id); ok(a != null and i.ref.callsign == a.callsign, "it is about nobody: %s" % i.ref); if a == null: return
-	go(25.0); var at := a.pos; go(60.0); ok(a.pos.distance_to(at) < 1.0, "it rolls on, %.0f metres in a minute" % a.pos.distance_to(at)); var st: Variant = Sim.state_of(a); b.incidents._close(i, "Done"); ok(st != null and not st.hold_cmd, "the wheel is changed, and it may not go"); go(240.0); ok(Sim.by_id(a.id) == null or a.pos.distance_to(at) > 5.0 or a.phase != Aircraft.Phase.TAXI_OUT and a.phase != Aircraft.Phase.TAXI_IN, "it never moves again")
+	var said := []; var ear := func(m: Dictionary) -> void: if m.get("callsign") == a.callsign: said.append(m.text)
+	Bus.radio_message.connect(ear); go(25.0); var at := a.pos; go(60.0); Bus.radio_message.disconnect(ear); ok(not said.any(func(x: String) -> bool: return "continue taxi" in x.to_lower()), "with a flat tyre it is told to go on: %s" % [said])
+	ok(a.pos.distance_to(at) < 1.0, "it rolls on, %.0f metres in a minute" % a.pos.distance_to(at)); var st: Variant = Sim.state_of(a); b.incidents._close(i, "Done"); ok(st != null and not st.hold_cmd, "the wheel is changed, and it may not go"); go(240.0); ok(Sim.by_id(a.id) == null or a.pos.distance_to(at) > 5.0 or a.phase != Aircraft.Phase.TAXI_OUT and a.phase != Aircraft.Phase.TAXI_IN, "it never moves again")
 
 ## He pressed the real button, and the incident asked him to press the button
 func real_button() -> void:
