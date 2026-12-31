@@ -205,14 +205,19 @@ func _orders(v: Dictionary) -> Array:
 	if o.size() < 3: o.append(["Tow it to another place" if v.state == "here" else "Send it to another %s" % KIND[hand.gates_page], func() -> void: _find = v.key; queue_redraw(), {"key": "", "move": true, "tint": UiKit.WAIT if wanted else UiKit.LINE2}])
 	return o
 ## The answers of the call. The number keys press them
-func _answers() -> Array:
-	var d: Dictionary = _call.q; var l: Array = d.options.filter(func(o: Dictionary) -> bool: return d.options.size() <= 3 or o.id in ["yes", "no"]); var o := []
-	for q: Dictionary in l: o.append([str(q.label).trim_suffix("."), func() -> void: hand.answer(d, q.id), {"sub": str(q.note), "dead": not q.get("ok", true), "n": o.size() + 1}])
-	if l.size() < d.options.size(): o.append(["Say something else", func() -> void: hand.talk_page = "calls"; hand.chosen.emit("phone"), {"sub": "On the Talk screen"}])
+func _answers(gate := false) -> Array:
+	var d: Dictionary = _call.q; var many: bool = d.options.size() > 3; var here: Array = ["no"] if gate else ["yes", "no"]; var o := []      # never more than three buttons: the rest of a long card is said on the Talk screen
+	for q: Dictionary in d.options: if not many or q.id in here: o.append([str(q.label).trim_suffix("."), func() -> void: hand.answer(d, q.id), {"sub": str(q.note), "dead": not q.get("ok", true), "n": o.size() + 1}])
+	if many: o.append(["Say something else", func() -> void: hand.talk_page = "calls"; hand.chosen.emit("phone"), {"sub": "On the Talk screen"}])
 	return o
+## Side by side, each as wide as its words need, and what is left over in equal parts
 func _buttons(r: Rect2, l: Array) -> void:
-	var w := (r.size.x + 8.0) / maxf(1.0, l.size())
-	for n in l.size(): var q := Rect2(r.position.x + n * w, r.position.y, w - 8.0, r.size.y); button(q, l[n][0], l[n][1], l[n][2].merged({"sz": 22})); if l[n][2].get("move", false): point_at(q, "move")
+	var need := []; var all := 0.0
+	for q: Array in l: var sub: String = q[2].get("sub", ""); var w: float = maxf(UiKit.width(q[0], 22, true), UiKit.width(sub, 20)) + (56.0 if q[2].has("n") else 32.0); need.append(w); all += w
+	var room := r.size.x - 8.0 * (l.size() - 1); var x := r.position.x; var even: bool = l.is_empty() or need.max() <= room / l.size()
+	for n in l.size():
+		var w: float = room / l.size() if even else need[n] * room / all; var q := Rect2(x, r.position.y, w, r.size.y); x += w + 8.0
+		button(q, l[n][0], l[n][1], l[n][2].merged({"sz": 22})); if l[n][2].get("move", false): point_at(q, "move")
 ## What a plane waits for on which nobody works
 func _waits(v: Dictionary) -> String:
 	var a: Aircraft = Sim.by_id(v.ac_id) if v.ac_id != 0 else null; var at: String = BossAirlines.spot(v.stand)
@@ -263,7 +268,7 @@ func _another(v: Dictionary, rows: Array) -> void:
 	var o := []; var here: bool = v.state == "here"; var to: String = BossAirlines.spot(hand.stand) if hand.stand != "" else ""; var can: Dictionary = b.gates.can_use(v.key, hand.stand) if to != "" else {}
 	if gate:
 		var d: Dictionary = _call.q; o.append(["Give them %s" % (to if to != "" else "a " + word), func() -> void: _give(d), {"dead": to == "" or not can.ok, "sub": "Choose one above" if to == "" else ("" if can.ok else str(can.why)), "key": "call%d%s" % [d.id, hand.stand], "tint": UiKit.WAIT}])
-		o.append_array(_answers().map(func(q: Array) -> Array: return q))
+		o.append_array(_answers(true))
 	else:
 		o.append(["%s to %s" % ["Tow it" if here else "Send it", to if to != "" else "another " + word], hand._move.bind(here), {"dead": to == "" or not can.ok, "sub": "Choose one above" if to == "" else ("" if can.ok else str(can.why)), "key": ("tow" if here else "move") + v.key + hand.stand, "move": true, "tint": UiKit.WAIT}])
 		o.append(["Leave it at %s" % BossAirlines.spot(v.stand), func() -> void: _find = ""; hand.take("stand", ""), {}])
