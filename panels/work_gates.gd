@@ -27,7 +27,7 @@ var _len := {}                           ## how large each plane is drawn: side 
 var _hot := ""                           ## the way out under the pointer
 
 func build() -> void:
-	rate = 0.25; labels.big = true; mouse_exited.connect(func(): Game.hovered = null; _hot = "")
+	rate = 0.25; labels.big = true; still.name = "Still"; mouse_exited.connect(func(): Game.hovered = null; _hot = "")
 	for q in [still, over]: q.mouse_filter = Control.MOUSE_FILTER_IGNORE; q.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(q)
 	still.draw.connect(_draw_still); over.draw.connect(_draw_over)
 func look() -> Variant: return size

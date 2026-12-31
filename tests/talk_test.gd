@@ -166,7 +166,14 @@ func _stage(s: String, a: Dictionary) -> Aircraft:
 		"0": pass                                                                      # nobody chosen
 		"2": x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP); Game.select(x); if x != null: for t in ["TAKEOFF", "TRAFFIC", "CONTACT"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
 		"3": x = _until(func(q): return q.request == &"TAXI"); Game.select(x); if x != null: brain.pick("GIVE_WAY"); brain.open_blank("TAXI", "route")
-		"4": Settings.set_v("game/help", "controller", false); x = _until(func(q): return q.is_arrival and not q.on_ground and not brain.is_open()); Game.select(x); if x != null: for t in ["HEADING", "ALTITUDE", "SPEED", "APPROACH"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
+		"4": # everything is said but why
+			Settings.set_v("game/help", "controller", false); x = _until(func(q): return q.is_arrival and not q.on_ground and q.approach_runway == "" and Units.dist_nm(q.pos, Vector3.ZERO) < 25.0); Game.select(x); if x == null: return null
+			brain.erase(); for t in ["HEADING", "ALTITUDE", "SPEED", "APPROACH"]: brain.pick(t)
+			for n in 16:
+				var l := []; for c in brain.stack: for q in brain.open_blanks(c): if q.key != "reason": l.append([c.t, q])
+				if l.is_empty(): break
+				var q: Dictionary = l[0][1]; brain.open_blank(l[0][0], q.key); brain.set_value(q.key, {"hdg": 300, "ft": 3000, "kt": 180, "alt": 3000, "altimeter": roundi(Sim.wx.altimeter * 100.0)}.get(q.key, q.options[0].value if not q.options.is_empty() else 1))
+			brain.open_blank("HEADING", "reason")
 		"5", "9": # an emergency and a wrong readback; 5 = the right words stand there already
 			x = _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 8.0 or desk != &"TWR" and q.is_arrival and not q.on_ground); Game.select(x); if x == null: return null
 			Sim.events.current = {}; Sim.events.trigger(a.get("kind", "gear" if desk == &"TWR" else "medical"), {"ac": x})

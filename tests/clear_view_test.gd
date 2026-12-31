@@ -35,7 +35,7 @@ func run() -> Array:
 		var eye := _eye(t, p)
 		if eye != Vector3.INF: _look(id, "from the chair", p, near, func(at: Vector3) -> Vector3: return at + (eye - at) * minf(1.0, 0.7 / maxf(eye.distance_to(at), 0.01)))
 	if t.floors != null: t.floors._show(&"12"); await tree.process_frame; all = seen.call()
-	_switches(main, all)
+	var crew: Node = main.get_node_or_null("People"); _switches(main, all if crew == null else all.filter(func(m): return not crew.is_ancestor_of(m)))      # the hand of a colleague at work moves on
 	main.queue_free(); await tree.process_frame
 	return f
 

@@ -69,6 +69,7 @@ func run() -> Array:
 				Radio.transmit(a.controller, a, [{"t": "ASK", "what": "souls"}]); _step(30.0); facts = PanelCommon.crew_facts(a)
 				if facts.size() == 2: break
 			if facts.size() != 2 or int(facts[0]) < 1: fails.append("%s: the crew was asked, the desk knows %s" % [kind, facts])
+			desk = a.controller; Game.set_active_position(desk)      # with a new desk it is that one that knows it
 			for id: String in ["talk_%s" % String(desk).to_lower(), "work_%s" % String(desk).to_lower()]:
 				for i in 20: await tree.process_frame      # the card looks five times a second
 				said.clear(); _again(open[id][1])

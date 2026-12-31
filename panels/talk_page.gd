@@ -69,7 +69,14 @@ func think() -> void:
 	if now != _open: _open = now; half = {}; _touched = {}; _from = 0; _why[0] = ""
 	if brain.editing != _alone and brain.blank != "": _alone = ""
 	if panel.ac() == null or panel.ac().id != _all: _all = -1
-	if _due: _due = false; list = brain.due(panel.position_id) if Game.is_player(panel.position_id) else []; band = _band_now()
+	if _due: _due = false; list = brain.due(panel.position_id) if Game.is_player(panel.position_id) else []; _look_who()
+
+## Who waits is asked four times a second, but the words are looked up again only when somebody new calls, something was said, or a call was begun.
+var _whose := 0
+func _look_who() -> void:
+	var a: Aircraft = panel.ac(); var drafts: Array = brain._drafts.keys().filter(func(id): return not brain._drafts[id].is_empty()); var last: Dictionary = Radio.log[-1] if not Radio.log.is_empty() else {}
+	var h := hash([a.id if a != null else -1, Radio.log.size(), last.get("time", 0.0), last.get("text", ""), int(Sim.time / 5.0), drafts, list.map(func(x): return [x.ac.id, x.calling, x.rank >= 60.0, x.tone, x.since, x.ac.phase, x.ac.assigned_runway, x.ac.emergency])])
+	if h != _whose: _whose = h; band = _band_now()
 
 ## Two places: who else waits, or the last thing heard. A call that was begun for another plane has the second one.
 func _band_now() -> Array:

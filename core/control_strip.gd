@@ -109,7 +109,7 @@ func _top() -> float: return 0.0025
 ## The metal of the radio: large letters, because everything here is a word one says.
 const CALL_KEY := 0.027
 const CALL_BAR := 0.0324
-const CALL_INK := [Color(0.90, 0.88, 0.83), Color(0.43, 0.41, 0.38)]
+const CALL_INK := [Color(0.90, 0.88, 0.83), Color(0.51, 0.49, 0.45)]
 const BAR := [Color(0.84, 0.80, 0.70), Color(0.105, 0.098, 0.094), Color(0.56, 0.53, 0.49)]      ## the plastic, its letters while it is lit, and while it is dark
 func _make_call(l: Array) -> void:
 	var side := 0.0145; var knob := 0.062; var x0 := -width * 0.5 + side; var w := width - side * 2.0 - knob; var y := (CALL_KEY + 0.009 + CALL_BAR) * 0.5
