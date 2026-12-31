@@ -1,6 +1,7 @@
 extends RefCounted
 ## What comes out of the engine itself: how far every cockpit lies under the words, whether a softer frequency really is softer, and that nothing clips.
-## Each scene is played by RadioSpeaker and recorded from the bus Radio, with 0.75 s of silence behind the last word while the button is still down: there one hears the noise alone.
+## Each scene is played by RadioSpeaker and recorded from the bus Radio, with two seconds of silence behind the last word while the button is still down: there one hears the noise alone
+## (measured over a second and a half: a cockpit is not equally loud at every moment).
 ##   HALDEN_AIR_CLIPS=folder   clips of voice_host by name (pilot, mayday, heli, chief, foreign, rush, tower, tech .wav) instead of a made-up voice
 ##   HALDEN_AIR_OUT=folder     keeps the recordings       --air=jet,rotor   only these
 const REAL_TIME := true
@@ -20,7 +21,7 @@ func _clip(name_: String) -> void:
 	if dir != "": w = RadioVoices.parse_wav(FileAccess.get_file_as_bytes(dir.path_join(name_ + ".wav")))
 	var c: Dictionary
 	if w.is_empty(): c = Ways.Fake.RadioVoices_clip(2.6, 120.0); w = {"rate": 24000, "data": c.stream.data, "radio_db": 0.0}
-	var d: PackedByteArray = w.data; var n := d.size() / 2; d = d.duplicate(); d.resize((n + w.rate * 3 / 4) * 2)
+	var d: PackedByteArray = w.data; var n := d.size() / 2; d = d.duplicate(); d.resize((n + w.rate * 2) * 2)
 	rv._clips[name_] = {"stream": RadioVoices.to_stream({"rate": w.rate, "data": d}), "length": d.size() / 2.0 / w.rate, "gain_db": RadioVoices.NATURAL_GAIN if dir != "" else 0.0, "radio_db": w.radio_db, "words": float(n) / w.rate}; rv._state[name_] = "ready"
 
 ## {words, under: dB, peak}
@@ -32,7 +33,7 @@ static func measure(w: AudioStreamWAV, last: float) -> Dictionary:
 		for k in win: var v := d.decode_s16((i * win + k) * 2 * ch); s += float(v * v); peak = maxi(peak, absi(v))
 		e.append(s / win / 1073741824.0)
 	var said := Array(e.slice(0, int(last * 100.0))); if said.size() < 20: return {}
-	var by := said.duplicate(); by.sort(); var top: float = by[int(by.size() * 0.95)]; var loud := said.filter(func(x): return x > top * 0.0316); var rest := Array(e.slice(int(last * 100.0) + 35, int(last * 100.0) + 60))
+	var by := said.duplicate(); by.sort(); var top: float = by[int(by.size() * 0.95)]; var loud := said.filter(func(x): return x > top * 0.0316); var rest := Array(e.slice(int(last * 100.0) + 35, int(last * 100.0) + 185))
 	var a: float = loud.reduce(func(p, q): return p + q, 0.0) / loud.size(); var b: float = rest.reduce(func(p, q): return p + q, 0.0) / maxi(rest.size(), 1)
 	return {"words": 10.0 * log(a + 1e-12) / log(10.0), "under": 10.0 * log((a + 1e-12) / (b + 1e-12)) / log(10.0), "peak": peak / 32768.0}
 

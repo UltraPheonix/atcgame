@@ -9,14 +9,16 @@ extends Node
 ##   far     0 next to the tower .. 1 at the edge of the range: hiss, fading, torn words, a longer noise when the button is released
 ##   shake   0..1 the voice trembles with the rotor
 ##   level   dB: not everybody comes in equally loud
+##   button  [s before the first word, s after the last one]: the middle of what this one does
 ##   set     microphone and transmitter, see Audio.tune_way(): lo hi presence box drive
 ##   kind    &"radio" | &"clean" (another desk of the tower, the recorded airport information: no carrier, no noise)
 ## Two crews at once: clash([key, key], slot, scene).
 
-const MAX_FIT := 1.09            ## fastest a clip may be sped up to fit its slot; more than this and people squeak
+const MAX_FIT := 1.03            ## fastest a clip may be sped up to fit its slot; more than this and people squeak. The radio waits for him instead (Radio.STAY)
 const LATE_OK := 0.45            ## a clip that is not ready by this part of the slot is skipped
-const LEAD := 0.13               ## s between the button and the first word
-const RELEASE := 0.11            ## s between the last word and the button
+const LEAD := 0.18               ## s between the button and the first word, and between the last word and the button: the middle of what people do,
+const RELEASE := 0.14            ## drawn anew for every line. In a rush and in an emergency the scene brings other middles (RadioSpoken.BUTTON)
+const LONGER := 3.0              ## s somebody may go on talking after his slot, when nobody closes it for him (by_itself)
 const OVERRUN := 0.8             ## s the last words may go on after the radio has closed the message
 
 var voices: RadioVoices
@@ -44,6 +46,9 @@ var _scene := {}
 var _far := 0.0
 var _voice_db := 0.0
 var _said := -1.0                ## s since the last word, -1 before and during the words
+var _words := false              ## the clip has begun (a tone in its place does not count)
+var _lead := LEAD
+var _release_s := RELEASE
 var _phase := 0.0
 
 func _ready() -> void:
@@ -66,7 +71,8 @@ func route(rx: StringName) -> void:
 ## Key-down. slot = real seconds the transmission lasts; own = the player's own voice (sidetone, no squelch).
 func open(key: String, pitch: float, slot: float, own: bool, blip := true, scene := {}) -> void:
 	hush()
-	_key = key; _pitch = pitch; _t = 0.0; _slot = slot; _on = true; _own = own; _tail = 0.0; _said = -1.0; _scene = scene; _far = clampf(float(scene.get("far", 0.12)), 0.0, 1.0)
+	_key = key; _pitch = pitch; _t = 0.0; _slot = slot; _on = true; _own = own; _tail = 0.0; _said = -1.0; _words = false; _scene = scene; _far = clampf(float(scene.get("far", 0.12)), 0.0, 1.0)
+	var b: Array = scene.get("button", [LEAD, RELEASE]); _lead = clampf(float(b[0]) * exp(randfn(0.0, 0.4)), 0.08, 0.45); _release_s = clampf(float(b[1]) * exp(randfn(0.0, 0.4)), 0.05, 0.35)
 	if not own: Audio.tune_way(_way, scene.get("set", {}))
 	_loud()
 	_up = true; _play_click("mic_click" if own else ("" if _clean() else "air_key"), -10.0 if own else -15.0)
@@ -121,6 +127,11 @@ func hush() -> void:
 func is_speaking() -> bool:
 	return _voice.playing and _voice.stream is AudioStreamWAV
 
+## For the radio, which keeps the frequency for as long as somebody really talks: his words are still to come or in the air ...
+func is_talking() -> bool: return _on and (_key != "" or _words and _voice.playing)
+## ... or he has said everything and let go of the button. Never true when only a tone was heard, or nothing.
+func is_done() -> bool: return _on and _words and not _up
+
 func set_paused(p: bool) -> void:
 	_paused = p
 	for x in [_voice, _noise, _click, _behind, _alarm, _tear, _second]: if x != null: x.stream_paused = p
@@ -160,18 +171,18 @@ func _process(delta: float) -> void:
 			if _tail <= 0.0 or not _voice.playing: _voice.stop(); _release()
 		return
 	_levels()
-	if by_itself and _t > _slot and _slot > 0.0: close(); return
+	if by_itself and _slot > 0.0 and _t > _slot and (not is_talking() or _t > _slot + LONGER): close(); return
 	if _said >= 0.0:
 		_said += delta
-		if _said > RELEASE and _up: _release()      # said everything: nobody holds the button in silence
-	elif _key == "" and _t > LEAD + 0.1 and not _voice.playing: _said = 0.0
+		if _said > _release_s and _up: _release()      # said everything: nobody holds the button in silence
+	elif _key == "" and _t > _lead + 0.1 and not _voice.playing: _said = 0.0
 	if _key == "" or voices == null: return
 	var c := voices.clip(_key)
 	if not c.is_empty():
-		if _t < LEAD: return
+		if _t < _lead: return
 		var room := maxf(_slot - _t + OVERRUN * 0.4, 0.4)
 		_voice.stream = c.stream; _voice.bus = _bus(); _voice_db = float(c.gain_db) + (0.0 if _clean() else float(c.get("radio_db", 0.0))) - (3.0 if _own else 0.0)
 		_voice.pitch_scale = clampf(float(c.length) / _pitch / room, 1.0, MAX_FIT) * _pitch
-		_levels(); _voice.play(); _key = ""; tally.said += 1; tally.wait += _t - LEAD; tally.worst = maxf(tally.worst, _t - LEAD)
+		_levels(); _voice.play(); _key = ""; _words = true; tally.said += 1; tally.wait += _t - _lead; tally.worst = maxf(tally.worst, _t - _lead)
 	elif voices.has_failed(_key) or _t > _slot * LATE_OK + 0.3:
 		_key = ""; _blip()

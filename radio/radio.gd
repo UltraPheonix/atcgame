@@ -41,6 +41,10 @@ const CORRECTION_TIME := 8.0          ## seconds the player has after a wrong re
 const REPLACES := {"GO_AROUND": ["LAND", "APPROACH", "HEADING", "ALTITUDE", "SPEED"], "CANCEL_TAKEOFF": ["TAKEOFF"], "HOLD_POSITION": ["TAKEOFF"], "CANCEL_APPROACH": ["APPROACH", "LAND"], "DIRECT": ["HEADING"]}
 const LOG_MAX := 500
 const HOLD := 1.5                     ## s a call waits for its voice, see _hold
+const STAY := 3.0                     ## s somebody may talk longer than his slot
+## s until the crew answers, the middle of it: one waits for Tower and Ground with the thumb on the button; on Delivery and Center one writes it down first
+const ANSWER_S := {&"TWR": 0.35, &"GND": 0.35, &"APP": 0.52}
+const ANSWER_ELSE := 0.73
 const ASK_AGAIN := 28.0               ## s before the crew repeats its question
 
 class Channel:
@@ -48,7 +52,8 @@ class Channel:
 	var queue: Array = []             ## waiting items, see _enqueue
 	var cur := {}                     ## message on the air, {} when quiet
 	var item := {}                    ## the item it came from
-	var left := 0.0
+	var left := 0.0                   ## s until the frequency is free again; with a voice it is free when he lets go of the button
+	var stay := 0.0                   ## s he may still go on after that
 	var reply := {}                   ## pilot answer being prepared; the channel is reserved for it
 	var gap := 0.0
 	var load := 0.0                   ## share of the last minute or so that was occupied
@@ -364,6 +369,8 @@ func _step_channel(c: Channel, dt: float) -> void:
 		return
 	if not c.cur.is_empty():
 		c.left -= dt
+		if c.speaker != null and c.speaker.is_done(): c.left = 0.0                                   # said, and the button is up: the frequency is free
+		elif c.left <= 0.0 and c.stay > 0.0 and c.speaker != null and c.speaker.is_talking(): c.stay -= dt; return      # nobody is cut off in the middle of a word
 		if c.left <= 0.0: _finish(c)
 		return
 	if not c.reply.is_empty():
@@ -437,7 +444,7 @@ func _say(c: Channel, line: Dictionary, from: String, ac: Aircraft, extra := {})
 		"text": line.text, "spoken": line.spoken, "dur": Phraseology.duration(line.spoken), "kind": line.kind, "player": false, "error": false, "heard": is_audible(c.pos)}
 	m.merge(extra, true)
 	if c.dead != "": c.item = {}; return m
-	c.cur = m; c.left = m.dur
+	c.cur = m; c.left = air_time(line.spoken) if not extra.has("dur") else m.dur; c.stay = m.dur - c.left + STAY * maxf(Sim.time_scale, 1.0)
 	if ac != null: _count[ac.id] = _count.get(ac.id, 0) + 1
 	log.append(m)
 	if log.size() > LOG_MAX: log = log.slice(log.size() - LOG_MAX + 50)
@@ -445,16 +452,20 @@ func _say(c: Channel, line: Dictionary, from: String, ac: Aircraft, extra := {})
 	_present(c, m, ac)
 	return m
 
+## s the frequency is taken when nobody is heard: as long as people really need for these words, so that a shift runs alike with and without sound.
+## (m.dur is a little longer: the time a line may take. The log and the screens use that one.)
+static func air_time(spoken: String) -> float: return 0.32 + spoken.split(" ", false).size() / 3.3 + maxi(spoken.count(".") - 1, 0) * 0.25
+
 func _finish(c: Channel) -> void:
 	var m: Dictionary = c.cur; var it: Dictionary = c.item
-	c.cur = {}; c.item = {}; c.gap = _rng.randf_range(0.35, 0.8)
+	c.cur = {}; c.item = {}; c.gap = _rng.randf_range(0.25, 0.9)
 	if c.speaker != null: c.speaker.close()
 	Bus.transmission_ended.emit(m)
 	if it.is_empty(): return
 	if it.type == "ALL": _heard_all(c, it)
 	elif it.type == "ATC":
 		var quick: bool = m.kind in ["GO_AROUND", "CANCEL_TAKEOFF", "HOLD_POSITION"]
-		c.reply = {"ac": it.ac, "item": it, "delay": _rng.randf_range(0.35, 0.7) if quick else _rng.randf_range(0.7, 1.7)}
+		c.reply = {"ac": it.ac, "item": it, "delay": _rng.randf_range(0.15, 0.40) if quick else clampf(ANSWER_S.get(c.pos, ANSWER_ELSE) * exp(0.70 * _rng.randfn()), 0.15, 1.6)}
 	elif it.type == "PILOT" and it.kind in REQUESTS: _start_waiting(c, it)
 	elif it.type == "ANSWER" and _errors.has(it.ac.id) and _errors[it.ac.id].left < 0.0: _errors[it.ac.id].left = CORRECTION_TIME
 
@@ -736,7 +747,8 @@ func _present(c: Channel, m: Dictionary, ac: Aircraft) -> void:
 	var prof := _voice_for(c.pos, own, ac, m.from == "PILOT")
 	var mute: bool = own and not Settings.get_v("audio/controller_voice")
 	var key := "" if mute else _prepare(c, m.spoken, prof, 0)
-	c.speaker.open(key, float(prof.pitch), slot, own, not mute, RadioCast.scene(ac, m.from != "PILOT"))
+	var s := RadioCast.scene(ac, m.from != "PILOT"); if RadioSpoken.BUTTON.has(prof.get("mood")): s.button = RadioSpoken.BUTTON[prof.mood]
+	c.speaker.open(key, float(prof.pitch), slot, own, not mute, s)
 
 # ------------------------------------------------------------------ the radio box at each desk
 func set_volume(pos: StringName, v: float) -> void: if channels.has(pos): channels[pos].volume = clampf(v, 0.0, 10.0)

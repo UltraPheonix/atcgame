@@ -71,6 +71,7 @@ func plan(id: String, t0: float, who := "", sure := false) -> Dictionary:
 	if machine(id).get("part_state", "") == "missing": return order_part(M[id][3], true) if sure else b.ask_sure("The part is missing. Shall we order it?", "olav")
 	var c := check(id, t0, who)
 	if c.clash == "part": _again[id] = int(_again.get(id, -1)) + 1; var at := b.clock(machine(id).part_t); return b.no(["%s: the part comes at %s." % [BossSystems.S[id][0], at], "Still no part for that one. It comes at %s." % at, "Not before %s. We're waiting for the part." % at][_again[id] % 3], "olav")
+	if c.clash == "weather": _again.weather = int(_again.get("weather", -1)) + 1; return b.no([c.text, "Still thunder out there. Nobody climbs about in that.", "%s has to wait until the storm is over." % BossSystems.S[id][0]][_again.weather % 3], "olav")
 	if not c.ok: return b.no(c.text, "olav")
 	if c.clash == "traffic" and not sure: return b.ask_sure(c.text + " Are you sure?", "olav")
 	for s in slots: if s.machine == id and s.state == "planned": s.state = "off"

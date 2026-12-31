@@ -14,6 +14,8 @@ enum Mood { CALM, RUSH, TIRED, TENSE, EMERGENCY, RELIEVED }
 const HOW := {
 	Mood.CALM: [0.95, 1.0, 0.0, 1.0, 1.0, 1.0], Mood.RUSH: [1.09, 1.008, 1.0, 0.3, 0.0, 0.45], Mood.TIRED: [0.86, 0.980, -1.5, 1.6, 1.5, 1.0],
 	Mood.TENSE: [1.03, 1.015, 1.5, 1.3, 0.3, 0.8], Mood.EMERGENCY: [1.07, 1.035, 2.5, 3.0, 0.0, 1.0], Mood.RELIEVED: [0.90, 0.990, -0.5, 3.0, 0.6, 1.0]}
+## s between the button and the first word, s between the last word and the button (the middle of what people do)
+const BUTTON := {Mood.RUSH: [0.10, 0.07], Mood.EMERGENCY: [0.25, 0.30], Mood.TIRED: [0.24, 0.18]}
 const WPS := 2.95                 ## words a second at speed 1.0 (measured with the lines of a whole shift)
 const NUMBERS := ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner", "nine"]
 const FREEZE := 120.0
