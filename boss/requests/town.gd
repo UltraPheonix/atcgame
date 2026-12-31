@@ -53,6 +53,7 @@ class Outside extends BossRequestKind:
 
 # ================================================================== just between us
 class Hunch extends BossRequestKind:
+	const PASSES := 900.0                    ## s after it was meant to come: then Center sends as many as before, as soon as the weather lets them
 	const WHAT := {"storm": "thunder", "fog": "fog", "wind": "a lot of wind"}
 	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); fig = "safety"; weight = 0.8; points = 0.4
 	func _bad(s: Dictionary) -> String: return "storm" if s.get("thunder", false) else ("fog" if s.vis_sm < 1.5 else ("wind" if maxf(s.gust_kt, s.wind_kt) >= 32.0 else ""))
@@ -74,16 +75,16 @@ class Hunch extends BossRequestKind:
 			"who": return ({"storm": "Port Alder has it now. They've stopped loading, and it's moving our way.", "fog": "The harbor has it already. You can't see the cranes any more.", "wind": "The lighthouse has it already. They've measured forty."}[r.x.what]) if r.x.real else "Nobody yet. It's sitting over the water and making up its mind."
 			"sure": return "Sixty-forty. Don't ask me which one's the sixty."
 		return "Give or take ten minutes. It doesn't read my charts."
-	func yes(r: Dictionary) -> Dictionary: return {"label": "Make it official.", "note": "Center sends 24 an hour from now on", "terms": {"what": "rate", "max": 24, "from": b.time + 180.0, "until": r.by + 300.0, "due": r.by + 300.0, "text": "at most 24 an hour until %s" % clock(r.by + 300.0)}, "say": "It's out. Don't you dare take more than twenty-four before it's over."}
+	func yes(r: Dictionary) -> Dictionary: return {"label": "Make it official.", "note": "Center sends 24 an hour until it has passed", "terms": {"what": "rate", "max": 24, "from": b.time + 180.0, "until": r.by + 300.0, "due": r.by + 300.0, "text": "at most 24 an hour until %s" % clock(r.by + 300.0)}, "say": "It's out. Don't you dare take more than twenty-four before it's over."}
 	func buts(r: Dictionary) -> Array: return [{"id": "quiet", "label": "Not yet. I'll slow down myself by %s." % clock(r.by - 480.0), "note": "Until then nobody else knows", "terms": {"what": "rate", "max": 26, "from": r.by - 480.0, "until": r.by + 300.0, "due": r.by - 480.0, "text": "at most 26 an hour from %s" % clock(r.by - 480.0)}, "say": "Okay. I trust you with that. If it goes wrong, I never called."}]
 	func hands(_r: Dictionary) -> Array: return ["liaison"]
-	func on_yes(r: Dictionary) -> void: if r.but == "" and b.runways.rate > 24: b.runways.wish = 0; b.runways.rate = 24; b.touch("runways"); b.say("center", "We've just seen the warning. Twenty-four an hour from now on.", "phone")
+	func on_yes(r: Dictionary) -> void: if r.but == "" and b.runways.rate > 24: b.runways.lower(24, r.by + PASSES); b.say("center", "We've just seen the warning. Twenty-four an hour from now on.", "phone")
 	func act(r: Dictionary, _who: String) -> bool:
 		if r.but == "": on_yes(r)
-		return b.runways.rate <= r.terms.max or b.runways.set_rate(int(r.terms.max)).ok
+		return b.runways.rate <= r.terms.max or b.runways.fewer(int(r.terms.max), r.by + PASSES - b.time).ok
 	func nudge(r: Dictionary) -> Array: return ["Yusuf again. You're still taking %d an hour. I can count, you know." % b.runways.rate, "Weather office. What we spoke about hasn't gone away. Just saying."]
 	func thanks(r: Dictionary) -> Array: return ["There's your weather. And you were ready.", "I hate being right about the weather."] if r.x.real else ["Well. The weather never came. Sorry. Sixty-forty, I said.", "The weather turned away over the water. You'll have to forgive my knee."]
-	func alone(_r: Dictionary) -> String: b.runways.wish = 0; b.runways.rate = mini(b.runways.rate, 22); b.touch("runways"); return "I've put the warning out. Center cuts you to twenty-two now. I did say please."
+	func alone(r: Dictionary) -> String: b.runways.lower(22, r.by + PASSES); return "I've put the warning out. Center cuts you to twenty-two now. I did say please."
 	func on_no(r: Dictionary) -> void: if r.x.real: q.soon(r, maxf(60.0, r.by - b.time), "here")
 	func happens(r: Dictionary, what: String) -> void: if what == "here" and _bad(b.w.forecast(Sim.time)) != "": q._tells(r, "There it is. That's what I meant earlier.")
 	func after_no(_r: Dictionary) -> Array: return ["Then I haven't said anything.", "Fair enough. Have an umbrella ready."]

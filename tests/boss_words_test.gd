@@ -1,7 +1,7 @@
 extends "res://tests/boss_logic_test.gd"
 ## What is said, asked and written must be so: who has landed, who stands at the gate, how far it is, what Center agrees to and until when. Every part of it has been wrong once.
 ##   --words_only=fewer,engines
-const WORDS := ["fewer", "engines", "landed", "gate", "leave", "walk", "calls", "own", "early", "one_name", "many", "longer", "nobody", "asks", "log", "place", "himself"]
+const WORDS := ["fewer", "warning", "engines", "landed", "gate", "leave", "walk", "calls", "own", "early", "one_name", "many", "longer", "nobody", "asks", "log", "place", "himself"]
 
 func run() -> Array: return await play("words_only", WORDS)
 func since(n: int) -> Array: return said.slice(n)
@@ -19,6 +19,20 @@ func _fewer() -> void:
 	for shut: bool in [true, false]:
 		await begin(); rig.go(60.0); b.runways.rate = 20; if shut: b.runways.close("09L/27R", 0, "", true)
 		n = said.size(); r = b.phones.ring("center", "more"); rig.go(90.0); var l := by(n, "center") + by(n, "liaison"); ok(l.size() == 1, "fewer: more planes, and they answer %s" % [l]); ok((b.runways.rate == 20) == shut and r.ok == not shut, "fewer: %s, “%s”, and it is %d an hour" % ["one runway" if shut else "both runways", r.text, b.runways.rate])
+
+## The weather office has put a warning out: Center sends fewer, and as many as before when it is over
+func _warning() -> void:
+	for how: String in ["yes", "quiet", "alone"]:
+		await begin({"seed": 12, "weather": "fair"}); rig.go(60.0); b.runways.rate = 30; var k: BossRequestKind = q.kinds.hunch; var r := {}
+		for n in 400:
+			var f := k.find(); if not f.is_empty(): f.x.real = false; r = {"id": 99, "party": f.party, "ref": f.ref, "x": f.x, "terms": {}, "by": b.time + 1200.0, "but": "quiet" if how == "quiet" else "", "told": [], "asked": []}; break
+		if r.is_empty(): ok(false, "warning: the weather office never calls"); return
+		if how == "yes": k.on_yes(r)
+		elif how == "alone": k.alone(r)
+		else: r.terms = k.buts(r)[0].terms; k.act(r, "boss")
+		rig.go(60.0); ok(b.runways.rate < 30, "warning, %s: Center sends %d an hour" % [how, b.runways.rate]); var n := said.size(); rig.go(300.0); if how == "yes": var t: float = r.by - b.time; await again({"weather": "fair"}); r.by = b.time + t; n = 0
+		b.w.close_runway("09L/27R", "x", "Closed"); rig.go(r.by - b.time + 960.0); ok(b.runways.rate < 30, "warning, %s: one runway is closed, and Center sends %d an hour" % [how, b.runways.rate]); b.w.open_runway("09L/27R", "x"); rig.go(120.0)
+		ok(b.runways.rate == 30, "warning, %s: it has never come, and half an hour later it is still %d an hour" % [how, b.runways.rate]); ok(by(n, "center").size() == 1, "warning, %s: Center says %s" % [how, by(n, "center")])
 
 # ------------------------------------------------------------------ it lands
 func _engines() -> void:

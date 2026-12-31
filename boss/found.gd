@@ -12,7 +12,7 @@ signal found(case_id, cause, who, how)
 const ASK_S := 10.0                      ## s: what each way costs
 const READ_S := 4.0
 const AUTO := 320.0                      ## s for which nothing changes over by itself: otherwise a machine solves it while one still asks
-const NEAR := 150.0                      ## s after a clue in which it grows more slowly: whoever is after it looks after it meanwhile
+const NEAR := 150.0                      ## s after a clue, and after it has been found, in which it grows more slowly: whoever is after it looks after it meanwhile, and whoever knows what it is knows what to keep an eye on
 const AGAIN := 60.0                      ## s until reading the same needle once more can say something new
 
 var b: BossBrain
@@ -201,7 +201,7 @@ func forget(id: int) -> void: cases.erase(id)
 func has(id: int) -> bool: return cases.has(id)
 func open(id: int) -> bool: return cases.has(id) and cases[id].by == ""
 ## Somebody is on to it: he has asked, a needle has ruled something out, or a switch has. A switch thrown at random that says nothing does not count
-func near(id: int) -> bool: return open(id) and cases[id].clues.any(func(x: Dictionary) -> bool: return b.time - x.t < NEAR and not x.out.is_empty())
+func near(id: int) -> bool: return cases.has(id) and (cases[id].by != "" and b.time - cases[id].t < NEAR or open(id) and cases[id].clues.any(func(x: Dictionary) -> bool: return b.time - x.t < NEAR and not x.out.is_empty()))
 
 ## While somebody looks for it, the automatic side of the machines waits (systems/machines: pumps, chillers, the aerials, the radio link)
 func tick(_dt: float) -> void:

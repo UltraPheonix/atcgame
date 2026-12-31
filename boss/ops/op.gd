@@ -103,7 +103,7 @@ func mark(k: String) -> void: d.times[k] = b.time
 func since(k: String) -> float: return b.time - float(d.times[k]) if d.times.has(k) else -1.0
 func since_phase() -> float: return b.time - float(d.phase_t)
 func phase(p: String) -> void:
-	if d.phase == p: return
+	if d.phase == p or d.phase == "after": return      # what is over does not begin again, also when the plane comes in only now
 	d.phase = p; d.phase_t = b.time; b.touch("incidents"); if p == "after": _turn_round()
 ## Whoever is still on the way when it is over can turn round
 func _turn_round() -> void:
