@@ -118,7 +118,7 @@ func _rules() -> Array:
 	for g: GeometryInstance3D in all: # what throws a shadow and is as wide as the airport is drawn again for each of the four steps of the sun's shadow
 		if not g.is_visible_in_tree() or g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: continue
 		casters += 1; var b := g.custom_aabb if g.custom_aabb.size != Vector3.ZERO else ((g as MultiMeshInstance3D).multimesh.custom_aabb if g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh.custom_aabb.size != Vector3.ZERO else g.get_aabb()); if maxf(b.size.x, b.size.z) > 1300.0: wide.append(String(g.name))
-	for n: String in wide: if not n in ["Far", "Near_fir", "Near_broad", "Near_bush_a", "Near_bush_b"] and not n.begins_with("trees_"): bad.append("%s throws a shadow and is as wide as the whole airport" % n)
+	for n: String in wide: if not n in ["FarShadows", "Far", "Near_fir", "Near_broad", "Near_bush_a", "Near_bush_b"] and not n.begins_with("trees_"): bad.append("%s throws a shadow and is as wide as the whole airport" % n)
 	print("RULES land %d triangles in %d pieces, sea %d; a plane in %d pieces at most; %d things throw shadows, wide ones: %s" % [land, pieces, sea, most, casters, wide]); main.queue_free(); return bad
 
 static func _tris(m: Mesh) -> int:

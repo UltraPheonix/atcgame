@@ -61,8 +61,8 @@ Twelve screens round your chair. You choose, plan and talk on the screens. The m
 About once an hour something larger begins: smoke in a plane, a wheel that does not come down, somebody inside the fence. It starts small, and at first nobody knows what it is. It then gets a page of its own on the incident screen.
 ## What you see
 = *What we know* | Every sentence with a name and a time. A full square: somebody has seen it. An empty one: somebody says so. Crossed out: it was not true.
-= *There* and *On the way* | Who is at the scene, and when the others will be there.
-= *They ask you* | Questions from people at the scene. Without an answer they decide themselves after a minute or two.
+= *There, and on the way* | Who is at the scene, and when the others will be there.
+= A frame with a question | It comes from people at the scene. Without an answer they decide themselves after a minute or two.
 = *Speak to* | Pick somebody, and you see what you can tell him or ask him.
 = *Log* | Everything that was said and ordered, with the time.
 ## Good to know

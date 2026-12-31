@@ -76,7 +76,7 @@ func when(what: String, arg: Variant) -> void:
 		"ran_off": put("found", false); put("at", one(["hangar", "planes", "taxi"])); tell("guard", ("He's off again! He didn't like the loudspeaker. Towards %s." if str(arg) != "car" else one(["He's gone round the back of my car and off again! Towards %s.", "He's off again, through the ditch. I can't get through there. Towards %s."])) % {"hangar": "the hangar", "planes": "the parked planes", "taxi": "the taxiway"}[str(val("at"))]); _lost()
 		"police_got":
 			if not on("caught"): put("caught"); tell("police", one(["We've got him. The dog did it, he only had to look at him.", "That's him, he's in our car. He says he's sorry."])); if str(val("truth")) == "runs": like("police", 5.0)
-			if not on("home_ask"): put("asked:now"); _caught(); fact("where", "He sits in the police car", "police", "confirmed")
+			if not on("home_ask"): put("asked:now"); _caught(); fact("where", "He sits in the police car", "police", "confirmed"); if d.people.has("guard") and str(d.people.guard.then) == "": let_go("guard")      # they have him, nobody needs the guard here any more
 		"locked": put("doors"); fact("doors", "All the doors to the field are locked", "guard", "confirmed")
 		"looked":
 			put("looked_at"); fact("planes", "Every parked plane has been looked at", "ramp", "confirmed"); if str(val("truth")) == "runs" and rnd(0.4): tell("ramp", "There was a jacket in the wheel bay of one of them, with a phone in it. The police have it."); win(1.0, "A plane was looked at before it left")

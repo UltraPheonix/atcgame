@@ -148,6 +148,9 @@ func _when_power(what: String, arg: Variant) -> void:
 				"town": fact("why", "The whole town is dark", "townpower", "confirmed"); tell("townpower", "It isn't you, it's everybody. The whole west side. We're bringing them back one street at a time. Half an hour, I'd say.")
 				_: fact("why", "The electricity company says: nothing wrong on their side", "townpower"); tell("townpower", "Everything's fine here. You've got power up to your own door. It has to be on your side of it."); if not used("trafo"): put("hint")
 		"longer": if not on("solved"): tell("townpower", "It's me again. It's two cables, not one. Forget the twenty minutes."); fact("back", "They need longer than they said", "townpower")
+		"on_it":
+			var left := 0.0; for x: Dictionary in d.due: if x.what == "town_back": left = maxf(left, x.t - b.time)
+			if left > 90.0 and not on("solved"): tell("townpower", one(["The hospital's got light. Now it's your cable. %s, if nothing else goes.", "We're at your side of it now. %s."]) % BossBrain.up(BossBrain.span(left))); fact("back", "They work on our cable now", "townpower", "confirmed")
 		"town_back":
 			if on("solved"): return
 			if str(val("why")) in ["marten", "water"]:
@@ -261,6 +264,7 @@ func answered(q: String, o: String, by: String) -> void:
 			match o:
 				"them":
 					win(2.0, "The hospital got its electricity before us", "people"); like("press", 5.0); for x: Dictionary in d.due: if x.what == "town_back": x.t += 420.0
+					later(span(240.0, 330.0), "on_it")
 					note("townpower", "They'll be glad to hear that. You'll have to wait another seven minutes, then.")
 				"us":
 					for x: Dictionary in d.due: if x.what == "town_back": x.t = minf(x.t, b.time + 60.0)

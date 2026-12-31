@@ -266,7 +266,7 @@ func tick(dt: float) -> void:
 	if i._handed != "" and b.time > i._lit: _lead()
 	if b == null: return
 	# nothing left to do or to wait for, and still no end: that must never happen, and the player shall not sit there
-	if since_phase() > 1200.0 and d.phase != "after" and d.due.is_empty() and d.calls.is_empty() and i.asks.is_empty() and d.people.is_empty(): push_warning("%s has come to a dead end in phase %s: %s" % [i.kind, d.phase, d.flags]); phase("after")
+	if since_phase() > 1200.0 and d.phase != "after" and d.due.is_empty() and d.calls.is_empty() and i.asks.is_empty() and not d.people.values().any(func(q: Dictionary) -> bool: return q.then != "" or q.work > 0.0): push_warning("%s has come to a dead end in phase %s: %s" % [i.kind, d.phase, d.flags]); phase("after")
 	refresh()
 ## Somebody has been called away to something else: he is missing here now, and can be asked again
 func _pulled() -> void:
@@ -320,6 +320,8 @@ func call_city(l: Array) -> void:
 	if b.ops.learned.has("gate") and not on("gate") and busy("guard") == "" and b.staff.p.guard.task.is_empty(): d.used.gate = b.time; go("guard", BossOps.MEET, "opens the west gate", "gate"); tell("guard", "I'm going to the west gate, like we said last time.")
 func waiting_out() -> Array: return CITY.filter(func(u: String) -> bool: return mine(u) and b.ops.units[u].state == "there" and b.ops.units[u].place == BossOps.MEET)
 func _gate() -> void:
+	if on("gate") and not CITY.any(func(u: String) -> bool: return mine(u) and b.ops.units[u].place == BossOps.MEET):      # all of them are in: whoever has opened it goes back to his own work
+		for id: String in d.people.keys(): if d.people[id].then == "gate" and d.people[id].state == "working" and d.people[id].work <= 0.0: let_go(id)
 	var l := waiting_out(); if l.is_empty(): return
 	if on("gate"):
 		for u: String in l: var to_ := city_goes(u); var s := unit(u, to_ if to_ != BossOps.MEET else "field"); if not on("led"): put("led"); note("guard" if here("guard") else "ops1", "I've got them behind me. We're there in %s." % BossBrain.span(s))
@@ -362,6 +364,7 @@ func done_base(id: String, _by := "boss") -> String:
 func common(what: String, _arg: Variant) -> bool:
 	match what:
 		"gate":
+			if on("gate"): tell(_arg if _arg is String and _arg != "" else "guard", one(["It's open already. Somebody was quicker than me.", "The gate's open, and there's nobody here. Then I'm going back."])); return true
 			if not on("key") and rnd(0.2) and str(_arg) in ["", "guard"] and here("guard"): put("key"); later(span(45.0, 90.0), "gate", _arg); tell("guard", one(["This key doesn't fit. Somebody's changed the lock. I'm getting the bolt cutter.", "The lock's rusted. Give me a minute with the hammer."])); return true
 			put("gate"); tell(_arg if _arg is String and _arg != "" else "guard", "The gate's open."); return true
 		"lost": tell(str(val("at_gate", "town")), one(["We're standing in front of a hangar. This isn't it, is it?", "There's a big blue door in front of us. Where are we?"])); return true

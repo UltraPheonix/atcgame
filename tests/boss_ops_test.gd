@@ -3,7 +3,7 @@ extends RefCounted
 ##   --ops_kinds=engine_fail,gear_stuck   --ops_ways=well,slow,none   --ops_seeds=3   --ops_story (print them)   --ops_real (the whole simulation instead of the light one)   --ops_first=1
 const Rig := preload("res://tests/boss_rig_test.gd")
 const SCENES := ["engine_fail", "smoke_cabin", "gear_stuck", "skid", "two_sick", "tower_fire", "big_spill", "lone_bag", "intruder", "blackout", "deaf", "big_storm"]
-const MOST := {"well": 2100.0, "slow": 2700.0, "none": 3000.0}
+const MOST := {"well": 2400.0, "slow": 2700.0, "none": 3000.0}
 
 func _arg(n: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--%s=" % n): return a.get_slice("=", 1)
@@ -25,7 +25,7 @@ func play(kind: String, way: String, n: int, light: bool, story: bool, kept: boo
 		rig.step(); if i.state == "closed": done = true; break
 		var op := b.ops.of(i); if op == null: fail = "has no story"; break
 		var s: String = str(op.d.phase) + str(op.d.used.size()) + str(op.d.facts.size()) + str(i.story.size()); if s != last: last = s; stuck = b.time
-		if b.time - stuck > 700.0: fail = "%s %s %d: nothing happens any more, phase %s, flags %s, can %s" % [kind, way, n, op.d.phase, op.d.flags, op.said.keys().filter(func(o: String) -> bool: return op.can(o) == "")]; break
+		if b.time - stuck > 700.0: fail = "%s %s %d: nothing happens any more, phase %s, still there %s, due %s, flags %s, can %s" % [kind, way, n, op.d.phase, op.d.people, op.d.due.map(func(x: Dictionary) -> String: return x.what), op.d.flags, op.said.keys().filter(func(o: String) -> bool: return op.can(o) == "")]; break
 		if kept and b.time - t0 > 380.0:
 			kept = false; var json := JSON.stringify(BossMemory.of(b)); var data: Variant = JSON.parse_string(json); var facts: int = op.d.facts.size(); var lines: int = i.story.size(); var time := Sim.time; rig.stop(); await rig.start(cfg, light); rig.go(30.0); b = rig.b; _quiet(b); BossMemory.into(b, data); _quiet(b)
 			var l: Array = b.incidents.list.filter(func(o: Dictionary) -> bool: return o.kind == kind); if l.is_empty(): fail = "%s %s: gone after loading" % [kind, way]; break

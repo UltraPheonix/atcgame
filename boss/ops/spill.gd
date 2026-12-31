@@ -30,6 +30,7 @@ func second() -> void:
 	var p := float(val("pool")); var open_: float = p * (1.0 - float(val("covered")))
 	if on("burning"): _burns(); return
 	if d.phase == "work":
+		if on("foamed") and not on("runs") and float(val("covered")) < 0.9 and out_there() > 0 and not waits_for("foamed"): later(span(35.0, 60.0), "foamed")      # what came out from under the foam is covered again as soon as nothing runs any more
 		var risk := 0.0; if not on("still"): risk += 0.00030
 		if on("hot") and not on("start"): risk += 0.00018
 		if on("tugging"): risk += 0.0012
@@ -76,7 +77,7 @@ func when(what: String, _arg: Variant) -> void:
 		"jump": tell("ramp", "They're jumping off the stairs. One of them's lying there holding his leg.")
 		"chief_comes": if rolling() == 0 and can("one") == "": order("one", true, "team")
 		"see": var p := float(val("pool")); fact("size", "About %d metres across. %s" % [roundi(4.0 + p * 26.0), NEAR[str(val("near"))][1]], "ops1", "confirmed"); tell("ops1", "It's about %d metres across. %s.%s" % [roundi(4.0 + p * 26.0), NEAR[str(val("near"))][1], " And there's a plane with hot brakes just behind it." if on("hot") else ""]); if on("hot"): fact("hot", "The plane behind it has hot brakes", "ops1", "confirmed")
-		"foamed": put("covered", 1.0); put("foamed"); tell("eye", "It's all white here now. It can't breathe any more."); if on("runs"): later(120.0, "again")
+		"foamed": put("covered", 1.0); tell("eye", "It's all white here now. It can't breathe any more." if not on("foamed") else one(["We've covered it once more. Nothing comes from below now, it stays white.", "White again, and this time it stays that way."])); put("foamed"); if on("runs"): later(120.0, "again")
 		"again": if on("runs"): put("covered", 0.4); tell("eye", "It goes on running out from under the foam. I can cover it, I can't stop it.")
 		"sanded": put("sand"); put("covered", maxf(float(val("covered")), 0.35)); tell("ramp", "Bags all round, mats on the drain. It isn't pretty, but it isn't getting any further.")
 		"next_out": put("next_empty"); fact("next", "Nobody is on the plane next door", "ramp", "confirmed"); tell("ramp", one(["The plane next door's empty. They're standing in the hall and complaining.", "Everybody's off next door. One of them left her cat on board, and I went back for it."]))
