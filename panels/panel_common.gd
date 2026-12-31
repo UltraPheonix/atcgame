@@ -24,7 +24,7 @@ static var _turns := 0
 var _screen: Node = null
 var _cost := 300.0               ## µs one turn of this page takes, thinking and drawing
 var _think := 0.0
-var _waits := 0.0                ## s it has been turned away because the picture was full
+var _put_off := 0.0                ## s it has been turned away because the picture was full
 var _built := false
 
 func setup(ctx: Dictionary) -> void:
@@ -49,8 +49,8 @@ func _process(d: float) -> void:
 	if _acc < 0.0: _acc = rate * fposmod(_nr * 0.618, 1.0)
 	_acc += d; _since += d
 	if _acc < rate or not visible_now(): return
-	if not Turns.may(_cost, INF if _screen != null and (_screen.focused or _screen.hovered) else _waits): _waits += d; return
-	_waits = 0.0
+	if not Turns.may(_cost, INF if _screen != null and (_screen.focused or _screen.hovered) else _put_off): _put_off += d; return
+	_put_off = 0.0
 	var step := _since; _since = 0.0; _acc = 0.0; var t0 := Time.get_ticks_usec()      # from here on its own rhythm: who came together once does not meet every time
 	tick(step); _think = Time.get_ticks_usec() - t0; _cost = lerpf(_cost, _think, 0.2)
 

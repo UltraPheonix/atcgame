@@ -17,6 +17,8 @@ class Entry:
 	var fus_cs: CollisionShape3D
 	var wing_cs: CollisionShape3D
 	var seed_ := 0.0
+	var dt := 0.0              ## s since its last full look
+	var sdt := 0.0
 	var gear := 1.0
 	var flaps := 0.0
 	var spoil := 0.0
