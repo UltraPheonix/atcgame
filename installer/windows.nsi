@@ -17,12 +17,12 @@ Unicode true
 !define SAVES "$APPDATA\Godot\app_userdata\Halden Tower"
 !define PAGE "https://github.com/UltraPheonix/atcgame"
 ; What lies in the folder of the game. tools/release.sh stops when the export holds anything else.
-!macro Things DO
-  !insertmacro ${DO} "Halden Tower.exe"
-  !insertmacro ${DO} "Halden Tower.pck"
-  !insertmacro ${DO} "voices"
-  !insertmacro ${DO} "CREDITS.md"
-  !insertmacro ${DO} "NOTICES.txt"
+!macro Things ACTION
+  !insertmacro ${ACTION} "Halden Tower.exe"
+  !insertmacro ${ACTION} "Halden Tower.pck"
+  !insertmacro ${ACTION} "voices"
+  !insertmacro ${ACTION} "CREDITS.md"
+  !insertmacro ${ACTION} "NOTICES.txt"
 !macroend
 
 Name "${NAME}"
@@ -194,12 +194,12 @@ FunctionEnd
 
 ; ---------------------------------------------------------------- the swap
 ; Moves one thing and tries it for ten seconds: a virus scanner likes to look at new files, and as long as it does they cannot be moved.
-!macro Move FROM TO
-  ${If} ${FileExists} "${FROM}"
+!macro Move THIS THERE
+  ${If} ${FileExists} "${THIS}"
     StrCpy $R2 0
     ${Do}
       ClearErrors
-      Rename "${FROM}" "${TO}"
+      Rename "${THIS}" "${THERE}"
       ${IfNot} ${Errors}
         ${ExitDo}
       ${EndIf}

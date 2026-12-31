@@ -18,7 +18,7 @@ func _ready() -> void:
 	# started as the game, not by a test: with a picture, in small steps
 	if scene_file_path != "" and DisplayServer.get_name() != "headless" and not args.has("shot") and not args.has("shift") and not args.has("mock"): await _start(); return
 	for m in _wanted(): _build(m)
-	_dress(); Radio.begin()
+	_dress(); Radio.begin(); print("Start: built without a picture")      # tools/try_game.py waits for this line
 	if args.has("shot") or args.has("shift") or args.has("mock"): await _harness()
 
 func _wanted() -> Array: return MODULES.keys().filter(func(m: String) -> bool: return (not args.has("mods") or args.mods.split(",").has(m)) and ResourceLoader.exists(MODULES[m]))
