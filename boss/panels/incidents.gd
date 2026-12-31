@@ -103,7 +103,7 @@ func _facts(i: Dictionary, x: float, y: float, w: float, end: float) -> float:
 		if r[1] != "": put(x + 24 + (last if inline else 0.0), y + (1.0 if inline else 0.0), sw + 4.0, 29 if inline else 25, r[1], 19, UiKit.DIM)
 		y += (29.0 if inline else 25.0) + 5.0
 	_group(LIST, top_, MID - LIST, "What we know", "from whom, when" if n_ == rows.size() else "%d older in the log" % (rows.size() - n_)); return y + 3.0
-## What the boss has ordered and what became of it, newest last. Times are what somebody said; one that has passed says by how much, in sand
+## What the boss has ordered, or somebody does without an order, and what became of it, newest last. Times are what somebody said; one that has passed says by how much, in sand
 func _ordered(i: Dictionary, l: Array, x: float, y: float, w: float, end: float) -> float:
 	if l.is_empty(): return y
 	var rows := []; var first := {}
@@ -113,7 +113,7 @@ func _ordered(i: Dictionary, l: Array, x: float, y: float, w: float, end: float)
 		var open: bool = q.state in ["open", "late"]; var t: String = str(q.text) if i._ways.any(func(v: Dictionary) -> bool: return v.label == q.text) else b.clerk.name_of(q.who) + ", " + BossBrain.low(str(q.text))
 		if b.clerk.on_his_own(i, q) and not l.any(func(z: Dictionary) -> bool: return z.id > q.id and z.who == q.who): t += ", without an order"
 		rows.append([b.clock(was.get("t", q.t)), t, d[0] if open else BossBrain.low(str(q.note)), UiKit.ARR if d[1] and open else (UiKit.TEXT if open else UiKit.DIM), open, q.state == "broken"])
-	y = _group(LIST, y, MID - LIST, "Ordered", "what came of it") + 4.0; var hs := rows.map(func(r: Array) -> float: return _ordered_h(r, w)); var from := 0
+	y = _group(LIST, y, MID - LIST, "What we do", "what came of it") + 4.0; var hs := rows.map(func(r: Array) -> float: return _ordered_h(r, w)); var from := 0
 	while from < rows.size() - 1 and y + hs.slice(from).reduce(func(a: float, h: float) -> float: return a + h, 0.0) > end: from += 1
 	for n in range(from, rows.size()):
 		var r: Array = rows[n]; var rw := UiKit.width(r[2], 20); var ls := UiKit.wrap(r[1], w - 64.0, 22); var inline := _inline(r, w)

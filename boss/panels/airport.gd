@@ -158,7 +158,9 @@ func _surface() -> void:
 		var z: float = Airport.PAIRS[p].z
 		for k in 3:
 			var c := f.code(p, k); var x0: float = Airport.PAIRS[p].x0 - 60.0; var part: float = (Airport.PAIRS[p].x1 + 60.0 - x0) / 3.0; var a := _field.at(x0 + part * k, z - 30.0); var e := _field.at(x0 + part * (k + 1), z + 30.0); var col := UiKit.GO if c >= 5 else (UiKit.ARR if c >= 3 else UiKit.WAIT); draw_rect(Rect2(a, e - a).grow_individual(-3, 5, -3, 5), UiKit.fade(col, 0.24)); draw_rect(Rect2(a, e - a).grow_individual(-3, 5, -3, 5), col, false, 1.5)
-			var say := "%s, %s" % [f.surface_text(p, k), _brakes(AirportField.BRAKING[c])]; var half := UiKit.width(say, 24) * 0.5 + 14.0; var m := (a + e) * 0.5; var free := maxf(0.0, (e.x - a.x) * 0.5 - half)
-			for d: float in [0.0, -free, free]:      # beside the car that works there, not under it
-				if d == free or not dots.any(func(o: Vector2) -> bool: return absf(o.x - m.x - d) < half and absf(o.y - m.y) < 22.0): _note(m.x + d, m.y, say, UiKit.TEXT); break
+			var m := (a + e) * 0.5; var brakes := _brakes(AirportField.BRAKING[c]); var full := "%s, %s" % [f.surface_text(p, k), brakes]; var at := [full, 0.0]; var found := false
+			for say: String in [full, brakes]:      # beside the car that works there, not under it; where it is tight only how it brakes
+				var half := UiKit.width(say, 24) * 0.5 + 14.0; var free := maxf(0.0, (e.x - a.x) * 0.5 - half)
+				for d: float in [0.0, -free, free]: if not found and not dots.any(func(o: Vector2) -> bool: return absf(o.x - m.x - d) < half and absf(o.y - m.y) < 22.0): at = [say, d]; found = true
+			_note(m.x + at[1], m.y, at[0], UiKit.TEXT)
 	var birds: int = f.flocks.filter(func(o: Dictionary) -> bool: return not o.away).size(); put(_foot_x(), size.y - 42, 900, 34, "%s near the runways, wind %03d at %d" % ["No birds" if birds == 0 else ("One flock of birds" if birds == 1 else "%d flocks of birds" % birds), int(Sim.wx.wind_dir), int(Sim.wx.wind_kt)], 25, UiKit.TEXT)
