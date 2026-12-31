@@ -39,7 +39,7 @@ const SERVERS := {
 	"flow": ["Flow computer", "rack_c", 16.0, 0.12], "display": ["Display server", "rack_c", 12.0, 0.12], "camera": ["Camera recorder", "rack_c", 10.0, 0.12],
 }
 ## panel id prefix: [jobs it needs]; the desk circuit follows from the position. A job runs on any server whose name starts with it.
-const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "gates": ["flight"], "departures": ["flight"], "order": ["radar"], "command": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": [],
+const NEEDS := {"radar": ["radar"], "asde": ["surface"], "strips": ["flight"], "delivery": ["flight"], "gates": ["flight"], "departures": ["flight"], "order": ["radar"], "command": ["voice", "flight"], "work": ["flight"], "talk": ["voice", "flight"], "voice": ["voice"], "weather": ["wx"], "atis": ["wx", "voice"], "lighting": [], "runway_config": ["flight"], "emergency": [], "staffing": ["flight"], "console": [],
 	"ramp_map": ["surface"], "ramp_list": ["flight"], "ramp_cctv": ["camera"], "flow": ["flow", "radar", "flight"], "flow_wx": ["wx"], "flow_field": ["display"], "sys_power": [], "sys_net": ["net"], "sys_log": [], "boss_camera": ["camera"], "boss_airport": ["surface"], "boss_sky": ["radar"],
 	"table": ["display", "surface"], "big_air": ["display", "radar"], "wall_wind": ["display", "wx"], "wall_rwy": ["display", "surface"], "wall_arr": ["display", "flight"], "wall_dep": ["display", "flight"], "wall_field": ["display"], "wall_sys": ["display"], "wall_cctv": ["display", "camera"],
 	"mon_net": ["net"], "mon_list": [], "mon_sys": [], "mon_power": [], "mon_log": [], "mon_load": [], "mon_cam": ["camera"], "mon_cam2": ["camera"], "mon_cam3": [], "mon_wx": ["wx"], "mon_airport": ["surface"], "mon_field": [], "arch_tape": ["record"],
@@ -167,7 +167,7 @@ static func desk_circuit(panel_id: String) -> String:
 	if panel_id.begins_with("ramp_"): return "desk_ramp"
 	if panel_id == "flow" or panel_id.begins_with("flow_") or panel_id.begins_with("sys_"): return "desk_ops"
 	if panel_id.begins_with("boss_"): return "desk_boss"
-	return "desk_del" if panel_id == "delivery" else ("alarms" if panel_id == "emergency" else "shared")
+	return "alarms" if panel_id == "emergency" else "shared"
 
 ## The jobs behind a screen: its own line in NEEDS, else the one of its family ("radar_twr" -> "radar")
 static func needs(panel_id: String) -> Array: return NEEDS.get(panel_id, NEEDS.get(panel_id.get_slice("_", 0), []))

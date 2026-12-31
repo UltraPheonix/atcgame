@@ -108,7 +108,7 @@ class View extends Control:
 		if not focus: _tags()
 		if not cursor and not focus: _dot()
 		var helpers: bool = Settings.get_v("game/helpers")
-		desk = focus and str(p.get("focused_panel_id")).begins_with("command_"); seat = p != null and p.get("seated") != null
+		desk = focus and str(p.get("focused_panel_id")).get_slice("_", 0) in ["command", "talk", "work"]; seat = p != null and p.get("seated") != null
 		if helpers:
 			if not desk: _status(); _callers()      # a command screen shows the time and the callers itself
 			_alerts()

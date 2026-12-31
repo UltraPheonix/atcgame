@@ -15,8 +15,8 @@ const CLIP_AFTER := 9.0
 ## Who gives an instruction. Anything else belongs to whoever has the aircraft.
 const OWNER := {"CLEARANCE": &"DEL", "PUSHBACK": &"GND", "TAXI": &"GND", "TAXI_GATE": &"GND", "GIVE_WAY": &"GND", "CROSS": &"TWR", "LUAW": &"TWR", "TAKEOFF": &"TWR", "CANCEL_TAKEOFF": &"TWR",
 	"LAND": &"TWR", "GO_AROUND": &"TWR", "CONTINUE": &"TWR", "EXIT": &"TWR", "APPROACH": &"APP", "CANCEL_APPROACH": &"APP"}
-const SCREENS := {"radar_app": "Approach radar", "radar_twr": "Tower radar", "asde_twr": "Tower surface radar", "asde_gnd": "Ground surface radar", "command_twr": "Tower command screen", "command_app": "Approach command screen",
-	"command_gnd": "Ground command screen", "strips_twr": "Tower strips", "weather": "Weather screen"}
+const SCREENS := {"work_app": "Approach map", "work_twr": "Tower map", "work_gnd": "Ground map", "talk_twr": "Tower radio screen", "talk_app": "Approach radio screen",
+	"talk_gnd": "Ground radio screen", "weather": "Weather screen"}
 const LIGHTS := {"09R/27L": "Runway lights 09R/27L", "09L/27R": "Runway lights 09L/27R", "twy": "Taxiway lights", "als": "Approach lights"}
 
 signal very_close(info)           ## a near miss bad enough to be investigated: {a, b, t, d, h, v, kind, key}

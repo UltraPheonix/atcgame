@@ -15,14 +15,12 @@ const SEE := 5.0                     ## how far away a screen can be walked up t
 const PICK_DEG := 1.2
 const SIGNALS := ["steady_green", "flashing_green", "steady_red", "flashing_red", "flashing_white", "alternating"]
 const SIGNAL_NAMES := ["Steady green", "Flashing green", "Steady red", "Flashing red", "Flashing white", "Red and green"]
-## From screen to screen with A and D, as they stand around the chair: radio, planes, the large one, the second one, talk. W goes up to the bar above.
-const NEIGHBOURS := [["voice_del", "strips_del", "delivery", "departures_del", "command_del", "atis",
-	"voice_gnd", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd",
-	"voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr", "lighting", "emergency", "runway_config"],
-	["voice_app", "strips_app", "radar_app", "order_app", "command_app", "weather_app"],
-	["bar_del_l", "bar_del", "bar_del_r"], ["bar_gnd_l", "bar_gnd", "bar_gnd_r"], ["bar_twr_l", "bar_twr", "bar_twr_r"], ["bar_app_l", "bar_app", "bar_app_r"],
+## From screen to screen with A and D, as they stand around the chair: voice panel, map, radio.
+const NEIGHBOURS := [["voice_del", "work_del", "talk_del", "atis",
+	"voice_gnd", "work_gnd", "talk_gnd",
+	"voice_twr", "work_twr", "talk_twr", "lighting", "emergency", "runway_config"],
+	["voice_app", "work_app", "talk_app", "weather_app"],
 	["mon_sys", "mon_net", "mon_list"], ["mon_log", "mon_power", "mon_load"], ["mon_cam2", "mon_cam", "mon_cam3"], ["mon_wx", "mon_airport", "mon_field"]]
-const ABOVE := {"voice": "_l", "strips": "_l", "delivery": "", "asde": "", "radar_app": "", "radar_twr": "_r", "gates": "_r", "departures": "_r", "order": "_r", "command": "_r"}
 
 var camera: Camera3D
 var aim_aircraft: Aircraft = null
@@ -236,7 +234,6 @@ func _key(e: InputEventKey) -> void:
 		elif e.is_action("walk_back") or e.is_action("use"): unfocus()
 		elif e.is_action("walk_left"): _neighbour(-1)
 		elif e.is_action("walk_right"): _neighbour(1)
-		elif e.is_action("walk_forward"): _up()
 		elif e.is_action("zoom_in"): magnify(1.35)
 		elif e.is_action("zoom_out"): magnify(1.0 / 1.35)
 		else: _goto_key(e)
@@ -363,15 +360,6 @@ func _neighbour(d: int) -> void:
 		if i >= 0 and i < row.size(): focus_panel(row[i])
 		return
 
-## The part of the status bar that stands above this screen.
-func _up() -> void:
-	var to := above(focused_panel_id)
-	if to != "" and _tower.panels.has(to): focus_panel(to)
-
-static func above(id: String) -> String:
-	var k: Variant = ABOVE.get(id, ABOVE.get(id.get_slice("_", 0))); var pos := String(_position_of(id)).to_lower()
-	return "bar_" + pos + str(k) if k != null and pos != "" else ""
-
 static func _position_of(id: String) -> StringName:
 	return PanelRegistry.P[id].ctx.get("position", &"")
 
@@ -433,11 +421,12 @@ const MAPS := ["panels/radar.gd", "panels/surface.gd"]                          
 const LISTS := ["panels/strips.gd", "panels/voice.gd", "systems/console_screen.gd"]     ## these scroll
 
 static func has_own_zoom(p: PanelScreen) -> bool:
+	if p.content is WorkScreen: return p.content.zooms_here()      # the long glass: only over its map
 	return MAPS.any(func(m: String) -> bool: return String(PanelRegistry.P[p.id].script).ends_with(m))
 
 ## Does the wheel already do something where the pointer is: a list, a map, a knob?
 static func takes_wheel(p: PanelScreen) -> bool:
-	if has_own_zoom(p) or LISTS.any(func(m: String) -> bool: return String(PanelRegistry.P[p.id].script).ends_with(m)): return true
+	if has_own_zoom(p) or p.content is WorkScreen and p.content.scrolls_here() or LISTS.any(func(m: String) -> bool: return String(PanelRegistry.P[p.id].script).ends_with(m)): return true
 	var c: Node = p.viewport.gui_get_hovered_control()
 	while c is Control:
 		if c is ScrollContainer or c.has_method("turn_to") or c.has_method("scroll_by"): return true

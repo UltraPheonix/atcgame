@@ -35,7 +35,6 @@
 = Squawk | Four digits that name a plane on the radar.
 = Stand | A parking place. With a bridge it is called a gate.
 = STAR | A planned way in.
-= Strip | A small card with everything about one flight.
 = Tailwind | Wind from behind. Bad for landing.
 = Taxi | To roll on the ground.
 = Vectors | Headings from a controller, one after the other.

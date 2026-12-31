@@ -5,7 +5,7 @@ extends Node3D
 ## entry of StationPlaces.DESKS. All of them share their meshes and materials; what lies on the wood differs from desk to desk.
 
 const P := preload("res://tower/station_places.gd")
-const MODEL := "res://assets/tower/station_desk.glb"
+const MODEL := "res://assets/tower/station_desk_two.glb"
 const WARM := Vector3(1.0, 0.80, 0.56)
 const QUIET := ["shadow", "thread", "opal", "brass", "cable_tie", "steel"]
 ## colour of the mug, what lies there

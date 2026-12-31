@@ -10,6 +10,7 @@ const C_TEXT := UiKit.M_RING_NO
 const u := 1.0
 const bright := 1.0
 var opt := {"fixes": true, "routes": false, "mva": false}
+var big := false           ## on the map glass of a desk: larger words, fewer lines
 var ahead := 1.0           ## minutes, for the note at the foot
 var ppn := 20.0            ## pixels per nm
 var ctr := Vector2.ZERO    ## nm at the middle of the scope
@@ -49,14 +50,16 @@ func _draw() -> void:
 	if opt.mva: _draw_mva(b)
 	if opt.routes: _draw_routes(b)
 	if opt.fixes: _draw_fixes(b)
-	draw_arc(o, full, 0, TAU, 180, UiKit.LINE2, 1.6, true)
-	for i in 72: # the compass on the outermost ring
+	if not big: draw_arc(o, full, 0, TAU, 180, UiKit.LINE2, 1.6, true)
+	for i in 72 if not big else 0: # the compass on the outermost ring
 		var d := Vector2.UP.rotated(deg_to_rad(i * 5.0)); var l := 14.0 if i % 6 == 0 else (8.0 if i % 2 == 0 else 5.0); draw_line(o + d * full, o + d * (full - l), C_TEXT, 1.5, true)
 		if i % 6 == 0: _t([o + d * (full - 28.0)], "%03d" % (360 if i == 0 else i * 5), C_TEXT, 6.0)
 	_draw_runways(b); r = step
-	while r <= 60.0 and (r < range_nm or ctr != Vector2.ZERO): _t([o + Vector2(12, -r * ppn + 12), o + Vector2(12, r * ppn - 12)], str(int(r)), C_TEXT, 4.0); r += step
+	while r <= 60.0 and (r < range_nm or ctr != Vector2.ZERO):
+		if not big or fmod(r, step * 2.0) == 0.0: _t([o + Vector2(12, -r * ppn + 12), o + Vector2(12, r * ppn - 12)], str(int(r)), C_TEXT, 4.0, 17 if not big else 21)
+		r += step
 	Tags.settle(words, _blocked); _names.size = size; _names.queue_redraw()
-	if ahead > 0.0: UiKit.label(self, Rect2(20, size.y - 38, size.x - 40, 30), "Line = where it will be in %s" % ("1 minute" if ahead == 1.0 else "%d minutes" % int(ahead)), 18, UiKit.FAINT)
+	if ahead > 0.0 and not big: UiKit.label(self, Rect2(20, size.y - 38, size.x - 40, 30), "Line = where it will be in %s" % ("1 minute" if ahead == 1.0 else "%d minutes" % int(ahead)), 18, UiKit.FAINT)
 
 func _ring_step() -> float: return 1.0 if range_nm <= 6.0 else (2.0 if range_nm <= 12.0 else (5.0 if range_nm <= 32.0 else 10.0))
 
@@ -70,18 +73,18 @@ func runway(pair: String) -> Rect2:
 func _draw_runways(b: float) -> void:
 	for k in Airport.PAIRS:
 		var q: Dictionary = Airport.PAIRS[k]
-		draw_line(px(_nm(Vector3(q.x0, 0, q.z))), px(_nm(Vector3(q.x1, 0, q.z))), UiKit.TEXT, maxf(3.0, 0.025 * ppn), true)
+		draw_line(px(_nm(Vector3(q.x0, 0, q.z))), px(_nm(Vector3(q.x1, 0, q.z))), UiKit.TEXT if not big else UiKit.ON, maxf(3.0 if not big else 5.0, 0.025 * ppn), true)
 	for id in Airport.RWY:
 		var arr: bool = Sim.rwy_config.arr.has(id)
 		if not arr: continue
-		var r: Dictionary = Airport.RWY[id]; var back := Units.dir(r.hdg + 180.0); var bd := Vector2(back.x, -back.z); var o := _nm(r.thr); var c := UiKit.M_RING_NO; var n := Vector2(-bd.y, bd.x)
+		var r: Dictionary = Airport.RWY[id]; var back := Units.dir(r.hdg + 180.0); var bd := Vector2(back.x, -back.z); var o := _nm(r.thr); var c := UiKit.M_RING_NO if not big else UiKit.ARR; var n := Vector2(-bd.y, bd.x)
 		for i in 15: draw_line(px(o + bd * (i + 0.12)), px(o + bd * (i + 0.88)), Color(c, c.a * 0.75), 1.3 * u, true)
 		for i in range(1, 16):
 			var h := (0.42 if i % 5 == 0 else 0.2) if range_nm > 14.0 else (0.22 if i % 5 == 0 else 0.1)
 			var hp := maxf(h * ppn, (8.0 if i % 5 == 0 else 4.0) * u); var p := px(o + bd * i); var np := Vector2(n.x, -n.y)
 			draw_line(p - np * hp, p + np * hp, c, 1.4 * u, true)
 			var away := np * (hp + 20.0 * u) * (1.0 if r.pair == "09R/27L" else -1.0) * (1.0 if np.y > 0 else -1.0)
-			if i % 5 == 0 and ppn > 16.0 * u: _t([p + away, p - away], str(i), Color(C_TEXT, b * 0.9), 6.0)
+			if i % 5 == 0 and ppn > 16.0 * u: _t([p + away, p - away], str(i), Color(C_TEXT, b * 0.9), 6.0, 17 if not big else 21)
 
 func _draw_routes(b: float) -> void:
 	for f in Airport.ARR_FIXES:
@@ -99,7 +102,7 @@ func _draw_fixes(b: float) -> void:
 		var p := px(Airport.FIXES[f]); var c := UiKit.M_RING_NO.lightened(0.15)
 		var s := 6.5 * u
 		draw_polyline(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s, s * 0.8), p + Vector2(-s, s * 0.8), p + Vector2(0, -s)]), c, 1.5 * u, true)
-		if range_nm < 55.0: _t([p + Vector2(0, 21 * u), p - Vector2(0, 22 * u), p + Vector2(48 * u, 0), p - Vector2(48 * u, 0)], f, c, 10.0)
+		if range_nm < 55.0: _t([p + Vector2(0, 21 * u), p - Vector2(0, 22 * u), p + Vector2(48 * u, 0), p - Vector2(48 * u, 0)], f, c, 10.0, 17 if not big else 21)
 
 func _draw_mva(b: float) -> void:
 	if _mva.is_empty(): _build_mva()

@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bv82eqh0lwqty"
-path="res://.godot/imported/station_desk.glb-62da2e2eb83585c4c60cfd5494cd9edb.scn"
+uid="uid://hyw7nr4y7d0d"
+path="res://.godot/imported/station_desk_two.glb-7350c749f677f5fc3c27cbf786a134ca.scn"
 
 [deps]
 
-source_file="res://assets/tower/station_desk.glb"
-dest_files=["res://.godot/imported/station_desk.glb-62da2e2eb83585c4c60cfd5494cd9edb.scn"]
+source_file="res://assets/tower/station_desk_two.glb"
+dest_files=["res://.godot/imported/station_desk_two.glb-7350c749f677f5fc3c27cbf786a134ca.scn"]
 
 [params]
 

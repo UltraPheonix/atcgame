@@ -435,6 +435,7 @@ func _fill(c: Dictionary) -> void:
 		"expert": if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND")
 	if lvl == "controller" and PanelCommon.guide(c.t) == 0:      # ten clean ones: from now on the real decisions stay open
 		for k in YOURS: add.erase(k)
+	if lvl == "controller": add.merge(_asked(c), true)
 	var allowed := {}
 	var trial2 := _public(c); trial2.merge(add)
 	for s in InstructionBook.slots(trial2, ac, pos):
@@ -444,6 +445,14 @@ func _fill(c: Dictionary) -> void:
 		if c.has(k) or not (allowed.has(k) or k == "via"): continue
 		c[k] = add[k]
 		if k != "via": b[k] = "game"
+
+## What the pilot has named himself stands in the answer to it at every level but the last: he asks to cross 27L, so 27L it is, and then he goes on. It can still be changed.
+const ASKED := {"CROSS/CROSS": ["runway", "after"], "TAKEOFF/TAKEOFF": ["runway"], "TAKEOFF/LUAW": ["runway"], "LANDING/LAND": ["runway"], "LANDING/CONTINUE": ["runway"], "TAXI_IN/TAXI_GATE": ["stand"]}
+func _asked(c: Dictionary) -> Dictionary:
+	var keys: Array = ASKED.get("%s/%s" % [ac.request, c.t], []); var out := {}; if keys.is_empty(): return out
+	var t := InstructionBook.truth(_public(c), ac, pos); t["after"] = ""; if ac.stand != "": t["stand"] = ac.stand
+	for k in keys: if t.has(k): out[k] = t[k]
+	return out
 
 ## The wind has turned since it was last said: the blank opens again. An expert has to notice that alone.
 func _stale(c: Dictionary, key: String, lvl: String) -> bool:

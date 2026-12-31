@@ -3,9 +3,18 @@ extends RefCounted
 ## Every screen in the tower: which script draws it, its pixel size, its physical size (m) and context handed to setup(ctx).
 
 const P := {
-	# The four stations, a desk with three faces: left the radio panel and Planes, in the middle the large screen, right the middle one and Talk. The status bar above bends with them:
-	# bar_x_l time and weather, bar_x runways, bar_x_r the warning and what works. 0.45 mm per pixel, see docs/screens/KIT.md.
+	# The four stations: voice panel, map, radio (ONE_SCREEN.md), 0.45 mm per pixel, see docs/screens/KIT.md. The separate screens from before (strips_, asde_, radar_, command_, bar_, ...) are further down:
+	# they stand on no desk any more, but the new glasses are built on some of their scripts, and tests use them.
 	# A script that does not exist yet is shown as black glass with its name.
+	# the two glasses of a desk: the map with everybody on it (panels/work.gd), and beside it the radio (panels/talk_page.gd). What is chosen on one is chosen on the other
+	"work_twr": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"TWR"}, "title": "Tower"},
+	"talk_twr": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"TWR", "page": "res://panels/talk_page.gd"}, "title": "Radio"},
+	"work_gnd": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"GND"}, "title": "Ground"},
+	"talk_gnd": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"GND", "page": "res://panels/talk_gnd.gd"}, "title": "Radio"},
+	"work_app": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"APP"}, "title": "Approach"},
+	"talk_app": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"APP", "page": "res://panels/talk_app.gd"}, "title": "Radio"},
+	"work_del": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"DEL"}, "title": "Delivery"},
+	"talk_del": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"DEL", "page": "res://panels/talk_del.gd"}, "title": "Radio"},
 	"strips_del": {"script": "res://panels/strips.gd", "res": Vector2i(689, 1040), "size": Vector2(0.31, 0.468), "strip": {"width": 0.284, "x": -0.020}, "ctx": {"position": &"DEL"}, "title": "Planes"},
 	"delivery": {"script": "res://panels/delivery.gd", "res": Vector2i(1378, 1040), "size": Vector2(0.62, 0.468), "strip": {"width": 0.545}, "ctx": {"position": &"DEL"}, "title": "Flight plan"},
 	"departures_del": {"script": "res://panels/departures.gd", "res": Vector2i(849, 1040), "size": Vector2(0.382, 0.468), "strip": {"width": 0.356, "x": 0.017}, "ctx": {"position": &"DEL"}, "title": "Departures"},
@@ -110,3 +119,6 @@ const P := {
 	"train_desk": {"script": "res://floors/train_panel.gd", "res": Vector2i(1280, 800), "size": Vector2(0.68, 0.425), "ctx": {}, "title": "Training"},
 	# ---- end new floors ----
 }
+## The separate screens the desks had before the two glasses, by their first word; and all the others, that really stand in the tower.
+const OLD := ["strips", "asde", "radar", "gates", "order", "departures", "command", "bar", "delivery"]
+static func standing() -> Array: return P.keys().filter(func(id: String) -> bool: return not id.get_slice("_", 0) in OLD)

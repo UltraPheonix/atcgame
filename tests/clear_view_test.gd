@@ -17,7 +17,7 @@ func run() -> Array:
 	var t: Node3D = Game.tower; var seen := func() -> Array: return tree.root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null and m.is_visible_in_tree())
 	var all: Array = seen.call(); print("%d screens, %d meshes" % [t.panels.size(), all.size()])
 	if OS.get_cmdline_user_args().has("--why"):
-		var q: PanelScreen = t.panels.asde_twr; for m: MeshInstance3D in all: if (m.global_transform * m.mesh.get_aabb()).intersects(AABB(q.global_position, Vector3.ZERO).grow(0.3)): var k := m.mesh.generate_triangle_mesh(); print("  near %s/%s surfaces %d faces %d solid %s" % [m.get_parent().name, m.name, m.mesh.get_surface_count(), k.get_faces().size() / 3 if k else -1, _solid(m)])
+		var q: PanelScreen = t.panels.work_twr; for m: MeshInstance3D in all: if (m.global_transform * m.mesh.get_aabb()).intersects(AABB(q.global_position, Vector3.ZERO).grow(0.3)): var k := m.mesh.generate_triangle_mesh(); print("  near %s/%s surfaces %d faces %d solid %s" % [m.get_parent().name, m.name, m.mesh.get_surface_count(), k.get_faces().size() / 3 if k else -1, _solid(m)])
 	# floor by floor, the way somebody sees it who stands there: the other floors are not drawn then
 	var ids: Array = t.panels.keys(); var on := {}; var here: StringName = &"12"
 	for id in ids: on[id] = t.floors.level_at(t.to_local(t.panels[id].global_position)) if t.floors != null else here

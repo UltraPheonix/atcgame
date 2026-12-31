@@ -34,7 +34,7 @@ func run() -> Array:
 	t = Game.tower; p = Game.player; Game.start_shift({"seed": 3}); load("res://core/mock_traffic.gd").populate(); Sim.running = false
 	for i in 20: await tree.physics_frame
 	# the service console is the one screen that is not ours: systems/room/ hangs it into its server rack and adds it to tower.panels
-	var ours := PanelRegistry.P.keys(); var room: bool = main.mods.has("systems") and is_instance_valid(t.panels.get("console"))
+	var ours := PanelRegistry.standing(); var room: bool = main.mods.has("systems") and is_instance_valid(t.panels.get("console"))
 	if not room: ours.erase("console"); print("note: no equipment room loaded, \"console\" not expected")
 	for id in ours: check(t.panels.has(id), "panel missing: " + id)
 	check(t.panels.size() == ours.size(), "panel count %d, expected %d" % [t.panels.size(), ours.size()])
@@ -97,7 +97,7 @@ func run() -> Array:
 		var pn: PanelScreen = t.panels[id]; var c: Camera3D = p.camera; var px: Vector2 = p._panel_point(pn, c.unproject_position(pn.global_position)); check(px.distance_to(Vector2(pn.res) * 0.5) < 3.0, "pointer mapping on %s: %s" % [id, px])
 		# nothing solid between the eye and the screen
 		var hit := c.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(c.global_position, pn.global_position, 1 | 4)); check(hit.is_empty() or hit.collider.has_meta("panel") and hit.collider.get_meta("panel") == pn, "view of %s blocked by %s at %s, %.2f m before the screen" % [id, hit.get("collider"), to_local_(hit), (hit.get("position", pn.global_position) - pn.global_position).length()])
-	p.unfocus(); check(got.has("radar_twr") and got[-1] == "", "focus signals")
+	p.unfocus(); check(got.has("work_twr") and got[-1] == "", "focus signals")
 	# looking at things from the tower position
 	p.go_to_position(&"TWR"); for i in 110: await tree.physics_frame
 	for ac in Sim.aircraft:
@@ -105,8 +105,8 @@ func run() -> Array:
 		var v: Vector3 = ac.pos - p.camera.global_position; p.yaw = atan2(-v.x, -v.z); p.pitch = asin(v.normalized().y); for i in 4: await tree.process_frame
 		check(p.aim_aircraft == ac, "sees %s on final" % ac.callsign)
 	p._click(false); check(Game.selected != null, "click selects"); Game.select(null)
-	var pn2: PanelScreen = t.panels.radar_twr; var v2: Vector3 = pn2.global_position - p.camera.global_position; p.yaw = atan2(-v2.x, -v2.z); p.pitch = asin(v2.normalized().y); for i in 4: await tree.process_frame
-	check(p._panel == pn2 and not p._panel_far, "touches the radar from the standing position (%s)" % p.prompt_text)
+	var pn2: PanelScreen = t.panels.work_twr; var v2: Vector3 = pn2.global_position - p.camera.global_position; p.yaw = atan2(-v2.x, -v2.z); p.pitch = asin(v2.normalized().y); for i in 4: await tree.process_frame
+	check(p._panel == pn2 and not p._panel_far, "touches the map from the standing position (%s)" % p.prompt_text)
 	# signal lamp
 	var sent := []; Bus.command_executed.connect(func(_a, c): sent.append(c))
 	p.take_light_gun(); p.gun_signal = 2; var tg: Aircraft = null

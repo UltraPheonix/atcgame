@@ -457,7 +457,7 @@ def guests():
         for a in places:
             for o in solid: c = o.copy(); bpy.context.collection.objects.link(c); c.matrix_world = C @ (m12(a) if isinstance(a, (list, tuple)) else a) @ C.inverted() @ o.matrix_world; out.append(c)
         for o in new: bpy.data.objects.remove(o)
-    bring("/assets/tower/station_desk.glb", [desk.base(k) for k in desk.STAND]); bring("/assets/boss/boss_desk.glb", [OUT["SPOTS"]["boss_desk"][0]])
+    bring("/assets/tower/station_desk_two.glb", [desk.base(k) for k in desk.STAND]); bring("/assets/boss/boss_desk.glb", [OUT["SPOTS"]["boss_desk"][0]])
     return out
 
 def bake(obs, samples):

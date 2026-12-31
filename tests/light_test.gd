@@ -100,7 +100,7 @@ func _lens() -> void:
 	var on_screen: bool = p.camera.is_position_in_frustum(thr); print("  chair: turned %.0f degrees, threshold in view: %s" % [rad_to_deg(p.yaw - yaw0), on_screen])
 	# hold the key: the chosen aircraft is in the middle, let go: back again. Also from a screen
 	Game.select(Sim.aircraft[0]); var ac: Aircraft = Sim.aircraft[0]; var b0: Basis = p.camera.global_basis
-	for from in ["", "radar_twr"]:
+	for from in ["", "work_twr"]:
 		if from != "": p.focus_panel(from); await _wait(60); b0 = p.camera.global_basis
 		_key(KEY_V if from == "" else KEY_ALT, true); await _wait(60); var to: Vector3 = (ac.pos + Vector3(0, 3, 0) - p.camera.global_position).normalized(); ok(-p.camera.global_basis.z.dot(to) > 0.9995, "the look at the aircraft%s misses it by %.1f degrees" % [" from a screen" if from != "" else "", rad_to_deg(acos(clampf(-p.camera.global_basis.z.dot(to), -1, 1)))])
 		_key(KEY_V if from == "" else KEY_ALT, false); await _wait(60); ok(p.camera.global_basis.is_equal_approx(b0) or (-p.camera.global_basis.z).dot(-b0.z) > 0.9999, "the head does not come back%s" % (" to the screen" if from != "" else ""))

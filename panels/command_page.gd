@@ -38,7 +38,8 @@ var meter := Control.new()               ## the row of bars: it moves twenty tim
 
 func _init() -> void:
 	super._init(); picker = PICK.new(); picker.on = self; meter.name = "Meter"; meter.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(meter)
-	meter.draw.connect(func() -> void: UiKit.wave(meter, Rect2(UiKit.SIDE, TOP + 6, size.x - 36, WAVE - 12), levels, 1.0, UiKit.DEP))
+	meter.draw.connect(func() -> void: UiKit.wave(meter, wave if wave.has_area() else Rect2(UiKit.SIDE, TOP + 6, size.x - 36, WAVE - 12), levels, 1.0, UiKit.DEP))
+var wave := Rect2()                      ## where they stand, if not at the usual place
 
 func page() -> String:
 	if panel.ac() == null: return ""
@@ -155,10 +156,15 @@ func update(force := false) -> void:
 		for x in fresh: if by_id.has(x.ac): old.append(x)
 		fresh = old
 	var s := "%s|%s|%d" % [Game.selected.id if Game.selected else -1, Game.is_player(panel.position_id), Radio.log.size()]
-	for x in fresh: s += "|%d%s%d" % [x.ac.id, x.text, int(Sim.time - x.since) if x.calling else -1]
+	for x in fresh: s += "|%d%s%d" % [x.ac.id, x.text, int(Sim.time - x.since) if x.calling and counts else -1]
+	s += also()
 	list = fresh
 	if s == _sig and not force: return
 	_sig = s; panel.show_now()
+
+var counts := true                       ## the waiting times are drawn with the page: once a second
+func second() -> void: queue_redraw()    ## another second has begun
+func also() -> String: return ""         ## what else has to be true for the page to stay as it is
 
 func _nobody(y: float) -> void:
 	var calling := list.filter(func(x): return x.calling).size(); var here := Game.is_player(panel.position_id); var bottom := size.y - FOOT; var rh := UiKit.STRIP_H

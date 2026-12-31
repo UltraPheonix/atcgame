@@ -1,23 +1,26 @@
 # The kit: how to build a screen
 
-`ui/kit.gd` (`UiKit`), `ui/kit_field.gd` (`KitField`) and `ui/kit_labels.gd` (`KitLabels`). Every colour, size and shape comes from here: **no `Color("...")` in a panel.** The rules are in `SCREENS.md`,
+`ui/kit.gd` (`UiKit`), `ui/kit_field.gd` (`KitField`) and `ui/kit_labels.gd` (`KitLabels`). Every colour, size and shape comes from here: **no `Color("...")` in a panel.** What they look like (letters, colours, sizes, thickness of lines, the shape of a row, a key, a blank, a plane and its label) stands in `ui/style.gd` alone; a new look is a copy of that file, named in the line `const Style` of `ui/kit.gd`. The rules are in `SCREENS.md`,
 the targets are `tower_station.jpg` and `boss_desk_busy.jpg` beside this file, all parts in one picture: `kit.jpg` (made by the suite `kit_look`, `--out=dir`).
 The look: grids with 2 px hairlines, a small grey caption with its value, no round corners, no coloured buttons. Orange only for what needs the player now, red only for danger.
 
 ## Station screens
 All four stations have the same frame. **0.45 mm per pixel**, every main screen is 1040 pixels high, so all text has the same size everywhere. Sizes and ids are in `core/panel_registry.gd`:
 
-| | Planes 689 | large 1378 | second 849 | Talk 640 | status bar in three parts, 1789 + 1911 + 1789 x 140 |
-|---|---|---|---|---|---|
-| Delivery | `strips_del` | `delivery` Flight plan | `departures_del` (panels/departures.gd) | `command_del` | `bar_del` |
-| Ground | `strips_gnd` | `asde_gnd` Ground | `gates_gnd` (panels/gates.gd) | `command_gnd` | `bar_gnd` |
-| Tower | `strips_twr` | `asde_twr` Ground | `radar_twr` Air | `command_twr` | `bar_twr` |
-| Approach | `strips_app` | `radar_app` Air | `order_app` Landing order (panels/landing_order.gd) | `command_app` | `bar_app` |
+| | map 2400 x 1040 | radio 860 x 1040 | voice panel |
+|---|---|---|---|
+| Delivery | `work_del` | `talk_del` | `voice_del` |
+| Ground | `work_gnd` | `talk_gnd` | `voice_gnd` |
+| Tower | `work_twr` | `talk_twr` | `voice_twr` |
+| Approach | `work_app` | `talk_app` | `voice_app` |
+
+The parts of a map glass are files of their own (`panels/work_*.gd`), put together by `panels/work.gd`. The radio glass is `panels/command.gd` with the page named in `ctx`. The screens from before (`strips_*`, `asde_*`,
+`radar_*`, `command_*`, ...) stand on no desk any more; some of their scripts are what the new ones are built on.
 
 A script that does not exist yet shows black glass with its name, so just create the file. Other desks (ramp, airfield, flow, systems, boss): use the same frame and the same scale if you can;
 with another scale pass `k = 0.45 / your millimetres per pixel` as the last argument of every part.
 
-## Colours (one table at the top of ui/kit.gd)
+## Colours (one table at the top of ui/style.gd)
 `BG` glass, `UP` top line and headlines, `UP2` the chosen row, `UP3` on or under the pointer, `LINE` the hairline, `LINE2` edges and scales, `ON` white (callsigns, titles, chosen), `TEXT`, `DIM` captions, `FAINT`.
 `ARR` arriving, `DEP` departing, `CAR` vehicles, `WAIT` needs you (ground `WAIT_BG`), `BAD` danger (`BAD_BG`), `GO` free or good. Maps: `M_...`.
 The old names (`RAISED`, `ACCENT`, `WARN`, `ALERT`, `GOOD`, ...) still work and point at these.
@@ -108,17 +111,16 @@ Several keys in a block: `{"kind": "keys", "cols": 3, "keys": [{"id", "text", "p
 `read` is asked five times a second, so the control follows when the screen changes by itself. Room: a knob 40 mm, a turn switch 60 to 80 mm, a toggle 25 mm, a key 22 mm or more; the suite `strip_look` finds what
 does not fit and makes a picture (`--out=dir`). In the program: `panel.strip.control("zoom")` is a `Hw`, `.turn(1)`, `.push()`, `.value`.
 
-## The desk under the screens (tools/make_tower.py)
-`station("TWR", middle, d0, y0, top)` puts one row on its desk: four screens on slim arms, the outer two folded inwards by 6 degrees, 12 mm between the frames, 36 degrees up from flat, the status bar above
-them, and a foot for every metal strip. The ids of a row stand in `ROWS`, the middle of each row (and of its chair) in `TS`. Things lie between the stations or at the ends, never in front of a row.
+## The desk under the screens (tools/make_station_desk.py)
+One curved desk for all four stations: `assets/tower/station_desk_two.glb`, with the voice panel at the left, the map in the middle and the radio at the right. `STAND` says where each desk stands. After a change of a place
+only: `python3 tools/make_station_desk.py --places` writes `tower/station_places.gd` and the screens in `tower/layout.gd`; without `--places` it also makes the model with its light. Never change those by hand.
 
 | Check | Suite |
 |---|---|
-| even gaps, no screen seen aslant, strips clear of each other, both runways over the bar from the chair | `station_desk` |
+| no glass over another one or over a metal strip, the order of A and D | `station_order` |
 | nothing in front of a screen or a switch | `clear_view` |
-| words | `station_look --mock`, `panels_audit --only=... --states=calm,busy,picked,storm,fault,night` |
-
-After a change: `python3 tools/make_tower.py --reuse=OLD.glb` (a copy of `assets/tower/tower.glb`) keeps the baked light and takes two minutes. `tower/layout.gd` and the model are made by the tool, never by hand.
+| what both glasses do, every order can be reached, no label on another one | `work --desk=GND` |
+| words | `station_look --pos=gnd`, `panels_audit --only=... --states=calm,busy,picked,storm,fault,night` |
 
 ## Check your screen
 `tests/panels_audit_test.gd` photographs any screen in the running game and finds text that overlaps, is cut off or too small:

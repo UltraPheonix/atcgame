@@ -122,7 +122,7 @@ func _lesson() -> void:
 ## Leaning in to a screen with a metal strip the numbers press its keys, and nothing else: nobody is lifted out of the chair.
 func _digits() -> void:
 	await shift(); await sit(&"DEL"); var n := 0
-	for id: String in ["command_del", "strips_del", "asde_twr", "asde_gnd", "voice_twr"]:
+	for id: String in ["command_del", "strips_del", "work_twr", "work_gnd", "voice_twr"]:
 		var s: ControlStrip = t.panels[id].strip; if s == null: ok(false, id + " has no strip"); continue
 		if not p.seated: await sit(&"DEL")
 		for k: int in range(s.keys.size() + 1, 7): n += 1; p.focus_panel(id); key(KEY_0 + k as Key); ok(p.focused_panel_id == id and p.seated != null, "%s: number %d, for which it has no key, lifts the player out of the chair" % [id, k])
@@ -158,8 +158,8 @@ func _crash_screen() -> void:
 
 ## What the hands can do is written where one looks: under the dot, above the pointer, or at the foot of the picture.
 func _hints() -> void:
-	await shift(); var v: Control = main.mods.hud.view; main.mods.hud.visible = true; await sit(&"DEL"); p.focus_panel("asde_gnd"); await wait(60)
-	var strip: ControlStrip = t.panels["asde_gnd"].strip; var h := strip.control("zoom"); p.set_physics_process(false); p.set_process(false); p._thing = h; p.prompt_text = p._prompt(); ok(p.prompt_text != "", "no words for the knob")
+	await shift(); var v: Control = main.mods.hud.view; main.mods.hud.visible = true; await sit(&"DEL"); p.focus_panel("work_gnd"); await wait(60)
+	var strip: ControlStrip = t.panels["work_gnd"].strip; var h := strip.control("zoom"); p.set_physics_process(false); p.set_process(false); p._thing = h; p.prompt_text = p._prompt(); ok(p.prompt_text != "", "no words for the knob")
 	said.clear(); v.queue_redraw(); await tree.process_frame; await tree.process_frame; ok(has(said, p.prompt_text), "leaning in, the pointer on a knob: nothing says that Q and E turn it")
 	p.unfocus(); p.set_cursor_mode(true); p._thing = h; p.prompt_text = "Click   Test lamp"; said.clear(); v.queue_redraw(); await tree.process_frame; await tree.process_frame; ok(has(said, "Test lamp"), "with the free pointer on a switch no words appear")
 	p._thing = null; p.prompt_text = "Q  Incidents  E"; said.clear(); v.queue_redraw(); await tree.process_frame; await tree.process_frame; ok(has(said, "Incidents"), "words for the hands at the desk of the boss do not appear")
