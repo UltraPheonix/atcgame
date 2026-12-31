@@ -115,33 +115,20 @@ def stage_colour():
 def save_mesh(name, P, N, I, extra=None):
     d = os.path.join(CACHE, name); P.astype("<f4").tofile(d + ".pos"); N.astype("<f4").tofile(d + ".nrm"); I.astype("<i4").tofile(d + ".idx")
 
+exec(open(os.path.join(ROOT, "tools", "make_world_land.py")).read())
+
 def stage_mesh():
-    meta = {"terrain": [], "sea": []}; SEC, NS = 1440, 16
-    r = [0.0, 220.0, 440.0, 600.0]
-    while r[-1] < 31500: r.append(r[-1] + max(9.0, min(r[-1] * 0.0105, 260)))
-    r = np.array(r, F); th = np.linspace(0, 2 * np.pi, SEC + 1, dtype=np.float64); log("rings", len(r))
-    for s in range(NS):
-        a = th[s * SEC // NS:(s + 1) * SEC // NS + 1]; R, A = np.meshgrid(r, a); x, z = (R * np.sin(A)).astype(F), (-R * np.cos(A)).astype(F)
-        h = height(x, z); e = np.maximum(4.0, R * 0.006); hx = (height(x + e, z) - height(x - e, z)) / (2 * e); hz = (height(x, z + e) - height(x, z - e)) / (2 * e)
-        N = np.stack([-hx, np.ones_like(h), -hz], -1); N /= np.linalg.norm(N, axis=-1, keepdims=True)
-        P = np.stack([x, h - drop(x, z), z], -1); na, nr = R.shape
-        idx = np.arange(na * nr).reshape(na, nr); a0, b0, c0, d0 = idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]
-        q = np.stack([a0, c0, b0, a0, d0, c0], -1).reshape(-1, 6)
-        hq = h.ravel()[np.stack([a0, b0, c0, d0], -1).reshape(-1, 4)]; q = q[hq.max(1) > -11.5]
-        P, N = P.reshape(-1, 3), N.reshape(-1, 3); used = np.unique(q); mp = np.full(len(P), -1, np.int64); mp[used] = np.arange(len(used))
-        save_mesh("terrain_%02d" % s, P[used], N[used], mp[q].ravel()); meta["terrain"].append(int(len(used))); 
-    log("terrain verts", sum(meta["terrain"]))
-    # sea: coarse polar disc, only where there is water nearby
-    SEC2 = 720; r = [1100.0]
-    while r[-1] < 62000: r.append(r[-1] + max(40.0, r[-1] * 0.05))
-    r = np.array(r, F); th = np.linspace(0, 2 * np.pi, SEC2 + 1); 
+    meta = {"terrain": stage_land(), "sea": []}
+    # sea: coarse polar disc, only where there is water nearby. Where water is, is asked on a fine grid; what is drawn are blocks of 3 x 2 of its squares (the shader does the rest)
+    SEC2, BA, BR = 720, 3, 2; r = [1100.0]
+    while r[-1] < 62000 or len(r) % BR != 1: r.append(r[-1] + max(40.0, r[-1] * 0.05))
+    r = np.array(r, F); th = np.linspace(0, 2 * np.pi, SEC2 + 1)
     for s in range(8):
         a = th[s * SEC2 // 8:(s + 1) * SEC2 // 8 + 1]; R, A = np.meshgrid(r, a); x, z = (R * np.sin(A)).astype(F), (-R * np.cos(A)).astype(F)
         sd = shore(x, z); far = np.maximum(np.abs(x), np.abs(z)) > 33000; sd = np.where(far, np.where(x > 14000, -500, 500), sd)
-        P = np.stack([x, SEA - drop(x, z).astype(F), z], -1); na, nr = R.shape
-        idx = np.arange(na * nr).reshape(na, nr); a0, b0, c0, d0 = idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]
-        Q = np.stack([a0, b0, c0, d0], -1).reshape(-1, 4); q = np.stack([a0, c0, b0, a0, d0, c0], -1).reshape(-1, 6)
-        wet = ndi.minimum_filter(sd, 3).ravel(); q = q[wet[Q].min(1) < np.maximum(60, R.ravel()[Q].max(1) * 0.03)]
+        P = np.stack([x, SEA - drop(x, z).astype(F), z], -1); na, nr = R.shape; wet = ndi.minimum_filter(sd, 3); corners = lambda M: np.stack([M[:-1, :-1], M[1:, :-1], M[1:, 1:], M[:-1, 1:]], -1)
+        keep = corners(wet).min(-1) < np.maximum(60, corners(R).max(-1) * 0.03); keep = keep.reshape((na - 1) // BA, BA, (nr - 1) // BR, BR).any((1, 3))
+        idx = np.arange(na * nr).reshape(na, nr)[::BA, ::BR]; a0, b0, c0, d0 = idx[:-1, :-1], idx[1:, :-1], idx[1:, 1:], idx[:-1, 1:]; q = np.stack([a0, c0, b0, a0, d0, c0], -1)[keep]
         P = P.reshape(-1, 3); used = np.unique(q); mp = np.full(len(P), -1, np.int64); mp[used] = np.arange(len(used))
         N = np.zeros((len(used), 3), F); N[:, 1] = 1; save_mesh("sea_%02d" % s, P[used], N, mp[q].ravel()); meta["sea"].append(int(len(used)))
     json.dump(meta, open(os.path.join(CACHE, "mesh.json"), "w")); log("sea verts", sum(meta["sea"]))
