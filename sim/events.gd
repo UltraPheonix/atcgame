@@ -16,6 +16,7 @@ var enabled := false
 var current := {}
 var history: Array = []
 var _next := 0.0
+var _sure := ""                         ## the shift promises this one: it comes first
 var _chk := 0.0
 var _alert_id := ""
 var stories := Stories.new()
@@ -27,7 +28,7 @@ func setup(s) -> void:
 	rng.seed = hash("events") + int(cfg.get("seed", 1))
 	stories.setup(self)
 	if not Bus.command_executed.is_connected(_order): Bus.command_executed.connect(_order)
-	enabled = cfg.get("events", false); current = {}; _side = {}; history.clear(); _chk = 0.0; _alert_id = ""
+	enabled = cfg.get("events", false); _sure = str(cfg.get("event", "")); current = {}; _side = {}; history.clear(); _chk = 0.0; _alert_id = ""
 	_next = QUIET_START + rng.randf_range(30.0, 200.0) * lerpf(1.6, 0.8, _load())
 
 func close() -> void:
@@ -56,6 +57,9 @@ func step(dt: float) -> void:
 	if not current.is_empty(): _run(); _run_side(); return
 	if not _side.is_empty(): current = _side; _alert_id = _side.alert; _side = {}; _run(); return
 	if not enabled or sim.time < maxf(_next, QUIET_START) or _busy(): return
+	if _sure != "":
+		if _candidate(_sure) != null: var k := _sure; _sure = ""; trigger(k)
+		return
 	var pool := {}
 	for k in KINDS:
 		var w: float = WEIGHT[k] * (Life.it.weight(k) if Life.it != null else 1.0)

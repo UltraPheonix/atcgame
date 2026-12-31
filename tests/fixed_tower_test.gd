@@ -15,10 +15,68 @@ func run() -> Array:
 	for m in ["world", "airfield", "aircraft"]: if main.mods.has(m): main.mods[m].queue_free(); main.mods.erase(m)
 	Game.world = null; await frames(6); p = Game.player; t = Game.tower
 	Game.start_shift({"seed": 3, "events": false, "traffic": 0.0, "dynamic_weather": false}); await frames(6)
-	for part in ["stairs"]:
+	for part in ["stairs", "chair", "answers", "quiet", "machines", "promised"]:
 		var was := f.size(); var t0 := Time.get_ticks_msec(); await call("_" + part); print("  %-12s %s, %d ms" % [part, "ok" if f.size() == was else "%d problems" % (f.size() - was), Time.get_ticks_msec() - t0])
 	Game.to_menu(); await frames(2); main.queue_free(); await frames(2)
 	return f
+
+func key(k: Key) -> void:
+	for down in [true, false]: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down; Input.parse_input_event(e); Input.flush_buffered_events(); await frames(2)
+
+# ------------------------------------------------------------------ keys
+## In the chair: Esc pauses and leaves him in it, and the number of his own desk does not make him get up.
+func _chair() -> void:
+	p.go_to_position(&"TWR"); await frames(100); p.sit(t.chairs[&"TWR"]); await frames(100); check(p.seated != null, "he does not sit"); if p.seated == null: return
+	await key(KEY_3); await frames(60); check(p.seated != null and p.seated.pos_id == &"TWR", "the key of his own desk makes him get up")
+	await key(KEY_ESCAPE); check(Game.state == Game.State.PAUSED, "Esc in the chair does not pause"); check(p.seated != null, "Esc makes him get up")
+	if Game.state != Game.State.SHIFT: await key(KEY_ESCAPE)
+	await frames(4); check(Game.state == Game.State.SHIFT, "Esc does not go on with the shift"); p.stand_up(); await frames(60)
+
+## + and - zoom while he leans in to a screen: then they are no answer to a crew.
+func _answers() -> void:
+	var s := AirportSystems.it; check(s != null, "no airport"); if s == null: return
+	var l := LinkPrompt.new(); l.sys = s; s.add_child(l)      # without a screen the game makes none
+	var had: Array = s.questions.duplicate(); s.questions.clear(); s.questions.append({"id": 991, "text": "May we go on the runway?", "note": "", "yes": "Let them on", "no": "Not now", "urgent": false, "t": 60.0, "left": 60.0, "done": Callable()}); var here: bool = s.prompt_here; s.prompt_here = true
+	l._process(0.1); var e := InputEventKey.new(); e.physical_keycode = KEY_EQUAL; e.pressed = true
+	p.focused_panel_id = "radar_twr"; l._unhandled_key_input(e); check(s.questions.any(func(q: Dictionary) -> bool: return q.id == 991), "zooming in on a screen lets a crew on the runway"); p.focused_panel_id = ""
+	l._unhandled_key_input(e); check(not s.questions.any(func(q: Dictionary) -> bool: return q.id == 991), "on his feet + is no answer any more"); l.free()
+	s.questions.assign(had); s.prompt_here = here; check(Controls.sign_on(KEY_EQUAL) != "" and Controls.sign_on(KEY_BRACKETRIGHT).length() == 1, "no sign for a key")
+
+## In the pause and under the report nothing howls and no telephone rings.
+func _quiet() -> void:
+	var fx: Node = Game.main.mods.systems.room.fx; var h := Hotline.main(); check(h != null, "no telephone"); if h == null: return
+	h.calls.append({"id": 990, "rings": true, "urgent": true, "who": "fire", "text": "", "t": h.field.time, "line": "fire", "topic": "fire", "job": 0}); var d: DeskPhone = tree.root.find_children("*", "DeskPhone", true, false)[0]
+	Game.state = Game.State.PAUSED; fx._process(0.05); d._rings = 0; d._ring = 0.0
+	for n in fx._loops: check(fx._loops[n] == null or fx._loops[n].stream_paused, "%s goes on in the pause" % n)
+	for i in 60: d._state(h, 0.15)
+	check(d._rings == 0, "the telephone rings in the pause"); Game.state = Game.State.SHIFT; fx._process(0.05); for n in fx._loops: check(fx._loops[n] == null or not fx._loops[n].stream_paused, "%s stays silent after the pause" % n)
+	h.calls = h.calls.filter(func(c: Dictionary) -> bool: return c.get("id", 0) != 990)
+
+# ------------------------------------------------------------------ machines
+func _machines() -> void:
+	var win: Dictionary = SystemPlaces.ALARM_WINDOWS; check("transformer" in win.machines.alarms and not "transformer" in win.mains.alarms, "a warm transformer says that the mains failed")
+	# every trouble that somebody can be sent for says so in the monitoring centre
+	var w: TowerWorks = Game.main.mods.systems.works; check(w != null, "no machines"); if w == null: return
+	for kind: String in ["server_hang", "cooling_fails", "power_cut_gen_fails"]:
+		var had: Dictionary = w.active.duplicate(); w.active[kind] = {"kind": kind}; var ids := []
+		for k in w.parts: for q in w.parts[k].status(): if TowerWorks._about(kind, q.id) and w.active[kind].get("part", "house") == k: ids.append(q.id)
+		check(not ids.is_empty(), "nobody can be sent for %s" % kind); w.active = had
+
+	# the things in the basement are solid: one could walk through the red pipe, the trolleys and the shelves
+	var sp := t.get_world_3d().direct_space_state; TowerFloors.it._show(&"B"); await tree.physics_frame; await tree.physics_frame
+	for q in [["pipe", Vector3(3.34, -34.6, 0.83)], ["trolley", Vector3(8.15, -35.5, 0.48)], ["cupboard", Vector3(2.46, -35.4, 5.72)], ["shelf", Vector3(-2.0, -35.0, 4.45)]]:
+		var o := PhysicsPointQueryParameters3D.new(); o.position = t.to_global(q[1]); check(not sp.intersect_point(o).is_empty(), "one walks through the %s in the basement" % q[0])
+	TowerFloors.it._show(&"12")
+
+# ------------------------------------------------------------------ what the menu promises
+func _promised() -> void:
+	var cfg: Dictionary = {}; for q: Dictionary in preload("res://ui/main_menu.gd").SCENARIOS: if q.id == "night": cfg = q.cfg.duplicate(true)
+	check(cfg.get("event", "") == "engine", "Night freight promises no engine"); cfg.staffing = {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}      # somebody has to let them take off
+	for sd in [5, 11]:
+		cfg.seed = sd; Game.start_shift(cfg.duplicate(true)); await frames(2); Sim.running = false; var first := ""
+		for i in 8000:
+			Sim.step(0.25); if not Sim.events.history.is_empty(): first = Sim.events.history[0].kind; break
+		check(first == "engine", "the first thing to happen in Night freight is '%s'" % first); print("    seed %d: the bad engine after %.0f of %.0f minutes" % [sd, Sim.time / 60.0, float(cfg.minutes)])
 
 # ------------------------------------------------------------------ the stairs between the top room and the radar room
 const TOP := Vector3(2.9, 50.0, 3.48)            ## the edge of the top step, the landing, the last step (tools/make_tower.py)
