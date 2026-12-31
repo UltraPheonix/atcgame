@@ -68,8 +68,8 @@ func _use(rw: String) -> String:         ## one runway is closed: everything goe
 	if not Sim.closed_runways.has(b.w.pair_of(rw)): return rw
 	var o: String = {"27R": "27L", "27L": "27R", "09L": "09R", "09R": "09L"}[rw]; return o if not Sim.closed_runways.has(b.w.pair_of(o)) else rw
 func _plane(a: Aircraft, dt: float) -> void:
-	if a.phase == P.CRASHED or a.phase == P.ARRIVED: return
-	var t: float = a.tags.get("left", -1.0) - dt; a.tags.left = t; var arr := _use(Sim.rwy_config.arr[0]); var dep := _use(Sim.rwy_config.dep[0])
+	if a.phase == P.CRASHED or a.phase == P.ARRIVED or a.tags.has("excursion"): return
+	var t: float = a.tags.get("left", -1.0) - dt; a.tags.left = t; var arr := _use(str(a.tags.get("want", Sim.rwy_config.arr[0]))); var dep := _use(Sim.rwy_config.dep[0])
 	match a.phase:
 		P.ARRIVAL, P.GO_AROUND, P.FINAL:
 			if not a.tags.has("total"): t = maxf(60.0, a.sched_time - Sim.time); a.tags.left = t; a.tags.total = t; a.tags.from = a.pos
@@ -78,7 +78,8 @@ func _plane(a: Aircraft, dt: float) -> void:
 			a.fuel_min = a.fuel_min - dt / 60.0 if a.fuel_min > 0.0 else a.fuel_min; a.controller = &"TWR" if t < 120.0 else &"APP"; a.assigned_runway = arr; a.pos = (a.tags.from as Vector3).lerp(Vector3(Airport.RWY[arr].thr.x if Airport.RWY[arr].has("thr") else 0.0, 15.0, 0.0), clampf(1.0 - t / a.tags.total, 0.0, 1.0))
 			if t < 100.0 and a.phase != P.FINAL: Sim.set_phase(a, P.FINAL); a.approach_runway = arr; a.established = true
 			if t > 0.0: return
-			if _runway_free(arr, 75.0) and _manned("TWR") or a.emergency != "" and not Sim.closed_runways.has(b.w.pair_of(arr)): _last_op[b.w.pair_of(arr)] = Sim.time; a.on_ground = true; a.gs = 0.0; a.pos.y = 0.0; f.landed(arr, 40.0); Sim.landed += 1; _to(a, P.LANDING_ROLL, 45.0); a.emergency = a.emergency
+			if a.tags.has("event_go_around"): pass
+			elif _runway_free(arr, 75.0) and _manned("TWR") or a.emergency != "" and not Sim.closed_runways.has(b.w.pair_of(arr)): _last_op[b.w.pair_of(arr)] = Sim.time; a.on_ground = true; a.gs = 0.0; a.pos.y = 0.0; f.landed(arr, 40.0); Sim.landed += 1; _to(a, P.LANDING_ROLL, 45.0); a.emergency = a.emergency
 			else: a.tags.total = 420.0; a.tags.from = a.pos + Vector3(0, 600, 9000); _to(a, P.ARRIVAL, 420.0)
 		P.LANDING_ROLL: if t <= 0.0: _to(a, P.TAXI_IN, 200.0); a.controller = &"GND"
 		P.TAXI_IN:

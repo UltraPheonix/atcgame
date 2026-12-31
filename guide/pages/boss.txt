@@ -53,7 +53,24 @@ Twelve screens round your chair. You choose, plan and talk on the screens. The m
 = Well | Nobody outside has noticed. Your people trust you more.
 = Slowly | It is settled, but planes are late and it has cost money.
 = Badly | You feel it for the next hours: a closed runway, a stand out of use, fewer planes from Center, a worn-out team.
+-> boss_serious
 -> boss_talk
+=== boss_serious | When it gets serious
+About once an hour something larger begins: smoke in a plane, a wheel that does not come down, somebody inside the fence. It starts small, and at first nobody knows what it is. It then gets a page of its own on the incident screen.
+## What you see
+= *What we know* | Every sentence with a name and a time. A full square: somebody has seen it. An empty one: somebody says so. Crossed out: it was not true.
+= *There* and *On the way* | Who is at the scene, and when the others will be there.
+= *They ask you* | Questions from people at the scene. Without an answer they decide themselves after a minute or two.
+= *Speak to* | Pick somebody, and you see what you can tell him or ask him.
+= *Log* | Everything that was said and ordered, with the time.
+## Good to know
+- The chief leads at the scene. You keep everything else going, and you get him what he needs.
+- There are three fire engines and one ambulance. While the engines are out, big planes may not land.
+- The city's cars come to the west gate. It is locked. Somebody has to open it and lead them in.
+- The newspaper calls early. Say only what somebody has seen.
+- When it is over, get everybody together for five minutes. The next time it goes better.
+! Nobody tells you which sentence is the right one. Everything costs something, and you often notice only later.
+-> boss_incidents
 === boss_talk | Talking to people
 ## One of them
 1. Pick a name. You see what he is doing, and what you two have said.

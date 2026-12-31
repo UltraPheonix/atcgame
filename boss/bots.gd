@@ -27,16 +27,21 @@ func tick(dt: float) -> void:
 	var l: Array = b.incidents.list.duplicate()
 	if kind == "random":
 		if l.is_empty() or b.rng.randf() < 0.5: _anything(); return
+		for x: Dictionary in l: if not x.get("asks", []).is_empty() and b.rng.randf() < 0.6: _answers(x, 0.0); return
 		var i: Dictionary = l[b.rng.randi() % l.size()]; var all: Array = b.incidents.orders(i.id).filter(func(x): return x.ok); if not all.is_empty(): b.incidents.order(i.id, all[b.rng.randi() % all.size()].id, true); orders += 1
 		return
 	if kind == "queue": l.sort_custom(func(x, y): return x.id < y.id); l = l.slice(0, 2)
 	else: l.sort_custom(func(x, y): return _worth(x) > _worth(y))
+	for i in l: if not i.get("asks", []).is_empty(): _answers(i, 0.8 if kind == "queue" else 0.93); return
 	for i in l:
 		if i._handed != "" and (b.time - i.t0 < 25.0 or i.tasks.any(func(t): return t.state in ["going", "working"]) and i.waits != "you" and not i.large): continue      # his people are on it
 		var o: String = b.incidents.best_order(i, 0.8 if kind == "queue" else 0.93); if _useful(i, o): _do(i, o); return
 	if kind in ["urgent", "trust"] and not b.phones._wait.is_empty(): b.phones.pick_up(b.phones._wait[0].id); _t += 8.0; return
 	if kind != "random" and not b.decisions.is_empty(): b.answer(b.decisions[0].id, b.decisions[0].options[0].id); orders += 1; return
 	if kind in ["urgent", "trust"]: _quiet()
+## Somebody asks something about an emergency. skill 0 = anything
+func _answers(i: Dictionary, skill: float) -> void:
+	var q: Dictionary = i.asks[0]; var o: String = b.ops.best(i, q) if b.rng.randf() < skill else str(q.opts[b.rng.randi() % q.opts.size()][0]); orders += 1; b.ops.answer(i, q.id, o)
 func _useful(i: Dictionary, o: String) -> bool:
 	if o == "": return false
 	if o.begins_with("send:") and b.staff.p.has(o.trim_prefix("send:")): var x: Dictionary = b.staff.p[o.trim_prefix("send:")]; return x.task.is_empty() or kind != "queue" and x.task.get("incident", 0) != 0 and _worth(i) > _worth(b.incidents.get_one(x.task.incident)) * 2.2 and b.incidents.task_left(x.task) > 60.0

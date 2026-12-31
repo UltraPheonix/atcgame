@@ -13,7 +13,7 @@ experience feels very scripted and easy." "I like the phones and calls." "Not th
 ## Screens (`boss/panels/`), from the chair
 | Where | Screen | What one does there |
 |---|---|---|
-| Middle, low | Incidents | Left: what needs you, and what somebody is on. Right: what is known, what was said, whom you can send, what else you can do |
+| Middle, low | Incidents | Left: what needs you, and what somebody is on. Right: what is known, what was said, whom you can send, what else you can do. A serious emergency gets a page of its own: facts with name, time and certainty, who is there and who is coming, open questions, sentences to people, the log |
 | Middle, high | Airport | Map with four pages. Two runway cards: inspect, birds, sweep, close, reopen. Landings an hour, turning the runways |
 | Left, low | People, Gates | Send, break, take over. Timeline of the gates; fuel, bags, cleaning and boarding of the chosen plane; trucks and teams |
 | Right, low | Talk, Systems | One person, the telephones, a whole team. Machines and what hangs on them |
@@ -28,4 +28,5 @@ Keys while one leans into a screen: click, `1` to `6` for a button with a number
 - `boss/console.gd` has the plates and their names, and hands the keyboard to the screens (`Keys`).
 - `boss/desk_hand.gd` (`BossHand`) is what the boss has chosen. `give(key, f)` gives an order; when somebody asks back, the same button says "Yes, do it" for nine seconds.
 - `boss/talk.gd` (`BossTalk`): `can(id)`, `speak(id, what)`, `waiting`, `decide(id, option)`, `lines(id)`. `boss/ramp.gd` (`BossRamp`): fuel, bags, cleaning, boarding, their crews.
-- Tests: `boss_controls` presses every button and switch, `boss_desk` checks reach and sight, `boss_glass` text and pictures, `boss_evening` the balance, `boss_session` menu, first evening, saving.
+- `boss/ops/` has the serious emergencies: `ops.gd` (`BossOps`, `b.ops`: engines, ambulances, police, buses, Port Alder, questions), `op.gd` (`BossOp`, the frame: facts, questions, orders, people, telephones, the end), `around.gd` (newspaper, relatives, hospital, traffic) and one file per story. A story says only what is special: `SAY` (order -> to whom, the sentence, after how many seconds they do it alone, what they say then), `look` (may it be said now), `done`, `when` (what comes later), `ending`, `lessons`. `page.gd` draws the page, `map.gd` the scene on the airport map, `scene.gd` the cars and people outside, `small.gd` gives the ordinary incidents a question now and then.
+- Tests: `boss_ops` plays every story well, slowly and not at all (`--ops_story` prints them to read), `boss_ops_glass` takes pictures of the page, `boss_controls` presses every button and switch, `boss_desk` checks reach and sight, `boss_glass` text and pictures, `boss_evening` the balance, `boss_session` menu, first evening, saving.

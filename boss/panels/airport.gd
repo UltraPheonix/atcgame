@@ -52,7 +52,7 @@ func paint() -> void:
 		if a.emergency != "": col = UiKit.BAD
 		_field.plane(self, a, col, 24.0); if a.emergency != "" or show_ == "all" and not a.phase in [PH.PARKED, PH.ARRIVED]: _labels.add("a%d" % a.id, p, a.callsign, "", "arr" if a.is_arrival else "dep", {"r": 13.0})
 	if show_ == "all": for v: Dictionary in Sim.vehicles: if v.get("who", "") == "" and v.has("pos") and r.has_point(_field.m(v.pos)): _field.car(self, v.pos, UiKit.M_PARKED)
-	if b != null: _teams(r); _incidents(open, r, solid)
+	if b != null: _teams(r); BossOpMap.draw(self, _field, _labels, r, solid); _incidents(open, r, solid)
 	_labels.solve(r.grow(-6), 0.25, solid, [18.0, 34.0, 58.0, 90.0, 130.0]); _tidy(r.grow(-4)); _labels.draw(self)
 	draw_rect(Rect2(r.end.x, TOP, CARDS, size.y - TOP), UiKit.BG); UiKit.vline(self, r.end.x, TOP, size.y); if b != null: _runways(r.end.x)
 ## No name leaves the glass; a team that waits at home gives way to one that works

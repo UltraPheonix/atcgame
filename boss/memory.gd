@@ -1,7 +1,7 @@
 class_name BossMemory
 extends RefCounted
 ## The evening of the boss on paper: what is open, who sits where and how tired he is, what is planned, broken, closed and promised. core/freeplay.gd keeps it in the same file
-## as the airport itself (clock, weather, machines). Planes are not kept, new ones come by the timetable, so an incident with a plane in the air is told as settled.
+## as the airport itself (clock, weather, machines). Planes are not kept, new ones come by the timetable, so an incident with a plane in the air is told as settled. The serious ones with a story (boss/ops/) go on where they were.
 ##   BossMemory.of(brain)                    everything as plain data
 ##   BossMemory.into(brain, data, hours)     lays it out again, `hours` later (0 = where it was left)
 
@@ -21,8 +21,8 @@ static func _lay(o: Object, d: Variant, names: Array) -> void:
 const PART := ["id", "fault", "n", "card", "branch", "door", "cam", "way", "sites", "line", "pump", "pos", "end", "aerial", "kind", "part"]
 static func of(b: BossBrain) -> Dictionary:
 	var s := {"v": 2, "time": b.time, "hands": b._hands, "open": [], "people": {}, "seat": b.staff.seat.duplicate(), "helper": b.staff.helper.duplicate(), "joined": b.staff.joined.duplicate(), "upkeep": _read(b.upkeep, UPKEEP), "day": _read(b.day, DAY), "trust": b.phones.trust.duplicate(), "rights": b.trust.on.duplicate(), "wrong": b.trust.wrong.duplicate(), "used": b.trust.used.duplicate(),
-		"after": b.after.list.duplicate(true), "count": b.after.count.duplicate(), "rate": b.runways.rate, "seen": b.runways.seen.duplicate(), "until": b.runways.until.duplicate(), "stands": b.gates.closed_until.duplicate(), "why": {}, "debts": [], "slots": [], "director": _read(b.director, ["phase", "left", "waves", "made", "_next", "_large", "_recent"]),
-		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
+		"after": b.after.list.duplicate(true), "count": b.after.count.duplicate(), "rate": b.runways.rate, "seen": b.runways.seen.duplicate(), "until": b.runways.until.duplicate(), "stands": b.gates.closed_until.duplicate(), "why": {}, "debts": [], "slots": [], "director": _read(b.director, ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"]),
+		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "ops": b.ops.save(), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
 	for p: String in b.runways.until: s.why[p] = str(Sim.closed_runways.get(p, ""))
 	for id: String in b.staff.p: var x: Dictionary = b.staff.p[id]; s.people[id] = _pick(x, PERSON); if x.extra: s.people[id].extra = x.role
 	for d: Dictionary in b.upkeep.debts: s.debts.append({"sys": d.sys, "kind": d.kind, "text": d.text, "t": d.t, "x": _pick(d.i._x, PART), "ref": d.i.ref.duplicate(), "system": d.i.system})
@@ -30,6 +30,7 @@ static func of(b: BossBrain) -> Dictionary:
 		var c := q.duplicate(); if q.state != "planned": c.t1 = b.time + maxf(60.0, float(c.t1) - float(c.t0)); c.t0 = b.time      # begun: it is taken up again at once, however long ago that was
 		c.state = "planned"; s.slots.append(c)
 	for i: Dictionary in b.incidents.list:
+		if b.ops.of(i) != null: s.open.append({"kind": i.kind, "n": i.n, "age": b.time - i.t0, "ref": i.ref.duplicate(), "story": i.story.duplicate(true), "handed": i._handed, "op": b.ops.of(i).save()}); continue      # it goes on where it was, with its plane
 		if i._k.src == "plane" or i.kind == "flat_tyre": s.last.append({"title": i.title, "outcome": "The tyre was changed while you were away." if i.kind == "flat_tyre" else "It landed safely while you were away.", "ending": "good", "t1": b.time}); continue
 		var o := _pick(i, OPEN); o.kind = i.kind; o.n = i.n; o.age = b.time - i.t0; o.ref = i.ref.duplicate(); o.ref.ac_id = 0; o.ref.callsign = ""; o.needs = i._needs.map(func(n: Dictionary) -> Dictionary: return {"done": n.done, "left": n.left, "work": n.work}); o.used = i._used.duplicate(); o.x = _pick(i._x, PART)
 		o.services = i.services.filter(func(v: Dictionary) -> bool: return v.state in ["coming", "there", "working"]).map(func(v: Dictionary) -> Dictionary: return {"id": v.id, "left_s": v.left_s, "need": v.need, "state": "coming" if v.state == "coming" else "there", "work": v.work})
@@ -47,7 +48,7 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	b.phones.trust = Keep.fit(b.phones.trust, s.get("trust")); b.phones.log = Keep.fit([], s.get("calls")); for k: String in ["rights", "wrong", "used"]: var d: Dictionary = {"rights": b.trust.on, "wrong": b.trust.wrong, "used": b.trust.used}[k]; var v: Variant = s.get(k); if v is Dictionary: for r: String in d.keys(): d[r] = Keep.fit(d[r], v.get(r))
 	b.after.count = Keep.fit(b.after.count, s.get("count")); b.runways.rate = clampi(Keep.fit(30, s.get("rate")), 10, 36); b.incidents._next = maxi(1, Keep.fit(1, s.get("next")))
 	for p: String in Airport.PAIRS: b.runways.seen[p] = float(s.get("seen", {}).get(p, b.runways.seen[p]))
-	_people(b, s, gone); _lay(b.director, s.get("director"), ["phase", "left", "waves", "made", "_next", "_large", "_recent"])
+	_people(b, s, gone); _lay(b.director, s.get("director"), ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"])
 	# ---- what was closed stays closed
 	for a: Variant in Keep.fit([], s.get("after")): if a is Dictionary and a.has_all(["title", "text", "until", "fx", "pair", "stand"]) and a.until > b.time: b.after.list.append(a)
 	for p: String in Keep.fit({}, s.get("until")): if Airport.PAIRS.has(p) and (float(s.until[p]) <= 0.0 and gone <= 0.0 or float(s.until[p]) > b.time): b.w.close_runway(p, "boss", str(s.get("why", {}).get(p, "Closed by the boss"))); b.runways.until[p] = float(s.until[p])
@@ -59,11 +60,12 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 		elif gone > 0.0: b.upkeep.cond[q.machine] = maxf(b.upkeep.cond[q.machine], 84.0)
 	for d: Variant in Keep.fit([], s.get("debts")): if d is Dictionary and BossUpkeep.M.has(d.get("sys")): _owe(b, d)
 	# ---- and what was open is open, unless somebody had hours for it
+	b.ops.lay(Keep.fit({}, s.get("ops")))
 	if hours < 0.75:
 		for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary: _open(b, o)
 	else:
 		for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary and BossKinds.K.has(o.get("kind")): var k: Dictionary = BossKinds.K[o.kind]; b.upkeep.wear(k.sys, 12.0); if k.left != "": b.upkeep.notes.append({"t": b.time, "sys": k.sys, "text": k.left})
-	var l: int = Keep.fit(-9, s.get("lesson")); b.lesson.on = l != -9 and hours <= 0.0; b.lesson.at = -1; b.lesson.from = maxi(0, l)
+	b.ops.settle(); var l: int = Keep.fit(-9, s.get("lesson")); b.lesson.on = l != -9 and hours <= 0.0; b.lesson.at = -1; b.lesson.from = maxi(0, l)
 	b.mute = false; b.gates.plan(); b.w.desk_count(); b.gates.refresh(); b.incidents.sort(); b.touch("incidents"); b.touch("staff"); b.touch("upkeep")
 
 const REF := {"pair": "", "end": "", "stand": "", "desk": "", "machine": "", "ac_id": 0, "callsign": "", "person": ""}
@@ -109,6 +111,9 @@ static func _open(b: BossBrain, o: Dictionary) -> void:
 	# not incidents.can(): that asks whether it may happen now, in a building that is not loaded yet and has everything whole. It has happened
 	var ref: Dictionary = Keep.fit(REF, o.get("ref"))
 	if ref.stand != "" and not Airport.stands.has(ref.stand) or ref.desk != "" and not b.staff.seat.has(ref.desk): return
+	if o.get("op") is Dictionary:
+		ref.ac_id = 0; var e := b.incidents.start(k, ref, [], "", o.op); if e.is_empty(): return
+		e.t0 = b.time - float(Keep.fit(0.0, o.get("age"))); e.story = Keep.fit([], o.get("story")); var h := str(o.get("handed", "")); e._handed = h if b.staff.p.has(h) else ""; return
 	var i := b.incidents.start(k, ref, [], str(o.get("cause", ""))); if i.is_empty(): return
 	if o.get("x") is Dictionary:
 		for q: String in PART: if o.x.has(q): i._x[q] = Keep.fit(i._x.get(q), o.x[q])
