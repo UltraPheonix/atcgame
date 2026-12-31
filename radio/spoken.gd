@@ -24,6 +24,9 @@ const REST := {Mood.CALM: [0.10, 0.25], Mood.RUSH: [0.05, 0.12], Mood.TIRED: [0.
 const AIR := 0.03                 ## how loud a breath is on the radio; in an emergency 0.08
 const LOOK_UP := ["information", "stand", "gate", "cargo", "on gate", "off gate", "on stand", "off stand", "I F R", "V F R", "IFR", "VFR", "clearance to", "through", "leaving", "level", "holding", "squawk", "expect", "flight level", "departure frequency", "wind", "traffic", "number"]
                                   ## what a piece of the sentence begins with when somebody has to look at a strip, a chart or a dial for it
+## Nobody is asked to speak quicker than this (times NATURAL_TEMPO = 1.33). Above 4/3 Kokoro rounds every sound of two steps down to one: the line gets 13 % shorter at once, and in 44
+## quick lines of a shift a recogniser lost a figure, a name or a side in 12, just below it in 8 (tempo 1.34 to 1.48 against 1.33).
+const QUICKEST := 1.11
 const WPS := 2.95                 ## words a second at speed 1.0 (measured with the lines of a whole shift)
 const NUMBERS := ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner", "nine"]
 const FIGURES := ["zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
@@ -78,6 +81,7 @@ static func _make(text: String, person: Dictionary, plain: bool) -> Dictionary:
 	if Radio.voices == null or Radio.voices.engine != RadioVoices.Synth.ESPEAK: s = join_letters(text)              # espeak would read ILS as a word
 	who.tempo = snappedf(clampf(float(who.get("tempo", 1.0)), 0.7, 1.3), 0.02); who.pitch = snappedf(float(who.get("pitch", 1.0)), 0.005)
 	if RadioCast.ABOUT.size() > int(who.speaker): who.tempo = snappedf(who.tempo * RadioCast.ABOUT[int(who.speaker)][1], 0.01)
+	who.tempo = minf(who.tempo, snappedf(QUICKEST * who.pitch - 0.004, 0.01))
 	if plain or not who.has("mood"): return {"text": s, "who": who}
 	var key := "%s|%s" % [text, who.speaker]; var words := text.split(" ", false).size(); var m: Mood = who.mood
 	if m != Mood.RUSH: s = group_figures(s)
