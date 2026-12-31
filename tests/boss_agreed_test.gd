@@ -13,6 +13,7 @@ func _evening() -> void:
 		rig.step(); tick += 1; if tick % 5 != 0: continue
 		for c: Dictionary in b.phones.waiting(): if c.rings_s > 6.0: b.phones.pick_up(c.id)
 		for d: Dictionary in b.decisions.duplicate(): if int(d.call) >= BossRequests.FIRST: b.answer(d.id, d.options[b.rng.randi() % d.options.size()].id)
+		for r: Dictionary in q.list: if r.state == "callback" and r.id % 2 == 0 and b.time - r.t > 60.0: var x := b.phones.call_back(r.id); ok(not x.ok or r.party.begins_with("own:") or b.decisions.any(func(d: Dictionary) -> bool: return int(d.call) == r.id), "he rings back, and has no question in front of him")
 		for r: Dictionary in q.list: if r.has("first") and not r.has("_seen"): r._seen = true; twice += int(said.has(r.first)); said[r.first] = true
 		for w: String in b.talk.waiting.keys(): if b.talk.waiting[w].matter == "request": b.talk.decide(w, b.talk.waiting[w].options[0].id)
 	var n: int = q.list.size(); var kinds := {}; for r: Dictionary in q.list: kinds[r.kind] = kinds.get(r.kind, 0) + 1

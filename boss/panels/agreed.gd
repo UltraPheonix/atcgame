@@ -71,6 +71,6 @@ func _below(r: Dictionary, y: float) -> void:
 		w = (p.size.x - 40.0 - 8.0 * who.size()) / (who.size() + 1.0)
 		for n in who.size(): var id: String = who[n]; p.button(Rect2(20 + n * (w + 8.0), y, w, 56), BossRequests.OWN.get(id, p.name_of(id)), func() -> void: giving = false; p.hand.give("agreed%d" % r.id, func(_s: bool) -> Dictionary: return q.give(r.id, id)), {"sub": p.cut(q._able(id), w - 24.0, 20), "n": n + 1})
 		p.button(Rect2(20 + who.size() * (w + 8.0), y, w, 56), "Nobody", func() -> void: giving = false; p.queue_redraw()); return
-	p.button(Rect2(20, y, w, 56), "Call them", func() -> void: p.hand.give("ring%d" % r.id, func(_s: bool) -> Dictionary: return q.ring(r.id)); if r.state == "callback": p.hand.talk_page = "calls", {"tint": UiKit.WAIT if r.state == "callback" else UiKit.LINE2, "n": 1})
+	p.button(Rect2(20, y, w, 56), "Call them", func() -> void: p.hand.give("ring%d" % r.id, func(_s: bool) -> Dictionary: return p.b.phones.call_back(r.id)); if r.state == "callback": p.hand.talk_page = "calls", {"tint": UiKit.WAIT if r.state == "callback" else UiKit.LINE2, "n": 1})
 	p.button(Rect2(28 + w, y, w, 56), "It won't work out", func() -> void: p.hand.give("back%d" % r.id, func(_s: bool) -> Dictionary: return q.back(r.id)), {"n": 2})
 	p.button(Rect2(36 + w * 2.0, y, w, 56), "Give it to somebody", func() -> void: giving = true; p.queue_redraw(), {"dead": who.is_empty(), "n": 3})

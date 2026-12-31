@@ -51,6 +51,12 @@ func _open(id: int) -> Dictionary:
 	var own: bool = requests.one(id).get("party", "").begins_with("own:"); if b.decisions.size() >= 3 and not own: return b.no("You have three people waiting for an answer already.")
 	var r := requests.pick_up(id); if not r.get("ok", false): return r
 	log.append({"t": b.time, "name": BossRequests.name_of(requests.one(id).party), "text": r.text, "how": "answered"}); b.hung_up.emit(id, "answered"); _card(id); return r
+## You ring somebody you have agreed something with. Whoever waits for your call has his question in front of you again
+func call_back(id: int, _sure := false) -> Dictionary:
+	if requests == null: return b.no("Nobody answers.")
+	var open_: bool = requests.one(id).get("state", "") == "callback"; if open_ and b.decisions.size() >= 3: return b.no("You have three people waiting for an answer already.")
+	var r := requests.ring(id); if open_ and r.get("ok", false): _card(id)
+	return r
 func _card(id: int) -> void:
 	var c := requests.card(id); if c.is_empty(): return
 	if requests.one(id).party.begins_with("own:"): b.talk.waiting[c.who] = {"text": c.text, "options": c.options.map(func(o: Dictionary) -> Dictionary: return {"id": o.id, "label": o.label, "do": func() -> void: requests.say(id, o.id); _card(id)}), "t": b.time, "matter": "request"}; b.touch("staff"); return

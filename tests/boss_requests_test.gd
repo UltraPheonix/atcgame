@@ -29,7 +29,7 @@ func until(f: Callable, most: float) -> bool:
 
 func run() -> Array:
 	arguments(); ok(not BossRequests.LIVE, "the requests are switched on in the game before everything is joined")
-	var l: Array = (args.only.split(",") if args.has("only") else KINDS).filter(func(k: String) -> bool: return KINDS.has(k))
+	var l: Array = (Array(args.only.split(",")) if args.has("only") else KINDS).filter(func(k: String) -> bool: return KINDS.has(k))
 	var day := l.filter(func(k: String) -> bool: return k != "early"); var late := l.filter(func(k: String) -> bool: return k == "early")
 	for some: Array in [day, late]:
 		if some.is_empty(): continue
@@ -52,19 +52,25 @@ func _all(l: Array, f: Callable, each: Callable) -> Dictionary:
 	await _ground(l); var o := {}; var t := b.time
 	until(func() -> bool:
 		for k: String in l:
-			if not o.has(k): var r := q.call_in(k); if not r.is_empty(): o[k] = r; r.x.real = minf(float(r.x.get("real", 0.0)), 780.0) if k == "early" else r.x.get("real", 0.0); f.call(k, r)
+			if o.has(k): continue
+			var r := q.call_in(k); if r.is_empty(): continue
+			o[k] = r; if k == "early": r.x.real = 780.0      # he takes less long than in the game, so that the test is short
+			f.call(k, r)
 		each.call(o); return o.size() == l.size() and o.values().all(func(r: Dictionary) -> bool: return q.over(r)), 6000.0)
 	for k: String in l: ok(o.has(k), "%s: nobody had a reason to ask for it all evening" % k)
 	print("  %d s of the evening" % (b.time - t)); return o
 func _trust(p: String) -> float: return q.trust(p) if not p.begins_with("airline:") else float(q.faith.get(p, 0.0))
 func _kept(l: Array) -> void:
 	var x := {}
-	var o: Dictionary = await _all(l, func(k: String, r: Dictionary) -> void:
+	var yes := func(k: String, r: Dictionary) -> void:
 		_real(k, r); _talk(k, r); if r.state == "rings": q.pick_up(r.id)
 		var a := q.say(r.id, "yes"); ok(a.ok and r.state == "promised", "%s: a yes is no promise: %s" % [k, r.state])
 		var w := q.book.one(r.word); ok(not w.is_empty() and w.state == "open" and w.due > b.time and w.who == "boss", "%s: the promise is not in the book" % k)
 		var row: Array = q.rows().filter(func(y: Dictionary) -> bool: return y.id == r.id); ok(row.size() == 1 and row[0].now != "" and row[0].what != "", "%s: it is not on the page" % k)
-		x[k] = [b.time, _trust(r.party)]; var moved := _state(k, r); go(2.0); ok(_state(k, r) == moved, "%s: the yes alone has moved something" % k); _middle(k, r), func(all: Dictionary) -> void: for k: String in all: _do(k, all[k]))
+		x[k] = [b.time, _trust(r.party)]; var moved := _state(k, r); go(2.0); ok(_state(k, r) == moved, "%s: the yes alone has moved something" % k); _middle(k, r)
+	var work := func(all: Dictionary) -> void:
+		for k: String in all: _do(k, all[k])
+	var o: Dictionary = await _all(l, yes, work)
 	for k: String in o:
 		var r: Dictionary = o[k]; print("  %-8s %s after %4d s: %s, now: %s" % [k, r.state, r.get("took", 0.0), q._kind(r).words(r, r.terms), r.end])
 		ok(r.state in ["kept", "late"], "%s: cannot be kept with the orders of the desk: %s, %s, %s" % [k, r.state, r.end, q._kind(r).words(r, r.terms)]); ok(q.book.one(r.word).state == "kept", "%s: the book says %s" % [k, q.book.one(r.word).state])
@@ -123,16 +129,22 @@ func _asked(kind: String) -> Dictionary:
 
 # ------------------------------------------------------------------ nobody does it
 func _forgotten(l: Array) -> void:
-	var x := {}
-	var o: Dictionary = await _all(l, func(k: String, r: Dictionary) -> void:
+	var x := {}; var y := {}
+	var yes := func(k: String, r: Dictionary) -> void:
 		q.pick_up(r.id); q.say(r.id, "yes"); x[k] = _trust(r.party)
 		if k == "connect": var a: Aircraft = Sim.find(r.ref.cs); a.sched_time = Sim.time + 30.0; a.tags.call_at = 0.0
-		if k == "outside": b.gates.move("ac%d" % r.ref.ac_id, _worst(r), true), func(all: Dictionary) -> void: if all.has("hunch"): b.runways.rate = 34; b.runways.wish = 0)
+		if k == "outside": b.gates.move("ac%d" % r.ref.ac_id, _worst(r), true)
+	var work := func(all: Dictionary) -> void:
+		if all.has("hunch"): b.runways.rate = 34; b.runways.wish = 0
+		for k: String in all:      # what they think of you just before it is broken, and just after: the same airline may have something else with you
+			if not q.over(all[k]): x[k] = _trust(all[k].party)
+			elif not y.has(k): y[k] = _trust(all[k].party)
+	var o: Dictionary = await _all(l, yes, work)
 	go(900.0)
 	for k: String in o:
 		var r: Dictionary = o[k]; print("  %-8s forgotten: %s, %s" % [k, r.state, r.end]); ok(q.over(r), "%s: a forgotten promise never ends" % k)
 		if r.state in ["broken", "late"]: ok(r.text != "" and r.text.find("%") < 0, "%s: they say nothing about it" % k)
-		if r.state == "broken": ok(_trust(r.party) < x[k] - 1.0, "%s: a broken word costs nothing" % k); ok(q.book.one(r.word).state == "broken", "%s: the book does not know that it was broken" % k)
+		if r.state == "broken": ok(y[k] < x[k] - 3.0, "%s: a broken word costs only %.1f" % [k, x[k] - y[k]]); ok(q.book.one(r.word).state == "broken", "%s: the book does not know that it was broken" % k)
 		ok(k in ["hours", "fuel", "horses", "outside", "connect"] or r.state == "broken", "%s: forgotten and still %s" % [k, r.state])
 func _worst(r: Dictionary) -> String:
 	for s: String in Airport.stands: if Airport.stands[s].kind == "gate" and b.gates.can_use("ac%d" % r.ref.ac_id, s).ok: return s
