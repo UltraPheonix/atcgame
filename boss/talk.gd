@@ -87,7 +87,7 @@ func ask(id: String, matter: String, text: String, options: Array) -> void:
 func _since(id: String, matter: String) -> float: return b.time - float(_told.get(id + matter, -9e9))
 
 # ------------------------------------------------------------------ what they answer
-func _pick(l: Array) -> String: return str(l[b.rng.randi() % l.size()])
+func _pick(l: Array) -> String: return str(l[b.rng_say.randi() % l.size()])
 func _over(id: String) -> bool: var d: String = b.staff.p[id].desk; return d != "" and b.staff.load_of(d) > 0.8
 ## Does he tell you how it really is? People who like you do.
 func _open(id: String) -> bool: var x: Dictionary = b.staff.p[id]; return x.bond * 0.7 + x.mood * 0.3 > 38.0
@@ -116,7 +116,7 @@ func _see() -> String:
 	if x.vis_sm < 1.5: return "Nothing. I can hear them, but I can't see them. That's fog for you."
 	for i: Dictionary in b.incidents.open():
 		if o.size() >= 2 or BossWorld.level(i.place) != 99 or i.place == "out": continue
-		o.append(["there's something going on %s" % b.w.spot(i.place), "I can see lights %s" % b.w.spot(i.place)][b.rng.randi() % 2] if i.owner == "" else "somebody is working %s" % b.w.spot(i.place))
+		o.append(["there's something going on %s" % b.w.spot(i.place), "I can see lights %s" % b.w.spot(i.place)][b.rng_say.randi() % 2] if i.owner == "" else "somebody is working %s" % b.w.spot(i.place))
 	if hold > 1: o.append("%s are lined up at the runway" % _n(hold))
 	if x.precip == "snow": o.append("the snow is starting to stick")
 	elif x.precip != "none" and x.precip_rate > 4.0: o.append("the rain is coming down hard")
@@ -159,10 +159,10 @@ func _thank(id: String) -> void:
 	x.mood = minf(100.0, x.mood + 8.0); x.bond = minf(100.0, x.bond + 4.0); x.talked = b.time
 func _where(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; var at := b.w.spot(x.place); var s := b.span(x.left_s)
-	return ["Still on my way. I'll be %s in %s." % [at, s], "Not there yet. %s, then I'm %s." % [BossBrain.up(s), at]][b.rng.randi() % 2] if x.state == "way" else BossBrain.up(at) + "."
+	return ["Still on my way. I'll be %s in %s." % [at, s], "Not there yet. %s, then I'm %s." % [BossBrain.up(s), at]][b.rng_say.randi() % 2] if x.state == "way" else BossBrain.up(at) + "."
 func _long(id: String) -> String:
 	var s: float = b.staff.left(id); if s <= 20.0: return "Nearly done."
-	var t := BossBrain.up(b.span(s * b.rng.randf_range(0.8, 1.25))); return _pick([t + ", if nothing else breaks.", t + ", more or less.", t + ". Maybe less."])
+	var t := BossBrain.up(b.span(s * b.rng_say.randf_range(0.8, 1.25))); return _pick([t + ", if nothing else breaks.", t + ", more or less.", t + ". Maybe less."])
 func _sees(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; var i: Dictionary = b.incidents.get_one(int(x.task.get("incident", 0))); if x.state == "way": return "Ask me when I'm there."
 	if i.is_empty(): return "Like every other time. It'll be fine."

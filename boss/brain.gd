@@ -31,7 +31,9 @@ const LEADS := {"TECH": "olav", "FIELD": "ops1", "GATES": "ramp", "FIRE": "chief
 var cfg := {}
 var level := "normal"
 var lv := {}
-var rng := RandomNumberGenerator.new()
+var rng := RandomNumberGenerator.new()   ## three rows of dice, all from the evening's number: this one for what happens to things and people,
+var rng_next := RandomNumberGenerator.new()      ## this one for what comes next (boss/director.gd, hints that come true),
+var rng_say := RandomNumberGenerator.new()       ## and this one for words only: another sentence never makes another evening
 var time := 0.0
 var with_cars := true
 var with_radio := true
@@ -74,7 +76,7 @@ var _hands := false
 var _mending := 0
 
 func _init(c := {}, world := {}) -> void:
-	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal); rng.seed = hash("boss") + int(c.get("seed", 1))
+	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal); rng.seed = hash("boss") + int(c.get("seed", 1)); rng_next.seed = hash("director") + int(c.get("seed", 1)); rng_say.seed = hash("words") + int(c.get("seed", 1))
 	voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
 	gates = BossGates.new(self); runways = BossRunways.new(self); ramp = BossRamp.new(self); talk = BossTalk.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self); channels = BossChannels.new(self)
 	ops = BossOps.new(self)
@@ -104,6 +106,11 @@ func tick(dt: float) -> void:
 	_dirty.clear()
 func touch(what: String) -> void: _dirty[what] = true
 func later_do(s: float, f: Callable) -> void: _later.append({"t": time + s, "f": f})
+## The same list in another order, by the evening's own dice. shuffle() of an Array takes dice of its own: the evening could not be played twice
+func mixed(l: Array, dice := rng) -> Array:
+	var o := l.duplicate()
+	for n in range(o.size() - 1, 0, -1): var k := dice.randi() % (n + 1); var x: Variant = o[n]; o[n] = o[k]; o[k] = x
+	return o
 
 # ------------------------------------------------------------------ words
 func yes(text: String, who := "") -> Dictionary:

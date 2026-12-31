@@ -23,6 +23,11 @@ var _given := 0
 var _soon: Array = []                    ## [{t, kind, from, opts}] what is on its way because of something else
 
 func _init(brain: BossBrain) -> void: b = brain; real = BossReal.new(brain)
+## Two openings for the people's own words (boss/minds/). minds.first(i, who, text) -> String: what he says when he reports it. minds.there(i, task) -> bool: he has arrived and has said himself what he sees.
+## While nobody stands there, everything is as it always was
+var minds: Object = null
+func _first(i: Dictionary, who: String, text: String) -> String: return str(minds.first(i, who, text)) if minds != null else text
+func _there(i: Dictionary, t: Dictionary) -> bool: return minds != null and minds.there(i, t)
 
 # ================================================================== questions
 func open() -> Array: return list
@@ -125,10 +130,10 @@ func start(kind: String, ref := {}, from := [], seen := "", kept := {}) -> Dicti
 	for n in k.needs: i._needs.append({"role": n[0], "work": float(n[1]) * b.lv.work, "left": float(n[1]) * b.lv.work, "text": n[2], "done": false, "task": 0, "service": "", "job": n[3].get("job", "") if n.size() > 3 else "", "after": n[3].get("after", -1) if n.size() > 3 else -1, "opt": n[3].get("opt", false) if n.size() > 3 else false, "who": n[3].get("who", "") if n.size() > 3 else ""})
 	for w in k.ways: i._ways.append(w)
 	i.bogus = from.is_empty() and kind in MAYBE and b.rng.randf() < b.lv.get("bogus", 0.0)
-	i.cause = seen if seen != "" else k.why[b.rng.randi() % k.why.size()]
+	i.cause = seen if seen != "" else k.why[b.rng_say.randi() % k.why.size()]
 	for f in from: if by_id.has(f): by_id[f].led_to.append(i.id); if b.lv.deputy: _tell(by_id[f], "", "This has led to something new: %s." % String(i.title).to_lower())
-	var who := teller(i); i.told = {"who": who, "how": "walk" if i.place.begins_with("desk") else ("desk" if k.team == "controllers" else ("radio" if k.team in ["airfield", "fire", "snow"] else "phone")), "text": k.say[0]}; i.ref.person = who if i.ref.person == "" else i.ref.person
-	_tell(i, who, k.say[0]); _refresh(i); b.opened.emit(i); b.happened("incident", i.title, i.place, "bad" if i.large else "warn", i.id); b.say(who, k.say[0], i.told.how); b.touch("incidents"); b.trust.consider(i); sort(); return i
+	var who := teller(i); i.told = {"who": who, "how": "walk" if i.place.begins_with("desk") else ("desk" if k.team == "controllers" else ("radio" if k.team in ["airfield", "fire", "snow"] else "phone")), "text": _first(i, who, k.say[0])}; i.ref.person = who if i.ref.person == "" else i.ref.person
+	_tell(i, who, i.told.text); _refresh(i); b.opened.emit(i); b.happened("incident", i.title, i.place, "bad" if i.large else "warn", i.id); b.say(who, i.told.text, i.told.how); b.touch("incidents"); b.trust.consider(i); sort(); return i
 ## One with a story of its own (boss/ops/): from here on the story says what happens
 func _large(i: Dictionary, from: Array, kept: Dictionary) -> Dictionary:
 	i.cause = ""; for f in from: if by_id.has(f): by_id[f].led_to.append(i.id)
@@ -268,18 +273,19 @@ func _busy(who: String) -> String:
 	return "would leave a service"
 func _arrived(i: Dictionary, t: Dictionary) -> void:
 	if i.state == "closed": _free(t); return
-	var s: String = i._k.say[mini(i.stage, 3)]; if not i.bogus and (i.large or b.rng.randf() < 0.35): b.say(t.who, s, "radio")
-	_tell(i, t.who, "I'm there now."); i.sure = true; b.touch("incidents")
+	if not _there(i, t):
+		var s: String = i._k.say[mini(i.stage, 3)]; _tell(i, t.who, "I'm there now."); if not i.bogus and (i.large or b.rng_say.randf() < 0.35): b.say(t.who, s, "radio")
+	i.sure = true; b.touch("incidents")
 	if i.bogus: _nothing(i, t); return
 	BossOpSmall.maybe(b, i, t)
 	if t.need >= 0 and not i.get("snagged", false) and b.rng.randf() < b.lv.snag: i.snagged = true; b.later_do(b.rng.randf_range(20.0, 70.0), _snag.bind(i, t))
 ## It is not what he thought: he finds out while he works, and says so
 func _snag(i: Dictionary, t: Dictionary) -> void:
 	if t.state != "working" or i.state == "closed": return
-	t.left = maxf(t.left, 25.0) * b.rng.randf_range(1.6, 2.6); var w: String = SNAG[b.rng.randi() % SNAG.size()]; _tell(i, t.who, w); b.say(t.who, w, "radio"); b.touch("incidents")
+	t.left = maxf(t.left, 25.0) * b.rng.randf_range(1.6, 2.6); var w: String = SNAG[b.rng_say.randi() % SNAG.size()]; _tell(i, t.who, w); b.say(t.who, w, "radio"); b.touch("incidents")
 ## He looks, and there is nothing
 func _nothing(i: Dictionary, t: Dictionary) -> void:
-	var l: Array = NOTHING[i.kind]; var s: String = l[b.rng.randi() % l.size()]; _tell(i, t.who, s); b.say(t.who, s, "radio"); i.leaves = []; for n in i._needs: n.done = true
+	var l: Array = NOTHING[i.kind]; var s: String = l[b.rng_say.randi() % l.size()]; _tell(i, t.who, s); b.say(t.who, s, "radio"); i.leaves = []; for n in i._needs: n.done = true
 	_close(i, "")
 ## The person lets go of it. The work that is done stays done.
 func drop_task(t: Dictionary, stop := true) -> void:
