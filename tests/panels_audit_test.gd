@@ -41,7 +41,8 @@ func _state(st: String) -> void:
 		for x: Aircraft in Sim.aircraft: if x.request != &"" and Game.is_player(x.controller): Game.select(x); break
 	else: Game.select(null)
 	var t := Game.tower; var ids: Array = a.only.split(",") if a.has("only") else t.panels.keys(); var pics := []
-	for id in ids: if "_screen" in t.panels[id].content: t.panels[id].content._screen = null       # some screens rest while nobody looks at them; here all of them work
+	for id in ids: # some screens rest while nobody looks at them; here all of them work, with every part (the map, the list, the card)
+		for n: Node in [t.panels[id].content] + t.panels[id].content.find_children("*", "Control", true, false): if "_screen" in n: n._screen = null
 	for i in 200: await tree.process_frame            # the labels of the radar glide to their places first
 	for id in ids:
 		var p: PanelScreen = t.panels[id]

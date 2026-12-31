@@ -253,7 +253,7 @@ func desc(t: String) -> Dictionary:
 const NOT_ADVICE := ["Already", "Established", "Not ", "Has to", "No ", "Nobody", "Still"]
 func warning(d: Dictionary) -> String:
 	var w := str(d.get("warning", ""))
-	if d.t == "APPROACH" and w != "" and ac != null: # a turn or a height in the same call comes first: the approach is judged with those
+	if w != "" and str(d.get("t", "")) == "APPROACH" and ac != null: # a turn or a height in the same call comes first: the approach is judged with those
 		var turn := cmd_of("HEADING"); var c := cmd_of("APPROACH"); var rw := str(c.get("runway", ""))
 		if turn.has("hdg") and Airport.RWY.has(rw): w = str(Sim.nav.approach_check(ac, rw, str(c.get("kind", "ILS")), float(turn.hdg)).reason)
 		if w.begins_with("Too high") and cmd_of("ALTITUDE").has("ft"): return ""
@@ -308,6 +308,7 @@ func pick(t: String) -> void:
 	changed()
 
 func _add(d: Dictionary) -> Dictionary:
+	if d.is_empty(): return {}
 	if is_fix(): stack = []
 	if stack.size() >= MAX_CMDS: flash("That is enough for one call"); return {}
 	var c := {"t": d.t, "_by": {}}
