@@ -15,7 +15,7 @@ func _say() -> Array:
 	if b.hint != "": return ["", b.hint, UiKit.WAIT]
 	if _tell != "": return ["You say", _tell, UiKit.ON]
 	if b.ac == null: return ["", "Touch a plane to talk to it" if Game.is_player(position_id) else "The computer works this desk", UiKit.DIM]
-	if b.pos != position_id: return ["", b.ac.callsign + " talks to " + PanelCommon.desk_name(b.ac.controller), UiKit.DIM]
+	if b.pos != position_id: return ["", "The computer talks to " + b.ac.callsign if b.ac.controller == position_id and not Game.is_player(position_id) else b.ac.callsign + " talks to " + PanelCommon.desk_name(b.ac.controller), UiKit.DIM]
 	if not b.stack.is_empty(): var n: int = b.open_count(); return ["You say", b.preview(), UiKit.ON] if n == 0 else ["", "%d word%s still open, choose on the radio screen" % [n, "" if n == 1 else "s"], UiKit.WAIT]
 	var r: Dictionary = b.reply(); if r.get("wait", false) and str(r.get("atc", "")) != "": return ["You said", str(r.atc), UiKit.TEXT]
 	return ["", "Choose what to say to " + b.ac.callsign, UiKit.DIM]
