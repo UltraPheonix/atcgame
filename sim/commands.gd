@@ -555,6 +555,7 @@ func _break_off(ac: Aircraft, st: Nav.AcState) -> void:
 func _heading(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	if not _airborne(ac): return _no("We are on the ground")
 	if ac.phase == P.FINAL and ac.pos.y < 200.0: return _no("We are on short final")
+	if c.get("orbit", false) and (ac.on_fire or ac.fuel_min < 9.0): return _no("We can't hold, we have to land now")      # boss/on_air.gd: circles are only for planes that can wait
 	var h := fposmod(float(c.get("hdg", ac.heading)), 360.0)
 	if st.loc or st.lat == Nav.Lat.VISUAL: _break_off(ac, st)
 	ac.asg_heading = h; ac.asg_turn = str(c.get("turn", "")); st.turn_dir = ac.asg_turn; ac.direct_fix = ""; st.legs = []

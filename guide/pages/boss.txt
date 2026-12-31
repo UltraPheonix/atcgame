@@ -22,7 +22,7 @@ Twelve screens round your chair. You choose, plan and talk on the screens. The m
 = [C] | Look down at the switches, and up again.
 ## The screens
 = *Incidents* > boss_incidents | What is open, what is known about it, and what you can do.
-= *Talk* > boss_talk | Your people, the telephones, and a whole team at once.
+= *Talk* > boss_channels | Every channel of the airport, your people, the telephones, and a whole team at once.
 = *People* > boss_people | Where everybody is, until when, and who is tired.
 = *Gates* > boss_gates | Which plane stands where, and what it still needs before it can go.
 = *Airport* > boss_runways | The map, and the two runways.
@@ -68,7 +68,31 @@ Twelve screens round your chair. You choose, plan and talk on the screens. The m
 - How much they believe you decides what they do for you next time.
 ## A whole team
 Pick a team and one thing to say, for example *Everybody off the apron*. All of them hear it.
--> boss_people
+-> boss_channels
+=== boss_channels | Listening in and speaking
+On the Talk screen, *Channels* holds every line on which somebody at this airport speaks: the four radio frequencies, the emergency frequency, the cars, the ramp, the fire crews, the technicians, security, the outside lines, the recorded weather.
+## Listening
+1. Click a channel. It comes to the front, and you read what has been said there.
+2. The small loudspeaker beside a name turns listening on or off. You can listen to as many as you like.
+3. The bars make a channel louder or quieter, and so does the mouse wheel.
+- The channel in front is in the middle. The others are quieter, on your left and right. When something serious is said, everybody else steps back.
+- A green lamp: somebody speaks. A red one: something serious was said there, and you have not read it yet.
+> People tell each other things that nobody has reported to you: a hose that drips, a pump that sounds wrong. Then an orange button has it looked at before it breaks.
+## Speaking
+= Only to the controller | Into his ear. No pilot hears it, and he does it in his own words. When he is busy, he says "stand by" first.
+= *On the frequency* | You speak to the pilot yourself. He answers you, and he does what you say.
+= *All pilots* | One sentence for everybody on that frequency.
+= *To all desks* | Every controller at once: everybody holds, only one runway from now on, a short report.
+= *The loudspeakers* | The hall and all the floors.
+Click a name, or a line that somebody has said, to speak to him. A plane or a person you choose on another screen can be called with one button.
+! A plane you have spoken to is yours until you give it back. A controller who did not hear you goes on with his own plan, and then one crew gets two different orders.
+## Keys
+= E, Q | Next channel, the one before.
+= Space | Open your microphone, everybody else waits. Now E and Q go through the sentences, and Space says the marked one.
+= 1 to 6 | Say this sentence.
+## Away from the desk
+Press Y and you have the hand radio: U is the next channel, I the next person, 1 to 6 say something. Every telephone in the tower does the same.
+-> boss_talk
 === boss_people | Your people
 Sixteen people with names, a place and a mood. They walk and drive, so distance counts.
 ## Tired people

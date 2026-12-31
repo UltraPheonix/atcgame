@@ -66,6 +66,8 @@ var log: Array = []
 var channels := {}
 var console := Callable()             ## (pos) -> why nobody hears this desk, "" = fine: frequency, warm-up, aerial (systems/startup)
 var monitoring := {}                  ## pos -> bool: positions the player listens to without staffing them
+var mix := {}                         ## pos -> {db, bus}: how loud and on which side a frequency is while somebody hears several at once (boss/ear.gd)
+var hush_until := {}                  ## pos -> time in `now`: "all stations, stop transmitting". Until then only those in trouble call
 var error_rate := 0.04
 var now := 0.0                        ## simulated seconds, never goes backwards
 var execute := func(ac: Aircraft, cmd: Dictionary) -> Variant: return Sim.execute(ac, cmd)   ## how a pilot acts on a command; tests replace it
@@ -115,13 +117,13 @@ func start_voices(force := false) -> void:
 	if voices != null: return
 	voices = RadioVoices.new(); voices.name = "Voices"; add_child(voices)
 	voices.enabled = bool(Settings.get_v("audio/voices")); voices.start(force)
-	for n in [&"RadioStby", &"RadioSpk"]: if AudioServer.get_bus_index(n) < 0: _add_bus(n)      # before the speakers take theirs: a bus can only send to an older one
+	for n in [&"RadioStby", &"RadioSpk", &"RadioL", &"RadioR"]: if AudioServer.get_bus_index(n) < 0: _add_bus(n)      # before the speakers take theirs: a bus can only send to an older one
 	for p in channels:
 		var s := RadioSpeaker.new(); s.name = "Speaker_" + String(p); s.voices = voices; s.by_itself = false; add_child(s); channels[p].speaker = s
 	_atis_speaker = RadioSpeaker.new(); _atis_speaker.name = "Speaker_ATIS"; _atis_speaker.voices = voices; _atis_speaker.by_itself = false; add_child(_atis_speaker)
 
 # ------------------------------------------------------------------ public: talking
-## A controller transmission, by the player or an AI controller.
+## A controller transmission, by the player or an AI controller. opts.boss: the head of the tower speaks on a frequency where somebody else works.
 func transmit(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -> void:
 	_sync()
 	if ac == null or cmds.is_empty() or not channels.has(pos): return
@@ -142,9 +144,22 @@ func transmit(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -> void:
 		if q.done and opts.get("answer", false): speech = _short_answer(ac, speech); told.append(q.t)
 		_asked.erase(ac.id)
 	var book: bool = opts.get("book", false)
-	var r := Phraseology.controller(pos, ac, speech, {"first": _greeted.get(ac.id, &"") != pos, "book": book})
-	_greeted[ac.id] = pos
-	_enqueue(channels[pos], {"type": "ATC", "ac": ac, "cmds": r.cmds, "line": r, "player": player, "prio": 1, "wait": 0.0 if player else _rng.randf_range(0.2, 0.9), "fixed": fixed, "book": book, "told": told, "full": full})
+	var me: StringName = &"BOSS" if opts.get("boss", false) else pos
+	var r := Phraseology.controller(pos, ac, speech, {"first": _greeted.get(ac.id, &"") != me, "book": book, "boss": me == &"BOSS"})
+	_greeted[ac.id] = me
+	_enqueue(channels[pos], {"type": "ATC", "ac": ac, "cmds": r.cmds, "line": r, "player": player, "boss": opts.get("boss", false), "prio": 0 if opts.get("boss", false) else 1, "wait": 0.0 if player or opts.get("boss", false) else _rng.randf_range(0.2, 0.9), "fixed": fixed, "book": book, "told": told, "full": full})
+
+## One sentence for everybody on a frequency ("all aircraft, hold position"). f is called when it has been said, with the planes that heard it; one of them answers.
+func broadcast(pos: StringName, text: String, f := Callable(), boss := false) -> bool:
+	_sync(); if not channels.has(pos) or out_of_order(pos) != "": return false
+	var line := Phraseology.render(text, null, Phraseology.facility(pos)); line.kind = "ALL"; _seq += 1
+	channels[pos].queue.append({"type": "ALL", "ac": null, "line": line, "player": Game.is_player(pos), "boss": boss, "prio": 0, "seq": _seq, "at": now, "wait": 0.0, "f": f})
+	_prepare(channels[pos], line.spoken, _voice_for(pos, boss or Game.is_player(pos), null, false), 0); return true
+
+func _say_all(c: Channel, it: Dictionary) -> void: c.item = it; _say(c, it.line, "ATC", null, {"player": it.player, "boss": it.boss})
+func _heard_all(c: Channel, it: Dictionary) -> void:
+	var l := Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.controller == c.pos and a.emergency != "radio" and a.phase != Aircraft.Phase.CRASHED)
+	if it.f.is_valid(): it.f.call(l)
 
 ## The crew is already doing it and only misses one detail: say just that ("wind 260 at 8, cleared to land").
 func _short_answer(ac: Aircraft, cmds: Array) -> Array:
@@ -260,7 +275,7 @@ func stop_all() -> void:
 		c.dead = ""; c.queue.clear(); c.cur = {}; c.item = {}; c.reply = {}; c.left = 0.0; c.gap = 0.0; c.load = 0.0; c.blocked_at = -999.0
 		if not m.is_empty(): Bus.transmission_ended.emit(m) # nobody may be left showing a lit transmit lamp
 		if c.speaker != null: c.speaker.hush()
-	for d in [_errors, _waiting, _stood, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count]: d.clear()
+	for d in [_errors, _waiting, _stood, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count, hush_until]: d.clear()
 	log.clear(); _seq = 0; _sim_time = 0.0; _over = false
 	_seed = int(Game.config.get("seed", 1)); _rng.seed = hash("radio%d" % _seed)
 	if voices != null: voices.drop_waiting()
@@ -358,10 +373,11 @@ func _step_channel(c: Channel, dt: float) -> void:
 	if c.gap > 0.0: c.gap -= dt; return
 	var it := _next(c)
 	if it.is_empty(): return
-	if not it.get("player", false) and _hold(c, it, it.line, it.type == "PILOT", dt): return
+	if not it.get("player", false) and not it.get("boss", false) and _hold(c, it, it.line, it.type == "PILOT", dt): return
 	if it.type == "PILOT" and _maybe_blocked(c, it): return
 	c.queue.erase(it)
 	if it.type == "ATC": _say_atc(c, it)
+	elif it.type == "ALL": _say_all(c, it)
 	else: _say_pilot(c, it)
 
 ## The voice of this line is still being made: they press the button a moment later instead of holding it in silence. Never more than HOLD seconds.
@@ -375,7 +391,7 @@ func _enqueue(c: Channel, it: Dictionary) -> void:
 	_seq += 1; it.seq = _seq; it.at = now + it.wait; it.built = -999.0
 	c.queue.append(it)
 	if it.type == "ATC":
-		_prepare(c, it.line.spoken, _voice_for(c.pos, it.player, it.ac, false), 0)
+		_prepare(c, it.line.spoken, _voice_for(c.pos, it.player or it.get("boss", false), it.ac, false), 0)
 		if it.fixed.is_empty(): it.answer = _predict(it); _prepare(c, it.answer.spoken, _voice_for(c.pos, false, it.ac, true), 1)
 	else: _build(c, it)
 
@@ -383,12 +399,14 @@ func _next(c: Channel) -> Dictionary:
 	var best := {}
 	for it in c.queue.duplicate():
 		if _stale(c, it): c.queue.erase(it); continue
-		if it.at > now or _talking_elsewhere(it.ac, c): continue
+		if it.at > now or it.type != "ALL" and _talking_elsewhere(it.ac, c): continue
+		if it.type == "PILOT" and now < hush_until.get(c.pos, -1.0) and not it.kind in URGENT and it.ac.emergency == "": continue
 		if best.is_empty() or it.prio < best.prio or (it.prio == best.prio and it.seq < best.seq): best = it
 	return best
 
 ## A request that was granted, or a pilot who changed frequency, no longer needs the call.
 func _stale(c: Channel, it: Dictionary) -> bool:
+	if it.type == "ALL": return false
 	var ac: Aircraft = it.ac
 	if ac.phase == Aircraft.Phase.CRASHED: return true
 	if it.type == "ATC": return false
@@ -433,7 +451,8 @@ func _finish(c: Channel) -> void:
 	if c.speaker != null: c.speaker.close()
 	Bus.transmission_ended.emit(m)
 	if it.is_empty(): return
-	if it.type == "ATC":
+	if it.type == "ALL": _heard_all(c, it)
+	elif it.type == "ATC":
 		var quick: bool = m.kind in ["GO_AROUND", "CANCEL_TAKEOFF", "HOLD_POSITION"]
 		c.reply = {"ac": it.ac, "item": it, "delay": _rng.randf_range(0.35, 0.7) if quick else _rng.randf_range(0.7, 1.7)}
 	elif it.type == "PILOT" and it.kind in REQUESTS: _start_waiting(c, it)
@@ -441,7 +460,7 @@ func _finish(c: Channel) -> void:
 
 func _say_atc(c: Channel, it: Dictionary) -> void:
 	c.item = it; _last_cmds[it.ac.id] = {"pos": c.pos, "cmds": it.get("full", it.cmds) if not it.get("told", []).is_empty() else it.cmds, "book": it.get("book", false)}      # after a short answer the whole instruction is still the last one
-	_say(c, it.line, "ATC", it.ac, {"player": it.player})
+	_say(c, it.line, "ATC", it.ac, {"player": it.player, "boss": it.get("boss", false)})
 
 func _say_pilot(c: Channel, it: Dictionary) -> void:
 	var ac: Aircraft = it.ac
@@ -710,9 +729,9 @@ func _foresee(p: Dictionary) -> void:
 func _present(c: Channel, m: Dictionary, ac: Aircraft) -> void:
 	if c.speaker == null or not is_audible(c.pos) or Game.state != Game.State.SHIFT: return
 	var slot: float = m.dur / maxf(Sim.time_scale, 0.1)
-	c.speaker.level_db = (0.0 if c.pos == Game.active_position else -8.0) + c.trim
+	c.speaker.level_db = (0.0 if c.pos == Game.active_position or mix.has(c.pos) else -8.0) + c.trim
 	if m.kind == "BLOCKED": c.speaker.clash(c.both, slot, RadioCast.scene(null)); return
-	var own: bool = m.player
+	var own: bool = m.player or m.get("boss", false)
 	var prof := _voice_for(c.pos, own, ac, m.from == "PILOT")
 	var mute: bool = own and not Settings.get_v("audio/controller_voice")
 	var key := "" if mute else _prepare(c, m.spoken, prof, 0)
@@ -725,19 +744,23 @@ func set_loudspeaker(pos: StringName, on: bool, at := Vector3.ZERO) -> void: if 
 ## dB for the volume knob and, with the loudspeaker, for the way from the desk to the ear.
 func trim_db(pos: StringName) -> float:
 	var c: Channel = channels[pos]; var db := maxf(-80.0, 40.0 * log(maxf(c.volume, 0.01) / 7.0) / log(10.0))
+	if mix.has(pos): db += float(mix[pos].db)
 	if c.loud: db -= 2.0 + 14.0 * log(maxf(c.desk.distance_to(Audio.listener), 1.0)) / log(10.0)
 	return maxf(db, -80.0)
+func put_mix(pos: StringName, db: float, bus := &"RadioRx") -> void: mix[pos] = {"db": db, "bus": bus}
 
 ## Which way a frequency sounds: normal, the spare radio (an older, smaller set: less bass, less treble) or the loudspeaker (small and boxy, in a room).
 func _colour(c: Channel) -> void:
 	if c.speaker == null: return
 	var db := trim_db(c.pos)
 	if absf(db - c.trim) > 0.05: c.speaker.level_db += db - c.trim; c.trim = db
-	var rx := &"RadioStby" if on_standby(c.pos) else (&"RadioSpk" if c.loud else &"RadioRx")
+	var rx := &"RadioStby" if on_standby(c.pos) else (&"RadioSpk" if c.loud else StringName(mix.get(c.pos, {}).get("bus", &"RadioRx")))
 	c.speaker.route(rx)
 
 func _add_bus(n: StringName) -> void:
 	var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, n); AudioServer.set_bus_send(i, &"RadioRx")
+	if n in [&"RadioL", &"RadioR"]:                     # a channel in the background: to one side, and a little duller than the one in front
+		var pan := AudioEffectPanner.new(); pan.pan = -0.62 if n == &"RadioL" else 0.62; AudioServer.add_bus_effect(i, pan); var soft := AudioEffectLowPassFilter.new(); soft.cutoff_hz = 2700.0; soft.db = AudioEffectFilter.FILTER_6DB; AudioServer.add_bus_effect(i, soft); return
 	var hp := AudioEffectHighPassFilter.new(); hp.cutoff_hz = 720.0 if n == &"RadioStby" else 380.0; hp.db = AudioEffectFilter.FILTER_12DB; hp.resonance = 0.5
 	var lp := AudioEffectLowPassFilter.new(); lp.cutoff_hz = 2300.0 if n == &"RadioStby" else 3600.0; lp.db = AudioEffectFilter.FILTER_12DB; lp.resonance = 0.6
 	for e in [hp, lp]: AudioServer.add_bus_effect(i, e)
