@@ -35,7 +35,7 @@ func run() -> Array:
 		var eye := _eye(t, p)
 		if eye != Vector3.INF: _look(id, "from the chair", p, near, func(at: Vector3) -> Vector3: return at + (eye - at) * minf(1.0, 0.7 / maxf(eye.distance_to(at), 0.01)))
 	if t.floors != null: t.floors._show(&"12"); await tree.process_frame; all = seen.call()
-	_switches(main, all)
+	var crew: Node = main.get_node_or_null("People"); _switches(main, all if crew == null else all.filter(func(m): return not crew.is_ancestor_of(m)))      # the hand of a colleague at work moves on
 	main.queue_free(); await tree.process_frame
 	return f
 
@@ -53,7 +53,7 @@ func _switches(main: Node, all: Array) -> void:
 				if not tris.has(m.mesh): tris[m.mesh] = m.mesh.generate_triangle_mesh()
 				if tris[m.mesh] == null: continue
 				var inv: Transform3D = m.global_transform.affine_inverse(); var r: Dictionary = (tris[m.mesh] as TriangleMesh).intersect_segment(inv * o, inv * at)
-				if not r.is_empty(): k += 1; var key := "%s/%s" % [m.get_parent().name, m.name]; hits[key] = hits.get(key, 0) + 1; break
+				if not r.is_empty(): k += 1; var key := "%s in %s, %s" % [m.name, Game.tower.get_path_to(m.get_parent()), (m.global_transform * m.mesh.get_aabb()).size.snappedf(0.001)]; hits[key] = hits.get(key, 0) + 1; break
 		if k > 4: f.append("switch %s (%s) is covered %d%% by %s at %s" % [h.get_meta("id", h.name), h.noun(), roundi(k / 0.81), hits, Game.tower.to_local(g.origin).snappedf(0.01)])
 	print("%d switches" % n)
 
@@ -68,6 +68,8 @@ func _whole(t: Node3D) -> void:
 				for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 					var v := e * (p.global_transform * Vector3(p.size_m.x * 0.5 * c.x, p.size_m.y * 0.5 * c.y, 0.0)); var at := Vector2(v.x / -v.z / (h * 16.0 / 9.0), v.y / -v.z / h)
 					if v.z >= 0.0 or absf(at.x) > 0.98 or absf(at.y) > 0.98: f.append("%s, %s: the %s is cut off at the edge of the picture, %s" % [k, "in the chair" if sits else "standing", id, at])
+			var m: ControlStrip = t.panels["talk_" + k.to_lower()].strip      # a sentence that is ready, and the bar that says it nowhere to be seen: that must not be
+			for x: float in [-0.5, 0.5]: var v := e * (m.global_transform * Vector3(m.width * x, -m.high * 0.5, 0.0)); var at := Vector2(v.x / -v.z / (h * 16.0 / 9.0), v.y / -v.z / h); if absf(at.x) > 0.98 or absf(at.y) > 0.96: f.append("%s, %s: the bar under the radio glass is cut off, %s" % [k, "in the chair" if sits else "standing", at])
 
 func _solid(m: MeshInstance3D) -> bool:
 	var n := (String(m.name) + " " + (m.material_override.resource_name if m.material_override else "")).to_lower()

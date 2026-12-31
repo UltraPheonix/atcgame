@@ -14,8 +14,8 @@ All four stations have the same frame. **0.45 mm per pixel**, every main screen 
 | Tower | `work_twr` | `talk_twr` | `voice_twr` |
 | Approach | `work_app` | `talk_app` | `voice_app` |
 
-The parts of a map glass are files of their own (`panels/work_*.gd`), put together by `panels/work.gd`. The radio glass is `panels/command.gd` with the page named in `ctx`. The screens from before (`strips_*`, `asde_*`,
-`radar_*`, `command_*`, ...) stand on no desk any more; some of their scripts are what the new ones are built on.
+The parts of a map glass are files of their own (`panels/work_*.gd`), put together by `panels/work.gd`. The radio glass is `panels/command.gd` with the page `panels/talk_page.gd`. The screens from before (`strips_*`, `asde_*`,
+`radar_*`, ...) stand on no desk any more; some of their scripts are what the new ones are built on.
 
 A script that does not exist yet shows black glass with its name, so just create the file. Other desks (ramp, airfield, flow, systems, boss): use the same frame and the same scale if you can;
 with another scale pass `k = 0.45 / your millimetres per pixel` as the last argument of every part.
@@ -107,7 +107,8 @@ func controls() -> Array:
         {"kind": "key", "id": "sort", "text": "Sort", "press": sort, "lamp": func(): return "wait" if unsorted else ""},   # "" "on" "wait" "bad"
         {"kind": "bright"}]                                                                                  # the brightness knob is ready made
 ```
-Several keys in a block: `{"kind": "keys", "cols": 3, "keys": [{"id", "text", "press", "lamp"}, ...]}`. The long white key at the foot: `{"kind": "wide", "id": "send", "text": "Transmit", "press": send}`.
+Several keys in a block: `{"kind": "keys", "cols": 3, "keys": [{"id", "text", "press", "lamp"}, ...]}`. The long white key at the foot: `{"kind": "wide", "id": "send", "text": "Send", "press": send}`.
+The bar under the radio glass: `{"kind": "bar", "id": "say_it", "text": "Say it", "note": "Space key", "ready": can_send, "press": send}`; it is lit while `ready` says so, and `text` may be a function.
 `read` is asked five times a second, so the control follows when the screen changes by itself. Room: a knob 40 mm, a turn switch 60 to 80 mm, a toggle 25 mm, a key 22 mm or more; the suite `strip_look` finds what
 does not fit and makes a picture (`--out=dir`). In the program: `panel.strip.control("zoom")` is a `Hw`, `.turn(1)`, `.push()`, `.value`.
 
@@ -119,7 +120,8 @@ only: `python3 tools/make_station_desk.py --places` writes `tower/station_places
 |---|---|
 | no glass over another one or over a metal strip, the order of A and D | `station_order` |
 | nothing in front of a screen or a switch | `clear_view` |
-| what both glasses do, every order can be reached, no label on another one | `work --desk=GND` |
+| what both glasses do, no label on another one | `work --desk=GND` |
+| the radio glass: every order and every word can be reached and read, the longest sentences | `talk --desk=GND` |
 | words | `station_look --pos=gnd`, `panels_audit --only=... --states=calm,busy,picked,storm,fault,night` |
 
 ## Check your screen

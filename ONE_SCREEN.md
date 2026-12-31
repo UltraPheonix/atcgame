@@ -12,9 +12,25 @@ drawings he chose this one: the big map with the orders beside the chosen plane,
     | next            |                                                                       |
     | what you will say ............................................ the last call on the radio |  work_foot.gd
 
-## The radio glass: `talk_twr`, `talk_gnd`, `talk_app`, `talk_del` (panels/command.gd with talk_page.gd, talk_gnd.gd, talk_app.gd, talk_del.gd)
-What was said, the chosen plane, one row for each part of the order, the sentence in full, "Say it". Every order and every part of it can be reached here. Its look will be exchanged: a new page is one file, named in
-`core/panel_registry.gd` ("ctx": {"page": ...}).
+## The radio glass: `talk_twr`, `talk_gnd`, `talk_app`, `talk_del` (panels/command.gd with the page panels/talk_page.gd)
+Out of three drawings the owner chose "the sentence is the screen".
+
+    | who else waits, two places; nobody: the last thing heard, faint                        |
+    | THE PLANE  type, place                                             how long it waits   |
+    | "its own words"                     or: You said 27R  They answered 27L  [Correct ...] |
+    |----------------------------------------------------------------------------------------|
+    | You will say on Tower 118.300                                    what speaks against it |
+    | the sentence, large: a grey box is a word that can be changed, white the open one,     |
+    | orange a missing one                                                                    |
+    |----------------------------------------------------------------------------------------|
+    | EITHER all orders of the desk, each always in its place, OR the choices for the word   |
+    | that was touched. After a choice the orders come back.                                  |
+    metal: Roger, Stand by, Say again, Light signal, Erase all, Volume, and the bar "Say it"
+
+- The bar is the only way to send on this glass. It lights when something is chosen and nothing is missing. For the lamp it says "Show it".
+- Which orders a desk has and where they stand, what everything is called, why something is not possible: panels/talk_words.gd. How the sentence is cut into words and lines: panels/talk_sentence.gd. The choices for a
+  word: panels/talk_pick.gd. The orders come from `sim/commands.gd`, the words and blanks from `core/instruction_book.gd`; the suite `talk` proves that none of them is without a way to it.
+- The page has five parts (panels/command_area.gd), and only a part whose content has changed is drawn again.
 
 ## What holds for both
 - One plane is chosen on both glasses at the same moment, wherever one touches it: on the map, in the list, in the conversation. Touching a plane that calls opens the usual answer; its key is the white one.

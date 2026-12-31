@@ -7,6 +7,7 @@ extends RefCounted
 const DIRS := [Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1),
 	Vector2(0.5, -1), Vector2(-0.5, -1), Vector2(0.5, 1), Vector2(-0.5, 1), Vector2(1, -0.5), Vector2(1, 0.5), Vector2(-1, -0.5), Vector2(-1, 0.5)]
 const NEVER := 40.0 ## from this weight on a fixed thing must not even be touched
+var glide := true   ## false: a block stands at its new place at once
 var state := {}     ## key -> {dir, len, off: Vector2 (drawn offset of the block centre), manual: Vector2 or null, age: s since it moved, rest: s until it looks again}
 
 func forget(alive: Dictionary) -> void:
@@ -32,7 +33,7 @@ func place(items: Array, bounds: Rect2, lens: Array, dt := 1.0, radius := 12.0, 
 		else:
 			var near := _near(it, items, done, leads, fixed, lens[-1], radius); var loyal := 0.0; var bc := INF; var bd: int = st.dir; var bl: int = mini(st.len, lens.size() - 1)
 			if not fresh: loyal = 10.0 + maxf(0.0, 3.0 - st.age) * 3.0; bc = _cost(it, bd, bl, lens, near, bounds) # a block that has just moved stays put unless it is really in the way
-			if bc > loyal and st.rest <= 0.0:
+			if bc > loyal and st.rest <= (0.0 if glide or bc < 75.0 else 0.3): # one that lies on another looks again soon
 				for l in lens.size():
 					for d in DIRS.size():
 						var c := _cost(it, d, l, lens, near, bounds) + (loyal if not fresh else (0.0 if d == it.get("pref", 0) else 1.0))
@@ -41,7 +42,7 @@ func place(items: Array, bounds: Rect2, lens: Array, dt := 1.0, radius := 12.0, 
 				st.rest = 0.4
 				if not fresh and (bd != st.dir or bl != st.len): st.age = 0.0
 			st.dir = bd; st.len = bl; want = _offset(it.size, bd, lens[bl])
-		st.off = want if fresh or st.off == Vector2.ZERO else st.off.lerp(want, clampf(dt * 6.0, 0.0, 1.0))
+		st.off = want if fresh or not glide or st.off == Vector2.ZERO else st.off.lerp(want, clampf(dt * 6.0, 0.0, 1.0))
 		var r := Rect2(it.p + st.off - it.size * 0.5, it.size); var w := Rect2(it.p + want - it.size * 0.5, it.size)
 		out[it.key] = r; done.append(w.grow(radius * 0.2)); leads.append([it.p, attach(it.p, w)])
 	return out

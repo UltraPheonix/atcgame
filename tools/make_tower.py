@@ -263,7 +263,7 @@ def consoles():
         props.laptop(sc, T(.62, YL, -(DF + .14))); props.pad(sc, T(1.05, YL, -(DF + .13)) @ RY(-8), "paper", .19); props.mug(sc, T(1.62, YL, -(DF + .12)), "plastic_black", 60); props.headset(sc, T(1.40, YL, -(DF + .14)) @ RY(-15)); props.books(sc, T(1.2, ye - .001, -7.0), 4)
     for p, h, t, d in (("DEL", 315, TS["DEL"], 5.42), ("GND", 0, TS["GND"], 5.42), ("TWR", 0, TS["TWR"], 5.42)):
         with sc.at(face(h)):
-            OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -(d - .06)) @ RY(-13) @ RX(-24)), "sit": g3(sc.M() @ T(t, 1.46, -(d + .06)) @ RY(-15) @ RX(-22)), "out": g3(sc.M() @ T(t, 1.46, -(d + .10)) @ RX(-13))}        # both glasses whole in one look, the runways above them; out = straight ahead out of the window
+            OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -(d - .06)) @ RY(-13) @ RX(-27)), "sit": g3(sc.M() @ T(t, 1.46, -(d + .06)) @ RY(-15) @ RX(-25)), "out": g3(sc.M() @ T(t, 1.46, -(d + .10)) @ RX(-13))}        # both glasses and the metal under the radio whole in one look, the runways above them; out = straight ahead out of the window
             OUT["CHAIRS"].append([p, g3(sc.M() @ T(t + .78, 0, -(d - .55)) @ RY({"DEL": 40, "GND": 28, "TWR": -24}[p])), g3(sc.M() @ T(t, 0, -(d + .06)))])
     with sc.at(face(45)): OUT["CHAIRS"].append(["SPARE", g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.35) @ RY(-16)), g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.55))]); OUT["SEATS"]["SPARE"] = {"stand": g3(sc.M() @ T(.65, 1.68, -5.42) @ RX(-7)), "sit": g3(sc.M() @ T(.65, 1.46, -5.5) @ RX(-7))}
 

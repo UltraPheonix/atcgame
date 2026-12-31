@@ -21,7 +21,7 @@ func _waits() -> Array:
 	var b := UiKit.composer(); var out := []; var late := []; if b == null: return out
 	for x: Dictionary in b.due(position_id):
 		var a: Aircraft = x.ac; var bad := PanelCommon.sos(a)
-		if x.calling or bad: out.append({"ac": a, "what": Answers.wish(x), "time": UiKit.mmss(Sim.time - x.since) if x.calling else "", "quiet": false, "bad": bad})
+		if x.calling or bad: out.append({"ac": a, "what": Answers.wish(x), "time": Answers.waited(x.since) if x.calling else "", "quiet": false, "bad": bad})
 		elif str(x.text).begins_with("Hand to "): late.append({"ac": a, "what": Answers.wish(x), "time": "", "quiet": true, "bad": false})
 	return out + late
 

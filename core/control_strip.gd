@@ -11,10 +11,13 @@ extends Node3D
 ##           "switch" a metal toggle: read -> bool, write(bool). names ["Off", "On"]
 ##           "key"    press(), lamp() -> "" | "amber" | "green" | "red" | "white". A bool is understood too: true = green
 ##           "wide"   the long white key at the foot of the strip: press()
+##           "bar"    the long key of the radio that sends: text() and ready() are asked all the time, it is lit while it can be used. note: small at its right end, press().
+##                    A strip with a bar has another order: one row of short words on top ("keys" with one row), the bar below them, the one knob at the right (_make_call)
 ##           "bright" the brightness knob of this screen, ready made
 ##   id      name in the program: strip.control("range")
 ##   text    engraved on it or under it
 ##   say     what the hand reads beside the crosshair, if it is not the same as the text
+##   dim     a key of such a row: () -> bool, true = its letters are faint because it cannot be used now
 ##   wide    m, a wider key.   gap  m, more room before it.   n  1..6, the number key that presses it (keys without n are counted through)
 ##   row     "keys" only: several keys in a block: {kind = "keys", cols = 3, keys = [{id, text, press, lamp}, ...]}
 
@@ -40,6 +43,7 @@ var bright := 0.72:                  ## the brightness knob: the glass and, at n
 		if is_instance_valid(panel): panel.bright = w
 	get: return panel.bright if is_instance_valid(panel) else bright
 var _back := -1.0
+var _ask := 0.0
 var _t := 0.0
 var _letters: Array[MeshInstance3D] = []
 
@@ -72,6 +76,7 @@ func _make(l: Array) -> void:
 	# looking at the metal means the screen above it; its own body lies behind the controls
 	var f := StaticBody3D.new(); f.collision_layer = 8; f.collision_mask = 0; f.set_meta("panel_frame", panel); f.set_meta("strip", self); add_child(f)
 	var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(width, high, 0.020); cs.shape = b; cs.position.z = -0.012; f.add_child(cs)
+	if l.any(func(d): return d.kind == "bar"): _make_call(l); return
 	# what stands where: the wide key takes the foot of the strip, everything else shares the rest evenly
 	var foot: Array = []; var top: Array = []
 	for d: Dictionary in l:
@@ -101,6 +106,36 @@ func _make(l: Array) -> void:
 
 func _top() -> float: return 0.0025
 
+## The metal of the radio: large letters, because everything here is a word one says.
+const CALL_KEY := 0.027
+const CALL_BAR := 0.0324
+const CALL_INK := [Color(0.90, 0.88, 0.83), Color(0.60, 0.58, 0.54)]
+const BAR := [[Color(0.84, 0.80, 0.70), Color(0.105, 0.098, 0.094)], [Color(0.40, 0.375, 0.34), Color(0.66, 0.635, 0.585)]]      ## the plastic and its letters: lit, and dark
+func _make_call(l: Array) -> void:
+	var side := 0.0145; var knob := 0.062; var x0 := -width * 0.5 + side; var w := width - side * 2.0 - knob; var y := (CALL_KEY + 0.009 + CALL_BAR) * 0.5
+	for d: Dictionary in l:
+		match str(d.kind):
+			"keys":
+				var ws := []; var sum := 0.0; for q: Dictionary in d.keys: ws.append(HwKit.width(str(q.text), 0.0066) + 0.016); sum += ws[-1]
+				var gap := 0.0036; var more: float = (w - gap * (ws.size() - 1) - sum) / ws.size(); var x := x0
+				for i in ws.size(): var q: Dictionary = d.keys[i]; q.kind = "key"; var kw: float = ws[i] + more; var h := _build(q, {"strip": Vector2(kw, CALL_KEY), "cap_size": 0.0066}); h.position = Vector3(x + kw * 0.5, y - CALL_KEY * 0.5, _top()); x += kw + gap
+			"bar": var h := _build(d, {"strip": Vector2(w, CALL_BAR), "cap_size": 0.0092, "glows": true}); h.position = Vector3(x0 + w * 0.5, -y + CALL_BAR * 0.5, _top()); main_id = str(d.id)
+			_: var h := _build(d, {"strip": "l", "drop": 0.0290, "cap_size": 0.0062}); h.position = Vector3(width * 0.5 - side - knob * 0.5 + 0.006, 0.0085, _top())
+	for id in items:
+		if info[id].kind == "key": keys.append(id)
+		if info[id].kind in ["key", "bar"]: items[id].look.matt()
+	_say_states()
+
+## What the words and the bar say now. Only what has changed is printed again.
+var _said := {}
+func _say_states() -> void:
+	for id: String in items:
+		var d: Dictionary = info[id]; if not d.has("dim") and d.kind != "bar": continue
+		var now: Array = [bool(d.dim.call())] if d.has("dim") else [bool(d.ready.call()), str(d.text.call())]; if _said.get(id) == now: continue
+		_said[id] = now; var k: HwLook = items[id].look
+		if d.kind == "bar": var c: Array = BAR[0 if now[0] else 1]; k.shine(c[0], now[0]); k.recap(now[1], c[1], str(d.get("note", "")))
+		else: k.recap(str(d.text), CALL_INK[1 if now[0] else 0])
+
 func _block(d: Dictionary) -> Dictionary: return d
 
 ## Builds one control or a block of keys: [[ [Hw, where from the middle of the group], ...], width, distance from its left edge to its middle]
@@ -124,7 +159,7 @@ static func _key_w(t: String) -> float:
 	return maxf(0.022, ceilf((w + 0.0090) * 1000.0) / 1000.0)
 
 func _build(d: Dictionary, o: Dictionary) -> Hw:
-	var id: String = str(d.get("id", str(d.get("text", d.kind)).to_lower())); d.id = id; var text := str(d.get("text", "")); o.what = str(d.get("say", text.replace("|", " "))) if not d.get("say") is Callable else text; o.level = Vector3(0.45, 0.45, 0.2); o.seed = absi(hash(panel.id + id)) % 997
+	var id: String = str(d.get("id", str(d.get("text", d.kind)).to_lower())); d.id = id; var text := str(d.get("text", "")) if not d.get("text") is Callable else str(d.text.call()); o.what = str(d.get("say", text.replace("|", " "))) if not d.get("say") is Callable else text; o.level = Vector3(0.45, 0.45, 0.2); o.seed = absi(hash(panel.id + id)) % 997
 	if d.get("say") is Callable: o.say = func(_v: Variant) -> String: return str((d.say as Callable).call())
 	var h: Hw
 	match d.kind:
@@ -141,9 +176,10 @@ func _build(d: Dictionary, o: Dictionary) -> Hw:
 		"switch":
 			o.merge({"label": text, "positions": d.get("names", ["Off", "On"]), "values": [false, true]}); h = Hw.make("toggle", o); h.bind(d.get("read", Callable()), d.get("write", Callable()))
 		_:
-			o.merge({"cap": text, "color": "white" if d.kind == "wide" else "charcoal", "lamp": d.has("lamp")}); if not o.has("say"): o.say = func(_v: Variant) -> String: return "%s. Press the key" % o.what
+			o.merge({"cap": text, "color": "white" if d.kind == "wide" else "charcoal", "lamp": d.has("lamp")}); if d.kind == "bar" and not o.has("say"): o.say = func(_v: Variant) -> String: return "%s, or press Space" % str(d.text.call()) if d.ready.call() else "Something is still missing"
+			if not o.has("say"): o.say = func(_v: Variant) -> String: return "%s. Press the key" % o.what
 			h = Hw.make("button", o); h.moved.connect(func(_v: Variant) -> void: if d.has("press") and _alive(): d.press.call())
-			h.lamp = func() -> String: return _lamp(d)
+			if d.kind != "bar": h.lamp = func() -> String: return _lamp(d)      # the bar has its own light: _say_states
 	add_child(h); items[id] = h; info[id] = d; h.name = id.to_pascal_case() if id != "" else "Control"; return h
 
 ## A key does nothing while its screen is dark or busy; knobs and switches still turn.
@@ -166,6 +202,7 @@ func relight(l: Vector3) -> void:
 
 ## 0..1: the engraving glows from behind when it gets dark, as bright as the knob says.
 func _process(d: float) -> void:
+	if not _said.is_empty(): _ask -= d; if _ask <= 0.0 and panel.seen(): _ask = 0.1; _say_states()
 	_t -= d; if _t > 0.0: return
 	_t = 0.5; var n: float = Game.tower.night if is_instance_valid(Game.tower) and "night" in Game.tower else 0.0
 	var v := 0.0 if panel.machine.dark() else snappedf(n * lerpf(0.05, 0.9, bright), 0.01)

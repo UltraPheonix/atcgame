@@ -46,7 +46,7 @@ func _state(st: String) -> void:
 	for id in ids:
 		var p: PanelScreen = t.panels[id]
 		_redraw(p.content)
-	for i in 3: await tree.process_frame
+	for i in 40: await tree.process_frame      # names on the maps look for a new place every 0.4 s
 	for id in ids: _check(st, id, t.panels[id])
 	if out != "" and DisplayServer.get_name() != "headless":
 		for id in ids: (t.panels[id] as PanelScreen).viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -67,13 +67,14 @@ func _all(n: Node, l: Array) -> void:
 
 func _check(st: String, id: String, p: PanelScreen) -> void:
 	var items := []; _all(p.content, items); var got := []; var full := Rect2(Vector2.ZERO, p.res); var mm := p.size_m.y / p.res.y * 1000.0; var small := {}
+	var card: Control = p.content.answer if p.content.has_method("card_rect") and p.content.card_rect().has_area() else null; var under: Rect2 = p.content.card_rect() if card != null else Rect2()
 	for ci: CanvasItem in items:
 		var xf := ci.get_global_transform(); var clip := full; var scrolls := false; var q: Node = ci
 		while q is CanvasItem:
 			if q is Control and (q.clip_contents or q is ScrollContainer): clip = clip.intersection(q.get_global_rect()); scrolls = scrolls or q is ScrollContainer or q != ci
 			q = q.get_parent()
 		if lines.has(ci.get_instance_id()):
-			for l in lines[ci.get_instance_id()].l: got.append([xf * (l[0] as Rect2), l[1], l[2], l[3] * xf.get_scale().y, clip, scrolls])
+			for l in lines[ci.get_instance_id()].l: if card == null or ci == card or card.is_ancestor_of(ci) or not under.has_point((xf * (l[0] as Rect2)).get_center()): got.append([xf * (l[0] as Rect2), l[1], l[2], l[3] * xf.get_scale().y, clip, scrolls])
 		elif (ci is Label or ci is Button) and ci.text != "":
 			var f: Font = ci.get_theme_font("font"); var fs: int = ci.get_theme_font_size("font_size"); var w := f.get_string_size(ci.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x; var r: Rect2 = ci.get_global_rect()
 			var trimmed: bool = (ci is Button or ci.autowrap_mode == TextServer.AUTOWRAP_OFF) and w > r.size.x + 2.0

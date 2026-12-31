@@ -13,19 +13,19 @@ The tower has three rooms that matter most. The stairs join them.
 Delivery reads every departing plane its route before it leaves the gate. Nothing moves yet, so this is the calmest desk.
 @plan cab | seat:DEL=Delivery
 ## What to do
-1. A plane wants its route. Touch it. The *Radio* screen shows the route part by part, and beside each part what the flight plan says.
+1. A plane wants its route. Touch it. The *Radio* screen shows the whole sentence, and below it what the flight plan says.
 2. Look for a mistake. Example: planes going east use odd levels, planes going west use even levels.
-3. Something is wrong? Touch the part and choose the right word. The way out can also be touched on the map.
-4. Touch *Give the route* or *Say it*. Then listen to the pilot repeat it.
-5. All right? Send the plane to Ground. Something wrong? Touch *No, correct it*.
+3. Something is wrong? Touch the word and choose the right one. The way out can also be touched on the map.
+4. Touch *Give the route* on the card, or press *Say it*. Then listen to the pilot repeat it.
+5. All right? Send the plane to Ground. Something wrong? Touch *Correct the readback*.
 ## Your map
 = The four ways out | How many planes leave to the north, east, south and west, and when the next one goes.
 = The gates | Who stands where. Orange wants its route now.
 = At the left edge | Who waits, who needs the route later, and who has it, with the time they leave.
 ## At a gate
-= *Hold 5 min* | Keeps a plane at its gate.
+= *Hold it 5 minutes* | Keeps a plane at its gate.
 = *Another gate* | For a plane that has not come yet.
-= *New code* | Another radar code, when two planes have the same.
+= *Give a new code* | When two planes have the same radar code. Touch the code in the sentence to find it.
 > The squawk code is four digits. With it, the radar knows which dot is which plane.
 -> say_del
 === gnd | Ground
@@ -48,7 +48,7 @@ Ground moves planes between the stands and the runways. You own the taxiways, no
 3. Or touch a taxiway on the map: the way goes over it. Touch it again to leave it out.
 4. Touch another holding point at the runway to send it there.
 ## At a gate
-Choose the plane at the gate: *Hold 5 min*, *Another gate*, *Close it* and *Ice truck* stand in the row *Gate* on the *Radio* screen. Touch an empty gate on the map to close it.
+Choose the plane at the gate: *Hold it 5 minutes*, *Another gate*, *Close the gate* and *Send the ice truck* stand at the foot of the *Radio* screen. Touch an empty gate on the map to close it.
 ! A plane may never cross a runway without a word from Tower.
 @airport
 -> say_gnd

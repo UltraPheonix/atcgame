@@ -9,7 +9,7 @@ const RED := Color("d6382f")
 const LABEL := Color("0f4c81")
 const PLATE := Color("d9d4c5")
 ## height of each picture; plan and steps work theirs out
-const H := {"plan": 336.0, "switch": 190.0, "chain": 236.0, "breakers": 236.0, "servers": 330.0, "terminal": 214.0, "ils": 226.0, "thermo": 120.0, "alarm_tiles": 220.0, "airport": 240.0, "airfield_panel": 262.0, "alphabet": 312.0, "steps": 312.0}
+const H := {"plan": 336.0, "switch": 190.0, "chain": 236.0, "breakers": 236.0, "servers": 330.0, "terminal": 214.0, "ils": 226.0, "thermo": 120.0, "alarm_tiles": 220.0, "airport": 240.0, "airfield_panel": 262.0, "alphabet": 312.0, "steps": 312.0, "radio_screen": 470.0}
 const M := 21.0                      ## pixels per metre on the maps of the tower
 
 var v: Control                       ## guide_view.gd
@@ -193,6 +193,24 @@ func _airfield_panel(_a: String, r: Rect2) -> void:
 	var x := r.position.x + 418.0; var w := r.end.x - x - 12.0; UiKit.box(v, Rect2(x, y, w, 72), Color("c5c0af"), 6); UiKit.box(v, Rect2(x + 14, y + 14, 40, 44), Color("c5342b"), 5); _t(Rect2(x + 64, y, w - 68, 72), "Low visibility", 18, INK)
 	UiKit.box(v, Rect2(x, y + 80, w, 72), Color("c5c0af"), 6); _dot(Vector2(x + 34, y + 116), 20, Color("2b3238")); v.draw_line(Vector2(x + 28, y + 122), Vector2(x + 46, y + 104), Color.WHITE, 4.0, true); _t(Rect2(x + 64, y + 80, w - 68, 38), "Line", 18, INK); _t(Rect2(x + 64, y + 110, w - 68, 34), "North, South", 18, SOFT)
 	UiKit.box(v, Rect2(x, y + 160, w, 72), Color("f2c230"), 6); _dot(Vector2(x + 34, y + 196), 22, Color("b3241c")); _dot(Vector2(x + 31, y + 192), 14, Color("d63a30")); _t(Rect2(x + 64, y + 160, w - 68, 72), "Fuel stop", 18, INK, UiKit.LEFT, true)
+
+## The radio screen of a desk (panels/talk_page.gd) with its bar of metal, and what is where
+func _radio_screen(_a: String, r: Rect2) -> void:
+	var g := Rect2(r.position, Vector2(390, 402)); UiKit.box(v, g, UiKit.BG, 8, Color("2b3238"), 3); v.draw_rect(Rect2(g.position + Vector2(3, 116), Vector2(384, 112)), UiKit.UP); var x := g.position.x + 16.0; var y := g.position.y
+	UiKit.box(v, Rect2(x, y + 12, 358, 30), UiKit.WAIT_BG, 2); _t(Rect2(x + 10, y + 12, 100, 30), "N500DH", 18, UiKit.ON, UiKit.LEFT, true); _t(Rect2(x + 110, y + 12, 238, 30), "waits 0:43", 18, UiKit.WAIT, UiKit.RIGHT, true)
+	_t(Rect2(x, y + 48, 200, 32), "AUR382", 27, UiKit.ON, UiKit.LEFT, true); _t(Rect2(x + 128, y + 50, 230, 32), "Airbus A330, at A1", 18, UiKit.DIM); _t(Rect2(x, y + 80, 358, 28), "\u201cHolding short of 27L, ready.\u201d", 18, UiKit.TEXT)
+	_t(Rect2(x, y + 122, 358, 34), "Aurelia 382 heavy,", 25, UiKit.TEXT); _t(Rect2(x, y + 156, 96, 34), "runway", 25, UiKit.TEXT); UiKit.box(v, Rect2(x + 94, y + 157, 56, 32), UiKit.UP2, 2); _t(Rect2(x + 94, y + 157, 56, 32), "27L", 25, UiKit.ON, UiKit.CENTER, true); _t(Rect2(x + 154, y + 156, 12, 34), ",", 25, UiKit.TEXT); _t(Rect2(x, y + 190, 358, 34), "cleared for take-off.", 25, UiKit.TEXT)
+	var i := 0
+	for e in ["Cleared for take-off", "Line up and wait", "Cleared to land", "Go around", "Turn after take-off", "Wake turbulence", "Wind check", "Contact Ground"]:
+		var q := Rect2(x + (i % 2) * 182, y + 238 + (i / 2) * 39, 176, 33); var no: bool = e in ["Cleared to land", "Go around"]
+		if not no: UiKit.box(v, q, UiKit.UP2 if i == 0 else UiKit.UP, 2)
+		_t(q.grow_individual(-8, 0, -4, 0), e, 17, UiKit.FAINT if no else UiKit.ON if i == 0 else UiKit.TEXT, UiKit.LEFT, i == 0); i += 1
+	UiKit.box(v, Rect2(g.position.x, g.end.y + 6, 390, 60), PLATE, 6, Color("a9a492"), 2); UiKit.box(v, Rect2(x, g.end.y + 16, 300, 40), Color("f3e7c4"), 5, Color("8f8a79"), 2); _t(Rect2(x, g.end.y + 16, 300, 40), "Say it", 22, INK, UiKit.CENTER, true); _dot(Vector2(g.end.x - 36, g.end.y + 36), 18, Color("2b3238"))
+	i = 0
+	for e in [[27.0, "Who else waits"], [77.0, "Your plane, and what it said"], [172.0, "Your sentence. A grey box is a word you can change."], [312.0, "All orders, or the choices for the word you touched"], [438.0, "Says it. Lit only when nothing is missing."]]:
+		var c := Vector2(g.end.x + 26, y + e[0]); v.draw_line(Vector2(g.end.x - 4, c.y), c, LABEL, 3.0); _dot(c, 15, LABEL); _t(Rect2(c - Vector2(15, 15), Vector2(30, 30)), str(i + 1), 19, Color.WHITE, UiKit.CENTER, true); var w := r.end.x - c.x - 26.0; var l := UiKit.wrap(e[1], w, 20)
+		for k in l.size(): _t(Rect2(c.x + 24, c.y - l.size() * 13.0 + k * 26.0, w, 26), l[k], 20)
+		i += 1
 
 func _alphabet(_a: String, r: Rect2) -> void:
 	_card(r); var l: Dictionary = preload("res://radio/phraseology.gd").LETTERS; var i := 0; var w := (r.size.x - 20.0) / 3.0
