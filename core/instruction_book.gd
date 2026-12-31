@@ -180,7 +180,12 @@ static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
 	var rw := str(cmd.get("runway", ""))
 	var home := (ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway) if ac.is_arrival else ac.assigned_runway
 	if home == "": home = Startup.landing() if ac.is_arrival else Startup.leaving()
-	match str(cmd.get("t", "")):
+	var kind := str(cmd.get("t", "")); var use: Array = Sim.rwy_config.arr if ac.is_arrival else Sim.rwy_config.dep
+	if kind in (["APPROACH", "RADAR_CONTACT"] if ac.is_arrival else ["TAXI", "PUSHBACK"]) and not use.is_empty() and not home in use:
+		# the airport was turned round after this flight got its runway: the one in use now is right for a new way or a new approach. Who stands at the old one, or flies towards it, may still use it
+		if rw in use: home = rw
+		elif ac.approach_runway == "" or not ac.is_arrival: home = str(use[0])
+	match kind:
 		"CLEARANCE":
 			var plan: Dictionary = ac.tags.get("plan", {})
 			return {"dest": ac.destination, "sid": plan.get("sid", Airport.DEP_FIXES.get(ac.fix, {}).get("sid", ac.sid)), "alt": int(plan.get("alt", ac.initial_alt)), "cruise": int(plan.get("cruise", ac.cruise_fl)),
@@ -263,7 +268,16 @@ static func _approach_for(said: String, usual: String) -> String:
 	if said in ["ILS", "RNAV"] or (said == "VIS" and Sim.wx.is_vmc()): return said
 	return usual if Sim.wx.is_vmc() else "ILS"
 
+## The wind as the top bar shows it (panels/status_bar.gd): the average, not this second.
 static func wind_now() -> Dictionary:
+	var w: Variant = Sim.get("weather")
+	if not w is WeatherModel: return wind_live()
+	if w.mean_kt < 2.5: return {"dir": 0, "kt": 0, "gust": 0}
+	var d := int(snappedf(fposmod(w.mean_dir, 360.0), 10.0))
+	return {"dir": 360 if d == 0 else d, "kt": roundi(w.mean_kt), "gust": roundi(w.mean_gust) if w.mean_gust > w.mean_kt + 4.0 else 0}
+
+## The wind of this second: what the needles show and what a wind check says.
+static func wind_live() -> Dictionary:
 	var w := Sim.wx
 	if w.wind_kt < 2.5: return {"dir": 0, "kt": 0, "gust": 0}
 	var d := int(snappedf(fposmod(w.wind_dir, 360.0), 10.0))
@@ -414,6 +428,10 @@ static func matches(key: String, given: Variant, right: Variant) -> bool:
 		return absf(float(given) - float(right)) <= maxf(CLOSE[key], float(right) * 0.1 if key in ["nm", "follow_nm"] else 0.0)
 	return str(given) == str(right)
 
+## Somebody is close on that side, at about the same height: then the long way round is a good reason and no mistake.
+static func _traffic_beside(ac: Aircraft, side: String) -> bool:
+	return Sim.aircraft.any(func(o): return o != ac and not o.on_ground and Units.dist_nm(o.pos, ac.pos) < 8.0 and absf(o.alt() - ac.alt()) < 2000.0 and (Units.turn(ac.heading, Units.bearing(ac.pos, o.pos)) > 0.0) == (side == "R"))
+
 ## [{key, level, label, given, right}], worst first. level: danger (could put two aircraft in one place) | wrong | missing
 static func check(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 	var out := []
@@ -425,7 +443,7 @@ static func check(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 			if not s.optional and not nothing: out.append({"key": k, "level": "missing", "label": s.label, "given": null, "right": t.get(k), "t": cmd.t})
 		elif k in ["entry", "at"] and not s.options.is_empty() and not s.options.any(func(o): return str(o.value) == str(cmd[k])):
 			out.append({"key": k, "level": "wrong", "label": s.label, "given": cmd[k], "right": t.get(k, s.options[0].value), "t": cmd.t}) # that taxiway is not on this runway
-		elif t.has(k) and not matches(k, cmd[k], t[k]):
+		elif t.has(k) and not matches(k, cmd[k], t[k]) and not (k == "wind" and matches(k, cmd[k], wind_live())) and not (k == "turn" and str(t[k]) != "" and _traffic_beside(ac, str(t[k]))):
 			var bad: bool = k in RUNWAY_KEYS and not (cmd.t in ["PUSHBACK", "RADAR_CONTACT"])
 			bad = bad or (cmd.t in ["LAND", "TAKEOFF", "LUAW"] and k in ["traffic", "final", "sequence"] and str(cmd[k]) in ["", "0", "1"])
 			out.append({"key": k, "level": "danger" if bad else "wrong", "label": s.label, "given": cmd[k], "right": t[k], "t": cmd.t})

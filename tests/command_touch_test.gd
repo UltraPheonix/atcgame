@@ -81,6 +81,7 @@ func enter(p: StringName, v: Variant) -> bool:
 			var d := "%03d" % (int(v) / 100) if s.kind == "altitude" else ("%04d" % int(v) if s.kind == "altimeter" else str(v))
 			for ch in d: if not await tap(p, "work", "pad_" + ch): return false
 			return true
+	if s.kind == "miles" and int(v) > 20: v = clampi(snappedi(int(v), 5), 20, 40)      # far away the list has only every fifth mile, and that counts as right
 	for i in 9: # some lists have more than one page
 		if has(p, "work", "opt_%s" % str(v)): return await tap(p, "work", "opt_%s" % str(v))
 		if not await tap(p, "work", "page"): return false

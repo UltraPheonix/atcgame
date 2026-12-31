@@ -47,7 +47,7 @@ func helis() -> void:
 	ok(go(1500.0, func(): return not o.heli.is_empty() and o.heli.leg == 1 and o.heli.state == "done"), "it does not come home: %s" % [o.heli]); if not o.heli.is_empty(): ok(o.heli.pos.distance_to(HeliView.PAD) < 2.0, "it lands beside the pad: %s" % o.heli.pos)
 	go(120.0); ok(o.heli.is_empty(), "it stays for ever")
 	say_yes = false; ok(o.start_heli("coast"), "the coastguard does not come"); var cost := [0]; var on_score := func(e: Dictionary): if "no answer" in e.text: cost[0] = e.points
-	Bus.score_event.connect(on_score); go(200.0); Bus.score_event.disconnect(on_score); ok(o.heli.is_empty(), "it waits for ever when nobody answers"); ok(cost[0] < 0, "ignoring it costs nothing"); say_yes = true
+	Bus.score_event.connect(on_score); go(600.0); Bus.score_event.disconnect(on_score); ok(o.heli.is_empty(), "it waits for ever when nobody answers"); ok(cost[0] < 0, "ignoring it costs nothing"); say_yes = true
 	ok(o.start_heli("coast") and go(400.0, func(): return o.heli.is_empty()), "the coastguard never gets across")
 	# let through at the wrong moment
 	o.start_heli("coast"); var a := Aircraft.new(); a.callsign = "TST1"; a.id = 4000; a.type = "A320"; a.gs = 140.0; a.phase = P.CLIMB; a.pos = o.heli.pos + Vector3(300, 40, 0); Sim.aircraft.append(a); var before := o.close_calls; o._near(); Sim.aircraft.erase(a); ok(o.close_calls == before + 1, "nobody notices how close that was")

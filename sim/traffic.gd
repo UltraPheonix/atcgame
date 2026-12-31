@@ -413,12 +413,17 @@ func _retire() -> void:
 			plans.release(a); sim.remove_aircraft(a)
 
 func _turnround() -> void:
+	var broken: Aircraft = null
 	for a in sim.aircraft:
 		if a.phase != P.ARRIVED or a.tags.has("turn"): continue
+		if a.tags.has("towed"): # the tug has brought it here after an emergency: it goes nowhere for now
+			if sim.time - float(a.tags.get("arrived_time", 0.0)) > 60.0 and a != Game.selected: broken = a
+			continue
 		a.tags.turn = true
 		var span: Array = TURNAROUND[int(a.perf().size)]
 		var sched := _dep_slot(DayCurve.leave_at(self, a, sim.time + rng.randf_range(span[0], span[1]) * 60.0))
 		turnarounds.append({"ac": a, "sched": sched, "swap": sim.time + rng.randf_range(100.0, 200.0)})
+	if broken != null: plans.release(broken); sim.remove_aircraft(broken); LongStay.keep(broken)
 	for x in turnarounds.duplicate():
 		if sim.time < x.swap or x.ac == Game.selected and sim.time < x.swap + 120.0: continue
 		turnarounds.erase(x)

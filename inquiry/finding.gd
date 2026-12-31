@@ -625,7 +625,7 @@ func _single() -> void:
 		if not root.is_empty():
 			step(root.t, "order", said(root), low.text.split(", ")[-1].capitalize() + "." if ", " in low.text else low.text, [a.id], root.by, true)
 			headline = "%s sent %s too low for the ground below it." % [who(root.pos, root.by), a.callsign]; give(side(root.by), 0.85); give("crew", 0.1)
-			way_out("Stay above the minimum height on the radar map, 5,000 feet over the north west hills.", root.t)
+			way_out("Stay above the minimum height on the radar map, 7,500 feet round the mountain in the north west.", root.t)
 		else: headline = "%s went below the safe height by itself." % a.callsign; step(low.t, "pilots", "%s went below the safe height." % a.callsign, low.text, [a.id], "crew", true); give("crew", 0.8)
 		lesson = "The heights on the radar map are floors. Never clear anybody below them."
 	else:
@@ -716,10 +716,10 @@ func _equipment() -> void:
 ## What the crews could see out of the window.
 func _eyes() -> void:
 	var w := r.weather_at(t); if w.is_empty(): return
-	var h := hour_at(t); var dark := h < 5.8 or h > 20.2; var see: float = w.vis * 1609.0
+	var h := hour_at(t); var dark: bool = float(w.get("dark", float(h < 5.8 or h > 20.2))) > 0.5; var see: float = w.vis * 1609.0
 	if w.vis >= 9.5: see = 16000.0
 	if b == null:
-		saw.append({"callsign": a.callsign, "text": "%s, %s." % ["In cloud" if a.alt(t) > w.ceiling else ("Dark, but clear below the cloud" if dark else "Good sight of the ground"), "visibility %s miles" % _num(w.vis)]}); return
+		saw.append({"callsign": a.callsign, "text": "%s, %s." % ["In cloud" if a.alt(t) > w.ceiling and w.cover > 0.5 else ("Dark, but clear" if dark else "Good sight of the ground"), "visibility %s miles" % _num(w.vis)]}); return
 	if category == "wake": saw.append({"callsign": a.callsign, "text": "Wake cannot be seen. The crew of %s only felt the roll." % a.callsign}); return
 	if category == "runway" or category == "ground":
 		var limit := minf(see if w.vis >= 3.0 else minf(see, w.rvr * 0.3048 * 1.1), 1900.0 if dark else 2600.0)
