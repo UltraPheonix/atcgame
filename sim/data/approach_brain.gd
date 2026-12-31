@@ -123,7 +123,7 @@ func _sequence() -> void:
 	var live := {}
 	for a in _airborne:
 		if not a.is_arrival: continue
-		if a.phase == P.GO_AROUND: _note(a).again = AGAIN
+		if a.phase == P.GO_AROUND: _note(a).again = AGAIN; _note(a).base = false      # it flies out again: without this nobody turned it back for minutes
 		if a.phase == P.GO_AROUND and a.alt() < 1500.0: continue
 		var rw := rwy_for(a); var dn := G.to_dn(a.pos, rw)
 		var cap: float = a.asg_speed if a.asg_speed > 0.0 else 260.0
@@ -134,7 +134,7 @@ func _sequence() -> void:
 	for id in live:
 		if seq.has(id): continue
 		var k := 0
-		while k < seq.size() and _key(live[seq[k]]) < _key(live[id]): k += 1
+		while k < seq.size() and _key(live[seq[k]], live[id]) < _key(live[id], live[seq[k]]): k += 1
 		seq.insert(k, id)
 	# overtaking is allowed only while nobody involved has committed to a base turn
 	for i in range(seq.size() - 1, 0, -1):
@@ -143,7 +143,7 @@ func _sequence() -> void:
 		var margin := 45.0
 		if _committed(b): margin = 10.0 if _committed(a) else 12.0
 		if a.ac.established and b.ac.established: margin = 0.0
-		if _key(b) + margin < _key(a):
+		if _key(b, a) + margin < _key(a, b):
 			var id = seq[i]; seq[i] = seq[i - 1]; seq[i - 1] = id
 	var prev := {}; var last_on := {}
 	for id in seq:
@@ -185,15 +185,18 @@ func backlog() -> float:
 func _committed(x: Dictionary) -> bool:
 	return x.ac.approach_runway != "" or x.ac.established or _note(x.ac).base
 
-func _key(x: Dictionary) -> float:
-	return x.t - (420.0 if urgent(x.ac) and not _committed(x) else 0.0) - (0.0 if x.ac.established else float(_note(x.ac).again))
+## When it wants to land, compared with somebody else. A plane that has gone around comes first only among those who can still make room for it:
+## one that is lined up on the final already stays where it is, and the other one goes behind it instead of being sent out again and again.
+func _key(x: Dictionary, other := {}) -> float:
+	var again: float = 0.0 if _committed(x) or not other.is_empty() and _committed(other) else float(_note(x.ac).again)
+	return x.t - (420.0 if urgent(x.ac) and not _committed(x) else 0.0) - again
 
 static func urgent(a: Aircraft) -> bool:
 	return a.emergency in ["engine", "medical", "fuel", "bird", "hydraulic", "gear"]
 
-## Where the base leg is flown: closer in for somebody in trouble.
+## Where the base leg is flown: closer in for somebody in trouble, and for somebody who has been here before.
 func _bd(a: Aircraft) -> float:
-	return 10.5 if urgent(a) else G.BASE_D
+	return 10.5 if urgent(a) else (11.5 if float(_note(a).again) > 0.0 else G.BASE_D)
 
 # ------------------------------------------------------------------ prediction
 ## Where an aircraft will be over the next two minutes. hdg / alt override what it is flying now (after the usual lag).
@@ -453,7 +456,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 			else:
 				app = true; leg = "intercept"; u = 88.0
 				why = "Cleared for the approach: %d degree intercept, below the glideslope" % (30 if a0 > 36.0 else roundi(a0))
-				hdg = toward if a0 > 36.0 or a0 < 14.0 or closing < 0.2 else -1.0
+				hdg = toward if a0 > 36.0 or a0 < 14.0 or closing < 0.2 or d - an / tan(deg_to_rad(a0)) < 8.5 else -1.0      # a flat angle would meet the localizer too close in, and too high
 	# ---- build the transmission
 	var first: bool = waiting and ac.request == &"CHECKIN"
 	if first: cmds.append({"t": "RADAR_CONTACT"}); u = maxf(u, 46.0 + (sim.time - ac.request_time) * 0.6)
@@ -465,7 +468,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 		if why == "": why = "Its arrival route ends here: give it a heading"
 	if app:
 		if hdg >= 0.0: hdg = roundf(hdg / 5.0) * 5.0; cmds.append({"t": "HEADING", "hdg": hdg if hdg > 0.5 else 360.0, "turn": _turn(ac, hdg)})
-		var join := maxf(d - an * 1.73 - 0.6, 4.0)
+		var join := maxf(d - an * (1.73 if hdg >= 0.0 else 1.0 / tan(deg_to_rad(clampf(absf(ang), 10.0, 36.0)))) - 0.6, 4.0)
 		var gsf := Units.alt_ft(Airport.glide_y(join * Units.M_PER_NM))
 		var al := clampf(floorf((gsf - 120.0) / 500.0) * 500.0, 1500.0, 4000.0)
 		if ac.asg_alt > 0.0 and ac.asg_alt < al: al = ac.asg_alt
