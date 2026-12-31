@@ -131,11 +131,11 @@ func _read_ahead() -> void:
 	if _reading != "":
 		var path := "res://assets/aircraft/%s.glb" % _reading; var at := ResourceLoader.load_threaded_get_status(path)
 		if at == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
-		if at == ResourceLoader.THREAD_LOAD_LOADED: var s: PackedScene = ResourceLoader.load_threaded_get(path); if not AircraftVisual._scenes.has(_reading): AircraftVisual._scenes[_reading] = s
+		if at == ResourceLoader.THREAD_LOAD_LOADED: var s: Resource = ResourceLoader.load_threaded_get(path); if s != null: AircraftVisual.rig_of(_reading)      # takes the file that has just been read
 		_reading = ""
 	while _reading == "" and not _models.is_empty():
 		var q: String = _models.pop_front(); var path := "res://assets/aircraft/%s.glb" % q
-		if not AircraftVisual._scenes.has(q) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK: _reading = q
+		if not AircraftVisual._rigs.has(q) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK: _reading = q
 
 func _resync() -> void:
 	for ac in visuals.keys():

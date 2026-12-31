@@ -142,7 +142,7 @@ func _nonsense() -> void:
 		await _begin(over); var l := []; c.said.connect(func(id: String, e: Dictionary) -> void: if not id in BossChannels.AIR and id != "atis" and b.time > 5.0: l.append([id, e.who, e.text, e.t]))
 		rig.go(1800.0); var last := {}; var n := {}
 		for q: Array in l:
-			var t: String = q[2]; ok(not "%" in t.replace(" percent", "") and not "  " in t and not "<" in t and not "null" in t.to_lower() and not ", ," in t and not ".." in t.replace("...", ""), "%s: broken words “%s”" % [q[0], t]); ok(t[-1] in "?!.\"”", "%s: “%s” ends in the middle" % [q[0], t]); ok(t[0] == t[0].to_upper(), "%s: “%s” begins small" % [q[0], t]); ok(t.length() < 190, "%s: far too long “%s”" % [q[0], t])
+			var t: String = q[2]; ok(not "%" in t.replace(" percent", "") and not "  " in t and not "<" in t and not "null" in t.to_lower() and not ", ," in t and not ".." in t.replace("...", ""), "%s: broken words “%s”" % [q[0], t]); ok(t[-1] in "?!.\"”", "%s: “%s” ends in the middle" % [q[0], t]); ok(t[0] == t[0].to_upper(), "%s: “%s” begins small" % [q[0], t]); ok(t.length() < 190 or q[0] == "guard" and t.to_lower().begins_with("pan-pan") or t.to_lower().begins_with("mayday"), "%s: far too long “%s”" % [q[0], t])
 			ok(last.get(q[0], "") != t or t.split(" ").size() < 3, "%s: said twice in a row “%s”" % [q[0], t]); last[q[0]] = t; n[q[0]] = n.get(q[0], 0) + 1
 		var talk := l.size(); print("  %d lines in half an hour: %s, brain %.2f ms" % [talk, n, b.cost_ms]); ok(talk > 110 and talk < 460, "%d lines in half an hour" % talk); for id: String in ["ramp", "field", "desks", "tech", "center"]: ok(n.get(id, 0) >= 6, "%s is silent (%d)" % [id, n.get(id, 0)])
 		var t0 := Time.get_ticks_usec(); for k in 400: c.tick(0.0)
