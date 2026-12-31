@@ -32,7 +32,7 @@ func run() -> Array:
 		if not s.people.is_empty(): fails.append("%d people left on the stand" % s.people.size())
 	# arrival: everything drives in
 	gate.request = &""; gate.has_clearance = false; gate.phase = Aircraft.Phase.ARRIVED; G._free_stand(G.dressed[gate.stand]); G.dressed.erase(gate.stand); G.scan = 0.0; L._process(.05); s = G.dressed.get(gate.stand); var jump := 0.0; var last := {}
-	var point := func(p: Vector3) -> float: return G.cp.distance_to(p) * L.fov_tan / (L.view_h * .5)      # m that one point of the screen shows there: nothing may be drawn farther off than that
+	var point := func(p: Vector3) -> float: return 1.0 / G._px(p, 1.0)      # m that one point of the screen shows there: nothing may be drawn farther off than that
 	for i in 2600:
 		L._process(.05)
 		for it in s.items:
