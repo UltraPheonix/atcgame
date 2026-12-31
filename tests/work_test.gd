@@ -25,7 +25,7 @@ func run() -> Array:
 	Game.select(null); view.queue_free(); brain.queue_free(); if _field: _field.queue_free()
 	await _frames(2); return f
 
-const Calls := ["TAKEOFF", "CROSS", "LANDING"]
+const Calls := ["CROSS", "TAKEOFF", "LANDING"]
 func _calls(x: Aircraft) -> bool: return String(x.request) in Calls and not PanelCommon.sos(x)
 
 func _behaves() -> void:
@@ -41,6 +41,13 @@ func _behaves() -> void:
 	# words beside the plane
 	ok(page.speech.msg.is_empty() or true, ""); Bus.transmission_started.emit({"pos": &"TWR", "from": "PILOT", "ac_id": x.id, "text": "Halden Tower, holding short of runway 27L, ready for departure.", "kind": "", "player": false, "time": Sim.time})
 	await _frames(2); ok(not page.speech.lines.is_empty() and page.speech.box.has_area(), "what a pilot says stands on the map"); ok(Rect2(Vector2.ZERO, page.speech.size).encloses(page.speech.box), "and inside of it"); ok(page.speech.where(x).distance_to(page.speech.at) < 30.0, "beside his plane")
+	# the map fills a blank it knows, and a finger beside it loses nothing
+	Settings.set_v("game/help", "controller", false); Game.select(null); brain._drafts.clear(); var y: Aircraft = _until(func(q): return q.request == &"CROSS" and not PanelCommon.sos(q)); if y != null:
+		Game.select(y); brain.clear(); brain.pick("CROSS"); if brain.cmd_of("CROSS").size() > 0:
+			brain.open_blank("CROSS", "runway"); var pair: String = Airport.RWY[StripLogic.cross_runway(y)].pair; var mid: Vector3 = (Airport.RWY[pair.get_slice("/", 0)].thr + Airport.RWY[pair.get_slice("/", 1)].thr) * 0.5
+			page.field.main_view._click(page.field.main_view.m(mid)); ok(str(brain.cmd_of("CROSS").get("runway", "")) in pair.split("/"), "a touch on the runway of the map fills the blank: %s" % [brain.stack])
+			page.field.main_view._click(Vector2(700, 20)); ok(Game.selected == y and not brain.stack.is_empty(), "a touch beside the runways loses nothing of a half filled order"); brain.clear()
+	Settings.set_v("game/help", "trainee", false); Game.select(x); brain.clear()
 	# Field | Air: only the one that is shown works
 	page.set_mode("air"); await _frames(3); ok(page.air.is_visible_in_tree() and not page.field.is_visible_in_tree(), "Air shows the radar"); page.set_mode("field")
 	page.unfold(true); ok(page.status.visible, "the top line unfolds"); page.unfold(false)
@@ -62,14 +69,16 @@ func _until_open() -> Aircraft:
 	return null
 
 func _pictures(a: Dictionary) -> void:
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	Settings.set_v("game/help", a.get("help_level", "controller"), false); RenderingServer.render_loop_enabled = false; view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	for s: String in a.get("shots", "half,speak,nobody,orders,air,wind").split(","):
 		Game.select(null); brain._drafts.clear(); page.set_mode("field"); page.unfold(false); page.speech._clear(); var x: Aircraft = null
 		if s in ["half", "speak"]: # one is chosen and its order half filled in, another one calls
-			for i in 80:
-				var l := Sim.aircraft.filter(func(q): return q.controller == &"TWR" and _calls(q)); l.sort_custom(func(p, q): return String(p.request) == "CROSS" or String(p.request) == "TAKEOFF" and String(q.request) == "LANDING")
-				if l.size() >= 2: x = l[0]; Game.select(x); await _frames(2); if not brain.stack.is_empty() and brain.open_count() > 0: break
-				Game.select(null); x = null; _run(4.0)
+			for i in 1200: # both have waited a little, and a pilot is just speaking
+				var l := Sim.aircraft.filter(func(q): return q.controller == &"TWR" and _calls(q)); l.sort_custom(func(p, q): return Calls.find(String(p.request)) < Calls.find(String(q.request)) if p.request != q.request else p.request_time < q.request_time); var m: Dictionary = brain.on_air(&"TWR")
+				if l.size() >= 2 and Sim.time - l[0].request_time > 8.0 and (m.get("from", "") == "PILOT" and int(m.ac_id) != l[0].id and str(m.text).length() > 40 or i > 700 or s == "speak"):
+					x = l[0]; Game.select(x); await _frames(2); if not brain.stack.is_empty() and (brain.open_count() > 0 or i > 700): break
+					Game.select(null); x = null
+				_run(0.3)
 			if x == null: print("nobody found for ", s); continue
 			if s == "speak": Bus.transmission_started.emit({"pos": &"TWR", "from": "PILOT", "ac_id": x.id, "text": "Halden Tower, %s, holding short of runway %s at %s, ready for departure." % [Phraseology.callsign_text(x), x.assigned_runway, Phraseology.hold_point(x)], "kind": "", "player": false, "time": Sim.time})
 			else:
@@ -77,5 +86,7 @@ func _pictures(a: Dictionary) -> void:
 		elif s == "orders": x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP or q.phase == Aircraft.Phase.FINAL); Game.select(x); await _frames(2); brain.clear()
 		elif s == "air": page.set_mode("air"); Game.select(_until(func(q): return not q.on_ground))
 		elif s == "wind": page.unfold(true)
-		await _frames(40); page.queue_redraw(); await _frames(3); await RenderingServer.frame_post_draw
-		view.get_texture().get_image().save_png("%s/work_%s.png" % [a.out, s]); print("SHOT ", s)
+		for i in 30: await tree.create_timer(0.03).timeout
+		page.queue_redraw(); RenderingServer.render_loop_enabled = true; await _frames(3); await RenderingServer.frame_post_draw
+		view.get_texture().get_image().save_png("%s/work_%s.png" % [a.out, s]); print("SHOT ", s); RenderingServer.render_loop_enabled = false
+	RenderingServer.render_loop_enabled = true; Settings.set_v("game/help", "trainee", false)

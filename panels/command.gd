@@ -142,5 +142,5 @@ func _process(d: float) -> void:
 	_t -= d
 	if _t > 0.0: return
 	_t = 0.25; page.update(); var sec := int(Sim.hour * 3600.0) * 2 + int(Game.hovered != null) # the clock and the waiting times; everything else says so itself (_attach)
-	if sec != _sec: _sec = sec; page.queue_redraw()
+	if sec != _sec: _sec = sec; (page.waits if inside else page).queue_redraw()
 var _sec := -1

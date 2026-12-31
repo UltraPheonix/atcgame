@@ -210,6 +210,7 @@ func _check_plan() -> void:
 
 ## A click on the pavement while an aircraft that can taxi is selected. Returns false when it means nothing.
 func plan_click(p: Vector3, px_per_m: float) -> bool:
+	if inside and get_parent().take_from_map(p, px_per_m): return true
 	var ac := Game.selected; var d := _taxi_desc(ac)
 	if d.is_empty(): return false
 	var reach := maxf(20.0, 16.0 / px_per_m); var entry := ""

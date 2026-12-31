@@ -11,7 +11,7 @@ var _x := 0.0
 func setup(ctx: Dictionary) -> void: super(ctx); part = str(ctx.get("part", ""))
 func build() -> void:
 	rate = 0.25
-	if part in ["", "left"]: own_clock(); clock_face.tail = true
+	if part in ["", "left"]: own_clock(); clock_face.tail = true      # "more": what the top line of a long glass (work.gd) has no room for
 func fresh() -> void: _hist = []
 func tick(_d: float) -> void:
 	if _hist.is_empty() or Sim.time - float(_hist[-1][0]) >= 60.0 or Sim.time < float(_hist[-1][0]):
@@ -22,11 +22,11 @@ func tick(_d: float) -> void:
 func look() -> Variant:
 	var l := []; var b: Building = Game.building; var wx := Sim.wx; var w = Sim.get("weather")
 	var kt: float = w.mean_kt if w != null else wx.wind_kt; var gust: float = w.mean_gust if w != null else wx.gust_kt
-	if part in ["", "left"]: l.append([UiKit.clock(), Sim.day_no, wx.altimeter, trend(), clouds(), sight(), wx.rvr_ft < 6000.0, roundi(w.mean_dir if w != null else wx.wind_dir), roundi(kt), kt >= 2.5, kt >= 1.0, roundi(gust), gust > kt + 4.0, b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == ""), b == null or b.cloud_meter])
+	if part in ["", "left", "more"]: l.append([UiKit.clock(), Sim.day_no, wx.altimeter, trend(), clouds(), sight(), wx.rvr_ft < 6000.0, roundi(w.mean_dir if w != null else wx.wind_dir), roundi(kt), kt >= 2.5, kt >= 1.0, roundi(gust), gust > kt + 4.0, b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == ""), b == null or b.cloud_meter])
 	if part in ["", "middle"]:
 		for q in StripLogic.bays(&"TWR"): if q.has("pair"): l.append(runway(q.pair))
 		l.append([Sim.atis.get("letter", ""), Sim.atis.get("stale", false), Sim.atis.get("time", 0.0)])
-	if part in ["", "right"]: l.append([warnings(position_id), health(position_id)])
+	if part in ["", "right", "more"]: l.append([warnings(position_id), health(position_id)])
 	return l
 
 ## "falling", "rising" or "steady" over the last half hour, "" as long as nobody can know.
@@ -107,15 +107,17 @@ func _lay(share: bool) -> void:
 
 func paint() -> void:
 	_x = 26.0; _row.clear(); k = 1.0
-	if part in ["", "left"]: _weather()
+	if part in ["", "left", "more"]: _weather()
 	if part in ["", "middle"]: _runways()
-	if part != "right": _lay(part != "")
-	if part in ["", "right"]: _state()
+	if part != "right": _lay(not part in ["", "more"])
+	if part in ["", "right", "more"]: _state()
+	if part == "more": draw_rect(Rect2(0, size.y - 3, size.x, 3), UiKit.LINE2)
 
 func _weather() -> void:
 	var wx := Sim.wx; var w = Sim.get("weather"); var dir: float = w.mean_dir if w != null else wx.wind_dir; var kt: float = w.mean_kt if w != null else wx.wind_kt; var gust: float = w.mean_gust if w != null else wx.gust_kt
 	var t := UiKit.clock(); var tw := UiKit.width(t, UiKit.S_CLOCK, true); var day := Almanac.date_words(Sim.day_no)
-	_row.append([maxf(tw + 46.0, UiKit.width(day, UiKit.S_FACT)), func(x: float) -> void:
+	if part == "more": _cell("Today", day.get_slice(" ", 0), UiKit.ON, day.substr(day.find(" ") + 1))
+	else: _row.append([maxf(tw + 46.0, UiKit.width(day, UiKit.S_FACT)), func(x: float) -> void:
 		UiKit.text(self, Vector2(x, _top() + 30.0 * k), day, int(UiKit.S_FACT * k), UiKit.DIM); UiKit.text(self, Vector2(x, _top() + 77.0 * k), t, int(UiKit.S_CLOCK * k), UiKit.ON, true)
 		clock_face.put(Rect2(x + tw * k + 2, _top() + 77.0 * k, 60.0 * k, 40.0 * k), int(30 * k), UiKit.DIM)])
 	var b: Building = Game.building

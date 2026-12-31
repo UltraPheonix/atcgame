@@ -434,11 +434,12 @@ const MAPS := ["panels/radar.gd", "panels/surface.gd"]                          
 const LISTS := ["panels/strips.gd", "panels/voice.gd", "systems/console_screen.gd"]     ## these scroll
 
 static func has_own_zoom(p: PanelScreen) -> bool:
+	if p.content is WorkScreen: return p.content.zooms_here()      # the long glass: only over its map
 	return MAPS.any(func(m: String) -> bool: return String(PanelRegistry.P[p.id].script).ends_with(m))
 
 ## Does the wheel already do something where the pointer is: a list, a map, a knob?
 static func takes_wheel(p: PanelScreen) -> bool:
-	if has_own_zoom(p) or LISTS.any(func(m: String) -> bool: return String(PanelRegistry.P[p.id].script).ends_with(m)): return true
+	if has_own_zoom(p) or p.content is WorkScreen and p.content.scrolls_here() or LISTS.any(func(m: String) -> bool: return String(PanelRegistry.P[p.id].script).ends_with(m)): return true
 	var c: Node = p.viewport.gui_get_hovered_control()
 	while c is Control:
 		if c is ScrollContainer or c.has_method("turn_to") or c.has_method("scroll_by"): return true

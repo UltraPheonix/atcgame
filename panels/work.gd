@@ -26,13 +26,13 @@ var _opened := {}                ## the answer this page has opened by itself: {
 func setup(ctx: Dictionary) -> void: super(ctx)
 
 func build() -> void:
-	rate = 0.25; own_clock(); var h := size.y - TOP; var ctx := {"position": position_id}
+	rate = 0.25; own_clock(); status = Status.new(); var h := size.y - TOP; var ctx := {"position": position_id}
 	planes = _part("res://panels/strips.gd", ctx, Rect2(0, TOP, PLANES - 2, h)); talk = _part("res://panels/command.gd", ctx, Rect2(size.x - TALK + 2, TOP, TALK - 2, h))
 	var m := map_rect(); var place: Array[Rect2] = [Rect2(0, 0, 210, 62)]
 	field = _part("res://panels/surface.gd", ctx, m, {"keep": place}); air = _part("res://panels/radar.gd", ctx, m, {"keep": place}); air.visible = false
 	speech = Speech.new(); speech.page = self; speech.position = m.position; speech.size = m.size; add_child(speech)
 	modes = Control.new(); modes.name = "Modes"; modes.position = m.position + Vector2(10, 10); modes.size = Vector2(190, 46); modes.draw.connect(_draw_modes); modes.gui_input.connect(_modes_input); modes.mouse_exited.connect(modes.queue_redraw); add_child(modes)
-	status = Status.new(); status.name = "Status"; status.setup({"position": position_id}); status.size = Vector2(size.x, STATUS_H); status.position = Vector2(0, TOP); status.visible = false; add_child(status); status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	status.name = "Status"; status.setup({"position": position_id, "part": "more"}); status.size = Vector2(size.x, STATUS_H); status.position = Vector2(0, TOP); status.visible = false; add_child(status); status.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mouse_exited.connect(_leave_top); clock_face.move_to_front()
 
 func map_rect() -> Rect2: return Rect2(PLANES, TOP, size.x - PLANES - TALK, size.y - TOP)
@@ -77,9 +77,26 @@ func _open_answer() -> void:
 	if d.is_empty() or not d.enabled or _brain.warning(d) != "": return
 	_brain.pick(t); _opened = {"id": a.id, "stack": _brain.stack}
 
+const PLACES := ["entry", "at", "exit", "name", "short"]
+## Does the map know what can stand in this blank: a runway, or a place where a plane holds or leaves it?
+static func on_map(s: Dictionary) -> bool: return s.get("kind", "") == "runway" or s.get("key", "") in PLACES
+## A touch on the pavement fills the open blank. True when nothing else may come of it: a half filled order is not lost by a finger beside the runway.
+func take_from_map(p: Vector3, px_per_m: float) -> bool:
+	if _brain == null or _brain.ac == null or _brain.pos != position_id or _brain.stack.is_empty(): return false
+	var s: Dictionary = _brain.current_slot(); var v: Variant = null
+	if on_map(s):
+		var ends := Airport.pair_of(p, maxf(6.0, 9.0 / px_per_m)); var o: Array = s.options.map(func(x): return str(x.value))
+		if ends != "": for e in [StripLogic.active_end(ends)] + Array(ends.split("/")): if v == null and e in o: v = e
+		var near := maxf(45.0, 26.0 / px_per_m)
+		if v == null: for id: String in Airport.nodes: var n: Dictionary = Airport.nodes[id]; if n.kind == "hold" and id.get_slice("_", 1) in o and n.p.distance_to(p) < near: near = n.p.distance_to(p); v = id.get_slice("_", 1)
+	if v != null: UiKit.click("click"); _brain.touches += 1; _brain.set_value(s.key, v); return true
+	return not only_opened()
+
 # ------------------------------------------------------------------ the top line
-func tick(_d: float) -> void:
+func tick(d: float) -> void:
 	_join(); again()
+	if status.visible: _fold -= d if not over_top else 0.0; if _fold <= 0.0: unfold(false)
+var _fold := 0.0                 ## s until the unfolded line goes away by itself
 
 func alarm() -> Array:
 	var l := Status.warnings(position_id); var b: Dictionary = field.banner if field.visible else {}
@@ -135,7 +152,7 @@ func _gui_input(e: InputEvent) -> void:
 	accept_event()
 func _leave_top() -> void: if over_top: over_top = false; queue_redraw()
 ## The whole status line, with altimeter, visibility, clouds, every warning and what works.
-func unfold(on: bool) -> void: status.visible = on; status.move_to_front(); if on: status.tick(0.0); status.queue_redraw()
+func unfold(on: bool) -> void: status.visible = on; _fold = 12.0; status.move_to_front(); if on: status.tick(0.0); status.queue_redraw()
 
 # ------------------------------------------------------------------ Field | Air
 func _mode_rect(i: int) -> Rect2: return Rect2(i * 95.0, 0, 92, 44)

@@ -365,7 +365,7 @@ func _landing_word(b: Dictionary) -> String:
 	var eta: float = StripLogic.Flow.landing_eta(l[0]); return "next in " + UiKit.mmss(eta) if eta >= 5.0 else "landing now"
 
 func _spacing(b: Dictionary) -> String:
-	var l := _on_final(b); return "" if l.size() < 2 else "spacing %.1f miles" % absf(PanelCommon.final_nm(l[1]) - PanelCommon.final_nm(l[0]))
+	var l := _on_final(b); return "" if l.size() < 2 else ("spacing %.1f miles" if not inside else "gap %.1f miles") % absf(PanelCommon.final_nm(l[1]) - PanelCommon.final_nm(l[0]))
 
 ## When the next one may go: the runway must be free, and the wake of the last one gone.
 func _start_word(b: Dictionary) -> String:

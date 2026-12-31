@@ -16,11 +16,18 @@ func say(t: String) -> void:
 	var w := panel.get_parent(); if w is WorkScreen and w.only_opened() and brain.cmd_of(t).is_empty(): brain.clear()
 	super.say(t)
 
+var waits := Control.new()               ## how long the chosen plane waits: every second only this is drawn again
+var _since := -1.0
+
+func _init() -> void:
+	super._init(); counts = false; waits.name = "Waits"; waits.mouse_filter = Control.MOUSE_FILTER_IGNORE; waits.draw.connect(_draw_waits); add_child(waits)
+func also() -> String: var a: Aircraft = panel.ac(); return "" if a == null else _state(a)
+
 func page() -> String:
 	var p := super.page(); return p if p != "form" else "pick" if not brain.current_slot().is_empty() else "form"
 
 func paint() -> void:
-	meter.queue_redraw(); var a: Aircraft = panel.ac(); wave = Rect2()
+	meter.queue_redraw(); var a: Aircraft = panel.ac(); wave = Rect2(); _since = -1.0; waits.queue_redraw()
 	if a == null: _nobody_chosen()
 	elif page() == "other": _far(a)
 	else: _answer(a)
@@ -33,15 +40,17 @@ func _due_of(a: Aircraft) -> Dictionary:
 ## The plane: callsign, type, how it is spoken, and at the right how long it waits. Below it what it wants, the one line that has to be seen first.
 func _who(a: Aircraft, y: float) -> float:
 	var x := _due_of(a); var calls: bool = x.get("calling", false); var bad := PanelCommon.sos(a); draw_rect(Rect2(0, y, size.x, HEAD), UiKit.UP); draw_rect(Rect2(0, y, 6, HEAD + WANT), UiKit.ac_color(a))
-	var right := UiKit.mmss(Sim.time - x.since) if calls else ""; var rw := maxf(UiKit.width(right, UiKit.S_BIG, true), 74.0) + 4.0 if calls else 0.0
+	_since = x.since if calls else -1.0; waits.queue_redraw(); var rw := 118.0 if calls else 0.0
 	UiKit.label(self, Rect2(M, y + 10, size.x - 36 - rw, 46), a.callsign, 42, UiKit.ON, UiKit.LEFT, true)
-	var kind := StripLogic.type_name(a.type); var said := _spoken_name(a); UiKit.label(self, Rect2(M, y + 56, size.x - 36 - rw, 28), kind + (", \u201c%s\u201d" % said if said != "" else ""), UiKit.S_KEY, UiKit.DIM)
-	if calls:
-		UiKit.label(self, Rect2(size.x - M - rw, y + 12, rw, 24), "Waits", UiKit.S_HEAD, UiKit.WAIT, UiKit.RIGHT); UiKit.label(self, Rect2(size.x - M - rw, y + 38, rw, 44), right, UiKit.S_BIG, UiKit.WAIT, UiKit.RIGHT, true)
+	var kind := StripLogic.type_name(a.type); var said := _spoken_name(a); UiKit.label(self, Rect2(M, y + 56, size.x - 36 - rw, 28), kind + (", you say \u201c%s\u201d" % said if said != "" else ""), UiKit.S_KEY, UiKit.DIM)
 	y += HEAD; var w := wants(x) if not x.is_empty() else ["Now", _state(a)]; var hot_: bool = calls and not bad
 	draw_rect(Rect2(6, y, size.x - 6, WANT), UiKit.BAD_BG if bad else UiKit.WAIT_BG if hot_ else UiKit.BG); UiKit.hline(self, 0, size.x, y + WANT); var cw := UiKit.width(w[0], UiKit.S_KEY)
 	UiKit.label(self, Rect2(M, y, minf(cw + 2, size.x * 0.6), WANT), w[0], UiKit.S_KEY, UiKit.DIM if not hot_ and not bad else UiKit.TEXT); UiKit.label(self, Rect2(M + minf(cw, size.x * 0.6) + 14, y, size.x - 36 - minf(cw, size.x * 0.6) - 14, WANT), w[1], 29, UiKit.BAD if bad else UiKit.WAIT if hot_ else UiKit.TEXT, UiKit.LEFT, true)
 	return y + WANT
+
+func _draw_waits() -> void:
+	if _since < 0.0: return
+	UiKit.label(waits, Rect2(size.x - M - 118, 12, 118, 24), "Waits", UiKit.S_HEAD, UiKit.WAIT, UiKit.RIGHT); UiKit.label(waits, Rect2(size.x - M - 118, 38, 118, 44), UiKit.mmss(Sim.time - _since), UiKit.S_BIG, UiKit.WAIT, UiKit.RIGHT, true)
 
 ## The last thing this plane said here: two lines, with the time.
 func _said(a: Aircraft, y: float, room: float) -> float:
@@ -82,7 +91,7 @@ func _choose(a: Aircraft, y: float, bottom: float, told: Array) -> float:
 func _order_key(o: Dictionary, r: Rect2) -> void:
 	var off: bool = o.get("off", false); var on: bool = o.get("on", false) or o.get("lamp", false); UiKit.box(self, r, UiKit.UP if off else UiKit.UP3 if hot == o.id or on else UiKit.UP2, 3, UiKit.LINE if off else UiKit.ON if on else UiKit.LINE2, 2)
 	var col: Color = UiKit.FAINT if off else o.get("col", UiKit.ON if on else UiKit.TEXT); var note := str(o.get("note", "")); var two := note != "" and r.size.y > 50.0
-	UiKit.label(self, Rect2(r.position.x + 12, r.position.y + (5 if two else 0), r.size.x - 20, 28 if two else r.size.y), o.name, UiKit.S_HEARD, col, UiKit.LEFT, on)
+	UiKit.label(self, Rect2(r.position.x + 12, r.position.y + (5 if two else 0), r.size.x - 20, 28 if two else r.size.y), one_end(o.name), UiKit.S_HEARD, col, UiKit.LEFT, on)
 	if two: UiKit.label(self, Rect2(r.position.x + 12, r.position.y + 31, r.size.x - 20, 20), note, UiKit.S_SMALL, UiKit.FAINT if off else UiKit.BAD if o.has("note_col") else UiKit.DIM)
 	if not off: target(o.id, r, o.do)
 
@@ -91,12 +100,12 @@ func _form(c: Dictionary, rows: Array, open: Dictionary, y: float, bottom: float
 	UiKit.headline(self, y, size.x, "Your answer", "", "" if brain.open_count() > 0 else "complete", UiKit.GO); y += UiKit.BAY_H + 8.0
 	var d: Dictionary = brain.desc(c.t); var x := M; var fs := UiKit.S_HEARD
 	for q in brain.stack:
-		var on: bool = q.t == brain.editing; var t: String = name_of(d) if on and not d.is_empty() else brain.chip_text(q); var w := UiKit.width(t, fs, on) + 32.0; var r := Rect2(x, y, w, 48)
+		var on: bool = q.t == brain.editing; var t: String = one_end(name_of(d)) if on and not d.is_empty() else brain.chip_text(q); var w := UiKit.width(t, fs, on) + 32.0; var r := Rect2(x, y, w, 48)
 		if on: UiKit.box(self, r, UiKit.UP3, 3, UiKit.ON, 2); UiKit.label(self, r, t, fs, UiKit.ON, UiKit.CENTER, true)
 		else: chip("cmd_" + q.t, r, t, brain.open_editor.bind(q.t))
 		x += w + 8.0
 	var e := size.x - M
-	for q in [["clear", "Something else", brain.clear], ["more", "Add", brain.close_editor]]:
+	for q in [["clear", "Something else", brain.clear], ["more", "Add more", brain.close_editor]]:
 		var w := UiKit.width(q[1], UiKit.S_KEY) + 28.0; if e - w < x: break
 		chip(q[0], Rect2(e - w, y, w, 48), q[1], q[2], false, false, UiKit.S_KEY); e -= w + 8.0
 	y += 48.0 + 12.0; UiKit.hline(self, 0, size.x, y); var cw := size.x * 0.5; var k := 1.0; var n := ceili(rows.size() * 0.5)
@@ -106,7 +115,7 @@ func _form(c: Dictionary, rows: Array, open: Dictionary, y: float, bottom: float
 		var r := Rect2((i % 2) * cw, y + (i / 2) * CELL * k, size.x if last else cw, CELL * k); var id := "row_" + str(s.key)
 		if here or hot == id: draw_rect(r, UiKit.UP3 if here else UiKit.UP)
 		elif not has: draw_rect(r, UiKit.UP2)
-		UiKit.label(self, Rect2(r.position.x + M, r.position.y + 6 * k, r.size.x - 30, 24 * k), str(ROWS.get(s.label, s.label)), int(UiKit.S_SMALL * maxf(k, 0.9)), UiKit.DIM if not here else UiKit.TEXT)
+		UiKit.label(self, Rect2(r.position.x + M, r.position.y + 6 * k, r.size.x - 30, 24 * k), cap_of(s), int(UiKit.S_SMALL * maxf(k, 0.9)), UiKit.DIM if not here else UiKit.TEXT)
 		UiKit.label(self, Rect2(r.position.x + M, r.position.y + 29 * k, r.size.x - 30, 32 * k), _value(s, c, here) if has or here else "?", int(26 * k), UiKit.ON if has or here else UiKit.TEXT, UiKit.LEFT, true)
 		if not has and not here: UiKit.label(self, Rect2(r.position.x + M + 26, r.position.y + 29 * k, r.size.x - 60, 32 * k), "touch to fill in", UiKit.S_SMALL, UiKit.DIM)
 		UiKit.hline(self, r.position.x, r.end.x, r.end.y); if i % 2 == 0 and not last: UiKit.vline(self, r.end.x, r.position.y, r.end.y)
@@ -114,10 +123,19 @@ func _form(c: Dictionary, rows: Array, open: Dictionary, y: float, bottom: float
 		target(id, r, brain.open_blank.bind(c.t, s.key))
 	y += n * CELL * k
 	if open.is_empty(): return
-	var why: String = InstructionBook.why(c, open.key) if brain.help() == "trainee" else ""; UiKit.label(self, Rect2(M, y + 6, size.x - 36, 32), why if why != "" else str(LOOK.get(open.where, SEE.get(open.where, open.where))), UiKit.S_SMALL, UiKit.TEXT)
-	picker.draw(open, Rect2(M - 6, y + 42, size.x - 24, ph - 52.0))
+	draw_rect(Rect2(0, y, size.x, ph), UiKit.UP); draw_rect(Rect2(0, y, 5, ph), UiKit.ON); UiKit.hline(self, 0, size.x, y + ph)      # it hangs on the blank it belongs to
+	var why: String = InstructionBook.why(c, open.key) if brain.help() == "trainee" else ""; UiKit.label(self, Rect2(M, y + 6, size.x - 36, 32), why if why != "" else TOUCH if WorkScreen.on_map(open) else str(LOOK.get(open.where, SEE.get(open.where, open.where))), UiKit.S_SMALL, UiKit.TEXT)
+	picker.draw(open, Rect2(M, y + 42, size.x - 36, ph - 52.0))
 
-const LOOK := {"Wind display": "See: wind on top of this screen", "Weather screen": "See: top of this screen", "ATIS panel": "See: information on top of this screen", "Radar": "See: the planes coming in, on the map", "Surface radar": "See: the map", "Flight strip": "See: the list at the left", "Runway panel": "See: runways on top of this screen"}
+## "Cross runway 27L": the end that is in use is enough.
+static func one_end(t: String) -> String:
+	for p: String in Airport.PAIRS: t = t.replace(p, StripLogic.active_end(p))
+	return t
+const TOUCH := "Touch it on the map, or choose here"
+## Captions that say more here than in a row of the old form
+const NAMED := {"Then": "After that", "On final": "Who is coming in", "Wake behind": "Careful behind", "Exit": "Leaves at"}
+static func cap_of(s: Dictionary) -> String: var t := str(ROWS.get(s.label, s.label)); return NAMED.get(t, t)
+const LOOK := {"Your decision": "Choose one", "Wind display": "See: wind on top of this screen", "Weather screen": "See: top of this screen", "ATIS panel": "See: information on top of this screen", "Radar": "See: the planes coming in, on the map", "Surface radar": "See: the map", "Flight strip": "See: the list at the left", "Runway panel": "See: runways on top of this screen"}
 
 ## Words of the sentence: what is open is white and underlined, not orange.
 func _item(it: Dictionary, y: float) -> void:
@@ -126,6 +144,13 @@ func _item(it: Dictionary, y: float) -> void:
 	draw_rect(r, UiKit.UP3); draw_rect(Rect2(r.position.x, r.end.y - 3, r.size.x, 3), UiKit.ON if here else UiKit.DIM); UiKit.text(self, at, it.text, fs, UiKit.ON)
 	if it.get("post", "") != "": UiKit.text(self, at + Vector2(it.w, 0), it.post, fs, UiKit.TEXT)
 	target(id, r, brain.open_blank.bind(it.t, it.k))
+
+## "cross runway ___" and not "cross runway runway ___": the word before the blank has said it already.
+func _flow(items: Array, fs: int, w: float) -> Array:
+	for i in range(1, items.size()):
+		var it: Dictionary = items[i]; if it.s != "" or it.k == "": continue
+		var s: Dictionary = brain.slot(brain.cmd_of(it.t), it.k); if str(items[i - 1].s).to_lower().ends_with(str(ROWS.get(s.get("label", ""), s.get("label", "?"))).to_lower()): it.s = "____"
+	return super._flow(items, fs, w)
 
 # ------------------------------------------------------------------ the key
 ## "Say it": white when everything is filled in. Before that it says what is missing and leads there.
@@ -136,10 +161,11 @@ func _say_key(a: Aircraft, y: float) -> void:
 			var w := 190.0; UiKit.label(self, Rect2(M, y, size.x - 48 - w, SAY), "The pilot did not hear it" if brain.wants_repeat() else "Did the pilot repeat it right?", UiKit.S_KEY, UiKit.TEXT)
 			chip("fix", Rect2(size.x - M - w, y + 11, w, SAY - 22), "Say it again" if brain.wants_repeat() else "No, correct it", brain.correct); return
 		UiKit.label(self, r, g[1] if g[1] != "Choose an order" else "Touch what you want to say", UiKit.S_HEARD, UiKit.BAD if g[2] == UiKit.BAD else UiKit.TEXT if brain.hint != "" else UiKit.DIM); return
-	var open: Array = []; for c in brain.stack: for s in brain.open_blanks(c): open.append([c.t, s.key, str(ROWS.get(s.label, s.label)).to_lower()])
+	var open: Array = []; for c in brain.stack: for s in brain.open_blanks(c): open.append([c.t, s.key, cap_of(s).to_lower()])
 	if brain.hint != "": UiKit.box(self, r, UiKit.UP2, 3, UiKit.LINE2, 2); UiKit.label(self, r, brain.hint, UiKit.S_HEARD, UiKit.TEXT, UiKit.CENTER); target("say_it", r, panel.transmit); return
 	if not open.is_empty():
-		UiKit.box(self, r, UiKit.UP2 if hot != "say_it" else UiKit.UP3, 3, UiKit.LINE2, 2); UiKit.label(self, r.grow_individual(-18, 0, -18, 0), "First: " + ", ".join(open.map(func(o): return o[2])), UiKit.S_HEARD, UiKit.DIM, UiKit.CENTER)
+		UiKit.box(self, r, UiKit.UP if hot != "say_it" else UiKit.UP2, 3, UiKit.LINE2, 2); UiKit.label(self, Rect2(r.position.x + 22, r.position.y, 110, r.size.y), "Say it", 31, UiKit.FAINT, UiKit.LEFT, true)
+		UiKit.label(self, Rect2(r.position.x + 146, r.position.y, r.size.x - 164, r.size.y), "First fill in: " + ", ".join(open.map(func(o): return o[2])), UiKit.S_KEY, UiKit.TEXT, UiKit.RIGHT)
 		target("say_it", r, brain.open_blank.bind(open[0][0], open[0][1])); return
 	var warn: String = g[1] if g[2] in [UiKit.WAIT, UiKit.BAD] else ""; UiKit.box(self, r, UiKit.ON if hot != "say_it" else UiKit.TEXT, 3)
 	if warn == "": UiKit.label(self, r, "Say it", 31, UiKit.ON_INK, UiKit.CENTER, true)
@@ -157,7 +183,9 @@ func _radio(y: float, most := 3) -> void:
 		if m.pos != panel.position_id: continue
 		var l := UiKit.wrap(str(m.text), w - 18.0, fs); var left := int(room / lh)
 		if left <= 0 or out.size() >= most: break
-		if l.size() > left: if not out.is_empty() and left < 1: break; l = l.slice(0, left); l[-1] = _short(l[-1] + " ...", w - 18.0, fs)
+		if l.size() > left:
+			if not out.is_empty(): break
+			l = l.slice(0, left); l[-1] = _short(l[-1] + " ...", w - 18.0, fs)
 		out.push_front([m, l]); room -= l.size() * lh + 5.0
 	if out.is_empty(): UiKit.label(self, Rect2(M, y, w, 32), "Nothing said yet", fs, UiKit.FAINT); return
 	for i in out.size():
@@ -171,7 +199,7 @@ func _nobody_chosen() -> void:
 	var here := Game.is_player(panel.position_id); var calling := list.filter(func(x): return x.calling); var y := 0.0; var bad := _afar()
 	if not calling.is_empty() and here:
 		var x: Dictionary = calling[0]; var a: Aircraft = x.ac; y = _who(a, 0.0); var r := Rect2(M, y + 14, size.x - 36, 62); UiKit.box(self, r, UiKit.ON if hot != "answer" else UiKit.TEXT, 3); UiKit.label(self, r, "Answer " + a.callsign, 29, UiKit.ON_INK, UiKit.CENTER, true); target("answer", r, panel.choose.bind(a)); y = r.end.y + 14.0
-		UiKit.label(self, Rect2(M, y, size.x - 36, 34), ("%d more wait. " % (calling.size() - 1) if calling.size() > 1 else "") + "Touch any plane to talk to it", UiKit.S_KEY, UiKit.DIM); y += 48.0
+		UiKit.label(self, Rect2(M, y, size.x - 36, 34), (("1 more waits. " if calling.size() == 2 else "%d more wait. " % (calling.size() - 1)) if calling.size() > 1 else "") + "Touch any plane to talk to it", UiKit.S_KEY, UiKit.DIM); y += 48.0
 	else:
 		UiKit.label(self, Rect2(M, 14, size.x - 36, 44), "Nobody waits for you" if here else "The computer works this desk", 31, UiKit.TEXT, UiKit.LEFT, true)
 		UiKit.label(self, Rect2(M, 58, size.x - 36, 32), "Touch any plane to talk to it" if here else "Take it over on the position board", UiKit.S_KEY, UiKit.DIM); y = 108.0

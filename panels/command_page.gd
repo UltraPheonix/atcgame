@@ -156,10 +156,14 @@ func update(force := false) -> void:
 		for x in fresh: if by_id.has(x.ac): old.append(x)
 		fresh = old
 	var s := "%s|%s|%d" % [Game.selected.id if Game.selected else -1, Game.is_player(panel.position_id), Radio.log.size()]
-	for x in fresh: s += "|%d%s%d" % [x.ac.id, x.text, int(Sim.time - x.since) if x.calling else -1]
+	for x in fresh: s += "|%d%s%d" % [x.ac.id, x.text, int(Sim.time - x.since) if x.calling and counts else -1]
+	s += also()
 	list = fresh
 	if s == _sig and not force: return
 	_sig = s; panel.show_now()
+
+var counts := true                       ## the waiting times are drawn with the page: once a second
+func also() -> String: return ""         ## what else has to be true for the page to stay as it is
 
 func _nobody(y: float) -> void:
 	var calling := list.filter(func(x): return x.calling).size(); var here := Game.is_player(panel.position_id); var bottom := size.y - FOOT; var rh := UiKit.STRIP_H

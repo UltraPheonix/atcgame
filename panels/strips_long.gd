@@ -27,7 +27,8 @@ static func cells(ac: Aircraft, f: Dictionary, pos: StringName, due: Dictionary,
 		var w: Array = Page.wants(due); var bad: bool = due.tone == "emergency"; var last := {"cap": "Waits", "val": UiKit.mmss(Sim.time - due.since), "wait": true} if due.calling else {"cap": "", "val": ""}
 		return [{"head": true, "w": 166, "val": ac.callsign, "cap": StripLogic.type_name(ac.type)}, {"w": 208, "cap": WORDS.get(w[0], w[0]), "val": w[1], "bad": bad}, last]
 	if f.emergency != "": return [{"head": true, "w": 166, "val": ac.callsign, "cap": StripLogic.type_name(ac.type)}, {"cap": f.emergency, "val": f.status, "bad": true}]
-	var say := StripLogic.ahead(ac, f, pos) if f.preview else StripLogic.doing(ac, f, pos); return [ac.callsign, say[0], str(say[1]).replace(" mi", " miles"), f.preview]
+	var say := StripLogic.ahead(ac, f, pos) if f.preview else StripLogic.doing(ac, f, pos); if say[0] in ["Now", ""]: say = [say[1], ""]
+	return [ac.callsign, str(say[0]).replace("With Departure", "With Approach"), str(say[1]).replace(" mi", " miles"), f.preview]
 
 static func draw(s: FlightStrip, r: Rect2, c: Array, _bay: String) -> void:
 	var side := "arr" if s.ac.is_arrival else "dep"; var hot: bool = s._hot or s.dragging

@@ -51,13 +51,15 @@ func place(anew := false) -> void:
 func _best(p: Vector2, sz: Vector2, a: Aircraft) -> Rect2:
 	var room := Rect2(Vector2(8, 66), size - Vector2(16, 74)); var best := Rect2(); var least := INF; var m: Control = page.the_map(); var pts := []
 	for b: Aircraft in Sim.aircraft: if b != a and not (b.phase == Aircraft.Phase.PARKED and b.request == &""): pts.append(where(b))
-	var rects: Array = [] if m == page.air else m.main_view.labels.rects.values()
-	for gap: float in [34.0, 80.0]:
-		for d: Vector2 in [Vector2(1, -1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, -1), Vector2(0, 1)]:
-			var q := Rect2(p + Vector2(d.x * gap + (0.0 if d.x > 0 else -sz.x if d.x < 0 else -sz.x * 0.5), d.y * gap + (0.0 if d.y > 0 else -sz.y)), sz); var c := gap * 0.02
+	var rects: Array = [] if m == page.air else m.main_view.labels.rects.values(); var ways: Array = []
+	if m == page.field: for k in Airport.PAIRS: var e: PackedStringArray = k.split("/"); ways.append(Rect2(m.main_view.m(Airport.RWY[e[0]].thr), Vector2.ZERO).expand(m.main_view.m(Airport.RWY[e[1]].thr)).grow(14))
+	for gap: float in [34.0, 80.0, 140.0]:
+		for d: Vector2 in [Vector2(1, -1), Vector2(-1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2(0, -1), Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)]:
+			var q := Rect2(p + Vector2(d.x * gap + (0.0 if d.x > 0 else -sz.x if d.x < 0 else -sz.x * 0.5), d.y * gap + (0.0 if d.y > 0 else -sz.y if d.y < 0 else -sz.y * 0.5)), sz); var c := gap * 0.02
 			if not room.encloses(q): c += 40.0; q.position = q.position.clamp(room.position, room.end - sz)
 			for b in pts: if q.grow(8).has_point(b): c += 6.0
-			for r: Rect2 in rects: if q.intersects(r): c += 2.0
+			for r: Rect2 in rects: if q.intersects(r.grow(4)): c += 4.0
+			for r: Rect2 in ways: if q.intersects(r): c += 1.5
 			if c < least: least = c; best = q
 	return best
 
