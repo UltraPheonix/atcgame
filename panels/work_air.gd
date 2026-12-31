@@ -46,6 +46,7 @@ func _layout_blocks(dt: float) -> void:
 		var ac: Aircraft = t.ac; var sel := ac == Game.selected; var bad := _bad(ac); var hot := ac == Game.hovered
 		if sel and slip.has_area() or not opt.tags and not (sel or hot or bad): solid.append([Rect2(p, Vector2.ZERO).grow(26.0), 60.0]); continue
 		var l := _lines(t); var o := {"on": sel or hot, "far": l[1] == "", "r": _len(ac) * 0.5, "prio": 3.0 if sel or bad else 2.0 if _own(ac) else 1.0, "pref": 0 if t.track > 180.0 else 1, "col2": UiKit.BAD if bad else UiKit.DIM if l[1] == "" else UiKit.WAIT if ac.request != &"" and _own(ac) else UiKit.ac_color(ac)}
+		if sel: o.r += 9.0; solid.append([Rect2(p, Vector2.ZERO).grow(o.r), 60.0])      # its ring
 		if t.gs > 40.0: o.to = _ahead(t)
 		labels.add(id, p, l[0], l[1], UiKit.ac_color(ac), o)
 	for q in (house.keeps(self) if house != null else []): solid.append([q, 90.0])

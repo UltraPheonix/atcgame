@@ -1,7 +1,7 @@
 extends RefCounted
 ## The two glasses of a desk: the map (panels/work.gd) and the radio (panels/command.gd with talk_page.gd). One choice of plane for both; a plane that calls opens its answer; the card beside it has
 ## at most four keys and covers nobody; every order and every part of it is reached on the radio glass; nothing lies over anything else.
-## --out=DIR [--shots=normal,talk,busy,trouble,nobody,orders,air,wind] [--glass=map,radio] pictures of both with real traffic (needs a display); --desk=GND for another desk
+## --out=DIR [--shots=normal,talk,busy,trouble,nobody,orders,air,wind,other] [--glass=map,radio] pictures of both with real traffic (needs a display); --desk=GND for another desk
 var tree: SceneTree; var f := []; var page: Control; var talk: Control; var view: SubViewport; var side: SubViewport; var brain: Node; var _field: AirportSystems; var desk := &"TWR"
 func ok(c: bool, t: String) -> void: if not c: f.append(t)
 func _run(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)
@@ -172,6 +172,8 @@ func _pictures(a: Dictionary) -> void:
 			"orders": x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP or q.phase == Aircraft.Phase.FINAL); Game.select(x); await _frames(2); brain.clear(); brain.close_editor()
 			"air": page.set_mode("air" if desk == &"TWR" else page.mode); Game.select(_until(func(q): return not q.on_ground))
 			"wind": page.unfold(true)
+			"other": # somebody whom another desk talks to is chosen: a ring, no card
+				var l := Sim.aircraft.filter(func(q): return q.controller != desk and q.controller != &"" and (not q.on_ground if desk == &"APP" else q.on_ground and q.phase != Aircraft.Phase.PARKED)); if not l.is_empty(): Game.select(l[0])
 		if s != "nobody" and Game.selected == null and s != "wind": print("nobody found for ", s)
 		for i in 30: await tree.create_timer(0.03).timeout
 		page.queue_redraw(); talk.queue_redraw(); RenderingServer.render_loop_enabled = true; await _frames(3); await RenderingServer.frame_post_draw

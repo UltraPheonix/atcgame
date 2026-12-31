@@ -178,6 +178,7 @@ func _label(d: float, o: Dictionary) -> void:
 		if _quiet(a) and not sel and not hot and not bad or sel and slip.has_area() or not opt.tags and not sel and not hot and not bad: solid.append([Rect2(p, Vector2.ZERO).grow(r * (0.8 if not sel else 1.6)), 26.0 if not sel else 60.0]); continue
 		var far := a.controller != position_id and not sel and not bad and (a.on_ground or position_id == &"GND" and not a.is_arrival); var w := word_of(a) if not far else ["", UiKit.DIM]; var in_: Dictionary = way_in(a.approach_runway) if not a.on_ground else {}
 		if not in_.is_empty() and (p.x - in_.at.x) * in_.d > -4.0: coming.append([a, p, w, r, sel or hot, bad]); continue
+		if sel: r += 9.0; solid.append([Rect2(p, Vector2.ZERO).grow(r), 60.0])      # its ring
 		labels.add(a.id, p, a.callsign, w[0], UiKit.ac_color(a), {"far": far, "on": sel or hot, "r": r, "prio": 3.0 if sel or bad else 2.0 if not far else 1.0, "pref": 0, "col2": UiKit.BAD if bad and not far else w[1]})
 	_in_line(coming, room, slip, o.ends)
 	for q: Dictionary in _cars_named(): labels.add(q.id, q.p, q.name, "", "car", {"far": true, "r": 9.0, "prio": 1.5, "col2": UiKit.CAR})
