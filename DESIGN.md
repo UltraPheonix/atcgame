@@ -148,4 +148,7 @@ Look: a believable late-2020s regional-hub airport in warm coastal light, seen f
 - **Voices:** recording 3, the new voices with the clearer radio.
 - **Every tower gets its own airport** ("the small tower should have a small airport to go along with it, redesign the entire airpot for each of the towers"): not today's airport with parts taken
   away or added. Today's airport stays the medium one.
+- **Systems grow with the level** ("each tower should have more or less advanced systems based on the level"): small simple gear worked by hand and eye (wind dial, light gun, paper strips, one
+  generator started by hand, no ground radar), medium today's systems, large the most advanced (written clearances, red runway lights that switch themselves and can fail). A thing a tower does not have is
+  absent, not broken. More advanced never means more clicks.
 - **The small tower starts right after version 0.4.0** (asked whether now or after: "After 0.4.0"). It uses the same desks and the same radio screen. See `PROGRESSION.md`.
