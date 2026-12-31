@@ -2,11 +2,11 @@
 # Gets the natural voices: the speech model (Kokoro 1.0) and the engine that runs it (sherpa-onnx), about 340 MB, once.
 #   tools/get_voices.sh                 full model, engine for this computer
 #   tools/get_voices.sh small           the small model: 211 MB less on disk, the same sound, about twice as slow
-#   tools/get_voices.sh --for both      engines for Mac and Linux (to build the Mac app on Linux)
+#   tools/get_voices.sh --for windows   engine for Windows (to build the Windows version on any computer); also mac, linux, both (Mac and Linux), all
 #   tools/get_voices.sh check           are all files there and unchanged?
 # Everything goes to vendor/voices, which is not in git (files over 100 MB cannot go to GitHub). Every download is checked against the
 # sums below before anything in it is used. VOICES_CACHE=folder keeps the downloads there and uses them the next time.
-# Afterwards: tools/build_voice_host.sh. Without these files the game speaks with the voices of the Mac, as before.
+# Afterwards: tools/build_voice_host.sh. Without these files the game speaks with the voices of the Mac, and on Windows not at all.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEST=vendor/voices
@@ -30,6 +30,8 @@ MAC="mac/libonnxruntime.dylib b0613d0ae53199a83b05fa48e169211498e9d40d54beaa3720
 mac/libsherpa-onnx-c-api.dylib 90cd8573438f4e84134d8930843e7fbb0c99ecd0395021cb4983f78c1a1c99a5"
 LINUX="linux/libonnxruntime.so 4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e
 linux/libsherpa-onnx-c-api.so b39629eda4ebcac8d952a928a2ef36d0b23d519a1b31cbdba1f87776602bfba7"
+WINDOWS="windows/onnxruntime.dll 7f66f939a881baf4f46a2216496798edf4a1429878b646d12674aa62f27d8a25
+windows/sherpa-onnx-c-api.dll ed3560d8abd22766f97c873c00e51701fa92be2a2b9a20646e21a8cde681fb6a"
 HEADER="include/sherpa-onnx/c-api/c-api.h 584fab7e0a2e5efc2655fcf181f5949bf2fb506fbec0994c042cdf57b3ed277b"
 
 have() { local f s; while read -r f s; do good "$DEST/$f" "$s" || return 1; done <<< "$1"; }
@@ -37,10 +39,10 @@ have() { local f s; while read -r f s; do good "$DEST/$f" "$s" || return 1; done
 SIZE=full; FOR=linux; [ "$(uname)" = Darwin ] && FOR=mac
 while [ $# -gt 0 ]; do case "$1" in
   full|small) SIZE=$1;;
-  check) bad=0; for g in "$FILES" "$MAC" "$LINUX"; do while read -r f s; do
+  check) bad=0; for g in "$FILES" "$MAC" "$LINUX" "$WINDOWS"; do while read -r f s; do
       if [ ! -f "$DEST/$f" ]; then echo "not there  $f"; case "$f" in model/*) bad=1;; esac; elif good "$DEST/$f" "$s"; then echo "good       $f"; else echo "CHANGED    $f"; bad=1; fi; done <<< "$g"; done
     if have "$FULL"; then echo "good       full model"; elif have "$SMALL"; then echo "good       small model"; else echo "no model"; bad=1; fi; exit $bad;;
-  --for) shift; FOR=${1:-}; case "$FOR" in mac|linux|both) ;; *) die "--for mac, linux or both";; esac;;
+  --for) shift; FOR=${1:-}; case "$FOR" in mac|linux|windows|both|all) ;; *) die "--for mac, linux, windows, both (Mac and Linux) or all";; esac;;
   *) sed -n '2,10p' "$0"; exit 2;; esac; shift; done
 
 mkdir -p "$DEST"; : > vendor/.gdignore          # Godot leaves this folder alone
@@ -76,9 +78,12 @@ wheel() {      # URL SUM "files"
   fetch "$1" "$2"; local d f s; d=$(mktemp -d "$WORK/w.XXXXXX")
   while read -r f s; do unzip -q -j "$GOT" "sherpa_onnx/lib/${f##*/}" -d "$d"; done <<< "$3"
   unzip -q -j "$GOT" "sherpa_onnx/include/sherpa-onnx/c-api/c-api.h" -d "$d"
+  tr -d '\r' < "$d/c-api.h" > "$d/h"; mv -f "$d/h" "$d/c-api.h"      # the package for Windows has the same file with other line ends
   put "$d" "$3"; put "$d" "$HEADER"
 }
-[ $FOR = linux ] || wheel "$PYPI/23/9b/28d6b76762ced68a3f90328b14117edece2e833f276526b4ef24a1d1197e/sherpa_onnx_core-$VERSION-py3-none-macosx_11_0_arm64.whl" e5ee190b0ec1ffb00b8bacb1b4b3aed1ad6ae4d4d16b9a4f245244cfe9c18e4a "$MAC"
-[ $FOR = mac ] || wheel "$PYPI/eb/49/72fc824414b42d3f0729f9b6ed7f43c1c506b085b0f927f6217ebcbe6c02/sherpa_onnx_core-$VERSION-py3-none-manylinux2014_x86_64.whl" 085a997fd0d12f1b0dcc98c72dfeed8127be31d88399fb28122c524cb4585698 "$LINUX"
+want() { local x; [ $FOR = all ] && return 0; for x; do [ "$FOR" = "$x" ] && return 0; done; return 1; }
+if want mac both; then wheel "$PYPI/23/9b/28d6b76762ced68a3f90328b14117edece2e833f276526b4ef24a1d1197e/sherpa_onnx_core-$VERSION-py3-none-macosx_11_0_arm64.whl" e5ee190b0ec1ffb00b8bacb1b4b3aed1ad6ae4d4d16b9a4f245244cfe9c18e4a "$MAC"; fi
+if want linux both; then wheel "$PYPI/eb/49/72fc824414b42d3f0729f9b6ed7f43c1c506b085b0f927f6217ebcbe6c02/sherpa_onnx_core-$VERSION-py3-none-manylinux2014_x86_64.whl" 085a997fd0d12f1b0dcc98c72dfeed8127be31d88399fb28122c524cb4585698 "$LINUX"; fi
+if want windows; then wheel "$PYPI/17/1c/c257f40d17c228c627961f7d65fbb2aa4397c7393cb6779b99eeb32f9947/sherpa_onnx_core-$VERSION-py3-none-win_amd64.whl" c4ae7a06bedc35b52f1278c2dbddd5d33758ae0573a11357bcf87577c8502574 "$WINDOWS"; fi
 echo "in $DEST:"; du -sh "$DEST"/* | sed 's/^/  /'
 echo "next: tools/build_voice_host.sh"

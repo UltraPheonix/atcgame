@@ -23,7 +23,7 @@ const DEFAULTS := {
 	"game/helpers": false,         # flat status strip and callers list over the view (off: use the screens in the tower)
 	"game/hints": true,
 	"game/prepared": "",           # version and graphics card the game has been shown with to the end: after that a start is quick (core/main.gd)
-	"game/updates": true,          # the finished Mac app asks GitHub once per start whether there is a newer version (core/updates.gd)
+	"game/updates": true,          # the finished game asks GitHub once per start whether there is a newer version (core/updates.gd)
 	"game/readback_errors": true,
 	"game/subtitles": true,
 	"game/tutorial_done": false,

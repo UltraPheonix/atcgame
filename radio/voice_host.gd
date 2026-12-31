@@ -2,12 +2,14 @@ class_name VoiceHost
 extends RefCounted
 ## The helper program that keeps the natural voices loaded (tools/voice_host/voice_host.c), seen from the game: start it, give it lines, read its answers.
 ## It is a program of its own: a crash in there can never stop the game, and it never costs the picture any time.
-## Files: Contents/Resources/voices inside the Mac app (put there by addons/natural_voices), vendor/voices beside the project (tools/get_voices.sh, tools/build_voice_host.sh).
+## Files: Contents/Resources/voices inside the Mac app, the folder "voices" beside the game on Windows (both put there by addons/natural_voices), vendor/voices beside
+## the project (tools/get_voices.sh, tools/build_voice_host.sh).
 
 const PROTOCOL := 1
 const START_LIMIT := 40000        ## ms until it must have said "ready"
 const ANSWER_LIMIT := 90000       ## ms without any answer although lines are waiting
 const WORDS := ["res://radio/sounds.txt", "res://radio/words.txt"]      ## how words are spoken that the model's own lists do not know; the first entry counts
+const PIPE := 2048                ## bytes that may lie in the pipe of a careful() game
 const MODEL := ["voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt"]
 
 var is_ready := false
@@ -19,22 +21,33 @@ var _err: FileAccess              ## kept so that the pipe stays open; the progr
 var _rest := PackedByteArray()
 var _started := 0
 var _heard := 0
+var _receipts := false            ## it says how much it has read, see _pour()
+var _out := PackedByteArray()     ## what does not fit into the pipe yet
+var _lying := 0                   ## bytes in the pipe that it has not read
 var _over := false                ## it has ended; asking the system twice about a program that is gone is an error
+
+## What the program is called and in which folder of vendor/voices it lies
+static func program(system: String) -> Array: return {"macOS": ["mac", "voice_host.bin"], "Windows": ["windows", "voice_host.exe"]}.get(system, ["linux", "voice_host"])
+
+## A pipe of Windows holds 4096 bytes, and what does not fit is cut off without a word: there the game waits for the receipts of the helper.
+static func careful() -> bool: return OS.get_name() == "Windows"
 
 ## {exe, model} or {} when the natural voices are not there. HALDEN_VOICES names another folder (tests).
 static func find() -> Dictionary:
-	var mac := OS.get_name() == "macOS"; var tries := []
+	var mine := program(OS.get_name()); var tries := []
 	var env := OS.get_environment("HALDEN_VOICES")
 	if env == "off": return {}
 	var here := OS.get_executable_path().get_base_dir()
-	if env != "": tries.append([env.path_join("mac" if mac else "linux"), env.path_join("model")])
+	if env != "": tries.append([env.path_join(mine[0]), env.path_join("model")])
 	else:
-		if mac: tries.append([here.path_join("../Resources/voices").simplify_path(), here.path_join("../Resources/voices").simplify_path()])
-		else: tries.append([here.path_join("voices/linux"), here.path_join("voices/model")])
+		match OS.get_name():
+			"macOS": tries.append([here.path_join("../Resources/voices").simplify_path(), here.path_join("../Resources/voices").simplify_path()])
+			"Windows": tries.append([here.path_join("voices"), here.path_join("voices")])
+			_: tries.append([here.path_join("voices/linux"), here.path_join("voices/model")])
 		var v := ProjectSettings.globalize_path("res://vendor/voices")
-		if v.is_absolute_path(): tries.append([v.path_join("mac" if mac else "linux"), v.path_join("model")])
+		if v.is_absolute_path(): tries.append([v.path_join(mine[0]), v.path_join("model")])
 	for t in tries:
-		var exe: String = t[0].path_join("voice_host.bin" if mac else "voice_host"); var model: String = t[1]
+		var exe: String = t[0].path_join(mine[1]); var model: String = t[1]
 		if not FileAccess.file_exists(exe) or not MODEL.all(func(f): return FileAccess.file_exists(model.path_join(f))): continue
 		if FileAccess.file_exists(model.path_join("model.onnx")) or FileAccess.file_exists(model.path_join("model.int8.onnx")): return {"exe": exe, "model": model}
 	return {}
@@ -43,10 +56,11 @@ static func find() -> Dictionary:
 static func threads(cores: int) -> int:
 	return clampi(cores / 2 - 1, 1, 6)
 
-static func build_args(model: String, out: String, words: String, log: String, cores: int, mac: bool) -> PackedStringArray:
+static func build_args(model: String, out: String, words: String, log: String, cores: int, easy: bool, receipts := false) -> PackedStringArray:
 	var a := PackedStringArray(["--model", model, "--out", out, "--threads", str(threads(cores)), "--log", log])
 	if words != "": a.append_array(["--words", words])
-	if mac: a.append_array(["--nice", "4"])
+	if easy: a.append_array(["--nice", "4"])                  # the picture goes first
+	if receipts: a.append("--receipts")
 	return a
 
 ## Our lists of pronunciations lie inside the game's own file, where another program cannot read it: a copy is put beside the clips.
@@ -59,9 +73,9 @@ static func lay_out_words(folder: String) -> String:
 		f.store_buffer(b); f.close()
 	return ProjectSettings.globalize_path(p)
 
-func start(found: Dictionary, folder: String, words: String) -> bool:
-	var out := ProjectSettings.globalize_path(folder)
-	var p := OS.execute_with_pipe(found.exe, build_args(found.model, out, words, out.path_join("voice_host.log"), OS.get_processor_count(), OS.get_name() == "macOS"), false)
+func start(found: Dictionary, folder: String, words: String, receipts := careful()) -> bool:
+	var out := ProjectSettings.globalize_path(folder); _receipts = receipts
+	var p := OS.execute_with_pipe(found.exe, build_args(found.model, out, words, out.path_join("voice_host.log"), OS.get_processor_count(), OS.get_name() in ["macOS", "Windows"], _receipts), false)
 	if p.is_empty() or int(p.get("pid", 0)) <= 0: return false
 	_io = p.stdio; _err = p.stderr; pid = p.pid; _over = false; _started = Time.get_ticks_msec(); _heard = _started
 	return true
@@ -82,7 +96,15 @@ func drop(key: String) -> void:
 
 func _send(line: String) -> bool:
 	if _io == null or not alive(): return false        # writing to a program that has ended would end the game as well
-	return _io.store_buffer((line + "\n").to_utf8_buffer())
+	if not _receipts: return _io.store_buffer((line + "\n").to_utf8_buffer())
+	_out.append_array((line + "\n").to_utf8_buffer()); return _pour()
+
+## Writes as much as fits for certain. The rest follows when the helper has read (it answers "got BYTES").
+func _pour() -> bool:
+	var n := mini(PIPE - _lying, _out.size())
+	if n <= 0: return true
+	if not _io.store_buffer(_out.slice(0, n)): return false
+	_lying += n; _out = _out.slice(n); return true
 
 ## Everything it has said since the last call: ["done", key, seconds, work_ms, wait_ms], ["fail", key, reason], ["gone", reason] at the end.
 func poll() -> Array:
@@ -99,6 +121,7 @@ func poll() -> Array:
 		if f[0] == "ready" and f.size() >= 5:
 			if int(f[1]) != PROTOCOL: stop(); out.append(["gone", "it speaks another protocol"]); return out
 			is_ready = true; load_ms = int(f[4]); out.append(["ready"])
+		elif f[0] == "got" and f.size() >= 2: _lying = maxi(0, _lying - int(f[1])); _pour()
 		elif f[0] == "done" and f.size() >= 5: waiting.erase(f[1]); out.append(["done", f[1], float(f[2]), int(f[3]), int(f[4])])
 		elif f[0] == "fail" and f.size() >= 3: waiting.erase(f[1]); out.append(["fail", f[1], f[2]])
 	var now := Time.get_ticks_msec(); var why := ""
@@ -110,10 +133,10 @@ func poll() -> Array:
 
 func stop() -> void:
 	if pid > 0:
-		if alive(): _send("quit")
+		if alive(): _io.store_buffer("\nquit\n".to_utf8_buffer())      # past everything that still waits
 		_io = null; _err = null                         # closed pipes end it, too
 		for i in 20:
 			if not alive(): break
 			OS.delay_msec(5)
 		if alive(): OS.kill(pid)
-	pid = 0; is_ready = false; waiting.clear(); _rest.clear()
+	pid = 0; is_ready = false; waiting.clear(); _rest.clear(); _out.clear(); _lying = 0

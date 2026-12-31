@@ -344,7 +344,7 @@ func focus_panel(id: String) -> void:
 		var home: StringName = _tower.panel_seat[id] if _tower.panel_seat.has(id) else (p.content.get_meta("position", &"APP") if p.global_position.y < Airport.CAB_WORLD_Y else &"TWR")
 		_place(_tower.seat_transform(home)); _cam_t = 1.0
 	lens = 1.0; _lens_to = 1.0
-	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit("Too small to read? Pinch, or press + and -, to zoom in on any screen", "info")
+	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit(Controls.here("Too small to read? Pinch, or press + and -, to zoom in on any screen"), "info")
 	focused_panel_id = id; p.focused = true; prompt_text = ""; aim_aircraft = null; Game.hovered = null
 	_cam_start(0.45); _mouse(); _set_active(_position_of(id)); _mouse_seen = Vector2(-1, -1)
 	Bus.player_focus_changed.emit(id)
@@ -481,7 +481,7 @@ func sit(chair: TowerChair) -> void:
 		if _room_at(Vector3(t.origin.x, low, t.origin.z)): break
 		t.origin += back
 	_travel(t, clampf(t.origin.y - low, 1.0, 1.7)); _rest = 4.0 if at_desk and chair.pos_id == &"TWR" else -1.0
-	if at_desk and not _told and not _tower.closed_room(_tower.zone_of(t.origin)) and Settings.get_v("game/hints"): _told = true; Bus.toast.emit("Hold Option to look at the plane you have chosen", "info")      # V writes an order at some desks, Option always works
+	if at_desk and not _told and not _tower.closed_room(_tower.zone_of(t.origin)) and Settings.get_v("game/hints"): _told = true; Bus.toast.emit(Controls.here("Hold Option to look at the plane you have chosen"), "info")      # V writes an order at some desks, Option always works
 
 func _floor_under(at: Vector3, chair: TowerChair) -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 2.2, 0), 1 | 32, [get_rid(), chair.get_rid()]))

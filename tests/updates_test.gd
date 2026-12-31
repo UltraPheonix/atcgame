@@ -22,7 +22,7 @@ func run() -> Array:
 		if q2[0] != null: var h := FileAccess.open(today, FileAccess.WRITE); h.store_string(q2[0]); h.close()
 		var cmd := Updates.prepare(f, app, "file://" + today.replace(" ", "%20").replace("'", "%27")); out = []; OS.execute("/bin/bash", [cmd], out, true); var said: String = out[0]
 		ok(said.ends_with(q2[1]) if q2[1] != "" else "only for Macs" in said, "installer of today %s: it says %s" % [str(q2[0]).left(20).c_escape(), said.right(80).c_escape()])
-	var app_version := ConfigFile.new(); app_version.load("res://export_presets.cfg"); ok(app_version.get_value("preset.0.options", "application/short_version") == Updates.here(), "the app says %s, the game %s" % [app_version.get_value("preset.0.options", "application/short_version"), Updates.here()])
+	var app_version := ConfigFile.new(); app_version.load("res://export_presets.cfg"); ok(app_version.get_value("preset.1.options", "application/file_version") == "", "the Windows version is written twice: leave it empty, then it is the one of the project"); ok(app_version.get_value("preset.0.options", "application/short_version") == Updates.here(), "the app says %s, the game %s" % [app_version.get_value("preset.0.options", "application/short_version"), Updates.here()])
 	# a newer version brings the button, an old one does not
 	var u := Updates.new(); tree.root.add_child(u); var got := []; u.found.connect(func(v, mb): got.append([v, mb]))
 	u.take("version 0.0.1\nsize 5"); ok(got.is_empty() and Updates.newest.is_empty(), "offers an old version"); u.take(good); ok(got == [["9.1", 701]] and Updates.newest.version == "9.1", "does not offer a new one"); u.queue_free()

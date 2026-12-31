@@ -63,14 +63,14 @@ func _espeak() -> void:
 	same(rv.engine, RadioVoices.Synth.ESPEAK, "without the natural voices espeak-ng speaks")
 	var calm := rv.resolve({"speaker": 24}); var loud := rv.resolve({"speaker": 24, "loudness": 4.0}); var t := "Tower, {0.4}uh, Meridian two one four %d." % Time.get_ticks_msec()
 	var k := [rv.prepare(t, calm), rv.prepare(t, loud)]
-	for i in 400:
-		await tree.create_timer(0.05).timeout
-		if rv.pending() == 0: break
+	var t0 := Time.get_ticks_msec()      # the clock on the wall: espeak-ng does not run as fast as the clock of the tests
+	while rv.pending() > 0 and Time.get_ticks_msec() - t0 < 30000: await tree.process_frame
 	var c0 := rv.clip(k[0]); var c1 := rv.clip(k[1]); ok(not c0.is_empty() and not c1.is_empty(), "espeak-ng gave nothing (%d failed)" % rv.failed)
 	if not c0.is_empty() and not c1.is_empty(): ok(absf(c1.gain_db - c0.gain_db - 4.0) < 0.1, "4 dB louder: %.1f and %.1f" % [c0.gain_db, c1.gain_db])
 	# old clips are thrown away while the game goes on
 	for i in RadioVoices.KEEP_FILES + 30: FileAccess.open(RadioVoices.CACHE + "/old%d.wav" % i, FileAccess.WRITE).store_8(0)
-	rv.rendered = 99; rv._count(); await tree.create_timer(0.6).timeout
-	var left := DirAccess.get_files_at(RadioVoices.CACHE); ok(left.size() <= RadioVoices.KEEP_FILES + 5, "%d clips on the disk" % left.size())
+	rv.rendered = 99; rv._count(); t0 = Time.get_ticks_msec(); var left := DirAccess.get_files_at(RadioVoices.CACHE)
+	while left.size() > RadioVoices.KEEP_FILES + 5 and Time.get_ticks_msec() - t0 < 10000: await tree.process_frame; left = DirAccess.get_files_at(RadioVoices.CACHE)
+	ok(left.size() <= RadioVoices.KEEP_FILES + 5, "%d clips on the disk" % left.size())
 	for x in left: if x.begins_with("old"): DirAccess.remove_absolute(RadioVoices.CACHE + "/" + x)
 	rv.queue_free(); await tree.process_frame

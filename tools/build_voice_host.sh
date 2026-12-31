@@ -1,30 +1,38 @@
 #!/bin/bash
 # Builds voice_host, the small program that speaks for the game (tools/voice_host/voice_host.c), into vendor/voices.
 #   tools/build_voice_host.sh           for this computer: on a Mac with clang (xcode-select --install), on Linux with cc
-#   tools/build_voice_host.sh mac       for Apple chips on any computer, with zig (from ZIG=path, or PyPI: ziglang 0.17.1, 101 MB, thrown away afterwards)
+#   tools/build_voice_host.sh mac       for Apple chips on any computer, with zig (from ZIG=path, or PyPI: ziglang 0.17.1, about 100 MB, thrown away afterwards)
+#   tools/build_voice_host.sh windows   for Windows (x86_64) on any computer, with the same zig
 #   tools/build_voice_host.sh try       lets the program for this computer speak one line and says how long it took
 #   tools/build_voice_host.sh sounds "text"   shows how a text will be pronounced
-# First: tools/get_voices.sh (on Linux for a Mac app: tools/get_voices.sh --for both).
+# First: tools/get_voices.sh (for another system: tools/get_voices.sh --for windows).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 V=vendor/voices; SRC=tools/voice_host/voice_host.c
 HOST=linux; [ "$(uname)" = Darwin ] && HOST=mac
 # On the Mac it is called voice_host.bin: Godot signs everything without an ending again, with rules that would forbid it to load its libraries.
-name() { [ "$1" = mac ] && echo voice_host.bin || echo voice_host; }
+name() { case "$1" in mac) echo voice_host.bin;; windows) echo voice_host.exe;; *) echo voice_host;; esac; }
 RUN="$V/$HOST/$(name $HOST)"
 die() { echo "build_voice_host: $*" >&2; exit 1; }
 WARN="-O2 -Wall -Wextra -std=gnu11"
 
-zig_for_mac() {
-  local zig=${ZIG:-} tmp=""
-  if [ -z "$zig" ]; then
-    [ "$(uname -sm)" = "Linux x86_64" ] || die "set ZIG to a zig program (0.13 or later), or build on the Mac without the word mac"
-    tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
-    curl --fail --location --proto '=https' --progress-bar -o "$tmp/zig.whl" https://files.pythonhosted.org/packages/59/e3/2a34676370a11c36b7cd04ffb2439c1089c0530cf4b01408c77cf7f8d9c3/ziglang-0.17.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl
-    echo "ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54  $tmp/zig.whl" | sha256sum -c --quiet - || die "zig is not the file it should be"
-    mkdir "$tmp/z"; unzip -q "$tmp/zig.whl" -d "$tmp/z"; zig="$tmp/z/ziglang/zig"; chmod +x "$zig"
+PYPI=https://files.pythonhosted.org/packages
+# zig ARGUMENTS...: a C compiler that builds for every system. The package from PyPI is checked against its sum and thrown away afterwards.
+zig() {
+  local z=${ZIG:-} tmp="" file sum
+  if [ -z "$z" ]; then
+    case "$(uname -sm)" in
+      "Linux x86_64") file=59/e3/2a34676370a11c36b7cd04ffb2439c1089c0530cf4b01408c77cf7f8d9c3/ziglang-0.17.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.musllinux_1_1_x86_64.whl; sum=ea6cc5d87b033cf0aedfbc8f9549a908cae6c50ac31f1698188fa48a74524b54;;
+      "Darwin arm64") file=ea/e1/4a9a97324fcf2d292c14a2e0121ea0df86c01d0c307ea24fa35aebaccd15/ziglang-0.17.1-py3-none-macosx_13_0_arm64.whl; sum=09953b6af7f64168b915180a42774f520f92d86ef6331b28e33915c7e1f0bb23;;
+      *) die "set ZIG to a zig program (0.13 or later)";;
+    esac
+    tmp=$(mktemp -d); trap 'rm -rf "${tmp:-}"' RETURN
+    curl --fail --location --proto '=https' --retry 3 --progress-bar -o "$tmp/zig.whl" "$PYPI/$file"
+    [ "$( (sha256sum "$tmp/zig.whl" 2>/dev/null || shasum -a 256 "$tmp/zig.whl") | cut -d' ' -f1)" = "$sum" ] || die "zig is not the file it should be"
+    mkdir "$tmp/z"; unzip -q "$tmp/zig.whl" -d "$tmp/z"; z="$tmp/z/ziglang/zig"; chmod +x "$z"
+    export ZIG_GLOBAL_CACHE_DIR="$tmp/cache" ZIG_LOCAL_CACHE_DIR="$tmp/cache"
   fi
-  "$zig" cc -target aarch64-macos.11.0 $WARN -s -I"$V/include" "$SRC" -o "$NEW" -L"$V/mac" -lsherpa-onnx-c-api -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../../Frameworks
+  "$z" "$@"
 }
 
 case "${1:-}" in
@@ -39,22 +47,25 @@ case "${1:-}" in
   sounds)
     w=$(mktemp); trap 'rm -f "$w"' EXIT; cat radio/sounds.txt radio/words.txt > "$w" 2>/dev/null || true
     printf '16 %s\n26 %s\n' "${2:-}" "${2:-}" | "$RUN" --model "$V/model" --phones --words "$w"; exit 0;;
-  mac) FOR=mac;;
+  mac|windows) FOR=$1;;
   "") FOR=$HOST;;
-  *) sed -n '2,8p' "$0"; exit 2;;
+  *) sed -n '2,9p' "$0"; exit 2;;
 esac
 
 [ -f "$V/include/sherpa-onnx/c-api/c-api.h" ] || die "run tools/get_voices.sh first"
 OUT=$V/$FOR/$(name $FOR); NEWDIR=$(mktemp -d); NEW=$NEWDIR/$(name $FOR)
-if [ $FOR = linux ]; then
+case $FOR in
+linux)
   [ -f $V/linux/libsherpa-onnx-c-api.so ] || die "run tools/get_voices.sh --for linux first"
-  ${CC:-cc} $WARN -s -I$V/include $SRC -o "$NEW" -L$V/linux -lsherpa-onnx-c-api -lonnxruntime -Wl,-rpath,'$ORIGIN' -lm -lpthread
-else
+  ${CC:-cc} $WARN -s -I$V/include $SRC -o "$NEW" -L$V/linux -lsherpa-onnx-c-api -lonnxruntime -Wl,-rpath,'$ORIGIN' -lm -lpthread;;
+windows)      # it loads the engine itself when it runs (tools/voice_host/win.h), so nothing of it is needed here
+  zig cc -target x86_64-windows-gnu $WARN -s -I$V/include $SRC -o "$NEW" -lpthread -lshell32; mkdir -p $V/windows;;
+mac)
   [ -f $V/mac/libsherpa-onnx-c-api.dylib ] || die "run tools/get_voices.sh --for mac first"
   if [ $HOST = mac ] && [ "${1:-}" != mac ]; then
     clang -arch arm64 -mmacosx-version-min=11.0 $WARN -I$V/include $SRC -o "$NEW" -L$V/mac -lsherpa-onnx-c-api -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../../Frameworks
     codesign --force --identifier com.haldentower.voices --sign - "$NEW"
-  else zig_for_mac; fi
-fi
+  else zig cc -target aarch64-macos.11.0 $WARN -s -I$V/include $SRC -o "$NEW" -L$V/mac -lsherpa-onnx-c-api -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../../Frameworks; fi;;
+esac
 chmod 755 "$NEW"; mv -f "$NEW" "$OUT"; rm -rf "$NEWDIR"
 echo "built $OUT ($(wc -c < "$OUT" | tr -d ' ') bytes)"

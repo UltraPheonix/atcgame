@@ -1,7 +1,8 @@
 class_name RadioVoices
 extends Node
 ## Turns text into speech clips. First choice: natural voices (Kokoro, spoken by the helper program voice_host, see voice_host.gd).
-## Without its files the system synthesiser speaks: /usr/bin/say on macOS, espeak-ng on Linux (tests).
+## Without its files the system synthesiser speaks: /usr/bin/say on macOS, espeak-ng on Linux (tests). Windows has nothing that writes clips without a shell:
+## there the radio is text only then, and the settings page says so (state_words).
 ## Everything slow runs in child processes or threads. Text is passed as one argv entry or one line on a pipe, never through a shell.
 ##
 ## WHO SPEAKS   resolve(person, fast) -> who.   person = {speaker, tempo, loudness, pitch}, every field may be left out:
@@ -95,6 +96,7 @@ var last_ms := 0                  ## how long the latest natural line took to ma
 var _under := Synth.NONE          ## the system synthesiser underneath, for when the helper cannot be started or ends
 var _sent := {}                   ## key -> the queue entry the helper is working on
 var _falls := 0
+var trouble := ""                 ## why the natural voices do not speak, "" = they do
 var _tidy := -1
 static var natural_rev := ""      ## clips on disk from another word list or helper are not used
 var _louder := {}                 ## key -> dB
@@ -163,6 +165,7 @@ func start(force := false, natural := true) -> void:
 		for p in ["/usr/bin/espeak-ng", "/usr/local/bin/espeak-ng"]:
 			if FileAccess.file_exists(p): _exe = p; engine = Synth.ESPEAK; break
 	_under = engine; var found := VoiceHost.find() if natural and (force or OS.get_name() == "macOS" or OS.has_feature("template")) else {}
+	if found.is_empty(): trouble = "files"
 	if engine == Synth.NONE and found.is_empty(): return
 	DirAccess.make_dir_recursive_absolute(CACHE)
 	if not found.is_empty(): _start_host(found)
@@ -172,8 +175,8 @@ func start(force := false, natural := true) -> void:
 func _start_host(found: Dictionary) -> void:
 	host = VoiceHost.new(); var words := VoiceHost.lay_out_words(CACHE)
 	natural_rev = (FileAccess.get_md5(words) + str(VoiceHost.PROTOCOL) + "level2").md5_text().left(8)
-	if host.start(found, CACHE, words): engine = Synth.NATURAL
-	else: host = null; engine = _under
+	if host.start(found, CACHE, words): engine = Synth.NATURAL; trouble = ""
+	else: host = null; engine = _under; trouble = "start"; push_warning("Natural voices: %s cannot be started" % found.exe)
 
 ## The helper has ended. Once it is started again; after that the system synthesiser speaks. No line is lost: they keep their keys.
 func _host_gone(why: String) -> void:
@@ -182,11 +185,19 @@ func _host_gone(why: String) -> void:
 	_sent.clear(); host = null; engine = _under
 	var found := VoiceHost.find() if _falls < 2 else {}
 	if not found.is_empty(): _start_host(found)
+	if engine != Synth.NATURAL: trouble = "start"
 	if engine == Synth.NONE: drop_waiting(); ready_to_speak = false
 
-## "Natural voices", "Mac voices" ... for the settings page.
+## "Natural voices", "Mac voices" ... for logs and tests.
 func engine_name() -> String:
 	return ["none", "Mac voices", "espeak-ng", "natural voices"][engine]
+
+## One line for the settings page when not the voices speak that should, "" when all is well.
+func state_words() -> String: return words_for(engine, trouble)
+static func words_for(eng: int, why: String) -> String:
+	if eng == Synth.NATURAL or why == "": return ""
+	var a := "The natural voices are missing in this copy of the game. " if why == "files" else "The natural voices could not start. A virus scanner can be the reason. "
+	return a + ("The radio is text only. Installing the game again can help." if eng == Synth.NONE else "Simpler voices speak instead.")
 
 func _discover(eng: int, exe: String) -> Array:
 	_prune()

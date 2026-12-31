@@ -50,7 +50,7 @@ static func facts() -> Dictionary:
 static func _num(v: Variant) -> String: return str(int(v)) if v is float and is_equal_approx(v, roundf(v)) else str(v)
 
 static func fill(s: String) -> String:
-	var a := s.find("[[")
+	s = Controls.here(s); var a := s.find("[[")
 	while a >= 0:
 		var b := s.find("]]", a); if b < 0: break
 		var k := s.substr(a + 2, b - a - 2); s = s.substr(0, a) + (_num(facts()[k]) if facts().has(k) else "?" + k) + s.substr(b + 2); a = s.find("[[")
