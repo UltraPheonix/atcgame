@@ -1,0 +1,28 @@
+name: Build
+on:
+  push:
+    branches: [ci]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - name: What is here
+        run: |
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; df -h / | tail -1
+          xcodebuild -version; xcrun -f metal && xcrun metal --version | head -2
+          system_profiler SPDisplaysDataType | head -30
+          which python3 clang gh hdiutil cmake
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: What is here
+        shell: bash
+        run: |
+          systeminfo | grep -E 'OS Name|Total Physical|Processor' ; df -h / | tail -2
+          ls "/c/Program Files (x86)" | grep -iE 'inno|nsis' ; which python gcc cl gh makensis iscc curl; gcc --version | head -1
+          powershell -c "Get-CimInstance Win32_VideoController | Select Name,DriverVersion | Format-List"
+          ls /c/Windows/System32 | grep -iE 'd3d10warp|d3d12|vulkan|dxcompiler|dxil'
