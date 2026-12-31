@@ -1,11 +1,13 @@
 extends RefCounted
 ## What lies under the evening: three rows of dice, the doorman, answers that fit, and the machines with a hidden cause, without a spare and out for work.
-##   --machines_only=dice,door,words,late,truths,spare,window      --machines_min=60 --machines_seeds=3
+##   --machines_only=dice,door,words,late,truths,spare,window   --machines_sign=warm   --machines_min=60 --machines_seeds=3
+## Without arguments it takes about a minute and a half: one evening, and a part of the causes and machines. All of them, five minutes: --machines_all=1
 const Rig := preload("res://tests/boss_rig_test.gd")
 
 var fails: Array = []
 var rig: Rig
 var b: BossBrain
+var all := arg("machines_all") != ""
 func ok(v: bool, t: String) -> void: if not v: fails.append(t)
 static func arg(n: String, d := "") -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--%s=" % n): return a.get_slice("=", 1)
@@ -30,8 +32,8 @@ func evening(seed_: int, bot: String, level: String, minutes: float, talks: bool
 	rig.go(minutes * 60.0)
 	o.append("score %.6f, landed %d, departed %d, spent %.3f" % [b.day.mean().total, Sim.landed, Sim.departed, b.upkeep.spent]); end(); return o
 func _dice() -> void:
-	for n in int(arg("machines_seeds", "2")):
-		var bot: String = ["urgent", "nothing", "trust"][n % 3]; var level: String = ["normal", "hard", "easy"][n % 3]; var m := float(arg("machines_min", "40"))
+	for n in int(arg("machines_seeds", "2" if all else "1")):
+		var bot: String = ["urgent", "nothing", "trust"][n % 3]; var level: String = ["normal", "hard", "easy"][n % 3]; var m := float(arg("machines_min", "40" if all else "15"))
 		var one := await evening(300 + n, bot, level, m, false); var two := await evening(300 + n, bot, level, m, false); var three := await evening(300 + n, bot, level, m, true); var other := await evening(700 + n, bot, level, m, false)
 		_same(one, two, "the same number gives another evening"); _same(one, three, "another sentence makes another evening"); ok(one != other, "every number gives the same evening")
 		print("    number %d, %s, %s: %d things in the log, %s" % [300 + n, bot, level, one.size() - 1, one[-1]])
@@ -144,13 +146,14 @@ func here(m: String) -> float:
 		"runway_lights", "runway_n", "runway_s": return float(Sim.closed_runways.is_empty())
 	return 1.0
 func _window() -> void:
-	var all: Array = BossUpkeep.M.keys().filter(func(m: String) -> bool: return BossUpkeep.M[m][4] != "")
-	for m: String in all:
+	var machines: Array = BossUpkeep.M.keys().filter(func(m: String) -> bool: return BossUpkeep.M[m][4] != "")
+	for m: String in machines:
+		if not all and machines.find(m) % 3 != 0: continue
 		await begin(); rig.go(60.0); quiet(); var w := BossWindow.new(b); ok(here(m) == 1.0, "%s: not there before the work" % m); b.upkeep.cond[m] = 30.0; ok(w.blocked(m) == "", "%s: %s" % [m, w.blocked(m)])
 		var j := w.plan(m, b.time + 60.0, 3.0, "olav"); ok(not j.is_empty() and w.plan(m, b.time, 5.0).is_empty(), "%s: planned twice" % m); w.tick(1.0); ok(j.state == "planned" and here(m) == 1.0, "%s: they begin too early" % m)
 		rig.go(61.0); var o := w.tick(1.0); ok(o.size() == 1 and o[0].what == "opened" and j.price in o[0].text, "%s: %s" % [m, o]); rig.go(30.0); ok(here(m) < 1.0, "%s: they work on it, and nothing is missing" % m); ok(w.out(m), "%s is not listed" % m)
 		# on paper, and back into an evening where everything is whole
-		if all.find(m) % 2 == 0:
+		if machines.find(m) % 2 == 0:
 			var paper: Variant = str_to_var(var_to_str(w.save())); var at := b.time; end(); await begin(); rig.go(at); quiet(); b.upkeep.cond[m] = 30.0; w = BossWindow.new(b); w.lay(paper); w.tick(1.0); rig.go(30.0); ok(here(m) < 1.0, "%s: after loading it is there again" % m); ok(w.jobs.size() == 1, "%s: the job is lost" % m); j = w.jobs[0]
 		var t := 0.0; while j.state == "open" and t < 700.0: rig.go(5.0); t += 5.0; w.tick(5.0)
 		rig.go(60.0); ok(j.state == "done" and here(m) == 1.0, "%s: after %.0f s it is %s, and not back" % [m, t, j.state]); ok(b.upkeep.condition(m) > 80.0, "%s: the work has brought nothing" % m); end()
@@ -233,11 +236,12 @@ func bad(sign_: String, ref: Dictionary) -> float:
 	var heat := 0.0; for q: String in Building.SERVERS: heat += float(d.servers[q].state in [Building.Srv.RUN, Building.Srv.BOOT, Building.Srv.FAULT]) * float(Building.SERVERS[q][3])
 	return lerpf(d.outside_temp * 0.3 + 16.0 + heat * 12.65, 21.0, d.chilled if d.live("cooling") and not d.faults.has("cooling") else 0.0) - 21.0
 func _truths() -> void:
-	var only := arg("machines_sign"); var every := arg("machines_tries") == "all"
+	var only := arg("machines_sign")
 	for sign_: String in BossTruths.SIGN:
 		if only != "" and only != sign_: continue
 		var g: Dictionary = BossTruths.SIGN[sign_]; var face := []; var table := []
 		for cause: String in g.causes:
+			if not all and only == "" and g.causes.find(cause) % 2 != g.causes.size() % 2: continue
 			ok(not BossTruths.kind(cause).is_empty(), "%s: nobody knows what %s is" % [sign_, cause]); var q: Dictionary = await with(cause, sign_); var c := case; var t0: float = c.cases[1].t0; ok(c.cases[1].sign == sign_, "%s shows the sign %s, not %s" % [cause, c.cases[1].sign, sign_])
 			ok(cause == "fibre_cut" or BossTruths.sign_of(cause) == sign_, "%s shows another sign" % cause)
 			# before anybody has found it, every screen says the same whatever it is
@@ -270,7 +274,7 @@ func _truths() -> void:
 			ok(c.open(1), "%s: the order that always helps gives it away" % cause); end()
 			# what one can try: it does something exactly with the causes it says
 			for t: String in g.tries:
-				var good: bool = cause in BossTruths.TRY[t].good; if not good and not every and (g.causes.find(cause) + g.tries.find(t)) % 3 != 0: continue
+				var good: bool = cause in BossTruths.TRY[t].good; if not good and not all and (g.causes.find(cause) + g.tries.find(t)) % 3 != 0: continue
 				var v: Dictionary = await with(cause, sign_); c = case; wait(cause, 130.0 if sign_ == "warm" else 60.0); var was := bad(sign_, v.ref); var r := c.attempt(1, t); ok(r.works == good and r.text == BossTruths.TRY[t]["yes" if good else "no"], "%s with %s" % [t, cause]); if not c.open(1): ways.append(t)
 				for n in int(r.s / 5.0) + 1: rig.go(5.0); case.tick(5.0); if t != "sweep": hold_it(cause)       # nobody pours more water on it while they sweep
 				var is_ := bad(sign_, v.ref); var ctrl: float = course[mini(course.size() - 1, int((130.0 + r.s) / 5.0) + 1)] if sign_ == "warm" else was
