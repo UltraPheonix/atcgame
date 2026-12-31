@@ -160,6 +160,8 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 					var was := a.stand; tried += 1; await _rest(); h.push(); moved = a.stand != was
 					if not moved: ok("No other gate" in c.says, "%s: %s still goes to %s, and nobody says why (%s)" % [what, a.callsign, was, c.says])
 				if moved: break
+				if i == 8: # a full airport: three planes leave, so that there is another gate
+					for x: Aircraft in Sim.aircraft.filter(func(y): return y.phase == Aircraft.Phase.PARKED and not y.is_arrival and y.request == &"" and y.stand != "").slice(0, 3): Sim.remove_aircraft(x)
 				_step(20.0)
 			ok(moved, "%s: no arrival gets another gate, %d tried" % [what, tried])
 		"close":

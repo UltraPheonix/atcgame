@@ -442,7 +442,7 @@ func _swap(old: Aircraft, sched: float) -> void:
 
 ## The stand an arrival was promised may still be occupied; Ground asks for another one here.
 func reassign_stand(ac: Aircraft) -> String:
-	var s := pick_stand(ac.type, _is_cargo(ac), ac)
+	var s := pick_stand(ac.type, _is_cargo(ac))      # its own stand counts as taken: it is another one that is wanted
 	if s != "": ac.stand = s
 	return s
 

@@ -14,6 +14,7 @@ const LAG := 8.0                 ## s from deciding to the aircraft starting to 
 const SAID := 15.0               ## the same as it really is with a readback and a busy frequency: what the landing order is planned with
 const EARLY := 18.0               ## s by which a base leg is turned too early on purpose: a little speed can be taken away on the final, but none of the lost time comes back
 const AGAIN := 170.0     ## s: somebody who had to go around stands this much further ahead in the line, so that he does not lose his place four times
+const LOSE := 35.0       ## s that somebody who flies the final already can still lose by slowing down
 const LAT := 3.7                 ## planning separation (3.0 is the rule)
 const VERT := 940.0
 
@@ -61,7 +62,7 @@ func _min_togo(d: float, n: float, ac: Aircraft) -> float:
 	var an := absf(n); var bd := _bd(ac)
 	if ac.established or (an < 0.4 and d > 0.0 and ac.approach_runway != ""): return maxf(d, 0.0)
 	var based: bool = _note(ac).base
-	if an < 4.0 and (ac.approach_runway != "" or based and an < 3.2): # onto the localizer from where it is, after the turn that takes
+	if an < 4.0 and (ac.approach_runway != "" or (based or _joining(ac, n)) and an < 3.2): # onto the localizer from where it is, after the turn that takes
 		var t := _turned(d, n, ac, true, Vector2(-0.875, -0.485 * signf(n)))
 		var a2 := absf(t[1].y)
 		return t[0] + a2 * 2.0 + maxf(t[1].x - a2 * 1.732, 4.0)
@@ -70,6 +71,11 @@ func _min_togo(d: float, n: float, ac: Aircraft) -> float:
 	if d < bd - 4.5 and an >= 4.5 and not based: return _downwind_len(d, an, bd)
 	var q := _turned(d, n, ac, based, Vector2(bd, 2.2 * signf(n)) - Vector2(d, n))
 	return q[0] + _direct_len(q[1].x, absf(q[1].y), bd)
+
+## It is on a heading that meets the final at a flat angle: it can join from there, whatever it was told before.
+func _joining(ac: Aircraft, n: float) -> bool:
+	var a := Units.turn(_is_flying(ac), Airport.RWY[rwy_for(ac)].hdg)
+	return absf(a) < 60.0 and -signf(n) * G.sign_of(rwy_for(ac)) * a < -8.0
 
 ## Miles to the runway on the heading of its base leg, when nobody says anything more until it can join. 0 when it is not on one.
 func _way_left(ac: Aircraft, d: float, n: float, rw: String) -> float:
@@ -143,6 +149,9 @@ func _sequence() -> void:
 		var margin := 45.0
 		if _committed(b): margin = 10.0 if _committed(a) else 12.0
 		if a.ac.established and b.ac.established: margin = 0.0
+		var lined := int(b.ac.approach_runway != "") - int(a.ac.approach_runway != "")
+		if lined > 0 and a.rwy == b.rwy and not urgent(a.ac): margin = -maxf(gap_s(a.ac, b.ac, b.rwy) - LOSE, 0.0)      # b flies the final already and cannot make room for a: a goes behind it
+		elif lined < 0 and a.rwy == b.rwy and not urgent(b.ac): margin = maxf(margin, gap_s(b.ac, a.ac, a.rwy) - LOSE + 10.0)
 		if _key(b, a) + margin < _key(a, b):
 			var id = seq[i]; seq[i] = seq[i - 1]; seq[i - 1] = id
 	var prev := {}; var last_on := {}
@@ -378,7 +387,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	if not ac.checked_in and ac.request == &"": return {}      # not on the frequency yet
 	var need: float = G.plan_dist(ac.type, maxf(x.slot - EARLY, x.soon), _headwind(rw), x.cap)     # miles it should still fly
 	var h_now := _is_flying(ac); var hdg := -1.0; var why := ""; var u := 0.0; var leg := "out"; var cmds := []
-	var app := false
+	var app := false; var another := false
 	var st = sim.state_of(ac)
 	var on_star: bool = st != null and ac.asg_heading < 0.0 and not st.legs.is_empty()
 	var v_nm := Units.tas(ac.ias, ac.alt()) / 3600.0
@@ -439,19 +448,20 @@ func _arrival(ac: Aircraft) -> Dictionary:
 		if a0 < 36.0: trig = maxf(trig, 4.5)
 		var toward := G.hdg_dn(Vector2(-0.875, -side * 0.485), rw)
 		if closing <= 0.15 and a0 < 75.0 and an < 4.0 or closing > 0.15 and an <= trig:
-			var cut := need - (an * 2.0 + maxf(d - an * 1.732, 4.0))    # miles it would be too close to the one ahead
+			var cut := minf(need, G.plan_dist(ac.type, maxf(x.slot - EARLY, 0.0), _headwind(rw), x.cap)) - (an * 2.0 + maxf(d - an * 1.732, 4.0))    # miles it would be too close to the one ahead
 			var sq := _squeeze(ac, x, an * 2.0 + maxf(d - an * 1.732, 4.0), true)
 			var bare: bool = not ai.covered(ac) and d < 13.0      # the fire engines are all with somebody else: it would only have to go around
-			if bare or sq[2] != null and sq[0] < sq[1] + 0.35 or cut > (2.6 if a0 > 36.0 else 3.4) and x.has("lead") and d < 24.0: # it would run into another one: take it out again
-				leg = "out"; m.base = false; tweak = false
-				hdg = G.hdg_dn(Vector2(0.866, 0.5 * side) if an > 1.2 or closing < 0.2 else Vector2(0.4, -side), rw); u = 80.0
-				why = "No fire engine is free for its size: another turn" if bare else "Too tight behind %s: take it out for another turn" % (sq[2].callsign if sq[2] != null and sq[0] < sq[1] + 0.35 else x.lead.callsign)
+			if bare or sq[2] != null and sq[0] < sq[1] + 0.15 or cut > (2.6 if a0 > 36.0 else 3.4) and x.has("lead") and d < 24.0: # it would run into another one: take it out again
+				leg = "out"; m.base = false; tweak = false; another = true
+				var lose: float = 9.0 if bare else maxf(cut, sq[1] + 0.8 - sq[0] if sq[2] != null else 0.0)
+				hdg = G.hdg_dn((Vector2(0.3, 0.954 * side) if lose < 4.5 else Vector2(0.866, 0.5 * side)) if an > 1.2 or closing < 0.2 else Vector2(0.4, -side), rw); u = 80.0
+				why = "No fire engine is free for its size: another turn" if bare else "Too tight behind %s: take it out for another turn" % (sq[2].callsign if sq[2] != null and sq[0] < sq[1] + 0.15 else x.lead.callsign)
 			elif closing > 0.15 and an < turn_room + v_nm * closing * 14.0 - 0.1: # it will cross the localizer before it can turn: join from the other side
 				hdg = G.hdg_dn(Vector2(-0.875, side * 0.485), rw); u = 90.0; tweak = false; leg = "across"
 				why = "Too late for a clean turn: take it across and join from the other side"
 			elif _in_the_way(ac, toward if a0 > 36.0 or a0 < 14.0 or closing < 0.2 else h_now) != null:
 				if closing <= 0.15 or an < turn_room + v_nm * closing * 26.0: # no time to wait until it has passed
-					var o := _in_the_way(ac, toward); leg = "out"; m.base = false; tweak = false; u = 80.0
+					var o := _in_the_way(ac, toward); leg = "out"; m.base = false; tweak = false; u = 80.0; another = true
 					hdg = G.hdg_dn(Vector2(0.866, 0.5 * side) if an > 1.2 or closing < 0.2 else Vector2(0.4, -side), rw); why = "%s crosses the final right there: take it out for another turn" % (o.callsign if o != null else "Traffic")
 			else:
 				app = true; leg = "intercept"; u = 88.0
@@ -464,7 +474,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 	if leg in ["out", "transit"] and st != null and st.never_vectored and st.legs.is_empty() and ac.asg_heading < 0.0 and not first:
 		var oh := roundf((hdg if hdg >= 0.0 else ac.heading) / 5.0) * 5.0      # before the crew has to ask
 		if not check(ac, predict(ac, oh), 16)[0]: oh = roundf(ac.heading / 5.0) * 5.0      # straight on as it flies now, but somebody has said so
-		cmds.append({"t": "HEADING", "hdg": oh if oh > 0.5 else 360.0, "turn": _turn(ac, oh)}); use_h = oh; u = maxf(u, 40.0); hdg = -1.0
+		cmds.append({"t": "HEADING", "hdg": oh if oh > 0.5 else 360.0, "turn": _turn(ac, oh)}); use_h = oh; u = maxf(u, 58.0); hdg = -1.0
 		if why == "": why = "Its arrival route ends here: give it a heading"
 	if app:
 		if hdg >= 0.0: hdg = roundf(hdg / 5.0) * 5.0; cmds.append({"t": "HEADING", "hdg": hdg if hdg > 0.5 else 360.0, "turn": _turn(ac, hdg)})
@@ -525,7 +535,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 		return c
 	if cmds.is_empty(): return {}
 	if first and cmds.size() == 1: why = "Answer the check-in"
-	return {"cmds": cmds, "why": why, "u": u + (22.0 if urgent(ac) else 0.0), "leg": leg}
+	return {"cmds": cmds, "why": why, "u": u + (22.0 if urgent(ac) else 0.0), "leg": leg, "another": another}
 
 ## Somebody who is not in the line for the runway and would be met during the turn onto the localizer and the descent that goes with it.
 func _in_the_way(ac: Aircraft, hdg: float) -> Aircraft:
@@ -752,7 +762,7 @@ func _departure(ac: Aircraft) -> Dictionary:
 	# ---- hand over
 	var out := Vector2(ac.pos.x, ac.pos.z).length() / Units.M_PER_NM
 	if ac.checked_in and ac.request != &"CHECKIN" and cmds.is_empty() and asg >= top - 50.0 and (alt > 8000.0 or alt > top - 1500.0) and out > 9.0 and ac.direct_fix == fx:
-		if check(ac, tracks[ac.id])[0]: return {"cmds": [{"t": "CONTACT", "pos": &"CTR"}], "why": "Climbing on course with nothing ahead: hand over to Center", "u": 28.0 + maxf(0.0, out - 16.0) * 2.5}
+		if check(ac, tracks[ac.id])[0]: return {"cmds": [{"t": "CONTACT", "pos": &"CTR"}], "why": "Climbing on course with nothing ahead: hand over to Center", "u": maxf(28.0 + maxf(0.0, out - 16.0) * 2.5, 50.0 if alt > 8800.0 else 0.0)}      # before the crew has to ask: that call costs time on the frequency
 	if out > 30.0 and ac.request != &"CHECKIN": return {"cmds": [{"t": "CONTACT", "pos": &"CTR"}], "why": "About to leave our airspace: hand over to Center", "u": 60.0}
 	var c := _avoid(ac, tracks[ac.id])
 	if not c.is_empty() and c.u > u: return c
@@ -771,6 +781,7 @@ func sent(act: Dictionary) -> void:
 			"APPROACH": m.base = true
 			"CANCEL_APPROACH": m.base = false
 	if act.get("leg", "") == "base" and act.cmds.any(func(c): return c.t == "HEADING"): m.base = true
+	if (act.get("another", false) or act.get("leg", "") == "out" and act.cmds.any(func(c): return c.t == "CANCEL_APPROACH")): m.again = maxf(m.again, 120.0)      # sent out for another turn: it keeps its place
 	if act.get("avoid", false):
 		m.avoid_until = sim.time + 40.0
 		if act.cmds.any(func(c): return c.t == "HEADING"): m.base = false
