@@ -33,6 +33,10 @@ class Car:
 	var ghost := 0.0
 	var lanes: Array = []              # x of the lanes it has reserved
 	var patrol := false
+	var want := 0.0                    # the speed it has decided on, and
+	var due := 0.0                     # s since it last looked around
+	var late := 0.0                    # s since it last moved
+	var clear_at := 0.0                # metres after which the first of its lanes is free again
 	var road := HEAD
 
 class Walker:
@@ -94,7 +98,7 @@ func _plan(c: Car, x: float) -> void:
 	var up := rng.randf_range(28.0, 45.0); var down := rng.randf_range(4.0, 34.0); var side := 3.4
 	var p := [Vector3(x, 0, _z(HEAD, a - x)) if c.path.is_empty() else c.path[-1]]
 	p.append(Vector3(a, 0, _z(HEAD, a - x))); p.append(Vector3(a, 0, up)); p.append(Vector3(a, 0, _z(TAIL, b - a))); p.append(Vector3(b, 0, _z(TAIL, b - a))); p.append(Vector3(b, 0, down)); p.append(Vector3(b, 0, _z(HEAD, e - b))); p.append(Vector3(e, 0, _z(HEAD, e - b)))
-	_take(c, p); c.stops = [[_metres(c, Vector3(a, 0, up)), rng.randf_range(10.0, 40.0)], [_metres(c, Vector3(b, 0, down)), rng.randf_range(10.0, 40.0)]]
+	_take(c, p); c.clear_at = _metres(c, Vector3(a, 0, TAIL)) + 12.0; c.stops = [[_metres(c, Vector3(a, 0, up)), rng.randf_range(10.0, 40.0)], [_metres(c, Vector3(b, 0, down)), rng.randf_range(10.0, 40.0)]]
 
 ## The patrol car: the whole length behind the tails, back along the terminal, then a break beside the fire station.
 func _round(c: Car) -> void:
@@ -125,7 +129,17 @@ func _point(c: Car, s: float) -> Vector3:
 	var len_ := c.at[k + 1] - c.at[k]; return c.path[k].lerp(c.path[k + 1], clampf((s - c.at[k]) / maxf(len_, .001), 0.0, 1.0))
 
 func _drive(c: Car, dt: float) -> void:
+	c.late += dt; var every: int = 6 if not c.vis.visible else (8 if c.v <= 0.0 and c.want <= 0.0 else boss._pace(c.vis, maxf(c.v, 1.0), 6))      # nobody sees the difference
+	if every > 1 and boss._rest(c.vis.get_instance_id(), every): boss._glow(c.vis, c.v > .3 or c.wait <= 0.0, c.kind, c.vis.get_index()); return
+	dt = c.late; c.late = 0.0; c.due += dt
+	if c.due > 0.1: _decide(c, c.due); c.due = 0.0            # ten times a second is quick for a driver
 	if dt > 0.0:
+		c.v = move_toward(c.v, c.want, dt * (3.6 if c.want < c.v else 1.3)); c.s += c.v * dt
+		while c.i < c.path.size() - 2 and c.at[c.i + 1] < c.s: c.i += 1
+		if c.s >= c.at[-1] - .05: _round(c) if c.patrol else _plan(c, c.path[-1].x)
+	_put(c, dt, false)
+
+func _decide(c: Car, dt: float) -> void:
 		var want := c.cruise; var here := _point(c, c.s); var bend := absf(Units.turn(c.h, Units.bearing(_point(c, c.s + 7.0), _point(c, c.s + 9.0))))
 		if bend > 12.0: want = minf(want, 3.6)
 		if not c.stops.is_empty():
@@ -139,11 +153,8 @@ func _drive(c: Car, dt: float) -> void:
 		for o in Sim.vehicles: # they do not see us: a faster one behind pushes us along
 			if o.speed > 1.0 and absf(o.pos.x - here.x) < 16.0 and absf(o.pos.z - here.z) < 16.0 and absf(Units.turn(o.heading, c.h)) < 50.0:
 				var r: Vector3 = here - o.pos; if r.dot(Units.dir(o.heading)) > 0.0 and c.wait <= 0.0: want = maxf(want, o.speed + .6)
-		c.v = move_toward(c.v, want, dt * (3.6 if want < c.v else 1.3)); c.s += c.v * dt
-		while c.i < c.path.size() - 2 and c.at[c.i + 1] < c.s: c.i += 1
-		if c.lanes.size() == 2 and c.s > _metres(c, Vector3(c.lanes[0], 0, TAIL)) + 12.0: c.lanes.pop_front()
-		if c.s >= c.at[-1] - .05: _round(c) if c.patrol else _plan(c, c.path[-1].x)
-	_put(c, dt, false)
+		c.want = want
+		if c.lanes.size() == 2 and c.s > c.clear_at: c.lanes.pop_front()
 
 func _put(c: Car, dt: float, jump: bool) -> void:
 	var p := _point(c, c.s); var wb: float = Vis.WHEELBASE.get(c.kind, 2.8); var back := _point(c, maxf(c.s - .1, 0.0)); var ahead := _point(c, c.s + wb * .8); var want := Units.bearing(back, ahead) if back.distance_to(ahead) > .4 else c.h
@@ -192,7 +203,9 @@ func _spot(near: Vector3) -> Vector3:
 
 func _stroll(w: Walker, dt: float) -> void:
 	var v := w.goal - w.pos; v.y = 0.0; var dist := v.length(); var sp := 0.0
-	if w.wait > 0.0: w.wait -= dt
+	if w.wait > 0.0:
+		w.wait -= dt
+		if w.sp < .01 and boss._rest(w.vis.get_instance_id()): return
 	elif dist < .3: w.wait = rng.randf_range(12.0, 70.0); w.goal = _spot(w.pos); if absf(w.goal.x - w.pos.x) > 110.0: w.goal = w.pos + Vector3(rng.randf_range(-14, 14), 0, 0)
 	else: sp = 1.4
 	w.sp = lerpf(w.sp, sp, 1.0 - exp(-dt * 5.0))

@@ -48,6 +48,7 @@ var speed := 0.0
 var steer := 0.0
 var roll := 0.0
 var close := false
+var px := 99.0                       # how long it is on the screen
 var head := 0.0
 var tail := 0.0
 var beacon := false

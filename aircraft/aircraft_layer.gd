@@ -54,6 +54,9 @@ class Entry:
 	var pick_t := 0.0
 	var pose_sig := PackedFloat32Array()
 	var lamp_sig := Vector4(-1, -1, -1, -1)
+	var calm := 0.0              # s that nothing about it has moved: it stands with its engines off
+	var at := Vector3.INF
+	var pad := 0.0
 
 var visuals := {}                    # Aircraft -> Entry
 var puffs: AircraftPuffs
@@ -77,6 +80,9 @@ var vis_m := 30000.0
 var light_dim := 1.0
 const MAX_GLARE := 640
 const MAX_POOL := 48
+var _n := 0
+var _jump := true                    ## the eye has jumped or zoomed: everything looks again now
+var _eye := Vector4.ZERO
 
 func _ready() -> void:
 	process_priority = 10 # after Sim and the player camera
@@ -115,6 +121,19 @@ func visual_of(ac) -> Node3D:
 static func make_static(type: String, airline: String) -> Node3D:
 	var v := AircraftVisual.new(); v.setup_static(type, airline, fposmod(absf(float(hash(type + airline))) * 0.0001373, 1.0)); v.set_lod(0); v.pose(); return v
 
+## The models of all types are read in the background once a shift runs, one after the other: the first plane of a type must not hold up a picture.
+var _models: Array = AircraftTypes.T.keys()
+var _reading := ""
+func _read_ahead() -> void:
+	if _reading != "":
+		var path := "res://assets/aircraft/%s.glb" % _reading; var at := ResourceLoader.load_threaded_get_status(path)
+		if at == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
+		if at == ResourceLoader.THREAD_LOAD_LOADED: var s: PackedScene = ResourceLoader.load_threaded_get(path); if not AircraftVisual._scenes.has(_reading): AircraftVisual._scenes[_reading] = s
+		_reading = ""
+	while _reading == "" and not _models.is_empty():
+		var q: String = _models.pop_front(); var path := "res://assets/aircraft/%s.glb" % q
+		if not AircraftVisual._scenes.has(q) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK: _reading = q
+
 func _resync() -> void:
 	for ac in visuals.keys():
 		if not Sim.aircraft.has(ac): _remove(ac)
@@ -141,6 +160,8 @@ func _remove(ac) -> void:
 
 func _update_pick(e: Entry) -> void:
 	var d: Dictionary = e.vis.d; var pad := clampf(e.dist * fov_tan * 0.022, 0.4, 700.0); var zc: float = d.L * 0.5 - d.mlg + e.vis.z_off
+	if absf(pad - e.pad) < pad * 0.04: return
+	e.pad = pad
 	e.fus.size = Vector3(d.W * 2.0 + 2.0 * pad, d.R * 2.6 + 2.0 * pad, d.L + 2.0 * pad); e.fus_cs.position = Vector3(0, d.C + d.R * 0.3, zc)
 	e.wing.size = Vector3(d.tip[0] * 2.0 + pad, 1.6 + pad, d.chord * 1.6 + pad); e.wing_cs.position = Vector3(0, d.wing[1], d.wing[2] - d.mlg + e.vis.z_off)
 
@@ -157,8 +178,11 @@ func _process(delta: float) -> void:
 	glare_n = 0; pool_n = 0
 	puffs.advance(sdt, Sim.wx.wind_vec())
 	var lit := []
+	if Game.state == Game.State.SHIFT and _n > 120 and (_reading != "" or not _models.is_empty()): _read_ahead()
+	_n += 1; var now := Vector4(cp.x, cp.y, cp.z, fov_tan * 40.0); _jump = now.distance_to(_eye) > 2.0; if _jump or _n % 8 == 0: _eye = now
 	for ac in visuals:
 		var e: Entry = visuals[ac]
+		if e.calm > 2.0 and not _jump and ac.pos == e.at and not ac.engines_on and (_n + ac.id) % 8 != 0: _lamps(e, cp); continue            # a parked plane needs a look only now and then
 		_animate(e, dt, sdt, cp)
 		_lamps(e, cp)
 		_effects(e, sdt)
@@ -217,6 +241,8 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 		if lod == 0:
 			if ac.on_ground: v.wheels(ac.gs * Units.MS_PER_KT * sdt * (-1.0 if absf(Units.turn(ac.track, ac.heading)) > 100.0 else 1.0))
 			_surfaces(e, sdt)
+	var still: bool = not ac.engines_on and ac.on_ground and ac.gs < 0.01 and ac.pos == e.at and lod > 0 and not d.has("prop") and e.flaps == ac.flaps and e.spoil == ac.spoilers and e.rev == ac.reverse and absf(e.heave_v) < 0.002 and not ac.lights.get("beacon", false) and not ac.on_fire and ac.phase != Aircraft.Phase.CRASHED
+	e.calm = e.calm + dt if still else 0.0; e.at = ac.pos
 	e.last_gs = ac.gs; e.last_vs = ac.vs; e.on_ground = ac.on_ground; e.last_head = ac.heading; e.last_pitch = ac.pitch; e.last_bank = ac.bank
 	# lamps and cabin on the airframe itself
 	if v.model.visible:
@@ -262,6 +288,7 @@ func haze_dim(dist: float) -> float: ## what fog leaves of a lamp
 
 func _lamps(e: Entry, cp: Vector3) -> void:
 	var ac := e.ac; var l: Dictionary = ac.lights
+	if not (l.get("nav", false) or l.get("beacon", false) or l.get("strobe", false) or l.get("landing", false) or l.get("taxi", false)): return
 	if ac.phase == Aircraft.Phase.CRASHED: return
 	var v := e.vis; var d: Dictionary = v.d; var g := v.model.global_transform; var o := Vector3(0, 0, -d.mlg); var b := g.basis; var dim := haze_dim(e.dist) * (e.fade if e.dist < vis_m * 1.6 and e.px >= 0.9 else _cloud(ac.pos.y))
 	if dim < 0.004: return
@@ -312,6 +339,7 @@ func _beam(p: Vector3, fwd: Vector3, cp: Vector3, col: Color, k: float, power: f
 func _v(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
 
 func _spots(lit: Array) -> void:
+	if lit.is_empty() and not spots.any(func(s: SpotLight3D) -> bool: return s.visible): return
 	lit.sort_custom(func(a, b): return a.dist < b.dist)
 	for ac in visuals: if visuals[ac].vis.has_meta("spot"): visuals[ac].vis.remove_meta("spot")
 	for i in spots.size():
