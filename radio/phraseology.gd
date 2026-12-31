@@ -369,7 +369,7 @@ static func controller(pos: StringName, ac: Aircraft, cmds: Array, opts := {}) -
 		if p == "": p = _atc_part(c, pos, ac, list)
 		if p != "": parts.append(p)
 	var urgent := has_cmd(list, "GO_AROUND") or has_cmd(list, "CANCEL_TAKEOFF")
-	var head := "{cs}, " + ("{fac}, " if opts.get("first", false) and not urgent else "")
+	var head := "{cs}, " + (("tower supervisor, " if opts.get("boss", false) else "{fac}, ") if opts.get("first", false) and not urgent else "")
 	var r := render(head + ", ".join(parts), ac, facility(pos, ac))
 	r.kind = primary_kind(list); r.cmds = list
 	return r
@@ -439,6 +439,7 @@ static func _atc_part(c: Dictionary, pos: StringName, ac: Aircraft, all: Array) 
 		"HEADING":
 			var tn := str(c.get("turn", ""))
 			var h := "{hdg:%f}" % float(c.get("hdg", 0.0))
+			if c.get("orbit", false): return "hold over your present position, left turns"
 			var lead := ""
 			if has_cmd(all, "APPROACH"):
 				var ap := _approach_runway(all, ac); lead = "{nm:%d} from the runway, " % distance_out(ac, ap)
@@ -463,7 +464,7 @@ static func _atc_part(c: Dictionary, pos: StringName, ac: Aircraft, all: Array) 
 			var fq: String = Airport.FREQ.get(to, "")
 			return "contact %s {freq:%s}" % [_facility_short(to, ac), fq] + (", good day" if to == &"CTR" else "")
 		"RADAR_CONTACT": return "radar contact"
-		"ROGER": return "roger"
+		"ROGER": return str(c.get("say", "roger"))      # "say": a few friendly words instead (boss/on_air.gd)
 		"SAY_AGAIN": return "say again"
 		"ASK": return {"souls": "say people on board and fuel remaining", "plan": "say your intentions", "help": "what assistance do you need on the ground?"}.get(str(c.get("what", "")), "what is the nature of your problem?")
 		"TELL_GEAR": return {"down": "from the tower your nose gear looks down", "up": "from the tower your nose gear does not look down"}.get(str(c.get("gear", "")), "we cannot see your nose gear from the tower")
@@ -624,6 +625,7 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 		"HEADING":
 			var h := "{hdg:%f}" % float(c.get("hdg", 0.0)); var tn := str(c.get("turn", ""))
 			var side := "left" if tn == "L" else ("right" if tn == "R" else "")
+			if c.get("orbit", false): return pick(["holding here, left turns", "left turns over present position", "we'll hold right here, turning left"], k)
 			if side == "": return pick(["heading %s", "fly heading %s", "%s on the heading"], k) % h
 			return side + String(pick([" heading %s", " to %s", " turn %s"] if not brit else [" heading %s", " turn heading %s"], k)) % h
 		"ALTITUDE":

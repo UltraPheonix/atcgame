@@ -158,6 +158,12 @@ Worn machines are the ones that fail. Drag a slot: call `check()` while it moves
 `waiting()` = `[{id, who "center", name "Bay Center", about "wants to know your landing rate", line "red"|"outside"|"inside", rings_s, incident, decision}]`, `log` `[{t, name, text, how "answered"|"missed"|"made"}]`, `book()` `[{id, name, can [{id, label, ok}]}]`.
 Orders: `pick_up(id)` the caller speaks, and what he knows or wants is there (new incident, new fact, or a decision) - `ring(who, what)` from the phone book - `hang_up(id)`. `trust` `{center, airlines, police, press, town}` 0..100, `trust_words(who)`.
 
+## Channels: `b.channels`
+`TWR GND DEL APP guard desks field ramp fire tech security center atis all`. Everything that comes with `line`, `Bus.radio_message` or the `line` of the field is sorted by itself; people from outside say things only here with `say(id, who, text, {lvl 0..2, ac, how})` (`lvl` 2 = serious: the lamp turns red). Signal `said(id, entry)`; entry `{t, who, name, text, me, how "air"|"set"|"wire"|"room"|"low"|"hall"|"tape", lvl, ac}`.
+`lines(id)` `last(id)` `lamp(id)` `speaks(id)` `alerts()` - `listen(id, on)` `set_volume(id, 0..10)` `take(id)` in front - `open(id)` `shut()` the microphone.
+`air.ways(id)` `air.targets(id, way)` `air.says(id, way, key)` `air.say(id, way, key, what, sure)`: ways "whisper" "step" "all" "hall". `air.mine` = planes that listen to the boss now, by id.
+New hints: a line in `BossChatter.TIPS`: `{kind of incident: [channel, who, conversations, button, answer, minutes until it happens]}`.
+
 ## The desk top: `b.desk` (the real things; the same functions, wired here)
 `items()` = `[{id, name, kind "phone"|"mic"|"cover"|"key"|"knob"|"lamp", value, ok, why, covered bool, note}]`: `phone_1 phone_2 red_line mic crash_alarm close_n close_s lights gen_start evacuate call_lamp`.
 `use(id, value, sure := false)`: `close_n` true/false, `lights` 0..5 for all runway lights, `gen_start` "RUN"|"AUTO"|"OFF", `crash_alarm` 0..2 (cover up first: `lift(id, on)`), `evacuate` true/false. `channels()` = `[{id "all"|"technicians"|"airfield"|"fire"|"ramp"|"snow"|"tower", name, says [{id, label, note}]}]` and `speak(channel, say_id)` for the hand microphone: words to a whole team ("Everybody: storm in ten minutes, secure the ramp").

@@ -46,7 +46,7 @@ func give(r: String, yes := true, _sure := false) -> Dictionary:
 	var who: String = RIGHTS[r][0]; if on[r] == yes: return b.yes("That's how we do it already.", who)
 	on[r] = yes; b.staff.p[who].bond = clampf(b.staff.p[who].bond + (4.0 if yes else -3.0), 0.0, 100.0); b.touch("trust")
 	if yes: for i in b.incidents.list: if i.waits == "you" and i.owner == "": consider(i)
-	return b.yes("Good. I do that from now on, and I tell you afterwards." if yes else "All right. I ask you first.", who)
+	return b.yes(["Good. I'll do that from now on, and tell you afterwards.", "OK. I'll take care of those, and you'll hear about it afterwards.", "Fine by me. You'll get a word when it's done."][(int(b.time) + who.unicode_at(0) + who.length()) % 3] if yes else "All right. I'll ask you first.", who)
 func give_all(who: String, yes := true, _sure := false) -> Dictionary:
 	var a := b.yes("There is nothing to give.", who); for r in RIGHTS: if RIGHTS[r][0] == who: a = give(r, yes)
 	return a

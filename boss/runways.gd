@@ -51,7 +51,7 @@ func turn(flow: String, sure := false) -> Dictionary:
 	turning = 240.0; Sim.set_runway_config(c); for i in b.incidents.list: if i.kind == "wind_turned" and not i._needs[0].done: b.incidents._need_done(i, 0); break
 	b.touch("runways"); return b.yes("Turning it round. Four minutes with few landings.", b.tower())
 func set_rate(n: int, _sure := false) -> Dictionary:
-	wish = clampi(n, 10, 36); _ask_t = b.time + 40.0; return b.yes("I ask Center. Give me a minute.", "liaison")
+	wish = clampi(n, 10, 36); _ask_t = b.time + 40.0; return b.yes("I'll ask Center. Give me a minute.", "liaison")
 func inspect(p: String, _sure := false) -> Dictionary: return _team("inspect", p, "ops1")
 func birds(p: String, _sure := false) -> Dictionary: return _team("birds", p, "ops1")
 func clean(p: String, how := "sweep", _sure := false) -> Dictionary: return _team(how, p, "snow")
@@ -90,7 +90,7 @@ func tick(dt: float) -> void:
 	_rate_eff = maxf(0.0, minf(r, b.fx_rate()))
 	if wish > 0 and b.time > _ask_t:
 		var far: float = b.phones.trust.center; if wish <= rate or wish <= possible() + 2 and far > 25.0: rate = wish; b.say("liaison", "Center agrees: %d an hour." % rate, "phone")
-		else: b.say("liaison", "Center says no. They do not believe that we can take %d." % wish, "phone")
+		else: b.say("liaison", "Center says no. They don't believe we can take %d." % wish, "phone")
 		wish = 0; b.touch("runways")
 	for p in until.keys(): if until[p] > 0.0 and b.time > until[p]: b.w.open_runway(p, "boss"); until.erase(p); b.touch("runways")      # only his own closure: what an incident has closed stays closed
 	for p in _opening.keys(): if b.time > _opening[p]: _opening.erase(p); seen[p] = b.time; b.after.list.erase(b.after.check_of(p)); open(p, true)        # somebody has looked at it: no risk
