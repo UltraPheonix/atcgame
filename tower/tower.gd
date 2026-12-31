@@ -84,6 +84,8 @@ static func xf(a: Array) -> Transform3D:
 func seat_transform(pos: StringName, seated := false) -> Transform3D:
 	var s: Dictionary = extra_seats[String(pos)] if extra_seats.has(String(pos)) else TowerLayout.SEATS.get(String(pos), TowerLayout.SEATS["TWR"])
 	return global_transform * xf(s["sit" if seated else "stand"])
+## Straight ahead out of the window, from the chair: what the picture is measured with (core/best.gd, core/bench.gd).
+func window_transform(pos: StringName) -> Transform3D: return global_transform * xf(TowerLayout.SEATS[String(pos)].out) if TowerLayout.SEATS.get(String(pos), {}).has("out") else seat_transform(pos, true)
 
 ## Where a shift begins: at the top of the stairs, looking across the cab at the runways.
 func spawn_transform() -> Transform3D:

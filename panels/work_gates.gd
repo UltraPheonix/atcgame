@@ -22,6 +22,7 @@ var opt := {"tags": true, "routes": true}
 var danger := {}
 var _spots := {}
 var _sig := 0
+var _under := Rect2()                    ## where the card lies: no word is written half under it
 var _len := {}                           ## how large each plane is drawn: side by side they do not touch
 var _hot := ""                           ## the way out under the pointer
 
@@ -56,6 +57,7 @@ func tick(_d: float) -> void:
 		if not a.phase in [P.PARKED, P.ARRIVED] or not Airport.stands.has(a.stand): continue
 		var sel := a == Game.selected; _spots[a.id] = Vector2(x_of(a.stand), ROW); sig.append([a.id, a.request, a.has_clearance, a.stand])
 		if not (a.is_arrival or sel and slip.has_area() or not opt.tags and a != Game.hovered): l.append([a, 3 if sel or a == Game.hovered else 2 if _waits(a) else 1])
+	if _under != slip.grow(4.0): _under = slip.grow(4.0); still.queue_redraw()
 	for id: int in _spots:
 		var gap := 60.0; for o: int in _spots: if o != id: gap = minf(gap, absf(_spots[o].x - _spots[id].x))
 		_len[id] = minf(UiKit.plane_px(Sim.by_id(id).type, 40.0), maxf(gap, 22.0))
@@ -85,9 +87,9 @@ func _names(l: Array, taken: Array) -> void:
 func _draw_still() -> void:
 	still.draw_rect(APRON, UiKit.M_APRON); still.draw_rect(APRON, UiKit.M_EDGE, false, 2.0); var t: Dictionary = Airport.TERMINAL; var x0: float = MID + t.x0 * K; var x1: float = MID + t.x1 * K; var y := APRON.end.y + 34.0; var m := (x0 + x1) * 0.5
 	var pts := PackedVector2Array([Vector2(x0, y), Vector2(x1, y), Vector2(x1, y + 85), Vector2(m + 152, y + 85), Vector2(m + 152, y + 122), Vector2(m - 152, y + 122), Vector2(m - 152, y + 85), Vector2(x0, y + 85)]); still.draw_colored_polygon(pts, UiKit.M_BUILD); pts.append(pts[0]); still.draw_polyline(pts, UiKit.M_BUILD_EDGE, 2.0, true)
-	UiKit.label(still, Rect2(x0, y + 14, x1 - x0, 36), "Terminal", Style.S_CARD_TEXT, UiKit.FAINT, UiKit.CENTER); var last := -100.0
+	UiKit.label(still, Rect2(x0, y + 14, x1 - x0, 36), "Terminal" if not _under.intersects(Rect2(m - 60.0, y + 14, 120, 36)) else "", Style.S_CARD_TEXT, UiKit.FAINT, UiKit.CENTER); var last := -100.0
 	var ids := Airport.stands.keys(); ids.sort_custom(func(a, b): return Airport.stands[a].x < Airport.stands[b].x)
-	for id in ids: var x := x_of(id); UiKit.vline(still, x, APRON.end.y - 34.0, APRON.end.y - 8.0, UiKit.M_STAND); if x - last > 27.0: UiKit.label(still, Rect2(x - 24, APRON.end.y + 4, 48, 26), str(id), 19, UiKit.FAINT, UiKit.CENTER); last = x
+	for id in ids: var x := x_of(id); UiKit.vline(still, x, APRON.end.y - 34.0, APRON.end.y - 8.0, UiKit.M_STAND); if x - last > 27.0 and not _under.intersects(Rect2(x - 14, APRON.end.y + 4, 28, 26)): UiKit.label(still, Rect2(x - 24, APRON.end.y + 4, 48, 26), str(id), 19, UiKit.FAINT, UiKit.CENTER); last = x
 	for r in [60.0, 120.0, 180.0]: still.draw_arc(ROSE, r, 0, TAU, 96, UiKit.M_RING, 2.0, true)
 	still.draw_rect(Rect2(ROSE - Vector2(14, 5), Vector2(28, 4)), UiKit.ON); still.draw_rect(Rect2(ROSE + Vector2(-15, 2), Vector2(30, 4)), UiKit.ON)
 

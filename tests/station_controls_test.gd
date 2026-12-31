@@ -61,7 +61,7 @@ func _try(pos: StringName, id: String, p: PanelScreen, k: String) -> void:
 			h.poll(false); var v0: Variant = get.call(); var g0: int = await _glass(p); var way := 1
 			if not h.turn(1) or get.call() == v0: way = -1; h.turn(-1)
 			var v1: Variant = get.call(); ok(str(v1) != str(v0), "%s: turning it changes nothing (%s)" % [what, v0])
-			if id == "work_app": await _wait(110)      # off screen it only looks every second and a half
+			if id.begins_with("work_"): await _wait(110)      # off screen it only looks every second and a half
 			var g1: int = await _glass(p)
 			if not d.kind == "bright" and not k in ["rain", "routes", "mva", "ahead"] and not (k == "volume" and id.begins_with("talk")): ok(g0 != g1, "%s: the glass looks the same after %s became %s (%d words%s)" % [what, v0, v1, said.size(), ", %d planes seen, range %s, %d names" % [c.tracks.size(), c.map.range_nm, c.blocks.size()] if "tracks" in c else ""]) # those draw no words: a picture is compared in station_look --turn
 			h.turn(-way); h.poll(false); ok(str(get.call()) == str(v0) or v0 == null, "%s: turned back it is %s and not %s" % [what, get.call(), v0])

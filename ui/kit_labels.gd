@@ -34,9 +34,33 @@ func solve(bounds: Rect2, dt := 1.0, solid := [], lens := [20.0, 38.0, 64.0, 100
 	for it in items: far = maxf(far, float(it.o.get("r", 12.0)))
 	rects = tags.place(free, bounds, lens.map(func(l): return l * k), dt, far * 1.4, solid)
 	for it in fixed: rects[it.key] = it.o.at
+	if big: _rest(items, solid, bounds, dt)
 	if big: # no room at all: the name of a plane that another desk talks to is left out, a touch on the plane shows it
 		for it in items:
 			if it.o.get("far", false) and rects.has(it.key) and items.any(func(q): return q.key != it.key and rects.has(q.key) and rects[q.key].grow(-2.0).intersects(rects[it.key].grow(-2.0))): rects.erase(it.key)
+
+## A name that slides along with a fast plane cannot be read, and the picture of the room, which is put together from several frames, shows it twice. So a name stands still on whole pixels while its plane
+## moves on, and catches up in one step after about two seconds, or when it would lie on something. The line from the plane shows whose name it is.
+var view: Variant = null             ## what part of the map is shown: when that changes the names go along at once
+var _held := {}                      ## key -> [Rect2, where its plane is, pixels per second]
+var _view: Variant = null
+func _rest(l: Array, solid: Array, bounds: Rect2, dt: float) -> void:
+	if view != _view or dt <= 0.0: _view = view; _held.clear()
+	for id in _held.keys(): if not rects.has(id): _held.erase(id)
+	for it in l:
+		if not rects.has(it.key): continue
+		var r := Rect2((rects[it.key] as Rect2).position.round(), rects[it.key].size); rects[it.key] = r
+		if not _held.has(it.key): _held[it.key] = [r, it.p, 0.0]; continue
+		var q: Array = _held[it.key]; q[2] = lerpf(q[2], it.p.distance_to(q[1]) / dt, minf(dt * 2.0, 1.0)); q[1] = it.p; var h := Rect2(q[0].position, r.size); var way := h.position.distance_to(r.position); var slack := clampf(q[2] * 2.2, 5.0, 70.0)
+		if way > slack and way < slack * 2.0 and not it.o.has("at"): # half a step ahead of a plane that rolls, so that the name rests longer
+			var on := Rect2((r.position + (r.position - h.position) * 0.5).round(), r.size); h = on if bounds.encloses(on) else r
+		elif way > slack: h = r
+		if h != r and not _free(it, h, l, solid): h = r
+		q[0] = h; rects[it.key] = h
+func _free(it: Dictionary, h: Rect2, l: Array, solid: Array) -> bool:
+	if h.grow(float(it.o.get("r", 12.0)) * 0.8).has_point(it.p): return false
+	for q in l: if q.key != it.key and (h.has_point(q.p) or rects.has(q.key) and h.intersects(rects[q.key])): return false
+	return not solid.any(func(q): return q[1] >= Tags.NEVER and h.intersects(q[0]))
 
 func draw(ci: CanvasItem) -> void:
 	for it in items: # all lines before the first word

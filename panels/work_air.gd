@@ -43,7 +43,7 @@ func _layout_blocks(dt: float) -> void:
 	var box := Rect2(LEFT, 0, map.size.x - LEFT, map.size.y).grow(-6.0); labels.begin(); var slip: Rect2 = house.card_on(self) if house != null else Rect2(); _ways = []; var solid := []
 	for id in tracks:
 		var t: Dictionary = tracks[id]; var p := _px(t.pos); t.px = p; t.vis = box.has_point(p); if not t.vis: continue
-		var ac: Aircraft = t.ac; var sel := ac == Game.selected; var bad := _bad(ac); var hot := ac == Game.hovered
+		var ac: Aircraft = t.ac; var sel := ac == Game.selected; var bad := _bad(ac); var hot := ac == Game.hovered; if slip.has_point(p) and not sel and not bad: continue      # it is under the card
 		if sel and slip.has_area() or not opt.tags and not (sel or hot or bad): solid.append([Rect2(p, Vector2.ZERO).grow(26.0), 60.0]); continue
 		var l := _lines(t); var o := {"on": sel or hot, "far": l[1] == "", "r": _len(ac) * 0.5, "prio": 3.0 if sel or bad else 2.0 if _own(ac) else 1.0, "pref": 0 if t.track > 180.0 else 1, "col2": UiKit.BAD if bad else UiKit.DIM if l[1] == "" else UiKit.WAIT if ac.request != &"" and _own(ac) else UiKit.ac_color(ac)}
 		if sel: o.r += 9.0; solid.append([Rect2(p, Vector2.ZERO).grow(o.r), 60.0])      # its ring
@@ -56,7 +56,7 @@ func _layout_blocks(dt: float) -> void:
 	for f in Airport.FIXES: solid.append([Rect2(map.px(Airport.FIXES[f]), Vector2.ZERO).grow(9.0), 5.0])
 	for id in Sim.rwy_config.arr: solid.append([map.final_course(id).grow(7.0), 26.0]); _ways.append([map.final_course(id).grow(20.0), 20.0])
 	for k in Airport.PAIRS: solid.append([map.runway(k).grow(6.0), 40.0]); _ways.append([map.runway(k).grow(20.0), 30.0])
-	labels.solve(box, dt, solid, [14.0, 34.0, 60.0, 90.0, 130.0]); blocks = labels.rects
+	labels.view = [map.ctr, map.range_nm]; labels.solve(box, dt, solid, [14.0, 34.0, 60.0, 90.0, 130.0]); blocks = labels.rects
 	for id in blocks: under.append(blocks[id].grow(3.0)); under.append(Rect2(tracks[id].px, Vector2.ZERO).grow(16.0))
 	if slip.has_area(): under.append(slip)
 	map.give_way(under)

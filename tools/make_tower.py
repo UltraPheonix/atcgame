@@ -263,7 +263,7 @@ def consoles():
         props.laptop(sc, T(.62, YL, -(DF + .14))); props.pad(sc, T(1.05, YL, -(DF + .13)) @ RY(-8), "paper", .19); props.mug(sc, T(1.62, YL, -(DF + .12)), "plastic_black", 60); props.headset(sc, T(1.40, YL, -(DF + .14)) @ RY(-15)); props.books(sc, T(1.2, ye - .001, -7.0), 4)
     for p, h, t, d in (("DEL", 315, TS["DEL"], 5.42), ("GND", 0, TS["GND"], 5.42), ("TWR", 0, TS["TWR"], 5.42)):
         with sc.at(face(h)):
-            OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -d) @ RX(-7)), "sit": g3(sc.M() @ T(t, 1.46, -(d + .10)) @ RX(-13))}        # seated: the runways above the bar and the metal strips below the screens in one look
+            OUT["SEATS"][p] = {"stand": g3(sc.M() @ T(t, 1.68, -(d - .06)) @ RY(-13) @ RX(-24)), "sit": g3(sc.M() @ T(t, 1.46, -(d + .06)) @ RY(-15) @ RX(-22)), "out": g3(sc.M() @ T(t, 1.46, -(d + .10)) @ RX(-13))}        # both glasses whole in one look, the runways above them; out = straight ahead out of the window
             OUT["CHAIRS"].append([p, g3(sc.M() @ T(t + .78, 0, -(d - .55)) @ RY({"DEL": 40, "GND": 28, "TWR": -24}[p])), g3(sc.M() @ T(t, 0, -(d + .06)))])
     with sc.at(face(45)): OUT["CHAIRS"].append(["SPARE", g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.35) @ RY(-16)), g3(T(0, CAB, 0) @ face(45) @ T(.75, 0, -5.55))]); OUT["SEATS"]["SPARE"] = {"stand": g3(sc.M() @ T(.65, 1.68, -5.42) @ RX(-7)), "sit": g3(sc.M() @ T(.65, 1.46, -5.5) @ RX(-7))}
 
@@ -386,7 +386,7 @@ def radar_console():
         for y0, y1 in ((.075, .38), (.385, .69)): interior.slat(sc, (w - .03, y1 - y0, .018), "oak", T(0, (y0 + y1) / 2, d / 2 - .010), .003, tess=.15); sc.rod((-.07, y1 - .04, d / 2 + .022), (.07, y1 - .04, d / 2 + .022), .005, "brass", 10, tess=0)
         sc.prism([(-d / 2, .73), (-d / 2, 1.13), (-d / 2 + .06, 1.13), (.06, .73)], w - .02, "metal_dark", RY(90) @ S(-1, 1, -1) @ S(1, 1, 1), .006); a = math.degrees(math.atan2(.06 + d / 2 - .06, .40)); m = T(0, .93, (.06 - d / 2 + .06) / 2) @ RX(-a)
         panel("weather_app", m @ T(0, 0, .009), .012, .02); sc.prism([(.050, .73), (.050, .80), (.180, .745), (.180, .73)][::-1], .41, "metal_dark", RY(90) @ S(-1, 1, -1), .003); collide((-w / 2, -.2, -d / 2), (w / 2, .73, d / 2)); collide((-w / 2, .73, -d / 2), (w / 2, 1.13, -.19))
-    OUT["SEATS"]["APP"] = {"stand": g3(sc.M() @ T(0, 1.68, -4.45) @ RX(-13)), "sit": g3(sc.M() @ T(0, 1.32, -4.76) @ RX(-10))}
+    OUT["SEATS"]["APP"] = {"stand": g3(sc.M() @ T(0, 1.68, -4.45) @ RY(-14) @ RX(-28)), "sit": g3(sc.M() @ T(0, 1.32, -4.70) @ RY(-15) @ RX(-20)), "out": g3(sc.M() @ T(0, 1.32, -4.76) @ RX(-10))}
     OUT["CHAIRS"].append(["APP", g3(sc.M() @ T(.85, 0, -4.05) @ RY(-35)), g3(sc.M() @ T(0, 0, -4.70))])
 
 

@@ -343,7 +343,10 @@ func slots(c: Dictionary) -> Array:
 				var notes := {}
 				for o in p.get("options", []): notes[str(o.value)] = str(o.get("note", ""))
 				for o in s.options: if notes.get(str(o.value), "") != "": o.note = notes[str(o.value)]
-		if s.kind == "altitude" and s.options.is_empty() and c.t == "APPROACH": s.options = ([1500] + range(2000, 11001, 1000)).map(func(a): return {"value": a, "label": "%d,%03d" % [a / 1000, a % 1000], "note": ""})
+		if s.kind == "altitude" and s.options.is_empty() and c.t == "APPROACH":
+			var l := [1500] + range(2000, 11001, 1000); var now := int(ac.asg_alt if ac.asg_alt > 0.0 else snappedf(ac.alt(), 100.0))
+			if now >= 1000 and now <= 11000 and not now in l: l.append(now); l.sort()      # what it flies now can always be said: over the hills that is 2,500
+			s.options = l.map(func(a): return {"value": a, "label": "%d,%03d" % [a / 1000, a % 1000], "note": ""})
 	_slot_cache[c.t] = out
 	return out
 

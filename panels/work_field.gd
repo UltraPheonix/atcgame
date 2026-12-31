@@ -145,6 +145,7 @@ func tick(d: float) -> void:
 	_scan(); f.planes = []; _spots.clear()
 	if not blind():
 		for a: Aircraft in Sim.aircraft: var p := place(a); if p != Vector2.INF: _spots[a.id] = p; f.planes.append([p, _len(a) * 0.45]); if a.request == &"CROSS" and a.controller == position_id: _beside(a, p)
+	var slip: Rect2 = house.card_on(self) if house != null else Rect2(); f.veil = slip      # no letter half under the card
 	var o := _still_opt(); var sig := hash([o, f.letters().map(func(n): return Vector2i(n[1])), f.s, f.mid, size]); if sig != _still_sig: _still_sig = sig; still.queue_redraw()
 	_label(maxf(d, 0.0), o); sig = _moving_sig(); if sig != _over_sig: _over_sig = sig; over.queue_redraw()
 func _follow_soft() -> void: var a := Game.selected; if a != null and a.pos.length() < 4500.0 and c.distance_to(Vector2(a.pos.x, a.pos.z)) > 12.0: c = Vector2(a.pos.x, a.pos.z); var r := Rect2(Vector2.ZERO, size); f.look(r, c, WIDE / z, lerpf(TALL, 1.0, clampf((z - 1.0) / 1.5, 0.0, 1.0)))
@@ -174,7 +175,7 @@ func _label(d: float, o: Dictionary) -> void:
 	var coming := []
 	for a: Aircraft in Sim.aircraft:
 		var p: Vector2 = _spots.get(a.id, Vector2.INF); if p == Vector2.INF or not room.grow(-4.0).has_point(p): continue
-		var sel := a == Game.selected; var hot := a == Game.hovered; var bad: bool = danger.get("ac", {}).has(a.id) or PanelCommon.sos(a); var r := _len(a) * 0.5
+		var sel := a == Game.selected; var hot := a == Game.hovered; var bad: bool = danger.get("ac", {}).has(a.id) or PanelCommon.sos(a); var r := _len(a) * 0.5; if slip.has_point(p) and not sel and not bad: continue      # it is under the card
 		if _quiet(a) and not sel and not hot and not bad or sel and slip.has_area() or not opt.tags and not sel and not hot and not bad: solid.append([Rect2(p, Vector2.ZERO).grow(r * (0.8 if not sel else 1.6)), 26.0 if not sel else 60.0]); continue
 		var far := a.controller != position_id and not sel and not bad and (a.on_ground or position_id == &"GND" and not a.is_arrival); var w := word_of(a) if not far else ["", UiKit.DIM]; var in_: Dictionary = way_in(a.approach_runway) if not a.on_ground else {}
 		if not in_.is_empty() and (p.x - in_.at.x) * in_.d > -4.0: coming.append([a, p, w, r, sel or hot, bad]); continue
@@ -182,7 +183,8 @@ func _label(d: float, o: Dictionary) -> void:
 		labels.add(a.id, p, a.callsign, w[0], UiKit.ac_color(a), {"far": far, "on": sel or hot, "r": r, "prio": 3.0 if sel or bad else 2.0 if not far else 1.0, "pref": 0, "col2": UiKit.BAD if bad and not far else w[1]})
 	_in_line(coming, room, slip, o.ends)
 	for q: Dictionary in _cars_named(): labels.add(q.id, q.p, q.name, "", "car", {"far": true, "r": 9.0, "prio": 1.5, "col2": UiKit.CAR})
-	labels.solve(room, d, solid, [14.0, 28.0, 48.0, 76.0, 110.0, 150.0, 200.0])
+	var b := UiKit.composer(); if b != null and b.ac != null and b.pos == position_id and Way.order(b).get("t", "") == "TAXI": var g := _goal(b, Way.of(b)); if not g.is_empty(): solid.append([g[2], 90.0])
+	labels.view = [f.s, f.mid]; labels.solve(room, d, solid, [14.0, 28.0, 48.0, 76.0, 110.0, 150.0, 200.0])
 	for id in labels.rects.keys(): if not Rect2(Vector2.ZERO, size).encloses(labels.rects[id]): labels.rects.erase(id)
 
 ## Who comes in has his name right below him, one beside the other; only where that is too narrow a name goes one row lower.
@@ -239,7 +241,7 @@ func _draw_over() -> void:
 		for a: Aircraft in Sim.aircraft: if a.request == &"CROSS" and a.controller == position_id and _spots.has(a.id): _across(a, UiKit.WAIT)
 	if sel != null and _spots.has(sel.id):
 		var plan: Array = Way.of(b) if talk else []; if sel.on_ground and not on.has("CROSS"): var w := _path(sel) if plan.size() < 2 else [sel.pos] + plan; if w.size() > 1: f.way(over, w, UiKit.ON)
-		if plan.size() > 1: _goal(b, plan)
+		var g := _goal(b, plan) if talk else []; if not g.is_empty(): Style.words(over, g[1], g[0], Style.S_MAP_STATE, UiKit.ON)
 		if on.has("CROSS"): _across(sel, UiKit.ON)
 		if (on.has("TAKEOFF") or on.has("LUAW")) and Airport.RWY.has(sel.assigned_runway): _way_out(sel, on.get("TAKEOFF", {}), on.has("TAKEOFF"))
 		if on.has("LAND") and not sel.on_ground: _way_down(sel)
@@ -260,10 +262,11 @@ func _way_down(a: Aircraft) -> void:
 	var r: Dictionary = Airport.RWY[a.approach_runway]; var w := way_in(a.approach_runway); var from: Vector2 = _spots[a.id]; var u := Units.dir(r.hdg); var thr := f.m(r.thr); if not w.is_empty() and (from.x - w.at.x) * w.d > 0.0: UiKit.dash(over, PackedVector2Array([from, w.at]), UiKit.ON, 3.0, 12.0, 8.0); from = thr
 	UiKit.dash(over, PackedVector2Array([from, f.m(r.thr + u * 1500.0)]), UiKit.ON, 3.0, 12.0, 8.0)
 
-## Where the way ends that is being given: "hold short of 27L" beside the holding point.
-func _goal(b: Node, plan: Array) -> void:
-	var o: Dictionary = Way.order(b); if o.t != "TAXI" or not Airport.nodes.has(plan[-1]): return
-	var p := f.m(Airport.nodes[plan[-1]].p); var t := "hold short of " + Answers.one(str(o.get("runway", ""))); var w := UiKit.width(t, Style.S_MAP_STATE); Style.words(over, p + Vector2(24.0 if p.x + w + 40.0 < size.x else -24.0 - w, 6), t, Style.S_MAP_STATE, UiKit.ON)
+## Where the way ends that is being given, "hold short of 27L" beside the holding point: [words, where, how large], [] = nowhere.
+func _goal(b: Node, plan: Array) -> Array:
+	if plan.size() < 2: return []
+	var o: Dictionary = Way.order(b); if o.t != "TAXI" or not Airport.nodes.has(plan[-1]): return []
+	var p := f.m(Airport.nodes[plan[-1]].p); var t := "hold short of " + Answers.one(str(o.get("runway", ""))); var w := UiKit.width(t, Style.S_MAP_STATE); var at := p + Vector2(24.0 if p.x + w + 40.0 < size.x else -24.0 - w, 6); return [t, at, Rect2(at.x - 6.0, at.y - 24.0, w + 12.0, 34.0)]
 
 ## The way over the runway: dotted, to the other side.
 func _across(a: Aircraft, col: Color) -> void:

@@ -76,12 +76,17 @@ func _place() -> void:
 	else:
 		answer.fill(); var sz: Array = answer.sizes(); var p := spot(a); var keep: bool = a.id == _for and _at.size == sz[1 if answer.tall else 0]
 		if keep and p != Vector2.INF: keep = not _at.grow(12.0).has_point(p) and p.distance_to(p.clamp(_at.position, _at.end)) < 330.0
+		if keep and p != Vector2.INF and answer._hot == "" and Time.get_ticks_msec() > _next and _under(a) > 0: # somebody of this desk came under it: another place, if there is one with fewer
+			_next = Time.get_ticks_msec() + 3000; var was := _at; var tall: bool = answer.tall; var n := _under(a); _find(p, sz, a); if _under(a) >= n: _at = was; answer.tall = tall
 		if not keep and not (answer._hot != "" and a.id == _for and _at.size.y >= sz[0].y):
 			if p == Vector2.INF: var r: Rect2 = list.row_of(a); answer.tall = false; _at = Rect2(Vector2(LIST + 44.0, clampf(TOP + r.position.y, TOP + 14.0, FULL.y - FOOT - sz[0].y - 14.0)), sz[0])
 			else: _find(p, sz, a)
 		_for = a.id; tied = p; if answer.position != _at.position or answer.size != _at.size: answer.position = _at.position; answer.size = _at.size; answer.again(); if field != null: field.soon()
 		if not answer.visible: answer.visible = true; answer.again()
 	if tied != _tied: _tied = tied; _wire.queue_redraw()
+
+var _next := 0
+func _under(a: Aircraft) -> int: return Sim.aircraft.filter(func(b): return b != a and b.controller == position_id and not (b.phase in [Aircraft.Phase.PARKED, Aircraft.Phase.ARRIVED] and b.request == &"") and _at.grow(10.0).has_point(spot(b))).size()
 
 ## The best place beside a plane, and the better of the two shapes: over the fewest planes, never over a runway or its name if there is another one.
 func _find(p: Vector2, sizes: Array, a: Aircraft) -> void:
@@ -205,7 +210,7 @@ func controls() -> Array:
 	var v := []; if field != null: v.append_array(VIEWS.field)
 	if air != null and field != null: v.append_array(VIEWS.air)
 	if not v.is_empty(): out.append({"kind": "turn", "id": "view", "text": "View", "names": v.map(func(q): return q[0]), "values": v.map(func(q): return q[1]), "read": func() -> String: return "air" if mode == "air" else field.view, "write": _view})
-	if field != null or air != null: out.append({"kind": "knob", "id": "zoom", "text": "Zoom", "min": 1.0, "max": 8.0, "step": 0.25, "read": func() -> float: return field.z if mode == "field" else clampf(remap(-air.map.range_nm, -_wide(), -5.0, 1.0, 8.0), 1.0, 8.0), "write": _zoom})
+	if field != null or air != null: out.append({"kind": "knob", "id": "zoom", "text": "Zoom", "min": 1.0, "max": 8.0, "step": 0.25, "read": func() -> float: return snappedf(field.z if mode == "field" else clampf(remap(-air.map.range_nm, -_wide(), -5.0, 1.0, 8.0), 1.0, 8.0), 0.25), "write": _zoom})
 	out.append({"kind": "switch", "id": "labels", "text": "Labels", "read": func(): return the_map().opt.tags, "write": func(x): for k: String in maps: maps[k].opt.tags = x})
 	if field != null: out.append({"kind": "switch", "id": "routes", "text": "Routes", "read": func(): return field.opt.routes, "write": func(x): field.opt.routes = x})
 	if air != null: out.append({"kind": "switch", "id": "rain", "text": "Rain", "read": func(): return air.show_wx, "write": func(x): air.show_wx = x; air._wx_params()})

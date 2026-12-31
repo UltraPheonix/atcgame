@@ -21,7 +21,7 @@ var rect := Rect2(0, 0, 1000, 600)
 var s := 0.24
 var sz := 0.46
 var mid := Vector2(0, -390)          ## the place in the middle of the rect, x and z in metres
-var veil := Rect2()                  ## something lies over the map here (the title of a small window): no letters under it
+var veil := Rect2()                  ## something lies over the map here (the title of a small window, the card of a plane): no letters under it
 var k := 1.0                         ## scale of text and lines, 1 on the desks
 var ways_named := false              ## also the short taxiways to the gates have their letter on the whole field (Ground)
 var big := false                     ## the map glass of a desk (panels/work_field.gd): wide pavement, no yellow lines, no gates, and beside a runway in use what is on it (opt.ends)
@@ -77,7 +77,7 @@ func draw(ci: CanvasItem, opt := {}) -> void:
 	if opt.get("stands", true) and (not big or close()):
 		for id in Airport.stands:
 			var st: Dictionary = Airport.stands[id]; ci.draw_line(at(st.x, st.z + 8.0), at(st.x, st.z - 34.0), UiKit.M_STAND, maxf(1.2 * k, 0.4 * s), true)
-			if opt.get("numbers", true) and (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(at(st.x, st.z + 46.0)): UiKit.label(ci, Rect2(at(st.x, st.z + 46.0) - Vector2(20, 11) * k, Vector2(40, 22) * k), str(id), int(Style.S_MAP_GATE * k), UiKit.M_RING_NO, UiKit.CENTER)
+			if opt.get("numbers", true) and (close() or int(id) % 4 == 0) and rect.grow(-14).has_point(at(st.x, st.z + 46.0)) and not veil.has_point(at(st.x, st.z + 46.0)): UiKit.label(ci, Rect2(at(st.x, st.z + 46.0) - Vector2(20, 11) * k, Vector2(40, 22) * k), str(id), int(Style.S_MAP_GATE * k), UiKit.M_RING_NO, UiKit.CENTER)
 	for pair in Airport.PAIRS: runway(ci, pair, opt)
 	# stop bars: where a plane must wait before a runway
 	for id in Airport.nodes:

@@ -49,8 +49,19 @@ func _now() -> void:
 	else: m._t = 0.0; m._slow = 0.0; m._process(0.1)      # the radar has a clock of its own
 	page.list.tick(0.0); page.answer.again(); talk.update(true); talk.queue_redraw(); await _frames(3)
 
+## The name of a plane that rolls stands still long enough to be read, on whole pixels, and never on its plane.
+func _names_rest() -> void:
+	for v: float in [30.0, 4.0]:
+		var l := KitLabels.new(); l.big = true; var was := Vector2.INF; var steps := 0; var far := 0.0; var on := false; var off := false
+		for i in 100:
+			var p := Vector2(1900.0 - i * v * 0.1, 440.0); l.begin(); l.add(1, p, "BLW619", "", "dep", {"far": true, "r": 20.0}); l.solve(Rect2(360, 0, 2000, 900), 0.1, [[Rect2(400, 420, 1500, 40), 60.0]]); var r: Rect2 = l.rects[1]
+			if r.position != was and was != Vector2.INF: steps += 1
+			was = r.position; on = on or r.has_point(p); off = off or r.position != r.position.round(); far = maxf(far, p.distance_to(p.clamp(r.position, r.end)))
+		ok(steps <= 7 and steps >= 1, "at %d px/s the name moved %d times in 10 s" % [v, steps]); ok(not on and not off and far < 110.0, "at %d px/s the name was %d px from its plane, on it %s, between pixels %s" % [v, far, on, off])
+
 # ------------------------------------------------------------------ what it does
 func _behaves() -> void:
+	if desk == &"TWR": _names_rest()
 	Settings.set_v("game/help", "trainee", false)
 	var g := PanelScreen.new().setup("work_" + String(desk).to_lower()); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("labels") and g.strip.items.has("pick"), "a metal strip under the map glass")
 	if g.strip != null: for id: String in g.strip.items: var h: Vector3 = g.strip.items[id].position; ok(absf(h.x) < g.strip.width * 0.5, "%s stands beside the strip" % id)
