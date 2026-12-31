@@ -15,17 +15,18 @@ def least(x, z):
 def stage_range():
     px = 28.0; X0, Z0, nx, nz = -43000.0, -43000.0, int(61000 / px), int(43000 / px); x, z = np.meshgrid(X0 + (np.arange(nx, dtype=F) + 0.5) * px, Z0 + (np.arange(nz, dtype=F) + 0.5) * px)
     r = np.hypot(x, z); az = np.degrees(np.arctan2(x, -z)); land = np.maximum(height(np.clip(x, -31900, 31900), np.clip(z, -31900, 31900)), SEA + 4.0); log("range raster", x.shape)
-    land = lerp(land, np.minimum(land, 380), sstep(33300, 36500, r))      # beyond its own pictures the land is only guessed
+    land = lerp(land, np.minimum(land, 380), sstep(31900, 36000, r))      # beyond its own pictures the land is only guessed
     # how high it may be: 700 feet of room under each least height, and no cliff where a lower one begins
     m = least(x, z); cap = np.full(x.shape, 1e9, F)
     for f in np.unique(m): cap = np.minimum(cap, (f - 700) * 0.3048 + 0.8 * px * ndi.distance_transform_edt(m != f).astype(F))
     # a crooked line of summits: groups of them, and saddles between
-    wob = fbm(az / 9.0, az * 0 + 3.3, 1.0, 3, 301); high = sstep(-45, -37, az) * sstep(-11, -17, az); tab = np.arange(-95.0, 25.0, 0.5); out = ndi.gaussian_filter1d(np.interp(tab, [-90, -76, -68, -62, -55, -50, -44, -38, -30, -16, -8, 20], [36300, 36100, 36600, 38200, 38000, 36000, 33900, 34900, 35500, 35300, 33600, 33400]), 4)
+    wob = fbm(az / 9.0, az * 0 + 3.3, 1.0, 3, 301); high = sstep(-45, -37, az) * sstep(-14, -25, az); tab = np.arange(-95.0, 25.0, 0.5); out = ndi.gaussian_filter1d(np.interp(tab, [-90, -76, -68, -62, -55, -50, -44, -38, -30, -16, -8, 20], [36300, 36100, 36600, 38200, 38000, 36000, 33900, 34900, 35500, 35300, 33600, 33400]), 4)
     mid = np.interp(az, tab, out).astype(F) + (450 + 950 * high) * wob      # high: the massif between the two routes; in the west it stands behind the place where planes turn onto the base leg
     d = r - mid; body = np.where(d < 0, np.exp(-np.abs(d / 2700.0) ** 1.7), np.exp(-(d / 3300.0) ** 2))
-    ends = sstep(-80, -63, az + 3 * wob) * sstep(17, 4, az + 3 * wob); group = lerp(0.94, 0.82, high) + lerp(0.34, 0.34, high) * fbm(az / 6.5, az * 0 + 9.1, 1.0, 2, 305)
+    ends = sstep(-80, -63, az + 3 * wob) * sstep(17, 4, az + 3 * wob); group = lerp(0.94, 0.92, high) + 0.34 * fbm(az / 6.5, az * 0 + 9.1, 1.0, 2, 305)
     wx, wz = x + 1300 * gnoise(x / 5200, z / 5200, 311), z + 1300 * gnoise(x / 5200, z / 5200, 312); R = ridged(wx, wz, 5600, 8, 313, 0.52); lo, hi = np.percentile(R[body > 0.5], [5, 99.6]); R = np.clip((R - lo) / (hi - lo), 0, 1.03)
-    top = cap - 40 * (1 - R); shape = np.clip(lerp(0.56, 0.42, high) + lerp(0.47, 0.60, high) * R ** 1.15, 0, 1.0) * np.clip(group, 0.62, 1.0)
+    top = np.minimum(cap, lerp(2690, 1400, sstep(-27, -14.5, az))) - 40 * (1 - R)      # the massif comes down to the east by itself, not at the edge of its area
+    shape = np.clip(lerp(0.56, 0.42, high) + lerp(0.47, 0.60, high) * R ** 1.15, 0, 1.0) * np.clip(group, 0.62, 1.0)
     h = land + np.maximum(top * shape - land * 0.55, 0) * body * ends; h = np.maximum(h, land * sstep(38500, 33500, r))
     log("eroding", h.max()); e = erode(h, px, 160); k = np.clip(body * 2.2, 0, 1) * ends; rough = (ridged(x, z, 380, 3, 317) - 0.5) * 60 * k; h = lerp(h, e + rough, k); log("eroded", h.max())
     h = -np.logaddexp(-h / 14.0, -cap / 14.0) * 14.0
@@ -41,7 +42,8 @@ def stage_range():
     wood = sstep(0.35, 0.65, sstep(820, 640, y + 90 * fbm(X, Z, 700, 3, 122)) * (0.75 + 0.5 * big)); tree = lerp(c3(.125, .175, .115), c3(.40, .33, .15), (sstep(0.1, 0.55, fbm(X, Z, 900, 4, 141)) * 0.45)[..., None]) * (0.85 + 0.3 * hash01(np.floor(X / 31), np.floor(Z / 31), 5))[..., None]; c = lerp(c, tree, wood[..., None])
     line = 760 + 260 * sstep(-45, -37, a) * sstep(-11, -17, a); hh = y + 120 * fbm(X, Z, 900, 4, 151)      # the snow begins higher on the high mountain, as on the one before it
     rock = np.maximum(sstep(0.60, 0.92, slope), sstep(-40, 150, hh - line)); c = lerp(c, lerp(c3(.40, .385, .36), c3(.29, .285, .285), sstep(-0.3, 0.5, fine)[..., None]) * (1 + 0.12 * fine)[..., None], rock[..., None])
-    snow = sstep(0, 260, hh - line + 170 * np.clip(sz * 1.2, -0.6, 0.6) + np.clip(-hi_, -60, 150) * 1.2) * (1 - 0.92 * sstep(0.62, 1.02, slope + 0.16 * fine + 0.10 * big)); c = lerp(c, c3(.90, .92, .95), (snow * 0.95)[..., None]); c = lerp(c.mean(-1, keepdims=True), c, 0.84)
+    # steep faces show their rock, but the summits are white
+    snow = sstep(0, 260, hh - line + 170 * np.clip(sz * 1.2, -0.6, 0.6) + np.clip(-hi_, -60, 150) * 1.2) * (1 - 0.92 * sstep(0.62, 1.02, slope + 0.16 * fine + 0.10 * big - 0.50 * sstep(1350, 2200, y))); c = lerp(c, c3(.90, .92, .95), (snow * 0.95)[..., None]); c = lerp(c.mean(-1, keepdims=True), c, 0.84)
     u8 = lambda v: (np.clip(v, 0, 1) * 255 + 0.5).astype(np.uint8); q = np.sqrt(1 + slope ** 2)
     save_png(Image.fromarray(np.concatenate([u8(c), u8(snow)[..., None]], -1), "RGBA"), os.path.join(OUT, "range.png")); save_png(Image.fromarray(np.stack([u8(-sx / q * 0.5 + 0.5), u8(-sz / q * 0.5 + 0.5), u8(sx * 0)], -1)), os.path.join(OUT, "range_n.png"))
     sys.path.insert(0, os.path.join(ROOT, "tools")); import make_world_tex as T

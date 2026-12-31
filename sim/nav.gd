@@ -121,7 +121,7 @@ func min_altitude(p: Vector3) -> float:
 	# Each is well above the highest ground below it (tests/fixed_traffic_test.gd, _land): change it together with the land.
 	var out := e * e + n * n > 16.6 * 16.6 # behind the land the snowy range closes the horizon (tools/make_world_range.py, least)
 	if out and e < -5.0 and e > -12.0 and n > 15.5: return 9500.0 # its highest part, between the routes from WINDR and to SALTY
-	if e < -6.0 and e > -12.0 and n > 13.5: return 7500.0 # the mountain
+	if e < -6.0 and e > -12.0 and n > 13.5: return 7500.0 # the slopes before it
 	if out and (e < -12.0 and n > 11.0 or e < -17.0 and n > 8.0): return 6000.0
 	if e < -8.0 and n > 14.0 or e < -17.0 and n > 5.0 or e < 9.0 and n > 16.0: return 5000.0
 	if e > (8.0 if n < 11.0 else 11.0) and n > -4.0: return 1500.0 # the bay
