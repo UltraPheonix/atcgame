@@ -227,7 +227,7 @@ func _report(who: String, text: String) -> String:
 	if _told.has(k):
 		var me := "%s|%s" % [_id(i, 0), who]; if _there.has(me) or not i.tasks.any(func(t: Dictionary) -> bool: return t.who == who and t.state == "working"): return ""
 		_there[me] = b.time; _at_spot = true; return there(i, who, plane)
-	_told[k] = b.time; if plane: return text                                                        # the crew's own words, passed on
+	_told[k] = b.time; if plane or b.incidents.hidden(i): return text                                                        # the crew's own words, passed on
 	var other: Array = BossPhrases.AGAIN.get(i.kind, {}).get(st, []); if not _told.keys().any(func(x: String) -> bool: return x.begins_with(i.kind + "|") and not x.begins_with(_id(i, 0).trim_suffix("0"))): other = other.filter(func(t: String) -> bool: return not _twice(t))      # "again" only when it has happened before
 	var l := [text] + other; if _others(text, who): l = l.filter(func(e: Variant) -> bool: return not _others(e[1] if e is Array else e, who)) if other.any(func(e: Variant) -> bool: return not _others(e[1] if e is Array else e, who)) else l
 	return pick(l, {"who": who, "inc": i, "cs": str(i.ref.callsign)})

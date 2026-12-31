@@ -161,7 +161,7 @@ func _follow(i: Dictionary) -> void:
 		if s.state == "coming": m[q] = b.book.word(k, WAY, s.id, "boss", b.time + s.left_s)
 		elif s.state == "working": m[q] = b.book.word(k, "Working", s.id, "boss", b.time + s.left_s)
 	for w: Dictionary in i._ways:
-		var st: String = i._used.get(w.id, ""); var q := "w" + str(w.id); if st == "" or m.get(q + "s", "") == st or w.has("role") or w.has("need"): continue
+		var st: String = i._used.get(w.id, ""); var q := "w" + str(w.id); if st == "" or m.get(q + "s", "") == st or w.has("role") or w.has("need") or str(w.id).begins_with("ask:"): continue      # what comes of a question stands above, in what we know
 		m[q + "s"] = st
 		if not m.has(q):
 			var at := -1.0; for x: Dictionary in i._wait: if x.w.id == w.id: at = x.t
@@ -169,9 +169,13 @@ func _follow(i: Dictionary) -> void:
 		if st == "yes": b.book.settle(m[q], "kept", "Done %s" % b.clock(b.time))
 		elif st == "failed": b.book.settle(m[q], "broken", "It did not work")
 	if i._handed != "" and not m.has("h" + i._handed): m["h" + i._handed] = b.book.word(k, "Takes care of it", i._handed, "boss")
+## He goes on with another piece of work under the same order: the old line is done, a new one begins
+func renew(i: Dictionary, t: Dictionary, note: String) -> void:
+	var m: Dictionary = _in.get(i.id, {}); var q := "t%d" % t.id; if m.has(q): b.book.settle(m[q], "kept", note)
+	m.erase(q); m.erase(q + "s")
 ## He is there and sees it with his own eyes
 func _arrives(i: Dictionary, t: Dictionary) -> void:
-	if i.bogus or t.need < 0 and t.way == "" or not b.staff.p.has(t.who): return
+	if i.bogus or b.incidents.hidden(i) or t.need < 0 and t.way == "" or not b.staff.p.has(t.who): return
 	var k := key(i); var l := [i._k.say[mini(i.stage, 3)]] + machine_words(i); if b.book.facts(k).any(func(f: Dictionary) -> bool: return f.fixes != 0 and f.how == "seen" and f.sure == "confirmed"): l.pop_front()      # he has just put the first word right
 	for s: String in l: if not b.book.facts(k).any(func(f: Dictionary) -> bool: return f.sure == "confirmed" and (f.text == s or s in i._k.say and f.text == i.told.text)): b.book.fact(k, s, t.who, "seen", "confirmed")
 func _op(i: Dictionary, op: BossOp) -> void:
@@ -179,7 +183,8 @@ func _op(i: Dictionary, op: BossOp) -> void:
 	for f: Dictionary in op.d.facts:
 		var q: String = "f" + str(f.key); var v: String = str(f.text) + str(f.sure); if m.get(q + "s", "") == v: continue
 		m[q + "s"] = v; if f.sure == "wrong" and str(f.key).ends_with("~"): continue
-		if f.sure == "wrong": if m.has(q): b.book.fact(key(i), "That was wrong.", f.who, "told", "reported", m[q])
+		if f.sure == "wrong":
+			if m.has(q): b.book.fact(key(i), "That was wrong.", f.who, "told", "reported", m[q])
 		else: m[q] = b.book.fact(key(i), f.text, f.who, "seen" if f.sure == "confirmed" else "told", f.sure, m.get(q, 0) if m.has(q) and b.book.one(m[q]).get("text", "") != f.text else 0)
 func _story(i: Dictionary) -> void:
 	if i.story.is_empty(): return
@@ -187,7 +192,9 @@ func _story(i: Dictionary) -> void:
 	_last[i.id] = i.story[-1]; if last == null: n = -1
 	for q in range(n + 1, i.story.size()): var s: Dictionary = i.story[q]; if s.who == "boss": _write("orders", "boss", words_of(s.text), i.id, s.t)
 ## An order as he would say it: nobody says "hand:olav"
-func words_of(t: String) -> String: return "%s, take care of this one." % BossBrain.up(b.staff.name_of(t.trim_prefix("hand:").trim_suffix("."))) if t.begins_with("hand:") else t
+func words_of(t: String) -> String:
+	if t.begins_with("Ask ") and "?" in t: return t.get_slice(": ", 1).trim_suffix(".")      # the question itself (boss/found.gd)
+	return "%s, take care of this one." % BossBrain.up(b.staff.name_of(t.trim_prefix("hand:").trim_suffix("."))) if t.begins_with("hand:") else t
 ## Nobody answered, so somebody did it without an order: w is a word of the book about this incident
 func on_his_own(i: Dictionary, w: Dictionary) -> bool:
 	var told_: Array = i.story.filter(func(s: Dictionary) -> bool: return s.who == "boss").map(func(s: Dictionary) -> String: return s.text); var by_role := false
@@ -233,7 +240,7 @@ func doing(c: Dictionary) -> String:
 const GAUGE := ["Batteries for", "Generator:", "Server hall", "Braking"]
 ## What can be read from here now, without anybody going there: [[words, from where], ...]
 func gauges(i: Dictionary) -> Array:
-	var o := []
+	var o := []; if b.incidents.found != null: for q: Dictionary in b.incidents.found.clues(i.id): if q.how == "gauge": o.append([q.text, "measured, %s" % b.clock(q.t)])
 	for s: String in i.known:
 		if GAUGE.any(func(g: String) -> bool: return s.begins_with(g)): o.append([s, "measured, now"])
 		elif i._k.src == "plane": o.append([s, "from the flight plan" if "on board" in s else "on the radar, now"])

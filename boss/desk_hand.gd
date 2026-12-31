@@ -50,7 +50,7 @@ func take(what: String, value: Variant) -> void:
 		"person": person = str(value)
 		"plane": plane = str(value); stand = ""      # which gate it goes to is his choice: none is filled in
 		"stand": stand = str(value)
-		"system": system = str(value)
+		"system": system = str(value); if b() != null and b().incidents.found != null: b().incidents.found.glance(system)      # who opens it reads its needles
 		"bar": bar = value; shift_min = 0.0
 		"camera": camera.picture = int(value)
 	_kept.clear(); chosen.emit(what)

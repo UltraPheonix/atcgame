@@ -129,6 +129,9 @@ func begin(i: Dictionary) -> bool:
 				"close_call": r.desk = r.desk if r.person != "" else ("APP" if b.rng.randf() < 0.6 else "TWR"); r.person = b.staff.seat.get(r.desk, "") if r.person == "" else r.person
 				"tyre_burst", "long_landing": _drop(i)
 	i._x = n; return true
+## It has begun a while ago, and is noticed only now
+func begin_with(i: Dictionary, x: Dictionary) -> void:
+	i._x = x; var r: Dictionary = i.ref; r.end = w.landing(); r.pair = w.pair_of(r.end)
 func _busiest() -> String:
 	var o := "GND"; for d in ["DEL", "TWR", "APP"]: if b.staff.load_of(d) > b.staff.load_of(o): o = d
 	return o
@@ -297,35 +300,35 @@ const NOW := {
 	"switch:quick": "Changed over.", "line_fails/switch:quick": "Changed over. The other line's carrying it now.", "transformer_hot/switch:quick": "The generator's carrying it now. The transformer can cool down.", "fuel_pump/switch:quick": "The other pump's running. The generator's getting its fuel.",
 	"battery_string/switch:quick": "That string is off. The others carry it.", "pump_stops/switch:quick": "The other pump's running. The water's moving again.", "chiller_trips/switch:quick": "The other chiller's running.", "water_leak/switch:quick": "We've got outside air in the hall now. The water still runs out.",
 	"water_air/switch:quick": "We've got outside air in the hall now. The air's still in the pipes.", "water_filter/switch:quick": "We've got outside air in the hall now. The filter's still dirty.", "hose_pressure/switch:quick": "The big pump's filling them.", "card_fails/switch:quick": "It's got less to carry now. It still needs a new card.",
-	"hall_smoke/switch:quick": "Rack C is off. Somebody still has to look inside.", "fibre_cut/switch:quick": "The most important one goes by radio link now. The rest still waits.", "tx_stuck/switch:quick": "That desk is on the spare radio.", "aerial_wet/switch:quick": "We're on the other aerial now.",
-	"radar_motor/switch:quick": "The other motor's turning it now.", "radar_channel/switch:quick": "The other transmitter's sending now.", "radar_air/switch:quick": "The other dryer's running.", "radar_ice/switch:quick": "The heating's on. It'll thaw.", "camera_dirty/switch:quick": "It's clean. We can see again.",
+	"hall_smoke/switch:quick": "Rack C is off. Somebody still has to look inside.", "fibre_cut/switch:quick": "The most important line goes by radio link now. The others are still dead.", "tx_stuck/switch:quick": "That desk is on the spare radio.", "aerial_wet/switch:quick": "We're on the other aerial now.",
+	"radar_motor/switch:quick": "The other motor's turning it now.", "radar_channel/switch:quick": "The other transmitter's sending now.", "radar_air/switch:quick": "The other dryer's running.", "radar_ice/switch:quick": "The heating's on. It'll thaw.", "camera_dirty/switch:quick": "The camera's clean. We can see again.",
 	"mast_stuck/switch:quick": "We read the wind from another mast now. That one's still stuck.", "cloud_dirty/switch:quick": "Somebody looks up every few minutes now. It works, but it isn't a machine.",
-	"transformer_hot/switch:save": "The heaters and the sockets are off. It's got less to carry.", "gen_stops/switch:save": "The wall screens and the cameras are off. The batteries last longer now.", "switch:gen2": "Generator 2 is starting.", "switch:breaker": "It's in again.", "switch:generator": "We're on the generator now.", "switch:cooling": "It's running again.", "switch:fresh": "Outside air's coming in. That gives us time, it doesn't mend it.",
-	"switch:spare": "The spare computers are off. Less heat, and nothing in reserve.", "switch:branch": "That pipe's shut. It doesn't run any more, but the hole's still there.", "switch:bypass": "The water goes round the filter now.", "switch:restart": "It's up again.", "switch:gas": "The gas is in. Nobody goes up there now.",
-	"switch:standby": "All desks are on the spare radios.", "switch:lock": "It's locked.", "switch:heat": "It's moving again.", "switch:wash": "It's clean again.", "switch:grid": "Changed over. The other line's carrying it now.", "switch:tx": "The second transmitter's sending.",
-	"switch:belt": "It's moving again.", "switch:horn": "Some of them went up. Not all of them.", "switch:lights": "The other half's brighter now. The dark ones are still dark.", "switch:camera": "The west camera's on it. I'll see anybody who comes near.", "switch:lowvis": "Fog rules are on. It's slower now, and safer.",
+	"transformer_hot/switch:save": "The heaters and the sockets are off. It's got less to carry.", "gen_stops/switch:save": "The wall screens and the cameras are off. The batteries last longer now.", "switch:gen2": "Generator 2 is starting.", "switch:breaker": "The breaker's in again.", "switch:generator": "We're on the generator now.", "switch:cooling": "The cooling's running again.", "switch:fresh": "Outside air's coming in. That gives us time, it doesn't mend it.",
+	"switch:spare": "The spare computers are off. Less heat, and nothing in reserve.", "switch:branch": "That pipe's shut. It doesn't run any more, but the hole's still there.", "switch:bypass": "The water goes round the filter now.", "switch:restart": "The computer's up again.", "switch:gas": "The gas is in. Nobody goes up there now.",
+	"switch:standby": "All desks are on the spare radios.", "switch:lock": "The door's locked.", "switch:heat": "The mast's moving again.", "switch:wash": "The cloud gauge is clean again.", "switch:grid": "Changed over. The other line's carrying it now.", "switch:tx": "The second transmitter's sending.",
+	"switch:belt": "The belt's moving again.", "switch:horn": "Some of them went up. Not all of them.", "switch:lights": "The other half's brighter now. The dark ones are still dark.", "switch:camera": "The west camera's on it. I'll see anybody who comes near.", "switch:lowvis": "Fog rules are on. It's slower now, and safer.",
 	"switch:shutters": "The fire doors are down.", "switch:fuel_stop": "All pumps have stopped.",
 	"close:stand": "The stands round it are closed.", "close:apron": "Both sides are being cleared.",
 	"tell:out": "Everybody's on the way out.", "tell:lift": "I'm talking to them. They're calmer now. They're still stuck, though.", "tell:mobile": "They've got the mobile numbers. It's slow, but we can reach each other.", "tell:wet": "The crews know. It's still flooded there.", "tell:ice": "The crews know. It's still slippery.",
 	"tell:birds": "Every crew hears it now. The birds are still there.", "tell:visual": "They're landing by eye. That works as long as they can see us.", "tell:big": "The largest ones go somewhere else tonight.", "tell:wind": "I'm reading out the wind of the other end now.", "tell:look": "I'm looking out myself now, every few minutes.",
 	"tell:spacing": "Good. I keep them eight miles apart.", "tell:stop": "Nothing moves near him now. He's still out there.", "tell:ground": "They go round it now. It takes longer.", "tell:indoors": "Everybody is coming in.", "tell:trucks": "The trucks are doing it. Slower, but it works.",
-	"tell:fuel_first": "The next ones out get fuel first. The others wait.", "tell:bags": "The urgent bags go by hand. The rest stays here for now.", "tell:stairs": "They're using the stairs. The bridge is still stuck.", "tell:gate": "It's going to another gate.", "tell:push_other": "Another tug does the next one. This one still has to go.",
-	"tell:apu": "They're running their own engines. Loud, but they've got power.", "tell:thin": "Only wings and tail. That makes it last longer.", "tell:clear": "We're clearing it now.", "tell:food": "The blankets are going round. They still want to go home.", "tell:truth": "I've told them how it is. It's quieter now.",
-	"tell:press": "They've got what they came for.", "tell:later": "I've told them later. They're waiting.", "tell:doctor": "I've asked over the loudspeakers. Let's hope there's one.", "tell:move_people": "They're moving over to hall 2.", "tell:first_out": "They're off the gate in time. The others wait.", "tell:hotel": "It's cancelled. The buses to the hotel are ordered.",
+	"tell:fuel_first": "The next ones out get fuel first. The others wait.", "tell:bags": "The urgent bags go by hand. The rest stays here for now.", "tell:stairs": "They're using the stairs. The bridge is still stuck.", "tell:gate": "The next one's going to another gate.", "tell:push_other": "Another tug does the next one. This one still has to go.",
+	"tell:apu": "They're running their own engines. Loud, but they've got power.", "tell:thin": "Only wings and tail from now on. That makes the fluid last longer.", "tell:clear": "We're clearing it now.", "tell:food": "The blankets are going round. They still want to go home.", "tell:truth": "I've told them how it is. It's quieter now.",
+	"tell:press": "They've got what they came for.", "tell:later": "I've told them later. They're waiting.", "tell:doctor": "I've asked over the loudspeakers. Let's hope there's one.", "tell:move_people": "They're moving over to hall 2.", "tell:first_out": "They're off the gate in time. The others wait.", "tell:hotel": "The flight's cancelled. The buses to the hotel are ordered.",
 	"tell:three": "Three of them, then. Center finds somebody for the others.", "tell:join": "The neighbour's got that desk too now.", "tell:slow": "Fewer planes from now on. It doesn't make anybody well.", "tell:fewer": "Center sends fewer. It'll take a few minutes until you notice.", "tell:relief": "Somebody else is sitting there now.",
 	"tell:goon": "Then we go on. We talk about it later.", "tell:listen": "They've both said it now. They're working again.", "tell:enough": "It's quiet. They've stopped talking.", "tell:first": "They're number one. Everybody else waits.", "tell:one_runway": "Everybody uses the other runway now.", "tell:center": "Center keeps them. Fifteen minutes.",
 	"tell:turn": "We're turning them round. Four minutes with few landings.", "call:buses": "The buses are on their way. The people are still in there.", "call:town_fire": "The town's engine is here. We've got enough again."}
 ## What takes a moment: it is not done yet, and he says so
 const SOON := {"tell:turn_later": "Four more this way, then we turn. About three minutes.", "tell:hurry": "They're closing the doors without those bags. Two minutes.", "tell:desk": "I'm calling the owner now. Give it a minute.", "call:town_fire": "The town's sending one. About five minutes."}
 ## What has not worked
-const NOT := {"switch:cooling": "It started, and stopped again.", "switch:restart": "It hangs again.", "switch:heat": "It shook, but it's still stuck.", "switch:wash": "I've washed it, and it still shows nonsense.", "switch:belt": "It moved a bit and stopped again.", "tell:desk": "Nobody's come for it.", "tell:first_out": "They didn't make it. They've run out of hours."}
+const NOT := {"switch:cooling": "The cooling started, and stopped again.", "switch:restart": "The computer hangs again.", "switch:heat": "The mast shook, but it's still stuck.", "switch:wash": "I've washed the cloud gauge, and it still shows nonsense.", "switch:belt": "The belt moved a bit and stopped again.", "tell:desk": "Nobody's come for the bag.", "tell:first_out": "That crew didn't make it. They've run out of hours."}
 ## Orders to somebody at a desk: he answers himself, and nobody says "done" on top of it
 const HIMSELF := ["tell:turn", "tell:turn_later", "tell:join", "tell:relief"]
 ## What the person answers when the order is given
 func way(i: Dictionary, wy: Dictionary) -> String:
 	if i._x.get("heard", "") != "": return i._x.heard
 	match String(wy.id):
-		"close:rwy": return "Runway %s is closed." % i.ref.pair
+		"close:rwy": return b.runways.shut_words(i.ref.pair)
 		"switch:save": if i.kind == "power_cut": return "The %s are off. The fuel lasts longer now." % ("approach lights" if i._x.get("off", "lights_als") == "lights_als" else "taxiway lights")
 		"tell:divert": var n: int = i._x.get("sent", 2); return "I've sent %s of them somewhere else. The others still circle." % ["none", "one", "two"][clampi(n, 0, 2)] if n > 0 else "None of them is far enough out to send away."
 		"tell:none": return "Understood. One of them hasn't got much fuel. If it can't make it any further, it comes to you anyway." if i._x.get("comes", false) else "Understood. We send them further on. We'll remember it, though."
@@ -397,7 +400,10 @@ func close(i: Dictionary) -> void:
 			"switch:generator": bld().set_transfer("AUTO")
 			"switch:gen2": bld().set_gen2_mode("AUTO")
 			"switch:fresh": w.works.water.set_fresh(false)
-			"switch:spare": for s in SPARE: bld().set_server(s, true)
+			"switch:spare", "help:spares": for s in SPARE: bld().set_server(s, true)
+			"help:lights": for c: String in ["lights_twy", "lights_als"]: bld().set_breaker(c, true)
+			"help:spare_radios": if not bld().faults.has("radio_main"): for q: String in bld().radio_sel: bld().set_radio(q, "MAIN")
+			"try:fresh": w.works.water.set_fresh(false)
 			"close:stand", "close:apron": for s in w.neighbours(i.ref.stand): w.close_stand(s, "")
 			"switch:lowvis": if f() != null and w.clear(): f().set_low_vis(false)
 	if k in ["fuel_spill", "stand_fire", "truck_crash"] and f() != null: f().close_stand(i.ref.stand, "")

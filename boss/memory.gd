@@ -26,6 +26,9 @@ static func of(b: BossBrain) -> Dictionary:
 	s.door = b.door.save(); s.soon = b.incidents._soon.map(func(q: Dictionary) -> Dictionary: return {"left": q.t - b.time, "kind": q.kind, "ref": q.ref.duplicate()})
 	for p: String in b.runways.until: s.why[p] = str(Sim.closed_runways.get(p, ""))
 	if b.incidents.minds != null: s.minds = b.incidents.minds.save()
+	if b.incidents.found != null: s.found = b.incidents.found.save()
+	if b.incidents.spare != null: s.spare = b.incidents.spare.save()
+	if b.upkeep.window != null: s.window = b.upkeep.window.save()
 	s.lines = b.lines.save(); s.airlines = b.phones.air.save()
 	for id: String in b.staff.p: var x: Dictionary = b.staff.p[id]; s.people[id] = _pick(x, PERSON); if x.extra: s.people[id].extra = x.role
 	for d: Dictionary in b.upkeep.debts: s.debts.append({"sys": d.sys, "kind": d.kind, "text": d.text, "t": d.t, "x": _pick(d.i._x, PART), "ref": d.i.ref.duplicate(), "system": d.i.system})
@@ -53,6 +56,9 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	b.after.count = Keep.fit(b.after.count, s.get("count")); b.runways.rate = clampi(Keep.fit(30, s.get("rate")), 10, 36); b.incidents._next = maxi(1, Keep.fit(1, s.get("next")))
 	for p: String in Airport.PAIRS: b.runways.seen[p] = float(s.get("seen", {}).get(p, b.runways.seen[p]))
 	if b.incidents.minds != null: b.incidents.minds.lay(s.get("minds"), gone)
+	if b.incidents.found != null: b.incidents.found.lay(Keep.fit({}, s.get("found")), gone)
+	if b.incidents.spare != null: b.incidents.spare.lay(Keep.fit({}, s.get("spare")), gone)
+	if b.upkeep.window != null: b.upkeep.window.lay(Keep.fit({}, s.get("window")), gone)
 	b.lines.lay(s.get("lines")); if gone < 2700.0: b.phones.air.lay(s.get("airlines"))      # what he has promised an airline
 	_people(b, s, gone); _lay(b.director, s.get("director"), ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"])
 	# ---- what was closed stays closed

@@ -87,6 +87,7 @@ func _init(c := {}, world := {}) -> void:
 	gates = BossGates.new(self); runways = BossRunways.new(self); ramp = BossRamp.new(self); talk = BossTalk.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self); channels = BossChannels.new(self)
 	ops = BossOps.new(self); clerk = BossClerk.new(self); door = BossDoor.new(self)
 	if c.get("boss_minds", true): incidents.minds = BossMinds.new(self)
+	if c.get("boss_causes", true): incidents.found = BossFound.new(self); incidents.spare = BossSpare.new(self); upkeep.window = BossWindow.new(self)
 	if c.get("boss_save", true): load_saved()
 	if c.has("boss_bot"): bot = BossBots.new(self, String(c.boss_bot))
 	gates.plan(); w.desk_count(); gates.refresh()
@@ -94,7 +95,8 @@ func release() -> void:
 	save(); channels.release(); ops.release(); ramp.release(); talk.release(); gates.release(); w.release()
 	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk, ops, channels, clerk, door]: if x != null: x.b = null
 	incidents.real.w = null; if incidents.minds != null: incidents.minds.release()
-	incidents.minds = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
+	for o: Object in [incidents.found, incidents.spare, upkeep.window]: if o != null: o.b = null
+	incidents.found = null; incidents.spare = null; upkeep.window = null; incidents.minds = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
 	for id in staff.p: staff.p[id].then = Callable(); staff.p[id].task = {}; staff.p[id].queue = []
 	lines.release()
 
@@ -106,9 +108,11 @@ func tick(dt: float) -> void:
 	time += dt; _sec += dt; _five += dt; _ten += dt; _min -= dt; _fx.clear(); book.tick(time)
 	for x in _later.duplicate(): if time >= x.t: _later.erase(x); x.f.call()
 	channels.tick(dt); staff.tick(dt); incidents.tick(dt); if incidents.minds != null: incidents.minds.tick(dt)
+	if incidents.found != null: incidents.found.tick(dt)
 	ops.tick(dt); after.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
 	if _sec >= 1.0:
-		var s := _sec; _sec = 0.0; clerk.tick(s); w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); ramp.tick(s); talk.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); lesson.tick(s); if bot != null: bot.tick(s)
+		var s := _sec; _sec = 0.0; clerk.tick(s); w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); ramp.tick(s); talk.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); if incidents.spare != null: incidents.spare.play()
+		lesson.tick(s); if bot != null: bot.tick(s)
 	if _five >= 5.0: gates.tick(_five); upkeep.tick(_five); plants.step(_five); director.watch(); _five = 0.0; gates.plan()
 	if _ten >= 10.0: _ten = 0.0; systems.sample(); gates.refresh()
 	if _min <= 0.0: _min += 60.0; incidents.minute(); day.minute(); staff.minute(); touch("figures")
@@ -238,7 +242,8 @@ func mend(id: int) -> Dictionary:
 	_mending = id; return yes("You take the tools.")
 func _mend(dt: float) -> void:
 	var i := incidents.get_one(_mending); if i.is_empty() or i.state == "closed": _mending = 0; return
-	for n in i._needs.size(): var d: Dictionary = i._needs[n]; if not d.done and d.role in ["tech", "electric"]: d.left -= dt * 1.1; i.owner = "boss"; if d.left <= 0.0: incidents._need_done(i, n)
+	if incidents.hidden(i): i._needs[0].left -= dt; if i._needs[0].left <= 0.0: incidents.found.looked(i.id, "boss")
+	else: for n in i._needs.size(): var d: Dictionary = i._needs[n]; if not d.done and d.role in ["tech", "electric"]: d.left -= dt * 1.1; i.owner = "boss"; if d.left <= 0.0: incidents._need_done(i, n)
 	return
 
 # ------------------------------------------------------------------ the bar on top, and the next hours

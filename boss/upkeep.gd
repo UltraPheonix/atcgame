@@ -20,6 +20,7 @@ var cond := {}
 var stock := {}
 var coming: Array = []                   ## [{part, t}]
 var _slot := 1
+var window: BossWindow = null            ## while somebody works on a machine it is really gone. cfg "boss_causes": false: it only gets better
 var _idle := {}
 
 func _init(brain: BossBrain) -> void:
@@ -101,6 +102,7 @@ func test_generator(_sure := false) -> Dictionary:
 
 # ------------------------------------------------------------------ time
 func tick(dt: float) -> void:
+	if window != null: window.settle()
 	for m in cond: cond[m] = maxf(3.0, cond[m] - M[m][0] * dt / 3600.0 * 3.0)
 	for x in coming.duplicate(): if b.time > x.t: coming.erase(x); stock[x.part] += 1; b.happened("part", "%s have arrived" % PART[x.part][0], "workshop", "good")
 	for s in slots: if s.state == "planned" and b.time >= s.t0: _begin(s)
@@ -113,12 +115,19 @@ func _begin(s: Dictionary) -> void:
 	if who == "" or not b.staff.p[who].task.is_empty() or b.staff.p[who].desk != "" or b.staff.p[who].state in ["away", "break"]: s.late = true; return
 	s.who = who; s.state = "walking"; var t := {"id": -s.id, "slot": s, "incident": 0, "need": -1, "way": "", "who": who, "text": "servicing: %s" % String(s.name).to_lower(), "state": "waits", "left_s": 0.0, "work": M[s.machine][1] * 22.0, "left": M[s.machine][1] * 22.0, "job": 0, "alone": false, "danger": false, "slow": 1.0}; resume(t)
 func resume(t: Dictionary) -> void:
-	var x: Dictionary = b.staff.p[t.who]; x.task = t; t.state = "going"; b.staff.go(t.who, BossSystems.S[t.slot.machine][3], func(): t.state = "working"; t.slot.state = "working"; x.state = "work"; x.doing = t.text, t.text)
+	var x: Dictionary = b.staff.p[t.who]; x.task = t; t.state = "going"; b.staff.go(t.who, BossSystems.S[t.slot.machine][3], func(): if _opens(t): t.state = "working"; t.slot.state = "working"; x.state = "work"; x.doing = t.text, t.text)
+## He stands in front of it: may it go now? If not he puts it off, and that stands on the plan
+func _opens(t: Dictionary) -> bool:
+	if window == null: return true
+	var no := window.blocked(t.slot.machine); if no == "": window.take_for(t.slot.machine, t.slot.id, t.who, t.left); return true
+	b.say(t.who, "%s. I'll put the %s off." % [no, b.low(t.slot.name)], "radio"); b.incidents.drop_task(t); return false
+func leave(s: Dictionary) -> void: if window != null: window.give_back(s.id)
 func work(dt: float) -> void:
 	for id in b.staff.p:
 		var t: Dictionary = b.staff.p[id].task; if not t.has("slot") or t.state != "working": continue
-		t.left -= dt * b.staff.speed(id); if t.left > 0.0: continue
-		var s: Dictionary = t.slot; b.incidents._free(t); s.state = "done"; s.t1 = b.time; cond[s.machine] = clampf(90.0 + b.rng.randf_range(-6.0, 6.0), 0.0, 100.0); var pt: String = M[s.machine][3]; if pt != "": stock[pt] = maxi(0, stock[pt] - 1)
+		t.left -= dt * b.staff.speed(id); if window != null: var o := window.more(t.slot.id, t.left); if not o.is_empty(): t.left += o.s; t.work += o.s; t.slot.t1 += o.s; b.say(id, "%s. %s" % [t.slot.name, o.text], "radio")
+		if t.left > 0.0: continue
+		var s: Dictionary = t.slot; leave(s); b.incidents._free(t); s.state = "done"; s.t1 = b.time; cond[s.machine] = clampf(90.0 + b.rng.randf_range(-6.0, 6.0), 0.0, 100.0); var pt: String = M[s.machine][3]; if pt != "": stock[pt] = maxi(0, stock[pt] - 1)
 		for d in debts.duplicate(): if d.sys == s.machine: debts.erase(d); _mend(d)
 		notes = notes.filter(func(n): return n.get("sys", "") != s.machine); b.day.good("machines", 1.5, "%s is in good order again" % s.name); b.happened("service", "%s is in good order again" % s.name, BossSystems.S[s.machine][3], "good"); b.touch("upkeep")
 func _mend(d: Dictionary) -> void:

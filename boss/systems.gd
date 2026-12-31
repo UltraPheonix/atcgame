@@ -106,6 +106,7 @@ func remote_block(id: String) -> String:
 func _make(id: String) -> Dictionary:
 	var s: Array = S[id]; var v := _state(id); var inc := 0; var who := ""
 	for i in b.incidents.list: if i.system == id: inc = i.id; who = i.owner; if i.stage >= 2 and v[0] == "good": v[0] = "watch"
+	if b.incidents.found != null and v[0] in ["watch", "bad"] and b.incidents.found.covers(id): v = ["watch", "Not as it should be", v[2]]
 	var h: Array = _hist[id]; var was: float = h[-4] if h.size() >= 4 else v[2]; var why := remote_block(id)
 	return {"id": id, "name": s[0] if not id in ["runway_n", "runway_s"] else b.w.place_name(s[3]), "side": s[1], "group": s[2], "state": v[0], "text": v[1], "trend": "worse" if v[2] < was - 0.03 else ("better" if v[2] > was + 0.03 else "steady"), "level": v[2], "history": h, "feeds": s[4], "fed_by": fed_by[id], "feeds_text": ", ".join(PackedStringArray(s[4].map(func(q): return String(S[q][0]).to_lower()))), "incident": inc, "who": who, "place": s[3], "remote": why == "", "remote_why": why, "worn": 100.0 - b.upkeep.condition(id)}
 func list(side := "", only_bad := false) -> Array: _fresh(); return _rows.values().filter(func(r): return (side == "" or r.side == side) and (not only_bad or r.state in ["watch", "bad"]))
@@ -113,7 +114,8 @@ func worst(n := 5) -> Array:
 	var l := list("", true); l.sort_custom(func(x, y): return (x.state == "bad" and y.state != "bad") or (x.state == y.state and x.feeds.size() > y.feeds.size())); return l.slice(0, n)
 func one(id: String) -> Dictionary:
 	if not S.has(id): return {}
-	_fresh(); var r: Dictionary = _rows[id].duplicate(); r.controls = controls(id); r.parts = parts(id); return r
+	_fresh(); var r: Dictionary = _rows[id].duplicate(); r.needles = b.incidents.found.needles(id) if b.incidents.found != null else ""      # who opens it reads them
+	r.controls = controls(id); r.parts = parts(id); return r
 func chain(id: String) -> Array:
 	var o := []; var seen := {id: true}; var todo := [[id, 0.0]]
 	while not todo.is_empty():

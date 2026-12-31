@@ -98,7 +98,8 @@ func _detail(r: Dictionary, y: float) -> void:
 	var ch: Array = b.systems.chain(r.id).slice(0, 3); var t := "Nothing else hangs on it."; var down: bool = r.state in ["bad", "watch"]
 	if not ch.is_empty(): t = ("With it goes: " if down else "It carries: ") + ", ".join(PackedStringArray(ch.map(func(c: Dictionary) -> String: return BossBrain.low(c.name) + (" (%s)" % str(c.after).replace("in about ", "").replace("minutes", "min") if down else "")))) + "."
 	var m: Dictionary = b.upkeep.machine(r.id); t += {"due": " Its service is due.", "failing": " Its service is long overdue.", "broken": " It was only patched last time."}.get(m.get("state", ""), "")
-	fit(18, y + 70, size.x - 36, 50, t, 21, UiKit.DIM)
+	if r.get("needles", "") != "": fit(18, y + 70, size.x - 36, 50, r.needles, 22, UiKit.ON)      # nobody knows yet what is wrong: then the needles count, and not what hangs on it
+	else: fit(18, y + 70, size.x - 36, 50, t, 21, UiKit.DIM)
 	if far != "": fit(18, y + 124, size.x - 36, 60, far, 24, UiKit.WAIT); return
 	# what one can switch from here
 	var can := []; for k: String in ["start", "stop", "reset", "auto"]: if hand.way_words(k) != "": can.append(k)

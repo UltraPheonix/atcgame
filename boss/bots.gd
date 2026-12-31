@@ -35,6 +35,7 @@ func tick(dt: float) -> void:
 	for i in l: if not i.get("asks", []).is_empty(): _answers(i, 0.8 if kind == "queue" else 0.93); return
 	for i in l:
 		if i._handed != "" and (b.time - i.t0 < 25.0 or i.tasks.any(func(t): return t.state in ["going", "working"]) and i.waits != "you" and not i.large): continue      # his people are on it
+		if kind in ["urgent", "trust"] and b.incidents.hidden(i) and i._used.has("ask:it"): var y: String = b.incidents.found.unread(i.id); if y != "": b.incidents.found.glance(y); _t += 4.0; return      # he opens it on the Systems screen
 		var o: String = b.incidents.best_order(i, 0.8 if kind == "queue" else 0.93); if _useful(i, o): _do(i, o); return
 	if kind in ["urgent", "trust"] and not b.phones._wait.is_empty(): b.phones.pick_up(b.phones._wait[0].id); _t += 8.0; return
 	if kind != "random" and not b.decisions.is_empty(): b.answer(b.decisions[0].id, b.decisions[0].options[0].id); orders += 1; return

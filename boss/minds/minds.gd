@@ -156,7 +156,8 @@ func again(i: Dictionary) -> void:
 	i.told.text = f.say; i.sure = false; _astray(i, f)
 ## What he says about it with what he knows. {text, how, depth, sure}. Who knows nothing says so, and who might know
 func report(id: String, i: Dictionary) -> Dictionary:
-	var n := knows(id, i); if n.is_empty(): return {"text": say(id, "unknown", i, {"other": best_known(i, id)}), "how": "", "depth": -1, "sure": false}
+	var n := knows(id, i); if not n.is_empty() and b.incidents.hidden(i): return {"text": b.incidents.found.says(i.id, i.stage), "how": n.how, "depth": n.depth, "sure": n.sure}
+	if n.is_empty(): return {"text": say(id, "unknown", i, {"other": best_known(i, id)}), "how": "", "depth": -1, "sure": false}
 	var act: String = {"seen": "why" if n.depth >= 2 and str(i.get("cause", "")) != "" else "seen"}.get(n.by, n.by); return {"text": say(id, act, i, {"other": n.from, "why": str(i.cause) if n.depth >= 2 else ""}), "how": n.how, "depth": n.depth, "sure": n.sure}
 func best_known(i: Dictionary, but := "") -> String:
 	var best := ""; for id: String in know: if id != but and b.staff.p.has(id) and depth(id, i) > (depth(best, i) if best != "" else -1): best = id
@@ -272,6 +273,7 @@ func turned_out(i: Dictionary, good: bool, bad := "r_right") -> Dictionary:
 ## His own words for it (boss/minds/phrases.gd, MIND), chosen by boss/lines.gd
 func say(id: String, act: String, i: Dictionary, o := {}) -> String:
 	var d := {"who": id, "inc": i, "thing": BossWho.thing(str(i.get("kind", "")))}; if b.staff.p.has(id): d.here = b.w.spot(b.staff.p[id].place)
+	if i.has("id") and b.incidents.hidden(i): d.thing = b.incidents.found.thing(i.id)
 	if i.has("place"): d.at = b.w.spot(str(o.get("place", i.place)))
 	for k: String in o: if o[k] is String and k != "place" and o[k] != "": d[k] = b.staff.the(o[k]) if k == "other" else o[k]
 	var l: Dictionary = BossPhrases.MIND.get(act, {}); return b.lines._choose([l.get(BossWho.key(id), []), l.get("", [])], d)

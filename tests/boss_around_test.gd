@@ -62,7 +62,7 @@ func _sent() -> void:
 		var q := A.crew.at_incident(i)
 		if watch: await stand(Vector3(0.0, 41.2, -0.6), Vector3(-5.0, 42.6, 1.0))
 		else: await stand(Vector3(2.0, 50.0, 0.5), Vector3(0, 51.2, -5))
-		var who := "olav"; check(b.staff.send(who, i.id).get("ok", false), "Olav does not go"); await wait(0.4); check(level(who) != &"10", "he is there at once"); var s: float = b.staff.p[who].left_s
+		var who := "olav"; check(b.staff.send(who, i.id, true).get("ok", false), "Olav does not go"); await wait(0.4); check(level(who) != &"10", "he is there at once"); var s: float = b.staff.p[who].left_s
 		check(await until(func() -> bool: return b.staff.p[who].state == "work", s + 6.0), "the brain does not let him arrive"); var at_brain := b.time
 		check(await until(func() -> bool: return A.crew.arrived_at.has(who), 12.0), "one never sees Olav arrive (%s)" % ("seen" if watch else "unseen")); var late: float = A.crew.arrived_at.get(who, 1e9) - at_brain
 		check(absf(late) < 5.0, "Olav stands at the machine %.1f s after the brain has him there (%s)" % [late, "seen" if watch else "unseen"]); check(level(who) == &"10" and body(who).at.distance_to(q[1]) < 1.0, "he stands %.1f m from the computer" % body(who).at.distance_to(q[1]))

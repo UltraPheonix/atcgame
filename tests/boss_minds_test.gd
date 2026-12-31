@@ -32,6 +32,9 @@ func _joined() -> void:
 		b.opened.connect(func(i: Dictionary) -> void:
 			if i.large or i.bogus or i.quiet or i._k.src == "plane" or i._k.has("op") or not b.staff.p.has(i.told.who): return
 			n.first += 1; var k := m.knows(i.told.who, i); var now := m.senses(i.told.who, i)
+			if b.incidents.hidden(i):      # only a sign (boss/found.gd): it stands on his panel, and nobody knows yet what it is
+				if int(k.get("depth", -1)) != 0 or not i.told.text in BossTruths.SIGN[b.incidents.found.cases[i.id].sign].say: n.far.append("%s says more than the sign: %s, %s" % [i.told.who, k, i.told.text])
+				return
 			if k.is_empty() or now.is_empty() and k.by != "told" or not now.is_empty() and k.by != now.by: n.far.append("%s %s: %s, and he can %s" % [i.told.who, i.kind, k, now])
 			if i.told.text in BossHearsay.W.get(i.kind, []).map(func(e: Array) -> String: return e[1]) and i.sure: n.sure.append("%s is sure of: %s" % [i.told.who, i.told.text])
 			if k.by == "seen" and not i.sure and not i.kind in BossIncidents.MAYBE: n.sure.append("%s stands before it and is not sure: %s" % [i.told.who, i.told.text])
