@@ -27,7 +27,7 @@ func run() -> Array:
 	RenderingServer.render_loop_enabled = false
 	if a.has("preset"): Settings.data["gfx/preset"] = a.preset      # for this run only: lighter pictures while trying things out
 	main.args.erase("shot"); tree.root.add_child(main); for i in 3: await tree.process_frame
-	Game.start_shift({"seed": 7, "hour": float(a.get("hour", "13")), "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.7})
+	Game.start_shift({"seed": 7, "hour": float(a.get("hour", "13")), "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.7}.merged({"staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}.merged({StringName(a.get("desk", "TWR")): "PLAYER"}, true)}))      # --desk=GND: the player has that desk
 	if a.has("mocked"): load("res://core/mock_traffic.gd").populate()
 	Sim.running = false; _mem("started")
 	if a.has("warp"): # --warp=1200 --pick=TWR: the computer works that many seconds first (the player the last one of them), then a plane that waits at a desk is chosen
