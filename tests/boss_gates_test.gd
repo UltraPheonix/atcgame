@@ -96,15 +96,16 @@ func _promise() -> void:
 
 ## None, one and three planes that wait for a place, a closed gate, lightning: every page is drawn whole, the sentence is about the first of them, and there are never more than three things to do
 func _waiting() -> void:
-	await begin(); rig.go(300.0); await glass()
-	for n: int in [0, 1, 3]:
+	await begin(); rig.go(300.0); await glass(); var wide := false
+	for n: int in [0, 1, 3, 1]:
+		x.size = Vector2(PanelRegistry.P["boss_gates"].res) * Vector2(1.0 if not wide else 1.15, 1.0); wide = n == 3      # the last time on a wider glass
 		var on: Array = b.gates._visits.filter(func(v: Dictionary) -> bool: return v.kind == "departure" and v.state == "here" and Airport.stands[v.stand].kind == "gate"); var l: Array = Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.is_arrival and a.phase != P.ARRIVED and a.stand != "" and a.airline != "")
 		for a: Aircraft in l: a.on_ground = false; a.phase = P.ARRIVAL; if a.stand in on.map(func(v: Dictionary) -> String: return v.stand): a.stand = "20"
 		if l.size() < n or on.size() < n: ok(false, "only %d planes come, %d stand" % [l.size(), on.size()]); break
 		for k in n: l[k].on_ground = true; l[k].phase = P.TAXI_IN; l[k].stand = on[k].stand
 		b.gates.refresh(); b.phones.air.last = {}; ok(b.clerk.gate_queue().size() == n, "%d wait and not %d" % [b.clerk.gate_queue().size(), n])
 		for page: String in ["terminal", "cargo", "remote"]:
-			h.gates_page = page; h.plane = ""; h.stand = ""; await draw(); var u: Dictionary = x.urgent(); ok(n == 0 or u.bad and l.slice(0, n).any(func(a: Aircraft) -> bool: return u.text.begins_with(a.callsign)), "%d wait, and it says: %s" % [n, u.text]); if talk and page == "terminal": print("  %d wait: %s" % [n, u.text])
+			h.gates_page = page; h.plane = ""; h.stand = ""; await draw(); var u: Dictionary = x.urgent(); ok(n == 0 or u.bad and l.slice(0, n).any(func(a: Aircraft) -> bool: return u.text.begins_with(a.callsign)), "%d wait, and it says: %s" % [n, u.text]); ok(x._all.at.is_empty() or absf(x._all.at.values()[0].size.x - x.size.x) < 1.0, "the table does not use the width of the glass"); if talk and page == "terminal": print("  %d wait: %s" % [n, u.text])
 			for key: String in h.planes():
 				h.take("plane", key); await draw(); var o: Array = x._orders(h.visit()); ok(o.size() <= 3, "%d things to do with %s" % [o.size(), key])
 				if h.plane != key: continue
