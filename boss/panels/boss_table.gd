@@ -47,7 +47,7 @@ func draw(p: BossPanel, r: Rect2, rows: Array) -> float:
 	var more := all > room + 1.0; if more: room -= 46.0
 	var last := 0; var s := 0.0; for n in range(rows.size() - 1, -1, -1): s += hs[n]; last = n; if s > room: last = n + 1; break
 	if not more: last = 0
-	from = clampi(from, 0, last); var on := -1; for n in rows.size(): if rows[n].get("on", false): on = n
+	from = clampi(from, 0, last); var on := -1; for n in rows.size(): if rows[n].get("on", rows[n].get("see", false)): on = n      # "see": it has to be on the glass, without a frame
 	if on != _on: _on = on; if on >= 0 and more: from = _show(on, hs, room, last)
 	var n := from; var end := y + room; var group := ""
 	while n < rows.size() and y + hs[n] <= end + 1.0:
