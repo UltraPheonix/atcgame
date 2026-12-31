@@ -15,6 +15,14 @@ func run() -> Array:
 	_need(RadioSpoken.join_letters("on the I L S for two seven right, I F R") == "on the ILS for two seven right, IFR", "letters: " + RadioSpoken.join_letters("on the I L S for two seven right, I F R"))
 	_need(RadioSpoken.group_figures("squawk four five two one, Meridian two fourteen") == "squawk four five, two one, Meridian two fourteen", "groups: " + RadioSpoken.group_figures("squawk four five two one, Meridian two fourteen"))
 	for s in ["contact Tower one one eight point three", "heading two six zero", "wind two seven zero at eight, runway two seven left", "descend one two thousand"]: _need(RadioSpoken.group_figures(s) == s, "torn apart: " + RadioSpoken.group_figures(s))
+	for q in [["right heading zero six zero, one eight zero knots", ""], ["heading one two, three four", ""], ["expect flight level three four zero one zero minutes after departure", "expect flight level three four zero, one zero minutes after departure"], ["squawk four five two one.", "squawk four five, two one."]]:
+		_need(RadioSpoken.group_figures(q[0]) == (q[1] if q[1] != "" else q[0]), "two values run together: " + RadioSpoken.group_figures(q[0]))
+	for q in [["Halden Tower, good evening, Meridian two ninety, eight mile final, runway two seven left", "Halden Tower, good evening, Meridian two ninety, eight mile final runway two seven left"], ["Runway two seven left, cleared for takeoff, Skyhawk one seven two hotel bravo", ""],
+		["Harborlink forty five, right heading zero six zero, one eight zero knots, cheers", "Harborlink forty five, right heading zero six zero, one eight zero knots cheers"]]:
+		_need(RadioSpoken.fewer_commas(q[0], "k", 0.0) == (q[1] if q[1] != "" else q[0]), "in a hurry: " + RadioSpoken.fewer_commas(q[0], "k", 0.0))
+	for q in ["Runway two seven left, cleared for takeoff, Meridian two fourteen", "Mayday, mayday, mayday, we have a fire"]: _need(RadioSpoken.look_for_word(q, "k") == q, "looks for nothing: " + RadioSpoken.look_for_word(q, "k"))
+	_need("uh" in RadioSpoken.look_for_word("Halden Delivery, Meridian two fourteen, stand twelve, ready to copy", "k"), "nobody looks for his stand")
+	var halves := RadioSpoken.breathe_between("Cleared to Boston via the Kelp One departure squawk four five, two one"); _need(not halves.contains(", {breath}two one"), "a breath inside a squawk: " + halves)
 	var kinds := [&"CLEARANCE", &"PUSH", &"TAXI", &"TAKEOFF", &"CROSS", &"LANDING", &"TAXI_IN", &"CHECKIN", &"HANDOFF", &"MAYDAY", &"PAN", &"GOING_AROUND"]
 	var n := 0; var uhs := 0; var breaths := 0; var long := 0
 	for v in 23:
@@ -27,12 +35,13 @@ func run() -> Array:
 				var p := RadioSpoken.feel(RadioCast.pilot(a), a, load_); var l := RadioSpoken.line(text, p); RadioSpoken.forget(); n += 1
 				_need(bare(l.text) == bare(text), "words changed: %s -> %s" % [text, l.text]); _need(l.text == RadioSpoken.line(text, p).text, "said in two ways"); RadioSpoken.forget()
 				if "uh" in l.text.split(" ") or "uh," in l.text.split(" ") or l.text.contains("uh{"): uhs += 1; _need(not kind in [&"MAYDAY", &"PAN"], "somebody looks for words in an emergency")
-				if "{breath}" in l.text: breaths += 1
+				if "{breath}" in l.text: breaths += 1; _need(p.mood != M.RUSH, "a breath in a hurry: " + l.text)
+				_need(l.text.count("{") <= 3, "too many marks: " + l.text); _need(l.who.rest[0] < l.who.rest[1] and l.who.air <= 0.08, "pauses and breath of " + l.text)
 				var sec: float = text.split(" ", false).size() / (RadioSpoken.WPS * RadioVoices.NATURAL_TEMPO * float(p.tempo)) + 0.42 * l.text.count("{breath}") + 0.45 * int("uh" in l.text)
 				if sec > Phraseology.duration(text) + 0.4: long += 1
 			if v < 3 and kind in [&"CLEARANCE", &"MAYDAY"]: print("  ", RadioSpoken.line(text, RadioSpoken.feel(RadioCast.pilot(a), a, 0.1)).text)
 	print("  %d lines: %d with an uh, %d with a breath, %d longer than the radio gives them" % [n, uhs, breaths, long])
-	_need(uhs > n * 0.02 and uhs < n * 0.18, "uh in %d of %d lines" % [uhs, n]); _need(breaths > n * 0.12 and breaths < n * 0.75, "breath in %d of %d" % [breaths, n]); _need(long < n * 0.02, "%d lines are too long" % long)
+	_need(uhs > n * 0.008 and uhs < n * 0.08, "uh in %d of %d lines" % [uhs, n]); _need(breaths > n * 0.12 and breaths < n * 0.75, "breath in %d of %d" % [breaths, n]); _need(long < n * 0.02, "%d lines are too long" % long)
 	# the mood of the moment
 	var a := Ph.craft({"id": 1, "callsign": "MBA214", "airline": "MBA", "on_ground": false, "gs": 180.0}); var calm := RadioSpoken.feel(RadioCast.pilot(a), a, 0.1)
 	_need(calm.mood == M.CALM and RadioSpoken.mood_of(a, 0.9) == M.RUSH and RadioSpoken.mood_of(a, 0.1, 400.0) == M.TENSE, "calm, rush, waiting"); a.phase = Aircraft.Phase.GO_AROUND; _need(RadioSpoken.mood_of(a, 0.1) == M.TENSE, "go-around"); a.phase = Aircraft.Phase.FINAL

@@ -7,7 +7,7 @@ def arg(n, d=""): return sys.argv[sys.argv.index(n) + 1] if n in sys.argv else d
 
 out, work = arg("--out", "."), float(os.environ.get("HALDEN_WORK", "0.2"))
 def tell(*a): os.write(1, ("\t".join(str(x) for x in a) + "\n").encode())
-tell("ready", 1, 54, 24000, 5)
+tell("ready", 2, 54, 24000, 5)
 jobs, dead, n, rest = [], set(), 0, b""
 while True:
     r = select.select([0], [], [], 0 if jobs else 1.0)[0]
@@ -18,10 +18,10 @@ while True:
         *lines, rest = rest.split(b"\n")
         for l in lines:
             p = l.decode("utf8", "replace").split("\t")
-            if p[0] == "say" and len(p) == 6:
+            if p[0] == "say" and len(p) == 10:
                 old = [j for j in jobs if j[2] == p[1]]
                 if old: jobs = [j for j in jobs if j[2] != p[1]]; heapq.heapify(jobs)
-                n += 1; heapq.heappush(jobs, (int(p[2]), old[0][1] if old else n, p[1], float(p[4]), p[5], old[0][5] if old else time.time()))
+                n += 1; heapq.heappush(jobs, (int(p[2]), old[0][1] if old else n, p[1], float(p[4]), p[9], old[0][5] if old else time.time()))
             elif p[0] == "drop" and any(j[2] == p[1] for j in jobs):
                 jobs = [j for j in jobs if j[2] != p[1]]; heapq.heapify(jobs); tell("fail", p[1], "dropped")
             elif p[0] == "quit": sys.exit(0)

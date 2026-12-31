@@ -126,7 +126,8 @@ static func profile(idx: int) -> Dictionary:
 ## The last two are for the system synthesiser, so that everybody has a voice of the right sex and country there as well.
 func resolve(prof: Dictionary, fast := 1.0) -> Dictionary:
 	var p := person(prof); var tempo: float = p.tempo / p.pitch * fast; var old := prof if prof.has("names") else _stand_in(p.speaker)
-	return {"voice": pick_voice(voices, old, _reserved(prof)), "wpm": int(round(BASE_WPM * tempo / 5.0)) * 5, "pitch": p.pitch, "speaker": p.speaker, "tempo": snappedf(tempo, 0.01), "loudness": p.loudness}
+	return {"voice": pick_voice(voices, old, _reserved(prof)), "wpm": int(round(BASE_WPM * tempo / 5.0)) * 5, "pitch": p.pitch, "speaker": p.speaker, "tempo": snappedf(tempo, 0.01), "loudness": p.loudness,
+		"air": float(prof.get("air", 0.03)), "rest": prof.get("rest", [0.0, 0.0])}
 
 ## Every field filled in and kept within what still sounds human.
 static func person(d: Dictionary) -> Dictionary:
@@ -289,7 +290,7 @@ func prepare(text: String, who: Dictionary, prio := 1) -> String:
 	return key
 
 static func key_of(eng: int, text: String, who: Dictionary) -> String:
-	var t := "%d|%s|%d|%s" % [eng, who.voice, who.wpm, text] if eng != Synth.NATURAL else "%d|%s|%d|%.2f|%s" % [eng, natural_rev, who.speaker, who.tempo, text]
+	var t := "%d|%s|%d|%s" % [eng, who.voice, who.wpm, text] if eng != Synth.NATURAL else "%d|%s|%d|%.2f|%s|%s" % [eng, natural_rev, who.speaker, who.tempo, VoiceHost.manner(who), text]
 	if absf(float(who.get("loudness", 0.0))) > 0.01: t += "|%.1f dB" % who.loudness
 	return t.md5_text()
 
@@ -360,7 +361,7 @@ func _best() -> int:
 	return bi
 
 func _tell(q: Dictionary) -> bool:
-	return host.say(q.key, q.prio, q.who.speaker, clampf(q.who.tempo * NATURAL_TEMPO, 0.5, 2.4), VoiceText.say(clean(q.text)))
+	return host.say(q.key, q.prio, q.who.speaker, clampf(q.who.tempo * NATURAL_TEMPO, 0.5, 2.4), VoiceText.say(clean(q.text)), q.who)
 
 func _feed() -> void:
 	while not _queue.is_empty() and host.is_ready:

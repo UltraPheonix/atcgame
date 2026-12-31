@@ -12,12 +12,19 @@ extends RefCounted
 enum Mood { CALM, RUSH, TIRED, TENSE, EMERGENCY, RELIEVED }
 ##             tempo, pitch, dB,  breath, uh, commas kept
 const HOW := {
-	Mood.CALM: [0.95, 1.0, 0.0, 1.0, 1.0, 1.0], Mood.RUSH: [1.09, 1.008, 1.0, 0.3, 0.0, 0.45], Mood.TIRED: [0.86, 0.980, -1.5, 1.6, 1.5, 1.0],
+	Mood.CALM: [0.95, 1.0, 0.0, 1.0, 1.0, 1.0], Mood.RUSH: [1.09, 1.008, 1.0, 0.0, 0.0, 0.45], Mood.TIRED: [0.86, 0.980, -1.5, 1.6, 1.5, 1.0],
 	Mood.TENSE: [1.03, 1.015, 1.5, 1.3, 0.3, 0.8], Mood.EMERGENCY: [1.07, 1.035, 2.5, 3.0, 0.0, 1.0], Mood.RELIEVED: [0.90, 0.990, -0.5, 3.0, 0.6, 1.0]}
 ## s between the button and the first word, s between the last word and the button (the middle of what people do)
 const BUTTON := {Mood.RUSH: [0.10, 0.07], Mood.EMERGENCY: [0.25, 0.30], Mood.TIRED: [0.24, 0.18]}
+## s, the shortest and the longest pause between two groups of words
+const REST := {Mood.CALM: [0.10, 0.25], Mood.RUSH: [0.05, 0.12], Mood.TIRED: [0.14, 0.32], Mood.TENSE: [0.08, 0.20], Mood.EMERGENCY: [0.20, 0.42], Mood.RELIEVED: [0.12, 0.30]}
+const AIR := 0.03                 ## how loud a breath is on the radio; in an emergency 0.08
+const LOOK_UP := ["information", "stand", "gate", "cargo", "on gate", "off gate", "on stand", "off stand", "I F R", "V F R", "IFR", "VFR", "clearance to", "through", "leaving", "level", "holding", "squawk", "expect", "flight level", "departure frequency", "wind", "traffic", "number"]
+                                  ## what a piece of the sentence begins with when somebody has to look at a strip, a chart or a dial for it
 const WPS := 2.95                 ## words a second at speed 1.0 (measured with the lines of a whole shift)
 const NUMBERS := ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner", "nine"]
+const FIGURES := ["zero", "oh", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+	"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
 const FREEZE := 120.0
 const KEEP := 160
 
@@ -37,10 +44,14 @@ static func mood_of(ac: Aircraft, load_: float, waited := -1.0) -> Mood:
 	return Mood.CALM
 
 static func feel(person: Dictionary, ac: Aircraft, load_ := 0.0, waited := -1.0) -> Dictionary:
-	var m := mood_of(ac, load_, waited); var h: Array = HOW[m]; var p := person.duplicate(); var part := 1.0
+	return in_mood(person, mood_of(ac, load_, waited))
+
+static func in_mood(person: Dictionary, m: Mood) -> Dictionary:
+	var h: Array = HOW[m]; var p := person.duplicate(); var part := 1.0
 	if p.get("me", false) or not p.get("crew", false): part = 0.6           # controllers show less of it: that is their trade
 	p.mood = m; p.tempo = float(p.tempo) * lerpf(1.0, h[0], part if m != Mood.CALM else 1.0); p.pitch = float(p.pitch) * lerpf(1.0, h[1], part); p.loudness = float(p.get("loudness", 0.0)) + h[2] * part
-	p.breath = float(p.get("breath", 0.0)) * h[3]; p.uh = float(p.get("uh", 0.0)) * h[4]; p.commas = h[5]; return p
+	p.breath = float(p.get("breath", 0.0)) * h[3]; p.uh = float(p.get("uh", 0.0)) * h[4]; p.commas = h[5]
+	p.rest = REST[m]; p.air = 0.08 if m == Mood.EMERGENCY else AIR; return p
 
 # ------------------------------------------------------------------ the line
 static func line(text: String, person: Dictionary, plain := false) -> Dictionary:
@@ -74,7 +85,7 @@ static func _make(text: String, person: Dictionary, plain: bool) -> Dictionary:
 		if with_uh != s: s = with_uh; room -= 0.45
 	var deep: float = who.breath * (0.9 if words > 13 else (0.4 if words > 6 else 0.1))
 	if room > 0.4 and _roll(key + "breath") < deep: s = "{breath}" + s; room -= 0.42
-	if words > 24 and room > 0.4: s = breathe_between(s)
+	if words > 24 and room > 0.4 and m != Mood.RUSH: s = breathe_between(s)
 	return {"text": s, "who": who}
 
 ## "I L S" is one word of three letters: ILS.
@@ -92,29 +103,38 @@ static func _letters(s: String) -> bool:
 	for c in s: if c < "A" or c > "Z": return false
 	return true
 
-## Four figures in a row are said two and two ("four five, two one"), six three and three. Frequencies and runways stay in one piece.
+## Four figures in a row are said two and two ("four five, two one"), six three and three. Frequencies and runways stay in one piece, two
+## values with a comma between them stay two, and "flight level three four zero one zero minutes" gets one.
 static func group_figures(s: String) -> String:
 	var w := s.split(" "); var i := 0
 	while i < w.size():
 		var n := 0
-		while i + n < w.size() and (w[i + n] in NUMBERS or n > 0 and w[i + n].trim_suffix(",").trim_suffix(".") in NUMBERS and not w[i + n - 1][-1] in [",", "."]): n += 1
+		while i + n < w.size() and _bare(w[i + n]) in NUMBERS and (n == 0 or not w[i + n - 1][-1] in [",", "."]): n += 1
 		var next := w[i + n] if i + n < w.size() else ""
-		if (n == 4 or n == 6) and next != "point" and (i == 0 or w[i - 1] != "point") and not next.begins_with("hundred") and not next.begins_with("thousand"): w[i + n / 2 - 1] += ","
+		if n > 3 and i > 1 and w[i - 1] == "level": w[i + 2] += ","
+		elif (n == 4 or n == 6) and next != "point" and (i == 0 or w[i - 1] != "point") and not next.begins_with("hundred") and not next.begins_with("thousand"): w[i + n / 2 - 1] += ","
 		i += maxi(n, 1)
 	return " ".join(w)
 
-## In a hurry one comma after another disappears; the one after the first name and full stops stay.
+static func _bare(w: String) -> String: return w.trim_suffix(",").trim_suffix(".").trim_suffix("?")
+static func _value(w: String) -> bool: return _bare(w).to_lower() in FIGURES
+## "Meridian two fourteen ..", "Tower one one eight .."
+static func _named(piece: String) -> bool:
+	var w := piece.split(" "); return w.size() > 1 and w[0] != w[0].to_lower() and (_value(w[1]) or w.size() > 2 and w[1] != w[1].to_lower() and _value(w[2]))
+
+## In a hurry one comma after another disappears. The one after the first name stays, so do full stops, the comma in front of a callsign and the one between
+## two figures: "two ninety, eight mile final" must not become "two ninety eight".
 static func fewer_commas(s: String, key: String, keep: float) -> String:
 	var p := s.split(", "); if p.size() < 3: return s
 	var out := p[0] + ", " + p[1]
-	for i in range(2, p.size()): out += (", " if _roll(key + "c%d" % i) < keep or p[i - 1].ends_with("mayday") else " ") + p[i]
+	for i in range(2, p.size()): out += (", " if _roll(key + "c%d" % i) < keep or p[i - 1].ends_with("mayday") or _named(p[i]) or _value(p[i].get_slice(" ", 0)) and _value(p[i - 1].get_slice(" ", p[i - 1].get_slice_count(" ") - 1)) else " ") + p[i]
 	return out
 
-## "uh" where people look for a word: before a piece of the sentence that starts with a word, never inside a value and never before a figure.
+## "uh" while somebody looks something up: before the stand, the letter of the information, the altimeter, never before his own name and never inside a value.
 static func look_for_word(s: String, key: String) -> String:
 	var p := s.split(", "); var can := []
 	for i in range(1, p.size()):
-		var first := p[i].get_slice(" ", 0).trim_suffix("."); if not first in NUMBERS and not first in ["mayday", "good", "g'day", "morning", "please", "thank", "cheers"] and (i > 1 or p[0].begins_with("Halden") == false): can.append(i)
+		if LOOK_UP.any(func(x: String) -> bool: return p[i].begins_with(x + " ")): can.append(i)
 	if can.is_empty(): return s
 	var at: int = can[Phraseology.roll(key + "where", can.size())]; p[at] = ("uh, " if Phraseology.roll(key + "which", 3) > 0 else "uh{0.15} ") + p[at]
 	return ", ".join(p)
@@ -125,7 +145,8 @@ static func breathe_between(s: String) -> String:
 	for mark in [". ", ", "]:
 		var at := s.find(mark)
 		while at >= 0:
-			if absi(at - mid) < mini(absi(best - mid), s.length() / 4) and not "mayday" in s.substr(at, 9): best = at
+			var value := _value(s.left(at).get_slice(" ", s.left(at).get_slice_count(" ") - 1)) and _value(s.substr(at + 2).get_slice(" ", 0))      # the middle of a squawk
+			if absi(at - mid) < mini(absi(best - mid), s.length() / 4) and not "mayday" in s.substr(at, 9) and not value: best = at
 			at = s.find(mark, at + 1)
 		if best >= 0: break
 	return s if best < 0 else s.left(best + 2) + "{breath}" + s.substr(best + 2)

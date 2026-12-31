@@ -5,7 +5,7 @@ extends RefCounted
 ## Files: Contents/Resources/voices inside the Mac app, the folder "voices" beside the game on Windows (both put there by addons/natural_voices), vendor/voices beside
 ## the project (tools/get_voices.sh, tools/build_voice_host.sh).
 
-const PROTOCOL := 1
+const PROTOCOL := 2
 const START_LIMIT := 40000        ## ms until it must have said "ready"
 const ANSWER_LIMIT := 90000       ## ms without any answer although lines are waiting
 const WORDS := ["res://radio/sounds.txt", "res://radio/words.txt"]      ## how words are spoken that the model's own lists do not know; the first entry counts
@@ -84,12 +84,16 @@ func alive() -> bool:
 	if pid > 0 and not _over: _over = not OS.is_process_running(pid)
 	return pid > 0 and not _over
 
-## One line to speak. False when the program is gone.
-func say(key: String, prio: int, speaker: int, tempo: float, text: String) -> bool:
+## One line to speak. how: raise and range (pitch and melody, 1 = as the voice is), air (how loud a breath is), rest [shortest, longest pause in s, 0 0 = as they come].
+## False when the program is gone.
+func say(key: String, prio: int, speaker: int, tempo: float, text: String, how := {}) -> bool:
 	if waiting.is_empty(): _heard = Time.get_ticks_msec()
-	if not _send("say\t%s\t%d\t%d\t%.2f\t%s" % [key, prio, speaker, tempo, text.replace("\t", " ").replace("\n", " ")]): return false
+	if not _send("say\t%s\t%d\t%d\t%.2f\t%s\t%s" % [key, prio, speaker, tempo, manner(how), text.replace("\t", " ").replace("\n", " ")]): return false
 	waiting[key] = true
 	return true
+
+static func manner(how: Dictionary) -> String:
+	var rest: Array = how.get("rest", [0.0, 0.0]); return "%.2f\t%.2f\t%.2f\t%.2f:%.2f" % [how.get("raise", 1.0), how.get("range", 1.0), how.get("air", 0.03), rest[0], rest[1]]
 
 func drop(key: String) -> void:
 	if waiting.has(key): _send("drop\t" + key)

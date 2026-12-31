@@ -35,3 +35,7 @@ On a busy frequency people wait for each other for a third of a second, not for 
 
 ## One voice for each person (radio/cast.gd)
 Whoever speaks beside you, on the telephone, on the red line and on the radio takes his voice from `RadioCast.PEOPLE` and nowhere else; `people/`, `boss/`, `field/desk/` and `core/freeplay.gd` only ask for it. In the room he talks slower than on the radio (`RadioTalker.PACE`), and the room answers a little (bus Room, a short reverb). A crew has the same voice on every frequency and all day.
+
+## How they talk (radio/spoken.gd, radio/talker.gd, tools/voice_host/shape.h)
+Pauses are what makes a voice sound read. The helper finds the pauses inside a finished line and brings each between two limits that fit the mood (`RadioSpoken.REST`: calm 0.10 to 0.25 s, in a rush 0.05 to 0.12, in an emergency 0.20 to 0.42). Nobody breathes loudly on a radio: a breath is 0.03 of the voice, 0.08 in an emergency, and there is none in a rush. "Uh" only where somebody looks something up. Figures that belong together stay together, a squawk is never interrupted by a breath, and a comma before a callsign stays. The subtitle is the text before any of this, so it has the same words as the voice.
+An order to the helper is one line with ten fields (`tools/voice_host/voice_host.c`, protocol 2): pitch, melody, breath and the two limits of the pauses go with every line.
