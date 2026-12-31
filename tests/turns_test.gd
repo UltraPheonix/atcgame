@@ -26,7 +26,7 @@ func run() -> Array:
 	Turns.on = was
 	# the glass
 	var s := PanelScreen.new().setup("weather"); tree.root.add_child(s); PanelScreen.stand_in = {s: true}; for i in 30: await tree.process_frame
-	s._moves = false; s.content.set_process(false); s._new = false; s._same = 0.0; var shots := 0
+	s._movers = []; s.content.set_process(false); s._new = false; s._same = 0.0; var shots := 0
 	for i in 60: s.viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED; await tree.process_frame; shots += int(s.viewport.render_target_update_mode == SubViewport.UPDATE_ONCE)
 	ok(shots >= 1 and shots <= 3, "a page on which nothing happens is photographed %d times a second" % shots); s.content.queue_redraw(); await tree.process_frame; await tree.process_frame; ok(s._new or s._same < 0.2, "a page that was drawn again is not noticed")
 	PanelScreen.stand_in = {}; s.queue_free(); await tree.process_frame; return fails

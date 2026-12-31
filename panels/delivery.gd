@@ -101,7 +101,21 @@ func job() -> Dictionary:
 		work[ac.id] = {"stage": "draft", "draft": draft.duplicate(), "cmd": {}, "heard": {}, "text": "", "t": 0.0, "note": "", "checks": {}, "filed": filed(ac)}
 	var w: Dictionary = work[ac.id]
 	if ac.has_clearance and w.stage in ["draft", "sent"] and w.cmd.is_empty(): w.stage = "done"; w.cmd = {"dest": ac.destination, "sid": ac.sid, "alt": ac.initial_alt, "cruise": ac.cruise_fl, "squawk": ac.squawk, "freq": Airport.FREQ[&"APP"]}; w.heard = w.cmd
+	_unanswered(w)
 	return w
+
+## A call that nobody answered: the radio is dead, or the crew did not take it. The page must not wait for ever.
+func _unanswered(w: Dictionary) -> void:
+	if not w.stage in ["sent", "handed"] or _under_way(ac): return
+	if w.stage == "sent":
+		var c: Dictionary = w.cmd; var taken: bool = ac.has_clearance and ac.sid == str(c.get("sid", "")) and ac.initial_alt == int(c.get("alt", 0)) and ac.cruise_fl == int(c.get("cruise", 0)) and ac.squawk == str(c.get("squawk", ""))
+		for k in ["sid", "alt", "cruise", "squawk"]: if c.has(k): w.draft[k] = c[k]
+		w.stage = "done" if taken else "draft"; w.note = "" if taken else _nobody("No answer. Say it once more")
+	elif ac.controller == &"DEL" and Radio.pending_error(ac).is_empty(): w.stage = "done"; w.note = _nobody("No answer. Send it once more")
+
+static func _nobody(else_say: String) -> String: return "Nobody heard that. The radio is dead" if Radio.out_of_order(&"DEL") != "" else else_say
+## Still on its way to this crew: waiting for a free moment, on the air, or about to be answered.
+static func _under_way(a: Aircraft) -> bool: return Radio.in_conversation(a) or Radio.channels[&"DEL"].queue.any(func(q): return q.type == "ATC" and q.ac == a)
 
 static func filed(a: Aircraft) -> Dictionary:
 	return {"sid": a.sid if a.sid != "" else str(Airport.DEP_FIXES.get(a.fix, {}).get("sid", "")), "alt": 5000, "cruise": a.cruise_fl, "squawk": a.squawk}
@@ -163,11 +177,11 @@ func _on_radio(m: Dictionary) -> void:
 		if m.get("kind", "") != "CLEARANCE" and m.get("kind", "") != "NEGATIVE": return
 		if not m.get("player", false): return
 		var last = Radio.get("_last_cmds") # sent from the command screen: follow it here too
-		if last is Dictionary and last.has(id) and (not work.has(id) or work[id].stage == "draft"):
+		if last is Dictionary and last.has(id) and (not work.has(id) or work[id].stage in ["draft", "done"]):
 			for c in last[id].cmds:
 				if c.t == "CLEARANCE":
 					var keep := ac; ac = a; var w := job(); ac = keep
-					w.cmd = c.duplicate(); w.stage = "sent"; w.t = Sim.time
+					w.cmd = c.duplicate(); w.stage = "sent"; w.t = Sim.time; w.heard = {}; w.text = ""; w.note = ""
 		return
 	if not work.has(id): return
 	var w: Dictionary = work[id]
@@ -184,7 +198,11 @@ func accept() -> void:
 
 func correct() -> void:
 	var w := job()
+	if w.get("stage", "") == "done" and ac.has_clearance and handles(ac) and mine():      # noticed later: say it again, right this time
+		w.draft = {"sid": w.cmd.get("sid", ac.sid), "alt": w.cmd.get("alt", ac.initial_alt), "cruise": w.cmd.get("cruise", ac.cruise_fl), "squawk": w.cmd.get("squawk", ac.squawk)}
+		w.stage = "draft"; w.heard = {}; w.text = ""; w.note = "Change what was wrong, then say it again"; tick(0.0); return
 	if w.get("stage", "") != "heard": return
+	if Radio.out_of_order(&"DEL") != "": Radio.transmit(&"DEL", ac, [w.cmd]); w.note = "Only static. Say it again when the radio works"; tick(0.0); return
 	if Radio.has_method("correct") and Radio.correct(ac): w.stage = "sent"; w.t = Sim.time; w.heard = {}; w.text = ""; w.note = "Correcting"
 	elif wrong_keys(w).is_empty(): w.note = "They had it right. Nothing to correct"; Bus.ui_sound.emit("error")
 	else: w.stage = "sent"; w.t = Sim.time; w.heard = {}; Radio.transmit(&"DEL", ac, [w.cmd]); w.note = "Reading it again"
@@ -195,8 +213,11 @@ static func wrong_keys(w: Dictionary) -> Array:
 
 func hand_over() -> void:
 	if ac == null or not ac.has_clearance: return
-	job().stage = "handed"
+	var dead := Radio.out_of_order(&"DEL") != ""
+	if not dead: job().stage = "handed"
 	Radio.transmit(&"DEL", ac, [{"t": "CONTACT", "pos": &"GND", "freq": Airport.FREQ[&"GND"]}])
+	if dead: job().note = "Nobody heard that. The radio is dead"; tick(0.0); return
+	job().note = ""
 	var w := waiting().filter(func(a): return a != ac)
 	if not w.is_empty(): PanelCommon.pick(w[0])
 	tick(0.0)
@@ -275,7 +296,7 @@ func _table(y: float, w: Dictionary) -> void:
 		var h: Array = HEARD[i]; var r := Rect2(0, y, size.x, ROW_H); var v: Variant = said.get(h[0]) if not h[0] in ["dest", "freq"] else {"dest": ac.destination, "freq": Airport.FREQ[&"APP"]}[h[0]]; var open: bool = v == null or str(v) == ""
 		if open and w.stage == "draft": draw_rect(Rect2(COL[2], y, COL[3] - COL[2], ROW_H), UiKit.WAIT_BG)
 		UiKit.label(self, Rect2(18, y, COL[1] - 26, ROW_H), h[1], UiKit.S_KEY, UiKit.DIM)
-		UiKit.label(self, Rect2(COL[1] + 16, y, COL[2] - COL[1] - 26, ROW_H), _long(h[0], plan[h[0]]) if plan[h[0]] != null and str(plan[h[0]]) != "" else ("no code yet" if h[0] == "squawk" else "you decide" if h[0] == "alt" else "always the same"), UiKit.S_KEY, UiKit.DIM if plan[h[0]] == null else UiKit.TEXT)
+		UiKit.label(self, Rect2(COL[1] + 16, y, COL[2] - COL[1] - 26, ROW_H), _long(h[0], plan[h[0]]) if plan[h[0]] != null and str(plan[h[0]]) != "" else ("no code yet" if h[0] == "squawk" else "5,000, the usual" if h[0] == "alt" else "always the same"), UiKit.S_KEY, UiKit.DIM if plan[h[0]] == null else UiKit.TEXT)
 		UiKit.label(self, Rect2(COL[2] + 16, y, COL[3] - COL[2] - 26, ROW_H), _long(h[0], v) if not open else "not chosen", UiKit.S_VALUE, UiKit.WAIT if open else UiKit.ON, UiKit.LEFT, not open)
 		var q := Rect2(COL[3] + 16, y, size.x - COL[3] - 30, ROW_H)
 		if w.stage == "draft": UiKit.label(self, q, hint[h[0]], UiKit.S_KEY, UiKit.FAINT)
@@ -337,7 +358,7 @@ func _sentence(y: float, w: Dictionary, st: String) -> void:
 			"draft": note = "The pilot has not called yet" if ac.request == &"" else ""
 			"heard": note = "Compare it with what you said" if _progress(w) >= 1.0 else "Listen"
 			"done": note = "Ground is on %s" % Airport.FREQ[&"GND"] if ac.has_clearance else "The pilot is writing it down"
-			"handed": note = "%s talks to Ground now" % ac.callsign
+			"handed": note = ("%s talks to Ground now" if ac.controller != &"DEL" else "Telling %s to call Ground") % ac.callsign
 	if note == "": note = _rest()
 	UiKit.label(self, Rect2(HALF, foot, size.x - HALF - 18.0, 74), note, UiKit.S_KEY, UiKit.WAIT if w.note != "" else UiKit.DIM, UiKit.RIGHT)
 

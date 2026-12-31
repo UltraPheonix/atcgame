@@ -29,13 +29,13 @@ func run() -> Array:
 	var a0 := Vector3(330, 46, -20); var a1 := Vector3(190, 60, 30)
 	await _shot(5.0, func(k): cam.fov = 52.0; cam.global_position = a0.lerp(a1, k); cam.look_at(Vector3(-120, 6, -160).lerp(Vector3(-200, 12, -260), k)), [[0.5, "gates"]])
 	# ---- 3. up the stairs, across the room, down into the chair
-	var enter: Transform3D = tw.spawn_transform(); var seat: Transform3D = tw.seat_transform(&"TWR", true); var asde: PanelScreen = tw.panels.asde_twr; var radar: PanelScreen = tw.panels.radar_twr
-	var mine := ["asde_twr", "radar_twr", "strips_twr", "voice_twr"]
+	var enter: Transform3D = tw.spawn_transform(); var seat: Transform3D = tw.seat_transform(&"TWR", true); var asde: PanelScreen = tw.panels.work_twr; var radar: PanelScreen = tw.panels.talk_twr
+	var mine := ["work_twr", "talk_twr", "voice_twr"]
 	for id in mine: var q: PanelScreen = tw.panels[id]; q.machine.turn_off(); q.machine.speed = 1.5; q._warm = 0.0; q._mat.set_shader_parameter("power", 0.0)
 	var desk := seat.looking_at((asde.global_position + radar.global_position) * 0.5 + Vector3(0, 0.10, 0))
-	todo = [[3.6, func(): asde.machine.boot(); tw.panels.strips_twr.machine.boot(); tw.panels.voice_twr.machine.boot()], [3.9, func(): radar.machine.boot(true)]]
+	todo = [[3.6, func(): asde.machine.boot(); tw.panels.voice_twr.machine.boot()], [3.9, func(): radar.machine.boot(true)]]
 	await _shot(5.0, func(k): cam.fov = 66.0; cam.global_transform = enter.interpolate_with(desk, smoothstep(0.12, 0.95, k)), [[0.02, "cab"], [0.98, "desk_starting"]])
-	todo = [[2.4, func(): _touch(radar, Vector2(550, 700))]]
+	todo = [[2.4, func(): _touch(radar, Vector2(430, 700))]]
 	await _shot(3.4, func(_k): cam.global_transform = desk, [[0.55, "sign_on"], [0.98, "desk"]])
 	# ---- 4. leaning in to both screens; the ground radar loses its feed and comes back
 	var asp := tree.root.get_visible_rect().size.aspect(); var on_radar := radar.focus_transform(46.0, asp, 0.92); var on_asde := asde.focus_transform(46.0, asp, 0.97)

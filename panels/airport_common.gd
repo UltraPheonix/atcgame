@@ -263,7 +263,7 @@ static func attention(f: AirportField) -> Array:
 		var a: Dictionary = f.alarms[id]
 		out.append({"id": id, "text": a.text, "level": a.level, "age": f.time - float(a.t), "ack": a.ack, "step": next_step(f, id), "rank": 0})
 	var fc := fog_coming(f)
-	if fc > 0.0 and not f.low_vis and not f.alarms.has("low_vis"): out.append({"id": "fog_coming", "text": "Fog in about %s. Get the airfield ready" % about(fc), "level": "info", "age": 0.0, "ack": false, "step": {"label": "Checklist", "tab": "fog"}, "rank": 0})
+	if fc > 0.0 and not f.low_vis and not f.alarms.has("low_vis"): out.append({"id": "fog_coming", "text": "Fog in about %s. Get the airfield ready" % about(fc) if FogSteps.it() == null else "Fog may come soon. Get the airfield ready", "level": "info", "age": 0.0, "ack": false, "step": {"label": "Checklist", "tab": "fog"}, "rank": 0})
 	for r in out: r.rank = -3 if r.id.begins_with("closed_") else -2 if r.id.begins_with("emergency_") else -1 if r.id.begins_with("no_landing_") else LEVEL_RANK.get(r.level, 2) + (10 if r.step.get("busy", false) or r.ack and not r.step.has("run") else 0)
 	out.sort_custom(func(a, b): return a.age > b.age if a.rank == b.rank else a.rank < b.rank)
 	return out
@@ -292,7 +292,7 @@ static func fog_list(f: AirportField, end: String) -> Array:
 	else: add.call("sensors", "Two visibility sensors", true, "%d of 3 work" % (3 - broken.size()))
 	_add_light(f, add, fix, "bars", "Stop bars", ["stopbars"], 0.9, pair)
 	_add_light(f, add, fix, "lights", "95 of 100 runway lights", [pair, "als_" + end], 0.95, pair)
-	add.call("rules", "Low visibility rules", f.low_vis, "In force" if f.low_vis else "Not in force", "Switch on", func(): f.set_low_vis(true))
+	var q := FogSteps.row(f); out.append({"id": "rules", "name": q.name if str(q.get("name", "")) != "" else "Low visibility rules", "ok": q.ok, "note": q.note, "label": q.label, "run": q.run})
 	return out
 
 static func _add_light(f: AirportField, add: Callable, fix: Callable, id: String, n: String, circuits: Array, least: float, pair: String) -> void:

@@ -189,7 +189,9 @@ func _ready() -> void:
 	Bus.phase_changed.connect(func(a, _o, _n): if a == ac: refresh())
 	Bus.command_rejected.connect(func(a, _c, why):
 		var r: Dictionary = _replies.get(a.id, {})
-		if r.get("wait", false) and str(why).begins_with("No answer"): r.wait = false; r.text = "No answer. Is it on this frequency?" if str(why).contains("frequency") else str(why) + "."
+		if r.get("wait", false) and str(why).begins_with("No answer"):
+			if r.has("grade") and Radio.out_of_order(a.controller) != "": _unsaid(a, r)
+			r.wait = false; r.text = "No answer. Is it on this frequency?" if str(why).contains("frequency") else str(why) + "."
 		if a == ac: flash(str(why)); reply_changed.emit())
 	Bus.radio_message.connect(_on_radio)
 	Bus.transmission_started.connect(func(m): _speaking[m.get("pos", &"")] = m; reply_changed.emit())
@@ -335,13 +337,16 @@ func slots(c: Dictionary) -> Array:
 	for s in out:
 		if s.options.is_empty() or s.key in ["squawk"]:
 			for p in desc(c.t).get("params", []): if p.key == s.key: s.options = p.get("options", [])
-		elif s.key in ["to", "id", "name", "entry", "sid", "kt", "ft", "runway"]:   # the same choices, but the simulation knows more about them
+		elif s.key in ["to", "id", "name", "entry", "sid", "kt", "ft", "alt", "runway"]:   # the same choices, but the simulation knows more about them
 			for p in desc(c.t).get("params", []):
 				if p.key != s.key: continue
 				var notes := {}
 				for o in p.get("options", []): notes[str(o.value)] = str(o.get("note", ""))
 				for o in s.options: if notes.get(str(o.value), "") != "": o.note = notes[str(o.value)]
-		if s.kind == "altitude" and s.options.is_empty() and c.t == "APPROACH": s.options = ([1500] + range(2000, 11001, 1000)).map(func(a): return {"value": a, "label": "%d,%03d" % [a / 1000, a % 1000], "note": ""})
+		if s.kind == "altitude" and s.options.is_empty() and c.t == "APPROACH":
+			var l := [1500] + range(2000, 11001, 1000); var now := int(ac.asg_alt if ac.asg_alt > 0.0 else snappedf(ac.alt(), 100.0))
+			if now >= 1000 and now <= 11000 and not now in l: l.append(now); l.sort()      # what it flies now can always be said: over the hills that is 2,500
+			s.options = l.map(func(a): return {"value": a, "label": "%d,%03d" % [a / 1000, a % 1000], "note": ""})
 	_slot_cache[c.t] = out
 	return out
 
@@ -435,6 +440,7 @@ func _fill(c: Dictionary) -> void:
 		"expert": if c.t == "CONTACT": add.pos = desc(c.t).get("cmd", {}).get("pos", &"GND")
 	if lvl == "controller" and PanelCommon.guide(c.t) == 0:      # ten clean ones: from now on the real decisions stay open
 		for k in YOURS: add.erase(k)
+	if lvl == "controller": add.merge(_asked(c), true)
 	var allowed := {}
 	var trial2 := _public(c); trial2.merge(add)
 	for s in InstructionBook.slots(trial2, ac, pos):
@@ -444,6 +450,14 @@ func _fill(c: Dictionary) -> void:
 		if c.has(k) or not (allowed.has(k) or k == "via"): continue
 		c[k] = add[k]
 		if k != "via": b[k] = "game"
+
+## What the pilot has named himself stands in the answer to it at every level but the last: he asks to cross 27L, so 27L it is, and then he goes on. It can still be changed.
+const ASKED := {"CROSS/CROSS": ["runway", "after"], "TAKEOFF/TAKEOFF": ["runway"], "TAKEOFF/LUAW": ["runway"], "LANDING/LAND": ["runway"], "LANDING/CONTINUE": ["runway"], "TAXI_IN/TAXI_GATE": ["stand"]}
+func _asked(c: Dictionary) -> Dictionary:
+	var keys: Array = ASKED.get("%s/%s" % [ac.request, c.t], []); var out := {}; if keys.is_empty(): return out
+	var t := InstructionBook.truth(_public(c), ac, pos); t["after"] = ""; if ac.stand != "": t["stand"] = ac.stand
+	for k in keys: if t.has(k): out[k] = t[k]
+	return out
 
 ## The wind has turned since it was last said: the blank opens again. An expert has to notice that alone.
 func _stale(c: Dictionary, key: String, lvl: String) -> bool:
@@ -494,15 +508,29 @@ func transmit() -> void:
 	for c in stack:
 		var d := desc(c.t)
 		if (d.is_empty() or not d.enabled) and not c.has("_ask"): flash("%s is no longer possible%s" % [str(d.get("label", chip_text(c))), ": " + str(d.reason).to_lower() if str(d.get("reason", "")) != "" else ""]); return
-	var cmds := _clean(stack); var opts := _opts(); var words := preview(); var answer: bool = opts.answer
+	if Radio.has_method("out_of_order") and Radio.out_of_order(pos) != "" and stack.any(func(c): return c.t != "LIGHT"):      # only static: the sentence stays, and nobody counts it. A light signal needs no radio
+		Game.set_active_position(pos); Radio.transmit(pos, ac, _clean(stack), _opts())
+		stack = stack.filter(func(c): return c.t != "LIGHT")
+		if cmd_of(editing).is_empty(): editing = ""; blank = ""
+		changed(); return
+	var cmds := _clean(stack); var opts := _opts(); var words := preview(); var answer: bool = opts.answer; var said := stack
 	_replies[ac.id] = {"text": "", "atc": words, "time": Sim.time, "wait": true, "msg": {}, "can_correct": false, "any": cmds.size() == 1 and cmds[0].t == "SAY_AGAIN", "idle": 0.0}
 	Game.set_active_position(pos)
 	UiKit.click("confirm")
-	_grade(cmds, answer)
+	_grade(cmds, answer); _replies[ac.id].merge({"grade": last, "stack": said})
 	stack = []; _drafts.erase(ac.id); editing = ""; blank = ""; entry = ""; _t0 = -1.0; touches = 0; keys = 0
 	Radio.transmit(pos, ac, cmds, opts)
 	if Fake.radio_is_stub(): Fake.pretend_radio(get_tree(), pos, ac, words)
 	editing_changed.emit(true); changed(); reply_changed.emit()
+
+## The radio died in the middle of the sentence. Nobody heard it, so it does not count, and it is there to be said again.
+func _unsaid(a: Aircraft, r: Dictionary) -> void:
+	var g: Dictionary = r.grade; r.erase("grade")
+	if int(g.points) != 0 and "scoring" in Sim and Sim.scoring != null:
+		if g.clean and int(g.streak) == streak and streak > 0: streak -= 1
+		Sim.scoring.add(-int(g.points), "Nobody heard the call to %s" % a.callsign, "call", a)
+	if a != ac: _drafts.get_or_add(a.id, r.stack)
+	elif stack.is_empty() and pos != &"": stack = r.stack; changed()
 
 ## Clean calls in a row are worth more and more; one wrong or missing blank ends the row.
 func _grade(cmds: Array, answer: bool) -> void:

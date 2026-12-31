@@ -303,7 +303,7 @@ const FILES := [
 	"res://assets/tower/tiles_n.png",
 	"res://tower/surf_wood.gdshader",
 	"res://world/rain_glass.gdshader",
-	"res://assets/tower/station_desk.glb",
+	"res://assets/tower/station_desk_two.glb",
 	"res://systems/hardware/hw_print.gdshader",
 	"res://assets/switchgear/letters.png",
 	"res://systems/hardware/hw.gdshader",

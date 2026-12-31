@@ -141,8 +141,12 @@ func time_at(h: float) -> float: return time + (h - now_h()) * 3600.0 / day_spee
 
 func set_day_speed(v: float) -> void:
 	v = maxf(v, 0.1); if v == day_speed: return
+	var sleep := {}      # who sleeps here until the dawn wave leaves by the clock, not by the seconds
+	if DayCurve.on(cfg) and DayCurve.is_night(hour):
+		for a in aircraft: if a.phase == Aircraft.Phase.PARKED and not a.is_arrival and not a.has_clearance and a.request == &"" and is_finite(a.sched_time) and a.sched_time > time and not DayCurve.is_night(clock_at(a.sched_time)): sleep[a] = abs_at(a.sched_time)
 	_turns.append([time, now_h(), day_speed]); if _turns.size() > 40: _turns.pop_front()
 	day_speed = v; cfg.day_speed = v
+	for a in sleep: var s := time_at(sleep[a]); a.tags.call_at = maxf(time + 2.0, float(a.tags.get("call_at", a.sched_time)) + s - a.sched_time); a.sched_time = s
 
 func _tick(dt: float) -> void:
 	if absf(_clock - now_h()) > 0.001 and _clock > 0.0: _turns.append([time, _clock, day_speed]); if _turns.size() > 40: _turns.pop_front()      # a test or a replay has set the hour

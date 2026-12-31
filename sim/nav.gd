@@ -118,11 +118,12 @@ func wind_at(alt_ft: float) -> Vector3:
 ## Minimum vectoring altitude: low over the bay and the field, higher inland, highest towards the north-west mountains.
 func min_altitude(p: Vector3) -> float:
 	var e := p.x / NM; var n := -p.z / NM
-	if e < -8.0 and n > 14.0: return 5000.0
-	if e < -17.0 and n > 5.0: return 5000.0
-	if e * e + n * n < 144.0: return 1500.0
-	if e < 0.0 and e > -20.0 and absf(n) < 3.5: return 2000.0 # final approach to 09L and 09R
-	if n > -4.0 and e > -8.0: return 1500.0
+	# Each is well above the highest ground below it (tests/fixed_traffic_test.gd, _land): change it together with the land.
+	if e < -6.0 and e > -12.0 and n > 13.5: return 7500.0 # the mountain
+	if e < -8.0 and n > 14.0 or e < -17.0 and n > 5.0: return 5000.0
+	if e > (8.0 if n < 11.0 else 11.0) and n > -4.0: return 1500.0 # the bay
+	if absf(n) < (5.0 if e > 2.0 else 3.5) and e > -20.0: return 1500.0 if e > -4.0 else 2000.0 # the field and both finals
+	if e * e + n * n < 144.0 or n > -4.0 and e > -8.0: return 2500.0 # hills round the bay
 	return 3000.0
 
 ## Heading to steer so that the ground track becomes `track` in this wind.

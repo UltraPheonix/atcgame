@@ -9,7 +9,7 @@ const Talk := preload("res://panels/command_page.gd")      ## an order is called
 const LESSONS := ["land", "takeoff", "away", "cross", "ground", "look", "lean", "walk"]
 const TITLE := {"land": "Let it land", "takeoff": "Send one into the air", "away": "Hand it on to Approach", "cross": "Bring it across the runway", "ground": "Hand it on to Ground",
 	"look": "Look around", "lean": "Look closer", "walk": "Stretch your legs"}
-const METAL := {"LAND": "Land", "TAKEOFF": "Take-off", "LUAW": "Line up", "CROSS": "Cross", "CONTACT": "Hand off", "GO_AROUND": "Break off"}      ## engraved under the Talk screen
+const METAL := {"LAND": "Land", "TAKEOFF": "Take-off", "LUAW": "Line up", "CROSS": "Cross", "CONTACT": "Hand off", "GO_AROUND": "Break off"}      ## engraved under the radio screen
 const RESCUE_NM := 1.4             ## this close to the runway without a clearance: the supervisor helps
 const HELP := 2                    ## so often the card names the keys
 
@@ -93,12 +93,12 @@ func _think() -> Dictionary:
 	# talking: listen to the end
 	var talk: Aircraft = b.ac if b != null else null
 	if talk != null and Game.selected == talk and _said.keys().any(func(k: String) -> bool: return k.begins_with("%d " % talk.id)) and (Radio.in_conversation(talk) or Radio.queue_len(&"TWR") > 0):
-		return {"lesson": "", "kind": "listen", "title": "Listen", "body": "The pilot must repeat your order word for word.", "act": "Something wrong? Touch \"No, correct it\" on the Talk screen", "ac": talk}
+		return {"lesson": "", "kind": "listen", "title": "Listen", "body": "The pilot must repeat your order word for word.", "act": "Something wrong? Touch \"No, correct it\" on the radio screen", "ac": talk}
 	if not _task.is_empty(): return _coach(_task.ac, _task.t)
 	if b != null and b.ac != null and not b.stack.is_empty() and Game.selected == b.ac: return {"lesson": "", "kind": "undo", "title": "Wait with this one", "body": "%s: this order is not possible yet, or somebody is in the way." % b.ac.callsign, "key": "Backspace", "act": "Take the order back", "ac": b.ac}
 	if _landed != null:
 		if not learnt.has("look"): return {"lesson": "look", "kind": "look", "title": TITLE.look, "body": "Nobody needs you now. Both runways are out there in front of you, and the hills behind.", "key": "Mouse", "act": "Turn your head once from left to right"}
-		if not learnt.has("lean"): return {"lesson": "lean", "kind": "lean", "title": TITLE.lean, "body": "The large screen in the middle is the ground radar. Yellow planes come, blue ones leave.", "key": "Double-click", "act": "Lean in to it. Esc leans back"}
+		if not learnt.has("lean"): return {"lesson": "lean", "kind": "lean", "title": TITLE.lean, "body": "The large screen in front of you is the airport from above. Yellow planes come, blue ones leave, orange ones want something from you.", "key": "Double-click", "act": "Lean in to it. Esc leans back"}
 		if not learnt.has("walk"):
 			if _up: return {"lesson": "walk", "kind": "sit", "title": TITLE.walk, "body": "The balcony door is behind you. When somebody calls, you must be at your desk.", "key": "3", "act": "Back to the Tower desk"}
 			return {"lesson": "walk", "kind": "walk", "title": TITLE.walk, "body": "The tower is yours to walk through, with stairs and other rooms below.", "key": "E", "act": "Get up, then walk with W A S D"}
@@ -114,14 +114,14 @@ func _coach(ac: Aircraft, order: String) -> Dictionary:
 		c.merge({"kind": "desk", "key": "Esc", "act": "Lean back from this screen first"} if in_screen else {"kind": "desk", "key": "3", "act": "Back to the Tower desk"}); return c
 	if int(learnt.get(l, 0)) >= HELP and l != "": c.merge({"kind": "alone", "act": "You know how this goes"}); return c      # who waits, and nothing else
 	if Game.selected != ac or b.ac != ac: c.merge({"kind": "select", "key": "F", "act": "Pick the plane that calls"}); return c
-	if not b.stack.is_empty() and b.cmd_of(order).is_empty(): c.merge({"kind": "undo", "key": "Backspace", "act": "Take the other order back"}); return c
+	if not b.stack.is_empty() and b.cmd_of(order).is_empty() and not WorkScreen.untouched(b.stack): c.merge({"kind": "undo", "key": "Backspace", "act": "Take the other order back"}); return c
 	if b.cmd_of(order).is_empty():
 		var d: Dictionary = b.desc(order)
 		if d.is_empty() or not d.enabled: return _quiet()
-		c.merge({"kind": "order", "key": b.key_of(order), "act": "Choose \"%s\"" % Talk.name_of(d), "more": "or the metal key \"%s\" below the Talk screen" % METAL[order] if METAL.has(order) else ""}); return c
+		c.merge({"kind": "order", "key": b.key_of(order), "act": "Choose \"%s\"" % Talk.name_of(d), "more": "or the metal key \"%s\" below the radio screen" % METAL[order] if METAL.has(order) else ""}); return c
 	var open: Array = b.open_blanks(b.cmd_of(order))
-	if not open.is_empty(): c.merge({"kind": "blank", "key": "Click", "act": "Fill in what is orange: %s" % str(open[0].label).to_lower(), "more": "on the Talk screen, at the right"}); return c
-	c.merge({"kind": "send", "key": "Space", "act": "Say it: this is the key Transmit", "body": "The whole sentence stands on the Talk screen. Read it once."}); return c
+	if not open.is_empty(): c.merge({"kind": "blank", "key": "Click", "act": "Fill in what is orange: %s" % str(open[0].label).to_lower(), "more": "on the radio screen, at the right"}); return c
+	c.merge({"kind": "send", "key": "Space", "act": "Say it: this is the key Transmit", "body": "The usual answer is filled in already. The whole sentence stands at the foot of the map. Read it once.", "more": "or click the white key beside the plane"}); return c
 
 ## Nobody needs anything: say what comes next.
 func _quiet() -> Dictionary:

@@ -6,7 +6,7 @@ const View := preload("res://guide/guide_view.gd")
 const Pics := preload("res://guide/pictures.gd")
 const Binder := preload("res://guide/binder.gd")
 ## labels that the game puts together from parts: label -> a piece of code that must exist
-const BUILT := {"Beams follow the wind": "Beams follow", "What is wrong now?": ""}
+const BUILT := {"Beams follow the wind": "Beams follow", "And the beam": "And the beam ", "What is wrong now?": ""}
 const NO_PAGE := ["SPARE", "SPARE2", "SPARE3"]
 var f: Array[String] = []
 var tree: SceneTree

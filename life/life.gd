@@ -22,6 +22,7 @@ var director: Director
 var calls: Calls
 var others: Others
 var chains: Chains
+var choices: Choices                     ## take-off slots, the fog rules in steps, a quiet night
 var parts: Array = []
 var slot_end := INF                      ## the gap between takeoffs ends at this time
 var extra_nm := 0.0                      ## more room between arrivals, agreed on the phone
@@ -38,7 +39,7 @@ static func wanted(c: Dictionary) -> bool:
 func _init(s, c: Dictionary) -> void:
 	sim = s; cfg = c; it = self; rng.seed = hash("life") + int(c.get("seed", 1)); day = Days.by_id(str(c.get("day", ""))); words = Days.words(c)
 	for a in day.get("acts", []): _acts.append(a.duplicate())
-	Bus.phase_changed.connect(_on_phase); pilots = Pilots.new(self); wishes = Wishes.new(self); calls = Calls.new(self); others = Others.new(self); chains = Chains.new(self); director = Director.new(self); parts = [pilots, wishes, calls, others, chains, director]
+	Bus.phase_changed.connect(_on_phase); pilots = Pilots.new(self); wishes = Wishes.new(self); calls = Calls.new(self); others = Others.new(self); chains = Chains.new(self); director = Director.new(self); choices = Choices.new(self); parts = [pilots, wishes, calls, others, chains, director, choices]
 
 func close() -> void:
 	for x in parts: x.close()

@@ -2,7 +2,7 @@ extends RefCounted
 ## What the screens of the stations cost with a full board: one drawing of each (all of its layers), and how often it is drawn while nothing happens and while planes move.
 ##   --limit=2.0 (ms for one drawing)
 var tree: SceneTree
-const IDS := ["bar_twr_l", "bar_twr", "bar_twr_r", "voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd", "strips_app", "radar_app", "order_app", "command_app", "strips_del", "delivery", "departures_del", "command_del"]
+const IDS := ["voice_twr", "work_twr", "talk_twr", "work_gnd", "talk_gnd", "work_app", "talk_app", "work_del", "talk_del"]
 var _n := 0; var _t0 := 0
 ## what: "still" = only the map under the planes (made once, and when a runway changes), "" = everything else
 func _again(n: Node, what: String) -> void:
@@ -19,6 +19,23 @@ func _hook(n: Node, c: Array) -> void:
 	for k in n.get_children(): _hook(k, c)
 func _step(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._process(0.1)
 
+## --play[=id+id,id]  how many ms of a second of play each group of screens takes together, thinking and drawing, with a plane chosen while the traffic moves
+const GROUPS := "work_twr+talk_twr,work_twr,talk_twr,work_gnd+talk_gnd,work_app+talk_app,work_del+talk_del"
+func _play(what: String) -> void:
+	var sums := {}; var seconds := 4
+	for turn in 3: # in turns, so that a busy minute on this computer meets all of them
+		for g: String in ["-"] + Array((what if what != "" else GROUPS).split(",")):
+			var l := []; var desk := &"TWR" if g == "-" else StringName(str(PanelRegistry.P[g.get_slice("+", 0)].ctx.get("position", "TWR"))); Game.set_active_position(desk); Game.select(null)
+			for x: Aircraft in Sim.aircraft: if Game.selected == null and x.controller == desk and x.request != &"": Game.select(x)
+			if g != "-": for id in g.split("+"): var v := SubViewport.new(); v.size = PanelRegistry.P[id].res; v.disable_3d = true; tree.root.add_child(v); v.add_child(PanelScreen.make_content(id)); l.append(v)
+			for i in 20: await tree.process_frame
+			var us := 0
+			for i in seconds * 60: Sim.step(1.0 / 60.0); var t := Time.get_ticks_usec(); await tree.process_frame; us += Time.get_ticks_usec() - t
+			sums[g] = minf(sums.get(g, INF), us / 1000.0 / seconds)
+			for v in l: v.queue_free()
+			await tree.process_frame
+	for g in sums: if g != "-": print("%6.1f ms of a second: %s" % [sums[g] - sums["-"], g])
+
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame; var fails := []; var limit := 2.0
 	for s in OS.get_cmdline_user_args(): if s.begins_with("--limit="): limit = float(s.trim_prefix("--limit="))
@@ -29,6 +46,7 @@ func run() -> Array:
 	var idle := INF
 	for i in 30: var t := Time.get_ticks_usec(); await tree.process_frame; idle = minf(idle, (Time.get_ticks_usec() - t) / 1000.0)
 	print("an empty frame: %.2f ms, %d planes" % [idle, Sim.aircraft.size()])
+	for q in OS.get_cmdline_user_args(): if q.begins_with("--play"): await _play(q.get_slice("=", 1) if "=" in q else ""); brain.queue_free(); await tree.process_frame; return fails
 	for id: String in IDS:
 		var v := SubViewport.new(); v.size = PanelRegistry.P[id].res; v.disable_3d = true; tree.root.add_child(v); var c := PanelScreen.make_content(id); v.add_child(c); Game.set_active_position(StringName(id.get_slice("_", id.get_slice_count("_") - 1).to_upper()) if not id.begins_with("bar") else &"TWR")
 		for i in 30: await tree.process_frame

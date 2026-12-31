@@ -7,7 +7,7 @@ extends RefCounted
 
 const OF_ROLE := {"technician": "TECH", "airfield": "FIELD", "electrician": "TECH", "snow": "FIELD", "ramp": "GATES"}
 ## screens at which one works there, the first that hangs in this tower counts
-const WORK_AT := {"TECH": ["sys_power", "mon_power", "console"], "FIELD": ["airport", "mon_airport", "lighting"], "GATES": ["gates_gnd", "ramp_map"]}
+const WORK_AT := {"TECH": ["sys_power", "mon_power", "console"], "FIELD": ["airport", "mon_airport", "lighting"], "GATES": ["work_gnd", "ramp_map"]}
 
 static var place := {}                   ## {station, yaw, pitch, incident, question, person, focus}: where he was at the desk; {} = he is there
 static var stay := {}                    ## stations he holds without leaving the desk

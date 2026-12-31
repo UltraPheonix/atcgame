@@ -22,10 +22,10 @@ const DESK := {
 }
 const OUT := 0.14                            ## m behind its desk place: the chair pushed back far enough to stand up
 const SCREENS := {
-	&"GND": [["asde_gnd", 3.0], ["strips_gnd", 2.0], ["command_gnd", 1.5], ["voice_gnd", 0.4]], &"TWR": [["strips_twr", 2.0], ["asde_twr", 1.6], ["radar_twr", 1.6], ["command_twr", 1.2]], &"DEL": [["delivery", 2.5], ["strips_del", 1.5], ["command_del", 1.2], ["atis", 0.5]],
-	&"APP": [["radar_app", 5.0], ["strips_app", 1.4], ["command_app", 1.2], ["big_air", 0.8]], &"RAMP": [["ramp_map", 2.0], ["ramp_list", 2.0], ["ramp_cctv", 1.4]], &"SYS": [["sys_power", 2.0], ["sys_net", 2.0], ["sys_log", 1.2]], &"FLOW": [["flow", 2.0], ["flow_field", 1.4], ["flow_wx", 1.4]],
+	&"GND": [["work_gnd", 5.0], ["talk_gnd", 1.6], ["voice_gnd", 0.4]], &"TWR": [["work_twr", 4.6], ["talk_twr", 1.6], ["voice_twr", 0.4]], &"DEL": [["work_del", 3.6], ["talk_del", 1.6], ["voice_del", 0.4], ["atis", 0.5]],
+	&"APP": [["work_app", 6.0], ["talk_app", 1.4], ["big_air", 0.8]], &"RAMP": [["ramp_map", 2.0], ["ramp_list", 2.0], ["ramp_cctv", 1.4]], &"SYS": [["sys_power", 2.0], ["sys_net", 2.0], ["sys_log", 1.2]], &"FLOW": [["flow", 2.0], ["flow_field", 1.4], ["flow_wx", 1.4]],
 }
-const TOUCH := {&"GND": "command_gnd", &"TWR": "command_twr", &"DEL": "command_del", &"RAMP": "ramp_map", &"APP": "radar_app", &"SYS": "sys_power", &"FLOW": "flow"}
+const TOUCH := {&"GND": "talk_gnd", &"TWR": "talk_twr", &"DEL": "talk_del", &"RAMP": "ramp_map", &"APP": "work_app", &"SYS": "sys_power", &"FLOW": "flow"}
 const MUGS := {"walter": Color(0.16, 0.24, 0.30), "ingrid": Color(0.80, 0.78, 0.72), "samuel": Color(0.62, 0.22, 0.14), "noor": Color(0.85, 0.66, 0.26), "helena": Color(0.88, 0.88, 0.86), "olav": Color(0.10, 0.10, 0.11), "bea": Color(0.30, 0.46, 0.42), "elif": Color(0.36, 0.16, 0.20), "jonas": Color(0.74, 0.78, 0.80), "liaison": Color(0.90, 0.86, 0.78)}
 ## Small talk, one line each. Nobody jokes while there is an emergency.
 const TALK := [["Long day?", "Ask me again at six."], ["Is there still coffee?", "I just made some."], ["The wind is turning, I think.", "It said so this morning."], ["Did you sleep?", "A little."], ["That one climbed nicely.", "Empty, I guess."], ["Busy hour coming up.", "I saw the list."],

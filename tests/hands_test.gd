@@ -71,7 +71,7 @@ func _pause() -> void:
 	p.set_cursor_mode(true); button(MOUSE_BUTTON_RIGHT, true); check(p._looking, "right button does not look round"); Game.set_paused(true); await frames(2); button(MOUSE_BUTTON_RIGHT, false); Game.set_paused(false); await frames(2)
 	check(not p._looking, "after a pause the view still follows the mouse although nobody holds the button"); p._looking = false; p.set_cursor_mode(false)
 	# a screen under the finger
-	var pn: PanelScreen = t.panels.strips_twr; p.focus_panel("strips_twr"); await secs(0.6); button(MOUSE_BUTTON_LEFT, true); check(p._pressed_panel == pn, "the screen is not pressed"); Game.set_paused(true); await frames(2); button(MOUSE_BUTTON_LEFT, false); Game.set_paused(false); await frames(2)
+	var pn: PanelScreen = t.panels.work_twr; p.focus_panel("work_twr"); await secs(0.6); button(MOUSE_BUTTON_LEFT, true); check(p._pressed_panel == pn, "the screen is not pressed"); Game.set_paused(true); await frames(2); button(MOUSE_BUTTON_LEFT, false); Game.set_paused(false); await frames(2)
 	check(p._pressed_panel == null, "after a pause the screen is still pressed"); p._release_panel(); p.unfocus(); await secs(0.5)
 	# walking
 	var at := p.global_position; key(KEY_S, true); await ticks(20); check(p.global_position.distance_to(at) > 0.1, "S does not walk"); Game.set_paused(true); await ticks(4); at = p.global_position; await ticks(20); check(p.global_position.distance_to(at) < 0.02, "walks in the pause"); key(KEY_S, false); Game.set_paused(false); await ticks(20); check(p.global_position.distance_to(at) < 0.1, "walks on after the pause")
@@ -135,4 +135,4 @@ func _door() -> void:
 func _seat() -> void:
 	await fresh(); p.go_to_position(&"TWR"); await secs(1.4); var c: TowerChair = t.chairs[&"TWR"]; p.sit(c); await secs(1.2); check(p.seated == c, "not sitting")
 	key(KEY_4, true); key(KEY_4, false); await frames(2); key(KEY_3, true); key(KEY_3, false); await secs(2.0); check(p.seated == null and t.to_local(p.global_position).y > 49.5, "4 and then 3 at once ends at %s" % t.to_local(p.global_position)); check(p._overlay.black < 0.01, "the picture stays dark")
-	p.focus_panel("radar_app"); await secs(0.6); check(p.focused_panel_id == "radar_app", "no focus"); p.unfocus(); await secs(0.5)
+	p.focus_panel("work_app"); await secs(0.6); check(p.focused_panel_id == "work_app", "no focus"); p.unfocus(); await secs(0.5)

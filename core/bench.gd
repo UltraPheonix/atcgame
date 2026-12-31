@@ -78,7 +78,7 @@ func _look(v: String) -> bool:
 	elif l != &"12": bad.append("%s: no floors" % v); return false
 	if d[3] is String:
 		var id := StringName(d[3].get_slice(":", 1)); if id == &"BOSS" and BossMode.brain == null: bad.append("%s: nobody is the boss" % v); return false
-		cam.global_transform = Game.tower.seat_transform(id, true); cam.fov = 50.0
+		cam.global_transform = Game.tower.window_transform(id); cam.fov = 50.0
 	else:
 		var o: Vector3 = Airport.TOWER_POS + Vector3(0, TowerFloors.FLOOR[l], 0) if d[3] != &"out" else Vector3.ZERO; cam.global_position = o + d[4]; cam.look_at(o + d[5]); cam.fov = d[6]
 	if Game.player != null: Game.player.global_position = cam.global_position - Vector3(0, 1.68, 0); Game.player.set_physics_process(false); Game.player.visible = false

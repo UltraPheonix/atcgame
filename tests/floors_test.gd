@@ -44,7 +44,7 @@ func run() -> Array:
 	for m in ["hud", "composer", "world", "airfield", "aircraft"]: if main.mods.has(m): main.mods[m].free(); main.mods.erase(m)
 	Game.world = null; t = Game.tower; p = Game.player; fl = main.mods.floors
 	Game.start_shift({"seed": 3, "events": false, "minutes": 0.0}); await frames(20)
-	for id in PanelRegistry.P: check(t.panels.has(id), "panel missing: " + id)
+	for id in PanelRegistry.standing(): check(t.panels.has(id), "panel missing: " + id)
 	check(fl.level == &"12", "starts on level %s" % fl.level); Input.action_press("walk_fast")
 	await _levels(); await _rooms(); await _doors(); await _lift(); await _cut(); await _stairs(); await _seats(); await _screens(); await _things()
 	Input.action_release("walk_fast"); print("rides %d" % fl.lift.rides); Game.to_menu(); await frames(2); main.queue_free(); await frames(2); return f      # or the next suite finds two towers

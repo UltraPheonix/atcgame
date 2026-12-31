@@ -15,8 +15,8 @@ const CLIP_AFTER := 9.0
 ## Who gives an instruction. Anything else belongs to whoever has the aircraft.
 const OWNER := {"CLEARANCE": &"DEL", "PUSHBACK": &"GND", "TAXI": &"GND", "TAXI_GATE": &"GND", "GIVE_WAY": &"GND", "CROSS": &"TWR", "LUAW": &"TWR", "TAKEOFF": &"TWR", "CANCEL_TAKEOFF": &"TWR",
 	"LAND": &"TWR", "GO_AROUND": &"TWR", "CONTINUE": &"TWR", "EXIT": &"TWR", "APPROACH": &"APP", "CANCEL_APPROACH": &"APP"}
-const SCREENS := {"radar_app": "Approach radar", "radar_twr": "Tower radar", "asde_twr": "Tower surface radar", "asde_gnd": "Ground surface radar", "command_twr": "Tower command screen", "command_app": "Approach command screen",
-	"command_gnd": "Ground command screen", "strips_twr": "Tower strips", "weather": "Weather screen"}
+const SCREENS := {"work_app": "Approach map", "work_twr": "Tower map", "work_gnd": "Ground map", "talk_twr": "Tower radio screen", "talk_app": "Approach radio screen",
+	"talk_gnd": "Ground radio screen", "weather": "Weather screen"}
 const LIGHTS := {"09R/27L": "Runway lights 09R/27L", "09L/27R": "Runway lights 09L/27R", "twy": "Taxiway lights", "als": "Approach lights"}
 
 signal very_close(info)           ## a near miss bad enough to be investigated: {a, b, t, d, h, v, kind, key}
@@ -121,7 +121,7 @@ func _event(kind: String, ids: Array, d := {}) -> Dictionary:
 func _slow(now: float) -> void:
 	if now - _t_wx >= 10.0:
 		_t_wx = now; var w = Sim.wx
-		rec.weather.append({"t": now, "vis": w.vis_sm, "ceiling": w.ceiling_ft, "rvr": w.rvr_ft, "wind_dir": w.wind_dir, "wind_kt": w.wind_kt, "gust": w.gust_kt, "cover": w.cover, "precip": w.precip, "wet": w.wetness, "hour": Sim.hour, "speed": Sim.day_speed, "vmc": w.is_vmc()})
+		rec.weather.append({"t": now, "vis": w.vis_sm, "ceiling": w.ceiling_ft, "rvr": w.rvr_ft, "wind_dir": w.wind_dir, "wind_kt": w.wind_kt, "gust": w.gust_kt, "cover": w.cover, "precip": w.precip, "rate": w.precip_rate, "thunder": w.thunder, "high": w.high, "wet": w.wetness, "hour": Sim.hour, "dark": Almanac.dark(Sim.day_no, Sim.hour), "speed": Sim.day_speed, "vmc": w.is_vmc()})
 	best_streak = maxi(best_streak, int(Sim.score.get("streak", 0)))
 	_equipment()
 	_closest_on_final()
@@ -134,7 +134,7 @@ func _trim(old: float) -> void:
 	var i := 0
 	while i < rec.events.size() and rec.events[i].t < old: i += 1
 	i = maxi(i, rec.events.size() - EVENTS)
-	if i > 0: rec.events = rec.events.slice(i)
+	if i > 0: rec.events = rec.events.slice(0, i).filter(func(e): return e.kind == "emergency" and e.ids.any(func(k): return rec.tracks.has(k) and not rec.tracks[k].gone)) + rec.events.slice(i)      # since when somebody is in trouble stays known
 	while rec.weather.size() > 2 and rec.weather[1].t < old: rec.weather.pop_front()
 	rec.from = maxf(rec.from, old)
 	for id in rec.tracks.keys():

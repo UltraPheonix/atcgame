@@ -17,7 +17,8 @@ func run() -> Array:
 	var t: Node3D = Game.tower; var seen := func() -> Array: return tree.root.find_children("*", "MeshInstance3D", true, false).filter(func(m): return m.mesh != null and m.is_visible_in_tree())
 	var all: Array = seen.call(); print("%d screens, %d meshes" % [t.panels.size(), all.size()])
 	if OS.get_cmdline_user_args().has("--why"):
-		var q: PanelScreen = t.panels.asde_twr; for m: MeshInstance3D in all: if (m.global_transform * m.mesh.get_aabb()).intersects(AABB(q.global_position, Vector3.ZERO).grow(0.3)): var k := m.mesh.generate_triangle_mesh(); print("  near %s/%s surfaces %d faces %d solid %s" % [m.get_parent().name, m.name, m.mesh.get_surface_count(), k.get_faces().size() / 3 if k else -1, _solid(m)])
+		var q: PanelScreen = t.panels.work_twr; for m: MeshInstance3D in all: if (m.global_transform * m.mesh.get_aabb()).intersects(AABB(q.global_position, Vector3.ZERO).grow(0.3)): var k := m.mesh.generate_triangle_mesh(); print("  near %s/%s surfaces %d faces %d solid %s" % [m.get_parent().name, m.name, m.mesh.get_surface_count(), k.get_faces().size() / 3 if k else -1, _solid(m)])
+	_whole(t)
 	# floor by floor, the way somebody sees it who stands there: the other floors are not drawn then
 	var ids: Array = t.panels.keys(); var on := {}; var here: StringName = &"12"
 	for id in ids: on[id] = t.floors.level_at(t.to_local(t.panels[id].global_position)) if t.floors != null else here
@@ -57,6 +58,17 @@ func _switches(main: Node, all: Array) -> void:
 	print("%d switches" % n)
 
 ## Glass, glow and pictures of light do not hide anything.
+## From the chair the map and the radio glass are whole in the picture, in a window of any usual shape. The lens is the one of tower/player.gd, 60 degrees upright at 16 : 9.
+func _whole(t: Node3D) -> void:
+	for k: String in ["TWR", "GND", "APP", "DEL"]:
+		for sits: bool in [true, false]:
+			var e: Transform3D = t.seat_transform(StringName(k), sits).affine_inverse(); var h := tan(deg_to_rad(30.0))
+			for id: String in ["work_" + k.to_lower(), "talk_" + k.to_lower()]:
+				var p: PanelScreen = t.panels[id]
+				for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+					var v := e * (p.global_transform * Vector3(p.size_m.x * 0.5 * c.x, p.size_m.y * 0.5 * c.y, 0.0)); var at := Vector2(v.x / -v.z / (h * 16.0 / 9.0), v.y / -v.z / h)
+					if v.z >= 0.0 or absf(at.x) > 0.98 or absf(at.y) > 0.98: f.append("%s, %s: the %s is cut off at the edge of the picture, %s" % [k, "in the chair" if sits else "standing", id, at])
+
 func _solid(m: MeshInstance3D) -> bool:
 	var n := (String(m.name) + " " + (m.material_override.resource_name if m.material_override else "")).to_lower()
 	for w in ["glass", "glow", "beam", "halo", "ray", "dust", "steam", "rain"]: if n.contains(w): return false

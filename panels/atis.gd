@@ -126,7 +126,7 @@ func paint() -> void:
 	if ls.size() > 2: fs = 20; ls = PackedStringArray(["These %d remarks go into the next recording." % said.size()])      # the lit buttons say which
 	for i in ls.size(): UiKit.label(self, Rect2(NOTES.position.x + 14, NOTES.end.y - 28 + (i - ls.size() * 0.5) * (fs + 3), NOTES.size.x - 28, fs + 3), ls[i], fs, UiKit.WARN if not said.is_empty() else UiKit.DIM)
 	var r := Rect2(NOTES.end.x + 12, NOTES.position.y, size.x - 14 - NOTES.end.x - 12, NOTES.size.y); UiKit.box(self, r, PanelCommon.CARD, 6, edge if stale else UiKit.LINE, 1)
-	para(r.position + Vector2(16, 8), r.size.x - 32, (why + "." if why != "" else "The recording is out of date.") if stale else ("Nothing important has changed since the recording." if Game.is_player(&"DEL") else "The AI on Delivery keeps this current."), 21, UiKit.WARN if stale else UiKit.DIM, 1.3, 3)
+	para(r.position + Vector2(16, 8), r.size.x - 32, (why + "." if why != "" else "The recording is out of date.") if stale else ("Nothing important has changed since the recording." if Game.is_player(&"DEL") else "A colleague on Delivery keeps this current."), 21, UiKit.WARN if stale else UiKit.DIM, 1.3, 3)
 
 func _table(stale: bool, _why: String) -> void:
 	UiKit.box(self, TABLE, PanelCommon.CARD, 6, UiKit.LINE, 1); var x := TABLE.position.x; var y := TABLE.position.y + 6

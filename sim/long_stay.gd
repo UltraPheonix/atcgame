@@ -58,6 +58,10 @@ static func make_room(type: String, cargo: bool) -> bool:
 static func drop(stand: String) -> void:
 	for q in list: if q.stand == stand: list.erase(q); return
 
+## A flight that stays where it is, on its stand, until somebody has repaired it.
+static func keep(a: Aircraft) -> void:
+	drop(a.stand); var q := _make(a.type, a.airline, a.stand); q.reg = a.reg; q.ac.reg = a.reg; q.ac.callsign = a.reg; q.covers = true; q.crew = ""; q.since = -1e4      # shown at once, also while somebody looks
+
 # ------------------------------------------------------------------
 static func _class(id: String) -> String:
 	var s: Dictionary = Airport.stands[id]; return s.kind if s.kind != "gate" else ("big" if s.size == 4 else "mid")

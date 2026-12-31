@@ -170,7 +170,7 @@ func cut(t0: float, t1: float, ids := []) -> RefCounted:
 		var i := s.at(t0); var j := mini(s.at(t1) + 2, s.size())
 		c.buf = s.buf.slice(i * N, j * N); c.orders = s.orders.duplicate(); c.states = s.states.duplicate()
 		r.tracks[k] = c
-	r.events = events.filter(func(e): return e.t >= t0 - 0.01 and e.t <= t1 + 0.01 or e.kind == "alert" and e.t < t0 and e.end > t0)
+	r.events = events.filter(func(e): return e.t >= t0 - 0.01 and e.t <= t1 + 0.01 or e.kind == "alert" and e.t < t0 and e.end > t0 or e.kind == "emergency" and e.t < t0)
 	for w in weather: if w.t <= t1: r.weather.append(w)
 	return r
 

@@ -1,11 +1,11 @@
 extends RefCounted
 ## All screens of a station with real traffic and nothing else of the game: quick to run. Finds words that overlap or are cut in several states.
-##   --out=/dir (pictures)  --states=calm,rush,picked,emergency,storm,fault  --pos=twr  --only=asde_twr  --help_level=trainee|controller|expert  --scale=2 (twice as sharp, to show around)  --mock (standing traffic, for a quick look)
+##   --out=/dir (pictures)  --states=calm,rush,picked,emergency,storm,fault  --pos=twr  --only=work_twr  --help_level=trainee|controller|expert  --scale=2 (twice as sharp, to show around)  --mock (standing traffic, for a quick look)
 ## mixed = both runways for landing and takeoff; blind = no radar, no flight data and fog. storm = bad weather and the southern runway closed; fault = no electricity from outside and a broken main radio.
 const Audit := preload("res://tests/panels_audit_test.gd")
 const STATES := {"calm": 240.0, "rush": 1900.0, "picked": 1950.0, "emergency": 2000.0, "storm": 1500.0, "fault": 1500.0, "mixed": 1700.0, "blind": 1500.0}      ## seconds into the shift; the last four are shifts of their own
-## The bar in its three parts, the radio panel, and the four screens, as they stand on the desk from left to right.
-const IDS := {"twr": ["bar_twr_l", "bar_twr", "bar_twr_r", "voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr"], "gnd": ["bar_gnd_l", "bar_gnd", "bar_gnd_r", "voice_gnd", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"], "app": ["bar_app_l", "bar_app", "bar_app_r", "voice_app", "strips_app", "radar_app", "order_app", "command_app"], "del": ["bar_del_l", "bar_del", "bar_del_r", "voice_del", "strips_del", "delivery", "departures_del", "command_del"]}
+## The voice panel, the map and the radio, as they stand on the desk from left to right.
+const IDS := {"twr": ["voice_twr", "work_twr", "talk_twr"], "gnd": ["voice_gnd", "work_gnd", "talk_gnd"], "app": ["voice_app", "work_app", "talk_app"], "del": ["voice_del", "work_del", "talk_del"]}
 const WX := {"storm": "storm", "fault": "rain", "mixed": "fair", "blind": "fog"}
 const MOCK := "res://core/mock_traffic.gd"
 var tree: SceneTree; var _field: AirportSystems; var fails := []; var au := Audit.new()

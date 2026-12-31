@@ -88,7 +88,7 @@ static func kind(tr, t: float) -> Dictionary:
 	var life: Variant = tr.get("life"); var mix: Dictionary = life.mix() if life != null and life.has_method("mix") else {}
 	if not mix.is_empty() and tr.has_method("_day_kind"): return tr._day_kind(mix)
 	if r < 0.05: return {"cargo": true}
-	var wx: WeatherState = tr.sim.wx; var fine: bool = wx.vis_sm >= 5.0 and wx.ceiling_ft > 2500.0 and wx.wind_kt < 20.0 and h > 8.0 and h < 19.0
+	var wx: WeatherState = tr.sim.wx; var fine: bool = wx.vis_sm >= 5.0 and wx.ceiling_ft > 2500.0 and wx.wind_kt < 20.0 and h > maxf(8.0, Almanac.sunrise(tr.sim.day_no) + 0.5) and h < minf(19.0, Almanac.sunset(tr.sim.day_no) - 1.0)
 	if r < 0.05 + (0.13 if weekend else 0.06) * float(fine) and tr.sim.time - tr._last_ga > 700.0 and share(h, m[1], true) < 1.2: return {"ga": true, "light": 0.65 if weekend else 0.35}
 	return {}
 

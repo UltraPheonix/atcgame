@@ -2,7 +2,7 @@ extends "res://tests/startup_test.gd"
 ## A whole hour at the Tower desk, played: whatever the hint system would say next is said by "the player" after a moment of thought, wrong
 ## readbacks are corrected, the airport's questions are answered. Nobody may stand for ever, no question and no warning may come again and
 ## again, every crew comes back, and every trouble ends. The other hours (play_rain, play_power, play_dark) are played with the same eyes.
-## args: --play_minutes=60 --play_seed=21 --play_watch=1
+## args: --play_minutes=60 --play_seed=21 --play_watch=1 --play_why=MBA246,VTX937 (or all): why Approach told them what it did, and where they were
 const P := Aircraft.Phase
 const Shift := preload("res://tests/field_link_shift_test.gd")
 var minutes := 60.0
@@ -58,6 +58,14 @@ func tick() -> void:
 	Sim.step(0.1); fi.advance(0.1); var n := int(Sim.time * 10.0 + 0.5)
 	if n % 5 == 0: s._sim_t = Sim.time; s.advance(0.5)
 	if n % 10 == 0: s.frame(1.0); _look()
+	if why != "": _reasons()
+
+var why := arg("play_why", "")
+var _why_t := -1.0
+func _reasons() -> void:
+	var l: Dictionary = Sim.ai.last.get(&"APP", {}); if l.is_empty() or l.time == _why_t: return
+	_why_t = l.time; var a: Aircraft = l.ac; var x: Dictionary = Sim.ai.approach.info.get(a.id, {}); if why != "all" and not a.callsign in why.split(","): return
+	print("%6d  WHY %s %s | %s | %s" % [int(l.time), a.callsign, "+".join(l.cmds.map(func(c): return "%s%s" % [str(c.t).left(4), str(int(c.get("hdg", c.get("kt", c.get("ft", 0))))) if c.t in ["HEADING", "SPEED", "ALTITUDE"] else ""])), l.why, "d%.1f n%.1f %d ft, to go %.1f, lands in %d, slot in %d, %d behind %s, line %s" % [x.d, x.n, int(a.alt()), x.togo, int(x.t), int(x.slot), Sim.ai.approach.seq.find(a.id) + 1, x.lead.callsign if x.has("lead") else "-", Sim.ai.approach.seq.size()] if not x.is_empty() else ""])
 
 func play(secs: float, hook := Callable()) -> void:
 	var end := Sim.time + secs
