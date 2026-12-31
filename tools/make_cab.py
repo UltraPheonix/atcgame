@@ -266,9 +266,8 @@ def joinery(sc):
                 I.strip(sc, (a + .05, YL - .040, -(DF + .06)), (b - .05, YL - .040, -(DF + .06)), .008, power=2.2 * (b - a))
             # the thick rounded nosing of oak
             sc.ring([(DF + .045, YL - .046), (DF - .006, YL - .046), (DF - .017, YL - .040), (DF - .023, YL - .030), (DF - .024, YL - .018), (DF - .020, YL - .006), (DF - .011, YL + .0008), (DF + .012, YL + .0014), (DF + .020, YL - .001)], [0], "walnut", lo - .015, hi + .03, tess=.14)
-    # felt between the stations: a low screen that follows the slope, with an oak cap. The one in the middle of the long desk stands in the gap between the plate of the airfield lights (it ends at .194)
-    # and the alarm board (it begins at .231); tests/pierce_test.gd looks after that
-    for h, t in ((315, .56), (45, .2125), (45, -2.334), (270, -.28)):
+    # felt between the stations: a low screen that follows the slope, with an oak cap. None in the middle of a desk: the owner saw it there as a beam that sticks through
+    for h, t in ((315, .56), (45, -2.334), (270, -.28)):
         with sc.at(face(h)): divider(sc, t)
 
 def fascia(sc, slope, t0, t1, s0, s1):

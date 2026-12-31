@@ -568,6 +568,10 @@ def reuse(obs, path):
             at = pr["attributes"]
             if "COLOR_0" in at: p = acc(at["POSITION"]); P.append(p); N.append(acc(at["NORMAL"])); C.append(acc(at["COLOR_0"])[:, :3]); G += [nd["name"].split("__")[0]] * len(p)
     P, N, C, G = np.concatenate(P), np.concatenate(N), np.concatenate(C), np.array(G); far = 0; groups = set(G)
+    q = next((x.split("=")[1] for x in sys.argv if x.startswith("--forget=")), "")      # --forget=45,.105,.16: something stood there on the desk that faces 45 degrees, 0.105 m to the right. Its shadow is not taken over
+    if q:
+        h, t, w = map(float, q.split(",")); r = math.radians(h); side = P[:, 0] * math.cos(r) + P[:, 2] * math.sin(r); deep = P[:, 0] * math.sin(r) - P[:, 2] * math.cos(r)
+        keep = ~((G == "cab") & (np.abs(side - t) < w) & (deep > 6.05) & (deep < 7.12) & (P[:, 1] % 50.0 > .55) & (P[:, 1] % 50.0 < 1.6)); print("light forgotten at", int((~keep).sum()), "corners"); P, N, C, G = P[keep], N[keep], C[keep], G[keep]
     for g in groups:
         i = G == g; tree = cKDTree(np.hstack([P[i], N[i] * .15])); cc = C[i]
         for name, o in obs.items():
