@@ -45,7 +45,8 @@ Choose *Free play* and pick one desk, clear weather and little traffic. Add a se
 ## At the radio screen
 = [Space] or [T] | Say it.
 = [Enter] | Take the word you have typed.
-= [1] to [5] | The metal keys under the screen: Roger, Stand by, Say again, Light signal, Erase all.
+= [1] to [5] | The metal keys under the screen: Roger, Stand by, Say again, Light signal, Erase all. Not while a word is open: then the numbers are for that word.
+= [0] to [9] | Type the number for the open word. For a height, 2 and 2000 are the same, and 2500 works too.
 = [F] | Next caller.
 = [Backspace] | Undo one step.
 === desk | Your desk
@@ -63,12 +64,12 @@ All four desks are built the same way. Learn one, and you find your way at the o
 ## The line on top
 Clock, wind and the letter of the information are always there. Touch the line, and it opens: altimeter, visibility, clouds, every warning and what works.
 ## The metal strip
-Under every screen is a strip of metal with real knobs and keys. They belong to the screen above them, and to nothing else.
+Under a screen is a strip of metal with real knobs and keys. They belong to the screen above them, and to nothing else.
 - A knob with a window turns through a list: planes, gates, desks. Push it to choose.
 - A knob with words around it stands on one of them.
 - A small switch is on or off.
-- A key with a lit lamp can do something now.
-- The small knob *Bright* makes the screen brighter or darker.
+- A key with a lit lamp can do something now. At the *Radio* screen the letters show it: a key with faint letters cannot be used now, and the wide bar lights up when your call is complete.
+- Under a map, the small knob *Bright* makes the screen brighter or darker. Under the *Radio* screen the knob is the volume.
 > Lean in to a screen, and you see its strip below it. You can also turn a knob without leaning in: point at it.
 -> del
 -> gnd

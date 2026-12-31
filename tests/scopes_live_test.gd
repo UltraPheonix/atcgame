@@ -22,7 +22,7 @@ func _play() -> void:
 	if Fake.sim_is_stub() or Fake.radio_is_stub(): print("skipped: simulation or radio is still a stub"); ended = true; return
 	var mins := 40.0
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--minutes="): mins = float(a.substr(10))
-	var level = Settings.get_v("game/help", "trainee"); Settings.set_v("game/help", "trainee", false)     # the level that fills every blank in: at the others the player chooses those words
+	var level = Settings.get_v("game/help"); Settings.set_v("game/help", "trainee", false)     # the level that fills every blank in: at the others the player chooses those words
 	Game.start_shift({"seed": 11, "hour": 9.0, "weather": "fair", "traffic": 1.0, "staffing": {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}, "events": false, "dynamic_weather": false})
 	Sim.running = false
 	var c = load("res://ui/composer.gd").new(); tree.root.add_child(c); await tree.process_frame

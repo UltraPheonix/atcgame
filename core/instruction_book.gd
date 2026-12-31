@@ -4,7 +4,7 @@ extends RefCounted
 ## what may go in each one, where in the tower to find it, whether it was right, and the exact words.
 ##
 ##   slots(cmd, ac, pos)       what still has to be decided for this instruction, in speaking order
-##   truth(cmd, ac, pos)       the right values, worked out from the live situation
+##   truth(cmd, ac, pos)       the right values, worked out from the live situation; told = the height given in the same call, see told()
 ##   complete(cmd, ac, pos)    cmd with every blank filled correctly (AI controllers, trainee help)
 ##   check(cmd, ac, pos)       what is wrong, out of date or left out
 ##   phrase(cmd, ac, pos)      the words, as a Phraseology.render template. blanks = true keeps [[key]] where something is missing
@@ -176,7 +176,12 @@ static func _hold_options(rw: String) -> Array:
 
 # ------------------------------------------------------------------ the right answers
 ## Only holds keys that have a right answer. A decision that is the player's to make (which heading, which exit) is not in here.
-static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
+## The height that this call gives with ALTITUDE, 0 = none: "maintain until established" then means that one, and not the one from the call before.
+static func told(cmds: Array) -> float:
+	for c in cmds: if c.t == "ALTITUDE" and c.get("ft") != null: return float(c.ft)
+	return 0.0
+
+static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName, told_ft := 0.0) -> Dictionary:
 	var rw := str(cmd.get("runway", ""))
 	var home := (ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway) if ac.is_arrival else ac.assigned_runway
 	if home == "": home = Startup.landing() if ac.is_arrival else Startup.leaving()
@@ -247,7 +252,7 @@ static func truth(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
 			return {"then": "arrival" if Airport.ARR_FIXES.has(str(cmd.get("fix", ""))) else "vectors"}
 		"APPROACH":
 			var out := {"nm": Phraseology.distance_out(ac, rw if Airport.RWY.has(rw) else home), "runway": home}
-			if str(cmd.get("kind", "")) != "VIS": out["alt"] = int(ac.asg_alt if ac.asg_alt > 0.0 else snappedf(ac.alt(), 100.0))
+			if str(cmd.get("kind", "")) != "VIS": out["alt"] = int(told_ft if told_ft > 0.0 else ac.asg_alt if ac.asg_alt > 0.0 else snappedf(ac.alt(), 100.0))
 			else: out["sight"] = "field"
 			if not Sim.wx.is_vmc(): out["kind"] = _approach_for(str(cmd.get("kind", "")), "ILS")
 			return out
@@ -336,10 +341,10 @@ static func _on_runway(rw: String, me: Aircraft) -> String:
 		return "landing" if o.phase in [P.LANDING_ROLL, P.VACATING] else "crossing"
 	return ""
 
-static func complete(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
+static func complete(cmd: Dictionary, ac: Aircraft, pos: StringName, told_ft := 0.0) -> Dictionary:
 	var out := cmd.duplicate(true)
 	for i in 3: # later blanks can depend on earlier ones
-		var t := truth(out, ac, pos)
+		var t := truth(out, ac, pos, told_ft)
 		for s in slots(out, ac, pos):
 			if not out.has(s.key) and t.has(s.key): out[s.key] = t[s.key]
 	for s in slots(out, ac, pos): # decisions nobody made yet: the first sensible choice
@@ -356,8 +361,8 @@ static func complete(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictiona
 
 ## What a computer in the tower could fill in: the flight plan as printed on the strip (mistakes included), the runway the flight was given,
 ## where the radar sees it, and whatever follows from a choice already made. Never a judgement, a look out of the window or a decision.
-static func known(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Dictionary:
-	var t := truth(cmd, ac, pos); var out := {}
+static func known(cmd: Dictionary, ac: Aircraft, pos: StringName, told_ft := 0.0) -> Dictionary:
+	var t := truth(cmd, ac, pos, told_ft); var out := {}
 	var take := func(keys: Array) -> void:
 		for k in keys: if t.has(k): out[k] = t[k]
 	match str(cmd.get("t", "")):
@@ -433,9 +438,9 @@ static func _traffic_beside(ac: Aircraft, side: String) -> bool:
 	return Sim.aircraft.any(func(o): return o != ac and not o.on_ground and Units.dist_nm(o.pos, ac.pos) < 8.0 and absf(o.alt() - ac.alt()) < 2000.0 and (Units.turn(ac.heading, Units.bearing(ac.pos, o.pos)) > 0.0) == (side == "R"))
 
 ## [{key, level, label, given, right}], worst first. level: danger (could put two aircraft in one place) | wrong | missing
-static func check(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
+static func check(cmd: Dictionary, ac: Aircraft, pos: StringName, told_ft := 0.0) -> Array:
 	var out := []
-	var t := truth(cmd, ac, pos)
+	var t := truth(cmd, ac, pos, told_ft)
 	for s in slots(cmd, ac, pos):
 		var k: String = s.key
 		if not cmd.has(k) or cmd[k] == null or (cmd[k] is Array and cmd[k].is_empty()):
@@ -466,9 +471,9 @@ static func question(issue: Dictionary) -> String:
 
 ## Points for one transmission. seconds = time from first touch to Transmit.
 static func grade(cmds: Array, ac: Aircraft, pos: StringName, seconds := 0.0, help := "controller") -> Dictionary:
-	var issues := []; var right := 0; var total := 0
+	var issues := []; var right := 0; var total := 0; var ft := told(cmds)
 	for c in cmds:
-		var bad := check(c, ac, pos); issues.append_array(bad)
+		var bad := check(c, ac, pos, ft); issues.append_array(bad)
 		var l := slots(c, ac, pos).filter(func(s): return not s.optional or c.has(s.key))
 		var skipped := l.filter(func(s): return not c.has(s.key) and not bad.any(func(b): return b.key == s.key)).size() # left out with nothing to say: no harm, no points
 		total += l.size(); right += l.size() - bad.size() - skipped
@@ -509,7 +514,7 @@ static func _rwy(r: Variant) -> String: return "{rwy:%s}" % r
 static func _twy(n: Variant) -> String: return "{twy:%s}" % n
 static func _alt(ft: Variant) -> String: return "{alt:%d}" % int(ft)
 static func _nm(n: Variant) -> String: return "{nm:%d}" % int(n)
-static func _altimeter(a: Variant) -> String: return "{sqk:%04d}" % int(a)
+static func _altimeter(a: Variant) -> String: return "{alset:%04d}" % int(a)
 static func _app(k: Variant) -> String: return APPROACH.get(str(k), str(k))
 static func _who(cs: Variant) -> String:
 	var o := Phraseology.find_aircraft(cs)
@@ -629,7 +634,7 @@ static func phrase(cmd: Dictionary, ac: Aircraft, _pos: StringName, blanks := fa
 			if o != null and o.on_ground: w.lit("on the ground")
 			else: w.add("", "alt", _alt)
 		"ASK", "TELL_GEAR": w.add("", "what" if cmd.t == "ASK" else "gear", func(_x): return Phraseology._atc_part(cmd, _pos, ac, [cmd]))
-		"LIGHT": w.add("light gun: ", "signal", func(x): return str(x).replace("_", " "))
+		"LIGHT": w.add("signal lamp: ", "signal", func(x): return str(x).replace("_", " "))
 	return ", ".join(w.out)
 
 ## Values that are true but not worth words on the air, so the player still sees what was chosen.

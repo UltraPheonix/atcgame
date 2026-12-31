@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## Lines are written once as templates with tokens, and rendered twice: `text` for the screen ("heading 260") and
 ## `spoken` for the voice ("heading two six zero"). Tokens: {alt:3000} {hdg:260} {spd:190} {rwy:27L} {twy:A1} {vias:K G A} {nm:5}
-## {freq:118.300} {sqk:4521} {wind} {altim} {fix:SALTY} {proc:SALTY2} {fl:350} {let:B} {n:12} {mins:45} {gate:14} {typ:B738}
+## {freq:118.300} {sqk:4521} {alset:2992} {wind} {altim} {fix:SALTY} {proc:SALTY2} {fl:350} {let:B} {n:12} {mins:45} {gate:14} {typ:B738}
 ## {cs} = callsign, {fac} = the controller being called ("Halden Tower").
 
 const DIGITS := ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner"]
@@ -201,6 +201,7 @@ static func _token(k: String, a: String, ac: Aircraft, facility: String) -> Arra
 		"freq": return [frequency_text(a), frequency(a)]
 		"short": return ["." + a, "point " + digits(a)]
 		"sqk": return [a, digits(a)]
+		"alset": return ["%.2f" % (int(a) / 100.0), digits(a)]      # an altimeter setting: written with its point, as on every screen, and spoken without
 		"wind": return ["wind " + Sim.wx.wind_text(), wind(Sim.wx)]
 		"altim": return ["%.2f" % Sim.wx.altimeter, digits("%04d" % roundi(Sim.wx.altimeter * 100.0))]
 		"fix": return [a, fix(a)]

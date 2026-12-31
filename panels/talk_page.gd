@@ -153,7 +153,7 @@ func _freq() -> String: return "%s %s" % [PanelCommon.desk_name(panel.position_i
 
 func _paint_say() -> void:
 	var end := low(); on.draw_rect(Rect2(0, SAY, size.x, end - SAY), UiKit.UP); rows = []; said = ""; var a: Aircraft = panel.ac(); var line := _line(); var show: bool = brain.stack.any(func(c): return c.t == "LIGHT"); var r: Dictionary = brain.reply(); var sent: bool = brain.stack.is_empty() and r.get("wait", false) and str(r.get("atc", "")) != "" and panel.mine()
-	var cap := "Heard on " + _freq() if a == null else "" if not panel.mine() else "You will show with the signal lamp" if show else ("You said on " if sent else "You will say on ") + _freq(); var cw := UiKit.width(cap, S)
+	var cap := "Heard on " + _freq() if a == null else "" if not panel.mine() else "You will show with the signal lamp" if show else "You showed with the signal lamp" if sent and r.get("light", false) else ("You said on " if sent else "You will say on ") + _freq(); var cw := UiKit.width(cap, S)
 	if line[0] == "" or UiKit.width(line[0], S) <= W - cw - 30.0: UiKit.label(on, Rect2(X, SAY + 14, W, 36), cap, S, UiKit.DIM)
 	elif line[1] == UiKit.DIM: UiKit.label(on, Rect2(X, SAY + 14, W, 36), cap, S, UiKit.DIM); line = ["", UiKit.DIM]
 	else: cw = -30.0
@@ -250,7 +250,7 @@ func say(id: String) -> void:
 	if not panel.mine(): return
 	var t := id.get_slice("/", 0); var w := no(id) if brain.cmd_of(t).is_empty() or brain.is_fix() else ""; _alone = ""
 	if w != "": _why = ["%s: %s" % [_name(id), w], Time.get_ticks_msec() + 6000]; UiKit.click("error"); queue_redraw(); return
-	_why[0] = ""; if brain.is_fix(): brain.clear()
+	_why[0] = ""; if brain.is_fix(): brain.put_back()
 	if "/" in id:
 		if brain.cmd_of(t).is_empty(): _room_for(t); brain.pick(t)
 		if not brain.cmd_of(t).is_empty(): brain.open_blank(t, id.get_slice("/", 1))
@@ -292,7 +292,7 @@ func _stay() -> void: var c := Route.order(brain); if not c.is_empty(): brain.op
 
 func take_out() -> void:
 	var t: String = _alone if _alone != "" else brain.editing; var c: Dictionary = brain.cmd_of(t); var k: String = brain.blank if _alone == "" else ""; var id := "%s/%s" % [t, k]; _alone = ""
-	if brain.is_fix(): brain.erase()
+	if brain.is_fix(): brain.put_back()
 	elif Words.NOTHING.has(id): brain.set_value(k, Words.NOTHING[id])
 	elif k != "" and brain.slot(c, k).get("optional", false) and c.has(k): c.erase(k); c._by.erase(k); brain.close_editor(); brain.changed()
 	elif brain.stack.size() == 1: brain.erase()

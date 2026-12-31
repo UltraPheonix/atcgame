@@ -16,7 +16,7 @@ func _other_keys(b: Node) -> void:
 	for f: Array in FIELDS: if Answers.can(b, f[0]): fields.append(_field(b, f))
 	if b.stack.is_empty(): return
 	var n: int = b.stack.size(); var open := []; for c in b.stack: for q in b.open_blanks(c): open.append([str(c.t), str(q.key)])
-	var was := keys; keys = [{"id": "say_" + str(b.stack[0].t), "text": Words.first(Words.missing(open[0][0], open[0][1])) if not open.is_empty() else ["Say it", "Say both", "Say all three", "Say all four"][mini(n, 4) - 1], "main": open.is_empty(), "do": _say_it.bind(b, b.stack[0].t), "tell": ""}]
+	var was := keys; keys = [{"id": "say_" + str(b.stack[0].t), "text": Words.first(Words.missing(open[0][0], open[0][1])) if not open.is_empty() else ["Say it", "Say both", "Say all three", "Say all four", "Say all five"][mini(n, 5) - 1], "main": open.is_empty(), "do": _say_it.bind(b, b.stack[0].t), "tell": ""}]
 	if Answers.can(b, "APPROACH"): var on: bool = not b.cmd_of("APPROACH").is_empty(); keys.append({"id": "beam", "text": ("Without the beam " if on else "And the beam ") + StripLogic.landing_runway(_ac), "main": false, "do": _beam.bind(b), "tell": ""})
 	keys.append({"id": "more", "text": "More", "main": false, "do": func(): b.touches += 1; house.to_radio(), "tell": ""})
 	for k in keys: for o in was: if o.id == k.id and o.has("r"): k.r = o.r

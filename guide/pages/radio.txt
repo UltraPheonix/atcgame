@@ -90,6 +90,6 @@ A plane in trouble goes first. Everybody else can wait.
 " Pilot | Mayday, mayday, mayday, Northcoast 312, we've lost an engine.
 " You | Northcoast 312, roger, runway 27R is yours, wind 260 at 8, cleared to land, fire trucks are standing by.
 ## A plane that cannot hear you
-It sends the code 7600. Show it a light with the light gun. The gun hangs above the Tower desk, and the keys 1 to 6 choose the signal. Steady green means: you may land.
+It sends the code 7600. Show it a light with the signal lamp. The lamp hangs above the Tower desk, and the keys 1 to 6 choose the signal. Or press *Light signal* under the radio screen. Steady green means: you may land.
 ## The emergency frequency
 Every radio in the world listens to [[emergency]]. The set for it is on the station console.
