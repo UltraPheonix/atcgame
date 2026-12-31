@@ -167,7 +167,7 @@ static func desk_circuit(panel_id: String) -> String:
 	if panel_id.begins_with("ramp_"): return "desk_ramp"
 	if panel_id == "flow" or panel_id.begins_with("flow_") or panel_id.begins_with("sys_"): return "desk_ops"
 	if panel_id.begins_with("boss_"): return "desk_boss"
-	return "desk_del" if panel_id == "delivery" else ("alarms" if panel_id == "emergency" else "shared")
+	return "alarms" if panel_id == "emergency" else "shared"
 
 ## The jobs behind a screen: its own line in NEEDS, else the one of its family ("radar_twr" -> "radar")
 static func needs(panel_id: String) -> Array: return NEEDS.get(panel_id, NEEDS.get(panel_id.get_slice("_", 0), []))

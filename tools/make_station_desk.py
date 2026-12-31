@@ -34,7 +34,7 @@ def rows():
 SCREENS = rows()
 def in_corner(s, a): p = go(G0, GT, a); return T(s * m_(p[0]), p[1], p[0]) @ RY(-s * TURN / 2) @ RX(-(90 - GT) * .93) @ T(0, 0, .004)      # the slope between two faces, a metres above its foot: the speakers, and above them the clock (left) and the lamps (right)
 # which screen of the game stands where, and where the desks stand: seat (x, z), floor, turn
-STATIONS = {st: {"voice": "voice_" + st.lower(), "map": "work_" + st.lower(), "radio": "talk_" + st.lower()} for st in ("TWR", "GND", "APP",)}
+STATIONS = {st: {"voice": "voice_" + st.lower(), "map": "work_" + st.lower(), "radio": "talk_" + st.lower()} for st in ("TWR", "GND", "APP", "DEL",)}
 STAND = {"TWR": (1.10, 50.0, -5.52, 0.0), "GND": (-1.60, 50.0, -5.52, 0.0), "DEL": (-4.4689, 50.0, -3.3375, 45.0), "APP": (0.0, 45.5, -4.76, 0.0)}
 def base(st): x, y, z, a = STAND[st]; return T(x, y, z) @ RY(a)
 def tilt(f, x, y, z, t): return FACE[f] @ T(x, y, z) @ RX(-(90 - t))      # local +z is the front of the glass
