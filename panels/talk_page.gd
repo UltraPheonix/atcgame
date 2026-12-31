@@ -50,7 +50,7 @@ func paint() -> void:
 	if a == null: _nobody_there()
 	elif page() == "other": _far(a)
 	else: _order_of(a)
-	waits.queue_redraw(); meter.queue_redraw()
+	waits.visible = _since >= 0.0; waits.queue_redraw(); meter.queue_redraw()
 
 func _bar() -> void:
 	draw_rect(Rect2(0, 0, size.x, HEADLINE), UiKit.UP); var s := state(); UiKit.label(self, Rect2(PAD, 0, 120, HEADLINE), "Radio", Style.S_HEADLINE, UiKit.ON, UiKit.LEFT, true); UiKit.label(self, Rect2(PAD + 104, 0, 160, HEADLINE), str(Airport.FREQ.get(panel.position_id, "")), Style.S_HEADLINE, UiKit.TEXT)
@@ -147,7 +147,7 @@ func _choice_row() -> Dictionary:
 	var m := Answers.main_of(brain.stack); var l := [it("cmd_" + m, _name(m), brain.open_editor.bind(m), {"on": true})]
 	for t: String in Answers.ALSO.get(m, []) + LEAD: if t != m and not t in ["CONTACT", "EXIT", "GO_AROUND", "CANCEL_TAKEOFF"] and Answers.can(brain, t) and brain.cmd_of(t).is_empty() and l.all(func(q): return q.id != "say_" + t): l.append(it("say_" + t, _name(t), _instead.bind(t)))
 	l.append(it("more", "\u2026", brain.close_editor, {"stay": true})); return {"cap": "Order", "items": l}
-const NAMED := {"HOLD_POSITION": "Hold position", "CONTINUE_TAXI": "Go on", "GIVE_WAY": "Give way", "LUAW": "Line up and wait", "GO_AROUND": "Go around", "CANCEL_TAKEOFF": "Stop, no take-off", "CONTINUE": "Keep coming", "CONTACT": "Send on", "SAY_AGAIN": "Say again", "STANDBY": "Stand by", "ROGER": "Roger", "LIGHT": "Light signal", "PUSHBACK": "Push back", "TAXI": "Taxi", "TRAFFIC": "Traffic", "EXIT": "Where to leave"}
+const NAMED := {"HOLD_POSITION": "Hold position", "CONTINUE_TAXI": "Go on", "GIVE_WAY": "Give way", "LUAW": "Line up", "GO_AROUND": "Go around", "CANCEL_TAKEOFF": "Stop, no take-off", "CONTINUE": "Keep coming", "CONTACT": "Send on", "SAY_AGAIN": "Say again", "STANDBY": "Stand by", "ROGER": "Roger", "LIGHT": "Light signal", "PUSHBACK": "Push back", "TAXI": "Taxi", "TRAFFIC": "Traffic", "EXIT": "Where to leave"}
 func _name(t: String) -> String: var c: Dictionary = brain.cmd_of(t); return "Cross " + StripLogic.cross_runway(panel.ac()) if t == "CROSS" and c.is_empty() else Answers.words({"t": "CROSS", "runway": c.get("runway", "")}, panel.ac()) if t == "CROSS" else str(NAMED.get(t, NAMES.get(t, t.capitalize())))
 ## Another order instead of this one; what goes with it (traffic, wind, the next desk) stays.
 func _instead(t: String) -> void:
@@ -281,6 +281,10 @@ func _say_box(s: Dictionary, fact: Array, y: float) -> void:
 		ly += Style.SAY_LINE
 	if fact[0] != "": UiKit.label(self, Rect2(x, ly, r.size.x - 30, 34), fact[0], Style.S_ROW, fact[1])
 
+## At the first call a desk also says its own name, as in brain.preview(): what stands here is what the pilot hears.
+func _items(a: Aircraft) -> Array:
+	var out := super._items(a); var head := "%s, %s," % [Phraseology.callsign_text(a), Phraseology.facility(panel.position_id, a)]; if str(brain.preview()).begins_with(head): out[0].s = head
+	return out
 ## A word of the sentence. One that is still open is orange and opens its row.
 func _item(q: Dictionary, y: float) -> void:
 	var at := Vector2(q.x, y + _fs); var open: bool = q.st == "open"; UiKit.text(self, at, q.text, _fs, UiKit.WAIT if open else UiKit.ON)

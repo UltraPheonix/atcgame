@@ -138,7 +138,7 @@ func _chat() -> void:
 	P._chat(a, b); Bus.game_state_changed.emit(Game.State.MENU); check(P._todo.is_empty() and a.state == Coworker.AWAY, "people stay when the shift is left"); P.begin(); await wait(0.5); check(People.at(&"GND") != null, "nobody comes for the next shift")
 
 func _zoom() -> void:
-	var p := People.at(&"GND"); pl.go_to_position(&"GND"); await wait(1.5); check(p.look.root.visible, "samuel is not to be seen from his side"); pl.focus_panel("strips_gnd"); await wait(1.5); check(not p.look.root.visible, "samuel sits between the player and the screen (head %.2f m from the eye)" % P._cam.distance_to(p.eyes())); pl.unfocus(); await wait(1.5); check(p.look.root.visible, "samuel does not come back after the look at his screen")
+	var p := People.at(&"GND"); pl.go_to_position(&"GND"); await wait(1.5); check(p.look.root.visible, "samuel is not to be seen from his side"); pl.focus_panel("work_gnd"); await wait(1.5); check(not p.look.root.visible, "samuel sits between the player and the screen (head %.2f m from the eye)" % P._cam.distance_to(p.eyes())); pl.unfocus(); await wait(1.5); check(p.look.root.visible, "samuel does not come back after the look at his screen")
 
 func _solid() -> void:
 	var p := People.at(&"GND"); await until(func(): return p.is_free(), 10.0); var b := Basis(Vector3.UP, p.yaw); pl.global_position = t.to_global(p.at + b * Vector3(0, 0, 1.5)); pl.yaw = p.yaw; await wait(1.0)

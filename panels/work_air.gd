@@ -19,6 +19,9 @@ func _wx_params() -> void: super(); (wx_rect.material as ShaderMaterial).set_sha
 # ------------------------------------------------------------------ what the glass asks its map
 func spot(a: Aircraft) -> Vector2: return tracks[a.id].px if tracks.has(a.id) and tracks[a.id].get("vis", false) else Vector2.INF
 func whole() -> bool: return false
+## No radar, no planes: its computers, the cable to it, or the antenna itself (systems/startup).
+static func blind() -> bool: var b: Building = Game.building; return b != null and (b.server_for("radar") == "" or not b.links.radar or Startup.it != null and Startup.it.b == b and not Startup.it.radar_ok())
+func _seen(ac: Aircraft) -> bool: return not blind() and super(ac)
 func ways() -> Array: return _ways
 var danger: Dictionary:
 	get: return {} if _alarm.is_empty() else {"text": _alarm.text if _alarm.bad else "", "ac": _alert_of}
@@ -56,7 +59,7 @@ func _layout_blocks(dt: float) -> void:
 	for id in blocks: under.append(blocks[id].grow(3.0)); under.append(Rect2(tracks[id].px, Vector2.ZERO).grow(16.0))
 	if slip.has_area(): under.append(slip)
 	map.give_way(under)
-func _shown_now() -> int: return hash([super(), Game.hovered, opt, UiKit.composer().stack if UiKit.composer() != null and UiKit.composer().pos == position_id else []])
+func _shown_now() -> int: return hash([super(), Game.hovered, opt, blind(), UiKit.composer().stack if UiKit.composer() != null and UiKit.composer().pos == position_id else []])
 
 # ------------------------------------------------------------------ drawing
 func _len(a: Aircraft) -> float: return UiKit.plane_px(a.type, Style.MAP_PLANE_BIG if _full(a) else Style.MAP_PLANE_FAR)
@@ -64,6 +67,7 @@ func _ahead(t: Dictionary) -> Vector2: return _px(t.pos + Units.dir(t.track) * t
 
 func _draw_targets() -> void:
 	var sel := Game.selected; _draw_spacing()
+	if blind(): var y := map.size.y * 0.5 - 90.0; UiKit.label(tl, Rect2(LEFT, y, map.size.x - LEFT, 50), "No picture from the radar", Style.S_NAME, UiKit.BAD, UiKit.CENTER, true); UiKit.label(tl, Rect2(LEFT, y + 50, map.size.x - LEFT, 40), "You can still talk to everybody. Ask the crews how high they are.", Style.S_LIST, UiKit.TEXT, UiKit.CENTER)
 	for id in tracks:
 		var t: Dictionary = tracks[id]; if not t.get("vis", false): continue
 		var ac: Aircraft = t.ac; var p: Vector2 = t.px; var mine := _own(ac); var c := UiKit.BAD if _bad(ac) else UiKit.WAIT if mine and ac.request != &"" else UiKit.ac_color(ac); if not _full(ac) and not _bad(ac): c = Color(c, 0.6)

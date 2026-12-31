@@ -171,7 +171,7 @@ func _label(d: float, o: Dictionary) -> void:
 		labels.add(a.id, p, a.callsign, w[0], UiKit.ac_color(a), {"far": far, "on": sel or hot, "r": r, "prio": 3.0 if sel or bad else 2.0 if not far else 1.0, "pref": 0, "col2": UiKit.BAD if bad and not far else w[1]})
 	_in_line(coming, room, slip, o.ends)
 	for q: Dictionary in _cars_named(): labels.add(q.id, q.p, q.name, "", "car", {"far": true, "r": 9.0, "prio": 1.5, "col2": UiKit.CAR})
-	labels.solve(room, d, solid, [14.0, 28.0, 48.0, 76.0, 110.0, 150.0])
+	labels.solve(room, d, solid, [14.0, 28.0, 48.0, 76.0, 110.0, 150.0, 200.0])
 	for id in labels.rects.keys(): if not Rect2(Vector2.ZERO, size).encloses(labels.rects[id]): labels.rects.erase(id)
 
 ## Who comes in has his name right below him, one beside the other; only where that is too narrow a name goes one row lower.

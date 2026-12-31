@@ -127,8 +127,8 @@ func _battery() -> void:
 
 func _server() -> void:
 	fresh(); s.trouble.trigger("server_hang"); go(2.0); odd_are(also(of("asde", "no_signal"), "asde", "no_signal"), "ground radar hangs"); radios(true, "ground radar hangs"); rooms({"cab": 1, "lamps": 1}, "ground radar hangs"); runway({"09L/27R": 1}, "ground radar hangs")
-	check(t.panels.asde_gnd.machine.feed == "Ground radar", "feed name: " + t.panels.asde_gnd.machine.feed); check(toasts.size() == 1 and "Ground radar" in toasts[0][0], "message: %s" % [toasts])
-	s.b.restart_server("surface"); go(24.0); all_well("ground radar restarted"); check(points > 0, "points"); check(t.panels.asde_gnd.hz_max == 0.0, "picture rate restored")
+	check(t.panels.work_gnd.content.field.blind() and t.panels.work_gnd.machine.state == Machine.S.RUN, "the map of Ground does not say that its radar is gone"); check(toasts.size() == 1 and "Ground radar" in toasts[0][0], "message: %s" % [toasts])
+	s.b.restart_server("surface"); go(24.0); all_well("ground radar restarted"); check(points > 0, "points"); check(not t.panels.work_gnd.content.field.blind(), "no picture after the restart")
 	fresh(); s.trouble.trigger("server_hang", {"id": "wx"}); go(1.0); s.b.set_server("wx", false); go(1.0); s.b.set_server("wx", true); go(18.0); all_well("weather server switched off and on")
 
 func _radar() -> void:
@@ -164,7 +164,7 @@ func _cooling() -> void:
 	fresh(); s.trouble.trigger("cooling_fails"); go(485.0); check(points == 0, "points for nothing"); go(200.0); all_well("the technician fixed the cooling")
 
 func _breakers() -> void:
-	var gnd := {}; for id in ["strips_gnd", "asde_gnd", "gates_gnd", "command_gnd", "voice_gnd", "bar_gnd", "bar_gnd_l", "bar_gnd_r"]: gnd[id] = "dark"
+	var gnd := {}; for id in ["work_gnd", "talk_gnd", "voice_gnd"]: gnd[id] = "dark"
 	for c in [["desk_gnd", gnd, {}, {}], ["lights_s", {}, {"09R/27L": 0.0, "09L/27R": 1.0, "als": 1.0, "twy": 1.0}, {}], ["cab_lights", {}, {}, {"cab": 0.0, "radar": 1.0, "lamps": 1.0}], ["lamps", {}, {}, {"cab": 1.0, "lamps": 0.0}], ["lights_twy", {}, {"twy": 0.0, "09R/27L": 1.0}, {}], ["beacon", {}, {"beacon": 0.0, "09R/27L": 1.0}, {"roof": 0.0}], ["sensors", also(of("weather", "no_signal"), "weather", "no_signal"), {}, {}]]:
 		fresh(); check(s.trouble.trigger("breaker_trips", {"id": c[0]}), "did not trip"); go(3.0); odd_are(c[1], c[0] + " tripped"); runway(c[2], c[0] + " tripped"); rooms(c[3], c[0] + " tripped"); radios(true, c[0] + " tripped"); check(s.lights.emergency < 0.01, "emergency lights for one breaker"); check(toasts.size() >= 1 and Building.CIRCUITS[c[0]][0] in toasts[0][0], "message %s" % [toasts])
 		s.b.set_breaker(c[0], false); go(0.5); s.b.set_breaker(c[0], true); go(40.0); all_well(c[0] + " reset"); check(points > 0, "points for the breaker")

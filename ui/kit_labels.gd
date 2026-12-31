@@ -34,6 +34,9 @@ func solve(bounds: Rect2, dt := 1.0, solid := [], lens := [20.0, 38.0, 64.0, 100
 	for it in items: far = maxf(far, float(it.o.get("r", 12.0)))
 	rects = tags.place(free, bounds, lens.map(func(l): return l * k), dt, far * 1.4, solid)
 	for it in fixed: rects[it.key] = it.o.at
+	if big: # no room at all: the name of a plane that another desk talks to is left out, a touch on the plane shows it
+		for it in items:
+			if it.o.get("far", false) and rects.has(it.key) and items.any(func(q): return q.key != it.key and rects.has(q.key) and rects[q.key].grow(-2.0).intersects(rects[it.key].grow(-2.0))): rects.erase(it.key)
 
 func draw(ci: CanvasItem) -> void:
 	for it in items: # all lines before the first word

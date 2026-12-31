@@ -3,7 +3,7 @@ extends RefCounted
 ## screen really changes, and the glass shows it. A control without a check here is an error, so nobody can add a dead one.
 ##   --pos=twr (only this desk)
 var tree: SceneTree; var fails := []; var said := []; var n_ok := 0; var _calls := 0
-const IDS := {&"DEL": ["voice_del", "strips_del", "delivery", "departures_del", "command_del"], &"GND": ["voice_gnd", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"], &"TWR": ["voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr"], &"APP": ["voice_app", "strips_app", "radar_app", "order_app", "command_app"]}
+const IDS := {&"DEL": ["voice_del", "work_del", "talk_del"], &"GND": ["voice_gnd", "work_gnd", "talk_gnd"], &"TWR": ["voice_twr", "work_twr", "talk_twr"], &"APP": ["voice_app", "work_app", "talk_app"]}
 const Turnaround := preload("res://tower/interior/ramp_list.gd")
 const Ramp := preload("res://tower/interior/ramp_map.gd")
 
@@ -39,7 +39,7 @@ func run() -> Array:
 		_step(1300.0 if pos == &"DEL" else 1700.0); Game.staffing = {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}; Bus.staffing_changed.emit(); Game.set_active_position(pos); _step(550.0 if pos == &"DEL" else 150.0)
 		for id: String in IDS[pos]:
 			var p := PanelScreen.new().setup(id); tree.root.add_child(p)
-			for i in (130 if id.begins_with("radar") else 4): await tree.process_frame      # a radar needs a turn of its beam to find the planes
+			for i in (130 if id == "work_app" else 4): await tree.process_frame      # a radar needs a turn of its beam to find the planes
 			ok(p.strip != null, id + " has no strip")
 			if p.strip != null: for c: String in p.strip.items: await _try(pos, id, p, c)
 			p.queue_free(); await tree.process_frame
@@ -56,14 +56,14 @@ func _try(pos: StringName, id: String, p: PanelScreen, k: String) -> void:
 			if id == "asde_gnd" and k == "move" or id == "asde_twr" and k == "move": p.strip.control("zoom").turn(1); p.strip.control("zoom").turn(1)
 			if k in ["labels", "ahead", "routes"]: Game.select(null)
 			if k == "listen": c.picked = &"GUARD"
-			if k == "labels" and id.begins_with("radar"): c._set_view(Vector2.ZERO, 40.0)
+			if k == "labels" and id == "work_app": c.air._set_view(Vector2.ZERO, 40.0)
 			var get := func() -> Variant: return p.strip.bright if d.kind == "bright" else d.read.call()
 			h.poll(false); var v0: Variant = get.call(); var g0: int = await _glass(p); var way := 1
 			if not h.turn(1) or get.call() == v0: way = -1; h.turn(-1)
 			var v1: Variant = get.call(); ok(str(v1) != str(v0), "%s: turning it changes nothing (%s)" % [what, v0])
-			if id.begins_with("radar"): await _wait(110)      # off screen it only looks every second and a half
+			if id == "work_app": await _wait(110)      # off screen it only looks every second and a half
 			var g1: int = await _glass(p)
-			if not d.kind == "bright" and not k in ["rain", "routes", "mva", "ahead"] and not (k == "volume" and id.begins_with("command")): ok(g0 != g1, "%s: the glass looks the same after %s became %s (%d words%s)" % [what, v0, v1, said.size(), ", %d planes seen, range %s, %d names" % [c.tracks.size(), c.map.range_nm, c.blocks.size()] if "tracks" in c else ""]) # those draw no words: a picture is compared in station_look --turn
+			if not d.kind == "bright" and not k in ["rain", "routes", "mva", "ahead"] and not (k == "volume" and id.begins_with("talk")): ok(g0 != g1, "%s: the glass looks the same after %s became %s (%d words%s)" % [what, v0, v1, said.size(), ", %d planes seen, range %s, %d names" % [c.tracks.size(), c.map.range_nm, c.blocks.size()] if "tracks" in c else ""]) # those draw no words: a picture is compared in station_look --turn
 			h.turn(-way); h.poll(false); ok(str(get.call()) == str(v0) or v0 == null, "%s: turned back it is %s and not %s" % [what, get.call(), v0])
 		"list": await _list(id, p, k, h)
 		_: await _press(pos, id, p, k, h)

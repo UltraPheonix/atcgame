@@ -34,7 +34,7 @@ def rows():
 SCREENS = rows()
 def in_corner(s, a): p = go(G0, GT, a); return T(s * m_(p[0]), p[1], p[0]) @ RY(-s * TURN / 2) @ RX(-(90 - GT) * .93) @ T(0, 0, .004)      # the slope between two faces, a metres above its foot: the speakers, and above them the clock (left) and the lamps (right)
 # which screen of the game stands where, and where the desks stand: seat (x, z), floor, turn
-STATIONS = {st: {"voice": "voice_" + st.lower(), "map": "work_" + st.lower(), "radio": "talk_" + st.lower()} for st in ("TWR",)}
+STATIONS = {st: {"voice": "voice_" + st.lower(), "map": "work_" + st.lower(), "radio": "talk_" + st.lower()} for st in ("TWR", "GND",)}
 STAND = {"TWR": (1.10, 50.0, -5.52, 0.0), "GND": (-1.60, 50.0, -5.52, 0.0), "DEL": (-4.4689, 50.0, -3.3375, 45.0), "APP": (0.0, 45.5, -4.76, 0.0)}
 def base(st): x, y, z, a = STAND[st]; return T(x, y, z) @ RY(a)
 def tilt(f, x, y, z, t): return FACE[f] @ T(x, y, z) @ RX(-(90 - t))      # local +z is the front of the glass
@@ -44,7 +44,7 @@ def patch_layout():
     """Our screens into tower/layout.gd (also after tools/make_tower.py has written it)."""
     import re
     p = ROOT + "/tower/layout.gd"; s = open(p).read(); a = s.index("const PANELS := {"); b = s.index("\n}\n", a); body = s[a:b]
-    for st in STATIONS: body = re.sub(r'(?m)^\t"(?:%s)": \[[^\]]*\],\n' % "|".join(q % st.lower() for q in ("strips_%s", "asde_%s", "radar_%s", "command_%s", "bar_%s", "bar_%s_l", "bar_%s_r")), "", body)      # the screens of the older desks
+    for st in STATIONS: body = re.sub(r'(?m)^\t"(?:%s)": \[[^\]]*\],\n' % "|".join([q % st.lower() for q in ("strips_%s", "asde_%s", "radar_%s", "gates_%s", "order_%s", "departures_%s", "command_%s", "bar_%s", "bar_%s_l", "bar_%s_r")] + ["delivery"] * (st == "DEL")), "", body)      # the screens of the older desks
     for i, t in panel_places().items():
         line = '\t"%s": %s,' % (i, t); body, n = re.subn(r'(?m)^\t"%s": \[[^\]]*\],$' % i, lambda m: line, body)
         if not n: body += "\n" + line

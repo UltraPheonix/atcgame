@@ -47,6 +47,7 @@ func _now() -> void: page.tick(0.6); page.the_map().tick(1.0); page.list.tick(0.
 
 # ------------------------------------------------------------------ what it does
 func _behaves() -> void:
+	Settings.set_v("game/help", "trainee", false)
 	var g := PanelScreen.new().setup("work_" + String(desk).to_lower()); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("labels") and g.strip.items.has("pick"), "a metal strip under the map glass")
 	if g.strip != null: for id: String in g.strip.items: var h: Vector3 = g.strip.items[id].position; ok(absf(h.x) < g.strip.width * 0.5, "%s stands beside the strip" % id)
 	g.free(); g = PanelScreen.new().setup("talk_" + String(desk).to_lower()); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("transmit"), "a metal strip with Transmit under the radio glass"); g.free()
@@ -76,6 +77,7 @@ func _behaves() -> void:
 	if desk == &"TWR": page.set_mode("air"); await _frames(3); ok(page.air.is_visible_in_tree() and not page.field.is_visible_in_tree(), "Air shows the radar"); page.set_mode("field")
 	page.unfold(true); ok(page.status.visible, "the top line unfolds"); page.unfold(false)
 	await _asked_for(); await _card_and_labels(); await _all_orders()
+	await _blind()
 	# say it, with the card and with the big key
 	for way in ["card", "radio"]:
 		Game.select(null); brain._drafts.clear(); brain.clear(); x = await _until_open(); ok(x != null, "nobody called afterwards"); if x == null: return
@@ -84,6 +86,14 @@ func _behaves() -> void:
 		if way == "card": await _touch(view, page.answer.position + k.r.get_center())
 		else: await _touch(side, k.r.get_center())
 		ok(brain.stack.is_empty(), "a touch on the %s sends the order" % way)
+
+## No radar, no planes, and the map says why. Who waits still stands at the left edge.
+func _blind() -> void:
+	if desk == &"DEL": return
+	Game.select(null); var b := Game.building; Game.building = Building.new(); for k in ["radar_a", "radar_b", "surface"]: Game.building.break_part(k)
+	Game.building.step(0.1); _run(6.0); await _now(); var m: Control = page.the_map(); ok(m.blind(), "the map does not notice that its radar is gone")
+	for a: Aircraft in Sim.aircraft: if m.spot(a) != Vector2.INF: ok(false, "%s is seen without a radar" % a.callsign); break
+	ok(not page.list.rows.is_empty(), "the list is empty without a radar"); Game.building = b; _run(6.0); await _now(); ok(Sim.aircraft.any(func(a): return m.spot(a) != Vector2.INF), "nobody comes back with the radar")
 
 ## What a pilot has asked for by name is filled in, also for a controller who decides the rest alone.
 func _asked_for() -> void:

@@ -3,9 +3,9 @@ extends RefCounted
 ## The curved desks of the stations: where they stand, in the frame of the tower. A place is [origin, x, y, z axis] as 12 numbers.
 const TOP := 0.7
 const EYE := 1.46
-const DESKS := {"GND": [-1.6, 50.0, -5.52, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0], "DEL": [-4.4689, 50.0, -3.3375, 0.7071, 0.0, -0.7071, 0.0, 1.0, 0.0, 0.7071, 0.0, 0.7071], "APP": [0.0, 45.5, -4.76, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}
+const DESKS := {"DEL": [-4.4689, 50.0, -3.3375, 0.7071, 0.0, -0.7071, 0.0, 1.0, 0.0, 0.7071, 0.0, 0.7071], "APP": [0.0, 45.5, -4.76, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]}
 ## which screen of the game stands where on the desk
-const SCREENS := {"GND": {"voice": "voice_gnd", "planes": "strips_gnd", "large": "asde_gnd", "second": "gates_gnd", "talk": "command_gnd", "bar_l": "bar_gnd_l", "bar": "bar_gnd", "bar_r": "bar_gnd_r"}, "DEL": {"voice": "voice_del", "planes": "strips_del", "large": "delivery", "second": "departures_del", "talk": "command_del", "bar_l": "bar_del_l", "bar": "bar_del", "bar_r": "bar_del_r"}, "APP": {"voice": "voice_app", "planes": "strips_app", "large": "radar_app", "second": "order_app", "talk": "command_app", "bar_l": "bar_app_l", "bar": "bar_app", "bar_r": "bar_app_r"}}
+const SCREENS := {"DEL": {"voice": "voice_del", "planes": "strips_del", "large": "delivery", "second": "departures_del", "talk": "command_del", "bar_l": "bar_del_l", "bar": "bar_del", "bar_r": "bar_del_r"}, "APP": {"voice": "voice_app", "planes": "strips_app", "large": "radar_app", "second": "order_app", "talk": "command_app", "bar_l": "bar_app_l", "bar": "bar_app", "bar_r": "bar_app_r"}}
 ## the bare metal under the voice panel, 0.36 x 0.10 m, in the frame of the desk; y runs up the slope, z comes out of the metal
 const PLATE := [-0.6778, 0.75, -0.3, 0.7431, 0.0, -0.6691, -0.5547, 0.5592, -0.6161, 0.3742, 0.829, 0.4156]
 ## the middle of the slope between two faces, above the speakers: the clock and the lamps; z comes out of the metal
