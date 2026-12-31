@@ -12,6 +12,7 @@ var b: BossBrain
 var q: BossRequests
 var args := {}
 
+var disks := {}                          ## kind -> [what was saved in the middle, number, time, callsign]
 func ok(c: bool, t: String) -> void: if not c: fails.append(t)
 func hush() -> void: b.director._next = 1e12; b.director._large = 1e12; b.director.left = 1e12; b.director._story = 1e12; b.incidents._soon.clear(); b.phones._next = 1e12
 func fresh(over := {}) -> void:
@@ -30,7 +31,8 @@ func run() -> Array:
 	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	ok(not BossRequests.LIVE, "the requests are switched on in the game before everything is joined")
 	var l: Array = args.only.split(",") if args.has("only") else KINDS
-	for k: String in l: if KINDS.has(k): await _one(k)
+	for k: String in l: if KINDS.has(k): var t0 := Time.get_ticks_msec(); await _one(k); print("  %-8s %d s of real time" % [k, (Time.get_ticks_msec() - t0) / 1000])
+	if not disks.is_empty(): await _days_later()
 	if not args.has("only") or args.only.contains("people"): await _people()
 	if not args.has("only") or args.only.contains("claims"): await _claims()
 	if not args.has("only") or args.only.contains("change"): await _change()
@@ -41,7 +43,7 @@ func run() -> Array:
 # ------------------------------------------------------------------ one of every kind
 ## What the airport needs for it. Nothing is invented for the request itself
 func _ground(k: String) -> void:
-	await fresh({"hour": 19.2 if k == "early" else 16.5, "seed": {"horses": 5}.get(k, 7)}); go(420.0)
+	await fresh({"hour": 19.2 if k == "early" else 16.5, "seed": {"horses": 5, "early": 11}.get(k, 7)}); go(420.0)
 	if k == "own": b.upkeep.cond.chillers = 34.0; b.upkeep.stock.filter = 2; b.staff.p.bea.state = "free"
 	if k == "hunch": b.runways.rate = 30
 	if k == "early": b.upkeep.cond.runway_n = 50.0; Sim.wx.precip_rate = 0.0
@@ -55,12 +57,12 @@ func _one(k: String) -> void:
 	var a := q.say(r.id, "yes"); ok(a.ok and r.state == "promised", "%s: a yes is no promise: %s" % [k, r.state]); ok(not b.gates._visits.is_empty(), "no planes")
 	var w := q.book.one(r.word); ok(not w.is_empty() and w.state == "open" and w.due > b.time and w.who == "boss", "%s: the promise is not in the book" % k)
 	var row: Array = q.rows().filter(func(x: Dictionary) -> bool: return x.id == r.id); ok(row.size() == 1 and row[0].now != "" and row[0].what != "", "%s: it is not on the page" % k)
-	var before: float = q.trust(r.party) if not r.party.begins_with("airline:") else float(q.faith.get(r.party, 0.0)); var asked: float = b.time; var moved: Array = _state(k, r); go(2.0); ok(k == "hunch" or k == "horses" or _state(k, r) == moved, "%s: the yes alone has moved something" % k)
+	var before: float = q.trust(r.party) if not r.party.begins_with("airline:") else float(q.faith.get(r.party, 0.0)); var asked: float = b.time; var moved: Array = _state(k, r); go(2.0); ok(k == "hunch" or k == "horses" or _state(k, r) == moved, "%s: the yes alone has moved something" % k); _middle(k, r)
 	until(func() -> bool: _do(k, r); return q.over(r), 7200.0)
 	ok(r.state in ["kept", "late"], "%s: cannot be kept with the orders of the desk: %s, %s, %s" % [k, r.state, r.end, q._kind(r).words(r, r.terms)])
 	ok(q.book.one(r.word).state == "kept", "%s: the book says %s" % [k, q.book.one(r.word).state]); if r.state == "kept": ok((q.trust(r.party) if not r.party.begins_with("airline:") else float(q.faith.get(r.party, 0.0))) > before - 1.0, "%s: they think less of you after a kept word" % k)
 	print("  %-8s asked after %4d s, %s after %4d s: %s, now: %s" % [k, asked - t, r.state, b.time - asked, q._kind(r).words(r, r.terms), r.end])
-	await _forgotten(k); await _middle(k)
+	await _forgotten(k)
 ## Everything he speaks about is there
 func _real(k: String, r: Dictionary) -> void:
 	var f: Dictionary = r.ref; var c: Dictionary
@@ -119,18 +121,23 @@ func _worst(r: Dictionary) -> String:
 	return "1"
 
 # ------------------------------------------------------------------ put away in the middle
-func _middle(k: String) -> void:
-	await _ground(k); var r := _call(k); if r.is_empty(): return
-	q.pick_up(r.id); q.say(r.id, "yes"); go(60.0); var paper: Variant = JSON.parse_string(JSON.stringify(q.save())); ok(paper is Dictionary, "%s: it does not fit on paper" % k)
-	var disk: Dictionary = bytes_to_var(var_to_bytes(q.save())); var n := q.list.size()
+## The paper is written while the word is open. It must say the same when it is read again, from the disk and from JSON
+func _middle(k: String, r: Dictionary) -> void:
+	var paper: Variant = JSON.parse_string(JSON.stringify(q.save())); ok(paper is Dictionary, "%s: it does not fit on paper" % k)
+	var disk: Dictionary = bytes_to_var(var_to_bytes(q.save())); var n := q.list.size(); disks[k] = [disk, r.id, r.t, r.ref.get("cs", "")]
 	for d: Variant in [disk, paper]:
 		var other := BossRequests.new(b); other.lay(d); ok(other.list.size() == n, "%s: %d of %d are left" % [k, other.list.size(), n]); if other.list.is_empty(): continue
-		var o: Dictionary = other.one(r.id); ok(o.state == r.state and str(o.ref) == str(r.ref) or d == paper and o.state == r.state, "%s: another state: %s" % [k, o.state]); other.tick(1.0); other.rows(); other.history(r.party); other.release()
-	# days later, in an evening with other planes
-	await fresh({"seed": 21}); q.lay(disk, 50.0); ok(q.open().is_empty(), "%s: still open after two days" % k); for i in 30: q.tick(1.0)
-	# and one hour of the clock was not seen, but the plane is another one
-	await fresh({"seed": 33}); b.time = r.t + 90.0; q.lay(disk, 0.0); go(1500.0); var o2 := q.one(r.id); ok(not o2.is_empty(), "%s: lost on the way" % k); q.rows(); q.history(r.party); q.card(r.id)
-	if r.ref.get("cs", "") != "": ok(o2.state in ["let_go", "kept", "late", "broken"], "%s: the plane has gone, and it still says %s" % [k, o2.state])
+		var o: Dictionary = other.one(r.id); ok(o.state == r.state and str(o.ref) == str(r.ref) or d == paper and o.state == r.state, "%s: another state: %s" % [k, o.state]); other.rows(); other.history(r.party); other.release()
+## All of them again in an evening with other planes: once two days later, once as if no time had passed
+func _days_later() -> void:
+	await fresh({"seed": 21}); var last := 0.0
+	for k: String in disks: var x := BossRequests.new(b); x.lay(disks[k][0], 50.0); ok(x.open().is_empty(), "%s: still open after two days" % k); last = maxf(last, disks[k][2]); for i in 30: x.tick(1.0)
+	b.time = maxf(b.time, last + 90.0); var all := {}; for k: String in disks: var x := BossRequests.new(b); x.lay(disks[k][0], 0.0); all[k] = x
+	for i in 1500: rig.step(); for k: String in all: all[k].tick(1.0)
+	for k: String in all:
+		var x: BossRequests = all[k]; var o := x.one(disks[k][1]); ok(not o.is_empty(), "%s: lost on the way" % k); if o.is_empty(): continue
+		x.rows(); x.history(o.party); x.card(o.id); if disks[k][3] != "": ok(o.state in ["let_go", "kept", "late", "broken"], "%s: the plane has gone, and it still says %s" % [k, o.state])
+	print("  days later, other planes: %s" % [all.keys().map(func(k: String) -> String: return k + " " + str(all[k].one(disks[k][1]).get("state", "?")))]); for k: String in all: all[k].release()
 
 # ------------------------------------------------------------------ an evening of them
 ## They ring by themselves for two hours: how often, about what, and nobody says the same thing twice in a row

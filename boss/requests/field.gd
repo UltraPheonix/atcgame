@@ -61,8 +61,10 @@ class Early extends BossRequestKind:
 	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); fig = "machines"; weight = 0.9
 	func _up(pair: String) -> String: return "runway_n" if pair == "09L/27R" else "runway_s"
 	func find() -> Dictionary:
-		if Sim.hour < 17.0 and Sim.hour > 5.0 or not Sim.closed_runways.is_empty() or b.w.wx().thunder or b.w.wx().precip_rate > 0.05 or b.w.wx().temp_c < 3.0 or b.runways.turning > 0.0 or b.incidents.list.any(func(i: Dictionary) -> bool: return i._k.place == "runway"): return {}
-		var pair := "09L/27R" if b.upkeep.condition("runway_n") <= b.upkeep.condition("runway_s") else "09R/27L"; var t: float = q.trust("builder")
+		if Sim.hour < 17.0 and Sim.hour > 5.0 or not Sim.closed_runways.is_empty() or b.w.wx().thunder or b.w.wx().precip_rate > 0.05 or b.w.wx().temp_c < 3.0 or b.runways.turning > 0.0: return {}
+		var l: Array = NAME.keys().filter(func(p: String) -> bool: return not b.incidents.list.any(func(i: Dictionary) -> bool: return i._k.place == "runway" and i.ref.pair in [p, ""]))      # not where somebody of yours is at work
+		if l.is_empty(): return {}
+		l.sort_custom(func(p: String, o: String) -> bool: return b.upkeep.condition(_up(p)) < b.upkeep.condition(_up(o))); var pair: String = l[0]; var t: float = q.trust("builder")
 		return {"party": "builder", "ref": {"pair": pair, "machine": _up(pair)}, "by": b.time + b.rng.randf_range(540.0, 840.0), "x": {"said": SAID, "real": SAID * b.rng.randf_range(1.4, 1.75) * (0.85 if t > 70.0 else (1.15 if t < 30.0 else 1.0))}}
 	func about(r: Dictionary) -> String: return "wants the %s runway early" % NAME[r.ref.pair]
 	func opening(r: Dictionary) -> Array: var n: String = NAME[r.ref.pair]; return ["My asphalt's here an hour early and it's getting cold. Can I have the %s runway now instead of eleven? Half an hour, I swear." % n, "Mick here. I'm at your fence with twenty tons of hot asphalt. Give me the %s runway by %s. Thirty minutes." % [n, clock(r.by)], "They've sent the truck too soon. The hole on the %s runway, can I do it now? Half an hour and I'm gone." % n]
