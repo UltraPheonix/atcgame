@@ -16,7 +16,11 @@ func _ready() -> void:
 			args[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	if args.has("panel"): _panel_shot(); return
 	# started as the game, not by a test: with a picture, in small steps
-	if scene_file_path != "" and DisplayServer.get_name() != "headless" and not args.has("shot") and not args.has("shift") and not args.has("mock"): await _start(); return
+	if scene_file_path != "" and DisplayServer.get_name() != "headless" and not args.has("shot") and not args.has("shift") and not args.has("mock"):
+		await _start()
+		if args.has("bench"): var bad: Array = await load("res://core/bench.gd").new().run(self, args); for x: String in bad: printerr("BENCH ", x)
+		if args.has("bench"): get_tree().quit()
+		return
 	for m in _wanted(): _build(m)
 	_dress(); Radio.begin()
 	if args.has("shot") or args.has("shift") or args.has("mock"): await _harness()
