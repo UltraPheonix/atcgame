@@ -112,7 +112,7 @@ func _first() -> void:
 	var fs := b.book.facts(BossClerk.key(i)); ok(fs.any(func(f: Dictionary) -> bool: return f.text == f0.say and f.sure == "wrong") and fs.any(func(f: Dictionary) -> bool: return f.text == f0.fix and f.sure == "confirmed"), "the book still has the wrong word: %s" % [fs.map(func(f: Dictionary) -> String: return f.text + "/" + f.sure)]); put("bea", "break"); b.incidents._close(i, "x")
 	# it sounded smaller than it is: more work, and somebody who comes for something else sees it, too
 	b.time += 5.0; var i2 := begin("gen_stops"); if not i2.is_empty():
-		m.words0[BossMinds.key(i2)] = f0.merged({"wrong": "less", "where": "", "place": "", "fixed": false, "t": b.time}, true); t = {"who": "bea", "left": 100.0, "work": 100.0}; ok(m.there(i2, t) and absf(t.left - 150.0) < 0.1 and i2.get("snagged", false), "it is more work than it sounded: %.0f" % t.left)
+		m.words0[BossMinds.key(i2)] = f0.merged({"wrong": "less", "where": "", "place": "", "fixed": false, "t": b.time}, true); t = {"who": "bea", "left": 100.0, "work": 100.0}; ok(m.there(i2, t) and t.left > 105.0 and absf(t.left - 100.0 * BossHearsay.WORK.less) < 0.1 and i2.get("snagged", false), "it is more work than it sounded: %.0f" % t.left)
 		m.words0[BossMinds.key(i2)].fixed = false; put("bea", i2.place); wait(60.0); ok(m.words0[BossMinds.key(i2)].fixed, "nobody puts it right within a minute"); m.words0[BossMinds.key(i2)].fixed = false; ok(m.grown(i2) == f0.say and m.grown(i2) == "", "it gets worse, and the first word stays"); put("bea", "break"); b.incidents._close(i2, "x")
 	# the openings in boss/incidents.gd: who stands before it says it as it is, who has it from a panel says so, a serious thing is always told in full
 	b.time += 5.0; var q := begin("pump_stops"); put("olav", "workshop"); put("bea", q.place, "work"); var full: String = q._k.say[0]; m.tally = {"first": 0, "wrong": 0}; ok(m.first(q, "bea", full) == full, "she stands before it: %s" % m.first(q, "bea", full))
@@ -131,6 +131,16 @@ func _work() -> void:
 	var mean := sum / n; per.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0]); var half := per.slice(0, per.size() / 2); var best := 0.0; for x: Array in half: best += x[0] / half.size()
 	print("  more work than thought: %.1f in 100 (today %.1f), the best half %.1f, from %.1f to %.1f" % [mean * 100.0, b.lv.snag * 100.0, best * 100.0, per[0][0] * 100.0, per[-1][0] * 100.0]); if E.arg("minds_table") != "": for x: Array in per: print("    %5.1f  %-9s %-16s tired %d" % [x[0] * 100.0, x[1], x[2], x[3]])
 	ok(absf(mean - b.lv.snag) < 0.02, "extra work is %.3f and was %.3f" % [mean, b.lv.snag]); ok(best < b.lv.snag * 0.85, "the best are no better than today: %.3f" % best); ok(per[0][0] > 0.01, "somebody never makes a mistake")
+	# who knows it well is quicker, who does not is slower. All in all nobody works more slowly than before, and a first word that was not right does not cost more than the right one
+	var ps := 0.0; var pn := 0.0; var lo := 9.0; var hi := 0.0
+	for k: String in BossKinds.K:
+		if BossKinds.K[k].has("op") or BossKinds.K[k].get("large", false): continue
+		for nd: Array in BossKinds.K[k].needs:
+			var can := b.staff.able(nd[0]); var l: Array = can.keys().filter(func(q: String) -> bool: return can[q] >= 0.7 and b.staff.p.has(q)); l.sort_custom(func(x: String, y: String) -> bool: return m.skill(x, BossWho.family(k)) > m.skill(y, BossWho.family(k)))
+			for q in mini(2, l.size()): var v := m.pace(l[q], k); ps += v * (2.0 if q == 0 else 1.0); pn += 2.0 if q == 0 else 1.0; lo = minf(lo, v); hi = maxf(hi, v)
+	print("  how fast: %.3f in the middle, from %.2f to %.2f" % [ps / pn, lo, hi]); ok(absf(ps / pn - 1.0) < 0.015, "everybody works at %.3f of what he did before" % (ps / pn)); ok(hi - lo > 0.12, "it makes no difference who goes: %.2f to %.2f" % [lo, hi])
+	var hs := 0.0; var hn := 0; for k: String in BossHearsay.W: for e: Array in BossHearsay.W[k]: hs += BossHearsay.WORK[e[0]]; hn += 1
+	ok(hs / hn < 1.05 and BossHearsay.WORK.less > 1.05 and BossHearsay.WORK.more < 0.95, "a wrong first word makes the work %.2f times as long" % (hs / hn))
 	for id: String in ["bea", "olav"]: b.staff.p[id].tired = 20.0
 	ok(m.fit("bea", "water_leak") > m.fit("olav", "water_leak") and m.fit("olav", "breaker_trips") > m.fit("bea", "breaker_trips"), "each of the two has something he is better at"); ok(m.fit("bea", "water_leak", {"hurried": true}) < m.fit("bea", "water_leak"), "hurry does no harm"); ok(m.fit("bea", "water_leak", {"helper": "olav"}) > m.fit("bea", "water_leak"), "two are no better than one")
 	var fresh := m.fit("bea", "water_leak"); b.staff.p.bea.tired = 90.0; ok(m.fit("bea", "water_leak") < fresh - 0.15, "she is as good at the end of the night"); b.staff.p.bea.tired = 20.0

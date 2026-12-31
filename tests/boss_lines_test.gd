@@ -35,9 +35,9 @@ func evening(seed_: int, minutes: float, level := "normal", words := 0) -> Dicti
 	b.bot = Talker.new(b, "urgent"); b.bot.r2.seed = seed_ + 5; if words != 0 and b.get("lines") != null: b.lines.rng.seed = words
 	var o := {"said": [], "heard": []}; b.line.connect(func(who: String, t: String, how: String) -> void: o.said.append([b.time, who, t, how, b.time - float(b.bot.spoke.get(who, -99.0)) < 6.0, b.time - float(b.lines._order.get("t", -9e9)) < 3.0 or t in BossPhrases.SAME[-1]])); b.channels.said.connect(func(id: String, e: Dictionary) -> void: if e.how != "air" and e.how != "tape" and not e.me: o.heard.append([e.t, e.who, e.text, id]))
 	r.go(minutes * 60.0); var all: Array = b.incidents.done + b.incidents.list; o.kinds = all.map(func(i: Dictionary) -> String: return i.kind); o.t0 = all.map(func(i: Dictionary) -> float: return snappedf(i.t0, 0.1)); o.score = b.day.mean().total; o.moods = b.staff.p.values().map(func(x: Dictionary) -> int: return int(x.mood + x.bond + x.tired))
-	o.jobs = all.map(func(i: Dictionary) -> Dictionary: return _spoken(i, o.said).merged({"sign": b.incidents.found != null and b.incidents.found.cases.has(i.id)})); r.stop(); return o
+	o.jobs = all.map(func(i: Dictionary) -> Dictionary: return _spoken(i, o.said.filter(func(l: Array) -> bool: return not all.any(func(w: Dictionary) -> bool: return w.id != i.id and w.large and w.story.any(func(s: Dictionary) -> bool: return s.who == l[1] and s.text == l[2] and absf(s.t - l[0]) < 0.8)))).merged({"sign": b.incidents.found != null and b.incidents.found.cases.has(i.id)})); r.stop(); return o
 
-## What was said aloud about this one, without being asked: by whoever told it or worked on it, in the seconds when something happened to it
+## What was said aloud about this one, without being asked: by whoever told it or worked on it, in the seconds when something happened to it. What he says at the same moment about a large emergency is not about this one
 static func _spoken(i: Dictionary, said: Array) -> Dictionary:
 	var at: Array = i.story.map(func(s: Dictionary) -> float: return s.t); var who := [i.told.get("who", ""), i.owner, i._handed]
 	for t: Dictionary in i.tasks: at.append(float(t.get("t0", -9.0))); who.append(t.who)

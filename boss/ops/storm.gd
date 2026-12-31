@@ -201,13 +201,13 @@ func done(id: String, by: String) -> String:
 		"out_again": put("ramp_out"); return one(["Boots on, everybody.", "They're going out. Two of them have found an umbrella."])
 		"sweep": go("snow", "runway:" + b.w.pair_of(b.w.landing()), "clears the runways", "swept", span(130.0, 180.0)); return one(["I'm bringing the big broom.", "Broom, chainsaw, bucket. I'm on my way."])
 		"slow":
-			put("slowed"); put("gone_on"); b.runways.set_rate(12); if on("held"): done_base("go")
+			put("slowed"); put("gone_on"); b.runways.hold(12); if on("held"): done_base("go")
 			if on("dirty") and rnd(0.4) or not on("driven") and rnd(0.6): later(span(60.0, 140.0), "tyre")
 			return "Twelve an hour. The first one's turning in."
 		"go":
 			put("gone_on"); if on("dirty") and rnd(0.4) or not on("driven") and rnd(0.6): later(span(60.0, 140.0), "tyre")
 			return super(id, by)
-		"full_again": put("normal"); b.runways.set_rate(28); return one(["Back to normal. It'll take an hour until the last one's where he should be.", "Everything's moving again. I've got nineteen of them who all want to be first."])
+		"full_again": put("normal"); b.runways.again(); return one(["Back to normal. It'll take an hour until the last one's where he should be.", "Everything's moving again. I've got nineteen of them who all want to be first."])
 		"beds": put("beds_out"); win(1.2, "Beds and soup for those who had to stay", "people"); return "Two hundred beds from the town's sports hall, and the baker's making soup."
 	return super(id, by)
 func never_job(id: String) -> void: d.due = d.due.filter(func(x: Dictionary) -> bool: return not (x.what == "strike" and str(x.arg) == id))
@@ -217,7 +217,7 @@ func common(what: String, arg: Variant) -> bool:
 	if what == "rough": tell("TWR", "He's up, but he's shouting. He says that was the worst minute of his life."); return true
 	return super(what, arg)
 func leave() -> void:
-	if on("slowed") and not on("normal"): b.runways.set_rate(28)
+	if on("slowed"): b.runways.again()
 	super()
 func sees() -> String: return "Rain sideways. I can see about as far as the fence." if d.phase == "work" and out_there() + d.people.size() > 0 else ""
 func wise() -> Array:

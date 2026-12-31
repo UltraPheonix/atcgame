@@ -451,6 +451,7 @@ func _run(i: Dictionary, dt: float) -> void:
 	elif i.tasks.any(func(t): return t.state == "going"): h *= 0.6      # somebody is on the way and talks them through it
 	if i._needs[0].done: h *= 0.1
 	elif found != null and found.near(i.id): h *= 0.45
+	elif found != null and found.open(i.id): h *= 0.65      # a sign shows earlier than the trouble that has a name
 	var rate: float = 0.25 / g * b.lv.speed * h * float(i.get("_pace", 1.0)); var was: float = i.heat; i.heat = clampf(i.heat + rate * dt - (0.0004 * dt if busy > 0.0 and i.heat > 0.3 else 0.0), 0.0, 1.0 if not i.get("bogus", false) else 0.22)
 	i.trend = "worse" if h > 0.4 else ("better" if i.heat < was else "held"); i._rate = rate
 	var st := clampi(int(i.heat * 4.0), 0, 3); if st > i.stage: _stage(i, st)

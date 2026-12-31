@@ -30,7 +30,7 @@ func second() -> void:
 	danger(2 if bad and e < 2 and on("bag") else (1 if on("bag") or on("call") else 0))
 	if e >= 2 and int(b.time) % 60 == 0: cost(0.12, "The hall was empty and nothing moved", "on_time")
 	if bad and e < 2: put("beside", float(val("beside")) + 1.0); if int(val("beside")) in [270, 540]: cost(3.5, "Hundreds of people stood beside it", "people"); if int(val("beside")) == 270: tell("ramp", one(["There's a school class sitting twenty metres from that thing. Shouldn't they be somewhere else?", "People are asking me whether they should go or stay. I don't know what to say."]))
-	if on("bag") and since("bag") > (700.0 if str(val("truth")) == "lost" else 1300.0) and not on("moving") and not mine("squad"): _harmless("The owner's come back. She thought we were all looking at her hair." if str(val("truth")) == "lost" else "I've had enough of looking at it. I've looked inside. It's %s." % INSIDE[str(val("truth"))][0], 0.0 if str(val("truth")) == "lost" else 2.5)
+	if on("bag") and since("bag") > (700.0 if str(val("truth")) == "lost" else 900.0) and not on("moving") and not mine("squad"): _harmless("The owner's come back. She thought we were all looking at her hair." if str(val("truth")) == "lost" else "I've had enough of looking at it. I've looked inside. It's %s." % INSIDE[str(val("truth"))][0], 0.0 if str(val("truth")) == "lost" else 2.5)
 
 func when(what: String, arg: Variant) -> void:
 	match what:
@@ -205,18 +205,18 @@ func done(id: String, by: String) -> String:
 			return "I'm carrying it over."
 		"tell": put("told_truth"); win(0.6, "People were told the truth", "people"); return one(["They've gone very quiet. But nobody's shouting any more.", "I've told them. One of them said: at least somebody says it."])
 		"drinks": put("warm"); win(0.8, "Blankets and water for the people outside", "people"); return "Two trolleys from the bakery and all the blankets from the airline."
-		"slow": put("slowed"); b.runways.set_rate(mini(b.runways.rate, 16)); return "Sixteen an hour, then. I'll tell Center."
+		"slow": put("slowed"); b.runways.hold(16); return "Sixteen an hour, then. I'll tell Center."
 		"search": go("guard", "terminal", "walks through every room", "walked", span(100.0, 150.0)); return "Every room, every toilet. It takes me a few minutes."
 		"let_in": later(span(40.0, 70.0), "in_again"); return "I'm opening the doors."
 		"check_all": later(span(150.0, 220.0), "checked"); return "They'll hate me. But yes, that's how it should be done."
 	return super(id, by)
 func leave() -> void:
-	if on("slowed"): b.runways.set_rate(28)
+	if on("slowed"): b.runways.again()
 	super()
 func sees() -> String: return "It's just standing there. A %s." % val("look")
 func wise() -> Array:
 	var l := ["back", "cams", "call_out", "ask_people"]; if on("call") or on("odd"): l = ["police", "hall", "back", "squad", "gate", "planes", "cams", "call_out", "trace"]
-	return l + ["police", "tell", "drinks", "trace", "xray" if on("calm") else "hall", "gate", "slow", "search", "let_in", "hands", "debrief", "over"]
+	return l + ["police", "tell", "drinks", "trace", "xray" if on("calm") or on("seen_who") and on("traced") and not on("call") and not on("odd") else "hall", "gate", "slow", "search", "let_in", "hands", "debrief", "over"]
 func best(q: String) -> String:
 	match q:
 		"tag": return "ring"

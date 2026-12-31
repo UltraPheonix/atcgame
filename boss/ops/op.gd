@@ -269,7 +269,9 @@ func tick(dt: float) -> void:
 	if i._handed != "" and b.time > i._lit: _lead()
 	if b == null: return
 	# nothing left to do or to wait for, and still no end: that must never happen, and the player shall not sit there
-	if since_phase() > 1200.0 and d.phase != "after" and d.due.is_empty() and d.calls.is_empty() and i.asks.is_empty() and not d.people.values().any(func(q: Dictionary) -> bool: return q.then != "" or q.work > 0.0): push_warning("%s has come to a dead end in phase %s: %s" % [i.kind, d.phase, d.flags]); phase("after")
+	var rests: bool = d.phase != "after" and d.due.is_empty() and d.calls.is_empty() and i.asks.is_empty() and not d.people.values().any(func(q: Dictionary) -> bool: return q.then != "" or q.work > 0.0)
+	d.rests = float(d.get("rests", 0.0)) + 1.0 if rests else 0.0
+	if d.rests > (700.0 if d.phase in ["scene", "people", "clear", "work"] else 1200.0): push_warning("%s has come to a dead end in phase %s: %s, could be ordered: %s" % [i.kind, d.phase, d.flags, said.keys().filter(func(id: String) -> bool: return can(id) == "")]); phase("after")
 	refresh()
 ## Somebody has been called away to something else: he is missing here now, and can be asked again
 func _pulled() -> void:

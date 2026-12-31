@@ -8,7 +8,7 @@ extends RefCounted
 ## Rules: nobody is ever wrong about people in danger except about the place. Both sentences name the thing or the place, short, the way one says it.
 ## Nothing in here may contradict what can be ordered (boss/kinds.gd, ways), and no numbers that the machines know better.
 
-const WORK := {"less": 1.5, "more": 0.6, "what": 1.3, "where": 1.0, "": 1.0}      ## what it does to the work that is left
+const WORK := {"less": 1.12, "more": 0.8, "what": 1.15, "where": 1.0, "": 1.0}      ## what it does to the work that is left. In the middle nothing: whoever orders cannot know it
 const LOUD := ["less", "what", "where"]                                          ## these he calls in; that it is only half as bad he writes down
 
 ## For things whose usual words are those of somebody who stands there: what he says who only has it on a panel, or from a call. Each once in an evening

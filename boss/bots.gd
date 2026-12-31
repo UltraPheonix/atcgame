@@ -72,7 +72,10 @@ func _useful(i: Dictionary, o: String) -> bool:
 	if o == "": return false
 	if o.begins_with("send:") and b.staff.p.has(o.trim_prefix("send:")): var x: Dictionary = b.staff.p[o.trim_prefix("send:")]; return x.task.is_empty() or kind != "queue" and x.task.get("incident", 0) != 0 and _worth(i) > _worth(b.incidents.get_one(x.task.incident)) * 2.2 and b.incidents.task_left(x.task) > 60.0
 	return i._needs.any(func(n): return not n.done and n.task == 0) or i._hold > 0.3 or o.begins_with("call:") or i.large
-func _do(i: Dictionary, o: String) -> void: orders += 1; b.incidents.order(i.id, o, kind != "queue")
+func _do(i: Dictionary, o: String) -> void:
+	orders += 1; var a: Dictionary = b.incidents.order(i.id, o, kind != "queue")
+	# somebody has something against it and says what he would do: who is careful listens
+	if kind in ["urgent", "trust"] and a.get("sure", false): var his: String = str(i._x.get("ob", {}).get("instead", {}).get("order", "")); if his != "": orders += 1; b.incidents.order(i.id, his, true)
 ## How much it hurts to wait with this one
 func _worth(i: Dictionary) -> float:
 	if i.is_empty(): return 0.0

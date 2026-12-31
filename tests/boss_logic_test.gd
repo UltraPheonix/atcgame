@@ -4,7 +4,7 @@ extends RefCounted
 ##   --logic_only=runway,line,service
 const Rig := preload("res://tests/boss_rig_test.gd")
 const P := Aircraft.Phase
-const PARTS := ["runway", "line", "service", "crew", "feeder", "returned", "bars", "generator", "other_runway", "nothing", "patched", "going", "held", "free", "pavel", "pulled"]
+const PARTS := ["runway", "line", "service", "crew", "feeder", "returned", "bars", "generator", "other_runway", "nothing", "patched", "going", "held", "free", "pavel", "pulled", "rate", "second", "late", "stuck", "sign"]
 
 var fails: Array = []
 var rig: Rig
@@ -158,3 +158,45 @@ func _pulled() -> void:
 		if b.staff.p[id].desk != "" or b.staff.p[id].state == "away": continue
 		o.go(id, "level:B", "looks at it", "", 400.0); if not until(func() -> bool: return o.here(id), 900.0): ok(false, "pulled: %s never gets there" % id); continue
 		rig.go(5.0); b.staff.call_off(id, true); for k in 40: rig.step(); var t: Dictionary = b.staff.p[id].task; ok(t.is_empty() or t.has("incident"), "pulled: %s is busy with %s" % [id, t])
+# ------------------------------------------------------------------ a large story sends fewer planes, and is over at a moment when Center does not want to send more yet
+func _rate() -> void:
+	for m: Array in [["lone_bag", "slow", 16], ["big_storm", "slow", 12], ["tower_fire", "spare_on", 12]]:
+		await begin(); rig.go(60.0); var i := b.incidents.start(m[0]); var o: Variant = b.ops.of(i); if o == null: ok(false, "rate: no %s" % m[0]); continue
+		var was: int = b.runways.rate; o.done(m[1], "ramp"); rig.go(60.0); ok(b.runways.rate == m[2], "rate: %s asks for %d an hour, and it is %d" % [m[0], m[2], b.runways.rate])
+		var p: String = b.w.pair_of(b.w.landing()); b.w.close_runway(p, "test", "Something else"); b.incidents._close(i, "It is over."); quiet(); rig.go(120.0); b.w.open_runway(p, "test"); rig.go(200.0)
+		ok(b.runways.rate == was, "rate: %s is over, everything is open, and Center goes on with %d an hour instead of %d" % [m[0], b.runways.rate, was])
+# ------------------------------------------------------------------ he changed to the other pump, and somebody is mending the first one: the other one holds until he is through
+func _second() -> void:
+	for way: String in ["working", "ordered", "nobody"]:
+		await begin(); rig.go(60.0); var sp: BossSpare = b.incidents.spare; var id := "water_pump"; var i := b.incidents.start("pump_stops"); if i.is_empty(): ok(false, "second: no pump stops"); return
+		b.incidents.order(i.id, "switch:quick", true); rig.go(5.0); ok(sp.state(id) == "alone", "second: after the change it is %s" % sp.state(id)); rig.go(2.0); sp.fails.clear()
+		if way == "working": b.upkeep.plan("water", b.time, "olav", true); ok(until(func() -> bool: return b.staff.p.olav.task.get("state", "") == "working", 900.0), "second: nobody comes to the pump"); b.staff.p.olav.task.left = 400.0
+		elif way == "ordered": b.upkeep.stock[BossUpkeep.M.water[3]] = 0; b.upkeep.order_part(BossUpkeep.M.water[3], true)
+		sp.due[id] = {"t": b.time, "at": b.time + 20.0, "warned": true, "end": ""}; rig.go(200.0)
+		if way == "nobody": ok(sp.state(id) == "down", "second: nobody does anything about it, and the other one holds")
+		else: ok(sp.state(id) != "down", "second: the first one is %s, and the other one gives up all the same" % way)
+# ------------------------------------------------------------------ who was to do the service is held up somewhere else, and his colleague stands about
+func _late() -> void:
+	await begin(); rig.go(60.0); var i := b.incidents.start("server_hang"); if i.is_empty(): ok(false, "late: no incident"); return
+	b.incidents.order(i.id, "send:bea", true); rig.go(5.0); for t: Dictionary in i.tasks: t.left = 4000.0; t.work = 4000.0
+	b.upkeep.slots.append({"id": 77, "machine": "water", "name": "Water pumps", "who": "bea", "t0": b.time, "t1": b.time + 300.0, "state": "planned", "closes": "", "cost": 0.0, "late": false, "now": false}); for k: String in b.upkeep.stock: b.upkeep.stock[k] = 3
+	b.staff.p.olav.state = "free"; ok(until(func() -> bool: return b.upkeep.slots.any(func(s: Dictionary) -> bool: return s.id == 77 and s.state != "planned"), 400.0), "late: bea is busy, olav is free, and nobody does the service")
+# ------------------------------------------------------------------ nothing goes on in a large story any more
+func _stuck() -> void:
+	await begin(); rig.go(30.0); var i := b.incidents.start("lone_bag"); var o: Variant = b.ops.of(i); if o == null: ok(false, "stuck: no bag"); return
+	if not o.on("bag"): o._seen()
+	for f: String in ["seen_who", "told_truth", "traced", "gate", "warm", "slowed", "led"]: o.put(f)
+	o.put("truth", "gift"); o.put("call", false); o.put("empty", 2); o.phase("scene"); o.d.due.clear(); i.asks.clear(); for x: String in o.said: if not x in ["xray", "let_in", "search", "check_all", "open_it", "lost_desk", "squad"]: o.d.used[x] = b.time
+	ok(until(func() -> bool: return o.i.is_empty() or o.on("safe") or o.d.phase != "scene", 1000.0), "stuck: the hall is empty, everything is looked up, and a quarter of an hour later still nobody has looked into the bag"); var w: Array = o.wise() if not o.i.is_empty() else ["xray"]; ok("xray" in w, "stuck: nobody would think of the x-ray machine")
+	await begin(); rig.go(30.0); i = b.incidents.start("big_spill"); o = b.ops.of(i); if o == null: ok(false, "stuck: no spill"); return
+	o.phase("clear"); for f: String in ["clean", "measured"]: o.put(f)
+	o.d.people.snow = {"place": "level:B", "what": "stands there", "then": "", "left": 0.0, "work": 0.0, "state": "working"}; ok(o.look("open") == "", "stuck: the stand is clean, the big machine still stands there, and the stand cannot be opened")
+# ------------------------------------------------------------------ nobody can know yet what it is: it grows more slowly than a trouble that says its name, and once more when somebody looks for it
+func _sign() -> void:
+	var r := {}
+	for way: String in ["named", "sign", "looked"]:
+		await begin(); rig.go(60.0); b.incidents.found.last.clear(); var i := b.incidents.start("tx_stuck", {}, [], "", {}, false); if i.is_empty(): ok(false, "sign: nothing begins"); return
+		if way != "named": b.incidents.found.begin(i.id, i.kind, i.ref); b.incidents.found.veil(i); ok(b.incidents.hidden(i), "sign: everybody knows what it is")
+		if way == "looked": b.incidents.found.cases[i.id].clues.append({"t": b.time, "how": "gauge", "key": "x", "text": "", "who": "", "out": ["aerial_wet"], "band": "", "sure": true})
+		i.tasks.clear(); rig.go(2.0); r[way] = float(i._rate) / float(i._pace) / float(i._hold)
+	ok(r.sign < r.named * 0.8 and r.looked < r.sign * 0.8 and r.looked > 0.0, "sign: how fast it gets worse: %s" % r)

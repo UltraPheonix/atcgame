@@ -148,10 +148,15 @@ func tick(_dt: float, of: Array = PAIR.keys()) -> Array:
 		var x: Dictionary = due[id]; if x.at < 0.0: continue
 		if b.time > x.at - WARN and not x.warned: x.warned = true; x.at = maxf(x.at, b.time + WARN * 0.6); o.append({"id": id, "what": "warn", "text": PAIR[id].warn})
 		if b.time < x.at: continue
-		if not may_fail() or _runs(id): x.at = b.time + 30.0; continue
+		if not may_fail() or _runs(id) or _in_hand(id): x.at = b.time + 30.0; continue
 		fails.append(b.time); x.at = -1.0; if b.incidents.spare != self: fail(id)      # in the evening the incident breaks it (play)
 		o.append({"id": id, "what": "gone", "text": GONE[int(b.time) % GONE.size()]})
 	return o
+## Somebody is at the first one, on his way there, or the part for it comes soon: everything that can be done has been done, so the second one holds until then
+func _in_hand(id: String) -> bool:
+	var sys: String = PAIR[id].sys; if sys == "ils": sys = "ils_" + _end(id)
+	var m: Dictionary = b.upkeep.machine(sys)
+	return b.upkeep.slots.any(func(s: Dictionary) -> bool: return s.machine == sys and s.state in ["walking", "working"]) or m.get("part_state", "") == "ordered" and m.part_t - b.time < 1800.0
 func _runs(id: String) -> bool: return b.incidents.spare == self and PAIR[id].kinds.any(func(k: String) -> bool: return b.incidents.running(k))
 ## Every second, from boss/brain.gd
 func play() -> void:

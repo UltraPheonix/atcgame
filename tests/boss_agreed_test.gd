@@ -39,7 +39,7 @@ func _page(x: BossRequests) -> void:
 	for turn: int in 4:
 		for i in 4: await tree.process_frame
 		UiKit.spy = _heard; lines.clear(); g.queue_redraw(); await tree.process_frame; await tree.process_frame; UiKit.spy = Callable(); ok(lines.size() > 4, "agreed: nothing is written there")
-		if turn == 0: ok(lines.any(func(q_: Array) -> bool: return q_[1].begins_with("Agreed")), "the Talk screen has no tab for it: %s" % [lines.map(func(q_: Array) -> String: return q_[1])]); ok(lines.any(func(q_: Array) -> bool: return q_[1] == BossBrain.up(str(l[0].what))), "what is agreed does not stand there: %s" % l[0].what)
+		if turn == 0: ok(lines.any(func(q_: Array) -> bool: return q_[1].begins_with("Agreed")), "the Talk screen has no tab for it: %s" % [lines.map(func(q_: Array) -> String: return q_[1])]); var by: String = b.clock(l[0].by); ok(lines.any(func(q_: Array) -> bool: return q_[1] == BossBrain.up(str(l[0].what)).replace(" by " + by, "")), "what is agreed does not stand there: %s" % l[0].what); ok(lines.any(func(q_: Array) -> bool: return by in q_[1]), "it does not say by when: %s" % by)
 		for q_: Array in lines: ok(q_[1] == q_[2], "agreed: “%s” is cut to “%s”" % [q_[2], q_[1]]); ok(q_[3] >= 19, "agreed: “%s” is only %d high" % [q_[1], q_[3]]); ok(Rect2(-1, -1, 802, 772).encloses(q_[0]), "agreed: “%s” leaves the glass" % q_[1])
 		for i in lines.size(): for j in range(i + 1, lines.size()): ok(not lines[i][0].grow(-2.0).intersects(lines[j][0].grow(-2.0)) or lines[i][1] == lines[j][1], "agreed: “%s” over “%s”" % [lines[j][1], lines[i][1]])
 		if args.has("out"): await RenderingServer.frame_post_draw; v.get_texture().get_image().save_png("%s/agreed_%d.png" % [args.out, turn])

@@ -189,8 +189,8 @@ func finish(id: String, kind: String, ctx: Dictionary, r1: float, r2: float) -> 
 ## s he says for a job of `s` s. Who is bold and does not know it well promises too much, who is thorough says a little more than it takes. The same person says the same about the same job
 func guess(id: String, i: Dictionary) -> float:
 	var r := float(hash(id + key(i)) % 1000) / 1000.0; return clampf(1.0 - 0.5 * (BossWho.trait_of(id, "bold") - 0.55) + 0.35 * (BossWho.trait_of(id, "thorough") - 0.6) - 0.35 * (0.75 - skill(id, BossWho.family(i.kind))) + 0.3 * (r - 0.5), 0.7, 1.3)
-## How fast he is at this kind of work, beside what boss/staff.gd says about him in general: 1.0 for somebody who does it every day
-func pace(id: String, kind: String) -> float: return lerpf(0.8, 1.03, skill(id, BossWho.family(kind)))
+## How fast he is at this kind of work, beside what boss/staff.gd says about him in general: 1.06 for somebody who does it every day, 1.0 in the middle of those who usually go
+func pace(id: String, kind: String) -> float: return lerpf(0.83, 1.06, skill(id, BossWho.family(kind)))
 func _expert(fam: String, but: String) -> String:
 	var best := ""; for id: String in BossWho.KNOWS: if id != but and b.staff.p.has(id) and not b.staff.p[id].state in ["away", "aside"] and skill(id, fam) > maxf(0.6, skill(best, fam) if best != "" else 0.0): best = id
 	return best

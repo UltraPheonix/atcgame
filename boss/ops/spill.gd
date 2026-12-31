@@ -159,7 +159,7 @@ func look(id: String) -> String:
 		"water": return "" if (on("in_drain") or on("foamed") or on("black")) and not calling(id) and not on("harbour_told") else "-"
 		"wash": return "" if d.phase == "clear" and not on("clean") and not fire else "-"
 		"smell": return "-" if d.phase != "clear" or on("measured") or waits_for("meter") else ("" if on("clean") else "The stand has to be washed first")
-		"open": return "" if d.phase == "clear" and not on("opened") and not waits_for("back_on") and not d.people.has("snow") and not waits_for("meter") else "-"
+		"open": return "" if d.phase == "clear" and not on("opened") and not waits_for("back_on") and not (d.people.has("snow") and d.people.snow.then != "") and not waits_for("meter") else "-"
 		"fuel_on": return "" if on("shut_fuel") else "-"
 		"hold", "go", "stop_dep", "dep", "gate": return "-"
 	return super(id)

@@ -67,7 +67,7 @@ func when(what: String, arg: Variant) -> void:
 		"aired": put("aired"); tell("olav", "The hatch is open. You can breathe again up there, more or less.")
 		"tested": put("tested"); var bad := on("water") or on("gassed") or rnd(0.3); tell("bea", one(["Two radios needed a kick, now everything talks to me.", "One radar screen's dead for good. The rest works."]) if bad else "Everything works. It stinks, but it works."); fact("machines", "Radios and screens have been tried", "bea", "confirmed")
 		"up_there": put("out", false); b.desk.use("evacuate", false); tell("TWR", one(["We're back. It smells like a campsite.", "I'm at my desk again. Everything's sticky."]), "desk"); fact("desks", "Everybody is back at the desks", "TWR", "confirmed")
-		"sky_back": put("sky", "ours"); b.w.stop_until = 0.0; b.runways.set_rate(28); tell("center", "Bay Center. They're yours again. Glad you're back."); fact("sky", "We talk to the planes ourselves again", "APP", "confirmed"); if d.phase == "clear" and not on("out"): phase("after")
+		"sky_back": put("sky", "ours"); b.w.stop_until = 0.0; b.runways.again(); tell("center", "Bay Center. They're yours again. Glad you're back."); fact("sky", "We talk to the planes ourselves again", "APP", "confirmed"); if d.phase == "clear" and not on("out"): phase("after")
 		_: super(what, arg)
 func _nose() -> void:
 	if not burns(): return
@@ -173,14 +173,15 @@ func done(id: String, by: String) -> String:
 		"spare", "spare2": var w := "samuel" if id == "spare" else "jonas"; var s := go(w, "station", "switches the spare room on", "spare", span(70.0, 110.0)); return "I've got the key. %s." % BossBrain.up(BossBrain.span(s + 90.0))
 		"spare_on":
 			put("sky", "spare"); for dk: String in DESKS: b.w.desk_empty(dk, false)
-			b.w.stop_until = 0.0; b.runways.set_rate(12); if on("no_dep"): done_base("dep")
-			win(1.5, "The airport went on from the spare room", "on_time"); fact("sky", "We work from the spare room, ten landings an hour", "TWR", "confirmed"); return "It's like the old days. Two radios and a window. Send them, but slowly."
+			b.w.stop_until = 0.0; b.runways.hold(12); if on("no_dep"): done_base("dep")
+			win(1.5, "The airport went on from the spare room", "on_time"); fact("sky", "We work from the spare room, twelve landings an hour", "TWR", "confirmed"); return "It's like the old days. Two radios and a window. Send them, but slowly."
 		"air": return "I'm going up on the roof. %s." % BossBrain.up(BossBrain.span(go("olav", "level:12", "airs the tower", "aired", span(80.0, 120.0)) + 90.0))
 		"test": return "One after the other, then. %s." % BossBrain.up(BossBrain.span(go("bea", "level:10", "tries the radios", "tested", span(90.0, 130.0)) + 100.0))
 		"up": later(span(50.0, 80.0), "up_there"); return "They're coming up. The lift isn't running yet, so it takes a moment."
 		"back": later(span(50.0, 90.0), "sky_back"); return "I'm asking them, one at a time."
 	return super(id, by)
 func leave() -> void:
+	b.runways.again()
 	if b.desk.evacuated: b.desk.use("evacuate", false)
 	for dk: String in DESKS: b.w.desk_empty(dk, false)
 	if b.w.works != null: b.w.works.fire.set_dampers("AUTO"); for z: String in b.w.works.fire.smoke: b.w.works.fire.smoke[z] = 0.0

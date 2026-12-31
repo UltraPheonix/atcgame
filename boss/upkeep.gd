@@ -119,6 +119,7 @@ func tick(dt: float) -> void:
 			_idle[w] = 0.0; if plan(d.sys, b.time, w, true).ok and slots.any(func(s): return s.machine == d.sys and s.state == "planned"): slots[-1].now = false; break      # its part is only ordered: the next one meanwhile
 func _begin(s: Dictionary) -> void:
 	var role: String = M[s.machine][2]; var who: String = s.who if s.who != "" else b.incidents.best_free(role, BossSystems.S[s.machine][3], true)
+	if s.who != "" and b.time - s.t0 > 150.0 and not b.staff.p[s.who].task.is_empty(): var other: String = b.incidents.best_free(role, BossSystems.S[s.machine][3], true); if other != "": who = other      # he is still held up somewhere else: whoever can does it
 	if who == "" or not b.staff.p[who].task.is_empty() or b.staff.p[who].desk != "" or b.staff.p[who].state in ["away", "break"]: s.late = true; return
 	s.who = who; s.state = "walking"; var t := {"id": -s.id, "slot": s, "incident": 0, "need": -1, "way": "", "who": who, "text": "servicing: %s" % String(s.name).to_lower(), "state": "waits", "left_s": 0.0, "work": M[s.machine][1] * 22.0, "left": M[s.machine][1] * 22.0, "job": 0, "alone": false, "danger": false, "slow": 1.0}; resume(t)
 func resume(t: Dictionary) -> void:

@@ -62,6 +62,9 @@ func fewer(n: int, s: float) -> Dictionary:
 func lower(n: int, t: float) -> void:
 	wish = 0; if rate <= n: return
 	back = {"was": back.was if not back.is_empty() and rate == back.set else rate, "set": n, "t": t}; rate = n; b.touch("runways")
+## A large story lets only n an hour come until again() is called, however it ends
+func hold(n: int) -> void: lower(n, 9e9)
+func again() -> void: if not back.is_empty(): back.t = minf(back.t, b.time)
 func more(n: int) -> Dictionary:
 	wish = 0; if Sim.time < b.w.stop_until: b.w.stop_until = 0.0; b.touch("runways"); return b.yes("Good to hear. The first ones turn in now.", "center")
 	if not back.is_empty() and rate == back.set: n = back.was
