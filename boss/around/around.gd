@@ -224,7 +224,7 @@ func ask_chair(d: StringName) -> void:
 func _sit_down(d: float) -> void:
 	if _chair == &"": return
 	_chair_t += d; var pl: Node3D = Game.player; var c: TowerChair = Game.tower.chairs.get(_chair); if pl == null or c == null or not String(_chair) in b.holding: _chair = &""; return
-	if _chair_t > 1.0 and not c.occupied and pl.seated == null:
+	if _chair_t > 1.0 and not c.occupied and pl.seated == null and (_chair_t > 9.0 or People.it.clear_of(People.it._desk_at(_chair).origin)):
 		if People.it._cam.distance_to(People.it._desk_at(_chair).origin + Vector3(0, 1.6, 0)) < 3.0: pl.sit(c); Game.set_active_position(_chair)
 		_chair = &""
 	elif _chair_t > 14.0: _chair = &""
