@@ -18,8 +18,9 @@ func floor_under(at: Vector3, skip: Array) -> float:
 
 ## Chairs that are pushed: they roll on the floor that is there.
 func _bumped() -> void:
-	await fresh(); p._place(Transform3D(Basis.IDENTITY, t.to_global(Vector3(3.72, 51.68, 2.38)))); var worst := 0.0; var who := ""
+	await fresh(); p._place(Transform3D(Basis.IDENTITY, t.to_global(Vector3(3.72, 51.68, 2.38)))); var worst := 0.0; var who := ""; var sat := 0
 	for id in t.chairs:
+		if t.chairs[id].occupied: sat += 1; continue      # a co-worker sits in it: that one stays where it is
 		var c: TowerChair = t.chairs[id]; var home := c.transform; var skip := []; for o in t.chairs.values(): skip.append(o.get_rid())
 		skip.append(p.get_rid()); var y0 := c.position.y
 		var gap0 := y0 - floor_under(c.global_position, skip); check(absf(gap0) < 0.03, "chair %s stands %.0f cm %s the floor before anybody has touched it" % [id, absf(gap0) * 100.0, "above" if gap0 > 0.0 else "in"])
@@ -33,7 +34,8 @@ func _bumped() -> void:
 			check(absf(gap) < 0.06, "chair %s pushed towards %d deg %s the floor by %.0f cm at %s" % [id, k * 90, "hovers over" if gap > 0.0 else "sinks into", absf(gap) * 100.0, c.position.snappedf(0.01)])
 		check(far > 0.3, "chair %s does not roll when somebody walks into it (%.2f m)" % [id, far])
 		c.transform = home; c.velocity = Vector3.ZERO; c.set_physics_process(false); await ticks(1)
-	print("    worst: %.0f cm, %s" % [worst * 100.0, who])
+	check(t.chairs.size() - sat >= 6, "only %d of %d chairs are free to be pushed" % [t.chairs.size() - sat, t.chairs.size()])
+	print("    %d chairs pushed, %d with somebody in them, worst: %.0f cm, %s" % [t.chairs.size() - sat, sat, worst * 100.0, who])
 
 ## Somebody rolls about at random and gets up anywhere: then there must be a way to walk.
 func _get_up() -> void:
