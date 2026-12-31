@@ -293,7 +293,7 @@ func _drop(s: FlightStrip) -> void:
 # ------------------------------------------------------------------ painting
 func paint() -> void:
 	var n := _mine(); var own := Game.is_player(position_id)
-	UiKit.top(self, size.x, "Planes", NAMES.get(position_id, "") + (", %d on your frequency" % n if own else ", a colleague, %d planes" % n) if show != "later" else "Who comes next")
+	UiKit.top(self, size.x, "Planes", NAMES.get(position_id, "") + (", %d on your frequency" % n if own else ", a colleague, %d plane%s" % [n, "" if n == 1 else "s"]) if show != "later" else "Who comes next")
 	if conflict == "" and banner.is_empty(): return
 	var bad := conflict != "" or PanelCommon.is_urgent(banner); var r := Rect2(0, size.y - NOTE_H, size.x, NOTE_H)
 	draw_rect(r, UiKit.BAD_BG if bad else UiKit.WAIT_BG); UiKit.hline(self, 0, size.x, r.position.y); draw_rect(Rect2(r.position, Vector2(6, r.size.y)), UiKit.BAD if bad else UiKit.WAIT)

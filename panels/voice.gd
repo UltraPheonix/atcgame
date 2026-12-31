@@ -51,8 +51,8 @@ func listen(p: StringName, on: bool) -> void:
 ## Asks a colleague how it is going. The answer appears below, like a voice on the telephone.
 func hotline(p: StringName) -> void:
 	if p == &"GUARD": tell("The emergency radio is for listening", false); return
+	if Game.is_player(p): tell("That is your own desk", false); return
 	var said := PanelCommon.briefing(p); var t := " ".join(Array(said.slice(0, 3)).filter(func(x): return not x.begins_with("Last said")))
-	if Game.is_player(p): t = "That is your own desk. " + t
 	_notes.append({"time": Sim.time, "pos": p, "text": t}); UiKit.click("phone"); tell("%s answers" % desk_name(p))
 
 func last_message() -> Dictionary:

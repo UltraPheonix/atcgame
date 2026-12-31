@@ -64,6 +64,7 @@ var reported := {}                      ## pair -> {codes [w, m, e], t, by, text
 var ils := {}                           ## end -> {on, tx 1|2, check (s until the monitor is happy)}
 var ils_auto := true                    ## follows the runways in use
 var low_vis := false                    ## low visibility procedures
+var fog_wait := 0.0                     ## s until the ground at the landing beams is clear (life/fog_steps.gd): before that no landings in thick fog
 var regs := {}                          ## "27R/A".. light regulators: circuit/half -> on
 var lamps := {}                         ## circuit -> share of lamps that work
 var wind := {}                          ## end -> {dir, kt, gust}: what the instrument SAYS
@@ -160,6 +161,7 @@ func approach(end: String) -> Dictionary:
 	if not ils_ok(end, "gp"): return {"kind": "LOC", "ceiling_ft": 400.0, "rvr_ft": 4000.0, "missing": ["Glide path"]}
 	var miss := []
 	if not low_vis: miss.append("Low visibility procedures")
+	elif fog_wait > 0.0: miss.append("Clear ground at the beams")
 	if faults.has("loc_%s_%d" % [end, 3 - ils[end].tx]) or faults.has("gp_%s_%d" % [end, 3 - ils[end].tx]): miss.append("Second transmitter")
 	if range(3).filter(func(i): return not faults.has("rvr_%s_%d" % [pair, i])).size() < 2: miss.append("Two visibility sensors")
 	if light("stopbars") < 0.9: miss.append("Stop bars")

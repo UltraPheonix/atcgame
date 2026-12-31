@@ -250,9 +250,10 @@ static func cells(ac: Aircraft, f: Dictionary, pos: StringName, wake := {}) -> A
 		&"GND": mid = [["From gate", ac.stand if ac.stand != "" else "none"], (["Runway", ac.assigned_runway] if ac.assigned_runway != "" else route)] if not ac.is_arrival else [["To gate", ac.stand if ac.stand != "" else "none"], wk]
 		&"APP": mid = [wk, ["Speed", "%d" % roundi(ac.ias)]] if not ac.on_ground else [wk, route]
 		_: mid = ([stand, ["From", landing_runway(ac)]] if ac.phase == P.VACATING else [stand, wk]) if ac.is_arrival else [route, sq]
-	if f.preview: mid[1] = ["With", PanelCommon.desk_name(ac.controller)]
+	var slot := TakeoffSlots.words(ac); if not slot.is_empty(): mid[0 if pos == &"GND" and ac.phase != P.PARKED else 1] = slot
+	if f.preview: mid[1 if slot.is_empty() else 0] = ["With", PanelCommon.desk_name(ac.controller)]
 	var told := PanelCommon.crew_facts(ac) if f.emergency != "" else []; if not told.is_empty(): mid = [["On board", told[0]], ["Fuel", told[1]]]      # what counts now
-	out.append({"w": 116, "cap": mid[0][0], "val": mid[0][1]}); out.append({"w": 118, "cap": mid[1][0], "val": mid[1][1], "bad": mid[1][0] == "Runway" and PanelCommon.closed_reason(_pair(str(mid[1][1]))) != ""})      # sent to a runway that is closed: another one is needed
+	out.append({"w": 116, "cap": mid[0][0], "val": mid[0][1], "wait": mid[0].size() > 2 and mid[0][2]}); out.append({"w": 118, "cap": mid[1][0], "val": mid[1][1], "wait": mid[1].size() > 2 and mid[1][2], "bad": mid[1][0] == "Runway" and PanelCommon.closed_reason(_pair(str(mid[1][1]))) != ""})      # sent to a runway that is closed: another one is needed
 	var last := ahead(ac, f, pos) if f.preview and f.emergency == "" else doing(ac, f, pos); var c := {"cap": last[0], "val": last[1]}
 	if f.req != "": c = {"cap": f.req if last[2] == "" else last[2], "val": UiKit.mmss(f.wait) if ac.request != &"LANDING" else last[1], "wait": true}
 	elif not wake.is_empty(): c = {"cap": "Wake of " + str(wake.behind), "val": UiKit.mmss(wake.left)}
