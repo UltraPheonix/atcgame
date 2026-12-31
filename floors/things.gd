@@ -135,6 +135,7 @@ func _lock() -> void:
 	locker_open = not locker_open; play("click", _locker.global_position + Vector3.UP); create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT).tween_property(_locker, "basis", f.spot(&"8", "my_locker").basis * Basis(Vector3.UP, -1.75 if locker_open else 0.0), 0.7)
 
 func _phone(_p: Node, who: String) -> void:
+	if BossAround.it != null: BossAround.it.phone(BossAround.it.nearest_phone()); return              # an evening with a boss: whoever waits for him is on the line
 	play("click", _p.global_position + Vector3.UP); var s: Variant = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null; var works: Variant = s.get("works") if s != null else null; var say := ""
 	match who:
 		"phone_MON_NET", "phone_MON_POWER":

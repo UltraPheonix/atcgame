@@ -4,12 +4,12 @@ extends RefCounted
 ## Tasks belong to incidents (boss/incidents.gd); a person has one in his hands and the others in his queue.
 
 const WHO := {      ## id -> name, what the others call him, role, home, skill, voice, tiredness at the start
-	"walter": ["Walter Holm", "Walter", "controller", "desk:TWR", 0.9, 2, 34.0], "ingrid": ["Ingrid Dahl", "Ingrid", "controller", "desk:APP", 0.86, 6, 22.0], "samuel": ["Samuel Osei", "Samuel", "controller", "desk:GND", 0.74, 4, 18.0], "noor": ["Noor Rahman", "Noor", "controller", "desk:DEL", 0.7, 9, 12.0],
-	"elif": ["Elif Aydin", "Elif", "controller", "break", 0.72, 11, 8.0], "jonas": ["Jonas Berg", "Jonas", "controller", "break", 0.58, 5, 5.0],
-	"bea": ["Bea Lindqvist", "Bea", "technician", "workshop", 0.86, 10, 15.0], "olav": ["Olav Strand", "Olav", "technician", "workshop", 0.68, 3, 28.0],
-	"ops1": ["Marta Reyes", "Ops 1", "airfield", "station", 0.8, 12, 15.0], "electric": ["Pavel Novak", "Electrician", "electrician", "station", 0.76, 7, 20.0], "guard": ["Karim Aziz", "Guard", "security", "gate:west", 0.7, 13, 18.0],
-	"chief": ["Rosa Lund", "Fire chief", "fire", "station", 0.9, 14, 10.0], "ramp": ["Tomas Vega", "Ramp chief", "ramp", "terminal", 0.74, 1, 24.0], "tug": ["Una Kelly", "Tow team", "ramp", "terminal", 0.72, 15, 16.0], "snow": ["Gustav Moen", "Snow team", "snow", "station", 0.75, 8, 14.0],
-	"liaison": ["Grace Tan", "Grace", "liaison", "ops", 0.82, 0, 12.0],
+	"walter": ["Walter Holm", "Walter", "controller", "desk:TWR", 0.9, 2, 34.0], "ingrid": ["Ingrid Dahl", "Ingrid", "controller", "desk:APP", 0.86, 6, 22.0], "samuel": ["Samuel Osei", "Samuel", "controller", "desk:GND", 0.74, 11, 18.0], "noor": ["Noor Rahman", "Noor", "controller", "desk:DEL", 0.7, 9, 12.0],
+	"elif": ["Elif Aydin", "Elif", "controller", "break", 0.72, 4, 8.0], "jonas": ["Jonas Berg", "Jonas", "controller", "break", 0.58, 0, 5.0],
+	"bea": ["Bea Lindqvist", "Bea", "technician", "workshop", 0.86, 13, 15.0], "olav": ["Olav Strand", "Olav", "technician", "workshop", 0.68, 3, 28.0],
+	"ops1": ["Marta Reyes", "Ops 1", "airfield", "station", 0.8, 12, 15.0], "electric": ["Pavel Novak", "Electrician", "electrician", "station", 0.76, 7, 20.0], "guard": ["Karim Aziz", "Guard", "security", "gate:west", 0.7, 19, 18.0],
+	"chief": ["Rosa Lund", "Fire chief", "fire", "station", 0.9, 16, 10.0], "ramp": ["Tomas Vega", "Ramp chief", "ramp", "terminal", 0.74, 22, 24.0], "tug": ["Una Kelly", "Tow team", "ramp", "terminal", 0.72, 15, 16.0], "snow": ["Gustav Moen", "Snow team", "snow", "station", 0.75, 10, 14.0],
+	"liaison": ["Grace Tan", "Grace", "liaison", "ops", 0.82, 1, 12.0],
 }
 ## Which people can do a need of this role, and how well (1 = it is their job)
 const CAN := {
@@ -173,7 +173,7 @@ func talk(id: String, _sure := false) -> Dictionary:
 func extra(role: String, _sure := false) -> Dictionary:
 	var like: String = {"technician": "olav", "controller": "jonas", "airfield": "ops1", "security": "guard", "ramp": "ramp", "electrician": "electric"}.get(role, ""); var id := "extra_" + role
 	if like == "" or p.has(id): return b.no("Nobody else answers the telephone.")
-	var x: Dictionary = p[like].duplicate(true); x.merge({"id": id, "name": {"technician": "Lena Hoff", "controller": "Emil Sand", "airfield": "Ivan Ruiz", "security": "Dina Marsh", "ramp": "Oskar Pohl", "electrician": "Joana Reis"}[role], "tired": 30.0, "skill": 0.62, "task": {}, "queue": [], "desk": "", "place": "out", "from": "out", "state": "away", "ill": false, "extra": true, "car": 0, "then": Callable()}, true); x.short = x.name.get_slice(" ", 0)
+	var x: Dictionary = p[like].duplicate(true); x.merge({"id": id, "name": {"technician": "Lena Hoff", "controller": "Emil Sand", "airfield": "Ivan Ruiz", "security": "Dina Marsh", "ramp": "Oskar Pohl", "electrician": "Joana Reis"}[role], "voice": {"technician": 5, "controller": 21, "airfield": 8, "security": 18, "ramp": 17, "electrician": 20}[role], "tired": 30.0, "skill": 0.62, "task": {}, "queue": [], "desk": "", "place": "out", "from": "out", "state": "away", "ill": false, "extra": true, "car": 0, "then": Callable()}, true); x.short = x.name.get_slice(" ", 0)
 	p[id] = x; b.day.spend(4.0, "%s came in from home" % x.short); go(id, x.home, Callable(), "driving in"); x.left_s = b.rng.randf_range(900.0, 1200.0); x.way_s = x.left_s
 	return b.yes("On my way. Give me fifteen minutes or so.", id)
 ## People who can do a need of this role, "extra" ones included

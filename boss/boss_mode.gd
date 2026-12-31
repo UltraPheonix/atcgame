@@ -18,7 +18,9 @@ func _make(cfg: Dictionary) -> void:
 	brain = BossBrain.new(cfg); _t = Sim.time; set_process(true); BossTakeover.reset(); var old: Dictionary = Game.free.boss if Game.free != null and Game.free.active() else {}
 	if not old.is_empty(): BossMemory.into(brain, old, float(old.get("away", 0.0))); Game.free.boss = {}
 	if DayCurve.on(cfg): _sit.call_deferred()
+	BossAround.begin(brain)
 static func stop() -> void:
+	BossAround.end()
 	if brain != null: brain.release(); brain = null
 	BossTakeover.reset()
 	if is_instance_valid(it): it.set_process(false)
@@ -88,7 +90,7 @@ static func config(cfg := {}) -> Dictionary:
 ## For pictures and tests: starts, lets some time pass without anybody watching, and returns the brain
 static func demo(seconds := 1500.0, cfg := {}) -> BossBrain:
 	Game.start_shift(config(cfg)); var mods: Dictionary = Game.main.get("mods") if Game.main != null else {}; var sys: TowerSystems = mods.get("systems"); var air := AirportSystems.it
-	if brain == null: brain = BossBrain.new(Game.config)
+	if brain == null: brain = BossBrain.new(Game.config); BossAround.begin(brain)
 	for i in int(seconds * 10.0):
 		Sim.step(0.1); if sys != null: sys.advance(0.1)
 		if air != null: air.advance(0.1)

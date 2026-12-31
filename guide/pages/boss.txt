@@ -13,6 +13,7 @@ Somebody has to run everything that is not talking to planes: people, gates, mac
 -> boss_desk
 -> boss_incidents
 -> boss_talk
+-> boss_around
 === boss_desk | The desk of the boss
 Twelve screens round your chair. You choose, plan and talk on the screens. The metal in front of you is for the big machines only.
 = Click | Press a button or pick something on a screen.
@@ -81,7 +82,27 @@ This page shows who sits where, how many planes he has, and what you have told h
 Here you can let somebody settle one kind of thing without asking you. It saves time, and it can go wrong.
 ## Take over
 *Take over* puts you into the chair of whoever you have picked. Get up, and you are back at your desk, looking where you looked before.
--> boss
+-> boss_around
+=== boss_around | Away from your desk
+Stand up and walk. The people in the tower are the ones on your *People* screen: whoever you send gets up, takes the lift, and works at the machine until it runs again.
+## Look for yourself
+1. A report can be wrong. Go to the broken machine and look at it for a moment.
+2. Now you know what it really is, and so does everybody else. If there is nothing wrong, it is over.
+3. Outside, the binoculars do the same, as long as you can see that far.
+- An orange lamp turns in a room with a broken machine. The display beside the door of the server hall shows how hot it is in there.
+## Talk to somebody
+- Walk up to him and press [E]. What you can say appears beside him: look at a line and press [E], click it, or press its number.
+- It is the same as on the *Talk* screen. Walk away when you are done.
+- Tired people hang their shoulders and walk slowly. Whoever is cross with you folds his arms and says little.
+## When they need you
+- The desk calls you on the hand radio, or somebody comes and looks for you.
+- Telephones ring on levels 8 and 9 too. Pick one up there. When nobody is waiting, Grace answers and tells you what is open.
+- The wall screens on levels 8 and 9 show what is open and who is where.
+## Take somebody's chair
+Walk to a station, talk to its controller and say *Let me sit here for a while*. He tells you what is going on, gets up and stays beside you. Walk away, and he sits down again.
+> Nothing stops while you are on another floor. Go down when it is worth it.
+-> boss_people
+-> boss_incidents
 === boss_gates | Tight gates
 Every line is a gate, every bar a plane. The white line is now.
 1. An orange edge: two planes want the gate at the same time.

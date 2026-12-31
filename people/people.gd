@@ -18,7 +18,7 @@ const WORKED: Array[StringName] = [&"DEL", &"GND", &"TWR", &"APP"]           ## 
 ## Each desk against its chair place: keyboard, trackball and mug across, how far away they are, height, front edge (measures of tools/make_tower.py and make_interior.py)
 const DESK := {
 	&"GND": [-0.18, 0.15, 0.44, -0.80, 0.68, -0.67], &"TWR": [-0.32, 0.01, 0.29, -0.80, 0.68, -0.67], &"DEL": [-0.25, 0.10, 0.38, -0.80, 0.68, -0.67], &"RAMP": [-0.06, 0.30, 0.52, -0.80, 0.68, -0.67],
-	&"APP": [-0.05, 0.34, 0.60, -0.75, 0.72, -0.60], &"FLOW": [0.0, 0.34, 0.62, -0.86, 0.74, -0.66], &"SYS": [0.0, 0.34, 0.62, -0.86, 0.74, -0.66],
+	&"MON_FIELD": [-0.02, 0.32, 0.54, -0.81, 0.74, -0.62], &"APP": [-0.05, 0.34, 0.60, -0.75, 0.72, -0.60], &"FLOW": [0.0, 0.34, 0.62, -0.86, 0.74, -0.66], &"SYS": [0.0, 0.34, 0.62, -0.86, 0.74, -0.66],
 }
 const OUT := 0.14                            ## m behind its desk place: the chair pushed back far enough to stand up
 const SCREENS := {
@@ -26,14 +26,16 @@ const SCREENS := {
 	&"APP": [["radar_app", 5.0], ["strips_app", 1.4], ["command_app", 1.2], ["big_air", 0.8]], &"RAMP": [["ramp_map", 2.0], ["ramp_list", 2.0], ["ramp_cctv", 1.4]], &"SYS": [["sys_power", 2.0], ["sys_net", 2.0], ["sys_log", 1.2]], &"FLOW": [["flow", 2.0], ["flow_field", 1.4], ["flow_wx", 1.4]],
 }
 const TOUCH := {&"GND": "command_gnd", &"TWR": "command_twr", &"DEL": "command_del", &"RAMP": "ramp_map", &"APP": "radar_app", &"SYS": "sys_power", &"FLOW": "flow"}
-const VOICES := {"walter": ["en_GB", ["Daniel", "Reed"], 0.94, 0.92, 3], "ingrid": ["en_US", ["Moira", "Flo"], 1.02, 1.0, 1], "samuel": ["en_US", ["Rishi", "Eddy"], 1.02, 0.95, 0], "noor": ["en_US", ["Samantha", "Shelley"], 1.05, 1.02, 5], "helena": ["en_GB", ["Karen", "Kate"], 0.98, 0.95, 10], "olav": ["en_US", ["Fred", "Rocko"], 0.95, 0.92, 7], "bea": ["en_US", ["Tessa", "Sandy"], 1.06, 1.03, 4],
-	"elif": ["en_GB", ["Serena", "Kate"], 1.05, 1.0, 11], "jonas": ["en_GB", ["Oliver", "Jamie"], 1.03, 1.0, 5], "liaison": ["en_US", ["Ava", "Allison"], 1.0, 1.0, 0], "electric": ["en_GB", ["Jamie", "Oliver"], 0.96, 0.95, 7], "extra_controller": ["en_US", ["Evan", "Tom"], 1.0, 0.97, 5], "extra_technician": ["en_US", ["Joelle", "Susan"], 1.0, 0.97, 3], "extra_electrician": ["en_US", ["Joelle", "Susan"], 1.0, 1.0, 7]}
+## Language, names for an engine that has them, tempo, pitch, and the speaker of the natural voices (radio/voices.gd SPEAKERS)
+const VOICES := {"walter": ["en_GB", ["Daniel", "Reed"], 0.94, 0.92, 25], "ingrid": ["en_US", ["Moira", "Flo"], 1.02, 1.0, 23], "samuel": ["en_US", ["Rishi", "Eddy"], 1.02, 0.95, 17], "noor": ["en_US", ["Samantha", "Shelley"], 1.05, 1.02, 7], "helena": ["en_GB", ["Karen", "Kate"], 0.98, 0.95, 5], "olav": ["en_US", ["Fred", "Rocko"], 0.95, 0.92, 15], "bea": ["en_US", ["Tessa", "Sandy"], 1.06, 1.03, 1],
+	"elif": ["en_GB", ["Serena", "Kate"], 1.05, 1.0, 22], "jonas": ["en_GB", ["Oliver", "Jamie"], 1.03, 1.0, 18], "liaison": ["en_US", ["Ava", "Allison"], 1.0, 1.0, 9], "electric": ["en_GB", ["Jamie", "Oliver"], 0.96, 0.95, 13], "extra_controller": ["en_US", ["Evan", "Tom"], 1.0, 0.97, 24], "extra_technician": ["en_US", ["Joelle", "Susan"], 1.0, 0.97, 8], "extra_electrician": ["en_US", ["Joelle", "Susan"], 1.0, 1.0, 20]}
 const MUGS := {"walter": Color(0.16, 0.24, 0.30), "ingrid": Color(0.80, 0.78, 0.72), "samuel": Color(0.62, 0.22, 0.14), "noor": Color(0.85, 0.66, 0.26), "helena": Color(0.88, 0.88, 0.86), "olav": Color(0.10, 0.10, 0.11), "bea": Color(0.30, 0.46, 0.42), "elif": Color(0.36, 0.16, 0.20), "jonas": Color(0.74, 0.78, 0.80), "liaison": Color(0.90, 0.86, 0.78)}
 ## Small talk, one line each. Nobody jokes while there is an emergency.
 const TALK := [["Long day?", "Ask me again at six."], ["Is there still coffee?", "I just made some."], ["The wind is turning, I think.", "It said so this morning."], ["Did you sleep?", "A little."], ["That one climbed nicely.", "Empty, I guess."], ["Busy hour coming up.", "I saw the list."],
 	["The heating is loud again.", "Olav knows about it."], ["You take the late break?", "If you do not mind."], ["Quiet on your side?", "For now."], ["Nice light out there.", "It never gets old."]]
 
 static var it: People
+static var boss: RefCounted = null           ## boss/around/crew.gd on an evening with a boss: then the brain says who is where, and here they only walk, sit and talk
 
 var tower: Node3D
 var all := {}                                ## id -> Coworker
@@ -97,30 +99,41 @@ static func make_room(chair: Node3D) -> void:
 	if it == null: return
 	for p: Coworker in it.all.values():
 		if p.seat.get("chair") == chair and p.state != Coworker.AWAY:
-			var s: Dictionary = p.seat; var d: StringName = p.desk; it._body(p, false); chair.leave(true); p.place(it._side(s, p), p.yaw); p.desk = d; it.borrowed[d] = p; p.then([{"do": "turn", "to": s.at}]); it._stand_by(p)
+			var s: Dictionary = p.seat; var d: StringName = p.desk; it._body(p, false); chair.leave(true); p.place(it._side(s, p), p.yaw); p.desk = d; it.borrowed[d] = p; p.then([{"do": "turn", "to": s.at}])
+			if boss != null: p.desk = &""; it.borrowed.erase(d); boss.redo(p.id)
+			else: it._stand_by(p)
 
 # ------------------------------------------------------------------ the shift
 func begin() -> void:
 	clear()
 	if tower == null: return
-	if all.is_empty(): for id: String in ROLES: if PeopleLook.ready_to_use(id): _make(id)
+	if all.is_empty(): for id: String in ROLES: if PeopleLook.ready_to_use(id): make(id, ROLES[id])
 	open = Startup.it == null or not Startup.it.quiet()
 	if open: _all_here()
 	elif not Startup.it.opened.is_connected(_opened): Startup.it.opened.connect(_opened)      # asked here and not in _ready: the consoles come to life after the people
 
 func clear() -> void:
 	open = false; _todo.clear(); _wait_voice.clear(); borrowed.clear(); _away_t.clear(); _taking = &""; _next_talk = randf_range(15.0, 40.0)
-	for p: Coworker in all.values(): p.desk = &""; p.job = ""; p.set_meta("order", {}); p.set_meta("chat", 0); _body(p, false); p.leave_building(); p.tired = randf_range(0.05, 0.3)
+	for p: Coworker in all.values(): p.desk = &""; p.job = ""; p.cross = 0.0; p.grin = 0.0; for k: String in p.props.keys(): p._carry(k, 1, false)
+	for p: Coworker in all.values(): p.set_meta("order", {}); p.set_meta("chat", 0); _body(p, false); p.leave_building(); p.tired = randf_range(0.05, 0.3)
 	for m: Node in mugs.values(): m.queue_free()
 	mugs.clear()
 
-func _make(id: String) -> void:
-	var p := Coworker.new(); _root.add_child(p); p.who = {}; p.setup(self, id, ROLES[id]); p.who = p.who.duplicate(); p.who["mug"] = MUGS[id]; all[id] = p; _acc[id] = randf() * 0.03; p.set_meta("order", {})
+## One more than the seven of every day, and gone again when the evening with the boss is over
+func unmake(id: String) -> void:
+	var p: Coworker = all.get(id); if p == null: return
+	p.leave_building(); all.erase(id); for w: Array in _wait_voice.duplicate(): if w[0] == p: _wait_voice.erase(w)
+	for d: Dictionary in [_touch, _solid, _acc, _voice, _seen]: d.erase(id)
+	for d in mugs.keys(): if DESK_OWNER.get(d, "") == id: mugs[d].queue_free(); mugs.erase(d)
+	_todo.clear(); p.queue_free()
+func make(id: String, role: String) -> void:
+	var p := Coworker.new(); _root.add_child(p); p.who = {}; p.setup(self, id, role); p.who = p.who.duplicate(); p.who["mug"] = MUGS.get(id, Color(0.72, 0.70, 0.66)); all[id] = p; _acc[id] = randf() * 0.03; p.set_meta("order", {})
 	var i := Interactable.new(""); var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(0.46, 1.25, 0.42); c.shape = b; c.position.y = 0.75; i.add_child(c); p.add_child(i); i.used.connect(func(_pl): _used(p)); i.enabled = false; i.collision_layer = 0; _touch[id] = i
 	var s := StaticBody3D.new(); s.collision_layer = 0; s.collision_mask = 0; var cs := CollisionShape3D.new(); var cy := CylinderShape3D.new(); cy.radius = 0.21; cy.height = 1.5; cs.shape = cy; cs.position.y = 0.85; s.add_child(cs); p.add_child(s); _solid[id] = s
 
 func _all_here() -> void:
 	for id: String in all:
+		if not HOME.has(id): continue                                     # the ones of the evening with a boss: boss/around/crew.gd
 		var p: Coworker = all[id]; var h: StringName = HOME[id]
 		if h != &"" and _wanted(h) and tower.chairs.has(h): p.put_in(seat_of(h, p)); _mug(h, p); _body(p, true)
 		else: var q := _idle_place(p, true); p.place(q[0], q[1]); p.desk = &""; _body(p, true)
@@ -135,7 +148,7 @@ func _opened() -> void:
 func _wanted(d: StringName) -> bool: return not Game.is_player(d) if WORKED.has(d) else true
 
 func _staffing() -> void:
-	if not open: return
+	if not open or boss != null: return
 	for d in WORKED:
 		var p: Coworker = all.get(DESK_OWNER[d]); if p == null: continue
 		if d == _taking: continue
@@ -165,8 +178,9 @@ func _side(s: Dictionary, p: Coworker, sx := 0.0) -> Vector3:
 ## The steps from the chair to a place beside it.
 func _get_up(p: Coworker) -> Array:
 	var s: Dictionary = p.seat
-	if s.is_empty(): return []
-	if s.get("chair") == null: return [{"do": "rise"}]
+	if s.is_empty(): return ([{"do": "pick", "at": p.props.toolbox.get_meta("spot")}] if p.props.has("toolbox") and p.props.toolbox.get_meta("hand", 1) == -1 else []) + [{"do": "getup"}] if p._knelt else []
+	if p._holding(1) == "mug" and s.get("kind", "") != "chair": p._carry("mug", 1, false)
+	if s.get("chair") == null or s.get("kind", "") == "sofa": return [{"do": "rise"}]
 	if p._holding(1) == "mug": p._carry("mug", 1, false); put_mug(p)
 	var side := _side(s, p); return [{"do": "roll", "to": s.out, "yaw": s.yaw, "secs": 1.35}, {"do": "rise"}, {"do": "shift", "to": side, "yaw": s.yaw + (0.9 if side.distance_to(s.out + Basis(Vector3.UP, s.yaw) * Vector3(0.68, 0, -0.18)) < 0.1 else -0.9) * -1.0}]
 
@@ -198,11 +212,13 @@ func put_mug(p: Coworker) -> void: if mugs.has(p.desk): _set_mug(p.desk, p)
 
 # ------------------------------------------------------------------ taking a desk over, and giving it back
 func _words(p: Coworker) -> String:
+	if boss != null: return boss.words(p)
 	if p.state == Coworker.SIT and WORKED.has(p.desk) and p.is_free() and Game.state == Game.State.SHIFT: return "Take over from %s" % p.short()
 	return "Talk to %s" % p.short()
 
 func _used(p: Coworker) -> void:
-	if p.state == Coworker.SIT and WORKED.has(p.desk) and p.is_free() and not Game.is_player(p.desk): take_over(p.desk)
+	if boss != null: boss.used(p)
+	elif p.state == Coworker.SIT and WORKED.has(p.desk) and p.is_free() and not Game.is_player(p.desk): take_over(p.desk)
 	elif p.speaking <= 0.0: p.watch(_cam, 5.0); p.say(_answer(p))
 
 ## The player asks for this desk: a short handover, the person gets up and steps aside, the player sits down.
@@ -315,6 +331,7 @@ func _travel(p: Coworker, lv: StringName) -> void:
 
 ## Appears at the lift of a level: out of the cabin when it is there, else round the corner from the stairs.
 func _arrive(p: Coworker, lv: StringName) -> void:
+	if lv == &"12": lv = &"11"                                        # the lift ends one floor below the top room, the rest are stairs
 	var y: float = TowerFloors.FLOOR[lv]; var l: Variant = tower.floors.lift if tower.floors != null else null
 	if lv != &"11" and lv != &"12": _map(lv)
 	if l != null and TowerLift.live() and level_of(_cam) == lv:
@@ -323,7 +340,11 @@ func _arrive(p: Coworker, lv: StringName) -> void:
 	_body(p, true)
 
 func _map(lv: StringName) -> PeopleWays:
-	if not _floors.has(lv): _floors[lv] = PeopleWays.new(tower, {"floor": [float(TowerFloors.FLOOR[lv]), Rect2(-7, -7, 14, 14)]}); _floors[lv].work(1e9)
+	var m := floor_map(lv); if not m.ready: m.work(1e9)
+	return m
+## The same, still to be felt out (work() does it bit by bit)
+func floor_map(lv: StringName) -> PeopleWays:
+	if not _floors.has(lv): _floors[lv] = PeopleWays.new(tower, {"floor": [float(TowerFloors.FLOOR[lv]), Rect2(-9, -8, 18, 16) if lv == &"B" else Rect2(-7, -7, 14, 14)]})
 	return _floors[lv]
 
 # ------------------------------------------------------------------ what a person asks for
@@ -393,7 +414,8 @@ func heard(p: Coworker, text: String, secs: float) -> void:
 	var hud: Variant = Game.main.mods.get("hud") if Game.main != null and "mods" in Game.main else null
 	if hud != null and "lines" in hud: hud.lines.append({"msg": {"from": "ROOM", "callsign": p.short(), "text": text}, "t": secs + 2.5})
 	if Radio.get("voices") == null or not Radio.voices.has_method("prepare") or not Radio.voices.ready_to_speak: return
-	var v: Array = VOICES[p.id]; var key: String = Radio.voices.prepare(text, Radio.voices.resolve({"style": 0, "loc": v[0], "names": v[1], "rate": v[2] * (1.0 - 0.12 * p.tired), "pitch": v[3]}), 0)
+	var v: Array = VOICES[p.id]; var how := {"style": 0, "loc": v[0], "names": v[1], "rate": v[2], "pitch": v[3], "speaker": v[4]}; if boss != null and not boss.voice(p.id).is_empty(): how = boss.voice(p.id).duplicate(); v = [0, 0, 0, 1.0]
+	how.rate = how.rate * (1.0 - 0.12 * p.tired); var key: String = Radio.voices.prepare(text, Radio.voices.resolve(how), 0)
 	if key != "": _wait_voice.append([p, key, 2.5, v[3]])
 
 func _voices(d: float) -> void:
@@ -429,6 +451,7 @@ func _alarm(ac: Variant) -> void:
 # ------------------------------------------------------------------ keeping them busy
 func _think(p: Coworker) -> void:
 	if not p.is_free() or p.act != "" or p.speaking > 0.0: return
+	if boss != null and boss.think(p): return
 	if p.state == Coworker.SIT and p.desk != &"":
 		p.busy = PanelCommon.workload(p.desk) if WORKED.has(p.desk) else 0.25; var calm := 1.0 - p.busy; var w := {"type": 2.5, "scan": 3.2, "window": 1.6 if level_of(p.at) == &"12" else 0.4, "touch": 1.2 + p.busy, "lounge": 1.6 * calm + p.tired, "stretch": 0.10 * calm + 0.35 * p.tired, "drink": 0.45 * calm if _alarm_t <= 0.0 else 0.0}
 		var s := 0.0; for k: String in w: s += w[k]
@@ -484,6 +507,7 @@ func _process(d: float) -> void:
 	if tower == null or ways == null: return
 	if not ways.ready and open: ways.work(1.2)
 	if not open or Game.state == Game.State.PAUSED: return
+	if boss != null: boss.tick(d)
 	var t0 := Time.get_ticks_usec(); d = minf(d, 0.1); _frame += 1; var cam := get_viewport().get_camera_3d(); _alarm_t = maxf(_alarm_t - d, 0.0)
 	if cam != null: _cam = tower.to_local(cam.global_position); _cam_f = -cam.global_basis.z
 	_room = level_of(_cam); _light_t -= d
@@ -533,6 +557,7 @@ func _body(p: Coworker, on: bool) -> void:
 ## The player gets up from a borrowed desk and goes away: its person takes it back.
 func _watch_desks(d: float) -> void:
 	var pl: Node3D = Game.player; if pl == null: return
+	if boss != null: boss.watch_desks(d); return
 	for k: StringName in borrowed.keys():
 		if not tower.chairs.has(k): borrowed.erase(k); continue               # his desk was already taken over from the desk of the boss
 		var c: TowerChair = tower.chairs[k]; var off: bool = pl.seated != c and Vector2(_cam.x - _desk_at(k).origin.x, _cam.z - _desk_at(k).origin.z).length() > 2.3 or level_of(_cam) != level_of(_desk_at(k).origin); _away_t[k] = _away_t.get(k, 0.0) + d if off else 0.0

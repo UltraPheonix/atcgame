@@ -23,6 +23,22 @@ experience feels very scripted and easy." "I like the phones and calls." "Not th
 
 Keys while one leans into a screen: click, `1` to `6` for a button with a number, `E` and `Q` through the list, wheel to zoom, `Esc` to lean back.
 
+## Around the tower (`boss/around/`)
+The building answers to the desk. Everything is read from the brain, nothing is a show, and nobody in the brain waits for a figure: with nobody watching, the evening runs the same.
+
+| File | What |
+|---|---|
+| `around.gd` (`BossAround`) | Lives as long as the brain. Who is heard where: from the mouth when he stands near, from the desk in the top room, else from the hand radio; the loudspeaker in every ceiling; telephones that ring on floors 8 and 9; talking face to face; a chair of a station; what one sees for oneself (`saw(i)`); who wants the boss back (`important()`) |
+| `crew.gd` (`BossCrew`) | The figures of `people/` follow `b.staff`: `spot(id)` says where somebody belongs, `at(machine)` where one stands or kneels at it, `lead()` when he must step out of the lift so that he arrives with the brain. Five more people for the evening, gone again afterwards |
+| `words.gd` (`BossWords`) | The few lines beside a person or a telephone. No panel over the picture |
+| `rooms.gd` (`BossRooms`) | Turning lamps in the server hall, the plant hall and the equipment room, and the thermometer of the server hall |
+| `board.gd` (`BossBoard`) | What the briefing wall, the status wall and the logbook on the wall tell on an evening with a boss. The status screens send the people of the brain |
+| `vans.gd` (`BossVans`) | Technicians and the electrician on the road, where no other vehicle shows them |
+
+- A line is heard once. `BossAround.takes(who, how)`: he says it himself, so the desk stays silent.
+- Whoever is new in `b.staff` needs a face in `people/look.gd` and a role in `BossCrew.ROLE`, else he works unseen. A new machine needs a line in `BossCrew.WORK`.
+- Test: `boss_around`. Pictures: `boss_around_shots`.
+
 ## Code
 - `boss/desk_top.gd` puts screens, telephones and switches together; `boss/desk_places.gd` (written by `tools/make_boss_desk.py`) knows where.
 - `boss/console.gd` has the plates and their names, and hands the keyboard to the screens (`Keys`).

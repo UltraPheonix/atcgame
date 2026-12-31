@@ -31,6 +31,8 @@ func work(ms := 1.5) -> bool:
 	if ready: return true
 	var sp := tower.get_world_3d().direct_space_state; var t0 := Time.get_ticks_usec(); var g := tower.global_transform
 	if _skip.is_empty(): for c: Node in tower.chairs.values(): if c is CollisionObject3D: _skip.append(c.get_rid())
+	if tower.get("floors") != null and tower.floors.things != null: for d: Dictionary in tower.floors.things.doors.values(): if not d.node.get_rid() in _skip: _skip.append(d.node.get_rid())          # doors open for whoever walks through them
+	var room := TowerLift._room(); if room != null and room.parts.has("door") and not room.parts.door.get_rid() in _skip: _skip.append(room.parts.door.get_rid())
 	while not _todo.is_empty():
 		var c: Array = _todo.pop_back(); _feel(sp, g, c[0], c[1], c[2], c[3], c[4])
 		if Time.get_ticks_usec() - t0 > ms * 1000.0: return false

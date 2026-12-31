@@ -39,10 +39,14 @@ static func lines(of := "all") -> Array:
 static func bad(l: Dictionary) -> bool: return l.state in ["warn", "fault"]
 static func color(state: String) -> Color: return {"fault": UiKit.ALERT, "warn": UiKit.WARN, "off": UiKit.FAINT}.get(state, UiKit.GOOD)
 static func kind_of(l: Dictionary) -> String: return l.kind if l.get("kind", "") != "" else l.id
-static func who(l: Dictionary) -> Dictionary: var t: Variant = l.get("tech", {}); return t if t is Dictionary else {}
+static func who(l: Dictionary) -> Dictionary:
+	if BossBoard.on(): return BossBoard.who(l)
+	var t: Variant = l.get("tech", {}); return t if t is Dictionary else {}
 static func can_send(l: Dictionary) -> bool:
+	if BossBoard.on(): return BossBoard.can_send(l)
 	var s := systems(); return s != null and s.get("trouble") != null and s.trouble.has_method("technician_can") and s.trouble.technician_can(kind_of(l))
 static func send(l: Dictionary) -> float:
+	if BossBoard.on(): return BossBoard.send(l)
 	return systems().trouble.send_technician(kind_of(l), "The technician", 0.6) if can_send(l) else -1.0
 static func place(l: Dictionary) -> String: return "%s, %s" % ["Basement" if l.level == "B" else "Level " + str(l.level), str(l.room).to_lower()]
 
@@ -84,7 +88,7 @@ func _problem(r: Rect2, q: Dictionary, fs := 1.0) -> void:
 	var t := para(Vector2(x, y + 40 * fs), w, "%s %s" % [q.text, q.cost], int(20 * fs), UiKit.TEXT, 1.3, 2)
 	para(Vector2(x, maxf(t + 6 * fs, y + 98 * fs)), w, "Do: " + str(q.todo) if q.todo != "" else "It helps itself. Wait.", int(20 * fs), UiKit.WARN if q.todo != "" else UiKit.DIM, 1.2, 2)
 	var b := Rect2(r.end.x - right - 4 * fs, r.end.y - 62 * fs, right - 12 * fs, 48 * fs); var t2 := who(q)
-	if not t2.is_empty(): UiKit.label(self, b, "%s there in %s" % ["Somebody is", UiKit.mmss(maxf(0.0, float(t2.get("left", 0.0))))], int(17 * fs), UiKit.GOOD, UiKit.RIGHT)
+	if not t2.is_empty(): UiKit.label(self, b, ("%s works on it" % t2.who if t2.get("there", false) else "%s there in %s" % [t2.get("who", "Somebody") + " is", UiKit.mmss(maxf(0.0, float(t2.get("left", 0.0))))]), int(17 * fs), UiKit.GOOD, UiKit.RIGHT)
 	elif can_send(q): touch.button(self, b, "Send somebody", _send.bind(q), {"fs": int(20 * fs)})
 
 ## Video wall: the whole tower as a cut, and the worst things beside it.
@@ -102,6 +106,7 @@ func _wide() -> void:
 		for k in mine.size():
 			var q: Dictionary = mine[k]; var two := mine.size() > per; var p := r.position + Vector2(316 + (k % per) * cw, (r.size.y * (0.29 if k < per else 0.71)) if two else r.size.y * 0.5); var fs := 22 if per <= 5 else 18
 			lamp(self, p + Vector2(6, 0), 8, color(q.state), q.state != "off"); UiKit.label(self, Rect2(p + Vector2(24, -20), Vector2(cw - 30, 40)), q.name, fs, UiKit.TEXT if not bad(q) else color(q.state), UiKit.LEFT, bad(q))
+		if BossBoard.on(): BossBoard.on_floor(self, lv, r)
 	var wrong := l.filter(bad); var x := x1 + 24.0; var w := size.x - x - 24.0
 	if wrong.is_empty():
 		var c := Vector2(x + w * 0.5, y + 210); draw_arc(c, 84, 0, TAU, 64, Color(h[1], 0.8), 8.0, true); if not l.is_empty(): UiKit.tick(self, c, 44, UiKit.GOOD, 12.0)
