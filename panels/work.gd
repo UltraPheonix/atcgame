@@ -18,7 +18,7 @@ var top: Control
 var list: Control
 var field: Control
 var air: Control
-var card: Control
+var answer: Control
 var foot: Control
 var modes: Control                       ## Field | Air
 var status: Control                      ## everything about weather and runways, unfolded by a touch on the top line
@@ -31,7 +31,7 @@ func setup(ctx: Dictionary) -> void:
 	super(ctx); size = FULL; var m := map_rect()
 	field = _part("res://panels/work_field.gd", m, {"house": self}); air = _part("res://panels/radar.gd", Rect2(LIST + 16.0, TOP, FULL.x - LIST - 16.0, m.size.y), {"inside": true}); air.visible = false
 	list = _part("res://panels/work_list.gd", Rect2(0, TOP, LIST + 16.0, m.size.y)); foot = _part("res://panels/work_foot.gd", Rect2(0, FULL.y - FOOT, FULL.x, FOOT), {"house": self}); top = _part("res://panels/work_top.gd", Rect2(0, 0, FULL.x, TOP), {"house": self})
-	_wire.name = "Wire"; _wire.size = FULL; _wire.mouse_filter = Control.MOUSE_FILTER_IGNORE; _wire.draw.connect(_draw_wire); add_child(_wire); card = _part("res://panels/work_card.gd", Rect2(0, 0, 500, 120), {"house": self}); card.visible = false
+	_wire.name = "Wire"; _wire.size = FULL; _wire.mouse_filter = Control.MOUSE_FILTER_IGNORE; _wire.draw.connect(_draw_wire); add_child(_wire); answer = _part("res://panels/work_card.gd", Rect2(0, 0, 500, 120), {"house": self}); answer.visible = false
 	modes = Control.new(); modes.name = "Modes"; modes.position = Vector2(FULL.x - 206.0, FULL.y - FOOT - 56.0); modes.size = Vector2(194, 46); modes.draw.connect(_draw_modes); modes.gui_input.connect(_modes_input); modes.mouse_exited.connect(modes.queue_redraw); add_child(modes)
 	status = Status.new(); status.name = "Status"; status.setup({"position": position_id, "part": "more"}); status.visible = false; add_child(status); status.position = Vector2(0, TOP); status.size = Vector2(FULL.x, 256.0)
 
@@ -43,6 +43,7 @@ func _part(script: String, r: Rect2, more := {}) -> Control:
 	q.name = script.get_file().get_basename().trim_prefix("work_").capitalize(); q.position = r.position; q.size = r.size; add_child(q); return q
 
 func map_rect() -> Rect2: return Rect2(0, TOP, FULL.x, FULL.y - TOP - FOOT)
+func card_rect() -> Rect2: return _at if answer.visible else Rect2()
 func the_map() -> Control: return field if mode == "field" else air
 func set_mode(m: String) -> void:
 	if m == mode: return
@@ -55,25 +56,25 @@ func spot(a: Aircraft) -> Vector2:
 	if mode == "field": var p: Vector2 = field._spots.get(a.id, Vector2.INF); return p + field.position if p != Vector2.INF else p
 	var q: Vector2 = air._px(a.pos); return q + air.position if Rect2(Vector2.ZERO, air.size).has_point(q) else Vector2.INF
 
-# ------------------------------------------------------------------ the card
+# ------------------------------------------------------------------ the answer
 var _at := Rect2()                       ## where it stands
 var _for := -1                           ## and the plane it belongs to
 var _tied := Vector2.INF
-func card_on(m: Control) -> Rect2: return Rect2(card.position - m.position, card.size) if card.visible else Rect2()
+func card_on(m: Control) -> Rect2: return Rect2(answer.position - m.position, answer.size) if answer.visible else Rect2()
 func keeps(m: Control) -> Array: return [Rect2(modes.position - m.position, modes.size).grow(8.0)]
 
 ## It stays where it is as long as that is a good place: nothing slides away under the finger.
 func _place() -> void:
 	var a := chosen(); var tied := Vector2.INF
-	if a == null: card.visible = false; _for = -1
+	if a == null: answer.visible = false; _for = -1
 	else:
-		card.fill(); var sz: Array = card.sizes(); var p := spot(a); var keep := a.id == _for and _at.size == sz[1 if card.tall else 0]
+		answer.fill(); var sz: Array = answer.sizes(); var p := spot(a); var keep: bool = a.id == _for and _at.size == sz[1 if answer.tall else 0]
 		if keep and p != Vector2.INF: keep = not _at.grow(12.0).has_point(p) and p.distance_to(p.clamp(_at.position, _at.end)) < 330.0
-		if not keep and not (card._hot != "" and a.id == _for and _at.size.y >= sz[0].y):
-			if p == Vector2.INF: var r: Rect2 = list.row_of(a); card.tall = false; _at = Rect2(Vector2(LIST + 44.0, clampf(TOP + r.position.y, TOP + 14.0, FULL.y - FOOT - sz[0].y - 14.0)), sz[0])
+		if not keep and not (answer._hot != "" and a.id == _for and _at.size.y >= sz[0].y):
+			if p == Vector2.INF: var r: Rect2 = list.row_of(a); answer.tall = false; _at = Rect2(Vector2(LIST + 44.0, clampf(TOP + r.position.y, TOP + 14.0, FULL.y - FOOT - sz[0].y - 14.0)), sz[0])
 			else: _find(p, sz, a)
-		_for = a.id; tied = p; if card.position != _at.position or card.size != _at.size: card.position = _at.position; card.size = _at.size; card.again(); field.soon()
-		if not card.visible: card.visible = true; card.again()
+		_for = a.id; tied = p; if answer.position != _at.position or answer.size != _at.size: answer.position = _at.position; answer.size = _at.size; answer.again(); field.soon()
+		if not answer.visible: answer.visible = true; answer.again()
 	if tied != _tied: _tied = tied; _wire.queue_redraw()
 
 ## The best place beside a plane, and the better of the two shapes: over the fewest planes, never over a runway or its name if there is another one.
@@ -94,13 +95,13 @@ func _find(p: Vector2, sizes: Array, a: Aircraft) -> void:
 				for b: Array in pts: if q.grow(24.0).has_point(b[0]): cost += b[1]
 				for r: Array in ways: if q.intersects(r[0]): cost += r[1]
 				if q.grow(6.0).intersects(Rect2(modes.position, modes.size)): cost += 30.0
-				if cost < least: least = cost; _at = q; card.tall = i == 1
+				if cost < least: least = cost; _at = q; answer.tall = i == 1
 
-func _draw_wire() -> void: if card.visible and _tied != Vector2.INF: Style.card_line(_wire, _at, _tied, 28.0)
+func _draw_wire() -> void: if answer.visible and _tied != Vector2.INF: Style.card_line(_wire, _at, _tied, 28.0)
 
 ## What lies on top at a place of the glass: "top", "list", "foot", "card", "modes" or "map".
 func part_at(p: Vector2) -> String:
-	for q: Array in [["card", card], ["modes", modes], ["top", top], ["foot", foot], ["list", list]]: if q[1].visible and Rect2(q[1].position, q[1].size).has_point(p): return q[0]
+	for q: Array in [["card", answer], ["modes", modes], ["top", top], ["foot", foot], ["list", list]]: if q[1].visible and Rect2(q[1].position, q[1].size).has_point(p): return q[0]
 	return "map" if map_rect().has_point(p) else ""
 ## The wheel turns the map under the pointer larger; anywhere else it brings the glass closer (tower/player.gd).
 func zooms_here() -> bool: return part_at(get_local_mouse_position()) == "map"
@@ -132,7 +133,7 @@ func _open_answer() -> void:
 
 ## It asks for something else now, or the usual answer has changed: what nobody has touched follows.
 func _keep_up() -> void:
-	var a := chosen(); if a == null or card._hot != "": return
+	var a := chosen(); if a == null or answer._hot != "": return
 	if a.request != _wish: _wish = a.request; if only_opened(): _brain.clear()
 	if _brain.stack.is_empty() and a.request != &"": _open_answer(); return
 	if only_opened() and _brain.stack.size() == 1: var t: String = Answers.usual(_brain); if t != "" and t != _brain.stack[0].t: _brain.clear(); _open_answer()

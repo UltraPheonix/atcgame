@@ -22,7 +22,7 @@ func _say() -> Array:
 
 ## The last call that does not stand on the card already: [words, colour]
 func _heard() -> Array:
-	var skip: Dictionary = house.card.quoted() if house != null else {}
+	var skip: Dictionary = house.answer.quoted() if house != null else {}
 	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 60), -1):
 		var m: Dictionary = Radio.log[i]; if m.pos != position_id or is_same(m, skip) or m.get("from", "") != "PILOT": continue
 		var a := Sim.by_id(int(m.get("ac_id", -1))); return [str(m.text), UiKit.DIM if a == null else UiKit.BAD if PanelCommon.sos(a) else UiKit.WAIT if a.request != &"" and a.controller == position_id else UiKit.ac_color(a)]

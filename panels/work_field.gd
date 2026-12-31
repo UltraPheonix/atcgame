@@ -140,15 +140,15 @@ func word_of(a: Aircraft) -> Array:
 	return [Answers.doing(a), UiKit.ac_color(a)]
 
 func _label(d: float, o: Dictionary) -> void:
-	labels.begin(); var solid := f.solid().map(func(q): return [q[0], 60.0 if q[1] >= 20.0 else q[1]]); var room := Rect2(Vector2(352, 4), size - Vector2(360, 8)); var card: Rect2 = house.card_on(self) if house != null else Rect2()
+	labels.begin(); var solid := f.solid().map(func(q): return [q[0], 60.0 if q[1] >= 20.0 else q[1]]); var room := Rect2(Vector2(352, 4), size - Vector2(360, 8)); var slip: Rect2 = house.card_on(self) if house != null else Rect2()
 	for k: String in o.ends: var e: Array = o.ends[k]; var q: Dictionary = Airport.PAIRS[k]; var w := maxf(UiKit.width(e[1], Style.S_MAP_STATE), 80.0); var p := f.at(q.x1 + 60.0, q.z) + Vector2(18, 0) if e[3] else f.at(q.x0 - 60.0, q.z) - Vector2(18 + w, 0); solid.append([Rect2(p.x - 4, p.y - 30, w + 8, 76), 90.0])
 	for rw: String in Sim.rwy_config.arr: var w := way_in(rw); if not w.is_empty(): solid.append([Rect2(w.at, Vector2.ZERO).expand(_mile(w, FAR)).grow_individual(4, 9, 4, 9), 60.0])
-	if card.has_area(): solid.append([card.grow(6.0), 90.0])
+	if slip.has_area(): solid.append([slip.grow(6.0), 90.0])
 	for q: Rect2 in house.keeps(self) if house != null else []: solid.append([q, 90.0])
 	for a: Aircraft in Sim.aircraft:
 		var p: Vector2 = _spots.get(a.id, Vector2.INF); if p == Vector2.INF or not room.grow(-4.0).has_point(p): continue
 		var sel := a == Game.selected; var hot := a == Game.hovered; var bad: bool = danger.get("ac", {}).has(a.id) or PanelCommon.sos(a); var r := _len(a) * 0.5
-		if _quiet(a) and not sel and not hot and not bad or sel and card.has_area() or not opt.tags and not sel and not hot and not bad: solid.append([Rect2(p, Vector2.ZERO).grow(r * (0.8 if not sel else 1.6)), 26.0 if not sel else 60.0]); continue
+		if _quiet(a) and not sel and not hot and not bad or sel and slip.has_area() or not opt.tags and not sel and not hot and not bad: solid.append([Rect2(p, Vector2.ZERO).grow(r * (0.8 if not sel else 1.6)), 26.0 if not sel else 60.0]); continue
 		var far := a.controller != position_id and not sel and not bad and a.on_ground; var w := word_of(a) if not far else ["", UiKit.DIM]; var air := not a.on_ground and way_in(a.approach_runway) != {}
 		labels.add(a.id, p, a.callsign, w[0], UiKit.ac_color(a), {"far": far, "on": sel or hot, "r": r, "prio": 3.0 if sel or bad else 2.0 if not far else 1.0, "pref": 7 if air else 0, "col2": UiKit.BAD if bad and not far else w[1]})
 	for q: Dictionary in _cars_named(): labels.add(q.id, q.p, q.name, "", "car", {"far": true, "r": 9.0, "prio": 1.5, "col2": UiKit.CAR})

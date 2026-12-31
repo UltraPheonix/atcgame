@@ -191,7 +191,7 @@ func _slot_row(c: Dictionary, keys_: Array, bare := false) -> Dictionary:
 		var words: bool = (k in DECIDE or here) and not _big(s) and not s.options.is_empty()
 		if not words: l.append(it(id, _shown(c, s) if has else "choose", brain.open_blank.bind(c.t, k), {"known": has, "open": not has})); continue
 		if s.optional: l.append(it("free_%s_%s" % [c.t, k], FREE.get("%s/%s" % [c.t, k], "nothing"), _leave_out.bind(c.t, k), {"on": free}))
-		for o: Dictionary in _options(c, s): l.append(it("opt_%s_%s_%s" % [c.t, k, str(o.value)], _word_of(c, s, o), _set.bind(c.t, k, o.value), {"on": has and PICK.same(o.value, c[k])}))
+		for o: Dictionary in _options(c, s): l.append(it("opt_%s_%s_%s" % [c.t, k, str(o.value)], _word_of(c, s, o), _put.bind(c.t, k, o.value), {"on": has and PICK.same(o.value, c[k])}))
 		if s.kind in ["heading", "traffic"] or s.options.size() > 4: l.append(it(id, "\u2026", _open_all.bind(c.t, k), {"stay": true}))
 	r.items = l; return r
 
@@ -223,7 +223,7 @@ func _shown(c: Dictionary, s: Dictionary) -> String:
 		"final": return "nobody" if int(v) == 0 else "%d miles out" % int(v) if int(v) > 1 else "1 mile out"
 	return t
 
-func _set(t: String, k: String, v: Variant) -> void: brain.editing = t; brain.set_value(k, v)
+func _put(t: String, k: String, v: Variant) -> void: brain.editing = t; brain.set_value(k, v)
 func _open_all(t: String, k: String) -> void: _wide = "%s/%s" % [t, k]; brain.open_blank(t, k)
 var _wide := ""                          ## a part whose long list was asked for
 func _leave_out(t: String, k: String) -> void:
