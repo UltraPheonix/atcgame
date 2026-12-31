@@ -42,6 +42,7 @@ func paint() -> void:
 	if not shut.is_empty(): fact = "runway %s closed" % " and ".join(PackedStringArray(shut.map(func(p: String) -> String: return p.split("/")[1] if Sim.rwy_config.flow == "WEST" else p.split("/")[0]))) + (", %d %s out" % [out, "team" if out == 1 else "teams"] if b != null else "")
 	top("Airport", fact, UiKit.BAD if not shut.is_empty() else UiKit.DIM); top_tabs([["teams", "Teams"], ["all", "Everybody"], ["lights", "Lights"], ["surface", "Surface"]], hand.airport.show, func(v: String) -> void: hand._put(hand.airport, "show", v, "airport")); _labels.begin(); var show_: String = hand.airport.show; var solid := []
 	for p: String in Airport.PAIRS: solid.append([Rect2(_field.at(Airport.PAIRS[p].get("x0", -1800.0), Airport.PAIRS[p].z) - Vector2(0, 12), Vector2(3600.0 * _field.s, 24)), 20.0])
+	_notes.clear()
 	match show_:
 		"lights": _lights()
 		"surface": _surface()
@@ -73,7 +74,7 @@ func _teams(r: Rect2) -> void:
 		var col := UiKit.CAR if not home else UiKit.M_PARKED
 		if x.state == "way": var to := _field.m(b.place_pos(x.place)); if to.distance_to(p) > 16.0: UiKit.dash(self, PackedVector2Array([p, to]), UiKit.fade(UiKit.CAR, 0.8), 2.0, 7.0, 6.0, Time.get_ticks_msec() * 0.02)
 		draw_rect(Rect2(p - Vector2(6, 6), Vector2(12, 12)), col, id == hand.person or not home); if id == hand.person: draw_rect(Rect2(p - Vector2(11, 11), Vector2(22, 22)), UiKit.ON, false, 2.0)
-		touch(Rect2(p - Vector2(16, 16), Vector2(32, 32)), func() -> void: hand.take("person", id)); _labels.add("p" + id, p, x.short, "" if home else ("there " + b.clock(b.time + x.left_s) if x.state == "way" else ("until " + b.clock(b.time + b.staff.left(id)) if b.staff.left(id) > 0.0 else "")), "car", {"r": 9.0, "dim": 0.4 if home else 0.0, "prio": 0 if home else 2})
+		var said: Array = b.clerk.says(id); touch(Rect2(p - Vector2(16, 16), Vector2(32, 32)), func() -> void: hand.take("person", id)); _labels.add("p" + id, p, x.short, "" if home else said[0], "car", {"r": 9.0, "col2": UiKit.ON if said[1] else UiKit.CAR, "dim": 0.4 if home else 0.0, "prio": 0 if home else 2})
 func _incidents(open: Array, r: Rect2, solid: Array) -> void:
 	var tower := []; var air := []; var spots := []
 	for i: Dictionary in open:
@@ -83,7 +84,7 @@ func _incidents(open: Array, r: Rect2, solid: Array) -> void:
 	# two at the same place stand side by side
 	var taken := []
 	for q: Array in spots:
-		var p: Vector2 = q[0]; while taken.any(func(o: Vector2) -> bool: return o.distance_to(p) < 34.0): p += Vector2(36, 0)
+		var p: Vector2 = q[0]; while taken.any(func(o: Vector2) -> bool: return o.distance_to(p) < 34.0) or _notes.any(func(o: Rect2) -> bool: return o.grow(20.0).has_point(p)): p += Vector2(36, 0)
 		taken.append(p); _spot(p, q[1]); solid.append([Rect2(p - Vector2(18, 18), Vector2(36, 36)), 90.0])
 	# what is inside the tower stands in one line below, always at the same place
 	if not tower.is_empty():
@@ -92,11 +93,11 @@ func _incidents(open: Array, r: Rect2, solid: Array) -> void:
 	if not air.is_empty(): put(r.position.x + 18, r.position.y + 8, 130, 34, "Not here", 24, UiKit.DIM); for k in air.size(): _spot(Vector2(r.position.x + 148 + k * 36, r.position.y + 25), air[k])
 func _spot(p: Vector2, i: Dictionary) -> void:
 	if i.id == hand.incident().get("id", 0): draw_rect(Rect2(p - Vector2(20, 20), Vector2(40, 40)), UiKit.ON, false, 2.5)
-	square(p, i, 30.0); touch(Rect2(p - Vector2(18, 18), Vector2(36, 36)), func() -> void: hand.take("incident", i.id))
+	mark(p, i, 28.0); touch(Rect2(p - Vector2(18, 18), Vector2(36, 36)), func() -> void: hand.take("incident", i.id))
 # ------------------------------------------------------------------ the two runways
 func _runways(x: float) -> void:
-	var st: Dictionary = b.runways.state(); var y := TOP + 8.0; var real := int(round(b.runways.effective())); var other: String = "09" if Sim.rwy_config.flow == "WEST" else "27"; var w := CARDS
-	put(x + 18, y, 190, 30, "Landings an hour", 21, UiKit.DIM); put(x + 18, y + 26, 90, 40, str(real), 34, UiKit.WAIT if real < b.runways.rate - 4 else UiKit.ON, true); fit(x + 66, y + 28, 150, 38, "asked for %d" % (st.wish if st.wish > 0 else st.rate), 21, UiKit.DIM)
+	var st: Dictionary = b.runways.state(); var y := TOP + 8.0; var land: Array = b.clerk.landings(); var real: int = land[0]; var other: String = "09" if Sim.rwy_config.flow == "WEST" else "27"; var w := CARDS
+	put(x + 18, y, 190, 30, "Landings an hour", 21, UiKit.DIM); put(x + 18, y + 26, 90, 40, str(real), 34, UiKit.WAIT if real < land[1] - 4 else UiKit.ON, true); fit(x + 66, y + 28, 150, 38, "asked for %d" % land[1], 21, UiKit.DIM)
 	button(Rect2(x + 222, y + 6, 58, 54), "–", func() -> void: _rate(-2), {"sz": 32}); button(Rect2(x + 288, y + 6, 58, 54), "+", func() -> void: _rate(2), {"sz": 32})
 	var t := "East" if Sim.rwy_config.flow == "WEST" else "West"; button(Rect2(x + 366, y + 6, w - 384, 54), "Turning, %d min left" % ceili(b.runways.turning / 60.0) if st.turning else "Land the other way, runways %s" % other, func() -> void: hand.give("turn", func(sure: bool) -> Dictionary: return b.runways.turn(t.to_upper(), sure)), {"dead": st.turning, "key": "turn", "sz": 23})
 	UiKit.hline(self, x, size.x, y + 70); y += 78.0; var cw := w * 0.5; var k := 0; UiKit.vline(self, x + cw, y - 8, size.y)
@@ -109,14 +110,15 @@ func _card(p: String, st: Dictionary, r: Rect2) -> void:
 	put(x, y, 90, 44, end, 34, UiKit.ON, true); fit(x + 92, y + 2, w - 92, 42, ("Closed" + (" until " + b.clock(u) if u > b.time else "")) if shut else ("Somebody works on it" if st.state == "works" else "Open, " + " and ".join(PackedStringArray(use))), 24, UiKit.BAD if shut else UiKit.TEXT, shut, UiKit.RIGHT); y += 46.0
 	var f := b.w.f; var ice: int = 6 if f == null else f.worst(p); fit(x, y, w, 30, BossBrain.up(str(Sim.closed_runways[p])) if shut and str(Sim.closed_runways[p]) != "" else "%s, braking %s" % [st.surface, BossBrain.low(str(st.braking))], 22, UiKit.WAIT if ice < 4 or shut else UiKit.DIM); y += 30.0
 	var n := -1.0; for a: Aircraft in Sim.aircraft: if a.phase == PH.ARRIVAL and not a.on_ground and AirportField.SIDE.get(a.approach_runway if a.approach_runway != "" else a.assigned_runway, "") == p: var d := final_nm(a); if d >= 0.0 and (n < 0.0 or d < n): n = d
-	var near: String = "Next one %.0f miles out" % n if n >= 0.0 else "Nobody on the approach"; fit(x, y, w, 30, "%s. Checked %s ago" % [near, BossBrain.mins(st.inspected_min * 60.0) if st.inspected_min < 120 else "%d hours" % int(st.inspected_min / 60.0)], 21, UiKit.WAIT if st.due else UiKit.DIM); y += 40.0
-	var bw := (w - 8.0) * 0.5; var bh := minf(56.0, (r.end.y - y - 24.0) / 3.0); var l := []
+	var near: String = "Next one %.0f miles out" % n if n >= 0.0 else "Nobody on the approach"; put(x, y, w, 26, near, 21, UiKit.DIM); put(x, y + 26, w, 26, "Checked %s ago" % (BossBrain.mins(st.inspected_min * 60.0) if st.inspected_min < 120 else "%d hours" % int(st.inspected_min / 60.0)), 21, UiKit.WAIT if st.due else UiKit.DIM); y += 58.0
+	var bw := (w - 8.0) * 0.5; var bh := minf(56.0, (r.end.y - y - 20.0) / 3.0); var l := []
 	var team := func(t: String, what: String, g: Callable) -> Array: return [t, func() -> void: hand.give(what + p, g), what + p]
 	if shut: l = [team.call("Quick look, then open", "quick", func(s_: bool) -> Dictionary: return b.runways.reopen(p, "quick look", s_)), team.call("Full check, then open", "full", func(s_: bool) -> Dictionary: return b.runways.reopen(p, "full", s_)), team.call("Open it now", "open", func(s_: bool) -> Dictionary: return b.runways.reopen(p, "at once", s_)), team.call("Sweep it", "sweep", func(s_: bool) -> Dictionary: return b.runways.clean(p, "sweep", s_))]
 	else: l = [team.call("Inspect it", "inspect", func(s_: bool) -> Dictionary: return b.runways.inspect(p, s_)), team.call("Chase the birds", "birds", func(s_: bool) -> Dictionary: return b.runways.birds(p, s_)), team.call("Sweep it", "sweep", func(s_: bool) -> Dictionary: return b.runways.clean(p, "sweep", s_)), team.call("Close 10 min", "close10", func(s_: bool) -> Dictionary: return b.runways.close(p, 10, "Closed for ten minutes", s_)), team.call("Close it", "close", func(s_: bool) -> Dictionary: return b.runways.close(p, 0, "", s_))]
 	if f != null and Sim.wx.precip == "snow" and not shut: l[2] = team.call("Clear the snow", "plough", func(s_: bool) -> Dictionary: return b.runways.clean(p, "plough" if AirportField.JOBS.has("plough") else "sweep", s_))
 	for q in l.size(): button(Rect2(x + (q % 2) * (bw + 8.0), y + int(q / 2.0) * (bh + 8.0), bw, bh), l[q][0], l[q][1], {"key": l[q][2], "sz": 22})
-func _note(x: float, y: float, s: String, col: Color, al := UiKit.CENTER) -> void: put(x - 260, y - 16, 520, 32, s, 24, col, false, al)
+var _notes: Array = []                   ## what is written on the runways: no mark may lie on it
+func _note(x: float, y: float, s: String, col: Color, al := UiKit.CENTER) -> void: var w := UiKit.width(s, 24); _notes.append(Rect2(x - w * 0.5, y - 14, w, 28)); put(x - 260, y - 16, 520, 32, s, 24, col, false, al)
 func _lights() -> void:
 	var f: AirportField = b.w.f if b != null else Game.field; if f == null: return
 	for p: String in Airport.PAIRS:
@@ -125,7 +127,9 @@ func _lights() -> void:
 	for e: String in AirportField.ENDS:
 		var v := f.light("als_" + e); var west: bool = e.begins_with("09"); var z: float = Airport.PAIRS[AirportField.SIDE[e]].z; var x0 := -1880.0 if west else 1880.0
 		for k in 6: draw_circle(_field.at(x0 + (-1.0 if west else 1.0) * 34.0 * k, z), 3.5, (UiKit.GO if v > 0.9 else UiKit.WAIT) if k / 6.0 < maxf(v, 0.02) or v > 0.9 else UiKit.FAINT)
-	var tx := f.light("taxi"); var sb := f.light("stopbars"); put(18, size.y - 40, 900, 34, "Taxiways %s, stop bars %s" % ["lit" if tx > 0.9 else ("dark" if tx < 0.05 else "%d of 100" % int(tx * 100.0)), "work" if sb > 0.9 else "do not all work"], 25, UiKit.TEXT if minf(tx, sb) > 0.9 else UiKit.WAIT)
+	var tx := f.light("taxi"); var sb := f.light("stopbars"); put(_foot_x(), size.y - 42, 900, 34, "Taxiways %s, stop bars %s" % ["lit" if tx > 0.9 else ("dark" if tx < 0.05 else "%d of 100" % int(tx * 100.0)), "work" if sb > 0.9 else "do not all work"], 25, UiKit.TEXT if minf(tx, sb) > 0.9 else UiKit.WAIT)
+## The line at the bottom begins behind "In the tower" and its marks
+func _foot_x() -> float: var n: int = b.incidents.open().filter(func(i: Dictionary) -> bool: return _inside(i.place)).size() if b != null else 0; return 18.0 if n == 0 else 200.0 + n * 36.0
 func _surface() -> void:
 	var f: AirportField = b.w.f if b != null else Game.field; if f == null: return
 	for p: String in Airport.PAIRS:
@@ -134,4 +138,4 @@ func _surface() -> void:
 			var c := f.code(p, k); var a := _field.at(-1800.0 + 1200.0 * k, z - 30.0); var e := _field.at(-600.0 + 1200.0 * k, z + 30.0); var col := UiKit.GO if c >= 5 else (UiKit.ARR if c >= 3 else UiKit.WAIT); draw_rect(Rect2(a, e - a).grow_individual(-3, 5, -3, 5), UiKit.fade(col, 0.24)); draw_rect(Rect2(a, e - a).grow_individual(-3, 5, -3, 5), col, false, 1.5)
 			_note((a.x + e.x) * 0.5, (a.y + e.y) * 0.5, "%s, %s" % [f.surface_text(p, k), AirportField.BRAKING[c]], UiKit.TEXT)
 		if b != null: var st: Dictionary = b.runways.state().runways[p]; put(18, _field.at(0, z).y + 20.0, 900, 32, "%s: looked at %s ago%s" % [p, BossBrain.mins(st.inspected_min * 60.0) if st.inspected_min < 120 else "%d hours" % int(st.inspected_min / 60.0), ", due" if st.due else ""], 23, UiKit.WAIT if st.due else UiKit.DIM)
-	var birds: int = f.flocks.filter(func(o: Dictionary) -> bool: return not o.away).size(); put(18, size.y - 40, 900, 34, "%s near the runways, wind %03d at %d" % ["No birds" if birds == 0 else ("One flock of birds" if birds == 1 else "%d flocks of birds" % birds), int(Sim.wx.wind_dir), int(Sim.wx.wind_kt)], 25, UiKit.TEXT)
+	var birds: int = f.flocks.filter(func(o: Dictionary) -> bool: return not o.away).size(); put(_foot_x(), size.y - 42, 900, 34, "%s near the runways, wind %03d at %d" % ["No birds" if birds == 0 else ("One flock of birds" if birds == 1 else "%d flocks of birds" % birds), int(Sim.wx.wind_dir), int(Sim.wx.wind_kt)], 25, UiKit.TEXT)

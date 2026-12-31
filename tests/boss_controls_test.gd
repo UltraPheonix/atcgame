@@ -74,7 +74,16 @@ func _incidents() -> void:
 		var i: Dictionary = at[0]; h.take("incident", i.id); await draw(x); var who: String = x._there(i); var n: int = b.talk.lines(who).size(); ok(await push(x, "What do you see?"), "one cannot ask him"); go(6.0); ok(b.talk.lines(who).size() > n + 1, "%s says nothing" % who)
 	# a question: its answers have numbers
 	b.decisions.clear(); b.ask({"kind": "test", "team": "liaison", "who": "liaison", "via": "desk", "title": "Shall I?", "text": "Shall I?", "options": [{"id": "yes", "label": "Yes", "ok": true}, {"id": "no", "label": "No", "ok": true}], "by_itself": ""}); var q: Dictionary = b.decisions[-1]; h.take("question", q.id); await draw(x)
-	ok(x.key(2), "key 2 is no answer"); ok(not b.decisions.has(q), "the question stays open"); ok(not x.key(9), "key 9 does something"); x.queue_free()
+	ok(x.key(2), "key 2 is no answer"); ok(not b.decisions.has(q), "the question stays open"); ok(not x.key(9), "key 9 does something")
+	# put aside until a time: it does not ask any more, comes back by itself, and he can take it up again before
+	clear_all(); b.decisions.clear(); var k_ := ""; for k: String in ["breaker_trips", "drain", "bags", "bridge"]: if k_ == "" and b.incidents.can(k): k_ = k
+	var id: int = open(k_).id; h.take("incident", id); await draw(x); var clock := func() -> Array: return x.shown.filter(func(z: Array) -> bool: return str(z[0]).length() == 5 and str(z[0])[2] == ":")
+	ok(clock.call().size() == 3, "no three times to put it aside: %s" % [clock.call()])
+	(clock.call()[0][1] as Callable).call(); ok(b.clerk.aside.has(id) and b.clerk.lists().mine.is_empty(), "it is not put aside"); ok(await push(x, "Put aside 1") and h.incidents().size() == 1, "the filter does not show it"); ok(await push(x, "Take it up again"), "one cannot take it up again"); ok(not b.clerk.aside.has(id) and b.clerk.lists().mine.size() == 1, "it does not come back"); await push(x, "All")
+	h.take("incident", id); await draw(x); (clock.call()[0][1] as Callable).call(); go(1000.0); ok(not b.clerk.aside.has(id), "it does not come back by itself")
+	for z: Array in [["Over today", "over"], ["Log", "log"], ["Open", "open"]]: ok(await push(x, z[0]) and h.incidents_page == z[1], "the page %s shows %s" % [z[0], h.incidents_page])
+	for z: Array in [["Mine", "mine"], ["No news", "quiet"], ["All", "all"]]: ok(await push(x, z[0]) and h.incidents_show == z[1], "the filter %s shows %s" % [z[0], h.incidents_show])
+	x.queue_free()
 
 func _people() -> void:
 	clear_all(); var x := await glass("people"); var was := h.person; x.turn(1); ok(h.person != was, "E picks nobody else"); ok(await push(x, "The desks"), "no page for the desks"); ok(h.people_page == "shifts", "shows " + h.people_page); ok(await push(x, "Everybody"), "no way back")
@@ -112,6 +121,7 @@ func _gates() -> void:
 		h.gates_page = page; h.plane = ""; await draw(x)
 		for key: String in h.planes():
 			h.take("plane", key); await draw(x); var v := h.visit(); if v.is_empty(): continue
+			ok(h.stand == "", "a gate is chosen for him: " + h.stand); var l: Array = h.stands(); if not l.is_empty(): h.take("stand", l[mini(1, l.size() - 1)]); await draw(x)
 			if not moved and h.stand != "": var to := h.stand; var from: String = v.stand; await push(x, "Tow to" if v.state in ["here", "leaving"] else "Send to", func() -> bool: return b.gates.visit(key).get("stand", from) == to or b.staff.busy("tug")); moved = b.gates.visit(key).get("stand", from) == to or b.staff.busy("tug") or b.staff.p.tug.doing != ""
 			if not served and not find(x, "Serve it first").is_empty() and find(x, "Serve it first")[2]: await push(x, "Serve it first"); served = r.turn_of(key).first; ok(served, "%s is not served first: %s" % [key, h.said]); ok(await push(x, "Close the doors"), "the doors cannot be closed"); go(2.0); ok(r.turn_of(key).is_empty() or r.info(key).filter(func(q: Array) -> bool: return q[0] != "Fuel").all(func(q: Array) -> bool: return q[4] == "done") or r.ready_in(r.turn_of(key)) < 300.0, "%s goes on loading" % key)
 	ok(moved, "no plane got another place: " + h.said); ok(served, "no plane is being served"); x.queue_free()

@@ -70,7 +70,7 @@ func _open() -> void:
 	var id := c.front; var x := LEFT + 18.0; var w := p.size.x - x - 14.0; var y := TOP + 48.0; var open: bool = c.mic == id; var way := c.way_of(id); var tape := BossChannels.kind(id) == "tape"
 	p.put(x, y, w - 170, 36, BossChannels.name_of(id), 27, UiKit.ON, true); if id in BossChannels.AIR: p.put(x + UiKit.width(BossChannels.name_of(id), 27, true) + 12.0, y + 2, 90, 34, BossChannels.under(id), 22, UiKit.DIM)
 	if not tape: p.button(Rect2(p.size.x - 164, y, 150, 42), "On the air" if open else "Speak", _button, {"on": open, "tint": UiKit.WAIT if open else UiKit.LINE2, "sz": 22})
-	p.fit(x, y + 36, w - 160, 28, _here(id), 20, UiKit.DIM); y += 72.0
+	var here := _here(id); var hh := 26.0 if UiKit.width(here, 20) <= w or not BossPanel.lay(here, w, 1.0, 20).is_empty() and BossPanel.lay(here, w, 1.0, 20)[1].size() == 1 else 50.0; p.fit(x, y + 40, w, hh, here, 20, UiKit.DIM); y += 46.0 + hh
 	if not _call.is_empty() and (p.b.time - _call.t > 90.0 or _call.ch == id and c.key_of(id) == _call.key): _call = {}
 	if not _call.is_empty(): p.button(Rect2(x, y, w, 36), "Call " + _call.text, func() -> void: _take(_call.ch); c.who[_call.ch] = _call.key; _call = {}, {"tint": UiKit.ACCENT, "sz": 21}); y += 42.0
 	var l := _ways(); if l.size() > 1: p.tabs(x, y, l.map(func(q: Dictionary) -> Array: return [q.id, q.label]), way, func(v: String) -> void: c.way[id] = v; mark = 0, 34, 20); UiKit.hline(p, x, x + w, y + 35); y += 42.0
@@ -90,13 +90,13 @@ func _names(l: Array, key: String, x: float, y: float, w: float) -> float:
 	var xx := x; var row := 0; var h := 32.0; var first: int = c.page.get(c.front, 0); if first >= l.size(): first = 0
 	var shown := 0
 	for n in range(first, l.size()):
-		var q: Dictionary = l[n]; var ww := UiKit.width(q.name, 20) + 20.0; var room := w - (46.0 if row == 1 and n < l.size() - 1 or first > 0 and row == 1 else 0.0)
+		var q: Dictionary = l[n]; var ww := UiKit.width(q.name, 20) + 20.0; var room := w - (56.0 if row == 1 and n < l.size() - 1 or first > 0 and row == 1 else 0.0)
 		if xx + ww > x + room:
 			if row == 1: break
 			row = 1; xx = x; y += h + 4.0
 		var on: bool = q.key == key; var r := Rect2(xx, y, ww, h); var hot := p.touch(r, _pick.bind(q.key)); p.shown.append([q.name, _pick.bind(q.key), true])
 		UiKit.box(p, r, UiKit.UP3 if on or hot else UiKit.UP, 3, UiKit.ON if on else (UiKit.WAIT if q.hot else UiKit.LINE), 1); p.put(xx, y, ww, h, q.name, 20, UiKit.ON if on else (UiKit.WAIT if q.hot else UiKit.TEXT), false, UiKit.CENTER); xx += ww + 6.0; shown += 1
-	if shown < l.size(): var next := first + shown if first + shown < l.size() else 0; var ch := c.front; p.button(Rect2(x + w - 40, y, 40, h), "+%d" % (l.size() - shown), func() -> void: c.page[ch] = next, {"sz": 19})
+	if shown < l.size(): var next := first + shown if first + shown < l.size() else 0; var ch := c.front; p.button(Rect2(x + w - 50, y, 50, h), "+%d" % (l.size() - shown), func() -> void: c.page[ch] = next, {"sz": 19})
 	y += h + 2.0
 	for q: Dictionary in l: if q.key == key and q.sub != "": p.fit(x, y, w, 26, "%s: %s" % [q.name, BossBrain.low(q.sub)], 20, UiKit.WAIT if q.hot else UiKit.DIM); y += 26.0; break
 	return y
@@ -110,7 +110,7 @@ func _sentences(id: String, way: String, key: String, x: float, w: float, open: 
 		one.append(n); if one.size() == 2: rows.append(one); one = []
 	if not one.is_empty(): rows.append(one)
 	if open and not _now.is_empty(): mark = clampi(mark, 0, _now.size() - 1)
-	var h := 0.0; var tall := func(r: Array) -> float: return 56.0 if _now[r[0]].get("sub", "") != "" else 40.0
+	var h := 0.0; var tall := func(r: Array) -> float: return 56.0 if _now[r[0]].get("sub", "") != "" or UiKit.width(_now[r[0]].label, 19) > w - 48.0 else 40.0
 	for r: Array in rows: h += tall.call(r) + 5.0
 	while rows.size() > 1 and h > p.size.y * 0.42: h -= tall.call(rows.pop_back()) + 5.0
 	var y := p.size.y - 6.0 - h; var top_ := y
@@ -132,7 +132,7 @@ func _transcript(id: String, r: Rect2) -> void:
 		y -= h; if y < r.position.y: break
 		var key := _key_of(e); var hot := key != "" and p.touch(Rect2(r.position.x, y, r.size.x, h), _pick.bind(key)); var live: bool = p.b.time < e.until and k == l.size() - 1
 		if hot: p.draw_rect(Rect2(r.position.x - 6, y - 1, r.size.x + 8, h), UiKit.UP)
-		p.put(r.position.x, y, 54, 26, p.b.clock(e.t), 19, UiKit.FAINT); p.put(x, y, nw, 26, n, 20, UiKit.ON if e.me else (UiKit.WAIT if e.lvl >= 2 else (UiKit.GO if live else UiKit.CAR)), true)
+		p.put(r.position.x, y, 58, 26, p.b.clock(e.t), 19, UiKit.FAINT); p.put(x, y, nw, 26, n, 20, UiKit.ON if e.me else (UiKit.WAIT if e.lvl >= 2 else (UiKit.GO if live else UiKit.CAR)), true)
 		for i in ws.size(): p.put(x + (nw if i == 0 else 0.0), y + i * 26.0, w - (nw if i == 0 else 0.0) + 6.0, 26, ws[i], 21, UiKit.ON if e.me or live else UiKit.TEXT)
 		k -= 1
 	if back > 0: p.button(Rect2(r.end.x - 110, r.position.y, 110, 30), "Newest", func() -> void: back = 0, {"sz": 19})

@@ -1,11 +1,11 @@
 extends RefCounted
 ## The book of the desk (boss/book.gd): words stay as they were first said, a correction marks the old one, what is late becomes late by itself, everything survives saving, and an evening that is laid
-## out again writes nothing. Then an evening with a real brain: what stands in the book after ten minutes still stands there after leaving and coming back, about the same incidents.
+## out again writes nothing. The clerk (boss/clerk.gd) writes into it what is reported, ordered and promised, and never what nobody has said. Then an evening with a real brain: what stands in the book after ten minutes still stands there after leaving and coming back, about the same incidents.
 const Rig := preload("res://tests/boss_rig_test.gd")
 var fails := []; var heard: Array = []
 func ok(c: bool, t: String) -> void: if not c: fails.append(t)
 func run() -> Array:
-	_alone(); await _evening(); return fails
+	_alone(); await _evening(); await _clerk(); return fails
 
 func _book() -> BossBook: var k := BossBook.new(); heard = []; k.written.connect(func(e: Dictionary) -> void: heard.append([e.id, e.get("state", "fact")])); return k
 func _alone() -> void:
@@ -38,3 +38,29 @@ func _evening() -> void:
 	for x: Dictionary in b.incidents.list: ok(was.get(x.id, "") == x.kind, "incident %d was %s and is %s" % [x.id, was.get(x.id, "nothing"), x.kind]); ok(b.incidents.get_one(x.id) == x, "incident %d cannot be found by its number" % x.id)
 	ok(not b.incidents.list.is_empty(), "nothing came back"); ok(b.incidents.list.all(func(x: Dictionary) -> bool: return x.id < b.incidents._next), "a number would be given twice"); rig.go(60.0); ok(absf(b.book.now - b.time) < 0.01, "the book stands still"); rig.stop()
 	b = await rig.start({"seed": 9}); BossMemory.into(b, s, 5.0); ok(b.book.words("", "open").is_empty() and b.book.facts().size() >= facts, "after five hours the team has not seen to it"); rig.stop()
+
+## One incident from the first call to its end: who said what when, a time that stays as it was first said, and nothing on paper before somebody has been there
+func _clerk() -> void:
+	var rig := Rig.new(); var b := await rig.start({"seed": 5}); rig.go(30.0); var i := {}
+	for k: String in ["breaker_trips", "drain", "pump_stops", "fence", "aerial_wet"]: if i.is_empty() and b.incidents.can(k): i = b.incidents.start(k)
+	if i.is_empty(): ok(false, "no incident for the clerk"); rig.stop(); return
+	i.bogus = false; i.sure = false; var key := BossClerk.key(i); var f: Array = b.book.facts(key); ok(f.size() == 1 and f[0].text == i.told.text and f[0].who == i.told.who and f[0].sure == "reported" and f[0].how == "told", "the first call: %s" % [f]); ok(b.clerk.look(i).new and b.clerk.look(i).told and b.clerk.look(i).mine, "its mark: %s" % b.clerk.look(i))
+	b.clerk.opened(i.id); ok(not b.clerk.look(i).new, "still new after he has opened it"); ok(b.clerk.who_until(i)[0] == "nobody", "somebody is on it: %s" % [b.clerk.who_until(i)]); var secret := b.clerk.machine_words(i); ok(not f.any(func(q: Dictionary) -> bool: return secret.has(q.text)), "the machine's own words before anybody has looked")
+	var who := ""; for o: Dictionary in b.incidents.orders(i.id): if who == "" and o.group == "send" and o.ok and b.staff.p.has(o.who) and not b.staff.busy(o.who): who = o.who; b.incidents.order(i.id, o.id, true)
+	ok(who != "", "nobody can be sent"); if who == "": rig.stop(); return
+	rig.go(2.0); var w: Array = b.book.words(key, "open").filter(func(q: Dictionary) -> bool: return q.who == who); ok(w.size() == 1 and w[0].text == BossClerk.WAY and w[0].due > b.time, "he does not say when he is there: %s" % [w]); if w.is_empty(): rig.stop(); return
+	ok(b.clerk.says(who)[0] == "there " + b.clock(w[0].due) and b.clerk.who_until(i)[0].ends_with(b.clock(w[0].due)), "the screens give another time: %s, %s" % [b.clerk.says(who), b.clerk.who_until(i)]); var t: Dictionary = b.staff.p[who].task; var n := 0
+	while t.state == "going" and n < 200: rig.go(5.0); n += 1
+	rig.go(2.0); ok(b.book.one(w[0].id).state == "kept" and str(b.book.one(w[0].id).note).begins_with("Arrived"), "he is there, and the word is %s" % b.book.one(w[0].id)); ok(b.book.facts(key).any(func(q: Dictionary) -> bool: return q.who == who and q.sure == "confirmed"), "he sees nothing: %s" % [b.book.facts(key)])
+	# it takes longer than he said: his word stays, then it is late; only when he says so there is a new one
+	w = b.book.words(key).filter(func(q: Dictionary) -> bool: return q.who == who and q.state == "open"); ok(w.size() == 1 and w[0].due > b.time, "he does not say how long: %s" % [w]); if w.is_empty(): rig.stop(); return
+	var said: float = w[0].due; t.left += 900.0; t.work += 900.0; b.mute = true; rig.go(3.0); b.mute = false; ok(b.book.one(w[0].id).due == said and b.clerk.end_of(i) == said, "the glass knows it before he has said it"); b.say(who, "It takes longer than I thought."); ok(b.book.one(w[0].id).state == "back" and b.clerk.end_of(i) > said + 300.0, "his new time does not count: %s" % [b.book.words(key)])
+	# saved and laid out: nothing is promised twice
+	var c := b.book.words(key).size(); var s := BossMemory.of(b); rig.stop(); b = await rig.start({"seed": 9}); BossMemory.into(b, s); i = b.incidents.get_one(i.id); ok(not i.is_empty(), "it did not come back"); if i.is_empty(): rig.stop(); return
+	rig.go(2.0); ok(b.book.words(key).size() == c, "after coming back %d words were %d: %s" % [b.book.words(key).size(), c, b.book.words(key)]); ok(not b.clerk.look(i).new, "it is new again")
+	n = 0; while i.state != "closed" and n < 400: rig.go(10.0); n += 1
+	ok(i.state == "closed", "it does not end"); ok(b.book.words(key, "open").is_empty() and b.book.words(key, "late").is_empty(), "words are left open: %s" % [b.book.words(key)]); ok(b.clerk.past.any(func(q: Dictionary) -> bool: return q.id == i.id and q.outcome == i.outcome), "it is not among those that are over"); ok(b.clerk.log.any(func(e: Dictionary) -> bool: return e.id == i.id and e.text.begins_with("Over")), "it is not in the log")
+	# what turns out to be nothing corrects the first words
+	b.incidents.list.clear(); i = {}; for k: String in ["fence", "bag_alone", "debris", "hall_smoke", "drone"]: if i.is_empty() and b.incidents.can(k): i = b.incidents.start(k)
+	if not i.is_empty(): i.bogus = true; i.sure = false; i.outcome = "Nothing there."; b.incidents._tell(i, "guard", "It's only a fox."); b.clerk._closed(i); f = b.book.facts(BossClerk.key(i)); ok(f.size() == 2 and f[0].sure == "wrong" and f[1].fixes == f[0].id and f[1].who == "guard", "the correction: %s" % [f])
+	rig.stop()

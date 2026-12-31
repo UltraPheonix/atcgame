@@ -22,7 +22,7 @@ const PART := ["id", "fault", "n", "card", "branch", "door", "cam", "way", "site
 static func of(b: BossBrain) -> Dictionary:
 	var s := {"v": 2, "time": b.time, "hands": b._hands, "open": [], "people": {}, "seat": b.staff.seat.duplicate(), "helper": b.staff.helper.duplicate(), "joined": b.staff.joined.duplicate(), "upkeep": _read(b.upkeep, UPKEEP), "day": _read(b.day, DAY), "trust": b.phones.trust.duplicate(), "rights": b.trust.on.duplicate(), "wrong": b.trust.wrong.duplicate(), "used": b.trust.used.duplicate(),
 		"after": b.after.list.duplicate(true), "count": b.after.count.duplicate(), "rate": b.runways.rate, "seen": b.runways.seen.duplicate(), "until": b.runways.until.duplicate(), "stands": b.gates.closed_until.duplicate(), "why": {}, "debts": [], "slots": [], "director": _read(b.director, ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"]),
-		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "ops": b.ops.save(), "channels": b.channels.keep(), "book": b.book.save(), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
+		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "ops": b.ops.save(), "channels": b.channels.keep(), "book": b.book.save(), "clerk": b.clerk.save(), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
 	for p: String in b.runways.until: s.why[p] = str(Sim.closed_runways.get(p, ""))
 	for id: String in b.staff.p: var x: Dictionary = b.staff.p[id]; s.people[id] = _pick(x, PERSON); if x.extra: s.people[id].extra = x.role
 	for d: Dictionary in b.upkeep.debts: s.debts.append({"sys": d.sys, "kind": d.kind, "text": d.text, "t": d.t, "x": _pick(d.i._x, PART), "ref": d.i.ref.duplicate(), "system": d.i.system})
@@ -67,6 +67,7 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 		for o: Variant in Keep.fit([], s.get("open")): if o is Dictionary and BossKinds.K.has(o.get("kind")): var k: Dictionary = BossKinds.K[o.kind]; b.upkeep.wear(k.sys, 12.0); if k.left != "": b.upkeep.notes.append({"t": b.time, "sys": k.sys, "text": k.left})
 	b.ops.settle(); var l: int = Keep.fit(-9, s.get("lesson")); b.lesson.on = l != -9 and hours <= 0.0; b.lesson.at = -1; b.lesson.from = maxi(0, l)
 	b.book.lay(Keep.fit({}, s.get("book"))); b.book.now = b.time; b.book.quiet = false; if hours >= 0.75: b.book.away("The team saw to it while you were away.")
+	b.clerk.lay(Keep.fit({}, s.get("clerk")), hours)
 	b.mute = false; b.gates.plan(); b.w.desk_count(); b.gates.refresh(); b.incidents.sort(); b.touch("incidents"); b.touch("staff"); b.touch("upkeep")
 
 const REF := {"pair": "", "end": "", "stand": "", "desk": "", "machine": "", "ac_id": 0, "callsign": "", "person": ""}

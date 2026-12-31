@@ -41,13 +41,13 @@ func _talk() -> void:
 	for id: String in l:
 		var r := Rect2(0, y, NAMES, h); var x: Dictionary = b.staff.p[id]; var on: bool = id == hand.person; var wants: bool = b.talk.waiting.has(id); if touch(r, func() -> void: hand.take("person", id)) or on: draw_rect(r, UiKit.UP2 if on else UiKit.UP)
 		if wants: draw_rect(Rect2(0, y + 2, 6, h - 4), UiKit.WAIT if UiKit.blink(1.0) else UiKit.WAIT_BG)
-		fit(16, y, 96, h, x.short, 22, UiKit.WAIT if wants else (UiKit.ON if on or x.desk != "" else UiKit.TEXT), on or x.desk != ""); if x.desk != "": put(104, y, NAMES - 112, h, {"TWR": "Tower", "GND": "Ground", "DEL": "Delivery", "APP": "Approach"}[x.desk], 19, UiKit.DIM, false, UiKit.RIGHT)
+		fit(16, y, 92 if x.desk != "" else NAMES - 26, h, x.short, 22, UiKit.WAIT if wants else (UiKit.ON if on or x.desk != "" else UiKit.TEXT), on or x.desk != ""); if x.desk != "": put(104, y, NAMES - 112, h, {"TWR": "Tower", "GND": "Ground", "DEL": "Delivery", "APP": "Approach"}[x.desk], 19, UiKit.DIM, false, UiKit.RIGHT)
 		y += h
 	UiKit.vline(self, NAMES, TOP + 42, size.y)
 	var id: String = hand.person; var c: Dictionary = b.staff.person(id); var x := NAMES + 18.0; var w := size.x - x - 16.0; var ask: Dictionary = b.talk.waiting.get(id, {})
 	fit(x, TOP + 48, w, 36, c.name, 27, UiKit.ON, true); fit(x, TOP + 82, w, 28, _state(c), 21, UiKit.DIM); UiKit.hline(self, NAMES, size.x, TOP + 116)
 	# what one can say now, from the bottom up
-	var bh := 48.0; var by := size.y - 10.0
+	var bh := 52.0; var by := size.y - 8.0
 	if not ask.is_empty():
 		var o: Array = ask.options; by -= o.size() * (bh + 8.0); for n in o.size(): button(Rect2(x, by + n * (bh + 8.0), w, bh), o[n].label, func() -> void: b.talk.decide(id, o[n].id), {"n": n + 1, "tint": UiKit.WAIT, "sz": 24})
 	else:
@@ -72,10 +72,10 @@ func _said(id: String, r: Rect2) -> void:
 func _calls(w: Array, d: Dictionary) -> void:
 	var y := TOP + 52.0
 	for c: Dictionary in w:
-		var r := Rect2(0, y, size.x, 76); draw_rect(r, UiKit.WAIT_BG); draw_rect(Rect2(0, y, 7, 76), UiKit.WAIT if UiKit.blink(1.0) else UiKit.WAIT_BG); put(20, y + 4, 470, 38, c.name, 27, UiKit.ON, true); fit(20, y + 40, 560, 32, c.about, 23, UiKit.TEXT)
-		button(Rect2(size.x - 190, y + 12, 174, 52), "Answer", func() -> void: hand.pick_up(c.id), {"tint": UiKit.WAIT}); y += 82.0
+		var ws := UiKit.wrap(c.about, 560.0, 23); var h := 46.0 + ws.size() * 30.0; var r := Rect2(0, y, size.x, h); draw_rect(r, UiKit.WAIT_BG); draw_rect(Rect2(0, y, 7, h), UiKit.WAIT if UiKit.blink(1.0) else UiKit.WAIT_BG); put(20, y + 4, 560, 38, c.name, 27, UiKit.ON, true); for n in ws.size(): put(20, y + 40 + n * 30.0, 564, 30, ws[n], 23, UiKit.TEXT)
+		button(Rect2(size.x - 190, y + h * 0.5 - 26, 174, 52), "Answer", func() -> void: hand.pick_up(c.id), {"tint": UiKit.WAIT}); y += h + 6.0
 	if not d.is_empty():
-		put(20, y, 560, 38, _caller(d), 27, UiKit.ON, true); y += 42.0; for t in UiKit.wrap("“%s”" % d.text, size.x - 44, 27).slice(0, 5): put(20, y, size.x - 40, 36, t, 27); y += 36.0
+		put(20, y, 560, 38, _caller(d), 27, UiKit.ON, true); y += 42.0; for t in UiKit.wrap("“%s”" % d.text, size.x - 44, 27): put(20, y, size.x - 40, 36, t, 27); y += 36.0
 		y += 12.0; for k in d.options.size(): var o: Dictionary = d.options[k]; button(Rect2(20, y, size.x - 40, 58), o.label, func() -> void: hand.answer(d, o.id), {"sub": str(o.note), "n": k + 1, "dead": not o.get("ok", true)}); y += 66.0
 		return
 	UiKit.headline(self, y, size.x, "Numbers", "touch one to call", "", UiKit.DIM, 1.1); y += UiKit.BAY_H * 1.1 + 8.0; var l: Array = []
@@ -92,5 +92,3 @@ func _team() -> void:
 		var on: bool = c.id == hand.channel; button(Rect2(20, y, 230, 52), c.name, func() -> void: hand.channel = c.id; hand.chosen.emit("phone"), {"on": on, "left": true, "sz": 23}); y += 60.0
 		if not on: continue
 		var yy := TOP + 52.0; for s: Dictionary in c.says: button(Rect2(274, yy, size.x - 294, 58), s.label, func() -> void: hand.say_to(c.id, s.id), {"left": true}); yy += 68.0
-	var heard: Array = b.events.filter(func(e: Dictionary) -> bool: return b.time - e.t < 1800.0).slice(-6); y = size.y - heard.size() * 32.0 - 8.0; UiKit.hline(self, 0, size.x, y - 6)
-	for e: Dictionary in heard: put(20, y, 76, 30, b.clock(e.t), 20, UiKit.FAINT); fit(100, y, size.x - 116, 30, e.text, 21, UiKit.DIM); y += 32.0
