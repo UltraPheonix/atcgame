@@ -389,7 +389,8 @@ func step(dt: float) -> void:
 		_next_slot += 0.5
 	var due := pending.filter(func(p): return p.spawn <= sim.time)
 	for p in (due if not flow_stop and _inbound() <= 12 else []): # the first one the line has room for; the others wait outside
-		if _delay(p) > MAX_BACKLOG: continue
+		var waited: float = sim.time - float(p.get_or_add("since", sim.time))      # nobody waits for ever because smaller ones fit in; a flight that was sent for comes sooner
+		if _delay(p) > MAX_BACKLOG + waited * (1.0 if p.has("then") else 0.25): continue
 		if _spawn_at_fix(p): pending.erase(p)
 		elif sim.time - p.spawn > 240.0: pending.erase(p)
 		return

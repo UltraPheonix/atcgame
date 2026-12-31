@@ -1,7 +1,7 @@
 extends RefCounted
 ## How close the computer at Approach brings one landing behind the other, measured with every desk run by the computer and more planes waiting outside than
 ## the runway can take. A gap that is far longer than the rules ask for is an empty runway, and a promise of so many landings an hour that nobody can keep.
-## args: --gaps_minutes=60 --gaps_seeds=11,23 --gaps_wx=clear,rain --gaps_rate=80 (0 = the usual traffic) --gaps_trace=1
+## args: --gaps_minutes=60 --gaps_seeds=11,23 --gaps_wx=clear,rain --gaps_rate=80 (0 = the usual traffic) --gaps_trace=1 (every landing) --gaps_air=1 (where the time on the frequency goes)
 const Kit := preload("res://tests/flight_kit_test.gd")
 const P := Aircraft.Phase
 var trace := false
