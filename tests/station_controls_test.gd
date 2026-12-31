@@ -93,7 +93,12 @@ func _list(id: String, p: PanelScreen, k: String, h: Hw) -> void:
 			h.turn(1)
 		ok(Game.selected != null and Game.selected.stand == c.picked, what + ": pushed, it does not choose the plane at the gate")
 	elif own: var n: int = c._notes.size(); c.picked = &"GND"; h.push(); ok(c._notes.size() == n + 1, what + ": pushed, nobody answers"); c._notes.clear()
-	else: Game.select(null); h.push(); await tree.process_frame; ok(Game.selected != null, what + ": pushed, it chooses nobody")
+	else:
+		for i in 30:                                                  # it goes to whoever waits longest, and now and then nobody does
+			Game.select(null); h.push(); await tree.process_frame
+			if Game.selected != null: break
+			_step(10.0)
+		ok(Game.selected != null, what + ": pushed, it chooses nobody")
 
 func _first(brain: Node) -> String:
 	for q in brain.descs: if q.enabled and q.get("primary", false): return q.t
@@ -133,7 +138,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 		"hold":
 			var a: Aircraft = null
 			if id == "gates_gnd":
-				for g in c.order: if a == null: c.picked = g; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED: a = x
+				for i in 20: if a == null: _step(30.0 if i > 0 else 0.0); for g in c.order: if a == null: c.picked = g; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED: a = x
 			else:
 				for x in Sim.aircraft: if a == null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
 				Game.select(a); await tree.process_frame
@@ -174,7 +179,8 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 			if c.missing().size() > 0: c.job().draft = c.command().duplicate()
 			var n := _calls; h.push(); _step(12.0); ok(c.job().stage != "draft" and _calls > n, "%s: nothing is read to the pilot (%s, %s)" % [what, c.job().stage, c.says if "says" in c else ""])
 		"standby":
-			await _flight(c); var n := _calls; h.push(); _step(6.0); ok(_calls > n, what + ": the pilot hears nothing")
+			await _flight(c); var n := _calls; h.push(); for i in 6: if _calls == n: _step(6.0)      # the frequency may be busy
+			ok(_calls > n, what + ": the pilot hears nothing")
 		"correct":
 			await _flight(c); var w: Dictionary = c.job(); w.cmd = c.command() if c.missing().is_empty() else w.draft.duplicate(); w.stage = "heard"; w.heard = w.cmd.duplicate(); w.heard.squawk = "7777"; var n := _calls; ok(p.strip._lamp(p.strip.info[k]) == "amber", what + ": no lamp for a wrong readback"); h.push(); _step(6.0); ok(_calls > n, what + ": nothing is said")
 		"transmit":

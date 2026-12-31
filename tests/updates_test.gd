@@ -15,7 +15,7 @@ func run() -> Array:
 	ok(FileAccess.get_file_as_string(f.path_join("install.sh")) == FileAccess.get_file_as_string("res://install.sh") and FileAccess.get_file_as_string("res://install.sh").begins_with("#!/bin/bash"), "the installer in the game is not the one of the project")
 	var q := FileAccess.open(f.path_join("q.sh"), FileAccess.WRITE); q.store_string("set -- %s\nprintf '%%s' \"$1\"\n" % Updates.quoted(app)); q.close(); var out := []      # from a file: Godot itself puts the words of a command into double quotes
 	OS.execute("/bin/bash", [f.path_join("q.sh")], out); ok(out[0] == app, "quoted: %s" % out[0])
-	OS.execute("/bin/bash", ["-n", p], out); ok(OS.execute("/bin/bash", ["-n", p]) == 0, "syntax"); ok(OS.execute("/bin/bash", ["-c", "[ -x \"$0\" ]", p]) == 0, "cannot be started")
+	OS.execute("/bin/bash", ["-n", p], out); ok(OS.execute("/bin/bash", ["-n", p]) == 0, "syntax"); ok(FileAccess.get_unix_permissions(p) & FileAccess.UNIX_EXECUTE_OWNER != 0, "cannot be started")
 	# the button takes the installer of today when there is one, and the one in the game when what comes is broken, cut off or not there
 	# not on a Mac: there it would really fetch the newest version and install it
 	if OS.get_name() != "macOS": for q2 in [["main() { printf 'today %s' \"$2\"; }\nmain \"$@\"\n", "today " + app], ["main() { echo half", ""], ["echo no end\n", ""], [null, ""]]:
