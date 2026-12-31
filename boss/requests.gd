@@ -218,14 +218,16 @@ func tick(dt: float) -> void:
 	var got := offer(); _next = float(EVERY.get(b.level, 360.0)) * b.rng.randf_range(0.65, 1.35) if not got.is_empty() else 75.0      # nobody had a reason just now: a little later perhaps
 ## Plain data with a time, so that it survives the evening being put away
 func soon(r: Dictionary, s: float, what: String) -> void: _soon.append({"t": b.time + s, "id": r.id, "what": what})
+func _rang(r: Dictionary) -> void: if on: b.rang.emit(row(r))
+func _quiet(r: Dictionary) -> void: if on: b.hung_up.emit(r.id, "gave up")
 func _tick(r: Dictionary, dt: float) -> void:
 	var k := _kind(r)
 	match r.state:
 		"rings":
 			if r.get("pause", false):          # he waits until it is quiet
-				if b.phones.may_ring(k.urgent): r.pause = false; r.since = b.time; rang.emit(r); _emit(r); if on: b.rang.emit(row(r))
+				if b.phones.may_ring(k.urgent): r.pause = false; r.since = b.time; rang.emit(r); _emit(r); _rang(r)
 				elif b.time > r.by: _end(r, "missed", "Grace took a message"); k.on_no(r)
-			elif b.phones.shock(): r.pause = true; _emit(r); if on: b.hung_up.emit(r.id, "gave up")
+			elif b.phones.shock(): r.pause = true; _emit(r); _quiet(r)
 			elif b.time - r.since > r.patience: _miss(r)
 		"open": if b.time - r.since > LISTENS: _hangs_up(r)
 		"callback": if b.time > r.due: _waited(r)

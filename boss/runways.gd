@@ -66,7 +66,8 @@ func close(p: String, minutes := 0, reason := "", sure := false) -> Dictionary:
 	if Sim.closed_runways.size() >= 1 and not Sim.closed_runways.has(p) and not sure: return b.ask_sure("Then nobody can land at all. Are you sure?", b.tower())
 	b.w.close_runway(p, "boss", reason if reason != "" else "Closed by the boss"); until[p] = b.time + minutes * 60.0 if minutes > 0 else 0.0
 	for i in b.incidents.list: if i.ref.pair == p and i._ways.any(func(w): return w.id == "close:rwy") and not i._used.has("close:rwy"): i._used["close:rwy"] = "yes"; i._hold = minf(i._hold, 0.12); b.incidents._refresh(i)
-	b.touch("runways"); return b.yes("Runway %s is closed." % p, b.tower())
+	b.touch("runways"); return b.yes(shut_words(p), b.tower())
+func shut_words(p: String) -> String: return b.lines.pick(["Runway %s is closed." % p, "%s is shut. Nobody lands there now." % p, "Closed. I'm sending them all away from %s." % p, "%s is closed, and the lamps are off." % p])
 func open(p: String, sure := false) -> Dictionary:
 	if not Sim.closed_runways.has(p): return b.no("It is open.", b.tower())
 	for i in b.incidents.list: if i.ref.pair == p and not sure and (i.stage >= 1 and i._k.place == "runway" or b.incidents.real._cut.has(i.id)): return b.ask_sure("%s. Open it anyway?" % i.title, b.tower())

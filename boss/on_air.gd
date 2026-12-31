@@ -133,8 +133,9 @@ func _orders(ch: String, a: Aircraft) -> Array:
 	if a.on_ground and not a.phase in [P.PARKED, P.LANDING_ROLL, P.TAKEOFF_ROLL]: o.append({"id": "go", "label": "Carry on"} if st != null and st.hold_cmd else {"id": "hold", "label": "Hold position"})
 	if ch == "TWR" and a.phase == P.FINAL and a.approach_runway != "" and not a.cleared_land: o.append({"id": "land", "label": "Cleared to land"})
 	if hot or up: o.append({"id": "souls", "label": "How many people, how much fuel?"}); o.append({"id": "nature", "label": "What's wrong?" if hot else "Is everything all right?"})
-	if hot: o.append({"id": "plan", "label": "What do you want to do?"}); o.append({"id": "help", "label": "What do you need on the ground?"}); if up: o.append({"id": "yours", "label": "The runway is yours, take your time"})
-	else: o.append({"id": "standby", "label": "Stand by"}); if a.request != &"" and Sim.time - a.request_time > 60.0: o.append({"id": "sorry", "label": "Thank you for waiting"})
+	if hot: o.append({"id": "plan", "label": "What do you want to do?"}); o.append({"id": "help", "label": "What do you need on the ground?"})
+	if hot and up: o.append({"id": "yours", "label": "The runway is yours, take your time"})
+	if not hot: o.append({"id": "standby", "label": "Stand by"}); if a.request != &"" and Sim.time - a.request_time > 60.0: o.append({"id": "sorry", "label": "Thank you for waiting"})
 	if not hot: o.append({"id": "welcome", "label": "Welcome to Halden" if a.is_arrival else "Have a good flight"})
 	if not m.is_empty() and m.what in ["hold", "circle", "away"]: var w := _seat(String(a.controller)); o.append({"id": "back", "label": "Listen to %s again" % (_short(w) if w != "" else "the controller"), "hot": true})
 	return o
