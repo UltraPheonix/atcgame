@@ -12,7 +12,9 @@ const KEYS := {
 	&"TWR": [["Land", ["LAND"]], ["Take-off", ["TAKEOFF"]], ["Line up", ["LUAW"]], ["Cross", ["CROSS"]], ["Break off", ["GO_AROUND", "CANCEL_TAKEOFF"]], ["Hand off", ["CONTACT"]]],
 	&"APP": [["Heading", ["HEADING"]], ["Height", ["ALTITUDE"]], ["Speed", ["SPEED"]], ["Point", ["DIRECT"]], ["Approach", ["APPROACH"]], ["Hand off", ["CONTACT"]]],
 }
+const LONG := "res://panels/command_long.gd"
 var position_id: StringName = &"TWR"
+var inside := false                      ## the right part of the long glass of a desk (panels/work.gd)
 var brain: Node = null
 var page: Control
 ## older names of its parts
@@ -37,7 +39,7 @@ func _ready() -> void:
 	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
 	var v := get_viewport()
 	if v and v.get_parent() and "on_screen" in v.get_parent(): _screen = v.get_parent()
-	_many += 1; _nr = _many; page = PAGE.new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
+	_many += 1; _nr = _many; page = PAGE.new() if not inside else load(LONG).new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
 	_attach()
 
 func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)

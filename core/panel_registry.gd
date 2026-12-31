@@ -6,6 +6,8 @@ const P := {
 	# The four stations, a desk with three faces: left the radio panel and Planes, in the middle the large screen, right the middle one and Talk. The status bar above bends with them:
 	# bar_x_l time and weather, bar_x runways, bar_x_r the warning and what works. 0.45 mm per pixel, see docs/screens/KIT.md.
 	# A script that does not exist yet is shown as black glass with its name.
+	# the long glass of a desk: planes, map and radio on one screen (panels/work.gd)
+	"work_twr": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"TWR"}, "title": "Tower"},
 	"strips_del": {"script": "res://panels/strips.gd", "res": Vector2i(689, 1040), "size": Vector2(0.31, 0.468), "strip": {"width": 0.284, "x": -0.020}, "ctx": {"position": &"DEL"}, "title": "Planes"},
 	"delivery": {"script": "res://panels/delivery.gd", "res": Vector2i(1378, 1040), "size": Vector2(0.62, 0.468), "strip": {"width": 0.545}, "ctx": {"position": &"DEL"}, "title": "Flight plan"},
 	"departures_del": {"script": "res://panels/departures.gd", "res": Vector2i(849, 1040), "size": Vector2(0.382, 0.468), "strip": {"width": 0.356, "x": 0.017}, "ctx": {"position": &"DEL"}, "title": "Departures"},

@@ -11,6 +11,8 @@ const LEVEL := {"CA": "Too close", "LA": "Too low", "RI": "Runway taken", "!": "
 
 var position_id: StringName = &"APP"
 const u := 1.0
+var inside := false       ## the map of the long glass of a desk (panels/work.gd): no title line, the warnings stand in the title of the glass
+var keep: Array[Rect2] = []      ## places of it that belong to the glass around it
 var map: MapLayer = MapLayer.new()
 var wx_rect: ColorRect
 var tl: Control            ## targets layer
@@ -45,12 +47,12 @@ func _ready() -> void:
 	if size.x > 1000.0: labels = KitLabels.new(1.25); tags = labels.tags
 	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
 	var bg := ColorRect.new(); bg.color = UiKit.BG; bg.size = size; bg.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(bg)
-	var top_h := UiKit.TOP_H
+	var top_h := UiKit.TOP_H if not inside else 0.0
 	wx_rect = ColorRect.new(); wx_rect.position = Vector2(0, top_h); wx_rect.size = Vector2(size.x, size.y - top_h); wx_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := ShaderMaterial.new(); m.shader = preload("res://panels/radar_wx.gdshader"); m.set_shader_parameter("noise", _noise_tex()); m.set_shader_parameter("px", 3.0 * u); wx_rect.material = m; add_child(wx_rect)
 	map.name = "Still"; map.position = Vector2(0, top_h); map.size = wx_rect.size; map.mid = map.size * 0.5; add_child(map)
 	tl = Control.new(); tl.position = map.position; tl.size = map.size; tl.clip_contents = true; tl.mouse_filter = Control.MOUSE_FILTER_IGNORE; tl.draw.connect(_draw_targets); add_child(tl)
-	top = Control.new(); top.size = Vector2(size.x, top_h); top.mouse_filter = Control.MOUSE_FILTER_STOP; top.draw.connect(_draw_top); add_child(top)
+	top = Control.new(); top.size = Vector2(size.x, top_h); top.mouse_filter = Control.MOUSE_FILTER_STOP; top.draw.connect(_draw_top); top.visible = not inside; add_child(top)
 	_set_view(Vector2.ZERO, 10.0 if position_id == &"TWR" else 30.0)
 	mouse_exited.connect(func(): _set_hover(null))
 	Bus.runway_config_changed.connect(func(_c): map.queue_redraw()); Bus.selection_changed.connect(func(_a): tl.queue_redraw())
@@ -151,7 +153,7 @@ func _sweep_step() -> void:
 
 func _process(d: float) -> void:
 	_t -= d; _slow -= d
-	if _screen and not _screen.seen() and _t > -1.5: return # nobody can see it: only keep the tracks alive
+	if (_screen and not _screen.seen() or not is_visible_in_tree()) and _t > -1.5: return # nobody can see it: only keep the tracks alive
 	var live := not _press.is_empty()
 	if _t > 0.0 and not live: return
 	var step := maxf(d, _due - _t); _due = PanelCommon.next_turn(_due, _t, 0.09); _t = _due
@@ -244,7 +246,7 @@ func _bad(ac: Aircraft) -> bool: return _alert_of.has(ac.id) or PanelCommon.sos(
 
 func _layout_blocks(dt: float) -> void:
 	var box := Rect2(Vector2.ZERO, map.size).grow(-6.0); labels.begin()
-	if not _alarm.is_empty(): box = box.grow_individual(0, -44, 0, 0)
+	if not _alarm.is_empty() and not inside: box = box.grow_individual(0, -44, 0, 0)
 	for id in tracks:
 		var t: Dictionary = tracks[id]; var p := _px(t.pos); t.px = p; t.vis = box.has_point(p)
 		if not t.vis: continue # no label without its plane
@@ -254,7 +256,8 @@ func _layout_blocks(dt: float) -> void:
 		elif ac.request != &"" and _own(ac): o.col2 = UiKit.WAIT # it calls
 		if ptl > 0.0 and t.gs > 40.0: o.to = _px(t.pos + Units.dir(t.track) * t.gs * Units.MS_PER_KT * 60.0 * ptl)
 		labels.add(id, p, l[0], l[1], UiKit.ac_color(ac), o)
-	var solid := [[Rect2(8, map.size.y - 40, 380, 36), 60.0]]; var under: Array[Rect2] = []
+	var solid := [[Rect2(8, map.size.y - 40, 380, 36), 60.0]]; for q in keep: solid.append([q, 90.0])
+	var under: Array[Rect2] = []
 	for w in map.words: solid.append([w.r, w.w])
 	for f in Airport.FIXES: solid.append([Rect2(map.px(Airport.FIXES[f]), Vector2.ZERO).grow(9.0), 5.0])
 	for id in Sim.rwy_config.arr: solid.append([map.final_course(id).grow(5.0), 16.0])
@@ -279,7 +282,7 @@ func _draw_targets() -> void:
 		if ac == hover and ac != sel: tl.draw_arc(p, 14.0, 0, TAU, 32, UiKit.DIM, 1.5, true)
 	labels.draw(tl)
 	_draw_vector(); _draw_ruler()
-	if not _alarm.is_empty():
+	if not _alarm.is_empty() and not inside:
 		var r := Rect2(0, 0, map.size.x, 42); var c := UiKit.BAD if _alarm.bad else UiKit.WAIT; tl.draw_rect(r, UiKit.BAD_BG if _alarm.bad else UiKit.WAIT_BG); UiKit.hline(tl, 0, map.size.x, 42); tl.draw_rect(Rect2(0, 0, 6, 42), c)
 		UiKit.label(tl, Rect2(UiKit.SIDE, 0, map.size.x - 36, 42), _alarm.text, 23, c, UiKit.LEFT, true)
 

@@ -38,7 +38,8 @@ var meter := Control.new()               ## the row of bars: it moves twenty tim
 
 func _init() -> void:
 	super._init(); picker = PICK.new(); picker.on = self; meter.name = "Meter"; meter.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(meter)
-	meter.draw.connect(func() -> void: UiKit.wave(meter, Rect2(UiKit.SIDE, TOP + 6, size.x - 36, WAVE - 12), levels, 1.0, UiKit.DEP))
+	meter.draw.connect(func() -> void: UiKit.wave(meter, wave if wave.has_area() else Rect2(UiKit.SIDE, TOP + 6, size.x - 36, WAVE - 12), levels, 1.0, UiKit.DEP))
+var wave := Rect2()                      ## where they stand, if not at the usual place
 
 func page() -> String:
 	if panel.ac() == null: return ""

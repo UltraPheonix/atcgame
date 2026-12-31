@@ -9,6 +9,7 @@ signal dropped(s)
 signal cocked_changed(s)
 signal picked(s)
 
+const StripsLong := preload("res://panels/strips_long.gd")
 const COCK := 34.0
 const FLAGS := [Color.TRANSPARENT, UiKit.WARN, UiKit.ALERT, UiKit.GOOD]
 
@@ -28,6 +29,8 @@ var born := 0.0               ## 0..1 fade in
 var leaving := false
 var dragging := false
 var wake := {}
+var inside := false           ## on the long glass of a desk (strips_long.gd): a large row while it calls, else one line
+var due := {}                 ## what it calls for, from the brain; {} = it does not call
 var _sig := 0
 var _press := Vector2.ZERO; var _grab := Vector2.ZERO; var _down := false; var _mode := ""; var _hot := false
 var _flash := 0.0             ## brief highlight after changing bay
@@ -40,7 +43,7 @@ func _init(a: Aircraft) -> void:
 ## New contents. Redraws only when something visible has changed.
 func show_fields(nf: Dictionary) -> void:
 	f = nf
-	cells = StripLogic.cells(ac, f, bay_pos, wake); var s := hash([cells, selected, alerted])
+	cells = StripLogic.cells(ac, f, bay_pos, wake) if not inside else StripsLong.cells(ac, f, bay_pos, due, bay); var s := hash([cells, selected, alerted, bay])
 	if s != _sig: _sig = s; queue_redraw()
 
 func moved() -> void:
@@ -95,6 +98,7 @@ func _draw() -> void:
 	if f.is_empty(): return
 	var r := Rect2(Vector2.ZERO, size)
 	draw_rect(r, UiKit.UP2 if dragging else UiKit.BG.lerp(UiKit.side_col("arr" if ac.is_arrival else "dep"), _flash * 0.22))
-	UiKit.row(self, r, cells, {"fit": 600.0 * size.x / full_w, "side": "arr" if ac.is_arrival else "dep", "on": selected, "hot": _hot or dragging, "dim": 0.32 if f.get("preview", false) and f.emergency == "" else 0.0})
+	if inside: StripsLong.draw(self, r, cells, bay)
+	else: UiKit.row(self, r, cells, {"fit": 600.0 * size.x / full_w, "side": "arr" if ac.is_arrival else "dep", "on": selected, "hot": _hot or dragging, "dim": 0.32 if f.get("preview", false) and f.emergency == "" else 0.0})
 	if alerted: draw_rect(r.grow(-1.5), UiKit.BAD, false, 3.0)
 	if flag > 0: draw_colored_polygon(PackedVector2Array([Vector2(size.x - 24, 0), Vector2(size.x, 0), Vector2(size.x, 24)]), FLAGS[flag])
