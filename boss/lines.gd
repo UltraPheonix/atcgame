@@ -131,7 +131,8 @@ func grave() -> bool:
 
 # ------------------------------------------------------------------ everything that is said comes past here
 ## {text, on}: on = false when it is not said (somebody has just said it, or how it ended)
-func through(who: String, text: String) -> Dictionary:
+func through(who: String, text: String, how := "") -> Dictionary:
+	_face = how in ["phone", "desk"]
 	if who == "boss": return {"text": text, "on": true}
 	if text.strip_edges() == "": return {"text": "", "on": false}
 	_now = _now.filter(func(r: Dictionary) -> bool: return b.time - r.t < 3.0)
@@ -162,8 +163,9 @@ func _entrusted(i: Dictionary) -> bool: var r: String = b.trust.of_kind.get(i.ki
 const CROWD := 6
 const FIRST := ["chief", "ambulance", "hospital", "press"]
 var _loud: Array[float] = []
+var _face := false                       ## on the telephone or beside the desk: whoever stands there and talks is always heard
 func _room(who: String, raw: String) -> bool:
-	if "?" in raw or who in FIRST or b.phones != null and str(b.phones._talk.get("who", "")) == who or not crowded(): return true      # who is on the telephone with him is always heard
+	if _face or "?" in raw or who in FIRST or b.phones != null and str(b.phones._talk.get("who", "")) == who or not crowded(): return true      # who is on the telephone with him is always heard
 	note(raw, who); return false                                               # it stands on the screen: nobody else says it with the same words
 func crowded() -> bool:
 	while not _loud.is_empty() and (_loud[0] < b.time - 60.0 or _loud[0] > b.time): _loud.pop_front()
@@ -205,6 +207,7 @@ func _better(who: String, text: String) -> String:
 	for k: String in BossIncidents.NOTHING: if text in BossIncidents.NOTHING[k]: return pick(BossIncidents.NOTHING[k])
 	for s: String in BossIncidents.SERVICE: if text.begins_with(BossIncidents.SERVICE[s][0] + " is on the way."): return _coming(s, text.substr(text.find(" way.") + 5).strip_edges())
 	for g: Array in BossPhrases.SAME: if text in g: return text if _age(text) == -INF and not _others(text, who) else pick(g, {"who": who})      # the first time as it is written on the screens
+	if _others(text, who): var w := _just(who, ""); if not w.is_empty() and w.i._used.get(w.id, "") != "failed": return now(w.i, w.id, who)      # a colleague has ended the same trouble with the same words tonight
 	return _report(who, text)
 ## "The police are coming. Five minutes."
 func _coming(s: String, rest: String) -> String:

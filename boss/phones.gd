@@ -51,7 +51,6 @@ func book() -> Array:
 	return o
 func pick_up(id: int, _sure := false) -> Dictionary:
 	if requests != null and id >= BossRequests.FIRST: return _open(id)
-	if b.decisions.size() >= 3 and _wait.any(func(c: Dictionary) -> bool: return c.id == id): return b.no("You have three people waiting for an answer already.")
 	for c in _wait:
 		if c.id != id: continue
 		_wait.erase(c); log.append({"t": b.time, "name": WHO[c.who][0], "text": c.text, "how": "answered"}); _talk = c; c.at = b.time; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
@@ -59,13 +58,12 @@ func pick_up(id: int, _sure := false) -> Dictionary:
 	return b.no("They've hung up.")
 ## A request on the line: everything one can say is an option of one decision. After a question or a refusal it stands there again with what is left
 func _open(id: int) -> Dictionary:
-	var own: bool = requests.one(id).get("party", "").begins_with("own:"); if b.decisions.size() >= 3 and not own: return b.no("You have three people waiting for an answer already.")
 	var r := requests.pick_up(id); if not r.get("ok", false): return r
 	log.append({"t": b.time, "name": BossRequests.name_of(requests.one(id).party), "text": r.text, "how": "answered"}); _talk = {"id": id, "at": b.time}; b.hung_up.emit(id, "answered"); _card(id); return r
 ## You ring somebody you have agreed something with. Whoever waits for your call has his question in front of you again
 func call_back(id: int, _sure := false) -> Dictionary:
 	if requests == null: return b.no("Nobody answers.")
-	var open_: bool = requests.one(id).get("state", "") == "callback"; if open_ and b.decisions.size() >= 3: return b.no("You have three people waiting for an answer already.")
+	var open_: bool = requests.one(id).get("state", "") == "callback"
 	var r := requests.ring(id); if open_ and r.get("ok", false): _card(id)
 	return r
 func _card(id: int) -> void:

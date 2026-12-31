@@ -132,7 +132,7 @@ func ask_sure(text: String, who := "") -> Dictionary:
 ## Gives back what was really said: boss/lines.gd finds other words for what was heard before, and "" is nothing at all
 func say(who: String, text: String, how := "radio") -> String:
 	if mute: return text
-	var l := lines.through(who, text); if l.on: line.emit(who, l.text, how)
+	var l := lines.through(who, text, how); if l.on: line.emit(who, l.text, how)
 	elif l.get("written", false) and not mute: written.emit(who, l.text, how)
 	return l.text
 func happened(kind: String, text: String, place := "", lvl := "info", incident := 0) -> void:
