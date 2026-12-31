@@ -24,7 +24,7 @@ Twelve screens round your chair. You choose, plan and talk on the screens. The m
 = [C] | Look down at the switches, and up again.
 ## The screens
 = *Incidents* > boss_incidents | What is open, what is known about it, and what you can do.
-= *Talk* > boss_channels | Every channel of the airport, your people, the telephones, and a whole team at once.
+= *Talk* > boss_channels | Every channel of the airport, your people, the telephones, what you have promised, and a whole team at once.
 = *People* > boss_people | Where everybody is, until when, and who is tired.
 = *Gates* > boss_gates | Which plane stands where, and what it still needs before it can go.
 = *Airport* > boss_runways | The map, and the two runways.
@@ -49,6 +49,12 @@ Twelve screens round your chair. You choose, plan and talk on the screens. The m
 2. Send somebody. The small line says how far away he is, or what he would have to leave for it.
 3. Or do something from here: close, call, stop, move.
 4. When somebody is there, ask: *What do you see?*, *How long?*
+## When nobody knows what it is
+Some begin only as a sign: it is getting warm in the server hall. A pump, a chiller, a leak or the town can be behind it.
+- Ask somebody who is there what he hears or sees.
+- Read a needle, and once more a minute later.
+- Switch something, and see whether it helps.
+- Or send somebody. He finds out, but he has to get there first.
 > When somebody thinks that you are wrong, he says so once. Press the same button again and he does it, but he remembers.
 ! The time somebody gives you is a guess. A part can be missing, or it is worse than it looked.
 ## How it ends
@@ -84,6 +90,11 @@ About once an hour something larger begins: smoke in a plane, a wheel that does 
 = Red phone | Center. They can send fewer planes, or none for ten minutes.
 = Line 1 and 2 | Airlines, newspaper, police, the terminal.
 - Pick up the phone that rings, or press *Answer*. Nobody gives up before a minute has gone by, but whoever is left ringing thinks his part.
+- They want something real: this plane, this gate, these ten minutes. You can ask why, say yes, say yes to a part of it, call back later, let one of yours do it, or say no.
+## What you have promised
+A yes counts until it is done. *Agreed*, on the same screen, has all of it: what, for whom, by when. Somebody still has to do it, and nobody does it for you.
+- Click a line, and the other screens turn to the plane or the machine.
+- If you can't keep it, say so early. That costs less than silence.
 - How much they believe you decides what they do for you next time.
 ## A whole team
 Pick a team and one thing to say, for example *Everybody off the apron*. All of them hear it.
@@ -177,7 +188,8 @@ The right side of the *Airport* screen.
 - The top line is where the electricity comes from. Below it are three bars. *Safe* lives from the batteries when all else is gone.
 - Pick a machine and the last lines say what goes down with it, and what you can switch from here.
 - For the rest somebody has to go there.
-! A machine that nobody looks after fails on the worst evening. Plan its service while it is quiet.
+- Pumps, chillers, radars and radios come in twos. When one is broken the tower runs on the other, with nothing to fall back on.
+! A machine that nobody looks after fails on the worst evening. Plan its service while it is quiet: as long as somebody works on it, it is switched off.
 -> boss_ahead
 -> t_power_cut
 === boss_ahead | The next hours
