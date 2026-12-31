@@ -60,6 +60,7 @@ var ops: BossOps                         ## the large emergencies, played over t
 var mute := false                        ## nobody speaks while an old evening is being laid out again
 var bot: BossBots
 var decisions: Array = []
+var door: BossDoor                       ## who may ask now, and who waits for a quieter moment
 var holding: Array = []
 var events: Array = []
 var cost_ms := 0.0                       ## smoothed cost of one simulated 0.1 s
@@ -79,14 +80,14 @@ func _init(c := {}, world := {}) -> void:
 	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal); rng.seed = hash("boss") + int(c.get("seed", 1)); rng_next.seed = hash("director") + int(c.get("seed", 1)); rng_say.seed = hash("words") + int(c.get("seed", 1))
 	voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
 	gates = BossGates.new(self); runways = BossRunways.new(self); ramp = BossRamp.new(self); talk = BossTalk.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self); channels = BossChannels.new(self)
-	ops = BossOps.new(self)
+	ops = BossOps.new(self); door = BossDoor.new(self)
 	if c.get("boss_save", true): load_saved()
 	if c.has("boss_bot"): bot = BossBots.new(self, String(c.boss_bot))
 	gates.plan(); w.desk_count(); gates.refresh()
 func release() -> void:
 	save(); channels.release(); ops.release(); ramp.release(); talk.release(); gates.release(); w.release()
-	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk, ops, channels]: if x != null: x.b = null
-	incidents.real.w = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
+	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk, ops, channels, door]: if x != null: x.b = null
+	incidents.real.w = null; incidents.minds = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
 	for id in staff.p: staff.p[id].then = Callable(); staff.p[id].task = {}; staff.p[id].queue = []
 
 # ------------------------------------------------------------------ time
@@ -166,28 +167,32 @@ func all_hands() -> Dictionary: _hands = true; return yes("Everybody reports to 
 
 # ------------------------------------------------------------------ questions that are no incident
 func ask(d: Dictionary) -> void:
-	if decisions.size() >= 3: return
-	d.merge({"id": _dec, "facts": [], "urgent": false, "t": time, "place": "boss", "ref": {}, "call": 0, "effects": [], "waits": 130.0}); _dec += 1; decisions.push_front(d); asked.emit(d); touch("incidents")
+	door.knock(d)
+## Is there room for one more question now? Whoever asks for the boss without having been asked looks here first (boss/door.gd)
+func may_ask(small := false) -> bool: return door.may(small)
 func decision(id: int) -> Dictionary:
 	for d in decisions: if d.id == id: return d
 	return {}
 func answer(id: int, option: String, by := "boss") -> Dictionary:
 	var d := decision(id); if d.is_empty(): return no("That's settled.")
 	decisions.erase(d); if by == "boss": incidents._given += 1
+	return yes(_does(d, option, by) + ".")
+func _does(d: Dictionary, option: String, by: String) -> String:
 	for e in d.effects:
 		if e[0] != option: continue
 		if e[3] is Callable: e[3].call()
-		else: phones.effect(e[3])
+		elif not door.effect(e[3]): phones.effect(e[3])
 	settled.emit(d, option, by); touch("incidents"); var l := ""; for o in d.options: if o.id == option: l = o.label
-	return yes(l + ".")
+	return l
+## Nobody has answered: they do what they would have done without him
+func settle_alone(d: Dictionary) -> void: _does(d, d.options[-1].id if d.kind != "break" else "yes", "team")
 func _ask(_dt: float) -> void:
-	for d in decisions.duplicate(): if time - d.t > d.waits: answer(d.id, d.options[-1].id if d.kind != "break" else "yes", "team")
-	if int(time) % 45 != 0 or decisions.size() >= 2: return
+	for d in decisions.duplicate(): if time - d.t > d.waits: decisions.erase(d); settle_alone(d)
+	door.tick(); if int(time) % 45 != 0: return
 	for p in staff.p:
-		var x: Dictionary = staff.p[p]; if x.tired < 72.0 or x.desk == "" or x.ill or time - x.get("asked", -999.0) < 900.0: continue
-		var r := staff.reserves(x.desk).filter(func(c): return c.desk == ""); if r.is_empty(): continue
-		x.asked = time; var best: String = r[0].id; var dk: String = x.desk
-		ask({"kind": "break", "team": "controllers", "who": p, "via": "desk", "title": "%s asks for a break" % x.short, "text": "I start to read things twice. Could somebody take over for a while?", "facts": r.map(func(c): return [c.short, c.why]), "options": [{"id": "yes", "label": "%s takes over" % staff.p[best].short, "note": staff.p[best].role, "ok": true}, {"id": "no", "label": "Hold on a little longer", "note": "", "ok": true}], "by_itself": "They settle it among themselves", "effects": [["yes", "", "", func(): staff.relieve(dk, best, true)], ["no", "", "", func(): x.mood = maxf(0.0, x.mood - 6.0)]]}); return
+		var x: Dictionary = staff.p[p]; if x.tired < 72.0 or x.desk == "" or x.ill or time - x.get("asked", -999.0) < 900.0 or talk.waiting.has(p): continue
+		var d := door.tired(p); if d.is_empty(): continue
+		x.asked = time; ask(d); return
 
 # ------------------------------------------------------------------ taking over
 func stations() -> Array: return STATIONS.keys().map(func(s): return {"id": s, "name": STATIONS[s][0], "who": staff.seat.get(s, LEADS.get(s, "")), "panels": STATIONS[s][1], "ok": not s in holding, "why": "" if not s in holding else "You have it already", "boss": s in holding})
@@ -227,7 +232,7 @@ func bar() -> Dictionary:
 	for p in Airport.PAIRS: var shut: bool = Sim.closed_runways.has(p); var q := a.worst(p) if a != null else 6; rw[p] = {"name": p, "state": "bad" if shut or q <= 1 else ("watch" if q < 4 else "good"), "text": "Closed" if shut else ("Braking %s" % AirportField.BRAKING[q] if q < 5 else "Open")}
 	for x in f: if x.words != now.words: news = "%s from %s" % [x.words, x.clock]; break
 	var src: String = d.source() if d != null else "mains"; var top: Dictionary = incidents.list[0] if not incidents.list.is_empty() else {}; var trucks := a.trucks_ready() if a != null else 3
-	return {"clock": clock(time), "landings": Sim.landed, "rate": runways.rate, "late": Sim.aircraft.filter(func(x): return x.phase == Aircraft.Phase.PARKED and Sim.time - x.sched_time > 300.0).size(), "in_air": Sim.aircraft.filter(func(x): return not x.on_ground).size(), "gates_free": g.free, "gates": g.of, "tired": staff.p.values().filter(func(x): return x.tired > 70.0).size(), "open": c.open, "danger": c.danger, "calls": phones._wait.size(), "runways": rw,
+	return {"clock": clock(time), "landings": Sim.landed, "rate": runways.rate, "late": after.late().size(), "in_air": Sim.aircraft.filter(func(x): return not x.on_ground).size(), "gates_free": g.free, "gates": g.of, "tired": staff.p.values().filter(func(x): return x.tired > 70.0).size(), "open": c.open, "danger": c.danger, "calls": phones._wait.size(), "runways": rw,
 		"fire": {"category": a.fire_category() if a != null else 9, "engines": trucks, "state": "good" if trucks == 3 else ("watch" if trucks == 2 else "bad")}, "power": {"text": {"mains": "City power", "gen": "Generator 1", "gen2": "Generator 2", "battery": "Batteries", "ups": "Batteries"}.get(src, "Nothing"), "state": "good" if src == "mains" else ("watch" if src.begins_with("gen") else "bad")}, "machines": {"text": "All running" if bad.is_empty() else "%s: %s" % [bad[0].name, bad[0].text], "state": "good" if bad.is_empty() else bad[0].state},
 		"weather": {"now": "%s, %d knots" % [now.words, int(now.wind_kt)], "text": news if news != "" else "It stays like this", "state": "good" if news == "" else "watch"}, "money": {"spent": upkeep.spent, "budget": upkeep.budget}, "worst": {} if top.is_empty() else {"incident": top.id, "text": top.title}}
 func today(hours := 3.0) -> Array:

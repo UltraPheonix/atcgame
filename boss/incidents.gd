@@ -168,6 +168,7 @@ func order(id: int, oid: String, sure := false, by := "boss") -> Dictionary:
 	if whom != "" and (oid.begins_with("send:") or way_ok(i, way) == ""):
 		var no := b.voice.doubt(i, oid, whom, way); if no != "": _tell(i, whom, no); return b.ask_sure(no, whom)
 		b.voice.insist(i, oid, whom)
+	var said := not way.is_empty() and by == "boss" and way_ok(i, way) == ""; if said: _tell(i, "boss", order_label(i, oid) + ".")      # first the order, then what comes of it
 	if not way.is_empty(): r = _go_way(i, way, by)
 	elif oid.begins_with("send:"): r = _send(i, oid.trim_prefix("send:"), sure, by)
 	elif oid.begins_with("call:"): r = _call(i, oid.trim_prefix("call:"))
@@ -175,7 +176,8 @@ func order(id: int, oid: String, sure := false, by := "boss") -> Dictionary:
 	else: r = b.no("I don't know how to do that.")
 	if r.ok:
 		i._idle = 0.0; i._orders += 1; i.proposal = {}
-		if by == "boss": _given += 1; _tell(i, "boss", order_label(i, oid) + "."); b.trust.told(i)
+		if by == "boss": _given += 1; if not said: _tell(i, "boss", order_label(i, oid) + ".")
+		if by == "boss": b.trust.told(i)
 		_refresh(i); sort(); b.touch("incidents")
 	return r
 func leave(id: int) -> Dictionary:
@@ -198,22 +200,27 @@ func _go_way(i: Dictionary, w: Dictionary, by: String) -> Dictionary:
 		var s: Array = SERVICE.get(String(w.id).trim_prefix("call:"), SERVICE.firm); var sv := {"id": String(w.id).trim_prefix("call:"), "name": s[0], "state": "coming", "left_s": float(w.get("wait", s[1] * 0.6)), "work": float(w.need), "need": 0, "act": ""}; i.services.append(sv); i._needs[0].service = sv.id
 		for o in i.services: if o != sv and o.need == 0: o.state = "gone"
 		return b.yes("%s is on the way. %s." % [s[0], b.up(b.span(sv.left_s))] if sv.id != "firm" else "I've got them on the line. They're leaving right away.", "liaison")
-	var text := real.way(i, w)
-	if w.get("wait", 0.0) > 0.0: i._wait.append({"t": b.time + w.wait, "w": w}); i._used[w.id] = "going"
-	else: _way_works(i, w)
-	return b.yes(text if text != "" else ["Done.", "That's done.", "All right, done."][b.rng.randi() % 3], by if b.staff.p.has(by) else i.told.who)
+	var who: String = by if b.staff.p.has(by) else i.told.who
+	if w.get("wait", 0.0) > 0.0: i._wait.append({"t": b.time + w.wait, "w": w}); i._used[w.id] = "going"; return b.yes(real.way_soon(w), who)
+	_way_works(i, w)                          # one order, one answer, and it says what has really happened
+	if i._used[w.id] == "failed": return {"ok": true, "text": real.way_not(w)}
+	return b.yes(real.way(i, w), who) if i.state != "closed" and not i._x.has("heard") else {"ok": true, "text": real.way(i, w)}      # the end has said it already
 func _way_works(i: Dictionary, w: Dictionary) -> void:
 	if i.state == "closed": return
 	var luck: float = w.get("luck", 1.0)
-	if luck < 1.0 and b.rng.randf() > luck: i._used[w.id] = "failed"; _tell(i, i.told.who, "That didn't work."); b.say(i.told.who, "That didn't work.", "radio"); i.proposal = {}; return
-	i._used[w.id] = "yes"; real.way_done(i, w)
+	if luck < 1.0 and b.rng.randf() > luck: i._used[w.id] = "failed"; _tell(i, i.told.who, real.way_not(w)); b.say(i.told.who, real.way_not(w), "radio"); i.proposal = {}; return
+	i._used[w.id] = "yes"; if w.id in BossReal.HIMSELF: i._x.heard = ""
+	real.way_done(i, w)
 	for f in w.get("hurt", {}): b.day.hit(f, w.hurt[f], w.label)
 	if w.has("fx"): for v in String(w.fx).split(" "): i._fx.append(v)
 	if w.get("safe", false): i._safe = true
 	var h: float = 0.0 if w.get("solves", false) else w.get("hold", 1.0)
-	if h > 0.0: i._hold = minf(i._hold, h); return
+	if h > 0.0:
+		i._hold = minf(i._hold, h); if w.get("wait", 0.0) > 0.0: _tell(i, i.told.who, real.way(i, w)); b.say(i.told.who, real.way(i, w), "radio")
+		return
 	if w.get("again", 0.0) > 0.0 and b.rng.randf() < w.again: later(i.kind, b.rng.randf_range(200.0, 600.0), [i.id], i.ref.duplicate())
 	if w.get("debt", "") != "": b.upkeep.owe(w.debt, i.kind, i._k.left if i._k.left != "" else i.title, i); i.leaves.append(i._k.left)
+	if not w.has("role"): i._x.did = w                   # by hand: he says what he has done, and not that he is done
 	_close(i, w.label)
 func _call(i: Dictionary, what: String) -> Dictionary:
 	var s: Dictionary = {}; var sv: Array = SERVICE.get(what, []); if sv.is_empty(): return b.no("I don't have their number.")
@@ -476,8 +483,8 @@ func _close(i: Dictionary, how: String) -> void:
 	if w <= 1: for f in i._k.hurt: b.day.good(f, 0.5 if w == 1 else 1.0, i.title)
 	_tell(i, i.owner if not i.has("story_end") else "", i.outcome); i.status = how; done.append(i); if done.size() > 300: by_id.erase(done.pop_front().id)
 	b.closed.emit(i); b.happened("closed", "%s: %s" % [i.title, i.outcome], i.place, "good" if w <= 2 else "warn", i.id); b.touch("incidents")
-	if i.has("story_end"): return
-	var who: String = i.owner if b.staff.p.has(i.owner) else i.told.who; b.say(who, b.voice.of(who, {"good": "done", "slow": "slow", "bad": "bad"}[i.ending], "That's done."), "radio")
+	if i.has("story_end") or i._x.has("heard"): return
+	var who: String = i.owner if b.staff.p.has(i.owner) else i.told.who; b.say(who, b.voice.of(who, {"good": "done", "slow": "slow", "bad": "bad"}[i.ending], "That's done.") if not i._x.has("did") else real.way(i, i._x.did), "radio")
 
 # ================================================================== large ones, by hand
 func alarm(level: int) -> Dictionary: return b.desk.alarm(level)

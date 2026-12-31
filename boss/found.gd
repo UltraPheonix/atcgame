@@ -10,6 +10,7 @@ signal found(case_id, cause, who, how)
 
 const ASK_S := 10.0                      ## s: what each way costs
 const READ_S := 4.0
+const AUTO := 320.0                      ## s for which nothing changes over by itself: otherwise a machine solves it while one still asks
 const AGAIN := 60.0                      ## s until reading the same needle once more can say something new
 
 var b: BossBrain
@@ -20,15 +21,25 @@ func _init(brain: BossBrain) -> void: b = brain
 # ------------------------------------------------------------------ it begins
 ## May this incident begin as a sign? Not when the deep emergency with the same words is running, and not twice at once.
 func may(kind: String) -> bool:
-	var s := BossTruths.sign_of(kind); if s == "" or cases.values().any(func(c): return c.sign == s and c.by == ""): return false
+	var s := _sign(kind); if s == "" or cases.values().any(func(c): return c.sign == s and c.by == ""): return false
 	var st: String = BossTruths.SIGN[s].story; return st == "" or not b.incidents.running(st)
+## A cut cable shows itself by what has gone dark: the radar picture, or the radios. When it is neither of them, everybody sees at once what it is
+func _sign(kind: String) -> String:
+	if kind != "fibre_cut": return BossTruths.sign_of(kind)
+	return "radar" if not b.w.works.fibre.up("radar") else ("mute" if not b.w.works.fibre.up("radio") else "")
 func begin(id: int, kind: String, ref := {}) -> Dictionary:
-	var s := BossTruths.sign_of(kind); if s == "": return {}
+	var s := _sign(kind); if s == "": return {}
 	var r := {}; for q in ["pair", "end", "desk", "stand"]: r[q] = String(ref.get(q, ""))
 	cases[id] = {"id": id, "sign": s, "cause": BossTruths.SAME.get(kind, kind), "kind": kind, "t0": b.time, "ref": r, "left": BossTruths.SIGN[s].causes.duplicate(), "clues": [], "used": {}, "by": "", "how": "", "t": -1.0}; return cases[id]
 func forget(id: int) -> void: cases.erase(id)
 func has(id: int) -> bool: return cases.has(id)
 func open(id: int) -> bool: return cases.has(id) and cases[id].by == ""
+
+## While somebody looks for it, the automatic side of the machines waits (systems/machines: pumps, chillers, the aerials, the radio link)
+func tick(_dt: float) -> void:
+	var k: TowerWorks = b.w.works; if k == null or not cases.values().any(func(c: Dictionary) -> bool: return c.by == "" and b.time - c.t0 < AUTO): return
+	for p: MachinePart.Pair in [k.water.pumps, k.water.chillers, k.radar.motors, k.radar.channels, k.radar.dryers]: p.lost = 0.0
+	k.radio._deaf = 0.0; k.fibre._dark_t = 0.0
 
 # ------------------------------------------------------------------ what one may know
 ## The title on every screen: the sign, and the cause only when somebody has found it

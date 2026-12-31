@@ -30,7 +30,7 @@ func _middle() -> Array:
 		if end in Sim.rwy_config.dep: job.append("take-off")
 		var br := 6 if b == null or b.w.f == null else b.w.f.worst(pr); o.append(["Runway " + end, "Closed" if shut else ("Slippery" if br < 4 else "Open"), BossBrain.low(str(Sim.closed_runways[pr])).left(26) if shut else " and ".join(PackedStringArray(job)), UiKit.BAD if shut else (UiKit.WAIT if br < 4 else UiKit.ON)])
 	if b == null: return o + [["Landed today", str(Sim.landed), "", UiKit.ON], ["In the air", str(Sim.aircraft.filter(func(x: Aircraft) -> bool: return not x.on_ground).size()), "", UiKit.ON]]
-	var real := int(round(b.runways.effective())); o.append(["Landings an hour", str(mini(real, b.runways.rate)), "agreed %d" % b.runways.rate, UiKit.WAIT if real < b.runways.rate - 4 else UiKit.ON])
+	var real := int(round(b.runways.effective())); o.append(["Landings an hour", str(real), "agreed %d" % b.runways.rate, UiKit.WAIT if real < b.runways.rate - 4 else UiKit.ON])
 	var least := INF; for a: Aircraft in Sim.aircraft: if a.phase in [PH.ARRIVAL, PH.GO_AROUND] and a.fuel_min > 0.0: least = minf(least, a.fuel_min)
 	o.append(["Center keeps for us", str(b.w.held), "least fuel %d min" % int(least) if least < 90.0 else ("planes" if b.w.held != 1 else "plane"), UiKit.WAIT if b.w.held > 3 or least < 30.0 else UiKit.ON]); return o
 func _right() -> Array:

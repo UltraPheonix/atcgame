@@ -44,6 +44,8 @@ func _story_comes() -> void:
 	for k: String in pool: r -= pool[k]; if r <= 0.0: if not b.incidents.start(k).is_empty(): went(k); return
 ## One has begun, by itself or because of something else
 func went(k: String) -> void: _recent[k] = b.time; var m: Array = STORY_MIN.get(b.level, STORY_MIN.normal); _story = b.rng_next.randf_range(m[0], m[1]) * 60.0
+## Something has come in the place of the next problem (a no that has a price, a spare that fails too): nothing ever comes on top
+func took() -> void: _next = maxf(_next, 0.0) + (b.lv.build if phase == "build" else b.lv.peak)
 func _turn() -> void:
 	phase = {"build": "peak", "peak": "breather", "breather": "build"}[phase]; if phase == "breather" and b.level != "easy" and b.rng_next.randf() < 0.3: phase = "build"      # one cannot count on a pause
 	waves += int(phase == "peak")

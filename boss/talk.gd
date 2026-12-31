@@ -82,7 +82,7 @@ func _answer(id: String, f: Callable, s: float) -> void: _due.append([b.time + s
 func _says(id: String, t: String) -> void: if t != "": b.say(id, t, "radio")
 ## Somebody comes to the boss and wants to know something. options: [[id, label, Callable], ...]
 func ask(id: String, matter: String, text: String, options: Array) -> void:
-	if waiting.has(id): return
+	if waiting.has(id) or not b.door.desk(matter): return
 	_told[id + matter] = b.time; waiting[id] = {"text": text, "options": options.map(func(o: Array) -> Dictionary: return {"id": o[0], "label": o[1], "do": o[2]}), "t": b.time, "matter": matter}; _says(id, text); b.touch("staff")
 func _since(id: String, matter: String) -> float: return b.time - float(_told.get(id + matter, -9e9))
 
