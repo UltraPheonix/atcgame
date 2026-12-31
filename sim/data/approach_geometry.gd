@@ -85,7 +85,7 @@ static func _table(type: String, cap: float, wind: float) -> PackedFloat32Array:
 		var v := plan_ias(type, m)
 		if m > 6.0: v = minf(v, maxf(c * 10.0, FINAL_KT.get(type, 140)))
 		var gs := Units.tas(v, minf(11000.0, 300.0 + m * 290.0))
-		if m < 15.5: gs -= w * 4.0
+		if m < 15.5: gs -= w * 3.2 * (1.0 + 0.9 * sqrt(minf(m * 318.0, 3000.0) / 3000.0))      # the wind is nearly twice as strong at 3,000 ft as on the ground (nav.wind_at)
 		t += 3600.0 / maxf(gs, 45.0); out.append(t)
 	_tables[key] = out
 	return out
