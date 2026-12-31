@@ -167,7 +167,12 @@ func _stage(s: String, a: Dictionary) -> Aircraft:
 		"2": x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP); Game.select(x); if x != null: for t in ["TAKEOFF", "TRAFFIC", "CONTACT"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
 		"3": x = _until(func(q): return q.request == &"TAXI"); Game.select(x); if x != null: brain.pick("GIVE_WAY"); brain.open_blank("TAXI", "route")
 		"4": Settings.set_v("game/help", "controller", false); x = _until(func(q): return q.is_arrival and not q.on_ground and not brain.is_open()); Game.select(x); if x != null: for t in ["HEADING", "ALTITUDE", "SPEED", "APPROACH"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
-		"5", "9": x = _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 6.0 or desk != &"TWR" and q.is_arrival and not q.on_ground); Game.select(x); if x != null: Sim.events.trigger(a.get("kind", "medical"), {"ac": x}); _run(20.0); _wrong(x); brain._replies[x.id].real = Time.get_ticks_msec(); if s == "5": brain.fix()
+		"5", "9": # an emergency and a wrong readback; 5 = the right words stand there already
+			x = _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 8.0 or desk != &"TWR" and q.is_arrival and not q.on_ground); Game.select(x); if x == null: return null
+			Sim.events.current = {}; Sim.events.trigger(a.get("kind", "gear" if desk == &"TWR" else "medical"), {"ac": x})
+			for i in 40: if not PanelCommon.sos(x) and not x.on_ground: _run(5.0)
+			_wrong(x); if brain._replies.has(x.id): brain._replies[x.id].real = Time.get_ticks_msec()
+			if s == "5": brain.fix()
 		"7": x = _until(func(q): return q.request == &"CLEARANCE"); Game.select(x); if x != null: brain.open_blank("CLEARANCE", a.get("blank", "freq"))
 		"10": x = _until(func(q): return q.phase == Aircraft.Phase.TAKEOFF_ROLL); Game.select(x); brain.erase(); await _fresh_page(); talk.say("HOLD_POSITION")
 		"11": Settings.set_v("game/help", "expert", false); x = _until(func(q): return not q.on_ground); Game.select(x); brain.clear(); brain.pick("TRAFFIC")

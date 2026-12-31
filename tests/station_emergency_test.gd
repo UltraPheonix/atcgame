@@ -61,7 +61,7 @@ func run() -> Array:
 		if float(c.declared) < 0.0: fails.append("%s never calls for help" % kind); Sim.events.current = {}; a.emergency = ""; continue
 		await _red(open, a, kind, true)
 		if kind != "radio":
-			var desk: StringName = a.controller; Game.select(a); Game.set_active_position(desk); brain.pick("ASK"); brain.set_value("what", "souls"); var asked: Array = brain.stack.map(func(q): return [q.t, q.get("what", "")])
+			var desk: StringName = a.controller; Game.select(a); Game.set_active_position(desk); await tree.process_frame; brain.erase(); brain.pick("ASK"); brain.set_value("what", "souls"); var asked: Array = brain.stack.map(func(q): return [q.t, q.get("what", "")])
 			if asked != [["ASK", "souls"]]: fails.append("%s: the question is %s" % [kind, asked])
 			brain.clear(); if PanelCommon.crew_facts(a).size() > 0: fails.append("%s: people and fuel are known before anybody asked" % kind)
 			var facts := []
@@ -70,6 +70,7 @@ func run() -> Array:
 				if facts.size() == 2: break
 			if facts.size() != 2 or int(facts[0]) < 1: fails.append("%s: the crew was asked, the desk knows %s" % [kind, facts])
 			for id: String in ["talk_%s" % String(desk).to_lower(), "work_%s" % String(desk).to_lower()]:
+				for i in 20: await tree.process_frame      # the card looks five times a second
 				said.clear(); _again(open[id][1])
 				for i in 3: await tree.process_frame
 				if not said.any(func(t): return t.contains(str(facts[0]) if not facts.is_empty() else "?")): fails.append("%s: %s people on board are not on %s" % [kind, facts, id])

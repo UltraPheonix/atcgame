@@ -2,6 +2,7 @@ extends PanelCommon
 ## The foot of the map glass of a desk (panels/work.gd): what you will say, and the last call on this frequency.
 
 const Style := UiKit.Style
+const Words := preload("res://panels/talk_words.gd")
 const SPLIT := 1290.0
 var house: Control
 var _tell := ""                          ## a key under the pointer: what it would say
@@ -30,16 +31,17 @@ func _heard() -> Array:
 
 func look() -> Variant: return [_say(), _heard(), size]
 func paint() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), UiKit.UP); var s := _say(); var x := 28.0; var h := size.y
+	draw_rect(Rect2(Vector2.ZERO, size), UiKit.UP); var s := _say(); s[1] = Words.tidy(s[1]); var x := 28.0; var h := size.y
 	if s[0] != "": UiKit.label(self, Rect2(x, 0, 130, h), s[0], Style.S_LIST, UiKit.DIM); x += UiKit.width(s[0], Style.S_LIST) + 24.0
 	var w := SPLIT - 24.0 - x; var fs := Style.S_SPEAK
 	for q: int in [Style.S_SPEAK, Style.S_SPEAK_LONG, Style.S_CARD_TEXT]: if UiKit.width(s[1], fs, true) > w: fs = q
 	if UiKit.width(s[1], fs, true) <= w: UiKit.label(self, Rect2(x, 0, w, h), s[1], fs, s[2], UiKit.LEFT, s[0] != "")
 	else: _two(s[1], Rect2(x, 0, w, h), Style.S_CARD_TEXT, s[2])
 	var l := _heard(); if l.is_empty(): return
+	l[0] = Words.tidy(l[0])
 	UiKit.vline(self, SPLIT, 14, h - 14, UiKit.LINE2); var r := Rect2(SPLIT + 44.0, 0, size.x - SPLIT - 68.0, h); draw_rect(Rect2(SPLIT + 26.0, 20, 4, h - 38.0), l[1])
 	if UiKit.width(l[0], Style.S_HEAR) <= r.size.x: UiKit.label(self, r, l[0], Style.S_HEAR, UiKit.TEXT)
 	else: _two(l[0], r, Style.S_NOTE, UiKit.TEXT)
 func _two(t: String, r: Rect2, fs: int, col: Color) -> void:
-	var l: Array = preload("res://panels/talk_words.gd").lines(t, r.size.x, fs, 2)
+	var l: Array = Words.lines(t, r.size.x, fs, 2)
 	for i in l.size(): UiKit.label(self, Rect2(r.position.x, 6.0 + i * (r.size.y - 12.0) / l.size(), r.size.x, (r.size.y - 12.0) / l.size()), l[i], fs, col)
