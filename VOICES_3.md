@@ -52,7 +52,7 @@ Measured on a busy Linux computer with 4 cores; the newer voices and Kokoro in t
 7. `installer/test_install.py` fails in `release_half` with and without this branch.
 
 ## Next steps, in this order
-1. Merge the newest version into this branch. The last time `radio/cast.gd` was in conflict (people with the speakers 55, 58, 59, 60 have a Kokoro stand-in on the other side).
+1. Merge the newest version into this branch. `voices-a` got three more commits after this branch began (c7c2f1d, ee5d16c, f628df7), and `next040` went on, too. ee5d16c limits the tempo to 1.33 (`RadioSpoken.QUICKEST`) because Kokoro drops short sounds above 4/3; whether the newer voices need that limit has not been tested. The last time `radio/cast.gd` was in conflict (people with the speakers 55, 58, 59, 60 have a Kokoro stand-in on the other side).
 2. All pairs of taxiway letters and exits, by the ground controller (speaker 14) and three crews; then change the comma in `RadioSpoken` for these voices, where `group_figures` already does it for equal figures.
 3. `godot --headless --path . --audio-driver Dummy --fixed-fps 60 res://tests/runner.tscn -- --suite=voices_lines --all --round=1` with `HALDEN_LINES=folder`, then `tools/voice_check/speak.sh folder` and `python3 tools/voice_check/earlines.py folder` (what these need stands at the top of `ear.py`). Only round 0 has been heard. Repeat until no figure is lost; a person whose voice cannot do it goes out of `FRESH`, then Kokoro speaks for him.
 4. On a Mac and on Windows: `godot --headless --path . res://tests/runner.tscn -- --suite=voices_speed`. It prints the time from the order to the sound for both kinds and the memory over 40 lines.
