@@ -108,7 +108,7 @@ static func _descend() -> Dictionary:
 	return S.watch(r, func(t): if t > 4.0 and not done[0]: done[0] = true; S.cmd(a, {"t": "ALTITUDE", "ft": 4000.0}))
 
 class DarkTower extends RefCounted:
-	func screen(id: String) -> Dictionary: return {"state": "dark" if id == "asde_twr" else "ok", "feed": ""}
+	func screen(id: String) -> Dictionary: return {"state": "dark" if id == "work_twr" else "ok", "feed": ""}
 	func radio(_p: StringName) -> Dictionary: return {"ok": true, "why": ""}
 	func airfield_light(_k: String) -> bool: return true
 
