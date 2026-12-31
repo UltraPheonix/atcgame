@@ -152,24 +152,28 @@ func _pictures(a: Dictionary) -> void:
 		await _fresh_page(); RenderingServer.render_loop_enabled = true; await _frames(3); await RenderingServer.frame_post_draw
 		side.get_texture().get_image().save_png("%s/%s_%s.png" % [a.out, String(desk).to_lower(), n]); print("SHOT ", n, " ", Game.selected.callsign if Game.selected else "-", " ", talk.said); RenderingServer.render_loop_enabled = false
 	for s: String in a.get("shots", "1,2,5,6,10,12").split(","):
-		Game.select(null); brain._drafts.clear(); brain.left_empty = -1; var x: Aircraft = null
-		match s:
-			"1": x = await _until_open()                                                   # the usual answer
-			"6": x = await _until_open(); brain.erase()                                    # nothing chosen
-			"0": pass                                                                      # nobody chosen
-			"2": x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP); Game.select(x); if x != null: for t in ["TAKEOFF", "TRAFFIC", "CONTACT"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
-			"3": x = _until(func(q): return q.request == &"TAXI"); Game.select(x); if x != null: brain.pick("GIVE_WAY"); brain.open_blank("TAXI", "route")
-			"4": Settings.set_v("game/help", "controller", false); x = _until(func(q): return q.is_arrival and not q.on_ground and not brain.is_open()); Game.select(x); if x != null: for t in ["HEADING", "ALTITUDE", "SPEED", "APPROACH"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
-			"5", "9": x = _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 6.0 or desk != &"TWR" and q.is_arrival and not q.on_ground); Game.select(x); if x != null: Sim.events.trigger(a.get("kind", "medical"), {"ac": x}); _run(20.0); _wrong(x); brain._replies[x.id].real = Time.get_ticks_msec(); if s == "5": brain.fix()
-			"7": x = _until(func(q): return q.request == &"CLEARANCE"); Game.select(x); if x != null: brain.open_blank("CLEARANCE", a.get("blank", "freq"))
-			"10": x = _until(func(q): return q.phase == Aircraft.Phase.TAKEOFF_ROLL); Game.select(x); brain.erase(); await _fresh_page(); talk.say("HOLD_POSITION")
-			"11": Settings.set_v("game/help", "expert", false); x = _until(func(q): return not q.on_ground); Game.select(x); brain.clear(); brain.pick("TRAFFIC")
-			"13": x = await _until_open(); talk._open_first(brain.stack[0].t)
-			"15": x = await _until_open(); talk.say("LIGHT")
-			"far": var l := Sim.aircraft.filter(func(q): return q.controller != desk and q.controller != &""); x = l[0]; Game.select(x)
-			"long": await _long(); continue
-			_ when "." in s: # --shots=HEADING.hdg: the choices for one word
-				x = _until(func(q): return Sim.available_commands(q, desk).any(func(d): return d.t == s.get_slice(".", 0) and d.enabled)); Game.select(x); if x != null: brain.erase(); brain.pick(s.get_slice(".", 0)); brain.open_blank(s.get_slice(".", 0), s.get_slice(".", 1))
-		if x == null and s != "0": print("nobody found for ", s); continue
+		if s == "long": await _long(); continue
+		var x := await _stage(s, a); if x == null and s != "0": print("nobody found for ", s); continue
 		await shot.call(s); Settings.set_v("game/help", a.get("help_level", "trainee"), false)
 	RenderingServer.render_loop_enabled = true; Settings.set_v("game/help", "trainee", false)
+
+## One moment of the drawings: the plane it is about, null when there is none.
+func _stage(s: String, a: Dictionary) -> Aircraft:
+	Game.select(null); brain._drafts.clear(); brain.left_empty = -1; var x: Aircraft = null
+	match s:
+		"1": x = await _until_open()                                                   # the usual answer
+		"6": x = await _until_open(); brain.erase()                                    # nothing chosen
+		"0": pass                                                                      # nobody chosen
+		"2": x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP); Game.select(x); if x != null: for t in ["TAKEOFF", "TRAFFIC", "CONTACT"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
+		"3": x = _until(func(q): return q.request == &"TAXI"); Game.select(x); if x != null: brain.pick("GIVE_WAY"); brain.open_blank("TAXI", "route")
+		"4": Settings.set_v("game/help", "controller", false); x = _until(func(q): return q.is_arrival and not q.on_ground and not brain.is_open()); Game.select(x); if x != null: for t in ["HEADING", "ALTITUDE", "SPEED", "APPROACH"]: if brain.cmd_of(t).is_empty(): brain.pick(t)
+		"5", "9": x = _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 6.0 or desk != &"TWR" and q.is_arrival and not q.on_ground); Game.select(x); if x != null: Sim.events.trigger(a.get("kind", "medical"), {"ac": x}); _run(20.0); _wrong(x); brain._replies[x.id].real = Time.get_ticks_msec(); if s == "5": brain.fix()
+		"7": x = _until(func(q): return q.request == &"CLEARANCE"); Game.select(x); if x != null: brain.open_blank("CLEARANCE", a.get("blank", "freq"))
+		"10": x = _until(func(q): return q.phase == Aircraft.Phase.TAKEOFF_ROLL); Game.select(x); brain.erase(); await _fresh_page(); talk.say("HOLD_POSITION")
+		"11": Settings.set_v("game/help", "expert", false); x = _until(func(q): return not q.on_ground); Game.select(x); brain.clear(); brain.pick("TRAFFIC")
+		"13": x = await _until_open(); talk._open_first(brain.stack[0].t)
+		"15": x = await _until_open(); talk.say("LIGHT")
+		"far": var l := Sim.aircraft.filter(func(q): return q.controller != desk and q.controller != &""); x = l[0]; Game.select(x)
+		_ when "." in s: # --shots=HEADING.hdg: the choices for one word
+			x = _until(func(q): return Sim.available_commands(q, desk).any(func(d): return d.t == s.get_slice(".", 0) and d.enabled)); Game.select(x); if x != null: brain.erase(); brain.pick(s.get_slice(".", 0)); brain.open_blank(s.get_slice(".", 0), s.get_slice(".", 1))
+	return x
