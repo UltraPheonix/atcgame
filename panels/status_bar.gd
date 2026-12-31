@@ -5,10 +5,11 @@ extends PanelCommon
 
 var k := 1.0                     ## size of the words: as large as there is room for, so that it can be read from the chair
 var part := ""                   ## "", "left", "middle" or "right"
+const ROW := 134.0               ## height of the first row of "more"
 var _hist: Array = []            ## [[sim time, altimeter]], one a minute: which way the pressure goes
 var _x := 0.0
 
-func setup(ctx: Dictionary) -> void: super(ctx); part = str(ctx.get("part", ""))
+func setup(ctx: Dictionary) -> void: super(ctx); part = str(ctx.get("part", "")); clip_contents = part == "more"
 func build() -> void:
 	rate = 0.25
 	if part in ["", "left"]: own_clock(); clock_face.tail = true      # "more": what the top line of a long glass (work.gd) has no room for
@@ -100,9 +101,10 @@ func _lay(share: bool) -> void:
 	var gap := 52.0
 	if share and not _row.is_empty(): k = clampf((size.x - 40.0 - _row.size() * 36.0) / sum, 1.0, 1.3); sum *= k; gap = clampf((size.x - 36.0 - sum) / _row.size(), 22.0, 300.0)
 	elif sum + gap * _row.size() > size.x - 800.0: gap = 34.0
+	if part == "more" and sum > 0.0: k = clampf((size.x - 40.0 - _row.size() * gap) / sum, 0.75, 1.0)
 	for i in _row.size():
 		var c: Array = _row[i]; (c[1] as Callable).call(_x); _x += c[0] * k + gap
-		if i < _row.size() - 1 or not share: UiKit.vline(self, _x - gap * 0.5, 10, 130)
+		if i < _row.size() - 1 or not (share or part == "more"): UiKit.vline(self, _x - gap * 0.5, 10, 130)
 	_row.clear()
 
 func paint() -> void:
@@ -110,8 +112,9 @@ func paint() -> void:
 	if part in ["", "left", "more"]: _weather()
 	if part in ["", "middle"]: _runways()
 	if part != "right": _lay(not part in ["", "more"])
-	if part in ["", "right", "more"]: _state()
-	if part == "more": draw_rect(Rect2(0, size.y - 3, size.x, 3), UiKit.LINE2)
+	if part in ["", "right"]: _state()
+	if part == "more": # two rows over the map: the weather, below it the warnings and what works
+		_x = 26.0; k = 1.0; UiKit.hline(self, 0, size.x, ROW); draw_set_transform(Vector2(0, ROW)); _state(); draw_set_transform(Vector2.ZERO); draw_rect(Rect2(0, size.y - 3, size.x, 3), UiKit.LINE2)
 
 func _weather() -> void:
 	var wx := Sim.wx; var w = Sim.get("weather"); var dir: float = w.mean_dir if w != null else wx.wind_dir; var kt: float = w.mean_kt if w != null else wx.wind_kt; var gust: float = w.mean_gust if w != null else wx.gust_kt

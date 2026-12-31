@@ -18,6 +18,7 @@ func say(t: String) -> void:
 
 var waits := Control.new()               ## how long the chosen plane waits: every second only this is drawn again
 var _since := -1.0
+var used := [0.0, 0.0]                   ## where the form ends and where the sentence begins, for tests/work_test.gd
 
 func _init() -> void:
 	super._init(); counts = false; waits.name = "Waits"; waits.mouse_filter = Control.MOUSE_FILTER_IGNORE; waits.draw.connect(_draw_waits); add_child(waits)
@@ -71,7 +72,8 @@ func _answer(a: Aircraft) -> void:
 	var ph: float = picker.height(open) + 52.0 if not open.is_empty() else 0.0; var say := _sentence_size(a); var sh: float = say.h + 26.0 if say.h > 0.0 else 0.0; var told := PanelCommon.crew(a)
 	var need: float = UiKit.BAY_H + ceilf(rows.size() * 0.5) * CELL + (KEY + 14.0 if not c.is_empty() else 0.0) + ph + sh
 	if pg == "list": need = 260.0 + _crew_h(told) + sh
-	y = _said(a, y, floor_ - y - need)
+	else: if sh > 0.0 and ph > 0.0 and y + need > floor_ + 2.0: sh = 0.0; need = floor_ - y      # a dial needs the room: the sentence comes back as soon as the word is chosen
+	y = _said(a, y, floor_ - y - need); used = [0.0, floor_ - sh]
 	if pg == "list": y = _choose(a, y, floor_ - sh, told)
 	else: _form(c, rows, open, y, floor_ - sh, ph)
 	if sh > 0.0:
@@ -122,10 +124,10 @@ func _form(c: Dictionary, rows: Array, open: Dictionary, y: float, bottom: float
 		if here: draw_rect(r.grow(-2), UiKit.ON, false, 2.5)
 		target(id, r, brain.open_blank.bind(c.t, s.key))
 	y += n * CELL * k
-	if open.is_empty(): return
+	used[0] = y; if open.is_empty(): return
 	draw_rect(Rect2(0, y, size.x, ph), UiKit.UP); draw_rect(Rect2(0, y, 5, ph), UiKit.ON); UiKit.hline(self, 0, size.x, y + ph)      # it hangs on the blank it belongs to
 	var why: String = InstructionBook.why(c, open.key) if brain.help() == "trainee" else ""; UiKit.label(self, Rect2(M, y + 6, size.x - 36, 32), why if why != "" else TOUCH if WorkScreen.on_map(open) else str(LOOK.get(open.where, SEE.get(open.where, open.where))), UiKit.S_SMALL, UiKit.TEXT)
-	picker.draw(open, Rect2(M, y + 42, size.x - 36, ph - 52.0))
+	picker.draw(open, Rect2(M, y + 42, size.x - 36, ph - 52.0)); used[0] = y + ph
 
 ## "Cross runway 27L": the end that is in use is enough.
 static func one_end(t: String) -> String:
@@ -134,6 +136,7 @@ static func one_end(t: String) -> String:
 const TOUCH := "Touch it on the map, or choose here"
 ## Captions that say more here than in a row of the old form
 const NAMED := {"Then": "After that", "On final": "Who is coming in", "Wake behind": "Careful behind", "Exit": "Leaves at"}
+const OPEN := {"After that": "what it does next"}      # in "First fill in: ..."
 static func cap_of(s: Dictionary) -> String: var t := str(ROWS.get(s.label, s.label)); return NAMED.get(t, t)
 const LOOK := {"Your decision": "Choose one", "Wind display": "See: wind on top of this screen", "Weather screen": "See: top of this screen", "ATIS panel": "See: information on top of this screen", "Radar": "See: the planes coming in, on the map", "Surface radar": "See: the map", "Flight strip": "See: the list at the left", "Runway panel": "See: runways on top of this screen"}
 
@@ -161,7 +164,7 @@ func _say_key(a: Aircraft, y: float) -> void:
 			var w := 190.0; UiKit.label(self, Rect2(M, y, size.x - 48 - w, SAY), "The pilot did not hear it" if brain.wants_repeat() else "Did the pilot repeat it right?", UiKit.S_KEY, UiKit.TEXT)
 			chip("fix", Rect2(size.x - M - w, y + 11, w, SAY - 22), "Say it again" if brain.wants_repeat() else "No, correct it", brain.correct); return
 		UiKit.label(self, r, g[1] if g[1] != "Choose an order" else "Touch what you want to say", UiKit.S_HEARD, UiKit.BAD if g[2] == UiKit.BAD else UiKit.TEXT if brain.hint != "" else UiKit.DIM); return
-	var open: Array = []; for c in brain.stack: for s in brain.open_blanks(c): open.append([c.t, s.key, cap_of(s).to_lower()])
+	var open: Array = []; for c in brain.stack: for s in brain.open_blanks(c): open.append([c.t, s.key, OPEN.get(cap_of(s), cap_of(s).to_lower())])
 	if brain.hint != "": UiKit.box(self, r, UiKit.UP2, 3, UiKit.LINE2, 2); UiKit.label(self, r, brain.hint, UiKit.S_HEARD, UiKit.TEXT, UiKit.CENTER); target("say_it", r, panel.transmit); return
 	if not open.is_empty():
 		UiKit.box(self, r, UiKit.UP if hot != "say_it" else UiKit.UP2, 3, UiKit.LINE2, 2); UiKit.label(self, Rect2(r.position.x + 22, r.position.y, 110, r.size.y), "Say it", 31, UiKit.FAINT, UiKit.LEFT, true)
@@ -176,7 +179,7 @@ func _say_key(a: Aircraft, y: float) -> void:
 ## The last three lines of this frequency, the newest at the foot and brightest.
 func _radio(y: float, most := 3) -> void:
 	var s := state(); var talk: bool = s[0] in ["Receiving", "Sending"]; UiKit.headline(self, y, size.x, "On the radio", str(Airport.FREQ.get(panel.position_id, "")), s[0] if not talk else "", s[1])
-	if talk: wave = Rect2(size.x - M - 270, y + 6, 270, UiKit.BAY_H - 12)
+	meter.visible = talk; if talk: wave = Rect2(size.x - M - 270, y + 6, 270, UiKit.BAY_H - 12)
 	var fs := UiKit.S_FACT; var lh := 27.0; var w := size.x - 36.0; var room := size.y - y - UiKit.BAY_H - 12.0; var out := []; y += UiKit.BAY_H + 6.0
 	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 160), -1):
 		var m: Dictionary = Radio.log[i]

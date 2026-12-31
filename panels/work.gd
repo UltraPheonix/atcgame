@@ -4,10 +4,11 @@ extends PanelCommon
 ## The three parts are the pages strips.gd, surface.gd or radar.gd, and command.gd with `inside` set; each keeps its own turn and is drawn only when it has changed.
 ## What belongs to all of them is here: one plane is chosen everywhere at once, a plane that calls opens its answer (_open_answer), and what is said stands beside the plane (work_speech.gd).
 
+const FULL := Vector2(2400, 1040)
 const TOP := 56.0
 const PLANES := 470.0
 const TALK := 640.0
-const STATUS_H := 140.0
+const STATUS_H := 256.0
 const Status := preload("res://panels/status_bar.gd")
 const Speech := preload("res://panels/work_speech.gd")
 const MODES := [["field", "Field"], ["air", "Air"]]
@@ -23,17 +24,17 @@ var mode := "field"
 var over_top := false            ## the pointer is on the top line
 var _opened := {}                ## the answer this page has opened by itself: {id, stack}
 
-func setup(ctx: Dictionary) -> void: super(ctx)
-
-func build() -> void:
-	rate = 0.25; own_clock(); status = Status.new(); var h := size.y - TOP; var ctx := {"position": position_id}
-	planes = _part("res://panels/strips.gd", ctx, Rect2(0, TOP, PLANES - 2, h)); talk = _part("res://panels/command.gd", ctx, Rect2(size.x - TALK + 2, TOP, TALK - 2, h))
+## The parts stand from the beginning: the metal under the glass is made before anybody sees the page.
+func setup(ctx: Dictionary) -> void:
+	super(ctx); size = FULL; var h := size.y - TOP; var c := {"position": position_id}
+	planes = _part("res://panels/strips.gd", c, Rect2(0, TOP, PLANES - 2, h)); talk = _part("res://panels/command.gd", c, Rect2(size.x - TALK + 2, TOP, TALK - 2, h))
 	var m := map_rect(); var place: Array[Rect2] = [Rect2(0, 0, 210, 62)]
-	field = _part("res://panels/surface.gd", ctx, m, {"keep": place}); air = _part("res://panels/radar.gd", ctx, m, {"keep": place}); air.visible = false
+	field = _part("res://panels/surface.gd", c, m, {"keep": place}); air = _part("res://panels/radar.gd", c, m, {"keep": place}); air.visible = false
 	speech = Speech.new(); speech.page = self; speech.position = m.position; speech.size = m.size; add_child(speech)
 	modes = Control.new(); modes.name = "Modes"; modes.position = m.position + Vector2(10, 10); modes.size = Vector2(190, 46); modes.draw.connect(_draw_modes); modes.gui_input.connect(_modes_input); modes.mouse_exited.connect(modes.queue_redraw); add_child(modes)
-	status.name = "Status"; status.setup({"position": position_id, "part": "more"}); status.size = Vector2(size.x, STATUS_H); status.position = Vector2(0, TOP); status.visible = false; add_child(status); status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mouse_exited.connect(_leave_top); clock_face.move_to_front()
+	status = Status.new(); status.name = "Status"; status.setup({"position": position_id, "part": "more"}); status.size = Vector2(m.size.x, STATUS_H); status.position = Vector2(m.position.x, TOP); status.visible = false; add_child(status)
+
+func build() -> void: rate = 0.25; own_clock(); status.mouse_filter = Control.MOUSE_FILTER_IGNORE; mouse_exited.connect(_leave_top)
 
 func map_rect() -> Rect2: return Rect2(PLANES, TOP, size.x - PLANES - TALK, size.y - TOP)
 
@@ -166,7 +167,6 @@ func _modes_input(e: InputEvent) -> void:
 # ------------------------------------------------------------------ the metal under it
 ## Everything the three parts had under their own glass, on one plate: the planes at the left, the map in the middle, the radio at the right.
 func controls() -> Array:
-	if talk.brain == null: talk._attach()
 	var left: Array = planes.controls(); var mid := []; var right: Array = talk.controls()
 	for c: Dictionary in field.controls():
 		if c.kind == "bright": continue
@@ -174,6 +174,7 @@ func controls() -> Array:
 		elif c.id == "zoom": c.read = func() -> float: return field.main_view.z if mode == "field" else remap(-air.map.range_nm, -40.0, -5.0, 1.0, 8.0); c.write = _zoom
 		mid.append(c)
 	mid.append({"kind": "switch", "id": "rain", "text": "Rain", "read": func(): return air.show_wx, "write": func(v): air.show_wx = v; air._wx_params()})
+	for c: Dictionary in right: if c.kind == "keys": for i in c.keys.size(): c.keys[i].n = i + 1      # the numbers 1 to 6 stay the usual orders
 	return left + mid + right + [{"kind": "bright"}]
 
 func _view(v: String) -> void:
