@@ -38,9 +38,10 @@ func setup(panel_id: String) -> PanelScreen:
 	viewport = SubViewport.new()
 	viewport.size = res
 	viewport.disable_3d = true
+	_keep_picture(false)             # nothing is taken from the graphics card before it is shown
 	viewport.gui_embed_subwindows = true
 	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	viewport.msaa_2d = Viewport.MSAA_4X
+	viewport.msaa_2d = edges(); Bus.settings_changed.connect(_smooth)
 	add_child(viewport)
 	content = make_content(panel_id)
 	viewport.add_child(content)
@@ -165,3 +166,14 @@ func focus_transform(fov_deg: float, aspect: float, fill := 0.9) -> Transform3D:
 	var hh := (up + down) * 0.5 / fill; var hw := side / fill; var k := tan(deg_to_rad(fov_deg) * 0.5)
 	var d := maxf(hh / k, hw / (k * aspect)); var t := global_transform.orthonormalized()
 	return Transform3D(t.basis, t.origin + t.basis.y * (up - down) * 0.5 + t.basis.z * d)
+
+## A screen in a room that is not shown gives its picture back: with smooth edges one takes 4 to 45 MB on the graphics card, all 98 of the tower 1.5 GB. The content does not notice, it keeps its size.
+func _notification(what: int) -> void:
+	if (what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_POST_ENTER_TREE) and viewport != null: _keep_picture(is_visible_in_tree())
+func _keep_picture(on: bool) -> void:
+	if (viewport.size == res) == on: return
+	if on: viewport.size = res; viewport.size_2d_override_stretch = false; viewport.size_2d_override = Vector2i.ZERO; _t = 0.0; set_process(true); viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	else: viewport.size_2d_override = res; viewport.size_2d_override_stretch = true; viewport.size = Vector2i(2, 2); viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+## Smooth edges of lines on the screens: the lower two levels take two samples a point instead of four, 430 MB less for the 73 screens of the cab and the radar room
+static func edges() -> Viewport.MSAA: return Viewport.MSAA_4X if Settings.quality() >= 2 else Viewport.MSAA_2X
+func _smooth() -> void: if viewport.msaa_2d != edges(): viewport.msaa_2d = edges(); if viewport.size == res: viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

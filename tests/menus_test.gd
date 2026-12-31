@@ -116,7 +116,7 @@ func switches() -> void:
 		var s: Node = load("res://core/settings.gd").new(); s._ready(); var d: Dictionary = s.data; s.free(); return d
 	menu.show_page("settings"); await frames(2); var touched := {}
 	for b in all("BaseButton"):
-		if b.text == "Back": continue
+		if b.text == "Back" or b.text.begins_with("Find the best"): continue
 		var before: Dictionary = Settings.data.duplicate(true); b.pressed.emit(); await frames(1)
 		for k in Settings.data: if Settings.data[k] != before[k]: touched[k] = true; ok(same(file.call()[k], Settings.data[k]), "%s is not saved" % k)
 		if Settings.data == before and not b.on: out.append("settings: '%s' does nothing" % b.text)
@@ -126,7 +126,9 @@ func switches() -> void:
 		for i in [4, 5]: # one step down, one up, with the wheel
 			var e := InputEventMouseButton.new(); e.button_index = (MOUSE_BUTTON_WHEEL_DOWN if i == 4 else MOUSE_BUTTON_WHEEL_UP); e.pressed = true; s._gui_input(e)
 			for k in Settings.data: if Settings.data[k] != before[k]: touched[k] = true; ok(same(file.call()[k], Settings.data[k]), "%s is not saved" % k)
-	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "game/clean_calls", "game/prepared", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
+	press("Find the best setting for this computer"); var t0 := Time.get_ticks_msec(); while Settings.get_v("gfx/found") == "" and Time.get_ticks_msec() - t0 < 40000: await frames(1)
+	await frames(6); ok(Settings.get_v("gfx/found") != "" and Settings.get_v("gfx/auto") and menu._page_name == "settings", "the search for the best setting does not come to an end"); ok(same(file.call()["gfx/found"], Settings.get_v("gfx/found")), "what it finds is not saved")
+	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "game/clean_calls", "game/prepared", "gfx/found", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
 	# how much happens at once is chosen on the page of boss mode, and it stays chosen
 	menu.show_page("boss"); await frames(2)
 	for k: String in ["hard", "easy", "normal"]:
