@@ -8,8 +8,8 @@ const SCENARIOS := [
 	{"id": "ground", "title": "Gate rush", "sub": "Clearances, pushbacks and taxi routes.", "tag": "DEL GND", "cfg": {"hour": 11.5, "weather": "clear", "traffic": 0.6, "minutes": 30.0, "staffing": {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "AI", &"APP": "AI"}}},
 	{"id": "final", "title": "Down the final", "sub": "Radar room. Build the arrival sequence.", "tag": "APP", "cfg": {"hour": 17.4, "weather": "overcast", "traffic": 0.5, "minutes": 30.0, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "PLAYER"}}},
 	{"id": "fog", "title": "Fog lifting", "sub": "You hear them before you see them.", "tag": "GND TWR", "cfg": {"hour": 6.9, "weather": "fog", "traffic": 0.35, "minutes": 35.0, "staffing": {&"DEL": "AI", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "AI"}}},
-	{"id": "storm", "title": "Storm front", "sub": "Gusts, go-arounds and a runway change.", "tag": "TWR", "cfg": {"hour": 16.2, "weather": "storm", "traffic": 0.5, "minutes": 35.0}},
-	{"id": "night", "title": "Night freight", "sub": "Heavies, long gaps, one bad engine.", "tag": "TWR", "cfg": {"hour": 23.1, "weather": "clear", "traffic": 0.35, "minutes": 35.0}},
+	{"id": "storm", "title": "Storm front", "sub": "Gusts, go-arounds, perhaps a runway change.", "tag": "TWR", "cfg": {"hour": 16.2, "weather": "storm", "traffic": 0.5, "minutes": 35.0}},
+	{"id": "night", "title": "Night freight", "sub": "Heavies, long gaps, one bad engine.", "tag": "TWR", "cfg": {"hour": 1.5, "day": "freight", "event": "engine", "weather": "clear", "traffic": 0.35, "minutes": 35.0}},
 	{"id": "all", "title": "The whole building", "sub": "All four positions are yours.", "tag": "ALL", "cfg": {"hour": 8.0, "weather": "fair", "traffic": 0.35, "minutes": 40.0, "staffing": {&"DEL": "PLAYER", &"GND": "PLAYER", &"TWR": "PLAYER", &"APP": "PLAYER"}}},
 ]
 const SHOTS := [ # camera from, to, look at, fov, seconds
@@ -307,7 +307,7 @@ func _page_guide() -> void:
 func _page_help() -> void:
 	_heading("How to play")
 	var a := _col(84, 136, 470, 5)
-	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["Q and E", "On a dial: Q turns it left, E turns it right. Hold to keep turning."], ["In a chair", "W A S D rolls it, E gets you up. Double-click a screen to lean in."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you stand or sit."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach."], ["Pinch, + -", "Zoom in on a screen. Two fingers move it. Pinch zooms the binoculars (B) too."], ["Space", "Transmit the instruction you built."], ["F", "Go to the next caller, the most urgent one first."], ["H", "Ask your supervisor what to do next."], ["[  ]", "Slow down or speed up time in a shift. Not in free play."]]:
+	for k in [["W A S D", "Walk. Hold Shift to walk faster."], ["Mouse", "Look. Click a plane to select it."], ["E", "Use what you look at. At a screen, lean in and work on it."], ["Q and E", "On a dial: Q turns it left, E turns it right. Hold to keep turning."], ["In a chair", "W A S D rolls it, E gets you up. Double-click a screen to lean in."], ["Esc", "Lean back, or pause."], ["Tab", "Free the mouse while you stand or sit."], ["1 2 3 4", "Go to Delivery, Ground, Tower, Approach. At a screen: its metal keys."], ["Pinch, + -", "Zoom in on a screen. Two fingers move it. Pinch zooms the binoculars (B) too."], ["Space", "Transmit the instruction you built."], ["F", "Go to the next caller, the most urgent one first."], ["H", "Ask your supervisor what to do next."], ["%s  %s" % [Controls.sign_on(KEY_BRACKETLEFT), Controls.sign_on(KEY_BRACKETRIGHT)], "Slow down or speed up time in a shift. Not in free play."]]:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 16); a.add_child(h)
 		var kb := _lbl(h, Controls.here(k[0]), 17, UiKit.ACCENT, true); kb.add_theme_font_override("font", UiKit.font(true, true)); kb.custom_minimum_size.x = 104
 		_lbl(h, Controls.here(k[1]), 17, UiKit.TEXT, false, 340)
@@ -320,7 +320,7 @@ func _page_help() -> void:
 	_back("title" if in_menu() else "pause")
 
 func _page_settings() -> void:
-	_heading("Settings")
+	WorldGraphics.see_window(); _heading("Settings")
 	var v := _col(84, 136, 460, 10); var w := _col(600, 136, 460, 10)
 	_lbl(v, "Graphics", 15, UiKit.DIM)
 	var q := UiKit.Seg.new([{"value": "low", "label": "Low"}, {"value": "medium", "label": "Medium"}, {"value": "high", "label": "High"}, {"value": "ultra", "label": "Ultra"}], Settings.get_v("gfx/preset"), 16, 42); q.picked.connect(func(x): Settings.set_v("gfx/preset", x)); v.add_child(q)
@@ -386,7 +386,7 @@ func _pause_free() -> void:
 		var h := HBoxContainer.new(); h.custom_minimum_size.x = 480; v.add_child(h); var t := _lbl(h, g.text, 18, UiKit.GOOD if g.done else UiKit.TEXT); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _lbl(h, g.now, 18, UiKit.GOOD if g.done else UiKit.DIM)
 
 func _page_report() -> void:
-	var r := _report; var t: String = Game.config.get("title", "Free shift")
+	var r := _report; var t: String = Game.config.get("title", "Free play")
 	if DayCurve.on(Game.config): # an accident. The airport opens again later the same day
 		scrim.visible = false; fade.visible = false; r.clock_from = fposmod(Game.free.came, 24.0); r.clock_to = Sim.hour
 		var e = load("res://ui/debrief.gd").new().setup(r, inquiry, {"title": t, "again": "Open the airport again"}); page.add_child(e); e.again.connect(func(): Game.free.reopen()); e.menu.connect(func(): Game.to_menu()); return

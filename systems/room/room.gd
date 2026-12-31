@@ -20,7 +20,7 @@ const LIFT_TOP := 11                   ## number of the floor of the radar room
 const DESKS := {"DEL": "Delivery", "GND": "Ground", "TWR": "Tower", "APP": "Approach"}
 const ALL_FINE := {"mains": "The mains is fine", "generator": "The generator is ready", "battery": "The batteries are resting", "fuel": "There is enough fuel for the generator", "heat": "The equipment room is cool", "breaker": "No breaker has tripped",
 	"server": "Every computer is running", "radio": "The main radio is fine", "runway_lights": "The runway lights have power", "network": "The network is fine", "fire": "No smoke, no fire", "door": "Every door is shut",
-	"shed": "Nothing had to be switched off to save power", "machines": "Pumps and chillers are running", "screens": "Wall screens and cameras are fine", "radar": "The radar aerial and the wind masts are fine"}
+	"shed": "Nothing had to be switched off to save power", "machines": "Pumps, chillers and the transformer are running", "screens": "Wall screens and cameras are fine", "radar": "The radar aerial and the wind masts are fine"}
 const WORDS := {"fire": "Fire alarm. Look for smoke, leave the lift alone, and pull the glass of the call point back out when it is over.", "door": "The door to the catwalk is open.", "recorder": "Nothing is being recorded. Look at the recorder in Rack B downstairs."}
 
 var b: Building

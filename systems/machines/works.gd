@@ -77,7 +77,7 @@ func _all() -> Array:
 	for k in parts:
 		for l in parts[k].status():
 			l.part = k; l.kind = ""; l.tech = {}
-			for t in active: if active[t].get("part", "") == k and l.state in ["warn", "fault"] and _about(t, l.id): l.kind = t; l.tech = active[t].get("tech", {})
+			for t in active: if active[t].get("part", "house") == k and l.state in ["warn", "fault"] and _about(t, l.id): l.kind = t; l.tech = active[t].get("tech", {})
 			if errands.has(l.id): l.tech = errands[l.id]
 			o.append(l)
 	return o

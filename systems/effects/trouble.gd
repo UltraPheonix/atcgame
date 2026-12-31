@@ -52,7 +52,7 @@ const HOW := {
 	"power_cut": "", "power_cut_gen_fails": "", "server_hang": "", "breaker_trips": "",          # their alarm already says it
 	"radar_down": "Both radar computers have stopped. Restart one in each rack downstairs. Until then, use the windows and the last position reports.",
 	"radio_down": "The main radio has failed. Switch your desk to the standby radio.",
-	"cooling_fails": "The cooling has stopped. The computers have about five minutes. Press Reset on the cooling unit downstairs.",
+	"cooling_fails": "The cooling has stopped. The computers have about six minutes, less on a hot day. Press Reset on the cooling unit downstairs.",
 	"brownout": "The mains voltage is low, so the lights are dim. The generator can carry the important part: turn the change-over switch downstairs to Generator.",
 }
 const GRACE := 240.0                     ## no trouble in the first minutes of a shift

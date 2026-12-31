@@ -57,7 +57,7 @@ A plane that stops on the runway stays there for a while, and the runway is clos
 4. Then it opens again. The whole story, with its times, is in the report at the end.
 === t_power_cut | Power cut
 ## What you notice
-First the lights flicker. Then the cab goes dark, the horn sounds and *Mains power lost* lights up. Screens stay on.
+First the lights flicker. Then the cab goes dark, the horn sounds and *Mains failed* lights up. Screens stay on.
 ## What it costs
 For about [[gen_back]] seconds there are no runway lights and no main radios. Planes on final cannot see the runway well.
 ## What to do
@@ -71,7 +71,7 @@ You cannot. But key and change-over on *Auto*, full batteries and a full tank tu
 -> batteries
 === t_power_cut_gen_fails | Power cut, no generator
 ## What you notice
-The town fails, ten seconds pass, and nothing happens. *Generator did not start* lights up.
+The town fails, ten seconds pass, and nothing happens. *Generator check* lights up.
 ## What it costs
 No runway lights, no cooling, and no main radio. The computers and the standby radio live on batteries, about half an hour.
 ## What to do
@@ -79,13 +79,13 @@ No runway lights, no cooling, and no main radio. The computers and the standby r
 2. Go to the equipment room, to the generator. Press *Reset*. If the key is on *Auto* it tries again. Otherwise turn it to *Run*.
 3. Still nothing? Power board 2 in the radar room: *Generator 2* to *Run*.
 4. Lights and radio back? Call the planes that waited, then look at the fuel.
-> A quicker way: type generator 1 reset at the service console, or press the red microphone button and let the technician run.
+> A quicker way, if you stand at the racks: type generator 1 reset at the service console. Or touch *Send somebody* on the status screen in the monitoring centre.
 ## How to prevent it
 Test the generator when it is quiet: key to *Run*, wait for green, back to *Auto*. Leave generator 2 on *Auto*.
 -> batteries
 === t_server_hang | Computer stopped
 ## What you notice
-One kind of screen freezes or says that it has no connection. *Server fault* lights up. Shortly before, you were told that a computer sounds strained.
+One kind of screen freezes or says that it has no connection. *Computer stopped* lights up. Shortly before, you were told that a computer sounds strained.
 ## What it costs
 If its partner works: almost nothing. If it has none, for example Ground radar, you lose that screen.
 ## What to do
@@ -147,7 +147,7 @@ Only what hangs on that breaker.
 ## What to do
 1. *Electricity* at the systems desk shows it in red.
 2. Is too much switched on? Turn off the window heating or the air conditioning.
-3. Touch the circuit, or push the handle up in the equipment room.
+3. Touch the circuit. Or go to the equipment room and push the handle down first, then up.
 ## How to prevent it
 When the warning comes, switch off something big. Window heating takes [[kw_glass_heat]] kW, the lift [[kw_lift]] kW, cab air conditioning [[kw_hvac_cab]] kW.
 -> breakers
@@ -177,7 +177,7 @@ When you hear that a line is not steady, turn *Town line* to the other one at on
 -> power
 === t_transformer_hot | Transformer hot
 ## What you notice
-The hum from the basement gets louder, and *Machines* lights up. The needle *Oil* in the plant hall climbs.
+The hum from the basement gets louder, and *Machines check* lights up. The needle *Oil* in the plant hall climbs.
 ## What it costs
 At 105 degrees the transformer switches itself off, and the tower loses the town. That takes about six minutes.
 ## What to do
@@ -301,7 +301,7 @@ Do not put all four plugs into the same way. Two north and two south is a good m
 -> computers
 === t_card_fails | Computer card broken
 ## What you notice
-One card in the server hall has a red lamp. *Machines* lights up.
+One card in the server hall has a red lamp. *Computer stopped* lights up.
 ## What it costs
 Every important job has two cards. The second one now works for two. After about five minutes it gives up too, and the job is gone.
 ## What to do
@@ -368,7 +368,7 @@ When the picture gets thinner, change the channel at once.
 -> radar
 === t_radar_air | Radar loses dry air
 ## What you notice
-The needle *Dry air* in the telecom room sinks slowly. *Machines* lights up.
+The needle *Dry air* in the telecom room sinks slowly. *Radar or wind* lights up.
 ## What it costs
 Dry air keeps the pipe to the radar aerial from sparking. Below 0.12 bar it sparks, and the radar switches itself off.
 ## What to do
@@ -422,7 +422,7 @@ It comes without a warning. The needle *Pressure* at the fire pump should stand 
 -> alarms
 === t_door_open | Door left open
 ## What you notice
-*Door* lights up. An outer door stands open in the wind, and anybody can walk in.
+*Door open* lights up. An outer door stands open in the wind, and anybody can walk in.
 ## What it costs
 The alarm window stays on. A second open door would hide behind it.
 ## What to do
