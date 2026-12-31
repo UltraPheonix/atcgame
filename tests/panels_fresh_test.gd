@@ -41,11 +41,18 @@ func look_at(what: String) -> void:
 			var k := "%s, %s (%s)" % [what, p.get_script().resource_path.get_file(), p._screen.id]; var d := ""
 			for i in now.size(): for j in maxi(now[i].size(), was[p][i].size()):
 				var x: String = was[p][i][j] if j < was[p][i].size() else "nothing"; var y: String = now[i][j] if j < now[i].size() else "nothing"
-				if x != y and d == "": d = "\"%s\" instead of \"%s\"" % [x, y]
+				if x != y and d == "" and not _tick(x, y): d = "\"%s\" instead of \"%s\"" % [x, y]
+			if d == "": continue
 			if not bad.has(k): bad[k] = [0, d]
 			bad[k][0] += 1
 		Engine.time_scale = 1.0
 	print("%s: %d pages, asked %d times, drawn again %d times because something was new" % [what, pages.size(), asked, again])
+
+## Two clocks one second apart: the second went over between the two looks, the next turn puts it right
+func _tick(x: String, y: String) -> bool:
+	if x.length() != 8 or y.length() != 8 or x.count(":") != 2 or y.count(":") != 2: return false
+	var s := func(t: String) -> int: var q := t.split(":"); return int(q[0]) * 3600 + int(q[1]) * 60 + int(q[2])
+	return absi(s.call(x) - s.call(y)) <= 1
 
 ## What a player does between two looks: another plane, a blocked runway, other settings of a page, an order.
 func _play(rng: RandomNumberGenerator, n: int) -> void:

@@ -1,7 +1,7 @@
 **An early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update on a Mac
-**The easy way:** download `HaldenTower-0.2.1.dmg` below, open it, and drag Halden Tower onto the Applications folder.
+**The easy way:** download `HaldenTower-0.3.0.dmg` below, open it, and drag Halden Tower onto the Applications folder.
 
 The game isn't registered with Apple, so your Mac blocks it the first time you open it. That's normal for a game like this. Open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
 
@@ -20,11 +20,20 @@ At every start the game asks GitHub once whether there is a newer version. It se
 You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
 ## Install or update on Windows
-Download `HaldenTower-0.2.1-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
+Download `HaldenTower-0.3.0-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
 
 You need Windows 10 or 11 (64 bits, no ARM chip), about 3 GB of free space and a graphics card that knows Vulkan or Direct3D 12, with a driver from the last few years. If the picture is wrong, use "Halden Tower (if the picture is wrong)" in the Start menu.
 
 **The Windows version is new and was not yet tried on a real PC.** Please say so if something doesn't work.
+
+## New in 0.3.0
+- **Every channel.** On the Talk screen of the boss desk you listen in on pilots, fire crews, technicians, fuel trucks, security and Bay Center, several at once. You can whisper to a controller or speak to the pilots yourself.
+- **Deeper emergencies.** Twelve large ones, such as an engine that fails, smoke in the tower, a fuel spill or a total power cut. At first nobody knows what is wrong. You ask, look and send people, and somebody has to clear up afterwards.
+- **Boss mode in the whole tower.** The people you send get up and walk there. A power cut makes the floor dark, and a broken machine stands still.
+- **Faster.** The game finds the best setting for your computer by itself, loads its files while it starts, and draws the airport and the rooms with much less work. Nothing was taken out.
+- **A smaller download.**
+- **For Windows, too.**
+- **Repaired:** the divider that stuck through the right desk, and other things that went through each other on every floor.
 
 ## New in 0.2.1
 - **The boss desk is rebuilt.** You choose, plan and talk on the screens. The switches in front of you are only for the big machines.
