@@ -45,7 +45,7 @@ func run() -> Array:
 	# the mood of the moment
 	var a := Ph.craft({"id": 1, "callsign": "MBA214", "airline": "MBA", "on_ground": false, "gs": 180.0}); var calm := RadioSpoken.feel(RadioCast.pilot(a), a, 0.1)
 	_need(calm.mood == M.CALM and RadioSpoken.mood_of(a, 0.9) == M.RUSH and RadioSpoken.mood_of(a, 0.1, 400.0) == M.TENSE, "calm, rush, waiting"); a.phase = Aircraft.Phase.GO_AROUND; _need(RadioSpoken.mood_of(a, 0.1) == M.TENSE, "go-around"); a.phase = Aircraft.Phase.FINAL
-	a.emergency = "engine"; var bad := RadioSpoken.feel(RadioCast.pilot(a), a, 0.1); _need(bad.mood == M.EMERGENCY and bad.tempo > calm.tempo and bad.loudness > calm.loudness and bad.pitch > calm.pitch and bad.speaker == calm.speaker, "an emergency is not heard")
+	a.emergency = "engine"; var bad := RadioSpoken.feel(RadioCast.pilot(a), a, 0.1); _need(bad.mood == M.EMERGENCY and bad.tempo > calm.tempo and bad.loudness > calm.loudness and bad.raise > 1.2 and not calm.has("raise") and bad.pitch == calm.pitch and bad.speaker == calm.speaker, "an emergency is not heard")
 	a.on_ground = true; a.gs = 10.0; a.phase = Aircraft.Phase.TAXI_IN; var after := RadioSpoken.feel(RadioCast.pilot(a), a, 0.1); _need(after.mood == M.RELIEVED and after.tempo < bad.tempo, "nobody is relieved"); a.emergency = ""
 	Sim.hour = 3.0; var night := 0; for i in 40: a.callsign = "MBA%d" % i; night += int(RadioSpoken.mood_of(a, 0.1) == M.TIRED)
 	_need(night > 10 and night < 38 and RadioSpoken.mood_of(null, 0.1) == M.TIRED, "nobody is tired at three in the morning (%d of 40)" % night)

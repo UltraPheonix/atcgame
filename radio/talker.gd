@@ -69,6 +69,7 @@ static func opening(p: Node) -> float:
 static func manner(p: Dictionary, way: StringName, urgent := false) -> Dictionary:
 	var f := RadioSpoken.feel(p, null)
 	if urgent: var h: Array = RadioSpoken.HOW[RadioSpoken.Mood.TENSE]; f.merge({"mood": RadioSpoken.Mood.TENSE, "tempo": p.tempo * h[0], "pitch": p.pitch * h[1], "loudness": h[2], "commas": 1.0, "uh": 0.0}, true)
+	if urgent: f["raise"] = 1.06
 	f.rest = [0.12, 0.30] if urgent else [0.12, 0.45]; f.air = 0.05; f.tempo *= PACE[way] * (1.08 if urgent else 1.0); return f
 
 # ------------------------------------------------------------------

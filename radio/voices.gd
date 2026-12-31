@@ -127,7 +127,7 @@ static func profile(idx: int) -> Dictionary:
 func resolve(prof: Dictionary, fast := 1.0) -> Dictionary:
 	var p := person(prof); var tempo: float = p.tempo / p.pitch * fast; var old := prof if prof.has("names") else _stand_in(p.speaker)
 	return {"voice": pick_voice(voices, old, _reserved(prof)), "wpm": int(round(BASE_WPM * tempo / 5.0)) * 5, "pitch": p.pitch, "speaker": p.speaker, "tempo": snappedf(tempo, 0.01), "loudness": p.loudness,
-		"air": float(prof.get("air", 0.03)), "rest": prof.get("rest", [0.0, 0.0])}
+		"raise": snappedf(prof.get("raise", 1.0), 0.01), "range": snappedf(prof.get("range", 1.0), 0.01), "air": float(prof.get("air", 0.03)), "rest": prof.get("rest", [0.0, 0.0])}
 
 ## Every field filled in and kept within what still sounds human.
 static func person(d: Dictionary) -> Dictionary:

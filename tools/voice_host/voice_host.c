@@ -6,7 +6,7 @@
  * One order a line on standard input, fields separated by tabs, UTF-8:
  *   say KEY PRIO SPEAKER TEMPO PITCH RANGE BREATH PAUSES TEXT      makes DIR/KEY.wav. Lower PRIO first; a long text makes way for an urgent one between two sentences.
  *       BREATH = how loud a {breath} is, 0.03 on a radio. PAUSES = "0.10:0.25", the shortest and the longest pause between two groups of words, "0:0" = as they come.
- *       PITCH and RANGE are 1 for now.
+ *       PITCH 1.25 = a quarter higher with the same colour, RANGE 1.10 = the melody a tenth wider. 1 and 1 leave the voice alone (bend.h).
  *   drop KEY                             forgets a line that is not needed any more
  *   ping WORD, quit
  * Answers on standard output:
@@ -92,6 +92,7 @@ static void answer(const char *fmt, ...) {
 static void *need(void *p) { if (!p) { fprintf(stderr, "out of memory\n"); _exit(4); } return p; }
 
 #include "shape.h"
+#include "bend.h"
 
 /* ---------------------------------------------------------------- text -> runs of sounds */
 static int is_british(int speaker) { return (speaker >= 20 && speaker <= 27) || (speaker >= 31 && speaker <= 34); }      /* Indian English follows the British one */
@@ -298,7 +299,9 @@ static void *work(void *arg) {
       g.speed = (float)j->tempo; g.sid = j->speaker; g.silence_scale = 1.0f; int32_t len = r->c.n;
       g.phoneme_codepoints = r->c.codes; g.phoneme_codepoints_lens = &len; g.phoneme_codepoints_num_sentences = 1;
       const SherpaOnnxGeneratedAudio *a = SherpaOnnxOfflineTtsGenerateWithConfig(tts, "", &g, NULL, NULL);
-      if (!a || a->n <= 0 || !a->samples) err = "the engine gave nothing"; else add_run(j, r, a->samples, (size_t)a->n);
+      if (!a || a->n <= 0 || !a->samples) err = "the engine gave nothing";
+      else if (j->pitch != 1 || j->range != 1) { size_t n; Bend b = bend_look(a->samples, a->n); float *s = bend_make(&b, 1, (float)j->pitch, (float)j->range, 0, &n); add_run(j, r, s, n); free(s); bend_free(&b); }
+      else add_run(j, r, a->samples, (size_t)a->n);
       if (a) SherpaOnnxDestroyOfflineTtsGeneratedAudio(a);
     }
     j->work += now_ms() - t0; j->done++;

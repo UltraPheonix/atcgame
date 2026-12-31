@@ -13,9 +13,12 @@ enum Mood { CALM, RUSH, TIRED, TENSE, EMERGENCY, RELIEVED }
 ##             tempo, pitch, dB,  breath, uh, commas kept
 const HOW := {
 	Mood.CALM: [0.95, 1.0, 0.0, 1.0, 1.0, 1.0], Mood.RUSH: [1.09, 1.008, 1.0, 0.0, 0.0, 0.45], Mood.TIRED: [0.86, 0.980, -1.5, 1.6, 1.5, 1.0],
-	Mood.TENSE: [1.03, 1.015, 1.5, 1.3, 0.3, 0.8], Mood.EMERGENCY: [1.07, 1.035, 2.5, 3.0, 0.0, 1.0], Mood.RELIEVED: [0.90, 0.990, -0.5, 3.0, 0.6, 1.0]}
+	Mood.TENSE: [1.03, 1.0, 1.5, 1.3, 0.3, 0.8], Mood.EMERGENCY: [1.07, 1.0, 2.5, 3.0, 0.0, 1.0], Mood.RELIEVED: [0.90, 0.990, -0.5, 3.0, 0.6, 1.0]}
 ## s between the button and the first word, s between the last word and the button (the middle of what people do)
 const BUTTON := {Mood.RUSH: [0.10, 0.07], Mood.EMERGENCY: [0.25, 0.30], Mood.TIRED: [0.24, 0.18]}
+## Fear: how much higher the voice goes, and how much wider its melody. Made by the helper with the colour of the voice left alone (tools/voice_host/bend.h);
+## `pitch` above only plays the clip a little faster, which sounds like a smaller person and not like a frightened one.
+const FEAR := {Mood.EMERGENCY: [1.25, 1.10], Mood.TENSE: [1.10, 1.0]}
 ## s, the shortest and the longest pause between two groups of words
 const REST := {Mood.CALM: [0.10, 0.25], Mood.RUSH: [0.05, 0.12], Mood.TIRED: [0.14, 0.32], Mood.TENSE: [0.08, 0.20], Mood.EMERGENCY: [0.20, 0.42], Mood.RELIEVED: [0.12, 0.30]}
 const AIR := 0.03                 ## how loud a breath is on the radio; in an emergency 0.08
@@ -51,6 +54,7 @@ static func in_mood(person: Dictionary, m: Mood) -> Dictionary:
 	if p.get("me", false) or not p.get("crew", false): part = 0.6           # controllers show less of it: that is their trade
 	p.mood = m; p.tempo = float(p.tempo) * lerpf(1.0, h[0], part if m != Mood.CALM else 1.0); p.pitch = float(p.pitch) * lerpf(1.0, h[1], part); p.loudness = float(p.get("loudness", 0.0)) + h[2] * part
 	p.breath = float(p.get("breath", 0.0)) * h[3]; p.uh = float(p.get("uh", 0.0)) * h[4]; p.commas = h[5]
+	if FEAR.has(m): p["raise"] = lerpf(1.0, FEAR[m][0], part); p["range"] = FEAR[m][1]
 	p.rest = REST[m]; p.air = 0.08 if m == Mood.EMERGENCY else AIR; return p
 
 # ------------------------------------------------------------------ the line

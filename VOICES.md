@@ -39,3 +39,6 @@ Whoever speaks beside you, on the telephone, on the red line and on the radio ta
 ## How they talk (radio/spoken.gd, radio/talker.gd, tools/voice_host/shape.h)
 Pauses are what makes a voice sound read. The helper finds the pauses inside a finished line and brings each between two limits that fit the mood (`RadioSpoken.REST`: calm 0.10 to 0.25 s, in a rush 0.05 to 0.12, in an emergency 0.20 to 0.42). Nobody breathes loudly on a radio: a breath is 0.03 of the voice, 0.08 in an emergency, and there is none in a rush. "Uh" only where somebody looks something up. Figures that belong together stay together, a squawk is never interrupted by a breath, and a comma before a callsign stays. The subtitle is the text before any of this, so it has the same words as the voice.
 An order to the helper is one line with ten fields (`tools/voice_host/voice_host.c`, protocol 2): pitch, melody, breath and the two limits of the pauses go with every line.
+
+## Fear is higher (radio/spoken.gd FEAR, tools/voice_host/bend.h)
+Somebody with a dead engine speaks about a quarter higher and with more melody, not only faster. The helper bends the finished line (PSOLA: whole periods of the voice are moved, words and formants stay), at most 1.25 times up. Tense crews get 1.10. It costs 50 to 80 ms a line, once, in the helper.
