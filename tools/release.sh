@@ -34,7 +34,7 @@ MACLIST=$OUT/mac.txt; WINLIST=$OUT/windows.txt      # what each half is made of:
 # Godot of the right version
 godot() {
   if [ -z "${GODOT:-}" ]; then
-    for GODOT in .tools/godot .tools/Godot.app/Contents/MacOS/Godot "$(command -v godot || true)"; do [ -n "$GODOT" ] && [ -x "$GODOT" ] && break; done
+    for GODOT in .tools/godot .tools/Godot.app/Contents/MacOS/Godot "$(type -P godot || true)"; do [ -n "$GODOT" ] && [ -x "$GODOT" ] && break; done
   fi
   [ -n "$GODOT" ] && command -v "$GODOT" >/dev/null || die "no Godot here: tools/get_tools.sh mac or windows"
   case "$("$GODOT" --version 2>/dev/null | tail -n 1)" in 4.7.2.stable.*) ;; *) die "$GODOT is not Godot 4.7.2";; esac

@@ -138,7 +138,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 		"hold":
 			var a: Aircraft = null
 			if id == "gates_gnd":
-				for i in 20: if a == null: _step(30.0 if i > 0 else 0.0); for g in c.order: if a == null: c.picked = g; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
+				for i in 20: if a == null: _step(30.0 if i > 0 else 0.0); for g in c.order: if a == null: c.picked = g; c._hand = true; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
 			else:
 				for x in Sim.aircraft: if a == null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
 				Game.select(a); await tree.process_frame
