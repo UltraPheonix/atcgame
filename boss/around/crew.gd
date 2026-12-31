@@ -74,8 +74,8 @@ func spot(id: String) -> Dictionary:
 		"ops", "stairs": return {"key": "ops", "lv": lv, "what": "ops"}
 		"workshop": return {"key": "workshop", "lv": lv, "what": "workshop"}
 		"boss": return {"key": "boss", "lv": lv, "what": "boss"}
-	var m := fit(machine(x), lv); if m == "": return {"key": "ops", "lv": lv, "what": "ops"}
 	if x.get("looks_for", false): return {"key": "find|" + place, "lv": lv, "what": "find"}
+	var m := fit(machine(x), lv); if m == "": return {"key": "ops", "lv": lv, "what": "ops"}
 	var old: Dictionary = want.get(id, {}); if x.task.is_empty() and old.get("place", "") == place: return old           # finished: he stays there until the brain sends him home
 	return {"key": place + "|" + m, "lv": lv, "what": "machine", "machine": m, "place": place}
 
