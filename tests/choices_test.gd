@@ -23,7 +23,7 @@ func go(seconds: float, until := Callable()) -> bool:
 func answer(kind: String, yes: bool) -> bool:
 	for id: int in Life.it.calls.open: if Life.it.calls.open[id].kind == kind: Life.it.calls._done(id, yes, true); return true
 	return false
-func wind(from: float, kt: float) -> void: var w: Variant = Sim.weather; for k in ["mean_dir", "mean_kt", "mean_gust"]: w.set(k, {"mean_dir": from, "mean_kt": kt, "mean_gust": 0.0}[k])
+func wind(from: float, kt: float) -> void: for x: Dictionary in Sim.weather.frames: x.dir = from; x.wind_kt = kt; x.gust_kt = 0.0
 
 func run() -> Array:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; var was: String = Settings.data["game/help"]; Settings.data["game/help"] = "controller"
@@ -63,9 +63,9 @@ func slots() -> void:
 
 ## The computers at Ground and Tower work with slots: most are kept, nobody stands for ever because of one. The person sits at Delivery.
 func computer() -> void:
-	var c := shift(["DEL"], {"traffic": 0.7}); var hint := func() -> bool:
-		for a: Aircraft in Sim.aircraft: if a.controller == &"DEL" and a.request == &"CLEARANCE" and Sim.time - a.request_time > 6.0 and Sim.ai.available(a): var k := FlightPlans.correct(a); Sim.command(a, {"t": "CLEARANCE", "sid": k.sid, "alt": k.alt, "cruise": k.cruise, "squawk": k.squawk}, &"DEL")
-		for a: Aircraft in Sim.aircraft: if a.controller == &"DEL" and a.has_clearance and Sim.ai.available(a): Sim.command(a, {"t": "CONTACT", "pos": &"GND"}, &"DEL")
+	var c := shift(["DEL"], {"traffic": 0.7}); var ai: AIControllers = Sim.ai; var next := [0.0]
+	var hint := func() -> bool:
+		if Sim.time > next[0] and not Radio.busy(&"DEL") and Radio.queue_len(&"DEL") == 0: next[0] = Sim.time + 2.0; var act := ai.think(&"DEL"); if not act.is_empty(): ai._send(&"DEL", act)
 		return false
 	go(3000.0, hint); print("    slots: %d given, %d kept, %d missed, %d too early, most open %d, departed %d" % [c.asked.get("slot", 0), c.slots.kept, c.slots.missed, c.slots.early, c.most, Sim.departed])
 	ok(int(c.asked.get("slot", 0)) >= 3, "only %d slots in 50 minutes" % int(c.asked.get("slot", 0))); ok(c.slots.early == 0, "Tower sends %d off before the slot" % c.slots.early); ok(c.slots.kept > c.slots.missed, "the computers miss more slots than they keep"); ok(c.most <= Choices.MOST, "%d open at once" % c.most); ok(Sim.departed >= 12, "slots hold up the airport: %d departures" % Sim.departed)
@@ -106,7 +106,7 @@ func refuse() -> void:
 
 # ------------------------------------------------------------------ switched off, and the screens
 func off() -> void:
-	var c := shift(["TWR"], {"hour": 22.5, "flow": "EAST", "choices": false}); wind(90.0, 5.0); go(900.0); ok(c.times.is_empty(), "questions although they are switched off"); ok(FogSteps.it() == null and FogSteps.row(s.f).label == "Switch on", "the fog rules still have three steps"); s.f.set_low_vis(true); go(2.0); ok(s.f.approach("27R").kind == "CAT III", "the plain switch does not work any more: %s, %d s" % [s.f.approach("27R").missing, int(s.f.fog_wait)])
+	var c := shift(["TWR"], {"hour": 22.5, "flow": "EAST", "choices": false}); wind(90.0, 5.0); go(900.0); ok(c.times.is_empty(), "questions although they are switched off"); ok(FogSteps.it() == null and FogSteps.row(s.f).label == "Switch on", "the fog rules still have three steps"); s.f.set_low_vis(true); go(2.0); var e: String = s.f.active.arr[0]; ok(s.f.approach(e).kind == "CAT III", "the plain switch does not work any more: %s, %d s" % [s.f.approach(e).missing, int(s.f.fog_wait)])
 	shift(["DEL"]); go(130.0); ok(not Life.it.choices.at([&"TWR"]), "Delivery is asked about the runways")
 
 func screens() -> void:

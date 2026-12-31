@@ -164,7 +164,7 @@ func _wind_card(f: String, r: Rect2) -> void:
 		var y: float = r.position.y + 10 + q[3] * 66; var over: bool = q[2] > 0.0 and q[1] > q[2]; var near: bool = q[2] > 0.0 and q[1] > q[2] * 0.5; var col := UiKit.ALERT if over else (UiKit.WARN if near else UiKit.GOOD)
 		UiKit.label(self, Rect2(x, y, 150, 32), q[0], 22, UiKit.DIM); UiKit.label(self, Rect2(x + 130, y, w - 130, 32), "%d kt" % roundi(q[1]), 25, UiKit.TEXT if not near else col, UiKit.RIGHT, true)
 		PanelCommon.meter(self, Rect2(x, y + 38, w, 10), (q[1] if roundi(q[1]) > 0 else 0.0) / (q[2] if q[2] > 0.0 else 30.0), col)
-	UiKit.label(self, Rect2(x, r.end.y - 38, w, 32), "Over the limit" if bad else ("Favoured by the wind" if p.x < -2.5 else ("Allowed, landings get longer" if meh else "Allowed")) + ("" if bad or QuietNight.words(f) == "" else ", " + QuietNight.words(f)), 21, UiKit.ALERT if bad else (UiKit.WARN if meh else UiKit.DIM))
+	UiKit.label(self, Rect2(x, r.end.y - 38, w, 32), "Over the limit" if bad else ((("Favoured by the wind" if p.x < -2.5 else ("Allowed, landings get longer" if meh else "Allowed")) if QuietNight.words(f) == "" else ("Favoured, " if p.x < -2.5 else "Allowed, ") + QuietNight.words(f))), 21, UiKit.ALERT if bad else (UiKit.WARN if meh else UiKit.DIM))
 
 func _effects(r: Rect2) -> void:
 	var ch := changed(); var why := problem(); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.ALERT if why != "" and ch else (UiKit.ACCENT if review else UiKit.LINE), 2 if review else 1); var x := r.position.x + 16; var y := r.position.y + 8

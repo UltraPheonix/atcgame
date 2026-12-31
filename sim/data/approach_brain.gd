@@ -440,7 +440,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 			var sq := _squeeze(ac, x, an * 2.0 + maxf(d - an * 1.732, 4.0), true)
 			var bare: bool = not ai.covered(ac) and d < 13.0      # the fire engines are all with somebody else: it would only have to go around
 			if bare or sq[2] != null and sq[0] < sq[1] + 0.35 or cut > (2.6 if a0 > 36.0 else 3.4) and x.has("lead") and d < 24.0: # it would run into another one: take it out again
-				leg = "out"; m.base = false; tweak = false; m.again = minf(float(m.again) + AGAIN * 0.5, 300.0)
+				leg = "out"; m.base = false; tweak = false
 				hdg = G.hdg_dn(Vector2(0.866, 0.5 * side) if an > 1.2 or closing < 0.2 else Vector2(0.4, -side), rw); u = 80.0
 				why = "No fire engine is free for its size: another turn" if bare else "Too tight behind %s: take it out for another turn" % (sq[2].callsign if sq[2] != null and sq[0] < sq[1] + 0.35 else x.lead.callsign)
 			elif closing > 0.15 and an < turn_room + v_nm * closing * 14.0 - 0.1: # it will cross the localizer before it can turn: join from the other side

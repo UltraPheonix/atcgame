@@ -11,7 +11,7 @@ func run() -> Array:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="): out = a.substr(6)
 		if a.begins_with("--only="): only = a.substr(7).split(",")
-	for g in [_strips, _delivery, _voice, _atis, _lighting, _runways, _emergency, _staffing]: await g.call()
+	for g in [_strips, _delivery, _voice, _atis, _lighting, _runways, _emergency, _staffing, _choices]: await g.call()
 	return []
 
 func _want(n: String) -> bool:
@@ -90,6 +90,27 @@ func _strips_mock() -> void:
 		_start(false); _warp(900.0)
 		for id in ["strips_del", "strips_gnd", "strips_twr", "strips_app"]: await _shot("strips_live_" + id.substr(7), id)
 
+
+## Take-off slots, the fog rules in steps and a quiet night, where the player sees them
+func _choices() -> void:
+	if not _want("choices"): return
+	var f := AirportSystems.new(); tree.root.add_child(f); _start(false, {"living": true, "hour": 22.6, "flow": "WEST", "traffic": 0.9}); f.rebuild(Sim.cfg)
+	for x: Dictionary in Sim.weather.frames: x.dir = 80.0; x.wind_kt = 6.0; x.gust_kt = 0.0
+	for i in 5000: Sim.step(0.1); f.advance(0.1)
+	var c: Choices = Life.it.choices; var n := 0
+	for a: Aircraft in Sim.aircraft:
+		if a.is_arrival or not a.on_ground or a.airline == "" or n > 4: continue
+		if a.tags.has("slot"): c.slots._on_gone(a)
+		c.slots.give(a, Sim.time + [200.0, -200.0, 500.0, -20.0, 60.0][n]); n += 1
+	for id in ["strips_gnd", "strips_twr", "strips_del", "departures_del"]: await _shot("choices_" + id, id)
+	if not c.is_open("quiet"): c.quiet._ask(6.0, "WEST")
+	for id: int in Life.it.calls.open.keys(): Life.it.calls._done(id, true, true)
+	await _shot("choices_runways", "runway_config")
+	for q in ["none", "ready", "force"]:
+		if q != "none": c.fog.step = FogSteps.READY; c.fog.ready_t = Sim.time
+		if q == "force": f.f.set_low_vis(true); c.fog.second()
+		await _shot("choices_fog_" + q, "airport", [func(d, _v): d.open_page("Fog")])
+	f.queue_free(); await _wait(2)
 
 func _delivery() -> void:
 	if not _want("delivery"): return
