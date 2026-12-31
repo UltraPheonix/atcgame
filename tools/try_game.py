@@ -19,9 +19,10 @@ def say(*w): print(*w, flush=True)
 # ---- the game
 log = os.path.join(home, "game.log")
 arg = ["--log-file", there(log), "--audio-driver", "Dummy"] + ([] if a.window else ["--headless"]) + ([] if a.no_voices else ["--", "--voice"])
-t0 = time.time(); p = subprocess.Popen(pre + [exe] + arg, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); text = ""; stands = 0
+heard = os.path.join(home, "said.txt")          # what it says aloud too: the log of a finished game may lag behind until something goes wrong
+t0 = time.time(); p = subprocess.Popen(pre + [exe] + arg, env=env, stdin=subprocess.DEVNULL, stdout=open(heard, "wb"), stderr=subprocess.STDOUT); text = ""; stands = 0
 while time.time() - t0 < WAIT:
-    if os.path.exists(log): text = open(log, encoding="utf-8", errors="replace").read()
+    text = "\n".join(open(f, encoding="utf-8", errors="replace").read() for f in (log, heard) if os.path.exists(f))
     if not stands and re.search(r"^Start: built", text, re.M): stands = time.time(); say("the airport stands after %.0f s" % (stands - t0))
     if stands and time.time() - stands > 15: break
     if p.poll() is not None: bad.append("the game ended by itself, code %s" % p.returncode); break
