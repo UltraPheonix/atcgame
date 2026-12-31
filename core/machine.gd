@@ -30,6 +30,7 @@ var _ptr := Vector2(-100, -100)
 var _rings: Array = []           ## touches: [point, age]
 var _then := S.RUN
 var _f := 1.0                    ## text scale for this screen's resolution
+var screen: PanelScreen          ## the screen it stands behind, or null
 
 func setup(panel_title: String, ctx: Dictionary, px: Vector2) -> Machine:
 	title = panel_title; size = px; _f = clampf(minf(px.x, px.y) / 900.0, 0.65, 1.7)
@@ -43,7 +44,7 @@ func dark() -> bool: return state == S.OFF
 func _go(s: S, seconds := 0.0) -> void:
 	state = s; _t = 0.0; _len = seconds
 	mouse_filter = Control.MOUSE_FILTER_IGNORE if s == S.RUN else Control.MOUSE_FILTER_STOP
-	queue_redraw(); state_changed.emit(s)
+	set_process(true); queue_redraw(); state_changed.emit(s)
 
 func turn_off() -> void: controller = ""; _go(S.OFF)
 func run() -> void: _go(S.RUN)
@@ -66,19 +67,22 @@ func update_to(v: String, seconds := 20.0) -> void: set_meta("to", v); _go(S.UPD
 
 func pointer(p: Vector2, pressed := false) -> void:
 	_ptr = p
-	if pressed and touch: _rings.append([p, 0.0])
+	if pressed and touch: _rings.append([p, 0.0]); set_process(true)
 	if pressed and state == S.SIGN_ON: _go(S.RUN); Bus.ui_sound.emit("confirm")
 	if not touch or pressed: queue_redraw()
 
 func pointer_left() -> void: _ptr = Vector2(-100, -100); queue_redraw()
 
+## Only while something moves: a machine that simply works, or is off, does nothing at all.
 func _process(dt: float) -> void:
-	for r in _rings: r[1] += dt
 	if not _rings.is_empty():
+		for r in _rings: r[1] += dt
 		_rings = _rings.filter(func(r): return r[1] < 0.32); queue_redraw()
-	if state == S.RUN or state == S.OFF: return
+	if state == S.RUN or state == S.OFF:
+		if _rings.is_empty(): set_process(false)
+		return
 	_t += dt
-	if state != S.FROZEN: queue_redraw()
+	if state != S.FROZEN and state != S.NO_SIGNAL and (screen == null or screen.seen()): queue_redraw()      # "No signal" stands still
 	if _len <= 0.0 or _t < _len: return
 	match state:
 		S.BOOT: _go(_then); Bus.ui_sound.emit("confirm")
