@@ -1,6 +1,7 @@
 extends RefCounted
 ## boss/minds/: what the people of the airport can know, how good their work is, what they remember and what they have against an order. The files are not switched on in the game yet; here they are played with alone.
 ##   --minds_table    prints who does which work how well
+##   --minds_read     prints every sentence with a real incident in it, to read
 const Rig := preload("res://tests/boss_rig_test.gd")
 const E := preload("res://tests/boss_evening_test.gd")
 var fails := []
@@ -17,12 +18,14 @@ func begin(kind: String, ref := {}) -> Dictionary:
 func run() -> Array:
 	seed(1); var r := Rig.new(); b = await r.start({"seed": 3, "boss_bot": ""}); b.director.left = 1e9; r.go(3.0); m = BossMinds.new(b)
 	_tables(); _known(); _first(); _work(); _memory(); _against(); _paper()
+	if "--minds_read" in OS.get_cmdline_user_args(): _read()
 	m.release(); r.stop(); return fails
 
 func _tables() -> void:
 	for id: String in BossStaff.WHO: ok(BossWho.TRAITS.has(id) and BossWho.KNOWS.has(id), "nobody knows who %s is" % id)
 	for k: String in BossKinds.K: if BossKinds.K[k].src != "plane": ok(BossWho.family(k) != "", "%s belongs to no family" % k); if not BossKinds.K[k].has("op"): ok(BossWho.thing(k) != "that", "%s has no name one can say" % k)
 	for f: String in BossWho.FAMILY: ok(BossWho.KNOWS.values().any(func(d: Dictionary) -> bool: return float(d.get(f, 0.0)) >= 0.7), "nobody is good at " + f)
+	for a: String in BossPhrases.MIND: for who: String in BossPhrases.MIND[a]: for t: String in BossPhrases.MIND[a][who]: for w: Array in BossStaff.WHO.values(): ok(not str(w[1]) in t, "%s names %s, whoever it was: %s" % [a, w[1], t])
 	for a: String in BossPhrases.MIND: ok(BossPhrases.MIND[a].has("") and not BossPhrases.MIND[a][""].is_empty(), "only some can say " + a); for who: String in BossPhrases.MIND[a]: ok(who == "" or BossStaff.WHO.has(who), "%s: who is %s" % [a, who])
 
 ## Nobody says what he cannot know
@@ -52,9 +55,12 @@ func _first() -> void:
 	ok(bad > 40 and bad <= 100, "%d of 400 first words are wrong" % bad)
 	m.tally = {"first": 100000, "wrong": 0}; for n in 200: var f := m.first_word(fake.call("stand_fire", n), "chief", "seen"); ok(f.wrong == "", "she stands before the fire and is wrong about it")
 	for n in 200: var f := m.first_word(fake.call("ill_person", n), "chief", "heard"); ok(f.wrong in ["", "where"], "how bad it is, wrong, and somebody lies there")
-	b.time += 5.0; var i := begin("breaker_trips"); m.first[BossMinds.key(i)] = {"who": "olav", "how": "gauge", "wrong": "where", "place": "level:10", "t": b.time, "fixed": false}; m.learned("olav", i, "gauge", 1); i.place = "level:11"
+	b.time += 5.0; var i := begin("breaker_trips"); m.words0[BossMinds.key(i)] = {"who": "olav", "how": "gauge", "wrong": "where", "place": "level:10", "t": b.time, "fixed": false}; m.learned("olav", i, "gauge", 1); i.place = "level:11"
 	ok("level 11" not in m.report("olav", i).text, "he says the right place, and has it wrong"); put("bea", "level:11", "work"); m.out.clear(); wait(60.0)
-	ok(m.first[BossMinds.key(i)].fixed and m.out.size() == 1 and m.out[0].who == "bea" and "level 11" in m.out[0].text, "nobody puts it right within a minute: %s" % [m.out]); put("bea", "break"); b.incidents._close(i, "x")
+	ok(m.words0[BossMinds.key(i)].fixed and m.out.size() == 1 and m.out[0].who == "bea" and "level 11" in m.out[0].text, "nobody puts it right within a minute: %s" % [m.out]); put("bea", "break"); b.incidents._close(i, "x")
+	# the openings in boss/incidents.gd: who stands before it says it as it is, who has it from a panel says so, a serious thing is always told in full
+	b.time += 5.0; var q := begin("pump_stops"); put("olav", "workshop"); put("bea", q.place, "work"); var full: String = q._k.say[0]; m.tally = {"first": 0, "wrong": 0}; ok(m.first(q, "bea", full) == full, "she stands before it: %s" % m.first(q, "bea", full))
+	var pa := m.first(q, "olav", full); ok(pa != full and pa != "" and not "{" in pa and m.knows("olav", q).how == "gauge", "Olav says more than his panel does: %s" % pa); ok(m.first(q, "terminal", full) == full, "a stranger rings up and says nothing"); ok(not m.there(q, {"who": "olav"}) and m.knows("olav", q).how == "seen", "he is there and has seen nothing"); q.large = true; ok(m.first(q, "olav", full) == full, "something serious, and he is vague"); q.large = false; put("bea", "break"); b.incidents._close(q, "x")
 
 ## The mean of extra work stays what it was, who is good at it has less of it than before, and nobody is sure to do it well
 func _work() -> void:
@@ -98,6 +104,17 @@ func _against() -> void:
 	b.time += 100.0; m._asked.clear(); b.upkeep.cond.water = 30.0; var ob := m.objection(i, "switch:quick", "bea", 0.0, 0.0); var a := m.ask_other(ob, 0.1); ok(a.who != "bea" and a.agrees and a.s >= 15.0 and a.s <= 30.0 and a.text != "", "asked the other one: %s" % a); ok(not m.ask_other(ob, 0.99).agrees, "the other one is never wrong")
 	m.answered(ob, "do"); var e := m.turned_out(i, false); ok(e.act == "r_right" and e.who == "bea" and not m.episodes("bea", "right").is_empty(), "she was right, and says nothing"); ok(m.turned_out(i, false).is_empty(), "she says it twice")
 	m.answered(ob, "do"); ok(m.turned_out(i, true).act == "r_boss", "you were right, and nobody says so"); m.answered(ob, "his"); m.turned_out(i, true); ok(m.recall("bea", {"act": "ordered"}) != "" or b.time - m._back.get("bea", -9e9) < 600.0, "you listened, and it is forgotten"); b.incidents._close(i, "x")
+
+func _read() -> void:
+	for k: String in ["pump_stops", "breaker_trips", "birds"]:
+		b.time += 5.0; var i := begin(k, {"pair": Airport.PAIRS.keys()[0]} if k == "birds" else {}); if i.is_empty(): continue
+		var nd: Dictionary = i._needs[0]; print("\n=== %s, %s, cause: %s" % [k, i.place, i.cause])
+		for a: String in BossPhrases.MIND: for who: String in BossPhrases.MIND[a]: for t: String in BossPhrases.MIND[a][who]:
+			var o := {"thing": BossWho.thing(k), "at": b.w.spot(i.place), "here": b.w.spot(b.staff.p.bea.place), "other": b.staff.the("electric"), "way": str(nd.text), "cost": BossBrain.span(float(nd.left)), "why": str(i.cause), "n": BossTalk._n(2), "ago": BossBrain.span(900.0)}
+			for q: String in o.keys(): o[q.capitalize()] = BossBrain.up(o[q])
+			if a in ["o_slow", "o_open"]: o.way = str(i._ways[0].label) if not i._ways.is_empty() else "?"; o.Way = BossBrain.up(o.way)
+			print("  %-10s %-9s %s" % [a, who, t.format(o)])
+		b.incidents._close(i, "x")
 
 func _paper() -> void:
 	b.time += 5.0; var i := begin("breaker_trips"); m.learned("olav", i, "gauge", 1); m.promise("noor", "break", 500.0); var s: Variant = JSON.parse_string(JSON.stringify(m.save())); ok(s is Dictionary, "it does not go on paper"); var n := BossMinds.new(b); n.lay(s)

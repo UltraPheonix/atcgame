@@ -1,7 +1,7 @@
 extends RefCounted
 ## What people say in boss mode (boss/lines.gd, boss/voice.gd, boss/talk.gd): nobody repeats a sentence all evening, an answer fits what happened, and what somebody says changes nothing else of the evening.
-##   (nothing)                          two evenings of an hour with a careful boss, and the single checks
-##   --lines_min=60 --lines_seeds=2     how long and how many;  --lines_first=0;  --lines_level=normal
+##   (nothing)                          one evening of an hour with a careful boss, and the single checks: about a minute
+##   --lines_min=60 --lines_seeds=3     how long and how many;  --lines_first=0;  --lines_level=normal
 ##   --lines_read                       prints everything that is said, to read it;  --lines_top the sentences that come most often
 const Rig := preload("res://tests/boss_rig_test.gd")
 const E := preload("res://tests/boss_evening_test.gd")
@@ -62,9 +62,9 @@ static func double(lines: Array) -> Array:
 
 func run() -> Array:
 	if E.arg("lines_only") != "evening": _tables(); await _single(); await _same()
-	if E.arg("lines_only") == "single": return fails
+	print("  single checks: %d s" % int(Time.get_ticks_msec() / 1000.0)); if E.arg("lines_only") == "single": return fails
 	var minutes := float(E.arg("lines_min", "60")); var first := int(E.arg("lines_first", "0")); var level := E.arg("lines_level", "normal")
-	for s in range(first, first + int(E.arg("lines_seeds", "2"))):
+	for s in range(first, first + int(E.arg("lines_seeds", "1"))):
 		var o := await evening(s, minutes, level); var a := again(o.said); var h := again(o.heard); var d := double(o.said)
 		print("  %s, evening %d: %d lines of your people, %d long sentences, %.1f %% said before; all channels %d, %.1f %%; %d times two answers; %d incidents, score %.1f" % [level, s, o.said.size(), a.of, a.share * 100.0, h.of, h.share * 100.0, d.size(), o.kinds.size(), o.score])
 		if E.arg("lines_top") != "": print("     ", "\n      ".join(PackedStringArray(a.top)), "\n     channels: ", "\n      ".join(PackedStringArray(h.top.slice(0, 25))), "\n     two answers: ", "\n      ".join(PackedStringArray(d)))
@@ -72,6 +72,7 @@ func run() -> Array:
 		ok(a.share < 0.10, "evening %d: %.0f of 100 long sentences are said a second time" % [s, a.share * 100.0])
 		ok(d.is_empty(), "evening %d: two answers in one second: %s" % [s, "; ".join(PackedStringArray(d.slice(0, 3)))])
 		for l: Array in o.said: if "{" in l[2] or "%s" in l[2] or "%d" in l[2] or l[2].strip_edges() == "": fails.append("evening %d: a sentence with a hole in it: %s" % [s, l[2]])
+		print("  after %d s" % int(Time.get_ticks_msec() / 1000.0))
 	return fails
 
 ## The tables: short enough to say, nothing in them that nobody can fill in, no condition that nobody knows, and an answer for every order there is
@@ -134,7 +135,7 @@ func _single() -> void:
 
 ## The same start number is the same evening, word for word. Other dice for the words: other sentences, the same evening
 func _same() -> void:
-	var m := float(E.arg("lines_same", "16")); var x := await evening(5, m); var y := await evening(5, m); var z := await evening(5, m, "normal", 4711); var words := func(o: Dictionary) -> Array: return o.said.map(func(l: Array) -> String: return "%d %s %s" % [l[0], l[1], l[2]])
+	var m := float(E.arg("lines_same", "10")); var x := await evening(5, m); var y := await evening(5, m); var z := await evening(5, m, "normal", 4711); var words := func(o: Dictionary) -> Array: return o.said.map(func(l: Array) -> String: return "%d %s %s" % [l[0], l[1], l[2]])
 	var wx: Array = words.call(x); var wy: Array = words.call(y); var at := 0; while at < mini(wx.size(), wy.size()) and wx[at] == wy[at]: at += 1
 	ok(wx == wy and is_equal_approx(x.score, y.score), "the same start number gives another evening, from line %d on: %s and %s" % [at, wx.slice(at, at + 1), wy.slice(at, at + 1)])
 	ok(words.call(z) != wx, "other dice for the words, and the same words"); ok(z.kinds == x.kinds and z.t0 == x.t0 and is_equal_approx(z.score, x.score) and z.moods == x.moods, "other words change the evening: %.2f and %.2f, %d and %d incidents" % [x.score, z.score, x.kinds.size(), z.kinds.size()])

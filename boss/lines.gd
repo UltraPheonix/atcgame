@@ -138,7 +138,7 @@ func _better(who: String, text: String) -> String:
 	if text in BossIncidents.SNAG: return by(who, "snag")
 	for k: String in BossIncidents.NOTHING: if text in BossIncidents.NOTHING[k]: return pick(BossIncidents.NOTHING[k])
 	for s: String in BossIncidents.SERVICE: if text.begins_with(BossIncidents.SERVICE[s][0] + " is on the way."): return _coming(s, text.substr(text.find(" way.") + 5).strip_edges())
-	for g: Array in BossPhrases.SAME: if text in g: return pick(g)
+	for g: Array in BossPhrases.SAME: if text in g: return text if _age(text) == -INF else pick(g)      # the first time as it is written on the screens
 	return _report(who, text)
 ## "The police are coming. Five minutes."
 func _coming(s: String, rest: String) -> String:

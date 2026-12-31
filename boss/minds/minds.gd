@@ -5,6 +5,7 @@ extends RefCounted
 ##
 ##   learned(id, i, how, depth)      he has seen it, has it on a panel, heard it, was told.     knows(id, i)  {t, how, by, depth, sure, from}
 ##   teller(i)                       who can notice it first, and how     first_word(i, id)  is his first word right?     report(id, i)  what he says with what he knows
+##   first(i, who, text)  there(i, task)      what boss/incidents.gd asks for, once somebody sets incidents.minds
 ##   finish(id, kind, ctx, r1, r2)   how good the work is, and whether he admits it. ctx: {hurried, helper}
 ##   remember(id, ep)  recall(id, about)      promise(id, what, s)  keep(id, what)      turned_out(i, good)  who was right
 ##   objection(i, order, id, r1, r2)          {reason, text, instead, cost_s, other} or {}      ask_other(ob, r)      answered(ob, "do" "his" "other")
@@ -23,7 +24,7 @@ var rng := RandomNumberGenerator.new()
 var know := {}                           ## person -> {incident key -> what he knows}
 var mem := {}                            ## person -> [{t, what, kind, place, with, end}], oldest first
 var given: Array = []                    ## promises to somebody: [{who, what, t, due, state "open" "kept" "broken"}]
-var first := {}                          ## incident key -> the first word: {who, how, wrong "" "where" "more" "less" "long", place, t, fixed}
+var words0 := {}                         ## incident key -> the first word: {who, how, wrong "" "where" "more" "less" "long", place, t, fixed}
 var out: Array = []                      ## what somebody would say now: [{t, who, act, text, inc, bond}]
 var tally := {"first": 0, "wrong": 0}
 var practice := {}                       ## "bea|water" -> what this evening has taught him, up to 0.1
@@ -74,13 +75,23 @@ func teller(i: Dictionary) -> Dictionary:
 	return best
 ## Is the first word right? At most one in four is not, and never about people in danger once somebody is with them
 func first_word(i: Dictionary, id: String, how := "") -> Dictionary:
-	var k := key(i); if first.has(k): return first[k]
+	var k := key(i); if words0.has(k): return words0[k]
 	var h: String = how if how != "" else knows(id, i).get("how", "stranger"); var x: Dictionary = b.staff.p.get(id, {}); var r1 := rng.randf(); var r2 := rng.randf()
 	var p: float = SLIPS[h] * lerpf(1.25, 0.7, float(x.get("skill", 0.5))) * (1.3 if float(x.get("tired", 0.0)) > 75.0 else 1.0); var may: bool = tally.wrong + 1 <= float(WRONG_FIRST.get(b.level, 0.25)) * (tally.first + 1)
 	var deadly: bool = BossWho.family(i.kind) in BossLines.DEADLY or i.large; var other := _beside(i.place); var w := ""
 	if may and r1 < p and not (deadly and h == "seen") and not b.lesson.on:
 		w = "where" if other != "" and (deadly or r2 < 0.4) else ("" if deadly else ("more" if r2 < 0.62 else ("less" if r2 < 0.84 else "long")))
-	tally.first += 1; tally.wrong += int(w != ""); first[k] = {"who": id, "how": h, "wrong": w, "place": other if w == "where" else i.place, "t": b.time, "fixed": w == ""}; return first[k]
+	tally.first += 1; tally.wrong += int(w != ""); words0[k] = {"who": id, "how": h, "wrong": w, "place": other if w == "where" else i.place, "t": b.time, "fixed": w == ""}; return words0[k]
+## The two openings of boss/incidents.gd (_first, _there), for the day this is switched on: what the one who reports it says, and that somebody has arrived. A story of boss/ops/ and a false alarm keep their own words
+func first(i: Dictionary, who: String, text: String) -> String:
+	var n := senses(who, i); if i.bogus or i.large or i._k.src == "plane" or not b.staff.p.has(who): return text
+	if n.is_empty(): learned(who, i, "told", 1)
+	else: learned(who, i, n.how, n.depth, n.by)
+	first_word(i, who); if knows(who, i).how == "told" or knows(who, i).by == "seen" and words0[key(i)].fixed: return text
+	var t: String = report(who, i).text; return t if t != "" else text
+func there(i: Dictionary, t: Dictionary) -> bool:
+	if b.staff.p.has(t.who): learned(t.who, i, "seen", 1)
+	return false                                                                           # what was wrong he puts right a moment later (_correct, in `out`)
 ## A place one can mix it up with: the next stand, the other end of the runway, a floor up or down
 func _beside(place: String) -> String:
 	var n := place.get_slice(":", 1)
@@ -90,7 +101,7 @@ func _beside(place: String) -> String:
 ## What he says about it with what he knows. {text, how, depth, sure}. Who knows nothing says so, and who might know
 func report(id: String, i: Dictionary) -> Dictionary:
 	var n := knows(id, i); if n.is_empty(): return {"text": say(id, "unknown", i, {"other": best_known(i, id)}), "how": "", "depth": -1, "sure": false}
-	var act: String = {"seen": "why" if n.depth >= 2 and str(i.get("cause", "")) != "" else "seen"}.get(n.by, n.by); var f: Dictionary = first.get(key(i), {}); var place: String = f.place if not f.is_empty() and not f.fixed and n.how != "seen" else i.place
+	var act: String = {"seen": "why" if n.depth >= 2 and str(i.get("cause", "")) != "" else "seen"}.get(n.by, n.by); var f: Dictionary = words0.get(key(i), {}); var place: String = f.place if not f.is_empty() and not f.fixed and n.how != "seen" else i.place
 	return {"text": say(id, act, i, {"other": n.from, "why": str(i.cause) if n.depth >= 2 else "", "place": place}), "how": n.how, "depth": n.depth, "sure": n.sure}
 func best_known(i: Dictionary, but := "") -> String:
 	var best := ""; for id: String in know: if id != but and b.staff.p.has(id) and depth(id, i) > (depth(best, i) if best != "" else -1): best = id
@@ -219,11 +230,11 @@ func tick(dt: float) -> void:
 	for id: String in know: for k: String in know[id].keys(): if b.time - know[id][k].t > 3600.0: know[id].erase(k)
 ## Whoever stands there puts the first word right
 func _correct(i: Dictionary, id: String) -> void:
-	var f: Dictionary = first.get(key(i), {}); if f.is_empty() or f.fixed: return
+	var f: Dictionary = words0.get(key(i), {}); if f.is_empty() or f.fixed: return
 	f.fixed = true; f.t_fixed = b.time; f.by = id; _out(id, {"where": "fix_where", "more": "fix_less", "less": "fix_bad", "long": "fix_long"}[f.wrong], i, {"cost": BossBrain.span(float(i._needs[0].left) if not i._needs.is_empty() else 300.0)}, 0.0)
 
 # ------------------------------------------------------------------ on paper
-const SAVED := ["know", "mem", "given", "first", "tally", "practice", "_at", "_met", "_back", "_open", "_asked"]
+const SAVED := ["know", "mem", "given", "words0", "tally", "practice", "_at", "_met", "_back", "_open", "_asked"]
 func save() -> Dictionary:
 	var d := {"dice": str(rng.state)}; for n: String in SAVED: d[n] = get(n).duplicate(true)
 	return d

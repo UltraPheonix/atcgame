@@ -152,7 +152,7 @@ func _where(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; return _by(id, "where_way" if x.state == "way" else "where", {"at": b.w.spot(x.place), "t": b.span(x.left_s)})
 func _long(id: String) -> String:
 	var s: float = b.staff.left(id); if s <= 20.0: return _by(id, "soon")
-	return _by(id, "long", {"t": b.span(s * b.rng.randf_range(0.8, 1.25))})
+	return _by(id, "long", {"t": b.span(s * b.lines.rng.randf_range(0.8, 1.25))})
 func _sees(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; var i: Dictionary = b.incidents.get_one(int(x.task.get("incident", 0))); if x.state == "way": return _by(id, "sees_way", {"t": b.span(x.left_s)})
 	if i.is_empty(): return _by(id, "sees_job")
