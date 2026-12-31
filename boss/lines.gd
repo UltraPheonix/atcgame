@@ -295,6 +295,9 @@ func over(who: String, how: String) -> String:
 	elif did and roll < 0.34 and not grave() and b.time - float(_tail.get(who, -9e9)) > 420.0: _tail[who] = b.time; extra = _choose([BossPhrases.P.get(BossWho.key(who), {}).get("tail", [])], o)
 	if extra != "": var s := split(t); if s.size() + split(extra).size() > 3: t = s[0]
 	t = (t + " " + extra).strip_edges(); _mine[t] = b.time; _acts[t] = "end"; return t
+## One part of it is done, the rest is not
+func half(i: Dictionary, n: int) -> String:
+	var l: Array = BossPhrases.HALF.get(i.kind, []); return _choose([l[n] if n < l.size() else [], _named(i)], {"inc": i, "thing": BossWho.THING.get(i.kind, "")})
 static func _me(t: String) -> bool:
 	for w: String in t.replace("'", " ").replace(".", " ").replace(",", " ").split(" ", false): if w in ["I", "me", "my", "My", "We", "we", "us"]: return true
 	return false

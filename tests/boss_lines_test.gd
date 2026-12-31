@@ -103,6 +103,12 @@ func _tables() -> void:
 	for t: Array in [["again", BossPhrases.AGAIN], ["over", BossPhrases.OVER]]:
 		for k: String in t[1]: ok(BossKinds.K.has(k), "%s: there is no %s" % [t[0], k]); for x: Variant in t[1][k]: for e: Variant in t[1][k][x]: all.append(["%s %s %s" % [t[0], k, x], e])
 	for k: String in BossPhrases.NOW: for e: Variant in BossPhrases.NOW[k]: all.append(["now " + k, e])
+	for k: String in BossPhrases.HALF: ok(BossKinds.K.has(k), "half: there is no " + k); for l: Array in BossPhrases.HALF[k]: for e: Variant in l: all.append(["half " + k, e])
+	for k: String in BossKinds.K:      # one of several things is done: he says what is so now, and does not read the order out
+		var d: Dictionary = BossKinds.K[k]; if d.has("op") or d.needs.size() < 2: continue
+		for n in d.needs.size():
+			var l: Array = BossPhrases.HALF.get(k, []); if n >= l.size() or l[n].is_empty(): fails.append("nobody can say that it is half done: %s, %s" % [k, d.needs[n][2]]); continue
+			for e: String in l[n]: ok(e != d.needs[n][2] and not e.begins_with("Done") and e.ends_with(".") and e[0] == e[0].to_upper(), "%s: nobody talks like that: %s" % [k, e])
 	var hole := RegEx.create_from_string("\\{(\\w+)\\}"); var known := ["t", "_t", "at", "At", "rw", "cs", "Cs", "teller", "Teller", "job", "n", "N", "name", "Name", "with", "thing", "Thing"]; var conds := {}
 	for l: Array in all:
 		var e: String = l[1][1] if l[1] is Array else l[1]; if l[1] is Array: for c: String in str(l[1][0]).split(" "): conds[c.trim_prefix("!").get_slice(":", 0)] = true

@@ -75,7 +75,7 @@ func plan(id: String, t0: float, who := "", sure := false) -> Dictionary:
 	if machine(id).get("part_state", "") == "missing": return order_part(M[id][3], true) if sure else b.ask_sure("We don't have the part for that. Shall I order it?", "olav")
 	var c := check(id, t0, who)
 	if c.clash == "part":
-		var at := b.clock(machine(id).part_t); var n := _tries(id); return b.no("%s: the part comes at %s." % [BossSystems.S[id][0], at] if n != 1 else "Still no part for that one. It comes at %s." % at, "olav" if n < 2 else "")
+		return b.no("%s: the part comes at %s." % [BossSystems.S[id][0], b.clock(machine(id).part_t)], "olav" if _tries(id) == 0 else "")      # asked again, the button says it and nobody else
 	if c.clash == "person": return b.no("%s has other work then." % b.staff.The(who) if who != "olav" else "I've got other work then.", "olav" if _tries(who) == 0 else "")
 	if not c.ok: return b.no(c.text, "olav")
 	if c.clash == "traffic" and not sure: return b.ask_sure(c.text + " Are you sure?", "olav")
@@ -95,7 +95,7 @@ func cancel(slot: int, _sure := false) -> Dictionary:
 func put_off(id: String, reason := "", _sure := false) -> Dictionary: notes.append({"t": b.time, "sys": id, "text": "%s put off%s" % [BossSystems.S[id][0], (": " + reason) if reason != "" else ""]}); return b.yes("Okay. I'll write down that it was put off.", "olav")
 func order_part(p: String, express := false, _sure := false) -> Dictionary:
 	if not PART.has(p): return b.no("I don't know that part.")
-	var price: float = PART[p][1] * (2.5 if express else 1.0); b.day.spend(price, PART[p][0]); coming.append({"part": p, "t": b.time + (b.rng.randf_range(1200.0, 1800.0) if express else b.rng.randf_range(9000.0, 16000.0))}); return b.yes("Ordered. It'll be here at %s." % b.clock(coming[-1].t), "olav")
+	var price: float = PART[p][1] * (2.5 if express else 1.0); b.day.spend(price, PART[p][0]); coming.append({"part": p, "t": b.time + (b.rng.randf_range(1200.0, 1800.0) if express else b.rng.randf_range(9000.0, 16000.0))}); return b.yes("%s: ordered. Here at %s." % [PART[p][0], b.clock(coming[-1].t)], "olav")
 func test_generator(_sure := false) -> Dictionary:
 	var d := b.w.bld; if d == null or d.faults.has("gen_start"): return b.no("It won't start.", "olav")
 	d.set_gen_mode("RUN"); b.later_do(90.0, func(): d.set_gen_mode("AUTO")); cond.gen1 = maxf(cond.gen1, 45.0); return b.yes("It's running. I'll let it go for a minute and a half.", "olav")

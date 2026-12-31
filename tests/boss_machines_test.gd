@@ -1,6 +1,6 @@
 extends RefCounted
 ## What lies under the evening: three rows of dice, the doorman, answers that fit, and the machines with a hidden cause, without a spare and out for work.
-##   --machines_only=dice,door,words,late,truths,spare,window,small,gone,played   --machines_sign=warm   --machines_min=60 --machines_seeds=3
+##   --machines_only=dice,door,words,late,truths,spare,window,small,gone,already,played   --machines_sign=warm   --machines_min=60 --machines_seeds=3
 ## Without arguments it takes about a minute and a half: one evening, and a part of the causes and machines. All of them, five minutes: --machines_all=1
 const Rig := preload("res://tests/boss_rig_test.gd")
 
@@ -17,7 +17,7 @@ func end() -> void: rig.stop(); b = null
 
 func run() -> Array:
 	var only := arg("machines_only").split(",", false)
-	for t: String in ["dice", "door", "words", "late", "truths", "spare", "window", "small", "gone", "played"]:
+	for t: String in ["dice", "door", "words", "late", "truths", "spare", "window", "small", "gone", "already", "played"]:
 		if not only.is_empty() and not t in only: continue
 		var n := fails.size(); var t0 := Time.get_ticks_msec(); await call("_" + t); print("  %-7s %s, %.1f s" % [t, "ok" if fails.size() == n else "%d wrong" % (fails.size() - n), (Time.get_ticks_msec() - t0) / 1000.0])
 	return fails
@@ -120,6 +120,29 @@ func _late() -> void:
 	ok(not b.gates.why.values().any(func(w: String) -> bool: return w.begins_with("Late planes")), "a plane is late because of \"late planes\""); ok(b.gates.why.values().has(i.title), "no plane is late because of %s" % i.title); end()
 	# the same number of landings on every screen, also when they come in closer together
 	await begin(); rig.go(20.0); b.talk._on("close"); rig.go(5.0); var real := int(round(b.runways.effective())); ok(real > b.runways.rate, "closer together does not bring more"); var had: BossBrain = BossMode.brain; BossMode.brain = b; var bar: Object = load("res://boss/panels/bar.gd").new(); var row: Array = bar._middle().filter(func(x: Array) -> bool: return x[0] == "Landings an hour"); ok(row.size() == 1 and row[0][1] == str(real), "the bar says %s, it is %d" % [row, real]); bar.free(); BossMode.brain = had; end()
+
+# ------------------------------------------------------------------ what is so already cannot be ordered
+## Another incident, the Systems screen or the machine itself has done it: the order says why it makes no sense, and nobody who decides alone gives it
+func _already() -> void:
+	var l := [["hall_smoke", "switch:gas", func(_i: Dictionary) -> void: b.w.works.fire.gas = "empty"], ["hall_smoke", "switch:gas", func(_i: Dictionary) -> void: b.w.works.fire.gas = "out"], ["hall_smoke", "switch:quick", func(_i: Dictionary) -> void: b.w.bld.set_breaker("rack_c", false)],
+		["water_leak", "switch:quick", func(_i: Dictionary) -> void: b.w.works.water.fresh = true], ["cooling_fails", "switch:fresh", func(_i: Dictionary) -> void: b.w.works.water.fresh = true], ["water_filter", "switch:bypass", func(_i: Dictionary) -> void: b.w.works.water.bypass = true],
+		["gen_stops", "switch:gen2", func(_i: Dictionary) -> void: b.w.bld.gen2_mode = "RUN"], ["brownout", "switch:generator", func(_i: Dictionary) -> void: b.w.bld.transfer = "GEN"], ["fuel_spill", "switch:fuel_stop", func(_i: Dictionary) -> void: b.w.f.fuel_stop = true], ["low_fog", "switch:lowvis", func(_i: Dictionary) -> void: b.w.f.low_vis = true],
+		["door_open", "switch:lock", func(i: Dictionary) -> void: b.w.works.doors.open.erase(i._x.get("door", ""))], ["radio_down", "switch:standby", func(_i: Dictionary) -> void: for p: StringName in b.w.bld.radio_sel: b.w.bld.radio_sel[p] = "STANDBY"]]
+	var seen := 0
+	for q: Array in l:
+		await begin({"weather": "clear"}); rig.go(30.0); quiet(); var i := b.incidents.start(q[0]); if i.is_empty(): end(); continue
+		var w: Array = i._ways.filter(func(x: Dictionary) -> bool: return x.id == q[1]); if w.is_empty(): fails.append("%s has no %s" % [q[0], q[1]]); end(); continue
+		var before: String = b.incidents.way_ok(i, w[0]); (q[2] as Callable).call(i); var why: String = b.incidents.way_ok(i, w[0]); seen += int(before == "")
+		ok(why != "", "%s: %s can still be ordered, although it is so already" % q.slice(0, 2)); ok(why.length() < 45 and why[0] == why[0].to_upper(), "%s: %s" % [q[0], why])
+		for n in 30: if b.incidents.best_order(i, 0.5) == q[1]: fails.append("%s: he orders %s, and it is so already" % q.slice(0, 2)); break
+		if not b.incidents.hidden(i): var o: Array = b.incidents.orders(i.id).filter(func(x: Dictionary) -> bool: return x.id == q[1]); ok(o.is_empty() or not o[0].ok and o[0].why == why, "%s: the button for %s does not say why" % q.slice(0, 2))
+		end()
+	ok(seen >= 9, "only %d orders could be looked at" % seen)
+	# a runway that is closed is not closed once more
+	await begin({"weather": "clear"}); rig.go(30.0); quiet(); var r := b.incidents.start("debris"); var c: Array = r.get("_ways", []).filter(func(x: Dictionary) -> bool: return x.id == "close:rwy")
+	if c.is_empty(): fails.append("nobody can close a runway with something on it")
+	else: var open: String = b.incidents.way_label(r, c[0]); Sim.closed_runways[r.ref.pair] = "Ops 1 is on it"; var shut: String = b.incidents.way_label(r, c[0]); ok(open.begins_with("Close ") and shut.begins_with("Keep ") and not "  " in shut, "the label for a runway that is closed: %s" % shut)
+	end()
 
 # ------------------------------------------------------------------ a window for work
 ## What must be gone while they work, measured on the machine itself: 1 = as always

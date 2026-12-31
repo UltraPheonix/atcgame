@@ -79,7 +79,7 @@ func orders(id: int) -> Array:
 	if b.ops.of(i) != null: return b.ops.of(i).orders()
 	for w in i._ways:
 		if hidden(i) and i._used.get(w.id, "") in ["yes", "failed"]: continue      # what has been asked or tried stands in what we know
-		var g: String = String(w.id).get_slice(":", 0); var ok := way_ok(i, w); o.append({"id": w.id, "group": g if g in ["switch", "close", "call", "tell", "send"] else "tell", "who": "", "label": w.label, "note": (w.get("note", "") + ((". Costs %d thousand" % int(w.cost)) if w.get("cost", 0) > 0 and not "cost" in String(w.get("note", "")).to_lower() else "")) if b.lv.deputy else ("Costs %d thousand" % int(w.cost) if w.get("cost", 0) > 0 else ""), "ok": ok == "", "why": ok})
+		var g: String = String(w.id).get_slice(":", 0); var ok := way_ok(i, w); o.append({"id": w.id, "group": g if g in ["switch", "close", "call", "tell", "send"] else "tell", "who": "", "label": way_label(i, w), "note": (w.get("note", "") + ((". Costs %d thousand" % int(w.cost)) if w.get("cost", 0) > 0 and not "cost" in String(w.get("note", "")).to_lower() else "")) if b.lv.deputy else ("Costs %d thousand" % int(w.cost) if w.get("cost", 0) > 0 else ""), "ok": ok == "", "why": ok})
 	for c in who_can(id): o.append({"id": "send:" + c.id, "group": "send", "who": c.id, "label": "Send %s" % b.staff.the(c.id), "note": "%s away" % b.mins(c.eta_s) if c.get("free", true) else _busy(c.id), "ok": true, "why": ""})
 	for nd in i._needs:
 		if nd.done or nd.service != "" or not nd.role in ["service", "outside"]: continue
@@ -88,10 +88,14 @@ func orders(id: int) -> Array:
 	var rank := ["switch", "send", "close", "call", "tell", "hand"]; o.sort_custom(func(l, r): return rank.find(l.group) < rank.find(r.group)); return o
 func order_label(i: Dictionary, oid: String) -> String:
 	if b.ops.of(i) != null and b.ops.of(i).said.has(oid): return b.ops.of(i).words(b.ops.of(i).said[oid][1])
-	for w in i._ways: if w.id == oid: return w.label
+	for w in i._ways: if w.id == oid: return way_label(i, w)
 	if oid.begins_with("send:"): return "Send %s" % b.staff.the(oid.trim_prefix("send:"))
 	if oid.begins_with("call:"): return "Call %s" % String(SERVICE.get(oid.trim_prefix("call:"), ["them"])[0]).to_lower()
 	return oid
+## A runway that is closed already can only be kept closed
+func way_label(i: Dictionary, w: Dictionary) -> String:
+	var t: String = w.label; if w.id != "close:rwy" or not t.begins_with("Close ") or not Sim.closed_runways.has(i.ref.pair): return t
+	return "Keep it closed%s" % t.substr(8) if t.begins_with("Close it") else "Keep the runway closed%s" % t.trim_prefix("Close the runway")
 ## "" when this way can be taken now, otherwise the reason
 func way_ok(i: Dictionary, w: Dictionary) -> String:
 	if i._used.has(w.id): return "Done already" if i._used[w.id] == "yes" else ("It did not work" if i._used[w.id] == "failed" else "On its way")
@@ -150,7 +154,9 @@ func start(kind: String, ref := {}, from := [], seen := "", kept := {}, small :=
 	i._needs = k.needs.map(need); for w in k.ways: i._ways.append(w)
 	if not second.is_empty(): i.title = second[0]; i.snagged = true; i.end = "clean"; i.sure = true      # one surprise for each incident
 	i.bogus = from.is_empty() and second.is_empty() and kind in MAYBE and b.rng.randf() < b.lv.get("bogus", 0.0)
-	i.cause = seen if seen != "" else k.why[b.rng_say.randi() % k.why.size()]
+	var other: Array = k.why.filter(func(w: String) -> bool: return not by_id.values().any(func(o: Dictionary) -> bool: return o.kind == kind and o.cause == w))      # the second time it is something else
+	if other.is_empty(): other = k.why
+	i.cause = seen if seen != "" else other[b.rng_say.randi() % other.size()]
 	if sign_: found.meet(i); k = i._k
 	var again: bool = not from.is_empty() and by_id.has(from[0]) and by_id[from[0]].kind == kind; if again and minds != null: i.cause = "The last repair did not hold"
 	for f in from: if by_id.has(f): by_id[f].led_to.append(i.id); if b.lv.deputy: _tell(by_id[f], "", "This has led to something new: %s." % String(i.title).to_lower())
@@ -479,7 +485,7 @@ func _need_done(i: Dictionary, n: int) -> void:
 	nd.done = true; nd.left = 0.0; real.mend(i, n)
 	for t in i.tasks: if t.need == n and t.state in ["waits", "going", "working"]: t.left = 0.0; _free(t)
 	if not i._needs.any(func(o): return not o.done and not o.opt) and real.may_close(i): _close(i, nd.text)
-	else: _tell(i, i.owner, "Done: %s." % String(nd.text).to_lower()); b.touch("incidents")
+	else: _tell(i, i.owner, b.lines.half(i, n)); b.touch("incidents")
 func _serve(i: Dictionary, s: Dictionary, dt: float) -> void:
 	match s.state:
 		"coming":

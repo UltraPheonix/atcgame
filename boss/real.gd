@@ -284,6 +284,7 @@ func mend(i: Dictionary, n: int) -> void:
 				"holding": w.stop_until = Sim.time + 240.0
 
 func way_block(i: Dictionary, wy: Dictionary) -> String:
+	var so := already(i, wy); if so != "": return so
 	match String(wy.id):
 		"switch:grid": return "" if not f().faults.has("feed_" + ("south" if f().grid == "north" else "north")) else "The other line is dead too"
 		"switch:tx": return "" if not f().faults.has("%s_%s_%d" % [String(i._x.fault).get_slice("_", 0), i.ref.end, 3 - f().ils[i.ref.end].tx]) else "The other transmitter is broken too"
@@ -293,6 +294,30 @@ func way_block(i: Dictionary, wy: Dictionary) -> String:
 		"tell:relief": return "" if b.staff.reserves(i.ref.desk).any(func(c): return c.desk == "") else "Nobody is free to take over"
 		"tell:gate": return "" if b.gates.free_stands("terminal").free > 0 else "No other gate is free"
 		"close:rwy": return "" if Sim.closed_runways.size() - int(Sim.closed_runways.has(i.ref.pair)) < 1 else "The other runway is closed already"
+	return ""
+## What the machines show has happened, whoever did it: by itself, on the Systems screen, or because of another incident. Nobody can order it once more
+func already(i: Dictionary, wy: Dictionary) -> String:
+	var d := bld(); var fire: FireSite = w.works.fire if w.works != null else null; var water: Object = w.works.water if w.works != null else null
+	match String(wy.id):
+		"switch:gas": if fire != null and fire.gas in ["out", "empty"]: return "The gas is in already" if fire.gas == "out" else "The bottles are empty"
+		"switch:quick":
+			if i.kind == "hall_smoke" and d != null and not d.live("rack_c"): return "Rack C is off already"
+			if i.kind in ["water_leak", "water_air", "water_filter"] and water != null and water.fresh: return "The flaps are open already"
+		"switch:fresh": if water != null and water.fresh: return "The flaps are open already"
+		"switch:bypass": if water != null and water.bypass: return "It goes round the filter already"
+		"switch:branch": if water != null and not water.branch.get(str(i._x.get("branch", "A")), true): return "That pipe is shut already"
+		"switch:gen2": if d != null and d.gen2_mode == "RUN": return "It's running already"
+		"switch:generator": if d != null and d.transfer == "GEN": return "The generator has it already"
+		"switch:spare": if d != null and not SPARE.any(func(s: String) -> bool: return bool(d.server_switch.get(s, true))): return "They're off already"
+		"switch:save":
+			if d != null and i.kind == "gen_stops" and d.breakers["rack_c"] == "off": return "They're off already"
+			if d != null and i.kind == "transformer_hot" and not ["glass_heat", "sockets"].any(func(c: String) -> bool: return d.breakers[c] == "on"): return "They're off already"
+		"switch:standby": if d != null and not d.radio_sel.values().any(func(v: String) -> bool: return v != "STANDBY"): return "They all have the spare radio already"
+		"switch:lock": if w.works != null and not w.works.doors.open.has(i._x.get("door", "")): return "It's shut already"
+		"switch:fuel_stop": if f() != null and f().fuel_stop: return "All pumps are off already"
+		"switch:lowvis": if f() != null and f().low_vis: return "The fog rules are on already"
+		"switch:camera": if d != null and not d.live("rack_c") or w.works != null and w.works.fire.dark > 0.0: return "The cameras are dark"
+		"close:stand", "close:apron": if f() != null and not w.neighbours(i.ref.stand).any(func(s: String) -> bool: return str(f().stands.get(s, {}).get("closed", "x")) == ""): return "They're closed already"
 	return ""
 static func _beside(d: String) -> String: return {"DEL": "GND", "GND": "TWR", "TWR": "GND", "APP": "TWR"}[d]
 ## What it is like now, in the words of whoever did it. An order that only holds it must not sound as if everything were all right again. "kind/order" comes before "order"
