@@ -49,9 +49,10 @@ func _start() -> void:
 	for m in last: _build(m)                  # its camera looks at the airport
 	get_tree().paused = true; var parts := _parts(); for n: Node3D in parts: n.visible = false
 	vp.disable_3d = false; await l.step(BUILT + 0.02, "")
+	var group := 5 if l.first else 60          # later starts have nothing to prepare, so they need not go slowly
 	for i in parts.size():
 		if is_instance_valid(parts[i]): parts[i].visible = true
-		if i % 3 == 2 or i == parts.size() - 1: await l.step(lerpf(BUILT + 0.03, 0.97, (i + 1.0) / parts.size()), "")
+		if i % group == group - 1 or i == parts.size() - 1: await l.step(lerpf(BUILT + 0.03, 0.97, (i + 1.0) / parts.size()), "")
 	get_tree().paused = false; await l.step(1.0, "Welcome to the tower"); if l.first: Settings.data["game/prepared"] = _this_build(); Settings.save_file()
 	print("Start: ", ", ".join(PackedStringArray(took))); print("Start: built in %.1f s, shown after %.1f s, %d parts" % [(t1 - t0) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, parts.size()]); Radio.begin(); l.fade()
 ## Every branch of the airport that can be seen now, large ones in smaller pieces
