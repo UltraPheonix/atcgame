@@ -198,7 +198,7 @@ func _build_strip(label: String, pr: HwKit.Print) -> void:
 			bits.append(["toggle", Transform3D.IDENTITY, Vector2.ZERO, -1]); z = 0.034
 		"button", "button_latch":
 			var s: Vector2 = o.strip; var white: bool = str(o.get("color", "")) == "white"; foot = s.y * 0.5; reach = s.y * 0.5; r = Rect2(-s * 0.5, s); pr.shadow(Vector2(0, -0.0008), s * 0.5 - Vector2.ONE * 0.0005, 0.002, 0.8)
-			var add := s - Vector2(0.0218, 0.0198); bits.append(["s_key", Transform3D.IDENTITY, add, HwKit.PLATES["cream" if white else "charcoal"]])
+			var glows: bool = o.get("glows", false); var add := s - Vector2(0.0218, 0.0198); bits.append(["s_key", Transform3D.IDENTITY, add, 9 if glows else HwKit.PLATES["cream" if white else "charcoal"]])      # 9: plastic with a lamp behind it
 			var lamped: bool = o.get("lamp", not white); var up := s.y * 0.5 - 0.0050
 			if lamped: bits.append(["s_lamp", Transform3D(Basis(), Vector3(0, up, 0)), Vector2.ZERO, -1])
 			var ls := str(o.get("cap", "")).split("|"); var cap := float(o.get("cap_size", 0.0036)); var wide := 0.0
@@ -210,6 +210,15 @@ func _build_strip(label: String, pr: HwKit.Print) -> void:
 	box = AABB(Vector3(-foot - 0.002, -foot - 0.002, 0), Vector3(foot * 2.0 + 0.004, foot * 2.0 + 0.004, z))
 	if k.begins_with("button"): box = AABB(Vector3(r.position.x, r.position.y if label == "" else -foot, 0), Vector3(r.size.x, foot * 2.0, z))
 	for q in names: var b: Rect2 = (q[0] as Rect2).grow(0.0020); box = box.merge(AABB(Vector3(b.position.x, b.position.y, 0), Vector3(b.size.x, b.size.y, 0.002)))
+
+## Other words on a key of a strip, or the same ones in another colour. note: small, at the right end of a long key.
+func recap(t: String, ink: Color, note := "") -> void:
+	var pr := HwKit.Print.new(); var s: Vector2 = hw.opts.strip; var cap := float(hw.opts.get("cap_size", 0.0036)); pr.part = 1; pr.z = 0.00938; cap *= minf(1.0, (s.x - 0.0060) / maxf(HwKit.width(t, cap), 0.001))
+	pr.text(t, Vector2.ZERO, cap, ink, 0.0, false); if note != "": pr.text(note, Vector2(s.x * 0.5 - 0.0110, 0.0), cap * 0.72, ink, 1.0, false)
+	letters.mesh = pr.commit()
+## A long key with a lamp behind it: lit while it can be used, dark while it cannot.
+func shine(c: Color, on: bool) -> void:
+	var l := HwKit.lin(c, seed_ * 0.137); body.set_instance_shader_parameter("tint", l); body.set_instance_shader_parameter("lit", Vector4(l.x, l.y, l.z, 1.5 if on else 0.0))
 
 ## Which name of a position lies under this point, or -1.
 func name_at(at: Vector2) -> int:

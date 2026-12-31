@@ -29,7 +29,7 @@ var status: Control                      ## everything about weather and runways
 var mode := "field"
 const CARDS := {&"APP": "res://panels/work_card_air.gd"}
 var _wire := Control.new()               ## the line from the card to its plane
-var _opened := {}                        ## the answer this page has opened by itself: {id, stack}
+var _opened := {}                        ## the answer this page has opened by itself: {id, kinds of orders}
 
 ## The parts stand from the beginning: the metal under the glass is made before anybody sees the page.
 func setup(ctx: Dictionary) -> void:
@@ -125,20 +125,22 @@ func _join() -> void:
 func _chosen(same: bool) -> void:
 	if same: return
 	if not _opened.is_empty() and (_brain.ac == null or _brain.ac.id != _opened.id): # nobody has touched what was opened: the next time it is opened anew, with what is true then
-		if untouched(_opened.stack): _brain._drafts.erase(_opened.id)
+		if _as_opened(_brain._drafts.get(_opened.id, [])): _brain._drafts.erase(_opened.id)
 		_opened = {}
 	_wish = _brain.ac.request if _brain.ac != null else &""; _open_answer()
 
 static func untouched(l: Array) -> bool: return l.all(func(c): return not "you" in c.get("_by", {}).values())
 ## True while only that is being said what this page has opened by itself: another order then takes its place instead of going with it.
-func only_opened() -> bool: return not _opened.is_empty() and _brain != null and _brain.ac != null and _brain.ac.id == _opened.id and _brain.stack == _opened.stack and untouched(_brain.stack)
+func only_opened() -> bool: return not _opened.is_empty() and _brain != null and _brain.ac != null and _brain.ac.id == _opened.id and _as_opened(_brain.stack)
+func _as_opened(l: Array) -> bool: return untouched(l) and l.map(func(c): return c.t) == _opened.kinds
 
 ## The usual answer lies open as soon as a plane is chosen. If something speaks against it, that stands there as a fact (talk_page.gd); what to do about it is the player's choice.
 func _open_answer() -> void:
 	if chosen() == null or not _brain.stack.is_empty() or _brain.can_correct() or _brain.wants_repeat() or _brain.reply().get("wait", false): return
 	var t: String = Answers.usual(_brain); if t == "": return
 	_brain.pick(t); if t in AIR and PanelCommon.guide(t) == 2: _all_three()
-	_opened = {"id": _brain.ac.id, "stack": _brain.stack} if not _brain.stack.is_empty() else {}
+	if _brain.open_count() == 0: _brain.close_editor(false)      # nothing is missing: the radio glass shows all orders, not the choices for one word
+	_opened = {"id": _brain.ac.id, "kinds": _brain.stack.map(func(c): return c.t)} if not _brain.stack.is_empty() else {}
 
 const AIR := ["HEADING", "ALTITUDE", "SPEED"]
 ## Turn, height and speed are one thought: what the game proposes for them opens together, but nothing that the plane does already.
@@ -152,8 +154,8 @@ func _all_three() -> void:
 ## It asks for something else now, or the usual answer has changed: what nobody has touched follows.
 func _keep_up() -> void:
 	var a := chosen(); if a == null or answer._hot != "": return
-	if a.request != _wish: _wish = a.request; if only_opened(): _brain.clear()
-	if _brain.stack.is_empty() and a.request != &"": _open_answer(); return
+	if a.request != _wish: _wish = a.request; _brain.left_empty = -1; if only_opened(): _brain.clear()
+	if _brain.stack.is_empty() and a.request != &"" and _brain.left_empty != a.id: _open_answer(); return
 	if only_opened(): var t: String = Answers.usual(_brain); if t != "" and _brain.cmd_of(t).is_empty(): _brain.clear(); _open_answer()
 
 const PLACES := ["entry", "at", "exit", "name", "short"]

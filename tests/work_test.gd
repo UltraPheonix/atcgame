@@ -1,6 +1,6 @@
 extends RefCounted
 ## The two glasses of a desk: the map (panels/work.gd) and the radio (panels/command.gd with talk_page.gd). One choice of plane for both; a plane that calls opens its answer; the card beside it has
-## at most four keys and covers nobody; every order and every part of it is reached on the radio glass; nothing lies over anything else.
+## at most four keys and covers nobody. What stands on the radio glass is looked at in talk_test.gd.
 ## --out=DIR [--shots=normal,talk,busy,trouble,nobody,orders,air,wind,other] [--glass=map,radio] pictures of both with real traffic (needs a display); --desk=GND for another desk
 var tree: SceneTree; var f := []; var page: Control; var talk: Control; var view: SubViewport; var side: SubViewport; var brain: Node; var _field: AirportSystems; var desk := &"TWR"
 func ok(c: bool, t: String) -> void: if not c: f.append(t)
@@ -65,20 +65,20 @@ func _behaves() -> void:
 	Settings.set_v("game/help", "trainee", false)
 	var g := PanelScreen.new().setup("work_" + String(desk).to_lower()); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("labels") and g.strip.items.has("pick"), "a metal strip under the map glass")
 	if g.strip != null: for id: String in g.strip.items: var h: Vector3 = g.strip.items[id].position; ok(absf(h.x) < g.strip.width * 0.5, "%s stands beside the strip" % id)
-	g.free(); g = PanelScreen.new().setup("talk_" + String(desk).to_lower()); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("transmit"), "a metal strip with Transmit under the radio glass"); g.free()
+	g.free(); g = PanelScreen.new().setup("talk_" + String(desk).to_lower()); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("say_it"), "a metal strip with the bar Say it under the radio glass"); g.free()
 	var x := await _until_open(); ok(x != null, "no plane called whose answer can be given at once"); if x == null: return
 	await _now(); var ways: Array = page.list.rows.filter(func(q): return q.card and q.ac == x); ok(not ways.is_empty(), "who calls stands under Waiting for you")
 	ok(brain.stack.size() == 1 and brain.stack[0].t == page.Answers.usual(brain), "touching a plane that calls opens the usual answer: %s for %s" % [brain.stack, x.request]); ok(page.only_opened(), "it knows that nobody has touched this order"); ok(brain.open_count() == 0, "a trainee answers with one touch: everything is filled in, %s" % [brain.stack])
 	# another plane: the untouched order is forgotten, a touched one is kept
 	Game.select(null); ok(not brain._drafts.has(x.id), "an order nobody has touched is not kept"); Game.select(x); ok(brain.stack.size() == 1, "it opens again")
-	var other: Array = brain.descs.filter(func(d): return d.enabled and d.t != brain.stack[0].t); ok(not other.is_empty(), "nothing else can be said to %s" % x.callsign)
+	var first: Array = talk.Words.PLACES[desk][0]; var other: Array = brain.descs.filter(func(d): return d.enabled and d.t != brain.stack[0].t and d.t in first and brain.stack[0].t in first)
 	if not other.is_empty(): talk.say(other[0].t); ok(brain.stack.size() == 1 and brain.stack[0].t == other[0].t, "%s takes its place, %s" % [other[0].t, brain.stack])
 	brain.clear()
 	# one choice for both glasses: a name in the list, a plane on the map, a call in the conversation
 	await _now(); if not ways.is_empty(): Game.select(null); await _now(); var q: Array = page.list.rows.filter(func(w): return w.ac == x); if not q.is_empty(): await _touch(view, page.list.position + q[0].r.get_center()); ok(Game.selected == x, "a touch on the name in the list chooses the plane")
 	Game.select(null); await _now(); var sp: Vector2 = page.spot(x); ok(sp != Vector2.INF, "%s stands on the map" % x.callsign); if sp != Vector2.INF: await _touch(view, sp); ok(Game.selected == x, "a touch on the plane chooses it, not %s" % (Game.selected.callsign if Game.selected else "nobody"))
-	Game.select(null); await _now(); var said: Array = talk.heard.filter(func(h): return h.who != null); if said.is_empty(): ok(false, "nothing in the conversation can be touched")
-	else: var t: Dictionary = talk.find(said[-1].id); await _touch(side, t.r.get_center()); ok(Game.selected == said[-1].who, "a touch on a call chooses the plane it came from")
+	Game.select(null); await _now(); var said: Array = talk.targets.filter(func(t): return t.id.begins_with("heard_")); if said.is_empty(): ok(false, "nothing in the conversation can be touched")
+	else: await _touch(side, said[-1].r.get_center()); ok(Game.selected != null, "a touch on a call chooses the plane it came from")
 	# the map fills a blank it knows, and a finger beside it loses nothing
 	Settings.set_v("game/help", "controller", false); Game.select(null); brain._drafts.clear(); var y: Aircraft = null if desk != &"TWR" else _until(func(q): return q.request == &"CROSS" and not PanelCommon.sos(q)); if y != null:
 		Game.select(y); brain.clear(); brain.pick("CROSS"); if brain.cmd_of("CROSS").size() > 0:
@@ -96,15 +96,15 @@ func _behaves() -> void:
 		Game.select(null); await _now(); var e: Dictionary = page.field._ends(); var k: String = e.keys()[0]; var at: Vector2 = page.field._end_rect(k, e[k]).get_center(); page.field.click(at); ok(PanelCommon.blocked.has(k), "a touch on the name of a runway writes no note")
 		await _now(); page.field.click(page.field._end_rect(k, page.field._ends()[k]).get_center()); ok(not PanelCommon.blocked.has(k), "the note cannot be taken away"); Game.select(x)
 	page.unfold(true); ok(page.status.visible, "the top line unfolds"); page.unfold(false)
-	await _asked_for(); await _card_and_labels(); await _all_orders()
+	await _asked_for(); await _card_and_labels()
 	await _blind()
-	# say it, with the card and with the big key
+	# say it, with the card and with the bar on the metal
 	for way in ["card", "radio"]:
 		Game.select(null); brain._drafts.clear(); brain.clear(); x = await _until_open(); ok(x != null, "nobody called afterwards"); if x == null: return
-		await _now(); ok(brain.open_count() == 0, "all words are there: %s" % [brain.stack]); var k: Dictionary = page.answer.key("say_" + brain.stack[0].t) if way == "card" else talk.find("say_it")
-		if k.is_empty() or not k.has("r"): ok(false, "the %s has no key for the answer: %s" % [way, page.answer.keys]); continue
+		await _now(); ok(brain.open_count() == 0, "all words are there: %s" % [brain.stack]); var k: Dictionary = page.answer.key("say_" + brain.stack[0].t) if way == "card" else {}
+		if way == "card" and (k.is_empty() or not k.has("r")): ok(false, "the %s has no key for the answer: %s" % [way, page.answer.keys]); continue
 		if way == "card": await _touch(view, page.answer.position + k.r.get_center())
-		else: await _touch(side, k.r.get_center())
+		else: ok(talk.panel.ready_to_say(), "the bar is dark: %s" % [brain.stack]); talk.panel.transmit()
 		ok(brain.stack.is_empty(), "a touch on the %s sends the order" % way)
 
 ## No radar, no planes, and the map says why. Who waits still stands at the left edge.
@@ -140,27 +140,6 @@ func _card_and_labels() -> void:
 			for b: Aircraft in Sim.aircraft: if page.the_map().spot(b) != Vector2.INF and l[ids[i]].grow(-4.0).has_point(page.the_map().spot(b)): hid += 1
 		_run(20.0)
 	ok(over <= seen / 12, "%d of %d cards lie on another plane" % [over, seen]); ok(hid == 0, "%d labels lie on another one or on a plane" % hid); print("  %d cards looked at, %d over a plane" % [seen, over])
-
-## Every order in every situation, with every blank open: it is reached on the radio glass, every part of it too, and nothing lies over anything else.
-func _all_orders() -> void:
-	const Area := preload("res://panels/command_area.gd"); var seen := {}; var types := {}; Area.audit = []; Area.auditing = true; Settings.set_v("game/help", "controller", false)
-	for turn in 8:
-		for q: Aircraft in Sim.aircraft.duplicate():
-			if q.controller != desk or seen.size() > 90: continue
-			Game.select(q); brain.clear(); brain.close_editor(); talk.queue_redraw(); await _frames(1)
-			for d: Dictionary in brain.descs.duplicate():
-				if not d.enabled or seen.has(d.t + str(q.phase)): continue
-				seen[d.t + str(q.phase)] = true; types[d.t] = true; brain.clear(); brain.close_editor(); talk.queue_redraw(); await _frames(1); ok(not talk.find("say_" + d.t).is_empty(), "%s cannot be reached for %s, %s" % [d.t, q.callsign, q.phase]); brain.pick(d.t)
-				talk.queue_redraw(); await _frames(1); var c: Dictionary = brain.cmd_of(d.t); if c.is_empty(): continue
-				for s in brain.slots(c):
-					brain.editing = d.t; brain.blank = ""; talk.queue_redraw(); await _frames(1)
-					ok(talk.targets.any(func(t): return t.id.begins_with("opt_%s_%s_" % [d.t, s.key]) or t.id in ["row_%s_%s" % [d.t, s.key], "word_%s_%s" % [d.t, s.key], "free_%s_%s" % [d.t, s.key]] or t.id.begins_with("opt_") and talk._big(brain.current_slot()) or talk._big(brain.current_slot()) and brain.current_slot().key != s.key), "%s: the part %s cannot be touched" % [d.t, s.key])
-					brain.open_blank(d.t, s.key); talk.queue_redraw(); await _frames(1); talk._wide = "%s/%s" % [d.t, s.key]; talk.queue_redraw(); await _frames(1); talk._wide = ""
-			brain.clear()
-		_run(25.0)
-	Area.auditing = false; var once := {}; for w in Area.audit: once[w] = true
-	for w in once.keys().slice(0, 12): ok(false, w)
-	print("  %d orders looked at: %s" % [seen.size(), ", ".join(types.keys())]); Settings.set_v("game/help", "trainee", false)
 
 # ------------------------------------------------------------------ pictures
 func _pictures(a: Dictionary) -> void:

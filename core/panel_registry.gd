@@ -3,22 +3,21 @@ extends RefCounted
 ## Every screen in the tower: which script draws it, its pixel size, its physical size (m) and context handed to setup(ctx).
 
 const P := {
-	# The four stations: voice panel, map, radio (ONE_SCREEN.md), 0.45 mm per pixel, see docs/screens/KIT.md. The separate screens from before (strips_, asde_, radar_, command_, bar_, ...) are further down:
+	# The four stations: voice panel, map, radio (ONE_SCREEN.md), 0.45 mm per pixel, see docs/screens/KIT.md. The separate screens from before (strips_, asde_, radar_, bar_, ...) are further down:
 	# they stand on no desk any more, but the new glasses are built on some of their scripts, and tests use them.
 	# A script that does not exist yet is shown as black glass with its name.
-	# the two glasses of a desk: the map with everybody on it (panels/work.gd), and beside it the radio (panels/talk_page.gd). What is chosen on one is chosen on the other
+	# the two glasses of a desk: the map with everybody on it (panels/work.gd), and beside it the radio (panels/command.gd with talk_page.gd). What is chosen on one is chosen on the other
 	"work_twr": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"TWR"}, "title": "Tower"},
-	"talk_twr": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"TWR", "page": "res://panels/talk_page.gd"}, "title": "Radio"},
+	"talk_twr": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"TWR"}, "title": "Radio"},
 	"work_gnd": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"GND"}, "title": "Ground"},
-	"talk_gnd": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"GND", "page": "res://panels/talk_gnd.gd"}, "title": "Radio"},
+	"talk_gnd": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"GND"}, "title": "Radio"},
 	"work_app": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"APP"}, "title": "Approach"},
-	"talk_app": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"APP", "page": "res://panels/talk_app.gd"}, "title": "Radio"},
+	"talk_app": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"APP"}, "title": "Radio"},
 	"work_del": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"DEL"}, "title": "Delivery"},
-	"talk_del": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"DEL", "page": "res://panels/talk_del.gd"}, "title": "Radio"},
+	"talk_del": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"DEL"}, "title": "Radio"},
 	"strips_del": {"script": "res://panels/strips.gd", "res": Vector2i(689, 1040), "size": Vector2(0.31, 0.468), "strip": {"width": 0.284, "x": -0.020}, "ctx": {"position": &"DEL"}, "title": "Planes"},
 	"delivery": {"script": "res://panels/delivery.gd", "res": Vector2i(1378, 1040), "size": Vector2(0.62, 0.468), "strip": {"width": 0.545}, "ctx": {"position": &"DEL"}, "title": "Flight plan"},
 	"departures_del": {"script": "res://panels/departures.gd", "res": Vector2i(849, 1040), "size": Vector2(0.382, 0.468), "strip": {"width": 0.356, "x": 0.017}, "ctx": {"position": &"DEL"}, "title": "Departures"},
-	"command_del": {"script": "res://panels/command.gd", "res": Vector2i(640, 1040), "size": Vector2(0.288, 0.468), "ctx": {"position": &"DEL"}, "title": "Talk"},
 	"bar_del_l": {"script": "res://panels/status_bar.gd", "res": Vector2i(1789, 140), "size": Vector2(0.805, 0.063), "ctx": {"position": &"DEL", "part": "left"}, "title": "Status bar"},
 	"bar_del": {"script": "res://panels/status_bar.gd", "res": Vector2i(1911, 140), "size": Vector2(0.86, 0.063), "ctx": {"position": &"DEL", "part": "middle"}, "title": "Status bar"},
 	"bar_del_r": {"script": "res://panels/status_bar.gd", "res": Vector2i(1789, 140), "size": Vector2(0.805, 0.063), "ctx": {"position": &"DEL", "part": "right"}, "title": "Status bar"},
@@ -26,7 +25,6 @@ const P := {
 	"strips_gnd": {"script": "res://panels/strips.gd", "res": Vector2i(689, 1040), "size": Vector2(0.31, 0.468), "strip": {"width": 0.284, "x": -0.020}, "ctx": {"position": &"GND"}, "title": "Planes"},
 	"asde_gnd": {"script": "res://panels/surface.gd", "res": Vector2i(1378, 1040), "size": Vector2(0.62, 0.468), "strip": {"width": 0.545}, "ctx": {"position": &"GND"}, "title": "Ground"},
 	"gates_gnd": {"script": "res://panels/gates.gd", "res": Vector2i(849, 1040), "size": Vector2(0.382, 0.468), "strip": {"width": 0.356, "x": 0.017}, "ctx": {"position": &"GND"}, "title": "Gates"},
-	"command_gnd": {"script": "res://panels/command.gd", "res": Vector2i(640, 1040), "size": Vector2(0.288, 0.468), "ctx": {"position": &"GND"}, "title": "Talk"},
 	"bar_gnd_l": {"script": "res://panels/status_bar.gd", "res": Vector2i(1789, 140), "size": Vector2(0.805, 0.063), "ctx": {"position": &"GND", "part": "left"}, "title": "Status bar"},
 	"bar_gnd": {"script": "res://panels/status_bar.gd", "res": Vector2i(1911, 140), "size": Vector2(0.86, 0.063), "ctx": {"position": &"GND", "part": "middle"}, "title": "Status bar"},
 	"bar_gnd_r": {"script": "res://panels/status_bar.gd", "res": Vector2i(1789, 140), "size": Vector2(0.805, 0.063), "ctx": {"position": &"GND", "part": "right"}, "title": "Status bar"},
@@ -34,7 +32,6 @@ const P := {
 	"strips_twr": {"script": "res://panels/strips.gd", "res": Vector2i(689, 1040), "size": Vector2(0.31, 0.468), "strip": {"width": 0.284, "x": -0.020}, "ctx": {"position": &"TWR"}, "title": "Planes"},
 	"asde_twr": {"script": "res://panels/surface.gd", "res": Vector2i(1378, 1040), "size": Vector2(0.62, 0.468), "strip": {"width": 0.545}, "ctx": {"position": &"TWR"}, "title": "Ground"},
 	"radar_twr": {"script": "res://panels/radar.gd", "res": Vector2i(849, 1040), "size": Vector2(0.382, 0.468), "strip": {"width": 0.356, "x": 0.017}, "ctx": {"position": &"TWR"}, "title": "Air"},
-	"command_twr": {"script": "res://panels/command.gd", "res": Vector2i(640, 1040), "size": Vector2(0.288, 0.468), "ctx": {"position": &"TWR"}, "title": "Talk"},
 	"bar_twr_l": {"script": "res://panels/status_bar.gd", "res": Vector2i(1789, 140), "size": Vector2(0.805, 0.063), "ctx": {"position": &"TWR", "part": "left"}, "title": "Status bar"},
 	"bar_twr": {"script": "res://panels/status_bar.gd", "res": Vector2i(1911, 140), "size": Vector2(0.86, 0.063), "ctx": {"position": &"TWR", "part": "middle"}, "title": "Status bar"},
 	"bar_twr_r": {"script": "res://panels/status_bar.gd", "res": Vector2i(1789, 140), "size": Vector2(0.805, 0.063), "ctx": {"position": &"TWR", "part": "right"}, "title": "Status bar"},
@@ -42,7 +39,6 @@ const P := {
 	"strips_app": {"script": "res://panels/strips.gd", "res": Vector2i(689, 1040), "size": Vector2(0.31, 0.468), "strip": {"width": 0.284, "x": -0.020}, "ctx": {"position": &"APP"}, "title": "Planes"},
 	"radar_app": {"script": "res://panels/radar.gd", "res": Vector2i(1378, 1040), "size": Vector2(0.62, 0.468), "strip": {"width": 0.545}, "ctx": {"position": &"APP"}, "title": "Air"},
 	"order_app": {"script": "res://panels/landing_order.gd", "res": Vector2i(849, 1040), "size": Vector2(0.382, 0.468), "strip": {"width": 0.356, "x": 0.017}, "ctx": {"position": &"APP"}, "title": "Landing order"},
-	"command_app": {"script": "res://panels/command.gd", "res": Vector2i(640, 1040), "size": Vector2(0.288, 0.468), "ctx": {"position": &"APP"}, "title": "Talk"},
 	"bar_app_l": {"script": "res://panels/status_bar.gd", "res": Vector2i(1789, 140), "size": Vector2(0.805, 0.063), "ctx": {"position": &"APP", "part": "left"}, "title": "Status bar"},
 	"bar_app": {"script": "res://panels/status_bar.gd", "res": Vector2i(1911, 140), "size": Vector2(0.86, 0.063), "ctx": {"position": &"APP", "part": "middle"}, "title": "Status bar"},
 	"bar_app_r": {"script": "res://panels/status_bar.gd", "res": Vector2i(1789, 140), "size": Vector2(0.805, 0.063), "ctx": {"position": &"APP", "part": "right"}, "title": "Status bar"},
@@ -120,5 +116,5 @@ const P := {
 	# ---- end new floors ----
 }
 ## The separate screens the desks had before the two glasses, by their first word; and all the others, that really stand in the tower.
-const OLD := ["strips", "asde", "radar", "gates", "order", "departures", "command", "bar", "delivery"]
+const OLD := ["strips", "asde", "radar", "gates", "order", "departures", "bar", "delivery"]
 static func standing() -> Array: return P.keys().filter(func(id: String) -> bool: return not id.get_slice("_", 0) in OLD)

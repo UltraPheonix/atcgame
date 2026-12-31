@@ -4,7 +4,7 @@ extends PanelCommon
 ## Where the card stands decides work.gd; it says how large it wants to be, beside or below each other (sizes()).
 
 const Answers := preload("res://panels/work_answers.gd")
-const Page := preload("res://panels/talk_page.gd")
+const Words := preload("res://panels/talk_words.gd")
 const Way := preload("res://panels/work_route.gd")
 const Style := UiKit.Style
 const PAD := 14.0
@@ -42,7 +42,7 @@ func fill() -> bool:
 	if due.get("calling", false): _time = UiKit.mmss(Sim.time - due.since)
 	var bad := PanelCommon.sos(_ac); if bad: _facts = _known(_ac)
 	_quote = _last(_ac) if due.get("calling", false) and not bad else {}; if not _quote.is_empty() and float(_quote.time) < _ac.request_time - 1.0: _quote = {}      # what it said long ago is not what it wants now
-	_words = PanelCommon.trouble(_ac) if bad else "\u201c%s\u201d" % short(str(_quote.text), _ac) if not _quote.is_empty() else _state(_ac)
+	_words = PanelCommon.trouble(_ac) if bad else "\u201c%s\u201d" % Words.short(str(_quote.text), _ac) if not _quote.is_empty() else _state(_ac)
 	var now := hash([_ac.id, _ac.phase, _ac.request, b.stack, b._sig, b.help(), int(Sim.time * 0.5)]); if now != _of or b.stack.is_empty() != _bare: _of = now; _bare = b.stack.is_empty(); _keys_of(b)
 	_other_keys(b); return _new()
 func _other_keys(_b: Node) -> void: pass
@@ -85,12 +85,6 @@ static func _known(a: Aircraft) -> Array:
 func _last(a: Aircraft) -> Dictionary:
 	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 160), -1): var m: Dictionary = Radio.log[i]; if int(m.get("ac_id", -1)) == a.id and m.get("from", "") == "PILOT" and m.pos == position_id: return m
 	return {}
-## Without the names both begin with: "Ready to cross, please."
-static func short(t: String, a: Aircraft) -> String:
-	var said := Phraseology.callsign_text(a)
-	for i in 2: for n: String in ["Halden Tower", "Halden Ground", "Halden Approach", "Halden Departure", "Halden Delivery", "Tower", "Ground", "Approach", "Delivery", said, a.callsign, "hello", "good evening", "good morning", "good afternoon"]:
-		if t.to_lower().begins_with(n.to_lower() + ","): t = t.substr(n.length() + 1).strip_edges()
-	t = t.trim_suffix(", " + said + ".").trim_suffix(", " + said); return t.left(1).to_upper() + t.substr(1)
 func _state(a: Aircraft) -> String:
 	var t := Answers.doing(a); if a.phase in [Aircraft.Phase.LINED_UP, Aircraft.Phase.TAKEOFF_ROLL]: t += " on " + a.assigned_runway
 	if a.phase == Aircraft.Phase.FINAL: t += ", %s, %d miles" % [StripLogic.landing_runway(a), maxi(roundi(PanelCommon.final_nm(a)), 0)]

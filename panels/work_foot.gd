@@ -41,5 +41,5 @@ func paint() -> void:
 	if UiKit.width(l[0], Style.S_HEAR) <= r.size.x: UiKit.label(self, r, l[0], Style.S_HEAR, UiKit.TEXT)
 	else: _two(l[0], r, Style.S_NOTE, UiKit.TEXT)
 func _two(t: String, r: Rect2, fs: int, col: Color) -> void:
-	var l := UiKit.wrap(t, r.size.x, fs); if l.size() > 2: l = l.slice(0, 2); l[1] = preload("res://panels/command_page.gd")._short(l[1] + " ...", r.size.x, fs)
+	var l: Array = preload("res://panels/talk_words.gd").lines(t, r.size.x, fs, 2)
 	for i in l.size(): UiKit.label(self, Rect2(r.position.x, 6.0 + i * (r.size.y - 12.0) / l.size(), r.size.x, (r.size.y - 12.0) / l.size()), l[i], fs, col)

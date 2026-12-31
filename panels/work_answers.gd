@@ -11,7 +11,8 @@ const INSTEAD := {"TAKEOFF": ["LUAW"], "LAND": ["CONTINUE"]}
 const ALSO := {"CROSS": ["HOLD_POSITION", "CONTACT"], "TAKEOFF": ["LUAW", "HOLD_POSITION"], "LUAW": ["TAKEOFF", "HOLD_POSITION"], "LAND": ["CONTINUE", "GO_AROUND"], "CONTINUE": ["LAND", "GO_AROUND"], "EXIT": ["CONTACT"], "CONTACT": ["HOLD_POSITION", "CROSS"],
 	"PUSHBACK": ["STANDBY", "CONTACT"], "TAXI": ["HOLD_POSITION", "GIVE_WAY"], "TAXI_GATE": ["HOLD_POSITION", "GIVE_WAY"], "CLEARANCE": ["STANDBY", "SAY_AGAIN"]}
 const REST := ["CANCEL_TAKEOFF", "GO_AROUND", "CONTINUE_TAXI", "CROSS", "TAXI_GATE", "TAXI", "PUSHBACK", "HOLD_POSITION", "GIVE_WAY", "CONTACT", "EXIT", "TRAFFIC", "WIND"]
-const LEAD := preload("res://panels/command_page.gd").LEAD
+const Words := preload("res://panels/talk_words.gd")
+const LEAD := Words.LEAD
 
 # ------------------------------------------------------------------ what it wants
 ## The runway end one speaks of: "27L" and not "09R/27L"
@@ -114,7 +115,7 @@ static func words(c: Dictionary, a: Aircraft) -> String:
 		"SAY_AGAIN": return "Say again"
 		"TRAFFIC": return "Traffic near it"
 		"WIND": return "Tell the wind"
-	return preload("res://panels/command_page.gd").NAMES.get(c.t, str(c.t).capitalize().to_lower().capitalize())
+	return Words.NAMES.get(c.t, str(c.t).capitalize().to_lower().capitalize())
 ## The letters of a way, without the holding point it ends at: that one is the goal.
 static func way(c: Dictionary) -> Array:
 	var l: Array = c.get("via", []).duplicate(); if not l.is_empty() and str(l[-1]) == str(c.get("entry", "")): l.pop_back()

@@ -1,5 +1,5 @@
 extends "res://tests/command_touch_test.gd"
-## A shift at the Tower desk played only by touching the command screen: every caller and every plane that needs something is handled in
+## A shift at the Tower desk played only by touching the radio glass: every caller and every plane that needs something is handled in
 ## the order the screen shows them, a touch takes 0.7 s, reading a new aircraft 1.5 s. Nobody may be sent around by the player's fault.
 ## --minutes=15 --level=trainee|controller|expert --shift_seed=11
 const TOUCH_S := 0.7
@@ -16,8 +16,12 @@ func _watch() -> void:
 	for a: Aircraft in Sim.aircraft:
 		if a.phase == Aircraft.Phase.GO_AROUND and not around.has(a.callsign): around[a.callsign] = "%s at %s (cleared %s)" % [Sim.nav.st(a).ga_reason if Sim.get("nav") and Sim.nav.has_method("st") else "?", UiKit.mmss(Sim.time), a.cleared_land]
 
-func tap(p: StringName, n: String, id: String, at := Vector2(0.5, 0.5)) -> bool:
-	var hit: bool = await super(p, n, id, at)
+func tap(p: StringName, id: String) -> bool:
+	var hit: bool = await super(p, id)
+	if hit: _sec(TOUCH_S)
+	return hit
+func press(p: StringName, id: String) -> bool:
+	var hit: bool = await super(p, id)
 	if hit: _sec(TOUCH_S)
 	return hit
 
@@ -48,8 +52,7 @@ func run() -> Array:
 
 ## The first card on the screen that something can be done about.
 func _next_job(next: Dictionary) -> Dictionary:
-	var rail := area(&"TWR", "rail"); rail.hot = ""; rail.update()
-	for x in rail.list:
+	for x in brain.due(&"TWR"):
 		if Sim.time < next.get(x.ac.id, 0.0) or Radio.in_conversation(x.ac): continue
 		if _job(x.ac).is_empty(): next[x.ac.id] = Sim.time + 3.0; continue
 		return x
@@ -63,17 +66,17 @@ func _job(a: Aircraft) -> Dictionary:
 	return best
 
 func _handle(a: Aircraft, next: Dictionary) -> void:
-	_sec(1.5); await wait(1); area(&"TWR", "rail").update(true); await wait(2)
+	_sec(1.5); await wait(1); glass(&"TWR").update(true); await wait(2)
 	if a.controller != &"TWR": return
-	if not await tap(&"TWR", "rail", "call_%d" % a.id): Game.select(a); taps += 1; _sec(TOUCH_S); await wait(2)       # its row on the Planes screen, one touch as well
+	var at: int = -1; for i in glass(&"TWR").band.size(): if glass(&"TWR").band[i].ac == a: at = i
+	if at < 0 or not await tap(&"TWR", "band_%d" % at): Game.select(a); taps += 1; _sec(TOUCH_S); await wait(2)       # on the map or in its list, one touch as well
 	var d := _job(a)
 	if d.is_empty(): next[a.id] = Sim.time + 3.0; Game.select(null); return
 	if a.request != &"": waits.append(Sim.time - a.request_time)
 	var before: int = fails.size()
-	if brain.cmd_of(d.t).is_empty(): await build(&"TWR", d, a)
-	else: while not brain.current_slot().is_empty(): var w := plan(d, a, &"TWR"); if not await enter(&"TWR", w.get(brain.blank, "")): break
+	await build(&"TWR", d, a)
 	next[a.id] = Sim.time + 6.0
 	if a.controller != &"TWR" or brain.stack.is_empty(): return
 	if not brain.ready_to_send(): fails.resize(before); fails.append("%s: blanks stay open: %s" % [d.t, brain.open_blanks(brain.cmd_of(d.t)).map(func(s): return s.key)])
-	await tap(&"TWR", "foot", "transmit"); sent[d.t] = sent.get(d.t, 0) + 1; brain.clear()
+	await press(&"TWR", "say_it"); sent[d.t] = sent.get(d.t, 0) + 1; brain.clear()
 	await wait(1)
