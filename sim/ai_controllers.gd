@@ -446,10 +446,11 @@ func _taxi_in(a: Aircraft, field: Array) -> Dictionary:
 ## Told to hold position by whoever had this desk before; nobody else is going to release it.
 func _held_back(a: Aircraft) -> bool:
 	var st := _state(a)
-	return st != null and st.hold_cmd and not a.phase in [P.PARKED, P.ARRIVED] and (a.phase == P.PUSHBACK or not a.tags.get("tug", false)) and not refused(a, "CONTINUE_TAXI", 10.0)
+	return st != null and st.hold_cmd and not a.tags.has("stuck") and not a.phase in [P.PARKED, P.ARRIVED] and (a.phase == P.PUSHBACK or not a.tags.get("tug", false)) and not refused(a, "CONTINUE_TAXI", 10.0)
 
 ## Somebody has been standing nose to nose for a while: send one of them another way.
 func _unstick(a: Aircraft, field: Array) -> Dictionary:
+	if a.tags.has("stuck"): return {}                  # it stands there with a flat tyre: words do not help
 	if (a.phase == P.PUSHBACK or a.taxi_nodes.size() < 2) and _held_back(a): return _act(a, [{"t": "CONTINUE_TAXI"}], "Nothing holds it any more: let it continue", 52.0)
 	if not a.phase in [P.TAXI_OUT, P.TAXI_IN] or a.taxi_nodes.size() < 2 or a.gs > 1.0: return {}
 	var st := _state(a)

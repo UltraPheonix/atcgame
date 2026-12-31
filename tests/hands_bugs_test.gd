@@ -199,7 +199,7 @@ func _first_shift() -> void:
 
 ## The hint of the first sit names the key that always works, and only where there is a window.
 func _look() -> void:
-	var was: Variant = Settings.get_v("game/hints"); Settings.set_v("game/hints", true, false); await shift(); p._told = false; told.clear()
+	var was: Variant = Settings.get_v("game/hints"); Settings.set_v("game/hints", true, false); Settings.set_v("game/learnt", {}, false); await shift(); p._told = false; told.clear()
 	await sit(&"APP"); ok(not has(told, "to look at the plane"), "a hint about looking out in a room without windows"); ok(not p._told, "the hint is used up in the radar room")
 	await sit(&"GND"); var l := told.filter(func(s: String) -> bool: return s.contains("to look at the plane")); ok(l.size() == 1 and l[0].contains("Option"), "at Ground, where V means Give way, it says %s" % [l]); Settings.set_v("game/hints", was, false)
 

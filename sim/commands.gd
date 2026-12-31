@@ -255,6 +255,7 @@ func execute(ac: Aircraft, cmd: Dictionary) -> Dictionary:
 	if st == null: return _no("Not on this frequency")
 	if ac.phase == P.CRASHED: return _no("No answer")
 	if ac.tags.has("excursion") and str(cmd.get("t", "")) in DRIVES: return _no("We cannot move, we stay where we are")
+	if ac.tags.has("stuck") and str(cmd.get("t", "")) in DRIVES and cmd.t != "CONTACT": return _no(str(ac.tags.stuck))
 	cmd = InstructionBook.to_sim(cmd)
 	var doubt := _noticed(ac, st, cmd)
 	if doubt != "": return _no(doubt)
