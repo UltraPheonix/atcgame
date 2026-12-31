@@ -175,9 +175,28 @@ func sound(name_: String) -> AudioStream:
 		var path: String = DIR + f + "." + d[0]
 		var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
 		if s == null and not _missing.has(f): _missing[f] = true; push_warning("Audio: missing file " + path)
-		if s is AudioStreamOggVorbis: s.loop = d[2]
-		_streams[f] = s
+		_keep(f, s, d[2])
 	return _streams[f]
+func _keep(f: String, s: AudioStream, loop: bool) -> void:
+	if s is AudioStreamOggVorbis: s.loop = loop
+	_streams[f] = s
+
+## Every sound is read from the disk in the background when the first shift has begun, one after the other: the first engine that starts must not hold up a picture.
+var _ahead: Variant = null               ## [[file, extension, loop], ...] still to read
+var _reading := []
+func _read_ahead() -> void:
+	if _ahead == null:
+		_ahead = []
+		for n: String in Sounds.T:
+			for i in maxi(1, int(Sounds.T[n][1])): _ahead.append([n if Sounds.T[n][1] == 0 else "%s_%d" % [n, i + 1], Sounds.T[n][0], Sounds.T[n][2]])
+	if not _reading.is_empty():
+		var path: String = DIR + _reading[0] + "." + _reading[1]; var at := ResourceLoader.load_threaded_get_status(path)
+		if at == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
+		if at == ResourceLoader.THREAD_LOAD_LOADED: var s: AudioStream = ResourceLoader.load_threaded_get(path); if not _streams.has(_reading[0]): _keep(_reading[0], s, _reading[2])
+		_reading = []
+	while _reading.is_empty() and not _ahead.is_empty():
+		var q: Array = _ahead.pop_front(); var path: String = DIR + q[0] + "." + q[1]
+		if not _streams.has(q[0]) and ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK: _reading = q
 
 func _too_soon(n: String, ms: int) -> bool:
 	var t := Time.get_ticks_msec()
@@ -252,6 +271,7 @@ func _process(delta: float) -> void:
 		_later[i].t -= delta
 		if _later[i].t <= 0.0: var f: Callable = _later[i].do; _later.remove_at(i); f.call()
 	_ambience(delta); _run_alarms(delta)
+	if Game.state == Game.State.SHIFT and (_ahead == null or not _reading.is_empty() or not _ahead.is_empty()): _read_ahead()
 	_craft_t -= delta
 	if _craft_t <= 0.0: _craft_t = 0.25; _choose_craft(); _find_siren()
 
