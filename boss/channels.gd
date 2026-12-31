@@ -141,8 +141,9 @@ func quiet(id: String) -> bool: return ch[id].q.is_empty() and (ch[id].cur.is_em
 func mine(id: String, text: String, how := "", ac := 0) -> void: _put(id, "boss", text, {"me": true, "ac": ac, "how": how if how != "" else {"air": "air", "wire": "wire", "room": "room"}.get(kind(id), "set"), "voice": how != "hall"})
 func _put(id: String, who: String, text: String, o := {}) -> void:
 	var c: Dictionary = ch[id]; text = text.strip_edges(); if text == "": return
-	for k in range(c.log.size() - 1, maxi(-1, c.log.size() - 4), -1): if c.log[k].text == text and o.get("written", false): return
-		elif c.log[k].text == text and c.log[k].who == who and b.time - c.log[k].t < (12.0 if o.get("me", false) or id in AIR or id == "guard" else 60.0): return      # the same sentence on two ways is one sentence
+	for k in range(c.log.size() - 1, maxi(-1, c.log.size() - 4), -1):
+		if c.log[k].text != text: continue
+		if o.get("written", false) or c.log[k].who == who and b.time - c.log[k].t < (12.0 if o.get("me", false) or id in AIR or id == "guard" else 60.0): return      # the same sentence on two ways is one sentence
 	var e := {"t": b.time, "who": who, "name": o.get("name", called(who)), "text": text, "me": o.get("me", false), "ac": o.get("ac", 0), "how": o.get("how", {"air": "air", "wire": "wire", "room": "room", "tape": "tape"}.get(kind(id), "set")), "lvl": maxi(int(o.get("lvl", 0)), weight(text) if not o.get("me", false) else 0), "until": b.time + float(o.get("dur", seconds(text)))}
 	if o.get("voice", false) and ear != null: var s := ear.length(id, text); if s > 0.0: e.until = b.time + (s + 0.5) * maxf(1.0, Sim.time_scale)
 	if not o.get("voice", false) and c.q.any(func(n: Array) -> bool: return n[0] == who and n[2].get("talk", false)): c.q = c.q.filter(func(n: Array) -> bool: return not n[2].get("talk", false))      # he had to say something else: the small talk ends there
