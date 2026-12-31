@@ -5,7 +5,7 @@ extends RefCounted
 var b: BossBrain
 var rate := 30                           ## landings an hour we have agreed with Center
 var wish := 0
-var back := {}                           ## fewer planes for a while: {was, set, t}. At t Center goes back to the old number, unless somebody has changed it meanwhile
+var back := {}                           ## fewer planes for a while: {was, set, t}. At t, and when we can take them again, Center goes back to the old number, unless somebody has changed it meanwhile
 var turning := 0.0                       ## s until the turn is through
 var until := {}                          ## pair -> t: closed by the boss until then, 0 = until opened
 var seen := {}                           ## pair -> t of the last inspection
@@ -57,7 +57,11 @@ func set_rate(n: int, _sure := false) -> Dictionary:
 func fewer(n: int, s: float) -> Dictionary:
 	wish = 0; if not back.is_empty() and rate == back.set: back.t = b.time + s; return b.yes("Another %s, then. Not one more than %d." % [b.span(s), rate], "center")
 	if rate <= n: return b.no("You're down to %d an hour already." % rate, "center")
-	back = {"was": rate, "set": n, "t": b.time + s}; rate = n; b.touch("runways"); return b.yes("Bay Center. %s an hour, for %s." % [BossBrain.up(_many(n)), BossBrain.low(b.span(s))], "center")
+	lower(n, b.time + s); return b.yes("Bay Center. %s an hour, for %s." % [BossBrain.up(_many(n)), BossBrain.low(b.span(s))], "center")
+## Not more than n an hour until t: Center does it by itself, whoever has asked for it
+func lower(n: int, t: float) -> void:
+	wish = 0; if rate <= n: return
+	back = {"was": back.was if not back.is_empty() and rate == back.set else rate, "set": n, "t": t}; rate = n; b.touch("runways")
 func more(n: int) -> Dictionary:
 	wish = 0; if Sim.time < b.w.stop_until: b.w.stop_until = 0.0; b.touch("runways"); return b.yes("Good to hear. The first ones turn in now.", "center")
 	if not back.is_empty() and rate == back.set: n = back.was
@@ -114,7 +118,7 @@ func tick(dt: float) -> void:
 		else: b.say("liaison", "Center says no. They don't believe we can take %d." % wish, "phone")
 		wish = 0; b.touch("runways")
 	if not back.is_empty() and b.time > back.t:
-		if rate == back.set: rate = back.was; b.say("center", "Bay Center. Your quarter of an hour's up. It's %s an hour again." % _many(rate), "phone"); b.touch("runways")
-		back = {}
+		if rate != back.set: back = {}
+		elif _agrees(back.was): rate = back.was; b.say("center", b.lines.pick(["Bay Center. We're back to %s an hour for you." % _many(rate), "Bay Center. That's over, then. It's %s an hour again." % _many(rate)]), "phone"); b.touch("runways"); back = {}
 	for p in until.keys(): if until[p] > 0.0 and b.time > until[p]: b.w.open_runway(p, "boss"); until.erase(p); b.touch("runways")      # only his own closure: what an incident has closed stays closed
 	for p in _opening.keys(): if b.time > _opening[p]: _opening.erase(p); seen[p] = b.time; b.after.list.erase(b.after.check_of(p)); open(p, true)        # somebody has looked at it: no risk
