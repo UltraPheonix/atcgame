@@ -1,6 +1,6 @@
 extends RefCounted
 ## What the bug hunt of 31 December found in the traffic, on the apron, in the report after an accident and in saved airports: each check fails without its repair.
-## --only=closed,tugs,cars,engines,glide,tow,pull,speed,tape,heli,student,saved,land
+## --only=closed,tugs,cars,engines,glide,tow,pull,speed,tape,heli,student,saved,land,cover
 const Kit := preload("res://tests/flight_kit_test.gd")
 const Recorder := preload("res://inquiry/recorder.gd")
 const Finding := preload("res://inquiry/finding.gd")
@@ -18,7 +18,7 @@ func ok(c: bool, what: String) -> void: if not c and not what in fails: fails.ap
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame
 	var only := ""; for a in OS.get_cmdline_user_args(): if a.begins_with("--only="): only = a.substr(7)
-	for f in [_closed, _tugs, _cars, _engines, _glide, _tow, _pull, _speed, _tape, _heli, _student, _saved, _land]:
+	for f in [_closed, _tugs, _cars, _engines, _glide, _tow, _pull, _speed, _tape, _heli, _student, _saved, _land, _cover]:
 		var nm: String = f.get_method().trim_prefix("_"); if only != "" and not nm in only.split(","): continue
 		var n := fails.size(); var t0 := Time.get_ticks_msec(); await f.call(); print("  %-10s %s  %.1f s" % [nm, "ok" if fails.size() == n else "FAILED", (Time.get_ticks_msec() - t0) / 1000.0])
 	return fails
@@ -212,3 +212,28 @@ func _land() -> void:
 			if a.on_ground or a.pos.length() < 9000.0: continue
 			var room: float = a.alt() - cells.get(Vector2i(floori(a.pos.x / 1000.0), floori(a.pos.z / 1000.0)), 0.0); if room < least: least = room; who = "%s at %d feet, %.1f east, %.1f north, %s" % [a.callsign, a.alt(), a.pos.x / 1852.0, -a.pos.z / 1852.0, a.phase_name()]
 	print("    least room over the ground: %d feet, %s" % [least, who]); ok(least > 350.0, "%d feet over the ground: %s" % [least, who])
+
+# ------------------------------------------------------------------ two emergencies have used the fire engines: large planes wait with a time, or go elsewhere before their fuel gets short
+func _cover() -> void:
+	var s := AirportSystems.new(); s.set_process(false); tree.root.add_child(s); s.set_process(false); var was: int = Game.state; var said := []
+	var hear := func(m): said.append("%s %s" % [m.get("from", ""), m.get("text", "")])
+	Bus.radio_message.connect(hear)
+	var open := func(mine: Array, refill: float) -> void: world(mine); s.rebuild(Game.config); Game.state = Game.State.SHIFT; said.clear(); for i in 2: s.f.trucks[i].state = "refill"; s.f.trucks[i].t = refill
+	var fly := func(sec: float, until: Callable) -> bool:
+		for i in int(sec * 10.0): Sim.step(0.1); s.advance(0.1); if until.call(): return true
+		return false
+	# full tanks: it hears how long, small ones land meanwhile, and it lands soon after the engines are back without going around
+	open.call([], 1500.0); var big := arr("BIG1", "B789", "WINDR", "", {"fuel_min": 88.0}); var small := arr("SML1", "A320", "MOSSI", "", {"fuel_min": 88.0}); var around := [0]
+	var count := func(a, _o, n): if n == P.GO_AROUND: around[0] += 1; print("    around: %s after %d s, %s" % [a.callsign, Sim.time, Sim.state_of(a).ga_reason])
+	Bus.phase_changed.connect(count); ok(fly.call(1300.0, func(): return small.on_ground), "a small plane does not land while the engines are away"); ok(not big.on_ground, "it lands without fire cover"); ok(said.any(func(t): return t.begins_with("ATC") and "too few fire engines" in t and "minutes" in t), "nobody tells it that it has to wait, and how long")
+	ok(fly.call(1000.0, func(): return big.on_ground) and big.is_arrival, "it does not land after the engines are back: %s" % big.phase_name()); print("    full tanks: down %d s after the engines are back, %d minutes of fuel" % [Sim.time - 1500, big.fuel_min]); ok(Sim.time < 2100.0, "it lands %d s after the engines are back" % (Sim.time - 1500)); ok(around[0] == 0, "%d times somebody goes around for it" % around[0]); Bus.phase_changed.disconnect(count)
+	# little fuel, or no end in sight: it goes elsewhere at once, with enough in the tanks
+	for o in [["little fuel", 50.0, 1500.0], ["no end in sight", 88.0, 9000.0]]: open.call([], o[2]); big = arr("BIG2", "B789", "WINDR", "", {"fuel_min": o[1]}); ok(fly.call(300.0, func(): return not big.is_arrival), o[0] + ": it circles on"); ok(big.fuel_min > 40.0, "%s: it leaves with %d minutes" % [o[0], big.fuel_min])
+	# the player reads both times on the card
+	open.call(["APP"], 1500.0); big = arr("BIG3", "B789", "WINDR", "", {"fuel_min": 88.0}); fly.call(90.0, func(): return not s.questions.is_empty()); big.checked_in = true; big.request = &""; fly.call(20.0, func(): return not s.questions.is_empty()); ok(s.questions.size() == 1 and "fuel to wait" in s.questions[0].note and "ready in" in s.questions[0].note, "the card says nothing about the time: %s" % [s.questions])
+	# nobody circles until the tanks are dry
+	open.call([], 0.0); var low := arr("LOW1", "A320", "MOSSI", "", {"fuel_min": 30.0}); fly.call(60.0, func(): return low.tags.has("min_fuel")); ok(low.tags.has("min_fuel") and ApproachBrain.urgent(low), "with fuel for 30 minutes it waits its turn like everybody"); fly.call(30.0, func(): return said.any(func(t): return "minimum fuel" in t)); ok(said.any(func(t): return "minimum fuel" in t), "it does not say that it has no fuel for a delay")
+	# a gap for a car on the runway is there for the vectors too, and one who turns in early is taken out again; who goes around comes behind it
+	open.call([], 0.0); var a := arr("GAP1", "A320", "MOSSI", "", {"fuel_min": 80.0}); fly.call(30.0, func(): return false); var b: LinkBrain = Sim.ai.approach; b.update(); var pair: String = AirportField.SIDE[b.info[a.id].rwy]; b.window = {"pair": pair, "t0": Sim.time + 60.0, "t1": Sim.time + 1500.0, "first": []}
+	b._stamp = -1.0; b.update(); ok(b.info[a.id].slot > 1400.0, "Approach plans the vectors without the gap: slot in %.0f s" % b.info[a.id].slot); b._note(a).base = true; b._stamp = -1.0; b.update(); ok(b.info[a.id].slot > 1400.0, "on the base leg it does not count any more"); b.window.first.append(a.id); a.phase = P.GO_AROUND; b._stamp = -1.0; b.update(); ok(b.window.first.is_empty(), "after a go-around it flies into the gap")
+	Bus.radio_message.disconnect(hear); Game.state = was; s.queue_free(); await tree.process_frame

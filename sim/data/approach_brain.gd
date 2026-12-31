@@ -154,19 +154,26 @@ func _sequence() -> void:
 		elif lined < 0 and a.rwy == b.rwy and not urgent(b.ac): margin = maxf(margin, gap_s(b.ac, a.ac, a.rwy) - LOSE + 10.0)
 		if _key(b, a) + margin < _key(a, b):
 			var id = seq[i]; seq[i] = seq[i - 1]; seq[i - 1] = id
+	info = live; _line()
+	for id in memo.keys():
+		if not tracks.has(id): memo.erase(id)
+
+## When each of them lands: one behind the other, in the order of `seq`.
+func _line() -> void:
 	var prev := {}; var last_on := {}
 	for id in seq:
-		var x: Dictionary = live[id]
-		x.sta = x.t
+		var x: Dictionary = info[id]
+		x.slot = -INF; x.erase("lead")
 		if not prev.is_empty(): x.slot = prev.sta + (gap_s(prev.ac, x.ac, x.rwy) if prev.rwy == x.rwy else gap_beside(x.ac, x.rwy)); x.lead = prev.ac
 		if last_on.has(x.rwy): x.slot = maxf(x.slot, last_on[x.rwy].sta + gap_s(last_on[x.rwy].ac, x.ac, x.rwy))
+		var least := _not_before(x, maxf(x.t, x.slot)); x.held = least > -INF; x.slot = maxf(x.slot, least)
 		x.sta = maxf(x.t, x.slot)
 		last_on[x.rwy] = x
 		x.delay = x.sta - x.t
 		prev = x
-	info = live
-	for id in memo.keys():
-		if not tracks.has(id): memo.erase(id)
+
+## Seconds from now before which it may not land for another reason than the plane ahead, when it would land after `sta` (field/link_brain.gd).
+func _not_before(_x: Dictionary, _sta: float) -> float: return -INF
 
 ## Seconds that one more arrival, which would need `t` seconds to the runway, has to lose behind the others, or that it makes somebody behind it lose.
 ## traffic.gd lets the next one in as soon as this is little enough: a hole in the line is filled although somebody else is late already.
@@ -201,7 +208,7 @@ func _key(x: Dictionary, other := {}) -> float:
 	return x.t - (420.0 if urgent(x.ac) and not _committed(x) else 0.0) - again
 
 static func urgent(a: Aircraft) -> bool:
-	return a.emergency in ["engine", "medical", "fuel", "bird", "hydraulic", "gear"]
+	return a.emergency in ["engine", "medical", "fuel", "bird", "hydraulic", "gear"] or a.tags.has("min_fuel")      # field/link_ramp.gd: no fuel for a delay
 
 ## Where the base leg is flown: closer in for somebody in trouble, and for somebody who has been here before.
 func _bd(a: Aircraft) -> float:
@@ -450,12 +457,13 @@ func _arrival(ac: Aircraft) -> Dictionary:
 		if closing <= 0.15 and a0 < 75.0 and an < 4.0 or closing > 0.15 and an <= trig:
 			var cut := minf(need, G.plan_dist(ac.type, maxf(x.slot - EARLY, 0.0), _headwind(rw), x.cap)) - (an * 2.0 + maxf(d - an * 1.732, 4.0))    # miles it would be too close to the one ahead
 			var sq := _squeeze(ac, x, an * 2.0 + maxf(d - an * 1.732, 4.0), true)
-			var bare: bool = not ai.covered(ac) and d < 13.0      # the fire engines are all with somebody else: it would only have to go around
-			if bare or sq[2] != null and sq[0] < sq[1] + 0.15 or cut > (2.6 if a0 > 36.0 else 3.4) and x.has("lead") and d < 24.0: # it would run into another one: take it out again
+			var bare: bool = not ai.covered(ac) and (d < 13.0 or x.slot - x.t > 30.0)      # the fire engines are all with somebody else: it would only have to go around
+			if bare or sq[2] != null and sq[0] < sq[1] + 0.15 or cut > (2.6 if a0 > 36.0 else 3.4) and x.slot > -INF and (d < 24.0 or x.held and cut > 5.0): # it would run into another one: take it out again
 				leg = "out"; m.base = false; tweak = false; another = true
 				var lose: float = 9.0 if bare else maxf(cut, sq[1] + 0.8 - sq[0] if sq[2] != null else 0.0)
 				hdg = G.hdg_dn((Vector2(0.3, 0.954 * side) if lose < 4.5 else Vector2(0.866, 0.5 * side)) if an > 1.2 or closing < 0.2 else Vector2(0.4, -side), rw); u = 80.0
-				why = "No fire engine is free for its size: another turn" if bare else "Too tight behind %s: take it out for another turn" % (sq[2].callsign if sq[2] != null and sq[0] < sq[1] + 0.15 else x.lead.callsign)
+				if d > 24.0 and (bare or x.held): hdg = G.hdg_dn(Vector2(-0.5, 0.866 * side), rw)      # far out already: not farther
+				why = "No fire engine is free for its size: another turn" if bare else ("Too tight behind %s: take it out for another turn" % (sq[2].callsign if sq[2] != null and sq[0] < sq[1] + 0.15 else x.lead.callsign) if sq[2] != null or x.has("lead") else "The runway is not free for it yet: another turn")
 			elif closing > 0.15 and an < turn_room + v_nm * closing * 14.0 - 0.1: # it will cross the localizer before it can turn: join from the other side
 				hdg = G.hdg_dn(Vector2(-0.875, side * 0.485), rw); u = 90.0; tweak = false; leg = "across"
 				why = "Too late for a clean turn: take it across and join from the other side"
