@@ -696,7 +696,7 @@ var broken: Array = []
 
 func _equipment() -> void:
 	broken.clear()
-	var want := {"runway": ["work_twr", "radio_twr", "talk_twr", "lights_09R/27L", "lights_09L/27R"], "air": ["radar_app", "radio_app", "command_app"], "wake": ["work_twr", "radio_twr"], "ground": ["work_gnd", "radio_gnd"], "single": []}[category] as Array
+	var want := {"runway": ["work_twr", "radio_twr", "talk_twr", "lights_09R/27L", "lights_09L/27R"], "air": ["work_app", "radio_app", "talk_app"], "wake": ["work_twr", "radio_twr"], "ground": ["work_gnd", "radio_gnd"], "single": []}[category] as Array
 	for e in r.of("equipment"):
 		if e.t > t or e.end < t - 45.0: continue
 		if e.id.begins_with("lights_") and category == "runway" and e.id != "lights_" + place: continue

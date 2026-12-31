@@ -65,7 +65,7 @@ func of(prefix: String, what: String) -> Dictionary:
 	return o
 
 ## The screens of the deck, the ramp desk and the operations centre that belong to the same fault
-const ALSO := {"walls": ["brief_wall", "vid_air", "vid_status", "vid_cctv", "vid_rwy", "vid_arr", "vid_wind", "table", "big_air", "wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv"], "asde": ["table", "wall_rwy", "ramp_map", "vid_rwy", "mon_airport", "boss_airport"], "radar": ["order_app", "flow", "big_air", "vid_air", "boss_sky"], "weather": ["flow_wx", "wall_wind"]}
+const ALSO := {"walls": ["brief_wall", "vid_air", "vid_status", "vid_cctv", "vid_rwy", "vid_arr", "vid_wind", "table", "big_air", "wall_wind", "wall_rwy", "wall_arr", "wall_dep", "wall_field", "wall_sys", "wall_cctv"], "asde": ["table", "wall_rwy", "ramp_map", "vid_rwy", "mon_airport", "boss_airport"], "radar": ["flow", "big_air", "vid_air", "boss_sky"], "weather": ["flow_wx", "wall_wind"]}
 func also(want: Dictionary, group: String, what: String) -> Dictionary:
 	for id in ALSO[group]: if t.panels.has(id): want[id] = what
 	return want

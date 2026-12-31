@@ -19,8 +19,8 @@ const SIGNAL_NAMES := ["Steady green", "Flashing green", "Steady red", "Flashing
 const NEIGHBOURS := [["voice_del", "strips_del", "delivery", "departures_del", "command_del", "atis",
 	"voice_gnd", "work_gnd", "talk_gnd",
 	"voice_twr", "work_twr", "talk_twr", "lighting", "emergency", "runway_config"],
-	["voice_app", "strips_app", "radar_app", "order_app", "command_app", "weather_app"],
-	["bar_del_l", "bar_del", "bar_del_r"], ["bar_app_l", "bar_app", "bar_app_r"],
+	["voice_app", "work_app", "talk_app", "weather_app"],
+	["bar_del_l", "bar_del", "bar_del_r"], 
 	["mon_sys", "mon_net", "mon_list"], ["mon_log", "mon_power", "mon_load"], ["mon_cam2", "mon_cam", "mon_cam3"], ["mon_wx", "mon_airport", "mon_field"]]
 const ABOVE := {"voice": "_l", "strips": "_l", "delivery": "", "asde": "", "radar_app": "", "gates": "_r", "departures": "_r", "order": "_r", "command": "_r"}
 

@@ -26,7 +26,7 @@ const LEVELS := {
 }
 const JOIN := {"controllers": 0.0, "technicians": 0.0, "airfield": 0.0, "fire": 180.0, "ramp": 330.0, "security": 480.0, "snow": 600.0, "liaison": 720.0}
 const JOIN_SYS := {"Electricity": 0.0, "Runways": 0.0, "Cooling": 150.0, "Computers": 270.0, "Lights": 390.0, "Landing aids": 500.0, "Radio": 600.0, "Apron": 330.0, "Building": 700.0, "Weather": 780.0, "Safety": 840.0}
-const STATIONS := {"DEL": ["Delivery", ["strips_del", "delivery", "departures_del", "command_del"]], "GND": ["Ground", ["work_gnd", "talk_gnd"]], "TWR": ["Tower", ["work_twr", "talk_twr"]], "APP": ["Approach", ["strips_app", "radar_app", "order_app", "command_app"]], "TECH": ["Technicians", ["sys_power", "sys_net"]], "FIELD": ["Airfield", ["airport", "lighting"]], "GATES": ["Gates", ["work_gnd", "ramp_map"]], "FIRE": ["Fire and rescue", ["emergency", "wall_field"]], "SNOW": ["Snow team", ["flow_field", "flow_wx"]]}
+const STATIONS := {"DEL": ["Delivery", ["strips_del", "delivery", "departures_del", "command_del"]], "GND": ["Ground", ["work_gnd", "talk_gnd"]], "TWR": ["Tower", ["work_twr", "talk_twr"]], "APP": ["Approach", ["work_app", "talk_app"]], "TECH": ["Technicians", ["sys_power", "sys_net"]], "FIELD": ["Airfield", ["airport", "lighting"]], "GATES": ["Gates", ["work_gnd", "ramp_map"]], "FIRE": ["Fire and rescue", ["emergency", "wall_field"]], "SNOW": ["Snow team", ["flow_field", "flow_wx"]]}
 const LEADS := {"TECH": "olav", "FIELD": "ops1", "GATES": "ramp", "FIRE": "chief", "SNOW": "snow"}
 
 var cfg := {}

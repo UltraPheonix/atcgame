@@ -135,4 +135,4 @@ func _door() -> void:
 func _seat() -> void:
 	await fresh(); p.go_to_position(&"TWR"); await secs(1.4); var c: TowerChair = t.chairs[&"TWR"]; p.sit(c); await secs(1.2); check(p.seated == c, "not sitting")
 	key(KEY_4, true); key(KEY_4, false); await frames(2); key(KEY_3, true); key(KEY_3, false); await secs(2.0); check(p.seated == null and t.to_local(p.global_position).y > 49.5, "4 and then 3 at once ends at %s" % t.to_local(p.global_position)); check(p._overlay.black < 0.01, "the picture stays dark")
-	p.focus_panel("radar_app"); await secs(0.6); check(p.focused_panel_id == "radar_app", "no focus"); p.unfocus(); await secs(0.5)
+	p.focus_panel("work_app"); await secs(0.6); check(p.focused_panel_id == "work_app", "no focus"); p.unfocus(); await secs(0.5)
