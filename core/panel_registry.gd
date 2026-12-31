@@ -9,6 +9,12 @@ const P := {
 	# the two glasses of a desk: the map with everybody on it (panels/work.gd), and beside it the radio (panels/talk_page.gd). What is chosen on one is chosen on the other
 	"work_twr": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"TWR"}, "title": "Tower"},
 	"talk_twr": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"TWR", "page": "res://panels/talk_page.gd"}, "title": "Radio"},
+	"work_gnd": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"GND"}, "title": "Ground"},
+	"talk_gnd": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"GND", "page": "res://panels/talk_gnd.gd"}, "title": "Radio"},
+	"work_app": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"APP"}, "title": "Approach"},
+	"talk_app": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"APP", "page": "res://panels/talk_app.gd"}, "title": "Radio"},
+	"work_del": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"DEL"}, "title": "Delivery"},
+	"talk_del": {"script": "res://panels/command.gd", "res": Vector2i(860, 1040), "size": Vector2(0.387, 0.468), "ctx": {"position": &"DEL", "page": "res://panels/talk_del.gd"}, "title": "Radio"},
 	"strips_del": {"script": "res://panels/strips.gd", "res": Vector2i(689, 1040), "size": Vector2(0.31, 0.468), "strip": {"width": 0.284, "x": -0.020}, "ctx": {"position": &"DEL"}, "title": "Planes"},
 	"delivery": {"script": "res://panels/delivery.gd", "res": Vector2i(1378, 1040), "size": Vector2(0.62, 0.468), "strip": {"width": 0.545}, "ctx": {"position": &"DEL"}, "title": "Flight plan"},
 	"departures_del": {"script": "res://panels/departures.gd", "res": Vector2i(849, 1040), "size": Vector2(0.382, 0.468), "strip": {"width": 0.356, "x": 0.017}, "ctx": {"position": &"DEL"}, "title": "Departures"},

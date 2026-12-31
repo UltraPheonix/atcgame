@@ -7,6 +7,8 @@ extends PanelCommon
 
 const Answers := preload("res://panels/work_answers.gd")
 const Status := preload("res://panels/status_bar.gd")
+const Way := preload("res://panels/work_route.gd")
+const Gate := preload("res://panels/work_gate.gd")
 const Style := UiKit.Style
 const FULL := Vector2(2400, 1040)
 const TOP := 60.0
@@ -25,6 +27,7 @@ var foot: Control
 var modes: Control                       ## Field | Air
 var status: Control                      ## everything about weather and runways, unfolded by a touch on the top line
 var mode := "field"
+const CARDS := {&"APP": "res://panels/work_card_air.gd"}
 var _wire := Control.new()               ## the line from the card to its plane
 var _opened := {}                        ## the answer this page has opened by itself: {id, stack}
 
@@ -34,7 +37,7 @@ func setup(ctx: Dictionary) -> void:
 	for k: String in MAPS[position_id]: maps[k] = _part("res://panels/work_%s.gd" % k, m, {"house": self}); maps[k].visible = maps.size() == 1
 	mode = MAPS[position_id][0]; field = maps.get("field"); air = maps.get("air")
 	list = _part("res://panels/work_list.gd", Rect2(0, TOP, LIST + 16.0, m.size.y)); foot = _part("res://panels/work_foot.gd", Rect2(0, FULL.y - FOOT, FULL.x, FOOT), {"house": self}); top = _part("res://panels/work_top.gd", Rect2(0, 0, FULL.x, TOP), {"house": self})
-	_wire.name = "Wire"; _wire.size = FULL; _wire.mouse_filter = Control.MOUSE_FILTER_IGNORE; _wire.draw.connect(_draw_wire); add_child(_wire); answer = _part("res://panels/work_card.gd", Rect2(0, 0, 500, 120), {"house": self}); answer.visible = false
+	_wire.name = "Wire"; _wire.size = FULL; _wire.mouse_filter = Control.MOUSE_FILTER_IGNORE; _wire.draw.connect(_draw_wire); add_child(_wire); answer = _part(CARDS.get(position_id, "res://panels/work_card.gd"), Rect2(0, 0, 500, 120), {"house": self}); answer.visible = false
 	modes = Control.new(); modes.name = "Modes"; modes.position = Vector2(FULL.x - 206.0, FULL.y - FOOT - 56.0); modes.size = Vector2(194, 46); modes.draw.connect(_draw_modes); modes.gui_input.connect(_modes_input); modes.mouse_exited.connect(modes.queue_redraw); modes.visible = maps.size() > 1; add_child(modes)
 	status = Status.new(); status.name = "Status"; status.setup({"position": position_id, "part": "more"}); status.visible = false; add_child(status); status.position = Vector2(0, TOP); status.size = Vector2(FULL.x, 256.0)
 
@@ -129,21 +132,33 @@ func only_opened() -> bool: return not _opened.is_empty() and _brain != null and
 func _open_answer() -> void:
 	if chosen() == null or not _brain.stack.is_empty() or _brain.can_correct() or _brain.wants_repeat() or _brain.reply().get("wait", false): return
 	var t: String = Answers.usual(_brain); if t == "": return
-	_brain.pick(t); _opened = {"id": _brain.ac.id, "stack": _brain.stack} if not _brain.stack.is_empty() else {}
+	_brain.pick(t); if t in AIR and PanelCommon.guide(t) == 2: _all_three()
+	_opened = {"id": _brain.ac.id, "stack": _brain.stack} if not _brain.stack.is_empty() else {}
+
+const AIR := ["HEADING", "ALTITUDE", "SPEED"]
+## Turn, height and speed are one thought: what the game proposes for them opens together, but nothing that the plane does already.
+func _all_three() -> void:
+	var a: Aircraft = _brain.ac
+	for t: String in AIR:
+		var d: Dictionary = _brain.desc(t); var c: Dictionary = d.get("cmd", {}); if d.is_empty() or not d.enabled or not _brain.cmd_of(t).is_empty(): continue
+		if t == "ALTITUDE" and absf(float(c.get("ft", -1)) - a.asg_alt) > 50.0 or t == "SPEED" and int(c.get("kt", -1)) > 0 and absf(float(c.kt) - a.asg_speed) > 5.0: _brain._add(d)
+	_brain.changed()
 
 ## It asks for something else now, or the usual answer has changed: what nobody has touched follows.
 func _keep_up() -> void:
 	var a := chosen(); if a == null or answer._hot != "": return
 	if a.request != _wish: _wish = a.request; if only_opened(): _brain.clear()
 	if _brain.stack.is_empty() and a.request != &"": _open_answer(); return
-	if only_opened() and _brain.stack.size() == 1: var t: String = Answers.usual(_brain); if t != "" and t != _brain.stack[0].t: _brain.clear(); _open_answer()
+	if only_opened(): var t: String = Answers.usual(_brain); if t != "" and _brain.cmd_of(t).is_empty(): _brain.clear(); _open_answer()
 
 const PLACES := ["entry", "at", "exit", "name", "short"]
 ## Does the map know what can stand in this blank: a runway, or a place where a plane holds or leaves it?
 static func on_map(s: Dictionary) -> bool: return s.get("kind", "") == "runway" or s.get("key", "") in PLACES
 ## A touch on the pavement fills the open blank. True when nothing else may come of it: a half filled order is not lost by a finger beside the runway.
 func take_from_map(p: Vector3, px_per_m: float) -> bool:
-	if chosen() == null or _brain.stack.is_empty(): return false
+	if chosen() == null: return false
+	if position_id == &"GND" and Way.touch(_brain, p, px_per_m): UiKit.click("click"); return true
+	if _brain.stack.is_empty(): return false
 	var s: Dictionary = _brain.current_slot(); var v: Variant = null
 	if on_map(s):
 		var ends := Airport.pair_of(p, maxf(6.0, 9.0 / px_per_m)); var o: Array = s.options.map(func(x): return str(x.value))

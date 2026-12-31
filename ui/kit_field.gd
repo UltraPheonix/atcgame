@@ -23,6 +23,7 @@ var sz := 0.46
 var mid := Vector2(0, -390)          ## the place in the middle of the rect, x and z in metres
 var veil := Rect2()                  ## something lies over the map here (the title of a small window): no letters under it
 var k := 1.0                         ## scale of text and lines, 1 on the desks
+var ways_named := false              ## also the short taxiways to the gates have their letter on the whole field (Ground)
 var big := false                     ## the map glass of a desk (panels/work_field.gd): wide pavement, no yellow lines, no gates, and beside a runway in use what is on it (opt.ends)
 
 func fit(r: Rect2, stretch := STRETCH) -> KitField:
@@ -139,6 +140,7 @@ func letters() -> Array:
 		for e in Airport.EXITS: var d: Dictionary = Airport.EXITS[e]; out.append([e, m(Airport.nodes["H_" + e].p).lerp(m(Airport.nodes[d.par + "_" + e].p), 0.5)])
 	else:
 		for c in Airport.CROSSINGS: out.append([c, at(Airport.CROSSINGS[c], -500.0)])
+		if ways_named: for c in Airport.CONNECTORS: out.append([c, at(Airport.CONNECTORS[c], -182.0)])
 	for n in out: n[1] = _free(n[1], n[0] in Airport.PARALLELS)
 	return out.filter(func(n): return rect.grow(-12).has_point(n[1]) and not (veil.has_area() and veil.grow(12.0 * k).has_point(n[1])))
 

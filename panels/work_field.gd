@@ -4,6 +4,8 @@ extends PanelCommon
 ## times a second (rate) and only when one has moved.
 
 const Answers := preload("res://panels/work_answers.gd")
+const Way := preload("res://panels/work_route.gd")
+const Gate := preload("res://panels/work_gate.gd")
 const Flow := StripLogic.Flow
 const Style := UiKit.Style
 const P := Aircraft.Phase
@@ -33,7 +35,7 @@ var _over_sig := 0
 var _press := {}
 
 func build() -> void:
-	rate = 0.1; f.big = true; labels.big = true; mouse_exited.connect(func(): Game.hovered = null)
+	rate = 0.1; f.big = true; f.ways_named = position_id == &"GND"; labels.big = true; mouse_exited.connect(func(): Game.hovered = null)
 	for q in [still, over]: q.mouse_filter = Control.MOUSE_FILTER_IGNORE; q.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(q)
 	still.name = "Still"; over.name = "Planes"; still.draw.connect(_draw_still); over.draw.connect(_draw_over); resized.connect(refresh); set_view("field"); Bus.runway_config_changed.connect(func(_c): set_view(view)); Bus.selection_changed.connect(func(_a): if view == "follow": _follow())
 func look() -> Variant: return size
@@ -115,6 +117,7 @@ func _ends() -> Dictionary:
 			var o: Variant = on[0]; col = UiKit.ARR; t = "a vehicle on it" if not o is Aircraft else o.callsign + (" takes off" if o.phase == P.TAKEOFF_ROLL else " on it"); if on.size() > 1: t = "%d on it" % on.size()
 		elif sos != null: t = "for " + sos.callsign; col = UiKit.BAD
 		elif not e in Sim.rwy_config.arr and not e in Sim.rwy_config.dep: t = "not in use"; col = UiKit.DIM
+		if position_id == &"GND" and col in [UiKit.GO, UiKit.DIM]: t = "Tower has it"; col = UiKit.DIM
 		out[pair] = [e, t, col, e.begins_with("27")]
 	return out
 
@@ -176,7 +179,7 @@ func _cars_named() -> Array:
 	return out
 
 func _moving_sig() -> int:
-	var b := UiKit.composer(); var l := [Game.selected, Game.hovered, blind(), danger, opt, f.s, f.mid, b.stack if b != null and b.pos == position_id else []]
+	var b := UiKit.composer(); var l := [Game.selected, Game.hovered, blind(), danger, opt, f.s, f.mid, b.stack if b != null and b.pos == position_id else [], Gate.picked]
 	for a: Aircraft in Sim.aircraft: if _spots.has(a.id): l.append([a.id, Vector2i(_spots[a.id] * 2.0), roundi(a.heading / 2.0), a.phase, a.request, a.controller, a.taxi_path.size(), a.luaw, a.cleared_takeoff])
 	for v in _cars(): l.append(Vector2i(f.m(v.pos) * 2.0))
 	for it in labels.items: l.append([it.key, it.call, it.text, it.o.get("col2", 0), Vector2i(labels.rects[it.key].position) if labels.rects.has(it.key) else 0])
@@ -200,7 +203,8 @@ func _draw_over() -> void:
 	if opt.routes: # who asks to cross: a dotted line over the runway to where he goes
 		for a: Aircraft in Sim.aircraft: if a.request == &"CROSS" and a.controller == position_id and _spots.has(a.id): _across(a, UiKit.WAIT)
 	if sel != null and _spots.has(sel.id):
-		if sel.on_ground: var w := _path(sel); if w.size() > 1: f.way(over, w, UiKit.ON)
+		var plan: Array = Way.of(b) if talk else []; if sel.on_ground: var w := _path(sel) if plan.size() < 2 else [sel.pos] + plan; if w.size() > 1: f.way(over, w, UiKit.ON)
+		if plan.size() > 1: _goal(b, plan)
 		if on.has("CROSS"): _across(sel, UiKit.ON)
 		if (on.has("TAKEOFF") or on.has("LUAW")) and Airport.RWY.has(sel.assigned_runway): _way_out(sel, on.get("TAKEOFF", {}), on.has("TAKEOFF"))
 		if on.has("LAND") and not sel.on_ground and Airport.RWY.has(sel.approach_runway): UiKit.dash(over, PackedVector2Array([_spots[sel.id], f.m(Airport.RWY[sel.approach_runway].thr)]), UiKit.ON, 3.0, 12.0, 8.0)
@@ -214,6 +218,11 @@ func _draw_over() -> void:
 		if a == sel: Style.ring(over, p, l * 0.5)
 		elif a == Game.hovered: over.draw_arc(p, l * 0.5 + 6.0, 0, TAU, 48, UiKit.DIM, 2.0, true)
 	labels.draw(over)
+
+## Where the way ends that is being given: "hold short of 27L" beside the holding point.
+func _goal(b: Node, plan: Array) -> void:
+	var o: Dictionary = Way.order(b); if o.t != "TAXI" or not Airport.nodes.has(plan[-1]): return
+	var p := f.m(Airport.nodes[plan[-1]].p); var t := "hold short of " + Answers.one(str(o.get("runway", ""))); var w := UiKit.width(t, Style.S_MAP_STATE); Style.words(over, p + Vector2(24.0 if p.x + w + 40.0 < size.x else -24.0 - w, 6), t, Style.S_MAP_STATE, UiKit.ON)
 
 ## The way over the runway: dotted, to the other side.
 func _across(a: Aircraft, col: Color) -> void:
@@ -253,4 +262,9 @@ func _gui_input(e: InputEvent) -> void:
 func click(p: Vector2) -> void:
 	var a := pick_at(p)
 	if a != null and a != Game.selected: UiKit.click(); PanelCommon.pick(a)
-	elif a == null and (house == null or not house.take_from_map(f.back(p), f.s)): Game.select(null)
+	elif a == null and (house == null or not house.take_from_map(f.back(p), f.s)):
+		Game.select(null); if position_id == &"GND": Gate.picked = _gate_at(f.back(p))
+## The gate at this place, "" = none; only when the map is shown large enough to hit one.
+func _gate_at(p: Vector3) -> String:
+	var out := ""; var bd := 16.0; if f.close(): for id: String in Airport.stands: var s: Dictionary = Airport.stands[id]; if absf(p.z - s.z - 20.0) < 45.0 and absf(p.x - s.x) < bd: bd = absf(p.x - s.x); out = id
+	return out

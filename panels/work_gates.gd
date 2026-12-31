@@ -4,6 +4,7 @@ extends PanelCommon
 
 const Answers := preload("res://panels/work_answers.gd")
 const Out := preload("res://panels/departures.gd")
+const Gate := preload("res://panels/work_gate.gd")
 const Style := UiKit.Style
 const P := Aircraft.Phase
 const K := 0.651                         ## pixels per metre along the building
@@ -49,7 +50,7 @@ static func word_of(a: Aircraft) -> Array:
 	return ["has its route" if a.has_clearance else "later", UiKit.DEP]
 
 func tick(d: float) -> void:
-	_spots.clear(); labels.begin(); var slip: Rect2 = house.card_on(self) if house != null else Rect2(); var solid := [[Rect2(APRON.position + Vector2(0, 150), Vector2(APRON.size.x, 60)), 90.0]]; var sig := [Game.selected, Game.hovered, _hot, opt, size]
+	_spots.clear(); labels.begin(); var slip: Rect2 = house.card_on(self) if house != null else Rect2(); var solid := [[Rect2(APRON.position + Vector2(0, 150), Vector2(APRON.size.x, 60)), 90.0]]; var sig := [Game.selected, Game.hovered, _hot, opt, size, Gate.picked]
 	for a: Aircraft in Sim.aircraft:
 		if not a.phase in [P.PARKED, P.ARRIVED] or not Airport.stands.has(a.stand): continue
 		var p := Vector2(x_of(a.stand), ROW); _spots[a.id] = p; var sel := a == Game.selected; sig.append([a.id, a.request, a.has_clearance, a.stand]); solid.append([Rect2(p, Vector2.ZERO).grow_individual(20, 24, 20, 40), 60.0])
@@ -59,6 +60,7 @@ func tick(d: float) -> void:
 	labels.solve(Rect2(360, ROW - 160.0, size.x - 370.0, 190.0), maxf(d, 0.0), solid, [18.0, 40.0, 66.0, 96.0, 130.0]); for k: String in DIRS: sig.append(_going(k))
 	for it in labels.items: sig.append([it.key, it.text, Vector2i(labels.rects[it.key].position) if labels.rects.has(it.key) else 0])
 	if Game.selected != null: sig.append(way_of(Game.selected))
+	for id: String in Airport.stands: if Gate.shut(id): sig.append(id)
 	var h := hash(sig); if h != _sig: _sig = h; over.queue_redraw()
 
 func _draw_still() -> void:
@@ -83,6 +85,8 @@ func _draw_over() -> void:
 		var c := Color(UiKit.M_PARKED, 0.7) if a.is_arrival else UiKit.WAIT if a.request != &"" else UiKit.DEP; UiKit.plane(over, _spots[a.id], 0.0, c, UiKit.plane_px(a.type, 40.0), a.type)
 		if a == sel: Style.ring(over, _spots[a.id], 22.0)
 		elif a == Game.hovered: over.draw_arc(_spots[a.id], 27.0, 0, TAU, 40, UiKit.DIM, 2.0, true)
+	if Gate.picked != "" and sel == null: over.draw_rect(Rect2(x_of(Gate.picked) - 16.0, ROW - 34.0, 32, 94), UiKit.ON, false, 2.0)
+	for id: String in Airport.stands: if Gate.shut(id): UiKit.cross(over, Vector2(x_of(id), ROW + 14.0), 9.0, UiKit.BAD, 3.0)
 	labels.draw(over)
 static func way_rect(k: String) -> Rect2:
 	var d: Vector2 = DIRS[k][1]; return Rect2(ROSE + (Vector2(24, d.y * 185.0 - (4.0 if d.y < 0.0 else 58.0)) if d.x == 0.0 else Vector2(208 if d.x > 0.0 else -548, -32)), Vector2(340, 64))
@@ -96,6 +100,9 @@ func pick_at(p: Vector2) -> Aircraft:
 func _way_at(p: Vector2) -> String:
 	for k: String in DIRS: var d: Vector2 = DIRS[k][1]; if way_rect(k).has_point(p) or Geometry2D.get_closest_point_to_segment(p, ROSE + d * 40.0, ROSE + d * 200.0).distance_to(p) < 22.0: return k
 	return ""
+func _gate_at(p: Vector2) -> String:
+	var out := ""; var bd := 14.0; if p.y > ROW - 40.0 and p.y < APRON.end.y + 34.0: for id: String in Airport.stands: if absf(x_of(id) - p.x) < bd: bd = absf(x_of(id) - p.x); out = id
+	return out
 func _gui_input(e: InputEvent) -> void:
 	if not e is InputEventMouse: return
 	var a := pick_at(e.position); var b := UiKit.composer(); var w := _way_at(e.position) if a == null and b != null and b.pos == position_id and not b.cmd_of("CLEARANCE").is_empty() else ""
@@ -103,5 +110,5 @@ func _gui_input(e: InputEvent) -> void:
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		if a != null: UiKit.click(); PanelCommon.pick(a)
 		elif w != "": UiKit.click("click"); b.touches += 1; b.editing = "CLEARANCE"; b.set_value("sid", Airport.DEP_FIXES[w].sid)
-		else: Game.select(null)
+		else: Game.select(null); Gate.picked = _gate_at(e.position); soon()
 	accept_event()

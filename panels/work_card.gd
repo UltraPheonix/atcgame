@@ -5,6 +5,7 @@ extends PanelCommon
 
 const Answers := preload("res://panels/work_answers.gd")
 const Page := preload("res://panels/talk_page.gd")
+const Way := preload("res://panels/work_route.gd")
 const Style := UiKit.Style
 const PAD := 14.0
 const KEY := 48.0
@@ -18,6 +19,7 @@ var _time := ""
 var _facts: Array = []
 var _hot := ""
 var _sig := 0
+var parts: Array = []                    ## more to touch than the keys, for the desks that have it (work_card_air.gd): [{id, r, do}]
 
 func build() -> void: rate = 0.25; mouse_exited.connect(func(): _over("")); Bus.radio_message.connect(func(_m): soon())
 
@@ -25,7 +27,12 @@ func build() -> void: rate = 0.25; mouse_exited.connect(func(): _over("")); Bus.
 func quoted() -> Dictionary: return _quote if visible else {}
 
 func tick(_d: float) -> void: fill(); again()
-func look() -> Variant: return [_ac, _words, _time, _facts, keys.map(func(k): return [k.id, k.text, k.main]), _hot, tall, size]
+func look() -> Variant: return [_ac, _words, _time, _facts, keys.map(func(k): return [k.id, k.text, k.main]), _hot, tall, size, _more()]
+## What stands between the words and the keys, and how much room it needs
+func _more() -> Variant: return null
+func _more_h(_wide: bool) -> float: return 0.0
+func _more_w() -> float: return 0.0
+func _paint_more(_y: float) -> void: pass
 
 ## Writes the card anew. True when it has other words than before, and so perhaps another size.
 func fill() -> bool:
@@ -36,7 +43,8 @@ func fill() -> bool:
 	if PanelCommon.sos(_ac): for q: Dictionary in PanelCommon.crew(_ac): _facts.append([q.cap, q.val if q.val != "" else "not asked yet", q.val != ""])
 	_quote = _last(_ac) if due.get("calling", false) or PanelCommon.sos(_ac) else {}; _words = "\u201c%s\u201d" % short(str(_quote.text), _ac) if not _quote.is_empty() else _state(_ac)
 	var now := hash([_ac.id, _ac.phase, _ac.request, b.stack, b._sig, b.help(), int(Sim.time * 0.5)]); if now != _of or b.stack.is_empty() != _bare: _of = now; _bare = b.stack.is_empty(); _keys_of(b)
-	return _new()
+	_other_keys(b); return _new()
+func _other_keys(_b: Node) -> void: pass
 var _of := 0
 var _bare := true
 
@@ -49,9 +57,10 @@ func _keys_of(b: Node) -> void:
 			var open := []; for c in b.stack: open.append_array(b.open_blanks(c))
 			keys.append({"id": "say_" + t, "text": Answers.words(set_, _ac) + (", choose: " + Page.cap_of(open[0]).to_lower() if not open.is_empty() else ""), "main": open.is_empty(), "do": _say_it.bind(b, t), "tell": ""}); continue
 		var q := Answers.trial(b, t); if not q.is_empty(): keys.append({"id": "say_" + t, "text": Answers.words(q.c, _ac), "main": i == 0 and l[1], "do": _say_now.bind(b, t), "tell": q.text})
+	if Way.others(b).size() > 1: keys = keys.slice(0, 2); keys.insert(1, {"id": "another", "text": "Another way", "main": false, "do": Way.another.bind(b), "tell": ""})
 	keys.append({"id": "more", "text": "More", "main": false, "do": func(): b.touches += 1; b.close_editor(); house.to_radio(), "tell": ""})
 	for k in keys: for o in was: if o.id == k.id and o.has("r"): k.r = o.r      # they lie where they were until the card is drawn again
-func _new() -> bool: var h := hash([_ac, _words, _time.length(), _facts, keys.map(func(k): return k.text)]); var out := h != _sig; _sig = h; return out
+func _new() -> bool: var h := hash([_ac, _words, _time.length(), _facts, _more(), keys.map(func(k): return k.text)]); var out := h != _sig; _sig = h; return out
 
 func _say_now(b: Node, t: String) -> void:
 	Answers.say(b, t); if b.open_count() > 0: house.to_radio()
@@ -87,8 +96,8 @@ func sizes() -> Array:
 	if _ac == null: return [Vector2(400, 116), Vector2(418, 216)]
 	var kw := 0.0; for k in keys: kw += _kw(k) + 9.0
 	var words := UiKit.wrap(_words, 560.0, Style.S_CARD_TEXT); var ww := 0.0; for l in words: ww = maxf(ww, UiKit.width(l, Style.S_CARD_TEXT))
-	var w := maxf(kw + PAD * 2.0 - 9.0, _name_w() + 24.0 + ww + _time_w() + PAD * 2.0 + 10.0); var h := 58.0 + (words.size() - 1) * 28.0 + _facts.size() * 34.0 + KEY + PAD
-	return [Vector2(clampf(w, 420.0, 900.0), h), Vector2(418.0, 56.0 + UiKit.wrap(_words, 386.0, Style.S_CARD_TEXT).size() * 28.0 + 8.0 + _facts.size() * 34.0 + _tall_rows() * (KEY + 9.0) + PAD - 9.0)]
+	var w := maxf(maxf(kw + PAD * 2.0 - 9.0, _more_w()), _name_w() + 24.0 + ww + _time_w() + PAD * 2.0 + 10.0); var h := 58.0 + (words.size() - 1) * 28.0 + _facts.size() * 34.0 + _more_h(true) + KEY + PAD
+	return [Vector2(clampf(w, 420.0, 900.0), h), Vector2(418.0, 56.0 + UiKit.wrap(_words, 386.0, Style.S_CARD_TEXT).size() * 28.0 + 8.0 + _facts.size() * 34.0 + _more_h(false) + _tall_rows() * (KEY + 9.0) + PAD - 9.0)]
 func _tall_rows() -> int:
 	var n := 1; var x := 0.0
 	for i in range(1, keys.size()):
@@ -110,7 +119,7 @@ func paint() -> void:
 		if q[2]: draw_rect(Rect2(size.x - 34, y + 10, 14, 14), UiKit.GO)
 		else: draw_rect(Rect2(size.x - 33, y + 11, 12, 12), UiKit.ARR, false, 2.0)
 		y += 34.0
-	_place_keys(y)
+	_paint_more(y); _place_keys(y + _more_h(not tall))
 	for k: Dictionary in keys: Style.button(self, k.r, k.text, k.main, _hot == k.id, Style.S_CARD_TEXT if k.main else Style.S_CARD_KEY)
 
 ## The keys fill their rows from edge to edge: the wide card has one row, the tall one the first key above the others.
@@ -132,7 +141,7 @@ func _over(id: String) -> void:
 	again()
 func _gui_input(e: InputEvent) -> void:
 	if not e is InputEventMouse: return
-	var hit := {}; for k: Dictionary in keys: if k.has("r") and k.r.grow(3).has_point(e.position): hit = k
+	var hit := {}; for k: Dictionary in keys + parts: if k.has("r") and k.r.grow(3 if k.has("text") else 0).has_point(e.position): hit = k
 	_over(str(hit.get("id", "")))
 	if not hit.is_empty() and e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: UiKit.click("click"); hit.do.call()
 	accept_event()
