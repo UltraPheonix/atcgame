@@ -94,7 +94,7 @@ func _lens() -> void:
 	var p := Game.player; var t := Game.tower; var set_: float = Settings.get_v("gfx/fov"); ok(set_ == 60.0 or Settings.data.has("gfx/fov"), "no lens")
 	Settings.set_v("gfx/fov", 60.0); p.go_to_position(&"TWR"); await _wait(110); ok(absf(p.camera.fov - 60.0) < 0.1, "standing: lens %.1f" % p.camera.fov)
 	p.sit(t.chairs[&"TWR"]); await _wait(100); var yaw0: float = p.yaw; p.pitch = -0.05; await _wait(40); ok(absf(p.camera.fov - 50.1) < 0.2, "in the chair, looking out: lens %.1f" % p.camera.fov)
-	p.pitch = -0.45; await _wait(40); ok(absf(p.camera.fov - 60.0) < 0.1, "in the chair, looking at the screens: lens %.1f" % p.camera.fov); p.pitch = -0.05
+	p.pitch = -0.45; await _wait(40); var win := p.get_viewport().get_visible_rect().size; ok(absf(p.camera.fov - rad_to_deg(2.0 * atan(tan(deg_to_rad(30.0)) * clampf(16.0 / 9.0 * win.y / win.x, 1.0, 1.2)))) < 0.1, "in the chair, looking at the screens: lens %.1f" % p.camera.fov); p.pitch = -0.05
 	await _wait(480); var thr: Vector3 = Airport.RWY[Sim.rwy_config.arr[0]].thr; ok(absf(absf(rad_to_deg(wrapf(p.yaw, -PI, PI))) - 38.0) < 6.0, "a quiet head turned to %.0f degrees" % rad_to_deg(p.yaw))
 	ok((p.camera.global_transform.affine_inverse() * thr).x * sin(yaw0 - p.yaw) >= 0.0, "it turned to the wrong side")
 	var on_screen: bool = p.camera.is_position_in_frustum(thr); print("  chair: turned %.0f degrees, threshold in view: %s" % [rad_to_deg(p.yaw - yaw0), on_screen])

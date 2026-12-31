@@ -652,7 +652,7 @@ func _camera(d: float) -> void:
 ## as eyes do when they look for something: the runway and the aircraft on it come closer.
 func _lens() -> float:
 	var f := float(Settings.get_v("gfx/fov")); var near := f
-	if seated != null: var win := get_viewport().get_visible_rect().size; near = clampf(rad_to_deg(2.0 * atan(tan(deg_to_rad(f * 0.5)) * maxf(16.0 / 9.0 * win.y / maxf(win.x, 1.0), 1.0))), f, 95.0)      # a window that is less wide shows the two glasses whole all the same
+	if seated != null: var win := get_viewport().get_visible_rect().size; near = clampf(rad_to_deg(2.0 * atan(tan(deg_to_rad(f * 0.5)) * clampf(16.0 / 9.0 * win.y / maxf(win.x, 1.0), 1.0, 1.2))), f, 95.0)      # a window that is less wide shows the two glasses whole all the same
 	return lerpf(near, f * 0.835, smoothstep(0.0, 1.0, _out))
 
 func _can_peek() -> bool: return not binoculars_on and (_tower == null or not _tower.closed_room(_zone)) and _looked_for() != null
