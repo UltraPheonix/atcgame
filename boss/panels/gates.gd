@@ -7,7 +7,7 @@ const SOON := 5400.0                     ## s: a plane that comes later than thi
 const KIND := {"terminal": "gate", "cargo": "stand", "remote": "stand"}
 const ANSWER_S := 16.0                   ## how long the last words of an airline stand here
 
-var _all := BossTable.new([["", 28], ["Gate", 46, 23, true], ["Here now", 186], ["", 196], ["Leaves", 62], ["Next", 260], ["Comes", 62]])
+var _all := BossTable.new([["", 28], ["Gate", 52, 23, true], ["Here now", 186], ["", 196], ["Leaves", 62], ["Next", 260], ["Comes", 62]])
 var _fits := BossTable.new([["It fits", 110, 25, true], ["Free from", 250], ["Walk to the hall", 180], ["Who comes after it", 0]])
 var _find := ""                          ## the plane that looks for another place
 var _call := {}                          ## the call the screen has turned to, as BossAirlines.view gives it
@@ -30,7 +30,8 @@ func _places() -> bool: return _find != "" and _find == hand.plane or hand.stand
 
 func paint() -> void:
 	if asleep("Gates", "Sit down, and the ramp reports."): return
-	var rows: Array = b.gates.rows(hand.gates_page); _queue = b.clerk.gate_queue(); if hand.stand != "": hand.gates_page = {"gate": "terminal", "cargo": "cargo"}.get(Airport.stands[hand.stand].kind, "remote")
+	if hand.stand != "": hand.gates_page = {"gate": "terminal", "cargo": "cargo"}.get(Airport.stands[hand.stand].kind, "remote")      # first the page, then what stands on it: else one picture shows the wrong one
+	var rows: Array = b.gates.rows(hand.gates_page); _queue = b.clerk.gate_queue()
 	if hand.stand == "" and b.gates.visit(hand.plane).is_empty(): var u: String = urgent().key; if u != "" and hand.planes().has(u): hand.plane = u      # nobody has chosen one: the one the sentence is about
 	var v: Dictionary = hand.visit(); if _find != "" and _find != v.get("key", ""): _find = ""
 	var free: int = rows.filter(func(q: Dictionary) -> bool: return _now(q).is_empty() and q.closed == "" and q.bridge != "stuck").size(); top("Gates", "%d of %d free" % [free, rows.size()]); top_tabs([["terminal", "Terminal"], ["cargo", "Cargo"], ["remote", "Outside"]], hand.gates_page, _page)
@@ -41,9 +42,9 @@ func _page(p: String) -> void:
 	hand.chosen.emit("gates")
 
 # ------------------------------------------------------------------ who is where
-const FIXED := 198.0                     ## of the columns: mark, number, two times. The words share the rest, on a wider glass too
+const FIXED := 204.0                     ## of the columns: mark, number, two times. The words share the rest, on a wider glass too
 func _everything(v: Dictionary, rows: Array) -> void:
-	var wide := (size.x - PAD * 2.0 - BossTable.GAP * 6.0 - FIXED) / 642.0; _all.cols[2][1] = 208.0 * wide; _all.cols[3][1] = 190.0 * wide; _all.cols[5][1] = 244.0 * wide; var half := PAD + 28.0 + 46.0 + 398.0 * wide + 62.0 + BossTable.GAP * 5.0 - 4.0
+	var wide := (size.x - PAD * 2.0 - BossTable.GAP * 6.0 - FIXED) / 636.0; _all.cols[2][1] = 208.0 * wide; _all.cols[3][1] = 184.0 * wide; _all.cols[5][1] = 244.0 * wide; var half := PAD + 28.0 + 52.0 + 392.0 * wide + 62.0 + BossTable.GAP * 5.0 - 4.0
 	var y := TOP; if _call.is_empty(): y = _sentence(y)
 	else: y = _band(y, _call)
 	var r := b.phones.air.ringing(); if not r.is_empty() and _call.is_empty(): y = _rings(y, r)

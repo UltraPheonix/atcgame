@@ -15,7 +15,7 @@ func run() -> Array:
 	if main.mods.has("aircraft"): main.mods.aircraft.queue_free(); main.mods.erase("aircraft")
 	await frames(6); w = Game.world; t = Game.tower
 	Game.start_shift({"seed": 3, "events": false, "traffic": 0.0, "dynamic_weather": false}); await frames(8); print("  the game stands after %.1f s" % ((Time.get_ticks_msec() - began) / 1000.0))
-	for part in ["floors", "football"]:
+	for part in ["shaders", "drift", "layers", "indoors", "power", "signs", "airport", "ships", "boats", "trees", "puffs", "floors", "football"]:
 		var was := f.size(); var t0 := Time.get_ticks_msec(); await call("_" + part); print("  %-12s %s, %d ms" % [part, "ok" if f.size() == was else "%d problems" % (f.size() - was), Time.get_ticks_msec() - t0])
 	Game.to_menu(); await frames(2); main.queue_free(); await frames(2)
 	return f
@@ -123,7 +123,19 @@ func _trees() -> void:
 	check(not far.is_empty(), "no trees to look at"); if far.is_empty(): return
 	var dir: Vector3 = (far[0] - cp).normalized(); var t0 := Time.get_ticks_usec(); pl._sort(cp, 12.0, dir, cos(deg_to_rad(8.0))); var ms := (Time.get_ticks_usec() - t0) / 1000.0; var close := 0
 	for id in ["fir", "broad"]: for i in pl.kinds[id].shown: close += int(pl.kinds[id].at[i].origin.distance_to(cp) > 200.0); check((pl.kinds[id].at[i].origin - cp).normalized().dot(dir) > cos(deg_to_rad(8.1)), "trees come close beside the picture of the binoculars")
-	check(close > 0, "through binoculars trees stay cards"); print("    trees sorted for the binoculars in %.1f ms, %d close" % [ms, close]); pl._cam = Vector3.INF; pl.set_process(true)
+	check(close > 0, "through binoculars trees stay cards")
+	# he sweeps the binoculars over the airport and lowers them: every plant is either a card or a tree, never both and never nothing
+	var most := 0.0
+	for i in 24:
+		dir = Vector3.FORWARD.rotated(Vector3.UP, i * TAU / 24.0); t0 = Time.get_ticks_usec(); pl._sort(cp, 12.0 if i < 23 else 1.0, dir, cos(deg_to_rad(8.0))); most = maxf(most, (Time.get_ticks_usec() - t0) / 1000.0)
+	var places := {}; var all := 0
+	for id in pl.kinds:
+		var k: AfPlants.Kind = pl.kinds[id]; all += k.at.size()
+		for i in k.at.size():
+			var has: bool = k.card[i] >= 0; if has: places[k.card[i]] = true; check(pl._who[k.card[i]][0] == k and pl._who[k.card[i]][2] == i, "a card of the wrong plant")
+			if has == k.shown.has(i): check(false, "%s %d is %s" % [id, i, "drawn twice" if has else "not drawn"])
+	check(places.size() == pl.far.multimesh.visible_instance_count and places.size() + pl.kinds.values().reduce(func(n: int, k: AfPlants.Kind) -> int: return n + k.shown.size(), 0) == all, "%d cards for %d plants" % [places.size(), all])
+	print("    %d plants, sorted for the binoculars in %.1f ms, at most %.1f ms in a sweep, %d close" % [all, ms, most, close]); pl._cam = Vector3.INF; pl.set_process(true)
 
 func _puffs() -> void:
 	for p: Variant in [AircraftPuffs.new(), FieldPuffs.new()]:

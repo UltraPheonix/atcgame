@@ -5,7 +5,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley;
 global uniform float g_night;
 global uniform float g_wetness;
-global uniform vec2 g_wind;
+global uniform vec2 g_wind; global uniform vec3 g_blown;
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D prof : filter_linear, repeat_disable;
 uniform vec3 rwy = vec3(-1700.0, 1700.0, -400.0); // west end, east end, z
@@ -73,7 +73,7 @@ void fragment() {
 	float T = mix(0.86, 0.36, smoothstep(0.35, 10.0, a.x)) - 0.09 * smoothstep(9.0, 22.0, az); float pud = smoothstep(T - 0.02, T + 0.035, pool) * smoothstep(0.25, 0.8, a.x); pud = mix(pud, smoothstep(T - 0.10, T + 0.12, pool) * smoothstep(0.25, 0.8, a.x), smoothstep(0.4, 2.0, px));
 	lay(s, vec3(0.006, 0.007, 0.008), clamp(film * 0.40 * own + pud * 0.45, 0.0, 0.8)); rough = mix(rough, 0.26 + 0.12 * fine.b, film); rough = mix(rough, 0.035, pud); gloss = max(gloss, max(film * 0.40 * own, pud)); spec = mix(spec, 0.5, max(film, max(pud, flow)));
 	if (quality > 0 && pud > 0.01 && rain > 0.02 && px < 0.14) { vec2 g = rings(p, t) * (1.0 - smoothstep(0.05, 0.14, px)); nw.xz += g * 0.22 * pud; }
-	nw.xz += (texture(noise, p / 11.0 + g_wind * t * 0.012).rb - 0.5) * 0.012 * pud * clamp(length(g_wind) * 0.25, 0.2, 1.6);
+	nw.xz += (texture(noise, p / 11.0 + g_blown.xy * 0.012).rb - 0.5) * 0.012 * pud * clamp(length(g_wind) * 0.25, 0.2, 1.6);
 	// ---- wheel tracks: three lines per aircraft, wandering a little
 	float w1 = (texture(noise, vec2(x / 900.0, 0.21)).r - 0.5) * 5.0, w2 = (texture(noise, vec2(x / 700.0, 0.67)).r - 0.5) * 8.0;
 	float tr = bell((abs(z - w1) - 3.8) / 0.75) + 0.8 * bell((abs(z - w2) - 5.2) / 0.9) + 0.6 * bell((z - w1) / 0.45) + 0.45 * bell((z - w2) / 0.45); tr = clamp(tr, 0.0, 1.0) * clamp(b.w, 0.0, 1.0);
@@ -90,7 +90,7 @@ void fragment() {
 	lay(s, white, cov * 0.97); rough = mix(rough, 0.88, cov); gloss *= 1.0 - cov; spec = mix(spec, 0.3, cov);
 	float bk = 1.0 - smoothstep(0.02, 0.10, px); vec2 slope = vec2(texture(noise, (p + vec2(0.06, 0.0)) / 3.1).r - fine.r, texture(noise, (p + vec2(0.0, 0.06)) / 3.1).r - fine.r) * bk; nw.xz -= slope * 1.6 * max(cov, sl * 0.7);
 	// snow snakes: loose snow running with the wind, over cleared asphalt too
-	if (dry_snow > 0.01) { float v = length(g_wind); float s1 = texture(noise, vec2((q.x - t * v * 1.15) / 150.0, q.y / 11.0)).r * texture(noise, vec2((q.x - t * v * 0.85) / 57.0, q.y / 4.5 + 0.3)).r; float sn = smoothstep(0.24, 0.62, s1) * smoothstep(3.0, 9.0, v) * dry_snow * 0.42; lay(s, vec3(0.80, 0.84, 0.89), sn); rough = mix(rough, 0.9, sn); gloss *= 1.0 - sn; }
+	if (dry_snow > 0.01) { float v = length(g_wind); float s1 = texture(noise, vec2((q.x - g_blown.z * 1.15) / 150.0, q.y / 11.0)).r * texture(noise, vec2((q.x - g_blown.z * 0.85) / 57.0, q.y / 4.5 + 0.3)).r; float sn = smoothstep(0.24, 0.62, s1) * smoothstep(3.0, 9.0, v) * dry_snow * 0.42; lay(s, vec3(0.80, 0.84, 0.89), sn); rough = mix(rough, 0.9, sn); gloss *= 1.0 - sn; }
 	// ---- light mirrored in what is wet, on top of what the renderer finds: sky and edge lamps
 	vec3 v = normalize(wp - CAMERA_POSITION_WORLD); vec3 r = reflect(v, normalize(nw)); r.y = abs(r.y); float fres = 0.02 + 0.98 * pow(clamp(1.0 - r.y, 0.0, 1.0), 5.0); vec3 em = mix(sky_low, sky_high, sqrt(clamp(r.y, 0.0, 1.0))) * fres * gloss * (1.0 - 0.5 * rough);
 	if (lamps > 0.001 && gloss > 0.02) for (int i = 0; i < 2; i++) {

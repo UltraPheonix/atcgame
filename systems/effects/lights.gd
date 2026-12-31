@@ -106,9 +106,12 @@ func _apply(force: bool) -> void:
 		x.sent = out
 	if not redo and not force: return
 	var room: Vector3 = _taps[0].raw; var lamp: Vector3 = _taps[2].raw; var kc: float = _now.cab * f; var kl: float = _now.lamps * f
+	for c in t._clock: c.modulate = Color(t.LED * _now.leds, 1.0)
 	if _radar_glow != null: _radar_glow.set_shader_parameter("glow", (Vector3(0.25, 0.22, 0.18) + _taps[1].raw * 5.0) * _now.radar * f); for p in ["sky_l", "room_l", "room_l2", "lamp_l"]: _radar_glow.set_shader_parameter(p, t.mats.inner.values()[0].get_shader_parameter(p))
 	for g in t.mats.glass: g.set_shader_parameter("lamp", room * kc + lamp * 0.25 * kl)
 	var sky: Variant = t.mats.inner.values()[0].get_shader_parameter("sky_l")
+	const EYE := Vector3(0.2126, 0.7152, 0.0722); var read: float = clampf((sky.dot(EYE) if sky != null else 1.0) * 0.6 + (room * kc).dot(EYE) * 2.0 + (lamp * kl).dot(EYE) * 1.2, 0.03, 1.0)
+	for c in t._captions: c.modulate = Color(t.PRINT * read, 1.0)      # printed words are as bright as the room
 	if sky != null: for c in t.mats.clear: t.mats.clear[c].set_shader_parameter("light", sky * 0.5 + room * kc * 0.4)
 	if redo or force:
 		var on: bool = _now.roof > 0.05

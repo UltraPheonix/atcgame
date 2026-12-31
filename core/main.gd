@@ -39,7 +39,15 @@ func _build(m: String, quiet := false) -> void:
 	if quiet and n is Node3D: n.visible = false
 	add_child(n); built[m] = Time.get_ticks_msec() - t
 func _dress() -> void:
-	if Game.tower != null: preload("res://guide/binder.gd").place_all(Game.tower); Game.tower.add_child(preload("res://tower/coat_hook.gd").new())
+	if Game.tower != null: preload("res://guide/binder.gd").place_all(Game.tower); Game.tower.add_child(preload("res://tower/coat_hook.gd").new()); _indoors()
+
+## Layer 2 is the inside of the tower: no shadows of clouds (decals on layer 1) and no lightning through the walls (world/weather_fx.gd). What the modules have put up in there belongs on it.
+func _indoors() -> void:
+	var own := {}; for m: Material in Game.tower.mats.inner.values(): own[m] = true
+	for v: GeometryInstance3D in Game.tower.find_children("*", "GeometryInstance3D", true, false): if v.layers == 1 and (v is Label3D or own.has(v.material_override)): v.layers = 2
+	for q in [["interior", "BossDesk"], ["field", "AirfieldDesk"]]:
+		var n: Node = mods[q[0]].get_node_or_null(q[1]) if mods.has(q[0]) else null
+		if n != null: for v: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false): if v.layers == 1: v.layers = 2
 
 # ------------------------------------------------------------------ the start one sees
 const WORDS := {"world": "Hills, sea and sky", "airfield": "Runways and taxiways", "aircraft": "Aircraft", "tower": "The tower", "systems": "Power, computers and radios", "field": "Lights, radar and landing beams", "interior": "Desks and screens", "floors": "The lower floors", "people": "Your people", "boss": "The boss desk"}

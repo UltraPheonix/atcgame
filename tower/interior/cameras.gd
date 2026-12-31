@@ -98,15 +98,30 @@ func _process(d: float) -> void:
 	elif _wall.render_target_update_mode != SubViewport.UPDATE_DISABLED and _tiles.any(func(r): return r.visible):
 		for r in _tiles: r.visible = false
 	var live := []
-	for c in _want: if _t - _want[c] < KEEP and not (state(c) == "frozen" and ready_to_show(c)): live.append(c)
+	for c in _want: if _t - _want[c] < KEEP and not (state(c) == "frozen" and ready_to_show(c)) and (c != "equipment" or _due()): live.append(c)
 	if live.is_empty() or not signal_ok(): return
 	var best := ""; var age := -1.0
 	for c in live:
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
 	var gap := 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY
-	if age < gap or best == "equipment" and age < 4.0: return      # nothing moves there, and a room full of machines is the dearest picture of all
+	if age < gap: return
+	if best == "equipment": _seen_there = _equipment()
 	_film(best, minf(age, 0.6))
+
+## What one could notice in the picture of the equipment room: power, computers, smoke, the door, and who walks about in there
+var _seen_there := ""
+## The dearest picture of all, a room full of machines: only when something has changed there
+func _due() -> bool:
+	if not ready_to_show("equipment"): return true
+	var age: float = _t - _done.get("equipment", -1e3); return age > 60.0 or age > 4.0 and _equipment() != _seen_there
+func _equipment() -> String:
+	var b: Building = Game.building; if b == null: return ""
+	var sys: Node = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null; var room: Variant = sys.get("room") if is_instance_valid(sys) else null; var o := [b.mains, b.main_breaker, b.gen_volts > 180.0, b.alarms.size()]
+	for s in b.SERVERS: o.append(b.servers[s].state)
+	if is_instance_valid(room): o.append(room.door_open())
+	if People.it != null: for p: Coworker in People.it.all.values(): if p.at.distance_to(SPOTS.equipment[1] - Airport.TOWER_POS) < 6.0: o.append(Vector3i(p.at * 2.0))
+	return str(o)
 
 func _film(cam: String, dt: float) -> void:
 	var i := _next; _next = 1 - _next; var c := _cams[i]; var s: Array = SPOTS[cam] if SPOTS.has(cam) else [custom[cam].from, custom[cam].at, custom[cam].fov, false]

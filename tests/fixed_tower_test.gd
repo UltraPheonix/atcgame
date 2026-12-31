@@ -27,6 +27,10 @@ func key(k: Key) -> void:
 ## In the chair: Esc pauses and leaves him in it, and the number of his own desk does not make him get up.
 func _chair() -> void:
 	p.go_to_position(&"TWR"); await frames(100); p.sit(t.chairs[&"TWR"]); await frames(100); check(p.seated != null, "he does not sit"); if p.seated == null: return
+	check(absf(p.seated.get_child(0).rotation.y) < 0.01, "the chair is askew under him")
+	for id in t.chairs:
+		var ch: TowerChair = t.chairs[id]; if ch.occupied or ch is FloorChair: continue
+		check(absf(ch.get_child(0).rotation.y - clampf(angle_difference(ch.transform.basis.get_euler().y, ch._desk.basis.get_euler().y), -0.2, 0.2)) < 0.02, "%s does not start turned towards its desk" % id)
 	await key(KEY_3); await frames(60); check(p.seated != null and p.seated.pos_id == &"TWR", "the key of his own desk makes him get up")
 	await key(KEY_ESCAPE); check(Game.state == Game.State.PAUSED, "Esc in the chair does not pause"); check(p.seated != null, "Esc makes him get up")
 	if Game.state != Game.State.SHIFT: await key(KEY_ESCAPE)

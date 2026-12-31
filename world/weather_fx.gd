@@ -12,6 +12,9 @@ var _bolt: MeshInstance3D
 var _flash: DirectionalLight3D
 var _bolt_life := 0.0
 var _t := 0.0
+var _rain_way := Vector2.ZERO      ## how far the wind has carried them. The wind of now times all the time passed would throw every drop about whenever the wind changes
+var _snow_way := Vector2.ZERO
+var _bank_way := Vector2.ZERO
 
 func _sm(shader: String, prio := 0) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load("res://world/" + shader); m.render_priority = prio; return m
@@ -24,7 +27,7 @@ func setup(w: Node3D) -> void:
 	_rain = _node(null, _sm("rain.gdshader", 20)); _snow = _node(null, _sm("snow.gdshader", 20))
 	var noise: Texture2D = load("res://assets/world/detail.png"); var cm: Texture2D = load("res://assets/world/cloudmap.png")
 	_curtain = _node(_cylinders([34.0, 120.0, 520.0, 2600.0]), _sm("rain_curtain.gdshader", 10)); _curtain.material_override.set_shader_parameter("noise", noise)
-	_flash = DirectionalLight3D.new(); _flash.light_color = Color(0.78, 0.85, 1.0); _flash.shadow_enabled = false; _flash.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; _flash.visible = false; add_child(_flash)
+	_flash = DirectionalLight3D.new(); _flash.light_color = Color(0.78, 0.85, 1.0); _flash.shadow_enabled = false; _flash.light_cull_mask = 0xFFFFF & ~2; _flash.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; _flash.visible = false; add_child(_flash)
 	_bolt = _node(null, _sm("bolt.gdshader", 5))
 	_build_mist(cm); set_quality(Settings.quality())
 
@@ -63,15 +66,16 @@ func _build_mist(noise: Texture2D) -> void:
 	_mist = MultiMeshInstance3D.new(); _mist.multimesh = mm; _mist.material_override = _sm("mist.gdshader", -20); _mist.material_override.set_shader_parameter("noise", noise); _mist.custom_aabb = AABB(Vector3(-12000, -50, -12000), Vector3(24000, 300, 24000)); _mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _mist.visible = false; add_child(_mist)
 
 func update(delta: float, s: Dictionary) -> void:
-	_t = fposmod(_t + delta, 3600.0); var cam := get_viewport().get_camera_3d(); var cp := cam.global_position if cam else Vector3(0, 81.7, 92)
+	_t = fposmod(_t + delta, 3600.0); _rain_way = (_rain_way + s.wind * 0.75 * delta).posmod(56.0); _snow_way = (_snow_way + s.wind * 0.8 * delta).posmod(50.0); _bank_way = (_bank_way + s.wind * 0.8 * delta).posmodv(Vector2(2600, 1700))      # the boxes of the shaders
+	var cam := get_viewport().get_camera_3d(); var cp := cam.global_position if cam else Vector3(0, 81.7, 92)
 	var light: Vector3 = s.haze * 0.9 + s.sun_col * 0.10
 	_rain.visible = s.rain > 0.02; _curtain.visible = s.rain > 0.02 or s.snowfall > 0.05; _snow.visible = s.snowfall > 0.02
-	if _rain.visible: _feed(_rain, {"t": _t, "rate": s.rain, "wind": s.wind, "light": light})
-	if _snow.visible: _feed(_snow, {"t": _t, "rate": s.snowfall, "wind": s.wind, "light": light})
+	if _rain.visible: _feed(_rain, {"t": _t, "way": _rain_way, "rate": s.rain, "wind": s.wind, "light": light})
+	if _snow.visible: _feed(_snow, {"t": _t, "way": _snow_way, "rate": s.snowfall, "light": light})
 	if _curtain.visible: _curtain.position = cp; _feed(_curtain, {"t": _t, "rate": maxf(s.rain, s.snowfall * 0.6), "slow": 1.0 if s.snowfall > s.rain else 0.0, "light": s.haze * 0.94, "wind": s.wind})
 	var dawn: float = smoothstep(-1.6, -0.4, s.get("hour", 12.0) - s.get("rise", 6.8)) * smoothstep(2.2, 0.6, s.get("hour", 12.0) - s.get("rise", 6.8)) * s.get("damp", 1.0) * smoothstep(9.0, 4.5, s.wind_ms) * (1.0 - s.stratus) * smoothstep(9000.0, 20000.0, s.vis_m)
 	_mist.visible = dawn > 0.02 or s.fogbank > 0.02
-	if _mist.visible: _feed(_mist, {"t": _t, "dawn": dawn, "bank": s.fogbank, "light": s.haze * 0.92 + s.sun_col * 0.05, "wind": s.wind})
+	if _mist.visible: _feed(_mist, {"t": _t, "way": _bank_way, "dawn": dawn, "bank": s.fogbank, "light": s.haze * 0.92 + s.sun_col * 0.05, "wind": s.wind})
 	if _bolt_life > 0.0:
 		_bolt_life -= delta; _bolt.visible = _bolt_life > 0.0; _bolt.material_override.set_shader_parameter("power", clampf(world.flash * 1.6, 0.0, 1.6) + 0.10 * clampf(_bolt_life * 3.0, 0.0, 1.0))
 

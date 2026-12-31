@@ -56,7 +56,7 @@ func setup(panel_id: String) -> PanelScreen:
 	_mat.set_shader_parameter("tex", viewport.get_texture())
 	_mat.set_shader_parameter("res", Vector2(res)); _mat.set_shader_parameter("seed", float(hash(panel_id) % 997))
 	_mesh.material_override = _mat
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _mesh.layers = 2      # inside of the tower: no cloud shadows, no lightning, and not in the pictures of the cameras out of doors
 	add_child(_mesh)
 	var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0 # layer 3 = "panel"
 	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(size_m.x, size_m.y, 0.01); cs.shape = bx

@@ -1,6 +1,6 @@
 class_name AfWind
 extends RefCounted
-## Lit windsocks beside each touchdown zone; the cloth follows g_wind in the shader, so there is nothing to update here.
+## Lit windsocks beside each touchdown zone, at the helicopter base and at the flying club; the cloth follows g_wind in the shader, so there is nothing to update here.
 
 const OFF := 58.0      ## metres from the runway centreline
 var root := Node3D.new()
@@ -14,6 +14,7 @@ func _init(lay: AfLayout, lights: AfLights) -> void:
 			for d in [330.0, 390.0, 450.0, 270.0]: # the first clear bit of grass
 				var p := Vector3(e[0] + e[1] * d, 0, q.z + OFF)
 				if not lay.on_taxiway(p, 12.0): spots.append(p); break
+	spots.append(AfNorth.HELI + Vector3(62, 0, 44)); spots.append(AfNorth.CLUB + Vector3(92, 0, 34))      # the helicopters and the flying club
 	var k := AfKit.new(); var ws := AfKit.new(); var A := AfKit
 	for p in spots:
 		k.cyl(p - Vector3(0, 0.1, 0), 1.1, 1.1, 0.16, 12, Color(0.55, 0.55, 0.53), A.PAINT)

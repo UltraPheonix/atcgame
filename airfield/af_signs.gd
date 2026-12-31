@@ -4,6 +4,8 @@ extends RefCounted
 
 const RED := Color(0.72, 0.05, 0.05); const YEL := Color(0.98, 0.76, 0.06); const BLK := Color(0.02, 0.02, 0.025); const WHT := Color(0.98, 0.98, 0.96)
 var kit := AfKit.new()       ## panels, housings and legs
+var mats: Array[ShaderMaterial] = []      ## of the signs beside the taxiways, whose lamps have a switch: airfield.gd gives them "power" and "fog_day"
+var _split := 0                           ## so many corners of the lettering belong to them
 var _v := PackedVector3Array(); var _n := PackedVector3Array(); var _c := PackedColorArray(); var _u := PackedVector2Array(); var _ix := PackedInt32Array()
 
 ## Letters centred on `at` (centre of the text block), readable from the side `face` points to. glow = night brightness 0..1.
@@ -54,12 +56,15 @@ func guidance(p: Vector3, face: Vector3, panels: Array, h := 1.25, both := false
 	kit.xf = Transform3D.IDENTITY
 
 func build(parent: Node3D) -> void:
-	if not kit.v.is_empty(): parent.add_child(kit.node("SignPanels", false))
+	if not kit.v.is_empty(): var pn := kit.node("SignPanels", false); pn.material_override = AfKit.material().duplicate(); mats.append(pn.material_override); parent.add_child(pn)
 	if _v.is_empty(): return
-	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _v; a[Mesh.ARRAY_NORMAL] = _n; a[Mesh.ARRAY_COLOR] = _c; a[Mesh.ARRAY_TEX_UV] = _u; a[Mesh.ARRAY_INDEX] = _ix
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 	var mat := ShaderMaterial.new(); mat.shader = load("res://airfield/letters.gdshader"); mat.set_shader_parameter("glyphs", load("res://assets/airfield/glyphs.png")); mat.render_priority = -5
-	m.surface_set_material(0, mat)
+	var m := ArrayMesh.new()
+	for part in [_ix.slice(0, _split), _ix.slice(_split)]:
+		if part.is_empty(): continue
+		var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _v; a[Mesh.ARRAY_NORMAL] = _n; a[Mesh.ARRAY_COLOR] = _c; a[Mesh.ARRAY_TEX_UV] = _u; a[Mesh.ARRAY_INDEX] = part; m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+		var own := mat; if m.get_surface_count() == 1 and _split > 0: own = mat.duplicate(); own.render_priority = -5; mats.append(own)
+		m.surface_set_material(m.get_surface_count() - 1, own)
 	var mi := MeshInstance3D.new(); mi.mesh = m; mi.name = "Lettering"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; parent.add_child(mi)
 
 # ------------------------------------------------------------------ where the airfield signs stand
@@ -112,6 +117,7 @@ func airfield(lay: AfLayout) -> void:
 			if lay.on_taxiway(at, -9.0): at.x += 34.0
 			if lay.on_taxiway(at, -9.0): continue
 			_distance(at, str(e), str(w))
+	_split = _ix.size()
 
 func _distance(p: Vector3, east: String, west: String) -> void:
 	kit.box(p + Vector3(0, 0.35, 0), Vector3(0.25, 1.35, 1.25), Color(0.10, 0.10, 0.10), AfKit.PAINT)
