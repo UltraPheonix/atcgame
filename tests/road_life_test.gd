@@ -1,9 +1,9 @@
 extends RefCounted
 ## The traffic on the service roads: it moves, it stops, it gives way to planes, it never drives through one.
-## args: --road_seed=7
+## args: --road_seed=5 (with 2 and 5 cars came under planes before they looked where these go)
 func run() -> Array:
 	var bad := []; var tree := Engine.get_main_loop() as SceneTree; await tree.process_frame
-	var seed_ := 7; for x in OS.get_cmdline_user_args(): if x.begins_with("--road_seed="): seed_ = int(x.trim_prefix("--road_seed="))
+	var seed_ := 5; for x in OS.get_cmdline_user_args(): if x.begins_with("--road_seed="): seed_ = int(x.trim_prefix("--road_seed="))
 	Game.start_shift({"seed": seed_, "hour": 11.0, "weather": "fair", "dynamic_weather": false, "events": false, "traffic": 0.8})
 	for p in Game.staffing: Game.staffing[p] = "AI"
 	Bus.staffing_changed.emit()
