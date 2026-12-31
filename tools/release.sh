@@ -81,6 +81,7 @@ check_pack() {
 # ---------------------------------------------------------------- Mac
 build_mac() {
   tools/get_voices.sh check > build/voices.txt && [ -x vendor/voices/mac/voice_host.bin ] && ! grep -q '^not there  mac/' build/voices.txt || die "the natural voices are not complete: tools/get_voices.sh --for mac, tools/build_voice_host.sh mac"
+  tools/build_voice_host.sh fresh mac || die "the voice program is older than its source: tools/build_voice_host.sh mac"
   python3 -I tools/arm_template.py ${TEMPLATE:+"$TEMPLATE"} || die "the template"      # TEMPLATE=path of macos.zip when it lies somewhere else
   gone mac.txt latest.txt "$DMG"
   export_it macOS "$OUT/$ZIP"
@@ -122,6 +123,7 @@ P
 build_windows() {
   local d=build/windows/game mb nsis=makensis
   tools/get_voices.sh check > build/voices.txt && [ -s vendor/voices/windows/voice_host.exe ] && ! grep -q '^not there  windows/' build/voices.txt || die "the natural voices are not complete: tools/get_voices.sh --for windows, tools/build_voice_host.sh windows"
+  tools/build_voice_host.sh fresh windows || die "the voice program is older than its source: tools/build_voice_host.sh windows"
   if [ -x .tools/nsis/usr/bin/makensis ]; then nsis=.tools/nsis/usr/bin/makensis; export NSISDIR="$PWD/.tools/nsis/usr/share/nsis"; else command -v makensis >/dev/null || die "makensis is missing: tools/get_tools.sh windows"; fi
   gone windows.txt latest.txt "$SETUP" "$WZIP"; rm -rf build/windows
   export_it "Windows Desktop" "$d/Halden Tower.exe"
