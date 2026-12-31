@@ -1,6 +1,6 @@
 # Boss mode
 === boss | Running the whole airport
-Somebody has to run everything that is not talking to planes: people, gates, machines, runways, and whatever goes wrong. In *Boss mode* that is you. Choose it in the first menu, or sit down at the desk on the platform in a free game.
+Somebody has to run the whole airport: people, gates, machines, runways, and whatever goes wrong. In *Boss mode* that is you. The controllers talk to the planes, but you can listen to all of them and step in. Choose it in the first menu, or sit down at the desk on the platform in a free game.
 @plan cab | seat:BOSS=Your desk
 ## Your evening
 1. Things go wrong all the time, several at once. That is normal.
@@ -12,6 +12,7 @@ Somebody has to run everything that is not talking to planes: people, gates, mac
 ! You cannot save everything at once. No screen tells you what to do first. If you don't know, ask the people who are there.
 -> boss_desk
 -> boss_incidents
+-> boss_channels
 -> boss_talk
 === boss_desk | The desk of the boss
 Twelve screens round your chair. You choose, plan and talk on the screens. The metal in front of you is for the big machines only.
@@ -79,7 +80,7 @@ On the Talk screen, *Channels* holds every line on which somebody at this airpor
 - A green lamp: somebody speaks. A red one: something serious was said there, and you have not read it yet.
 > People tell each other things that nobody has reported to you: a hose that drips, a pump that sounds wrong. Then an orange button has it looked at before it breaks.
 ## Speaking
-= Only to the controller | Into his ear. No pilot hears it, and he does it in his own words. When he is busy, he says "stand by" first.
+= Only Walter, or whoever works there | Into his ear. No pilot hears it, and he does it in his own words. When he is busy, he says "stand by" first.
 = *On the frequency* | You speak to the pilot yourself. He answers you, and he does what you say.
 = *All pilots* | One sentence for everybody on that frequency.
 = *To all desks* | Every controller at once: everybody holds, only one runway from now on, a short report.

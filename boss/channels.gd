@@ -20,7 +20,7 @@ const AIR := ["TWR", "GND", "DEL", "APP"]
 const ROLE := {"controller": "desks", "liaison": "desks", "technician": "tech", "airfield": "field", "electrician": "field", "snow": "field", "security": "security", "fire": "fire", "ramp": "ramp"}
 ## Everybody who is not on the list of people
 const OTHERS := {"fire": "fire", "fire2": "fire", "town_fire": "fire", "tanker": "fire", "ambulance": "security", "police": "security", "hospital": "security", "fence": "security", "terminal": "ramp", "fuel": "ramp", "buses": "ramp", "ops": "field", "winter": "field", "met": "center", "center": "center", "alder": "center", "airline": "center", "press": "center", "firm": "center", "town": "center"}
-const NAMES := {"ops": "Ops 1", "winter": "Snow team", "electric": "Electrician", "fire": "Fire chief", "fire2": "Engine 2", "met": "Weather office", "center": "Bay Center", "alder": "Port Alder", "airline": "Airlines", "press": "Halden Bay News", "firm": "Electricity company", "town": "Town hall", "terminal": "Terminal desk", "police": "Police", "hospital": "City hospital", "ambulance": "Ambulance", "town_fire": "Town fire brigade", "tanker": "Water tanker", "fence": "Fence firm", "buses": "Bus company", "fuel": "Fuel farm", "tape": "Recording", "gate": "Gate agent", "guest": "On guard"}
+const NAMES := {"guest": "Some pilot", "ops": "Ops 1", "winter": "Snow team", "electric": "Electrician", "fire": "Fire chief", "fire2": "Engine 2", "met": "Weather office", "center": "Bay Center", "alder": "Port Alder", "airline": "Airlines", "press": "Halden Bay News", "firm": "Electricity company", "town": "Town hall", "terminal": "Terminal desk", "police": "Police", "hospital": "City hospital", "ambulance": "Ambulance", "town_fire": "Town fire brigade", "tanker": "Water tanker", "fence": "Fence firm", "buses": "Bus company", "fuel": "Fuel farm", "tape": "Recording", "gate": "Gate agent"}
 const CREWS := {"fuel": "Fuel", "bags": "Bags", "clean": "Cleaners", "engine": "Engine", "bus": "Bus"}
 const KEEP := 60                         ## lines of a channel that stay
 const PACE := 2.7                        ## words a second
@@ -124,6 +124,7 @@ func key_of(id: String) -> String:
 func open(id := "") -> void: mic = id if id != "" else front; _mic_t = b.time; b.touch("channels")
 func shut() -> void: mic = ""
 var _mic_t := 0.0
+var _story := {}                         ## incident|sentence -> when it was written down
 ## Tells the radio which frequencies are heard
 func hear() -> void:
 	for p: String in AIR:
@@ -138,9 +139,10 @@ func quiet(id: String) -> bool: return ch[id].q.is_empty() and (ch[id].cur.is_em
 func mine(id: String, text: String, how := "", ac := 0) -> void: _put(id, "boss", text, {"me": true, "ac": ac, "how": how if how != "" else {"air": "air", "wire": "wire", "room": "room"}.get(kind(id), "set"), "voice": how != "hall"})
 func _put(id: String, who: String, text: String, o := {}) -> void:
 	var c: Dictionary = ch[id]; text = text.strip_edges(); if text == "": return
-	for k in range(c.log.size() - 1, maxi(-1, c.log.size() - 4), -1): if c.log[k].text == text and c.log[k].who == who and b.time - c.log[k].t < 12.0: return      # the same sentence on two ways is one sentence
+	for k in range(c.log.size() - 1, maxi(-1, c.log.size() - 4), -1): if c.log[k].text == text and c.log[k].who == who and b.time - c.log[k].t < (12.0 if o.get("me", false) or id in AIR or id == "guard" else 60.0): return      # the same sentence on two ways is one sentence
 	var e := {"t": b.time, "who": who, "name": o.get("name", called(who)), "text": text, "me": o.get("me", false), "ac": o.get("ac", 0), "how": o.get("how", {"air": "air", "wire": "wire", "room": "room", "tape": "tape"}.get(kind(id), "set")), "lvl": maxi(int(o.get("lvl", 0)), weight(text) if not o.get("me", false) else 0), "until": b.time + float(o.get("dur", seconds(text)))}
 	if o.get("voice", false) and ear != null: var s := ear.length(id, text); if s > 0.0: e.until = b.time + (s + 0.5) * maxf(1.0, Sim.time_scale)
+	if not o.get("voice", false) and c.q.any(func(n: Array) -> bool: return n[0] == who and n[2].get("talk", false)): c.q = c.q.filter(func(n: Array) -> bool: return not n[2].get("talk", false))      # he had to say something else: the small talk ends there
 	c.log.append(e); if c.log.size() > KEEP: c.log.pop_front()
 	c.cur = e; c.last_t = b.time
 	if id != front: c.fresh += 1
@@ -150,7 +152,12 @@ func _put(id: String, who: String, text: String, o := {}) -> void:
 func _line(who: String, text: String, how: String) -> void:
 	if who == "boss": mine(aim, text); aim = "all"; return
 	if air != null and air.near.has(who) and how != "phone": _put(air.near[who][0], who, text, {"how": "low"}); return
-	_put(of(who), who, text, {"how": "wire"} if how == "phone" else {})
+	var o := {"how": "wire"} if how == "phone" else {}
+	for i: Dictionary in b.incidents.list:
+		if not i._k.say.has(text): continue
+		var k := "%d|%s" % [i.id, text]; if b.time - _story.get(k, -9e9) < 900.0: return      # each sentence of a story is written down once, whoever repeats it
+		_story[k] = b.time; if i._k.src == "plane" and i.ref.callsign != "": o.name = i.ref.callsign      # the words of the crew, passed on by whoever told him
+	_put(of(who), who, text, o)
 func _field(who: String, text: String, urgent: bool) -> void:
 	who = {"ops": "ops1", "winter": "snow", "fire": "chief"}.get(who, who); _put(of(who), who, text, {"lvl": 2 if urgent else 0})
 func _air(m: Dictionary) -> void:

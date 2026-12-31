@@ -7,7 +7,8 @@ extends RefCounted
 
 const P := Aircraft.Phase
 const AGAIN := 1800.0
-const SHARE := {"ramp": 3.0, "field": 2.0, "desks": 2.6, "tech": 1.7, "security": 1.3, "center": 1.6, "fire": 1.1, "guard": 0.8}
+const TYPE := {"A320": "an A320", "A321": "an A321", "B738": "a 737", "E190": "an Embraer", "CRJ9": "a regional jet", "AT76": "a turboprop", "A333": "an A330", "B789": "a 787", "B77W": "a triple seven", "B748": "a 747", "B763": "a 767", "C56X": "a small jet", "C172": "a Cessna"}
+const SHARE := {"ramp": 2.8, "field": 2.0, "desks": 2.6, "tech": 1.3, "security": 1.3, "center": 1.6, "fire": 1.1, "guard": 0.8}
 ## kind of incident: [channel, who says it, what he says (one of them), what the boss can have done, what they answer, minutes it costs]
 const TIPS := {
 	"fuel_spill": ["ramp", "fuel2", [[["fuel2", "Come on, not again. This hose is dripping at the coupling."], ["ramp", "Badly?"], ["fuel2", "A few drops. I'll finish this one, then I'll look at it."]], [["fuel2", "Does anybody else smell fuel? I think it's my hose."], ["ramp", "It's a fuel truck, of course it smells."]]], "Stop pumping and change that hose", "OK, pump's off. I'm getting the spare one.", 3.0],
@@ -63,7 +64,7 @@ func _say(id: String, topic: String, all: Array, o := {}) -> bool:
 	_used["%s#%d" % [topic, best]] = b.time; _topic[topic] = b.time; var first := true
 	for l: Array in all[best]:
 		if l[0] == "" or b.staff.p.has(l[0]) and not _here(l[0]): break                  # nobody there who could say it
-		c.say(id, l[0], l[1], o.merged({"gap": 0.4 if first else c.rng.randf_range(0.5, 1.9)})); first = false
+		c.say(id, l[0], l[1], o.merged({"talk": true, "gap": 0.4 if first else c.rng.randf_range(0.5, 1.9)})); first = false
 	return not first
 
 # ------------------------------------------------------------------ time
@@ -73,7 +74,7 @@ func tick(dt: float) -> void:
 	_crews(); _ramp_moves()
 	_tip -= dt; if _tip <= 0.0: _tip = c.rng.randf_range(210.0, 400.0); if not tip(): _tip = 40.0
 	_next -= dt; if _next > 0.0: return
-	_next = c.rng.randf_range(9.0, 21.0); var pool := []; var sum := 0.0
+	_next = c.rng.randf_range(11.0, 24.0); var pool := []; var sum := 0.0
 	for id: String in SHARE:
 		if not c.quiet(id) or b.time - c.ch[id].last_t < 14.0 or not b.reports({"ramp": "ramp", "field": "airfield", "fire": "fire", "security": "security", "center": "liaison"}.get(id, "controllers"), ""): continue
 		var v: float = SHARE[id] * clampf((b.time - c.ch[id].last_t) / 90.0, 0.3, 2.5); pool.append([id, v]); sum += v
@@ -94,7 +95,9 @@ func _about(id: String) -> bool:
 
 # ------------------------------------------------------------------ the ramp
 func _t(id: int) -> Dictionary: return b.ramp.turns.get(id, {})
-func _gate_of(id: int) -> String: return b.ramp._stand(id)
+func _gate_of(id: int) -> String: return place(b.ramp._stand(id))
+## "gate 8", "stand 31": a number alone says nothing over a radio
+static func place(stand: String) -> String: return "" if stand == "" else ("gate " if str(Airport.stands.get(stand, {}).get("kind", "")) == "gate" else "stand ") + stand
 func _crews() -> void:
 	for q: Dictionary in b.ramp.crews:
 		var was: Array = _crew.get(q.id, []); if not was.is_empty() and was[0] == q.state and was[1] == q.ac: continue
@@ -105,7 +108,7 @@ func _crew_says(q: Dictionary, was: Array) -> void:
 	match q.state:
 		"way":
 			var a: Aircraft = Sim.by_id(q.ac); var due: float = a.sched_time - Sim.time if a != null else 900.0
-			var o := [[["ramp", "%s, take %s next." % [name_, g]], [me, "Rolling."]], [[me, "%s. Who's next?" % name_], ["ramp", "%s." % g], [me, "Of course. The far end."]], [["ramp", "%s to %s, please." % [name_, g]], [me, "On my way. Is there somebody to wave me in?"], ["ramp", "There's a light on the wall. Use that."]], [[me, "I've got %s on my list. Is that still right?" % g], ["ramp", "Still right."]], [["ramp", "%s, when you can, %s." % [name_, g]], [me, "I can."]]]
+			var o := [[["ramp", "%s, take %s next." % [name_, g]], [me, "Rolling."]], [[me, "%s. Who's next?" % name_], ["ramp", "%s." % _up(g)], [me, "Of course. The far end."]], [["ramp", "%s, over to %s, please." % [name_, g]], [me, "On my way. Is there somebody to wave me in?"], ["ramp", "There's a light on the wall. Use that."]], [[me, "I've got %s on my list. Is that still right?" % g], ["ramp", "Still right."]], [["ramp", "%s, when you can, %s." % [name_, g]], [me, "I can."]]]
 			if due < 720.0: o.append([["ramp", "%s, %s, and they want to leave in %s." % [name_, g, _span(due)]], [me, "They always do."]])
 			_say("ramp", "go", o)
 		"work":
@@ -113,15 +116,15 @@ func _crew_says(q: Dictionary, was: Array) -> void:
 				"bags": [[[me, "Belt's up at %s. That's a full hold." % g]], [[me, "One of the bags at %s is buzzing." % g], ["ramp", "Toothbrush."], [me, "It's always a toothbrush."]], [[me, "Starting on %s. Two hundred bags and three of us." % g]], [[me, "We're at %s. First cart's coming off." % g]]],
 				"clean": [[[me, "We're in at %s. It looks like somebody had a birthday in here." % g]], [[me, "Cleaners on board at %s. Give us a few minutes." % g]], [[me, "Starting at the back on %s." % g]]]}[q.kind])
 		"free": if was[0] == "work":
-			_say("ramp", "done" + q.kind, {"fuel": [[[me, "%s's full. Hose is off." % g], ["ramp", "Good. Get out from under the wing."]], [[me, "Done at %s. Papers are with the captain." % g]], [[me, "Cap's on at %s. I'm pulling out." % g]], [[me, "%s's had enough. Disconnecting." % g]]],
-				"bags": [[[me, "Hold's closed at %s." % g]], [[me, "%s is loaded. My back says hello." % g]], [[me, "That's the last cart for %s." % g], ["ramp", "Sure?"], [me, "I counted twice."]]],
-				"clean": [[[me, "%s is clean. You can let them on." % g]], [[me, "We're out of %s. Found two phones and a shoe." % g], ["ramp", "One shoe?"], [me, "One shoe."]], [[me, "%s is done." % g]]]}[q.kind])
+			_say("ramp", "done" + q.kind, {"fuel": [[[me, "%s is full. Hose is off." % _up(g)], ["ramp", "Good. Get out from under the wing."]], [[me, "Done at %s. Papers are with the captain." % g]], [[me, "Cap's on at %s. I'm pulling out." % g]], [[me, "%s's had enough. Disconnecting." % _up(g)]]],
+				"bags": [[[me, "Hold's closed at %s." % g]], [[me, "%s is loaded. My back says hello." % _up(g)]], [[me, "That's the last cart for %s." % g], ["ramp", "Sure?"], [me, "I counted twice."]]],
+				"clean": [[[me, "%s is clean. You can let them on." % _up(g)]], [[me, "We're out of %s. Found two phones and a shoe." % g], ["ramp", "One shoe?"], [me, "One shoe."]], [[me, "%s is done." % _up(g)]]]}[q.kind])
 		"down": _say("ramp", "down", [[[me, "It's not going anywhere like this. I need the workshop."], ["ramp", "I'll call them. Don't leave it on the road."]], [[me, "I'm standing here with the hazards on."], ["ramp", "At least you're visible."]], [[me, "Can somebody pick me up? This one stays where it is."]]])
 func _ramp_moves() -> void:
 	for a: Aircraft in Sim.aircraft:
 		var was: int = _seen.get(a.id, -1); if was == a.phase: continue
 		_seen[a.id] = a.phase; if was < 0 or not c.quiet("ramp") or b.time - c.ch.ramp.last_t < 12.0 or not _here("tug"): continue
-		if a.phase == P.PUSHBACK and _due("push", 80.0): _say("ramp", "push", [[["tug", "Pushing %s now. Wing walkers, eyes open." % a.callsign]], [["tug", "Brakes are off on %s. Here we go." % a.callsign]], [["tug", "%s is moving. Stay behind the red line." % a.callsign]], [["tug", "Pushing from %s." % a.stand], ["ramp", "Finally, one that leaves."]]])
+		if a.phase == P.PUSHBACK and _due("push", 80.0): _say("ramp", "push", [[["tug", "Pushing %s now. Wing walkers, eyes open." % a.callsign]], [["tug", "Brakes are off on %s. Here we go." % a.callsign]], [["tug", "%s is moving. Stay behind the red line." % a.callsign]], [["tug", "Pushing from %s." % place(a.stand)], ["ramp", "Finally, one that leaves."]]])
 		elif was == P.PUSHBACK and _due("push", 80.0): _say("ramp", "off", [[["tug", "Bar's off %s. He waved." % a.callsign]], [["tug", "%s is on his own now." % a.callsign]], [["tug", "I'm clear of %s. Where next?" % a.callsign], ["ramp", "Stay there a minute."]]])
 	if _seen.size() > 300: _seen.clear()
 func _late_one() -> bool:
@@ -133,26 +136,26 @@ func _late_one() -> bool:
 	for q: Dictionary in b.ramp.crews: if q.kind == k and q.state == "work" and q.ac != worst.id: var j: Dictionary = _t(q.ac).get("jobs", {}).get(k, {}); if not j.is_empty(): other = "%s%d" % [q.kind, q.n]; left = j.left; og = _gate_of(q.ac)
 	var what: String = {"fuel": "fuel", "bags": "bags", "clean": "cleaners", "board": "last passengers"}[k]; var o := [[["gate", "The captain at %s wants to know where his %s are." % [g, what] if k != "fuel" else "The captain at %s wants to know where his fuel is." % g], ["ramp", "Tell him he's next."], ["gate", "I told him that already."]], [["ramp", "%s should be gone by now. What's missing?" % worst.cs], ["gate", "The %s." % what]]]
 	if other != "": o.append([["ramp", "Who's going to %s? They're still waiting for %s." % [g, what]], [other, "I'm at %s. %s, then I'm yours." % [og, _up(_span(left))]]]); o.append([["ramp", "%s is going to lose its slot if nobody shows up at %s." % [worst.cs, g]], [other, "I can't be in two places."], ["ramp", "Try."]])
-	elif k in ["fuel", "bags"]: o.append([["ramp", "%s has been waiting for %s, and I've got nobody left to send." % [g, what]]])
+	elif k in ["fuel", "bags"]: o.append([["ramp", "%s has been waiting for %s, and I've got nobody left to send." % [_up(g), what]]])
 	return _say("ramp", "late", o)
 func _gate_agent() -> bool:
 	if not _due("agent", 170.0): return false
 	for t: Dictionary in b.ramp.turns.values():
 		var g := _gate_of(t.id); if g == "": continue
 		if t.jobs.clean.state == "work": return _say("ramp", "agent", [[["gate", "Can I start boarding at %s?" % g], [t.jobs.clean.crew, "Not yet. We've still got the back rows."]], [["gate", "They're all standing at the door at %s already." % g], [t.jobs.clean.crew, "They can go on standing. Three minutes."]]])
-		if t.jobs.board.state == "work": return _say("ramp", "agentb", [[["gate", "Boarding at %s. One family's missing, I'm calling them again." % g]], [["gate", "%s is boarding. It's going faster than usual." % g], ["ramp", "Don't jinx it."]], [["gate", "Somebody at %s wants to bring a surfboard into the cabin." % g], ["ramp", "No."], ["gate", "That's what I said."]]])
+		if t.jobs.board.state == "work": return _say("ramp", "agentb", [[["gate", "Boarding at %s. One family's missing, I'm calling them again." % g]], [["gate", "%s is boarding. It's going faster than usual." % _up(g)], ["ramp", "Don't jinx it."]], [["gate", "Somebody at %s wants to bring a surfboard into the cabin." % g], ["ramp", "No."], ["gate", "That's what I said."]]])
 	return false
 func _tow() -> bool:
 	if not _due("tow", 260.0) or not _free("tug"): return false
 	var l := Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.phase == P.PARKED and a.request == &"PUSH"); if l.is_empty(): return false
-	var a: Aircraft = l[0]; return _say("ramp", "tow", [[["tug", "I'm on the bar at %s, waiting for the word from Ground." % a.stand], ["ramp", "How long?"], ["tug", "%s so far." % _up(_span(Sim.time - a.request_time))]], [["tug", "%s is closed up and ready. We're just standing here now." % a.callsign]]])
+	var a: Aircraft = l[0]; return _say("ramp", "tow", [[["tug", "I'm on the bar at %s, waiting for the word from Ground." % place(a.stand)], ["ramp", "How long?"], ["tug", "%s so far." % _up(_span(Sim.time - a.request_time))]], [["tug", "%s is closed up and ready. We're just standing here now." % a.callsign]]])
 func _coming_in() -> bool:
 	if not _due("in", 150.0): return false
 	for a: Aircraft in Sim.aircraft:
 		if a.phase != P.TAXI_IN or a.stand == "" or not _due("in" + a.callsign, 900.0): continue
 		_topic["in" + a.callsign] = b.time; var o := b.w.at_stand(a.stand)
-		if o != null and o != a: return _say("ramp", "intaken", [[["ramp", "%s is rolling to %s, and %s is still standing on it." % [a.callsign, a.stand, o.callsign]], ["tug", "Not my fault."], ["ramp", "I didn't say it was."]], [["tug", "I've got one on %s and another one looking at me from the taxiway." % a.stand], ["ramp", "Hold him off. Smile."]]])
-		return _say("ramp", "in", [[["ramp", "%s is coming in to %s. Chocks?" % [a.callsign, a.stand]], ["tug", "In my hand."]], [["tug", "I can see the one for %s. Lights are on, we're ready." % a.stand]], [["ramp", "Somebody to %s, %s is almost there." % [a.stand, a.callsign]], ["bags4", "Already here."]]])
+		if o != null and o != a: return _say("ramp", "intaken", [[["ramp", "%s is rolling to %s, and %s is still standing on it." % [a.callsign, place(a.stand), o.callsign]], ["tug", "Not my fault."], ["ramp", "I didn't say it was."]], [["tug", "I've got one on %s and another one looking at me from the taxiway." % place(a.stand)], ["ramp", "Hold him off. Smile."]]])
+		return _say("ramp", "in", [[["ramp", "%s is coming in to %s. Chocks?" % [a.callsign, place(a.stand)]], ["tug", "In my hand."]], [["tug", "I can see the one for %s. Lights are on, we're ready." % place(a.stand)]], [["ramp", "Somebody to %s, %s is almost there." % [place(a.stand), a.callsign]], ["bags4", "Already here."]]])
 	return false
 func _ramp_air() -> bool:
 	var x := b.w.wx(); if not _due("air", 420.0): return false
@@ -165,7 +168,7 @@ func _ramp_air() -> bool:
 func _one_pump() -> bool: return b.w.f != null and not b.w.f.fuel_stop and b.w.f.fuel_flow() < 0.75 and _due("pump", 500.0) and _say("ramp", "pump", [[["fuel1", "Is it me, or is this going slower than usual?"], ["ramp", "It isn't you. There's no pressure in the line."]], [["fuel3", "I'm getting half of what I should here. This'll take forever."], ["ramp", "The farm knows. Keep going."]]])
 func _bus() -> bool:
 	if not _due("bus", 400.0): return false
-	for a: Aircraft in Sim.aircraft: if Airport.stands.get(a.stand, {}).get("kind", "") == "remote" and a.phase == P.PARKED: return _say("ramp", "bus", [[["bus1", "Bus 1, doors closed at the terminal, going out to %s." % a.stand]], [["bus2", "Bus 2 is at %s. Nobody's opened the door of the plane yet." % a.stand], ["ramp", "Knock."]], [["bus1", "I've got a bus full of people here and they're all asking me when it leaves."], ["ramp", "Tell them you only drive the bus."]]])
+	for a: Aircraft in Sim.aircraft: if Airport.stands.get(a.stand, {}).get("kind", "") == "remote" and a.phase == P.PARKED: return _say("ramp", "bus", [[["bus1", "Bus 1, doors closed at the terminal, going out to %s." % place(a.stand)]], [["bus2", "Bus 2 is at %s. Nobody's opened the door of the plane yet." % place(a.stand)], ["ramp", "Knock."]], [["bus1", "I've got a bus full of people here and they're all asking me when it leaves."], ["ramp", "Tell them you only drive the bus."]]])
 	return false
 func _ramp_idle() -> bool:
 	if b.ramp.stopped() != "": return _due("stopped", 400.0) and _say("ramp", "stopped", [[["bags1", "How long are we going to sit in here?"], ["ramp", "Until it stops flashing. Then a bit longer."]], [["fuel2", "I left my lunch in the truck."], ["ramp", "Then it's a wet lunch."]]])
@@ -247,7 +250,7 @@ func _worn() -> bool:
 	if not _due("worn", 520.0): return false
 	var l: Array = b.upkeep.list(true); if l.is_empty(): return false
 	var m: Dictionary = l[c.rng.randi() % mini(3, l.size())]; if m.part_state in ["missing", "ordered"]: return _say("tech", "part", [[["olav", "%s. I'd do it, but we're out of the part." % m.name], ["bea", "Did anybody order it?"], ["olav", "Yes, it's coming." if m.part_state == "ordered" else "Not that I know of."]]])
-	return _say("tech", "worn", [[["olav", "%s is overdue again." % m.name], ["bea", "You said that last week."], ["olav", "It was overdue last week."]], [["bea", "When did we last look at this one? %s." % m.name], ["olav", "Before you started here."]], [["olav", "If something goes tonight, it's going to be this: %s." % m.name.to_lower()], ["bea", "Then write it on the board."]]])
+	return _say("tech", "worn", [[["olav", "%s is overdue again." % m.name], ["bea", "You said that last week."], ["olav", "It was overdue last week."]], [["bea", "When did we last look at this one? %s." % m.name], ["olav", "Before you started here."]], [["olav", "If something goes tonight, it's going to be this: %s." % BossBrain.low(m.name)], ["bea", "Then write it on the board."]]])
 func _heat() -> bool: var d := b.w.bld; return d != null and d.rack_temp > 26.5 and _due("heat", 260.0) and _say("tech", "heat", [[["bea", "It's %d degrees in the server hall." % int(d.rack_temp)], ["olav", "That's too warm."], ["bea", "I know that's too warm."]], [["olav", "I've opened both doors up there. The hall's at %d." % int(d.rack_temp)]]], {"lvl": 1})
 func _stairs() -> bool: return b.fx_on("lift") and _due("stairs", 420.0) and _say("tech", "stairs", [[["olav", "Twelve floors. On foot. With a toolbox."], ["bea", "Think of your heart."], ["olav", "I am."]], [["bea", "Leave the heavy stuff down there. I'm not carrying it up."]]])
 func _workshop() -> bool:
@@ -259,7 +262,7 @@ func _waiting_people() -> bool:
 	if not _due("people", 260.0): return false
 	var worst: Aircraft = null; for a: Aircraft in Sim.aircraft: if a.phase == P.PARKED and not a.is_arrival and _t(a.id).get("late", 0.0) > 240.0 and (worst == null or _t(a.id).late > _t(worst.id).late): worst = a
 	if worst == null: return false
-	return _say("security", "people", [[["terminal", "The people for %s are asking again. What do I tell them?" % worst.callsign], ["guard", "That it's late. They've seen that much."]], [["terminal", "It's getting loud at %s." % worst.stand], ["guard", "Loud, or shouting?"], ["terminal", "Loud."], ["guard", "Call me when it's shouting."]], [["terminal", "I'm giving out water at %s. That helps more than talking." % worst.stand]]])
+	return _say("security", "people", [[["terminal", "The people for %s are asking again. What do I tell them?" % worst.callsign], ["guard", "That it's late. They've seen that much."]], [["terminal", "It's getting loud at %s." % place(worst.stand)], ["guard", "Loud, or shouting?"], ["terminal", "Loud."], ["guard", "Call me when it's shouting."]], [["terminal", "I'm giving out water at %s. That helps more than talking." % place(worst.stand)]]])
 func _ambulance() -> bool:
 	if not _due("amb", 90.0): return false
 	for i: Dictionary in b.incidents.list: for v: Dictionary in i.services: if v.id == "ambulance" and v.state == "coming": return _say("security", "amb", [[["ambulance", "Ambulance, we're at the west gate in %s. Which way from there?" % _span(v.left_s)], ["guard", "Follow my car. I'll have the barrier up."]], [["guard", "The barrier's open for the ambulance."], ["ambulance", "We can see you."]]])
@@ -275,12 +278,13 @@ func _lost() -> bool: return _due("lost", 800.0) and Sim.hour > 6.0 and Sim.hour
 # ------------------------------------------------------------------ the outside lines
 func _next_in() -> bool:
 	var app := _seat("APP"); if app == "" or b.w.tr == null or b.w.tr.pending.is_empty() or not _due("next", 230.0): return false
-	var q: Dictionary = b.w.tr.pending[0]; var s: float = q.spawn - Sim.time; var typ := str(q.get("opts", {}).get("type", "")); if s > 600.0 or s < 20.0 or typ == "": return false
-	return _say("center", "next", [[["center", "Next one for you is an %s, in about %s. He'll come over %s." % [typ, _span(s), q.fix]], [app, "I'll take him."]], [["center", "I'm sending you an %s over %s. He's early." % [typ, q.fix]], [app, "Everybody's early today."]], [["center", "%s for the next one, please." % str(q.fix)], [app, "%s, fine." % str(q.fix)]]])
+	var q: Dictionary = b.w.tr.pending[0]; var s: float = q.spawn - Sim.time; var typ: String = TYPE.get(str(q.get("opts", {}).get("type", "")), ""); if s > 600.0 or s < 20.0 or typ == "": return false
+	return _say("center", "next", [[["center", "Next one for you is %s, in about %s. He'll come over %s." % [typ, _span(s), q.fix]], [app, "I'll take him."]], [["center", "I'm sending you %s over %s. He's early." % [typ, q.fix]], [app, "Everybody's early today."]], [["center", "%s for the next one, please." % str(q.fix)], [app, "%s, fine." % str(q.fix)]]])
 func _circling() -> bool:
 	if b.w.held <= 0 or not _due("held", 170.0): return false
 	var app := _seat("APP"); var who := app if app != "" else "liaison"; var every := 60.0 / maxf(4.0, b.runways.effective())
-	return _say("center", "held", [[["center", "I've got %s of yours going around in circles. When do you want them?" % _n(b.w.held)], [who, "One every %s." % _span(every * 60.0).replace("half a minute", "minute")]], [["center", "They're starting to ask about their fuel out here."], [who, "How many are you holding?"], ["center", "%s." % _up(_n(b.w.held))]], [[who, "How does it look on your side?"], ["center", "Like a parking lot. %s in the hold." % _up(_n(b.w.held))]]], {"lvl": 1})
+	if b.w.held == 1: return _say("center", "held1", [[["center", "I've got one of yours going around in circles. When do you want him?"], [who, "In %s." % _span(every * 60.0)]], [[who, "How does it look on your side?"], ["center", "One in the hold. He's patient so far."]]])
+	return _say("center", "held", [[["center", "I've got %s of yours going around in circles. When do you want them?" % _n(b.w.held)], [who, "One every %s." % _span(every * 60.0).replace("half a minute", "minute").replace("one minute", "minute")]], [["center", "They're starting to ask about their fuel out here."], [who, "How many are you holding?"], ["center", "%s." % _up(_n(b.w.held))]], [[who, "How does it look on your side?"], ["center", "Like a parking lot. %s in the hold." % _up(_n(b.w.held))]]], {"lvl": 1})
 func _agreed() -> bool: return b.w.held <= 0 and _due("rate", 900.0) and _say("center", "rate", [[["center", "Are you still good for %d an hour?" % b.runways.rate], ["liaison", "For now, yes."]], [["center", "We've got you down for %d landings an hour. Tell us early if that changes." % b.runways.rate], ["liaison", "You'll be the first to know."]]])
 func _shortcut() -> bool:
 	var app := _seat("APP"); if app == "" or not _due("cut", 300.0): return false
@@ -321,7 +325,7 @@ func _too_many() -> bool:
 	return _say("desks", "rolling", [[[w[0], "%s, go easy on the clearances. I've got %s rolling already." % [_short(w[1]), _n(n)]], [w[1], "OK. The next one can wait three minutes."]], [[w[1], "I've got two more ready to go."], [w[0], "Keep them. It's full down here."]]])
 func _no_gate() -> bool:
 	var g := _seat("GND"); if g == "" or not _due("nogate", 260.0): return false
-	for a: Aircraft in Sim.aircraft: if a.tags.has("boss_wait") and a.stand != "" and a.on_ground and b.w.at_stand(a.stand) != null: return _say("desks", "nogate", [[[g, "%s has nowhere to go. %s's still taken." % [a.callsign, a.stand]], ["liaison", "I'll call the ramp and ask how long."]], [[g, "I'm parking %s on the taxiway until %s is free." % [a.callsign, a.stand]], ["liaison", "He'll love that."]]], {"ac": a.id})
+	for a: Aircraft in Sim.aircraft: if a.tags.has("boss_wait") and a.stand != "" and a.on_ground and b.w.at_stand(a.stand) != null: return _say("desks", "nogate", [[[g, "%s has nowhere to go. %s is still taken." % [a.callsign, _up(place(a.stand))]], ["liaison", "I'll call the ramp and ask how long."]], [[g, "I'm parking %s on the taxiway until %s is free." % [a.callsign, place(a.stand)]], ["liaison", "He'll love that."]]], {"ac": a.id})
 	return false
 func _one_door() -> bool:
 	var w := _two("APP", "TWR"); if w.is_empty() or Sim.closed_runways.size() != 1 or not _due("door", 500.0): return false

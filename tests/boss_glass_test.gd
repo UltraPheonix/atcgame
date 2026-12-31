@@ -29,6 +29,11 @@ func _pages(br: BossBrain) -> void:
 		for q: Array in l: if q[1] != q[2]: fails.append("%s: “%s” is cut to “%s”" % [n, q[2], q[1]])
 		if a.has("out"): await RenderingServer.frame_post_draw; tree.root.get_texture().get_image().save_png("%s/page_%s.png" % [a.out, n])
 	m.queue_free(); Game.free.file = ""
+## The Channels page: --front=GND the channel in front, --way=whisper how he speaks there, --listen=TWR,ramp what else he hears
+func _channel(c: BossChannels, k: String, v: String) -> void:
+	if k == "front": c.take(v)
+	elif k == "way": c.way[c.front] = v
+	elif k == "listen": for id in v.split(","): c.listen(id, true)
 func _look(tag: String) -> void:
 	var boxes := []
 	for n: String in (a.only.split(",") if a.has("only") else ALL):
@@ -37,7 +42,8 @@ func _look(tag: String) -> void:
 		var v := SubViewport.new(); v.size = d.res; v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var p := PanelScreen.make_content(id); v.add_child(p); boxes.append([n, v, p])
 		if p is BossPanel:
 			if a.has("pick"): var l: Array = p.b.incidents.open(); if not l.is_empty(): p.hand.take("incident", l[mini(int(a.pick), l.size() - 1)].id)
-			for k in ["people_page", "gates_page", "systems_page"]: if a.has(k): p.hand.set(k, a[k])
+			for k in ["people_page", "gates_page", "systems_page", "talk_page"]: if a.has(k): p.hand.set(k, a[k])
+			for k in ["front", "way", "listen"]: if a.has(k): _channel(p.b.channels, k, a[k])
 	for i in 40: await tree.process_frame
 	UiKit.spy = _heard; lines.clear(); for x in boxes: x[2].queue_redraw()
 	await tree.process_frame; await tree.process_frame; UiKit.spy = Callable()

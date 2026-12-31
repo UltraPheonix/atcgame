@@ -119,7 +119,7 @@ func hurry(key: String, _sure := false) -> Dictionary:
 	return b.yes("Doors close in two minutes. Some bags stay here.", "ramp")
 func hold(key: String, minutes := 5, _sure := false) -> Dictionary:
 	var a: Aircraft = _ac(key); if a == null or a.phase != P.PARKED: return b.no("It isn't here.", "ramp")
-	b.w.delay(a, minutes * 60.0); why[a.id] = "Waits for passengers"; b.day.good("people", 0.6, "%s waited for its passengers" % a.callsign); return b.yes("It waits %d minutes." % minutes, "ramp")
+	b.w.delay(a, minutes * 60.0); why[a.id] = "Waits for passengers"; b.day.good("people", 0.6, "%s waited for its passengers" % a.callsign); return b.yes("OK, it'll wait %d minutes." % minutes, "ramp")
 func close(stand: String, minutes := 0, reason := "The boss closed it", _sure := false) -> Dictionary:
 	if not Airport.stands.has(stand): return b.no("Which one?")
 	b.w.close_stand(stand, reason if reason != "" else "Closed"); if minutes > 0: closed_until[stand] = b.time + minutes * 60.0

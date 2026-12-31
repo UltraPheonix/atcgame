@@ -179,15 +179,15 @@ func _go_way(i: Dictionary, w: Dictionary, by: String) -> Dictionary:
 	if w.has("need"):
 		var s: Array = SERVICE.get(String(w.id).trim_prefix("call:"), SERVICE.firm); var sv := {"id": String(w.id).trim_prefix("call:"), "name": s[0], "state": "coming", "left_s": float(w.get("wait", s[1] * 0.6)), "work": float(w.need), "need": 0, "act": ""}; i.services.append(sv); i._needs[0].service = sv.id
 		for o in i.services: if o != sv and o.need == 0: o.state = "gone"
-		return b.yes("%s is on the way. %s." % [s[0], b.span(sv.left_s).capitalize()] if sv.id != "firm" else "I've got them on the line. They're leaving right away.", "liaison")
+		return b.yes("%s is on the way. %s." % [s[0], b.up(b.span(sv.left_s))] if sv.id != "firm" else "I've got them on the line. They're leaving right away.", "liaison")
 	var text := real.way(i, w)
 	if w.get("wait", 0.0) > 0.0: i._wait.append({"t": b.time + w.wait, "w": w}); i._used[w.id] = "going"
 	else: _way_works(i, w)
-	return b.yes(text if text != "" else ["Done.", "It is done.", "All right, done."][b.rng.randi() % 3], by if b.staff.p.has(by) else i.told.who)
+	return b.yes(text if text != "" else ["Done.", "That's done.", "All right, done."][b.rng.randi() % 3], by if b.staff.p.has(by) else i.told.who)
 func _way_works(i: Dictionary, w: Dictionary) -> void:
 	if i.state == "closed": return
 	var luck: float = w.get("luck", 1.0)
-	if luck < 1.0 and b.rng.randf() > luck: i._used[w.id] = "failed"; _tell(i, i.told.who, "That did not work."); b.say(i.told.who, "That did not work.", "radio"); i.proposal = {}; return
+	if luck < 1.0 and b.rng.randf() > luck: i._used[w.id] = "failed"; _tell(i, i.told.who, "That didn't work."); b.say(i.told.who, "That didn't work.", "radio"); i.proposal = {}; return
 	i._used[w.id] = "yes"; real.way_done(i, w)
 	for f in w.get("hurt", {}): b.day.hit(f, w.hurt[f], w.label)
 	if w.has("fx"): for v in String(w.fx).split(" "): i._fx.append(v)
@@ -205,7 +205,7 @@ func _call(i: Dictionary, what: String) -> Dictionary:
 		s = {"id": what, "name": sv[0], "state": "coming", "left_s": sv[1] * b.rng.randf_range(0.85, 1.15), "work": nd.left, "need": n, "act": ""}; nd.service = what
 	if s.is_empty(): s = {"id": what, "name": sv[0], "state": "coming", "left_s": sv[1], "work": 60.0, "need": -1, "act": ""}
 	i.services.append(s); if sv[2] > 0.0: b.day.spend(sv[2], sv[0])
-	return b.yes("%s is on the way. %s." % [sv[0], b.span(s.left_s).capitalize()], "liaison")
+	return b.yes("%s is on the way. %s." % [sv[0], b.up(b.span(s.left_s))], "liaison")
 func call_to(what: String, id := 0) -> Dictionary:
 	var i: Dictionary = get_one(id)
 	if id == 0:                                    # over the telephone nobody says where: the one that waits for them, and of several the one chosen on the desk
@@ -231,7 +231,7 @@ func _send(i: Dictionary, who: String, sure: bool, by: String) -> Dictionary:
 		if not x.task.is_empty() and not sure and not x.task.has("slot"):      # a service can wait, trouble cannot
 			x.queue.append(t); return b.yes("%s %s." % [b.voice.of(who, "next", "I do that next."), b.up(b.span(c.eta_s))], who)
 		if not x.task.is_empty(): var old: Dictionary = x.task; drop_task(old, false); old.state = "waits"; x.queue.push_front(old); if old.need >= 0: get_one(old.incident)._needs[old.need].task = old.id
-		start_task(t); return b.yes(b.voice.of(who, "go", b.up(b.span(b.staff.left(who)))) if by != "alone" else "I go and look.", who)
+		start_task(t); return b.yes(b.voice.of(who, "go", b.up(b.span(b.staff.left(who)))) if by != "alone" else "I'll go and look.", who)
 	return b.no("I can't help with that one.", who)
 func _new_task(i: Dictionary, need: int, who: String, text: String) -> Dictionary:
 	var t := {"id": _task, "incident": i.id, "need": need, "way": "", "who": who, "text": text, "state": "waits", "left_s": 0.0, "work": 60.0, "left": 60.0, "job": 0, "alone": false, "danger": i.large, "slow": 1.0, "t0": b.time}; _task += 1

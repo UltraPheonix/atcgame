@@ -49,7 +49,7 @@ func _sure(t: String) -> Dictionary: return {"ok": false, "sure": true, "text": 
 func ways(ch: String) -> Array:
 	match ch:
 		"TWR", "GND", "DEL", "APP":
-			var w := _seat(ch); var o := [{"id": "step", "label": "On the frequency"}, {"id": "all", "label": "All pilots"}]; if w != "" and not Game.is_player(StringName(ch)): o.push_front({"id": "whisper", "label": "Only to %s" % _short(w)})
+			var w := _seat(ch); var o := [{"id": "step", "label": "On the frequency"}, {"id": "all", "label": "All pilots"}]; if w != "" and not Game.is_player(StringName(ch)): o.push_front({"id": "whisper", "label": "Only %s" % _short(w)})
 			return o
 		"guard": return [{"id": "step", "label": "To one plane"}]
 		"desks": return [{"id": "whisper", "label": "To one desk"}, {"id": "all", "label": "To all desks"}]
@@ -82,7 +82,7 @@ func _state(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; if x.state == "way": return "On the way"
 	if x.state == "work" or not x.task.is_empty(): return "At work, %s" % b.w.place_name(x.place).to_lower()
 	return {"break": "On a break"}.get(x.state, "Free")
-func _crew_state(q: Dictionary) -> String: return {"free": "Free", "way": "Going to %s" % b.ramp._stand(q.ac), "work": "Working at %s" % b.ramp._stand(q.ac), "down": "Broken down"}.get(q.state, "")
+func _crew_state(q: Dictionary) -> String: return {"free": "Free", "way": "Going to %s" % c.chat._gate_of(q.ac), "work": "Working at %s" % c.chat._gate_of(q.ac), "down": "Broken down"}.get(q.state, "")
 ## The planes one can reach on this channel. Who is in trouble or waits comes first
 func planes(ch: String) -> Array:
 	var l := Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.phase != P.CRASHED and a.phase != P.ARRIVED and (String(a.controller) == ch if ch != "guard" else (not a.on_ground or a.gs > 1.0 or a.emergency != "")))
@@ -93,7 +93,7 @@ func doing(a: Aircraft) -> String:
 	if a.emergency != "": return "In trouble"
 	if mine.has(a.id) and mine[a.id].what in ["hold", "circle", "away"]: return {"hold": "Holds for you", "circle": "Circles for you", "away": "Turned away by you"}[mine[a.id].what]
 	match a.phase:
-		P.PARKED: return "At %s%s" % [a.stand, ", wants to leave" if a.request != &"" else ""]
+		P.PARKED: return "At %s%s" % [BossChatter.place(a.stand), ", wants to leave" if a.request != &"" else ""]
 		P.PUSHBACK: return "Pushing back"
 		P.TAXI_OUT, P.TAXI_IN: return "Holds" if a.gs < 0.5 else "Taxiing"
 		P.VACATING: return "Leaves the runway"
@@ -250,7 +250,7 @@ func _step(ch: String, a: Aircraft, id: String, sure: bool) -> Dictionary:
 	b.talk.spoken += 1; _after(a, id, 1.0 if ch != "guard" else 0.6); return _yes()
 ## 121.5: every plane hears it, also one that is on another frequency, or that can hear but not speak any more
 func _on_guard(a: Aircraft, cmds: Array, id: String) -> void:
-	var line := Phraseology.controller(a.controller if Airport.FREQ.has(a.controller) else &"APP", a, cmds, {"first": false}); var t: String = str(line.text).replace(a.callsign + ", ", "%s, Halden Tower on guard, " % a.callsign) if str(line.text).begins_with(a.callsign) else line.text
+	var line := Phraseology.controller(a.controller if Airport.FREQ.has(a.controller) else &"APP", a, cmds, {"first": false}); var t: String = str(line.text); var cut := t.find(", "); if cut > 0: t = "%s, Halden Tower on guard, %s" % [t.left(cut), t.substr(cut + 2)]
 	c.mine("guard", t, "", a.id); var mute := a.emergency == "radio"
 	b.later_do(BossChannels.seconds(t) + c.rng.randf_range(1.0, 2.4), func() -> void:
 		if c == null or Sim.by_id(a.id) == null: return
@@ -420,7 +420,7 @@ func _crew_answers(ch: String, key: String, id: String, q: Dictionary) -> void:
 func _crew_where(ch: String, key: String, q: Dictionary) -> String:
 	if ch == "fire": var n := int(key.trim_prefix("engine")) - 1; return {"out": "Out on the field, lights on.", "back": "Coming back to the station.", "refill": "At the hydrant, taking on water."}.get(b.w.f.trucks[n].state if b.w.f != null and n < b.w.f.trucks.size() else "", _pick(["At the station. Engine's warm.", "In the hall. Ready when you are."]))
 	if q.is_empty(): return "At the terminal."
-	var g := b.ramp._stand(q.ac); return {"work": "At %s, in the middle of it." % g, "way": "On the road, going to %s." % g, "down": "Standing still. It won't start."}.get(q.state, "In the hut. Send me somewhere." if b.ramp.stopped() == "" else "Inside, like everybody. It's flashing out there.")
+	var g := c.chat._gate_of(q.ac); return {"work": "At %s, in the middle of it." % g, "way": "On the road, going to %s." % g, "down": "Standing still. It won't start."}.get(q.state, "In the hut. Send me somewhere." if b.ramp.stopped() == "" else "Inside, like everybody. It's flashing out there.")
 ## "Anything I should know?": then he remembers what he only wanted to look at later
 func _news(ch: String, id: String) -> void:
 	for t: Dictionary in c.chat.tips: if t.ch == ch and t.said: c.say(ch, t.who, _pick(["What I said before. It hasn't got better.", "Only that one thing. I'd have it looked at."])); return

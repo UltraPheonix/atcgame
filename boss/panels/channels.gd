@@ -50,7 +50,7 @@ func _list() -> void:
 		var col: Color = {"talk": UiKit.GO, "serious": UiKit.BAD, "wants": UiKit.WAIT}.get(lamp, UiKit.LINE2); var lit: bool = lamp in ["", "talk"] or UiKit.blink(1.0); p.draw_rect(Rect2(12, y + 8, 11, 11), col if lit else UiKit.LINE)
 		var n := BossChannels.name_of(id); p.put(32, y + 2, 150, 24, n, 21, UiKit.ON if on or heard else UiKit.TEXT, on)
 		if id in BossChannels.AIR: p.put(36 + UiKit.width(n, 21, on), y + 3, 80, 24, BossChannels.under(id), 19, UiKit.FAINT)
-		var said: String = "%s: %s" % [e.name, e.text] if not e.is_empty() else BossChannels.under(id); p.fit(32, y + 24, LEFT - 42, 21, said, 19, UiKit.TEXT if who != "" else (UiKit.DIM if c.ch[id].fresh > 0 else UiKit.FAINT))
+		var said: String = "%s: %s" % [e.name, e.text] if not e.is_empty() else BossChannels.under(id); p.put(32, y + 24, LEFT - 38, 21, p.cut(said, LEFT - 42, 19), 19, UiKit.TEXT if who != "" else (UiKit.DIM if c.ch[id].fresh > 0 else UiKit.FAINT))
 		_ear(id, Rect2(LEFT - 90, y + 2, 28, 24), heard); _loud(id, Rect2(LEFT - 60, y + 3, BAR * 5.0 + 4.0, 21), heard)
 		UiKit.hline(p, 28, LEFT, y + h - 1.0); y += h
 ## A small loudspeaker: lit when you listen, struck through when not
@@ -104,7 +104,7 @@ func _names(l: Array, key: String, x: float, y: float, w: float) -> float:
 func _sentences(id: String, way: String, key: String, x: float, w: float, open: bool) -> float:
 	var rows := []; var half := (w - 6.0) * 0.5; var one := []
 	for n in _now.size():
-		var q: Dictionary = _now[n]; var wide: bool = q.get("sub", "") != "" or UiKit.width(q.label, 20) > half - (46.0 if n < 6 else 22.0)
+		var q: Dictionary = _now[n]; var wide: bool = q.get("sub", "") != "" or UiKit.width(q.label, 20, true) > half - (48.0 if n < 6 else 24.0)
 		if wide and not one.is_empty(): rows.append(one); one = []
 		if wide: rows.append([n]); continue
 		one.append(n); if one.size() == 2: rows.append(one); one = []
@@ -117,7 +117,7 @@ func _sentences(id: String, way: String, key: String, x: float, w: float, open: 
 	if _now.is_empty(): var t := "Nobody is on this frequency now." if id in BossChannels.AIR or id == "guard" else "Choose somebody first."; p.put(x, p.size.y - 42, w, 34, t, 21, UiKit.FAINT); return p.size.y - 44.0
 	for r: Array in rows:
 		var hh: float = tall.call(r)
-		for k in r.size(): var n: int = r[k]; var q: Dictionary = _now[n]; p.button(Rect2(x + k * (half + 6.0), y, w if r.size() == 1 and (q.get("sub", "") != "" or UiKit.width(q.label, 20) > half - 22.0) else half, hh), q.label, say.bind(id, way, key, q.id), {"n": n + 1 if n < 6 else 0, "on": q.get("on", false) or open and n == mark, "dead": q.get("dead", false), "sub": q.get("sub", ""), "tint": UiKit.WAIT if q.get("hot", false) else UiKit.LINE2, "sz": 20, "left": true, "key": _key(id, way, key, q.id)})
+		for k in r.size(): var n: int = r[k]; var q: Dictionary = _now[n]; p.button(Rect2(x + k * (half + 6.0), y, w if r.size() == 1 and (q.get("sub", "") != "" or UiKit.width(q.label, 20, true) > half - (48.0 if n < 6 else 24.0)) else half, hh), q.label, say.bind(id, way, key, q.id), {"n": n + 1 if n < 6 else 0, "on": q.get("on", false) or open and n == mark, "dead": q.get("dead", false), "sub": q.get("sub", ""), "tint": UiKit.WAIT if q.get("hot", false) else UiKit.LINE2, "sz": 20, "left": true, "key": _key(id, way, key, q.id)})
 		y += hh + 5.0
 	return top_
 static func _key(id: String, way: String, key: String, what: String) -> String: return "air%s%s%s%s" % [id, way, key, what]

@@ -11,7 +11,7 @@ static func words() -> String:
 	var n := int(s.get("open", 0)); return "%s, %s" % [FreePlay.when_words(s.day, s.hour), "nothing open" if n == 0 else ("one incident open" if n == 1 else "%d incidents open" % n)]
 
 static func setup(m: Node) -> void:
-	m._heading("Boss mode", "You do not talk to planes. You run everything else: people, gates, machines, runways, and whatever goes wrong.")
+	m._heading("Boss mode", "You run the whole airport: people, gates, machines, runways, and whatever goes wrong. You hear every channel, and you can speak on each of them.")
 	if _s.is_empty(): _s = {"hour": 16.5, "season": "autumn", "weather": "fair", "traffic": 0.65, "day_speed": 1.0, "level": str(Settings.get_v("boss/level")), "first": not bool(Settings.get_v("boss/taught"))}
 	if bool(Settings.get_v("boss/taught")) and _s.get("asked", false) != true: _s.first = false          # she has shown it by now
 	m._setup = _s; var v: Node = m._col(84, 170, 640, 12); m._lbl(v, "How much happens at once", 15, UiKit.DIM); var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); v.add_child(row); var tiles := []; var note: Label
