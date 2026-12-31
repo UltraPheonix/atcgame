@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## What floats over the view: crosshair and prompts, callsign tags, status strip, callers waiting, radio subtitles, alerts, toasts, tips.
 
-const SHORT_REQ := {"CLEARANCE": "clearance", "PUSH": "pushback", "TAXI": "taxi", "TAKEOFF": "ready to go", "CROSS": "crossing", "LANDING": "landing", "TAXI_IN": "taxi to stand", "CHECKIN": "checking in", "HANDOFF": "ready to switch", "VECTORS": "needs a heading", "STUCK": "blocked", "MAYDAY": "MAYDAY"}
+const SHORT_REQ := {"CLEARANCE": "clearance", "PUSH": "pushback", "TAXI": "taxi", "TAKEOFF": "ready to go", "CROSS": "crossing", "LANDING": "landing", "TAXI_IN": "taxi to stand", "CHECKIN": "checking in", "HANDOFF": "ready to switch", "VECTOR": "needs a heading", "STUCK": "blocked", "MAYDAY": "MAYDAY"}
 var view: View
 var tutorial: Node
 var toasts: Array = []        # {text, kind, t}

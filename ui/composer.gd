@@ -189,7 +189,9 @@ func _ready() -> void:
 	Bus.phase_changed.connect(func(a, _o, _n): if a == ac: refresh())
 	Bus.command_rejected.connect(func(a, _c, why):
 		var r: Dictionary = _replies.get(a.id, {})
-		if r.get("wait", false) and str(why).begins_with("No answer"): r.wait = false; r.text = "No answer. Is it on this frequency?" if str(why).contains("frequency") else str(why) + "."
+		if r.get("wait", false) and str(why).begins_with("No answer"):
+			if r.has("grade") and Radio.out_of_order(a.controller) != "": _unsaid(a, r)
+			r.wait = false; r.text = "No answer. Is it on this frequency?" if str(why).contains("frequency") else str(why) + "."
 		if a == ac: flash(str(why)); reply_changed.emit())
 	Bus.radio_message.connect(_on_radio)
 	Bus.transmission_started.connect(func(m): _speaking[m.get("pos", &"")] = m; reply_changed.emit())
@@ -335,7 +337,7 @@ func slots(c: Dictionary) -> Array:
 	for s in out:
 		if s.options.is_empty() or s.key in ["squawk"]:
 			for p in desc(c.t).get("params", []): if p.key == s.key: s.options = p.get("options", [])
-		elif s.key in ["to", "id", "name", "entry", "sid", "kt", "ft", "runway"]:   # the same choices, but the simulation knows more about them
+		elif s.key in ["to", "id", "name", "entry", "sid", "kt", "ft", "alt", "runway"]:   # the same choices, but the simulation knows more about them
 			for p in desc(c.t).get("params", []):
 				if p.key != s.key: continue
 				var notes := {}
@@ -494,15 +496,29 @@ func transmit() -> void:
 	for c in stack:
 		var d := desc(c.t)
 		if (d.is_empty() or not d.enabled) and not c.has("_ask"): flash("%s is no longer possible%s" % [str(d.get("label", chip_text(c))), ": " + str(d.reason).to_lower() if str(d.get("reason", "")) != "" else ""]); return
-	var cmds := _clean(stack); var opts := _opts(); var words := preview(); var answer: bool = opts.answer
+	if Radio.has_method("out_of_order") and Radio.out_of_order(pos) != "" and stack.any(func(c): return c.t != "LIGHT"):      # only static: the sentence stays, and nobody counts it. A light signal needs no radio
+		Game.set_active_position(pos); Radio.transmit(pos, ac, _clean(stack), _opts())
+		stack = stack.filter(func(c): return c.t != "LIGHT")
+		if cmd_of(editing).is_empty(): editing = ""; blank = ""
+		changed(); return
+	var cmds := _clean(stack); var opts := _opts(); var words := preview(); var answer: bool = opts.answer; var said := stack
 	_replies[ac.id] = {"text": "", "atc": words, "time": Sim.time, "wait": true, "msg": {}, "can_correct": false, "any": cmds.size() == 1 and cmds[0].t == "SAY_AGAIN", "idle": 0.0}
 	Game.set_active_position(pos)
 	UiKit.click("confirm")
-	_grade(cmds, answer)
+	_grade(cmds, answer); _replies[ac.id].merge({"grade": last, "stack": said})
 	stack = []; _drafts.erase(ac.id); editing = ""; blank = ""; entry = ""; _t0 = -1.0; touches = 0; keys = 0
 	Radio.transmit(pos, ac, cmds, opts)
 	if Fake.radio_is_stub(): Fake.pretend_radio(get_tree(), pos, ac, words)
 	editing_changed.emit(true); changed(); reply_changed.emit()
+
+## The radio died in the middle of the sentence. Nobody heard it, so it does not count, and it is there to be said again.
+func _unsaid(a: Aircraft, r: Dictionary) -> void:
+	var g: Dictionary = r.grade; r.erase("grade")
+	if int(g.points) != 0 and "scoring" in Sim and Sim.scoring != null:
+		if g.clean and int(g.streak) == streak and streak > 0: streak -= 1
+		Sim.scoring.add(-int(g.points), "Nobody heard the call to %s" % a.callsign, "call", a)
+	if a != ac: _drafts.get_or_add(a.id, r.stack)
+	elif stack.is_empty() and pos != &"": stack = r.stack; changed()
 
 ## Clean calls in a row are worth more and more; one wrong or missing blank ends the row.
 func _grade(cmds: Array, answer: bool) -> void:

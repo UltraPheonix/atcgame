@@ -479,6 +479,8 @@ static func request_text(ac: Aircraft) -> String:
 		"TAXI_IN": return "Clear of the runway, wants taxi to stand" + (" " + ac.stand if ac.stand != "" else "")
 		"CHECKIN": return "Checking in" + (" via " + ac.fix if ac.fix != "" else "")
 		"HANDOFF": return "Ready for the next frequency"
+		"STUCK": return "Cannot move, needs a way out"
+		"VECTOR": return "Wants a heading to fly"
 		"": return ""
 	return String(ac.request).capitalize()
 

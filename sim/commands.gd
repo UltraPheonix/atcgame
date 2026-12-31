@@ -59,7 +59,7 @@ func think(ac: Aircraft, st: Nav.AcState) -> void:
 			if ac.controller == &"APP":
 				if not ac.checked_in:
 					if ac.request == &"" and st.call_t < 0.0 and t >= float(ac.tags.get("call_at", float(ac.tags.get("added", 0.0)) + 4.0)): raise_request(ac, st, &"CHECKIN")
-				elif ac.request == &"": _vectors_nag(ac, st)
+				elif ac.request in [&"", &"VECTOR"]: _vectors_nag(ac, st)
 			elif ac.controller == &"TWR" and ac.approach_runway == "" and ac.request == &"" and st.call_t < 0.0 and t - st.last_call > 60.0: raise_request(ac, st, &"HANDOFF", {"pos": &"APP"})
 		P.FINAL:
 			_final_calls(ac, st, t)
@@ -83,7 +83,7 @@ func _ground_calls(ac: Aircraft, st: Nav.AcState, t: float) -> void:
 		elif ac.request == &"" and st.at_stop and st.stopped_t > 5.0: raise_request(ac, st, &"HANDOFF", {"pos": &"TWR"})
 		return
 	if near and nx.kind == "entry" and not ac.cleared_takeoff and not ac.luaw:
-		if ac.controller == &"TWR": raise_request(ac, st, &"TAKEOFF", {"runway": ac.assigned_runway})
+		if ac.controller == &"TWR": raise_request(ac, st, &"TAKEOFF", {"runway": ac.assigned_runway, "first": sim.separation.first_at_entry(ac, st)})
 		elif ac.request == &"" and st.at_stop and st.stopped_t > 5.0: raise_request(ac, st, &"HANDOFF", {"pos": &"TWR"})
 		return
 	if st.cleared_rwy and ac.request == &"" and ac.controller == &"TWR" and not _has_kind(st, "cross") and (ac.is_arrival or ac.tags.has("rejected")):
@@ -94,17 +94,22 @@ func _vectors_nag(ac: Aircraft, st: Nav.AcState) -> void:
 	if out > 33.0 and (ac.asg_heading >= 0.0 or ac.approach_runway != "") and absf(Units.turn(ac.track, Units.bearing(Vector3.ZERO, ac.pos))) < 80.0:
 		# on a heading that somebody gave it and then forgot
 		st.nag_t = minf(st.nag_t, 85.0) - 0.5
-		if st.nag_t <= 0.0: st.nag_t = 85.0; call_in(ac, st, &"VECTORS", {"text": "we are %d miles out and flying away from the field, request a heading" % roundi(out)})
+		if st.nag_t <= 0.0: st.nag_t = 85.0; _want_vector(ac, st, {"text": "we are %d miles out and flying away from the field, request a heading" % roundi(out)})
 		return
 	if not st.never_vectored or st.lat != Nav.Lat.HEADING or ac.asg_heading >= 0.0 or ac.approach_runway != "": return
 	st.nag_t -= 0.5
 	if st.nag_t <= 0.0:
 		st.nag_t = 85.0
-		call_in(ac, st, &"VECTORS", {"text": pick_text(["request vectors", "we are at the end of the arrival, request vectors", "looking for a turn towards the final"])})
+		_want_vector(ac, st, {"text": pick_text(["request vectors", "we are at the end of the arrival, request vectors", "looking for a turn towards the final"])})
 	if out > 33.0 and absf(Units.turn(ac.track, Units.bearing(Vector3.ZERO, ac.pos))) < 80.0 and Airport.ARR_FIXES.has(ac.fix):
 		# never leave the airspace unattended: go back to the last fix of the arrival
 		ac.direct_fix = Airport.ARR_FIXES[ac.fix].via; st.lat = Nav.Lat.DIRECT
 		call_in(ac, st, &"VECTORS", {"text": "nobody gave us a turn, going back to " + ac.direct_fix})
+
+## Says that it needs a heading, and stands among those who wait until it gets one.
+func _want_vector(ac: Aircraft, st: Nav.AcState, words: Dictionary) -> void:
+	if ac.request == &"" and ac.controller == &"APP": ac.request = &"VECTOR"; ac.request_time = sim.time; Bus.request_raised.emit(ac)
+	call_in(ac, st, &"VECTORS", words)
 
 func pick_text(a: Array) -> String:
 	return a[rng.randi() % a.size()]
@@ -184,6 +189,10 @@ func stuck(ac: Aircraft, st: Nav.AcState, by: Aircraft) -> void:
 func unstuck(ac: Aircraft, _st: Nav.AcState) -> void:
 	clear_request(ac, [&"STUCK"]); sim.clear_alert("stuck%d" % ac.id)
 
+## It got an order and tries once more. If it still cannot move after that, it calls again.
+func _try_again(ac: Aircraft, st: Nav.AcState) -> void:
+	unstuck(ac, st); st.stuck_t = 0.0; st.stuck_called = false
+
 func after_tow(ac: Aircraft, st: Nav.AcState) -> void:
 	sim.clear_alert("stuck%d" % ac.id)
 	clear_request(ac, [&"STUCK"])
@@ -211,7 +220,7 @@ func missed_approach_handoff(ac: Aircraft, st: Nav.AcState) -> void:
 
 func flew_through(ac: Aircraft, st: Nav.AcState, rw: String, why: String) -> void:
 	st.never_vectored = true; st.nag_t = 60.0
-	call_in(ac, st, &"VECTORS", {"text": "we went through the localizer for %s, %s, request vectors" % [rw, why]})
+	_want_vector(ac, st, {"text": "we went through the localizer for %s, %s, request vectors" % [rw, why]})
 	sim.raise_alert("caution", "localizer", "%s flew through the %s localizer" % [ac.callsign, rw], [ac], "loc%d" % ac.id, 25.0)
 
 func rejected_takeoff(ac: Aircraft, st: Nav.AcState, why: String) -> void:
@@ -280,7 +289,7 @@ func execute(ac: Aircraft, cmd: Dictionary) -> Dictionary:
 			return _ok()
 		"CONTINUE_TAXI":
 			st.hold_cmd = false; ac.give_way_to = ""; ac.holding = st.at_stop; st.scan_t = 0.0; st.stopped_t = 0.0
-			clear_request(ac, [&"STUCK"])
+			_try_again(ac, st)
 			return _ok()
 		"CROSS": return _cross(ac, st, cmd)
 		"LUAW", "TAKEOFF": return _enter(ac, st, cmd)
@@ -307,7 +316,7 @@ func execute(ac: Aircraft, cmd: Dictionary) -> Dictionary:
 			_break_off(ac, st); return _ok()
 		"CONTACT": return _contact(ac, st, cmd)
 		"RADAR_CONTACT", "ROGER":
-			clear_request(ac, [&"CHECKIN", &"STUCK"]); ac.checked_in = true; return _ok()
+			clear_request(ac, [&"CHECKIN"]); ac.checked_in = true; return _ok()      # a polite word moves nobody: who cannot move still needs help
 		"STANDBY", "SAY_AGAIN", "WIND": return _ok()
 		"ASK":
 			if sim.events != null: sim.events.stories.asked(ac, str(cmd.get("what", "nature")))
@@ -415,7 +424,7 @@ func _taxi(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	st.hold_cmd = false; st.chain = []; ac.holding = false; st.cleared_rwy = false; ac.tags.erase("rejected")
 	ac.tags.via = Airport.route_names(r)
 	if ac.phase != P.TAXI_OUT: sim.set_phase(ac, P.TAXI_OUT)
-	clear_request(ac, [&"TAXI", &"STUCK", &"TAKEOFF"])
+	clear_request(ac, [&"TAXI", &"TAKEOFF"]); _try_again(ac, st)
 	return _ok()
 
 func _parked_clear(_ac: Aircraft, _r: Array) -> bool:
@@ -443,7 +452,7 @@ func _taxi_gate(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	st.hold_cmd = false; ac.holding = false
 	if ac.phase != P.TAXI_IN and st.on_rwy == "": sim.set_phase(ac, P.TAXI_IN)
 	elif st.on_rwy != "": st.said["to_taxi_in"] = 1
-	clear_request(ac, [&"TAXI_IN", &"STUCK", &"HANDOFF"])
+	clear_request(ac, [&"TAXI_IN", &"HANDOFF"]); _try_again(ac, st)
 	return _ok()
 
 func _cross(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
@@ -527,16 +536,21 @@ func _exit(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	if ac.phase != P.LANDING_ROLL and ac.on_ground: return _no("We are already off the runway")
 	var e: Array = Airport.exits(rw).filter(func(x): return x.name == nm)
 	if e.is_empty(): return _no("We can't turn off there")
-	if ac.on_ground:
-		var room: float = e[0].dist - Airport.rwy_local(rw, ac.pos).x - 60.0
-		var ve: float = 19.0 if e[0].hs else 5.0
-		if room < 30.0 or (st.v * st.v - ve * ve) / (2.0 * room) > st.dec * 1.1: return _no("We can't make %s any more" % nm)
-		st.exit_pref = nm; sim.ground._choose_exit(ac, st, Airport.RWY[rw])
-	else:
-		var v: float = st.vref * 0.514 * 1.03
-		if (v * v) / (2.0 * maxf(e[0].dist - 480.0, 1.0)) > st.dec * 1.1: return _no("We can't stop in time for %s" % nm)
-		st.exit_pref = nm
+	if not _can_make(ac, st, e[0]): return _no(("We can't make %s any more" if ac.on_ground else "We can't stop in time for %s") % nm)
+	st.exit_pref = nm
+	if ac.on_ground: sim.ground._choose_exit(ac, st, Airport.RWY[rw])
 	return _ok()
+
+## Can it slow down for this exit? A wet runway counts, as on the landing roll itself (sim/ground.gd _choose_exit).
+## easily: without braking hard, also when it touches down a little late. That is what the computer suggests.
+func _can_make(ac: Aircraft, st: Nav.AcState, e: Dictionary, easily := false) -> bool:
+	var dm: float = sim.ground._dec_max(st) * (0.95 if easily else 1.1); var ve: float = sim.ground._exit_speed(e)
+	if ac.on_ground:
+		var room: float = e.dist - Airport.rwy_local(ac.approach_runway, ac.pos).x - 60.0
+		return room >= 30.0 and (st.v * st.v - ve * ve) / (2.0 * room) <= dm
+	var v: float = st.vref * 0.514 * 1.03
+	if easily: return (v * v - ve * ve) / (2.0 * maxf(sim.ground._exit_start(e) - 480.0 - v * 1.6, 1.0)) <= dm
+	return (v * v) / (2.0 * maxf(e.dist - 480.0, 1.0)) <= dm
 
 func _airborne(ac: Aircraft) -> bool:
 	return not ac.on_ground and ac.phase != P.CRASHED
@@ -559,9 +573,9 @@ func _heading(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	var h := fposmod(float(c.get("hdg", ac.heading)), 360.0)
 	if st.loc or st.lat == Nav.Lat.VISUAL: _break_off(ac, st)
 	ac.asg_heading = h; ac.asg_turn = str(c.get("turn", "")); st.turn_dir = ac.asg_turn; ac.direct_fix = ""; st.legs = []
-	st.never_vectored = false
+	st.never_vectored = false; st.said.erase("resume")
 	if st.lat != Nav.Lat.SID or ac.pos.y > 130.0: st.lat = Nav.Lat.HEADING
-	_app_heard(ac, st)
+	_app_heard(ac, st); clear_request(ac, [&"VECTOR"])
 	return _ok()
 
 func _app_heard(ac: Aircraft, _st: Nav.AcState) -> void:
@@ -598,7 +612,9 @@ func _direct(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	ac.direct_fix = f; ac.asg_heading = -1.0; ac.asg_turn = ""; st.turn_dir = ""; st.legs = []; st.never_vectored = false
 	if st.lat != Nav.Lat.SID or ac.pos.y > 130.0: st.lat = Nav.Lat.DIRECT
 	else: st.sid_fix = f
-	_app_heard(ac, st)
+	if ac.is_arrival and str(c.get("then", "")) == "arrival" and Airport.ARR_FIXES.has(f): st.said["resume"] = Airport.ARR_FIXES[f].via      # sim/flight.gd flies on from there
+	else: st.said.erase("resume")
+	_app_heard(ac, st); clear_request(ac, [&"VECTOR"])
 	return _ok()
 
 func _approach(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
@@ -614,10 +630,10 @@ func _approach(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 		if not k.ok: return _no("We don't have the field in sight" if g.d > 1.5 else "We are too close in")
 	elif g.d < 1.5: return _no("We are too close in for that approach")
 	if st.loc: st.loc = false; st.gs = false; ac.established = false; st.lat = Nav.Lat.HEADING; ac.asg_heading = ac.heading
-	ac.approach_runway = rw; ac.approach_kind = kind; ac.assigned_runway = rw; ac.cleared_land = false; st.over_gs_t = 0.0; st.never_vectored = false
+	ac.approach_runway = rw; ac.approach_kind = kind; ac.assigned_runway = rw; ac.cleared_land = false; st.over_gs_t = 0.0; st.never_vectored = false; st.said.erase("resume")
 	if kind == "VIS": st.lat = Nav.Lat.VISUAL; st.visual_ph = 0; ac.asg_heading = -1.0; ac.direct_fix = ""; st.legs = []; st.turn_dir = ""
 	elif st.lat == Nav.Lat.HEADING and ac.asg_heading < 0.0: ac.asg_heading = st.hdg_after if st.hdg_after >= 0.0 else fposmod(roundf(ac.heading) - 1.0, 360.0) + 1.0
-	_app_heard(ac, st)
+	_app_heard(ac, st); clear_request(ac, [&"VECTOR"])
 	return _ok()
 
 func _contact(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
@@ -705,11 +721,11 @@ func _av_del(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 	for k in range(-4, 5):
 		var v: int = ac.cruise_fl + k * 10
 		if v >= 30 and v <= 430: fl.append(_opt(v, "FL%03d" % v if v >= 180 else "%d,000" % (v / 10), "Filed" if k == 0 else ("Odd" if (v / 10) % 2 == 1 else "Even")))
-	out.append(_d("CLEARANCE", "IFR clearance", "Clearance", c, [
+	out.append(_d("CLEARANCE", "Correct the clearance" if ac.has_clearance else "IFR clearance", "Clearance", c, [
 		{"key": "sid", "label": "Departure", "kind": "choice", "value": c.sid, "options": Airport.DEP_FIXES.keys().map(func(k): return _opt(Airport.DEP_FIXES[k].sid, Airport.DEP_FIXES[k].sid, "%s, %s" % [k, DIR_WORD[k]]))},
 		{"key": "alt", "label": "Initial altitude", "kind": "altitude", "value": c.alt, "options": [3000, 4000, 5000, 6000, 7000].map(func(a): return _opt(a, "%d,000" % (a / 1000), "Standard" if a == 5000 else ""))},
 		{"key": "cruise", "label": "Cruise level", "kind": "choice", "value": c.cruise, "options": fl},
-		{"key": "squawk", "label": "Squawk", "kind": "choice", "value": c.squawk, "options": sq}], not ac.has_clearance, "Already cleared", not ac.has_clearance))
+		{"key": "squawk", "label": "Squawk", "kind": "choice", "value": c.squawk, "options": sq}], true, "", not ac.has_clearance))
 	out.append(_d("CONTACT", "Contact Ground", "Handoff", {"pos": &"GND"}, [], ac.has_clearance, "No clearance yet", ac.has_clearance))
 
 # ------------------------------------------------------------------ routes
@@ -913,7 +929,7 @@ func _av_twr(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 			out.append(_d("LUAW", "Line up and wait", "Runway", {"runway": rw}, [], here and ac.phase != P.LINED_UP and not ac.luaw, why if not here else "Already lining up", ready and not adv.ok and la.ok and ac.phase != P.LINED_UP and not ac.luaw))
 			if la.reason != "" and here: out[-1].warning = la.reason
 			out.append(_d("CANCEL_TAKEOFF", "Cancel takeoff", "Safety", {}, [], ac.cleared_takeoff or ac.phase == P.TAKEOFF_ROLL, "No takeoff clearance to cancel"))
-		if ac.phase == P.LANDING_ROLL: _exit_cmd(ac, out)
+		if ac.phase == P.LANDING_ROLL: _exit_cmd(ac, st, out)
 		if ac.phase != P.TAKEOFF_ROLL and ac.phase != P.LANDING_ROLL: _av_ground_common(ac, st, out)
 		var done: bool = (ac.is_arrival or ac.tags.has("rejected")) and cross.is_empty() and st.on_rwy == "" or (st.cross_ok.size() > 0 and ac.is_arrival and st.on_rwy != "" and ac.phase != P.LANDING_ROLL)
 		out.append(_d("CONTACT", "Contact Ground", "Handoff", {"pos": &"GND"}, [], ac.phase != P.LANDING_ROLL, "Still on the landing roll", done and ac.phase != P.LANDING_ROLL and ac.controller == &"TWR" and st.on_rwy == ""))
@@ -928,7 +944,7 @@ func _av_twr(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 			out.append(_d("LAND", "Cleared to land", "Runway", {"runway": rw}, [{"key": "runway", "label": "Runway", "kind": "runway", "value": rw, "options": opts}], on and not ac.cleared_land, "Not on an approach" if not on else "Already cleared", on and adv.ok and ac.checked_in))
 			if adv.reason != "" and out[-1].enabled: out[-1].warning = adv.reason
 			out.append(_d("CONTINUE", "Continue approach", "Runway", {}, [], on and not ac.cleared_land, "Already cleared to land" if on else "Not on an approach", on and not adv.ok and ac.request == &"LANDING"))
-			if on: _exit_cmd(ac, out)
+			if on: _exit_cmd(ac, st, out)
 			out.append(_d("GO_AROUND", "Go around", "Safety", {}, [], on, "Not on an approach"))
 			out.append(_d("CONTACT", "Contact Approach", "Handoff", {"pos": &"APP"}, [], true, "", ac.phase in [P.GO_AROUND, P.ARRIVAL]))
 		else:
@@ -942,13 +958,12 @@ func _light_note(ac: Aircraft, s: String) -> String:
 	if ac.on_ground: return {"steady_green": "Cleared for takeoff", "flashing_green": "Cleared to taxi", "steady_red": "Stop", "flashing_red": "Clear the runway", "flashing_white": "Return to the stand"}[s]
 	return {"steady_green": "Cleared to land", "flashing_green": "Return for landing", "steady_red": "Give way, keep circling", "flashing_red": "Airport unsafe, do not land", "flashing_white": "No meaning in flight"}[s]
 
-func _exit_cmd(ac: Aircraft, out: Array) -> void:
+func _exit_cmd(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 	var l: Array = Airport.exits(ac.approach_runway)
 	if l.is_empty(): return
-	var v := ""
-	for e in l:
-		if v == "" and e.hs: v = e.name
-	out.append(_d("EXIT", "Plan runway exit", "Runway", {"name": v}, [{"key": "name", "label": "Vacate at", "kind": "choice", "value": v, "options": l.map(func(e): return _opt(e.name, e.name, "%d m%s" % [roundi(e.dist), ", high speed" if e.hs else ""]))}]))
+	var can := l.filter(func(e): return _can_make(ac, st, e, true)); var fast := can.filter(func(e): return e.hs)
+	var v: String = fast[0].name if not fast.is_empty() else (can[0].name if not can.is_empty() else l[-1].name)
+	out.append(_d("EXIT", "Plan runway exit", "Runway", {"name": v}, [{"key": "name", "label": "Vacate at", "kind": "choice", "value": v, "options": l.map(func(e): return _opt(e.name, e.name, "%d m%s" % [roundi(e.dist), ", too close for it" if not _can_make(ac, st, e) else (", high speed" if e.hs else "")]))}]))
 
 func _traffic_cmd(ac: Aircraft, out: Array) -> void:
 	var near := []

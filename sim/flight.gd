@@ -280,6 +280,7 @@ func _lateral(ac: Aircraft, st: Nav.AcState, dt: float, tas: float, gv: Vector3)
 			if not Airport.FIXES.has(ac.direct_fix): st.lat = Nav.Lat.HEADING; st.hdg_after = ac.heading; return 0.0
 			var f := Airport.fix_pos(ac.direct_fix)
 			if _passed(ac, f, tas):
+				if st.said.has("resume"): st.legs = [st.said.resume]; st.said.erase("resume"); ac.direct_fix = ""; st.lat = Nav.Lat.STAR; st.never_vectored = true; return 0.0      # told to resume the arrival
 				st.hdg_after = ac.heading; ac.direct_fix = ""; st.lat = Nav.Lat.HEADING
 				if ac.is_arrival: st.nag_t = 20.0; st.never_vectored = true
 				return 0.0
@@ -323,6 +324,7 @@ func _localizer(ac: Aircraft, st: Nav.AcState, gv: Vector3) -> void:
 
 func _capture(ac: Aircraft, st: Nav.AcState) -> void:
 	st.loc = true; st.lat = Nav.Lat.LOC; ac.established = true; st.turn_dir = ""; st.over_gs_t = 0.0; st.never_vectored = false
+	sim.commands.clear_request(ac, [&"VECTOR"])
 	st.decrab = 0.0
 
 func _glideslope(ac: Aircraft, st: Nav.AcState, d: float, dt: float) -> void:

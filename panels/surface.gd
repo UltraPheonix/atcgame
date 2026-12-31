@@ -69,7 +69,7 @@ func controls() -> Array:
 		{"kind": "switch", "id": "routes", "text": "Routes", "read": func(): return opt.routes, "write": func(v): opt.routes = v}]
 	if position_id == &"GND": out.append({"kind": "keys", "id": "way", "cols": 1, "keys": [
 		{"text": "Use way", "id": "use", "press": use_route, "lamp": func(): return "wait" if not plan.is_empty() else ""},
-		{"text": "Undo", "id": "undo", "press": undo_route}, {"text": "Clear", "id": "clear", "press": clear_route}]})
+		{"text": "Undo", "id": "undo", "press": undo_route}, {"text": "Clear", "id": "clear", "press": func(): if not _nothing_drawn(): clear_route()}]})
 	out.append({"kind": "bright"}); return out
 
 ## Which part of the airport: the whole field, the busy end of one runway, the gates, or the chosen plane wherever it goes.
@@ -142,7 +142,7 @@ func _scan() -> void:
 		if f.eta < 60.0: hot[pair] = true
 		var others: Array = occupied.get(pair, []).filter(func(o): return not (o is Aircraft) or o != f.ac)
 		if f.eta < 20.0 and not others.is_empty() and banner.is_empty():
-			var o: Variant = others[0]; banner = {"text": "Runway %s occupied by %s, %s is %d seconds out" % [f.rwy, o.callsign if o is Aircraft else "a vehicle", f.ac.callsign, int(f.eta)], "ac": {f.ac.id: true, (o.id if o is Aircraft else -1): true}, "pairs": [pair], "urgent": true}
+			var o: Variant = others[0]; banner = {"text": "Runway %s occupied by %s, %s is %s" % [f.rwy, o.callsign if o is Aircraft else "a vehicle", f.ac.callsign, "%d seconds out" % int(f.eta) if f.eta >= 5.0 else "about to land"], "ac": {f.ac.id: true, (o.id if o is Aircraft else -1): true}, "pairs": [pair], "urgent": true}
 	for a in Sim.alerts.values():
 		var k := (str(a.get("kind", "")) + " " + str(a.get("text", ""))).to_upper()
 		if k.contains("INCURSION") or k.contains("RUNWAY") or k.contains("COLLISION") or k.contains("GROUND"):
@@ -243,10 +243,14 @@ func _hand_over() -> void:
 	var c := UiKit.composer(); var q: Dictionary = plan.cmd.duplicate(true); q["_custom"] = not plan.via.is_empty()
 	if c: c.propose(q)
 
+## The keys for a drawn way, without one: say what is missing.
+func _nothing_drawn() -> bool:
+	if not plan.is_empty(): return false
+	UiKit.click("error"); Bus.toast.emit("First touch the taxiways on the map", "info"); return true
 func use_route() -> void:
-	if plan.is_empty(): return
+	if _nothing_drawn(): return
 	_hand_over(); UiKit.click("confirm"); plan = {}; _plan_changed()
-func undo_route() -> void: if not plan.is_empty(): plan.via.pop_back(); _plan_changed()
+func undo_route() -> void: if not _nothing_drawn(): plan.via.pop_back(); _plan_changed()
 func clear_route() -> void: plan = {}; _plan_changed()
 
 func _draw_route_bar() -> void:

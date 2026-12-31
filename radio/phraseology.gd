@@ -576,16 +576,16 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 	match String(c.t):
 		"CLEARANCE":
 			var cr := _cruise_fl(c.get("cruise", ac.cruise_fl)); var lvl := ("fl:%03d" % cr) if cr >= 180 else ("alt:%d" % (cr * 100))
-			var d := {"d": _destination(ac), "s": str(c.get("sid", ac.sid)), "a": int(c.get("alt", ac.initial_alt)), "l": lvl, "q": str(c.get("squawk", ac.squawk)), "f": str(c.get("freq", Airport.FREQ[&"APP"]))}
+			var d := {"d": _destination(ac), "s": str(c.get("sid", ac.sid)), "a": int(c.get("alt", ac.initial_alt)), "l": lvl, "q": str(c.get("squawk", ac.squawk)), "f": str(c.get("freq", Airport.FREQ[&"APP"])), "m": str(int(c.get("after", 10)))}
 			if str(c.get("dest", ac.destination)) != ac.destination: d.d = str(c.dest)
 			return String(pick([
-				"cleared to <d>, {proc:<s>} departure, as filed. {alt:<a>}, expect {<l>} in ten. {freq:<f>}, squawk {sqk:<q>}",
-				"okay, <d> via the {proc:<s>}, then as filed. Maintain {alt:<a>}, {<l>} ten minutes after. Departure {freq:<f>}, and {sqk:<q>} on the squawk",
+				"cleared to <d>, {proc:<s>} departure, as filed. {alt:<a>}, expect {<l>} in {mins:<m>}. {freq:<f>}, squawk {sqk:<q>}",
+				"okay, <d> via the {proc:<s>}, then as filed. Maintain {alt:<a>}, {<l>} {mins:<m>} minutes after. Departure {freq:<f>}, and {sqk:<q>} on the squawk",
 				"cleared <d>, {proc:<s>}, as filed. Up to {alt:<a>}, expecting {<l>}. {freq:<f>} for departure, squawk {sqk:<q>}",
 			] if not brit else [
-				"cleared to <d>, {proc:<s>} departure, then as filed. Maintain {alt:<a>}, expect {<l>} after ten minutes. Departure {freq:<f>}, squawk {sqk:<q>}",
-				"cleared <d> via the {proc:<s>} departure. Initial climb {alt:<a>}, {<l>} in ten. {freq:<f>}, squawk {sqk:<q>}",
-			], k)).replace("<d>", d.d).replace("<s>", d.s).replace("<a>", str(d.a)).replace("<l>", d.l).replace("<q>", d.q).replace("<f>", d.f)
+				"cleared to <d>, {proc:<s>} departure, then as filed. Maintain {alt:<a>}, expect {<l>} after {mins:<m>} minutes. Departure {freq:<f>}, squawk {sqk:<q>}",
+				"cleared <d> via the {proc:<s>} departure. Initial climb {alt:<a>}, {<l>} in {mins:<m>}. {freq:<f>}, squawk {sqk:<q>}",
+			], k)).replace("<d>", d.d).replace("<s>", d.s).replace("<a>", str(d.a)).replace("<l>", d.l).replace("<q>", d.q).replace("<f>", d.f).replace("<m>", d.m)
 		"PUSHBACK":
 			if ac.phase != Aircraft.Phase.PARKED: return pick(["staying here, waiting for the tug", "brakes set, ready for the tug", "we'll wait for the tug"], k)
 			if str(c.get("face", "")) == "": return pick(["push approved, call you for taxi", "pushback approved, wilco", "pushing back now"], k)
@@ -615,7 +615,9 @@ static func _readback_part(c: Dictionary, ac: Aircraft, all: Array, st: int, key
 			return hd + String(pick(["cleared for takeoff {rwy:%s}", "{rwy:%s}, cleared for takeoff", "cleared to go, {rwy:%s}"] if not brit else ["cleared for takeoff runway {rwy:%s}", "runway {rwy:%s}, cleared for takeoff"], k)) % rw
 		"CANCEL_TAKEOFF": return pick(["aborting", "stopping, stopping", "rejecting"], k) if ac.phase == Aircraft.Phase.TAKEOFF_ROLL else pick(["takeoff clearance cancelled, holding", "holding position, takeoff cancelled", "okay, cancel takeoff, we're holding"], k)
 		"CONTINUE":
-			return pick(["continue, {rwy:%s}", "continuing, looking for the traffic, {rwy:%s}", "continue for {rwy:%s}"], k) % (ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway)
+			var rw := ac.approach_runway if ac.approach_runway != "" else ac.assigned_runway
+			var named: bool = c.get("sequence") != null and int(c.sequence) > 1 or str(c.get("follow", "")) != "" or str(c.get("traffic", "")) != "" or has_cmd(all, "TRAFFIC") or not Game.is_player(ac.controller) and not _ahead_on_final(ac, rw).is_empty()      # a colleague names the plane ahead by himself (_atc_part)
+			return pick(["continue, {rwy:%s}", "continuing, looking for the traffic, {rwy:%s}" if named else "continuing, {rwy:%s}", "continue for {rwy:%s}"], k) % rw
 		"LAND":
 			return pick(["cleared to land {rwy:%s}", "{rwy:%s}, cleared to land", "cleared to land, {rwy:%s}"] if not brit else ["cleared to land runway {rwy:%s}", "runway {rwy:%s}, cleared to land"], k) % str(c.get("runway", ac.approach_runway))
 		"GO_AROUND": return String(pick(["going around, runway heading, {alt:%d}", "going around, up to {alt:%d}", "on the go, runway heading, {alt:%d}"], k)) % int(c.get("alt", 3000))
@@ -736,6 +738,7 @@ static func _call(ac: Aircraft, kind: StringName, st: int, key: String, data: Di
 		&"TAKEOFF", &"READY":
 			var at := hold_point(ac, Airport.RWY[rw].pair if Airport.RWY.has(rw) else ""); var a := " at {twy:%s}" % at if at != "" else ""
 			body = [", holding short runway {rwy:%s}%s, ready", ", short of {rwy:%s}%s, ready to go", ", number one for {rwy:%s}%s, ready for departure"] if not brit else [", holding point runway {rwy:%s}%s, ready for departure", ", short of runway {rwy:%s}%s, fully ready"]
+			if not data.get("first", true): body = [", in the line for {rwy:%s}%s, ready in sequence", ", behind the one at the line for {rwy:%s}%s, ready when it's our turn"]
 			body = body.map(func(x): return x % [rw, a])
 		&"CROSS":
 			var pr := str(data.get("runway", ac.hold_short[0] if not ac.hold_short.is_empty() else "09R/27L"))

@@ -49,7 +49,7 @@ const KNOWN := {
 	"Pete Novak": [13, 1.0, 1.0], "Lucy Amari": [7, 1.0, 1.02], "Dex Rowland": [15, 1.08, 0.97], "Ruth Calder": [5, 0.95, 0.98], "Milo Senn": [12, 1.0, 1.03], "Agnes Holt": [20, 0.96, 0.97], "Jory Pell": [18, 1.05, 1.03],
 	"Carla Benes": [28, 0.94, 0.97], "Rolf Easton": [27, 0.95, 0.96], "Tina Marlow": [1, 1.05, 1.03], "Kenji Arata": [41, 0.94, 1.0], "Mele Tuiasau": [38, 0.97, 0.97], "Stefan Vrba": [29, 0.90, 0.97], "Irina Solano": [35, 0.90, 1.03],
 	"Bruno Keller": [25, 0.92, 0.98], "Paula Winters": [7, 0.97, 0.97], "Yusuf Demir": [33, 0.93, 1.0], "Harriet Voss": [23, 1.0, 1.0], "Leo Marchetti": [36, 1.0, 1.04], "Old Benny Crane": [27, 0.86, 0.94], "Vera Stokes": [20, 0.93, 0.95], "Dr Paul Emmett": [13, 0.95, 0.96],
-	"RESCUE2": [18, 1.04, 0.98], "COAST7": [9, 1.0, 0.97], "CHECK1": [27, 0.96, 0.98], "Ops 1": [28, 1.0, 1.0], "Snow team": [13, 0.96, 0.95], "Electrician": [36, 0.98, 0.97]}
+	"Rescue 2": [18, 1.04, 0.98], "Coastguard 7": [9, 1.0, 0.97], "CHECK1": [27, 0.96, 0.98], "Ops 1": [28, 1.0, 1.0], "Snow team": [13, 0.96, 0.95], "Electrician": [36, 0.98, 0.97]}
 
 ## Everybody who works here or rings up. One voice on the radio, on the telephone and beside you.
 ##   speaker, tempo, pitch, uh, breath, sex
@@ -181,7 +181,7 @@ static func scene(ac: Aircraft, clean := false) -> Dictionary:
 	if ac.callsign in CARS or ac.id < 0 and ac.id > -200:
 		out.behind = "air_truck" if ac.callsign in TRUCKS else "air_car"; out.behind_db = -15.0; out.far = 0.05 * _dice(k, 911); s.lo = 340.0; s.box = 3.0; return out
 	var t := ac.perf(); var eng: String = t.eng
-	if ac.callsign.begins_with("RESCUE") or ac.callsign.begins_with("COAST") or eng == "rotor": out.behind = "air_rotor"; out.behind_db = -12.0; out.shake = 0.8; s.drive = 0.45; return out
+	if k.to_upper().begins_with("RESCUE") or k.to_upper().begins_with("COAST") or eng == "rotor": out.behind = "air_rotor"; out.behind_db = -12.0; out.shake = 0.8; s.drive = 0.45; return out
 	match eng:
 		"piston": out.behind = "air_piston"; out.behind_db = -13.0; out.far = minf(far + 0.10, 1.0); s.box = 3.5; s.drive = 0.46
 		"prop": out.behind = "air_prop"; out.behind_db = -14.0

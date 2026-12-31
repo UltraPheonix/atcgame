@@ -25,7 +25,7 @@ Delivery reads every departing plane its route before it leaves the gate. Nothin
 = *Talk* | Everything else you want to say.
 ## Your knobs
 = *Way out* | North, east, south or west.
-= *First height* | How high it may climb at first.
+= *First height* | How high it may climb at first. Here 5,000 feet, for everybody.
 = *Later height* | How high it flies later.
 = *New code* | Another radar code, when two planes have the same.
 > The squawk code is four digits. With it, the radar knows which dot is which plane.

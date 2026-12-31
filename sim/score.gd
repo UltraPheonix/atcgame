@@ -86,10 +86,12 @@ func _on_command(ac: Aircraft, cmd: Dictionary) -> void:
 	if not _mine(pos): return
 	match cmd.t:
 		"CLEARANCE":
-			n.clearances += 1
-			var wrong := FlightPlans.clearance_errors(ac, cmd)
+			var was := str(ac.tags.get("clearance_said", "")); var wrong := FlightPlans.clearance_errors(ac, cmd)      # said again to put it right: one clearance, and a right one is paid once
+			ac.tags.clearance_said = "ok" if wrong.is_empty() else "bad"
+			if was == "": n.clearances += 1
 			if wrong.is_empty():
-				if ac.tags.get("strip_error", "") != "" or not ac.plan_errors.is_empty(): n.strip_errors_caught += 1; add(25, "%s: strip error caught" % ac.callsign, "clearance", ac, true)
+				if was == "ok": pass
+				elif ac.tags.get("strip_error", "") != "" or not ac.plan_errors.is_empty(): n.strip_errors_caught += 1; add(25, "%s: strip error caught" % ac.callsign, "clearance", ac, true)
 				else: add(10, "%s cleared to %s" % [ac.callsign, ac.dest_name if ac.dest_name != "" else ac.destination], "clearance", ac)
 			else:
 				n.wrong_clearances += 1

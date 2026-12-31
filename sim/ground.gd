@@ -665,7 +665,9 @@ func check_deadlocks(dt: float) -> void:
 		if st == null: continue
 		if ac.give_way_to != "": _give_way_done(ac, st)
 		if ac.request == &"STUCK" and st.v > 1.0 and st.pull_to < 0.0: sim.commands.unstuck(ac, st)
-		if st.block_by == 0 or st.v > 0.05 or st.at_stop or st.hold_cmd: st.stuck_t = 0.0; st.stuck_called = false; continue
+		if st.block_by == 0 or st.v > 0.05 or st.at_stop or st.hold_cmd:
+			if st.stuck_called and st.pull_to < 0.0: sim.clear_alert("stuck%d" % ac.id)      # however it was solved
+			st.stuck_t = 0.0; st.stuck_called = false; continue
 		# follow who waits for whom
 		var seen := {ac.id: true}; var cur := st.block_by; var loop := false
 		for i in 12:
@@ -1072,6 +1074,7 @@ func _choose_exit(ac: Aircraft, st: Nav.AcState, r: Dictionary, force := false) 
 		if pick.is_empty() and need <= dm * 0.95: pick = e
 		if not pick.is_empty() and st.exit_pref == "": break
 	if pick.is_empty(): pick = list[-1]
+	if st.exit_pref != "" and pick.name != st.exit_pref: sim.commands.call_in(ac, st, &"POSITION", {"text": "we can't make %s" % st.exit_pref}); st.exit_pref = ""      # a wet runway, or a long touchdown
 	if not force and st.exit.get("name", "") == pick.name: return
 	st.exit = pick
 	_exit_path(ac, st, pick, r)
