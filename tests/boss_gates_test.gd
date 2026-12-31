@@ -1,7 +1,7 @@
 extends RefCounted
 ## The Gates screen and the airlines on the telephone (boss/panels/gates.gd, boss/airline_calls.gd): every call names a flight that is here or on its way and still has that trouble, a yes changes
 ## the airport, a promise stands in the book until it is kept or broken, the screen turns to the flight and comes back afterwards, no word is lost with none, one or three planes that wait for a place.
-##   --talk   prints what is said     --only=calls,screen,waiting,promise
+##   --talk   prints what is said     --only=calls,screen,waiting,promise,requests
 const Rig := preload("res://tests/boss_rig_test.gd")
 const P := Aircraft.Phase
 var fails: Array = []; var tree: SceneTree; var rig: RefCounted; var b: BossBrain; var h: BossHand; var x: BossPanel; var talk := false; var said: Array = []
@@ -12,7 +12,7 @@ func run() -> Array:
 	for s: String in OS.get_cmdline_user_args(): if s == "--talk": talk = true
 	for s: String in OS.get_cmdline_user_args(): if s.begins_with("--only="): only = s.get_slice("=", 1)
 	BossPanel.lost = func(_p: Control, full: String, left: String) -> void: ok(false, "loses words: “%s” is only “%s”" % [full, left])
-	for t: Array in [["calls", _calls], ["screen", _screen], ["promise", _promise], ["waiting", _waiting]]: if only == "" or t[0] in only.split(","): var t0 := Time.get_ticks_msec(); await t[1].call(); print("  (%d s) %s" % [(Time.get_ticks_msec() - t0) / 1000, t[0]])
+	for t: Array in [["calls", _calls], ["screen", _screen], ["promise", _promise], ["waiting", _waiting], ["requests", _requests]]: if only == "" or t[0] in only.split(","): var t0 := Time.get_ticks_msec(); await t[1].call(); print("  (%d s) %s" % [(Time.get_ticks_msec() - t0) / 1000, t[0]])
 	BossPanel.lost = Callable(); return fails
 func begin(over := {}) -> void:
 	rig = Rig.new(); b = await rig.start({"boss_bot": "nothing"}.merged(over, true)); b.director._next = 1e12; b.director._large = 1e12; b.director.left = 1e12; b.director._story = 1e12; b.incidents._soon.clear(); b.phones._next = 1e12; said.clear()
@@ -46,7 +46,7 @@ func _calls() -> void:
 		for k in 12:
 			for kind: String in n:
 				var had: bool = b.phones.air.has_case(kind); var c := b.phones.air.ring(kind); ok(had == not c.is_empty(), "%s: a case but no call, or the other way round" % kind); if c.is_empty(): continue
-				n[kind] += 1; var r: Dictionary = c.ref; var v := b.phones.air.plane(r); var a := Sim.find(r.cs); ok(a != null and not v.is_empty(), "%s: %s is not here" % [kind, r.cs]); ok(r.cs in c.text and r.cs in c.about, "the call does not name %s: %s" % [r.cs, c.text]); ok(a.airline == r.code and c.name.begins_with(BossAirlines.brand(r.code)), "%s speaks for %s" % [c.name, r.cs]); ok(b.phones.air.still(r), "%s: over before it rings" % c.text)
+				n[kind] += 1; var r: Dictionary = c.ref; var v := b.phones.air.plane(r); var a := Sim.find(r.cs); ok(a != null and not v.is_empty(), "%s: %s is not here" % [kind, r.cs]); ok(r.cs in c.text and r.cs in c.about and BossAirlines.spot(r.stand) in c.text, "the call does not name %s and its gate: %s" % [r.cs, c.text]); ok(a.airline == r.code and c.name.begins_with(BossAirlines.brand(r.code)), "%s speaks for %s" % [c.name, r.cs]); ok(b.phones.air.still(r), "%s: over before it rings" % c.text)
 				if talk: print("  %s  %s: %s   %s" % [b.clock(b.time), c.name, c.text, c.opts.map(func(o: Array) -> Array: return [o[1], o[2]])])
 				var view := b.phones.air.view(b.phones.waiting()[-1]); ok(not view.is_empty() and r.cs in view.is, "the screens cannot show it: %s" % c.text); if talk: print("      %s %s" % [view.get("is", ""), view.get("want", "")])
 				match kind:
@@ -113,3 +113,20 @@ func _waiting() -> void:
 		if n == 1: var c := b.phones.air.ring("gate"); ok(not c.is_empty(), "a plane waits outside its gate, and nobody rings")
 		if n == 1: b.phones._wait.clear()
 	b.w.close_stand("9", "Fire under a wing"); Sim.wx.thunder = true; b.ramp._stopped = true; b.gates.refresh(); h.gates_page = "terminal"; await draw(); stop()
+
+## The requests of boss/requests.gd that are about a plane: the screen shows them in the same way, turns to the plane and comes back, and a place that is given is an answer
+func _requests() -> void:
+	await begin({"seed": 7, "hour": 16.5}); rig.go(240.0); var q := BossRequests.new(b); b.phones.requests = q; b.w.tr.invite({"type": "B763", "airline": "VTX", "cargo": true}, 60.0); await glass(); var seen := []; var given := []; var t := b.time + 1500.0
+	while b.time < t and seen.size() < 5:
+		rig.go(20.0)
+		for k: String in ["connect", "hours", "fuel", "horses", "outside"]:
+			if k in seen: continue
+			var r := q.call_in(k); if r.is_empty(): continue
+			seen.append(k); h.gates_page = "terminal"; h.plane = ""; h.stand = ""; await draw(); var at := h.gates_page; var ring := b.phones.air.ringing(); ok(not ring.is_empty() and ring.ref.cs == r.ref.cs, "%s rings, and the screen does not show it" % k)
+			ok(b.phones.pick_up(r.id).ok, "%s cannot be answered" % k); await draw(); var on := b.phones.air.on_line(); ok(not on.is_empty() and h.plane == on.plane.key and str(r.ref.cs) in on.is, "%s: the screen does not turn to %s" % [k, r.ref.cs]); if on.is_empty(): continue
+			if talk: print("  %s, %s: %s %s   %s" % [k, on.name, on.is, on.want, texts()])
+			var l := b.phones.air.fits(on.ref) if on.ref.want == "gate" else []
+			if not l.is_empty(): h.take("stand", l[0]); await draw(); ok(await push("Give them " + BossAirlines.spot(l[0])), "%s: cannot be given %s: %s" % [k, l[0], texts()]); ok(b.gates.visit(on.plane.key).stand == l[0], "%s is not at %s" % [r.ref.cs, l[0]]); given.append(k)
+			else: ok(await push(str(b.decisions[-1].options.filter(func(o: Dictionary) -> bool: return o.id == "no")[0].label).trim_suffix(".")), "%s: one cannot say no: %s" % [k, texts()])
+			ok(not b.decisions.any(func(d: Dictionary) -> bool: return int(d.call) == int(r.id)), "%s: the question stays" % k); await draw(); ok(h.gates_page == at, "%s: the screen does not come back" % k); b.decisions.clear()
+	print("  requests on the screen: %s, a place given: %s" % [seen, given]); ok(seen.size() >= 3, "only these rang: %s" % [seen]); b.phones.requests = null; q.release(); stop()

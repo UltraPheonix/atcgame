@@ -385,7 +385,7 @@ func lessons() -> Array:                 ## [[key, who, what he says]]
 	if val("press_wrong", false): l.append(["press", "liaison", "We told the newspaper something we didn't know. Next time only what somebody has seen."])
 	return l
 func _debrief() -> void:
-	var l := lessons(); l.shuffle()
+	var l := b.mixed(lessons())
 	for x: Array in l.slice(0, 2): b.ops.learned[x[0]] = true; tell(x[1], x[2], "desk")
 	if l.is_empty(): tell("liaison", _quiet_end(), "desk")
 	for w: String in b.staff.p: if b.staff.p[w].get("in_op", 0) == i.id: var x: Dictionary = b.staff.p[w]; x.mood = minf(100.0, x.mood + 7.0); x.bond = minf(100.0, x.bond + 5.0)

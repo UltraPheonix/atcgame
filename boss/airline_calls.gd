@@ -82,7 +82,8 @@ func _fuel_case() -> Dictionary:
 	return _some(o)
 func _some(l: Array) -> Dictionary: return l[b.rng.randi() % l.size()] if not l.is_empty() else {}
 func _case(kind: String) -> Dictionary: return {"gate": _gate_case, "wait": _wait_case, "fuel": _fuel_case}[kind].call() if kind in KINDS else {}
-func has_case(kind: String) -> bool: return not _case(kind).is_empty()
+func has_case(kind: String) -> bool:      # only asked: the dice of the evening stay where they are
+	var dice := b.rng.state; var o := not _case(kind).is_empty(); b.rng.state = dice; return o
 ## Parked, nobody has let it go yet
 func _stays(v: Dictionary) -> bool:
 	if v.is_empty() or v.kind != "departure" or v.state != "here": return false
@@ -106,11 +107,11 @@ func _about(r: Dictionary) -> String: return {"gate": "wants a gate for %s" if r
 func _says(r: Dictionary) -> String:
 	var who: String = DESKS.get(r.code, brand(r.code)); var s: String = spot(r.stand)
 	match str(r.want) + str(r.get("why", "")):
-		"gateout": return _way("out", ["It's about %s. You've put it outside, so %d people have to wait for a bus. Do you have a gate for it?" % [r.cs, r.n], "%s is down for %s. That's %d people on a bus. Can you find us a gate?" % [r.cs, s, r.n], "%s from %s. Can %s come to the terminal instead? There are %d people on it." % [who, brand(r.code), r.cs, r.n]])
+		"gateout": return _way("out", ["It's about %s. You've put it on %s, so %d people have to wait for a bus. Do you have a gate for it?" % [r.cs, s, r.n], "%s is down for %s. That's %d people on a bus. Can you find us a gate?" % [r.cs, s, r.n], "%s from %s. Can %s come to the terminal instead of %s? There are %d people on it." % [who, brand(r.code), r.cs, s, r.n]])
 		"gatefar": return _way("far", ["%s is going to %s. That's %s on foot, with %d people. Have you got anything closer?" % [r.cs, s, BossBrain.span(r.walk * 60.0), r.n], "It's about %s. Does it have to be %s? There are %d people on it, and it's a long way to the hall." % [r.cs, s, r.n]])
-		"gatetaken": return _way("taken", ["%s is standing on the taxiway with %d people, and somebody's still on %s. Can you give us another gate?" % [r.cs, r.n, s], "We've landed with %s, and our gate isn't free. Do you have another one? There are %d people in there." % [r.cs, r.n]])
-	if r.want == "wait": return _way("wait", ["%d people on %s have to change to %s, and they won't make it. Can it wait %s?" % [r.n, r.cs2, r.cs, BossBrain.span(r.min * 60.0)], "Can you keep %s here for me? %s is all I need. %d people are coming over from %s." % [r.cs, BossBrain.up(BossBrain.span(r.min * 60.0)), r.n, r.cs2]])
-	return _way("fuel", ["%s is standing at %s and there's no fuel truck in sight. Can the next one come to us?" % [r.cs, s], "%d people on %s, and all we need is fuel. Could you put us in front?" % [r.n, r.cs]])
+		"gatetaken": return _way("taken", ["%s is standing on the taxiway with %d people, and somebody's still on %s. Can you give us another gate?" % [r.cs, r.n, s], "We've landed with %s, and %s isn't free. Do you have another one? There are %d people in there." % [r.cs, s, r.n]])
+	if r.want == "wait": return _way("wait", ["%d people on %s have to change to %s at %s, and they won't make it. Can it wait %s?" % [r.n, r.cs2, r.cs, s, BossBrain.span(r.min * 60.0)], "Can you keep %s at %s for me? %s is all I need. %d people are coming over from %s." % [r.cs, s, BossBrain.up(BossBrain.span(r.min * 60.0)), r.n, r.cs2]])
+	return _way("fuel", ["%s is standing at %s and there's no fuel truck in sight. Can the next one come to us?" % [r.cs, s], "%d people on %s at %s, and all we need is fuel. Could you put us in front?" % [r.n, r.cs, s]])
 func _opts(r: Dictionary) -> Array:
 	var v := plane(r); var yes := ""; var no := ""; var y := ""; var n := ""
 	match r.want:

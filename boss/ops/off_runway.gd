@@ -43,7 +43,7 @@ func when(what: String, arg: Variant) -> void:
 		_: super(what, arg)
 func _where_words() -> String: return "%s of the runway" % val("side") if str(val("how")) == "side" else "beyond the end, %s of the lights" % val("side")
 func _off() -> void:
-	name_it("{cs} has left the runway"); put("down"); mark("down"); put("stands"); mark("stopped"); var a := plane(); if a != null: i.ref.pair = Airport.pair_of(a.pos, 60.0) if b.with_cars and Airport.pair_of(a.pos, 60.0) != "" else lands_on()
+	name_it("{cs} is in the grass" if str(val("how")) == "side" else "{cs} has run off the end of the runway"); put("down"); mark("down"); put("stands"); mark("stopped"); var a := plane(); if a != null: i.ref.pair = Airport.pair_of(a.pos, 60.0) if b.with_cars and Airport.pair_of(a.pos, 60.0) != "" else lands_on()
 	i.place = "runway:" + i.ref.pair; i.where = "Runway " + rwy(); i._landed = true; phase("scene"); danger(2); if a != null: a.emergency = "gear"; Bus.emergency_started.emit(a, a.emergency); BossOpWorld.set_off(self, a, str(val("side")), str(val("how"))); i.pos = a.pos
 	shut(i.ref.pair, "{cs} has left it"); tell("TWR", one(["It's off! It's gone off the runway!", "He's lost it. He's in the grass. Everything stops.", "It didn't stop. It just didn't stop."]) + (" I can't see it any more in this rain." if not b.w.clear() else ""), "desk"); fact("place", "Somewhere beside runway %s" % rwy() if str(val("how")) == "side" else "Beyond the end of runway %s" % rwy(), "TWR"); if out_there() > 0: _reach(span(60.0, 90.0))
 	d.hurt = b.rng.randi_range(2, 6) + int(night()); d.bad = 1 if d.hurt > 4 else 0; put("fire_risk", 0.10 + (0.0 if wet() else 0.15)); later(float(val("mute")), "answers"); later(span(20.0, 32.0), "ask_where")

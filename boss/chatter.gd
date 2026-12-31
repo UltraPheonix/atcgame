@@ -43,7 +43,7 @@ var _crew := {}                          ## crew -> what it did when we looked l
 var _seen := {}                          ## plane -> phase, for those who push and wave
 var _rot := 0
 
-func _init(ch: BossChannels) -> void: c = ch; _tip = c.rng.randf_range(200.0, 330.0)
+func _init(ch: BossChannels) -> void: c = ch; _tip = c.b.rng_next.randf_range(200.0, 330.0)
 func release() -> void: tips.clear(); c = null
 
 # ------------------------------------------------------------------ saying it
@@ -73,7 +73,7 @@ func tick(dt: float) -> void:
 	for t: Dictionary in tips.duplicate(): if b.time > t.until: tips.erase(t); b.touch("channels")
 	if c.b.lesson.calm(): return
 	_crews(); _ramp_moves()
-	_tip -= dt; if _tip <= 0.0: _tip = c.rng.randf_range(210.0, 400.0); if not tip(): _tip = 40.0
+	_tip -= dt; if _tip <= 0.0: _tip = b.rng_next.randf_range(210.0, 400.0); if not tip(): _tip = 40.0
 	_next -= dt; if _next > 0.0: return
 	_next = c.rng.randf_range(11.0, 24.0); var pool := []; var sum := 0.0
 	for id: String in SHARE:
@@ -368,9 +368,9 @@ func _wrong_button() -> bool: return _due("wrong", 760.0) and _say("guard", "wro
 ## Somebody says in passing that something is not right. One time in five it was nothing. True when there was something to say
 func tip() -> bool:
 	if tips.size() >= 2 or b.incidents.list.size() >= int(b.lv.many) + 2: return false
-	var l := TIPS.keys().filter(func(k: String) -> bool: return BossKinds.K.has(k) and b.incidents.can(k) and c.quiet(TIPS[k][0]) and b.reports(BossKinds.K[k].team, BossKinds.K[k].sys) and _due("tip" + k, 2600.0) and not tips.any(func(t: Dictionary) -> bool: return t.ch == TIPS[k][0]) and not b.incidents._soon.any(func(s: Dictionary) -> bool: return s.kind == k) and _fits(k))
+	var l := TIPS.keys().filter(func(k: String) -> bool: return BossKinds.K.has(k) and b.incidents.can(k) and b.reports(BossKinds.K[k].team, BossKinds.K[k].sys) and _due("tip" + k, 2600.0) and not tips.any(func(t: Dictionary) -> bool: return t.ch == TIPS[k][0]) and not b.incidents._soon.any(func(s: Dictionary) -> bool: return s.kind == k) and _fits(k))
 	if l.is_empty(): return false
-	return begin(l[c.rng.randi() % l.size()])
+	return begin(l[b.rng_next.randi() % l.size()])
 func _fits(k: String) -> bool:
 	var x := b.w.wx(); match k:
 		"drain": return x.precip == "rain"
@@ -382,7 +382,7 @@ func begin(k: String) -> bool:
 	var d: Array = TIPS[k]; var all: Array = d[2]; var said: Array = all[c.rng.randi() % all.size()]; var ref := {}; var who: String = d[1]
 	if k == "fuel_spill":           # the truck that is pumping now, at the plane where it stands
 		for q: Dictionary in b.ramp.crews: if q.kind == "fuel" and q.state == "work": var a: Aircraft = Sim.by_id(q.ac); if a != null: who = "fuel%d" % q.n; ref = {"stand": a.stand, "callsign": a.callsign, "ac_id": a.id}
-	_topic["tip" + k] = b.time; var s := c.rng.randf_range(110.0, 220.0); var real := c.rng.randf() < rng_real; if real: b.incidents.later(k, s, [], ref); b.director._next += 40.0            # it is one of the things that would have happened anyway
+	_topic["tip" + k] = b.time; var s := b.rng_next.randf_range(110.0, 220.0); var real := b.rng_next.randf() < rng_real; if real: b.incidents.later(k, s, [], ref); b.director._next += 40.0            # it is one of the things that would have happened anyway
 	var t := {"id": _tips, "kind": k, "ch": d[0], "who": who, "t": b.time, "until": b.time + s, "fix": d[3], "said": false, "real": real, "stand": str(ref.get("stand", ""))}; _tips += 1; tips.append(t)
 	for n in said.size():
 		var l: Array = said[n]; var o := {"gap": 0.4 if n == 0 else c.rng.randf_range(0.6, 1.8), "lvl": 2 if n == 0 else 0}

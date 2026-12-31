@@ -33,7 +33,7 @@ func begin() -> void:
 		if str(val("gen")) == "filter": later(span(200.0, 380.0), "chokes")
 		if night() and b.w.f != null and rnd(0.55): put("black"); later(6.0, "field_dark")
 		if rnd(0.7): later(span(420.0, 640.0), "hospital_first")
-		var mid := ["diesel", "cold", "water_off", "till"]; mid.shuffle(); later(span(300.0, 420.0), mid[0]); later(span(560.0, 700.0), mid[1]); if rnd(0.5): later(span(820.0, 960.0), mid[2])
+		var mid := b.mixed(["diesel", "cold", "water_off", "till"]); later(span(300.0, 420.0), mid[0]); later(span(560.0, 700.0), mid[1]); if rnd(0.5): later(span(820.0, 960.0), mid[2])
 	else:
 		var r: float = b.rng.randf(); put("why", "update" if r < 0.40 else ("drip" if r < 0.72 else "fibre")); i.where = "Every radar screen"; put("radio_too")
 		tell("APP", one(["My picture's standing still. Is yours standing still too?", "Every plane on my screen has stopped moving. They can't have stopped."]), "desk"); fact("what", "The radar picture stands still", "APP"); later(span(25.0, 45.0), "gone_black"); later(span(80.0, 140.0), "radio_gone"); later(span(220.0, 340.0), "silent_one"); put("planes", maxi(4, Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.phase == P.ARRIVAL and not a.on_ground).size()))
