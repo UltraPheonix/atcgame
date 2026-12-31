@@ -23,7 +23,8 @@ func run() -> Array:
 	var hour := float(a.get("hour", "19")); RenderingServer.render_loop_enabled = false
 	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": a.get("mods", "world,tower,systems,interior,floors,player,panels,hud,field,boss,people")}; Sim.hour = hour; tree.root.add_child(main); for i in 5: await tree.process_frame
 	if a.has("light"): RenderingServer.directional_shadow_atlas_set_size(2048, true); tree.root.positional_shadow_atlas_size = 1024; tree.root.msaa_3d = Viewport.MSAA_DISABLED; tree.root.use_taa = false; tree.root.scaling_3d_scale = 1.0
-	Game.start_shift(BossMode.config({"seed": 7, "hour": hour, "weather": a.get("wx", "fair"), "dynamic_weather": false, "traffic": 0.4, "boss_save": false})); P = People.it; t = Game.tower; pl = Game.player; b = BossMode.brain
+	Game.start_shift(BossMode.config({"seed": 7, "hour": hour, "weather": a.get("wx", "fair"), "dynamic_weather": false, "traffic": 0.4, "boss_save": false})); P = People.it; t = Game.tower; pl = Game.player; b = BossMode.brain; pl.set_process_input(false); pl.set_process_unhandled_input(false)      # somebody who moves the mouse must not turn the picture away
+
 	A = BossAround.it; b.director.left = 1e9; b.director._next = 1e9; b.phones._next = 1e9; b.upkeep.slots.clear(); await until(func() -> bool: return A.crew != null and A.crew._maps.is_empty(), 90.0); await wait(3.0); var bad := []
 	for n: String in a.get("shots", "talk").split(",", false):
 		if not has_method("_" + n): bad.append("no shot " + n); continue
