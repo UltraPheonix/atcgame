@@ -31,7 +31,7 @@ var _keep := {}
 
 ## main: core/main.gd with everything built
 func run(main: Node3D, args: Dictionary) -> Array:
-	a = args; tree = main.get_tree(); vp = main.get_viewport(); var had := Settings.data.duplicate(true); var to: String = a.get("out", ""); if DirAccess.dir_exists_absolute(to): to = to.path_join("bench.txt")
+	a = args; tree = main.get_tree(); vp = main.get_viewport(); var had := Settings.data.duplicate(true); var to: String = a.get("out", ""); if to != "" and DirAccess.dir_exists_absolute(to): to = to.path_join("bench.txt")
 	if to != "": _file = FileAccess.open(to, FileAccess.WRITE); if _file == null: bad.append("cannot write " + to)
 	Settings.data["gfx/vsync"] = false; Settings.data["gfx/show_fps"] = false; if a.has("steady"): Settings.data["gfx/steady"] = a.steady != "0"
 	Settings.data["gfx/render_scale"] = clampf(float(a.get("scale", "1.0")), 0.5, 1.0); if Settings.data.has("gfx/max_fps"): Settings.data["gfx/max_fps"] = "none"
