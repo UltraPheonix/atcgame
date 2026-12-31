@@ -79,7 +79,7 @@ func _place() -> void:
 		if keep and p != Vector2.INF and answer._hot == "" and Time.get_ticks_msec() > _next and _under(a) > 0: # somebody of this desk came under it: another place, if there is one with fewer
 			_next = Time.get_ticks_msec() + 3000; var was := _at; var tall: bool = answer.tall; var n := _under(a); _find(p, sz, a); if _under(a) >= n: _at = was; answer.tall = tall
 		if not keep and not (answer._hot != "" and a.id == _for and _at.size.y >= sz[0].y):
-			if p == Vector2.INF: var r: Rect2 = list.row_of(a); answer.tall = false; _at = Rect2(Vector2(LIST + 44.0, clampf(TOP + r.position.y, TOP + 14.0, FULL.y - FOOT - sz[0].y - 14.0)), sz[0])
+			if p == Vector2.INF: _beside(list.row_of(a).position.y, sz[0])
 			else: _find(p, sz, a)
 		_for = a.id; tied = p; if answer.position != _at.position or answer.size != _at.size: answer.position = _at.position; answer.size = _at.size; answer.again(); if field != null: field.soon()
 		if not answer.visible: answer.visible = true; answer.again()
@@ -87,6 +87,15 @@ func _place() -> void:
 
 var _next := 0
 func _under(a: Aircraft) -> int: return Sim.aircraft.filter(func(b): return b != a and b.controller == position_id and not (b.phase in [Aircraft.Phase.PARKED, Aircraft.Phase.ARRIVED] and b.request == &"") and _at.grow(10.0).has_point(spot(b))).size()
+
+## For a plane that is not on the map that is shown: beside its line in the list, a little higher or lower when somebody is there.
+func _beside(row: float, sz: Vector2) -> void:
+	var y0 := TOP + 14.0; var y1 := FULL.y - FOOT - sz.y - 14.0; var y := clampf(TOP + row, y0, y1); var least := INF; answer.tall = false
+	var pts := Sim.aircraft.filter(func(b): return not (b.phase == Aircraft.Phase.PARKED and b.request == &"")).map(spot).filter(func(q): return q != Vector2.INF)
+	for i in 17:
+		var q := Rect2(LIST + 44.0, clampf(y + ceilf(i * 0.5) * 50.0 * (1.0 if i % 2 == 1 else -1.0), y0, y1), sz.x, sz.y); var cost := i * 0.5
+		for t: Vector2 in pts: if q.grow(16.0).has_point(t): cost += 14.0
+		if cost < least: least = cost; _at = q
 
 ## The best place beside a plane, and the better of the two shapes: over the fewest planes, never over a runway or its name if there is another one.
 func _find(p: Vector2, sizes: Array, a: Aircraft) -> void:

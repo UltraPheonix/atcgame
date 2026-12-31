@@ -67,7 +67,7 @@ func _forget() -> void: if "_typed" in brain: brain._typed = {}      # as if a w
 
 ## 4. A call that was begun at one desk does not go with the plane to the next one
 func _away() -> void:
-	var x := _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 2.0 and not PanelCommon.sos(q)); ok(x != null, "nobody on final"); if x == null: return
+	var x := _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 2.0 and not PanelCommon.sos(q) and Sim.available_commands(q, &"TWR").any(func(d): return d.t == "LAND" and d.enabled)); ok(x != null, "nobody on final"); if x == null: return
 	Game.staffing[&"APP"] = "PLAYER"; Bus.staffing_changed.emit(); Game.select(x); brain.erase(); brain.pick("LAND"); brain.open_blank("LAND", "runway"); brain.set_value("runway", x.approach_runway); ok(not brain.cmd_of("LAND").is_empty(), "no landing clearance to begin"); Game.select(null); ok(brain._drafts.has(x.id), "a call that was begun is not kept")
 	Sim.execute(x, {"t": "GO_AROUND"}); for i in 60: if x.controller == &"TWR": _run(1.0)
 	if x.controller == &"TWR": Sim.set_controller(x, &"APP") if Sim.has_method("set_controller") else Sim.execute(x, {"t": "CONTACT", "pos": &"APP"})
