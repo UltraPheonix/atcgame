@@ -37,6 +37,7 @@ static func of(b: BossBrain) -> Dictionary:
 		var o := _pick(i, OPEN); o.kind = i.kind; o.id = i.id; o.n = i.n; o.age = b.time - i.t0; o.ref = i.ref.duplicate(); o.ref.ac_id = 0; o.ref.callsign = ""; o.needs = i._needs.map(func(n: Dictionary) -> Dictionary: return {"done": n.done, "left": n.left, "work": n.work}); o.used = i._used.duplicate(); o.x = _pick(i._x, PART)
 		o.services = i.services.filter(func(v: Dictionary) -> bool: return v.state in ["coming", "there", "working"]).map(func(v: Dictionary) -> Dictionary: return {"id": v.id, "left_s": v.left_s, "need": v.need, "state": "coming" if v.state == "coming" else "there", "work": v.work})
 		o.who = i.tasks.filter(func(t: Dictionary) -> bool: return t.need >= 0 and t.state in ["waits", "going", "working"]).map(func(t: Dictionary) -> String: return t.who); s.open.append(o)
+	if b.phones.requests != null: s.requests = b.phones.requests.save()
 	return s
 static func _pick(x: Dictionary, names: Array) -> Dictionary:
 	var d := {}; for n: String in names: if x.has(n): var v: Variant = x[n]; d[n] = v.duplicate(true) if v is Dictionary or v is Array else v
@@ -72,6 +73,7 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	b.ops.settle(); var l: int = Keep.fit(-9, s.get("lesson")); b.lesson.on = l != -9 and hours <= 0.0; b.lesson.at = -1; b.lesson.from = maxi(0, l)
 	b.book.lay(Keep.fit({}, s.get("book"))); b.book.now = b.time; b.book.quiet = false; if hours >= 0.75: b.book.away("The team saw to it while you were away.")
 	b.clerk.lay(Keep.fit({}, s.get("clerk")), hours)
+	if b.phones.requests != null: b.phones.requests.lay(s.get("requests"), hours)
 	b.mute = false; b.gates.plan(); b.w.desk_count(); b.gates.refresh(); b.incidents.sort(); b.touch("incidents"); b.touch("staff"); b.touch("upkeep")
 
 const REF := {"pair": "", "end": "", "stand": "", "desk": "", "machine": "", "ac_id": 0, "callsign": "", "person": ""}
