@@ -2,7 +2,7 @@ extends RefCounted
 ## How fast the game is on this computer, the same way every time: a fixed airport (seed 7), a fixed clock, eight views, one line each. Needs a window and a real graphics card.
 ##   from the project folder:  godot --path . --fixed-fps 60 --resolution 1920x1080 res://tests/runner.tscn -- --suite=bench --level=high
 ##   the finished app:         "Halden Tower.app/Contents/MacOS/Halden Tower" --fixed-fps 60 --resolution 1920x1080 -- --bench --level=high     (--fixed-fps ties the clock of the airport to the pictures)
-##   --level=low,medium,high (all three without it; ultra too)   --views=tower,boss,...   --pictures=120   --scale=1.0   --out=FILE (the lines again, in a file)   --mods=... (only these parts)
+##   --level=low,medium,high (all three without it; ultra too)   --views=tower,boss,...   --pictures=120   --scale=1.0   --out=FILE (the lines again, in a file; in a folder it is called bench.txt)   --mods=... (only these parts)
 ##   --off=ssil,ssao,ssr,glow,shadows,msaa,screens,people,clouds (or --off=all): each of them alone switched off in every view, and what that saves
 ## A line: view, level | frame, script, draw, card: middle / 95 of 100 pictures in ms | draw calls (those for shadows) | video memory.
 ## On Metal the card has no clock: "~" is the time of the whole frame while the processor waits for the card, "<" says that the card is faster than the processor.
@@ -30,7 +30,8 @@ var _keep := {}
 
 ## main: core/main.gd with everything built
 func run(main: Node3D, args: Dictionary) -> Array:
-	a = args; tree = main.get_tree(); vp = main.get_viewport(); var had := Settings.data.duplicate(true); if a.has("out"): _file = FileAccess.open(a.out, FileAccess.WRITE); if _file == null: bad.append("cannot write " + a.out)
+	a = args; tree = main.get_tree(); vp = main.get_viewport(); var had := Settings.data.duplicate(true); var to: String = a.get("out", ""); if DirAccess.dir_exists_absolute(to): to = to.path_join("bench.txt")
+	if to != "": _file = FileAccess.open(to, FileAccess.WRITE); if _file == null: bad.append("cannot write " + to)
 	Settings.data["gfx/vsync"] = false; Settings.data["gfx/show_fps"] = false; Settings.data["gfx/render_scale"] = clampf(float(a.get("scale", "1.0")), 0.5, 1.0); if Settings.data.has("gfx/max_fps"): Settings.data["gfx/max_fps"] = "none"
 	cam.near = 0.05; cam.far = 90000.0; main.add_child(cam); var s := vp.get_visible_rect().size; var px: Vector2i = vp.size if vp is Window else Vector2i(s)
 	_say("BENCH Halden Tower %s, %s, %s (%s), %d x %d, %s%s" % [ProjectSettings.get_setting("application/config/version"), OS.get_name(), RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name(), px.x, px.y, "debug build" if OS.is_debug_build() else "release build", "" if Engine.get_process_frames() > 0 and _fixed() else ", clock not fixed (start with --fixed-fps 60)"])

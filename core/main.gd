@@ -52,7 +52,7 @@ const BUILT := 0.45                      ## share of the bar for building, the r
 func _start() -> void:
 	var search: bool = Best.needed() and not args.has("bench"); if search: Best.take(Best.ladder(Best.size())[Best.guess(Best.size())])      # before anything is prepared, so that it is prepared for the right level
 	var l := LoadingScreen.new(); l.first = str(Settings.get_v("game/prepared")) != _this_build(); add_child(l); var vp := get_viewport(); vp.disable_3d = true; await l.step(0.01, "Good morning")
-	var ahead := Ahead.new(); ahead.begin(["res://core/shaders.tres"])      # all files on several cores, and with the first one all graphics programs, while the scripts below build
+	var ahead := Ahead.new(); if not args.has("no-ahead"): ahead.begin(["res://core/shaders.tres"])      # all files on several cores, and with the first one all graphics programs, while the scripts below build (--no-ahead: to measure what that wins)
 	var want := _wanted(); var t0 := Time.get_ticks_msec(); var last: Array = want.filter(func(m: String) -> bool: return m == "menu"); want = want.filter(func(m: String) -> bool: return m != "menu")
 	var took := []
 	for i in want.size():
@@ -69,10 +69,10 @@ func _start() -> void:
 		await l.step(lerpf(BUILT + 0.03, 0.97, i / float(parts.size())), ""); w = Time.get_ticks_msec() - w; slow.append([w, "%d parts from %s/%s" % [now.size(), now[0].get_parent().name, now[0].name] if is_instance_valid(now[0]) else ""])
 		group = mini(group * 2, 120) if w < 80 else maxi(group / 2, 3) if w > 500 else group
 	get_tree().paused = false; if l.first: await _calm()
-	if search: await Best.search(self, func(share: float, what: String) -> void: await l.step(lerpf(0.97, 1.0, share), what))
+	var t2 := Time.get_ticks_msec(); if search: await Best.search(self, func(share: float, what: String) -> void: await l.step(lerpf(0.97, 1.0, share), what))
 	await l.step(1.0, "Welcome to the tower"); if l.first: Settings.data["game/prepared"] = _this_build(); Settings.save_file()
 	slow.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0]); print("Start: ", ", ".join(PackedStringArray(took))); print("Start: longest pictures ", ", ".join(PackedStringArray(slow.slice(0, 6).map(func(x: Array) -> String: return "%.1f s %s" % [x[0] / 1000.0, x[1]]))))
-	print("Start: built in %.1f s, shown after %.1f s, %d parts" % [(t1 - t0) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, parts.size()]); Radio.begin(); l.fade()
+	print("Start: built in %.1f s, shown after %.1f s, %d parts%s" % [(t1 - t0) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, parts.size(), ", of this %.1f s to find the best setting" % ((Time.get_ticks_msec() - t2) / 1000.0) if search else ""]); Radio.begin(); l.fade()
 ## The graphics card still makes its best programs in the background while simpler ones already draw: the first start waits for them behind the picture, 8 s at most, so that nothing stumbles afterwards.
 func _calm() -> void:
 	var seen := -1; var calm := 0; var t := Time.get_ticks_msec()
