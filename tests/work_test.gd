@@ -43,7 +43,11 @@ func _touch(v: SubViewport, p: Vector2) -> void:
 	var m := InputEventMouseMotion.new(); m.position = p; m.global_position = p; v.push_input(m); await _frames(1)
 	for down in [true, false]: var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down; e.position = p; e.global_position = p; v.push_input(e); await _frames(1)
 ## The page shows what is true now.
-func _now() -> void: page.tick(0.6); page.the_map().tick(1.0); page.list.tick(0.0); page.answer.again(); talk.update(true); talk.queue_redraw(); await _frames(3)
+func _now() -> void:
+	var m: Control = page.the_map(); page.tick(0.6)
+	if m.has_method("tick"): m.tick(1.0)
+	else: m._t = 0.0; m._slow = 0.0; m._process(0.1)      # the radar has a clock of its own
+	page.list.tick(0.0); page.answer.again(); talk.update(true); talk.queue_redraw(); await _frames(3)
 
 # ------------------------------------------------------------------ what it does
 func _behaves() -> void:
@@ -56,7 +60,9 @@ func _behaves() -> void:
 	ok(brain.stack.size() == 1 and brain.stack[0].t == page.Answers.usual(brain), "touching a plane that calls opens the usual answer: %s for %s" % [brain.stack, x.request]); ok(page.only_opened(), "it knows that nobody has touched this order"); ok(brain.open_count() == 0, "a trainee answers with one touch: everything is filled in, %s" % [brain.stack])
 	# another plane: the untouched order is forgotten, a touched one is kept
 	Game.select(null); ok(not brain._drafts.has(x.id), "an order nobody has touched is not kept"); Game.select(x); ok(brain.stack.size() == 1, "it opens again")
-	talk.say("HOLD_POSITION" if x.on_ground else "GO_AROUND"); ok(brain.stack.size() == 1, "another order takes its place, %s" % [brain.stack]); brain.clear()
+	var other: Array = brain.descs.filter(func(d): return d.enabled and d.t != brain.stack[0].t); ok(not other.is_empty(), "nothing else can be said to %s" % x.callsign)
+	if not other.is_empty(): talk.say(other[0].t); ok(brain.stack.size() == 1 and brain.stack[0].t == other[0].t, "%s takes its place, %s" % [other[0].t, brain.stack])
+	brain.clear()
 	# one choice for both glasses: a name in the list, a plane on the map, a call in the conversation
 	await _now(); if not ways.is_empty(): Game.select(null); await _now(); var q: Array = page.list.rows.filter(func(w): return w.ac == x); if not q.is_empty(): await _touch(view, page.list.position + q[0].r.get_center()); ok(Game.selected == x, "a touch on the name in the list chooses the plane")
 	Game.select(null); await _now(); var sp: Vector2 = page.spot(x); ok(sp != Vector2.INF, "%s stands on the map" % x.callsign); if sp != Vector2.INF: await _touch(view, sp); ok(Game.selected == x, "a touch on the plane chooses it, not %s" % (Game.selected.callsign if Game.selected else "nobody"))

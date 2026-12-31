@@ -3,8 +3,8 @@ extends RefCounted
 ## Every screen in the tower: which script draws it, its pixel size, its physical size (m) and context handed to setup(ctx).
 
 const P := {
-	# The four stations, a desk with three faces: left the radio panel and Planes, in the middle the large screen, right the middle one and Talk. The status bar above bends with them:
-	# bar_x_l time and weather, bar_x runways, bar_x_r the warning and what works. 0.45 mm per pixel, see docs/screens/KIT.md.
+	# The four stations: voice panel, map, radio (ONE_SCREEN.md), 0.45 mm per pixel, see docs/screens/KIT.md. The separate screens from before (strips_, asde_, radar_, command_, bar_, ...) are further down:
+	# they stand on no desk any more, but the new glasses are built on some of their scripts, and tests use them.
 	# A script that does not exist yet is shown as black glass with its name.
 	# the two glasses of a desk: the map with everybody on it (panels/work.gd), and beside it the radio (panels/talk_page.gd). What is chosen on one is chosen on the other
 	"work_twr": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"TWR"}, "title": "Tower"},
