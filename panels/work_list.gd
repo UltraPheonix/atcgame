@@ -35,7 +35,7 @@ func _groups(waits: Array) -> Array:
 
 ## Tower: for each runway in use who lands and who leaves there next, then everybody else who listens here.
 func _runways(waits: Array) -> Array:
-	var out := []; var seen := {}; for x in waits: if x.quiet: seen[x.ac.id] = true
+	var out := []; var seen := {}
 	for e: String in Sim.rwy_config.arr + Sim.rwy_config.dep.filter(func(q): return not q in Sim.rwy_config.arr):
 		var l := []
 		for a: Aircraft in Sim.aircraft:
@@ -45,6 +45,7 @@ func _runways(waits: Array) -> Array:
 			elif not a.is_arrival and a.on_ground and a.controller == position_id and Flow.dep_end(a) == e and a.phase in [Aircraft.Phase.TAXI_OUT, Aircraft.Phase.HOLD_SHORT, Aircraft.Phase.LINED_UP, Aircraft.Phase.TAKEOFF_ROLL]: l.append([a, Answers.doing(a), UiKit.DEP, Flow.takeoff_eta(a)])
 		l.sort_custom(func(p, q): return p[3] < q[3]); for q in l: seen[q[0].id] = true
 		out.append(["Next on " + e, l])
+	for x in waits: seen[x.ac.id] = true
 	var rest := Sim.aircraft.filter(func(a): return a.controller == position_id and not seen.has(a.id) and not a.phase in [Aircraft.Phase.CRASHED, Aircraft.Phase.ARRIVED])
 	if not rest.is_empty(): out.append(["Also with you", rest.map(func(a): return [a, Answers.doing(a), UiKit.ac_color(a), 0.0])])
 	return out
@@ -83,13 +84,14 @@ func _routes(waits: Array) -> Array:
 	for l: Array in [later, have]: l.sort_custom(func(p, q): return p[3] < q[3])
 	return [["Need it later", later], ["Have their route", have]]
 
+static func _need(all: int, n: int, groups: Array, per: int) -> float: return HEAD + n * STEP + (44.0 if n < all else 0.0) + groups.reduce(func(h, g): return h + 68.0 + mini(g[1].size(), per) * ROW, 0.0)
 ## Everything that is shown, cut to the room there is: first the groups get shorter, then the row of those who wait.
 func _what() -> Dictionary:
 	var waits := _waits(); var groups := _groups(waits).filter(func(g): return not g[1].is_empty()); var n := waits.size(); var per := 5
-	var need := func() -> float: return HEAD + n * STEP + (44.0 if n < waits.size() else 0.0) + groups.reduce(func(h, g): return h + 68.0 + mini(g[1].size(), per) * ROW, 0.0)
-	while need.call() > size.y and per > 2: per -= 1
-	while need.call() > size.y and n > 2: n -= 1
-	while need.call() > size.y and per > 1: per -= 1
+	while _need(waits.size(), n, groups, per) > size.y and per > 2: per -= 1
+	while _need(waits.size(), n, groups, per) > size.y and n > 4: n -= 1
+	while _need(waits.size(), n, groups, per) > size.y and per > 1: per -= 1
+	while _need(waits.size(), n, groups, per) > size.y and n > 1: n -= 1
 	return {"waits": waits.slice(0, n), "more": waits.size() - n, "groups": groups.map(func(g): return [g[0], g[1].slice(0, per)])}
 
 func tick(_d: float) -> void: full = _what(); again()

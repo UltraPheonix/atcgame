@@ -79,7 +79,7 @@ static func keys(b: Node) -> Array:
 	if first != "": out.append(first)
 	else: led = false
 	var a: Aircraft = b.ac; var l: Array = (["ASK"] if a != null and PanelCommon.sos(a) and a.emergency != "radio" else []) + ALSO.get(first, []) + REST
-	for t: String in l: if out.size() < 3 and not t in out and can(b, t): out.append(t)
+	for t: String in l: if out.size() < 3 and not t in out and can(b, t) and not (t == "GIVE_WAY" and a.phase == P.LINED_UP): out.append(t)
 	return [out, led]
 
 ## The order a call is about: the others only go with it.

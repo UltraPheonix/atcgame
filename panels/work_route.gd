@@ -30,8 +30,8 @@ static func undo(b: Node) -> void: var l: Array = order(b).get("_drawn", []).dup
 static func draw(b: Node, l: Array) -> void:
 	var c := order(b); if c.is_empty(): return
 	var q: Dictionary = {"t": c.t, "entry": c.get("entry", ""), "stand": c.get("stand", "")}; if SurfaceRoute.fill(b.ac, q, l): _give(b, c, q.route, l)
-static func _give(b: Node, c: Dictionary, route: Array, l: Array) -> void: b.touches += 1; b.editing = c.t; b.set_value("route", route); if b.cmd_of(c.t).is_empty(): return
-	b.cmd_of(c.t)["_drawn"] = l
+static func _give(b: Node, c: Dictionary, route: Array, l: Array) -> void:
+	b.touches += 1; b.editing = c.t; b.set_value("route", route); c = b.cmd_of(c.t); if not c.is_empty(): c["_drawn"] = l
 
 ## A touch on the pavement: a holding point of a runway is where it goes, a taxiway is one it uses. False when it was neither.
 static func touch(b: Node, p: Vector3, px_per_m: float) -> bool:

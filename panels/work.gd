@@ -90,7 +90,7 @@ func _find(p: Vector2, sizes: Array, a: Aircraft) -> void:
 	for w: Array in the_map().ways(): ways.append([Rect2(w[0].position + the_map().position, w[0].size), w[1]])
 	for i: int in sizes.size():
 		var sz: Vector2 = sizes[i]
-		for gap: float in [52.0, 90.0, 140.0, 210.0]:
+		for gap: float in [52.0, 90.0, 140.0, 210.0, 300.0, 400.0]:
 			for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(-1, 1), Vector2(0, -1), Vector2(0, 1)]:
 				var g := gap * (0.75 if d.x != 0.0 and d.y != 0.0 else 1.0); var q := Rect2(p + Vector2(d.x * g + (0.0 if d.x > 0 else -sz.x if d.x < 0 else -sz.x * 0.5), d.y * g + (0.0 if d.y > 0 else -sz.y if d.y < 0 else -sz.y * 0.5)), sz); var cost := gap * 0.03 + i * 4.0
 				if not room.encloses(q): q.position = q.position.clamp(room.position, room.end - sz); cost += 8.0

@@ -143,7 +143,8 @@ func _pictures(a: Dictionary) -> void:
 					_run(1.0)
 			"talk": Settings.set_v("game/help", "controller", false); x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP or q.request in [&"TAKEOFF", &"PUSH", &"APPROACH"]); Game.select(x); await _frames(2)
 			"busy": # as many as possible wait
-				var most := 0; for i in 300: var n := Sim.aircraft.filter(func(q): return q.controller == desk and q.request != &"").size(); if n >= 4: break
+				for i in 300:
+					if Sim.aircraft.filter(func(q): return q.controller == desk and q.request != &"").size() >= 4: break
 					_run(4.0)
 				x = _until(func(q): return q.request != &""); Game.select(x)
 			"trouble": x = _until(func(q): return q.is_arrival and not q.on_ground and q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) < 8.0); if x != null: print("trouble: ", Sim.events.trigger("engine", {"ac": x, "fire": true})); _run(45.0); var l := Sim.aircraft.filter(func(q): return PanelCommon.sos(q)); x = l[0] if not l.is_empty() else x; Game.select(x)

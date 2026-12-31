@@ -40,8 +40,9 @@ func fill() -> bool:
 	if _ac == null: keys = []; _of = 0; return _new()
 	var due := {}; for x: Dictionary in b.due(position_id): if x.ac == _ac: due = x
 	if due.get("calling", false): _time = UiKit.mmss(Sim.time - due.since)
-	if PanelCommon.sos(_ac): for q: Dictionary in PanelCommon.crew(_ac): _facts.append([q.cap, q.val if q.val != "" else "not asked yet", q.val != ""])
-	_quote = _last(_ac) if due.get("calling", false) or PanelCommon.sos(_ac) else {}; _words = "\u201c%s\u201d" % short(str(_quote.text), _ac) if not _quote.is_empty() else _state(_ac)
+	var bad := PanelCommon.sos(_ac); if bad: _facts = _known(_ac)
+	_quote = _last(_ac) if due.get("calling", false) and not bad else {}; if not _quote.is_empty() and float(_quote.time) < _ac.request_time - 1.0: _quote = {}      # what it said long ago is not what it wants now
+	_words = PanelCommon.trouble(_ac) if bad else "\u201c%s\u201d" % short(str(_quote.text), _ac) if not _quote.is_empty() else _state(_ac)
 	var now := hash([_ac.id, _ac.phase, _ac.request, b.stack, b._sig, b.help(), int(Sim.time * 0.5)]); if now != _of or b.stack.is_empty() != _bare: _of = now; _bare = b.stack.is_empty(); _keys_of(b)
 	_other_keys(b); return _new()
 func _other_keys(_b: Node) -> void: pass
@@ -55,7 +56,7 @@ func _keys_of(b: Node) -> void:
 		var t: String = l[0][i]
 		if i == 0 and not set_.is_empty(): # what is being filled in: the same call as on the radio glass
 			var open := []; for c in b.stack: open.append_array(b.open_blanks(c))
-			keys.append({"id": "say_" + t, "text": Answers.words(set_, _ac) + (", choose: " + Page.cap_of(open[0]).to_lower() if not open.is_empty() else ""), "main": open.is_empty(), "do": _say_it.bind(b, t), "tell": ""}); continue
+			keys.append({"id": "say_" + t, "text": Answers.words(set_, _ac) + (" \u2026" if not open.is_empty() else ""), "main": open.is_empty(), "do": _say_it.bind(b, t), "tell": ""}); continue
 		var q := Answers.trial(b, t); if not q.is_empty(): keys.append({"id": "say_" + t, "text": Answers.words(q.c, _ac), "main": i == 0 and l[1], "do": _say_now.bind(b, t), "tell": q.text})
 	if Way.others(b).size() > 1: keys = keys.slice(0, 2); keys.insert(1, {"id": "another", "text": "Another way", "main": false, "do": Way.another.bind(b), "tell": ""})
 	keys.append({"id": "more", "text": "More", "main": false, "do": func(): b.touches += 1; b.close_editor(); house.to_radio(), "tell": ""})
@@ -69,6 +70,15 @@ func _say_it(b: Node, t: String) -> void:
 	house.to_radio()
 	for q in b.stack: if not b.open_blanks(q).is_empty(): b.open_editor(q.t); return
 	b.open_editor(t)
+
+## What is known about a crew in trouble: [caption, value, does anybody know it?]
+static func _known(a: Aircraft) -> Array:
+	var out := []; for q: Dictionary in PanelCommon.crew(a):
+		if q.key == "nature" and q.val != "": continue      # it stands on top already
+		var two := PanelCommon.crew_facts(a) if q.key == "souls" else []
+		if two.size() == 2: out.append([q.cap, two[0] + " people", true]); out.append(["Fuel", two[1], true])
+		else: out.append([q.cap, q.val if q.val != "" else "not asked yet", q.val != ""])
+	return out
 
 ## The last thing this plane said here
 func _last(a: Aircraft) -> Dictionary:
@@ -111,8 +121,8 @@ func paint() -> void:
 	UiKit.label(self, Rect2(x, 10, nw + 4, 40), _ac.callsign, Style.S_CARD, UiKit.BAD if bad else UiKit.ON, UiKit.LEFT, true)
 	if _time != "": UiKit.label(self, Rect2(size.x - 130, 10, 114, 40), _time, Style.S_CARD_TIME, UiKit.BAD if bad else UiKit.WAIT, UiKit.RIGHT, true)
 	var lines := UiKit.wrap(_words, 386.0 if tall else 560.0, Style.S_CARD_TEXT); var y := 10.0
-	if tall: y = 52.0; for l in lines: UiKit.label(self, Rect2(x, y, size.x - 32, 28), l, Style.S_CARD_TEXT, UiKit.TEXT); y += 28.0
-	else: for l in lines: UiKit.label(self, Rect2(x + nw + 24.0, y, size.x - 40 - nw, 40), l, Style.S_CARD_TEXT, UiKit.TEXT); y += 28.0
+	if tall: y = 52.0
+	for l in lines: UiKit.label(self, Rect2(x, y, size.x - 32, 28) if tall else Rect2(x + nw + 24.0, y, size.x - 40 - nw, 40), l, Style.S_CARD_TEXT, UiKit.TEXT); y += 28.0
 	y = y + 8.0 if tall else y + 20.0
 	for q: Array in _facts:
 		UiKit.label(self, Rect2(x, y, 120, 34), q[0], Style.S_CARD_TEXT, UiKit.DIM); UiKit.label(self, Rect2(x + 128, y, size.x - 190, 34), q[1], Style.S_CARD_TEXT, UiKit.ON if q[2] else UiKit.DIM)

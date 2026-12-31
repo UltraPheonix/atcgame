@@ -8,7 +8,8 @@ extends RefCounted
 ##   labels.add(ac.id, pixel, ac.callsign, "B748 74 kt", UiKit.ac_color(ac), {"on": ac == Game.selected, "r": 14.0})
 ##   labels.solve(Rect2(0, 50, 1180, 700), delta, [[Rect2(...), 90.0]])     things to keep free: 3 a pity .. 90 never
 ##   labels.draw(self)                                                       lines first, then the words
-## o: on (chosen), r (radius of the sign, the line starts there), prio, to (end of its track line), pref (0 above right, 1 below right, 2 above left, 3 below left), col2 (another colour for the first line), dim
+## o: on (chosen), r (radius of the sign, the line starts there), prio, to (end of its track line), pref (0 above right, 1 below right, 2 above left, 3 below left), col2 (another colour for the first line), dim,
+## at (a Rect2: this label has its place already, the others leave it free)
 
 const Tags := preload("res://panels/radar_tags.gd")
 var k := 1.0
@@ -28,9 +29,11 @@ func add(key: Variant, p: Vector2, call_: String, line := "", side: Variant = ""
 
 func solve(bounds: Rect2, dt := 1.0, solid := [], lens := [20.0, 38.0, 64.0, 100.0, 145.0]) -> void:
 	var alive := {}; for it in items: alive[it.key] = true
+	var fixed := items.filter(func(it): return it.o.has("at")); var free := items if fixed.is_empty() else items.filter(func(it): return not it.o.has("at")); for it in fixed: solid = solid + [[it.o.at, 90.0]]
 	tags.forget(alive); var far := 8.0
 	for it in items: far = maxf(far, float(it.o.get("r", 12.0)))
-	rects = tags.place(items, bounds, lens.map(func(l): return l * k), dt, far * 1.4, solid)
+	rects = tags.place(free, bounds, lens.map(func(l): return l * k), dt, far * 1.4, solid)
+	for it in fixed: rects[it.key] = it.o.at
 
 func draw(ci: CanvasItem) -> void:
 	for it in items: # all lines before the first word

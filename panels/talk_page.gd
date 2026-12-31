@@ -134,8 +134,9 @@ func _row(r: Dictionary, y: float, rh: float) -> void:
 	for i in r.lines.size():
 		for q in r.lines[i]:
 			var b := Rect2(PAD + COL + q.x, y + i * rh + (rh - h) * 0.5, q.w, h); var off: bool = q.get("off", false); shown.append(q)
-			if q.get("known", false): UiKit.label(self, Rect2(b.position, Vector2(b.size.x, h)), q.t, Style.S_KNOWN, UiKit.ON if hot != q.id else UiKit.WAIT_BG.lerp(UiKit.ON, 0.9), UiKit.LEFT, true); if hot == q.id: UiKit.hline(self, b.position.x, b.end.x - 26.0, b.end.y - 6.0, UiKit.DIM)
+			if q.get("known", false): UiKit.label(self, Rect2(b.position, Vector2(b.size.x, h)), q.t, Style.S_KNOWN, UiKit.ON if hot != q.id else UiKit.WAIT_BG.lerp(UiKit.ON, 0.9), UiKit.LEFT, true)
 			else: Style.word(self, b, q.t, q.get("on", false), hot == q.id and not off, r.get("open", false) or q.get("open", false), off)
+			if q.get("known", false) and hot == q.id: UiKit.hline(self, b.position.x, b.end.x - 26.0, b.end.y - 6.0, UiKit.DIM)
 			if q.do.is_valid() and not off: target(q.id, b, q.do)
 	if r.get("note", "") != "": UiKit.label(self, Rect2(PAD, y, size.x - PAD * 2.0, rh), r.note, Style.S_NOTE, r.get("note_col", UiKit.DIM), UiKit.RIGHT)
 	rows.append({"cap": r.cap, "items": shown, "open": r.get("open", false)})
@@ -156,10 +157,10 @@ func _instead(t: String) -> void:
 func _form() -> Array:
 	var m := Answers.main_of(brain.stack); var c: Dictionary = brain.cmd_of(m); var out := [_choice_row()]; out.append_array(_slot_rows(c))
 	for q in brain.stack: if q.t != m and q.t != "CONTACT": out.append_array(_with(q))
-	if m != "CONTACT" and not c.has("after") and (Answers.can(brain, "CONTACT") or not brain.cmd_of("CONTACT").is_empty()):
+	if not (m in ["CONTACT", "TAKEOFF", "LUAW"] and brain.cmd_of("CONTACT").is_empty() or m == "CONTACT") and not c.has("after") and (Answers.can(brain, "CONTACT") or not brain.cmd_of("CONTACT").is_empty()):
 		var on: Dictionary = brain.cmd_of("CONTACT"); var to: Dictionary = brain.desc("CONTACT").get("cmd", {}); var p := StringName(str((on if on.has("pos") else to).get("pos", "")))
 		out.append({"cap": "Then", "items": [it("then_stay", "stays with you", brain.remove.bind("CONTACT"), {"on": on.is_empty()}), it("then_go", "%s %s" % [PanelCommon.desk_name(p), str(on.get("freq", Airport.FREQ.get(p, "")))], _go_on, {"on": not on.is_empty()})] + ([it("row_CONTACT_pos", "\u2026", brain.open_blank.bind("CONTACT", "pos"))] if not on.is_empty() else [])})
-	var l := []; for t in NOBODY: if Answers.can(brain, t) and brain.cmd_of(t).is_empty() and t != m and not (t == "EXIT" and c.has("exit") or t == "WIND" and brain.slots(c).any(func(s): return s.key == "wind")): l.append(it("say_" + t, ALSO[t], _add_to.bind(t, m)))
+	var l := []; for t in NOBODY: if Answers.can(brain, t) and brain.cmd_of(t).is_empty() and t != m and not (t == "EXIT" and brain.slots(c).any(func(s): return s.key == "exit") or t == "WIND" and brain.slots(c).any(func(s): return s.key == "wind")): l.append(it("say_" + t, ALSO[t], _add_to.bind(t, m)))
 	if not l.is_empty(): out.append({"cap": "Also say", "items": l})
 	return out
 func _go_on() -> void: if brain.cmd_of("CONTACT").is_empty(): _add_to("CONTACT", Answers.main_of(brain.stack))
@@ -215,8 +216,9 @@ func _shown(c: Dictionary, s: Dictionary) -> String:
 	match str(s.key):
 		"at": return "at " + t
 		"clock": return t + " o'clock"
-		"sequence": return "number " + t if int(v) != 1 else "the first to land"
-		"follow_nm", "nm": return "1 mile" if int(v) == 1 else "%d miles" % int(v)
+		"sequence": return t if int(v) != 1 else "the first to land"
+		"nm": return "1 mile" if int(v) == 1 else "%d miles" % int(v)
+		"follow_nm": return "1 mile out" if int(v) == 1 else "%d miles out" % int(v)
 		"heading": return t + "\u00b0" if int(v) >= 0 else t
 		"approach", "freq": return t
 		"traffic": return WORDS.get("%s/traffic/%s" % [c.t, str(v)], t)
