@@ -94,7 +94,7 @@ func ac() -> Aircraft: return brain.ac if brain != null else null
 func mine() -> bool: return ac() != null and brain.pos == position_id
 
 ## False while nobody can see this screen: then it does nothing at all.
-func awake() -> bool: return _screen == null or not is_instance_valid(_screen.on_screen) or _screen.on_screen.is_on_screen()
+func awake() -> bool: return _screen == null or not is_instance_valid(_screen) or _screen.seen()
 
 ## True while the player is close enough to touch this screen (the shortcuts only work then).
 func in_reach() -> bool:

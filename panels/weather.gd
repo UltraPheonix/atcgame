@@ -27,7 +27,7 @@ func _process(d: float) -> void:
 		_shared_next = Sim.time + HIST_STEP; _shared.append([Sim.wx.wind_dir, Sim.wx.wind_kt])
 		while _shared.size() > HIST_MAX: _shared.pop_front()
 	_t -= d
-	if _t > 0.0 or (_screen and not _screen.on_screen.is_on_screen()): return
+	if _t > 0.0 or (_screen and not _screen.seen()): return
 	_t = 0.1
 	if _needle < 0.0: _needle = Sim.wx.wind_dir
 	_needle = fposmod(_needle + Units.turn(_needle, Sim.wx.wind_dir) * 0.25, 360.0)

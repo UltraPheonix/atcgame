@@ -30,6 +30,7 @@ var _t := 0.0
 var _last_px := Vector2.ZERO
 var _inside := false
 var on_screen: VisibleOnScreenNotifier3D
+static var stand_in := {}        ## a run without a picture has no view: tests write here which screens are in sight (screen -> true)
 
 func setup(panel_id: String) -> PanelScreen:
 	var d: Dictionary = PanelRegistry.P[panel_id]
@@ -60,6 +61,9 @@ func setup(panel_id: String) -> PanelScreen:
 	add_child(on_screen); bright = bright
 	strip = ControlStrip.for_panel(self, PanelRegistry.P[panel_id].get("strip", {})); if strip: add_child(strip)
 	return self
+
+## Is this screen in the picture? Nothing has to be drawn for one that is not.
+func seen() -> bool: return on_screen.is_on_screen() if stand_in.is_empty() else stand_in.has(self)
 
 ## Builds the panel's Control on its own (also used for flat screenshots).
 static func make_content(panel_id: String) -> Control:
@@ -95,7 +99,7 @@ func _process(delta: float) -> void:
 	var on := 0.0 if machine.dark() else 1.0
 	if _warm != on: _warm = move_toward(_warm, on, delta * (1.1 if on > 0.0 else 7.0)); _mat.set_shader_parameter("power", _warm * _warm)
 	_t -= delta
-	if _t <= 0.0 and on_screen.is_on_screen() and machine.state != Machine.S.FROZEN:
+	if _t <= 0.0 and seen() and machine.state != Machine.S.FROZEN:
 		var live := focused or hovered or machine.busy()
 		_t = (1.0 / hz_max if hz_max > 0.0 else 0.0) if live else 1.0 / hz_idle
 		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

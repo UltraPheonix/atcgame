@@ -150,7 +150,7 @@ func _sweep_step() -> void:
 
 func _process(d: float) -> void:
 	_t -= d; _slow -= d
-	if _screen and not _screen.on_screen.is_on_screen() and _t > -1.5: return # nobody can see it: only keep the tracks alive
+	if _screen and not _screen.seen() and _t > -1.5: return # nobody can see it: only keep the tracks alive
 	var live := not _press.is_empty()
 	if _t > 0.0 and not live: return
 	var step := maxf(d, 0.09 - _t); _t = 0.09

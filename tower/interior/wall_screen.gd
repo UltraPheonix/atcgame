@@ -66,7 +66,7 @@ func _process(d: float) -> void:
 		_turned += d
 		if _turned > CCTV_TURN: _turned = 0.0; _step(1)
 	_t -= d
-	if _t > 0.0 or (_screen and not _screen.on_screen.is_on_screen()): return
+	if _t > 0.0 or (_screen and not _screen.seen()): return
 	_t = {"wind": 0.12, "cctv": 0.1, "airspace": 0.25}.get(mode, 0.5)
 	queue_redraw()
 

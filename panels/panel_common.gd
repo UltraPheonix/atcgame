@@ -59,7 +59,7 @@ func fresh() -> void: pass
 
 ## False while the screen is out of sight, so that hidden panels cost nothing.
 func visible_now() -> bool:
-	return _screen == null or not is_instance_valid(_screen.on_screen) or _screen.on_screen.is_on_screen()
+	return _screen == null or not is_instance_valid(_screen) or _screen.seen()
 
 # ------------------------------------------------------------------ drawing
 ## Title bar: name left, extra words in grey, clock right. Returns the y below it.

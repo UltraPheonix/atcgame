@@ -165,7 +165,7 @@ static func _ids(l: Array) -> Dictionary:
 
 func _process(d: float) -> void:
 	_t -= d; _slow -= d
-	if _t > 0.0 or (_screen and not _screen.on_screen.is_on_screen()): return
+	if _t > 0.0 or (_screen and not _screen.seen()): return
 	var step := maxf(d, 0.09 - _t); _t = 0.09
 	_scan(); if view == "follow": _follow()
 	main_view.live(step); for v in insets: v.live(step)
