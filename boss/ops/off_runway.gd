@@ -133,7 +133,7 @@ func best(q: String) -> String:
 	if q == "where": return str(val("side")) if on("answered") or on("found") else "along"
 	return super(q)
 func press_seen() -> String: return "a plane standing in the grass"
-func press_true() -> String: return "A plane has left the runway. Everybody's out of it, and we're looking after them. More in an hour"
+func press_true() -> String: return "A plane has left the runway. " + ("Everybody's out of it, and we're looking after them. " if on("counted") else "We're bringing the people to the terminal. ") + more_later()
 func ending() -> String:
 	if on("saved"): return "%s went round and landed safely. Nothing happened, because somebody spoke in time." % i.ref.callsign
 	return super()

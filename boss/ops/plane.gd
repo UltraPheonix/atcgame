@@ -8,8 +8,8 @@ extends BossOpAround
 const PLANE := {
 	"standby": ["chief", "Two engines out to the runway, just in case", 80.0, "I'm not waiting for that one. Two engines are going out."], "names": ["liaison", "Get the list of names from the airline", 200.0, "The airline's on the other line. I'm asking for the list."],
 	"crew": ["APP", "Ask them what they need, and how many they are"], "look": ["TWR", "Take the binoculars. What do you see?"], "talk": ["chief", "Speak to the captain yourself, on the rescue channel"],
-	"buses": ["ramp", "Both buses out to them, and a warm room in the terminal", 330.0, "There are people standing in the wind out there. I'm sending the buses now."],
-	"experts": ["liaison", "Call the investigators. When may we move it?", 130.0, "I'm calling the investigators, before somebody moves it."], "photos": ["ops1", "Take pictures of everything: the wheels, the marks, the parts", 80.0, "They want pictures. I'm taking the camera out there.", "ops1"],
+	"buses": ["ramp", "Both buses out to them, and a warm room in the terminal", 215.0, "There are people standing in the wind out there. I'm sending the buses now."],
+	"experts": ["liaison", "Call the investigators. When may we move it?", 90.0, "I'm calling the investigators, before somebody moves it."], "photos": ["ops1", "Take pictures of everything: the wheels, the marks, the parts", 80.0, "They want pictures. I'm taking the camera out there.", "ops1"],
 	"tow": ["tug", "Tow it off the runway", 100.0, "It may go now. I'm getting the tow bar.", "tug"], "tow_now": ["tug", "Tow it off now. We don't wait for the investigators", 0.0, "", "tug"],
 	"foam": ["snow", "Wash the foam off the runway", 90.0, "All that foam won't go away by itself. I'm bringing the big brush.", "snow"], "sweep": ["ops1", "Drive down the runway and look at every metre of it", 110.0, "Somebody has to look at it before we open. I'm going.", "ops1"],
 	"open": ["TWR", "Open the runway again", 80.0, "It's empty and it's been looked at. I'm opening it."],
@@ -159,16 +159,17 @@ func common(what: String, arg: Variant) -> bool:
 		"beds_none": if not on("beds") and not on("no_beds"): put("no_beds"); tell("hospital", "Your people are standing in our corridor. Next time call us first, please."); cost(1.0, "The hospital was not told", "people")
 		"walker": _walker()
 		"walker_home": tell("guard", one(["I've got him. He wanted to call his wife, he says. He's sitting in my car now.", "Found her. She just walked off. She's shaking, I'm bringing her in."])); put("counted"); fact("count", "All %d are found" % souls(), "guard", "confirmed")
-		"walker_late": cost(2.5, "A passenger walked across the airfield alone"); tell("guard", "A man in socks has just knocked at the west gate, from the inside. He's one of yours."); put("counted"); fact("count", "All %d are found" % souls(), "guard", "confirmed")
+		"walker_late": cost(2.5, "A passenger walked across the airfield alone"); put("counted"); fact("count", "All %d are found" % souls(), "guard", "confirmed"); tell("guard", one(["A man in socks has just knocked at the west gate, from the inside. He's one of yours.", "I've got a woman here at the guard's house, with a life jacket on. She's walked the whole way.", "There's a boy of about sixteen sitting on the fence. He says he's from the plane, and he wants to go home."]))
+		"cab_late": cost(1.2, "One passenger was forgotten"); put("counted"); fact("count", "All %d are found" % souls(), "eye", "confirmed"); tell("eye", one(["There's somebody asleep in the back of my engine. Did anybody miss him?", "We've just been through once more, and there was one left in the toilet. She heard nothing at all."]))
 		"call:experts": _experts()
 		"expert_here": put("released"); tell("experts", one(["I've seen what I need. You can have your runway back.", "Thank you for waiting. You may move it."])); fact("free", "The investigators let us move it", "experts", "confirmed")
 		"photos":
 			put("photos")
 			if on("wants_photos"): put("released"); tell("ops1", one(["I've got it all: forty pictures and a drawing. They say we may move it.", "Pictures are done and sent. They're happy with them."])); fact("free", "The investigators let us move it", "experts", "confirmed")
-			else: tell("ops1", "I've got pictures of everything. Has anybody asked whether we may move it?")
+			else: tell("ops1", one(["I've got pictures of everything. Has anybody asked whether we may move it?", "Forty pictures, from every side. Do we know whether it may go?"]))
 		"towed": _towed()
 		"burst": d.hurt += 1; put("flat"); cost(3.0, "A hot wheel burst beside the tow team"); tell("tug", "One of the wheels has just blown up beside us. My colleague's hit in the arm. We need other gear now."); go("tug", scene(), "lifts it on two dollies", "towed", span(260.0, 340.0))
-		"foam": put("washed"); note("snow", "The foam's gone. It's only wet now."); tell("snow", "Runway's clean.")
+		"foam": put("washed"); tell("snow", one(["The foam's gone. It's only wet now.", "It's washed off. My people smell like soap.", "No more white. You can have it."]))
 		"sweep":
 			put("swept"); var x: String = "" if not on("parts") else str(one(["a piece of metal as long as my arm", "two pieces of a tyre", "a cover from the engine, and some bolts"])); tell("ops1", "I've been down the whole runway%s." % (". I found %s" % x if x != "" else one([" twice, nothing on it", ". It's clean", ", nothing there"])))
 		"aside": _aside()
@@ -192,16 +193,16 @@ func _counted(o: String) -> void:
 		"list", "captain":
 			var should: int = int(val("pax")) + int(val("crew")) if o == "list" else int(val("told_n", souls())) + (int(val("crew")) if on("told_pax") else 0); var n := int(val("seen"))
 			if n == should:
-				put("counted"); note("eye", "Then that's all of them. Good."); fact("count", "All %d are off" % souls(), "eye", "confirmed"); if m == "walk" or m == "cab": later(90.0, "walker_late")
+				put("counted"); note("eye", "Then that's all of them. Good."); fact("count", "All %d are off" % souls(), "eye", "confirmed"); if m == "walk" or m == "cab": later(90.0, "walker_late" if m == "walk" else "cab_late")
 			elif n < should:
 				note("eye", "Then %s missing. We go in again." % ("one is" if should - n == 1 else "%s are" % num(should - n))); later(span(70.0, 110.0), "cabin_twice"); if m == "walk": later(span(35.0, 60.0), "walker")
 			else: note("eye", "I've got %s more than that. Then I count again. There's a baby here, is that on your list?" % num(n - should)); later(25.0, "cabin_twice")
 		"again": later(span(110.0, 150.0), "cabin_twice"); note("eye", "All right, two of us go in."); if m == "walk": later(span(50.0, 80.0), "walker")
-		"enough": put("counted"); put("guessed"); note("eye", "If you say so."); if m == "walk": later(span(140.0, 260.0), "walker_late")
+		"enough": put("counted"); put("guessed"); note("eye", "If you say so."); if m == "walk" or m == "cab": later(span(140.0, 260.0), "walker_late" if m == "walk" else "cab_late")
 func _found() -> void:
 	if on("counted"): return
 	match str(val("miss", "none")):
-		"cab": tell("eye", one(["Found the last one. She's been sitting in my engine the whole time, with a blanket.", "One was in the toilet, with the door locked. He's all right."]))
+		"cab": tell("eye", one(["Found the last one. She's been sitting in my engine the whole time, with a blanket.", "One was in the toilet, with the door locked. He's all right.", "One of them was in his seat, with headphones on. I'm not joking.", "The last one's an old man. He didn't want to jump, so he sat down again."]))
 		"walk": tell("eye", "There's nobody in there. One's missing, and it's not in the plane."); return
 		"counted": tell("eye", "I counted wrong. They don't stand still. It's all of them.")
 		"one_more": tell("eye", "It was the baby. Now the numbers fit.")
@@ -213,7 +214,7 @@ func _walker() -> void:
 	ask("walker", "TWR", one(["There's somebody walking on taxiway Alpha. No vest, no shoes, I think.", "I've got a person on the taxiway, on foot, heading for the terminal. Is that one of ours?"]), o, 60.0, "light")
 func _to_hospital() -> void:
 	if d.hurt <= 0: return
-	fact("hurt", "%s on the way to the hospital%s" % [people(d.hurt), ", %s of them badly hurt" % num(d.bad) if d.bad > 0 else ""], "ambulance", "confirmed"); tell("ambulance", one(["We're taking %s to the hospital. Mostly ankles." % num(d.hurt) if d.bad == 0 else "We're going with %s, %s of them are bad." % [num(d.hurt), num(d.bad)], "First car's on its way. %s people altogether." % Num(d.hurt)]))
+	fact("hurt", "%s on the way to the hospital%s" % [people(d.hurt), ", %s of them badly hurt" % num(d.bad) if d.bad > 0 else ""], "ambulance", "confirmed"); tell("ambulance", one(["We're taking %s to the hospital. Mostly ankles." % num(d.hurt) if d.bad == 0 else "We're going with %s, %s." % [num(d.hurt), "one of them is bad" if d.bad == 1 else "%s of them are bad" % num(d.bad)], "First car's on its way. %s people altogether." % Num(d.hurt)]))
 	if not on("beds") and not calling("hospital") and d.hurt > 2: later(span(120.0, 240.0), "beds_none")
 
 # ------------------------------------------------------------------ away with it, and open again
@@ -331,7 +332,7 @@ func best(q: String) -> String:
 		"walker": return "guard" if busy("guard") == "" else "stop"
 	return super(q)
 func press_seen() -> String: return "a plane with fire engines all round it"
-func press_true() -> String: return "A plane has landed with a problem. We're looking after the people. More in an hour"
+func press_true() -> String: return str(one(["A plane has landed with a problem", "A plane has come back to us with a problem, and it's on the ground"])) + (". Everybody's off it. " if on("counted") else ". We're looking after the people. ") + more_later()
 func press_guess() -> Array: return ["a crash", "a crash at our airport, with dead people", "a fire on a plane, and hundreds in danger"]
 
 # ================================================================== how it went, in a few sentences

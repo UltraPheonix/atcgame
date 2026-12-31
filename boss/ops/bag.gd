@@ -11,11 +11,12 @@ func mine_too() -> Dictionary: return {
 	"police": ["liaison", "Call the police", 160.0, "I'm calling the police. That's what the book says."], "squad": ["liaison", "Ask for the bomb squad"], "gate": ["guard", "Go to the west gate and lead them in", 0.0, "", "guard"], "trace": ["liaison", "Which plane do they mean? Ask the airline about the bags on it"],
 	"open_it": ["guard", "Have a look inside", 0.0, "", "guard"], "lost_desk": ["guard", "Take it to lost property", 0.0, "", "guard"], "xray": ["guard", "Put it through the machine for the bags", 0.0, "", "guard"],
 	"tell": ["ramp", "Tell them the truth: there's a bag that belongs to nobody"], "drinks": ["ramp", "Water and blankets for the people outside", 420.0, "There are old people standing out there. I'm bringing them blankets."], "slow": ["APP", "Fewer landings. The gates are closed", 260.0, "I'm slowing them down. There's nowhere to put them."],
-	"search": ["guard", "Walk through every room, once", 200.0, "Before anybody comes back I'm walking through all of it.", "guard"], "let_in": ["ramp", "Let them in again", 200.0, "They can come back in."], "check_all": ["ramp", "Everybody goes through security again"],
+	"search": ["guard", "Walk through every room, once", 200.0, "I'm walking through every room now. Then we know.", "guard"], "let_in": ["ramp", "Let them in again", 200.0, "They can come back in."], "check_all": ["ramp", "Everybody goes through security again"],
 }
 func say() -> Dictionary: return mine_too()
 func scene() -> String: return "terminal"
 func has_kin() -> bool: return false
+func thing() -> String: return "bag" if str(val("look")).contains("bag") else str(val("look")).get_slice(" ", 1)
 func begin() -> void:
 	var r: float = b.rng.randf(); put("truth", "lost" if r < 0.34 else ("gone" if r < 0.54 else ("work" if r < 0.72 else ("gift" if r < 0.88 else "fire")))); put("spot", one(WHERE)); put("empty", 0); put("look", one(["black", "grey", "blue", "red"]) + " " + str(one(["rucksack", "suitcase", "sports bag", "suitcase with tape round it"]))); phase("signs"); i.where = "Terminal, hall 2"; put("people", b.rng.randi_range(180, 420))
 	if rnd(0.42): name_it("A threat by telephone"); put("call"); put("mins", b.rng.randi_range(20, 35)); put("hoax", true); tell("ramp", one(["Somebody's just rung the information desk. He said there's something in our terminal, and we've got %d minutes. Then he hung up." % int(val("mins")), "The girl at the information desk is crying. A man rang and said: %d minutes, then it goes off. He had a calm voice." % int(val("mins"))]), "phone"); fact("call", "A man rang: something in the terminal, %d minutes" % int(val("mins")), "ramp"); later(span(60.0, 120.0), "found"); later(60.0 * float(val("mins")), "time_up"); danger(1); mark("rang")
@@ -27,8 +28,9 @@ func second() -> void:
 	if d.phase == "after" or on("safe"): return
 	var e := int(val("empty")); var bad: bool = on("call") or on("odd")
 	danger(2 if bad and e < 2 and on("bag") else (1 if on("bag") or on("call") else 0))
-	if e >= 2 and int(b.time) % 60 == 0: cost(0.35, "The hall was empty and nothing moved", "on_time")
-	if on("bag") and since("bag") > (700.0 if str(val("truth")) == "lost" else 1300.0) and not on("moving") and not mine("squad"): _harmless("The owner's come back. She thought we were all looking at her hair." if str(val("truth")) == "lost" else "I've had enough of looking at it. I've looked inside. It's %s." % INSIDE[str(val("truth"))][0])
+	if e >= 2 and int(b.time) % 60 == 0: cost(0.12, "The hall was empty and nothing moved", "on_time")
+	if bad and e < 2: put("beside", float(val("beside")) + 1.0); if int(val("beside")) in [270, 540]: cost(3.5, "Hundreds of people stood beside it", "people"); if int(val("beside")) == 270: tell("ramp", one(["There's a school class sitting twenty metres from that thing. Shouldn't they be somewhere else?", "People are asking me whether they should go or stay. I don't know what to say."]))
+	if on("bag") and since("bag") > (700.0 if str(val("truth")) == "lost" else 1300.0) and not on("moving") and not mine("squad"): _harmless("The owner's come back. She thought we were all looking at her hair." if str(val("truth")) == "lost" else "I've had enough of looking at it. I've looked inside. It's %s." % INSIDE[str(val("truth"))][0], 0.0 if str(val("truth")) == "lost" else 2.5)
 
 func when(what: String, arg: Variant) -> void:
 	match what:
@@ -60,7 +62,7 @@ func when(what: String, arg: Variant) -> void:
 			if str(val("truth")) in ["lost", "gift"] and rnd(0.6): _harmless("A man says it belongs to the lady over there. And she says yes, of course it does." if str(val("truth")) == "lost" else "It's a birthday cake for the pilot of the next flight. From his mother.")
 			else: tell("ramp", "Five people, six stories. One says a man in black, one says it was always there."); fact("owner", "Nobody nearby knows whose it is", "ramp")
 		"moved_back": put("empty", maxi(1, int(val("empty")))); fact("people", "People stand fifty metres back", "guard", "confirmed"); tell("guard", one(["They're all behind the tape. Half of them are holding up their phones.", "Fifty metres. One man wanted to go back for his coffee."]))
-		"hall_out": put("empty", maxi(2, int(val("empty")))); mark("empty"); fact("people", "The hall is empty", "ramp", "confirmed"); tell("ramp", one(["The hall's empty. You can hear the escalator.", "They're all out in front, about %d of them." % int(val("people"))]) + (" In the rain." if wet() else "")); later(span(200.0, 330.0), "cold")
+		"hall_out": put("empty", maxi(2, int(val("empty")))); mark("empty"); fact("people", "The hall is empty", "ramp", "confirmed"); tell("ramp", one(["The hall's empty. You can hear the escalator.", "They're all out in front, about %d of them%s." % [int(val("people")), ", in the rain" if wet() else ""], "Everybody's outside%s. One man's still arguing with me." % (" and getting wet" if wet() else "")])); later(span(200.0, 330.0), "cold")
 		"all_empty": put("empty", 3); mark("empty"); fact("people", "Nobody is in the terminal", "ramp", "confirmed"); tell("ramp", "Everybody's out. The baker as well, he locked his door twice."); later(span(180.0, 300.0), "cold")
 		"cold": if int(val("empty")) >= 2 and not on("warm"): cost(1.2, "People stood outside without anything", "people"); tell("ramp", one(["There's a woman with a baby out here, and an old man who can't stand any more.", "They're asking me how long. I don't know what to tell them."])); if rnd(0.4): d.hurt += 1; tell("ramp", "One of them has fainted out here."); later(5.0, "fainted")
 		"fainted": if b.ops.at_home("amb1"): unit("amb1", "terminal"); note("ambulance", "We're with her. She's only cold.")
@@ -100,8 +102,9 @@ func when(what: String, arg: Variant) -> void:
 			elif not on("bag") and d.phase != "clear": put("nothing"); if not on("call") or since("rang") > 60.0 * float(val("mins")): put("safe"); _cleared()
 		_: super(what, arg)
 ## It turns out to be nothing
-func _harmless(t: String) -> void:
+func _harmless(t: String, price := 0.0) -> void:
 	if on("safe"): return
+	if price > 0.0: put("opened_it"); cost(price, "The guard opened it by himself", "people")
 	put("safe"); tell("guard", t); fact("bag", "It is %s" % INSIDE[str(val("truth"))][0], "guard", "confirmed"); for q: Dictionary in i.asks.duplicate(): if q.id == "tag": withdraw("tag")
 	if on("call") and not on("timed") and since("rang") < 60.0 * float(val("mins")): tell("guard", "But that doesn't explain the man on the telephone."); put("safe", false); put("bag", false); put("timed"); return
 	_cleared()
@@ -148,7 +151,7 @@ func answered(q: String, o: String, by: String) -> void:
 				_: cost(1.5, "A woman waited for her medicine", "people"); note("woman", "But I told you I need it!")
 		"airline":
 			match o:
-				"hour": cost(0.8, "Two flights were cancelled", "on_time"); like("airlines", 2.0); note("airline", "Thanks for being honest. Then I'll cancel two.")
+				"hour": cost(0.5, "Two flights were cancelled", "on_time"); like("airlines", 2.0); note("airline", "Thanks for being honest. Then I'll cancel two.")
 				"soon": later(660.0, "promise"); note("airline", "I'll hold you to that.")
 				_: like("airlines", -1.0); note("airline", "All right. Then I'll wait and curse.")
 		_: super(q, o, by)
@@ -188,11 +191,11 @@ func done(id: String, by: String) -> String:
 		"cams": later(span(80.0, 130.0), "cams"); return "Give me two minutes. I have to wind back."
 		"ask_people": later(span(30.0, 50.0), "asked"); return "I'm asking them."
 		"back": later(span(45.0, 70.0) + go("guard", "terminal", "keeps people away from it"), "moved_back"); phase("scene"); return "I'm putting tape up. Fifty metres."
-		"hall": later(span(110.0, 160.0), "hall_out"); phase("scene"); cost(0.8, "The hall was cleared", "on_time"); return "Hall 2, everybody out through the front. Three minutes."
+		"hall": later(span(110.0, 160.0), "hall_out"); phase("scene"); cost(0.5, "The hall was cleared", "on_time"); return one(["Hall 2, everybody out through the front. Three minutes.", "I'm calling it out now. Three minutes, if nobody goes back for his coffee."])
 		"all_out": later(span(170.0, 230.0), "all_empty"); phase("scene"); cost(1.6, "The whole terminal was cleared", "on_time"); return "The whole building. All right. I'm pressing the button."
-		"planes": put("gates"); cost(0.5, "The gates were closed", "on_time"); return "Doors shut, gates two to nine. Whoever's on board stays on board."
+		"planes": put("gates"); cost(0.3, "The gates were closed", "on_time"); return "Doors shut, gates two to nine. Whoever's on board stays on board."
 		"police": call_city(["police"]); return one(["They're coming, seven minutes.", "They ask whether anybody has touched it. They're on their way."])
-		"squad": call_city(["squad"]); return "They come from the city. Twenty minutes at best. Nobody touches it until then, they say."
+		"squad": call_city(["squad"]); return one(["They come from the city. A quarter of an hour at best. Nobody touches it until then, they say.", "I've got a very calm man on the line. A quarter of an hour. He says: leave it alone, and he says it three times."])
 		"trace": phone("trace", span(60.0, 110.0)); return "I'm asking every airline which of them has a bag without a passenger."
 		"open_it": put("moving"); go("guard", "terminal", "opens the bag", "looked", 15.0); return "All right. Tell my wife I wasn't the one who wanted it."
 		"xray": put("moving"); cost(0.4, "The bag was carried through the hall", "people"); go("guard", "terminal", "puts it through the machine", "xrayed", span(60.0, 90.0)); return "I'm wheeling it over, at arm's length."
@@ -221,11 +224,11 @@ func best(q: String) -> String:
 		"medicine": return "ambulance" if b.ops.at_home("amb1") else "guard"
 		"airline": return "hour" if on("call") or on("odd") else "dont"
 	return super(q)
-func press_seen() -> String: return "hundreds of people standing outside your terminal"
-func press_true() -> String: return "We've found a bag that belongs to nobody. We're looking at it, and everybody is safe"
+func press_seen() -> String: return "hundreds of people standing outside your terminal" if int(val("empty")) >= 2 else ("tape right across your hall" if int(val("empty")) == 1 else "a guard standing beside a %s for ten minutes" % thing())
+func press_true() -> String: return "We've found a bag that belongs to nobody. " + ("Nobody's near it. " if int(val("empty")) >= 1 else "") + more_later() if on("bag") else "Somebody has rung us and said something nasty. We're looking through the whole house. " + more_later()
 func press_guess() -> Array: return ["a bomb at the airport", "an attack"]
 func ending() -> String:
-	var x: Array = INSIDE[str(val("truth"))]; var t := "The %s held %s." % [str(val("look")).get_slice(" ", 1), x[0]] if d.facts.any(func(f: Dictionary) -> bool: return f.key == "bag" and f.sure == "confirmed") else "Nothing was found."
+	var x: Array = INSIDE[str(val("truth"))]; var t := "The %s held %s." % [thing(), x[0]] if d.facts.any(func(f: Dictionary) -> bool: return f.key == "bag" and f.sure == "confirmed") else "Nothing was found."
 	if on("call"): t += " The man on the telephone " + ("has been found." if knows("call") and d.facts.any(func(f: Dictionary) -> bool: return f.key == "call" and f.who == "police") else "was never found.")
 	return t + (" The hall was empty for %s." % BossBrain.span(since("empty")) if d.times.has("empty") else " The hall stayed open.")
 func lessons() -> Array:

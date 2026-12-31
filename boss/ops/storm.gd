@@ -14,6 +14,8 @@ const JOBS := {
 	"lamps": ["Half of the runway lights are out", "electric", "It's struck the lamps. Every second one on the runway's out.", "Repair the lamps at the runway", "electric", "electric", "runway", 170.0, "They're all on again. My ears are ringing.", 420.0, "", 0.5, "safety"],
 	"stairs": ["Stairs with people on them fell over", "ramp", "The wind's pushed the stairs away from a plane, with two people on them!", "The ambulance to the people on the stairs", "liaison", "", "terminal", 80.0, "A broken ankle and a bad fright.", 180.0, "They've carried them in on a baggage cart.", 3.0, "people"],
 }
+## what they say when they do it without being told
+const AUTO := {"man": "I've sent the ambulance to him. I didn't want to wait.", "flip": "I'm going over there. Perhaps somebody's sitting in it.", "box": "I'm going after that thing with the tractor.", "roof": "I'm getting that piece of roof off the runway, before it flies on.", "water": "I'm taking the pump down to the cellar.", "glass": "I'm moving them away from the glass.", "lamps": "I'm driving out to the lamps.", "stairs": "I've sent the ambulance to the stairs."}
 func mine_too() -> Dictionary:
 	var s := {
 		"ask_met": ["liaison", "Ask the weather office again. Does it really hit us?"], "window": ["TWR", "What does the sky look like?"],
@@ -23,7 +25,7 @@ func mine_too() -> Dictionary:
 		"round": ["ops1", "Drive along both runways and look", 170.0, "It's gone. I'm driving round to see what it's done.", "ops1"], "planes": ["ramp", "Look at every plane that stood outside", 200.0, "I'm looking at all of them before anybody flies."], "out_again": ["ramp", "You can go out again", 110.0, "The last lightning's ten minutes ago. We're going out."], "sweep": ["snow", "Get the branches and the water off the runways", 190.0, "I've got branches as thick as my arm out here. I'm sweeping.", "snow"],
 		"slow": ["APP", "Take them in again, but slowly. Twelve an hour first", 300.0, "I'm letting them in again, one at a time."], "full_again": ["APP", "Back to the normal number", 240.0, "I'm going back up to normal."], "beds": ["liaison", "Camp beds and soup for the ones who don't get away tonight", 380.0, "There are three hundred people who won't get away tonight. I'm getting blankets."],
 	}
-	for j: String in JOBS: var x: Array = JOBS[j]; s["do_" + j] = [x[4], x[3], (float(x[9]) * 0.55 if j != "man" else 60.0), "I'm going. Somebody has to: " + BossBrain.low(str(x[3])) + ".", x[5]]
+	for j: String in JOBS: var x: Array = JOBS[j]; s["do_" + j] = [x[4], x[3], (float(x[9]) * 0.55 if j != "man" else 60.0), AUTO[j], x[5]]
 	return s
 func say() -> Dictionary: return mine_too()
 func scene() -> String: return "terminal"
@@ -59,7 +61,7 @@ func second() -> void:
 func when(what: String, arg: Variant) -> void:
 	match what:
 		"second_word": if d.phase == "signs": _met(rnd(0.5))
-		"ramp_asks": if d.phase == "signs" and d.prep.is_empty(): ask("first", "ramp", one(["I've got eight people. Tie the small ones down, get the loose stuff in, or pull the bridges back? I can't do all of it at once.", "I can see it coming. What do we do first? I won't get everything done."]), [["tie", "The small planes first"], ["carts", "Everything loose first"], ["bridges", "Bridges and stairs first"]], 70.0, "bridges")
+		"ramp_asks": if d.phase == "signs" and d.prep.is_empty() and not PREP.keys().any(ready): ask("first", "ramp", one(["I've got eight people. Tie the small ones down, get the loose stuff in, or pull the bridges back? I can't do all of it at once.", "I can see it coming. What do we do first? I won't get everything done."]), [["tie", "The small planes first"], ["carts", "Everything loose first"], ["bridges", "Bridges and stairs first"]], 70.0, "bridges")
 		"captain_asks": if d.phase == "signs": var a := _leaver(); var cs: String = a.callsign if a != null else "Halden Air 21"; ask("go_now", "TWR", "%s asks if he can still get out before it. He'd need six minutes to be in the air." % cs, [["yes", "Yes, but now"], ["no", "No. He stays at the gate"], ["his", "Tell him what we know. He decides"]], 60.0, "his", "desk")
 		"hits": _hits()
 		"strike": _strike(str(arg))
@@ -76,11 +78,11 @@ func when(what: String, arg: Variant) -> void:
 		"driven": put("driven"); var n: int = b.rng.randi_range(2, 5); fact("rwys", "%s things lie on the runways, and water" % Num(n), "ops1", "confirmed"); tell("ops1", one(["Branches, a road sign and somebody's umbrella. The south one's worse. There's a small lake at the end of it.", "The north one's got %s holes from the lightning, as big as a plate. The south one's only wet." % num(n)])); put("dirty")
 		"looked": put("looked_at"); var hit: bool = not ready("carts"); fact("planes", "Two planes have dents" if hit else "No plane is damaged", "ramp", "confirmed"); tell("ramp", "Two of them have dents. They're not going anywhere tonight." if hit else "Not a scratch on any of them. I've looked twice."); if hit: cost(1.5, "Two planes were damaged by loose things", "machines")
 		"swept": put("dirty", false); fact("rwys", "Both runways are clear", "snow", "confirmed"); tell("snow", "Both runways are clear. I've got firewood for the winter.")
-		"tyre": cost(2.0, "A plane rolled over a branch"); tell("TWR", "The first one's just rolled over a branch. He thinks it's his tyre."); b.incidents.later("flat_tyre", 30.0, [i.id])
+		"tyre": cost(2.0, "A plane rolled over a branch"); tell("TWR", one(["The first one's just rolled over a branch. He thinks it's his tyre.", "There was still a branch lying there. The first one's found it, with his nose wheel."])); b.incidents.later("flat_tyre", 30.0, [i.id])
 		_: super(what, arg)
 func _met(right: bool) -> void:
-	var p := str(val("path")); var said_ := p if right or p == "full" else "full"; put("met_said", said_); var at := clock(float(val("due")))
-	fact("storm", {"full": "The storm comes straight at us, here at %s" % at, "edge": "We get the edge of it at about %s" % at, "past": "It will probably go past in the north"}[said_], "met", "confirmed" if right and since_phase() > 300.0 else "reported"); tell("met", {"full": "Weather office. It hasn't turned. It'll be over you at %s." % at, "edge": "Weather office. It's leaning north. You'll get the edge of it, at about %s." % at, "past": "Weather office. I think it's going to miss you. I think."}[said_])
+	var p := str(val("path")); var said_: String = p if right or p == "full" else "full"; put("met_said", said_); var at := clock(float(val("due")))
+	fact("storm", {"full": "The storm comes straight at us, here at %s" % at, "edge": "We get the edge of it at about %s" % at, "past": "It will probably go past in the north"}[said_], "met", "confirmed" if right and since_phase() > 300.0 else "reported"); tell("met", {"full": one(["Weather office. It hasn't turned. It'll be over you at %s.", "Weather office. It's as wide as the whole bay now, and it's coming straight at you. %s, I'd say.", "Weather office again. There's no way round it: you'll have it at %s."]) % at if not on("met_full") else one(["Weather office. Nothing's changed. %s.", "Weather office. I'd love to tell you something else. %s, not a minute later."]) % at, "edge": "Weather office. It's leaning north. You'll get the edge of it, at about %s." % at, "past": "Weather office. I think it's going to miss you. I think."}[said_]); put("met_full", said_ == "full")
 func _leaver() -> Aircraft:
 	for a: Aircraft in Sim.aircraft: if a.phase in [P.PARKED, P.PUSHBACK] and a.on_ground and a.emergency == "": return a
 	return null
@@ -112,7 +114,7 @@ func answered(q: String, o: String, by: String) -> void:
 	match q:
 		"first":
 			for id: String in [o] + PREP.keys().filter(func(x: String) -> bool: return x != o and by == "team"): _prep(id)
-			note("ramp", "All right, that first." if by != "team" else "I'm starting with the bridges. Then I'll see.")
+			note("ramp", "All right, that first." if by != "team" else one(["I'm starting with the bridges. Then I'll see.", "Then I decide it myself. Bridges first."]))
 		"go_now":
 			match o:
 				"yes":
@@ -166,7 +168,8 @@ func look(id: String) -> String:
 		"sweep": return "" if past and on("dirty") and not d.people.has("snow") else "-"
 		"beds": return "" if past and knows("hall") and not on("beds_out") else "-"
 	return super(id)
-func alone_ok(id: String) -> bool: return super(id) and not (id in ["slow", "go"] and not on("driven"))
+func alone_ok(id: String) -> bool: return super(id) and not (id in ["slow", "go", "dep"] and (not on("driven") or d.phase == "work"))
+func _ripe(id: String) -> bool: return super(id) if id != "full_again" else since("gave:slow") < 0.0 or since("gave:slow") > 150.0
 func doubt(id: String) -> String:
 	match id:
 		"people_in": if d.phase == "signs" and float(val("due")) - b.time > 360.0: return "It's still a good way off. If we go in now, six planes stand there half loaded. Now already?"
@@ -184,7 +187,7 @@ func done(id: String, by: String) -> String:
 		"people_in":
 			put("people_in"); if d.phase == "signs": d.prep.clear(); cost(0.5 + maxf(0.0, float(val("due")) - b.time) / 600.0, "Nobody worked on the apron", "on_time")
 			never_job("man"); return one(["Everybody's in. I've counted them.", "We're in. Whatever's still out there stays out there."])
-		"no_fuel": put("no_fuel"); return "The trucks are going home."
+		"no_fuel": put("no_fuel"); return one(["The trucks are going home.", "The hoses are off. Nobody stands out there with a tank full of kerosene."])
 		"drains": go("snow", "field", "cleans the drains", "drained", span(130.0, 190.0)); return "All eleven of them. I'm going."
 		"gen": go("olav", "level:B", "starts the generator", "gen_runs", span(40.0, 70.0)); return "I'll go and wake it up."
 		"more": later(span(260.0, 420.0), "more_here"); cost(0.4, "People were called in from home", "people"); return "I'm calling them. Some of them won't thank you."
@@ -195,8 +198,8 @@ func done(id: String, by: String) -> String:
 		"tell_all": put("told_air"); like("airlines", 3.0); return "They're not happy, but they know now. They can tell their people."
 		"round": go("ops1", "runway:" + b.w.pair_of(b.w.landing()), "drives along the runways", "driven", span(80.0, 120.0)); return "I'm going to have a look."
 		"planes": later(span(120.0, 180.0), "looked"); return "All of them, from nose to tail."
-		"out_again": put("ramp_out"); return "Boots on, everybody."
-		"sweep": go("snow", "runway:" + b.w.pair_of(b.w.landing()), "clears the runways", "swept", span(130.0, 180.0)); return "I'm bringing the big broom."
+		"out_again": put("ramp_out"); return one(["Boots on, everybody.", "They're going out. Two of them have found an umbrella."])
+		"sweep": go("snow", "runway:" + b.w.pair_of(b.w.landing()), "clears the runways", "swept", span(130.0, 180.0)); return one(["I'm bringing the big broom.", "Broom, chainsaw, bucket. I'm on my way."])
 		"slow":
 			put("slowed"); put("gone_on"); b.runways.set_rate(12); if on("held"): done_base("go")
 			if on("dirty") and rnd(0.4) or not on("driven") and rnd(0.6): later(span(60.0, 140.0), "tyre")
@@ -204,7 +207,7 @@ func done(id: String, by: String) -> String:
 		"go":
 			put("gone_on"); if on("dirty") and rnd(0.4) or not on("driven") and rnd(0.6): later(span(60.0, 140.0), "tyre")
 			return super(id, by)
-		"full_again": put("normal"); b.runways.set_rate(28); return "Back to normal. It'll take an hour until the last one's where he should be."
+		"full_again": put("normal"); b.runways.set_rate(28); return one(["Back to normal. It'll take an hour until the last one's where he should be.", "Everything's moving again. I've got nineteen of them who all want to be first."])
 		"beds": put("beds_out"); win(1.2, "Beds and soup for those who had to stay", "people"); return "Two hundred beds from the town's sports hall, and the baker's making soup."
 	return super(id, by)
 func never_job(id: String) -> void: d.due = d.due.filter(func(x: Dictionary) -> bool: return not (x.what == "strike" and str(x.arg) == id))
@@ -224,10 +227,10 @@ func wise() -> Array:
 	return l + ["round", "out_again", "sweep", "planes", "beds", "slow", "dep", "full_again", "hands", "debrief", "over"]
 func best(q: String) -> String: return {"first": "carts", "go_now": "yes" if float(val("due")) - b.time > 260.0 else "no", "hit": "alder" if b.ops.alder > 0 else "wait", "order": "crew"}.get(q, super(q))
 func press_seen() -> String: return "a plane that was struck by lightning"
-func press_true() -> String: return "The storm has hit us hard. Everybody's working, and nothing flies until we've looked at it all"
+func press_true() -> String: return one(["The storm has hit us hard. Nothing flies until we've looked at it all", "It was right over us. We're looking at the planes and the runways now"]) + ". " + more_later()
 func press_guess() -> Array: return ["a destroyed airport", "planes thrown about by the wind"]
 func ending() -> String:
-	if on("missed"): return "The storm went past in the north."
+	if on("missed"): return "The storm went past in the north." + (" Everything had been tied down for nothing, and nobody minded." if ready("tie") or ready("carts") else "")
 	var late: int = d.jobs.values().filter(func(j: Dictionary) -> bool: return j.get("late", false)).size(); return "The storm was over us for %s. %s" % [BossBrain.span(float(val("len"))), "Everything it broke was dealt with in time." if late == 0 else "%s came too late." % ("One thing" if late == 1 else "%s things" % Num(late))]
 func lessons() -> Array:
 	var l := super()

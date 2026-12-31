@@ -167,6 +167,11 @@ func withdraw(id: String) -> void: var q := b.ops.question(i, id); if not q.is_e
 
 func cost(n: float, t: String, fig := "safety") -> void: d.harm += n; b.day.hit(fig, n, words(t), i.id)
 func win(n: float, t: String, fig := "safety") -> void: b.day.good(fig, n, words(t))
+## They had to decide without you: a little each time, and one line in the list, not ten
+func _silent() -> void:
+	if i._handed != "": return
+	var t := "They waited for a word from you: %s" % BossBrain.low(i.title); d.harm += 0.6; b.day.hit("people" if d.alone % 2 == 0 else "safety", 0.6, t, i.id); var l: Array = b.day.entries; if l.is_empty(): return
+	for n in range(l.size() - 2, maxi(-1, l.size() - 40), -1): if l[n].text == t and l[n].figure == l[-1].figure: l[-1].points += l[n].points; l.remove_at(n); return
 func like(whom: String, n: float) -> void: if b.phones.trust.has(whom): b.phones.trust[whom] = clampf(b.phones.trust[whom] + n, 0.0, 100.0)
 func danger(n: int) -> void:
 	if n == i.stage: return
@@ -205,7 +210,10 @@ func there(u: String) -> bool: return mine(u) and b.ops.units[u].state == "there
 func out_there() -> int: return ENGINES.filter(there).size()
 func rolling() -> int: return ENGINES.filter(mine).size()
 func arrived(u: String) -> void:
-	if b.ops.units[u].place == BossOps.MEET and u in CITY: mark("meet:" + u); note(u, one(["At the west gate.", "We're at your west gate.", "West gate. Who's coming for us?"]) if not on("gate") else one(["At the west gate, following your car.", "Through the west gate now."])); return
+	if b.ops.units[u].place == BossOps.MEET and u in CITY:
+		mark("meet:" + u); if on("gate"): note(u, one(["At the west gate, following your car.", "Through the west gate now.", "We're in. Your man's driving ahead of us."]))
+		elif d.people.values().any(func(q: Dictionary) -> bool: return q.then == "gate"): note(u, one(["We're at your west gate. It's still shut.", "West gate. I can see your man coming."]))
+		return
 	came(u)
 
 # ================================================================== the orders on the glass
@@ -234,14 +242,14 @@ func order(id: String, sure_ := false, by := "boss") -> Dictionary:
 	var w := to(id); if by == "boss" and not sure_: var no := doubt(id); if no != "": note(w, no); return b.ask_sure(words(no), w)
 	d.used[id] = b.time; d.since.erase(id); i._idle = 0.0; mark("last_order")
 	if by == "boss": d.said += 1; i._orders += 1; b.incidents._given += 1; note("boss", said[id][1] + ("" if str(said[id][1])[-1] in "?!." else "."))
-	elif by == "team": d.alone += 1; tell(w, said[id][3] if said[id].size() > 3 and said[id][3] != "" else "I'm doing this now: " + BossBrain.low(said[id][1]) + ".")
+	elif by == "team": d.alone += 1; _silent(); tell(w, said[id][3] if said[id].size() > 3 and said[id][3] != "" else "I'm doing this now: " + BossBrain.low(said[id][1]) + ".")
 	else: note(w, "(does it without asking) " + str(said[id][1]) + ".")
 	mark("gave:" + id); var bb := b; var a := words(done(id, by)); if b == null: return bb.yes(a, w)      # that was the last word: it is over
 	refresh(); b.touch("incidents")
 	if a != "" and by == "boss": note(w, a); return b.yes(a, w)
 	return b.yes("")
 func answer(q: String, o: String, by: String) -> void:
-	if by == "team": d.alone += 1
+	if by == "team": d.alone += 1; _silent()
 	answered(q, o, by); refresh()
 
 # ================================================================== time
@@ -285,7 +293,7 @@ func _lead() -> void:
 func next(skill := 1.0) -> String:
 	var l: Array = wise().filter(func(id: String) -> bool: return said.has(id) and not d.times.has("gave:" + id) and can(id) == "" and _ripe(id)); if l.is_empty(): return ""
 	var sound := l.filter(func(id: String) -> bool: return doubt(id) == ""); if not sound.is_empty(): l = sound      # what makes somebody ask twice waits until nothing else is left
-	elif since("last_order") >= 0.0 and since("last_order") < 150.0 and rnd(skill): return ""
+	elif rnd(skill) and (since("last_order") >= 0.0 and since("last_order") < 150.0 or d.people.values().any(func(q: Dictionary) -> bool: return q.then != "" or q.work > 0.0)): return ""
 	return l[0] if rnd(skill) or l.size() < 2 else l[1 + b.rng.randi() % (l.size() - 1)]
 ## Nobody opens the sky or the ground again a minute after he has shut it
 func _ripe(id: String) -> bool:
@@ -317,7 +325,7 @@ func _gate() -> void:
 		for u: String in l: var to_ := city_goes(u); var s := unit(u, to_ if to_ != BossOps.MEET else "field"); if not on("led"): put("led"); note("guard" if here("guard") else "ops1", "I've got them behind me. We're there in %s." % BossBrain.span(s))
 	elif not on("asked:gate") and since("meet:" + l[0]) > 14.0 and not d.people.values().any(func(q: Dictionary) -> bool: return q.then == "gate"):
 		var o := [["guard", "The guard is coming to open it"], ["ops1", "The airfield car comes and leads you in"], ["cut", "Cut the lock, and follow the road to the left"]].filter(func(x: Array) -> bool: return x[0] == "cut" or busy(x[0]) == "")
-		ask("gate", {"amb2": "ambulance"}.get(l[0], l[0]), one(["We're at the west gate. It's locked, and there's nobody here.", "Hello? We're standing at a closed gate on the west side. Who lets us in?"]), o, 75.0, "cut", "phone")
+		put("at_gate", {"amb2": "ambulance"}.get(l[0], l[0])); ask("gate", str(val("at_gate")), one(["We're at the west gate. It's locked, and there's nobody here.", "Hello? We're standing at a closed gate on the west side. Who lets us in?", "There's a gate here, a chain on it, and a sign with a dog. Is that the right one?"]), o, 75.0, "cut", "phone")
 func city_goes(_u: String) -> String: return scene()
 
 # ================================================================== what is the same in most stories
@@ -340,10 +348,10 @@ func done_base(id: String, _by := "boss") -> String:
 	match id:
 		"see": return sees()
 		"gate": return "On my way. %s." % BossBrain.up(BossBrain.span(go("guard", BossOps.MEET, "opens the west gate", "gate")))
-		"hold": put("held"); mark("held"); d.used.erase("go"); b.w.stop_until = maxf(b.w.stop_until, Sim.time + 1500.0); return one(["Everybody else stays outside.", "I'm keeping them out. They won't like it."])
-		"go": put("held", false); d.used.erase("hold"); b.w.stop_until = 0.0; return "Good. I'm bringing them in one by one."
-		"stop_dep": put("no_dep"); d.used.erase("dep"); b.talk.force.no_takeoff = b.time; b.talk._obey(); return "Nobody leaves."
-		"dep": put("no_dep", false); d.used.erase("stop_dep"); b.talk._off("no_takeoff"); return "They're moving again."
+		"hold": put("held"); mark("held"); d.used.erase("go"); b.w.stop_until = maxf(b.w.stop_until, Sim.time + 1500.0); return one(["Everybody else stays outside.", "I'm keeping them out. They won't like it.", "Nobody comes in. I'm telling them to slow down.", "They're all going round in circles now. That's all right for a while."])
+		"go": put("held", false); d.used.erase("hold"); b.w.stop_until = 0.0; return one(["Good. I'm bringing them in one by one.", "The first one's turning in.", "They'll be glad. I'm starting with the one that's been waiting longest."])
+		"stop_dep": put("no_dep"); d.used.erase("dep"); b.talk.force.no_takeoff = b.time; b.talk._obey(); return one(["Nobody leaves.", "They're standing still. I've told them why.", "All right. The next one was just about to go."])
+		"dep": put("no_dep", false); d.used.erase("stop_dep"); b.talk._off("no_takeoff"); return one(["They're moving again.", "The first one's rolling.", "Good. There are five of them in the queue."])
 		"hands": var h := _helper(); d.hands = 2; b.staff.go(h, "ops", Callable(), "helps with the phones"); return "%s sits down with me." % b.staff.name_of(h)
 		"over": _the_end("over"); return "I'll tell them."
 		"debrief":
@@ -356,14 +364,14 @@ func common(what: String, _arg: Variant) -> bool:
 		"gate":
 			if not on("key") and rnd(0.2) and str(_arg) in ["", "guard"] and here("guard"): put("key"); later(span(45.0, 90.0), "gate", _arg); tell("guard", one(["This key doesn't fit. Somebody's changed the lock. I'm getting the bolt cutter.", "The lock's rusted. Give me a minute with the hammer."])); return true
 			put("gate"); tell(_arg if _arg is String and _arg != "" else "guard", "The gate's open."); return true
-		"lost": tell("town", one(["We're standing in front of a hangar. This isn't it, is it?", "There's a big blue door in front of us. Where are we?"])); return true
+		"lost": tell(str(val("at_gate", "town")), one(["We're standing in front of a hangar. This isn't it, is it?", "There's a big blue door in front of us. Where are we?"])); return true
 		"debrief": _debrief(); _the_end("debrief"); return true
 	return false
 func answered_base(q: String, o: String) -> bool:
 	if q != "gate": return false
 	match o:
 		"cut":
-			put("gate"); put("cut"); note("town", "Then we cut it. Which way is left?"); b.incidents.later("fence_hole", span(420.0, 900.0), [i.id]); if rnd(0.45): later(20.0, "lost"); for u: String in waiting_out(): unit(u, city_goes(u), "", b.ops.eta(u, city_goes(u)) + 130.0)
+			put("gate"); put("cut"); note(str(val("at_gate", "town")), one(["Then we cut it. Which way is left?", "All right, the chain's off. We're driving in.", "It's open. Your lock's in two pieces, I'm sorry."])); b.incidents.later("fence_hole", span(420.0, 900.0), [i.id]); if rnd(0.45): later(20.0, "lost"); for u: String in waiting_out(): unit(u, city_goes(u), "", b.ops.eta(u, city_goes(u)) + 130.0)
 			put("led")
 		_: d.used.gate = b.time; var s := go(o, BossOps.MEET, "opens the west gate", "gate"); note(o, "I'm going. %s." % BossBrain.up(BossBrain.span(s)))
 	return true
@@ -376,7 +384,10 @@ func lessons() -> Array:                 ## [[key, who, what he says]]
 func _debrief() -> void:
 	var l := lessons(); l.shuffle()
 	for x: Array in l.slice(0, 2): b.ops.learned[x[0]] = true; tell(x[1], x[2], "desk")
-	if l.is_empty(): tell("liaison", one(["Nobody had much to say. It went well.", "Short meeting. They're tired, and a bit proud."]), "desk")
+	if l.is_empty(): tell("liaison", _quiet_end(), "desk")
 	for w: String in b.staff.p: if b.staff.p[w].get("in_op", 0) == i.id: var x: Dictionary = b.staff.p[w]; x.mood = minf(100.0, x.mood + 7.0); x.bond = minf(100.0, x.bond + 5.0)
+func _quiet_end() -> String:
+	if d.harm > 5.0 or d.hurt > 2: return one(["Nobody wanted to start. Then they all talked at once.", "A long silence, and then one of them said: next time we call you earlier.", "They're tired, and nobody's proud of it. But they came, all of them."])
+	return one(["Nobody had much to say. It went well.", "Short meeting. They're tired, and a bit proud.", "They ate all my biscuits and went back to work. I think that's a good sign.", "The chief said thank you to everybody, one by one. He's never done that before.", "We talked for five minutes, and then somebody laughed for the first time."])
 func _the_end(_how: String) -> void: over(ending())
 func ending() -> String: return "It is over."

@@ -10,7 +10,7 @@ func mine_too() -> Dictionary: return {
 	"next_stop": ["ramp", "Nobody else gets on the plane next door", 150.0, "I'm closing the door next door. Enough people out there."], "next_off": ["ramp", "Everybody off the plane next door, by the front door"], "off": ["ramp", "Everybody off this plane, through the bridge"], "still": ["ramp", "Nobody touches anything with a motor. No loaders, no phones", 200.0, "I've told them all to leave the loaders where they are."],
 	"start": ["GND", "Nobody starts an engine near stand {stand}", 190.0, "I'm not letting anybody start an engine over there."], "air": ["bea", "Shut the terminal's air intake on that side"], "tug_next": ["tug", "Pull the plane next door away from it", 0.0, "", "tug"],
 	"pump": ["liaison", "Get the fuel company to pump the wing empty", 240.0, "Somebody has to pump that wing empty. I'm calling the fuel company."], "water": ["liaison", "Tell the waterworks. Some of it may be in the drain", 420.0, "I'm ringing the waterworks. I don't want that on me."],
-	"wash": ["snow", "Wash the stand, and suck everything up", 200.0, "I'm bringing the big machine. That has to come off the ground.", "snow"], "smell": ["chief", "Go round once more with the gas meter"], "open": ["ramp", "Boarding goes on, and the stand is open", 260.0, "It's clean. I'm letting them on again."], "fuel_on": ["ramp", "Turn the fuel on again for everybody", 200.0, "I'm turning the fuel back on for the others."],
+	"wash": ["snow", "Wash the stand, and suck everything up", 200.0, "I'm bringing the big machine. That has to come off the ground.", "snow"], "smell": ["chief", "Go round once more with the gas meter", 150.0, "I'm going round it with the gas meter. Then it's yours again."], "open": ["ramp", "Boarding goes on, and the stand is open", 260.0, "It's clean. I'm letting them on again."], "fuel_on": ["ramp", "Turn the fuel on again for everybody", 200.0, "I'm turning the fuel back on for the others."],
 }
 func say() -> Dictionary: return mine_too()
 func scene() -> String: return "stand:" + str(i.ref.stand)
@@ -93,8 +93,9 @@ func when(what: String, _arg: Variant) -> void:
 			cost(3.0, "Fuel ran into the bay", "people"); like("press", -8.0); tell("waterworks", one(["There's a film on the water at the fishing harbour, and it smells of kerosene. Is that yours?", "The harbour's calling us. There are dead fish at the end of your pipe. Did you know about that?"])); fact("bay", "There is fuel in the bay", "waterworks", "confirmed")
 		"washed": put("clean"); tell("snow", one(["Four thousand litres of dirty water in my tank, and a clean stand.", "It's clean. I could eat off it. I won't."])); fact("clean", "The stand has been washed", "snow", "confirmed")
 		"meter":
-			put("measured"); if on("clean") or float(val("pool")) < 0.2: tell("eye", "The meter shows nothing. It's safe."); put("clean")
-			else: put("measured", false); d.used.erase("smell"); tell("eye", "The meter still beeps, in the corner by the wall. Wash it once more.")
+			if on("corner") or rnd(0.75): put("measured"); fact("clean", "The gas meter shows nothing at the stand", "chief", "confirmed"); tell("chief", one(["The meter shows nothing. It's safe.", "Not a beep, all the way round. You can have it.", "I've held it into every drain and every corner. Nothing."]))
+			else: put("corner"); put("clean", false); for o: String in ["smell", "wash"]: d.used.erase(o); d.times.erase("gave:" + o)
+			if not on("measured"): tell("chief", "It still beeps, in the corner by the wall. That has to be washed once more."); fact("clean", "There is still fuel in the corner by the wall", "chief", "confirmed")
 		"back_on":
 			put("opened"); if b.w.f != null: b.w.close_stand(str(i.ref.stand), "")
 			tell("ramp", one(["They're getting on again. They ask whether it's always like this here.", "Boarding's going on. Fifty minutes late, but nobody's hurt."]) if d.hurt == 0 else "The stand's open again."); if not on("measured") and not on("clean"): later(span(120.0, 260.0), "sick")
@@ -156,17 +157,19 @@ func look(id: String) -> String:
 		"pump": return "" if on("runs") and on("valve") and str(val("from")) != "hose" and not calling(id) and not waits_for("pump_here") and not on("pumping") else "-"
 		"water": return "" if (on("in_drain") or on("foamed") or on("black")) and not calling(id) and not on("harbour_told") else "-"
 		"wash": return "" if d.phase == "clear" and not on("clean") and not fire else "-"
-		"smell": return "" if d.phase == "clear" and not on("measured") and not waits_for("meter") and out_there() > 0 else "-"
-		"open": return "" if d.phase == "clear" and not on("opened") and not waits_for("back_on") and not d.people.has("snow") else "-"
+		"smell": return "-" if d.phase != "clear" or on("measured") or waits_for("meter") else ("" if on("clean") else "The stand has to be washed first")
+		"open": return "" if d.phase == "clear" and not on("opened") and not waits_for("back_on") and not d.people.has("snow") and not waits_for("meter") else "-"
 		"fuel_on": return "" if on("shut_fuel") else "-"
 		"hold", "go", "stop_dep", "dep", "gate": return "-"
 	return super(id)
 func _ready() -> int: return ENGINES.filter(b.ops.at_home).size()
-func alone_ok(id: String) -> bool: return not (id == "open" and not on("clean"))
+func alone_ok(id: String) -> bool: return not (id == "open" and not (on("clean") and on("measured")))
 func doubt(id: String) -> String:
 	match id:
 		"tug_next": if float(val("pool")) * (1.0 - float(val("covered"))) > 0.3: return "You want me to drive a tractor into that? One spark from my exhaust, and we don't need to talk any more. Really?"
-		"open": if not on("clean"): return "It's still wet there, and it stinks. Shall I really let them walk through that?"
+		"open":
+			if not on("clean"): return "It's still wet there, and it stinks. Shall I really let them walk through that?"
+			elif not on("measured"): return "It looks clean. Nobody's been round it with the meter yet. Do I let them on?"
 		"stop_all": return "Then nobody on the whole airport gets fuel. Six of them want to leave soon. Do it anyway?"
 	return super(id)
 func done(id: String, by: String) -> String:
@@ -184,20 +187,20 @@ func done(id: String, by: String) -> String:
 		"camera": fact("goes", str(NEAR[str(val("near"))][1]), "guard"); return "Something dark on the ground, about as big as a truck. I think it's going towards %s." % NEAR[str(val("near"))][0] if not night() else "It's shining in the lamps. I can't see how big it is. It seems to go towards %s." % NEAR[str(val("near"))][0]
 		"one", "more": var s := _roll(1 if id == "one" else 2); return "%s. %s." % ["One engine" if rolling() == 1 else BossBrain.up("%s engines" % num(rolling())), BossBrain.up(BossBrain.span(s))]
 		"foam": later(span(60.0, 95.0), "foamed"); return "All right. Everybody out of the way."
-		"sand": later(span(100.0, 150.0) * (0.6 if out_there() > 0 else 1.0), "sanded"); return "I've got forty bags and six people. We're starting."
+		"sand": later(span(100.0, 150.0) * (0.6 if out_there() > 0 else 1.0), "sanded"); return one(["I've got forty bags and six people. We're starting.", "The bags are behind the hangar. Everybody who's got hands is carrying."])
 		"ours": unit("amb1", scene()); return "The ambulance is coming too."
-		"next_stop": put("next_shut"); return "The door's shut. They're standing on the stairs and looking at me."
+		"next_stop": put("next_shut"); return one(["The door's shut. They're standing on the stairs and looking at me.", "Nobody else goes up. I've got thirty people on the stairs who want to know why."])
 		"next_off": _next_off(); return "Everybody out, by the front, away from the smell. Three minutes."
 		"off": later(span(130.0, 200.0), "off_out"); return "I'm telling the crew. Through the bridge, no bags."
 		"still": put("still"); return "Everything with a motor stands still. I've got two loader drivers who don't believe me."
-		"start": put("start"); return "Nobody starts anything over there."
+		"start": put("start"); return one(["Nobody starts anything over there.", "I'm telling the three who are parked there. One of them wanted to go right now."])
 		"air": put("air_shut"); return "The flaps are shut. It'll get stuffy in hall 2."
 		"tug_next": put("tugging"); go("tug", scene(), "pulls the next plane away", "pulled", span(70.0, 100.0)); return "I'm coming with the small one. It's electric."
 		"pump": phone("pump", span(45.0, 70.0)); return "I'm asking for a truck with a pump."
 		"water": phone("water", span(40.0, 70.0)); return "I've got their number here somewhere."
-		"wash": go("snow", scene(), "washes the stand", "washed", span(200.0, 280.0) * (1.25 if on("foamed") else 0.85)); return "Four minutes, five. Kerosene doesn't like leaving."
-		"smell": later(span(40.0, 60.0), "meter"); return "I'm walking round it with the meter."
-		"open": later(span(30.0, 60.0), "back_on"); return "I'm telling the gate."
+		"wash": go("snow", scene(), "washes the stand", "washed", (span(300.0, 390.0) * (1.2 if on("foamed") else 1.0) if not on("corner") else 90.0)); return one(["Six minutes, seven. Kerosene doesn't like leaving.", "It takes a while. I've got hot water and a machine that sounds like a cow.", "I'm coming with the big one. Tell them to move their feet."]) if not on("corner") else "That corner. All right, once more."
+		"smell": later(span(40.0, 60.0), "meter"); return one(["I'm walking round it with the meter.", "One minute. I'm doing the corners as well."])
+		"open": later(span(30.0, 60.0), "back_on"); return one(["I'm telling the gate.", "At last. The gate's been ringing me every two minutes."])
 		"fuel_on":
 			put("shut_fuel", false); if b.w.f != null: b.w.f.set_fuel_stop(false)
 			return "The pumps are running again."
@@ -215,10 +218,12 @@ func sees() -> String:
 func wise() -> Array: return ["stop", "still", "one", "next_stop", "sand", "start", "see_it", "next_off", "off", "air", "foam", "pump", "water", "wash", "smell", "open", "fuel_on", "hands", "debrief", "over"]
 func best(q: String) -> String: return {"next": "off", "driver": "push" if busy("tug") == "" else "stay", "foam": "foam" if float(val("pool")) > 0.45 or on("runs") else "wait"}.get(q, super(q))
 func press_seen() -> String: return "fire engines round a plane at the gate"
-func press_true() -> String: return "Fuel has run out at a stand. We've cleared the planes round it, and we're cleaning up"
+func press_true() -> String: return "Fuel has run out at a stand. " + ("It's been washed off, and nobody is hurt" if on("clean") and d.hurt == 0 else ("The fire's out. " if on("black") else "") + ("Nobody's on the planes beside it" if on("next_empty") and on("off") else "We're keeping everybody away from it") + ". " + more_later())
 func press_guess() -> Array: return ["a plane that nearly blew up", "a fuel truck that exploded"]
 func ending() -> String:
-	var t := "Fuel ran over stand {stand}"; t += ", caught fire, and was put out." if on("black") else "."
+	var t: String = "Fuel ran over stand {stand}"; t += ", caught fire, and was put out." if on("black") else {"hose": ": the coupling of a hose had broken.", "vent": ": a wing had been filled too full.", "tank": ": a wing had a crack nobody knew of."}[str(val("from"))]
+	if not on("black"): t += " The stand was shut for %s." % BossBrain.span(b.time - float(i.t0))
+	if on("next_empty") and int(val("next_n")) > 0: t += " %d people climbed off the plane next door and on again." % int(val("next_n"))
 	t += " Some of it got into the bay." if d.facts.any(func(x: Dictionary) -> bool: return x.key == "bay") else (" None of it got into the bay." if on("in_drain") else "")
 	return words(t + (" %d people were hurt." % d.hurt if d.hurt > 1 else ("" if d.hurt == 0 else " One person was hurt.")))
 func lessons() -> Array:

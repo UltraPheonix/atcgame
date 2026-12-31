@@ -6,6 +6,8 @@ extends BossOp
 ## What people outside have seen of it, what may be said, and what they write when nobody talks to them
 func press_seen() -> String: return "fire engines at the airport"
 func press_true() -> String: return "We have an emergency. Everybody is working on it. More in an hour"
+## The last word to a newspaper, never the same
+func more_later() -> String: return str(one(["More in an hour", "I'll call you when I know more", "That's all I know at the moment"]))
 func press_guess() -> Array: return ["a crash"]
 
 func common(what: String, arg: Variant) -> bool:
@@ -19,7 +21,7 @@ func common(what: String, arg: Variant) -> bool:
 		"kin":
 			var known := on("names") or on("counted"); put("kin_told")
 			if known: win(1.2, "The relatives heard it from us first", "people")
-			tell("liaison", "I've told them everybody's off the plane, and read out the list. Some of them cried. It was right to go down." if known and on("counted") else one(["I've told them what we know. It isn't much, but they're sitting down now.", "They asked me for names, and I haven't got any yet. They're in the quiet room."]))
+			tell("liaison", one(["I've told them everybody's off the plane, and read out the list. Some of them cried. It was right to go down.", "They know now, every one of them. A man hugged me. I don't know who he was.", "I read out the names, one after the other. Nobody said a word until the last one."]) if known and on("counted") else one(["I've told them what we know. It isn't much, but they're sitting down now.", "They asked me for names, and I haven't got any yet. They're in the quiet room."]))
 		"big": _big()
 		"thirsty": _thirsty()
 		"drop": b.ops.alder = maxi(0, b.ops.alder - 1); b.ops._alder_t = b.time + 540.0

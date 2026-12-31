@@ -3,7 +3,7 @@ extends RefCounted
 ##   --ops_kinds=engine_fail,gear_stuck   --ops_ways=well,slow,none   --ops_seeds=3   --ops_story (print them)   --ops_real (the whole simulation instead of the light one)   --ops_first=1
 const Rig := preload("res://tests/boss_rig_test.gd")
 const SCENES := ["engine_fail", "smoke_cabin", "gear_stuck", "skid", "two_sick", "tower_fire", "big_spill", "lone_bag", "intruder", "blackout", "deaf", "big_storm"]
-const MOST := {"well": 2100.0, "slow": 2700.0, "none": 2700.0}
+const MOST := {"well": 2100.0, "slow": 2700.0, "none": 3000.0}
 
 func _arg(n: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--%s=" % n): return a.get_slice("=", 1)

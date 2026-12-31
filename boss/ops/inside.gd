@@ -73,7 +73,7 @@ func when(what: String, arg: Variant) -> void:
 			var tr := str(val("truth")); if tr == "runs" and not there("police") and rnd(0.6): d.hurt += 1; cost(2.5, "The guard was knocked down", "people"); put("found", false); put("at", one(["hangar", "planes"])); tell("guard", "He's hit me. He's gone, towards %s. I'm all right. My nose isn't." % ("the hangar" if str(val("at")) == "hangar" else "the parked planes")); let_go("guard"); d.used.erase("guard"); d.times.erase("gave:guard"); _lost()
 			else: put("caught"); tell("guard", {"drunk": "I've got him. He asks me where the bus stop is.", "spotter": "I've got him. He's showing me his pictures. They're good, I have to say.", "runs": "We've got him. He's stopped fighting.", "child": "I've got him in my arms. He's eight, and he's freezing. The dog's called Pepper."}.get(tr, "I've got him.")); _caught()
 		"came_along": if not on("caught"): put("caught"); tell("guard", {"drunk": "He's sitting in my car and singing.", "spotter": "He's coming along. He only wanted the sunset with the big one in it.", "runs": "He's put his hands up. I didn't think that would work.", "child": "It's a boy. He was crying because of his dog. They're both in my car now."}.get(str(val("truth")), "He's coming along.")); _caught()
-		"ran_off": put("found", false); put("at", one(["hangar", "planes", "taxi"])); tell("guard", "He's off again! He didn't like the loudspeaker. Towards %s." % {"hangar": "the hangar", "planes": "the parked planes", "taxi": "the taxiway"}[str(val("at"))]); _lost()
+		"ran_off": put("found", false); put("at", one(["hangar", "planes", "taxi"])); tell("guard", ("He's off again! He didn't like the loudspeaker. Towards %s." if str(arg) != "car" else one(["He's gone round the back of my car and off again! Towards %s.", "He's off again, through the ditch. I can't get through there. Towards %s."])) % {"hangar": "the hangar", "planes": "the parked planes", "taxi": "the taxiway"}[str(val("at"))]); _lost()
 		"police_got":
 			if not on("caught"): put("caught"); tell("police", one(["We've got him. The dog did it, he only had to look at him.", "That's him, he's in our car. He says he's sorry."])); if str(val("truth")) == "runs": like("police", 5.0)
 			if not on("home_ask"): put("asked:now"); _caught(); fact("where", "He sits in the police car", "police", "confirmed")
@@ -141,7 +141,7 @@ func answered(q: String, o: String, by: String) -> void:
 					else: later(span(20.0, 40.0), "grabbed")
 				_:
 					put("car_between"); if str(val("at")) == "runway": put("at", "taxi")
-					later(span(60.0, 100.0), "came_along" if tr != "runs" or there("police") else ("grabbed" if rnd(0.5) else "ran_off"))
+					later(span(60.0, 100.0), "came_along" if tr != "runs" or there("police") else ("grabbed" if rnd(0.5) else "ran_off"), "car")
 			note(eye(), one(["All right.", "I'll try."]))
 		"land":
 			if o == "land":
@@ -229,7 +229,7 @@ func best(q: String) -> String:
 		"now": return "warm" if str(val("truth")) in ["child", "drunk", "spotter"] else "police"
 	return super(q)
 func press_seen() -> String: return "cars driving about in the grass with their lamps on"
-func press_true() -> String: return "Somebody is on our airfield. We're looking for him, and no plane goes near him" if not on("caught") else "Somebody was on our airfield. We've found him, and nobody is hurt"
+func press_true() -> String: return "Somebody is on our airfield. We're looking for him, and no plane goes near him" if not on("caught") else ("Somebody was on our airfield. We've found him" + (", and nobody is hurt" if d.hurt == 0 else ". " + more_later()))
 func press_guess() -> Array: return ["an attack on a plane", "a man under a plane"]
 func ending() -> String:
 	if on("vanished"): return "Somebody was inside the fence, and nobody knows who."
@@ -237,5 +237,6 @@ func ending() -> String:
 	return t + (" A plane came very close to him." if int(val("near", 0)) > 0 else "")
 func lessons() -> Array:
 	var l := super(); if int(val("near", 0)) > 0: l.append(["stop", "walter", "Next time I stop the landings first and ask afterwards. Even if it's only a deer."])
+	if d.hurt > 0 and str(val("truth")) == "runs": l.append(["two", "guard", "Nobody drives out there alone any more. Two in the car, always. My nose agrees."])
 	if on("hole"): l.append(["fence", "guard", "That corner of the fence has been loose since March. I wrote it down, and nobody read it."])
 	return l
