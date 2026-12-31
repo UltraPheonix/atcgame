@@ -24,7 +24,7 @@ static func of(b: BossBrain) -> Dictionary:
 		"after": b.after.list.duplicate(true), "count": b.after.count.duplicate(), "rate": b.runways.rate, "seen": b.runways.seen.duplicate(), "until": b.runways.until.duplicate(), "stands": b.gates.closed_until.duplicate(), "why": {}, "debts": [], "slots": [], "director": _read(b.director, ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"]),
 		"lesson": b.lesson.at if b.lesson.on else -9, "calls": b.phones.log.slice(-12), "ops": b.ops.save(), "channels": b.channels.keep(), "book": b.book.save(), "clerk": b.clerk.save(), "next": b.incidents._next, "handled": b.incidents.done.size(), "landed": Sim.landed - b.day._landed0, "departed": Sim.departed - b.day._dep0, "last": b.incidents.last_closed(6).map(func(i: Dictionary) -> Dictionary: return {"title": i.title, "outcome": i.outcome, "ending": i.ending, "t1": i.t1})}
 	for p: String in b.runways.until: s.why[p] = str(Sim.closed_runways.get(p, ""))
-	s.lines = b.lines.save()
+	s.lines = b.lines.save(); s.airlines = b.phones.air.save()
 	for id: String in b.staff.p: var x: Dictionary = b.staff.p[id]; s.people[id] = _pick(x, PERSON); if x.extra: s.people[id].extra = x.role
 	for d: Dictionary in b.upkeep.debts: s.debts.append({"sys": d.sys, "kind": d.kind, "text": d.text, "t": d.t, "x": _pick(d.i._x, PART), "ref": d.i.ref.duplicate(), "system": d.i.system})
 	for q: Dictionary in b.upkeep.slots: if q.state in ["planned", "walking", "working"]:
@@ -49,7 +49,7 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	b.channels.lay(s.get("channels")); b.phones.trust = Keep.fit(b.phones.trust, s.get("trust")); b.phones.log = Keep.fit([], s.get("calls")); for k: String in ["rights", "wrong", "used"]: var d: Dictionary = {"rights": b.trust.on, "wrong": b.trust.wrong, "used": b.trust.used}[k]; var v: Variant = s.get(k); if v is Dictionary: for r: String in d.keys(): d[r] = Keep.fit(d[r], v.get(r))
 	b.after.count = Keep.fit(b.after.count, s.get("count")); b.runways.rate = clampi(Keep.fit(30, s.get("rate")), 10, 36); b.incidents._next = maxi(1, Keep.fit(1, s.get("next")))
 	for p: String in Airport.PAIRS: b.runways.seen[p] = float(s.get("seen", {}).get(p, b.runways.seen[p]))
-	b.lines.lay(s.get("lines"))
+	b.lines.lay(s.get("lines")); if gone < 2700.0: b.phones.air.lay(s.get("airlines"))      # what he has promised an airline
 	_people(b, s, gone); _lay(b.director, s.get("director"), ["phase", "left", "waves", "made", "_next", "_large", "_story", "_recent"])
 	# ---- what was closed stays closed
 	for a: Variant in Keep.fit([], s.get("after")): if a is Dictionary and a.has_all(["title", "text", "until", "fx", "pair", "stand"]) and a.until > b.time: b.after.list.append(a)

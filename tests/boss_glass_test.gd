@@ -15,6 +15,14 @@ func run() -> Array:
 	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var rig := Rig.new(); var c := {"boss_level": a.get("boss_level", "normal"), "weather": a.get("weather", "fair"), "hour": float(a.get("hour", 16.5)), "seed": int(a.get("seed", 7))}; if a.has("boss_bot"): c.boss_bot = a.boss_bot
 	var br := await rig.start(c); rig.go(float(a.get("min", 25)) * 60.0); if not a.has("off"): BossMode.brain = br
+	if a.has("call"):      # --call=gate,wait,fuel: an airline is on the telephone; --rings: he has not answered yet; --fit=2: the third gate that fits is chosen; --give: and given
+		br.decisions.clear(); br.phones._wait.clear(); br.phones._next = 1e9; BossMode.brain = null; var c_ := {}
+		for k in 60:
+			c_ = br.phones.air.ring(a.call); if not c_.is_empty(): break
+			rig.go(30.0); br.decisions.clear()
+		BossMode.brain = br
+		if c_.is_empty(): fails.append("nobody rings: " + a.call)
+		elif not a.has("rings"): br.phones.pick_up(c_.id)
 	if a.has("speak"):      # --speak=ingrid:how,...: he has talked to them
 		for t: String in a.speak.split(","): br.talk.speak(t.get_slice(":", 0), t.get_slice(":", 1)); rig.go(20.0)
 	if a.get("pages", "") == "all": await _every(br, rig)
@@ -49,13 +57,17 @@ func _look(tag: String) -> void:
 		if a.has("person"): p.hand.person = a.person
 		for k in ["front", "way", "listen"]: if a.has(k): _channel(p.b.channels, k, a[k])
 	for i in 40: await tree.process_frame
+	if a.has("fit"):
+		var g: Array = boxes.filter(func(x: Array) -> bool: return x[0] == "gates"); var on: Dictionary = g[0][2].b.phones.air.on_line(); var l: Array = g[0][2].b.phones.air.fits(on.ref); g[0][2].hand.take("stand", l[mini(int(a.fit), l.size() - 1)])
+		if a.has("give"): g[0][2]._call = on; g[0][2]._give(on.q)
+		for i in 40: await tree.process_frame
 	await _check(boxes, tag); for x in boxes: x[1].queue_free()
 func _boxes() -> Array:
 	var boxes := []
 	for n: String in (a.only.split(",") if a.has("only") else ALL):
 		var id := "boss_" + n; var d: Dictionary = PanelRegistry.P[id]
 		if not ResourceLoader.exists(d.script): fails.append("%s has no picture yet" % id); continue
-		var v := SubViewport.new(); v.size = d.res; v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var p := PanelScreen.make_content(id); v.add_child(p); boxes.append([n, v, p])
+		var v := SubViewport.new(); v.size = Vector2i(int(d.res.x * float(a.get("wide", 1.0))), d.res.y); v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var p := PanelScreen.make_content(id); v.add_child(p); boxes.append([n, v, p])
 	return boxes
 func _check(boxes: Array, tag: String) -> void:
 	UiKit.spy = _heard; BossPanel.lost = _lose; lines.clear(); for x in boxes: x[2].queue_redraw()

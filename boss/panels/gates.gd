@@ -1,111 +1,279 @@
 extends BossPanel
-## Gates: who stands where in the next hour and a half, which two want the same gate, what is closed. Below: the plane you have chosen, what it still needs before it can leave (boss/ramp.gd),
-## and the few people who can give it. Touch another gate to move it there.
+## Gates: who stands where, who comes next, who has a problem, in words. On top one sentence about the most urgent thing. Below the plane you have chosen: what it still needs, and what you can do.
+## Another place for a plane: the table turns into the list of the places it can go to, with what is true about each (free from when, how far to walk, who comes after it). Which one is better it does not say.
+## An airline on the telephone (boss/airline_calls.gd): the screen turns to the plane they mean, says who wants what, and the answers stand below. After the call it is where it was before.
 
-const LEFT := 66.0
-const ROWS := 13
-const PAST := 420.0
-const SPAN := 5700.0                     ## s from the left edge to the right one
-const BELOW := 272.0
-var _more := false                        ## the gates that did not go on the glass
+const SOON := 5400.0                     ## s: a plane that comes later than this is not told yet
+const KIND := {"terminal": "gate", "cargo": "stand", "remote": "stand"}
+const ANSWER_S := 16.0                   ## how long the last words of an airline stand here
 
-func _x(t: float) -> float: return LEFT + (t - Sim.time + PAST) / SPAN * (size.x - LEFT)
+var _all := BossTable.new([["", 28], ["Gate", 46, 23, true], ["Here now", 186], ["", 196], ["Leaves", 62], ["Next", 260], ["Comes", 62]])
+var _fits := BossTable.new([["Gate", 90, 25, true], ["", 270], ["", 200], ["", 0]])
+var _find := ""                          ## the plane that looks for another place
+var _call := {}                          ## the call the screen has turned to, as BossAirlines.view gives it
+var _back := {}                          ## where it was before: {call, page, plane}
+var _queue: Array = []                   ## who waits for a place that is still taken
+
+# ------------------------------------------------------------------ the call
+func tick(dt: float) -> void: super(dt); follow()
+## Somebody is on the telephone about a plane: there it goes, once. When the call is over: back
+func follow() -> void:
+	if b == null: _call = {}; _back = {}; _find = ""; return
+	_call = b.phones.air.on_line()
+	if _call.is_empty():
+		if not _back.is_empty(): var o := _back; _back = {}; _find = ""; hand.gates_page = o.page; hand.take("plane", o.plane)
+	elif _back.get("call", 0) != _call.call:
+		if _back.is_empty(): _back = {"page": hand.gates_page, "plane": hand.plane}
+		_back.call = _call.call; _show(_call)
+func _show(q: Dictionary) -> void: hand.gates_page = q.page; hand.take("plane", q.plane.key)
+func _places() -> bool: return _find != "" and _find == hand.plane or hand.stand != "" or _call.get("ref", {}).get("want", "") == "gate" and _call.plane.key == hand.plane
+
 func paint() -> void:
 	if asleep("Gates", "Sit down, and the ramp reports."): return
-	var rows: Array = b.gates.rows(hand.gates_page); var cl: Array = b.gates.clashes(90).filter(func(c: Dictionary) -> bool: return rows.any(func(r: Dictionary) -> bool: return r.id == c.stand)); var shut: int = rows.filter(func(r: Dictionary) -> bool: return r.closed != "").size()
-	var kind: String = {"terminal": "terminal", "cargo": "cargo", "remote": "outside"}[hand.gates_page]; var v: Dictionary = hand.visit(); var fact := ""
-	if not cl.is_empty(): fact = "%s wanted twice" % ("One gate is" if cl.size() == 1 else "%s gates are" % number(cl.size()).capitalize())
-	else: fact = "Everybody has a place"
-	if shut > 0 and cl.size() < 2: fact = "%s closed" % number(shut).capitalize() + (", one wanted twice" if cl.size() == 1 else "")
-	_queue = b.clerk.gate_queue().filter(func(q: Dictionary) -> bool: return rows.any(func(r: Dictionary) -> bool: return r.id == q.stand))
-	if not _queue.is_empty(): fact = "%s waits for %s %s" % [_queue[0].who, "gate" if kind == "terminal" else "stand", _queue[0].stand] if _queue.size() == 1 else "%s planes wait for a place" % number(_queue.size()).capitalize()
-	top("Gates", fact, UiKit.WAIT if not cl.is_empty() or not _queue.is_empty() else UiKit.DIM); top_tabs([["terminal", "Terminal"], ["cargo", "Cargo"], ["remote", "Outside"]], hand.gates_page, func(p: String) -> void: hand.gates_page = p; hand.plane = ""; hand.stand = ""; hand.chosen.emit("gates"))
-	# which rows: those that matter, in their order
-	var worth := func(r: Dictionary) -> int:
-		if r.id == v.get("stand", "") or r.id == hand.stand: return 5
-		if r.closed != "" or r.bridge == "stuck" or r.incident != 0 or r.visits.any(func(x: Dictionary) -> bool: return x.clash != ""): return 4
-		return 3 if r.visits.size() > 1 else (2 if r.visits.size() > 0 else 0)
-	var pick := rows.duplicate(); pick.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: var a: int = worth.call(p); var c: int = worth.call(q); return a > c if a != c else rows.find(p) < rows.find(q)); var rest := pick.size() - ROWS
-	pick = pick.slice(-ROWS) if _more and rest > 0 else pick.slice(0, ROWS); var show: Array = rows.filter(func(r: Dictionary) -> bool: return pick.has(r)); var free: Array = hand.stands() if not v.is_empty() else []
-	if rest > 0: button(Rect2(6, TOP + 3, 56, 28), "+%d" % rest, func() -> void: _more = not _more, {"sz": 20, "on": _more})
-	var y0 := TOP + 34.0; var h := (size.y - y0 - BELOW) / ROWS; var bottom := y0 + h * ROWS
-	var t0 := Sim.time - PAST; var step := 1800.0; var first := ceilf((Sim.hour * 3600.0 - PAST) / step) * step - Sim.hour * 3600.0 + Sim.time
-	for k in 5: var t := first + k * step; if t < t0 + SPAN: UiKit.vline(self, _x(t), y0, bottom, UiKit.LINE); put(clampf(_x(t) - 40, LEFT, size.x - 82), TOP, 80, 34, b.clock(b.time + t - Sim.time), 22, UiKit.DIM, false, UiKit.CENTER)
-	now_cut.clear(); for k in show.size(): _row(show[k], y0 + k * h, h, v, free)
-	draw_now(_x(Sim.time), y0, bottom); UiKit.hline(self, 0, size.x, bottom)
-	_below(v, bottom)
-func _row(r: Dictionary, y: float, h: float, v: Dictionary, free: Array) -> void:
-	var to: bool = r.id == hand.stand and not v.is_empty(); put(6, y, LEFT - 16, h, r.id, 26, UiKit.ON if to or r.id == v.get("stand", "") else (UiKit.TEXT if free.has(r.id) else UiKit.FAINT), true, UiKit.RIGHT); UiKit.hline(self, 0, size.x, y + h)
-	if touch(Rect2(0, y, size.x, h), _choose.bind(r, v)): draw_rect(Rect2(LEFT, y + 1, size.x - LEFT, h - 2), UiKit.UP)
-	var shut: bool = r.closed != "" or r.bridge == "stuck"; var ends := LEFT; var last := -INF
-	if shut: var q := Rect2(LEFT + 2, y + 4, size.x - LEFT - 6, h - 9); draw_rect(q, UiKit.BAD_BG); draw_rect(q, UiKit.BAD, false, 1.5)
-	for x: Dictionary in r.visits:
-		if x.state == "gone" or x.t0 > Sim.time - PAST + SPAN: continue
-		var a := maxf(LEFT + 1, _x(x.t0)); var e := minf(size.x - 2, _x(x.t1)); if e < LEFT + 8: continue
-		var bad: bool = x.clash != ""; var low := bad and last > a; var col := UiKit.WAIT if bad else (UiKit.DEP if x.kind == "departure" or x.state == "here" else UiKit.ARR); var q := Rect2(a, y + (10 if low else 4), maxf(e - a, 10), h - (13 if low else 9)); last = maxf(last, e); var on: bool = x.key == v.get("key", "")
-		draw_rect(q, UiKit.BG.lerp(col, 0.30 if bad else 0.15)); draw_rect(q.grow(-1), UiKit.ON if on else col, false, 3.0 if on else 1.5)
-		if x.late_s > 300.0 and x.state != "planned": var lx := maxf(a, _x(x.t1 - x.late_s)); if e - lx > 4.0: draw_rect(Rect2(lx, q.end.y - 5, e - lx, 4), UiKit.WAIT)
-		var t: String = x.callsign if x.ac_id != 0 else x.type; var tw := UiKit.width(t, 22); ends = maxf(ends, e)
-		var nx := _x(Sim.time); var in_ := clear_of(a + 8.0, tw, nx); var out_ := clear_of(e + 8.0, tw, nx)
-		if q.end.x - in_ > tw + 6.0: put(in_, q.position.y, tw + 2, q.size.y, t, 22, UiKit.ON if on else UiKit.TEXT)
-		elif not shut and not r.visits.any(func(z: Dictionary) -> bool: return z != x and _x(z.t0) > a and _x(z.t0) < out_ + tw + 8.0): put(out_, y, tw + 2, h, t, 22, UiKit.ON if on else UiKit.DIM); ends = out_ + tw + 4.0
-		elif q.size.x > tw + 14.0: put(a + 8.0, q.position.y, tw + 2, q.size.y, t, 22, UiKit.ON if on else UiKit.TEXT); now_cut.append(q)      # no other place: here the line of the present time stops
-		touch(q, func() -> void: hand.take("plane", x.key))
-	if shut:      # the whole reason, or only "Closed": then a touch says why
-		var why: String = ("Closed: " + BossBrain.low(r.closed)) if r.closed != "" else "Its bridge is stuck"; ends = clear_of(ends + 12.0, 200.0, _x(Sim.time)) - 12.0; var room := size.x - ends - (24.0 if r.incident == 0 else 54.0)
-		if lay(why, room, h, 23).is_empty(): why = "Closed" if r.closed != "" else "Stuck"
-		if room > UiKit.width(why, 23): put(ends + 12, y, room, h, why, 23, UiKit.TEXT)
-		elif room > 70.0: fit(ends + 12, y, room, h, why, 23, UiKit.TEXT)
-	if to: var a := maxf(LEFT + 1, _x(v.t0)); var e := clampf(_x(v.t1), a + 20, size.x - 3); UiKit.dash(self, PackedVector2Array([Vector2(a, y + 5), Vector2(e, y + 5), Vector2(e, y + h - 5), Vector2(a, y + h - 5), Vector2(a, y + 5)]), UiKit.ON, 2.0)
-	if r.incident != 0: var i: Dictionary = b.incidents.get_one(r.incident); draw_rect(Rect2(size.x - 38, y + 1, 38, h - 2), UiKit.BG); mark(Vector2(size.x - 19, y + h * 0.5), i, 26.0); touch(Rect2(size.x - 38, y, 38, h), func() -> void: hand.take("incident", i.id))
-## This gate for the plane that is chosen; when it cannot go there, why
-func _choose(r: Dictionary, v: Dictionary) -> void:
-	if v.is_empty() or r.id == v.stand: return
-	if hand.stands().has(r.id): hand.take("stand", "" if hand.stand == r.id else r.id)
-	else: hand.tell("%s: %s." % [r.name, str(b.gates.can_use(v.key, r.id).why)])
-func _below(v: Dictionary, y: float) -> void:
-	# the people on the ramp
-	var w := size.x / 3.0; var k := 0; var stop := b.ramp.stopped()
-	for kind: String in BossRamp.KINDS:
-		var c: Dictionary = b.ramp.crew_state(kind); var x := k * w; var short: bool = c.waiting > 0 and c.busy >= c.all - c.down; put(x + 18, y + 4, w - 100, 32, c.name, 23, UiKit.ON, true)
-		fit(x + 18, y + 36, w - 30, 28, stop if stop != "" and kind != "clean" else "%d of %d out%s%s" % [c.busy, c.all, ", %d wait" % c.waiting if c.waiting > 0 else "", ", %d broken" % c.down if c.down > 0 else ""], 21, UiKit.WAIT if short or c.down > 0 or stop != "" and kind != "clean" else UiKit.DIM)
-		button(Rect2(x + w - 88, y + 5, 76, 32), "+1" if c.coming == 0 else "comes", func() -> void: hand.give("more" + kind, func(sure: bool) -> Dictionary: return b.ramp.more(kind, sure), "%s: one more, please." % c.name), {"key": "more" + kind, "sz": 21, "dead": c.coming > 0}); if k > 0: UiKit.vline(self, x, y, y + 66)
-		k += 1
-	UiKit.hline(self, 0, size.x, y + 66); y += 72.0
-	if v.is_empty(): put(18, y, size.x, 40, "No plane stands here now.", 26, UiKit.DIM); return
-	fit(18, y, size.x - 30, 36, visit_words(v), 25, UiKit.WAIT if v.clash != "" else UiKit.TEXT); y += 42.0
-	# what it still needs
-	var l: Array = b.ramp.info(v.key); var bw := (size.x - 36.0 - 48.0) / 4.0; var ready: bool = not l.is_empty() and l.all(func(q: Array) -> bool: return q[4] == "done")
-	if l.is_empty(): put(18, y + 6, size.x - 30, 34, _waits(v), 23, UiKit.DIM)
-	for n in l.size():
-		var q: Array = l[n]; var x := 18.0 + n * (bw + 16.0); var col: Color = {"done": UiKit.GO, "work": UiKit.CAR, "way": UiKit.ARR}.get(q[4], UiKit.WAIT); put(x, y - 2, bw, 28, q[0], 22, UiKit.TEXT, true); UiKit.bar(self, Rect2(x, y + 28, bw, 8), q[2], col); fit(x, y + 39, bw, 26, q[1], 20, col if q[4] != "done" else UiKit.GO)
-	y += 72.0
-	# what one can do with it
-	var kind: String = "gate" if hand.stand != "" and Airport.stands[hand.stand].kind == "gate" else "stand"; var here: bool = v.state in ["here", "leaving"]; var can: Dictionary = b.gates.can_use(v.key, hand.stand) if hand.stand != "" else {}; var note := "no other place is free" if hand.stands().is_empty() else "touch a free one above"
-	if hand.stand != "": note = "%s%s%s" % ["%d min more to walk" % can.walk_min if can.walk_min > 1 else "same pier", ", by bus" if Airport.stands[hand.stand].kind == "remote" else "", ", waits %s" % BossBrain.mins(can.late_s) if can.late_s > 0.0 else ""]; note = note if can.ok else str(can.why)
-	var turn: Dictionary = b.ramp.turn_of(v.key); var bh := 78.0; w = 205.0; var o: String = ("tow" if here else "move") + v.key + hand.stand
-	button(Rect2(18, y, 285, bh), "%s to %s %s" % ["Tow" if here else "Send", kind, hand.stand] if hand.stand != "" else "Another place", hand._move.bind(here), {"sub": note, "sz": 23, "dead": hand.stand == "" or not can.ok, "key": o, "tint": UiKit.WAIT if v.clash != "" else UiKit.LINE2})
-	point_at(Rect2(18, y, 285, bh), "move")
-	button(Rect2(311, y, w, bh), "Serve it first", func() -> void: hand.give("first" + v.key, func(_s: bool) -> Dictionary: return b.ramp.first(v.key), "%s: serve it first." % v.callsign), {"dead": turn.is_empty() or ready, "on": not turn.is_empty() and turn.first, "sz": 23})
-	button(Rect2(311 + w + 8, y, w, bh), "Close the doors", func() -> void: hand.give("hurry" + v.key, func(s_: bool) -> Dictionary: return b.gates.hurry(v.key, s_), "%s: close the doors." % v.callsign), {"dead": turn.is_empty() or ready, "sub": "bags stay here" if not turn.is_empty() and not ready else "", "sz": 22})
-	button(Rect2(311 + w * 2.0 + 16, y, w, bh), "Wait 5 minutes", func() -> void: hand.give("hold" + v.key, func(s_: bool) -> Dictionary: return b.gates.hold(v.key, 5, s_), "%s: wait 5 minutes." % v.callsign), {"dead": not here, "sz": 23})
-var _queue: Array = []                   ## who waits for a place that is still taken
-## What a plane without work on it waits for
-func _waits(v: Dictionary) -> String:
-	var a: Aircraft = Sim.by_id(v.ac_id) if v.ac_id != 0 else null; var kind: String = "gate" if Airport.stands[v.stand].kind == "gate" else "stand"
-	for q: Dictionary in _queue: if q.who == v.callsign: var on: Array = b.gates.rows().filter(func(r: Dictionary) -> bool: return r.id == q.stand)[0].visits.filter(func(x: Dictionary) -> bool: return x.callsign == q.by); return "%s still stands on %s %s%s." % [q.by, kind, q.stand, ", until %s" % b.clock(b.time + on[0].t1 - Sim.time) if not on.is_empty() else ""]
-	match v.state:
-		"here": return "The people are getting off." if a != null and a.phase == Aircraft.Phase.ARRIVED else "Fuel, bags, cleaning and boarding begin at %s." % b.clock(b.time + maxf(a.sched_time - BossRamp.START - Sim.time, 60.0)) if a != null else ""
-		"leaving": return "It is being pushed back."
-		"landed": return "It has landed and is on its way to %s %s." % [kind, v.stand]
-		"inbound": return "It is still in the air."
-	return "It is not in our airspace yet."
-func visit_words(v: Dictionary) -> String:
-	var o: String = "%s, %s" % [v.callsign, v.type] + (", %d people" % v.people if v.people > 0 else "")
-	if v.clash != "": var q: Dictionary = b.gates.visit(v.clash); return "%s and %s both want %s at %s" % [v.callsign, q.get("callsign", "another"), v.stand, b.clock(b.time + maxf(v.t0, q.get("t0", v.t0)) - Sim.time)]
+	var rows: Array = b.gates.rows(hand.gates_page); _queue = b.clerk.gate_queue(); if hand.stand != "": hand.gates_page = {"gate": "terminal", "cargo": "cargo"}.get(Airport.stands[hand.stand].kind, "remote")
+	var v: Dictionary = hand.visit(); if _find != "" and _find != v.get("key", ""): _find = ""
+	var free: int = rows.filter(func(q: Dictionary) -> bool: return _row(q).is_empty()).size(); top("Gates", "%d of %d free" % [free, rows.size()]); top_tabs([["terminal", "Terminal"], ["cargo", "Cargo"], ["remote", "Outside"]], hand.gates_page, _page)
+	if not v.is_empty() and _places(): _another(v, rows)
+	else: _everything(v, rows)
+func _page(p: String) -> void:
+	hand.gates_page = p; hand.stand = ""; if _find == "" and _call.is_empty(): hand.plane = ""
+	hand.chosen.emit("gates")
+
+# ------------------------------------------------------------------ who is where
+const FIXED := 198.0                     ## of the columns: mark, number, two times. The words share the rest, on a wider glass too
+func _everything(v: Dictionary, rows: Array) -> void:
+	var wide := (size.x - PAD * 2.0 - BossTable.GAP * 6.0 - FIXED) / 642.0; _all.cols[2][1] = 186.0 * wide; _all.cols[3][1] = 196.0 * wide; _all.cols[5][1] = 260.0 * wide; var half := PAD + 28.0 + 46.0 + 382.0 * wide + 62.0 + BossTable.GAP * 5.0 - 4.0
+	var y := TOP; if _call.is_empty(): y = _sentence(y)
+	else: y = _band(y, _call)
+	var r := b.phones.air.ringing(); if not r.is_empty() and _call.is_empty(): y = _rings(y, r)
+	var crew := size.y - 42.0; var low := crew - (_low(v) if not v.is_empty() else 0.0); var free := []; var l := []
+	for q: Dictionary in rows:
+		var o := _row(q); if o.is_empty(): free.append(q.id)
+		else: l.append(o)
+	var gate: String = KIND[hand.gates_page]; _all.cols[1][0] = BossBrain.up(gate); var end := low - (8.0 + 34.0 * _lines(free) if not free.is_empty() else 0.0); _all.row = clampf((end - y - BossTable.HEAD - 2.0) / maxf(1.0, l.size()), 26.0, 40.0); _all.size = 21 if _all.row > 29.0 else 20; _all.pad = 2.0; _all.cols[1][2] = _all.size + 2
+	if l.is_empty(): put(PAD, y, size.x, 60, "Nobody stands here, and nobody is on the way.", 24, UiKit.DIM)
+	else: _all.draw(self, Rect2(0, y, size.x, end - y), l)
+	for q: Dictionary in rows:      # the left half is the plane that stands there, the right half the one that comes
+		if not _all.at.has(q.id): continue
+		var box: Rect2 = _all.at[q.id]; var now := _now(q); var next := _next(q); if q.incident != 0: touch(Rect2(0, box.position.y, 44, box.size.y), func() -> void: hand.take("incident", q.incident))
+		for z: Array in [[now, Rect2(54, box.position.y, half - 54.0, box.size.y)], [next, Rect2(half, box.position.y, size.x - half, box.size.y)]]:
+			if z[0].is_empty(): continue
+			var hot := touch(z[1], func() -> void: hand.take("plane", z[0].key)); if z[0].key == v.get("key", ""): draw_rect((z[1] as Rect2).grow_individual(4, -1, -3, -1), UiKit.ON, false, 2.0)
+			elif hot: draw_rect((z[1] as Rect2).grow_individual(4, -1, -3, -1), UiKit.LINE2, false, 1.5)
+	if not free.is_empty(): _free(end + 4.0, free, v)
+	UiKit.hline(self, 0, size.x, low)
+	if not v.is_empty(): _chosen(v, low)
+	_crews(crew)
+## The plane that stands there, and the next one that comes. {} = none
+static func _now(q: Dictionary) -> Dictionary:
+	for x: Dictionary in q.visits: if x.state in ["here", "leaving"]: return x
+	return {}
+static func _next(q: Dictionary) -> Dictionary:
+	for x: Dictionary in q.visits: if x.state in ["landed", "inbound", "planned"] and x.t0 < Sim.time + SOON: return x
+	return {}
+func _row(q: Dictionary) -> Dictionary:
+	var now := _now(q); var next := _next(q); var shut: bool = q.closed != "" or q.bridge == "stuck"; if now.is_empty() and next.is_empty() and not shut and q.incident == 0: return {}
+	var cols := {0: UiKit.FAINT, 3: UiKit.DIM, 5: UiKit.DIM, 6: UiKit.DIM}; var c := ["", q.id, "", "", "", "", ""]; var on := _waits_for(q.id)
+	if not now.is_empty(): c[2] = named(now); c[3] = _doing(now); c[4] = _at(now.t1) if now.kind == "departure" else ""
+	elif shut: c[2] = "Closed" if q.closed != "" else "Its bridge is stuck"; c[3] = BossBrain.low(q.closed)
+	else: c[2] = "free"; cols[2] = UiKit.DIM
+	if not now.is_empty() and shut: c[3] = "the gate is closed" if q.closed != "" else "its bridge is stuck"
+	if not next.is_empty(): c[5] = named(next) + (", has landed" if next.state == "landed" else ""); c[6] = "now" if next.callsign == on else _at(next.t0)
+	if on != "": c[5] = named(next) + ", waits" if next.get("callsign", "") == on else on + " waits"; c[6] = "now"
+	# one colour for what goes wrong, on the word that says so
+	if on != "" or not next.is_empty() and (next.clash != "" or shut): cols[5] = UiKit.WAIT; cols[6] = UiKit.WAIT
+	if shut: cols[2 if now.is_empty() else 3] = UiKit.WAIT; if now.is_empty(): cols[3] = UiKit.WAIT
+	return {"id": q.id, "cells": c, "cols": cols, "mark": b.incidents.get_one(q.incident) if q.incident != 0 else {}}
+func _flight(cs: String) -> Dictionary:
+	for x: Dictionary in b.gates._visits: if x.callsign == cs: return x
+	return {}
+func _waits_for(stand: String) -> String:
+	for q: Dictionary in _queue: if q.stand == stand: return q.who
+	return ""
+func _at(t: float) -> String: return b.clock(b.time + maxf(0.0, t - Sim.time))
+## "NTC704 Northcoast"; one that is still far has no flight number yet
+static func named(v: Dictionary) -> String:
+	var n := BossAirlines.brand(v.airline); return ("%s %s" % [v.callsign, n]).strip_edges() if v.ac_id != 0 else ("%s, still far" % (n if n != "" else "A plane"))
+static func called(v: Dictionary) -> String: return v.callsign if v.ac_id != 0 else "a plane of %s" % BossAirlines.brand(v.airline) if v.airline != "" else "a plane"
+## What a plane that stands there is doing
+func _doing(v: Dictionary) -> String:
+	if v.state == "leaving": return "is being pushed back"
+	var a: Aircraft = Sim.by_id(v.ac_id); if v.kind == "arrival": return "people are getting off" if v.people > 0 else "is unloading"
+	var t: Dictionary = b.ramp.turn_of(v.key); if t.is_empty() and a != null and a.sched_time - Sim.time > BossRamp.START: return "nothing to do yet"
+	var k: String = b.ramp.missing(t) if not t.is_empty() else ""; var o := "ready to go"; var j: Dictionary = t.jobs[k] if k != "" else {}
+	if k == "": pass
+	elif b.ramp.stopped() != "" and k in ["fuel", "bags"]: o = "stopped: lightning"
+	else:
+		match j.state:
+			"work": o = {"fuel": "fuel %d %%", "bags": "bags %d %%", "clean": "cleaning %d %%", "board": "boarding %d %%"}[k] % int(100.0 * (1.0 - j.left / j.need))
+			"way": o = {"fuel": "fuel truck comes", "bags": "baggage team comes", "clean": "cleaners come"}[k]
+			_: o = {"fuel": "waits for fuel", "bags": "waits for bags", "clean": "waits for cleaners", "board": "boards soon"}[k]
+	if v.late_s <= 300.0: return o
+	return "ready, %d min late" % roundi(v.late_s / 60.0) if k == "" else o + ", late"
+## Free places, each one can be touched: then the plane that is chosen can go there. On some of them stands a plane that has nothing to do and is towed away when a flight needs its place
+func _free(y: float, l: Array, v: Dictionary) -> void:
+	var can: Array = hand.stands() if not v.is_empty() else []; var two := [["Free", l.filter(func(s: String) -> bool: return LongStay.on(s).is_empty())], ["A parked plane makes room", l.filter(func(s: String) -> bool: return not LongStay.on(s).is_empty())]].filter(func(g: Array) -> bool: return not g[1].is_empty()); var x := PAD
+	for g: Array in two:
+		if _lines(l) > 1: x = PAD
+		var w := UiKit.width(g[0], 21) + 12.0; put(x, y, w, 36, g[0], 21, UiKit.DIM); x += w
+		for id: String in g[1]:
+			var r := Rect2(x, y + 2, 38, 32); if touch(r, _touch.bind(id, v)): draw_rect(r, UiKit.UP2)
+			put(x, y, 38, 36, id, 23, UiKit.TEXT if can.has(id) else UiKit.FAINT, true, UiKit.CENTER); x += 40.0
+		x += 26.0; if _lines(l) > 1: y += 34.0
+func _lines(l: Array) -> int:
+	var far := l.filter(func(s: String) -> bool: return not LongStay.on(s).is_empty()).size(); return 0 if l.is_empty() else (2 if far > 0 and far < l.size() and l.size() > 12 else 1)
+func _touch(id: String, v: Dictionary) -> void:
+	if v.is_empty(): return
+	if hand.stands().has(id): hand.take("stand", id)
+	else: hand.tell("%s: %s." % [BossBrain.up(BossAirlines.spot(id)), str(b.gates.can_use(v.key, id).why)])
+
+# ------------------------------------------------------------------ the most urgent thing, in one sentence
+func _sentence(y: float) -> float:
+	var s := urgent(); var h := 50.0; var r := Rect2(0, y, size.x, h)
+	if touch(r, func() -> void: _find = ""; if s.key != "": hand.gates_page = {"gate": "terminal", "cargo": "cargo"}.get(Airport.stands.get(b.gates.visit(s.key).get("stand", ""), {}).get("kind", "gate"), "remote"); hand.take("plane", s.key)) and s.key != "": draw_rect(r, UiKit.UP)
+	if s.bad: draw_rect(Rect2(0, y + 7, 6, h - 14), UiKit.WAIT)
+	fit(PAD, y, size.x - PAD * 2.0, h, s.text, 23, UiKit.ON if s.bad else UiKit.DIM); UiKit.hline(self, 0, size.x, y + h); return y + h
+## {text, key: the plane it is about, bad}
+func urgent() -> Dictionary:
+	var air := b.phones.air; if not air.last.is_empty() and b.time - air.last.t < ANSWER_S: return {"text": "%s: “%s”" % [air.last.name, air.last.text], "key": air.plane({"cs": air.last.cs}).get("key", ""), "bad": false}
+	var vs: Array = b.gates._visits
 	for q: Dictionary in _queue:
-		if q.by == v.callsign and q.stand == v.stand: return "%s. %s waits for this place" % [o, q.who]
-		if q.who == v.callsign: return "%s. Its place is still taken" % o
-	if not v.holds.is_empty(): return o + ". Late: " + BossBrain.low(str(v.holds[0]))
-	if v.late_s > 300.0: return o + ", %s late" % BossBrain.mins(v.late_s)
-	return o + (", here until %s" % b.clock(b.time + v.t1 - Sim.time) if v.state in ["here", "leaving"] else ", at the gate %s" % b.clock(b.time + v.t0 - Sim.time))
+		var w := _flight(q.who); var on := _flight(q.by); if w.is_empty() or on.is_empty(): continue
+		var ready: bool = b.ramp.missing(b.ramp.turn_of(on.key)) == "" if not b.ramp.turn_of(on.key).is_empty() else false; var more := " %s more %s too." % [BossBrain.up(number(_queue.size() - 1)), "waits" if _queue.size() == 2 else "wait"] if _queue.size() > 1 else ""
+		return {"text": "%s has landed. %s still stands on its %s and %s.%s" % [q.who, q.by, BossAirlines.spot(q.stand), "is being pushed back" if on.state == "leaving" else ("has only just come" if on.kind == "arrival" else "leaves in %s" % BossBrain.span(on.t1 - Sim.time) if ready else "is not ready: %s" % _doing(on)), more], "key": w.key, "bad": true}
+	var next: Array = vs.filter(func(x: Dictionary) -> bool: return x.state in ["landed", "inbound", "planned"] and x.t0 < Sim.time + SOON); next.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.t0 < q.t0)
+	for x: Dictionary in next:
+		if b.w.f != null and not b.w.f.stand_ok(x.stand): return {"text": "%s comes at %s, but its %s %s." % [BossBrain.up(called(x)), _at(x.t0), BossAirlines.spot(x.stand), "is closed" if b.w.f.stands[x.stand].closed != "" else "has a bridge that is stuck"], "key": x.key, "bad": true}
+	for x: Dictionary in next:
+		if x.clash == "": continue
+		var o: Dictionary = b.gates.visit(x.clash); if o.is_empty() or o.t0 > x.t0: continue
+		return {"text": "%s comes to %s at %s, but %s stands there until %s." % [BossBrain.up(called(x)), BossAirlines.spot(x.stand), _at(x.t0), called(o), _at(o.t1)], "key": x.key, "bad": true}
+	for o: Dictionary in air.open: if o.want == "gate": return {"text": "You promised %s: %s, by %s." % [BossAirlines.brand(o.code), BossBrain.low(o.text), b.clock(o.due)], "key": air.plane(o).get("key", ""), "bad": false}
+	if b.ramp.stopped() != "": return {"text": "Lightning close by. Nobody works outside: no fuel, no bags.", "key": "", "bad": true}
+	var late: Array = vs.filter(func(x: Dictionary) -> bool: return x.kind == "departure" and x.state == "here" and x.late_s > 300.0); late.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.late_s > q.late_s)
+	if not late.is_empty(): return {"text": "%s at %s is %s late: %s." % [late[0].callsign, BossAirlines.spot(late[0].stand), BossBrain.span(late[0].late_s), _doing(late[0]).get_slice(",", 0)], "key": late[0].key, "bad": false}
+	return {"text": "Every plane has its place, and nobody waits for one.", "key": "", "bad": false}
+## Somebody rings about a plane, and nobody has answered yet
+func _rings(y: float, q: Dictionary) -> float:
+	var h := 56.0; draw_rect(Rect2(0, y, size.x, h), UiKit.WAIT_BG); draw_rect(Rect2(0, y, 6, h), UiKit.WAIT if UiKit.blink(1.0) else UiKit.WAIT_BG); fit(PAD, y, size.x - 180.0, h, "%s rings: %s." % [q.name, q.q.about], 23, UiKit.ON, true)
+	button(Rect2(size.x - 146, y + 6, 132, h - 12), "Answer", func() -> void: hand.pick_up(q.call), {"tint": UiKit.WAIT, "sz": 23}); return y + h
+## Who is on the telephone, which flight, what they want
+func _band(y: float, q: Dictionary) -> float:
+	var h := 104.0; draw_rect(Rect2(0, y, size.x, h), UiKit.WAIT_BG); draw_rect(Rect2(0, y, 6, h), UiKit.WAIT); put(PAD, y + 4, 500, 32, q.name, 24, UiKit.ON, true); put(size.x - 220, y + 4, 202, 32, "on the telephone", 20, UiKit.DIM, false, UiKit.RIGHT)
+	fit(PAD, y + 34, size.x - PAD * 2.0, 34, q.is, 22, UiKit.TEXT); fit(PAD, y + 66, size.x - PAD * 2.0, 34, q.want, 23, UiKit.ON, true); return y + h
+
+# ------------------------------------------------------------------ the plane that is chosen
+func _low(v: Dictionary) -> float: return 46.0 + ceilf(_needs(v).size() / 2.0) * 28.0 + 66.0
+## What it still needs, one line each: [[name, how far it is], ...]; or one sentence
+func _needs(v: Dictionary) -> Array:
+	var o := []; var l: Array = b.ramp.info(v.key)
+	for q: Array in l:
+		if q[4] == "done": continue
+		var w: String = {"way": "is on the way", "waits": q[1]}.get(q[4], ""); if q[4] == "work": w = q[1] if q[1] == "stopped" else "%d %%, %s to go" % [int(q[2] * 100.0), q[1]]
+		if q[4] == "waits" and q[1] == "nobody yet": w = "nobody is there yet"
+		o.append([q[0], w])
+	if o.is_empty(): o = [["", _waits(v)]]
+	return o
+func _chosen(v: Dictionary, y: float) -> void:
+	var what: String = "%s%s" % [named(v) if v.ac_id != 0 else BossBrain.up(called(v)), ", %d people" % v.people if v.people > 0 else ""]; var where: String = {"here": "%s, leaves at %s" % [BossAirlines.spot(v.stand), _at(v.t1)], "leaving": BossAirlines.spot(v.stand)}.get(v.state, "comes to %s at %s" % [BossAirlines.spot(v.stand), _at(v.t0)]) if v.kind == "departure" or v.state != "here" else BossAirlines.spot(v.stand)
+	if v.late_s > 300.0: where += ", %d min late" % roundi(v.late_s / 60.0)
+	var m := size.x * 0.52; fit(PAD, y + 4, m - PAD - 8.0, 38, what, 25, UiKit.ON, true); fit(m, y + 4, size.x - m - PAD, 38, where, 22, UiKit.DIM, false, UiKit.RIGHT); y += 44.0
+	var l := _needs(v); var w := (size.x - PAD * 2.0) * 0.5
+	if l[0][0] == "": fit(PAD, y, size.x - PAD * 2.0, 28, l[0][1], 21, UiKit.TEXT)
+	else: for n in l.size(): var x := PAD + (n % 2) * w; var yy := y + int(n / 2.0) * 28.0; put(x, yy, 100, 28, l[n][0], 21, UiKit.DIM); fit(x + 104, yy, w - 116, 28, l[n][1], 21, UiKit.TEXT)
+	y += ceilf(l.size() / 2.0) * 28.0 + 4.0; _buttons(Rect2(PAD, y, size.x - PAD * 2.0, 56), _answers() if not _call.is_empty() and _call.plane.key == v.key else _orders(v))
+## What one can do with it: [[words, what, options], ...], never more than three
+func _orders(v: Dictionary) -> Array:
+	var turn: Dictionary = b.ramp.turn_of(v.key); var open: bool = not turn.is_empty() and b.ramp.missing(turn) != ""; var cs: String = v.callsign; var o := []; var wanted: bool = _waits_for(v.stand) != "" and v.state == "here" or v.clash != ""
+	if v.state == "leaving" or v.kind == "arrival" and v.state == "here": return []
+	if open:
+		o.append(["Serve it first", func() -> void: hand.give("first" + v.key, func(_s: bool) -> Dictionary: return b.ramp.first(v.key), "%s: serve it first." % cs), {"on": turn.first}])
+		if turn.jobs.bags.state != "done" or turn.jobs.board.state != "done": o.append(["Leave without the late bags", func() -> void: hand.give("hurry" + v.key, func(s_: bool) -> Dictionary: return b.gates.hurry(v.key, s_), "%s: close the doors, the late bags stay here." % cs), {}])
+	if v.state == "here" and not (open and wanted): o.append(["Hold it 5 minutes", func() -> void: hand.give("hold" + v.key, func(s_: bool) -> Dictionary: return b.gates.hold(v.key, 5, s_), "%s: wait 5 minutes." % cs), {}])
+	if o.size() < 3: o.append(["Tow it to another place" if v.state == "here" else "Send it to another %s" % KIND[hand.gates_page], func() -> void: _find = v.key; queue_redraw(), {"key": "", "move": true, "tint": UiKit.WAIT if wanted else UiKit.LINE2}])
+	return o
+## The answers of the call. The number keys press them
+func _answers() -> Array:
+	var d: Dictionary = _call.q; var l: Array = d.options.filter(func(o: Dictionary) -> bool: return d.options.size() <= 3 or o.id in ["yes", "no"]); var o := []
+	for q: Dictionary in l: o.append([str(q.label).trim_suffix("."), func() -> void: hand.answer(d, q.id), {"sub": str(q.note), "dead": not q.get("ok", true), "n": o.size() + 1}])
+	if l.size() < d.options.size(): o.append(["Say something else", func() -> void: hand.talk_page = "calls"; hand.chosen.emit("phone"), {"sub": "On the Talk screen"}])
+	return o
+func _buttons(r: Rect2, l: Array) -> void:
+	var w := (r.size.x + 8.0) / maxf(1.0, l.size())
+	for n in l.size(): var q := Rect2(r.position.x + n * w, r.position.y, w - 8.0, r.size.y); button(q, l[n][0], l[n][1], l[n][2].merged({"sz": 22})); if l[n][2].get("move", false): point_at(q, "move")
+## What a plane waits for on which nobody works
+func _waits(v: Dictionary) -> String:
+	var a: Aircraft = Sim.by_id(v.ac_id) if v.ac_id != 0 else null; var at: String = BossAirlines.spot(v.stand)
+	for q: Dictionary in _queue: if q.who == v.callsign: return "It has landed and waits: %s is still on %s." % [q.by, at]
+	var n := {}; for r: Dictionary in b.gates.rows(): if r.id == v.stand: n = _next(r)
+	match v.state:
+		"here":
+			if v.kind == "arrival": return "The people are getting off. After that it is made ready for the next flight."
+			if a == null: return ""
+			if b.ramp.turn_of(v.key).is_empty() and a.sched_time - Sim.time > BossRamp.START: return "Fuel, bags, cleaning and boarding begin at %s." % _at(a.sched_time - BossRamp.START)
+			return "It is ready and waits for the tower.%s" % (" %s comes to this place at %s." % [BossBrain.up(called(n)), _at(n.t0)] if not n.is_empty() else "")
+		"leaving": return "It is being pushed back. The place is free in a minute."
+		"landed": return "It has landed and is on its way to %s." % at
+		"inbound": return "It is still in the air. From %s it is %s to the hall." % [at, "a bus" if BossAirlines.outside(v.stand) else "%s on foot" % BossBrain.span(BossAirlines.walk(v.stand) * 60.0)]
+	return "It is not in our airspace yet, so its place is easy to change."
+
+## The people outside, in one line. Orange when planes wait for them
+func _crews(y: float) -> void:
+	UiKit.hline(self, 0, size.x, y); var l := []; var w := 0.0
+	for kind: String in BossRamp.KINDS:
+		var c: Dictionary = b.ramp.crew_state(kind); var short: bool = c.waiting > 0 and c.busy >= c.all - c.down; var stop: bool = b.ramp.stopped() != "" and kind != "clean"; var t: String = "%s: %d of %d busy" % [c.name, c.busy, c.all]
+		if stop: t = "%s: stopped" % c.name
+		elif short: t = "%s: %s" % [{"fuel": "Fuel", "bags": "Bags", "clean": "Cleaners"}[kind], "1 plane waits" if c.waiting == 1 else "%d planes wait" % c.waiting]
+		elif c.down > 0: t = "%s: %d broken" % [c.name, c.down]
+		l.append([t, UiKit.WAIT if short or stop else UiKit.DIM, kind, c]); w += UiKit.width(t, 19) + 76.0
+	var gap := (size.x - PAD * 2.0 - w) / 2.0; var x := PAD
+	for q: Array in l:
+		var tw := UiKit.width(q[0], 19); put(x, y, tw + 4.0, 42, q[0], 19, q[1]); var kind: String = q[2]; var c: Dictionary = q[3]
+		button(Rect2(x + tw + 10.0, y + 6, 66, 31), "More" if c.coming == 0 else "Comes", func() -> void: hand.give("more" + kind, func(sure: bool) -> Dictionary: return b.ramp.more(kind, sure), "%s: one more, please." % c.name), {"key": "more" + kind, "sz": 19, "dead": c.coming > 0}); x += tw + 76.0 + gap
+
+# ------------------------------------------------------------------ another place for it
+func _another(v: Dictionary, rows: Array) -> void:
+	var y := TOP; var gate: bool = _call.get("ref", {}).get("want", "") == "gate" and _call.plane.key == v.key; var ref: Dictionary = _call.ref if gate else b.phones.air.promise_for(v.callsign); var word: String = KIND[hand.gates_page]
+	if gate: y = _band(y, _call)
+	else: y = _where(y, v)
+	var l := []; var no := {}
+	for q: Dictionary in rows:
+		if q.id == v.stand: continue
+		var c: Dictionary = b.gates.can_use(v.key, q.id); var d: Dictionary = b.phones.air.does(ref, q.id) if not ref.is_empty() else {"ok": true}
+		if not c.ok or not d.ok: var why: String = _short(str(c.why)) if not c.ok else d.why; if not no.has(why): no[why] = []
+		if not c.ok or not d.ok: no[_short(str(c.why)) if not c.ok else d.why].append(q.id); continue
+		l.append({"id": q.id, "cells": [q.name, _from(q, v), _foot(q.id, v), _after(q, v)], "cols": {1: UiKit.TEXT, 2: UiKit.TEXT, 3: UiKit.DIM}, "on": q.id == hand.stand, "f": func() -> void: hand.take("stand", "" if hand.stand == q.id else q.id)})
+	var by := size.y - 78.0; var low := by - 10.0 - no.size() * 30.0; _fits.row = clampf((low - y - 10.0 - BossTable.GROUP) / maxf(1.0, l.size()), 29.0, 42.0); _fits.size = 22 if _fits.row > 30.0 else 21
+	if l.is_empty(): put(PAD, y + 8, size.x, 50, "No %s fits it now." % word, 25, UiKit.TEXT)
+	else: _fits.draw(self, Rect2(0, y, size.x, low - y - 8.0), [{"group": "It fits here", "note": "touch the one you want"}] + l)
+	UiKit.hline(self, 0, size.x, low - 4.0)
+	for why: String in no: fit(PAD, low, 230, 30, why, 20, UiKit.DIM); fit(256, low, size.x - 256 - PAD, 30, ", ".join(no[why]), 20, UiKit.DIM); low += 30.0
+	var o := []; var here: bool = v.state == "here"; var to: String = BossAirlines.spot(hand.stand) if hand.stand != "" else ""; var can: Dictionary = b.gates.can_use(v.key, hand.stand) if to != "" else {}
+	if gate:
+		var d: Dictionary = _call.q; o.append(["Give them %s" % (to if to != "" else "a " + word), func() -> void: _give(d), {"dead": to == "" or not can.ok, "sub": "Choose one above" if to == "" else ("" if can.ok else str(can.why)), "key": "call%d%s" % [d.id, hand.stand], "tint": UiKit.WAIT}])
+		o.append_array(_answers().map(func(q: Array) -> Array: return q))
+	else:
+		o.append(["%s to %s" % ["Tow it" if here else "Send it", to if to != "" else "another " + word], hand._move.bind(here), {"dead": to == "" or not can.ok, "sub": "Choose one above" if to == "" else ("" if can.ok else str(can.why)), "key": ("tow" if here else "move") + v.key + hand.stand, "move": true, "tint": UiKit.WAIT}])
+		o.append(["Leave it at %s" % BossAirlines.spot(v.stand), func() -> void: _find = ""; hand.take("stand", ""), {}])
+	_buttons(Rect2(PAD, by, size.x - PAD * 2.0, 66), o)
+func _give(d: Dictionary) -> void:
+	var s: String = hand.stand; if hand.give("call%d%s" % [d.id, s], func(sure: bool) -> Dictionary: return b.phones.air.give(d, s, sure), "%s for %s." % [BossBrain.up(BossAirlines.spot(s)), _call.plane.callsign]): hand.chosen.emit("phone"); follow()
+func _where(y: float, v: Dictionary) -> float:
+	var h := 76.0; put(PAD, y + 4, size.x - PAD * 2.0, 36, "Where should %s go?" % called(v), 25, UiKit.ON, true); fit(PAD, y + 38, size.x - PAD * 2.0, 34, b.phones.air._is({"want": ""}, v), 21, UiKit.DIM); UiKit.hline(self, 0, size.x, y + h); return y + h
+## Why not, in two or three words
+static func _short(why: String) -> String:
+	if why.begins_with("It is too wide"): return "Too small"
+	if why.begins_with("Closed"): return "Closed"
+	return "Taken by others" if why.ends_with("is there") else ("Bridge is stuck" if "bridge" in why else why)
+## From when: "free", "free from 17:05", "free from 17:20, it waits 6 min"
+func _from(q: Dictionary, v: Dictionary) -> String:
+	var t := 0.0; for x: Dictionary in q.visits: if x.key != v.key and x.t0 <= maxf(v.t0, Sim.time) and x.t1 > Sim.time: t = maxf(t, x.t1)
+	if t == 0.0: return "free"
+	var s := t - maxf(v.t0, Sim.time); return "free from %s%s" % [_at(t), ", it waits %s" % BossBrain.mins(s) if s > 30.0 else ""]
+func _foot(id: String, v: Dictionary) -> String:
+	if BossAirlines.outside(id): return "by bus" if v.people > 0 else "outside"
+	if v.people <= 0: return ""
+	return "%d min walk to the hall" % BossAirlines.walk(id)
+func _after(q: Dictionary, v: Dictionary) -> String:
+	for x: Dictionary in q.visits: if x.key != v.key and x.t0 > maxf(v.t0, Sim.time): return "then %s, %s" % [called(x), _at(x.t0)]
+	return "then nobody yet"

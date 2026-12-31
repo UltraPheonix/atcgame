@@ -12,8 +12,10 @@ const GAP := 14.0                        ## between two columns
 var cols: Array
 var row := 44.0                          ## the least height of a row
 var size := 22                           ## letters of a cell, when its column says nothing
+var pad := 8.0                           ## above and below the words of a row, together
 var from := 0
 var places := {}                         ## name of a group -> where its rows stand (the frame of the first evening points at it)
+var at := {}                             ## "id" of a row -> its Rect2, for what lies on top of it
 var _on := -2                            ## the row that was lit last time: when another one is, the table goes there
 
 func _init(c: Array) -> void: cols = c
@@ -28,7 +30,7 @@ func height(q: Dictionary, ws: Array) -> float:
 	var h: float = q.get("h", row)
 	for n in q.cells.size():
 		var two: bool = q.cells[n] is Array; var t: String = q.cells[n][0] if two else q.cells[n]; if t == "": continue
-		var under := _tall(q.cells[n][1], ws[n], SUB, false) if two else 0.0; h = maxf(h, _tall(t, ws[n], _size(n), _bold(n), h - 6.0 - under) + under + 8.0)
+		var under := _tall(q.cells[n][1], ws[n], SUB, false) if two else 0.0; h = maxf(h, _tall(t, ws[n], _size(n), _bold(n), h - pad + 2.0 - under) + under + pad)
 	return h
 const SUB := 20                          ## the small letters below
 static func _tall(t: String, w: float, sz: int, bold: bool, h := 0.0) -> float:
@@ -37,7 +39,7 @@ static func _tall(t: String, w: float, sz: int, bold: bool, h := 0.0) -> float:
 	return l[0] * l[1].size() * BossPanel.LINE_H if not l.is_empty() else sz * BossPanel.LINE_H
 ## Draws the rows into r and returns the y below the last one
 func draw(p: BossPanel, r: Rect2, rows: Array) -> float:
-	var x := r.position.x + BossPanel.PAD; var ws := _widths(r.size.x - BossPanel.PAD * 2.0); var y := r.position.y; places.clear()
+	var x := r.position.x + BossPanel.PAD; var ws := _widths(r.size.x - BossPanel.PAD * 2.0); var y := r.position.y; places.clear(); at.clear()
 	if cols.any(func(c: Array) -> bool: return c[0] != ""):
 		var cx := x; for n in cols.size(): p.put(cx, y, ws[n], HEAD, cols[n][0], 19, UiKit.FAINT, false, _al(n)); cx += ws[n] + GAP
 		y += HEAD; UiKit.hline(p, r.position.x, r.end.x, y)
@@ -54,6 +56,7 @@ func draw(p: BossPanel, r: Rect2, rows: Array) -> float:
 			group = q.group; p.draw_rect(b, UiKit.UP); p.put(x, b.position.y, b.size.x - 30.0, GROUP, group, 21, q.get("col", UiKit.DIM), true); if q.has("note"): p.put(x, b.position.y, b.size.x - BossPanel.PAD * 2.0, GROUP, q.note, 20, UiKit.DIM, false, UiKit.RIGHT)
 			places[group] = Rect2(b.position.x, b.end.y, b.size.x, 0.0); continue
 		if places.has(group): places[group] = places[group].merge(b)
+		if q.has("id"): at[q.id] = b
 		var f: Callable = q.get("f", Callable()); var hot := f.is_valid() and p.touch(b, f); if q.get("on", false) or hot: p.draw_rect(b, UiKit.UP2 if q.get("on", false) else UiKit.UP)
 		UiKit.hline(p, b.position.x, b.end.x, b.end.y); if q.has("dot"): p.draw_rect(Rect2(x, b.get_center().y - 5.0, 11, 11), q.dot)
 		var cx := x

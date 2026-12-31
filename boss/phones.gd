@@ -6,17 +6,20 @@ const WHO := {"center": ["Bay Center", "red"], "airline": ["The airlines' duty d
 ## who, about, what they say, options [id, label, note, effect]
 const CALLS := [
 	["center", "wants to know your landing rate", "We have a wave coming. How many can you take in the next hour?", [["more", "Thirty-four an hour", "Everybody has to be awake", "rate:34"], ["same", "As we agreed", "", ""], ["less", "Twenty-four an hour", "Delays, but room to breathe", "rate:24"]]],
-	["airline", "a flight waits for passengers", "Thirty-eight people off the north flight are running for their connection. Can our plane wait ten minutes?", [["yes", "It'll wait ten minutes", "Late, but with everybody on board", "hold"], ["no", "It leaves on time", "Thirty-eight people sleep in a hotel", "people:-1.5"]]],
-	["airline", "wants a better gate", "Our biggest one's parked miles out again. Have you got anything closer?", [["yes", "I see what I can do", "", "airlines:4"], ["no", "Not this evening", "", "airlines:-3"]]],
+	["airline", "wait", "", []],         # an airline always speaks about one of its flights that is here or on its way: boss/airline_calls.gd says which, and what
+	["airline", "gate", "", []],
 	["town", "noise over the houses", "They're flying over the old town again, and our phones haven't stopped ringing.", [["sorry", "I'm sorry, the wind decides that", "", "town:2"], ["less", "Fewer at night", "Center gets twenty-six", "rate:26,town:6"]]],
 	["press", "has heard something", "People are posting pictures of your runway. What's going on over there?", [["true", "Tell them, short and true", "", "press:5"], ["later", "No time now", "", "press:-5"]]],
 	["terminal", "the cleaning company", "One of our people slipped on the wet floor. He's fine. Should we write it up?", [["yes", "Yes, please", "", "people:0.5"], ["no", "Never mind", "", "people:-0.5"]]],
 	["hospital", "a helicopter is coming", "We're sending you a helicopter in half an hour. It needs a stand near the road.", [["yes", "It can come", "", "people:1"], ["later", "Later, please", "They will remember", "people:-1.5"]]],
 	["fence", "offers their work", "We're on your street with the truck anyway. Want us to check the whole fence? It's two thousand.", [["yes", "Yes, please", "2 thousand", "fence"], ["no", "Not today", "", ""]]],
 	["firm", "works on the line tomorrow", "We'd like to test one of your two lines. Ten minutes, now or never.", [["yes", "Go ahead", "No spare line meanwhile", "machines:1"], ["no", "Not in this weather", "", ""]]],
+	["airline", "fuel", "", []],
 ]
 
-var b: BossBrain
+var b: BossBrain:
+	set(v):
+		b = v; if v == null and air != null: air.b = null
 var trust := {"center": 60.0, "airlines": 55.0, "police": 65.0, "press": 50.0, "town": 55.0}
 var log: Array = []
 var _wait: Array = []
@@ -26,8 +29,11 @@ var _talk := {}
 const PATIENCE := [50.0, 90.0]           ## how long somebody lets it ring, in seconds. Nobody gives up before one could have reached for the phone
 var _said: Array = []                   ## numbers of the last calls: nobody rings twice about the same thing in one evening
 
-func _init(brain: BossBrain) -> void: b = brain
-func waiting() -> Array: return _wait.map(func(c): return {"id": c.id, "who": c.who, "name": WHO[c.who][0], "about": c.about, "line": WHO[c.who][1], "rings_s": b.time - c.t, "incident": 0, "decision": 0})
+var air: BossAirlines                   ## the airlines and their flights
+
+func _init(brain: BossBrain) -> void: b = brain; air = BossAirlines.new(b)
+static func caller(c: Dictionary) -> String: return c.get("name", WHO[c.who][0])
+func waiting() -> Array: return _wait.map(func(c): return {"id": c.id, "who": c.who, "name": caller(c), "ref": c.get("ref", {}), "about": c.about, "line": WHO[c.who][1], "rings_s": b.time - c.t, "incident": 0, "decision": 0})
 func trust_words(who: String) -> String: var t: float = trust.get(who, 50.0); return "They believe you" if t > 70.0 else ("They're polite" if t > 45.0 else ("They're losing patience" if t > 25.0 else "They don't trust you"))
 func book() -> Array:
 	var o := [{"id": "center", "name": WHO.center[0], "can": [{"id": "fewer", "label": "Fewer planes for 15 minutes", "ok": true}, {"id": "stop", "label": "None for 10 minutes", "ok": true}, {"id": "more", "label": "We can take more again", "ok": true}]}, {"id": "airline", "name": WHO.airline[0], "can": [{"id": "news", "label": "Tell them what's going on", "ok": true}]}, {"id": "press", "name": WHO.press[0], "can": [{"id": "news", "label": "Tell them what we know", "ok": true}]}]
@@ -37,8 +43,9 @@ func book() -> Array:
 func pick_up(id: int, _sure := false) -> Dictionary:
 	for c in _wait:
 		if c.id != id: continue
-		_wait.erase(c); log.append({"t": b.time, "name": WHO[c.who][0], "text": c.text, "how": "answered"}); _talk = c; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
-		b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": "%s: %s" % [WHO[c.who][0], c.about], "text": c.text, "facts": [], "options": c.opts.map(func(o): return {"id": o[0], "label": o[1], "note": o[2], "ok": true}), "by_itself": "Grace answers for you", "effects": c.opts, "call": id}); b.touch("calls"); return b.yes(c.text, c.who)
+		if b.decisions.size() >= 3: return b.no("Three people are waiting for an answer already.")
+		_wait.erase(c); log.append({"t": b.time, "name": caller(c), "text": c.text, "how": "answered"}); _talk = c; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
+		b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": "%s: %s" % [caller(c), c.about], "name": caller(c), "ref": c.get("ref", {}), "text": c.text, "facts": [], "options": c.opts.map(func(o): return {"id": o[0], "label": o[1], "note": o[2], "ok": true}), "by_itself": "Grace answers for you", "effects": c.opts, "call": id}); b.touch("calls"); return b.yes(c.text, c.who)
 	return b.no("They've hung up.")
 func hang_up(id: int, _sure := false) -> Dictionary:
 	_talk = {}; for c in _wait: if c.id == id: _wait.erase(c); _miss(c, 0.5); b.hung_up.emit(id, "done"); return b.yes("Click.")
@@ -61,7 +68,7 @@ func stop(minutes: float, sure := false) -> Dictionary:
 	b.w.stop_until = Sim.time + minutes * 60.0; trust.center = maxf(0.0, trust.center - 6.0); b.day.hit("on_time", minutes * 0.25, "No landings for %d minutes" % int(minutes))
 	for i in b.incidents.list: if i.kind == "holding": i._hold = minf(i._hold, 0.3)
 	return b.yes("Bay Center. We'll keep them all. %d minutes." % int(minutes), "center")
-func _miss(c: Dictionary, k := 1.0) -> void: log.append({"t": b.time, "name": WHO[c.who][0], "text": c.about, "how": "missed"}); var q: String = {"center": "center", "airline": "airlines", "police": "police", "press": "press"}.get(c.who, "town"); trust[q] = maxf(0.0, trust[q] - 4.0 * k)
+func _miss(c: Dictionary, k := 1.0) -> void: log.append({"t": b.time, "name": caller(c), "text": c.about, "how": "missed"}); var q: String = {"center": "center", "airline": "airlines", "police": "police", "press": "press"}.get(c.who, "town"); trust[q] = maxf(0.0, trust[q] - 4.0 * k)
 ## What an option does: "rate:24,town:6"
 func effect(e: String) -> void:
 	for x in e.split(",", false):
@@ -71,16 +78,17 @@ func effect(e: String) -> void:
 		elif b.day.fig.has(k) and v > 0.0: b.day.good(k, v, "A call was answered well")
 		elif b.day.fig.has(k): b.day.hit(k, -v, "A call that went badly")
 		elif k == "fence": b.day.spend(2.0, "Fence firm"); b.upkeep.cond.fence = 95.0
-		elif k == "hold": var l := b.w.parked(); if not l.is_empty(): b.gates.hold("ac%d" % l[0].id, 10)
 func tick(dt: float) -> void:
+	air.tick(dt)
 	for c in _wait.duplicate(): if b.time - c.t > c.patience: _wait.erase(c); _miss(c); b.hung_up.emit(c.id, "gave up"); b.touch("calls")
 	_next -= dt; if _next > 0.0 or not b.reports("liaison", ""): return
 	_next = b.rng.randf_range(170.0, 330.0) / b.lv.speed; if _wait.size() >= 2 or not b.fx_none("phones"): return
 	var n := b.rng.randi() % CALLS.size(); while n in _said and _said.size() < CALLS.size(): n = (n + 1) % CALLS.size()
 	if CALLS[n][0] == "press" and b.incidents.done.is_empty(): return
-	call_in(n)
+	if call_in(n).is_empty(): _next = 40.0      # no flight has such a trouble now
 ## Somebody rings about number n of CALLS
 func call_in(n: int) -> Dictionary:
 	if n < 0 or n >= CALLS.size(): return {}
+	if CALLS[n][0] == "airline": return air.ring(CALLS[n][1])
 	_said.append(n); if _said.size() > CALLS.size() * 2 / 3: _said.pop_front()
 	var q: Array = CALLS[n]; var c := {"id": _id, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c); b.rang.emit(waiting()[-1]); b.touch("calls"); return c
