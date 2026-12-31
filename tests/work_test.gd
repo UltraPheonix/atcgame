@@ -127,19 +127,20 @@ func _asked_for() -> void:
 
 ## The card has at most four keys, lies inside the map, not on its plane and not on the list; no label lies on another one, on a plane or under the card.
 func _card_and_labels() -> void:
-	var over := 0; var seen := 0; var hid := 0
+	var over := 0; var seen := 0; var hid := []
 	for turn in 14:
 		for x: Aircraft in Sim.aircraft.filter(func(q): return q.controller == desk).slice(0, 6):
 			Game.select(x); await _now(); var c: Rect2 = page.card_rect(); if page.chosen() == null: continue
 			ok(page.answer.keys.size() in range(1, 5), "%d keys on the card of %s" % [page.answer.keys.size(), x.callsign]); ok(page.answer.visible and Rect2(page.LIST, page.TOP, 2400 - page.LIST, 1040 - page.TOP - page.FOOT).grow(1.0).encloses(c), "the card of %s lies outside: %s" % [x.callsign, c])
 			var p: Vector2 = page.spot(x); ok(p == Vector2.INF or not c.has_point(p), "the card lies on its own plane %s" % x.callsign); for k: Dictionary in page.answer.keys: ok(not k.has("r") or Rect2(Vector2.ZERO, c.size).encloses(k.r), "the key %s sticks out of the card" % k.text)
 			seen += 1; for b: Aircraft in Sim.aircraft: if b != x and page.spot(b) != Vector2.INF and c.has_point(page.spot(b)) and not (b.phase == Aircraft.Phase.PARKED and b.request == &""): over += 1
-		Game.select(null); await _now(); var l: Dictionary = page.the_map().labels.rects; var ids := l.keys()
+		Game.select(null); for i in 5: await _now()      # twenty seconds have gone by in one step: the names of the radar glide to their places
+		var l: Dictionary = page.the_map().labels.rects; var ids := l.keys()
 		for i in ids.size():
-			for j in range(i + 1, ids.size()): if l[ids[i]].grow(-2.0).intersects(l[ids[j]].grow(-2.0)): hid += 1
-			for b: Aircraft in Sim.aircraft: if page.the_map().spot(b) != Vector2.INF and l[ids[i]].grow(-4.0).has_point(page.the_map().spot(b)): hid += 1
+			for j in range(i + 1, ids.size()): if l[ids[i]].grow(-2.0).intersects(l[ids[j]].grow(-2.0)): hid.append("%d on %d: %s" % [ids[i], ids[j], l[ids[i]].intersection(l[ids[j]])])
+			for b: Aircraft in Sim.aircraft: if page.the_map().spot(b) != Vector2.INF and l[ids[i]].grow(-4.0).has_point(page.the_map().spot(b)): hid.append("%s on the plane %s at %s, %s" % [ids[i], b.callsign, page.the_map().spot(b), l[ids[i]]])
 		_run(20.0)
-	ok(over <= seen / 12, "%d of %d cards lie on another plane" % [over, seen]); ok(hid == 0, "%d labels lie on another one or on a plane" % hid); print("  %d cards looked at, %d over a plane" % [seen, over])
+	ok(over <= seen / 12, "%d of %d cards lie on another plane" % [over, seen]); ok(hid.is_empty(), "%d labels lie on another one or on a plane: %s" % [hid.size(), ", ".join(hid.slice(0, 6))]); print("  %d cards looked at, %d over a plane" % [seen, over])
 
 # ------------------------------------------------------------------ pictures
 func _pictures(a: Dictionary) -> void:

@@ -191,8 +191,8 @@ func _one(pos: StringName, a: Aircraft, d: Dictionary, table: Dictionary) -> boo
 func _said(pos: StringName, d: Dictionary, table: Dictionary, n: int) -> bool:
 	table["%s %s" % [pos, d.t]] = str(table.get("%s %s" % [pos, d.t], "")) + "%s %d touches  " % [brain.help(), n]; _give_back(pos); return true
 
-static ## The glass shows a frequency as the dial does, 121.700; spoken it is 121.7.
-func _dial(t: String) -> String: return RegEx.create_from_string("(\\d{3}\\.\\d+?)0+\\b").sub(t, "$1", true)
-func _plain(s: String) -> String: return s.to_lower().replace(",", "").replace(".", "").replace("  ", " ").replace(" ", "").strip_edges()
+## The glass shows a frequency as the dial does, 121.700; spoken it is 121.7.
+static func _dial(t: String) -> String: return RegEx.create_from_string("(\\d{3}\\.\\d+?)0+\\b").sub(t, "$1", true)
+static func _plain(s: String) -> String: return s.to_lower().replace(",", "").replace(".", "").replace("  ", " ").replace(" ", "").strip_edges()
 func _give_back(pos: StringName) -> void:
 	brain.clear(); Game.staffing[pos] = "AI"; Bus.staffing_changed.emit()

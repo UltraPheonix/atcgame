@@ -53,7 +53,7 @@ func _switches(main: Node, all: Array) -> void:
 				if not tris.has(m.mesh): tris[m.mesh] = m.mesh.generate_triangle_mesh()
 				if tris[m.mesh] == null: continue
 				var inv: Transform3D = m.global_transform.affine_inverse(); var r: Dictionary = (tris[m.mesh] as TriangleMesh).intersect_segment(inv * o, inv * at)
-				if not r.is_empty(): k += 1; var key := "%s/%s" % [m.get_parent().name, m.name]; hits[key] = hits.get(key, 0) + 1; break
+				if not r.is_empty(): k += 1; var key := "%s in %s, %s" % [m.name, Game.tower.get_path_to(m.get_parent()), (m.global_transform * m.mesh.get_aabb()).size.snappedf(0.001)]; hits[key] = hits.get(key, 0) + 1; break
 		if k > 4: f.append("switch %s (%s) is covered %d%% by %s at %s" % [h.get_meta("id", h.name), h.noun(), roundi(k / 0.81), hits, Game.tower.to_local(g.origin).snappedf(0.01)])
 	print("%d switches" % n)
 

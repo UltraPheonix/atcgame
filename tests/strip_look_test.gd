@@ -22,7 +22,7 @@ func run() -> Array:
 	for i in 4:
 		var sz: Vector2 = [Vector2(0.27, 0.42), Vector2(0.531, 0.42), Vector2(0.342, 0.42), Vector2(0.387, 0.42)][i]
 		var d := Demo.new(); d.set_meta("which", str(i)); demos.append(d)
-		var p := PanelScreen.new(); p.id = "demo%d" % i; p.size_m = sz; p.content = d; p.machine = Machine.new().setup("demo", {}, Vector2(100, 100)); p.add_child(p.machine); p.add_child(d); d.visible = false
+		var p := PanelScreen.new(); p.id = "demo%d" % i; p.size_m = sz; p.content = d; p.machine = Machine.new().setup("demo", {}, Vector2(100, 100)); p.on_screen = VisibleOnScreenNotifier3D.new(); p.add_child(p.on_screen); p.add_child(p.machine); p.add_child(d); d.visible = false
 		st.add_child(p); p.set_process(false); p.position = Vector3(x + sz.x * 0.5, 0.36, 0); x += sz.x + 0.043; var s := ControlStrip.for_panel(p, {"tilt": 0.0}); p.strip = s; p.add_child(s); strips.append(s)
 	for i in 3: await tree.process_frame
 	# nothing may touch its neighbour or leave the plate
