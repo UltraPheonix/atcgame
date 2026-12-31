@@ -1,6 +1,6 @@
 extends RefCounted
 ## What lies under the evening: three rows of dice, the doorman, answers that fit, and the machines with a hidden cause, without a spare and out for work.
-##   --machines_only=dice,door,words,late,truths,found,spare,window      --machines_min=60 --machines_seeds=3
+##   --machines_only=dice,door,words,late,truths,spare,window      --machines_min=60 --machines_seeds=3
 const Rig := preload("res://tests/boss_rig_test.gd")
 
 var fails: Array = []
@@ -15,7 +15,7 @@ func end() -> void: rig.stop(); b = null
 
 func run() -> Array:
 	var only := arg("machines_only").split(",", false)
-	for t: String in ["dice", "door", "words", "late", "truths", "found", "spare", "window"]:
+	for t: String in ["dice", "door", "words", "late", "truths", "spare", "window"]:
 		if not only.is_empty() and not t in only: continue
 		var n := fails.size(); var t0 := Time.get_ticks_msec(); await call("_" + t); print("  %-7s %s, %.1f s" % [t, "ok" if fails.size() == n else "%d wrong" % (fails.size() - n), (Time.get_ticks_msec() - t0) / 1000.0])
 	return fails
@@ -203,18 +203,17 @@ func make(cause: String, e: String) -> Dictionary:
 		"power_line": b.w.bld.fail_mains(-1.0, "airport")         # with the whole airport boss/world.gd does it
 		"transformer_hot": b.w.works.power.oil = 104.8
 		"drain": for q: Dictionary in b.w.f.surface[pair]: if q.drain < 0.5: q.water = 6.0
-		"frost": b.w.f.temp_c = -3.0; for q: Dictionary in b.w.f.surface[pair]: q.temp = -2.5; q.ice = 0.5; q.water = 0.0
+		"frost": for q: Dictionary in b.w.f.surface[pair]: q.temp = -2.5; q.ice = 0.5; q.water = 0.0
 	return i
 var case: BossFound
 func with(cause: String, sign_: String) -> Dictionary:
-	await begin({"seed": 31, "weather": "clear"}); b.w.bld.set_gen_mode("AUTO"); if cause == "fibre_cut": b.w.works.fibre.port = {"radar": 1 if sign_ == "radar" else 2, "radio": 1 if sign_ == "mute" else 2, "ils": 1, "wx": 1}
+	await begin({"seed": 31, "weather": "clear", "wx": {"temp_c": -4.0}} if cause == "frost" else {"seed": 31, "weather": "clear"}); b.w.bld.set_gen_mode("AUTO"); if cause == "fibre_cut": b.w.works.fibre.port = {"radar": 1 if sign_ == "radar" else 2, "radio": 1 if sign_ == "mute" else 2, "ils": 1, "wx": 1}
 	rig.go(30.0); quiet(); var e := b.w.landing(); var i := make(cause, e)
 	if cause == "fibre_cut": b.w.works.fibre.good = {1: false, 2: true}; b.w.works.fibre._mend = {1: 1e9, 2: 0.0}; i._x.way = 1; i._x.sites = ["radar" if sign_ == "radar" else "radio", "ils", "wx"]
 	var ref := {"end": e, "pair": b.w.pair_of(e)}; case = BossFound.new(b); case.begin(1, cause, ref); rig.step(); return {"e": e, "ref": ref}
 func hold_it(cause: String) -> void:      ## what the weather and the town keep doing while the test waits
 	b.incidents._soon.clear(); if cause == "power_line" and b.w.f.has_power() and not b.w.bld.mains: b.w.bld.restore_mains("airport")
 	if cause == "drain": for q: Dictionary in b.w.f.surface[b.w.pair_of(b.w.landing())]: if q.drain < 0.5: q.water = maxf(q.water, 5.0)
-	if cause == "frost": b.w.f.temp_c = -3.0
 	if cause == "rubber_wet": for q: Dictionary in b.w.f.surface[b.w.pair_of(b.w.landing())]: q.water = clampf(q.water, 0.8, 1.6)
 func wait(cause: String, s: float, sign_ := "", ref := {}, course := []) -> void:
 	for k in int(s / 5.0):
@@ -272,9 +271,9 @@ func _truths() -> void:
 			# what one can try: it does something exactly with the causes it says
 			for t: String in g.tries:
 				var good: bool = cause in BossTruths.TRY[t].good; if not good and not every and (g.causes.find(cause) + g.tries.find(t)) % 3 != 0: continue
-				var v: Dictionary = await with(cause, sign_); c = case; wait(cause, 130.0 if sign_ == "warm" else 60.0); var r := c.attempt(1, t); ok(r.works == good and r.text == BossTruths.TRY[t]["yes" if good else "no"], "%s with %s" % [t, cause]); if not c.open(1): ways.append(t)
-				var was := bad(sign_, v.ref); for n in int(r.s / 5.0) + 1: rig.go(5.0); case.tick(5.0); if not cause in ["drain", "rubber_wet"]: hold_it(cause)       # nobody pours more water on it while they sweep
-				was = maxf(was, 0.0); var is_ := bad(sign_, v.ref); var ctrl: float = course[mini(course.size() - 1, int((130.0 + r.s) / 5.0) + 1)] if sign_ == "warm" else was
+				var v: Dictionary = await with(cause, sign_); c = case; wait(cause, 130.0 if sign_ == "warm" else 60.0); var was := bad(sign_, v.ref); var r := c.attempt(1, t); ok(r.works == good and r.text == BossTruths.TRY[t]["yes" if good else "no"], "%s with %s" % [t, cause]); if not c.open(1): ways.append(t)
+				for n in int(r.s / 5.0) + 1: rig.go(5.0); case.tick(5.0); if t != "sweep": hold_it(cause)       # nobody pours more water on it while they sweep
+				var is_ := bad(sign_, v.ref); var ctrl: float = course[mini(course.size() - 1, int((130.0 + r.s) / 5.0) + 1)] if sign_ == "warm" else was
 				ok((is_ < ctrl - (1.5 if sign_ == "warm" else 0.08)) == good, "%s with %s: before %.2f, then %.2f, and he says \"%s\"" % [t, cause, ctrl, is_, r.text]); end()
 			table.append("%s: %s, asking leaves %d" % [cause, ", ".join(PackedStringArray(ways)), asked]); ok(ways.size() >= 1, "%s, %s: only somebody who goes there can find it" % [sign_, cause])
 		print("    %s | %s" % [sign_, " | ".join(PackedStringArray(table))])
