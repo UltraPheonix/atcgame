@@ -21,7 +21,7 @@ class Connect extends BossRequestKind:
 	func _wait(r: Dictionary) -> float: return maxf(2.0, ceilf(r.x.late / 60.0))
 	func opening(r: Dictionary) -> Array:
 		var n: String = people(r.x.guess); var m: int = int(_wait(r))
-		return ["I've got %s on %s running for %s. Can it wait? %d minutes, please. It's the last one tonight." % [n, r.ref.cs2, r.ref.cs, m], "%s is late, and %s on it have to change to %s. Give me %d minutes on that one." % [r.ref.cs2, n, r.ref.cs, m], "Can you keep %s here for me? %d minutes. %s are changing from %s, and they'd never make it." % [r.ref.cs, m, BossBrain.up(n), r.ref.cs2]]
+		var g := at(r.ref.cs, r.ref.stand); return ["I've got %s on %s running for %s at %s. Can it wait? %d minutes, please. It's the last one tonight." % [n, r.ref.cs2, r.ref.cs, g, m], "%s is late, and %s on it have to change to %s at %s. Give me %d minutes on that one." % [r.ref.cs2, n, r.ref.cs, g, m], "Can you keep %s at %s for me? %d minutes. %s are changing from %s, and they'd never make it." % [r.ref.cs, g, m, BossBrain.up(n), r.ref.cs2]]
 	func asks(_r: Dictionary) -> Array: return [["sure", "Where are they now?", true], ["many", "How many is it really?", true], ["no", "And if it leaves on time?"]]
 	func reply(r: Dictionary, a: String) -> String:
 		var v := BossPromise.visit(b, {"cs": r.ref.cs2})
@@ -71,7 +71,7 @@ class Hours extends BossRequestKind:
 		var c: Variant = some(o); if c == null: return {}
 		return {"party": "airline:" + c[0].airline, "ref": {"cs": c[0].callsign, "stand": c[0].stand}, "by": b.time + clampf(c[1] * b.rng.randf_range(1.05, 1.35) + 240.0, 660.0, 1560.0), "x": {"late": c[0].late_s, "extend": b.rng.randf() < 0.35}}
 	func about(r: Dictionary) -> String: return "the crew of %s runs out of hours" % r.ref.cs
-	func opening(r: Dictionary) -> Array: return ["The crew on %s runs out at %s. If she isn't rolling by then, that plane sleeps on your gate." % [r.ref.cs, clock(r.by)], "%s. My captain's been up since four. After %s she isn't allowed to fly any more." % [r.ref.cs, clock(r.by)], "I need %s off the gate by %s. Not for me, for the crew. That's when their hours end." % [r.ref.cs, clock(r.by)]]
+	func opening(r: Dictionary) -> Array: var g := at(r.ref.cs, r.ref.stand); return ["The crew on %s at %s runs out at %s. If she isn't rolling by then, that plane sleeps on your gate." % [r.ref.cs, g, clock(r.by)], "%s, %s. My captain's been up since four. After %s she isn't allowed to fly any more." % [r.ref.cs, g, clock(r.by)], "I need %s off %s by %s. Not for me, for the crew. That's when their hours end." % [r.ref.cs, g, clock(r.by)]]
 	func asks(_r: Dictionary) -> Array: return [["extend", "Can't the captain stay longer?", true], ["sure", "How sure is that time?"], ["else", "Is there another crew?"]]
 	func reply(r: Dictionary, a: String) -> String:
 		match a:
@@ -118,7 +118,7 @@ class Fuel extends BossRequestKind:
 	func about(r: Dictionary) -> String: return "%s waits for fuel" % r.ref.cs
 	func opening(r: Dictionary) -> Array:
 		var w: String = "%s late already" % min_(r.x.late) if r.x.late > 240.0 else "and the kids are getting loud"
-		return ["%d people on %s, %s. Could the fuel truck come to us first? Just this once." % [r.x.n, r.ref.cs, w], "We're on %s and there's no truck in sight. Can you put us in front? Just today." % r.ref.cs, "%s needs fuel and nothing else. If the truck came now, we'd be out of your way." % r.ref.cs]
+		var g := at(r.ref.cs, r.ref.stand); return ["%d people on %s at %s, %s. Could the fuel truck come to us first? Just this once." % [r.x.n, r.ref.cs, g, w], "We're on %s at %s and there's no truck in sight. Can you put us in front? Just today." % [r.ref.cs, g], "%s at %s needs fuel and nothing else. If the truck came now, we'd be out of your way." % [r.ref.cs, g]]
 	func asks(_r: Dictionary) -> Array: return [["tomas", "Did you ask Tomas?", true], ["who", "Who has to wait then?"], ["why", "Why are you late?"]]
 	func reply(r: Dictionary, a: String) -> String:
 		match a:
@@ -150,24 +150,14 @@ class Horses extends BossRequestKind:
 	func find() -> Dictionary:
 		if b.w.tr == null or b.incidents.running("ill_person"): return {}
 		for v: Dictionary in b.gates._visits:
-			if v.kind != "arrival" or not v.airline in ["VTX", "NVC"] or not v.state in ["planned", "inbound"] or v.t0 < Sim.time + 780.0 or v.t0 > Sim.time + 2520.0: continue
-			return {"party": "airline:" + v.airline, "ref": {"cs": v.callsign if v.ac_id != 0 else "", "key": v.key, "type": v.type, "from": v.callsign.trim_prefix("Flight from ")}, "by": bt(v.t0) + 420.0}
-		if b.gates._visits.any(func(v: Dictionary) -> bool: return v.airline == "VTX" and v.state in ["planned", "inbound"]) or b.w.tr.pending.size() > 40: return {}
-		return {"party": "airline:VTX", "ref": {"cs": "", "key": "", "type": "B763", "from": ""}, "by": b.time + 2000.0, "x": {"invite": true}}
-	## None is on its way: this one is
-	func begin(r: Dictionary) -> void:
-		if not r.x.get("invite", false): return
-		var before: Array = b.w.tr.pending.duplicate(); b.w.tr.invite({"type": "B763", "airline": "VTX", "cargo": true}, 240.0); b.gates.plan()
-		for p: Dictionary in b.w.tr.pending: if not before.has(p):
-			if not p.has("key"): b.gates._n += 1; p.key = "in%d" % b.gates._n
-			if str(p.get("stand", "")) == "": p.stand = Airport.find_stand("B763", [], true)
-			r.ref.key = p.key; r.ref.from = {"MOSSI": "north-west", "WINDR": "north-east", "KELPP": "south-east", "HARBR": "south-west"}.get(p.fix, "west"); r.by = bt(p.slot + BossGates.TAXI_S) + 420.0
-		b.gates.refresh()
+			if v.kind != "arrival" or not v.airline in ["VTX", "NVC"] or v.ac_id == 0 or v.stand == "" or v.state != "inbound" or v.t0 < Sim.time + 480.0 or v.t0 > Sim.time + 2520.0: continue      # only a flight that has its number
+			return {"party": "airline:" + v.airline, "ref": {"cs": v.callsign, "stand": v.stand, "key": v.key, "type": v.type, "from": v.callsign.trim_prefix("Flight from ")}, "by": bt(v.t0) + 420.0}
+		return {}
 	func _visit(r: Dictionary) -> Dictionary: return BossPromise.visit(b, r.ref)
 	func _name(r: Dictionary) -> String: return r.ref.cs if r.ref.cs != "" else "the %s from the %s" % ["767" if r.ref.type == "B763" else r.ref.type, str(r.ref.from).trim_prefix("the ")]
 	func about(r: Dictionary) -> String: return "animals on %s" % _name(r)
 	func _in(r: Dictionary) -> String: var v := _visit(r); return min_(maxf(60.0, v.t0 - Sim.time)) if not v.is_empty() else "half an hour"
-	func opening(r: Dictionary) -> Array: return ["I've got eleven horses on %s, at the gate in %s. They have to be off that plane fast. Where do you want us?" % [_name(r), _in(r)], "Listen, %s has horses in it. Eleven. In %s I need a stand, a real one, where a truck can get next to it." % [_name(r), _in(r)]]
+	func opening(r: Dictionary) -> Array: var g := at(r.ref.cs, r.ref.stand); return ["I've got eleven horses on %s. We're down for %s, in %s, and they have to be off that plane fast. Can you keep us a cargo stand?" % [r.ref.cs, g, _in(r)], "Listen, %s has horses in it. Eleven. You've put us on %s, in %s. I need one where a truck can get next to it." % [r.ref.cs, g, _in(r)]]
 	func asks(_r: Dictionary) -> Array: return [["long", "How long can they stand it?"], ["truck", "Who fetches them?", true], ["vet", "Is there a vet?"]]
 	func reply(_r: Dictionary, a: String) -> String:
 		match a:

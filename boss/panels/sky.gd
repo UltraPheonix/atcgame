@@ -24,11 +24,11 @@ func paint() -> void:
 		draw_arc(_c, q * _ppn, 0, TAU, 96, UiKit.M_RING.lightened(0.10), 1.5, true); if q * _ppn < r.size.y * 0.5 - 14.0: put(_c.x - 20, _c.y - q * _ppn - 12, 40, 24, str(q), 20, UiKit.M_RING_NO, false, UiKit.CENTER)
 	for p: String in Airport.PAIRS: var z: float = Airport.PAIRS[p].z; draw_line(_px(Vector3(-3200, 0, z)), _px(Vector3(3200, 0, z)), UiKit.M_THR, 2.5, true)
 	# the planes
-	var least := INF; _labels.begin()
+	_labels.begin()
 	for a: Aircraft in Sim.aircraft:
 		if a.on_ground or a.phase == PH.CRASHED: continue
 		var p := _px(a.pos); if not r.grow(-6).has_point(p): continue
-		var col := UiKit.BAD if a.emergency != "" else UiKit.ac_color(a); var arr: bool = a.is_arrival and a.phase != PH.CLIMB; if arr and a.fuel_min > 0.0: least = minf(least, a.fuel_min)
+		var col := UiKit.BAD if a.emergency != "" else UiKit.ac_color(a); var arr: bool = a.is_arrival and a.phase != PH.CLIMB
 		var low: bool = arr and a.fuel_min > 0.0 and a.fuel_min < 30.0; var v := Vector2(sin(deg_to_rad(a.heading)), -cos(deg_to_rad(a.heading))); draw_line(p, p + v * 20.0, col, 2.0, true); draw_rect(Rect2(p - Vector2(5, 5), Vector2(10, 10)), col)
 		var t := ("%d min fuel" % int(a.fuel_min) if a.fuel_min > 0.0 else "") if o.fuel and arr else "%s ft" % UiKit.thousands(int(round(a.pos.y / 0.3048 / 100.0)) * 100); _labels.add(a.id, p, a.callsign, t, "arr" if arr else "dep", {"r": 10.0, "to": p + v * 20.0, "col2": UiKit.BAD if a.emergency != "" else UiKit.TEXT, "prio": 5 if low else 0})
 	# those outside
@@ -40,7 +40,7 @@ func paint() -> void:
 	var fact := "%d miles, %s" % [int(far), "clear" if cells.is_empty() else "rain about"]; var col := UiKit.DIM
 	if not near.is_empty(): fact = "storm, " + _when(near); col = UiKit.WAIT
 	elif n > 0: fact = "%d waiting outside" % n; col = UiKit.WAIT if n > 3 else UiKit.DIM
-	if least < 30.0: fact = "one has %d min of fuel" % int(least); col = UiKit.WAIT
+	var least: Array = b.clerk.least_fuel() if b != null else []; if not least.is_empty() and least[1] < 30.0: fact = "%s has %d min of fuel" % [least[0], int(least[1])]; col = UiKit.WAIT
 	top("Sky", fact, col); var x := 14.0
 	for q: Array in [["30 mi", "range", 30], ["60 mi", "range", 60], ["Rain", "rain", null], ["Waiting", "holding", null], ["Fuel", "fuel", null]]:
 		var w := UiKit.width(q[0], 21) + 26.0; var on: bool = o[q[1]] == q[2] if q[2] != null else o[q[1]]; button(Rect2(x, size.y - 46, w, 38), q[0], func() -> void: hand._put(o, q[1], q[2] if q[2] != null else not o[q[1]], "sky"), {"on": on, "sz": 21}); x += w + (6.0 if q[0] != "60 mi" else 18.0)

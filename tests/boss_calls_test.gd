@@ -17,6 +17,9 @@ func _ends() -> void:
 	ok(not p.may_ring(), "the next one rings at once"); go(BossPhones.APART + 2.0); ok(p.may_ring(), "it never gets quiet")
 	# put down without a word
 	c = p.call_in(3); p.pick_up(c.id); p.hang_up(c.id); ok(_asks() == 1, "answered on the screen, and he is gone before one has read a word"); go(4.0); p.hang_up(c.id); go(1.0); ok(_asks() == 0 and _rings() == 0, "he has hung up, and the question still stands there")
+	# an airline names the flight and its gate, and whoever calls says it once
+	var said := []; b.line.connect(func(_w: String, t: String, _h: String) -> void: said.append(t)); c = p.call_in(1); var a := p._waits(); ok(a != null and c.text.contains(a.callsign) and c.text.contains("gate " + a.stand), "which flight, which gate? " + c.text); var was: float = a.sched_time
+	p.pick_up(c.id); b.answer(b.decisions[0].id, "yes"); go(3.0); ok(said.count(c.text) == 1, "he says it %d times" % said.count(c.text)); ok(a.sched_time > was + 500.0, "another plane waits, not %s" % a.callsign); print("  “%s”" % c.text)
 	# nobody answers the question, nobody goes to the telephone
 	c = p.call_in(1); p.pick_up(c.id); go(140.0); ok(_asks() == 0, "the question never goes away"); c = p.call_in(7); go(95.0); ok(_rings() == 0 and [c.id, "gave up"] in how, "it rings for ever")
 	# three questions already: he goes on ringing and is not lost
@@ -39,7 +42,7 @@ func _hour(bot: String, new_ones: bool) -> void:
 	if rig != null: rig.stop()
 	rig = Rig.new(); b = await rig.start({"hour": 16.5, "seed": int(args.get("seed", "101")), "boss_level": args.get("level", "normal"), "boss_bot": bot}); q = BossRequests.new(b); if new_ones: b.phones.requests = q; q.on = true
 	var minutes := float(args.get("minutes", "60")); var rings := []; var notes := [0]; var bad := {}; var ended := -1e9
-	b.rang.connect(func(c: Dictionary) -> void: rings.append([b.time, c.name, c.about])); b.event.connect(func(e: Dictionary) -> void: if str(e.text).begins_with("Grace: "): notes[0] += 1)
+	b.rang.connect(func(c: Dictionary) -> void: rings.append([b.time, c.name, c.about])); b.book.written.connect(func(e: Dictionary) -> void: if str(e.key).begins_with("caller:") and e.who == "liaison": notes[0] += 1)
 	var urgent := func(c: Dictionary) -> bool: return new_ones and int(c.id) >= BossRequests.FIRST and q._kind(q.one(c.id)).urgent
 	var seen := 0; var t := b.time + minutes * 60.0
 	while b.time < t:

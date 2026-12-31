@@ -112,11 +112,11 @@ func _form(key: String, l: Array) -> String:
 	_forms[key] = n; return l[n]
 func pick_up(id: int) -> Dictionary:
 	var r := one(id); if r.is_empty() or r.state != "rings": return b.no("They've hung up.")
-	var k := _kind(r); var again: bool = r.calls > 1; r.state = "open"; r.since = b.time; var t: String = "You said you'd call. So? " if r.get("waited", false) else ("Me again. " if again else ""); t += r.first if again and r.has("first") else _form(r.kind, k.opening(r))
-	if not again: r.first = t; _note(r, t)
+	var k := _kind(r); var again: bool = r.calls > 1; r.state = "open"; r.since = b.time; var said: bool = again and r.has("first"); var t: String = ("You said you'd call. So?" if r.get("waited", false) else "Me again. So?") if said else _form(r.kind, k.opening(r))      # what he wants he says once. After that it stands on the card
+	if not said: r.first = t; _note(r, t)
 	# with somebody who trusts you he says more than he has to
-	if r.told.is_empty(): for a: Array in k.asks(r): if a.size() > 2 and a[2] and b.rng.randf() < lerpf(0.0, 0.8, clampf((trust(r.party) - 45.0) / 45.0, 0.0, 1.0)): t += " " + _tell(r, a[0]); break
-	r.waited = false; _says(r, t); _emit(r); return {"ok": true, "text": t, "card": card(id)}
+	if not said and r.told.is_empty(): for a: Array in k.asks(r): if a.size() > 2 and a[2] and b.rng.randf() < lerpf(0.0, 0.8, clampf((trust(r.party) - 45.0) / 45.0, 0.0, 1.0)): t += " " + _tell(r, a[0]); break
+	r.waited = false; r.shown = r.first if said else t; _says(r, t); _emit(r); return {"ok": true, "text": t, "card": card(id)}
 func _note(r: Dictionary, t: String) -> void: r.fact = book.fact(_key(r), t, r.who, "told")
 func _key(r: Dictionary) -> String: return "caller:" + r.party
 ## What about: the plane, the runway, the machine, so that the other screens find it
@@ -137,7 +137,7 @@ func card(id: int) -> Dictionary:
 	if r.party != "own:bea" and not r.get("called_back", false): o.append({"id": "later", "label": "I'll call you back.", "note": "Before %s" % b.clock(_ring_by(r)), "ok": true})
 	# one question at a time and one name, whoever has his hands free: more than MOST lines do not go on the glass
 	var l: Array = k.hands(r).filter(func(p: String) -> bool: return b.staff.p.has(p) and not b.staff.p[p].state in ["away", "aside"]); var free := l.filter(func(p: String) -> bool: return not b.staff.busy(p)); if not l.is_empty(): var p: String = free[0] if not free.is_empty() else l[0]; o.append({"id": "to:" + p, "label": _to_words(r, p), "note": _able(p), "ok": true})
-	o.append({"id": "no", "label": "No.", "note": "", "ok": true}); return {"id": id, "who": r.who, "name": name_of(r.party), "text": r.text, "options": o, "asks": n}
+	o.append({"id": "no", "label": "No.", "note": "", "ok": true}); return {"id": id, "who": r.who, "name": name_of(r.party), "text": r.get("shown", r.text), "options": o, "asks": n}
 func _to_words(r: Dictionary, p: String) -> String: return "You decide when, Bea." if r.party == "own:bea" and p == "bea" else "%s sees to it." % OWN[p]
 func _able(p: String) -> String: var x: Dictionary = b.staff.p.get(p, {}); return "" if x.is_empty() else ("Busy: " + x.doing if b.staff.busy(p) and x.doing != "" else ("Very tired" if x.tired > 72.0 else ""))
 func _ring_by(r: Dictionary) -> float: return b.time + clampf((r.by - b.time) * 0.45, 180.0, 360.0)
@@ -149,11 +149,11 @@ func say(id: int, option: String) -> Dictionary:
 	match what:
 		"ask":
 			if not k.asks(r).any(func(a: Array) -> bool: return a[0] == which): return b.no("What?")
-			r.asked.append(which); var t: String = k.reply(r, which) if which in r.told else _tell(r, which); _says(r, t); _emit(r); return {"ok": true, "text": t, "card": card(id)}
+			r.asked.append(which); var t: String = k.reply(r, which) if which in r.told else _tell(r, which); r.shown = t; _says(r, t); _emit(r); return {"ok": true, "text": t, "card": card(id)}
 		"yes": return _agree(r, k.yes(r), "")
 		"but":
 			for m: Dictionary in k.buts(r): if m.id == which:
-				if trust(r.party) < float(m.get("need", 0.0)): r.refused = r.get("refused", []) + [which]; _says(r, m.get("refuse", "No. That doesn't help me.")); _emit(r); return {"ok": false, "text": r.text, "card": card(id)}
+				if trust(r.party) < float(m.get("need", 0.0)): r.refused = r.get("refused", []) + [which]; r.shown = m.get("refuse", "No. That doesn't help me."); _says(r, r.shown); _emit(r); return {"ok": false, "text": r.text, "card": card(id)}
 				return _agree(r, m, which)
 			return b.no("What?")
 		"later":
@@ -199,7 +199,7 @@ func back(id: int) -> Dictionary:
 ## A word with them: they say how it looks from their side. Whoever waits for your call gets it
 func ring(id: int) -> Dictionary:
 	var r := one(id); if r.is_empty(): return b.no("Nobody answers.")
-	if r.state == "callback": book.settle(r.word, "kept"); r.state = "open"; r.since = b.time; r.word = 0; _says(r, _form("ah", ["There you are. So, what do you say?", "Good that you call. And?", "I was waiting. Yes or no?"])); _emit(r); return {"ok": true, "text": r.text, "card": card(id)}
+	if r.state == "callback": book.settle(r.word, "kept"); r.state = "open"; r.since = b.time; r.word = 0; r.shown = r.get("first", r.text); _says(r, _form("ah", ["There you are. So, what do you say?", "Good that you call. And?", "I was waiting. Yes or no?"])); _emit(r); return {"ok": true, "text": r.text, "card": card(id)}
 	if r.state == "promised": var l := look(r); r.rung = true; _says(r, "I can wait until %s." % b.clock(r.due) if l.state != "on" else "Looks good from here."); _emit(r); return b.yes(r.text)
 	return b.no("They're not on the phone now.")
 

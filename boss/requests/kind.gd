@@ -17,6 +17,8 @@ var points := 0.6                        ## at most, when it is kept
 var desk := false                        ## somebody of your own who comes to your desk
 
 func _init(brain: BossBrain, all: BossRequests) -> void: b = brain; q = all
+## Where this flight stands or will stand, as everybody says it: "gate 12", "stand 53". An airline always names the flight and its gate
+func at(cs: String, stand := "") -> String: var a: Aircraft = Sim.find(cs); return BossPromise.spot(a.stand if a != null and a.stand != "" else stand)
 
 ## A real case now: {party, who, ref, by, x}, or {}
 func find() -> Dictionary: return {}

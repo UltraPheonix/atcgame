@@ -11,18 +11,6 @@ const PATIENCE := 200.0                  ## s: then they settle it themselves, a
 const DESKS := ["TWR", "GND", "DEL", "APP"]
 ## what holds while it is in force: [what the controllers do, how it reads on the glass]
 const ORDERS := {"space": ["APP", "more room between planes"], "close": ["APP", "closer together"], "no_landing": ["APP", "nobody lands"], "no_takeoff": ["TWR", "departures are held"], "no_push": ["GND", "nobody pushes back"], "no_clearance": ["DEL", "no clearances"]}
-## how each of them talks when it is quiet, when it is busy, when it is too much, and when they do not want to say it
-const MANNER := {
-	"walter": {"calm": ["Quiet. My coffee is still hot, that tells you everything.", "Nothing much. I'm watching the birds."], "busy": ["Busy, but it's running.", "Plenty to do. I've seen worse."], "over": ["It's too much. I'm repeating myself, and that's how mistakes happen.", "Honestly? I'm only reacting now, not planning."], "short": ["It's fine.", "I'm managing."]},
-	"ingrid": {"calm": ["All quiet. The sequence is clean.", "Easy. Nice gaps, everybody is listening."], "busy": ["Full, but under control.", "Tight. As long as nobody gets creative, it works."], "over": ["No. I'm running out of sky up here.", "Not good. I've started to turn people away from the final."], "short": ["Under control.", "I'm busy. Later."]},
-	"samuel": {"calm": ["All good down here! You could land a kite on my taxiways.", "Really quiet. Nice for once."], "busy": ["Lots of moving parts, but they're all moving.", "Busy! I like it. Ask me again in ten minutes."], "over": ["I've got them nose to tail, and I'm not sure who I've talked to.", "It's a mess, to be honest. I'm going in circles."], "short": ["Yeah. Fine.", "It's okay."]},
-	"noor": {"calm": ["Everything is written and checked. I'm waiting for work.", "Quiet. I'm sorting tomorrow's flight plans."], "busy": ["A lot of paper, but I'm keeping up.", "It's coming in faster than I'd like, but it's right."], "over": ["I can't check everything twice any more, and that worries me.", "Too many at once. Some of them have been waiting a long time."], "short": ["It's all right.", "I'm fine, thank you."]},
-	"elif": {"calm": ["Easy. Give me something harder.", "Nothing going on. I'm ready for more."], "busy": ["Good pace. I like it like this.", "Busy, and it's going well."], "over": ["Okay, this is more than I can do well.", "I'm behind. I hate saying that."], "short": ["I've got it.", "No problem here."]},
-	"jonas": {"calm": ["Good, I think! Walter says I'm doing fine.", "Quiet. That's nice, I can look things up."], "busy": ["It's a lot, but I'm keeping my list.", "Um, busy. But I know where everybody is."], "over": ["I'm not sure I can do this alone. Really.", "I've lost the picture a bit. Could somebody sit with me?"], "short": ["It's fine. I think.", "Yes. All good."]},
-}
-const THANKS := {"walter": ["Thirty years, and it still does me good to hear that.", "Go on. But thanks."], "ingrid": ["Thank you. That helps more than you think.", "Good to know that somebody notices."], "samuel": ["Hey, thanks! That's going on the fridge.", "Means a lot, boss."], "noor": ["That's kind of you. Thank you.", "Thank you. I do try."], "elif": ["Thanks. Does that go in my file?", "I know. But it's nice to hear."], "jonas": ["Really? Thank you!", "That... thanks. I was worried."],
-	"olav": ["Thanks. Tell that to the machine.", "Good. I'll be here."], "bea": ["Thanks. It's still ticking, that's what counts.", "You're welcome. Now let me work."], "ops1": ["Thanks. It's cold out here, so that's welcome.", "Any time."], "electric": ["Thanks. Nobody says that to the electrician, normally.", "Cheers. I'll check it once more tomorrow."], "guard": ["Thank you. That's the job.", "Appreciated."], "chief": ["I'll pass it on to the crew.", "Thank you. They earned it."], "ramp": ["I'll tell them. They're soaked, they'll be glad.", "Thanks. We're not done yet, though."], "tug": ["Ha. Thanks.", "You're welcome."], "snow": ["Thanks. Call when it snows.", "Good to hear."], "liaison": ["Thank you. Now drink some water.", "That's sweet. The phone's about to ring again."]}
-
 var b: BossBrain
 var waiting := {}                        ## id -> {text, options: [{id, label, do: Callable}], t}
 var force := {}                          ## order -> the time it began
@@ -83,44 +71,47 @@ func _says(id: String, t: String) -> void: if t != "": b.say(id, t, "radio")
 ## Somebody comes to the boss and wants to know something. options: [[id, label, Callable], ...]
 func ask(id: String, matter: String, text: String, options: Array) -> void:
 	if waiting.has(id): return
-	_told[id + matter] = b.time; waiting[id] = {"text": text, "options": options.map(func(o: Array) -> Dictionary: return {"id": o[0], "label": o[1], "do": o[2]}), "t": b.time, "matter": matter}; _says(id, text); b.touch("staff")
+	_told[id + matter] = b.time; if not b.lines._mine.has(text): for g: Array in BossPhrases.SAME: if text in g: var t := _pick(g); b.lines._swap(text, t); text = t
+	waiting[id] = {"text": text, "options": options.map(func(o: Array) -> Dictionary: return {"id": o[0], "label": o[1], "do": o[2]}), "t": b.time, "matter": matter}; _says(id, text); b.touch("staff")
 func _since(id: String, matter: String) -> float: return b.time - float(_told.get(id + matter, -9e9))
 
 # ------------------------------------------------------------------ what they answer
-func _pick(l: Array) -> String: return str(l[b.rng.randi() % l.size()])
+## The words are in boss/minds/phrases.gd, and boss/lines.gd sees to it that nobody says the same thing all evening
+func _pick(l: Array, o := {}) -> String: return b.lines.pick(l, o)
+func _by(id: String, act: String, o := {}) -> String: return b.lines.by(id, act, o)
 func _over(id: String) -> bool: var d: String = b.staff.p[id].desk; return d != "" and b.staff.load_of(d) > 0.8
 ## Does he tell you how it really is? People who like you do.
 func _open(id: String) -> bool: var x: Dictionary = b.staff.p[id]; return x.bond * 0.7 + x.mood * 0.3 > 38.0
 static func _n(n: int, what := "") -> String: return ("%s %s" % [["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][n] if n < 10 else str(n), what + ("s" if n != 1 and what != "" else "")]).strip_edges()
 func _how(id: String) -> String:
 	var x: Dictionary = b.staff.p[id]; var d: String = x.desk
-	if d == "": return _pick(["Tired, but I'm around.", "I could use a rest."] if x.tired > 60.0 else ["Good. Send me somewhere.", "All right. Waiting for work.", "Fine, thanks."])
-	var l: float = b.staff.load_of(d); var m: Dictionary = MANNER.get(id, MANNER.elif); if x.ill: return "I don't feel well. I'm not sure I should be sitting here."
-	if l > 0.5 and not _open(id): return _pick(m.short)
-	var q: Dictionary = b.w.desk_queue(d); var s := _pick(m.calm if l < 0.36 else (m.busy if l < 0.8 else m.over))
+	if d == "": return _by(id, "worn" if x.tired > 60.0 else "free")
+	var l: float = b.staff.load_of(d); if x.ill: return _by(id, "ill")
+	if l > 0.5 and not _open(id): return _by(id, "short")
+	var q: Dictionary = b.w.desk_queue(d); var s := _by(id, "calm" if l < 0.36 else ("busy" if l < 0.8 else "over"))
 	if l >= 0.36 and q.planes > 1: s += " " + BossBrain.up(_n(q.planes, "plane")) + (", %s for an answer." % (_n(q.waiting) + (" waits" if q.waiting == 1 else " wait")) if q.waiting > 0 else ".")
-	for k: String in force: if ORDERS[k][0] == d and b.time - force[k] > 60.0: s += " " + {"no_takeoff": "And I'm still holding everybody at the runway.", "no_push": "And nobody is moving off the gates, as you wanted.", "no_clearance": "And I've stopped the clearances, as you wanted.", "space": "The extra room helps.", "close": "They're close together. I don't want to do this for long.", "no_landing": "They're all circling, burning fuel."}[k]; break
-	if x.tired > 64.0: s += _pick([" And I've been sitting here for hours.", " My eyes are getting tired, though."])
+	for k: String in force: if ORDERS[k][0] == d and b.time - force[k] > 60.0: s += " " + {"no_takeoff": _pick(["And I'm still holding everybody at the runway.", "The departures are still waiting for your word."]), "no_push": _pick(["And nobody's leaving the gates, like you said.", "The gates are full of people who'd like to go."]), "no_clearance": _pick(["And the clearances are on hold, like you said.", "I've still got a pile I'm not allowed to read out."]), "space": _pick(["The extra room helps.", "Seven miles is a different life."]), "close": _pick(["They're close together. I don't want to do this for long.", "It's tight up there. How long do you need it like this?"]), "no_landing": _pick(["They're all circling, burning fuel.", "Nobody's landing, and they keep asking why."])}[k]; break
+	if x.tired > 64.0: s += _by(id, "tired_too")
 	return s
 func _need(id: String) -> String:
-	var x: Dictionary = b.staff.p[id]; var d: String = x.desk; if d == "": return "Nothing. Just tell me where to go."
-	if x.tired > 66.0: return _pick(["Ten minutes away from this screen.", "Somebody to take over for a bit. I need air."])
-	if b.staff.load_of(d) > 0.8: return "Fewer planes, or somebody next to me who listens in." if b.staff.helper.get(d, "") == "" else "Fewer planes. Two of us aren't enough."
-	if not Sim.closed_runways.is_empty() and d in ["TWR", "APP", "GND"]: return "That runway back. Everything goes through one door now."
-	if d == "APP" and b.w.f != null and not b.w.f.ils_ok(b.w.landing()): return "The landing beam. I have to talk every single one of them down."
+	var x: Dictionary = b.staff.p[id]; var d: String = x.desk; if d == "": return _by(id, "need_rest" if x.tired > 66.0 else "need_idle")
+	if x.tired > 66.0: return _by(id, "need_rest")
+	if b.staff.load_of(d) > 0.8: return _by(id, "need_less" if b.staff.helper.get(d, "") == "" else "need_less2")
+	if not Sim.closed_runways.is_empty() and d in ["TWR", "APP", "GND"]: return _by(id, "need_rwy")
+	if d == "APP" and b.w.f != null and not b.w.f.ils_ok(b.w.landing()): return _by(id, "need_ils")
 	if d == "GND":
 		for a: Aircraft in Sim.aircraft: if a.tags.has("boss_wait") and a.stand != "" and b.w.at_stand(a.stand) != null: return "A free gate. %s has landed and somebody is still standing on %s." % [a.callsign, a.stand]
-	return _pick(["Nothing right now. Just tell me early when something closes.", "Nothing. If it stays like this, I'm happy.", "I'm good. Thanks for asking."])
+	return _by(id, "need_none")
 func _see() -> String:
 	var o := []; var hold := Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.phase == Aircraft.Phase.HOLD_SHORT).size(); var x := b.w.wx()
-	if x.vis_sm < 1.5: return "Nothing. I can hear them, but I can't see them. That's fog for you."
+	if x.vis_sm < 1.5: return b.lines.by("", "see_fog")
 	for i: Dictionary in b.incidents.open():
 		if o.size() >= 2 or BossWorld.level(i.place) != 99 or i.place == "out": continue
-		o.append(["there's something going on %s" % b.w.spot(i.place), "I can see lights %s" % b.w.spot(i.place)][b.rng.randi() % 2] if i.owner == "" else "somebody is working %s" % b.w.spot(i.place))
+		o.append(_pick(["there's something going on %s", "something isn't right %s", "people are standing around %s"]) % b.w.spot(i.place) if i.owner == "" else _pick(["somebody's working %s", "I can see one of ours %s"]) % b.w.spot(i.place))
 	if hold > 1: o.append("%s are lined up at the runway" % _n(hold))
 	if x.precip == "snow": o.append("the snow is starting to stick")
-	elif x.precip != "none" and x.precip_rate > 4.0: o.append("the rain is coming down hard")
-	if o.is_empty(): return _pick(["A nice evening. Everybody is where they should be.", "Nothing unusual. Two rabbits by the fence.", "All clear, right out to the hills."])
+	elif x.precip != "none" and x.precip_rate > 0.6: o.append("the rain is coming down hard")
+	if o.is_empty(): return b.lines.by("", "see_none")
 	return BossBrain.up(", and ".join(PackedStringArray(o.slice(0, 2)))) + "."
 func _reply(id: String, what: String) -> void:
 	var x: Dictionary = b.staff.p.get(id, {}); if x.is_empty(): return
@@ -130,10 +121,10 @@ func _reply(id: String, what: String) -> void:
 		"need": _says(id, _need(id))
 		"see": _says(id, _see())
 		"thanks": _thank(id)
-		"helper": var c := _spare(d); if not c.is_empty(): b.staff.help(d, c.id); _says(id, _pick(["Good. Two pairs of ears.", "Thanks, that helps.", "I won't say no to that."])); x.bond = minf(100.0, x.bond + 2.0)
+		"helper": var c := _spare(d); if not c.is_empty(): b.staff.help(d, c.id); _says(id, _by(id, "helped")); x.bond = minf(100.0, x.bond + 2.0)
 		"relief":
-			var c := _spare(d); if c.is_empty(): _says(id, _pick(["Who's taking over? Everybody's busy.", "I'd love to, but there's nobody to take over."])); return
-			if x.tired < 25.0 and b.staff.load_of(d) < 0.85: _object(id, _pick(["I only just sat down. Do you really want me out?", "Now? I'm wide awake."]), func() -> void: b.staff.relieve(d, c.id, true))
+			var c := _spare(d); if c.is_empty(): _says(id, _by(id, "nobody")); return
+			if x.tired < 25.0 and b.staff.load_of(d) < 0.85: _object(id, _by(id, "too_soon"), func() -> void: b.staff.relieve(d, c.id, true))
 			else: b.staff.relieve(d, c.id, true); x.bond = minf(100.0, x.bond + 1.5)
 		"space", "close", "no_landing", "normal", "no_takeoff", "go_takeoff", "no_push", "go_push", "no_clearance", "go_clearance", "turn": _told_to(id, what)
 		"where": _says(id, _where(id))
@@ -141,42 +132,44 @@ func _reply(id: String, what: String) -> void:
 		"sees": _says(id, _sees(id))
 		"ramp": _says(id, _ramp())
 		"faster":
-			var t: Dictionary = x.task; if t.is_empty(): _says(id, "I'm done already."); return
-			if t.get("pushed", false): _says(id, _pick(["I'm going as fast as I can. Every call makes it slower.", "I heard you the first time."])); x.mood = maxf(0.0, x.mood - 3.0); return
-			if x.tired > 60.0 or x.bond < 35.0: _object(id, "I can, but then I don't check it twice. Is that what you want?", _push.bind(id)); return
+			var t: Dictionary = x.task; if t.is_empty(): _says(id, _by(id, "done_already")); return
+			if t.get("pushed", false): _says(id, _by(id, "pushed")); x.mood = maxf(0.0, x.mood - 3.0); return
+			if x.tired > 60.0 or x.bond < 35.0: _object(id, _by(id, "push_no"), _push.bind(id)); return
 			_push(id)
 		"drop":
-			if x.task.is_empty(): _says(id, "I'm not on anything."); return
-			_object(id, _pick(["Then it stays as it is, half done. Sure?", "I'm in the middle of it. Are you sure?"]), func() -> void: b.staff.call_off(id))
+			if x.task.is_empty(): _says(id, _by(id, "nothing_on")); return
+			_object(id, _by(id, "drop"), func() -> void: b.staff.call_off(id))
 func _push(id: String) -> void:
 	var x: Dictionary = b.staff.p[id]; if x.task.is_empty(): return
-	x.task.pushed = true; x.task.left *= 0.72; x.tired = minf(100.0, x.tired + 7.0); x.mood = maxf(0.0, x.mood - 2.0); _says(id, _pick(["I'll try. No promises.", "All right. Then leave me alone for a minute.", "OK. Cutting corners."]))
+	x.task.pushed = true; x.task.left *= 0.72; x.tired = minf(100.0, x.tired + 7.0); x.mood = maxf(0.0, x.mood - 2.0); _says(id, _by(id, "hurry" if b.lines._used.get("hurry" + id, -9e9) < b.time - 1500.0 else "push")); b.lines._used["hurry" + id] = b.time
 func _thank(id: String) -> void:
 	var x: Dictionary = b.staff.p[id]; var gone: float = b.time - float(_thanked.get(id, -9e9)); _thanked[id] = b.time
-	if gone < 900.0: _says(id, _pick(["You said that already.", "OK, now I'm getting suspicious.", "Thanks. Again."])); return
-	if x.mood < 25.0: _says(id, _pick(["Doesn't feel like it, but thanks.", "Nice of you. It was still a bad evening."]))
-	else: _says(id, _pick(THANKS.get(id, ["Thanks.", "Good to hear."])))
+	if gone < 900.0: _says(id, _by(id, "thanked")); return
+	if x.mood < 25.0: _says(id, _by(id, "thanks_low"))
+	else: _says(id, _by(id, "thanks"))
 	x.mood = minf(100.0, x.mood + 8.0); x.bond = minf(100.0, x.bond + 4.0); x.talked = b.time
 func _where(id: String) -> String:
-	var x: Dictionary = b.staff.p[id]; var at := b.w.spot(x.place); var s := b.span(x.left_s)
-	return ["Still on my way. I'll be %s in %s." % [at, s], "Not there yet. %s, then I'm %s." % [BossBrain.up(s), at]][b.rng.randi() % 2] if x.state == "way" else BossBrain.up(at) + "."
+	var x: Dictionary = b.staff.p[id]; return _by(id, "where_way" if x.state == "way" else "where", {"at": b.w.spot(x.place), "t": b.span(x.left_s)})
 func _long(id: String) -> String:
-	var s: float = b.staff.left(id); if s <= 20.0: return "Nearly done."
-	var t := BossBrain.up(b.span(s * b.rng.randf_range(0.8, 1.25))); return _pick([t + ", if nothing else breaks.", t + ", more or less.", t + ". Maybe less."])
+	var s: float = b.staff.left(id); if s <= 20.0: return _by(id, "soon")
+	return _by(id, "long", {"t": b.span(s * b.lines.rng.randf_range(0.8, 1.25))})
 func _sees(id: String) -> String:
-	var x: Dictionary = b.staff.p[id]; var i: Dictionary = b.incidents.get_one(int(x.task.get("incident", 0))); if x.state == "way": return "Ask me when I'm there."
-	if i.is_empty(): return "Like every other time. It'll be fine."
-	return str(i._k.say[mini(int(i.stage), 3)])
+	var x: Dictionary = b.staff.p[id]; var i: Dictionary = b.incidents.get_one(int(x.task.get("incident", 0))); if x.state == "way": return _by(id, "sees_way", {"t": b.span(x.left_s)})
+	if i.is_empty(): return _by(id, "sees_job")
+	# what it is he has told already, or somebody else has: now how it stands, and what he does about it
+	var nd: Dictionary = i._needs[x.task.need] if int(x.task.get("need", -1)) >= 0 else {}; var part: float = 1.0 - float(x.task.left) / maxf(1.0, float(x.task.work)); var job := BossBrain.low(str(nd.get("text", x.task.get("text", ""))))
+	if b.ops.of(i) != null or not b.lines._told.has(BossLines._id(i, mini(int(i.stage), 3))): return str(i._k.say[mini(int(i.stage), 3)])
+	return _by(id, "sees_half" if part > 0.55 else ("sees_worse" if i.stage >= 2 and i._hold > 0.5 and i.trend == "worse" else "sees_held"), {"job": job})
 func _ramp() -> String:
 	var bad := []; for k: String in BossRamp.KINDS: var q: Dictionary = b.ramp.crew_state(k); if q.waiting > 0: bad.append([q.waiting, k])
 	var stop := b.ramp.stopped(); if stop != "": return "Empty. Nobody goes out there while it's flashing."
-	if bad.is_empty(): return _pick(["Good. Everybody who needs a truck has one.", "Running like a watch, touch wood."])
+	if bad.is_empty(): return b.lines.by("ramp", "ramp_good")
 	bad.sort_custom(func(l: Array, r: Array) -> bool: return l[0] > r[0]); var t: Dictionary = b.ramp._queue(bad[0][1])[0]
 	return {"fuel": "I'm short of fuel trucks. %s waiting, %s is next.", "bags": "Not enough hands for the bags. %s waiting, %s is next.", "clean": "The cleaners can't keep up. %s waiting, %s is next."}[bad[0][1]] % [BossBrain.up(_n(bad[0][0], "plane")), t.cs]
 ## With a reason against it. The boss can insist; that costs a little of their liking
 func _object(id: String, text: String, f: Callable, other := []) -> void:
 	var o := [["do", "Do it anyway", func() -> void: _insist(id); f.call()]]; if not other.is_empty(): o.append(other)
-	o.append(["leave", "You're right, leave it", func() -> void: _says(id, _pick(["Good.", "Thanks.", "OK, carrying on."])); b.staff.p[id].bond = minf(100.0, b.staff.p[id].bond + 1.5)]); ask(id, "object", text, o)
+	o.append(["leave", "You're right, leave it", func() -> void: _says(id, _by(id, "kept")); b.staff.p[id].bond = minf(100.0, b.staff.p[id].bond + 1.5)]); ask(id, "object", text, o)
 func _insist(id: String) -> void: var x: Dictionary = b.staff.p[id]; x.bond = maxf(0.0, x.bond - 3.0); x.mood = maxf(0.0, x.mood - 4.0)
 
 # ------------------------------------------------------------------ instructions to the desks
@@ -185,11 +178,11 @@ func _told_to(id: String, what: String) -> void:
 	match what:
 		"space":
 			if force.has("space"): _says(id, "They already have it. Any more and Center gets angry."); return
-			_on("space"); _says(id, _pick(["Good idea. Seven miles instead of five. It'll take a few minutes until you see it.", "All right, I'm stretching them out."]))
+			_on("space"); _says(id, _by(id, "space"))
 		"close":
 			if force.has("close"): _says(id, "Closer than this isn't allowed."); return
 			var why := "In this visibility? If one of them needs longer on the runway, the next one has to go around." if wx.vis_sm < 3.0 else ("The runway is wet, they need longer to get off it. I'd rather not." if wx.precip != "none" else ("I'm at my limit as it is. Closer means faster, and I can't talk any faster." if b.staff.load_of("APP") > 0.72 else ""))
-			var f := func() -> void: _on("close"); _says(id, _pick(["OK. Tight, then.", "Right. I hope they're awake up there."]))
+			var f := func() -> void: _on("close"); _says(id, _by(id, "close_ok"))
 			if why != "": _object(id, why, f, ["short", "Only for ten minutes", func() -> void: _on("close"); b.later_do(600.0, func() -> void: if force.has("close"): _off("close"); _says(id, "That's ten minutes. I'm giving them their room back.")); _says(id, "Ten minutes. I can do that.")])
 			else: f.call()
 		"no_landing":
@@ -199,10 +192,10 @@ func _told_to(id: String, what: String) -> void:
 		"normal":
 			for k: String in ["space", "close", "no_landing"]: _off(k)
 			b.w.stop_until = minf(b.w.stop_until, Sim.time); _says(id, "Back to normal.")
-		"no_takeoff": _on(what); _says(id, _pick(["Holding them. Tell me when.", "All departures on hold. They won't love it."]))
-		"no_push": _on(what); _says(id, _pick(["Everybody stays put. The gates will fill up, though.", "OK, nobody moves. What about the ones that need those gates?"]))
-		"no_clearance": _on(what); _says(id, _pick(["I'll tell them to wait.", "All right. I'm collecting them."]))
-		"go_takeoff", "go_push", "go_clearance": _off("no_" + what.trim_prefix("go_")); _says(id, _pick(["Good. Here we go.", "Finally. They're on their way.", "OK, I'm working through them."]))
+		"no_takeoff": _on(what); _says(id, _by(id, "no_takeoff"))
+		"no_push": _on(what); _says(id, _by(id, "no_push"))
+		"no_clearance": _on(what); _says(id, _by(id, "no_clearance"))
+		"go_takeoff", "go_push", "go_clearance": _off("no_" + what.trim_prefix("go_")); _says(id, _by(id, "go_on"))
 		"turn":
 			var to: String = "EAST" if Sim.rwy_config.flow == "WEST" else "WEST"; var c := AIControllers.config_for(to); var t := b.runways.tail(c.arr[0])
 			if b.runways.turning > 0.0: _says(id, "We're in the middle of turning. One thing at a time."); return
@@ -237,7 +230,7 @@ func tick(dt: float) -> void:
 	for id: String in waiting.keys():
 		if b.time - waiting[id].t < PATIENCE: continue
 		var m: String = waiting[id].matter; waiting.erase(id); b.staff.p[id].mood = maxf(0.0, b.staff.p[id].mood - 4.0); b.staff.p[id].bond = maxf(0.0, b.staff.p[id].bond - 2.0); b.touch("staff")
-		_says(id, {"held": "I haven't heard anything, so I'm letting them go.", "object": "Never mind. I'm leaving it as it is."}.get(m, _pick(["Never mind. I'll manage.", "Forget it, it's sorted."]))); if m == "held": for k: String in ["no_takeoff", "no_push", "no_clearance"]: if ORDERS[k][0] == b.staff.p[id].desk: _off(k)
+		_says(id, _by(id, "held_self" if m == "held" else ("left" if m == "object" else "never_mind"))); if m == "held": for k: String in ["no_takeoff", "no_push", "no_clearance"]: if ORDERS[k][0] == b.staff.p[id].desk: _off(k)
 	if force.has("no_landing") and Sim.time > b.w.stop_until: _off("no_landing"); var a: String = b.staff.seat.get("APP", ""); if b.staff.p.has(a): _says(a, "Ten minutes are over. They're coming in again.")
 	_check -= dt; if _check > 0.0: return
 	_check = 4.0; for d: String in DESKS: if _desk(d): return
@@ -247,23 +240,23 @@ func _desk(d: String) -> bool:
 	# they still hold planes because of you
 	for k: String in ["no_takeoff", "no_push", "no_clearance"]:
 		if force.has(k) and ORDERS[k][0] == d and b.time - maxf(force[k], float(_told.get(id + "held", 0.0))) > 260.0 and q.waiting > 0:
-			ask(id, "held", {"no_takeoff": "I've still got %s waiting for take-off. Can I let them go?", "no_push": "%s want to leave their gates. Can I start pushing again?", "no_clearance": "%s have been asking for their clearance. Shall I carry on?"}[k] % (_n(q.waiting) if k == "no_takeoff" else BossBrain.up(_n(q.waiting))), [["go", "Yes, let them go", func() -> void: _off(k); _says(id, "Good.")], ["stay", "Not yet", func() -> void: _says(id, "OK. I'll ask again.")]]); return true
+			ask(id, "held", _by(id, "held_" + k, {"n": _n(q.waiting), "many": q.waiting > 1}), [["go", "Yes, let them go", func() -> void: _off(k); _says(id, _by(id, "held_yes"))], ["stay", "Not yet", func() -> void: _says(id, _by(id, "held_no"))]]); return true
 	if _hot[d] > 60.0 and _since(id, "over") > 700.0:
 		_hot[d] = 0.0; var o := []; if not spare.is_empty() and b.staff.helper.get(d, "") == "": o.append(["help", "%s is coming over" % spare.short, func() -> void: b.staff.help(d, spare.id); x.bond = minf(100.0, x.bond + 2.0)])
 		if d in ["APP", "TWR"]: o.append(["slow", "Slow them down", func() -> void: _on("space"); _says(id, "Thank you. That helps in a few minutes.")])
 		if d == "GND": o.append(["stop", "Stop the pushbacks", func() -> void: _on("no_push"); _says(id, "Good. Let me sort out the ones that are rolling.")])
-		o.append(["on", "Hang on a bit longer", func() -> void: x.mood = maxf(0.0, x.mood - 5.0); _says(id, _pick(["If you say so.", "I'll try. Don't blame me."]))])
-		ask(id, "over", BossBrain.up(_pick({"APP": ["I've got %s up here and more coming. I can't keep this up.", "%s on my frequency. Something has to give."], "TWR": ["%s want something from me at the same time. This is getting tight.", "It's too much, %s and one pair of eyes."], "GND": ["I've got %s moving and nowhere to put them.", "%s on the taxiways. I'm losing track."], "DEL": ["%s waiting for clearances. I can't type any faster.", "I'm buried here. That's %s."]}[d]).replace("%s", _n(q.planes, "plane"))), o); return true
+		o.append(["on", "Hang on a bit longer", func() -> void: x.mood = maxf(0.0, x.mood - 5.0); _says(id, _by(id, "hang_on"))])
+		ask(id, "over", _by(id, "over_" + d, {"n": _n(q.planes, "plane")}), o); return true
 	if x.tired > 70.0 and _since(id, "tired") > 900.0:
 		var o := []; if not spare.is_empty(): o.append(["go", "Go, %s takes over" % spare.short, func() -> void: b.staff.relieve(d, spare.id, true); x.bond = minf(100.0, x.bond + 2.0)])
-		o.append(["later", "Can you do another twenty minutes?", func() -> void: x.mood = maxf(0.0, x.mood - 3.0); _says(id, _pick(["Twenty. Not twenty-five.", "If I have to."]))]); ask(id, "tired", _pick(["I've read the same line three times now. I need a break.", "Can somebody take over for ten minutes? I'm getting slow.", "I'm tired. Better you hear it from me than from a pilot."]), o); return true
+		o.append(["later", "Can you do another twenty minutes?", func() -> void: x.mood = maxf(0.0, x.mood - 3.0); _says(id, _by(id, "twenty"))]); ask(id, "tired", _by(id, "tired_ask"), o); return true
 	var turn: float = b.runways.turn_time()
 	if d == "TWR" and turn > 0.0 and turn < b.time + 900.0 and b.runways.turning <= 0.0 and _since(id, "wind") > 1500.0:
-		var to: String = "EAST" if Sim.rwy_config.flow == "WEST" else "WEST"; ask(id, "wind", "The wind's coming round. In about %s they'll have it from behind. When do you want to turn the runways?" % b.span(turn - b.time), [["now", "Now", func() -> void: b.runways.turn(to, true)], ["then", "When it gets there", func() -> void: b.later_do(maxf(30.0, turn - b.time), func() -> void: if Sim.rwy_config.flow != to: b.runways.turn(to, true)); _says(id, "OK. I'll do it when it's time.")], ["no", "I'll tell you", func() -> void: _says(id, "Fine. Don't forget it.")]]); return true
+		var to: String = "EAST" if Sim.rwy_config.flow == "WEST" else "WEST"; ask(id, "wind", _by(id, "wind_ask", {"t": b.span(turn - b.time)}), [["now", "Now", func() -> void: b.runways.turn(to, true)], ["then", "When it gets there", func() -> void: b.later_do(maxf(30.0, turn - b.time), func() -> void: if Sim.rwy_config.flow != to: b.runways.turn(to, true)); _says(id, "OK. I'll do it when it's time.")], ["no", "I'll tell you", func() -> void: _says(id, "Fine. Don't forget it.")]]); return true
 	if d == "GND" and _since(id, "gates") > 1100.0:
 		var n := Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.tags.has("boss_wait") and a.stand != "" and b.w.at_stand(a.stand) != null and a.on_ground).size()
-		if n >= 2: ask(id, "gates", "%s have landed and have no gate. %s is sending them faster than I can park them." % [BossBrain.up(_n(n, "plane")), b.staff.name_of(b.staff.seat.get("APP", ""))], [["slow", "I'll slow the landings", func() -> void: _on("space"); _says(id, "Thanks. I'll park them on the taxiway until then.")], ["gates", "I'll find you gates", func() -> void: _says(id, "Good. Any will do.")]]); return true
+		if n >= 2: ask(id, "gates", _by(id, "gates_ask", {"n": _n(n, "plane"), "name": b.staff.name_of(b.staff.seat.get("APP", ""))}), [["slow", "I'll slow the landings", func() -> void: _on("space"); _says(id, "Thanks. I'll park them on the taxiway until then.")], ["gates", "I'll find you gates", func() -> void: _says(id, "Good. Any will do.")]]); return true
 	if _since(id, "slip") > 600.0:
 		for s: Dictionary in b.staff.slips.slice(-2): if s.who == id and b.time - s.t < 40.0 and s.t > 0.0 and x.bond > 30.0:
-			ask(id, "slip", (_pick(["That was my mistake just now%s. I caught it, but it was close.", "I gave the wrong instruction%s. He read it back, and I noticed. Sorry."])) % (" with %s" % s.callsign if s.callsign != "" else ""), [["ok", "It happens. Carry on", func() -> void: x.bond = minf(100.0, x.bond + 3.0); x.mood = minf(100.0, x.mood + 4.0); _says(id, _pick(["Thanks.", "Thank you. I'm back on it."]))], ["bad", "That must not happen again", func() -> void: x.mood = maxf(0.0, x.mood - 8.0); x.bond = maxf(0.0, x.bond - 2.0); x.careful = b.time + 900.0; _says(id, "Understood.")]]); return true
+			ask(id, "slip", _by(id, "slip_ask", {"with": " with %s" % s.callsign if s.callsign != "" else ""}), [["ok", "It happens. Carry on", func() -> void: x.bond = minf(100.0, x.bond + 3.0); x.mood = minf(100.0, x.mood + 4.0); _says(id, _by(id, "slip_ok"))], ["bad", "That must not happen again", func() -> void: x.mood = maxf(0.0, x.mood - 8.0); x.bond = maxf(0.0, x.bond - 2.0); x.careful = b.time + 900.0; _says(id, _by(id, "slip_bad"))]]); return true
 	return false

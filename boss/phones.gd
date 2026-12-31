@@ -55,7 +55,7 @@ func pick_up(id: int, _sure := false) -> Dictionary:
 	for c in _wait:
 		if c.id != id: continue
 		_wait.erase(c); log.append({"t": b.time, "name": WHO[c.who][0], "text": c.text, "how": "answered"}); _talk = c; c.at = b.time; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
-		b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": "%s: %s" % [WHO[c.who][0], c.about], "text": c.text, "facts": [], "options": c.opts.map(func(o): return {"id": o[0], "label": o[1], "note": o[2], "ok": true}), "by_itself": "Grace answers for you", "effects": c.opts, "call": id}); b.touch("calls"); return b.yes(c.text, c.who)
+		b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": "%s: %s" % [WHO[c.who][0], c.about], "text": c.text, "facts": [], "options": c.opts.map(func(o): return {"id": o[0], "label": o[1], "note": o[2], "ok": true}), "by_itself": "Grace answers for you", "effects": c.opts, "call": id}); b.touch("calls"); return b.yes(c.text)      # he has said it already: once is enough
 	return b.no("They've hung up.")
 ## A request on the line: everything one can say is an option of one decision. After a question or a refusal it stands there again with what is left
 func _open(id: int) -> Dictionary:
@@ -101,7 +101,7 @@ func grace(who: String, text: String) -> void:
 func _real(n: int) -> bool:
 	match n:
 		0: return Sim.closed_runways.is_empty()
-		1: return not b.w.parked().is_empty()
+		1: return _waits() != null
 		3: return b.runways.rate > 26 and (Sim.hour >= 20.0 or Sim.hour < 6.0)
 		7: return b.upkeep.cond.fence < 75.0
 	return false
@@ -133,7 +133,7 @@ func effect(e: String) -> void:
 		elif b.day.fig.has(k) and v > 0.0: b.day.good(k, v, "A call was answered well")
 		elif b.day.fig.has(k): b.day.hit(k, -v, "A call that went badly")
 		elif k == "fence": b.day.spend(2.0, "Fence firm"); b.upkeep.cond.fence = 95.0
-		elif k == "hold": var l := b.w.parked(); if not l.is_empty(): b.gates.hold("ac%d" % l[0].id, 10)
+		elif k == "hold": b.gates.hold("ac%d" % int(v), 10)
 func tick(dt: float) -> void:
 	if busy(): _used = b.time
 	for c in _wait.duplicate():
@@ -153,8 +153,13 @@ func _clean() -> void:
 	for d: Dictionary in b.decisions.duplicate(): if int(d.call) >= BossRequests.FIRST and requests.one(d.call).get("state", "") != "open": b.decisions.erase(d); b.touch("incidents")
 	for who: String in b.talk.waiting.keys(): if b.talk.waiting[who].matter == "request" and not requests.list.any(func(r: Dictionary) -> bool: return r.state == "open" and r.party == "own:" + who): b.talk.waiting.erase(who); b.touch("staff")
 	for c: Dictionary in requests.waiting(): if c.line == "desk" and not b.talk.waiting.has(c.who): _open(c.id)      # one of your own does not ring, she stands there
+## The plane that could wait for its passengers: the next one that leaves with people on board
+func _waits() -> Aircraft:
+	var l: Array = b.w.parked().filter(func(a: Aircraft) -> bool: return a.callsign != "" and a.airline != "" and a.pax > 0 and a.sched_time > Sim.time); l.sort_custom(func(a: Aircraft, c: Aircraft) -> bool: return a.sched_time < c.sched_time); return l[0] if not l.is_empty() else null
 ## Somebody rings about number n of CALLS
 func call_in(n: int) -> Dictionary:
 	if n < 0 or n >= CALLS.size(): return {}
 	_last[n] = b.time; _used = b.time
-	var q: Array = CALLS[n]; var c := {"id": _id, "n": n, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c); b.rang.emit(waiting()[-1]); b.touch("calls"); return c
+	var q: Array = CALLS[n]; var c := {"id": _id, "n": n, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c)
+	if n == 1: var a := _waits(); if a != null: c.about = "%s waits for passengers" % a.callsign; c.text = "Thirty-eight people are still running for %s at %s. Can it wait ten minutes?" % [a.callsign, BossPromise.spot(a.stand)]; c.opts = q[3].duplicate(true); c.opts[0][3] = "hold:%d" % a.id      # an airline always names the flight and its gate
+	b.rang.emit(waiting()[-1]); b.touch("calls"); return c

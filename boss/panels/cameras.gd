@@ -39,7 +39,7 @@ func _picture(n: int, r: Rect2, big: bool) -> void:
 		draw_rect(r, UiKit.UP); var lines := UiKit.wrap(blind if blind != "" else "Camera %d warms up" % n, r.size.x - 40, 28 if big else 22); for k in lines.size(): put(r.position.x + 20, r.position.y + r.size.y * 0.36 + k * 36.0, r.size.x - 40, 36, lines[k], 28 if big else 22, UiKit.DIM, false, UiKit.CENTER)
 		if blind != "" and big and not i.is_empty() and str(i.told.get("text", "")) != "": var y := r.position.y + r.size.y * 0.36 + lines.size() * 36.0 + 10.0; for q in UiKit.wrap("%s: “%s”" % [name_of(i.told.who), i.told.text], r.size.x - 60, 26).slice(0, 3): put(r.position.x + 30, y, r.size.x - 60, 34, q, 26, UiKit.TEXT, false, UiKit.CENTER); y += 34.0
 	var bh := 44.0 if big else 32.0; var q := Rect2(r.position.x, r.end.y - bh, r.size.x, bh); draw_rect(q, UiKit.fade(UiKit.BG, 0.72))
-	if not i.is_empty(): square(Vector2(q.position.x + bh * 0.5 + 6, q.get_center().y), i, maxf(26.0, bh - 10.0))
+	if not i.is_empty(): mark(Vector2(q.position.x + bh * 0.5 + 6, q.get_center().y), i, maxf(26.0, bh - 10.0))
 	else: put(q.position.x + 6, q.position.y, bh, bh, str(n), int(bh * 0.6), UiKit.DIM, true, UiKit.CENTER)
 	fit(q.position.x + bh + 14, q.position.y, q.size.x - bh - 20, bh, t, 28 if big else 21, UiKit.ON, big)
 	if hand.camera.picture != n and touch(r, func() -> void: hand.take("camera", n)): draw_rect(r.grow(-1), UiKit.TEXT, false, 2.0)

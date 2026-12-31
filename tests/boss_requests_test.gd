@@ -46,6 +46,7 @@ func done() -> Array:
 func _ground(l: Array) -> void:
 	var late := l.has("early"); await fresh({"hour": 19.2 if late else 16.5, "seed": 11 if late else 7}); go(240.0)
 	b.upkeep.cond.chillers = 34.0; b.upkeep.stock.filter = 2; b.staff.p.bea.state = "free"; b.runways.rate = 30; b.upkeep.cond.runway_n = 50.0
+	if l.has("horses"): b.w.tr.invite({"type": "B763", "airline": "VTX", "cargo": true}, 60.0)
 func _call(k: String) -> Dictionary:
 	var o := [{}]; until(func() -> bool: o[0] = q.call_in(k); return not o[0].is_empty(), 1500.0); return o[0]
 func _all(l: Array, f: Callable, each: Callable) -> Dictionary:
@@ -87,6 +88,10 @@ func _real(k: String, r: Dictionary) -> void:
 	ok(r.by > b.time + 120.0 and r.by < b.time + 3600.0, "%s: the time is %d s away" % [k, r.by - b.time]); c = q.row(r); ok(c.name != "" and c.about != "", "%s: nobody rings" % k)
 	ok(var_to_str(r).find("Object") < 0 and var_to_str(r).find("Callable") < 0, "%s: it is not plain data" % k)
 func _talk(k: String, r: Dictionary) -> void:
+	if r.party.begins_with("airline:"): for t: String in q._kind(r).opening(r): ok(t.contains(r.ref.cs) and r.ref.cs != "" and (t.contains("gate ") or t.contains("stand ")), "%s: which flight, and where? “%s”" % [k, t])
+	var said := [0]
+	var hear := func(who: String, t: String, _h: String) -> void: said[0] += int(who == r.who and r.has("first") and t.contains(r.first.left(30)))
+	b.line.connect(hear)
 	q.pick_up(r.id); var c := q.card(r.id); ok(r.text.length() > 30, "%s: says nothing" % k); ok(r.text.find("%") < 0 and r.text.find("  ") < 0, "%s: “%s”" % [k, r.text])
 	var ids: Array = c.options.map(func(o: Dictionary) -> String: return o.id); ok(c.asks >= 1, "%s: one cannot ask back" % k); ok(ids.has("yes") and ids.has("no"), "%s: no yes or no" % k); ok(ids.any(func(i: String) -> bool: return i.begins_with("but:") or i.begins_with("to:")), "%s: only yes or no" % k)
 	ok(ids.size() <= BossRequests.MOST and UiKit.wrap("“%s”" % r.text, 756.0, 27).size() * 36 + 156 + ids.size() * 66 <= 770, "%s: %d answers and “%s” do not go on the glass" % [k, ids.size(), r.text])
@@ -99,7 +104,8 @@ func _talk(k: String, r: Dictionary) -> void:
 	# no "yes, but" costs less, takes less and leaves nothing open at the same time
 	for m: Dictionary in q._kind(r).buts(r): ok(str(m.get("note", "")) != "", "%s: “%s” has no other side" % [k, m.label]); ok(m.terms.hash() != q._kind(r).yes(r).terms.hash(), "%s: “%s” is the same as yes" % [k, m.label])
 	if ids.has("later"):
-		q.say(r.id, "later"); ok(r.state == "callback" and q.rows().any(func(x: Dictionary) -> bool: return x.id == r.id and x.waits), "%s: the call back is not on the page" % k); go(20.0); ok(q.ring(r.id).ok and r.state == "open", "%s: one cannot ring back" % k)
+		q.say(r.id, "later"); ok(r.state == "callback" and q.rows().any(func(x: Dictionary) -> bool: return x.id == r.id and x.waits), "%s: the call back is not on the page" % k); go(20.0); ok(q.ring(r.id).ok and r.state == "open", "%s: one cannot ring back" % k); ok(q.card(r.id).text == r.first, "%s: the card has forgotten what he wants" % k)
+	b.line.disconnect(hear); ok(said[0] == 1, "%s: he says it %d times" % [k, said[0]])
 ## What this one would move
 func _state(k: String, r: Dictionary) -> Array:
 	var a: Aircraft = Sim.find(r.ref.get("cs", ""))

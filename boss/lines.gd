@@ -1,0 +1,221 @@
+class_name BossLines
+extends RefCounted
+## The one place that decides which words somebody uses. The words are in boss/minds/phrases.gd, what has happened is told by whoever asks.
+##   b.lines.by("olav", "go", {"t": "Four minutes"})     his own way to say it, else what anybody can say
+##   b.lines.pick(["…", ["rain", "…"]], {"n": "seven"})    one of these; an entry with a condition only while that is true
+##   b.lines.through("olav", text)                         every sentence of BossBrain.say comes past here: "" = it is not said
+##
+## The rules. A sentence of five words or more is not said twice in an evening while there is another one. One order has one answer: who has just said how it ended does not say "Done." after it.
+## An answer names what has happened. What somebody else has reported is not reported again word for word by the one who gets there. Nobody jokes while something serious is going on.
+## It has its own row of dice and draws once for each choice, however many sentences there are: a new sentence changes no evening.
+
+const LONG := 5                          ## words: from here on people notice that they have heard it before
+const SOON := 1500.0                     ## s: a short one ("On it.") may come back after that
+const KEEP := 1600                       ## that many sentences are remembered
+## answers that say nothing: something that names the matter is said instead, or nothing when it has just been said how it ended
+const EMPTY := ["Done.", "That's done.", "All right, done.", "It is done.", "It's done."]
+## the answers of boss/real.gd that are always the same, and the order they belong to
+const FIXED := {"Changed over.": "switch:quick", "Good. I keep them eight miles apart.": "tell:spacing", "All pumps have stopped.": "switch:fuel_stop", "Everybody is coming in.": "tell:indoors", "They're number one. Everybody else waits.": "tell:first", "We're clearing it now.": "tell:clear", "They're on their way.": "call:police", "Center keeps them. Fifteen minutes.": "tell:center"}
+## the same few words from everybody, wherever in the project they come from: which act they are
+const PLAIN := {"That didn't work.": "failed", "I'll go and look.": "goes", "I'm already on it.": "already", "I can't help with that one.": "cannot"}
+## what the channels may not talk about while something serious goes on (boss/chatter.gd)
+const LIGHT := ["idle", "stopped", "drill", "bench", "lost", "gate", "police", "patrol", "wrong", "calm", "alder", "metsame", "agentb", "airf"]
+const DEADLY := ["fire", "rescue", "planes"]
+
+var b: BossBrain
+var rng := RandomNumberGenerator.new()
+var said := {}                           ## sentence -> when it was said last
+var count := {"said": 0, "again": 0, "kept_back": 0}
+var _used := {}                          ## the entry of a table -> when it was taken last
+var _told := {}                          ## incident + stage -> somebody has said it
+var _there := {}                         ## incident + person -> he has said that he is there
+var _now: Array = []                     ## the last seconds: [{t, who, raw, text}]
+var _mine := {}                          ## chosen here and not said yet: text -> t
+var _over := {}                          ## the incident that has just ended
+var _over_t := -9.0
+var _order := {}                         ## the order the boss has just given: {i, id, t}
+var _ways := {}                          ## incident -> how many orders it had a moment ago
+var _tail := {}                          ## person -> when he last added something
+var _grave := false
+var _grave_t := -9.0
+var _bad := -9e9                         ## when something serious ended last
+
+func _init(brain: BossBrain) -> void: b = brain; rng.seed = hash("lines") + int(b.cfg.get("seed", 1)); b.closed.connect(_closed)
+func release() -> void:
+	if b != null and b.closed.is_connected(_closed): b.closed.disconnect(_closed)
+	_over = {}; _order = {}; _now.clear(); b = null
+
+# ------------------------------------------------------------------ choosing
+func pick(all: Array, o := {}) -> String: return _choose([all], o)
+func by(who: String, act: String, o := {}) -> String:
+	var c := {"who": who}; c.merge(o, true); return _choose([BossPhrases.P.get(BossWho.key(who), {}).get(act, []), BossPhrases.ALL.get(act, [])], c)
+## The first group first: his own words, then what anybody says. In a group one that nobody has said yet, else the one that has been away the longest
+func _choose(groups: Array, o: Dictionary) -> String:
+	var r := rng.randi(); var words := _words(o); var best := ""; var tpl := ""; var age := INF
+	for g: Array in groups:
+		var new := []
+		for e: Variant in g:
+			var s: String = e[1] if e is Array else e; if e is Array and not holds(e[0], o): continue
+			var t := s.format(words); if "{" in t: continue                                 # it names something that is not known here
+			var u: float = _used.get(key(s), -INF); var a := _age(t); if a == -INF and b.time - u > SOON: new.append([t, s]); continue
+			a = maxf(u, a + 1e6 if a > -INF else -INF); if a < age: age = a; best = t; tpl = s           # a long one comes back only when there is no short one
+		if not new.is_empty(): var n: Array = new[r % new.size()]; best = n[0]; tpl = n[1]; break
+	if best == "": return ""
+	_used[key(tpl)] = b.time; _mine[best] = b.time; return best
+## When was the longest part of it said last? -INF: never, or it is so short that nobody minds
+func _age(t: String) -> float:
+	var a := -INF; for s: String in split(t): if s.split(" ", false).size() >= LONG: a = maxf(a, said.get(key(s), -INF))
+	return a
+static func split(t: String) -> Array:
+	var o := []; var s := ""
+	for k in t.length():
+		s += t[k]
+		if t[k] in ".!?" and (k + 1 >= t.length() or t[k + 1] == " "): o.append(s.strip_edges()); s = ""
+	if s.strip_edges() != "": o.append(s.strip_edges())
+	return o
+static func key(t: String) -> String: return str(t.to_lower().hash())
+## {t} "Four minutes" -> also {_t} "four minutes"; {teller} "the guard" -> also {Teller} "The guard"
+static func _words(o: Dictionary) -> Dictionary:
+	var w := {}
+	for k: String in o:
+		if not o[k] is String or o[k] == "" and k != "with": continue
+		if k == "t": w.t = BossBrain.up(o.t); w._t = BossBrain.low(o.t)
+		else: w[k] = o[k]; w[BossBrain.up(k)] = BossBrain.up(o[k])
+	return w
+## Is all of this so? "rain !lift free:bea"
+func holds(cond: String, o := {}) -> bool:
+	for c: String in cond.split(" ", false): if _is(c.trim_prefix("!"), o) == c.begins_with("!"): return false
+	return true
+func _is(c: String, o: Dictionary) -> bool:
+	var arg := c.get_slice(":", 1); var i: Dictionary = o.get("inc", {}); var wx: WeatherState = Sim.wx
+	match c.get_slice(":", 0):
+		"light": return not grave()
+		"dark": return Almanac.dark(Sim.day_no, Sim.hour) > 0.5
+		"cold": return wx.temp_c < 6.0
+		"rain": return wx.precip == "rain"
+		"snowing": return wx.precip == "snow"
+		"windy": return wx.wind_kt > 11.0
+		"lift": return b.fx_on("lift")
+		"tower": return BossWorld.level(str(o.get("place", "out"))) != 99                   # where he goes one can take the elevator
+		"free": return b.staff.p.has(arg) and arg != o.get("who", "") and b.staff.p[arg].state == "free" and not b.staff.busy(arg)
+		"fresh": return b.staff.p.has(arg) and arg != o.get("who", "") and b.staff.p[arg].tired < 40.0 and b.staff.p[arg].state in ["free", "break"] and not b.staff.busy(arg)
+		"else": return o.get("teller", "") != "" and o.get("from", "") != o.get("who", "")
+		"own": return o.get("from", "") == o.get("who", "-")
+		"desk": return b.staff.p.has(o.get("who", "")) and b.staff.p[o.who].desk != ""
+		"many": return bool(o.get("many", false))
+		"fam": return BossWho.family(str(i.get("kind", ""))) == arg
+		"burned": return i.get("kind", "") in ["stand_fire", "truck_crash"] or i.get("kind", "") in ["hall_smoke", "terminal_smoke", "fuel_spill"] and int(i.get("_worst", 0)) >= 3
+	push_warning("BossLines: nobody knows the condition " + c); return false
+
+## Is something serious going on, or has it just ended badly? Then nobody makes conversation
+func grave() -> bool:
+	if absf(b.time - _grave_t) < 1.0: return _grave
+	_grave_t = b.time; _grave = b.time - _bad < 240.0 or b.incidents != null and b.incidents.list.any(func(i: Dictionary) -> bool: return i.large or i.level == "danger" or BossWho.family(i.kind) in DEADLY and (i.stage >= 1 or i._k.src == "plane"))
+	return _grave
+
+# ------------------------------------------------------------------ everything that is said comes past here
+## {text, on}: on = false when it is not said (somebody has just said it, or how it ended)
+func through(who: String, text: String) -> Dictionary:
+	if who == "boss": return {"text": text, "on": true}
+	if text.strip_edges() == "": return {"text": "", "on": false}
+	_now = _now.filter(func(r: Dictionary) -> bool: return b.time - r.t < 3.0)
+	for r: Dictionary in _now: if r.who == who and (r.raw == text or r.text == text): return {"text": r.text, "on": false}
+	var t := text if _mine.has(text) else _better(who, text); _mine.erase(t); if t == "": count.kept_back += 1; return {"text": "", "on": false}
+	if t != text: _swap(text, t)
+	_now.append({"t": b.time, "who": who, "raw": text, "text": t}); note(t); return {"text": t, "on": true}
+func note(t: String) -> void:
+	for s: String in split(t): if s.split(" ", false).size() >= LONG: count.said += 1; count.again += int(said.has(key(s))); said[key(s)] = b.time
+	if said.size() > KEEP: _forget(said); _forget(_used)
+static func _forget(d: Dictionary) -> void: var l := d.keys(); l.sort_custom(func(x: String, y: String) -> bool: return d[x] < d[y]); for k: String in l.slice(0, l.size() / 4): d.erase(k)
+## Has somebody spoken in this very moment?
+func _spoke(who := "") -> bool: return _now.any(func(r: Dictionary) -> bool: return r.t >= b.time - 0.01 and (who == "" or r.who == who))
+
+func _better(who: String, text: String) -> String:
+	if text in EMPTY or FIXED.has(text):
+		var w := _just(who, FIXED.get(text, "")); if _spoke() and (_over_t == b.time or w.is_empty() or w.i._used.get(w.id, "") == "failed"): return ""      # how it ended has been said already
+		return text if w.is_empty() else now(w.i, w.id, who)
+	if PLAIN.has(text): return by(who, PLAIN[text])
+	if text in BossIncidents.SNAG: return by(who, "snag")
+	for k: String in BossIncidents.NOTHING: if text in BossIncidents.NOTHING[k]: return pick(BossIncidents.NOTHING[k])
+	for s: String in BossIncidents.SERVICE: if text.begins_with(BossIncidents.SERVICE[s][0] + " is on the way."): return _coming(s, text.substr(text.find(" way.") + 5).strip_edges())
+	for g: Array in BossPhrases.SAME: if text in g: return text if _age(text) == -INF else pick(g)      # the first time as it is written on the screens
+	return _report(who, text)
+## "The police are coming. Five minutes."
+func _coming(s: String, rest: String) -> String:
+	var n: String = {"buses": "The buses", "police": "The police"}.get(s, BossIncidents.SERVICE[s][0]); var many := s in ["buses", "police"]
+	return pick(BossPhrases.COMING.map(func(c: String) -> String: return "%s %s. %s" % [n, c.replace("is ", "are ").replace("has ", "have ") if many else c, rest]))
+## What is wrong, in the words of the kind (boss/kinds.gd): told once for each stage. Who gets there and sees the same says so in his own words, and the second leaking pipe of the evening is told differently
+func _report(who: String, text: String) -> String:
+	var i := {}; for x: Dictionary in b.incidents.list: if x._k.say.has(text) and (i.is_empty() or x.told.get("who", "") == who): i = x
+	if i.is_empty() or b.ops.of(i) != null: return text
+	var st: int = i._k.say.find(text); var k := _id(i, st); var plane: bool = i._k.src == "plane"
+	if _told.has(k):
+		var me := "%s|%s" % [_id(i, 0), who]; if _there.has(me) or not i.tasks.any(func(t: Dictionary) -> bool: return t.who == who and t.state == "working"): return ""
+		_there[me] = b.time; return there(i, who, plane)
+	_told[k] = b.time; if plane: return text                                                        # the crew's own words, passed on
+	var other: Array = BossPhrases.AGAIN.get(i.kind, {}).get(st, []); if not _told.keys().any(func(x: String) -> bool: return x.begins_with(i.kind + "|") and not x.begins_with(_id(i, 0).trim_suffix("0"))): other = other.filter(func(t: String) -> bool: return not _twice(t))      # "again" only when it has happened before
+	return pick([text] + other, {"who": who, "inc": i, "cs": str(i.ref.callsign)})
+static func _twice(t: String) -> bool: return [" again", "nother ", " back in ", " back to "].any(func(w: String) -> bool: return w in t)
+static func _id(i: Dictionary, st: int) -> String: return "%s|%d|%d" % [i.kind, roundi(i.t0 * 2.0), st]
+func there(i: Dictionary, who: String, plane := false) -> String:
+	var from: String = i.told.get("who", ""); return by(who, "there_plane" if plane and not i._landed else ("there_fast" if i.large or BossWho.family(i.kind) in DEADLY else "there"), {"at": b.w.spot(i.place), "from": from, "teller": b.staff.the(from) if b.staff.p.has(from) else "", "inc": i, "place": i.place})
+## The incident, the question and the open telephone call know the sentence the way it was really said
+func _swap(old: String, new: String) -> void:
+	for i: Dictionary in b.incidents.list:
+		if i.told.get("text", "") == old: i.told.text = new
+		for s: Dictionary in i.story.slice(-3): if s.text == old and s.t >= b.time - 0.01: s.text = new
+		for q: Dictionary in i.get("asks", []): if q.text == old: q.text = new
+	for id: String in b.talk.waiting: if b.talk.waiting[id].text == old: b.talk.waiting[id].text = new
+	if b.phones != null and b.phones._talk.get("text", "") == old: b.phones._talk.text = new; if not b.phones.log.is_empty() and b.phones.log[-1].text == old: b.phones.log[-1].text = new
+
+# ------------------------------------------------------------------ orders and endings
+## The boss has just ordered this (boss/voice.gd is asked first whether somebody minds)
+func ordered(i: Dictionary, id: String) -> void: _order = {"i": i, "id": id, "t": b.time}
+## Which order is it that he answers now?
+func _just(who: String, id: String) -> Dictionary:
+	if not _order.is_empty() and _order.t == b.time and _order.i._used.has(_order.id) and (id == "" or id == _order.id): return _order
+	for i: Dictionary in b.incidents.list + ([_over] if _over_t == b.time else []):
+		if i._used.size() > int(_ways.get(i.id, 0)) and (id == "" and who in [i.told.get("who", ""), i._handed, i.owner] or i._used.keys()[-1] == id): return {"i": i, "id": i._used.keys()[-1]}
+	return {}
+## The answer to an order that does not end it: what is so now
+func now(i: Dictionary, id: String, who: String) -> String:
+	if i._used.get(id, "") == "going" and id.begins_with("switch:"): return by(who, "started")
+	var n := BossPhrases.NOW; return pick(n.get(id + ":" + i.kind, n.get(id, BossPhrases.ALL.done if i.state == "closed" else n[""])), {"who": who, "inc": i})
+func _closed(i: Dictionary) -> void:
+	_over = i; _over_t = b.time; if (i.large or i.ending == "bad") and BossWho.family(i.kind) in DEADLY + ["traffic"]: _bad = b.time
+## How it ended, from the one who has seen to it. how: "done" "slow" "bad"
+func over(who: String, how: String) -> String:
+	var i := _over if _over_t == b.time else {}; if i.is_empty(): return by(who, how)
+	if i.bogus or i.status == "Another gate" or i.kind == "wind_turned" and b.runways.turning > 0.0: return ""      # he has just said what it was, or the answer to the order says it
+	var by_way := settled_by(i); var set: Dictionary = BossPhrases.OVER.get(i.kind, {}); var o := {"who": who, "inc": i, "from": str(i.ref.person), "teller": b.staff.the(i.ref.person) if b.staff.p.has(i.ref.person) else ""}
+	if _spoke(who) or by_way != "hands" and _spoke(): return ""                                   # whoever does it has answered
+	var did: bool = i.tasks.any(func(t: Dictionary) -> bool: return t.who == who and t.left <= 0.0 and t.state == "done"); var l: Array = set.get(by_way, [])
+	if l.is_empty(): l = BossPhrases.NOW.get(by_way + ":" + i.kind, BossPhrases.NOW.get(by_way, [])) if by_way != "hands" else []
+	if by_way == "hands" and not did: l = l.filter(func(e: Variant) -> bool: return not _me(e[1] if e is Array else e))      # somebody else has done it
+	if i.status == "Settled by others": l = BossPhrases.ALL.others
+	var t := _choose([l, BossPhrases.ALL.done], o); var extra := ""; var roll := rng.randf()
+	if how != "done": extra = by(who, how, o)
+	elif did and roll < 0.34 and not grave() and b.time - float(_tail.get(who, -9e9)) > 420.0: _tail[who] = b.time; extra = _choose([BossPhrases.P.get(BossWho.key(who), {}).get("tail", [])], o)
+	if extra != "": var s := split(t); if s.size() + split(extra).size() > 3: t = s[0]
+	t = (t + " " + extra).strip_edges(); _mine[t] = b.time; return t
+static func _me(t: String) -> bool:
+	for w: String in t.replace("'", " ").replace(".", " ").replace(",", " ").split(" ", false): if w in ["I", "me", "my", "My", "We", "we", "us"]: return true
+	return false
+## "hands", or the order from the desk that ended it
+static func settled_by(i: Dictionary) -> String:
+	for w: Dictionary in i._ways: if i.status == w.label and i._used.get(w.id, "") == "yes": return w.id
+	for s: Dictionary in i.services: if s.need >= 0 and i.status == i._needs[s.need].text and BossPhrases.OVER.get(i.kind, {}).has("call:" + s.id): return "call:" + s.id
+	return "hands"
+
+# ------------------------------------------------------------------ time, and what stays
+func tick() -> void:
+	_mine.clear(); _ways.clear(); for i: Dictionary in b.incidents.list: _ways[i.id] = i._used.size()
+func save() -> Dictionary:
+	var o := {"dice": str(rng.state), "said": {}, "used": {}, "told": {}, "there": {}, "tail": {}, "bad": maxf(-1e6, _bad)}
+	for n: String in ["said", "used", "told", "there", "tail"]: var d: Dictionary = {"said": said, "used": _used, "told": _told, "there": _there, "tail": _tail}[n]; for k: String in d: if n in ["said", "used"] or b.time - d[k] < 7200.0: o[n][k] = int(d[k])
+	return o
+func lay(d: Variant) -> void:
+	if not d is Dictionary: return
+	if d.has("dice"): rng.state = str(d.dice).to_int()
+	for n: String in ["said", "used", "told", "there", "tail"]: var t: Dictionary = {"said": said, "used": _used, "told": _told, "there": _there, "tail": _tail}[n]; t.clear(); var v: Variant = d.get(n); if v is Dictionary: for k: Variant in v: if v[k] is float or v[k] is int: t[str(k)] = float(v[k])
+	_bad = float(Keep.fit(-9e9, d.get("bad"))); _grave_t = -9.0
