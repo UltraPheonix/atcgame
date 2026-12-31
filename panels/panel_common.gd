@@ -16,7 +16,10 @@ static var blocked := {}
 
 var position_id: StringName = &""
 var rate := 0.1
-var _acc := 0.0
+var _acc := -1.0                 ## seconds since its last turn, below 0 = has not had one
+var _since := 0.0
+var _nr := 0                      ## the how manieth page this is
+static var _turns := 0
 var _screen: Node = null
 var _built := false
 
@@ -28,13 +31,21 @@ func _ready() -> void:
 	var v := get_viewport()
 	if v and v.get_parent() and "on_screen" in v.get_parent(): _screen = v.get_parent()
 	Bus.shift_started.connect(func(_c): blocked.clear(); if _built: fresh(); tick(0.0); queue_redraw())
-	build(); _built = true
+	build(); _built = true; _turns += 1; _nr = _turns
 	tick(0.0)
 
+## Seconds until the next turn of something that works every `every` seconds: what is over is taken off, and the first turn gets a length of its own,
+## so that screens do not all work in the same picture.
+static func next_turn(was: float, left: float, every: float) -> float:
+	if was <= 0.0: _turns += 1; return every * (0.15 + 0.85 * fposmod(_turns * 0.618, 1.0))
+	return every - fmod(maxf(-left, 0.0), every)
+
+## Every page keeps its own turn, so that they do not all work in the same picture.
 func _process(d: float) -> void:
-	_acc += d
+	if _acc < 0.0: _acc = rate * fposmod(_nr * 0.618, 1.0)
+	_acc += d; _since += d
 	if _acc < rate or not visible_now(): return
-	var step := _acc; _acc = 0.0
+	var step := _since; _since = 0.0; _acc = fmod(_acc, rate)
 	tick(step)
 
 func _draw() -> void:
@@ -48,12 +59,22 @@ func paint() -> void: pass
 func look() -> Variant: return null
 var _looked := 0
 func again() -> void:
+	if _out_of_sight(): _looked = 0; return       # nobody can see it: it is drawn when it comes into sight
+	if clock_face: clock_face.look()
 	var l: Variant = look()
 	if l != null:
 		var h := hash(l)
 		if h == _looked: return
 		_looked = h
 	queue_redraw()
+func _out_of_sight() -> bool: return _screen != null and is_instance_valid(_screen) and _screen.hidden()
+## Something was said on the radio: look at it at once, but not all pages in the same picture.
+func soon() -> void:
+	if visible_now(): _acc = maxf(_acc, rate - (_nr % 4) * 0.0166)
+	elif not _out_of_sight(): tick(0.0)
+## The clock of the title line gets a canvas of its own, for a page whose look() names everything else it shows. Call it in build().
+var clock_face: UiKit.Clock
+func own_clock() -> void: clock_face = UiKit.Clock.new(); add_child(clock_face); clock_face.size = size; clock_face.set_anchors_preset(Control.PRESET_FULL_RECT)
 ## A new shift has begun: forget everything about the old one.
 func fresh() -> void: pass
 

@@ -19,8 +19,8 @@ var _speaker: RadioSpeaker
 var _key := ""
 
 func build() -> void:
-	rate = 0.2; picked = position_id
-	mouse_exited.connect(func(): _hot = &""; tick(0.0)); Bus.radio_message.connect(func(_m): tick(0.0)); Bus.staffing_changed.connect(func(): tick(0.0))
+	rate = 0.2; picked = position_id; own_clock()
+	mouse_exited.connect(func(): _hot = &""; tick(0.0)); Bus.radio_message.connect(func(_m): soon()); Bus.staffing_changed.connect(func(): tick(0.0))
 	if Radio.get("voices") != null and DisplayServer.get_name() != "headless": _speaker = RadioSpeaker.new(); _speaker.voices = Radio.voices; add_child(_speaker)
 
 func fresh() -> void: _notes.clear(); _repeat = {}; says = ""; picked = position_id
@@ -112,7 +112,7 @@ func said(most: int) -> Array:
 	l.sort_custom(func(a, b): return a.time < b.time); return l.slice(-most)
 
 func look() -> Variant:
-	var l := [UiKit.clock_s(), picked, says, _hot, Radio.log.size(), _notes.size(), Game.selected, _repeat.is_empty(), Game.active_position, _spare(), _in_room()]
+	var l := [picked, says, _hot, Radio.log.size(), Radio.log[-1].time if not Radio.log.is_empty() else 0.0, _notes.size(), Game.selected, _repeat.get("time", -1.0), Game.active_position, _spare(), _in_room(), PanelCommon.radio_fault(position_id)]
 	for p in ORDER: l.append(_cells(p))
 	return l
 

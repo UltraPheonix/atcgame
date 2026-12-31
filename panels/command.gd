@@ -37,7 +37,7 @@ func _ready() -> void:
 	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
 	var v := get_viewport()
 	if v and v.get_parent() and "on_screen" in v.get_parent(): _screen = v.get_parent()
-	page = PAGE.new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
+	_many += 1; _nr = _many; page = PAGE.new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
 	_attach()
 
 func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)
@@ -117,17 +117,26 @@ func _attach() -> void:
 		brain = load("res://ui/composer.gd").new(); add_child(brain)      # shown on its own, without the game around it
 		if Game.selected != null: brain._on_select(Game.selected)
 	brain.add_desk(self); page.brain = brain
-	for s in [brain.draft_changed, brain.commands_changed, brain.parameters_changed, brain.reply_changed, brain.hint_changed, brain.calls_changed]: s.connect(page.queue_redraw if s != brain.calls_changed else page.update)
-	brain.selection_changed.connect(func(_s): refresh()); brain.editing_changed.connect(func(_a): page.queue_redraw()); Bus.settings_changed.connect(refresh); Bus.radio_message.connect(func(_m): page.queue_redraw())
+	for s in [brain.draft_changed, brain.commands_changed, brain.parameters_changed, brain.reply_changed, brain.hint_changed, brain.calls_changed]: s.connect(show_now if s != brain.calls_changed else page.update)
+	brain.selection_changed.connect(func(_s): refresh()); brain.editing_changed.connect(func(_a): show_now()); Bus.settings_changed.connect(refresh); Bus.radio_message.connect(func(_m): _missed = maxi(_missed, 1 + _nr % 4); if _screen == null or not awake(): show_now())
 	refresh()
 
 func refresh() -> void: page.update(true)
+
+## Draws the page again, or as soon as somebody can see it. What came over the radio is not drawn on all four desks in the same picture.
+func show_now() -> void:
+	if _screen != null and is_instance_valid(_screen) and _screen.hidden(): _missed = 1
+	else: _missed = 0; page.queue_redraw()
+var _missed := 0                         ## pictures until it is drawn again, 0 = up to date
+var _nr := 0
+static var _many := 0
 
 func _process(d: float) -> void:
 	if brain == null: _attach(); return
 	if not is_instance_valid(brain): brain = null; page.brain = null; _tries = 0; return
 	if not awake(): return
-	_hear += d; if _hear > 0.05: _hear = 0.0; page.listen(); if page.levels.size() > 0 and page.levels[-1] > 0.0: page.queue_redraw()
+	if _missed > 0: _missed -= 1; if _missed == 0: page.queue_redraw()
+	_hear += d; if _hear > 0.05: _hear = 0.0; page.listen(); if page.levels.size() > 0 and page.levels[-1] > 0.0: page.meter.queue_redraw()
 	_t -= d
 	if _t > 0.0: return
 	_t = 0.25; page.update(); var sec := int(Sim.hour * 3600.0) * 2 + int(Game.hovered != null) # the clock and the waiting times; everything else says so itself (_attach)

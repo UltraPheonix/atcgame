@@ -9,7 +9,9 @@ var _hist: Array = []            ## [[sim time, altimeter]], one a minute: which
 var _x := 0.0
 
 func setup(ctx: Dictionary) -> void: super(ctx); part = str(ctx.get("part", ""))
-func build() -> void: rate = 0.25
+func build() -> void:
+	rate = 0.25
+	if part in ["", "left"]: own_clock(); clock_face.tail = true
 func fresh() -> void: _hist = []
 func tick(_d: float) -> void:
 	if _hist.is_empty() or Sim.time - float(_hist[-1][0]) >= 60.0 or Sim.time < float(_hist[-1][0]):
@@ -18,9 +20,14 @@ func tick(_d: float) -> void:
 	again()
 
 func look() -> Variant:
-	var b: Building = Game.building; var wx := Sim.wx; var w = Sim.get("weather"); var rows := []
-	for q in StripLogic.bays(&"TWR"): if q.has("pair"): rows.append(runway(q.pair))
-	return [int(Sim.hour * 3600.0), Sim.day_no, wx.altimeter, trend(), clouds(), sight(), rows, warnings(position_id), health(position_id), Sim.atis.get("letter", ""), Sim.atis.get("stale", false), roundi(w.mean_dir if w != null else wx.wind_dir), roundi(w.mean_kt if w != null else wx.wind_kt), roundi(w.mean_gust if w != null else wx.gust_kt), b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == ""), b == null or b.cloud_meter]
+	var l := []; var b: Building = Game.building; var wx := Sim.wx; var w = Sim.get("weather")
+	var kt: float = w.mean_kt if w != null else wx.wind_kt; var gust: float = w.mean_gust if w != null else wx.gust_kt
+	if part in ["", "left"]: l.append([UiKit.clock(), Sim.day_no, wx.altimeter, trend(), clouds(), sight(), wx.rvr_ft < 6000.0, roundi(w.mean_dir if w != null else wx.wind_dir), roundi(kt), kt >= 2.5, kt >= 1.0, roundi(gust), gust > kt + 4.0, b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == ""), b == null or b.cloud_meter])
+	if part in ["", "middle"]:
+		for q in StripLogic.bays(&"TWR"): if q.has("pair"): l.append(runway(q.pair))
+		l.append([Sim.atis.get("letter", ""), Sim.atis.get("stale", false), Sim.atis.get("time", 0.0)])
+	if part in ["", "right"]: l.append([warnings(position_id), health(position_id)])
+	return l
 
 ## "falling", "rising" or "steady" over the last half hour, "" as long as nobody can know.
 func trend() -> String:
@@ -110,7 +117,7 @@ func _weather() -> void:
 	var t := UiKit.clock(); var tw := UiKit.width(t, UiKit.S_CLOCK, true); var day := Almanac.date_words(Sim.day_no)
 	_row.append([maxf(tw + 46.0, UiKit.width(day, UiKit.S_FACT)), func(x: float) -> void:
 		UiKit.text(self, Vector2(x, _top() + 30.0 * k), day, int(UiKit.S_FACT * k), UiKit.DIM); UiKit.text(self, Vector2(x, _top() + 77.0 * k), t, int(UiKit.S_CLOCK * k), UiKit.ON, true)
-		UiKit.text(self, Vector2(x + tw * k + 2, _top() + 77.0 * k), ":%02d" % int(fposmod(Sim.hour * 3600.0, 60.0)), int(30 * k), UiKit.DIM)])
+		clock_face.put(Rect2(x + tw * k + 2, _top() + 77.0 * k, 60.0 * k, 40.0 * k), int(30 * k), UiKit.DIM)])
 	var b: Building = Game.building
 	if b != null and (not b.live("sensors") or not b.links.wx or b.server_for("wx") == ""): _cell("Weather masts", "No data", UiKit.WAIT); return
 	var words := "%s°" % Units.hdg3(snappedf(dir, 10.0)) if kt >= 2.5 else "Calm"; var more := "%d kt%s" % [roundi(kt), ", gusts %d" % roundi(gust) if gust > kt + 4.0 else ""] if kt >= 2.5 else ""
