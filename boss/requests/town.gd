@@ -4,7 +4,7 @@ extends RefCounted
 # ================================================================== park that one outside
 class Outside extends BossRequestKind:
 	const FAR := 75.0                        ## m around it without passengers: the next stand on both sides
-	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); small = false; weight = 0.8; fig = "safety"
+	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); small = false; urgent = true; weight = 0.8; fig = "safety"
 	## A stand of these kinds that this plane can have by then, with nobody next to it
 	func _spots(v: Dictionary, kinds: Array) -> Array:
 		return Airport.stands.keys().filter(func(s: String) -> bool:
@@ -47,7 +47,7 @@ class Outside extends BossRequestKind:
 		return n
 	func alone(r: Dictionary) -> String: var n := _shut(r, 25); return "Then we'll do it our way. %s and everything around it is closed until we're done." % r.ref.cs if n > 0 else "We walked through your whole terminal to get to %s. Everybody has filmed it." % r.ref.cs
 	func on_no(r: Dictionary) -> void: q.soon(r, maxf(30.0, r.by - 300.0 - b.time), "shut")
-	func happens(r: Dictionary, what: String) -> void: if what == "shut" and not BossPromise.visit(b, r.ref).is_empty() and _shut(r, 20) > 0: q._says(r, "We've closed the stands around %s ourselves. You'll get them back." % r.ref.cs)
+	func happens(r: Dictionary, what: String) -> void: if what == "shut" and not BossPromise.visit(b, r.ref).is_empty() and _shut(r, 20) > 0: q._tells(r, "We've closed the stands around %s ourselves. You'll get them back." % r.ref.cs)
 	func after_no(_r: Dictionary) -> Array: return ["That wasn't quite a question. We'll manage.", "Then we'll see to it ourselves."]
 
 # ================================================================== just between us
@@ -83,5 +83,5 @@ class Hunch extends BossRequestKind:
 	func thanks(r: Dictionary) -> Array: return ["There it is. And you were ready.", "I hate being right about these."] if r.x.real else ["Well. It never came. Sorry. Sixty-forty, I said.", "It turned away over the water. You'll have to forgive my knee."]
 	func alone(_r: Dictionary) -> String: b.runways.wish = 0; b.runways.rate = mini(b.runways.rate, 22); b.touch("runways"); return "I've put the warning out. Center cuts you to twenty-two now. I did say please."
 	func on_no(r: Dictionary) -> void: if r.x.real: q.soon(r, maxf(60.0, r.by - b.time), "here")
-	func happens(r: Dictionary, what: String) -> void: if what == "here" and _bad(b.w.forecast(Sim.time)) != "": q._says(r, "That's what I meant earlier.")
+	func happens(r: Dictionary, what: String) -> void: if what == "here" and _bad(b.w.forecast(Sim.time)) != "": q._tells(r, "That's what I meant earlier.")
 	func after_no(_r: Dictionary) -> Array: return ["Then I haven't said anything.", "Fair enough. Have an umbrella ready."]

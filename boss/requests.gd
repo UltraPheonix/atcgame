@@ -15,8 +15,8 @@ extends RefCounted
 const LIVE := false                      ## the requests ring in the game. While false: the nine calls of boss/phones.gd, and requests only where a test makes them
 const FIRST := 5000                      ## numbers of requests, so that no other call has the same
 const END := ["kept", "late", "broken", "let_go", "declined", "missed"]
-const OPEN_MOST := {"easy": 2, "normal": 4, "hard": 5}
-const EVERY := {"easy": 600.0, "normal": 360.0, "hard": 285.0}      ## s from one new request to the next
+const OPEN_MOST := {"easy": 2, "normal": 3, "hard": 4}
+const EVERY := {"easy": 900.0, "normal": 600.0, "hard": 450.0}      ## s from one new request to the next
 const PATIENCE := [50.0, 90.0]
 const LISTENS := 150.0                   ## s somebody stays on the line without an answer
 const SAME_KIND := 5400.0                ## s until somebody comes with the same matter again
@@ -94,12 +94,17 @@ func call_in(kind: String) -> Dictionary:
 	k.begin(r); _last[kind] = b.time; _last[r.party] = b.time; _emit(r); if on: b.rang.emit(row(r))
 	rang.emit(r); return r
 func row(r: Dictionary) -> Dictionary: return {"id": r.id, "who": r.who, "name": name_of(r.party), "about": _kind(r).about(r), "line": PARTY[r.party][3] if PARTY.has(r.party) else "outside", "rings_s": b.time - r.since, "incident": 0, "decision": 0}
-func waiting() -> Array: return list.filter(func(r: Dictionary) -> bool: return r.state == "rings" and b.time >= r.since).map(row)
+func waiting() -> Array: return list.filter(func(r: Dictionary) -> bool: return r.state == "rings" and not r.get("pause", false)).map(row)
 func _emit(r: Dictionary) -> void: changed.emit(r); b.touch("calls")
 ## He speaks, at your ear or in front of your desk
 func _says(r: Dictionary, text: String) -> void:
 	if text == "": return
 	r.text = text; r.log.append([b.time, r.who, text]); b.say(r.who, text, "desk" if r.party.begins_with("own:") else "phone")
+## A word from somebody you are not on the line with. When it is not quiet Grace writes it down instead
+func _tells(r: Dictionary, text: String) -> void:
+	if text == "": return
+	if b.phones.may_ring(): b.phones._used = b.time; _says(r, text)
+	else: r.text = text; r.log.append([b.time, r.who, text]); book.fact(_key(r), text, r.who, "told")
 func _form(key: String, l: Array) -> String:
 	if l.is_empty(): return ""
 	var n := b.rng.randi() % l.size(); if l.size() > 1 and _forms.get(key, -1) == n: n = (n + 1) % l.size()
@@ -215,8 +220,11 @@ func _tick(r: Dictionary, dt: float) -> void:
 	var k := _kind(r)
 	match r.state:
 		"rings":
-			if r.get("pause", false) and b.time >= r.since: r.pause = false; rang.emit(r); if on: b.rang.emit(row(r))
-			if b.time - r.since > r.patience: _miss(r)
+			if r.get("pause", false):          # he waits until it is quiet
+				if b.phones.may_ring(k.urgent): r.pause = false; r.since = b.time; rang.emit(r); _emit(r); if on: b.rang.emit(row(r))
+				elif b.time > r.by: _end(r, "missed", "Grace took a message"); k.on_no(r)
+			elif b.phones.shock(): r.pause = true; _emit(r); if on: b.hung_up.emit(r.id, "gave up")
+			elif b.time - r.since > r.patience: _miss(r)
 		"open": if b.time - r.since > LISTENS: _hangs_up(r)
 		"callback": if b.time > r.due: _waited(r)
 		"passed": if r.do_t >= 0.0 and b.time >= r.do_t: _takes(r)
@@ -232,17 +240,16 @@ func _tick(r: Dictionary, dt: float) -> void:
 				_:
 					if l.busy: r.began = r.get("began", false) or b.time <= r.due + 60.0; return
 					if b.time > r.due + clampf((r.due - r.t_yes) * 0.25, 120.0, 420.0): _broken(r)
-					elif not r.nudged and not r.get("rung", false) and l.state == "wait" and b.time > (r.t_yes + r.due) * 0.5 and b.time - r.t_yes > 100.0: r.nudged = true; if not cold(r.party): _says(r, _form(r.kind + "nudge", k.nudge(r))); _emit(r)      # whoever has given up on you does not ask any more
+					elif not r.nudged and not r.get("rung", false) and l.state == "wait" and b.time > (r.t_yes + r.due) * 0.5 and b.time - r.t_yes > 100.0: r.nudged = true; if not cold(r.party): _tells(r, _form(r.kind + "nudge", k.nudge(r))); _emit(r)      # whoever has given up on you does not ask any more
 func _end(r: Dictionary, state: String, end: String) -> void: r.state = state; r.end = end; r.t1 = b.time; r.do_t = -1.0; _emit(r)
 func _miss(r: Dictionary) -> void: believe(r.party, -2.0); _end(r, "missed", "nobody answered"); _kind(r).on_no(r); if on: b.hung_up.emit(r.id, "gave up")
 func _hangs_up(r: Dictionary) -> void:
-	if r.calls >= 2: believe(r.party, -2.0); _says(r, _form("never", ["Never mind. I'll sort it out myself.", "Forget it."])); _end(r, "missed", "no answer"); _kind(r).on_no(r); return
-	_says(r, _form("hangs", ["You're busy, I can hear it. I'll try again.", "Hello? I'll call again."])); r.calls += 1; r.state = "rings"; r.pause = true; r.since = b.time + 60.0; _emit(r)
+	believe(r.party, -2.0); _says(r, _form("never", ["Never mind. I'll sort it out myself.", "You're busy, I can hear it. Forget it."])); _end(r, "missed", "no answer"); _kind(r).on_no(r)
 ## You had said you would ring
 func _waited(r: Dictionary) -> void:
 	believe(r.party, -5.0); book.settle(r.word, "broken", "no call"); r.word = 0
 	if b.time > r.by - 90.0 or r.get("waited_once", false): _end(r, "broken", "you never called"); _kind(r).on_no(r); return
-	r.waited_once = true; r.waited = true; r.calls += 1; r.state = "rings"; r.since = b.time; _emit(r); if on: b.rang.emit(row(r))
+	r.waited_once = true; r.waited = true; r.calls += 1; r.state = "rings"; r.pause = true; r.since = b.time; r.by = maxf(r.by, b.time + 120.0); _emit(r)      # he rings again as soon as it is quiet
 func _score(k: BossRequestKind, v: float, text: String) -> void:
 	_points = _points.filter(func(p: Array) -> bool: return b.time - p[0] < 3600.0); var used := 0.0; for p: Array in _points: used += absf(p[1])
 	v = clampf(v, -(MOST_POINTS - used), MOST_POINTS - used); if absf(v) < 0.05: return
@@ -251,17 +258,18 @@ func _score(k: BossRequestKind, v: float, text: String) -> void:
 	else: b.day.hit(k.fig, -v, text)
 func _kept(r: Dictionary, in_time: bool) -> void:
 	var k := _kind(r); var note: String = r.now; r.took = b.time - r.t_yes; believe(r.party, float(r.get("gain", 5.0)) if in_time else 1.0); book.settle(r.word, "kept", note if in_time else "late, " + note); _score(k, k.points if in_time else k.points * 0.3, "Kept: %s" % k.words(r, r.terms))
-	_end(r, "kept" if in_time else "late", note); k.on_kept(r); _says(r, _form(r.kind + "thanks", k.thanks(r) if in_time else k.late(r)))
+	_end(r, "kept" if in_time else "late", note); k.on_kept(r); var t := _form(r.kind + "thanks", k.thanks(r) if in_time else k.late(r)); r.text = t; r.log.append([b.time, r.who, t]); book.fact(_key(r), t, r.who, "told")      # nobody rings to say thank you: it stands in the book
 func _broken(r: Dictionary) -> void:
-	var k := _kind(r); believe(r.party, -7.0 if r.held == "boss" else -5.0); book.settle(r.word, "broken", r.get("now", "")); _score(k, -1.0, "Not kept: %s" % k.words(r, r.terms)); _end(r, "broken", r.get("now", "")); _says(r, k.alone(r))
+	var k := _kind(r); believe(r.party, -7.0 if r.held == "boss" else -5.0); book.settle(r.word, "broken", r.get("now", "")); _score(k, -1.0, "Not kept: %s" % k.words(r, r.terms)); _end(r, "broken", r.get("now", "")); _tells(r, k.alone(r))
 func _let_go(r: Dictionary, why: String) -> void: book.settle(r.word, "back", why); _end(r, "let_go", why)
 
 # ------------------------------------------------------------------ how often, and what fits now
 func offer() -> Dictionary:
-	if open().size() >= int(OPEN_MOST.get(b.level, 4)) or waiting().size() >= 2 or not b.fx_none("phones"): return {}
+	if open().size() >= int(OPEN_MOST.get(b.level, 3)) or not b.phones.may_ring(true): return {}
+	var calm: bool = b.phones.may_ring()
 	var large: bool = b.incidents.list.any(func(i: Dictionary) -> bool: return i.large and b.time - float(i.t0) < QUIET); var first: bool = list.is_empty() and b.cfg.get("boss_first", false); var l := []; var sum := 0.0
 	for n: String in kinds:
-		var k: BossRequestKind = kinds[n]; if k.small and (large or b.director.phase == "breather") or first and not k.easy or b.time - _last.get(n, -1e9) < (SAME_PLANE if k.plane else SAME_KIND): continue
+		var k: BossRequestKind = kinds[n]; if not calm and not k.urgent or k.small and (large or b.director.phase == "breather") or first and not k.easy or b.time - _last.get(n, -1e9) < (SAME_PLANE if k.plane else SAME_KIND): continue
 		var f := k.find(); if f.is_empty() or b.time - _last.get(f.party, -1e9) < SAME_PARTY: continue
 		var w: float = k.weight * (2.5 if touches(f.ref) else 1.0); sum += w; l.append([n, w])
 	var x := b.rng.randf() * sum

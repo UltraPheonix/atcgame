@@ -1,6 +1,10 @@
 class_name BossPhones
 extends RefCounted
 ## The telephones on the desk: who rings and what they want, and whom one can call. Nobody has to answer. Who is left ringing often enough thinks his part.
+## Few calls, and every one of them matters:
+##   Only what costs or changes something in the airport rings (_real). Everything else goes to Grace: she settles it and writes one line in the book (GRACE)
+##   One caller at a time, and APART between two of them. Only an emergency may ring while somebody else does. Nobody at all in the first minute after something large has happened (may_ring)
+##   A call ends everywhere at once: answered, hung up or run out, it is gone from the telephone, from the Talk screen and from the questions (_over)
 
 const WHO := {"center": ["Bay Center", "red"], "airline": ["The airlines' duty desk", "outside"], "police": ["Police", "outside"], "hospital": ["City hospital", "outside"], "firm": ["Electricity company", "outside"], "press": ["Halden Bay News", "outside"], "town": ["The town hall", "outside"], "terminal": ["Terminal desk", "inside"], "fence": ["Fence firm", "outside"]}
 ## who, about, what they say, options [id, label, note, effect]
@@ -26,7 +30,13 @@ var _next := 200.0
 var _id := 1
 var _talk := {}
 const PATIENCE := [50.0, 90.0]           ## how long somebody lets it ring, in seconds. Nobody gives up before one could have reached for the phone
-var _said: Array = []                   ## numbers of the last calls: nobody rings twice about the same thing in one evening
+const AGAIN := 5400.0                    ## s until somebody rings about the same thing again
+const APART := 90.0                      ## s of quiet between two calls, from the end of one to the next
+const SHOCK := 60.0                      ## s after something large has happened in which nobody rings
+## What Grace settles herself: number of CALLS -> her line in the book
+const GRACE := {2: "The airlines asked for a closer gate. I told them: not this evening.", 4: "Halden Bay News asked what's going on. I told them what everybody can see from the road.", 5: "Somebody slipped on the wet floor in the terminal. He's fine. I've written it up.", 6: "The hospital wanted to know where a helicopter could land. I told them.", 8: "The electricity company wanted to test a line. I told them: not tonight."}
+var _last := {}                         ## number of CALLS -> when it was last heard
+var _used := -1e9                        ## when the line was last in use
 
 var requests: BossRequests = null        ## what people want from you about real things (boss/requests.gd). Null while BossRequests.LIVE is off: then the calls above ring
 
@@ -41,6 +51,7 @@ func book() -> Array:
 	return o
 func pick_up(id: int, _sure := false) -> Dictionary:
 	if requests != null and id >= BossRequests.FIRST: return _open(id)
+	if b.decisions.size() >= 3 and _wait.any(func(c: Dictionary) -> bool: return c.id == id): return b.no("You have three people waiting for an answer already.")
 	for c in _wait:
 		if c.id != id: continue
 		_wait.erase(c); log.append({"t": b.time, "name": WHO[c.who][0], "text": c.text, "how": "answered"}); _talk = c; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
@@ -50,7 +61,7 @@ func pick_up(id: int, _sure := false) -> Dictionary:
 func _open(id: int) -> Dictionary:
 	var own: bool = requests.one(id).get("party", "").begins_with("own:"); if b.decisions.size() >= 3 and not own: return b.no("You have three people waiting for an answer already.")
 	var r := requests.pick_up(id); if not r.get("ok", false): return r
-	log.append({"t": b.time, "name": BossRequests.name_of(requests.one(id).party), "text": r.text, "how": "answered"}); b.hung_up.emit(id, "answered"); _card(id); return r
+	log.append({"t": b.time, "name": BossRequests.name_of(requests.one(id).party), "text": r.text, "how": "answered"}); _talk = {"id": id}; b.hung_up.emit(id, "answered"); _card(id); return r
 ## You ring somebody you have agreed something with. Whoever waits for your call has his question in front of you again
 func call_back(id: int, _sure := false) -> Dictionary:
 	if requests == null: return b.no("Nobody answers.")
@@ -60,11 +71,39 @@ func call_back(id: int, _sure := false) -> Dictionary:
 func _card(id: int) -> void:
 	var c := requests.card(id); if c.is_empty(): return
 	if requests.one(id).party.begins_with("own:"): b.talk.waiting[c.who] = {"text": c.text, "options": c.options.map(func(o: Dictionary) -> Dictionary: return {"id": o.id, "label": o.label, "do": func() -> void: requests.say(id, o.id); _card(id)}), "t": b.time, "matter": "request"}; b.touch("staff"); return
-	b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": c.name, "text": c.text, "options": c.options, "by_itself": "They hang up", "waits": BossRequests.LISTENS + 30.0, "call": id, "effects": c.options.map(func(o: Dictionary) -> Array: return [o.id, "", "", func() -> void: requests.say(id, o.id); _card(id)])}); b.touch("calls")
+	b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": c.name, "text": c.text, "options": c.options, "by_itself": "They hang up", "waits": 1e9, "call": id, "effects": c.options.map(func(o: Dictionary) -> Array: return [o.id, "", "", func() -> void: requests.say(id, o.id); _card(id)])}); b.touch("calls")
+## You put the receiver down. Whoever has had no answer yet gets it from Grace, and nothing of the call stays behind
 func hang_up(id: int, _sure := false) -> Dictionary:
-	if requests != null and requests.one(id).get("state", "") == "rings": requests._miss(requests.one(id)); return b.yes("Click.")
+	var r: Dictionary = requests.one(id) if requests != null else {}
+	if r.get("state", "") == "rings": requests._miss(r); return b.yes("Click.")
+	if r.get("state", "") == "open" and b.time - r.since < 0.5: return b.yes("")      # you have only just asked him something: he is talking
+	if r.get("state", "") == "open": requests._hangs_up(r)
 	_talk = {}; for c in _wait: if c.id == id: _wait.erase(c); _miss(c, 0.5); b.hung_up.emit(id, "done"); return b.yes("Click.")
-	b.hung_up.emit(id, "done"); return b.yes("Click.")
+	_over(id); b.hung_up.emit(id, "done"); return b.yes("Click.")
+func _over(id: int) -> void:
+	for d: Dictionary in b.decisions.duplicate():
+		if int(d.call) != id: continue
+		if id >= BossRequests.FIRST or d.options.is_empty(): b.decisions.erase(d); b.touch("incidents"); b.touch("calls")
+		else: b.answer(d.id, d.options[-1].id, "team")
+
+# ------------------------------------------------------------------ when somebody may ring
+func shock() -> bool: return b.incidents.list.any(func(i: Dictionary) -> bool: return i.large and b.time - float(i.t0) < SHOCK)
+## Somebody rings, or is on the line
+func busy() -> bool: return not waiting().is_empty() or b.decisions.any(func(d: Dictionary) -> bool: return int(d.call) != 0) or requests != null and requests.list.any(func(r: Dictionary) -> bool: return r.state == "open")
+func may_ring(urgent := false) -> bool: return not shock() and b.fx_none("phones") and (urgent or not busy() and b.time - _used >= APART)
+## Grace settles it, or takes a message. One line in the book, and nobody says a word
+func grace(who: String, text: String) -> void:
+	var k: Variant = b.get("book")
+	if k is BossBook: k.fact("caller:" + who, text, "liaison", "told")
+	else: b.happened("note", "Grace: " + text, "ops", "info")
+## Is it about something that is there now, and would an answer change it?
+func _real(n: int) -> bool:
+	match n:
+		0: return Sim.closed_runways.is_empty()
+		1: return not b.w.parked().is_empty()
+		3: return b.runways.rate > 26 and (Sim.hour >= 20.0 or Sim.hour < 6.0)
+		7: return b.upkeep.cond.fence < 75.0
+	return false
 func ring(who: String, what: String, sure := false) -> Dictionary:
 	log.append({"t": b.time, "name": WHO.get(who, [who.capitalize()])[0], "text": what, "how": "made"})
 	if who.begins_with("extra_"): return b.staff.extra(who.trim_prefix("extra_"))
@@ -95,19 +134,26 @@ func effect(e: String) -> void:
 		elif k == "fence": b.day.spend(2.0, "Fence firm"); b.upkeep.cond.fence = 95.0
 		elif k == "hold": var l := b.w.parked(); if not l.is_empty(): b.gates.hold("ac%d" % l[0].id, 10)
 func tick(dt: float) -> void:
-	for c in _wait.duplicate(): if b.time - c.t > c.patience: _wait.erase(c); _miss(c); b.hung_up.emit(c.id, "gave up"); b.touch("calls")
-	if requests != null:
-		requests.tick(dt)
-		for d: Dictionary in b.decisions.duplicate(): if int(d.call) >= BossRequests.FIRST and requests.one(d.call).get("state", "") != "open": b.decisions.erase(d); b.touch("incidents")      # he has hung up
-		for c: Dictionary in requests.waiting(): if c.line == "desk" and not b.talk.waiting.has(c.who): _open(c.id)      # one of your own does not ring, she stands there
-		if requests.on: return                           # they ring instead of the nine calls above
+	if busy(): _used = b.time
+	for c in _wait.duplicate():
+		if shock(): _wait.erase(c); _last.erase(c.get("n", -1)); grace(c.who, "%s rang: %s. I said that you'll have time later." % [WHO[c.who][0], c.about]); b.hung_up.emit(c.id, "gave up"); b.touch("calls")      # something large has happened: she takes a message, and nobody minds
+		elif b.time - c.t > c.patience: _wait.erase(c); _miss(c); b.hung_up.emit(c.id, "gave up"); b.touch("calls")
+	if requests != null: requests.tick(dt); _clean()
+	if not _talk.is_empty() and not b.decisions.any(func(d: Dictionary) -> bool: return int(d.call) == int(_talk.id)): var id: int = _talk.id; _talk = {}; b.hung_up.emit(id, "done"); b.touch("calls")      # it is said: the receiver goes down by itself
+	if requests != null and requests.on: return           # they ring instead of the nine calls above
 	_next -= dt; if _next > 0.0 or not b.reports("liaison", ""): return
-	_next = b.rng.randf_range(170.0, 330.0) / b.lv.speed; if _wait.size() >= 2 or not b.fx_none("phones"): return
-	var n := b.rng.randi() % CALLS.size(); while n in _said and _said.size() < CALLS.size(): n = (n + 1) % CALLS.size()
-	if CALLS[n][0] == "press" and b.incidents.done.is_empty(): return
-	call_in(n)
+	var l := range(CALLS.size()).filter(func(n: int) -> bool: return b.time - float(_last.get(n, -1e9)) > AGAIN and (GRACE.has(n) or _real(n)) and (n != 4 or not b.incidents.done.is_empty()))
+	if l.is_empty() or not may_ring(): _next = 45.0; return
+	_next = b.rng.randf_range(600.0, 1000.0) / b.lv.speed; var n: int = l[b.rng.randi() % l.size()]
+	if GRACE.has(n): _last[n] = b.time; grace(CALLS[n][0], GRACE[n])
+	else: call_in(n)
+## What is over with the requests is over on the screens too
+func _clean() -> void:
+	for d: Dictionary in b.decisions.duplicate(): if int(d.call) >= BossRequests.FIRST and requests.one(d.call).get("state", "") != "open": b.decisions.erase(d); b.touch("incidents")
+	for who: String in b.talk.waiting.keys(): if b.talk.waiting[who].matter == "request" and not requests.list.any(func(r: Dictionary) -> bool: return r.state == "open" and r.party == "own:" + who): b.talk.waiting.erase(who); b.touch("staff")
+	for c: Dictionary in requests.waiting(): if c.line == "desk" and not b.talk.waiting.has(c.who): _open(c.id)      # one of your own does not ring, she stands there
 ## Somebody rings about number n of CALLS
 func call_in(n: int) -> Dictionary:
 	if n < 0 or n >= CALLS.size(): return {}
-	_said.append(n); if _said.size() > CALLS.size() * 2 / 3: _said.pop_front()
-	var q: Array = CALLS[n]; var c := {"id": _id, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c); b.rang.emit(waiting()[-1]); b.touch("calls"); return c
+	_last[n] = b.time; _used = b.time
+	var q: Array = CALLS[n]; var c := {"id": _id, "n": n, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c); b.rang.emit(waiting()[-1]); b.touch("calls"); return c

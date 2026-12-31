@@ -18,7 +18,7 @@ func _evening() -> void:
 		for w: String in b.talk.waiting.keys(): if b.talk.waiting[w].matter == "request": b.talk.decide(w, b.talk.waiting[w].options[0].id)
 	var n: int = q.list.size(); var kinds := {}; for r: Dictionary in q.list: kinds[r.kind] = kinds.get(r.kind, 0) + 1
 	print("  evening: %d requests in an hour and a half, at most %d open, %s, ends %s" % [n, most[0], kinds, q.list.map(func(r: Dictionary) -> String: return r.state)])
-	ok(n >= 8 and n <= 20, "%d requests in an hour and a half" % n); ok(kinds.size() >= 4, "only %s" % kinds); ok(most[0] <= 5, "%d at once" % most[0]); ok(twice == 0, "%d sentences were heard twice" % twice); ok(rings[0] >= n, "the telephone does not ring"); ok(b.phones._wait.is_empty(), "the nine old calls ring as well")
+	ok(n >= 5 and n <= 13, "%d requests in an hour and a half" % n); ok(kinds.size() >= 4, "only %s" % kinds); ok(most[0] <= 5, "%d at once" % most[0]); ok(twice == 0, "%d sentences were heard twice" % twice); ok(rings[0] >= n, "the telephone does not ring"); ok(b.phones._wait.is_empty(), "the nine old calls ring as well")
 	var sum := 0.0; for e: Dictionary in b.day.entries: if str(e.text).begins_with("Kept: ") or str(e.text).begins_with("Not kept: "): sum += absf(e.points)
 	ok(sum <= 6.5, "%.1f points in an hour and a half" % sum); await _page(q)
 	# the whole evening on paper, with the memory of the game

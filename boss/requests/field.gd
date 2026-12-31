@@ -33,7 +33,7 @@ class Line extends BossRequestKind:
 			if b.time < r.x.till: return
 			_on(r); r.x.half = r.terms.hard > 0.0 and r.x.real > r.terms.hard; return
 		if b.time < r.terms.t0 - 30.0 or not BossPromise.at_switch(b, r.terms) or not _calm(): return
-		_off(r, r.x.real if r.terms.hard <= 0.0 else minf(r.x.real, r.terms.hard)); q._says(r, some(["Your line's off now. The clock's running.", "Off it goes. Your man's doing fine."]))
+		_off(r, r.x.real if r.terms.hard <= 0.0 else minf(r.x.real, r.terms.hard)); q._tells(r, some(["Your line's off now. The clock's running.", "Off it goes. Your man's doing fine."]))
 	func again(r: Dictionary) -> void: if r.x.get("off", 0.0) > 0.0 and r.x.get("back", 0.0) <= 0.0 and b.w.f != null: b.w.f.break_part("feed_" + r.ref.line)
 	func on_kept(r: Dictionary) -> void: b.upkeep.cond.grid = maxf(b.upkeep.cond.grid, 60.0 if r.x.get("half", false) else 88.0)
 	func nudge(r: Dictionary) -> Array: return ["Who's coming to the switch? I don't have a name yet.", "%s, we said. Is your electrician on his way?" % clock(r.terms.t0)]
@@ -49,8 +49,8 @@ class Line extends BossRequestKind:
 		_worry(r, 0.6); return "Nobody came. My man's gone home. You keep the line as it is, then."
 	func happens(r: Dictionary, what: String) -> void:
 		match what:
-			"anyway": if _calm(): _off(r, 0.0); q._says(r, "It's off now. I told you we have to."); q.soon(r, r.x.real * 1.4, "on")
-			"on": if b.w.f != null and b.w.f.faults.has("feed_" + r.ref.line): _on(r); q._says(r, "You're on two lines again."); b.upkeep.cond.grid = maxf(b.upkeep.cond.grid, 80.0)
+			"anyway": if _calm(): _off(r, 0.0); q._tells(r, "It's off now. I told you we have to."); q.soon(r, r.x.real * 1.4, "on")
+			"on": if b.w.f != null and b.w.f.faults.has("feed_" + r.ref.line): _on(r); q._tells(r, "You're on two lines again."); b.upkeep.cond.grid = maxf(b.upkeep.cond.grid, 80.0)
 			"fails": if b.incidents.can("power_line") and b.upkeep.cond.grid < 85.0: b.incidents.start("power_line", {}, [], "The switch had been running warm")
 	func after_no(r: Dictionary) -> Array: return ["Your airport. I've written down that I asked.", "All right. I'll put it on the list. It's a long list."] if not q.cold(r.party) else ["That wasn't really a question."]
 
@@ -88,7 +88,7 @@ class Early extends BossRequestKind:
 		if x.get("start", 0.0) <= 0.0:
 			if not Sim.closed_runways.has(p): x.in_t = 0.0; return
 			if x.get("in_t", 0.0) <= 0.0: x.in_t = b.time
-			if b.time - x.in_t > 75.0: x.start = b.time; _hold(r); q._says(r, some(["We're on it. Tell your pilots we're the yellow ones.", "Right, lads are out. Clock starts now."]))
+			if b.time - x.in_t > 75.0: x.start = b.time; _hold(r); q._tells(r, some(["We're on it. Tell your pilots we're the yellow ones.", "Right, lads are out. Clock starts now."]))
 			return
 		# he is on the runway: whoever opens it meanwhile has him still on it until he has driven off
 		var mine: bool = b.runways.until.has(p) or Sim.closed_runways.get(p, "") != "Builders on it"; var s: float = b.time - x.start; var end: float = minf(x.real, r.terms.hard) if r.terms.hard > 0.0 else x.real
@@ -98,8 +98,8 @@ class Early extends BossRequestKind:
 		if s >= end: _leave(r, end < x.real); return
 		if mine: return
 		if s < SAID - 90.0: x.chased = true; q.soon(r, 120.0, "off"); return
-		if not x.get("over", false): x.over = true; b.runways.close(p, 0, "Builders still on it", true); q._says(r, some(["Ten more minutes. It's not the asphalt, it's the clearing up.", "Nearly. We're sweeping. Don't open yet, for heaven's sake!"])); return
-		x.leave = b.time + 90.0; q._says(r, "Okay, okay, we're going! But don't blame me for the bump.")
+		if not x.get("over", false): x.over = true; b.runways.close(p, 0, "Builders still on it", true); q._tells(r, some(["Ten more minutes. It's not the asphalt, it's the clearing up.", "Nearly. We're sweeping. Don't open yet, for heaven's sake!"])); return
+		x.leave = b.time + 90.0; q._tells(r, "Okay, okay, we're going! But don't blame me for the bump.")
 	func _leave(r: Dictionary, rough: bool) -> void:
 		var p: String = r.ref.pair; r.x.out = b.time; r.x.took = b.time - r.x.start; r.x.rough = rough; b.w.open_runway(p, "builder"); if b.runways.until.has(p): b.runways.open(p, true)
 		if rough: b.after.add({"place": "runway:" + p}, "A rough patch on runway %s" % b.w.rw(p), "Pilots land a little slower on it until Mick comes back.", 90.0, ["rate:28"], {"pair": p}); b.upkeep.wear(r.ref.machine, 4.0)

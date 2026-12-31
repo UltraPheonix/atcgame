@@ -92,7 +92,7 @@ class Hours extends BossRequestKind:
 	func step(r: Dictionary, _dt: float) -> void:
 		if not r.x.extend or r.x.has("used") or b.time < r.due - 5.0: return
 		var a: Aircraft = Sim.find(r.ref.cs); if a == null or a.phase != P.PARKED: return
-		var u: Dictionary = b.ramp.turn_of("ac%d" % a.id); r.x.used = true; if u.is_empty() or b.ramp.ready_in(u) < 480.0: r.due += 600.0; q._says(r, "She says ten more minutes. Because it's you. Not eleven.")
+		var u: Dictionary = b.ramp.turn_of("ac%d" % a.id); r.x.used = true; if u.is_empty() or b.ramp.ready_in(u) < 480.0: r.due += 600.0; q._tells(r, "She says ten more minutes. Because it's you. Not eleven.")
 	func nudge(r: Dictionary) -> Array: return ["She's asking me if she can take her shoes off. What do I tell her?", "%s is still on the gate. The clock's running, you know." % r.ref.cs]
 	func thanks(r: Dictionary) -> Array: return ["She's rolling. With time left. Thank you.", "%s is on its way. The captain says hello." % r.ref.cs]
 	func late(_r: Dictionary) -> Array: return ["She stretched it for you. Don't ask her twice."]
@@ -195,7 +195,7 @@ class Horses extends BossRequestKind:
 		if r.x.get("truck_in", false) or v.state != "here" and v.t0 > Sim.time + 420.0: return
 		if not r.x.has("truck_t"): r.x.truck_t = b.time
 		if not b.staff.busy("guard") and b.time - r.x.truck_t > 45.0: r.x.truck_in = true; b.say("guard", "The horse truck's in. I'm driving ahead of it.", "radio")
-		elif not r.x.has("truck_said") and b.time - r.x.truck_t > 100.0: r.x.truck_said = true; q._says(r, "My truck's at your west gate and nobody lets it in!")
+		elif not r.x.has("truck_said") and b.time - r.x.truck_t > 100.0: r.x.truck_said = true; q._tells(r, "My truck's at your west gate and nobody lets it in!")
 	func nudge(r: Dictionary) -> Array: return ["Lou again. Where do they go? I have to tell the pilot something.", "I still don't have a stand for %s. Horses can't read a clock, you know." % _name(r)]
 	func thanks(_r: Dictionary) -> Array: return ["All eleven are on the truck. One of them ate the driver's hat.", "They're off, and nobody got kicked. Thank you."]
 	func alone(r: Dictionary) -> String:
