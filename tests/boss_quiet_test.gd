@@ -39,7 +39,7 @@ func evening() -> void:
 	r.go(MINUTES * 60.0); var per := {}; var same := {}
 	for h: Dictionary in heard:
 		per[int(h.t / 60.0)] = per.get(int(h.t / 60.0), 0) + 1; same[h.text] = same.get(h.text, 0) + 1; if arg("quiet_all") != "": print("HEARD %s %-9s %-6s %s" % [b.clock(h.t), h.who, h.how, h.text])
-		for w: String in ["take care of them", "don't have to ask me", "without a word from you", "let me do these"]: ok(not w in String(h.text).to_lower(), "%s offers again: %s" % [h.who, h.text])
+		for w: String in ["take care of", "don't have to ask me", "without a word from you", "let me do these"]: ok(not w in String(h.text).to_lower(), "%s offers again: %s" % [h.who, h.text])
 	var alone := heard.filter(func(h: Dictionary) -> bool: return not h.answer).size() / MINUTES; ok(alone <= ALONE, "%.1f lines a minute that nobody asked for, at most %.1f" % [alone, ALONE])
 	var all: Array = b.incidents.done + b.incidents.list; print("QUIET %d lines in %d minutes, %.1f a minute, %.1f of them unasked, worst minute %d; %d incidents, %d large, score %.0f" % [heard.size(), int(MINUTES), heard.size() / MINUTES, alone, per.values().max() if not per.is_empty() else 0, all.size(), all.filter(func(i: Dictionary) -> bool: return i.large).size(), b.day.mean().total])
 	ok(heard.size() / MINUTES <= MOST, "%.1f lines a minute, at most %.1f" % [heard.size() / MINUTES, MOST]); ok(per.is_empty() or per.values().max() <= BUSY, "%d lines in one minute" % per.values().max())

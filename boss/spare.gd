@@ -7,7 +7,8 @@ extends RefCounted
 ##   state(id)     "spare" both are well    "alone" one works, the other is broken    "waiting" the broken one is still switched in    "down" both are broken
 ##   button(id)    {ok, why}: is there anything left to change to?
 ##   tick(dt)      gives back what happened: [{id, what "warn"|"gone"|"well", text}]. Never in a breather, never more than LIMIT an hour
-## Not switched on in the game yet.
+## In the evening play() is asked (boss/brain.gd): the last one of two says so a minute before in the voice of a technician, then it is an incident of its own and takes the place of the next problem. A repair that does not hold
+## (boss/incidents.gd, "owed") counts with it. Only the pairs of PLAYED: two town lines, two airport lines and both sets of radios have large stories of their own (blackout, deaf).
 
 const LIMIT := {"easy": 1, "normal": 2, "hard": 3}      ## second failures an hour
 const EARLY := {"easy": 1800.0, "normal": 0.0, "hard": 0.0}      ## s from the start before the first one
@@ -17,17 +18,26 @@ const WARN := 75.0                       ## s before: a careful person can still
 
 ## name, both    price: what the person says while he changes over    warn: the last one before it goes    sys: boss/systems.gd    kinds: incidents that are about it
 const PAIR := {
-	"water_pump": {"name": "Water pump", "sys": "water", "kinds": ["pump_stops"], "price": "That's the other pump in. It's the only one now.", "warn": "The other pump's getting loud."},
+	"water_pump": {"name": "Water pump", "sys": "water", "kinds": ["pump_stops"], "price": "That's the other pump in. It's the only one now.", "warn": "The other cooling pump's getting loud."},
 	"chiller": {"name": "Chiller", "sys": "chillers", "kinds": ["chiller_trips"], "price": "The other chiller's running. There's no third.", "warn": "The other chiller keeps cutting out for a second."},
-	"radar_motor": {"name": "Radar motor", "sys": "radar_head", "kinds": ["radar_motor"], "price": "It turns on the second motor. That's the last one.", "warn": "The aerial jerks when it comes round."},
-	"radar_channel": {"name": "Radar transmitter", "sys": "radar_head", "kinds": ["radar_channel"], "price": "We're on the other transmitter. If it goes, the screen's empty.", "warn": "The small ones are fading again."},
-	"radar_dryer": {"name": "Radar air dryer", "sys": "radar_head", "kinds": ["radar_air"], "price": "The other dryer's on. That's all the dry air we have.", "warn": "The air's getting damp again."},
+	"radar_motor": {"name": "Radar motor", "sys": "radar_head", "kinds": ["radar_motor"], "price": "It turns on the second motor. That's the last one.", "warn": "The radar aerial jerks when it comes round."},
+	"radar_channel": {"name": "Radar transmitter", "sys": "radar_head", "kinds": ["radar_channel"], "price": "We're on the other transmitter. If it goes, the screen's empty.", "warn": "The small planes are fading on the radar again."},
+	"radar_dryer": {"name": "Radar air dryer", "sys": "radar_head", "kinds": ["radar_air"], "price": "The other dryer's on. That's all the dry air we have.", "warn": "The air in the radar's getting damp again."},
 	"fuel_pump": {"name": "Generator fuel pump", "sys": "fuel_store", "kinds": ["fuel_pump"], "price": "The other fuel pump's filling. There's no third.", "warn": "The other fuel pump keeps stopping and starting."},
 	"town_line": {"name": "Town line", "sys": "lines", "kinds": ["line_fails"], "price": "We're on the other line. If that one goes, it's the generator.", "warn": "The lights keep dipping."},
 	"airport_line": {"name": "Airport power line", "sys": "grid", "kinds": ["power_line"], "price": "The airport's on its other line. There's nothing behind that one.", "warn": "The runway lights just flickered."},
-	"landing_beam": {"name": "Landing beam", "sys": "ils", "kinds": ["ils"], "price": "The second transmitter's sending. That's the last one for this runway.", "warn": "The beam monitor keeps blinking."},
+	"landing_beam": {"name": "Landing beam", "sys": "ils", "kinds": ["ils"], "price": "The second transmitter's sending. That's the last one for this runway.", "warn": "The monitor of the landing beam keeps blinking."},
 	"radio": {"name": "Radio", "sys": "radio_main", "kinds": ["radio_down", "tx_stuck"], "price": "Everybody's on the spare radios. There's no third set.", "warn": "The spare radios crackle."},
 	"fuel_farm": {"name": "Fuel farm pump", "sys": "fuel_farm", "kinds": ["fuel_pump_farm"], "price": "One pump does it all now, so every plane takes longer.", "warn": "The last fuel pump's running hot."},
+}
+## What goes on in the evening, what the incident is called then, and how it is told
+const PLAYED := {
+	"water_pump": ["Both cooling pumps are broken", "The other pump's stopped too. The water stands still."],
+	"chiller": ["Both chillers are off", "The other chiller's off as well. From now on the water only gets warmer."],
+	"radar_motor": ["Both radar motors are broken", "The second motor's given up too. The aerial stands still."],
+	"radar_channel": ["Both radar transmitters are dead", "The other transmitter's gone too. The radar sends nothing."],
+	"radar_dryer": ["Both air dryers are broken", "The second dryer's quit. There's no dry air for the radar now."],
+	"landing_beam": ["Both transmitters of the landing beam are dead", "The second transmitter's gone too. There's no landing beam at all."],
 }
 const GONE := ["Hear that? No. Me neither. That was the second one.", "That was the other one. Now we have none.", "It's gone too. There's nothing left to change to."]
 
@@ -128,9 +138,9 @@ func mend(id: String, n: int) -> void:
 func may_fail() -> bool:
 	fails = fails.filter(func(t): return b.time - t < 3600.0)
 	return b.director.phase != "breather" and not b.lesson.calm() and b.time >= EARLY.get(b.level, 0.0) and fails.size() < LIMIT.get(b.level, 2)
-func tick(_dt: float) -> Array:
+func tick(_dt: float, of: Array = PAIR.keys()) -> Array:
 	var o := []
-	for id: String in PAIR:
+	for id: String in of:
 		var s := state(id)
 		if s == "spare": if due.has(id): due.erase(id); o.append({"id": id, "what": "well", "text": "Both are well again."})
 		if s != "alone": continue
@@ -138,9 +148,26 @@ func tick(_dt: float) -> Array:
 		var x: Dictionary = due[id]; if x.at < 0.0: continue
 		if b.time > x.at - WARN and not x.warned: x.warned = true; x.at = maxf(x.at, b.time + WARN * 0.6); o.append({"id": id, "what": "warn", "text": PAIR[id].warn})
 		if b.time < x.at: continue
-		if not may_fail(): x.at = b.time + 30.0; continue
-		fails.append(b.time); fail(id); x.at = -1.0; o.append({"id": id, "what": "gone", "text": GONE[int(b.time) % GONE.size()]})
+		if not may_fail() or _runs(id): x.at = b.time + 30.0; continue
+		fails.append(b.time); x.at = -1.0; if b.incidents.spare != self: fail(id)      # in the evening the incident breaks it (play)
+		o.append({"id": id, "what": "gone", "text": GONE[int(b.time) % GONE.size()]})
 	return o
+func _runs(id: String) -> bool: return b.incidents.spare == self and PAIR[id].kinds.any(func(k: String) -> bool: return b.incidents.running(k))
+## Every second, from boss/brain.gd
+func play() -> void:
+	for e: Dictionary in tick(1.0, PLAYED.keys()):
+		var kind: String = PAIR[e.id].kinds[0]
+		match str(e.what):
+			"warn": b.say(b.staff.seat.TWR if e.id == "landing_beam" and b.staff.p.has(b.staff.seat.TWR) else _tech(), e.text, "radio")
+			"gone":
+				b.incidents.second = PLAYED[e.id]; var i := b.incidents.start(kind, {"end": _end(e.id), "pair": b.w.pair_of(_end(e.id))} if e.id == "landing_beam" else {}); b.incidents.second = []
+				if i.is_empty(): fail(e.id)
+				else: b.director.took()
+func _tech() -> String:
+	for w: String in ["olav", "bea"]: if b.staff.p.has(w) and not b.staff.p[w].state in ["away", "aside"] and b.staff.p[w].task.is_empty(): return w
+	return "olav"
+## "" or why the other one cannot take over: it is broken, too
+func none_left(kind: String) -> String: var id := of_kind(kind); return "The other one is broken too" if PLAYED.has(id) and state(id) == "down" else ""
 ## Does the last one hold until the first is repaired? A worn machine is more likely not to
 func _roll(id: String) -> void:
 	var c: float = CHANCE.get(b.level, 0.4) * lerpf(0.6, 1.6, b.upkeep.risk(PAIR[id].sys)); var w: Array = WAIT.get(b.level, WAIT.normal)

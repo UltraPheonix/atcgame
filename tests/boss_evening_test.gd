@@ -1,6 +1,6 @@
 extends RefCounted
 ## Whole evenings with five kinds of boss (boss/bots.gd). Proves the numbers of BOSS.md: how much is open at once, how often something new comes, and who does well.
-##   --boss_levels=normal --boss_seeds=2 --boss_bots=queue,trust --boss_min=60 --boss_real --boss_curves
+##   --boss_levels=normal --boss_seeds=2 --boss_bots=queue,trust --boss_min=60 --boss_real --boss_curves --boss_off=minds,causes,requests
 ## Without arguments: normal, three evenings of 60 minutes with each of the five. The full proof (8 evenings, 3 levels) takes about half an hour: --boss_levels=easy,normal,hard --boss_seeds=8
 const Rig := preload("res://tests/boss_rig_test.gd")
 const BOTS := ["nothing", "random", "queue", "urgent", "trust"]
@@ -16,7 +16,8 @@ var evenings := []
 
 func evening(level: String, bot: String, seed_: int, minutes: float, real := false) -> Dictionary:
 	var r := Rig.new(); var h: float = [16.5, 6.2, 19.0, 9.5, 14.0, 22.0, 11.5, 17.5][seed_ % 8]; var wx: String = ["fair", "rain", "fair", "marginal", "clear", "fair", "storm", "fair"][seed_ % 8]
-	var b: BossBrain = await r.start({"seed": 100 + seed_, "boss_level": level, "boss_bot": bot, "hour": h, "weather": wx}, not real); var t0 := Time.get_ticks_msec()
+	var c0 := {"seed": 100 + seed_, "boss_level": level, "boss_bot": bot, "hour": h, "weather": wx}; for n: String in arg("boss_off").split(",", false): c0["boss_" + n] = false      # to measure what a part of it changes
+	var b: BossBrain = await r.start(c0, not real); var t0 := Time.get_ticks_msec()
 	r.go(minutes * 60.0); var c := b.incidents.curve(); var all: Array = b.incidents.done + b.incidents.list; var large := all.filter(func(i): return i.large)
 	var o := {"heart": avg(b.staff.p.keys().map(func(id): return b.staff.heart(id))), "level": level, "bot": bot, "seed": seed_, "score": b.day.mean().total, "end": b.day.figures(), "mean": b.day.mean(), "open": c.map(func(x): return x.open), "orders": c.map(func(x): return x.orders), "new": all.size(), "done": b.incidents.done.size(), "large": large.size(), "worst": all.filter(func(i): return i._worst >= 3).size(), "ms": r.brain_us / 1000.0 / r.steps, "wall": Time.get_ticks_msec() - t0, "landed": Sim.landed, "departed": Sim.departed, "kinds": all.map(func(i): return i.kind), "t": all.map(func(i): return i.t0), "money": b.upkeep.spent, "caused": all.filter(func(i): return not i.from.is_empty()).size(), "alone": b.bot.orders if b.bot != null else 0}
 	if arg("boss_long") != "":

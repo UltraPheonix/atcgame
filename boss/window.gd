@@ -6,7 +6,7 @@ extends RefCounted
 ##   plan(machine, t0, minutes, who)   the job {id, machine, name, who, t0, t1, state "planned" "open" "closing" "done" "off", price, ...}
 ##   call_back(id)                     they put it together again: 2 to 4 minutes
 ##   tick(dt)                          gives back what happened: [{id, what "opened"|"waits"|"longer"|"back", text}]
-## Plain data with times. Not switched on in the game yet: boss/upkeep.gd will open and close its services with this.
+## Plain data with times. boss/upkeep.gd opens and closes its services with the last three functions (take_for, more, give_back): there the work of whoever does it is the clock, and not a time of its own.
 
 const LONGER := 0.25                     ## how many jobs take longer
 const EXTRA := [0.3, 0.7]                ## by how much
@@ -47,16 +47,16 @@ func call_back(id: int) -> float:
 func blocked(machine: String) -> String:
 	var d: Building = b.w.bld; var f: AirportField = b.w.f; var k: TowerWorks = b.w.works
 	match machine:
-		"gen1": if d.on_gen or not d.mains: return "The generator carries the tower at this moment"
-		"transformer": if d.faults.has("gen_start") or d.gen_mode == "OFF" or not d.mains: return "Without it only the generator is left, and it is not ready"
+		"gen1": if d.on_gen or not d.mains: return "The generator's carrying the tower right now"
+		"transformer": if d.faults.has("gen_start") or d.gen_mode == "OFF" or not d.mains: return "Without it we'd only have the generator, and that isn't ready"
 		"cooling_unit": if d.rack_temp > HOT: return "The server hall is too warm for that"
-		"radar_computers": if d.servers.radar_a.state != Building.Srv.RUN: return "The other radar computer does not run"
+		"radar_computers": if d.servers.radar_a.state != Building.Srv.RUN: return "The other radar computer isn't running"
 		"radio_main": if d.faults.has("radio_stby") or not d.live("radio_stby"): return "The spare radios are dead"
 		"lifts": if b.incidents.running("lift_stuck"): return "People are stuck in it"
 		"fuel_farm": if f.faults.has("pump_A") or f.faults.has("pump_B"): return ""      # they work on the broken one, and nothing more goes
 		"bridges": if _gate() == "": return "A plane stands at every gate"
 		"runway_lights", "runway_n", "runway_s": if Sim.closed_runways.keys().any(func(p: String) -> bool: return p != _runway(machine)): return "The other runway is closed"
-		"fire_station": if f.trucks_ready() < 2 and not f.trucks.any(func(t: Dictionary) -> bool: return t.state == "fault"): return "The engines are out"
+		"fire_station": if f.trucks_ready() < 2 and not f.trucks.any(func(t: Dictionary) -> bool: return t.state == "fault"): return "The fire engines are out"
 	return "" if k != null and f != null and d != null else "Nobody is there"
 func _runway(machine: String) -> String:
 	if machine == "runway_n": return "09L/27R"
@@ -86,7 +86,7 @@ func _what(j: Dictionary) -> Array:
 		"bridges": return [["stand", _gate(), "Works on the bridge"]]
 		"baggage": return [["fault", "belt_3"]]
 		"fire_station": for n: int in f.trucks.size(): if f.trucks[n].state == "station": return [["fault", "truck_%d" % (n + 1)]] if not f.trucks.any(func(t: Dictionary) -> bool: return t.state == "fault") else []
-		"runway_lights", "runway_n", "runway_s": return [["runway", _runway(j.machine), key, "Works on the runway"]]
+		"runway_lights", "runway_n", "runway_s": return [["runway", _runway(j.machine), key, "Closed for a service"]]
 	return []
 ## true = it was there and is gone now
 func _take(x: Array) -> bool:
@@ -148,11 +148,35 @@ func _close(j: Dictionary, o: Array) -> void:
 	for x: Array in j.taken: _give(x)
 	j.state = "done"; j.t1 = b.time; j.taken = []
 	if not j.called: b.upkeep.cond[j.machine] = maxf(b.upkeep.condition(j.machine), clampf(90.0 + b.rng.randf_range(-6.0, 6.0), 0.0, 100.0))
-	o.append({"id": j.id, "what": "back", "text": "%s is back. We have done nothing on it." % j.name if j.called else "%s is back, and in good order." % j.name})
+	o.append({"id": j.id, "what": "back", "text": "%s: we've stopped, and it runs again as it was." % j.name if j.called else "%s: we're done." % j.name})
+
+# ------------------------------------------------------------------ the services of boss/upkeep.gd
+## The machine is taken away, for as long as the work lasts. s: the seconds of work. A patched machine is out already: they work on that one, and nothing more goes
+func take_for(machine: String, slot: int, who: String, s: float) -> void:
+	var j := {"id": _id, "machine": machine, "name": BossSystems.S[machine][0], "who": who, "t0": b.time, "t1": b.time + s, "len": s, "ends": 1e12, "state": "open", "price": BossUpkeep.M[machine][4], "taken": [], "longer": false, "tell": -1.0, "waits": false, "called": true, "slot": slot}; _id += 1
+	if b.upkeep.debt(machine).is_empty(): j.taken = _what(j).filter(_take)
+	if j.price != "" and b.rng.randf() < LONGER: j.tell = s * b.rng.randf_range(0.2, 0.5)
+	jobs.append(j)
+## It takes longer than he thought, once. left: his seconds of work still to do. {} or {s, text}
+func more(slot: int, left: float) -> Dictionary:
+	for j: Dictionary in jobs:
+		if j.get("slot", 0) != slot or j.state != "open" or j.tell < 0.0 or left > j.tell: continue
+		j.longer = true; j.tell = -1.0; return {"s": j.len * b.rng.randf_range(EXTRA[0], EXTRA[1]), "text": MORE[int(j.id) % MORE.size()]}
+	return {}
+func give_back(slot: int) -> void:
+	for j: Dictionary in jobs.duplicate():
+		if j.get("slot", 0) != slot or j.state != "open": continue
+		for x: Array in j.taken: _give(x)
+		jobs.erase(j)
+## An evening that is opened again: the machines come from their own files, as they were in the middle of the work. They are put together, and the service begins once more (boss/memory.gd plans it at once)
+func settle() -> void:
+	if not _again: return
+	_again = false; for j: Dictionary in jobs: for x: Array in j.taken: _give(x)
+	jobs.clear()
 
 # ------------------------------------------------------------------ an evening that is left and opened again
 func save() -> Dictionary: return {"jobs": jobs.filter(func(j: Dictionary) -> bool: return j.state in ["planned", "open", "closing"]).map(func(j: Dictionary) -> Dictionary: return j.duplicate(true)), "id": _id}
-const SHAPE := {"id": 0, "machine": "", "name": "", "who": "", "t0": 0.0, "t1": 0.0, "len": 600.0, "ends": 0.0, "state": "planned", "price": "", "taken": [], "longer": false, "tell": -1.0, "waits": false, "called": false}
+const SHAPE := {"id": 0, "machine": "", "name": "", "who": "", "t0": 0.0, "t1": 0.0, "len": 600.0, "ends": 0.0, "state": "planned", "price": "", "taken": [], "longer": false, "tell": -1.0, "waits": false, "called": false, "slot": 0}
 const WORDS := {"pair": 3, "breaker": 2, "fault": 2, "server": 2, "runway": 4, "stand": 3, "string": 2, "gen_mode": 2, "transfer": 2, "radio": 2}
 ## What was open is open, what should have been over meanwhile comes back with the next tick. shift is added to every time
 func lay(d: Dictionary, shift := 0.0) -> void:

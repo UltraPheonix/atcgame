@@ -25,10 +25,10 @@ class Outside extends BossRequestKind:
 	func reply(r: Dictionary, a: String) -> String:
 		match a:
 			"why": return ("It's about money. He isn't dangerous, he's just quick on his feet." if r.x.money else "He hurt somebody. That's all I'm saying on this line.") if q.warm(r.party) else "I'd tell you if you needed to know."
-			"danger": return "Not to you. To his bank, maybe." if r.x.money else "I don't want him near a full gate. Does that answer it?"
+			"danger": return "He isn't dangerous, except to his bank." if r.x.money else "I don't want him near a full gate. More I can't say on the phone."
 		return "Ten minutes. Twenty if he doesn't feel like walking."
 	func _terms(r: Dictionary, kinds: Array, l: Array, t: String) -> Dictionary: return {"what": "stand", "cs": r.ref.cs, "key": "", "kinds": kinds, "list": l, "apart": FAR, "due": r.by, "text": t}
-	func yes(r: Dictionary) -> Dictionary: return {"note": "%d people go by bus" % r.x.people, "terms": _terms(r, ["remote", "cargo"], [], "%s stands outside, nobody next to it" % r.ref.cs), "say": "Good. We'll be there. You won't notice us."}
+	func yes(r: Dictionary) -> Dictionary: return {"note": "%d people go by bus" % r.x.people, "terms": _terms(r, ["remote", "cargo"], [], "%s stands outside, nobody next to it" % r.ref.cs), "say": "Good. Tell me which stand, and we'll be there. You won't notice us."}
 	func buts(r: Dictionary) -> Array:
 		var v := BossPromise.visit(b, r.ref); if v.is_empty(): return []
 		var l := _spots(v, ["gate"]); if l.is_empty(): return []
@@ -38,8 +38,8 @@ class Outside extends BossRequestKind:
 		var v := BossPromise.visit(b, r.ref); if v.is_empty(): return false
 		var l := _spots(v, r.terms.kinds); if v.stand in l: return true
 		return not l.is_empty() and b.gates.move(v.key, l[0], true).ok
-	func nudge(r: Dictionary) -> Array: return ["Brandt again. My screen still has %s at the terminal." % r.ref.cs, "Is somebody moving %s? My people are standing in the rain here. Well, in the wind." % r.ref.cs]
-	func thanks(r: Dictionary) -> Array: return ["We've got him. He even said thank you. %s is all yours again." % r.ref.cs, "That was quiet. Just as I like it."]
+	func nudge(r: Dictionary) -> Array: return ["Brandt again. My screen still has %s at the terminal." % r.ref.cs, "My people are waiting for %s, and it's still down for the terminal." % r.ref.cs]
+	func thanks(r: Dictionary) -> Array: return ["We've got him. He even said thank you. %s is all yours again." % r.ref.cs, "%s: that was quiet. Just as I like it." % r.ref.cs]
 	func on_kept(r: Dictionary) -> void: if q.cold(r.party): _shut(r, 10)
 	func _shut(r: Dictionary, minutes: int) -> int:
 		var v := BossPromise.visit(b, r.ref); var s: String = v.get("stand", r.ref.stand); var n := 0
@@ -64,12 +64,13 @@ class Hunch extends BossRequestKind:
 		if now.cover < 0.3 or b.rng.randf() > 0.12: return {}
 		return {"party": "met", "ref": {"what": "storm"}, "by": b.time + b.rng.randf_range(1080.0, 1680.0), "x": {"real": false, "what": "storm" if now.temp_c > 9.0 else "fog", "rate": b.runways.rate}}
 	func about(_r: Dictionary) -> String: return "has a feeling about the sky"
+	func thing(_r: Dictionary) -> String: return "the weather"
 	func _n(r: Dictionary) -> String: return WHAT[r.x.what]
 	func opening(r: Dictionary) -> Array: return ["I don't have a warning out yet. But I don't like what's coming. Could be %s, around %s. If I make it official, Center slows you down at once, right?" % [_n(r), clock(r.by)], "Yusuf, weather office. This is just between us. I think you'll get %s around %s. My computer says no. My knee says yes." % [_n(r), clock(r.by)]]
 	func asks(_r: Dictionary) -> Array: return [["who", "Who has it now?", true], ["sure", "How sure are you?"], ["when", "Is that time any good?"]]
 	func reply(r: Dictionary, a: String) -> String:
 		match a:
-			"who": return ({"storm": "Port Alder. They've stopped loading, and it's moving our way.", "fog": "The harbor. You can't see the cranes any more.", "wind": "The lighthouse. They've measured forty already."}[r.x.what]) if r.x.real else "Nobody. It's sitting over the water and making up its mind."
+			"who": return ({"storm": "Port Alder has it now. They've stopped loading, and it's moving our way.", "fog": "The harbor has it already. You can't see the cranes any more.", "wind": "The lighthouse has it already. They've measured forty."}[r.x.what]) if r.x.real else "Nobody yet. It's sitting over the water and making up its mind."
 			"sure": return "Sixty-forty. Don't ask me which one's the sixty."
 		return "Give or take ten minutes. It doesn't read my charts."
 	func yes(r: Dictionary) -> Dictionary: return {"label": "Make it official.", "note": "Center sends 24 an hour from now on", "terms": {"what": "rate", "max": 24, "from": b.time + 180.0, "until": r.by + 300.0, "due": r.by + 300.0, "text": "at most 24 an hour until %s" % clock(r.by + 300.0)}, "say": "It's out. Don't you dare take more than twenty-four before it's over."}
@@ -79,9 +80,9 @@ class Hunch extends BossRequestKind:
 	func act(r: Dictionary, _who: String) -> bool:
 		if r.but == "": on_yes(r)
 		return b.runways.rate <= r.terms.max or b.runways.set_rate(int(r.terms.max)).ok
-	func nudge(r: Dictionary) -> Array: return ["You're still taking %d. I can count, you know." % b.runways.rate, "It hasn't gone away. Just saying."]
-	func thanks(r: Dictionary) -> Array: return ["There it is. And you were ready.", "I hate being right about these."] if r.x.real else ["Well. It never came. Sorry. Sixty-forty, I said.", "It turned away over the water. You'll have to forgive my knee."]
+	func nudge(r: Dictionary) -> Array: return ["Yusuf again. You're still taking %d an hour. I can count, you know." % b.runways.rate, "Weather office. What we spoke about hasn't gone away. Just saying."]
+	func thanks(r: Dictionary) -> Array: return ["There's your weather. And you were ready.", "I hate being right about the weather."] if r.x.real else ["Well. The weather never came. Sorry. Sixty-forty, I said.", "The weather turned away over the water. You'll have to forgive my knee."]
 	func alone(_r: Dictionary) -> String: b.runways.wish = 0; b.runways.rate = mini(b.runways.rate, 22); b.touch("runways"); return "I've put the warning out. Center cuts you to twenty-two now. I did say please."
 	func on_no(r: Dictionary) -> void: if r.x.real: q.soon(r, maxf(60.0, r.by - b.time), "here")
-	func happens(r: Dictionary, what: String) -> void: if what == "here" and _bad(b.w.forecast(Sim.time)) != "": q._tells(r, "That's what I meant earlier.")
+	func happens(r: Dictionary, what: String) -> void: if what == "here" and _bad(b.w.forecast(Sim.time)) != "": q._tells(r, "There it is. That's what I meant earlier.")
 	func after_no(_r: Dictionary) -> Array: return ["Then I haven't said anything.", "Fair enough. Have an umbrella ready."]

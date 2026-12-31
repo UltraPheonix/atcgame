@@ -58,7 +58,7 @@ func choose() -> String:
 	for k in BossKinds.K:
 		var d: Dictionary = BossKinds.K[k]; if d.w <= 0.0 or k in BossKinds.LARGE or k in BossKinds.STORY or d.get("join", 0) > stage() or not b.reports(d.team, d.sys): continue
 		var v: float = d.w * cause(d.get("when", "")) * lerpf(0.6, 2.2, b.upkeep.risk(d.sys)) * (0.05 if b.time - _recent.get(k, -9e9) < 1500.0 else 1.0)
-		if b.incidents.list.any(func(i): return i.system == d.sys and d.sys != ""): v *= 0.15
+		if b.incidents.list.any(func(i): return i.get("_sys", i.system) == d.sys and d.sys != ""): v *= 0.15
 		if v <= 0.0 or not b.incidents.can(k): continue
 		pool[k] = v; sum += v
 	var r := b.rng_next.randf() * sum
