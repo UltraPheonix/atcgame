@@ -29,7 +29,7 @@ var _got := 0
 var _since := 0
 
 static func here() -> String: return str(ProjectSettings.get_setting("application/config/version", "0"))
-static func possible() -> bool: return OS.get_name() in ["macOS", "Windows"] and OS.has_feature("template")
+static func possible() -> bool: return false and OS.get_name() in ["macOS", "Windows"] and OS.has_feature("template")
 
 ## "version 0.3.0\nfile ...\nsize 12\nsha256 ..." -> {version, mb}, {} when anything about it is odd or there is nothing for this system
 static func read(text: String, windows := OS.get_name() == "Windows") -> Dictionary:
