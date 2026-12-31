@@ -25,6 +25,8 @@ func find() -> Dictionary: return {}
 ## It is being asked: what has to be there for it (a plane that is on its way)
 func begin(_r: Dictionary) -> void: pass
 func about(_r: Dictionary) -> String: return ""
+## The thing itself, as one says it in the middle of a sentence: "SKL204", "the south line"
+func thing(r: Dictionary) -> String: return str(r.ref.get("cs", "")) if str(r.ref.get("cs", "")) != "" else about(r)
 ## What they say first, in several forms. The last word of a sentence is never a number the caller is sure about when he is not
 func opening(_r: Dictionary) -> Array: return [""]
 ## [[id, what you ask, true when the answer is something they left out], ...]
@@ -52,7 +54,7 @@ func thanks(_r: Dictionary) -> Array: return ["Thank you."]
 func on_kept(_r: Dictionary) -> void: pass
 ## Something they do later by themselves (BossRequests.soon)
 func happens(_r: Dictionary, _what: String) -> void: pass
-func late(_r: Dictionary) -> Array: return ["It took a while, but thank you."]
+func late(r: Dictionary) -> Array: return ["It took a while with %s, but thank you." % thing(r)]
 ## Nobody has kept it: what they do now, by themselves. Returns what they say
 func alone(_r: Dictionary) -> String: return ""
 ## What the promise says in the book and on the page "Agreed", short

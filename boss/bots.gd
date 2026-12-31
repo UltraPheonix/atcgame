@@ -7,6 +7,7 @@ extends RefCounted
 ##   slow       sees what is urgent but needs a minute and a half for every decision, never looks ahead and lets the phone ring
 ##   urgent     what gets worse first, people in danger before everything
 ##   trust      the same, and has told his people beforehand what they may decide alone. So he has time for what comes next
+## What somebody asks of them (boss/requests.gd): the last two say yes when there is nothing large to do and see to it, or give it to one of their own; queue and slow say yes to whoever is before them and think no more of it
 
 const HAND_S := 26.0
 const RIGHTS := ["tech_water", "tech_power", "ops_runway", "elec_power", "guard_go", "chief_go", "chief_air", "ramp_go", "gates_5", "snow_go", "swap", "center", "turn"]
@@ -24,6 +25,9 @@ func tick(dt: float) -> void:
 	if kind == "trust" and not _gave: _gave = true; for r in RIGHTS: b.trust.give(r)
 	_t -= dt; if _t > 0.0: return
 	_t = HAND_S * b.rng.randf_range(0.8, 1.25) * (3.2 if kind == "slow" else 1.0)
+	if b.phones.requests != null and _asked(b.phones.requests): return      # who is on the line or stands there first gets his answer
+	var rings: Array = b.phones.waiting().filter(func(c: Dictionary) -> bool: return c.line != "desk") if kind in ["urgent", "trust"] else []
+	if not rings.is_empty() and rings[0].rings_s > 25.0: b.phones.pick_up(rings[0].id); _t += 8.0; return      # nobody lets it ring for a whole minute
 	var l: Array = b.incidents.list.duplicate()
 	if kind == "random":
 		if l.is_empty() or b.rng.randf() < 0.5: _anything(); return
@@ -37,9 +41,30 @@ func tick(dt: float) -> void:
 		if i._handed != "" and (b.time - i.t0 < 25.0 or i.tasks.any(func(t): return t.state in ["going", "working"]) and i.waits != "you" and not i.large): continue      # his people are on it
 		if kind in ["urgent", "trust"] and b.incidents.hidden(i) and i._used.has("ask:it"): var y: String = b.incidents.found.unread(i.id); if y != "": b.incidents.found.glance(y); _t += 4.0; return      # he opens it on the Systems screen
 		var o: String = b.incidents.best_order(i, 0.8 if kind == "queue" else 0.93); if _useful(i, o): _do(i, o); return
-	if kind in ["urgent", "trust"] and not b.phones._wait.is_empty(): b.phones.pick_up(b.phones._wait[0].id); _t += 8.0; return
+	if not rings.is_empty(): b.phones.pick_up(rings[0].id); _t += 8.0; return
+	if kind in ["urgent", "trust"] and b.phones.requests != null and _keeps(b.phones.requests): return
 	if kind != "random" and not b.decisions.is_empty(): b.answer(b.decisions[0].id, b.decisions[0].options[0].id); orders += 1; return
 	if kind in ["urgent", "trust"]: _quiet()
+## Somebody wants something: an answer first
+func _asked(q: BossRequests) -> bool:
+	for r: Dictionary in q.list:
+		if r.state != "open": continue
+		var o: Array = q.card(r.id).options; var ids: Array = o.map(func(x: Dictionary) -> String: return x.id); var pick := "yes"
+		if kind == "random": pick = ids[b.rng.randi() % ids.size()]
+		elif kind in ["urgent", "trust"]:
+			var to: Array = ids.filter(func(x: String) -> bool: return x.begins_with("to:") and not b.staff.busy(x.trim_prefix("to:"))); var much: bool = b.incidents.list.any(func(i: Dictionary) -> bool: return i.large) or q.open().filter(func(x: Dictionary) -> bool: return x.held == "boss" and x.state == "promised").size() > 1
+			if not to.is_empty() and (much or kind == "trust"): pick = to[0]
+			elif much: pick = "no"
+		orders += 1
+		if BossRequests.at_desk(r): b.talk.decide(r.who, pick)
+		else: for d: Dictionary in b.decisions: if int(d.call) == int(r.id): b.answer(d.id, pick); break
+		return true
+	return false
+## And then what has been promised has to be done
+func _keeps(q: BossRequests) -> bool:
+	for r: Dictionary in q.list:
+		if r.state == "promised" and r.held == "boss" and q.look(r).state == "wait" and b.time - float(r.x.get("tried", -1e9)) > 90.0: r.x.tried = b.time; orders += 1; q._kind(r).act(r, "boss"); return true
+	return false
 ## Somebody asks something about an emergency. skill 0 = anything
 func _answers(i: Dictionary, skill: float) -> void:
 	var q: Dictionary = i.asks[0]; var o: String = b.ops.best(i, q) if b.rng.randf() < skill else str(q.opts[b.rng.randi() % q.opts.size()][0]); orders += 1; b.ops.answer(i, q.id, o)

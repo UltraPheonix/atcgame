@@ -42,6 +42,7 @@ static func of(b: BossBrain) -> Dictionary:
 		o.services = i.services.filter(func(v: Dictionary) -> bool: return v.state in ["coming", "there", "working"]).map(func(v: Dictionary) -> Dictionary: return {"id": v.id, "left_s": v.left_s, "need": v.need, "state": "coming" if v.state == "coming" else "there", "work": v.work})
 		o.who = i.tasks.filter(func(t: Dictionary) -> bool: return t.need >= 0 and t.state in ["waits", "going", "working"]).map(func(t: Dictionary) -> String: return t.who); s.open.append(o)
 	if b.phones.requests != null: s.requests = b.phones.requests.save()
+	if b.phones.claims != null: s.claims = b.phones.claims.save()
 	return s
 static func _pick(x: Dictionary, names: Array) -> Dictionary:
 	var d := {}; for n: String in names: if x.has(n): var v: Variant = x[n]; d[n] = v.duplicate(true) if v is Dictionary or v is Array else v
@@ -82,6 +83,7 @@ static func into(b: BossBrain, s: Dictionary, hours := 0.0) -> void:
 	b.book.lay(Keep.fit({}, s.get("book"))); b.book.now = b.time; b.book.quiet = false; if hours >= 0.75: b.book.away("The team saw to it while you were away.")
 	b.clerk.lay(Keep.fit({}, s.get("clerk")), hours)
 	if b.phones.requests != null: b.phones.requests.lay(s.get("requests"), hours)
+	if b.phones.claims != null: b.phones.claims.lay(s.get("claims"), hours)
 	b.mute = false; b.gates.plan(); b.w.desk_count(); b.gates.refresh(); b.incidents.sort(); b.touch("incidents"); b.touch("staff"); b.touch("upkeep")
 
 const REF := {"pair": "", "end": "", "stand": "", "desk": "", "machine": "", "ac_id": 0, "callsign": "", "person": ""}

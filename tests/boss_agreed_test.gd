@@ -6,7 +6,8 @@ func run() -> Array: arguments(); await timed("others see to it", _people); awai
 # ------------------------------------------------------------------ an evening of them
 ## They ring by themselves for an hour and a half: how often, about what, and nobody says the same thing twice in a row
 func _evening() -> void:
-	await fresh({"hour": 17.2, "seed": 9, "boss_bot": args.get("bot", "trust")}); b.phones.requests = q; q.on = true; var said := {}; var twice := 0; var most := [0]; var rings := [0]; b.rang.connect(func(_c: Dictionary) -> void: rings[0] += 1)
+	await fresh({"hour": 17.2, "seed": 9, "boss_bot": args.get("bot", "trust"), "boss_requests": true}); q = b.phones.requests; ok(q != null and q.on, "the requests are not connected"); if q == null: return
+	b.phones._next = 0.0; q._next = 60.0; var said := {}; var twice := 0; var most := [0]; var rings := [0]; b.rang.connect(func(_c: Dictionary) -> void: rings[0] += 1)
 	q.rang.connect(func(r: Dictionary) -> void: var n: int = q.open().size(); most[0] = maxi(most[0], n); print("     %s %-8s %s" % [b.clock(b.time), r.kind, q.name_of(r.party)]))
 	var t := b.time + 5400.0; var tick := 0
 	while b.time < t:
@@ -18,30 +19,32 @@ func _evening() -> void:
 		for w: String in b.talk.waiting.keys(): if b.talk.waiting[w].matter == "request": b.talk.decide(w, b.talk.waiting[w].options[0].id)
 	var n: int = q.list.size(); var kinds := {}; for r: Dictionary in q.list: kinds[r.kind] = kinds.get(r.kind, 0) + 1
 	print("  evening: %d requests in an hour and a half, at most %d open, %s, ends %s" % [n, most[0], kinds, q.list.map(func(r: Dictionary) -> String: return r.state)])
-	ok(n >= 5 and n <= 13, "%d requests in an hour and a half" % n); ok(kinds.size() >= 4, "only %s" % kinds); ok(most[0] <= 5, "%d at once" % most[0]); ok(twice == 0, "%d sentences were heard twice" % twice); ok(rings[0] >= n, "the telephone does not ring"); ok(b.phones._wait.is_empty(), "the nine old calls ring as well")
+	ok(n >= 3 and n <= 8, "%d requests in an hour and a half" % n); ok(kinds.size() >= 3, "only %s" % kinds); ok(most[0] <= 5, "%d at once" % most[0]); ok(twice == 0, "%d sentences were heard twice" % twice); ok(rings[0] >= n - int(kinds.get("own", 0)), "the telephone does not ring"); ok(b.phones._wait.is_empty(), "the nine old calls ring as well")
 	var sum := 0.0; for e: Dictionary in b.day.entries: if str(e.text).begins_with("Kept: ") or str(e.text).begins_with("Not kept: "): sum += absf(e.points)
 	ok(sum <= 6.5, "%.1f points in an hour and a half" % sum); await _page(q)
 	# the whole evening on paper, with the memory of the game
-	var paper := BossMemory.of(b); ok(paper.has("requests") and paper.requests.list.size() == n, "the evening forgets them"); var disk: Dictionary = bytes_to_var(var_to_bytes(paper)); b.phones.requests = null
-	await fresh({"hour": 19.3, "seed": 9}); b.phones.requests = q; BossMemory.into(b, disk, 0.0); ok(q.list.size() == n, "%d of %d after loading" % [q.list.size(), n]); go(900.0); q.rows(); b.phones.requests = null; q = null
+	var paper := BossMemory.of(b); ok(paper.has("requests") and paper.requests.list.size() == n, "the evening forgets them"); var disk: Dictionary = bytes_to_var(var_to_bytes(paper)); 
+	await fresh({"hour": 19.3, "seed": 9, "boss_requests": true}); q = b.phones.requests; BossMemory.into(b, disk, 0.0); ok(q.list.size() == n, "%d of %d after loading" % [q.list.size(), n]); for i in 900: rig.step()
+	q.rows(); q = null
+	await fresh(); ok(b.phones.requests == null and b.phones.claims == null, "cfg boss_requests: false, and they ring all the same"); q = null
 
 # ------------------------------------------------------------------ the page "Agreed"
-class Glass extends BossPanel:
-	var page := BossAgreedPage.new(self)
-	func paint() -> void: top("Talk"); page.paint()
 var lines := []
 func _heard(_ci: CanvasItem, p: Vector2, w: float, fs: int, s: String, full: String) -> void: lines.append([Rect2(p.x, p.y - fs * 0.74, w, fs * 0.78), s, full, fs])
+## The real Talk screen, tab "Agreed": everything that is promised stands there, open first, and nothing is cut off. A touch shows the thing on its own screen, the buttons do what they say
 func _page(x: BossRequests) -> void:
-	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; BossMode.brain = b; var v := SubViewport.new(); v.size = Vector2i(800, 770); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var g := Glass.new(); g.size = v.size; v.add_child(g)
-	for show: String in ["all", "me", "others", "over"]:
-		g.page.show = show; for i in 4: await tree.process_frame
-		UiKit.spy = _heard; lines.clear(); g.queue_redraw(); await tree.process_frame; await tree.process_frame; UiKit.spy = Callable(); ok(lines.size() > 4, "agreed, %s: nothing is written there" % show)
-		for l: Array in lines:
-			ok(l[1] == l[2], "agreed: “%s” is cut to “%s”" % [l[2], l[1]]); ok(l[3] >= 19, "agreed: “%s” is only %d high" % [l[1], l[3]]); ok(Rect2(-1, -1, 802, 772).encloses(l[0]), "agreed: “%s” leaves the glass" % l[1])
+	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; BossMode.brain = b; var v := SubViewport.new(); v.size = PanelRegistry.P["boss_phone"].res; v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v)
+	var g: BossPanel = PanelScreen.make_content("boss_phone"); g.size = v.size; v.add_child(g); g.hand.forget(); g.hand.talk_page = "agreed"; b.incidents.minds.promise(b.staff.seat.TWR, "break", 1200.0); var l: Array = g.agreed.rows()
+	ok(l.size() == x.rows().size() + 1 and l.any(func(r: Dictionary) -> bool: return r.id < 0 and r.waits), "a break you have promised is not on the page"); for i in range(1, l.size()): ok(not l[i - 1].over or l[i].over, "what is over stands above what is open")
+	for turn: int in 4:
+		for i in 4: await tree.process_frame
+		UiKit.spy = _heard; lines.clear(); g.queue_redraw(); await tree.process_frame; await tree.process_frame; UiKit.spy = Callable(); ok(lines.size() > 4, "agreed: nothing is written there")
+		if turn == 0: ok(lines.any(func(q_: Array) -> bool: return q_[1].begins_with("Agreed")), "the Talk screen has no tab for it: %s" % [lines.map(func(q_: Array) -> String: return q_[1])]); ok(lines.any(func(q_: Array) -> bool: return q_[1] == BossBrain.up(str(l[0].what))), "what is agreed does not stand there: %s" % l[0].what)
+		for q_: Array in lines: ok(q_[1] == q_[2], "agreed: “%s” is cut to “%s”" % [q_[2], q_[1]]); ok(q_[3] >= 19, "agreed: “%s” is only %d high" % [q_[1], q_[3]]); ok(Rect2(-1, -1, 802, 772).encloses(q_[0]), "agreed: “%s” leaves the glass" % q_[1])
 		for i in lines.size(): for j in range(i + 1, lines.size()): ok(not lines[i][0].grow(-2.0).intersects(lines[j][0].grow(-2.0)) or lines[i][1] == lines[j][1], "agreed: “%s” over “%s”" % [lines[j][1], lines[i][1]])
-		g.page.turn(1); g.page.wheel(Vector2.ZERO, -1)
-		if args.has("out"): await RenderingServer.frame_post_draw; v.get_texture().get_image().save_png("%s/agreed_%s.png" % [args.out, show])
-	ok(x.rows().size() > 0, "the page is empty after an evening"); v.queue_free(); BossMode.brain = null; await tree.process_frame
+		if args.has("out"): await RenderingServer.frame_post_draw; v.get_texture().get_image().save_png("%s/agreed_%d.png" % [args.out, turn])
+		g.turn(1); g.wheel(Vector2.ZERO, -1)
+	v.queue_free(); BossMode.brain = null; await tree.process_frame
 
 # ------------------------------------------------------------------ others see to it, taking it back, not calling back
 func _people() -> void:

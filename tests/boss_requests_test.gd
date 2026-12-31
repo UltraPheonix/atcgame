@@ -17,7 +17,8 @@ func ok(c: bool, t: String) -> void: if not c: fails.append(t)
 func hush() -> void: b.director._next = 1e12; b.director._large = 1e12; b.director.left = 1e12; b.director._story = 1e12; b.incidents._soon.clear(); b.phones._next = 1e12
 func fresh(over := {}) -> void:
 	if rig != null: rig.stop()
-	rig = Rig.new(); b = await rig.start({"boss_bot": "nothing"}.merged(over, true)); hush(); q = BossRequests.new(b)
+	rig = Rig.new(); b = await rig.start({"boss_bot": "nothing", "boss_requests": false}.merged(over, true)); hush()      # by themselves, without the telephone: that they really ring in the game is tests/boss_agreed_test.gd, live
+	q = BossRequests.new(b)
 	if args.has("talk"): b.line.connect(func(who: String, t: String, _h: String) -> void: print("     %s %s: %s" % [b.clock(b.time), who, t]))
 func go(s: float) -> void: var t := b.time + s; while b.time < t: rig.step(); q.tick(1.0)
 func until(f: Callable, most: float) -> bool:
@@ -28,7 +29,7 @@ func until(f: Callable, most: float) -> bool:
 	return f.call()
 
 func run() -> Array:
-	arguments(); ok(not BossRequests.LIVE, "the requests are switched on in the game before everything is joined")
+	arguments(); ok(BossRequests.LIVE, "the requests are not switched on in the game")
 	var l: Array = (Array(args.only.split(",")) if args.has("only") else KINDS).filter(func(k: String) -> bool: return KINDS.has(k))
 	var day := l.filter(func(k: String) -> bool: return k != "early"); var late := l.filter(func(k: String) -> bool: return k == "early")
 	for some: Array in [day, late]:
@@ -123,7 +124,9 @@ func _do(k: String, r: Dictionary) -> void:
 	if int(b.time) % 20 != 0 and k != "hunch": return
 	match k:
 		"connect": b.gates.hold(BossRequestKind.new(b, q).key_of(r.ref.cs), 5, true)
-		"hours": var key := BossRequestKind.new(b, q).key_of(r.ref.cs); var u: Dictionary = b.ramp.turn_of(key); if not u.is_empty() and not u.first: b.ramp.first(key); b.gates.hurry(key, true)
+		"hours":
+			for c: Dictionary in b.ramp.of_kind("fuel"): if c.state == "down" and c.until > b.time + 60.0: c.until = b.time + 5.0; break      # only for the sake of "fuel" there was one truck left for the whole airport
+			var key := BossRequestKind.new(b, q).key_of(r.ref.cs); var u: Dictionary = b.ramp.turn_of(key); if not u.is_empty() and not u.first: b.ramp.first(key); b.gates.hurry(key, true)
 		"fuel": b.ramp.first(BossRequestKind.new(b, q).key_of(r.ref.cs))
 		"horses", "outside": if l.state != "on": q._kind(r).act(r, "ramp")
 		"line": b.upkeep.plan("grid", maxf(b.time + 5.0, r.terms.t0 - 150.0), "electric", true)
@@ -166,7 +169,7 @@ func _middle(k: String, r: Dictionary) -> void:
 	var disk: Dictionary = bytes_to_var(var_to_bytes(q.save())); var n := q.list.size(); disks[k] = [disk, r.id, r.t, r.ref.get("cs", "")]
 	for d: Variant in [disk, paper]:
 		var other := BossRequests.new(b); other.lay(d); ok(other.list.size() == n, "%s: %d of %d are left" % [k, other.list.size(), n]); if other.list.is_empty(): continue
-		var o: Dictionary = other.one(r.id); ok(o.state == r.state and str(o.ref) == str(r.ref) or d == paper and o.state == r.state, "%s: another state: %s" % [k, o.state]); other.rows(); other.history(r.party); other.release()
+		var o: Dictionary = other.one(r.id); ok(o.state == r.state and str(o.ref) == str(r.ref) or d == paper and o.state == r.state, "%s: another state: %s" % [k, o.state]); other.rows(); other.release()
 ## All of them again in an evening with other planes: once two days later, once as if no time had passed
 func _days_later() -> void:
 	if disks.is_empty(): return
@@ -176,5 +179,5 @@ func _days_later() -> void:
 	for i in 1000: rig.step(); for k: String in all: all[k].tick(1.0)
 	for k: String in all:
 		var x: BossRequests = all[k]; var o := x.one(disks[k][1]); ok(not o.is_empty(), "%s: lost on the way" % k); if o.is_empty(): continue
-		x.rows(); x.history(o.party); x.card(o.id); if disks[k][3] != "": ok(o.state in ["let_go", "kept", "late", "broken"], "%s: the plane has gone, and it still says %s" % [k, o.state])
+		x.rows(); x.card(o.id); if disks[k][3] != "": ok(o.state in ["let_go", "kept", "late", "broken"], "%s: the plane has gone, and it still says %s" % [k, o.state])
 	print("  days later, other planes: %s" % [all.keys().map(func(k: String) -> String: return k + " " + str(all[k].one(disks[k][1]).get("state", "?")))]); for k: String in all: all[k].release()
