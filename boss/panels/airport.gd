@@ -80,11 +80,15 @@ static func _fits(it: Dictionary, o: Vector2, r: Rect2, hard: Array[Rect2]) -> b
 	var q := Rect2(it.p + o, it.size); if not r.encloses(q): return false
 	for h: Rect2 in hard: if h.intersects(q): return false
 	return true
+## Where somebody is on the map: at his job on the runway, otherwise where the staff has him
+func _car(id: String) -> Vector3:
+	if b.w.f != null: for j: Dictionary in b.w.f.jobs: if j.id == b.staff.p[id].task.get("job", -1) and j.get("pair", "") != "": return Vector3(lerpf(-1800.0, 1800.0, float(j.get("x", 0.5))), 0, Airport.PAIRS[j.pair].z)
+	return b.staff.pos_of(id)
 func _teams(r: Rect2) -> void:
-	var jobs: Array = b.w.f.jobs if b.w.f != null else []; var rest := {}
+	var rest := {}
 	for id: String in b.staff.p:
 		var x: Dictionary = b.staff.p[id]; if x.desk != "" or x.state in ["away", "break"] or _inside(x.place) and (x.state != "way" or _inside(x.from)): continue
-		var home: bool = x.state == "free"; var w := b.staff.pos_of(id); for j: Dictionary in jobs: if j.id == x.task.get("job", -1) and j.get("pair", "") != "": w = Vector3(lerpf(-1800.0, 1800.0, float(j.get("x", 0.5))), 0, Airport.PAIRS[j.pair].z)
+		var home: bool = x.state == "free"; var w := _car(id)
 		var p := _field.m(w); if not r.grow(-4).has_point(p): continue
 		if home and hand.airport.show != "teams": continue
 		var col := UiKit.CAR if not home else UiKit.M_PARKED
@@ -153,14 +157,14 @@ func _lights() -> void:
 func _foot_x() -> float: var n: int = b.incidents.open().filter(func(i: Dictionary) -> bool: return _inside(i.place)).size() if b != null else 0; return 18.0 if n == 0 else 200.0 + n * 36.0
 func _surface() -> void:
 	var f: AirportField = b.w.f if b != null else Game.field; if f == null: return
-	var dots: Array = [] if b == null else b.staff.p.keys().filter(func(id: String) -> bool: return b.staff.p[id].state in ["way", "work"] and b.staff.p[id].desk == "").map(func(id: String) -> Vector2: return _field.m(b.staff.pos_of(id)))
+	var dots: Array = [] if b == null else b.staff.p.keys().filter(func(id: String) -> bool: return b.staff.p[id].state in ["way", "work"] and b.staff.p[id].desk == "").map(func(id: String) -> Vector2: return _field.m(_car(id)))
 	for p: String in Airport.PAIRS:
 		var z: float = Airport.PAIRS[p].z
 		for k in 3:
 			var c := f.code(p, k); var x0: float = Airport.PAIRS[p].x0 - 60.0; var part: float = (Airport.PAIRS[p].x1 + 60.0 - x0) / 3.0; var a := _field.at(x0 + part * k, z - 30.0); var e := _field.at(x0 + part * (k + 1), z + 30.0); var col := UiKit.GO if c >= 5 else (UiKit.ARR if c >= 3 else UiKit.WAIT); draw_rect(Rect2(a, e - a).grow_individual(-3, 5, -3, 5), UiKit.fade(col, 0.24)); draw_rect(Rect2(a, e - a).grow_individual(-3, 5, -3, 5), col, false, 1.5)
 			var m := (a + e) * 0.5; var brakes := _brakes(AirportField.BRAKING[c]); var full := "%s, %s" % [f.surface_text(p, k), brakes]; var at := [full, 0.0]; var found := false
 			for say: String in [full, brakes]:      # beside the car that works there, not under it; where it is tight only how it brakes
-				var half := UiKit.width(say, 24) * 0.5 + 14.0; var free := maxf(0.0, (e.x - a.x) * 0.5 - half)
+				var half := UiKit.width(say, 24) * 0.5 + 12.0; var free := maxf(0.0, (e.x - a.x) * 0.5 - half + 5.0)
 				for d: float in [0.0, -free, free]: if not found and not dots.any(func(o: Vector2) -> bool: return absf(o.x - m.x - d) < half and absf(o.y - m.y) < 22.0): at = [say, d]; found = true
 			_note(m.x + at[1], m.y, at[0], UiKit.TEXT)
 	var birds: int = f.flocks.filter(func(o: Dictionary) -> bool: return not o.away).size(); put(_foot_x(), size.y - 42, 900, 34, "%s near the runways, wind %03d at %d" % ["No birds" if birds == 0 else ("One flock of birds" if birds == 1 else "%d flocks of birds" % birds), int(Sim.wx.wind_dir), int(Sim.wx.wind_kt)], 25, UiKit.TEXT)
