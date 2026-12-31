@@ -93,7 +93,7 @@ static func _block(p: Control, c: Dictionary, s: Dictionary, l: Array, main: boo
 			var words := keys.filter(func(q): return q.t.length() > 3); if not words.is_empty(): out.append({"label": "", "cols": 3, "left": true, "keys": words})
 			return out
 		"letter": return [{"label": title, "cols": 9, "keys": keys}]
-		"miles": return [{"label": title, "cols": 8, "keys": keys}]
+		"miles": return [{"label": title, "cols": 8 if keys.size() <= 24 else 9, "keys": keys}]
 		"runway": return [{"label": title, "cols": 4, "left": true, "keys": keys}]
 		"speed":
 			var n := keys.filter(func(q): return q.t.is_valid_int()); return [{"label": title, "cols": 6, "keys": n}, {"label": "", "cols": 3, "left": true, "keys": keys.filter(func(q): return not q.t.is_valid_int())}]
@@ -121,7 +121,7 @@ static func _height(p: Control, c: Dictionary, s: Dictionary) -> Array:
 ## Digits to type, and the values that are at hand
 static func _digits(p: Control, b: Node, c: Dictionary, s: Dictionary) -> Array:
 	var k := str(s.key); var v: Variant = c.get(k); var out := []; var near := []
-	if s.kind == "altimeter" and v != null: near = range(int(v) - 2, int(v) + 3).map(func(n): return {"id": "opt_%d" % n, "t": "%d" % n, "do": p.put.bind(str(c.t), k, n), "on": n == int(v)})
+	if s.kind == "altimeter" and v != null: near = range(int(v) - 2, int(v) + 3).map(func(n): return {"id": "opt_%d" % n, "t": "%.2f" % (n / 100.0), "do": p.put.bind(str(c.t), k, n), "on": n == int(v)})
 	if s.kind == "code":
 		for o in s.options: near.append({"id": "opt_%s" % str(o.value), "t": str(o.value), "note": str(o.get("note", "")).to_lower().replace("new code", "new").replace("on the strip", "in the plan"), "do": p.put.bind(str(c.t), k, o.value), "on": same(o.value, v)})
 		if v != null and not near.any(func(q): return q.on): near.append({"id": "opt_%s" % str(v), "t": str(v), "do": p.put.bind(str(c.t), k, v), "on": true})

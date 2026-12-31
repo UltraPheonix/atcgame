@@ -46,7 +46,7 @@ func _landing(a: Aircraft, h: String, by_key: bool) -> void:
 		if round_ == 0: print("  %s: \"%s\"" % [h, brain.preview()])
 	# a practised hand: 0.45 s to look and aim, 0.25 s to touch; a key 0.3 s
 	print("  landing clearance, %s, %s: first %d, then %d (about %.1f s)" % [h, "keys" if by_key else "touches", n[1], n[2], n[2] * (0.3 if by_key else 0.7) + (0.8 if by_key else 0.0)])
-	if h != "expert": ok(n[2] <= (6 if not by_key else 7), "%s: %d %s for a routine landing clearance" % [h, n[2], "keys" if by_key else "touches"])
+	if h != "expert": ok(n[2] <= (6 if not by_key else 7), "%s: %d %s for a routine landing clearance" % [h, n[2], "keys and touches" if by_key else "touches"])
 
 ## Who waits stands on top: the place at the top is touched. With more callers than places it is chosen on the map.
 func _call(a: Aircraft) -> void:
@@ -68,8 +68,8 @@ func _keys_for(s: Dictionary, v: Variant) -> int:
 			if brain.entry != "": brain.type_key(KEY_ENTER)
 			return str(int(v)).length()
 	var o: Array = s.options
-	for i in o.size(): if str(o[i].value) == str(v): if i < 9 and brain.type_char(str(o[i].value) if s.kind == "choice" and o.all(func(x): return x.value is int) else str(i + 1)): return 1
-	brain.set_value(s.key, v); return 3
+	if s.kind == "choice" and v is int and o.all(func(x): return x.value is int) and brain.type_char(str(v)): return 1
+	brain.set_value(s.key, v); return 1      # words from a list are touched on the glass: no number stands on them
 
 func _drafts(a: Aircraft) -> void:
 	Settings.data["game/help"] = "controller"; Bus.settings_changed.emit()

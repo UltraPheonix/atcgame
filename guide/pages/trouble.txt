@@ -47,7 +47,7 @@ Select the plane, touch *Ask the crew*, choose one question at a time.
 = Somebody is ill | Ask what help they need, then an ambulance waits at the gate. Shortest way in, shortest way to the stand.
 = Short of fuel | It asks how long it will take, long before it says mayday. Take that seriously: no delay, no detour.
 = Nose gear | It goes around and reads its checklist. Take the binoculars, look at the wheels, tell them what you see. If you cannot see it, say so.
-= Silent radio | It does not answer, then the radar shows the code 7600. Use the light gun: steady green means cleared to land.
+= Silent radio | It does not answer, then the radar shows the code 7600. Use the signal lamp: steady green means cleared to land.
 ! Tell a crew only what you really saw. They will believe you.
 === e_after | After the landing
 A plane that stops on the runway stays there for a while, and the runway is closed.
