@@ -91,7 +91,7 @@ func _open() -> void:
 	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0])
 	for q: Array in l:
 		x = maxf(x, q[0]); if x > size.x - 20.0: break
-		var t: String = q[1].title; var tw := UiKit.width(t, 21); var on: bool = q[1].id == hand.incident().get("id", 0); square(Vector2(x, _y + LANE * 0.5), q[1], 27.0); put(x + 14, _y, tw + 2, LANE, t, 21, UiKit.ON if on else UiKit.TEXT)
+		var t: String = cut(q[1].title, minf(560.0, size.x - x - 26.0), 21); var tw := UiKit.width(t, 21); var on: bool = q[1].id == hand.incident().get("id", 0); square(Vector2(x, _y + LANE * 0.5), q[1], 27.0); put(x + 14, _y, tw + 2, LANE, t, 21, UiKit.ON if on else UiKit.TEXT)
 		touch(Rect2(x - 12, _y, tw + 30, LANE), func() -> void: hand.take("incident", q[1].id)); x += tw + 40.0
 	if l.is_empty(): x = LEFT + 10.0 if b.after.list.is_empty() else x
 	var left_: Array = b.after.list.filter(func(a: Dictionary) -> bool: return a.until > b.time); left_.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.until > q.until)

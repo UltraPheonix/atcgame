@@ -54,7 +54,7 @@ func _power(y: float) -> float:
 	for k in 2:
 		var q: Array = gens[k]; var run: bool = src == q[3]; var state := "runs, %d l" % int(q[4]) if run else ("does not start" if q[2] == Building.Gen.FAILED else ("starts" if q[2] in [Building.Gen.CRANK, Building.Gen.WARM] else ("ready, %d l" % int(q[4]) if (d.gen_mode if k == 0 else d.gen2_mode) != "OFF" else "key is on Off")))
 		_box(Rect2(cx[2 + k] - w * 0.5 + 4, y, w - 8, 56), q[0], q[1], state, UiKit.ARR if run else (UiKit.WAIT if q[2] == Building.Gen.FAILED else UiKit.M_PARKED))
-	var bat: bool = d.on_battery(); _box(Rect2(cx[4] - w * 0.5 + 4, y, w - 8, 56), "batteries", "Batteries", "%d %%, %d min" % [int(d.ups_share() * 100.0), int(d.ups_minutes())], UiKit.WAIT if bat else good_col(_row_of("batteries").get("state", "good")))
+	var bat: bool = d.on_battery(); _box(Rect2(cx[4] - w * 0.5 + 4, y, w - 8, 56), "batteries", "Batteries", "%d%%, %d min" % [int(d.ups_share() * 100.0), int(d.ups_minutes())], UiKit.WAIT if bat else good_col(_row_of("batteries").get("state", "good")))
 	# the boards: three bars, and the switches between sources and bars
 	var by := y + 92.0; var bars := [["board_main", "Main", 12.0, cx[1] + w * 0.42, "MAIN"], ["board_ess", "Essential", cx[1] + w * 0.5, cx[3] + w * 0.42, "ESS"], ["board_ups", "Safe", cx[3] + w * 0.5, size.x - 12.0, "UPS"]]; var lit := UiKit.TEXT
 	var feed := [[cx[0], line_ == "A" and src == "mains"], [cx[1], line_ == "B" and src == "mains"], [cx[2], src == "gen"], [cx[3], src == "gen2"], [cx[4], bat]]

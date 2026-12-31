@@ -42,7 +42,9 @@ const BUILT := 0.45                      ## share of the bar for building, the r
 func _start() -> void:
 	var l := LoadingScreen.new(); l.first = str(Settings.get_v("game/prepared")) != _this_build(); add_child(l); var vp := get_viewport(); vp.disable_3d = true; await l.step(0.01, "Good morning")
 	var want := _wanted(); var t0 := Time.get_ticks_msec(); var last: Array = want.filter(func(m: String) -> bool: return m == "menu"); want = want.filter(func(m: String) -> bool: return m != "menu")
-	for i in want.size(): await l.step(lerpf(0.02, BUILT, i / float(want.size())), WORDS.get(want[i], "")); _build(want[i])
+	var took := []
+	for i in want.size():
+		await l.step(lerpf(0.02, BUILT, i / float(want.size())), WORDS.get(want[i], "")); var t := Time.get_ticks_msec(); _build(want[i]); took.append("%s %.1f" % [want[i], (Time.get_ticks_msec() - t) / 1000.0])
 	_dress(); await l.step(BUILT, "Your Mac prepares the graphics" if OS.get_name() == "macOS" else "Preparing the graphics"); var t1 := Time.get_ticks_msec()
 	for m in last: _build(m)                  # its camera looks at the airport
 	get_tree().paused = true; var parts := _parts(); for n: Node3D in parts: n.visible = false
@@ -51,7 +53,7 @@ func _start() -> void:
 		if is_instance_valid(parts[i]): parts[i].visible = true
 		if i % 3 == 2 or i == parts.size() - 1: await l.step(lerpf(BUILT + 0.03, 0.97, (i + 1.0) / parts.size()), "")
 	get_tree().paused = false; await l.step(1.0, "Welcome to the tower"); if l.first: Settings.data["game/prepared"] = _this_build(); Settings.save_file()
-	print("Start: built in %.1f s, shown after %.1f s, %d parts" % [(t1 - t0) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, parts.size()]); Radio.begin(); l.fade()
+	print("Start: ", ", ".join(PackedStringArray(took))); print("Start: built in %.1f s, shown after %.1f s, %d parts" % [(t1 - t0) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, parts.size()]); Radio.begin(); l.fade()
 ## Every branch of the airport that can be seen now, large ones in smaller pieces
 func _parts() -> Array:
 	var o := []

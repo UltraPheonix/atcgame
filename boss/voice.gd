@@ -1,7 +1,7 @@
 class_name BossVoice
 extends RefCounted
 ## How the people of the airport talk on the telephone and on the radio. Everybody has his own way to say the same thing, and says it differently when he is tired or cross.
-##   b.voice.of("olav", "go", "Four minutes")    a sentence; it never says the same one twice in a row
+##   b.voice.of("olav", "go", "Four minutes")    a sentence; nobody repeats himself within a short time
 ##   b.voice.doubt(incident, "send:olav")         "" or what somebody has against it. He says it once. Who insists gets it done, and is remembered for it when it was wrong
 ##
 ## go: on the way (%s = how long)   next: after what he does now   done   alone: did it without an answer   have: "this is yours"   wait: told that it can wait   rest   kind: after a kind word
@@ -34,6 +34,11 @@ var _last := {}
 var refused := 0                         ## how often somebody had something against an order
 var insisted := 0
 
+## What anybody can say, when his own words are used up
+const PLAIN := {
+	"go": ["On my way. %s.", "Going now. %s.", "Okay. %s.", "I'm moving. %s."], "next": ["Right after this one.", "As soon as I'm done here.", "Next on my list."],
+	"done": ["Done.", "That's fixed.", "All good here again.", "Finished here."], "have": ["Okay, I've got it.", "I'll handle it.", "Mine."], "wait": ["Okay, later then.", "Fine. It can wait."],
+	"rest": ["Thanks. I'll be in the break room.", "Good. I need some air.", "Okay. Call me if it gets bad."], "kind": ["Thanks.", "Good to hear."], "slow": ["That took longer than I wanted."], "bad": ["We were too late. Sorry."]}
 func _init(brain: BossBrain) -> void: b = brain
 static func key(id: String) -> String:
 	if L.has(id): return id
@@ -41,8 +46,12 @@ static func key(id: String) -> String:
 func of(id: String, what: String, more := "") -> String:
 	var k := key(id); if k == "": return more
 	var l: Array = L[k].get(what, []); if l.is_empty(): return more
-	var n := 0 if l.size() == 1 else absi(hash(k + what) + int(_last.get(k + what, 0))) % l.size(); _last[k + what] = int(_last.get(k + what, 0)) + 1
-	var t: String = l[n]; if "%s" in t: t = t % more
+	# his own words first; what he said a short while ago is not said again, then he says it plainly
+	var t := ""; var best := INF; var n0: int = absi(hash(k + what)) % l.size(); var all: Array = l + PLAIN.get(what, [])
+	for i in all.size():
+		var u: String = all[(n0 + i) % l.size() if i < l.size() else i]; var at: float = _last.get(k + what + u, -1e9)
+		if at < best - 1.0: best = at; t = u
+	_last[k + what + t] = b.time; if "%s" in t: t = t % more
 	return _tone(id, what, t)
 ## Tired people say less, cross people do not say please
 func _tone(id: String, what: String, t: String) -> String:

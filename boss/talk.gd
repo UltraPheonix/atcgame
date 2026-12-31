@@ -48,7 +48,7 @@ func can(id: String) -> Array:
 	var x: Dictionary = b.staff.p.get(id, {}); var o := []; if x.is_empty() or x.state == "away": return o
 	var d: String = x.desk
 	if d != "":
-		o.append({"id": "how", "label": "How's it going?", "group": "ask"}); o.append({"id": "need", "label": "What do you need?", "group": "ask"}); if d == "TWR": o.append({"id": "see", "label": "What can you see out there?", "group": "ask"})
+		o.append({"id": "how", "label": "How's it going?", "group": "ask"}); o.append({"id": "need", "label": "What do you need?", "group": "ask"}); if d == "TWR": o.append({"id": "see", "label": "What do you see?", "group": "ask"})
 		match d:
 			"APP":
 				o.append({"id": "space", "label": "More room between them", "group": "tell", "on": force.has("space")}); o.append({"id": "close", "label": "Bring them in closer together", "group": "tell", "on": force.has("close")}); o.append({"id": "no_landing", "label": "Nobody lands for ten minutes", "group": "tell", "on": force.has("no_landing")})
@@ -58,7 +58,7 @@ func can(id: String) -> Array:
 			"DEL": o.append({"id": "no_clearance", "label": "No more clearances for now", "group": "tell", "on": force.has("no_clearance")}); if force.has("no_clearance"): o.append({"id": "go_clearance", "label": "Carry on with the clearances", "group": "tell"})
 		if d == "TWR": o.append({"id": "turn", "label": "Turn the runways round", "group": "tell"})
 		if b.staff.helper.get(d, "") == "" and not _spare(d).is_empty(): o.append({"id": "helper", "label": "%s sits down with you" % _spare(d).short, "group": "care"})
-		if not _spare(d).is_empty(): o.append({"id": "relief", "label": "Take a break, %s takes over" % _spare(d).short, "group": "care"})
+		if not _spare(d).is_empty(): o.append({"id": "relief", "label": "Break, %s takes over" % _spare(d).short, "group": "care"})
 	else:
 		if x.state == "way" or not x.task.is_empty(): o.append({"id": "where", "label": "Where are you?", "group": "ask"})
 		if not x.task.is_empty(): o.append({"id": "long", "label": "How long will it take?", "group": "ask"}); o.append({"id": "sees", "label": "What does it look like?", "group": "ask"}); o.append({"id": "faster", "label": "Can you do it faster?", "group": "tell"}); o.append({"id": "drop", "label": "Leave it and come back", "group": "tell"})

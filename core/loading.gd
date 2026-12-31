@@ -14,8 +14,10 @@ class View extends Control:
 	var s: LoadingScreen
 	func _draw() -> void:
 		var k := maxf(size.x / PICTURE.get_width(), size.y / PICTURE.get_height()); var w := PICTURE.get_size() * k; draw_texture_rect(PICTURE, Rect2((size - w) * Vector2(0.5, 0.4), w), false)
-		var u := size.y / 900.0; var n := 40; var top := size.y * 0.52
-		for i in n: draw_rect(Rect2(0, top + i * (size.y - top) / n, size.x, (size.y - top) / n + 1.0), Color(0.02, 0.025, 0.03, 0.94 * smoothstep(0.0, 1.0, (i + 1.0) / n)))
+		var u := size.y / 900.0; var n := 10; var top := size.y * 0.52
+		for i in n:                   # one soft shade downwards; every strip begins with the colour the one above ends with
+			var y0 := top + i * (size.y - top) / n; var y1 := top + (i + 1) * (size.y - top) / n; var c0 := Color(0.02, 0.025, 0.03, 0.94 * smoothstep(0.0, 1.0, i / float(n))); var c1 := Color(0.02, 0.025, 0.03, 0.94 * smoothstep(0.0, 1.0, (i + 1.0) / n))
+			draw_primitive(PackedVector2Array([Vector2(0, y0), Vector2(size.x, y0), Vector2(size.x, y1), Vector2(0, y1)]), PackedColorArray([c0, c0, c1, c1]), PackedVector2Array())
 		var x := 84.0 * u; UiKit.label(self, Rect2(x, size.y - 236 * u, size.x, 70 * u), "Halden Tower", int(54 * u), Color.WHITE, UiKit.LEFT, true)
 		UiKit.label(self, Rect2(x, size.y - 160 * u, size.x - x, 34 * u), s.word, int(23 * u), Color(0.86, 0.88, 0.90))
 		var b := Rect2(x, size.y - 112 * u, size.x - 2.0 * x, 4 * u); draw_rect(b, Color(1, 1, 1, 0.20)); draw_rect(Rect2(b.position, Vector2(b.size.x * s._shown, b.size.y)), Color(0.98, 0.72, 0.36))

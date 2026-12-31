@@ -33,7 +33,7 @@ func _doing(c: Dictionary, i: Dictionary) -> String:
 	if c.desk != "": var q := b.w.desk_queue(c.desk); return "is not well" if b.staff.p[c.id].ill else "%s, %d %s%s" % [_desk(c.desk), q.planes, "plane" if q.planes == 1 else "planes", ", %d waiting" % q.waiting if q.waiting > 0 else ""]
 	if c.state == "away": return c.note if c.note != "" else "not here"
 	if c.state == "break": return "on a break"
-	if not i.is_empty(): return ("drives to: " if c.state == "way" else "works on: ") + BossBrain.low(i.title)
+	if not i.is_empty(): return "on the way" if c.state == "way" else "works %s" % b.w.spot(i.place)
 	return BossBrain.low(str(c.place_name)) if c.doing == "" else c.doing
 static func _desk(d: String) -> String: return {"TWR": "Tower", "GND": "Ground", "DEL": "Delivery", "APP": "Approach"}.get(d, d)
 

@@ -102,7 +102,7 @@ The right side of the *Airport* screen.
 = Land the other way | When the wind has turned. It costs four minutes with few landings.
 = *Inspect it* | A car drives over it and looks. After birds, a hard landing or a storm you want to know.
 = *Chase the birds*, *Sweep it* | They need a gap between two planes.
-= *Close for 10 min* | Closed, and open again by itself.
+= *Close 10 min* | Closed, and open again by itself.
 = *Quick look, then open*, *Full check, then open* | Somebody drives over it before it opens. The quick one is over in three minutes, but it can miss something.
 > One runway closed means fewer landings, more planes in the air, later planes, and no free gates half an hour from now.
 -> boss_gates

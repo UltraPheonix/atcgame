@@ -14,7 +14,7 @@ func paint() -> void:
 	var rows: Array = b.gates.rows(hand.gates_page); var cl: Array = b.gates.clashes(90).filter(func(c: Dictionary) -> bool: return rows.any(func(r: Dictionary) -> bool: return r.id == c.stand)); var shut: int = rows.filter(func(r: Dictionary) -> bool: return r.closed != "").size()
 	var kind: String = {"terminal": "terminal", "cargo": "cargo", "remote": "outside"}[hand.gates_page]; var v: Dictionary = hand.visit(); var fact := ""
 	if not cl.is_empty(): fact = "%s wanted twice" % ("One gate is" if cl.size() == 1 else "%s gates are" % number(cl.size()).capitalize())
-	else: fact = "%s, everybody has a place" % kind.capitalize()
+	else: fact = "Everybody has a place"
 	if shut > 0 and cl.size() < 2: fact = "%s closed" % number(shut).capitalize() + (", one wanted twice" if cl.size() == 1 else "")
 	top("Gates", fact, UiKit.WAIT if not cl.is_empty() else UiKit.DIM); top_tabs([["terminal", "Terminal"], ["cargo", "Cargo"], ["remote", "Outside"]], hand.gates_page, func(p: String) -> void: hand.gates_page = p; hand.plane = ""; hand.stand = ""; hand.chosen.emit("gates"))
 	# which rows: those that matter, in their order

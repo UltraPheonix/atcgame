@@ -2,7 +2,7 @@ extends BossPanel
 ## Talk: you and your people. "Talk": one of them, what has been said, and what you can say now. "Calls": who rings, who is on the line, the numbers you can dial. "To all": a whole team at once.
 ## Nobody is a menu: they answer from what is really going on, object when they see it differently (boss/talk.gd), and come to you with their own trouble.
 
-const NAMES := 206.0
+const NAMES := 207.0
 
 func turn(way: int) -> bool:
 	if hand.talk_page != "talk" or b == null: return false
@@ -32,7 +32,7 @@ func _talk() -> void:
 	for id: String in l:
 		var r := Rect2(0, y, NAMES, h); var x: Dictionary = b.staff.p[id]; var on: bool = id == hand.person; var wants: bool = b.talk.waiting.has(id); if touch(r, func() -> void: hand.take("person", id)) or on: draw_rect(r, UiKit.UP2 if on else UiKit.UP)
 		if wants: draw_rect(Rect2(0, y + 2, 6, h - 4), UiKit.WAIT if UiKit.blink(1.0) else UiKit.WAIT_BG)
-		fit(16, y, 118, h, x.short, 22, UiKit.WAIT if wants else (UiKit.ON if on or x.desk != "" else UiKit.TEXT), on or x.desk != ""); if x.desk != "": put(110, y, NAMES - 122, h, {"TWR": "Tower", "GND": "Ground", "DEL": "Delivery", "APP": "Approach"}[x.desk], 19, UiKit.DIM, false, UiKit.RIGHT)
+		fit(16, y, 96, h, x.short, 22, UiKit.WAIT if wants else (UiKit.ON if on or x.desk != "" else UiKit.TEXT), on or x.desk != ""); if x.desk != "": put(104, y, NAMES - 112, h, {"TWR": "Tower", "GND": "Ground", "DEL": "Delivery", "APP": "Approach"}[x.desk], 19, UiKit.DIM, false, UiKit.RIGHT)
 		y += h
 	UiKit.vline(self, NAMES, TOP + 42, size.y)
 	var id: String = hand.person; var c: Dictionary = b.staff.person(id); var x := NAMES + 18.0; var w := size.x - x - 16.0; var ask: Dictionary = b.talk.waiting.get(id, {})
