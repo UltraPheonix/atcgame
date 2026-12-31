@@ -9,7 +9,7 @@ extends RefCounted
 
 signal chosen(what: String)              ## "incident" "person" "plane" "stand" "system" "bar" "camera" "sky" "airport" "people" "gates" "systems" "next": something else is in the hand
 
-const GROUPS := {"all": [], "power": ["Electricity"], "building": ["Cooling", "Computers", "Building", "Radio", "Safety"], "runways": ["Runways", "Lights", "Landing aids", "Weather"], "ramp": ["Apron"]}
+const GROUPS := {"all": [], "power": ["Electricity"], "computers": ["Cooling", "Computers"], "building": ["Building", "Radio", "Safety"], "runways": ["Runways", "Lights", "Landing aids", "Weather"], "ramp": ["Apron"]}
 const NOBODY := "Nobody reports to this desk. That starts with boss mode."
 
 var desk: BossDeskTop
@@ -21,6 +21,9 @@ var stand := ""
 var system := ""
 var bar := {}                            ## {slot} a planned job, or {machine} one that is due
 var shift_min := 0.0                     ## how far the bar has been pushed, not yet confirmed
+var incidents_page := "open"             ## Incidents: "open", "over" today, "log"
+var incidents_show := "all"              ## which of the open ones: "all" "mine" "quiet" (nobody has said anything for a while) "aside"
+var log_show := "all"                    ## and of the log: "all" "one" (the open incident) "orders" "calls" "machines" "runways" "ramp" "people"
 var people_page := "now"
 var talk_page := "channels"              ## Talk: "channels" the voice system, "talk" to one of them, "calls" the telephones, "all" to a whole team
 var channel := "all"                     ## the team one speaks to on that page
@@ -42,10 +45,10 @@ func forget() -> void: incident_id = 0; question_id = 0; person = ""; plane = ""
 ## Chooses something: from the glass, from a knob, from anywhere.
 func take(what: String, value: Variant) -> void:
 	match what:
-		"incident": incident_id = int(value); question_id = 0
+		"incident": incident_id = int(value); question_id = 0; if b() != null: b().clerk.opened(incident_id)      # now he has seen it: its mark stops blinking
 		"question": question_id = int(value); what = "incident"
 		"person": person = str(value)
-		"plane": plane = str(value); stand = ""; stand = _next_of(stands(), "", 1)
+		"plane": plane = str(value); stand = ""      # which gate it goes to is his choice: none is filled in
 		"stand": stand = str(value)
 		"system": system = str(value)
 		"bar": bar = value; shift_min = 0.0
@@ -58,10 +61,10 @@ func _keep(k: String, f: Callable) -> Variant:
 	var v: Variant = f.call(); _kept[k] = [now + 200, v]; return v
 
 func tell(t: String, how := "info") -> void: said = t; Bus.toast.emit(t, how)
-## Gives an order; `f` gets true when it is meant. The same order again within a few seconds means it.
-func give(key: String, f: Callable) -> bool:
+## Gives an order; `f` gets true when it is meant. The same order again within a few seconds means it. words: how he says it, for the talk with the one who answers
+func give(key: String, f: Callable, words := "") -> bool:
 	if b() == null: tell(NOBODY); return false
-	var r: Dictionary = f.call(asks(key)); _asks.key = ""; _kept.clear(); said = str(r.get("text", ""))
+	b().clerk.asking = words; var r: Dictionary = f.call(asks(key)); b().clerk.asking = ""; _asks.key = ""; _kept.clear(); said = str(r.get("text", ""))
 	if r.get("sure", false) and not r.get("ok", true): _asks = {"key": key, "until": Time.get_ticks_msec() + 9000, "text": said}; Bus.toast.emit(said, "warn"); return false
 	if said not in ["", "Done."]: Bus.toast.emit(said, "info" if r.get("ok", true) else "warn")
 	return bool(r.get("ok", true))
@@ -75,7 +78,12 @@ static func _next_of(l: Array, now: String, way: int) -> String:
 func incident() -> Dictionary:
 	if b() == null: return {}
 	var i := b().incidents.get_one(incident_id); if not i.is_empty() and i.state != "closed": return i
-	var l := b().incidents.open(); return l[0] if not l.is_empty() else {}
+	var l: Array = incidents(); if l.is_empty(): l = b().incidents.open()
+	return l[0] if not l.is_empty() else {}
+## The open ones as they stand on the screen: what waits for him, what somebody is on, what he has put aside; and only the ones he wants to see
+func incidents() -> Array:
+	if b() == null: return []
+	var l: Dictionary = b().clerk.lists(); return {"mine": l.mine, "quiet": l.quiet, "aside": l.aside}.get(incidents_show, l.mine + l.held + l.aside)
 ## The book of numbers behind one of the three phones
 func numbers(line_: String) -> Array:
 	var o := []
@@ -99,7 +107,7 @@ func _orders() -> Array:
 	l.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return place.call(x) < place.call(y)); return l
 func order(oid: String) -> void:
 	var i := incident(); if i.is_empty(): return
-	incident_id = i.id; give(order_key(i, oid), func(sure: bool) -> Dictionary: return b().incidents.order(i.id, oid, sure)); chosen.emit("incident")
+	incident_id = i.id; b().clerk.opened(i.id); give(order_key(i, oid), func(sure: bool) -> Dictionary: return b().incidents.order(i.id, oid, sure), b().clerk.words_of(b().incidents.order_label(i, oid) + ".")); chosen.emit("incident")
 static func order_key(i: Dictionary, oid: String) -> String: return "order%d%s" % [i.id, oid]
 func answer(q: Dictionary, oid: String) -> void: give("answer%d%s" % [q.id, oid], func(_s: bool) -> Dictionary: return b().answer(q.id, oid)); question_id = 0; chosen.emit("incident")
 ## The question that is open, {} = none. Without an open incident it is the first one that waits.
@@ -109,22 +117,22 @@ func question() -> Dictionary:
 	return q
 func step_incident(way: int) -> void:
 	if b() == null: tell(NOBODY); return
-	var l := b().incidents.open().map(func(x: Dictionary) -> Array: return ["incident", x.id]) + b().decisions.map(func(x: Dictionary) -> Array: return ["question", x.id]); if l.is_empty(): tell("No incident is open."); return
+	var l := b().decisions.map(func(x: Dictionary) -> Array: return ["question", x.id]) + incidents().map(func(x: Dictionary) -> Array: return ["incident", x.id]); if l.is_empty(): tell("No incident is open."); return
 	var q := question(); var i := l.find(["question", q.id] if not q.is_empty() else ["incident", incident().id]); var to: Array = l[posmod(i + way, l.size())]; take(to[0], to[1])
 # ================================================================== people, gates, systems, next hours
 func card() -> Dictionary:
 	if b() == null: return {}
 	if not b().staff.p.has(person): person = str(b().staff.p.keys()[0])
 	return b().staff.person(person)
-func _with_card(key: String, f: Callable) -> void:
+func _with_card(key: String, f: Callable, words := "") -> void:
 	if card().is_empty(): tell(NOBODY)
-	else: give(key + person, f)
+	else: give(key + person, f, words)
 func _send_person() -> void:
 	var i := incident(); if i.is_empty(): tell("No incident is open." if b() != null else NOBODY); return
-	_with_card("person", func(s: bool) -> Dictionary: return b().staff.send(person, i.id, s))
+	_with_card("person", func(s: bool) -> Dictionary: return b().staff.send(person, i.id, s), "%s: please go there." % i.where)
 ## Opens the talk with this person on the Talk screen
 func talk_to(id: String) -> void: talk_page = "talk"; take("person", id)
-func _break_person() -> void: _with_card("break", func(s: bool) -> Dictionary: return b().staff.recall(person) if card().state == "break" else b().staff.rest(person, 8.0, s))
+func _break_person() -> void: _with_card("break", func(s: bool) -> Dictionary: return b().staff.recall(person) if card().state == "break" else b().staff.rest(person, 8.0, s), "Come back, please." if card().get("state", "") == "break" else "Take a break.")
 
 ## What this person may decide alone: one thing, or everything he could
 func trust_one(right: String) -> void: give("trust" + right, func(_s: bool) -> Dictionary: return b().trust.give(right, not b().trust.on[right])); chosen.emit("people")
@@ -142,14 +150,14 @@ func visit() -> Dictionary:
 	if b() == null: return {}
 	var v := b().gates.visit(plane)
 	if v.is_empty(): var l := planes(); if not l.is_empty(): plane = l[0]; stand = ""; v = b().gates.visit(plane)
-	if stand == "" and not v.is_empty(): stand = _next_of(stands(), "", 1)
 	return v
 func stands() -> Array: return _keep("stands" + plane, _stands)
-func _stands() -> Array: return [] if b() == null or plane == "" else b().gates.best(plane, 8).map(func(s: Dictionary) -> String: return str(s.stand))
+## Every place it could go to, in the order of the airport: which one is better is not told
+func _stands() -> Array: return [] if b() == null or plane == "" else Airport.stands.keys().filter(func(s: String) -> bool: return s != b().gates.visit(plane).get("stand", "") and b().gates.can_use(plane, s).ok)
 func _move(tow: bool) -> void:
 	var v := visit(); if v.is_empty(): tell("No plane is chosen." if b() != null else NOBODY); return
-	if stand == "": tell("There is no other stand for %s now." % v.callsign); return
-	give(("tow" if tow else "move") + plane + stand, func(sure: bool) -> Dictionary: return b().gates.tow(plane, stand, sure) if tow else b().gates.move(plane, stand, sure))
+	if stand == "": tell("There is no other stand for %s now." % v.callsign if stands().is_empty() else "Touch a free stand for %s first." % v.callsign); return
+	give(("tow" if tow else "move") + plane + stand, func(sure: bool) -> Dictionary: return b().gates.tow(plane, stand, sure) if tow else b().gates.move(plane, stand, sure), "%s: %s to %s." % [v.callsign, "tow it" if tow else "send it", stand])
 
 func systems() -> Array: return _keep("systems" + systems_page, _systems)
 func _systems() -> Array:
@@ -188,7 +196,7 @@ func _switch(what: String) -> void:
 	var far := b().systems.remote_block(system); if far != "": tell("%s: %s" % [r.name, far]); return
 	var w := _way(what)
 	if w.is_empty(): tell("%s: %s" % [r.name, {"start": "there is nothing to start from here", "stop": "this cannot be stopped from here", "reset": "nothing to reset", "auto": "this one has no automatic"}[what]]); return
-	give(what + system, func(sure: bool) -> Dictionary: return b().systems.control(system, w[0].id, w[1], sure))
+	give(what + system, func(sure: bool) -> Dictionary: return b().systems.control(system, w[0].id, w[1], sure), "%s: %s %s." % [r.name, {"start": "start", "stop": "stop", "reset": "reset", "auto": "automatic for"}[what], way_words(what)])
 func bars() -> Array:
 	if b() == null: return []
 	var l := b().upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state == "planned"); l.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.t0 < y.t0); var o := l.map(func(s: Dictionary) -> Dictionary: return {"slot": s.id})
@@ -206,7 +214,7 @@ func _push(by: float) -> void:
 func _confirm_bar() -> void:
 	var x := bar_now(); if x.is_empty(): tell("No work is planned and nothing is due." if b() != null else NOBODY); return
 	if not x.new and shift_min == 0.0: tell("%s stays at %s. Push it earlier or later first." % [x.name, b().clock(x.t0)]); return
-	if give("bar" + str(bar) + str(shift_min), func(sure: bool) -> Dictionary: return b().upkeep.plan(str(bar.machine), x.t0, "", sure) if x.new else b().upkeep.move(int(bar.slot), x.t0, sure)): shift_min = 0.0; bar = {}; chosen.emit("bar")
+	if give("bar" + str(bar) + str(shift_min), func(sure: bool) -> Dictionary: return b().upkeep.plan(str(bar.machine), x.t0, "", sure) if x.new else b().upkeep.move(int(bar.slot), x.t0, sure), "%s at %s, please." % [x.name, b().clock(x.t0)]): shift_min = 0.0; bar = {}; chosen.emit("bar")
 
 # ================================================================== cameras
 func _picture(n: int) -> void:

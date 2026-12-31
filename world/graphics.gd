@@ -14,12 +14,12 @@ static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D, moon:
 		if temporal:
 			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
 			if scale >= 0.995: vp.texture_mipmap_bias = -0.5      # the frames average out the grain, so writing may be sampled sharper (the engine does this itself only below full size)
-		else: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q >= 1 else Viewport.SCALING_3D_MODE_FSR      # FSR 2 costs a built-in graphics chip more than the smaller picture saves; the first FSR is nearly free
-		vp.msaa_3d = Viewport.MSAA_DISABLED
+		else: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q >= 1 and scale < 0.8 else Viewport.SCALING_3D_MODE_FSR; vp.fsr_sharpness = 0.2      # FSR 2 puts many pictures together: it pays only far below full size, near it the picture is soft and writing smears. The first FSR is nearly free
+		vp.msaa_3d = Viewport.MSAA_2X if not temporal and q >= 1 and scale >= 0.8 else Viewport.MSAA_DISABLED
 	else:
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_4X][q]
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q == 0 and vp.scaling_3d_mode in [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR] else Viewport.SCREEN_SPACE_AA_DISABLED
+		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][q]      # two samples and SMAA behind it look like four and cost half
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if not vp.scaling_3d_mode in [Viewport.SCALING_3D_MODE_BILINEAR, Viewport.SCALING_3D_MODE_FSR] else (Viewport.SCREEN_SPACE_AA_FXAA if q == 0 else Viewport.SCREEN_SPACE_AA_SMAA)
 	vp.anisotropic_filtering_level = [Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X, Viewport.ANISOTROPY_16X][q]
 	vp.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.7][q]
 	# ---- shadows
@@ -61,4 +61,5 @@ static func apply_window() -> void:
 	var most: String = Settings.get_v("gfx/max_fps"); var vsync: bool = Settings.get_v("gfx/vsync") and most != "none"
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED); Engine.max_fps = limit(most, vsync, DisplayServer.screen_get_refresh_rate())
 	var full: bool = Settings.get_v("gfx/fullscreen"); var mode := DisplayServer.window_get_mode(); var is_full := mode in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
-	if full != is_full: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+	# Windows puts a window over the whole screen together with everything behind it, which costs time and stumbles; the exclusive one goes straight to the screen
+	if full != is_full: DisplayServer.window_set_mode((DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN if OS.get_name() == "Windows" else DisplayServer.WINDOW_MODE_FULLSCREEN) if full else DisplayServer.WINDOW_MODE_WINDOWED)

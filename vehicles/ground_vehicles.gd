@@ -135,7 +135,7 @@ func update(dt: float, sdt: float, eye: Vector3) -> void:
 	for id in dressed: _stand(dressed[id], sdt)
 	if _roads_due: _roads_due = false; roads.start()
 	roads.update(sdt)
-	_walkers(sdt); _cones(); _shade()
+	_walkers(sdt); _cones(); if _jump or _n % 2 == 0: _shade()
 
 ## Something that stands still or is tiny: not its turn in this picture?
 func _rest(who: int, every := 16) -> bool: return not _jump and (_n + who) % every != 0

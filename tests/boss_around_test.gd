@@ -95,7 +95,7 @@ func _talk() -> void:
 	A.words.say(said); check(await until(func() -> bool: return b.talk.lines("elif").size() >= n + 2, 8.0), "she does not answer"); check(not A.heard.is_empty() and A.heard[-1][0] == "elif" and A.heard[-1][2] == "mouth", "the answer comes from elsewhere: %s" % str(A.heard.slice(-3)))
 	# somebody who waits for a decision: the same options as on the glass, and the answer counts
 	var got := [""]; b.talk.ask("elif", "test", "Shall I go up and help?", [["yes", "Yes, go up", func() -> void: got[0] = "yes"], ["no", "Not now", func() -> void: got[0] = "no"]]); check(A.words_for(body("elif")) != "" and A.options("elif").size() == 2, "her question is not among the words")
-	check(await until(func() -> bool: return A.words.on() and A.words.page().size() == 2, 30.0), "her question is never offered"); A.words.say(1); check(await until(func() -> bool: return got[0] == "no", 6.0), "the answer face to face does not count (%s)" % got[0]); await stand(Vector3(-2.0, 32.6, 2.4), Vector3(-5, 34, 3)); await wait(0.5); check(A.talking == "" and not A.words.on(), "one walks away and the words stay")
+	check(await until(func() -> bool: return A.words.on() and A.words.unsaid() and A.words.page().size() == 2 and A.words.page()[0].get("wait", false), 30.0), "her question is never offered"); A.words.say(1); check(await until(func() -> bool: return got[0] == "no", 6.0), "the answer face to face does not count (%s)" % got[0]); await stand(Vector3(-2.0, 32.6, 2.4), Vector3(-5, 34, 3)); await wait(0.5); check(A.talking == "" and not A.words.on(), "one walks away and the words stay")
 
 func _seen() -> void:
 	var i := b.incidents.start("chiller_trips"); if i.is_empty(): i = b.incidents.start("water_filter")

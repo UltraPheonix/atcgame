@@ -25,7 +25,7 @@ func run() -> Array:
 # ------------------------------------------------------------------ the dice
 ## A brain that has more to say: every sentence is longer, and it throws the dice for words more often
 class Talker extends BossBrain:
-	func say(who: String, text: String, how := "radio") -> void: rng_say.randi(); super(who, text + " And you know what that means on an evening like this one, with everything that is going on out there.", how)
+	func say(who: String, text: String, how := "radio") -> String: rng_say.randi(); return super(who, text + " And you know what that means on an evening like this one, with everything that is going on out there.", how)
 func evening(seed_: int, bot: String, level: String, minutes: float, talks: bool) -> Array:
 	rig = Rig.new(); rig.made_of = Talker if talks else null; b = await rig.start({"seed": seed_, "boss_level": level, "boss_bot": bot, "weather": ["fair", "storm", "rain"][seed_ % 3]})
 	var o := []; b.opened.connect(func(i: Dictionary) -> void: o.append("%s begins at %.1f, %s" % [i.kind, b.time, i.place])); b.closed.connect(func(i: Dictionary) -> void: o.append("%s ends at %.1f, stage %d, %s" % [i.kind, b.time, i._worst, i.ending]))

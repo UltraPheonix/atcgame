@@ -6,12 +6,17 @@ func setup(ctx: Dictionary) -> void: super(ctx); part = str(ctx.get("part", "lef
 func paint() -> void:
 	if part == "middle" and b != null and b.lesson.on and b.lesson.text != "": UiKit.label(self, Rect2(22, 0, 120, 100), "Grace", 30, UiKit.ACCENT, UiKit.LEFT, true); _say(b.lesson.text); return
 	var c: Array = {"left": _left, "middle": _middle, "right": _right}[part].call(); var x := 22.0; var want := []; var sum := 0.0
-	for q: Array in c: var w := maxf(UiKit.width(q[0], 23), UiKit.width(q[1], 38, true) + (UiKit.width(q[2], 25) + 12.0 if q[2] != "" else 0.0)); want.append(w); sum += w
+	for q: Array in c: var w := maxf(UiKit.width(q[0], 23), UiKit.width(q[1], 38, true) + (_side(q[2]) + 14.0 if q[2] != "" else 0.0)); want.append(w); sum += w
 	var gap := clampf((size.x - 44.0 - sum) / maxf(1.0, c.size()), 20.0, 120.0); var k := minf(1.0, (size.x - 44.0) / (sum + gap * c.size()))
 	for i in c.size():
 		var q: Array = c[i]; var w: float = want[i] * k; UiKit.label(self, Rect2(x, 8, w + 4, 30), q[0], 23, UiKit.DIM); var vw := minf(w, UiKit.width(q[1], int(38 * k), true)); UiKit.label(self, Rect2(x, 38, vw + 2, 52), q[1], int(38 * k), q[3], UiKit.LEFT, true)
-		if q[2] != "": UiKit.label(self, Rect2(x + vw + 12 * k, 40, w - vw - 8 * k, 52), q[2], int(25 * k), UiKit.DIM)
+		if q[2] != "": fit(x + vw + 12 * k, 40, w - vw - 10 * k, 52, q[2], int(25 * k), UiKit.DIM)
 		x += w + gap * k; if i < c.size() - 1: UiKit.vline(self, x - gap * k * 0.5, 10, 90)
+## Width of the fact beside the value: a long one stands in two lines
+static func _side(t: String) -> float:
+	var w := UiKit.width(t, 25); if w <= 250.0: return w
+	w = 200.0; while UiKit.wrap(t, w, 21).size() > 2: w += 20.0
+	return w + 4.0
 static func words(o: Dictionary) -> String: return BossBrain.low(BossDay.words(o))
 
 func _left() -> Array:
@@ -28,17 +33,18 @@ func _middle() -> Array:
 	for pr: String in Airport.PAIRS:
 		var end: String = pr.split("/")[1] if Sim.rwy_config.flow == "WEST" else pr.split("/")[0]; var shut: bool = Sim.closed_runways.has(pr); var job := []; if end in Sim.rwy_config.arr: job.append("landing")
 		if end in Sim.rwy_config.dep: job.append("take-off")
-		var br := 6 if b == null or b.w.f == null else b.w.f.worst(pr); o.append(["Runway " + end, "Closed" if shut else ("Slippery" if br < 4 else "Open"), BossBrain.low(str(Sim.closed_runways[pr])).left(26) if shut else " and ".join(PackedStringArray(job)), UiKit.BAD if shut else (UiKit.WAIT if br < 4 else UiKit.ON)])
+		var br := 6 if b == null or b.w.f == null else b.w.f.worst(pr); o.append(["Runway " + end, "Closed" if shut else ("Slippery" if br < 4 else "Open"), BossBrain.low(str(Sim.closed_runways[pr])) if shut else " and ".join(PackedStringArray(job)), UiKit.BAD if shut else (UiKit.WAIT if br < 4 else UiKit.ON)])
 	if b == null: return o + [["Landed today", str(Sim.landed), "", UiKit.ON], ["In the air", str(Sim.aircraft.filter(func(x: Aircraft) -> bool: return not x.on_ground).size()), "", UiKit.ON]]
-	var real := int(round(b.runways.effective())); o.append(["Landings an hour", str(real), "agreed %d" % b.runways.rate, UiKit.WAIT if real < b.runways.rate - 4 else UiKit.ON])
-	var least := INF; for a: Aircraft in Sim.aircraft: if a.phase in [PH.ARRIVAL, PH.GO_AROUND] and a.fuel_min > 0.0: least = minf(least, a.fuel_min)
-	o.append(["Center keeps for us", str(b.w.held), "least fuel %d min" % int(least) if least < 90.0 else ("planes" if b.w.held != 1 else "plane"), UiKit.WAIT if b.w.held > 3 or least < 30.0 else UiKit.ON]); return o
+	var land: Array = b.clerk.landings(); o.append(["Landings an hour", str(land[0]), "asked for %d" % land[1], UiKit.WAIT if land[0] < land[1] - 4 else UiKit.ON])
+	o.append(["Center keeps for us", str(b.w.held), "planes" if b.w.held != 1 else "plane", UiKit.WAIT if b.w.held > 3 else UiKit.ON]); var least: Array = b.clerk.least_fuel()
+	if not least.is_empty() and least[1] < 90.0: o.append(["Least fuel", "%d min" % int(least[1]), least[0], UiKit.WAIT if least[1] < 30.0 else UiKit.ON])
+	return o
 func _right() -> Array:
 	if b == null: return [["Boss desk", "Free", "sit down to run the airport", UiKit.ON]]
-	var q := b.bar(); var c := b.incidents.counts(); var late: Array = Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase == PH.PARKED and Sim.time - x.sched_time > 300.0); var mean := 0.0; for a: Aircraft in late: mean += (Sim.time - a.sched_time) / 60.0 / late.size()
+	var q := b.bar(); var c := b.incidents.counts(); var said: Array = b.clerk.words(); var late: Array = Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase == PH.PARKED and Sim.time - x.sched_time > 300.0); var mean := 0.0; for a: Aircraft in late: mean += (Sim.time - a.sched_time) / 60.0 / late.size()
 	var f: Dictionary = q.fire; var o := [["Fire cover", ["None left", "One engine", "Two engines", "All ready"][clampi(f.engines, 0, 3)], "" if f.engines == 3 else "small planes only" if f.engines == 1 else "", UiKit.WAIT if f.engines < 2 else UiKit.ON], ["Power", q.power.text, "", UiKit.WAIT if q.power.state == "bad" else UiKit.ON],
 		["Late planes", str(late.size()), "%d min on average" % int(mean) if not late.is_empty() else "", UiKit.WAIT if late.size() > 7 else UiKit.ON], ["Money today", "%d" % int(q.money.spent), "of %d thousand" % int(q.money.budget), UiKit.WAIT if q.money.spent > q.money.budget else UiKit.ON],
-		["Incidents", "%d open" % c.open, "%d without anybody" % c.unowned if c.unowned > 0 else "", UiKit.BAD if c.danger > 0 else (UiKit.WAIT if c.unowned > 0 else UiKit.ON)]]
+		["Incidents", said[0] if c.open > 0 else "None", said[1], UiKit.BAD if c.danger > 0 else (UiKit.WAIT if said[1] != "" else UiKit.ON)]]
 	return o
 
 ## What Grace says in the first ten minutes: at most two lines, as large as they can be
