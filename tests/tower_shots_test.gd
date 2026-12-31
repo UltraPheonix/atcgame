@@ -64,7 +64,7 @@ func run() -> Array:
 		tree.root.get_texture().get_image().save_png("%s/p_%s.png" % [a.get("out", "user://"), n]); print("SHOT player ", n); RenderingServer.render_loop_enabled = false
 	for n in a.get("shots", "" if a.has("player") else "spawn").split(",", false):
 		if n.contains(":"):
-			var q: PackedStringArray = n.split(":"); cam.fov = 72.0
+			var q: PackedStringArray = n.split(":"); cam.fov = float(a.get("fov", "60"))      # what the player has
 			if q[0] == "focus": cam.fov = 60.0; cam.global_transform = Game.tower.panels[q[1]].focus_transform(60.0, 16.0 / 9.0)
 			else: cam.global_transform = Game.tower.seat_transform(StringName(q[1]), q[0] == "sit")
 		elif n.contains(">"):

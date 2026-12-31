@@ -55,7 +55,7 @@ func _rest(l: Array, solid: Array, bounds: Rect2, dt: float) -> void:
 		if way > slack and way < slack * 2.0 and not it.o.has("at"): # half a step ahead of a plane that rolls, so that the name rests longer
 			var on := Rect2((r.position + (r.position - h.position) * 0.5).round(), r.size); h = on if bounds.encloses(on) else r
 		elif way > slack: h = r
-		if h != r and not _free(it, h, l, solid): h = r
+		if h != r and not _free(it, h, l, solid) and (way > slack or _free(it, r, l, solid)): h = r      # both lie on something: then it stays
 		q[0] = h; rects[it.key] = h
 func _free(it: Dictionary, h: Rect2, l: Array, solid: Array) -> bool:
 	if h.grow(float(it.o.get("r", 12.0)) * 0.8).has_point(it.p): return false
