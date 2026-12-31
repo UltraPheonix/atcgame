@@ -53,6 +53,7 @@ var director: BossDirector
 var voice: BossVoice
 var after: BossAfter                     ## what stays of the closed incidents for the next hours
 var lesson: BossLesson                   ## the first ten minutes
+var ops: BossOps                         ## the large emergencies, played over ten to twenty-five minutes (boss/ops/)
 var mute := false                        ## nobody speaks while an old evening is being laid out again
 var bot: BossBots
 var decisions: Array = []
@@ -75,12 +76,13 @@ func _init(c := {}, world := {}) -> void:
 	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal); rng.seed = hash("boss") + int(c.get("seed", 1))
 	voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
 	gates = BossGates.new(self); runways = BossRunways.new(self); ramp = BossRamp.new(self); talk = BossTalk.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self)
+	ops = BossOps.new(self)
 	if c.get("boss_save", true): load_saved()
 	if c.has("boss_bot"): bot = BossBots.new(self, String(c.boss_bot))
 	gates.plan(); w.desk_count(); gates.refresh()
 func release() -> void:
-	save(); ramp.release(); talk.release(); gates.release(); w.release()
-	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk]: if x != null: x.b = null
+	save(); ops.release(); ramp.release(); talk.release(); gates.release(); w.release()
+	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk, ops]: if x != null: x.b = null
 	incidents.real.w = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
 	for id in staff.p: staff.p[id].then = Callable(); staff.p[id].task = {}; staff.p[id].queue = []
 
@@ -91,7 +93,7 @@ func step(dt: float) -> void:
 func tick(dt: float) -> void:
 	time += dt; _sec += dt; _five += dt; _ten += dt; _min -= dt; _fx.clear()
 	for x in _later.duplicate(): if time >= x.t: _later.erase(x); x.f.call()
-	staff.tick(dt); incidents.tick(dt); after.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
+	staff.tick(dt); incidents.tick(dt); ops.tick(dt); after.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
 	if _sec >= 1.0:
 		var s := _sec; _sec = 0.0; w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); ramp.tick(s); talk.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); lesson.tick(s); if bot != null: bot.tick(s)
 	if _five >= 5.0: gates.tick(_five); upkeep.tick(_five); plants.step(_five); director.watch(); _five = 0.0; gates.plan()

@@ -43,7 +43,7 @@ func can(kind: String) -> bool:
 				"fuel_pump_farm": return not f().faults.has("pump_A") or not f().faults.has("pump_B")
 				"ils": return not w.f.usable(w.landing()).is_empty() and not ILS_KIND.any(func(x): return f().faults.has("%s_%s_1" % [x, w.landing()]) or f().faults.has("%s_%s_2" % [x, w.landing()]))
 				"fire_engine": return f().trucks.any(func(t): return t.state == "station")
-				"bridge", "fuel_spill": return not w.parked().is_empty()
+				"bridge", "fuel_spill", "big_spill": return not w.parked().is_empty()
 				"frost": return f().temp_c < 3.0
 			return true
 		"plane": return _plane(kind) != null
@@ -54,12 +54,18 @@ func can(kind: String) -> bool:
 		"desk_ill": return b.staff.reserves("GND").any(func(c): return c.desk == "")
 		"phones_dead": return bld() == null or bld().board.UPS
 		"lift_stuck": return bld() == null or bld().live("lift")
+		"blackout": return bld() != null and bld().mains and not bld().faults.has("gen_start") and bld().ups_share() > 0.9 and not b.incidents.running("brownout")
+		"deaf": return bld() != null and bld().mains and bld().server_for("radar") != "" and bld().live("radio_main") and not bld().faults.has("radio_main")
+		"tower_fire": return b.w.works == null or b.w.works.fire.alarm == "" and not b.desk.evacuated
+		"big_storm": return BossOpWorld.can_storm() and not Sim.wx.thunder or Sim.wx.thunder and Sim.wx.gust_kt > 24.0
+		"intruder": return Sim.closed_runways.is_empty()
 	return true
 func _servers() -> Array: return Building.SERVERS.keys().filter(func(s): return bld().servers[s].state == Building.Srv.RUN and not bld().faults.has(s) and not s.begins_with("radar"))
 func _holding() -> int: return w.held + Sim.aircraft.filter(func(a): return a.phase == P.ARRIVAL and not a.on_ground).size() / 2
 func _plane(kind: String) -> Aircraft:
 	var l: Array
 	match kind:
+		"skid": l = Sim.aircraft.filter(func(a): return a.phase == P.ARRIVAL and a.emergency == "" and a.pax > 0 and a.airline != "" and not a.on_ground and BossOpWorld.eta(a) > 70.0 and BossOpWorld.eta(a) < 420.0 and Sim.closed_runways.is_empty())
 		"bird_strike", "engine_fail": l = Sim.aircraft.filter(func(a): return a.phase == P.CLIMB and a.emergency == "" and a.airline != "" and a.alt() > 400.0 and a.alt() < 6000.0)
 		_: l = Sim.aircraft.filter(func(a): return a.phase == P.ARRIVAL and a.emergency == "" and a.pax > 0 and a.airline != "")
 	return _pick(l)
@@ -73,7 +79,7 @@ func begin(i: Dictionary) -> bool:
 	if i._k.place == "desk" and r.desk == "": r.desk = _busiest() if k == "desk_full" else ["DEL", "GND", "TWR", "APP"][b.rng.randi() % 4]
 	if i._k.place == "stand" and r.stand == "":
 		var a: Aircraft = null
-		if k == "fuel_spill": for v in Sim.vehicles: if v is Dictionary and v.kind == "fuel" and v.state == "service": a = Sim.by_id(v.ac_id)
+		if k in ["fuel_spill", "big_spill"]: for v in Sim.vehicles: if v is Dictionary and v.kind == "fuel" and v.state == "service": a = Sim.by_id(v.ac_id)
 		if a == null or not Airport.stands.has(a.stand): a = _pick(w.parked())
 		if a == null: r.stand = Airport.stands.keys()[b.rng.randi() % Airport.stands.size()]
 		else: r.stand = a.stand; r.callsign = a.callsign; r.ac_id = a.id
@@ -148,6 +154,12 @@ func _field_begin(i: Dictionary, n: Dictionary) -> void:
 	if i.kind == "frost": i.system = "runway_n" if r.pair == AirportField.PAIRS[0] else "runway_s"
 	if n.has("fault"): a.break_part(n.fault)
 func _plane_begin(k: String, a: Aircraft) -> void:
+	if BossKinds.K[k].has("op"):                       # the story says what the pilot says
+		if k == "skid": return                           # nobody knows it yet
+		a.emergency = {"engine_fail": "engine", "gear_stuck": "gear"}.get(k, "medical"); a.sched_time = maxf(a.sched_time, Sim.time + 380.0) if a.phase == P.ARRIVAL else a.sched_time
+		if k == "engine_fail": Sim.events._return_to_field(a, 4000.0)
+		if k == "gear_stuck": a.tags.gear_stuck = true; a.gear = 0.35
+		return
 	a.emergency = {"bird_strike": "bird", "engine_fail": "engine", "smoke_cabin": "medical", "low_fuel": "fuel", "gear_stuck": "gear"}[k]
 	match k:
 		"bird_strike", "engine_fail": Sim.events._return_to_field(a, 4000.0); a.on_fire = k == "engine_fail" and b.rng.randf() < 0.3; _call(a, &"MAYDAY" if k == "engine_fail" else &"PAN", {"intentions": "request vectors for an immediate return"})
@@ -346,6 +358,7 @@ func close(i: Dictionary) -> void:
 	if k == "desk_ill" and b.staff.p.has(i.ref.person): var q: Dictionary = b.staff.p[i.ref.person]; q.tired = maxf(q.tired, 70.0);
 	if k == "drone" and f() != null: f().drone = {}
 	if k == "flat_tyre": var a: Aircraft = Sim.by_id(i.ref.ac_id); if a != null and a.phase in [P.TAXI_IN, P.TAXI_OUT]: _halt(a, false)
+	if i._k.has("op"): return
 	if i._k.src == "plane": var a: Aircraft = Sim.by_id(i.ref.ac_id); if a != null: a.emergency = ""; a.on_fire = false; a.tags.erase("gear_stuck"); a.tags.erase("event_go_around")
 	if i.large and w.f != null and Sim.vehicles_mod != null and b.with_cars: Sim.vehicles_mod.recall()
 ## What the next incident in the chain is about

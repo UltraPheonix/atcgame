@@ -2,21 +2,26 @@ extends BossPanel
 ## Incidents. Left: what needs you, and what somebody is working on. Right: the one you have opened: what is known, who is there, what has been said, whom you could send and what else
 ## you could do. Nothing here tells you what would be best; ask the people who are there.
 
-const LIST := 540.0
+const WIDE := 540.0
+const NARROW := 318.0                     ## while a serious emergency has the middle for itself
 const MID := 1120.0                      ## from here on: what one can do
 var _from := 0
+var LIST := WIDE
+var _op := {"page": "now", "to": "", "last": "chief"}      ## the page of a serious emergency (boss/ops/page.gd)
 
 func turn(way: int) -> bool: hand.step_incident(way); queue_redraw(); return true
 func paint() -> void:
 	if asleep("Incidents", "Sit down, and the airport reports to you."): return
 	var l: Array = b.incidents.open(); var asks: Array = b.decisions.filter(func(d: Dictionary) -> bool: return d.get("via", "") != "phone"); var mine: Array = l.filter(_waits); var c := b.incidents.counts()
+	var big: bool = hand.question().is_empty() and b.ops.of(hand.incident()) != null; LIST = NARROW if big else WIDE
 	var fact := "Nothing is open" if l.is_empty() else "%d open" % l.size(); if c.danger > 0: fact += ", people in danger"
 	top("Incidents", fact, UiKit.BAD if c.danger > 0 else UiKit.DIM); _list(mine, asks, l.filter(func(i: Dictionary) -> bool: return not mine.has(i))); UiKit.vline(self, LIST, TOP, size.y)
 	var d := hand.question(); if not d.is_empty() and d.get("via", "") == "phone": d = {}
 	if not d.is_empty(): _question(d)
+	elif big: BossOpPage.draw(self, hand.incident(), LIST, _op)
 	elif not hand.incident().is_empty(): _story(hand.incident())
 	else: _quiet()
-func _waits(i: Dictionary) -> bool: return i.waits == "you" and not i._left_alone
+func _waits(i: Dictionary) -> bool: return (i.waits == "you" or not i.get("asks", []).is_empty()) and not i._left_alone
 
 # ------------------------------------------------------------------ the list
 func _list(mine: Array, asks: Array, held: Array) -> void:
@@ -47,7 +52,8 @@ func _ago(t: float) -> String: var m := int((b.time - t) / 60.0); return "just n
 func _head(t: String, sub: String) -> float:
 	var x := LIST + 24.0; fit(x, TOP + 8, size.x - x - 20, 44, t, 34, UiKit.ON, true); fit(x, TOP + 50, size.x - x - 20, 32, sub, 24, UiKit.DIM); UiKit.hline(self, LIST, size.x, TOP + 92); return TOP + 100.0
 func _story(i: Dictionary) -> void:
-	var y := _head(b.incidents.called(i), "%s, since %s" % [i.where, b.clock(i.t0)]); var x := LIST + 24.0; var w := MID - x - 24.0; UiKit.vline(self, MID, TOP + 92, size.y)
+	var y := _head(b.incidents.called(i), "%s, since %s" % [i.where, b.clock(i.t0)]); var x := LIST + 24.0; var w := MID - x - 24.0; UiKit.vline(self, MID, TOP + 92, size.y); y = _asked(i, x, y, w)
+	fit(x, y, w, 30, BossOpSmall.source(b, i) + ".", 22, UiKit.DIM if i.sure else UiKit.WAIT); y += 32.0
 	for k: String in i.known.slice(0, 4): for t: String in UiKit.wrap(k.trim_suffix(".") + ".", w, 25).slice(0, 2): put(x, y, w, 34, t, 25, UiKit.TEXT); y += 34.0
 	for t: Dictionary in i.tasks:
 		if t.state in ["stopped", "done"]: continue
@@ -65,6 +71,14 @@ func _story(i: Dictionary) -> void:
 		var bw := (w - 16.0) / 3.0; var by := size.y - 56.0
 		for n in 3: var q: Array = [["sees", "What do you see?"], ["long", "How long?"], ["faster", "Hurry, please"]][n]; button(Rect2(x + n * (bw + 8.0), by, bw, 46), q[1], func() -> void: b.talk.speak(talk, q[0]), {"sz": 22})
 	_orders(i)
+## Whoever works on it has a question. Nobody has to answer it
+func _asked(i: Dictionary, x: float, y: float, w: float) -> float:
+	for q: Dictionary in i.asks.slice(0, 1):
+		put(x, y, w, 30, "%s asks" % name_of(q.who), 22, UiKit.WAIT, true); y += 30.0
+		for t: String in UiKit.wrap(q.text, w, 25).slice(0, 4): put(x, y, w, 33, t, 25, UiKit.ON); y += 33.0
+		y += 4.0; for o: Array in q.opts: button(Rect2(x, y, w, 46), o[1], func() -> void: b.ops.answer(i, q.id, o[0]); hand.chosen.emit("incident"), {"sz": 24, "left": true}); y += 52.0
+		UiKit.hline(self, LIST, MID, y + 2); y += 10.0
+	return y
 ## Whom one can ask: somebody of ours who works on it
 func _there(i: Dictionary) -> String:
 	for t: Dictionary in i.tasks: if t.state in ["working", "going"] and b.staff.p.has(t.who): return t.who

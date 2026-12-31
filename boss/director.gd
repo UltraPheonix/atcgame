@@ -12,12 +12,15 @@ var made := 0
 var _next := 25.0
 var _large := 0.0
 var _recent := {}                        ## kind -> time
+var _story := 0.0                        ## s until the next serious emergency
+const STORY_MIN := {"easy": [48.0, 75.0], "normal": [34.0, 62.0], "hard": [17.0, 34.0]}
 
-func _init(brain: BossBrain) -> void: b = brain; _large = b.rng.randf_range(14.0, 24.0) * 60.0; log.append({"t": 0.0, "phase": phase})
+func _init(brain: BossBrain) -> void: b = brain; _large = b.rng.randf_range(20.0, 40.0) * 60.0; _story = b.rng.randf_range(9.0, 30.0) * 60.0; log.append({"t": 0.0, "phase": phase})
 
 func tick(dt: float) -> void:
 	if b.lesson.calm(): return
-	left -= dt; _next -= dt; _large -= dt
+	left -= dt; _next -= dt; _large -= dt; _story -= dt
+	if _story <= 0.0: _story_comes()
 	if left <= 0.0: _turn()
 	if _next <= 0.0 and phase != "breather":
 		var n: int = b.incidents.list.size()
@@ -28,7 +31,19 @@ func tick(dt: float) -> void:
 	if _large <= 0.0:
 		_large = 45.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng.randf() < 0.3): return
 		var l := BossKinds.LARGE.duplicate(); l.shuffle(); l.sort_custom(func(x, y): return _recent.get(x, -9e9) < _recent.get(y, -9e9))
-		for k in l: if b.incidents.can(k) and b.time - _recent.get(k, -9e9) > 2400.0 and b.rng.randf() < BossKinds.K[k].w: if not b.incidents.start(k).is_empty(): _recent[k] = b.time; _large = b.rng.randf_range(b.lv.large[0], b.lv.large[1]) * 60.0; return
+		for k in l: if b.incidents.can(k) and b.time - _recent.get(k, -9e9) > 2400.0 and b.rng.randf() < BossKinds.K[k].w: if not b.incidents.start(k).is_empty(): _recent[k] = b.time; _large = b.rng.randf_range(b.lv.large[0], b.lv.large[1]) * 95.0; return
+## About one an hour. Which one: what weather, hour and machines ask for, and never the one of last time
+func _story_comes() -> void:
+	_story = 40.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng.randf() < 0.25): return
+	var pool := {}; var sum := 0.0
+	for k: String in BossKinds.STORY:
+		var d: Dictionary = BossKinds.K[k]; if b.time - float(_recent.get(k, -9e9)) < 9000.0 or not b.incidents.can(k): continue
+		var v: float = d.w * cause(d.get("when", "")); if k == "intruder" and (Sim.hour < 6.0 or Sim.hour > 19.0): v *= 1.8
+		pool[k] = v; sum += v
+	var r := b.rng.randf() * sum
+	for k: String in pool: r -= pool[k]; if r <= 0.0: if not b.incidents.start(k).is_empty(): went(k); return
+## One has begun, by itself or because of something else
+func went(k: String) -> void: _recent[k] = b.time; var m: Array = STORY_MIN.get(b.level, STORY_MIN.normal); _story = b.rng.randf_range(m[0], m[1]) * 60.0
 func _turn() -> void:
 	phase = {"build": "peak", "peak": "breather", "breather": "build"}[phase]; if phase == "breather" and b.level != "easy" and b.rng.randf() < 0.3: phase = "build"      # one cannot count on a pause
 	waves += int(phase == "peak")
@@ -39,7 +54,7 @@ func _turn() -> void:
 func choose() -> String:
 	var pool := {}; var sum := 0.0
 	for k in BossKinds.K:
-		var d: Dictionary = BossKinds.K[k]; if d.w <= 0.0 or k in BossKinds.LARGE or d.get("join", 0) > stage() or not b.reports(d.team, d.sys): continue
+		var d: Dictionary = BossKinds.K[k]; if d.w <= 0.0 or k in BossKinds.LARGE or k in BossKinds.STORY or d.get("join", 0) > stage() or not b.reports(d.team, d.sys): continue
 		var v: float = d.w * cause(d.get("when", "")) * lerpf(0.6, 2.2, b.upkeep.risk(d.sys)) * (0.05 if b.time - _recent.get(k, -9e9) < 1500.0 else 1.0)
 		if b.incidents.list.any(func(i): return i.system == d.sys and d.sys != ""): v *= 0.15
 		if v <= 0.0 or not b.incidents.can(k): continue
@@ -59,6 +74,7 @@ func cause(when: String) -> float:
 		"day": return 1.0 if h > 5.0 and h < 21.0 else 0.0
 		"dusk": return 1.0 if h < 8.0 or h > 17.0 else 0.1
 		"fog": return 1.0 if x.vis_sm < 3.0 else (0.25 if x.temp_c - x.dew_c < 2.0 else 0.0)
+		"storm": return 0.45 + 1.6 * smoothstep(12.0, 30.0, x.gust_kt) + (1.0 if x.thunder else 0.0) + (0.5 if x.cover > 0.7 else 0.0)
 		"mains": return 1.0 + 3.0 * smoothstep(20.0, 40.0, x.gust_kt) + (1.5 if x.thunder else 0.0)
 	return 1.0
 func _why(k: String) -> String:

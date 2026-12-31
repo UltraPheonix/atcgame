@@ -80,6 +80,8 @@ One order from `orders(id)`: `{"id": "send:olav", "group": "send", "who": "olav"
 | "hand" | hand the whole thing to somebody | `hand:noor` |
 There is no right answer in the list. Several work, each costs something, more than one can be given. The free orders of the other parts do the same.
 
+Serious emergencies (`BossKinds.STORY`): `b.ops.of(i)` gives the `BossOp` or null. `i.asks` are open questions, also in ordinary incidents: `[{id, who, text, opts [[id, sentence]], t, wait, other}]`; `b.ops.answer(i, question_id, option_id)`. `b.ops.units` says where the engines, ambulances, police and buses are. Orders have the group "say" and `who` is the one one speaks to.
+
 Large ones and planes: `alarm(level)` 0 stand down, 1 engines stand ready, 2 all engines - `call(service, id := 0)` "ambulance" "police" "firm" "buses" - `stop_arrivals(minutes)` - `reopen(pair, how "at once"|"quick look"|"full inspection")`.
 
 ## Systems: `b.systems` (tower and airport)

@@ -51,6 +51,7 @@ func alarm(level: int) -> Dictionary:
 	alarm_level = clampi(level, 0, 2); var x: Dictionary = b.staff.p.chief
 	if level == 0: if b.w.f != null: b.w.f.fire_return(0.0)
 	if level == 0: return b.yes("Standing down.", "chief")
+	var said_ := b.ops.alarm(level); if said_ != "": return b.yes(said_, "chief")
 	if b.w.f != null: b.w.f.call_fire(3 if level == 2 else 2)
 	for i in b.incidents.list: if i.team == "fire" and i._needs.any(func(n): return n.role == "fire" and not n.done and n.task == 0) and x.task.is_empty(): b.incidents.order(i.id, "send:chief"); return b.yes("All engines are rolling." if level == 2 else "We stand ready.", "chief")
 	if level == 2 and not b.incidents.list.any(func(i): return i.team == "fire"): b.day.hit("safety", 1.0, "The fire engines went out for nothing")
