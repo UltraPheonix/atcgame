@@ -373,7 +373,7 @@ func way_done(i: Dictionary, wy: Dictionary) -> void:
 		"send:sweep": if f() != null: for s in f().surface[r.pair]: s.water = 0.0
 		"tell:none":                          # they have to go somewhere: Center remembers it, and one of them may not get any further. It comes instead of the next problem, not on top of it
 			b.phones.trust.center = maxf(0.0, b.phones.trust.center - 10.0); x.comes = b.rng.randf() < 0.5
-			if x.comes: b.incidents.later("low_fuel", b.rng.randf_range(120.0, 260.0), [i.id]); b.director.took()
+			x.own = true; if x.comes: b.incidents.later("low_fuel", b.rng.randf_range(120.0, 260.0), [i.id]); b.director.took()
 func stage(i: Dictionary, st: int) -> void:
 	for v in i._k.get("fx", {}).get(st, []):
 		match v:

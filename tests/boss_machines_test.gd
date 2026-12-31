@@ -89,7 +89,7 @@ func _words() -> void:
 					await begin({"seed": 20 + round_, "weather": "clear"}); rig.go(3.0); var ref := {"pair": "09L/27R", "end": "27R", "stand": "5", "desk": "TWR"}
 					if kind == "gen_stops": b.w.bld.fail_mains(9000.0); rig.go(40.0)
 					var i := b.incidents.start(kind, ref) if b.incidents.can(kind) else {}; if i.is_empty(): end(); continue
-					var said := []; b.line.connect(func(_who: String, text: String, _how: String) -> void: said.append(text)); if b.incidents.way_ok(i, w) != "": end(); continue
+					b.time += 5.0; var said := []; b.line.connect(func(_who: String, text: String, _how: String) -> void: said.append(text)); if b.incidents.way_ok(i, w) != "": end(); continue
 					var r := b.incidents.order(i.id, w.id, true); if r.get("sure", false): said.clear(); r = b.incidents.order(i.id, w.id, true)
 					var k := "%s %s" % [kind, w.id]; ok(r.ok, "%s: %s" % [k, r.text]); var t: String = str(r.text); var him: bool = w.id in BossReal.HIMSELF; ok(said.size() == 1 or him and said.size() == 2 and t in said, "%s: %d voices at once: %s" % [k, said.size(), said])
 					ok(not t in ["Done.", "That's done.", "All right, done.", ""] and t[-1] in ".?!" and not "%" in t and not "on its way" in t.to_lower() or "buses" in t, "%s answers \"%s\"" % [k, t])
@@ -104,7 +104,7 @@ func _words() -> void:
 	# Port Alder: a no has a price
 	var comes := 0
 	for n in 8:
-		await begin({"seed": 40 + n}); rig.go(3.0); var far: float = b.phones.trust.center; var next: float = b.director._next; var p := b.incidents.start("neighbour_closed"); var r := b.incidents.order(p.id, "tell:none", true); ok(b.phones.trust.center < far - 5.0, "Center does not mind a no")
+		await begin({"seed": 40 + n}); rig.go(3.0); var far: float = b.phones.trust.center; var next: float = b.director._next; var p := b.incidents.start("neighbour_closed"); b.time += 5.0; var r := b.incidents.order(p.id, "tell:none", true); ok(b.phones.trust.center < far - 5.0, "Center does not mind a no")
 		var c: bool = b.incidents._soon.any(func(s: Dictionary) -> bool: return s.kind == "low_fuel"); comes += int(c); ok(c == ("fuel" in r.text), "he is not told what may come: %s" % r.text); ok(c == (b.director._next > next + 10.0), "it comes on top of everything else"); end()
 	ok(comes > 0 and comes < 8, "in %d of 8 evenings one comes anyway" % comes)
 
@@ -302,7 +302,7 @@ func _small() -> void:
 		var i := b.incidents.start(k, {}, [], "", {}, true); ok(i.quiet and i.owner != "" and i.waits != "you", "%s waits for the boss: %s" % [k, i.status]); ok(b.incidents.open().has(i) and b.incidents.for_boss().size() == n0, "%s: not in the list, or counted as his" % k); i.stage = 0
 		var t := 0.0; while i.state != "closed" and i.quiet and t < 1500.0: rig.go(5.0); t += 5.0; ok(i.asks.is_empty() and not b.decisions.any(func(q: Dictionary) -> bool: return q.get("ref", {}).get("incident", 0) == i.id), "%s asks the boss" % k)
 		if i.quiet: ok(i.state == "closed", "%s: not done after %.0f s" % [k, t]); ok(not _heard.any(func(h: Array) -> bool: return h[1] in i._k.say or h[0] == i.owner), "%s is heard: %s" % [k, _heard]); done += 1
-		else: up += 1; ok(i.stage >= 2 and _heard.any(func(h: Array) -> bool: return h[1] in i._k.say), "%s has come to the boss without a word" % k)
+		else: up += 1; ok(i.stage >= 2 and _heard.any(func(h: Array) -> bool: return h[1] == i.told.text), "%s has come to the boss without a word" % k)
 		end()
 	print("    %d done without the boss, %d have got worse and come to him" % [done, up])
 	# what does reach him: started by hand, caused by something, somebody tired, somebody busy, and the lesson
@@ -312,7 +312,7 @@ func _small() -> void:
 	b.lesson.on = true; ok(s.by_one({"kind": "camera_dirty", "large": false, "from": []}) == "", "the lesson has nothing to show"); b.lesson.on = false
 	var one := s.start("battery_string", {}, [], "", {}, true); var two := s.start("server_hang", {}, [], "", {}, true); var three := s.start("card_fails", {}, [], "", {}, true); ok(one.quiet and two.quiet and one.owner != two.owner and not three.quiet and three.waits == "you", "three for two technicians: %s, %s, %s" % [one.owner, two.owner, three.status])
 	# he takes the man away: after a moment it is his
-	_heard = []; b.line.connect(func(who: String, text: String, _how: String) -> void: _heard.append([who, text])); s.order(three.id, "send:" + one.owner, true); rig.go(30.0); ok(not one.quiet and _heard.any(func(h: Array) -> bool: return h[1] in one._k.say), "nobody is on it, and nobody says so"); ok(s.for_boss().has(one), "and it does not count")
+	_heard = []; b.line.connect(func(who: String, text: String, _how: String) -> void: _heard.append([who, text])); s.order(three.id, "send:" + one.owner, true); rig.go(30.0); ok(not one.quiet and _heard.any(func(h: Array) -> bool: return h[1] == one.told.text), "nobody is on it, and nobody says so"); ok(s.for_boss().has(one), "and it does not count")
 	# saved in the middle
 	var paper: Variant = str_to_var(var_to_str(BossMemory.of(b))); end(); await begin(); BossMemory.into(b, paper); ok(b.incidents.list.any(func(i: Dictionary) -> bool: return i.kind == "server_hang" and i.quiet) and b.incidents.list.any(func(i: Dictionary) -> bool: return i.kind == "card_fails" and not i.quiet), "after loading: %s" % [b.incidents.list.map(func(i: Dictionary) -> Array: return [i.kind, i.quiet])]); end()
 

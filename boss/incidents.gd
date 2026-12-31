@@ -224,9 +224,12 @@ func _go_way(i: Dictionary, w: Dictionary, by: String) -> Dictionary:
 		return b.yes("%s is on the way. %s." % [s[0], b.up(b.span(sv.left_s))] if sv.id != "firm" else "I've got them on the line. They're leaving right away.", "liaison")
 	var who: String = by if b.staff.p.has(by) else i.told.who
 	if w.get("wait", 0.0) > 0.0: i._wait.append({"t": b.time + w.wait, "w": w}); i._used[w.id] = "going"; return b.yes(real.way_soon(w), who)
-	_way_works(i, w)                          # one order, one answer, and it says what has really happened
+	var last: Variant = b.lines._now[-1] if not b.lines._now.is_empty() else null; _way_works(i, w)                          # one order, one answer, and it says what has really happened
 	if i._used[w.id] == "failed": return {"ok": true, "text": real.way_not(w)}
-	var text := real.way(i, w); return {"ok": true, "text": text} if i._x.has("heard") or i.state == "closed" and b.lines._spoke() else b.yes(text, who)      # the end has said it already
+	var text := real.way(i, w); if i._x.has("heard"): return {"ok": true, "text": text}
+	if i.state == "closed" and not b.lines._now.is_empty() and not is_same(b.lines._now[-1], last): return {"ok": true, "text": b.lines._now[-1].text}      # the end has said it already
+	var r := b.yes(text, who); if r.text == "": r.text = text
+	return r
 ## The boss has said a moment ago what is to be done here: what comes of it at once is the answer to him
 func _just_ordered(i: Dictionary) -> bool: return b.lines._order.get("i", {}).get("id", 0) == i.id and b.time - float(b.lines._order.get("t", -9e9)) < 3.0
 func _way_works(i: Dictionary, w: Dictionary) -> void:
@@ -519,7 +522,7 @@ func _close(i: Dictionary, how: String) -> void:
 	if w <= 1: for f in i._k.hurt: b.day.good(f, 0.5 if w == 1 else 1.0, i.title)
 	_tell(i, i.owner if not i.has("story_end") else "", i.outcome); i.status = how; done.append(i); if done.size() > 300: by_id.erase(done.pop_front().id)
 	b.closed.emit(i); b.happened("closed", "%s: %s" % [i.title, i.outcome], i.place, "good" if w <= 2 else "warn", i.id); b.touch("incidents")
-	if i.has("story_end") or i._x.has("heard") or i.quiet or not i.large and w < 2 and not _just_ordered(i): return      # small work ends without a word: it goes from the screen and stands in the book
+	if i.has("story_end") or i._x.has("heard") or i._x.has("own") or i.quiet or not i.large and w < 2 and not _just_ordered(i): return      # small work ends without a word: it goes from the screen and stands in the book
 	var who: String = i.owner if b.staff.p.has(i.owner) else i.told.who; b.say(who, b.voice.of(who, {"good": "done", "slow": "slow", "bad": "bad"}[i.ending], "That's done."), "radio")
 
 # ================================================================== large ones, by hand
