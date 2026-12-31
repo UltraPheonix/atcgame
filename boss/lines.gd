@@ -132,15 +132,15 @@ func grave() -> bool:
 # ------------------------------------------------------------------ everything that is said comes past here
 ## {text, on}: on = false when it is not said (somebody has just said it, or how it ended)
 func through(who: String, text: String, how := "") -> Dictionary:
-	_face = how in ["phone", "desk"]
+	_face = how in ["phone", "desk"]; _at_spot = false
 	if who == "boss": return {"text": text, "on": true}
 	if text.strip_edges() == "": return {"text": "", "on": false}
 	_now = _now.filter(func(r: Dictionary) -> bool: return b.time - r.t < 3.0)
 	for r: Dictionary in _now: if r.who == who and (r.raw == text or r.text == text): return {"text": r.text, "on": false}
 	var t := text if _mine.has(text) else _better(who, text); _mine.erase(t)
 	if t == "": count.kept_back += 1; return {"text": _now[-1].text if not _now.is_empty() and _now[-1].t == b.time and text in EMPTY else "", "on": false}      # what has just been said is the answer on the screen
-	if t != text: _swap(text, t)
-	_now.append({"t": b.time, "who": who, "raw": text, "text": t}); if aloud(who, text, t): note(t, who); _loud.append(b.time); return {"text": t, "on": true}
+	if t != text and not _at_spot: _swap(text, t)
+	t = placed(who, text, t); _now.append({"t": b.time, "who": who, "raw": text, "text": t}); if aloud(who, text, t): note(t, who); _loud.append(b.time); return {"text": t, "on": true}
 	count.quiet += 1; if b.staff.p.has(who): b.talk._note(who, false, t)
 	if ASIDE.slice(3).any(func(s: String) -> bool: return s in text): b.happened("ramp", t, "terminal", "info")
 	return {"text": t, "on": false, "written": true}
@@ -186,6 +186,7 @@ func _mine_order(i: Dictionary) -> bool: return not _order.is_empty() and _order
 ## Which incident is it about, and what about it: "new" "worse" "there" "answer" (to an order) "self" (he goes by himself) "snag" "nothing" "end". {}: about none
 func _about(who: String, raw: String, t: String) -> Dictionary:
 	for i: Dictionary in b.incidents.list:
+		if (i.t0 >= b.time - 0.01 or i.get("_came", -9.0) == b.time) and i.told.get("text", "") == raw and not raw in i._k.say: return {"i": i, "what": "new"}      # a first word that is not quite right (boss/minds/hearsay.gd)
 		var st: int = i._k.say.find(raw); if st < 0: continue
 		var at: float = _told.get(_id(i, st), -9.0); return {"i": i, "what": "there" if at != b.time else ("new" if i.t0 >= b.time - 0.01 else "worse")}
 	var act := ""; for k: String in _acts: if k != "" and t.ends_with(k): act = _acts[k]
@@ -205,9 +206,13 @@ func _better(who: String, text: String) -> String:
 		return text if w.is_empty() else now(w.i, w.id, who)
 	if PLAIN.has(text): return by(who, PLAIN[text])
 	if text in BossIncidents.SNAG: return by(who, "snag")
+	for i: Dictionary in b.incidents.list: if i.t0 >= b.time - 0.01 and i.told.get("text", "") == text and not text in i._k.say and b.ops.of(i) == null: _told[_id(i, 0)] = b.time; return text      # a first word of boss/minds/: from now on this one has been told
 	for k: String in BossIncidents.NOTHING: if text in BossIncidents.NOTHING[k]: return pick(BossIncidents.NOTHING[k])
 	for s: String in BossIncidents.SERVICE: if text.begins_with(BossIncidents.SERVICE[s][0] + " is on the way."): return _coming(s, text.substr(text.find(" way.") + 5).strip_edges())
-	for g: Array in BossPhrases.SAME: if text in g: return text if _age(text) == -INF and not _others(text, who) else pick(g, {"who": who})      # the first time as it is written on the screens
+	for g: Array in BossPhrases.SAME:
+		if not text in g: continue
+		if _age(text) == -INF and not _others(text, who) and b.time - float(_used.get(key(text), -INF)) > SOON: _used[key(text)] = b.time; return text      # the first time as it is written on the screens
+		return pick(g, {"who": who})
 	if _others(text, who): var w := _just(who, ""); if not w.is_empty() and w.i._used.get(w.id, "") != "failed": return now(w.i, w.id, who)      # a colleague has ended the same trouble with the same words tonight
 	return _report(who, text)
 ## "The police are coming. Five minutes."
@@ -221,7 +226,7 @@ func _report(who: String, text: String) -> String:
 	var st: int = i._k.say.find(text); var k := _id(i, st); var plane: bool = i._k.src == "plane"
 	if _told.has(k):
 		var me := "%s|%s" % [_id(i, 0), who]; if _there.has(me) or not i.tasks.any(func(t: Dictionary) -> bool: return t.who == who and t.state == "working"): return ""
-		_there[me] = b.time; return there(i, who, plane)
+		_there[me] = b.time; _at_spot = true; return there(i, who, plane)
 	_told[k] = b.time; if plane: return text                                                        # the crew's own words, passed on
 	var other: Array = BossPhrases.AGAIN.get(i.kind, {}).get(st, []); if not _told.keys().any(func(x: String) -> bool: return x.begins_with(i.kind + "|") and not x.begins_with(_id(i, 0).trim_suffix("0"))): other = other.filter(func(t: String) -> bool: return not _twice(t))      # "again" only when it has happened before
 	var l := [text] + other; if _others(text, who): l = l.filter(func(e: Variant) -> bool: return not _others(e[1] if e is Array else e, who)) if other.any(func(e: Variant) -> bool: return not _others(e[1] if e is Array else e, who)) else l
@@ -230,6 +235,23 @@ static func _twice(t: String) -> bool: return [" again", "nother ", " back in ",
 static func _id(i: Dictionary, st: int) -> String: return "%s|%d|%d" % [i.kind, roundi(i.t0 * 2.0), st]
 func there(i: Dictionary, who: String, plane := false) -> String:
 	var from: String = i.told.get("who", ""); return by(who, "there_plane" if plane and not i._landed else ("there_fast" if i.large or BossWho.family(i.kind) in DEADLY else "there"), {"at": b.w.spot(i.place), "from": from, "teller": b.staff.the(from) if b.staff.p.has(from) else "", "inc": i, "place": i.place})
+## Whoever calls names the plane or the place, once: "Gate 14. The bridge won't move." The screens show it beside the sentence anyway, so there it stays as it is.
+## Things there is only one of (the generator, the landing beam, the lift) need no place while the sentence names them
+const ONLY := ["level 1", "generator", "line a", "city", "town", "transformer", "day tank", "batter", "cooling", "chiller", "server hall", "cabinet c", "fire panel", "hoses", "radar", "scope", "frequency", "radio", "headset", "microphone", "phone", "dial tone", "lines", "cloud", "wind", "needle", "sensor", "camera", "elevator", "beam", "engine", "fog", "visibility", "fence", "taxiway", "bay", "fuel farm", "belt", "bags", "de-icing", "counter", "check-in", "hall 1", "hall 2", "hall 3", "baggage hall", "port alder", "workshop", "kitchen", "gates", "door", "field", "outside", "paper", "reporter", "lightning", "planes", "lights are", "lights just", "lights jumped", "screens", "tower"]
+func placed(who: String, raw: String, t: String) -> String:
+	var q := _about(who, raw, t); if q.is_empty() or not q.what in ["new", "worse"]: return t
+	var i: Dictionary = q.i; if b.ops.of(i) != null or str(i.place).begins_with("desk"): return t
+	var cs: String = str(i.ref.callsign); var at: String = str(i.where).get_slice(",", 0); var low := t.to_lower()
+	if cs != "" and i._k.src == "plane": return t if cs in t else "%s: %s" % [cs, t]
+	if at.begins_with("Runway ") and at.length() > 7:
+		var rw := at.trim_prefix("Runway "); if Array(rw.split("/")).any(func(x: String) -> bool: return x in t): return t
+		for x: Array in [["The runway's", "Runway %s is"], [" the runway.", " runway %s."], [" the runway,", " runway %s,"], [" the runway ", " runway %s "]]: if x[0] in t: return t.replace(x[0], x[1] % rw)
+		return "%s. %s" % [at, t]
+	if str(i.ref.stand) != "" and at.ends_with(" " + str(i.ref.stand)):
+		if str(i.ref.stand) in t or cs != "" and cs in t: return t
+		return t.replace("the gate ", BossBrain.low(at) + " ") if " the gate " in t else "%s. %s" % [at, t]
+	return t if at.to_lower() in low or ONLY.any(func(x: String) -> bool: return x in low) or at in ["Airfield", "Apron", "Over the bay", "Both runways", "Approach", "Telephone"] else "%s. %s" % [at, t]
+var _at_spot := false                    ## he says what he finds there: what was reported stays as it was
 ## The incident, the question and the open telephone call know the sentence the way it was really said
 func _swap(old: String, new: String) -> void:
 	for i: Dictionary in b.incidents.list:

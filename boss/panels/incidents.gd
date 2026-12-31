@@ -88,7 +88,7 @@ func _facts(i: Dictionary, x: float, y: float, w: float, end: float) -> float:
 		if f.sure == "wrong":
 			var by := {}; for q: Dictionary in l: if q.fixes == f.id: by = q
 			rows.append([f.text, "wrong, says %s %s" % [b.staff.the(by.who), b.clock(by.t)] if not by.is_empty() else "wrong", 2])
-		else: seen = seen or f.sure == "confirmed"; rows.append([f.text, "The pilot, passed on by %s, %s" % [b.staff.the(f.who), b.clock(f.t)] if f.how == "heard" else "%s %s, %s" % [b.staff.The(f.who), {"seen": "has seen it", "gauge": "has read it"}.get(f.how, "says so"), b.clock(f.t)], 1 if f.sure == "confirmed" else 0])
+		else: seen = seen or f.sure == "confirmed"; rows.append([f.text, "The pilot, passed on by %s, %s" % [b.staff.the(f.who), b.clock(f.t)] if f.how == "heard" and i._k.src == "plane" else "%s %s, %s" % [b.staff.The(f.who), {"seen": "has seen it" if f.sure == "confirmed" else "sees it from the window", "gauge": "has it on a panel", "heard": "has heard it"}.get(f.how, "says so"), b.clock(f.t)], 1 if f.sure == "confirmed" else 0])
 	rows.sort_custom(func(p: Array, q: Array) -> bool: return p[2] != 2 and q[2] == 2 if (p[2] == 2) != (q[2] == 2) else rows.find(p) < rows.find(q)); var g: Array = b.clerk.gauges(i); for q: Array in g: rows.push_front([q[0], q[1], 1])
 	if not seen and g.is_empty() and rows.size() > 0 and i.team != "controllers": rows.append(["Nobody has been there yet.", "", 3])
 	var n_ := 0; for r: Array in rows:

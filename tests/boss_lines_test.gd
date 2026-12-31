@@ -43,7 +43,7 @@ static func _spoken(i: Dictionary, said: Array) -> Dictionary:
 	for t: Dictionary in i.tasks: at.append(float(t.get("t0", -9.0))); who.append(t.who)
 	if i.has("t1"): at.append(i.t1)
 	var l := said.filter(func(l: Array) -> bool: return l[1] in who and l[1] != "" and not l[4] and not l[5] and at.any(func(t: float) -> bool: return absf(t - l[0]) < 0.8))
-	return {"kind": i.kind, "small": not i.large and i._worst <= 1 and i._k.src != "plane" and not BossWho.family(i.kind) in BossLines.DEADLY, "lines": l.map(func(x: Array) -> String: return "%s: %s" % [x[1], x[2]])}
+	return {"kind": i.kind, "odd": i.get("end", "clean") != "clean" or i._x.has("extra"), "small": not i.large and i._worst <= 1 and i._k.src != "plane" and not BossWho.family(i.kind) in BossLines.DEADLY, "lines": l.map(func(x: Array) -> String: return "%s: %s" % [x[1], x[2]])}
 ## Sentences of three words or more that two different people have said
 const SPAN := [" minutes", " minute", " seconds", " a minute"]
 static func two_mouths(lines: Array) -> Array:
@@ -80,7 +80,7 @@ func run() -> Array:
 	for s in range(first, first + int(E.arg("lines_seeds", "1"))):
 		var o := await evening(s, minutes, level); var a := again(o.said); var h := again(o.heard); var d := double(o.said)
 		print("  %s, evening %d: %d lines of your people, %d long sentences, %.1f %% said before; all channels %d, %.1f %%; %d times two answers; %d incidents, score %.1f" % [level, s, o.said.size(), a.of, a.share * 100.0, h.of, h.share * 100.0, d.size(), o.kinds.size(), o.score])
-		var said: Array = o.said.filter(func(l: Array) -> bool: return l[1] != "boss"); var own: Array = said.filter(func(l: Array) -> bool: return not l[4] and not l[5]); var small: Array = o.jobs.filter(func(j: Dictionary) -> bool: return j.small); var two := two_mouths(o.said); var per: float = small.reduce(func(a: float, j: Dictionary) -> float: return a + j.lines.size(), 0.0) / maxf(1.0, small.size()); var most: int = small.reduce(func(a: int, j: Dictionary) -> int: return maxi(a, j.lines.size()), 0)
+		var said: Array = o.said.filter(func(l: Array) -> bool: return l[1] != "boss"); var own: Array = said.filter(func(l: Array) -> bool: return not l[4] and not l[5]); var small: Array = o.jobs.filter(func(j: Dictionary) -> bool: return j.small); var two := two_mouths(o.said); var per: float = small.reduce(func(a: float, j: Dictionary) -> float: return a + j.lines.size(), 0.0) / maxf(1.0, small.size()); var most: int = small.reduce(func(a: int, j: Dictionary) -> int: return maxi(a, j.lines.size() - int(j.odd)), 0)      # one sentence more when it was not what they had said, or was not mended the first time
 		print("     spoken: %.2f lines a minute, %.2f of them neither asked for nor the answer to an order; %d small jobs, %.2f lines each, at most %d; %d sentences from two people" % [said.size() / minutes, own.size() / minutes, small.size(), per, most, two.size()])
 		if E.arg("lines_top") != "": print("     two people: ", "\n      ".join(PackedStringArray(two)), "\n     small jobs with more than one: ", "\n      ".join(PackedStringArray(small.filter(func(j: Dictionary) -> bool: return j.lines.size() > 1).map(func(j: Dictionary) -> String: return "%s | %s" % [j.kind, " | ".join(PackedStringArray(j.lines))]))))
 		if E.arg("lines_top") != "": print("     ", "\n      ".join(PackedStringArray(a.top)), "\n     channels: ", "\n      ".join(PackedStringArray(h.top.slice(0, 25))), "\n     two answers: ", "\n      ".join(PackedStringArray(d)))

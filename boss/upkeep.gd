@@ -64,13 +64,18 @@ func check(id: String, t0: float, who := "") -> Dictionary:
 	elif hit > 3: c = "traffic"; t = "%d planes want to land in that time." % hit
 	return {"ok": c == "" or c == "traffic", "text": t, "clash": c, "landings_hit": hit, "t1": t1}
 
-var _again := {}                         ## how often he has asked for a machine whose part is on its way: nobody says the same sentence twice
+var _again := {}                         ## machine or person -> [how often he has asked for it in vain, when]. Nobody says the same sentence twice: after that it only stands on the screen
+func _tries(what: String) -> int:
+	var a: Array = _again.get(what, [0, -9e9]); if b.time - a[1] > 1500.0: a = [0, 0.0]
+	_again[what] = [a[0] + 1, b.time]; return a[0]
 
 # ------------------------------------------------------------------ orders
 func plan(id: String, t0: float, who := "", sure := false) -> Dictionary:
 	if machine(id).get("part_state", "") == "missing": return order_part(M[id][3], true) if sure else b.ask_sure("The part is missing. Shall we order it?", "olav")
 	var c := check(id, t0, who)
-	if c.clash == "part": _again[id] = int(_again.get(id, -1)) + 1; var at := b.clock(machine(id).part_t); return b.no(["%s: the part comes at %s." % [BossSystems.S[id][0], at], "Still no part for that one. It comes at %s." % at, "Not before %s. We're waiting for the part." % at][_again[id] % 3], "olav")
+	if c.clash == "part":
+		var at := b.clock(machine(id).part_t); var n := _tries(id); return b.no("%s: the part comes at %s." % [BossSystems.S[id][0], at] if n != 1 else "Still no part for that one. It comes at %s." % at, "olav" if n < 2 else "")
+	if c.clash == "person": return b.no("%s has other work then." % b.staff.name_of(who) if who != "olav" else "I've got other work then.", "olav" if _tries(who) == 0 else "")
 	if not c.ok: return b.no(c.text, "olav")
 	if c.clash == "traffic" and not sure: return b.ask_sure(c.text + " Are you sure?", "olav")
 	for s in slots: if s.machine == id and s.state == "planned": s.state = "off"
