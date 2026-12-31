@@ -32,6 +32,7 @@
 = Runway 27L | The left one of the two that point to 270, west.
 = Sequence | Who lands first, second, third.
 = SID | A planned way out, for example SALTY2.
+= Slot | A few minutes in which Center takes a plane. Not before, not after.
 = Squawk | Four digits that name a plane on the radar.
 = Stand | A parking place. With a bridge it is called a gate.
 = STAR | A planned way in.

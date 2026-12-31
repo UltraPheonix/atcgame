@@ -13,6 +13,7 @@ const STEPS := 22                ## 132 s ahead
 const LAG := 8.0                 ## s from deciding to the aircraft starting to turn
 const SAID := 15.0               ## the same as it really is with a readback and a busy frequency: what the landing order is planned with
 const EARLY := 18.0               ## s by which a base leg is turned too early on purpose: a little speed can be taken away on the final, but none of the lost time comes back
+const AGAIN := 170.0     ## s: somebody who had to go around stands this much further ahead in the line, so that he does not lose his place four times
 const LAT := 3.7                 ## planning separation (3.0 is the rule)
 const VERT := 940.0
 
@@ -34,7 +35,7 @@ func _note(ac: Aircraft) -> Dictionary:
 		if ac.is_arrival and ac.asg_heading >= 0.0: # placed or handed to us already closing on the final
 			var rw := rwy_for(ac); var dn := G.to_dn(ac.pos, rw)
 			based = dn.x > 8.0 and absf(dn.y) < 9.0 and cos(deg_to_rad(Units.turn(ac.asg_heading, 180.0 if dn.y > 0.0 else 0.0))) > 0.4
-		memo[ac.id] = {"hdg_t": -99.0, "alt_t": -99.0, "spd_t": -99.0, "avoid_until": -1.0, "base": based}
+		memo[ac.id] = {"hdg_t": -99.0, "alt_t": -99.0, "spd_t": -99.0, "avoid_until": -1.0, "base": based, "again": 0.0}
 	return memo[ac.id]
 
 func rwy_for(ac: Aircraft) -> String:
@@ -122,6 +123,7 @@ func _sequence() -> void:
 	var live := {}
 	for a in _airborne:
 		if not a.is_arrival: continue
+		if a.phase == P.GO_AROUND: _note(a).again = AGAIN
 		if a.phase == P.GO_AROUND and a.alt() < 1500.0: continue
 		var rw := rwy_for(a); var dn := G.to_dn(a.pos, rw)
 		var cap: float = a.asg_speed if a.asg_speed > 0.0 else 260.0
@@ -184,7 +186,7 @@ func _committed(x: Dictionary) -> bool:
 	return x.ac.approach_runway != "" or x.ac.established or _note(x.ac).base
 
 func _key(x: Dictionary) -> float:
-	return x.t - (420.0 if urgent(x.ac) and not _committed(x) else 0.0)
+	return x.t - (420.0 if urgent(x.ac) and not _committed(x) else 0.0) - (0.0 if x.ac.established else float(_note(x.ac).again))
 
 static func urgent(a: Aircraft) -> bool:
 	return a.emergency in ["engine", "medical", "fuel", "bird", "hydraulic", "gear"]
@@ -438,7 +440,7 @@ func _arrival(ac: Aircraft) -> Dictionary:
 			var sq := _squeeze(ac, x, an * 2.0 + maxf(d - an * 1.732, 4.0), true)
 			var bare: bool = not ai.covered(ac) and d < 13.0      # the fire engines are all with somebody else: it would only have to go around
 			if bare or sq[2] != null and sq[0] < sq[1] + 0.35 or cut > (2.6 if a0 > 36.0 else 3.4) and x.has("lead") and d < 24.0: # it would run into another one: take it out again
-				leg = "out"; m.base = false; tweak = false
+				leg = "out"; m.base = false; tweak = false; m.again = minf(float(m.again) + AGAIN * 0.5, 300.0)
 				hdg = G.hdg_dn(Vector2(0.866, 0.5 * side) if an > 1.2 or closing < 0.2 else Vector2(0.4, -side), rw); u = 80.0
 				why = "No fire engine is free for its size: another turn" if bare else "Too tight behind %s: take it out for another turn" % (sq[2].callsign if sq[2] != null and sq[0] < sq[1] + 0.35 else x.lead.callsign)
 			elif closing > 0.15 and an < turn_room + v_nm * closing * 14.0 - 0.1: # it will cross the localizer before it can turn: join from the other side
@@ -697,7 +699,7 @@ func _avoid(ac: Aircraft, now: Dictionary) -> Dictionary:
 func _rank(a: Aircraft) -> float:
 	if a.controller != &"APP": return 1000.0
 	if a.approach_runway != "": return 500.0
-	if a.is_arrival: return 300.0 - seq.find(a.id) + (100.0 if _note(a).base else 0.0)
+	if a.is_arrival: return 300.0 - seq.find(a.id) + (100.0 if _note(a).base else 0.0) + float(_note(a).again) * 0.5
 	return 200.0
 
 # ------------------------------------------------------------------ departures

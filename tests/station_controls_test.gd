@@ -92,12 +92,24 @@ func _list(id: String, p: PanelScreen, k: String, h: Hw) -> void:
 			h.turn(1)
 		ok(Game.selected != null and Game.selected.stand == c.picked, what + ": pushed, it does not choose the plane at the gate")
 	elif own: var n: int = c._notes.size(); c.picked = &"GND"; h.push(); ok(c._notes.size() == n + 1, what + ": pushed, nobody answers"); c._notes.clear()
-	else: Game.select(null); h.push(); await tree.process_frame; ok(Game.selected != null, what + ": pushed, it chooses nobody")
+	else:
+		Game.select(null); var wait: Array = Sim.aircraft.filter(func(a): return a.controller == c.position_id and a.request != &"" and StripLogic.bay_of(a, c.position_id) != ""); var note := [""]; var hear := func(t: Variant, _k: Variant) -> void: note[0] = str(t)
+		Bus.toast.connect(hear); h.push(); await tree.process_frame; Bus.toast.disconnect(hear)
+		if wait.is_empty(): ok(Game.selected != null or "Nobody waits" in note[0], what + ": pushed, nobody waits, and no word about it")
+		else: ok(Game.selected != null, "%s: pushed, it chooses nobody, but %s waits" % [what, wait[0].callsign])
 
 func _first(brain: Node) -> String:
 	for q in brain.descs: if q.enabled and q.get("primary", false): return q.t
 	for q in brain.descs: if q.enabled: return q.t
 	return "STANDBY"
+
+## The controller's words to this flight are on the air within half a minute: first whoever talks now has to finish.
+func _hears(cs: String, part: String) -> bool:
+	var n := Radio.log.size()
+	for i in 30:
+		_step(1.0); await tree.process_frame
+		for m: Dictionary in Radio.log.slice(n): if m.get("callsign", "") == cs and m.get("from", "") == "ATC" and part in str(m.get("text", "")).to_lower(): return true
+	return false
 
 func _callable(p: PanelScreen) -> Aircraft:
 	for a in Sim.aircraft: if a.controller == p.content.position_id and a.request != &"": return a
@@ -132,7 +144,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 		"hold":
 			var a: Aircraft = null
 			if id == "gates_gnd":
-				for g in c.order: if a == null: c.picked = g; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED: a = x
+				for g in c.order: if a == null: c.picked = g; c._hand = true; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED: a = x
 			else:
 				for x in Sim.aircraft: if a == null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
 				Game.select(a); await tree.process_frame
@@ -173,7 +185,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 			if c.missing().size() > 0: c.job().draft = c.command().duplicate()
 			var n := Radio.log.size(); h.push(); _step(12.0); ok(c.job().stage != "draft" and Radio.log.size() > n, "%s: nothing is read to the pilot (%s, %s)" % [what, c.job().stage, c.says if "says" in c else ""])
 		"standby":
-			await _flight(c); var n := Radio.log.size(); h.push(); _step(6.0); ok(Radio.log.size() > n, what + ": the pilot hears nothing")
+			await _flight(c); var cs: String = c.ac.callsign; h.push(); ok(await _hears(cs, "stand by"), what + ": the pilot hears nothing (%s)" % c.job().get("note", ""))
 		"correct":
 			await _flight(c); var w: Dictionary = c.job(); w.cmd = c.command() if c.missing().is_empty() else w.draft.duplicate(); w.stage = "heard"; w.heard = w.cmd.duplicate(); w.heard.squawk = "7777"; var n := Radio.log.size(); ok(p.strip._lamp(p.strip.info[k]) == "amber", what + ": no lamp for a wrong readback"); h.push(); _step(6.0); ok(Radio.log.size() > n, what + ": nothing is said")
 		"transmit":
@@ -187,7 +199,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 					if done or a.controller != pos or a.phase == Aircraft.Phase.PARKED and a.request == &"": continue
 					Game.select(a); await tree.process_frame; var q: Dictionary = c._possible(kinds)
 					if q.is_empty() or not q.enabled: why = str(q.get("why", q)); continue
-					var n := Radio.log.size(); c.brain.stack = []; h.push(); await tree.process_frame; done = c.brain.stack.any(func(x): return x.t in kinds) or Radio.log.size() > n
+					c.brain.stack = []; h.push(); await tree.process_frame; done = c.brain.stack.any(func(x): return x.t in kinds) or q.t in ["GO_AROUND", "CANCEL_TAKEOFF"] and await _hears(a.callsign, "go around" if q.t == "GO_AROUND" else "takeoff")      # those two go out at once
 					ok(done, "%s: pressed for %s, no order in the sentence" % [what, a.callsign]); if done and not c.brain.stack.is_empty(): ok(p.strip._lamp(p.strip.info[k]) == "white", what + ": its lamp does not show that it is in the sentence")
 					done = true
 				if not done:

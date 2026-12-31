@@ -111,6 +111,7 @@ func paint() -> void:
 
 static func cells(a: Aircraft) -> Array:
 	var out := [{"head": true, "w": 206, "val": a.callsign, "cap": "to " + PanelCommon.city(a.destination, a.dest_name)}, {"w": 128, "cap": "Route", "val": a.sid if a.sid != "" else (a.fix if a.fix != "" else "free")}]
+	var slot := TakeoffSlots.words(a); if not slot.is_empty(): out[1].merge({"cap": slot[0], "val": slot[1], "wait": slot[2]}, true)
 	var t := Flow.takeoff_eta(a); out.append({"w": 118, "cap": "Takes off" if t >= 0.0 else "Took off", "val": clock_at(Sim.time + t) if t >= 0.0 else (clock_at(float(a.tags.airborne_time)) if a.tags.has("airborne_time") else "in the air")})
 	if PanelCommon.sos(a): out.append({"cap": trouble(a), "val": "Needs help", "bad": true}); return out
 	match a.phase:
