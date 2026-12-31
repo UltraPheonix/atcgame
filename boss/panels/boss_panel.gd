@@ -26,8 +26,9 @@ var _hot := Vector2(-9, -9)
 var _heard: BossHand
 
 func _ready() -> void:
-	super(); rate = 0.25; mouse_exited.connect(func() -> void: _hot = Vector2(-9, -9); queue_redraw())
+	super(); rate = 0.5; mouse_exited.connect(func() -> void: _hot = Vector2(-9, -9); queue_redraw())
 func tick(_dt: float) -> void:
+	rate = 0.25 if _screen != null and is_instance_valid(_screen) and (_screen.focused or _screen.hovered) else 0.5      # who works on it sees it at once: a touch draws by itself
 	if _heard != hand: _heard = hand; hand.chosen.connect(func(_w: String) -> void: queue_redraw())
 	queue_redraw()
 func _draw() -> void: _hits.clear(); _nums.clear(); shown.clear(); super()

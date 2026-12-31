@@ -161,7 +161,7 @@ func _move(dt: float) -> void:
 				if j.left <= 0.0: _done(t, c.kind)
 			"down", "coming":
 				if b.time > c.until:
-					if b.reports("ramp", ""): b.say("ramp", "%s is %s." % [crew_name(c), "running again" if c.state == "down" else "here"], "radio")
+					if b.reports("ramp", ""): b.happened("ramp", "%s is %s" % [crew_name(c), "running again" if c.state == "down" else "here"], "terminal", "info")
 					c.state = "free"
 func _done(t: Dictionary, k: String) -> void:
 	var j: Dictionary = t.jobs[k]; j.left = 0.0; j.state = "done"; for c: Dictionary in crews: if c.id == j.crew and c.ac == t.id: _free(c)
@@ -173,7 +173,7 @@ func _hitch(t: Dictionary, c: Dictionary) -> void:
 		"bags": j.left += 130.0; j.need += 130.0; s = ["%s: one passenger hasn't turned up, so his bag has to come off again.", "%s: we've loaded a container that belongs on another flight. It has to come out again."][b.rng.randi() % 2]
 		"fuel": j.left += 80.0; j.need += 80.0; s = "%s: the pilots want more fuel than planned, for the weather."
 		"clean": j.left += 100.0; j.need += 100.0; s = "%s: somebody was sick in there. It'll take the cleaners a bit longer."
-	if b.reports("ramp", "") and b.rng.randf() < 0.6: b.say("ramp", s % t.cs, "radio")
+	if b.reports("ramp", ""): b.happened("ramp", (s % t.cs).trim_suffix("."), "terminal", "info")
 func _board(dt: float) -> void:
 	for t: Dictionary in turns.values():
 		var j: Dictionary = t.jobs.board; if j.state == "done" or t.jobs.clean.state != "done": continue
@@ -195,4 +195,4 @@ func _breaks() -> void:
 		var l := crews.filter(func(c: Dictionary) -> bool: return c.kind == k and c.state in ["work", "free"]); if l.size() < 2 or crews.any(func(c: Dictionary) -> bool: return c.kind == k and c.state == "down"): continue
 		var c: Dictionary = l[b.rng.randi() % l.size()]; var t: Dictionary = turns.get(c.ac, {}); if not t.is_empty() and t.jobs[k].crew == c.id: t.jobs[k].state = "waits"; t.jobs[k].crew = ""
 		_free(c); c.state = "down"; c.until = b.time + b.rng.randf_range(420.0, 1000.0)
-		if b.reports("ramp", ""): b.say("ramp", (["%s won't start. We're looking at it.", "%s has a flat tyre. That leaves us one short for a while.", "%s is leaking oil. I'm taking it out."][b.rng.randi() % 3]) % crew_name(c), "radio"); b.happened("ramp", "%s is out of order" % crew_name(c), "terminal", "warn")
+		b.happened("ramp", (["%s won't start", "%s has a flat tyre", "%s is leaking oil"][b.rng.randi() % 3]) % crew_name(c), "terminal", "warn")

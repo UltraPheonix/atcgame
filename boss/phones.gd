@@ -45,7 +45,7 @@ func pick_up(id: int, _sure := false) -> Dictionary:
 		if c.id != id: continue
 		if b.decisions.size() >= 3: return b.no("Three people are waiting for an answer already.")
 		_wait.erase(c); log.append({"t": b.time, "name": caller(c), "text": c.text, "how": "answered"}); _talk = c; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
-		b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": "%s: %s" % [caller(c), c.about], "name": caller(c), "ref": c.get("ref", {}), "text": c.text, "facts": [], "options": c.opts.map(func(o): return {"id": o[0], "label": o[1], "note": o[2], "ok": true}), "by_itself": "Grace answers for you", "effects": c.opts, "call": id}); b.touch("calls"); return b.yes(c.text, c.who)
+		b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": "%s: %s" % [caller(c), c.about], "name": caller(c), "ref": c.get("ref", {}), "text": c.text, "facts": [], "options": c.opts.map(func(o): return {"id": o[0], "label": o[1], "note": o[2], "ok": true}), "by_itself": "Grace answers for you", "effects": c.opts, "call": id}); b.touch("calls"); return b.yes(c.text)      # he has said it already: once is enough
 	return b.no("They've hung up.")
 func hang_up(id: int, _sure := false) -> Dictionary:
 	_talk = {}; for c in _wait: if c.id == id: _wait.erase(c); _miss(c, 0.5); b.hung_up.emit(id, "done"); return b.yes("Click.")

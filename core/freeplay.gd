@@ -111,7 +111,7 @@ func saved(at := "") -> Dictionary:
 	var r := Keep.read(at if at != "" else path); if not r.ok: return {"damaged": true} if r.text != "" else {}
 	var h: Dictionary = r.head
 	if int(Keep.fit(0, h.get("version", 0))) > VERSION: return {}
-	return Keep.fit({"day": Almanac.FIRST_DAY, "hour": 8.0, "words": "", "closed": false}, h)
+	return Keep.fit({"day": Almanac.FIRST_DAY, "hour": 8.0, "words": "", "closed": false, "desks": []}, h)
 
 func resume(from := "") -> String:
 	var r := Keep.read(from if from != "" else path)
@@ -125,6 +125,11 @@ func resume(from := "") -> String:
 		came = clampf(Keep.fit(came, s.get("came")), came - 240.0, came); totals.visits -= 1; _mark = _counters(); _open_hour = Keep.fit({}, s.get("open_hour")); _runways_of(s)
 	if r.text != "": Bus.toast.emit(r.text, "warn")
 	return ""
+
+## He has chosen on the page where he works this time: those desks are his, the colleagues take the rest
+func work_at(desks: Array) -> void:
+	for p in Airport.POSITIONS: Game.set_staffing(p, "PLAYER" if desks.has(p) else "AI")
+	if not desks.has(Game.active_position): Game.set_active_position(desks[0])
 
 func _take(s: Dictionary) -> void:
 	setup = _sane_setup(s.setup if s.get("setup") is Dictionary else {})
@@ -172,7 +177,7 @@ func _runways_of(s: Dictionary) -> void:
 static func _systems() -> TowerSystems:
 	return Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null
 
-func _head(s: Dictionary) -> Dictionary: return {"game": "halden-airport", "version": VERSION, "day": s.day, "hour": s.hour, "words": weather_words(), "closed": not incident.is_empty() and incident.get("shut", false), "saved": Time.get_datetime_string_from_system(), "open": s.get("boss", {}).get("open", []).size()}
+func _head(s: Dictionary) -> Dictionary: return {"game": "halden-airport", "version": VERSION, "day": s.day, "hour": s.hour, "words": weather_words(), "desks": Airport.POSITIONS.filter(func(p: StringName) -> bool: return s.setup.staffing.get(p, "AI") == "PLAYER").map(func(p: StringName) -> String: return String(p)), "closed": not incident.is_empty() and incident.get("shut", false), "saved": Time.get_datetime_string_from_system(), "open": s.get("boss", {}).get("open", []).size()}
 
 func save_now() -> String:
 	if not active() or _opening: return ""

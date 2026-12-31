@@ -130,7 +130,7 @@ func switches() -> void:
 			for k in Settings.data: if Settings.data[k] != before[k]: touched[k] = true; ok(same(file.call()[k], Settings.data[k]), "%s is not saved" % k)
 	press("Find the best setting for this computer"); var t0 := Time.get_ticks_msec(); while Settings.get_v("gfx/found") == "" and Time.get_ticks_msec() - t0 < 40000: await frames(1)
 	await frames(6); ok(Settings.get_v("gfx/found") != "" and Settings.get_v("gfx/auto") and menu._page_name == "settings", "the search for the best setting does not come to an end"); ok(same(file.call()["gfx/found"], Settings.get_v("gfx/found")), "what it finds is not saved")
-	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "game/clean_calls", "game/prepared", "gfx/found", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
+	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "game/clean_calls", "game/prepared", "gfx/found", "gfx/steps", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
 	# how much happens at once is chosen on the page of boss mode, and it stays chosen
 	menu.show_page("boss"); await frames(2)
 	for k: String in ["hard", "easy", "normal"]:
@@ -141,16 +141,20 @@ func switches() -> void:
 	for k in Settings.DEFAULTS: if not k in ["game/tutorial_done", "game/best_scores"]: Settings.set_v(k, Settings.DEFAULTS[k])
 
 # ------------------------------------------------------------------ the free shift page
+## The desks that are lit on the page
+func on() -> Array: return ["Delivery", "Ground", "Tower", "Approach"].filter(func(x): return btn(x) != null and btn(x).on)
 func desks() -> void:
-	menu._setup = {}; menu.show_page("setup"); await frames(2)
-	press("Tower"); await frames(1); ok(btn("Open the tower").disabled, "a tower without a desk can be opened")
-	press("Back"); await frames(2); press("Free play"); await frames(2); ok(btn("Open the tower").disabled, "no desk chosen, Back and in again: the tower can be opened")
-	press("Ground"); await frames(1); ok(not btn("Open the tower").disabled, "a desk is chosen and the tower cannot be opened")
+	# the page of boss mode has its own choices and no desks: who looked in there first could not choose a job any more (the owner found it)
+	menu._free = {}; menu.show_page("boss"); await frames(2); press("Fog"); press("Back"); await frames(2); press("Free play"); await frames(2)
+	ok(on() == ["Tower"] and menu._setup.weather == "fair", "free play after a look at boss mode: %s, %s" % [on(), menu._setup.get("weather")])
+	for x in ["Delivery", "Ground", "Approach", "Tower", "Tower"]: press(x); await frames(1); ok(on() == [x], "%s touched, chosen: %s" % [x, on()]); ok(not btn("Open the tower").disabled, "a desk is chosen and the tower cannot be opened")
+	press("More than one desk"); press("Ground"); await frames(1); ok(on() == ["Ground", "Tower"], "two desks: %s" % [on()]); press("Tower"); press("Ground"); await frames(1); ok(on() == ["Ground"], "the last desk can be given away: %s" % [on()])
+	press("Back"); await frames(2); press("Free play"); await frames(2); ok(on() == ["Ground"], "Back and in again: %s" % [on()]); fits()
 	for x in ["Fog", "Winter", "Dark tower, I start it", "Emergencies", "Expert", "A day in 3 hours"]: press(x)
 	press("Open the tower"); await frames(3)
 	ok(Game.state == Game.State.SHIFT and Game.is_player(&"GND") and not Game.is_player(&"TWR") and Game.active_position == &"GND", "the chosen desk is not the one at work")
 	ok(Sim.wx.vis_sm < 3.0, "no fog"); ok(DayCurve.speed(Sim) == 8.0 and Almanac.season(Game.free.day()) == "winter", "time speed %.0f, season %s" % [DayCurve.speed(Sim), Almanac.season(Game.free.day())]); ok(Startup.it != null and Startup.it.quiet(), "the tower is not dark"); ok(not Sim.events.enabled, "emergencies although switched off"); ok(Settings.get_v("game/help") == "expert", "help level")
-	Settings.set_v("game/help", "trainee"); Game.to_menu(); await frames(2); menu._setup = {}
+	Settings.set_v("game/help", "trainee"); Game.to_menu(); await frames(2); menu._free = {}
 
 # ------------------------------------------------------------------ the airport that never closes: leave, continue, go home, come back, an accident
 func endless() -> void:
@@ -161,7 +165,8 @@ func endless() -> void:
 	press("Carry on"); await frames(3); ok(Game.state == Game.State.SHIFT, "carry on does not carry on"); Game.end_shift(); await frames(3); ok(menu._page_name == "home", "End shift on the board does not lead home")
 	var h: float = Sim.hour; var d: int = Game.free.day(); var to: UiKit.Btn = all("BaseButton").filter(func(b): return "Come back" in str(b.get("text")))[0]; to.pressed.emit(); await frames(4)
 	ok(Game.state == Game.State.SHIFT and FreePlay.abs_hour(Game.free.day(), Sim.hour) > FreePlay.abs_hour(d, h) + 1.4, "nothing has moved on"); Sim.running = false; press_esc_and_leave(); await frames(4)
-	ok(menu._page_name == "title" and btn("Continue") != null, "no Continue on the title"); fits(); menu.show_page("setup"); await frames(3); fits(); press("Continue"); await frames(3); ok(Game.state == Game.State.SHIFT and Game.is_player(&"TWR"), "Continue does not continue"); Sim.running = false
+	ok(menu._page_name == "title" and btn("Continue") != null, "no Continue on the title"); fits(); menu.show_page("setup"); await frames(3); fits(); ok(on() == ["Ground"], "the page does not know where he worked: %s" % [on()]); press("Approach"); press("Continue"); await frames(3); ok(Game.state == Game.State.SHIFT and Game.is_player(&"APP") and not Game.is_player(&"TWR") and Game.active_position == &"APP", "Continue with another job: he is still at the old desk")
+	Sim.running = false; press_esc_and_leave(); await frames(4); press("Continue"); await frames(3); ok(Game.is_player(&"APP") and not Game.is_player(&"TWR"), "the new job is forgotten"); Sim.running = false
 	for i in 300: Sim.step(0.1)
 	var p := Sim.aircraft.filter(func(a): return a.is_airborne()); inq.enabled = false; Sim.crash(p[0], Sim.aircraft.filter(func(a): return a.on_ground)[0]); Game.end_shift(); await frames(3); inq.enabled = true
 	ok(menu._page_name == "report" and btn("Open the airport again") != null, "no way to open again after an accident"); press("Open the airport again"); await frames(3); ok(Game.state == Game.State.SHIFT and not Sim.crashed, "the airport stays closed")
