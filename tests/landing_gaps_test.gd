@@ -48,7 +48,8 @@ func shift(wx: String, seed_: int, minutes: float, rate: float) -> Dictionary:
 		else: k.step()
 		var l: Dictionary = Sim.ai.last.get(&"APP", {})
 		if not l.is_empty() and l.time != seen:       # what Approach has just decided, and how the plane stands to the one ahead at that moment
-			seen = l.time; outs += int(l.why.contains("another turn") or l.why.contains("round again")); var x: Dictionary = brain.info.get(l.ac.id, {})
+			seen = l.time; var off: bool = l.why.contains("another turn") or l.why.contains("round again"); outs += int(off); if off and arg("gaps_trace", "") == "1": print("      out: ", int(Sim.time), " ", l.ac.callsign, " ", l.why)
+			var x: Dictionary = brain.info.get(l.ac.id, {})
 			if not x.is_empty(): notes.get_or_add(l.ac.id, {"d": []}).d.append("%s@%d d%.1f n%.1f to%.1f slk%+d" % ["+".join(l.cmds.map(func(c): return "%s%s" % [c.t.left(3), str(int(c.get("hdg", c.get("kt", c.get("ft", 0))))) if c.t in ["HEADING", "SPEED", "ALTITUDE"] else ""])), int(Sim.time), x.d, x.n, x.togo, int(_slack(brain, x))])
 		if watch != "" and int(Sim.time * 10.0 + 0.5) % 100 == 0:
 			for id in brain.info:

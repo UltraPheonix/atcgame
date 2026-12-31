@@ -12,7 +12,7 @@ const STEP_S := 6.0              ## prediction step
 const STEPS := 22                ## 132 s ahead
 const LAG := 8.0                 ## s from deciding to the aircraft starting to turn
 const SAID := 15.0               ## the same as it really is with a readback and a busy frequency: what the landing order is planned with
-const EARLY := 9.0               ## s by which a base leg is turned too early on purpose: a little speed can be taken away on the final, but none of the lost time comes back
+const EARLY := 18.0               ## s by which a base leg is turned too early on purpose: a little speed can be taken away on the final, but none of the lost time comes back
 const LAT := 3.7                 ## planning separation (3.0 is the rule)
 const VERT := 940.0
 
