@@ -130,6 +130,9 @@ func _place(id: String, w: Dictionary) -> void:
 func _stand_in(w: Dictionary, s: Vector3, look: Vector3) -> void:
 	var ways := P.ways if w.lv in IN_CAB else P._map(w.lv); var q := ways.stand(s, 1.5) if ways.ready or not w.lv in IN_CAB else s; w.stand = q if q != Vector3.INF else s; w.look = look; w.yaw = atan2(w.stand.x - look.x, w.stand.z - look.z)
 
+## On which side of the chair somebody is going to stand beside it: -1 left, 1 right, 0 nowhere
+func side_of(id: String) -> float:
+	var w: Dictionary = want.get(id, {}); return signf((P._desk_at(w.desk).affine_inverse() * (w.stand as Vector3)).x) if w.get("what", "") == "beside" and w.has("stand") else 0.0
 func _beside(d: StringName, n: int) -> Array:
 	var t := P._desk_at(d); var sx := (0.95 if d == &"TWR" else -0.95) * (-1.0 if n == 1 else 1.0); var o := t * Vector3(sx * (1.0 if n < 2 else 0.35), 0, 0.55 if n < 2 else 1.25)
 	if P.ways.ready: var q := P.ways.stand(o, 0.9); if q != Vector3.INF: o = q

@@ -18,8 +18,12 @@ var _at := Vector3.INF
 var _in := 0.0
 var _said := -1
 var _bold: Font = load("res://assets/fonts/B612-Regular.ttf")
+var _plate: MeshInstance3D               ## the quiet dark plate behind the lines: legible before a screen, a window or a jacket
 
-func _ready() -> void: visible = false; set_process(false)
+func _ready() -> void:
+	visible = false; set_process(false)
+	var m := ShaderMaterial.new(); m.shader = load("res://boss/around/plate.gdshader"); m.render_priority = 6; var q := QuadMesh.new(); q.size = Vector2.ONE
+	_plate = MeshInstance3D.new(); _plate.mesh = q; _plate.material_override = m; _plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _plate.name = "Plate"; add_child(_plate)
 func on() -> bool: return visible
 func unsaid() -> bool: return _said < 0
 
@@ -65,9 +69,13 @@ func _process(d: float) -> void:
 	var a: Vector3 = _anchor.call(); var v := a - cam.global_position; var dist := clampf(v.length(), 0.6, 4.0); var f := (v * Vector3(1, 0, 1)).normalized(); var r := f.cross(Vector3.UP); var h := SIZE * dist * 1.25; _in = minf(_in + d, 5.0)
 	var want := a + r * (0.17 + 0.05 * dist) + Vector3(0, 0.02 + h * 0.5, 0); _at = want if _at == Vector3.INF else _at.lerp(want, 1.0 - exp(-d * 9.0)); var hot: Variant = Game.player.get("_thing") if Game.player != null else null
 	global_transform = Transform3D(Basis(-r, Vector3.UP, r.cross(Vector3.UP)) if false else Basis(r, Vector3.UP, -f), _at)
+	var n := 0; var wide := 0.0; var at_hot := -1.0; var show := smoothstep(0.0, 1.0, clampf(_in / 0.18, 0.0, 1.0)) if _said < 0 else 1.0 - smoothstep(1.0, 1.5, _in)
 	for i in _rows.size():
 		var q: Dictionary = _rows[i]; if not q.node.visible: continue
+		n += 1; wide = maxf(wide, q.w * h); if hot == q.node or i == _said: at_hot = float(i)
 		var l: Label3D = q.label; var is_hot: bool = hot == q.node or i == _said; var k := smoothstep(0.0, 1.0, clampf((_in - i * 0.05) / 0.22, 0.0, 1.0)); if _said >= 0: k = 1.0 - smoothstep(0.5 if i == _said else 0.0, 1.5 if i == _said else 0.25, _in)
 		q.node.position = Vector3(0, -i * h * 1.75, 0); l.scale = Vector3.ONE * h; l.position = Vector3(0.02 * dist * (1.0 - k), 0, 0); l.modulate = Color(LIT if is_hot else DIM, k); l.outline_modulate.a = 0.78 * k
 		q.box.size = Vector3(maxf(q.w * h, 0.1) + h, h * 1.7, 0.02); q.shape.position = Vector3(q.w * h * 0.5, 0, 0)
+	var size := Vector2(wide + h * 1.9, n * h * 1.75 + h * 0.75); _plate.position = Vector3(wide * 0.5, -(n - 1) * h * 0.875, -0.004); _plate.scale = Vector3(size.x, size.y, 1.0)
+	var pm: ShaderMaterial = _plate.material_override; pm.set_shader_parameter("size", size / h); pm.set_shader_parameter("row", (at_hot + 0.5) * 1.75 + 0.375 if at_hot >= 0.0 else -9.0); pm.set_shader_parameter("show", show)
 	if _said >= 0 and _in > 1.6: away()

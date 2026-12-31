@@ -140,7 +140,7 @@ func _view_of(id: String, at: Transform3D, seats: Dictionary, l: StringName) -> 
 
 ## A window as people on the airfield see it while the player is somewhere else.
 func _veil(mi: MeshInstance3D, l: StringName) -> void:
-	var m := ShaderMaterial.new(); m.shader = load("res://floors/window.gdshader"); m.set_shader_parameter("seed", 0.37 if l == &"9" else 0.11); mi.material_override = m; mi.layers = 1; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; veils[l] = mi
+	var m := ShaderMaterial.new(); m.shader = load("res://floors/window.gdshader"); m.set_shader_parameter("seed", 0.37 if l == &"9" else 0.11); m.set_shader_parameter("floor_y", FLOOR[l]); mi.material_override = m; mi.layers = 1; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; veils[l] = mi
 
 func _glass(mi: MeshInstance3D, kind: String) -> void:
 	var m := ShaderMaterial.new(); m.shader = load("res://tower/glass.gdshader"); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4

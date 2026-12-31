@@ -34,7 +34,7 @@ func run() -> Array:
 func stand(at: Vector3, look: Vector3, fov := 70.0) -> void:
 	if pl.seated != null: pl.stand_up(); await wait(0.6)
 	var lv := People.level_of(at + Vector3(0, 0.5, 0)); if t.floors.level != lv: t.floors.go(lv); await wait(0.5)
-	pl.global_position = t.to_global(at); pl.velocity = Vector3.ZERO; face(look, fov); await wait(0.3)
+	pl.global_position = t.to_global(at); pl.velocity = Vector3.ZERO; await wait(0.2); face(look, fov); await wait(0.25); face(look, fov); await wait(0.1)
 func face(look: Vector3, fov := 70.0) -> void:
 	var v: Vector3 = look - t.to_local(pl.camera.global_position); pl.yaw = atan2(-v.x, -v.z); pl.pitch = atan2(v.y, Vector2(v.x, v.z).length()); if "base_fov" in pl: pl.base_fov = fov
 func eye_to(id: String, off: Vector3, look := Vector3(0, 0.9, 0)) -> void:
