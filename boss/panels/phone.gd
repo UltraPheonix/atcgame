@@ -103,7 +103,7 @@ func _calls(w: Array, d: Dictionary) -> void:
 	var rank := ["center", "airline", "press", "ambulance", "police", "firm", "buses", "town_fire", "tanker"]; l.sort_custom(func(p: Array, q: Array) -> bool: var a: int = rank.find(p[0]); var c: int = rank.find(q[0]); return (a if a >= 0 else 99) < (c if c >= 0 else 99) if a != c else str(p[1]) < str(q[1]))
 	var log_: Array = b.phones.log.slice(-3); var bw := (size.x - 48.0) * 0.5; var most := int((size.y - y - log_.size() * 34.0 - 14.0) / 66.0) * 2
 	for n in mini(most, l.size()): var q: Array = l[n]; button(Rect2(20 + (n % 2) * (bw + 8.0), y + int(n / 2.0) * 66.0, bw, 58), q[2], func() -> void: hand.dial(q[0], q[1]), {"sub": q[3], "key": "dial" + q[0] + q[1]})
-	y = size.y - log_.size() * 34.0 - 6.0; for q: Dictionary in log_: put(20, y, 76, 32, b.clock(q.t), 21, UiKit.FAINT); fit(100, y, size.x - 116, 32, "%s %s" % [q.name, {"answered": "called", "missed": "gave up", "made": "was called"}.get(q.how, q.how)], 22, UiKit.DIM if q.how != "missed" else UiKit.ARR); y += 34.0
+	y = size.y - log_.size() * 34.0 - 6.0; for q: Dictionary in log_: put(20, y, 76, 32, b.clock(q.t), 21, UiKit.FAINT); fit(100, y, size.x - 116, 32, str(q.line) if q.get("line", "") != "" else "%s %s" % [q.name, {"answered": "called", "missed": "gave up", "made": "was called"}.get(q.how, q.how)], 22, UiKit.DIM if q.how != "missed" else UiKit.ARR); y += 34.0
 
 func _on_gates(q: Dictionary) -> void: hand.gates_page = q.page; hand.take("plane", q.plane.key)
 

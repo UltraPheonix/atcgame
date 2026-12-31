@@ -219,4 +219,4 @@ func minute() -> void:
 		var who: String = seat[d]; if who == "boss" or who == "": continue
 		if b.rng.randf() < error(d) * 4.0:
 			var x: Dictionary = p[who]; var cs := b.w.any_callsign(d); slips.append({"t": b.time, "pos": d, "who": who, "text": "A wrong word at %s" % d, "callsign": cs}); b.day.hit("safety", 0.8, "%s said something wrong at %s" % [x.short, Airport.POSITION_NAMES[StringName(d)]])
-			b.happened("slip", "%s corrected himself." % x.short if who in ["walter", "samuel", "jonas"] else "%s corrected herself." % x.short, "desk:" + d, "warn")
+			b.happened("slip", "%s corrected himself." % x.short if who in ["walter", "samuel", "jonas", "extra_controller"] else "%s corrected herself." % x.short, "desk:" + d, "warn")

@@ -21,7 +21,7 @@ const ASKS := {
 	"technicians": [
 		["I can do this quickly, and it holds for tonight. Properly takes longer.", [["quick", "Quickly, for tonight", 0.45, 0.35], ["right", "Do it properly", 240.0, 0.0]], "quick"],
 		["While I'm here: the part next to it looks bad too. Shall I change both?", [["both", "Yes, both", 210.0, 0.0], ["one", "Only the broken one", 0.95, 0.25]], "one"]],
-	"airfield": [["I'm nearly done. Shall I look at the rest of it too, now that I'm out here?", [["all", "Yes, look at everything", 160.0, 0.0], ["back", "No, come back", 0.9, 0.12]], "back"]],
+	"airfield": [["I've got this. Shall I look at the rest of it too, now that I'm out here?", [["all", "Yes, look at everything", 160.0, 0.0], ["back", "No, come back", 0.9, 0.12]], "back"]],
 	"ramp": [["The crew wants to know how long. What do I say?", [["true", "Say the truth: we don't know", 0.95, 0.0], ["soon", "Say ten minutes", 0.95, 0.0, "people", 0.6]], "soon"]],
 	"security": [["There are people standing around and filming. Do I send them away?", [["away", "Send them away", 60.0, 0.0], ["let", "Leave them", 0.95, 0.0, "people", 0.5]], "let"]],
 }
@@ -31,6 +31,7 @@ const SAYS := {"boss": ["All right.", "Good, I'll do that.", "If you say so.", "
 static func maybe(b: BossBrain, i: Dictionary, t: Dictionary) -> void:
 	if i.has("asked") or i.large or i.bogus or i._handed != "" or int(t.need) != 0 or t.left < 60.0 or b.level == "easy" and b.incidents.open().size() > 3 or b.rng.randf() > 0.3: return
 	var l: Array = ASKS.get(i.kind, ASKS.get(i.team, [])); if l.is_empty(): return
+	if l == ASKS.technicians and not ["hange", "new ", "Mend", "Free"].any(func(w: String) -> bool: return w in str(i._needs[0].text)): l = l.slice(0, 1)      # a second part next to it only where one is taken out
 	i.asked = l[b.rng.randi() % l.size()]; b.later_do(b.rng.randf_range(12.0, 40.0), _ask.bind(b, i, t))
 static func _ask(b: BossBrain, i: Dictionary, t: Dictionary) -> void:
 	if i.state == "closed" or t.state != "working" or t.left < 20.0: return

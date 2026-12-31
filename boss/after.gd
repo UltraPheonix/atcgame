@@ -46,7 +46,7 @@ func _bad(i: Dictionary, crew: Array, far: Dictionary) -> void:
 		var other: Array = Airport.PAIRS.keys().filter(func(p: String) -> bool: return p != i.ref.pair and Sim.closed_runways.has(p)); var name_: String = BossWorld.rw(i.ref.pair)
 		if other.is_empty() and not Sim.closed_runways.has(i.ref.pair): b.runways.close(i.ref.pair, int(m), "a check after %s" % _what(i), true); add(i, "Runway %s is closed" % name_, "It has to be checked on foot after what happened there.", m, [], {"pair": i.ref.pair}); return
 		add(i, "One runway carries everything", "Center sends us fewer planes.", m, ["rate:22"], {"pair": i.ref.pair}); return
-	if i.ref.stand != "" and Airport.stands.has(i.ref.stand): b.gates.close(i.ref.stand, int(m), i.title); add(i, "Stand %s is out of use" % i.ref.stand, "It has to be cleaned and repaired first.", m, ["late:4"], {"stand": i.ref.stand}); return
+	if i.ref.stand != "" and Airport.stands.has(i.ref.stand): b.gates.close(i.ref.stand, int(m), i.title); add(i, "%s is out of use" % BossGates.place(i.ref.stand), "It has to be cleaned and repaired first.", m, ["late:4"], {"stand": i.ref.stand}); return
 	if i.ref.desk != "":
 		var w: String = b.staff.seat.get(i.ref.desk, ""); if b.staff.p.has(w): b.staff.p[w].tired = minf(100.0, b.staff.p[w].tired + 14.0)
 		add(i, "Center sends fewer planes", "They have heard how full our desks are.", m, ["rate:24"]); return

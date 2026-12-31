@@ -96,8 +96,8 @@ static func at_switch(b: BossBrain, t: Dictionary) -> bool: var s := _slot(b, "g
 static func _line(b: BossBrain, t: Dictionary, x: Dictionary) -> Dictionary:
 	if x.get("back", 0.0) > 0.0: return _is("done", "back since %s" % b.clock(x.back))
 	if x.get("off", 0.0) > 0.0: return _is("on", "off since %s" % b.clock(x.off), {"busy": true})
+	if at_switch(b, t): return _is("on", "%s is on it" % b.staff.The("electric"))      # he has opened the switch himself: that is the line they want
 	if b.w.f == null or b.w.f.faults.has("feed_north") or b.w.f.faults.has("feed_south"): return _is("lost", "one line is dead anyway")
-	if at_switch(b, t): return _is("on", "%s is on it" % b.staff.The("electric"))
 	var s := _slot(b, "grid", t.t0 - 420.0, t.t0 + 360.0); return _is("on", "%s goes at %s" % [b.staff.name_of("electric"), b.clock(s.t0)]) if not s.is_empty() else _is("wait", "nobody at the switch yet")
 static func _runway(b: BossBrain, t: Dictionary, x: Dictionary) -> Dictionary:
 	var shut: bool = Sim.closed_runways.has(t.pair)

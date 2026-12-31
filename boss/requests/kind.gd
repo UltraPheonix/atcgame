@@ -41,6 +41,10 @@ func after_no(_r: Dictionary) -> Array: return ["All right."]
 ## You have said yes: somebody may have an opinion about that
 func on_yes(_r: Dictionary) -> void: pass
 func on_no(_r: Dictionary) -> void: pass
+## You take your yes back, and the other side is in the middle of it: what they say, and they clear up behind them (soon). "" when they have not begun yet
+func called_off(_r: Dictionary) -> String: return ""
+## It can't be done any more, because it has gone or somebody has done it: what they say then. "" as long as a yes still means something. Asked while it rings, while you talk and when you ring back
+func too_late(_r: Dictionary) -> String: return ""
 ## One of your people sees to it, with the same orders you would give. False: he does not see how
 func act(_r: Dictionary, _who: String) -> bool: return false
 ## Once a second while it is agreed: what the other side does by itself
@@ -68,6 +72,10 @@ func clock(t: float) -> String: return b.clock(t)
 ## b.time of a moment of the simulation
 func bt(t: float) -> float: return b.time + t - Sim.time
 func some(l: Array) -> Variant: return l[b.rng.randi() % l.size()] if not l.is_empty() else null
+## Its plane does not stand at its gate any more
+func rolls(r: Dictionary) -> bool: var a: Aircraft = Sim.find(r.ref.cs); return a == null or a.phase != Aircraft.Phase.PARKED
+## The plane they mean has come: where it stands now, "" = it is on its way
+func stands(r: Dictionary) -> String: var v := BossPromise.visit(b, r.ref); return BossPromise.spot(v.stand) if not v.is_empty() and v.state == "here" else ""
 func key_of(cs: String) -> String: var a: Aircraft = Sim.find(cs); return "ac%d" % a.id if a != null else ""
 ## Parked, has not called for its clearance yet, nothing wrong with it
 func can_wait(v: Dictionary) -> Aircraft:

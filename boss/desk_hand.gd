@@ -200,13 +200,19 @@ func _switch(what: String) -> void:
 func bars() -> Array:
 	if b() == null: return []
 	var l := b().upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state == "planned"); l.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.t0 < y.t0); var o := l.map(func(s: Dictionary) -> Dictionary: return {"slot": s.id})
-	for m in b().upkeep.list(true).slice(0, 8): if not l.any(func(s: Dictionary) -> bool: return s.machine == m.id): o.append({"machine": m.id})
+	for m: Dictionary in promised(): o.append({"machine": m.machine})
+	for m in b().upkeep.list(true).slice(0, 8): if not l.any(func(s: Dictionary) -> bool: return s.machine == m.id) and not o.has({"machine": m.id}): o.append({"machine": m.id})
 	return o
+## Work he has said yes to and nobody has a time for yet (boss/requests/field.gd): [{machine, who, t0}]
+func promised() -> Array:
+	if b() == null or b().phones.requests == null: return []
+	return b().phones.requests.list.filter(func(r: Dictionary) -> bool: return r.state == "promised" and r.terms.what in ["machine", "line"] and not b().upkeep.slots.any(func(s: Dictionary) -> bool: return s.machine == r.ref.machine and s.state in ["planned", "walking", "working"])).map(func(r: Dictionary) -> Dictionary: return {"machine": r.ref.machine, "who": r.terms.get("who", ""), "t0": maxf(b().time + 60.0, float(r.terms.get("t0", b().time + 720.0)) - 120.0)})
 func bar_now() -> Dictionary:
 	var l := bars(); if not l.has(bar): bar = l[0] if not l.is_empty() else {}; shift_min = 0.0
 	if bar.is_empty(): return {}
 	if bar.has("slot"): for s in b().upkeep.slots: if s.id == bar.slot: return {"name": s.name, "t0": s.t0 + shift_min * 60.0, "new": false}
-	return {"name": b().upkeep.machine(str(bar.machine)).get("name", ""), "t0": b().time + 600.0 + shift_min * 60.0, "new": true}
+	var p := promised().filter(func(m: Dictionary) -> bool: return m.machine == bar.machine); var t0: float = p[0].t0 if not p.is_empty() else b().time + 600.0      # somebody waits for it at a certain time
+	return {"name": b().upkeep.machine(str(bar.machine)).get("name", ""), "t0": t0 + shift_min * 60.0, "new": true, "who": p[0].who if not p.is_empty() else ""}
 func _push(by: float) -> void:
 	var x := bar_now(); if x.is_empty(): tell("No work is planned and nothing is due." if b() != null else NOBODY); return
 	if b().time > float(x.t0) + by * 60.0: tell("%s: earlier than now is not possible." % x.name); return
@@ -214,7 +220,7 @@ func _push(by: float) -> void:
 func _confirm_bar() -> void:
 	var x := bar_now(); if x.is_empty(): tell("No work is planned and nothing is due." if b() != null else NOBODY); return
 	if not x.new and shift_min == 0.0: tell("%s stays at %s. Push it earlier or later first." % [x.name, b().clock(x.t0)]); return
-	if give("bar" + str(bar) + str(shift_min), func(sure: bool) -> Dictionary: return b().upkeep.plan(str(bar.machine), x.t0, "", sure) if x.new else b().upkeep.move(int(bar.slot), x.t0, sure), "%s at %s, please." % [x.name, b().clock(x.t0)]): shift_min = 0.0; bar = {}; chosen.emit("bar")
+	if give("bar" + str(bar) + str(shift_min), func(sure: bool) -> Dictionary: return b().upkeep.plan(str(bar.machine), x.t0, x.who, sure) if x.new else b().upkeep.move(int(bar.slot), x.t0, sure), "%s at %s, please." % [x.name, b().clock(x.t0)]): shift_min = 0.0; bar = {}; chosen.emit("bar")
 
 # ================================================================== cameras
 func _picture(n: int) -> void:

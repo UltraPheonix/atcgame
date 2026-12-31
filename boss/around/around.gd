@@ -265,7 +265,7 @@ func important() -> Array:
 	for x: Dictionary in b.decisions: if b.time - x.t > 15.0 and x.get("via", "") != "phone": return ["dec%d" % x.id, x.title, false]
 	return []
 func _call_back(d: float) -> void:
-	_callback -= d; if away_s < 40.0 or _callback > 0.0: return
+	_callback -= d; if away_s < 40.0 or _callback > 0.0 or talking != "" or phone_at != Vector3.INF: return      # not into his ear while he talks to somebody
 	var m := important(); if m.is_empty() or b.time - float(_told.get(m[0], -9e9)) < 260.0: return
 	_told[m[0]] = b.time; _callback = 45.0; var who := b.tower()
 	if m[2] and crew != null and crew.fetch(): return                                  # one of the reserve comes and finds him

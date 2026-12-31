@@ -118,7 +118,7 @@ func _form(key: String, l: Array) -> String:
 func _once(r: Dictionary, text: String) -> String:
 	return text if not list.any(func(o: Dictionary) -> bool: return o.log.any(func(e: Array) -> bool: return e[2] == text)) else _form("okay", ["Good. Thank you.", "Okay, I count on it.", "All right, that's a word."])
 func pick_up(id: int) -> Dictionary:
-	var r := one(id); if r.is_empty() or r.state != "rings": return b.no("They've hung up.")
+	var r := one(id); if r.is_empty() or r.state != "rings" or _too_late(r): return b.no("They've hung up.")
 	var k := _kind(r); var again: bool = r.calls > 1; r.state = "open"; r.since = b.time; var said: bool = again and r.has("first"); var t: String = (("You said you'd call about %s. So?" if r.get("waited", false) else "Me again, about %s. So?") % k.thing(r)) if said else _form(r.kind, k.opening(r))      # what he wants he says once. After that it stands on the card
 	if not said: r.first = t; _note(r, t)
 	# with somebody who trusts you he says more than he has to
@@ -152,6 +152,7 @@ func _tell(r: Dictionary, ask: String) -> String:
 	var t := _kind(r).reply(r, ask); r.told.append(ask); book.fact(_key(r), t, r.who, "told"); return t
 func say(id: int, option: String) -> Dictionary:
 	var r := one(id); if r.is_empty() or r.state != "open": return b.no("They've hung up.")
+	if not option in ["no", "later"] and _too_late(r, true): return {"ok": true, "text": r.text}
 	var k := _kind(r); var what := option.get_slice(":", 0); var which := option.get_slice(":", 1) if ":" in option else ""; r.since = b.time
 	match what:
 		"ask":
@@ -203,10 +204,13 @@ func back(id: int) -> Dictionary:
 	var r := one(id); if r.is_empty() or not r.state in ["promised", "callback", "passed"]: return b.no("That's over.")
 	var k := _kind(r); var nice: bool = warm(r.party) and not r.nudged; if not nice: believe(r.party, -2.0 if not r.nudged else -3.5)
 	book.settle(r.word, "back", "taken back")
-	_end(r, "let_go", "taken back at %s" % b.clock(b.time)); k.on_no(r); _says(r, "Thanks for telling me. I'll find another way." if nice else _form("back", ["You said yes. Well. Better now than later.", "Then I have to find something else. Quickly.", "Okay. I'd already told everybody."])); return b.yes(r.text)
+	var mid := k.called_off(r) if r.state == "promised" else ""; _end(r, "let_go", "taken back at %s" % b.clock(b.time))
+	if mid != "": _says(r, mid); return b.yes(mid)      # they stand in the middle of it: they clear up first
+	k.on_no(r); _says(r, "Thanks for telling me. I'll find another way." if nice else _form("back", ["You said yes. Well. Better now than later.", "Then I have to find something else. Quickly.", "Okay. I'd already told everybody."])); return b.yes(r.text)
 ## A word with them: they say how it looks from their side. Whoever waits for your call gets it
 func ring(id: int) -> Dictionary:
 	var r := one(id); if r.is_empty(): return b.no("Nobody answers.")
+	if r.state == "callback" and _too_late(r, true): return {"ok": true, "text": r.text}
 	if r.state == "callback": book.settle(r.word, "kept"); r.state = "open"; r.since = b.time; r.word = 0; r.shown = r.get("first", r.text); _says(r, _form("ah", ["There you are. So, what do you say?", "Good that you call. And?", "I was waiting. Yes or no?"])); _emit(r); return {"ok": true, "text": r.text, "card": card(id)}
 	if r.state == "promised": var l := look(r); r.rung = true; _says(r, "I can wait until %s." % b.clock(r.due) if l.state != "on" else "Looks good from here."); _emit(r); return b.yes(r.text)
 	return b.no("They're not on the phone now.")
@@ -228,8 +232,16 @@ func tick(dt: float) -> void:
 func soon(r: Dictionary, s: float, what: String) -> void: _soon.append({"t": b.time + s, "id": r.id, "what": what})
 func _rang(r: Dictionary) -> void: if on and not at_desk(r): b.rang.emit(row(r))
 func _quiet(r: Dictionary) -> void: if on and not at_desk(r): b.hung_up.emit(r.id, "gave up")
+## What they wanted has gone meanwhile, or it has settled itself: nobody is asked for a yes that means nothing. Whoever is on the line says it, and it costs nothing
+func _too_late(r: Dictionary, aloud := false) -> bool:
+	var t := _kind(r).too_late(r); if t == "": return false
+	var was: String = r.state; if r.word != 0: book.settle(r.word, "back", "too late")
+	_end(r, "let_go", "too late"); if was == "rings": _quiet(r)
+	elif was == "callback" and not aloud: _writes(r, t)
+	else: _says(r, t)
+	return true
 func _tick(r: Dictionary, dt: float) -> void:
-	var k := _kind(r)
+	var k := _kind(r); if r.state in ["rings", "open", "callback"] and _too_late(r): return
 	match r.state:
 		"rings":
 			if r.get("pause", false):          # he waits until it is quiet

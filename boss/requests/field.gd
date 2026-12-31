@@ -6,7 +6,8 @@ class Line extends BossRequestKind:
 	const SAID := 600.0
 	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); fig = "machines"; weight = 1.0
 	func _spare() -> String: return "south" if b.w.f.grid == "north" else "north"
-	func _calm() -> bool: return b.w.f != null and b.w.f.has_power() and not b.w.f.faults.has("feed_north") and not b.w.f.faults.has("feed_south") and not b.w.wx().thunder and not b.incidents.list.any(func(i: Dictionary) -> bool: return i.kind in ["power_line", "line_fails", "power_cut", "transformer_hot"])
+	## there: one of yours is at the switch already and has taken the spare line off for them
+	func _calm(there := false) -> bool: return b.w.f != null and b.w.f.has_power() and not b.w.f.faults.has("feed_" + b.w.f.grid) and (there or not b.w.f.faults.has("feed_" + _spare())) and not b.w.wx().thunder and not b.incidents.list.any(func(i: Dictionary) -> bool: return i.kind in ["power_line", "line_fails", "power_cut", "transformer_hot"])
 	func find() -> Dictionary:
 		if not _calm(): return {}
 		var t0 := b.time + b.rng.randf_range(1080.0, 1620.0); return {"party": "firm", "ref": {"machine": "grid", "person": "electric", "line": _spare()}, "by": t0, "x": {"said": SAID, "real": SAID * b.rng.randf_range(0.95, 1.6), "warm": b.rng.randf() < 0.7}}
@@ -33,7 +34,7 @@ class Line extends BossRequestKind:
 		if r.x.get("off", 0.0) > 0.0:
 			if b.time < r.x.till: return
 			_on(r); r.x.half = r.terms.hard > 0.0 and r.x.real > r.terms.hard; return
-		if b.time < r.terms.t0 - 30.0 or not BossPromise.at_switch(b, r.terms) or not _calm(): return
+		if b.time < r.terms.t0 - 30.0 or not BossPromise.at_switch(b, r.terms) or not _calm(true): return
 		_off(r, r.x.real if r.terms.hard <= 0.0 else minf(r.x.real, r.terms.hard)); q._tells(r, some(["The %s line's off now. The clock's running." % r.ref.line, "There goes the %s line. Your man's doing fine." % r.ref.line]))
 	func again(r: Dictionary) -> void: if r.x.get("off", 0.0) > 0.0 and r.x.get("back", 0.0) <= 0.0 and b.w.f != null: b.w.f.break_part("feed_" + r.ref.line)
 	func on_kept(r: Dictionary) -> void: b.upkeep.cond.grid = maxf(b.upkeep.cond.grid, 60.0 if r.x.get("half", false) else 88.0)
@@ -52,7 +53,11 @@ class Line extends BossRequestKind:
 		match what:
 			"anyway": if _calm(): _off(r, 0.0); q._writes(r, "The %s line's off now. I told you we'd have to." % r.ref.line); q.soon(r, r.x.real * 1.4, "on")
 			"on": if b.w.f != null and b.w.f.faults.has("feed_" + r.ref.line): _on(r); q._writes(r, "You're on two lines again."); b.upkeep.cond.grid = maxf(b.upkeep.cond.grid, 80.0)
+			"back": if b.w.f != null and b.w.f.faults.has("feed_" + r.ref.line): _on(r); q._writes(r, "The %s line's on again. Nothing's been checked." % r.ref.line)
 			"fails": if b.incidents.can("power_line") and b.upkeep.cond.grid < 85.0: b.incidents.start("power_line", {}, [], "The switch had been running warm")
+	func called_off(r: Dictionary) -> String:
+		if r.x.get("off", 0.0) <= 0.0 or r.x.get("back", 0.0) > 0.0: return ""
+		q.soon(r, 60.0, "back"); return "Now? It's lying open in front of us! Give me a minute, and you've got your %s line back." % r.ref.line
 	func after_no(r: Dictionary) -> Array: return ["Your airport. I've written down that I asked.", "All right. I'll put it on the list. It's a long list."] if not q.cold(r.party) else ["That wasn't really a question."]
 
 # ================================================================== the builder is early
@@ -66,11 +71,13 @@ class Early extends BossRequestKind:
 		var l: Array = NAME.keys().filter(func(p: String) -> bool: return not b.incidents.list.any(func(i: Dictionary) -> bool: return i._k.place == "runway" and i.ref.pair in [p, ""]))      # not where somebody of yours is at work
 		if l.is_empty(): return {}
 		l.sort_custom(func(p: String, o: String) -> bool: return b.upkeep.condition(_up(p)) < b.upkeep.condition(_up(o))); var pair: String = l[0]; var t: float = q.trust("builder")
-		return {"party": "builder", "ref": {"pair": pair, "machine": _up(pair)}, "by": b.time + b.rng.randf_range(540.0, 840.0), "x": {"said": SAID, "real": SAID * b.rng.randf_range(1.4, 1.75) * (0.85 if t > 70.0 else (1.15 if t < 30.0 else 1.0))}}
+		return {"party": "builder", "ref": {"pair": pair, "machine": _up(pair)}, "by": b.time + b.rng.randf_range(540.0, 840.0), "x": {"at": b.time + (ceilf(Sim.hour + 0.8) - Sim.hour) * 3600.0, "said": SAID, "real": SAID * b.rng.randf_range(1.4, 1.75) * (0.85 if t > 70.0 else (1.15 if t < 30.0 else 1.0))}}
 	func about(r: Dictionary) -> String: return "wants the %s runway early" % NAME[r.ref.pair]
 	func thing(r: Dictionary) -> String: return "the %s runway" % NAME[r.ref.pair]
-	func opening(r: Dictionary) -> Array: var n: String = NAME[r.ref.pair]; return ["My asphalt's here an hour early and it's getting cold. Can I have the %s runway now instead of eleven? Half an hour, I swear." % n, "Mick here. I'm at your fence with twenty tons of hot asphalt. Give me the %s runway by %s. Thirty minutes." % [n, clock(r.by)], "They've sent the truck too soon. The hole on the %s runway, can I do it now? Half an hour and I'm gone." % n]
-	func asks(_r: Dictionary) -> Array: return [["long", "Half an hour, with everything?", true], ["cold", "How long does the asphalt keep?"], ["no", "And if you wait until eleven?"]]
+	func opening(r: Dictionary) -> Array: var n: String = NAME[r.ref.pair]; return ["My asphalt's here an hour early and it's getting cold. Can I have the %s runway now instead of at %s? Half an hour, I swear." % [n, _at(r)], "Mick here. I'm at your fence with twenty tons of hot asphalt. Give me the %s runway by %s. Thirty minutes." % [n, clock(r.by)], "They've sent the truck too soon. The hole on the %s runway, can I do it now? Half an hour and I'm gone." % n]
+	## The time they had given him: the next full hour that is far enough away
+	func _at(r: Dictionary) -> String: return clock(float(r.x.get("at", r.by + 3600.0)))
+	func asks(r: Dictionary) -> Array: return [["long", "Half an hour, with everything?", true], ["cold", "How long does the asphalt keep?"], ["no", "And if you wait until %s?" % _at(r)]]
 	func reply(r: Dictionary, a: String) -> String:
 		match a:
 			"long": return "The asphalt is half an hour. Rolling it, sweeping up, getting the lads off, that comes on top. A bit."
@@ -107,7 +114,13 @@ class Early extends BossRequestKind:
 		if rough: b.after.add({"place": "runway:" + p}, "A rough patch on runway %s" % b.w.rw(p), "Pilots land a little slower on it until Mick comes back.", 90.0, ["rate:28"], {"pair": p}); b.upkeep.wear(r.ref.machine, 4.0)
 		else: b.upkeep.cond[r.ref.machine] = maxf(b.upkeep.cond[r.ref.machine], 88.0)
 	func again(r: Dictionary) -> void: if r.x.get("start", 0.0) > 0.0 and r.x.get("out", 0.0) <= 0.0: _hold(r)
-	func happens(r: Dictionary, what: String) -> void: if what == "off": b.w.open_runway(r.ref.pair, "builder")
+	func happens(r: Dictionary, what: String) -> void:
+		match what:
+			"off": b.w.open_runway(r.ref.pair, "builder")
+			"leave": _leave(r, true); q._writes(r, "We're off the %s runway. Half of it's flat, the other half's a bump." % NAME[r.ref.pair])
+	func called_off(r: Dictionary) -> String:
+		if r.x.get("start", 0.0) <= 0.0 or r.x.get("out", 0.0) > 0.0 or r.x.get("chased", false): return ""
+		q.soon(r, 75.0, "leave"); return "Now? My lads are standing in it! Keep that runway closed one more minute, I'm getting them off."
 	func nudge(r: Dictionary) -> Array: return ["Mick again. I can still see planes landing on the %s runway." % NAME[r.ref.pair], "The %s runway's still open, and my asphalt's getting cold." % NAME[r.ref.pair]]
 	func thanks(r: Dictionary) -> Array:
 		if r.x.get("rough", false): return ["We're off the %s runway. It's got a bump in it. You wanted the clock, you got the clock." % NAME[r.ref.pair]]
@@ -121,7 +134,7 @@ class Early extends BossRequestKind:
 
 # ================================================================== twelve minutes without a spare
 class Own extends BossRequestKind:
-	const PART := {"filter": "filter", "seal": "new seal", "oil": "oil", "card": "card", "relay": "relay", "fan": "fan motor", "battery": "batteries"}
+	const PART := {"filter": "filter", "seal": "new seal", "oil": "fresh oil", "card": "new card", "relay": "relay", "fan": "fan motor", "battery": "new cells"}
 	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); fig = "machines"; points = 0.3; desk = true; easy = true
 	func find() -> Dictionary:
 		if not b.staff.p.has("bea") or b.staff.busy("bea") or b.staff.p.bea.state in ["break", "away"]: return {}
@@ -132,10 +145,11 @@ class Own extends BossRequestKind:
 		if o.is_empty(): return {}
 		o.sort_custom(func(l: Array, r: Array) -> bool: return l[0] < r[0]); var id_: String = o[0][1]
 		return {"party": "own:bea", "ref": {"machine": id_, "person": "bea"}, "by": b.time + 2100.0, "x": {"min": BossUpkeep.M[id_][1], "part": BossUpkeep.M[id_][3], "worn": o[0][0]}}
-	func _m(r: Dictionary) -> String: return "the " + BossBrain.low(BossSystems.S[r.ref.machine][0])
+	func _m(r: Dictionary) -> String: return BossUpkeep.say(r.ref.machine)
+	func _it(r: Dictionary, one: String, many: String) -> String: return many if BossUpkeep.many(r.ref.machine) else one
 	func about(r: Dictionary) -> String: return "wants to work on %s" % _m(r)
 	func thing(r: Dictionary) -> String: return _m(r)
-	func opening(r: Dictionary) -> Array: var n: String = PART[r.x.part]; var m: String = min_(r.x.min * 60.0); return ["The %s for %s is here. Give me %s tonight and it'll run till spring. If we wait, I can't promise you anything." % [n, _m(r), m], "I've got the %s in my hand. %s, that's all I need for %s. But it has no spare while I'm in there." % [n, BossBrain.up(m), _m(r)]]
+	func opening(r: Dictionary) -> Array: var n: String = PART[r.x.part]; var m: String = min_(r.x.min * 60.0); return ["The %s for %s %s here. Give me %s tonight and %s run till spring. If we wait, I can't promise you anything." % [n, _m(r), "are" if r.x.part == "battery" else "is", m, _it(r, "it'll", "they'll")], "I've got the %s here. %s, that's all I need for %s. But there's no spare while I'm in there." % [n, BossBrain.up(m), _m(r)]]
 	func asks(_r: Dictionary) -> Array: return [["wait", "What if we wait?"], ["olav", "What does Olav say?", true], ["tired", "When did you last sit down?"]]
 	func reply(r: Dictionary, a: String) -> String:
 		match a:
@@ -153,8 +167,8 @@ class Own extends BossRequestKind:
 	func act(r: Dictionary, _who: String) -> bool:
 		for m: float in [2.0, 8.0, 15.0, 22.0]: if b.time + m * 60.0 < r.terms.due and b.upkeep.check(r.ref.machine, b.time + m * 60.0, r.terms.who).ok: return b.upkeep.plan(r.ref.machine, b.time + m * 60.0, r.terms.who, true).ok
 		return false
-	func nudge(r: Dictionary) -> Array: return ["Is tonight still on? For %s, I mean." % _m(r), "I've still got the %s for %s in my pocket." % [PART[r.x.part], _m(r)]]
-	func thanks(r: Dictionary) -> Array: return ["I'm at %s. You won't hear from it again this year." % _m(r), "The cover's off %s. Finally." % _m(r)]
-	func alone(r: Dictionary) -> String: q._last.own = b.time + 7200.0; b.upkeep.wear(r.ref.machine, 5.0); return "I've put the %s for %s back on the shelf. You know where it is." % [PART[r.x.part], _m(r)]
+	func nudge(r: Dictionary) -> Array: return ["Is tonight still on? For %s, I mean." % _m(r), "I'm still carrying the %s for %s around." % [PART[r.x.part], _m(r)]]
+	func thanks(r: Dictionary) -> Array: return ["I'm at %s. You won't hear from %s again this year." % [_m(r), _it(r, "it", "them")], "I've got %s open in front of me. Finally." % _m(r)]
+	func alone(r: Dictionary) -> String: q._last.own = b.time + 7200.0; b.upkeep.wear(r.ref.machine, 5.0); return "I've put the %s for %s back on the shelf. You know where to find me." % [PART[r.x.part], _m(r)]
 	func on_no(_r: Dictionary) -> void: q._last.own = b.time + 3600.0
 	func after_no(_r: Dictionary) -> Array: return ["Okay. You're the boss. I've written it down.", "Fine. I'll keep the part warm."]

@@ -8,7 +8,12 @@ const M := {    ## system -> [points an hour, min of work, who, part, what is mi
 	"grid": [0.5, 15, "electric", "", "No spare line"], "runway_lights": [1.0, 10, "electric", "lamp", "One runway closed"], "approach_lights": [1.4, 9, "electric", "lamp", ""], "ils_27R": [1.6, 14, "electric", "", "No landing beam for 27R"], "ils_09L": [1.3, 14, "electric", "", "No landing beam for 09L"], "radar_head": [0.8, 14, "electric", "relay", "Only the spare radar"], "wind": [1.0, 7, "electric", "", ""], "visibility": [1.2, 5, "electric", "", ""], "drains": [1.8, 12, "electric", "", ""],
 	"fuel_farm": [1.3, 11, "electric", "seal", "Only one fuel pump"], "bridges": [2.0, 8, "electric", "motor", "One gate less"], "ground_power": [1.1, 7, "electric", "", ""], "baggage": [2.0, 8, "ramp", "belt", "Only one belt"], "fire_station": [0.8, 10, "electric", "battery", "Only one fire engine"], "vehicles": [1.2, 8, "ramp", "", ""], "fence": [0.6, 9, "guard", "", ""], "runway_n": [1.1, 9, "airfield", "", "Runway 09L/27R closed"], "runway_s": [1.1, 9, "airfield", "", "Runway 09R/27L closed"], "deice_store": [0.5, 5, "snow", "", ""],
 }
-const PART := {"oil": ["Oil and filters", 1.0], "fan": ["Fan motor", 3.0], "seal": ["Pump seals", 1.0], "battery": ["Batteries", 4.0], "filter": ["Air filters", 0.5], "card": ["Computer cards", 3.0], "relay": ["Relays", 1.5], "lamp": ["Lamps", 0.5], "motor": ["Wheel motors", 2.5], "belt": ["Belt rollers", 1.5]}
+const PART := {"oil": ["Oil and filters", 1.0], "fan": ["Fan motors", 3.0], "seal": ["Pump seals", 1.0], "battery": ["Batteries", 4.0], "filter": ["Air filters", 0.5], "card": ["Computer cards", 3.0], "relay": ["Relays", 1.5], "lamp": ["Lamps", 0.5], "motor": ["Wheel motors", 2.5], "belt": ["Belt rollers", 1.5]}
+
+## How one says it: "the first generator", "the radar computers", "27R"
+const SAY := {"gen1": "the first generator", "fuel_store": "the generator's fuel pumps", "water": "the cooling pumps", "runway_n": "27R", "runway_s": "27L"}
+static func say(m: String) -> String: return SAY.get(m, "the " + BossBrain.low(BossSystems.S[m][0]))
+static func many(m: String) -> bool: return say(m).ends_with("s")
 
 var b: BossBrain
 var budget := 60.0
@@ -113,7 +118,7 @@ func tick(dt: float) -> void:
 		if _idle[w] > 200.0: for d in debts: if (M.get(d.sys, ["", 0, "tech"])[2] == "electric") == (w == "electric") and not slots.any(func(s): return s.machine == d.sys and s.state in ["planned", "walking", "working"]): 
 			_idle[w] = 0.0; if plan(d.sys, b.time, w, true).ok and slots.any(func(s): return s.machine == d.sys and s.state == "planned"): slots[-1].now = false; break      # its part is only ordered: the next one meanwhile
 func _begin(s: Dictionary) -> void:
-	var role: String = M[s.machine][2]; var who: String = s.who if s.who != "" else b.incidents.best_free(role, BossSystems.S[s.machine][3])
+	var role: String = M[s.machine][2]; var who: String = s.who if s.who != "" else b.incidents.best_free(role, BossSystems.S[s.machine][3], true)
 	if who == "" or not b.staff.p[who].task.is_empty() or b.staff.p[who].desk != "" or b.staff.p[who].state in ["away", "break"]: s.late = true; return
 	s.who = who; s.state = "walking"; var t := {"id": -s.id, "slot": s, "incident": 0, "need": -1, "way": "", "who": who, "text": "servicing: %s" % String(s.name).to_lower(), "state": "waits", "left_s": 0.0, "work": M[s.machine][1] * 22.0, "left": M[s.machine][1] * 22.0, "job": 0, "alone": false, "danger": false, "slow": 1.0}; resume(t)
 func resume(t: Dictionary) -> void:
@@ -121,7 +126,7 @@ func resume(t: Dictionary) -> void:
 ## He stands in front of it: may it go now? If not he puts it off, and that stands on the plan
 func _opens(t: Dictionary) -> bool:
 	if window == null: return true
-	var no := window.blocked(t.slot.machine); if no == "": window.take_for(t.slot.machine, t.slot.id, t.who, t.left); return true
+	var no := window.blocked(t.slot.machine); if no == "": window.take_for(t.slot.machine, t.slot.id, t.who, t.left, t.get("longer", false)); return true
 	_tells(t, "%s: later. %s." % [t.slot.name, no]); b.incidents.drop_task(t); return false
 ## Aloud only when it was ordered just now. What stands on the plan goes on without a word
 func _tells(t: Dictionary, text: String) -> void:
@@ -131,7 +136,7 @@ func leave(s: Dictionary) -> void: if window != null: window.give_back(s.id)
 func work(dt: float) -> void:
 	for id in b.staff.p:
 		var t: Dictionary = b.staff.p[id].task; if not t.has("slot") or t.state != "working": continue
-		t.left -= dt * b.staff.speed(id); if window != null: var o := window.more(t.slot.id, t.left); if not o.is_empty(): t.left += o.s; t.work += o.s; t.slot.t1 += o.s; _tells(t, "%s. %s" % [t.slot.name, o.text])
+		t.left -= dt * b.staff.speed(id); if window != null: var o := window.more(t.slot.id, t.left); if not o.is_empty(): t.longer = true; t.left += o.s; t.work += o.s; t.slot.t1 += o.s; _tells(t, "%s %s longer. %s" % [BossBrain.up(say(t.slot.machine)), "take" if many(t.slot.machine) else "takes", o.text])
 		if t.left > 0.0: continue
 		var s: Dictionary = t.slot; leave(s); b.incidents._free(t); s.state = "done"; s.t1 = b.time; cond[s.machine] = clampf(90.0 + b.rng.randf_range(-6.0, 6.0), 0.0, 100.0); var pt: String = M[s.machine][3]; if pt != "": stock[pt] = maxi(0, stock[pt] - 1)
 		for d in debts.duplicate(): if d.sys == s.machine: debts.erase(d); _mend(d)
