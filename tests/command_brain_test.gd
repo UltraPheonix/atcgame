@@ -71,7 +71,7 @@ func _radar() -> void:
 	for i in 6: s.pointer_move(p.lerp(to, (i + 1) / 6.0), 1)
 	s.pointer_button(to, MOUSE_BUTTON_LEFT, false); await wait(3); var h: Dictionary = brain.pending_cmd("HEADING")
 	ok(not h.is_empty() and absf(Units.turn(float(h.get("hdg", 0)), 240.0)) < 6.0, "a heading drawn on the radar does not reach the radio glass: %s" % [h])
-	ok(glass(&"APP").page() == "pick", "the radio glass does not open the heading"); s.queue_free(); brain.clear(); await wait(2)
+	glass(&"APP").update(true); await wait(1); ok("heading" in glass(&"APP").said and screens[&"APP"].content.ready_to_say(), "the radio glass does not say the heading, or its bar is dark: %s" % glass(&"APP").said); s.queue_free(); brain.clear(); await wait(2)
 
 func _late() -> void:
 	var fin := _find(Aircraft.Phase.FINAL, &"TWR"); Game.select(fin); brain.clear(); await wait(2); await say(&"TWR", "LAND")

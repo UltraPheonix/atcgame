@@ -1,6 +1,6 @@
 extends "res://tests/talk_test.gd"
 ## The radio glass of a desk in the real tower, with its metal: from the chair and leaning in (needs a display and about 8 GB). The moments are those of talk_test.gd.
-## --out=DIR --desk=TWR [--shots=1,TAKEOFF.heading,5,long] [--views=sit,seat,focus] [--hour=17] [--preset=ultra] [--mods=world,airfield,...]
+## --out=DIR --desk=TWR [--shots=1,TAKEOFF.heading,5,long] [--views=sit,seat,focus] [--hour=17] [--preset=ultra] [--mods=world,airfield,...] [--lite]
 
 func run() -> Array:
 	if DisplayServer.get_name() == "headless": return []
@@ -13,6 +13,7 @@ func run() -> Array:
 	_run(float(a.get("at", "1240"))); Game.staffing = all.duplicate(); Game.staffing[desk] = "PLAYER"; Bus.staffing_changed.emit(); Game.set_active_position(desk); Game.select(null)
 	var k := String(desk).to_lower(); page = Game.tower.panels["work_" + k].content; talk = Game.tower.panels["talk_" + k].content.page; brain = UiKit.composer(); await _frames(40)
 	Settings.set_v("game/help", a.get("help_level", "trainee"), false); var cam := Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; main.add_child(cam); cam.make_current(); var words_of := func() -> String: return "%s %s" % [Game.selected.callsign if Game.selected else "-", talk.said]
+	if a.has("lite"): await PictureLite.apply(tree, a.lite)
 	shot = func(n: String) -> void:
 		for v: String in a.get("views", "sit,focus").split(","):
 			cam.fov = 60.0; cam.global_transform = Game.tower.panels["talk_" + k].focus_transform(60.0, 16.0 / 9.0) if v == "focus" else Game.tower.seat_transform(desk, v == "sit"); cam.make_current()

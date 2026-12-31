@@ -172,7 +172,7 @@ func _one(pos: StringName, a: Aircraft, d: Dictionary, table: Dictionary) -> boo
 	if c.is_empty(): _give_back(pos); return false
 	c = brain._public(c); ok(brain.ready_to_send(), tag + ": still open: %s" % [brain.open_blanks(brain.cmd_of(d.t)).map(func(s): return s.key)])
 	var words: String = brain.preview(); ok(not words.contains("[["), tag + ": blank in the words: " + words); glass(pos).update(true); await wait(2)
-	if pos == brain.pos: ok(_plain(glass(pos).said) == _plain(words.replace("takeoff", "take-off")), "%s: the glass says \"%s\", the radio \"%s\"" % [tag, glass(pos).said, words])
+	if pos == brain.pos: ok(_plain(_dial(glass(pos).said)) == _plain(_dial(words.replace("takeoff", "take-off"))), "%s: the glass says \"%s\", the radio \"%s\"" % [tag, glass(pos).said, words])
 	if not ok(await press(pos, "say_it"), tag + ": the bar does not send"): _give_back(pos); return false
 	var n := taps - t0
 	for i in 900:
@@ -191,6 +191,8 @@ func _one(pos: StringName, a: Aircraft, d: Dictionary, table: Dictionary) -> boo
 func _said(pos: StringName, d: Dictionary, table: Dictionary, n: int) -> bool:
 	table["%s %s" % [pos, d.t]] = str(table.get("%s %s" % [pos, d.t], "")) + "%s %d touches  " % [brain.help(), n]; _give_back(pos); return true
 
-static func _plain(s: String) -> String: return s.to_lower().replace(",", "").replace(".", "").replace("  ", " ").replace(" ", "").strip_edges()
+static ## The glass shows a frequency as the dial does, 121.700; spoken it is 121.7.
+func _dial(t: String) -> String: return RegEx.create_from_string("(\\d{3}\\.\\d+?)0+\\b").sub(t, "$1", true)
+func _plain(s: String) -> String: return s.to_lower().replace(",", "").replace(".", "").replace("  ", " ").replace(" ", "").strip_edges()
 func _give_back(pos: StringName) -> void:
 	brain.clear(); Game.staffing[pos] = "AI"; Bus.staffing_changed.emit()

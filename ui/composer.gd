@@ -95,7 +95,7 @@ func propose(cmd: Dictionary) -> bool:
 	for k in cmd:
 		if k == "t" or (k == "turn" and str(cmd[k]) == ""): continue
 		if c.get(k) == cmd[k] and c.has(k): continue
-		_drop_dependants(c, k); c[k] = cmd[k]
+		_drop_dependants(c, k, cmd[k]); c[k] = cmd[k]
 		if not str(k).begins_with("_") and k != "via": c._by[k] = "you"
 	_fill(c); editing = c.t; blank = _next(c, "")
 	if known: parameters_changed.emit()
@@ -408,7 +408,7 @@ func step_blank(d: int) -> void:
 func set_value(key: String, v: Variant, next := true) -> void:
 	var c := cmd_of(editing); var s := slot(c, key)
 	if c.is_empty() or s.is_empty(): return
-	if not c.has(key) or typeof(c[key]) != typeof(v) or c[key] != v: _drop_dependants(c, key)
+	if not c.has(key) or typeof(c[key]) != typeof(v) or c[key] != v: _drop_dependants(c, key, v)
 	c[key] = v; c._by[key] = "you"; entry = ""; hint = ""
 	if key == "route": c.via = SurfaceRoute.say_names(v)
 	if s.sticky: _memory[_mem_key(c.t, key)] = v
@@ -421,9 +421,10 @@ func set_value(key: String, v: Variant, next := true) -> void:
 
 func _mem_key(t: String, key: String) -> String: return key if key in ["wind", "altimeter", "info"] else t + "/" + key
 
-func _drop_dependants(c: Dictionary, key: String) -> void:
+func _drop_dependants(c: Dictionary, key: String, v: Variant = null) -> void:
 	for k in DEPENDS.get(c.t, {}).get(key, []):
 		var hard: bool = k.begins_with("!"); var n: String = k.trim_prefix("!")
+		if c.t == "APPROACH" and (str(v) == "VIS") == (n == "sight"): continue      # a height stays when only the kind of beam changes
 		if c.has(n) and (hard or by(c, n) != "you"): c.erase(n); c._by.erase(n); if n == "route": c.erase("via")
 
 ## Fills in what the help level allows, and what was said before and does not change in between.
