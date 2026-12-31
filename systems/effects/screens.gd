@@ -88,7 +88,7 @@ func _radar_noise(all: Dictionary) -> void:
 	var k: float = sys.startup.radar_noise()
 	if k <= 0.0 and not _specks: return
 	_specks = k > 0.0
-	for id in all: if "radar" in Building.needs(id): all[id].set_fault(k * randf_range(0.7, 1.0))
+	for id in all: if "radar" in Building.needs(id) or id == "work_app": all[id].set_fault(k * randf_range(0.7, 1.0))
 
 ## "ok" | "dark" | "starting" | "no_signal" | other machine states, as the player sees it
 func shows(id: String) -> String:

@@ -45,7 +45,7 @@ func speed(way: int) -> void:
 	if a.controller != position_id or not Game.is_player(position_id): tell("%s talks to %s" % [a.callsign, desk_name(a.controller)], false); return
 	if c == null: return
 	var before: Dictionary = c.pending_cmd("SPEED"); var now: float = float(before.kt) if before.has("kt") and float(before.kt) > 0.0 else (a.asg_speed if a.asg_speed > 0.0 else a.ias)
-	var kt := int(snappedf(now + way * 10.0, 10.0)); var ok: Array = c.desc("SPEED").get("slots", [{}])[0].get("options", []).map(func(o): return int(o.value)).filter(func(v): return v > 0)
+	var kt := int(snappedf(now + way * 10.0, 10.0)); var ok: Array = c.desc("SPEED").get("params", [{}])[0].get("options", []).map(func(o): return int(o.value)).filter(func(v): return v > 0)
 	if ok.is_empty() or kt < ok.min() or kt > ok.max(): tell("%s cannot fly %s here" % [a.callsign, "faster" if way > 0 else "slower"], false); return
 	if c.propose({"t": "SPEED", "kt": kt}): tell("%s, %d knots: ready on the radio" % [a.callsign, kt])
 	else: tell("%s cannot change its speed now" % a.callsign, false)

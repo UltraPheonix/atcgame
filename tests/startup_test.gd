@@ -78,6 +78,9 @@ func beams() -> void:
 	put("listen"); go(1.0)
 func checks() -> void: put("sync"); put("recorder"); put("lamps"); put("obstruction"); go(0.5)
 
+## The map of Approach: a picture, or the words that there is none.
+func _radar() -> String: return s.screens.shows("work_app") if s.screens.shows("work_app") != "ok" else "no_signal" if Game.tower.panels.work_app.content.air.blind() else "ok"
+
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame
 	var main: Node3D = load("res://core/main.gd").new(); tree.root.add_child(main)
@@ -118,10 +121,10 @@ func _by_hand() -> void:
 	check(toasts.is_empty() and s.b.alarms.is_empty() == s.b.alarms.is_empty(), "messages in the dark: %s" % [toasts])
 	power(); check(u.group_done("power"), "power is not complete: %s" % [u.missing().slice(0, 2)]); step_is("breakers", "after the power"); check(s.b.board.MAIN and s.b.board.UPS, "boards are dead")
 	computers(); check(u.group_done("computers"), "computers: %s" % [u.missing().slice(0, 2)]); step_is("sets", "after the computers")
-	check(s.screens.shows("strips_twr") == "ok", "strips show " + s.screens.shows("strips_twr")); check(s.screens.shows("radar_app") == "no_signal", "the radar scope shows " + s.screens.shows("radar_app")); check(Radio.out_of_order(&"TWR") != "", "radio works without being switched on")
+	check(s.screens.shows("work_twr") == "ok", "strips show " + s.screens.shows("work_twr")); check(_radar() == "no_signal", "the radar scope shows " + _radar()); check(Radio.out_of_order(&"TWR") != "", "radio works without being switched on")
 	radios(); check(u.group_done("radios"), "radios: %s" % [u.missing().slice(0, 2)]); for p in Airport.POSITIONS: check(Radio.out_of_order(p) == "", "%s: %s" % [p, Radio.out_of_order(p)])
 	step_is("sensors", "after the radios"); weather(); check(u.group_done("weather"), "weather: %s %s" % [u.missing().slice(0, 2), toasts]); step_is("turn", "after the weather")
-	radar(); check(u.group_done("radar"), "radar: %s, %s" % [u.missing().slice(0, 2), u.echo_words()]); check(s.screens.shows("radar_app") == "ok", "the scope shows " + s.screens.shows("radar_app"))
+	radar(); check(u.group_done("radar"), "radar: %s, %s" % [u.missing().slice(0, 2), u.echo_words()]); check(_radar() == "ok", "the scope shows " + _radar())
 	step_is("regs", "after the radar"); lights(); go(0.4); var L: AfLights = s.field._field().lights if s.field._field() != null else null
 	check(L != null, "no airfield lights"); check(s.field.row[AfLights.RWY_N] > 0.1 and s.field.row[AfLights.SEQ_27L] < 0.01, "the rows come on one after the other: %s" % [s.field.row]); go(5.0); check(s.field.row.count(1.0) == 24, "rows: %s" % [s.field.row])
 	step_is("beam", "after the lights"); put("open"); check(not u.is_open and said("Not yet"), "it opens without beams: %s" % [toasts])

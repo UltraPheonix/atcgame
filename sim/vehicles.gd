@@ -115,7 +115,7 @@ func _road_z(dx: float) -> float: # drive on the right: eastbound uses the south
 func _to_road(from: Vector3) -> Array:
 	if absf(from.z - ROAD_Z) < 4.0: return []
 	if from.z > TAIL_Z - 2.0 and from.x > -600.0 and from.x < 1330.0 or from.z <= TAIL_Z - 2.0:
-		var l := _lane_near(from.x, -1.0 if absf(_lane_near(from.x, -1.0) - from.x) < absf(_lane_near(from.x, 1.0) - from.x) else 1.0)
+		var l: float = _lanes[0]; for x in _lanes: if absf(x - from.x) < absf(l - from.x): l = x      # also the lane it already stands on: the next one is behind the neighbour
 		var out := []
 		if from.z < TAIL_Z: out.append(Vector3(l, 0, TAIL_Z))
 		elif absf(l - from.x) > 1.0: out.append(Vector3(l, 0, from.z))
@@ -130,7 +130,7 @@ func _drive(v: Dictionary, pts: Array) -> void:
 			var f: Vector3 = (raw[-1] - raw[-2]).normalized(); raw.append(raw[-1] + Vector3(-f.z, 0, f.x) * 7.0)
 		raw.append(p)
 	if raw.size() < 2: raw.append(raw[0] + Units.dir(v.heading) * 0.3)
-	v.path = Airport.smooth_path(raw, 7.0 if v.kind != "fire" else 16.0); v.i = 1
+	v.path = Airport.smooth_path(raw, 7.0 if v.kind != "fire" else 16.0); v.i = 1; v["off"] = Vector3.ZERO
 
 func _to_stand(v: Dictionary, a: Aircraft) -> void:
 	var sp := _spot(v.kind, a); var goal: Vector3 = sp[0]
@@ -144,7 +144,7 @@ func _to_stand(v: Dictionary, a: Aircraft) -> void:
 	pts.append(Vector3(enter, 0, z))
 	if v.kind != "tug": pts.append(Vector3(enter, 0, goal.z))
 	pts.append(goal)
-	_drive(v, pts); v.final_hdg = sp[1]; v.ac_id = a.id; v.state = "to_stand"; v.lights = true
+	_drive(v, pts); v.final_hdg = sp[1]; v.ac_id = a.id; v["left"] = 0; v.state = "to_stand"; v.lights = true
 
 func _go_home(v: Dictionary) -> void:
 	var pts := _to_road(v.pos); var h: Vector3 = v.home
@@ -166,6 +166,26 @@ func step(dt: float) -> void:
 			if v.t <= 0.0: _go_home(v)
 
 func _move(v: Dictionary, dt: float) -> void:
+	if not v.kind in ["fire", "ops"]: _along(v, dt); return
+	var was: Vector3 = v.pos; var off: Vector3 = v.get("off", Vector3.ZERO)      # v.pos without `off` lies on its line
+	v.pos -= off; _along(v, dt); off = off.move_toward(_aside(v) if not v.path.is_empty() else off, (0.6 + v.speed * 0.35) * dt)
+	v.pos += off; v["off"] = off if not v.path.is_empty() else Vector3.ZERO
+	if v.speed > 1.0 and not v.path.is_empty() and was.distance_to(v.pos) > 0.05: v.heading = Units.bearing(was, v.pos)
+
+## How far a fire engine goes off the taxiway to get round a plane on it, over the grass if it has to.
+func _aside(v: Dictionary) -> Vector3:
+	var d := Units.dir(Units.bearing(v.pos, v.path[v.i])) if v.pos.distance_to(v.path[v.i]) > 0.5 else Units.dir(v.heading); var r := Vector3(-d.z, 0, d.x)
+	for a in sim.aircraft:
+		if not a.on_ground or a.phase in [P.PARKED, P.ARRIVED, P.LANDING_ROLL, P.TAKEOFF_ROLL]: continue
+		var t: Dictionary = a.perf(); var f := Units.dir(a.heading); var c := absf(f.dot(d)); var s := sqrt(1.0 - minf(c * c, 1.0))
+		if a.gs > 1.0 and c < 0.7: continue                                  # it crosses: _blocked() waits for it
+		var q: Vector3 = a.pos + f * (t.nose - t.len * 0.5) - v.pos; q.y = 0.0; var ahead := q.dot(d); var lat := q.dot(r); var long: float = (t.len * c + t.span * s) * 0.5; var wide: float = (t.span * c + t.len * s) * 0.5 + 4.0
+		if ahead + long < -4.0 or ahead - long > 45.0 + v.speed * 4.0 or absf(lat) > wide: continue
+		var way := -signf(lat) if absf(lat) > 2.0 else (-1.0 if r.z > 0.1 else 1.0)      # rather north, away from the stands
+		return r * (lat + way * wide)
+	return Vector3.ZERO
+
+func _along(v: Dictionary, dt: float) -> void:
 	var path: PackedVector3Array = v.path
 	var tgt: Vector3 = path[v.i]
 	var left := 0.0; var p: Vector3 = v.pos; var bend := 0.0
@@ -174,7 +194,7 @@ func _move(v: Dictionary, dt: float) -> void:
 		if k > v.i: bend = maxf(bend, absf(Units.turn(Units.bearing(path[k - 1], path[k]), v.heading)))
 		p = path[k]
 	if v.i + 7 < path.size(): left += 60.0
-	var want: float = CRUISE[v.kind]
+	var want: float = CRUISE[v.kind] * (2.0 if v.state == "to_pull" else 1.0)
 	if bend > 12.0: want = minf(want, 3.4 if v.kind != "fire" else 8.0)
 	want = minf(want, sqrt(2.0 * 1.3 * maxf(left - 0.4, 0.0)) + 0.5)
 	if _blocked(v): want = 0.0
@@ -195,15 +215,15 @@ func _move(v: Dictionary, dt: float) -> void:
 ## Gives way to moving aircraft and to whatever is directly ahead in the same direction.
 func _blocked(v: Dictionary) -> bool:
 	var d := Units.dir(v.heading); var look: float = 16.0 + v.speed * 1.8
-	if v.kind in ["fire", "ops"] and Airport.pair_of(v.pos, 20.0) == "": # nobody drives onto a runway that is being used
+	if (v.kind in ["fire", "ops"] or v.state == "to_pull") and Airport.pair_of(v.pos, 20.0) == "": # nobody drives onto a runway that is being used
 		var ahead_of := Airport.pair_of(v.pos + d * (v.speed * v.speed / 7.0 + 12.0), 12.0)
 		if ahead_of != "" and not _runway_quiet(_emergency_ac, ahead_of): return true
 	for a in sim.aircraft:
 		if not a.on_ground or a == _emergency_ac: continue
 		var moving: bool = a.gs > 1.0 or a.phase in [P.PUSHBACK, P.LANDING_ROLL, P.TAKEOFF_ROLL, P.LINED_UP]
-		if not moving or a.id == v.ac_id: continue
+		if not moving or a.id == v.ac_id or a.id == v.get("left", 0): continue
 		var r: Vector3 = a.pos - v.pos; r.y = 0.0
-		var ahead := r.dot(d); var reach: float = a.perf().span * 0.5 + 9.0
+		var ahead := r.dot(d); var reach: float = a.perf().span * 0.5 + (9.0 if not v.kind in ["fire", "ops"] else 2.0)
 		if ahead > -4.0 and ahead < look + reach and (r - d * ahead).length() < reach: return true
 	for o in list:
 		if o == v or o.speed < 0.1 and o.state != "to_stand" and o.state != "return": continue
@@ -222,7 +242,8 @@ func _arrived(v: Dictionary) -> void:
 			else:
 				var r: Array = SERVICE_TIME[v.kind]
 				v.state = "service"; v.t = rng.randf_range(r[0], r[1])
-		"return": v.state = "idle"; v.lights = false
+		"to_pull": v.state = "push"
+		"return": v.state = "idle"; v.lights = false; v["left"] = 0
 		"respond": v.state = "standby"
 		"inspect": v.state = "inspecting"
 
@@ -237,17 +258,28 @@ func _dispatch() -> void:
 		var a := _aircraft(v.ac_id)
 		if v.kind == "tug" and v.state in ["ready", "to_stand"]:
 			if a == null: _go_home(v)
-			elif a.phase == P.PUSHBACK: v.state = "push"; v.path = PackedVector3Array()
+			elif a.phase == P.PUSHBACK:
+				if v.state == "ready": v.state = "push"
 			elif a.phase != P.PARKED: _go_home(v)
+		elif v.kind == "tug" and v.state == "to_pull" and not _pulled(a): v.left = v.ac_id; _taxiway_home(v); v.ac_id = 0
 		elif v.state in ["service", "to_stand"] and v.kind != "tug":
 			if a == null or not a.phase in [P.PARKED, P.ARRIVED] or a.request == &"PUSH" or (a.phase == P.PARKED and a.has_clearance and a.sched_time - sim.time < 60.0):
 				if a == null and v.state == "service" and _same_stand(v): continue
 				_go_home(v)
 	for a in sim.aircraft:
-		if a.phase == P.PUSHBACK and not _has_tug(a):
-			var t := _free("tug", a.pos)
-			if not t.is_empty(): t.ac_id = a.id; t.state = "push"; t.path = PackedVector3Array(); t.lights = true
+		if a.phase == P.PUSHBACK:
+			if a.tags.get("tug", true) and not _has_tug(a):
+				if sim.state_of(a).push_stage == 0: _send("tug", a, _jobs.get_or_add(a.id, {}))      # it waits for the tug (sim/ground.gd _push)
+				else:
+					var t := _free("tug", a.pos)
+					if not t.is_empty() and (sim.time < 5.0 or t.pos.distance_to(_nose(a)) < 6.0): t.ac_id = a.id; t.state = "push"; t.path = PackedVector3Array(); t.lights = true      # never from far away
 			continue
+		if _pulled(a):
+			if not _has_tug(a):
+				var t := _free("tug", a.pos)
+				if not t.is_empty(): _taxiway_drive(t, _nose(a)); t.ac_id = a.id; t.state = "to_pull"; t.final_hdg = fposmod(a.heading + (0.0 if a.tags.has("towed") else 180.0), 360.0); t.lights = true
+			continue
+		if a.tags.has("towed"): continue                                         # on its stand, for the mechanics
 		if not a.phase in [P.PARKED, P.ARRIVED] or a.gs > 0.5 or a.stand == "" or Airport.stands[a.stand].kind == "ga": continue
 		var j: Dictionary = _jobs.get_or_add(a.id, {})
 		var due: float = a.sched_time - sim.time if a.phase == P.PARKED else 1e9
@@ -277,17 +309,25 @@ func bring(kind: String, a: Aircraft) -> Dictionary:
 func send_on(v: Dictionary, a: Aircraft) -> void: _to_stand(v, a); _jobs[a.id] = _jobs.get(a.id, {}).merged({v.kind: true})
 func done_with(v: Dictionary) -> void: if v.state in ["service", "to_stand"]: _go_home(v)
 
-func _has_tug(a: Aircraft) -> bool:
-	for v in list:
-		if v.kind == "tug" and v.ac_id == a.id and v.state == "push": return true
-	return false
+func _has_tug(a: Aircraft) -> bool: return list.any(func(v): return v.kind == "tug" and v.ac_id == a.id)
+## Its tug is hooked on: the pushback, or the pull back, may begin.
+func tug_there(a: Aircraft) -> bool: return list.any(func(v): return v.kind == "tug" and v.ac_id == a.id and v.state in ["ready", "push"])
+func _nose(a: Aircraft) -> Vector3: var p: Vector3 = a.pos + Units.dir(a.heading) * (a.perf().nose_gear + 4.2); p.y = 0.0; return p
+
+## On the hook without being pushed back from a gate: out of somebody's way (sim/ground.gd tow_back), or off the runway after an emergency (sim/stories.gd).
+func _pulled(a: Aircraft) -> bool: return a != null and sim.state_of(a) != null and (sim.state_of(a).pull_to >= 0.0 or a.tags.has("towed") and a.phase != P.ARRIVED)
 
 func _follow_push(v: Dictionary) -> void:
 	var a := _aircraft(v.ac_id)
-	if a == null or a.phase != P.PUSHBACK: _go_home(v); return
+	var pull := _pulled(a)
+	if a == null or not pull and (a.phase != P.PUSHBACK or not a.tags.get("tug", true)):
+		v["left"] = v.ac_id
+		if v.pos.z < -100.0: _taxiway_home(v); v.ac_id = 0
+		else: _go_home(v)
+		return
 	v.lights = true; v.speed = a.gs * Units.MS_PER_KT
 	v.pos = a.pos + Units.dir(a.heading) * (a.perf().nose_gear + 4.2); v.pos.y = 0.0
-	v.heading = fposmod(a.heading + 180.0 + clampf(a.steer, -50.0, 50.0) * 0.6, 360.0)
+	v.heading = fposmod(a.heading + (0.0 if a.tags.has("towed") else 180.0) + clampf(a.steer, -50.0, 50.0) * 0.6, 360.0)
 
 # ------------------------------------------------------------------ emergencies and inspections
 ## Fire trucks roll and stand by at the runway; once the aircraft has slowed down they drive up to it.

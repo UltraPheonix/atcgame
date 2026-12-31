@@ -11,17 +11,17 @@ func run() -> Array:
 	Sim.time_scale = 2.0
 	var tw = Game.tower; var cam := Camera3D.new(); main.add_child(cam); cam.near = 0.03; cam.far = 90000.0; cam.make_current()
 	var seat: Transform3D = tw.seat_transform(&"TWR", true)
-	var mine := ["asde_twr", "radar_twr", "strips_twr", "command_twr", "voice_twr"]
+	var mine := ["work_twr", "talk_twr", "voice_twr"]
 	for id in mine: tw.panels[id].machine.turn_off(); tw.panels[id].machine.speed = 1.6; tw.panels[id]._warm = 0.0; tw.panels[id]._mat.set_shader_parameter("power", 0.0)
-	var asde: PanelScreen = tw.panels.asde_twr; var radar: PanelScreen = tw.panels.radar_twr
+	var asde: PanelScreen = tw.panels.work_twr; var radar: PanelScreen = tw.panels.talk_twr
 	var asp := tree.root.get_visible_rect().size.aspect()
 	var up := seat.looking_at(seat.origin + Vector3(0.25, -0.10, -1.0) * 10.0); var desk := seat.looking_at((asde.global_position + radar.global_position) * 0.5 + Vector3(0, 0.12, 0))
 	var on_radar := radar.focus_transform(50.0, asp, 0.95); var on_asde := asde.focus_transform(50.0, asp, 0.98)
 	var path := [[0.0, up], [1.2, up], [2.6, desk], [6.2, desk], [7.4, on_radar], [9.6, on_radar], [10.8, on_asde], [15.2, on_asde], [16.6, up], [18.0, up]]
 	var todo := [
-		[1.6, func(): asde.machine.boot(); tw.panels.strips_twr.machine.boot()],
+		[1.6, func(): asde.machine.boot(); tw.panels.voice_twr.machine.boot()],
 		[2.0, func(): radar.machine.boot(true)],
-		[5.6, func(): radar.pointer_button(Vector2(550, 700), MOUSE_BUTTON_LEFT, true); radar.pointer_button(Vector2(550, 700), MOUSE_BUTTON_LEFT, false)],
+		[5.6, func(): radar.pointer_button(Vector2(430, 700), MOUSE_BUTTON_LEFT, true); radar.pointer_button(Vector2(430, 700), MOUSE_BUTTON_LEFT, false)],
 		[11.6, func(): asde.set_fault(0.45)], [11.9, func(): asde.set_fault(0.1)], [12.2, func(): asde.set_fault(0.75)],
 		[12.6, func(): asde.set_fault(0.0); asde.machine.feed = "Surface radar feed A"; asde.machine.lose_signal(2.0)],
 	]

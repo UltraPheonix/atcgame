@@ -4,7 +4,7 @@ extends Control
 ## frequency. What is drawn and touched: command_page.gd, with command_pick.gd for the larger choices.
 
 const REACH_M := 2.6
-const PAGE := preload("res://panels/command_page.gd")
+const PAGE := "res://panels/command_page.gd"      ## or another one, named in core/panel_registry.gd ("ctx": {"page": ...}): the radio glass of a desk is talk_page.gd
 ## The six usual orders of each desk on the metal: [engraving, orders it stands for, the first that is possible counts]
 const KEYS := {
 	&"DEL": [["Clearance", ["CLEARANCE"]], ["Say again", ["SAY_AGAIN"]], ["Hand off", ["CONTACT"]]],
@@ -13,6 +13,7 @@ const KEYS := {
 	&"APP": [["Heading", ["HEADING"]], ["Height", ["ALTITUDE"]], ["Speed", ["SPEED"]], ["Point", ["DIRECT"]], ["Approach", ["APPROACH"]], ["Hand off", ["CONTACT"]]],
 }
 var position_id: StringName = &"TWR"
+var page_script := PAGE
 var brain: Node = null
 var page: Control
 ## older names of its parts
@@ -31,13 +32,13 @@ var _t := 0.0
 var _hear := 0.0
 var _tries := 0
 
-func setup(ctx: Dictionary) -> void: position_id = StringName(ctx.get("position", &"TWR"))
+func setup(ctx: Dictionary) -> void: position_id = StringName(ctx.get("position", &"TWR")); page_script = str(ctx.get("page", PAGE))
 
 func _ready() -> void:
 	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
 	var v := get_viewport()
 	if v and v.get_parent() and "on_screen" in v.get_parent(): _screen = v.get_parent()
-	_many += 1; _nr = _many; page = PAGE.new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
+	_many += 1; _nr = _many; page = load(page_script).new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
 	_attach()
 
 func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)
@@ -140,5 +141,5 @@ func _process(d: float) -> void:
 	_t -= d
 	if _t > 0.0: return
 	_t = 0.25; page.update(); var sec := int(Sim.hour * 3600.0) * 2 + int(Game.hovered != null) # the clock and the waiting times; everything else says so itself (_attach)
-	if sec != _sec: _sec = sec; page.queue_redraw()
+	if sec != _sec: _sec = sec; page.second()
 var _sec := -1

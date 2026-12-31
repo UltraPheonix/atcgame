@@ -163,8 +163,10 @@ def shore(x, z):
 
 # ------------------------------------------------------------------ heights
 def mountain_mask(x, z):
-    d = seg_dist(x, z, [(-31000, -5500), (-25000, -10500), (-17500, -17500), (-9500, -24500), (-5000, -31000)])
-    return np.exp(-(d / 5600.0) ** 2), np.exp(-(d / 9500.0) ** 2)
+    # One high mountain in the north west where nobody flies low, and lower hills beside it: the downwind and the base leg for 09L pass over those.
+    # The least heights in sim/nav.gd belong to this land (tests/fixed_traffic_test.gd, _land, compares them).
+    d = seg_dist(x, z, [(-18500, -31500), (-14600, -27300)]); e = seg_dist(x, z, [(-32500, -8500), (-26500, -16500), (-19500, -24000), (-14500, -28000)])
+    return np.exp(-(d / 2700.0) ** 1.45), np.exp(-(e / 5200.0) ** 2)
 
 def height_raw(x, z, sd, detail=7):
     """Height above the airport surface before mountain erosion."""
@@ -186,7 +188,10 @@ def height_raw(x, z, sd, detail=7):
     h = h + 26 * np.exp(-(np.hypot(x - 8000, z + 6400) / 700) ** 2) * sstep(0, 160, sd)
     m, mf = mountain_mask(x, z)
     peaks = ridged(x + 1800 * gnoise(x / 7000, z / 7000, 61), z + 1800 * gnoise(x / 7000, z / 7000, 62), 9500, detail + 1, 63, 0.52)
-    h = h + mf * 330 * sstep(0, 2500, sd) * (0.6 + fbm(x, z, 5000, 4, 64)) + m * (380 + 1330 * peaks ** 1.3)
+    h = h + mf * 330 * sstep(0, 2500, sd) * (0.6 + fbm(x, z, 5000, 4, 64)) + m * (1350 + 900 * peaks)
+    # under the least heights of nav.gd: 2,500 and 3,000 feet, and 7,500 round the mountain
+    top = 600 + 130 * sstep(-14900, -17500, x) + np.minimum(1.1 * np.maximum(np.minimum(-11200 - x, -25100 - z), 0), 1420)
+    h = np.where(z < -5000, -np.logaddexp(-h / 22.0, -top / 22.0) * 22.0, h)
     # obstacle surfaces: approach and departure paths stay low to the west
     lat = np.abs(z + 600); back = np.maximum(-2350 - x, 0)
     lim = 3.0 + 0.011 * back + np.maximum(lat - 650 - 0.13 * back, 0) * 0.16 + 900 * sstep(7000, 13500, back)

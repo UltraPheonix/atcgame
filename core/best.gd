@@ -56,7 +56,7 @@ static func needed(px := size()) -> bool:
 static func search(main: Node3D, tell: Callable) -> Dictionary:
 	var vp := main.get_viewport(); var had := vp.get_camera_3d(); var cam: Camera3D = null; var took := {}; var px := size(); var l := ladder(px); var i := guess(px)
 	var menu: Node = main.mods.get("menu"); if menu != null: menu.set_process(false)      # it would take its camera back
-	if Game.tower != null and (TowerFloors.it == null or TowerFloors.it.level in [&"12", &"11", &"Roof"]): cam = Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; cam.fov = 50.0; main.add_child(cam); cam.global_transform = Game.tower.seat_transform(&"TWR", true); cam.make_current()
+	if Game.tower != null and (TowerFloors.it == null or TowerFloors.it.level in [&"12", &"11", &"Roof"]): cam = Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; cam.fov = 50.0; main.add_child(cam); cam.global_transform = Game.tower.window_transform(&"TWR"); cam.make_current()
 	while i >= 0:
 		await tell.call(took.size() / float(TRIES), "Finding the best picture for your computer"); take(l[i]); Engine.max_fps = 0; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); var m := Meter.new(vp); await m.run(60, 12, 3.0)
 		var ms := m.card_time(0.5); if not m.card_known() or _held(m, ms): ms = minf(ms, MOST)      # the processor or the screen is what takes the time: a lower level would not help

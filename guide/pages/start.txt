@@ -15,10 +15,10 @@ This book tells you what every switch and screen in the tower does. You do not h
 Your job sounds simple: planes leave, planes arrive, and no two of them are ever in the same place.
 ## The easiest way to begin
 1. In the menu, choose *Your first shift*. It is guided and calm.
-2. You sit at the Tower desk. It bends around your chair, with five screens and a bar on top.
-3. Wait for a call. Who needs you stands on the last screen at the right, called *Talk*, under *Needs you*. Touch the plane.
-4. Touch the order you want to give. Every blank that is still open is orange. Touch it, or turn the knob *Fill in* below the screen.
-5. The whole sentence stands on the glass. Is it right? Press the long key *Transmit*.
+2. You sit at the Tower desk. In front of you is a map of the airport, and beside it at the right the radio screen.
+3. Wait for a call. Who wants something is orange, on the map and at its left edge under *Waiting for you*. Touch the plane.
+4. A card opens beside it. The white key is the usual answer. The others are for when you decide something else.
+5. The whole sentence stands at the foot of the map. Is it right? Touch the white key, or press [Space].
 6. Listen to the answer. The pilot must repeat your order without a mistake.
 ## Then try more
 Choose *Free play* and pick one desk, clear weather and little traffic. Add a second desk only when the first one feels easy.
@@ -28,7 +28,7 @@ Choose *Free play* and pick one desk, clear weather and little traffic. Add a se
 -> order
 === keys | Keys and mouse
 = [W A S D] | Walk. In a chair, the same keys roll the chair.
-= [A] and [D] | While you lean in to a screen: go to the screen beside it. [W] goes up to the bar.
+= [A] and [D] | While you lean in to a screen: go to the screen beside it.
 = [Shift] | Walk faster.
 = [Mouse] | Look around. Click a plane to select it.
 = [E] | Use what you look at, or lean in to a screen. In a chair, E gets you up.
@@ -42,7 +42,7 @@ Choose *Free play* and pick one desk, clear weather and little traffic. Add a se
 = [R] | In the binoculars: show heading and distance.
 = [Q] | Put down what you hold.
 = [1 2 3 4] | Go to Delivery, Ground, Tower or Approach. While you lean in to a screen with metal keys, the numbers press those keys: lean back first with [Esc].
-## At the Talk screen
+## At the radio screen
 = [Space] or [T] | Transmit.
 = [Enter] | Confirm the blank you are in.
 = [1] to [6] | The six metal keys under the screen.
@@ -52,11 +52,16 @@ Choose *Free play* and pick one desk, clear weather and little traffic. Add a se
 All four desks are built the same way. Learn one, and you find your way at the others.
 ## From left to right
 = *All radios* | Who speaks on which desk, how loud, and what was said last.
-= *Planes* | Every plane you look after, one line each.
-= The large screen | The picture you work with. It is different at every desk.
-= The second screen | What comes next. It is different at every desk, too.
-= *Talk* | Here you give your orders.
-= The bar above | Clock, wind, runways, and on the right what is wrong. A crew in danger makes it red, whoever talks to them.
+= The map | Who waits for you at the left edge, and all planes where they really are. It is different at every desk.
+= *Radio* | What was said on top, below it your order in all its parts. For everything that is not the usual answer.
+## The colours
+= Orange | Somebody wants something from you.
+= Yellow | A plane that comes.
+= Blue | A plane that leaves.
+= Red | A crew in danger, or two that get too close. The same words stand at the top right, whoever talks to them.
+= White | What you have chosen, and what happens when you touch the white key.
+## The line on top
+Clock, wind and the letter of the information are always there. Touch the line, and it opens: altimeter, visibility, clouds, every warning and what works.
 ## The metal strip
 Under every screen is a strip of metal with real knobs and keys. They belong to the screen above them, and to nothing else.
 - A knob with a window turns through a list: planes, gates, desks. Push it to choose.
@@ -79,7 +84,7 @@ In *Free play*, touch the desks you want under *Where you work*. During a shift 
 = Tower | Demanding. Two runways, quick decisions.
 = Approach | Hard. You must think a few minutes ahead.
 > Start with one desk. When you have time to look out of the window, add the next one.
-! Do not take over a desk in the middle of a rush. Read its strips first, then touch *I have it*.
+! Do not take over a desk in the middle of a rush. Read its map first, then touch *I have it*.
 -> del
 -> gnd
 -> twr

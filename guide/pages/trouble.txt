@@ -27,7 +27,7 @@ A fault inside the tower reaches the sky within seconds. It is over when the mac
 === e_help | A crew in trouble
 A crew that has a problem first flies the plane and only then talks. So it begins with a small sentence: *stand by, we have a problem*.
 ## Ask, in this order
-Select the plane on the *Talk* screen, touch *Ask the crew*, choose one question at a time.
+Select the plane, touch *Ask the crew*, choose one question at a time.
 1. What is wrong?
 2. How many people on board, and how much fuel?
 3. What do you want to do?
@@ -87,12 +87,12 @@ Test the generator when it is quiet: key to *Run*, wait for green, back to *Auto
 ## What you notice
 One kind of screen freezes or says that it has no connection. *Computer stopped* lights up. Shortly before, you were told that a computer sounds strained.
 ## What it costs
-If its partner works: almost nothing. If it has none, for example Ground radar, you lose that screen.
+If its partner works: almost nothing. If it has none, for example Ground radar, the planes are gone from the map.
 ## What to do
 1. *Computers* at the systems desk shows which one.
 2. Touch *Restart*. Or go down and hold its button.
 3. Wait until it is green: between 9 and 24 seconds.
-4. Meanwhile work with your eyes and the strips.
+4. Meanwhile work with your eyes and the list at the left edge.
 ## How to prevent it
 Restart it as soon as you hear the warning, while its partner works. Install new software. Keep the room cool.
 -> computers

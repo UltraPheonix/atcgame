@@ -6,7 +6,7 @@ extends RefCounted
 
 const P := Aircraft.Phase
 const PATIENCE := 75.0
-const WHILE := {"sidestep": &"LANDING", "wind": &"LANDING", "not_ready": &"TAKEOFF"}      ## may be asked while that request is still open
+const WHILE := {"sidestep": &"LANDING", "wind": &"LANDING", "not_ready": &"TAKEOFF", "level": &"CLEARANCE"}      ## may be asked while that request is still open
 const NEED := {&"APP": ["visual", "speed", "higher", "avoid"], &"TWR": ["sidestep", "not_ready", "wind", "birds"], &"GND": ["stop", "bags", "stand"], &"DEL": ["level", "early"]}
 
 var life: Life
@@ -149,7 +149,7 @@ func _stand(ac: Aircraft, _st) -> Dictionary:
 
 # ------------------------------------------------------------------ Delivery
 func _level(ac: Aircraft, _st) -> Dictionary:
-	if ac.phase != P.PARKED or ac.is_arrival or not ac.has_clearance or ac.cruise_fl < 200 or not ac.tags.has("plan"): return {}
+	if ac.phase != P.PARKED or ac.is_arrival or not ac.has_clearance and ac.request != &"CLEARANCE" or ac.cruise_fl < 200 or not ac.tags.has("plan") or "cruise" in ac.plan_errors: return {}      # with the first call: after the clearance Ground has it a second later
 	var ok := rng.randf() < 0.6; var fl: int = ac.cruise_fl + (20 if ok else 10) * (1 if ac.cruise_fl < 370 else -1); var east: bool = FlightPlans.level_ok(330, float(ac.tags.get("course", 90.0)))
 	return {"say": "can we have flight level %d instead of %d? The winds are better" % [fl, ac.cruise_fl], "ask": "wants FL%d instead of FL%d" % [fl, ac.cruise_fl], "note": "It flies %s: %s levels only." % ["east" if east else "west", "odd" if east else "even"], "yes_text": "Approve FL%d" % fl,
 		"run": func(): _new_level(ac, fl, ok), "ok_words": "flight level %d approved" % fl, "no_words": "unable flight level %d" % fl}

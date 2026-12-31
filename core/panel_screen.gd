@@ -32,7 +32,7 @@ var _inside := false
 var on_screen: VisibleOnScreenNotifier3D
 var _new := true                 ## something on it has been drawn since the last picture
 var _same := 0.0                 ## s the picture has stayed the same
-var _moves := false              ## it has parts that move without being drawn again (the sweep and the weather of a radar): a picture at every turn
+var _movers := []                 ## parts that move without being drawn again (the sweep and the weather of a radar): a picture at every turn
 const SIGHT := 1 << 19           ## the layer on which a screen asks whether it is in sight. The eyes of people see it, the security cameras (tower/interior/cameras.gd) do not: a screen that only they film need not be drawn for them
 static var stand_in := {}        ## a run without a picture has no view: tests write here which screens are in sight (screen -> true)
 
@@ -129,15 +129,16 @@ func _process(delta: float) -> void:
 	elif machine.state != Machine.S.FROZEN:
 		var live := focused or hovered or machine.busy()
 		var every := 1.0 / hz_idle; _same += every; _t = (1.0 / hz_max if hz_max > 0.0 else 0.0) if live else every
-		if live or _new or _moves or _same > STILL: _new = false; _same = 0.0; viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		if live or _new or _moving() or _same > STILL: _new = false; _same = 0.0; viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 const STILL := 0.6                       ## s after which it gets a new picture in any case
 ## Is told when a part of the page is drawn, also of the parts that come later
 func _watch(n: Node) -> void:
 	if n.child_entered_tree.is_connected(_watch): return
-	if n is CanvasItem: n.draw.connect(_drawn); if n.material is ShaderMaterial or n is TextureRect and n.texture is ViewportTexture: _moves = true
+	if n is CanvasItem: n.draw.connect(_drawn); if n.material is ShaderMaterial or n is TextureRect and n.texture is ViewportTexture: _movers.append(n)
 	n.child_entered_tree.connect(_watch); for c in n.get_children(true): _watch(c)
 func _drawn() -> void: _new = true
+func _moving() -> bool: return _movers.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.is_visible_in_tree())
 
 ## A slow machine reacts late.
 func _soon(f: Callable) -> void:

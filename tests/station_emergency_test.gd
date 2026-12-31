@@ -1,7 +1,7 @@
 extends RefCounted
-## A plane in trouble is seen at once at every desk, whoever talks to it: in the bar, in the list of planes, on the radars and on the radio screen, in red and with the reason.
+## A plane in trouble is seen at once at every desk, whoever talks to it: on the map and on the radio screen, in red and with the reason.
 var tree: SceneTree; var fails := []; var said := []; var n_ok := 0
-const SCREENS := {&"DEL": ["bar_del_r", "strips_del", "command_del"], &"GND": ["bar_gnd_r", "strips_gnd", "asde_gnd", "command_gnd"], &"TWR": ["bar_twr_r", "strips_twr", "asde_twr", "radar_twr", "command_twr"], &"APP": ["bar_app_r", "strips_app", "radar_app", "command_app"]}
+const SCREENS := {&"DEL": ["work_del", "talk_del"], &"GND": ["work_gnd", "talk_gnd"], &"TWR": ["work_twr", "talk_twr"], &"APP": ["work_app", "talk_app"]}
 
 func _again(n: Node) -> void:
 	if n is CanvasItem: n.queue_redraw()
@@ -17,7 +17,7 @@ func _red(open: Dictionary, a: Aircraft, kind: String, must: bool) -> void:
 	for p: StringName in SCREENS:
 		Game.set_active_position(p)
 		for id: String in SCREENS[p]:
-			if id.begins_with("command"): continue      # the words of the crew stand in its log
+			if id.begins_with("talk"): continue      # the words of the crew stand in its log
 			said.clear(); _again(open[id][1])
 			for i in 2: await tree.process_frame
 			var words := PanelCommon.trouble(a).to_lower() if must else str(StripLogic.EMERG.get(kind, kind)).to_lower(); var hit := said.any(func(t): return t.to_lower().contains(words) or t.to_lower().contains("emergency"))
@@ -69,7 +69,7 @@ func run() -> Array:
 				Radio.transmit(a.controller, a, [{"t": "ASK", "what": "souls"}]); _step(30.0); facts = PanelCommon.crew_facts(a)
 				if facts.size() == 2: break
 			if facts.size() != 2 or int(facts[0]) < 1: fails.append("%s: the crew was asked, the desk knows %s" % [kind, facts])
-			for id: String in ["command_%s" % String(desk).to_lower(), "strips_%s" % String(desk).to_lower()]:
+			for id: String in ["talk_%s" % String(desk).to_lower(), "work_%s" % String(desk).to_lower()]:
 				said.clear(); _again(open[id][1])
 				for i in 3: await tree.process_frame
 				if not said.any(func(t): return t.contains(str(facts[0]) if not facts.is_empty() else "?")): fails.append("%s: %s people on board are not on %s" % [kind, facts, id])

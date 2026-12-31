@@ -126,7 +126,7 @@ func tick(c: Dictionary, a: Aircraft) -> void:
 		"roll": _roll(c, a)
 		"stands": _stands(c, a)
 		"people": if sim.time > c.until: _tow(c, a)
-		"tow": if sim.time > c.until: _towed(c, a)
+		"tow": _tow_off(c, a)
 		"stand": _at_stand(c, a)
 		"dirty": _dirty(c)
 
@@ -201,8 +201,10 @@ func _fuel_air(c: Dictionary, a: Aircraft) -> void:
 	var near: bool = a.approach_runway != "" and -Airport.rwy_local(a.approach_runway, a.pos).x / Units.M_PER_NM < minf(6.0, a.alt() / 300.0)
 	if not c.has("quiet"): c.quiet = true; pilot(a, "both engines have stopped", &"MAYDAY", {"intentions": "we glide in" if near else "we do not reach the airport"}); note(c, "The engines of %s stop %s" % [a.callsign, "on final" if near else "%d miles from the runway" % roundi(Units.dist_nm(a.pos, Vector3.ZERO))])
 	a.fuel_min = 0.0
-	if not near and not c.has("down"): c.down = sim.time + 40.0
-	if c.has("down") and sim.time > c.down: sim.crash(a)
+	a.engines_on = false; var st = sim.state_of(a)
+	if near and st != null and st.loc and a.alt() < Units.alt_ft(Airport.glide_y(-Airport.rwy_local(a.approach_runway, a.pos).x)): a.tags.erase("glide")      # it just reaches the glide path
+	else: a.tags.glide = true      # sim/flight.gd: it only goes down now, and the ground decides
+	if not near and a.is_airborne() and a.alt() < 2500.0 and not c.has("low"): c.low = true; pilot(a, "we are at %d feet. We are going down %d miles from you. Send help" % [roundi(a.alt() / 100.0) * 100, maxi(1, roundi(Units.dist_nm(a.pos, Vector3.ZERO)))], &"MAYDAY")
 
 # ------------------------------------------------------------------ nose gear
 func _gear_signs(c: Dictionary, a: Aircraft) -> void:
@@ -301,11 +303,23 @@ func _stands(c: Dictionary, a: Aircraft) -> void:
 	note(c, "All %d people are off, %s" % [n, "nobody is hurt" if c.hurt == 0 else "%d are hurt" % c.hurt]); c.step = "people"; c.until = sim.time + 60.0 + minf(n, 220) * 0.8
 
 func _tow(c: Dictionary, a: Aircraft) -> void:
-	c.step = "tow"; c.until = sim.time + (300.0 if c.get("real", false) else 200.0); _line("terminal", "The passengers of %s are in the buses." % a.callsign); _line("ops", "The tug is at %s. We need a few minutes." % a.callsign)
+	c.step = "tow"; c.until = sim.time + (240.0 if c.get("real", false) else 140.0); a.tags.towed = false; _line("terminal", "The passengers of %s are in the buses." % a.callsign); _line("ops", "The tug is at %s. We need a few minutes." % a.callsign)
+## The tug hooks on (sim/vehicles.gd sends it), pulls the plane off the runway, and Ground says to which stand it goes. There it stays (sim/traffic.gd).
+func _tow_off(c: Dictionary, a: Aircraft) -> void:
+	var v = ev._mod("vehicles"); var st = sim.state_of(a); if st == null: return
+	if not a.tags.get("towed", false):
+		if sim.time < c.until or v is GroundVehicles and not v.tug_there(a) and sim.time < c.until + 240.0: return
+		if not a.is_arrival: a.is_arrival = true; a.approach_runway = a.assigned_runway; a.tags.erase("rejected"); a.stand = sim.traffic.pick_stand(a.type) if sim.traffic is TrafficManager else ""      # it wanted to leave
+		if v is GroundVehicles: v.recall()
+		a.tags.towed = true; c.pulls = sim.time; a.emergency = ""; a.gear = 1.0; a.engines_on = false; a.holding = false; st.hold_cmd = false
+		for t in ["excursion", "gear_stuck", "event_go_around", "situation"]: a.tags.erase(t)
+		_line("ops", "The tug has %s on the hook and pulls it off the runway." % a.callsign); return
+	if st.on_rwy == "" and Airport.pair_of(a.pos, 30.0) == "": _towed(c, a)
+	elif sim.time - c.pulls > 420.0: _towed(c, a); sim.remove_aircraft(a)      # something holds it there: the runway has to open some day
 func _towed(c: Dictionary, a: Aircraft) -> void:
 	_line("ops", "%s is off the runway. We sweep it and look for parts." % a.callsign); note(c, "%s has been towed away" % a.callsign); c.name = a.callsign; c.landed_after = c.landed - c.declared; c.ac = null; a.emergency = ""
 	var v = ev._mod("vehicles"); if v is GroundVehicles: v.recall()
-	_open_again(c.pair); ev._close(c.pair, "it is being swept"); c.stage = 5; c.after = true; sim.remove_aircraft(a)
+	_open_again(c.pair); ev._close(c.pair, "it is being swept"); c.stage = 5; c.after = true
 
 ## Its own closure, beside those of the airfield.
 func _shut(pair: String, why: String) -> void:

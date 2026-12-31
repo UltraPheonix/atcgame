@@ -391,6 +391,7 @@ func takeoff_advice(ac: Aircraft, rw: String) -> Dictionary:
 		if o.phase == P.TAKEOFF_ROLL or (o.phase == P.LINED_UP and o.cleared_takeoff): return _adv(false, "%s leaves the other runway right now, and nothing turns it away from you" % o.callsign)
 		if o.phase == P.CLIMB and o.alt() < 7000.0 and Units.dist_nm(o.pos, ac.pos) < 3.2: return _adv(false, "%s left the other runway and is only %.1f miles ahead" % [o.callsign, Units.dist_nm(o.pos, ac.pos)])
 	if Life.slot_text() != "": return _adv(false, Life.slot_text())
+	if TakeoffSlots.why_not(ac) != "": return _adv(false, TakeoffSlots.why_not(ac))
 	var d: Dictionary = dep_log.get(pair, {})
 	if not d.is_empty():
 		var gap: float = sim.time - d.time

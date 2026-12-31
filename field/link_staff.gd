@@ -81,5 +81,5 @@ func _winter() -> void:
 func _fog(slow: float) -> void:
 	var f := sys.f; _good = _good + 1.0 if f.rvr_ft > 4500.0 else 0.0
 	if _good == 0.0: _misty = true
-	if f.low_vis and _misty and _good > 240.0 * slow: _do(f.set_low_vis.bind(false))
-	elif not f.low_vis and f.rvr_ft < 2600.0 and not at_desk() and Sim.time > 120.0: _do(f.set_low_vis.bind(true))
+	if f.low_vis and _misty and _good > 240.0 * slow and not FogSteps.player_decides(): _do(f.set_low_vis.bind(false))
+	elif not f.low_vis and f.rvr_ft < 2600.0 and not at_desk() and Sim.time > 120.0 and not FogSteps.player_decides(): _do(f.set_low_vis.bind(true))

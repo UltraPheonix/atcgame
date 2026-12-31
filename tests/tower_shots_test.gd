@@ -27,7 +27,7 @@ func run() -> Array:
 	RenderingServer.render_loop_enabled = false
 	if a.has("preset"): Settings.data["gfx/preset"] = a.preset      # for this run only: lighter pictures while trying things out
 	main.args.erase("shot"); tree.root.add_child(main); for i in 3: await tree.process_frame
-	Game.start_shift({"seed": 7, "hour": float(a.get("hour", "13")), "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.7})
+	Game.start_shift({"seed": 7, "hour": float(a.get("hour", "13")), "weather": a.get("wx", "fair"), "dynamic_weather": false, "events": false, "traffic": 0.7}.merged({"staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "AI", &"APP": "AI"}.merged({StringName(a.get("desk", "TWR")): "PLAYER"}, true)}))      # --desk=GND: the player has that desk
 	if a.has("mocked"): load("res://core/mock_traffic.gd").populate()
 	Sim.running = false; _mem("started")
 	if a.has("warp"): # --warp=1200 --pick=TWR: the computer works that many seconds first (the player the last one of them), then a plane that waits at a desk is chosen
@@ -64,7 +64,7 @@ func run() -> Array:
 		tree.root.get_texture().get_image().save_png("%s/p_%s.png" % [a.get("out", "user://"), n]); print("SHOT player ", n); RenderingServer.render_loop_enabled = false
 	for n in a.get("shots", "" if a.has("player") else "spawn").split(",", false):
 		if n.contains(":"):
-			var q: PackedStringArray = n.split(":"); cam.fov = 72.0
+			var q: PackedStringArray = n.split(":"); cam.fov = float(a.get("fov", "60"))      # what the player has
 			if q[0] == "focus": cam.fov = 60.0; cam.global_transform = Game.tower.panels[q[1]].focus_transform(60.0, 16.0 / 9.0)
 			else: cam.global_transform = Game.tower.seat_transform(StringName(q[1]), q[0] == "sit")
 		elif n.contains(">"):
@@ -74,6 +74,10 @@ func run() -> Array:
 		elif SHOTS.has(n): var s: Array = SHOTS[n]; cam.fov = s[2]; cam.global_position = s[0] + Airport.TOWER_POS; cam.look_at(s[1] + Airport.TOWER_POS)
 		else: bad.append("no shot " + n); continue
 		cam.make_current(); RenderingServer.render_loop_enabled = true
+		if a.has("run"):      # --run=2: the airport goes on for so many seconds while the camera looks: a screen that nobody looks at rests, and shows what was true before
+			Sim.running = true; var t0 := Sim.time
+			while Sim.time - t0 < float(a.run): await tree.process_frame; cam.make_current()
+			Sim.running = false
 		for i in 4: await tree.process_frame; cam.make_current()
 		await RenderingServer.frame_post_draw
 		tree.root.get_texture().get_image().save_png("%s/%s.png" % [a.get("out", "user://"), n.replace("/", "_").replace(":", "_").replace(">", "-")])

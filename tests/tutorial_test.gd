@@ -33,7 +33,7 @@ func corner(hud, tut) -> void:
 	var was := tree.root.size; tree.root.size = Vector2i(1600, 900); var seen := []; Radio.stop_all()
 	UiKit.spy = func(ci, p, w, s, t, full): seen.append([ci, Rect2(p.x, p.y - s * 0.8, w, s), t, full])
 	for desk in [false, true]:
-		if desk: Game.player.focus_panel("command_twr")
+		if desk: Game.player.focus_panel("talk_twr")
 		for i in 6: hud.toasts.clear(); hud.lines.clear(); await frames(1)
 		hud.tip = {"title": "Supervisor", "body": "Clear of the runways: Ground takes it from here, send it on before the next landing.", "say": "Meridian 214, contact Ground 121.9.", "t": 60.0}
 		hud.lines = [{"msg": {"from": "PILOT", "pos": &"TWR", "callsign": "MBA214", "text": "Number two, follow the Boeing 737 on a three mile final, runway 27R, cleared to land, Meridian 214 heavy, and we have the traffic in sight."}, "t": 60.0}]
@@ -88,7 +88,7 @@ func play(tut) -> void:
 				else: b.type_key(KEY_SPACE)
 			"blank": ok(false, "a blank stays open at the easiest level: %s" % c.act)
 			"look": tut._turned += 100.0; tut._learn("look")
-			"lean": Bus.player_focus_changed.emit("asde_twr"); Bus.player_focus_changed.emit("")
+			"lean": Bus.player_focus_changed.emit("work_twr"); Bus.player_focus_changed.emit("")
 			"walk": Game.player.stand_up(); tut._stood = Game.player.global_position + Vector3(3, 0, 0); tut._up = true
 			"sit": Game.player._place(Game.tower.seat_transform(&"TWR", true)); Game.player._gliding = false; Game.player.sit(Game.tower.chairs[&"TWR"])
 	for s in story: print("  ", s)
