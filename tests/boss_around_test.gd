@@ -146,7 +146,7 @@ func _boards() -> void:
 ## The electrician drives to the gate in his van, and is there when the brain says so. Nobody at the airport has to wait for it
 func _outside() -> void:
 	var i := b.incidents.start("ground_power"); check(not i.is_empty(), "no trouble at the gates"); if i.is_empty(): return
-	i.bogus = false; var n: int = Sim.vehicles.size(); check(b.staff.send("electric", i.id).get("ok", false), "Pavel does not go"); await wait(1.0); check(A.vans.vans.has("electric"), "no van"); if not A.vans.vans.has("electric"): return
+	i.bogus = false; var n: int = Sim.vehicles.size(); check(_send("electric", i.id), "Pavel does not go"); await wait(1.0); check(A.vans.vans.has("electric"), "no van"); if not A.vans.vans.has("electric"): return
 	var q: Dictionary = A.vans.vans.electric; var from: Vector3 = q.v.pos; var s: float = b.staff.p.electric.left_s; await wait(minf(s * 0.5, 60.0)); check(q.v.pos.distance_to(from) > 40.0, "the van does not drive (%.0f m)" % q.v.pos.distance_to(from))
 	check(await until(func() -> bool: return b.staff.p.electric.state == "work", s + 8.0), "he does not arrive"); await wait(4.0); var goal := A.vans.stop_at(i.place, "electric"); check(q.v.pos.distance_to(goal) < 3.0, "the van stands %.0f m from the gate" % q.v.pos.distance_to(goal)); check(Sim.vehicles.size() == n, "the van stands in the way of planes")
 	print("    van: %.0f m in %.0f s" % [q.way.len, s]); b.incidents.real.mend(i, 0); b.incidents._close(i, "")
@@ -159,7 +159,7 @@ func _lesson() -> void:
 ## In the middle of it all he saves and goes home; when he comes back everybody is somewhere sensible at once, and who was on his way goes on
 func _saved() -> void:
 	Keep.erase(BossMode.PATH); BossMode.open({"day": Almanac.start_day("autumn"), "hour": 16.0, "weather": "fair", "traffic": 0.3, "day_speed": 1.0, "level": "normal"}); await wait(0.5); b = BossMode.brain; A = BossAround.it; check(b != null and A != null, "no evening"); if b == null or A == null: return
-	_calm(); await until(func() -> bool: return A.crew != null and A.crew._maps.is_empty(), 60.0); await wait(1.0); var i := b.incidents.start("tx_stuck"); i.bogus = false; check(b.staff.send("bea", i.id).get("ok", false), "Bea is not sent"); await wait(6.0); check(b.staff.p.bea.state == "way", "she is there already"); var seats: Dictionary = b.staff.seat.duplicate()
+	_calm(); await until(func() -> bool: return A.crew != null and A.crew._maps.is_empty(), 60.0); await wait(1.0); var i := b.incidents.start("tx_stuck"); i.bogus = false; check(_send("bea", i.id), "Bea is not sent"); await wait(6.0); check(b.staff.p.bea.state == "way", "she is there already"); var seats: Dictionary = b.staff.seat.duplicate()
 	var no: String = Game.free.save_now(); check(no == "", "it cannot be saved: " + no); Game.to_menu(); await wait(0.5); check(BossAround.it == null and People.boss == null, "the building waits for a boss in the menu"); no = BossMode.resume(); check(no == "", "it cannot be continued: " + no); await wait(0.5); b = BossMode.brain; A = BossAround.it; check(b != null and A != null, "no evening after loading"); if b == null or A == null: return
 	_calm(); check(await until(func() -> bool: return A.crew != null and A.crew._maps.is_empty(), 60.0), "nobody after loading"); await wait(1.0); check(b.staff.seat == seats, "other people at the desks: %s" % b.staff.seat)
 	for id: String in ["walter", "ingrid", "samuel", "noor", "elif", "jonas", "olav", "liaison"]:
