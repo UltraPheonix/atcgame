@@ -32,3 +32,6 @@ Every crew comes in a little softer or louder than the next (-5 to +2 dB, never 
 
 ## Who answers when (radio/radio.gd, radio/speaker.gd)
 On a busy frequency people wait for each other for a third of a second, not for one or two. An answer comes after a time that is mostly short and sometimes long: log-normal, in the middle 0.35 s on Tower and 0.52 s on Approach. The button is pressed a moment before the first word and let go a moment after the last (`BUTTON`), and the frequency belongs to a line as long as its sound really lasts (`air_time()`), not as long as the text was estimated: a quick voice frees it earlier, a slow one is never cut off. `tests/voices_turns_test.gd` holds that: 4.10 s of words take the frequency for 4.40 s, and 8.70 s of words in a slot of 7.10 s are heard to the end.
+
+## One voice for each person (radio/cast.gd)
+Whoever speaks beside you, on the telephone, on the red line and on the radio takes his voice from `RadioCast.PEOPLE` and nowhere else; `people/`, `boss/`, `field/desk/` and `core/freeplay.gd` only ask for it. In the room he talks slower than on the radio (`RadioTalker.PACE`), and the room answers a little (bus Room, a short reverb). A crew has the same voice on every frequency and all day.

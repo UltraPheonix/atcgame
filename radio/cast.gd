@@ -67,7 +67,8 @@ const PEOPLE := {
 	"fuel": [26, 0.94, 0.97, 0.15, 0.25, "m"], "terminal": [8, 1.02, 1.0, 0.06, 0.1, "f"], "met": [34, 0.95, 1.0, 0.05, 0.1, "m"], "center": [18, 1.02, 0.97, 0.0, 0.1, "m"], "airline": [0, 1.0, 1.0, 0.06, 0.1, "f"],
 	"police": [11, 0.95, 0.96, 0.0, 0.2, "m"], "hospital": [10, 1.0, 1.0, 0.04, 0.2, "f"], "firm": [25, 0.95, 0.96, 0.15, 0.2, "m"], "press": [1, 1.05, 1.0, 0.05, 0.2, "f"], "town": [24, 0.92, 1.03, 0.10, 0.2, "m"], "fence": [50, 1.0, 1.04, 0.10, 0.3, "m"]}
 const ALSO := {"ops": "ops1", "winter": "snow", "fire": "chief", "security": "guard", "electrician": "electric", "ops 1": "ops1", "fire chief": "chief", "ramp chief": "ramp", "tow team": "tug", "snow team": "snow", "duty officer": "helena",
-	"marta reyes": "ops1", "pavel novak": "electric", "karim aziz": "guard", "rosa lund": "chief", "tomas vega": "ramp", "una kelly": "tug", "gustav moen": "snow", "grace tan": "liaison", "bay center": "center", "ctr": "center"}
+	"marta reyes": "ops1", "pavel novak": "electric", "karim aziz": "guard", "rosa lund": "chief", "tomas vega": "ramp", "una kelly": "tug", "gustav moen": "snow", "grace tan": "liaison", "bay center": "center", "ctr": "center",
+	"extra_controller": "emil", "extra_technician": "lena hoff", "extra_electrician": "joana reis"}      # people/look.gd
 const REGULARS := {&"DEL": "noor", &"GND": "samuel", &"TWR": "walter", &"APP": "ingrid", &"CTR": "center"}
 const WOMEN := ["amara", "carla", "elif", "grace", "ingrid", "keiko", "maya", "olivia", "quinn", "rosa", "tessa", "vera", "ximena", "zoe", "bea", "dina", "fiona", "hana", "joana", "lena", "noor", "priya", "sofia", "una", "willa", "marta", "helena", "june"]
 const ATIS := {"speaker": 3, "tempo": 0.86, "pitch": 0.98, "loudness": 0.0, "uh": 0.0, "breath": 0.0}

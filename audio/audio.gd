@@ -90,7 +90,7 @@ func _make_buses() -> void:
 	var slap := AudioEffectDelay.new(); slap.dry = 1.0; slap.tap1_delay_ms = 62.0; slap.tap1_level_db = -11.0; slap.tap1_pan = 0.5; slap.tap2_delay_ms = 118.0; slap.tap2_level_db = -15.0; slap.tap2_pan = -0.5; slap.feedback_active = false; AudioServer.add_bus_effect(hall, slap)
 	var big := AudioEffectReverb.new(); big.room_size = 0.78; big.damping = 0.55; big.wet = 0.20; big.dry = 0.85; big.predelay_msec = 45.0; big.hipass = 0.15; AudioServer.add_bus_effect(hall, big)
 	var room := _bus(&"Room", &"Radio"); _band(room, 85.0, 11000.0, false); _squeeze(room, -18.0, 1.8, 3.0)
-	var near := AudioEffectReverb.new(); near.room_size = 0.24; near.damping = 0.72; near.wet = 0.075; near.dry = 0.97; near.predelay_msec = 9.0; AudioServer.add_bus_effect(room, near)
+	var near := AudioEffectReverb.new(); near.room_size = 0.34; near.damping = 0.62; near.wet = 0.11; near.dry = 0.95; near.predelay_msec = 9.0; AudioServer.add_bus_effect(room, near)
 	for b in [[&"Outside", &"Effects"], [&"OutsideAmb", &"Ambience"]]:
 		var i := _bus(b[0], b[1]); var f := AudioEffectLowPassFilter.new(); f.db = AudioEffectFilter.FILTER_12DB; f.resonance = 0.4
 		AudioServer.add_bus_effect(i, f); _lp.append(f)

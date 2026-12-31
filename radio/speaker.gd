@@ -132,6 +132,9 @@ func is_talking() -> bool: return _on and (_key != "" or _words and _voice.playi
 ## ... or he has said everything and let go of the button. Never true when only a tone was heard, or nothing.
 func is_done() -> bool: return _on and _words and not _up
 
+## Somebody holds the button here, or his last words are still in the air.
+func is_on_air() -> bool: return _up or _voice.playing
+
 func set_paused(p: bool) -> void:
 	_paused = p
 	for x in [_voice, _noise, _click, _behind, _alarm, _tear, _second]: if x != null: x.stream_paused = p

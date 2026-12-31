@@ -13,7 +13,7 @@ extends Node
 ## Text is written as on the screen ("Runway 27L closed at 14:30"); figures become words by themselves.
 
 const WAYS := {&"room": [&"Room", -5.0], &"phone": [&"Phone", -5.0], &"red": [&"RedLine", -4.0], &"hall": [&"Hall", -5.0]}      ## bus, dB
-const PACE := {&"room": 0.86, &"phone": 0.90, &"red": 0.92, &"hall": 0.80}
+const PACE := {&"room": 0.78, &"phone": 0.82, &"red": 0.92, &"hall": 0.80}
 const OUTSIDE := ["ops1", "electric", "ramp", "tug", "fence", "guard", "fuel"]
 const TOO_LATE := 14.0               ## s: what could not be said by then is no longer said
 const POLITE := 6.0                  ## s a colleague in the room waits for the frequency to be quiet

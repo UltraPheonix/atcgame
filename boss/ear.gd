@@ -32,6 +32,8 @@ func _exit_tree() -> void: Radio.mix.clear()
 static func key_for(who: String, text: String, way: StringName, urgent := false, prio := 1) -> String:
 	var v: RadioVoices = Radio.voices; if v == null or not v.enabled: return ""
 	var p := RadioCast.player() if who == "boss" else (RadioCast.of_callsign(who) if Sim.find(who) != null else RadioCast.staff(who)); var l := RadioSpoken.line(VoiceText.say(text), RadioTalker.manner(p, way, urgent)); return v.prepare(l.text, v.resolve(l.who), prio)
+## Two people can share a speaker: how high this one speaks
+static func pitch_of(who: String) -> float: return 1.0 if who == "boss" else float((RadioCast.of_callsign(who) if Sim.find(who) != null else RadioCast.staff(who)).get("pitch", 1.0))
 func _way(id: String) -> StringName: return &"phone" if BossChannels.kind(id) == "wire" else (&"room" if id in ["desks", "all"] else &"red")
 ## A line is on its way: its voice is made now, so that it is there in time
 func coming(id: String, who: String, text: String, lvl: int) -> void:
@@ -48,7 +50,7 @@ func play(id: String, e: Dictionary) -> void:
 	var k: String = _keys.get(id + e.text, ""); if k == "": k = key_for(e.who, e.text, _way(id), e.lvl >= 2, 0)
 	if k == "": return
 	var s: Array = SET[id]; var l := _lane(id); var n := levels(); _level(id, n.get(id, {"db": -80.0, "side": 0}))
-	l.open(k, 1.0, maxf(1.2, (e.until - e.t) / maxf(1.0, Sim.time_scale)), e.me, false, {"kind": s[0], "behind": s[1], "behind_db": s[2], "far": s[3] + (0.12 if e.who.begins_with("engine") else 0.0), "set": s[4]})
+	l.open(k, pitch_of(e.who), maxf(1.2, (e.until - e.t) / maxf(1.0, Sim.time_scale)), e.me, false, {"kind": s[0], "behind": s[1], "behind_db": s[2], "far": s[3] + (0.12 if e.who.begins_with("engine") else 0.0), "set": s[4]})
 ## What he hears on a channel can be read like the radio (Settings: radio subtitles). The four frequencies do that themselves
 func _caption(e: Dictionary) -> void:
 	var hud: Variant = Game.main.mods.get("hud") if Game.main != null and "mods" in Game.main else null; if hud == null: return
