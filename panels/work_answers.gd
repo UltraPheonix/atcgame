@@ -41,7 +41,7 @@ static func doing(a: Aircraft) -> String:
 	var at := StripLogic.entry_name(a) if a.on_ground and not a.is_arrival else ""
 	match a.phase:
 		P.PARKED: return "gate " + a.stand
-		P.PUSHBACK: return "pushes back"
+		P.PUSHBACK: return "off its gate" if a.request == &"TAXI" else "pushes back"
 		P.TAXI_OUT:
 			if a.give_way_to != "": return "gives way"
 			return "enters " + a.assigned_runway if a.luaw or a.cleared_takeoff else "holds" if a.holding or a.taxi_nodes.is_empty() else "to " + at if at != "" else "taxies"
@@ -93,6 +93,7 @@ static func words(c: Dictionary, a: Aircraft) -> String:
 	match str(c.t):
 		"CROSS": return "Cross" + (" " + rw if rw != "" else "") + (" at " + str(c.at) if str(c.get("at", "")) != "" and rw != "" else "")
 		"TAKEOFF": return "Cleared for take-off"
+		"RADAR_CONTACT": return "Hello, we see you"
 		"LUAW": return "Line up" + (" on " + rw if rw != "" else "")
 		"LAND": return "Cleared to land" + (" " + rw if rw != "" else "")
 		"CONTINUE": return "Keep coming"
@@ -114,8 +115,22 @@ static func words(c: Dictionary, a: Aircraft) -> String:
 		"TRAFFIC": return "Traffic near it"
 		"WIND": return "Tell the wind"
 	return preload("res://panels/command_page.gd").NAMES.get(c.t, str(c.t).capitalize().to_lower().capitalize())
+## The letters of a way, without the holding point it ends at: that one is the goal.
+static func way(c: Dictionary) -> Array:
+	var l: Array = c.get("via", []).duplicate(); if not l.is_empty() and str(l[-1]) == str(c.get("entry", "")): l.pop_back()
+	return l
 static func _by(c: Dictionary) -> String:
-	var l: Array = c.get("via", []); return " by " + ", ".join(l.map(func(n): return str(n))) if not l.is_empty() and l.size() < 6 else ""
+	var l := way(c); return " by " + ", ".join(l.map(func(n): return str(n))) if not l.is_empty() and l.size() < 6 else ""
+
+## What is on the runway the order is about, or comes to it soon: a fact and nothing else. "" = nobody.
+static func fact(b: Node) -> String:
+	for c: Dictionary in b.stack:
+		if not c.t in ["CROSS", "TAKEOFF", "LUAW", "LAND"] or not Airport.RWY.has(str(c.get("runway", ""))): continue
+		var pair: String = Airport.RWY[c.runway].pair; var rw := one(c.runway)
+		for a: Aircraft in Sim.aircraft: if a != b.ac and a.on_ground and not a.phase in [P.PARKED, P.ARRIVED] and Airport.pair_of(a.pos, 6.0) == pair: return a.callsign + {P.LINED_UP: " is lined up on ", P.TAKEOFF_ROLL: " takes off on ", P.LANDING_ROLL: " still rolls on "}.get(a.phase, " is on ") + rw
+		for v: Dictionary in Sim.vehicles: if Airport.pair_of(v.get("pos", Vector3(0, 0, 9e5)), 4.0) == pair: return "A vehicle is on " + rw
+		if c.t != "LAND": for a: Aircraft in Sim.aircraft: if a != b.ac and a.is_arrival and not a.on_ground and a.phase == P.FINAL and Airport.RWY.has(a.approach_runway) and Airport.RWY[a.approach_runway].pair == pair: var t := StripLogic.Flow.landing_eta(a); if t >= 0.0 and t < 90.0: return "%s lands on %s in %s" % [a.callsign, rw, UiKit.mmss(t)]
+	return ""
 
 ## What this order would be if it were said now, all by itself: {c, open: how many blanks are missing, text: the whole sentence or ""}. Nothing of what is being filled in is touched.
 static func trial(b: Node, t: String) -> Dictionary:

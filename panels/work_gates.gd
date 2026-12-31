@@ -33,7 +33,7 @@ func paint() -> void: draw_rect(Rect2(Vector2.ZERO, size), Style.M_GROUND)
 func home() -> void: pass
 func whole() -> bool: return true
 func spot(a: Aircraft) -> Vector2: return _spots.get(a.id, Vector2.INF)
-func ways() -> Array: return [[Rect2(APRON.position, Vector2(APRON.size.x, 150)), 24.0], [Rect2(ROSE - Vector2(420, 210), Vector2(840, 420)), 12.0]]
+func ways() -> Array: return [[Rect2(APRON.position, Vector2(APRON.size.x, 226)), 24.0], [Rect2(ROSE - Vector2(420, 210), Vector2(840, 420)), 12.0]]
 static func x_of(id: String) -> float: return MID + float(Airport.stands[id].x) * K
 
 ## The way out of a plane: what is being filled in, else what its plan says.
@@ -42,26 +42,36 @@ func way_of(a: Aircraft) -> String:
 	if c.has("sid"): for k: String in Airport.DEP_FIXES: if Airport.DEP_FIXES[k].sid == c.sid: return k
 	return Out.fix_of(a)
 func _going(k: String) -> Array:
-	var l := Sim.aircraft.filter(func(a): return not a.is_arrival and a.on_ground and a.phase != P.CRASHED and Out.fix_of(a) == k); var t := 1e9; for a in l: t = minf(t, Out.off_at(a)); return [l.size(), PanelCommon.clock_at(Sim.time + t) if t < 1e4 else ""]
+	var l := Sim.aircraft.filter(func(a): return not a.is_arrival and a.on_ground and a.phase != P.CRASHED and Out.fix_of(a) == k); var t := 1e9
+	for a in l: t = minf(t, Out.off_at(a))
+	return [l.size(), PanelCommon.clock_at(Sim.time + t) if t < 1e4 else ""]
 
 static func word_of(a: Aircraft) -> Array:
 	if a.request == &"CLEARANCE": return ["wants its route", UiKit.WAIT]
 	if a.request != &"": return [Answers.doing(a), UiKit.WAIT]
-	return ["has its route" if a.has_clearance else "later", UiKit.DEP]
+	return ["has it" if a.has_clearance else "later", UiKit.DEP]
 
-func tick(d: float) -> void:
-	_spots.clear(); labels.begin(); var slip: Rect2 = house.card_on(self) if house != null else Rect2(); var solid := [[Rect2(APRON.position + Vector2(0, 150), Vector2(APRON.size.x, 60)), 90.0]]; var sig := [Game.selected, Game.hovered, _hot, opt, size, Gate.picked]
+func tick(_d: float) -> void:
+	_spots.clear(); labels.begin(); var slip: Rect2 = house.card_on(self) if house != null else Rect2(); var sig := [Game.selected, Game.hovered, _hot, opt, size, Gate.picked]; var l := []
 	for a: Aircraft in Sim.aircraft:
 		if not a.phase in [P.PARKED, P.ARRIVED] or not Airport.stands.has(a.stand): continue
-		var p := Vector2(x_of(a.stand), ROW); _spots[a.id] = p; var sel := a == Game.selected; sig.append([a.id, a.request, a.has_clearance, a.stand]); solid.append([Rect2(p, Vector2.ZERO).grow_individual(20, 24, 20, 40), 60.0])
-		if a.is_arrival or sel and slip.has_area() or not opt.tags and a != Game.hovered: continue
-		var w := word_of(a); labels.add(a.id, p, a.callsign, w[0], UiKit.DEP, {"on": sel or a == Game.hovered, "r": 20.0, "prio": 3.0 if sel else 2.0 if a.request != &"" else 1.0, "pref": 0, "col2": w[1]})
-	if slip.has_area(): solid.append([slip.grow(6.0), 90.0])
-	labels.solve(Rect2(360, ROW - 160.0, size.x - 370.0, 190.0), maxf(d, 0.0), solid, [18.0, 40.0, 66.0, 96.0, 130.0]); for k: String in DIRS: sig.append(_going(k))
-	for it in labels.items: sig.append([it.key, it.text, Vector2i(labels.rects[it.key].position) if labels.rects.has(it.key) else 0])
+		var sel := a == Game.selected; _spots[a.id] = Vector2(x_of(a.stand), ROW); sig.append([a.id, a.request, a.has_clearance, a.stand])
+		if not (a.is_arrival or sel and slip.has_area() or not opt.tags and a != Game.hovered): l.append([a, 3 if sel or a == Game.hovered else 2 if a.request != &"" else 1])
+	l.sort_custom(func(p, q): return p[1] > q[1] if p[1] != q[1] else _spots[p[0].id].x < _spots[q[0].id].x); var taken := [slip.grow(6.0)] if slip.has_area() else []
+	for q: Array in l: _name(q[0], q[1], taken)
+	labels.solve(Rect2(Vector2.ZERO, size), 0.0); for k: String in DIRS: sig.append(_going(k))
+	for it in labels.items: sig.append([it.text, Vector2i(it.o.at.position)])
 	if Game.selected != null: sig.append(way_of(Game.selected))
 	for id: String in Airport.stands: if Gate.shut(id): sig.append(id)
 	var h := hash(sig); if h != _sig: _sig = h; over.queue_redraw()
+
+## The names stand in up to three rows over the planes, each with a line straight down. Where the gates are full, who waits comes first, and a name without a place is left out: it stands in the list.
+func _name(a: Aircraft, prio: int, taken: Array) -> void:
+	var p: Vector2 = _spots[a.id]; var w := word_of(a); var sz := Style.tag_big_size(a.callsign, w[0], false)
+	for i in 15:
+		var dx: float = [0.0, -30.0, 30.0, -60.0, 60.0][i % 5]; var r := Rect2(p.x - sz.x * 0.5 + clampf(dx, -sz.x * 0.4, sz.x * 0.4), ROW - 34.0 - sz.y - (i / 5) * (sz.y + 8.0), sz.x, sz.y); var line := Rect2(p.x - 3.0, r.end.y, 6.0, ROW - 26.0 - r.end.y)
+		if r.position.x < 360.0 or r.end.x > size.x - 8.0 or taken.any(func(t): return t.intersects(r.grow(3.0)) or t.intersects(line)): continue
+		taken.append_array([r, line]); labels.add(a.id, p, a.callsign, w[0], UiKit.DEP, {"on": prio == 3, "r": 20.0, "col2": w[1], "at": r}); return
 
 func _draw_still() -> void:
 	still.draw_rect(APRON, UiKit.M_APRON); still.draw_rect(APRON, UiKit.M_EDGE, false, 2.0); var t: Dictionary = Airport.TERMINAL; var x0: float = MID + t.x0 * K; var x1: float = MID + t.x1 * K; var y := APRON.end.y + 34.0; var m := (x0 + x1) * 0.5

@@ -8,7 +8,8 @@ func _slot_rows(c: Dictionary) -> Array:
 	if c.t != "CLEARANCE": return super._slot_rows(c)
 	var out := []; var a: Aircraft = panel.ac()
 	for s: Dictionary in brain.slots(c):
-		var r := _slot_row(c, [s.key]); r.cap = CAPS.get(s.key, r.cap); if s.key == "after" and c.has("after"): continue
+		var r := _slot_row(c, [s.key]); if s.key == "dest" and c.has("dest"): r.items[0].t = PanelCommon.city(str(c.dest), str(c.dest))
+		r.cap = CAPS.get(s.key, r.cap); if s.key == "after" and c.has("after"): continue
 		var n := _fact_of(a, str(s.key), c); r.note = n[0]; r.note_col = UiKit.ARR if n[1] else UiKit.DIM
 		if s.key == "squawk": r.items.append(it("new_code", "new code", _new_code.bind(a)))
 		out.append(r)
@@ -19,7 +20,7 @@ func _fact_of(a: Aircraft, k: String, c: Dictionary) -> Array:
 	var v: Variant = c.get(k); var help: bool = brain.help() != "expert"
 	match k:
 		"dest": return ["the plan: " + PanelCommon.city(a.destination, a.dest_name if a.dest_name != "" else a.destination), help and v != null and str(v) != a.destination]
-		"sid": return ["the plan: over " + a.fix if a.fix != "" else "", help and v != null and Airport.DEP_FIXES.has(a.fix) and str(v) != Airport.DEP_FIXES[a.fix].sid]
+		"sid": return ["plan: " + a.fix if a.fix != "" else "", help and v != null and Airport.DEP_FIXES.has(a.fix) and str(v) != Airport.DEP_FIXES[a.fix].sid]
 		"alt": return ["you decide", false]
 		"cruise": var east := fposmod(_course(a), 360.0) < 180.0; return ["flies %s: %s" % ["east" if east else "west", "odd" if east else "even"], help and v != null and ((int(v) / 10) % 2 == 1) != east]
 		"freq": return ["always the same", false]

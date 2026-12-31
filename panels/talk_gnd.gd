@@ -22,7 +22,7 @@ func _goal_row(c: Dictionary) -> Dictionary:
 	for r: String in ends:
 		var n := 0
 		for q in Airport.entries(r): if n < (2 if r == rw else 1) or r == rw and q.name == e: n += 1; l.append(it("opt_TAXI_entry_%s_%s" % [r, q.name], "%s at %s" % [r, q.name], _goal.bind(r, q.name), {"on": r == rw and q.name == e}))
-	l.append(it("row_TAXI_entry", "\u2026", _open_all.bind("TAXI", "entry"), {"stay": true})); l.append(it("row_TAXI_runway", "runway", _open_all.bind("TAXI", "runway"), {"open": rw == ""}))
+	l.append(it("row_TAXI_entry", "\u2026", _open_all.bind("TAXI", "entry"), {"stay": true})); l.append(it("row_TAXI_runway", "runway" if rw == "" else "other runway", _open_all.bind("TAXI", "runway"), {"open": rw == ""}))
 	return {"cap": "To", "items": l, "open": rw == "" or e == ""}
 func _goal(rw: String, e: String) -> void:
 	var c: Dictionary = brain.cmd_of("TAXI"); brain.editing = "TAXI"; if str(c.get("runway", "")) != rw: brain.set_value("runway", rw)
@@ -30,7 +30,7 @@ func _goal(rw: String, e: String) -> void:
 
 ## The letters of the way. A touch on one leaves it out; more of them come from the map.
 func _way_row(c: Dictionary) -> Dictionary:
-	var l := []; var via: Array = c.get("via", []); var known: bool = c.has("route")
+	var l := []; var via := Answers.way(c); var known: bool = c.has("route")
 	for i in via.size(): l.append(it("via_%s_%d" % [via[i], i], str(via[i]), Callable(), {"on": true}))
 	if known and via.is_empty(): l.append(it("via_none", "straight there", Callable(), {"on": true}))
 	if not c.get("_drawn", []).is_empty(): l.append(it("undo", "undo", Route.undo.bind(brain)))

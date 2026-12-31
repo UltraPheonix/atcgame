@@ -59,6 +59,7 @@ func _keys_of(b: Node) -> void:
 			keys.append({"id": "say_" + t, "text": Answers.words(set_, _ac) + (" \u2026" if not open.is_empty() else ""), "main": open.is_empty(), "do": _say_it.bind(b, t), "tell": ""}); continue
 		var q := Answers.trial(b, t); if not q.is_empty(): keys.append({"id": "say_" + t, "text": Answers.words(q.c, _ac), "main": i == 0 and l[1], "do": _say_now.bind(b, t), "tell": q.text})
 	if Way.others(b).size() > 1: keys = keys.slice(0, 2); keys.insert(1, {"id": "another", "text": "Another way", "main": false, "do": Way.another.bind(b), "tell": ""})
+	while keys.size() > 1 and keys.reduce(func(s, k): return s + _kw(k) + 9.0, 0.0) > 790.0: keys.pop_back()      # "More" always has room
 	keys.append({"id": "more", "text": "More", "main": false, "do": func(): b.touches += 1; b.close_editor(); house.to_radio(), "tell": ""})
 	for k in keys: for o in was: if o.id == k.id and o.has("r"): k.r = o.r      # they lie where they were until the card is drawn again
 func _new() -> bool: var h := hash([_ac, _words, _time.length(), _facts, _more(), keys.map(func(k): return k.text)]); var out := h != _sig; _sig = h; return out
@@ -87,7 +88,7 @@ func _last(a: Aircraft) -> Dictionary:
 ## Without the names both begin with: "Ready to cross, please."
 static func short(t: String, a: Aircraft) -> String:
 	var said := Phraseology.callsign_text(a)
-	for i in 2: for n: String in ["Halden Tower", "Halden Ground", "Halden Approach", "Halden Delivery", "Tower", "Ground", "Approach", "Delivery", said, a.callsign, "hello", "good evening", "good morning", "good afternoon"]:
+	for i in 2: for n: String in ["Halden Tower", "Halden Ground", "Halden Approach", "Halden Departure", "Halden Delivery", "Tower", "Ground", "Approach", "Delivery", said, a.callsign, "hello", "good evening", "good morning", "good afternoon"]:
 		if t.to_lower().begins_with(n.to_lower() + ","): t = t.substr(n.length() + 1).strip_edges()
 	t = t.trim_suffix(", " + said + ".").trim_suffix(", " + said); return t.left(1).to_upper() + t.substr(1)
 func _state(a: Aircraft) -> String:

@@ -17,7 +17,7 @@ const LINE_MAX := 62.0
 const CAP := {"runway": "Runway", "at": "At", "after": "Then", "final": "Coming in", "wake": "Careful behind", "heading": "After take-off", "wind": "Wind", "sequence": "Number", "follow": "Follow", "follow_nm": "It is ahead", "approach": "Approach", "traffic": "On the runway", "exit": "Leave at",
 	"alt": "Climb to", "reason": "Because", "side": "Turn", "name": "Leave at", "pos": "Send to", "freq": "On", "id": "Traffic", "clock": "Where", "nm": "How far", "dir": "Flies", "to": "Give way to", "what": "Ask", "gear": "Nose wheel", "signal": "Light"}
 ## Parts that stand in one row, by the first of them: they are one thought.
-const WITH := {"runway": ["at"], "sequence": ["follow", "follow_nm"], "clock": ["nm", "dir", "alt"], "pos": ["freq"], "side": ["name"], "to": ["side"]}
+const WITH := {"runway": ["at"], "sequence": ["follow", "follow_nm"], "clock": ["nm", "dir", "alt"], "pos": ["freq"], "side": ["name"], "to": ["side"], "nm": ["dir"]}
 ## Choices that are the player's own: they stand there as words, the chosen one among them. Everything else is a fact, and only its value is shown.
 const DECIDE := ["after", "heading", "exit", "reason", "short", "side", "name", "what", "signal", "follow", "to", "id", "gear", "turn", "until", "then", "fix", "sid", "face", "wake"]
 ## The words of a choice, where the label of the book is too long or says too little: "order/part/value"
@@ -185,6 +185,7 @@ func _slot_rows(c: Dictionary) -> Array:
 ## One row for one part of an order, or for a few that belong together. bare: only its value, the choices stand below it (a dial or a list).
 func _slot_row(c: Dictionary, keys_: Array, bare := false) -> Dictionary:
 	var l := []; var first: Dictionary = brain.slot(c, keys_[0]); var r := {"cap": CAP.get(first.key, ROWS.get(first.label, first.label)), "open": false}; if c.t == "TRAFFIC" and first.key == "id": r.cap = "Traffic"
+	if c.t == "RADAR_CONTACT": r.cap = {"nm": "You see it", "info": "Information", "altimeter": "Altimeter"}.get(first.key, r.cap)
 	for k: String in keys_:
 		var s: Dictionary = brain.slot(c, k); var has := c.has(k); var here: bool = brain.editing == c.t and brain.blank == k; var id := "row_%s_%s" % [c.t, k]; var free: bool = s.optional and not has
 		if not has and not s.optional: r.open = true
@@ -202,6 +203,7 @@ func _options(c: Dictionary, s: Dictionary) -> Array:
 	if c.t == "TAKEOFF" and s.key == "heading":
 		var h := int(Airport.RWY[a.assigned_runway].hdg) if Airport.RWY.has(a.assigned_runway) else 270; for d: int in [-30, 30]: l.append({"value": posmod(h + d, 360), "label": "%s %s\u00b0" % ["left" if d < 0 else "right", Units.hdg3(h + d)]})
 	elif s.kind == "traffic": l.sort_custom(func(p, q): return _dist(p, a) < _dist(q, a))
+	if s.key == "short": l = l.filter(func(o): return PICK.same(o.value, c.get("short")) or str(o.value) == Answers.one(str(Airport.RWY[o.value].pair)) if Airport.RWY.has(str(o.value)) else true)      # one name for each runway: the end in use
 	if s.options.size() > 8: l = l.slice(0, 8)
 	if c.has(s.key) and not l.any(func(o): return PICK.same(o.value, c[s.key])): l.insert(1 if l.size() > 1 else 0, {"value": c[s.key], "label": _shown(c, s)})
 	return l
@@ -262,7 +264,8 @@ func _fact() -> Array:
 	if brain.hint != "": return [brain.hint, UiKit.WAIT]
 	if PanelCommon.radio_fault(panel.position_id) != "" and Game.is_player(panel.position_id): return ["Your radio is dead. " + _way_out(), UiKit.BAD]
 	var a: Aircraft = panel.ac(); if a != null and not a.on_ground and PanelCommon.sos(a) and a.emergency == "radio" and brain.stack.any(func(c): return c.t != "LIGHT"): return ["It cannot hear you, it only sees the light", UiKit.BAD]
-	return [brain.advice() if brain.help() != "expert" else "", UiKit.ARR]
+	if brain.help() == "expert": return ["", UiKit.ARR]
+	var t: String = brain.advice(); return [t if t != "" else Answers.fact(brain), UiKit.ARR]
 
 var _fs := Style.S_FULL
 func _say_box(s: Dictionary, fact: Array, y: float) -> void:

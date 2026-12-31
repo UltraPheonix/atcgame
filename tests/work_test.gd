@@ -29,8 +29,8 @@ func run() -> Array:
 func _glass(id: String) -> SubViewport:
 	var v := SubViewport.new(); v.size = PanelRegistry.P[id].res; v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; v.add_child(PanelScreen.make_content(id)); tree.root.add_child(v); return v
 
-const Calls := ["CROSS", "TAKEOFF", "LANDING"]
-func _calls(x: Aircraft) -> bool: return String(x.request) in Calls and not PanelCommon.sos(x)
+const Calls := {&"TWR": ["CROSS", "TAKEOFF", "LANDING"], &"GND": ["TAXI", "PUSH", "TAXI_IN"], &"APP": ["CHECKIN", "HANDOFF", "APPROACH", "VECTOR", "DESCENT", "CLIMB"], &"DEL": ["CLEARANCE"]}
+func _calls(x: Aircraft) -> bool: return String(x.request) in Calls[desk] and not PanelCommon.sos(x)
 func _until_open() -> Aircraft:
 	for i in 60:
 		var x := _until(_calls); if x == null: return null
@@ -43,13 +43,13 @@ func _touch(v: SubViewport, p: Vector2) -> void:
 	var m := InputEventMouseMotion.new(); m.position = p; m.global_position = p; v.push_input(m); await _frames(1)
 	for down in [true, false]: var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down; e.position = p; e.global_position = p; v.push_input(e); await _frames(1)
 ## The page shows what is true now.
-func _now() -> void: page.tick(0.6); page.field.tick(1.0); page.list.tick(0.0); page.answer.again(); talk.update(true); talk.queue_redraw(); await _frames(3)
+func _now() -> void: page.tick(0.6); page.the_map().tick(1.0); page.list.tick(0.0); page.answer.again(); talk.update(true); talk.queue_redraw(); await _frames(3)
 
 # ------------------------------------------------------------------ what it does
 func _behaves() -> void:
-	var g := PanelScreen.new().setup("work_twr"); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("view") and g.strip.items.has("pick"), "a metal strip under the map glass")
+	var g := PanelScreen.new().setup("work_" + String(desk).to_lower()); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("labels") and g.strip.items.has("pick"), "a metal strip under the map glass")
 	if g.strip != null: for id: String in g.strip.items: var h: Vector3 = g.strip.items[id].position; ok(absf(h.x) < g.strip.width * 0.5, "%s stands beside the strip" % id)
-	g.free(); g = PanelScreen.new().setup("talk_twr"); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("transmit"), "a metal strip with Transmit under the radio glass"); g.free()
+	g.free(); g = PanelScreen.new().setup("talk_" + String(desk).to_lower()); tree.root.add_child(g); await _frames(2); ok(g.strip != null and g.strip.items.has("transmit"), "a metal strip with Transmit under the radio glass"); g.free()
 	var x := await _until_open(); ok(x != null, "no plane called whose answer can be given at once"); if x == null: return
 	await _now(); var ways: Array = page.list.rows.filter(func(q): return q.card and q.ac == x); ok(not ways.is_empty(), "who calls stands under Waiting for you")
 	ok(brain.stack.size() == 1 and brain.stack[0].t == page.Answers.usual(brain), "touching a plane that calls opens the usual answer: %s for %s" % [brain.stack, x.request]); ok(page.only_opened(), "it knows that nobody has touched this order"); ok(brain.open_count() == 0, "a trainee answers with one touch: everything is filled in, %s" % [brain.stack])
@@ -62,7 +62,7 @@ func _behaves() -> void:
 	Game.select(null); await _now(); var said: Array = talk.heard.filter(func(h): return h.who != null); if said.is_empty(): ok(false, "nothing in the conversation can be touched")
 	else: var t: Dictionary = talk.find(said[-1].id); await _touch(side, t.r.get_center()); ok(Game.selected == said[-1].who, "a touch on a call chooses the plane it came from")
 	# the map fills a blank it knows, and a finger beside it loses nothing
-	Settings.set_v("game/help", "controller", false); Game.select(null); brain._drafts.clear(); var y: Aircraft = _until(func(q): return q.request == &"CROSS" and not PanelCommon.sos(q)); if y != null:
+	Settings.set_v("game/help", "controller", false); Game.select(null); brain._drafts.clear(); var y: Aircraft = null if desk != &"TWR" else _until(func(q): return q.request == &"CROSS" and not PanelCommon.sos(q)); if y != null:
 		Game.select(y); brain.clear(); brain.pick("CROSS"); if brain.cmd_of("CROSS").size() > 0:
 			ok(str(brain.cmd_of("CROSS").get("runway", "")) == StripLogic.cross_runway(y), "the runway he has asked for stands in the answer: %s" % [brain.stack]); var pair: String = Airport.RWY[StripLogic.cross_runway(y)].pair
 			for o in ["09L", "27R", "09R", "27L"]: if not o in pair.split("/"): brain.set_value("runway", o)
@@ -73,7 +73,8 @@ func _behaves() -> void:
 			page.field.click(Vector2(1200, 880)); ok(Game.selected == y and not brain.stack.is_empty(), "a touch beside the runways loses nothing of a half filled order"); brain.clear()
 	Settings.set_v("game/help", "trainee", false); Game.select(x); brain.clear()
 	# Field | Air: only the one that is shown works
-	page.set_mode("air"); await _frames(3); ok(page.air.is_visible_in_tree() and not page.field.is_visible_in_tree(), "Air shows the radar"); page.set_mode("field"); page.unfold(true); ok(page.status.visible, "the top line unfolds"); page.unfold(false)
+	if desk == &"TWR": page.set_mode("air"); await _frames(3); ok(page.air.is_visible_in_tree() and not page.field.is_visible_in_tree(), "Air shows the radar"); page.set_mode("field")
+	page.unfold(true); ok(page.status.visible, "the top line unfolds"); page.unfold(false)
 	await _asked_for(); await _card_and_labels(); await _all_orders()
 	# say it, with the card and with the big key
 	for way in ["card", "radio"]:
@@ -86,6 +87,7 @@ func _behaves() -> void:
 
 ## What a pilot has asked for by name is filled in, also for a controller who decides the rest alone.
 func _asked_for() -> void:
+	if desk != &"TWR": return
 	Settings.set_v("game/help", "controller", false)
 	for q in [[&"CROSS", "CROSS", func(a): return StripLogic.cross_runway(a)], [&"TAKEOFF", "TAKEOFF", func(a): return a.assigned_runway], [&"LANDING", "LAND", func(a): return a.approach_runway]]:
 		Game.select(null); brain._drafts.clear(); var y: Aircraft = _until(func(a): return a.request == q[0] and not PanelCommon.sos(a)); if y == null: print("  nobody asked for ", q[0]); continue
@@ -101,11 +103,11 @@ func _card_and_labels() -> void:
 			Game.select(x); await _now(); var c: Rect2 = page.card_rect(); if page.chosen() == null: continue
 			ok(page.answer.keys.size() in range(1, 5), "%d keys on the card of %s" % [page.answer.keys.size(), x.callsign]); ok(page.answer.visible and Rect2(page.LIST, page.TOP, 2400 - page.LIST, 1040 - page.TOP - page.FOOT).grow(1.0).encloses(c), "the card of %s lies outside: %s" % [x.callsign, c])
 			var p: Vector2 = page.spot(x); ok(p == Vector2.INF or not c.has_point(p), "the card lies on its own plane %s" % x.callsign); for k: Dictionary in page.answer.keys: ok(not k.has("r") or Rect2(Vector2.ZERO, c.size).encloses(k.r), "the key %s sticks out of the card" % k.text)
-			seen += 1; for id in page.field._spots: if id != x.id and c.has_point(page.field._spots[id] + page.field.position) and not page.field._quiet(Sim.by_id(id)): over += 1
-		Game.select(null); await _now(); var l: Dictionary = page.field.labels.rects; var ids := l.keys()
+			seen += 1; for b: Aircraft in Sim.aircraft: if b != x and page.spot(b) != Vector2.INF and c.has_point(page.spot(b)) and not (b.phase == Aircraft.Phase.PARKED and b.request == &""): over += 1
+		Game.select(null); await _now(); var l: Dictionary = page.the_map().labels.rects; var ids := l.keys()
 		for i in ids.size():
 			for j in range(i + 1, ids.size()): if l[ids[i]].grow(-2.0).intersects(l[ids[j]].grow(-2.0)): hid += 1
-			for id in page.field._spots: if l[ids[i]].grow(-4.0).has_point(page.field._spots[id]): hid += 1
+			for b: Aircraft in Sim.aircraft: if page.the_map().spot(b) != Vector2.INF and l[ids[i]].grow(-4.0).has_point(page.the_map().spot(b)): hid += 1
 		_run(20.0)
 	ok(over <= seen / 12, "%d of %d cards lie on another plane" % [over, seen]); ok(hid == 0, "%d labels lie on another one or on a plane" % hid); print("  %d cards looked at, %d over a plane" % [seen, over])
 
@@ -134,7 +136,7 @@ func _all_orders() -> void:
 func _pictures(a: Dictionary) -> void:
 	Settings.set_v("game/help", a.get("help_level", "trainee"), false); RenderingServer.render_loop_enabled = false; view.render_target_update_mode = SubViewport.UPDATE_ALWAYS; side.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	for s: String in a.get("shots", "normal,talk,nobody,orders,air,wind").split(","):
-		Game.select(null); brain._drafts.clear(); page.set_mode("field"); page.unfold(false); var x: Aircraft = null
+		Game.select(null); brain._drafts.clear(); page.set_mode(page.MAPS[desk][0]); page.unfold(false); var x: Aircraft = null
 		match s:
 			"normal": # two wait, the first is chosen
 				for i in 1200:
@@ -149,7 +151,7 @@ func _pictures(a: Dictionary) -> void:
 				x = _until(func(q): return q.request != &""); Game.select(x)
 			"trouble": x = _until(func(q): return q.is_arrival and not q.on_ground and q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) < 8.0); if x != null: print("trouble: ", Sim.events.trigger("engine", {"ac": x, "fire": true})); _run(45.0); var l := Sim.aircraft.filter(func(q): return PanelCommon.sos(q)); x = l[0] if not l.is_empty() else x; Game.select(x)
 			"orders": x = _until(func(q): return q.phase == Aircraft.Phase.LINED_UP or q.phase == Aircraft.Phase.FINAL); Game.select(x); await _frames(2); brain.clear(); brain.close_editor()
-			"air": page.set_mode("air"); Game.select(_until(func(q): return not q.on_ground))
+			"air": page.set_mode("air" if desk == &"TWR" else page.mode); Game.select(_until(func(q): return not q.on_ground))
 			"wind": page.unfold(true)
 		if s != "nobody" and Game.selected == null and s != "wind": print("nobody found for ", s)
 		for i in 30: await tree.create_timer(0.03).timeout

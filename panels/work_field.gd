@@ -227,7 +227,7 @@ func _draw_over() -> void:
 	if opt.routes: # who asks to cross: a dotted line over the runway to where he goes
 		for a: Aircraft in Sim.aircraft: if a.request == &"CROSS" and a.controller == position_id and _spots.has(a.id): _across(a, UiKit.WAIT)
 	if sel != null and _spots.has(sel.id):
-		var plan: Array = Way.of(b) if talk else []; if sel.on_ground: var w := _path(sel) if plan.size() < 2 else [sel.pos] + plan; if w.size() > 1: f.way(over, w, UiKit.ON)
+		var plan: Array = Way.of(b) if talk else []; if sel.on_ground and not on.has("CROSS"): var w := _path(sel) if plan.size() < 2 else [sel.pos] + plan; if w.size() > 1: f.way(over, w, UiKit.ON)
 		if plan.size() > 1: _goal(b, plan)
 		if on.has("CROSS"): _across(sel, UiKit.ON)
 		if (on.has("TAKEOFF") or on.has("LUAW")) and Airport.RWY.has(sel.assigned_runway): _way_out(sel, on.get("TAKEOFF", {}), on.has("TAKEOFF"))
