@@ -13,7 +13,7 @@ var _spin := 0.0
 func setup(t: Node3D, id: StringName, visual: Node3D, idle: Transform3D, desk: Transform3D) -> void:
 	tower = t; pos_id = id; name = "Chair_" + String(id); transform = idle; _desk = desk
 	collision_layer = 1; collision_mask = 1 | 32; motion_mode = CharacterBody3D.MOTION_MODE_FLOATING; set_meta("chair", self)
-	add_child(visual); visual.rotation.y = randf_range(-0.2, 0.2)
+	add_child(visual); visual.rotation.y = clampf(angle_difference(idle.basis.get_euler().y, desk.basis.get_euler().y), -0.2, 0.2)      # a little towards its desk: turned by chance the back stood before a screen
 	var cs := CollisionShape3D.new(); var c := CylinderShape3D.new(); c.radius = 0.25; c.height = 0.85; cs.shape = c; cs.position.y = 0.50; add_child(cs)
 	var it := Interactable.new("Sit down"); it.name = "Sit"; var s := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(0.58, 1.1, 0.58); s.shape = b; s.position.y = 0.75; it.add_child(s); add_child(it)
 	it.used.connect(func(p): if p.has_method("sit"): p.sit(self))
@@ -53,6 +53,7 @@ func _floor() -> float:
 ## Rolls under the person; returns the eye position to use (tower space).
 func take() -> void:
 	occupied = true; set_physics_process(false); $Sit.enabled = false; $Sit.collision_layer = 0; collision_layer = 0
+	create_tween().tween_property(get_child(0), "rotation:y", 0.0, 0.5)      # straight under whoever sits in it
 	if near_desk(): _glide(_desk)
 
 ## stay: it was rolled somewhere and remains there

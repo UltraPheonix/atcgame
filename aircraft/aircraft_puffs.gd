@@ -5,21 +5,22 @@ extends MultiMeshInstance3D
 const N := 900
 var now := 0.0
 var head := 0
+var _wind := Vector3.ZERO      ## a puff keeps the wind it was born into: with that of now a gust would push the whole cloud about
 var mat := ShaderMaterial.new()
 var last_life := 0.0
 
 func _init() -> void:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; var q := QuadMesh.new(); mm.mesh = q; mm.instance_count = N
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; var q := QuadMesh.new(); mm.mesh = q; mm.instance_count = N
 	mm.custom_aabb = AABB(Vector3(-20000, -100, -20000), Vector3(40000, 6000, 40000)); multimesh = mm
 	mat.shader = preload("res://aircraft/puffs.gdshader"); material_override = mat; cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; gi_mode = GeometryInstance3D.GI_MODE_DISABLED; visible = false
 	for i in N: mm.set_instance_transform(i, Transform3D(Basis(Vector3.ZERO, Vector3(-1000, 1, 0), Vector3.ZERO), Vector3.ZERO))
 
 func advance(dt: float, wind: Vector3) -> void:
-	now += dt; visible = now < last_life
-	if visible: mat.set_shader_parameter("now", now); mat.set_shader_parameter("wind", wind)
+	now += dt; _wind = wind; visible = now < last_life
+	if visible: mat.set_shader_parameter("now", now)
 
 func spawn(p: Vector3, vel: Vector3, life: float, s0: float, s1: float, col: Color, kind: int) -> void:
-	multimesh.set_instance_transform(head, Transform3D(Basis(vel, Vector3(now, life, randf()), Vector3(s0, s1, float(kind))), p)); multimesh.set_instance_color(head, col)
+	multimesh.set_instance_transform(head, Transform3D(Basis(vel, Vector3(now, life, randf()), Vector3(s0, s1, float(kind))), p)); multimesh.set_instance_color(head, col); multimesh.set_instance_custom_data(head, Color(_wind.x, _wind.y, _wind.z, 0.0))
 	head = (head + 1) % N; last_life = maxf(last_life, now + life)
 
 ## Sheets above both wings and four crossed ribbons trailing from the flap ends.

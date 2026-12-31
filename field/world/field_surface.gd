@@ -173,4 +173,4 @@ func paint(f: AirportField, sky: Dictionary) -> void:
 	var on := cover > 0.015
 	for p in _passes:
 		if (p[0].material_overlay != null) != on: p[0].material_overlay = p[1] if on else null
-		if on: p[1].set_shader_parameter("cover", cover); p[1].set_shader_parameter("t", fposmod(_t, 7200.0)); p[1].set_shader_parameter("dry_snow", loose)
+		if on: p[1].set_shader_parameter("cover", cover); p[1].set_shader_parameter("dry_snow", loose)

@@ -48,8 +48,8 @@ def light_desk(sc, b):
 
 
 WINDOWS = [   # id, two lines, lamp colour, alarms that light it: ids of Building, of the machine rooms (systems/machines) and of the room itself
-    ("mains", ["Mains", "failed"], "red", ["mains", "lines", "transformer"]), ("generator", ["Generator", "check"], "amber", ["gen_fail", "gen_on", "gen2_fail", "gen2_on"]), ("battery", ["On", "battery"], "amber", ["battery", "battery_low", "strings"]), ("fuel", ["Fuel", "low"], "amber", ["fuel", "fuel2", "fuel_store"]),
-    ("shed", ["Lights", "shed"], "amber", ["shed"]), ("breaker", ["Breaker", "tripped"], "amber", ["breaker"]), ("heat", ["Room", "too hot"], "red", ["rack_hot"]), ("machines", ["Machines", "check"], "amber", ["chillers", "water", "cooling_unit"]),
+    ("mains", ["Mains", "failed"], "red", ["mains", "lines"]), ("generator", ["Generator", "check"], "amber", ["gen_fail", "gen_on", "gen2_fail", "gen2_on"]), ("battery", ["On", "battery"], "amber", ["battery", "battery_low", "strings"]), ("fuel", ["Fuel", "low"], "amber", ["fuel", "fuel2", "fuel_store"]),
+    ("shed", ["Lights", "shed"], "amber", ["shed"]), ("breaker", ["Breaker", "tripped"], "amber", ["breaker"]), ("heat", ["Room", "too hot"], "red", ["rack_hot"]), ("machines", ["Machines", "check"], "amber", ["chillers", "water", "cooling_unit", "transformer"]),
     ("server", ["Computer", "stopped"], "amber", ["server", "recorder", "cards"]), ("network", ["Network", "down"], "red", ["network", "fibre"]), ("screens", ["Screens", "cameras"], "amber", ["display", "cameras", "cams"]), ("radio", ["Radio", "failed"], "red", ["radio", "transmitters", "aerials"]),
     ("radar", ["Radar", "or wind"], "amber", ["radar_drive", "radar_tx", "masts", "cloud"]), ("runway_lights", ["Runway", "lights off"], "red", ["runway_lights"]), ("fire", ["Fire", ""], "red", ["fire", "smoke", "fire_pump"]), ("door", ["Door", "open"], "white", ["door", "doors"])]
 

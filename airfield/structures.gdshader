@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 
 global uniform float g_night;
+uniform float power = 1.0; uniform float fog_day = 0.0;      // of what is lit from inside (GLOW), see af_signs.gd
 global uniform float g_wetness;
 #include "res://world/murk.gdshaderinc"
 #include "res://world/photo.gdshaderinc"
@@ -123,7 +124,7 @@ void fragment() {
 		col = base * (1.0 + (hash(floor(UV / 3.0)) - 0.5) * 0.07 + (nz.r - 0.5) * 0.18 - 0.16 * smoothstep(0.55, 0.85, streak.r)) * (1.0 - 0.4 * j) * (1.0 - 0.26 * smoothstep(1.5, 0.0, wp.y + nz.g * 0.6));
 		vec2 po = vec2(hash(floor(UV / 3.0) + 3.0), hash(floor(UV / 3.0) + 9.0)) * 5.0; col *= mix(vec3(1.0), photo_tone(cast_a, UV * cast_s + po, ux * cast_s, uy * cast_s), 0.9); vec2 cn = textureGrad(cast_n, UV * cast_s + po, ux * cast_s, uy * cast_s).rg * 2.0 - 1.0; hu = -cn.x * 0.9 + 0.9 * rl_joint(UV.x, 3.0, 0.02, px.x); hv = cn.y * 0.9 + 0.9 * rl_joint(UV.y, 3.0, 0.02, px.y);   // every panel cast on its own
 	} else if (k == 5) { // luminous
-		col = base * 0.8; emis = base * mix(0.03, 1.0, g_night) * max(glow, 0.2) * 1.5 * (0.80 + 0.35 * nz.b); rough = 0.4;   // tubes behind a painted sheet: even, not blinding
+		col = base * 0.8; emis = base * mix(0.03, 1.0, max(g_night, fog_day)) * power * max(glow, 0.2) * 1.5 * (0.80 + 0.35 * nz.b); rough = 0.4;   // tubes behind a painted sheet: even, not blinding
 	} else if (k == 6) { // paint
 		// painted steel: strong colours bleach in the sun, rain leaves streaks, mud splashes the foot
 		float gy = dot(base, vec3(0.30, 0.59, 0.11)); col = mix(base, vec3(gy * 1.15 + 0.02), 0.14 + 0.16 * nz.g); col *= 1.0 + (nz.r - 0.5) * 0.12 - 0.12 * smoothstep(0.5, 0.85, streak.r) - 0.16 * smoothstep(0.7, 0.0, wp.y); rough = 0.40 + 0.16 * nz.b - 0.6 * worn; spec = 0.5; col *= mix(vec3(1.0), age, 0.55); float dent = 1.0 - smoothstep(0.1, 0.5, bigpx); hu = (nz.b - 0.5) * 0.012 * dent; hv = (nz.g - 0.5) * 0.012 * dent;

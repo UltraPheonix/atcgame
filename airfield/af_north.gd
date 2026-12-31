@@ -60,7 +60,7 @@ func _heli(k: AfKit) -> void:
 	var red := HeliView.make(Color("d8322a"), Color("f4f4f0")); _take(k, red, Transform3D(Basis(Vector3.UP, 2.6), Vector3(c.x - 18, 0, c.z + 42))); red.free()
 	var yel := HeliView.make(Color("e0a81c"), Color("1c2a3a")); _take(k, yel, Transform3D(Basis(Vector3.UP, 3.3), Vector3(c.x - 1.5, 0, z1 + 4.5))); yel.free()
 	for x in [-21.0, -7.0, 7.0, 21.0]: _lamp(Vector3(c.x + x, 8.3, z1 + 0.6), false)
-	_lamp(Vector3(c.x + 30.5, 5.0, c.z + 13.6)); lt.lamp(Vector3(c.x + 34, 17.6, c.z + 5), AfLights.RED, 0.8, AfLights.OBSTRUCTION); _sock(k, Vector3(c.x + 62, 0, c.z + 44))
+	_lamp(Vector3(c.x + 30.5, 5.0, c.z + 13.6)); lt.lamp(Vector3(c.x + 34, 17.6, c.z + 5), AfLights.RED, 0.8, AfLights.OBSTRUCTION)
 
 func _fire(k: AfKit) -> void:
 	var c := FIRE; var z1 := c.z + 12.0
@@ -87,7 +87,6 @@ func _club(k: AfKit) -> void:
 	for x in [-5.9, 0.0, 5.9]: k.beam(Vector3(c.x - 96 + x, 0.4, c.z + 15.8), Vector3(c.x - 96 + x, 3.1, c.z + 15.8), 0.14, B.WHITE, A.PAINT)
 	k.box(Vector3(c.x - 96, 3.1, c.z + 13.1), Vector3(12.6, 0.16, 6.2), Color(0.16, 0.16, 0.17), A.PAINT); _lamp(Vector3(c.x - 96, 2.9, c.z + 13))
 	for q in [[-60, 28, 20.0], [-38, 30, -15.0], [-12, 27, 8.0], [22, 30, 30.0], [52, 28, -22.0]]: _glider(k, Vector3(c.x + q[0], 0, c.z + q[1]), q[2])
-	_sock(k, Vector3(c.x + 92, 0, c.z + 34))
 
 ## A small plane tied down, seen from a kilometre away: body, high wing, tail.
 func _glider(k: AfKit, p: Vector3, hdg: float) -> void:
@@ -115,9 +114,6 @@ func _boats(k: AfKit) -> void:
 	for i in 4: _shed(k, Vector3(c.x - 24 + i * 12.5, 0, c.z), Vector3(9, 3.8, 14), 3.4, [BARN, OCHRE, BARN, Color(0.84, 0.83, 0.79)][i], A.CORRUGATED, [Color(0.22, 0.22, 0.23), Color(0.40, 0.17, 0.12)][i % 2]); k.wall(Vector2(c.x - 26.6 + i * 12.5, c.z + 7.05), Vector2(c.x - 21.4 + i * 12.5, c.z + 7.05), 0.0, 3.4, B.WHITE if i != 3 else BARN, A.DOOR, 2.6); _lamp(Vector3(c.x - 24 + i * 12.5, 4.2, c.z + 7.6))
 	var b := c + Vector3(24, 0, 15); k.box(b + Vector3(0, 0.9, 0), Vector3(2.7, 1.3, 9.0), B.ORANGE, A.CARPAINT); k.box(b + Vector3(0, 2.2, -0.6), Vector3(2.0, 1.7, 2.8), B.WHITE, A.CARPAINT); k.box(b, Vector3(2.0, 0.6, 5.0), B.DARK, A.PAINT)
 	for i in 3: k.box(c + Vector3(-31 + i * 0.4, 0, 10 + i * 2.2), Vector3(3.4, 0.9, 1.6), Color(0.52, 0.40, 0.27), A.PLAIN)
-
-func _sock(k: AfKit, p: Vector3) -> void:
-	k.beam(p, p + Vector3(0, 8.5, 0), 0.16, B.WHITE, A.PAINT); k.beam(p + Vector3(0.2, 8.3, 0), p + Vector3(3.6, 7.6, 0.4), 0.75, B.ORANGE, A.PAINT)
 
 func _cars() -> void:
 	var land := AfLandside; var xf := []; var cl := []; var rng := RandomNumberGenerator.new(); rng.seed = 12

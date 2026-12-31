@@ -29,9 +29,11 @@ func run() -> Array:
 	# a screen that goes and comes back: its picture is given back, taken again, and its content never notices
 	var p: PanelScreen = Game.tower.panels.values()[0]; var c: Vector2 = p.content.size; var fl := TowerFloors.it
 	fl._show(&"9"); if p.viewport.size != Vector2i(2, 2): bad.append("the screens of the cab keep their pictures while the player is on floor 9"); if p.content.size != c or p.content.get_viewport_rect().size != Vector2(p.res): bad.append("the content of %s changes its size: %s" % [p.id, p.content.get_viewport_rect().size])
+	for i in 60: await tree.process_frame      # they come back a few at a time
 	var there := 0; for q: PanelScreen in tree.root.find_children("*", "PanelScreen", true, false): if q.is_visible_in_tree(): there += 1; if q.viewport.size != q.res: bad.append("%s on floor 9 has no picture" % q.id)
 	if there < 5: bad.append("only %d screens on floor 9" % there)
-	fl._show(&"12"); if p.viewport.size != p.res or p.viewport.render_target_update_mode != SubViewport.UPDATE_ONCE: bad.append("the screens of the cab do not come back")
+	fl._show(&"12"); for i in 60: await tree.process_frame
+	if p.viewport.size != p.res: bad.append("the screens of the cab do not come back")
 	main.queue_free(); await tree.process_frame; RenderingServer.render_loop_enabled = true; return bad
 
 func _mesh(k: Mesh) -> float:

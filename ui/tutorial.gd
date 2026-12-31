@@ -50,6 +50,8 @@ func brain() -> Node:
 		_brain = UiKit.composer(); if _brain != null: _brain.graded.connect(func(r: Dictionary) -> void: for q in r.get("types", []): _said["%d %s" % [r.ac.id, q]] = Sim.time)
 	return _brain
 
+func _back() -> void: _up = false; _stood = Vector3.INF; _learn("walk")
+
 func _learn(l: String) -> void:
 	learnt[l] = int(learnt.get(l, 0)) + 1
 	if learnt[l] == 1: _praise = l; _praise_t = 2.2; Bus.ui_sound.emit("confirm")
@@ -107,7 +109,9 @@ func _coach(ac: Aircraft, order: String) -> Dictionary:
 	var b := brain(); var l := _lesson(ac, order); if order == "LUAW": l = "takeoff"
 	var c := {"lesson": l, "title": TITLE.get(l, "Somebody needs you"), "body": wants(ac, order), "ac": ac, "t": order}
 	if b == null: return c
-	if not b.at_desk(&"TWR"): c.merge({"kind": "desk", "key": "3", "act": "Back to the Tower desk"}); return c
+	if not b.at_desk(&"TWR"):
+		var in_screen := is_instance_valid(Game.player) and str(Game.player.get("focused_panel_id")) != ""      # there the numbers are the metal keys below the screen
+		c.merge({"kind": "desk", "key": "Esc", "act": "Lean back from this screen first"} if in_screen else {"kind": "desk", "key": "3", "act": "Back to the Tower desk"}); return c
 	if int(learnt.get(l, 0)) >= HELP and l != "": c.merge({"kind": "alone", "act": "You know how this goes"}); return c      # who waits, and nothing else
 	if Game.selected != ac or b.ac != ac: c.merge({"kind": "select", "key": "F", "act": "Pick the plane that calls"}); return c
 	if not b.stack.is_empty() and b.cmd_of(order).is_empty(): c.merge({"kind": "undo", "key": "Backspace", "act": "Take the other order back"}); return c
@@ -128,7 +132,7 @@ func _quiet() -> Dictionary:
 	var hold: Array = Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.controller == &"TWR" and a.phase in [P2.HOLD_SHORT, P2.VACATING] and a.request != &"")
 	if best != null and eta < 60.0: return {"lesson": "", "kind": "watch", "title": "Watch it land", "body": "%s touches down in %s. It comes from the right." % [best.callsign, UiKit.mmss(eta)] if Airport.RWY[best.assigned_runway].hdg > 180.0 else "%s touches down in %s. It comes from the left." % [best.callsign, UiKit.mmss(eta)], "key": "B", "act": "Binoculars, and again to put them away"}
 	if not hold.is_empty(): return {"lesson": "", "kind": "wait", "title": "Not yet", "body": "%s is ready, but the runway is not free or the air behind the last plane is still rough." % hold[0].callsign, "act": "Wait a moment"}
-	return {"lesson": "", "kind": "wait", "title": "All quiet", "body": "Nobody needs you now.%s" % (" The next one, %s, lands in %s." % [best.callsign, UiKit.mmss(eta)] if best != null and eta < 900.0 else ""), "key": "]", "act": "Let the time run faster"}
+	return {"lesson": "", "kind": "wait", "title": "All quiet", "body": "Nobody needs you now.%s" % (" The next one, %s, lands in %s." % [best.callsign, UiKit.mmss(eta)] if best != null and eta < 900.0 else ""), "key": Controls.sign_on(KEY_BRACKETRIGHT), "act": "Let the time run faster"}
 
 # ------------------------------------------------------------------ time
 func _process(d: float) -> void:
@@ -141,8 +145,10 @@ func _process(d: float) -> void:
 	var pl: Object = Game.player
 	if is_instance_valid(pl) and pl.get("seated") == null and t > 3.0:
 		if _stood == Vector3.INF: _stood = pl.global_position
-		_up = pl.global_position.distance_to(_stood) > 1.2 or _up
-	elif _up: _up = false; _stood = Vector3.INF; _learn("walk")
+		var near: bool = brain() != null and brain().at_desk(&"TWR")      # key 3 brings him back on his feet, not into the chair: in reach of the desk is back
+		if not _up: _up = pl.global_position.distance_to(_stood) > 1.2 and not near
+		elif near and not pl.get("_gliding"): _back()
+	elif _up: _back()
 	else: _stood = Vector3.INF
 	if _next <= 0.0:
 		_next = 0.25; _rescue(); _task = task(); if learnt.size() >= LESSONS.size() and _end < 0.0 and _praise_t < 0.0: _end = 20.0

@@ -34,7 +34,7 @@ MACLIST=$OUT/mac.txt; WINLIST=$OUT/windows.txt      # what each half is made of:
 # Godot of the right version
 godot() {
   if [ -z "${GODOT:-}" ]; then
-    for GODOT in .tools/godot .tools/Godot.app/Contents/MacOS/Godot "$(command -v godot || true)"; do [ -n "$GODOT" ] && [ -x "$GODOT" ] && break; done
+    for GODOT in .tools/godot .tools/Godot.app/Contents/MacOS/Godot "$(type -P godot || true)"; do [ -n "$GODOT" ] && [ -x "$GODOT" ] && break; done
   fi
   [ -n "$GODOT" ] && command -v "$GODOT" >/dev/null || die "no Godot here: tools/get_tools.sh mac or windows"
   case "$("$GODOT" --version 2>/dev/null | tail -n 1)" in 4.7.2.stable.*) ;; *) die "$GODOT is not Godot 4.7.2";; esac
@@ -141,7 +141,9 @@ P
   check_windows; [ -n "${KEEP:-}" ] || rm -rf build/windows      # KEEP=1 leaves the unpacked game there
 }
 check_windows() {
-  same "$WINLIST" file size sha256; same "$WINLIST" zip zip_size zip_sha256
+  same "$WINLIST" file size sha256
+  [ -s "$OUT/$WZIP" ] || { echo "good: $OUT/$SETUP (the game to unpack by hand is not here, only the setup)"; return 0; }      # built on another computer and only the setup brought over
+  same "$WINLIST" zip zip_size zip_sha256
   python3 -I - "$OUT/$WZIP" "$OUT/$SETUP" "$V" <<'P'
 import os, struct, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1]); n = {i.filename: i for i in z.infolist()}; A = "Halden Tower/"; bad = []; V = sys.argv[3]
@@ -195,6 +197,7 @@ publish() {
   case "$id" in ''|*[!0-9]*) die "GitHub gave no number for the release";; esac
   want=""
   for f in "$ZIP" "$DMG" "$SETUP" "$WZIP" latest.txt; do
+    [ "$f" != "$WZIP" ] || [ -s "$OUT/$f" ] || continue
     gh api --method POST -H 'Content-Type: application/octet-stream' "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=$f" --input "$OUT/$f" --jq '"uploaded \(.name) \(.size)"' || hidden "$f could not be uploaded"
     want="$want$f $(size "$OUT/$f")
 "

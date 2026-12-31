@@ -26,6 +26,7 @@ const DEFAULTS := {
 	"game/tags": false,            # callsign tags on every aircraft out of the window (off: only the one you aim at or selected)
 	"game/helpers": false,         # flat status strip and callers list over the view (off: use the screens in the tower)
 	"game/hints": true,
+	"game/learnt": {},             # hint -> how often the player has done it: after a few times it is not shown any more (tower/player.gd hint_for)
 	"game/prepared": "",           # version and graphics card the game has been shown with to the end: after that a start is quick (core/main.gd)
 	"game/updates": true,          # the finished game asks GitHub once per start whether there is a newer version (core/updates.gd)
 	"game/readback_errors": true,

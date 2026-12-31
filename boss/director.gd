@@ -15,7 +15,7 @@ var _recent := {}                        ## kind -> time
 var _story := 0.0                        ## s until the next serious emergency
 const STORY_MIN := {"easy": [48.0, 75.0], "normal": [34.0, 62.0], "hard": [17.0, 34.0]}
 
-func _init(brain: BossBrain) -> void: b = brain; _large = b.rng.randf_range(20.0, 40.0) * 60.0; _story = b.rng.randf_range(9.0, 30.0) * 60.0; log.append({"t": 0.0, "phase": phase})
+func _init(brain: BossBrain) -> void: b = brain; _large = b.rng_next.randf_range(20.0, 40.0) * 60.0; _story = b.rng_next.randf_range(9.0, 30.0) * 60.0; log.append({"t": 0.0, "phase": phase})
 
 func tick(dt: float) -> void:
 	if b.lesson.calm(): return
@@ -23,33 +23,35 @@ func tick(dt: float) -> void:
 	if _story <= 0.0: _story_comes()
 	if left <= 0.0: _turn()
 	if _next <= 0.0 and phase != "breather":
-		var n: int = b.incidents.list.size()
+		var n: int = b.incidents.for_boss().size()
 		if n >= b.lv.many + 3.0: _next = 20.0                    # enough for anybody: first the ones that are open
 		else:
-			_next = (b.lv.build if phase == "build" else b.lv.peak) * b.rng.randf_range(0.55, 1.45) * (1.0 + maxf(0.0, n - b.lv.many) * 0.18) * lerpf(1.35, 0.8, b.upkeep.mean_risk())
-			var k := choose(); if k != "" and not b.incidents.start(k, {}, [], _why(k)).is_empty(): made += 1; _recent[k] = b.time
+			_next = (b.lv.build if phase == "build" else b.lv.peak) * b.rng_next.randf_range(0.55, 1.45) * (1.0 + maxf(0.0, n - b.lv.many) * 0.18) * lerpf(1.35, 0.8, b.upkeep.mean_risk())
+			var k := choose(); if k != "" and not b.incidents.start(k, {}, [], _why(k), {}, true).is_empty(): made += 1; _recent[k] = b.time
 	if _large <= 0.0:
-		_large = 45.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng.randf() < 0.3): return
-		var l := BossKinds.LARGE.duplicate(); l.shuffle(); l.sort_custom(func(x, y): return _recent.get(x, -9e9) < _recent.get(y, -9e9))
-		for k in l: if b.incidents.can(k) and b.time - _recent.get(k, -9e9) > 2400.0 and b.rng.randf() < BossKinds.K[k].w: if not b.incidents.start(k).is_empty(): _recent[k] = b.time; _large = b.rng.randf_range(b.lv.large[0], b.lv.large[1]) * 95.0; return
+		_large = 45.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng_next.randf() < 0.3): return
+		var l := b.mixed(BossKinds.LARGE, b.rng_next); l.sort_custom(func(x, y): return _recent.get(x, -9e9) < _recent.get(y, -9e9))
+		for k in l: if b.incidents.can(k) and b.time - _recent.get(k, -9e9) > 2400.0 and b.rng_next.randf() < BossKinds.K[k].w: if not b.incidents.start(k).is_empty(): _recent[k] = b.time; _large = b.rng_next.randf_range(b.lv.large[0], b.lv.large[1]) * 95.0; return
 ## About one an hour. Which one: what weather, hour and machines ask for, and never the one of last time
 func _story_comes() -> void:
-	_story = 40.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng.randf() < 0.25): return
+	_story = 40.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng_next.randf() < 0.25): return
 	var pool := {}; var sum := 0.0
 	for k: String in BossKinds.STORY:
 		var d: Dictionary = BossKinds.K[k]; if b.time - float(_recent.get(k, -9e9)) < 9000.0 or not b.incidents.can(k): continue
 		var v: float = d.w * cause(d.get("when", "")); if k == "intruder" and (Sim.hour < 6.0 or Sim.hour > 19.0): v *= 1.8
 		pool[k] = v; sum += v
-	var r := b.rng.randf() * sum
+	var r := b.rng_next.randf() * sum
 	for k: String in pool: r -= pool[k]; if r <= 0.0: if not b.incidents.start(k).is_empty(): went(k); return
 ## One has begun, by itself or because of something else
-func went(k: String) -> void: _recent[k] = b.time; var m: Array = STORY_MIN.get(b.level, STORY_MIN.normal); _story = b.rng.randf_range(m[0], m[1]) * 60.0
+func went(k: String) -> void: _recent[k] = b.time; var m: Array = STORY_MIN.get(b.level, STORY_MIN.normal); _story = b.rng_next.randf_range(m[0], m[1]) * 60.0
+## Something has come in the place of the next problem (a no that has a price, a spare that fails too): nothing ever comes on top
+func took() -> void: _next = maxf(_next, 0.0) + (b.lv.build if phase == "build" else b.lv.peak)
 func _turn() -> void:
-	phase = {"build": "peak", "peak": "breather", "breather": "build"}[phase]; if phase == "breather" and b.level != "easy" and b.rng.randf() < 0.3: phase = "build"      # one cannot count on a pause
+	phase = {"build": "peak", "peak": "breather", "breather": "build"}[phase]; if phase == "breather" and b.level != "easy" and b.rng_next.randf() < 0.3: phase = "build"      # one cannot count on a pause
 	waves += int(phase == "peak")
-	left = {"build": b.rng.randf_range(100.0, 280.0), "peak": b.rng.randf_range(150.0, 440.0), "breather": b.rng.randf_range(40.0, 130.0)}[phase]; log.append({"t": b.time, "phase": phase})
+	left = {"build": b.rng_next.randf_range(100.0, 280.0), "peak": b.rng_next.randf_range(150.0, 440.0), "breather": b.rng_next.randf_range(40.0, 130.0)}[phase]; log.append({"t": b.time, "phase": phase})
 	if phase == "breather": _next = 0.0
-	elif phase == "build": _next = b.rng.randf_range(5.0, 40.0)
+	elif phase == "build": _next = b.rng_next.randf_range(5.0, 40.0)
 
 func choose() -> String:
 	var pool := {}; var sum := 0.0
@@ -59,7 +61,7 @@ func choose() -> String:
 		if b.incidents.list.any(func(i): return i.system == d.sys and d.sys != ""): v *= 0.15
 		if v <= 0.0 or not b.incidents.can(k): continue
 		pool[k] = v; sum += v
-	var r := b.rng.randf() * sum
+	var r := b.rng_next.randf() * sum
 	for k in pool: r -= pool[k]; if r <= 0.0: return k
 	return ""
 func stage() -> int: return 2 if b.time > 720.0 else (1 if b.time > 360.0 else 0)

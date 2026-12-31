@@ -280,7 +280,7 @@ static func tip(rep: Dictionary) -> String:
 				if worst != "": return "The longest wait was %d seconds, for %s. Press F after every call, it takes you to the most urgent caller." % [roundi(x), worst]
 				return "Press F after every call, it takes you to the most urgent caller. Even \"stand by\" keeps a pilot calm."
 			"accuracy":
-				if c.get("readbacks_missed", 0) * 9.0 >= float(c.get("wrong_clearances", 0)) / maxf(c.get("clearances", 1), 1.0) * 120.0 and c.get("readbacks_missed", 0) > 0: return "Read along while the pilot repeats your words. If one number differs, press Correct."
+				if c.get("readbacks_missed", 0) * 9.0 >= float(c.get("wrong_clearances", 0)) / maxf(c.get("clearances", 1), 1.0) * 120.0 and c.get("readbacks_missed", 0) > 0: return "Read along while the pilot repeats your words. If one number differs, touch \"No, correct it\" at once."
 				if c.get("wrong_clearances", 0) > 0: return "Compare the flight plan with the strip before you read out a clearance: route, height, code."
 				return "Keep a plane until it has done what you asked, then send it to the next frequency."
 	for g in rep.get("goals", []): if not g.done and g.near >= 0.6: return goal_tip(g)

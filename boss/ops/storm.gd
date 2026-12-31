@@ -100,7 +100,7 @@ func _hits() -> void:
 	if not ready("carts"): l.append("box")
 	if not ready("bridges"): l.append("stairs")
 	if not ready("drains"): l.append("water")
-	var luck := ["roof", "glass", "lamps"]; luck.shuffle(); l.shuffle(); if p == "edge": l = l.slice(0, 2); luck = luck.slice(0, 1)
+	var luck := b.mixed(["roof", "glass", "lamps"]); l = b.mixed(l); if p == "edge": l = l.slice(0, 2); luck = luck.slice(0, 1)
 	else: l = l.slice(0, 4); luck = luck.slice(0, 2)
 	var t := 15.0; for id: String in l + luck: later(t, "strike", id); t += span(18.0, 60.0)
 	later(span(30.0, 90.0), "hit_plane"); if rnd(0.6): later(span(20.0, 120.0), "flicker")

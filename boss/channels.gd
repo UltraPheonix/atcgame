@@ -50,12 +50,12 @@ var _letter := ""
 func _init(brain: BossBrain) -> void:
 	b = brain; rng.seed = hash("channels") + int(b.cfg.get("seed", 1)); for id: String in LIST: ch[id] = {"on": id == "TWR", "vol": 7.0, "log": [], "cur": {}, "q": [], "alert": -1.0, "fresh": 0, "last_t": -99.0}
 	for p: String in AIR: _was[p] = Radio.monitored(StringName(p))
-	chat = BossChatter.new(self); air = BossOnAir.new(self); b.line.connect(_line); Bus.radio_message.connect(_air); if b.w.f != null: b.w.f.line.connect(_field)
+	chat = BossChatter.new(self); air = BossOnAir.new(self); b.line.connect(_line); b.written.connect(_written); Bus.radio_message.connect(_air); if b.w.f != null: b.w.f.line.connect(_field)
 	ear = BossEar.new(); ear.c = self; ear.name = "BossEar"; Radio.add_child(ear); set_ = BossHandRadio.new(); set_.c = self; ear.add_child(set_); hear()
 func release() -> void:
 	if b == null: return
 	if is_instance_valid(set_): set_.put_away(); set_.c = null
-	if b.line.is_connected(_line): b.line.disconnect(_line)
+	if b.line.is_connected(_line): b.line.disconnect(_line); b.written.disconnect(_written)
 	if Bus.radio_message.is_connected(_air): Bus.radio_message.disconnect(_air)
 	if b.w.f != null and b.w.f.line.is_connected(_field): b.w.f.line.disconnect(_field)
 	for p: String in AIR: Radio.set_monitor(StringName(p), _was[p])
@@ -84,11 +84,12 @@ func lamp(id: String) -> String:
 func alerts() -> Array: return ch.keys().filter(func(id: String) -> bool: return ch[id].alert >= 0.0)
 func _wanted(id: String) -> bool:
 	for who: String in b.talk.waiting: if of(who) == id: return true
-	return id == "center" and not b.phones._wait.is_empty()
+	return id == "center" and not b.phones.waiting().is_empty()
 ## The channel of a person, a crew or a voice from outside
 func of(who: String) -> String:
 	if b.staff.p.has(who): return ROLE.get(b.staff.p[who].role, "desks")
 	if OTHERS.has(who): return OTHERS[who]
+	if BossRequests.caller(who) != "": return "center"
 	var k := who.rstrip("0123456789"); if k != who and CREWS.has(k): return "fire" if k == "engine" else "ramp"
 	return "desks"
 func called(who: String) -> String:
@@ -96,6 +97,7 @@ func called(who: String) -> String:
 	if who == "electric" and not b.staff.p.has(who): return "Electrician"
 	if b.staff.p.has(who): return b.staff.p[who].short
 	if NAMES.has(who): return NAMES[who]
+	if BossRequests.caller(who) != "": return BossRequests.caller(who)
 	var k := who.rstrip("0123456789"); return "%s %s" % [CREWS[k], who.trim_prefix(k)] if k != who and CREWS.has(k) else who
 static func weight(t: String) -> int:
 	var l := t.to_lower(); for w: String in NO_ALARM: if l.contains(w): return 0
@@ -139,16 +141,20 @@ func quiet(id: String) -> bool: return ch[id].q.is_empty() and (ch[id].cur.is_em
 func mine(id: String, text: String, how := "", ac := 0) -> void: _put(id, "boss", text, {"me": true, "ac": ac, "how": how if how != "" else {"air": "air", "wire": "wire", "room": "room"}.get(kind(id), "set"), "voice": how != "hall"})
 func _put(id: String, who: String, text: String, o := {}) -> void:
 	var c: Dictionary = ch[id]; text = text.strip_edges(); if text == "": return
-	for k in range(c.log.size() - 1, maxi(-1, c.log.size() - 4), -1): if c.log[k].text == text and c.log[k].who == who and b.time - c.log[k].t < (12.0 if o.get("me", false) or id in AIR or id == "guard" else 60.0): return      # the same sentence on two ways is one sentence
+	for k in range(c.log.size() - 1, maxi(-1, c.log.size() - 4), -1):
+		if c.log[k].text != text: continue
+		if o.get("written", false) or c.log[k].who == who and b.time - c.log[k].t < (12.0 if o.get("me", false) or id in AIR or id == "guard" else 60.0): return      # the same sentence on two ways is one sentence
 	var e := {"t": b.time, "who": who, "name": o.get("name", called(who)), "text": text, "me": o.get("me", false), "ac": o.get("ac", 0), "how": o.get("how", {"air": "air", "wire": "wire", "room": "room", "tape": "tape"}.get(kind(id), "set")), "lvl": maxi(int(o.get("lvl", 0)), weight(text) if not o.get("me", false) else 0), "until": b.time + float(o.get("dur", seconds(text)))}
 	if o.get("voice", false) and ear != null: var s := ear.length(id, text); if s > 0.0: e.until = b.time + (s + 0.5) * maxf(1.0, Sim.time_scale)
 	if not o.get("voice", false) and c.q.any(func(n: Array) -> bool: return n[0] == who and n[2].get("talk", false)): c.q = c.q.filter(func(n: Array) -> bool: return not n[2].get("talk", false))      # he had to say something else: the small talk ends there
 	c.log.append(e); if c.log.size() > KEEP: c.log.pop_front()
+	if o.get("written", false): b.touch("channels"); return                    # read, not heard: nobody has to wait for it, and it is no news
 	c.cur = e; c.last_t = b.time
 	if id != front: c.fresh += 1
 	if e.lvl >= 2 and not (id == front or hears(id)): c.alert = b.time
 	if o.get("voice", false) and ear != null: ear.play(id, e)
 	said.emit(id, e); b.touch("channels")
+func _written(who: String, text: String, how: String) -> void: if who != "boss": _put(of(who), who, text, {"how": "wire", "written": true} if how == "phone" else {"written": true})
 func _line(who: String, text: String, how: String) -> void:
 	if who == "boss": mine(aim, text); aim = "all"; return
 	if air != null and air.near.has(who) and how != "phone": _put(air.near[who][0], who, text, {"how": "low"}); return

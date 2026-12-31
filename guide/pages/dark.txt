@@ -1,6 +1,6 @@
 # Start a dark tower
 === dark | Before you start
-You arrive before sunrise. The tower is dark and silent. Choose *Dark tower, I start it* in *Free shift* to play this.
+You arrive before sunrise. The tower is dark and silent. Choose *Dark tower, I start it* in *Free play* to play this.
 ## The way
 You go from bottom to top, like in a real tower: first electricity, then computers, then everything that needs them.
 1. Go to the equipment room and do the first two groups.

@@ -152,7 +152,7 @@ func _build_ships(mat: Material) -> void:
 				var tan := Vector2.ZERO
 				if i > 0 and i < r[1].size() - 1: tan = (r[1][i + 1] - r[1][i - 1]) * 0.2
 				c.add_point(r[1][i], -tan, tan)
-			_ships.append({"n": n, "c": c, "v": r[2], "s": c.get_baked_length() * r[3], "drop": drop})
+			_ships.append({"n": n, "c": c, "v": r[2], "s": c.get_baked_length() * r[3], "drop": drop, "d": 1.0, "new": true})
 	# weekend sailors in the bay
 	if _data.meshes.has("boat_sail"):
 		var rng := RandomNumberGenerator.new(); rng.seed = 11
@@ -160,7 +160,7 @@ func _build_ships(mat: Material) -> void:
 		var spots := [Vector2(1200, -2700), Vector2(3000, -3900), Vector2(-700, -2700), Vector2(4700, -2500), Vector2(5400, 1700), Vector2(6500, 2300)]
 		_sail = []
 		for i in mm.instance_count:
-			var s: Vector2 = spots[i % spots.size()]; _sail.append([s + Vector2(rng.randfn(0, 420), rng.randfn(0, 230)), rng.randf() * TAU, rng.randf_range(1.6, 3.0), rng.randf_range(260, 520), rng.randf_range(0.8, 1.35)])
+			var s: Vector2 = spots[i % spots.size()]; _sail.append([s + Vector2(rng.randfn(0, 420), rng.randfn(0, 230)), rng.randf() * TAU, rng.randf_range(1.6, 3.0), rng.randf_range(260, 520), rng.randf_range(0.8, 1.35), 1.0]); _sail[i][2] = roundf(_sail[i][2] / _sail[i][3] * 7200.0 / TAU) * TAU / 7200.0      # rad/s, whole turns until _t starts again
 		_sail_mm = MultiMeshInstance3D.new(); _sail_mm.multimesh = mm; _sail_mm.material_override = mat; _sail_mm.custom_aabb = AABB(Vector3(-3000, -20, -6000), Vector3(11000, 60, 10000)); _sail_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_sail_mm)
 
 var _sail: Array = []
@@ -176,26 +176,36 @@ func update(delta: float, s: Dictionary) -> void:
 	if Game.field == null: RenderingServer.global_shader_parameter_set("snow_cover", s.snow)      # in a shift field/world/field_surface.gd lets it grow and melt
 	for m in mats: m.set_shader_parameter("cloud_shadow", s.cloud_shadow)
 	for m in m_timed: m.set_shader_parameter("t", _t)
-	m_terrain.set_shader_parameter("shimmer_t", _t); m_terrain.set_shader_parameter("ceiling", Vector4(s.haze.x, s.haze.y, s.haze.z, s.ceil))
+	m_terrain.set_shader_parameter("ceiling", Vector4(s.haze.x, s.haze.y, s.haze.z, s.ceil))
 	m_build.set_shader_parameter("window_light", s.window_light); m_build.set_shader_parameter("fill", s.fill)
 	_sway += delta * (0.5 + s.wind_ms * 0.16); m_trees.set_shader_parameter("sway", _sway)
-	m_sea.set_shader_parameter("t", _t); m_sea.set_shader_parameter("wind_dir", s.wind_dir); m_sea.set_shader_parameter("wind_ms", s.wind_ms); m_sea.set_shader_parameter("rain", s.rain)
+	# waves follow the wind slowly: they are laid out from the middle of the airport, a quick turn would sweep them sideways over the bay
+	_sea_dir = s.wind_dir if s.get("jump", false) or _sea_dir == Vector2.ZERO else Vector2.from_angle(lerp_angle(_sea_dir.angle(), s.wind_dir.angle(), 1.0 - exp(-delta / 900.0))); _sea_way += _sea_dir * delta
+	m_sea.set_shader_parameter("t", _t); m_sea.set_shader_parameter("wind_dir", _sea_dir); m_sea.set_shader_parameter("way", _sea_way); m_sea.set_shader_parameter("wind_ms", s.wind_ms); m_sea.set_shader_parameter("rain", s.rain)
 	_spin = fposmod(_spin + delta * clampf(s.wind_ms * 0.16, 0.12, 1.5), TAU * 10.0); m_rotor.set_shader_parameter("spin", _spin + 0.01)
 	for n in night_nodes: n.visible = s.night > 0.10 or s.vis_m < 6000.0
 	for sh in _ships:
-		sh.s += delta * sh.v
-		var l: float = sh.c.get_baked_length()
-		if sh.s > l: sh.s = 0.0
-		var p: Vector2 = sh.c.sample_baked(sh.s); var q: Vector2 = sh.c.sample_baked(minf(sh.s + 30.0, l)); var n: Node3D = sh.n; var p3 := Vector3(p.x, SEA_Y, p.y)
+		# there and back again: at the end of its line a ship turns on the spot
+		var l: float = sh.c.get_baked_length(); var p: Vector2 = sh.c.sample_baked(sh.s); var q: Vector2 = sh.c.sample_baked(clampf(sh.s + 30.0 * sh.d, 0.0, l)); var n: Node3D = sh.n; var p3 := Vector3(p.x, SEA_Y, p.y)
 		p3.y -= sh.drop.call(p3); n.position = p3
-		if p.distance_to(q) > 1.0: n.rotation = Vector3(0, -atan2(q.y - p.y, q.x - p.x), 0)
+		var yaw: float = -atan2(q.y - p.y, q.x - p.x) if p.distance_to(q) > 1.0 and (sh.v > 0.1 or sh.new) else n.rotation.y      # one at anchor only drifts
+		n.rotation = Vector3(0, yaw if sh.new else rotate_toward(n.rotation.y, yaw, delta * 0.03), 0); sh.new = false
+		if absf(angle_difference(n.rotation.y, yaw)) < 0.5: sh.s += delta * sh.v * sh.d
+		if sh.s >= l or sh.s <= 0.0: sh.d = -1.0 if sh.s >= l else 1.0; sh.s = clampf(sh.s, 0.0, l)
 	if _sail_mm:
-		_sail_mm.visible = s.night < 0.7 and s.wind_ms < 11.0 and s.vis_m > 5000.0
-		if _sail_mm.visible:
+		# one after the other they go home when it gets dark, windy or hazy
+		var any := false
+		for i in _sail.size():
+			var b: Array = _sail[i]; var r := fposmod(i * 0.618, 1.0); var out: bool = s.night < lerpf(0.40, 0.72, r) and s.wind_ms < lerpf(8.5, 11.5, r) and s.vis_m > lerpf(8000.0, 5000.0, r)
+			b[5] = move_toward(b[5], float(out), 1.0 if s.get("jump", false) else delta / 20.0); any = any or b[5] > 0.0
+		_sail_mm.visible = any
+		if any:
 			for i in _sail.size():
-				var b: Array = _sail[i]; var a: float = b[1] + _t * b[2] / b[3]; var pos := Vector3(b[0].x + cos(a) * b[3], SEA_Y, b[0].y + sin(a) * b[3] * 0.45); var hd := atan2(cos(a) * 0.45, -sin(a))
+				var b: Array = _sail[i]; var a: float = b[1] + _t * b[2]; var pos := Vector3(b[0].x + cos(a) * b[3], SEA_Y, b[0].y + sin(a) * b[3] * 0.45); var hd := atan2(cos(a) * 0.45, -sin(a))
 				pos.y -= pow(maxf(0.0, Vector2(pos.x, pos.z).length() - 2500.0), 2.0) / 12742000.0
-				_sail_mm.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -hd) * Basis(Vector3.RIGHT, 0.10 + 0.012 * s.wind_ms + 0.03 * sin(_t * 0.9 + i)) * Basis.from_scale(Vector3.ONE * b[4]), pos))
+				_sail_mm.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -hd) * Basis(Vector3.RIGHT, 0.10 + 0.012 * s.wind_ms + 0.03 * sin(_t * 0.9 + i)) * Basis.from_scale(Vector3.ONE * b[4] * maxf(b[5], 0.001)), pos))
 
 var _sway := 0.0
+var _sea_dir := Vector2.ZERO
+var _sea_way := Vector2.ZERO
 var _spin := 0.0

@@ -1,5 +1,5 @@
 ; The setup of Halden Tower for Windows 10 and 11, one file: HaldenTower-X.Y.Z-Setup.exe. tools/release.sh windows builds it with makensis (NSIS 3) on any system:
-;   makensis -DVERSION=0.3.0 -DFROM=folder_with_the_game -DMB=1200 -DOUT=HaldenTower-0.3.0-Setup.exe installer/windows.nsi
+;   makensis -DVERSION=0.3.5 -DFROM=folder_with_the_game -DMB=1200 -DOUT=HaldenTower-0.3.5-Setup.exe installer/windows.nsi
 ;
 ; Everything goes to %LOCALAPPDATA%\Programs\Halden Tower, for this user alone, without administrator rights. Run it again and it updates: the new version is unpacked beside the old
 ; one, and only then the two are swapped. If anything fails before that, the old version stays. Saved games lie elsewhere (%APPDATA%\Godot\app_userdata\Halden Tower) and are not touched;

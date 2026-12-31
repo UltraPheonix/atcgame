@@ -13,7 +13,8 @@ const RATE_MANY := 12.0        ## for all of them together when several are on s
 const KEEP := 1.0              ## s without anybody looking before a camera rests
 const FAR := 5200.0
 const FAR_FOLLOW := 9000.0     ## this one has the long lens
-const LAYERS_OUT := 0xFFFFF & ~(2 | 8)     ## everything but the inside of the tower (layer 2) and its glass (layer 4)
+const LAYERS_ALL := 0xFFFFF & ~PanelScreen.SIGHT
+const LAYERS_OUT := LAYERS_ALL & ~(2 | 8)     ## everything but the inside of the tower (layer 2) and its glass (layer 4)
 ## name: [where it hangs, what it looks at, field of view, turns with traffic]
 const SPOTS := {
 	"gates": [Vector3(-440, 25, 40), Vector3(-150, 2, 4), 56.0, false], "terminal": [Vector3(330, 34, 268), Vector3(20, 6, 120), 50.0, false],
@@ -97,15 +98,30 @@ func _process(d: float) -> void:
 	elif _wall.render_target_update_mode != SubViewport.UPDATE_DISABLED and _tiles.any(func(r): return r.visible):
 		for r in _tiles: r.visible = false
 	var live := []
-	for c in _want: if _t - _want[c] < KEEP and not (state(c) == "frozen" and ready_to_show(c)): live.append(c)
+	for c in _want: if _t - _want[c] < KEEP and not (state(c) == "frozen" and ready_to_show(c)) and (c != "equipment" or _due()): live.append(c)
 	if live.is_empty() or not signal_ok(): return
 	var best := ""; var age := -1.0
 	for c in live:
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
 	var gap := 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY
-	if age < gap or best == "equipment" and age < 0.5: return
+	if age < gap: return
+	if best == "equipment": _seen_there = _equipment()
 	_film(best, minf(age, 0.6))
+
+## What one could notice in the picture of the equipment room: power, computers, smoke, the door, and who walks about in there
+var _seen_there := ""
+## The dearest picture of all, a room full of machines: only when something has changed there
+func _due() -> bool:
+	if not ready_to_show("equipment"): return true
+	var age: float = _t - _done.get("equipment", -1e3); return age > 60.0 or age > 4.0 and _equipment() != _seen_there
+func _equipment() -> String:
+	var b: Building = Game.building; if b == null: return ""
+	var sys: Node = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null; var room: Variant = sys.get("room") if is_instance_valid(sys) else null; var o := [b.mains, b.main_breaker, b.gen_volts > 180.0, b.alarms.size()]
+	for s in b.SERVERS: o.append(b.servers[s].state)
+	if is_instance_valid(room): o.append(room.door_open())
+	if People.it != null: for p: Coworker in People.it.all.values(): if p.at.distance_to(SPOTS.equipment[1] - Airport.TOWER_POS) < 6.0: o.append(Vector3i(p.at * 2.0))
+	return str(o)
 
 func _film(cam: String, dt: float) -> void:
 	var i := _next; _next = 1 - _next; var c := _cams[i]; var s: Array = SPOTS[cam] if SPOTS.has(cam) else [custom[cam].from, custom[cam].at, custom[cam].fov, false]
@@ -117,7 +133,7 @@ func _film(cam: String, dt: float) -> void:
 	elif cam == "gates": at += Vector3(sin(_t * 0.06) * 70.0, 0, 0)
 	if not _aim.has(cam) or dt > 0.5: _aim[cam] = at; _fov[cam] = fov
 	var k := 1.0 - exp(-dt * 2.6); _aim[cam] = _aim[cam].lerp(at, k); _fov[cam] = lerpf(_fov[cam], fov, k)
-	c.cull_mask = 0xFFFFF if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else (FAR_FOLLOW if cam == "follow" else FAR)
+	c.cull_mask = LAYERS_ALL if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else (FAR_FOLLOW if cam == "follow" else FAR)
 	c.global_position = from; c.look_at_from_position(from, _aim[cam] if _aim[cam].distance_to(from) > 0.5 else at, Vector3.UP); c.fov = clampf(_fov[cam], 1.2, 80.0)
 	if cam == "equipment": _peek(true)
 	_copy_env(); _vps[i].render_target_update_mode = SubViewport.UPDATE_ONCE

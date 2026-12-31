@@ -84,6 +84,9 @@ func _incidents() -> void:
 	for z: Array in [["Over today", "over"], ["Log", "log"], ["Open", "open"]]: ok(await push(x, z[0]) and h.incidents_page == z[1], "the page %s shows %s" % [z[0], h.incidents_page])
 	while b.clerk.log.size() < 40: b.clerk.log.append(b.clerk.log[-1].duplicate())
 	h.incidents_page = "log"; await draw(x); ok(x.wheel(Vector2(400, 400), -1), "the wheel does nothing in the log"); await draw(x); ok(x._log.from > 0, "the log does not move"); x.wheel(Vector2(400, 400), 1); await draw(x); ok(x._log.from == 0, "the log does not come back"); h.incidents_page = "open"; await draw(x)
+	var plain: Array = b.incidents.open().filter(func(i: Dictionary) -> bool: return b.ops.of(i) == null)      # a large one takes the room of the filters
+	if plain.is_empty(): for k: String in ["bags", "drain", "bridge", "breaker_trips"]: if plain.is_empty() and b.incidents.can(k) and b.ops.of(open(k)) == null: plain.append(b.incidents.open()[-1])
+	ok(not plain.is_empty(), "no small incident to try the filters with"); if not plain.is_empty(): h.take("incident", plain[0].id); await draw(x)
 	for z: Array in [["Mine", "mine"], ["No news", "quiet"], ["All", "all"]]: ok(await push(x, z[0]) and h.incidents_show == z[1], "the filter %s shows %s" % [z[0], h.incidents_show])
 	x.queue_free()
 
@@ -116,7 +119,7 @@ func _talk() -> void:
 func _gates() -> void:
 	clear_all(); var x := await glass("gates"); var r: BossRamp = b.ramp; go(20.0)
 	for k: String in BossRamp.KINDS:
-		var was: int = r.crew_state(k).coming; var o: Array = x.shown.filter(func(q: Array) -> bool: return q[0] == "+1"); ok(o.size() + BossRamp.KINDS.keys().filter(func(z: String) -> bool: return r.crew_state(z).coming > 0).size() == BossRamp.KINDS.size(), "no + for " + k); ok(was == 0, k + " is coming already"); (o[0][1] as Callable).call(); if r.crew_state(k).coming == 0: (o[0][1] as Callable).call()
+		var was: int = r.crew_state(k).coming; var o: Array = x.shown.filter(func(q: Array) -> bool: return q[0] == "One more"); ok(o.size() + BossRamp.KINDS.keys().filter(func(z: String) -> bool: return r.crew_state(z).coming > 0).size() == BossRamp.KINDS.size(), "no One more for " + k); ok(was == 0, k + " is coming already"); (o[0][1] as Callable).call(); if r.crew_state(k).coming == 0: (o[0][1] as Callable).call()
 		ok(r.crew_state(k).coming == 1, "no more %s: %s" % [k, h.said]); await draw(x)
 	var moved := false; var served := false
 	for page: String in ["terminal", "cargo", "remote"]:
@@ -124,8 +127,9 @@ func _gates() -> void:
 		for key: String in h.planes():
 			h.take("plane", key); await draw(x); var v := h.visit(); if v.is_empty(): continue
 			ok(h.stand == "", "a gate is chosen for him: " + h.stand); var l: Array = h.stands(); if not l.is_empty(): h.take("stand", l[mini(1, l.size() - 1)]); await draw(x)
-			if not moved and h.stand != "": var to := h.stand; var from: String = v.stand; await push(x, "Tow to" if v.state in ["here", "leaving"] else "Send to", func() -> bool: return b.gates.visit(key).get("stand", from) == to or b.staff.busy("tug")); moved = b.gates.visit(key).get("stand", from) == to or b.staff.busy("tug") or b.staff.p.tug.doing != ""
-			if not served and not find(x, "Serve it first").is_empty() and find(x, "Serve it first")[2]: await push(x, "Serve it first"); served = r.turn_of(key).first; ok(served, "%s is not served first: %s" % [key, h.said]); ok(await push(x, "Close the doors"), "the doors cannot be closed"); go(2.0); ok(r.turn_of(key).is_empty() or r.info(key).filter(func(q: Array) -> bool: return q[0] != "Fuel").all(func(q: Array) -> bool: return q[4] == "done") or r.ready_in(r.turn_of(key)) < 300.0, "%s goes on loading" % key)
+			if not moved and h.stand != "": var to := h.stand; var from: String = v.stand; await push(x, "Tow it to" if v.state in ["here", "leaving"] else "Send it to", func() -> bool: return b.gates.visit(key).get("stand", from) == to or b.staff.busy("tug")); moved = b.gates.visit(key).get("stand", from) == to or b.staff.busy("tug") or b.staff.p.tug.doing != ""
+			h.stand = ""; x._find = ""; h.take("plane", key); await draw(x)
+			if not served and not find(x, "Serve it first").is_empty() and find(x, "Serve it first")[2]: await push(x, "Serve it first"); served = r.turn_of(key).first; ok(served, "%s is not served first: %s" % [key, h.said]); ok(await push(x, "Leave without the late bags"), "it cannot leave without the late bags"); go(2.0); ok(r.turn_of(key).is_empty() or r.info(key).filter(func(q: Array) -> bool: return q[0] != "Fuel").all(func(q: Array) -> bool: return q[4] == "done") or r.ready_in(r.turn_of(key)) < 300.0, "%s goes on loading" % key)
 	ok(moved, "no plane got another place: " + h.said); ok(served, "no plane is being served"); x.queue_free()
 
 func _airport() -> void:

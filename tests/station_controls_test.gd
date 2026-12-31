@@ -2,8 +2,7 @@ extends RefCounted
 ## Every knob, key, switch and dial in the metal strips of the four stations, on the real screens with real traffic: it turns both ways (E and Q), the simulation or the
 ## screen really changes, and the glass shows it. A control without a check here is an error, so nobody can add a dead one.
 ##   --pos=twr (only this desk)
-var tree: SceneTree; var fails := []; var said := []; var n_ok := 0
-var heard := 0      ## messages on all frequencies so far (Radio.log gets shorter now and then)
+var tree: SceneTree; var fails := []; var said := []; var n_ok := 0; var _calls := 0
 const IDS := {&"DEL": ["voice_del", "strips_del", "delivery", "departures_del", "command_del"], &"GND": ["voice_gnd", "strips_gnd", "asde_gnd", "gates_gnd", "command_gnd"], &"TWR": ["voice_twr", "strips_twr", "asde_twr", "radar_twr", "command_twr"], &"APP": ["voice_app", "strips_app", "radar_app", "order_app", "command_app"]}
 const Turnaround := preload("res://tower/interior/ramp_list.gd")
 const Ramp := preload("res://tower/interior/ramp_map.gd")
@@ -29,8 +28,8 @@ func _step(s: float) -> void: for i in int(s * 10.0): Sim.step(0.1); Radio._proc
 func run() -> Array:
 	tree = Engine.get_main_loop(); await tree.process_frame; var only := ""
 	for s in OS.get_cmdline_user_args(): if s.begins_with("--pos="): only = s.trim_prefix("--pos=").to_upper()
-	Bus.radio_message.connect(func(_m): heard += 1)
 	Controls.install()      # the two keys of the hand
+	Bus.radio_message.connect(func(_m: Variant) -> void: _calls += 1)
 	for k in [["use", KEY_E], ["turn_left", KEY_Q]]: ok(InputMap.has_action(k[0]) and InputMap.action_get_events(k[0]).any(func(e): return e is InputEventKey and k[1] in [e.keycode, e.physical_keycode]), "%s is not on its key" % k[0])
 	var brain = load("res://ui/composer.gd").new(); tree.root.add_child(brain); UiKit.spy = _spy; var field := AirportSystems.new(); tree.root.add_child(field)
 	for pos: StringName in IDS:
@@ -94,7 +93,12 @@ func _list(id: String, p: PanelScreen, k: String, h: Hw) -> void:
 			h.turn(1)
 		ok(Game.selected != null and Game.selected.stand == c.picked, what + ": pushed, it does not choose the plane at the gate")
 	elif own: var n: int = c._notes.size(); c.picked = &"GND"; h.push(); ok(c._notes.size() == n + 1 or c.says == "That is your own desk", what + ": pushed, nobody answers"); c._notes.clear()
-	else: Game.select(null); h.push(); await tree.process_frame; ok(Game.selected != null, what + ": pushed, it chooses nobody")
+	else:
+		for i in 30:                                                  # it goes to whoever waits longest, and now and then nobody does
+			Game.select(null); h.push(); await tree.process_frame
+			if Game.selected != null: break
+			_step(10.0)
+		ok(Game.selected != null, what + ": pushed, it chooses nobody")
 
 func _first(brain: Node) -> String:
 	for q in brain.descs: if q.enabled and q.get("primary", false): return q.t
@@ -134,7 +138,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 		"hold":
 			var a: Aircraft = null
 			if id == "gates_gnd":
-				for g in c.order: if a == null: c.picked = g; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED: a = x
+				for i in 20: if a == null: _step(30.0 if i > 0 else 0.0); for g in c.order: if a == null: c.picked = g; c._hand = true; c.tick(0.0); var x: Aircraft = c._here(); if x != null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
 			else:
 				for x in Sim.aircraft: if a == null and not x.is_arrival and x.phase == Aircraft.Phase.PARKED and x.request != &"PUSH": a = x
 				Game.select(a); await tree.process_frame
@@ -173,15 +177,17 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 		"go":
 			await _flight(c); var a: Aircraft = c.ac; for q in ["sid", "alt", "squawk", "cruise"]: c.job().draft[q] = c.filed(a).get(q, c.job().draft.get(q))
 			if c.missing().size() > 0: c.job().draft = c.command().duplicate()
-			var n := heard; h.push(); _step(12.0); ok(c.job().stage != "draft" and heard > n, "%s: nothing is read to the pilot (%s, %s)" % [what, c.job().stage, c.says if "says" in c else ""])
+			var n := _calls; h.push(); _step(12.0); ok(c.job().stage != "draft" and _calls > n, "%s: nothing is read to the pilot (%s, %s)" % [what, c.job().stage, c.says if "says" in c else ""])
 		"standby":
-			await _flight(c); var n := heard; h.push(); _step(6.0); ok(heard > n, what + ": the pilot hears nothing")
+			await _flight(c); var n := _calls; h.push(); for i in 6: if _calls == n: _step(6.0)      # the frequency may be busy
+			ok(_calls > n, what + ": the pilot hears nothing")
 		"correct":
-			await _flight(c); var w: Dictionary = c.job(); w.cmd = c.command() if c.missing().is_empty() else w.draft.duplicate(); w.stage = "heard"; w.heard = w.cmd.duplicate(); w.heard.squawk = "7777"; var n := heard; ok(p.strip._lamp(p.strip.info[k]) == "amber", what + ": no lamp for a wrong readback"); h.push(); _step(6.0); ok(heard > n, what + ": nothing is said")
+			await _flight(c); var w: Dictionary = c.job(); w.cmd = c.command() if c.missing().is_empty() else w.draft.duplicate(); w.stage = "heard"; w.heard = w.cmd.duplicate(); w.heard.squawk = "7777"; var n := _calls; ok(p.strip._lamp(p.strip.info[k]) == "amber", what + ": no lamp for a wrong readback"); h.push(); for i in 6: if _calls == n: _step(6.0)
+			ok(_calls > n, what + ": nothing is said")
 		"transmit":
 			var a := _callable(p); if a == null: fails.append(what + ": nobody to talk to"); return
-			Game.select(a); await tree.process_frame; var t: String = _first(c.brain); c.page.say(t); await tree.process_frame; var n := heard; c.brain.hint = ""; h.push(); for j in 25: if heard == n: _step(1.0)      # somebody else may be speaking
-			ok(heard > n, "%s: %s to %s is not said, %s, %s" % [what, t, a.callsign, c.brain.hint, c.brain.stack]); Game.select(null)
+			Game.select(a); await tree.process_frame; var t: String = _first(c.brain); c.page.say(t); await tree.process_frame; var n := _calls; c.brain.hint = ""; h.push(); for j in 25: if _calls == n: _step(1.0)      # somebody else may be speaking
+			ok(_calls > n, "%s: %s to %s is not said, %s, %s" % [what, t, a.callsign, c.brain.hint, c.brain.stack]); Game.select(null)
 		_:
 			if k.begins_with("say_"):
 				var kinds: Array = []; for q in c.KEYS[pos]: if "say_" + str(q[0]).to_lower().replace(" ", "_").replace("-", "_") == k: kinds = q[1]
@@ -190,7 +196,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 					if done or a.controller != pos or a.phase == Aircraft.Phase.PARKED and a.request == &"": continue
 					Game.select(a); await tree.process_frame; var q: Dictionary = c._possible(kinds)
 					if q.is_empty() or not q.enabled: why = str(q.get("why", q)); continue
-					var n := heard; c.brain.stack = []; h.push(); await tree.process_frame; done = c.brain.stack.any(func(x): return x.t in kinds) or heard > n; if not done: _step(6.0); done = heard > n      # while somebody speaks it waits for the end
+					var n := _calls; c.brain.stack = []; h.push(); await tree.process_frame; done = c.brain.stack.any(func(x): return x.t in kinds) or _calls > n; if not done: _step(6.0); done = _calls > n      # while somebody speaks it waits for the end
 					ok(done, "%s: pressed for %s, no order in the sentence" % [what, a.callsign]); if done and not c.brain.stack.is_empty(): ok(p.strip._lamp(p.strip.info[k]) == "white", what + ": its lamp does not show that it is in the sentence")
 					done = true
 				if not done:

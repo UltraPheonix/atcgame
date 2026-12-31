@@ -67,12 +67,20 @@ func decide(id: String, option: String) -> void:
 	var w: Dictionary = waiting.get(id, {}); if w.is_empty(): return
 	for o: Dictionary in w.options: if o.id == option: waiting.erase(id); _note(id, true, o.label if o.label[-1] in "?!." else o.label + "."); _answer(id, o.do, b.rng.randf_range(0.8, 1.8)); b.touch("staff"); return
 func _answer(id: String, f: Callable, s: float) -> void: _due.append([b.time + s, id, f])
-func _says(id: String, t: String) -> void: if t != "": b.say(id, t, "radio")
+func _says(id: String, t: String) -> void:
+	if t == "": return
+	b.lines.talking = true; b.say(id, t, "radio"); b.lines.talking = false
+## Is this question worth a voice? What somebody wonders over a small job, and a slip that nobody was hurt by, only stands on the screen. Nobody has to answer, then he does it his way
+func _worth(matter: String) -> bool:
+	if matter == "slip": return false
+	var i := b.incidents.get_one(matter.trim_prefix("op").get_slice(":", 0).to_int()) if matter.begins_with("op") else {}; return i.is_empty() or not b.lines.small(i)
 ## Somebody comes to the boss and wants to know something. options: [[id, label, Callable], ...]
 func ask(id: String, matter: String, text: String, options: Array) -> void:
-	if waiting.has(id): return
+	if waiting.has(id) or not b.door.desk(matter): return
 	_told[id + matter] = b.time; if not b.lines._mine.has(text): for g: Array in BossPhrases.SAME: if text in g: var t := _pick(g); b.lines._swap(text, t); text = t
-	waiting[id] = {"text": text, "options": options.map(func(o: Array) -> Dictionary: return {"id": o[0], "label": o[1], "do": o[2]}), "t": b.time, "matter": matter}; _says(id, text); b.touch("staff")
+	waiting[id] = {"text": text, "options": options.map(func(o: Array) -> Dictionary: return {"id": o[0], "label": o[1], "do": o[2]}), "t": b.time, "matter": matter}; b.touch("staff")
+	if _worth(matter): _says(id, text)
+	else: _note(id, false, text)
 func _since(id: String, matter: String) -> float: return b.time - float(_told.get(id + matter, -9e9))
 
 # ------------------------------------------------------------------ what they answer
@@ -230,7 +238,8 @@ func tick(dt: float) -> void:
 	for id: String in waiting.keys():
 		if b.time - waiting[id].t < PATIENCE: continue
 		var m: String = waiting[id].matter; waiting.erase(id); b.staff.p[id].mood = maxf(0.0, b.staff.p[id].mood - 4.0); b.staff.p[id].bond = maxf(0.0, b.staff.p[id].bond - 2.0); b.touch("staff")
-		_says(id, _by(id, "held_self" if m == "held" else ("left" if m == "object" else "never_mind"))); if m == "held": for k: String in ["no_takeoff", "no_push", "no_clearance"]: if ORDERS[k][0] == b.staff.p[id].desk: _off(k)
+		var t := _by(id, "held_self" if m == "held" else ("left" if m == "object" else "never_mind")); if m != "held": _note(id, false, t); continue      # nobody calls to say that it is settled
+		_says(id, t); for k: String in ["no_takeoff", "no_push", "no_clearance"]: if ORDERS[k][0] == b.staff.p[id].desk: _off(k)
 	if force.has("no_landing") and Sim.time > b.w.stop_until: _off("no_landing"); var a: String = b.staff.seat.get("APP", ""); if b.staff.p.has(a): _says(a, "Ten minutes are over. They're coming in again.")
 	_check -= dt; if _check > 0.0: return
 	_check = 4.0; for d: String in DESKS: if _desk(d): return

@@ -130,7 +130,7 @@ func switches() -> void:
 			for k in Settings.data: if Settings.data[k] != before[k]: touched[k] = true; ok(same(file.call()[k], Settings.data[k]), "%s is not saved" % k)
 	press("Find the best setting for this computer"); var t0 := Time.get_ticks_msec(); while Settings.get_v("gfx/found") == "" and Time.get_ticks_msec() - t0 < 40000: await frames(1)
 	await frames(6); ok(Settings.get_v("gfx/found") != "" and Settings.get_v("gfx/auto") and menu._page_name == "settings", "the search for the best setting does not come to an end"); ok(same(file.call()["gfx/found"], Settings.get_v("gfx/found")), "what it finds is not saved")
-	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "game/clean_calls", "game/prepared", "gfx/found", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
+	for k in Settings.DEFAULTS: if not k in ["game/help", "game/tutorial_done", "game/best_scores", "game/clean_calls", "game/prepared", "gfx/found", "gfx/steps", "game/learnt", "boss/taught", "boss/level"]: ok(touched.has(k), "%s cannot be changed on the settings page" % k)
 	# how much happens at once is chosen on the page of boss mode, and it stays chosen
 	menu.show_page("boss"); await frames(2)
 	for k: String in ["hard", "easy", "normal"]:

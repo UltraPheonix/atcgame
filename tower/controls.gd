@@ -29,6 +29,13 @@ static func install() -> void:
 		for k in ACTIONS[a][1]:
 			var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a, e)
 
+## The sign printed on a key of the player's keyboard, for example "]": the keys go by their place, and that is another sign on a German one.
+static func sign_on(k: Key) -> String:
+	var l: int = DisplayServer.keyboard_get_label_from_physical(k) if DisplayServer.get_name() != "headless" else KEY_NONE
+	if l == KEY_NONE: l = k
+	if k == KEY_EQUAL and l == KEY_EQUAL: return "+"
+	return char(l) if l > 32 and l < 65536 else OS.get_keycode_string(l as Key)
+
 ## Name of the first key of an action as printed on the player's keyboard, for example "E".
 static func label(action: String) -> String:
 	if not ACTIONS.has(action): return "?"

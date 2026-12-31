@@ -33,6 +33,7 @@ var on_screen: VisibleOnScreenNotifier3D
 var _new := true                 ## something on it has been drawn since the last picture
 var _same := 0.0                 ## s the picture has stayed the same
 var _moves := false              ## it has parts that move without being drawn again (the sweep and the weather of a radar): a picture at every turn
+const SIGHT := 1 << 19           ## the layer on which a screen asks whether it is in sight. The eyes of people see it, the security cameras (tower/interior/cameras.gd) do not: a screen that only they film need not be drawn for them
 static var stand_in := {}        ## a run without a picture has no view: tests write here which screens are in sight (screen -> true)
 
 func setup(panel_id: String) -> PanelScreen:
@@ -55,21 +56,36 @@ func setup(panel_id: String) -> PanelScreen:
 	_mat.set_shader_parameter("tex", viewport.get_texture())
 	_mat.set_shader_parameter("res", Vector2(res)); _mat.set_shader_parameter("seed", float(hash(panel_id) % 997))
 	_mesh.material_override = _mat
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _mesh.layers = 2      # inside of the tower: no cloud shadows, no lightning, and not in the pictures of the cameras out of doors
 	add_child(_mesh)
 	var body := StaticBody3D.new(); body.collision_layer = 4; body.collision_mask = 0 # layer 3 = "panel"
 	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(size_m.x, size_m.y, 0.01); cs.shape = bx
 	body.add_child(cs); body.set_meta("panel", self); add_child(body)
-	on_screen = VisibleOnScreenNotifier3D.new()
+	on_screen = VisibleOnScreenNotifier3D.new(); on_screen.layers = SIGHT
 	on_screen.aabb = AABB(Vector3(-size_m.x / 2, -size_m.y / 2, -0.02), Vector3(size_m.x, size_m.y, 0.04))
-	on_screen.screen_entered.connect(set_process.bind(true)); add_child(on_screen); bright = bright
+	on_screen.screen_entered.connect(func() -> void: _came = Engine.get_process_frames(); _far_t = 0.0; set_process(true)); add_child(on_screen); bright = bright
 	strip = ControlStrip.for_panel(self, PanelRegistry.P[panel_id].get("strip", {})); if strip: add_child(strip)
 	return self
 
 ## Is this screen in the picture? Nothing has to be drawn for one that is not.
-func seen() -> bool: return on_screen.is_on_screen() if stand_in.is_empty() else stand_in.has(self)
+## One across the room, too small to be read, says yes only now and then: its page thinks and draws about once in FAR_EVERY seconds.
+func seen() -> bool: return stand_in.has(self) if not stand_in.is_empty() else in_sight() and (not _far or _turn)
+func in_sight() -> bool: return on_screen.is_on_screen() and not (_came >= lent_at and Engine.get_process_frames() - lent_at < LENT)
+const FAR_EVERY := 0.7
+const LENT := 5                          ## pictures: a room is shown for a security camera (tower/tower.gd lend), its screens are not woken for that
+static var lent_at := -1000
+var _came := -1                          ## the picture in which it came into sight
+var _far := false
+var _turn := false
+var _far_t := 0.0
+## From here one cannot read it: less than about eight degrees high
+func _distance(delta: float) -> void:
+	_turn = false; _far_t -= delta
+	if _far_t > 0.0: return
+	_turn = true; _far_t = FAR_EVERY; var cam := get_viewport().get_camera_3d() if stand_in.is_empty() else null
+	_far = cam != null and not focused and not hovered and size_m.y / maxf(cam.global_position.distance_to(global_position), 0.1) * (60.0 / clampf(cam.fov, 5.0, 60.0)) < 0.14
 ## Out of sight for certain. Without a window nothing is ever in sight: there the pages are still drawn when somebody asks for it.
-func hidden() -> bool: return not seen() and (not stand_in.is_empty() or DisplayServer.get_name() != "headless")
+func hidden() -> bool: return not (in_sight() if stand_in.is_empty() else stand_in.has(self)) and (not stand_in.is_empty() or DisplayServer.get_name() != "headless")
 
 ## Builds the panel's Control on its own (also used for flat screenshots).
 static func make_content(panel_id: String) -> Control:
@@ -101,14 +117,15 @@ func set_fault(f: float) -> void:
 
 ## Asleep as long as nobody can see it and nothing is on its way: most of the screens of the tower stand in other rooms or behind the back.
 func _process(delta: float) -> void:
-	_clock += delta
+	_clock += delta; _distance(delta)
+	if viewport.size != res and is_visible_in_tree() and not hidden() and _may_come_back(): _keep_picture(true)
 	while not _late.is_empty() and _late[0][0] <= _clock: _late.pop_front()[1].call()
 	var on := 0.0 if machine.dark() else 1.0
 	if _warm != on: _warm = move_toward(_warm, on, delta * (1.1 if on > 0.0 else 7.0)); _mat.set_shader_parameter("power", _warm * _warm)
 	_t -= delta
 	if _t > 0.0: return
-	if not seen():
-		if _late.is_empty() and _warm == on: set_process(false)
+	if hidden() or not stand_in.is_empty() and not seen():
+		if _late.is_empty() and _warm == on and Engine.get_process_frames() - lent_at >= LENT: set_process(false)
 	elif machine.state != Machine.S.FROZEN:
 		var live := focused or hovered or machine.busy()
 		var every := 1.0 / hz_idle; _same += every; _t = (1.0 / hz_max if hz_max > 0.0 else 0.0) if live else every
@@ -180,11 +197,19 @@ func focus_transform(fov_deg: float, aspect: float, fill := 0.9) -> Transform3D:
 
 ## A screen in a room that is not shown gives its picture back: with smooth edges one takes 4 to 45 MB on the graphics card, all 98 of the tower 1.5 GB. The content does not notice, it keeps its size.
 func _notification(what: int) -> void:
-	if (what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_POST_ENTER_TREE) and viewport != null: _keep_picture(is_visible_in_tree())
+	if (what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_POST_ENTER_TREE) and viewport != null:
+		if not is_visible_in_tree(): _keep_picture(false)
+		else: set_process(true)          # it takes its picture back as soon as somebody can see it (_process), never for a security camera that films its room
+## Taking a picture back means drawing the whole page once: a room full of them does it a few at a time, or the game stands still for a moment
+const BACK := 4                          ## screens in one picture of the game
+static var _back := [-1, 0]
+static func _may_come_back() -> bool:
+	var f := Engine.get_process_frames(); if _back[0] != f: _back = [f, 0]
+	_back[1] += 1; return _back[1] <= BACK
 func _keep_picture(on: bool) -> void:
 	if (viewport.size == res) == on: return
 	if on: viewport.size = res; viewport.size_2d_override_stretch = false; viewport.size_2d_override = Vector2i.ZERO; _t = 0.0; set_process(true); viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-	else: viewport.size_2d_override = res; viewport.size_2d_override_stretch = true; viewport.size = Vector2i(2, 2); viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	else: viewport.size_2d_override = res; viewport.size_2d_override_stretch = true; viewport.size = Vector2i(2, 2); viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if is_inside_tree() and global_position.distance_to(TowerCameras.SPOTS.equipment[1]) < 6.0 else SubViewport.UPDATE_DISABLED      # the camera of the equipment room still sees which of them glow
 ## Smooth edges of lines on the screens: the lower two levels take two samples a point instead of four, 430 MB less for the 73 screens of the cab and the radar room
 static func edges() -> Viewport.MSAA: return Viewport.MSAA_4X if Settings.quality() >= 2 else Viewport.MSAA_2X
 func _smooth() -> void: if viewport.msaa_2d != edges(): viewport.msaa_2d = edges(); if viewport.size == res: viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

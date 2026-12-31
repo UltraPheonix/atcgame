@@ -26,7 +26,11 @@ func run() -> Array:
 func calls() -> void:
 	var r := Rig.new(); b = await r.start({"seed": 7, "boss_level": "normal", "hour": 10.0, "weather": "fair"}, true); b.mute = false; b.line.connect(_line); r.go(5.0)
 	for n in BossPhones.CALLS.size():
-		b.decisions.clear(); b.phones._wait.clear(); var c: Array = BossPhones.CALLS[n]; b.phones._wait.append({"id": 900 + n, "who": c[0], "about": c[1], "text": c[2], "opts": c[3], "t": b.time, "left": 60.0}); heard.clear()
+		b.decisions.clear(); b.phones._wait.clear(); var c: Array = BossPhones.CALLS[n]
+		if c[0] == "airline":      # it speaks about a real flight, or does not ring
+			var q := b.phones.air.ring(c[1]); if q.is_empty(): continue
+			q.id = 900 + n; heard.clear()
+		else: b.phones._wait.append({"id": 900 + n, "who": c[0], "about": c[1], "text": c[2], "opts": c[3], "t": b.time, "left": 60.0}); heard.clear()
 		b.phones.pick_up(900 + n); r.go(3.0); var l := heard.filter(func(h: Dictionary) -> bool: return h.who == c[0]); ok(l.size() == 1, "%s says %d times what he wants: %s" % [c[0], l.size(), l.map(func(h: Dictionary) -> String: return h.text)])
 	r.stop()
 

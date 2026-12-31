@@ -28,7 +28,7 @@ func paint() -> void:
 func _line() -> Dictionary:
 	for q: Dictionary in b.decisions: if q.get("via", "") == "phone": return q
 	return {}
-func _caller(d: Dictionary) -> String: return BossPhones.WHO[d.who][0] if BossPhones.WHO.has(d.who) else name_of(d.who)
+func _caller(d: Dictionary) -> String: return d.name if d.get("name", "") != "" else BossPhones.WHO[d.who][0] if BossPhones.WHO.has(d.who) else name_of(d.who)
 
 # ------------------------------------------------------------------ one of them
 func _people() -> Array:
@@ -80,12 +80,20 @@ func _said(id: String, r: Rect2) -> void:
 # ------------------------------------------------------------------ the telephones
 func _calls(w: Array, d: Dictionary) -> void:
 	var y := TOP + 52.0
-	for c: Dictionary in w:
-		var ws := UiKit.wrap(c.about, 560.0, 23); var h := 46.0 + ws.size() * 30.0; var r := Rect2(0, y, size.x, h); draw_rect(r, UiKit.WAIT_BG); draw_rect(Rect2(0, y, 7, h), UiKit.WAIT if UiKit.blink(1.0) else UiKit.WAIT_BG); put(20, y + 4, 560, 38, c.name, 27, UiKit.ON, true); for n in ws.size(): put(20, y + 40 + n * 30.0, 564, 30, ws[n], 23, UiKit.TEXT)
+	for c: Dictionary in w:      # touching it shows the plane they mean on Gates, before one has answered
+		var ws := UiKit.wrap(BossBrain.up(c.about) + ".", 560.0, 23); var h := 46.0 + ws.size() * 30.0; var r := Rect2(0, y, size.x, h); var q: Dictionary = b.phones.air.view(c); if not q.is_empty(): touch(r, _on_gates.bind(q))
+		draw_rect(r, UiKit.WAIT_BG); draw_rect(Rect2(0, y, 7, h), UiKit.WAIT if UiKit.blink(1.0) else UiKit.WAIT_BG); put(20, y + 4, 560, 38, c.name, 27, UiKit.ON, true); for n in ws.size(): put(20, y + 40 + n * 30.0, 564, 30, ws[n], 23, UiKit.TEXT)
 		button(Rect2(size.x - 190, y + h * 0.5 - 26, 174, 52), "Answer", func() -> void: hand.pick_up(c.id), {"tint": UiKit.WAIT}); y += h + 6.0
 	if not d.is_empty():
-		put(20, y, 560, 38, _caller(d), 27, UiKit.ON, true); y += 42.0; for t in UiKit.wrap("“%s”" % d.text, size.x - 44, 27): put(20, y, size.x - 40, 36, t, 27); y += 36.0
-		y += 12.0; for k in d.options.size(): var o: Dictionary = d.options[k]; button(Rect2(20, y, size.x - 40, 58), o.label, func() -> void: hand.answer(d, o.id), {"sub": str(o.note), "n": k + 1, "dead": not o.get("ok", true)}); y += 66.0
+		put(20, y, 760, 38, _caller(d), 27, UiKit.ON, true); y += 42.0; for t in UiKit.wrap("“%s”" % d.text, size.x - 44, 27): put(20, y, size.x - 40, 36, t, 27); y += 36.0
+		y += 8.0; var q: Dictionary = b.phones.air.view(d); var n := 0; var l: Array = d.options
+		if not q.is_empty():      # about a plane: how it stands with it, the same words as on Gates
+			var ws := lay(q.is, size.x - 40.0, 62.0, 22); if ws.is_empty(): ws = [22, [q.is]]
+			for t: String in ws[1]: put(20, y, size.x - 40, 30, t, ws[0], UiKit.DIM); y += 29.0
+			if q.ref.want == "gate" and hand.plane == q.plane.key and hand.stand != "" and b.phones.air.does(q.ref, hand.stand).ok: var s: String = hand.stand; n = 1; y += 8.0; button(Rect2(20, y, size.x - 40, 58), "Give them %s" % BossAirlines.spot(s), func() -> void: if hand.give("call%d%s" % [d.id, s], func(sure: bool) -> Dictionary: return b.phones.air.give(d, s, sure), "%s for %s." % [BossBrain.up(BossAirlines.spot(s)), q.plane.callsign]): hand.chosen.emit("phone"), {"key": "call%d%s" % [d.id, s], "n": 1, "tint": UiKit.WAIT}); y += 58.0
+			elif q.ref.want == "gate": put(20, y, size.x - 40, 30, "Every place it could go to is on the Gates screen now.", 22, UiKit.DIM); y += 30.0
+		y += 8.0; var cols := 1 if l.size() <= 5 else 2; var bw := (size.x - 32.0) / cols; var bh := minf(66.0, (size.y - y - 4.0) / ceilf(l.size() / float(cols)))
+		for k in l.size(): var o: Dictionary = l[k]; button(Rect2(20 + (k % cols) * bw, y + int(k / float(cols)) * bh, bw - 8.0, bh - 8.0), str(o.label), func() -> void: hand.answer(d, o.id), {"sub": str(o.note), "n": k + 1 + n, "dead": not o.get("ok", true)})
 		return
 	UiKit.headline(self, y, size.x, "Numbers", "touch one to call", "", UiKit.DIM, 1.1); y += UiKit.BAY_H * 1.1 + 8.0; var l: Array = []
 	for p: Dictionary in b.phones.book(): for c: Dictionary in p.can: if c.ok: l.append([p.id, c.id, p.name, c.label])
@@ -93,6 +101,8 @@ func _calls(w: Array, d: Dictionary) -> void:
 	var log_: Array = b.phones.log.slice(-3); var bw := (size.x - 48.0) * 0.5; var most := int((size.y - y - log_.size() * 34.0 - 14.0) / 66.0) * 2
 	for n in mini(most, l.size()): var q: Array = l[n]; button(Rect2(20 + (n % 2) * (bw + 8.0), y + int(n / 2.0) * 66.0, bw, 58), q[2], func() -> void: hand.dial(q[0], q[1]), {"sub": q[3], "key": "dial" + q[0] + q[1]})
 	y = size.y - log_.size() * 34.0 - 6.0; for q: Dictionary in log_: put(20, y, 76, 32, b.clock(q.t), 21, UiKit.FAINT); fit(100, y, size.x - 116, 32, "%s %s" % [q.name, {"answered": "called", "missed": "gave up", "made": "was called"}.get(q.how, q.how)], 22, UiKit.DIM if q.how != "missed" else UiKit.ARR); y += 34.0
+
+func _on_gates(q: Dictionary) -> void: hand.gates_page = q.page; hand.take("plane", q.plane.key)
 
 # ------------------------------------------------------------------ a whole team
 func _team() -> void:

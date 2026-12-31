@@ -49,7 +49,12 @@ var _door_body: AnimatableBody3D
 var _door_shape: CollisionShape3D
 var _door_a := 0.0
 var _door_idle := 0.0
-var _flash := 0.0
+var _flash := 0.0                            ## lightning, as the world has it
+const LED := Color(1.7, 0.42, 0.20)          ## the digits of the clocks, and the words under them
+const PRINT := Color(0.55, 0.58, 0.60)
+var _captions: Array[Label3D] = []
+var _sec := -1
+var _clock_t := 0.0
 var _spin := 0.0
 var _beams: Array[MeshInstance3D] = []
 var _obst: Array[Node3D] = []
@@ -69,7 +74,6 @@ func _ready() -> void:
 	_load_model(); mats.wear(["DEL", "GND", "TWR", "SPARE"].map(func(p: String) -> Vector4: var o := xf(TowerLayout.SEATS[p].sit).origin; o *= 6.22 / maxf(Vector2(o.x, o.z).length(), 1.0); return Vector4(o.x, o.z, 0.62, 1.0 if p != "SPARE" else 0.5)), 6.15)
 	_make_rain(); _make_panels(); _make_colliders(); _make_things(); _make_lights()
 	_update_light(true)
-	Bus.thunder.connect(func(_p): _flash = 1.0)
 	Bus.settings_changed.connect(_quality); _quality(); add_child(TowerContacts.new(self))
 	RenderingServer.frame_pre_draw.connect(_look)      # when everybody has moved: no picture misses a room
 
@@ -106,7 +110,9 @@ func belongs(n: Node3D, room := "") -> void:
 	if room == "": room = "cab" if n.position.y > Airport.CAB_FLOOR_Y - 0.6 else "radar"
 	in_room[room].append(n); n.visible = _rooms_shown and room_seen[room]; TowerShade.tidy(n)
 
-func lend(on: bool) -> void: _lent = on; _look()
+func lend(on: bool) -> void:
+	if on: PanelScreen.lent_at = Engine.get_process_frames()
+	_lent = on; _look()
 
 ## Which of the two rooms an eye can see (tower space). They meet only in the stair hole: from most of the cab one sees the steps at best, from the consoles of the
 ## radar room not even those. Found with rays through the hole from every place where one can stand or sit (tests/rooms_seen_test.gd does it again).
@@ -170,6 +176,7 @@ func _load_model() -> void:
 			var k := grp.substr(4)
 			if not parts.has(k): parts[k] = Node3D.new(); parts[k].name = k
 			parts[k].add_child(mi)
+			if not outside: mi.layers = 3 if k == "door" else 2      # the leaf of the balcony door is seen from both sides
 		else:
 			if grp != "ext":
 				mi.visibility_range_end = 900.0 if grp == "cab" else 250.0
@@ -185,7 +192,7 @@ func _load_model() -> void:
 
 ## One mesh throws the shadows of a whole room (tools/make_merge.py). That of the cab stays while one is downstairs: it keeps the sun off the stairs.
 func _shade(mi: MeshInstance3D, grp: String) -> void:
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = mats.get_mat("plaster", false); mi.visibility_range_end = 900.0 if grp == "cab" else 250.0; add_child(mi); belongs(mi, "radar" if grp == "radar" else "both")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = TowerShade.grey(); mi.visibility_range_end = 900.0 if grp == "cab" else 250.0; add_child(mi); belongs(mi, "radar" if grp == "radar" else "both")
 
 func _glass(mi: MeshInstance3D, kind: String) -> void:
 	var m := ShaderMaterial.new(); m.shader = preload("res://tower/glass.gdshader")
@@ -291,8 +298,8 @@ func _make_things() -> void:
 		var x := -0.24 + 0.48 * k
 		for w in 2:
 			var lb := Label3D.new(); lb.font = load("res://assets/fonts/B612Mono-Bold.ttf") if w == 0 else load("res://assets/fonts/B612-Regular.ttf"); lb.font_size = 96 if w == 0 else 48; lb.pixel_size = 0.00092 if w == 0 else 0.0007; lb.outline_size = 0; lb.shaded = false; lb.double_sided = false
-			lb.modulate = Color(1.7, 0.42, 0.20) if w == 0 else Color(0.55, 0.58, 0.60); lb.text = "00:00:00" if w == 0 else ["UTC", "LOCAL"][k]; add_child(lb); lb.transform = cb * Transform3D(Basis(), Vector3(x, -0.012 if w == 0 else 0.078, 0.0015)); lb.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			if w == 0: _clock.append(lb)
+			lb.modulate = LED if w == 0 else PRINT; lb.layers = 2; lb.text = "00:00:00" if w == 0 else ["UTC", "LOCAL"][k]; add_child(lb); lb.transform = cb * Transform3D(Basis(), Vector3(x, -0.012 if w == 0 else 0.078, 0.0015)); lb.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			(_clock if w == 0 else _captions).append(lb)
 	for k in 3:
 		var hnd := Node3D.new(); hnd.transform = _spot("wall_clock"); add_child(hnd); var m := MeshInstance3D.new(); var bxm := BoxMesh.new(); bxm.size = Vector3([0.009, 0.006, 0.002][k], [0.085, 0.125, 0.14][k], 0.0015); m.mesh = bxm; m.material_override = mats.get_mat("red" if k == 2 else "rubber", false); m.position = Vector3(0, bxm.size.y * 0.42, 0.003 * k); hnd.add_child(m); _lit(hnd, Vector3(0.05, 0.25, 0.05)); _hands.append(hnd)
 	add_child((load("res://tower/cab_life.gd").new() as Node3D).setup(self))
@@ -417,9 +424,11 @@ func _shut_plant_door() -> void:
 
 func _process(delta: float) -> void:
 	_light_t -= delta
-	if _light_t <= 0.0: _light_t = 0.4; _update_light(); _tick_clock(); _shut_plant_door()
-	if _flash > 0.0:
-		_flash = maxf(0.0, _flash - delta * 2.6); mats.set_in("flash", _flash * (0.6 + 0.4 * sin(_flash * 40.0)) * 0.8)
+	if _light_t <= 0.0: _light_t = 0.4; _update_light(); _shut_plant_door()
+	_clock_t -= delta; var sec := int(Sim.hour * 3600.0)
+	if sec != _sec and _clock_t <= 0.0: _sec = sec; _clock_t = 0.2; _tick_clock()      # on the second; when time runs fast not more than five times a second
+	var fl: float = Game.world.flash * 0.8 if Game.world != null and "flash" in Game.world else 0.0      # near or far, and the silent kind too
+	if fl != _flash: _flash = fl; mats.set_in("flash", fl)
 	_spin += delta
 	parts.radar.rotation.y = -_spin * TAU / 1.0 if Settings.quality() > 0 else -_spin * 3.0
 	parts.beacon.rotation.y = -_spin * TAU / 6.0

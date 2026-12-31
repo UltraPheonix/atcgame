@@ -17,6 +17,7 @@ var steps := 0
 var _last_op := {}                       ## pair -> t
 var _field := 0.0
 var _said := 0
+var made_of: GDScript = null             ## another brain than the usual one (tests/boss_machines_test.gd: one that talks more)
 
 static func cfg(over := {}) -> Dictionary:
 	return {"seed": 7, "hour": 16.5, "weather": "fair", "traffic": 0.7, "minutes": 0.0, "events": false, "dynamic_weather": true, "modules": true, "boss": true, "boss_level": "normal", "boss_save": false, "boss_first": false}.merged(over, true)
@@ -31,7 +32,7 @@ func start(over := {}, is_light := true) -> BossBrain:
 	else:
 		var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame
 		air = AirportSystems.new(); air.set_process(false); tree.root.add_child(air); air.set_process(false); air.rebuild(Game.config); f = air.f
-	b = BossBrain.new(c, {"air": air, "building": bld, "works": works, "field": f, "sys": null}); b.with_cars = not light; return b
+	b = (made_of if made_of != null else BossBrain).new(c, {"air": air, "building": bld, "works": works, "field": f, "sys": null}); b.with_cars = not light; return b
 func stop() -> void:
 	b.release(); b = null; Game.state = Game.State.MENU; Radio.stop_all(); Game.building = null
 	if air != null: air.free(); air = null
