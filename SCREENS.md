@@ -16,7 +16,7 @@ multiple screens" - about the old ones: "it's confusing and I don't like it, it 
 ## Real controls: no key rows on the glass
 Under every screen sits a **metal strip with real controls** of `systems/hardware` (`Hw`: knob, rotary, toggle, button, button_latch, key), screwed on, engraved in white, with lamps, shadow, weight and a click. They replace the row of keys at the bottom of the screens completely.
 - One of several = a turn switch with engraved positions (range, view, whose planes). On or off = a small metal toggle. An action = a real key with a lamp. An amount = a ribbed knob (zoom, brightness, volume, heading, altitude, speed). Walk through a list = a big knob that moves the white frame (planes, incidents, people, systems); pressing it chooses.
-- **Talk:** six keys for the usual orders with a lamp on the one that fits, a knob for the number that is missing (heading, altitude, speed: turning it fills the blank and the sentence), volume, and one long white key **Transmit**.
+- **Radio:** six keys for the usual orders with a lamp on the one that fits, a knob for the number that is missing (heading, altitude, speed: turning it fills the blank and the sentence), volume, and one long white key **Transmit**.
 - What lies **on** the glass is still touched there: a plane, a place on the map, a blank in the sentence, a bar in the plan. Both ways lead to the same command.
 - **They work in every way of playing:** walking up and pressing E or Q, sitting and pointing, and **leaning into a screen**: then the strip is in the picture too and can be clicked, dragged and turned with the wheel or two fingers; Q and E turn, Return presses. The number keys 1 to 6 press the six keys of a strip.
 - The control always shows the truth: if the screen changes by itself, the switch follows (`Hw.bind`). In the dark the engraving is lit from behind, dimmed by the brightness knob. Without power the lamps are off and the screen is dead, but the switch still moves.
@@ -24,10 +24,11 @@ Under every screen sits a **metal strip with real controls** of `systems/hardwar
 - A screen says what it wants in one table: `func controls() -> Array` returns `[{kind, id, text, values, read, write, at}]`; one shared part (`core/control_strip.gd`) builds the strip, places it under the glass and joins both. No screen builds hardware itself.
 
 ## The station
-Every station has **several matching screens** in the same order: **Planes** - **Ground** - **Air** - **Talk** in one row, and one long low **status bar** above them (time, wind, altimeter, visibility,
-clouds, both runways, information letter, the one warning that matters). Same height, edges in one line, 12 to 15 mm apart, same slim black bezel, the row bent a little around the chair and tilted up
-about 35 degrees from flat so that no screen is seen edge-on; the top edge of the bar stays below the line from the seated eye to the near runway. Widths follow the target picture.
-- **Tower:** Planes, Ground, Air (10 miles), Talk. **Ground:** Planes, Ground (large, with route drawing), Gates, Talk. **Delivery:** Planes, Flight plan, Map of departures, Talk. **Approach:** Planes, Air (large), Weather and landing order, Talk.
+Every station has **two matching screens**, and the voice panel at the left: the **map** in front of the chair, 2400 x 1040, and the **radio** at the right, 860 x 1040, both with 0.45 mm per pixel. One plane is
+chosen on both, wherever it was touched. ONE_SCREEN.md says what stands where; they are tilted up about 35 degrees from flat, and their top edge stays below the line from the seated eye to the near runway.
+- **Map:** one line on top (time, wind, information, the one warning; a touch opens the rest), at the left edge who waits and who comes next, the map, the card with the usual answer beside the chosen plane, at the foot what you will say and the last call.
+- **Tower:** the field with the last ten miles of each runway, or the air. **Ground:** the field with the ways. **Approach:** the air. **Delivery:** the gates and the four ways out.
+- **Radio:** what was said, the chosen plane, every part of the order, the whole sentence, "Say it".
 - **Ramp, Airfield, Flow, Systems, Monitoring:** the same frame with their own middle screens. **Boss:** as in its picture, at the owner's desk and, larger, on the wall of the operations room.
 - Things used now and then (lights, runway direction, crash alarm, information recording, radio sets) stand on the side desks in the same look, never between the main screens. Real knobs and switches stay real.
 - Papers, mugs and lamps keep clear of all screens.
