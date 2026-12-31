@@ -4,7 +4,7 @@ extends RefCounted
 ## here and to nobody else. You find out by asking somebody who hears or sees a part of it, by reading a gauge, by switching something and watching
 ## the needle, or by sending somebody, who always finds out. Every clue only says what it says; the causes that do not go with it drop out, and when
 ## one is left the last one who gave a clue says so. Until then title(), clues() and buttons() are the same whatever the cause is.
-## Plain data with times. boss/incidents.gd asks hides() when it starts one: about every eighth one that comes to the boss begins as a sign, four or five in 40 minutes: there are eight signs, and each one comes once in SAME_SIGN so that nobody says the same words again. Until somebody has found out, the incident wears the sign (veil): title, place, team and
+## Plain data with times. boss/incidents.gd asks hides() when it starts one: about every eighth one that comes to the boss begins as a sign, three to five in 40 minutes: there are six signs, and each one comes once in SAME_SIGN so that nobody says the same words again. Until somebody has found out, the incident wears the sign (veil): title, place, team and
 ## what it takes are the sign's, the orders are a question, the things to try and the one that always helps. Then it is what it is (lift). cfg "boss_causes": false is the evening without all of it.
 
 signal found(case_id, cause, who, how)

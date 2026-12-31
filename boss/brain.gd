@@ -142,6 +142,11 @@ func say(who: String, text: String, how := "radio") -> String:
 	var l := lines.through(who, text, how); if l.on: line.emit(who, l.text, how)
 	elif l.get("written", false) and not mute: written.emit(who, l.text, how)
 	return l.text
+## Only in his channel and in the talk with him: worth knowing, and no reason to interrupt anybody
+func write(who: String, text: String, how := "radio") -> void:
+	if mute or text == "": return
+	if staff.p.has(who): talk._note(who, false, text)
+	written.emit(who, text, how)
 func happened(kind: String, text: String, place := "", lvl := "info", incident := 0) -> void:
 	var e := {"t": time, "kind": kind, "text": text, "place": place, "pos": place_pos(place), "ref": {}, "incident": incident, "level": lvl}; events.append(e); if events.size() > 300: events.pop_front()
 	event.emit(e)

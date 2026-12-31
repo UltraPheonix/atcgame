@@ -106,7 +106,7 @@ func _every(br: BossBrain, rig: Object) -> void:
 			["incidents", ["mine", "quiet", "aside"].map(func(v: String) -> Callable: return func() -> void: h.incidents_show = v) + [func() -> void: h.incidents_show = "all"; h.incidents_page = "over"] + ["all", "one", "orders", "calls", "machines", "runways", "ramp", "people"].map(func(v: String) -> Callable: return func() -> void: h.incidents_page = "log"; h.log_show = v)],
 			["incidents", br.decisions.map(func(d: Dictionary) -> Callable: return func() -> void: h.incidents_page = "open"; h.take("question", d.id))],
 			["people", ["now", "shifts", "trust"].map(func(v: String) -> Callable: return func() -> void: h.people_page = v)], ["people,phone", br.staff.p.keys().map(func(id: String) -> Callable: return func() -> void: h.people_page = "now"; h.talk_page = "talk"; h.person = id)],
-			["phone", ["channels", "calls", "all"].map(func(v: String) -> Callable: return func() -> void: h.talk_page = v)], ["phone", br.desk.channels().map(func(c: Dictionary) -> Callable: return func() -> void: h.talk_page = "all"; h.channel = c.id)], ["phone", BossChannels.LIST.keys().map(func(c: String) -> Callable: return func() -> void: h.talk_page = "channels"; br.channels.take(str(c)))],
+			["phone", ["channels", "calls", "agreed", "all"].map(func(v: String) -> Callable: return func() -> void: h.talk_page = v)], ["phone", br.desk.channels().map(func(c: Dictionary) -> Callable: return func() -> void: h.talk_page = "all"; h.channel = c.id)], ["phone", BossChannels.LIST.keys().map(func(c: String) -> Callable: return func() -> void: h.talk_page = "channels"; br.channels.take(str(c)))],
 			["airport", ["teams", "all", "lights", "surface"].map(func(v: String) -> Callable: return func() -> void: h.airport.show = v)], ["next", [3, 6, 12].map(func(v: int) -> Callable: return func() -> void: h.hours = v)], ["sky", [60, 30].map(func(v: int) -> Callable: return func() -> void: h.sky.range = v)], ["camera", [1, 2, 3, 4, 5, 6].map(func(v: int) -> Callable: return func() -> void: h.take("camera", v))]]
 		for g: String in ["terminal", "cargo", "remote"]:
 			h.gates_page = g; h.plane = ""; h.stand = ""; var ks: Array = h.planes(); plan.append(["gates", ks.map(func(k: String) -> Callable: return func() -> void: h.gates_page = g; h.take("plane", k))]); plan.append(["gates", ks.slice(0, 6).map(func(k: String) -> Callable: return func() -> void: h.gates_page = g; h.take("plane", k); var st := h.stands(); h.stand = st[-1] if not st.is_empty() else "")])
@@ -115,6 +115,10 @@ func _every(br: BossBrain, rig: Object) -> void:
 		for q: Array in plan:
 			var some: Array = Array(q[0].split(",")).filter(func(k: String) -> bool: return by.has(k)).map(func(k: String) -> Array: return by[k]); if some.is_empty(): continue
 			for f: Callable in q[1]: f.call(); h._kept.clear(); await _check(some, ""); n += 1
+		if m is String and by.has("airport"):      # why a runway is closed: every reason there is fits under its number
+			var was: Dictionary = Sim.closed_runways.duplicate(); h.airport.show = "teams"
+			for t: String in BossKinds.K.values().filter(func(d: Dictionary) -> bool: return d.get("place", "") == "runway").map(func(d: Dictionary) -> String: return d.t): Sim.closed_runways["09L/27R"] = t; await _check([by.airport], ""); n += 1
+			Sim.closed_runways.assign(was)
 		for x in boxes: x[1].queue_free()
 		await tree.process_frame; h.forget(); h.incidents_page = "open"; h.incidents_show = "all"; h.log_show = "all"
 	print("  %d pages looked at" % n)

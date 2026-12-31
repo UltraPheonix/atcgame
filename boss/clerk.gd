@@ -168,7 +168,7 @@ func _follow(i: Dictionary) -> void:
 			m[q] = b.book.word(k, w.label, i.told.who, "boss", at)
 		if st == "yes": b.book.settle(m[q], "kept", "Done %s" % b.clock(b.time))
 		elif st == "failed": b.book.settle(m[q], "broken", "It did not work")
-	if i._handed != "" and not m.has("h" + i._handed): m["h" + i._handed] = b.book.word(k, "Takes care of it", i._handed, "boss")
+	if i._handed != "" and not m.has("h" + i._handed): m["h" + i._handed] = b.book.word(k, "Sees it through", i._handed, "boss")
 ## He goes on with another piece of work under the same order: the old line is done, a new one begins
 func renew(i: Dictionary, t: Dictionary, note: String) -> void:
 	var m: Dictionary = _in.get(i.id, {}); var q := "t%d" % t.id; if m.has(q): b.book.settle(m[q], "kept", note)
@@ -194,7 +194,7 @@ func _story(i: Dictionary) -> void:
 ## An order as he would say it: nobody says "hand:olav"
 func words_of(t: String) -> String:
 	if t.begins_with("Ask ") and "?" in t: return t.get_slice(": ", 1).trim_suffix(".")      # the question itself (boss/found.gd)
-	return "%s, take care of this one." % BossBrain.up(b.staff.name_of(t.trim_prefix("hand:").trim_suffix("."))) if t.begins_with("hand:") else t
+	return "%s, see this one through." % BossBrain.up(b.staff.name_of(t.trim_prefix("hand:").trim_suffix("."))) if t.begins_with("hand:") else t
 ## Nobody answered, so somebody did it without an order: w is a word of the book about this incident
 func on_his_own(i: Dictionary, w: Dictionary) -> bool:
 	var told_: Array = i.story.filter(func(s: Dictionary) -> bool: return s.who == "boss").map(func(s: Dictionary) -> String: return s.text); var by_role := false
@@ -267,5 +267,5 @@ func lay(d: Dictionary, hours := 0.0) -> void:
 		for t: Dictionary in i.tasks: if t.who == w.who and t.state in ["going", "working"] and (w.text == WAY) == (t.state == "going"): m["t%d" % t.id] = w.id; m["t%ds" % t.id] = t.state
 		for n in i.services.size(): var s: Dictionary = i.services[n]; if s.id == w.who and (w.text == WAY) == (s.state == "coming"): m["s%d" % n] = w.id; m["s%ds" % n] = s.state
 		for q: Dictionary in i._ways: if q.label == w.text and w.who == i.told.who: m["w" + str(q.id)] = w.id
-		if w.who == i._handed and w.text == "Takes care of it": m["h" + i._handed] = w.id
+		if w.who == i._handed and w.text == "Sees it through": m["h" + i._handed] = w.id
 	for i: Dictionary in b.incidents.list: for q: Dictionary in i._ways: if i._used.get(q.id, "") in ["yes", "failed"]: _in[i.id]["w%ss" % q.id] = i._used[q.id]

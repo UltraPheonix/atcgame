@@ -55,7 +55,7 @@ func _clerk() -> void:
 	# the talk with him: before his answer stands what he was told, as it is said to him; and no codes for places
 	var l: Array = b.clerk.talk(who); var at := -1; for q in l.size(): if at < 0 and l[q].me: at = q
 	ok(at >= 0 and str(l[at].text).ends_with("please go there.") and at + 1 < l.size() and not l[at + 1].me and l[at + 1].t == l[at].t, "his answer stands alone: %s" % [l])
-	ok(not b.clerk.talk("ingrid").any(func(q: Dictionary) -> bool: return q.me and "go there" in q.text), "the order stands with somebody else too"); ok(b.clerk.words_of("hand:olav.") == "Olav, take care of this one.", b.clerk.words_of("hand:olav."))
+	ok(not b.clerk.talk("ingrid").any(func(q: Dictionary) -> bool: return q.me and "go there" in q.text), "the order stands with somebody else too"); ok(b.clerk.words_of("hand:olav.") == "Olav, see this one through.", b.clerk.words_of("hand:olav."))
 	ok(b.clerk.doing({"doing": "", "place": "desk:DEL"}) == "at Delivery" and b.clerk.doing({"doing": "taking over GND", "place": "stairs"}) == "taking over Ground" and b.clerk.doing({"doing": "", "place": "workshop"}) == "in the workshop", "where somebody is: %s" % b.clerk.doing({"doing": "", "place": "desk:DEL"}))
 	ok(not b.clerk.on_his_own(i, w[0]), "he was sent, and the screen says he went without an order"); i.story = i.story.filter(func(q: Dictionary) -> bool: return q.who != "boss"); b.staff.p[who].task.alone = true; ok(b.clerk.on_his_own(i, w[0]), "nobody sent him, and the screen says it was an order")
 	# it takes longer than he said: his word stays, then it is late; only when he says so there is a new one

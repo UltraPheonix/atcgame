@@ -115,7 +115,7 @@ func best_order(i: Dictionary, skill := 0.9) -> String:
 		if way_ok(i, w) != "" or w.get("hold", 1.0) > 0.7 and not w.has("need") and not w.get("safe", false) or i._hold <= 0.3 and w.get("hold", 1.0) > 0.0 and not w.get("safe", false): continue
 		var v: float = (1.0 - w.get("hold", 1.0 if not w.has("need") else 0.45)) * (0.4 + 0.6 * w.get("luck", 1.0)) - 0.03 * w.get("cost", 0.0) - 0.06 * _sum(w.get("hurt", {})) - (0.12 if w.has("fx") else 0.0) - w.get("wait", 0.0) / 900.0 + (0.5 if w.get("safe", false) and i.stage >= 1 and not i._safe else 0.0)
 		if v > 0.05: good.append([v, w.id])
-	var c := who_can(i.id); if not c.is_empty() and (c[0].get("free", true) or good.is_empty()): good.append([0.95 if c[0].get("free", true) else 0.5, "send:" + c[0].id])
+	var c := who_can(i.id).filter(func(x: Dictionary) -> bool: return b.staff.p[x.id].desk == ""); if not c.is_empty() and (c[0].get("free", true) or good.is_empty()): good.append([0.95 if c[0].get("free", true) else 0.5, "send:" + c[0].id])
 	for nd in i._needs: if not nd.done and nd.service == "" and nd.role in ["service", "outside"]: good.append([0.7, "call:" + nd.who])
 	if good.is_empty(): return ""
 	good.sort_custom(func(l, r): return l[0] > r[0]); return good[1][1] if good.size() > 1 and b.rng.randf() > skill else good[0][1]
@@ -205,6 +205,9 @@ func _teller(i: Dictionary) -> String:
 	if i.kind in ["radar_down", "radar_motor", "radar_channel", "radar_air", "radar_ice", "radar_head", "holding", "low_fuel"] and b.staff.p.has(b.staff.seat.get("APP", "")): return b.staff.seat.APP
 	if i.kind in ["tx_stuck", "radio_down", "aerial_wet", "ils", "debris", "wind_turned", "wind_sensor", "mast_stuck", "drone", "low_fog", "power_line", "lights"] and b.staff.p.has(b.staff.seat.get("TWR", "")): return b.staff.seat.TWR
 	var l: Array = LEAD.get(i.team, ["liaison"]); return l[b.rng.randi() % l.size()] if b.staff.p[l[0]].state != "away" else l[-1]
+## "My picture's a minute old": how these get worse only the one at that desk can say, whoever told it first
+const AT_DESK := {"radar_down": "APP", "radar_motor": "APP", "radar_channel": "APP", "tx_stuck": "TWR", "radio_down": "TWR", "aerial_wet": "TWR", "mast_stuck": "TWR", "cloud_dirty": "TWR", "ils": "TWR", "low_fog": "TWR"}
+func _at_desk(i: Dictionary) -> String: var w: String = b.staff.seat.get(AT_DESK.get(i.kind, ""), "") if not hidden(i) else ""; return w if b.staff.p.has(w) else ""
 func _tell(i: Dictionary, who: String, text: String) -> void: i.story.append({"t": b.time, "clock": b.clock(b.time), "who": who, "text": text}); if i.story.size() > (400 if i._k.has("op") else 40): i.story.pop_front()
 ## Something starts because of something else, a little later
 func later(kind: String, s: float, from := [], ref := {}) -> void: _soon.append({"t": b.time + s, "kind": kind, "from": from, "ref": ref})
@@ -217,6 +220,7 @@ func order(id: int, oid: String, sure := false, by := "boss") -> Dictionary:
 	var way := {}; for w in i._ways: if w.id == oid: way = w
 	var whom: String = "" if by != "boss" else (oid.trim_prefix("send:") if oid.begins_with("send:") else (i.told.who if not way.is_empty() else ""))
 	if whom != "" and (oid.begins_with("send:") or way_ok(i, way) == ""):
+		if hidden(i): b.lines.ordered(i, oid)      # nobody minds a question or a try, but it is an order, and what he says is the answer to it
 		var no := b.voice.doubt(i, oid, whom, way) if not hidden(i) else ""; if no != "": _tell(i, whom, no); return b.ask_sure(no, whom)
 		b.voice.insist(i, oid, whom)
 	var said := not way.is_empty() and by == "boss" and way_ok(i, way) == ""; if said: _tell(i, "boss", order_label(i, oid) + ".")      # first the order, then what comes of it
@@ -236,7 +240,7 @@ func leave(id: int) -> Dictionary:
 	i._left_alone = true; i.proposal = {}; _given += 1; _tell(i, "boss", "This one can wait."); return b.yes(b.voice.of(i.told.who, "wait", "All right. I'll tell you if it gets worse."), i.told.who)
 func hand_to(id: int, who: String, _sure := false) -> Dictionary:
 	var i := get_one(id); if i.is_empty() or not b.staff.p.has(who): return b.no("That's over.")
-	i._handed = who; i._lit = b.time + (12.0 if b.lv.deputy else 25.0); b.staff.p[who].bond = minf(100.0, b.staff.p[who].bond + 1.0); return b.yes(b.voice.of(who, "have", "I'll take care of it."), who)
+	i._handed = who; i._lit = b.time + (12.0 if b.lv.deputy else 25.0); b.staff.p[who].bond = minf(100.0, b.staff.p[who].bond + 1.0); return b.yes(b.voice.of(who, "have", "Okay. Mine until it's over."), who)
 
 func _go_way(i: Dictionary, w: Dictionary, by: String) -> Dictionary:
 	var no := way_ok(i, w); if no != "": return b.no(no + ".")
@@ -310,7 +314,7 @@ func _send(i: Dictionary, who: String, sure: bool, by: String) -> Dictionary:
 			var a: Dictionary = b.staff.assign(who, i.ref.desk, sure, true) if nd.role == "desk" else b.staff.help(i.ref.desk, who, sure)
 			if a.ok: nd.task = -1; i.owner = who
 			return a
-		if x.desk != "": return b.ask_sure("Then nobody's at %s. Are you sure?" % Airport.POSITION_NAMES[StringName(x.desk)], who) if not sure else b.no("Find somebody for my desk first.", who)
+		if x.desk != "": return b.no("I'm at %s. Find somebody for my desk first." % Airport.POSITION_NAMES[StringName(x.desk)], who)
 		var t := _new_task(i, c.need, who, nd.text); t.alone = by == "alone"
 		if not x.task.is_empty() and not sure and not x.task.has("slot"):      # a service can wait, trouble cannot
 			x.queue.append(t); return b.yes("%s %s." % [b.voice.of(who, "next", "I do that next."), b.up(b.span(c.eta_s))], who)
@@ -493,7 +497,8 @@ func _stage(i: Dictionary, st: int) -> void:
 	var old: int = i.stage; i.stage = st; i._worst = maxi(i._worst, st); i.stage_word = BossKinds.STAGE[st]; i._left_alone = false; var k: Dictionary = i._k
 	for n in i._needs: if not n.done: n.left *= 1.2 if st < 3 else 1.35; n.work = maxf(n.work, n.left)
 	if st >= 2: i.sure = true; if i.quiet: _up(i)
-	_tell(i, i.told.who, k.say[st]); i.told = {"who": i.told.who, "how": "radio", "text": k.say[st]}; if i.large or st == 2: b.say(i.told.who, k.say[st], "radio")
+	var who := _at_desk(i); if who == "": who = i.told.who
+	_tell(i, who, k.say[st]); i.told = {"who": who, "how": "radio", "text": k.say[st]}; if i.large or st == 2: b.say(who, k.say[st], "radio")
 	real.stage(i, st); _hurt(i, [0.0, 0.35, 1.0, 1.7][st]); _lead(i); _refresh(i)
 	b.staged.emit(i, old, st); b.happened("worse", "%s: %s" % [i.title, k.say[st]], i.place, "bad" if st >= 2 else "warn", i.id); b.touch("incidents")
 func _lead(i: Dictionary, less := 1.0) -> void:

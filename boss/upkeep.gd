@@ -2,11 +2,11 @@ class_name BossUpkeep
 extends RefCounted
 ## Machines that wear out, the work that keeps them going, spare parts, and everything that was only patched. Worn machines are the ones that fail.
 
-const M := {    ## system -> [points an hour, min of work, who, part, what the service costs]
-	"gen1": [1.2, 12, "tech", "oil", "No first generator for 12 minutes"], "transformer": [0.8, 14, "tech", "fan", "The generator carries the tower"], "fuel_store": [0.7, 8, "tech", "seal", ""], "batteries": [0.6, 10, "tech", "battery", "Fewer minutes in a power cut"], "lines": [0.7, 9, "tech", "", ""], "board_main": [0.6, 8, "tech", "", ""],
-	"chillers": [1.6, 12, "tech", "filter", "One chiller for 12 minutes"], "water": [1.4, 10, "tech", "seal", "One pump for 10 minutes"], "cooling_unit": [2.2, 8, "tech", "filter", "The server hall gets a little warmer"], "computers": [1.3, 7, "tech", "card", ""], "network": [0.7, 6, "tech", "card", ""], "radar_computers": [0.9, 7, "tech", "card", "One radar computer"], "radio_main": [1.1, 9, "tech", "relay", "Spare radios for 9 minutes"], "aerials": [1.0, 8, "tech", "", ""], "hoses": [0.6, 6, "tech", "seal", ""], "lifts": [1.8, 9, "tech", "", "Everybody takes the stairs"], "doors": [0.8, 4, "tech", "", ""], "cameras": [1.0, 4, "tech", "", ""], "cloud": [1.2, 5, "tech", "", ""], "links": [0.3, 10, "tech", "", ""], "phones": [0.7, 6, "tech", "card", ""],
-	"grid": [0.5, 15, "electric", "", "No spare line"], "runway_lights": [1.0, 10, "electric", "lamp", "Works on the runway"], "approach_lights": [1.4, 9, "electric", "lamp", ""], "ils_27R": [1.6, 14, "electric", "", "14 minutes without the landing beam 27R"], "ils_09L": [1.3, 14, "electric", "", "14 minutes without the landing beam 09L"], "radar_head": [0.8, 14, "electric", "relay", "The spare radar for 14 minutes"], "wind": [1.0, 7, "electric", "", ""], "visibility": [1.2, 5, "electric", "", ""], "drains": [1.8, 12, "electric", "", ""],
-	"fuel_farm": [1.3, 11, "electric", "seal", "One fuel pump"], "bridges": [2.0, 8, "electric", "motor", "One gate"], "ground_power": [1.1, 7, "electric", "", ""], "baggage": [2.0, 8, "ramp", "belt", "One belt"], "fire_station": [0.8, 10, "electric", "battery", "One engine"], "vehicles": [1.2, 8, "ramp", "", ""], "fence": [0.6, 9, "guard", "", ""], "runway_n": [1.1, 9, "airfield", "", "Runway 09L/27R"], "runway_s": [1.1, 9, "airfield", "", "Runway 09R/27L"], "deice_store": [0.5, 5, "snow", "", ""],
+const M := {    ## system -> [points an hour, min of work, who, part, what is missing meanwhile]
+	"gen1": [1.2, 12, "tech", "oil", "No first generator"], "transformer": [0.8, 14, "tech", "fan", "The generator carries the tower"], "fuel_store": [0.7, 8, "tech", "seal", ""], "batteries": [0.6, 10, "tech", "battery", "Fewer minutes in a power cut"], "lines": [0.7, 9, "tech", "", ""], "board_main": [0.6, 8, "tech", "", ""],
+	"chillers": [1.6, 12, "tech", "filter", "Only one chiller"], "water": [1.4, 10, "tech", "seal", "Only one pump"], "cooling_unit": [2.2, 8, "tech", "filter", "It gets a little warmer in the server hall"], "computers": [1.3, 7, "tech", "card", ""], "network": [0.7, 6, "tech", "card", ""], "radar_computers": [0.9, 7, "tech", "card", "Only one radar computer"], "radio_main": [1.1, 9, "tech", "relay", "Only the spare radios"], "aerials": [1.0, 8, "tech", "", ""], "hoses": [0.6, 6, "tech", "seal", ""], "lifts": [1.8, 9, "tech", "", "Everybody takes the stairs"], "doors": [0.8, 4, "tech", "", ""], "cameras": [1.0, 4, "tech", "", ""], "cloud": [1.2, 5, "tech", "", ""], "links": [0.3, 10, "tech", "", ""], "phones": [0.7, 6, "tech", "card", ""],
+	"grid": [0.5, 15, "electric", "", "No spare line"], "runway_lights": [1.0, 10, "electric", "lamp", "One runway closed"], "approach_lights": [1.4, 9, "electric", "lamp", ""], "ils_27R": [1.6, 14, "electric", "", "No landing beam for 27R"], "ils_09L": [1.3, 14, "electric", "", "No landing beam for 09L"], "radar_head": [0.8, 14, "electric", "relay", "Only the spare radar"], "wind": [1.0, 7, "electric", "", ""], "visibility": [1.2, 5, "electric", "", ""], "drains": [1.8, 12, "electric", "", ""],
+	"fuel_farm": [1.3, 11, "electric", "seal", "Only one fuel pump"], "bridges": [2.0, 8, "electric", "motor", "One gate less"], "ground_power": [1.1, 7, "electric", "", ""], "baggage": [2.0, 8, "ramp", "belt", "Only one belt"], "fire_station": [0.8, 10, "electric", "battery", "Only one fire engine"], "vehicles": [1.2, 8, "ramp", "", ""], "fence": [0.6, 9, "guard", "", ""], "runway_n": [1.1, 9, "airfield", "", "Runway 09L/27R closed"], "runway_s": [1.1, 9, "airfield", "", "Runway 09R/27L closed"], "deice_store": [0.5, 5, "snow", "", ""],
 }
 const PART := {"oil": ["Oil and filters", 1.0], "fan": ["Fan motor", 3.0], "seal": ["Pump seals", 1.0], "battery": ["Batteries", 4.0], "filter": ["Air filters", 0.5], "card": ["Computer cards", 3.0], "relay": ["Relays", 1.5], "lamp": ["Lamps", 0.5], "motor": ["Wheel motors", 2.5], "belt": ["Belt rollers", 1.5]}
 
@@ -58,10 +58,10 @@ func parts() -> Array: return PART.keys().map(func(p): return {"id": p, "name": 
 func check(id: String, t0: float, who := "") -> Dictionary:
 	var m := machine(id); if m.is_empty(): return {"ok": false, "text": "That needs no service.", "clash": "", "landings_hit": 0, "t1": t0}
 	var t1: float = t0 + m.needs_min * 60.0; var hit := b.w.tr.pending.filter(func(p): return p.slot > Sim.time + t0 - b.time and p.slot < Sim.time + t1 - b.time).size() if b.w.tr != null and (m.closes != "" or id.begins_with("ils") or id == "radar_head") else 0; var c := ""; var t := "Fine."
-	if m.part_state == "missing": c = "part"; t = "The part is missing. Order it first."
+	if m.part_state == "missing": c = "part"; t = "We don't have the part. Order it first."
 	elif m.part_state == "ordered" and m.part_t > t0: c = "part"; t = "The part comes at %s." % b.clock(m.part_t)
 	elif not m.weather_ok: c = "weather"; t = "Not outside in a thunderstorm."
-	elif slots.any(func(s): return s.state == "planned" and s.who == who and who != "" and s.t0 < t1 and t0 < s.t1): c = "person"; t = "%s has other work then." % b.staff.name_of(who)
+	elif slots.any(func(s): return s.state == "planned" and s.who == who and who != "" and s.t0 < t1 and t0 < s.t1): c = "person"; t = "%s has other work then." % b.staff.The(who)
 	elif hit > 3: c = "traffic"; t = "%d planes want to land in that time." % hit
 	return {"ok": c == "" or c == "traffic", "text": t, "clash": c, "landings_hit": hit, "t1": t1}
 
@@ -72,33 +72,33 @@ func _tries(what: String) -> int:
 
 # ------------------------------------------------------------------ orders
 func plan(id: String, t0: float, who := "", sure := false) -> Dictionary:
-	if machine(id).get("part_state", "") == "missing": return order_part(M[id][3], true) if sure else b.ask_sure("The part is missing. Shall we order it?", "olav")
+	if machine(id).get("part_state", "") == "missing": return order_part(M[id][3], true) if sure else b.ask_sure("We don't have the part for that. Shall I order it?", "olav")
 	var c := check(id, t0, who)
 	if c.clash == "part":
 		var at := b.clock(machine(id).part_t); var n := _tries(id); return b.no("%s: the part comes at %s." % [BossSystems.S[id][0], at] if n != 1 else "Still no part for that one. It comes at %s." % at, "olav" if n < 2 else "")
-	if c.clash == "person": return b.no("%s has other work then." % b.staff.name_of(who) if who != "olav" else "I've got other work then.", "olav" if _tries(who) == 0 else "")
+	if c.clash == "person": return b.no("%s has other work then." % b.staff.The(who) if who != "olav" else "I've got other work then.", "olav" if _tries(who) == 0 else "")
 	if not c.ok: return b.no(c.text, "olav")
 	if c.clash == "traffic" and not sure: return b.ask_sure(c.text + " Are you sure?", "olav")
 	for s in slots: if s.machine == id and s.state == "planned": s.state = "off"
-	var x := {"id": _slot, "machine": id, "name": BossSystems.S[id][0], "who": who, "t0": t0, "t1": c.t1, "state": "planned", "closes": M[id][4], "cost": 0.0, "late": false}; _slot += 1; slots.append(x); b.touch("upkeep")
+	var x := {"id": _slot, "machine": id, "name": BossSystems.S[id][0], "who": who, "t0": t0, "t1": c.t1, "state": "planned", "closes": M[id][4], "cost": 0.0, "late": false, "now": t0 <= b.time + 30.0}; _slot += 1; slots.append(x); b.touch("upkeep")
 	return b.yes("%s, at %s." % [x.name, b.clock(t0)] if t0 > b.time + 30.0 else ["I'll do it now.", "OK, starting now.", "Right away."][int(b.time) % 3], who if who != "" else "olav")
 func now(id: String, who := "", sure := false) -> Dictionary: return plan(id, b.time, who, sure)
 func move(slot: int, t0: float, sure := false) -> Dictionary:
 	for s in slots:
 		if s.id != slot or s.state != "planned": continue
 		var c := check(s.machine, t0, s.who); if not c.ok and not sure: return b.no(c.text)
-		s.t0 = t0; s.t1 = c.t1; b.touch("upkeep"); return b.yes("Moved to %s." % b.clock(t0), "olav")
-	return b.no("That work has started already.")
+		s.t0 = t0; s.t1 = c.t1; b.touch("upkeep"); return b.yes("Okay, at %s then." % b.clock(t0), "olav")
+	return b.no("They're on it already.")
 func cancel(slot: int, _sure := false) -> Dictionary:
-	for s in slots: if s.id == slot and s.state == "planned": s.state = "off"; b.touch("upkeep"); return b.yes("Struck out.", "olav")
-	return b.no("That work has started already.")
-func put_off(id: String, reason := "", _sure := false) -> Dictionary: notes.append({"t": b.time, "sys": id, "text": "%s put off%s" % [BossSystems.S[id][0], (": " + reason) if reason != "" else ""]}); return b.yes("I write it down.", "olav")
+	for s in slots: if s.id == slot and s.state == "planned": s.state = "off"; b.touch("upkeep"); return b.yes("Okay. We leave it for now.", "olav")
+	return b.no("They're on it already.")
+func put_off(id: String, reason := "", _sure := false) -> Dictionary: notes.append({"t": b.time, "sys": id, "text": "%s put off%s" % [BossSystems.S[id][0], (": " + reason) if reason != "" else ""]}); return b.yes("Okay. I'll write down that it was put off.", "olav")
 func order_part(p: String, express := false, _sure := false) -> Dictionary:
 	if not PART.has(p): return b.no("I don't know that part.")
 	var price: float = PART[p][1] * (2.5 if express else 1.0); b.day.spend(price, PART[p][0]); coming.append({"part": p, "t": b.time + (b.rng.randf_range(1200.0, 1800.0) if express else b.rng.randf_range(9000.0, 16000.0))}); return b.yes("Ordered. It'll be here at %s." % b.clock(coming[-1].t), "olav")
 func test_generator(_sure := false) -> Dictionary:
-	var d := b.w.bld; if d == null or d.faults.has("gen_start"): return b.no("It does not start.", "olav")
-	d.set_gen_mode("RUN"); b.later_do(90.0, func(): d.set_gen_mode("AUTO")); cond.gen1 = maxf(cond.gen1, 45.0); return b.yes("It runs. I let it go for a minute and a half.", "olav")
+	var d := b.w.bld; if d == null or d.faults.has("gen_start"): return b.no("It won't start.", "olav")
+	d.set_gen_mode("RUN"); b.later_do(90.0, func(): d.set_gen_mode("AUTO")); cond.gen1 = maxf(cond.gen1, 45.0); return b.yes("It's running. I'll let it go for a minute and a half.", "olav")
 
 # ------------------------------------------------------------------ time
 func tick(dt: float) -> void:
@@ -109,7 +109,7 @@ func tick(dt: float) -> void:
 	for w in ["bea", "olav", "electric"]:  # nobody has asked for anything for a while: he mends what was only patched
 		var x: Dictionary = b.staff.p[w]; _idle[w] = _idle.get(w, 0.0) + dt if x.task.is_empty() and x.state == "free" and x.queue.is_empty() else 0.0
 		if _idle[w] > 200.0: for d in debts: if (M.get(d.sys, ["", 0, "tech"])[2] == "electric") == (w == "electric") and not slots.any(func(s): return s.machine == d.sys and s.state in ["planned", "walking", "working"]): 
-			_idle[w] = 0.0; if plan(d.sys, b.time, w, true).ok and slots.any(func(s): return s.machine == d.sys and s.state == "planned"): break      # its part is only ordered: the next one meanwhile
+			_idle[w] = 0.0; if plan(d.sys, b.time, w, true).ok and slots.any(func(s): return s.machine == d.sys and s.state == "planned"): slots[-1].now = false; break      # its part is only ordered: the next one meanwhile
 func _begin(s: Dictionary) -> void:
 	var role: String = M[s.machine][2]; var who: String = s.who if s.who != "" else b.incidents.best_free(role, BossSystems.S[s.machine][3])
 	if who == "" or not b.staff.p[who].task.is_empty() or b.staff.p[who].desk != "" or b.staff.p[who].state in ["away", "break"]: s.late = true; return
@@ -120,15 +120,19 @@ func resume(t: Dictionary) -> void:
 func _opens(t: Dictionary) -> bool:
 	if window == null: return true
 	var no := window.blocked(t.slot.machine); if no == "": window.take_for(t.slot.machine, t.slot.id, t.who, t.left); return true
-	b.say(t.who, "%s. I'll put the %s off." % [no, b.low(t.slot.name)], "radio"); b.incidents.drop_task(t); return false
+	_tells(t, "%s: later. %s." % [t.slot.name, no]); b.incidents.drop_task(t); return false
+## Aloud only when it was ordered just now. What stands on the plan goes on without a word
+func _tells(t: Dictionary, text: String) -> void:
+	if t.slot.get("now", false): b.say(t.who, text, "radio")
+	else: b.write(t.who, text)
 func leave(s: Dictionary) -> void: if window != null: window.give_back(s.id)
 func work(dt: float) -> void:
 	for id in b.staff.p:
 		var t: Dictionary = b.staff.p[id].task; if not t.has("slot") or t.state != "working": continue
-		t.left -= dt * b.staff.speed(id); if window != null: var o := window.more(t.slot.id, t.left); if not o.is_empty(): t.left += o.s; t.work += o.s; t.slot.t1 += o.s; b.say(id, "%s. %s" % [t.slot.name, o.text], "radio")
+		t.left -= dt * b.staff.speed(id); if window != null: var o := window.more(t.slot.id, t.left); if not o.is_empty(): t.left += o.s; t.work += o.s; t.slot.t1 += o.s; _tells(t, "%s. %s" % [t.slot.name, o.text])
 		if t.left > 0.0: continue
 		var s: Dictionary = t.slot; leave(s); b.incidents._free(t); s.state = "done"; s.t1 = b.time; cond[s.machine] = clampf(90.0 + b.rng.randf_range(-6.0, 6.0), 0.0, 100.0); var pt: String = M[s.machine][3]; if pt != "": stock[pt] = maxi(0, stock[pt] - 1)
 		for d in debts.duplicate(): if d.sys == s.machine: debts.erase(d); _mend(d)
-		notes = notes.filter(func(n): return n.get("sys", "") != s.machine); b.day.good("machines", 1.5, "%s is in good order again" % s.name); b.happened("service", "%s is in good order again" % s.name, BossSystems.S[s.machine][3], "good"); b.touch("upkeep")
+		notes = notes.filter(func(n): return n.get("sys", "") != s.machine); b.day.good("machines", 1.5, "%s: the service is done" % s.name); b.happened("service", "%s: the service is done" % s.name, BossSystems.S[s.machine][3], "good"); b.touch("upkeep")
 func _mend(d: Dictionary) -> void:
 	var i: Dictionary = d.i; b.incidents.real.mend(i, 0); if i._k.src == "works": b.w.works.repair(i._x); b.w.works.finish(i._x)

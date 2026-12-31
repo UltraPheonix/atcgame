@@ -35,7 +35,7 @@ func evening(seed_: int, minutes: float, level := "normal", words := 0) -> Dicti
 	b.bot = Talker.new(b, "urgent"); b.bot.r2.seed = seed_ + 5; if words != 0 and b.get("lines") != null: b.lines.rng.seed = words
 	var o := {"said": [], "heard": []}; b.line.connect(func(who: String, t: String, how: String) -> void: o.said.append([b.time, who, t, how, b.time - float(b.bot.spoke.get(who, -99.0)) < 6.0, b.time - float(b.lines._order.get("t", -9e9)) < 3.0 or t in BossPhrases.SAME[-1]])); b.channels.said.connect(func(id: String, e: Dictionary) -> void: if e.how != "air" and e.how != "tape" and not e.me: o.heard.append([e.t, e.who, e.text, id]))
 	r.go(minutes * 60.0); var all: Array = b.incidents.done + b.incidents.list; o.kinds = all.map(func(i: Dictionary) -> String: return i.kind); o.t0 = all.map(func(i: Dictionary) -> float: return snappedf(i.t0, 0.1)); o.score = b.day.mean().total; o.moods = b.staff.p.values().map(func(x: Dictionary) -> int: return int(x.mood + x.bond + x.tired))
-	o.jobs = all.map(func(i: Dictionary) -> Dictionary: return _spoken(i, o.said)); r.stop(); return o
+	o.jobs = all.map(func(i: Dictionary) -> Dictionary: return _spoken(i, o.said).merged({"sign": b.incidents.found != null and b.incidents.found.cases.has(i.id)})); r.stop(); return o
 
 ## What was said aloud about this one, without being asked: by whoever told it or worked on it, in the seconds when something happened to it
 static func _spoken(i: Dictionary, said: Array) -> Dictionary:
@@ -80,13 +80,13 @@ func run() -> Array:
 	for s in range(first, first + int(E.arg("lines_seeds", "1"))):
 		var o := await evening(s, minutes, level); var a := again(o.said); var h := again(o.heard); var d := double(o.said)
 		print("  %s, evening %d: %d lines of your people, %d long sentences, %.1f %% said before; all channels %d, %.1f %%; %d times two answers; %d incidents, score %.1f" % [level, s, o.said.size(), a.of, a.share * 100.0, h.of, h.share * 100.0, d.size(), o.kinds.size(), o.score])
-		var said: Array = o.said.filter(func(l: Array) -> bool: return l[1] != "boss"); var own: Array = said.filter(func(l: Array) -> bool: return not l[4] and not l[5]); var small: Array = o.jobs.filter(func(j: Dictionary) -> bool: return j.small); var two := two_mouths(o.said); var per: float = small.reduce(func(a: float, j: Dictionary) -> float: return a + j.lines.size(), 0.0) / maxf(1.0, small.size()); var most: int = small.reduce(func(a: int, j: Dictionary) -> int: return maxi(a, j.lines.size() - int(j.odd)), 0)      # one sentence more when it was not what they had said, or was not mended the first time
+		var said: Array = o.said.filter(func(l: Array) -> bool: return l[1] != "boss"); var own: Array = said.filter(func(l: Array) -> bool: return not l[4] and not l[5]); var small: Array = o.jobs.filter(func(j: Dictionary) -> bool: return j.small); var two := two_mouths(o.said); var per: float = small.reduce(func(a: float, j: Dictionary) -> float: return a + j.lines.size(), 0.0) / maxf(1.0, small.size()); var most: int = small.reduce(func(a: int, j: Dictionary) -> int: return maxi(a, j.lines.size() - int(j.odd or j.sign)), 0)      # one sentence more when it was not what they had said, or was not mended the first time, or when it began as a sign: then what the switch has done is the second
 		print("     spoken: %.2f lines a minute, %.2f of them neither asked for nor the answer to an order; %d small jobs, %.2f lines each, at most %d; %d sentences from two people" % [said.size() / minutes, own.size() / minutes, small.size(), per, most, two.size()])
 		if E.arg("lines_top") != "": print("     two people: ", "\n      ".join(PackedStringArray(two)), "\n     small jobs with more than one: ", "\n      ".join(PackedStringArray(small.filter(func(j: Dictionary) -> bool: return j.lines.size() > 1).map(func(j: Dictionary) -> String: return "%s | %s" % [j.kind, " | ".join(PackedStringArray(j.lines))]))))
 		if E.arg("lines_top") != "": print("     ", "\n      ".join(PackedStringArray(a.top)), "\n     channels: ", "\n      ".join(PackedStringArray(h.top.slice(0, 25))), "\n     two answers: ", "\n      ".join(PackedStringArray(d)))
 		if E.arg("lines_read") != "": for l: Array in o.said: print("     %5d %-9s %-6s %s" % [l[0], l[1], l[3], l[2]])
 		ok(a.share < 0.10, "evening %d: %.0f of 100 long sentences are said a second time" % [s, a.share * 100.0])
-		ok(most <= 1, "evening %d: somebody talks %d times about one small job" % [s, most]); ok(two.is_empty(), "evening %d: two people with the same words: %s" % [s, "; ".join(PackedStringArray(two.slice(0, 4)))]); ok(said.size() / minutes <= 3.4 and own.size() / minutes <= 1.9, "evening %d: %.1f lines a minute, %.1f of them unasked" % [s, said.size() / minutes, own.size() / minutes])
+		ok(most <= 1, "evening %d: somebody talks %d times about one small job: %s" % [s, most, small.filter(func(j: Dictionary) -> bool: return j.lines.size() == most).map(func(j: Dictionary) -> String: return "%s %s" % [j.kind, j.lines])]); ok(two.is_empty(), "evening %d: two people with the same words: %s" % [s, "; ".join(PackedStringArray(two.slice(0, 4)))]); ok(said.size() / minutes <= 3.4 and own.size() / minutes <= 1.9, "evening %d: %.1f lines a minute, %.1f of them unasked" % [s, said.size() / minutes, own.size() / minutes])
 		ok(d.is_empty(), "evening %d: two answers in one second: %s" % [s, "; ".join(PackedStringArray(d.slice(0, 3)))])
 		for l: Array in o.said: if "{" in l[2] or "%s" in l[2] or "%d" in l[2] or l[2].strip_edges() == "": fails.append("evening %d: a sentence with a hole in it: %s" % [s, l[2]])
 		print("  after %d s" % int(Time.get_ticks_msec() / 1000.0))
@@ -103,7 +103,7 @@ func _tables() -> void:
 	for t: Array in [["again", BossPhrases.AGAIN], ["over", BossPhrases.OVER]]:
 		for k: String in t[1]: ok(BossKinds.K.has(k), "%s: there is no %s" % [t[0], k]); for x: Variant in t[1][k]: for e: Variant in t[1][k][x]: all.append(["%s %s %s" % [t[0], k, x], e])
 	for k: String in BossPhrases.NOW: for e: Variant in BossPhrases.NOW[k]: all.append(["now " + k, e])
-	var hole := RegEx.create_from_string("\\{(\\w+)\\}"); var known := ["t", "_t", "at", "At", "rw", "cs", "Cs", "teller", "Teller", "job", "n", "N", "name", "Name", "with"]; var conds := {}
+	var hole := RegEx.create_from_string("\\{(\\w+)\\}"); var known := ["t", "_t", "at", "At", "rw", "cs", "Cs", "teller", "Teller", "job", "n", "N", "name", "Name", "with", "thing", "Thing"]; var conds := {}
 	for l: Array in all:
 		var e: String = l[1][1] if l[1] is Array else l[1]; if l[1] is Array: for c: String in str(l[1][0]).split(" "): conds[c.trim_prefix("!").get_slice(":", 0)] = true
 		for m: RegExMatch in hole.search_all(e): ok(m.get_string(1) in known, "%s: nobody knows what %s is" % [l[0], m.get_string(0)])

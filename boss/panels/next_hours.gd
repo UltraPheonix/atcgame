@@ -44,7 +44,7 @@ func _job(x: Dictionary) -> Array:
 	if x.is_empty(): return ["No work is planned, and nothing is due.", false]
 	var id := str(hand.bar.get("machine", "")); var who := ""; var late := false; if hand.bar.has("slot"): for s: Dictionary in b.upkeep.slots: if s.id == hand.bar.slot: id = s.machine; who = s.who; late = s.late
 	var m: Dictionary = b.upkeep.machine(id); if m.is_empty(): return ["", false]
-	var o := "Takes %s%s." % [BossBrain.mins(m.needs_min * 60.0), ", nobody lands on %s" % m.closes if m.closes != "" else ""]; if late: return [o + " Nobody is free to do it.", true]
+	var o := "Takes %s.%s" % [BossBrain.mins(m.needs_min * 60.0), " Meanwhile: %s." % BossBrain.low(m.closes) if m.closes != "" else ""]; if late: return [o + " Nobody is free to do it.", true]
 	var c: Dictionary = b.upkeep.check(id, x.t0, who) if x.new or hand.shift_min != 0.0 else {"text": "Fine."}; return [o + (" " + c.text if c.text != "Fine." else ""), c.text != "Fine."]
 ## One bar in the lane that is being drawn. Its words may run out behind it when there is room
 func _bar(t0: float, t1: float, s: String, col: Color, o := {}) -> Rect2:

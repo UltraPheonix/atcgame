@@ -160,7 +160,7 @@ func small(i: Dictionary) -> bool: return not i.large and i.stage <= 1 and i._wo
 func _entrusted(i: Dictionary) -> bool: var r: String = b.trust.of_kind.get(i.kind, ""); return i._handed != "" or r != "" and b.trust.on[r]
 ## Many voices at once are no help: when so many lines were said within a minute, a plain "The gate's open." of a large emergency is only written down.
 ## Questions to the boss, his answers and the people beside the plane always come through.
-const CROWD := 6
+const CROWD := 4
 const FIRST := ["chief", "ambulance", "hospital", "press"]
 var _loud: Array[float] = []
 var _face := false                       ## on the telephone or beside the desk: whoever stands there and talks is always heard
@@ -274,7 +274,9 @@ func _just(who: String, id: String) -> Dictionary:
 ## The answer to an order that does not end it: what is so now
 func now(i: Dictionary, id: String, who: String) -> String:
 	if i._used.get(id, "") == "going" and id.begins_with("switch:"): return by(who, "started")
-	var n := BossPhrases.NOW; return pick(n.get(id + ":" + i.kind, n.get(id, BossPhrases.ALL.done if i.state == "closed" else n[""])), {"who": who, "inc": i}, "now")
+	var n := BossPhrases.NOW; return pick(n.get(id + ":" + i.kind, n.get(id, _named(i) if i.state == "closed" else n[""])), {"who": who, "inc": i, "thing": BossWho.THING.get(i.kind, "")}, "now")
+## When there are no words for this end: at least the name of what is done
+static func _named(i: Dictionary) -> Array: return BossPhrases.ALL.named if BossWho.THING.has(i.kind) and not i.kind in ["ill_person", "close_call", "desk_ill", "desk_full", "flight_crew"] else BossPhrases.ALL.done
 func _closed(i: Dictionary) -> void:
 	_over = i; _over_t = b.time; if (i.large or i.ending == "bad") and BossWho.family(i.kind) in DEADLY + ["traffic"]: _bad = b.time
 ## How it ended, from the one who has seen to it. how: "done" "slow" "bad"
@@ -287,7 +289,8 @@ func over(who: String, how: String) -> String:
 	if l.is_empty(): l = BossPhrases.NOW.get(by_way + ":" + i.kind, BossPhrases.NOW.get(by_way, [])) if by_way != "hands" else []
 	if by_way == "hands" and not did: l = l.filter(func(e: Variant) -> bool: return not _me(e[1] if e is Array else e))      # somebody else has done it
 	if i.status == "Settled by others": l = BossPhrases.ALL.others
-	var t := _choose([l, BossPhrases.ALL.done], o); var extra := ""; var roll := rng.randf()
+	o.thing = BossWho.THING.get(i.kind, ""); var named := _named(i); if not did: named = named.filter(func(e: String) -> bool: return not _me(e))
+	var t := _choose([l, named, BossPhrases.ALL.done], o); var extra := ""; var roll := rng.randf()
 	if how != "done": extra = by(who, how, o)
 	elif did and roll < 0.34 and not grave() and b.time - float(_tail.get(who, -9e9)) > 420.0: _tail[who] = b.time; extra = _choose([BossPhrases.P.get(BossWho.key(who), {}).get("tail", [])], o)
 	if extra != "": var s := split(t); if s.size() + split(extra).size() > 3: t = s[0]

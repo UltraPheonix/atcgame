@@ -47,16 +47,16 @@ func call_back(id: int) -> float:
 func blocked(machine: String) -> String:
 	var d: Building = b.w.bld; var f: AirportField = b.w.f; var k: TowerWorks = b.w.works
 	match machine:
-		"gen1": if d.on_gen or not d.mains: return "The generator carries the tower at this moment"
-		"transformer": if d.faults.has("gen_start") or d.gen_mode == "OFF" or not d.mains: return "Without it only the generator is left, and it is not ready"
+		"gen1": if d.on_gen or not d.mains: return "The generator's carrying the tower right now"
+		"transformer": if d.faults.has("gen_start") or d.gen_mode == "OFF" or not d.mains: return "Without it we'd only have the generator, and that isn't ready"
 		"cooling_unit": if d.rack_temp > HOT: return "The server hall is too warm for that"
-		"radar_computers": if d.servers.radar_a.state != Building.Srv.RUN: return "The other radar computer does not run"
+		"radar_computers": if d.servers.radar_a.state != Building.Srv.RUN: return "The other radar computer isn't running"
 		"radio_main": if d.faults.has("radio_stby") or not d.live("radio_stby"): return "The spare radios are dead"
 		"lifts": if b.incidents.running("lift_stuck"): return "People are stuck in it"
 		"fuel_farm": if f.faults.has("pump_A") or f.faults.has("pump_B"): return ""      # they work on the broken one, and nothing more goes
 		"bridges": if _gate() == "": return "A plane stands at every gate"
 		"runway_lights", "runway_n", "runway_s": if Sim.closed_runways.keys().any(func(p: String) -> bool: return p != _runway(machine)): return "The other runway is closed"
-		"fire_station": if f.trucks_ready() < 2 and not f.trucks.any(func(t: Dictionary) -> bool: return t.state == "fault"): return "The engines are out"
+		"fire_station": if f.trucks_ready() < 2 and not f.trucks.any(func(t: Dictionary) -> bool: return t.state == "fault"): return "The fire engines are out"
 	return "" if k != null and f != null and d != null else "Nobody is there"
 func _runway(machine: String) -> String:
 	if machine == "runway_n": return "09L/27R"
@@ -86,7 +86,7 @@ func _what(j: Dictionary) -> Array:
 		"bridges": return [["stand", _gate(), "Works on the bridge"]]
 		"baggage": return [["fault", "belt_3"]]
 		"fire_station": for n: int in f.trucks.size(): if f.trucks[n].state == "station": return [["fault", "truck_%d" % (n + 1)]] if not f.trucks.any(func(t: Dictionary) -> bool: return t.state == "fault") else []
-		"runway_lights", "runway_n", "runway_s": return [["runway", _runway(j.machine), key, "Works on the runway"]]
+		"runway_lights", "runway_n", "runway_s": return [["runway", _runway(j.machine), key, "Closed for a service"]]
 	return []
 ## true = it was there and is gone now
 func _take(x: Array) -> bool:
@@ -148,7 +148,7 @@ func _close(j: Dictionary, o: Array) -> void:
 	for x: Array in j.taken: _give(x)
 	j.state = "done"; j.t1 = b.time; j.taken = []
 	if not j.called: b.upkeep.cond[j.machine] = maxf(b.upkeep.condition(j.machine), clampf(90.0 + b.rng.randf_range(-6.0, 6.0), 0.0, 100.0))
-	o.append({"id": j.id, "what": "back", "text": "%s is back. We have done nothing on it." % j.name if j.called else "%s is back, and in good order." % j.name})
+	o.append({"id": j.id, "what": "back", "text": "%s: we've stopped, and it runs again as it was." % j.name if j.called else "%s: we're done." % j.name})
 
 # ------------------------------------------------------------------ the services of boss/upkeep.gd
 ## The machine is taken away, for as long as the work lasts. s: the seconds of work. A patched machine is out already: they work on that one, and nothing more goes
