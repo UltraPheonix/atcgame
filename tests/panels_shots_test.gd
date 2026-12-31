@@ -103,7 +103,7 @@ func _choices() -> void:
 		if a.tags.has("slot"): c.slots._on_gone(a)
 		c.slots.give(a, Sim.time + [200.0, -200.0, 500.0, -20.0, 60.0][n]); n += 1
 	for id in ["strips_gnd", "strips_twr", "strips_del", "departures_del"]: await _shot("choices_" + id, id)
-	if not c.is_open("quiet"): c.quiet._ask(6.0, "WEST")
+	c.quiet._ask(6.0, "WEST")
 	for id: int in Life.it.calls.open.keys(): Life.it.calls._done(id, true, true)
 	await _shot("choices_runways", "runway_config")
 	for q in ["none", "ready", "force"]:

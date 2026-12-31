@@ -98,7 +98,7 @@ func quiet() -> void:
 	ok(c.quiet._word == 0 and said("gave us your word") and not c.is_open("quiet"), "three landings over the town and nobody minds")
 	c = shift(["TWR"], {"hour": 22.5, "flow": "WEST"}); wind(90.0, 5.0); go(400.0, func() -> bool: return c.is_open("quiet")); answer("quiet", true); a = Sim.aircraft.filter(func(x: Aircraft) -> bool: return not x.on_ground)[0]; a.approach_runway = "27R"; c.quiet._on_phase(a, P.FINAL, P.LANDING_ROLL); Sim.hour = 6.1; go(6.0); ok(said("thank you for the quiet night"), "no thanks in the morning: %s %s at %.1f" % [c.quiet._asked, c.quiet._word, Sim.hour])
 func refuse() -> void:
-	var c := shift(["TWR"], {"hour": 23.0, "flow": "EAST"}); wind(90.0, 6.0); go(400.0, func() -> bool: return c.is_open("quiet")); answer("quiet", false); ok(not QuietNight.promised(), "no is a promise too"); var a: Aircraft = Sim.aircraft.filter(func(x: Aircraft) -> bool: return not x.on_ground)[0]; a.approach_runway = "09L"
+	var c := shift(["TWR"], {"hour": 23.0, "flow": "EAST"}); wind(90.0, 6.0); go(400.0, func() -> bool: return c.is_open("quiet")); answer("quiet", false); ok(not QuietNight.promised() and not c.is_open("quiet"), "no is a promise too"); var a: Aircraft = Sim.aircraft.filter(func(x: Aircraft) -> bool: return not x.on_ground)[0]; a.approach_runway = "09L"
 	for i in QuietNight.ANGRY: c.quiet._on_phase(a, P.FINAL, P.LANDING_ROLL)
 	ok(said("over our roofs tonight"), "the town never complains")
 	c = shift(["TWR"], {"hour": 23.0, "flow": "WEST"}); wind(270.0, 12.0); go(400.0); ok(not c.asked.has("quiet"), "a question although the wind and the town want the same")

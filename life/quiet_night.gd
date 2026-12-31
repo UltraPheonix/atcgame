@@ -50,7 +50,7 @@ func _ask(tail: float, flow: String) -> void:
 
 func _agreed() -> String:
 	_word = c.book.word("rwy:sea", "Landings come in over the sea until 06:00", "you", "town", float(c.life.sim.time_at(_six()))); return "Thank you. The whole town says good night."
-func _refused() -> String: return "Then we count them, and people will phone us."
+func _refused() -> String: c.end("quiet"); return "Then we count them, and people will phone us."
 func _six() -> float: var n: float = c.life.sim.now_h(); var d := floorf(n / 24.0) * 24.0 + TO; return d if d > n else d + 24.0
 
 func _on_phase(a: Aircraft, _old: int, now: int) -> void:

@@ -38,11 +38,11 @@ static func c_at(f: FogSteps) -> bool: return f.c.at([&"TWR"])
 static func row(f: AirportField) -> Dictionary:
 	var me := it()
 	if me == null: return {"ok": f.low_vis, "note": "In force" if f.low_vis else "Not in force", "label": "" if f.low_vis else "Switch on", "run": func() -> void: f.set_low_vis(true)}
-	var slow := "%d landings, not %d" % [roundi(HourPlan.room({}, true).x), roundi(HourPlan.room({}, false).x)]
-	if f.low_vis: return {"ok": f.fog_wait <= 0.0, "name": slow + " an hour" if f.fog_wait <= 0.0 else "", "note": "In force" if f.fog_wait <= 0.0 else "Clear in %s" % UiKit.mmss(f.fog_wait), "label": "End them", "run": func() -> void: f.set_low_vis(false)}
+	var slow := "Rules: %d landings, not %d" % [roundi(HourPlan.room({}, true).x), roundi(HourPlan.room({}, false).x)]
+	if f.low_vis: return {"ok": f.fog_wait <= 0.0, "name": slow if f.fog_wait <= 0.0 else "", "note": "In force" if f.fog_wait <= 0.0 else "Clear in %s" % UiKit.mmss(f.fog_wait), "label": "End them", "run": func() -> void: f.set_low_vis(false)}
 	match me.step:
 		PREPARING: return {"ok": false, "note": "Ready in %s" % UiKit.mmss(maxf(me.ready_t - Sim.time, 0.0)), "label": "", "run": Callable()}
-		READY: return {"ok": false, "note": "Prepared", "name": "Rules: " + slow, "label": "Put in force", "run": func() -> void: f.set_low_vis(true)}
+		READY: return {"ok": false, "note": "Prepared", "name": slow, "label": "Put in force", "run": func() -> void: f.set_low_vis(true)}
 	return {"ok": false, "note": "Not prepared", "label": "Prepare", "run": me.prepare}
 
 ## What the rules mean for the next half hour, one line for the page Fog.
