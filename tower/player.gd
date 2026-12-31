@@ -345,7 +345,7 @@ func focus_panel(id: String) -> void:
 		_place(_tower.seat_transform(home)); _cam_t = 1.0
 	lens = 1.0; _lens_to = 1.0
 	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit(Controls.here("Too small to read? Pinch, or press + and -, to zoom in on any screen"), "info")
-	focused_panel_id = id; p.focused = true; prompt_text = ""; aim_aircraft = null; Game.hovered = null
+	did("lean"); focused_panel_id = id; p.focused = true; prompt_text = ""; aim_aircraft = null; Game.hovered = null
 	_cam_start(0.45); _mouse(); _set_active(_position_of(id)); _mouse_seen = Vector2(-1, -1)
 	Bus.player_focus_changed.emit(id)
 
@@ -481,7 +481,7 @@ func sit(chair: TowerChair) -> void:
 		if _room_at(Vector3(t.origin.x, low, t.origin.z)): break
 		t.origin += back
 	_travel(t, clampf(t.origin.y - low, 1.0, 1.7)); _rest = 4.0 if at_desk and chair.pos_id == &"TWR" else -1.0
-	if at_desk and not _told and not _tower.closed_room(_tower.zone_of(t.origin)) and Settings.get_v("game/hints"): _told = true; Bus.toast.emit(Controls.here("Hold Option to look at the plane you have chosen"), "info")      # V writes an order at some desks, Option always works
+	if at_desk and not _told and not _tower.closed_room(_tower.zone_of(t.origin)) and hint_for("look"): _told = true; did("look"); Bus.toast.emit(Controls.here("Hold Option to look at the plane you have chosen"), "info")      # V writes an order at some desks, Option always works
 
 func _floor_under(at: Vector3, chair: TowerChair) -> float:
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at - Vector3(0, 2.2, 0), 1 | 32, [get_rid(), chair.get_rid()]))
@@ -730,6 +730,12 @@ func _aim() -> void:
 	aim_aircraft = ac; if Game.hovered != ac: Game.hovered = ac
 	prompt_text = _prompt()
 
+## A hint is for somebody who does not know it yet: what one has done a few times is not explained any more. No menu lists what has been learnt.
+const LEARNT := {"lean": 4, "look": 2}
+static func hint_for(what: String) -> bool: return Settings.get_v("game/hints") and int(Settings.get_v("game/learnt").get(what, 0)) < LEARNT[what]
+static func did(what: String) -> void:
+	var d: Dictionary = Settings.get_v("game/learnt").duplicate(); if int(d.get(what, 0)) < LEARNT[what]: d[what] = int(d.get(what, 0)) + 1; Settings.set_v("game/learnt", d)
+
 func _prompt() -> String:
 	var k := Controls.label("use")
 	if focused_panel_id != "" and not (_thing is Hw) and not binoculars_on and _tower.panels[focused_panel_id].strip != null and _tower.panels[focused_panel_id].strip.has_method("hand_words"): return _tower.panels[focused_panel_id].strip.hand_words(Controls.label("turn_left"), k)
@@ -742,10 +748,10 @@ func _prompt() -> String:
 		return ("%s        %s        %s" % [l, _thing.prompt, r]).strip_edges()
 	if seated:
 		if _thing: return "Click   %s" % _thing.prompt
-		if _panel and Settings.get_v("game/hints"): return ("Click   %s" if _panel_far else "Double-click   Lean in: %s") % _panel.title
+		if _panel and hint_for("lean"): return ("Click   %s" if _panel_far else "Double-click   Lean in: %s") % _panel.title
 		return "" if bow else ("" if _desk().is_empty() else "%s   Look down at the desk      " % Controls.label("desk_view")) + "W A S D   Roll the chair      %s   Get up" % k if Time.get_ticks_msec() * 0.001 - _sat_at < 8.0 else ""
 	if _thing: return "%s   %s" % [k, _thing.prompt]
-	if _panel and Settings.get_v("game/hints"): return "%s   %s" % [k, _panel.title]
+	if _panel and hint_for("lean"): return "%s   %s" % [k, _panel.title]
 	return ""
 
 ## The aircraft nearest to the line of sight: a direct hit on its body first, then a generous angle around it.

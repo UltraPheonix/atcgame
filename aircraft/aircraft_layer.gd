@@ -191,7 +191,7 @@ func _process(delta: float) -> void:
 		var e: Entry = visuals[ac]
 		if e.calm > 2.0 and not _jump and ac.pos == e.at and not ac.engines_on and (_n + ac.id) % 8 != 0: _lamps(e, cp); continue            # a parked plane needs a look only now and then
 		e.dt += dt; e.sdt += sdt
-		if e.px > 0.0 and e.px < 210.0 and not _jump and not e.wrecked and (_n + ac.id) % 2 != 0: e.vis.transform = _stands(e)      # small on the screen: it moves in every picture, its flaps, lamps and springs in every other one
+		if e.px > 0.0 and e.px < 210.0 and not _jump and not e.wrecked and (_n + ac.id) % (2 if e.px > 60.0 else 4) != 0: e.vis.transform = _stands(e)      # small on the screen: it moves in every picture, its flaps, lamps and springs in every second or fourth one
 		else: _animate(e, e.dt, e.sdt, cp); e.dt = 0.0; e.sdt = 0.0
 		_lamps(e, cp)
 		_effects(e, sdt)

@@ -192,6 +192,8 @@ func _stay(i: Dictionary, dt: float) -> void:
 	if i.kind == "flat_tyre" and a.phase in [P.TAXI_IN, P.TAXI_OUT]: _halt(a, true)
 func _halt(a: Aircraft, on: bool) -> void:
 	var st: Variant = Sim.state_of(a); if st != null: st.hold_cmd = on; a.holding = on or st.at_stop
+	if on: a.tags["stuck"] = "We can't move, we've got a flat tire"
+	else: a.tags.erase("stuck")
 ## He has done it with the real button, wherever that is: then the incident knows, and does not offer it once more
 func _pressed(i: Dictionary, id: String) -> void:
 	if i._used.has(id): return
