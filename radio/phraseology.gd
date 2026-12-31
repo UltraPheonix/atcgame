@@ -710,6 +710,12 @@ static func _runway_for(ac: Aircraft, data: Dictionary) -> String:
 	var l: Array = Sim.rwy_config.get("arr" if ac.is_arrival else "dep", [])
 	return str(l[0]) if not l.is_empty() else "27L"
 
+## The runway somebody wants to cross, both ends: "09R/27L"
+static func _over(ac: Aircraft, data: Dictionary) -> String:
+	var pr := str(data.get("runway", ac.hold_short[0] if not ac.hold_short.is_empty() else "09R/27L"))
+	if not pr.contains("/") and Airport.RWY.has(pr): pr = Airport.RWY[pr].pair
+	return pr if Airport.PAIRS.has(pr) else "09R/27L"
+
 static func _where(ac: Aircraft) -> String:
 	return _stand(ac.stand) if ac.stand != "" else "the ramp"
 
@@ -741,9 +747,7 @@ static func _call(ac: Aircraft, kind: StringName, st: int, key: String, data: Di
 			if not data.get("first", true): body = [", in the line for {rwy:%s}%s, ready in sequence", ", behind the one at the line for {rwy:%s}%s, ready when it's our turn"]
 			body = body.map(func(x): return x % [rw, a])
 		&"CROSS":
-			var pr := str(data.get("runway", ac.hold_short[0] if not ac.hold_short.is_empty() else "09R/27L"))
-			if not pr.contains("/") and Airport.RWY.has(pr): pr = Airport.RWY[pr].pair
-			if not Airport.PAIRS.has(pr): pr = "09R/27L"
+			var pr := _over(ac, data)
 			var at := hold_point(ac, pr); var a := " at {twy:%s}" % at if at != "" else ""
 			body = [", holding short {rwy:%s}%s, request crossing", ", short of {rwy:%s}%s, ready to cross", ", holding short of runway {rwy:%s}%s"].map(func(x): return x % [pr, a])
 		&"LANDING":
@@ -818,18 +822,22 @@ static func _emergency(ac: Aircraft, kind: StringName, key: String, data: Dictio
 
 static func _repeat_call(ac: Aircraft, kind: StringName, rep: int, waited: float, key: String, data: Dictionary, alive := false) -> String:
 	var rw := _runway_for(ac, data)
-	var want: String = {&"CLEARANCE": "our clearance", &"PUSH": "pushback at " + _where(ac), &"TAXI": "taxi", &"TAKEOFF": "departure, runway {rwy:%s}" % rw, &"CROSS": "the runway crossing", &"LANDING": "landing clearance", &"TAXI_IN": "taxi to " + _where(ac), &"CHECKIN": "further instructions", &"HANDOFF": "a frequency change"}.get(kind, "")
+	var want: String = {&"CLEARANCE": "our clearance", &"PUSH": "pushback at " + _where(ac), &"TAXI": "taxi", &"TAKEOFF": "departure, runway {rwy:%s}" % rw, &"LANDING": "landing clearance", &"TAXI_IN": "taxi to " + _where(ac), &"CHECKIN": "further instructions", &"HANDOFF": "a frequency change"}.get(kind, "")
 	if want == "": return ""
 	if kind == &"LANDING":
 		var nm := distance_out(ac, rw); var fin := "short final" if nm <= 1 else "{n:%d} mile final" % nm
 		if rep == 1: return pick(["{fac}, {cs}, %s, runway {rwy:%s}, are we cleared to land?", "{cs}, %s for {rwy:%s}, looking for landing clearance", "{fac}, {cs} is on a %s, {rwy:%s}, landing clearance?"], key) % [fin, rw]
 		return pick(["{fac}, {cs}, %s, we need a landing clearance or we're going around", "{fac}, {cs}, %s, confirm cleared to land?"], key) % fin
 	var mins := maxi(1, int(round(waited / 60.0)))
+	if kind == &"CROSS": # who stands at a line names the runway
+		var over := _over(ac, data)
+		if rep >= 3 and (not alive or waited >= 240.0): return pick(["{fac}, {cs}, it's been {mins:%d} minutes now, can we cross {rwy:%s}?", "{fac}, {cs}, {mins:%d} minutes waiting to cross {rwy:%s}, what's the delay?"], key) % [maxi(2, mins), over]
+		return pick(["{fac}, {cs}, still waiting to cross {rwy:%s}", "{fac}, {cs}, still holding short of {rwy:%s}, ready to cross", "{fac}, {cs}, can we cross {rwy:%s} now?"], key) % over
 	if alive and rep > 1: # they hear him talk to others
 		if waited < 240.0: return pick(["{fac}, {cs}, still waiting on %s", "{fac}, {cs}, we're ready any time for %s"], key) % want
 		return pick(["{fac}, {cs}, it's been {mins:%d} minutes now, any word on %s?", "{fac}, {cs}, {mins:%d} minutes waiting for %s, what's the delay?"], key) % [mins, want]
 	match rep:
-		1: return pick(["{fac}, {cs}, just checking on %s", "{fac}, {cs}, did you copy our request for %s?", "{fac}, {cs}, still looking for %s"], key) % want
+		1: return pick(["{fac}, {cs}, just checking on %s", "{fac}, {cs}, did you copy our request for %s?", "{fac}, {cs}, still waiting for %s"], key) % want
 		2: return pick(["{fac}, {cs}, still waiting on %s", "{fac}, {cs}, we're ready any time for %s", "{fac}, how do you read {cs}? Standing by for %s"], key) % want
 	return pick(["{fac}, {cs}, it's been {mins:%d} minutes now, any word on %s?", "{fac}, {cs}, {mins:%d} minutes waiting for %s, what's the delay?", "{fac}, {cs}, is anybody there? {mins:%d} minutes waiting for %s"], key) % [maxi(2, mins), want]
 

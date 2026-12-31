@@ -1,91 +1,54 @@
 extends Control
-## The radio screen of one desk. Everything the player says goes out from here: choose a caller, choose an order, fill in what is open, press Transmit on the metal
-## below. All desks share one brain (ui/composer.gd), so nothing is lost when the player walks from one to the next, but a desk only talks to the planes on its own
-## frequency. What is drawn and touched: command_page.gd, with command_pick.gd for the larger choices.
+## The radio glass of one desk and the metal under it. Everything the player says goes out from here: choose a plane, choose an order, change a word, and press the bar "Say it" on the metal (or Space).
+## All desks share one brain (ui/composer.gd), so nothing is lost when the player walks from one to the next, but a desk only talks to the planes on its own frequency. What stands on the glass and
+## is touched there: talk_page.gd.
 
 const REACH_M := 2.6
-const PAGE := "res://panels/command_page.gd"      ## or another one, named in core/panel_registry.gd ("ctx": {"page": ...}): the radio glass of a desk is talk_page.gd
-## The six usual orders of each desk on the metal: [engraving, orders it stands for, the first that is possible counts]
-const KEYS := {
-	&"DEL": [["Clearance", ["CLEARANCE"]], ["Say again", ["SAY_AGAIN"]], ["Hand off", ["CONTACT"]]],
-	&"GND": [["Push back", ["PUSHBACK"]], ["Taxi", ["TAXI", "TAXI_GATE"]], ["Give way", ["GIVE_WAY"]], ["Stop", ["HOLD_POSITION"]], ["Go on", ["CONTINUE_TAXI", "CROSS"]], ["Hand off", ["CONTACT"]]],
-	&"TWR": [["Land", ["LAND"]], ["Take-off", ["TAKEOFF"]], ["Line up", ["LUAW"]], ["Cross", ["CROSS"]], ["Break off", ["GO_AROUND", "CANCEL_TAKEOFF"]], ["Hand off", ["CONTACT"]]],
-	&"APP": [["Heading", ["HEADING"]], ["Height", ["ALTITUDE"]], ["Speed", ["SPEED"]], ["Point", ["DIRECT"]], ["Approach", ["APPROACH"]], ["Hand off", ["CONTACT"]]],
-}
 var position_id: StringName = &"TWR"
-var page_script := PAGE
 var brain: Node = null
 var page: Control
-## older names of its parts
-var head: Control: 
-	get: return page
-var rail: Control:
-	get: return page
-var talk: Control:
-	get: return page
-var work: Control:
-	get: return page
-var foot: Control:
-	get: return page
 var _screen: Node = null
 var _t := 0.0
-var _hear := 0.0
 var _tries := 0
 
-func setup(ctx: Dictionary) -> void: position_id = StringName(ctx.get("position", &"TWR")); page_script = str(ctx.get("page", PAGE))
+func setup(ctx: Dictionary) -> void: position_id = StringName(ctx.get("position", &"TWR"))
 
 func _ready() -> void:
 	clip_contents = true; mouse_filter = Control.MOUSE_FILTER_STOP; theme = UiKit.theme()
 	var v := get_viewport()
 	if v and v.get_parent() and "on_screen" in v.get_parent(): _screen = v.get_parent()
-	_many += 1; _nr = _many; page = load(page_script).new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
+	_many += 1; _nr = _many; page = load("res://panels/talk_page.gd").new(); page.panel = self; page.size = size; page.name = "Page"; add_child(page)
 	_attach()
 
 func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)
 
-## The metal strip under this screen (core/control_strip.gd).
+## The metal strip under this glass (core/control_strip.gd): the short words that need no form, and the one bar that sends. It lights only when something is chosen and nothing is missing.
 func controls() -> Array:
-	var l: Array = KEYS[position_id].map(func(k): return {"id": "say_" + str(k[0]).to_lower().replace(" ", "_").replace("-", "_"), "text": k[0], "press": func(): _order(k[1]), "lamp": func(): return _lamp(k[1])})
+	var key := func(id: String, t: String, press: Callable, dim: Callable) -> Dictionary: return {"id": id, "text": t, "press": press, "dim": dim}
 	return [
-		{"kind": "keys", "id": "orders", "cols": 3, "keys": l},
-		{"kind": "list", "id": "value", "text": "Fill in", "say": func(): return _knob_says(), "write": func(d: int): page.turn(d), "press": func(): page.accept()},
-		{"kind": "knob", "id": "volume", "text": "Volume", "min": 0.0, "max": 10.0, "step": 0.5, "read": func(): return Radio.channels[position_id].volume if Radio.channels.has(position_id) else 7.0, "write": func(v: float): PanelCommon.radio_box("volume", position_id, v)},
-		{"kind": "wide", "id": "transmit", "text": "Transmit", "press": transmit}]
+		{"kind": "keys", "id": "words", "keys": [key.call("roger", "Roger", _word.bind("ROGER"), _cannot.bind("ROGER")), key.call("stand_by", "Stand by", _word.bind("STANDBY"), _cannot.bind("STANDBY")), key.call("say_again", "Say again", _word.bind("SAY_AGAIN"), _cannot.bind("SAY_AGAIN")),
+			key.call("light", "Light signal", _word.bind("LIGHT"), _cannot.bind("LIGHT")), key.call("erase", "Erase all", erase, func(): return brain == null or brain.stack.is_empty())]},
+		{"kind": "bar", "id": "say_it", "text": func(): return "Show it" if brain != null and brain.stack.any(func(c): return c.t == "LIGHT") else "Say it", "note": "Space key", "ready": ready_to_say, "press": transmit},
+		{"kind": "knob", "id": "volume", "text": "Volume", "min": 0.0, "max": 10.0, "step": 0.5, "read": func(): return Radio.channels[position_id].volume if Radio.channels.has(position_id) else 7.0, "write": func(v: float): PanelCommon.radio_box("volume", position_id, v)}]
 
-func _possible(l: Array) -> Dictionary:
-	if brain == null or not mine(): return {}
-	var first := {}
-	for t in l:
-		var d: Dictionary = brain.desc(t)
-		if d.is_empty(): continue
-		if d.enabled: return d
-		if first.is_empty(): first = d
-	return first
+func ready_to_say() -> bool: return brain != null and mine() and brain.ready_to_send()
+func _cannot(t: String) -> bool: return brain == null or not mine() or page.no(t) != "" and brain.cmd_of(t).is_empty()
+func _word(t: String) -> void:
+	if not _somebody(): return
+	brain.touches += 1; page.say(t)
+func erase() -> void: if brain != null and not brain.stack.is_empty(): brain.touches += 1; brain.erase()
+func _somebody() -> bool:
+	if brain == null: return false
+	if ac() == null: brain.flash("Touch a plane first"); return false
+	if not mine(): brain.flash("%s is not on this frequency" % ac().callsign); return false
+	return true
 
-func _order(l: Array) -> void:
-	if brain == null: return
-	if ac() == null: brain.flash("Choose a plane first"); return
-	if not mine(): brain.flash("%s is not on this frequency" % ac().callsign); return
-	var d := _possible(l)
-	if d.is_empty(): brain.flash("Not possible for %s now" % ac().callsign); return
-	brain.touches += 1; page.say(d.t)
-
-## White: part of the call. Orange: what fits now.
-func _lamp(l: Array) -> String:
-	if brain == null or not mine(): return ""
-	if brain.stack.any(func(c): return c.t in l): return "white"
-	var d := _possible(l); return "amber" if not d.is_empty() and d.enabled and d.get("primary", false) and brain.stack.is_empty() and PanelCommon.guide(d.t) == 2 else ""
-
-func _knob_says() -> String:
-	var s: Dictionary = brain.current_slot() if brain != null and mine() else {}
-	return "Turn: %s. Press: next" % str(s.label).to_lower() if not s.is_empty() else "Fills in the open word"
-
+## The only way out. A word that is still missing opens instead, so nobody has to look for what is wrong.
 func transmit() -> void:
-	if brain == null: return
-	if ac() == null: brain.flash("Choose a plane first"); return
-	if not mine(): brain.flash("%s is not on this frequency" % ac().callsign); return
-	if brain.stack.is_empty(): brain.flash("Choose an order first"); return
+	if not _somebody(): return
+	if brain.stack.is_empty(): brain.flash("Choose what to say first"); return
 	brain.touches += 1; if brain.entry != "": brain.accept_entry()
+	if brain.open_count() > 0: for c in brain.stack: var l: Array = brain.open_blanks(c); if not l.is_empty(): brain.open_blank(c.t, l[0].key); UiKit.click("error"); return
 	brain.transmit()
 
 ## The aircraft that is selected, at whatever desk.
@@ -137,9 +100,6 @@ func _process(d: float) -> void:
 	if not is_instance_valid(brain): brain = null; page.brain = null; _tries = 0; return
 	if not awake(): return
 	if _missed > 0: _missed -= 1; if _missed == 0: page.queue_redraw()
-	_hear += d; if _hear > 0.05: _hear = 0.0; page.listen(); if page.levels.size() > 0 and page.levels[-1] > 0.0: page.meter.queue_redraw()
 	_t -= d
 	if _t > 0.0: return
-	_t = 0.25; page.update(); var sec := int(Sim.hour * 3600.0) * 2 + int(Game.hovered != null) # the clock and the waiting times; everything else says so itself (_attach)
-	if sec != _sec: _sec = sec; page.second()
-var _sec := -1
+	_t = 0.25; page.update()      # the waiting times, and what the planes do; everything else says so itself (_attach)

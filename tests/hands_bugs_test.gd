@@ -122,7 +122,7 @@ func _lesson() -> void:
 ## Leaning in to a screen with a metal strip the numbers press its keys, and nothing else: nobody is lifted out of the chair.
 func _digits() -> void:
 	await shift(); await sit(&"DEL"); var n := 0
-	for id: String in ["command_del", "strips_del", "work_twr", "work_gnd", "voice_twr"]:
+	for id: String in ["talk_del", "talk_twr", "work_twr", "work_gnd", "voice_twr"]:
 		var s: ControlStrip = t.panels[id].strip; if s == null: ok(false, id + " has no strip"); continue
 		if not p.seated: await sit(&"DEL")
 		for k: int in range(s.keys.size() + 1, 7): n += 1; p.focus_panel(id); key(KEY_0 + k as Key); ok(p.focused_panel_id == id and p.seated != null, "%s: number %d, for which it has no key, lifts the player out of the chair" % [id, k])
@@ -192,10 +192,10 @@ func _scripts(dir: String) -> Array:
 func _first_shift() -> void:
 	var s := FileAccess.get_file_as_string("res://ui/tutorial.gd").to_lower()
 	for w: String in ["surface radar", "command screen", "press correct"]: ok(not s.contains(w), "it speaks of the '%s', which nobody finds" % w)
-	var keys := FileAccess.get_file_as_string("res://panels/command_page.gd"); ok(s.contains("no, correct it") == keys.contains("\"No, correct it\""), "the key for a wrong readback has another name on the screen")
+	var keys := FileAccess.get_file_as_string("res://panels/talk_page.gd").to_lower(); ok(s.contains("correct the readback") and keys.contains("\"correct the readback\""), "the key for a wrong readback has another name on the screen")
 	var tut: Variant = load("res://ui/tutorial.gd").new(); tut._landed = Aircraft.new(); tut.learnt = {"look": 1}; tut._task = {}
-	var c: Dictionary = tut._think(); ok(c.get("kind") == "lean" and c.key == "Double-click" and c.body.contains("ground radar"), "leaning in from the chair: %s" % c); tut.free()
-	var c2 := screen("asde_twr"); ok(has(await words(c2), "Ground radar"), "the large screen is not called Ground radar"); c2.get_parent().queue_free(); ok(PanelRegistry.P.command_twr.title == "Talk", "the screen for orders is called %s" % PanelRegistry.P.command_twr.title)
+	var c: Dictionary = tut._think(); ok(c.get("kind") == "lean" and c.key == "Double-click" and c.body.contains("airport from above"), "leaning in from the chair: %s" % c); tut.free()
+	ok(s.contains("radio screen") and PanelRegistry.P.talk_twr.title == "Radio", "the screen for orders is called %s" % PanelRegistry.P.talk_twr.title)
 
 ## The hint of the first sit names the key that always works, and only where there is a window.
 func _look() -> void:

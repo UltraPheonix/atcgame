@@ -25,7 +25,8 @@ var phone_q := {}                        ## what it is about: {who, text, option
 var away_s := 0.0                        ## s since he left the top room
 var cost_us := 0.0
 var heard := []                          ## what he has heard and from where, newest last: [who, text, "mouth" "radio" "phone" "ceiling"] (tests)
-var _ear := AudioStreamPlayer.new()
+var _ear := AudioStreamPlayer.new()      ## the handset
+var _hand: RadioSpeaker                   ## the hand radio, made when it is needed for the first time
 var _ceiling := AudioStreamPlayer3D.new()
 var _queue: Array = []
 var _slow := 0.0
@@ -46,7 +47,7 @@ static func end() -> void:
 	it = null
 
 func _ready() -> void:
-	add_child(words); _ear.bus = &"RadioRx" if AudioServer.get_bus_index(&"RadioRx") >= 0 else &"Master"; add_child(_ear)
+	add_child(words); _ear.bus = &"Phone" if AudioServer.get_bus_index(&"Phone") >= 0 else &"Master"; add_child(_ear)
 	_ceiling.bus = &"RadioSpk" if AudioServer.get_bus_index(&"RadioSpk") >= 0 else &"Master"; _ceiling.unit_size = 5.0; _ceiling.max_distance = 40.0; add_child(_ceiling)
 	b.line.connect(_line); b.hung_up.connect(_hung_up); rooms = BossRooms.new(self); add_child(rooms); vans = BossVans.new(b); add_child(vans)
 func _stop() -> void:
@@ -95,17 +96,20 @@ func _note(who: String, text: String, from: String) -> void: heard.append([who, 
 func _at_ear(who: String, text: String, how: String) -> void:
 	_note(who, text, how); var n: String = b.staff.p[who].name.get_slice(" ", 0) if b.staff.p.has(who) else BossPhones.WHO.get(who, [who.capitalize()])[0]; subtitle(n + (", radio" if how == "radio" else ", telephone"), text)
 	var v: Object = Radio.voices; if v == null or not v.has_method("prepare"): return
-	var key := str(v.prepare(DeskPhone.spoken(text), v.resolve(RadioVoices.profile(int(b.staff.p[who].voice) if b.staff.p.has(who) else absi(hash(who)) % 23)), 1)); if key != "": _queue.append([key, how]); if _queue.size() > 4: _queue.pop_front()
+	var key := BossEar.key_for(who, text, &"red" if how == "radio" else &"phone"); if key != "": _queue.append([key, how, BossEar.pitch_of(who)]); if _queue.size() > 4: _queue.pop_front()
 func subtitle(who: String, text: String) -> void:
 	var hud: Variant = Game.main.mods.get("hud") if Game.main != null and "mods" in Game.main else null
 	if hud != null and "lines" in hud: hud.lines.append({"msg": {"from": "ROOM", "callsign": who, "text": text}, "t": 3.5 + text.length() * 0.06})
 
 func _speak() -> void:
-	if _queue.is_empty() or _ear.playing: return
+	if _queue.is_empty() or _ear.playing or _ceiling.playing or _hand != null and _hand.is_on_air(): return
 	var v: Object = Radio.voices; var q: Array = _queue[0]; if v == null or v.has_failed(q[0]): _queue.pop_front(); return
 	var c: Dictionary = v.clip(q[0]); if c.is_empty() or c.get("stream") == null: return
-	_queue.pop_front(); var pl: Node = _ceiling if q[1] == "ceiling" else _ear; pl.stream = c.stream; pl.volume_db = float(c.get("gain_db", 0.0)) + {"radio": -9.0, "phone": -4.0, "ceiling": -3.0}[q[1]]
-	if q[1] == "radio": Audio.play_ui("mic_click", -10.0)
+	_queue.pop_front()
+	if q[1] == "radio":
+		if _hand == null: _hand = RadioSpeaker.new(); _hand.voices = v; _hand.level_db = -5.0; add_child(_hand)
+		_hand.open(q[0], q[2], float(c.length) + 1.0, false, false, {"behind": "", "far": 0.05, "set": BossEar.SET.tech[4]}); return
+	var pl: Node = _ceiling if q[1] == "ceiling" else _ear; pl.stream = c.stream; pl.volume_db = float(c.get("gain_db", 0.0)) + {"phone": -5.0, "ceiling": -2.0}[q[1]]; pl.pitch_scale = q[2]
 	if q[1] == "ceiling": _ceiling.global_position = _above()
 	pl.play()
 func _above() -> Vector3: var c := get_viewport().get_camera_3d(); return c.global_position + Vector3(1.2, 1.3, -1.6) if c != null else Vector3.ZERO
@@ -113,7 +117,7 @@ func _above() -> Vector3: var c := get_viewport().get_camera_3d(); return c.glob
 ## The boss speaks to everybody: a gong and his voice out of the ceiling of every room, and people look up from their work
 func _announce(text: String) -> void:
 	_note("boss", text, "ceiling"); Audio.play_at("air_gong", _above(), -9.0); subtitle("Loudspeaker", text); var v: Object = Radio.voices
-	if v != null and v.has_method("prepare"): var key := str(v.prepare(text, v.resolve(RadioVoices.PLAYER_VOICE), 1)); if key != "": _queue.append([key, "ceiling"])
+	if v != null and v.has_method("prepare"): var key := BossEar.key_for("boss", text, &"hall"); if key != "": _queue.append([key, "ceiling", 1.0])
 	if crew != null: crew.listen()
 
 # ================================================================== telephones that stand elsewhere

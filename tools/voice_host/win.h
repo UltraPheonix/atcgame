@@ -12,6 +12,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <io.h>
+#include <malloc.h>
 #include <psapi.h>
 #include <shellapi.h>
 #include <stdio.h>
@@ -60,6 +61,7 @@ static const char *full_path(const char *path, char *b, int n) {
 static int enter_folder(const char *path) { return SetCurrentDirectoryW(W(path)) != 0; }
 
 static long memory_mb(void) { PROCESS_MEMORY_COUNTERS c; c.cb = sizeof c; return K32GetProcessMemoryInfo(GetCurrentProcess(), &c, sizeof c) ? (long)(c.WorkingSetSize >> 20) : 0; }
+static void give_back(void) { _heapmin(); }
 static void go_easy(int by) { (void)by; SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); }
 
 /* The program that started us; 0 when it is gone already. Windows gives the numbers of programs away again: who is younger than we are is not our parent. */

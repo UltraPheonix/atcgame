@@ -14,7 +14,7 @@ var again := {}                          ## aircraft id -> true: protection ran 
 var moved := 0                           ## arrivals sent to another stand
 var _told := {}
 var _index := {}                         ## stand -> 0..1 along the terminal, tells which baggage belt serves it
-var _heavy := {}                         ## aircraft id -> {q, wait}: too large for the fire cover
+var _heavy := {}                         ## aircraft id -> {q, t, eta, told}: too large for the fire cover since t, which should be enough again at eta
 
 func _init(s: AirportSystems) -> void: sys = s
 func reset(_c: Dictionary) -> void:
@@ -32,7 +32,7 @@ func second() -> void:
 	for ac: Aircraft in Sim.aircraft:
 		if ac.phase == P.PARKED and not ac.is_arrival and ac.request != &"PUSH": _turnaround(ac, icy, flow)
 		elif ac.is_arrival and ac.stand != "" and not ac.phase in [P.PARKED, P.ARRIVED, P.CRASHED] and not f.stand_ok(ac.stand): _other_stand(ac)
-		if ac.is_arrival and not ac.on_ground: _cover(ac)
+		if ac.is_arrival and not ac.on_ground: _cover(ac); _fuel(ac)
 		if ac.phase == P.HOLD_SHORT and icy and again.has(ac.id) and f.treated.has(ac.id): again.erase(ac.id); sys.note("ops", "%s is protected again" % ac.callsign)
 
 func _turnaround(ac: Aircraft, icy: bool, flow: float) -> void:
@@ -64,23 +64,56 @@ func _late_wings(ac: Aircraft) -> void:
 # ------------------------------------------------------------------ fire cover
 func covered(ac: Aircraft) -> bool: return ac.emergency != "" or sys.f.fire_cover_ok(float(ac.perf().len))
 
-## An aircraft too large for the fire engines that are ready does not land. Its airline asks whether to wait.
+## An aircraft too large for the fire engines that are ready does not land. It hears that early, and when the engines should be back. The crew counts its fuel:
+## with enough it waits, otherwise it flies to another airport while it still can. Smaller ones go on landing.
 func _cover(ac: Aircraft) -> void:
-	var f := sys.f; var h: Dictionary = _heavy.get(ac.id, {})
+	var f := sys.f; var h: Dictionary = _heavy.get(ac.id, {}); var ai: Variant = Sim.modules.get("ai_controllers"); var b: LinkBrain = ai.approach if ai != null and ai.approach is LinkBrain else null; var mine: bool = Game.is_player(&"APP") or Game.is_player(&"TWR")
 	if covered(ac):
-		if not h.is_empty():
-			if h.q != 0: sys.withdraw(h.q)
-			_heavy.erase(ac.id); var b0 := sys.teams.brain(); if b0 != null: b0.later.erase(ac.id)
+		if h.is_empty(): return
+		if h.q != 0: sys.withdraw(h.q)
+		_heavy.erase(ac.id); if b != null: b.later.erase(ac.id)
+		if h.told: _tell(ac, "enough fire engines are ready again, expect the approach soon")
 		return
-	if ac.phase == P.FINAL and sys.final_nm(ac) < 5.0: sys.aids.around(ac, "the fire cover is too low for our size"); return
-	if not ac.checked_in: return
-	var b := sys.teams.brain(); if b != null and ac.approach_runway == "": b.later[ac.id] = Sim.time + 200.0
-	if not h.is_empty(): return
-	h = {"q": 0, "t": Sim.time}; _heavy[ac.id] = h; sys.note("fire", "%s needs fire cover %d, there is %d" % [ac.callsign, AirportField.category_needed(ac.perf().len) - 1, f.fire_category()])
-	if not (Game.is_player(&"APP") or Game.is_player(&"TWR")): return
-	h.q = sys.ask("%s may not land: too few fire engines are ready for an aircraft of its size" % ac.callsign, "%s asks: wait here or go to another airport?" % AirportSystems.airline(ac), "Wait", "Send it away", func(yes: bool):
+	var wait := f.cover_in(float(ac.perf().len)); var land := _lands_in(ac)
+	if ac.phase == P.FINAL and sys.final_nm(ac) < 5.0:
+		if wait + 15.0 > land: sys.aids.around(ac, "the fire cover is too low for our size")      # otherwise they are ready before it is down
+		return
+	if not ac.checked_in or ac.phase == P.GO_AROUND: return
+	var spare: float = (ac.fuel_min - KEEP) * 60.0      # s it can stay before it has to leave for the other airport
+	if h.is_empty(): h = {"q": 0, "t": Sim.time, "eta": Sim.time + wait, "told": false}; h.told = _told.get("cover%d" % ac.id, -999.0) > Sim.time - 400.0; _heavy[ac.id] = h; sys.note("fire", "%s needs fire cover %d, there is %d" % [ac.callsign, AirportField.category_needed(ac.perf().len) - 1, f.fire_category()])
+	h.eta = Sim.time + wait
+	if b != null:
+		if wait + 40.0 > land: b.later[ac.id] = h.eta + 40.0
+		else: b.later.erase(ac.id)
+	if wait < land: return      # they are back before it is here
+	if ac.phase != P.FINAL and (spare < wait or Sim.time - h.t > PATIENCE): sys.aids.divert(ac, "there are not enough fire engines for us"); return
+	if not h.told and ac.approach_runway == "" and not mine and not Radio.in_conversation(ac): h.told = true; _told["cover%d" % ac.id] = Sim.time; _tell(ac, "too few fire engines are ready for your size, expect to wait %s" % _mins(wait - land))
+	if not mine: return
+	var note := "The engines should be ready in %s. %s has fuel to wait %s." % [_mins(wait), ac.callsign, _mins(spare)]
+	for q in sys.questions: if q.id == h.q: q.note = note
+	if h.told: return
+	h.told = true; _told["cover%d" % ac.id] = Sim.time; h.q = sys.ask("%s may not land: too few fire engines are ready for an aircraft of its size" % ac.callsign, note, "Wait", "Send it away", func(yes: bool):
 		h.q = 0; sys.note("fire", "%s: %s" % [ac.callsign, "waits for the fire engines" if yes else "was sent to another airport"])
 		if not yes: sys.aids.divert(ac, "there is no fire cover for us"))
+
+const KEEP := 27.0                       ## minutes of fuel for the way to another airport, and what has to be left there
+const PATIENCE := 1800.0                 ## nobody waits longer than this, whatever the tanks say
+## No crew flies circles until the tanks are dry: in good time it says so, and Approach takes it before the others (approach_brain.gd urgent()).
+func _fuel(ac: Aircraft) -> void:
+	if ac.emergency != "" or ac.tags.has("min_fuel") or not ac.is_arrival or not ac.checked_in or ac.approach_runway != "" or ac.phase != P.ARRIVAL or ac.vfr or BossMode.brain != null: return
+	var ev: Variant = Sim.modules.get("events"); if ev != null and ev.current.get("ac") == ac: return      # sim/stories.gd tells its own
+	if ac.fuel_min - _lands_in(ac) / 60.0 < LEAST: ac.tags.min_fuel = true; Radio.pilot_call(ac, &"MIN_FUEL"); sys.note("ops", "%s has no fuel for a delay" % ac.callsign)
+const LEAST := 16.0                      ## minutes that a crew wants to have left on the runway
+static func _mins(s: float) -> String: var n := maxi(1, ceili(s / 60.0)); return "1 minute" if n == 1 else "%d minutes" % n
+## Seconds to the runway if nothing held it up.
+func _lands_in(ac: Aircraft) -> float:
+	var ai: Variant = Sim.modules.get("ai_controllers")
+	if ai != null and ai.approach.info.has(ac.id): return float(ai.approach.info[ac.id].t)
+	return maxf(Units.dist_nm(ac.pos, Vector3.ZERO) + 8.0, 8.0) / 200.0 * 3600.0
+func _tell(ac: Aircraft, text: String) -> void:
+	if not Radio.channels.has(ac.controller) or Game.is_player(ac.controller) or not ac.checked_in: return
+	var line := Phraseology.render("{cs}, " + Phraseology.tokenize(text), ac); line.kind = "INFO"; line.cmds = []
+	Radio._sync(); Radio._enqueue(Radio.channels[ac.controller], {"type": "ATC", "ac": ac, "cmds": [], "line": line, "player": false, "prio": 1, "wait": 0.1, "fixed": {"life": true}})
 
 # ------------------------------------------------------------------ what a crew says
 func phase(_ac: Aircraft, _old, _now) -> void: pass

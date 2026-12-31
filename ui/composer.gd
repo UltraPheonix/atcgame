@@ -1,5 +1,5 @@
 extends Node
-## The brain behind the command touchscreens (panels/command.gd): the unsent call for Game.selected, sentence by sentence and blank by
+## The brain behind the radio glasses and the maps (panels/command.gd, panels/work.gd): the unsent call for Game.selected, sentence by sentence and blank by
 ## blank, who still has to be answered, the pilot's reply, points for clean calls, and the shortcuts. It draws nothing itself.
 ##
 ## A call is a list of commands (`stack`). Every command is an ordinary instruction Dictionary whose blanks (InstructionBook.slots) are
@@ -69,7 +69,7 @@ var _slot_cache := {}
 func is_open() -> bool: return ac != null and _live()
 func _live() -> bool: return Game.state == Game.State.SHIFT
 
-## The command screens have their own pointer: nothing is ever laid over the view.
+## The screens have their own pointer: nothing is ever laid over the view.
 func wants_mouse() -> bool: return false
 
 func pending() -> Array: return stack
@@ -95,7 +95,7 @@ func propose(cmd: Dictionary) -> bool:
 	for k in cmd:
 		if k == "t" or (k == "turn" and str(cmd[k]) == ""): continue
 		if c.get(k) == cmd[k] and c.has(k): continue
-		_drop_dependants(c, k); c[k] = cmd[k]
+		_drop_dependants(c, k, cmd[k]); c[k] = cmd[k]
 		if not str(k).begins_with("_") and k != "via": c._by[k] = "you"
 	_fill(c); editing = c.t; blank = _next(c, "")
 	if known: parameters_changed.emit()
@@ -226,7 +226,7 @@ func _on_select(a, keep := false) -> void:
 		if stack.is_empty(): _drafts.erase(ac.id)
 		else: _drafts[ac.id] = stack
 	if hint != "" and (a != ac or a == null): hint = ""; hint_changed.emit()    # it was about the plane before
-	ac = a; entry = ""
+	ac = a; entry = ""; if not keep: left_empty = -1
 	if not keep: touches = 0; keys = 0; _t0 = -1.0
 	if ac == null: pos = &""; stack = []; descs = []; _sig = ""; editing = ""; blank = ""; selection_changed.emit(false); draft_changed.emit(); calls_changed.emit(); return
 	pos = ac.controller if Game.is_player(ac.controller) else &""
@@ -253,6 +253,10 @@ func desc(t: String) -> Dictionary:
 const NOT_ADVICE := ["Already", "Established", "Not ", "Has to", "No ", "Nobody", "Still"]
 func warning(d: Dictionary) -> String:
 	var w := str(d.get("warning", ""))
+	if w != "" and str(d.get("t", "")) == "APPROACH" and ac != null: # a turn or a height in the same call comes first: the approach is judged with those
+		var turn := cmd_of("HEADING"); var c := cmd_of("APPROACH"); var rw := str(c.get("runway", ""))
+		if turn.has("hdg") and Airport.RWY.has(rw): w = str(Sim.nav.approach_check(ac, rw, str(c.get("kind", "ILS")), float(turn.hdg)).reason)
+		if w.begins_with("Too high") and cmd_of("ALTITUDE").has("ft"): return ""
 	if w == "" or not d.get("enabled", false) or not d.t in ["CROSS", "TAKEOFF", "LUAW", "LAND", "APPROACH"]: return ""
 	for x in NOT_ADVICE: if w.begins_with(x): return ""
 	return w
@@ -304,6 +308,8 @@ func pick(t: String) -> void:
 	changed()
 
 func _add(d: Dictionary) -> Dictionary:
+	if d.is_empty(): return {}
+	if is_fix(): stack = []
 	if stack.size() >= MAX_CMDS: flash("That is enough for one call"); return {}
 	var c := {"t": d.t, "_by": {}}
 	for g in CONFLICTS:
@@ -323,6 +329,8 @@ func remove(t: String) -> void:
 	if stack.is_empty(): _t0 = -1.0
 	changed()
 
+var left_empty := -1                    ## the plane whose call the player has erased: nothing is proposed for it again until it asks for something else
+func erase() -> void: clear(); if ac != null: left_empty = ac.id
 func clear() -> void:
 	stack = []; editing = ""; blank = ""; entry = ""; _t0 = -1.0; editing_changed.emit(true); changed()
 
@@ -356,7 +364,7 @@ func slot(c: Dictionary, key: String) -> Dictionary:
 
 func current_slot() -> Dictionary: return slot(cmd_of(editing), blank) if blank != "" else {}
 func by(c: Dictionary, key: String) -> String: return c.get("_by", {}).get(key, "")
-func open_blanks(c: Dictionary) -> Array: return slots(c).filter(func(s): return not s.optional and not c.has(s.key))
+func open_blanks(c: Dictionary) -> Array: return [] if c.has("_fix") else slots(c).filter(func(s): return not s.optional and not c.has(s.key))
 func open_count() -> int:
 	var n := 0
 	for c in stack: n += open_blanks(c).size()
@@ -405,7 +413,7 @@ func step_blank(d: int) -> void:
 func set_value(key: String, v: Variant, next := true) -> void:
 	var c := cmd_of(editing); var s := slot(c, key)
 	if c.is_empty() or s.is_empty(): return
-	if not c.has(key) or typeof(c[key]) != typeof(v) or c[key] != v: _drop_dependants(c, key)
+	if not c.has(key) or typeof(c[key]) != typeof(v) or c[key] != v: _drop_dependants(c, key, v)
 	c[key] = v; c._by[key] = "you"; entry = ""; hint = ""
 	if key == "route": c.via = SurfaceRoute.say_names(v)
 	if s.sticky: _memory[_mem_key(c.t, key)] = v
@@ -418,13 +426,15 @@ func set_value(key: String, v: Variant, next := true) -> void:
 
 func _mem_key(t: String, key: String) -> String: return key if key in ["wind", "altimeter", "info"] else t + "/" + key
 
-func _drop_dependants(c: Dictionary, key: String) -> void:
+func _drop_dependants(c: Dictionary, key: String, v: Variant = null) -> void:
 	for k in DEPENDS.get(c.t, {}).get(key, []):
 		var hard: bool = k.begins_with("!"); var n: String = k.trim_prefix("!")
+		if c.t == "APPROACH" and (str(v) == "VIS") == (n == "sight"): continue      # a height stays when only the kind of beam changes
 		if c.has(n) and (hard or by(c, n) != "you"): c.erase(n); c._by.erase(n); if n == "route": c.erase("via")
 
 ## Fills in what the help level allows, and what was said before and does not change in between.
 func _fill(c: Dictionary) -> void:
+	if c.has("_fix"): return
 	var b: Dictionary = c._by; var lvl := "trainee" if c.t in InstructionBook.URGENT else _level
 	for k in b.keys():
 		if b[k] == "game" and not (k in DECISIONS and lvl != "expert"): c.erase(k); b.erase(k)
@@ -493,18 +503,27 @@ func _opts() -> Dictionary: return {"book": true, "answer": stack.any(func(c): r
 
 func preview() -> String:
 	if stack.is_empty(): return ""
+	if is_fix(): return str(Phraseology.correction(pos, ac, _public(stack[0])).text)
 	return Fake.preview(pos, ac, _clean(stack).map(func(c): return InstructionBook.complete(c, ac, pos))) if Fake.radio_is_stub() else str(Radio.preview(pos, ac, _clean(stack), _opts()))
 
 ## The call as words, filled blanks and open blanks: [{t, words: [{text, key, state}]}]
 func sentence() -> Array:
+	if is_fix(): return [{"t": stack[0].t, "words": _fix_words()}]
 	var order := Phraseology.sorted(stack) if Phraseology else stack
 	return order.map(func(c): return {"t": c.t, "words": InstructionBook.tokens(_public(c), ac, pos)})
+
+## What stands before the orders: the name of the plane, at the first call also one's own, and "negative" when a wrong readback is put right
+func head() -> String:
+	if ac == null: return ""
+	var n := Phraseology.callsign_text(ac); if is_fix(): return n + ", negative,"
+	var own: bool = Radio._greeted.get(ac.id, &"") != pos and pos != &"" and not stack.any(func(c): return c.t in ["GO_AROUND", "CANCEL_TAKEOFF", "LIGHT"]); return "%s, %s," % [n, Phraseology.facility(pos, ac)] if own else n + ","
 
 func seconds() -> float: return maxf(0.0, Sim.time - _t0) if _t0 >= 0.0 else 0.0
 
 func transmit() -> void:
 	if ac == null or pos == &"" or stack.is_empty(): return
 	refresh()
+	if is_fix() or stack[0].has("_again") and stack[0]._again == hash(_clean(stack)): _once_more(); return
 	for c in stack:
 		var d := desc(c.t)
 		if (d.is_empty() or not d.enabled) and not c.has("_ask"): flash("%s is no longer possible%s" % [str(d.get("label", chip_text(c))), ": " + str(d.reason).to_lower() if str(d.get("reason", "")) != "" else ""]); return
@@ -596,6 +615,35 @@ func correct() -> void:
 		else: flash("The readback matched what you said")
 	reply_changed.emit()
 
+# ------------------------------------------------------------------ put right, or said once more: it stands there as a sentence first, and goes out like any other
+func is_fix() -> bool: return not stack.is_empty() and stack[0].has("_fix")
+## A wrong readback as far as the game tells it: {key, right, wrong, cmd}, {} = none, or nobody says so (expert)
+func wrong() -> Dictionary: return Radio.pending_error(ac) if can_correct() and _level != "expert" else {}
+## The right words, ready to be said. A second touch takes them away again.
+func fix() -> void:
+	if is_fix(): clear(); return
+	if not can_correct(): return
+	var e: Dictionary = Radio.pending_error(ac)
+	if e.is_empty(): _replies[ac.id].can_correct = false; flash("It was repeated as you said it"); reply_changed.emit(); return
+	var c: Dictionary = e.cmd.duplicate(true); c._by = {}; c._fix = {"cmd": e.cmd, "key": e.key}; for k in e.cmd: if k != "t": c._by[k] = "you"
+	stack = [c]; editing = ""; blank = ""; entry = ""; _t0 = Sim.time; editing_changed.emit(true); changed()
+func _fix_words() -> Array:
+	var c := _public(stack[0]); var k: String = stack[0]._fix.key; var t := Phraseology.fill(Phraseology._atc_part(c, pos, ac, [c]).replace("{wind}, ", ""), ac); var s := slot(stack[0], k); var v := InstructionBook.value_text(s, c.get(k)).trim_suffix(" kt") if not s.is_empty() else ""; var i := t.find(v) if v != "" else -1
+	return [{"text": t.left(i), "key": "", "state": ""}, {"text": v, "key": k, "state": "set"}, {"text": t.substr(i + v.length()), "key": "", "state": ""}].filter(func(w): return w.text != "") if i >= 0 else [{"text": t, "key": k if not s.is_empty() else "", "state": "set" if not s.is_empty() else ""}]
+## The pilot has asked to hear it again: the last call stands there by itself, once.
+var _offered := {}
+func _offer_again() -> void:
+	if not wants_repeat(): _offered.erase(ac.id if ac != null else -1); return
+	if not stack.is_empty() or _offered.has(ac.id) or not Radio._last_cmds.has(ac.id): return
+	_offered[ac.id] = true; stack = Radio._last_cmds[ac.id].cmds.duplicate(true)
+	for c in stack: c._by = {}; for k in c.keys(): if k != "t" and not str(k).begins_with("_"): c._by[k] = "you"
+	stack[0]._again = hash(_clean(stack)); editing = ""; blank = ""; _t0 = Sim.time; editing_changed.emit(true); changed()
+func _once_more() -> void:
+	var words := preview(); var c := _public(stack[0]); var ok: bool = c == stack[0]._fix.cmd and Radio.correct(ac) if is_fix() else Radio.repeat_last(ac)
+	if not ok and is_fix(): Radio.transmit(pos, ac, [c], {"book": true})      # too late, or another value: then it is a new order
+	_replies[ac.id] = {"text": "", "atc": words, "time": Sim.time, "wait": true, "msg": {}, "can_correct": false, "idle": 0.0}; Game.set_active_position(pos); UiKit.click("confirm")
+	stack = []; _drafts.erase(ac.id); editing = ""; blank = ""; entry = ""; _t0 = -1.0; touches = 0; keys = 0; editing_changed.emit(true); changed(); reply_changed.emit()
+
 func wants_repeat() -> bool:
 	return ac != null and pos != &"" and Radio.has_method("needs_repeat") and Radio.needs_repeat(ac)
 
@@ -613,7 +661,7 @@ func advice() -> String:
 		if w != "": return w
 	return ""
 
-## Command screens the player can reach from where they stand. The shortcuts only work at a desk: away from it, run back.
+## Radio screens the player can reach from where they stand. The shortcuts only work at a desk: away from it, run back.
 ## p: only the desk of this position counts, because an aircraft hears nobody else.
 var desks: Array = []
 func add_desk(d: Object) -> void: desks.append(d)
@@ -637,6 +685,7 @@ func _process(d: float) -> void:
 		var np: StringName = ac.controller if Game.is_player(ac.controller) else &""
 		if np != pos: _on_select(ac, true)
 		else: refresh()
+		if ac != null: _offer_again()
 	calls_changed.emit()
 
 func _input(e: InputEvent) -> void:

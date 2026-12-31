@@ -77,6 +77,8 @@ func plan(id: String, t0: float, who := "", sure := false) -> Dictionary:
 	if c.clash == "part":
 		return b.no("%s: the part comes at %s." % [BossSystems.S[id][0], b.clock(machine(id).part_t)], "olav" if _tries(id) == 0 else "")      # asked again, the button says it and nobody else
 	if c.clash == "person": return b.no("%s has other work then." % b.staff.The(who) if who != "olav" else "I've got other work then.", "olav" if _tries(who) == 0 else "")
+	if c.clash == "weather":
+		var n := _tries("weather"); return b.no([c.text, "Still thunder out there. Nobody climbs about in that.", "%s has to wait until the storm is over." % BossSystems.S[id][0]][mini(n, 2)], "olav" if n < 2 else "")
 	if not c.ok: return b.no(c.text, "olav")
 	if c.clash == "traffic" and not sure: return b.ask_sure(c.text + " Are you sure?", "olav")
 	for s in slots: if s.machine == id and s.state == "planned": s.state = "off"

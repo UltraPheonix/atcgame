@@ -144,7 +144,7 @@ static func slots(cmd: Dictionary, ac: Aircraft, pos: StringName) -> Array:
 				_s("freq", "Frequency", "choice", "card", _freqs())]
 		"TRAFFIC":
 			var about := Phraseology.find_aircraft(int(cmd.get("id", -1)))
-			return [_s("id", "About", "traffic", "radar", _others(ac, func(o): return not o.on_ground or ac.on_ground).map(func(o): return _o(Phraseology.find_aircraft(o.value).id, o.label, o.note))),
+			return [_s("id", "About", "traffic", "radar", _others(ac, func(o): return not o.on_ground or ac.on_ground or o.phase in [Aircraft.Phase.LINED_UP, Aircraft.Phase.TAKEOFF_ROLL, Aircraft.Phase.LANDING_ROLL]).map(func(o): return _o(Phraseology.find_aircraft(o.value).id, o.label, o.note))),
 				_s("clock", "O'clock", "clock", "radar", range(1, 13).map(func(n): return _o(n, str(n)))), _s("nm", "Miles", "miles", "radar"),
 				_s("dir", "Heading", "choice", "radar", Array(Phraseology.COMPASS).map(func(d): return _o(d, String(d).capitalize() + "bound")))] + ([] if about != null and about.on_ground else [_s("alt", "Altitude", "altitude", "radar")])
 		"ASK": return [_s("what", "Question", "choice", "you", [_o("nature", "What is wrong?"), _o("souls", "How many people, how much fuel?"), _o("plan", "What do you want to do?"), _o("help", "What help do you need?")])]

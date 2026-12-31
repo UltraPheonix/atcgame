@@ -212,6 +212,7 @@ func true_rvr(pair: String, third: int) -> float:
 func trucks_ready() -> int: return trucks.filter(func(t): return t.state == "station" and t.water > 8000.0 and t.foam > 700.0).size()
 ## Engines on the way to a runway, or waiting beside it, for somebody still in the air can be at any other plane as fast as from the station: they count.
 var standing_by := 0
+const AWAY := 900.0
 func fire_category() -> int: return [0, 5, 7, 9][mini(3, trucks_ready() + standing_by)]
 static func category_needed(length_m: float) -> int:
 	for c in [[9.0, 1], [12.0, 2], [18.0, 3], [24.0, 4], [28.0, 5], [39.0, 6], [49.0, 7], [61.0, 8], [76.0, 9]]:
@@ -219,6 +220,11 @@ static func category_needed(length_m: float) -> int:
 	return 10
 ## One category below is allowed for a while. Two below is not.
 func fire_cover_ok(length_m: float) -> bool: return fire_category() >= category_needed(length_m) - 1
+## Seconds until enough engines are on call for a plane of this size. Nobody can say when those with a burning plane come home: a quarter of an hour, as the chief would guess.
+func cover_in(length_m: float) -> float:
+	if fire_cover_ok(length_m): return 0.0
+	var need := category_needed(length_m) - 1; var n := (1 if need <= 5 else (2 if need <= 7 else 3)) - standing_by; if n <= 0: return 0.0
+	var l := trucks.map(func(t): return 0.0 if t.state == "station" else (maxf(t.t, 0.0) if t.state == "refill" else AWAY)); l.sort(); return l[n - 1]
 
 # ---- fuel, stands, ice on aircraft
 func fuel_flow() -> float:                              ## 0..1 of normal speed

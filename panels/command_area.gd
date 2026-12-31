@@ -1,76 +1,69 @@
 extends Control
-## The touching half of the radio screen. An area draws itself and, while drawing, lists what can be touched: the picture and the touch
-## targets can never disagree. It only draws again when something changed.
+## The touching half of a radio glass. The page is made of parts; each one draws itself and, while drawing, lists what can be touched on it, so the picture and the touch targets can never disagree.
+## A part is drawn again only when what it shows has changed (sig), so a clock that counts or a key under the finger never costs the whole page.
+
+class Part extends Control:
+	var paint_it: Callable               ## draws the part
+	var shows: Callable                  ## all that its picture depends on
+	var sig: Variant = null
+	var targets: Array = []
+	func _init(n: String, p: Callable, s: Callable) -> void: name = n; paint_it = p; shows = s; mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void: targets.clear(); paint_it.call()
 
 var panel: Control                       ## panels/command.gd
 var brain: Node
-var targets: Array = []                  ## [{id, r: Rect2, do: Callable, drag: Callable}]
+var parts: Array = []
+var targets: Array:                      ## [{id, r: Rect2, do: Callable}] of all parts, in the coordinates of the page
+	get:
+		var out := []; for p in parts: out.append_array(p.targets)
+		return out
 var hot := ""
 var held := ""
-var _pulse := {}                         ## target id -> seconds left of the flash after a touch
+var on: Control                          ## the part that is drawing now: what draws gives it to UiKit
 
-func _init() -> void: mouse_filter = Control.MOUSE_FILTER_STOP; clip_contents = true; set_process(false)
-func _ready() -> void: mouse_exited.connect(func(): if hot != "": hot = ""; queue_redraw())
-func _draw() -> void:
-	targets.clear()
-	if brain != null: paint()
-func paint() -> void: pass
+func _init() -> void: mouse_filter = Control.MOUSE_FILTER_STOP; clip_contents = true
+func _ready() -> void: mouse_exited.connect(_hover.bind("")); resized.connect(_fit); _fit()
+func _fit() -> void: for p in parts: p.size = size
+func part(n: String, paint_it: Callable, shows: Callable) -> Part:
+	var p := Part.new(n, Callable(), shows); p.paint_it = _paint.bind(p, paint_it); parts.append(p); add_child(p); return p
+func _paint(p: Part, how: Callable) -> void: on = p; if brain != null: how.call()
 
-## Declares a touch target. do runs on the press (a touchscreen answers at once), drag(pos, done) while the finger stays down.
-func target(id: String, r: Rect2, do := Callable(), drag := Callable()) -> void:
-	if auditing:
-		if not Rect2(Vector2(-3, -3), size + Vector2(6, 6)).encloses(r): audit.append("%s: key %s lies outside" % [name, id])
-		if minf(r.size.x, r.size.y) < 34.0 and not id.begins_with("word_"): audit.append("%s: key %s is too small for a finger (%s)" % [name, id, r.size])
-		for t in targets: if t.r.grow(-3).intersects(r.grow(-3)) and not id.begins_with("word_") and not t.id.begins_with("row_"): audit.append("%s: keys %s and %s overlap" % [name, t.id, id])
-	targets.append({"id": id, "r": r, "do": do, "drag": drag})
+## Draws the ground, and has those parts drawn again whose picture has changed. queue_redraw() on the page is therefore cheap.
+func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG); look()
+func look() -> void:
+	if brain == null: return
+	think()
+	for p in parts: var s: Variant = p.shows.call(); if s != p.sig: p.sig = s; p.queue_redraw()
+func think() -> void: pass
 
+## Declares a touch target of the part that is drawing. do runs on the press: a touchscreen answers at once.
+func target(id: String, r: Rect2, do := Callable()) -> void: on.targets.append({"id": id, "r": r, "do": do})
 func find(id: String) -> Dictionary:
 	for t in targets: if t.id == id: return t
 	return {}
-
 func _at(p: Vector2) -> Dictionary:
-	for i in range(targets.size() - 1, -1, -1): if targets[i].r.has_point(p): return targets[i]
+	var l := targets
+	for i in range(l.size() - 1, -1, -1): if l[i].r.has_point(p): return l[i]
 	return {}
 
+func _hover(id: String) -> void:
+	if id == hot: return
+	var was := hot; hot = id; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if id != "" else Control.CURSOR_ARROW
+	for p in parts: if p.targets.any(func(t): return t.id == id or t.id == was): p.queue_redraw()
 func _gui_input(e: InputEvent) -> void:
-	if e is InputEventMouseMotion:
-		var t := _at(e.position); var h: String = t.get("id", "")
-		if h != hot: hot = h; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if h != "" else Control.CURSOR_ARROW; queue_redraw()
-		if held != "": var g := find(held); if not g.is_empty() and g.drag.is_valid(): g.drag.call(e.position, false)
+	if e is InputEventMouseMotion: _hover(_at(e.position).get("id", ""))
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-		if e.pressed:
-			var t := _at(e.position)
-			if t.is_empty(): return
-			held = t.id; hot = t.id; _pulse[t.id] = 0.16; set_process(true); queue_redraw()
-			if brain != null: brain.touches += 1
-			if t.drag.is_valid(): UiKit.click("click"); t.drag.call(e.position, false)
-			elif t.do.is_valid(): UiKit.click("click"); t.do.call()
-		elif held != "":
-			var g := find(held); held = ""; queue_redraw()
-			if not g.is_empty() and g.drag.is_valid(): g.drag.call(e.position, true)
-	elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: wheel(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1, e.position)
+		var t := _at(e.position) if e.pressed else {}; held = t.get("id", "")
+		if held != "":
+			_hover(held); if brain != null: brain.touches += 1
+			if t.do.is_valid(): UiKit.click("click"); t.do.call()
 	accept_event()
 
-func wheel(_d: int, _p: Vector2) -> void: pass
-
-func _process(d: float) -> void:
-	for k in _pulse.keys(): _pulse[k] -= d; if _pulse[k] <= 0.0: _pulse.erase(k)
-	queue_redraw()
-	if _pulse.is_empty() and not lively(): set_process(false)
-## True while something on this area moves by itself.
-func lively() -> bool: return false
-
-static var audit: Array = []             ## tests: targets that lie badly
-static var auditing := false
-
-# ------------------------------------------------------------------ words
-const SHORT_POS := {&"DEL": "Delivery", &"GND": "Ground", &"TWR": "Tower", &"APP": "Approach", &"CTR": "Center"}
-
-## "1 mile", "3 miles"
-static func many(n: int, one: String) -> String: return "%d %s%s" % [n, one, "" if n == 1 else "s"]
-static func miles(a: Aircraft) -> String: return many(maxi(1, roundi(PanelCommon.final_nm(a))), "mile")
-static func feet(ft: float) -> String: return StripLogic.feet(ft)
-
-## Whom an aircraft listens to, in one line: "SKL123 is on Approach, 124.350"
-static func whereabouts(a: Aircraft) -> String:
-	return "%s is on %s, %s" % [a.callsign, SHORT_POS[a.controller], Airport.FREQ[a.controller]] if SHORT_POS.has(a.controller) else "%s talks to nobody right now" % a.callsign
+## For tests: what lies badly on the page as it stands now.
+func flaws() -> Array:
+	var out := []; var l := targets
+	for i in l.size():
+		var t: Dictionary = l[i]; if not Rect2(Vector2(-1, -1), size + Vector2(2, 2)).encloses(t.r): out.append("key %s lies outside" % t.id)
+		if minf(t.r.size.x, t.r.size.y) < 33.0: out.append("key %s is too small for a finger (%s)" % [t.id, t.r.size])
+		for k in i: if l[k].r.grow(-2).intersects(t.r.grow(-2)): out.append("keys %s and %s overlap" % [l[k].id, t.id])
+	return out

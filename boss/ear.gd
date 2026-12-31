@@ -12,9 +12,9 @@ const ROOM := 4.6                        ## m from the desk within which one hea
 const FAR := 15.0                        ## m: from here on there is nothing
 ## microphone and line of a channel: [kind, what stands behind the voice, dB of it, how far away 0..1, the set]
 const SET := {
-	"field": [&"radio", "air_car", -14.0, 0.10, {"lo": 340.0, "hi": 2800.0, "presence": 5.0, "box": 3.0, "drive": 0.42}], "ramp": [&"radio", "air_truck", -13.0, 0.14, {"lo": 360.0, "hi": 2600.0, "presence": 6.0, "box": 3.5, "drive": 0.5}],
-	"fire": [&"radio", "air_truck", -15.0, 0.06, {"lo": 320.0, "hi": 3000.0, "presence": 4.0, "box": 2.0, "drive": 0.4}], "tech": [&"radio", "", -30.0, 0.18, {"lo": 400.0, "hi": 2500.0, "presence": 5.0, "box": 4.0, "drive": 0.44}],
-	"security": [&"radio", "", -30.0, 0.12, {"lo": 380.0, "hi": 2700.0, "presence": 5.0, "box": 3.0, "drive": 0.42}], "guard": [&"radio", "air_jet", -17.0, 0.34, {"lo": 320.0, "hi": 2700.0, "presence": 4.0, "drive": 0.42}],
+	"field": [&"radio", "air_car", -30.5, 0.10, {"lo": 290.0, "hi": 2900.0, "presence": 3.0, "box": 2.0, "drive": 0.42}], "ramp": [&"radio", "air_truck", -28.5, 0.14, {"lo": 310.0, "hi": 2700.0, "presence": 3.5, "box": 2.5, "drive": 0.45}],
+	"fire": [&"radio", "air_truck", -27.0, 0.06, {"lo": 290.0, "hi": 3000.0, "presence": 2.5, "box": 2.0, "drive": 0.4}], "tech": [&"radio", "air_yard", -32.0, 0.18, {"lo": 330.0, "hi": 2650.0, "presence": 3.0, "box": 3.0, "drive": 0.43}],
+	"security": [&"radio", "", -30.0, 0.12, {"lo": 310.0, "hi": 2800.0, "presence": 3.0, "box": 2.0, "drive": 0.42}], "guard": [&"radio", "air_jet", -33.0, 0.34, {"lo": 270.0, "hi": 2800.0, "presence": 2.5, "drive": 0.42}],
 	"center": [&"clean", "", -40.0, 0.0, {"lo": 300.0, "hi": 3300.0, "presence": 2.0, "box": 1.5, "drive": 0.14}], "desks": [&"clean", "", -40.0, 0.0, {"lo": 150.0, "hi": 6500.0, "presence": 1.0, "box": 0.0, "drive": 0.04}],
 	"all": [&"clean", "", -40.0, 0.0, {"lo": 260.0, "hi": 4200.0, "presence": 2.0, "box": 5.0, "drive": 0.2}]}
 
@@ -32,6 +32,8 @@ func _exit_tree() -> void: Radio.mix.clear()
 static func key_for(who: String, text: String, way: StringName, urgent := false, prio := 1) -> String:
 	var v: RadioVoices = Radio.voices; if v == null or not v.enabled: return ""
 	var p := RadioCast.player() if who == "boss" else (RadioCast.of_callsign(who) if Sim.find(who) != null else RadioCast.staff(who)); var l := RadioSpoken.line(VoiceText.say(text), RadioTalker.manner(p, way, urgent)); return v.prepare(l.text, v.resolve(l.who), prio)
+## Two people can share a speaker: how high this one speaks
+static func pitch_of(who: String) -> float: return 1.0 if who == "boss" else float((RadioCast.of_callsign(who) if Sim.find(who) != null else RadioCast.staff(who)).get("pitch", 1.0))
 func _way(id: String) -> StringName: return &"phone" if BossChannels.kind(id) == "wire" else (&"room" if id in ["desks", "all"] else &"red")
 ## A line is on its way: its voice is made now, so that it is there in time
 func coming(id: String, who: String, text: String, lvl: int) -> void:
@@ -48,7 +50,7 @@ func play(id: String, e: Dictionary) -> void:
 	var k: String = _keys.get(id + e.text, ""); if k == "": k = key_for(e.who, e.text, _way(id), e.lvl >= 2, 0)
 	if k == "": return
 	var s: Array = SET[id]; var l := _lane(id); var n := levels(); _level(id, n.get(id, {"db": -80.0, "side": 0}))
-	l.open(k, 1.0, maxf(1.2, (e.until - e.t) / maxf(1.0, Sim.time_scale)), e.me, false, {"kind": s[0], "behind": s[1], "behind_db": s[2], "far": s[3] + (0.12 if e.who.begins_with("engine") else 0.0), "set": s[4]})
+	l.open(k, pitch_of(e.who), maxf(1.2, (e.until - e.t) / maxf(1.0, Sim.time_scale)), e.me, false, {"kind": s[0], "behind": s[1], "behind_db": s[2], "far": s[3] + (0.12 if e.who.begins_with("engine") else 0.0), "set": s[4]})
 ## What he hears on a channel can be read like the radio (Settings: radio subtitles). The four frequencies do that themselves
 func _caption(e: Dictionary) -> void:
 	var hud: Variant = Game.main.mods.get("hud") if Game.main != null and "mods" in Game.main else null; if hud == null: return

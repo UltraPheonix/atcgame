@@ -1,7 +1,7 @@
 class_name LinkTeams
 extends RefCounted
 ## Ops 1, the snow team and the electrician on the Tower frequency. They ask, a controller answers, and only then does anybody drive onto a
-## runway. The answer comes from the player (command screen, airfield desk or one key) or from the AI tower, which waits for a gap that is long
+## runway. The answer comes from the player (radio screen, airfield desk or one key) or from the AI tower, which waits for a gap that is long
 ## enough, asks Approach for one, or moves the traffic to the other runway for long work. Nobody stays when an aircraft comes too close.
 ##
 ##   permit(job id) / hold(job id) / call_off(job id)    say it on the radio, then it happens

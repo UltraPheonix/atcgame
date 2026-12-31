@@ -330,8 +330,6 @@ func words(p: Coworker) -> String: return BossAround.it.words_for(p) if BossArou
 func used(p: Coworker) -> void: if BossAround.it != null: BossAround.it.talk_to(p.id)
 ## Somebody was moved without an order of the brain: he is sent once more
 func redo(id: String) -> void: if want.has(id): want[id].key = ""
-## Voice of this person on every loudspeaker and in the room
-func voice(id: String) -> Dictionary: return RadioVoices.profile(int(b.staff.p[id].voice)) if b != null and b.staff.p.has(id) else {}
 func listen() -> void:
 	for p: Coworker in P.all.values():
 		if p.state == Coworker.AWAY or not p.is_free() or p._knelt: continue

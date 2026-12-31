@@ -65,7 +65,7 @@ func run() -> Array:
 	Radio.transmit(&"TWR", a, [{"t": "LAND", "runway": "27R"}])
 	run_for(0.2); ok(Radio.busy(&"TWR"), "busy while speaking"); ok(done.is_empty(), "executed before it was said")
 	ok(msgs.size() == 1 and msgs[0].text == words and msgs[0].player and msgs[0].from == "ATC", "transmission differs from preview: %s / %s" % [words, msgs])
-	ok(until(func(): return done.size() == 1), "never executed"); ok(t > msgs[0].dur + 0.6, "pilot reacted instantly (%.1f s)" % t)
+	ok(until(func(): return done.size() == 1), "never executed"); ok(t > Radio.air_time(msgs[0].spoken) + 0.15, "pilot reacted instantly (%.1f s)" % t)
 	ok(msgs.size() == 2 and msgs[1].kind == "READBACK" and msgs[1].from == "PILOT" and not msgs[1].player and msgs[1].text.contains("27R"), "readback: %s" % [msgs.map(func(m): return m.text)])
 	until(func(): return not Radio.busy(&"TWR")); ok(not Radio.busy(&"TWR") and Radio.log.size() == 2, "channel did not clear")
 	for k in ["time", "pos", "freq", "from", "callsign", "ac_id", "text", "spoken", "dur", "kind", "player", "error"]: ok(msgs[0].has(k), "message lacks " + k)

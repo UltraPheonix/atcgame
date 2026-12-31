@@ -39,7 +39,7 @@ case "${1:-}" in
   try)
     out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
     cat radio/sounds.txt radio/words.txt > "$out/words.lst" 2>/dev/null || true
-    printf 'say\tone\t1\t16\t1.2\tMeridian two one four, Halden Tower, runway two seven left, cleared for takeoff.\nsay\ttwo\t1\t26\t1.2\tCleared for takeoff, runway two seven left, Meridian two one four.\n' \
+    printf 'say\tone\t1\t16\t1.2\t1\t1\t0.03\t0.10:0.25\tMeridian two one four, Halden Tower, runway two seven left, cleared for takeoff.\nsay\ttwo\t1\t26\t1.2\t1\t1\t0.03\t0.10:0.25\tCleared for takeoff, runway two seven left, Meridian two one four.\n' \
       | "$RUN" --model "$V/model" --out "$out" --words "$out/words.lst" --threads "${THREADS:-4}" --finish
     [ -s "$out/one.wav" ] && [ -s "$out/two.wav" ] || die "nothing was spoken"
     echo "it speaks (done KEY SECONDS_OF_SPEECH MILLISECONDS_OF_WORK MILLISECONDS_WAITED)"; [ $HOST = mac ] && [ -t 1 ] && afplay "$out/one.wav" "$out/two.wav" || true

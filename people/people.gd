@@ -26,9 +26,6 @@ const SCREENS := {
 	&"APP": [["work_app", 6.0], ["talk_app", 1.4], ["big_air", 0.8]], &"RAMP": [["ramp_map", 2.0], ["ramp_list", 2.0], ["ramp_cctv", 1.4]], &"SYS": [["sys_power", 2.0], ["sys_net", 2.0], ["sys_log", 1.2]], &"FLOW": [["flow", 2.0], ["flow_field", 1.4], ["flow_wx", 1.4]],
 }
 const TOUCH := {&"GND": "talk_gnd", &"TWR": "talk_twr", &"DEL": "talk_del", &"RAMP": "ramp_map", &"APP": "work_app", &"SYS": "sys_power", &"FLOW": "flow"}
-## Language, names for an engine that has them, tempo, pitch, and the speaker of the natural voices (radio/voices.gd SPEAKERS)
-const VOICES := {"walter": ["en_GB", ["Daniel", "Reed"], 0.94, 0.92, 25], "ingrid": ["en_US", ["Moira", "Flo"], 1.02, 1.0, 23], "samuel": ["en_US", ["Rishi", "Eddy"], 1.02, 0.95, 17], "noor": ["en_US", ["Samantha", "Shelley"], 1.05, 1.02, 7], "helena": ["en_GB", ["Karen", "Kate"], 0.98, 0.95, 5], "olav": ["en_US", ["Fred", "Rocko"], 0.95, 0.92, 15], "bea": ["en_US", ["Tessa", "Sandy"], 1.06, 1.03, 1],
-	"elif": ["en_GB", ["Serena", "Kate"], 1.05, 1.0, 22], "jonas": ["en_GB", ["Oliver", "Jamie"], 1.03, 1.0, 18], "liaison": ["en_US", ["Ava", "Allison"], 1.0, 1.0, 9], "electric": ["en_GB", ["Jamie", "Oliver"], 0.96, 0.95, 13], "extra_controller": ["en_US", ["Evan", "Tom"], 1.0, 0.97, 24], "extra_technician": ["en_US", ["Joelle", "Susan"], 1.0, 0.97, 8], "extra_electrician": ["en_US", ["Joelle", "Susan"], 1.0, 1.0, 20]}
 const MUGS := {"walter": Color(0.16, 0.24, 0.30), "ingrid": Color(0.80, 0.78, 0.72), "samuel": Color(0.62, 0.22, 0.14), "noor": Color(0.85, 0.66, 0.26), "helena": Color(0.88, 0.88, 0.86), "olav": Color(0.10, 0.10, 0.11), "bea": Color(0.30, 0.46, 0.42), "elif": Color(0.36, 0.16, 0.20), "jonas": Color(0.74, 0.78, 0.80), "liaison": Color(0.90, 0.86, 0.78)}
 ## Small talk, one line each. Nobody jokes while there is an emergency.
 const TALK := [["Long day?", "Ask me again at six."], ["Is there still coffee?", "I just made some."], ["The wind is turning, I think.", "It said so this morning."], ["Did you sleep?", "A little."], ["That one climbed nicely.", "Empty, I guess."], ["Busy hour coming up.", "I saw the list."],
@@ -428,17 +425,17 @@ func heard(p: Coworker, text: String, secs: float) -> void:
 	var hud: Variant = Game.main.mods.get("hud") if Game.main != null and "mods" in Game.main else null
 	if hud != null and "lines" in hud: hud.lines.append({"msg": {"from": "ROOM", "callsign": p.short(), "text": text}, "t": secs + 2.5})
 	if Radio.get("voices") == null or not Radio.voices.has_method("prepare") or not Radio.voices.ready_to_speak: return
-	var v: Array = VOICES[p.id]; var how := {"style": 0, "loc": v[0], "names": v[1], "rate": v[2], "pitch": v[3], "speaker": v[4]}; if boss != null and not boss.voice(p.id).is_empty(): how = boss.voice(p.id).duplicate(); v = [0, 0, 0, 1.0]
-	how.rate = how.rate * (1.0 - 0.12 * p.tired); var key: String = Radio.voices.prepare(text, Radio.voices.resolve(how), 0)
-	if key != "": _wait_voice.append([p, key, 2.5, v[3]])
+	var how := RadioTalker.manner(RadioCast.staff(p.id), &"room"); how.tempo *= 1.0 - 0.12 * p.tired; var l := RadioSpoken.line(VoiceText.say(text), how)      # the voice he has on the radio as well
+	var key: String = Radio.voices.prepare(l.text, Radio.voices.resolve(l.who), 0)
+	if key != "": _wait_voice.append([p, key, 2.5, float(l.who.pitch)])
 
 func _voices(d: float) -> void:
 	for w: Array in _wait_voice.duplicate():
 		w[2] -= d; var c: Dictionary = Radio.voices.clip(w[1]); var p: Coworker = w[0]
 		if c.is_empty() and w[2] > 0.0: continue
 		_wait_voice.erase(w); if c.is_empty(): continue
-		if not _voice.has(p.id): var a := AudioStreamPlayer3D.new(); a.unit_size = 2.6; a.max_distance = 16.0; a.bus = &"Effects" if AudioServer.get_bus_index(&"Effects") >= 0 else &"Master"; a.position.y = 1.4; p.add_child(a); _voice[p.id] = a
-		var pl: AudioStreamPlayer3D = _voice[p.id]; pl.stream = c.stream; pl.volume_db = float(c.get("gain_db", 0.0)) - 2.0; pl.pitch_scale = w[3]; pl.play(); p.speaking = float(c.get("length", p.speaking)) / float(w[3])
+		if not _voice.has(p.id): var a := AudioStreamPlayer3D.new(); a.unit_size = 2.6; a.max_distance = 16.0; a.bus = &"Room" if AudioServer.get_bus_index(&"Room") >= 0 else &"Master"; a.position.y = 1.4; p.add_child(a); _voice[p.id] = a
+		var pl: AudioStreamPlayer3D = _voice[p.id]; pl.stream = c.stream; pl.volume_db = float(c.get("gain_db", 0.0)) + RadioTalker.WAYS[&"room"][1]; pl.pitch_scale = w[3]; pl.play(); p.speaking = float(c.get("length", p.speaking)) / float(w[3])
 
 func _on_air(msg: Dictionary) -> void:
 	if not open: return

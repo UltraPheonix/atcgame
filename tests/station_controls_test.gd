@@ -70,16 +70,6 @@ func _try(pos: StringName, id: String, p: PanelScreen, k: String) -> void:
 
 func _list(id: String, p: PanelScreen, k: String, h: Hw) -> void:
 	var c: Control = p.content; var what := "%s, %s" % [id, k]
-	if k == "value": # the knob that fills in the sentence
-		var a := _callable(p); if a == null: fails.append(what + ": nobody to talk to"); return
-		Game.select(a); await tree.process_frame; var l: Array = c.brain.descs.filter(func(q): return q.enabled and q.t in ["ALTITUDE", "HEADING", "SPEED", "TAXI", "TAXI_GATE", "CLEARANCE", "PUSHBACK", "LAND", "TAKEOFF", "LINEUP"])
-		var t: String = l[0].t if not l.is_empty() else _first(c.brain); c.page.say(t); await tree.process_frame
-		var hit := false
-		for i in 8:
-			var s0 := str(c.brain.stack); h.turn(1); var s1 := str(c.brain.stack); h.turn(-1); h.turn(-1); var s2 := str(c.brain.stack); h.turn(1)
-			if s0 != s1 or s1 != s2: hit = true; break
-			h.push(); await tree.process_frame
-		ok(hit, "%s: no word of %s changes" % [what, t]); c.brain.stack = []; Game.select(null); return
 	var own := "picked" in c      # the knob walks through gates or desks, not through planes
 	var where := func() -> Variant: return c.picked if own else Game.selected
 	Game.select(null); await tree.process_frame; h.turn(1); await tree.process_frame; var a0: Variant = where.call(); var g0: int = await _glass(p)
@@ -192,24 +182,23 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 		"correct":
 			await _flight(c); var w: Dictionary = c.job(); w.cmd = c.command() if c.missing().is_empty() else w.draft.duplicate(); w.stage = "heard"; w.heard = w.cmd.duplicate(); w.heard.squawk = "7777"; var n := _calls; ok(p.strip._lamp(p.strip.info[k]) == "amber", what + ": no lamp for a wrong readback"); h.push(); for i in 6: if _calls == n: _step(6.0)
 			ok(_calls > n, what + ": nothing is said")
-		"transmit":
+		"say_it": # dark while there is nothing to say, then it sends
 			var a := _callable(p); if a == null: fails.append(what + ": nobody to talk to"); return
-			Game.select(a); await tree.process_frame; var t: String = _first(c.brain); c.page.say(t); await tree.process_frame; var n := _calls; c.brain.hint = ""; h.push(); for j in 25: if _calls == n: _step(1.0)      # somebody else may be speaking
+			Game.select(a); await tree.process_frame; c.brain.erase(); p.strip._say_states(); ok(not p.strip._said[k][0], what + ": it is lit, and nothing is chosen"); var t: String = _first(c.brain); c.page.say(t); await tree.process_frame; p.strip._say_states(); ok(p.strip._said[k][0], "%s: it stays dark for %s" % [what, t])
+			var n := _calls; c.brain.hint = ""; h.push(); for j in 25: if _calls == n: _step(1.0)      # somebody else may be speaking
 			ok(_calls > n, "%s: %s to %s is not said, %s, %s" % [what, t, a.callsign, c.brain.hint, c.brain.stack]); Game.select(null)
+		"erase":
+			var a := _callable(p); if a == null: fails.append(what + ": nobody to talk to"); return
+			Game.select(a); await tree.process_frame; c.brain.erase(); c.page.say(_first(c.brain)); h.push(); await tree.process_frame; ok(c.brain.stack.is_empty(), what + ": the sentence is still there"); Game.select(null)
 		_:
-			if k.begins_with("say_"):
-				var kinds: Array = []; for q in c.KEYS[pos]: if "say_" + str(q[0]).to_lower().replace(" ", "_").replace("-", "_") == k: kinds = q[1]
-				var done := false; var why := ""
+			if k in ["roger", "stand_by", "say_again", "light"]:
+				var t: String = {"roger": "ROGER", "stand_by": "STANDBY", "say_again": "SAY_AGAIN", "light": "LIGHT"}[k]; var done := false
 				for a in Sim.aircraft: # somebody for whom it is possible
-					if done or a.controller != pos or a.phase == Aircraft.Phase.PARKED and a.request == &"": continue
-					Game.select(a); await tree.process_frame; var q: Dictionary = c._possible(kinds)
-					if q.is_empty() or not q.enabled: why = str(q.get("why", q)); continue
-					c.brain.stack = []; h.push(); await tree.process_frame; done = c.brain.stack.any(func(x): return x.t in kinds) or q.t in ["GO_AROUND", "CANCEL_TAKEOFF"] and await _hears(a.callsign, "go around" if q.t == "GO_AROUND" else "takeoff")      # those two go out at once
-					ok(done, "%s: pressed for %s, no order in the sentence" % [what, a.callsign]); if done and not c.brain.stack.is_empty(): ok(p.strip._lamp(p.strip.info[k]) == "white", what + ": its lamp does not show that it is in the sentence")
-					done = true
-				if not done:
-					var a := _callable(p); Game.select(a); await tree.process_frame; c.brain.hint = ""; h.push(); await tree.process_frame; ok(c.brain.hint != "", what + ": pressed in vain, and no word why"); print("%s: possible for nobody right now (%s), the screen says so" % [what, why])
-				c.brain.stack = []; Game.select(null)
+					if done or a.controller != pos: continue
+					Game.select(a); await tree.process_frame; if c._cannot(t): continue
+					c.brain.erase(); h.push(); await tree.process_frame; ok(not c.brain.cmd_of(t).is_empty(), "%s: pressed for %s, nothing in the sentence" % [what, a.callsign]); done = true
+				if not done: Game.select(_callable(p)); await tree.process_frame; h.push(); await tree.process_frame; ok(c.page._why[0] != "", what + ": pressed in vain, and no word why"); print("%s: possible for nobody right now, the glass says: %s" % [what, c.page._why[0]])
+				c.brain.erase(); Game.select(null)
 			else: fails.append(what + ": no check for this key")
 
 func _flight(c: Control) -> void:

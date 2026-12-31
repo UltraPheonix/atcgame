@@ -76,7 +76,7 @@ func set_speed(s: float) -> void:
 	if DayCurve.on(Sim.cfg): toast("In free play time always runs as in real life", "info"); return      # planes and people of an airport that goes on for days keep one pace
 	Sim.time_scale = clampf(s, 1.0, 4.0); toast("Time runs at %d×" % int(Sim.time_scale), "info")
 
-## The next one in the order of the command screens, most urgent first.
+## The next one in the order of the desks, most urgent first.
 func next_caller() -> void:
 	var brain := UiKit.composer()
 	if callers.is_empty() and (brain == null or not brain.has_method("next_caller") or brain.next_caller() == null): toast("Nobody is waiting on you", "good"); return
@@ -110,7 +110,7 @@ class View extends Control:
 		var helpers: bool = Settings.get_v("game/helpers")
 		desk = focus and str(p.get("focused_panel_id")).get_slice("_", 0) in ["command", "talk", "work"]; seat = p != null and p.get("seated") != null
 		if helpers:
-			if not desk: _status(); _callers()      # a command screen shows the time and the callers itself
+			if not desk: _status(); _callers()      # the glasses of the desk show the time and the callers themselves
 			_alerts()
 		_corner = 0.0
 		if hud.tutorial != null and is_instance_valid(hud.tutorial) and hud.tutorial.visible and hud.tutorial.card.size.y > 0.0: _corner = size.y - 22.0 - hud.tutorial.card.position.y
@@ -120,7 +120,7 @@ class View extends Control:
 
 	var seat := false        # in a chair the foot of the picture is full of glass and switches: what is said stands at the top, against the sky
 	var _head := 0.0         # height taken at the top
-	var desk := false        # leaning over a command screen: nothing may lie on its keys, so messages move into the free space beside it
+	var desk := false        # leaning over the radio screen: nothing may lie on its keys, so messages move into the free space beside it
 	func _mid() -> float: return size.x * 0.5 if not desk else maxf(160.0, (size.x - size.y * 0.72) * 0.25)
 	var _corner := 0.0       # height taken in the lower left corner: the card of the guided shift, then the supervisor's tip on top of it
 	func _room() -> float: return 660.0 if not desk else maxf(240.0, (size.x - size.y * 0.72) * 0.5 - 130.0)

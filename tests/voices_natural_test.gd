@@ -57,7 +57,7 @@ func run() -> Array:
 	var mb := memory(rv.host.pid); print("  memory of the helper %d MB" % mb); ok(mb > 100, "its memory could not be measured (%d MB)" % mb); ok(mb < 700, "the helper takes %d MB" % mb)
 	# --- odd input never stops it
 	var odd := [rv.prepare("\t\n", who[0]), rv.prepare("??? ...", who[0]), rv.prepare("Zxqv Østby \u202e\u0007 {=} {=ˈ} {x} 🙂 [[volm 0]]", who[0]), rv.prepare("ab ".repeat(900), who[0], 9)]
-	rv.host._io.store_buffer(PackedByteArray([0, 255, 254, 9, 9, 10])); rv.host._io.store_buffer("say\t../../evil\t1\t1\t1.0\tx\nsay\tk\t1\t99\t1.0\tx\nsay\tk\nnonsense\n".to_utf8_buffer())
+	rv.host._io.store_buffer(PackedByteArray([0, 255, 254, 9, 9, 10])); rv.host._io.store_buffer("say\t../../evil\t1\t1\t1.0\t1\t1\t0\t0:0\tx\nsay\tk\t1\t99\t1.0\t1\t1\t0\t0:0\tx\nsay\tk\t1\t1\t1.0\tnan\t1\t0\t0:0\tx\nsay\tk\nnonsense\n".to_utf8_buffer())
 	var good := rv.prepare("Still here.", who[0], 0); await wait_for(rv, [good]); ok(not rv.clip(good).is_empty(), "the helper does not survive odd input"); ok(not rv.clip(odd[2]).is_empty() or await wait_for(rv, [odd[2]]), "an unknown name")
 	for q in rv._queue.duplicate(): rv._queue.erase(q); rv._state.erase(q.key)
 	if rv._sent.has(odd[3]): rv.host.drop(odd[3])

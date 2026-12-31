@@ -51,7 +51,7 @@ Shader globals (project.godot), written by `world/` every frame: `g_night` 0 day
 Panel palette: background #071018, raised #0f1c27, line #23394a, text #d7e4ea, dim #7f97a5, accent cyan #58c7e8, good #5fd38a, warn #f2b84b, alert #ff5d4d, departure blue #6fb3ff, arrival amber #ffcf70. Radar is dark with green/white targets as on real scopes.
 
 **Everything is worked on in-game screens.** The owner wants the player to work at the real screens in the tower, never on a flat window laid over the view.
-- Each desk has a command touchscreen (`command_del|gnd|twr|app`, `panels/command.gd`): the click-to-build command window lives there, next to the main scope, within the same glance.
+- Each desk has a radio touchscreen (`talk_del|gnd|twr|app`, `panels/command.gd`): the click-to-build sentence lives there, next to the map, within the same glance (ONE_SCREEN.md).
 - There is no handheld device. If a pilot calls while the player is out on the walkway, they hear it on the cab speaker and have to run back to the desk. Pilots call again, then get impatient, so distance matters.
 - `ui/composer.gd` stays as the one shared brain (draft, `propose()`, `transmit()`, shortcuts, `draft_changed`) and draws nothing itself; every command screen is a view of that brain, so they always agree.
 - Over the view there is only a small crosshair, a use prompt, radio subtitles and the tutorial card, plus a tag on the aircraft being aimed at. Other floating helpers are off by default (`game/helpers`, `game/tags`).
