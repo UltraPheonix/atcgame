@@ -49,10 +49,16 @@ func _talk() -> void:
 	# what one can say now, from the bottom up
 	var bh := 52.0; var by := size.y - 8.0
 	if not ask.is_empty():
-		var o: Array = ask.options; by -= o.size() * (bh + 8.0); for n in o.size(): button(Rect2(x, by + n * (bh + 8.0), w, bh), o[n].label, func() -> void: b.talk.decide(id, o[n].id), {"n": n + 1, "tint": UiKit.WAIT, "sz": 24})
+		var o: Array = ask.options; var hs := o.map(func(q: Dictionary) -> float: return maxf(bh, tall(q.label, "", w - 24.0, 24))); for h_: float in hs: by -= h_ + 8.0
+		var oy := by; for n in o.size(): button(Rect2(x, oy, w, hs[n]), o[n].label, func() -> void: b.talk.decide(id, o[n].id), {"n": n + 1, "tint": UiKit.WAIT, "sz": 24}); oy += hs[n] + 8.0
 	else:
-		var can: Array = b.talk.can(id); var rows := ceili(can.size() / 2.0); by -= rows * (bh + 8.0); var bw := (w - 8.0) * 0.5
-		for n in can.size(): var o: Dictionary = can[n]; button(Rect2(x + (n % 2) * (bw + 8.0), by + int(n / 2.0) * (bh + 8.0), bw, bh), o.label, func() -> void: b.talk.speak(id, o.id), {"on": o.get("on", false), "sz": 22})
+		# what one can ask, and a little apart what one can order
+		var can: Array = b.talk.can(id); var bw := (w - 8.0) * 0.5; var two := [can.filter(func(o: Dictionary) -> bool: return o.group == "ask"), can.filter(func(o: Dictionary) -> bool: return o.group != "ask")].filter(func(l_: Array) -> bool: return not l_.is_empty())
+		for g: Array in two: by -= ceili(g.size() / 2.0) * (bh + 8.0)
+		by -= 10.0 * (two.size() - 1); var gy := by
+		for g: Array in two:
+			for n in g.size(): var o: Dictionary = g[n]; button(Rect2(x + (n % 2) * (bw + 8.0), gy + int(n / 2.0) * (bh + 8.0), bw, bh), o.label, func() -> void: b.talk.speak(id, o.id), {"on": o.get("on", false), "sz": 22})
+			gy += ceili(g.size() / 2.0) * (bh + 8.0) + 10.0
 	UiKit.hline(self, NAMES, size.x, by - 10.0); _said(id, Rect2(x, TOP + 124, w, by - 18.0 - TOP - 124))
 func _state(c: Dictionary) -> String:
 	if c.desk != "": var q := b.w.desk_queue(c.desk); return "%d %s, %d waiting for an answer" % [q.planes, "plane" if q.planes == 1 else "planes", q.waiting]

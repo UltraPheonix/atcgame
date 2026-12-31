@@ -17,7 +17,9 @@ func paint() -> void:
 	if not cl.is_empty(): fact = "%s wanted twice" % ("One gate is" if cl.size() == 1 else "%s gates are" % number(cl.size()).capitalize())
 	else: fact = "Everybody has a place"
 	if shut > 0 and cl.size() < 2: fact = "%s closed" % number(shut).capitalize() + (", one wanted twice" if cl.size() == 1 else "")
-	top("Gates", fact, UiKit.WAIT if not cl.is_empty() else UiKit.DIM); top_tabs([["terminal", "Terminal"], ["cargo", "Cargo"], ["remote", "Outside"]], hand.gates_page, func(p: String) -> void: hand.gates_page = p; hand.plane = ""; hand.stand = ""; hand.chosen.emit("gates"))
+	_queue = b.clerk.gate_queue().filter(func(q: Dictionary) -> bool: return rows.any(func(r: Dictionary) -> bool: return r.id == q.stand))
+	if not _queue.is_empty(): fact = "%s waits for %s %s" % [_queue[0].who, "gate" if kind == "terminal" else "stand", _queue[0].stand] if _queue.size() == 1 else "%s planes wait for a place" % number(_queue.size()).capitalize()
+	top("Gates", fact, UiKit.WAIT if not cl.is_empty() or not _queue.is_empty() else UiKit.DIM); top_tabs([["terminal", "Terminal"], ["cargo", "Cargo"], ["remote", "Outside"]], hand.gates_page, func(p: String) -> void: hand.gates_page = p; hand.plane = ""; hand.stand = ""; hand.chosen.emit("gates"))
 	# which rows: those that matter, in their order
 	var worth := func(r: Dictionary) -> int:
 		if r.id == v.get("stand", "") or r.id == hand.stand: return 5
@@ -47,8 +49,13 @@ func _row(r: Dictionary, y: float, h: float, v: Dictionary, free: Array) -> void
 		if q.size.x > tw + 14.0: put(q.position.x + 8, q.position.y, tw + 2, q.size.y, t, 22, UiKit.ON if on else UiKit.TEXT)
 		elif not shut and not r.visits.any(func(z: Dictionary) -> bool: return z != x and _x(z.t0) > a and _x(z.t0) < e + tw + 16.0): put(e + 8, y, tw + 2, h, t, 22, UiKit.ON if on else UiKit.DIM); ends = e + tw + 12.0
 		touch(q, func() -> void: hand.take("plane", x.key))
-	if shut and size.x - ends > 150.0: fit(ends + 12, y, size.x - ends - 24, h, ("Closed: " + BossBrain.low(r.closed)) if r.closed != "" else "Its bridge is stuck", 23, UiKit.TEXT)
+	if shut:      # the whole reason, or only "Closed": then a touch says why
+		var why: String = ("Closed: " + BossBrain.low(r.closed)) if r.closed != "" else "Its bridge is stuck"; var room := size.x - ends - (24.0 if r.incident == 0 else 54.0)
+		if lay(why, room, h, 23).is_empty(): why = "Closed" if r.closed != "" else "Stuck"
+		if room > UiKit.width(why, 23): put(ends + 12, y, room, h, why, 23, UiKit.TEXT)
+		elif room > 70.0: fit(ends + 12, y, room, h, why, 23, UiKit.TEXT)
 	if to: var a := maxf(LEFT + 1, _x(v.t0)); var e := clampf(_x(v.t1), a + 20, size.x - 3); UiKit.dash(self, PackedVector2Array([Vector2(a, y + 5), Vector2(e, y + 5), Vector2(e, y + h - 5), Vector2(a, y + h - 5), Vector2(a, y + 5)]), UiKit.ON, 2.0)
+	if r.incident != 0: var i: Dictionary = b.incidents.get_one(r.incident); draw_rect(Rect2(size.x - 38, y + 1, 38, h - 2), UiKit.BG); mark(Vector2(size.x - 19, y + h * 0.5), i, 26.0); touch(Rect2(size.x - 38, y, 38, h), func() -> void: hand.take("incident", i.id))
 ## This gate for the plane that is chosen; when it cannot go there, why
 func _choose(r: Dictionary, v: Dictionary) -> void:
 	if v.is_empty() or r.id == v.stand: return
@@ -67,7 +74,7 @@ func _below(v: Dictionary, y: float) -> void:
 	fit(18, y, size.x - 30, 36, visit_words(v), 25, UiKit.WAIT if v.clash != "" else UiKit.TEXT); y += 42.0
 	# what it still needs
 	var l: Array = b.ramp.info(v.key); var bw := (size.x - 36.0 - 48.0) / 4.0; var ready: bool = not l.is_empty() and l.all(func(q: Array) -> bool: return q[4] == "done")
-	if l.is_empty(): put(18, y + 6, size.x - 30, 34, "Nothing to do on it yet." if v.state in ["here", "leaving"] else "Not here yet.", 23, UiKit.DIM)
+	if l.is_empty(): put(18, y + 6, size.x - 30, 34, _waits(v), 23, UiKit.DIM)
 	for n in l.size():
 		var q: Array = l[n]; var x := 18.0 + n * (bw + 16.0); var col: Color = {"done": UiKit.GO, "work": UiKit.CAR, "way": UiKit.ARR}.get(q[4], UiKit.WAIT); put(x, y - 2, bw, 28, q[0], 22, UiKit.TEXT, true); UiKit.bar(self, Rect2(x, y + 28, bw, 8), q[2], col); fit(x, y + 39, bw, 26, q[1], 20, col if q[4] != "done" else UiKit.GO)
 	y += 72.0
@@ -80,9 +87,23 @@ func _below(v: Dictionary, y: float) -> void:
 	button(Rect2(311, y, w, bh), "Serve it first", func() -> void: hand.give("first" + v.key, func(_s: bool) -> Dictionary: return b.ramp.first(v.key)), {"dead": turn.is_empty() or ready, "on": not turn.is_empty() and turn.first, "sz": 23})
 	button(Rect2(311 + w + 8, y, w, bh), "Close the doors", func() -> void: hand.give("hurry" + v.key, func(s_: bool) -> Dictionary: return b.gates.hurry(v.key, s_)), {"dead": turn.is_empty() or ready, "sub": "bags stay here" if not turn.is_empty() and not ready else "", "sz": 22})
 	button(Rect2(311 + w * 2.0 + 16, y, w, bh), "Wait 5 minutes", func() -> void: hand.give("hold" + v.key, func(s_: bool) -> Dictionary: return b.gates.hold(v.key, 5, s_)), {"dead": not here, "sz": 23})
+var _queue: Array = []                   ## who waits for a place that is still taken
+## What a plane without work on it waits for
+func _waits(v: Dictionary) -> String:
+	var a: Aircraft = Sim.by_id(v.ac_id) if v.ac_id != 0 else null; var kind: String = "gate" if Airport.stands[v.stand].kind == "gate" else "stand"
+	for q: Dictionary in _queue: if q.who == v.callsign: var on: Array = b.gates.rows().filter(func(r: Dictionary) -> bool: return r.id == q.stand)[0].visits.filter(func(x: Dictionary) -> bool: return x.callsign == q.by); return "%s still stands on %s %s%s." % [q.by, kind, q.stand, ", until %s" % b.clock(b.time + on[0].t1 - Sim.time) if not on.is_empty() else ""]
+	match v.state:
+		"here": return "The people are getting off." if a != null and a.phase == Aircraft.Phase.ARRIVED else "Fuel, bags, cleaning and boarding begin at %s." % b.clock(b.time + maxf(a.sched_time - BossRamp.START - Sim.time, 60.0)) if a != null else ""
+		"leaving": return "It is being pushed back."
+		"landed": return "It has landed and is on its way to %s %s." % [kind, v.stand]
+		"inbound": return "It is still in the air."
+	return "It is not in our airspace yet."
 func visit_words(v: Dictionary) -> String:
 	var o: String = "%s, %s" % [v.callsign, v.type] + (", %d people" % v.people if v.people > 0 else "")
 	if v.clash != "": var q: Dictionary = b.gates.visit(v.clash); return "%s and %s both want %s at %s" % [v.callsign, q.get("callsign", "another"), v.stand, b.clock(b.time + maxf(v.t0, q.get("t0", v.t0)) - Sim.time)]
+	for q: Dictionary in _queue:
+		if q.by == v.callsign and q.stand == v.stand: return "%s. %s waits for this place" % [o, q.who]
+		if q.who == v.callsign: return "%s. Its place is still taken" % o
 	if not v.holds.is_empty(): return o + ". Late: " + BossBrain.low(str(v.holds[0]))
 	if v.late_s > 300.0: return o + ", %s late" % BossBrain.mins(v.late_s)
 	return o + (", here until %s" % b.clock(b.time + v.t1 - Sim.time) if v.state in ["here", "leaving"] else ", at the gate %s" % b.clock(b.time + v.t0 - Sim.time))

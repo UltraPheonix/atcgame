@@ -62,7 +62,8 @@ func button(r: Rect2, t: String, f: Callable, o := {}) -> void:
 	else: UiKit.box(self, r, UiKit.WAIT_BG if ask else (UiKit.UP if dead else (UiKit.UP3 if hot or on else UiKit.UP2)), 5, edge, 2); if on: draw_rect(Rect2(r.position.x + 5, r.end.y - 6, r.size.x - 10, 3), UiKit.ON)
 	var sz: int = o.get("sz", 24); var col: Color = UiKit.WAIT if ask else (UiKit.FAINT if dead else UiKit.ON); var sub: String = o.get("sub", "") if not ask else ""; var x := r.position.x + 12.0; var w := r.size.x - 22.0
 	point_at(r, t)
-	if n > 0: put(x, r.position.y, 20, r.size.y, str(n), 20, UiKit.FAINT); x += 24.0; w -= 24.0
+	if n > 0: put(x, r.position.y, 20, r.size.y, str(n), 20, UiKit.FAINT)
+	if n > 0 or o.get("indent", false): x += 24.0; w -= 24.0      # indent: below buttons with numbers, without one of its own
 	var al := UiKit.LEFT if n > 0 or sub != "" or o.get("left", false) else UiKit.CENTER; var pad := 4.0; if al == UiKit.CENTER: x -= 7.0; w += 14.0; pad = 0.0
 	var l := _lay_two(t, sub, w, r.size.y - 6.0, sz); var y: float = r.get_center().y - l[4] * 0.5
 	for q: String in l[1]: put(x, y, w + pad, l[0] * LINE_H, q, l[0], col, sub != "", al); y += l[0] * LINE_H
@@ -109,8 +110,16 @@ static func lay(s: String, w: float, h: float, sz: int, bold := false) -> Array:
 	else:
 		for q in range(sz, LEAST - 1, -1):
 			if q <= one: o = [one, [s]]; break
-			var l := UiKit.wrap(s, w, q, bold); if l.size() * q * LINE_H <= h + 1.0 and not Array(l).any(func(t: String) -> bool: return UiKit.width(t, q, bold) > w): o = [q, Array(_even(s, w, q, bold, l))]; break
+			var l := UiKit.wrap(s, w, q, bold); if l.size() * q * LINE_H <= h + 1.0 and not Array(l).any(func(t: String) -> bool: return UiKit.width(t, q, bold) > w): o = [q, _pause(s, w, q, bold, Array(l))]; break
 	_lays[k] = o; return o
+## Two lines break where one would pause: "Bea said 17:04, / 11 min over"
+static func _pause(s: String, w: float, sz: int, bold: bool, l: Array) -> Array:
+	if l.size() != 2: return l
+	var n := s.rfind(", ")
+	while n > 0:
+		if UiKit.width(s.left(n + 1), sz, bold) <= w and UiKit.width(s.substr(n + 2), sz, bold) <= w: return [s.left(n + 1), s.substr(n + 2)]
+		n = s.rfind(", ", n - 1)
+	return l
 ## Two lines of about the same length: "Quick look, / then open" and not "Quick look, then / open"
 static func _even(s: String, w: float, sz: int, bold: bool, l: PackedStringArray) -> PackedStringArray:
 	if l.size() != 2: return l
@@ -130,7 +139,7 @@ func _lay_two(t: String, sub: String, w: float, h: float, sz: int) -> Array:
 	for n: int in ([1, 2] if sub != "" else [0]):
 		var hs := n * 20 * LINE_H; if n > 0 and h - hs < LEAST * LINE_H: break
 		var a := lay(t, w, h - hs, sz, bold); var s := lay(sub, w, hs, 20) if n > 0 else [20, []]
-		if not a.is_empty() and not s.is_empty(): return [a[0], a[1], s[0], s[1], (a[0] * a[1].size() + s[0] * s[1].size()) * LINE_H]
+		if not a.is_empty() and not s.is_empty(): return [a[0], Array(_even(t, w, a[0], bold, PackedStringArray(a[1]))), s[0], s[1], (a[0] * a[1].size() + s[0] * s[1].size()) * LINE_H]
 	var a := lay(t, w, h - 20 * LINE_H if sub != "" else h, sz, bold); if a.is_empty(): a = [LEAST, [cut(t, w, LEAST, bold)]]; _lose(t, a[1][0])
 	var c := cut(sub, w, LEAST) if sub != "" else ""; _lose(sub, c)
 	return [a[0], a[1], LEAST, [c] if c != "" else [], (a[0] * a[1].size() + (LEAST if c != "" else 0)) * LINE_H]
@@ -167,7 +176,7 @@ func mark(c: Vector2, i: Dictionary, h := 26.0) -> void:
 	draw_rect(r.grow(2.0), UiKit.BG); draw_rect(r, (hue if not dark else hue.darkened(0.6)) if full else UiKit.UP2)
 	if q.told: UiKit.dash(self, PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y), r.position]), hue if not dark else hue.darkened(0.5), 2.0, 5.0, 4.0)
 	elif not full: draw_rect(r.grow(-1.0), hue, false, 2.0)
-	put(r.position.x, r.position.y, r.size.x, r.size.y, n, int(h * 0.76), UiKit.BG if full else (hue if q.mine or q.danger else (UiKit.FAINT if q.aside else UiKit.TEXT)), true, UiKit.CENTER)
+	put(r.position.x, r.position.y, r.size.x, r.size.y, n, int(h * 0.76), (UiKit.BG if not dark else UiKit.ON) if full else (hue if q.mine or q.danger else (UiKit.FAINT if q.aside else UiKit.TEXT)), true, UiKit.CENTER)
 static func good_col(state: String) -> Color: return {"good": UiKit.GO, "watch": UiKit.ARR, "bad": UiKit.WAIT, "off": UiKit.FAINT}.get(state, UiKit.TEXT)
 static func number(n: int) -> String: return ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"][n] if n < 10 else str(n)
 func name_of(who: String) -> String:

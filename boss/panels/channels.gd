@@ -50,9 +50,14 @@ func _list() -> void:
 		var col: Color = {"talk": UiKit.GO, "serious": UiKit.BAD, "wants": UiKit.WAIT}.get(lamp, UiKit.LINE2); var lit: bool = lamp in ["", "talk"] or UiKit.blink(1.0); p.draw_rect(Rect2(12, y + 8, 11, 11), col if lit else UiKit.LINE)
 		var n := BossChannels.name_of(id); p.put(32, y + 2, 150, 24, n, 21, UiKit.ON if on or heard else UiKit.TEXT, on)
 		if id in BossChannels.AIR: p.put(36 + UiKit.width(n, 21, on), y + 3, 80, 24, BossChannels.under(id), 19, UiKit.FAINT)
-		var said: String = "%s: %s" % [e.name, e.text] if not e.is_empty() else ("Quiet so far" if id in BossChannels.AIR else BossChannels.under(id)); p.put(32, y + 24, LEFT - 38, 21, p.cut(said, LEFT - 42, 19), 19, UiKit.TEXT if who != "" else (UiKit.DIM if c.ch[id].fresh > 0 else UiKit.FAINT))
+		var said: String = "%s: %s" % [e.name, e.text] if not e.is_empty() else ("Quiet so far" if id in BossChannels.AIR else BossChannels.under(id)); if UiKit.width(said, 19) > LEFT - 40.0: said = _start(said, LEFT - 40.0)      # the whole sentence is on the right
+		p.put(32, y + 24, LEFT - 38, 21, said, 19, UiKit.TEXT if who != "" else (UiKit.DIM if c.ch[id].fresh > 0 else UiKit.FAINT))
 		_ear(id, Rect2(LEFT - 90, y + 2, 28, 24), heard); _loud(id, Rect2(LEFT - 60, y + 3, BAR * 5.0 + 4.0, 21), heard)
 		UiKit.hline(p, 28, LEFT, y + h - 1.0); y += h
+## The first words of a sentence, as many as fit, and "…": it goes on
+static func _start(s: String, w: float) -> String:
+	var l := s.split(" "); var n := l.size() - 1; while n > 1 and UiKit.width(" ".join(l.slice(0, n)) + "…", 19) > w: n -= 1
+	return " ".join(l.slice(0, n)).rstrip(",.:;") + "…"
 ## A small loudspeaker: lit when you listen, struck through when not
 func _ear(id: String, r: Rect2, on: bool) -> void:
 	var hot := p.touch(r.grow(2.0), func() -> void: c.listen(id, not c.ch[id].on)); var col := UiKit.ON if on else (UiKit.TEXT if hot else UiKit.FAINT); var m := r.get_center() - Vector2(4, 0)
@@ -75,7 +80,8 @@ func _open() -> void:
 	if not _call.is_empty(): p.button(Rect2(x, y, w, 36), "Call " + _call.text, func() -> void: _take(_call.ch); c.who[_call.ch] = _call.key; _call = {}, {"tint": UiKit.ACCENT, "sz": 21}); y += 42.0
 	var l := _ways(); if l.size() > 1: p.tabs(x, y, l.map(func(q: Dictionary) -> Array: return [q.id, q.label]), way, func(v: String) -> void: c.way[id] = v; mark = 0, 34, 20); UiKit.hline(p, x, x + w, y + 35); y += 42.0
 	var key := c.key_of(id); var t := c.air.targets(id, way); y = _names(t, key, x, y, w)
-	_now = c.air.says(id, way, key); var by := _sentences(id, way, key, x, w, open); UiKit.hline(p, LEFT, p.size.x, by - 7.0); _transcript(id, Rect2(x, y + 2.0, w, by - 14.0 - y))
+	_now = c.air.says(id, way, key); var l_ := _now; _now = []; for g in 3: _now += l_.filter(func(q: Dictionary) -> bool: return _group(q) == g)
+	var by := _sentences(id, way, key, x, w, open); UiKit.hline(p, LEFT, p.size.x, by - 7.0); _transcript(id, Rect2(x, y + 2.0, w, by - 14.0 - y))
 ## Who works on this channel and how it is there, in a few words
 func _here(id: String) -> String:
 	var who := c.speaks(id); if who != "" and who != "You": return "%s is speaking" % who
@@ -100,25 +106,22 @@ func _names(l: Array, key: String, x: float, y: float, w: float) -> float:
 	y += h + 2.0
 	for q: Dictionary in l: if q.key == key and q.sub != "": p.fit(x, y, w, 26, "%s: %s" % [q.name, BossBrain.low(q.sub)], 20, UiKit.WAIT if q.hot else UiKit.DIM); y += 26.0; break
 	return y
-## The sentences, from the bottom up: short ones side by side. Returns where they begin
+const GAP := 14.0
+## What he answers to somebody who waits, what he asks, what he says or orders
+static func _group(q: Dictionary) -> int: return 0 if str(q.id).begins_with("answer:") else (1 if str(q.label).ends_with("?") else 2)
+## The sentences, from the bottom up, all as wide as each other: first what one can ask, then, a little apart, what one can say or order. Returns where they begin
 func _sentences(id: String, way: String, key: String, x: float, w: float, open: bool) -> float:
-	var rows := []; var half := (w - 6.0) * 0.5; var one := []
-	for n in _now.size():
-		var q: Dictionary = _now[n]; var wide: bool = q.get("sub", "") != "" or UiKit.width(q.label, 20, true) > half - (48.0 if n < 6 else 24.0)
-		if wide and not one.is_empty(): rows.append(one); one = []
-		if wide: rows.append([n]); continue
-		one.append(n); if one.size() == 2: rows.append(one); one = []
-	if not one.is_empty(): rows.append(one)
-	if open and not _now.is_empty(): mark = clampi(mark, 0, _now.size() - 1)
-	var h := 0.0; var tall := func(r: Array) -> float: return 56.0 if _now[r[0]].get("sub", "") != "" or UiKit.width(_now[r[0]].label, 19) > w - 48.0 else 40.0
-	for r: Array in rows: h += tall.call(r) + 5.0
-	while rows.size() > 1 and h > p.size.y * 0.42: h -= tall.call(rows.pop_back()) + 5.0
-	var y := p.size.y - 6.0 - h; var top_ := y
 	if _now.is_empty(): var t := "Nobody is on this frequency now." if id in BossChannels.AIR or id == "guard" else "Choose somebody first."; p.put(x, p.size.y - 42, w, 34, t, 21, UiKit.FAINT); return p.size.y - 44.0
-	for r: Array in rows:
-		var hh: float = tall.call(r)
-		for k in r.size(): var n: int = r[k]; var q: Dictionary = _now[n]; p.button(Rect2(x + k * (half + 6.0), y, w if r.size() == 1 and (q.get("sub", "") != "" or UiKit.width(q.label, 20, true) > half - (48.0 if n < 6 else 24.0)) else half, hh), q.label, say.bind(id, way, key, q.id), {"n": n + 1 if n < 6 else 0, "on": q.get("on", false) or open and n == mark, "dead": q.get("dead", false), "sub": q.get("sub", ""), "tint": UiKit.WAIT if q.get("hot", false) else UiKit.LINE2, "sz": 20, "left": true, "key": _key(id, way, key, q.id)})
-		y += hh + 5.0
+	if open: mark = clampi(mark, 0, _now.size() - 1)
+	var gaps := 0.0; for n in range(1, _now.size()): if _group(_now[n]) != _group(_now[n - 1]): gaps += GAP
+	var hs := []; var h := 0.0; var air := 5.0
+	for k: Array in [[40.0, 12.0, 5.0, 0.52], [34.0, 8.0, 3.0, 0.60], [30.0, 7.0, 2.0, 0.68]]:      # many sentences: lower rows, fewer old words above them
+		air = k[2]; hs = _now.map(func(q: Dictionary) -> float: return maxf(k[0], p.tall(q.label, q.get("sub", ""), w - 24.0, 20, k[1]))); h = gaps; for one: float in hs: h += one + air
+		if h <= p.size.y * k[3]: break
+	var y := p.size.y - 6.0 - h; var top_ := y
+	for n in _now.size():
+		var q: Dictionary = _now[n]; if n > 0 and _group(q) != _group(_now[n - 1]): y += GAP
+		p.button(Rect2(x, y, w, hs[n]), q.label, say.bind(id, way, key, q.id), {"n": n + 1 if n < 6 else 0, "on": q.get("on", false) or open and n == mark, "dead": q.get("dead", false), "sub": q.get("sub", ""), "tint": UiKit.WAIT if q.get("hot", false) else UiKit.LINE2, "sz": 20, "left": true, "indent": n >= 6, "key": _key(id, way, key, q.id)}); y += hs[n] + air
 	return top_
 static func _key(id: String, way: String, key: String, what: String) -> String: return "air%s%s%s%s" % [id, way, key, what]
 func say(id: String, way: String, key: String, what: String) -> void: back = 0; p.hand.give(_key(id, way, key, what), func(sure: bool) -> Dictionary: return c.air.say(id, way, key, what, sure)); p.hand.chosen.emit("phone")

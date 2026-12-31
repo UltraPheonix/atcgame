@@ -38,10 +38,11 @@ func _columns(l: Array, y: float, bottom: float, now: bool, must: int, on: Strin
 	UiKit.vline(self, w, y, bottom)
 const HIGH := 40.0
 func _wide(r: Dictionary, w: float) -> float: return w - 40.0 - (36.0 if r.incident != 0 else 0.0)
-func _beside(r: Dictionary, w: float) -> bool: return UiKit.width(r.name, 23, true) + 14.0 + UiKit.width(r.text, 21) <= _wide(r, w) - 6.0
+static func _says(r: Dictionary) -> String: return "Closed: " + BossBrain.low(str(r.text).substr(8)) if str(r.text).begins_with("Closed: ") else str(r.text)
+func _beside(r: Dictionary, w: float) -> bool: return UiKit.width(r.name, 23, true) + 14.0 + UiKit.width(_says(r), 21) <= _wide(r, w) - 6.0
 func _high(r: Dictionary, w: float) -> float:
 	if _beside(r, w): return HIGH
-	var l := lay(r.text, _wide(r, w) - 6.0, 200.0, 20); return 28.0 + (l[0] * l[1].size() if not l.is_empty() else 20) * LINE_H + 3.0
+	var l := lay(_says(r), _wide(r, w) - 6.0, 200.0, 20); return 28.0 + (l[0] * l[1].size() if not l.is_empty() else 20) * LINE_H + 3.0
 func _row_of(id: String) -> Dictionary:
 	for r: Dictionary in b.systems.list(): if r.id == id: return r
 	return {}
@@ -51,8 +52,8 @@ func _line(r: Dictionary, q: Rect2, on: String) -> void:
 	UiKit.hline(self, q.position.x, q.end.x, q.end.y); draw_rect(Rect2(q.position.x + 14, q.get_center().y - 6, 12, 12), good_col(r.state))
 	var i: Dictionary = b.incidents.get_one(r.incident); var x := q.position.x + 38.0; var w := _wide(r, q.size.x); var col: Color = {"bad": UiKit.WAIT, "watch": UiKit.ARR}.get(r.state, UiKit.DIM); var hue := UiKit.ON if r.state != "off" else UiKit.DIM
 	if not i.is_empty(): mark(Vector2(q.end.x - 22, q.get_center().y), i, 26)
-	if _beside(r, q.size.x): var nm := UiKit.width(r.name, 23, true) + 14.0; put(x, q.position.y, nm, q.size.y, r.name, 23, hue, true); put(x + nm, q.position.y, w - nm, q.size.y, r.text, 21, col)
-	else: var h := _high(r, q.size.x); var y := q.get_center().y - h * 0.5 + 1.0; fit(x, y, w, 28, r.name, 23, hue, true); fit(x, y + 27, w - 6.0, h - 29.0, r.text, 20, col)
+	if _beside(r, q.size.x): var nm := UiKit.width(r.name, 23, true) + 14.0; put(x, q.position.y, nm, q.size.y, r.name, 23, hue, true); put(x + nm, q.position.y, w - nm, q.size.y, _says(r), 21, col)
+	else: var h := _high(r, q.size.x); var y := q.get_center().y - h * 0.5 + 1.0; fit(x, y, w, 28, r.name, 23, hue, true); fit(x, y + 27, w - 6.0, h - 29.0, _says(r), 20, col)
 	if r.id == on: draw_rect(q.grow(-1.5), UiKit.ON, false, 3.0)
 
 # ------------------------------------------------------------------ where the electricity comes from
@@ -79,6 +80,7 @@ func _power(y: float) -> float:
 	var use := [["lifts", "Lift", "MAIN"], ["bridges", "Bridges", ""], ["runway_lights", "Lights", "ESS"], ["cooling_unit", "Cooling", "ESS"], ["radio_main", "Radios", "ESS"], ["computers", "Servers", "UPS"], ["radar_computers", "Radar", "UPS"], ["desks", "Desks", "UPS"]]; var uw := (size.x - 24.0) / use.size(); var uy := by + 22.0
 	for k in use.size():
 		var r: Dictionary = _row_of(use[k][0]); var x := 12.0 + (k + 0.5) * uw; UiKit.vline(self, x, by, uy, UiKit.M_PARKED if r.get("state", "") != "bad" else UiKit.WAIT); var word: String = {"good": "good", "watch": "watch it", "bad": "down", "off": "off"}[r.get("state", "good")]
+		if use[k][0] == "runway_lights" and word == "down": word = "dark"
 		if use[k][0] == "cooling_unit": word = "%d °C" % int(d.rack_temp)
 		_box(Rect2(x - uw * 0.5 + 3, uy, uw - 6, 56), use[k][0], use[k][1], word, good_col(r.state) if r.state != "good" else UiKit.M_PARKED)
 	return uy + 66.0
@@ -90,7 +92,7 @@ func _switch(x: float, y0: float, y1: float, on: bool) -> void:
 func _detail(r: Dictionary, y: float) -> void:
 	draw_rect(Rect2(0, y, size.x, DETAIL), UiKit.UP); UiKit.hline(self, 0, size.x, y)
 	if r.is_empty(): return
-	var far: String = b.systems.remote_block(r.id); put(18, y + 4, 500, 36, r.name, 27, UiKit.ON, true); fit(18, y + 38, size.x - 36, 32, r.text, 23, {"bad": UiKit.WAIT, "watch": UiKit.ARR}.get(r.state, UiKit.TEXT))
+	var far: String = b.systems.remote_block(r.id); put(18, y + 4, 500, 36, r.name, 27, UiKit.ON, true); fit(18, y + 38, size.x - 36, 32, _says(r), 23, {"bad": UiKit.WAIT, "watch": UiKit.ARR}.get(r.state, UiKit.TEXT))
 	# the last ten minutes
 	var h: Array = r.history; if h.size() > 2:
 		var q := Rect2(size.x - 192, y + 6, 176, 26); var pts := PackedVector2Array(); for k in h.size(): pts.append(Vector2(q.position.x + q.size.x * k / (h.size() - 1.0), q.end.y - q.size.y * clampf(h[k], 0.0, 1.0)))

@@ -66,6 +66,9 @@ func _check(boxes: Array, tag: String) -> void:
 			if q[1] != q[2]: bad.append("%s: “%s” is cut to “%s”" % [x[0], q[2], q[1]])
 			if q[3] < 19: bad.append("%s: “%s” is only %d high" % [x[0], q[1], q[3]])
 		for i in l.size(): for j in range(i + 1, l.size()): if l[i][0].grow(-2.0).intersects(l[j][0].grow(-2.0)) and l[i][1] != l[j][1]: bad.append("%s: “%s” over “%s”" % [x[0], l[j][1], l[i][1]])
+		if x[0] == "airport" and x[2] is BossPanel:      # no name on a runway, none on another
+			var rs: Dictionary = x[2]._labels.rects; for k: Variant in rs: for q: Rect2 in x[2].runs: if q.intersects(rs[k]): bad.append("airport: the name of %s lies on a runway" % k)
+			var ks := rs.keys(); for n in ks.size(): for m in range(n + 1, ks.size()): if (rs[ks[n]] as Rect2).intersects(rs[ks[m]]): bad.append("airport: %s lies on %s" % [ks[n], ks[m]])
 		for t: String in bad: if not fails.has(t): fails.append(t)
 		if a.has("out"): await RenderingServer.frame_post_draw; x[1].get_texture().get_image().save_png("%s/%s%s.png" % [a.out, x[0], tag])
 

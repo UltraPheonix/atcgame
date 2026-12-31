@@ -45,10 +45,11 @@ func news(i: Dictionary) -> float:
 	for n in range(i.story.size() - 1, -1, -1): if not i.story[n].who in ["", "boss"]: t = maxf(t, i.story[n].t); break
 	return b.time - t
 func name_of(who: String) -> String: return NAMES[who] if NAMES.has(who) else (b.staff.The(who) if b.staff.p.has(who) else BossBrain.up(who))
-## A word on the glass: ["there 16:58", false], ["said 16:58", true] when that time has passed
+## A word on the glass: ["there 16:58", false], ["said 16:58, 4 min over", true] when that time has passed
 func due(w: Dictionary) -> Array:
 	if w.due < 0.0: return ["", false]
-	return ["said %s" % b.clock(w.due), true] if w.state == "late" or w.due < b.time else [("there " if w.text == WAY else "until ") + b.clock(w.due), false]
+	return ["said %s, %s" % [b.clock(w.due), _late(w.due)], true] if w.state == "late" or w.due < b.time else [("there " if w.text == WAY else "until ") + b.clock(w.due), false]
+func _late(t: float) -> String: return "%s over" % b.mins(maxf(b.time - t, 60.0))
 func who_until(i: Dictionary) -> Array:
 	if aside.has(i.id): return ["until %s" % b.clock(aside[i.id]), false]
 	if not i.get("asks", []).is_empty() or b.ops.of(i) != null or i.waits == "runway": return [str(i.status), false]
@@ -56,11 +57,11 @@ func who_until(i: Dictionary) -> Array:
 	for w: Dictionary in l: if on.is_empty() or w.due >= 0.0 and (on.due < 0.0 or w.who == i.owner or on.who != i.owner): on = w
 	if on.is_empty(): return ["nobody" if i.waits == "you" else str(i.status), false]
 	var d := due(on); return [name_of(on.who) + (" " if d[1] else ", ") + d[0] if d[0] != "" else "%s: %s" % [name_of(on.who), BossBrain.low(on.text)], d[1]]
-## What somebody has said about his own work: ["there 16:58", false]; true when that time has passed, ["", false] when he gave none
+## What somebody has said about his own work: ["there 16:58", false]; ["4 min over", true] when that time has passed, ["", false] when he gave none
 func says(who: String) -> Array:
 	var t: Dictionary = b.staff.p[who].task if b.staff.p.has(who) else {}; if t.is_empty(): return ["", false]
-	if t.has("slot"): return ["until %s" % b.clock(t.slot.t1), false] if t.slot.t1 >= b.time else ["said %s" % b.clock(t.slot.t1), true]
-	var l: Array = b.book.words("inc:%d" % int(t.get("incident", 0))); for n in range(l.size() - 1, -1, -1): if l[n].who == who and l[n].state in ["open", "late"]: return due(l[n])
+	if t.has("slot"): return ["until %s" % b.clock(t.slot.t1), false] if t.slot.t1 >= b.time else [_late(t.slot.t1), true]
+	var l: Array = b.book.words("inc:%d" % int(t.get("incident", 0))); for n in range(l.size() - 1, -1, -1): if l[n].who == who and l[n].state in ["open", "late"]: var d := due(l[n]); return [_late(l[n].due), true] if d[1] else d
 	return ["", false]
 ## b.time at which it should be settled as far as anybody has said, -1 = nobody gave a time
 func end_of(i: Dictionary) -> float:
@@ -71,8 +72,19 @@ func least_fuel() -> Array:
 	var o := []
 	for a: Aircraft in Sim.aircraft: if a.is_arrival and not a.on_ground and not a.phase in [Aircraft.Phase.CLIMB, Aircraft.Phase.CRASHED] and a.fuel_min > 0.0 and (o.is_empty() or a.fuel_min < o[1]): o = [a.callsign, a.fuel_min]
 	return o
+## Who has landed and finds somebody on his gate: [{"who", "stand", "by": the callsign that stands there}]. The same planes that become an incident (gates.gd)
+func gate_queue() -> Array:
+	var o := []; const P := Aircraft.Phase
+	for a: Aircraft in Sim.aircraft:
+		if not a.is_arrival or not a.on_ground or a.stand == "" or a.phase in [P.ARRIVED, P.CRASHED]: continue
+		var on := b.w.at_stand(a.stand); if on != null and on != a: o.append({"who": a.callsign, "stand": a.stand, "by": on.callsign})
+	return o
 ## Landings an hour: [what the runways can take now, what was asked for], the same on Airport and on the bar
 func landings() -> Array: return [int(round(b.runways.effective())), b.runways.wish if b.runways.wish > 0 else b.runways.rate]
+## Where it is, as short as people say it: "27R", "gate 16", "NTC816", "server hall"
+func place(i: Dictionary) -> String:
+	var w: String = str(i.where).get_slice(",", 0).trim_prefix("Runway "); var a: Aircraft = Sim.by_id(int(i.ref.get("ac_id", 0))) if w == "In the air" else null
+	return a.callsign if a != null else BossBrain.low(w)
 func opened(id: int) -> void: seen[id] = b.time
 func put_aside(id: int, until: float) -> Dictionary:
 	var i := b.incidents.get_one(id); if i.is_empty() or i.state == "closed": return b.no("That's over.")
@@ -87,7 +99,7 @@ func tick(_s: float) -> void:
 		var i := b.incidents.get_one(id); if i.is_empty() or i.state == "closed": aside.erase(id); continue
 		if i._left_alone and b.time < aside[id]: continue          # it also comes back when it has got worse (incidents.gd _stage)
 		take_back(id); seen.erase(id)
-	while _calls < b.phones.log.size(): var c: Dictionary = b.phones.log[_calls]; _calls += 1; _write("calls", "", {"answered": "%s called: %s", "missed": "%s rang and gave up: %s", "made": "You called. %s: %s"}.get(c.how, "%s: %s") % [c.name, c.text], 0, c.t)
+	while _calls < b.phones.log.size(): var c: Dictionary = b.phones.log[_calls]; _calls += 1; _write("calls", "boss" if c.how == "made" else c.name, "Called %s: %s" % [c.name, c.text] if c.how == "made" else {"answered": "Called: %s", "missed": "Rang and gave up: %s"}.get(c.how, "%s") % c.text, 0, c.t)
 	_calls = mini(_calls, b.phones.log.size())
 func _write(cat: String, who: String, text: String, id := 0, t := -1.0) -> void:
 	if b.mute or text == "": return
@@ -95,29 +107,33 @@ func _write(cat: String, who: String, text: String, id := 0, t := -1.0) -> void:
 func _opened(i: Dictionary) -> void:
 	if b.mute: return
 	_in[i.id] = {}; if i._k.has("op"): return
-	b.book.fact(key(i), i.told.text, i.told.who, "seen" if i.sure else "told", "confirmed" if i.sure else "reported")
+	b.book.fact(key(i), i.told.text, i.told.who, _how(i), "confirmed" if i.sure else "reported")
 func _staged(i: Dictionary, old: int, new: int) -> void:
 	if b.mute or new <= old: return
-	seen.erase(i.id); if b.ops.of(i) == null: b.book.fact(key(i), i._k.say[mini(new, 3)], i.told.who, "seen" if i.sure else "told", "confirmed" if i.sure else "reported")
+	seen.erase(i.id); if b.ops.of(i) == null: b.book.fact(key(i), i._k.say[mini(new, 3)], i.told.who, _how(i), "confirmed" if i.sure else "reported")
 func _event(e: Dictionary) -> void:
 	if e.kind == "closed": return                          # _closed says it, with who did it
-	var i := b.incidents.get_one(e.incident); _write(CAT.get(e.kind, TEAM.get(i.get("team", ""), "")), "", str(e.text), e.incident)
+	var i := b.incidents.get_one(e.incident); var who := ""; var t := str(e.text)
+	if e.kind in ["incident", "worse"] and not i.is_empty(): who = i.told.who; t = "“%s”" % (str(i.told.text) if e.kind == "incident" else t.trim_prefix(str(i.title) + ": "))
+	elif e.kind in ["alone", "slip"]: for x: String in b.staff.p: if t.begins_with(b.staff.name_of(x) + " "): who = x; t = BossBrain.up(t.trim_prefix(b.staff.name_of(x) + " ")); break
+	if e.kind == "slip" and log.slice(-30).any(func(q: Dictionary) -> bool: return q.who == who and q.text == t and b.time - q.t < 900.0): return      # once is enough
+	_write(CAT.get(e.kind, TEAM.get(i.get("team", ""), "")), who, t, e.incident)
 func _settled(d: Dictionary, option: String, by: String) -> void:
-	for o: Dictionary in d.options: if o.id == option: _write("orders" if by == "boss" else "people", by if by == "boss" else "", "%s: %s." % [d.title, BossBrain.low(str(o.label))])
+	for o: Dictionary in d.options: if o.id == option: _write("orders" if by == "boss" else "people", by if by == "boss" else str(d.get("who", "")), "%s: %s." % [d.title, BossBrain.low(str(o.label))])
 func _closed(i: Dictionary) -> void:
 	if b.mute: return
 	_follow(i); var k := key(i); var l: Array = i.story.filter(func(s: Dictionary) -> bool: return not s.who in ["", "boss"] and s.text != i.outcome); var who: String = i.owner if i.owner != "" else i.told.who
 	if i.bogus and not l.is_empty(): var f := b.book.facts(k); b.book.fact(k, l[-1].text, l[-1].who, "seen", "confirmed", f[0].id if not f.is_empty() else 0); who = l[-1].who
 	for w: Dictionary in b.book.words(k): if w.state in ["open", "late"]: b.book.settle(w.id, "kept", "Done %s" % b.clock(b.time))
 	past.append({"id": i.id, "n": i.n, "title": i.title, "where": i.where, "t0": i.t0, "t1": b.time, "who": who, "ending": i.get("ending", "good"), "outcome": i.outcome, "leaves": i.leaves.duplicate(), "said": i.story.slice(-16).map(func(s: Dictionary) -> Dictionary: return {"clock": s.clock, "who": s.who, "text": s.text})}); if past.size() > PAST: past.pop_front()
-	_write(TEAM.get(i.team, ""), "", "Over: %s. %s" % [i.title, i.outcome], i.id); _in.erase(i.id); _last.erase(i.id); aside.erase(i.id); seen.erase(i.id)
+	_write(TEAM.get(i.team, ""), who, "Over: %s. %s" % [i.title, i.outcome], i.id); _in.erase(i.id); _last.erase(i.id); aside.erase(i.id); seen.erase(i.id)
 ## Somebody says something while he is on his way or works: when it takes longer than he said, he says so now
 func _line(who: String, _t: String, _how: String) -> void:
 	if not b.staff.p.has(who): return
 	var t: Dictionary = b.staff.p[who].task; var i := b.incidents.get_one(int(t.get("incident", 0))) if not t.is_empty() else {}; if i.is_empty() or i.state == "closed" or b.ops.of(i) != null or not _in.has(i.id): return
 	_follow(i); var w := b.book.one(int(_in[i.id].get("t%d" % t.id, 0))); if w.is_empty() or w.due < 0.0 or not w.state in ["open", "late"]: return
 	var end := b.time + _left(t); if absf(end - w.due) < 75.0: return
-	b.book.settle(w.id, "back", "Then said %s" % b.clock(end)); _in[i.id]["t%d" % t.id] = b.book.word(key(i), w.text, who, "boss", end)
+	b.book.settle(w.id, "back", "Later: %s" % b.clock(end)); _in[i.id]["t%d" % t.id] = b.book.word(key(i), w.text, who, "boss", end)
 func _left(t: Dictionary) -> float: return float(b.staff.p[t.who].left_s) if t.state == "going" else b.incidents.task_left(t)
 
 ## What has changed about one incident since the last look
@@ -175,6 +191,8 @@ func gauges(i: Dictionary) -> Array:
 func machine_words(i: Dictionary) -> Array: return i.known.filter(func(s: String) -> bool: return i._k.src != "plane" and not s.begins_with("Reason:") and not GAUGE.any(func(g: String) -> bool: return s.begins_with(g)))
 
 # ================================================================== from evening to evening
+## How the first one knows it: what a pilot reports, the controller has only heard; how somebody feels, he can only say
+static func _how(i: Dictionary) -> String: return "heard" if i._k.get("src", "") == "plane" else ("told" if str(i._k.get("place", "")).begins_with("desk") else "seen" if i.sure else "told")
 func save() -> Dictionary: return {"aside": aside.duplicate(), "seen": seen.duplicate(), "past": past.duplicate(true), "log": log.duplicate(true)}
 func lay(d: Dictionary, hours := 0.0) -> void:
 	past = Keep.fit([], d.get("past")).filter(func(x: Variant) -> bool: return x is Dictionary and x.has_all(["id", "n", "title", "where", "t0", "t1", "who", "ending", "outcome", "leaves", "said"]))

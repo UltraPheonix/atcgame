@@ -82,6 +82,8 @@ func _incidents() -> void:
 	(clock.call()[0][1] as Callable).call(); ok(b.clerk.aside.has(id) and b.clerk.lists().mine.is_empty(), "it is not put aside"); ok(await push(x, "Put aside 1") and h.incidents().size() == 1, "the filter does not show it"); ok(await push(x, "Take it up again"), "one cannot take it up again"); ok(not b.clerk.aside.has(id) and b.clerk.lists().mine.size() == 1, "it does not come back"); await push(x, "All")
 	h.take("incident", id); await draw(x); (clock.call()[0][1] as Callable).call(); go(1000.0); ok(not b.clerk.aside.has(id), "it does not come back by itself")
 	for z: Array in [["Over today", "over"], ["Log", "log"], ["Open", "open"]]: ok(await push(x, z[0]) and h.incidents_page == z[1], "the page %s shows %s" % [z[0], h.incidents_page])
+	while b.clerk.log.size() < 40: b.clerk.log.append(b.clerk.log[-1].duplicate())
+	h.incidents_page = "log"; await draw(x); ok(x.wheel(Vector2(400, 400), -1), "the wheel does nothing in the log"); await draw(x); ok(x._log.from > 0, "the log does not move"); x.wheel(Vector2(400, 400), 1); await draw(x); ok(x._log.from == 0, "the log does not come back"); h.incidents_page = "open"; await draw(x)
 	for z: Array in [["Mine", "mine"], ["No news", "quiet"], ["All", "all"]]: ok(await push(x, z[0]) and h.incidents_show == z[1], "the filter %s shows %s" % [z[0], h.incidents_show])
 	x.queue_free()
 

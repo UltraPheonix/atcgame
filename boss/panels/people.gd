@@ -25,7 +25,7 @@ func _line(c: Dictionary, r: Rect2, on: bool) -> void:
 	if c.desk != "": UiKit.bar(self, Rect2(size.x - 104, r.get_center().y - 4, 90, 8), c.load, UiKit.WAIT if c.load > 0.85 else (UiKit.ARR if c.load > 0.6 else UiKit.DEP)); end = size.x - 114.0
 	elif idle: put(size.x - 104, r.position.y, 90, r.size.y, "free", 21, UiKit.GO, false, UiKit.RIGHT); end = size.x - 80.0
 	elif c.state == "break" and c.left_s > 0.0: put(size.x - 134, r.position.y, 120, r.size.y, "until %s" % b.clock(b.time + c.left_s), 21, UiKit.DIM, false, UiKit.RIGHT); end = size.x - 130.0
-	else: var said: Array = b.clerk.says(c.id); if said[0] != "": put(size.x - 134, r.position.y, 120, r.size.y, said[0], 21, UiKit.ON if said[1] else UiKit.DIM, false, UiKit.RIGHT); end = size.x - 130.0
+	else: var said: Array = b.clerk.says(c.id); if said[0] != "": put(size.x - 134, r.position.y, 120, r.size.y, said[0], 21, UiKit.ARR if said[1] else UiKit.DIM, false, UiKit.RIGHT); end = size.x - 130.0
 	if asks: doing = "wants to talk to you"
 	fit(158, r.position.y, end - 164, r.size.y, doing, 21, UiKit.WAIT if asks or c.desk != "" and b.staff.p[c.id].ill else UiKit.DIM)
 	if c.tired >= 55.0: draw_rect(Rect2(0, r.position.y + 2, 6, r.size.y - 4), UiKit.WAIT if c.tired >= 72.0 else UiKit.ARR)

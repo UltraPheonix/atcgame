@@ -17,6 +17,10 @@ var _log := BossTable.new([["", 66, 21], ["", 34, 21, true], ["", 190, 22], ["",
 var _all := false                        ## the orders that do not go on the glass
 
 func turn(way: int) -> bool: hand.incidents_page = "open"; hand.step_incident(way); _all = false; queue_redraw(); return true
+## The wheel goes through the list; beside a serious emergency and over the orders there is nothing to turn
+func wheel(at: Vector2, way: int) -> bool:
+	if b == null or hand.incidents_page == "open" and at.x > LIST: return false
+	var t: BossTable = {"over": _over, "log": _log}.get(hand.incidents_page, _short if LIST == NARROW else _open); t.from = maxi(0, t.from - way * 2); queue_redraw(); return true
 func paint() -> void:
 	if asleep("Incidents", "Sit down, and the airport reports to you."): return
 	var c: Dictionary = b.incidents.counts(); var words: Array = b.clerk.words(); var fact: String = words[0] + (", " + words[1] if words[1] != "" else "") + (", people in danger" if c.danger > 0 else ""); var past: int = b.clerk.past.size()
@@ -43,7 +47,7 @@ func _list(narrow: bool) -> void:
 		if first: for d: Dictionary in asks: rows.append({"cells": ["?", d.title if narrow else [d.title, "%s asks you" % name_of(d.who)], "", "", ""].slice(0, 2 if narrow else 5), "cols": {0: UiKit.WAIT, 1: UiKit.ON}, "on": not q.is_empty() and q.id == d.id, "f": func() -> void: hand.take("question", d.id)})
 		for i: Dictionary in some:
 			var t: String = b.incidents.called(i); var w: Array = b.clerk.who_until(i); var news: float = b.clerk.news(i)
-			rows.append({"mark": i, "cells": ["", t] if narrow else ["", [t, i.where], b.clock(i.t0), "now" if news < 60.0 else b.mins(news), w[0]], "cols": {1: UiKit.DIM if g[0] == "Put aside" else UiKit.ON, 2: UiKit.DIM, 3: UiKit.TEXT if news >= BossClerk.NO_NEWS else UiKit.DIM, 4: UiKit.ON if w[1] else (UiKit.DIM if first else UiKit.TEXT)}, "on": q.is_empty() and now == i.id, "f": func() -> void: _all = false; hand.take("incident", i.id)})
+			rows.append({"mark": i, "cells": ["", t] if narrow else ["", [t, i.where], b.clock(i.t0), "now" if news < 60.0 else b.mins(news), w[0]], "cols": {1: UiKit.DIM if g[0] == "Put aside" else UiKit.ON, 2: UiKit.DIM, 3: UiKit.TEXT if news >= BossClerk.NO_NEWS else UiKit.DIM, 4: UiKit.ARR if w[1] else (UiKit.DIM if first else UiKit.TEXT)}, "on": q.is_empty() and now == i.id, "f": func() -> void: _all = false; hand.take("incident", i.id)})
 	var r := Rect2(0, y, LIST, size.y - y); var table := _short if narrow else _open
 	if rows.is_empty(): _nothing(y); return
 	table.draw(self, r, rows); if table.places.has("Needs you"): point_at((table.places["Needs you"] as Rect2).grow(-3.0), "list")
@@ -84,7 +88,7 @@ func _facts(i: Dictionary, x: float, y: float, w: float, end: float) -> float:
 		if f.sure == "wrong":
 			var by := {}; for q: Dictionary in l: if q.fixes == f.id: by = q
 			rows.append([f.text, "wrong, says %s %s" % [b.staff.the(by.who), b.clock(by.t)] if not by.is_empty() else "wrong", 2])
-		else: seen = seen or f.sure == "confirmed"; rows.append([f.text, "%s %s, %s" % [b.staff.The(f.who), "says so" if f.sure == "reported" else "has seen it", b.clock(f.t)], 1 if f.sure == "confirmed" else 0])
+		else: seen = seen or f.sure == "confirmed"; rows.append([f.text, "The pilot, passed on by %s, %s" % [b.staff.the(f.who), b.clock(f.t)] if f.how == "heard" else "%s %s, %s" % [b.staff.The(f.who), {"seen": "has seen it", "gauge": "has read it"}.get(f.how, "says so"), b.clock(f.t)], 1 if f.sure == "confirmed" else 0])
 	rows.sort_custom(func(p: Array, q: Array) -> bool: return p[2] != 2 and q[2] == 2 if (p[2] == 2) != (q[2] == 2) else rows.find(p) < rows.find(q)); var g: Array = b.clerk.gauges(i); for q: Array in g: rows.push_front([q[0], q[1], 1])
 	if not seen and g.is_empty() and rows.size() > 0 and i.team != "controllers": rows.append(["Nobody has been there yet.", "", 3])
 	var n_ := 0; for r: Array in rows:
@@ -99,13 +103,15 @@ func _facts(i: Dictionary, x: float, y: float, w: float, end: float) -> float:
 		if r[1] != "": put(x + 24 + (last if inline else 0.0), y + (1.0 if inline else 0.0), sw + 4.0, 29 if inline else 25, r[1], 19, UiKit.DIM)
 		y += (29.0 if inline else 25.0) + 5.0
 	_group(LIST, top_, MID - LIST, "What we know", "from whom, when" if n_ == rows.size() else "%d older in the log" % (rows.size() - n_)); return y + 3.0
-## What the boss has ordered and what became of it, newest last. Times are what somebody said; one that has passed is white
+## What the boss has ordered and what became of it, newest last. Times are what somebody said; one that has passed says by how much, in sand
 func _ordered(i: Dictionary, l: Array, x: float, y: float, w: float, end: float) -> float:
 	if l.is_empty(): return y
-	var rows := []
+	var rows := []; var first := {}
 	for q: Dictionary in l:
-		var d: Array = b.clerk.due(q); var open: bool = q.state in ["open", "late"]; var t: String = str(q.text) if i._ways.any(func(v: Dictionary) -> bool: return v.label == q.text) else b.clerk.name_of(q.who) + ", " + BossBrain.low(str(q.text))
-		rows.append([b.clock(q.t), t, d[0] if open else BossBrain.low(str(q.note)), UiKit.ON if d[1] and open else (UiKit.TEXT if open else UiKit.DIM), open, q.state == "broken"])
+		var k_: String = str(q.who) + str(q.text); if q.state == "back" and l.any(func(z: Dictionary) -> bool: return z.id > q.id and z.who == q.who and z.text == q.text): first.get_or_add(k_, q); continue      # he has given another time: one order, one line
+		var was: Dictionary = first.get(k_, {}); var d: Array = b.clerk.due(q); if not was.is_empty() and d[0] != "" and not d[1]: d = [d[0] + ", first said %s" % b.clock(was.due), false]
+		var open: bool = q.state in ["open", "late"]; var t: String = str(q.text) if i._ways.any(func(v: Dictionary) -> bool: return v.label == q.text) else b.clerk.name_of(q.who) + ", " + BossBrain.low(str(q.text))
+		rows.append([b.clock(was.get("t", q.t)), t, d[0] if open else BossBrain.low(str(q.note)), UiKit.ARR if d[1] and open else (UiKit.TEXT if open else UiKit.DIM), open, q.state == "broken"])
 	y = _group(LIST, y, MID - LIST, "Ordered", "what came of it") + 4.0; var hs := rows.map(func(r: Array) -> float: return _ordered_h(r, w)); var from := 0
 	while from < rows.size() - 1 and y + hs.slice(from).reduce(func(a: float, h: float) -> float: return a + h, 0.0) > end: from += 1
 	for n in range(from, rows.size()):
@@ -137,15 +143,19 @@ func _there(i: Dictionary) -> String:
 	return ""
 
 # ------------------------------------------------------------------ one column of what one can do
+## "3 min away", or what he would have to leave: "on: 27R"
+func _busy(o: Dictionary) -> String:
+	var s: String = o.note if o.ok else o.why; if not s.begins_with("on: ") or not b.staff.p.has(o.who): return s
+	var i := b.incidents.get_one(int(b.staff.p[o.who].task.get("incident", 0))); return s if i.is_empty() else "on: " + b.clerk.place(i)
 func _orders(i: Dictionary, y: float) -> void:
 	var l: Array = hand.orders(); var w := size.x - MID; var rows := []; var k := func(o: Dictionary) -> String: return hand.order_key(i, o.id)
 	for g: Array in [["Send somebody", ["send"]], ["Do something", ["switch", "close", "call", "tell"]]]:
 		var some: Array = l.filter(func(o: Dictionary) -> bool: return o.group in g[1]); if some.is_empty(): continue
-		rows.append([g[0]]); for o: Dictionary in some: rows.append([b.staff.The(o.who) if o.group == "send" else o.label, o.note if o.ok else o.why, func() -> void: hand.order(o.id), {"dead": not o.ok, "key": k.call(o)}])
+		rows.append([g[0]]); for o: Dictionary in some: rows.append([b.staff.The(o.who) if o.group == "send" else o.label, _busy(o), func() -> void: hand.order(o.id), {"dead": not o.ok, "key": k.call(o)}])
 	rows.append(["This one"]); rows.append(["aside"])
 	for o: Dictionary in l: if o.group == "hand": rows.append(["%s, take care of this one" % b.staff.name_of(o.who), "", func() -> void: hand.order(o.id), {"key": k.call(o)}])
 	var sizes := [[24, 13.0], [22, 9.0], [21, 5.0]]; var sz := 24; var pad := 13.0; var hs := []; var room := size.y - y; var total := func(a: float, h: float) -> float: return a + h
-	for q: Array in sizes: sz = q[0]; pad = q[1]; hs = rows.map(func(r: Array) -> float: return 32.0 if r.size() == 1 and r[0] != "aside" else (40.0 if r.size() == 1 else tall(r[0], r[1], w - 10.0, sz, pad))); if hs.reduce(total, 0.0) <= room: break
+	for q: Array in sizes: sz = q[0]; pad = q[1]; hs = rows.map(func(r: Array) -> float: return 32.0 if r.size() == 1 and r[0] != "aside" else (40.0 if r.size() == 1 else tall(r[0], r[1], w - 10.0, sz, pad))); if hs.reduce(total, 0.0) <= room and rows.all(func(r: Array) -> bool: return r.size() == 1 or UiKit.width(r[0], sz, r[1] != "") <= w - 30.0 or UiKit.width(r[0], 21, r[1] != "") > w - 30.0): break      # the same letters for all of them
 	var from := 0; var n := rows.size(); if hs.reduce(total, 0.0) > room + 1.0:
 		room -= 40.0; if _all: n = rows.size(); from = n - 1; while from > 0 and hs.slice(from - 1).reduce(total, 0.0) <= room: from -= 1
 		else: while n > 1 and hs.slice(0, n).reduce(total, 0.0) > room: n -= 1
