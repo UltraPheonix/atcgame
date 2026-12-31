@@ -51,6 +51,8 @@ import_all() {      # on a fresh copy Godot has to look at every picture and mod
 # HEADLESS=1 switches that off. If the window does not come, the export is done once more without them, and says so: the game is the same, only its first start is long.
 export_it() {
   local log="build/export-$1.txt" t=$2; log=$(echo "$log" | tr -d ' '); mkdir -p "$(dirname "$t")"; rm -f "${t:?}"
+  # an editor with a window writes project.godot anew, in its own order and without what is the default anyway: afterwards the file is again the one from git
+  cp project.godot build/project.godot.txt; back() { cmp -s build/project.godot.txt project.godot || cp build/project.godot.txt project.godot; }
   show() { grep -E 'SCRIPT ERROR|ERROR: |Natural voices|Graphics programs|Pictures packed' "$log" | sort | uniq -c | head -n 30 || true; }
   if [ -z "${HEADLESS:-}" ]; then
     # Godot remembers which files it has looked at for an earlier export and leaves them out the next time, and their graphics programs with them. So it has to forget that.
@@ -59,11 +61,11 @@ export_it() {
       command -v xvfb-run >/dev/null || die "xvfb-run is missing (or say HEADLESS=1)"
       xvfb-run -a -s "-screen 0 640x360x24" "$GODOT" --path . --rendering-driver vulkan --audio-driver Dummy --export-release "$1" "$t" > "$log" 2>&1 || true
     else "$GODOT" --path . --export-release "$1" "$t" > "$log" 2>&1 || true; fi
-    show; [ -s "$t" ] && return 0
+    back; show; [ -s "$t" ] && return 0
     echo "WARNING: nothing came out (see $log). Once more without a window: the first start of this version will be long."; cp "$log" "$log.window"
   fi
   echo "exporting $1, without a window"; "$GODOT" --headless --path . --export-release "$1" "$t" > "$log" 2>&1 || true
-  show; [ -s "$t" ] || die "nothing came out, see $log"
+  back; show; [ -s "$t" ] || die "nothing came out, see $log"
 }
 # Does everything in the package load? In an empty folder, with a home of its own
 check_pack() {
