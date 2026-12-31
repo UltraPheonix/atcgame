@@ -165,6 +165,7 @@ func _swap(old: String, new: String) -> void:
 		if i.told.get("text", "") == old: i.told.text = new
 		for s: Dictionary in i.story.slice(-3): if s.text == old and s.t >= b.time - 0.01: s.text = new
 		for q: Dictionary in i.get("asks", []): if q.text == old: q.text = new
+		if b.book != null: for f: Dictionary in b.book.facts(BossClerk.key(i)): if f.text == old: f.text = new
 	for id: String in b.talk.waiting: if b.talk.waiting[id].text == old: b.talk.waiting[id].text = new
 	if b.phones != null and b.phones._talk.get("text", "") == old: b.phones._talk.text = new; if not b.phones.log.is_empty() and b.phones.log[-1].text == old: b.phones.log[-1].text = new
 
