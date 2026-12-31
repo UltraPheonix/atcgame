@@ -15,3 +15,17 @@ English speakers 0 to 27 (American women 0-10, men 11-19, British women 20-23, m
 5. **Every way sounds different:** aircraft radio (300 to 3000 Hz, compressor, cockpit of that type behind it, distance, squelch tail, weak and noisy far away, a squeal when two talk at once), vehicle radio with an engine behind, telephone, red line, loudspeaker in the hall, and a clean voice in the room that comes from where the person sits.
 6. **Your own voice** in the headset: natural, a little sidetone, can be switched off.
 7. **Measured:** time from order to sound, loudness even to 1.5 dB, no clipping, no cut-off ends, 40 minutes of dense traffic without a missing line, memory under 700 MB.
+
+## How the radio sounds (audio/audio.gd, radio/speaker.gd, radio/cast.gd)
+One voice has two buses: **WayN** is his microphone and transmitter (band, presence, automatic level, overdrive), **SetN** the receiver of this one voice in the tower. Hiss, clicks and crackle join on the Set; it evens out the level, and its volume is how loud the frequency is (`Audio.level_way`), behind the automatic level: 8 dB softer is 8 dB softer, words and noise alike. Then RadioRx, or the spare set, the loudspeaker or one side. Clips without a RadioSpeaker use the bus Ear.
+Never squeeze harder than now: with 16 dB of make-up gain the cockpit came up in every pause and was as loud as the words. `tests/voices_air_test.gd` records every scene from the engine and measures it (in real time, without `--fixed-fps`):
+
+| dB between the words and what is behind them, 0.35 to 0.6 s after the last word | before | now |
+|---|---|---|
+| jets (flying, climbing, on the ground, heavy, business) | -0.2 to 1.2 | 15 to 18 |
+| helicopter | -0.1 | 10.7 |
+| propeller, piston | 0.1, 1.7 | 15.0, 15.5 |
+| fire truck, car | 0.9, 0.5 | 14.2, 16.2 |
+| a frequency set 8 dB / 16 dB softer is softer by | 1.2 / 2.7 | 8.0 / 16.0 |
+
+Every crew comes in a little softer or louder than the next (-5 to +2 dB, never below -3 in an emergency), the same all day.

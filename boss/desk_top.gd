@@ -301,7 +301,7 @@ func _light() -> void:
 	_glow = on; _mat("opal").set_shader_parameter("glow", WARM * 2.6 * on * on); _mat("lamp_opal").set_shader_parameter("glow", Vector3(1.0, 0.86, 0.68) * 3.4 * on if lamp_on else Vector3.ZERO); _spot.light_energy = 0.9 * on if lamp_on else 0.0; _spot.visible = _spot.light_energy > 0.0
 
 func _voices() -> void:
-	var ear := AudioStreamPlayer.new(); ear.bus = &"RadioRx" if AudioServer.get_bus_index("RadioRx") >= 0 else &"Master"; add_child(ear); _voice.ear = ear
+	var ear := AudioStreamPlayer.new(); ear.bus = &"Ear" if AudioServer.get_bus_index(&"Ear") >= 0 else &"Master"; add_child(ear); _voice.ear = ear
 	var r := AudioStreamPlayer3D.new(); r.bus = ear.bus; r.unit_size = 1.6; r.max_distance = 14.0; r.position = Vector3(-0.49, 1.0, -0.98); add_child(r); _voice.room = r
 
 ## Somebody speaks: at the ear when he is on the telephone, else from the loudspeaker in the corner of the desk.

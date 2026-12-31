@@ -46,7 +46,7 @@ static func end() -> void:
 	it = null
 
 func _ready() -> void:
-	add_child(words); _ear.bus = &"RadioRx" if AudioServer.get_bus_index(&"RadioRx") >= 0 else &"Master"; add_child(_ear)
+	add_child(words); _ear.bus = &"Ear" if AudioServer.get_bus_index(&"Ear") >= 0 else &"Master"; add_child(_ear)
 	_ceiling.bus = &"RadioSpk" if AudioServer.get_bus_index(&"RadioSpk") >= 0 else &"Master"; _ceiling.unit_size = 5.0; _ceiling.max_distance = 40.0; add_child(_ceiling)
 	b.line.connect(_line); b.hung_up.connect(_hung_up); rooms = BossRooms.new(self); add_child(rooms); vans = BossVans.new(b); add_child(vans)
 func _stop() -> void:

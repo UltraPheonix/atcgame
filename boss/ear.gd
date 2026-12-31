@@ -12,9 +12,9 @@ const ROOM := 4.6                        ## m from the desk within which one hea
 const FAR := 15.0                        ## m: from here on there is nothing
 ## microphone and line of a channel: [kind, what stands behind the voice, dB of it, how far away 0..1, the set]
 const SET := {
-	"field": [&"radio", "air_car", -14.0, 0.10, {"lo": 340.0, "hi": 2800.0, "presence": 5.0, "box": 3.0, "drive": 0.42}], "ramp": [&"radio", "air_truck", -13.0, 0.14, {"lo": 360.0, "hi": 2600.0, "presence": 6.0, "box": 3.5, "drive": 0.5}],
-	"fire": [&"radio", "air_truck", -15.0, 0.06, {"lo": 320.0, "hi": 3000.0, "presence": 4.0, "box": 2.0, "drive": 0.4}], "tech": [&"radio", "", -30.0, 0.18, {"lo": 400.0, "hi": 2500.0, "presence": 5.0, "box": 4.0, "drive": 0.44}],
-	"security": [&"radio", "", -30.0, 0.12, {"lo": 380.0, "hi": 2700.0, "presence": 5.0, "box": 3.0, "drive": 0.42}], "guard": [&"radio", "air_jet", -17.0, 0.34, {"lo": 320.0, "hi": 2700.0, "presence": 4.0, "drive": 0.42}],
+	"field": [&"radio", "air_car", -30.5, 0.10, {"lo": 290.0, "hi": 2900.0, "presence": 3.0, "box": 2.0, "drive": 0.42}], "ramp": [&"radio", "air_truck", -28.5, 0.14, {"lo": 310.0, "hi": 2700.0, "presence": 3.5, "box": 2.5, "drive": 0.45}],
+	"fire": [&"radio", "air_truck", -27.0, 0.06, {"lo": 290.0, "hi": 3000.0, "presence": 2.5, "box": 2.0, "drive": 0.4}], "tech": [&"radio", "air_yard", -32.0, 0.18, {"lo": 330.0, "hi": 2650.0, "presence": 3.0, "box": 3.0, "drive": 0.43}],
+	"security": [&"radio", "", -30.0, 0.12, {"lo": 310.0, "hi": 2800.0, "presence": 3.0, "box": 2.0, "drive": 0.42}], "guard": [&"radio", "air_jet", -33.0, 0.34, {"lo": 270.0, "hi": 2800.0, "presence": 2.5, "drive": 0.42}],
 	"center": [&"clean", "", -40.0, 0.0, {"lo": 300.0, "hi": 3300.0, "presence": 2.0, "box": 1.5, "drive": 0.14}], "desks": [&"clean", "", -40.0, 0.0, {"lo": 150.0, "hi": 6500.0, "presence": 1.0, "box": 0.0, "drive": 0.04}],
 	"all": [&"clean", "", -40.0, 0.0, {"lo": 260.0, "hi": 4200.0, "presence": 2.0, "box": 5.0, "drive": 0.2}]}
 

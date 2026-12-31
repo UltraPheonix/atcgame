@@ -4,11 +4,12 @@ extends Node
 ## One transmission at a time. It follows Radio's messages in real time and never decides anything; the radio works the same without it.
 ##
 ## open(key, pitch, slot, own, blip, scene). scene comes from RadioCast.scene() and says how this one sounds, every field may be left out:
-##   behind  sound behind the voice ("air_jet", "air_piston", "air_car", ... see audio/sounds.gd), behind_db how much of it (dB, -16 = ordinary)
+##   behind  sound behind the voice ("air_jet", "air_piston", "air_car", ... see audio/sounds.gd), behind_db how much of it (dB, -33 = a jet, 14 to 20 dB under the words)
 ##   alarm   true: the warning panel chimes in the cockpit
 ##   far     0 next to the tower .. 1 at the edge of the range: hiss, fading, torn words, a longer noise when the button is released
 ##   shake   0..1 the voice trembles with the rotor
-##   set     microphone and transmitter, see Audio.tune_way(): lo hi presence box drive gain
+##   level   dB: not everybody comes in equally loud
+##   set     microphone and transmitter, see Audio.tune_way(): lo hi presence box drive
 ##   kind    &"radio" | &"clean" (another desk of the tower, the recorded airport information: no carrier, no noise)
 ## Two crews at once: clash([key, key], slot, scene).
 
@@ -59,7 +60,7 @@ func route(rx: StringName) -> void:
 	if out == rx: return
 	out = rx if AudioServer.get_bus_index(rx) >= 0 else &"Radio"
 	Audio.send_way(_way, out)
-	for p in [_noise, _click, _tear]: p.bus = out
+	for p in [_noise, _click, _tear]: p.bus = Audio.set_of(_way)
 	for p in [_behind, _alarm]: p.bus = _way
 
 ## Key-down. slot = real seconds the transmission lasts; own = the player's own voice (sidetone, no squelch).
@@ -67,6 +68,7 @@ func open(key: String, pitch: float, slot: float, own: bool, blip := true, scene
 	hush()
 	_key = key; _pitch = pitch; _t = 0.0; _slot = slot; _on = true; _own = own; _tail = 0.0; _said = -1.0; _scene = scene; _far = clampf(float(scene.get("far", 0.12)), 0.0, 1.0)
 	if not own: Audio.tune_way(_way, scene.get("set", {}))
+	_loud()
 	_up = true; _play_click("mic_click" if own else ("" if _clean() else "air_key"), -10.0 if own else -15.0)
 	if not own and not _clean(): _carrier()
 	if key == "" and blip: _blip()
@@ -87,14 +89,14 @@ func clash(keys: Array, slot: float, scene := {}) -> void:
 	open(keys[0] if keys.size() > 0 else "", 1.0, slot, false, false, s)
 	if _second == null: _second = AudioStreamPlayer.new(); add_child(_second); _second.bus = _way
 	var c: Dictionary = voices.clip(keys[1]) if keys.size() > 1 and voices != null else {}
-	if not c.is_empty(): _second.stream = c.stream; _second.volume_db = level_db + float(c.gain_db) + float(c.get("radio_db", 0.0)); _second.pitch_scale = 1.03; _second.play(0.4)
+	if not c.is_empty(): _second.stream = c.stream; _second.volume_db = float(c.gain_db) + float(c.get("radio_db", 0.0)); _second.pitch_scale = 1.03; _second.play(0.4)
 
 ## How well the voices keep up: lines spoken, lines that were only a short tone because no clip came in time, seconds after the button.
 static var tally := {"said": 0, "tone": 0, "wait": 0.0, "worst": 0.0}
 
 func _blip() -> void:
 	tally.tone += 1
-	_voice.stream = Audio.sound("radio_blip"); _voice.bus = _bus(); _voice.pitch_scale = 1.0; _voice_db = -9.0; _voice.volume_db = level_db + _voice_db
+	_voice.stream = Audio.sound("radio_blip"); _voice.bus = _bus(); _voice.pitch_scale = 1.0; _voice_db = -9.0; _voice.volume_db = _voice_db + (level_db if _own else 0.0)
 	if _voice.stream != null: _voice.play()
 
 func _bus() -> StringName:
@@ -125,8 +127,11 @@ func set_paused(p: bool) -> void:
 
 func _play_click(n: String, db: float) -> void:
 	if n == "": return
-	_click.stream = Audio.sound(n); _click.volume_db = level_db + db
+	_click.stream = Audio.sound(n); _click.volume_db = db
 	if _click.stream != null: _click.play()
+
+## How loud this frequency is: behind the automatic level, so that the words, the cockpit and the hiss all follow the knob. The own voice has no receiver.
+func _loud() -> void: Audio.level_way(_way, level_db + (0.0 if _own else float(_scene.get("level", 0.0))))
 
 ## A far transmitter is not steady: the carrier swells and sinks, and the noise comes up where it sinks.
 func _levels() -> void:
@@ -134,9 +139,9 @@ func _levels() -> void:
 	if _far > 0.6: fade -= 3.0 * (_far - 0.6) * (1.0 + sin(_phase * 41.0))
 	var shake: float = _scene.get("shake", 0.0)
 	if shake > 0.0: fade -= 3.5 * shake * (0.5 + 0.5 * sin(_phase * 71.0))
-	_vol(_voice, level_db + _voice_db + fade)
-	_vol(_behind, level_db + float(_scene.get("behind_db", -16.0)) + fade); _vol(_alarm, level_db - 15.0 + fade)
-	_vol(_noise, level_db + lerpf(-35.0, -19.0, _far) - fade * 0.6); _vol(_tear, level_db + lerpf(-28.0, -15.0, _far))
+	_loud(); _vol(_voice, _voice_db + fade + (level_db if _own else 0.0))
+	_vol(_behind, float(_scene.get("behind_db", -32.0)) + fade); _vol(_alarm, -34.0 + fade)
+	_vol(_noise, lerpf(-35.0, -19.0, _far) - fade * 0.6); _vol(_tear, lerpf(-28.0, -15.0, _far))
 
 ## Only what can be heard. Every change of a playing sound makes the engine replace a small object that its sound thread may just be reading; on a
 ## computer that is far too busy that ended the game once in half an hour of dense traffic, so it is not done sixty times a second for nothing.
