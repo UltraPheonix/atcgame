@@ -13,6 +13,7 @@ class Kind:
 	var tint: Array = []                  # Color
 	var near: MultiMeshInstance3D
 	var shown := PackedInt32Array()
+	var card := PackedInt32Array()        # for every plant its place among the cards, -1 = it stands close and has none
 
 var kinds := {}
 var far: MultiMeshInstance3D          ## the cards of all kinds
@@ -20,6 +21,9 @@ var grass: MultiMeshInstance3D
 var spots: Array = []        ## [position, size] of every tuft
 var _t := 0.0
 var _cam := Vector3.INF
+var _zoom := 1.0
+var _dir := Vector3.ZERO
+var _who: Array = []         ## place among the cards -> [Kind, row, number]
 var _mats := {}
 
 func plant(kind: String, p: Vector3, size: float, tint: Color, turn := -1.0) -> void:
@@ -85,29 +89,37 @@ func set_quality(q: int) -> void:
 func _process(dt: float) -> void:
 	_t -= dt; if _t > 0.0: return
 	_t = 0.5; var cam := get_viewport().get_camera_3d(); if cam == null: return
-	if cam.global_position.distance_to(_cam) > 6.0: _cam = cam.global_position; _sort(_cam, 1.0)
+	# binoculars: as if one stood that much closer, but only for what is in the picture
+	var z := clampf(tan(deg_to_rad(30.0)) / tan(deg_to_rad(cam.fov * 0.5)), 1.0, 12.0); var dir := -cam.global_transform.basis.z; if z < 1.5: z = 1.0
+	if cam.global_position.distance_to(_cam) > 6.0 or absf(z / _zoom - 1.0) > 0.15 or z > 1.0 and dir.angle_to(_dir) > deg_to_rad(cam.fov) * 0.33:
+		_cam = cam.global_position; _zoom = z; _dir = dir; _sort(_cam, z, dir, cos(minf(deg_to_rad(cam.fov) * 1.3, PI)))
 
-func _sort(cp: Vector3, zoom: float) -> void:
-	var changed := far.multimesh.visible_instance_count == 0
+## With a long lens only what stands within `least` (cosine) of `dir` comes close.
+func _sort(cp: Vector3, zoom: float, dir := Vector3.ZERO, least := -1.0) -> void:
+	if _who.is_empty():
+		for id in kinds: kinds[id].card.resize(kinds[id].at.size()); for i in kinds[id].at.size(): _who.append(null); _put(_who.size() - 1, kinds[id], ROW[id], i)
+		far.multimesh.visible_instance_count = _who.size()
 	for id in kinds:
 		var k: Kind = kinds[id]; var reach: float = NEAR[id] * zoom * (0.6 if Settings.quality() == 0 else 1.0); var close := []
 		for i in k.at.size():
-			var d: float = k.at[i].origin.distance_squared_to(cp); if d < reach * reach: close.append([d, i])
+			var d: float = k.at[i].origin.distance_squared_to(cp); if d < reach * reach and (zoom <= 1.0 or (k.at[i].origin - cp).dot(dir) > least * sqrt(d)): close.append([d, i])
 		close.sort_custom(func(a, b) -> bool: return a[0] < b[0]); if close.size() > MOST[id]: close.resize(MOST[id])
 		var key := PackedInt32Array(); for c in close: key.append(c[1])
 		key.sort(); if key == k.shown: continue
-		k.shown = key; changed = true; var n := 0; for i in key: k.near.multimesh.set_instance_transform(n, k.at[i]); k.near.multimesh.set_instance_custom_data(n, k.tint[i]); n += 1
+		var now := {}; for i in key: now[i] = true; if k.card[i] >= 0: _take(k, i)
+		for i in k.shown: if not now.has(i): _put(far.multimesh.visible_instance_count, k, ROW[id], i); far.multimesh.visible_instance_count += 1
+		k.shown = key; var n := 0; for i in key: k.near.multimesh.set_instance_transform(n, k.at[i]); k.near.multimesh.set_instance_custom_data(n, k.tint[i]); n += 1
 		k.near.multimesh.visible_instance_count = n; k.near.visible = n > 0; if n == 0: continue
 		var box := AABB(k.at[key[0]].origin, Vector3.ZERO); for i in key: box = box.expand(k.at[i].origin)
 		k.near.multimesh.custom_aabb = box.grow(12.0)      # so that they drop out of the picture, and out of the steps of the sun's shadow, when they are elsewhere
-	if not changed: return
-	var mm := far.multimesh; var n := 0
-	for id in kinds:
-		var k: Kind = kinds[id]; var hot := {}; for i in k.shown: hot[i] = true
-		for i in k.at.size():
-			if hot.has(i): continue
-			var t: Color = k.tint[i]; t.b += 4.0 * ROW[id]; mm.set_instance_transform(n, k.at[i]); mm.set_instance_custom_data(n, t); n += 1
-	mm.visible_instance_count = n
+
+## Only the cards that change are written again: all of them at once would be a hitch at every turn of the binoculars.
+func _put(n: int, k: Kind, row: int, i: int) -> void:
+	var t: Color = k.tint[i]; t.b += 4.0 * row; far.multimesh.set_instance_transform(n, k.at[i]); far.multimesh.set_instance_custom_data(n, t); _who[n] = [k, row, i]; k.card[i] = n
+
+## The last card goes to the place that becomes free.
+func _take(k: Kind, i: int) -> void:
+	var n := far.multimesh.visible_instance_count - 1; var last: Array = _who[n]; _put(k.card[i], last[0], last[1], last[2]); k.card[i] = -1; far.multimesh.visible_instance_count = n
 
 # ------------------------------------------------------------------ where they stand
 const GREEN := 0.0

@@ -36,6 +36,10 @@ var _acc := 99.0
 var _acc_light := 99.0                    ## seconds of the day since the last _relight
 var _backdrop_t := 0.0
 var _gust_t := 0.0
+var _bx := 0.0                              ## g_blown: how far the wind has carried things (x, z) and how far along itself, in metres
+var _bz := 0.0
+var _bl := 0.0
+var _soft := 1.0                            ## how dark the shadow of the sun is out of doors
 var _decals: Array[Decal] = []
 var _decal_cover := -1.0
 var _backdrop_wx: WeatherState
@@ -59,7 +63,7 @@ func _ready() -> void:
 		if c is VisualInstance3D: c.layers = 1 << 10       # own layer: cloud shadows here come from the shaders, elsewhere from decals
 	fx = WorldWeatherFx.new(); fx.name = "Weather"; add_child(fx); fx.setup(self)
 	for i in 4:
-		var d := Decal.new(); d.size = Vector3(26000, 54, 26000); d.cull_mask = 1; d.normal_fade = 0.0; d.upper_fade = 0.01; d.lower_fade = 0.01; d.visible = false; add_child(d); _decals.append(d)
+		var d := Decal.new(); d.size = Vector3(26000, 600, 26000); d.cull_mask = 1; d.normal_fade = 0.0; d.upper_fade = 0.3; d.lower_fade = 0.01; d.visible = false; add_child(d); _decals.append(d)
 	Bus.settings_changed.connect(_on_settings)
 	Bus.thunder.connect(_on_thunder)
 	Bus.shift_started.connect(func(_c): _snap = true)
@@ -115,15 +119,18 @@ func _process(delta: float) -> void:
 	_gust_t += delta
 	var gust := 1.0 + 0.16 * sin(_gust_t * 0.7) * sin(_gust_t * 0.23 + 1.0) + (0.22 * maxf(0.0, sin(_gust_t * 0.41) * sin(_gust_t * 0.13)) if state.gust > 0.0 else 0.0)
 	RenderingServer.global_shader_parameter_set("g_night", night); RenderingServer.global_shader_parameter_set("g_wetness", state.wetness)
+	_bx = fposmod(_bx + wv.x * gust * delta * speed, 1e6); _bz = fposmod(_bz + wv.y * gust * delta * speed, 1e6); _bl = fposmod(_bl + wv.length() * gust * delta * speed, 1e6); RenderingServer.global_shader_parameter_set("g_blown", Vector3(_bx, _bz, _bl))
 	RenderingServer.global_shader_parameter_set("g_wind", wv * gust); RenderingServer.global_shader_parameter_set("g_visibility_m", state.vis_m)
-	state.night = night; state.hour = hour; state.rise = _rise
+	state.night = night; state.hour = hour; state.rise = _rise; state.jump = jump
 	scenery.update(delta * speed, state); fx.update(delta * speed, state)
 
 ## The soft shade where things touch: in a room it lies close to them (a cup on a desk), outside it is as wide as a truck.
 func _corners(d: float) -> void:
 	var c := get_viewport().get_camera_3d()
 	if c == null: return
-	var room: bool = is_instance_valid(Game.tower) and Game.tower.has_method("zone_of") and not Game.tower.zone_of(c.global_position) in [&"outside", &"roof"]
+	var tw: bool = is_instance_valid(Game.tower) and Game.tower.has_method("zone_of"); var zone: StringName = Game.tower.zone_of(c.global_position) if tw else &"outside"; var room := not zone in [&"outside", &"roof"]
+	# on dull days the shadows are half transparent (_relight), roofs too: where there is no window that would be sunlight through the ceiling
+	var shut: bool = tw and Game.tower.closed_room(zone); sun.shadow_opacity = move_toward(sun.shadow_opacity, 1.0 if shut else _soft, d * 3.0); moon.shadow_opacity = move_toward(moon.shadow_opacity, 1.0 if shut else 0.9, d * 3.0)
 	env.ssao_radius = move_toward(env.ssao_radius, 0.45 if room else 1.6, d * 2.5); env.ssao_intensity = move_toward(env.ssao_intensity, 2.2 if room else 1.8, d)
 
 ## Haze has a direction: blue opposite the sun, where the light of the open sky fills it, golden beneath the sun. Wet air and a closed deck make it one colour again.
@@ -181,11 +188,10 @@ func _relight() -> void:
 	var gs := minf(g, 1.7) * smoothstep(-0.9, 0.7, alt)
 	var se := E_SUN * tm * gs; sun.visible = se * direct > 0.002
 	if sun.visible: _aim(sun, sun_dir, ts / tm, se * direct)
-	sun.shadow_opacity = lerpf(0.35, 1.0, smoothstep(0.05, 0.6, direct)); sun.shadow_blur = lerpf(3.0, 1.0, direct)
+	_soft = lerpf(0.35, 1.0, smoothstep(0.05, 0.6, direct)); sun.shadow_blur = lerpf(3.0, 1.0, direct)
 	var phase := 0.5 - 0.5 * sun_dir.dot(moon_dir); var mup := smoothstep(-0.02, 0.22, moon_dir.y); var dark := smoothstep(-4.0, -9.0, alt)
 	var me := 0.18 * phase * mup * dark; moon.visible = me * direct > 0.002 and not sun.visible
 	if moon.visible: _aim(moon, moon_dir, Vector3(0.58, 0.75, 1.0), me * direct)
-	moon.shadow_opacity = 0.9
 	# ---- what the sky looks like from here, in four directions
 	var gain := E_SUN * PI * 1.12 * g; var sky_h := Vector3.ZERO; var az := Vector3(sun_dir.x, 0, sun_dir.z).normalized()
 	for i in 4: sky_h += WorldAtmos.scatter((az.rotated(Vector3.UP, i * PI * 0.5) + Vector3(0, 0.035, 0)).normalized(), sun_dir, turb, 8) * 0.25
@@ -208,7 +214,7 @@ func _relight() -> void:
 	hz += ts * se * 0.05 * smoothstep(9000.0, 1500.0, s.vis_m) * maxf(0.0, 1.0 - st * 0.7)
 	haze_color = _c(hz); state.fog_top = lerpf(lerpf(520.0, 170.0, s.fogbank), 190.0, s.storm)      # clearer air under a thundercloud: the dark base shows above a pale horizon
 	# light of the apron and the town caught by low cloud, drizzle and fog (world/murk.gdshaderinc)
-	var lit := dark * (1.0 if Game.lighting.get("apron", true) else 0.12); var thick_air := smoothstep(16000.0, 3000.0, s.vis_m)
+	var lit := dark * lerpf(0.12, 1.0, (1.0 if Game.lighting.get("apron", true) else 0.0) * float(Game.lighting.get("power", {}).get("apron", 1.0))); var thick_air := smoothstep(16000.0, 3000.0, s.vis_m)
 	var mk := Vector3(1.0, 0.90, 0.75) * lit * thick_air * lerpf(0.075, 0.13, smoothstep(3000.0, 700.0, s.vis_m)); murk = Vector4(mk.x, mk.y, mk.z, 3.0 / s.vis_m)
 	RenderingServer.global_shader_parameter_set("g_murk", murk); hz += mk * 0.28; haze_color = _c(hz); var dg := Vector3(1.0, 0.80, 0.58) * 0.17 * lit * st
 	var fl := flash * 0.9; var m := sky_mat
@@ -259,7 +265,7 @@ func _place_decals() -> void:
 	if on and absf(_decal_cover - state.cover) > 0.04: _decal_cover = state.cover; var t := _shadow_texture(state.cover); for d in _decals: d.texture_albedo = t
 	for i in 4:
 		var d := _decals[i]; var c := Vector2(13000.0 - cs.x + (i % 2) * 26000.0, 13000.0 - cs.y + (i / 2) * 26000.0)
-		d.position = Vector3(c.x, 17.0, c.y); d.visible = on and absf(c.x) < 15400.0 and absf(c.y) < 15400.0; d.modulate = Color(1, 1, 1, 1); d.albedo_mix = cs.w * 0.72
+		d.position = Vector3(c.x, 0.0, c.y); d.visible = on and absf(c.x) < 15400.0 and absf(c.y) < 15400.0; d.modulate = Color(1, 1, 1, 1); d.albedo_mix = cs.w * 0.72
 
 var _shadow_src := PackedByteArray()       ## the cloud map once, small and unpacked: rebuilding the decal must not cost a frame
 func _shadow_texture(cover: float) -> Texture2D:

@@ -13,6 +13,7 @@ const CAR_COLS := [Color(0.90, 0.90, 0.89), Color(0.80, 0.81, 0.82), Color(0.55,
 static var _roads := []
 var root := Node3D.new()
 var lt: AfLights
+var pools_node: MultiMeshInstance3D      ## the light under the street lamps
 var cars: Array = []        ## MultiMeshInstance3D, thinned at low quality
 
 static func _road(p: Array, w: float, mark: String, r := 26.0) -> void:
@@ -209,11 +210,11 @@ func _garage() -> void:
 		var y := lv * 3.1 + 2.75
 		k.box(Vector3(g.get_center().x, y, g.get_center().y), Vector3(g.size.x, 0.35, g.size.y), conc, A.PLAIN, 0.0, Color(0.42, 0.42, 0.41), A.ROOF, true)
 		for e in [[Vector3(g.get_center().x, y + 0.3, g.position.y), Vector3(g.size.x + 0.4, 1.0, 0.3)], [Vector3(g.get_center().x, y + 0.3, g.end.y), Vector3(g.size.x + 0.4, 1.0, 0.3)], [Vector3(g.position.x, y + 0.3, g.get_center().y), Vector3(0.3, 1.0, g.size.y)], [Vector3(g.end.x, y + 0.3, g.get_center().y), Vector3(0.3, 1.0, g.size.y)]]: k.box(e[0], e[1], Color(0.80, 0.80, 0.78), A.PANEL)
-	k.box(Vector3(g.get_center().x, 0, g.get_center().y), Vector3(g.size.x - 9.0, 12.0, g.size.y - 9.0), Color(0.16, 0.16, 0.165), A.PLAIN, 0.0, Color(0, 0, 0, 0), -1, false, 0.10)
+	k.box(Vector3(g.get_center().x, 0, g.get_center().y), Vector3(g.size.x - 9.0, 12.0, g.size.y - 9.0), Color(0.44, 0.37, 0.27), A.PLAIN, 0.0, Color(0, 0, 0, 0), -1, false, 0.9)      # the lit decks behind the parapets; the glow counts at night only
 	for i in 27:
 		for z in [g.position.y + 0.8, g.end.y - 0.8]: k.box(Vector3(g.position.x + 2 + i * 8.0, 0, z), Vector3(0.6, 12.2, 0.6), conc)
 	for z in [g.position.y + 8.0, g.end.y - 8.0]: # stair towers
-		k.box(Vector3(g.end.x + 1.5, 0, z), Vector3(6, 16.5, 8), Color(0.42, 0.50, 0.53), A.CURTAIN, 3.1, Color(0.6, 0.6, 0.58), A.ROOF)
+		k.box(Vector3(g.end.x + 1.5, 0, z), Vector3(6, 16.5, 8), Color(0.42, 0.50, 0.53), A.CURTAIN, 3.1, Color(0.6, 0.6, 0.58), A.ROOF, false, 0.8)
 	root.add_child(k.spread("Garage"))
 
 static func _lot_lamps() -> Array:
@@ -239,13 +240,14 @@ func _lamps() -> void:
 	for lot in LOTS:
 		for i in int(lot.size.x / 38.0):
 			for j in 6: put.call(Vector3(lot.position.x + 22 + i * 38.0, 0, lot.position.y + 23.4 + j * 34.8), Vector3(0, 0, -1 if j % 2 else 1))
+	for i in 4: for q in [[GARAGE.position.y + 30.0, 1.0], [GARAGE.end.y - 30.0, -1.0]]: put.call(Vector3(GARAGE.position.x + 26.0 + i * 53.0, 12.4, q[0]), Vector3(0, 0, q[1]))      # on the roof of the garage
 	for i in 16: pools.append(Vector3(-202.0 + i * 27.0, 0, 158.0)); pools.append(Vector3(-202.0 + i * 27.0, 0, 164.0)) # the lit hall spills onto the kerb
 	root.add_child(k.multi("StreetLamps", xf, [], 1500.0, false))
 	# soft pools of light under them
 	var pm := PlaneMesh.new(); pm.size = Vector2(64, 64); var mat := ShaderMaterial.new(); mat.shader = load("res://airfield/pool.gdshader"); pm.material = mat; mat.render_priority = -10
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = pm; mm.instance_count = pools.size()
 	for i in pools.size(): mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, pools[i] + Vector3(0, 0.05, 0)))
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.name = "LampPools"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(mi)
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.name = "LampPools"; pools_node = mi; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; root.add_child(mi)
 
 func _fence() -> void:
 	var k := A.new()

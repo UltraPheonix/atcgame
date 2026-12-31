@@ -8,7 +8,8 @@ uniform sampler2D waves : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D sea_map : filter_linear_mipmap, repeat_disable; // depth, shore distance, shelter over 32 km
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;
 uniform float t = 0.0;             // seconds, wrapped by world.gd
-uniform vec2 wind_dir = vec2(1.0, 0.0);
+uniform vec2 wind_dir = vec2(1.0, 0.0);   // turns slowly, like waves do
+uniform vec2 way = vec2(0.0);             // wind_dir added up over the seconds
 uniform float wind_ms = 5.0;       // smoothed, no gusts
 uniform float rain = 0.0;
 uniform vec3 deep_color = vec3(0.010, 0.034, 0.042);
@@ -31,10 +32,11 @@ void fragment() {
 	float shelter = mp.b * 0.62; float W = wind_ms * (1.0 - shelter * 0.45);
 	float var = 0.0022 + 0.0046 * W;                                      // Cox-Munk mean square slope
 	float px = max(length(dFdx(p)), length(dFdy(p))); float lost = 0.0; vec2 s = vec2(0.0);
-	s += slope(p, 47.0, 4.2, 0.0, px, lost, 0.62); s += slope(p, 113.0, 7.0, 0.42, px, lost, 0.50); s += slope(p + 77.0, 19.0, 2.2, -0.55, px, lost, 0.45); s += slope(p, 410.0, 12.0, -0.2, px, lost, 0.40);
+	// the speeds are such that every wave has gone a whole number of pictures when t starts again (7200 s)
+	s += slope(p, 47.0, 4.19722, 0.0, px, lost, 0.62); s += slope(p, 113.0, 6.99972, 0.42, px, lost, 0.50); s += slope(p + 77.0, 19.0, 2.20083, -0.55, px, lost, 0.45); s += slope(p, 410.0, 12.01528, -0.2, px, lost, 0.40);
 	float amp = sqrt(var); s *= amp;
 	// cat's paws: patches of rougher and smoother water drift with the wind and keep the surface from looking uniform
-	vec2 dr = wind_dir * t * 2.0; float patch_n = texture(detail, (p * vec2(1.0, 1.0) - dr) / 2600.0).g * 0.6 + texture(detail, (p - dr * 1.6) / 930.0 + 0.4).g * 0.4;
+	vec2 dr = way * 2.0; float patch_n = texture(detail, (p * vec2(1.0, 1.0) - dr) / 2600.0).g * 0.6 + texture(detail, (p - dr * 1.6) / 930.0 + 0.4).g * 0.4;
 	float slick = smoothstep(0.62, 0.36, patch_n); float rough = mix(1.0, 0.45, slick * mix(0.8, 0.45, clamp(W / 11.0, 0.0, 1.0))); s *= mix(1.0, rough, 0.7);
 	float unres = var * clamp(lost + 0.10, 0.0, 1.0) * rough * rough + rain * 0.004;
 	// near grazing angles only the faces turned towards the viewer are seen
@@ -44,9 +46,9 @@ void fragment() {
 	float depth = mp.r * mp.r * 40.0; float shore_d = mp.g * 400.0;
 	vec3 body = mix(shallow_color, deep_color, smoothstep(0.2, 9.0, depth)); body *= 1.0 + (patch_n - 0.5) * 0.35;
 	// foam: breaking line along the shore, whitecaps in a fresh breeze
-	float fn = texture(detail, (p - dr * 0.5) / 23.0).r; float fn2 = texture(detail, (p + dr * 0.3) / 71.0).r; float swell = 0.5 + 0.5 * sin(shore_d * 0.16 + t * 0.55 + fn2 * 7.0);
+	float fn = texture(detail, (p - dr * 0.5) / 23.0).r; float fn2 = texture(detail, (p + dr * 0.3) / 71.0).r; float swell = 0.5 + 0.5 * sin(shore_d * 0.16 + t * 0.549779 + fn2 * 7.0);
 	float surf = smoothstep(26.0 + 16.0 * swell * (1.0 - shelter), 0.0, shore_d + (fn - 0.5) * 22.0) * step(shore_d, 60.0); surf *= mix(0.95, 0.35, shelter) * (0.45 + 0.55 * swell);
-	float capn = texture(waves, (p - wind_dir * t * 3.4) / vec2(61.0, 53.0)).b * 0.6 + texture(waves, (p - wind_dir * t * 2.3 + 31.0) / 137.0).b * 0.4;
+	float capn = texture(waves, (p - way * 3.4) / vec2(61.0, 53.0)).b * 0.6 + texture(waves, (p - way * 2.3 + 31.0) / 137.0).b * 0.4;
 	float th = mix(0.86, 0.60, clamp((W - 5.0) / 11.0, 0.0, 1.0)); float caps = smoothstep(th, th + 0.08, capn) * smoothstep(4.5, 9.0, W); caps = mix(caps, 0.05 * smoothstep(6.0, 14.0, W), smoothstep(4.0, 22.0, px));
 	float foam = clamp(surf + caps * 0.75, 0.0, 1.0) * (0.55 + 0.45 * fn);
 	ALBEDO = mix(body, vec3(0.62, 0.66, 0.68), foam); NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

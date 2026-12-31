@@ -79,7 +79,7 @@ func _load() -> void:
 func piece(n: String) -> Node3D:
 	var r := Node3D.new(); r.name = n.to_pascal_case()
 	for q: Array in _parts.get(n, []):
-		var m := MeshInstance3D.new(); m.mesh = q[1]; m.name = q[0]; m.material_override = _mat(q[0]); r.add_child(m)
+		var m := MeshInstance3D.new(); m.mesh = q[1]; m.name = q[0]; m.material_override = _mat(q[0]); m.layers = 2; r.add_child(m)
 		if q[0] in ["shadow", "thread", "opal", "lamp_opal", "clear_glass", "print", "print_brass", "brass", "cable_tie", "white_line"]: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return r
 

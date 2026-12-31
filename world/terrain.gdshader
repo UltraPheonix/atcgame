@@ -6,7 +6,7 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 #include "res://world/photo.gdshaderinc"
 global uniform float g_night;
 global uniform float g_wetness;
-global uniform vec2 g_wind;
+global uniform vec2 g_wind; global uniform vec3 g_blown;
 uniform sampler2D land_near : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D land_far : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D mask_near : filter_linear_mipmap, repeat_disable;
@@ -21,7 +21,6 @@ uniform sampler2D gravel_a : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D meadow_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; uniform float meadow_s = 0.01111;
 uniform sampler2D verge_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; uniform float verge_s = 0.06667;
 global uniform float snow_cover;
-uniform float shimmer_t = 0.0;
 uniform vec4 ceiling = vec4(0.5, 0.5, 0.5, 9000.0);   // colour of the cloud deck, its height: hilltops vanish into it
 uniform vec3 lamp_color : source_color = vec3(1.0, 0.68, 0.38);
 varying vec3 wp;
@@ -112,7 +111,7 @@ void fragment() {
 		turf = mix(turf, turf * vec3(0.72, 0.90, 0.70), lush * 0.60); turf = mix(turf, straw * (0.85 + 0.5 * (a4.r - 0.3)), burnt * 0.80) * mix(vec3(1.0), grit, burnt * 0.6); turf = mix(turf, soil * 1.10, bare * 0.85); slope = mix(slope, kn * close_up, bare);
 		float loose = (1.0 - smoothstep(0.25, 0.75, ed + (a1.g - 0.5) * 0.7 - (stone.a - 0.5) * 0.35)) * smoothstep(0.30, 0.55, a7.g + a1.b * 0.2); turf = mix(turf, vec3(0.200, 0.190, 0.172) * stone.rgb, loose * 0.9); slope = mix(slope, gn * close_up, loose);   // chips that the sweeper threw out
 		turf = mix(turf, soil, patch_ * 0.45);
-		float gust = texture(detail, (p - g_wind * shimmer_t * 1.2) / 160.0).g;
+		float gust = texture(detail, (p - g_blown.xy * 1.2) / 160.0).g;
 		turf *= 1.0 + (gust - 0.5) * mix(0.10, 0.26, tall) * clamp(length(g_wind) / 9.0, 0.0, 1.0) * (1.0 - g_wetness * 0.6);
 		turf = mix(turf, dot(turf, vec3(0.3, 0.6, 0.1)) * vec3(1.06, 1.05, 0.62), 0.22 * smoothstep(700.0, 2400.0, d));     // seen edge-on only the pale tips are left
 		col = mix(col, max(turf, vec3(0.004)), air);

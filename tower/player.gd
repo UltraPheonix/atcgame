@@ -343,7 +343,7 @@ func focus_panel(id: String) -> void:
 		var home: StringName = _tower.panel_seat[id] if _tower.panel_seat.has(id) else (p.content.get_meta("position", &"APP") if p.global_position.y < Airport.CAB_WORLD_Y else &"TWR")
 		_place(_tower.seat_transform(home)); _cam_t = 1.0
 	lens = 1.0; _lens_to = 1.0
-	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit(Controls.here("Too small to read? Pinch, or press %s and %s, to zoom in on any screen" % [Controls.sign_on(KEY_EQUAL), Controls.sign_on(KEY_MINUS)]), "info")
+	if not _told_zoom and Settings.get_v("game/hints"): _told_zoom = true; Bus.toast.emit(Controls.here("Too small to read? Pinch, or press + and -, to zoom in on any screen").replace("+ and -", "%s and %s" % [Controls.sign_on(KEY_EQUAL), Controls.sign_on(KEY_MINUS)]), "info")
 	did("lean"); focused_panel_id = id; p.focused = true; prompt_text = ""; aim_aircraft = null; Game.hovered = null
 	_cam_start(0.45); _mouse(); _set_active(_position_of(id)); _mouse_seen = Vector2(-1, -1)
 	Bus.player_focus_changed.emit(id)

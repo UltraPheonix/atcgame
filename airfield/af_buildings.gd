@@ -141,8 +141,8 @@ func _beacon_mast(k: AfKit) -> void:
 	_lattice(k, p, 30.0, 4.4, 1.8, STEEL, STEEL); k.box(p + Vector3(0, 30.0, 0), Vector3(3.6, 0.2, 3.6), STEEL, A.PAINT, 0.0, Color(0, 0, 0, 0), -1, true)
 	for s in [[-1.7, -1.7, 1.7, -1.7], [1.7, -1.7, 1.7, 1.7], [1.7, 1.7, -1.7, 1.7], [-1.7, 1.7, -1.7, -1.7]]:
 		k.beam(p + Vector3(s[0], 31.2, s[1]), p + Vector3(s[2], 31.2, s[3]), 0.06, STEEL); k.beam(p + Vector3(s[0], 30.2, s[1]), p + Vector3(s[0], 31.2, s[1]), 0.06, STEEL)
-	lt.lamp(beacon_pos, AfLights.FLASH, 16.0, AfLights.BEACON, 0.0, 0.0, -1, 0.0, 6.0); _obst(p + Vector3(1.6, 31.6, 1.6))
-	k.cyl(p + Vector3(0, 30.2, 0), 0.5, 0.4, 2.3, 10, DARK, A.PAINT); k.box(p + Vector3(5, 0, 3), Vector3(4, 2.8, 3), CONC, A.PANEL, 0.0, MEMB, A.ROOF)
+	_obst(p + Vector3(1.6, 31.6, 1.6))
+	k.beam(p + Vector3(0, 30.2, 0), p + Vector3(0, 34.6, 0), 0.10, STEEL); k.box(p + Vector3(5, 0, 3), Vector3(4, 2.8, 3), CONC, A.PANEL, 0.0, MEMB, A.ROOF)
 
 func _shelter(k: AfKit, p: Vector3) -> void:
 	k.box(p - Vector3(0, 0.05, 0), Vector3(6.4, 0.2, 5.0), CONC); k.box(p + Vector3(0, 0.15, 0), Vector3(4.6, 2.7, 3.0), WHITE, A.PAINT, 0.0, Color(0.75, 0.75, 0.73), A.PAINT); k.box(p + Vector3(2.6, 0.6, 0), Vector3(0.7, 1.0, 0.9), GREY, A.LOUVER)

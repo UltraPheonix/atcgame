@@ -11,6 +11,7 @@ var landside: AfLandside
 var plants: AfPlants
 var _tick := 0.0
 var _flood := -1.0
+var _signs_now := Vector2(-1, -1)
 var _reach := 0.0
 
 func _ready() -> void:
@@ -45,10 +46,17 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	_tick -= dt
-	if _tick <= 0.0: _tick = 0.5; _update_lighting(); _update_stop_bars(); _shade_reach()
+	if _tick <= 0.0: _tick = 0.5; _update_lighting(); _update_stop_bars(); _shade_reach(); _light_signs()
 	lights.step(dt); ramp.step(dt)
 	if absf(_flood - lights.level[AfLights.APRON]) > 0.002: _flood = lights.level[AfLights.APRON]; buildings.set_floods(_flood, Settings.quality())
 	buildings.dish.rotate_y(-dt * TAU / 4.8); buildings.shade_floods()
+
+## Signs shine while the lamps of the taxiways do (switch and electricity), and by day too when it is foggy. The light under the street lamps: at night and in thick fog, otherwise it is not drawn at all.
+func _light_signs() -> void:
+	var fog := Sim.wx.vis_sm < 3.0; var now := Vector2(1.0 if float(lights.mat.get_shader_parameter("level")[AfLights.TWY_EDGE]) > 0.01 else 0.0, 1.0 if fog else 0.0)
+	if now != _signs_now: _signs_now = now; for m in signs.mats: m.set_shader_parameter("power", now.x); m.set_shader_parameter("fog_day", now.y)
+	var thick := 1.0 if Sim.wx.vis_sm < 1.5 else 0.0
+	if landside.pools_node != null: landside.pools_node.visible = thick > 0.0 or night_now() > 0.35; landside.pools_node.multimesh.mesh.material.set_shader_parameter("fog_day", thick)
 
 ## What only throws a shadow is left out where the sun's shadow no longer reaches.
 func _shade_reach() -> void:

@@ -2,11 +2,11 @@ shader_type spatial;
 // basis.x = velocity m/s, basis.y = (birth, life, seed), basis.z = (start size, end size, kind); kind 0 steam, 1 drops, 2 snow dust, 3 smoke, 4 flash.
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert_wrap, specular_disabled, skip_vertex_transform;
 uniform float now = 0.0;
-uniform vec3 wind = vec3(0.0);
 varying vec2 q; varying float age; varying float seed; varying flat float kind; varying vec4 col; varying vec2 stretch;
 float h21(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 void vertex() {
+	vec3 wind = INSTANCE_CUSTOM.xyz;      // when it was born
 	vec3 vel = MODEL_MATRIX[0].xyz, b = MODEL_MATRIX[1].xyz, s = MODEL_MATRIX[2].xyz; vec3 pos = MODEL_MATRIX[3].xyz;
 	float t = now - b.x; age = t / max(b.y, 0.001); seed = b.z; kind = s.z; col = COLOR; q = VERTEX.xy * 2.0;
 	if (t < 0.0 || age >= 1.0) { POSITION = vec4(2.0, 2.0, 2.0, 1.0); }

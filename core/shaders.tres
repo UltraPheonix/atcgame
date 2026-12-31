@@ -341,7 +341,6 @@ shader = ExtResource("6_wmmcx")
 render_priority = 0
 shader = ExtResource("7_jtlll")
 shader_parameter/now = null
-shader_parameter/wind = null
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_bpnje"]
 render_priority = 0
@@ -373,6 +372,8 @@ shader_parameter/level = null
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_cjms3"]
 render_priority = 0
 shader = ExtResource("14_s5676")
+shader_parameter/power = null
+shader_parameter/fog_day = null
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_dfswb"]
 render_priority = 0
@@ -399,11 +400,14 @@ shader_parameter/sizes = null
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_crv2a"]
 render_priority = 0
 shader = ExtResource("18_uw6qe")
+shader_parameter/fog_day = null
 shader_parameter/tint = null
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_r5sbl"]
 render_priority = 0
 shader = ExtResource("19_v63pu")
+shader_parameter/power = null
+shader_parameter/fog_day = null
 shader_parameter/zinc_s = null
 shader_parameter/cast_s = null
 shader_parameter/felt_s = null
@@ -475,7 +479,6 @@ render_priority = 0
 shader = ExtResource("27_bkoc8")
 shader_parameter/kind = null
 shader_parameter/cover = null
-shader_parameter/t = null
 shader_parameter/dry_snow = null
 shader_parameter/along = null
 shader_parameter/across = null
@@ -489,7 +492,6 @@ shader_parameter/t = null
 render_priority = 0
 shader = ExtResource("29_tp2jj")
 shader_parameter/now = null
-shader_parameter/wind = null
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_3rd32"]
 render_priority = 0
@@ -1129,6 +1131,7 @@ shader_parameter/dawn = null
 shader_parameter/bank = null
 shader_parameter/light = null
 shader_parameter/wind = null
+shader_parameter/way = null
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_josmv"]
 render_priority = 0
@@ -1140,6 +1143,7 @@ shader_parameter/spin = null
 render_priority = 0
 shader = ExtResource("82_7mc48")
 shader_parameter/t = null
+shader_parameter/way = null
 shader_parameter/rate = null
 shader_parameter/wind = null
 shader_parameter/light = null
@@ -1169,6 +1173,7 @@ shader = ExtResource("85_kqhej")
 shader_parameter/cloud_shadow = null
 shader_parameter/t = null
 shader_parameter/wind_dir = null
+shader_parameter/way = null
 shader_parameter/wind_ms = null
 shader_parameter/rain = null
 shader_parameter/deep_color = null
@@ -1258,8 +1263,8 @@ shader_parameter/bow = null
 render_priority = 0
 shader = ExtResource("88_wcq44")
 shader_parameter/t = null
+shader_parameter/way = null
 shader_parameter/rate = null
-shader_parameter/wind = null
 shader_parameter/light = null
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_lkqsc"]
@@ -1271,7 +1276,6 @@ shader_parameter/straw_s = null
 shader_parameter/gravel_s = null
 shader_parameter/meadow_s = null
 shader_parameter/verge_s = null
-shader_parameter/shimmer_t = null
 shader_parameter/ceiling = null
 shader_parameter/lamp_color = null
 shader_parameter/grain_eye = null

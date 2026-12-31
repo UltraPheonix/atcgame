@@ -47,7 +47,7 @@ func run() -> Array:
 	for id in PanelRegistry.P: check(t.panels.has(id), "panel missing: " + id)
 	check(fl.level == &"12", "starts on level %s" % fl.level); Input.action_press("walk_fast")
 	await _levels(); await _rooms(); await _doors(); await _lift(); await _cut(); await _stairs(); await _seats(); await _screens(); await _things()
-	Input.action_release("walk_fast"); print("rides %d" % fl.lift.rides); return f
+	Input.action_release("walk_fast"); print("rides %d" % fl.lift.rides); Game.to_menu(); await frames(2); main.queue_free(); await frames(2); return f      # or the next suite finds two towers
 
 func _levels() -> void:
 	part("levels: only one is drawn")
