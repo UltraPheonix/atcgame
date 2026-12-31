@@ -122,6 +122,7 @@ func _taxi(ac: Aircraft, st: Nav.AcState, dt: float) -> void:
 	var d := st.limit - st.s
 	if st.hold_cmd: d = minf(d, st.v * st.v / 2.0 - 0.01) # stop now, firmly (about 1 m/s^2)
 	vt = minf(vt, _stop_speed(d, brake))
+	if ac.tags.has("towed"): vt = minf(vt, 4.5)      # behind a tug
 	var db := st.block_s - st.s
 	if db < 400.0:
 		var vb := sqrt(maxf(0.0, st.block_v * st.block_v + 2.0 * 0.7 * maxf(0.0, db)))
@@ -152,6 +153,7 @@ func _taxi(ac: Aircraft, st: Nav.AcState, dt: float) -> void:
 	# breakaway thrust to get rolling, idle once moving
 	var th := 0.1
 	if st.a > 0.12: th = 0.2 if st.v > 2.5 else 0.3
+	if not ac.engines_on: th = 0.0
 	ac.thrust = move_toward(ac.thrust, th, 0.12 * dt)
 	ac.spoilers = move_toward(ac.spoilers, 0.0, 0.4 * dt); ac.reverse = move_toward(ac.reverse, 0.0, 0.6 * dt)
 	var tof: float = 0.35 if ac.phase in [Aircraft.Phase.TAXI_OUT, Aircraft.Phase.HOLD_SHORT, Aircraft.Phase.LINED_UP] else 0.0
@@ -811,7 +813,7 @@ func _behind(ac: Aircraft, st: Nav.AcState) -> bool:
 func _pull_back(ac: Aircraft, st: Nav.AcState, dt: float) -> void:
 	st.push_t += dt
 	ac.tags.tug = true
-	if st.push_t < 6.0: return
+	if st.push_t < 6.0 or sim.vehicles_mod != null and not sim.vehicles_mod.tug_there(ac) and st.push_t < (240.0 if sim.vehicles_mod._has_tug(ac) else 90.0): return
 	if _behind(ac, st): st.pull_to = maxf(st.pull_to, st.s - 0.3) # as far as there is room
 	st.v = move_toward(st.v, minf(2.7, 0.2 + maxf(0.0, st.s - st.pull_to) * 0.4), 0.3 * dt)
 	advance(st, -st.v * dt)
@@ -902,7 +904,7 @@ func _push(ac: Aircraft, st: Nav.AcState, dt: float) -> void:
 	ac.vs = 0.0; ac.pitch = 0.0; ac.bank = 0.0
 	if st.push_stage == 0: # tug connects, crew looks behind
 		ac.gs = 0.0; ac.holding = false
-		if st.push_t > 7.0:
+		if st.push_t > 7.0 and (sim.vehicles_mod == null or sim.vehicles_mod.tug_there(ac) or st.push_t > (300.0 if sim.vehicles_mod._has_tug(ac) else 120.0)):
 			var b := _push_blocker(ac, st)
 			if b == null: st.push_stage = 1; st.push_t = 0.0; ac.tags.erase("push_wait")
 			else: ac.tags.push_wait = b.callsign; st.push_t = 5.0

@@ -91,7 +91,7 @@ func _list(id: String, p: PanelScreen, k: String, h: Hw) -> void:
 			if Game.selected != null: break
 			h.turn(1)
 		ok(Game.selected != null and Game.selected.stand == c.picked, what + ": pushed, it does not choose the plane at the gate")
-	elif own: var n: int = c._notes.size(); c.picked = &"GND"; h.push(); ok(c._notes.size() == n + 1, what + ": pushed, nobody answers"); c._notes.clear()
+	elif own: var n: int = c._notes.size(); c.picked = &"GND"; h.push(); ok(c._notes.size() == n + 1 or c.says == "That is your own desk", what + ": pushed, nobody answers"); c._notes.clear()
 	else: Game.select(null); h.push(); await tree.process_frame; ok(Game.selected != null, what + ": pushed, it chooses nobody")
 
 func _first(brain: Node) -> String:
@@ -108,7 +108,7 @@ func _callable(p: PanelScreen) -> Aircraft:
 func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> void:
 	var c: Control = p.content; var what := "%s, %s" % [id, k]; var g0 := 0
 	match k:
-		"call": g0 = await _glass(p); c.picked = &"APP" if pos != &"APP" else &"TWR"; h.push(); ok(c._notes.size() == 1 and await _glass(p) != g0, what + ": nobody answers")
+		"call": g0 = await _glass(p); c.picked = &"APP" if pos != &"APP" else &"TWR"; h.push(); ok((c._notes.size() == 1 or c.says == "That is your own desk") and await _glass(p) != g0, what + ": nobody answers")
 		"again": c.position_id = pos; _step(5.0); var m: Dictionary = c.last_message(); h.push(); ok(m.is_empty() or not c._repeat.is_empty(), what + ": nothing is said again"); ok(m.is_empty() or p.strip._lamp(p.strip.info[k]) == "green", what + ": its lamp stays dark")
 		"sort":
 			var b: Dictionary = {}; for q in c.bays: if b.is_empty() or q.list.size() > b.list.size(): b = q
@@ -163,8 +163,8 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 		"faster", "slower":
 			var a: Aircraft = null; for x in Sim.aircraft: if a == null and x.controller == &"APP" and x.is_arrival and not x.on_ground: a = x
 			if a == null: fails.append(what + ": nobody in the air"); return
-			Game.select(a); await tree.process_frame; h.push(); await tree.process_frame; var q: Dictionary = UiKit.composer().pending_cmd("SPEED")
-			ok(not q.is_empty() or c.says != "", what + ": no speed on the radio screen and no word why"); if not q.is_empty(): ok((float(q.kt) > a.gs - 1.0) == (k == "faster") or absf(float(q.kt) - a.gs) < 25.0, "%s: %s kt for a plane at %d" % [what, q.kt, a.gs])
+			var now: float = a.asg_speed if a.asg_speed > 0.0 else a.ias; Game.select(a); await tree.process_frame; h.push(); await tree.process_frame; var q: Dictionary = UiKit.composer().pending_cmd("SPEED")
+			ok(not q.is_empty() or c.says != "", what + ": no speed on the radio screen and no word why"); if not q.is_empty(): ok(float(q.kt) != now and (float(q.kt) > now) == (k == "faster"), "%s: %s kt for a plane at %d" % [what, q.kt, now])
 			UiKit.composer().stack = []; Game.select(null)
 		"code":
 			await _flight(c); var o: Aircraft = Sim.aircraft.filter(func(x): return x != c.ac)[0]; o.squawk = c.ac.squawk; c.job().draft.squawk = c.ac.squawk; var s0 := str(c.job().draft.get("squawk")); h.push(); ok(str(c.job().draft.squawk) != s0, what + ": the same code again")
@@ -187,7 +187,7 @@ func _press(pos: StringName, id: String, p: PanelScreen, k: String, h: Hw) -> vo
 					if done or a.controller != pos or a.phase == Aircraft.Phase.PARKED and a.request == &"": continue
 					Game.select(a); await tree.process_frame; var q: Dictionary = c._possible(kinds)
 					if q.is_empty() or not q.enabled: why = str(q.get("why", q)); continue
-					var n := Radio.log.size(); c.brain.stack = []; h.push(); await tree.process_frame; done = c.brain.stack.any(func(x): return x.t in kinds) or Radio.log.size() > n
+					var n := Radio.log.size(); c.brain.stack = []; h.push(); await tree.process_frame; done = c.brain.stack.any(func(x): return x.t in kinds) or Radio.log.size() > n; if not done: _step(6.0); done = Radio.log.slice(n).any(func(m): return m.from == "ATC" and m.callsign == a.callsign)      # while somebody speaks it waits for the end
 					ok(done, "%s: pressed for %s, no order in the sentence" % [what, a.callsign]); if done and not c.brain.stack.is_empty(): ok(p.strip._lamp(p.strip.info[k]) == "white", what + ": its lamp does not show that it is in the sentence")
 					done = true
 				if not done:

@@ -101,6 +101,7 @@ func step(ac: Aircraft, st: Nav.AcState, dt: float) -> void:
 		if flare: a_v = 2.6
 	else:
 		vs_des = _alt_vs(ac, st, alt_ft, roc, err, drag, tas)
+		if ac.tags.has("glide"): vs_des = -8.5 if st.jet else -4.5; a_v = 0.5      # no engine: sim/stories.gd _fuel_air
 	st.vs = move_toward(st.vs, vs_des, a_v * dt)
 	var grav := G * st.vs / maxf(tas, 25.0)
 	var a_dn := -drag - grav
@@ -114,6 +115,7 @@ func step(ac: Aircraft, st: Nav.AcState, dt: float) -> void:
 	var th := clampf(0.07 + 0.93 * need, 0.07, 1.0)
 	if flare: th = 0.07
 	elif st.gs and st.jet: th = clampf(th, 0.28, 0.7) # approach idle and thrust carried by flaps and gear drag
+	if ac.tags.has("glide"): th = 0.0
 	ac.thrust = move_toward(ac.thrust, th, 0.22 * dt)
 	# ---------------------------------------------------------------- integrate
 	fwd = Units.dir(ac.heading)
@@ -206,7 +208,7 @@ func _glide_vs(ac: Aircraft, st: Nav.AcState, gv: Vector3) -> float:
 # ------------------------------------------------------------------ speed
 func _target_speed(ac: Aircraft, st: Nav.AcState, alt_ft: float) -> float:
 	var P := Aircraft.Phase
-	var vmax := st.vmax_low if alt_ft < 10000.0 else (290.0 if st.jet else st.vmax_low)
+	var vmax := st.vmax_low if alt_ft < (12000.0 if ac.is_arrival else 10000.0) else (290.0 if st.jet else st.vmax_low)
 	var asg := ac.asg_speed
 	match ac.phase:
 		P.CLIMB, P.GO_AROUND:

@@ -74,7 +74,18 @@ func _final_calls(ac: Aircraft, st: Nav.AcState, t: float) -> void:
 	elif ac.controller == &"APP" and d < 5.0 and ac.request == &"" and st.call_t < 0.0: raise_request(ac, st, &"HANDOFF", {"pos": &"TWR"})
 	elif ac.controller == &"APP" and not ac.checked_in and ac.request == &"" and st.call_t < 0.0: raise_request(ac, st, &"CHECKIN")
 
+## Its runway has closed on the way there, and another one is in use: it needs a new way.
+func lost_runway(ac: Aircraft) -> bool:
+	return not ac.is_arrival and ac.phase in [P.TAXI_OUT, P.HOLD_SHORT] and not ac.cleared_takeoff and not ac.luaw and Airport.RWY.has(ac.assigned_runway) and sim.closed_runways.has(Airport.RWY[ac.assigned_runway].pair) and sim.rwy_config.dep.any(func(r): return not sim.closed_runways.has(Airport.RWY[r].pair))
+
 func _ground_calls(ac: Aircraft, st: Nav.AcState, t: float) -> void:
+	if lost_runway(ac) and st.call_t < 0.0 and ac.controller in [&"GND", &"TWR"]:
+		var who := "%s %s" % [ac.assigned_runway, ac.controller]
+		if st.said.get("lost", "") == who or not ac.request in [&"", &"HANDOFF", &"TAKEOFF"]: return
+		st.said["lost"] = who; clear_request(ac)
+		if ac.controller == &"GND": raise_request(ac, st, &"TAXI", {"text": "runway %s is closed, which way now?" % ac.assigned_runway})
+		else: raise_request(ac, st, &"HANDOFF", {"pos": &"GND", "text": "runway %s is closed, back to Ground for a new way?" % ac.assigned_runway})
+		return
 	if ac.request != &"" and ac.request != &"HANDOFF" or st.call_t >= 0.0: return
 	var nx: Dictionary = sim.ground.next_stop(st)
 	var near: bool = not nx.is_empty() and nx.has("near")
@@ -399,6 +410,16 @@ func _connected(r: Array) -> bool:
 		if i > 0 and not Airport.edges.has(r[i - 1] + ">" + r[i]): return false
 	return true
 
+## Between the last turn-off and the line of a runway that has closed nobody can turn round: the way out leads over that runway. [] when it is not closed.
+func over_closed(ac: Aircraft, st: Nav.AcState, goal: String) -> Array:
+	var shut: String = Airport.RWY[ac.assigned_runway].pair if Airport.RWY.has(ac.assigned_runway) else ""
+	if not sim.closed_runways.has(shut) or not ac.phase in [P.TAXI_OUT, P.HOLD_SHORT]: return []
+	var s: Dictionary = sim.ground.start_of(ac, st); var r: Array = Airport.route(s.node, goal, {"heading": s.heading, "allow_runway": true})
+	for i in r.size() - 1:
+		var e: Dictionary = Airport.edges[r[i] + ">" + r[i + 1]]
+		if e.kind in ["runway", "entry"] and e.pair != shut: return []
+	return r
+
 func _taxi(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 	if not ac.on_ground: return _no("We are airborne")
 	if ac.is_arrival and ac.phase != P.PARKED: return _no("We just landed, we need the gate")
@@ -417,10 +438,13 @@ func _taxi(ac: Aircraft, st: Nav.AcState, c: Dictionary) -> Dictionary:
 		var last: String = c.route[-1] if c.route.size() > 0 else ""
 		if last != en.node and last.begins_with("H_") and Airport.nodes.has(last) and Airport.entries(rw).any(func(e): return e.node == last): en = Airport.entries(rw).filter(func(e): return e.node == last)[0]
 	var r := fit_route(ac, st, c.get("route", []), en.node, c.get("via", []))
+	var over := ""
+	if r.is_empty(): r = over_closed(ac, st, en.node); over = Airport.RWY[ac.assigned_runway].pair if not r.is_empty() else ""
 	if r.is_empty(): return _no("We can't get there from here")
 	if not _parked_clear(ac, r): return _no("That way is blocked")
 	ac.assigned_runway = rw; ac.luaw = false; ac.cleared_takeoff = false
 	sim.ground.new_route(ac, st, r, en.node)
+	if over != "": st.cross_ok[over] = true; ac.tags.cross_ok = true; st.stops = st.stops.filter(func(x): return x.kind != "entry" or x.node == en.node); sim.ground.refresh_limit(ac, st)
 	st.hold_cmd = false; st.chain = []; ac.holding = false; st.cleared_rwy = false; ac.tags.erase("rejected")
 	ac.tags.via = Airport.route_names(r)
 	if ac.phase != P.TAXI_OUT: sim.set_phase(ac, P.TAXI_OUT)
@@ -828,7 +852,7 @@ func _av_gnd(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 					if e.node == st.goal: en = e
 			var rp := _route_param(ac, st, en.node)
 			var c := {"runway": rw, "entry": en.name, "route": rp[0].value, "via": rp[1].get("via", [])}
-			var can: bool = not rp[1].is_empty()
+			var can: bool = not rp[1].is_empty() or not over_closed(ac, st, en.node).is_empty()
 			var way_out: bool = ac.request == &"STUCK" and can and _new_way(ac, st, rp[0].value)
 			var deps: Array = sim.rwy_config.dep.duplicate()
 			for r in Airport.RWY:
@@ -932,7 +956,7 @@ func _av_twr(ac: Aircraft, st: Nav.AcState, out: Array) -> void:
 		if ac.phase == P.LANDING_ROLL: _exit_cmd(ac, st, out)
 		if ac.phase != P.TAKEOFF_ROLL and ac.phase != P.LANDING_ROLL: _av_ground_common(ac, st, out)
 		var done: bool = (ac.is_arrival or ac.tags.has("rejected")) and cross.is_empty() and st.on_rwy == "" or (st.cross_ok.size() > 0 and ac.is_arrival and st.on_rwy != "" and ac.phase != P.LANDING_ROLL)
-		out.append(_d("CONTACT", "Contact Ground", "Handoff", {"pos": &"GND"}, [], ac.phase != P.LANDING_ROLL, "Still on the landing roll", done and ac.phase != P.LANDING_ROLL and ac.controller == &"TWR" and st.on_rwy == ""))
+		out.append(_d("CONTACT", "Contact Ground", "Handoff", {"pos": &"GND"}, [], ac.phase != P.LANDING_ROLL, "Still on the landing roll", (done or lost_runway(ac)) and ac.phase != P.LANDING_ROLL and ac.controller == &"TWR" and st.on_rwy == ""))
 	else:
 		if ac.is_arrival:
 			var rw := ac.approach_runway if ac.approach_runway != "" else (ac.assigned_runway if ac.assigned_runway != "" else Startup.landing())

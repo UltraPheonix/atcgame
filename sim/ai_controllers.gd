@@ -241,11 +241,21 @@ func dep_runway(ac: Aircraft = null) -> String:
 		if not closed.has(Airport.RWY[r].pair): return r
 	return ""
 
+## Its runway has closed on the way there and another one is in use: it needs a new way.
+func _must_change(a: Aircraft) -> bool:
+	return not a.is_arrival and a.phase in [P.TAXI_OUT, P.HOLD_SHORT] and not a.cleared_takeoff and not a.luaw and Airport.RWY.has(a.assigned_runway) and closed.has(Airport.RWY[a.assigned_runway].pair) and dep_runway(a) != ""
+
 func _ground() -> Dictionary:
 	var list := []; var field := _on_field()
 	for a in sim.aircraft:
 		if a.controller != &"GND" or not available(a) or not a.on_ground: continue
 		var w := wait_of(a)
+		if _must_change(a):
+			if refused(a, "TAXI", 10.0): continue
+			var n := _taxi_out(a, field); var to := dep_runway(a); var en := _pick_entry(a, to)
+			if n.is_empty() and not sim.commands.over_closed(a, _state(a), en.node).is_empty(): n = {"t": "TAXI", "runway": to, "entry": en.name}
+			if not n.is_empty(): list.append(_act(a, [n], "Runway %s is closed: taxi to %s instead" % [a.assigned_runway, n.runway], 60.0))
+			continue
 		match a.request:
 			&"PUSH":
 				if a.is_arrival or refused(a, "PUSHBACK", 12.0) or asked.has("no_push"): continue
@@ -508,6 +518,9 @@ func _tower() -> Dictionary:
 				list.append(_act(a, [{"t": "CONTACT", "pos": &"APP"}], "Airborne and climbing: hand over to Approach", 64.0 + minf(a.alt() / 250.0, 20.0)))
 			continue
 		if not available(a): continue
+		if _must_change(a):
+			if not refused(a, "CONTACT", 6.0): list.append(_act(a, [{"t": "CONTACT", "pos": &"GND"}], "Its runway is closed: back to Ground for a new way", 60.0))
+			continue
 		if a.cleared_takeoff and a.gs < 90.0 and closed.has(Airport.RWY[_dep_rwy_of(a)].pair) and not refused(a, "CANCEL_TAKEOFF", 10.0):
 			list.append(_act(a, [{"t": "CANCEL_TAKEOFF"}], "The runway has just been closed: stop it", 130.0)); continue
 		if _held_back(a) and a.phase != P.LINED_UP and (a.phase == P.TAXI_OUT or not a.request in [&"TAKEOFF", &"CROSS"]): list.append(_act(a, [{"t": "CONTINUE_TAXI"}], "Nothing holds it any more: let it continue", 55.0)); continue

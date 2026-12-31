@@ -210,6 +210,7 @@ static func wants(x: Dictionary) -> Array:
 	match String(a.request):
 		"CLEARANCE": return ["Wants its route to", PanelCommon.city(a.destination, a.dest_name if a.dest_name != "" else a.destination)]
 		"PUSH": return ["Wants to push back", "Gate " + a.stand]
+		"TAXI" when Sim.commands != null and Sim.commands.lost_runway(a): return ["Runway %s is closed" % a.assigned_runway, "Give it a new way"]
 		"TAXI": return ["Wants to taxi to", "Runway " + a.assigned_runway if a.assigned_runway != "" else "The runway"]
 		"TAKEOFF": return ["Ready to take off", "Runway " + a.assigned_runway if a.assigned_runway != "" else "Ready"]
 		"CROSS": return ["Wants to cross", "Runway " + StripLogic.cross_runway(a)]
