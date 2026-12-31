@@ -42,6 +42,7 @@ class Car:
 	var over := 0.0                    # where it wants to be
 	var clear_at := 0.0                # metres after which the first of its lanes is free again
 	var road := HEAD
+	var tail := 0.0                    # metres to its last cart
 
 class Walker:
 	var vis: Vis
@@ -57,6 +58,8 @@ var cars: Array[Car] = []
 var walkers: Array[Walker] = []
 var lanes: Array = []
 var rng := RandomNumberGenerator.new()
+var _tracks := {}                     ## aircraft id -> [Sim.time, places, headings] of the next seconds
+const AHEAD := 12
 
 func clear() -> void:
 	for c in cars: c.vis.queue_free()
@@ -75,7 +78,7 @@ func start() -> void:
 	var n := FLEET.size() if Settings.quality() > 0 else 9
 	for i in n + 1:
 		var c := Car.new(); var f: Array = FLEET[i % FLEET.size()] if i < n else ["follow", 0, 9.0, null]
-		c.patrol = i == n; c.kind = f[0]; c.cruise = f[2]; c.vis = Vis.new(); c.vis.setup(f[0], f[1], "dolly" if i % 4 == 0 else "cart"); c.vis.name = "Road_%s_%d" % [f[0], i]; if f[3] != null: c.vis.paint(f[3])
+		c.patrol = i == n; c.kind = f[0]; c.tail = 3.4 * f[1]; c.cruise = f[2]; c.vis = Vis.new(); c.vis.setup(f[0], f[1], "dolly" if i % 4 == 0 else "cart"); c.vis.name = "Road_%s_%d" % [f[0], i]; if f[3] != null: c.vis.paint(f[3])
 		add_child(c.vis); cars.append(c)
 		if c.patrol: _round(c)
 		else: _plan(c, lanes[rng.randi() % lanes.size()])
@@ -124,6 +127,7 @@ func _metres(c: Car, p: Vector3) -> float:
 # ------------------------------------------------------------------ driving
 func update(dt: float) -> void:
 	if cars.is_empty() and not lanes.is_empty(): return
+	if _tracks.size() > 60: _tracks.clear()
 	for c in cars: _drive(c, dt)
 	for w in walkers: _stroll(w, dt)
 
@@ -149,10 +153,14 @@ func _decide(c: Car, dt: float) -> void:
 		if not c.stops.is_empty():
 			var left: float = c.stops[0][0] - c.s; want = minf(want, sqrt(2.0 * 1.1 * maxf(left, 0.0)) + .25)
 			if left < .3: c.wait = c.stops[0][1]; c.stops.pop_front()
-		if _in_way(here): c.wait = 0.0; want = maxf(want, 7.0)
+		var plane := _plane(c, here); var way := _in_way(here); var stop := false
+		if plane or way:      # its wing at least comes over here: drive on or wait, whatever keeps clear of it
+			stop = _meets(c, here, true) and not _meets(c, here, false); if not stop and not way: way = _meets(c, here, false)
+		if stop: want = 0.0
+		elif way: c.wait = 0.0; want = maxf(want, 7.0)
 		elif c.wait > 0.0: c.wait -= dt; want = 0.0
-		elif c.ghost > 0.0: c.ghost -= dt
-		elif _blocked(c, here): want = 0.0; c.stuck += dt; if c.stuck > 45.0: c.stuck = 0.0; c.ghost = 5.0
+		elif c.ghost > 0.0 and not plane: c.ghost -= dt      # through another car that waits for us in its turn, never through a plane
+		elif plane or _blocked(c, here): want = 0.0; c.stuck += dt; if c.stuck > 45.0: c.stuck = 0.0; c.ghost = 5.0
 		else: c.stuck = maxf(c.stuck - dt * .5, 0.0)
 		for o in Sim.vehicles: # they do not see us: a faster one behind pushes us along
 			if o.speed > 1.0 and absf(o.pos.x - here.x) < 16.0 and absf(o.pos.z - here.z) < 16.0 and absf(Units.turn(o.heading, c.h)) < 50.0:
@@ -164,8 +172,8 @@ func _decide(c: Car, dt: float) -> void:
 			if absf(lat) > ROOM or absf(along) > 26.0 or turn > 40.0 and turn < 140.0: continue
 			if along > 4.0 and turn < 40.0 or along < -4.0 and turn > 140.0: continue               # in front of us and on its way, or already past
 			c.over = clampf(lat - ROOM if lat > 0.3 else lat + ROOM, -EDGE, EDGE); if turn < 40.0 and c.wait > 0.0: c.wait = 0.0
-			if c.v < 1.5 and not _in_way(here): want = maxf(want, 1.6)
-		c.want = want
+			if c.v < 1.5 and not way: want = maxf(want, 1.6)
+		c.want = 0.0 if stop or plane and not way else want
 		if c.lanes.size() == 2 and c.s > c.clear_at: c.lanes.pop_front()
 
 func _put(c: Car, dt: float, jump: bool) -> void:
@@ -192,7 +200,33 @@ func _in_way(p: Vector3) -> bool:
 		if before > 0.0 and before < 90.0 and (r - f * before).length() < a.perf().span * 0.5 + 5.0: return true
 	return false
 
-func _blocked(c: Car, p: Vector3) -> bool:
+## Where a plane will be in the next seconds, one second apart: the ground movement knows its line, and so the wide swing of its nose in a bend.
+func _track(a: Aircraft) -> Array:
+	var k: Array = _tracks.get(a.id, []); if not k.is_empty() and absf(Sim.time - k[0]) < 0.4: return k
+	var ps := PackedVector3Array([a.pos]); var hs := PackedFloat32Array([a.heading]); var st: Variant = Sim.state_of(a); var p := a.pos; var h := a.heading
+	if st != null and a.phase == Aircraft.Phase.PUSHBACK and st.push_pos.size() > 1:
+		for t in AHEAD: var at := mini(int(st.push_s + 2.0 * maxf(st.v, 1.5) * (t + 1)), st.push_pos.size() - 1); ps.append(st.push_pos[at]); hs.append(st.push_hdg[at])
+	elif st != null and st.path.size() > 1:
+		var g: Vector3 = Sim.ground.point_at(st, st.s); var arm := Vector2(g.x - p.x, g.z - p.z).length()
+		for t in AHEAD:
+			g = Sim.ground.point_at(st, st.s + st.v * (t + 1)); var d := g - p; d.y = 0.0; if d.length() > arm and d.length() > 0.5: h = Units.hdg_of(d); p = g - d.normalized() * arm
+			ps.append(p); hs.append(h)
+	k = [Sim.time, ps, hs]; _tracks[a.id] = k; return k
+
+## Does it get under the body of a plane, or in front of it, in the next seconds, when it drives on (or stops where it is)?
+func _meets(c: Car, here: Vector3, on: bool) -> bool:
+	for a in Sim.aircraft:
+		if not a.on_ground or a.gs < 1.0 and a.phase != Aircraft.Phase.PUSHBACK or absf(a.pos.x - here.x) > 100.0 or absf(a.pos.z - here.z) > 100.0: continue
+		var k := _track(a); var ps: PackedVector3Array = k[1]; var hs: PackedFloat32Array = k[2]; var nose: float = a.perf().nose; var tail: float = nose - a.perf().len; var body: float = a.perf().fus_d * 0.5 + 2.5
+		for t in ps.size():
+			var up := minf(t, maxf(7.0 - c.v, 0.0) / 1.3); var m: float = c.v * up + 0.65 * up * up + maxf(c.v, 7.0) * (t - up) if on else (c.v * c.v / 7.2 if t * 3.6 > c.v else c.v * t - 1.8 * t * t)
+			var f := Units.dir(hs[t])
+			for back in [0.0, c.tail]:
+				var r := _point(c, c.s + m - back) - ps[t]; var along := r.x * f.x + r.z * f.z
+				if absf(r.x * f.z - r.z * f.x) < body and along < nose + 3.0 and along > tail - 3.0: return true
+	return false
+
+func _plane(c: Car, p: Vector3) -> bool:
 	var d := Units.dir(c.h); var look := 16.0 + c.v * 2.0
 	for a in Sim.aircraft: # planes on the move come first, a big one long before it is there
 		if not a.on_ground or a.gs < 1.0 and a.phase != Aircraft.Phase.PUSHBACK: continue
@@ -200,6 +234,10 @@ func _blocked(c: Car, p: Vector3) -> bool:
 		if _turns_in(a, p + d * minf(look, 24.0)): return true
 		if r.length() > 70.0 + reach: continue
 		var ahead := r.dot(d); if ahead > -2.0 and ahead < look + reach and (r - d * ahead).length() < reach: return true
+	return false
+
+func _blocked(c: Car, p: Vector3) -> bool:
+	var d := Units.dir(c.h)
 	for o in Sim.vehicles:
 		if o.speed > .1 and _near(o.pos, o.heading, p, d, c.h): return true
 	for o in cars:
