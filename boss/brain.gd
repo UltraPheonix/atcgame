@@ -52,6 +52,7 @@ var desk: BossDesk
 var day: BossDay
 var director: BossDirector
 var voice: BossVoice
+var lines: BossLines                     ## which words somebody uses (boss/lines.gd)
 var after: BossAfter                     ## what stays of the closed incidents for the next hours
 var lesson: BossLesson                   ## the first ten minutes
 var ops: BossOps                         ## the large emergencies, played over ten to twenty-five minutes (boss/ops/)
@@ -75,14 +76,14 @@ var _mending := 0
 
 func _init(c := {}, world := {}) -> void:
 	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal); rng.seed = hash("boss") + int(c.get("seed", 1))
-	voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
+	lines = BossLines.new(self); voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
 	gates = BossGates.new(self); runways = BossRunways.new(self); ramp = BossRamp.new(self); talk = BossTalk.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self); channels = BossChannels.new(self)
 	ops = BossOps.new(self)
 	if c.get("boss_save", true): load_saved()
 	if c.has("boss_bot"): bot = BossBots.new(self, String(c.boss_bot))
 	gates.plan(); w.desk_count(); gates.refresh()
 func release() -> void:
-	save(); channels.release(); ops.release(); ramp.release(); talk.release(); gates.release(); w.release()
+	save(); lines.release(); channels.release(); ops.release(); ramp.release(); talk.release(); gates.release(); w.release()
 	for x in [incidents.real, incidents, systems, staff, trust, gates, runways, upkeep, phones, desk, day, director, plants, bot, voice, after, lesson, ramp, talk, ops, channels]: if x != null: x.b = null
 	incidents.real.w = null; _later.clear(); decisions.clear(); incidents.list.clear(); incidents.done.clear(); incidents.by_id.clear(); upkeep.debts.clear()
 	for id in staff.p: staff.p[id].then = Callable(); staff.p[id].task = {}; staff.p[id].queue = []
@@ -101,21 +102,25 @@ func tick(dt: float) -> void:
 	if _ten >= 10.0: _ten = 0.0; systems.sample(); gates.refresh()
 	if _min <= 0.0: _min += 60.0; incidents.minute(); day.minute(); staff.minute(); touch("figures")
 	for what in _dirty: changed.emit(what)
-	_dirty.clear()
+	_dirty.clear(); lines.tick()
 func touch(what: String) -> void: _dirty[what] = true
 func later_do(s: float, f: Callable) -> void: _later.append({"t": time + s, "f": f})
 
 # ------------------------------------------------------------------ words
 func yes(text: String, who := "") -> Dictionary:
-	if who != "": say(who, text)
+	if who != "": text = say(who, text)
 	return {"ok": true, "text": text}
 func no(text: String, who := "") -> Dictionary:
-	if who != "": say(who, text)
+	if who != "": text = say(who, text)
 	return {"ok": false, "text": text}
 func ask_sure(text: String, who := "") -> Dictionary:
-	if who != "": say(who, text)
+	if who != "": text = say(who, text)
 	return {"ok": false, "sure": true, "text": text}
-func say(who: String, text: String, how := "radio") -> void: if not mute: line.emit(who, text, how)
+## Gives back what was really said: boss/lines.gd finds other words for what was heard before, and "" is nothing at all
+func say(who: String, text: String, how := "radio") -> String:
+	if mute: return text
+	var l := lines.through(who, text); if l.on: line.emit(who, l.text, how)
+	return l.text
 func happened(kind: String, text: String, place := "", lvl := "info", incident := 0) -> void:
 	var e := {"t": time, "kind": kind, "text": text, "place": place, "pos": place_pos(place), "ref": {}, "incident": incident, "level": lvl}; events.append(e); if events.size() > 300: events.pop_front()
 	event.emit(e)
@@ -180,13 +185,13 @@ func _ask(_dt: float) -> void:
 		var x: Dictionary = staff.p[p]; if x.tired < 72.0 or x.desk == "" or x.ill or time - x.get("asked", -999.0) < 900.0: continue
 		var r := staff.reserves(x.desk).filter(func(c): return c.desk == ""); if r.is_empty(): continue
 		x.asked = time; var best: String = r[0].id; var dk: String = x.desk
-		ask({"kind": "break", "team": "controllers", "who": p, "via": "desk", "title": "%s asks for a break" % x.short, "text": "I start to read things twice. Could somebody take over for a while?", "facts": r.map(func(c): return [c.short, c.why]), "options": [{"id": "yes", "label": "%s takes over" % staff.p[best].short, "note": staff.p[best].role, "ok": true}, {"id": "no", "label": "Hold on a little longer", "note": "", "ok": true}], "by_itself": "They settle it among themselves", "effects": [["yes", "", "", func(): staff.relieve(dk, best, true)], ["no", "", "", func(): x.mood = maxf(0.0, x.mood - 6.0)]]}); return
+		ask({"kind": "break", "team": "controllers", "who": p, "via": "desk", "title": "%s asks for a break" % x.short, "text": lines.by(p, "break_ask"), "facts": r.map(func(c): return [c.short, c.why]), "options": [{"id": "yes", "label": "%s takes over" % staff.p[best].short, "note": staff.p[best].role, "ok": true}, {"id": "no", "label": "Hold on a little longer", "note": "", "ok": true}], "by_itself": "They settle it among themselves", "effects": [["yes", "", "", func(): staff.relieve(dk, best, true)], ["no", "", "", func(): x.mood = maxf(0.0, x.mood - 6.0)]]}); return
 
 # ------------------------------------------------------------------ taking over
 func stations() -> Array: return STATIONS.keys().map(func(s): return {"id": s, "name": STATIONS[s][0], "who": staff.seat.get(s, LEADS.get(s, "")), "panels": STATIONS[s][1], "ok": not s in holding, "why": "" if not s in holding else "You have it already", "boss": s in holding})
 func take(s: String, _sure := false) -> Dictionary:
 	if not STATIONS.has(s) or s in holding: return no("You have it already.")
-	holding.append(s); var t := "It is yours. We do what you say, nothing else."; var who: String = LEADS.get(s, "")
+	holding.append(s); var t := "It's yours. We'll do what you say, and nothing else."; var who: String = LEADS.get(s, "")
 	if staff.seat.has(s):
 		who = staff.seat[s]; t = w.desk_words(s); if staff.p.has(who): staff.p[who].desk = ""; staff.p[who].place = "beside:" + s; staff.p[who].state = "free"; staff.p[who].since = time + 1e6
 		staff.seat[s] = "boss"; w.desk_empty(s, false); Game.set_staffing(StringName(s), "PLAYER")
@@ -196,14 +201,14 @@ func give_back(s := "", _sure := false) -> Dictionary:
 		var last := "Thank you."; for q in holding.duplicate(): last = give_back(q).text
 		return {"ok": true, "text": last}
 	if not s in holding: return no("That one isn't yours to decide.")
-	holding.erase(s); var who: String = LEADS.get(s, ""); var t := "Thank you. We carry on."; if s == "TECH": _mending = 0
+	holding.erase(s); var who: String = LEADS.get(s, ""); var t := "Thanks. We'll take it from here."; if s == "TECH": _mending = 0
 	if staff.seat.has(s):
 		Game.set_staffing(StringName(s), "AI"); for id in staff.p: if staff.p[id].place == "beside:" + s: who = id
 		if who == "": var r := staff.reserves(s).filter(func(c): return c.desk == ""); who = r[0].id if not r.is_empty() else ""
 		staff.seat[s] = ""
 		if who != "": staff._sit(who, s)
 		else: w.desk_empty(s, true)
-		var q := w.desk_queue(s); t = "I've got it back. %s." % ("Nobody waits" if q.waiting == 0 else "%d wait for an answer" % q.waiting)
+		var q := w.desk_queue(s); t = "I've got it back. %s." % ("Nobody's waiting" if q.waiting == 0 else "%d of them are waiting for an answer" % q.waiting if q.waiting > 1 else "One of them is waiting for an answer")
 	handed_over.emit(s, who, t, false); say(who, t, "desk"); touch("staff"); return {"ok": true, "text": t}
 ## At the technicians' station you put your own hands to it
 func mend(id: int) -> Dictionary:
