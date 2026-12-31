@@ -34,7 +34,11 @@ var _more := false                       ## the page with the rare and the impos
 var _more_for := -1
 var picker: RefCounted
 
-func _init() -> void: super._init(); picker = PICK.new(); picker.on = self
+var meter := Control.new()               ## the row of bars: it moves twenty times a second while somebody talks, the page under it does not
+
+func _init() -> void:
+	super._init(); picker = PICK.new(); picker.on = self; meter.name = "Meter"; meter.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(meter)
+	meter.draw.connect(func() -> void: UiKit.wave(meter, Rect2(UiKit.SIDE, TOP + 6, size.x - 36, WAVE - 12), levels, 1.0, UiKit.DEP))
 
 func page() -> String:
 	if panel.ac() == null: return ""
@@ -43,7 +47,7 @@ func page() -> String:
 	return "pick" if not brain.current_slot().is_empty() else "form"
 
 func paint() -> void:
-	_head(); var y := TOP; UiKit.wave(self, Rect2(UiKit.SIDE, y + 6, size.x - 36, WAVE - 12), levels, 1.0, UiKit.DEP); y += WAVE; UiKit.hline(self, 0, size.x, y)
+	_head(); var y := TOP; meter.queue_redraw(); y += WAVE; UiKit.hline(self, 0, size.x, y)
 	var a: Aircraft = panel.ac()
 	if a == null: _nobody(y)
 	elif page() == "other": _other(a, y)
@@ -154,7 +158,7 @@ func update(force := false) -> void:
 	for x in fresh: s += "|%d%s%d" % [x.ac.id, x.text, int(Sim.time - x.since) if x.calling else -1]
 	list = fresh
 	if s == _sig and not force: return
-	_sig = s; queue_redraw()
+	_sig = s; panel.show_now()
 
 func _nobody(y: float) -> void:
 	var calling := list.filter(func(x): return x.calling).size(); var here := Game.is_player(panel.position_id); var bottom := size.y - FOOT; var rh := UiKit.STRIP_H

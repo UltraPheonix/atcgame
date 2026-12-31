@@ -72,6 +72,8 @@ var stands := {}      ## id -> {id, x, z (nose stop), size, kind: gate|remote|ca
 var nodes := {}       ## id -> {id, p: Vector3, kind: taxi|hold|runway|stand|apron, pair (hold/runway), names: [taxiway names]}
 var edges := {}       ## "a>b" -> {a, b, name, kind: taxi|entry|runway|cross|stand, len, pair, hs}
 var adj := {}         ## id -> Array of neighbour ids
+var _ways := {}       ## routes found before: somebody who waits asks for the same ones every second. Empty again when a way is added,
+var _next := {}       ## and so is this: "a>b" -> where one can go on from there (_onward)
 
 func _init() -> void:
 	_build_stands()
@@ -120,12 +122,14 @@ func _stand(id: String, x: float, z: float, size: int, kind: String) -> void:
 	stands[id] = {"id": id, "x": float(x), "z": z, "size": size, "kind": kind, "node": "S" + id}
 
 func _node(id: String, x: float, z: float, kind := "taxi", pair := "") -> String:
+	_ways.clear(); _next.clear()
 	if not nodes.has(id):
 		nodes[id] = {"id": id, "p": Vector3(x, 0, z), "kind": kind, "pair": pair, "names": []}
 		adj[id] = []
 	return id
 
 func _edge(a: String, b: String, name: String, kind := "taxi", pair := "", hs := 0) -> void:
+	_ways.clear(); _next.clear()
 	var l: float = nodes[a].p.distance_to(nodes[b].p)
 	for e in [[a, b], [b, a]]:
 		edges[e[0] + ">" + e[1]] = {"a": e[0], "b": e[1], "name": name, "kind": kind, "len": l, "pair": pair, "hs": hs}
@@ -181,7 +185,15 @@ func route(from: String, to: String, opts := {}) -> Array:
 	var via: Array = opts.get("via", [])
 	var hdg: float = opts.get("heading", -1.0)
 	var allow_rwy: bool = opts.get("allow_runway", false)
-	var avoid: Array = opts.get("avoid", [])
+	var avoid: Array = opts.get("avoid", []); var ask := [from, to, allow_rwy, via.duplicate(), avoid.duplicate()]
+	for nb in adj[from]: ask.append(hdg >= 0.0 and absf(Units.turn(hdg, Units.bearing(nodes[from].p, nodes[nb].p))) > 100.0)      # all that the heading decides
+	var known: Variant = _ways.get(ask)
+	if known == null:
+		if _ways.size() > 3000: _ways.clear()
+		known = _search(from, to, via, hdg, allow_rwy, avoid); _ways[ask] = known
+	return known.duplicate()
+
+func _search(from: String, to: String, via: Array, hdg: float, allow_rwy: bool, avoid: Array) -> Array:
 	var best := {}; var prev := {}; var open := []
 	for nb in adj[from]:
 		var e: Dictionary = edges[from + ">" + nb]
@@ -205,19 +217,24 @@ func route(from: String, to: String, opts := {}) -> Array:
 				if not prev.has(k): break
 				k = prev[k]
 			return out
-		var ch := Units.bearing(nodes[ce.a].p, nodes[ce.b].p)
-		for nb in adj[ce.b]:
-			if nb == ce.a: continue
-			var e: Dictionary = edges[ce.b + ">" + nb]
-			var c := _edge_cost(e, via, allow_rwy, to, avoid)
+		if not _next.has(cur[1]): _next[cur[1]] = _onward(ce)
+		for q: Array in _next[cur[1]]:
+			var c := _edge_cost(q[0], via, allow_rwy, to, avoid)
 			if c < 0: continue
-			var tn := absf(Units.turn(ch, Units.bearing(nodes[ce.b].p, nodes[nb].p)))
-			if tn > 125.0: continue
-			var nc: float = cur[0] + c + tn * 1.2
-			var k: String = ce.b + ">" + nb
+			var nc: float = cur[0] + c + q[1]
+			var k: String = q[2]
 			if nc < best.get(k, INF):
 				best[k] = nc; prev[k] = cur[1]; open.append([nc, k])
 	return []
+
+## Where one can go on from the end of an edge: [edge, what the turn costs, "a>b"], in the order of adj.
+func _onward(ce: Dictionary) -> Array:
+	var out := []; var ch := Units.bearing(nodes[ce.a].p, nodes[ce.b].p)
+	for nb in adj[ce.b]:
+		if nb == ce.a: continue
+		var tn := absf(Units.turn(ch, Units.bearing(nodes[ce.b].p, nodes[nb].p)))
+		if tn <= 125.0: out.append([edges[ce.b + ">" + nb], tn * 1.2, ce.b + ">" + nb])
+	return out
 
 func _edge_cost(e: Dictionary, via: Array, allow_rwy: bool, to: String, avoid: Array) -> float:
 	if avoid.has(e.b): return -1.0

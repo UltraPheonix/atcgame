@@ -19,7 +19,7 @@ var _kind := "jet"
 func _ready() -> void:
 	var t := ac.perf(); _kind = t.eng
 	_db = {"L": -6.0, "M": 0.0, "H": 3.5}.get(t.wake, 0.0) - (2.5 if _kind == "jet_tail" else 0.0)
-	position = Vector3(0, 2, 0)
+	position = Vector3(0, 2, 0); set_process(active)
 
 func _layers() -> Array:
 	match _kind:
@@ -37,7 +37,7 @@ func estimate(ear: Vector3) -> void:
 
 func set_active(on: bool) -> void:
 	if on == active: return
-	active = on
+	active = on; set_process(on or _heard())
 	if on:
 		_hist.clear(); _rev.clear()
 		for n in _layers():
@@ -45,8 +45,13 @@ func set_active(on: bool) -> void:
 			_gain[n] = -60.0; _p[n].volume_db = -60.0
 			if _p[n].stream != null: _p[n].play(randf() * _p[n].stream.get_length() * 0.9)
 
+## A loop of this aircraft still runs.
+func _heard() -> bool:
+	for n in _p: if _p[n].playing: return true
+	return false
+
 func _process(delta: float) -> void:
-	if _p.is_empty(): return
+	if not active and not _heard(): set_process(false); return      # out of earshot and faded out: nothing to do until it is chosen again
 	var d := Audio.listener.distance_to(global_position)
 	_ht -= delta
 	if _ht <= 0.0 or _hist.is_empty():

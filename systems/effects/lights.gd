@@ -20,6 +20,7 @@ var _taps: Array = []                    ## see _tap
 var _dip := 0.0
 var _dip_t := 0.0
 var _settled := true
+var still := false                       ## everything has its full light and nothing moves: then systems.gd looks in here only now and then
 var _probe_t := 0.0
 var _probe_at := ""
 var _applied := ""
@@ -59,11 +60,11 @@ func shown(n: String) -> float: return _now.get(n, 0.0)
 func refresh() -> void:
 	var b := sys.b; var v := pow(sys.volts, 1.6); var mv := v if b.board.MAIN else 0.0
 	_goal.cab = mv if b.live("cab_lights") else 0.0; _goal.radar = mv if b.live("radar_lights") else 0.0; _goal.sockets = 1.0 if b.live("sockets") else 0.0
-	_goal.lamps = v if b.live("lamps") else 0.0; _goal.roof = v if b.live("beacon") else 0.0; _goal.leds = 1.0 if b.board.UPS else 0.0
+	still = false; _goal.lamps = v if b.live("lamps") else 0.0; _goal.roof = v if b.live("beacon") else 0.0; _goal.leds = 1.0 if b.board.UPS else 0.0
 
 ## Everything on the mains gets darker for a moment. k 0..1
 func dip(k: float, seconds: float) -> void:
-	_dip = maxf(k, _dip if _dip_t > 0.0 else 0.0); _dip_t = maxf(_dip_t, seconds)
+	still = false; _dip = maxf(k, _dip if _dip_t > 0.0 else 0.0); _dip_t = maxf(_dip_t, seconds)
 
 func tick(delta: float) -> void:
 	if Game.tower == null: return
@@ -85,6 +86,8 @@ func tick(delta: float) -> void:
 	var want := 1.0 if sys.b.emergency_lights() else 0.0
 	if emergency != want: emergency = move_toward(emergency, want, delta / (0.45 if want > 0.0 else 0.8))
 	for u in units: u.shine(emergency)
+	still = _settled and key == _probe_at and emergency == want and not sys.trouble.sagging()
+	if still: for n in _now: if _now[n] < 1.0 or _goal[n] < 1.0: still = false
 
 func _apply(force: bool) -> void:
 	var t: Node3D = Game.tower; if t == null or _taps.is_empty(): return

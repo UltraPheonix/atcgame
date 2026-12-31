@@ -1,5 +1,5 @@
 extends RefCounted
-## Plays the real simulation (all positions AI) under the visual layer: nothing may jump, sink, or be left behind.
+## Plays the real simulation (all positions AI) under the visual layer: nothing may jump, sink, or be left behind. Vehicles far away may move by one point of the screen at a time.
 
 func run() -> Array:
 	var fails := []; var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame
@@ -21,7 +21,7 @@ func run() -> Array:
 		if G and i % 2 == 0:
 			for id in G.sim_vis:
 				var g: Node3D = G.sim_vis[id].vis
-				if vlast.has(id) and vlast[id][1] == g: var j: float = g.pos.distance_to(vlast[id][0]); if j > vj: vj = j; vwho = "%s %d %s" % [G.sim_vis[id].model, id, str(Sim.vehicles.filter(func(q): return q.id == id)[0].get("state", ""))]
+				if vlast.has(id) and vlast[id][1] == g: var j: float = g.pos.distance_to(vlast[id][0]) - 1.0 / G._px(g.pos, 1.0); if j > vj: vj = j; vwho = "%s %d %s" % [G.sim_vis[id].model, id, str(Sim.vehicles.filter(func(q): return q.id == id)[0].get("state", ""))]
 				vlast[id] = [g.pos, g]
 	print("  12 min: phases %s, peak %d aircraft, %.2f ms per frame, glare %d, pools %d, puffs used %s" % [str(seen.keys()), peak, us / 1000.0 / n, glare, pool, "yes" if puff > 0 else "no"])
 	print("  largest unexplained aircraft step %.2f m (%s), vehicle step in 0.2 s %.2f m (%s), wheel height error %.2f m" % [worst, who, vj, vwho, sink])

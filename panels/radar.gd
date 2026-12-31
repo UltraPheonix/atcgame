@@ -28,6 +28,7 @@ var hover: Aircraft = null
 var _sweep := 0.0
 var _last_time := -1.0
 var _t := 0.0
+var _due := 0.0                    ## what _t was set to: the pictures keep their own rhythm, several screens do not work in the same one
 var _slow := 0.0
 var _press := {}           ## {p, kind: target|block|empty, id, button, moved, off}
 var _mouse := Vector2.ZERO
@@ -150,10 +151,10 @@ func _sweep_step() -> void:
 
 func _process(d: float) -> void:
 	_t -= d; _slow -= d
-	if _screen and not _screen.on_screen.is_on_screen() and _t > -1.5: return # nobody can see it: only keep the tracks alive
+	if _screen and not _screen.seen() and _t > -1.5: return # nobody can see it: only keep the tracks alive
 	var live := not _press.is_empty()
 	if _t > 0.0 and not live: return
-	var step := maxf(d, 0.09 - _t); _t = 0.09
+	var step := maxf(d, _due - _t); _due = PanelCommon.next_turn(_due, _t, 0.09); _t = _due
 	_sweep_step()
 	if _slow <= 0.0:
 		_slow = 0.5; _alerts(); _spacing(); top.queue_redraw()

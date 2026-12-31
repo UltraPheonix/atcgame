@@ -34,7 +34,7 @@ func _ready() -> void:
 
 func _process(d: float) -> void:
 	_t -= d
-	if _t > 0.0 or (_screen and not _screen.on_screen.is_on_screen()): return
+	if _t > 0.0 or (_screen and not _screen.seen()): return
 	_t = 0.4; think(); queue_redraw()
 
 func _gui_input(e: InputEvent) -> void:

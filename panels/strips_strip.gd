@@ -28,7 +28,7 @@ var born := 0.0               ## 0..1 fade in
 var leaving := false
 var dragging := false
 var wake := {}
-var _sig := ""
+var _sig := 0
 var _press := Vector2.ZERO; var _grab := Vector2.ZERO; var _down := false; var _mode := ""; var _hot := false
 var _flash := 0.0             ## brief highlight after changing bay
 var _pop := 0.0
@@ -40,7 +40,7 @@ func _init(a: Aircraft) -> void:
 ## New contents. Redraws only when something visible has changed.
 func show_fields(nf: Dictionary) -> void:
 	f = nf
-	cells = StripLogic.cells(ac, f, bay_pos, wake); var s := "%s|%s|%s" % [cells, selected, alerted]
+	cells = StripLogic.cells(ac, f, bay_pos, wake); var s := hash([cells, selected, alerted])
 	if s != _sig: _sig = s; queue_redraw()
 
 func moved() -> void:

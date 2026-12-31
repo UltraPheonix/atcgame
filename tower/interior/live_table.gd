@@ -82,7 +82,7 @@ func _restart(_c = null) -> void: _trail.clear(); _off.clear(); _want.clear(); s
 func _process(d: float) -> void:
 	_clock += d; _sample()
 	_t -= d; _slow -= d
-	if _t > 0.0 or (_screen and not _screen.on_screen.is_on_screen()): return
+	if _t > 0.0 or (_screen and not _screen.seen()): return
 	_t = 0.04; _live.queue_redraw()
 	if _slow <= 0.0: _slow = 0.4; _weather(); _cond.queue_redraw(); _dock.queue_redraw()
 

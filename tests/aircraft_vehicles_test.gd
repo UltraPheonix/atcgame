@@ -32,10 +32,11 @@ func run() -> Array:
 		if not s.people.is_empty(): fails.append("%d people left on the stand" % s.people.size())
 	# arrival: everything drives in
 	gate.request = &""; gate.has_clearance = false; gate.phase = Aircraft.Phase.ARRIVED; G._free_stand(G.dressed[gate.stand]); G.dressed.erase(gate.stand); G.scan = 0.0; L._process(.05); s = G.dressed.get(gate.stand); var jump := 0.0; var last := {}
+	var point := func(p: Vector3) -> float: return 1.0 / G._px(p, 1.0)      # m that one point of the screen shows there: nothing may be drawn farther off than that
 	for i in 2600:
 		L._process(.05)
 		for it in s.items:
-			if it.state in ["in", "work"] and last.has(it): jump = maxf(jump, last[it].distance_to(it.vis.pos))
+			if it.state in ["in", "work"] and last.has(it): jump = maxf(jump, last[it].distance_to(it.vis.pos) - point.call(it.vis.pos))
 			if it.state in ["in", "work"]: last[it] = it.vis.pos
 	if jump > .5: fails.append("a vehicle jumped %.1f m" % jump)
 	for it in s.items: if it.state != "work": fails.append("%s has not arrived after 130 s (%s)" % [it.kind, it.state])
@@ -45,7 +46,10 @@ func run() -> Array:
 	for i in 200:
 		Sim.vehicles[1].pos.x += .25; Sim.vehicles[1].heading = 90.0 + 30.0 * sin(i * .05); L._process(.05)
 	var bg = G.sim_vis[2].vis
-	if bg.pos.distance_to(Sim.vehicles[1].pos) > .1: fails.append("baggage tractor drawn away from its position")
+	if bg.pos.distance_to(Sim.vehicles[1].pos) > .1 + point.call(bg.pos): fails.append("baggage tractor drawn %.2f m from its position, %.2f m are a point of the screen" % [bg.pos.distance_to(Sim.vehicles[1].pos), point.call(bg.pos)])
+	for i in 20:
+		Sim.vehicles[1].pos.x += .1; G.update(.02, .02, bg.pos + Vector3(4, 2, 15))
+		if bg.pos.distance_to(Sim.vehicles[1].pos) > .1: fails.append("baggage tractor drawn %.2f m from its position beside the eye" % bg.pos.distance_to(Sim.vehicles[1].pos)); break
 	for i in bg.trailers.size():
 		var dd: float = bg.trail_pos[i].distance_to(bg.pos)
 		if dd > 5.0 + i * 5.0 or dd < 2.0: fails.append("trailer %d is %.1f m from the tractor" % [i, dd])

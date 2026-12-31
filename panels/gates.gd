@@ -26,7 +26,7 @@ var _hot := ""
 var _hand := false               ## the player has turned to a gate: it stays there
 
 func build() -> void:
-	rate = 0.25
+	rate = 0.25; own_clock()
 	var by := {}
 	for id in Airport.stands: by.get_or_add(Airport.stands[id].kind, []).append(str(id))
 	for g in [["Gates", "gate", 7], ["Far stands, by bus", "remote", 8], ["Cargo", "cargo", 4], ["Small planes", "ga", 4]]:
@@ -130,9 +130,9 @@ func _state_of(id: String) -> Array:
 
 func look() -> Variant:
 	_seen.clear(); for id in order: _seen[id] = _state_of(id)
-	var l := [UiKit.clock_s(), picked, show, says, _hot, Game.selected.id if Game.selected != null else 0]
+	var l := [picked, show, says, _hot, Game.selected.id if Game.selected != null else 0, _next.size()]
 	for id in order: l.append(state(id))
-	for n in _next.slice(0, 6): l.append(_line(n))
+	for n in _next.slice(0, 12): l.append(_line(n))
 	l.append(_detail()); return l
 
 # ------------------------------------------------------------------ the page

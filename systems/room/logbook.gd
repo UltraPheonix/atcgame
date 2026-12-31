@@ -21,7 +21,12 @@ var _t := 0.0
 func setup(r: SystemRoom) -> RoomLog: room = r; name = "Logbook"; _ink = HwKit.show_mesh(null, HwKit.printing(), false); add_child(_ink); return self
 func _process(dt: float) -> void:
 	_t -= dt
-	if _t <= 0.0: _t = 0.7; refresh()
+	if _t > 0.0: return
+	_t = 0.7; var b := room.b; var now: Array = [page, b.journal.size(), b.journal[-1].t if not b.journal.is_empty() else -1.0] if b != null else []
+	if now == _written: return                 # nothing new has happened
+	var c := get_viewport().get_camera_3d(); if c != null and c.global_position.distance_to(global_position) > 25.0: return      # written down when somebody comes who can read it
+	_written = now; refresh()
+var _written := [0]
 
 ## All entries as [time, text], oldest first.
 func entries() -> Array:

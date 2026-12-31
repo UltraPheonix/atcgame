@@ -1,9 +1,13 @@
 class_name HwHub
 extends Node
-## One small node for all switches and lamps: asks them 5 times a second to look at the simulation (a few per frame, never all at once), and passes on
+## One small node for all switches and lamps: asks those around the player 5 times a second to look at the simulation (a few per frame, never all at once), the ones in
+## other rooms and on other floors every two seconds and at once when somebody comes near; and passes on
 ## the mouse wheel, turning by hand and letting go, which tower/player.gd does not know about. It appears by itself with the first switch.
 
 const HZ := 5.0
+const NEAR := 14.0                   ## m to the side, and
+const STOREY := 3.3                  ## m up or down: farther away, on another floor or behind the back nobody can tell where a switch stands
+const FAR_EVERY := 8                 ## the ones far away: every so many rounds of _sort, four rounds a second
 static var _me: HwHub
 static var _items: Array = []
 static var _held: Hw
@@ -16,6 +20,10 @@ static var _known := {}
 static var _last := 0
 var _voices: Array[AudioStreamPlayer3D] = []
 var _at := 0.0
+static var _near: Array = []
+static var _is_near := {}
+var _sorted := 0.0
+var _round := 0
 
 static func join(n: Node) -> void:
 	if not _items.has(n): _items.append(n)
@@ -23,7 +31,7 @@ static func join(n: Node) -> void:
 		_me = HwHub.new(); _me.name = "HwHub"; n.get_tree().root.add_child.call_deferred(_me)
 
 static func leave(n: Node) -> void:
-	_items.erase(n)
+	_items.erase(n); if _is_near.erase(n): _near.erase(n)
 	if _held == n: _held = null
 	if _aim == n: _aim = null
 
@@ -77,11 +85,24 @@ func _process(dt: float) -> void:
 		for i in maxi(0, floori((_held_t - WAIT) * RUN)) - maxi(0, floori((before - WAIT) * RUN)): var at: Vector2 = _held.get_meta("click"); _ran = true; _held.turn(1 if at == Vector2.INF or at.x >= 0.0 else -1)
 	if _items.is_empty(): return
 	if Engine.get_process_frames() % 30 == 0: HwKit.join_tower()
-	var from := int(_at); _at += minf(_items.size() * HZ * dt, _items.size())
+	_sort(dt)
+	var from := int(_at); _at += minf(_near.size() * HZ * dt, _near.size())
 	for i in range(from, int(_at)):
+		if _near.is_empty(): return
+		var n: Node = _near[i % _near.size()]; n.poll()
+	if _at >= _near.size(): _at = fmod(_at, maxf(_near.size(), 1.0))
+
+## Who is near the eye? A few are looked at per picture, everybody four times a second.
+func _sort(dt: float) -> void:
+	var cam := get_viewport().get_camera_3d(); var eye := cam.global_position if cam != null else Vector3.ZERO; var look := -cam.global_basis.z if cam != null else Vector3.ZERO; var from := int(_sorted); _sorted += minf(_items.size() * 4.0 * dt, _items.size())
+	for i in range(from, int(_sorted)):
 		if _items.is_empty(): return
-		var n: Node = _items[i % _items.size()]; n.poll()
-	if _at >= _items.size(): _at = fmod(_at, _items.size())
+		var n: Node3D = _items[i % _items.size()]; var d := n.global_position - eye; var close := cam == null or (absf(d.y) < STOREY and d.x * d.x + d.z * d.z < NEAR * NEAR and (d.dot(look) > -0.6 or d.length_squared() < 1.5))
+		if close != _is_near.has(n):
+			if close: _is_near[n] = true; _near.append(n); n.poll()
+			else: _is_near.erase(n); _near.erase(n)
+		elif not close and (_round + i) % FAR_EVERY == 0: n.poll()
+	if _sorted >= _items.size(): _sorted = fmod(_sorted, maxf(_items.size(), 1.0)); _round += 1
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:

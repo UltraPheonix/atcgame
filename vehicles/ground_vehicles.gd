@@ -22,6 +22,7 @@ class Item:                          # one dressing vehicle at a stand
 	var sill := 2.2
 	var lane := 0.0
 	var leave := 200.0
+	var still := 0.0                 # s that nothing about it has moved
 
 class Stand:
 	var id := ""
@@ -34,6 +35,9 @@ class Stand:
 	var chocks: Array = []
 	var cones_n := 0.0
 	var gone := false
+	var every := 1                   # looked at in every 8th picture when everything here stands still, otherwise as often as the fastest of them needs (_pace)
+	var late := 0.0
+	var lit := []                    # items that drive: their lamps are written in every picture
 
 class Person:
 	var vis: Vis
@@ -44,6 +48,7 @@ class Person:
 	var phase := randf() * 6.0
 	var role := ""
 	var sp := 0.0
+	var still := 0.0
 
 var layer: Node3D
 var sim_vis := {}                    # vehicle id -> {vis, off, rev, h, model}
@@ -58,6 +63,11 @@ var _roads_due := false
 var roads: RoadLife                  ## traffic that no flight asked for
 var provided := {}
 var cp := Vector3.ZERO
+var _n := 0                          ## pictures so far; what stands still is looked at only in every 16th (_rest)
+var _jump := true                    ## the eye has jumped or zoomed: everything looks again now
+var _eye := Vector4.ZERO
+var _rate := 60.0                    ## pictures in one simulated second
+var _cone_key := 0
 
 func _ready() -> void:
 	cones = _mm("cone", 640); chocks = _mm("chock", 260)
@@ -73,36 +83,49 @@ func clear() -> void:
 	for id in sim_vis: sim_vis[id].vis.queue_free()
 	for id in dressed: _free_stand(dressed[id])
 	for ac in walkers: walkers[ac].vis.queue_free()
-	sim_vis.clear(); dressed.clear(); walkers.clear(); scan = 0.0; lanes = []
+	sim_vis.clear(); dressed.clear(); walkers.clear(); scan = 0.0; lanes = []; _cone_key = 0
 	for id in Airport.stands: lanes.append(Airport.stands[id].x) # the career airport can grow between shifts
 	_roads_due = true
 
 func update(dt: float, sdt: float, eye: Vector3) -> void:
-	t += dt; cp = eye; _sim(sdt, dt); scan -= dt
+	t += dt; cp = eye; _n += 1; _rate = 1.0 / clampf(sdt, .004, .2); var now := Vector4(eye.x, eye.y, eye.z, layer.fov_tan * 40.0); _jump = now.distance_to(_eye) > 2.0; if _jump or _n % 16 == 0: _eye = now
+	_sim(sdt, dt); scan -= dt
 	if scan <= 0.0: scan = .5; _scan()
 	for id in dressed: _stand(dressed[id], sdt)
 	if _roads_due: _roads_due = false; roads.start()
 	roads.update(sdt)
 	_walkers(sdt); _cones()
 
+## Something that stands still or is tiny: not its turn in this picture?
+func _rest(who: int, every := 16) -> bool: return not _jump and (_n + who) % every != 0
+
+## How many pictures something with this speed (m/s) needs to move by one point of the screen: no need to look at it more often.
+func _pace(v: Vis, speed: float, most := 4) -> int: return clampi(int(_rate * float(v.d.get("len", 1.8)) / maxf(v.px * absf(speed), .01)), 1, most)
+
 func _px(p: Vector3, size: float) -> float: return size * layer.view_h * .5 / layer.fov_tan / maxf(cp.distance_to(p), 1.0)
 
 func _look(v: Vis, p: Vector3) -> void: ## level of detail and shadows
-	var l: float = v.d.get("len", 1.8); var px := _px(p, l); var fog: bool = cp.distance_to(p) < layer.vis_m * 1.5; v.visible = px > 1.6 and fog
+	var l: float = v.d.get("len", 1.8); var px := _px(p, l); v.px = px; var fog: bool = cp.distance_to(p) < layer.vis_m * 1.5; v.visible = px > 1.6 and fog
 	if v.visible: v.set_close(px > 42.0 and absf(v.speed) > .05 or px > 110.0)
 
 # ------------------------------------------------------------------ vehicles of the simulation
 func _sim(sdt: float, dt: float) -> void:
 	provided = {}; var seen := {}
 	for v in Sim.vehicles:
-		provided[v.kind] = true; seen[v.id] = true; var ac: Aircraft = _aircraft(v.ac_id); var model: String = v.kind if VehicleData.D.has(v.kind) else "ops"
+		provided[v.kind] = true; seen[v.id] = true; var e: Dictionary = sim_vis.get(v.id, {})
+		if not e.is_empty(): # one that stands and does nothing
+			e.still = e.still + sdt if not v.lights and v.get("state", "") != "ready" and v.speed < .01 and v.pos == e.at and v.ac_id == e.with else 0.0; e.at = v.pos; e.with = v.ac_id
+			if e.still > 3.0 and e.vis.pos == e.rest and _rest(v.id): continue
+			e.late += sdt; var state: String = v.get("state", "")
+			if state != "ready" and state != "push" and e.rest != Vector3.INF and _rest(v.id, _pace(e.vis, maxf(v.speed, 1.0), 5)): _glow(e.vis, v.lights, v.kind, v.id); continue
+			e.rest = e.vis.pos
+		var ac: Aircraft = _aircraft(v.ac_id); var model: String = v.kind if VehicleData.D.has(v.kind) else "ops"
 		if v.kind == "tug" and ac and AircraftTypes.T[ac.type].size >= 4: model = "tug_heavy"
-		var e: Dictionary = sim_vis.get(v.id, {})
 		if e.is_empty() or e.model != model and (v.kind != "tug" or ac):
 			if not e.is_empty(): e.vis.queue_free()
 			var wide: bool = ac != null and AircraftTypes.T[ac.type].size >= 4; var g := Vis.new(); g.setup(model, (3 if v.id % 3 else 2) if v.kind == "baggage" else 0, "dolly" if wide or v.id % 4 == 0 else "cart"); g.name = "V_%s_%d" % [v.kind, v.id]; add_child(g)
-			e = {"vis": g, "model": model, "off": Vector3.ZERO, "h": float(v.heading), "rev": false}; g.pos = v.pos; g.heading = v.heading; sim_vis[v.id] = e
-		_draw_sim(v, e, ac, sdt)
+			e = {"vis": g, "model": model, "off": Vector3.ZERO, "h": float(v.heading), "rev": false, "still": 0.0, "at": v.pos, "with": v.ac_id, "rest": Vector3.INF, "late": sdt}; g.pos = v.pos; g.heading = v.heading; sim_vis[v.id] = e
+		_draw_sim(v, e, ac, e.late); e.late = 0.0
 	if sim_vis.size() > seen.size():
 		for id in sim_vis.keys(): if not seen.has(id): sim_vis[id].vis.queue_free(); sim_vis.erase(id)
 
@@ -148,13 +171,15 @@ func _flash(kind: String, id: int) -> float:
 
 func _glow(g: Vis, on: bool, kind: String, id: int) -> void:
 	if not g.visible: return
-	var dist := cp.distance_to(g.pos); var dim: float = layer.haze_dim(dist); var xf := g.global_transform; var n: float = layer.night
-	if on and g.d.has("beacon"):
-		var f := _flash(kind, id); var col := Color(1, .06, .04) if kind == "fire" else Color(1, .50, .06)
-		if f > .05:
-			for b in g.d.beacon: layer.add_glare(xf * Vector3(b[0], b[1], b[2]), col, 1.4 if kind == "fire" else .8, 2.6 if kind == "fire" else 1.8, f * dim * lerpf(.35, 1.0, layer.light_dim) * (1.3 if kind == "fire" else .7))
-			if n > .2 and dist < 900.0: layer.add_pool(Vector3(g.pos.x, 0, g.pos.z - 8.0), Vector3(0, 0, 1), 16.0, 16.0, col, f * .022 * n)
-	if n > .15 and g.d.has("head") and (absf(g.speed) > .25 or kind == "fire" and on):
+	var n: float = layer.night; var f := _flash(kind, id) if on and g.d.has("beacon") else 0.0; var heads: bool = n > .15 and g.d.has("head") and (absf(g.speed) > .25 or kind == "fire" and on)
+	if on and g.px > 20.0 and g.d.has("beacon"): g.lamps(g._lamp.x, g._lamp.y, f, g._lamp.w)      # the lamp blinks between two looks at the vehicle, too
+	if f <= .05 and not heads: return
+	var dist := cp.distance_to(g.pos); var dim: float = layer.haze_dim(dist); var xf := g.global_transform
+	if f > .05:
+		var col := Color(1, .06, .04) if kind == "fire" else Color(1, .50, .06)
+		for b in g.d.beacon: layer.add_glare(xf * Vector3(b[0], b[1], b[2]), col, 1.4 if kind == "fire" else .8, 2.6 if kind == "fire" else 1.8, f * dim * lerpf(.35, 1.0, layer.light_dim) * (1.3 if kind == "fire" else .7))
+		if n > .2 and dist < 900.0: layer.add_pool(Vector3(g.pos.x, 0, g.pos.z - 8.0), Vector3(0, 0, 1), 16.0, 16.0, col, f * .022 * n)
+	if heads:
 		var a: Array = g.d.head; var fwd := -xf.basis.z; var to := (cp - g.pos).normalized(); var c := maxf(fwd.dot(to), 0.0); var i := pow(c, 40.0) + pow(c, 8.0) * .15 + .03
 		if fwd.dot(to) > -.1:
 			for s in [-1.0, 1.0]: layer.add_glare(xf * Vector3(a[0] * s, a[1], a[2]), Color(1, .94, .82), .4 + 1.8 * i, 1.3 + 2.0 * i, (.25 + 1.2 * i) * dim * n)
@@ -283,6 +308,12 @@ func _pose_item(it: Item, dt: float) -> void:
 	if on: _glow(it.vis, true, it.kind, int(it.lane * 13.0))
 
 func _stand(s: Stand, dt: float) -> void:
+	s.late += dt
+	var turn := s.every > 1
+	if turn and _rest(s.get_instance_id(), s.every):
+		for it: Item in s.lit: _glow(it.vis, true, it.kind, int(it.lane * 13.0))
+		return
+	dt = s.late; s.late = 0.0; s.every = 8; s.lit.clear()
 	var ac := s.ac; var due := _due(ac) if not s.gone else -1.0; var push: bool = s.gone or ac.request == &"PUSH" or ac.phase == Aircraft.Phase.PUSHBACK or ac.has_clearance and due < 90.0
 	for k in range(s.items.size() - 1, -1, -1):
 		var it: Item = s.items[k]; var go: bool = push or due < it.leave
@@ -303,22 +334,31 @@ func _stand(s: Stand, dt: float) -> void:
 			"out":
 				it.raise_ = move_toward(it.raise_, 0.0, dt * .16)
 				if _follow(it, dt): it.vis.queue_free(); s.items.remove_at(k); continue
-		if it.state != "wait": _pose_item(it, dt)
+		if it.state == "wait": continue              # counting down
+		it.still = it.still + dt if it.state == "work" and (it.raise_ >= 1.0 or it.t > 0.0) else 0.0
+		if it.state in ["in", "out"]: s.lit.append(it)
+		if it.still < 1.5: s.every = mini(s.every, _pace(it.vis, maxf(it.v, 1.0)))
+		elif not turn and _rest(it.get_instance_id()): continue
+		_pose_item(it, dt)
 	# cones are put out and collected one at a time
-	s.cones_n = move_toward(s.cones_n, 0.0 if push else float(s.cones.size()), dt * (.55 if push else .30))
+	s.cones_n = move_toward(s.cones_n, 0.0 if push else float(s.cones.size()), dt * (.55 if push else .30)); if s.cones_n != (0.0 if push else float(s.cones.size())): s.every = mini(s.every, 4)
 	for k in range(s.people.size() - 1, -1, -1):
 		var p: Person = s.people[k]; var left := false
 		if push or due < 160.0: p.goal = Vector3(s.nose.x + (-9.0 if p.goal.x < s.nose.x else 9.0), 0, TERMINAL_Z); p.face = 180.0; left = p.pos.distance_to(p.goal) < .6
 		elif p.role == "agent" and s.cones_n < s.cones.size() - .5: p.goal = s.cones[clampi(int(s.cones_n), 0, s.cones.size() - 1)] + Vector3(.5, 0, .4)
 		elif p.role == "agent" and p.pos.distance_to(p.goal) < .5 and randf() < dt * .03: p.goal = _at(s, randf_range(-6, -3), randf_range(-3, 12)); p.face = randf() * 360.0
 		if left or s.gone and s.items.is_empty() and p.pos.z > TERMINAL_Z - 4.0: p.vis.queue_free(); s.people.remove_at(k); continue
-		_walk(p, dt, 1.0 if p.role == "load" and not push else 0.0)
+		var work := p.role == "load" and not push; p.still = p.still + dt if p.sp < .01 and p.pos.distance_to(p.goal) < .12 else 0.0
+		if p.still < 1.5: s.every = mini(s.every, _pace(p.vis, 2.0))
+		elif work: s.every = mini(s.every, _pace(p.vis, .6, 8))
+		elif not turn and _rest(p.get_instance_id()): continue
+		_walk(p, dt, 1.0 if work else 0.0)
 
 func _walk(p: Person, dt: float, work := 0.0, l := Vector2.ZERO, r := Vector2.ZERO, run := 1.5) -> void:
 	var v := p.goal - p.pos; v.y = 0.0; var dist := v.length(); var sp := minf(run, dist * 1.5) if dist > .12 else 0.0; p.sp = lerpf(p.sp, sp, 1.0 - exp(-dt * 5.0))
 	if dist > .12: p.pos += v / dist * minf(p.sp * dt, dist)
 	var want := Units.hdg_of(v) if dist > .4 else p.face; p.heading = fposmod(p.heading + Units.turn(p.heading, want) * (1.0 - exp(-dt * 5.0)), 360.0); p.phase += dt * (p.sp * 4.4 + (1.1 if work > 0.0 else 0.0))
-	var px := _px(p.pos, 1.8); p.vis.visible = px > 2.2 and cp.distance_to(p.pos) < layer.vis_m
+	var px := _px(p.pos, 1.8); p.vis.px = px; p.vis.visible = px > 2.2 and cp.distance_to(p.pos) < layer.vis_m
 	if not p.vis.visible: return
 	p.vis.position = p.pos + Vector3(0, absf(sin(p.phase)) * .03 * minf(p.sp, 1.0), 0); p.vis.rotation.y = Units.yaw(p.heading)
 	if work > 0.0 and p.sp < .2: var a := 35.0 + 40.0 * maxf(sin(p.phase), 0.0); l = Vector2(a, 6); r = Vector2(a, 6)
@@ -349,7 +389,10 @@ func _walker_goal(ac: Aircraft, role: String) -> Vector3:
 	var d: Dictionary = AircraftData.D[ac.type]; return ac.pos * Vector3(1, 0, 1) + Units.dir(ac.heading) * (AircraftTypes.T[ac.type].nose - d.nlg + 1.0) + Units.dir(ac.heading + 90.0) * (4.5 + d.W)
 
 func _cones() -> void:
-	var n := 0; var c := 0; var small: bool = layer.fov_tan > .9
+	var n := 0; var c := 0; var small: bool = layer.fov_tan > .9; var key := int(small) + 2
+	for id in dressed: var s: Stand = dressed[id]; if cp.distance_to(s.nose) <= 1700.0: key = (key * 1000003) ^ (s.get_instance_id() + int(ceil(s.cones_n)) * 2 + int(s.cones_n > 1.0))
+	if key == _cone_key: return                    # nobody has moved one
+	_cone_key = key
 	for id in dressed:
 		var s: Stand = dressed[id]
 		if cp.distance_to(s.nose) > 1700.0: continue

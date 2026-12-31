@@ -19,7 +19,7 @@ var _warm := 1.0
 var focused := false:
 	set(v):
 		focused = v
-		_t = 0.0
+		_t = 0.0; set_process(true)
 var strip: ControlStrip          ## the metal strip with real controls under it, or null
 var bright := 0.72:              ## the brightness knob, 0..1
 	set(v): bright = clampf(v, 0.0, 1.0); if _mat: _mat.set_shader_parameter("brightness", lerpf(0.30, 1.70, bright))
@@ -30,6 +30,7 @@ var _t := 0.0
 var _last_px := Vector2.ZERO
 var _inside := false
 var on_screen: VisibleOnScreenNotifier3D
+static var stand_in := {}        ## a run without a picture has no view: tests write here which screens are in sight (screen -> true)
 
 func setup(panel_id: String) -> PanelScreen:
 	var d: Dictionary = PanelRegistry.P[panel_id]
@@ -43,7 +44,7 @@ func setup(panel_id: String) -> PanelScreen:
 	add_child(viewport)
 	content = make_content(panel_id)
 	viewport.add_child(content)
-	machine = Machine.new().setup(title, d.ctx, Vector2(res)); viewport.add_child(machine)
+	machine = Machine.new().setup(title, d.ctx, Vector2(res)); machine.screen = self; machine.state_changed.connect(func(_s: int) -> void: set_process(true)); viewport.add_child(machine)
 	_mesh = MeshInstance3D.new()
 	var q := QuadMesh.new(); q.size = size_m; _mesh.mesh = q
 	_mat = ShaderMaterial.new(); _mat.shader = preload("res://core/screen.gdshader")
@@ -57,9 +58,14 @@ func setup(panel_id: String) -> PanelScreen:
 	body.add_child(cs); body.set_meta("panel", self); add_child(body)
 	on_screen = VisibleOnScreenNotifier3D.new()
 	on_screen.aabb = AABB(Vector3(-size_m.x / 2, -size_m.y / 2, -0.02), Vector3(size_m.x, size_m.y, 0.04))
-	add_child(on_screen); bright = bright
+	on_screen.screen_entered.connect(set_process.bind(true)); add_child(on_screen); bright = bright
 	strip = ControlStrip.for_panel(self, PanelRegistry.P[panel_id].get("strip", {})); if strip: add_child(strip)
 	return self
+
+## Is this screen in the picture? Nothing has to be drawn for one that is not.
+func seen() -> bool: return on_screen.is_on_screen() if stand_in.is_empty() else stand_in.has(self)
+## Out of sight for certain. Without a window nothing is ever in sight: there the pages are still drawn when somebody asks for it.
+func hidden() -> bool: return not seen() and (not stand_in.is_empty() or DisplayServer.get_name() != "headless")
 
 ## Builds the panel's Control on its own (also used for flat screenshots).
 static func make_content(panel_id: String) -> Control:
@@ -89,13 +95,17 @@ func set_spec(spec: Dictionary) -> void:
 func set_fault(f: float) -> void:
 	_mat.set_shader_parameter("fault", clampf(f, 0.0, 1.0))
 
+## Asleep as long as nobody can see it and nothing is on its way: most of the screens of the tower stand in other rooms or behind the back.
 func _process(delta: float) -> void:
 	_clock += delta
 	while not _late.is_empty() and _late[0][0] <= _clock: _late.pop_front()[1].call()
 	var on := 0.0 if machine.dark() else 1.0
 	if _warm != on: _warm = move_toward(_warm, on, delta * (1.1 if on > 0.0 else 7.0)); _mat.set_shader_parameter("power", _warm * _warm)
 	_t -= delta
-	if _t <= 0.0 and on_screen.is_on_screen() and machine.state != Machine.S.FROZEN:
+	if _t > 0.0: return
+	if not seen():
+		if _late.is_empty() and _warm == on: set_process(false)
+	elif machine.state != Machine.S.FROZEN:
 		var live := focused or hovered or machine.busy()
 		_t = (1.0 / hz_max if hz_max > 0.0 else 0.0) if live else 1.0 / hz_idle
 		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -103,7 +113,7 @@ func _process(delta: float) -> void:
 ## A slow machine reacts late.
 func _soon(f: Callable) -> void:
 	if machine.lag <= 0.0: f.call()
-	else: _late.append([_clock + machine.lag, f])
+	else: _late.append([_clock + machine.lag, f]); set_process(true)
 
 func world_to_px(p: Vector3) -> Vector2:
 	var l := to_local(p)
@@ -111,7 +121,7 @@ func world_to_px(p: Vector3) -> Vector2:
 
 func set_hover(v: bool) -> void:
 	if hovered == v: return
-	hovered = v; _mat.set_shader_parameter("hover", 1.0 if v else 0.0)
+	hovered = v; set_process(true); _mat.set_shader_parameter("hover", 1.0 if v else 0.0)
 	if not v: machine.pointer_left()
 	if not v and _inside:
 		_inside = false

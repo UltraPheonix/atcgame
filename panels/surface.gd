@@ -32,6 +32,7 @@ var queue := []            ## departures waiting at the runway
 var banner := {}           ## {text, ac: {id: true}, pairs: runways it is about, urgent: bool}
 var plan := {}             ## route being built: {ac, cmd, via}
 var _t := 0.0
+var _due := 0.0                    ## what _t was set to, see PanelCommon.next_turn
 var _slow := 0.0
 var _screen: Node = null
 var _side_labels := KitLabels.new(1.15)
@@ -165,12 +166,24 @@ static func _ids(l: Array) -> Dictionary:
 
 func _process(d: float) -> void:
 	_t -= d; _slow -= d
-	if _t > 0.0 or (_screen and not _screen.on_screen.is_on_screen()): return
-	var step := maxf(d, 0.09 - _t); _t = 0.09
+	if _screen and not _screen.seen(): return
+	if _t > 0.0: _rest(1); return
+	_rest(9); _step = maxf(d, _due - _t); _due = PanelCommon.next_turn(_due, _t, 0.09); _t = _due
 	_scan(); if view == "follow": _follow()
-	main_view.live(step); for v in insets: v.live(step)
-	if side: _side_live()
-	if _slow <= 0.0: _slow = 0.4; top.queue_redraw(); _busiest(); _check_plan()
+	_part = -1
+	if d > 0.04: _rest(9)
+
+## The large map, the small windows and the lines around them follow one by one in the next pictures, so that none has to carry all of it.
+var _part := 99
+var _step := 0.09
+func _rest(n: int) -> void:
+	while n > 0 and _part <= insets.size():
+		if _part < 0: main_view.live(_step)
+		elif _part < insets.size(): insets[_part].live(_step)
+		else:
+			if side: _side_live()
+			if _slow <= 0.0: _slow = 0.4; top.queue_redraw(); _busiest(); _check_plan()
+		_part += 1; n -= 1
 
 func set_hover(ac: Aircraft) -> void:
 	if hover == ac: return

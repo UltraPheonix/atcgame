@@ -16,12 +16,15 @@ var allow := true:                     ## false hides it, whatever happens
 var _t := 0.0
 var _key := ""
 var _d := {}
+var _screen: PanelScreen               ## the screen of the tower it is on, if any
 
-func _ready() -> void: mouse_filter = Control.MOUSE_FILTER_STOP; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND; update()
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND; _screen = get_viewport().get_parent() as PanelScreen; update()
+	_t = 0.4 * fposmod(get_instance_id() * 0.618, 1.0)           # not all of them in the same picture
 func _process(dt: float) -> void:
 	if frozen: return
 	_t -= dt
-	if _t <= 0.0: _t = 0.4; update()
+	if _t <= 0.0 and (_screen == null or not _screen.hidden()): _t = 0.4; update()
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:

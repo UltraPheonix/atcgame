@@ -204,14 +204,33 @@ static func vline(ci: CanvasItem, x: float, y0: float, y1: float, col := LINE, w
 ## Returns the free pixels between fact and clock: [from, to], for lights().
 static func top(ci: CanvasItem, w: float, title: String, fact := "", k := 1.0, fact_col := DIM, dot := Color.TRANSPARENT, right := "clock", right_col := DIM) -> Array:
 	var h := TOP_H * k; ci.draw_rect(Rect2(0, 0, w, h), UP); hline(ci, 0, w, h - HAIR * 0.5)
+	var face: Variant = ci.get("clock_face") if right == "clock" else null
 	if right == "clock": right = clock_s()
 	var fs := int(S_FACT * k); var rw := width(right, fs) if right != "" else 0.0; var e := w - SIDE * k - rw
 	var ts := int(S_TITLE * k); var tw := minf(width(title, ts, true), e - SIDE * k); label(ci, Rect2(SIDE * k, 0, tw + 2.0, h), title, ts, ON, LEFT, true)
 	var x := SIDE * k + tw + 20.0 * k
 	if dot.a > 0.0 and fact != "": ci.draw_rect(Rect2(x, h * 0.5 - 5.0 * k, 11.0 * k, 11.0 * k), dot); x += 20.0 * k
 	if fact != "": var fw := minf(width(fact, fs), e - x - 14.0 * k); label(ci, Rect2(x, 0, fw + 2.0, h), fact, fs, fact_col); x += fw
-	if right != "": label(ci, Rect2(e - 1.0, 0, rw + 2.0, h), right, fs, right_col, RIGHT)
+	if face is Clock: face.put(Rect2(e - 21.0, 0, rw + 22.0, h), fs, right_col)
+	elif right != "": label(ci, Rect2(e - 1.0, 0, rw + 2.0, h), right, fs, right_col, RIGHT)
 	return [x + 20.0 * k, e - 18.0 * k]
+
+## The time at the end of a title line on a canvas of its own: every second only this is drawn again, not the page under it.
+class Clock extends Control:
+	var at := Rect2()
+	var px := 20
+	var col := Color.WHITE
+	var tail := false                ## only the seconds, ":24", behind a large time: `at` begins on the line the words stand on
+	var _shown := ""
+	func _init() -> void: name = "ClockFace"; mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func put(r: Rect2, size_px: int, c: Color) -> void:
+		if at != r or px != size_px or col != c: at = r; px = size_px; col = c; queue_redraw()
+	func says() -> String: return UiKit.clock_s() if not tail else UiKit.clock_s().right(3)
+	func look() -> void: if says() != _shown: queue_redraw()
+	func _draw() -> void:
+		_shown = says(); if at.size.x <= 0.0: return
+		if tail: UiKit.text(self, at.position, _shown, px, col)
+		else: UiKit.label(self, at, _shown, px, col, UiKit.RIGHT)
 
 ## Small square lights with a word, right to left from `x`: [["Radar", UiKit.GO], ...]. Returns where they begin.
 static func lights(ci: CanvasItem, x: float, mid: float, l: Array, k := 1.0) -> float:
