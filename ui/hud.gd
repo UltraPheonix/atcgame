@@ -227,7 +227,7 @@ class View extends Control:
 		for i in range(hud.lines.size() - 1, -1, -1):
 			var l: Dictionary = hud.lines[i]; var m: Dictionary = l.msg; var a := clampf(l.t, 0.0, 1.0)
 			var atc: bool = m.get("from") == "ATC"
-			var who: String = ("You" if m.get("player", false) else Airport.POSITION_NAMES.get(m.get("pos"), "Tower")) if atc else str(m.get("callsign", ""))
+			var who: String = ("You" if m.get("player", false) or m.get("boss", false) else Airport.POSITION_NAMES.get(m.get("pos"), "Tower")) if atc else str(m.get("callsign", ""))
 			var ls := UiKit.wrap(str(m.get("text", "")), _room(), 17)
 			var h := ls.size() * 23.0 + 8.0
 			var ww := 0.0

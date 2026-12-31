@@ -43,11 +43,16 @@ func late(id: String, text: String) -> bool:
 ## How long the line really takes, 0 = nobody will hear it
 func length(id: String, text: String) -> float: var k: String = _keys.get(id + text, ""); return float(Radio.voices.clip(k).get("length", 0.0)) if k != "" and Radio.voices != null else 0.0
 func play(id: String, e: Dictionary) -> void:
+	if c.hears(id) and not e.me and not c.away and (id == c.front or e.lvl >= 2): _caption(e)
 	if not SET.has(id) or not c.hears(id) or not RadioTalker.can_speak() or e.me and not Settings.get_v("audio/controller_voice"): return
 	var k: String = _keys.get(id + e.text, ""); if k == "": k = key_for(e.who, e.text, _way(id), e.lvl >= 2, 0)
 	if k == "": return
 	var s: Array = SET[id]; var l := _lane(id); var n := levels(); _level(id, n.get(id, {"db": -80.0, "side": 0}))
 	l.open(k, 1.0, maxf(1.2, (e.until - e.t) / maxf(1.0, Sim.time_scale)), e.me, false, {"kind": s[0], "behind": s[1], "behind_db": s[2], "far": s[3] + (0.12 if e.who.begins_with("engine") else 0.0), "set": s[4]})
+## What he hears on a channel can be read like the radio (Settings: radio subtitles). The four frequencies do that themselves
+func _caption(e: Dictionary) -> void:
+	var hud: Variant = Game.main.mods.get("hud") if Game.main != null and "mods" in Game.main else null; if hud == null: return
+	hud.lines.append({"msg": {"from": "PILOT", "callsign": e.name, "text": e.text}, "t": e.until - e.t + 3.0}); hud.lines = hud.lines.slice(-4)
 func _lane(id: String) -> RadioSpeaker:
 	if not lanes.has(id): var s := RadioSpeaker.new(); s.name = "Channel_" + id; s.voices = Radio.voices; add_child(s); lanes[id] = s
 	return lanes[id]
