@@ -31,14 +31,14 @@ static func of(p: Control, c: Dictionary, s: Dictionary) -> Array:
 		var z: Dictionary = b.slot(c, q); if z.is_empty(): continue
 		var l := options(b, c, z, a); if l.is_empty(): continue
 		out.append_array(_block(p, c, z, l, q == k))
-	if out.is_empty(): out.append({"label": "Choose the %s first" % ("stand" if t == "TAXI_GATE" else "runway") if k in ["entry", "route"] else "There is nothing to choose from now", "cols": 1, "keys": []})
+	if out.is_empty(): out.append({"label": "Choose the %s first" % ("stand" if t == "TAXI_GATE" else "runway") if k in ["entry", "route", "exit", "at", "name"] and not c.has("runway") else "There is nothing to choose from now", "cols": 1, "keys": []})
 	return out
 
 ## What can stand in a blank, the value of now among it
 static func options(b: Node, c: Dictionary, s: Dictionary, a: Aircraft, most := 0) -> Array:
 	var l: Array = s.options.duplicate(); var k := str(s.key)
 	match str(s.kind):
-		"heading": l = range(10, 361, 10).map(func(n): return {"value": n, "label": "%03d" % n}) + l
+		"heading": l = range(10, 361, 10).map(func(n): return {"value": n, "label": "%03d" % n}) + l.filter(func(o): return float(o.value) <= 0.0)
 		"letter": l = range(26).map(func(i): return {"value": String.chr(65 + i), "label": String.chr(65 + i)})
 		"miles": if l.is_empty(): l = (range(1, 13) if most > 0 else range(1, 21) + [25, 30, 35, 40]).map(func(n): return {"value": n, "label": str(n)})
 		"speed": if l.is_empty(): l = range(140, 251, 10).map(func(n): return {"value": n, "label": str(n)}) + [{"value": -1, "label": "Normal speed"}]

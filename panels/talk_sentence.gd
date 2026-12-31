@@ -58,7 +58,7 @@ static func full(f: String) -> String: return f + "0".repeat(3 - f.get_slice("."
 # ------------------------------------------------------------------ into lines
 const PAD := 10.0                        ## from the edge of a box to its word
 ## Letters, from line to line, how the lines are broken: the largest that fits. One size smaller and no more; a very long call then only gets narrower lines.
-const WAYS := [[48, 76.0, "clauses"], [48, 70.0, "clauses"], [32, 54.0, "clauses"], [32, 54.0, "orders"], [32, 54.0, "flow"], [32, 46.0, "flow"], [32, 41.0, "flow"]]
+const WAYS := [[48, 76.0, "clauses"], [48, 70.0, "clauses"], [32, 54.0, "clauses"], [32, 54.0, "orders"], [32, 54.0, "flow"], [32, 46.0, "flow"], [32, 40.0, "flow"], [32, 35.0, "flow"]]
 
 ## {fs, lh, rows: [[{s, x, w, t, k, st}]], over (it does not fit even so)}
 static func lay(groups: Array, w: float, room: float) -> Dictionary:

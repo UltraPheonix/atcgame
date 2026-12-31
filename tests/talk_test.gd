@@ -1,7 +1,7 @@
 extends "res://tests/work_test.gd"
 ## The radio glass of a desk (panels/talk_page.gd): every order of the desk and every blank of it has a way to it, at all three levels of help; no word is cut or lies on another one, not in the
 ## longest sentence either; a value the game has filled in can be chosen again; and what is said goes out by the bar on the metal alone.
-## --out=DIR [--shots=1,2,...] pictures of the states of the drawings (needs a display), --desk=GND for another desk, --long pictures of the longest sentences
+## --out=DIR [--shots=1,2,HEADING.hdg,...] pictures of the states of the drawings and of the choices for a word (needs a display), --desk=GND for another desk, --long pictures of the longest sentences
 
 var words: Array = []                    ## what was written on the glass since it was last looked at
 func _spy(ci: CanvasItem, p: Vector2, w: float, fs: int, t: String, full: String) -> void: if ci is Control and ci.get_parent() == talk: words.append({"of": ci, "r": Rect2(p.x, p.y - fs * 0.80, w, fs * 0.92), "t": t, "full": full, "fs": fs})
@@ -64,7 +64,7 @@ func _parts(t: String, where: String, blanks: Dictionary) -> void:
 			if way.is_empty(): continue
 			way.do.call(); reached[k] = true; blanks["%s/%s" % [t, k]] = true; await _look_hard("%s/%s" % [where, k])
 			var s: Dictionary = brain.slot(brain.cmd_of(t), k); var l: Array = talk.targets.filter(func(q): return q.id.begins_with("opt_") or q.id.begins_with("way_") or q.id.begins_with("pad_"))
-			if l.is_empty() and not s.is_empty() and not (s.kind == "traffic" and s.options.is_empty()) and k != "route": _bad("%s/%s: nothing to choose" % [where, k])
+			if l.is_empty() and not s.is_empty() and not (s.kind == "traffic" and s.options.is_empty()) and k != "route" and not words.any(func(w): return w.t.begins_with("Choose the ")): _bad("%s/%s: nothing to choose" % [where, k])
 	for k in todo: if not reached.has(k) and not brain.slot(brain.cmd_of(t), k).is_empty(): _bad("%s/%s: no way to this part" % [where, k])
 
 ## What stands in the sentence can be chosen again, also a value between the usual ones.
@@ -168,6 +168,8 @@ func _pictures(a: Dictionary) -> void:
 			"15": x = await _until_open(); talk.say("LIGHT")
 			"far": var l := Sim.aircraft.filter(func(q): return q.controller != desk and q.controller != &""); x = l[0]; Game.select(x)
 			"long": await _long(); continue
+			_ when "." in s: # --shots=HEADING.hdg: the choices for one word
+				x = _until(func(q): return Sim.available_commands(q, desk).any(func(d): return d.t == s.get_slice(".", 0) and d.enabled)); Game.select(x); if x != null: brain.erase(); brain.pick(s.get_slice(".", 0)); brain.open_blank(s.get_slice(".", 0), s.get_slice(".", 1))
 		if x == null and s != "0": print("nobody found for ", s); continue
 		await shot.call(s); Settings.set_v("game/help", a.get("help_level", "trainee"), false)
 	RenderingServer.render_loop_enabled = true; Settings.set_v("game/help", "trainee", false)

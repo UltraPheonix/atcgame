@@ -158,7 +158,7 @@ func _paint_say() -> void:
 	for i in q.rows.size():
 		var y: float = y0 + i * lh
 		for w: Dictionary in q.rows[i]:
-			said += w.s + " "; var b := Rect2(X + w.x, y + 1.0, w.w, minf(lh - 8.0, 68.0)); if not w.box: UiKit.label(on, Rect2(b.position, Vector2(b.size.x + 2.0, b.size.y)), w.s, fs, UiKit.DIM if sent else UiKit.TEXT); continue
+			said += w.s + " "; var b := Rect2(X + w.x, y + 1.0, w.w, clampf(lh - 8.0, 33.0, 68.0)); if not w.box: UiKit.label(on, Rect2(b.position, Vector2(b.size.x + 2.0, b.size.y)), w.s, fs, UiKit.DIM if sent else UiKit.TEXT); continue
 			var id := "word_%s_%s" % [w.t, w.k]; var here: bool = brain.editing == w.t and brain.blank == w.k and w.k != "" or _alone == w.t and w.k == "*"; var miss: bool = w.st == "open" and not here
 			if miss: UiKit.box(on, b, UiKit.WAIT_BG if hot != id or w.k == "" else _lit(UiKit.WAIT_BG), 3, UiKit.WAIT, 2)
 			else: UiKit.box(on, b, UiKit.ON if here and w.st != "open" else UiKit.WAIT if here else _lit(UiKit.UP3) if hot == id else UiKit.UP3, 3)
@@ -303,7 +303,7 @@ func _picks() -> void:
 	var t: String = _alone if _alone != "" and brain.current_slot().is_empty() else brain.editing; var c: Dictionary = brain.cmd_of(t); var s: Dictionary = brain.current_slot(); var y := low() + 18.0
 	var gone: bool = not s.is_empty() and not c.has(s.key) and not s.optional; var x := X + W; var r := _key_at("all_orders", Rect2(x - UiKit.width("All orders", S) - 28.0, y, UiKit.width("All orders", S) + 28.0, KEY_H), "All orders", all_orders); x = r.position.x - 8.0
 	var o := _out_name(); r = _key_at("take_out", Rect2(x - UiKit.width(o, S) - 28.0, y, UiKit.width(o, S) + 28.0, KEY_H), o, take_out); x = r.position.x
-	var head: String = Words.name_of(brain.desc(t), t) if s.is_empty() else Words.title(t, s.key); if gone: var m := Words.missing(t, s.key); head = "Still missing: " + m if UiKit.width("Still missing: " + m, 25, true) <= x - X - 24.0 else m.left(1).to_upper() + m.substr(1)
+	var head: String = Words.name_of(brain.desc(t), t) if s.is_empty() else Words.title(t, s.key) + (" to %s" % c.entry if s.key == "route" and str(c.get("entry", "")) != "" else " to stand %s" % c.stand if s.key == "route" and str(c.get("stand", "")) != "" else ""); if gone: var m := Words.missing(t, s.key); head = "Still missing: " + m if UiKit.width("Still missing: " + m, 25, true) <= x - X - 24.0 else m.left(1).to_upper() + m.substr(1)
 	UiKit.label(on, Rect2(X, y, x - X - 24.0, KEY_H), head, 25, UiKit.WAIT if gone else UiKit.ON, UiKit.LEFT, true); y += KEY_H + 12.0; if s.is_empty(): return
 	var l := Pick.of(self, c, s); var more := _also(c, s)
 	if not more.is_empty(): l.append({"label": "Also say", "cols": 3, "left": true, "keys": more}); if _height(l, 35.0) > END - y: l.pop_back()      # no room: it stands beside another word of the order

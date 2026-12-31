@@ -655,7 +655,7 @@ func advice() -> String:
 		if w != "": return w
 	return ""
 
-## Command screens the player can reach from where they stand. The shortcuts only work at a desk: away from it, run back.
+## Radio screens the player can reach from where they stand. The shortcuts only work at a desk: away from it, run back.
 ## p: only the desk of this position counts, because an aircraft hears nobody else.
 var desks: Array = []
 func add_desk(d: Object) -> void: desks.append(d)

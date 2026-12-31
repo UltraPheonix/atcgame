@@ -12,7 +12,7 @@
 4. Another order? All orders of your desk stand at the foot, each always in its own place. Bold is in your call. Faint does not work now: touch it, and you read why.
 5. *Or say instead* changes the order. *Add to this call* puts more into the same call: traffic, the wind, a question to the crew.
 6. Read the sentence once. Then press the wide bar *Say it* under the screen, or Space.
-7. Listen. Did the pilot repeat it wrong? Then you read *You said 27L, They answered 27R*. Touch *Correct the readback*, and say it at once.
+7. Listen. Did the pilot repeat it wrong? Then you read: You said 27L, they answered 27R. Touch *Correct the readback*, and say it at once.
 > Example: the pilot says 27R and you said 27L. That sounds like a small thing. It is the wrong runway.
 ## How much help?
 = *Easy* | The usual answer is chosen, and the words are filled in for you. You check and say it.
