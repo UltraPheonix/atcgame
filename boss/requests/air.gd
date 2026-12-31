@@ -6,7 +6,7 @@ const P := Aircraft.Phase
 # ================================================================== somebody has to change planes
 class Connect extends BossRequestKind:
 	const WALK := 480.0                      ## s from one door to the other, with bags and children
-	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); easy = true; weight = 1.2; points = 0.2      # the plane that waits has earned the rest already (BossGates.hold)
+	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); plane = true; easy = true; weight = 1.2; points = 0.2      # the plane that waits has earned the rest already (BossGates.hold)
 	func find() -> Dictionary:
 		var o := []
 		for i: Dictionary in b.gates._visits:
@@ -60,7 +60,7 @@ class Connect extends BossRequestKind:
 
 # ================================================================== the captain may not fly any longer
 class Hours extends BossRequestKind:
-	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); fig = "on_time"; weight = 1.1
+	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); plane = true; fig = "on_time"; weight = 1.1
 	func find() -> Dictionary:
 		var o := []
 		for v: Dictionary in b.gates._visits:
@@ -108,7 +108,7 @@ class Hours extends BossRequestKind:
 
 # ================================================================== everybody wants the fuel truck
 class Fuel extends BossRequestKind:
-	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); easy = true; fig = "on_time"; points = 0.3
+	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); plane = true; easy = true; fig = "on_time"; points = 0.3
 	func _line() -> Array: return b.ramp._queue("fuel").filter(func(u: Dictionary) -> bool: return Sim.by_id(u.id) != null)
 	func find() -> Dictionary:
 		var l := _line(); if l.size() < 3: return {}

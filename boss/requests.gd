@@ -19,7 +19,9 @@ const OPEN_MOST := {"easy": 2, "normal": 4, "hard": 5}
 const EVERY := {"easy": 600.0, "normal": 360.0, "hard": 285.0}      ## s from one new request to the next
 const PATIENCE := [50.0, 90.0]
 const LISTENS := 150.0                   ## s somebody stays on the line without an answer
-const SAME_KIND := 5400.0
+const SAME_KIND := 5400.0                ## s until somebody comes with the same matter again
+const SAME_PLANE := 2100.0               ## and with one that is about a plane: another plane, another airline
+const QUIET := 1200.0                    ## s that small matters hold back when something large has happened. After that the world wants something again
 const SAME_PARTY := 480.0
 const MOST_POINTS := 3.0                 ## an hour, up and down together
 const OWN := {"ramp": "Tomas", "liaison": "Grace", "bea": "Bea"}
@@ -206,7 +208,7 @@ func tick(dt: float) -> void:
 	for k: String in faith: var base := 0.0 if k.begins_with("airline:") else 50.0; faith[k] = move_toward(float(faith[k]), base, dt * 4.0 / 3600.0)
 	if not on: return
 	_next -= dt; if _next > 0.0 or not b.reports("liaison", ""): return
-	offer(); _next = float(EVERY.get(b.level, 360.0)) * b.rng.randf_range(0.65, 1.35)
+	var got := offer(); _next = float(EVERY.get(b.level, 360.0)) * b.rng.randf_range(0.65, 1.35) if not got.is_empty() else 75.0      # nobody had a reason just now: a little later perhaps
 ## Plain data with a time, so that it survives the evening being put away
 func soon(r: Dictionary, s: float, what: String) -> void: _soon.append({"t": b.time + s, "id": r.id, "what": what})
 func _tick(r: Dictionary, dt: float) -> void:
@@ -257,9 +259,9 @@ func _let_go(r: Dictionary, why: String) -> void: book.settle(r.word, "back", wh
 # ------------------------------------------------------------------ how often, and what fits now
 func offer() -> Dictionary:
 	if open().size() >= int(OPEN_MOST.get(b.level, 4)) or waiting().size() >= 2 or not b.fx_none("phones"): return {}
-	var large: bool = b.incidents.list.any(func(i: Dictionary) -> bool: return i.large); var first: bool = list.is_empty() and b.cfg.get("boss_first", false); var l := []; var sum := 0.0
+	var large: bool = b.incidents.list.any(func(i: Dictionary) -> bool: return i.large and b.time - float(i.t0) < QUIET); var first: bool = list.is_empty() and b.cfg.get("boss_first", false); var l := []; var sum := 0.0
 	for n: String in kinds:
-		var k: BossRequestKind = kinds[n]; if k.small and (large or b.director.phase == "breather") or first and not k.easy or b.time - _last.get(n, -1e9) < SAME_KIND: continue
+		var k: BossRequestKind = kinds[n]; if k.small and (large or b.director.phase == "breather") or first and not k.easy or b.time - _last.get(n, -1e9) < (SAME_PLANE if k.plane else SAME_KIND): continue
 		var f := k.find(); if f.is_empty() or b.time - _last.get(f.party, -1e9) < SAME_PARTY: continue
 		var w: float = k.weight * (2.5 if touches(f.ref) else 1.0); sum += w; l.append([n, w])
 	var x := b.rng.randf() * sum

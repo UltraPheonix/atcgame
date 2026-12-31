@@ -135,7 +135,7 @@ func _middle(k: String) -> void:
 # ------------------------------------------------------------------ an evening of them
 ## They ring by themselves for two hours: how often, about what, and nobody says the same thing twice in a row
 func _evening() -> void:
-	await fresh({"hour": 17.2, "seed": 9, "boss_bot": "nothing"}); b.phones.requests = q; q.on = true; var said := {}; var twice := 0; var most := [0]; var rings := [0]; b.rang.connect(func(_c: Dictionary) -> void: rings[0] += 1)
+	await fresh({"hour": 17.2, "seed": 9, "boss_bot": args.get("bot", "trust")}); b.phones.requests = q; q.on = true; var said := {}; var twice := 0; var most := [0]; var rings := [0]; b.rang.connect(func(_c: Dictionary) -> void: rings[0] += 1)
 	q.rang.connect(func(r: Dictionary) -> void: var n: int = q.open().size(); most[0] = maxi(most[0], n); print("     %s %-8s %s" % [b.clock(b.time), r.kind, q.name_of(r.party)]))
 	var t := b.time + 7200.0; var tick := 0
 	while b.time < t:
@@ -146,7 +146,7 @@ func _evening() -> void:
 		for w: String in b.talk.waiting.keys(): if b.talk.waiting[w].matter == "request": b.talk.decide(w, b.talk.waiting[w].options[0].id)
 	var n: int = q.list.size(); var kinds := {}; for r: Dictionary in q.list: kinds[r.kind] = kinds.get(r.kind, 0) + 1
 	print("  evening: %d requests in two hours, at most %d open, %s, ends %s" % [n, most[0], kinds, q.list.map(func(r: Dictionary) -> String: return r.state)])
-	ok(n >= 7 and n <= 26, "%d requests in two hours" % n); ok(kinds.size() >= 4, "only %s" % kinds); ok(most[0] <= 5, "%d at once" % most[0]); ok(twice == 0, "%d sentences were heard twice" % twice); ok(rings[0] >= n, "the telephone does not ring"); ok(b.phones._wait.is_empty(), "the nine old calls ring as well")
+	ok(n >= 12 and n <= 26, "%d requests in two hours" % n); ok(kinds.size() >= 4, "only %s" % kinds); ok(most[0] <= 5, "%d at once" % most[0]); ok(twice == 0, "%d sentences were heard twice" % twice); ok(rings[0] >= n, "the telephone does not ring"); ok(b.phones._wait.is_empty(), "the nine old calls ring as well")
 	var sum := 0.0; for e: Dictionary in b.day.entries: if str(e.text).begins_with("Kept: ") or str(e.text).begins_with("Not kept: "): sum += absf(e.points)
 	ok(sum <= 6.5, "%.1f points in two hours" % sum); await _page(q)
 	# the whole evening on paper, with the memory of the game
@@ -160,7 +160,7 @@ class Glass extends BossPanel:
 var lines := []
 func _heard(_ci: CanvasItem, p: Vector2, w: float, fs: int, s: String, full: String) -> void: lines.append([Rect2(p.x, p.y - fs * 0.74, w, fs * 0.78), s, full, fs])
 func _page(x: BossRequests) -> void:
-	var tree: SceneTree = Engine.get_main_loop(); BossMode.brain = b; var v := SubViewport.new(); v.size = Vector2i(800, 770); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var g := Glass.new(); g.size = v.size; v.add_child(g)
+	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; BossMode.brain = b; var v := SubViewport.new(); v.size = Vector2i(800, 770); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var g := Glass.new(); g.size = v.size; v.add_child(g)
 	for show: String in ["all", "me", "others", "over"]:
 		g.page.show = show; for i in 4: await tree.process_frame
 		UiKit.spy = _heard; lines.clear(); g.queue_redraw(); await tree.process_frame; await tree.process_frame; UiKit.spy = Callable(); ok(lines.size() > 4, "agreed, %s: nothing is written there" % show)

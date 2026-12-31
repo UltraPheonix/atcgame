@@ -9,6 +9,7 @@ var q: BossRequests
 var id := ""
 var small := true                        ## not while something large is going on
 var weight := 1.0
+var plane := false                       ## about one plane: the next one may come sooner, it is another plane
 var easy := false                        ## may be the first one of the first evening
 var fig := "people"                      ## the figure it touches
 var points := 0.6                        ## at most, when it is kept
