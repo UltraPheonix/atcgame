@@ -7,6 +7,7 @@ extends RefCounted
 const DIRS := [Vector2(1, -1), Vector2(1, 1), Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(0, 1),
 	Vector2(0.5, -1), Vector2(-0.5, -1), Vector2(0.5, 1), Vector2(-0.5, 1), Vector2(1, -0.5), Vector2(1, 0.5), Vector2(-1, -0.5), Vector2(-1, 0.5)]
 const NEVER := 40.0 ## from this weight on a fixed thing must not even be touched
+var glide := true   ## false: a block stands at its new place at once
 var state := {}     ## key -> {dir, len, off: Vector2 (drawn offset of the block centre), manual: Vector2 or null, age: s since it moved, rest: s until it looks again}
 
 func forget(alive: Dictionary) -> void:
@@ -41,7 +42,7 @@ func place(items: Array, bounds: Rect2, lens: Array, dt := 1.0, radius := 12.0, 
 				st.rest = 0.4
 				if not fresh and (bd != st.dir or bl != st.len): st.age = 0.0
 			st.dir = bd; st.len = bl; want = _offset(it.size, bd, lens[bl])
-		st.off = want if fresh or st.off == Vector2.ZERO else st.off.lerp(want, clampf(dt * 6.0, 0.0, 1.0))
+		st.off = want if fresh or not glide or st.off == Vector2.ZERO else st.off.lerp(want, clampf(dt * 6.0, 0.0, 1.0))
 		var r := Rect2(it.p + st.off - it.size * 0.5, it.size); var w := Rect2(it.p + want - it.size * 0.5, it.size)
 		out[it.key] = r; done.append(w.grow(radius * 0.2)); leads.append([it.p, attach(it.p, w)])
 	return out

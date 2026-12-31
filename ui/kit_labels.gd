@@ -32,6 +32,7 @@ func solve(bounds: Rect2, dt := 1.0, solid := [], lens := [20.0, 38.0, 64.0, 100
 	var fixed := items.filter(func(it): return it.o.has("at")); var free := items if fixed.is_empty() else items.filter(func(it): return not it.o.has("at")); for it in fixed: solid = solid + [[it.o.at, 90.0]]
 	tags.forget(alive); var far := 8.0
 	for it in items: far = maxf(far, float(it.o.get("r", 12.0)))
+	tags.glide = not big      # half way to its new place a name would lie on others; what keeps it from hopping about is _rest
 	rects = tags.place(free, bounds, lens.map(func(l): return l * k), dt, far * 1.4, solid)
 	for it in fixed: rects[it.key] = it.o.at
 	if big: _rest(items, solid, bounds, dt)

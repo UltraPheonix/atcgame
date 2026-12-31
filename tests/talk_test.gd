@@ -89,6 +89,13 @@ const LONG := {&"TWR": [["LAND", "EXIT", "TRAFFIC", "WIND", "CONTACT"], ["TAKEOF
 	&"GND": [["TAXI", "GIVE_WAY", "CONTACT", "ASK", "ROGER"], ["PUSHBACK", "ROGER", "CONTACT", "ASK"], ["TAXI_GATE", "GIVE_WAY", "ASK", "ROGER", "CONTACT"]],
 	&"APP": [["RADAR_CONTACT", "HEADING", "ALTITUDE", "SPEED", "APPROACH"], ["HEADING", "ALTITUDE", "SPEED", "APPROACH", "CONTACT"], ["TRAFFIC", "DIRECT", "ALTITUDE", "SPEED", "CONTACT"], ["RADAR_CONTACT", "TRAFFIC", "HEADING", "ALTITUDE", "SPEED"]], &"DEL": [["CLEARANCE", "ROGER", "ASK"]]}
 var shot := Callable()                   ## for the pictures
+func _say_all(l: Array) -> void:
+	brain.erase()
+	for t: String in l:
+		var d: Dictionary = brain.desc(t); if d.is_empty() or not d.enabled or not brain.cmd_of(t).is_empty(): continue
+		brain._add(d); var c: Dictionary = brain.cmd_of(t)
+		for s in brain.slots(c): if s.optional and not c.has(s.key) and not s.options.is_empty(): c[s.key] = s.options[-1].value; c._by[s.key] = "you"; brain._slot_cache.clear()
+	brain.close_editor(); brain.changed()
 func _long() -> void:
 	Settings.set_v("game/help", "trainee", false); var most := {}
 	for turn in 10:
@@ -96,11 +103,7 @@ func _long() -> void:
 			if q.controller != desk: continue
 			Game.select(q); if not talk.panel.mine(): continue
 			for i in LONG[desk].size():
-				brain.erase(); talk._all = q.id; for t: String in LONG[desk][i]:
-					var d: Dictionary = brain.desc(t); if d.is_empty() or not d.enabled or not brain.cmd_of(t).is_empty(): continue
-					brain._add(d); var c: Dictionary = brain.cmd_of(t)
-					for s in brain.slots(c): if s.optional and not c.has(s.key) and not s.options.is_empty(): c[s.key] = s.options[-1].value; c._by[s.key] = "you"; brain._slot_cache.clear()
-				brain.close_editor(); brain.changed(); if brain.stack.is_empty(): continue
+				talk._all = q.id; _say_all(LONG[desk][i]); if brain.stack.is_empty(): continue
 				var n: int = brain.preview().length(); if n <= most.get(i, [0])[0]: continue
 				await _look_hard("the long call %d" % i); most[i] = [n, brain.preview()]; if shot.is_valid(): await shot.call("long_%d" % i)
 		_run(30.0)
@@ -180,6 +183,7 @@ func _stage(s: String, a: Dictionary) -> Aircraft:
 			for i in 40: if not PanelCommon.sos(x) and not x.on_ground: _run(5.0)
 			_wrong(x); if brain._replies.has(x.id): brain._replies[x.id].real = Time.get_ticks_msec()
 			if s == "5": brain.fix()
+		"longest": x = _until(func(q): return q.phase == Aircraft.Phase.FINAL and PanelCommon.final_nm(q) > 5.0 if desk == &"TWR" else q.request in [&"CLEARANCE", &"TAXI"] or desk == &"APP" and q.is_arrival); Game.select(x); if x != null: _say_all(LONG[desk][0])
 		"7": x = _until(func(q): return q.request == &"CLEARANCE"); Game.select(x); if x != null: brain.open_blank("CLEARANCE", a.get("blank", "freq"))
 		"10": x = _until(func(q): return q.phase == Aircraft.Phase.TAKEOFF_ROLL); Game.select(x); brain.erase(); await _fresh_page(); talk.say("HOLD_POSITION")
 		"11": Settings.set_v("game/help", "expert", false); x = _until(func(q): return not q.on_ground); Game.select(x); brain.clear(); brain.pick("TRAFFIC")
