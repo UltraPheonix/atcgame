@@ -27,7 +27,7 @@ func run() -> Array:
 	same(a.wpm, 235, "his speed for the system voice"); same(rv.resolve({"speaker": 21}).voice, "Kate (Enhanced)", "a British woman"); same(rv.resolve({"speaker": 33}).voice, "Rishi", "an Indian man")
 	var b := rv.resolve({}); same([b.speaker, b.tempo, b.loudness, b.pitch], [16, 1.0, 0.0, 1.0], "nothing given")
 	b = rv.resolve({"speaker": 999, "tempo": 40, "loudness": 90, "pitch": 0}); ok(b.speaker < V.SPEAKERS.size() and b.tempo < 2.1 and b.loudness < 9 and b.pitch > 0.8, "nonsense is kept within limits: %s" % [b])
-	same(V.SPEAKERS.size(), 54, "speakers"); ok(V.SPEAKERS.all(func(s): return s.size() == 4 and s[1] in ["f", "m"] and s[3] in [1, 2, 3, 4]), "speaker table")
+	same(V.SPEAKERS.filter(func(s): return s.size() == 4).size(), 54, "speakers of Kokoro"); ok(V.SPEAKERS.all(func(s): return (s.size() == 4 or s.size() == 5 and V.SPEAKERS.find(s) > 53 and s[4] < 54) and s[1] in ["f", "m"] and s[3] in [1, 2, 3, 4]), "speaker table")
 	var used := {}
 	for i in V.SLOTS.size(): used[int(V.SLOTS[i].speaker)] = true
 	ok(used.size() == V.SLOTS.size(), "two pilots share a speaker"); ok(not used.has(int(V.PLAYER_VOICE.speaker)) and not V.STAFF_VOICES.values().any(func(s): return used.has(int(s.speaker))), "a pilot speaks with a controller's voice")

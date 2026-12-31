@@ -105,6 +105,9 @@ import sys, zipfile, plistlib, struct
 z = zipfile.ZipFile(sys.argv[1]); n = {i.filename: i for i in z.infolist()}; A = "Halden Tower.app/Contents/"; bad = []
 for f in ["Info.plist", "MacOS/Halden Tower", "_CodeSignature/CodeResources", "Resources/Halden Tower.pck", "Resources/CREDITS.md", "Resources/NOTICES.txt", "Resources/voices/voice_host.bin", "Resources/voices/voices.bin", "Resources/voices/LICENSE.txt", "Frameworks/libonnxruntime.dylib", "Frameworks/libsherpa-onnx-c-api.dylib"]:
     if A + f not in n: bad.append("missing: " + f)
+newer = [f for f in ["text.onnx", "sound.onnx", "tables.bin", "LICENSE.txt"] if A + "Resources/voices/phonon/" + f in n]
+if len(newer) not in (0, 4): bad.append("the newer voices are not complete: only " + ", ".join(newer))
+if not newer: print("ATTENTION: this app has no newer voices (Phonon), Kokoro speaks for everybody")
 for f in ["MacOS/Halden Tower", "Resources/voices/voice_host.bin"]:
     if A + f in n and not (n[A + f].external_attr >> 16) & 0o111: bad.append("cannot be started: " + f)
 p = plistlib.loads(z.read(A + "Info.plist"))
@@ -149,6 +152,9 @@ import os, struct, sys, zipfile
 z = zipfile.ZipFile(sys.argv[1]); n = {i.filename: i for i in z.infolist()}; A = "Halden Tower/"; bad = []; V = sys.argv[3]
 for f in ["Halden Tower.exe", "Halden Tower.pck", "CREDITS.md", "NOTICES.txt", "voices/voice_host.exe", "voices/onnxruntime.dll", "voices/sherpa-onnx-c-api.dll", "voices/voices.bin", "voices/LICENSE.txt"]:
     if A + f not in n: bad.append("missing: " + f)
+newer = [f for f in ["text.onnx", "sound.onnx", "tables.bin", "LICENSE.txt"] if A + "voices/phonon/" + f in n]
+if len(newer) not in (0, 4): bad.append("the newer voices are not complete: only " + ", ".join(newer))
+if not newer: print("ATTENTION: this game has no newer voices (Phonon), Kokoro speaks for everybody")
 def pe(b):      # signature, machine, subsystem
     o = struct.unpack_from("<I", b, 60)[0]; return (b[o:o + 4], struct.unpack_from("<H", b, o + 4)[0], struct.unpack_from("<H", b, o + 24 + 68)[0])
 def says(b, key):      # a line of the version resource

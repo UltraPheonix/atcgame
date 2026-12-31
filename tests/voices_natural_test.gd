@@ -54,7 +54,7 @@ func run() -> Array:
 	var ka := rv.prepare(atis, rv.resolve({"speaker": 3}), 5); while rv._sent.is_empty(): await tree.process_frame
 	var ku := rv.prepare("Going around, Meridian two one four.", who[1], 0); await wait_for(rv, [ku]); ok(rv.clip(ka).is_empty() or rv.clip(ku).is_empty() == false, "order"); var first := rv.clip(ka).is_empty()
 	await wait_for(rv, [ka]); ok(first, "an urgent line waits until the airport information is finished"); ok(rv.clip(ka).get("length", 0.0) > 25.0, "airport information of %.0f s" % rv.clip(ka).get("length", 0.0))
-	var mb := memory(rv.host.pid); print("  memory of the helper %d MB" % mb); ok(mb > 100, "its memory could not be measured (%d MB)" % mb); ok(mb < 700, "the helper takes %d MB" % mb)
+	var mb := memory(rv.host.pid); print("  memory of the helper %d MB" % mb); ok(mb > 100, "its memory could not be measured (%d MB)" % mb); ok(mb < (900 if RadioVoices.fresh_there else 700), "the helper takes %d MB" % mb)
 	# --- odd input never stops it
 	var odd := [rv.prepare("\t\n", who[0]), rv.prepare("??? ...", who[0]), rv.prepare("Zxqv Østby \u202e\u0007 {=} {=ˈ} {x} 🙂 [[volm 0]]", who[0]), rv.prepare("ab ".repeat(900), who[0], 9)]
 	rv.host._io.store_buffer(PackedByteArray([0, 255, 254, 9, 9, 10])); rv.host._io.store_buffer("say\t../../evil\t1\t1\t1.0\t1\t1\t0\t0:0\tx\nsay\tk\t1\t99\t1.0\t1\t1\t0\t0:0\tx\nsay\tk\t1\t1\t1.0\tnan\t1\t0\t0:0\tx\nsay\tk\nnonsense\n".to_utf8_buffer())
@@ -64,12 +64,14 @@ func run() -> Array:
 	# --- made ahead: a wrong guess is dropped
 	await wait_for(rv, [odd[3]]); var g := []; for i in 6: g.append(["Guess number %s." % RadioVoices.PLAYER_VOICE.names[0].repeat(i + 1), who[2]])
 	rv.foresee(&"t", g); await tree.create_timer(0.3).timeout; var before := rv.dropped; rv.foresee(&"t", [g[0]]); ok(rv.dropped - before >= 3, "only %d wrong guesses dropped" % (rv.dropped - before)); await wait_for(rv, [rv.prepare(g[0][0], g[0][1], 0)])
-	# --- the helper dies in the middle of a line: it is started again and nothing is lost; the second time the system voice takes over
-	for round in 2:
-		var k := [rv.prepare("The line that was being made, number %s." % ["one", "two"][round], who[0], 0), rv.prepare("And the next one, number %s." % ["one", "two"][round], who[1], 1)]
+	# --- the helper dies in the middle of a line: it is started again and nothing is lost; the second time Kokoro speaks for everybody, and then the system voice takes over
+	var rounds := 3 if RadioVoices.fresh_there else 2
+	for round in rounds:
+		var k := [rv.prepare("The line that was being made, number %s." % ["one", "two", "three"][round], who[0], 0), rv.prepare("And the next one, number %s." % ["one", "two", "three"][round], who[1], 1)]
 		while not rv._sent.has(k[0]): await tree.process_frame
 		OS.execute("/bin/kill", ["-9", str(rv.host.pid)]); await wait_for(rv, k)
-		ok(k.all(func(x): return not rv.clip(x).is_empty()), "round %d: a line is lost when the helper dies" % round); ok(rv.engine == (RadioVoices.Synth.NATURAL if round == 0 else rv._under), "round %d: engine %s" % [round, rv.engine_name()])
+		ok(k.all(func(x): return not rv.clip(x).is_empty()), "round %d: a line is lost when the helper dies" % round); ok(rv.engine == (RadioVoices.Synth.NATURAL if round < rounds - 1 else rv._under), "round %d: engine %s" % [round, rv.engine_name()])
+		ok(RadioVoices.fresh_there == (rounds == 3 and round == 0), "round %d: the newer voices are %s" % [round, "there" if RadioVoices.fresh_there else "gone"])
 	# --- gone with the game
 	rv.queue_free(); await tree.process_frame; await tree.process_frame
 	if "--long" in OS.get_cmdline_user_args(): await _long()

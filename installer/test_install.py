@@ -237,14 +237,14 @@ class Works:
         import plistlib
         A = "Halden Tower.app/Contents/"
         with zipfile.ZipFile(self.o / "HaldenTower-0.3.0.zip", "w") as z:
-            for f in ["MacOS/Halden Tower", "_CodeSignature/CodeResources", "Resources/Halden Tower.pck", "Resources/CREDITS.md", "Resources/NOTICES.txt", "Resources/voices/voice_host.bin", "Resources/voices/voices.bin", "Resources/voices/LICENSE.txt", "Frameworks/libonnxruntime.dylib", "Frameworks/libsherpa-onnx-c-api.dylib"]:
+            for f in ["MacOS/Halden Tower", "_CodeSignature/CodeResources", "Resources/Halden Tower.pck", "Resources/CREDITS.md", "Resources/NOTICES.txt", "Resources/voices/voice_host.bin", "Resources/voices/voices.bin", "Resources/voices/LICENSE.txt", "Resources/voices/phonon/text.onnx", "Resources/voices/phonon/sound.onnx", "Resources/voices/phonon/tables.bin", "Resources/voices/phonon/LICENSE.txt", "Frameworks/libonnxruntime.dylib", "Frameworks/libsherpa-onnx-c-api.dylib"]:
                 i = zipfile.ZipInfo(A + f); i.create_system = 3; i.external_attr = 0o100755 << 16; z.writestr(i, struct.pack("<II", 0xfeedfacf, 0x0100000c) + b"x" * 90)
             z.writestr(A + "Info.plist", plistlib.dumps({"CFBundleShortVersionString": "0.3.0"}))
         (self.o / "HaldenTower-0.3.0.dmg").write_bytes(b"image" * 9); self.facts("mac.txt", ("file", "HaldenTower-0.3.0.zip"), *([("image", "HaldenTower-0.3.0.dmg")] if dmg else []), **more)
     def windows(self, **more):
         def pe(sub): b = bytearray(400); b[:2] = b"MZ"; struct.pack_into("<I", b, 60, 128); b[128:132] = b"PE\0\0"; struct.pack_into("<H", b, 132, 0x8664); struct.pack_into("<H", b, 128 + 24 + 68, sub); return bytes(b) + b"".join((k + "\0" + v + "\0").encode("utf-16-le") for k, v in [("ProductName", "Halden Tower"), ("ProductVersion", "0.3.0.0")]) + b"\0" * 90
         with zipfile.ZipFile(self.o / "HaldenTower-0.3.0-Windows.zip", "w") as z:
-            for f in ["Halden Tower.exe", "Halden Tower.pck", "CREDITS.md", "NOTICES.txt", "voices/voice_host.exe", "voices/onnxruntime.dll", "voices/sherpa-onnx-c-api.dll", "voices/voices.bin", "voices/LICENSE.txt"]: z.writestr("Halden Tower/" + f, pe(2 if "Halden Tower.exe" in f else 3))
+            for f in ["Halden Tower.exe", "Halden Tower.pck", "CREDITS.md", "NOTICES.txt", "voices/voice_host.exe", "voices/onnxruntime.dll", "voices/sherpa-onnx-c-api.dll", "voices/voices.bin", "voices/LICENSE.txt", "voices/phonon/text.onnx", "voices/phonon/sound.onnx", "voices/phonon/tables.bin", "voices/phonon/LICENSE.txt"]: z.writestr("Halden Tower/" + f, pe(2 if "Halden Tower.exe" in f else 3))
         (self.o / "HaldenTower-0.3.0-Setup.exe").write_bytes(pe(2)); self.facts("windows.txt", ("file", "HaldenTower-0.3.0-Setup.exe"), ("zip", "HaldenTower-0.3.0-Windows.zip"), **more)
     def run(self, *a):
         p = subprocess.run([BASH, str(self.r / "tools/release.sh"), *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env={"PATH": f"{self.r}/bin:/usr/bin:/bin", "HOME": str(self.d), "GH_STATE": str(self.state), **BENV}); self.out = p.stdout; self.code = p.returncode; return self

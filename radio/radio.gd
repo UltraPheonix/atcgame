@@ -121,7 +121,7 @@ func begin() -> void: if _live: start_voices()
 func start_voices(force := false) -> void:
 	if voices != null: return
 	voices = RadioVoices.new(); voices.name = "Voices"; add_child(voices)
-	voices.enabled = bool(Settings.get_v("audio/voices")); voices.start(force)
+	voices.enabled = bool(Settings.get_v("audio/voices")); RadioVoices.fresh_on = bool(Settings.get_v("audio/new_voices")); voices.start(force)
 	for n in [&"RadioStby", &"RadioSpk", &"RadioL", &"RadioR"]: if AudioServer.get_bus_index(n) < 0: _add_bus(n)      # before the speakers take theirs: a bus can only send to an older one
 	for p in channels:
 		var s := RadioSpeaker.new(); s.name = "Speaker_" + String(p); s.voices = voices; s.by_itself = false; add_child(s); channels[p].speaker = s
@@ -804,7 +804,7 @@ func _on_state(s: int) -> void:
 
 func _on_settings() -> void:
 	if voices == null: return
-	voices.enabled = bool(Settings.get_v("audio/voices"))
+	voices.enabled = bool(Settings.get_v("audio/voices")); RadioVoices.fresh_on = bool(Settings.get_v("audio/new_voices"))
 	if not voices.enabled:
 		voices.drop_waiting()
 		for p in channels: channels[p].speaker.hush()

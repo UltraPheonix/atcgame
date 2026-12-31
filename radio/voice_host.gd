@@ -9,11 +9,14 @@ const PROTOCOL := 2
 const START_LIMIT := 40000        ## ms until it must have said "ready"
 const ANSWER_LIMIT := 90000       ## ms without any answer although lines are waiting
 const WORDS := ["res://radio/sounds.txt", "res://radio/words.txt"]      ## how words are spoken that the model's own lists do not know; the first entry counts
+const SPELLING := "res://radio/spelling.txt"                            ## words the newer voices have to be given in another spelling
+const PHONON := ["text.onnx", "sound.onnx", "tables.bin"]               ## the newer voices (Phonon 31M), in a folder "phonon" beside the model; without them Kokoro speaks for everybody
 const PIPE := 2048                ## bytes that may lie in the pipe of a careful() game
 const MODEL := ["voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt"]
 
 var is_ready := false
 var load_ms := 0
+var memory := 0                         ## MB, see ask_memory
 var pid := 0
 var waiting := {}                 ## key -> true, lines it has been given
 var _io: FileAccess
@@ -32,7 +35,7 @@ static func program(system: String) -> Array: return {"macOS": ["mac", "voice_ho
 ## A pipe of Windows holds 4096 bytes, and what does not fit is cut off without a word: there the game waits for the receipts of the helper.
 static func careful() -> bool: return OS.get_name() == "Windows"
 
-## {exe, model} or {} when the natural voices are not there. HALDEN_VOICES names another folder (tests).
+## {exe, model, phonon ("" = only Kokoro)} or {} when the natural voices are not there. HALDEN_VOICES names another folder (tests).
 static func find() -> Dictionary:
 	var mine := program(OS.get_name()); var tries := []
 	var env := OS.get_environment("HALDEN_VOICES")
@@ -49,24 +52,26 @@ static func find() -> Dictionary:
 	for t in tries:
 		var exe: String = t[0].path_join(mine[1]); var model: String = t[1]
 		if not FileAccess.file_exists(exe) or not MODEL.all(func(f): return FileAccess.file_exists(model.path_join(f))): continue
-		if FileAccess.file_exists(model.path_join("model.onnx")) or FileAccess.file_exists(model.path_join("model.int8.onnx")): return {"exe": exe, "model": model}
+		var newer := ""; for d in [model.path_join("phonon"), model.path_join("../phonon").simplify_path()]: if newer == "" and PHONON.all(func(f): return FileAccess.file_exists(d.path_join(f))): newer = d
+		if FileAccess.file_exists(model.path_join("model.onnx")) or FileAccess.file_exists(model.path_join("model.int8.onnx")): return {"exe": exe, "model": model, "phonon": newer}
 	return {}
 
 ## How many cores may speak: enough for a line in a fraction of a second, never all of them.
 static func threads(cores: int) -> int:
 	return clampi(cores / 2 - 1, 1, 6)
 
-static func build_args(model: String, out: String, words: String, log: String, cores: int, easy: bool, receipts := false) -> PackedStringArray:
+static func build_args(model: String, out: String, words: String, log: String, cores: int, easy: bool, receipts := false, phonon := "", spelling := "") -> PackedStringArray:
 	var a := PackedStringArray(["--model", model, "--out", out, "--threads", str(threads(cores)), "--log", log])
 	if words != "": a.append_array(["--words", words])
+	if phonon != "": a.append_array(["--phonon", phonon, "--spelling", spelling])
 	if easy: a.append_array(["--nice", "4"])                  # the picture goes first
 	if receipts: a.append("--receipts")
 	return a
 
 ## Our lists of pronunciations lie inside the game's own file, where another program cannot read it: a copy is put beside the clips.
-static func lay_out_words(folder: String) -> String:
-	var b := PackedByteArray(); var p := folder.path_join("words.lst")
-	for w in WORDS: b.append_array(FileAccess.get_file_as_bytes(w)); b.append(10)
+static func lay_out_words(folder: String, name_ := "words.lst", from: Array = WORDS) -> String:
+	var b := PackedByteArray(); var p := folder.path_join(name_)
+	for w in from: b.append_array(FileAccess.get_file_as_bytes(w)); b.append(10)
 	if FileAccess.get_file_as_bytes(p) != b:
 		var f := FileAccess.open(p, FileAccess.WRITE)
 		if f == null: return ""
@@ -75,7 +80,7 @@ static func lay_out_words(folder: String) -> String:
 
 func start(found: Dictionary, folder: String, words: String, receipts := careful()) -> bool:
 	var out := ProjectSettings.globalize_path(folder); _receipts = receipts
-	var p := OS.execute_with_pipe(found.exe, build_args(found.model, out, words, out.path_join("voice_host.log"), OS.get_processor_count(), OS.get_name() in ["macOS", "Windows"], _receipts), false)
+	var p := OS.execute_with_pipe(found.exe, build_args(found.model, out, words, out.path_join("voice_host.log"), OS.get_processor_count(), OS.get_name() in ["macOS", "Windows"], _receipts, found.get("phonon", ""), lay_out_words(folder, "spelling.lst", [SPELLING]) if found.get("phonon", "") != "" else ""), false)
 	if p.is_empty() or int(p.get("pid", 0)) <= 0: return false
 	_io = p.stdio; _err = p.stderr; pid = p.pid; _over = false; _started = Time.get_ticks_msec(); _heard = _started
 	return true
@@ -84,16 +89,20 @@ func alive() -> bool:
 	if pid > 0 and not _over: _over = not OS.is_process_running(pid)
 	return pid > 0 and not _over
 
-## One line to speak. how: raise and range (pitch and melody, 1 = as the voice is), air (how loud a breath is), rest [shortest, longest pause in s, 0 0 = as they come].
+## One line to speak. how: raise and range (pitch and melody, 1 = as the voice is), air (how loud a breath is), rest [shortest, longest pause in s, 0 0 = as they come],
+## fresh "/3/7" = voice 3 of the newer ones with the seed 7; `speaker` says the line when that goes wrong.
 ## False when the program is gone.
 func say(key: String, prio: int, speaker: int, tempo: float, text: String, how := {}) -> bool:
 	if waiting.is_empty(): _heard = Time.get_ticks_msec()
-	if not _send("say\t%s\t%d\t%d\t%.2f\t%s\t%s" % [key, prio, speaker, tempo, manner(how), text.replace("\t", " ").replace("\n", " ")]): return false
+	if not _send("say\t%s\t%d\t%d%s\t%.2f\t%s\t%s" % [key, prio, speaker, how.get("fresh", ""), tempo, manner(how), text.replace("\t", " ").replace("\n", " ")]): return false
 	waiting[key] = true
 	return true
 
 static func manner(how: Dictionary) -> String:
 	var rest: Array = how.get("rest", [0.0, 0.0]); return "%.2f\t%.2f\t%.2f\t%.2f:%.2f" % [how.get("raise", 1.0), how.get("range", 1.0), how.get("air", 0.03), rest[0], rest[1]]
+
+## Asks how much memory it uses; the answer, in MB, is in `memory` a moment later.
+func ask_memory() -> void: _send("mem")
 
 func drop(key: String) -> void:
 	if waiting.has(key): _send("drop\t" + key)
@@ -125,6 +134,7 @@ func poll() -> Array:
 		if f[0] == "ready" and f.size() >= 5:
 			if int(f[1]) != PROTOCOL: stop(); out.append(["gone", "it speaks another protocol"]); return out
 			is_ready = true; load_ms = int(f[4]); out.append(["ready"])
+		elif f[0] == "mem" and f.size() >= 2: memory = int(f[1])
 		elif f[0] == "got" and f.size() >= 2: _lying = maxi(0, _lying - int(f[1])); _pour()
 		elif f[0] == "done" and f.size() >= 5: waiting.erase(f[1]); out.append(["done", f[1], float(f[2]), int(f[3]), int(f[4])])
 		elif f[0] == "fail" and f.size() >= 3: waiting.erase(f[1]); out.append(["fail", f[1], f[2]])

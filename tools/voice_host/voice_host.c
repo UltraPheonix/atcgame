@@ -1,16 +1,17 @@
 /* voice_host: keeps the speech model loaded and turns lines of text into clips for the game (radio/voice_host.gd).
  *
- *   voice_host --model DIR --out DIR [--words FILE] [--threads N] [--nice N] [--log FILE] [--receipts] [--finish]
+ *   voice_host --model DIR --out DIR [--words FILE] [--phonon DIR [--spelling FILE]] [--threads N] [--nice N] [--log FILE] [--receipts] [--finish]
  *   voice_host --model DIR --phones [--words FILE]      reads "speaker text", writes the sounds; needs no speech engine
  *
  * One order a line on standard input, fields separated by tabs, UTF-8:
  *   say KEY PRIO SPEAKER TEMPO PITCH RANGE BREATH PAUSES TEXT      makes DIR/KEY.wav. Lower PRIO first; a long text makes way for an urgent one between two sentences.
+ *       SPEAKER = 0..53 of Kokoro, or 16/3/7: voice 3 of Phonon with the seed 7, and Kokoro's 16 if that goes wrong.
  *       BREATH = how loud a {breath} is, 0.03 on a radio. PAUSES = "0.10:0.25", the shortest and the longest pause between two groups of words, "0:0" = as they come.
  *       PITCH 1.25 = a quarter higher with the same colour, RANGE 1.10 = the melody a tenth wider. 1 and 1 leave the voice alone (bend.h).
  *   drop KEY                             forgets a line that is not needed any more
  *   ping WORD, quit
  * Answers on standard output:
- *   ready PROTOCOL SPEAKERS RATE LOAD_MS          part KEY N OF          done KEY SECONDS WORK_MS WAIT_MS          fail KEY REASON          pong WORD
+ *   ready PROTOCOL SPEAKERS RATE LOAD_MS VOICES_OF_PHONON          part KEY N OF          done KEY SECONDS WORK_MS WAIT_MS          fail KEY REASON          pong WORD
  *   got BYTES                            with --receipts: how much was read. The game on Windows writes no more than fits into the pipe (radio/voice_host.gd)
  *
  * It ends when standard input closes, when the program that started it is gone, or on "quit". It never uses the network, never starts
@@ -58,21 +59,26 @@
 #define MB_MOST 670             /* above this before any line */
 #define MB_FRESH 450            /* what it needs when it has just been started. If that is more on some computer, the three limits move up by as much, or it would start again and again */
 #define HEAD 56
+#define TAKES 4                 /* so often a line is tried with a voice of phonon.h */
+#define SYLLABLES 4.4           /* a second at tempo 1, pauses included: as fast as Kokoro at tempo 1 */
+#define SLOWEST 2.2             /* syllables a second without pauses: outside of this words were left out or said twice */
+#define FASTEST 9.0
+#define KEEP_MS 300000          /* Kokoro stays loaded so long after a line for one of its own voices */
 #define RADIO_LOSS -3.7         /* what the average voice loses between 300 and 3000 Hz, in dB */
 #define LEVEL_LUFS -23.0        /* every clip is equally loud; voices.gd adds what is missing to its own level */
 
 typedef struct { int32_t *codes; int n, cap; } Codes;
 typedef struct { double at; double pause; int breath; } Mark;          /* at = share of the run (0..1) where the pause belongs */
-typedef struct { Codes c; Mark mark[32]; int marks; double weight; double gap; } Run;
+typedef struct { Codes c; char *text; Mark mark[32]; int marks; double weight; double gap, own; } Run;      /* c for Kokoro, text for Phonon */
 typedef struct Job {
-  char key[65]; int prio, speaker, stop; double tempo, pitch, range, breath, rest_lo, rest_hi, t_in, work; long seq;
+  char key[65], *line; int prio, speaker, voice, stop; uint64_t seed; double tempo, pitch, range, breath, rest_lo, rest_hi, t_in, work; long seq;
   Run *run; int runs, done; float *pcm; size_t n, cap; struct Job *next;
 } Job;
 
 static Words words;
 static const SherpaOnnxOfflineTts *tts;
 static SherpaOnnxOfflineTtsConfig setup;
-static int rate = 24000, speakers = 0, out_fd = 1, finish = 0, receipts = 0;
+static int rate = 24000, speakers = 54, out_fd = 1, finish = 0, receipts = 0;
 static char out_dir[2048];
 static Job *jobs; static long seq; static int job_count, closing;
 static Job *current;
@@ -125,7 +131,10 @@ static void build_runs(Job *j, const char *text) {
   while (j->runs > 1 && !j->run[j->runs - 1].c.n) { free(j->run[j->runs - 1].c.codes); j->runs--; }
   free(p);
 }
-static void free_job(Job *j) { for (int i = 0; i < j->runs; i++) free(j->run[i].c.codes); free(j->run); free(j->pcm); free(j); }
+static void free_runs(Job *j) { for (int i = 0; i < j->runs; i++) { free(j->run[i].c.codes); free(j->run[i].text); } free(j->run); j->run = NULL; j->runs = j->done = 0; j->n = 0; }
+static void free_job(Job *j) { free_runs(j); free(j->pcm); free(j->line); free(j); }
+#include "plain.h"
+#include "phonon.h"
 
 /* ---------------------------------------------------------------- sound */
 static void grow(Job *j, size_t n) { if (j->n + n > j->cap) j->pcm = need(realloc(j->pcm, sizeof(float) * (j->cap = (j->n + n) * 3 / 2 + 24000))); }
@@ -167,15 +176,21 @@ static size_t find_pause(const float *s, size_t n, double want) {
   free(e);
   return hit < n ? hit : n;
 }
+static float trim(const float **s, size_t *n, double first, double last) {      /* what the model leaves empty at both ends. Returns the peak, 0 = nothing is there */
+  size_t w = (size_t)(0.005 * rate), a = 0, b = *n; float peak = 0;
+  for (size_t i = 0; i < *n; i++) if (fabsf((*s)[i]) > peak) peak = fabsf((*s)[i]);
+  if (peak < 1e-4f) return 0;
+  while (a + w < b && frame_rms(*s + a, w) < peak * first) a += w;
+  while (b > a + w && frame_rms(*s + b - w, w) < peak * last) b -= w;
+  a = a > 4 * w ? a - 4 * w : 0; b = b + 6 * w < *n ? b + 6 * w : *n; *s += a; *n = b - a; return peak;
+}
+static float *rests(const Job *j, const float *s, size_t *n, double *rest, float *quiet) {
+  uint32_t seed = 5381; for (const char *c = j->key; *c; c++) seed = seed * 33 + (unsigned char)*c;
+  double hi = j->rest_hi > 0 ? j->rest_hi : 9; return pauses(s, n, j->rest_lo, hi, j->rest_lo * 0.65 > 0.09 ? j->rest_lo * 0.65 : 0.09, seed, rest, quiet);
+}
 static void add_run(Job *j, Run *r, const float *s, size_t n) {
-  size_t w = (size_t)(0.005 * rate), a = 0, b = n; float peak = 0;
-  for (size_t i = 0; i < n; i++) if (fabsf(s[i]) > peak) peak = fabsf(s[i]);
-  if (peak < 1e-4f) return;
-  while (a + w < b && frame_rms(s + a, w) < peak * 0.004) a += w;          /* what the model leaves empty at both ends */
-  while (b > a + w && frame_rms(s + b - w, w) < peak * 0.0025) b -= w;
-  a = a > 4 * w ? a - 4 * w : 0; b = b + 6 * w < n ? b + 6 * w : n;
-  s += a; n = b - a; float *own = NULL;
-  if (j->rest_hi > 0) { uint32_t seed = 5381; for (const char *c = j->key; *c; c++) seed = seed * 33 + (unsigned char)*c; s = own = pauses(s, &n, j->rest_lo, j->rest_hi, j->rest_lo * 0.65 > 0.09 ? j->rest_lo * 0.65 : 0.09, seed); }
+  float peak = trim(&s, &n, 0.004, 0.0025), *own = NULL; if (peak <= 0) return;
+  if (j->rest_hi > 0 && j->voice < 0) s = own = rests(j, s, &n, NULL, NULL);
   size_t at = 0; double total = r->weight > 0 ? r->weight : 1;
   for (int i = 0; i < r->marks; i++) {
     Mark *m = &r->mark[i]; double x = m->at / total;
@@ -267,13 +282,43 @@ static long memory_mb(void) {
 #endif
 }
 #endif
+static double wanted;               /* when a line last asked for a voice of Kokoro itself */
 static long shift = 0;               /* measured once, at the start. Measured again after a renewal it would lift the limits each time */
 static void measure(void) { long mb = memory_mb() - MB_FRESH; shift = mb < 0 ? 0 : mb > 400 ? 400 : mb; }
+/* Kokoro, when it is needed: at the start if there are no other voices, else when somebody speaks who has no other voice, or when a line went wrong. */
+static int kokoro(void) {
+  if (tts) return 1;
+  double t = now_ms(); if (!(tts = SherpaOnnxCreateOfflineTts(&setup))) { fprintf(stderr, "the engine does not start\n"); return 0; }
+  static int first = 1; if (first) measure();
+  first = 0; fprintf(stderr, "the engine stands after %.0f ms, %ld MB\n", now_ms() - t, memory_mb());
+  if (SherpaOnnxOfflineTtsSampleRate(tts) != rate || SherpaOnnxOfflineTtsNumSpeakers(tts) != speakers) { fprintf(stderr, "this is not Kokoro 1.0\n"); return 0; }
+  return 1;
+}
 /* Only the thread that speaks uses the engine, so nothing else has to know. */
 static void renew(long mb) {
   double t = now_ms(); SherpaOnnxDestroyOfflineTts(tts); give_back(); long low = memory_mb(); tts = SherpaOnnxCreateOfflineTts(&setup);
   if (!tts) { fprintf(stderr, "the engine does not start again\n"); _exit(4); }                 /* the game starts the helper once more */
   fprintf(stderr, "engine started afresh in %.0f ms, %ld MB -> %ld MB (empty %ld MB, limits +%ld MB)\n", now_ms() - t, mb, memory_mb(), low, shift);
+}
+
+/* One run with a voice of phonon.h. A take that cannot be right (no end, far too short or too long for its words) is made again with another seed. 0 = it cannot be done.
+ * The pace is worked out from the first look: so many syllables, so much of it pauses, therefore the words have to be so much faster. */
+static int phonon_run(Job *j, Run *r) {
+  int syl = syllables(r->text);
+  for (int take = 0; take < TAKES && !j->stop; take++) {
+    double t0 = now_ms(), rest; size_t n; int ended; float quiet, *x = ph_speak(j->voice, r->text, j->seed + (uint64_t)take, &n, &ended); if (!x) return 0;
+    const float *s = x; double t1 = now_ms(); float peak = trim(&s, &n, 0.012, 0.012), *y = peak > 0 ? rests(j, s, &n, &rest, &quiet) : NULL; free(x);
+    double words = y ? (double)n / rate - rest : 0, pace = words > 0 ? syl / words : 0; const char *bad = !y ? "silence" : !ended ? "no end" : syl > 3 && pace < SLOWEST ? "too long" : syl > 3 && pace > FASTEST ? "too short" : rest > 0.6 * n / rate + 0.5 ? "too many pauses" : NULL;
+    if (!bad) {
+      double left = syl / (SYLLABLES * j->tempo) - rest, tempo = left > 0.2 * words ? words / left : 1.32; tempo = tempo < 0.87 ? 0.87 : tempo > 1.32 ? 1.32 : tempo;
+      size_t late = r->own > 0 ? find_pause(y, n, r->own / r->weight) : n;      /* the own callsign at the end: said without thinking, a little faster and softer */
+      for (size_t i = late, k = (size_t)rate / 50; i < n; i++) y[i] *= i - late < k ? 1 - 0.16f * (float)(i - late) / (float)k : 0.84f;
+      Bend b = bend_look(y, (int)n); b.quiet = quiet; float *z = bend_make(&b, (float)tempo, (float)j->pitch, (float)j->range, 1, (int)late, 1.10f, &n); bend_free(&b); add_run(j, r, z, n); free(z);
+      fprintf(stderr, "%s: voice %d take %d, %d syllables, %.1f a second, tempo %.2f, %.0f + %.0f ms\n", j->key, j->voice, take, syl, pace, tempo, t1 - t0, now_ms() - t1);
+    } else fprintf(stderr, "%s: voice %d take %d: %s (%d syllables, %.1f a second): %s\n", j->key, j->voice, take, bad, syl, pace, r->text);
+    free(y); if (!bad) return 1;
+  }
+  return j->stop;
 }
 
 static void *work(void *arg) {
@@ -285,14 +330,21 @@ static void *work(void *arg) {
       if (fresh) { pthread_cond_wait(&wake, &lock); continue; }
       struct timespec until; clock_gettime(CLOCK_REALTIME, &until); until.tv_sec += 2;
       if (pthread_cond_timedwait(&wake, &lock, &until) == 0 || jobs || closing) continue;
-      long mb = memory_mb(); if (mb > MB_IDLE + shift) { pthread_mutex_unlock(&lock); renew(mb); pthread_mutex_lock(&lock); }
+      long mb = memory_mb(); if (tts && ph.voices && now_ms() - wanted > KEEP_MS) { SherpaOnnxDestroyOfflineTts(tts); tts = NULL; give_back(); fprintf(stderr, "Kokoro is not needed any more, %ld MB -> %ld MB\n", mb, memory_mb()); }
+      else if (tts && mb > MB_IDLE + shift) { pthread_mutex_unlock(&lock); renew(mb); pthread_mutex_lock(&lock); }
       fresh = 1;
     }
     Job *j = jobs; for (Job *q = jobs; q; q = q->next) if (q->prio < j->prio || (q->prio == j->prio && q->seq < j->seq)) j = q;
     current = j; int stop = j->stop;
     pthread_mutex_unlock(&lock);
     const char *err = NULL; double t0 = now_ms(); Run *r = &j->run[j->done];
-    if (!stop && r->c.n) {
+    if (!stop && j->voice >= 0) {
+      fresh = 0;
+      if (!phonon_run(j, r)) {      /* then somebody else speaks, the whole line */
+        fprintf(stderr, "%s: Kokoro speaks instead\n", j->key); free_runs(j); build_runs(j, j->line); pthread_mutex_lock(&lock); j->voice = -1; current = NULL; pthread_mutex_unlock(&lock); continue;
+      }
+    } else if (!stop && r->c.n && !kokoro()) { if (!ph.voices) _exit(4); err = "Kokoro does not start"; }      /* the game starts the helper once more */
+    else if (!stop && r->c.n) {
       if (!fresh) { long mb = memory_mb(); if (mb > MB_MOST + shift || (mb > MB_BUSY + shift && j->prio > 0)) renew(mb); }
       fresh = 0;
       SherpaOnnxGenerationConfig g; memset(&g, 0, sizeof g);
@@ -300,7 +352,7 @@ static void *work(void *arg) {
       g.phoneme_codepoints = r->c.codes; g.phoneme_codepoints_lens = &len; g.phoneme_codepoints_num_sentences = 1;
       const SherpaOnnxGeneratedAudio *a = SherpaOnnxOfflineTtsGenerateWithConfig(tts, "", &g, NULL, NULL);
       if (!a || a->n <= 0 || !a->samples) err = "the engine gave nothing";
-      else if (j->pitch != 1 || j->range != 1) { size_t n; Bend b = bend_look(a->samples, a->n); float *s = bend_make(&b, 1, (float)j->pitch, (float)j->range, 0, &n); add_run(j, r, s, n); free(s); bend_free(&b); }
+      else if (j->pitch != 1 || j->range != 1) { size_t n; Bend b = bend_look(a->samples, a->n); float *s = bend_make(&b, 1, (float)j->pitch, (float)j->range, 0, a->n, 1, &n); add_run(j, r, s, n); free(s); bend_free(&b); }
       else add_run(j, r, a->samples, (size_t)a->n);
       if (a) SherpaOnnxDestroyOfflineTtsGeneratedAudio(a);
     }
@@ -327,12 +379,13 @@ static void order(char *line) {
   if (!strcmp(f[0], "say")) {
     if (n < 2 || !good_key(f[1])) { answer("fail\t?\tbad key"); return; }
     if (n < FIELDS) { answer("fail\t%s\ttoo few fields", f[1]); return; }
-    char *e1, *e2, *rest = strchr(f[8], ':'); long prio = strtol(f[2], &e1, 10), sp = strtol(f[3], &e2, 10); double tempo, pitch, range, breath, lo, hi; if (rest) *rest++ = 0;
+    char *e1, *e2, *rest = strchr(f[8], ':'), *more = strchr(f[3], '/'); long voice = -1; unsigned long long luck = 1; if (more) { *more++ = 0; if (sscanf(more, "%ld/%llu", &voice, &luck) < 1 || voice < 0 || voice >= ph.voices) voice = -1; }
+    long prio = strtol(f[2], &e1, 10), sp = strtol(f[3], &e2, 10); double tempo, pitch, range, breath, lo, hi; if (rest) *rest++ = 0;
     if (*e1 || *e2 || e1 == f[2] || e2 == f[3] || sp < 0 || sp >= speakers || !number(f[4], 0.4, 2.5, &tempo)) { answer("fail\t%s\tbad speaker or tempo", f[1]); return; }
     if (!number(f[5], 0.5, 2.0, &pitch) || !number(f[6], 0.0, 3.0, &range) || !number(f[7], 0.0, 0.5, &breath) || !rest || !number(f[8], 0.0, 3.0, &lo) || !number(rest, lo, 3.0, &hi)) { answer("fail\t%s\tbad manner", f[1]); return; }
-    Job *j = need(calloc(1, sizeof *j)); strcpy(j->key, f[1]); j->prio = (int)prio; j->speaker = (int)sp; j->tempo = tempo; j->pitch = pitch; j->range = range; j->breath = breath; j->rest_lo = lo; j->rest_hi = hi; j->t_in = now_ms();
-    build_runs(j, f[FIELDS - 1]);
-    if (!j->run[0].c.n) { answer("fail\t%s\tnothing to say", j->key); free_job(j); return; }
+    Job *j = need(calloc(1, sizeof *j)); strcpy(j->key, f[1]); j->prio = (int)prio; j->speaker = (int)sp; j->voice = (int)voice; j->seed = luck; j->line = need(strdup(f[FIELDS - 1])); j->tempo = tempo; j->pitch = pitch; j->range = range; j->breath = breath; j->rest_lo = lo; j->rest_hi = hi; j->t_in = now_ms();
+    if (j->voice >= 0) plain_runs(j, j->line); else { build_runs(j, j->line); wanted = now_ms(); }
+    if (!j->run[0].c.n && !j->run[0].text) { answer("fail\t%s\tnothing to say", j->key); free_job(j); return; }
     pthread_mutex_lock(&lock);
     Job *same = jobs; while (same && (strcmp(same->key, j->key) || same->stop)) same = same->next;
     int full = job_count >= JOBS_MAX;
@@ -347,6 +400,7 @@ static void order(char *line) {
     pthread_mutex_unlock(&lock);
     if (gone) { answer("fail\t%s\tdropped", key); free_job(gone); }
   } else if (!strcmp(f[0], "ping")) answer("pong\t%.200s", n > 1 ? f[1] : "");
+  else if (!strcmp(f[0], "mem")) answer("mem\t%ld", memory_mb());      /* tests/voices_speed_test.gd */
   else if (!strcmp(f[0], "quit")) _exit(0);
   else if (f[0][0]) answer("fail\t?\tunknown order");
 }
@@ -402,12 +456,12 @@ int main(int argc, char **argv) {
   SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);      /* no windows with errors in them: the game reads the log */
   setmode(0, O_BINARY); setmode(1, O_BINARY); setmode(2, O_BINARY); if (!(argv = win_words(&argc))) return 4;
 #endif
-  const char *model = value(argc, argv, "--model", NULL), *out = value(argc, argv, "--out", NULL), *own = value(argc, argv, "--words", NULL), *log = value(argc, argv, "--log", NULL);
+  const char *model = value(argc, argv, "--model", NULL), *out = value(argc, argv, "--out", NULL), *own = value(argc, argv, "--words", NULL), *more = value(argc, argv, "--phonon", NULL), *other = value(argc, argv, "--spelling", NULL), *log = value(argc, argv, "--log", NULL);
   int phones = arg(argc, argv, "--phones"), threads = atoi(value(argc, argv, "--threads", "2")), nice_by = atoi(value(argc, argv, "--nice", "0")); double t0 = now_ms();
   finish = arg(argc, argv, "--finish") != 0; receipts = arg(argc, argv, "--receipts") != 0;
-  if (!model || (!out && !phones)) { fprintf(stderr, "voice_host --model DIR --out DIR [--words FILE] [--threads N] [--nice N] [--log FILE] [--receipts] [--finish]\nvoice_host --model DIR --phones [--words FILE]\n"); return 2; }
+  if (!model || (!out && !phones)) { fprintf(stderr, "voice_host --model DIR --out DIR [--words FILE] [--phonon DIR [--spelling FILE]] [--threads N] [--nice N] [--log FILE] [--receipts] [--finish]\nvoice_host --model DIR --phones [--words FILE]\n"); return 2; }
 #ifdef _WIN32
-  static char whole_out[6600]; if (out) out = full_path(out, whole_out, sizeof whole_out);
+  static char whole_out[6600], whole_more[6600]; if (out) out = full_path(out, whole_out, sizeof whole_out); if (more) more = full_path(more, whole_more, sizeof whole_more);
 #else
   signal(SIGPIPE, SIG_IGN);
 #endif
@@ -437,11 +491,10 @@ int main(int argc, char **argv) {
 #endif
   setup.model.kokoro.model = keep[0]; setup.model.kokoro.voices = keep[1]; setup.model.kokoro.tokens = keep[2]; setup.model.kokoro.length_scale = 1.0f; setup.model.kokoro.lexicon = "";
   setup.model.num_threads = threads < 1 ? 1 : threads > 8 ? 8 : threads; setup.model.provider = "cpu"; setup.max_num_sentences = 1; setup.silence_scale = 1.0f;
-  tts = SherpaOnnxCreateOfflineTts(&setup);
-  if (!tts) { fprintf(stderr, "the engine does not start\n"); return 1; }
-  measure(); fprintf(stderr, "the engine stands, %ld MB\n", memory_mb());
-  rate = SherpaOnnxOfflineTtsSampleRate(tts); speakers = SherpaOnnxOfflineTtsNumSpeakers(tts);
-  answer("ready\t%d\t%d\t%d\t%.0f", PROTOCOL, speakers, rate, now_ms() - t0);
+  if (other && !spelling_load(other)) fprintf(stderr, "no words in %s\n", other);
+  if (more && ph_load(more, setup.model.num_threads)) fprintf(stderr, "%ld MB\n", memory_mb()); else ph.voices = 0;
+  if (!ph.voices && !kokoro()) return 1;
+  answer("ready\t%d\t%d\t%d\t%.0f\t%d", PROTOCOL, speakers, rate, now_ms() - t0, ph.voices);
   pthread_t w; pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 8u << 20);
   if (pthread_create(&w, &at, work, NULL) != 0) return 1;
   listen_to_orders(); pthread_join(w, NULL);

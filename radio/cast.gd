@@ -26,29 +26,30 @@ const ABOUT := [
 	[0.55, 0.93], [0.55, 0.93], [0.71, 1.07], [0.8, 1.06], [0.8, 1.00], [0.8, 1.06], [0.8, 1.04], [0.8, 0.95], [0.8, 0.96],      # 28.. Spanish, French, Indian, Italian
 	[0.35, 1.07], [0.8, 1.11], [0.25, 1.12], [0, 1.09], [0.55, 1.10], [0, 0.93], [0, 0.95], [0, 1.00],      # 37.. Japanese, Brazilian
 	[0.28, 1.10], [0.3, 0.97], [0.15, 1.00], [0, 0.96], [0.3, 0.97], [0.3, 0.93], [0, 0.96], [0.28, 0.92], [0, 0.98],      # 45.. Chinese, Spanish
+	[0.8, 1.0], [0.8, 1.0], [0.8, 1.0], [0.8, 1.0], [0.8, 1.0], [0.8, 1.0], [0.8, 1.0], [0.8, 1.0], [0.8, 1.0],      # 54.. French, German, Dutch, Polish, Scandinavian, Spanish
 ]
 ## Speakers that can be mixed up on a radio.
 const ALIKE := {2: [3], 3: [2, 7], 7: [3], 24: [26], 26: [24], 38: [39], 39: [38]}
 
 ## Where crews come from: airline -> share of accents. us and gb speak their own English, the others the light accent of somebody who flies in English every day.
 const HOME := {
-	"MBA": {"us": 80, "gb": 6, "es": 9, "in": 5}, "NTC": {"us": 86, "gb": 6, "fr": 8}, "ALB": {"gb": 38, "fr": 16, "it": 18, "es": 20, "us": 8},
-	"SKL": {"us": 84, "es": 10, "gb": 6}, "VTX": {"us": 66, "gb": 12, "in": 12, "es": 10}, "RDG": {"us": 92, "fr": 8}, "HBL": {"us": 82, "gb": 12, "fr": 6}, "SNT": {"us": 54, "es": 40, "gb": 6},
-	"PCR": {"jp": 42, "cn": 38, "gb": 14, "us": 6}, "AUR": {"it": 42, "es": 36, "fr": 22}, "NVC": {"us": 76, "es": 14, "gb": 10}, "BLW": {"us": 90, "gb": 10}, "": {"us": 84, "gb": 10, "es": 6}}
+	"MBA": {"us": 80, "gb": 6, "es": 9, "in": 5}, "NTC": {"us": 86, "gb": 6, "fr": 8}, "ALB": {"gb": 28, "fr": 14, "it": 11, "es": 12, "de": 12, "nl": 7, "pl": 6, "se": 6, "us": 4},
+	"SKL": {"us": 84, "es": 10, "gb": 6}, "VTX": {"us": 60, "gb": 10, "in": 10, "es": 8, "pl": 6, "de": 6}, "RDG": {"us": 92, "fr": 8}, "HBL": {"us": 78, "gb": 10, "fr": 6, "se": 6}, "SNT": {"us": 54, "es": 40, "gb": 6},
+	"PCR": {"jp": 42, "cn": 38, "gb": 14, "us": 6}, "AUR": {"it": 42, "es": 36, "fr": 22}, "NVC": {"us": 76, "es": 14, "gb": 10}, "BLW": {"us": 90, "gb": 10}, "": {"us": 78, "gb": 10, "es": 6, "de": 3, "se": 3}}
 ## The wording of a crew (Phraseology.style_of) pulls the accent the same way: 2 and 3 say "cheers" and "g'day", 4 is careful and polite.
 const LEAN := {2: {"gb": 5.0}, 3: {"gb": 8.0}, 4: {"in": 14.0, "jp": 1.5, "cn": 1.5}}
 
 ## Who flies in a foreign language takes a little more time for it, and is easier to understand.
-const CAREFUL := {"jp": 0.93, "cn": 0.91, "in": 0.97, "it": 0.96, "es": 0.97, "fr": 0.96}
+const CAREFUL := {"jp": 0.93, "cn": 0.91, "in": 0.97, "it": 0.96, "es": 0.97, "fr": 0.96, "de": 0.98, "pl": 0.96}
 
 ## Crews one gets to know by name (ac.tags.pilot), and the teams of the airport on the Tower frequency: speaker, tempo, pitch.
 const KNOWN := {
-	"Ellen Marsh": [9, 1.0, 1.0], "Tom Okafor": [18, 1.03, 0.97], "Rita Valdez": [28, 1.02, 1.0], "Hugo Brandt": [24, 0.96, 0.98], "Priya Nair": [31, 1.0, 1.0], "Walt Jennings": [13, 0.92, 0.95], "Dana Fox": [1, 1.0, 1.0],
-	"Gus Lindqvist": [25, 0.93, 0.96], "Marcy Doyle": [22, 1.0, 1.03], "Sam Whitfield": [27, 0.97, 1.0], "Ines Caldera": [28, 0.93, 1.05], "Oskar Lund": [24, 0.98, 1.03], "Beth Carrow": [0, 1.04, 1.02], "Marco Tessari": [36, 0.97, 1.0],
-	"Joanna Pike": [8, 1.05, 1.0], "Theo Grant": [15, 1.05, 1.0], "Lola Quist": [4, 1.04, 1.0], "Frank Dorsey": [12, 0.97, 0.97], "Nadia Ruzic": [35, 0.94, 0.97], "Abel Stone": [26, 0.92, 0.97], "Kim Harlan": [10, 1.02, 1.0],
+	"Ellen Marsh": [9, 1.0, 1.0], "Tom Okafor": [18, 1.03, 0.97], "Rita Valdez": [28, 1.02, 1.0], "Hugo Brandt": [55, 0.96, 0.98], "Priya Nair": [31, 1.0, 1.0], "Walt Jennings": [13, 0.92, 0.95], "Dana Fox": [1, 1.0, 1.0],
+	"Gus Lindqvist": [60, 0.93, 0.96], "Marcy Doyle": [22, 1.0, 1.03], "Sam Whitfield": [27, 0.97, 1.0], "Ines Caldera": [28, 0.93, 1.05], "Oskar Lund": [24, 0.98, 1.03], "Beth Carrow": [0, 1.04, 1.02], "Marco Tessari": [36, 0.97, 1.0],
+	"Joanna Pike": [8, 1.05, 1.0], "Theo Grant": [15, 1.05, 1.0], "Lola Quist": [4, 1.04, 1.0], "Frank Dorsey": [12, 0.97, 0.97], "Nadia Ruzic": [59, 0.94, 0.97], "Abel Stone": [26, 0.92, 0.97], "Kim Harlan": [10, 1.02, 1.0],
 	"Pete Novak": [13, 1.0, 1.0], "Lucy Amari": [7, 1.0, 1.02], "Dex Rowland": [15, 1.08, 0.97], "Ruth Calder": [5, 0.95, 0.98], "Milo Senn": [12, 1.0, 1.03], "Agnes Holt": [20, 0.96, 0.97], "Jory Pell": [18, 1.05, 1.03],
-	"Carla Benes": [28, 0.94, 0.97], "Rolf Easton": [27, 0.95, 0.96], "Tina Marlow": [1, 1.05, 1.03], "Kenji Arata": [41, 0.94, 1.0], "Mele Tuiasau": [38, 0.97, 0.97], "Stefan Vrba": [29, 0.90, 0.97], "Irina Solano": [35, 0.90, 1.03],
-	"Bruno Keller": [25, 0.92, 0.98], "Paula Winters": [7, 0.97, 0.97], "Yusuf Demir": [33, 0.93, 1.0], "Harriet Voss": [23, 1.0, 1.0], "Leo Marchetti": [36, 1.0, 1.04], "Old Benny Crane": [27, 0.86, 0.94], "Vera Stokes": [20, 0.93, 0.95], "Dr Paul Emmett": [13, 0.95, 0.96],
+	"Carla Benes": [28, 0.94, 0.97], "Rolf Easton": [27, 0.95, 0.96], "Tina Marlow": [1, 1.05, 1.03], "Kenji Arata": [41, 0.94, 1.0], "Mele Tuiasau": [38, 0.97, 0.97], "Stefan Vrba": [58, 0.90, 0.97], "Irina Solano": [35, 0.90, 1.03],
+	"Bruno Keller": [55, 0.92, 0.98], "Paula Winters": [7, 0.97, 0.97], "Yusuf Demir": [33, 0.93, 1.0], "Harriet Voss": [23, 1.0, 1.0], "Leo Marchetti": [36, 1.0, 1.04], "Old Benny Crane": [27, 0.86, 0.94], "Vera Stokes": [20, 0.93, 0.95], "Dr Paul Emmett": [13, 0.95, 0.96],
 	"Rescue 2": [18, 1.04, 0.98], "Coastguard 7": [9, 1.0, 0.97], "CHECK1": [27, 0.96, 0.98], "Ops 1": [28, 1.0, 1.0], "Snow team": [13, 0.96, 0.95], "Electrician": [36, 0.98, 0.97]}
 
 ## Everybody who works here or rings up. One voice on the radio, on the telephone and beside you.

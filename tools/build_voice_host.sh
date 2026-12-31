@@ -63,9 +63,9 @@ windows)      # it loads the engine itself when it runs (tools/voice_host/win.h)
 mac)
   [ -f $V/mac/libsherpa-onnx-c-api.dylib ] || die "run tools/get_voices.sh --for mac first"
   if [ $HOST = mac ] && [ "${1:-}" != mac ]; then
-    clang -arch arm64 -mmacosx-version-min=11.0 $WARN -I$V/include $SRC -o "$NEW" -L$V/mac -lsherpa-onnx-c-api -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../../Frameworks
+    clang -arch arm64 -mmacosx-version-min=11.0 $WARN -I$V/include $SRC -o "$NEW" -L$V/mac -lsherpa-onnx-c-api -lonnxruntime -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../../Frameworks
     codesign --force --identifier com.haldentower.voices --sign - "$NEW"
-  else zig cc -target aarch64-macos.11.0 $WARN -s -I$V/include $SRC -o "$NEW" -L$V/mac -lsherpa-onnx-c-api -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../../Frameworks; fi;;
+  else zig cc -target aarch64-macos.11.0 $WARN -s -I$V/include $SRC -o "$NEW" -L$V/mac -lsherpa-onnx-c-api -lonnxruntime -Wl,-rpath,@executable_path -Wl,-rpath,@executable_path/../../Frameworks; fi;;
 esac
 chmod 755 "$NEW"; mv -f "$NEW" "$OUT"; rm -rf "$NEWDIR"
 echo "built $OUT ($(wc -c < "$OUT" | tr -d ' ') bytes)"

@@ -18,6 +18,7 @@ const DEFAULTS := {
 	"audio/ambience": 0.7,
 	"audio/effects": 0.8,
 	"audio/voices": true,          # spoken radio
+	"audio/new_voices": true,      # the newer set of voices (Phonon), when its files are there; off = Kokoro speaks for everybody
 	"audio/controller_voice": true,# speak the player's own transmissions
 	"control/mouse_sens": 1.0,
 	"control/invert_y": false,

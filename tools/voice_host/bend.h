@@ -1,16 +1,16 @@
 /* Pitch, melody and pace of a finished piece of speech, with the colour of the voice left alone: pitch-synchronous overlap-add on the piece itself.
  * Own work, no foreign code. 24 kHz.
  *   Bend b = bend_look(x, n);                        finds the periods of the voice, once; most of the work
- *   float *y = bend_make(&b, tempo, pitch, range, keep, &count);
+ *   float *y = bend_make(&b, tempo, pitch, range, keep, late, faster, &count);
  *       tempo 1.1 = ten percent faster, pitch 1.25 = a quarter higher, range 0.6 = melody 0.6 times as wide (in semitones, around its middle),
- *       keep = pauses keep their length when the words get faster
+ *       keep = pauses keep their length when the words get faster; from sample `late` of the piece on it is said `faster` times as fast again (late = n: nothing)
  *   bend_free(&b); */
 #ifndef BEND_H
 #define BEND_H
 #define FRAME 120               /* 5 ms */
 #define DOWN 4                  /* the pitch is looked for at 6 kHz */
 
-typedef struct { const float *x; int n, frames, marks; float *level, *period, *gap; int *mark; char *voiced; float top, middle; } Bend;
+typedef struct { const float *x; int n, frames, marks; float *level, *period, *gap; int *mark; char *voiced; float top, middle, quiet; } Bend;      /* quiet: what is softer is a pause */
 
 static float alike(const float *x, int n, int a, int b, int w) {      /* how much the sound around a is the sound around b, -1..1 */
   double s = 0, p = 1e-9, q = 1e-9;
@@ -52,7 +52,7 @@ static void bend_periods(Bend *b) {
 static Bend bend_look(const float *x, int n) {
   Bend b; memset(&b, 0, sizeof b); b.x = x; b.n = n; int T = b.frames = n / FRAME + 1; b.level = many((size_t)T, 4); b.period = many((size_t)T, 4);
   for (int t = 0; t < T; t++) { double e = 0; int c = t * FRAME; for (int i = -240; i < 240; i++) if (c + i >= 0 && c + i < n) e += x[c + i] * x[c + i]; b.level[t] = (float)sqrt(e / 480); if (b.level[t] > b.top) b.top = b.level[t]; }
-  bend_periods(&b);
+  b.quiet = b.top * 0.02f; bend_periods(&b);
   float *f = many((size_t)T, 4); int nf = 0; for (int t = 0; t < T; t++) if (b.period[t] > 0) f[nf++] = (float)rate / b.period[t];
   qsort(f, (size_t)nf, sizeof(float), by_size); b.middle = nf ? f[nf / 2] : 150; free(f);
   /* marks: one in every period where there is voice, every 5 ms elsewhere */
@@ -76,15 +76,15 @@ static Bend bend_look(const float *x, int n) {
 }
 static void bend_free(Bend *b) { free(b->level); free(b->period); free(b->gap); free(b->mark); free(b->voiced); memset(b, 0, sizeof *b); }
 
-static float *bend_make(const Bend *b, float tempo, float pitch, float range, int keep, size_t *count) {
-  const float *x = b->x; int n = b->n, M = b->marks, room = (int)((float)n / (tempo < 1 ? tempo : 1) * 1.3f) + rate; float *out = many((size_t)room, 4), quiet = b->top * 0.02f;
+static float *bend_make(const Bend *b, float tempo, float pitch, float range, int keep, int late, float faster, size_t *count) {
+  const float *x = b->x; int n = b->n, M = b->marks, room = (int)((float)n / (tempo < 1 ? tempo : 1) * 1.3f) + rate; float *out = many((size_t)room, 4);
   int O = (int)((float)n / tempo * pitch * 2 / 40) + 64, N = 0, a = 0, last = -1, rev = 0, end = 0; int *at = many((size_t)O, sizeof(int)), *of = many((size_t)O, sizeof(int)); char *back = many((size_t)O, 1); double to = 0, ti = 0;
   while (M > 0 && ti < n && N < O && to < room - 1) {      /* which mark is heard at which moment */
     while (a + 1 < M && fabs(b->mark[a + 1] - ti) <= fabs(b->mark[a] - ti)) a++;
     int t = (int)(ti / FRAME); if (t >= b->frames) t = b->frames - 1;
     float step = b->gap[a]; if (b->voiced[a] && b->period[t] > 0) step = (float)rate / (b->middle * pitch * powf((float)rate / b->gap[a] / b->middle, range));
     rev = !b->voiced[a] && a == last ? !rev : 0;      /* the same noise twice sounds like a tone: every second time backwards */
-    at[N] = (int)(to + .5); of[N] = a; back[N++] = (char)rev; last = a; to += step; if (step < 8) step = 8; ti += step * (keep && b->level[t] < quiet ? 1.f : tempo);
+    at[N] = (int)(to + .5); of[N] = a; back[N++] = (char)rev; last = a; to += step; if (step < 8) step = 8; ti += step * (keep && b->level[t] < b->quiet ? 1.f : ti >= late ? tempo * faster : tempo);
   }
   for (int k = 0; k < N; k++) {
     int m = of[k], c = at[k], l = k ? c - at[k - 1] : 1, r = k + 1 < N ? at[k + 1] - c : FRAME, il = m ? b->mark[m] - b->mark[m - 1] : l, ir = m + 1 < M ? b->mark[m + 1] - b->mark[m] : r;

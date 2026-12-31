@@ -1,12 +1,12 @@
 class_name RadioVoices
 extends Node
-## Turns text into speech clips. First choice: natural voices (Kokoro, spoken by the helper program voice_host, see voice_host.gd).
+## Turns text into speech clips. First choice: natural voices (Phonon and Kokoro, spoken by the helper program voice_host, see voice_host.gd).
 ## Without its files the system synthesiser speaks: /usr/bin/say on macOS, espeak-ng on Linux (tests). Windows has nothing that writes clips without a shell:
 ## there the radio is text only then, and the settings page says so (state_words).
 ## Everything slow runs in child processes or threads. Text is passed as one argv entry or one line on a pipe, never through a shell.
 ##
 ## WHO SPEAKS   resolve(person, fast) -> who.   person = {speaker, tempo, loudness, pitch}, every field may be left out:
-##     speaker   0..53, see SPEAKERS (name, woman or man, accent, how good it is). 0-27 are American and British.
+##     speaker   see SPEAKERS (name, woman or man, accent, how good it is). 0-27 are American and British.
 ##     tempo     1.0 = ordinary radio speed, 1.2 = in a rush, 0.88 = tired
 ##     loudness  dB, 0 = ordinary, -4 = quiet, +3 = raised voice. All speakers are equally loud at 0.
 ##     pitch     1.0; 0.94 .. 1.06 makes a second person out of one speaker. Give the same number to RadioSpeaker.open().
@@ -29,7 +29,24 @@ const SPEAKERS := [
 	["dora", "f", "es", 2], ["alex", "m", "es", 2], ["siwis", "f", "fr", 3], ["alpha", "f", "in", 3], ["beta", "f", "in", 3], ["omega", "m", "in", 3], ["psi", "m", "in", 3], ["sara", "f", "it", 3], ["nicola", "m", "it", 3],
 	["jalpha", "f", "jp", 3], ["gongitsune", "f", "jp", 3], ["nezumi", "f", "jp", 2], ["tebukuro", "f", "jp", 3], ["kumo", "m", "jp", 2], ["pdora", "f", "br", 2], ["palex", "m", "br", 2], ["psanta", "m", "br", 1],
 	["xiaobei", "f", "cn", 1], ["xiaoni", "f", "cn", 1], ["xiaoxiao", "f", "cn", 1], ["xiaoyi", "f", "cn", 1], ["yunjian", "m", "cn", 1], ["yunxi", "m", "cn", 1], ["yunxia", "m", "cn", 1], ["yunyang", "m", "cn", 1], ["esanta", "m", "es", 1],
+	# from here on only the newer voices know them; the last number is the voice of Kokoro that speaks when their files are missing or a line goes wrong
+	["arnaud", "m", "fr", 3, 24], ["henrik", "m", "de", 3, 26], ["annika", "f", "de", 3, 20], ["rutger", "m", "nl", 3, 27], ["michal", "m", "pl", 3, 25], ["marta", "f", "pl", 3, 22], ["gustav", "m", "se", 3, 24], ["hanne", "f", "se", 3, 23], ["nuno", "m", "es", 3, 29],
 ]
+
+## The newer voices (Phonon 31M, files in VoiceHost.PHONON) by the number of the speaker they stand for: [voice in tables.bin, seed, how lively it is: 1 = as it comes].
+## Who has none here speaks with Kokoro. The number, and with it everything RadioCast knows about people, stays the same with and without these files.
+const FRESH := {
+	0: [0, 1, 1.15], 1: [1, 1, 1.15], 2: [2, 1, 1.15], 3: [3, 1, 1.15], 4: [4, 1, 0.93], 5: [5, 1, 1.15], 7: [6, 1, 1.15], 8: [7, 1, 1.05], 9: [8, 1, 1.15],      # Everly, Zoey, Hadley, Bryony, Marlowe, Harper, Imogen, Brooklyn, Juniper
+	10: [9, 1, 1.15], 11: [10, 1, 1.15], 12: [11, 1, 1.06], 13: [12, 1, 0.96], 14: [13, 1, 1.00], 15: [14, 1, 0.82], 16: [15, 1, 1.02], 17: [16, 1, 0.79], 18: [17, 1, 0.77],      # Pippa, Sterling, Reuben, Preston, Miles, Micah, Easton, Trevor, Russell
+	20: [18, 1, 1.15], 21: [19, 1, 1.15], 22: [20, 1, 1.11], 23: [21, 1, 1.13], 24: [22, 1, 0.68], 25: [23, 1, 0.87], 26: [24, 1, 1.15], 27: [25, 1, 0.82], 28: [26, 1, 1.15],      # Tilly, Delia, Maeve, Elodie-Rose, Edwin, Toby, Spencer, Hugh, Nerea
+	29: [27, 1, 1.15], 30: [28, 1, 1.15], 31: [29, 1, 0.82], 32: [30, 1, 1.02], 33: [31, 1, 1.02], 34: [32, 1, 1.03], 35: [33, 1, 1.15], 36: [34, 1, 0.92], 37: [35, 1, 0.86],      # Iker, Tiphaine, Priya, Shreya, Rahul, Aditya, Giulia, Luca, Yui
+	38: [36, 1, 1.15], 39: [37, 1, 1.00], 41: [38, 1, 1.15], 45: [39, 1, 0.95], 46: [40, 1, 1.15], 47: [41, 1, 0.84], 49: [42, 1, 0.89], 50: [43, 1, 1.15], 52: [44, 1, 0.55],      # Haruka, Rina, Kenji, Yerin, Mijin, Hyesun, Hyunwoo, Jinwoo, Kyungmin
+	54: [45, 1, 1.15], 55: [46, 1, 1.15], 56: [47, 1, 1.06], 57: [48, 1, 1.15], 58: [49, 1, 1.15], 59: [50, 1, 1.15], 60: [51, 1, 1.15], 61: [52, 1, 1.07], 62: [53, 1, 1.06],      # Arnaud, Henrik, Annika, Rutger, Michał, Marta, Gustav, Hanne, Nuno
+}
+static var fresh_there := false   ## the files are there
+static var fresh_on := true       ## the player wants them (setting audio/new_voices)
+static func kokoro_of(speaker: int) -> int: return SPEAKERS[speaker][4] if SPEAKERS[speaker].size() > 4 else speaker
+static func is_fresh(speaker: int) -> bool: return fresh_there and fresh_on and FRESH.has(speaker)
 
 const SAY := "/usr/bin/say"
 const CACHE := "user://voice"
@@ -123,11 +140,12 @@ static func profile(idx: int) -> Dictionary:
 	return d
 
 ## Turns a person or an old profile into what the engines need: {speaker, tempo, loudness, pitch, voice, wpm}. `fast` = speaking-rate multiplier.
-## The last two are for the system synthesiser, so that everybody has a voice of the right sex and country there as well.
+## voice and wpm are for the system synthesiser, so that everybody has a voice of the right sex and country there as well.
 func resolve(prof: Dictionary, fast := 1.0) -> Dictionary:
 	var p := person(prof); var tempo: float = p.tempo / p.pitch * fast; var old := prof if prof.has("names") else _stand_in(p.speaker)
+	var fresh: Array = FRESH[p.speaker] if is_fresh(p.speaker) else []
 	return {"voice": pick_voice(voices, old, _reserved(prof)), "wpm": int(round(BASE_WPM * tempo / 5.0)) * 5, "pitch": p.pitch, "speaker": p.speaker, "tempo": snappedf(tempo, 0.01), "loudness": p.loudness,
-		"raise": snappedf(prof.get("raise", 1.0), 0.01), "range": snappedf(prof.get("range", 1.0), 0.01), "air": float(prof.get("air", 0.03)), "rest": prof.get("rest", [0.0, 0.0])}
+		"raise": snappedf(prof.get("raise", 1.0), 0.01), "range": snappedf(prof.get("range", 1.0) if fresh.is_empty() else prof.get("melody", 0.8) * fresh[2], 0.01), "fresh": "" if fresh.is_empty() else "/%d/%d" % [fresh[0], fresh[1]], "air": float(prof.get("air", 0.03)), "rest": prof.get("rest", [0.0, 0.0])}
 
 ## Every field filled in and kept within what still sounds human.
 static func person(d: Dictionary) -> Dictionary:
@@ -175,16 +193,19 @@ func start(force := false, natural := true) -> void:
 
 func _start_host(found: Dictionary) -> void:
 	host = VoiceHost.new(); var words := VoiceHost.lay_out_words(CACHE)
-	natural_rev = (FileAccess.get_md5(words) + str(VoiceHost.PROTOCOL) + "level2").md5_text().left(8)
+	fresh_there = found.get("phonon", "") != ""
+	natural_rev = (FileAccess.get_md5(words) + (FileAccess.get_md5(VoiceHost.SPELLING) if fresh_there else "") + str(VoiceHost.PROTOCOL) + "level2").md5_text().left(8)
 	if host.start(found, CACHE, words): engine = Synth.NATURAL; trouble = ""
 	else: host = null; engine = _under; trouble = "start"; push_warning("Natural voices: %s cannot be started" % found.exe)
 
-## The helper has ended. Once it is started again; after that the system synthesiser speaks. No line is lost: they keep their keys.
+## The helper has ended. Once it is started again; when it ends a second time, or has never got ready, the newer voices stay out of it, and after that the system
+## synthesiser speaks. No line is lost: they keep their keys.
 func _host_gone(why: String) -> void:
 	_falls += 1; push_warning("Natural voices: %s" % why)
 	for k in _sent: var q: Dictionary = _sent[k]; q.at = Time.get_ticks_msec(); _state[k] = "wait"; _queue.append(q)
 	_sent.clear(); host = null; engine = _under
-	var found := VoiceHost.find() if _falls < 2 else {}
+	var newer := fresh_there; var found := VoiceHost.find() if _falls < (3 if newer else 2) else {}
+	if newer and not found.is_empty() and (_falls > 1 or not ready_to_speak): found.phonon = ""; push_warning("Natural voices: Kokoro speaks for everybody from now on")
 	if not found.is_empty(): _start_host(found)
 	if engine != Synth.NATURAL: trouble = "start"
 	if engine == Synth.NONE: drop_waiting(); ready_to_speak = false
@@ -290,7 +311,7 @@ func prepare(text: String, who: Dictionary, prio := 1) -> String:
 	return key
 
 static func key_of(eng: int, text: String, who: Dictionary) -> String:
-	var t := "%d|%s|%d|%s" % [eng, who.voice, who.wpm, text] if eng != Synth.NATURAL else "%d|%s|%d|%.2f|%s|%s" % [eng, natural_rev, who.speaker, who.tempo, VoiceHost.manner(who), text]
+	var t := "%d|%s|%d|%s" % [eng, who.voice, who.wpm, text] if eng != Synth.NATURAL else "%d|%s|%d%s|%.2f|%s|%s" % [eng, natural_rev, who.speaker, who.get("fresh", ""), who.tempo, VoiceHost.manner(who), text]
 	if absf(float(who.get("loudness", 0.0))) > 0.01: t += "|%.1f dB" % who.loudness
 	return t.md5_text()
 
@@ -361,7 +382,7 @@ func _best() -> int:
 	return bi
 
 func _tell(q: Dictionary) -> bool:
-	return host.say(q.key, q.prio, q.who.speaker, clampf(q.who.tempo * NATURAL_TEMPO, 0.5, 2.4), VoiceText.say(clean(q.text)), q.who)
+	return host.say(q.key, q.prio, kokoro_of(q.who.speaker), clampf(q.who.tempo * NATURAL_TEMPO, 0.5, 2.4), VoiceText.say(clean(q.text)), q.who)
 
 func _feed() -> void:
 	while not _queue.is_empty() and host.is_ready:

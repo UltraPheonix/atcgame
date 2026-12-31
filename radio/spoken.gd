@@ -19,6 +19,8 @@ const BUTTON := {Mood.RUSH: [0.10, 0.07], Mood.EMERGENCY: [0.25, 0.30], Mood.TIR
 ## Fear: how much higher the voice goes, and how much wider its melody. Made by the helper with the colour of the voice left alone (tools/voice_host/bend.h);
 ## `pitch` above only plays the clip a little faster, which sounds like a smaller person and not like a frightened one.
 const FEAR := {Mood.EMERGENCY: [1.25, 1.10], Mood.TENSE: [1.10, 1.0]}
+## How wide the melody of the newer voices is, 1 = as they come. They read lively, as for an advertisement; nobody talks like that on a frequency.
+const MELODY := {Mood.CALM: 0.74, Mood.RUSH: 0.70, Mood.TIRED: 0.60, Mood.TENSE: 0.95, Mood.EMERGENCY: 1.10, Mood.RELIEVED: 0.80}
 ## s, the shortest and the longest pause between two groups of words
 const REST := {Mood.CALM: [0.10, 0.25], Mood.RUSH: [0.05, 0.12], Mood.TIRED: [0.14, 0.32], Mood.TENSE: [0.08, 0.20], Mood.EMERGENCY: [0.20, 0.42], Mood.RELIEVED: [0.12, 0.30]}
 const AIR := 0.03                 ## how loud a breath is on the radio; in an emergency 0.08
@@ -55,6 +57,7 @@ static func in_mood(person: Dictionary, m: Mood) -> Dictionary:
 	p.mood = m; p.tempo = float(p.tempo) * lerpf(1.0, h[0], part if m != Mood.CALM else 1.0); p.pitch = float(p.pitch) * lerpf(1.0, h[1], part); p.loudness = float(p.get("loudness", 0.0)) + h[2] * part
 	p.breath = float(p.get("breath", 0.0)) * h[3]; p.uh = float(p.get("uh", 0.0)) * h[4]; p.commas = h[5]
 	if FEAR.has(m): p["raise"] = lerpf(1.0, FEAR[m][0], part); p["range"] = FEAR[m][1]
+	p.melody = MELODY[m] * lerpf(0.8, 1.0, inverse_lerp(0.6, 1.0, part))
 	p.rest = REST[m]; p.air = 0.08 if m == Mood.EMERGENCY else AIR; return p
 
 # ------------------------------------------------------------------ the line
@@ -77,11 +80,14 @@ static func _make(text: String, person: Dictionary, plain: bool) -> Dictionary:
 	var who := person.duplicate(); var s := text
 	if Radio.voices == null or Radio.voices.engine != RadioVoices.Synth.ESPEAK: s = join_letters(text)              # espeak would read ILS as a word
 	who.tempo = snappedf(clampf(float(who.get("tempo", 1.0)), 0.7, 1.3), 0.02); who.pitch = snappedf(float(who.get("pitch", 1.0)), 0.005)
-	if RadioCast.ABOUT.size() > int(who.speaker): who.tempo = snappedf(who.tempo * RadioCast.ABOUT[int(who.speaker)][1], 0.01)
+	if RadioCast.ABOUT.size() > int(who.speaker) and not RadioVoices.is_fresh(int(who.speaker)): who.tempo = snappedf(who.tempo * RadioCast.ABOUT[int(who.speaker)][1], 0.01)
 	if plain or not who.has("mood"): return {"text": s, "who": who}
 	var key := "%s|%s" % [text, who.speaker]; var words := text.split(" ", false).size(); var m: Mood = who.mood
-	if m != Mood.RUSH: s = group_figures(s)
+	var fresh := RadioVoices.is_fresh(int(who.speaker))
+	if m != Mood.RUSH and not fresh: s = group_figures(s)
 	if who.commas < 1.0: s = fewer_commas(s, key, who.commas)
+	if fresh: s = group_figures(s)                                # these voices need the groups to get every figure right, also in a hurry
+	if fresh and who.get("crew", false) and m != Mood.EMERGENCY and m != Mood.TENSE: s = own_name(s)
 	var room := Phraseology.duration(text) - 0.25 - words / (WPS * RadioVoices.NATURAL_TEMPO * float(person.tempo))       # s left over in the time the radio gives the line
 	if m == Mood.EMERGENCY and s.begins_with("Mayday"): s = s.replace("Mayday, mayday, mayday, ", "Mayday, mayday, mayday! ")
 	if who.uh > 0.0 and room > 0.45 and not "uh" in text.to_lower().replace(",", "").split(" ") and _roll(key + "uh") < who.uh:
@@ -117,6 +123,7 @@ static func group_figures(s: String) -> String:
 		var next := w[i + n] if i + n < w.size() else ""
 		if n > 3 and i > 1 and w[i - 1] == "level": w[i + 2] += ","
 		elif (n == 4 or n == 6) and next != "point" and (i == 0 or w[i - 1] != "point") and not next.begins_with("hundred") and not next.begins_with("thousand"): w[i + n / 2 - 1] += ","
+		elif n == 3 and i > 0 and w[i - 1] == "point": w[i] += ","      # "one three three point three, three five": the newer voices lose one of three equal figures otherwise
 		i += maxi(n, 1)
 	return " ".join(w)
 
@@ -133,6 +140,10 @@ static func fewer_commas(s: String, key: String, keep: float) -> String:
 	var out := p[0] + ", " + p[1]
 	for i in range(2, p.size()): out += (", " if _roll(key + "c%d" % i) < keep or p[i - 1].ends_with("mayday") or _named(p[i]) or _value(p[i].get_slice(" ", 0)) and _value(p[i - 1].get_slice(" ", p[i - 1].get_slice_count(" ") - 1)) else " ") + p[i]
 	return out
+
+## The own callsign at the end of an answer is said without thinking, a little faster and softer: {own} in front of it.
+static func own_name(s: String) -> String:
+	var at := s.rfind(", "); return s.left(at + 2) + "{own}" + s.substr(at + 2) if at > 0 and _named(s.substr(at + 2)) and not ". " in s.substr(at) else s
 
 ## "uh" while somebody looks something up: before the stand, the letter of the information, the altimeter, never before his own name and never inside a value.
 static func look_for_word(s: String, key: String) -> String:

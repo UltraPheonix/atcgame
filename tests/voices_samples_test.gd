@@ -11,7 +11,8 @@ var crews := {}
 const CREWS := {
 	"meridian": {"callsign": "MBA214", "airline": "MBA", "type": "A320", "voice": 0, "km": 3}, "skylark": {"callsign": "SKL1469", "airline": "SKL", "type": "B738", "voice": 1, "km": 12}, "crown": {"callsign": "PCR18", "airline": "PCR", "type": "B77W", "voice": 0, "km": 62},
 	"aurelia": {"callsign": "AUR72", "airline": "AUR", "type": "A333", "voice": 3, "km": 48}, "albatross": {"callsign": "ALB41", "airline": "ALB", "type": "B789", "voice": 2, "km": 35}, "harbor": {"callsign": "HBL4120", "airline": "HBL", "type": "AT76", "voice": 5, "km": 20},
-	"cessna": {"callsign": "N734KA", "airline": "", "type": "C172", "voice": 1, "km": 22}, "vertex": {"callsign": "VTX608", "airline": "VTX", "type": "B748", "voice": 8, "km": 5}, "ridgeline": {"callsign": "RDG3312", "airline": "RDG", "type": "CRJ9", "voice": 7, "km": 8}, "sunterra": {"callsign": "SNT640", "airline": "SNT", "type": "A321", "voice": 9, "km": 30}}
+	"cessna": {"callsign": "N734KA", "airline": "", "type": "C172", "voice": 1, "km": 22}, "vertex": {"callsign": "VTX608", "airline": "VTX", "type": "B748", "voice": 8, "km": 5}, "ridgeline": {"callsign": "RDG3312", "airline": "RDG", "type": "CRJ9", "voice": 7, "km": 8}, "sunterra": {"callsign": "SNT640", "airline": "SNT", "type": "A321", "voice": 9, "km": 30},
+	"preston": {"callsign": "MBA214", "airline": "MBA", "type": "A320", "voice": 0, "km": 9}, "russell": {"callsign": "SKL505", "airline": "SKL", "type": "B738", "voice": 1, "km": 3}, "luca": {"callsign": "AUR612", "airline": "AUR", "type": "A320", "voice": 3, "km": 13}, "micah": {"callsign": "NVC81", "airline": "NVC", "type": "A320", "voice": 1, "km": 6}}
 ## who, words, mood ("" = calm). who: a crew, "you", a co-worker (room), "phone:", "red:", "hall:", "desk:" + id
 const PIECES := {
 	"1_tower": [["skylark", "Halden Tower, morning, Skylark fourteen sixty niner, I L S runway two seven right, eight miles out."], ["you", "Skylark fourteen sixty niner, Halden Tower, good morning, number two behind an Airbus three twenty, wind two seven zero at eight, runway two seven right, cleared to land."],
@@ -28,11 +29,20 @@ const PIECES := {
 	"6_lines": [["phone:ops", "Ops here. We found a bird on 27L, two minutes, then the runway is yours again."], ["phone:fire", "Fire station. Two trucks are on the way to stand 14, we are there in 90 seconds.", "TENSE"], ["phone:terminal", "Terminal desk. There are 180 passengers waiting at gate B12, do you know when it moves?"], ["red:center", "Halden, this is Bay Center. We stop all traffic from the north for 15 minutes, there is a storm over Kelp."],
 		["hall:terminal", "Meridian flight two fourteen to Seattle is now ready at gate alpha four."], ["car", "Halden Tower, Ops one, holding short of two seven left at Charlie two, request to enter for a bird check."]],
 	"7_two_at_once": [["both", "Tower, Skylark fourteen sixty niner, ready for departure, two seven left.", "Halden Tower, Albatross forty one heavy, established I L S two seven right."], ["you", "Two at once. Skylark first, then Albatross, say again."]],
-	"8_information": [["atis", "Halden Bay International information Bravo, time zero niner three zero. Wind two six zero at eight. Visibility one zero. Scattered clouds one two thousand. Temperature one seven, dew point niner. Altimeter two niner niner two. I L S and visual approach in use, landing runway two seven right, departing runway two seven left. Advise on initial contact you have information Bravo."]]}
+	"8_information": [["atis", "Halden Bay International information Bravo, time zero niner three zero. Wind two six zero at eight. Visibility one zero. Scattered clouds one two thousand. Temperature one seven, dew point niner. Altimeter two niner niner two. I L S and visual approach in use, landing runway two seven right, departing runway two seven left. Advise on initial contact you have information Bravo."]],
+	# one minute of a shift with everybody in it, as the owner hears it each time the voices are changed. The number: seconds until the next one speaks
+	"9_everybody": [["desk:walter", "Meridian two fourteen, wind two six zero at one two, runway two seven left, cleared to land.", "CALM", 0.38], ["preston", "Two seven left, cleared to land, Meridian two fourteen.", "CALM", 0.75],
+		["russell", "Clear of two seven right at Golf four, holding short of two seven left, Ground on one two one point niner, Skylark five zero five.", "RUSH", 0.55], ["luca", "Halden Tower, good evening, Aurelia six one two, on the I L S for runway two seven right, seven mile final.", "CALM", 0.7],
+		["ingrid", "Can you take Ground for a minute? I have to call the fire station about the runway check.", "CALM", 0.6], ["micah", "Mayday, mayday, mayday, Halden Tower, Novus eighty one, engine failure, right engine, turning back, request runway two seven left, one hundred forty two on board.", "EMERGENCY", 0.3],
+		["desk:walter", "Novus eighty one, Halden Tower, roger mayday. Runway two seven left is yours, wind two six zero at one two.", "CALM", 0.45], ["truck", "Tower, fire chief, three trucks are at Alfa six, the foam is ready, we follow him down the runway as soon as he has passed.", "TENSE", 0.85],
+		["phone:airline", "This is the Meridian office. Flight two fourteen has forty two people with a connection at eight ten. Is there any chance of gate twelve?", "CALM", 0.7]]}
+## crews of that minute with the voice they always have there: [speaker, tempo, pitch]
+const VOICES := {"preston": [13, 1.0, 1.0], "russell": [18, 1.03, 0.99], "luca": [36, 1.0, 1.0], "micah": [15, 1.0, 1.0]}
 
 func _person(w: Array) -> Dictionary:
 	var who: String = w[0]; var p: Dictionary; var ac: Aircraft = null
 	if CREWS.has(who): ac = crews[who]; p = RadioCast.pilot(ac)
+	elif who == "truck": ac = crews.truck; p = RadioCast.staff("chief")
 	elif who == "car": ac = crews.car; p = RadioCast.pilot(ac)
 	elif who == "you": p = RadioCast.player()
 	elif who == "atis": p = RadioCast.desk(&"ATIS")
@@ -55,9 +65,11 @@ func run() -> Array:
 	var only := PackedStringArray(); for x in OS.get_cmdline_user_args(): if x.begins_with("--only="): only = x.trim_prefix("--only=").split(",")
 	for n in CREWS:
 		var d: Dictionary = CREWS[n]; var a := Ph.craft(d.duplicate().merged({"id": 10 + crews.size(), "controller": &"TWR", "engines_on": true, "on_ground": d.km < 6, "ias": 190.0, "pos": Vector3(d.km * 1000.0, 1500, 0)})); a.id = 10 + crews.size(); crews[n] = a; Sim.aircraft.append(a); RadioCast.pilot(a)
+		if VOICES.has(n): a.tags.mouth = VOICES[n] + [a.callsign]
 		print("  %-10s %s" % [n, RadioVoices.SPEAKERS[RadioCast.pilot(a).speaker]])
 	var ear := Camera3D.new(); tree.root.add_child(ear); ear.global_position = Audio.listener; ear.make_current()
 	var car := Ph.craft({"id": -101, "callsign": "Ops 1", "airline": "Ops", "type": "C172", "voice": 14}); car.id = -101; crews.car = car
+	var truck := Ph.craft({"id": -102, "callsign": "Fire", "airline": "Ops", "type": "C172", "voice": 14}); truck.id = -102; crews.truck = truck
 	var out := []
 	for name_ in PIECES:
 		if not only.is_empty() and not Array(only).any(func(o): return o in name_): continue
@@ -87,12 +99,12 @@ func _play(name_: String, items: Array) -> void:
 			if w.size() > 2 and w[2] == "EMERGENCY": s.alarm = true
 			sp.open(a.key, a.pitch, c.length + 0.3, w[0] == "you", true, s); await tree.create_timer(0.2).timeout
 			while sp._voice.playing or sp._up: await tree.process_frame
-			sp.close(); await tree.create_timer(randf_range(0.45, 0.8)).timeout; continue
+			sp.close(); await tree.create_timer(w[3] if w.size() > 3 else randf_range(0.45, 0.8)).timeout; continue
 		var id: String = w[0].get_slice(":", 1) if ":" in w[0] else w[0]; var by: StringName = StringName(way) if ":" in w[0] else &"room"
 		var seat: float = {"walter": -1.6, "ingrid": 1.8, "samuel": 2.6, "noor": -2.4, "june": 0.8, "olav": -0.9, "helena": 0.4}.get(id, 0.0); _direct(id, a, by, Audio.listener + Vector3(seat, 0.0, -1.2))
 		await tree.create_timer(0.3).timeout
 		while RadioTalker.busy(by): await tree.process_frame
-		await tree.create_timer(0.6).timeout
+		await tree.create_timer(w[3] if w.size() > 3 else 0.6).timeout
 	r.set_recording_active(false); var rec := r.get_recording()
 	for k in range(AudioServer.get_bus_effect_count(b) - 1, -1, -1):
 		if AudioServer.get_bus_effect(b, k) == r: AudioServer.remove_bus_effect(b, k)

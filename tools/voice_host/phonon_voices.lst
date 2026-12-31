@@ -1,0 +1,56 @@
+# The voices of gradium/phonon-voices (revision 6eb682034a8b7ddf8b0cc14664975b93f1bcb403) that are in tables.bin, in this order: ID, name, where from, sex, age, and the
+# number in RadioVoices.SPEAKERS that has this voice. RadioVoices.FRESH counts them from 0. None of the twelve invented characters.
+vjFyp2BcCyTlUmYb	Everly	en-us	f	Middle-age	0
+NbpkqMVS3CJeq2j8	Zoey	en-us	f	Adult	1
+bXwrkHhURL1VFJdG	Hadley	en-us	f	Middle-age	2
+gfP44RlHwr2kEwk7	Bryony	en-gb	f	Middle-age	3
+Bla6SbVMczYnOhfK	Marlowe	en-us	f	Young Adult	4
+4SZHfMpw-p46Ywgs	Harper	en-us	f	Adult	5
+gDT1nz7Ie36ZhL-C	Imogen	en-gb	f	Adult	7
+D6COLz20Hw7uh3UK	Brooklyn	en-us	f	Young Adult	8
+NIWIOv5vTi5eRMj8	Juniper	en-us	f	Young Adult	9
+uem82D50GRv2Dwma	Pippa	en-gb	f	Adult	10
+6MFfc37kq0sBjBjy	Sterling	en-us	m	Middle-age	11
+CF0NgaMwHMMrHZn0	Reuben	en-gb	m	Middle-age	12
+qIxlZ7Ei8KvWlyQH	Preston	en-us	m	Middle-age	13
+d9XCyhjo4JhkHF1d	Miles	en-us	m	Young Adult	14
+40QrMVgAxFiUnP9f	Micah	en-us	m	Young Adult	15
+LMDIYE0Oa377Qh6Z	Easton	en-us	m	Young Adult	16
+0zLApsZfVLLNaEGl	Trevor	en-us	m	Middle-age	17
+_6Aslh2DxfmnRLmP	Russell	en-us	m	Adult	18
+4rdlkbxRv4m3UQTW	Tilly	en-gb	f	Middle-age	20
+nGzMHMPAWGaJFHOo	Delia	en-us	f	Middle-age	21
+6PWnV0Nq4wu7RVBT	Maeve	en-gb	f	Adult	22
+y9bQqIDnyxwqK01t	Elodie-Rose	en-gb	f	Young	23
+zUCxzrOrugTSis03	Edwin	en-gb	m	Middle-age	24
+dME3IWyZBvmh1n1q	Toby	en-gb	m	Adult	25
+JOW0vchyswkQUMDS	Spencer	en-gb	m	Middle-age	26
+YyKcxPG7iIgS3jsK	Hugh	en-gb	m	Middle-age	27
+EQcQFGkYfMn5YJgx	Nerea	es-es	f	Middle-age	28
+t-_TS1e-0GzDAX02	Iker	es-es	m	Adult	29
+0fvH6XAKvA748v2v	Tiphaine	fr-fr	f	Middle-age	30
+jFWJL3QSYTW93PXP	Priya	hi-in	f	Young Adult	31
+kZLaGesrIKfpKwyV	Shreya	hi-in	f	Young Adult	32
+PvPzJDkSRwW4LuQK	Rahul	hi-in	m	Middle-age	33
+jVVCNYgum8HHwQ3e	Aditya	hi-in	m	Middle-age	34
+63hMklyfBFgOe0Im	Giulia	it-it	f	Young Adult	35
+BxI28qurKTzagdm8	Luca	it-it	m	Middle-age	36
+hbEXKABK1hUi4NQZ	Yui	ja-jp	f	Young Adult	37
+DKEh7gWf5QisCWB8	Haruka	ja-jp	f	Young Adult	38
+NzvUwgIwDOX0yHRH	Rina	ja-jp	f	Young Adult	39
+P9Jm4SxNHyfNo00n	Kenji	ja-jp	m	Middle-age	41
+m53CDWnTOObw46D8	Yerin	ko-kr	f	Young Adult	45
+H0WjBRkRqKpzxPh5	Mijin	ko-kr	f	Middle-age	46
+HCTEsoihszkrGi2w	Hyesun	ko-kr	f	Middle-age	47
+6IV9sp4Tw1mEQxLL	Hyunwoo	ko-kr	m	Middle-age	49
+aQtjZAz2UFAnBlsT	Jinwoo	ko-kr	m	Middle-age	50
+QXVwBfAKlTCQJyrp	Kyungmin	ko-kr	m	Middle-age	52
+aXMVwiUhITMrwPzd	Arnaud	fr-fr	m	Middle-age	54
+yyS1KYWs6mXoEw7D	Henrik	de-de	m	Adult	55
+p6Uutkyi3j2iNAUu	Annika	de-de	f	Adult	56
+7PHhi7FbtTtc6KqE	Rutger	nl-nl	m	Middle-age	57
+1JsurIoznDCTSXrT	Michał	pl-pl	m	Middle-age	58
+wzz1LszeW9kOSsYy	Marta	pl-pl	f	Middle-age	59
+Ziz51z9s7PXM52FN	Gustav	sv-se	m	Middle-age	60
+TpKpxbBelOMORwqI	Hanne	no-no	f	Young Adult	61
+fghJGlv90qu8OJ36	Nuno	es-es	m	Middle-age	62

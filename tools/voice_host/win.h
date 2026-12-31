@@ -91,6 +91,13 @@ static int load_engine(void) {
 #undef X
   return 1;
 }
+/* The onnxruntime.dll beside us, by its full name: it is the one the engine has loaded already */
+struct OrtApiBase;
+static const struct OrtApiBase *ph_library(void) {
+  wchar_t p[2200]; DWORD n = GetModuleFileNameW(NULL, p, 2100); wchar_t *e = n && n < 2100 ? wcsrchr(p, L'\\') : NULL; if (!e) return NULL;
+  wcscpy(e + 1, L"onnxruntime.dll"); HMODULE m = LoadLibraryExW(p, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  const struct OrtApiBase *(*get)(void) = m ? (const struct OrtApiBase *(*)(void))(void *)GetProcAddress(m, "OrtGetApiBase") : NULL; return get ? get() : NULL;
+}
 #define SherpaOnnxCreateOfflineTts p_SherpaOnnxCreateOfflineTts
 #define SherpaOnnxDestroyOfflineTts p_SherpaOnnxDestroyOfflineTts
 #define SherpaOnnxOfflineTtsGenerateWithConfig p_SherpaOnnxOfflineTtsGenerateWithConfig

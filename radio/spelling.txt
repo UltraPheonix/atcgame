@@ -1,0 +1,6 @@
+# Words the newer voices (Phonon) say wrong as they are written, and a spelling they say right. word, a tab, other spelling. Capitals make no difference.
+# Everything in here has been checked with a speech recogniser (tests/voices_lines_test.gd).
+niner	nine
+alfa	Alpha
+altimeter	al timiter
+altimeters	al timiters

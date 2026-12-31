@@ -12,6 +12,8 @@ const MAC := {"mac/voice_host.bin": "Contents/Resources/voices", "mac/libsherpa-
 const WINDOWS := {"windows/voice_host.exe": "voices", "windows/sherpa-onnx-c-api.dll": "voices", "windows/onnxruntime.dll": "voices"}
 const MODEL := ["voices.bin", "tokens.txt", "lexicon-us-en.txt", "lexicon-gb-en.txt", "LICENSE.txt"]      # a file without an ending would be taken for a program and signed
 
+const NEWER := ["text.onnx", "sound.onnx", "tables.bin", "LICENSE.txt"]                                  # Phonon, in a folder of its own; without it Kokoro speaks for everybody
+
 func _get_name() -> String: return "Natural voices"
 
 func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _flags: int) -> void:
@@ -20,6 +22,9 @@ func _export_begin(features: PackedStringArray, _debug: bool, _path: String, _fl
 	var root := ProjectSettings.globalize_path(FROM); var files := MAC.duplicate() if mac else WINDOWS.duplicate(); var to := "Contents/Resources/voices" if mac else "voices"
 	for f in MODEL: files["model/" + f] = to
 	files["model/model.onnx" if FileAccess.file_exists(root + "model/model.onnx") else "model/model.int8.onnx"] = to
+	for f in NEWER: files["phonon/" + f] = to + "/phonon"
+	if not NEWER.all(func(f): return FileAccess.file_exists(root + "phonon/" + f)):
+		print("Natural voices: the newer ones (Phonon) are NOT in this app: run tools/get_voices.sh"); for f in NEWER: files.erase("phonon/" + f)
 	var missing := files.keys().filter(func(f): return not FileAccess.file_exists(root + f))
 	if not missing.is_empty():
 		print("Natural voices are NOT in this app (missing %s): run tools/get_voices.sh --for %s and tools/build_voice_host.sh %s" % [", ".join(missing), "mac" if mac else "windows", "mac" if mac else "windows"]); return

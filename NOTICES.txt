@@ -24,6 +24,10 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+==== Phonon 31M and its voices, by Gradium (natural voices)
+
+Apache License 2.0. The full text lies beside the files: Contents/Resources/voices/phonon/LICENSE.txt in the Mac app, voices\phonon\LICENSE.txt on Windows. The files were changed for this game: the networks are converted to ONNX, one of them with 8-bit tables, and the voices in use are put into one file. See CREDITS.md.
+
 ==== sherpa-onnx, Kokoro 1.0 and Misaki word lists (natural voices)
 
 Apache License 2.0. The full text lies beside the voices: Contents/Resources/voices/LICENSE.txt in the Mac app, voices\LICENSE.txt on Windows.
