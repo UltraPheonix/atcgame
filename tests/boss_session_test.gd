@@ -53,7 +53,7 @@ func _grace() -> void:
 			"talk": h.talk_to("ingrid"); b.talk.speak("ingrid", b.talk.can("ingrid")[0].id)
 	print("  Grace: %s, the boss did %s himself, %.0f minutes, at most %d open" % [seen, l.done, (b.time - t0) / 60.0, most]); ok(not l.on, "the lesson does not end"); ok(b.time - t0 < 660.0, "it takes %.0f minutes" % ((b.time - t0) / 60.0)); ok(l.done.size() >= 5, "only %s count as done" % [l.done]); ok(bool(Settings.get_v("boss/taught")), "he has to do it again tomorrow")
 
-func _opened(b: BossBrain) -> Array: var l: Array = b.incidents.list.filter(func(i: Dictionary) -> bool: return i._k.src != "plane").map(func(i: Dictionary) -> String: return "%02d %s %d" % [i.n, i.kind, i.stage]); l.sort(); return l
+func _opened(b: BossBrain) -> Array: var l: Array = b.incidents.list.filter(func(i: Dictionary) -> bool: return i._k.src != "plane" and i.kind != "flat_tyre").map(func(i: Dictionary) -> String: return "%02d %s %d" % [i.n, i.kind, i.stage]); l.sort(); return l
 func _picture(b: BossBrain) -> Dictionary: return {"open": _opened(b), "seat": b.staff.seat.duplicate(), "trust": b.trust.given().map(func(r: Dictionary) -> String: return r.id), "money": b.upkeep.spent, "count": b.after.count.duplicate(), "after": b.after.list.map(func(a: Dictionary) -> String: return a.title), "faith": b.phones.trust.duplicate(), "slots": b.upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state in ["planned", "walking", "working"]).size(), "closed": Sim.closed_runways.has("09L/27R")}
 func _home_and_back() -> void:
 	var b := BossMode.brain; if b == null: return

@@ -30,7 +30,7 @@ static func of(b: BossBrain) -> Dictionary:
 		var c := q.duplicate(); if q.state != "planned": c.t1 = b.time + maxf(60.0, float(c.t1) - float(c.t0)); c.t0 = b.time      # begun: it is taken up again at once, however long ago that was
 		c.state = "planned"; s.slots.append(c)
 	for i: Dictionary in b.incidents.list:
-		if i._k.src == "plane" or i.kind == "flat_tyre": s.last.append({"title": i.title, "outcome": "It landed safely while you were away.", "ending": "good", "t1": b.time}); continue
+		if i._k.src == "plane" or i.kind == "flat_tyre": s.last.append({"title": i.title, "outcome": "The tyre was changed while you were away." if i.kind == "flat_tyre" else "It landed safely while you were away.", "ending": "good", "t1": b.time}); continue
 		var o := _pick(i, OPEN); o.kind = i.kind; o.n = i.n; o.age = b.time - i.t0; o.ref = i.ref.duplicate(); o.ref.ac_id = 0; o.ref.callsign = ""; o.needs = i._needs.map(func(n: Dictionary) -> Dictionary: return {"done": n.done, "left": n.left, "work": n.work}); o.used = i._used.duplicate(); o.x = _pick(i._x, PART)
 		o.services = i.services.filter(func(v: Dictionary) -> bool: return v.state in ["coming", "there", "working"]).map(func(v: Dictionary) -> Dictionary: return {"id": v.id, "left_s": v.left_s, "need": v.need, "state": "coming" if v.state == "coming" else "there", "work": v.work})
 		o.who = i.tasks.filter(func(t: Dictionary) -> bool: return t.need >= 0 and t.state in ["waits", "going", "working"]).map(func(t: Dictionary) -> String: return t.who); s.open.append(o)
