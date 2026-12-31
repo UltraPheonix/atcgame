@@ -67,7 +67,8 @@ func _boxes() -> Array:
 	for n: String in (a.only.split(",") if a.has("only") else ALL):
 		var id := "boss_" + n; var d: Dictionary = PanelRegistry.P[id]
 		if not ResourceLoader.exists(d.script): fails.append("%s has no picture yet" % id); continue
-		var v := SubViewport.new(); v.size = Vector2i(int(d.res.x * float(a.get("wide", 1.0))), d.res.y); v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var p := PanelScreen.make_content(id); v.add_child(p); boxes.append([n, v, p])
+		var v := SubViewport.new(); v.size = Vector2i(int(d.res.x * float(a.get("wide", 1.0))), d.res.y); v.disable_3d = true; v.msaa_2d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; tree.root.add_child(v); var p := PanelScreen.make_content(id); v.add_child(p); if a.has("wide"): p.set_deferred("size", Vector2(v.size))
+		boxes.append([n, v, p])
 	return boxes
 func _check(boxes: Array, tag: String) -> void:
 	UiKit.spy = _heard; BossPanel.lost = _lose; lines.clear(); for x in boxes: x[2].queue_redraw()

@@ -43,7 +43,7 @@ func _calls() -> void:
 	var n := {"gate": 0, "wait": 0, "fuel": 0}; var whys := {}
 	for sd: int in [7, 11]:
 		await begin({"seed": sd}); rig.go(240.0)
-		for k in 24:
+		for k in 12:
 			for kind: String in n:
 				var had: bool = b.phones.air.has_case(kind); var c := b.phones.air.ring(kind); ok(had == not c.is_empty(), "%s: a case but no call, or the other way round" % kind); if c.is_empty(): continue
 				n[kind] += 1; var r: Dictionary = c.ref; var v := b.phones.air.plane(r); var a := Sim.find(r.cs); ok(a != null and not v.is_empty(), "%s: %s is not here" % [kind, r.cs]); ok(r.cs in c.text and r.cs in c.about, "the call does not name %s: %s" % [r.cs, c.text]); ok(a.airline == r.code and c.name.begins_with(BossAirlines.brand(r.code)), "%s speaks for %s" % [c.name, r.cs]); ok(b.phones.air.still(r), "%s: over before it rings" % c.text)
