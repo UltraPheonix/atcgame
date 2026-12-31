@@ -33,7 +33,7 @@ class Connect extends BossRequestKind:
 	func _some_yes(r: Dictionary) -> String: return "You're wonderful. I'll tell them to run." if q.trust(r.party) > 60.0 else "Okay. Until %s. I'll tell the crew." % clock(r.by)
 	func buts(r: Dictionary) -> Array:
 		var o := []; var half := int(_wait(r) * 0.6); var t: float = r.by - r.x.late + half * 60.0
-		if half >= 2: o.append({"id": "less", "label": "Yes, but %d minutes, no more." % half, "note": "The slow ones stay here", "terms": {"what": "wait", "cs": r.ref.cs, "until": t, "due": t, "n": int(r.x.n * 0.45), "text": "%s waits until %s" % [r.ref.cs, clock(t)]}, "say": "Then the slow ones miss it. Better than all of them."})
+		if half >= 2: o.append({"id": "less", "label": "Yes, but %d minutes, no more." % half, "note": "The slow ones stay here", "terms": {"what": "wait", "cs": r.ref.cs, "until": t, "due": t, "n": int(r.x.n * 0.45), "text": "%s waits until %s" % [r.ref.cs, clock(t)]}, "gain": 3.0, "say": "Then the slow ones miss it. Better than all of them."})
 		var g := _near(r); if g != "": o.append({"id": "near", "label": "I'll bring them next door, to gate %s." % g, "note": "Then %s must not leave early" % r.ref.cs, "need": 25.0, "terms": {"what": "stand", "cs": r.ref.cs2, "kinds": ["gate"], "list": _close(r), "due": r.by - WALK + 60.0, "text": "%s comes to a gate beside %s" % [r.ref.cs2, r.ref.cs]}, "say": "Next door? That could just work. They'll have to run anyway."})
 		return o
 	func _close(r: Dictionary) -> Array: var v := BossPromise.visit(b, {"cs": r.ref.cs}); return [] if v.is_empty() else BossPromise.near(v.stand, 130.0)
@@ -79,7 +79,8 @@ class Hours extends BossRequestKind:
 			"sure": return "It's a law, not a feeling. %s, wheels rolling." % clock(r.by)
 		return "At home, in bed. Fifty minutes, if they pick up."
 	func yes(r: Dictionary) -> Dictionary: return {"note": "Others may wait for their fuel", "terms": {"what": "leave", "cs": r.ref.cs, "due": r.by, "text": "%s rolls by %s" % [r.ref.cs, clock(r.by)]}, "say": "Thank you. I'll tell her to stay in her seat."}
-	func buts(r: Dictionary) -> Array: return [{"id": "crew", "label": "Yes, but wake the other crew too.", "note": "If she doesn't make it, the gate is taken for an hour", "need": 25.0, "refuse": "Two crews for one plane? They'd have my head.", "terms": {"what": "leave", "cs": r.ref.cs, "due": r.by, "spare": r.by + 2400.0, "text": "%s rolls by %s" % [r.ref.cs, clock(r.by)]}, "say": "They won't thank you for it. But all right, I'll wake them."}]
+	func buts(r: Dictionary) -> Array: return [{"id": "crew", "label": "Yes, but wake the other crew too.", "note": "They pay for two crews. And she won't stay a minute longer then", "need": 25.0, "refuse": "Two crews for one plane? They'd have my head.", "terms": {"what": "leave", "cs": r.ref.cs, "due": r.by, "spare": r.by + 2400.0, "text": "%s rolls by %s" % [r.ref.cs, clock(r.by)]}, "gain": 3.0, "say": "Two crews for one plane. All right, I'll wake them. But then she goes home on the minute."}]
+	func on_yes(r: Dictionary) -> void: if r.but == "crew": r.x.extend = false
 	func hands(_r: Dictionary) -> Array: return ["ramp", "liaison"]
 	func act(r: Dictionary, who: String) -> bool:
 		var k := key_of(r.ref.cs); if k == "": return false
@@ -127,7 +128,7 @@ class Fuel extends BossRequestKind:
 	func yes(r: Dictionary) -> Dictionary: return {"note": "%s waits longer, and Tomas has said no already" % r.ref.cs2 if "tomas" in r.told else "%s waits longer" % r.ref.cs2, "terms": {"what": "first", "cs": r.ref.cs, "job": "fuel", "due": r.by, "text": "%s gets fuel before the others" % r.ref.cs}}
 	func buts(r: Dictionary) -> Array:
 		if r.x.before < 2: return []
-		return [{"id": "second", "label": "Yes, but after %s." % r.ref.cs2, "note": "Later, and nobody has to give up his truck", "need": 20.0, "on_yes": false, "terms": {"what": "first", "cs": r.ref.cs, "job": "fuel", "due": r.by + 420.0, "text": "%s gets fuel after %s" % [r.ref.cs, r.ref.cs2]}, "say": "Second is better than fifth. All right."}]
+		return [{"id": "second", "label": "Yes, but after %s." % r.ref.cs2, "note": "Later, and nobody has to give up his truck", "need": 20.0, "on_yes": false, "terms": {"what": "first", "cs": r.ref.cs, "job": "fuel", "due": r.by + 420.0, "text": "%s gets fuel after %s" % [r.ref.cs, r.ref.cs2]}, "gain": 3.0, "say": "Second is better than fifth. All right."}]
 	func hands(_r: Dictionary) -> Array: return ["ramp", "liaison"]
 	func on_yes(_r: Dictionary) -> void: b.say("ramp", some(["So I'm the one who says no and you're the one who says yes. Great.", "They asked me ten minutes ago. I said no. Now I look like a fool.", "I had an order out here. Now we've got yours."]), "radio"); var x: Dictionary = b.staff.p.ramp; x.bond = maxf(0.0, x.bond - 3.0); x.mood = maxf(0.0, x.mood - 4.0)
 	func act(r: Dictionary, who: String) -> bool:
@@ -152,11 +153,11 @@ class Horses extends BossRequestKind:
 			if v.kind != "arrival" or not v.airline in ["VTX", "NVC"] or not v.state in ["planned", "inbound"] or v.t0 < Sim.time + 780.0 or v.t0 > Sim.time + 2520.0: continue
 			return {"party": "airline:" + v.airline, "ref": {"cs": v.callsign if v.ac_id != 0 else "", "key": v.key, "type": v.type, "from": v.callsign.trim_prefix("Flight from ")}, "by": bt(v.t0) + 420.0}
 		if b.gates._visits.any(func(v: Dictionary) -> bool: return v.airline == "VTX" and v.state in ["planned", "inbound"]) or b.w.tr.pending.size() > 40: return {}
-		return {"party": "airline:VTX", "ref": {"cs": "", "key": "", "type": "B763", "from": ""}, "by": b.time + 2500.0, "x": {"invite": true}}
+		return {"party": "airline:VTX", "ref": {"cs": "", "key": "", "type": "B763", "from": ""}, "by": b.time + 2000.0, "x": {"invite": true}}
 	## None is on its way: this one is
 	func begin(r: Dictionary) -> void:
 		if not r.x.get("invite", false): return
-		var before: Array = b.w.tr.pending.duplicate(); b.w.tr.invite({"type": "B763", "airline": "VTX", "cargo": true}, 900.0); b.gates.plan()
+		var before: Array = b.w.tr.pending.duplicate(); b.w.tr.invite({"type": "B763", "airline": "VTX", "cargo": true}, 240.0); b.gates.plan()
 		for p: Dictionary in b.w.tr.pending: if not before.has(p):
 			if not p.has("key"): b.gates._n += 1; p.key = "in%d" % b.gates._n
 			if str(p.get("stand", "")) == "": p.stand = Airport.find_stand("B763", [], true)

@@ -42,6 +42,7 @@ var _id := FIRST
 var _next := 720.0                       ## the first one when everybody has reported
 var _last := {}                          ## kind and party -> b.time
 var _forms := {}                         ## which way of saying it came last
+var on := LIVE                           ## they ring by themselves in this brain (a test may switch it on)
 var _soon: Array = []                    ## [{t, id, what}] what the other side does later by itself, also when the request is over
 var _points: Array = []                  ## [t, points]
 var _slow := 0.0
@@ -63,6 +64,10 @@ static func voice(party: String) -> String: return PARTY[party][0] if PARTY.has(
 static func name_of(party: String) -> String:
 	if PARTY.has(party): return PARTY[party][1]
 	var c := party.get_slice(":", 1); return "%s, %s" % [_short(c), DESKS[c]] if DESKS.has(c) else _short(c)
+## Somebody who only rings: his name on the channel of the outside lines, "" for everybody else
+static func caller(who: String) -> String:
+	for c: String in DESKS: if DESKS[c].to_lower() == who: return "%s, %s" % [DESKS[c], _short(c)]
+	return "Mick, builder" if who == "mick" else ""
 static func short(party: String) -> String: return PARTY[party][2] if PARTY.has(party) else _short(party.get_slice(":", 1))
 static func _short(c: String) -> String: return str(FlightPlans.airline(c).get("name", "The airline")).trim_suffix(" Airlines").trim_suffix(" Airways").trim_suffix(" Air Lines").trim_suffix(" Air")
 func trust(party: String) -> float:
@@ -84,7 +89,7 @@ func call_in(kind: String) -> Dictionary:
 	var k: BossRequestKind = kinds[kind]; var f := k.find(); if f.is_empty(): return {}
 	var r := {"id": _id, "kind": kind, "party": str(f.party), "who": voice(f.party), "ref": f.ref, "x": f.get("x", {}), "state": "rings", "t": b.time, "since": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1]), "by": float(f.get("by", b.time + 900.0)), "asked": [], "told": [], "terms": {}, "but": "", "held": "", "do_t": -1.0, "word": 0, "due": -1.0, "t_yes": -1.0, "calls": 1, "nudged": false, "forgot": false, "log": [], "end": "", "text": ""}
 	_id += 1; list.append(r); if list.size() > 80: for o: Dictionary in list: if over(o): list.erase(o); break
-	k.begin(r); _last[kind] = b.time; _last[r.party] = b.time; _emit(r); if LIVE: b.rang.emit(row(r))
+	k.begin(r); _last[kind] = b.time; _last[r.party] = b.time; _emit(r); if on: b.rang.emit(row(r))
 	rang.emit(r); return r
 func row(r: Dictionary) -> Dictionary: return {"id": r.id, "who": r.who, "name": name_of(r.party), "about": _kind(r).about(r), "line": PARTY[r.party][3] if PARTY.has(r.party) else "outside", "rings_s": b.time - r.since, "incident": 0, "decision": 0}
 func waiting() -> Array: return list.filter(func(r: Dictionary) -> bool: return r.state == "rings" and b.time >= r.since).map(row)
@@ -149,7 +154,7 @@ func say(id: int, option: String) -> Dictionary:
 			_end(r, "declined", "no"); believe(r.party, -1.0); k.on_no(r); _says(r, _form(r.kind + "no", k.after_no(r))); return {"ok": true, "text": r.text}
 	return b.no("What?")
 func _agree(r: Dictionary, m: Dictionary, but: String) -> Dictionary:
-	var k := _kind(r); r.but = but; _promise(r, m.terms, "boss"); _says(r, m.get("say", _form("okay", ["Good. Thank you.", "Okay, I count on it.", "Great. I'll tell them."]))); if m.get("on_yes", true): k.on_yes(r)
+	var k := _kind(r); r.but = but; r.gain = float(m.get("gain", 5.0)); _promise(r, m.terms, "boss"); _says(r, m.get("say", _form("okay", ["Good. Thank you.", "Okay, I count on it.", "Great. I'll tell them."]))); if m.get("on_yes", true): k.on_yes(r)
 	_emit(r); return {"ok": true, "text": r.text}
 func _promise(r: Dictionary, t: Dictionary, by: String) -> void:
 	r.terms = t.duplicate(true); r.state = "promised"; r.held = by; r.t_yes = b.time; r.due = float(t.get("due", r.by)); r.nudged = false
@@ -186,7 +191,7 @@ func back(id: int) -> Dictionary:
 func ring(id: int) -> Dictionary:
 	var r := one(id); if r.is_empty(): return b.no("Nobody answers.")
 	if r.state == "callback": book.settle(r.word, "kept"); r.state = "open"; r.since = b.time; r.word = 0; _says(r, _form("ah", ["There you are. So, what do you say?", "Good that you call. And?", "I was waiting. Yes or no?"])); _emit(r); return {"ok": true, "text": r.text, "card": card(id)}
-	if r.state == "promised": var l := look(r); r.nudged = true; _says(r, "I can wait until %s." % b.clock(r.due) if l.state != "on" else "Looks good from here."); _emit(r); return b.yes(r.text)
+	if r.state == "promised": var l := look(r); r.rung = true; _says(r, "I can wait until %s." % b.clock(r.due) if l.state != "on" else "Looks good from here."); _emit(r); return b.yes(r.text)
 	return b.no("They're not on the phone now.")
 
 # ------------------------------------------------------------------ time
@@ -195,10 +200,11 @@ func _look(r: Dictionary) -> Dictionary:
 	var l := look(r); if r.state == "promised": r.now = l.now; r.stands = l.state; if l.due > r.due: r.due = l.due
 	return l
 func tick(dt: float) -> void:
+	if b.get("book") == null: book.tick(b.time)
 	for r: Dictionary in list: if not over(r): _tick(r, dt)
 	for e: Dictionary in _soon.duplicate(): if b.time >= e.t: _soon.erase(e); var o := one(int(e.id)); if not o.is_empty(): _kind(o).happens(o, str(e.what))
 	for k: String in faith: var base := 0.0 if k.begins_with("airline:") else 50.0; faith[k] = move_toward(float(faith[k]), base, dt * 4.0 / 3600.0)
-	if not LIVE: return
+	if not on: return
 	_next -= dt; if _next > 0.0 or not b.reports("liaison", ""): return
 	offer(); _next = float(EVERY.get(b.level, 360.0)) * b.rng.randf_range(0.65, 1.35)
 ## Plain data with a time, so that it survives the evening being put away
@@ -207,7 +213,7 @@ func _tick(r: Dictionary, dt: float) -> void:
 	var k := _kind(r)
 	match r.state:
 		"rings":
-			if r.get("pause", false) and b.time >= r.since: r.pause = false; rang.emit(r); if LIVE: b.rang.emit(row(r))
+			if r.get("pause", false) and b.time >= r.since: r.pause = false; rang.emit(r); if on: b.rang.emit(row(r))
 			if b.time - r.since > r.patience: _miss(r)
 		"open": if b.time - r.since > LISTENS: _hangs_up(r)
 		"callback": if b.time > r.due: _waited(r)
@@ -218,15 +224,15 @@ func _tick(r: Dictionary, dt: float) -> void:
 			k.step(r, dt); if r.state != "promised": return
 			var l := _look(r)
 			match l.state:
-				"done": _kept(r, b.time <= r.due + 20.0 or l.busy or r.terms.what == "wait")
+				"done": _kept(r, b.time <= r.due + 20.0 or r.get("began", false) or r.terms.what == "wait")
 				"lost": _let_go(r, l.now)
 				"fail": _broken(r)
 				_:
-					if l.busy: return
+					if l.busy: r.began = r.get("began", false) or b.time <= r.due + 60.0; return
 					if b.time > r.due + clampf((r.due - r.t_yes) * 0.25, 120.0, 420.0): _broken(r)
-					elif not r.nudged and l.state == "wait" and b.time > (r.t_yes + r.due) * 0.5 and b.time - r.t_yes > 100.0: r.nudged = true; if not cold(r.party): _says(r, _form(r.kind + "nudge", k.nudge(r))); _emit(r)      # whoever has given up on you does not ask any more
+					elif not r.nudged and not r.get("rung", false) and l.state == "wait" and b.time > (r.t_yes + r.due) * 0.5 and b.time - r.t_yes > 100.0: r.nudged = true; if not cold(r.party): _says(r, _form(r.kind + "nudge", k.nudge(r))); _emit(r)      # whoever has given up on you does not ask any more
 func _end(r: Dictionary, state: String, end: String) -> void: r.state = state; r.end = end; r.t1 = b.time; r.do_t = -1.0; _emit(r)
-func _miss(r: Dictionary) -> void: believe(r.party, -2.0); _end(r, "missed", "nobody answered"); _kind(r).on_no(r); if LIVE: b.hung_up.emit(r.id, "gave up")
+func _miss(r: Dictionary) -> void: believe(r.party, -2.0); _end(r, "missed", "nobody answered"); _kind(r).on_no(r); if on: b.hung_up.emit(r.id, "gave up")
 func _hangs_up(r: Dictionary) -> void:
 	if r.calls >= 2: believe(r.party, -2.0); _says(r, _form("never", ["Never mind. I'll sort it out myself.", "Forget it."])); _end(r, "missed", "no answer"); _kind(r).on_no(r); return
 	_says(r, _form("hangs", ["You're busy, I can hear it. I'll try again.", "Hello? I'll call again."])); r.calls += 1; r.state = "rings"; r.pause = true; r.since = b.time + 60.0; _emit(r)
@@ -234,7 +240,7 @@ func _hangs_up(r: Dictionary) -> void:
 func _waited(r: Dictionary) -> void:
 	believe(r.party, -5.0); book.settle(r.word, "broken", "no call"); r.word = 0
 	if b.time > r.by - 90.0 or r.get("waited_once", false): _end(r, "broken", "you never called"); _kind(r).on_no(r); return
-	r.waited_once = true; r.waited = true; r.calls += 1; r.state = "rings"; r.since = b.time; _emit(r); if LIVE: b.rang.emit(row(r))
+	r.waited_once = true; r.waited = true; r.calls += 1; r.state = "rings"; r.since = b.time; _emit(r); if on: b.rang.emit(row(r))
 func _score(k: BossRequestKind, v: float, text: String) -> void:
 	_points = _points.filter(func(p: Array) -> bool: return b.time - p[0] < 3600.0); var used := 0.0; for p: Array in _points: used += absf(p[1])
 	v = clampf(v, -(MOST_POINTS - used), MOST_POINTS - used); if absf(v) < 0.05: return
@@ -242,10 +248,10 @@ func _score(k: BossRequestKind, v: float, text: String) -> void:
 	if v > 0.0: b.day.good(k.fig, v, text)
 	else: b.day.hit(k.fig, -v, text)
 func _kept(r: Dictionary, in_time: bool) -> void:
-	var k := _kind(r); var note: String = r.now; r.took = b.time - r.t_yes; believe(r.party, 5.0 if in_time else 1.0); book.settle(r.word, "kept", note if in_time else "late, " + note); _score(k, k.points if in_time else k.points * 0.3, "Kept: %s" % k.words(r, r.terms))
+	var k := _kind(r); var note: String = r.now; r.took = b.time - r.t_yes; believe(r.party, float(r.get("gain", 5.0)) if in_time else 1.0); book.settle(r.word, "kept", note if in_time else "late, " + note); _score(k, k.points if in_time else k.points * 0.3, "Kept: %s" % k.words(r, r.terms))
 	_end(r, "kept" if in_time else "late", note); k.on_kept(r); _says(r, _form(r.kind + "thanks", k.thanks(r) if in_time else k.late(r)))
 func _broken(r: Dictionary) -> void:
-	var k := _kind(r); believe(r.party, -7.0); if r.held != "boss": believe(r.party, 2.0); book.settle(r.word, "broken", r.get("now", "")); _score(k, -1.0, "Not kept: %s" % k.words(r, r.terms)); _end(r, "broken", r.get("now", "")); _says(r, k.alone(r))
+	var k := _kind(r); believe(r.party, -7.0 if r.held == "boss" else -5.0); book.settle(r.word, "broken", r.get("now", "")); _score(k, -1.0, "Not kept: %s" % k.words(r, r.terms)); _end(r, "broken", r.get("now", "")); _says(r, k.alone(r))
 func _let_go(r: Dictionary, why: String) -> void: book.settle(r.word, "back", why); _end(r, "let_go", why)
 
 # ------------------------------------------------------------------ how often, and what fits now

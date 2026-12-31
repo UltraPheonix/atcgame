@@ -84,11 +84,12 @@ func lamp(id: String) -> String:
 func alerts() -> Array: return ch.keys().filter(func(id: String) -> bool: return ch[id].alert >= 0.0)
 func _wanted(id: String) -> bool:
 	for who: String in b.talk.waiting: if of(who) == id: return true
-	return id == "center" and not b.phones._wait.is_empty()
+	return id == "center" and not b.phones.waiting().is_empty()
 ## The channel of a person, a crew or a voice from outside
 func of(who: String) -> String:
 	if b.staff.p.has(who): return ROLE.get(b.staff.p[who].role, "desks")
 	if OTHERS.has(who): return OTHERS[who]
+	if BossRequests.caller(who) != "": return "center"
 	var k := who.rstrip("0123456789"); if k != who and CREWS.has(k): return "fire" if k == "engine" else "ramp"
 	return "desks"
 func called(who: String) -> String:
@@ -96,6 +97,7 @@ func called(who: String) -> String:
 	if who == "electric" and not b.staff.p.has(who): return "Electrician"
 	if b.staff.p.has(who): return b.staff.p[who].short
 	if NAMES.has(who): return NAMES[who]
+	if BossRequests.caller(who) != "": return BossRequests.caller(who)
 	var k := who.rstrip("0123456789"); return "%s %s" % [CREWS[k], who.trim_prefix(k)] if k != who and CREWS.has(k) else who
 static func weight(t: String) -> int:
 	var l := t.to_lower(); for w: String in NO_ALARM: if l.contains(w): return 0

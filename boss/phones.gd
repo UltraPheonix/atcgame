@@ -16,7 +16,9 @@ const CALLS := [
 	["firm", "works on the line tomorrow", "We'd like to test one of your two lines. Ten minutes, now or never.", [["yes", "Go ahead", "No spare line meanwhile", "machines:1"], ["no", "Not in this weather", "", ""]]],
 ]
 
-var b: BossBrain
+var b: BossBrain:
+	set(v):
+		b = v; if v == null and requests != null: requests.release(); requests = null
 var trust := {"center": 60.0, "airlines": 55.0, "police": 65.0, "press": 50.0, "town": 55.0}
 var log: Array = []
 var _wait: Array = []
@@ -26,8 +28,11 @@ var _talk := {}
 const PATIENCE := [50.0, 90.0]           ## how long somebody lets it ring, in seconds. Nobody gives up before one could have reached for the phone
 var _said: Array = []                   ## numbers of the last calls: nobody rings twice about the same thing in one evening
 
-func _init(brain: BossBrain) -> void: b = brain
-func waiting() -> Array: return _wait.map(func(c): return {"id": c.id, "who": c.who, "name": WHO[c.who][0], "about": c.about, "line": WHO[c.who][1], "rings_s": b.time - c.t, "incident": 0, "decision": 0})
+var requests: BossRequests = null        ## what people want from you about real things (boss/requests.gd). Null while BossRequests.LIVE is off: then the calls above ring
+
+func _init(brain: BossBrain) -> void:
+	b = brain; if BossRequests.LIVE: requests = BossRequests.new(b)
+func waiting() -> Array: return (requests.waiting() if requests != null else []) + _wait.map(func(c): return {"id": c.id, "who": c.who, "name": WHO[c.who][0], "about": c.about, "line": WHO[c.who][1], "rings_s": b.time - c.t, "incident": 0, "decision": 0})
 func trust_words(who: String) -> String: var t: float = trust.get(who, 50.0); return "They believe you" if t > 70.0 else ("They're polite" if t > 45.0 else ("They're losing patience" if t > 25.0 else "They don't trust you"))
 func book() -> Array:
 	var o := [{"id": "center", "name": WHO.center[0], "can": [{"id": "fewer", "label": "Fewer planes for 15 minutes", "ok": true}, {"id": "stop", "label": "None for 10 minutes", "ok": true}, {"id": "more", "label": "We can take more again", "ok": true}]}, {"id": "airline", "name": WHO.airline[0], "can": [{"id": "news", "label": "Tell them what's going on", "ok": true}]}, {"id": "press", "name": WHO.press[0], "can": [{"id": "news", "label": "Tell them what we know", "ok": true}]}]
@@ -35,11 +40,21 @@ func book() -> Array:
 	for r in ["technician", "controller", "airfield", "security", "ramp", "electrician"]: if not b.staff.p.has("extra_" + r): o.append({"id": "extra_" + r, "name": "One more %s from home" % r, "can": [{"id": "come", "label": "Please come in", "ok": true}]})
 	return o
 func pick_up(id: int, _sure := false) -> Dictionary:
+	if requests != null and id >= BossRequests.FIRST: return _open(id)
 	for c in _wait:
 		if c.id != id: continue
 		_wait.erase(c); log.append({"t": b.time, "name": WHO[c.who][0], "text": c.text, "how": "answered"}); _talk = c; b.hung_up.emit(id, "answered"); b.say(c.who, c.text, "phone")
 		b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": "%s: %s" % [WHO[c.who][0], c.about], "text": c.text, "facts": [], "options": c.opts.map(func(o): return {"id": o[0], "label": o[1], "note": o[2], "ok": true}), "by_itself": "Grace answers for you", "effects": c.opts, "call": id}); b.touch("calls"); return b.yes(c.text, c.who)
 	return b.no("They've hung up.")
+## A request on the line: everything one can say is an option of one decision. After a question or a refusal it stands there again with what is left
+func _open(id: int) -> Dictionary:
+	var own: bool = requests.one(id).get("party", "").begins_with("own:"); if b.decisions.size() >= 3 and not own: return b.no("You have three people waiting for an answer already.")
+	var r := requests.pick_up(id); if not r.get("ok", false): return r
+	log.append({"t": b.time, "name": BossRequests.name_of(requests.one(id).party), "text": r.text, "how": "answered"}); b.hung_up.emit(id, "answered"); _card(id); return r
+func _card(id: int) -> void:
+	var c := requests.card(id); if c.is_empty(): return
+	if requests.one(id).party.begins_with("own:"): b.talk.waiting[c.who] = {"text": c.text, "options": c.options.map(func(o: Dictionary) -> Dictionary: return {"id": o.id, "label": o.label, "do": func() -> void: requests.say(id, o.id); _card(id)}), "t": b.time, "matter": "request"}; b.touch("staff"); return
+	b.ask({"kind": "call", "team": "liaison", "who": c.who, "via": "phone", "title": c.name, "text": c.text, "options": c.options, "by_itself": "They hang up", "waits": BossRequests.LISTENS + 30.0, "call": id, "effects": c.options.map(func(o: Dictionary) -> Array: return [o.id, "", "", func() -> void: requests.say(id, o.id); _card(id)])}); b.touch("calls")
 func hang_up(id: int, _sure := false) -> Dictionary:
 	_talk = {}; for c in _wait: if c.id == id: _wait.erase(c); _miss(c, 0.5); b.hung_up.emit(id, "done"); return b.yes("Click.")
 	b.hung_up.emit(id, "done"); return b.yes("Click.")
@@ -74,6 +89,11 @@ func effect(e: String) -> void:
 		elif k == "hold": var l := b.w.parked(); if not l.is_empty(): b.gates.hold("ac%d" % l[0].id, 10)
 func tick(dt: float) -> void:
 	for c in _wait.duplicate(): if b.time - c.t > c.patience: _wait.erase(c); _miss(c); b.hung_up.emit(c.id, "gave up"); b.touch("calls")
+	if requests != null:
+		requests.tick(dt)
+		for d: Dictionary in b.decisions.duplicate(): if int(d.call) >= BossRequests.FIRST and requests.one(d.call).get("state", "") != "open": b.decisions.erase(d); b.touch("incidents")      # he has hung up
+		for c: Dictionary in requests.waiting(): if c.line == "desk" and not b.talk.waiting.has(c.who): _open(c.id)      # one of your own does not ring, she stands there
+		if requests.on: return                           # they ring instead of the nine calls above
 	_next -= dt; if _next > 0.0 or not b.reports("liaison", ""): return
 	_next = b.rng.randf_range(170.0, 330.0) / b.lv.speed; if _wait.size() >= 2 or not b.fx_none("phones"): return
 	var n := b.rng.randi() % CALLS.size(); while n in _said and _said.size() < CALLS.size(): n = (n + 1) % CALLS.size()

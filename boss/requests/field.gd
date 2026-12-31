@@ -21,8 +21,8 @@ class Line extends BossRequestKind:
 	func _terms(r: Dictionary, t0: float, hard: float) -> Dictionary: return {"what": "line", "spare": r.ref.line, "machine": "grid", "t0": t0, "hard": hard, "due": t0 + 240.0, "text": "%s at the switch at %s, %s line off%s" % [b.staff.p.electric.name.get_slice(" ", 0) if b.staff.p.has("electric") else "Somebody", clock(t0), r.ref.line, ", ten minutes" if hard > 0.0 else ""]}
 	func yes(r: Dictionary) -> Dictionary: return {"note": "No spare line while it's off", "terms": _terms(r, r.by, 0.0), "say": "Good. %s. My man rings when he starts." % clock(r.by)}
 	func buts(r: Dictionary) -> Array:
-		return [{"id": "ten", "label": "Yes, but after ten minutes it's back on.", "note": "Finished or not", "terms": _terms(r, r.by, SAID), "say": "Then I'll see how far we get."},
-			{"id": "late", "label": "Yes, but forty minutes later.", "note": "Until then nobody has looked at that switch", "need": 30.0, "refuse": "My man goes home then. It's %s or not at all." % clock(r.by), "terms": _terms(r, r.by + 2400.0, 0.0), "say": "%s, then. I hope it lasts that long." % clock(r.by + 2400.0)}]
+		return [{"id": "ten", "label": "Yes, but after ten minutes it's back on.", "note": "Finished or not", "terms": _terms(r, r.by, SAID), "gain": 3.0, "say": "Then I'll see how far we get."},
+			{"id": "late", "label": "Yes, but forty minutes later.", "note": "Until then nobody has looked at that switch", "need": 30.0, "refuse": "My man goes home then. It's %s or not at all." % clock(r.by), "terms": _terms(r, r.by + 2400.0, 0.0), "gain": 3.0, "say": "%s, then. I hope it lasts that long." % clock(r.by + 2400.0)}]
 	func hands(_r: Dictionary) -> Array: return ["bea", "liaison"]
 	func act(r: Dictionary, _who: String) -> bool: return b.upkeep.plan("grid", maxf(b.time + 20.0, r.terms.t0 - 120.0), "electric", true).ok
 	func _off(r: Dictionary, s: float) -> void: b.w.f.break_part("feed_" + r.ref.line); r.x.off = b.time; r.x.till = b.time + s
@@ -61,7 +61,7 @@ class Early extends BossRequestKind:
 	func _init(x: BossBrain, all: BossRequests) -> void: super(x, all); fig = "machines"; weight = 0.9
 	func _up(pair: String) -> String: return "runway_n" if pair == "09L/27R" else "runway_s"
 	func find() -> Dictionary:
-		if Sim.hour < 17.0 and Sim.hour > 5.0 or not Sim.closed_runways.is_empty() or b.w.wx().thunder or b.w.wx().precip_rate > 0.05 or b.w.wx().temp_c < 3.0 or b.runways.turning > 0.0 or b.incidents.list.any(func(i: Dictionary) -> bool: return i.ref.pair != ""): return {}
+		if Sim.hour < 17.0 and Sim.hour > 5.0 or not Sim.closed_runways.is_empty() or b.w.wx().thunder or b.w.wx().precip_rate > 0.05 or b.w.wx().temp_c < 3.0 or b.runways.turning > 0.0 or b.incidents.list.any(func(i: Dictionary) -> bool: return i._k.place == "runway"): return {}
 		var pair := "09L/27R" if b.upkeep.condition("runway_n") <= b.upkeep.condition("runway_s") else "09R/27L"; var t: float = q.trust("builder")
 		return {"party": "builder", "ref": {"pair": pair, "machine": _up(pair)}, "by": b.time + b.rng.randf_range(540.0, 840.0), "x": {"said": SAID, "real": SAID * b.rng.randf_range(1.4, 1.75) * (0.85 if t > 70.0 else (1.15 if t < 30.0 else 1.0))}}
 	func about(r: Dictionary) -> String: return "wants the %s runway early" % NAME[r.ref.pair]
@@ -75,7 +75,7 @@ class Early extends BossRequestKind:
 	func _terms(r: Dictionary, due: float, hard: float, t: String) -> Dictionary: return {"what": "runway", "pair": r.ref.pair, "machine": r.ref.machine, "minutes": SAID / 60.0, "hard": hard, "due": due, "text": t}
 	func yes(r: Dictionary) -> Dictionary: return {"note": "One runway for everybody meanwhile", "terms": _terms(r, r.by, 0.0, "runway %s closed by %s, half an hour" % [b.w.rw(r.ref.pair), clock(r.by)]), "say": "You're a gentleman. We're by the gate, engines running."}
 	func buts(r: Dictionary) -> Array:
-		return [{"id": "fixed", "label": "Yes, but after thirty minutes you're off it.", "note": "Finished or not. A rough patch may stay", "terms": _terms(r, r.by, SAID, "runway %s closed by %s, thirty minutes and no more" % [b.w.rw(r.ref.pair), clock(r.by)]), "say": "Finished or not? You're a hard one. All right."},
+		return [{"id": "fixed", "label": "Yes, but after thirty minutes you're off it.", "note": "Finished or not. A rough patch may stay", "terms": _terms(r, r.by, SAID, "runway %s closed by %s, thirty minutes and no more" % [b.w.rw(r.ref.pair), clock(r.by)]), "gain": 2.0, "say": "Finished or not? You're a hard one. All right."},
 			{"id": "later", "label": "Yes, but in twenty-five minutes.", "note": "The asphalt is colder then, and he is slower", "need": 35.0, "refuse": "In twenty-five minutes it's a brick. Now, or not at all.", "terms": _terms(r, r.by + 1500.0, 0.0, "runway %s closed by %s, half an hour" % [b.w.rw(r.ref.pair), clock(r.by + 1500.0)]), "say": "I'll put a blanket on it. But not a minute later."}]
 	func hands(_r: Dictionary) -> Array: return ["liaison"]
 	func on_yes(r: Dictionary) -> void: if r.but == "later": r.x.real *= 1.12
@@ -90,7 +90,9 @@ class Early extends BossRequestKind:
 			return
 		# he is on the runway: whoever opens it meanwhile has him still on it until he has driven off
 		var mine: bool = b.runways.until.has(p) or Sim.closed_runways.get(p, "") != "Builders on it"; var s: float = b.time - x.start; var end: float = minf(x.real, r.terms.hard) if r.terms.hard > 0.0 else x.real
-		if x.get("leave", 0.0) > 0.0: if b.time >= x.leave: _leave(r, true); return
+		if x.get("leave", 0.0) > 0.0:
+			if b.time >= x.leave: _leave(r, true)
+			return
 		if s >= end: _leave(r, end < x.real); return
 		if mine: return
 		if s < SAID - 90.0: x.chased = true; q.soon(r, 120.0, "off"); return

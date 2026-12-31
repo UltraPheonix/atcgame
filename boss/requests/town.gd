@@ -32,7 +32,7 @@ class Outside extends BossRequestKind:
 	func buts(r: Dictionary) -> Array:
 		var v := BossPromise.visit(b, r.ref); if v.is_empty(): return []
 		var l := _spots(v, ["gate"]); if l.is_empty(): return []
-		return [{"id": "gate", "label": "Yes, but at a gate, with nobody beside it.", "note": "No bus, but the gates next to it stay empty", "need": 40.0, "refuse": "No. Not at the terminal. Too many doors.", "terms": _terms(r, ["gate"], [], "%s at a gate with nobody beside it" % r.ref.cs), "say": "I'd rather have it outside. But if the doors stay shut until we're there, all right."}]
+		return [{"id": "gate", "label": "Yes, but at a gate, with nobody beside it.", "note": "No bus, but the gates next to it stay empty", "need": 40.0, "refuse": "No. Not at the terminal. Too many doors.", "terms": _terms(r, ["gate"], [], "%s at a gate with nobody beside it" % r.ref.cs), "gain": 3.0, "say": "I'd rather have it outside. But if the doors stay shut until we're there, all right."}]
 	func hands(_r: Dictionary) -> Array: return ["ramp", "liaison"]
 	func act(r: Dictionary, _who: String) -> bool:
 		var v := BossPromise.visit(b, r.ref); if v.is_empty(): return false
