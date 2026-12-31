@@ -92,11 +92,8 @@ func _switch(x: float, y0: float, y1: float, on: bool) -> void:
 func _detail(r: Dictionary, y: float) -> void:
 	draw_rect(Rect2(0, y, size.x, DETAIL), UiKit.UP); UiKit.hline(self, 0, size.x, y)
 	if r.is_empty(): return
-	var far: String = b.systems.remote_block(r.id); put(18, y + 4, 500, 36, r.name, 27, UiKit.ON, true); fit(18, y + 38, size.x - 36, 32, _says(r), 23, {"bad": UiKit.WAIT, "watch": UiKit.ARR}.get(r.state, UiKit.TEXT))
-	# the last ten minutes
-	var h: Array = r.history; if h.size() > 2:
-		var q := Rect2(size.x - 192, y + 6, 176, 26); var pts := PackedVector2Array(); for k in h.size(): pts.append(Vector2(q.position.x + q.size.x * k / (h.size() - 1.0), q.end.y - q.size.y * clampf(h[k], 0.0, 1.0)))
-		UiKit.hline(self, q.position.x, q.end.x, q.end.y + 3, UiKit.LINE2); draw_polyline(pts, good_col(r.state), 2.5, true)
+	var far: String = b.systems.remote_block(r.id); put(18, y + 4, 560, 36, r.name, 27, UiKit.ON, true); fit(18, y + 38, size.x - 36, 32, _says(r), 23, {"bad": UiKit.WAIT, "watch": UiKit.ARR}.get(r.state, UiKit.TEXT))
+	var way: String = {"worse": "getting worse", "better": "getting better"}.get(r.trend, ""); if way != "": put(size.x - 196, y + 6, 180, 32, way, 21, UiKit.DIM, false, UiKit.RIGHT)
 	# what hangs on it, and how it was looked after: facts, no advice
 	var ch: Array = b.systems.chain(r.id).slice(0, 3); var t := "Nothing else hangs on it."; var down: bool = r.state in ["bad", "watch"]
 	if not ch.is_empty(): t = ("With it goes: " if down else "It carries: ") + ", ".join(PackedStringArray(ch.map(func(c: Dictionary) -> String: return BossBrain.low(c.name) + (" (%s)" % str(c.after).replace("in about ", "").replace("minutes", "min") if down else "")))) + "."

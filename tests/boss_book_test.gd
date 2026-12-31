@@ -52,9 +52,19 @@ func _clerk() -> void:
 	ok(b.clerk.says(who)[0] == "there " + b.clock(w[0].due) and b.clerk.who_until(i)[0].ends_with(b.clock(w[0].due)), "the screens give another time: %s, %s" % [b.clerk.says(who), b.clerk.who_until(i)]); var t: Dictionary = b.staff.p[who].task; var n := 0
 	while t.state == "going" and n < 200: rig.go(5.0); n += 1
 	rig.go(2.0); ok(b.book.one(w[0].id).state == "kept" and str(b.book.one(w[0].id).note).begins_with("Arrived"), "he is there, and the word is %s" % b.book.one(w[0].id)); ok(b.book.facts(key).any(func(q: Dictionary) -> bool: return q.who == who and q.sure == "confirmed"), "he sees nothing: %s" % [b.book.facts(key)])
+	# the talk with him: before his answer stands what he was told, as it is said to him; and no codes for places
+	var l: Array = b.clerk.talk(who); var at := -1; for q in l.size(): if at < 0 and l[q].me: at = q
+	ok(at >= 0 and str(l[at].text).ends_with("please go there.") and at + 1 < l.size() and not l[at + 1].me and l[at + 1].t == l[at].t, "his answer stands alone: %s" % [l])
+	ok(not b.clerk.talk("ingrid").any(func(q: Dictionary) -> bool: return q.me and "go there" in q.text), "the order stands with somebody else too"); ok(b.clerk.words_of("hand:olav.") == "Olav, take care of this one.", b.clerk.words_of("hand:olav."))
+	ok(b.clerk.doing({"doing": "", "place": "desk:DEL"}) == "at Delivery" and b.clerk.doing({"doing": "taking over GND", "place": "stairs"}) == "taking over Ground" and b.clerk.doing({"doing": "", "place": "workshop"}) == "in the workshop", "where somebody is: %s" % b.clerk.doing({"doing": "", "place": "desk:DEL"}))
+	ok(not b.clerk.on_his_own(i, w[0]), "he was sent, and the screen says he went without an order"); i.story = i.story.filter(func(q: Dictionary) -> bool: return q.who != "boss"); b.staff.p[who].task.alone = true; ok(b.clerk.on_his_own(i, w[0]), "nobody sent him, and the screen says it was an order")
 	# it takes longer than he said: his word stays, then it is late; only when he says so there is a new one
 	w = b.book.words(key).filter(func(q: Dictionary) -> bool: return q.who == who and q.state == "open"); ok(w.size() == 1 and w[0].due > b.time, "he does not say how long: %s" % [w]); if w.is_empty(): rig.stop(); return
 	var said: float = w[0].due; t.left += 900.0; t.work += 900.0; b.mute = true; rig.go(3.0); b.mute = false; ok(b.book.one(w[0].id).due == said and b.clerk.end_of(i) == said, "the glass knows it before he has said it"); b.say(who, "It takes longer than I thought."); ok(b.book.one(w[0].id).state == "back" and b.clerk.end_of(i) > said + 300.0, "his new time does not count: %s" % [b.book.words(key)])
+	# a time that has passed says by how much; a pilot's words are not what the controller has seen; places as short as people say them
+	var d: Array = b.clerk.due({"due": b.time - 60.0, "state": "late", "text": "Mend it"}); ok(d == ["said %s, 1 min over" % b.clock(b.time - 60.0), true], "a promise that has passed: %s" % [d])
+	ok(BossClerk._how({"_k": {"src": "plane"}, "sure": true}) == "heard" and BossClerk._how({"_k": {"place": "desk"}, "sure": true}) == "told" and BossClerk._how({"_k": {}, "sure": true}) == "seen", "who has seen it himself")
+	ok(b.clerk.place({"where": "Runway 27R", "ref": {}}) == "27R" and b.clerk.place({"where": "Gate 16, NTC218", "ref": {}}) == "gate 16", "short places: %s, %s" % [b.clerk.place({"where": "Runway 27R", "ref": {}}), b.clerk.place({"where": "Gate 16, NTC218", "ref": {}})])
 	# saved and laid out: nothing is promised twice
 	var c := b.book.words(key).size(); var s := BossMemory.of(b); rig.stop(); b = await rig.start({"seed": 9}); BossMemory.into(b, s); i = b.incidents.get_one(i.id); ok(not i.is_empty(), "it did not come back"); if i.is_empty(): rig.stop(); return
 	rig.go(2.0); ok(b.book.words(key).size() == c, "after coming back %d words were %d: %s" % [b.book.words(key).size(), c, b.book.words(key)]); ok(not b.clerk.look(i).new, "it is new again")

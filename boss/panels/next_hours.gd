@@ -26,11 +26,11 @@ func paint() -> void:
 	while t < _t0 + _span: UiKit.vline(self, _x(t), y0, y0 + LANE * LANES, UiKit.LINE); put(clampf(_x(t) - 45, LEFT, size.x - 92), TOP, 90, 32, b.clock(t), 22, UiKit.DIM, false, UiKit.CENTER); t += step
 	var names := ["Planes", "Weather", "Wind"] + Airport.PAIRS.keys().map(func(p: String) -> String: return p.split("/")[1] if Sim.rwy_config.flow == "WEST" else p.split("/")[0]) + ["Incidents", "Repairs", "People", "Outside"]
 	for k in LANES: put(18, y0 + k * LANE, LEFT - 24, LANE, names[k], 25, UiKit.DIM); UiKit.hline(self, 0, size.x, y0 + (k + 1) * LANE)
-	_y = y0; _planes(); _y += LANE; _weather(); _y += LANE; _wind(); _y += LANE
+	now_cut.clear(); _y = y0; _planes(); _y += LANE; _weather(); _y += LANE; _wind(); _y += LANE
 	for p: String in Airport.PAIRS: _runway(p); _y += LANE
 	_open(); _y += LANE
 	_repairs(); _y += LANE; _people(); _y += LANE; _outside()
-	draw_rect(Rect2(_x(b.time) - 1.5, y0, 3, LANE * LANES), UiKit.ON); _foot(y0 + LANE * LANES)
+	draw_now(_x(b.time), y0, y0 + LANE * LANES); _foot(y0 + LANE * LANES)
 ## Below: what does not go together, and at the right the job one has touched
 func _foot(y: float) -> void:
 	var x: Dictionary = hand.bar_now(); var h := size.y - y - 8.0; var end := size.x - 18.0
@@ -50,13 +50,17 @@ func _job(x: Dictionary) -> Array:
 func _bar(t0: float, t1: float, s: String, col: Color, o := {}) -> Rect2:
 	var a := maxf(_x(t0), LEFT); var e := minf(_x(t1), size.x - 6.0); if e <= a or a > size.x - 8.0: return Rect2()
 	var r := Rect2(a, _y + 4, maxf(e - a, 8), LANE - 8); draw_rect(r, UiKit.BG.lerp(col, 0.18)); draw_rect(r.grow(-1), UiKit.ON if o.get("on", false) else col, false, 3.0 if o.get("on", false) else 1.5)
-	var w := UiKit.width(s, 22); var end: float = o.get("room", size.x - 8.0)
-	if r.size.x > w + 14.0: put(a + 8, _y, w + 2, LANE, s, 22, UiKit.TEXT)
-	elif end - e > w + 12.0: put(e + 6, _y, w + 2, LANE, s, 22, UiKit.TEXT)
-	elif o.has("from") and a - float(o.from) > w + 14.0: put(a - w - 8.0, _y, w + 2, LANE, s, 22, UiKit.TEXT)      # or before it
-	elif o.get("short", "") != "" and r.size.x > UiKit.width(o.short, 22) + 10.0: put(a + 6, _y, r.size.x - 8, LANE, o.short, 22, UiKit.TEXT)
-	elif o.get("short", "") != "" and end - e > UiKit.width(o.short, 22) + 12.0: put(e + 6, _y, UiKit.width(o.short, 22) + 2, LANE, o.short, 22, UiKit.TEXT)
-	elif r.size.x > UiKit.width(s, 19) + 10.0: put(a + 6, _y, r.size.x - 8, LANE, s, 19, UiKit.TEXT)      # else only the bar: with fewer hours on the glass its words come back
+	var end: float = o.get("room", size.x - 8.0); var now := _x(b.time); var short: String = o.get("short", "")
+	var word := func(x: float, to: float, t: String, sz := 22) -> bool:      # never under the line of the present time
+		var w := UiKit.width(t, sz); var p := clear_of(x, w, now); if t == "" or p + w > to: return false
+		put(p, _y, w + 2, LANE, t, sz, UiKit.TEXT); return true
+	if word.call(a + 8.0, e - 6.0, s) or word.call(e + 6.0, end - 6.0, s): return r
+	var before := a - UiKit.width(s, 22) - 8.0; if o.has("from") and before > float(o.from) + 6.0 and clear_of(before, a - 8.0 - before, now) == before and word.call(before, a, s): return r      # or before it
+	if word.call(a + 6.0, e - 4.0, short) or word.call(e + 6.0, end - 6.0, short): return r
+	var name_: String = o.get("name", ""); if word.call(a + 6.0, e - 4.0, s, 19) or word.call(e + 6.0, end - 2.0, name_, 19): return r
+	var w := UiKit.width(name_, 19)      # else only the name in the bar, or the bar alone: with fewer hours on the glass its words come back
+	if name_ != "" and w + 8.0 < r.size.x:
+		put(a + 5.0, _y, w + 2, LANE, name_, 19, UiKit.TEXT); if clear_of(a + 5.0, w, now) != a + 5.0: now_cut.append(r)
 	return r
 func _can() -> float: return maxf(1.0, b.runways.possible() / 6.0)
 func _planes() -> void:
@@ -97,13 +101,14 @@ func _open() -> void:
 	if not none.is_empty():
 		edge -= none.size() * 34.0 + ww; put(edge, _y, ww, LANE, word, 21, UiKit.DIM); var nx := edge + ww + 14.0
 		for q: Array in none: _open_mark(Vector2(nx, _y + LANE * 0.5), q[1], on, 0.0); nx += 34.0
-	var x := LEFT
+	var x := LEFT; var now := _x(b.time)
 	for k in l.size():
-		x = maxf(x + 32.0 if k > 0 else x, l[k][0]); var till: float = l[k + 1][0] - 18.0 if k + 1 < l.size() else edge - 16.0; var t: String = b.incidents.called(l[k][1]); var tw := UiKit.width(t, 21); var room := till - x - 20.0 > tw
-		if room: put(x + 20, _y, tw + 2, LANE, t, 21, UiKit.ON if l[k][1].id == on else UiKit.TEXT)
-		_open_mark(Vector2(x, _y + LANE * 0.5), l[k][1], on, tw + 10.0 if room else 0.0); if room: x += tw - 8.0
+		x = maxf(x + 32.0 if k > 0 else x, l[k][0]); if absf(x - now) < 19.0: x = now + 19.0
+		var till: float = l[k + 1][0] - 18.0 if k + 1 < l.size() else edge - 16.0; var t: String = b.incidents.called(l[k][1]); var tw := UiKit.width(t, 21); var tx := clear_of(x + 20.0, tw, now); var room := till - tx > tw
+		if room: put(tx, _y, tw + 2, LANE, t, 21, UiKit.ON if l[k][1].id == on else UiKit.TEXT)
+		_open_mark(Vector2(x, _y + LANE * 0.5), l[k][1], on, tx - x + tw - 10.0 if room else 0.0); if room: x = tx + tw - 28.0
 	var left_: Array = b.after.list.filter(func(a: Dictionary) -> bool: return a.until > b.time); left_.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.until > q.until); x += 40.0 if not l.is_empty() else 10.0
-	for a: Dictionary in left_: var t := "%s, until %s" % [a.title, b.clock(a.until)]; var tw := UiKit.width(t, 21); if x + tw < edge - 10.0: put(x, _y, tw + 2, LANE, t, 21, UiKit.ARR); x += tw + 30.0
+	for a: Dictionary in left_: var t := "%s, until %s" % [a.title, b.clock(a.until)]; var tw := UiKit.width(t, 21); x = clear_of(x, tw, now); if x + tw < edge - 10.0: put(x, _y, tw + 2, LANE, t, 21, UiKit.ARR); x += tw + 30.0
 	if l.is_empty() and none.is_empty() and left_.is_empty(): put(x, _y, 700, LANE, "Nothing is open", 22, UiKit.FAINT)
 func _open_mark(c: Vector2, i: Dictionary, on: int, w: float) -> void:
 	mark(c, i, 26.0); if i.id == on: draw_rect(Rect2(c.x - 17, c.y - 17, 34, 34), UiKit.ON, false, 2.0)
@@ -128,15 +133,15 @@ func _people() -> void:
 	var l := []
 	for id: String in b.staff.p:
 		var x: Dictionary = b.staff.p[id]
-		if x.state == "break" and x.break_s > 0.0: l.append([b.time - 60.0, b.time + x.break_s, "%s rests" % x.short, UiKit.DEP, x.short])
+		if x.state == "break" and x.break_s > 0.0: l.append([b.time - 60.0, b.time + x.break_s, "%s rests" % x.short, UiKit.DEP, x.short, x.short])
 		elif x.desk != "":
-			var to: float = b.time + maxf(0.0, 72.0 - x.tired) / maxf(0.1, 0.25 + 0.75 * b.staff.load_of(x.desk)) * 60.0; if to < _t0 + _span: l.append([to, to + 480.0, "%s needs a break" % x.short, UiKit.WAIT if to < b.time + 600.0 else UiKit.ARR, "%s: break" % x.short])
+			var to: float = b.time + maxf(0.0, 72.0 - x.tired) / maxf(0.1, 0.25 + 0.75 * b.staff.load_of(x.desk)) * 60.0; if to < _t0 + _span: l.append([to, to + 480.0, "%s needs a break" % x.short, UiKit.WAIT if to < b.time + 600.0 else UiKit.ARR, "%s: break" % x.short, x.short])
 	for hh: float in BossDay.HANDOVER:
 		var t: float = b.time + fposmod(hh - Sim.hour, 24.0) * 3600.0; if t < _t0 + _span: l.append([t, t + 600.0, "New shift", UiKit.DEP, "Shift"])
 	l.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0]); var last := -INF
 	for k in l.size():
 		var q: Array = l[k]; if _x(q[0]) < last: continue
-		var r := _bar(q[0], q[1], q[2], q[3], {"short": q[4] if q.size() > 4 else "", "room": _x(l[k + 1][0]) if k + 1 < l.size() else size.x - 8.0, "from": maxf(last, _x(b.time) + 6.0)}); last = r.end.x + 2.0 + (UiKit.width(q[2], 22) if r.size.x <= UiKit.width(q[2], 22) + 14.0 and (_x(l[k + 1][0]) if k + 1 < l.size() else size.x) - r.end.x > UiKit.width(q[2], 22) + 12.0 else 0.0)
+		var r := _bar(q[0], q[1], q[2], q[3], {"short": q[4] if q.size() > 4 else "", "name": q[5] if q.size() > 5 else "", "room": _x(l[k + 1][0]) if k + 1 < l.size() else size.x - 8.0, "from": maxf(last, _x(b.time) + 6.0)}); last = r.end.x + 2.0 + (UiKit.width(q[2], 22) if r.size.x <= UiKit.width(q[2], 22) + 14.0 and (_x(l[k + 1][0]) if k + 1 < l.size() else size.x) - r.end.x > UiKit.width(q[2], 22) + 12.0 else 0.0)
 func _outside() -> void:
 	var l := []
 	for i: Dictionary in b.incidents.open(): for s: Dictionary in i.services: if s.state in ["called", "coming"]: l.append([b.time + s.left_s, BossBrain.up(str(s.name).trim_prefix("The "))])
@@ -147,4 +152,4 @@ func _outside() -> void:
 		var x := _x(q[0]); if q[0] >= _t0 + _span or x <= last: continue
 		draw_rect(Rect2(x - 3, _y + 6, 7, LANE - 12), UiKit.ON); var w := UiKit.width(q[1], 22); last = x + w + 24.0
 		if x + 12 + w < size.x: put(x + 12, _y, w + 2, LANE, q[1], 22, UiKit.TEXT)
-	if l.is_empty() and b.w.stop_until <= Sim.time: put(LEFT + 10, _y, 700, LANE, "Nobody is on the way", 22, UiKit.FAINT)
+	if l.is_empty() and b.w.stop_until <= Sim.time: put(_x(b.time) + 8, _y, 700, LANE, "Nobody is on the way", 22, UiKit.FAINT)

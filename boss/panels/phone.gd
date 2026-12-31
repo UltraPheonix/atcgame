@@ -62,14 +62,17 @@ func _talk() -> void:
 	UiKit.hline(self, NAMES, size.x, by - 10.0); _said(id, Rect2(x, TOP + 124, w, by - 18.0 - TOP - 124))
 func _state(c: Dictionary) -> String:
 	if c.desk != "": var q := b.w.desk_queue(c.desk); return "%d %s, %d waiting for an answer" % [q.planes, "plane" if q.planes == 1 else "planes", q.waiting]
-	return BossBrain.up(c.doing) if c.doing != "" else BossBrain.up(BossBrain.low(str(c.place_name)))
+	return BossBrain.up(b.clerk.doing(c))
 ## What has been said, like letters: he on the left, you on the right, newest at the bottom
 func _said(id: String, r: Rect2) -> void:
-	var l: Array = b.talk.lines(id); var y := r.end.y; var k := l.size() - 1
+	var l: Array = hand._keep("talk" + id, b.clerk.talk.bind(id)); var y := r.end.y; var k := l.size() - 1
 	if l.is_empty(): put(r.position.x, r.position.y, r.size.x, 40, "You haven't spoken yet today.", 23, UiKit.FAINT); return
 	while k >= 0:
 		var q: Dictionary = l[k]; var ws := UiKit.wrap(q.text, r.size.x * 0.80 - 24.0, 23); var w := 0.0; for t: String in ws: w = maxf(w, UiKit.width(t, 23))
 		var h := ws.size() * 30.0 + 12.0; y -= h; if y < r.position.y: break
+		if q.get("note", false):      # what he did without being told: nobody said it, so it is no letter
+			for n in ws.size(): put(r.position.x, y + 6 + n * 30.0, w + 4, 30, ws[n], 23, UiKit.DIM)
+			y -= 8.0; k -= 1; continue
 		var x := r.end.x - w - 24.0 if q.me else r.position.x; draw_rect(Rect2(x, y, w + 24.0, h), UiKit.UP2 if q.me else UiKit.UP); draw_rect(Rect2(x if not q.me else r.end.x - 4.0, y, 4.0, h), UiKit.ON if q.me else UiKit.CAR)
 		for n in ws.size(): put(x + 14, y + 6 + n * 30.0, w + 4, 30, ws[n], 23, UiKit.TEXT if q.me else UiKit.ON)
 		put(r.position.x if q.me else r.end.x - 70, y + h - 30, 70, 26, b.clock(q.t), 19, UiKit.FAINT, false, UiKit.LEFT if q.me else UiKit.RIGHT); y -= 8.0; k -= 1

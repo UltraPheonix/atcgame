@@ -111,6 +111,7 @@ func _ordered(i: Dictionary, l: Array, x: float, y: float, w: float, end: float)
 		var k_: String = str(q.who) + str(q.text); if q.state == "back" and l.any(func(z: Dictionary) -> bool: return z.id > q.id and z.who == q.who and z.text == q.text): first.get_or_add(k_, q); continue      # he has given another time: one order, one line
 		var was: Dictionary = first.get(k_, {}); var d: Array = b.clerk.due(q); if not was.is_empty() and d[0] != "" and not d[1]: d = [d[0] + ", first said %s" % b.clock(was.due), false]
 		var open: bool = q.state in ["open", "late"]; var t: String = str(q.text) if i._ways.any(func(v: Dictionary) -> bool: return v.label == q.text) else b.clerk.name_of(q.who) + ", " + BossBrain.low(str(q.text))
+		if b.clerk.on_his_own(i, q) and not l.any(func(z: Dictionary) -> bool: return z.id > q.id and z.who == q.who): t += ", without an order"
 		rows.append([b.clock(was.get("t", q.t)), t, d[0] if open else BossBrain.low(str(q.note)), UiKit.ARR if d[1] and open else (UiKit.TEXT if open else UiKit.DIM), open, q.state == "broken"])
 	y = _group(LIST, y, MID - LIST, "Ordered", "what came of it") + 4.0; var hs := rows.map(func(r: Array) -> float: return _ordered_h(r, w)); var from := 0
 	while from < rows.size() - 1 and y + hs.slice(from).reduce(func(a: float, h: float) -> float: return a + h, 0.0) > end: from += 1
@@ -133,7 +134,7 @@ func _said(l: Array, x: float, y: float, w: float, end: float) -> void:
 	for q: Array in lines: put(x, y, 60, 28, q[0], 20, UiKit.FAINT); put(x + 64, y, w - 60, 28, q[1], 22, UiKit.DIM if q[2] else UiKit.TEXT); y += 28.0
 ## [t, who, words] of an incident, oldest first
 func _talk(i: Dictionary) -> Array:
-	var o: Array = i.story.map(func(s: Dictionary) -> Array: return [s.t, s.who, s.text]); var on := {}; for t: Dictionary in i.tasks: if t.state in ["going", "working"]: on[t.who] = t.t0
+	var o: Array = i.story.map(func(s: Dictionary) -> Array: return [s.t, s.who, b.clerk.words_of(s.text)]); var on := {}; for t: Dictionary in i.tasks: if t.state in ["going", "working"]: on[t.who] = t.t0
 	for id: String in on: for q: Dictionary in b.talk.lines(id): if q.t >= on[id] and not o.any(func(s: Array) -> bool: return s[2] == q.text and absf(s[0] - q.t) < 60.0): o.append([q.t, "boss" if q.me else id, q.text])
 	var at := {}; for n in o.size(): at[o[n]] = n
 	o.sort_custom(func(p: Array, q: Array) -> bool: return p[0] < q[0] if p[0] != q[0] else at[p] < at[q]); return o

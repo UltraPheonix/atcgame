@@ -15,6 +15,8 @@ func run() -> Array:
 	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
 	var rig := Rig.new(); var c := {"boss_level": a.get("boss_level", "normal"), "weather": a.get("weather", "fair"), "hour": float(a.get("hour", 16.5)), "seed": int(a.get("seed", 7))}; if a.has("boss_bot"): c.boss_bot = a.boss_bot
 	var br := await rig.start(c); rig.go(float(a.get("min", 25)) * 60.0); if not a.has("off"): BossMode.brain = br
+	if a.has("speak"):      # --speak=ingrid:how,...: he has talked to them
+		for t: String in a.speak.split(","): br.talk.speak(t.get_slice(":", 0), t.get_slice(":", 1)); rig.go(20.0)
 	if a.get("pages", "") == "all": await _every(br, rig)
 	elif a.has("pages"): await _pages(br)
 	else: await _look(a.get("tag", ""))
@@ -43,6 +45,8 @@ func _look(tag: String) -> void:
 		var p: Control = x[2]; if not p is BossPanel: continue
 		if a.has("pick"): var l: Array = p.b.incidents.open(); if not l.is_empty(): p.hand.take("incident", l[mini(int(a.pick), l.size() - 1)].id)
 		for k in ["incidents_page", "incidents_show", "log_show", "people_page", "gates_page", "systems_page", "talk_page"]: if a.has(k): p.hand.set(k, a[k])
+		if a.has("airport_show"): p.hand.airport.show = a.airport_show
+		if a.has("person"): p.hand.person = a.person
 		for k in ["front", "way", "listen"]: if a.has(k): _channel(p.b.channels, k, a[k])
 	for i in 40: await tree.process_frame
 	await _check(boxes, tag); for x in boxes: x[1].queue_free()
@@ -66,6 +70,8 @@ func _check(boxes: Array, tag: String) -> void:
 			if q[1] != q[2]: bad.append("%s: “%s” is cut to “%s”" % [x[0], q[2], q[1]])
 			if q[3] < 19: bad.append("%s: “%s” is only %d high" % [x[0], q[1], q[3]])
 		for i in l.size(): for j in range(i + 1, l.size()): if l[i][0].grow(-2.0).intersects(l[j][0].grow(-2.0)) and l[i][1] != l[j][1]: bad.append("%s: “%s” over “%s”" % [x[0], l[j][1], l[i][1]])
+		if x[2] is BossPanel and x[2].now_line.size.x > 0.0:      # the line of the present time goes through no word
+			for q: Array in l: if x[2].now_line.intersects(q[0]) and not x[2].now_cut.any(func(c: Rect2) -> bool: return c.intersects(q[0])): bad.append("%s: the present time runs through “%s”" % [x[0], q[1]])
 		if x[0] == "airport" and x[2] is BossPanel:      # no name on a runway, none on another
 			var rs: Dictionary = x[2]._labels.rects; for k: Variant in rs: for q: Rect2 in x[2].runs: if q.intersects(rs[k]): bad.append("airport: the name of %s lies on a runway" % k)
 			var ks := rs.keys(); for n in ks.size(): for m in range(n + 1, ks.size()): if (rs[ks[n]] as Rect2).intersects(rs[ks[m]]): bad.append("airport: %s lies on %s" % [ks[n], ks[m]])

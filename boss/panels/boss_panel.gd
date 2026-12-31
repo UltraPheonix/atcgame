@@ -115,10 +115,11 @@ static func lay(s: String, w: float, h: float, sz: int, bold := false) -> Array:
 ## Two lines break where one would pause: "Bea said 17:04, / 11 min over"
 static func _pause(s: String, w: float, sz: int, bold: bool, l: Array) -> Array:
 	if l.size() != 2: return l
-	var n := s.rfind(", ")
+	var n := maxi(s.rfind(", "), s.rfind(". "))
 	while n > 0:
-		if UiKit.width(s.left(n + 1), sz, bold) <= w and UiKit.width(s.substr(n + 2), sz, bold) <= w: return [s.left(n + 1), s.substr(n + 2)]
-		n = s.rfind(", ", n - 1)
+		var a := UiKit.width(s.left(n + 1), sz, bold); if a < w * 0.55: break      # a short first line looks torn
+		if a <= w and UiKit.width(s.substr(n + 2), sz, bold) <= w: return [s.left(n + 1), s.substr(n + 2)]
+		n = maxi(s.rfind(", ", n - 1), s.rfind(". ", n - 1))
 	return l
 ## Two lines of about the same length: "Quick look, / then open" and not "Quick look, then / open"
 static func _even(s: String, w: float, sz: int, bold: bool, l: PackedStringArray) -> PackedStringArray:
@@ -130,7 +131,7 @@ static func _even(s: String, w: float, sz: int, bold: bool, l: PackedStringArray
 	return o
 ## The height a flat button needs for its words
 func tall(t: String, sub: String, w: float, sz: int, pad := 12.0) -> float:
-	var a := lay(t, w - 22.0, 1.0, sz, sub != ""); if a.is_empty(): a = lay(t, w - 22.0, 200.0, sz, sub != "")
+	var a := lay(t, w - 22.0, 200.0, sz, sub != "")
 	var s := lay(sub, w - 22.0, 1.0, 20) if sub != "" else [0, []]; if s.is_empty(): s = lay(sub, w - 22.0, 200.0, 20)
 	return ((a[0] * a[1].size() if not a.is_empty() else sz) + (s[0] * s[1].size() if not s.is_empty() else 20)) * LINE_H + pad
 ## The words of a button and its second line: [size, lines, size, lines, height of all]
@@ -168,6 +169,14 @@ func asleep(title: String, what: String) -> bool:
 # ------------------------------------------------------------------ words and colours every screen shares
 static func inc_col(i: Dictionary) -> Color:
 	return {"danger": UiKit.BAD, "worse": UiKit.WAIT, "held": UiKit.TEXT}.get(i.get("level", ""), UiKit.FAINT)
+var now_line := Rect2()                  ## the white line of the present time, for the test: no word may lie on it
+var now_cut: Array = []                  ## where it stops for a word that has no other place: [Rect2, ...]
+## Words that would lie under a line begin right of it
+static func clear_of(x: float, w: float, line: float) -> float: return line + 8.0 if x < line + 4.0 and x + w > line - 4.0 else x
+func draw_now(x: float, y0: float, y1: float) -> void:
+	now_line = Rect2(x - 1.5, y0, 3, y1 - y0); var y := y0; now_cut.sort_custom(func(p: Rect2, q: Rect2) -> bool: return p.position.y < q.position.y)
+	for c: Rect2 in now_cut: draw_rect(Rect2(x - 1.5, y, 3, maxf(0.0, c.position.y - y)), UiKit.ON); y = c.end.y
+	draw_rect(Rect2(x - 1.5, y, 3, maxf(0.0, y1 - y)), UiKit.ON)
 ## The mark of an incident, the same on every screen: a small square with its number. Orange and slowly blinking: new. Orange: waits for you. Only an edge: somebody is on it. Dashed: somebody has only
 ## told it, nobody has seen it. Red: people in danger. Dark: put aside
 func mark(c: Vector2, i: Dictionary, h := 26.0) -> void:

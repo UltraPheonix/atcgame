@@ -25,7 +25,9 @@ Keys while one leans into a screen: click, `1` to `6` for a button with a number
 
 The number of an incident is the same on every screen (`BossPanel.mark`): orange and slowly blinking = new, orange = waits for you, a grey edge = somebody is on it, dashed = nobody has seen it yet, red = people in danger.
 - **No word is lost.** `fit()` and `button()` make letters smaller (never below 19) and then use two lines; what still does not go in is reported, and `boss_glass` fails. `cut()` is only for quotations.
-- **Times are what somebody said** ("Bea, until 17:04"; when it has passed, white: "Bea said 17:04"). No screen shows a time that only the machine knows. A plane gets no gate until you touch one.
+- **Times are what somebody said** ("Bea, until 17:04"; when it has passed, in sand: "Bea said 17:04, 11 min over"). No screen shows a time that only the machine knows. A plane gets no gate until you touch one.
+- **An answer never stands alone.** Talk, one of them, shows your order before the answer (`b.clerk.talk(id)`), or "Without an order: ..." when somebody did it because nobody answered. `hand.give(key, f, words)`: give the words of the order, otherwise it is missing there.
+- **The line of the present time goes through no word** (`clear_of()`, `draw_now()`; `boss_glass` fails).
 
 ## Around the tower (`boss/around/`)
 The building answers to the desk. Everything is read from the brain, nothing is a show, and nobody in the brain waits for a figure: with nobody watching, the evening runs the same.
@@ -46,7 +48,7 @@ The building answers to the desk. Everything is read from the brain, nothing is 
 ## Code
 - `boss/desk_top.gd` puts screens, telephones and switches together; `boss/desk_places.gd` (written by `tools/make_boss_desk.py`) knows where.
 - `boss/console.gd` has the plates and their names, and hands the keyboard to the screens (`Keys`).
-- `boss/book.gd` (`BossBook`, `b.book`) is the memory: facts (who says what is so) and words (who said what will happen, by when, and what became of it). `boss/clerk.gd` (`BossClerk`, `b.clerk`) writes into it what is reported, ordered and promised, and answers the screens: `look(i)`, `lists()`, `says(who)`, `due(word)`, `least_fuel()`, `landings()`. A number that two screens show comes from there. `boss/panels/boss_table.gd` (`BossTable`) is the table on the glass.
+- `boss/book.gd` (`BossBook`, `b.book`) is the memory: facts (who says what is so) and words (who said what will happen, by when, and what became of it). `boss/clerk.gd` (`BossClerk`, `b.clerk`) writes into it what is reported, ordered and promised, and answers the screens: `look(i)`, `lists()`, `says(who)`, `due(word)`, `least_fuel()`, `landings()`, `doing(card)`, `talk(id)`, `on_his_own(i, word)`. A number that two screens show comes from there. `boss/panels/boss_table.gd` (`BossTable`) is the table on the glass.
 - `boss/desk_hand.gd` (`BossHand`) is what the boss has chosen. `give(key, f)` gives an order; when somebody asks back, the same button says "Yes, do it" for nine seconds.
 - `boss/talk.gd` (`BossTalk`): `can(id)`, `speak(id, what)`, `waiting`, `decide(id, option)`, `lines(id)`. `boss/ramp.gd` (`BossRamp`): fuel, bags, cleaning, boarding, their crews.
 - `boss/ops/` has the serious emergencies: `ops.gd` (`BossOps`, `b.ops`: engines, ambulances, police, buses, Port Alder, questions), `op.gd` (`BossOp`, the frame: facts, questions, orders, people, telephones, the end), `around.gd` (newspaper, relatives, hospital, traffic) and one file per story. A story says only what is special: `SAY` (order -> to whom, the sentence, after how many seconds they do it alone, what they say then), `look` (may it be said now), `done`, `when` (what comes later), `ending`, `lessons`. `page.gd` draws the page, `map.gd` the scene on the airport map, `scene.gd` the cars and people outside, `small.gd` gives the ordinary incidents a question now and then.

@@ -20,6 +20,8 @@ var aside := {}                          ## incident -> b.time until which it wa
 var seen := {}                           ## incident -> b.time when he opened it
 var past: Array = []                     ## what is over, oldest first: {id, n, title, where, t0, t1, who, ending, outcome, leaves, said}
 var log: Array = []                      ## {t, cat, who, text, n, id}       cat: "" "orders" "calls" "machines" "runways" "ramp" "people"
+var told: Array = []                     ## {t, who, text}: what he ordered with his own hand, and who answered it. Not saved: the log keeps the orders
+var asking := ""                         ## the order that is being given right now
 var _in := {}                            ## incident -> {"t12": id of the word about task 12, ...}
 var _last := {}                          ## incident -> the last line of its story that is in the log
 var _calls := 0
@@ -130,6 +132,7 @@ func _closed(i: Dictionary) -> void:
 ## Somebody says something while he is on his way or works: when it takes longer than he said, he says so now
 func _line(who: String, _t: String, _how: String) -> void:
 	if not b.staff.p.has(who): return
+	if asking != "": told.append({"t": b.time, "who": who, "text": asking}); asking = ""; if told.size() > 60: told.pop_front()
 	var t: Dictionary = b.staff.p[who].task; var i := b.incidents.get_one(int(t.get("incident", 0))) if not t.is_empty() else {}; if i.is_empty() or i.state == "closed" or b.ops.of(i) != null or not _in.has(i.id): return
 	_follow(i); var w := b.book.one(int(_in[i.id].get("t%d" % t.id, 0))); if w.is_empty() or w.due < 0.0 or not w.state in ["open", "late"]: return
 	var end := b.time + _left(t); if absf(end - w.due) < 75.0: return
@@ -177,7 +180,49 @@ func _story(i: Dictionary) -> void:
 	if i.story.is_empty(): return
 	var n: int = i.story.size() - 1; var last: Variant = _last.get(i.id); while n >= 0 and not (last is Dictionary and is_same(i.story[n], last)): n -= 1
 	_last[i.id] = i.story[-1]; if last == null: n = -1
-	for q in range(n + 1, i.story.size()): var s: Dictionary = i.story[q]; if s.who == "boss": _write("orders", "boss", s.text, i.id, s.t)
+	for q in range(n + 1, i.story.size()): var s: Dictionary = i.story[q]; if s.who == "boss": _write("orders", "boss", words_of(s.text), i.id, s.t)
+## An order as he would say it: nobody says "hand:olav"
+func words_of(t: String) -> String: return "%s, take care of this one." % BossBrain.up(b.staff.name_of(t.trim_prefix("hand:").trim_suffix("."))) if t.begins_with("hand:") else t
+## Nobody answered, so somebody did it without an order: w is a word of the book about this incident
+func on_his_own(i: Dictionary, w: Dictionary) -> bool:
+	var told_: Array = i.story.filter(func(s: Dictionary) -> bool: return s.who == "boss").map(func(s: Dictionary) -> String: return s.text); var by_role := false
+	for v: Dictionary in i._ways:
+		if v.label == w.text and not v.has("role") and not v.has("need"): return not told_.has(v.label + ".")
+		by_role = by_role or v.has("role") and told_.has(v.label + ".")
+	return b.staff.p.has(w.who) and i._handed != w.who and not by_role and not told_.has("Send %s." % b.staff.the(w.who)) and i.tasks.any(func(t: Dictionary) -> bool: return t.who == w.who and t.alone)
+## What he and one of his people have said to each other, newest last. An answer has the same time as the order it answers: the order stands before it, otherwise nobody knows what "Done." means
+func talk(id: String) -> Array:
+	var o := []; var by := {}; var own := told.filter(func(s: Dictionary) -> bool: return s.who == id)
+	for c: Dictionary in b.channels.ch.values(): for e: Dictionary in c.log: if e.me: by[e.t] = e.text
+	for s: Dictionary in log: if s.cat == "orders" and s.who == "boss": by[s.t] = _to(id, s.text, s.id)
+	for q: Dictionary in b.talk.lines(id):
+		if not q.me:
+			var t: String = by.get(q.t, "")
+			for n in own.size(): if own[n].t == q.t: t = _to(id, own[n].text); own.remove_at(n); break
+			by.erase(q.t)
+			if t != "": o.append({"t": q.t, "me": true, "text": t})
+			else:
+				for w: Dictionary in b.book.words():
+					if w.who != id or absf(w.t - q.t) >= 3.0 or w.text == WAY or not str(w.key).begins_with("inc:"): continue
+					var i := b.incidents.get_one(int(str(w.key).trim_prefix("inc:")))
+					if not i.is_empty() and i._ways.any(func(v: Dictionary) -> bool: return v.label == w.text) and on_his_own(i, w): o.append({"t": q.t, "me": false, "text": "Without an order: %s." % BossBrain.low(str(w.text)), "note": true}); break
+		o.append(q)
+	return o
+## The same order, said to him: not "Send Olav" but "Fuel farm: please go there"
+func _to(id: String, t: String, inc := 0) -> String:
+	for x: String in b.staff.p:
+		if t == "Send %s." % b.staff.the(x):
+			if x != id: return ""      # that was for somebody else
+			var i := b.incidents.get_one(inc); var at: String = str(i.where) if not i.is_empty() else ""; for y: Dictionary in past: if at == "" and y.id == inc: at = y.where
+			return "%s: please go there." % at if at != "" else "Please go there."
+	return t
+const DESKS := {"TWR": "Tower", "GND": "Ground", "DEL": "Delivery", "APP": "Approach"}
+## What one of them does or where he is, the way one says it: "at Delivery", "in the workshop", "taking over Ground"
+func doing(c: Dictionary) -> String:
+	var t: String = c.doing; var p: String = c.place
+	if t == "": return "at %s" % DESKS.get(p.get_slice(":", 1), p.get_slice(":", 1)) if p.begins_with("desk:") or p.begins_with("beside:") else b.w.spot(p)
+	for d: String in DESKS: if t.ends_with(" " + d): return t.trim_suffix(d) + DESKS[d]
+	return t
 
 # ------------------------------------------------------------------ gauges, and what only somebody on the spot can say
 const GAUGE := ["Batteries for", "Generator:", "Server hall", "Braking"]

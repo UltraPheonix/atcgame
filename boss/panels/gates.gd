@@ -31,8 +31,8 @@ func paint() -> void:
 	var y0 := TOP + 34.0; var h := (size.y - y0 - BELOW) / ROWS; var bottom := y0 + h * ROWS
 	var t0 := Sim.time - PAST; var step := 1800.0; var first := ceilf((Sim.hour * 3600.0 - PAST) / step) * step - Sim.hour * 3600.0 + Sim.time
 	for k in 5: var t := first + k * step; if t < t0 + SPAN: UiKit.vline(self, _x(t), y0, bottom, UiKit.LINE); put(clampf(_x(t) - 40, LEFT, size.x - 82), TOP, 80, 34, b.clock(b.time + t - Sim.time), 22, UiKit.DIM, false, UiKit.CENTER)
-	for k in show.size(): _row(show[k], y0 + k * h, h, v, free)
-	draw_rect(Rect2(_x(Sim.time) - 1.5, y0, 3, bottom - y0), UiKit.ON); UiKit.hline(self, 0, size.x, bottom)
+	now_cut.clear(); for k in show.size(): _row(show[k], y0 + k * h, h, v, free)
+	draw_now(_x(Sim.time), y0, bottom); UiKit.hline(self, 0, size.x, bottom)
 	_below(v, bottom)
 func _row(r: Dictionary, y: float, h: float, v: Dictionary, free: Array) -> void:
 	var to: bool = r.id == hand.stand and not v.is_empty(); put(6, y, LEFT - 16, h, r.id, 26, UiKit.ON if to or r.id == v.get("stand", "") else (UiKit.TEXT if free.has(r.id) else UiKit.FAINT), true, UiKit.RIGHT); UiKit.hline(self, 0, size.x, y + h)
@@ -46,11 +46,13 @@ func _row(r: Dictionary, y: float, h: float, v: Dictionary, free: Array) -> void
 		draw_rect(q, UiKit.BG.lerp(col, 0.30 if bad else 0.15)); draw_rect(q.grow(-1), UiKit.ON if on else col, false, 3.0 if on else 1.5)
 		if x.late_s > 300.0 and x.state != "planned": var lx := maxf(a, _x(x.t1 - x.late_s)); if e - lx > 4.0: draw_rect(Rect2(lx, q.end.y - 5, e - lx, 4), UiKit.WAIT)
 		var t: String = x.callsign if x.ac_id != 0 else x.type; var tw := UiKit.width(t, 22); ends = maxf(ends, e)
-		if q.size.x > tw + 14.0: put(q.position.x + 8, q.position.y, tw + 2, q.size.y, t, 22, UiKit.ON if on else UiKit.TEXT)
-		elif not shut and not r.visits.any(func(z: Dictionary) -> bool: return z != x and _x(z.t0) > a and _x(z.t0) < e + tw + 16.0): put(e + 8, y, tw + 2, h, t, 22, UiKit.ON if on else UiKit.DIM); ends = e + tw + 12.0
+		var nx := _x(Sim.time); var in_ := clear_of(a + 8.0, tw, nx); var out_ := clear_of(e + 8.0, tw, nx)
+		if q.end.x - in_ > tw + 6.0: put(in_, q.position.y, tw + 2, q.size.y, t, 22, UiKit.ON if on else UiKit.TEXT)
+		elif not shut and not r.visits.any(func(z: Dictionary) -> bool: return z != x and _x(z.t0) > a and _x(z.t0) < out_ + tw + 8.0): put(out_, y, tw + 2, h, t, 22, UiKit.ON if on else UiKit.DIM); ends = out_ + tw + 4.0
+		elif q.size.x > tw + 14.0: put(a + 8.0, q.position.y, tw + 2, q.size.y, t, 22, UiKit.ON if on else UiKit.TEXT); now_cut.append(q)      # no other place: here the line of the present time stops
 		touch(q, func() -> void: hand.take("plane", x.key))
 	if shut:      # the whole reason, or only "Closed": then a touch says why
-		var why: String = ("Closed: " + BossBrain.low(r.closed)) if r.closed != "" else "Its bridge is stuck"; var room := size.x - ends - (24.0 if r.incident == 0 else 54.0)
+		var why: String = ("Closed: " + BossBrain.low(r.closed)) if r.closed != "" else "Its bridge is stuck"; ends = clear_of(ends + 12.0, 200.0, _x(Sim.time)) - 12.0; var room := size.x - ends - (24.0 if r.incident == 0 else 54.0)
 		if lay(why, room, h, 23).is_empty(): why = "Closed" if r.closed != "" else "Stuck"
 		if room > UiKit.width(why, 23): put(ends + 12, y, room, h, why, 23, UiKit.TEXT)
 		elif room > 70.0: fit(ends + 12, y, room, h, why, 23, UiKit.TEXT)
@@ -67,7 +69,7 @@ func _below(v: Dictionary, y: float) -> void:
 	for kind: String in BossRamp.KINDS:
 		var c: Dictionary = b.ramp.crew_state(kind); var x := k * w; var short: bool = c.waiting > 0 and c.busy >= c.all - c.down; put(x + 18, y + 4, w - 100, 32, c.name, 23, UiKit.ON, true)
 		fit(x + 18, y + 36, w - 30, 28, stop if stop != "" and kind != "clean" else "%d of %d out%s%s" % [c.busy, c.all, ", %d wait" % c.waiting if c.waiting > 0 else "", ", %d broken" % c.down if c.down > 0 else ""], 21, UiKit.WAIT if short or c.down > 0 or stop != "" and kind != "clean" else UiKit.DIM)
-		button(Rect2(x + w - 88, y + 5, 76, 32), "+1" if c.coming == 0 else "comes", func() -> void: hand.give("more" + kind, func(sure: bool) -> Dictionary: return b.ramp.more(kind, sure)), {"key": "more" + kind, "sz": 21, "dead": c.coming > 0}); if k > 0: UiKit.vline(self, x, y, y + 66)
+		button(Rect2(x + w - 88, y + 5, 76, 32), "+1" if c.coming == 0 else "comes", func() -> void: hand.give("more" + kind, func(sure: bool) -> Dictionary: return b.ramp.more(kind, sure), "%s: one more, please." % c.name), {"key": "more" + kind, "sz": 21, "dead": c.coming > 0}); if k > 0: UiKit.vline(self, x, y, y + 66)
 		k += 1
 	UiKit.hline(self, 0, size.x, y + 66); y += 72.0
 	if v.is_empty(): put(18, y, size.x, 40, "No plane stands here now.", 26, UiKit.DIM); return
@@ -84,9 +86,9 @@ func _below(v: Dictionary, y: float) -> void:
 	var turn: Dictionary = b.ramp.turn_of(v.key); var bh := 78.0; w = 205.0; var o: String = ("tow" if here else "move") + v.key + hand.stand
 	button(Rect2(18, y, 285, bh), "%s to %s %s" % ["Tow" if here else "Send", kind, hand.stand] if hand.stand != "" else "Another place", hand._move.bind(here), {"sub": note, "sz": 23, "dead": hand.stand == "" or not can.ok, "key": o, "tint": UiKit.WAIT if v.clash != "" else UiKit.LINE2})
 	point_at(Rect2(18, y, 285, bh), "move")
-	button(Rect2(311, y, w, bh), "Serve it first", func() -> void: hand.give("first" + v.key, func(_s: bool) -> Dictionary: return b.ramp.first(v.key)), {"dead": turn.is_empty() or ready, "on": not turn.is_empty() and turn.first, "sz": 23})
-	button(Rect2(311 + w + 8, y, w, bh), "Close the doors", func() -> void: hand.give("hurry" + v.key, func(s_: bool) -> Dictionary: return b.gates.hurry(v.key, s_)), {"dead": turn.is_empty() or ready, "sub": "bags stay here" if not turn.is_empty() and not ready else "", "sz": 22})
-	button(Rect2(311 + w * 2.0 + 16, y, w, bh), "Wait 5 minutes", func() -> void: hand.give("hold" + v.key, func(s_: bool) -> Dictionary: return b.gates.hold(v.key, 5, s_)), {"dead": not here, "sz": 23})
+	button(Rect2(311, y, w, bh), "Serve it first", func() -> void: hand.give("first" + v.key, func(_s: bool) -> Dictionary: return b.ramp.first(v.key), "%s: serve it first." % v.callsign), {"dead": turn.is_empty() or ready, "on": not turn.is_empty() and turn.first, "sz": 23})
+	button(Rect2(311 + w + 8, y, w, bh), "Close the doors", func() -> void: hand.give("hurry" + v.key, func(s_: bool) -> Dictionary: return b.gates.hurry(v.key, s_), "%s: close the doors." % v.callsign), {"dead": turn.is_empty() or ready, "sub": "bags stay here" if not turn.is_empty() and not ready else "", "sz": 22})
+	button(Rect2(311 + w * 2.0 + 16, y, w, bh), "Wait 5 minutes", func() -> void: hand.give("hold" + v.key, func(s_: bool) -> Dictionary: return b.gates.hold(v.key, 5, s_), "%s: wait 5 minutes." % v.callsign), {"dead": not here, "sz": 23})
 var _queue: Array = []                   ## who waits for a place that is still taken
 ## What a plane without work on it waits for
 func _waits(v: Dictionary) -> String:

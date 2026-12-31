@@ -35,7 +35,7 @@ func _doing(c: Dictionary, i: Dictionary) -> String:
 	if c.state == "away": return c.note if c.note != "" else "not here"
 	if c.state == "break": return "on a break"
 	if not i.is_empty(): return "on the way" if c.state == "way" else "works %s" % b.w.spot(i.place)
-	return BossBrain.low(str(c.place_name)) if c.doing == "" else c.doing
+	return b.clerk.doing(c)
 static func _desk(d: String) -> String: return {"TWR": "Tower", "GND": "Ground", "DEL": "Delivery", "APP": "Approach"}.get(d, d)
 
 # ------------------------------------------------------------------ desks and breaks

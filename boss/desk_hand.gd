@@ -61,10 +61,10 @@ func _keep(k: String, f: Callable) -> Variant:
 	var v: Variant = f.call(); _kept[k] = [now + 200, v]; return v
 
 func tell(t: String, how := "info") -> void: said = t; Bus.toast.emit(t, how)
-## Gives an order; `f` gets true when it is meant. The same order again within a few seconds means it.
-func give(key: String, f: Callable) -> bool:
+## Gives an order; `f` gets true when it is meant. The same order again within a few seconds means it. words: how he says it, for the talk with the one who answers
+func give(key: String, f: Callable, words := "") -> bool:
 	if b() == null: tell(NOBODY); return false
-	var r: Dictionary = f.call(asks(key)); _asks.key = ""; _kept.clear(); said = str(r.get("text", ""))
+	b().clerk.asking = words; var r: Dictionary = f.call(asks(key)); b().clerk.asking = ""; _asks.key = ""; _kept.clear(); said = str(r.get("text", ""))
 	if r.get("sure", false) and not r.get("ok", true): _asks = {"key": key, "until": Time.get_ticks_msec() + 9000, "text": said}; Bus.toast.emit(said, "warn"); return false
 	if said not in ["", "Done."]: Bus.toast.emit(said, "info" if r.get("ok", true) else "warn")
 	return bool(r.get("ok", true))
@@ -107,7 +107,7 @@ func _orders() -> Array:
 	l.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return place.call(x) < place.call(y)); return l
 func order(oid: String) -> void:
 	var i := incident(); if i.is_empty(): return
-	incident_id = i.id; b().clerk.opened(i.id); give(order_key(i, oid), func(sure: bool) -> Dictionary: return b().incidents.order(i.id, oid, sure)); chosen.emit("incident")
+	incident_id = i.id; b().clerk.opened(i.id); give(order_key(i, oid), func(sure: bool) -> Dictionary: return b().incidents.order(i.id, oid, sure), b().clerk.words_of(b().incidents.order_label(i, oid) + ".")); chosen.emit("incident")
 static func order_key(i: Dictionary, oid: String) -> String: return "order%d%s" % [i.id, oid]
 func answer(q: Dictionary, oid: String) -> void: give("answer%d%s" % [q.id, oid], func(_s: bool) -> Dictionary: return b().answer(q.id, oid)); question_id = 0; chosen.emit("incident")
 ## The question that is open, {} = none. Without an open incident it is the first one that waits.
@@ -124,15 +124,15 @@ func card() -> Dictionary:
 	if b() == null: return {}
 	if not b().staff.p.has(person): person = str(b().staff.p.keys()[0])
 	return b().staff.person(person)
-func _with_card(key: String, f: Callable) -> void:
+func _with_card(key: String, f: Callable, words := "") -> void:
 	if card().is_empty(): tell(NOBODY)
-	else: give(key + person, f)
+	else: give(key + person, f, words)
 func _send_person() -> void:
 	var i := incident(); if i.is_empty(): tell("No incident is open." if b() != null else NOBODY); return
-	_with_card("person", func(s: bool) -> Dictionary: return b().staff.send(person, i.id, s))
+	_with_card("person", func(s: bool) -> Dictionary: return b().staff.send(person, i.id, s), "%s: please go there." % i.where)
 ## Opens the talk with this person on the Talk screen
 func talk_to(id: String) -> void: talk_page = "talk"; take("person", id)
-func _break_person() -> void: _with_card("break", func(s: bool) -> Dictionary: return b().staff.recall(person) if card().state == "break" else b().staff.rest(person, 8.0, s))
+func _break_person() -> void: _with_card("break", func(s: bool) -> Dictionary: return b().staff.recall(person) if card().state == "break" else b().staff.rest(person, 8.0, s), "Come back, please." if card().get("state", "") == "break" else "Take a break.")
 
 ## What this person may decide alone: one thing, or everything he could
 func trust_one(right: String) -> void: give("trust" + right, func(_s: bool) -> Dictionary: return b().trust.give(right, not b().trust.on[right])); chosen.emit("people")
@@ -157,7 +157,7 @@ func _stands() -> Array: return [] if b() == null or plane == "" else Airport.st
 func _move(tow: bool) -> void:
 	var v := visit(); if v.is_empty(): tell("No plane is chosen." if b() != null else NOBODY); return
 	if stand == "": tell("There is no other stand for %s now." % v.callsign if stands().is_empty() else "Touch a free stand for %s first." % v.callsign); return
-	give(("tow" if tow else "move") + plane + stand, func(sure: bool) -> Dictionary: return b().gates.tow(plane, stand, sure) if tow else b().gates.move(plane, stand, sure))
+	give(("tow" if tow else "move") + plane + stand, func(sure: bool) -> Dictionary: return b().gates.tow(plane, stand, sure) if tow else b().gates.move(plane, stand, sure), "%s: %s to %s." % [v.callsign, "tow it" if tow else "send it", stand])
 
 func systems() -> Array: return _keep("systems" + systems_page, _systems)
 func _systems() -> Array:
@@ -196,7 +196,7 @@ func _switch(what: String) -> void:
 	var far := b().systems.remote_block(system); if far != "": tell("%s: %s" % [r.name, far]); return
 	var w := _way(what)
 	if w.is_empty(): tell("%s: %s" % [r.name, {"start": "there is nothing to start from here", "stop": "this cannot be stopped from here", "reset": "nothing to reset", "auto": "this one has no automatic"}[what]]); return
-	give(what + system, func(sure: bool) -> Dictionary: return b().systems.control(system, w[0].id, w[1], sure))
+	give(what + system, func(sure: bool) -> Dictionary: return b().systems.control(system, w[0].id, w[1], sure), "%s: %s %s." % [r.name, {"start": "start", "stop": "stop", "reset": "reset", "auto": "automatic for"}[what], way_words(what)])
 func bars() -> Array:
 	if b() == null: return []
 	var l := b().upkeep.slots.filter(func(s: Dictionary) -> bool: return s.state == "planned"); l.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.t0 < y.t0); var o := l.map(func(s: Dictionary) -> Dictionary: return {"slot": s.id})
@@ -214,7 +214,7 @@ func _push(by: float) -> void:
 func _confirm_bar() -> void:
 	var x := bar_now(); if x.is_empty(): tell("No work is planned and nothing is due." if b() != null else NOBODY); return
 	if not x.new and shift_min == 0.0: tell("%s stays at %s. Push it earlier or later first." % [x.name, b().clock(x.t0)]); return
-	if give("bar" + str(bar) + str(shift_min), func(sure: bool) -> Dictionary: return b().upkeep.plan(str(bar.machine), x.t0, "", sure) if x.new else b().upkeep.move(int(bar.slot), x.t0, sure)): shift_min = 0.0; bar = {}; chosen.emit("bar")
+	if give("bar" + str(bar) + str(shift_min), func(sure: bool) -> Dictionary: return b().upkeep.plan(str(bar.machine), x.t0, "", sure) if x.new else b().upkeep.move(int(bar.slot), x.t0, sure), "%s at %s, please." % [x.name, b().clock(x.t0)]): shift_min = 0.0; bar = {}; chosen.emit("bar")
 
 # ================================================================== cameras
 func _picture(n: int) -> void:
