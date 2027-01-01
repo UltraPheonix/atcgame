@@ -18,6 +18,12 @@ func _alone() -> void:
 	k.tick(200.5); ok(k.words("inc:3", "late").size() == 1 and heard[-1] == [w, "late"], "it does not become late: %s" % [heard[-1]]); var n := heard.size(); k.tick(201.0); ok(heard.size() == n, "late is said twice")
 	k.settle(w, "kept", "There at 17:03."); ok(k.words("inc:3")[0].state == "kept" and k.words("inc:3")[0].note == "There at 17:03." and k.words("inc:3")[0].text == "There at 17:01." and heard[-1] == [w, "kept"], "settle"); n = heard.size(); k.settle(w, "kept"); k.settle(w, "nonsense"); k.settle(4711, "kept"); k.settle(a, "kept"); ok(heard.size() == n and k.facts("inc:3")[0].size() == 9, "settle does something it should not")
 	k.tick(1.0e6); ok(k.words("cs:SKL1412", "open").size() == 1, "a word without a time became late")
+	# ---- on the glass each thing stands once, from whoever is surest (it stood there twice: Walter said so, then Ops 1 had seen the same)
+	var row := func(id: int, text: String, who: String, sure: String) -> Dictionary: return {"id": id, "text": text, "who": who, "sure": sure}
+	var page: GDScript = load("res://boss/panels/incidents.gd"); var once := func(l_: Array) -> Array: return page.once(l_).map(func(f: Dictionary) -> int: return f.id)
+	ok(once.call([row.call(3, "Forty birds.", "ops1", "confirmed"), row.call(2, "Forty birds.", "walter", "reported"), row.call(1, "Some birds.", "walter", "reported")]) == [3, 1], "the same thing stands there twice")
+	ok(once.call([row.call(2, "Forty birds.", "bea", "reported"), row.call(1, "Forty birds.", "walter", "reported")]) == [1], "two who say the same: not the first one")
+	ok(once.call([row.call(3, "It is fuel.", "ops1", "confirmed"), row.call(2, "It is water.", "walter", "reported"), row.call(1, "It is fuel.", "tug", "wrong")]) == [3, 2, 1], "what was wrong, or is different, has disappeared")
 	# ---- saved, through the real writer
 	ok(Keep.write("user://book_test.json", {}, {"book": k.save()}) == "", "cannot be written"); var d: Dictionary = Keep.read("user://book_test.json").state; Keep.erase("user://book_test.json")
 	var q := _book(); q.lay(d.book); ok(heard.is_empty(), "laying it out sends signals"); ok(q.facts() == k.facts() and q.words() == k.words(), "not the same after saving"); ok(typeof(q.facts()[0].id) == TYPE_INT and q.one(c).fixes == a, "numbers changed their kind")

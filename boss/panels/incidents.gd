@@ -81,10 +81,13 @@ func _asked(i: Dictionary, x: float, y: float, w: float) -> float:
 		y += 6.0; for o: Array in q.opts: var h := tall(o[1], "", w, 23, 16.0); button(Rect2(x, y, w, h), o[1], func() -> void: b.ops.answer(i, q.id, o[0]); hand.chosen.emit("incident"), {"sz": 23, "left": true}); y += h + 6.0
 		y += 4.0
 	return y
+## Walter says so, and then Ops 1 has seen the same: one line, from whoever is surest. The other one stays in the log
+static func once(l: Array) -> Array:
+	return l.filter(func(f: Dictionary) -> bool: return f.sure == "wrong" or not l.any(func(q: Dictionary) -> bool: return q.id != f.id and q.text == f.text and q.sure != "wrong" and (q.sure == "confirmed" and f.sure != "confirmed" or q.sure == f.sure and q.id < f.id)))
 ## Newest first. A square that is full: somebody has seen it, or it is measured. Only an edge: somebody says so. What turned out to be wrong stays, struck through, with who found out
 func _facts(i: Dictionary, x: float, y: float, w: float, end: float) -> float:
 	var top_ := y; y += 37.0; var l: Array = b.book.facts(BossClerk.key(i)); l.reverse(); var rows := []; var seen := false
-	for f: Dictionary in l:
+	for f: Dictionary in once(l):
 		if f.sure == "wrong":
 			var by := {}; for q: Dictionary in l: if q.fixes == f.id: by = q
 			rows.append([f.text, "wrong, says %s %s" % [b.staff.the(by.who), b.clock(by.t)] if not by.is_empty() else "wrong", 2])
