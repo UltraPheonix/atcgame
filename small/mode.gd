@@ -9,7 +9,7 @@ var place: SmallPlace
 var talk: SmallTalk
 var night: SmallNight
 var guide: SmallFirstDay                 ## Vera on the phone, on the first day
-var _sure := -9.0                        ## when he was told that planes are still to come
+var _sure := -99.0                        ## when he was told that planes are still to come
 var _slept := []                         ## [node, was visible, how it ran]
 var _tower: Node3D
 
@@ -61,7 +61,7 @@ func lie_down() -> void:
 	var why := station.why_awake(); if why != "": Bus.toast.emit(why, "info"); return
 	var n := station.still_to_come(); var now := Time.get_ticks_msec() / 1000.0
 	if n > 0 and now - _sure > 12.0: _sure = now; Bus.toast.emit("%d plane%s still want%s to come today. Lie down again if they shall go somewhere else." % [n, "" if n == 1 else "s", "s" if n == 1 else ""], "info"); return
-	_sure = -9.0; Audio.play_ui("click"); night = SmallNight.new().begin(station); Game.main.add_child(night); night.woke.connect(_woke)
+	_sure = -99.0; Audio.play_ui("click"); night = SmallNight.new().begin(station); Game.main.add_child(night); night.woke.connect(_woke)
 func _woke() -> void: Audio.play_at("sys_alarm", place.room.node.clock_h.global_position)
 ## A new sky, and what was built overnight stands there.
 func _morning() -> void:

@@ -133,6 +133,7 @@ Buses: Master > Radio, Ambience, Effects, UI. `play_ui(name)`, `play_at(name, po
 Look: a believable late-2020s regional-hub airport in warm coastal light, seen from a quiet, dim, well-used tower cab. Restraint over spectacle: true scale, correct markings, soft haze, wet reflections, lived-in details. No neon, no sci-fi, no lens-flare soup.
 
 ## Decisions by the owner
+- **0.4.8 came out on 1 January 2027:** the small tower as a playable company, with the speed update that was planned as 0.4.5. Reaching the goal there ends with a letter; the move to the big tower itself comes with 0.5.0.
 - **Money in 0.5.0** (1 January): "Version 0.5.0 should implement the money business in all of the towers. So you have to pay your employees based on how many planes you land and stuff. So each tower should have a financial office where you can go, and then a room where you can like sleep and stuff to skip the day." His answers:
   - Pay: a day wage **plus** a bonus for every plane a person handles (example he chose: $130 a day plus $4 a plane).
   - Sleeping: the staff work on; you wake up to a report (planes, money, what went wrong). Without staff the field is closed.
