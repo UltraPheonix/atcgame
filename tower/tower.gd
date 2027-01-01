@@ -180,6 +180,7 @@ func _load_model() -> void:
 			parts[k].add_child(mi)
 			if not outside: mi.layers = 3 if k == "door" else 2      # the leaf of the balcony door is seen from both sides
 		else:
+			mi.lod_bias = 4.0      # in pieces (tools/make_lean.py) the eye is no longer inside every box: plainer only where that stays under a third of a dot
 			if grp != "ext":
 				mi.visibility_range_end = 900.0 if grp == "cab" else 250.0
 				mi.layers = 2 # interiors: no cloud-shadow decals (layer 1) in here
@@ -194,6 +195,7 @@ func _load_model() -> void:
 
 ## One mesh throws the shadows of a whole room (tools/make_merge.py). That of the cab stays while one is downstairs: it keeps the sun off the stairs.
 func _shade(mi: MeshInstance3D, grp: String) -> void:
+	if grp == "ext": mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.material_override = TowerShade.grey(); add_child(mi); return      # the outside throws its shadow over the airfield, from everywhere
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.layers = 2; mi.material_override = TowerShade.grey(); mi.visibility_range_end = 900.0 if grp == "cab" else 250.0; add_child(mi); belongs(mi, "radar" if grp == "radar" else "both")
 
 func _glass(mi: MeshInstance3D, kind: String) -> void:

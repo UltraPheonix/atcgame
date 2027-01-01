@@ -94,7 +94,7 @@ func _meshes(file: String) -> Array:
 	scn.free(); return o
 
 func _dress(mi: MeshInstance3D, mat: String, by: TowerMaterials, outside := false) -> void:
-	mi.material_override = by.get_mat(mat, outside); mi.layers = 1 if outside else 2
+	mi.material_override = by.get_mat(mat, outside); mi.layers = 1 if outside else 2; mi.lod_bias = 4.0      # see tower/tower.gd
 	if mat in ["clear_glass", "print3", "print", "print_gloss", "print_glow", "downlight", "lamp_glow"] or mat.begins_with("led_"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _load(l: StringName) -> void:

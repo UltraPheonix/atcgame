@@ -172,6 +172,7 @@ def rooms(path, feet, seats=()):
     print(" ", os.path.basename(path)); group = lambda n: n.partition("__")[0]; mat = lambda n: n.split("__")[1]
     fixed = [n for n in out if not group(n).startswith(("dyn", "glass", "veil")) and mat(n) not in CLEAR and not ON.search(mat(n))]; tris = lambda n: out[n]["POSITION"][out[n]["i"].reshape(-1, 3)]; names = list(fixed); tri = np.concatenate([tris(n) for n in names]).astype(float); air = Air(tri, feet, "ext" in {group(n) for n in out}); gone = unseen(tri, air); at = 0; won = 0
     gone = proof(tri, gone, air, looks); gone &= ~behind(tri, gone, air)
+    whole = {n: out[n] for n in out if group(n) == "ext"}
     for n in names:
         k = len(out[n]["i"]) // 3; g = gone[at:at + k]; at += k
         if mat(n) in KEEP or mat(n) in mm.LEAVES or not g.any(): continue
@@ -182,16 +183,18 @@ def rooms(path, feet, seats=()):
         t = tris(n).astype(float); was = len(t); y = t[:, :, 1]
         air = Air(t, [f for f in feet if y.min() - .5 < f[0] < y.max()], True); g = proof(t, unseen(t, air), air, suns); g &= ~behind(t, g, air)      # alone: the sun comes from outside, and much that hides a wall from us throws no shadow or is not drawn
         q = cut(out[n], g); p, i = light(q["POSITION"], q["i"]); out[n] = {"POSITION": p, "i": i}; print(f"    {n}: {was} -> {len(i) // 3}")
-    out = pieces(outside(out), feet, seats); extra["lean"] = 1; mm.save(path, js, out); print(f"    {won} faces out, {had // 1024} -> {os.path.getsize(path) // 1024} KB, {time.time() - t0:.0f} s")
+    out = pieces(outside(out, whole, feet), feet, seats); extra["lean"] = 1; mm.save(path, js, out); print(f"    {won} faces out, {had // 1024} -> {os.path.getsize(path) // 1024} KB, {time.time() - t0:.0f} s")
 
-def outside(out):
+def outside(out, whole, feet):
     """The outside of the tower: what hangs far below the cab is a mesh of its own, and three light ones throw the shadow."""
     ext = [n for n in out if n.startswith("ext__")]
     if not ext: return out
-    l = [(out[n]["POSITION"], out[n]["i"]) for n in ext]; k = np.cumsum([0] + [len(p) for p, _ in l]); P = np.concatenate([p for p, _ in l]); I = np.concatenate([i + o for (_, i), o in zip(l, k)]).reshape(-1, 3); lo, hi = sizes(P, I.reshape(-1)); mid = (lo + hi)[:, 1] / 2; at = 0
-    for s, (a, b, err) in enumerate(OUTSIDE): p, i = light(P, I[(mid >= a) & (mid < b)].reshape(-1), err); out["ext__shade" + (f"__{s + 1}" if s else "")] = {"POSITION": p, "i": i}; print(f"    shadow of the outside from {a} to {b} m: {((mid >= a) & (mid < b)).sum()} -> {len(i) // 3}")
-    for n in ext:
-        p = out[n]; k = len(p["i"]) // 3; low = mid[at:at + k] < OUTSIDE[-1][0]; at += k
+    t = np.concatenate([p["POSITION"][p["i"].reshape(-1, 3)] for p in whole.values()]).astype(float); air = Air(t, feet, True); g = proof(t, unseen(t, air), air, suns); g &= ~behind(t, g, air)      # without the rooms in it: they are not always drawn
+    lo, hi = sizes(t.reshape(-1, 3).astype(np.float32), np.arange(len(t) * 3, dtype=np.uint32)); mid = (lo + hi)[:, 1] / 2
+    for s, (a, b, err) in enumerate(OUTSIDE):
+        k = (mid >= a) & (mid < b); q = t[k & ~g].reshape(-1, 3).astype(np.float32); p, i = light(q, np.arange(len(q), dtype=np.uint32), err); out["ext__shade" + (f"__{s + 1}" if s else "")] = {"POSITION": p, "i": i}; print(f"    shadow of the outside from {a} to {b} m: {k.sum()} -> {len(i) // 3}")
+    for n in ext: # cut where the lowest of the casters end, by the middle of every thing
+        lo, hi = sizes(out[n]["POSITION"], out[n]["i"]); low = (lo + hi)[:, 1] / 2 < OUTSIDE[-1][0]; p = out[n]
         if min(low.sum(), (~low).sum()) > 2000: out[n] = cut(p, low); out[n + "__2"] = cut(p, ~low)
     return out
 
