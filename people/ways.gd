@@ -20,6 +20,7 @@ var _ids := PackedInt64Array()
 var _n := 0
 var _seen := {}
 var _front: Array[int] = []
+var _under := {}               ## Vector4(place, radius) -> the ids of the places there, once the plan is ready
 var _groups: Array = []        ## places that hang together, the largest one is the floor
 
 ## levels: name -> [floor height, Rect2 in x and z] in tower space
@@ -106,18 +107,29 @@ func stand(p: Vector3, r := 1.4, avoid: Array = []) -> Vector3:
 ## Room for a body at this very place?
 func room(p: Vector3) -> bool: return _has(roundi(p.x / CELL), roundi(p.z / CELL), p.y)
 
+## Closes the places around these things and says which ones, so that they can be opened again
 func _block(avoid: Array) -> Array[int]:
 	var off: Array[int] = []
 	for a: Array in avoid:
-		var p: Vector3 = a[0]; var r: float = a[1]; var i := roundi(p.x / CELL); var j := roundi(p.z / CELL); var m := ceili(r / CELL)
-		for n in 4:
-			for x in range(-m, m + 1):
-				for z in range(-m, m + 1):
-					var o: int = at.get(Vector3i(i + x, j + z, n), -1)
-					if o < 0 or star.is_point_disabled(o): continue
-					var q := star.get_point_position(o)
-					if absf(q.y - p.y) < 0.6 and Vector2(q.x - p.x, q.z - p.z).length() < r: star.set_point_disabled(o, true); off.append(o)
+		var k := Vector4(a[0].x, a[0].y, a[0].z, a[1]); var l: Variant = _under.get(k)
+		if l == null:
+			l = _around(a[0], a[1])
+			if ready:
+				if _under.size() >= 200: _under.clear()
+				_under[k] = l
+		for o: int in l: if not star.is_point_disabled(o): star.set_point_disabled(o, true); off.append(o)
 	return off
+
+## The places within r of p on its own floor. Chairs stand still most of the time, so they are looked up once and kept (_under); one that has moved is another place
+func _around(p: Vector3, r: float) -> PackedInt64Array:
+	var l := PackedInt64Array(); var i := roundi(p.x / CELL); var j := roundi(p.z / CELL); var m := ceili(r / CELL)
+	for n in 4:
+		for x in range(-m, m + 1):
+			for z in range(-m, m + 1):
+				var o: int = at.get(Vector3i(i + x, j + z, n), -1); if o < 0: continue
+				var q := star.get_point_position(o)
+				if absf(q.y - p.y) < 0.6 and Vector2(q.x - p.x, q.z - p.z).length() < r: l.append(o)
+	return l
 
 ## Chairs that stand around, as things to walk around.
 func chairs(but: Node = null) -> Array:
