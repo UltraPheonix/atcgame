@@ -1,6 +1,13 @@
 shader_type sky;
 render_mode use_quarter_res_pass;
 #include "res://world/sky_common.gdshaderinc"
+uniform vec4 lid = vec4(0.0);      // ceiling of the cab (core/main.gd): x and z of its middle, height 15 cm above the upper edge of the windows, how far it surely reaches to each of the eight sides; w 0: none
+// Does the ceiling of the cab hide the sky there? This pass knows no depth and would work out the clouds behind it. The windows lean outwards, so what is still under it above them has not gone through one.
+bool covered(vec3 eye, vec3 rd) {
+	if (lid.w == 0.0 || eye.y > lid.z - 0.5 || eye.y < lid.z - 5.0 || rd.y < 0.01) return false;
+	vec2 p = eye.xz - lid.xy; vec2 e = abs(p); if (max(max(e.x, e.y), (e.x + e.y) * 0.70711) > 7.3) return false;      // not in the cab: security cameras, other floors
+	vec2 k = abs(p + rd.xz * ((lid.z - eye.y) / rd.y)); return max(max(k.x, k.y), (k.x + k.y) * 0.70711) < lid.w;
+}
 void sky() {
 	vec3 rd = EYEDIR;
 	if (AT_CUBEMAP_PASS && AT_QUARTER_RES_PASS) {
@@ -12,7 +19,8 @@ void sky() {
 		COLOR = mix(ground_color, c, smoothstep(-0.42, -0.06, rd.y));
 	} else if (AT_QUARTER_RES_PASS) {
 		vec4 c = vec4(0.0);
-		if (rd.y > -0.09) c = low_sky(POSITION, normalize(vec3(rd.x, max(rd.y, 0.0), rd.z)), floor(SKY_COORDS * 4096.0), steps, 4, 14);
+		if (covered(POSITION, rd)) c = vec4(0.0);
+		else if (rd.y > -0.09) c = low_sky(POSITION, normalize(vec3(rd.x, max(rd.y, 0.0), rd.z)), floor(SKY_COORDS * 4096.0), steps, 4, 14);
 		else c.rgb = haze_color;
 		COLOR = c.rgb; ALPHA = c.a;
 	} else {

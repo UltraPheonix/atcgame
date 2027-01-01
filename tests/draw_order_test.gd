@@ -34,7 +34,7 @@ func run() -> Array:
 	for q: Array in [["airfield/lines", -20], ["airfield/letters", -5], ["airfield/lamps", 20], ["world/rain_glass", 2], ["aircraft/shaft", 5]]: if own.get(q[0]) != q[1]: bad.append("%s was drawn at %d and is now at %s" % [q[0], q[1], own.get(q[0])])
 	main._order(); var b4 := all.map(func(m: Material) -> int: return m.render_priority); var t := Time.get_ticks_usec(); main._order(); print("  once more: %.1f ms" % ((Time.get_ticks_usec() - t) / 1000.0))
 	if b4 != all.map(func(m: Material) -> int: return m.render_priority): bad.append("the second time changes the order")
-	main.queue_free(); await tree.process_frame; RenderingServer.render_loop_enabled = true; return bad
+	Game.player = null; main.queue_free(); await tree.process_frame; RenderingServer.render_loop_enabled = true; return bad
 
 ## The text of a shader with everything it includes, without remarks
 func _text(p: String) -> String:
