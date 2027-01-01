@@ -138,7 +138,7 @@ func show_page(n: String) -> void:
 	call("_page_" + n)
 	page.modulate.a = 0.0
 	create_tween().tween_property(page, "modulate:a", 1.0, 0.22)
-	if _unknown and n in LOOKS: _look()
+	if _unknown and n in LOOKS: _rested()
 
 func _col(x: float, y: float, w: float, sep := 8) -> VBoxContainer:
 	var v := VBoxContainer.new(); v.position = Vector2(x, y); v.custom_minimum_size.x = w; v.size.x = w; v.add_theme_constant_override("separation", sep); page.add_child(v); return v
@@ -368,16 +368,19 @@ var _rest: Timer
 func _other_size() -> void:
 	for i in 8: await get_tree().process_frame
 	if not _covered(): _rested()
-## A window that is being dragged says a new size with every picture: it counts when it has rested for a second
+## A window that is being dragged says a new size with every picture: it counts when it has rested for a second. Also when it was only moved: the other screen may show more pictures a second.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_POSITION_CHANGED and _rest != null: _rest.start()
 func _watch_window() -> void:
 	_rest = Timer.new(); _rest.one_shot = true; _rest.wait_time = 1.0; _rest.timeout.connect(_rested); add_child(_rest); get_window().size_changed.connect(func() -> void: _rest.start())
 func _rested() -> void:
 	if _covered(): _rest.start(); return      # the game still starts, or is looking: afterwards
-	WorldGraphics.apply_window()              # perhaps it is on another screen now, with another number of pictures a second
+	WorldGraphics.apply_window()
 	var was := Best.now(); _unknown = not Best.settle(get_window().size)
 	if _unknown and _page_name in LOOKS: _look()
 	elif _page_name == "settings" and was != Best.now(): show_page("settings")
 func _look() -> void:
+	if not Best.up_there(): return            # on a lower floor there is nothing to measure: with the next page after he has come up again
 	_unknown = false; if Game.main == null: return
 	if _page_name == "settings": _find_best()
 	else: Game.main.find_best()

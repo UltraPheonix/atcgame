@@ -32,7 +32,7 @@ func run() -> Array:
 	Settings.set_v("gfx/preset", "high", false); ok(Settings.get_v("gfx/auto") == false, "the player pressed the level the game had picked: that is a choice too"); Settings.data["gfx/auto"] = true
 	Settings.set_v("gfx/preset", "low", false); ok(Settings.get_v("gfx/auto") == false and not Best.needed(RETINA), "the player picked a level, the game still picks by itself"); Settings.data = had; Bus.settings_changed.emit()
 	var f := "user://best_test.cfg"; var cf := ConfigFile.new(); cf.set_value("gfx", "preset", "high"); cf.save(f); var s: Node = load("res://core/settings.gd").new(); ok(s.read(f)["gfx/auto"] == false, "a file from an older version: its level stays"); cf.set_value("gfx", "auto", true); cf.save(f); ok(s.read(f)["gfx/auto"] == true and s.read("user://no_such.cfg")["gfx/auto"] == true, "a new computer picks by itself"); s.free(); DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
-	windows(); await watching(tree)
+	windows(); await watching(tree); await measuring(tree)
 	return bad
 
 # ------------------------------------------------------------------ every size of the window has its own level
@@ -92,6 +92,21 @@ func watching(tree: SceneTree) -> void:
 	tree.root.size = LARGE; await wait.call(70); tree.root.size = START; await wait.call(70); tree.root.size = WHOLE; await wait.call(70); menu.show_page("pause"); await wait.call(3); ok(stand.asked == 2, "looks again for sizes it knows: %d" % stand.asked)
 	# made large and small again before a pause: nothing to look for
 	Game.state = Game.State.SHIFT; menu.hide_all(); tree.root.size = Vector2i(1000, 500); await wait.call(70); tree.root.size = START; await wait.call(70); Game.state = Game.State.PAUSED; menu.show_page("pause"); await wait.call(3); ok(stand.asked == 2, "looks for a size the window no longer has")
+	Game.state = Game.State.SHIFT; menu.hide_all(); tree.root.size = Vector2i(1000, 500); await wait.call(70); tree.root.size = START; await wait.call(1); Game.state = Game.State.PAUSED; menu.show_page("pause"); await wait.call(3); ok(stand.asked == 2, "looks for a size the window had a moment ago"); await wait.call(70)
+	# on a lower floor the top room is not drawn: what is measured there is no measure. It waits for a page after he has come up again
+	var tower0 := Game.tower; var it0 := TowerFloors.it; Game.tower = Node3D.new(); TowerFloors.it = TowerFloors.new(); TowerFloors.it.level = &"9"; Game.state = Game.State.SHIFT; menu.hide_all(); tree.root.size = Vector2i(1000, 500); await wait.call(70); Game.state = Game.State.PAUSED; menu.show_page("pause"); await wait.call(3); ok(stand.asked == 2, "looks from the server hall")
+	TowerFloors.it.level = &"12"; menu.show_page("pause"); await wait.call(70); ok(stand.asked == 3, "he is up again and the pause does not look: %d" % stand.asked); Game.tower.free(); TowerFloors.it.free(); Game.tower = tower0; TowerFloors.it = it0
+	# moved to another screen: how often that one shows a picture is asked for
+	menu._rest.stop(); menu.notification(Node.NOTIFICATION_WM_POSITION_CHANGED); ok(not menu._rest.is_stopped(), "the window is moved to another screen and nobody asks how often that one shows a picture")
 	# the player's own choice
-	Settings.set_v("gfx/preset", "ultra", false); tree.root.size = Vector2i(1000, 500); await wait.call(70); ok(stand.asked == 2 and Settings.get_v("gfx/preset") == "ultra", "the player chose ultra and the game looks by itself")
+	Settings.data["gfx/known"] = {}; Settings.data["gfx/found"] = ""; Settings.set_v("gfx/preset", "ultra", false); tree.root.size = Vector2i(1000, 500); await wait.call(70); ok(stand.asked == 3 and Settings.get_v("gfx/preset") == "ultra", "the player chose ultra and the game looks by itself")
 	Game.state = Game.State.MENU; menu.queue_free(); stand.queue_free(); Game.main = main0; tree.root.size = was; Settings.data = had; Bus.settings_changed.emit(); await wait.call(2)
+
+## The search itself. What it finds stays for good, so nothing may count that this window has not shown: here the player makes it large during the first measurement, and looks at something else during the next
+func measuring(tree: SceneTree) -> void:
+	var had := Settings.data.duplicate(true); var was := tree.root.size; var away := Best.away; var stand := Stand.new(); tree.root.add_child(stand); tree.root.size = START; Settings.data["gfx/known"] = {}; Settings.data["gfx/found"] = ""; Settings.data["gfx/steps"] = 0
+	var at := []; var gone := [0]; Best.away = func() -> bool: gone[0] += 1; return gone[0] == 1
+	await Best.search(stand, func(_share: float, _what: String) -> void: at.append(Best.now()); if at.size() == 1: tree.create_timer(0.05).timeout.connect(func() -> void: tree.root.size = WHOLE))
+	ok(Settings.data["gfx/known"].keys() == [Best._here(WHOLE)], "the window is made large during the search, and what it finds is kept for %s" % [Settings.data["gfx/known"].keys()])
+	ok(gone[0] == at.size() - 1 and at.size() >= 3, "a step counts although nothing could be drawn: %d steps, asked %d times" % [at.size(), gone[0]])
+	Best.away = away; stand.queue_free(); tree.root.size = was; Settings.data = had; Bus.settings_changed.emit(); await tree.process_frame

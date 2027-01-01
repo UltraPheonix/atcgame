@@ -77,13 +77,21 @@ static func settle(px := size()) -> bool:
 	Settings.data["gfx/found"] = k; if all[k] != now(): take(all[k])
 	return true
 
+## Whether one can look out of the windows now: while the player is on one of the lower floors the top room is not drawn, and what a server hall takes is no measure for the airport
+static func up_there() -> bool: return Game.tower == null or TowerFloors.it == null or TowerFloors.it.level in [&"12", &"11", &"Roof"]
+## The window is minimized or lies behind another one: nothing is drawn, which looks the same as a computer that cannot draw at all
+static var away := func() -> bool: return DisplayServer.get_name() != "headless" and RenderingServer.render_loop_enabled and not DisplayServer.window_can_draw()
+
 ## Measures and keeps the best. Gives back {level, scale, ms}. tell(share, words) is awaited before each measurement.
 static func search(main: Node3D, tell: Callable) -> Dictionary:
 	var vp := main.get_viewport(); var had := vp.get_camera_3d(); var cam: Camera3D = null; var took := {}; var px: Vector2i = main.get_window().size; var l := ladder(px); var i := guess(px)
 	var menu: Node = main.mods.get("menu"); if menu != null: menu.set_process(false)      # it would take its camera back
-	if Game.tower != null and (TowerFloors.it == null or TowerFloors.it.level in [&"12", &"11", &"Roof"]): cam = Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; cam.fov = 50.0; main.add_child(cam); cam.global_transform = Game.tower.window_transform(&"TWR"); cam.make_current()
+	if Game.tower != null and up_there(): cam = Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; cam.fov = 50.0; main.add_child(cam); cam.global_transform = Game.tower.window_transform(&"TWR"); cam.make_current()
 	while i >= 0:
 		await tell.call(took.size() / float(TRIES), "Finding the best picture for your computer"); take(l[i]); Engine.max_fps = 0; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); var m := Meter.new(vp); await m.run(60, 12, 3.0)
+		# what is found stays for good: only what this window has really shown may count
+		if main.get_window().size != px: px = main.get_window().size; l = ladder(px); i = guess(px); took = {}; continue      # made large meanwhile: from the beginning
+		if away.call(): continue                                                                                            # the player looks at something else: the same step again, until he is back
 		var ms := m.card_time(0.5); if not m.card_known() or _held(m, ms): ms = minf(ms, MOST)      # the processor or the screen is what takes the time: a lower level would not help
 		took[i] = ms if not m.frame.is_empty() else INF; print("Best setting: %s at %d %%: %s" % [l[i][0], roundi(l[i][1] * 100.0), "no picture in 3 s" if m.frame.is_empty() else "%.1f ms" % ms]); i = next(l, took)
 	i = maxi(found(took), 0); take(l[i]); keep(px); Settings.save_file(); WorldGraphics.apply_window()
