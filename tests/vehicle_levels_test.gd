@@ -1,5 +1,5 @@
 extends RefCounted
-## The coarser levels of the ground vehicles (vehicles/bake_vehicles.gd). The card takes one when its number of metres is less than a dot: so none may be further off than it says, and nothing may be
+## The coarser levels of the ground vehicles (tools/bake_vehicles.gd). The card takes one when its number of metres is less than a dot: so none may be further off than it says, and nothing may be
 ## missing that one could see there. The cones once were a scrap of orange from a hundred metres on, because the level said less than it did.
 func run() -> Array:
 	var f := []; var kinds := 0

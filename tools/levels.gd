@@ -1,5 +1,5 @@
 extends RefCounted
-## Coarser levels of a mesh that say how far off they really are, for the bakes of the vehicles and the switches (vehicles/bake_vehicles.gd, tools/bake_switches.gd).
+## Coarser levels of a mesh that say how far off they really are, for the bakes of the vehicles and the switches (tools/bake_vehicles.gd, tools/bake_switches.gd).
 ## ImporterMesh.generate_lods counts the turn of the normals as well: it was so careful that a bus 800 m away was drawn to the last screw, and three times more for its shadow,
 ## and at other places so careless that a cone was a scrap of orange.
 ##
