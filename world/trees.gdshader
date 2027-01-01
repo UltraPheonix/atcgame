@@ -28,7 +28,7 @@ void vertex() {
 void fragment() {
 	// a card only a few pixels high must not borrow from its neighbours in the atlas: that made far woods look like rows of bricks
 	vec2 gx = dFdx(UV), gy = dFdy(UV); float gl = max(length(gx), length(gy)) * 2048.0; float lim = min(1.0, 14.0 / max(gl, 1e-4)); gx *= lim; gy *= lim;
-	vec4 c = textureGrad(atlas, UV, gx, gy); vec3 n = textureGrad(atlas_n, UV, gx, gy).xyz * 2.0 - 1.0;
+	vec4 c = textureGrad(atlas, UV, gx, gy);
 	vec2 dx = gx * 2048.0, dy = gy * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)) + 1e-6));
 	ALPHA = clamp(c.a * (1.0 + mip * 0.30), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.42; ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);
 	float crown = 1.0;
@@ -38,7 +38,8 @@ void fragment() {
 		float side = min(v_s.x, v_s.y - v_s.x); top = min(mix(1.0, top, far), 0.38 + 1.35 * sqrt(max(side, 0.0)));
 		ALPHA *= clamp((top - v_h) / max(fwidth(v_h), 1e-4) + 0.5, 0.0, 1.0); crown = mix(1.0, (0.74 + 0.52 * r) * (0.72 + 0.42 * smoothstep(-0.45, 0.0, v_h - top)), far);
 	}
-	vec3 nw = normalize(v_r * n.x + vec3(0.0, n.y, 0.0) + v_f * n.z);
+	if (ALPHA < 0.42) discard;      // the engine would do that at the end: most of a card is air, and nothing below is needed for it
+	vec3 n = textureGrad(atlas_n, UV, gx, gy).xyz * 2.0 - 1.0; vec3 nw = normalize(v_r * n.x + vec3(0.0, n.y, 0.0) + v_f * n.z);
 	vec3 col = c.rgb * (0.82 + 0.36 * v_c.y) * crown; col = mix(col, col * vec3(1.12, 1.0, 0.84), v_c.z * 0.6);
 	col = mix(col, vec3(0.80, 0.84, 0.90), snow_cover * smoothstep(0.05, 0.75, n.y + 0.25) * 0.85); col *= 1.0 - 0.25 * g_wetness;
 	ALBEDO = col; NORMAL = normalize((VIEW_MATRIX * vec4(FRONT_FACING ? nw : nw, 0.0)).xyz); ROUGHNESS = 0.95; AO = 0.45 + 0.55 * smoothstep(0.0, 0.7, v_h); AO_LIGHT_AFFECT = 0.55;

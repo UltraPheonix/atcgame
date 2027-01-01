@@ -24,6 +24,7 @@ global uniform float snow_cover;
 uniform vec4 ceiling = vec4(0.5, 0.5, 0.5, 9000.0);   // colour of the cloud deck, its height: hilltops vanish into it
 uniform vec3 lamp_color : source_color = vec3(1.0, 0.68, 0.38);
 varying vec3 wp;
+varying vec3 v_n;       // the direction with every blade and tuft in it, for the lamps and the sun
 
 void vertex() { wp = VERTEX; }
 
@@ -44,6 +45,8 @@ void fragment() {
 	float air = mk.a * (1.0 - far_w); vec3 yard = vec3(0.0); float park = 0.0;
 	vec2 fu = (p - vec2(-1700.0, 690.0)) / vec2(3400.0, 620.0);
 	if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) { vec2 b = min(fu, 1.0 - fu) * vec2(3400.0, 620.0); park = smoothstep(0.0, 26.0, b.x) * smoothstep(0.0, 14.0, fu.y < 0.5 ? 14.0 : b.y); yard = texture(fringe, fu).rgb * park; air = max(air, park); }
+	// NORMAL and ROUGHNESS are all that the pass before the picture needs (for the soft shade and the mirrors). They stay free of the grass, so that pass need not work it out
+	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz); ROUGHNESS = mix(0.95, 0.62, g_wetness * (1.0 - snow_cover));
 	// layered detail at unrelated scales and angles: nothing repeats visibly
 	// what weighs nothing out there is not read
 	float near_k = 1.0 - smoothstep(900.0, 4000.0, d); bool lawn = air > 0.01; vec4 a1 = vec4(0.5), a4 = vec4(0.5);
@@ -132,8 +135,8 @@ void fragment() {
 	float snow = clamp(max(mf.a * far_w, clamp(snow_cover * 1.7 - 0.7 * a2.r - 0.12 * (1.0 - a3.r), 0.0, 1.0) * smoothstep(0.35, 0.65, nw.y) * (0.90 + 0.35 * (a2.g - 0.3)) * (1.0 - fo * 0.55)), 0.0, 1.0);
 	col = mix(col, vec3(0.78, 0.84, 0.92) * (0.92 + 0.16 * a2.r), snow_cover > 0.0 ? snow : 0.0);
 	float wet = g_wetness * (1.0 - snow); col *= 1.0 - 0.34 * wet;
-	ALBEDO = col; NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
-	ROUGHNESS = mix(0.95, 0.62, wet); SPECULAR = mix(0.25, 0.40, wet); 
+	ALBEDO = col; v_n = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
+	SPECULAR = mix(0.25, 0.40, wet); 
 	AO = 1.0 - 0.35 * fo; AO_LIGHT_AFFECT = 0.4;
 	float lamps = mk.g; EMISSION = lamp_color * lamps * lamps * g_night * 0.060 * (0.6 + 0.8 * a2.r) * (0.4 + col * 4.0);
 	EMISSION += murk(wp, CAMERA_POSITION_WORLD);
@@ -141,8 +144,8 @@ void fragment() {
 }
 
 void light() {
-	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0); nl = mix(nl, sqrt(nl) * 0.72, 0.45);   // blades stand up: low sun lights a meadow more than a flat sheet
+	float nl = clamp(dot(v_n, LIGHT), 0.0, 1.0); nl = mix(nl, sqrt(nl) * 0.72, 0.45);   // blades stand up: low sun lights a meadow more than a flat sheet
 	float thru = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 4.0) * sqrt(nl) * 0.55;            // and shines through them when you look towards it
 	DIFFUSE_LIGHT += (vec3(nl) + thru * vec3(0.95, 1.10, 0.45)) * ATTENUATION * LIGHT_COLOR / PI * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0);
-	if (g_wetness > 0.01) { vec3 H = normalize(LIGHT + VIEW); SPECULAR_LIGHT += pow(clamp(dot(NORMAL, H), 0.0, 1.0), 40.0) * 0.10 * g_wetness * ATTENUATION * LIGHT_COLOR * nl; }
+	if (g_wetness > 0.01) { vec3 H = normalize(LIGHT + VIEW); SPECULAR_LIGHT += pow(clamp(dot(v_n, H), 0.0, 1.0), 40.0) * 0.10 * g_wetness * ATTENUATION * LIGHT_COLOR * nl; }
 }
