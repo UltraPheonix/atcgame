@@ -95,6 +95,9 @@ const P := {
 	"airport": {"script": "res://panels/airport_desk.gd", "res": Vector2i(1600, 1000), "size": Vector2(0.80, 0.50), "ctx": {}, "title": "Airfield"},
 	"airport_line": {"script": "res://panels/airport_line.gd", "res": Vector2i(800, 600), "size": Vector2(0.24, 0.18), "ctx": {}, "title": "Hotline"},
 	# ---- new floors: monitoring centre, briefing room, archive, break room, training room (floors/) ----
+	"firm_money": {"script": "res://panels/firm_money.gd", "res": Vector2i(1920, 1080), "size": Vector2(0.60, 0.3375), "ctx": {}, "title": "Money"},
+	"firm_people": {"script": "res://panels/firm_people.gd", "res": Vector2i(1920, 1080), "size": Vector2(0.60, 0.3375), "ctx": {}, "title": "People"},
+	"firm_wall": {"script": "res://panels/firm_wall.gd", "res": Vector2i(2560, 1080), "size": Vector2(2.40, 1.0125), "ctx": {}, "title": "The whole airport"},
 	"vid_air": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(2560, 720), "size": Vector2(2.56, 0.72), "ctx": {"mode": "airspace"}, "title": "Airspace"},
 	"vid_status": {"script": "res://floors/status_panel.gd", "res": Vector2i(2560, 720), "size": Vector2(2.56, 0.72), "ctx": {"area": "all", "wide": true}, "title": "Tower status"},
 	"vid_cctv": {"script": "res://tower/interior/wall_screen.gd", "res": Vector2i(1280, 720), "size": Vector2(1.28, 0.72), "ctx": {"mode": "cctv", "camera": "follow"}, "title": "Cameras"},
