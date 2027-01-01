@@ -8,7 +8,9 @@ var solid := {}
 func run() -> Array:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame
 	var root: Node = load("res://assets/tower/tower.glb").instantiate(); var by := {}
-	for mi: MeshInstance3D in root.find_children("*__shade", "MeshInstance3D", true, false): solid[String(mi.name).get_slice("__", 0)] = mi.mesh.generate_triangle_mesh()
+	var thick := {}
+	for mi: MeshInstance3D in root.find_children("*__shade*", "MeshInstance3D", true, false): var g := String(mi.name).get_slice("__", 0); var v: PackedVector3Array = thick.get(g, PackedVector3Array()); v.append_array(mi.mesh.get_faces()); thick[g] = v
+	for g: String in thick: solid[g] = TriangleMesh.new(); solid[g].create_from_faces(thick[g])
 	for g in ["cab", "radar", "stair"]: if not solid.has(g): f.append("tower.glb has no shadow mesh for " + g + ": run tools/make_merge.py")
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false): var g := String(mi.name).get_slice("__", 0); if not by.has(g): by[g] = {}; by[g][String(mi.name).get_slice("__", 1)] = true
 	for g in by: for fam in TowerMaterials.FAMILY: for m in TowerMaterials.FAMILY[fam]: if by[g].has(m) and by[g].has("fam_" + fam): f.append("%s__%s is not in the mesh of its family" % [g, m])
@@ -40,7 +42,7 @@ func run() -> Array:
 	for e: Vector3 in [Vector3(9, 51, 0), Vector3(0, 60, 0), Vector3(0, 49.2, 3.5), Vector3(300, 2, 0)]: var o: Dictionary = TOWER.seen_from(e); if not (o.cab and o.radar): f.append("both rooms belong to the picture from %.1v" % e)
 	print("the radar room is left out for %d of %d places in the cab, the cab for %d of %d in the radar room" % [left[0], all[0], left[1], all[1]])
 	if left[0] < all[0] * 0.7 or left[1] < all[1] * 0.6: f.append("the rooms are hidden too rarely")
-	_sun("res://assets/tower/tower.glb", "cab", Airport.CAB_FLOOR_Y); _sun("res://assets/tower/tower.glb", "radar", 45.5)
+	_sun("res://assets/tower/tower.glb", "cab", Airport.CAB_FLOOR_Y); _sun("res://assets/tower/tower.glb", "radar", 45.5); _sun("res://assets/tower/tower.glb", "ext", Airport.CAB_FLOOR_Y); _sun("res://assets/tower/tower.glb", "ext", 45.5)
 	for l in [["l10", 41.2], ["l9", 36.9], ["l8", 32.6], ["lb", -36.0]]: _sun("res://assets/floors/%s.glb" % l[0], l[0], l[1])
 	return f.slice(0, 12)
 

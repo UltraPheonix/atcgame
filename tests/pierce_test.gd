@@ -66,7 +66,7 @@ func run() -> Array:
 ## tools/make_merge.py makes one mesh of all surfaces of a family; here they are told apart again: [[path with the name of the material, mesh]]
 var split := {}
 func _materials(m: Mesh, p: String) -> Array:
-	var fam := p.get_slice("__fam_", 1) if p.contains("__fam_") else ""
+	var fam := p.get_slice("__fam_", 1).get_slice("__", 0) if p.contains("__fam_") else ""
 	if not TowerMaterials.FAMILY.has(fam): return [[p, m]]
 	if not split.has(m):
 		var a := m.surface_get_arrays(0); var c: PackedColorArray = a[Mesh.ARRAY_COLOR]; var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var by := {}; split[m] = []

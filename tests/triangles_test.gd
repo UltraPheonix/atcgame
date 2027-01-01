@@ -7,7 +7,15 @@ extends RefCounted
 const Work := preload("res://tests/card_work.gd")
 const WIDTH := 1600.0
 ## view: [triangles seen, draw calls seen, triangles in all shadow maps, draw calls there]
-const LIMITS := {}
+const LIMITS := {      # a twentieth above what it was when 0.4.5 was made, at medium
+	"twr": [1040000, 225, 1140000, 275],
+	"boss": [1400000, 370, 1070000, 255],
+	"room": [1860000, 580, 1040000, 260],
+	"walk": [1900000, 630, 2210000, 540],
+	"south": [1670000, 175, 500000, 65],
+	"catwalk": [990000, 170, 550000, 145],
+	"l9": [920000, 135, 440000, 90],
+}
 var tree: SceneTree
 var main: Node3D
 var a := {}
@@ -56,6 +64,6 @@ func _view(v: String, shows: bool) -> void:
 		RenderingServer.render_loop_enabled = false; var id := tree.root.get_viewport_rid(); var c := []
 		for t in 2: for k in [RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME, RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME]: c.append(RenderingServer.viewport_get_render_info(id, t, k))
 		print("CARD %-8s seen %7d in %4d draws, shadow %7d in %4d draws, together %7d; the count as the engine makes it: %7d (%+.1f %%)" % ([v] + c + [c[0] + c[2], r.engine_says, 100.0 * (r.engine_says - c[0] - c[2]) / maxf(c[0] + c[2], 1.0)]))
-	if LIMITS.has(v): for i in 4: if [r.seen, r.drawn, sh, sd][i] > LIMITS[v][i]: bad.append("%s: %d %s, the limit is %d" % [v, [r.seen, r.drawn, sh, sd][i], ["triangles to see", "draw calls to see", "triangles in shadow maps", "draw calls in shadow maps"][i], LIMITS[v][i]])
+	if LIMITS.has(v) and a.get("q", "medium") == "medium": for i in 4: if [r.seen, r.drawn, sh, sd][i] > LIMITS[v][i]: bad.append("%s: %d %s, the limit is %d" % [v, [r.seen, r.drawn, sh, sd][i], ["triangles to see", "draw calls to see", "triangles in shadow maps", "draw calls in shadow maps"][i], LIMITS[v][i]])
 
 func _stand(eye: Vector3, at: Vector3) -> void: Game.player._place(Transform3D(Basis(), Airport.TOWER_POS + eye).looking_at(Airport.TOWER_POS + at))
