@@ -1,7 +1,7 @@
 **An early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update on a Mac
-**The easy way:** download `HaldenTower-0.4.0.dmg` below, open it, and drag Halden Tower onto the Applications folder. **You already have an older version?** Quit the game, do exactly the same and press **Replace**. Your saved airport and your settings stay.
+**The easy way:** download `HaldenTower-0.4.5.dmg` below, open it, and drag Halden Tower onto the Applications folder. **You already have an older version?** Quit the game, do exactly the same and press **Replace**. Your saved airport and your settings stay.
 
 The game isn't registered with Apple, so your Mac blocks it the first time you open it. That's normal for a game like this. Open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
 
@@ -20,11 +20,22 @@ At every start the game asks GitHub once whether there is a newer version. It se
 You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
 ## Install or update on Windows
-Download `HaldenTower-0.4.0-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
+Download `HaldenTower-0.4.5-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
 
 You need Windows 10 or 11 (64 bits, no ARM chip), about 3 GB of free space and a graphics card that knows Vulkan or Direct3D 12, with a driver from the last few years. If the picture is wrong, use "Halden Tower (if the picture is wrong)" in the Start menu.
 
-**The Windows version has run on one PC so far.** Version 0.3.0 stuttered there and looked blurry in full screen. This version has the first fixes for that, but nobody has tried them on a PC yet. Please say how it runs on yours.
+**The Windows version has run on one PC so far.** Version 0.3.0 stuttered there and looked blurry in full screen. 0.4.0 and this version have many repairs for that, but nobody has measured them on a PC yet. Please say how it runs on yours.
+
+## New in 0.4.5
+This update makes the game faster. Nothing was taken out.
+- **More pictures a second.** On a Mac with an M4 Max at "high", 2560 x 1440: 100 instead of 80 at the Tower desk, 88 instead of 68 in the middle of the top room, 105 instead of 87 at the boss desk.
+- **Much less to draw.** The land, the towns and the woods are cut into pieces, and what you cannot see is left out. Planes, trucks, lamps and switches that are far away use simpler shapes.
+- **Lighter screens.** A page on a screen works out its facts once for every drawing, and only when something has changed.
+- **Fewer short stops:** when you send a call, when the first colleague walks, when an emergency starts, when the airport is saved and when you lift the binoculars.
+- **Sharper in a larger window.** The game chooses its sharpness again when you enlarge the window or go to full screen, and remembers it for every size. After this update it looks for the best setting once more.
+- **A quicker start,** with the loading picture at once instead of a dark window.
+- **Repaired:** the game could get stuck when you closed it while it was still starting. Pilots in a second shift behaved as if you had already spoken to them. The crash alarm screen could show the plane chosen before for a moment. The kitchen sink flickered.
+- **The installer for the Mac** says clearly when there is no internet.
 
 ## New in 0.4.0
 - **New desk screens.** Every controller desk has one big map. Touch a plane on it, and the orders that fit appear right beside the plane.
