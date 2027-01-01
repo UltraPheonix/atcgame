@@ -32,7 +32,19 @@ func run() -> Array:
 		if TowerCameras.in_sight(a): continue
 		Game.selected = a; cams._watch("follow"); check(cams.target != a.callsign, "%s is selected but too far, and still followed" % a.callsign); break
 	Game.selected = null; Sim.wx.vis_sm = 0.1; check(TowerCameras._interesting() == null or TowerCameras.in_sight(TowerCameras._interesting()), "follows a plane inside the fog")
+	_often(cams)
 	main.queue_free(); await tree.process_frame
 	return f
+
+## How often a camera films: eight times a second for one screen, twelve for several together, never for nobody, and no oftener than a screen far away asks (core/panel_screen.gd: every 0.7 s).
+func _often(c: TowerCameras) -> void:
+	for q: Array in [[{"gates": 0.1}, 8.0], [{"gates": 0.1, "roof": 0.12}, 12.0], [{"gates": 0.1, "roof": 0.1, "terminal": 0.1, "runway_n": 0.12}, 12.0], [{"gates": 0.7}, 1.43], [{"gates": 0.1, "roof": 0.7}, 7.4], [{}, 0.0]]:
+		for i in 300: c._process(1.0 / 60.0)      # the ones before have gone to sleep
+		var was: int = c.filmed.values().reduce(func(a: int, b: int) -> int: return a + b, 0); var t := 0.0; var next := {}
+		for i in 1200:
+			for k: String in q[0]: if t >= next.get(k, 0.0): next[k] = t + q[0][k]; c.view(k)
+			c._process(1.0 / 60.0); t += 1.0 / 60.0
+		var per: float = (c.filmed.values().reduce(func(a: int, b: int) -> int: return a + b, 0) - was) / 20.0; print("FILMS %.1f a second for %s" % [per, q[0]])
+		check(per <= q[1] * 1.06 + 0.05 and per >= q[1] * 0.88 - 0.05, "%s: %.1f pictures a second instead of %.1f" % [q[0], per, q[1]])
 
 func _state(room: SystemRoom) -> Array: return room._room_hw.filter(func(n: Node3D) -> bool: return n != room._probe).map(func(n: Node3D) -> bool: return n.is_visible_in_tree())

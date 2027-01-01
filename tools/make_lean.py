@@ -10,7 +10,7 @@
   shade   What only throws a shadow ("cab__shade") needs no rounded edges: a dot of the shadow map is 9 mm at best. It may differ by ERR mm.
   casts   Models that are put together in the game (desks, chairs, the building at the foot of the tower) get such a mesh as well, "desk__shade", instead of all their faces.
 
-  python3 tools/make_lean.py [tower floors desks out | l9.glb ... | airfield --from=DIR] [--again]            needs: pip install meshoptimizer embreex
+  python3 tools/make_lean.py [tower floors desks out effects | l9.glb ... | airfield --from=DIR] [--again]            needs: pip install meshoptimizer embreex
 """
 import os, re, sys, time
 import numpy as np
@@ -238,5 +238,6 @@ def main(what, again):
         for f in sorted(f for f in os.listdir(d) if f.endswith(".points")): n = f[:-7]; i = np.fromfile(f"{d}/{n}.faces", np.int32).astype(np.uint32).reshape(-1, 3)[:, ::-1].reshape(-1); q, j = far(np.fromfile(f"{d}/{n}.points", np.float32).reshape(-1, 3), i, .03); out[n + "__shade"] = {"POSITION": q, "i": j}; print(f"  {n}: {len(i) // 3} -> {len(j) // 3}")
         mm.save(A + "airfield/shade.glb", {"asset": {"version": "2.0", "generator": "tools/make_lean.py"}}, out)
     if "desks" in what: casts(A + "tower/station_desk_two.glb", None, QUIET, again=again); casts(A + "boss/boss_desk.glb", {"desk", "chair", "handset", "handset_red", "stick"}, QUIET - {"steel"}, again=again)
+    if "effects" in what: casts(ROOT + "/systems/effects/wiper.glb", None, set(), again=again); casts(ROOT + "/systems/effects/emergency_light.glb", None, {"sys_lens", "led_green"}, again=again)
 
-if __name__ == "__main__": main([a for a in sys.argv[1:] if not a.startswith("--")] or ["tower", "floors", "desks", "out"], "--again" in sys.argv)
+if __name__ == "__main__": main([a for a in sys.argv[1:] if not a.startswith("--")] or ["tower", "floors", "desks", "out", "effects"], "--again" in sys.argv)

@@ -55,7 +55,7 @@ func _layers() -> void:
 	for d: Decal in w._decals: check(d.position.y + d.size.y * 0.5 * (1.0 - d.upper_fade) > Airport.TOWER_POS.y + 60.0, "the shadow of a cloud ends half way up the tower"); check(d.cull_mask & 2 == 0, "the shadow of a cloud falls into the rooms")
 	var bad := {}; var out: Array = t.mats.outer.values()
 	for v: GeometryInstance3D in tree.root.find_children("*", "GeometryInstance3D", true, false):
-		if v.layers & 1 == 0 or v.material_override in out or w.is_ancestor_of(v) or not v.is_inside_tree() or v.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY or Game.player.is_ancestor_of(v): continue
+		if v.layers & 1 == 0 or v.material_override in out or w.is_ancestor_of(v) or not v.is_inside_tree() or Game.player.is_ancestor_of(v): continue      # what only throws a shadow counts too: the security cameras out of doors would draw it
 		var box := v.global_transform * v.get_aabb(); if box.size.length() > 9.0: continue
 		var c := t.to_local(box.get_center()) as Vector3; var zone: StringName = t.zone_of(box.get_center())
 		if zone in [&"outside", &"roof"] or c.y < -36.0 or Vector2(c.x, c.z).length() > 9.5 or t.parts.door.is_ancestor_of(v): continue

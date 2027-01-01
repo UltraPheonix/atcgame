@@ -13,8 +13,11 @@ const RATE_MANY := 12.0        ## for all of them together when several are on s
 const KEEP := 1.0              ## s without anybody looking before a camera rests
 const FAR := 5200.0
 const FAR_FOLLOW := 9000.0     ## this one has the long lens
-const LAYERS_ALL := 0xFFFFF & ~PanelScreen.SIGHT
-const LAYERS_OUT := LAYERS_ALL & ~(2 | 8)     ## everything but the inside of the tower (layer 2) and its glass (layer 4)
+const OWN := 1 << 20           ## a layer beyond the twenty of the editor: nobody but these cameras has it. Their own sun and moon hang there
+const LAYERS_ALL := 0xFFFFF & ~PanelScreen.SIGHT | OWN
+const LAYERS_OUT := LAYERS_ALL & ~(2 | 8)     ## everything but the inside of the tower (layer 2)
+const SHELL := 1 << 11        ## the concrete shell of the tower: an outside wall, but one sees its inner side in the engine room
+const LAYERS_IN := 2 | 4 | 8 | SHELL          ## the equipment room has no window: its camera leaves out the airport and the sun. Lamps, reflections and contact shadows of the rooms are on layers 1 and 2
 ## name: [where it hangs, what it looks at, field of view, turns with traffic]
 const SPOTS := {
 	"gates": [Vector3(-440, 25, 40), Vector3(-150, 2, 4), 56.0, false], "terminal": [Vector3(330, 34, 268), Vector3(20, 6, 120), 50.0, false],
@@ -112,6 +115,7 @@ func _first() -> Array:
 	if live.is_empty() or not signal_ok(): return []
 	var best := ""; var age := -1.0
 	for c in live:
+		if ready_to_show(c) and _want[c] < _done[c]: continue      # nobody has taken the last picture yet: a screen far away asks less often than one films
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
 	return [best, age, 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY]
@@ -140,10 +144,12 @@ func _film(cam: String, dt: float) -> void:
 	elif cam == "gates": at += Vector3(sin(_t * 0.06) * 70.0, 0, 0)
 	if not _aim.has(cam) or dt > 0.5: _aim[cam] = at; _fov[cam] = fov
 	var k := 1.0 - exp(-dt * 2.6); _aim[cam] = _aim[cam].lerp(at, k); _fov[cam] = lerpf(_fov[cam], fov, k)
-	c.cull_mask = LAYERS_ALL if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else (FAR_FOLLOW if cam == "follow" else FAR)
+	c.cull_mask = LAYERS_IN if cam == "equipment" else LAYERS_OUT; c.far = 60.0 if cam == "equipment" else (FAR_FOLLOW if cam == "follow" else FAR)
 	c.global_position = from; c.look_at_from_position(from, _aim[cam] if _aim[cam].distance_to(from) > 0.5 else at, Vector3.UP); c.fov = clampf(_fov[cam], 1.2, 80.0)
 	if cam == "equipment": _peek(true)
-	_copy_env(); _vps[i].render_target_update_mode = SubViewport.UPDATE_ONCE
+	_copy_env(); _light()
+	if cam == "equipment" and People.it != null: for p: Coworker in People.it.all.values(): if p._blob != null: p._blob.layers |= 2
+	_vps[i].render_target_update_mode = SubViewport.UPDATE_ONCE
 	_pending = [i, cam]; _done[cam] = _t; _n += 1; filmed[cam] = filmed.get(cam, 0) + 1
 
 ## What the machines behind the tower say about a camera: "ok", "dirty" (its window) or "frozen" (the picture stands still until somebody restarts it).
@@ -179,6 +185,19 @@ func _hang(p: Array) -> void:
 
 static func _daylight() -> float:
 	return smoothstep(-6.0, 3.0, Almanac.sun_alt(Sim.day_no, Sim.hour))
+
+## The same sun and moon as the player's, with a shadow made for a small picture from a mast. The player's has four steps, the first of them the fourteen metres around his head: from a mast nothing is that
+## near. Two steps do here, and everything that throws a shadow is drawn half as often. Each light shines only where it is meant to: the world's is on a layer the cameras leave out, the double on one that only they have.
+var _suns: Array[DirectionalLight3D] = []
+const NEAR := 250.0            ## metres of the first step
+const AS_IT_IS := ["visible", "light_color", "light_energy", "light_indirect_energy", "light_specular", "light_angular_distance", "light_cull_mask", "sky_mode", "shadow_enabled", "shadow_opacity", "shadow_blur", "shadow_bias", "shadow_normal_bias", "directional_shadow_max_distance", "directional_shadow_fade_start", "directional_shadow_pancake_size", "directional_shadow_blend_splits"]
+func _light() -> void:
+	if Game.world == null: return
+	var there := [Game.world.sun, Game.world.moon]
+	for i in there.size():
+		if _suns.size() == i: var n := DirectionalLight3D.new(); n.layers = OWN; n.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; add_child(n); _suns.append(n)
+		var l: DirectionalLight3D = there[i]; var o := _suns[i]; l.layers = PanelScreen.SIGHT; o.global_basis = l.global_basis; for k: String in AS_IT_IS: o.set(k, l.get(k))
+		o.directional_shadow_split_1 = NEAR / o.directional_shadow_max_distance
 
 ## The same sky, fog and tone as the player sees, without the costly extras.
 func _copy_env() -> void:

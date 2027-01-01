@@ -2,6 +2,10 @@ extends SceneTree
 ## Offline step after tools/make_vehicles.py: joins the parts of every vehicle into one mesh with coarser levels for the distance, assets/vehicles/whole/<kind>.res
 ## (everything, stowed) and <kind>_solid.res (body and wheels, for when something on it is raised). godot --headless --script res://vehicles/bake_vehicles.gd
 const Vis := preload("res://vehicles/ground_vehicle.gd")
+## By how many metres a surface may leave its place. The card takes a level as soon as SURE times that much is less than a dot of the picture: 1.2 cm from 45 m on, 25 cm beyond 900 m.
+## The last one is for the small pictures of the security cameras, which take three dots for one.
+const OFF := [0.012, 0.03, 0.06, 0.12, 0.25, 0.5]
+const DECAL := 15      ## this material is a picture on a sheet: it stays as it is
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute("res://assets/vehicles/whole")
@@ -27,6 +31,6 @@ func _init() -> void:
 func _save(name_: String, parts: Array) -> void:
 	var st := SurfaceTool.new()
 	for p in parts: st.append_from(p[0], 0, p[1])
-	st.index(); var im := ImporterMesh.new(); im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays()); im.generate_lods(25.0, 60.0, []); var m := im.get_mesh(); var steps := [im.get_surface_arrays(0)[Mesh.ARRAY_INDEX].size() / 3]
-	for i in im.get_surface_lod_count(0): steps.append(im.get_surface_lod_indices(0, i).size() / 3)
+	st.index(); var a := st.commit_to_arrays(); var lods: Dictionary = preload("res://tools/levels.gd").new(OFF, func(q: Array, i: int) -> int: return roundi(q[Mesh.ARRAY_COLOR][i].r * 255.0), [DECAL]).levels(a); var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods); var steps := [a[Mesh.ARRAY_INDEX].size() / 3]
+	for k: float in lods: steps.append("%d from %d m" % [lods[k].size() / 3, k * 1250.0])
 	var e := ResourceSaver.save(m, "res://assets/vehicles/whole/%s.res" % name_, ResourceSaver.FLAG_COMPRESS); print("%-16s triangles %s%s" % [name_, steps, "" if e == OK else "  NOT SAVED: %d" % e])

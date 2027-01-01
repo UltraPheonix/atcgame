@@ -51,7 +51,7 @@ func _setup(k: String, o: Dictionary) -> HwLamp:
 	body = HwKit.show_mesh(null, HwKit.body()); letters = HwKit.show_mesh(null, HwKit.printing(), false); add_child(body); add_child(letters); letters.sorting_offset = 0.01
 	_build(); var seed_ := int(o.get("seed", absi(hash(label + k)) % 997)); body.set_instance_shader_parameter("tint", HwKit.lin(HwKit.ink(c, Color(0.7, 0.7, 0.66)), seed_ * 0.137)); body.set_instance_shader_parameter("age", 0.35 + 0.4 * fposmod(seed_ * 0.618, 1.0))
 	if o.has("level"): set_level(o.level)
-	if o.get("light", false): _omni = OmniLight3D.new(); _omni.omni_range = float(o.get("light_range", 1.2)); _omni.omni_attenuation = 1.6; _omni.light_color = Color(_own.x, _own.y, _own.z); _omni.light_energy = 0.0; _omni.position = Vector3(0, 0, 0.06); _omni.light_cull_mask = 3; add_child(_omni)
+	if o.get("light", false): _omni = OmniLight3D.new(); _omni.layers = 3; _omni.omni_range = float(o.get("light_range", 1.2)); _omni.omni_attenuation = 1.6; _omni.light_color = Color(_own.x, _own.y, _own.z); _omni.light_energy = 0.0; _omni.position = Vector3(0, 0, 0.06); _omni.light_cull_mask = 3; add_child(_omni)
 	if o.has("tell"):
 		_tell = Interactable.new(""); _tell.set_meta("look_only", true); _tell.name = "Tell"; var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(size.x, size.y, 0.016); cs.shape = bx; cs.position.z = 0.008; _tell.add_child(cs); add_child(_tell); _tell.prompt = _told()
 	set_value(o.get("value", 0.0 if k in ["gauge", "seven", "bar"] else "off")); _now = _want if k != "gauge" else _goal(); _show(); return self

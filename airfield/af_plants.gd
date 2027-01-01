@@ -43,8 +43,24 @@ func _model(kind: String) -> Mesh:
 	var s: Node = (load(DIR + kind + ".glb") as PackedScene).instantiate(); var out := ArrayMesh.new(); var fam := "fir" if kind == "fir" else "broad"
 	for n in ["trunk", "leaves"]:
 		for mi: MeshInstance3D in s.find_children(n + "*", "MeshInstance3D", true, false):
-			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mi.mesh.surface_get_arrays(0)); out.surface_set_material(out.get_surface_count() - 1, _mat("%s_%s" % [fam, n], {"bark": 1.0 if n == "trunk" else 0.0, "tex_px": 1024.0 if fam == "fir" else 512.0}))
+			var a := mi.mesh.surface_get_arrays(0); out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], _fewer(a) if n == "leaves" else {}); out.surface_set_material(out.get_surface_count() - 1, _mat("%s_%s" % [fam, n], {"bark": 1.0 if n == "trunk" else 0.0, "tex_px": 1024.0 if fam == "fir" else 512.0}))
 	s.free(); return out
+
+## A level for the security cameras: 300 m away a tree is twelve dots high in their pictures, and it was drawn with all its leaves, three times with the shadow. Every eighth leaf stays, as much larger as it takes to
+## cover the same. FEW_AT is the size of a dot in metres from which on the card takes it: for the eye in the tower that is ten times further than the last tree that has leaves at all.
+const FEWER := 8
+const FEW_AT := 0.9
+func _fewer(a: Array) -> Dictionary:
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var ix := PackedInt32Array(); var had := v.size(); var wide := sqrt(float(FEWER))
+	for q in range(0, had - 3, 4 * FEWER): # a leaf is four corners in a row
+		var mid := (v[q] + v[q + 1] + v[q + 2] + v[q + 3]) * 0.25; var b := v.size(); for i in 4: v.append(mid + (v[q + i] - mid) * wide)
+		ix.append_array([b, b + 1, b + 2, b, b + 2, b + 3])
+	a[Mesh.ARRAY_VERTEX] = v
+	for w in a.size():
+		if a[w] == null or w in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_INDEX]: continue
+		var l: Variant = a[w]; var m: int = l.size() / had; for q in range(0, had - 3, 4 * FEWER): l.append_array(l.slice(q * m, (q + 4) * m))
+		a[w] = l
+	return {FEW_AT: ix}
 
 ## Three cards through the middle, each with the picture taken from its side, a metre wide and high: airfield/plant.gdshader gives them the size and the row of their kind.
 func _cards() -> ArrayMesh:
@@ -65,7 +81,7 @@ func grow() -> void:
 	var all := AABB(kinds.values()[0].at[0].origin, Vector3.ZERO); var many := 0
 	for id in kinds:
 		var k: Kind = kinds[id]; var box := AABB(k.at[0].origin, Vector3.ZERO); for x in k.at: box = box.expand(x.origin)
-		all = all.merge(box); many += k.at.size(); k.near = _multi("Near_" + id, _model(id), mini(MOST[id], k.at.size()), box.grow(12.0), true)
+		all = all.merge(box); many += k.at.size(); k.near = _multi("Near_" + id, _model(id), mini(MOST[id], k.at.size()), box.grow(12.0), true); k.near.visible = false      # until one is near
 	far = _multi("Far", _cards(), many, all.grow(12.0), true); far.visibility_range_end = 5200.0
 	_sort(Vector3(0, 82, 95), 1.0)
 

@@ -21,5 +21,13 @@ func run() -> Array:
 	if all < 500: bad.append("only %d plants" % all)
 	if g.instance_count < 1500: bad.append("only %d tufts" % g.instance_count)
 	if near < 20: bad.append("nothing near is drawn in detail")
+	# the level for the security cameras: a list of the wrong length once took all the leaves away, and a kind nobody is near cost six draw calls
+	for id in pl.kinds:
+		var k: AfPlants.Kind = pl.kinds[id]; var m: ArrayMesh = k.near.multimesh.mesh
+		if m.get_surface_count() != (1 if id.begins_with("bush") else 2): bad.append("%s has %d parts" % [id, m.get_surface_count()]); continue
+		var top := m.get_surface_count() - 1; var lv: Array = RenderingServer.mesh_get_surface(m.get_rid(), top).get("lods", []); var full := m.surface_get_array_index_len(top)
+		if lv.size() != 1 or lv[0].index_data.size() > full * 4 / 6 or lv[0].index_data.size() < full / 8: bad.append("%s: no proper level for the cameras" % id); continue
+		if lv[0].edge_length < 0.5: bad.append("%s: the eye in the tower would get the level of the cameras" % id)
+	pl._sort(Vector3(0, 9000, 0), 1.0); for id in pl.kinds: if pl.kinds[id].near.visible: bad.append("%s: nobody is near, but it is drawn" % id)
 	for w in wrong: bad.append("a plant on the %s: %s" % [w, wrong[w]])
 	pl.queue_free(); return bad

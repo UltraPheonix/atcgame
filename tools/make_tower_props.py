@@ -200,8 +200,9 @@ def extinguisher(sc, m):
 def bin(sc, m, mat="plastic_black"): sc.lathe([(0, .004), (.12, 0), (.125, .01), (.155, .42), (.162, .42), (.162, .435), (.150, .435), (.118, .02), (0, .018)], mat, m, 32, tess=0)
 
 def sink(sc, x0, x1, y, z0, z1):
-    d = .17; k = dict(tess=.15); w = x1 - x0; zc = (z0 + z1) / 2; xc = (x0 + x1) / 2
-    sc.quads([[(x0, y - d, z1), (x1, y - d, z1), (x1, y - d, z0), (x0, y - d, z0)], [(x0, y, z0), (x0, y - d, z0), (x1, y - d, z0), (x1, y, z0)], [(x1, y, z1), (x1, y - d, z1), (x0, y - d, z1), (x0, y, z1)], [(x0, y, z1), (x0, y - d, z1), (x0, y - d, z0), (x0, y, z0)], [(x1, y, z0), (x1, y - d, z0), (x1, y - d, z1), (x1, y, z1)]], "metal_light", **k)
+    d = .17; k = dict(tess=.15); w = x1 - x0; zc = (z0 + z1) / 2; xc = (x0 + x1) / 2; f = (x0, x1, z0, z1)
+    x0 += .0015; x1 -= .0015; z0 += .0015; z1 -= .0015      # the steel stands before the cut edge of the wood: in one plane with it the two flicker
+    sc.quads([[(x0, y - d, z1), (x1, y - d, z1), (x1, y - d, z0), (x0, y - d, z0)], [(x0, y, z0), (x0, y - d, z0), (x1, y - d, z0), (x1, y, z0)], [(x1, y, z1), (x1, y - d, z1), (x0, y - d, z1), (x0, y, z1)], [(x0, y, z1), (x0, y - d, z1), (x0, y - d, z0), (x0, y, z0)], [(x1, y, z0), (x1, y - d, z0), (x1, y - d, z1), (x1, y, z1)]], "metal_light", **k); x0, x1, z0, z1 = f
     frame(sc, w - .004, z1 - z0 - .004, .018, .004, "metal_light", T(xc, y + .001, zc) @ RX(-90), .01, .002, .001, back=False, tess=0); sc.cyl(.025, .004, "steel", T(xc, y - d + .003, zc), 20, tess=0)
     sc.tube(smooth([(xc, y, z0 - .07), (xc, y + .20, z0 - .07), (xc, y + .27, z0 - .01), (xc, y + .25, z0 + .07), (xc, y + .21, z0 + .085)], 6), .011, "chrome", seg=12, tess=0); sc.cyl(.022, .04, "chrome", T(xc, y + .02, z0 - .07), 20, .004, tess=0); sc.rod((xc + .02, y + .03, z0 - .07), (xc + .08, y + .05, z0 - .06), .005, "chrome", 8, tess=0)
 def fridge(sc, x0, x1, z): sc.boxa((x0, .10, z), (x1, .85, z + .022), "metal_light", .005, tess=.2); sc.rod((x0 + .04, .30, z + .045), (x0 + .04, .70, z + .045), .008, "steel", 12, tess=0); [sc.rod((x0 + .04, y, z + .02), (x0 + .04, y, z + .045), .006, "steel", 8, tess=0) for y in (.32, .68)]

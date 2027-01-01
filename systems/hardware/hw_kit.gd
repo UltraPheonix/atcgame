@@ -27,7 +27,7 @@ const FAR := 45.0                  ## nobody sees a switch from further away
 static var _body: ShaderMaterial
 static var _print: ShaderMaterial
 static var _digits: ShaderMaterial
-static var _models := {}           ## name -> surface arrays
+static var _models := {}           ## name -> [surface arrays, coarser levels]
 static var _cache := {}
 static var _boxes := {}
 
@@ -76,40 +76,50 @@ static func level_at(n: Node3D) -> Vector3:
 
 # ================================================================== shapes
 static func model(n: String) -> Array:
-	if _models.is_empty():
-		_models["-"] = []
-		for file in ["switchgear", "strip"]:
-			if not ResourceLoader.exists("res://assets/switchgear/%s.glb" % file): continue
-			var root: Node = load("res://assets/switchgear/%s.glb" % file).instantiate()
-			for mi in root.find_children("*", "MeshInstance3D", true, false): if mi.mesh.get_surface_count() > 0: _models[String(mi.name)] = mi.mesh.surface_get_arrays(0)
-			root.free()
-	return _models.get(n, [])
+	if _models.is_empty(): _models = load("res://assets/switchgear/shapes.res").get_meta("shapes"); _models["-"] = [[], {}]      # [surface arrays, {metres: indices of a coarser level}], tools/bake_switches.gd
+	return _models.get(n, [[], {}])
 
 ## bits: [[model, where: Transform3D, stretch: Vector2 (m added to width and height), plate material or -1], ...] -> one mesh. The same list gives the same mesh, so equal switches are drawn together.
 static func mesh(bits: Array) -> ArrayMesh:
 	var key := var_to_str(bits)
 	if _cache.has(key): return _cache[key]
 	var V := PackedVector3Array(); var N := PackedVector3Array(); var T := PackedFloat32Array(); var C := PackedColorArray(); var U := PackedVector2Array(); var W := PackedVector2Array(); var I := PackedInt32Array()
+	var put := []
 	for q in bits:
-		var a := model(q[0])
+		var a: Array = model(q[0])[0]
 		if a.is_empty() or a[Mesh.ARRAY_VERTEX] == null: continue
 		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX].duplicate(); var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL].duplicate(); var t: PackedFloat32Array = a[Mesh.ARRAY_TANGENT].duplicate(); var u: PackedVector2Array = a[Mesh.ARRAY_TEX_UV].duplicate(); var w: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2].duplicate()
 		var x: Transform3D = q[1]; var s: Vector2 = q[2] * 0.5; var from := V.size()
 		if s != Vector2.ZERO:                                    # like a picture frame: corners stay as they are, only the straight pieces grow
 			for i in v.size(): v[i] += Vector3(signf(v[i].x) * s.x, signf(v[i].y) * s.y, 0); if absf(n[i].z) > 0.5: u[i] = Vector2(v[i].x, -v[i].y) * 20.0
 		if x != Transform3D.IDENTITY:
-			var b := x.basis.orthonormalized()
-			for i in v.size():
-				v[i] = x * v[i]; n[i] = b * n[i]; var tg := b * Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2]); t[i * 4] = tg.x; t[i * 4 + 1] = tg.y; t[i * 4 + 2] = tg.z
+			var b := x.basis.orthonormalized(); v = x * v
+			if not b.is_equal_approx(Basis()):      # most are only moved
+				n = Transform3D(b, Vector3.ZERO) * n
+				for i in v.size(): var tg := b * Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2]); t[i * 4] = tg.x; t[i * 4 + 1] = tg.y; t[i * 4 + 2] = tg.z
 		if q[3] >= 0:
 			for i in w.size(): if int(w[i].x * 32.0) == 8: w[i].x = (q[3] + 0.5) / 32.0
 		V.append_array(v); N.append_array(n); T.append_array(t); C.append_array(a[Mesh.ARRAY_COLOR]); U.append_array(u); W.append_array(w)
 		for i in a[Mesh.ARRAY_INDEX]: I.append(from + i)
+		put.append([q[0], from])
 	var m := ArrayMesh.new()
 	if V.size() > 0:
 		var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = V; arr[Mesh.ARRAY_NORMAL] = N; arr[Mesh.ARRAY_TANGENT] = T; arr[Mesh.ARRAY_COLOR] = C; arr[Mesh.ARRAY_TEX_UV] = U; arr[Mesh.ARRAY_TEX_UV2] = W; arr[Mesh.ARRAY_INDEX] = I
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); m.surface_set_material(0, body())
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], _levels(put, I.size())); m.surface_set_material(0, body())
 	_cache[key] = m; return m
+
+## The coarser levels of several models that became one mesh: each has the coarsest one it owns that is not further off than that.
+static func _levels(put: Array, last: int) -> Dictionary:
+	var steps := {}; var out := {}; for q in put: steps.merge(model(q[0])[1])
+	var l := steps.keys(); l.sort()
+	for off: float in l:
+		var ix := PackedInt32Array()
+		for q in put:
+			var m := model(q[0]); var best: PackedInt32Array = m[0][Mesh.ARRAY_INDEX]; var from: int = q[1]
+			for k: float in m[1]: if k <= off: best = m[1][k]
+			for i in best: ix.append(from + i)
+		if ix.size() < last * 0.8: out[off] = ix; last = ix.size()
+	return out
 
 const PLATES := {"black": 24, "charcoal": 25, "grey": 26, "light": 26, "white": 27, "alu": 15, "red": 28, "yellow": 29, "cream": 30, "steel": 5}
 ## A plate of w x h metres, 2.2 mm thick, with 0, 2 (at the sides) or 4 screws; to be put into mesh().
@@ -126,9 +136,20 @@ static func show_mesh(m: Mesh, mat: Material = null, shadow := true) -> MeshInst
 	var mi := MeshInstance3D.new(); mi.mesh = m; mi.material_override = mat; mi.visibility_range_end = FAR; mi.layers = 2; mi.extra_cull_margin = 0.05
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; return mi
 
-## A new shape for a switch or a lamp; it throws a shadow if it is big enough for one.
+## A new shape for a switch or a lamp; it throws a shadow if it is big enough for one. What stands out less than LOW from its panel only does so while a lamp is lit that can show it (near_lamp): the
+## shadow map of the sun cannot, not even with the sun full on the panel (9:30 and 17:30), and it cost four draw calls for each knob.
+const LOW := 0.05
+static var _near := false
+
 static func wear(mi: MeshInstance3D, m: Mesh) -> void:
-	mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if TowerShade.flat(m.get_aabb().size) else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var s := m.get_aabb().size; var flat := TowerShade.flat(s); mi.mesh = m
+	if s.z < LOW and not flat: mi.add_to_group("low_switch")
+	elif mi.is_in_group("low_switch"): mi.remove_from_group("low_switch")
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if not flat and (_near or s.z >= LOW) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## The torch, a battery light or the lamp over the desk is lit, or none of them.
+static func near_lamp(tree: SceneTree, on: bool) -> void:
+	if on != _near: _near = on; tree.set_group("low_switch", "cast_shadow", GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 
 # ================================================================== printing
 static func width(s: String, cap: float, hand := false) -> float:

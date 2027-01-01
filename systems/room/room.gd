@@ -211,7 +211,7 @@ func adopt(panel: Node3D) -> void:
 static func _move(n: Node3D, to: Node3D) -> void: n.get_parent().remove_child(n); to.add_child(n)
 
 func _room_light() -> void:
-	_probe = ReflectionProbe.new(); _probe.position = Vector3(1.6, 47.04, 4.9); _probe.size = Vector3(10.4, 3.1, 4.2); _probe.box_projection = true; _probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; _probe.enable_shadows = false; _probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	_probe = ReflectionProbe.new(); _probe.layers = 3; _probe.position = Vector3(1.6, 47.04, 4.9); _probe.size = Vector3(10.4, 3.1, 4.2); _probe.box_projection = true; _probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; _probe.enable_shadows = false; _probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	_probe.max_distance = 30.0; _probe.cull_mask = 0xFFFFF & ~4; _probe.blend_distance = 0.1; _probe.origin_offset = Vector3(-0.6, 0.35, 0.3); add_child(_probe)
 	for id in panels: if in_room(id): _room_hw.append(panels[id])
 	for id in parts: if SystemPlaces.PARTS[id].floor < 49.0 and not SystemPlaces.PARTS[id].has("parent") and id != "door": _room_hw.append(parts[id])
@@ -264,7 +264,7 @@ func _tick_slow() -> void:
 	if b == null: return
 	HwLamp.test_all = b.lamp_test > 0.0
 	for q in _lit: q[0].set_lit(q[1].call(null))
-	_watch(); _see()
+	_watch(); _see(); HwKit.near_lamp(get_tree(), parts.torch.beam.visible or b.emergency_lights() or tower != null and tower.get("glow") != null and tower.glow.lamp.visible and tower.glow.lamp.shadow_enabled)
 	for id in things: if SystemPlaces.THINGS[id].kind == "touch": things[id].prompt = SystemPlaces.THINGS[id].words[1 if state[SystemPlaces.THINGS[id].key] else 0]
 	if not _inside: return
 	_show_leds()

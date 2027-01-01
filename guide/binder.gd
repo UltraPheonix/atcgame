@@ -50,7 +50,7 @@ static func place_all(tower: Node3D) -> void:
 
 func _ready() -> void:
 	add_child(_body); _build(); _thing = Interactable.new("Read the guidebook"); var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = SIZE + Vector3(0.02, 0.03, 0.02); cs.shape = b; cs.position.y = SIZE.y * 0.5
-	_thing.add_child(cs); add_child(_thing); _thing.used.connect(read); set_process(false); TowerShade.join(_body, [], "guidebook")
+	_thing.add_child(cs); add_child(_thing); _thing.used.connect(read); set_process(false); TowerShade.join(_body, [], "guidebook").layers = 2      # in the rooms: the cameras out of doors need not draw it
 
 func is_open() -> bool: return _want > 0.0
 
