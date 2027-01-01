@@ -192,9 +192,8 @@ func _room_door() -> void:
 		_door_t -= 0.12; if _door_t < 0.0 and d.opened and Vector2(P._cam.x - o.x, P._cam.z - o.z).length() > 1.2: d.open(false)
 
 func _feel() -> void:
-	if not P.ways.ready: return
-	var l: StringName = _maps[0]; var m := P.floor_map(l)
-	if m.work(1.0): _maps.pop_front()
+	if not P.ways.ready: P._want(&"12"); return                       # the staff take their places when all floors are known: somebody waits for this, too
+	if P.floor_map(_maps[0]).work(2.0): _maps.pop_front()
 
 func _left(x: Dictionary) -> float: return float(x.left_s) / maxf(Sim.time_scale, 0.1) if x.state == "way" and x.way_s > 0.0 else 0.0
 func _same(a: StringName, c: StringName) -> bool: return a == c or a in IN_CAB and c in IN_CAB
