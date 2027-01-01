@@ -10,10 +10,12 @@ func _process(_d: float) -> void:
 	if not _real: return
 	OS.delay_usec(maxi(0, 16600 - (Time.get_ticks_usec() - _last))); _last = Time.get_ticks_usec()
 ## godot --headless res://tests/runner.tscn -- --suite=airport   (runs res://tests/<suite>_test.gd; run() may be async and returns an Array of failures)
+## --blind   draw without a window (tests/blind.gd): for pictures and speed on a Mac whose screen is locked
 func _ready() -> void:
 	var fails := 0
 	var names := []
 	var watch := Watch.new(); OS.add_logger(watch)
+	if OS.get_cmdline_user_args().has("--blind"): add_child(load("res://tests/blind.gd").new())
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--suite="): names = a.substr(8).split(",")
 	if names.is_empty() or names[0] == "all":
