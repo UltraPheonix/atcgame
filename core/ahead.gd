@@ -18,7 +18,11 @@ func ask(files: PackedStringArray) -> void:
 	for p in files:
 		if not ResourceLoader.exists(p): push_warning("core/ahead.gd is asked for %s, which does not exist. In core/start_files.gd: run tools/start_files.py" % p); continue
 		if ResourceLoader.load_threaded_request(p) == OK: _asked.append(p)
-## Compiles the scripts in a thread of their own. tell(share) is awaited again and again until they are ready, and has to let at least one picture pass: some files need the main thread to finish. If it answers
+## One of the files that were asked for, to keep it. Not with load(): while the file is still loading, load() waits without letting the main thread do what the file may be waiting for, and that is for ever.
+func take(p: String) -> Resource:
+	var i := _asked.find(p); if i < 0: return load(p)
+	_asked.remove_at(i); return ResourceLoader.load_threaded_get(p)
+## Compiles the scripts in a thread of their own. tell(share) is awaited again and again until they are ready, and lets at least one picture pass, so that the window stays alive. If it answers
 ## false, the script at hand is finished and the others are left. Until it is over nothing may be built, and no other script may be loaded (two threads that compile at the same time wait for each other for ever).
 func compile(tell: Callable) -> void:
 	_thread = Thread.new(); if _thread.start(_compile) != OK: _thread = null; return      # then every part compiles its own while it is built
@@ -29,7 +33,7 @@ func _compile() -> void: for p: String in SCRIPTS: if not _stop: _code.append(Re
 ## takes seconds (6 to 7 s instead of 0.5 s from the click to the end, software graphics).
 func halt() -> void:
 	_stop = true; if _thread == null: return
-	while _thread.is_alive(): RenderingServer.force_sync(); OS.delay_msec(2)      # a shader it loads may wait for the main thread
+	while _thread.is_alive(): RenderingServer.force_sync(); OS.delay_msec(2)      # that is all the main thread can do here, so a script must not need more of it (tests/start_files_test.gd)
 	_thread.wait_to_finish(); _thread = null
 ## Waits until all files are there and holds them (tests/start_time_test.gd). Not by asking for their state in a loop: some files need the main thread to finish, and only load_threaded_get lets it help.
 func wait() -> void:

@@ -6,7 +6,9 @@ Without a window there are no sounds and no birds, so one start needs it. The ai
 or it would be loaded for nothing nearly always."""
 import collections, os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-KIND = ('.glb', '.png', '.webp', '.jpg', '.exr', '.res', '.tres', '.scn', '.tscn', '.ogg', '.wav', '.gdshader', '.ttf', '.otf')
+KIND = ('.glb', '.png', '.webp', '.jpg', '.exr', '.res', '.tres', '.scn', '.tscn', '.ogg', '.wav', '.ttf', '.otf')
+# No .gdshader: core/shaders.tres brings all of them. Asked for by themselves as well, each one that includes another file makes whoever needs it in the background (core/shaders.tres, a script) wait for the main
+# thread, one picture each. If the main thread waits for that one at the same moment, the game stands still for ever (tests/start_files_test.gd).
 OTHERS = ('res://.godot', 'res://core/main.tscn', 'res://core/shaders.tres', 'res://assets/ui/loading', 'res://assets/people')      # what core/main.gd asks for by itself
 TRAFFIC = ('res://assets/aircraft', 'res://assets/vehicles')
 COMMAND = [['--resolution', '320x180', '--quit-after', '22', '--', '--no-ahead', '--no-voice'], ['--headless', '--quit-after', '8']]

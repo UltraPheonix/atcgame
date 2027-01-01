@@ -73,7 +73,7 @@ func _start() -> void:
 	var took := []
 	for i in want.size():
 		var w := Time.get_ticks_msec(); await l.step(lerpf(CODE, BUILT, i / float(want.size())), WORDS.get(want[i], "")); w = Time.get_ticks_msec() - w; _build(want[i], true); took.append("%s %.1f (picture %.1f)" % [want[i], built.get(want[i], 0) / 1000.0, w / 1000.0])
-	_dress(); surfaces = load(SURFACES); var later := _later(); ahead.end(); await l.step(BUILT, "Your Mac prepares the graphics" if OS.get_name() == "macOS" else "Preparing the graphics"); var t1 := Time.get_ticks_msec()
+	_dress(); surfaces = ahead.take(SURFACES); var later := _later(); ahead.end(); await l.step(BUILT, "Your Mac prepares the graphics" if OS.get_name() == "macOS" else "Preparing the graphics"); var t1 := Time.get_ticks_msec()
 	for m in last: _build(m)                  # its camera looks at the airport
 	get_tree().paused = true; var parts := _parts(); parts.push_front(later); if vp.get_camera_3d() != null: later.global_transform = vp.get_camera_3d().global_transform
 	for n: Node3D in parts: n.visible = false
