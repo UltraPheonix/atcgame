@@ -40,7 +40,7 @@ func back(p: Vector2) -> Vector3: var d := p - rect.get_center(); return Vector3
 func turn(heading: float) -> float:
 	var a := deg_to_rad(heading); return rad_to_deg(atan2(sin(a) * s, cos(a) * sz))
 ## Length of a plane in pixels: true to scale in a close-up, large enough to see on the whole field.
-func len_px(type: String, base := 30.0) -> float: return maxf(float(AircraftTypes.get_type(type).len) * s, UiKit.plane_px(type, base) * k)
+func len_px(type: String, base := 30.0) -> float: var t: Dictionary = AircraftTypes.get_type(type); return maxf(float(t.len) * s, base * UiKit.PLANE_PX[clampi(int(t.size), 0, 4)] * k)
 func close() -> bool: return s > 0.55
 func pave() -> float: return maxf(30.0 * s, (Style.MAP_WAY_BIG if big else 12.5) * k)                     ## width of a taxiway in pixels
 func strip_h() -> float: return maxf(58.0 * sz, (Style.MAP_RWY_BIG if big else 23.0) * k)                 ## width of a runway in pixels
@@ -128,6 +128,11 @@ func ahead(ci: CanvasItem, pair: String, from_x: float, east: bool, col: Color) 
 
 ## The names of the taxiways and where they stand: [["C", Vector2], ...]. Few on the whole field, all of them from near.
 func letters() -> Array:
+	var of := hash([s, sz, mid, rect, k, ways_named, veil, planes]); if of != _of: _of = of; _letters = _find_letters()      # the map, the labels and the drawing ask for the same ones
+	return _letters
+var _letters := []
+var _of := 0
+func _find_letters() -> Array:
 	var out := []
 	for p in Airport.PARALLELS:
 		if p == "K" and not close(): continue
@@ -147,9 +152,13 @@ func letters() -> Array:
 ## Planes on the map, [[where, radius], ...]: a letter under one of them moves along its taxiway, or beside it.
 var planes := []
 func _free(c: Vector2, along: bool) -> Vector2:
-	for d: Vector2 in ([Vector2.ZERO, Vector2(34, 0), Vector2(-34, 0), Vector2(68, 0), Vector2(-68, 0)] if along else [Vector2.ZERO, Vector2(0, 26), Vector2(0, -26), Vector2(26, 0), Vector2(-26, 0)]):
-		var q := c + d * k; if planes.all(func(p): return q.distance_to(p[0]) > p[1] + 11.0 * k): return q
+	for d: Vector2 in (ALONG if along else BESIDE):
+		var q := c + d * k; var free := true
+		for p: Array in planes: if q.distance_to(p[0]) <= p[1] + 11.0 * k: free = false; break
+		if free: return q
 	return c
+const ALONG: Array[Vector2] = [Vector2.ZERO, Vector2(34, 0), Vector2(-34, 0), Vector2(68, 0), Vector2(-68, 0)]
+const BESIDE: Array[Vector2] = [Vector2.ZERO, Vector2(0, 26), Vector2(0, -26), Vector2(26, 0), Vector2(-26, 0)]
 
 func letter(ci: CanvasItem, c: Vector2, n: String, col := UiKit.M_NAME) -> void:
 	if big: ci.draw_string_outline(UiKit.font(true), c + Vector2(-UiKit.width(n, Style.S_MAP_WAY_BIG, true) * 0.5, 7.5), n, UiKit.LEFT, -1, Style.S_MAP_WAY_BIG, 9, UiKit.M_PAVE); UiKit.text(ci, c + Vector2(-UiKit.width(n, Style.S_MAP_WAY_BIG, true) * 0.5, 7.5), n, Style.S_MAP_WAY_BIG, col, true); return

@@ -40,10 +40,13 @@ const LEFT := HORIZONTAL_ALIGNMENT_LEFT
 const CENTER := HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
 
-static var _boxes := {}
+static var _boxes := {}      ## radius and border -> {both colours as one number: style box}
+static var _n_boxes := 0
 static var _theme: Theme
 
 # ------------------------------------------------------------------ fonts and text
+## A font keeps the lines it has set last, but only 64 of them, and there are some hundred on the glasses of one desk: every line was set again at every drawing. Now there is room for all of them.
+static var _room := Style.FONTS.map(func(f: Font) -> int: f.set_cache_capacity(3000, 64); return 0)
 static func font(bold := false, mono := false) -> Font:
 	return Style.FONTS[(1 if bold else 0) + (2 if mono else 0)]
 
@@ -94,13 +97,12 @@ static func _wrap(s: String, w: float, size: int, bold: bool, mono: bool) -> Pac
 
 # ------------------------------------------------------------------ shapes
 static func sbox(bg: Color, radius := 5, border := Color.TRANSPARENT, bw := 0) -> StyleBoxFlat:
-	var k := "%s|%d|%s|%d" % [bg.to_html(), radius, border.to_html(), bw]
-	if _boxes.has(k): return _boxes[k]
-	if _boxes.size() > 600: _boxes.clear() # animated colours could otherwise grow this for ever
-	var s := StyleBoxFlat.new()
+	var d: Dictionary = _boxes.get_or_add(radius * 64 + bw, {}); var k := (bg.to_rgba32() << 32) | border.to_rgba32(); var s: StyleBoxFlat = d.get(k); if s != null: return s
+	_n_boxes += 1; if _n_boxes > 600: _n_boxes = 1; _boxes.clear(); d = _boxes.get_or_add(radius * 64 + bw, {})      # animated colours could otherwise grow this for ever
+	s = StyleBoxFlat.new()
 	s.bg_color = bg; s.set_corner_radius_all(radius); s.border_color = border; s.set_border_width_all(bw)
 	s.corner_detail = 5; s.anti_aliasing = radius > 0
-	_boxes[k] = s
+	d[k] = s
 	return s
 
 static func box(ci: CanvasItem, r: Rect2, bg: Color, radius := 5, border := Color.TRANSPARENT, bw := 0) -> void:
@@ -191,6 +193,17 @@ class Clock extends Control:
 		_shown = says(); if at.size.x <= 0.0: return
 		if tail: UiKit.text(self, at.position, _shown, px, col)
 		else: UiKit.label(self, at, _shown, px, col, UiKit.RIGHT)
+
+## One layer of a page. It is drawn by a static function that is given everything it shows and asks nobody else: when all of that is the same as last time, there is nothing new to see and it is not drawn again.
+##   layer.put(_draw_arrow, [c, r, deg])        static func _draw_arrow(ci: CanvasItem, c: Vector2, r: float, deg: float) -> void:
+class Layer extends Control:
+	var _f := Callable()
+	var _a: Array = []
+	static func on(page: Control) -> Layer: var l := Layer.new(); l.mouse_filter = Control.MOUSE_FILTER_IGNORE; page.add_child(l); return l
+	func put(f: Callable, a: Array) -> void:
+		if f == _f and a == _a: return
+		_f = f; _a = a.duplicate(true); queue_redraw()      # a copy: a list that grows later would else always be the same as itself
+	func _draw() -> void: if _f.is_valid(): _f.callv([self] + _a)
 
 ## Small square lights with a word, right to left from `x`: [["Radar", UiKit.GO], ...]. Returns where they begin.
 static func lights(ci: CanvasItem, x: float, mid: float, l: Array, k := 1.0) -> float:
@@ -342,9 +355,10 @@ static func shape(type: String) -> PackedVector2Array:
 ## A plane as a true silhouette. deg = where the nose points on the screen (0 = up), px = its length in pixels.
 static func plane(ci: CanvasItem, c: Vector2, deg: float, col: Color, px := 40.0, type := "A320", edge := Color.TRANSPARENT) -> void: Style.plane(ci, c, deg, col, px, type, edge)
 
+const PLANE_PX: Array[float] = [0.62, 0.62, 0.86, 1.0, 1.25]
 ## Length in pixels for a small sign of a plane on a map: big ones look bigger, small ones stay readable.
 static func plane_px(type: String, base := 40.0) -> float:
-	return base * [0.62, 0.62, 0.86, 1.0, 1.25][clampi(int(AircraftTypes.get_type(type).size), 0, 4)]
+	return base * PLANE_PX[clampi(int(AircraftTypes.get_type(type).size), 0, 4)]
 
 # ------------------------------------------------------------------ words about flights
 static func ac_color(ac: Aircraft) -> Color:

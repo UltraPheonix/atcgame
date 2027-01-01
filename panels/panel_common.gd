@@ -56,6 +56,7 @@ func _process(d: float) -> void:
 
 func _draw() -> void:
 	var t0 := Time.get_ticks_usec(); draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)
+	var l: Variant = look(); if l != null: _looked = hash(l)      # what stands there now, and not what stood there when it last asked: something may have changed in between, and changed back later
 	paint(); _cost = maxf(_cost, _think + Time.get_ticks_usec() - t0)
 
 func build() -> void: pass
@@ -63,11 +64,18 @@ func tick(_dt: float) -> void: again()
 func paint() -> void: pass
 ## Everything the page shows, as one value: the page is drawn again only when this has changed. null = draw every time.
 func look() -> Variant: return null
+## For a page that first puts together everything it shows and then draws only from that: find() puts it together, look() compares found() and paint() draws found(). Both ask in the same picture, and it is found once.
+func find() -> Variant: return null
+var _found: Variant = null
+var _found_in := -1
+func found() -> Variant:
+	var n := Engine.get_process_frames(); if n != _found_in: _found_in = n; _found = find()
+	return _found
 var _looked := 0
 func again() -> void:
 	if _out_of_sight(): _looked = 0; return       # nobody can see it: it is drawn when it comes into sight
 	if clock_face: clock_face.look()
-	var l: Variant = look()
+	_found_in = -1; var l: Variant = look()      # asked anew: a key may have been pressed since this picture began
 	if l != null:
 		var h := hash(l)
 		if h == _looked: return
@@ -139,11 +147,11 @@ static func sos_line(pos: StringName, w := INF, fs := 23) -> String:
 
 ## What a desk is busy with, in one short line for the others.
 static func desk_news(pos: StringName, all := true) -> String:
-	var l := handled(pos); var c := callers(pos).size(); var wait := ", %d waiting" % c if c > 0 and all else ""
+	var c := callers(pos).size() if all or pos == &"DEL" else 0; var wait := ", %d waiting" % c if c > 0 else ""
 	match pos:
 		&"DEL": return "%d want their route" % c if c > 1 else ("1 wants its route" if c == 1 else "Nobody waits")
-		&"GND": var n := l.filter(func(a): return a.phase in [PH.PUSHBACK, PH.TAXI_OUT, PH.TAXI_IN]).size(); return "%d moving%s" % [n, wait]
-		&"APP": var n := l.filter(func(a): return a.is_arrival).size(); return "%d coming in%s" % [n, wait]
+		&"GND": return "%d moving%s" % [Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.controller == pos and a.phase in [PH.PUSHBACK, PH.TAXI_OUT, PH.TAXI_IN]).size(), wait]
+		&"APP": return "%d coming in%s" % [Sim.aircraft.filter(func(a: Aircraft) -> bool: return a.controller == pos and a.is_arrival).size(), wait]
 	var best: Aircraft = null; var eta := 1e9
 	for a: Aircraft in Sim.aircraft: # the next one that lands, also while Approach still talks to it
 		if not a.is_arrival or a.on_ground: continue

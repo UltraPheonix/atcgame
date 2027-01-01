@@ -75,7 +75,8 @@ static func _next_of(l: Array, now: String, way: int) -> String:
 	var i := l.find(now); return str(l[posmod(i + way, l.size())] if i >= 0 else l[0 if way > 0 else -1])
 
 # ================================================================== incidents
-func incident() -> Dictionary:
+func incident() -> Dictionary: return BossClerk.once("incident", _incident)
+func _incident() -> Dictionary:
 	if b() == null: return {}
 	var i := b().incidents.get_one(incident_id); if not i.is_empty() and i.state != "closed": return i
 	var l: Array = incidents(); if l.is_empty(): l = b().incidents.open()

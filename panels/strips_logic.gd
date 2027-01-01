@@ -321,10 +321,11 @@ static func wake_behind(pair: String, wake: String) -> Dictionary:
 static func runway_state(pair: String) -> Dictionary:
 	var why := PanelCommon.closed_reason(pair)
 	if why != "": return {"text": "Closed: " + why, "col": UiKit.ALERT, "level": 3}
-	for ac in Sim.aircraft:
-		if ac.on_ground and Airport.pair_of(ac.pos, 10.0) == pair and not ac.phase in [P.PARKED, P.ARRIVED]: return {"text": "Occupied by " + ac.callsign, "col": UiKit.WARN, "level": 2}
-	for v in Sim.vehicles:
-		if Airport.pair_of(v.get("pos", Vector3(0, 0, 9e5)), 4.0) == pair: return {"text": "Vehicle on the runway", "col": UiKit.WARN, "level": 2}
+	var q: Dictionary = Airport.PAIRS[pair]; var z: float = q.z      # who stands far north or south of it is not asked further
+	for ac: Aircraft in Sim.aircraft:
+		if ac.on_ground and absf(ac.pos.z - z) < 40.0 and Airport.pair_of(ac.pos, 10.0) == pair and not ac.phase in [P.PARKED, P.ARRIVED]: return {"text": "Occupied by " + ac.callsign, "col": UiKit.WARN, "level": 2}
+	for v: Dictionary in Sim.vehicles:
+		var at: Vector3 = v.get("pos", Vector3(0, 0, 9e5)); if absf(at.z - z) < 40.0 and Airport.pair_of(at, 4.0) == pair: return {"text": "Vehicle on the runway", "col": UiKit.WARN, "level": 2}
 	var best: Aircraft = null; var eta := 1e9          # the same time as on the ground radar and the wall
 	for ac in Sim.aircraft:
 		if not ac.is_arrival or ac.on_ground or _pair(landing_runway(ac)) != pair or not ac.phase in [P.FINAL, P.ARRIVAL] or ac.approach_runway == "": continue

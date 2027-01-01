@@ -36,7 +36,7 @@ func place(items: Array, bounds: Rect2, lens: Array, dt := 1.0, radius := 12.0, 
 			if bc > loyal and st.rest <= (0.0 if glide or bc < 75.0 else 0.3): # one that lies on another looks again soon
 				for l in lens.size():
 					for d in DIRS.size():
-						var c := _cost(it, d, l, lens, near, bounds) + (loyal if not fresh else (0.0 if d == it.get("pref", 0) else 1.0))
+						var more := loyal if not fresh else (0.0 if d == it.get("pref", 0) else 1.0); var c := _cost(it, d, l, lens, near, bounds, bc - more) + more
 						if c < bc: bc = c; bd = d; bl = l
 					if bc <= loyal + (l + 1) * 6.0: break # further out cannot be better
 				st.rest = 0.4
@@ -62,15 +62,19 @@ func _near(it: Dictionary, items: Array, done: Array, leads: Array, fixed: Array
 		if t.has("line") and Rect2(t.p, Vector2.ZERO).expand(t.line).grow(1.0).intersects(z): o.lines.append([t.p, t.line, 11.0, 0.0] if t.key == it.key else [t.p, t.line, 14.0, radius * 0.6]) # the track of another plane that ends at a block looks like the leader line of that block
 	return o
 
-func _cost(it: Dictionary, d: int, l: int, lens: Array, near: Dictionary, bounds: Rect2) -> float:
-	var r := Rect2(it.p + _offset(it.size, d, lens[l]) - it.size * 0.5, it.size); var c := l * 6.0 + (0.0 if d < 4 else (1.0 if d >= 8 else 2.0)); var q := attach(it.p, r)
-	if not bounds.encloses(r): c += 90.0
+## `most`: as soon as it costs that much it is no better than what was found already, and nobody asks how much worse it is.
+func _cost(it: Dictionary, d: int, l: int, lens: Array, near: Dictionary, bounds: Rect2, most := INF) -> float:
+	var c := l * 6.0 + (0.0 if d < 4 else (1.0 if d >= 8 else 2.0)); if c >= most: return INF
+	var r := Rect2(it.p + _offset(it.size, d, lens[l]) - it.size * 0.5, it.size); var q := attach(it.p, r)
+	if not bounds.encloses(r): c += 90.0; if c >= most: return INF
 	for b: Rect2 in near.blocks:
 		if b.intersects(r): c += 75.0 + 60.0 * b.intersection(r).get_area() / r.get_area()
 		elif _cuts(it.p, q, b): c += 18.0
+		if c >= most: return INF
 	for f in near.fixed:
 		var b: Rect2 = f[0]; var w: float = f[1]
 		if b.intersects(r): c += w if w >= NEVER else w * (0.5 + 0.5 * b.intersection(r).get_area() / b.get_area())
+	if c >= most: return INF
 	for b: Rect2 in near.points: if b.intersects(r): c += 26.0
 	for s in near.leads:
 		if _cuts(s[0], s[1], r): c += 18.0

@@ -73,7 +73,10 @@ func _process(d: float) -> void:
 	if _t > 0.0 or (_screen and not _screen.seen()): return
 	if not Turns.may(_cost, _waits): _waits += d; return
 	_waits = 0.0; _t = {"wind": 0.12, "cctv": 0.1, "airspace": 0.25}.get(mode, 0.5)
-	queue_redraw()
+	if mode != "wind": queue_redraw(); return
+	_needle = Sim.wx.wind_dir if _needle < 0.0 else fposmod(_needle + Units.turn(_needle, Sim.wx.wind_dir) * 0.25, 360.0)
+	_slow -= 0.12; var all := _slow <= 0.0; if all: _slow = 0.5
+	_see_wind(all)
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
@@ -89,7 +92,7 @@ func _page() -> void:
 	hits.clear()
 	if mode != "airspace": draw_rect(Rect2(Vector2.ZERO, size), BG)
 	match mode:
-		"wind": _draw_wind()
+		"wind": _see_wind(true)
 		"runways": _draw_runways()
 		"arrivals": _draw_board(true)
 		"departures": _draw_board(false)
@@ -144,70 +147,92 @@ static func shear_text() -> String:
 			if s != "": return s
 	return Met.shear()      # no sensor feels it yet, but the storm stands over the runway: the weather page warns of that too
 
-func _draw_wind() -> void:
-	var wx := Sim.wx; var sh := shear_text()
-	if sh != "": alarm_bar(sh, "warning")
-	else: head("Wind")
+## The page is made of layers (UiKit.Layer): eight times a second only the arrow is drawn again, and the numbers when they change
+var _l := {}
+var _slow := 0.0
+func _layer(n: String, f: Callable, a: Array) -> void:
+	if not _l.has(n): _l[n] = UiKit.Layer.on(self)
+	_l[n].put(f, [u] + a)
+func _see_wind(all: bool) -> void:
+	var wx := Sim.wx; if all: _shear = shear_text()
 	if _needle < 0.0: _needle = wx.wind_dir
-	_needle = fposmod(_needle + Units.turn(_needle, wx.wind_dir) * 0.25, 360.0)
-	var c := p_(300, 356); var R := 218.0 * u; var tone := UiKit.ALERT if wx.wind_kt > 30.0 or wx.gust_kt > 38.0 else (UiKit.WARN if wx.gust_kt > 25.0 or wx.wind_kt > 20.0 else UiKit.ACCENT)
-	draw_circle(c, R, Color("0b1722"), true, -1.0, true)
+	_layer("head", _wind_head, [W, _shear, _shear != "" and UiKit.blink(1.2), UiKit.clock()])
+	var tone := UiKit.ALERT if wx.wind_kt > 30.0 or wx.gust_kt > 38.0 else (UiKit.WARN if wx.gust_kt > 25.0 or wx.wind_kt > 20.0 else UiKit.ACCENT)
 	# where the wind came from in the last ten minutes
-	if _wind.size() > 3 and wx.wind_kt > 2.5:
-		var lo := 0.0; var hi := 0.0
-		for w in _wind: var o := Units.turn(wx.wind_dir, w[0]); lo = minf(lo, o); hi = maxf(hi, o)
-		var pts := PackedVector2Array([c])
-		for i in 25: pts.append(c + Vector2(0, -R).rotated(deg_to_rad(wx.wind_dir + lerpf(minf(lo, -3.0), maxf(hi, 3.0), i / 24.0))))
-		draw_colored_polygon(pts, Color(tone, 0.13))
-	draw_arc(c, R, 0, TAU, 128, UiKit.LINE2, 3.0 * u, true)
-	for i in range(0, 360, 10):
-		var d := Vector2(0, -1).rotated(deg_to_rad(i)); var big := i % 30 == 0
-		draw_line(c + d * R, c + d * (R - (20.0 if big else 11.0) * u), UiKit.DIM if big else UiKit.FAINT, (3.0 if big else 2.0) * u, true)
-	for q in [["N", 0], ["E", 90], ["S", 180], ["W", 270]]:
-		if wx.wind_kt >= 2.0 and absf(Units.turn(_needle, q[1])) < 14.0: continue      # the arrow lies there
-		var d := Vector2(0, -1).rotated(deg_to_rad(q[1])) * (R - 46.0 * u); UiKit.label(self, Rect2(c + d - Vector2(24, 20) * u, Vector2(48, 40) * u), q[0], int(34 * u), UiKit.TEXT, UiKit.CENTER, true)
-	# the two runways
-	for q in [[-26.0, "09L", "27R"], [26.0, "09R", "27L"]]:
-		var y: float = q[0]; draw_line(c + Vector2(-96, y) * u, c + Vector2(96, y) * u, Color("51636f"), 19.0 * u)
-		for k in 5: draw_line(c + Vector2(-72 + k * 32.0, y) * u, c + Vector2(-56 + k * 32.0, y) * u, Color("aebbc3"), 2.0 * u)
-		for e in [[q[1], -1.0], [q[2], 1.0]]:
-			var use: bool = Sim.rwy_config.arr.has(e[0]) or Sim.rwy_config.dep.has(e[0])
-			if use: UiKit.tri(self, c + Vector2(e[1] * 113.0, y) * u, 11.0 * u, 270.0 if e[1] > 0 else 90.0, UiKit.ACCENT)
-	# the wind itself: an arrow from the rim, pointing the way it blows
-	if wx.wind_kt >= 2.0:
-		var d := Vector2(0, -1).rotated(deg_to_rad(_needle)); var n := Vector2(-d.y, d.x); var a := c + d * (R + 14.0 * u); var b := c + d * R * 0.42
-		draw_colored_polygon(PackedVector2Array([a + n * 17 * u, a - n * 17 * u, b + d * 40 * u - n * 9 * u, b + d * 40 * u + n * 9 * u]), tone)
-		draw_colored_polygon(PackedVector2Array([b, b + d * 48 * u + n * 27 * u, b + d * 48 * u - n * 27 * u]), tone)
+	if all:
+		_fan = [wx.wind_dir, 0.0, 0.0]
+		for w in _wind: var o := Units.turn(wx.wind_dir, w[0]); _fan[1] = minf(_fan[1], o); _fan[2] = maxf(_fan[2], o)
+	var by: float = Units.turn(_fan[0], wx.wind_dir)      # it has turned so far since they were looked through
+	_layer("fan", _wind_fan, [[wx.wind_dir + minf(_fan[1] - by, -3.0), wx.wind_dir + maxf(_fan[2] - by, 3.0)] if _wind.size() > 3 and wx.wind_kt > 2.5 else [], tone])
+	_layer("rose", _wind_rose, []); var blows := wx.wind_kt >= 2.0
+	_layer("names", _wind_names, [[["N", 0], ["E", 90], ["S", 180], ["W", 270]].filter(func(q: Array) -> bool: return not blows or absf(Units.turn(_needle, q[1])) >= 14.0)])      # the arrow lies there
+	_layer("runways", _wind_runways, [Sim.rwy_config.arr + Sim.rwy_config.dep]); _layer("arrow", _wind_arrow, [_needle if blows else -1.0, tone])
 	# the numbers
-	var x := 580.0; var calm := wx.wind_kt < 2.0
-	if calm: say(x, 100, W - x - 32, 150, "Calm", 110, UiKit.TEXT, UiKit.LEFT, true)
-	else:
-		var k := "%d" % roundi(wx.wind_kt); say(x, 92, 300, 160, k, 150, UiKit.TEXT, UiKit.LEFT, true)
-		var x2 := x + wide(k, 150, true) + 22.0
-		say(x2, 108, W - x2 - 20, 56, "knots", 40, UiKit.DIM); say(x2, 160, W - x2 - 20, 70, "from %s°" % Units.hdg3(snappedf(wx.wind_dir, 10.0)), 52, UiKit.TEXT, UiKit.LEFT, true)
-	var y := 262.0
-	if wx.gust_kt > wx.wind_kt + 4.0: say(x, y, W - x - 32, 48, "Gusts %d" % roundi(wx.gust_kt), 42, tone if tone != UiKit.ACCENT else UiKit.TEXT, UiKit.LEFT, true)
-	else: say(x, y, W - x - 32, 48, "Steady", 42, UiKit.DIM)
+	_layer("kt", _wind_numbers, [W, "%d" % roundi(wx.wind_kt) if blows else "", "from %s°" % Units.hdg3(snappedf(wx.wind_dir, 10.0)), "Gusts %d" % roundi(wx.gust_kt) if wx.gust_kt > wx.wind_kt + 4.0 else "", tone if tone != UiKit.ACCENT else UiKit.TEXT])
 	var end: String = Sim.rwy_config.arr[0] if not Sim.rwy_config.arr.is_empty() else "27R"; var dir := wx.wind_dir; var kt := wx.wind_kt
 	if Game.field != null and Game.field.wind.has(end): dir = Game.field.wind[end].dir; kt = Game.field.wind[end].kt
-	var a := deg_to_rad(Units.turn(Airport.RWY[end].hdg, dir)); var hw := kt * cos(a); var cw := kt * sin(a); var cwn := (W - x - 32 - 16) * 0.5
+	var a := deg_to_rad(Units.turn(Airport.RWY[end].hdg, dir)); var hw := kt * cos(a); var cw := kt * sin(a)
+	_layer("cards", _wind_cards, [W, end, ["Headwind" if hw >= 0.0 else "Tailwind", "%d" % roundi(absf(hw)), hw < -5.0], ["Cross" if absf(cw) < 1.0 else ("From right" if cw > 0.0 else "From left"), "%d" % roundi(absf(cw)), absf(cw) > 20.0]])
+	if all: _layer("graph", _wind_graph, [W, _wind, tone])
+var _shear := ""
+var _fan := [0.0, 0.0, 0.0]               ## the direction when it was last looked through, and the furthest to the left and right of it in ten minutes
+const WIND_AT := Vector2(300, 356)
+const WIND_R := 218.0
+static func _say(ci: CanvasItem, k: float, x: float, y: float, w: float, h: float, s: String, sz: float, col := UiKit.TEXT, align := UiKit.LEFT, bold := false) -> void: UiKit.label(ci, Rect2(x * k, y * k, w * k, h * k), s, int(sz * k), col, align, bold)
+static func _wind_head(ci: CanvasItem, k: float, wide_: float, sh: String, lit: bool, clock: String) -> void:
+	if sh != "": ci.draw_rect(Rect2(0, 0, wide_ * k, 80.0 * k), Color("b32a1e") if lit else Color("74190f")); _say(ci, k, 32, 0, wide_ - 64, 80, sh, 38, Color.WHITE, UiKit.CENTER, true); return
+	_say(ci, k, 32, 0, wide_ * 0.6, 80, "Wind", 36, UiKit.TEXT, UiKit.LEFT, true); _say(ci, k, wide_ - 332, 0, 300, 80, clock, 36, UiKit.DIM, UiKit.RIGHT); ci.draw_line(Vector2(32 * k, 80 * k), Vector2((wide_ - 32) * k, 80 * k), UiKit.LINE, 2.0 * k, true)
+static func _wind_fan(ci: CanvasItem, k: float, fan: Array, tone: Color) -> void:
+	var c := WIND_AT * k; var r := WIND_R * k; ci.draw_circle(c, r, Color("0b1722"), true, -1.0, true); if fan.is_empty(): return
+	var pts := PackedVector2Array([c]); for i in 25: pts.append(c + Vector2(0, -r).rotated(deg_to_rad(lerpf(fan[0], fan[1], i / 24.0))))
+	ci.draw_colored_polygon(pts, Color(tone, 0.13))
+static func _wind_rose(ci: CanvasItem, k: float) -> void:
+	var c := WIND_AT * k; var r := WIND_R * k; ci.draw_arc(c, r, 0, TAU, 128, UiKit.LINE2, 3.0 * k, true)
+	for i in range(0, 360, 10):
+		var d := Vector2(0, -1).rotated(deg_to_rad(i)); var big := i % 30 == 0
+		ci.draw_line(c + d * r, c + d * (r - (20.0 if big else 11.0) * k), UiKit.DIM if big else UiKit.FAINT, (3.0 if big else 2.0) * k, true)
+static func _wind_names(ci: CanvasItem, k: float, l: Array) -> void:
+	for q: Array in l: var d := Vector2(0, -1).rotated(deg_to_rad(q[1])) * (WIND_R * k - 46.0 * k); UiKit.label(ci, Rect2(WIND_AT * k + d - Vector2(24, 20) * k, Vector2(48, 40) * k), q[0], int(34 * k), UiKit.TEXT, UiKit.CENTER, true)
+static func _wind_runways(ci: CanvasItem, k: float, used: Array) -> void:
+	var c := WIND_AT * k
+	for q in [[-26.0, "09L", "27R"], [26.0, "09R", "27L"]]:
+		var y: float = q[0]; ci.draw_line(c + Vector2(-96, y) * k, c + Vector2(96, y) * k, Color("51636f"), 19.0 * k)
+		for n in 5: ci.draw_line(c + Vector2(-72 + n * 32.0, y) * k, c + Vector2(-56 + n * 32.0, y) * k, Color("aebbc3"), 2.0 * k)
+		for e in [[q[1], -1.0], [q[2], 1.0]]: if used.has(e[0]): UiKit.tri(ci, c + Vector2(e[1] * 113.0, y) * k, 11.0 * k, 270.0 if e[1] > 0 else 90.0, UiKit.ACCENT)
+## The wind itself: an arrow from the rim, pointing the way it blows
+static func _wind_arrow(ci: CanvasItem, k: float, deg: float, tone: Color) -> void:
+	if deg < 0.0: return
+	var c := WIND_AT * k; var r := WIND_R * k; var d := Vector2(0, -1).rotated(deg_to_rad(deg)); var n := Vector2(-d.y, d.x); var a := c + d * (r + 14.0 * k); var b := c + d * r * 0.42
+	ci.draw_colored_polygon(PackedVector2Array([a + n * 17 * k, a - n * 17 * k, b + d * 40 * k - n * 9 * k, b + d * 40 * k + n * 9 * k]), tone)
+	ci.draw_colored_polygon(PackedVector2Array([b, b + d * 48 * k + n * 27 * k, b + d * 48 * k - n * 27 * k]), tone)
+const WIND_X := 580.0
+static func _wind_numbers(ci: CanvasItem, k: float, wide_: float, kt: String, from: String, gusts: String, col: Color) -> void:
+	var x := WIND_X
+	if kt == "": _say(ci, k, x, 100, wide_ - x - 32, 150, "Calm", 110, UiKit.TEXT, UiKit.LEFT, true)
+	else:
+		_say(ci, k, x, 92, 300, 160, kt, 150, UiKit.TEXT, UiKit.LEFT, true); var x2 := x + UiKit.width(kt, int(150 * k), true) / k + 22.0
+		_say(ci, k, x2, 108, wide_ - x2 - 20, 56, "knots", 40, UiKit.DIM); _say(ci, k, x2, 160, wide_ - x2 - 20, 70, from, 52, UiKit.TEXT, UiKit.LEFT, true)
+	if gusts != "": _say(ci, k, x, 262, wide_ - x - 32, 48, gusts, 42, col, UiKit.LEFT, true)
+	else: _say(ci, k, x, 262, wide_ - x - 32, 48, "Steady", 42, UiKit.DIM)
+## Along the runway and across it: [word, number, too much]
+static func _wind_cards(ci: CanvasItem, k: float, wide_: float, end: String, along: Array, across: Array) -> void:
+	var w := (wide_ - WIND_X - 32 - 16) * 0.5
 	for i in 2:
-		var v := hw if i == 0 else cw; var bad: bool = (i == 0 and v < -5.0) or (i == 1 and absf(v) > 20.0); var cx := x + i * (cwn + 16)
-		var cap := ("Headwind" if v >= 0.0 else "Tailwind") if i == 0 else ("Cross" if absf(v) < 1.0 else ("From right" if v > 0.0 else "From left"))
-		card(cx, 326, cwn, 118, CARD, UiKit.WARN if bad else EDGE, 2 if bad else 1); say(cx + 18, 330, cwn - 30, 46, cap, 30, UiKit.DIM); say(cx + 18, 372, cwn - 30, 66, "%d" % roundi(absf(v)), 56, UiKit.WARN if bad else UiKit.TEXT, UiKit.LEFT, true)
-		if i == 0: say(cx + 100, 384, cwn - 118, 50, end, 34, UiKit.ARR, UiKit.RIGHT, true)
-	# ten minutes of gusts
-	var g := Rect2(x, 470, W - x - 38, 92); var top := 20.0
-	for w in _wind: top = maxf(top, w[2] + 4.0)
-	line(g.position.x, g.end.y, g.end.x + 6.0, g.end.y, UiKit.LINE2, 2.0)
-	if _wind.size() > 1:
-		var area := PackedVector2Array(); var l := PackedVector2Array(); var hi := 0.0
-		for i in _wind.size():
-			var gx := g.end.x - (_wind.size() - 1 - i) * g.size.x / (WIND_N - 1); var v: float = _wind[i][2]; hi = maxf(hi, v); l.append(p_(gx, g.end.y - v / top * g.size.y))
-		area.append_array(l); area.append(Vector2(l[-1].x, g.end.y * u)); area.append(Vector2(l[0].x, g.end.y * u))
-		if l[-1].x - l[0].x > 2.0: draw_colored_polygon(area, Color(tone, 0.16)); draw_polyline(l, tone, 3.0 * u, true)
-		draw_circle(l[-1], 6.0 * u, tone, true, -1.0, true)
-		say(g.position.x, 568, 260, 44, "last 10 minutes", 30, UiKit.FAINT); say(g.end.x - 254, 568, 260, 44, "highest %d" % roundi(hi), 30, UiKit.DIM, UiKit.RIGHT)
+		var q: Array = [along, across][i]; var x := WIND_X + i * (w + 16); var bad: bool = q[2]
+		UiKit.box(ci, Rect2(x * k, 326 * k, w * k, 118 * k), CARD, int(10 * k), UiKit.WARN if bad else EDGE, maxi(1, int((2 if bad else 1) * k))); _say(ci, k, x + 18, 330, w - 30, 46, q[0], 30, UiKit.DIM); _say(ci, k, x + 18, 372, w - 30, 66, q[1], 56, UiKit.WARN if bad else UiKit.TEXT, UiKit.LEFT, true)
+		if i == 0: _say(ci, k, x + 100, 384, w - 118, 50, end, 34, UiKit.ARR, UiKit.RIGHT, true)
+## Ten minutes of gusts
+static func _wind_graph(ci: CanvasItem, k: float, wide_: float, was: Array, tone: Color) -> void:
+	var g := Rect2(WIND_X, 470, wide_ - WIND_X - 38, 92); var top := 20.0
+	for w in was: top = maxf(top, w[2] + 4.0)
+	ci.draw_line(Vector2(g.position.x * k, g.end.y * k), Vector2((g.end.x + 6.0) * k, g.end.y * k), UiKit.LINE2, 2.0 * k, true); if was.size() < 2: return
+	var area := PackedVector2Array(); var l := PackedVector2Array(); var hi := 0.0
+	for i in was.size():
+		var gx := g.end.x - (was.size() - 1 - i) * g.size.x / (WIND_N - 1); var v: float = was[i][2]; hi = maxf(hi, v); l.append(Vector2(gx * k, (g.end.y - v / top * g.size.y) * k))
+	area.append_array(l); area.append(Vector2(l[-1].x, g.end.y * k)); area.append(Vector2(l[0].x, g.end.y * k))
+	if l[-1].x - l[0].x > 2.0: ci.draw_colored_polygon(area, Color(tone, 0.16)); ci.draw_polyline(l, tone, 3.0 * k, true)
+	ci.draw_circle(l[-1], 6.0 * k, tone, true, -1.0, true)
+	_say(ci, k, g.position.x, 568, 260, 44, "last 10 minutes", 30, UiKit.FAINT); _say(ci, k, g.end.x - 254, 568, 260, 44, "highest %d" % roundi(hi), 30, UiKit.DIM, UiKit.RIGHT)
 
 # ================================================================== runways
 ## What is on a runway now: [{name, x 0..1 from the west, ac or null}]

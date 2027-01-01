@@ -129,10 +129,15 @@ const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
 # Functions with the name of one in ui/kit.gd are what that one draws: what goes into them is written there.
 # ================================================================== a plane and its label
 static func plane(ci: CanvasItem, c: Vector2, deg: float, col: Color, px := 40.0, type := "A320", edge := Color.TRANSPARENT) -> void:
-	var t := AircraftTypes.get_type(type); var s: float = px / float(t.len); var mid: float = float(t.len) * 0.5 - float(t.nose)
-	var pts := Transform2D(deg_to_rad(deg), Vector2(s, s), 0.0, c) * (Transform2D(0.0, Vector2(0, -mid)) * UiKit.shape(type))
-	if edge.a > 0.0: var o := pts.duplicate(); o.append(o[0]); ci.draw_polyline(o, edge, maxf(3.0, px * 0.12), true)
-	ci.draw_colored_polygon(pts, col)
+	var t := AircraftTypes.get_type(type); var s: float = px / float(t.len); var at := Transform2D(deg_to_rad(deg), Vector2(s, s), 0.0, c); at = at.translated_local(Vector2(0, float(t.nose) - float(t.len) * 0.5))
+	if edge.a > 0.0: var o := at * UiKit.shape(type); o.append(o[0]); ci.draw_polyline(o, edge, maxf(3.0, px * 0.12), true)
+	ci.draw_mesh(_body(type), null, at, col)
+## The silhouette as a mesh: cut into triangles once and not at every drawing
+static var _bodies := {}
+static func _body(type: String) -> ArrayMesh:
+	if _bodies.has(type): return _bodies[type]
+	var l: PackedVector2Array = UiKit.shape(type); var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = l; a[Mesh.ARRAY_INDEX] = Geometry2D.triangulate_polygon(l)
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); _bodies[type] = m; return m
 
 ## The ring round the chosen plane; r = how far the plane reaches from its middle.
 static func ring(ci: CanvasItem, c: Vector2, r: float, k := 1.0) -> void: ci.draw_arc(c, r + 6 * k, 0, TAU, 48, ON, MAP_RING * k, true)

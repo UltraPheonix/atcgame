@@ -30,8 +30,8 @@ func _ready() -> void:
 func tick(_dt: float) -> void:
 	rate = 0.25 if _screen != null and is_instance_valid(_screen) and (_screen.focused or _screen.hovered) else 0.5      # who works on it sees it at once: a touch draws by itself
 	if _heard != hand: _heard = hand; hand.chosen.connect(func(_w: String) -> void: queue_redraw())
-	queue_redraw()
-func _draw() -> void: _hits.clear(); _nums.clear(); shown.clear(); super()
+	again()
+func _draw() -> void: _hits.clear(); _nums.clear(); shown.clear(); BossClerk.asked = {}; super(); BossClerk.asked = null
 
 # ------------------------------------------------------------------ touch
 ## This part of the glass can be touched. True while the pointer is over it.
@@ -92,6 +92,12 @@ func put(x: float, y: float, w: float, h: float, s: String, sz := M, col := UiKi
 ## The same, and no word is lost: a long text gets smaller, then stands in as many lines as there is room for. When even that is not enough its last words go, and `lost` hears of it: the test fails
 func fit(x: float, y: float, w: float, h: float, s: String, sz := M, col := UiKit.TEXT, bold := false, al := UiKit.LEFT) -> void:
 	if s == "": return
+	var tw := UiKit.width(s, sz, bold)
+	if tw <= w:      # nearly all of them: one line, as large as it was meant
+		var lh_ := sz * LINE_H; var r := Rect2(x, y + (h - lh_) * 0.5, w + 1.0, lh_); var p := Vector2(r.position.x + (0.0 if al == UiKit.LEFT else (r.size.x - tw) * (1.0 if al == UiKit.RIGHT else 0.5)), r.position.y + r.size.y * 0.5 + sz * 0.36)      # the same sums as in label(): else a word may stand one pixel lower
+		draw_string(UiKit.font(bold), p, s, UiKit.LEFT, -1, sz, col)
+		if UiKit.spy.is_valid(): UiKit.spy.call(self, p, tw, sz, s, s)
+		return
 	var l := lay(s, w, h, sz, bold)
 	if l.is_empty(): _lose(s, cut(s, w, LEAST, bold)); l = [LEAST, [cut(s, w, LEAST, bold)]]
 	var lh: float = l[0] * LINE_H; var top_y: float = y + (h - lh * l[1].size()) * 0.5
@@ -99,7 +105,7 @@ func fit(x: float, y: float, w: float, h: float, s: String, sz := M, col := UiKi
 const LEAST := 19                        ## no letters smaller than this
 const LINE_H := 1.22
 static var lost := Callable()            ## tests/boss_glass_test.gd listens: (screen, the whole text, what is left of it)
-func _lose(s: String, left: String) -> void: if lost.is_valid() and s != left: lost.call(self, s, left)
+func _lose(s: String, left: String) -> void: _cut = true; if lost.is_valid() and s != left: lost.call(self, s, left)
 ## How a text stands in a box: [size, lines], the largest letters that keep every word; one line is preferred to two that are only a little larger. [] = it does not go in
 static var _lays := {}
 static func lay(s: String, w: float, h: float, sz: int, bold := false) -> Array:
@@ -137,6 +143,14 @@ func tall(t: String, sub: String, w: float, sz: int, pad := 12.0) -> float:
 	return ((a[0] * a[1].size() if not a.is_empty() else sz) + (s[0] * s[1].size() if not s.is_empty() else 20)) * LINE_H + pad
 ## The words of a button and its second line: [size, lines, size, lines, height of all]
 func _lay_two(t: String, sub: String, w: float, h: float, sz: int) -> Array:
+	if sub == "" and UiKit.width(t, sz) <= w: return [sz, [t], 20, [], sz * LINE_H]
+	var k := [t, sub, w, h, sz]; if _twos.has(k): return _twos[k]
+	_cut = false; var o := _find_two(t, sub, w, h, sz); if _cut: return o      # the test wants to hear of every lost word, every time
+	if _twos.size() > 600: _twos.clear()
+	_twos[k] = o; return o
+static var _twos := {}
+static var _cut := false
+func _find_two(t: String, sub: String, w: float, h: float, sz: int) -> Array:
 	var bold := sub != ""
 	for n: int in ([1, 2] if sub != "" else [0]):
 		var hs := n * 20 * LINE_H; if n > 0 and h - hs < LEAST * LINE_H: break

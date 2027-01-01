@@ -63,13 +63,17 @@ func _v(key: String, a: Aircraft, cs: String, type: String, al: String, people: 
 func visit(key: String) -> Dictionary:
 	for v in _visits: if v.key == key: return v
 	return {}
-func rows(kind := "") -> Array:
-	var o := []
-	for s in Airport.stands:
+## One walk through the visits and the troubles for all stands: asking all of them for every stand was the dearest thing on the Gates page.
+func rows(kind := "", only := "") -> Array:
+	var o := []; var by := {}; var trouble := {}
+	for v in _visits: if only == "" or v.stand == only: (by.get_or_add(v.stand, []) as Array).append(v)
+	for i in b.incidents.list: if not trouble.has(i.ref.stand): trouble[i.ref.stand] = i.id
+	for s in ([only] if only != "" and Airport.stands.has(only) else [] if only != "" else Airport.stands):
 		var q: Dictionary = Airport.stands[s]; var is_gate: bool = q.kind == "gate"
 		if kind != "" and not (kind == "terminal" and is_gate or kind == q.kind): continue
-		var vs := _visits.filter(func(v): return v.stand == s); vs.sort_custom(func(l, r): return l.t0 < r.t0); var now := vs.filter(func(v): return v.t0 <= Sim.time); var inc := b.incidents.list.filter(func(i): return i.ref.stand == s)
-		o.append({"id": s, "name": "%s %s" % ["Gate" if is_gate else "Stand", s], "kind": q.kind, "size": int(q.size), "closed": b.w.f.stands[s].closed if b.w.f != null and b.w.f.stands.has(s) else "", "bridge": "" if not is_gate else ("stuck" if b.w.f != null and b.w.f.faults.has("bridge_" + s) else "ok"), "visits": vs, "free_until": (vs[0].t0 if not vs.is_empty() else INF) if now.is_empty() else Sim.time, "incident": inc[0].id if not inc.is_empty() else 0})
+		var vs: Array = by.get(s, []); if vs.size() > 1: vs.sort_custom(func(l, r): return l.t0 < r.t0)
+		var now := false; for v in vs: if v.t0 <= Sim.time: now = true; break
+		o.append({"id": s, "name": "%s %s" % ["Gate" if is_gate else "Stand", s], "kind": q.kind, "size": int(q.size), "closed": b.w.f.stands[s].closed if b.w.f != null and b.w.f.stands.has(s) else "", "bridge": "" if not is_gate else ("stuck" if b.w.f != null and b.w.f.faults.has("bridge_" + s) else "ok"), "visits": vs, "free_until": (vs[0].t0 if not vs.is_empty() else INF) if not now else Sim.time, "incident": trouble.get(s, 0)})
 	return o
 func clashes(minutes := 60) -> Array:
 	var o := []; for v in _visits: if v.clash != "" and v.t0 < Sim.time + minutes * 60.0: var q := visit(v.clash); if not q.is_empty() and v.t0 <= q.t0 and v.key != q.key and not o.any(func(c): return c.a == q.key): o.append({"a": v.key, "b": q.key, "stand": v.stand, "t": q.t0, "gap_s": q.t0 - v.t1})

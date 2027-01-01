@@ -32,6 +32,14 @@ func height(q: Dictionary, ws: Array) -> float:
 		var two: bool = q.cells[n] is Array; var t: String = q.cells[n][0] if two else q.cells[n]; if t == "": continue
 		var under := _tall(q.cells[n][1], ws[n], SUB, false) if two else 0.0; h = maxf(h, _tall(t, ws[n], _size(n), _bold(n), h - pad + 2.0 - under) + under + pad)
 	return h
+var _known := {}                         ## [cells, least height] -> height: the same words in the same columns are as high as last time
+var _for := 0                            ## the columns and letters for which that holds
+func _heights(rows: Array, ws: Array) -> Array:
+	var now := hash([ws, cols, size, pad]); if now != _for or _known.size() > 300: _for = now; _known.clear()
+	return rows.map(func(q: Dictionary) -> float:
+		if q.has("group"): return GROUP
+		var k := [q.cells, q.get("h", row)]; var h: float = _known.get(k, -1.0); if h < 0.0: h = height(q, ws); _known[k] = h
+		return h)
 const SUB := 20                          ## the small letters below
 static func _tall(t: String, w: float, sz: int, bold: bool, h := 0.0) -> float:
 	if t == "": return 0.0
@@ -43,7 +51,7 @@ func draw(p: BossPanel, r: Rect2, rows: Array) -> float:
 	if cols.any(func(c: Array) -> bool: return c[0] != ""):
 		var cx := x; for n in cols.size(): p.put(cx, y, ws[n], HEAD, cols[n][0], 19, UiKit.FAINT, false, _al(n)); cx += ws[n] + GAP
 		y += HEAD; UiKit.hline(p, r.position.x, r.end.x, y)
-	var hs := rows.map(func(q: Dictionary) -> float: return height(q, ws)); var room := r.end.y - y; var all: float = hs.reduce(func(a: float, h: float) -> float: return a + h, 0.0)
+	var hs := _heights(rows, ws); var room := r.end.y - y; var all: float = hs.reduce(func(a: float, h: float) -> float: return a + h, 0.0)
 	var more := all > room + 1.0; if more: room -= 46.0
 	var last := 0; var s := 0.0; for n in range(rows.size() - 1, -1, -1): s += hs[n]; last = n; if s > room: last = n + 1; break
 	if not more: last = 0

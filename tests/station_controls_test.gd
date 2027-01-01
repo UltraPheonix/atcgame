@@ -16,7 +16,7 @@ func _glass(p: PanelScreen) -> int:
 	for i in 10: await tree.process_frame      # the maps look at the world ten times a second
 	said.clear(); _again(p.content)
 	for i in 2: await tree.process_frame
-	return hash([said, p.content.look() if p.content.has_method("look") else null])
+	return hash([said, p.content.look() if p.content.has_method("look") else null, p.content.get_children().filter(func(c: Node) -> bool: return c is UiKit.Layer).map(func(c: UiKit.Layer) -> Array: return c._a)])      # a white frame is no word: the layers know what they show
 func _again(n: Node) -> void:
 	if n is CanvasItem: n.queue_redraw()
 	for c in n.get_children(): _again(c)

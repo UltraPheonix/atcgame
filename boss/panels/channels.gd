@@ -56,8 +56,11 @@ func _list() -> void:
 		UiKit.hline(p, 28, LEFT, y + h - 1.0); y += h
 ## The first words of a sentence, as many as fit, and "…": it goes on
 static func _start(s: String, w: float) -> String:
+	if _starts.has(s): return _starts[s]
 	var l := s.split(" "); var n := l.size() - 1; while n > 1 and UiKit.width(" ".join(l.slice(0, n)) + "…", 19) > w: n -= 1
-	return " ".join(l.slice(0, n)).rstrip(",.:;") + "…"
+	if _starts.size() > 100: _starts.clear()
+	_starts[s] = " ".join(l.slice(0, n)).rstrip(",.:;") + "…"; return _starts[s]
+static var _starts := {}                 ## w is always the same
 ## A small loudspeaker: lit when you listen, struck through when not
 func _ear(id: String, r: Rect2, on: bool) -> void:
 	var hot := p.touch(r.grow(2.0), func() -> void: c.listen(id, not c.ch[id].on)); var col := UiKit.ON if on else (UiKit.TEXT if hot else UiKit.FAINT); var m := r.get_center() - Vector2(4, 0)
@@ -79,7 +82,7 @@ func _open() -> void:
 	if not _call.is_empty() and (p.b.time - _call.t > 90.0 or _call.ch == id and c.key_of(id) == _call.key): _call = {}
 	if not _call.is_empty(): p.button(Rect2(x, y, w, 36), "Call " + _call.text, func() -> void: _take(_call.ch); c.who[_call.ch] = _call.key; _call = {}, {"tint": UiKit.ACCENT, "sz": 21}); y += 42.0
 	var l := _ways(); if l.size() > 1: p.tabs(x, y, l.map(func(q: Dictionary) -> Array: return [q.id, q.label]), way, func(v: String) -> void: c.way[id] = v; mark = 0, 34, 20); UiKit.hline(p, x, x + w, y + 35); y += 42.0
-	var key := c.key_of(id); var t := c.air.targets(id, way); y = _names(t, key, x, y, w)
+	var key := c.key_of(id); var t := _targets(id, way); y = _names(t, key, x, y, w)
 	_now = c.air.says(id, way, key); var l_ := _now; _now = []; for g in 3: _now += l_.filter(func(q: Dictionary) -> bool: return _group(q) == g)
 	var by := _sentences(id, way, key, x, w, open); UiKit.hline(p, LEFT, p.size.x, by - 7.0); _transcript(id, Rect2(x, y + 2.0, w, by - 14.0 - y))
 ## Who works on this channel and how it is there, in a few words
@@ -139,11 +142,17 @@ func _transcript(id: String, r: Rect2) -> void:
 		for i in ws.size(): p.put(x + (nw if i == 0 else 0.0), y + i * 26.0, w - (nw if i == 0 else 0.0) + 6.0, 26, ws[i], 21, UiKit.ON if e.me or live else UiKit.TEXT)
 		k -= 1
 	if back > 0: p.button(Rect2(r.end.x - 110, r.position.y, 110, 30), "Newest", func() -> void: back = 0, {"sz": 19})
+func _targets(id: String, way: String) -> Array: return BossClerk.once("to" + id + way, c.air.targets.bind(id, way))
 func _key_of(e: Dictionary) -> String:
 	if e.ac > 0 and Sim.by_id(e.ac) != null and not e.me: return "ac%d" % e.ac
-	return e.who if c.air.targets(c.front, c.way_of(c.front)).any(func(q: Dictionary) -> bool: return q.key == e.who) else ""
+	return e.who if _targets(c.front, c.way_of(c.front)).any(func(q: Dictionary) -> bool: return q.key == e.who) else ""
 ## Lines of a text whose first line begins further right, behind the name
+static var _wrapped := {}
 static func _wrap(t: String, w: float, first: float, sz: int) -> PackedStringArray:
+	var k := [t, w, first, sz]; if _wrapped.has(k): return _wrapped[k]
+	if _wrapped.size() > 200: _wrapped.clear()
+	_wrapped[k] = _wrap_anew(t, w, first, sz); return _wrapped[k]
+static func _wrap_anew(t: String, w: float, first: float, sz: int) -> PackedStringArray:
 	var o := PackedStringArray(); var l := ""; var room := w - first
 	for s: String in t.split(" ", false):
 		var n := s if l == "" else l + " " + s

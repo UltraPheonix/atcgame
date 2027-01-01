@@ -35,7 +35,14 @@ static func key(i: Dictionary) -> String: return "inc:%d" % i.id
 func mine(i: Dictionary) -> bool: return (i.waits == "you" and i.get("_handed", "") == "" or not i.get("asks", []).is_empty()) and not aside.has(i.id) and i.state != "closed"
 func look(i: Dictionary) -> Dictionary:
 	var me := mine(i); return {"mine": me, "new": me and not seen.has(i.id), "told": not i.get("sure", true), "danger": i.get("level", "") == "danger", "aside": aside.has(i.id)}
-func lists() -> Dictionary:
+## While a page is being drawn nothing changes, and it asks for the same things up to seven times: then they are worked out once. asked = null: nobody draws (BossPanel._draw)
+static var asked: Variant = null
+static func once(k: Variant, f: Callable) -> Variant:
+	if asked == null: return f.call()
+	if not asked.has(k): asked[k] = f.call()
+	return asked[k]
+func lists() -> Dictionary: return once("lists", _lists)
+func _lists() -> Dictionary:
 	var o := {"mine": [], "held": [], "aside": [], "quiet": [], "asks": b.decisions.filter(func(d: Dictionary) -> bool: return d.get("via", "") != "phone")}      # asks: somebody waits for an answer of his
 	for i: Dictionary in b.incidents.open(): (o.aside if aside.has(i.id) else (o.mine if mine(i) else o.held)).append(i); if news(i) >= NO_NEWS and not aside.has(i.id): o.quiet.append(i)
 	return o

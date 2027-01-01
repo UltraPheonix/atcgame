@@ -256,6 +256,9 @@ func _mend(dt: float) -> void:
 	return
 
 # ------------------------------------------------------------------ the bar on top, and the next hours
+## Of all that the three things the bar over the desk shows and has to ask for (boss/panels/bar.gd)
+func bar_right() -> Dictionary:
+	var src: String = w.bld.source() if w.bld != null else "mains"; return {"engines": w.f.trucks_ready() if w.f != null else 3, "power": {"mains": "City power", "gen": "Generator 1", "gen2": "Generator 2", "battery": "Batteries", "ups": "Batteries"}.get(src, "Nothing"), "dark": src != "mains" and not src.begins_with("gen")}
 func bar() -> Dictionary:
 	var c := incidents.counts(); var g := gates.free_stands("terminal"); var a := w.f; var d := w.bld; var bad := systems.worst(1); var rw := {}; var f := day.forecast(2.0); var now: Dictionary = f[0]; var news := ""
 	for p in Airport.PAIRS: var shut: bool = Sim.closed_runways.has(p); var q := a.worst(p) if a != null else 6; rw[p] = {"name": p, "state": "bad" if shut or q <= 1 else ("watch" if q < 4 else "good"), "text": "Closed" if shut else ("Braking %s" % AirportField.BRAKING[q] if q < 5 else "Open")}
