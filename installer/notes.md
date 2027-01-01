@@ -1,7 +1,7 @@
 **An early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update on a Mac
-**The easy way:** download `HaldenTower-0.3.5.dmg` below, open it, and drag Halden Tower onto the Applications folder.
+**The easy way:** download `HaldenTower-0.4.0.dmg` below, open it, and drag Halden Tower onto the Applications folder.
 
 The game isn't registered with Apple, so your Mac blocks it the first time you open it. That's normal for a game like this. Open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
 
@@ -20,11 +20,23 @@ At every start the game asks GitHub once whether there is a newer version. It se
 You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
 ## Install or update on Windows
-Download `HaldenTower-0.3.5-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
+Download `HaldenTower-0.4.0-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
 
 You need Windows 10 or 11 (64 bits, no ARM chip), about 3 GB of free space and a graphics card that knows Vulkan or Direct3D 12, with a driver from the last few years. If the picture is wrong, use "Halden Tower (if the picture is wrong)" in the Start menu.
 
 **The Windows version has run on one PC so far.** Version 0.3.0 stuttered there and looked blurry in full screen. This version has the first fixes for that, but nobody has tried them on a PC yet. Please say how it runs on yours.
+
+## New in 0.4.0
+- **New desk screens.** Every controller desk has one big map. Touch a plane on it, and the orders that fit appear right beside the plane.
+- **A new radio screen.** You build the sentence you are going to say, word by word, and you see what is still missing. What you take back stays away.
+- **Boss mode: people with a mind of their own.** They know different things, contradict each other, object with a reason and remember what you promised.
+- **Boss mode: problems with a hidden cause.** Some begin as a small sign, and somebody has to find out what is behind it. Broken planes are towed away in front of you.
+- **Boss mode: fairer points.** Careful decisions and trust in your team clearly pay off, pressing anything does not.
+- **Clearer voices.** The radio is easier to understand, answers come quicker, everybody keeps one voice, and you can hear when a crew is afraid.
+- **More to plan.** Take-off slots, fog that comes in steps, a quiet night and closer landings when the weather allows them.
+- **Better traffic.** Planes on neighbouring approaches keep their height, departures climb before the hills, and a waiting plane no longer blocks the runway in fog.
+- **Snowy mountains** stand on the horizon, farther away than before, so no plane can fly into them.
+- **Repaired:** many smaller mistakes on the screens, in boss mode and in the traffic.
 
 ## New in 0.3.5
 - **A clear gate screen.** One line for every gate: who is there, what is still missing, when it leaves and who comes next. When an airline calls, the screen turns to their plane and says what they want.

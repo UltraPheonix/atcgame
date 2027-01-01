@@ -38,7 +38,7 @@ func ring(kind: String, c: Dictionary) -> int:
 	var h := Hotline.main()
 	if h != null: h._add({"line": c.line, "who": c.line, "text": c.say, "urgent": false, "topic": "life", "job": id, "says": [
 		{"text": c.yes_text, "run": func(): return _done(id, true, false), "then": []}, {"text": c.no_text, "run": func(): return _done(id, false, false), "then": []}]})
-	o.q = life.field().ask("%s on the phone: %s" % [c.who, c.ask], c.note, c.yes_text, c.no_text, func(yes: bool): o.q = 0; _done(id, yes, true))
+	if life.field() != null: o.q = life.field().ask("%s on the phone: %s" % [c.who, c.ask], c.note, c.yes_text, c.no_text, func(yes: bool): o.q = 0; _done(id, yes, true))
 	return id
 
 func _done(id: int, yes: bool, by_card: bool, late := false) -> String:

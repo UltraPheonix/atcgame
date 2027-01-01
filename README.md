@@ -34,7 +34,7 @@ The Windows version is new. It was tested with a stand-in for Windows and not ye
 The quick way: open PowerShell from the Start menu and paste this line. It loads the newest setup, checks it and installs it. The same line later brings the game up to date.
 
 ```powershell
-irm https://raw.githubusercontent.com/UltraPheonix/atcgame/next040/install.ps1 | iex
+irm https://raw.githubusercontent.com/UltraPheonix/atcgame/main/install.ps1 | iex
 ```
 
 Or by hand:

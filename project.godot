@@ -5,7 +5,7 @@ config_version=5
 
 config/name="Halden Tower"
 config/description="A first-person air traffic control tower simulation."
-config/version="0.3.5"
+config/version="0.4.0"
 config/icon="res://assets/ui/icon.png"
 run/main_scene="res://core/main.tscn"
 run/flush_stdout_on_print=true

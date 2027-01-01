@@ -23,9 +23,11 @@ func _find(n: Node) -> void:
 	if n is PanelCommon and n._screen != null and n.look() != null: pages.append(n); PanelScreen.stand_in[n._screen] = true
 	for c in n.get_children(): _find(c)
 func _text(p: PanelCommon) -> Array:
-	var l := [words.get(p, [0, []])[1]]
-	if "board" in p and p.board != null: l.append(words.get(p.board, [0, []])[1])
+	var l := [_once(words.get(p, [0, []])[1])]
+	if "board" in p and p.board != null: l.append(_once(words.get(p.board, [0, []])[1]))
 	return l
+## A page that is drawn twice within one frame has written all its words twice: that is the same page
+static func _once(l: Array) -> Array: var h := l.size() / 2; return l.slice(0, h) if h > 0 and l.size() % 2 == 0 and l.slice(0, h) == l.slice(h) else l
 func look_at(what: String) -> void:
 	pages.clear(); PanelScreen.stand_in = {self: true}; _find(main); await wait(5); var asked := 0; var again := 0; var rng := RandomNumberGenerator.new(); rng.seed = 3
 	for n in int(arg("fresh", "40")):

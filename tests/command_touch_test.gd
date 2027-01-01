@@ -179,13 +179,14 @@ func _one(pos: StringName, a: Aircraft, d: Dictionary, table: Dictionary) -> boo
 	if pos == brain.pos: ok(_plain(_dial(glass(pos).said)) == _plain(_dial(words.replace("takeoff", "take-off"))), "%s: the glass says \"%s\", the radio \"%s\"" % [tag, glass(pos).said, words])
 	if not ok(await press(pos, "say_it"), tag + ": the bar does not send"): _give_back(pos); return false
 	var n := taps - t0
+	var mine := func(q: Array) -> bool: return q[0] == a and q[1].t == d.t and c.keys().all(func(k: Variant) -> bool: return k == "via" or q[1].has(k))      # a colleague's order that was on the air when we took the desk is not ours: it lacks what only we have said
 	for i in 900:
 		Sim.step(0.1)
-		if done_cmds.any(func(q): return q[0] == a and q[1].t == d.t): good = true; break
+		if done_cmds.any(mine): good = true; break
 		if d.t == "SAY_AGAIN" and Radio.log[-1].from == "PILOT" and Radio.log[-1].ac_id == a.id: return _said(pos, d, table, n) # nothing to fly: the crew repeats itself
 		if refused.any(func(q): return q[0] == a and q[1].t == d.t): break
 	if good:
-		var got: Dictionary = done_cmds.filter(func(q): return q[0] == a and q[1].t == d.t)[0][1]
+		var got: Dictionary = done_cmds.filter(mine)[0][1]
 		for k in c: if k != "via": ok(got.has(k) and str(got[k]) == str(InstructionBook.to_sim(c)[k]) or str(got.get(k)) == str(c[k]), "%s: %s was written as %s and carried out as %s" % [tag, k, c[k], got.get(k)])
 		var key := "%s %s" % [pos, d.t]; table[key] = str(table.get(key, "")) + "%s %d touches  " % [brain.help(), n]
 	else: ok(refused.is_empty() == false and not str(refused[0][2]).begins_with("No answer"), tag + ": sent, and nothing happened: %s %s" % [c, refused.map(func(q): return q[2])])

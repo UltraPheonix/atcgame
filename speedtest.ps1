@@ -1,6 +1,6 @@
 # Measures how fast Halden Tower draws on this PC, and writes a short text to send. Install the game first (install.ps1), then open PowerShell and paste this line:
 #
-#   irm https://raw.githubusercontent.com/UltraPheonix/atcgame/next040/speedtest.ps1 | iex
+#   irm https://raw.githubusercontent.com/UltraPheonix/atcgame/main/speedtest.ps1 | iex
 #
 # The game opens three times by itself over the whole screen, shows eight places in the tower and closes again. Do not touch the PC while it runs.
 # It changes nothing: the test has a folder of its own, your settings and your saved airports are only looked at, never written. The text holds the graphics card, the processor, the screen,

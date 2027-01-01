@@ -1,6 +1,6 @@
 # Installs Halden Tower on Windows 10 and 11, or brings it up to date. Open PowerShell (Start menu, type "powershell") and paste this line:
 #
-#   irm https://raw.githubusercontent.com/UltraPheonix/atcgame/next040/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/UltraPheonix/atcgame/main/install.ps1 | iex
 #
 # It loads the setup of the newest version from https://github.com/UltraPheonix/atcgame/releases, compares it with the check sum that is published there, and runs it without questions.
 # No administrator is needed. The game goes to %LOCALAPPDATA%\Programs\Halden Tower, saved airports stay as they are. To remove it: Settings, Apps, Installed apps.
