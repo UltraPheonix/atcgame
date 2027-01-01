@@ -31,7 +31,7 @@ func settle(i: Dictionary) -> void:
 	match e:
 		"good":
 			for w: String in crew: b.staff.p[w].bond = minf(100.0, b.staff.p[w].bond + 1.5)
-			if i._trust != "" and b.staff.p.has(i._handed): var x: Dictionary = b.staff.p[i._handed]; x.bond = minf(100.0, x.bond + 2.5); x.mood = minf(100.0, x.mood + 3.0)      # it was his, and it went well
+			if i._trust != "" and b.staff.p.has(i._handed): var x: Dictionary = b.staff.p[i._handed]; x.bond = minf(100.0, x.bond + 3.0); x.mood = minf(100.0, x.mood + 4.0)      # it was his, and it went well. What he decides wrong costs him more (_bad), and with causes nobody sees at once that happens more often
 			if i.large: far.center = minf(100.0, far.center + 5.0); far.press = minf(100.0, far.press + 5.0); far.airlines = minf(100.0, far.airlines + 3.0)
 		"slow":
 			for w: String in crew: b.staff.p[w].tired = minf(100.0, b.staff.p[w].tired + 6.0)
