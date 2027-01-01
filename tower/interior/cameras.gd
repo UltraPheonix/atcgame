@@ -118,6 +118,7 @@ func _first() -> Array:
 		if ready_to_show(c) and _want[c] < _done[c]: continue      # nobody has taken the last picture yet: a screen far away asks less often than one films
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
+	if best == "": return []
 	return [best, age, 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY]
 
 ## What one could notice in the picture of the equipment room: power, computers, smoke, the door, and who walks about in there
