@@ -37,8 +37,8 @@ func _process(d: float) -> void:
 	_t = 0.1
 	if _needle < 0.0: _needle = Sim.wx.wind_dir
 	_needle = fposmod(_needle + Units.turn(_needle, Sim.wx.wind_dir) * 0.25, 360.0)
-	var m := mean(); _quick(m)
-	if _slow <= 0.0: _slow = 0.4; _words(m)
+	var m := mean(); if _slow <= 0.0: _slow = 0.4; _words(m)
+	_quick(m)      # after the words: they find out about wind shear, and the headline says it
 
 ## {dir, kt, gust} over the last two minutes: the same numbers as on the ATIS and the runway screen, or its own when there is no weather station.
 func mean() -> Dictionary:
@@ -105,7 +105,7 @@ static func _tile(ci: CanvasItem, r: Rect2, cap: String, val: String, unit: Stri
 static func _tiles(ci: CanvasItem, l: Array) -> void: for q: Array in l: _tile.callv([ci] + q)
 
 ## Only the black behind it. Whoever has it drawn again also gets every word looked at again
-func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG); var m := mean(); _quick(m); _words(m)
+func _draw() -> void: draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG); var m := mean(); _words(m); _quick(m)
 ## What moves from second to second: the arrow, the wind in the middle, what blinks
 func _quick(m: Dictionary) -> void:
 	var wx := Sim.wx; _l.arrow.put(_arrow, [_needle, m.gust > 0.0, m.dir] if wx.wind_kt >= 2.5 else [-1.0, false, 0.0])

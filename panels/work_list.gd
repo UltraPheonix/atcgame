@@ -95,7 +95,7 @@ func _what() -> Dictionary:
 	return {"waits": waits.slice(0, n), "more": waits.size() - n, "groups": groups.map(func(g): return [g[0], g[1].slice(0, per)])}
 
 func tick(_d: float) -> void: full = _what(); again()
-func look() -> Variant: return [full.waits.map(func(x): return [x.ac.id, x.what, x.time, x.quiet, x.bad]), full.more, full.groups.map(func(g): return [g[0], g[1].map(func(q): return [q[0].id, q[1], q[2]])]), Game.selected, hot, size]
+func look() -> Variant: return [full.waits.map(func(x): return [x.ac.id, x.what, x.time, x.quiet, x.bad]), full.more, full.groups.map(func(g): return [g[0], g[1].map(func(q): return [q[0].id, q[1], q[2]])]), Game.selected, hot, size, Game.is_player(position_id)]
 
 func paint() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Style.M_GROUND); rows = []; var n: int = full.waits.filter(func(x): return not x.quiet).size() + full.more; var y := HEAD
