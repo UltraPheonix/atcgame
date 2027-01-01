@@ -1,7 +1,7 @@
 **An early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update on a Mac
-**The easy way:** download `HaldenTower-0.4.5.dmg` below, open it, and drag Halden Tower onto the Applications folder. **You already have an older version?** Quit the game, do exactly the same and press **Replace**. Your saved airport and your settings stay.
+**The easy way:** download `HaldenTower-0.4.8.dmg` below, open it, and drag Halden Tower onto the Applications folder. **You already have an older version?** Quit the game, do exactly the same and press **Replace**. Your saved airport and your settings stay.
 
 The game isn't registered with Apple, so your Mac blocks it the first time you open it. That's normal for a game like this. Open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
 
@@ -20,14 +20,24 @@ At every start the game asks GitHub once whether there is a newer version. It se
 You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
 ## Install or update on Windows
-Download `HaldenTower-0.4.5-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
+Download `HaldenTower-0.4.8-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
 
 You need Windows 10 or 11 (64 bits, no ARM chip), about 3 GB of free space and a graphics card that knows Vulkan or Direct3D 12, with a driver from the last few years. If the picture is wrong, use "Halden Tower (if the picture is wrong)" in the Start menu.
 
 **The Windows version has run on one PC so far.** Version 0.3.0 stuttered there and looked blurry in full screen. 0.4.0 and this version have many repairs for that, but nobody has measured them on a PC yet. Please say how it runs on yours.
 
-## New in 0.4.5
-This update makes the game faster. Nothing was taken out.
+## New in 0.4.8
+**Your company: the small tower.** Press "Your company" on the start page. You own a tiny airport on an island in the bay, and you do everything yourself, from one desk in one room.
+- **You talk to everybody.** Small planes join the circuit, airliners bring passengers, and Truck 1 wants to cross the runway. You give way, land them, send them to a stand and let them go.
+- **Old equipment.** A grey computer with big letters, a tired laptop, paper strips, a radio with a battery, a phone and a signal lamp for when the radio dies.
+- **Your money.** Every landing, every liter of fuel and every parked plane earns something. Airlines write you letters with offers, the bank lends you money and wants it back, and things wear out and have to be repaired.
+- **You build.** More stands, a cafe, a fuel station, a hangar for the flying club, runway lights and your own radar. You see them stand outside the window.
+- **Trouble.** Gulls on the runway, mist, a dead radio, a power cut, an engine that fails on the way in.
+- **Days and nights.** In the evening you close, read the account book and lie down on your bed. The next morning goes on where you stopped. The airport is saved.
+- **Vera helps you on the first day.** Afterwards you are on your own.
+- Everything you do there counts for the big tower across the bay. Moving there, hiring people and paying wages come with one of the next versions. Free play and boss mode in the big tower are as before.
+
+**Faster, too.** This version also holds the speed update that was planned as 0.4.5:
 - **More pictures a second.** On a Mac with an M4 Max at "high", 2560 x 1440: 100 instead of 80 at the Tower desk, 88 instead of 68 in the middle of the top room, 105 instead of 87 at the boss desk.
 - **Much less to draw.** The land, the towns and the woods are cut into pieces, and what you cannot see is left out. Planes, trucks, lamps and switches that are far away use simpler shapes.
 - **Lighter screens.** A page on a screen works out its facts once for every drawing, and only when something has changed.
@@ -83,5 +93,5 @@ This update makes the game faster. Nothing was taken out.
 - **Different days**, eight kinds of emergencies, pilots who remember you, and natural voices that work without the internet.
 
 ## Not finished
-- Career mode and the three smaller towers.
+- The company in the big tower: employees, wages and an office. The very large airport after that.
 - The sound of the voices and the speed on different computers have not been checked.

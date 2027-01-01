@@ -155,22 +155,47 @@ func _smokes(f: SmallField) -> void:
 
 ## Gulls: two bent wings each. They sit in a loose crowd on the runway; when the truck comes they go up together and out over the water.
 const GULLS := 38
+const SIT := 0.06          ## how high the runway lies
+var _sitting: MultiMeshInstance3D
+## A body drawn along a line: every ring is [height, place, half width, half height, colour]; the upper half may have a colour of its own.
+static func _loft(st: SurfaceTool, rings: Array, back: Color) -> void:
+	var n := 7
+	for i in rings.size() - 1:
+		for k in n:
+			var c: Array[Vector3] = []; var col: Array[Color] = []
+			for q: Array in [[i, k], [i, k + 1], [i + 1, k + 1], [i + 1, k]]:
+				var r: Array = rings[q[0]]; var w := TAU * float(q[1]) / n; c.append(Vector3(sin(w) * r[2], r[0] + cos(w) * r[3], r[1])); col.append(back if r.size() > 5 and cos(w) > 0.1 else r[4])
+			for m: int in [0, 2, 1, 0, 3, 2]: st.set_color(col[m].srgb_to_linear()); st.add_vertex(c[m])
+static func _flat(st: SurfaceTool, l: Array, c: Color) -> void: for v: Vector3 in l: st.set_color(c.srgb_to_linear()); st.add_vertex(v)
+static func gull(flying: bool) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(0); var white := Color("e9e9e4"); var grey := Color("8d969c"); var dark := Color("2b2c2e"); var beak := Color("d9a02c")
+	if flying:
+		_loft(st, [[0.0, 0.32, 0.05, 0.008, white], [0.0, 0.16, 0.05, 0.035, white], [0.0, 0.0, 0.075, 0.065, white, 1], [0.0, -0.13, 0.065, 0.06, white, 1], [0.02, -0.22, 0.04, 0.042, white], [0.02, -0.28, 0.035, 0.035, white], [0.015, -0.30, 0.012, 0.012, beak], [0.01, -0.36, 0.002, 0.003, beak]], grey)
+		for s: float in [-1.0, 1.0]:
+			var a := [Vector3(s * 0.04, 0.03, -0.13), Vector3(s * 0.04, 0.03, 0.07), Vector3(s * 0.34, 0.10, -0.17), Vector3(s * 0.32, 0.10, 0.03), Vector3(s * 0.60, 0.05, -0.05), Vector3(s * 0.56, 0.05, 0.06), Vector3(s * 0.74, 0.01, 0.09)]
+			_flat(st, [a[0], a[1], a[2], a[1], a[3], a[2], a[2], a[3], a[4], a[3], a[5], a[4]], grey); _flat(st, [a[4], a[5], a[6]], dark)
+	else:
+		_loft(st, [[0.205, 0.33, 0.012, 0.006, dark], [0.215, 0.24, 0.035, 0.022, grey, 1], [0.225, 0.10, 0.075, 0.07, white, 1], [0.24, -0.04, 0.085, 0.085, white, 1], [0.26, -0.13, 0.07, 0.08, white], [0.315, -0.17, 0.045, 0.06, white], [0.375, -0.185, 0.042, 0.045, white], [0.378, -0.225, 0.03, 0.03, white], [0.372, -0.25, 0.011, 0.012, beak], [0.362, -0.31, 0.002, 0.003, beak]], grey)
+		for s: float in [-1.0, 1.0]: var x := s * 0.032; _flat(st, [Vector3(x - 0.006, 0.17, 0.0), Vector3(x + 0.006, 0.17, 0.0), Vector3(x, 0.0, 0.0), Vector3(x - 0.02, 0.004, -0.05), Vector3(x + 0.02, 0.004, -0.05), Vector3(x, 0.004, 0.01)], Color("c98f5a"))
+	st.generate_normals(); return st.commit()
 func _birds() -> void:
-	var v := PackedVector3Array([Vector3(0, 0, -0.16), Vector3(0, 0, 0.14), Vector3(0.30, 0.07, -0.10), Vector3(0.28, 0.07, 0.07), Vector3(0.66, 0.0, 0.10), Vector3(0, 0, -0.16), Vector3(0, 0, 0.14), Vector3(-0.30, 0.07, -0.10), Vector3(-0.28, 0.07, 0.07), Vector3(-0.66, 0.0, 0.10), Vector3(0, -0.06, -0.27), Vector3(0.06, 0.0, 0.0), Vector3(-0.06, 0.0, 0.0), Vector3(0, -0.07, 0.02), Vector3(0, 0.02, 0.30)])
-	var ix := PackedInt32Array([0, 2, 1, 1, 2, 3, 2, 4, 3, 5, 6, 7, 6, 8, 7, 7, 8, 9, 10, 11, 12, 10, 13, 11, 10, 12, 13, 11, 14, 12, 13, 14, 11, 12, 14, 13]); var n := PackedVector3Array(); n.resize(v.size()); n.fill(Vector3.UP)
-	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_INDEX] = ix; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = GULLS
-	var white := StandardMaterial3D.new(); white.albedo_color = Color("cfcfc8"); white.roughness = 0.9; white.cull_mode = BaseMaterial3D.CULL_DISABLED; _flock = MultiMeshInstance3D.new(); _flock.multimesh = mm; _flock.material_override = white; _flock.visible = false; _flock.custom_aabb = AABB(Vector3(-1200, -2, -500), Vector3(2400, 200, 900)); add_child(_flock)
+	for fly in [true, false]:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = gull(fly); mm.instance_count = GULLS; var n := MultiMeshInstance3D.new(); n.multimesh = mm; var m := ShaderMaterial.new(); m.shader = load("res://small/gull.gdshader"); m.set_shader_parameter("beat", 1.0 if fly else 0.0); n.material_override = m; n.visible = false; n.custom_aabb = AABB(Vector3(-1200, -2, -500), Vector3(2400, 200, 900)); add_child(n)
+		if fly: _flock = n
+		else: _sitting = n
 func _fly(f: SmallField, d: float) -> void:
-	var here := f.birds_there(); if here: _up = 0.0
-	elif _flock.visible: _up += d / 26.0
-	if here and not _flock.visible: for i in 3: _cry(f)
-	if not here and _flock.visible and _up < d / 20.0: _cry(f)
-	_flock.visible = here or _up > 0.0 and _up < 1.0; if not _flock.visible: return
-	var t := Time.get_ticks_msec() * 0.001
+	var here := f.birds_there(); var seen := _flock.visible; if here: _up = 0.0
+	elif seen: _up += d / 26.0
+	if here and not seen: for i in 3: _cry(f)
+	if not here and seen and _up < d / 20.0: _cry(f)
+	_flock.visible = here or _up > 0.0 and _up < 1.0; _sitting.visible = _flock.visible; if not _flock.visible: return
+	var t := Time.get_ticks_msec() * 0.001; var none := Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(f.birds.x, -1.0, 0.0))
 	for i in GULLS:
-		var k := fmod(i * 0.7549 + 0.13, 1.0); var q := fmod(i * 0.5698 + 0.41, 1.0); var p := Vector3(f.birds.x + (k - 0.5) * 34.0, 0.16, (q - 0.5) * 22.0); var u := clampf(_up * 1.35 - k * 0.35, 0.0, 1.0); var turn := k * TAU + t * 0.05 * (q - 0.5); var flap := 0.12
-		if u > 0.0: var w := u * u * (3.0 - 2.0 * u); p += Vector3((q - 0.5) * 190.0 * w + sin(t * 0.7 + i) * 9.0 * w, 34.0 * sin(minf(u * 2.0, 1.0) * PI * 0.5) + sin(t + i) * 2.0 * w, -330.0 * w); turn = (q - 0.5) * 0.9; flap = 1.0 + 0.55 * sin(t * (11.0 + 3.0 * q) + i * 1.7)
-		var s := 1.0 if u > 0.0 else 0.62; _flock.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(s if u > 0.0 else 0.34, flap * 2.2, s)), p))
+		var k := fmod(i * 0.7549 + 0.13, 1.0); var q := fmod(i * 0.5698 + 0.41, 1.0); var p := Vector3(f.birds.x + (k - 0.5) * 34.0, SIT, (q - 0.5) * 22.0); var u := clampf(_up * 1.35 - k * 0.35, 0.0, 1.0)
+		if u <= 0.0:          # it stands with its head into the wind, and now and then it turns a little
+			var turn := deg_to_rad(-float(f.wx.dir)) + (q - 0.5) * 1.1 + 0.5 * sin(t * 0.16 + i * 2.4); _sitting.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn).scaled(Vector3.ONE * (1.05 + 0.25 * q)), p)); _flock.multimesh.set_instance_transform(i, none); continue
+		var w := u * u * (3.0 - 2.0 * u); p += Vector3((q - 0.5) * 190.0 * w + sin(t * 0.7 + i) * 9.0 * w, 34.0 * sin(minf(u * 2.0, 1.0) * PI * 0.5) + sin(t + i) * 2.0 * w, -330.0 * w)
+		_sitting.multimesh.set_instance_transform(i, none); _flock.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, (q - 0.5) * 0.9) * Basis.from_scale(Vector3.ONE * 1.1), p))
 func _cry(f: SmallField) -> void: Audio.play_at("field_gull_%d" % randi_range(1, 5), AT + Vector3(f.birds.x + randf_range(-20, 20), 3.0, 0.0))
 
 ## The signal lamp: hold it on a plane for a moment. Green means cleared to land, red: go around.

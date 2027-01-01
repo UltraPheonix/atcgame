@@ -29,7 +29,7 @@ To remove the game, put "Halden Tower" from the Applications folder into the Tra
 ## Install and update on Windows
 You need Windows 10 or 11 (64 bits, not a PC with an ARM chip), about 3 GB of free space and a graphics card that knows Vulkan or Direct3D 12, with a driver from the last few years. Our estimate for a smooth picture is 8 GB of memory, better 16, and a graphics card with 4 GB of its own. A laptop without one may start the game, but it will be slow.
 
-The Windows version is new. It was tested with a stand-in for Windows and not yet on a real PC, so please say so if something doesn't work.
+The Windows version is new. It is tested with a stand-in for Windows and has run on one real PC so far, so please say so if something doesn't work.
 
 The quick way: open PowerShell from the Start menu and paste this line. It loads the newest setup, checks it and installs it. The same line later brings the game up to date.
 
@@ -50,13 +50,14 @@ If the picture is wrong or stays black, update the driver of your graphics card,
 To remove the game, open **Settings**, **Apps**, **Installed apps**. It asks whether your saved airport should go, too. If you don't want the setup, the file that ends in `-Windows.zip` holds the same game: unpack it and open `Halden Tower.exe`.
 
 ## What is in it
+- **Your company:** you own a tiny airport on an island and do everything yourself from one desk, with old computers, paper strips and a radio. You earn money, build, repair, sleep and go on the next day
 - **Four desks** in the top room of a tower, Delivery, Ground, Tower and Approach, each with five screens and real dials
 - **Boss mode:** you run the whole airport from one curved desk: people, gates, repairs, runways and emergencies
 - **Free play** that never ends: the clock, the date and the weather move on, and the airport is saved
 - A tower with six floors to walk through, with power, computers, radios and machines that really work and fail
 - Different days, eight kinds of emergencies, and natural voices that work without the internet
 
-Still to come: career mode and three smaller towers.
+Still to come: the company in the big tower with employees and wages, and a very large airport.
 
 ## Build it yourself
 Open the folder in Godot 4.7.2 and press Play. `tools/release.sh mac` and `tools/release.sh windows` build and check everything that belongs to a release; the Windows version can be built on a Mac or on Linux, too. `tools/get_tools.sh` fetches Godot, its templates and the program that makes the setup. GitHub does the same by itself (`.github/workflows/build.yml`) when a tag like `v0.3.0` is pushed.

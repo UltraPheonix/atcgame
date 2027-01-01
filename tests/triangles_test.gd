@@ -7,7 +7,7 @@ extends RefCounted
 const Work := preload("res://tests/card_work.gd")
 const WIDTH := 1600.0
 ## view: [triangles seen, draw calls seen, triangles in all shadow maps, draw calls there]
-const LIMITS := {      # a twentieth above what it was when 0.4.5 was made, at medium
+const LIMITS := {      # a twentieth above what it was when 0.4.8 was made, at medium
 	"twr": [980000, 240, 870000, 265],
 	"boss": [1300000, 390, 860000, 245],
 	"room": [1660000, 590, 790000, 240],

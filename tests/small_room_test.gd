@@ -37,7 +37,8 @@ func run() -> Array:
 	var look := func(from: Vector2, h: float, to: Vector2, th: float, fov: float) -> Array: var o := SmallPlace.world(from, h); return [Transform3D(Basis.looking_at(SmallPlace.world(to, th) - o), o), fov]
 	views.merge({"cafe": look.call(Vector2(146, 190), 1.7, Vector2(126, 216), 2.0, 62.0), "hangar": look.call(Vector2(262, 172), 2.2, Vector2(304, 212), 3.2, 64.0), "mast": look.call(Vector2(-92, 182), 1.7, Vector2(-126, 150), 7.5, 62.0), "lamps": look.call(Vector2(1120, 26), 9.0, Vector2(800, 0), 0.0, 55.0), "stands": look.call(Vector2(150, 110), 14.0, Vector2(232, 200), 0.0, 62.0)})
 	if scene == "engine": for q in st.field.planes: if q.phase == &"stuck": var e: Vector2 = q.p; views["trouble"] = look.call(e + Vector2(-34, 22), 2.2, e, 1.2, 50.0); views["trouble_tower"] = look.call(Vector2(0, 176), 13.7, e, 0.0, 22.0)
-	if scene == "birds": views["birds"] = look.call(Vector2(st.field.birds.x - 46.0, 26), 2.0, Vector2(st.field.birds.x, 0), 0.3, 42.0)
+	if scene == "birds": views["birds"] = look.call(Vector2(st.field.birds.x - 24.0, 15), 1.5, Vector2(st.field.birds.x, 0), 0.3, 40.0)
+	if a.has("up"): st.field.birds.until = -1.0; pl._up = float(a.up); pl._flock.visible = true; views["birds"] = look.call(Vector2(st.field.birds.x - 46.0, 30), 2.0, Vector2(st.field.birds.x, -30), 14.0, 50.0)
 	if out != "":
 		DirAccess.make_dir_recursive_absolute(out); var only := str(a.get("only", "")).split(",", false); var v: Window = tree.root
 		for k: String in views:
