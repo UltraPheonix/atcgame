@@ -7,6 +7,7 @@ static var brain: BossBrain = null
 static var it: BossMode = null
 
 var _t := 0.0
+var _open_s := 0.0                         ## s since the desk was opened
 
 func _ready() -> void:
 	it = self; Bus.shift_started.connect(_started); Bus.shift_ended.connect(func(_r): stop()); Bus.game_state_changed.connect(func(s): if s == Game.State.MENU: stop()); set_process(brain != null)
@@ -15,7 +16,7 @@ func _started(cfg: Dictionary) -> void:
 	stop(); if not cfg.get("boss", false): return
 	_make(cfg)
 func _make(cfg: Dictionary) -> void:
-	brain = BossBrain.new(cfg); _t = Sim.time; set_process(true); BossTakeover.reset(); var old: Dictionary = Game.free.boss if Game.free != null and Game.free.active() else {}
+	brain = BossBrain.new(cfg); _t = Sim.time; _open_s = 0.0; set_process(true); BossTakeover.reset(); var old: Dictionary = Game.free.boss if Game.free != null and Game.free.active() else {}
 	if not old.is_empty(): BossMemory.into(brain, old, float(old.get("away", 0.0))); Game.free.boss = {}
 	if DayCurve.on(cfg): _sit.call_deferred()
 	BossAround.begin(brain)
@@ -24,7 +25,8 @@ static func stop() -> void:
 	if brain != null: brain.release(); brain = null
 	BossTakeover.reset()
 	if is_instance_valid(it): it.set_process(false)
-func _process(_d: float) -> void: advance()
+func _process(d: float) -> void:
+	advance(); _open_s += d; if _open_s > 1.5: BossOps.read_ahead()      # when the desk stands and the picture runs
 func advance() -> void:
 	if brain == null or Game.state != Game.State.SHIFT: return
 	var d := Sim.time - _t; _t = Sim.time; if d > 0.0: brain.step(d); BossTakeover.tick(d)

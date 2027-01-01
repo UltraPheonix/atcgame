@@ -36,6 +36,23 @@ func release() -> void:
 	for o: BossOp in live.values(): o.b = null; o.i = {}
 	live.clear()
 
+## The stories are read before anybody needs them: one read in the moment it begins holds up the very picture in which the alarm comes, for 20 to 70 ms. In a thread, one after the other, and not
+## while the desk is being opened: then the picture is busy with other scripts, and both would wait for each other
+static var _held := {}
+static var _reading := ""
+## Once per picture (boss/boss_mode.gd), until all of them are there
+static func read_ahead() -> void:
+	if _held.size() >= STORIES.size(): return
+	if _reading != "":
+		if ResourceLoader.load_threaded_get_status(STORIES[_reading]) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
+		_story(_reading); _reading = ""; return
+	for k: String in STORIES: if not _held.has(k): _reading = k; ResourceLoader.load_threaded_request(STORIES[k]); return
+static func _story(k: String) -> GDScript:
+	if not _held.has(k):
+		var s: GDScript = ResourceLoader.load_threaded_get(STORIES[k]) if k == _reading else null
+		_held[k] = s if s != null else load(STORIES[k])
+	return _held[k]
+
 func of(i: Dictionary) -> BossOp: return live.get(i.get("id", 0))
 func any() -> bool: return not live.is_empty()
 static func name_of(id: String) -> String: return NAMES.get(id, UNIT[id][0] if UNIT.has(id) else id.capitalize())
@@ -44,7 +61,7 @@ static func has(kind: String) -> bool: return BossKinds.K.has(kind) and BossKind
 ## An incident has begun: does it have a story? kept: what a file says about it
 func attach(i: Dictionary, kept := {}) -> BossOp:
 	i.asks = []; if not i._k.has("op"): return null
-	var o: BossOp = (load(STORIES[i._k.op]) as GDScript).new(); o.b = b; o.i = i; live[i.id] = o; i.op = true; i.sure = true
+	var o: BossOp = _story(i._k.op).new(); o.b = b; o.i = i; live[i.id] = o; i.op = true; i.sure = true
 	last = b.time
 	if kept.is_empty(): told += 1; b.director.went(i.kind); o.start()
 	else: o.lay(kept)
