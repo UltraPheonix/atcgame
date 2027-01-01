@@ -41,6 +41,8 @@ func _note(ac: Aircraft) -> Dictionary:
 
 func rwy_for(ac: Aircraft) -> String:
 	if ac.approach_runway != "": return ac.approach_runway
+	var want: String = ac.tags.get("want", "")      # the boss has said which runway a plane in trouble gets (boss/ops/gear.gd)
+	if Airport.RWY.has(want) and not ai.closed.has(Airport.RWY[want].pair): return want
 	var arr: Array = sim.rwy_config.arr
 	if ac.assigned_runway != "" and arr.has(ac.assigned_runway): return ac.assigned_runway
 	return arr[0] if not arr.is_empty() else (ac.assigned_runway if Airport.RWY.has(ac.assigned_runway) else "27R")

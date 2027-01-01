@@ -129,7 +129,7 @@ func answered(q: String, o: String, by: String) -> void:
 					else: tell("APP", "%s is down. The captain says he'll never eat before a flight again." % val("hit_cs")); fact("hit", "%s has landed" % val("hit_cs"), "APP", "confirmed")
 				"wait": cost(0.4, "A plane that had been struck had to wait", "people"); fact("hit", "%s waits outside the storm" % val("hit_cs"), "APP", "confirmed")
 				_:
-					if alder(): note("APP", "Port Alder takes him."); fact("hit", "%s flies to Port Alder" % val("hit_cs"), "APP", "confirmed")
+					if alder(1, "we have been struck by lightning", str(val("hit_cs", ""))): note("APP", "Port Alder takes him."); fact("hit", "%s flies to Port Alder" % val("hit_cs"), "APP", "confirmed")
 					else: tell("alder", "Port Alder. We're full. Everybody had the same idea."); cost(0.6, "Port Alder was full", "on_time")
 		"order":
 			match o:
@@ -192,7 +192,7 @@ func done(id: String, by: String) -> String:
 		"gen": go("olav", "level:B", "starts the generator", "gen_runs", span(40.0, 70.0)); return "I'll go and wake it up."
 		"more": later(span(260.0, 420.0), "more_here"); cost(0.4, "People were called in from home", "people"); return "I'm calling them. Some of them won't thank you."
 		"away":
-			if alder(3, "a storm is coming"): cost(0.9, "Three planes went to Port Alder", "on_time"); put("sent"); return "Three of them are turning. Port Alder has one place left now."
+			if alder(3, "there is a storm coming"): cost(0.9, "Three planes went to Port Alder", "on_time"); put("sent"); return "Three of them are turning. Port Alder has one place left now."
 			return "Port Alder says no."
 		"wait_out": put("waited"); b.w.stop_until = maxf(b.w.stop_until, Sim.time + maxf(60.0, float(val("due")) - b.time) + 300.0); return "I'm parking them over the sea, behind it."
 		"tell_all": put("told_air"); like("airlines", 3.0); return "They're not happy, but they know now. They can tell their people."

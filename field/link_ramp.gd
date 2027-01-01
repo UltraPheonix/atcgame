@@ -62,7 +62,7 @@ func _late_wings(ac: Aircraft) -> void:
 	if sys.tower_is_player(): sys.say_to_player("%s waited too long and may have ice on its wings. The de-icing truck comes to it again." % ac.callsign, "warn")
 
 # ------------------------------------------------------------------ fire cover
-func covered(ac: Aircraft) -> bool: return ac.emergency != "" or sys.f.fire_cover_ok(float(ac.perf().len))
+func covered(ac: Aircraft) -> bool: return ac.emergency != "" or ac.tags.has("engines_wait") or sys.f.fire_cover_ok(float(ac.perf().len))
 
 ## An aircraft too large for the fire engines that are ready does not land. It hears that early, and when the engines should be back. The crew counts its fuel:
 ## with enough it waits, otherwise it flies to another airport while it still can. Smaller ones go on landing.

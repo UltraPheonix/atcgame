@@ -32,7 +32,7 @@ func _not_helped() -> void:
 	ok(not i.is_empty(), "no plane can be short of fuel"); if i.is_empty(): r.stop(); return
 	var id: int = i.ref.ac_id; Sim.by_id(id).tags.left = 99999.0          # nobody lets it land
 	var t := r.until(func() -> bool: return i.state == "closed", 2900.0); print("  a plane without help: closed after %.0f s, %s, %s" % [t, i.ending, i.status])
-	ok(t > 0.0, "the plane without help is still open"); ok(i.status == "Landed at Port Alder", "it did not go to Port Alder: %s" % i.status); ok(i.ending == "bad", "ending %s" % i.ending); ok(Sim.by_id(id) == null, "it is still in the sky here"); r.go(120.0)
+	ok(t > 0.0, "the plane without help is still open"); ok(i.status == "Gone to Port Alder", "it did not go to Port Alder: %s" % i.status); ok(i.ending == "bad", "ending %s" % i.ending); ok(Sim.by_id(id) == null, "it is still in the sky here"); r.go(120.0)
 	r.stop()
 ## A runway that is closed for a check after an accident: opening it early is possible, he is asked first, and it can go wrong. The less of the check is done, the more often
 func _opened_early() -> void:

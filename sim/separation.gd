@@ -446,7 +446,16 @@ func landing_advice(ac: Aircraft, rw: String) -> Dictionary:
 		if o.phase != P.LINED_UP: return _adv(false, "%s is on the runway" % o.callsign)
 	return _adv(true)
 
+## A plane that a tug pulls along this runway, or back onto it, close to where this one wants to cross: nose to nose neither of them gets on, and nobody can push back from a runway
+const TOW_NEAR := 320.0
+func _tow_near(ac: Aircraft, pair: String) -> Aircraft:
+	for o: Aircraft in sim.aircraft:
+		if o != ac and o.on_ground and o.tags.get("towed", false) and absf(o.pos.x - ac.pos.x) < TOW_NEAR and (o.tags.has("driver") and absf(o.pos.z - Airport.PAIRS[pair].z) < 300.0 or Airport.pair_of(o.pos, 30.0) == pair): return o
+	return null
+
 func crossing_advice(ac: Aircraft, pair: String) -> Dictionary:
+	var tow := _tow_near(ac, pair)
+	if tow != null: return _adv(false, "%s is being towed there" % tow.callsign)
 	if sim.closed_runways.has(pair): return _adv(true)
 	var e := _entering(ac, pair)
 	if e != null and e.cleared_takeoff: return _adv(false, "%s is about to take off" % e.callsign)

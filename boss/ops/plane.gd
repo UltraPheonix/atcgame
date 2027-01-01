@@ -23,6 +23,7 @@ func rwy() -> String: return BossWorld.rw(i.ref.pair)
 
 ## Who is on board. The captain counts everybody, the airline sells seats: the two numbers are seldom the same
 func board(a: Aircraft) -> void:
+	a.tags.engines_wait = true      # our engines are out for this one: it does not fly to another airport because the fire station is empty
 	var size: int = AircraftTypes.get_type(a.type).size; put("pax", a.pax); put("crew", 6 if size >= 3 else 4); put("babies", b.rng.randi_range(1, 2) if a.pax > 40 and rnd(0.45) else 0); put("souls", a.pax + int(val("crew")) + int(val("babies")))
 static func people(n: int) -> String: return "One person" if n == 1 else "%s people" % Num(n)
 func souls() -> int: return int(val("souls", 0))
@@ -51,13 +52,15 @@ func full() -> String:
 
 func second() -> void:
 	if not on("down"): _air(); return
-	if on("stands") and plane() != null: i.pos = plane().pos
+	if on("stands") and not on("rolls") and plane() != null: i.pos = plane().pos
+	_tow()
 	_fire(); _wait_outside(); _after_landing()
 func _air() -> void:
 	var a := plane()
 	if a == null:
 		if on("lost"): return
 		put("lost"); later(5.0, "elsewhere"); return
+	if on("lost"): return
 	i.pos = a.pos; i._eta = eta(); if a.phase == P.CRASHED: put("down"); mark("down"); put("crash"); cost(16.0, "{cs} crashed"); d.low = 3; d.bad = 9; d.hurt = maxi(12, souls() / 4); fact("what", "It has crashed", "TWR", "confirmed"); phase("scene"); later(20.0, "evac", true); return
 	if a.on_ground and a.gs < 75.0: touched(a); return
 	flying(a)
@@ -72,7 +75,7 @@ func touched(a: Aircraft) -> void:
 func landed(_a: Aircraft) -> void: pass
 ## It stands on the runway and stays there
 func stays(why: String) -> void:
-	put("stands"); mark("stopped"); var a := plane(); if a != null: BossOpWorld.brake(a)
+	put("stands"); mark("stopped"); var a := plane(); if a != null: BossOpWorld.halt(a)
 	shut(i.ref.pair, why); for u: String in ENGINES: if there(u): unit(u, scene(), "", span(22.0, 45.0))
 	later(3.0, "halt")
 func aside(s := 70.0) -> void: put("aside"); mark("stopped"); later(s, "aside")
@@ -168,7 +171,7 @@ func common(what: String, arg: Variant) -> bool:
 			if on("wants_photos"): put("released"); tell("ops1", one(["I've got it all: forty pictures and a drawing. They say we may move it.", "Pictures are done and sent. They're happy with them."])); fact("free", "The investigators let us move it", "experts", "confirmed")
 			else: tell("ops1", one(["I've got pictures of everything. Has anybody asked whether we may move it?", "Forty pictures, from every side. Do we know whether it may go?"]))
 		"towed": _towed()
-		"burst": d.hurt += 1; put("flat"); cost(3.0, "A hot wheel burst beside the tow team"); tell("tug", "One of the wheels has just blown up beside us. My colleague's hit in the arm. We need other gear now."); go("tug", scene(), "lifts it on two dollies", "towed", span(260.0, 340.0))
+		"burst": d.hurt += 1; put("flat"); cost(3.0, "A hot wheel burst beside the tow team"); tell("tug", "One of the wheels has just blown up beside us. My colleague's hit in the arm. We need other gear now."); go("tug", scene(), "lifts it on two dollies", "towed", span(130.0, 190.0))
 		"foam": put("washed"); tell("snow", one(["The foam's gone. It's only wet now.", "It's washed off. My people smell like soap.", "No more white. You can have it."]))
 		"sweep":
 			put("swept"); var x: String = "" if not on("parts") else str(one(["a piece of metal as long as my arm", "two pieces of a tyre", "a cover from the engine, and some bolts"])); tell("ops1", "I've been down the whole runway%s." % (". I found %s" % x if x != "" else one([" twice, nothing on it", ". It's clean", ", nothing there"])))
@@ -222,15 +225,31 @@ func _experts() -> void:
 	if on("released") or on("towed"): return
 	if (d.hurt > 2 or on("crash")) and rnd(0.6) or rnd(0.2): var s := span(420.0, 620.0); put("expert_comes"); later(s, "expert_here"); tell("experts", "Leave it exactly as it is. One of us lives in town. He's with you in %s." % BossBrain.span(s)); fact("free", "Nobody moves it until an investigator has seen it, about %s" % clock(b.time + s), "experts", "confirmed")
 	else: put("wants_photos"); tell("experts", one(["If nobody's badly hurt, take pictures of everything first. The wheels, the marks on the runway, every part that's lying there. Then you may move it.", "We can't be there before tomorrow. Take good pictures, write down where everything is, and then move it."])); fact("free", "We may move it once everything is on pictures", "experts", "confirmed"); if on("photos"): later(15.0, "photos")
-func tow_work() -> float: return span(150.0, 200.0)
+func tow_work() -> float: return span(25.0, 45.0)      # until it is on the hook. How long it rolls is seen from the window
 func tow_gear() -> String: return "%s. The tow bar's on the hook." % BossBrain.up(BossBrain.span(b.staff.eta("tug", scene())))
 func hot() -> bool: return on("brakes") and since("stopped") < float(val("cool", 540.0))
+## It is on the hook and rolls. The runway is free when its tail is over the line (_over), not now
 func _towed() -> void:
-	var a := plane(); put("towed"); put("stands", false); if a != null: BossOpWorld.gone(a)
-	tell("tug", one(["It's off the runway.", "We've got it. It's standing at the hangar.", "Off the runway. She rolled like nothing had happened."])); fact("where", "The plane is off the runway", "tug", "confirmed")
+	if not d.times.has("hook"): mark("hook")
+	var a := plane(); if a != null and not BossOpWorld.hooked(self, a) and since("hook") < 240.0: later(2.0, "towed"); return      # the big tug is still on the road
+	if a == null: _over(); return
+	put("rolls"); mark("rolls"); put("roll_s", BossOpWorld.pull(self, a, back())); go("tug", scene(), "pulls it off the runway"); note("tug", one(["It's rolling. %s to the line.", "We're moving. %s, and it's over the line.", "There it goes. %s from here to the line."]) % BossBrain.up(BossBrain.span(float(val("roll_s")))))
+## m/s, when it first has to come back onto the runway
+func back() -> float: return 0.0
+func _tow() -> void:
+	var a := plane(); if not on("rolls"): if on("stands") and d.people.has("tug"): BossOpWorld.tug_out(self, a)
+	if not on("rolls") or on("towed"): return
+	if a != null and not a.tags.has("towed"): mark("rolls"); put("roll_s", BossOpWorld.pull(self, a, 0.0 if on("paved") else back())); return      # out of a file: it goes on from here
+	if a != null and b.with_cars and not a.tags.has("driver"): put("paved")      # it stands on its wheels on the runway again
+	if a == null or (BossOpWorld.over_line(a) if b.with_cars else since("rolls") >= float(val("roll_s"))): _over()
+	elif since("rolls") > float(val("roll_s")) + 420.0: BossOpWorld.gone(a); _over()      # something holds it there: the runway has to open some day
+func _over() -> void:
+	var a := plane(); put("towed"); put("stands", false); put("rolls", false); let_go("tug"); var to := BossBrain.low(BossGates.place(a.stand)) if a != null and a.stand != "" else ""
+	var l := ["It's off the runway.", "The tail's over the line."]; if not on("leg") and not on("flat"): l.append("Off the runway. She rolls like nothing had happened.")
+	tell("tug", "It's off. It's left a scratch you can put your arm in." if on("groove") else str(one(l)) + ("" if to == "" else " We're taking it to %s." % to)); fact("where", "The plane is off the runway" + ("" if to == "" else ". It will stand at %s" % to), "tug", "confirmed")
 func _elsewhere() -> void:
-	var a := plane(); if a != null: BossOpWorld.well(a); BossOpWorld.gone(a)
-	put("alder"); d.low = 2; cost(5.0, "{cs} had to land at Port Alder"); cost(2.0, "{cs} had to land at Port Alder", "on_time"); tell("APP", one(["They've stopped waiting for us. They're going to Port Alder.", "It's gone to Port Alder. They landed there, with all the engines of that town beside the runway."])); fact("eta", "It landed at Port Alder", "APP", "confirmed"); later(20.0, "after")
+	var a := plane(); if a != null: BossOpWorld.well(a); b.w.leave(a, "we can't wait any longer")
+	put("alder"); d.low = 2; cost(5.0, "{cs} had to go to Port Alder"); cost(2.0, "{cs} had to go to Port Alder", "on_time"); tell("APP", one(["They've stopped waiting for us. They're going to Port Alder.", "That was too long for them. They're off to Port Alder."])); fact("eta", "It goes to Port Alder", "APP", "confirmed"); later(20.0, "after")
 ## It has rolled off by itself and stands on the taxiway: the engines look at it
 func _aside() -> void:
 	if out_there() == 0 and since("stopped") < 240.0: later(20.0, "aside"); return
@@ -337,7 +356,7 @@ func press_guess() -> Array: return ["a crash", "a crash at our airport, with de
 
 # ================================================================== how it went, in a few sentences
 func ending() -> String:
-	if on("alder"): return "%s landed at Port Alder. We were not ready for it here." % i.ref.callsign
+	if on("alder"): return "%s went to Port Alder. We were not ready for it here." % i.ref.callsign
 	var t := []; var n := souls(); if on("towed") or on("stands"): t.append("All %d people are off %s%s." % [n, i.ref.callsign, "" if d.hurt == 0 else (", %s of them in hospital" % num(d.hurt) if d.bad == 0 else ", %s in hospital, %s badly hurt" % [num(d.hurt), num(d.bad)])])
 	else: t.append("%s is at its gate, and nobody is hurt." % i.ref.callsign)
 	if d.times.has("shut"): t.append("Runway %s was closed for %s." % [rwy(), BossBrain.span(since("shut"))])

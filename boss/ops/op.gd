@@ -54,7 +54,7 @@ func _words() -> void: said = BASE.merged(say(), true)
 ## Everything as plain data
 func save() -> Dictionary:
 	var s := d.duplicate(true); s.now = b.time; s.asks = i.asks.duplicate(true); s.stage = i.stage; s.place = i.place; s.where = i.where; s.title = i.title; s.pos = [i.pos.x, i.pos.y, i.pos.z]; var a := plane(); s.plane = {}
-	if a != null: s.plane = {"callsign": a.callsign, "spoken": a.spoken_callsign, "airline": a.airline, "type": a.type, "reg": a.reg, "pax": a.pax, "voice": a.voice, "stand": a.stand, "origin": a.origin, "origin_name": a.origin_name, "x": a.pos.x, "y": a.pos.y, "z": a.pos.z, "hdg": a.heading, "gear": a.gear, "ground": a.on_ground, "fire": a.on_fire, "emergency": a.emergency, "fuel": a.fuel_min, "rwy": a.assigned_runway}
+	if a != null and not on("towed"): s.plane = {"callsign": a.callsign, "spoken": a.spoken_callsign, "airline": a.airline, "type": a.type, "reg": a.reg, "pax": a.pax, "voice": a.voice, "stand": a.stand, "origin": a.origin, "origin_name": a.origin_name, "x": a.pos.x, "y": a.pos.y, "z": a.pos.z, "hdg": a.heading, "gear": a.gear, "ground": a.on_ground, "fire": a.on_fire, "emergency": a.emergency, "fuel": a.fuel_min, "rwy": a.assigned_runway}
 	return s
 func lay(s: Dictionary) -> void:
 	empty(); for k: String in d: if s.has(k): d[k] = Keep.fit(d[k], s[k])

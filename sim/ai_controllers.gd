@@ -623,7 +623,7 @@ func _crossing(a: Aircraft, pics: Dictionary, list: Array) -> void:
 	var pair := "09R/27L"
 	for h in a.hold_short:
 		if Airport.PAIRS.has(h): pair = h; break
-	if refused(a, "CROSS", 6.0) or not (closed.has(pair) or crossing_ok(pics[pair], a.pos.x) and _advice("crossing", a, pair)): return
+	if refused(a, "CROSS", 6.0) or not ((closed.has(pair) or crossing_ok(pics[pair], a.pos.x)) and _advice("crossing", a, pair)): return
 	if not _room_beyond(a, pair): return
 	list.append(_act(a, [{"t": "CROSS", "runway": pair}], "Runway %s is quiet: let it cross" % pair, 50.0 + minf(wait_of(a), 80.0) * 0.45))
 
@@ -691,7 +691,7 @@ func _ahead_of(o: Aircraft, rw: String) -> bool:
 	return absf(side) < 1200.0 or absf(turned) < 50.0 or signf(turned) != signf(side) or absf(turned) > 175.0
 
 ## Enough fire engines on call for its size: without them no crew takes off or lands.
-func covered(a: Aircraft) -> bool: return Game.field == null or a.emergency != "" or Game.field.fire_cover_ok(a.perf().len)
+func covered(a: Aircraft) -> bool: return Game.field == null or a.emergency != "" or a.tags.has("engines_wait") or Game.field.fire_cover_ok(a.perf().len)
 
 func _cross_pending(o: Aircraft, pair: String) -> bool:
 	var st = _state(o)

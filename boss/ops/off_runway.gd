@@ -14,20 +14,22 @@ func begin() -> void:
 	fact("wet", "Water is standing on runway %s" % rwy() if w else "The runway is slippery in places", "TWR")
 	if a.on_ground: later(2.0, "off")
 func _air() -> void:
-	var a := plane(); if a == null and not waits_for("off"): later(1.0, "off"); return
-	if a == null: return
+	var a := plane(); if a == null: never("off"); super(); return      # it has gone somewhere else
 	i.pos = a.pos; i._eta = eta()
 	if on("round"): if a.phase == P.GO_AROUND or since("round") > 60.0: _went_round()
 	if a.on_ground and not waits_for("off") and not on("down"):
 		put("rolling"); later(4.0 if b.with_cars else 1.0, "off"); if b.with_cars: BossOpWorld.slide(self, a, str(val("side")), str(val("how")))
+	elif since_phase() > 1200.0 and not on("down") and not waits_for("off"): put("never"); note("TWR", "{cs} hasn't come in at all. The worst of the water has run off by now."); _nothing()      # the radio is out, or nobody lands
 	elif since_phase() > 420.0 and not on("down") and not waits_for("off"): BossOpWorld.up(a, false)
-func _went_round() -> void:
+func _nothing() -> void:
 	put("down"); put("alder"); put("saved"); put("answered"); put("sized"); d.due = []; phase("after"); if plane() != null: BossOpWorld.well(plane())
+func _went_round() -> void:
+	_nothing()
 	tell("TWR", one(["It went round and landed on the other side, nice and slow. I don't want to think about it.", "He's down on the second try, with the runway half dry. That was a good call."])); win(2.0, "{cs} went round in time"); fact("eta", "It went round, and landed slowly the second time", "TWR", "confirmed")
 
 func when(what: String, arg: Variant) -> void:
 	match what:
-		"off": if not on("down"): _off()
+		"off": if not on("down") and plane() != null: _off()
 		"answers":
 			if on("answered") or on("leaving"): return
 			put("answered"); fact("place", "It says: %s, near %s" % [_where_words(), val("near")], "captain"); pilot(one(["{cs}, we're off the runway, on the %s side, near %s. Everybody's shaken" % [val("side"), val("near")], "{cs}, we're in the grass, left the runway on the %s. The nose is deep in it" % val("side")]) if str(val("how")) == "side" else "{cs}, we've gone over the end. We're standing in the mud, %s of the lights" % val("side")); crew_told(souls() - int(val("babies")))
@@ -38,7 +40,7 @@ func when(what: String, arg: Variant) -> void:
 		"stuck": put("sunk"); b.ops.units.eng2.state = "there"; fact("mud", "The ground is so soft that the engines sink in", "eye", "confirmed"); tell("eye", one(["My second engine's stuck up to the axles. We carry the hoses from here.", "It's a swamp. We can't get closer than eighty metres with the big ones."]))
 		"mats": put("mats"); put("sunk", false); tell("snow", "The boards are down. They can drive on them now.")
 		"lamps": put("lamps"); tell("electric", "Four new lamps, and I've straightened the sign.")
-		"leg": put("leg"); cost(3.0, "A leg broke when it was pulled out", "machines"); tell("tug", one(["The left leg's just folded up. Now it lies there on its belly.", "Stop, stop! The leg's gone. Now I need the crane."])); go("tug", scene(), "lifts it with the crane", "towed", span(240.0, 320.0))
+		"leg": put("leg"); cost(3.0, "A leg broke when it was pulled out", "machines"); tell("tug", one(["The left leg's just folded up. Now it lies there on its belly.", "Stop, stop! The leg's gone. Now I need the crane."])); go("tug", scene(), "lifts it with the crane", "towed", span(130.0, 190.0))
 		"leak": fact("fuel", "Fuel runs into the wet ground under the wing", "eye", "confirmed"); tell("eye", "There's fuel coming out of the wing. I'm covering it with foam. Keep everybody away from here who smokes."); put("foamed")
 		_: super(what, arg)
 func _where_words() -> String: return "%s of the runway" % val("side") if str(val("how")) == "side" else "beyond the end, %s of the lights" % val("side")
@@ -86,6 +88,7 @@ func second() -> void:
 	super()
 	if on("sunk") and on("burning") and int(b.time) % 3 == 0: put("burn", minf(1.0, float(val("burn")) + 0.006))
 func stopped() -> void: pass
+func back() -> float: return 2.4 if used("ropes") and not on("leg") else 1.6
 
 func look(id: String) -> String:
 	if on("saved") and not id in ["over", "debrief", "go", "dep"]: return "-"
@@ -116,10 +119,10 @@ func done(id: String, by: String) -> String:
 		"camera": go("ops1", scene(), "looks for the plane", "camera", 6.0); return "I'm driving along the edge."
 		"call_it": never("answers"); later(span(3.0, 25.0), "answers"); return "%s, tower, do you hear me?" % i.ref.callsign
 		"mats": return "The boards are on the truck. %s." % BossBrain.up(BossBrain.span(go("snow", scene(), "lays the steel boards", "mats", 50.0) + 50.0))
-		"boards": go("tug", scene(), "pulls it out over boards", "towed", span(280.0, 360.0)); return "Bags off, boards down, and then slowly. It's a long job."
+		"boards": go("tug", scene(), "lays boards under it", "towed", span(70.0, 110.0)); return "Bags off, boards down, and then slowly. It's a long job."
 		"ropes":
 			if not on("released"): put("illegal"); like("police", -5.0)
-			go("tug", scene(), "pulls it out with ropes", "leg" if rnd(0.5) else "towed", span(120.0, 160.0)); return "Ropes it is. Everybody stand back."
+			go("tug", scene(), "puts ropes round it", "leg" if rnd(0.5) else "towed", span(25.0, 45.0)); return "Ropes it is. Everybody stand back."
 		"lamps": return "Four of them. %s." % BossBrain.up(BossBrain.span(go("electric", scene(), "puts new lamps in", "lamps", span(90.0, 130.0)) + 110.0))
 		"open":
 			if str(val("how")) == "side" and not on("lamps") and night() and rnd(0.4): b.incidents.later("lights", span(60.0, 200.0), [i.id], {"pair": i.ref.pair})
@@ -135,6 +138,7 @@ func best(q: String) -> String:
 func press_seen() -> String: return "a plane standing in the grass"
 func press_true() -> String: return "A plane has left the runway. " + ("Everybody's out of it, and we're looking after them. " if on("counted") else "We're bringing the people to the terminal. ") + more_later()
 func ending() -> String:
+	if on("never"): return "%s never landed here in all that water. Nothing happened." % i.ref.callsign
 	if on("saved"): return "%s went round and landed safely. Nothing happened, because somebody spoke in time." % i.ref.callsign
 	return super()
 func lessons() -> Array:

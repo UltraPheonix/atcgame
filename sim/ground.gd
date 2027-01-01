@@ -122,7 +122,7 @@ func _taxi(ac: Aircraft, st: Nav.AcState, dt: float) -> void:
 	var d := st.limit - st.s
 	if st.hold_cmd: d = minf(d, st.v * st.v / 2.0 - 0.01) # stop now, firmly (about 1 m/s^2)
 	vt = minf(vt, _stop_speed(d, brake))
-	if ac.tags.has("towed"): vt = minf(vt, 4.5)      # behind a tug
+	if ac.tags.has("towed"): vt = minf(vt, float(ac.tags.get("tow_v", 4.5)))      # behind a tug
 	var db := st.block_s - st.s
 	if db < 400.0:
 		var vb := sqrt(maxf(0.0, st.block_v * st.block_v + 2.0 * 0.7 * maxf(0.0, db)))

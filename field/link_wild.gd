@@ -33,8 +33,8 @@ func hit(ac: Aircraft, rw: String) -> void:
 func second() -> void:
 	var d: Dictionary = sys.f.drone; var pair := ""
 	if not d.is_empty():
-		var best := INF
-		for e in Sim.rwy_config.arr + Sim.rwy_config.dep:
+		var best := INF      # both runways, not only those in use: with everything on the other one because of it, it is still there
+		for e in ["27R", "27L"] if Sim.rwy_config.get("flow", "WEST") == "WEST" else ["09L", "09R"]:
 			var l := Airport.rwy_local(e, Vector3(d.pos.x, 0.0, d.pos.y))
 			if l.x > -6000.0 and l.x < 3600.0 and absf(l.y) < minf(best, NEAR): best = absf(l.y); pair = AirportField.SIDE[e]
 	if pair != drone_pair:

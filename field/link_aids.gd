@@ -109,9 +109,9 @@ func _flow(ok: Dictionary) -> void:
 	if worst != null and Sim.time > _next_divert: _next_divert = Sim.time + 40.0; divert(worst, "we cannot land here")
 
 ## It stops being an arrival and leaves like a departure, so every controller knows what to do with it.
-func divert(ac: Aircraft, why: String) -> void:
+func divert(ac: Aircraft, why: String, where := "") -> void:
 	var st: Variant = Sim.state_of(ac); if st == null or ac.on_ground: return
-	var to: String = DIVERT[ac.id % DIVERT.size()]; diverted.append(ac.callsign)
+	var to: String = where if where != "" else DIVERT[ac.id % DIVERT.size()]; diverted.append(ac.callsign)
 	if ac.approach_runway != "": Sim.commands._break_off(ac, st)
 	Radio.pilot_call(ac, &"DIVERTING", {"text": "%s, we divert to %s" % [why, to]})
 	ac.is_arrival = false; ac.destination = "KDIV"; ac.dest_name = to; ac.stand = ""; ac.request = &""; ac.star = ""; ac.has_clearance = true; ac.direct_fix = ""; st.legs = []; st.lat = 1; st.never_vectored = false

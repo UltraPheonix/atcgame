@@ -163,10 +163,14 @@ func at_stand(id: String) -> Aircraft:
 func parked(kinds := ["gate"]) -> Array: return Sim.aircraft.filter(func(a): return a.phase == P.PARKED and Airport.stands.get(a.stand, {}).get("kind", "") in kinds)
 ## This plane leaves later. It has not called yet, or it waits with its request
 func delay(ac: Aircraft, s: float) -> void: ac.sched_time += s; if ac.request == &"" and not ac.has_clearance: ac.tags.call_at = maxf(ac.tags.get("call_at", 0.0), Sim.time) + s
-func divert(n: int, why: String) -> int:
-	var l := Sim.aircraft.filter(func(a): return a.phase == P.ARRIVAL and a.emergency == "" and not a.on_ground); l.sort_custom(func(x, y): return x.pos.length_squared() > y.pos.length_squared()); var k := 0
-	for a in l.slice(0, n): if air != null: air.aids.divert(a, why); k += 1
+## n planes go to Port Alder, the one that somebody has just talked about first. In sight they turn and fly away, they do not vanish
+func divert(n: int, why: String, cs := "") -> int:
+	var l := Sim.aircraft.filter(func(a): return a.phase == P.ARRIVAL and a.emergency == "" and not a.on_ground); l.sort_custom(func(x, y): return x.callsign == cs if (x.callsign == cs) != (y.callsign == cs) else x.pos.length_squared() > y.pos.length_squared()); var k := 0
+	for a in l.slice(0, n): if air != null: air.aids.divert(a, why, "Port Alder"); k += 1
 	return k
+func leave(a: Aircraft, why: String) -> void:
+	if air != null: air.aids.divert(a, why, "Port Alder")
+	else: Sim.traffic.plans.release(a); Sim.remove_aircraft(a)
 func clear() -> bool: return wx().vis_sm >= 4.0 and wx().ceiling_ft > 1500.0
 func wx() -> WeatherState: return Sim.wx
 

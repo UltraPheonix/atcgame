@@ -55,7 +55,7 @@ func when(what: String, arg: Variant) -> void:
 		"carpet":
 			put("carpet_done"); tell("chief", "The carpet's down, nine hundred metres. My tanks are nearly empty, all three of them.")
 		"dragged":
-			put("groove"); _towed(); tell("tug", "It's off. It's left a scratch you can put your arm in.")
+			put("groove"); _towed()
 		_: super(what, arg)
 func _ready() -> void:
 	if on("down") or not on("up"): return
@@ -86,8 +86,11 @@ func _touch() -> void:
 
 func common(what: String, arg: Variant) -> bool:
 	if what == "pilot_out": pilot(one(["{cs}, evacuating", "{cs}, everybody's going out"])); return true
-	if what == "pins": tell("eye", "The pins are in. It can be towed, or roll on by itself, they want to roll."); var a := plane(); reopen(i.ref.pair); put("stands", false); put("aside"); fact("rwy", "Runway %s is open again" % rwy(), "TWR", "confirmed"); if a != null: BossOpWorld.roll(a)
-	if what == "pins": later(15.0, "aside"); return true
+	if what == "pins": tell("eye", "The pins are in. It can be towed, or roll on by itself, they want to roll."); var a := plane(); put("stands", false); put("aside"); mark("rolls"); if a != null: BossOpWorld.roll(a)
+	if what == "pins": later(4.0, "pins_off"); return true
+	if what == "pins_off":      # the runway is free when it has left it, not when it may
+		var a := plane(); if a != null and since("rolls") < 420.0 and (not BossOpWorld.over_line(a) if b.with_cars else since("rolls") < 60.0): later(4.0, "pins_off"); return true
+		reopen(i.ref.pair); fact("rwy", "Runway %s is open again" % rwy(), "TWR", "confirmed"); later(15.0, "aside"); return true
 	return super(what, arg)
 func stopped() -> void: fact("where", "It stands on runway %s" % rwy(), "TWR", "confirmed")
 ## Without water in the tanks foam on the runway is all there is
@@ -129,9 +132,9 @@ func done(id: String, by: String) -> String:
 			return "Runway %s, then. The others get what's left." % rw
 		"carpet": later(span(200.0, 260.0), "carpet"); put("foamed"); return "All right. It takes four minutes, and all I have."
 		"spread": put("spread"); return "Good. Then one of us is close, wherever it stops."
-		"bags": go("tug", scene(), "lifts it with air bags", "towed", span(270.0, 350.0)); return "I need the bags from the hangar and six people. It takes a while."
+		"bags": go("tug", scene(), "lifts it with air bags", "towed", span(150.0, 210.0)); return "I need the bags from the hangar and six people. It takes a while."
 		"drag":
-			put("illegal"); cost(2.0, "It was dragged over the runway"); like("police", -5.0); like("airlines", -6.0); go("tug", scene(), "drags it off", "dragged", span(110.0, 150.0)); return "You're the boss. I'll take the big one."
+			put("illegal"); cost(2.0, "It was dragged over the runway"); like("police", -5.0); like("airlines", -6.0); go("tug", scene(), "drags it off", "dragged", span(20.0, 40.0)); return "You're the boss. I'll take the big one."
 	return super(id, by)
 func answered(q: String, o: String, by: String) -> void:
 	if q != "ready": super(q, o, by); return

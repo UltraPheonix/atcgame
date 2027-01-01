@@ -47,9 +47,9 @@ func _big_one() -> Aircraft:
 	for a: Aircraft in Sim.aircraft: if not a.on_ground and a.phase == P.ARRIVAL and a.emergency == "" and AirportField.category_needed(AircraftTypes.get_type(a.type).len) > b.w.f.fire_category() + 1: return a
 	return null
 ## Port Alder takes four, then it is full too
-func alder(n := 1, why := "it cannot wait here any longer") -> bool:
+func alder(n := 1, why := "we can't wait here any longer", cs := "") -> bool:
 	if b.ops.alder < n: return false
-	b.w.divert(n, why); for k in n: common("drop", null)
+	b.w.divert(n, why, cs); for k in n: common("drop", null)
 	return true
 func _thirsty() -> void:
 	if not on("held") or since("held") < 240.0: return
@@ -85,7 +85,7 @@ func answered(q: String, o: String, by: String) -> void:
 			match o:
 				"wait": cost(0.8, "A big plane had to wait for our engines", "on_time"); if rnd(0.35): later(span(120.0, 260.0), "big_gone")
 				"alder":
-					if alder(1, "we have too few fire engines ready"): cost(0.6, "A big plane went to Port Alder", "on_time"); like("airlines", -2.0)
+					if alder(1, "there are not enough fire engines for us", str(val("big_cs", ""))): cost(0.6, "A big plane went to Port Alder", "on_time"); like("airlines", -2.0)
 					else: tell("alder", "Port Alder. We're full, we can't take another one."); cost(1.0, "A big plane had to wait for our engines", "on_time")
 				_: later(span(28.0, 58.0), "big_no" if rnd(0.3) else "big_yes")
 		"thirsty":
@@ -105,8 +105,8 @@ func answered(q: String, o: String, by: String) -> void:
 		_: answered_base(q, o)
 func when(what: String, _arg: Variant) -> void:
 	match what:
-		"big_gone": tell("APP", "The big one got tired of waiting. It's on its way to Port Alder."); alder()
-		"big_no": tell("APP", "He's asked his company, and they say no. He goes to Port Alder."); alder(); cost(0.5, "A big plane went to Port Alder", "on_time")
+		"big_gone": tell("APP", "The big one got tired of waiting. It's on its way to Port Alder."); alder(1, "there are not enough fire engines for us", str(val("big_cs", "")))
+		"big_no": tell("APP", "He's asked his company, and they say no. He goes to Port Alder."); alder(1, "there are not enough fire engines for us", str(val("big_cs", ""))); cost(0.5, "A big plane went to Port Alder", "on_time")
 		"big_yes": tell("APP", one(["The captain says that's enough for him. He's coming in.", "He's asked twice, and then he said yes. He lands."])); win(0.4, "The big one landed", "on_time")
 		"stop_again": if on("held"): b.w.stop_until = Sim.time + 900.0; tell("APP", "That one's down. The others still wait.")
 		"thirsty_ok": tell("APP", "It's down to ten minutes now. I'm taking it in, whatever you say."); b.w.stop_until = minf(b.w.stop_until, Sim.time); later(100.0, "stop_again")

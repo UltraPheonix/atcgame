@@ -1,9 +1,11 @@
 extends RefCounted
 ## One short test for every bug that a review found in boss mode, so that none comes back. The names say what went wrong.
-##   the first half works in the light rig (tests/boss_rig_test.gd), the second in the real game with the real desk and the real file:  --only=name  runs one of them
+##   the first part works in the light rig (tests/boss_rig_test.gd), the second in the whole simulation, the third in the real game with the real desk and the real file:  --only=name  runs one of them
 const Rig := preload("res://tests/boss_rig_test.gd")
-const RIG := ["empty_chair", "missing_part", "tow_twice", "stopped_service", "key_and_check", "wrong_house", "helper_stays", "nobody_ill"]
+const RIG := ["empty_chair", "missing_part", "tow_twice", "stopped_service", "key_and_check", "wrong_house", "helper_stays", "nobody_ill", "towed_by_the_clock"]
+const REAL := ["towed_in_sight", "crossing_a_tow", "drone_sides", "own_plane", "gone_in_sight", "stops_on_it"]      # the whole simulation, every plane and every car in it
 const GAME := ["continue_everything", "continue_long_job", "continue_at_a_station", "continue_other_part", "continue_runway", "continue_debt", "continue_tow", "stands_next_day", "start_in_the_dark", "flat_tyre_drives", "real_button", "leave_it_broken"]
+const P := Aircraft.Phase
 const TOW := "A plane is being towed here"
 var fails := []; var now_ := ""; var tree: SceneTree; var main: Node3D
 func ok(c: bool, t: String) -> void: if not c: fails.append("%s: %s" % [now_, t])
@@ -13,7 +15,7 @@ static func arg(n: String) -> String:
 
 func run() -> Array:
 	var only := arg("only"); tree = Engine.get_main_loop() as SceneTree; await tree.process_frame
-	for t: String in RIG: if only == "" or only == t: now_ = t; await call(t); print("  ", t, ": looked at")
+	for t: String in RIG + REAL: if only == "" or only == t: now_ = t; await call(t); print("  ", t, ": looked at")
 	if only == "" or GAME.has(only):
 		RenderingServer.render_loop_enabled = false; var had: Dictionary = Settings.data.duplicate(true); Settings.set_v("boss/taught", true); _wipe()
 		main = load("res://core/main.gd").new(); tree.root.add_child(main); for m in ["world", "airfield", "aircraft", "hud", "composer"]: if main.mods.has(m): main.mods[m].queue_free(); main.mods.erase(m)
@@ -26,7 +28,73 @@ func frames(n: int) -> void: for i in n: await tree.physics_frame
 ## Nothing new comes by itself: what is open is what the test has opened
 func hush(b: BossBrain) -> void: b.director._next = 1e12; b.director._large = 1e12; b.director.left = 1e12; b.incidents._soon.clear(); b.phones.set("_next", 1e12)
 
+# ================================================================== the whole simulation
+func sim(over := {}) -> Array: var r := Rig.new(); var b: BossBrain = await r.start({"boss_bot": "nothing"}.merged(over, true), false); hush(b); return [r, b]
+## A plane in the grass beside the runway, everybody out, the experts are content: now it can be pulled away. In the whole simulation it has just landed
+func in_the_grass(r: RefCounted, b: BossBrain) -> Dictionary:
+	var l := []; r.until(func() -> bool: l.assign(Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.is_arrival and x.on_ground and x.phase == P.LANDING_ROLL and x.gs < 75.0)); return not l.is_empty(), 1500.0)
+	if l.is_empty(): ok(false, "nobody lands in 25 minutes"); return {}
+	var a: Aircraft = l[0]; var i := b.incidents.start("skid", {"ac_id": a.id, "how": "side"}); ok(not i.is_empty(), "the story does not begin"); if i.is_empty(): return {}
+	var run: Dictionary = Airport.RWY[a.approach_runway if Airport.RWY.has(a.approach_runway) else b.w.landing()]; a.pos = (run.thr as Vector3) + Units.dir(run.hdg) * float(run.len) * 0.5 + Units.dir(run.hdg + 90.0) * 46.0; a.pos.y = 0.0; a.heading = run.hdg + 24.0
+	a.gs = 0.0; if not r.light: Sim.state_of(a).v = 0.0; a.tags.driver = func(_a: Aircraft, _s: Variant, _d: float) -> void: pass      # as BossOpWorld.slide leaves it
+	BossOpWorld.hold(a); r.go(4.0); var o: BossOp = b.ops.of(i); ok(o.on("stands"), "it is not off the runway"); o.d.low = 0; o.d.hurt = 0; for w: String in ["answered", "found", "sized", "counted", "released", "photos", "wants_photos"]: o.put(w)
+	o.d.due = []; o.put("where", "room"); r.go(3.0); ok(o.d.phase == "clear", "it cannot be pulled away yet: %s" % o.d.phase)
+	return {"i": i, "a": a, "o": o, "pair": str(i.ref.pair)}
+
+## "We're taking it to stand 11", and it was gone in front of the window. Now it comes out of the grass behind the tug, along the taxiway, and stays where they said
+func towed_in_sight() -> void:
+	var q := await sim(); var r = q[0]; var b: BossBrain = q[1]; var x := in_the_grass(r, b); if x.is_empty(): r.stop(); return
+	var a: Aircraft = x.a; var o: BossOp = x.o; ok(b.incidents.order(x.i.id, "boards", true).get("ok", false), "nobody may pull it out"); var t0 := Sim.time; var s := {"jump": 0.0, "fast": 0.0, "rolled": 0.0, "alone": 0.0, "early": false, "line": 0.0, "gone": false}; var was := a.pos; var back := a.pos.z
+	while Sim.time - t0 < 2400.0 and a.phase != P.ARRIVED and not s.gone:
+		r.step(); s.gone = Sim.by_id(a.id) == null; s.jump = maxf(s.jump, was.distance_to(a.pos)); was = a.pos
+		if a.gs > 0.5: s.rolled += 0.1; s.fast = maxf(s.fast, a.gs * Units.MS_PER_KT); s.alone += 0.1 * float(not Sim.vehicles_mod.list.any(func(v: Dictionary) -> bool: return v.kind == "tug" and v.ac_id == a.id and v.pos.distance_to(a.pos) < 45.0))
+		if (a.pos.z == back or Airport.pair_of(a.pos, 30.0) == x.pair) and not Sim.closed_runways.has(x.pair): s.early = true
+		if o.on("towed") and s.line == 0.0: s.line = Sim.time - t0
+	ok(not s.gone, "it vanishes at %s" % was.round()); ok(a.phase == P.ARRIVED, "it never comes to a stand: %s, %s" % [a.phase_name(), a.pos.round()]); ok(s.jump < 0.6, "it jumps %.0f m" % s.jump); ok(s.fast < 3.7, "%.1f m/s behind a tug" % s.fast)
+	ok(s.rolled > 150.0 and s.alone < s.rolled * 0.1, "it rolls for %.0f s, and for %.0f s of them without a tug" % [s.rolled, s.alone]); ok(not s.early, "the runway is open while it still stands on it"); ok(s.line > 0.0, "nobody says that it is off the runway")
+	var at := BossBrain.low(BossGates.place(a.stand)); var said := ""; for w: Dictionary in o.d.facts: if w.key == "where": said = w.text
+	ok(said.contains(at), "they say '%s', and it stands at %s" % [said, at]); var id := a.id; r.go(90.0); ok(Sim.by_id(id) == null and LongStay.on(a.stand).get("reg", "") == a.reg, "the plane does not stay at %s" % at); r.stop()
+
+## Somebody crossed the closed runway just there where the tug came along. Nose to nose, and no way back for either of them
+func crossing_a_tow() -> void:
+	var q := await sim(); var r = q[0]; var l := Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase == P.PARKED); var a: Aircraft = l[0]; var o: Aircraft = l[1]; var z: float = Airport.PAIRS["09R/27L"].z; Sim.closed_runways["09R/27L"] = "test"
+	a.pos = Vector3(-1120.0, 0.0, z + 90.0); o.pos = Vector3(-930.0, 0.0, z); Sim.set_phase(a, P.HOLD_SHORT); Sim.set_phase(o, P.VACATING); ok(Sim.separation.crossing_advice(a, "09R/27L").ok, "nobody crosses a closed runway any more")
+	o.tags.towed = true; ok(not Sim.separation.crossing_advice(a, "09R/27L").ok, "it may cross in front of the tug"); o.pos.x = 400.0; ok(Sim.separation.crossing_advice(a, "09R/27L").ok, "it waits for a tug that is a mile away"); Sim.closed_runways.clear(); r.stop()
+
+## With the runway beside the drone closed everything went to the other one. Then there was no drone at the runway in use, and it opened again. A second later it was there again: 1500 times in an evening
+func drone_sides() -> void:
+	var q := await sim(); var r = q[0]; r.go(30.0); var arr: String = Sim.rwy_config.arr[0]; var d := Units.dir(Airport.RWY[arr].hdg); var p: Vector3 = Airport.RWY[arr].thr - d * 1500.0; r.f.start_drone(Vector2(p.x, p.z + 120.0 * signf(p.z - 1.0))); var n := 0; var was := str(Sim.rwy_config)
+	for k in 90: r.go(1.0); if str(Sim.rwy_config) != was: n += 1; was = str(Sim.rwy_config)
+	ok(Sim.closed_runways.has(Airport.RWY[arr].pair), "a drone in front of runway %s closes nothing" % arr); ok(n <= 2, "the runways change %d times in a minute and a half" % n); r.stop()
+
+## The engines were on the road because of this plane, and it flew to another airport because the fire station was empty. Or it landed on the runway that nobody had prepared
+func own_plane() -> void:
+	var q := await sim(); var r = q[0]; var b: BossBrain = q[1]; var i := {}; r.until(func() -> bool: i.merge(b.incidents.start("skid"), true) if b.incidents.can("skid") else null; return not i.is_empty(), 900.0)
+	ok(not i.is_empty(), "no plane can slide off"); if i.is_empty(): r.stop(); return
+	var a: Aircraft = b.ops.of(i).plane(); a.emergency = ""; for t: Dictionary in r.f.trucks: t.state = "out"
+	var ai: Variant = Sim.modules.ai_controllers; r.f.standing_by = 0; ok(not r.f.fire_cover_ok(a.perf().len), "the engines are all at home")
+	ok(ai.covered(a), "there are not enough engines for the plane that they are out for"); a.approach_runway = ""; var w: String = "27L" if Sim.rwy_config.arr[0] in ["27R", "09L"] else "27R"; a.tags.want = w; ok(ai.approach.rwy_for(a) == w, "Approach brings it to %s, and everybody waits at %s" % [ai.approach.rwy_for(a), w]); r.stop()
+
+## "They're going to Port Alder", and the plane was gone in front of the window
+func gone_in_sight() -> void:
+	var q := await sim(); var r = q[0]; var b: BossBrain = q[1]; var l := []; r.until(func() -> bool: l.assign(Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase == P.ARRIVAL and x.emergency == "")); return not l.is_empty(), 300.0); var a: Aircraft = l[0]; var was := a.pos
+	b.w.leave(a, "we can't wait any longer"); r.go(5.0); ok(Sim.by_id(a.id) == a and a.pos.distance_to(was) < 900.0, "it vanishes"); ok(a.dest_name == "Port Alder", "everybody says Port Alder, and it flies to %s" % a.dest_name)
+	var m: Array = Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase == P.ARRIVAL and x.emergency == "" and x != a); if m.size() > 1: m.sort_custom(func(x: Aircraft, y: Aircraft) -> bool: return x.pos.length() < y.pos.length()); b.w.divert(1, "test", m[0].callsign); ok(m[0].dest_name == "Port Alder", "they talk about %s, and another one leaves" % m[0].callsign)
+	r.stop()
+
+## "It's lying on its nose, across the runway", and it had taken the fast exit first and lay on the taxiway
+func stops_on_it() -> void:
+	var q := await sim(); var r = q[0]; var l := []; r.until(func() -> bool: l.assign(Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.is_arrival and x.phase == P.LANDING_ROLL and x.gs < 75.0)); return not l.is_empty(), 1500.0); ok(not l.is_empty(), "nobody lands"); if l.is_empty(): r.stop(); return
+	var a: Aircraft = l[0]; BossOpWorld.halt(a); r.go(45.0); var at := a.pos; ok(a.gs < 0.1 and Airport.pair_of(a.pos, 14.0) != "", "it stands at %s with %.0f knots" % [at.round(), a.gs]); BossOpWorld.hold(a); r.go(60.0); ok(a.pos.distance_to(at) < 0.5, "it creeps on by %.0f m" % a.pos.distance_to(at))
+	BossOpWorld.roll(a); ok(r.until(func() -> bool: return BossOpWorld.over_line(a), 300.0) > 0.0, "it never gets off the runway by itself: %s" % a.pos.round()); r.stop()
+
 # ================================================================== the light rig
+## The same in the light rig: it is there until it stands at its stand, and the runway is shut until the tail is over the line
+func towed_by_the_clock() -> void:
+	var q := await rig(); var r = q[0]; var b: BossBrain = q[1]; var x := in_the_grass(r, b); if x.is_empty(): r.stop(); return
+	var a: Aircraft = x.a; var o: BossOp = x.o; ok(b.incidents.order(x.i.id, "boards", true).get("ok", false), "nobody may pull it out"); var t := r.until(func() -> bool: return o.on("rolls"), 900.0) as float; ok(t > 0.0, "it never rolls"); ok(Sim.by_id(a.id) == a and Sim.closed_runways.has(x.pair), "it is gone as soon as somebody pulls")
+	t = r.until(func() -> bool: return o.on("towed"), 900.0); ok(t > 60.0, "it is over the line after %.0f s" % t); ok(Sim.by_id(a.id) == a, "it is over the line and gone"); ok(r.until(func() -> bool: return a.phase == P.ARRIVED, 1500.0) > 0.0, "it never comes to its stand"); r.stop()
+
 func rig(over := {}) -> Array: var r := Rig.new(); var b: BossBrain = await r.start({"boss_bot": "nothing"}.merged(over, true)); hush(b); return [r, b]
 
 ## Ingrid came back from her break and stood beside her empty chair for good
