@@ -34,26 +34,19 @@ func _mesh_node(mesh: Mesh, mat: Material, shadows := false) -> MeshInstance3D:
 	n.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(n); return n
 
-## Which of the sectors in the file are drawn together: enough pieces that what lies behind the eye drops out, few enough that the tower's view to the north is three of them.
-const WOODS := [[2, 3, 4], [5, 6], [7, 8, 9], [23, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22]]      ## twelve sectors near the airport, twelve far out
-const TOWNS := [[6, 7, 0, 1], [2], [3], [4], [5]]                                                                ## eight sectors, the north nearly empty; the four full ones each alone: two together were a box around the tower
-
-## One MultiMeshInstance3D per group of sectors.
-func _multi(key: String, mesh: Mesh, mat: Material, colors: bool, custom: bool, shadow_chunks := 0, aabb := AABB(), groups := [[0]]) -> Array:
+## One MultiMeshInstance3D for each piece in the file: world/bake_world.gd cuts them so that what lies beside or behind the eye drops out.
+func _multi(key: String, mesh: Mesh, mat: Material, colors: bool, custom: bool, aabb := AABB()) -> Array:
 	var out := []
 	if not _data.buffers.has(key): return out
-	var inf: Dictionary = _data.info[key]; var st := int(inf.stride); var buf: PackedFloat32Array = _data.buffers[key]; var sizes: Array = inf.get("chunks", [inf.n]); var first := [0]
-	for c in sizes: first.append(first[-1] + int(c))
-	for i in groups.size():
-		var some := PackedFloat32Array(); for c: int in groups[i]: some.append_array(buf.slice(first[c] * st, first[c + 1] * st))
-		var n := some.size() / st
-		if n > 0:
-			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = colors; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = n
-			mm.buffer = some
-			if aabb.size != Vector3.ZERO: mm.custom_aabb = aabb
-			var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i < shadow_chunks else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mi.name = "%s_%d" % [key, i]; add_child(mi, true); out.append(mi)
+	var inf: Dictionary = _data.info[key]; var st := int(inf.stride); var buf: PackedFloat32Array = _data.buffers[key]; var from := 0; var sizes: Array = inf.get("chunks", [inf.n])
+	for i in sizes.size():
+		var n := int(sizes[i]); if n == 0: continue
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = colors; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = n
+		mm.buffer = buf.slice(from * st, (from + n) * st); from += n
+		if aabb.size != Vector3.ZERO: mm.custom_aabb = aabb
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mat; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if i < int(inf.get("near", 0)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # the woods next to the airport
+		mi.name = "%s_%d" % [key, i]; add_child(mi, true); out.append(mi)
 	return out
 
 func build() -> bool:
@@ -63,16 +56,15 @@ func build() -> bool:
 	m_range = _mat("range.gdshader", {"range_a": "range.png", "range_n": "range_n.png", "detail": "detail.png"})
 	m_sea = _mat("sea.gdshader", {"waves": "waves.png", "sea_map": "sea.png", "detail": "detail.png"})
 	for k in _data.meshes:
-		if k.begins_with("terrain_"): _mesh_node(_data.meshes[k], m_terrain).name = k
-		elif k.begins_with("range_"): _mesh_node(_data.meshes[k], m_range).name = k
+		if k.begins_with("terrain_") or k.begins_with("range_"): var n := _mesh_node(_data.meshes[k], m_terrain if k.begins_with("terrain_") else m_range); n.name = k; n.lod_bias = 2.0      # coarser only where nobody sees it: half a point in the big picture, one and a half in those of the cameras
 		elif k.begins_with("sea_"): _mesh_node(_data.meshes[k], m_sea).name = k
 	# woods
 	m_trees = _mat("trees.gdshader", {"atlas": "trees.png", "atlas_n": "trees_n.png"})
-	var tn := _multi("trees", _quad(), m_trees, false, true, 3, AABB(), WOODS)
+	var tn := _multi("trees", _quad(), m_trees, false, true)
 	for n in tn: n.extra_cull_margin = 40.0
 	# towns
 	m_build = _mat("buildings.gdshader")
-	_multi("b_box", _box(), m_build, true, true, 0, AABB(), TOWNS); _multi("b_gable", _gable(), m_build, true, true, 0, AABB(), TOWNS)
+	_multi("b_box", _box(), m_build, true, true); _multi("b_gable", _gable(), m_build, true, true)
 	# bridge, cranes, lighthouse, masts
 	var m_props := _mat("props.gdshader")
 	if _data.meshes.has("props"): _mesh_node(_data.meshes.props, m_props)
@@ -85,7 +77,7 @@ func build() -> bool:
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = m_rotor; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi)
 	# lamps
 	var m_l := _mat("lamps.gdshader", {}, false); m_timed.append(m_l)
-	night_nodes.append_array(_multi("lights", _quad_c(), m_l, true, false, 0, AABB(), TOWNS))
+	night_nodes.append_array(_multi("lights", _quad_c(), m_l, true, false))
 	# road traffic
 	if _data.info.has("paths"):
 		var pi: Dictionary = _data.info.paths; var bytes: PackedByteArray = _data.buffers.paths.to_byte_array()
@@ -93,7 +85,7 @@ func build() -> bool:
 		var box := AABB(Vector3(-14000, -60, -13500), Vector3(28000, 400, 29000))
 		for s in ["cars.gdshader", "car_lights.gdshader"]:
 			var m := _mat(s, {}, s == "cars.gdshader"); m.set_shader_parameter("paths", tex); m.set_shader_parameter("path_len", lens); m_timed.append(m)
-			var nodes := _multi("cars", _car() if s == "cars.gdshader" else _quad_c(), m, true, true, 0, box)
+			var nodes := _multi("cars", _car() if s == "cars.gdshader" else _quad_c(), m, true, true, box)
 			if s == "car_lights.gdshader": night_nodes.append_array(nodes)
 	_build_ships(m_props)
 	if _data.info.has("lighthouse"): var a: Array = _data.info.lighthouse; lighthouse = Vector3(a[0], a[1], a[2])
@@ -105,7 +97,7 @@ func build() -> bool:
 func _arr(v: PackedVector3Array, n: PackedVector3Array, uv := PackedVector2Array()) -> ArrayMesh:
 	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n
 	if uv.size(): a[Mesh.ARRAY_TEX_UV] = uv
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); return m
+	var t := SurfaceTool.new(); t.create_from_arrays(a); t.index(); return t.commit()      # a corner that two triangles share is worked out once: of 42 corners of a house 30 are left, and there are 20 000 houses
 
 func _quad() -> ArrayMesh: # stands on the origin, 1 x 1
 	return _arr(PackedVector3Array([Vector3(-.5, 0, 0), Vector3(-.5, 1, 0), Vector3(.5, 1, 0), Vector3(-.5, 0, 0), Vector3(.5, 1, 0), Vector3(.5, 0, 0)]), _rep(Vector3.BACK, 6), PackedVector2Array([Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(1, 1)]))

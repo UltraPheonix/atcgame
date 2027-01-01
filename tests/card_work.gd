@@ -42,9 +42,9 @@ static func _out(b: AABB, planes: Array) -> bool:
 	return false
 
 ## The eight corners of a piece of the view: [near or far][left, right][bottom, top]
-static func _corners(eye: Transform3D, fov: float, a: float, b: float) -> PackedVector3Array:
+static func _corners(eye: Transform3D, fov: float, a: float, b: float, aspect := ASPECT) -> PackedVector3Array:
 	var o := PackedVector3Array(); var h := tan(deg_to_rad(fov) * 0.5)
-	for d: float in [a, b]: for x: float in [-1.0, 1.0]: for y: float in [-1.0, 1.0]: o.append(eye * Vector3(x * h * ASPECT * d, y * h * d, -d))
+	for d: float in [a, b]: for x: float in [-1.0, 1.0]: for y: float in [-1.0, 1.0]: o.append(eye * Vector3(x * h * aspect * d, y * h * d, -d))
 	return o
 const FACES := [[0, 1, 3], [4, 6, 7], [0, 4, 5], [2, 3, 7], [0, 2, 6], [1, 5, 7]]                          # near, far, left, right, bottom, top
 const EDGES := [[0, 1, 0, 2], [2, 3, 0, 3], [0, 2, 0, 4], [1, 3, 0, 5], [4, 5, 1, 2], [6, 7, 1, 3], [4, 6, 1, 4], [5, 7, 1, 5], [0, 4, 2, 4], [1, 5, 2, 5], [2, 6, 3, 4], [3, 7, 3, 5]]      # two corners, the two faces that meet there
@@ -77,13 +77,13 @@ static func all_of(n: Node, o := []) -> Array:
 	for c in n.get_children(): all_of(c, o)
 	return o
 
-static func look(root: Node, eye: Transform3D, fov := 60.0, mask := 0xFFFFF, width := 1600.0, threshold := 1.0, far := 90000.0) -> Dictionary:
-	eye = eye.orthonormalized(); var view := _hull(_corners(eye, fov, 0.05, far)); var suns := []; var wide := 2.0 * tan(deg_to_rad(fov) * 0.5) * ASPECT
+static func look(root: Node, eye: Transform3D, fov := 60.0, mask := 0xFFFFF, width := 1600.0, threshold := 1.0, far := 90000.0, aspect := ASPECT) -> Dictionary:
+	eye = eye.orthonormalized(); var view := _hull(_corners(eye, fov, 0.05, far, aspect)); var suns := []; var wide := 2.0 * tan(deg_to_rad(fov) * 0.5) * aspect
 	for l: DirectionalLight3D in root.find_children("*", "DirectionalLight3D", true, false): if l.is_visible_in_tree() and l.shadow_enabled: suns.append(l)
 	var maps := []; var out := {"seen": 0, "drawn": 0, "shadow": [], "shadow_drawn": [], "engine_says": 0, "rows": []}
 	for l: DirectionalLight3D in suns:
 		var s := splits(l)
-		for i in s.size() - 1: maps.append([_sweep(_corners(eye, fov, s[maxi(i - 1, 0)] if l.directional_shadow_blend_splits else s[i], s[i + 1]), l.global_transform), l.shadow_caster_mask]); out.shadow.append(0); out.shadow_drawn.append(0)
+		for i in s.size() - 1: maps.append([_sweep(_corners(eye, fov, s[maxi(i - 1, 0)] if l.directional_shadow_blend_splits else s[i], s[i + 1], aspect), l.global_transform), l.shadow_caster_mask]); out.shadow.append(0); out.shadow_drawn.append(0)
 	var same := {}
 	for g: GeometryInstance3D in all_of(root):
 		if g.layers & mask == 0: continue
