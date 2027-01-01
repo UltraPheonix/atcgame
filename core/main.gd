@@ -41,9 +41,14 @@ func _build(m: String, quiet := false) -> void:
 func _dress() -> void:
 	if Game.tower != null: preload("res://guide/binder.gd").place_all(Game.tower); Game.tower.add_child(preload("res://tower/coat_hook.gd").new()); _indoors()
 	_order()
-	# The ceiling of the cab, for the sky behind it (world/sky_half.gdshader): 15 cm above the upper edge of the windows (tower.gd, _make_rain), and 7.75 m from the middle. The walls are 8.1 m away there, but
-	# from 7.86 m on there is a gap between ceiling and window with only the back of the roof behind it, which is not drawn (tests/sky_lid_test.gd)
-	if Game.tower != null and Game.world != null: Game.world.sky_mat.set_shader_parameter("lid", Vector4(Airport.TOWER_POS.x, Airport.TOWER_POS.z, Airport.TOWER_POS.y + Airport.CAB_FLOOR_Y + 3.85 + 0.15, 7.75))
+	_lid(); if TowerFloors.it != null: TowerFloors.it.level_changed.connect(_lid.unbind(1))
+
+## The ceiling of the cab, for the sky behind it (world/sky_half.gdshader): 15 cm above the upper edge of the windows (tower.gd, _make_rain), and 7.75 m from the middle. The walls are 8.1 m away there, but
+## from 7.86 m on there is a gap between ceiling and window with only the back of the roof behind it, which is not drawn (tests/sky_lid_test.gd). None while the player is on another floor: the cab is not
+## drawn then, and the replay "From the tower" (inquiry/replay_stage.gd) looks at the whole sky from where it would be.
+func _lid() -> void:
+	if Game.tower == null or Game.world == null: return
+	Game.world.sky_mat.set_shader_parameter("lid", Vector4(Airport.TOWER_POS.x, Airport.TOWER_POS.z, Airport.TOWER_POS.y + Airport.CAB_FLOOR_Y + 3.85 + 0.15, 7.75 if Game.tower._rooms_shown else 0.0))
 
 ## What lies near is drawn first, so that the card does not work out runways and hills which a desk hides a moment later. Without these numbers the order is that in which the shaders were loaded,
 ## and that differs from start to start. The engine sorts solid surfaces by render_priority too, although its help speaks only of see-through ones: look again after an update of the engine.

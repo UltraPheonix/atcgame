@@ -11,7 +11,7 @@ func run() -> Array:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame; RenderingServer.render_loop_enabled = false; var preset: Variant = Settings.data["gfx/preset"]
 	var body := []; for p: String in SHADERS: var c := FileAccess.get_file_as_string(p); body.append(c.substr(c.find("bool covered("), c.find("\n}\n", c.find("bool covered(")) - c.find("bool covered("))); ok("if (covered(POSITION, rd)) c = vec4(0.0);" in c, p + " does not ask for the ceiling")
 	ok(body[0].length() > 300 and body[0] == body[1], "the two skies have different ceilings"); covered = _gdscript(body[0]); if covered == null: return f
-	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": "world,tower"}; tree.root.add_child(main); for i in 2: await tree.process_frame
+	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": "world,tower,floors"}; tree.root.add_child(main); for i in 2: await tree.process_frame
 	var m: ShaderMaterial = Game.world.sky_mat; var v: Variant = m.get_shader_parameter("lid"); ok(v is Vector4 and v.w > 0.0, "the sky does not know the ceiling"); if not f.is_empty(): return f
 	lid = v; for s in OS.get_cmdline_user_args(): if s.begins_with("--wider="): lid.w += float(s.get_slice("=", 1))      # to see whether the test finds a wrong number
 	var seen := {}
@@ -45,6 +45,11 @@ func run() -> Array:
 	for e: Vector3 in [Vector3(0, 76.7, 95), Vector3(0, 84.5, 95), Vector3(9, 81.7, 95), Vector3(40, 92, 60), Vector3(0, 81.7, 86), Vector3(-5.6, 81.7, 89.4), Vector3(300, 2, 0)]:
 		for k in 64: ok(not _cov(e, _way(k, 64, 1)), "no sky seen from %.1v" % e)
 	for i in 64: ok(not _cov(Vector3(0, 81.7, 95), Vector3(cos(i), -0.02 + i * 0.0004, sin(i)).normalized()), "no sky at the horizon")
+	# nobody draws the cab while the player is on another floor. The replay "From the tower" looks out of it all the same, and there is no ceiling then
+	var eye := Vector3(Airport.TOWER_POS.x, Airport.CAB_WORLD_Y + 1.7, Airport.TOWER_POS.z); var roof: Array = Game.tower.in_room.cab.filter(func(x: Variant) -> bool: return x is MeshInstance3D)
+	for l: StringName in [&"9", &"B", &"11", &"Roof", &"8", &"12"]:
+		TowerFloors.it._show(l); lid = m.get_shader_parameter("lid"); var drawn: bool = Game.tower._rooms_shown; ok(roof.size() > 0 and drawn == (l in [&"11", &"12", &"Roof"]), "floor %s: the cab is%s drawn" % [l, "" if drawn else " not"])
+		ok(_cov(eye, Vector3(0.0, 0.5, -1.0).normalized()) == drawn, "on floor %s the ceiling is %s and the sky behind it is%s drawn" % [l, "there" if drawn else "gone", " not" if not drawn else ""])
 	main.queue_free(); await tree.process_frame; RenderingServer.render_loop_enabled = true; return f.slice(0, 12)
 
 func ok(c: bool, t: String) -> void: if not c and not t in f: f.append(t)
