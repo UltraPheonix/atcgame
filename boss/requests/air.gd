@@ -88,7 +88,7 @@ class Hours extends BossRequestKind:
 	func hands(_r: Dictionary) -> Array: return ["ramp", "liaison"]
 	func act(r: Dictionary, who: String) -> bool:
 		var k := key_of(r.ref.cs); if k == "": return false
-		var ok: bool = b.ramp.first(k).ok or b.ramp.missing(b.ramp.turn_of(k)) == ""; var u: Dictionary = b.ramp.turn_of(k); var a: Aircraft = Sim.find(r.ref.cs)
+		var u: Dictionary = b.ramp.turn_of(k); var ok: bool = b.ramp.first(k).ok or not u.is_empty() and b.ramp.missing(u) == ""; var a: Aircraft = Sim.find(r.ref.cs)
 		if ok and who == "ramp" and not u.is_empty() and maxf(b.ramp.ready_in(u), a.sched_time - Sim.time) > r.due - b.time - 60.0: b.gates.hurry(k, true)      # he sees it will be tight: the last bags stay
 		if ok and a.sched_time - Sim.time > r.due - b.time - 120.0: a.sched_time = Sim.time + maxf(60.0, r.due - b.time - 150.0); a.tags.call_at = minf(a.tags.get("call_at", INF), a.sched_time)
 		return ok
