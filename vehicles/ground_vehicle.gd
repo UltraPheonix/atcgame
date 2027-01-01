@@ -1,7 +1,7 @@
 class_name GroundVehicleVisual
 extends Node3D
 ## One drawn vehicle (or person): body plus movable parts, spinning wheels when seen close, optional train of trailers.
-## With everything stowed and not seen close it is ONE mesh with coarser levels for the distance (vehicles/bake_vehicles.gd), so most of the traffic costs a draw each.
+## With everything stowed and not seen close it is ONE mesh with coarser levels for the distance (tools/bake_vehicles.gd), so most of the traffic costs a draw each.
 
 const PAINTS := {"tug": [Color(.88, .60, .05), Color(.08, .09, .10)], "tug_heavy": [Color(.84, .85, .84), Color(.02, .20, .34)], "fuel": [Color(.05, .15, .30), Color(.05, .15, .30)], "baggage": [Color(.86, .62, .06), Color(.08, .08, .09)], "cart": [Color(.55, .62, .70), Color(.1, .1, .1)], "dolly": [Color(.84, .58, .05), Color(.1, .1, .1)],
 	"bus": [Color(.88, .89, .88), Color(.02, .32, .38)], "fire": [Color(.62, .035, .025), Color(.90, .82, .10)], "ops": [Color(.90, .66, .04), Color(.04, .04, .05)], "follow": [Color(.90, .66, .04), Color(.04, .04, .05)], "belt": [Color(.86, .87, .85), Color(.85, .55, .04)], "gpu": [Color(.88, .62, .06), Color(.08, .08, .09)],

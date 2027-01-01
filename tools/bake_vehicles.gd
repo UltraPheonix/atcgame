@@ -1,6 +1,6 @@
 extends SceneTree
 ## Offline step after tools/make_vehicles.py: joins the parts of every vehicle into one mesh with coarser levels for the distance, assets/vehicles/whole/<kind>.res
-## (everything, stowed) and <kind>_solid.res (body and wheels, for when something on it is raised). godot --headless --script res://vehicles/bake_vehicles.gd
+## (everything, stowed) and <kind>_solid.res (body and wheels, for when something on it is raised). godot --headless --script res://tools/bake_vehicles.gd
 const Vis := preload("res://vehicles/ground_vehicle.gd")
 ## By how many metres a surface may leave its place. The card takes a level as soon as SURE times that much is less than a dot of the picture: 1.2 cm from 45 m on, 25 cm beyond 900 m.
 ## The last one is for the small pictures of the security cameras, which take three dots for one.
