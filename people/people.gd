@@ -31,6 +31,9 @@ const MUGS := {"walter": Color(0.16, 0.24, 0.30), "ingrid": Color(0.80, 0.78, 0.
 const TALK := [["Long day?", "Ask me again at six."], ["Is there still coffee?", "I just made some."], ["The wind is turning, I think.", "It said so this morning."], ["Did you sleep?", "A little."], ["That one climbed nicely.", "Empty, I guess."], ["Busy hour coming up.", "I saw the list."],
 	["The heating is loud again.", "Olav knows about it."], ["You take the late break?", "If you do not mind."], ["Quiet on your side?", "For now."], ["Nice light out there.", "It never gets old."]]
 
+## The top room, the stairs and the radar room as one plan: name -> [height, where, how far down one feels]
+const CAB := {"cab": [50.0, Rect2(-7, -7, 14, 14)], "stairs": [50.0, Rect2(-1.5, 2.95, 4.4, 1.05), 4.4], "lower": [47.4, Rect2(-4.6, 2.95, 3.2, 1.05), 2.2], "radar": [45.5, Rect2(-7, -7, 14, 14)]}
+
 static var it: People
 static var boss: RefCounted = null           ## boss/around/crew.gd on an evening with a boss: then the brain says who is where, and here they only walk, sit and talk
 
@@ -57,6 +60,7 @@ var _light_t := 0.0
 var _voice := {}                             ## person id -> AudioStreamPlayer3D
 var _wait_voice := []
 var _floors := {}                            ## level -> PeopleWays
+var _ask: Array[PeopleWays] = []             ## plans somebody waits for before he sets off, see can_walk()
 var _cam := Vector3.ZERO                     ## the player's eyes in tower space
 var _cam_f := Vector3.FORWARD
 var _room := &"cab"
@@ -67,7 +71,7 @@ func _ready() -> void:
 	if tower == null: set_process(false); return
 	Bus.shift_started.connect(func(_c): begin()); Bus.staffing_changed.connect(_staffing); Bus.transmission_started.connect(_on_air); Bus.emergency_started.connect(func(ac, _k): _alarm(ac)); Bus.crash.connect(func(a, _b, _p): _alarm(a))
 	Bus.game_state_changed.connect(func(s): if s == Game.State.MENU: clear())
-	ways = PeopleWays.new(tower, {"cab": [50.0, Rect2(-7, -7, 14, 14)], "stairs": [50.0, Rect2(-1.5, 2.95, 4.4, 1.05), 4.4], "lower": [47.4, Rect2(-4.6, 2.95, 3.2, 1.05), 2.2], "radar": [45.5, Rect2(-7, -7, 14, 14)]})
+	ways = PeopleWays.new(tower, CAB)
 
 func _exit_tree() -> void: if it == self: it = null
 
@@ -111,7 +115,7 @@ func begin() -> void:
 	elif not Startup.it.opened.is_connected(_opened): Startup.it.opened.connect(_opened)      # asked here and not in _ready: the consoles come to life after the people
 
 func clear() -> void:
-	open = false; _todo.clear(); _wait_voice.clear(); borrowed.clear(); _away_t.clear(); _taking = &""; _sit_next = {}; _next_talk = randf_range(15.0, 40.0)
+	open = false; _todo.clear(); _ask.clear(); _wait_voice.clear(); borrowed.clear(); _away_t.clear(); _taking = &""; _sit_next = {}; _next_talk = randf_range(15.0, 40.0)
 	for p: Coworker in all.values(): p.desk = &""; p.job = ""; p.cross = 0.0; p.grin = 0.0; for k: String in p.props.keys(): p._carry(k, 1, false)
 	for p: Coworker in all.values(): p.set_meta("order", {}); p.set_meta("chat", 0); _body(p, false); p.leave_building(); p.tired = randf_range(0.05, 0.3)
 	for m: Node in mugs.values(): m.queue_free()
@@ -336,6 +340,7 @@ func _travel(p: Coworker, lv: StringName) -> void:
 			var l: TowerLift = tower.floors.lift; var here: StringName = &"11" if from == &"12" else from
 			p.then([{"do": "turn", "yaw": PI}, {"do": "call", "fn": func(): l.call_to(here)}, {"do": "wait", "secs": 25.0, "until": func(): return l.at == here and l.state == "open"}, {"do": "call", "fn": func(): if not (l.at == here and l.state == "open"): p.set_meta("no_lift", true)},
 				{"do": "shift", "to": Vector3(-5.15, y, 4.95), "yaw": PI, "secs": 1.9}, {"do": "turn", "yaw": 0.0}, {"do": "wait", "secs": 14.0, "until": func(): return l.at != here or l.state in ["shut", "moving"]}])
+	if lv != &"out": _want(lv)                                         # known by the time he gets there
 	var secs := 14.0 + 0.7 * absf(TowerFloors.FLOOR.get(from, -40.0) - TowerFloors.FLOOR.get(lv, -40.0)) if stairs else 7.0 + 0.12 * absf(TowerFloors.FLOOR.get(from, -40.0) - TowerFloors.FLOOR.get(lv, -40.0))
 	if lv == &"out": p.then([{"do": "gone", "secs": 0.2, "fn": func(q: Coworker): q.visible = false; q.state = Coworker.AWAY}]); return
 	p.then([{"do": "gone", "secs": secs, "fn": _arrive.bind(&"11" if lv == &"12" else lv)}])
@@ -344,12 +349,18 @@ func _travel(p: Coworker, lv: StringName) -> void:
 func _arrive(p: Coworker, lv: StringName) -> void:
 	if lv == &"12": lv = &"11"                                        # the lift ends one floor below the top room, the rest are stairs
 	var y: float = TowerFloors.FLOOR[lv]; var l: Variant = tower.floors.lift if tower.floors != null else null
-	if lv != &"11" and lv != &"12": _map(lv)
+	_want(lv)
 	if l != null and TowerLift.live() and level_of(_cam) == lv:
 		p.place_kept(Vector3(-5.15, y, 4.95), 0.0); l.call_to(lv); p.plan = [{"do": "wait", "secs": 20.0, "until": func(): return l.at == lv and l.state == "open"}, {"do": "shift", "to": Vector3(-5.15, y, 3.35), "yaw": 0.0, "secs": 1.9}] + p.plan
 	else: p.place_kept(Vector3(-3.3, y, 3.35) if l != null else Vector3(-3.6, y, 3.35), PI * 0.5 if lv == &"11" else 0.0)
 	_body(p, true)
 
+func _plan_of(lv: StringName) -> PeopleWays: return ways if lv in [&"12", &"11"] else floor_map(lv)
+## Somebody will walk there soon: this floor is felt out next, some of it in every picture
+func _want(lv: StringName) -> void: var w := _plan_of(lv); if not w.ready and not w in _ask: _ask.append(w)
+## May he set off, or is his floor still being felt out? All of it at once would hold up the picture for a fifth of a second, and nobody has asked for this walk: so he waits
+func can_walk(p: Vector3) -> bool: var lv := level_of(p); _want(lv); return _plan_of(lv).ready
+## The whole plan now, whatever it costs: for whoever cannot wait
 func _map(lv: StringName) -> PeopleWays:
 	var m := floor_map(lv); if not m.ready: m.work(1e9)
 	return m
@@ -463,6 +474,7 @@ func _alarm(ac: Variant) -> void:
 func _think(p: Coworker) -> void:
 	if not p.is_free() or p.act != "" or p.speaking > 0.0: return
 	if boss != null and boss.think(p): return
+	if p.state == Coworker.AWAY: return                               # not in the house: no coffee for him, and no way to it
 	if p.state == Coworker.SIT and p.desk != &"":
 		p.busy = PanelCommon.workload(p.desk) if WORKED.has(p.desk) else 0.25; var calm := 1.0 - p.busy; var w := {"type": 2.5, "scan": 3.2, "window": 1.6 if level_of(p.at) == &"12" else 0.4, "touch": 1.2 + p.busy, "lounge": 1.6 * calm + p.tired, "stretch": 0.10 * calm + 0.35 * p.tired, "drink": 0.45 * calm if _alarm_t <= 0.0 else 0.0}
 		var s := 0.0; for k: String in w: s += w[k]
@@ -516,7 +528,9 @@ func _later(d: float) -> void:
 # ------------------------------------------------------------------ every frame
 func _process(d: float) -> void:
 	if tower == null or ways == null: return
-	if not ways.ready and open: ways.work(1.2)
+	if open and not _ask.is_empty():
+		if _ask[0].work(3.0): _ask.pop_front()
+	elif open and not ways.ready: ways.work(1.2)
 	if not open or Game.state == Game.State.PAUSED: return
 	if boss != null: boss.tick(d)
 	var t0 := Time.get_ticks_usec(); d = minf(d, 0.1); _frame += 1; var cam := get_viewport().get_camera_3d(); _alarm_t = maxf(_alarm_t - d, 0.0)

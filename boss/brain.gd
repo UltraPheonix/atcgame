@@ -73,6 +73,7 @@ var _sec := 0.0
 var _five := 0.0
 var _ten := 0.0
 var _min := 60.0
+var _look := false                       ## the machines have to be looked at, see tick()
 var _later: Array = []
 var _dec := 1
 var _dirty := {}
@@ -110,11 +111,15 @@ func tick(dt: float) -> void:
 	channels.tick(dt); staff.tick(dt); incidents.tick(dt); if incidents.minds != null: incidents.minds.tick(dt)
 	if incidents.found != null: incidents.found.tick(dt)
 	ops.tick(dt); after.tick(dt); upkeep.work(dt); _fx.clear(); if _mending != 0: _mend(dt)
-	if _sec >= 1.0:
+	var second := _sec >= 1.0; var five := _five >= 5.0
+	if second:
 		var s := _sec; _sec = 0.0; clerk.tick(s); w.quiet(); w.desk_count(); w.flow(s); runways.tick(s); ramp.tick(s); talk.tick(s); day.tick(s); phones.tick(s); _ask(s); director.tick(s); if incidents.spare != null: incidents.spare.play()
 		lesson.tick(s); if bot != null: bot.tick(s)
-	if _five >= 5.0: gates.tick(_five); upkeep.tick(_five); plants.step(_five); director.watch(); _five = 0.0; gates.plan()
-	if _ten >= 10.0: _ten = 0.0; systems.sample(); gates.refresh()
+	if five: gates.tick(_five); upkeep.tick(_five); plants.step(_five); director.watch(); _five = 0.0; gates.plan()
+	if _ten >= 10.0: _ten = 0.0; _look = true; gates.refresh()
+	# One tick is one picture, and the look at all machines on top of everything else made the longest one of the evening. It only writes down how they are, for the curves and the arrows, and nobody
+	# decides by that: so it waits for a tick without the work of the second and of the 5 seconds. In fast time a tick is a second or more, and it is done at once.
+	if _look and (dt >= 1.0 or not second and not five): _look = false; systems.sample()
 	if _min <= 0.0: _min += 60.0; incidents.minute(); day.minute(); staff.minute(); touch("figures")
 	for what in _dirty: changed.emit(what)
 	_dirty.clear(); lines.tick()

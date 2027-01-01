@@ -74,7 +74,7 @@ var monitoring := {}                  ## pos -> bool: positions the player liste
 var mix := {}                         ## pos -> {db, bus}: how loud and on which side a frequency is while somebody hears several at once (boss/ear.gd)
 var hush_until := {}                  ## pos -> time in `now`: "all stations, stop transmitting". Until then only those in trouble call
 var error_rate := 0.04
-var now := 0.0                        ## simulated seconds, never goes backwards
+var now := 0.0                        ## simulated seconds since this shift began; within it, it never goes backwards
 var execute := func(ac: Aircraft, cmd: Dictionary) -> Variant: return Sim.execute(ac, cmd)   ## how a pilot acts on a command; tests replace it
 var voices: RadioVoices
 var atis_playing := false
@@ -275,9 +275,10 @@ func waiting_time(ac: Aircraft) -> float:
 	return now - _waiting[ac.id].since if _waiting.has(ac.id) else -1.0
 
 func stop_all() -> void:
+	now = 0.0      # everything that counts by this clock goes, so it begins again as well: the same shift stays the same, however long the game has been running
 	for p in channels:
 		var c: Channel = channels[p]; var m: Dictionary = c.cur
-		c.dead = ""; c.queue.clear(); c.cur = {}; c.item = {}; c.reply = {}; c.left = 0.0; c.gap = 0.0; c.load = 0.0; c.blocked_at = -999.0
+		c.dead = ""; c.queue.clear(); c.cur = {}; c.item = {}; c.reply = {}; c.left = 0.0; c.gap = 0.0; c.load = 0.0; c.blocked_at = -999.0; c.worked = -999.0
 		if not m.is_empty(): Bus.transmission_ended.emit(m) # nobody may be left showing a lit transmit lamp
 		if c.speaker != null: c.speaker.hush()
 	for d in [_errors, _waiting, _stood, _again, _asked, _contacted, _greeted, _last_cmds, _last_call, _declared, _count, hush_until]: d.clear()

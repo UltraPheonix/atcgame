@@ -209,6 +209,7 @@ func stop() -> void:
 	if not _step.is_empty() and _step.do in ["walk", "act", "wait", "turn"]: _step = {}; path = PackedVector3Array(); speed = 0.0
 
 func _begin() -> void:
+	if plan[0].do == "walk" and not people.can_walk(at): speed = 0.0; return      # the floor is still being felt out: he stands or sits for a moment longer
 	_step = plan.pop_front(); _st = 0.0
 	match _step.do:
 		"walk":
