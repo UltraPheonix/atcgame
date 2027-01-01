@@ -59,7 +59,8 @@ func _colour(a: SmallPlane) -> Color: return BAD if a.want == "silent" else WAIT
 
 ## Everybody at the place he spoke of last. The older the word, the wider the ring around it. Who is further out than this map stands at its edge.
 func _people(f: SmallField) -> void:
-	_spots = {}; var used: Array[Rect2] = [Rect2(spot(SmallField.YOU) - Vector2(16, 6), Vector2(32, 28)), Rect2(64, 236, 316, 20), Rect2(174, 272, 20, 16), Rect2(332, 272, 20, 16)]; for a in f.planes: if a.said.at >= 0.0: used.append(Rect2(_edge(spot(a.said.p)) - Vector2(4, 4), Vector2(9, 9)))
+	_spots = {}; var used: Array[Rect2] = [Rect2(spot(SmallField.YOU) - Vector2(16, 6), Vector2(32, 28)), Rect2(64, 236, 316, 20), Rect2(174, 272, 20, 16), Rect2(332, 272, 20, 16)]; if f.holder != "": used.append(Rect2(150, 220, 146, 16))
+	for a in f.planes: if a.said.at >= 0.0: used.append(Rect2(_edge(spot(a.said.p)) - Vector2(4, 4), Vector2(9, 9)))
 	for a in f.planes:
 		if a.said.at < 0.0: continue
 		var real := spot(a.said.p); var at := _edge(real); var c := _colour(a); var old := f.t - float(a.said.at); var moving: bool = a.phase not in [&"parked", &"holding", &"vacated", &"lineup", &"stuck"]; _spots[a.cs] = at

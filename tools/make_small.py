@@ -394,7 +394,7 @@ def extra():
     GROUP[0] = 'fuel_farm'; flat(268, -222, 292, -206, .036, 'paving')
     cyl((273.5, -214, 2.0), (284.5, -214, 2.0), 1.5, 'mug', 32); [cyl((x, -214, 2.0), (x + s * .35, -214, 2.0), 1.5, 'mug', 32, .9) for x, s in ((273.5, -1), (284.5, 1))]; [box((279 + q, -214, .45), (.35, 2.4, .9), 'concrete', .02) for q in (-3.6, 3.6)]; box((279, -212.46, 2.1), (11, .03, .30), 'red'); cyl((279, -214, 3.4), (279, -214, 3.75), .3, 'steel', 16)
     [cyl((x, y, 0), (x, y, 1.05), .07, 'yellow', 10) for x in (271, 276.3, 281.7, 287) for y in (-209.6,)]; box((279, -208.2, .85), (1.5, .7, 1.7), 'red', .05); box((279, -207.83, 1.28), (.9, .03, .42), 'mug', .01); [cyl((279 + s * .84, -208.2, 1.3), (279 + s * .92, -208.2, .5), .03, 'dark', 8) for s in (-1, 1)]; cyl((284.5, -214, 1.0), (284.5, -208.2, .3), .05, 'steel', 8)
-    GROUP[0] = 'isl_hangar'; e = empty((322, -214, 0)); n = 18; R = 11.0; hh = 9.0; A = [(math.cos(math.pi * i / n) * R, 2.2 + math.sin(math.pi * i / n) * 5.4) for i in range(n + 1)]; V = [(x, s * hh, q) for x, q in A for s in (-1, 1)]; mesh(V, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)], 'club', par=e)
+    GROUP[0] = 'isl_hangar'; e = empty((322, -214, 0)); n = 18; R = 11.0; hh = 9.0; A = [(math.cos(math.pi * i / n) * R, 2.2 + math.sin(math.pi * i / n) * 5.4) for i in range(n + 1)]; V = [(x, s * hh, q) for x, q in A for s in (-1, 1)]; mesh(V, [(2 * i + 1, 2 * i + 3, 2 * i + 2, 2 * i) for i in range(n)], 'club', par=e)
     for s in (-1, 1): box((s * R, 0, 1.1), (.12, hh * 2, 2.2), 'club', par=e); mesh([(x, s * hh, q) for x, q in A] + [(-R, s * hh, 0), (R, s * hh, 0)], [tuple(range(n + 3)) if s < 0 else tuple(reversed(range(n + 3)))], 'club', par=e)
     for i in range(6): box((-7.6 + i * 3.04, hh + .1 + .12 * (i % 2), 2.35), (2.98, .1, 4.7), 'mug', .02, par=e); [box((-7.6 + i * 3.04 + q, hh + .17 + .12 * (i % 2), 2.35), (.05, .05, 4.6), 'steel', par=e) for q in (-.9, 0, .9)]
     box((0, hh + .2, 4.85), (18.6, .3, .22), 'steel', par=e); flat(262, -198, 334, -186, z - .004, 'taxi'); flat(311, -205, 333, -197, z - .006, 'taxi'); flat(262, -200.5, 336, -183.5, z - .016, 'shoulder')
@@ -402,7 +402,7 @@ def extra():
     GROUP[0] = 'isl_approach'
     for k in range(1, 13):
         x = 980 + k * 30; zz = 0 if x < 1090 else -6; cyl((x, 0, zz), (x, 0, .5 if x < 1040 else 1.6), .09, 'yellow', 8); box((x, 0, .55 if x < 1040 else 1.65), (.25, 5.2 if k != 10 else 30, .14), 'yellow', .02); [cyl((x, y, zz), (x, y, 1.6), .09, 'yellow', 8) for y in ((-12, -6, 6, 12) if k == 10 else ())]
-    GROUP[0] = 'isl_radar'; rx, ry = -104, -226; box((rx + 3.4, ry, 1.3), (3, 2.6, 2.6), 'render', .03); box((rx + 3.4, ry, 2.68), (3.4, 3, .14), 'roof'); hh = 13.0
+    GROUP[0] = 'isl_radar'; rx, ry = -126, -150; box((rx + 3.4, ry, 1.3), (3, 2.6, 2.6), 'render', .03); box((rx + 3.4, ry, 2.68), (3.4, 3, .14), 'roof'); hh = 13.0
     for a in range(4):
         c, s = ((-1, -1), (1, -1), (1, 1), (-1, 1))[a]; c2, s2 = ((1, -1), (1, 1), (-1, 1), (-1, -1))[a]; P = lambda q, u, v: (rx + u * (1.1 - .65 * q), ry + v * (1.1 - .65 * q), q * hh); cyl(P(0, c, s), P(1, c, s), .06, 'steel', 8)
         for i in range(7): q0, q1 = i / 7, (i + 1) / 7; cyl(P(q0, c, s), P(q1, c2, s2), .03, 'steel', 6); cyl(P(q1, c, s), P(q1, c2, s2), .03, 'steel', 6)

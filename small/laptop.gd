@@ -142,7 +142,7 @@ func _bank(s: SmallStation) -> void:
 func _choice(x: float, y: float, w: float, t: String, on: bool, f: Callable) -> void: plate(x, y, w, 28, BLUE if on else FACE, on); text(x + w / 2, y + 6, t, "sans12b" if on else "sans12", Color.WHITE if on else DK, "c"); hit(x, y, w, 28, f, true)
 
 # ------------------------------------------------------------------ F4
-const PLACE := {"stands_remote": Rect2(262, 206, 58, 38), "stands_ga": Rect2(250, 253, 34, 28), "waiting_room": Rect2(212, 292, 16, 14), "fuel_farm": Rect2(262, 288, 20, 16), "isl_hangar": Rect2(290, 284, 26, 20), "isl_approach": Rect2(317, 186, 17, 14), "isl_radar": Rect2(84, 286, 14, 16), "ground_desk": Rect2(64, 244, 28, 28), "runway_long": Rect2(18, 180, 20, 26), "surface_radar": Rect2(108, 214, 26, 20), "ils_south": Rect2(304, 180, 26, 26), "terminal": Rect2(140, 282, 84, 24)}
+const PLACE := {"stands_remote": Rect2(262, 206, 58, 38), "stands_ga": Rect2(250, 253, 34, 28), "waiting_room": Rect2(212, 292, 16, 14), "fuel_farm": Rect2(262, 288, 20, 16), "isl_hangar": Rect2(290, 284, 26, 20), "isl_approach": Rect2(317, 186, 17, 14), "isl_radar": Rect2(82, 246, 14, 16), "ground_desk": Rect2(64, 244, 28, 28), "runway_long": Rect2(18, 180, 20, 26), "surface_radar": Rect2(108, 214, 26, 20), "ils_south": Rect2(304, 180, 26, 26), "terminal": Rect2(140, 282, 84, 24)}
 func _build(s: SmallStation) -> void:
 	plate(10, 34, 330, 408, WATER, true); fill(PackedVector2Array([Vector2(14, 172), Vector2(60, 128), Vector2(150, 112), Vector2(260, 116), Vector2(330, 140), Vector2(334, 250), Vector2(318, 312), Vector2(220, 334), Vector2(120, 326), Vector2(44, 300), Vector2(16, 252)]), LAND, Color("6c7a52"))
 	box(40, 184, 276, 18, Color("6d6d68"), DK); for i in 12: box(54 + i * 21, 192, 10, 2, Color("e8e8e0"))

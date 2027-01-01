@@ -62,7 +62,7 @@ func _plants() -> void:
 		for i in int(wide * 0.7): bush.call(cx + r.randfn(0, 0.8) * wide, minf(cz + r.randfn(0, 0.7) * minf(wide, 18.0), 374.0), 1.6)
 	for i in 15: tree.call(36.0 + i * 9.4 + r.randfn(0, 0.9), 268.5 + r.randfn(0, 0.8), 1.0, 0.0)
 	for i in 70: bush.call(-146.0 + i * 1.95, 249.5 + r.randfn(0, 0.3), 0.8)
-	for c: Array in [[-96.0, 214.0, 0.3], [-112.0, 226.0, 0.1], [300.0, 226.0, 0.5]]: for i in 7: tree.call(c[0] + r.randfn(0, 6.0), c[1] + r.randfn(0, 4.0), 0.95, c[2])
+	for c: Array in [[-104.0, 216.0, 0.3], [-124.0, 227.0, 0.1], [352.0, 222.0, 0.5]]: for i in 7: tree.call(c[0] + r.randfn(0, 6.0), c[1] + r.randfn(0, 4.0), 0.95, c[2])
 	for i in 110: bush.call(r.randf_range(-1000.0, 1000.0), r.randf_range(-176.0, -150.0), 1.3)
 	plants.grow(); var out := []
 	for e: Array in [[-920.0, 18.9, 920.0, 18.9], [-165.0, 97.0, -165.0, 20.0], [-148.0, 92.0, -148.0, 20.0], [-148.0, 96.0, 790.0, 96.0], [-166.0, 114.2, 62.0, 114.2], [82.0, 114.2, 560.0, 114.2], [-3.4, 139.0, -3.4, 207.0], [-3.0, 138.5, 62.0, 138.5], [82.0, 138.5, 203.0, 138.5], [-150.0, 238.6, -66.0, 238.6], [-150.0, 245.5, 38.0, 245.5], [-64.5, 192.0, -64.5, 238.0], [-55.5, 192.0, -55.5, 238.0]]:
@@ -151,7 +151,7 @@ func _smokes(f: SmallField) -> void:
 		if a.trouble != "engine!" or a.phase == &"parked" or f.truck.hook == a.cs or a.p.length() > 9000.0: continue
 		var down: bool = a.phase == &"stuck"; if down and f.engine.p.distance_to(a.p) < 60.0: continue
 		var nose := Vector3(a.p.x + a.dir.x * 1.9, a.alt + 1.3, a.p.y + a.dir.y * 1.9); var k := randf_range(0.10, 0.20)
-		_smoke.spawn(nose, Vector3(a.dir.x, 0.0, a.dir.y) * (0.0 if down else a.v * 0.25) + Vector3(randf_range(-0.4, 0.4), 1.1 if down else 0.2, randf_range(-0.4, 0.4)), 4.5 if down else 3.2, 0.5, 4.5 if down else 3.4, Color(k, k, k, 0.50 if down else 0.38), FieldPuffs.SMOKE)
+		_smoke.spawn(nose, Vector3(a.dir.x, 0.0, a.dir.y) * (0.0 if down else a.v * 0.25) + Vector3(randf_range(-0.4, 0.4), 1.7 if down else 0.2, randf_range(-0.4, 0.4)), 7.5 if down else 3.6, 0.8, 9.0 if down else 4.2, Color(k, k, k, 0.62 if down else 0.42), FieldPuffs.SMOKE)
 
 ## Gulls: two bent wings each. They sit in a loose crowd on the runway; when the truck comes they go up together and out over the water.
 const GULLS := 38
@@ -168,7 +168,7 @@ func _fly(f: SmallField, d: float) -> void:
 	_flock.visible = here or _up > 0.0 and _up < 1.0; if not _flock.visible: return
 	var t := Time.get_ticks_msec() * 0.001
 	for i in GULLS:
-		var k := fmod(i * 0.618, 1.0); var q := fmod(i * 0.381, 1.0); var p := Vector3(f.birds.x + (k - 0.5) * 46.0, 0.16, (q - 0.5) * 20.0); var u := clampf(_up * 1.35 - k * 0.35, 0.0, 1.0); var turn := k * TAU + t * 0.05 * (q - 0.5); var flap := 0.12
+		var k := fmod(i * 0.7549 + 0.13, 1.0); var q := fmod(i * 0.5698 + 0.41, 1.0); var p := Vector3(f.birds.x + (k - 0.5) * 34.0, 0.16, (q - 0.5) * 22.0); var u := clampf(_up * 1.35 - k * 0.35, 0.0, 1.0); var turn := k * TAU + t * 0.05 * (q - 0.5); var flap := 0.12
 		if u > 0.0: var w := u * u * (3.0 - 2.0 * u); p += Vector3((q - 0.5) * 190.0 * w + sin(t * 0.7 + i) * 9.0 * w, 34.0 * sin(minf(u * 2.0, 1.0) * PI * 0.5) + sin(t + i) * 2.0 * w, -330.0 * w); turn = (q - 0.5) * 0.9; flap = 1.0 + 0.55 * sin(t * (11.0 + 3.0 * q) + i * 1.7)
 		var s := 1.0 if u > 0.0 else 0.62; _flock.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(s if u > 0.0 else 0.34, flap * 2.2, s)), p))
 func _cry(f: SmallField) -> void: Audio.play_at("field_gull_%d" % randi_range(1, 5), AT + Vector3(f.birds.x + randf_range(-20, 20), 3.0, 0.0))

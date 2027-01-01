@@ -8,9 +8,6 @@ const P := {
 	# A script that does not exist yet is shown as black glass with its name.
 	# the two glasses of a desk: the map with everybody on it (panels/work.gd), and beside it the radio (panels/command.gd with talk_page.gd). What is chosen on one is chosen on the other
 	# the one desk of the small tower (small/station.gd)
-	"firm_money": {"script": "res://panels/firm_money.gd", "res": Vector2i(1920, 1080), "size": Vector2(0.60, 0.3375), "ctx": {}, "title": "Money"},
-	"firm_people": {"script": "res://panels/firm_people.gd", "res": Vector2i(1920, 1080), "size": Vector2(0.60, 0.3375), "ctx": {}, "title": "People"},
-	"firm_wall": {"script": "res://panels/firm_wall.gd", "res": Vector2i(2560, 1080), "size": Vector2(2.40, 1.0125), "ctx": {}, "title": "The whole airport"},
 	"small_tower": {"script": "res://small/tower_pc.gd", "res": Vector2i(1280, 960), "size": Vector2(0.372, 0.279), "ctx": {}, "title": "Tower"},
 	"small_laptop": {"script": "res://small/laptop.gd", "res": Vector2i(1280, 960), "size": Vector2(0.285, 0.214), "ctx": {}, "title": "Laptop"},
 	"small_radio": {"script": "res://small/radio_lcd.gd", "res": Vector2i(640, 160), "size": Vector2(0.06, 0.015), "ctx": {}, "title": "Radio"},

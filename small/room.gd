@@ -75,9 +75,9 @@ static func inside(n: String, mapped: bool) -> Material:
 	m.set_shader_parameter("noise", load("res://assets/airfield/noise.png")); m.set_shader_parameter("sky_map", load(DIR + "room_sky.png"))
 	if d[0] != "": m.set_shader_parameter("blank", 0.0); m.set_shader_parameter("pic", load("res://assets/photo/%s_a.webp" % d[0])); m.set_shader_parameter("relief", load("res://assets/photo/%s_n.webp" % d[0])); var q: Vector2 = Vector2.ONE / float(Photo.SIZE.get(d[0], 1.0)); m.set_shader_parameter("per", q)
 	_made[key] = m; return m
-static func picture(n: String) -> Material:
-	var key := "pic " + n; if _made.has(key): return _made[key]
-	var m := ShaderMaterial.new(); m.shader = load("res://small/inside.gdshader"); m.set_shader_parameter("pic", load(DIR + n + ".png")); m.set_shader_parameter("blank", 0.0); m.set_shader_parameter("deep", 0.0); m.set_shader_parameter("mapped", 1.0); m.set_shader_parameter("worn", 0.0); m.set_shader_parameter("sky_map", load(DIR + "room_sky.png")); _made[key] = m; return m
+static func picture(n: String, mapped: bool) -> Material:
+	var key := "pic %s %s" % [n, mapped]; if _made.has(key): return _made[key]
+	var m := ShaderMaterial.new(); m.shader = load("res://small/inside.gdshader"); m.set_shader_parameter("pic", load(DIR + n + ".png")); m.set_shader_parameter("blank", 0.0); m.set_shader_parameter("deep", 0.0); m.set_shader_parameter("mapped", 1.0 if mapped else 0.0); m.set_shader_parameter("worn", 0.0); m.set_shader_parameter("sky_map", load(DIR + "room_sky.png")); _made[key] = m; return m
 ## The photographs of asphalt and concrete are grey, 0.216 on average; the others carry their own brightness.
 static func toned(pic: String, c: Color) -> Color:
 	if not pic in ["tar", "tar_old", "apron", "gravel", "cast", "zinc", "felt_roof"]: return c
@@ -114,7 +114,7 @@ func build(s: SmallStation) -> SmallRoom:
 		if n == "lens": mats.lens = glow(Color("9aa4a8"), 1.0); mats.lens.roughness = 0.1; mats.lens.emission_enabled = false; return mats.lens
 		if n == "pilot": return _pilot[int(String(g.name).right(1))]
 		if n in ["led", "led_amber"]: return glow(Color("5fd06a") if n == "led" else Color("f0a030"), 2.5)
-		if n.begins_with("face_") or n.begins_with("label_"): return picture(n)
+		if n.begins_with("face_") or n.begins_with("label_"): return picture(n, g.name == "room")
 		return inside(n, g.name == "room"))
 	for g: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false): node[String(g.name)] = g; g.layers = 2; g.set_meta("home", g.transform)
 	_solid(out, r); _screens(); _things(); _light_up(); return self
