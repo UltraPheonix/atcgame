@@ -36,7 +36,7 @@ func _mesh_node(mesh: Mesh, mat: Material, shadows := false) -> MeshInstance3D:
 
 ## Which of the sectors in the file are drawn together: enough pieces that what lies behind the eye drops out, few enough that the tower's view to the north is three of them.
 const WOODS := [[2, 3, 4], [5, 6], [7, 8, 9], [23, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22]]      ## twelve sectors near the airport, twelve far out
-const TOWNS := [[6, 7, 0, 1], [2, 3], [4, 5]]                                                                    ## eight sectors, the north nearly empty
+const TOWNS := [[6, 7, 0, 1], [2], [3], [4], [5]]                                                                ## eight sectors, the north nearly empty; the four full ones each alone: two together were a box around the tower
 
 ## One MultiMeshInstance3D per group of sectors.
 func _multi(key: String, mesh: Mesh, mat: Material, colors: bool, custom: bool, shadow_chunks := 0, aabb := AABB(), groups := [[0]]) -> Array:
