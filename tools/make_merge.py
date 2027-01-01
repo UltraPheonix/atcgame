@@ -88,6 +88,20 @@ def merge(path):
         f, k = where[m]; c = p["COLOR_0"].copy(); top = {np.uint8: 255, np.uint16: 65535}.get(c.dtype.type, 1.0); c = c if c.shape[1] == 4 else np.hstack([c, np.zeros((len(c), 1), c.dtype)]); c[:, 3] = round(top * k / 255) if top > 1 else k / 255
         out.setdefault(g + "__fam_" + f, []).append({**p, "COLOR_0": c})
     for g, l in casters.items(): q, i, was = shade(l); out[g + "__shade"] = [{"POSITION": q, "i": i}]; print(f"  {g}: {len(l)} meshes throw their shadow as one, {was} triangles -> {len(i) // 3}")
+    for n, l in out.items():
+        off = np.cumsum([0] + [len(p["POSITION"]) for p in l]); out[n] = {**{k: np.concatenate([p[k] for p in l]) for k in l[0] if k != "i"}, "i": np.concatenate([p["i"] + o for p, o in zip(l, off)])}
+    extra["merged"] = 1; extra["grain"] = 1; size = save(path, j, out); print(f"{name}: {had} meshes -> {len(out)}, {len(body) // 1024} -> {size // 1024} KB, {time.time() - t0:.0f} s")
+
+def load(path):
+    """The file and its meshes as {name: {POSITION, NORMAL, ..., i}}; only for models that stand where they are made."""
+    j, body = read(path); out = {}
+    for nd in j["nodes"]:
+        if "mesh" not in nd: continue
+        assert not any(k in nd for k in ("translation", "rotation", "scale", "matrix")) and len(j["meshes"][nd["mesh"]]["primitives"]) == 1, nd["name"]; p = j["meshes"][nd["mesh"]]["primitives"][0]
+        out[nd["name"]] = {**{k: view(j, body, v) for k, v in p["attributes"].items()}, "i": view(j, body, p["indices"]).reshape(-1).astype(np.uint32)}
+    return j, out
+
+def save(path, j, out):
     js = {"asset": j["asset"], "scene": 0, "scenes": [{"nodes": list(range(len(out)))}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": [], "buffers": [], "materials": []}; blob = bytearray(); mats = {}
     if j.get("extensionsUsed"): js["extensionsUsed"] = j["extensionsUsed"]
     def put(a, kind, target, norm=False):
@@ -96,12 +110,13 @@ def merge(path):
         if norm: d["normalized"] = True
         if kind == "VEC3" and target == 34962: d["min"], d["max"] = a.min(0).tolist(), a.max(0).tolist()
         js["accessors"].append(d); return len(js["accessors"]) - 1
-    for n, l in out.items():
-        keys = [k for k in l[0] if k != "i"]; A = {k: np.concatenate([p[k] for p in l]) for k in keys}; off = np.cumsum([0] + [len(p["POSITION"]) for p in l]); i = np.concatenate([p["i"] + o for p, o in zip(l, off)]); i = i.astype(np.uint16 if off[-1] < 65535 else np.uint32)
-        m = n.partition("__")[2]; mats.setdefault(m, len(mats)); at = {k: put(np.ascontiguousarray(v), "VEC%d" % v.shape[1], 34962, k.startswith("COLOR") and v.dtype != np.float32) for k, v in A.items()}
-        js["meshes"].append({"name": n, "primitives": [{"attributes": at, "indices": put(i, "SCALAR", 34963), "material": mats[m]}]}); js["nodes"].append({"name": n, "mesh": len(js["meshes"]) - 1})
-    js["materials"] = [{"name": m, "doubleSided": True} for m in mats]; js["buffers"] = [{"byteLength": len(blob)}]; extra["merged"] = 1; extra["grain"] = 1; t = json.dumps(js, separators=(",", ":")).encode(); t += b" " * (-len(t) % 4); blob += b"\0" * (-len(blob) % 4)
-    open(path, "wb").write(struct.pack("<4sII", b"glTF", 2, 28 + len(t) + len(blob)) + struct.pack("<I4s", len(t), b"JSON") + t + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob)); print(f"{name}: {had} meshes -> {len(out)}, {len(body) // 1024} -> {len(blob) // 1024} KB, {time.time() - t0:.0f} s")
+    for n, p in out.items():
+        i = p["i"].reshape(-1, 1).astype(np.uint16 if len(p["POSITION"]) < 65535 else np.uint32); m = n.split("__")[1]; mats.setdefault(m, len(mats)); at = {k: put(np.ascontiguousarray(v), "VEC%d" % v.shape[1], 34962, k.startswith("COLOR") and v.dtype != np.float32) for k, v in p.items() if k != "i"}
+        js["meshes"].append({"name": n, "primitives": [{"attributes": at, "indices": put(i, "SCALAR", 34963), **({"material": mats[m]} if "materials" in j else {})}]}); js["nodes"].append({"name": n, "mesh": len(js["meshes"]) - 1})
+    if "materials" in j: js["materials"] = [{"name": m, "doubleSided": True} for m in mats]
+    else: del js["materials"]
+    js["buffers"] = [{"byteLength": len(blob)}]; t = json.dumps(js, separators=(",", ":")).encode(); t += b" " * (-len(t) % 4); blob += b"\0" * (-len(blob) % 4)
+    open(path, "wb").write(struct.pack("<4sII", b"glTF", 2, 28 + len(t) + len(blob)) + struct.pack("<I4s", len(t), b"JSON") + t + struct.pack("<I4s", len(blob), b"BIN\0") + bytes(blob)); return len(blob)
 
 if __name__ == "__main__":
     for f in sys.argv[1:] or [os.path.join(ROOT, "assets", k) for k in FILES]: merge(f)

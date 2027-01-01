@@ -47,9 +47,11 @@ func _mat(n: String) -> Material:
 	mats.inner[key] = m; return m
 
 func _piece(group: String) -> void:
+	var all: Array[MeshInstance3D] = []
 	for q: Array in _parts.get(group, []):
-		var m := MeshInstance3D.new(); m.mesh = q[1]; m.name = group + "_" + q[0]; m.material_override = _mat(q[0]); m.layers = 2; m.visibility_range_end = 900.0; add_child(m)
+		var m := MeshInstance3D.new(); m.mesh = q[1]; m.name = group + "_" + q[0]; m.material_override = TowerShade.grey() if q[0] == "shade" else _mat(q[0]); m.layers = 2; m.visibility_range_end = 900.0; add_child(m); all.append(m)
 		if q[0] in QUIET: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	TowerShade.brought(all)
 
 ## Between the faces: a clock with hands on the left, three lamps on the right that are seen out of the corner of an eye.
 const CASE := 0.0415

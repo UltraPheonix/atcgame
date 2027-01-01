@@ -106,10 +106,14 @@ func add(o: AfKit, t: Transform3D) -> void:
 
 func tris() -> int: return ix.size() / 3
 
-func mesh() -> ArrayMesh:
-	var a := []; a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_COLOR] = c; a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_TEX_UV2] = uv2; a[Mesh.ARRAY_INDEX] = ix
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, material()); return m
+## coarse: plainer versions for further away, [[kit, metres by which it is off], ...], finest first. The engine takes the next one where that is about a pixel, nearer or further with the binoculars.
+func mesh(coarse := []) -> ArrayMesh:
+	var a := []; a.resize(Mesh.ARRAY_MAX); var all := self; var lods := {}
+	if coarse.size() > 0:
+		all = AfKit.new(); all.add(self, Transform3D.IDENTITY)
+		for q: Array in coarse: var from := all.ix.size(); all.add(q[0], Transform3D.IDENTITY); lods[float(q[1])] = all.ix.slice(from); all.ix.resize(from)
+	a[Mesh.ARRAY_VERTEX] = all.v; a[Mesh.ARRAY_NORMAL] = all.n; a[Mesh.ARRAY_COLOR] = all.c; a[Mesh.ARRAY_TEX_UV] = all.uv; a[Mesh.ARRAY_TEX_UV2] = all.uv2; a[Mesh.ARRAY_INDEX] = all.ix
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods); m.surface_set_material(0, material()); return m
 
 func node(nm: String, shadow := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new(); mi.name = nm; mi.mesh = mesh()
@@ -121,10 +125,13 @@ func spread(nm: String) -> MeshInstance3D:
 	shade(); return node(nm, false)
 
 const SQUARE := 400.0
+const SHADES := "res://assets/airfield/shade.glb"
+static var gather := false              ## only tests/airfield_shade_test.gd puts the shade together, the game has it ready
 static var _shade := {}                ## square -> [points, indices, point -> index]
 
 ## Adds the triangles to the common shade, at every one of these places.
 func shade(at: Array = [Transform3D.IDENTITY]) -> void:
+	if not gather: return
 	for t: Transform3D in at:
 		var p := t * v
 		for i in range(0, ix.size(), 3):
@@ -134,20 +141,22 @@ func shade(at: Array = [Transform3D.IDENTITY]) -> void:
 				if k < 0: k = q[0].size(); q[0].append(o); q[2][o] = k
 				q[1].append(k)
 
-## Everything shade() has collected, as squares that only throw shadows. The sun's shadow reaches 1300 m in four steps: each step draws the few squares it covers
-## instead of every building, mast and trolley of the airport four times.
+## The shadow of everything that went into shade(), as squares that only throw shadows. The sun's shadow reaches 1300 m in four steps: each step draws the few squares it covers instead of every
+## building, mast and trolley of the airport four times. Ready in a file, lighter than the things themselves: no dot of the shadow map is smaller than 8 cm where they stand.
 static func shades() -> Node3D:
-	var root := Node3D.new(); root.name = "Shade"
-	for id: Vector2i in _shade:
-		var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _shade[id][0]; a[Mesh.ARRAY_INDEX] = _shade[id][1]; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		var mi := MeshInstance3D.new(); mi.name = "Shade_%d_%d" % [id.x, id.y]; mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; root.add_child(mi)
-	_shade.clear(); return root
+	var root := Node3D.new(); root.name = "Shade"; if not ResourceLoader.exists(SHADES): push_warning("airfield: no " + SHADES); return root
+	var all: Node = (load(SHADES) as PackedScene).instantiate()
+	for mi: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
+		mi.owner = null; mi.get_parent().remove_child(mi); mi.name = String(mi.name).get_slice("__", 0); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; root.add_child(mi)
+	all.free(); return root
 
 ## Many copies of this mesh. xfs: Array[Transform3D], cols: tints (white = unchanged).
-func multi(nm: String, xfs: Array, cols := [], far := 0.0, shadow := true) -> MultiMeshInstance3D:
-	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = mesh(); m.instance_count = xfs.size()
-	for i in xfs.size():
-		m.set_instance_transform(i, xfs[i]); m.set_instance_custom_data(i, cols[i] if i < cols.size() else Color(1, 1, 1, 0))
+func multi(nm: String, xfs: Array, cols := [], far := 0.0, shadow := true, shape: Mesh = null) -> MultiMeshInstance3D:
+	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = mesh() if shape == null else shape; m.instance_count = xfs.size(); var f := PackedFloat32Array(); f.resize(xfs.size() * 16)
+	for i in xfs.size(): # all at once: one way to the graphics card instead of two for each
+		var t: Transform3D = xfs[i]; var b := t.basis; var o := t.origin; var w: Color = cols[i] if i < cols.size() else Color(1, 1, 1, 0); var k := i * 16
+		f[k] = b.x.x; f[k + 1] = b.y.x; f[k + 2] = b.z.x; f[k + 3] = o.x; f[k + 4] = b.x.y; f[k + 5] = b.y.y; f[k + 6] = b.z.y; f[k + 7] = o.y; f[k + 8] = b.x.z; f[k + 9] = b.y.z; f[k + 10] = b.z.z; f[k + 11] = o.z; f[k + 12] = w.r; f[k + 13] = w.g; f[k + 14] = w.b; f[k + 15] = w.a
+	m.buffer = f
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = m; mi.name = nm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if far > 0.0: mi.visibility_range_end = far; mi.visibility_range_end_margin = far * 0.05

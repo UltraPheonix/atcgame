@@ -35,9 +35,10 @@ func _init() -> void:
 	for file in ["base", "skin"]:
 		var s: Node3D = (load("res://assets/tower_out/%s.glb" % file) as PackedScene).instantiate(); root.add_child(s); s.position = Vector3(Airport.TOWER_POS.x, 0, Airport.TOWER_POS.z)
 		for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
-			var n := String(mi.name).get_slice("__", 1); mi.material_override = surface(n); mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			var n := String(mi.name).get_slice("__", 1); mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			if n == "shade": mi.name = "Shade_" + file; mi.material_override = null; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; continue      # one light mesh throws the shadow of all the others (tools/make_lean.py)
+			mi.material_override = surface(n)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if n in ["letters", "ring_lamp", "red_lamp"]: mi.visibility_range_end = 9000.0
 			elif n in ["post", "post_w", "soil", "leaf", "wood", "rubber", "sign_white", "lamp", "ladder"]: mi.visibility_range_end = 700.0
 			elif n in ["steel", "steel_dark", "galva", "unit", "sky", "frame"]: mi.visibility_range_end = 2600.0
-		var shade := MeshInstance3D.new(); shade.name = "Shade_" + file; shade.mesh = load("res://assets/tower_out/shade_%s.res" % file); shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; shade.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; s.add_child(shade)
