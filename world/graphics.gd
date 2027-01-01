@@ -24,7 +24,7 @@ static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D, moon:
 	vp.mesh_lod_threshold = [2.0, 1.4, 1.0, 0.7][q]
 	# ---- shadows
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192, 8192][q], q < 3)      # 16 bits are 5 cm of depth in the widest split, a tenth of a point of the map there; 32 bits cost 128 MB more
-	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_HIGH, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])      # low is frayed at the edges, medium looks like high
 	RenderingServer.positional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
 	for l in [sun, moon]:
 		l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
