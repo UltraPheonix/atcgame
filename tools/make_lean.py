@@ -233,9 +233,9 @@ def main(what, again):
     if "tower" in what or "chair" in what: casts(A + "tower/tower.glb", {"dyn_chair"}, QUIET, again=again)
     if "out" in what: # nobody comes nearer than thirty metres to the building at the foot; what hangs on the tower is thin
         dull = set(re.findall(r'"(\w+)"', re.search(r"const NO_SHADE := \[(.*?)\]", open(ROOT + "/airfield/af_tower_out.gd").read()).group(1))); casts(A + "tower_out/base.glb", None, dull, .02, again, "base", far); casts(A + "tower_out/skin.glb", None, dull, .006, again, "skin")
-    if "airfield" in what: # from tests/airfield_shade_test.gd; nobody comes nearer than fifty metres, where a dot of the shadow is 15 cm; a low sun makes five of every centimetre
+    if "airfield" in what: # from tests/airfield_shade_test.gd; nobody comes nearer than fifty metres, where a dot of the shadow is 15 cm; a low sun makes five of every centimetre. The game counts the corners of a face the other way round than the file
         d = next(a.split("=")[1] for a in sys.argv if a.startswith("--from=")); out = {}
-        for f in sorted(f for f in os.listdir(d) if f.endswith(".points")): n = f[:-7]; i = np.fromfile(f"{d}/{n}.faces", np.int32).astype(np.uint32); q, j = far(np.fromfile(f"{d}/{n}.points", np.float32).reshape(-1, 3), i, .03); out[n + "__shade"] = {"POSITION": q, "i": j}; print(f"  {n}: {len(i) // 3} -> {len(j) // 3}")
+        for f in sorted(f for f in os.listdir(d) if f.endswith(".points")): n = f[:-7]; i = np.fromfile(f"{d}/{n}.faces", np.int32).astype(np.uint32).reshape(-1, 3)[:, ::-1].reshape(-1); q, j = far(np.fromfile(f"{d}/{n}.points", np.float32).reshape(-1, 3), i, .03); out[n + "__shade"] = {"POSITION": q, "i": j}; print(f"  {n}: {len(i) // 3} -> {len(j) // 3}")
         mm.save(A + "airfield/shade.glb", {"asset": {"version": "2.0", "generator": "tools/make_lean.py"}}, out)
     if "desks" in what: casts(A + "tower/station_desk_two.glb", None, QUIET, again=again); casts(A + "boss/boss_desk.glb", {"desk", "chair", "handset", "handset_red", "stick"}, QUIET - {"steel"}, again=again)
 
