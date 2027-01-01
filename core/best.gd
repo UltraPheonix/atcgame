@@ -15,7 +15,7 @@ const MOST := 14.0                 ## ms for one picture: 60 a second are 16.7, 
 const TRIES := 4
 const OTHER := 1.25                ## a window with so many times more or fewer points is another one. 1600 x 900 made as large as a usual screen has 1.35 times the points, and the picture takes nearly so much longer
 const KEPT := 8                    ## so many windows are remembered
-const STEPS := 2                   ## goes up when the steps above mean something else: what an older version had found is looked for again
+const STEPS := 3                   ## goes up when the steps above mean something else: what an older version had found is looked for again. 3: with 0.4.5 the game needs so much less that a sharper picture fits
 
 static func ladder(px: Vector2i, small := small_points()) -> Array: return DENSE if float(px.x) * px.y > (MANY if small else HUGE) else NORMAL
 static func small_points() -> bool: return DisplayServer.screen_get_scale() >= 1.5

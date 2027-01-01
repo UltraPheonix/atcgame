@@ -133,6 +133,7 @@ Buses: Master > Radio, Ambience, Effects, UI. `play_ui(name)`, `play_at(name, po
 Look: a believable late-2020s regional-hub airport in warm coastal light, seen from a quiet, dim, well-used tower cab. Restraint over spectacle: true scale, correct markings, soft haze, wet reflections, lived-in details. No neon, no sci-fi, no lens-flare soup.
 
 ## Decisions by the owner
+- **One release instead of two (1 January 2027).** 0.4.0 is skipped: everything since 0.3.5 and the speed update come out together as 0.4.5.
 - **What the next versions are (1 January 2027).** 0.4.5 is a speed update for Mac and Windows: faster in any way possible, and no function gets lost. 0.5.0, in the owner's words: "0.5.0 should have the smaller tower to start and the basics of career mode". So 0.5.0 opens with the small tower on its own small airport, with simple systems that fit its level, and the basics of career mode: start at a small desk, earn money from the planes that land, grow. Voice 3 belongs to 0.5.0, too. The medium airport of today stays as it is; the large one comes later.
 - **First playable version: one full shift in the big tower**, with working buttons and desk screens. Career from the hut comes after it.
 - **A crash ends the shift with an investigation:** a replay shows what went wrong and which instruction led to it, the airport pays heavily in money and reputation, then the career goes on. Never "game over", never a silent rewind.
