@@ -133,6 +133,23 @@ Buses: Master > Radio, Ambience, Effects, UI. `play_ui(name)`, `play_at(name, po
 Look: a believable late-2020s regional-hub airport in warm coastal light, seen from a quiet, dim, well-used tower cab. Restraint over spectacle: true scale, correct markings, soft haze, wet reflections, lived-in details. No neon, no sci-fi, no lens-flare soup.
 
 ## Decisions by the owner
+- **Money in 0.5.0** (1 January): "Version 0.5.0 should implement the money business in all of the towers. So you have to pay your employees based on how many planes you land and stuff. So each tower should have a financial office where you can go, and then a room where you can like sleep and stuff to skip the day." His answers:
+  - Pay: a day wage **plus** a bonus for every plane a person handles (example he chose: $130 a day plus $4 a plane).
+  - Sleeping: the staff work on; you wake up to a report (planes, money, what went wrong). Without staff the field is closed.
+  - **One company that grows**: small, then medium, then large; money, loans and the best people come along. Free play and boss mode keep having no money worries.
+  - Wages that cannot be paid: moods fall, more mistakes, after a few unpaid days people quit. A loan or a good day saves you.
+  - **One coherent game** (said a few minutes later): "The small tower you do everything yourself, find a way to integrate boss mode in the middle towers and the currently not even started massive tower, which will both have the boss table. [...] all the boss mode stuff should be your responsibility, or you could hire a manager for that, and you could jump into any station anytime. You should be able to work wherever you want, whenever you want, or hire employees to do it and manage it all from an office room somewhere else."
+  - Answers to eight questions about it:
+    - **Massive tower** (his own words): "The large tower should have two desks per station as well as a central station, it should have 4 runways, also the central table can send planes away in the massive tower." So: 8 desks, the central boss table, 4 runways, and the right to refuse or divert planes sits at that table. (This replaces "two runways, 8 curved desks" in PROGRESSION.md.)
+    - Empty desk in the medium tower: not answered; taken as recommended until he says otherwise: the region covers it slowly, for few planes an hour, and for more money than an employee.
+    - A boss problem while you control planes: the phone rings at the desk where you sit. Quick answer, or "wait"; ignored problems grow.
+    - A hired manager decides alone up to a limit you set (example: $500) and phones you for bigger things. A better manager chooses better and costs more.
+    - Boss table stays in the top room. The office downstairs: money, hiring, wages, contracts, a wall screen with the whole airport, a phone to everybody.
+    - Start page: "Your company" first, free play stays without money and has the boss table too, the separate Boss mode entry goes.
+    - Taking over a desk: the employee says in one or two sentences what is going on, gets up and stands by; sits down again when you leave.
+    - 4 to 6 hours to the next tower for a good player.
+    - Order of work: the two model rooms, then money in the small tower complete (wages, bed, saving, account book), then the medium tower with the boss table, then the massive one.
+  - Small tower: "it should all be one room like we have now": the bed and the office corner stand in the same room. Medium tower: an office and a bedroom of their own.
 - **0.4.0 came out on 1 January 2027,** on the owner's order, before the speed update. 0.4.5 is an update to it.
 - **The small tower is old (1 January 2027).** In the owner's words: "it should be worse and more simple kinda, older in a sense". An old laptop that runs one program at a time and an old Tower computer without radar: planes stand where the pilots last said they were.
 - **What the next versions are (1 January 2027).** 0.4.5 is a speed update for Mac and Windows: faster in any way possible, and no function gets lost. 0.5.0, in the owner's words: "0.5.0 should have the smaller tower to start and the basics of career mode". So 0.5.0 opens with the small tower on its own small airport, with simple systems that fit its level, and the basics of career mode: start at a small desk, earn money from the planes that land, grow. Voice 3 belongs to 0.5.0, too. The medium airport of today stays as it is; the large one comes later.

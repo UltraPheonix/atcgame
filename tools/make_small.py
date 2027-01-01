@@ -144,6 +144,79 @@ def keyboard(e, x, y, m, k, w, z=.012):
             if r == 0 and 3 < c < 10: continue
             box((x - w / 2 + .026 + c * (w - .052) / 14, y - .056 + r * .028, z + .016), ((w - .06) / 15.6, .022, .012), k, .002, par=e)
     box((x - .01, y - .056, z + .016), (w * .38, .022, .012), k, .002, par=e)
+def cloth(w, L, top, drop, m, r=.05, foot=.0, seed=0, waves=.012, n=(64, 72), head=0.0):
+    """A cover that lies on a bed and hangs over both long sides. Middle of the bed at the origin, head towards +y. w, L: what lies on top; head: how far its upper edge is from the head."""
+    rnd = random.Random(seed); ph = [rnd.uniform(0, 6.28) for _ in range(6)]; half = w / 2 - r; arc = r * math.pi / 2; S = half + arc + drop; V = []; Fc = []
+    for j in range(n[1] + 1):
+        y = -L / 2 + (L - head) * j / n[1]
+        for i in range(n[0] + 1):
+            s = -S + 2 * S * i / n[0]; a = abs(s); q = 1 if s > 0 else -1
+            lie = .006 * math.sin(y * 7.1 + s * 3.0 + ph[0]) + .005 * math.sin(s * 11 + y * 4.3 + ph[1]) + .004 * math.sin((s + y) * 15 + ph[2])
+            if a <= half: x, z, nx, nz = s, top, 0, 1
+            elif a <= half + arc: t = (a - half) / r; x, z, nx, nz = q * (half + r * math.sin(t)), top - r + r * math.cos(t), q * math.sin(t), math.cos(t)
+            else: d = a - half - arc; k = d / max(drop, .001); x, z, nx, nz = q * (half + r), top - r - d, q, 0; lie = lie * (1 - k) + k * waves * (1 + math.sin(y * 21 + ph[3] + q) + .6 * math.sin(y * 37 + ph[4]))
+            V.append((x + nx * lie, y, z + nz * lie))
+    for j in range(n[1]):
+        for i in range(n[0]): a = j * (n[0] + 1) + i; Fc.append((a, a + 1, a + n[0] + 2, a + n[0] + 1))
+    return V, Fc
+def pillow(c, s, m, seed=0, rot=(0, 0, 0), par=None, n=26):
+    rnd = random.Random(seed); ph = [rnd.uniform(0, 6.28) for _ in range(4)]; V = []; Fc = []
+    for side in (1, -1):
+        for j in range(n + 1):
+            for i in range(n + 1):
+                u, v = -1 + 2 * i / n, -1 + 2 * j / n; e = max(0, 1 - abs(u) ** 3.2) ** .5 * max(0, 1 - abs(v) ** 3.2) ** .5; pinch = 1 - .07 * (abs(u) * abs(v)) ** 2 - .035 * (1 - abs(u)) * abs(v) ** 6 - .035 * (1 - abs(v)) * abs(u) ** 6
+                z = side * e * (1 + .10 * math.sin(u * 4 + ph[0]) * math.sin(v * 3 + ph[1])) * (1 if side > 0 else .5); V.append((u * s[0] / 2 * pinch, v * s[1] / 2 * pinch, z * s[2] / 2))
+    k = (n + 1) ** 2
+    for j in range(n):
+        for i in range(n): a = j * (n + 1) + i; Fc += [(a, a + 1, a + n + 2, a + n + 1), (k + a, k + a + n + 1, k + a + n + 2, k + a + 1)]
+    o = mesh(V, Fc, m, smooth=True, par=par); o.location = c; o.rotation_euler = rot; return o
+
+BED = (-2.68, -1.90); BL, BW = 1.98, .90              # the bed stands in the south-west corner, its head to the north, next to the radiator
+def bedroom():
+    x, y = BED; e = empty((x, y, F)); hw = BW / 2
+    for q, h in ((1, .80), (-1, .52)):
+        for s in (-1, 1): box((s * (hw - .025), q * (BL / 2 - .025), h / 2), (.05, .05, h), 'oak', .006, par=e)
+        box((0, q * (BL / 2 - .025), h - .09), (BW - .05, .026, .16), 'oak', .006, par=e); box((0, q * (BL / 2 - .025), .30), (BW - .05, .026, .12), 'oak', .006, par=e)
+        if q > 0: [box((i * .12, q * (BL / 2 - .025), .52), (.05, .018, .36), 'oak', .004, par=e) for i in range(-3, 4)]
+    for s in (-1, 1): box((s * (hw - .02), 0, .29), (.026, BL - .06, .14), 'oak', .006, par=e)
+    box((0, 0, .415), (BW - .07, BL - .09, .17), 'sheet', .045, par=e)
+    V, Q = cloth(BW - .02, BL - .12, .515, .19, 'sheet', .05, seed=3, head=.50); mesh(V, Q, 'sheet', smooth=True, par=e)
+    V, Q = cloth(BW + .004, BL - .11, .527, .235, 'blanket', .055, seed=5, waves=.014, head=.78); mesh(V, Q, 'blanket', smooth=True, par=e)
+    V, Q = cloth(BW + .012, .24, .537, .17, 'sheet', .058, seed=8, n=(64, 12)); o = mesh(V, Q, 'sheet', smooth=True, par=e); o.location = (0, BL / 2 - .74, 0)                   # the sheet is turned back over the blanket
+    V, Q = cloth(BW + .02, .46, .548, .22, 'plaid', .06, seed=12, waves=.018, n=(64, 24)); o = mesh(V, Q, 'plaid', smooth=True, par=e); o.location = (0, -BL / 2 + .36, 0); o.rotation_euler = (0, 0, .05)
+    pillow((.01, BL / 2 - .30, .575), (.66, .42, .15), 'sheet', 4, (.10, 0, .03), e); pillow((-.02, BL / 2 - .17, .66), (.62, .40, .14), 'pillow', 9, (.75, 0, -.04), e)
+    # the table beside it: lamp, clock, a book with glasses on it, a glass of water
+    tx, ty, th = -2.93, -.60, .52; [box((tx + a * .15, ty + b * .15, F + th / 2 - .02), (.03, .03, th - .04), 'oak', .004) for a in (-1, 1) for b in (-1, 1)]; box((tx, ty, F + th - .015), (.37, .37, .03), 'oak', .006); box((tx, ty, F + th - .10), (.32, .32, .11), 'oak', .004); cyl((tx + .165, ty, F + th - .10), (tx + .185, ty, F + th - .10), .011, 'steel', 12); box((tx, ty, F + .16), (.33, .33, .018), 'oak', .004); box((tx, ty, F + .185), (.15, .22, .03), 'book_c', .003, (0, 0, .2)); box((tx + .01, ty, F + .214), (.14, .2, .026), 'book_a', .003, (0, 0, -.1))
+    cyl((tx - .08, ty + .09, F + th), (tx - .08, ty + .09, F + th + .016), .058, 'enamel', 28, .05); cyl((tx - .08, ty + .09, F + th), (tx - .08, ty + .09, F + th + .22), .006, 'steel', 10); cyl((tx - .08, ty + .09, F + th + .17), (tx - .08, ty + .09, F + th + .29), .088, 'enamel', 32, .045, caps=False); cyl((tx - .08, ty + .09, F + th + .175), (tx - .08, ty + .09, F + th + .285), .083, 'enamel_in', 32, .041, caps=False); cyl((tx - .08, ty + .09, F + th + .19), (tx - .08, ty + .09, F + th + .24), .022, 'bulb', 14, .018)
+    box((tx + .06, ty + .10, F + th + .012), (.13, .19, .024), 'book_b', .003, (0, 0, .25)); cyl((tx - .11, ty - .10, F + th), (tx - .11, ty - .10, F + th + .10), .027, 'tumbler', 20, .03)
+    for s in (-1, 1): box((-2.12 + s * .055, -1.62 - .03 * s, F + .018), (.085, .25, .034), 'dark', .014, (0, 0, .08 * s)); box((-2.12 + s * .055, -1.56 - .03 * s, F + .045), (.082, .13, .05), 'fabric', .022, (0, 0, .08 * s))                # slippers
+    box((-1.86, -1.75, F + .006), (.62, 1.1, .012), 'rug2', .004)
+
+OFF = (2.84, -1.24)                                   # the office corner: a bureau along the east wall
+def office():
+    ox, oy = OFF; t = F + .74; box((ox, oy, t - .016), (.60, 1.50, .032), 'oak', .005); box((ox + .02, oy, t - .085), (.52, 1.42, .10), 'oak', .004)
+    for a in (-1, 1): [box((ox + b * .25, oy + a * .69, F + .32), (.045, .045, .64), 'oak', .005) for b in (-1, 1)]; box((ox + .02, oy + a * .355, t - .085), (.53, .66, .075), 'oak', .005); cyl((ox - .245, oy + a * .355, t - .085), (ox - .27, oy + a * .355, t - .085), .013, 'steel', 14)
+    # steel cabinet and the safe
+    cx, cy = 2.88, -2.46; box((cx, cy, F + .45), (.50, .62, .88), 'grey', .008); [box((cx - .255, cy, F + .165 + i * .285), (.016, .58, .265), 'grey', .006) for i in range(3)]; [box((cx - .275, cy, F + .21 + i * .285), (.022, .13, .016), 'steel', .004) for i in range(3)]; [box((cx - .2645, cy, F + .255 + i * .285), (.003, .11, .035), 'paper') for i in range(3)]
+    sx, sy = 2.86, -1.00; box((sx, sy, F + .235), (.46, .46, .45), 'safe', .018); box((sx - .235, sy, F + .24), (.022, .39, .38), 'safe', .010); e = (sx - .247, sy - .03, F + .25); cyl(e, (e[0] - .022, e[1], e[2]), .047, 'steel', 32, .042); cyl((e[0] - .022, e[1], e[2]), (e[0] - .034, e[1], e[2]), .018, 'black', 20); [box((e[0] - .018, sy + .115, F + .25), (.014, .018, .12), 'steel', .005, (a, 0, 0)) for a in (0, math.pi / 2)]; [cyl((sx - .225, sy - .205, F + .12 + i * .24), (sx - .225, sy - .205, F + .18 + i * .24), .012, 'steel', 10) for i in range(2)]
+    # on the bureau: green lamp, adding machine with its paper, tray with letters, spike with paid bills, a rack with the pay envelopes, stamp
+    lx, ly = ox + .17, oy + .28; cyl((lx, ly, t), (lx, ly, t + .018), .075, 'brass', 32, .068); cyl((lx, ly, t), (lx, ly, t + .30), .007, 'brass', 12); e = empty((lx - .05, ly, t + .30)); N = 20; V = []; Q = []
+    for i in range(N + 1): a = math.pi * i / N; [V.append((math.cos(a) * .065, yy, math.sin(a) * .055)) for yy in (-.13, .13)]
+    for i in range(N): Q.append((2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1))
+    mesh(V, Q, 'banker', smooth=True, par=e); [mesh([(0, yy, 0)] + [(math.cos(math.pi * i / N) * .065, yy, math.sin(math.pi * i / N) * .055) for i in range(N + 1)], [(0, i + 1, i + 2) for i in range(N)], 'banker', par=e) for yy in (-.13, .13)]; cyl((0, -.10, .022), (0, .10, .022), .012, 'bulb', 12, par=e)
+    e = empty((ox + .10, oy - .42, t), 1.40); box((0, 0, .03), (.24, .30, .05), 'beige', .014, (.12, 0, 0), par=e); box((0, .11, .075), (.22, .09, .05), 'beige', .012, par=e); [box((-.072 + c * .036, -.10 + q * .034, .062 + .0041 * q), (.026, .024, .014), 'keys' if c < 3 else 'dark' if c == 3 else 'red', .003, (.12, 0, 0), par=e) for c in range(5) for q in range(4)]; box((0, .066, .088), (.15, .004, .024), 'dark', .001, par=e); cyl((-.055, .16, .105), (.055, .16, .105), .026, 'paper', 22, par=e)
+    V = []; Q = []
+    for i in range(15): k = i / 14; V += [(-.05, .13 - .02 * math.sin(k * 3), .10 + .15 * k - .11 * k ** 3), (.05, .13 - .02 * math.sin(k * 3) + .012 * k, .10 + .15 * k - .11 * k ** 3)] if k < .6 else [(-.05, .13 - .02 * math.sin(k * 3) + (k - .6) * .22, .10 + .15 * k - .11 * k ** 3), (.05, .13 - .02 * math.sin(k * 3) + .012 * k + (k - .6) * .22, .10 + .15 * k - .11 * k ** 3)]
+    for i in range(14): Q.append((2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2))
+    mesh(V, Q, 'paper', smooth=True, par=e); mesh(V, [tuple(reversed(f)) for f in Q], 'paper', smooth=True, par=e)
+    for i in range(2): z = t + .012 + i * .075; box((ox + .13, oy + .60, z), (.32, .23, .006), 'dark', .002); [box((ox + .13 + b * .157, oy + .60, z + .012), (.006, .23, .03), 'dark', .001) for b in (-1, 1)]; [box((ox + .13 + random.uniform(-.008, .008), oy + .60 + random.uniform(-.006, .006), z + .006 + k * .003), (.295, .208, .002), 'paper' if k % 3 else 'letter', 0, (0, 0, random.uniform(-.04, .04))) for k in range(6 - 2 * i)]
+    [box((ox + .13 + a * .150, oy + .60 + b * .105, t + .045), (.006, .006, .08), 'dark') for a in (-1, 1) for b in (-1, 1)]
+    cyl((ox - .17, oy + .60, t), (ox - .17, oy + .60, t + .012), .038, 'black', 24); cyl((ox - .17, oy + .60, t + .01), (ox - .17, oy + .60, t + .15), .0018, 'steel', 6, .0005); [box((ox - .17 + random.uniform(-.012, .012), oy + .60 + random.uniform(-.012, .012), t + .022 + k * .008), (.085, .12, .0012), 'paper' if k % 4 else 'letter', 0, (random.uniform(-.07, .07), random.uniform(-.07, .07), random.uniform(-1, 1))) for k in range(11)]
+    e = empty((ox + .235, oy + .02, t), 0); box((0, 0, .008), (.085, .26, .016), 'oak', .003, par=e); [box((-.036 + k * .024, 0, .03), (.005, .26, .05), 'oak', .002, par=e) for k in range(4)]; [box((-.026 + k * .024, random.uniform(-.006, .006), .066), (.004, .215, .105), 'envelope', 0, (0, .08, 0), par=e) for k in range(3)]
+    cyl((ox - .22, oy - .17, t), (ox - .22, oy - .17, t + .03), .019, 'black', 20); cyl((ox - .22, oy - .17, t + .03), (ox - .22, oy - .17, t + .07), .009, 'oak', 16, .014); box((ox - .22, oy - .25, t + .008), (.075, .055, .016), 'dark', .003); cyl((ox - .235, oy + .30, t + .006), (ox - .10, oy + .35, t + .006), .0042, 'black', 8)
+    # the account book lies open in the middle: its two pages are written by the game (small/book.gd)
+    box((ox - .09, oy + .04, t + .005), (.305, .43, .008), 'book_b', .002)
+
 def room():
     fresh(); GROUP[0] = 'room'
     mesh([(-B - .02, -B - .02, F), (B + .02, -B - .02, F), (B + .02, B + .02, F), (-B - .02, B + .02, F)], [(0, 1, 2, 3)], 'lino'); mesh([(-TP, -TP, Z1), (-TP, TP, Z1), (TP, TP, Z1), (TP, -TP, Z1)], [(0, 1, 2, 3)], 'ceiling'); shell(True)
@@ -163,13 +236,14 @@ def room():
     cyl((-3.1, -.25, F + .16), (-3.1, .55, F + .16), .014, 'radiator', 8); cyl((-3.1, .5, F), (-3.1, .5, F + .2), .012, 'radiator', 8)
     box((-.1, .95, F + .006), (2.3, 1.6, .012), 'rug', .004); box((-.1, .95, F + .0075), (2.0, 1.3, .012), 'rug2', .004)
     # on the south side: shelf with binders, notice board, coat hooks, extinguisher
-    for s, x in ((-1, -2.0), (1, 2.05)): box((x, -B + .17, F + .44), (1.1, .3, .03), 'oak', .004); box((x, -B + .17, F + .85), (1.1, .3, .03), 'oak', .004); [box((x + q * .535, -B + .17, F + .44), (.03, .3, .86), 'oak', .004) for q in (-1, 1)]; box((x, -B + .17, F + .05), (1.1, .3, .03), 'oak', .004)
-    for s, x in ((0, -2.0), (1, 2.05)):
+    for s, x in ((-1, -1.52), (1, 2.05)): box((x, -B + .17, F + .44), (1.1, .3, .03), 'oak', .004); box((x, -B + .17, F + .85), (1.1, .3, .03), 'oak', .004); [box((x + q * .535, -B + .17, F + .44), (.03, .3, .86), 'oak', .004) for q in (-1, 1)]; box((x, -B + .17, F + .05), (1.1, .3, .03), 'oak', .004)
+    for s, x in ((0, -1.52), (1, 2.05)):
         for r, z in enumerate((.065, .455)):
             q = x - .5
             while q < x + .36: w = random.uniform(.03, .065); h = random.uniform(.25, .31); box((q + w / 2, -B + .17, F + z + h / 2), (w - .003, .23, h), random.choice(['book_a', 'book_b', 'book_c', 'paper', 'grey']), .004, (0, 0 if random.random() < .9 else .12, 0)); q += w
     cyl((.72, -B + .1, F + .02), (.72, -B + .1, F + .42), .065, 'red', 20); cyl((.72, -B + .1, F + .42), (.72, -B + .1, F + .48), .05, 'red', 20, .02); cyl((.72, -B + .1, F + .48), (.72, -B + .1, F + .54), .012, 'black', 8); box((.72, -B + .15, F + .535), (.02, .12, .015), 'black', .003)
     cyl((0, .6, Z1), (0, .6, Z1 - .30), .006, 'black', 8); cyl((0, .6, Z1 - .44), (0, .6, Z1 - .30), .18, 'enamel', 32, .05, caps=False); cyl((0, .6, Z1 - .43), (0, .6, Z1 - .31), .17, 'enamel_in', 32, .045, caps=False); cyl((-1.05, 2.35, Z1), (-1.05, 2.35, Z1 - .015), .02, 'steel', 12)
+    bedroom(); office()
     big = ['room']; GROUP[0] = 'things'
     # the tube monitor with its keyboard, and the laptop: the pictures on them are live (small/place.gd)
     e = empty((.42, Y - .02, TOP), -.16); box((0, .0, .03), (.3, .26, .05), 'beige', .02, par=e); fr = .035
@@ -199,6 +273,9 @@ def room():
     node('light_gun', (-1.05, 2.35, F + 1.98)); e = empty((-1.05, 2.35, F + 1.9), .5); cyl((0, -.13, 0), (0, .11, 0), .055, 'black', 28, par=e); cyl((0, .11, 0), (0, .16, 0), .055, 'steel', 28, .066, par=e, caps=False); cyl((0, .12, 0), (0, .125, 0), .054, 'lens', 28, par=e); box((0, -.05, -.1), (.035, .05, .13), 'black', .008, (.25, 0, 0), par=e); cyl((0, -.06, .05), (0, .08, .075), .01, 'black', 10, par=e)
     node('mug', (-.93, 2.42, TOP)); cyl((-.93, 2.42, TOP), (-.93, 2.42, TOP + .095), .041, 'mug', 28, .044, caps=False); cyl((-.93, 2.42, TOP + .001), (-.93, 2.42, TOP + .085), .038, 'tea', 24, .041); [cyl((-.93 - .044 - .022 * math.sin(a), 2.42, TOP + .048 - .03 * math.cos(a)), (-.93 - .044 - .022 * math.sin(a + .5), 2.42, TOP + .048 - .03 * math.cos(a + .5)), .005, 'mug', 6) for a in [q * .5 for q in range(1, 6)]]
     node('binoculars', (-1.95, 2.6, TOP)); e = empty((-1.95, 2.6, TOP), .9); [cyl((s * .036, -.07, .03), (s * .036, .07, .045), .024, 'black', 20, .032, par=e) for s in (-1, 1)]; [cyl((s * .036, -.071, .03), (s * .036, -.08, .029), .02, 'dark', 20, .018, par=e) for s in (-1, 1)]; box((0, 0, .045), (.05, .05, .02), 'black', .006, par=e)
+    tx, ty, th = -2.93, -.60, F + .52; L = ((tx + .10, ty - .075, th), .95); GROUP[0] = 'things'; e = empty(*L); cyl((0, .022, .058), (0, -.022, .058), .05, 'red', 36, par=e); disc((0, -.0225, .058), .045, 'face_clock', par=e); [cyl((s * .03, 0, .098), (s * .036, 0, .112), .019, 'steel', 20, .012, par=e) for s in (-1, 1)]; [cyl((s * .028, 0, .018), (s * .036, 0, 0), .004, 'steel', 8, par=e) for s in (-1, 1)]; cyl((0, 0, .105), (0, 0, .118), .004, 'steel', 8, par=e)
+    for n, l, w in (('clock_h', .024, .004), ('clock_m', .035, .003)): node(n, W(*L, (0, -.024, .058))); e = empty(*L); box((0, -.0238 - .0006 * (n == 'clock_m'), .058 + l / 2 - .003), (w, .0008, l), 'black', par=e)
+    node('stool', (0, 0, 0)); e = empty((0, 0, 0)); box((0, 0, .455), (.40, .40, .035), 'oak', .012, par=e); [cyl((a * .15, b * .15, .44), (a * .18, b * .18, 0), .017, 'oak', 12, .013, par=e) for a in (-1, 1) for b in (-1, 1)]; [box((0, b * .165, .20), (.32, .018, .03), 'oak', .004, par=e) for b in (-1, 1)]; [cyl((a * .16, -.18, .45), (a * .175, -.23, .86), .014, 'oak', 12, .012, par=e) for a in (-1, 1)]; box((0, -.225, .79), (.36, .02, .14), 'oak', .008, (.10, 0, 0), par=e); box((0, .005, .483), (.36, .36, .03), 'rug2', .012, par=e)
     node('chair', (0, 0, 0)); e = empty((0, 0, 0)); box((0, .02, .47), (.5, .48, .085), 'fabric', .035, par=e); box((0, -.25, .82), (.46, .075, .48), 'fabric', .035, (.10, 0, 0), par=e); cyl((0, 0, .1), (0, 0, .44), .028, 'black', 18, par=e); box((0, -.25, .55), (.05, .025, .32), 'black', .005, par=e); box((0, -.13, .41), (.05, .28, .02), 'black', .005, par=e); cyl((.2, .05, .41), (.3, .05, .40), .006, 'black', 8, par=e)
     for i in range(5): a = i * math.tau / 5; cyl((0, 0, .11), (math.cos(a) * .3, math.sin(a) * .3, .065), .022, 'black', 10, .014, par=e); cyl((math.cos(a) * .3 - .016, math.sin(a) * .3, .03), (math.cos(a) * .3 + .016, math.sin(a) * .3, .03), .03, 'black', 16, par=e)
     o = finish()
@@ -212,7 +289,7 @@ def unwrap(o):
 def sky(o):
     """How much of an evenly bright sky every spot of the room sees, with the light that walls, floor and the field outside give back. The small things get it at their corners."""
     S = bpy.context.scene; S.render.engine = 'CYCLES'; S.cycles.samples = 192; S.cycles.max_bounces = 6; S.cycles.diffuse_bounces = 5; S.render.threads_mode = 'AUTO'; w = D.worlds.new('w'); S.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
-    TONE = {'boards': .30, 'oak': .30, 'sill': .30, 'lino': .22, 'ceiling': .78, 'rug': .10, 'rug2': .12, 'blind': .55, 'beige': .55, 'radiator': .7, 'frame': .6, 'paper': .8, 'mug': .7, 'dark': .04, 'black': .03}
+    TONE = {'boards': .30, 'oak': .30, 'sill': .30, 'lino': .22, 'ceiling': .78, 'rug': .10, 'rug2': .12, 'blind': .55, 'beige': .55, 'radiator': .7, 'frame': .6, 'paper': .8, 'mug': .7, 'sheet': .75, 'pillow': .7, 'blanket': .12, 'plaid': .2, 'safe': .1, 'envelope': .5, 'dark': .04, 'black': .03}
     for n, m in M.items(): m.use_nodes = True; p = m.node_tree.nodes.get('Principled BSDF'); v = TONE.get(n, .2); p.inputs['Base Color'].default_value = (v, v, v, 1); p.inputs['Roughness'].default_value = 1; p.inputs['Specular IOR Level'].default_value = 0
     g = mesh([(-400, -400, 0), (400, -400, 0), (400, 400, 0), (-400, 400, 0)], [(0, 1, 2, 3)], 'outside_ground'); m = mat('outside_ground'); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.16, .16, .16, 1); mesh([(-4.2, -4.2, Z1 + .05), (-4.2, 4.2, Z1 + .05), (4.2, 4.2, Z1 + .05), (4.2, -4.2, Z1 + .05)], [(0, 1, 2, 3)], 'outside_ground')
     o['door_glass'].hide_render = True; unwrap(o['room']); im = D.images.new('sky', 2048, 2048, float_buffer=True); im.colorspace_settings.name = 'Non-Color'
@@ -311,7 +388,9 @@ def faces():
         d.text((c, 700), 'Wind' if mark else 'Knots', '#5c5c55', f(52), anchor='mm'); im.save(OUT + name + '.png')
     im = Image.new('RGB', (1000, 260), '#7f8580'); d = ImageDraw.Draw(im)
     for i, t in enumerate(('Runway', 'Taxiway', 'Apron', 'Beacon')): x = 126 + i * 250; d.text((x, 24), t, '#f2f1ea', f(36, True), anchor='mm'); d.ellipse([x - 62, 93, x + 62, 217], outline='#5d625e', width=5); d.text((x - 88, 205), '0', '#f2f1ea', f(30), anchor='mm'); d.text((x + 88, 205), '1', '#f2f1ea', f(30), anchor='mm')
-    im.save(OUT + 'face_lamps.png'); im = Image.new('RGB', (500, 200), '#f2f1ea'); d = ImageDraw.Draw(im); d.text((250, 66), 'Fire and rescue', '#a8281c', f(56, True), anchor='mm'); d.text((250, 140), 'lift to call', ink, f(42), anchor='mm'); im.save(OUT + 'label_phone.png')
+    im.save(OUT + 'face_lamps.png'); ck = Image.new('RGB', (512, 512), pap); d = ImageDraw.Draw(ck)
+    for i in range(60): a = math.radians(i * 6); b = i % 5 == 0; d.line([(256 + math.sin(a) * (222 if b else 236), 256 - math.cos(a) * (222 if b else 236)), (256 + math.sin(a) * 248, 256 - math.cos(a) * 248)], ink, 8 if b else 3)
+    [d.text((256 + math.sin(math.radians(i * 30)) * 184, 256 - math.cos(math.radians(i * 30)) * 184), str(i), ink, f(54, True), anchor='mm') for i in range(1, 13)]; ck.save(OUT + 'face_clock.png'); im = Image.new('RGB', (500, 200), '#f2f1ea'); d = ImageDraw.Draw(im); d.text((250, 66), 'Fire and rescue', '#a8281c', f(56, True), anchor='mm'); d.text((250, 140), 'lift to call', ink, f(42), anchor='mm'); im.save(OUT + 'label_phone.png')
 if 'faces' in WHAT or len(WHAT) == 3: faces()
 for w in WHAT:
     if w in ('tower', 'room', 'field'): globals()[w]()

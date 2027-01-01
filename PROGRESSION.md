@@ -39,6 +39,8 @@ Measured in decisions, not buttons: 24 today, 29 or 30 afterwards. New pages on 
 
 ## Part 2: the three stages
 
+**Changed by the owner on 1 January:** Large has **4 runways**, **two desks per station** (8) and a central table that may send planes away. Money, a bed and an office belong to every tower. See "Money in 0.5.0" in DESIGN.md; where the table below differs, that section counts.
+
 | | **Small** (new) | **Medium** (today + part 1) | **Large** (new) |
 |---|---|---|---|
 | Top room | 8 x 8 m, 64 m2, 35 m up | 14.4 m across, 172 m2, 80 m up | the same room, one more desk |
