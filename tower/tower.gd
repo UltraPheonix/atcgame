@@ -181,6 +181,7 @@ func _load_model() -> void:
 			if not outside: mi.layers = 3 if k == "door" else 2      # the leaf of the balcony door is seen from both sides
 		else:
 			mi.lod_bias = 4.0      # in pieces (tools/make_lean.py) the eye is no longer inside every box: plainer only where that stays under a third of a dot
+			if grp == "ext" and mat.begins_with("concrete"): mi.layers |= TowerCameras.SHELL      # its inner side closes the equipment room
 			if grp != "ext":
 				mi.visibility_range_end = 900.0 if grp == "cab" else 250.0
 				mi.layers = 2 # interiors: no cloud-shadow decals (layer 1) in here
@@ -329,7 +330,7 @@ func _next_blind(i: int) -> void:
 # ------------------------------------------------------------------ light
 func _make_lights() -> void:
 	for r in [[Vector3(0, 52.05, 0), Vector3(16.6, 4.14, 16.6)], [Vector3(0, 47.05, -1.5), Vector3(14.6, 3.08, 11.2)]]:
-		var p := ReflectionProbe.new(); p.position = r[0]; p.size = r[1]; p.box_projection = true; p.interior = false; p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; p.enable_shadows = false; p.update_mode = ReflectionProbe.UPDATE_ONCE
+		var p := ReflectionProbe.new(); p.layers = 3; p.position = r[0]; p.size = r[1]; p.box_projection = true; p.interior = false; p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; p.enable_shadows = false; p.update_mode = ReflectionProbe.UPDATE_ONCE
 		p.max_distance = 400.0; p.cull_mask = 0xFFFFF & ~4; p.blend_distance = 0.25; p.origin_offset = Vector3(0, 0.3, 0.5); add_child(p); _probes.append(p); belongs(p, "cab" if _probes.size() == 1 else "radar")      # one that waits is drawn as soon as its room is seen again
 	glow = TowerGlow.new(self); add_child(glow)
 	# rotating beacon beams, seen only at night

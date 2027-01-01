@@ -211,7 +211,7 @@ func adopt(panel: Node3D) -> void:
 static func _move(n: Node3D, to: Node3D) -> void: n.get_parent().remove_child(n); to.add_child(n)
 
 func _room_light() -> void:
-	_probe = ReflectionProbe.new(); _probe.position = Vector3(1.6, 47.04, 4.9); _probe.size = Vector3(10.4, 3.1, 4.2); _probe.box_projection = true; _probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; _probe.enable_shadows = false; _probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	_probe = ReflectionProbe.new(); _probe.layers = 3; _probe.position = Vector3(1.6, 47.04, 4.9); _probe.size = Vector3(10.4, 3.1, 4.2); _probe.box_projection = true; _probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; _probe.enable_shadows = false; _probe.update_mode = ReflectionProbe.UPDATE_ONCE
 	_probe.max_distance = 30.0; _probe.cull_mask = 0xFFFFF & ~4; _probe.blend_distance = 0.1; _probe.origin_offset = Vector3(-0.6, 0.35, 0.3); add_child(_probe)
 	for id in panels: if in_room(id): _room_hw.append(panels[id])
 	for id in parts: if SystemPlaces.PARTS[id].floor < 49.0 and not SystemPlaces.PARTS[id].has("parent") and id != "door": _room_hw.append(parts[id])

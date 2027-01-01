@@ -79,7 +79,7 @@ static func all_of(n: Node, o := []) -> Array:
 
 static func look(root: Node, eye: Transform3D, fov := 60.0, mask := 0xFFFFF, width := 1600.0, threshold := 1.0, far := 90000.0, aspect := ASPECT) -> Dictionary:
 	eye = eye.orthonormalized(); var view := _hull(_corners(eye, fov, 0.05, far, aspect)); var suns := []; var wide := 2.0 * tan(deg_to_rad(fov) * 0.5) * aspect
-	for l: DirectionalLight3D in root.find_children("*", "DirectionalLight3D", true, false): if l.is_visible_in_tree() and l.shadow_enabled: suns.append(l)
+	for l: DirectionalLight3D in root.find_children("*", "DirectionalLight3D", true, false): if l.is_visible_in_tree() and l.shadow_enabled and l.layers & mask != 0: suns.append(l)
 	var maps := []; var out := {"seen": 0, "drawn": 0, "shadow": [], "shadow_drawn": [], "engine_says": 0, "rows": []}
 	for l: DirectionalLight3D in suns:
 		var s := splits(l)

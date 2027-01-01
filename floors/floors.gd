@@ -60,7 +60,7 @@ func _ready() -> void:
 	things = FloorThings.new(); things.setup(self); add_child(things)
 	lift = TowerLift.new(); lift.setup(self); add_child(lift)
 	for i in 2:
-		var p := ReflectionProbe.new(); p.box_projection = true; p.interior = false; p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; p.enable_shadows = false; p.update_mode = ReflectionProbe.UPDATE_ONCE; p.max_distance = 60.0
+		var p := ReflectionProbe.new(); p.layers = 3; p.box_projection = true; p.interior = false; p.ambient_mode = ReflectionProbe.AMBIENT_DISABLED; p.enable_shadows = false; p.update_mode = ReflectionProbe.UPDATE_ONCE; p.max_distance = 60.0
 		p.cull_mask = 0xFFFFF & ~4; p.blend_distance = 0.2; p.visible = false; add_child(p); _probes.append(p)
 	Bus.shift_started.connect(func(_c: Dictionary) -> void: lift.reset(); things.reset(); _hook.call_deferred())
 	_show(&"12"); _hook.call_deferred()

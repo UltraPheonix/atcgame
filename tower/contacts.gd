@@ -39,7 +39,7 @@ static func places() -> Dictionary:
 	var v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://assets/tower/contacts.json")); return v if v is Dictionary else {}
 
 static func patch(at: Vector3, size: Vector2, turn: float, dark: float) -> Decal:
-	var o := Decal.new(); o.texture_albedo = _soft(); o.size = Vector3(size.x, THIN * 2.0, size.y); o.transform = Transform3D(Basis(Vector3.UP, turn), at); o.modulate = Color(1, 1, 1, dark); o.cull_mask = 2
+	var o := Decal.new(); o.layers = 3; o.texture_albedo = _soft(); o.size = Vector3(size.x, THIN * 2.0, size.y); o.transform = Transform3D(Basis(Vector3.UP, turn), at); o.modulate = Color(1, 1, 1, dark); o.cull_mask = 2
 	o.upper_fade = 0.6; o.lower_fade = 0.05; o.distance_fade_enabled = true; o.distance_fade_begin = 7.0; o.distance_fade_length = 3.0; return o
 
 ## Dark in the middle, nothing at the edge, with round corners.
