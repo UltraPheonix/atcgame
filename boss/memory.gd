@@ -148,7 +148,6 @@ static func _open(b: BossBrain, o: Dictionary) -> void:
 	for q: String in OPEN: if o.has(q): i[q] = Keep.fit(i[q], o[q])
 	for q: String in MORE: if o.has(q): i[q] = o[q]
 	for a: Variant in Keep.fit([], o.get("wait")): if a is Array and a.size() == 2: for w: Dictionary in i._ways: if w.id == a[0]: i._wait.append({"t": b.time + float(a[1]), "w": w})      # it is on its way, and paid for
-	var no: int = Keep.fit(i.n, o.get("n")); if no > 0 and no < 100 and not b.incidents.list.any(func(x: Dictionary) -> bool: return x != i and x.n == no): i.n = no
 	i.stage = clampi(i.stage, 0, 3); i.stage_word = BossKinds.STAGE[i.stage]; i.t0 = b.time - float(o.get("age", 0.0)); i._used = Keep.fit({}, o.get("used")); for u: String in i._used.keys(): if i._used[u] == "going" and not i._wait.any(func(a: Dictionary) -> bool: return a.w.id == u): i._used.erase(u)
 	i.told.text = i._k.say[i.stage]; for p: Array in BossSpare.PLAYED.values(): if p[0] == o.get("title", ""): i.title = p[0]; i.told.text = p[1] if i.stage == 0 else i.told.text
 	if b.incidents.minds != null: b.incidents.minds.again(i)
@@ -164,4 +163,6 @@ static func _open(b: BossBrain, o: Dictionary) -> void:
 ## It begins once more under the number it had: the book speaks about "inc:12"
 static func _again(b: BossBrain, o: Dictionary, ref: Dictionary, cause: String, kept := {}) -> Dictionary:
 	var nx := b.incidents._next; var id: int = Keep.fit(0, o.get("id")); if id > 0 and not b.incidents.by_id.has(id): b.incidents._next = id
-	var i := b.incidents.start(str(o.kind), ref, [], cause, kept); b.incidents._next = maxi(nx, b.incidents._next); return i
+	var i := b.incidents.start(str(o.kind), ref, [], cause, kept); b.incidents._next = maxi(nx, b.incidents._next); if i.is_empty(): return i
+	var no: int = Keep.fit(i.n, o.get("n")); if no > 0 and no < 100 and not b.incidents.list.any(func(x: Dictionary) -> bool: return x != i and x.n == no): i.n = no      # at once, also a large story: else the next one finds its number taken
+	return i

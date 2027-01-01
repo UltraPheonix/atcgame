@@ -2,7 +2,7 @@ extends RefCounted
 ## One short test for every bug that a review found in boss mode, so that none comes back. The names say what went wrong.
 ##   the first part works in the light rig (tests/boss_rig_test.gd), the second in the whole simulation, the third in the real game with the real desk and the real file:  --only=name  runs one of them
 const Rig := preload("res://tests/boss_rig_test.gd")
-const RIG := ["empty_chair", "missing_part", "tow_twice", "stopped_service", "key_and_check", "wrong_house", "helper_stays", "nobody_ill", "towed_by_the_clock", "nothing_to_load"]
+const RIG := ["empty_chair", "missing_part", "tow_twice", "stopped_service", "key_and_check", "wrong_house", "helper_stays", "nobody_ill", "towed_by_the_clock", "nothing_to_load", "two_in_the_grass", "same_numbers"]
 const REAL := ["towed_in_sight", "crossing_a_tow", "drone_sides", "own_plane", "gone_in_sight", "stops_on_it"]      # the whole simulation, every plane and every car in it
 const GAME := ["continue_everything", "continue_long_job", "continue_at_a_station", "continue_other_part", "continue_runway", "continue_debt", "continue_tow", "stands_next_day", "start_in_the_dark", "flat_tyre_drives", "real_button", "leave_it_broken"]
 const P := Aircraft.Phase
@@ -89,6 +89,27 @@ func stops_on_it() -> void:
 	BossOpWorld.roll(a); ok(r.until(func() -> bool: return BossOpWorld.over_line(a), 300.0) > 0.0, "it never gets off the runway by itself: %s" % a.pos.round()); r.stop()
 
 # ================================================================== the light rig
+## One trouble led to two planes in the grass at once: the first one was a large story with another name
+func two_in_the_grass() -> void:
+	var q := await rig(); var r = q[0]; var b: BossBrain = q[1]; var i := b.incidents.start("bridge"); var k := {}; for n in 90: if k.is_empty(): r.go(10.0); if b.ops.may("skid"): k = b.incidents.start("tyre_burst", {}, [i.id])
+	ok(k.get("kind", "") == "skid", "a burst tire does not become the large story: %s" % k.get("kind", "nothing")); ok(not b.incidents.can("tyre_burst") and not b.incidents.can("long_landing"), "a second one can slide off while the first is still there"); r.stop()
+
+## The small number of an incident stays what it was after loading: a large story came back with another one and took it away from its neighbor
+func same_numbers() -> void:
+	var q := await rig(); var r = q[0]; var b: BossBrain = q[1]; for k: String in ["bridge", "bags", "drain", "lone_bag"]: if b.incidents.can(k): b.incidents.start(k)
+	ok(b.incidents.list.size() == 4, "only %d are open" % b.incidents.list.size()); var n := 9
+	for i: Dictionary in b.incidents.list: i.n = n; n -= 2
+	b.incidents.list.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.large and not y.large); for i: Dictionary in b.incidents.list: if i.large: i.n = 4
+	b.incidents.list[1].n = 1
+	var was: Dictionary = _numbers(b); var s: Dictionary = bytes_to_var(var_to_bytes(BossMemory.of(b))); r.stop(); q = await rig(); r = q[0]; b = q[1]; BossMemory.into(b, s); var now: Dictionary = _numbers(b)
+	for k: String in was: ok(was[k] == now.get(k, 0), "%s was number %d and is number %d" % [k, was[k], now.get(k, 0)])
+	r.stop()
+
+func _numbers(b: BossBrain) -> Dictionary:
+	var d := {}
+	for i: Dictionary in b.incidents.list: d[i.kind] = i.n
+	return d
+
 ## A crew that runs out of hours sits in a plane that the ramp has nothing to do with any more: whoever was told to hurry it stopped half way (the runner counts script errors)
 func nothing_to_load() -> void:
 	var q := await rig(); var r = q[0]; var b: BossBrain = q[1]; r.go(5.0); var l: Array = b.w.parked(); var a: Aircraft = l[0]; b.ramp.turns.erase(a.id)

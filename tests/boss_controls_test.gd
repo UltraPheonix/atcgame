@@ -24,7 +24,7 @@ func run() -> Array:
 	Game.world = null; for i in 6: await tree.process_frame
 	Game.start_shift(BossMode.config({"seed": 5, "hour": 18.0})); await frames(8); Sim.running = false; d = BossDeskTop.it; b = BossMode.brain
 	if d == null or b == null: fails.append("no desk or no brain"); main.queue_free(); return fails
-	h = d.hand; b.lesson.skip()
+	h = d.hand; b.lesson.skip(); b.director._next = 1e12; b.director._large = 1e12; b.director._story = 1e12; b.incidents._soon.clear(); b.lv = b.lv.duplicate(); b.lv.chain = 0.0      # only what the test starts itself: a plane that slides into the grass shuts a runway for a good reason
 	Bus.toast.connect(func(x: String, _k: String) -> void: told.append(x)); d.spoken.connect(func(w: String, x: String, _h: String) -> void: heard.append([w, x])); for i in 4: await tree.process_frame
 	await _incidents(); await _people(); await _talk(); await _gates(); await _airport(); await _systems(); await _glass(); await _next(); await _big(); await _power(); await _all(); await _take()
 	var all := 0
@@ -166,6 +166,7 @@ func _glass() -> void:
 func _next() -> void:
 	var x := await glass("next"); ok(await push(x, "6 hours") and h.hours == 6, "%d hours" % h.hours); await push(x, "3 hours")
 	for m: String in ["chillers", "lifts", "gen1"]: b.upkeep.cond[m] = 9.0
+	for p: String in b.upkeep.stock: b.upkeep.stock[p] = 2      # without the part the first press orders it instead
 	h.bar_now(); var was := h.bar.duplicate(); x.turn(1); ok(h.bar != was, "E picks no other job"); var t0: float = h.bar_now().t0; ok(await push(x, "Later") and await push(x, "Later"), "no Later"); ok(absf(h.bar_now().t0 - t0 - 1200.0) < 5.0, "moves by %.0f s" % (h.bar_now().t0 - t0)); await push(x, "Earlier"); ok(absf(h.bar_now().t0 - t0 - 600.0) < 5.0, "moves to %.0f s" % (h.bar_now().t0 - t0))
 	var n := b.upkeep.slots.size(); await push(x, "Plan it" if h.bar_now().new else "Confirm", func() -> bool: return b.upkeep.slots.size() > n); ok(b.upkeep.slots.size() == n + 1 and absf(b.upkeep.slots[-1].t0 - t0 - 600.0) < 40.0, "%d jobs instead of %d: %s" % [b.upkeep.slots.size(), n + 1, h.said]); x.queue_free()
 

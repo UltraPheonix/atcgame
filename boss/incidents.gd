@@ -135,7 +135,8 @@ func _number() -> int:
 	var n := 1
 	while list.any(func(i): return i.n == n): n += 1
 	return n
-func can(kind: String) -> bool: return BossKinds.K.has(kind) and not running(kind) and real.can(kind)
+func can(kind: String) -> bool: return BossKinds.K.has(kind) and not running(kind) and not (kind in OFF and OFF.any(running)) and real.can(kind)
+const OFF := ["skid", "tyre_burst", "long_landing"]      ## three names for a plane that is off the runway (start makes the large story of the other two): one at a time
 ## ref: {pair, end, stand, desk, ac_id, callsign, machine}. from: ids of the incidents that caused it
 ## small: it comes by itself in the course of the evening (boss/director.gd). Then somebody may see to it alone, or it begins as a sign (boss/found.gd)
 func start(kind: String, ref := {}, from := [], seen := "", kept := {}, small := false) -> Dictionary:
