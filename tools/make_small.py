@@ -32,6 +32,7 @@ def cyl(a, b, r, m, n=20, r2=None, par=None, caps=True):
     if caps: mesh(v, [tuple(2 * i for i in reversed(range(n))), tuple(2 * i + 1 for i in range(n))], m, par=par)
     return o
 UVQ = ((0, 0), (1, 0), (1, 1), (0, 1))
+def disc(c, r, m, par=None, n=40): return mesh([(c[0] + math.cos(i * math.tau / n) * r, c[1], c[2] + math.sin(i * math.tau / n) * r) for i in range(n)], [tuple(range(n))], m, [(.5 + .5 * math.cos(i * math.tau / n), .5 + .5 * math.sin(i * math.tau / n)) for i in range(n)], par=par)
 def quad(p, m, uv=UVQ, par=None): return mesh(p, [(0, 1, 2, 3)], m, uv, par=par)
 def flat(x0, y0, x1, y1, z, m): return mesh([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [(0, 1, 2, 3)], m)
 def empty(loc, rz=0, par=None):
@@ -102,7 +103,7 @@ def shell(inside):
         for z, h in ((.06, .12), (.95, .12), (2.0, .1)): box((0, 0, z), (W - .2, .045, h), 'frame', .005, par=e)
         box((0, 0, .5), (W - .2, .02, .8), 'boards', 0, par=e); GROUP[0] = 'door_glass'; PIVOT['door_glass'] = PIVOT['door']; quad([(-W / 2 + .1, 0, 1.0), (W / 2 - .1, 0, 1.0), (W / 2 - .1, 0, 1.96), (-W / 2 + .1, 0, 1.96)], 'glass', par=e); GROUP[0] = 'door'
         box((W / 2 - .06, .045, 1.02), (.025, .05, .025), 'steel', .004, par=e); box((W / 2 - .11, .07, 1.02), (.12, .018, .02), 'steel', .006, par=e); GROUP[0] = g
-        box(P(0, B, F + 2.42), (DOOR * 2, .05, .64), 'boards', .004)
+        box(P(0, B, F + 2.42), (DOOR * 2, .05, .64), 'frame', .004)
 
 def tower():
     fresh(); GROUP[0] = 'outside'
@@ -154,8 +155,8 @@ def room():
     for i in range(2): box((1.8, Y - .335, F + .225 + i * .29), (1.46, .02, .27), 'beige', .008); box((1.8, Y - .355, F + .25 + i * .29), (.3, .025, .03), 'steel', .006)
     cyl((-2.3, Y + .3, TOP - .05), (2.5, Y + .3, TOP - .05), .03, 'dark', 8); box((.1, Y + .33, F + .3), (.42, .05, .05), 'beige', .006)      # cables and a row of sockets
     for x in (-.5, .35, .9, 1.9): cyl((x, Y + .3, TOP - .05), (x + .05 - .1 * (x > .5), Y + .32, F + .32), .006, 'black', 6)
-    e = empty((-.1, Y - .16, TOP), .03); box((0, 0, .03), (.38, .29, .02), 'dark', .004, (.22, 0, 0), par=e); box((0, -.145, .008), (.38, .012, .03), 'dark', .003, par=e)                                                     # the board for the strips
-    e = empty((-1.5, Y - .02, TOP), .3); box((0, 0, .115), (.44, .14, .23), 'oak', .008, par=e); [cyl((s * .105, -.066, .12), (s * .105, -.085, .12), .096, 'black', 36, par=e) for s in (-1, 1)]; [quad([(s * .105 - .086, -.0862, .034), (s * .105 + .086, -.0862, .034), (s * .105 + .086, -.0862, .206), (s * .105 - .086, -.0862, .206)], m, par=e) for s, m in ((-1, 'face_dir'), (1, 'face_kt'))]
+    e = empty((-.1, Y - .16, TOP), .03); box((0, 0, .03), (.372, .285, .012), 'grey', .002, (.22, 0, 0), par=e); [box((s * .186, 0, .034), (.010, .29, .026), 'steel', .003, (.22, 0, 0), par=e) for s in (-1, 1)]; box((0, -.148, .012), (.382, .010, .036), 'steel', .003, par=e); box((0, .135, .03), (.34, .02, .05), 'grey', .003, par=e)                                                     # the board for the strips
+    e = empty((-1.5, Y - .02, TOP), .3); box((0, 0, .115), (.44, .14, .23), 'oak', .008, par=e); [cyl((s * .105, -.066, .12), (s * .105, -.085, .12), .096, 'black', 36, par=e) for s in (-1, 1)]; [disc((s * .105, -.0862, .12), .088, m, par=e) for s, m in ((-1, 'face_dir'), (1, 'face_kt'))]
     e = empty((2.0, Y - .05, TOP), -.45); box((0, 0, .07), (.52, .2, .14), 'grey', .008, par=e); quad([(-.25, -.1012, .005), (.25, -.1012, .005), (.25, -.1012, .135), (-.25, -.1012, .135)], 'face_lamps', par=e)
     box((2.85, .5, F + .42), (.55, 1.5, .84), 'oak', .008); [box((2.565, .12 + i * .76, F + .42), (.02, .72, .76), 'oak', .006) for i in range(2)]; [box((2.55, .42 + i * .16, F + .5), (.02, .02, .1), 'steel', .004) for i in range(2)]      # cupboard
     for i in range(9): box((-3.06, -.2 + i * .085, F + .38), (.13, .06, .55), 'radiator', .022)
@@ -168,7 +169,7 @@ def room():
             q = x - .5
             while q < x + .36: w = random.uniform(.03, .065); h = random.uniform(.25, .31); box((q + w / 2, -B + .17, F + z + h / 2), (w - .003, .23, h), random.choice(['book_a', 'book_b', 'book_c', 'paper', 'grey']), .004, (0, 0 if random.random() < .9 else .12, 0)); q += w
     cyl((.72, -B + .1, F + .02), (.72, -B + .1, F + .42), .065, 'red', 20); cyl((.72, -B + .1, F + .42), (.72, -B + .1, F + .48), .05, 'red', 20, .02); cyl((.72, -B + .1, F + .48), (.72, -B + .1, F + .54), .012, 'black', 8); box((.72, -B + .15, F + .535), (.02, .12, .015), 'black', .003)
-    cyl((0, .6, Z1), (0, .6, Z1 - .30), .006, 'black', 8); cyl((0, .6, Z1 - .44), (0, .6, Z1 - .30), .18, 'enamel', 32, .05, caps=False); cyl((0, .6, Z1 - .43), (0, .6, Z1 - .31), .17, 'enamel_in', 32, .045, caps=False); cyl((-1.05, 2.35, Z1), (-1.05, 2.35, F + 1.98), .003, 'black', 6)
+    cyl((0, .6, Z1), (0, .6, Z1 - .30), .006, 'black', 8); cyl((0, .6, Z1 - .44), (0, .6, Z1 - .30), .18, 'enamel', 32, .05, caps=False); cyl((0, .6, Z1 - .43), (0, .6, Z1 - .31), .17, 'enamel_in', 32, .045, caps=False); cyl((-1.05, 2.35, Z1), (-1.05, 2.35, Z1 - .015), .02, 'steel', 12)
     big = ['room']; GROUP[0] = 'things'
     # the tube monitor with its keyboard, and the laptop: the pictures on them are live (small/place.gd)
     e = empty((.42, Y - .02, TOP), -.16); box((0, .0, .03), (.3, .26, .05), 'beige', .02, par=e); fr = .035
@@ -226,7 +227,7 @@ def sky(o):
         if n == 'chair': q.location = (-.1, 1.15, F); bpy.context.view_layer.update()
         S.render.bake.target = 'VERTEX_COLORS'; bpy.ops.object.bake(type='DIFFUSE')
         if n == 'chair': q.location = (0, 0, 0)
-    for q in [q for q in D.objects if q.name.startswith('m')]: D.objects.remove(q, do_unlink=True)
+    for q in [q for q in D.objects if q.name not in o]: D.objects.remove(q, do_unlink=True)          # the field outside and the roof were only there for the light
 
 R0 = 176.0                               # the middle of the runway lies so far north of the tower
 def field():
@@ -242,15 +243,15 @@ def field():
     for j in range(len(V) // n - 1):
         for i in range(n): a, b = j * n + i, j * n + (i + 1) % n; Fc.append((a, a + n, b + n, b)) if j else Fc.append((a + n, b + n, a))
     mesh(V, Fc, 'grass', smooth=True)
-    GROUP[0] = 'paved'; z = .04; flat(-920, -15, 920, 15, z, 'tar'); [flat(min(s * 920, s * 980), -15, max(s * 920, s * 980), 15, z - .005, 'tar_old') for s in (-1, 1)]
-    for x in (-157, 799): flat(x - 6, -105 + 6, x + 6, -15, z, 'tar')
-    flat(-163, -111, 805, -99, z - .004, 'tar'); flat(66, -142, 78, -111, z - .004, 'tar'); flat(0, -204, 200, -142, z, 'apron')
+    GROUP[0] = 'paved'; z = .04; flat(-920, -15, 920, 15, z, 'rwy'); [flat(min(s * 920, s * 980), -15, max(s * 920, s * 980), 15, z - .005, 'shoulder') for s in (-1, 1)]; flat(-980, -18.5, 980, 18.5, z - .012, 'shoulder')
+    for x, q in ((-157, 'link_a'), (799, 'link_b')): flat(x - 6, -105 + 6, x + 6, -15, z, q); flat(x - 8.5, -105 + 6, x + 8.5, -18, z - .014, 'shoulder')
+    flat(-163, -111, 805, -99, z - .004, 'taxi'); flat(-165.5, -113.5, 807.5, -96.5, z - .016, 'shoulder'); flat(66, -142, 78, -111, z - .004, 'gate'); flat(63.5, -142, 80.5, -111, z - .018, 'shoulder'); flat(-3, -207, 203, -139, z - .020, 'shoulder'); flat(0, -204, 200, -142, z, 'apron')
     for x, s in ((-157, 1), (-157, -1), (799, 1), (799, -1)):         # round corners
         for (cy, d) in ((-15, -1), (-99, 1)):
             if abs(x + s * 6) > 804 and cy == -99: continue
-            c = (x + s * 18, cy + d * 12); p = [(x + s * 6, cy, z - .002)] + [(c[0] - s * 12 * math.cos(a), c[1] - d * 12 * math.sin(a), z - .002) for a in [q * math.pi / 2 / 8 for q in range(9)]]; mesh(p, [tuple(range(len(p))) if s * d > 0 else tuple(reversed(range(len(p))))], 'tar')
-    for s in (-1, 1): p = [(72 + s * 6, -111, z - .003)] + [(72 + s * 16 - s * 10 * math.cos(a), -121 + 10 * math.sin(a), z - .003) for a in [q * math.pi / 2 / 8 for q in range(9)]]; mesh(p, [tuple(range(len(p))) if s < 0 else tuple(reversed(range(len(p))))], 'tar')
-    flat(-150, -245, 330, -239, .03, 'tar_old'); flat(-64, -239, -56, -182, .03, 'tar_old'); flat(40, -262, 160, -245, .03, 'tar_old'); flat(-74, -190, -40, -179.5, .035, 'gravel')
+            c = (x + s * 18, cy + d * 12); p = [(x + s * 6, cy, z - .002)] + [(c[0] - s * 12 * math.cos(a), c[1] - d * 12 * math.sin(a), z - .002) for a in [q * math.pi / 2 / 8 for q in range(9)]]; mesh(p, [tuple(range(len(p))) if s * d > 0 else tuple(reversed(range(len(p))))], 'taxi')
+    for s in (-1, 1): p = [(72 + s * 6, -111, z - .003)] + [(72 + s * 16 - s * 10 * math.cos(a), -121 + 10 * math.sin(a), z - .003) for a in [q * math.pi / 2 / 8 for q in range(9)]]; mesh(p, [tuple(range(len(p))) if s < 0 else tuple(reversed(range(len(p))))], 'taxi')
+    flat(-150, -245, 330, -239, .03, 'road'); flat(-64, -239, -56, -190, .03, 'road'); flat(40, -262, 160, -245, .03, 'road'); flat(-74, -190, -40, -168, .035, 'paving'); flat(76, -216, 124, -204, .035, 'paving'); flat(76, -239, 124, -228, .035, 'paving')
     GROUP[0] = 'paint'; w = z + .02
     for s in (-1, 1): flat(-905, s * 14.1 - .45, 905, s * 14.1 + .45, w, 'white')
     for i in range(-15, 16): flat(i * 50 - 15, -.45, i * 50 + 15, .45, w, 'white')
@@ -267,8 +268,6 @@ def field():
     for x in (-157, 799): yl(x - .09, -105, x + .09, 0); [yl(x - 6, -55 + q, x + 6, -55 + q + .18) for q in (0, .36)]; [yl(x - 6 + i * 1.8, -55 + q, x - 6 + i * 1.8 + .9, -55 + q + .18) for i in range(7) for q in (.72, 1.08)]
     yl(-157, -105.09, 799, -104.91); yl(71.91, -150, 72.09, -105); yl(12, -150.09, 184, -149.91)
     for x in (18, 46, 96, 136, 176): yl(x - .09, -178, x + .09, -150); yl(x - 1.2, -178.3, x + 1.2, -178)
-    for i in range(1, 32): flat(i * 6.25 - .03, -204, i * 6.25 + .03, -142, z + .004, 'joint')
-    for i in range(1, 10): flat(0, -142 - i * 6.2 - .03, 200, -142 - i * 6.2 + .03, z + .004, 'joint')
     for i in range(30): flat(44 + i * 3.8, -251, 44.1 + i * 3.8, -245.6, .05, 'white')
     # the hall, a shed, the fence, the windsock, signs, the fuel tank
     GROUP[0] = 'houses'; e = empty((100, -222, 0)); hx, hy = 21., 6.
@@ -282,6 +281,16 @@ def field():
     bpy.ops.object.text_add(location=(100, -222 + hy + .14, 3.58), rotation=(math.pi / 2, 0, math.pi)); o = bpy.context.object; o.data.body = 'Halden'; o.data.align_x = 'CENTER'; o.data.size = .55; o.data.extrude = .012; bpy.ops.object.convert(target='MESH'); o = bpy.context.object; o.data.materials.clear(); o.data.materials.append(mat('mug')); own(o)
     box((-14, -214, 1.5), (7, 5, 3), 'render', .03); box((-14, -214, 3.1), (7.6, 5.6, .2), 'roof'); box((-14, -211.47, 1.2), (2.6, .1, 2.3), 'band', .01); box((226, -214, 2.6), (18, 14, 5.2), 'galva'); mesh([(216.5, -221.5, 5.2), (235.5, -221.5, 5.2), (235.5, -206.5, 5.2), (216.5, -206.5, 5.2), (216.5, -214, 7.4), (235.5, -214, 7.4)], [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)], 'galva'); box((226, -206.95, 2.3), (12, .12, 4.4), 'band', .01)
     for x in (264, 271): cyl((x - 3, -214, 1.7), (x + 3, -214, 1.7), 1.3, 'render', 28); [box((x + q, -214, .5), (.3, 2, 1), 'concrete') for q in (-2, 2)]
+    for i in range(1, 31):                       # the lamps along runway and taxiway, by day small posts
+        x = -920 + i * 1840 / 31
+        for s in (-1, 1): cyl((x, s * 17, 0), (x, s * 17, .28), .05, 'yellow', 6); cyl((x, s * 17, .28), (x, s * 17, .38), .07, 'mug', 6)
+    for i in range(33):
+        x = -157 + i * 956 / 32
+        for y in (-114, -96): cyl((x, y, 0), (x, y, .3), .045, 'band', 6)
+    for s in (-1, 1): [box((s * 660, s * (26 + k * 6), .45), (.9, 1.3, .5), 'yellow', .03) for k in range(4)]
+    for x in (2, 70, 138, 200): cyl((x, -206, 0), (x, -206, 8.8), .1, 'steel', 10, .06); box((x, -205.7, 8.9), (1.1, .3, .25), 'dark', .02)
+    box((100, -214.6, 3.0), (7, 2.6, .14), 'band', .02); [cyl((100 + s * 3.2, -213.6, 0), (100 + s * 3.2, -213.6, 3), .05, 'steel', 8) for s in (-1, 1)]; [box((88 + q, -214.8, .45), (1.7, .5, .06), 'wood', .01) for q in (0, 24)]; [box((88 + q + w, -214.8, .22), (.08, .45, .44), 'dark') for q in (0, 24) for w in (-.7, .7)]
+    cyl((64, -214, 0), (64, -214, 8), .05, 'mug', 10, .03)
     for x0, y0, x1, y1 in ((-150, -236, -8, -236), (212, -236, 330, -236)):
         k = int(abs(x1 - x0) / 3)
         for i in range(k + 1): x = x0 + (x1 - x0) * i / k; cyl((x, y0, 0), (x, y0, 1.9), .03, 'steel', 6)

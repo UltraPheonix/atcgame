@@ -32,5 +32,5 @@ func begin(seed_no := 7, hour := 8.0) -> SmallStation:
 
 func _trouble(what: String, text: String) -> void:
 	if what == "close": co.ledger.book(-72, "fine", text, SmallField.clock(field.t)); changed.emit()
-func _process(d: float) -> void: if running: field.step(minf(d, 0.25) * speed)
+func _process(d: float) -> void: if running and Game.state != Game.State.PAUSED: field.step(minf(d, 0.25) * speed)
 static func here() -> SmallStation: return it

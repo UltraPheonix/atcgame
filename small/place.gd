@@ -29,17 +29,29 @@ func _land() -> void:
 		g.set_shader_parameter(k[0] + "_a", load("res://assets/photo/%s_a.webp" % k[1])); if k[0] != "straw": g.set_shader_parameter(k[0] + "_n", load("res://assets/photo/%s_n.webp" % k[1]))
 	SmallRoom.dress(n, func(m: String, _g: Node) -> Material: return g if m == "grass" else SmallRoom.outside(m))
 
+## Woods in groups along the south shore, a row behind the car park, a hedge at the road, scrub where nobody mows, tall grass along the paved edges.
 func _plants() -> void:
-	plants = AfPlants.new(); plants.name = "Plants"; add_child(plants); plants.position = -AT          # it thinks in the world
+	plants = AfPlants.new(); plants.name = "Plants"; add_child(plants); plants.position = -AT; plants.top_level = true; plants.global_position = Vector3.ZERO          # it thinks in the world
 	var r := RandomNumberGenerator.new(); r.seed = 11
-	for i in 420:
-		var x := r.randf_range(-1040.0, 1040.0); var z := r.randf_range(266.0, 372.0) if r.randf() < 0.62 else r.randf_range(-176.0, -128.0); if z < 0.0 and r.randf() < 0.6: continue
-		if absf(x) > 900.0 and absf(z - 105.0) > 190.0: continue
-		if absf(x - 90.0) < 130.0 and z > 0.0 and z < 285.0: continue
-		var kind: String = ["fir", "broad", "broad", "bush_a", "bush_b"][r.randi() % 5]; var low := z < 0.0; if low: kind = ["bush_a", "bush_b"][r.randi() % 2]
-		plants.plant(kind, AT + Vector3(x, -0.15, z), r.randf_range(0.75, 1.25) * (0.8 if low else 1.0), Color(r.randf_range(0.85, 1.15), r.randf_range(0.85, 1.1), r.randf_range(0.0, 0.4)))
-	for i in 46: plants.plant(["bush_a", "bush_b", "broad"][r.randi() % 3], AT + Vector3(r.randf_range(-190.0, -84.0), -0.1, r.randf_range(212.0, 236.0)), r.randf_range(0.6, 1.0), Color(1, 1, 0.2))
-	plants.grow()
+	var leaf := func() -> Color: var h := r.randf_range(0.62, 1.08); var q := r.randf(); return Color(h * r.randf_range(0.85, 1.10), h, AfPlants.GREEN if q < 0.82 else 1.0 if q < 0.95 else 2.0, r.randf())
+	var pine := func() -> Color: var h := r.randf_range(0.55, 0.92); return Color(h * r.randf_range(0.85, 1.05), h, AfPlants.GREEN, r.randf())
+	var tree := func(x: float, z: float, size: float, firs: float) -> void: var f := r.randf() < firs; plants.plant("fir" if f else "broad", AT + Vector3(x, -0.12, z), size * r.randf_range(0.8, 1.4), pine.call() if f else leaf.call(), r.randf())
+	var bush := func(x: float, z: float, size: float) -> void: plants.plant("bush_a" if r.randf() < 0.5 else "bush_b", AT + Vector3(x, -0.1, z), size * r.randf_range(0.75, 1.35), leaf.call(), r.randf())
+	for c in 30:
+		var cx := -960.0 + c * 66.0 + r.randf_range(-22.0, 22.0); var cz := 322.0 + 26.0 * sin(c * 1.7); var wide := r.randf_range(12.0, 38.0); var firs: float = [0.85, 0.15, 0.6, 0.3][c % 4]; var old := r.randf_range(0.85, 1.5); if absf(cx) > 930.0: cz = 290.0
+		for i in int(wide * 1.1): var q := Vector2(r.randfn(0, 0.5), r.randfn(0, 0.5)); tree.call(cx + q.x * wide, minf(cz + q.y * minf(wide, 20.0), 372.0), old * clampf(1.15 - 0.45 * q.length(), 0.5, 1.15), firs)
+		for i in int(wide * 0.7): bush.call(cx + r.randfn(0, 0.8) * wide, minf(cz + r.randfn(0, 0.7) * minf(wide, 18.0), 374.0), 1.6)
+	for i in 15: tree.call(36.0 + i * 9.4 + r.randfn(0, 0.9), 268.5 + r.randfn(0, 0.8), 1.0, 0.0)
+	for i in 70: bush.call(-146.0 + i * 1.95, 249.5 + r.randfn(0, 0.3), 0.8)
+	for c: Array in [[-96.0, 214.0, 0.3], [-112.0, 226.0, 0.1], [300.0, 226.0, 0.5]]: for i in 7: tree.call(c[0] + r.randfn(0, 6.0), c[1] + r.randfn(0, 4.0), 0.95, c[2])
+	for i in 110: bush.call(r.randf_range(-1000.0, 1000.0), r.randf_range(-176.0, -150.0), 1.3)
+	plants.grow(); var out := []
+	for e: Array in [[-920.0, 18.9, 920.0, 18.9], [-165.0, 97.0, -165.0, 20.0], [-148.0, 92.0, -148.0, 20.0], [-148.0, 96.0, 790.0, 96.0], [-166.0, 114.2, 62.0, 114.2], [82.0, 114.2, 560.0, 114.2], [-3.4, 139.0, -3.4, 207.0], [-3.0, 138.5, 62.0, 138.5], [82.0, 138.5, 203.0, 138.5], [-150.0, 238.6, -66.0, 238.6], [-150.0, 245.5, 38.0, 245.5], [-64.5, 192.0, -64.5, 238.0], [-55.5, 192.0, -55.5, 238.0]]:
+		var a := Vector2(e[0], e[1]); var b := Vector2(e[2], e[3]); var side := (b - a).normalized().orthogonal(); for i in int(a.distance_to(b) / 0.5): var p := a.lerp(b, r.randf()) + side * r.randfn(0.0, 0.35); var far := p.distance_to(Vector2(-60, 176)); if far < 420.0 and r.randf() < 1.1 - far / 420.0: out.append([AT + Vector3(p.x, 0.0, p.y), r.randf_range(0.4, 0.95)])
+	if not out.is_empty(): plants.tufts(out)
+	var w: Node = Game.world; if w != null and "scenery" in w and w.scenery.m_trees != null: w.scenery.m_trees.set_shader_parameter("round_off", 1.0)
+func _exit_tree() -> void:
+	var w: Node = Game.world; if is_instance_valid(w) and "scenery" in w and w.scenery.m_trees != null: w.scenery.m_trees.set_shader_parameter("round_off", 0.0)
 
 ## The lamps of the field in four circuits, one for each switch on the desk: 0 runway, 1 taxiway, 2 apron, 3 beacon.
 func _lights() -> void:
@@ -79,7 +91,7 @@ func _sock() -> void:
 
 # ------------------------------------------------------------------ what moves
 func _process(d: float) -> void:
-	if station == null: return
+	if station == null or Game.state == Game.State.PAUSED: return
 	var f := station.field; _lamps.set_shader_parameter("level", _level); _planes(f, d); _car(f, d); _gun(f, d)
 
 func _planes(f: SmallField, d: float) -> void:

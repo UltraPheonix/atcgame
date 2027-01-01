@@ -8,16 +8,20 @@ const TOP := 0.74                        ## the top of the desk above the floor
 const UP := Airport.CAB_FLOOR_Y - FLOOR
 const DIR := "res://assets/small/"
 ## name in the model -> [photo or "", colour, roughness, metal, grain the other way, relief]
-const MATS := {"boards": ["oak", "c9a27a", .55, 0., 1, .5], "oak": ["oak", "d8b184", .42, 0., 0, .6], "sill": ["oak", "d8b184", .38, 0., 0, .6], "gap": ["", "3a2a1c", .9, 0., 0, 0.], "skirt": ["oak", "8a684a", .5, 0., 0, .5], "lino": ["", "7d8a74", .34, 0., 0, 0.], "ceiling": ["", "e9e6da", .92, 0., 0, 0.],
+const MATS := {"boards": ["oak", "c9a27a", .55, 0., 1, .5], "oak": ["oak", "d8b184", .42, 0., 0, .6], "sill": ["oak", "d8b184", .38, 0., 0, .6], "gap": ["", "3a2a1c", .9, 0., 0, 0.], "skirt": ["oak", "8a684a", .5, 0., 0, .5], "lino": ["cast", "8a9480", .36, 0., 0, .12], "ceiling": ["", "e9e6da", .92, 0., 0, 0.],
 	"frame": ["coated", "e4e3dc", .45, 0., 0, .5], "steel": ["", "9a9fa2", .36, .85, 0, 0.], "dark": ["", "35383a", .5, .2, 0, 0.], "black": ["", "191a1b", .48, 0., 0, 0.], "beige": ["", "cfc5a8", .55, 0., 0, 0.], "keys": ["", "dcd5bf", .6, 0., 0, 0.], "laptop": ["", "3b3d40", .5, .1, 0, 0.], "laptop_keys": ["", "202123", .62, 0., 0, 0.],
 	"grey": ["", "7f8580", .5, .1, 0, 0.], "radiator": ["", "e6e2d4", .4, 0., 0, 0.], "blind": ["tweed", "d9cda6", .95, 0., 0, .8], "fabric": ["wool", "4f7558", .97, 0., 0, 1.], "rug": ["loop", "7a3b30", 1., 0., 0, 1.], "rug2": ["loop", "97523f", 1., 0., 0, 1.], "red": ["", "b3261c", .32, 0., 0, 0.], "mug": ["", "efece2", .3, 0., 0, 0.],
 	"paper": ["", "f1eee2", .9, 0., 0, 0.], "pencil": ["", "d9a520", .5, 0., 0, 0.], "book_a": ["", "35506b", .7, 0., 0, 0.], "book_b": ["", "6d2f2a", .7, 0., 0, 0.], "book_c": ["", "2f4a38", .7, 0., 0, 0.], "enamel": ["", "35553f", .3, 0., 0, 0.], "enamel_in": ["", "efe9d6", .5, 0., 0, 0.], "tea": ["", "3a1f10", .12, 0., 0, 0.], "needle": ["", "b3261c", .5, 0., 0, 0.], "lens": ["", "b9c2c4", .1, .6, 0, 0.]}
-const OUT := {"render": ["render", "e4e0d4", .9, 0., .33], "concrete": ["cast", "b9b5aa", .9, 0., .33], "band": ["", "2c5f8a", .5, 0., 1.], "frame": ["coated", "e9e7e0", .45, 0., 1.], "steel": ["galva", "a9adaf", .45, .6, 1.], "dark": ["", "33363a", .5, .3, 1.], "roof": ["felt_roof", "6a6c6c", .95, 0., .5], "pane": ["", "1b2529", .06, .3, 1.], "tiles": ["", "8c4a35", .85, 0., 1.], "brick": ["", "7d4536", .9, 0., 1.],
-	"galva": ["zinc", "a7adb0", .5, .5, .5], "mug": ["", "f2f1ea", .5, 0., 1.], "sign": ["", "d9a91c", .6, 0., 1.], "tar": ["tar", "55565a", .92, 0., .22], "tar_old": ["tar_old", "6c6b67", .95, 0., .22], "apron": ["apron", "918f88", .9, 0., .2], "gravel": ["gravel", "a19b8c", .95, 0., .4], "white": ["", "d9d7cc", .8, 0., 1.], "yellow": ["", "d8a520", .8, 0., 1.], "joint": ["", "4c4b47", .95, 0., 1.]}
+## name -> [photo or "", colour, roughness, metal, how much the weather shows]
+const OUT := {"render": ["render", "cfcabb", .9, 0., .6], "concrete": ["cast", "a7a398", .9, 0., .7], "band": ["", "2b5478", .5, 0., .3], "frame": ["coated", "dedcd4", .45, 0., .15], "steel": ["galva", "9ca1a4", .45, .6, .3], "dark": ["", "33363a", .5, .3, .2], "roof": ["felt_roof", "6a6c6c", .95, 0., .4], "pane": ["", "141c20", .05, 0., 0.], "tiles": ["", "84452f", .85, 0., .8], "brick": ["", "7d4536", .9, 0., .5],
+	"galva": ["zinc", "a7adb0", .5, .5, .5], "mug": ["", "e6e4da", .5, 0., .2], "sign": ["", "d9a91c", .6, 0., .1], "white": ["", "c9c7bc", .8, 0., 0.], "yellow": ["", "cf9c1e", .8, 0., 0.], "wood": ["oak", "b08a62", .7, 0., .4]}
+## name -> [kind in airfield/pavement.gdshader, the photo, where its own zero lies in the field (east, south): that is how the shader finds the middle of a road, the lanes of the apron and the ends of the runway]
+const PAVED := {"rwy": [0, "tar_dark", 0.0, 0.0], "taxi": [1, "tar", 0.0, 250.0], "link_a": [1, "tar", -157.0, 900.0], "link_b": [1, "tar", 799.0, 900.0], "gate": [1, "tar", 72.0, 900.0], "apron": [2, "apron", 0.0, 220.0], "shoulder": [3, "tar_old", 0.0, 0.0], "road": [4, "tar", 0.0, 0.0], "paving": [5, "apron", 0.0, 0.0]}
+const WORN := {"ceiling": 0.05, "frame": 0.06, "steel": 0.08, "laptop": 0.05, "beige": 0.10, "paper": 0.05, "mug": 0.05, "red": 0.08, "lino": 0.16}
 const LAMPS := ["Runway", "Taxiway", "Apron", "Beacon"]
 
 var panels := {}
-var panel_seat := {"small_tower": &"ONE", "small_laptop": &"ONE"}
+var panel_seat := {"small_tower": &"TWR", "small_laptop": &"TWR"}
 var extra_seats := {}
 var parts := {}
 var binoculars: Node3D
@@ -28,6 +32,11 @@ var night := 0.0
 var station: SmallStation
 var on := [false, false, false, false]   ## the four lamp switches
 signal switched(i: int, on: bool)
+## The signal lamp asks its tower to light up its lens (tower/light_gun.gd).
+class Glow extends RefCounted:
+	var lens: StandardMaterial3D
+	func set_glow(_n: String, v: Vector3) -> void: lens.emission = Color(v.x, v.y, v.z); lens.emission_enabled = v != Vector3.ZERO
+var mats := Glow.new()
 var node := {}                           ## the parts of the room that move
 var _model: Node3D
 var _pilot: Array[StandardMaterial3D] = []
@@ -35,6 +44,10 @@ var _dir := 250.0
 var _kt := 0.0
 var _lamp: OmniLight3D
 var _beacon: StandardMaterial3D
+var _cord: MeshInstance3D
+var _home_of_mug: Node
+var chair: TowerChair
+const HOOK := Vector3(-1.05, Airport.CAB_FLOOR_Y + 2.74, -2.35)
 static var _made := {}
 
 static func seat() -> Transform3D: return Transform3D(Basis.looking_at(Vector3(0.05, -0.30, -1.0)), Vector3(-0.08, Airport.CAB_FLOOR_Y + 1.24, -1.52))
@@ -45,25 +58,39 @@ func zone_of(p: Vector3) -> StringName: var l := to_local(p); return &"cab" if m
 func closed_room(_z: StringName) -> bool: return false
 func belongs(_n: Node3D, _room := "") -> void: pass
 func sound(n: String, at: Vector3) -> void: Audio.play_at(n, at)
-func draw_gun_cable() -> void: pass
+## The cord of the signal lamp: from the hook in the ceiling to wherever the lamp is, hanging a little when it has room.
+func draw_gun_cable() -> void:
+	if not is_inside_tree() or _cord == null: return
+	gun_reel = to_global(HOOK); var a := HOOK; var b := to_local(light_gun.global_transform * Vector3(0, 0.055, 0)); var slack := maxf(0.0, 1.15 - a.distance_to(b)) * 0.35; var m := _cord.mesh as ImmediateMesh; m.clear_surfaces(); m.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in 21:
+		var k := i / 20.0; var p := a.lerp(b, k) + Vector3(0, -4.0 * slack * k * (1.0 - k), 0); for q in 2: m.surface_set_normal(Vector3(0, 0, 1)); m.surface_add_vertex(p + Vector3(0.003 if q == 0 else -0.003, 0, 0))
+	m.surface_end()
 
 func _init() -> void: name = "SmallRoom"
 
 static func inside(n: String, mapped: bool) -> Material:
 	var key := "in %s %s" % [n, mapped]; if _made.has(key): return _made[key]
-	var d: Array = MATS.get(n, ["", "808080", .6, 0., 0, 0.]); var m := ShaderMaterial.new(); m.shader = load("res://small/inside.gdshader"); m.set_shader_parameter("tint", Color(d[1])); m.set_shader_parameter("rough", d[2]); m.set_shader_parameter("metal", d[3]); m.set_shader_parameter("turn", float(d[4])); m.set_shader_parameter("deep", d[5]); m.set_shader_parameter("mapped", 1.0 if mapped else 0.0)
+	var d: Array = MATS.get(n, ["", "808080", .6, 0., 0, 0.]); var m := ShaderMaterial.new(); m.shader = load("res://small/inside.gdshader"); m.set_shader_parameter("tint", toned(d[0], Color(d[1]))); m.set_shader_parameter("worn", WORN.get(n, 0.22)); m.set_shader_parameter("rough", d[2]); m.set_shader_parameter("metal", d[3]); m.set_shader_parameter("turn", float(d[4])); m.set_shader_parameter("deep", d[5]); m.set_shader_parameter("mapped", 1.0 if mapped else 0.0)
 	m.set_shader_parameter("noise", load("res://assets/airfield/noise.png")); m.set_shader_parameter("sky_map", load(DIR + "room_sky.png"))
 	if d[0] != "": m.set_shader_parameter("blank", 0.0); m.set_shader_parameter("pic", load("res://assets/photo/%s_a.webp" % d[0])); m.set_shader_parameter("relief", load("res://assets/photo/%s_n.webp" % d[0])); var q: Vector2 = Vector2.ONE / float(Photo.SIZE.get(d[0], 1.0)); m.set_shader_parameter("per", q)
 	_made[key] = m; return m
 static func picture(n: String) -> Material:
 	var key := "pic " + n; if _made.has(key): return _made[key]
-	var m := StandardMaterial3D.new(); m.albedo_texture = load(DIR + n + ".png"); m.roughness = 0.55; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC; m.ao_enabled = true; m.ao_light_affect = 0.0; _made[key] = m; return m
+	var m := ShaderMaterial.new(); m.shader = load("res://small/inside.gdshader"); m.set_shader_parameter("pic", load(DIR + n + ".png")); m.set_shader_parameter("blank", 0.0); m.set_shader_parameter("deep", 0.0); m.set_shader_parameter("mapped", 1.0); m.set_shader_parameter("worn", 0.0); m.set_shader_parameter("sky_map", load(DIR + "room_sky.png")); _made[key] = m; return m
+## The photographs of asphalt and concrete are grey, 0.216 on average; the others carry their own brightness.
+static func toned(pic: String, c: Color) -> Color:
+	if not pic in ["tar", "tar_old", "apron", "gravel", "cast", "zinc", "felt_roof"]: return c
+	var l := c.srgb_to_linear() * 4.6; return Color(l.r, l.g, l.b).linear_to_srgb()
 static func outside(n: String) -> Material:
 	var key := "out " + n; if _made.has(key): return _made[key]
-	var d: Array = OUT.get(n, ["", "808080", .8, 0., 1.]); var m := StandardMaterial3D.new(); m.albedo_color = Color(d[1]); m.roughness = d[2]; m.metallic = d[3]; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	if d[0] != "": m.albedo_texture = load("res://assets/photo/%s_a.webp" % d[0]); if d[0] in ["tar", "tar_old", "apron", "gravel", "cast", "zinc", "felt_roof"]: var l := Color(d[1]).srgb_to_linear() * 4.6; m.albedo_color = Color(l.r, l.g, l.b).linear_to_srgb()      # grey pictures, 0.216 on average
-	if d[0] != "": var q := 1.0 / float(Photo.SIZE.get(d[0], 1.0)); m.uv1_scale = Vector3(q, q, q); if ResourceLoader.exists("res://assets/photo/%s_n.webp" % d[0]): m.normal_enabled = true; m.normal_texture = load("res://assets/photo/%s_n.webp" % d[0])
-	_made[key] = m; return m
+	var m := ShaderMaterial.new(); _made[key] = m
+	if PAVED.has(n):
+		var k: Array = PAVED[n]; m.shader = load("res://airfield/pavement.gdshader"); m.set_shader_parameter("kind", k[0]); m.set_shader_parameter("noise", load("res://assets/airfield/noise.png")); m.set_shader_parameter("origin", Vector2(SmallPlace.AT.x + k[2], SmallPlace.AT.z + k[3])); m.set_shader_parameter("rwy", Vector4(-SmallField.HALF, SmallField.HALF, 0, 0))
+		Photo.lay(m, {"ph": k[1], "mid_": "stain" if k[0] == 2 else "tar_air"}); if k[0] == 2: m.set_shader_parameter("mid_s", 1.0 / 9.0)
+		return m
+	var d: Array = OUT.get(n, ["", "808080", .8, 0., 0.]); m.shader = load("res://small/outside.gdshader"); m.set_shader_parameter("noise", load("res://assets/airfield/noise.png")); m.set_shader_parameter("tint", toned(d[0], Color(d[1]))); m.set_shader_parameter("rough", d[2]); m.set_shader_parameter("metal", d[3]); m.set_shader_parameter("aged", d[4])
+	if d[0] != "": m.set_shader_parameter("blank", 0.0); m.set_shader_parameter("per", 1.0 / float(Photo.SIZE.get(d[0], 1.0))); m.set_shader_parameter("pic", load("res://assets/photo/%s_a.webp" % d[0])); if ResourceLoader.exists("res://assets/photo/%s_n.webp" % d[0]): m.set_shader_parameter("relief", load("res://assets/photo/%s_n.webp" % d[0]))
+	return m
 static func glass() -> Material:
 	if not _made.has("glass"): var m := ShaderMaterial.new(); m.shader = load("res://tower/glass.gdshader"); m.set_shader_parameter("dim", 0.04); _made["glass"] = m
 	return _made["glass"]
@@ -80,6 +107,7 @@ func build(s: SmallStation) -> SmallRoom:
 	var r: Node3D = load(DIR + "room.glb").instantiate(); _model.add_child(r); for i in 4: _pilot.append(glow(Color("ffb648"), 0.0))
 	dress(r, func(n: String, g: Node) -> Material:
 		if n == "glass": return glass()
+		if n == "lens": mats.lens = glow(Color("9aa4a8"), 1.0); mats.lens.roughness = 0.1; mats.lens.emission_enabled = false; return mats.lens
 		if n == "pilot": return _pilot[int(String(g.name).right(1))]
 		if n in ["led", "led_amber"]: return glow(Color("5fd06a") if n == "led" else Color("f0a030"), 2.5)
 		if n.begins_with("face_") or n.begins_with("label_"): return picture(n)
@@ -93,6 +121,8 @@ func _solid(_out: Node3D, _r: Node3D) -> void:
 	var f := Airport.CAB_FLOOR_Y; _block(Vector3(0, f - 0.15, 0), Vector3(8.8, 0.3, 8.8)); _block(Vector3(0, f + 2.9, 0), Vector3(8.6, 0.2, 8.6))
 	for k in 3: var a := [Vector3(0, f + 1.4, -3.28), Vector3(-3.28, f + 1.4, 0), Vector3(3.28, f + 1.4, 0)][k] as Vector3; _block(a, Vector3(6.6, 2.8, 0.16) if k == 0 else Vector3(0.16, 2.8, 6.6))
 	for s: float in [-1.0, 1.0]: _block(Vector3(s * 1.87, f + 1.4, 3.28), Vector3(2.76, 2.8, 0.16)); _block(Vector3(s * 4.34, f + 0.6, 0), Vector3(0.1, 1.2, 8.8)); _block(Vector3(0, f + 0.6, s * 4.34), Vector3(8.8, 1.2, 0.1)); _block(Vector3(s * 2.03, f + 0.5, 3.03), Vector3(1.14, 1.0, 0.34))
+	for w: Array in [[Vector3(0, 0, -3.34), Vector3(6.9, 1.2, 0.22)], [Vector3(-3.34, 0, 0), Vector3(0.22, 1.2, 6.9)], [Vector3(3.34, 0, 0), Vector3(0.22, 1.2, 6.9)], [Vector3(-1.96, 0, 3.34), Vector3(2.98, 1.2, 0.22)], [Vector3(1.96, 0, 3.34), Vector3(2.98, 1.2, 0.22)]]:       # walls are thin sheets: without thick ones only for the shadow the sun crept in under them
+		var g := MeshInstance3D.new(); var x := BoxMesh.new(); x.size = w[1]; g.mesh = x; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; g.position = w[0] + Vector3(0, f + 0.32, 0); add_child(g)
 	_block(Vector3(0, f + 0.37, -2.70), Vector3(5.4, 0.76, 0.78)); _block(Vector3(2.85, f + 0.42, -0.5), Vector3(0.58, 0.9, 1.5)); _block(Vector3(-3.05, f + 0.4, -0.15), Vector3(0.2, 0.7, 0.85))
 
 # ------------------------------------------------------------------ the live pictures
@@ -103,16 +133,32 @@ func _screens() -> void:
 	var l := PanelScreen.new().setup("small_laptop"); var h := Basis(Vector3.UP, 0.22) * Basis(Vector3.RIGHT, -deg_to_rad(17.0)); var foot := on_desk(-0.62, 2.62, 0.22, Vector3(0, 0.13, 0.04)); l.transform = Transform3D(h, foot + h * Vector3(0, 0.124, 0.0005)); add_child(l); panels["small_laptop"] = l; l.set_spec({"kind": "old", "age": 0.4, "hz_idle": 3.0, "hz_max": 20.0})
 	var d := PanelScreen.new().setup("small_radio"); d.transform = Transform3D(Basis(Vector3.UP, -0.3), on_desk(1.0, 2.56, -0.3, Vector3(0, -0.0142, 0.135))); add_child(d); d.set_spec({"kind": "old", "age": 0.2, "hz_idle": 4.0, "brightness": 0.55})
 	for q: PanelScreen in [t, l, d]: if "st" in q.content: q.content.st = station
-	# paper is not a screen: the picture of the strips lies on the board and is lit by the room
-	var v := SubViewport.new(); v.size = Vector2i(1280, 960); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(v); var s := SmallStrips.new(); s.st = station; s.size = Vector2(v.size); v.add_child(s); parts.strips = v
-	var g := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.34, 0.255); g.mesh = qm; var m := StandardMaterial3D.new(); m.albedo_texture = v.get_texture(); m.roughness = 0.9; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS; g.material_override = m; g.layers = 2
-	g.transform = Transform3D(Basis(Vector3.UP, 0.03) * Basis(Vector3.RIGHT, 0.22 - PI / 2.0), on_desk(-0.1, 2.56, 0.03, Vector3(0, -0.0027, 0.0412))); add_child(g)
+	# paper is not a screen: every strip lies in a holder of its own, amber for those that come, blue for those that leave, and is lit by the room
+	var v := SubViewport.new(); v.size = Vector2i(1280, 960); v.disable_3d = true; v.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE; add_child(v); var s := SmallStrips.new(); s.st = station; s.size = Vector2(v.size); v.add_child(s); parts.strips = v; s.room = self
+	var b := Basis(Vector3.UP, 0.03) * Basis(Vector3.RIGHT, 0.22); var m := ShaderMaterial.new(); m.shader = load("res://small/inside.gdshader"); m.set_shader_parameter("pic", v.get_texture()); m.set_shader_parameter("blank", 0.0); m.set_shader_parameter("deep", 0.0); m.set_shader_parameter("worn", 0.06); m.set_shader_parameter("rough", 0.9); m.set_shader_parameter("here", 0.28)
+	for i in 8:
+		var at := on_desk(-0.1, 2.56, 0.03, Vector3(0, 0, 0.0362)) + b * Vector3(0, 0, (i - 3.6) * 0.0318); var own := MeshInstance3D.new(); var x := BoxMesh.new(); x.size = Vector3(0.352, 0.007, 0.0296); own.mesh = x; own.layers = 2; own.transform = Transform3D(b, at + b * Vector3(0, 0.0035, 0)); add_child(own); parts["strip_%d" % i] = own
+		var q := MeshInstance3D.new(); var a := []; a.resize(Mesh.ARRAY_MAX); var u0 := Vector2(20.0 / 640.0, (6.0 + 59.0 * i) / 480.0); var u1 := Vector2(632.0 / 640.0, (60.0 + 59.0 * i) / 480.0); var w := 0.158; var z := 0.0128; a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-w, 0, -z), Vector3(w, 0, -z), Vector3(w, 0, z), Vector3(-w, 0, z)]); a[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+		a[Mesh.ARRAY_TEX_UV] = PackedVector2Array([u0, Vector2(u1.x, u0.y), u1, Vector2(u0.x, u1.y)]); a[Mesh.ARRAY_TANGENT] = PackedFloat32Array([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1]); a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3]); var k := ArrayMesh.new(); k.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); q.mesh = k; q.material_override = m; q.layers = 2; q.position.y = 0.0039; own.add_child(q)
+
+## kind: 0 nobody, 1 comes, 2 leaves. Called by the strips when they are written anew.
+func holder(i: int, kind: int) -> void:
+	var h: MeshInstance3D = parts["strip_%d" % i]; h.visible = kind > 0; if kind > 0: h.material_override = _holder_mat(kind)
+func _holder_mat(kind: int) -> Material:
+	var key := "holder %d" % kind
+	if not _made.has(key): var m := ShaderMaterial.new(); m.shader = load("res://small/inside.gdshader"); m.set_shader_parameter("tint", Color("c98a1e") if kind == 1 else Color("23608f")); m.set_shader_parameter("rough", 0.4); m.set_shader_parameter("worn", 0.0); m.set_shader_parameter("here", 0.28); _made[key] = m
+	return _made[key]
 
 # ------------------------------------------------------------------ what one can touch
 func _touch(n: String, s: Vector3, prompt: String, f: Callable, off := Vector3.ZERO) -> Interactable:
-	var i := Interactable.new(prompt); var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = s; c.shape = b; i.add_child(c); add_child(i); var g: Node3D = node[n]; i.position = Vector3(0, UP, 0) + g.position + off; i.used.connect(f); return i
+	var i := Interactable.new(prompt); i.set_meta("part", n); var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = s; c.shape = b; i.add_child(c); add_child(i); var g: Node3D = node[n]; i.position = to_local(g.global_position) + off; i.used.connect(f); return i
 func _things() -> void:
-	binoculars = node.binoculars; light_gun = node.light_gun; gun_reel = global_position + Vector3(-1.05, Airport.CAB_FLOOR_Y + 2.7, -2.35); parts.mug = node.mug; parts.handset = node.handset; parts.handset.set_meta("home", Transform3D(Basis(), Vector3(0, UP, 0)) * node.handset.transform)
+	binoculars = node.binoculars
+	light_gun = Node3D.new(); light_gun.name = "SignalLamp"; add_child(light_gun); light_gun.transform = Transform3D(Basis(Vector3.UP, 0.5), Vector3(-1.05, Airport.CAB_FLOOR_Y + 1.9, -2.35)); node.light_gun.reparent(light_gun, true); light_gun.set_meta("home", light_gun.transform)      # it points along its own -z, as tower/light_gun.gd wants it
+	_cord = MeshInstance3D.new(); _cord.mesh = ImmediateMesh.new(); var black := StandardMaterial3D.new(); black.albedo_color = Color("141414"); black.cull_mode = BaseMaterial3D.CULL_DISABLED; _cord.material_override = black; _cord.layers = 2; add_child(_cord); draw_gun_cable()
+	chair = TowerChair.new(); add_child(chair); var seat_: Node3D = node.chair; seat_.get_parent().remove_child(seat_); seat_.transform = Transform3D(); var f := Airport.CAB_FLOOR_Y; chair.setup(self, &"TWR", seat_, Transform3D(Basis(Vector3.UP, 0.5), Vector3(0.05, f, -1.15)), Transform3D(Basis(), Vector3(-0.08, f, -1.52)))
+	parts.mug = node.mug; _home_of_mug = node.mug.get_parent(); node.handset.reparent(self, true); parts.handset = node.handset; parts.handset.set_meta("home", node.handset.transform)
+	_touch("handset", Vector3(0.24, 0.16, 0.24), "Fire and rescue", func(p: Node) -> void: p.crash_phone()); _touch("mug", Vector3(0.12, 0.14, 0.12), "Drink your tea", func(p: Node) -> void: p.drink_coffee(), Vector3(0, 0.05, 0))
 	_touch("binoculars", Vector3(0.16, 0.12, 0.2), "Take the binoculars", func(p: Node) -> void: p.set_binoculars(true)); _touch("light_gun", Vector3(0.2, 0.3, 0.34), "Take the signal lamp", func(p: Node) -> void: p.take_light_gun(), Vector3(0, -0.08, 0))
 	for i in 4: _touch("knob_%d" % i, Vector3(0.09, 0.09, 0.09), "%s lamps" % LAMPS[i] if i < 3 else "Beacon", func(_p: Node) -> void: switch(i, not on[i]))
 	var w: MeshInstance3D = node.door; var g: MeshInstance3D = node.door_glass; var turn := Basis(Vector3.UP, deg_to_rad(-112.0)); w.basis = turn; g.basis = turn
@@ -128,5 +174,6 @@ func _light_up() -> void:
 func _process(d: float) -> void:
 	if station == null or Game.world == null: return
 	night = Game.world.night; _lamp.light_energy = lerpf(0.0, 0.5, smoothstep(0.25, 0.8, night)); _beacon.emission_energy_multiplier = (0.5 + 5.0 * night) if on[3] else 0.05
+	if node.mug.get_parent() != _home_of_mug and Game.player != null and Game.player._mug_t < 0.0: node.mug.reparent(_home_of_mug); node.mug.transform = node.mug.get_meta("home"); node.mug.visible = true          # he has put it down again
 	var w: Dictionary = station.field.wx; _dir = lerpf(_dir, _dir + angle_difference(deg_to_rad(_dir), deg_to_rad(w.dir)) * 57.2958, 1.0 - exp(-d * 0.8)); _kt = lerpf(_kt, w.kt + sin(Time.get_ticks_msec() * 0.0011) * 0.7, 1.0 - exp(-d * 1.2)); var n := Basis(Vector3.UP, 0.3) * Vector3(0, 0, 1)
 	node.needle_dir.basis = Basis(n, -deg_to_rad(_dir)); node.needle_kt.basis = Basis(n, -deg_to_rad(-135.0 + clampf(_kt, 0.0, 41.0) * 270.0 / 40.0))

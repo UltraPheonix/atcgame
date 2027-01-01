@@ -21,7 +21,7 @@ void fragment() {
 	vec3 g = two(turf_a, p, 2.6, 0.45), s = two(straw_a, p, 3.1, 0.45);
 	vec3 c = mix(g * vec3(0.088, 0.120, 0.034), s * vec3(0.205, 0.180, 0.085), dry * 0.50 + 0.10) * 4.6; c *= (0.74 + 0.52 * n) * (1.0 + lane);        // the pictures are grey, 0.216 on average
 	float stone = smoothstep(-0.9, -2.1, w.y - mid.y + (fine - 0.5) * 1.4);
-	vec3 st = two(stone_a, p, 3.4, 0.35) * 4.6 * mix(vec3(0.30, 0.285, 0.25), vec3(0.085, 0.085, 0.070), smoothstep(-5.0, -5.9, w.y - mid.y + (fine - 0.5) * 0.7));
+	vec3 st = two(stone_a, p, 3.4, 0.35) * 4.6 * mix(vec3(0.185, 0.165, 0.130), vec3(0.060, 0.060, 0.048), smoothstep(-5.0, -5.9, w.y - mid.y + (fine - 0.5) * 0.7));
 	ALBEDO = mix(c, st, stone) * (1.0 - 0.3 * g_wetness);
 	NORMAL_MAP = mix(texture(turf_n, p / 2.6).rgb, texture(stone_n, p / 3.4).rgb, stone); NORMAL_MAP_DEPTH = mix(0.6, 1.3, stone) * clamp(1.4 - length(VERTEX) / 400.0, 0.0, 1.0);
 	ROUGHNESS = mix(0.95, mix(0.85, 0.45, smoothstep(-5.0, -5.9, w.y - mid.y)), stone); SPECULAR = 0.25;

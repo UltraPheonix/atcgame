@@ -7,6 +7,7 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D atlas_n : filter_linear_mipmap, repeat_disable;
 global uniform float snow_cover;
 uniform float sway = 0.0;
+uniform float round_off = 0.0;   // 1: whoever stands nearer to the hills (the small airport) would see the straight tops of the cards on the ridges
 varying flat vec3 v_r;
 varying flat vec3 v_f;
 varying flat vec4 v_c;
@@ -35,7 +36,7 @@ void fragment() {
 	if (v_s.z > 0.5) { // woodland seen from afar: every crown keeps its own height, rounding and tone when the leaves are too small to draw
 		float far = smoothstep(1.0, 2.6, mip); float w = v_s.x / (v_s.z > 1.5 ? 0.26 : 0.44) + v_c.z * 61.0; float id = floor(w); float r = fract(sin(id * 12.9898 + v_c.z * 78.2) * 43758.5453); float f = abs(fract(w) * 2.0 - 1.0);
 		float top = v_s.z > 1.5 ? (0.70 + 0.30 * r) * (1.0 - 0.42 * f) : (0.70 + 0.26 * r) * (0.66 + 0.34 * sqrt(max(1.0 - f * f, 0.0)));
-		float side = min(v_s.x, v_s.y - v_s.x); top = min(mix(1.0, top, far), 0.38 + 1.35 * sqrt(max(side, 0.0)));
+		float side = min(v_s.x, v_s.y - v_s.x); top = min(mix(1.0, top, far), 0.38 + 1.35 * sqrt(max(side, 0.0))); top *= mix(1.0, 0.52 + 0.48 * sqrt(max(sin(3.14159 * v_s.x / max(v_s.y, 1e-3)), 0.0)), round_off);
 		ALPHA *= clamp((top - v_h) / max(fwidth(v_h), 1e-4) + 0.5, 0.0, 1.0); crown = mix(1.0, (0.74 + 0.52 * r) * (0.72 + 0.42 * smoothstep(-0.45, 0.0, v_h - top)), far);
 	}
 	if (ALPHA < 0.42) discard;      // the engine would do that at the end: most of a card is air, and nothing below is needed for it

@@ -108,6 +108,13 @@ func _ready() -> void:
 	Bus.game_state_changed.connect(_on_state)
 	_on_state(Game.state)
 
+## Another tower to stand in (small/mode.gd).
+func move_to(t: Node3D) -> void:
+	_drop_everything(); _tower = t
+	if _gun == null and t != null: _gun = LightGun.new(); _gun.setup(self, t); camera.add_child(_gun)
+	elif _gun != null: _gun.tower = t
+	spawn()
+
 func spawn() -> void:
 	_drop_everything()
 	if _tower: _place(_tower.spawn_transform())
@@ -790,7 +797,7 @@ func _hands(d: float) -> void:
 		var up := smoothstep(1.4, 2.0, t) * (1.0 - smoothstep(7.6, 8.2, t)); var sip := smoothstep(2.6, 3.1, t) * (1.0 - smoothstep(3.9, 4.4, t)) + smoothstep(5.4, 5.9, t) * (1.0 - smoothstep(6.6, 7.1, t))
 		m.position = Vector3(0.19, -0.40, -0.42).lerp(Vector3(0.17, -0.215, -0.40), up).lerp(Vector3(0.035, -0.150, -0.235), sip) + Vector3(0, -absf(sin(_bob)) * 0.006 * _bob_a, 0); m.rotation = Vector3(0.0, -0.5, 0.0).lerp(Vector3(0.85, -0.2, 0.0), sip)
 		for mi in m.find_children("*", "MeshInstance3D", true, false): mi.set_instance_shader_parameter("level", Vector3(0.5, 0.3, 0.2))
-		if t > 8.3: _mug_t = -1.0; m.visible = false; Bus.toast.emit("Good coffee. The next hour looks easier already.", "good")
+		if t > 8.3: _mug_t = -1.0; m.visible = false; Bus.toast.emit("Good %s. The next hour looks easier already." % ("tea" if Game.small != null else "coffee"), "good")
 	if _phone_t >= 0.0:
 		_phone_t += d; var h: Node3D = _tower.parts.handset; var home: Transform3D = _tower.global_transform * (h.get_meta("home") as Transform3D); var k := smoothstep(0.0, 0.5, _phone_t) * (1.0 - smoothstep(3.2, 3.8, _phone_t))
 		var ear := camera.global_transform * Transform3D(Basis.from_euler(Vector3(0.2, 1.25, 1.35)), Vector3(-0.17, -0.10, -0.24)); h.global_transform = home.interpolate_with(ear, k)

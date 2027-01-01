@@ -30,6 +30,6 @@ func run() -> Array:
 		DirAccess.make_dir_recursive_absolute(out); var only := str(a.get("only", "")).split(",", false); var v: Window = tree.root
 		for k: String in views:
 			if not only.is_empty() and not k in only: continue
-			cam.global_transform = views[k][0]; cam.fov = views[k][1]; r.node.chair.transform = Transform3D(Basis(Vector3.UP, 0.25), Vector3(-0.1, SmallRoom.FLOOR, -1.15)) if k != "seat" else Transform3D(Basis(), Vector3(-0.08, SmallRoom.FLOOR, -1.62)); RenderingServer.render_loop_enabled = true; await _wait(int(a.get("frames", "40"))); await RenderingServer.frame_post_draw
+			cam.global_transform = views[k][0]; cam.fov = views[k][1]; (r as SmallRoom).chair.transform = Transform3D(Basis(Vector3.UP, 0.5), Vector3(0.05, f, -1.15)) if k != "seat" else Transform3D(Basis(), Vector3(-0.08, f, -1.52)); RenderingServer.render_loop_enabled = true; await _wait(int(a.get("frames", "40"))); await RenderingServer.frame_post_draw
 			var im := v.get_texture().get_image(); if im != null: im.save_png(out.path_join(k + ".png")); print("SHOT ", k); RenderingServer.render_loop_enabled = false
 	RenderingServer.render_loop_enabled = true; pl.queue_free(); cam.queue_free(); st.queue_free(); main.queue_free(); Game.tower = null; Game.state = Game.State.MENU; await _wait(3); return bad

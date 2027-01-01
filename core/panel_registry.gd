@@ -8,7 +8,7 @@ const P := {
 	# A script that does not exist yet is shown as black glass with its name.
 	# the two glasses of a desk: the map with everybody on it (panels/work.gd), and beside it the radio (panels/command.gd with talk_page.gd). What is chosen on one is chosen on the other
 	# the one desk of the small tower (small/station.gd)
-	"small_tower": {"script": "res://small/tower_pc.gd", "res": Vector2i(1280, 960), "size": Vector2(0.336, 0.252), "ctx": {}, "title": "Tower"},
+	"small_tower": {"script": "res://small/tower_pc.gd", "res": Vector2i(1280, 960), "size": Vector2(0.372, 0.279), "ctx": {}, "title": "Tower"},
 	"small_laptop": {"script": "res://small/laptop.gd", "res": Vector2i(1280, 960), "size": Vector2(0.285, 0.214), "ctx": {}, "title": "Laptop"},
 	"small_radio": {"script": "res://small/radio_lcd.gd", "res": Vector2i(640, 160), "size": Vector2(0.06, 0.015), "ctx": {}, "title": "Radio"},
 	"work_twr": {"script": "res://panels/work.gd", "res": Vector2i(2400, 1040), "size": Vector2(1.08, 0.468), "strip": {"width": 1.05}, "ctx": {"position": &"TWR"}, "title": "Tower"},

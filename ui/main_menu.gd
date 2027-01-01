@@ -173,6 +173,7 @@ func _page_title() -> void:
 	if not done: _strip(m, "Your first shift", "Guided, about ten minutes", "START", UiKit.GOOD, func(): _launch(SCENARIOS[0]), 62.0)
 	_strip(m, "Free play", "An airport that never closes", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
 	_strip(m, "Boss mode", BossMenu.words(), "BOSS", UiKit.DEP, func(): show_page("boss"), 62.0)
+	_strip(m, "Small airport", "One room, one desk, one runway. First draft", "SMALL", UiKit.DEP, func(): SmallMode.open(), 62.0)
 	_strip(m, "Shifts", "Eight set pieces, from calm to chaos", "SHIFT", UiKit.DEP, func(): show_page("shifts"), 62.0)
 	_strip(m, "How to play", "Controls and the four positions", "BRIEF", UiKit.ARR, func(): show_page("help"), 62.0)
 	_strip(m, "Guidebook", "Every desk, switch and problem explained", "BOOK", UiKit.ARR, func(): show_page("guide"), 62.0)

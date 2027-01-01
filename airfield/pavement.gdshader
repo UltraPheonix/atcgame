@@ -5,6 +5,7 @@ global uniform float g_wetness;
 #include "res://world/murk.gdshaderinc"
 #include "res://world/photo.gdshaderinc"
 uniform int kind = 1; // 0 runway, 1 taxiway asphalt, 2 concrete apron, 3 shoulder, 4 road, 5 paving
+uniform vec2 origin = vec2(0.0); // another airport lies elsewhere in the world (small/place.gd)
 uniform vec4 rwy = vec4(-1700.0, 1700.0, -400.0, 0.0); // x0, x1, z of the runway
 uniform sampler2D noise : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ph_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable; uniform sampler2D ph_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable; uniform float ph_s = 0.4;   // photograph from standing height: stones and pores
@@ -36,7 +37,7 @@ float tar_cracks(vec2 q, vec2 px, float hw) {
 }
 
 void fragment() {
-	vec2 p = wp.xz;
+	vec2 p = wp.xz - origin;
 	vec2 dx = dFdx(p), dy = dFdy(p);
 	vec2 px = max(vec2(length(vec2(dx.x, dy.x)), length(vec2(dx.y, dy.y))), vec2(1e-4));
 	vec4 far = texture(noise, p / 911.0);
