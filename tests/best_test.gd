@@ -104,9 +104,12 @@ func watching(tree: SceneTree) -> void:
 
 ## The search itself. What it finds stays for good, so nothing may count that this window has not shown: here the player makes it large during the first measurement, and looks at something else during the next
 func measuring(tree: SceneTree) -> void:
+	var file := FileAccess.get_file_as_bytes(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else PackedByteArray()      # the search writes it
 	var had := Settings.data.duplicate(true); var was := tree.root.size; var away := Best.away; var stand := Stand.new(); tree.root.add_child(stand); tree.root.size = START; Settings.data["gfx/known"] = {}; Settings.data["gfx/found"] = ""; Settings.data["gfx/steps"] = 0
 	var at := []; var gone := [0]; Best.away = func() -> bool: gone[0] += 1; return gone[0] == 1
 	await Best.search(stand, func(_share: float, _what: String) -> void: at.append(Best.now()); if at.size() == 1: tree.create_timer(0.05).timeout.connect(func() -> void: tree.root.size = WHOLE))
 	ok(Settings.data["gfx/known"].keys() == [Best._here(WHOLE)], "the window is made large during the search, and what it finds is kept for %s" % [Settings.data["gfx/known"].keys()])
 	ok(gone[0] == at.size() - 1 and at.size() >= 3, "a step counts although nothing could be drawn: %d steps, asked %d times" % [at.size(), gone[0]])
 	Best.away = away; stand.queue_free(); tree.root.size = was; Settings.data = had; Bus.settings_changed.emit(); await tree.process_frame
+	if file.is_empty(): DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.PATH))
+	else: var f := FileAccess.open(Settings.PATH, FileAccess.WRITE); f.store_buffer(file); f.close()
