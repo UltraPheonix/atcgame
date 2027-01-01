@@ -30,7 +30,10 @@ func _closed() -> void:
 
 func _whole() -> void:
 	var m := _start(); var shown := {}; var later := [null]; m.later = func(n: Node3D) -> void: later[0] = weakref(n); _pairs(n, shown)
-	await m._start(); ok(m.left == 0 and tree.auto_accept_quit, "the start does not come to its end"); ok(not tree.root.close_requested.is_connected(m._on_close), "the start still listens to the window")
+	var seen := [0, 0]; var look := func() -> void:       # the samples stand in front of the camera that draws, as long as they can be seen
+		var n: Node3D = later[0].get_ref() if later[0] != null else null; var c := tree.root.get_camera_3d(); if n == null or not n.visible or tree.root.disable_3d or c == null: return
+		seen[0] += 1; for x: Node3D in n.get_children(): var at: Vector3 = c.global_transform.affine_inverse() * x.global_position; if at.z > -1.0 or at.length() > 6.0: seen[1] += 1
+	tree.process_frame.connect(look); await m._start(); tree.process_frame.disconnect(look); ok(seen[0] > 0 and seen[1] == 0, "what is shown behind the picture is not in front of the camera (%d pictures, %d things beside it)" % seen); ok(m.left == 0 and tree.auto_accept_quit, "the start does not come to its end"); ok(not tree.root.close_requested.is_connected(m._on_close), "the start still listens to the window")
 	for i in 3: await tree.process_frame
 	ok(later[0] != null and later[0].get_ref() == null, "what was shown behind the picture is still there")
 	_held(); _pairs(m, shown); var n := shown.size()

@@ -75,10 +75,10 @@ func _start() -> void:
 		var w := Time.get_ticks_msec(); await l.step(lerpf(CODE, BUILT, i / float(want.size())), WORDS.get(want[i], "")); w = Time.get_ticks_msec() - w; _build(want[i], true); took.append("%s %.1f (picture %.1f)" % [want[i], built.get(want[i], 0) / 1000.0, w / 1000.0])
 	_dress(); surfaces = ahead.take(SURFACES); var later := _later(); ahead.end(); await l.step(BUILT, "Your Mac prepares the graphics" if OS.get_name() == "macOS" else "Preparing the graphics"); var t1 := Time.get_ticks_msec()
 	for m in last: _build(m)                  # its camera looks at the airport
-	get_tree().paused = true; var parts := _parts(); parts.push_front(later); if vp.get_camera_3d() != null: later.global_transform = vp.get_camera_3d().global_transform
+	get_tree().paused = true; var parts := _parts(); parts.push_front(later)
 	for n: Node3D in parts: n.visible = false
 	for m: String in mods: if mods[m] is Node3D: mods[m].visible = true
-	vp.disable_3d = false; await l.step(BUILT + 0.02, "")
+	vp.disable_3d = false; await l.step(BUILT + 0.02, ""); if vp.get_camera_3d() != null: later.global_transform = vp.get_camera_3d().global_transform      # only now: until the first picture the camera is still the one of the player, in the tower
 	var group := 5 if l.first else 60; var i := 0; var slow := []          # a few at a time where every new piece makes the graphics card prepare its programs, more as soon as it goes quickly
 	while i < parts.size():
 		var now: Array = parts.slice(i, i + group); i += now.size(); var w := Time.get_ticks_msec()
