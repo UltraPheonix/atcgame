@@ -112,7 +112,12 @@ func _mirrored() -> void:
 	var st: int = Game.state; Game.state = Game.State.MENU; ok(lit.call(9) == 9, "the layer does not know the mirrors before the first shift, and lamps are missing"); Game.state = st
 	p.visible = true; ok(lit.call(30) == 0, "a mirror behind the player takes no picture"); _look(180.0, 0.0); L._process(0.0); ok(L.all_lamps, "a mirror comes into sight and misses the lamps"); ok(lit.call(99) < 60, "and there is no end to it")
 	for i in 3: p.max_distance = 401.0 + i; L._process(0.0); ok(L.all_lamps and lit.call(7) == 7, "a mirror is renewed and misses the lamps")
-	ok(lit.call(99) < 60, "and there is no end to it"); tree.root.remove_child(p); p.free(); L._find_mirrors()
+	ok(lit.call(99) < 60, "and there is no end to it")
+	# the engine has begun as soon as the mirror was in sight, and takes the picture also when the player looks away at once
+	p.max_distance = 410.0; L._process(0.0); _look(0.0, 60.0); ok(lit.call(7) == 7, "the player has looked at a mirror and away, and it misses the lamps"); lit.call(99)
+	# a flat room below the feet: near enough for a round guess, but the engine waits until its box is in the picture
+	p.size = Vector3(15, 3, 11); p.position = Vector3(0, 77, 95); _look(0.0, 0.0); p.max_distance = 420.0; ok(lit.call(99) == 0, "a mirror below the picture takes none"); _look(0.0, -50.0); ok(lit.call(7) == 7, "a mirror comes into sight late and misses the lamps")
+	tree.root.remove_child(p); p.free(); L._find_mirrors()
 
 # ------------------------------------------------------------------ the security cameras
 func _filmed() -> void:

@@ -92,7 +92,7 @@ var _jump := true                    ## the eye has jumped: everything looks aga
 var _since := 0                      ## the picture in which the eye last took a step or zoomed: whatever is in sight looks again in that one, the rest within three when it is over
 var _eye := Vector4.ZERO
 var all_lamps := true                ## in this picture lamps are made for more than the player sees: a security camera films (TowerCameras.filming), a mirror is renewed, or nobody is at work yet
-var _mirrors := {}                   ## ReflectionProbe -> [what it was like, pictures in which it may still take its own]
+var _mirrors := {}                   ## ReflectionProbe -> [what it was like, pictures in which it may still take its own, has it been in sight since]
 
 func _ready() -> void:
 	process_priority = 10 # after Sim and the player camera
@@ -108,7 +108,7 @@ func _ready() -> void:
 	overflights = AircraftOverflights.new(); overflights.name = "Overflights"; add_child(overflights)
 	parked = AircraftParked.new(); parked.name = "Parked"; parked.layer = self; add_child(parked)
 	Bus.aircraft_added.connect(_add); Bus.aircraft_removed.connect(_remove); Bus.crash.connect(_on_crash)
-	Bus.shift_started.connect(func(_c): _resync()); Bus.settings_changed.connect(_quality)
+	Bus.shift_started.connect(func(_c): _resync(); _find_mirrors()); Bus.settings_changed.connect(_quality)
 	_quality(); _resync()
 
 func _multimesh(n: int, mesh: Mesh, sh: Shader) -> MultiMeshInstance3D:
@@ -148,7 +148,6 @@ func _resync() -> void:
 	for ac in visuals.keys():
 		if not Sim.aircraft.has(ac): _remove(ac)
 	for ac in Sim.aircraft: _add(ac)
-	_find_mirrors()
 
 func _add(ac) -> void:
 	if ac == null or visuals.has(ac): return
@@ -215,16 +214,23 @@ func _process(delta: float) -> void:
 func _find_mirrors() -> void:
 	if not is_inside_tree(): return
 	var old := _mirrors; _mirrors = {}
-	for p: ReflectionProbe in get_tree().root.find_children("*", "ReflectionProbe", true, false): _mirrors[p] = old.get(p, [0.0, 0])
+	for p: ReflectionProbe in get_tree().root.find_children("*", "ReflectionProbe", true, false): _mirrors[p] = old.get(p, [0.0, 0, false])
 
 func _renewed() -> bool:
 	var any := false
 	for p: Variant in _mirrors:
 		if not is_instance_valid(p): _find_mirrors.call_deferred(); continue
 		var m: Array = _mirrors[p]; var on: bool = p.is_visible_in_tree(); var key: float = p.max_distance + p.position.y * 1000.0 if on else 0.0
-		if key != m[0]: m[0] = key; if on: m[1] = 8 * _mirrors.size()      # one needs up to eight pictures, and the others wait for it
-		if m[1] > 0 and on and seen(p.global_position, p.size.length() * 0.5): m[1] -= 1; any = true
+		if key != m[0]: m[0] = key; m[2] = false; if on: m[1] = 8 * _mirrors.size()      # one needs up to eight pictures, and the others wait for it
+		if m[1] > 0 and not m[2] and on: m[2] = _in_sight(p)      # once it has been in sight the engine goes through with it, wherever the player looks by then
+		if m[1] > 0 and m[2]: m[1] -= 1; any = true
 	return any
+
+## Does the box of a mirror touch what the player sees? The same question as the engine asks before it takes the picture: a round guess says yes too early, and the lamps would be out again when it does.
+func _in_sight(p: ReflectionProbe) -> bool:
+	var h := p.size * 0.5; var c := p.global_position
+	for q in _sides: if q.distance_to(c) > absf(q.normal.x) * h.x + absf(q.normal.y) * h.y + absf(q.normal.z) * h.z: return false
+	return true
 
 ## Could the player see something at p that is r metres big? A screen of the security cameras may show it all the same: what is not seen here still moves, only its
 ## details are looked after less often. Lamps are made for everybody in the pictures in which a camera films (all_lamps).
