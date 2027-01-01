@@ -137,7 +137,7 @@ func _point(c: Car, s: float) -> Vector3:
 	var len_ := c.at[k + 1] - c.at[k]; return c.path[k].lerp(c.path[k + 1], clampf((s - c.at[k]) / maxf(len_, .001), 0.0, 1.0))
 
 func _drive(c: Car, dt: float) -> void:
-	c.late += dt; var every: int = 6 if not c.vis.visible else (8 if c.v <= 0.0 and c.want <= 0.0 else boss._pace(c.vis, maxf(c.v, 1.0), 6))      # nobody sees the difference
+	c.late += dt; var every: int = 6 if not c.vis.visible else (8 if c.v <= 0.0 and c.want <= 0.0 else boss._pace(c.vis, maxf(c.v, 1.0), 6) if boss.layer.seen(c.vis.pos, 45.0) else 8)      # nobody sees the difference
 	if every > 1 and boss._rest(c.vis.get_instance_id(), every): boss._glow(c.vis, c.v > .3 or c.wait <= 0.0, c.kind, c.vis.get_index()); return
 	dt = c.late; c.late = 0.0; c.due += dt
 	if c.due > 0.1: _decide(c, c.due); c.due = 0.0            # ten times a second is quick for a driver

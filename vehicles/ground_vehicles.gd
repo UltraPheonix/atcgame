@@ -158,7 +158,7 @@ func _sim(sdt: float, dt: float) -> void:
 			e.still = e.still + sdt if not v.lights and v.get("state", "") != "ready" and v.speed < .01 and v.pos == e.at and v.ac_id == e.with else 0.0; e.at = v.pos; e.with = v.ac_id
 			if e.still > 3.0 and e.vis.pos == e.rest and _rest(v.id): continue
 			e.late += sdt; var state: String = v.get("state", "")
-			if state != "ready" and state != "push" and e.rest != Vector3.INF and _rest(v.id, _pace(e.vis, maxf(v.speed, 6.5 if state != "service" and absf(float(e.get("shift", 0.0))) > .05 else 1.0), 5)): _glow(e.vis, v.lights, v.kind, v.id); continue
+			if state != "ready" and state != "push" and e.rest != Vector3.INF and _rest(v.id, _pace(e.vis, maxf(v.speed, 6.5 if state != "service" and absf(float(e.get("shift", 0.0))) > .05 else 1.0), 5) if layer.seen(v.pos, 45.0) else 8): _glow(e.vis, v.lights, v.kind, v.id); continue
 			e.rest = e.vis.pos
 		var ac: Aircraft = _aircraft(v.ac_id); var model: String = v.kind if VehicleData.D.has(v.kind) else "ops"
 		if v.kind == "tug" and ac and AircraftTypes.T[ac.type].size >= 4: model = "tug_heavy"
@@ -350,8 +350,8 @@ func _pose_item(it: Item, dt: float) -> void:
 
 func _stand(s: Stand, dt: float) -> void:
 	s.late += dt
-	var turn := s.every > 1
-	if turn and _rest(s.get_instance_id(), s.every):
+	var turn := s.every > 1; var every := s.every if layer.seen(s.nose, 80.0) else (24 if s.every == 8 and s.lit.is_empty() else 8)      # beside the picture: often enough for a security camera
+	if every > 1 and _rest(s.get_instance_id(), every):
 		for it: Item in s.lit: _glow(it.vis, true, it.kind, int(it.lane * 13.0))
 		return
 	dt = s.late; s.late = 0.0; s.every = 8; s.lit.clear()

@@ -81,6 +81,7 @@ var view_h := 900.0
 var vis_m := 30000.0
 var light_dim := 1.0
 var eye := Vector3.ZERO
+var _sides: Array[Plane] = []          # the sides of what the player sees, turned outwards
 var reach := 1300.0                  ## metres from the eye to the last shadow
 var to_light := Vector3.UP
 const MAX_GLARE := 640
@@ -177,8 +178,8 @@ func _process(delta: float) -> void:
 	t += dt
 	if visuals.size() != Sim.aircraft.size(): _resync()
 	night = _night(); cam = get_viewport().get_camera_3d(); view_h = maxf(get_viewport().get_visible_rect().size.y * get_viewport().scaling_3d_scale, 200.0)
-	var cp := Vector3(0, 52, 95); var cf := Vector3.FORWARD
-	if cam: cp = cam.global_position; fov_tan = tan(deg_to_rad(cam.fov) * 0.5); cf = -cam.global_basis.z
+	var cp := Vector3(0, 52, 95); _sides.clear()
+	if cam: cp = cam.global_position; fov_tan = tan(deg_to_rad(cam.fov) * 0.5); _sides = cam.get_frustum(); _sides.remove_at(1)      # all but the far end
 	vis_m = maxf(Sim.wx.vis_sm, 0.05) * 1609.0; light_dim = lerpf(0.10, 1.0, clampf(night * 1.15 + (0.35 if Sim.wx.vis_sm < 3.0 else 0.0), 0.0, 1.0))
 	eye = cp; var w: Node = Game.world if is_instance_valid(Game.world) else null
 	if w and "reach" in w: reach = w.reach; to_light = w.to_light
@@ -191,7 +192,8 @@ func _process(delta: float) -> void:
 		var e: Entry = visuals[ac]
 		if e.calm > 2.0 and not _jump and ac.pos == e.at and not ac.engines_on and (_n + ac.id) % 8 != 0: _lamps(e, cp); continue            # a parked plane needs a look only now and then
 		e.dt += dt; e.sdt += sdt
-		if e.px > 0.0 and e.px < 210.0 and not _jump and not e.wrecked and (_n + ac.id) % (2 if e.px > 60.0 else 4) != 0: e.vis.transform = _stands(e)      # small on the screen: it moves in every picture, its flaps, lamps and springs in every second or fourth one
+		var every: int = 4 if e.px < 60.0 else (2 if e.px < 210.0 else 1); if every < 4 and not seen(ac.pos, 60.0): every = 6
+		if e.px > 0.0 and every > 1 and not _jump and not e.wrecked and (_n + ac.id) % every != 0: e.vis.transform = _stands(e)      # small on the screen, or beside it: it moves in every picture, its flaps, lamps and springs in every second, fourth or sixth one
 		else: _animate(e, e.dt, e.sdt, cp); e.dt = 0.0; e.sdt = 0.0
 		_lamps(e, cp)
 		_effects(e, sdt)
@@ -200,6 +202,12 @@ func _process(delta: float) -> void:
 	parked.update(sdt, cam)
 	if vehicles: vehicles.update(dt, sdt, cp)
 	_flush()
+
+## Could the player see something at p that is r metres big? A screen of the security cameras may show it all the same: what is not seen here still moves, only its
+## details are looked after less often.
+func seen(p: Vector3, r: float) -> bool:
+	for q in _sides: if q.distance_to(p) > r: return false
+	return true
 
 ## Whether the shadow of something at p (size metres long) can be seen: shadows end `reach` metres from the eye, and high up the thing is far from its shadow.
 func shades(p: Vector3, size: float) -> bool:
@@ -258,7 +266,7 @@ func _animate(e: Entry, dt: float, sdt: float, cp: Vector3) -> void:
 			if ac.on_ground: v.wheels(ac.gs * Units.MS_PER_KT * sdt * (-1.0 if absf(Units.turn(ac.track, ac.heading)) > 100.0 else 1.0))
 			_surfaces(e, sdt)
 		v.flush()
-	var still: bool = not ac.engines_on and ac.on_ground and ac.gs < 0.01 and ac.pos == e.at and lod > 0 and not d.has("prop") and e.flaps == ac.flaps and e.spoil == ac.spoilers and e.rev == ac.reverse and absf(e.heave_v) < 0.002 and not ac.lights.get("beacon", false) and not ac.on_fire and ac.phase != Aircraft.Phase.CRASHED
+	var still: bool = not ac.engines_on and ac.on_ground and ac.gs < 0.01 and ac.pos == e.at and (lod > 0 or e.n1 < 0.004) and not d.has("prop") and e.flaps == ac.flaps and e.spoil == ac.spoilers and e.rev == ac.reverse and absf(e.heave_v) < 0.002 and not ac.lights.get("beacon", false) and not ac.on_fire and ac.phase != Aircraft.Phase.CRASHED
 	e.calm = e.calm + dt if still else 0.0; e.at = ac.pos
 	e.last_gs = ac.gs; e.last_vs = ac.vs; e.on_ground = ac.on_ground; e.last_head = ac.heading; e.last_pitch = ac.pitch; e.last_bank = ac.bank
 	# lamps and cabin on the airframe itself
