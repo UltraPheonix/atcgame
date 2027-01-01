@@ -84,10 +84,11 @@ func change(step: String, f: Callable, runs := 20) -> void:
 	await wait(70); f.call(); await wait(runs); OS.delay_msec(210); for h: Holder in live.values(): h.sight = true      # the console and the hand of the boss keep a clock of their own
 	await look(step + ", asleep", 2)
 
-## Screens across the room: they get a turn every FAR pictures, and what one sees then must be of now
-func _across() -> void:
+## Screens across the room: they get a turn every FAR pictures, and what one sees then must be of now, also right after something has changed
+func _across(f := Callable()) -> void:
 	for h: Holder in live.values(): h.far = true
 	await wait(FAR * 9); while Engine.get_process_frames() % FAR != 0: await wait(1)
+	if f.is_valid(): await wait(5); f.call(); await wait(1); while Engine.get_process_frames() % FAR != 0: await wait(1)
 	await look("far away", 1); for h: Holder in live.values(): h.far = false
 
 func plane(q: Callable) -> Aircraft:
@@ -96,10 +97,12 @@ func plane(q: Callable) -> Aircraft:
 
 func run() -> Array:
 	for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
-	tree = Engine.get_main_loop(); await tree.process_frame; seed(5); Turns.on = false; Game.free.path = "user://joined_airport.json"; Settings.data["game/hints"] = false; Settings.data["audio/voices"] = false
+	tree = Engine.get_main_loop(); await tree.process_frame; seed(5); var had: Dictionary = Settings.data.duplicate(true); var path: String = Game.free.path; var took: bool = Turns.on; var was: Variant = Game.main; Turns.on = false; Game.free.path = "user://joined_airport.json"; Settings.data["game/hints"] = false; Settings.data["audio/voices"] = false
 	main = load("res://core/main.gd").new(); main.args = {"mods": "systems,field,composer,boss"}; tree.root.add_child(main); await wait(5); UiKit.spy = _hear; tree.node_added.connect(_new)
 	for part: String in a.get("part", "desks,boss").split(","): for s: String in a.get("rounds", "seen,asleep").split(","): asleep = s == "asleep"; await call("_" + part)
-	UiKit.spy = Callable(); tree.node_added.disconnect(_new); Game.to_menu(); Keep.erase(Game.free.path); Keep.erase(BossMode.PATH); return fails
+	UiKit.spy = Callable(); tree.node_added.disconnect(_new); Game.to_menu(); Keep.erase(Game.free.path); Keep.erase(BossMode.PATH)
+	for h: Holder in live.values(): h.queue_free()
+	Settings.data = had; Game.free.path = path; Turns.on = took; Game.main = was; main.queue_free(); await wait(2); return fails      # the next suite in the same run finds everything as it was
 const Turns := preload("res://core/turns.gd")
 
 func _open(ids: Array) -> void:
@@ -113,7 +116,7 @@ func _desks() -> void:
 	Game.free.open({"day": 20000, "hour": 9.0, "weather": "rain", "traffic": 0.9, "events": false, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); Sim.cfg.seed = 21; Engine.time_scale = 20.0; await wait(900); Engine.time_scale = 1.0
 	await _open(PanelRegistry.standing().filter(func(id: String) -> bool: return not id.begins_with("boss") and not id.contains("cctv")))
 	if want("nothing"): await look("nothing", 60, true)
-	if want("far") and asleep: await _across()
+	if want("far") and asleep: await _across(func() -> void: Sim.raise_alert("warning", "WIND_SHEAR", "Wind shear alert, runway 27L", [], "probe_far", 400.0)); Sim.alerts.erase("probe_far")
 	await change("another plane", func() -> void: Game.select(plane(func(x: Aircraft) -> bool: return x.is_arrival and not x.on_ground)))
 	await change("another desk", func() -> void: Game.set_staffing(&"GND", "PLAYER"); Game.set_staffing(&"TWR", "AI"); Game.set_active_position(&"GND"))
 	await change("trouble", func() -> void: var x := plane(func(q: Aircraft) -> bool: return q.is_arrival and not q.on_ground and q.emergency == ""); x.emergency = "engine"; Bus.emergency_started.emit(x, "engine"))
