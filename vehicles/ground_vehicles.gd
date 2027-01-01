@@ -70,7 +70,8 @@ var roads: RoadLife                  ## traffic that no flight asked for
 var provided := {}
 var cp := Vector3.ZERO
 var _n := 0                          ## pictures so far; what stands still is looked at only in every 16th (_rest)
-var _jump := true                    ## the eye has jumped or zoomed: everything looks again now
+var _jump := true                    ## the eye has jumped: everything looks again now
+var _soon := 4                       ## 4 while the eye takes a step or zooms: what is in sight looks again in each of these pictures. 3, 2, 1 afterwards: the rest has its turn in these three
 var _eye := Vector4.ZERO
 var _rate := 60.0                    ## pictures in one simulated second
 var _cone_key := 0
@@ -129,16 +130,19 @@ func clear() -> void:
 	_roads_due = true
 
 func update(dt: float, sdt: float, eye: Vector3) -> void:
-	t += dt; cp = eye; _n += 1; _rate = 1.0 / clampf(sdt, .004, .2); var now := Vector4(eye.x, eye.y, eye.z, layer.fov_tan * 40.0); _jump = now.distance_to(_eye) > 2.0; if _jump or _n % 16 == 0: _eye = now
+	t += dt; cp = eye; _n += 1; _rate = 1.0 / clampf(sdt, .004, .2); var now := Vector4(eye.x, eye.y, eye.z, layer.fov_tan * 40.0); var moved := now.distance_to(_eye) > 2.0
+	_jump = moved and eye.distance_to(Vector3(_eye.x, _eye.y, _eye.z)) > 15.0; _soon = 4 if moved else maxi(_soon - 1, 0); if moved or _n % 16 == 0: _eye = now
 	_sim(sdt, dt); scan -= dt
 	if scan <= 0.0: scan = .5; _scan()
 	for id in dressed: _stand(dressed[id], sdt)
 	if _roads_due: _roads_due = false; roads.start()
 	roads.update(sdt)
-	_walkers(sdt); _cones(); if _jump or _n % 2 == 0: _shade()
+	_walkers(sdt); _cones(); if _soon > 0 or _n % 2 == 0: _shade()
 
-## Something that stands still or is tiny: not its turn in this picture?
-func _rest(who: int, every := 16) -> bool: return not _jump and (_n + who) % every != 0
+## Something at p that stands still or is tiny: not its turn in this picture?
+func _rest(who: int, p: Vector3, every := 16, size := 45.0) -> bool:
+	if _soon == 0: return (_n + who) % every != 0
+	return not _jump and (_n + who) % (every if _soon == 4 else mini(every, 3)) != 0 and not layer.seen(p, size)
 
 ## How many pictures something with this speed (m/s) needs to move by one point of the screen: no need to look at it more often.
 func _pace(v: Vis, speed: float, most := 4) -> int: return clampi(int(_rate * float(v.d.get("len", 1.8)) / maxf(v.px * absf(speed), .01)), 1, most)
@@ -156,9 +160,9 @@ func _sim(sdt: float, dt: float) -> void:
 		provided[v.kind] = true; seen[v.id] = true; var e: Dictionary = sim_vis.get(v.id, {})
 		if not e.is_empty(): # one that stands and does nothing
 			e.still = e.still + sdt if not v.lights and v.get("state", "") != "ready" and v.speed < .01 and v.pos == e.at and v.ac_id == e.with else 0.0; e.at = v.pos; e.with = v.ac_id
-			if e.still > 3.0 and e.vis.pos == e.rest and _rest(v.id): continue
+			if e.still > 3.0 and e.vis.pos == e.rest and _rest(v.id, v.pos): continue
 			e.late += sdt; var state: String = v.get("state", "")
-			if state != "ready" and state != "push" and e.rest != Vector3.INF and _rest(v.id, _pace(e.vis, maxf(v.speed, 6.5 if state != "service" and absf(float(e.get("shift", 0.0))) > .05 else 1.0), 5) if layer.seen(v.pos, 45.0) else 8): _glow(e.vis, v.lights, v.kind, v.id); continue
+			if state != "ready" and state != "push" and e.rest != Vector3.INF and _rest(v.id, v.pos, _pace(e.vis, maxf(v.speed, 6.5 if state != "service" and absf(float(e.get("shift", 0.0))) > .05 else 1.0), 5) if layer.seen(v.pos, 45.0) else 8): _glow(e.vis, v.lights, v.kind, v.id); continue
 			e.rest = e.vis.pos
 		var ac: Aircraft = _aircraft(v.ac_id); var model: String = v.kind if VehicleData.D.has(v.kind) else "ops"
 		if v.kind == "tug" and ac and AircraftTypes.T[ac.type].size >= 4: model = "tug_heavy"
@@ -351,7 +355,7 @@ func _pose_item(it: Item, dt: float) -> void:
 func _stand(s: Stand, dt: float) -> void:
 	s.late += dt
 	var turn := s.every > 1; var every := s.every if layer.seen(s.nose, 80.0) else (24 if s.every == 8 and s.lit.is_empty() else 8)      # beside the picture: often enough for a security camera
-	if every > 1 and _rest(s.get_instance_id(), every):
+	if every > 1 and _rest(s.get_instance_id(), s.nose, every, 80.0):
 		for it: Item in s.lit: _glow(it.vis, true, it.kind, int(it.lane * 13.0))
 		return
 	dt = s.late; s.late = 0.0; s.every = 8; s.lit.clear()
@@ -379,7 +383,7 @@ func _stand(s: Stand, dt: float) -> void:
 		it.still = it.still + dt if it.state == "work" and (it.raise_ >= 1.0 or it.t > 0.0) else 0.0
 		if it.state in ["in", "out"]: s.lit.append(it)
 		if it.still < 1.5: s.every = mini(s.every, _pace(it.vis, maxf(it.v, 1.0)))
-		elif not turn and _rest(it.get_instance_id()): continue
+		elif not turn and _soon == 0 and _rest(it.get_instance_id(), it.vis.pos): continue
 		_pose_item(it, dt)
 	# cones are put out and collected one at a time
 	s.cones_n = move_toward(s.cones_n, 0.0 if push else float(s.cones.size()), dt * (.55 if push else .30)); if s.cones_n != (0.0 if push else float(s.cones.size())): s.every = mini(s.every, 4)
@@ -392,7 +396,7 @@ func _stand(s: Stand, dt: float) -> void:
 		var work := p.role == "load" and not push; p.still = p.still + dt if p.sp < .01 and p.pos.distance_to(p.goal) < .12 else 0.0
 		if p.still < 1.5: s.every = mini(s.every, _pace(p.vis, 2.0))
 		elif work: s.every = mini(s.every, _pace(p.vis, .6, 8))
-		elif not turn and _rest(p.get_instance_id()): continue
+		elif not turn and _soon == 0 and _rest(p.get_instance_id(), p.pos): continue
 		_walk(p, dt, 1.0 if work else 0.0)
 
 func _walk(p: Person, dt: float, work := 0.0, l := Vector2.ZERO, r := Vector2.ZERO, run := 1.5) -> void:

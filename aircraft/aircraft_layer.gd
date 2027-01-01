@@ -18,6 +18,7 @@ class Entry:
 	var wing_cs: CollisionShape3D
 	var seed_ := 0.0
 	var dt := 0.0              ## s since its last full look
+	var looked := 0            ## the picture of that look
 	var sdt := 0.0
 	var gear := 1.0
 	var flaps := 0.0
@@ -87,7 +88,8 @@ var to_light := Vector3.UP
 const MAX_GLARE := 640
 const MAX_POOL := 48
 var _n := 0
-var _jump := true                    ## the eye has jumped or zoomed: everything looks again now
+var _jump := true                    ## the eye has jumped: everything looks again now
+var _since := 0                      ## the picture in which the eye last took a step or zoomed: whatever is in sight looks again in that one, the rest within three when it is over
 var _eye := Vector4.ZERO
 
 func _ready() -> void:
@@ -187,14 +189,17 @@ func _process(delta: float) -> void:
 	puffs.advance(sdt, Sim.wx.wind_vec())
 	var lit := []
 	if Game.state == Game.State.SHIFT and _n > 120 and (_reading != "" or not _models.is_empty()): _read_ahead()
-	_n += 1; var now := Vector4(cp.x, cp.y, cp.z, fov_tan * 40.0); _jump = now.distance_to(_eye) > 2.0; if _jump or _n % 8 == 0: _eye = now
+	_n += 1; var now := Vector4(cp.x, cp.y, cp.z, fov_tan * 40.0); var moved := now.distance_to(_eye) > 2.0
+	_jump = moved and cp.distance_to(Vector3(_eye.x, _eye.y, _eye.z)) > 15.0; if moved: _since = _n      # binoculars zoom for six or seven pictures on end: not every plane in each of them
+	if moved or _n % 8 == 0: _eye = now
 	for ac in visuals:
-		var e: Entry = visuals[ac]
-		if e.calm > 2.0 and not _jump and ac.pos == e.at and not ac.engines_on and (_n + ac.id) % 8 != 0: _lamps(e, cp); continue            # a parked plane needs a look only now and then
+		var e: Entry = visuals[ac]; var late: bool = e.looked < _since; var must: bool = _jump or late and seen(ac.pos, 60.0)
+		if e.calm > 2.0 and not must and ac.pos == e.at and not ac.engines_on and (_n + ac.id) % (3 if late and not moved else 8) != 0: _lamps(e, cp); continue            # a parked plane needs a look only now and then
 		e.dt += dt; e.sdt += sdt
 		var every: int = 4 if e.px < 60.0 else (2 if e.px < 210.0 else 1); if every < 4 and not seen(ac.pos, 60.0): every = 6
-		if e.px > 0.0 and every > 1 and not _jump and not e.wrecked and (_n + ac.id) % every != 0: e.vis.transform = _stands(e)      # small on the screen, or beside it: it moves in every picture, its flaps, lamps and springs in every second, fourth or sixth one
-		else: _animate(e, e.dt, e.sdt, cp); e.dt = 0.0; e.sdt = 0.0
+		if late and not moved: every = mini(every, 3)
+		if e.px > 0.0 and every > 1 and not must and not e.wrecked and (_n + ac.id) % every != 0: e.vis.transform = _stands(e)      # small on the screen, or beside it: it moves in every picture, its flaps, lamps and springs in every second, fourth or sixth one
+		else: _animate(e, e.dt, e.sdt, cp); e.dt = 0.0; e.sdt = 0.0; e.looked = _n
 		_lamps(e, cp)
 		_effects(e, sdt)
 		if (ac.lights.get("landing", false) or ac.lights.get("taxi", false)) and ac.pos.y < 90.0 and night > 0.25: lit.append(e)
