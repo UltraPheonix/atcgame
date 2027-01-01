@@ -6,6 +6,11 @@ class More extends "res://core/bench.gd":
 	const CODE := {
 		"trees_edge": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
 		"trees_solid": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", "", "ALPHA_SCISSOR_THRESHOLD = 0.42;", "", "ALPHA = ", "float al = ", "ALPHA *=", "al *=", "if (ALPHA < 0.42) discard;", ""],
+		"trees_none_drawn": ["res://world/trees.gdshader", "v_sun = cloud_shade(o.xz);", "v_sun = cloud_shade(o.xz); VERTEX = vec3(0.0, -900.0, 0.0);"],      # only the corners are worked out
+		"trees_gone": ["res://world/trees.gdshader", "vec2 gx = dFdx(UV)", "discard; vec2 gx = dFdx(UV)"],                             # every card is put on the screen, nothing is painted
+		"trees_unlit": ["res://world/trees.gdshader", "alpha_to_coverage, ", "unshaded, ", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
+		"trees_noshade": ["res://world/trees.gdshader", "specular_disabled;", "specular_disabled, shadows_disabled;"],
+		"trees_noamb": ["res://world/trees.gdshader", "specular_disabled;", "specular_disabled, ambient_light_disabled;"],
 		"plant_edge": ["res://airfield/plant.gdshader", ", alpha_to_coverage", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * tex_px;", ""],
 	}
 	func _code(d: Array, on: bool) -> bool:
