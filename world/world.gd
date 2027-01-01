@@ -87,10 +87,16 @@ func _setup_env() -> void:
 	for i in 7: env.set_glow_level(i, [0.0, 0.7, 1.0, 0.7, 0.35, 0.0, 0.0][i])
 	env.adjustment_enabled = true; env.adjustment_saturation = WorldTone.SATURATION; env.adjustment_contrast = 1.0
 
-func _on_settings() -> void:
-	var q := Settings.quality()
+## Most of what is saved has nothing to do with the picture: a counted call, a volume, the field of view. Then nothing is set up again. It took 10 ms each time, and on Windows the chain of
+## pictures to the screen was made anew. again: also if all is as it was the last time (core/bench.gd switches things off behind the back of the settings).
+const NOT_HERE := ["gfx/fov", "gfx/show_fps", "gfx/auto", "gfx/steps", "gfx/found", "gfx/known"]      ## the others under gfx/ are for world/graphics.gd
+var _applied := {}
+func _on_settings(again := false) -> void:
+	var now := {}; for k: String in Settings.data: if k.begins_with("gfx/") and not k in NOT_HERE: now[k] = Settings.data[k]
+	if now == _applied and not again: return
+	_applied = now; var q := Settings.quality()
 	WorldGraphics.apply(get_viewport(), env, sun, moon); WorldGraphics.apply_window()
-	sky_mat.shader = load("res://world/sky_half.gdshader" if q >= 1 else "res://world/sky_quarter.gdshader")
+	var sky: Shader = load("res://world/sky_half.gdshader" if q >= 1 else "res://world/sky_quarter.gdshader"); if sky_mat.shader != sky: sky_mat.shader = sky      # the engine does not compare: the same one again means a new sky
 	sky_mat.set_shader_parameter("cloud_map", load("res://assets/world/cloudmap.png")); sky_mat.set_shader_parameter("cumulus_map", load("res://assets/world/cumulus.png")); sky_mat.set_shader_parameter("cloud_vol", load("res://assets/world/cloud3d.png")); sky_mat.set_shader_parameter("moon_tex", load("res://assets/world/moon.png"))
 	sky_mat.set_shader_parameter("steps", [18, 30, 46, 68][q])
 	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL; _sky.radiance_size = Sky.RADIANCE_SIZE_128 if q < 3 else Sky.RADIANCE_SIZE_256
