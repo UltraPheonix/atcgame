@@ -2,6 +2,16 @@ extends "res://tests/bench_test.gd"
 ## The speed test with many more things to switch, one step of the drawing each: --suite=bench_parts --blind --level=high --views=tower --off=aa_no_msaa,ssao_half,mod_aircraft,sh_glass
 ## a+b switches two at once, mod_X hides a whole module of core/main.gd, n_X the nodes with that name, sh_X everything whose shader has X in its path. Without a window it does nothing.
 class More extends "res://core/bench.gd":
+	## --pairs=3: every switch is measured right beside its own "with", three times by turns, so that what drifts (the sun, a camera that films, the heat of the computer) falls out
+	func _pairs(view: String, off: PackedStringArray) -> void:
+		for w in off:
+			var with := PackedFloat32Array(); var without := PackedFloat32Array(); var n := int(a.get("pictures", "40")); var m := Meter.new(vp)
+			for i in int(a.pairs): await m.run(n, 4); with.append_array(m.frame); _switch(w, false); await m.run(n, 4); without.append_array(m.frame); _switch(w, true)
+			_say("PAIR %-8s %-52s %6.2f  %6.2f  (%+.2f)" % [view, w, Meter.at(with, 0.4), Meter.at(without, 0.4), Meter.at(without, 0.4) - Meter.at(with, 0.4)])
+	func _views(level: String) -> void:
+		if not a.has("pairs"): await super(level); return
+		var off: String = a.get("off", ""); a.off = ""; var want: PackedStringArray = a.get("views", "tower").split(","); var was: String = a.get("pictures", "40")
+		for v in want: a.views = v; a.pictures = "60"; await super(level); a.pictures = was; await _pairs(v, off.split(",", false))
 	func _mod(w: String) -> Array: var m: Node = Game.main.mods.get(w); return [m] if m != null else []
 	func _by(f: Callable) -> Array: return Game.main.find_children("*", "GeometryInstance3D", true, false).filter(f)
 	func _shader(g: GeometryInstance3D, words: Array) -> bool:
