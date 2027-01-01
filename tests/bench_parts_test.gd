@@ -11,11 +11,15 @@ class More extends "res://core/bench.gd":
 		"trees_unlit": ["res://world/trees.gdshader", "alpha_to_coverage, ", "unshaded, ", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
 		"trees_noshade": ["res://world/trees.gdshader", "specular_disabled;", "specular_disabled, shadows_disabled;"],
 		"trees_noamb": ["res://world/trees.gdshader", "specular_disabled;", "specular_disabled, ambient_light_disabled;"],
+		"trees_blank": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode world_vertex_coords; void vertex() { VERTEX = vec3(0.0, -900.0, 0.0); }"],
+		"trees_plain": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); }"],
+		"trees_nolod": ["res://world/trees.gdshader", "v_sun = cloud_shade(o.xz);", "v_sun = 1.0;"],
 		"plant_edge": ["res://airfield/plant.gdshader", ", alpha_to_coverage", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * tex_px;", ""],
 	}
 	func _code(d: Array, on: bool) -> bool:
 		var sh: Shader = load(d[0]); if on: sh.code = _keep[d[0]]; return true
-		_keep[d[0]] = sh.code; var c := sh.code; for i in range(1, d.size(), 2): if not c.contains(d[i]): bad.append("not in %s: %s" % [d[0], d[i]]); c = c.replace(d[i], d[i + 1])
+		_keep[d[0]] = sh.code; if d[1] == "*": sh.code = d[2]; return true
+		var c := sh.code; for i in range(1, d.size(), 2): if not c.contains(d[i]): bad.append("not in %s: %s" % [d[0], d[i]]); c = c.replace(d[i], d[i + 1])
 		sh.code = c; return true
 	## --pairs=3: every switch is measured right beside its own "with", three times by turns, so that what drifts (the sun, a camera that films, the heat of the computer) falls out; --shots=FOLDER keeps a picture of each
 	func _pairs(view: String, off: PackedStringArray) -> void:
