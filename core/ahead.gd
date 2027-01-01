@@ -6,9 +6,6 @@ const SCRIPTS := preload("res://core/start_files.gd").SCRIPTS
 ## core/shaders.tres and assets/world/world.res need these scripts. They are here before anything else begins, so that no file that loads in the background ever waits for the thread that compiles (tests/start_files_test.gd).
 const NEEDED := [preload("res://core/shader_list.gd"), preload("res://world/world_data.gd")]
 const PEOPLE := "res://assets/people/"
-## So many files are on their way at the same time, the others wait here and not in the queue of the engine. What waits there cannot be called back, and a program that ends with a full queue can stand still for
-## ever: the engine wakes its threads once, all but one find files waiting and nothing to do, and nobody counts them again (WorkerThreadPool::exit_languages_threads). The engine loads 1 to 4 files at once.
-const AT_ONCE := 8
 var compiled := 0                        ## how many of SCRIPTS
 var _todo := PackedStringArray()         ## these three belong to two threads: only under _lock
 var _asked := PackedStringArray()
@@ -29,16 +26,20 @@ func ask(files: PackedStringArray) -> void:
 	_lock.lock(); _todo.append_array(l); var on := _feeding; _feeding = true; _lock.unlock(); if on: return
 	if _feeder != null: _feeder.wait_to_finish()
 	_feeder = Thread.new(); if _feeder.start(_feed) != OK: _feeder = null; _feeding = false; _todo.clear()      # then everything is loaded when it is needed
-## Asks the engine for the next file as soon as one is there
+## Asks the engine for as many files as it loads at the same time and for the next as soon as one is there. The others wait here and not in the queue of the engine: what waits there cannot be called back, and a
+## program that ends with something in that queue can stand still for ever. The engine wakes its threads once, they find files waiting that they may not take, sleep again, and nobody counts them any more
+## (WorkerThreadPool::exit_languages_threads).
 func _feed() -> void:
-	var way := []
+	var way := []; var n := lanes()
 	while true:
 		way = way.filter(func(p: String) -> bool: return ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_IN_PROGRESS)
-		if way.size() >= AT_ONCE: OS.delay_usec(300); continue
-		_lock.lock(); var p := "" if _todo.is_empty() else _todo[0]
-		if p == "": _feeding = false
-		else: _todo.remove_at(0); if ResourceLoader.load_threaded_request(p) == OK: _asked.append(p); way.append(p)
-		_lock.unlock(); if p == "": return
+		_lock.lock(); var over := _todo.is_empty(); var full := way.size() >= n
+		if over: _feeding = false
+		elif not full: var p := _todo[0]; _todo.remove_at(0); if ResourceLoader.load_threaded_request(p) == OK: _asked.append(p); way.append(p)
+		_lock.unlock(); if over: return
+		if full: OS.delay_usec(200)
+## How many files the engine loads at the same time (WorkerThreadPool::init)
+static func lanes() -> int: var n := OS.get_processor_count(); return clampi(int(n * float(ProjectSettings.get_setting("threading/worker_pool/low_priority_thread_ratio", 0.3))), 1, maxi(n - 1, 1))
 ## One of the files that were asked for, to keep it. Not with load(): while the file is still loading, load() waits without letting the main thread do what the file may be waiting for, and that is for ever.
 func take(p: String) -> Resource:
 	_lock.lock(); var i := _asked.find(p); if i >= 0: _asked.remove_at(i)
@@ -54,25 +55,27 @@ func _join() -> void:
 	if _thread == null: return
 	while _thread.is_alive(): RenderingServer.force_sync(); OS.delay_msec(2)      # that is all the main thread can do here, so a script must not need more of it (tests/start_files_test.gd)
 	_thread.wait_to_finish(); _thread = null
-## The program ends. Not while a script is compiled: what the thread works on would be taken away under it, and that is a crash. And not while files wait in the queue of the engine (AT_ONCE): the few that are on
-## their way are fetched, the others are never asked for. Only the surfaces may still load, a large file for which nothing waits: the engine breaks that off by itself.
-func halt() -> void: _stop = true; _drop(); _join(); _fetch(func(p: String, _r: Resource) -> void: pass, ["res://core/shaders.tres"])
+## The program ends. Not while a script is compiled or a file loads: what the threads work on would be taken away under them, and that is a crash, or an end that never comes (see _feed). So the script at hand and the
+## one to four files that are on their way are finished, the others are never asked for. The longest of them is core/shaders.tres: a second or so, and some more when the graphics are prepared for the first time.
+func halt() -> void: _stop = true; _drop(); _join(); _fetch()
 func _drop() -> void:
 	_lock.lock(); _todo.clear(); _lock.unlock()
 	if _feeder != null: _feeder.wait_to_finish(); _feeder = null
 ## Fetches what was asked for, also what is asked for meanwhile. Not by asking for their state in a loop: some files may need the main thread to finish, and only load_threaded_get lets it help.
-func _fetch(each: Callable, but := []) -> void:
+func _fetch(hold := false) -> void:
 	while true:
-		_lock.lock(); var l := Array(_asked).filter(func(p: String) -> bool: return not p in but); var more := not _todo.is_empty()
-		if not l.is_empty(): _asked.remove_at(_asked.find(l[0]))
+		_lock.lock(); var p := "" if _asked.is_empty() else _asked[0]; var more := not _todo.is_empty()
+		if p != "": _asked.remove_at(0)
 		_lock.unlock()
-		if not l.is_empty(): each.call(l[0], ResourceLoader.load_threaded_get(l[0]))
+		if p != "":
+			var r := ResourceLoader.load_threaded_get(p)
+			if hold: _held.append(r)
 		elif more: OS.delay_usec(300)
 		else: return
 ## Waits until all files are there and holds them (tests/start_time_test.gd)
-func wait() -> void: _fetch(func(_p: String, r: Resource) -> void: _held.append(r))
+func wait() -> void: _fetch(true)
 ## Lets go of the files. What the airport uses stays, because the airport holds it. What is still waiting for its turn is not needed any more.
-func end() -> void: _drop(); _fetch(func(_p: String, _r: Resource) -> void: pass); _held.clear(); _code.clear()
+func end() -> void: _drop(); _fetch(); _held.clear(); _code.clear()
 ## The files of these people: their figures and photographs, and the cloth of what they carry
 static func people(ids: Array) -> PackedStringArray:
 	var o := PackedStringArray([PEOPLE + "cloth.png"])
