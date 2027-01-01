@@ -1,7 +1,7 @@
 **An early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update on a Mac
-**The easy way:** download `HaldenTower-0.4.0.dmg` below, open it, and drag Halden Tower onto the Applications folder.
+**The easy way:** download `HaldenTower-0.4.0.dmg` below, open it, and drag Halden Tower onto the Applications folder. **You already have an older version?** Quit the game, do exactly the same and press **Replace**. Your saved airport and your settings stay.
 
 The game isn't registered with Apple, so your Mac blocks it the first time you open it. That's normal for a game like this. Open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
 

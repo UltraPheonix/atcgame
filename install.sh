@@ -57,14 +57,14 @@ HAVE=""
 [ -f "$APP/Contents/Info.plist" ] && HAVE="$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist" 2>/dev/null)"
 
 # ---- which is the newest?  latest.txt: "version 0.2.0", "file ...zip", "size bytes", "sha256 ..."
-if ! INFO="$(curl -fsSL --retry 3 --connect-timeout 20 "$FROM/latest.txt" 2>/dev/null)"; then
+if ! INFO="$(get "$FROM/latest.txt" 2>/dev/null)"; then
   case "$FROM" in file://*) stop "I can't read $FROM/latest.txt." ;; esac
   [ -z "${HALDEN_FROM:-}" ] || stop "I can't reach GitHub. Please check the internet connection and try again."
   # no finished release, or one without the game: is there a test release that has it?
-  ALL="$(curl -fsSL --retry 3 --connect-timeout 20 "$LIST")" || stop "I can't reach GitHub. Please check the internet connection and try again."
+  ALL="$(get "$LIST")" || stop "I can't reach GitHub. Please check the internet connection and try again."
   FROM="$(printf '%s\n' "$ALL" | tr ',' '\n' | sed -n "s|.*\"browser_download_url\": *\"\($PAGE/releases/download/[A-Za-z0-9._-]*\)/latest\.txt\".*|\1|p" | head -n 1)"
   [ -n "$FROM" ] || stop "There is no game to download on GitHub yet: the release there has no files in it."
-  INFO="$(curl -fsSL --retry 3 --connect-timeout 20 "$FROM/latest.txt")" || stop "I can't reach GitHub. Please check the internet connection and try again."
+  INFO="$(get "$FROM/latest.txt")" || stop "I can't reach GitHub. Please check the internet connection and try again."
 fi
 NEW="$(field version)"; FILE="$(field file)"; SIZE="$(field size)"; SUM="$(field sha256)"
 case "$NEW" in ''|*[!0-9.]*) stop "GitHub sent something I can't read. Please try again in a few minutes." ;; esac
@@ -142,6 +142,8 @@ start
 exit 0
 }
 
+# A small text from the internet. The curl of macOS 26 (8.14.1) says "all well" after --retry although nothing came, so an empty answer counts as none.
+get() { local t; t="$(curl -fsSL --retry 3 --connect-timeout 20 "$1")" && [ -n "$t" ] && printf '%s\n' "$t"; }
 field() { printf '%s\n' "$INFO" | tr -d '\r' | awk -v k="$1" '$1 == k {print $2; exit}'; }
 playing() { pgrep -f "^$(printf '%s' "$APP/Contents/MacOS/" | sed 's/[][\.*^$+?(){}|]/\\&/g')" >/dev/null 2>&1; }      # pgrep reads a pattern: brackets in a folder name are escaped
 start() { if [ $OPEN -eq 1 ]; then echo "Opening the game."; open "$APP"; fi; }
