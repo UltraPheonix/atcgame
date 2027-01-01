@@ -147,7 +147,7 @@ def keyboard(e, x, y, m, k, w, z=.012):
 def room():
     fresh(); GROUP[0] = 'room'
     mesh([(-B - .02, -B - .02, F), (B + .02, -B - .02, F), (B + .02, B + .02, F), (-B - .02, B + .02, F)], [(0, 1, 2, 3)], 'lino'); mesh([(-TP, -TP, Z1), (-TP, TP, Z1), (TP, TP, Z1), (TP, -TP, Z1)], [(0, 1, 2, 3)], 'ceiling'); shell(True)
-    for i in range(1, 6): q = -TP + i * TP / 3; box((q, 0, Z1 - .006), (.05, TP * 2, .012), 'ceiling', .002); box((0, q, Z1 - .006), (TP * 2, .05, .012), 'ceiling', .002)
+    for i in range(1, 6): q = -TP + i * TP / 3; box((q, 0, Z1 - .006), (.05, TP * 2, .012), 'ceiling', .002); box((0, q, Z1 - .008), (TP * 2, .05, .016), 'ceiling', .002)      # a little lower than the others: where two cross, one covers the other
     # the desk: one long board of oak on steel legs, a chest of drawers
     box((0, Y - .02, TOP - .02), (5.4, .78, .04), 'oak', .006); box((0, Y - .385, TOP - .075), (5.36, .03, .07), 'dark', .004)
     for x in (-2.65, -.95, .95, 2.65): box((x, Y - .33, F + .35), (.05, .05, .70), 'dark', .005); box((x, Y + .3, F + .35), (.05, .05, .70), 'dark', .005); box((x, Y - .02, F + .665), (.05, .6, .05), 'dark', .005); box((x, Y - .02, F + .03), (.05, .6, .05), 'dark', .005)

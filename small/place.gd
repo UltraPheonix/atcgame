@@ -50,8 +50,10 @@ func _plants() -> void:
 		var a := Vector2(e[0], e[1]); var b := Vector2(e[2], e[3]); var side := (b - a).normalized().orthogonal(); for i in int(a.distance_to(b) / 0.5): var p := a.lerp(b, r.randf()) + side * r.randfn(0.0, 0.35); var far := p.distance_to(Vector2(-60, 176)); if far < 420.0 and r.randf() < 1.1 - far / 420.0: out.append([AT + Vector3(p.x, 0.0, p.y), r.randf_range(0.4, 0.95)])
 	if not out.is_empty(): plants.tufts(out)
 	var w: Node = Game.world; if w != null and "scenery" in w and w.scenery.m_trees != null: w.scenery.m_trees.set_shader_parameter("round_off", 1.0)
+	if w != null and "scenery" in w: w.scenery.keep_off(Rect2(AT.x - 1150.0, AT.z - 560.0, 2300.0, 1120.0))
 func _exit_tree() -> void:
 	var w: Node = Game.world; if is_instance_valid(w) and "scenery" in w and w.scenery.m_trees != null: w.scenery.m_trees.set_shader_parameter("round_off", 0.0)
+	if is_instance_valid(w) and "scenery" in w: w.scenery.keep_off(Rect2())
 
 ## The lamps of the field in four circuits, one for each switch on the desk: 0 runway, 1 taxiway, 2 apron, 3 beacon.
 func _lights() -> void:

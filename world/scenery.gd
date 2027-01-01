@@ -159,6 +159,10 @@ func _build_ships(mat: Material) -> void:
 		_sail_mm = MultiMeshInstance3D.new(); _sail_mm.multimesh = mm; _sail_mm.material_override = mat; _sail_mm.custom_aabb = AABB(Vector3(-3000, -20, -6000), Vector3(11000, 60, 10000)); _sail_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_sail_mm)
 
 var _sail: Array = []
+var _land := Rect2()              ## land that is not on the map of the big airport: no boat sails there (small/place.gd)
+func keep_off(r: Rect2) -> void:
+	_land = r; for b: Array in _sail: if _ashore(b): b[5] = 0.0
+func _ashore(b: Array) -> bool: var w := Vector2(b[3], b[3] * 0.45); return _land.has_area() and _land.intersects(Rect2(b[0] - w, w * 2.0))
 var _sail_mm: MultiMeshInstance3D
 
 func _build_beam() -> void:
@@ -191,7 +195,7 @@ func update(delta: float, s: Dictionary) -> void:
 		# one after the other they go home when it gets dark, windy or hazy
 		var any := false
 		for i in _sail.size():
-			var b: Array = _sail[i]; var r := fposmod(i * 0.618, 1.0); var out: bool = s.night < lerpf(0.40, 0.72, r) and s.wind_ms < lerpf(8.5, 11.5, r) and s.vis_m > lerpf(8000.0, 5000.0, r)
+			var b: Array = _sail[i]; var r := fposmod(i * 0.618, 1.0); var out: bool = s.night < lerpf(0.40, 0.72, r) and s.wind_ms < lerpf(8.5, 11.5, r) and s.vis_m > lerpf(8000.0, 5000.0, r) and not _ashore(b)
 			b[5] = move_toward(b[5], float(out), 1.0 if s.get("jump", false) else delta / 20.0); any = any or b[5] > 0.0
 		_sail_mm.visible = any
 		if any:
