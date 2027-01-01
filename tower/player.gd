@@ -479,7 +479,7 @@ func sit(chair: TowerChair) -> void:
 	for i in 10:
 		if _room_at(Vector3(t.origin.x, low, t.origin.z)): break
 		t.origin += back
-	_travel(t, clampf(t.origin.y - low, 1.0, 1.7)); _rest = 4.0 if at_desk and chair.pos_id == &"TWR" else -1.0
+	_travel(t, clampf(t.origin.y - low, 1.0, 1.7)); _rest = 4.0 if at_desk and chair.pos_id == &"TWR" and Game.small == null else -1.0
 	if at_desk and not _told and not _tower.closed_room(_tower.zone_of(t.origin)) and hint_for("look"): _told = true; did("look"); Bus.toast.emit(Controls.here("Hold Option to look at the plane you have chosen"), "info")      # V writes an order at some desks, Option always works
 
 func _floor_under(at: Vector3, chair: TowerChair) -> float:

@@ -121,4 +121,4 @@ const P := {
 }
 ## The separate screens the desks had before the two glasses, by their first word; and all the others, that really stand in the tower.
 const OLD := ["strips", "asde", "radar", "gates", "order", "departures", "bar", "delivery"]
-static func standing() -> Array: return P.keys().filter(func(id: String) -> bool: return not id.get_slice("_", 0) in OLD)
+static func standing() -> Array: return P.keys().filter(func(id: String) -> bool: return not id.get_slice("_", 0) in OLD and not id.begins_with("small_"))      # those of the small airport stand in a tower of their own

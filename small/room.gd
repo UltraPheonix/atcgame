@@ -173,7 +173,7 @@ func _light_up() -> void:
 
 func _process(d: float) -> void:
 	if station == null or Game.world == null: return
-	night = Game.world.night; _lamp.light_energy = lerpf(0.0, 0.5, smoothstep(0.25, 0.8, night)); _beacon.emission_energy_multiplier = (0.5 + 5.0 * night) if on[3] else 0.05
+	night = Game.world.night; _lamp.light_energy = lerpf(0.0, 0.95, smoothstep(0.25, 0.8, night)); _beacon.emission_energy_multiplier = (0.5 + 5.0 * night) if on[3] else 0.05
 	if node.mug.get_parent() != _home_of_mug and Game.player != null and Game.player._mug_t < 0.0: node.mug.reparent(_home_of_mug); node.mug.transform = node.mug.get_meta("home"); node.mug.visible = true          # he has put it down again
 	var w: Dictionary = station.field.wx; _dir = lerpf(_dir, _dir + angle_difference(deg_to_rad(_dir), deg_to_rad(w.dir)) * 57.2958, 1.0 - exp(-d * 0.8)); _kt = lerpf(_kt, w.kt + sin(Time.get_ticks_msec() * 0.0011) * 0.7, 1.0 - exp(-d * 1.2)); var n := Basis(Vector3.UP, 0.3) * Vector3(0, 0, 1)
 	node.needle_dir.basis = Basis(n, -deg_to_rad(_dir)); node.needle_kt.basis = Basis(n, -deg_to_rad(-135.0 + clampf(_kt, 0.0, 41.0) * 270.0 / 40.0))
