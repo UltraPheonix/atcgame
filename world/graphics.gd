@@ -29,13 +29,14 @@ static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D, moon:
 	for l in [sun, moon]:
 		l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		l.directional_shadow_max_distance = [900.0, 1200.0, 1300.0, 1800.0][q]
+		l.directional_shadow_blend_splits = q >= 3      # reads the map twice on every point of the picture, for a seam that the splits below do not show
 		l.light_angular_distance = 0.5 if l == sun and q >= 3 and steady(temporal, q) else 0.0      # shadows that open with the distance are grainy: only where several frames are averaged
 		# split 1 is the cab itself (nothing lies between the windows and the ground 50 m below), the rest share the airfield
 		var m: float = l.directional_shadow_max_distance
 		l.directional_shadow_split_1 = (170.0 if q == 0 else 14.0) / m; l.directional_shadow_split_2 = 230.0 / m; l.directional_shadow_split_3 = 600.0 / m
 	# ---- screen-space effects
 	env.ssao_enabled = q >= 1; env.ssil_enabled = q >= 2; env.ssr_enabled = q >= 2
-	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][q], q < 2, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_HIGH][q], q < 3, 0.5, 2, 50.0, 300.0)      # half size below ultra: 0.5 ms less, and no difference on slats, desks or cups
 	RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
 	env.ssr_max_steps = 40 if q < 3 else 72
 	env.glow_enabled = true

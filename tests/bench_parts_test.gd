@@ -66,6 +66,8 @@ class More extends "res://core/bench.gd":
 			"filter_low": R.directional_soft_shadow_filter_set_quality(R.SHADOW_QUALITY_SOFT_HIGH if on else R.SHADOW_QUALITY_SOFT_LOW)
 			"filter_hard": R.directional_soft_shadow_filter_set_quality(R.SHADOW_QUALITY_SOFT_HIGH if on else R.SHADOW_QUALITY_HARD)
 			"blend_off": _set_all([Game.world.sun, Game.world.moon], "directional_shadow_blend_splits", false, on)
+			"blend_on": _set_all([Game.world.sun, Game.world.moon], "directional_shadow_blend_splits", true, on)
+			"ssao_full": R.environment_set_ssao_quality(R.ENV_SSAO_QUALITY_MEDIUM, on, 0.5, 2, 50.0, 300.0)
 			"splits_2": _set_all([Game.world.sun, Game.world.moon], "directional_shadow_mode", DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, on)
 			"sky_steps": Game.world.sky_mat.set_shader_parameter("steps", 46 if on else 23)
 			"sky_gone": _set_all([env], "background_mode", Environment.BG_COLOR, on)
