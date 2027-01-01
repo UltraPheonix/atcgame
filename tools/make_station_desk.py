@@ -181,6 +181,7 @@ def main():
         if ob.type != "MESH" or ob.name.startswith("aux__") or ob not in obs.values(): bpy.data.objects.remove(ob)
     out = ROOT + "/assets/tower/station_desk_two.glb"
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_yup=True, export_normals=True, export_tangents=False, export_texcoords=True, export_materials="PLACEHOLDER", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False)
+    import make_lean; make_lean.main(["desks"], False)      # a light mesh for its shadow
     print("kB", os.path.getsize(out) // 1024)
 
 if __name__ == "__main__": main()

@@ -40,6 +40,8 @@ func run() -> Array:
 	for e: Vector3 in [Vector3(9, 51, 0), Vector3(0, 60, 0), Vector3(0, 49.2, 3.5), Vector3(300, 2, 0)]: var o: Dictionary = TOWER.seen_from(e); if not (o.cab and o.radar): f.append("both rooms belong to the picture from %.1v" % e)
 	print("the radar room is left out for %d of %d places in the cab, the cab for %d of %d in the radar room" % [left[0], all[0], left[1], all[1]])
 	if left[0] < all[0] * 0.7 or left[1] < all[1] * 0.6: f.append("the rooms are hidden too rarely")
+	_sun("res://assets/tower/tower.glb", "cab", Airport.CAB_FLOOR_Y); _sun("res://assets/tower/tower.glb", "radar", 45.5)
+	for l in [["l10", 41.2], ["l9", 36.9], ["l8", 32.6], ["lb", -36.0]]: _sun("res://assets/floors/%s.glb" % l[0], l[0], l[1])
 	return f.slice(0, 12)
 
 func _walk(y: float, look: Callable) -> void:
@@ -50,3 +52,28 @@ func _walk(y: float, look: Callable) -> void:
 
 func _first(g: String, a: Vector3, b: Vector3) -> float:
 	var h: Dictionary = solid[g].intersect_segment(a, b); return INF if h.is_empty() else a.distance_to(h.position)
+
+## The sun comes in where there is a window and nowhere else: what one sees of a room and what throws its shadow (tools/make_lean.py) must hold it back at the same places. The shadow map only draws
+## fronts, so the light goes on through everything that shows it its back. Small things throw no shadow: of a hundred rays that the walls hold one may get through.
+func _sun(path: String, g: String, y: float) -> void:
+	var root: Node = load(path).instantiate(); var all := PackedVector3Array(); var sh := PackedVector3Array()
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var n := String(mi.name).split("__"); if n[0] != g: continue
+		if n[1] == "shade": sh.append_array(mi.mesh.get_faces())
+		elif not (n[1].contains("glass") or n[1].contains("print") or n[1].begins_with("led_") or n[1].begins_with("ph_") or n[1] in ["water", "sky_ceiling", "star", "engraved"]): all.append_array(mi.mesh.get_faces())
+	root.free(); var walls := TriangleMesh.new(); walls.create_from_faces(all); var shade := TriangleMesh.new(); shade.create_from_faces(sh); var r := RandomNumberGenerator.new(); r.seed = 4; var held := 0; var through := 0; var n := 0
+	while n < 4000:
+		var e := Vector3(r.randf_range(-6.5, 6.5), y + r.randf_range(1.15, 1.9), r.randf_range(-6.5, 6.5)); var d := Vector3(r.randfn(), absf(r.randfn()) * 0.7, r.randfn()).normalized(); n += 1
+		if not walls.intersect_segment(e, Vector3(e.x, y + 0.55, e.z)).is_empty() or not _holds(walls, all, e, d): continue
+		held += 1; if not _holds(shade, sh, e, d): through += 1
+	print("    %s: the walls hold %d of %d rays of the sun, its shadow lets %d of them through" % [g, held, n, through])
+	if held < 50: f.append("%s: only %d rays of the sun end on a wall" % [g, held])
+	elif through > maxf(4.0, held * 0.03): f.append("%s: the sun comes through what throws the shadow, %d of %d rays: tools/make_lean.py" % [g, through, held])
+
+func _holds(m: TriangleMesh, v: PackedVector3Array, e: Vector3, d: Vector3) -> bool:
+	var a := e + d * 30.0
+	for i in 24:
+		var h := m.intersect_segment(a, e); if h.is_empty(): return false
+		var k: int = h.face_index * 3; if Plane(v[k], v[k + 1], v[k + 2]).normal.dot(d) > 0.0: return true      # h.normal is turned towards the ray, that says nothing
+		a = h.position - d * 0.0003; if (a - e).dot(d) <= 0.0: return false
+	return false

@@ -4,6 +4,8 @@
   unseen  Faces that no eye can see are taken out: undersides, backs against a wall, what stands inside something else. Nothing is guessed: rays go from every face to places where an eye can be
           (the air of the room that one can look into from where one stands, the catwalk, the air around the tower) and only what none of them reaches is left out. No corner moves, the baked
           light stays as it is. A lamp, the torch and the sun are always in such a place, too, so the shadows lose nothing either.
+  behind  Where boards, tiles or boxes only touch and share no corners, the card leaves out single dots along the joint, and no ray finds that. What lies first behind such a joint stays:
+          the dark sheet under the boards of a floor, or the sky would sparkle through it.
   pieces  A mesh that fills the room is drawn whole and in full wherever one looks: the large ones are cut in two to five, where that is worth the draw calls.
   shade   What only throws a shadow ("cab__shade") needs no rounded edges: a dot of the shadow map is 9 mm at best. It may differ by ERR mm.
   casts   Models that are put together in the game (desks, chairs, the building at the foot of the tower) get such a mesh as well, "desk__shade", instead of all their faces.
@@ -24,13 +26,21 @@ class Air:
     """Where an eye can be, and what stands in its way. outer: it may also be outside and look at the walls from there; the floors below are only drawn while one is in them."""
     def __init__(s, solid, feet, outer, seed=1):
         from embreex import rtcore_scene as rs; from embreex.mesh_construction import TriangleMesh
-        s.scene = rs.EmbreeScene(); s.keep = TriangleMesh(s.scene, solid.astype(np.float32)); s.rng = np.random.default_rng(seed); p = solid.reshape(-1, 3); s.lo, s.hi = p.min(0) - .5, p.max(0) + .5
+        s.scene = rs.EmbreeScene(); s.keep = TriangleMesh(s.scene, solid.astype(np.float32)); s.rng = np.random.default_rng(seed); s.tri = solid; s.n = np.cross(solid[:, 1] - solid[:, 0], solid[:, 2] - solid[:, 0]); s.n /= np.maximum(np.linalg.norm(s.n, axis=1), 1e-12)[:, None]; p = solid.reshape(-1, 3); s.lo, s.hi = p.min(0) - .5, p.max(0) + .5
         out = s._shell(20000); at = s._standing(feet); one = np.concatenate([at, out[:4000]]); more = s.rng.uniform(s.lo, s.hi, (240000, 3)); ok = s._reached(more, one); ok &= s._wide(more, .05)
         if not outer: y, size = feet[0]; a = np.arange(8) * np.pi / 4; ok &= (more[:, [0]] * np.sin(a) - more[:, [2]] * np.cos(a)).max(1) < size; out = at
         more = more[ok]
         s.eyes = np.concatenate([at, more]); s.out = out; s.stand = at; print(f"    {len(at)} places to stand, {len(more)} more where a head fits, {len(out)} around the tower")
     def hit(s, a, d, far): return s.scene.run(a.astype(np.float32), d.astype(np.float32), dists=np.asarray(far, np.float32), query="INTERSECT") >= 0
     def free(s, a, b, cut=.0015): d = b - a; l = np.maximum(np.linalg.norm(d, axis=1), 1e-6); return ~s.hit(a, d / l[:, None], np.maximum(l - cut, 1e-4))
+    def first(s, q, d, far=60.): # the face a look or the light ends on, or -1: like the card it goes on through everything that shows its back
+        out = np.full(len(q), -1); go = np.arange(len(q)); q = q + 0.; left = np.broadcast_to(np.asarray(far, float), (len(q),)) + 0.
+        for _ in range(12):
+            r = s.scene.run(q[go].astype(np.float32), d[go].astype(np.float32), dists=left[go].astype(np.float32), query="INTERSECT"); h = r >= 0; go, r = go[h], r[h]; slope = (s.n[r] * d[go]).sum(1); front = slope < 0; out[go[front]] = r[front]
+            go, r, slope = go[~front], r[~front], slope[~front]; l = np.clip(((s.tri[r, 0] - q[go]) * s.n[r]).sum(1) / np.maximum(slope, 1e-9), 0, 60) + 2e-4; q[go] += d[go] * l[:, None]; left[go] -= l; go = go[left[go] > 1e-4]
+            if not len(go): break
+        return out
+    def sees(s, a, b, cut=.0015): d = b - a; l = np.maximum(np.linalg.norm(d, axis=1), 1e-6); return s.first(a, d / l[:, None], np.maximum(l - cut, 1e-4)) < 0
     def _dirs(s, n): d = s.rng.normal(size=(n, 3)); return d / np.linalg.norm(d, axis=1)[:, None]
     def _wide(s, p, r, n=24): return ~np.any([s.hit(p, np.repeat(d[None], len(p), 0), np.full(len(p), r)) for d in s._dirs(n)], axis=0)
     def _shell(s, n): # all around, near and far; not below the ground
@@ -54,12 +64,12 @@ def unseen(tri, air, most=700):
         if not len(todo): break
         w = SPOTS[r % 7] if r < 28 else rng.dirichlet((1, 1, 1)); p = np.einsum("j,ijk->ik", w, tri[todo]); n = nrm[todo]; was = len(todo)
         if r % 3 == 2: # away from the face in any direction, and from a place on that way to a known eye: finds what one sees through a gap
-            d = air._dirs(len(todo)); d *= np.sign((d * n).sum(1))[:, None]; far = np.exp(rng.uniform(np.log(.06), np.log(6), len(todo))); q = p + d * far[:, None]; ok = air.free(q, p)
+            d = air._dirs(len(todo)); d *= np.sign((d * n).sum(1))[:, None]; far = np.exp(rng.uniform(np.log(.06), np.log(6), len(todo))); q = p + d * far[:, None]; ok = air.sees(q, p)
             k = np.nonzero(ok)[0]; ok[k] = False
-            for _ in range(3): kk = k[~ok[k]]; ok[kk] |= air.free(air.eyes[rng.integers(len(air.eyes), size=len(kk))], q[kk])
+            for _ in range(3): kk = k[~ok[k]]; ok[kk] |= air.sees(air.eyes[rng.integers(len(air.eyes), size=len(kk))], q[kk])
             k = np.nonzero(ok)[0]; ok[k] = air._wide(q[k], .03, 12)
         else:
-            e = pick(air.eyes) if r % 6 == 0 else pick(air.out) if r % 6 == 3 else air.eyes[tree.query(p, k=[int(rng.integers(1, 40))], workers=4)[1][:, 0]]; ok = np.zeros(len(todo), bool); f = ((e - p) * n).sum(1) > 0; ok[f] = air.free(e[f], p[f])
+            e = pick(air.eyes) if r % 6 == 0 else pick(air.out) if r % 6 == 3 else air.eyes[tree.query(p, k=[int(rng.integers(1, 40))], workers=4)[1][:, 0]]; ok = np.zeros(len(todo), bool); f = ((e - p) * n).sum(1) > 0; ok[f] = air.sees(e[f], p[f])
         todo = todo[~ok]; calm = calm + 1 if was - len(todo) <= max(2, was * 2e-6) else 0
         if calm > 60: break
     o = np.zeros(len(tri), bool); o[todo] = True; print(f"    {len(todo)} of {len(tri)} faces are never seen ({r + 1} rounds)"); return o
@@ -67,13 +77,38 @@ def unseen(tri, air, most=700):
 def looks(tri, air, n, seed):
     """A person looks around: n million looks from places where an eye can be, half of them from where he stands or walks. True for every face such a look ends on."""
     from concurrent.futures import ThreadPoolExecutor
-    front = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
     def million(r):
         rng = np.random.default_rng((seed, r)); q = (air.stand, air.eyes, air.stand, air.out)[r % 4]; e = q[rng.integers(len(q), size=1000000)]; d = rng.normal(size=(1000000, 3)); d /= np.linalg.norm(d, axis=1)[:, None]
         if r % 4 == 3 and air.out is not air.stand: c = (air.lo + air.hi) / 2 + rng.uniform(-.5, .5, e.shape) * (air.hi - air.lo) - e; d = c / np.linalg.norm(c, axis=1)[:, None]      # from outside towards the tower, not into the sky
-        i = air.scene.run(e.astype(np.float32), d.astype(np.float32), query="INTERSECT"); k = i >= 0; i, d = i[k], d[k]; k = (front[i] * d).sum(1) < 0; return np.bincount(i[k], minlength=len(tri)), k.sum()
+        i = air.first(e, d); i = i[i >= 0]; return np.bincount(i, minlength=len(tri)), len(i)
     with ThreadPoolExecutor(4) as x: l = list(x.map(million, range(n)))
     return sum(h for h, _ in l), sum(k for _, k in l)
+
+def suns(tri, air, n, seed):
+    """The same for the light: n million rays of a sun that stands anywhere above the ground, through any place of the room."""
+    hit = np.zeros(len(tri), int); all = 0
+    for r in range(n // 4):
+        rng = np.random.default_rng((seed, r, 1)); p = rng.uniform(air.lo, air.hi, (1000000, 3)); d = rng.normal(size=p.shape); d[:, 1] = -np.abs(d[:, 1]); d /= np.linalg.norm(d, axis=1)[:, None]; i = air.first(p - d * 30, d, 80.); i = i[i >= 0]; hit += np.bincount(i, minlength=len(tri)); all += len(i)
+    return hit, all
+
+def proof(tri, gone, air, rays):
+    """What unseen() missed is found by looking around, until a fresh look finds nothing worth a word any more."""
+    corner = np.unique(np.round(tri.reshape(-1, 3), 4), axis=0, return_inverse=True)[1].reshape(-1, 3)
+    for turn in range(80):
+        hit, seen = rays(tri, air, 40, 100 + turn); bad = hit[gone].sum(); new = gone & (hit > 0); print(f"    {bad} of {seen} {rays.__name__} end on one of {new.sum()} faces that were to go: they and their neighbours stay", flush=True)
+        if bad <= seen * LEFT: return gone
+        k = np.zeros(corner.max() + 1, bool); k[corner[new]] = True; gone = gone & ~k[corner].any(1)
+    raise SystemExit("too much would be taken out")
+
+def behind(tri, gone, air, turns=48):
+    """True for every face that was to go and lies first behind a joint between faces that stay."""
+    c = np.unique(np.round(tri.reshape(-1, 3), 4), axis=0, return_inverse=True)[1].reshape(-1, 3); n = air.n; size = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1); back = np.zeros(len(tri), bool)
+    stay = np.nonzero(~gone & (size > 1e-9))[0]; e = np.sort(np.concatenate([c[stay][:, [k, (k + 1) % 3]] for k in range(3)]), axis=1); _, j, many = np.unique(e[:, 0].astype(np.int64) * (c.max() + 1) + e[:, 1], return_inverse=True, return_counts=True)
+    at = np.nonzero(many[j.reshape(-1)] == 1)[0]; f, k = stay[at % len(stay)], at // len(stay); a, b = tri[f, k], tri[f, (k + 1) % 3]      # an edge with one face only
+    for _ in range(turns):
+        p = a + (b - a) * air.rng.uniform(.03, .97, (len(f), 1)); d = air._dirs(len(f)); d *= -np.sign((d * n[f]).sum(1))[:, None]; ok = air.free(p - d * .06, p, .002); q, d = p[ok] + d[ok] * 2e-4, d[ok]
+        x = air.first(q, d); x = x[x >= 0]; back[x[gone[x]]] = True
+    print(f"    {back.sum()} of them lie behind a joint and stay"); return back
 
 def light(p, i, err=ERR, small=.02):
     """The same shape with fewer faces; nothing moves further than err."""
@@ -136,21 +171,17 @@ def rooms(path, feet, seats=()):
     if extra.get("lean"): print("already lean", os.path.basename(path)); return
     print(" ", os.path.basename(path)); group = lambda n: n.partition("__")[0]; mat = lambda n: n.split("__")[1]
     fixed = [n for n in out if not group(n).startswith(("dyn", "glass", "veil")) and mat(n) not in CLEAR and not ON.search(mat(n))]; tris = lambda n: out[n]["POSITION"][out[n]["i"].reshape(-1, 3)]; names = list(fixed); tri = np.concatenate([tris(n) for n in names]).astype(float); air = Air(tri, feet, "ext" in {group(n) for n in out}); gone = unseen(tri, air); at = 0; won = 0
-    corner = np.unique(np.round(tri.reshape(-1, 3), 4), axis=0, return_inverse=True)[1].reshape(-1, 3)
-    for turn in range(80): # what the rays missed is found by looking around, until a fresh look finds nothing worth a word any more
-        hit, seen = looks(tri, air, 40, 100 + turn); bad = hit[gone].sum(); new = gone & (hit > 0); print(f"    {bad} of {seen} looks end on one of {new.sum()} faces that were to go: they and their neighbours stay", flush=True)
-        if bad <= seen * LEFT: break
-        k = np.zeros(corner.max() + 1, bool); k[corner[new]] = True; gone &= ~k[corner].any(1)
-    else: raise SystemExit("too much would be taken out")
+    gone = proof(tri, gone, air, looks); gone &= ~behind(tri, gone, air)
     for n in names:
         k = len(out[n]["i"]) // 3; g = gone[at:at + k]; at += k
         if mat(n) in KEEP or mat(n) in mm.LEAVES or not g.any(): continue
         won += g.sum()
         if g.all(): del out[n]
         else: out[n] = cut(out[n], g)
-    air = Air(tri, feet, True)            # the sun shines on the walls from outside
     for n in [n for n in out if mat(n) == "shade"]:
-        t = tris(n).astype(float); was = len(t); g = unseen(t, air); q = cut(out[n], g); p, i = light(q["POSITION"], q["i"]); out[n] = {"POSITION": p, "i": i}; print(f"    {n}: {was} -> {len(i) // 3}")
+        t = tris(n).astype(float); was = len(t); y = t[:, :, 1]
+        air = Air(t, [f for f in feet if y.min() - .5 < f[0] < y.max()], True); g = proof(t, unseen(t, air), air, suns); g &= ~behind(t, g, air)      # alone: the sun comes from outside, and much that hides a wall from us throws no shadow or is not drawn
+        q = cut(out[n], g); p, i = light(q["POSITION"], q["i"]); out[n] = {"POSITION": p, "i": i}; print(f"    {n}: {was} -> {len(i) // 3}")
     out = pieces(outside(out), feet, seats); extra["lean"] = 1; mm.save(path, js, out); print(f"    {won} faces out, {had // 1024} -> {os.path.getsize(path) // 1024} KB, {time.time() - t0:.0f} s")
 
 def outside(out):
