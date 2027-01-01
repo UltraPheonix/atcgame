@@ -11,7 +11,7 @@ func run() -> Array:
 	Settings.data["gfx/preset"] = a.get("level", "low").get_slice(",", 0); RenderingServer.render_loop_enabled = false
 	var main: Node3D = load("res://core/main.gd").new(); tree.root.add_child(main); if main.mods.has("menu"): main.mods.menu.hide_all()
 	for i in 3: await tree.process_frame
-	RenderingServer.render_loop_enabled = true; print("BENCH built in %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0)); var bad: Array = await bench.run(main, a); print("BENCH took %.0f s" % ((Time.get_ticks_msec() - t0) / 1000.0)); main.queue_free(); await tree.process_frame; return bad
+	RenderingServer.render_loop_enabled = not a.has("blind"); print("BENCH built in %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0)); var bad: Array = await bench.run(main, a); print("BENCH took %.0f s" % ((Time.get_ticks_msec() - t0) / 1000.0)); main.queue_free(); await tree.process_frame; return bad
 
 func _dry(bench: RefCounted) -> Array:
 	var bad := []
