@@ -3,9 +3,14 @@ extends BossPanel
 
 var part := "left"
 func setup(ctx: Dictionary) -> void: super(ctx); part = str(ctx.get("part", "left"))
+## All it shows is words and their colours: when they are the same as last time, it is not drawn again
+func find() -> Variant:
+	if part == "middle" and b != null and b.lesson.on and b.lesson.text != "": return b.lesson.text
+	return {"left": _left, "middle": _middle, "right": _right}[part].call()
+func look() -> Variant: return found()
 func paint() -> void:
-	if part == "middle" and b != null and b.lesson.on and b.lesson.text != "": UiKit.label(self, Rect2(22, 0, 120, 100), "Grace", 30, UiKit.ACCENT, UiKit.LEFT, true); _say(b.lesson.text); return
-	var c: Array = {"left": _left, "middle": _middle, "right": _right}[part].call(); var x := 22.0; var want := []; var sum := 0.0
+	if found() is String: UiKit.label(self, Rect2(22, 0, 120, 100), "Grace", 30, UiKit.ACCENT, UiKit.LEFT, true); _say(found()); return
+	var c: Array = found(); var x := 22.0; var want := []; var sum := 0.0
 	for q: Array in c: var w := maxf(UiKit.width(q[0], 23), UiKit.width(q[1], 38, true) + (_side(q[2]) + 14.0 if q[2] != "" else 0.0)); want.append(w); sum += w
 	var gap := clampf((size.x - 44.0 - sum) / maxf(1.0, c.size()), 20.0, 120.0); var k := minf(1.0, (size.x - 44.0) / (sum + gap * c.size()))
 	for i in c.size():
@@ -41,9 +46,9 @@ func _middle() -> Array:
 	return o
 func _right() -> Array:
 	if b == null: return [["Boss desk", "Free", "sit down to run the airport", UiKit.ON]]
-	var q := b.bar(); var c := b.incidents.counts(); var said: Array = b.clerk.words(); var late: Array = Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase == PH.PARKED and Sim.time - x.sched_time > 300.0); var mean := 0.0; for a: Aircraft in late: mean += (Sim.time - a.sched_time) / 60.0 / late.size()
-	var f: Dictionary = q.fire; var o := [["Fire cover", ["None left", "One engine", "Two engines", "All ready"][clampi(f.engines, 0, 3)], "" if f.engines == 3 else "small planes only" if f.engines == 1 else "", UiKit.WAIT if f.engines < 2 else UiKit.ON], ["Power", q.power.text, "", UiKit.WAIT if q.power.state == "bad" else UiKit.ON],
-		["Late planes", str(late.size()), "%d min on average" % int(mean) if not late.is_empty() else "", UiKit.WAIT if late.size() > 7 else UiKit.ON], ["Money today", "%d" % int(q.money.spent), "of %d thousand" % int(q.money.budget), UiKit.WAIT if q.money.spent > q.money.budget else UiKit.ON],
+	var q := b.bar_right(); var c := b.incidents.counts(); var said: Array = b.clerk.words(); var late: Array = Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase == PH.PARKED and Sim.time - x.sched_time > 300.0); var mean := 0.0; for a: Aircraft in late: mean += (Sim.time - a.sched_time) / 60.0 / late.size()
+	var o := [["Fire cover", ["None left", "One engine", "Two engines", "All ready"][clampi(q.engines, 0, 3)], "" if q.engines == 3 else "small planes only" if q.engines == 1 else "", UiKit.WAIT if q.engines < 2 else UiKit.ON], ["Power", q.power, "", UiKit.WAIT if q.dark else UiKit.ON],
+		["Late planes", str(late.size()), "%d min on average" % int(mean) if not late.is_empty() else "", UiKit.WAIT if late.size() > 7 else UiKit.ON], ["Money today", "%d" % int(b.upkeep.spent), "of %d thousand" % int(b.upkeep.budget), UiKit.WAIT if b.upkeep.spent > b.upkeep.budget else UiKit.ON],
 		["Incidents", said[0] if c.open > 0 else "None", said[1], UiKit.BAD if c.danger > 0 else (UiKit.WAIT if said[1] != "" else UiKit.ON)]]
 	return o
 

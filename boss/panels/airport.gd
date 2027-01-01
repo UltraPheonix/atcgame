@@ -14,7 +14,7 @@ var _wide := WIDE
 
 func build() -> void:
 	_map.set_anchors_preset(PRESET_FULL_RECT); _map.size = size; _map.show_behind_parent = true; _map.mouse_filter = MOUSE_FILTER_IGNORE; add_child(_map); _map.draw.connect(_ground)
-func _draw() -> void: _hits.clear(); _nums.clear(); shown.clear(); paint()                          # the ground lies behind and has its own black
+func _draw() -> void: _hits.clear(); _nums.clear(); shown.clear(); BossClerk.asked = {}; paint(); BossClerk.asked = null                          # the ground lies behind and has its own black
 func _rect() -> Rect2: return Rect2(0, TOP, size.x - CARDS, size.y - TOP)
 func wheel(at: Vector2, way: int) -> bool:
 	if at.x > size.x - CARDS or b == null: return false
@@ -119,12 +119,12 @@ func _spot(p: Vector2, i: Dictionary) -> void:
 	mark(p, i, 28.0); touch(Rect2(p - Vector2(18, 18), Vector2(36, 36)), func() -> void: hand.take("incident", i.id))
 # ------------------------------------------------------------------ the two runways
 func _runways(x: float) -> void:
-	var st: Dictionary = b.runways.state(); var y := TOP + 8.0; var land: Array = b.clerk.landings(); var real: int = land[0]; var other: String = "09" if Sim.rwy_config.flow == "WEST" else "27"; var w := CARDS
+	var lanes: Dictionary = b.runways.lanes(); var turning: bool = b.runways.turning > 0.0; var y := TOP + 8.0; var land: Array = b.clerk.landings(); var real: int = land[0]; var other: String = "09" if Sim.rwy_config.flow == "WEST" else "27"; var w := CARDS
 	put(x + 18, y, 190, 30, "Landings an hour", 21, UiKit.DIM); put(x + 18, y + 26, 90, 40, str(real), 34, UiKit.WAIT if real < land[1] - 4 else UiKit.ON, true); fit(x + 74, y + 28, 142, 38, "asked for %d" % land[1], 21, UiKit.DIM)
 	button(Rect2(x + 222, y + 6, 58, 54), "–", func() -> void: _rate(-2), {"sz": 32}); button(Rect2(x + 288, y + 6, 58, 54), "+", func() -> void: _rate(2), {"sz": 32})
-	var t := "East" if Sim.rwy_config.flow == "WEST" else "West"; button(Rect2(x + 366, y + 6, w - 384, 54), "Turning, %d min left" % ceili(b.runways.turning / 60.0) if st.turning else "Land the other way, runways %s" % other, func() -> void: hand.give("turn", func(sure: bool) -> Dictionary: return b.runways.turn(t.to_upper(), sure), "Land the other way, runways %s." % other), {"dead": st.turning, "key": "turn", "sz": 23})
+	var t := "East" if Sim.rwy_config.flow == "WEST" else "West"; button(Rect2(x + 366, y + 6, w - 384, 54), "Turning, %d min left" % ceili(b.runways.turning / 60.0) if turning else "Land the other way, runways %s" % other, func() -> void: hand.give("turn", func(sure: bool) -> Dictionary: return b.runways.turn(t.to_upper(), sure), "Land the other way, runways %s." % other), {"dead": turning, "key": "turn", "sz": 23})
 	UiKit.hline(self, x, size.x, y + 70); y += 78.0; var cw := w * 0.5; var k := 0; UiKit.vline(self, x + cw, y - 8, size.y)
-	for p: String in Airport.PAIRS: _card(p, st.runways[p], Rect2(x + k * cw, y, cw, size.y - y)); k += 1
+	for p: String in Airport.PAIRS: _card(p, lanes[p], Rect2(x + k * cw, y, cw, size.y - y)); k += 1
 func _rate(by: int) -> void: var now: int = b.runways.wish if b.runways.wish > 0 else b.runways.rate; hand.give("rate", func(_s: bool) -> Dictionary: return b.runways.set_rate(now + by), "%d landings an hour, please." % (now + by))
 ## "good braking". A dry runway brakes well: the word dry is said once
 static func _brakes(s: String) -> String: return {"dry": "good braking", "nil": "no braking"}.get(s, s + " braking")

@@ -58,7 +58,10 @@ func machine(id: String) -> Dictionary:
 func _part_t(p: String) -> float:
 	for x in coming: if x.part == p: return x.t
 	return 0.0
-func list(only_due := false) -> Array: var l := M.keys().map(machine); l.sort_custom(func(x, y): return (x.condition - (40.0 if x.state == "broken" else 0.0)) < (y.condition - (40.0 if y.state == "broken" else 0.0))); return l.filter(func(x): return x.state in ["due", "failing", "broken"]) if only_due else l
+## only_due: whoever is not worn and was not patched cannot be due; nothing is worked out for those.
+func list(only_due := false) -> Array:
+	var ids: Array = M.keys(); if only_due: ids = ids.filter(func(id: String) -> bool: return cond[id] <= 40.0 or not debt(id).is_empty())
+	var l := ids.map(machine); l.sort_custom(func(x, y): return (x.condition - (40.0 if x.state == "broken" else 0.0)) < (y.condition - (40.0 if y.state == "broken" else 0.0))); return l.filter(func(x): return x.state in ["due", "failing", "broken"]) if only_due else l
 func parts() -> Array: return PART.keys().map(func(p): return {"id": p, "name": PART[p][0], "stock": stock[p], "coming": coming.filter(func(x): return x.part == p).size(), "eta_t": _part_t(p), "price": PART[p][1], "express_price": PART[p][1] * 2.5})
 func check(id: String, t0: float, who := "") -> Dictionary:
 	var m := machine(id); if m.is_empty(): return {"ok": false, "text": "That needs no service.", "clash": "", "landings_hit": 0, "t1": t0}

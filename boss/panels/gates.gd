@@ -223,7 +223,7 @@ func _buttons(r: Rect2, l: Array) -> void:
 func _waits(v: Dictionary) -> String:
 	var a: Aircraft = Sim.by_id(v.ac_id) if v.ac_id != 0 else null; var at: String = BossAirlines.spot(v.stand)
 	for q: Dictionary in _queue: if q.who == v.callsign: return "It has landed and waits: %s is still on %s." % [q.by, at]
-	var n := {}; for r: Dictionary in b.gates.rows(): if r.id == v.stand: n = _next(r)
+	var n := {}; if v.stand != "": for r: Dictionary in b.gates.rows("", v.stand): n = _next(r)
 	match v.state:
 		"here":
 			if v.kind == "arrival": return "The people are getting off. After that it is made ready for the next flight."

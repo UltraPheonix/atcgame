@@ -74,7 +74,8 @@ func error(d: String) -> float:
 	if who == "": return 0.5
 	var x: Dictionary = p[who]; var e := 0.012 * (1.4 - float(x.skills.get(d, 0.35))) * (1.0 + pow(x.tired / 60.0, 3.0)) * (0.4 + 2.2 * pow(load_of(d), 3.0)) * (6.0 if x.ill else 1.0) / pow(heart(who), 2.0)
 	return e * b.talk.strain(d) * (0.45 if float(x.get("careful", 0.0)) > b.time else 1.0) * (0.5 if helper[d] != "" else 1.0) * (1.8 if joined[d] != "" else 1.0)
-func reserves(d: String) -> Array:
+func reserves(d: String) -> Array: return BossClerk.once("reserves" + d, _reserves.bind(d))
+func _reserves(d: String) -> Array:
 	var o := []
 	for id in p:
 		var x: Dictionary = p[id]; if x.role != "controller" or x.desk == d or x.state in ["away", "aside"]: continue
