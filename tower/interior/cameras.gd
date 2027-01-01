@@ -173,7 +173,7 @@ func _peek(on: bool) -> void:
 		var below: bool = Game.tower != null and Game.tower.floors != null and not Game.tower._rooms_shown      # else the player came up meanwhile: it stays
 		for n in _lent: if is_instance_valid(n) and below: n.visible = false
 		_lent.clear()
-	sys.room.film(on)
+	sys.room.film(on); if People.it != null: People.it.film(&"11" if on else &"")      # and whoever is in there
 
 ## Puts the picture just filmed on its place on the wall.
 func _hang(p: Array) -> void:

@@ -7,7 +7,7 @@ func check(ok: bool, what: String) -> void: if not ok: f.append(what)
 
 func run() -> Array:
 	var tree := Engine.get_main_loop() as SceneTree; await tree.process_frame
-	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": "tower,panels,systems,interior,floors,player"}; tree.root.add_child(main)
+	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": "tower,panels,systems,interior,floors,player,people"}; tree.root.add_child(main)
 	for i in 6: await tree.process_frame
 	Game.start_shift({"seed": 5, "events": false, "traffic": 0.6}); for i in 6: await tree.process_frame
 	var cams := TowerCameras.it; var fl: Node3D = Game.tower.floors; var room: SystemRoom = main.mods.systems.room
@@ -22,6 +22,20 @@ func run() -> Array:
 	# the player comes up while a picture is being taken: the room must not stay hidden for good
 	fl.go(&"9"); for i in 5: await tree.process_frame
 	cams._peek(true); fl.go(&"11"); cams._peek(false); check(room.visible, "the player came up during a picture and the room is gone")
+	# somebody who was sent in there stands in the picture, and is gone again afterwards, wherever the player is
+	var who_in: Coworker = null
+	if People.it != null: for p: Coworker in People.it.all.values(): if p.state != Coworker.AWAY: who_in = p
+	check(who_in != null, "nobody is at work")
+	if who_in != null:
+		for l in [&"12", &"9", &"B"]:
+			fl.go(l); for i in 10: await tree.process_frame
+			who_in.state = Coworker.STAND; who_in.seat = {}; who_in.plan.clear(); who_in._step = {}; who_in.at = TowerCameras.SPOTS.equipment[1] - Airport.TOWER_POS; who_in.at.y = TowerFloors.FLOOR[&"11"]
+			for i in 4: People.it._process(0.3)
+			check(People.level_of(who_in.at) == &"11" and who_in.state != Coworker.AWAY, "%s: the test has lost its colleague" % l); check(not who_in.look.root.visible, "%s: somebody is drawn on a floor where nobody looks" % l)
+			cams._peek(true); check(who_in.look.root.is_visible_in_tree() and who_in._blob.visible, "%s: the camera shows the equipment room empty, and somebody is in there" % l)
+			check(who_in.look.root.global_position.distance_to(Game.tower.to_global(who_in.at)) < 1.0, "%s: he stands somewhere else in the picture" % l)
+			for i in 3: People.it._process(0.3)
+			check(who_in.look.root.visible, "%s: he disappears before the picture is taken" % l); cams._peek(false); check(not who_in.look.root.visible, "%s: he stays drawn after the picture" % l)
 	# who is followed
 	for i in 3000: Sim.step(0.1)
 	Sim.wx.vis_sm = 10.0; Sim.wx.ceiling_ft = 12000.0; var eye: Vector3 = TowerCameras.SPOTS.follow[0]; var n := 0

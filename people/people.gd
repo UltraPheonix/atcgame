@@ -551,10 +551,23 @@ func _process(d: float) -> void:
 		if seen: p.update(dt, true, far < 6.0)
 		else: while dt > 0.001: p.update(minf(dt, 0.1), false, false); dt -= 0.1
 		var h := _cam.distance_to(p.eyes()); var shown := seen and h > (1.25 if zoomed else 0.36)          # never in front of the player's own eyes, or of a screen he looks at closely
+		if p in _extra: shown = true; seen = true
 		p.look.root.visible = shown; p._blob.visible = seen
 		for q: Node3D in p.props.values(): q.visible = shown
 	if _frame % 20 == 0: _things()
 	frame_us = Time.get_ticks_usec() - t0; spent_us = lerpf(spent_us, frame_us, 0.02)
+
+## A security camera films a room on a floor where the player is not: whoever is in there stands in its picture, and is hidden again afterwards (&"").
+var _extra: Array[Coworker] = []
+func film(lv: StringName) -> void:
+	for p in _extra: if is_instance_valid(p) and not _seen.get(p.id, false): _show(p, false)
+	_extra.clear(); if lv == &"": return
+	for p: Coworker in all.values():
+		if p.state == Coworker.AWAY or level_of(p.at) != lv or _seen.get(p.id, false): continue
+		_extra.append(p); p.detail(true, true); p.update(0.0, true, false); _show(p, true)
+func _show(p: Coworker, on: bool) -> void:
+	p.look.root.visible = on; p._blob.visible = on
+	for q: Node3D in p.props.values(): q.visible = on
 
 func _in_sight(p: Coworker, cam: Camera3D, far: float) -> bool:
 	if cam == null or p.state == Coworker.AWAY: return false
