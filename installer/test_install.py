@@ -261,7 +261,8 @@ def release_half():
     w = Works(); (w.o / "windows.txt").unlink(); ok(w.refused("windows.txt is missing") and not w.got()["log"], "only the Mac", w)
     w = Works(); (w.o / "mac.txt").unlink(); ok(w.refused("mac.txt is missing") and not w.got()["log"], "only Windows", w)
     w = Works(); w.mac(dmg=False); ok(w.refused("dmg is missing") and not w.got()["log"], "no disk image", w)
-    w = Works(); (w.o / "HaldenTower-0.3.0-Windows.zip").unlink(); ok(w.refused("is missing"), "no zip for Windows", w)
+    w = Works(); (w.o / "HaldenTower-0.3.0-Windows.zip").unlink(); w.run("publish"); g = w.got(); ok(w.code == 0 and g["draft"] == "false" and "HaldenTower-0.3.0-Setup.exe" in g["files"] and "HaldenTower-0.3.0-Windows.zip" not in g["files"], "the zip for Windows may be left out, the setup not", w)
+    w = Works(); (w.o / "HaldenTower-0.3.0-Setup.exe").unlink(); ok(w.refused("is missing"), "no setup for Windows", w)
 @t
 def release_mixed():
     w = Works(); w.windows(commit="0" * 40); ok(w.refused("different commits"), "halves of different commits", w)
