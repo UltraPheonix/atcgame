@@ -1,7 +1,7 @@
 extends RefCounted
 ## What once went wrong with crews in trouble and with the radio, one short check for each. (Two of the list are elsewhere: the accident of the boss and the list of right answers are in hands_bugs_test.gd.)
 ## Without a picture, with the systems of the airport running. --part=wreck runs one of them alone.
-const PARTS := ["wreck", "gone", "pan_pan", "guard", "people", "points", "tyre"]
+const PARTS := ["wreck", "gone", "pan_pan", "guard", "people", "points", "tyre", "second"]
 const P := Aircraft.Phase
 class FakeMain extends Node3D:
 	var mods := {}
@@ -73,6 +73,7 @@ func _people() -> void:
 	Sim.events.current = {"kind": "engine", "ac": a, "step": "flying", "declared": Sim.time, "text": "", "known": {}, "said": {}, "stage": 0}; said = await _words(c); ok(not said.any(func(s: String) -> bool: return s.contains("people") or s.contains("41")), "nobody has asked, and it knows: %s" % [said])
 	Sim.events.current.said.souls = Sim.events.stories.answer(a, "souls"); said = await _words(c); ok(said.any(func(s: String) -> bool: return s.contains("6 people, 41 minutes")), "the crew has answered: %s" % [said]); Sim.events.current = {}; Game.select(null); v.queue_free()
 func _words(c: Control) -> Array:
+	await tree.process_frame            # a page puts together what it shows once in a picture (panels/panel_common.gd found): what has been changed in this one it shows in the next
 	var l := []; UiKit.spy = func(ci: Variant, _at: Variant, _w: Variant, _fs: Variant, _s: Variant, full: Variant) -> void: if ci == c: l.append(str(full))
 	c.queue_redraw()
 	for i in 3: await tree.process_frame
@@ -89,3 +90,17 @@ func _tyre() -> void:
 	shift([&"TWR"], {"living": true, "events": true}); go(5.0); var c: Variant = Life.it.chains; var a: Aircraft = Sim.aircraft[0]; Game.field.drop_debris("09L/27R", -1.0, c.PARTS.keys().map(func(k: String) -> String: return c.PARTS[k])[0]); c.parts = {"pair": "09L/27R", "t": Sim.time, "kind": c.PARTS.keys()[0], "send": INF}; c.steps = [c.PARTS.keys()[0], "parts"]
 	Sim.events.current = {"kind": "vip", "ac": a, "stage": 0}; c._burst(a, "09L/27R"); ok(not c.parts.is_empty() and Game.field.debris.has("09L/27R"), "the parts are forgotten: %s, on the runway: %s" % [c.parts, Game.field.debris.keys()])
 	Sim.events.current = {}; c._burst(a, "09L/27R"); ok(c.parts.is_empty() and "tyre" in c.steps and Sim.events.current.get("kind", "") == "debris", "the next one does not burst a tyre: %s" % [c.steps])
+
+## The second shift of a session has a clock and desks of its own. The clock of the radio ran on from shift to shift, and a desk that had spoken at the end of the last one counted as busy in the next, so
+## its crews were patient with somebody who had not said a word yet (radio/radio.gd _patient), and how the long sum was rounded could decide who calls again and when.
+func _second() -> void:
+	var told := []; var hear := func(m: Dictionary) -> void: told[-1].append("%.1f %s %s: %s" % [Sim.time, m.get("from", ""), m.get("callsign", ""), m.get("text", "")])
+	Bus.radio_message.connect(hear)
+	for before: float in [0.0, 97.3]:
+		if before > 0.0: told.append([]); shift([], {"traffic": 0.9, "seed": 5}); until(func() -> bool: return Radio.now >= before and Radio.channels[&"GND"].worked > Radio.now - 1.0, 900.0); ok(Radio.channels[&"GND"].worked > Radio.now - 1.0, "nobody speaks at Ground"); Game.to_menu(); told.pop_back()
+		told.append([]); shift([], {"traffic": 0.9, "seed": 21}); ok(Radio.now < 0.2, "the clock of the radio begins with %.1f s" % Radio.now)
+		for p: StringName in Radio.channels: ok(Radio.now - Radio.channels[p].worked > 900.0, "%s has said something %.0f s ago, before the shift began" % [p, Radio.now - Radio.channels[p].worked])
+		seed(21); go(600.0); Game.to_menu()
+	Bus.radio_message.disconnect(hear); ok(told[0].size() > 20, "nothing was said"); var n := 0
+	while n < mini(told[0].size(), told[1].size()) and told[0][n] == told[1][n]: n += 1
+	ok(told[0] == told[1], "the same shift is not the same after another one, from call %d of %d: \"%s\" and \"%s\"" % [n, told[0].size(), told[0][n] if n < told[0].size() else "", told[1][n] if n < told[1].size() else ""])
