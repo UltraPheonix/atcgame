@@ -106,10 +106,14 @@ func add(o: AfKit, t: Transform3D) -> void:
 
 func tris() -> int: return ix.size() / 3
 
-func mesh() -> ArrayMesh:
-	var a := []; a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_COLOR] = c; a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_TEX_UV2] = uv2; a[Mesh.ARRAY_INDEX] = ix
-	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.surface_set_material(0, material()); return m
+## coarse: plainer versions for further away, [[kit, metres by which it is off], ...], finest first. The engine takes the next one where that is about a pixel, nearer or further with the binoculars.
+func mesh(coarse := []) -> ArrayMesh:
+	var a := []; a.resize(Mesh.ARRAY_MAX); var all := self; var lods := {}
+	if coarse.size() > 0:
+		all = AfKit.new(); all.add(self, Transform3D.IDENTITY)
+		for q: Array in coarse: var from := all.ix.size(); all.add(q[0], Transform3D.IDENTITY); lods[float(q[1])] = all.ix.slice(from); all.ix.resize(from)
+	a[Mesh.ARRAY_VERTEX] = all.v; a[Mesh.ARRAY_NORMAL] = all.n; a[Mesh.ARRAY_COLOR] = all.c; a[Mesh.ARRAY_TEX_UV] = all.uv; a[Mesh.ARRAY_TEX_UV2] = all.uv2; a[Mesh.ARRAY_INDEX] = all.ix
+	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], lods); m.surface_set_material(0, material()); return m
 
 func node(nm: String, shadow := true) -> MeshInstance3D:
 	var mi := MeshInstance3D.new(); mi.name = nm; mi.mesh = mesh()
@@ -144,8 +148,8 @@ static func shades() -> Node3D:
 	_shade.clear(); return root
 
 ## Many copies of this mesh. xfs: Array[Transform3D], cols: tints (white = unchanged).
-func multi(nm: String, xfs: Array, cols := [], far := 0.0, shadow := true) -> MultiMeshInstance3D:
-	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = mesh(); m.instance_count = xfs.size(); var f := PackedFloat32Array(); f.resize(xfs.size() * 16)
+func multi(nm: String, xfs: Array, cols := [], far := 0.0, shadow := true, shape: Mesh = null) -> MultiMeshInstance3D:
+	var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_custom_data = true; m.mesh = mesh() if shape == null else shape; m.instance_count = xfs.size(); var f := PackedFloat32Array(); f.resize(xfs.size() * 16)
 	for i in xfs.size(): # all at once: one way to the graphics card instead of two for each
 		var t: Transform3D = xfs[i]; var b := t.basis; var o := t.origin; var w: Color = cols[i] if i < cols.size() else Color(1, 1, 1, 0); var k := i * 16
 		f[k] = b.x.x; f[k + 1] = b.y.x; f[k + 2] = b.z.x; f[k + 3] = o.x; f[k + 4] = b.x.y; f[k + 5] = b.y.y; f[k + 6] = b.z.y; f[k + 7] = o.y; f[k + 8] = b.x.z; f[k + 9] = b.y.z; f[k + 10] = b.z.z; f[k + 11] = o.z; f[k + 12] = w.r; f[k + 13] = w.g; f[k + 14] = w.b; f[k + 15] = w.a

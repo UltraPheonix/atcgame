@@ -21,7 +21,7 @@ func run() -> Array:
 	var staff := {}; for p in Airport.POSITIONS: staff[p] = "AI"
 	Game.start_shift({"seed": 7, "hour": 16.8, "weather": "fair", "dynamic_weather": false, "events": false, "traffic": 0.8, "minutes": 600.0, "staffing": staff}); for i in 6000: Sim.step(0.1)
 	Sim.running = false; if shows: await PictureLite.apply(tree, "1"); _cheap()
-	for v: String in a.get("tri_views", "twr,boss,room,walk,catwalk,l9").split(","): await _view(v, shows)
+	for v: String in a.get("tri_views", "twr,boss,room,walk,south,catwalk,l9").split(","): await _view(v, shows)
 	RenderingServer.render_loop_enabled = true; Settings.data = was; main.queue_free(); await tree.process_frame; Work._tris.clear(); return bad
 
 ## Changes no count, only saves waiting: small maps and few pixels.
@@ -29,12 +29,14 @@ func _cheap() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(256, true); var e: Environment = Game.world.env; e.ssao_enabled = false; e.glow_enabled = false; RenderingServer.viewport_set_scaling_3d_scale(tree.root.get_viewport_rid(), 0.12)
 
 func _view(v: String, shows: bool) -> void:
-	var p: Node3D = Game.player; if p.seated != null: p.stand_up()
+	var p: Node3D = Game.player
+	if p.seated != null: p.stand_up(); for i in 90: await tree.process_frame      # until he stands: then he can be put somewhere else
 	match v:
 		"twr": p.sit(Game.tower.chairs[&"TWR"])
 		"boss": p.sit(Game.tower.chairs[&"BOSS"])
 		"room": _stand(Vector3(3.72, 51.68, 2.38), Vector3(-3.0, 50.8, -7.5))
 		"walk": _stand(Vector3(-3.9, 51.68, 2.0), Vector3(2.6, 50.7, -6.0))
+		"south": _stand(Vector3(0.5, 51.68, 5.0), Vector3(12.0, 36.0, 60.0))      # over the car parks
 		"catwalk": _stand(Vector3(-4.2, 50.75, -8.2), Vector3(-60.0, 40.0, -40.0))
 		"l9", "l8", "l10", "lB": main.mods.floors.go(StringName(v.substr(1)))
 	for i in 150: await tree.process_frame
