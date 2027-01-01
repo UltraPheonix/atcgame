@@ -205,6 +205,44 @@ func tower_day(d: Dictionary) -> Dictionary:
 	s.stats.safe_run = 0 if int(k.get("close", 0)) + int(k.get("bad", 0)) > 0 else s.stats.safe_run + 1
 	return _evening(out, {"worked": true, "from": 7.0, "to": 21.0, "moves": moves, "on_time": on, "pax": pax, "departures": deps, "minutes": out.minutes, "percent": out.percent, "own": 1.0, "full": share, "counts": true, "quiet": n == 0}, {"hour": 7.0, "faults": []})
 
+## The evening of the big airport. Landings, passengers and bonuses were booked plane by plane (career/firm.gd), hours without him by Places.absent(); here comes everything else.
+## d: {moves [settle.movement], away {n, ok, money}, missed [moves of contract flights without him], marks {close, bad, around}, news [{text, good, rep}], by {person id: planes}, region: planes, minutes}
+func big_day(d: Dictionary) -> Dictionary:
+	var s: Dictionary = co.s; var led = co.ledger; var out := _page(); var moves: Array = d.get("moves", []); var k: Dictionary = d.get("marks", {}); var away: Dictionary = d.get("away", {"n": 0, "ok": 0, "money": 0}); var n := moves.size(); var all: int = n + int(away.n); var ok := 0; var pax := 0; var deps := 0; var parking := 0; var tonnes := 0.0
+	for m: Dictionary in moves:
+		pax += int(m.pax); ok += int(m.on_time)
+		if m.landing: parking += Ledger.parking_fee(m.type)
+		else: deps += 1; tonnes += float(Ledger.TONNES.get(m.type, 50.0))
+	var on := 1.0 if n == 0 else float(ok) / n; out.movements = all; out.minutes = float(d.get("minutes", 0.0)); out.on_time = {"ok": ok, "all": n, "share": on}; out.away = away
+	led.book(parking, "parking", "Parking for %d planes" % (n - deps)); led.book(co.stage_data().service, "service", "The region, for a manned tower")
+	for id: String in Projects.BAY:
+		if not co.growth.has(id): continue
+		var p: Dictionary = Projects.BAY[id]; if p.has("pax"): led.book(roundi(pax * p.pax), "rent", p.name)
+		if p.has("tonne"): led.book(roundi(tonnes * p.tonne), "fuel", "Fuel for %d departures" % deps)
+	out.percent = clampf(56.0 + 38.0 * on - 9.0 * int(k.get("close", 0)) - 14.0 * int(k.get("bad", 0)) - 2.0 * maxi(int(k.get("around", 0)) - 2, 0), 0.0, 100.0) if n > 0 else 0.0
+	if n > 0: _rep(out, clampf(0.3 * ok - 0.35 * (n - ok), -3.0, 9.0), "%d of %d on time" % [ok, n])
+	if int(k.get("close", 0)) > 0: _rep(out, -0.9 * mini(k.close, 4), "Planes came too close to each other")
+	if n < 6: _rep(out, -0.6, "You were hardly at the tower")
+	for x: Dictionary in d.get("news", []):
+		out.highlights.append({"text": x.text, "good": x.good}); if x.rep != 0.0: _rep(out, x.rep, x.text)
+	s.stats.shifts += 1; s.stats.minutes += out.minutes; s.stats.movements += all; s.stats.landings += n - deps; s.stats.passengers += pax; s.stats.bay_planes = int(s.stats.get("bay_planes", 0)) + n; s.stats.turned = int(s.stats.get("turned", 0)) + deps
+	s.stats.safe_run = 0 if int(k.get("close", 0)) + int(k.get("bad", 0)) > 0 else s.stats.safe_run + 1
+	var own := 1.0 if all == 0 else float(n) / all
+	return _evening(out, {"worked": true, "from": 0.0, "to": 24.0, "moves": moves + d.get("missed", []), "on_time": on, "pax": pax, "departures": deps, "minutes": clampf(out.minutes * 0.4, 4.0, 40.0), "percent": out.percent, "own": own, "full": 1.0, "counts": true, "quiet": all == 0, "bay": d}, {"hour": 9.0, "faults": []})
+
+## What a day at the big airport costs besides wages and upkeep: the bonus for every plane, Bay Center for empty desks, and the manager. Also for a day he spends on the island, then with everything (Places.other_day).
+func big_extras(d: Dictionary) -> void:
+	var led = co.ledger; var t := 0.0; for id: String in d.get("by", {}): t += float(d.by[id])
+	if t > 0.0: led.book(-mini(roundi(t * Places.BONUS_PLANE), co.bank.can_cover()), "wages", "%s for every plane, for your people" % Ledger.money(Places.BONUS_PLANE))
+	if float(d.get("region", 0.0)) > 0.5: led.book(-mini(roundi(float(d.region) * Places.REGION_PLANE), co.bank.can_cover()), "region", "Bay Center worked %d planes at empty desks" % roundi(d.region))
+	var m: Dictionary = Manager.of(co); if not m.is_empty(): led.book(-mini(Manager.wage(co), co.bank.can_cover()), "wages", "%s, your manager" % m.name)
+func big_costs(d: Dictionary) -> Dictionary:
+	big_extras(d); var moves: Array = d.get("missed", []); var n: int = d.away.n
+	# trouble that nobody of his decided about costs more than trouble with a good manager
+	var bad: float = (260.0 + 11.0 * n) * (1.0 - 0.75 * Manager.skill(co)) * (0.67 if co.growth.has("workshop") else 1.0); co.ledger.charge(roundi(bad), "trouble", "Trouble, settled without you"); co.ledger.book(roundi(co.stage_data().service * 0.5), "service", "The region")
+	var e := Places._place_evening(co, {"worked": true, "counts": true, "from": 0.0, "to": 24.0, "moves": moves, "on_time": Places.quality(co), "pax": 0, "departures": 0, "minutes": 0.0, "percent": 70.0, "own": 0.0, "full": 0.5, "quiet": n == 0})
+	return {"notes": e.notes, "done": e.done, "boss": str(Manager.of(co).get("short", ""))}
+
 func _page() -> Dictionary:
 	return {"ok": true, "day": co.s.day, "date": co.calendar.date_text(), "title": co.shift.get("title", ""), "grade": "", "percent": 0.0, "summary": "", "minutes": 0.0, "movements": 0, "points": 0, "on_time": {"ok": 0, "all": 0, "share": 0.0}, "cash_before": co.s.cash, "rep_before": co.s.reputation,
 		"reputation": [], "highlights": [], "contracts": [], "staff": [], "equipment": [], "projects": [], "bank": [], "stage_reached": 0}
@@ -247,6 +285,8 @@ func _evening(out: Dictionary, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
 	var up: int = led.price(co.growth.upkeep() + co.equipment.upkeep())
 	if s.cash < 0: up = roundi(up * 0.4)                       # only what safety needs
 	var neglect: bool = up > co.bank.can_cover(); led.book(-mini(up, co.bank.can_cover()), "upkeep", "Upkeep of the airfield and its equipment")
+	if ctx.has("bay"): big_extras(ctx.bay)
+	Places.other_day(co, out)
 	var w: int = 0 if co.calendar.on_strike() else co.people.wages(); var paid: bool = w <= co.bank.can_cover()
 	if paid: led.book(-w, "wages", "Wages for %s" % Ledger.count(s.staff.size(), "employee"))
 	else: out.bank.append("The wages could not be paid. Your staff will not accept that for long.")

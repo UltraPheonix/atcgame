@@ -43,11 +43,13 @@ func make(key: String, better := 1.0) -> Dictionary:
 	return {"id": co.new_id(), "key": key, "party": t.party, "kind": t.kind, "day": co.s.day, "days": int(t.days), "days_left": int(t.days), "pay_day": roundi(pay), "pay_flight": roundi(t.get("pay_flight", 0) * better), "per_pax": t.get("per_pax", 0.0) * better, "per_dep": t.get("per_dep", 0.0) * better,
 		"on_time": t.get("on_time", 0.0), "penalty": int(t.get("penalty", 0)), "cost_day": 0, "recent": [], "ok": 0, "all": 0, "below": 0, "unserved": 0, "earned": 0, "expires": co.s.day + 5, "final": false, "renewal": false}
 
-## Whom the small airport can take at all: nobody with jets.
+## What does not go to the big airport, and whom the small one can take at all: nobody with jets.
+const BAY_PAYS := 2.0                    ## an airline pays this much more at the big airport, where all its passengers change
+const BAY_NOT := ["flying_club", "cafe", "survey", "shops", "car_hire", "fuel_supply", "maintenance", "software_care", "winter_service", "forecast"]      ## these are buildings there, or belong to the island
 const ISLE := ["flying_club", "cafe", "harborlink", "fuel_supply"]
 func eligible(key: String) -> bool:
-	var t: Dictionary = T[key]; if co.s.get("place", "") == "small" and not key in ISLE: return false
-	return co.s.stage >= t.stage and co.s.stage <= t.until and co.s.reputation >= t.rep and co.growth.has_all(t.needs) and active(key).is_empty() and not co.s.offers.any(func(o): return o.key == key) and int(co.s.cooldown.get(key, 0)) <= co.s.day
+	var t: Dictionary = T[key]; if co.s.get("place", "") == "small" and not key in ISLE or co.s.get("place", "") == "bay" and (key in BAY_NOT): return false
+	var st: int = co.s.stage + int(co.s.get("place", "") == "bay" and co.growth.has("gates_wide")); return st >= t.stage and st <= t.until and co.s.reputation >= t.rep and co.growth.has_all(t.needs) and active(key).is_empty() and not co.s.offers.any(func(o): return o.key == key) and int(co.s.cooldown.get(key, 0)) <= co.s.day
 
 ## Each morning: old offers lapse, sometimes a new one comes in. Suppliers can be called at any time, see suppliers().
 func morning() -> void:
@@ -58,7 +60,7 @@ func morning() -> void:
 	if pool.is_empty(): return
 	var rng: RandomNumberGenerator = co.rng("offers", co.s.day)
 	if rng.randf() > (0.75 if co.s.offers.is_empty() else 0.35): return
-	add_offer(pool[rng.randi() % pool.size()])
+	add_offer(pool[rng.randi() % pool.size()], BAY_PAYS if co.s.get("place", "") == "bay" else 1.0)
 
 func add_offer(key: String, better := 1.0, renewal := false) -> Dictionary:
 	var o := make(key, better); o.renewal = renewal

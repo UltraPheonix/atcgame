@@ -61,7 +61,7 @@ func setup(c) -> void:
 
 # ------------------------------------------------------------------ dates
 ## In the small tower one sleeps there and wakes up the next morning.
-func apart() -> int: return 1 if co.s.get("place", "") == "small" else DAYS_APART
+func apart() -> int: return 1 if co.s.get("place", "") != "" else DAYS_APART
 func _doy(day: int) -> int: return (FIRST_DAY + (day - 1) * apart()) % 365
 func month(day := 0) -> int: ## 1..12
 	var d := _doy(day if day > 0 else co.s.day)

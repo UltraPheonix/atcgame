@@ -83,10 +83,10 @@ func fresh() -> Dictionary:
 	var eq := {}
 	for k in Models.KINDS: eq[k] = {"model": Models.START[k], "condition": 82.0 if Models.START[k] > 0 else 0.0, "software": 0, "bought_day": -30, "serviced_day": 1}
 	return {"name": "Halden Airstrip", "owner": "", "difficulty": "standard", "seed": 1, "day": 1, "phase": "office", "stage": 1, "cash": 0, "reputation": 18.0, "next_id": 1,
-		"place": "", "small": {}, "projects_done": [], "projects_active": [], "equipment": eq, "staff": [], "pool": [], "pool_day": -9, "roster": {"DEL": 0, "GND": 0, "TWR": 0, "APP": 0}, "player_desk": "TWR",
+		"place": "", "small": {}, "other": {}, "bought": 0, "done_until": 0.0, "manager": {"who": "", "limit": 2000, "used": 0}, "bay": {}, "projects_done": [], "projects_active": [], "equipment": eq, "staff": [], "pool": [], "pool_day": -9, "roster": {"DEL": 0, "GND": 0, "TWR": 0, "APP": 0}, "player_desk": "TWR",
 		"contracts": [], "offers": [], "cooldown": {}, "loans": [], "bank": {"missed": 0, "missed_ever": 0, "good": 0, "condition": {}}, "challenges": [], "last_seen": {}, "trust_days": 0,
 		"options": {"slot": "morning", "minutes": 25.0, "workload": "normal"}, "today": [], "statements": [], "history": [], "news": [], "guide": {"on": true, "office": {}, "done": []},
-		"stats": {"shifts": 0, "minutes": 0.0, "movements": 0, "landings": 0, "passengers": 0, "points": 0, "best_percent": 0.0, "best_day": 0, "safe_run": 0, "accidents": 0, "emergencies": 0, "faults": 0, "loans": 0, "borrowed": 0, "stage_days": {"1": 1}, "stage_minutes": {"1": 0.0}}}
+		"stats": {"bay_planes": 0, "turned": 0, "shifts": 0, "minutes": 0.0, "movements": 0, "landings": 0, "passengers": 0, "points": 0, "best_percent": 0.0, "best_day": 0, "safe_run": 0, "accidents": 0, "emergencies": 0, "faults": 0, "loans": 0, "borrowed": 0, "stage_days": {"1": 1}, "stage_minutes": {"1": 0.0}}}
 
 func _init() -> void:
 	for h in [ledger, bank, growth, equipment, people, contracts, calendar, settle]: h.setup(self)
@@ -183,7 +183,7 @@ func slots() -> Array: return Save.slots(save_dir)
 func erase(slot_no: int) -> void: Save.erase(save_dir, slot_no)
 
 # ------------------------------------------------------------------ small things the helpers share
-func stage_data() -> Dictionary: return Stages.get_stage(s.stage)
+func stage_data() -> Dictionary: return Stages.get_stage(s.stage, s.get("place", ""))
 func price_factor() -> float: return DIFFICULTY[s.difficulty].prices
 func new_id() -> int: s.next_id += 1; return s.next_id - 1
 

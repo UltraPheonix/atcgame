@@ -26,5 +26,7 @@ const GOALS := {
 	4: {"projects": ["main_tower", "radar_room", "second_runway", "cargo_apron", "gates_wide"], "reputation": 72.0, "shifts": 26, "equipment": {"display": 3, "radio": 3}},
 }
 
-static func get_stage(n: int) -> Dictionary:
-	return S[clampi(n, 1, 4)]
+## The big airport of the company: everybody who belongs to it (technicians, firemen, the ramp) is in its upkeep.
+const BAY := {"id": 3, "name": "Halden Bay", "title": "Halden Bay Airport", "service": 1300, "scale": 6.5, "rep_cap": 92.0, "overdraft": 15000, "max_debt": 90000, "upkeep": 3100, "people": 6, "crews": 2, "base_rate": 20.0, "text": ""}
+static func get_stage(n: int, place := "") -> Dictionary:
+	return BAY if place == "bay" else S[clampi(n, 1, 4)]

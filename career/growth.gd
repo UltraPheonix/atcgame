@@ -208,6 +208,7 @@ func stage_progress() -> Dictionary:
 
 ## Moves on when everything is in place. Returns the new stage or 0.
 func check_stage() -> int:
+	if co.s.get("place", "") != "": return 0                  # the company moves when he buys the next tower
 	if co.s.stage >= 4 or not stage_progress().ready: return 0
 	co.s.stage += 1; co.s.stats.stage_days[str(co.s.stage)] = co.s.day; co.s.stats.stage_minutes[str(co.s.stage)] = co.s.stats.minutes
 	co.news("%s. %s" % [Stages.S[co.s.stage].title, Stages.S[co.s.stage].text], "stage")

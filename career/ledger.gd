@@ -2,10 +2,10 @@ extends RefCounted
 ## All money of the airport: every change of the balance is a line {t: clock text, kind, text, amount}. Lines of a day become a statement.
 ## kinds: fee parking service bonus fuel rent contract sale loan | wages upkeep supplies repayment interest project equipment staff prepare penalty fine tax
 
-const INCOME_KINDS := ["fee", "parking", "service", "bonus", "fuel", "rent", "contract"]
+const INCOME_KINDS := ["fee", "parking", "service", "bonus", "fuel", "rent", "contract", "place"]
 const KIND_NAMES := {"fee": "Landing and takeoff fees", "parking": "Parking", "service": "Region's payment for a controlled airfield", "bonus": "Bonuses for good control", "fuel": "Fuel", "rent": "Rent", "contract": "Contracts",
 	"sale": "Equipment sold", "loan": "Loans received", "wages": "Wages", "upkeep": "Upkeep", "supplies": "Suppliers", "repayment": "Loan repayments", "interest": "Overdraft interest", "project": "Building projects", "equipment": "Equipment", "staff": "Hiring and training",
-	"prepare": "Preparations", "penalty": "Contract penalties", "fine": "Deductions for mistakes", "start": "Starting capital"}
+	"prepare": "Preparations", "penalty": "Contract penalties", "fine": "Deductions for mistakes", "start": "Starting capital", "place": "Your other airport", "trouble": "Trouble at the airport", "region": "Bay Center, for empty desks"}
 ## Takeoff weight in tonnes.
 const TONNES := {"C172": 1.1, "C56X": 9.0, "AT76": 23.0, "CRJ9": 38.0, "E190": 48.0, "A320": 78.0, "B738": 79.0, "A321": 97.0, "B763": 187.0, "A333": 242.0, "B789": 254.0, "B77W": 351.0, "B748": 448.0}
 const SEATS := {"C172": 2, "C56X": 5, "AT76": 58, "CRJ9": 63, "E190": 84, "A320": 140, "B738": 145, "A321": 172, "A333": 245, "B789": 238, "B77W": 296, "B763": 0, "B748": 0}

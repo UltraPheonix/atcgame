@@ -83,8 +83,41 @@ const ISLE := {
 		"text": "The club pays you rent for it, and its members fly here before noon.", "visible": "A green hangar east of the apron."},
 	"isl_radar": {"name": "A radar of your own", "stage": 1, "cost": 5200, "days": 2, "needs": [], "upkeep": 22, "reputation": 2.0,
 		"text": "A small antenna on a mast. The Planes page then shows everybody, and where they are now.", "visible": "A mast with a turning antenna south of the tower."}}
-## What the company works towards. Moving there comes with a later version of the game: until then nothing has to be paid for it.
+## The big airport of the company (co.s.place == "bay"). It stands there complete, and most of it is closed on the day he buys it. area: what the map on the wall of the office shows, rate: more planes an hour,
+## pax / dep: $ for every passenger / departure, closed: stands that open, runway: the pair that opens. Ids that are also in P open the contracts that need them.
+const BAY := {
+	"stands_remote": {"name": "Regional stands 34 to 38", "stage": 1, "cost": 6500, "days": 1, "needs": [], "upkeep": 90, "rate": 3.0, "closed": ["34", "35", "36", "37", "38"],
+		"text": "Five more stands for turboprops and small jets. More regional flights come.", "visible": "The barriers are gone from the regional apron."},
+	"shops_hall": {"name": "Shops in the terminal", "stage": 1, "cost": 7500, "days": 1, "needs": [], "upkeep": 60, "rate": 0.0, "pax": 1.1,
+		"text": "Coffee, newspapers, sandwiches. They pay you for every passenger who comes or leaves.", "visible": "The lights are on in the shops of the terminal."},
+	"fuel_farm": {"name": "Buy the fuel tanks", "stage": 1, "cost": 9000, "days": 1, "needs": [], "upkeep": 80, "rate": 0.0, "tonne": 4.5,
+		"text": "The tanks belong to somebody else today. Afterwards everybody who leaves buys the fuel from you.", "visible": "Your name is on the fuel trucks."},
+	"crew_rooms": {"name": "Rest rooms for your people", "stage": 1, "cost": 8000, "days": 1, "needs": [], "upkeep": 50, "rate": 0.0,
+		"text": "Good beds, a kitchen, quiet. Your people tire a quarter more slowly.", "visible": "Floor 8 is a place where people really rest."},
+	"gates_west": {"name": "West pier, gates 1 to 6", "stage": 1, "cost": 16000, "days": 1, "needs": [], "upkeep": 260, "rate": 7.0, "closed": ["1", "2", "3", "4", "5", "6"],
+		"text": "Six more gates for jets with 180 seats. Airlines that wait for a gate can come.", "visible": "The west pier is open, with planes at its gates."},
+	"workshop": {"name": "A second team in the workshop", "stage": 1, "cost": 10000, "days": 1, "needs": [], "upkeep": 240, "rate": 0.0,
+		"text": "Machines are looked after before they break. A third less goes wrong.", "visible": "More vans stand in front of the workshop."},
+	"cargo_apron": {"name": "Cargo apron, open at night", "stage": 1, "cost": 20000, "days": 1, "needs": [], "upkeep": 300, "rate": 4.0, "closed": ["51", "52", "53", "54"],
+		"text": "Four stands for freighters. The airport stays open around the clock, and heavy planes come before sunrise.", "visible": "Freighters stand at the west end, and lights burn all night."},
+	"second_runway": {"name": "Second runway, 09L/27R", "stage": 1, "cost": 36000, "days": 2, "needs": ["gates_west"], "upkeep": 420, "rate": 14.0, "runway": "09L/27R", "reputation": 3.0,
+		"text": "It was closed years ago. A new surface and new lamps, and two planes can land and leave at the same time.", "visible": "The crosses are gone from the north runway."},
+	"gates_wide": {"name": "Middle gates 7 to 13", "stage": 1, "cost": 33000, "days": 2, "needs": ["gates_west"], "upkeep": 380, "rate": 5.0, "closed": ["7", "8", "9", "10", "11", "12", "13"],
+		"text": "Seven gates for wide jets that cross the ocean. One landing of them pays as much as three others.", "visible": "Long-haul jets stand in the middle of the terminal."},
+	"car_park": {"name": "Car park and buses", "stage": 1, "cost": 12000, "days": 1, "needs": ["shops_hall"], "upkeep": 110, "rate": 1.0, "pax": 1.6,
+		"text": "People who can park come more often, and they pay for it.", "visible": "The car park in front of the terminal is full."},
+	"lounge": {"name": "Lounge for long-haul guests", "stage": 1, "cost": 14000, "days": 1, "needs": ["gates_wide"], "upkeep": 150, "rate": 1.0, "reputation": 2.0,
+		"text": "The best airlines ask for one before they sign.", "visible": "A quiet room with big chairs above the middle gates."},
+	"tower_systems": {"name": "New consoles in the tower", "stage": 1, "cost": 18000, "days": 1, "needs": ["crew_rooms"], "upkeep": 90, "rate": 2.0,
+		"text": "Your people make fewer mistakes, and can take a few more planes.", "visible": "New computers at every desk."}}
+## What works there on the first day
+const BAY_START := ["runway_lights", "apron_regional", "small_tower", "stands_ga", "runway_long", "terminal", "ground_desk", "surface_radar", "ils_south", "main_tower", "radar_room", "gates_east", "fire_station"]
+## What the company works towards: from the island the big tower, from there the massive one, which a later version of the game brings (until then nobody has to pay for it).
 const NEXT := {"name": "The big tower across the bay", "cash": 12000, "reputation": 45.0, "planes": 90}
-static func of(id: String, place := "") -> Dictionary: return ISLE[id] if place == "small" and ISLE.has(id) else P.get(id, ISLE.get(id, {}))
-static func known(id: String) -> bool: return P.has(id) or ISLE.has(id)
-static func ids(place := "") -> Array: return ISLE.keys() if place == "small" else P.keys()
+const NEXT_BAY := {"name": "The massive tower", "cash": 150000, "reputation": 70.0, "planes": 200}
+static func of(id: String, place := "") -> Dictionary:
+	if place == "bay" and BAY.has(id): return BAY[id]
+	if place == "bay" and BAY_START.has(id): return P[id].merged({"upkeep": 0, "rate": 0.0, "installs": {}}, true)      # it stands there, and nobody pays twice for it
+	return ISLE[id] if place == "small" and ISLE.has(id) else P.get(id, ISLE.get(id, BAY.get(id, {})))
+static func known(id: String) -> bool: return P.has(id) or ISLE.has(id) or BAY.has(id)
+static func ids(place := "") -> Array: return {"small": ISLE, "bay": BAY}.get(place, P).keys()
