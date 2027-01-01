@@ -23,8 +23,8 @@ func fld() -> SmallField: return (st if st != null else SmallStation.it).field i
 ## Metres to points. Along the runway the scale is right, across it the field is drawn wider than it is, and far away everything is pushed together.
 static func spot(p: Vector2) -> Vector2:
 	var x := 222.0 + p.x * 0.1652 if absf(p.x) <= 920.0 else 222.0 + signf(p.x) * (152.0 + minf((absf(p.x) - 920.0) * 0.0235, 44.0))
-	if p.y > 250.0: x = 240.0 + (p.x - SmallField.GATEWAY) * 0.34           # the stands are drawn wider than they are: their names need the room
-	var y := 246.0 + (p.y * 0.0558 if p.y > -1900.0 else -106.0 + maxf((p.y + 1900.0) * 0.0042, -72.0)) if p.y <= 0.0 else 246.0 + p.y * 0.22
+	if p.y > 125.0: x = 234.0 + (p.x - SmallField.GATEWAY) * 1.04           # the stands are drawn wider than they are: their names need the room
+	var y := 246.0 + (p.y * 0.0558 if p.y > -1900.0 else -106.0 + maxf((p.y + 1900.0) * 0.0042, -72.0)) if p.y <= 0.0 else 246.0 + p.y * 0.44
 	return Vector2(x, y).round()
 
 func _paint() -> void:
@@ -51,14 +51,14 @@ func _field(f: SmallField) -> void:
 	for k: String in SmallField.LINKS: var a := spot(Vector2(SmallField.LINKS[k], 0)); line(Vector2(a.x, 254), Vector2(a.x, 292), DIM); text(a.x - 5, 274, k, "mono13", DARK, "r")
 	line(spot(Vector2(SmallField.LINKS.A1, SmallField.TAXI)), spot(Vector2(SmallField.LINKS.A2, SmallField.TAXI)), DIM); var g := spot(Vector2(SmallField.GATEWAY, 0)).x; line(Vector2(g, 292), Vector2(g, 312), DIM); line(Vector2(178, 312), Vector2(342, 312), DIM)
 	for k: String in SmallField.STANDS: var x := spot(Vector2(SmallField.STANDS[k][0], SmallField.LANE)).x; line(Vector2(x, 312), Vector2(x, 320), DIM); if not f.planes.any(func(q: SmallPlane) -> bool: return q.stand == k): text(x, 322, k, "mono13", DARK, "c")
-	box(116, 316, 9, 9, BG, INK); text(120, 328, "you", "mono13", INK, "c")
+	var me := spot(SmallField.YOU); box(me.x - 4, me.y - 4, 9, 9, BG, INK); text(me.x, me.y + 8, "you", "mono13", INK, "c")
 	if busy: text(222, 222, "%s has the runway" % f.holder, "mono13", COMES, "c")
 
 func _colour(a: SmallPlane) -> Color: return BAD if a.want == "silent" else WAITS if a.want != "" else COMES if a.arriving else LEAVES
 
 ## Everybody at the place he spoke of last. The older the word, the wider the ring around it.
 func _people(f: SmallField) -> void:
-	_spots = {}; var used: Array[Rect2] = [Rect2(104, 314, 32, 28), Rect2(64, 236, 316, 20), Rect2(174, 272, 20, 16), Rect2(332, 272, 20, 16)]; for a in f.planes: if a.said.at >= 0.0: used.append(Rect2(spot(a.said.p) - Vector2(4, 4), Vector2(9, 9)))
+	_spots = {}; var used: Array[Rect2] = [Rect2(spot(SmallField.YOU) - Vector2(16, 6), Vector2(32, 28)), Rect2(64, 236, 316, 20), Rect2(174, 272, 20, 16), Rect2(332, 272, 20, 16)]; for a in f.planes: if a.said.at >= 0.0: used.append(Rect2(spot(a.said.p) - Vector2(4, 4), Vector2(9, 9)))
 	for a in f.planes:
 		if a.said.at < 0.0: continue
 		var at := spot(a.said.p); var c := _colour(a); var old := f.t - float(a.said.at); var moving: bool = a.phase not in [&"parked", &"holding", &"vacated", &"lineup"]; _spots[a.cs] = at

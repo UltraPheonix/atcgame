@@ -11,11 +11,13 @@ const HALF := 920.0                              ## half of the runway
 const SIDE := 1900.0                             ## the circuit flies this far north of it, over the water and away from the houses
 const NM := 1852.0
 const LINKS := {"A1": -157.0, "A2": 799.0}       ## the two ways to the runway
-const TAXI := 210.0                              ## taxiway A
-const HOLD := 90.0                               ## the painted line before the runway
-const LANE := 300.0                              ## the line along the stands
-const GATEWAY := 110.0                           ## from taxiway A to the stands
-const STANDS := {"1": [-73.0, 1], "2": [48.0, 1], "3": [169.0, 2], "4": [290.0, 2], "5": [411.0, 2]}          ## x, 1 = small planes, 2 = also turboprops
+const TAXI := 105.0                              ## taxiway A
+const HOLD := 55.0                               ## the painted line before the runway
+const LANE := 150.0                              ## the line along the stands
+const GATEWAY := 72.0                           ## from taxiway A to the stands
+const PARK := 178.0                              ## the nose wheel stands here
+const YOU := Vector2(-60.0, 176.0)               ## the tower
+const STANDS := {"1": [18.0, 1], "2": [46.0, 1], "3": [96.0, 2], "4": [136.0, 2], "5": [176.0, 2]}          ## x, 1 = small planes, 2 = also turboprops
 const OUTSIDE := {"the harbour": Vector2(6200, -6900), "the lighthouse": Vector2(-7400, -5600)}
 const TYPES := {"C172": {"name": "Cessna", "cruise": 54.0, "circuit": 45.0, "final": 33.0, "pax": [1, 3]}, "P28A": {"name": "Piper", "cruise": 58.0, "circuit": 46.0, "final": 35.0, "pax": [1, 3]},
 	"AT76": {"name": "ATR", "cruise": 125.0, "circuit": 82.0, "final": 58.0, "pax": [38, 70]}}
@@ -222,7 +224,7 @@ func _obey(a: SmallPlane, o: Dictionary) -> void:
 		"FOLLOW": a.number = int(val(o, "number")); a.set_meta("gap", 100.0)
 		"AROUND": a.rwy = r; _around(a, false)
 		"EXIT", "EXIT_FAST": a.exit = val(o, "exit"); a.path = [[Vector2(LINKS[a.exit], 0.0), "turn_off"], [Vector2(LINKS[a.exit], HOLD + 40.0), "clear"]]
-		"PARK": a.stand = val(o, "stand"); a.phase = &"taxi_in"; var x: float = STANDS[a.stand][0]; a.path = [[Vector2(LINKS[a.exit], TAXI), ""], [Vector2(GATEWAY, TAXI), ""], [Vector2(GATEWAY, LANE), ""], [Vector2(x, LANE), ""], [Vector2(x, LANE + 30.0), "parked"]]
+		"PARK": a.stand = val(o, "stand"); a.phase = &"taxi_in"; var x: float = STANDS[a.stand][0]; a.path = [[Vector2(LINKS[a.exit], TAXI), ""], [Vector2(GATEWAY, TAXI), ""], [Vector2(GATEWAY, LANE), ""], [Vector2(x, LANE), ""], [Vector2(x, PARK), "parked"]]
 		"STOP": a.wait_until = t + 600.0
 		"NO_STAND": _after(float(val(o, "minutes")) * 60.0, func() -> void: if a.phase == &"vacated" and a.want == "": _says(a, "%s, is there a stand now?" % a.cs, "park"))
 		"MOVE": a.wait_until = 0.0
@@ -364,7 +366,7 @@ func _arrivals() -> void:
 		elif a.has_meta("after"): a.due += 300.0; plan.append(a); _sort(); break       # the plane it needs is not here yet
 		elif _free_stands(a).is_empty(): a.due += 240.0; plan.append(a); _sort(); break
 		else: a.stand = _free_stands(a)[0]
-		a.phase = &"parked"; a.p = Vector2(STANDS[a.stand][0], LANE + 30.0); planes.append(a)
+		a.phase = &"parked"; a.p = Vector2(STANDS[a.stand][0], PARK); planes.append(a)
 		_says(a, "Halden Tower, %s on stand %s, request clearance to %s." % [a.cs, a.stand, a.place] if a.ifr else "Halden Tower, %s, %s on stand %s, ready to taxi, going to %s." % [a.cs, a.name, a.stand, a.place], "clearance" if a.ifr else "taxi")
 
 func _fly(a: SmallPlane, d: float) -> void:

@@ -1,0 +1,308 @@
+"""The small tower and its island: assets/small/tower.glb (outside), room.glb (inside, with the one desk), field.glb (island, runway, hall) and the light of the room (room_sky.png: how much of the sky every spot sees).
+python3 tools/make_small.py [tower] [room] [field] [--sky]      --sky works the light out anew (4 minutes), else the old picture stays and only fits if the room has not changed.
+Metres; here y is north and z is up, in the game -z is north and y is up. The places of runway, stands and desk are those of small/field.gd and small/place.gd."""
+import bpy, bmesh, math, random, sys, os
+from mathutils import Vector, Euler, noise
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'assets/small/'); WHAT = [a for a in sys.argv[1:] if not a.startswith('-')] or ['tower', 'room', 'field']; random.seed(3)
+D = bpy.data
+def fresh():
+    global C; bpy.ops.wm.read_factory_settings(use_empty=True); C = bpy.context.scene.collection; M.clear()
+M = {}
+def mat(n):
+    if n not in M: M[n] = D.materials.new(n)
+    return M[n]
+GROUP = ['static']                       # objects made now belong to this node of the file
+def own(o): o['group'] = GROUP[0]; return o
+def mesh(v, f, m, uv=None, smooth=False, par=None):
+    k = D.meshes.new('m'); k.from_pydata(v, [], f); k.update(); o = D.objects.new('m', k); C.objects.link(o); k.materials.append(mat(m))
+    if uv:
+        l = k.uv_layers.new(name='UVMap'); [setattr(l.data[i], 'uv', uv[i]) for i in range(len(uv))]; o['keep_uv'] = 1
+    if smooth: [setattr(p, 'use_smooth', True) for p in k.polygons]
+    if par: o.parent = par
+    return own(o)
+def box(c, s, m, bev=0., rot=(0, 0, 0), par=None):
+    x, y, z = [q / 2 for q in s]; v = [(a * x, b * y, d * z) for a in (-1, 1) for b in (-1, 1) for d in (-1, 1)]
+    o = mesh(v, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], m, par=par); o.location = c; o.rotation_euler = rot
+    if bev: b = o.modifiers.new('b', 'BEVEL'); b.width = bev; b.segments = 2; b.harden_normals = True; [setattr(p, 'use_smooth', True) for p in o.data.polygons]
+    return o
+def cyl(a, b, r, m, n=20, r2=None, par=None, caps=True):
+    a, b = Vector(a), Vector(b); d = b - a; q = d.to_track_quat('Z', 'Y'); r2 = r if r2 is None else r2; v = []; f = []
+    for i in range(n): t = i * math.tau / n; v += [a + q @ Vector((math.cos(t) * r, math.sin(t) * r, 0)), b + q @ Vector((math.cos(t) * r2, math.sin(t) * r2, 0))]
+    f = [(2 * i, 2 * ((i + 1) % n), 2 * ((i + 1) % n) + 1, 2 * i + 1) for i in range(n)]; o = mesh(v, f, m, smooth=True, par=par)
+    if caps: mesh(v, [tuple(2 * i for i in reversed(range(n))), tuple(2 * i + 1 for i in range(n))], m, par=par)
+    return o
+UVQ = ((0, 0), (1, 0), (1, 1), (0, 1))
+def quad(p, m, uv=UVQ, par=None): return mesh(p, [(0, 1, 2, 3)], m, uv, par=par)
+def flat(x0, y0, x1, y1, z, m): return mesh([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [(0, 1, 2, 3)], m)
+def empty(loc, rz=0, par=None):
+    o = D.objects.new('e', None); C.objects.link(o); o.location = loc; o.rotation_euler = (0, 0, rz)
+    if par: o.parent = par
+    return o
+def ring(k, b): R = Euler((0, 0, k * math.pi / 2)).to_matrix(); return lambda x, y, z: tuple(R @ Vector((x, y, z)))
+
+def finish():
+    """One mesh for every node; pictures on surfaces are laid on in metres, seen from the side a surface looks to."""
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); groups = {}
+    for o in [o for o in D.objects if o.type == 'MESH']:
+        me = D.meshes.new_from_object(o.evaluated_get(dg)); w = o.matrix_world.copy(); me.transform(w)
+        if w.determinant() < 0: me.flip_normals()
+        if not o.get('keep_uv'):
+            l = me.uv_layers.get('UVMap') or me.uv_layers.new(name='UVMap')
+            for p in me.polygons:
+                n = p.normal; k = max(range(3), key=lambda i: abs(n[i]))
+                for li in p.loop_indices: v = me.vertices[me.loops[li].vertex_index].co; l.data[li].uv = (v.y, v.z) if k == 0 else (v.x, v.z) if k == 1 else (v.x, v.y)
+        g = D.objects.new('q', me); C.objects.link(g); groups.setdefault(o['group'], []).append(g)
+    for o in [o for o in D.objects if o.name != 'q' and not o.name.startswith('q.')]: D.objects.remove(o, do_unlink=True)
+    out = {}
+    for n, l in groups.items():
+        bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in l]; bpy.context.view_layer.objects.active = l[0]; bpy.ops.object.join(); o = bpy.context.object; o.name = n; o.data.name = n; out[n] = o; k = bmesh.new(); k.from_mesh(o.data); bmesh.ops.triangulate(k, faces=k.faces); k.to_mesh(o.data); k.free()
+        if n in PIVOT: c = Vector(PIVOT[n]); o.data.transform(__import__('mathutils').Matrix.Translation(-c)); o.location = c
+    return out
+PIVOT = {}
+def save(name):
+    bpy.ops.export_scene.gltf(filepath=OUT + name, export_format='GLB', export_apply=True, export_yup=True, export_texcoords=True, export_normals=True, export_tangents=True, export_materials='EXPORT', export_image_format='NONE', export_animations=False)
+    print('wrote', name, os.path.getsize(OUT + name) // 1024, 'KB', {o.name: len(o.data.polygons) for o in D.objects if o.type == 'MESH'}, flush=True)
+
+F = 12.0                                 # the floor of the room above the ground
+B, TP, Z0, Z1 = 3.2, 3.75, F + .95, F + 2.75        # half width at the sill and at the ceiling: the windows lean outwards
+DOOR = .46                               # half of the door to the gallery, in the south wall
+def shell(inside):
+    """The walls with their windows. Seen from inside they are boarded, from outside there is a blue band."""
+    for k in range(4):
+        P = ring(k, B); parts = [(-B, B)] if k != 2 else [(-B, -DOOR), (DOOR, B)]
+        for a, b in parts:
+            if inside:
+                mesh([P(a, B, F), P(b, B, F), P(b, B, Z0), P(a, B, Z0)], [(0, 1, 2, 3)], 'boards'); n = max(1, round((b - a) / .8))
+                for i in range(1, n): u = a + (b - a) * i / n; o = mesh([P(u - .004, B - .002, F + .09), P(u + .004, B - .002, F + .09), P(u + .004, B - .002, Z0 - .05), P(u - .004, B - .002, Z0 - .05)], [(0, 1, 2, 3)], 'gap')
+                mesh([P(a, B - .018, F), P(b, B - .018, F), P(b, B - .018, F + .085), P(a, B - .018, F + .085), P(b, B, F + .085), P(a, B, F + .085)], [(0, 1, 2, 3), (3, 2, 4, 5)], 'skirt')
+                mesh([P(a, B - .17, Z0), P(b, B - .17, Z0), P(b, B + .02, Z0), P(a, B + .02, Z0), P(a, B - .17, Z0 - .035), P(b, B - .17, Z0 - .035), P(a, B, Z0 - .035), P(b, B, Z0 - .035)], [(0, 1, 2, 3), (4, 5, 1, 0), (6, 7, 5, 4)], 'sill')
+            else:
+                mesh([P(a - (.06 if a == -B else 0), B + .06, F - .1), P(b + (.06 if b == B else 0), B + .06, F - .1), P(b + (.06 if b == B else 0), B + .06, Z0), P(a - (.06 if a == -B else 0), B + .06, Z0)], [(3, 2, 1, 0)], 'band')
+                mesh([P(a, B - .02, Z0), P(b, B - .02, Z0), P(b, B + .11, Z0 - .01), P(a, B + .11, Z0 - .01), P(b, B + .11, Z0 - .05), P(a, B + .11, Z0 - .05)], [(0, 1, 2, 3), (3, 2, 4, 5)], 'frame')
+        at = lambda u, z: P(u * (B + (TP - B) * (z - Z0) / (Z1 - Z0)), B + (TP - B) * (z - Z0) / (Z1 - Z0), z); third = [-1, -1 / 3, 1 / 3, 1]
+        for i in range(3):
+            if not inside:
+                if k == 2 and i == 1: continue
+                g = GROUP[0]; GROUP[0] = 'glass'; mesh([at(third[i], Z0), at(third[i + 1], Z0), at(third[i + 1], Z1), at(third[i], Z1)], [(0, 1, 2, 3)], 'glass', UVQ); GROUP[0] = g
+        for i in range(4):
+            if inside: cyl(at(third[i], Z0), at(third[i], Z1), .055 if i in (0, 3) else .032, 'frame', 14, caps=False)
+        if inside:
+            a, b = at(-1, Z1 - .05), at(1, Z1 - .05); cyl(a, b, .03, 'frame', 8, caps=False)
+            for i, u in enumerate((-2 / 3, 0, 2 / 3)):                # blinds, rolled up as far as somebody last left them
+                if k == 2 and i == 1: continue
+                dz = (.20, .33, .24, .42, .18, .30, .26, .22, .36, .2, .28, .24)[k * 3 + i]; y = TP - .15; cyl(P((u - .30) * TP, y, Z1 - .075), P((u + .30) * TP, y, Z1 - .075), .038, 'steel', 14)
+                mesh([P((u - .29) * TP, y - .05 - dz * .3, Z1 - .075 - dz), P((u + .29) * TP, y - .05 - dz * .3, Z1 - .075 - dz), P((u + .29) * TP, y - .035, Z1 - .075), P((u - .29) * TP, y - .035, Z1 - .075)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'blind')
+                cyl(P((u - .292) * TP, y - .05 - dz * .3, Z1 - .075 - dz), P((u + .292) * TP, y - .05 - dz * .3, Z1 - .075 - dz), .012, 'steel', 8); cyl(P((u + .2) * TP, y - .06 - dz * .3, Z1 - .08 - dz), P((u + .2) * TP, y - .07 - dz * .3, Z1 - .2 - dz), .002, 'blind', 5); cyl(P((u + .2) * TP, y - .07 - dz * .3, Z1 - .2 - dz), P((u + .2) * TP, y - .07 - dz * .3, Z1 - .235 - dz), .008, 'beige', 8)
+    # the door to the gallery stands a hand wide open
+    P = ring(2, B)
+    if inside:
+        for s in (-1, 1): box(P(s * (DOOR + .025), B, F + 1.37), (.05, .12, 2.74), 'frame', .006)
+        g = GROUP[0]; GROUP[0] = 'door'; PIVOT['door'] = P(DOOR, B - .01, F); e = empty(P(0, B - .02, F)); W = DOOR * 2 - .01
+        for x in (-W / 2 + .05, W / 2 - .05): box((x, 0, 1.03), (.1, .045, 2.04), 'frame', .005, par=e)
+        for z, h in ((.06, .12), (.95, .12), (2.0, .1)): box((0, 0, z), (W - .2, .045, h), 'frame', .005, par=e)
+        box((0, 0, .5), (W - .2, .02, .8), 'boards', 0, par=e); GROUP[0] = 'door_glass'; PIVOT['door_glass'] = PIVOT['door']; quad([(-W / 2 + .1, 0, 1.0), (W / 2 - .1, 0, 1.0), (W / 2 - .1, 0, 1.96), (-W / 2 + .1, 0, 1.96)], 'glass', par=e); GROUP[0] = 'door'
+        box((W / 2 - .06, .045, 1.02), (.025, .05, .025), 'steel', .004, par=e); box((W / 2 - .11, .07, 1.02), (.12, .018, .02), 'steel', .006, par=e); GROUP[0] = g
+        box(P(0, B, F + 2.42), (DOOR * 2, .05, .64), 'boards', .004)
+
+def tower():
+    fresh(); GROUP[0] = 'outside'
+    box((0, 0, 5.85), (5.2, 5.2, 11.7), 'render', .03); box((0, 0, .25), (5.5, 5.5, .5), 'concrete', .02)
+    for z in (1.9, 4.6, 7.3, 10.0):
+        for (x, y, w, h) in ((-1.2, -2.61, .9, .06), (1.2, -2.61, .9, .06), (-2.61, 0, .06, .9), (.9, 2.61, .9, .06)):
+            if z < 2 and y < 0 and x < 0: continue
+            box((x, y, z), (w, h, 1.15), 'frame', .01); box((x * 1.006, y * 1.006, z), (w * .86, h, 1.03), 'pane'); box((x * 1.01, y * 1.01, z - .62), (w + .16 if w > .1 else .16, h + .1 if h > .1 else .16, .07), 'concrete', .01)
+    box((-1.2, -2.62, 1.1), (1.0, .08, 2.1), 'band', .01); box((-1.2, -3.2, 2.35), (1.6, 1.2, .1), 'concrete', .01)
+    box((0, 0, 11.80), (8.8, 8.8, .2), 'concrete', .02); box((0, 0, F - .07), (6.44, 6.44, .1), 'concrete')
+    for s in (-1, 1):
+        for w in (0, 1):
+            for i in range(12): q = -4.3 + i * 8.6 / 11; a = (q, s * 4.3) if w else (s * 4.3, q); cyl((*a, 11.9), (*a, 12.95), .022, 'steel', 8)
+            for z in (12.25, 12.6, 12.95): cyl((-4.3, s * 4.3, z) if w else (s * 4.3, -4.3, z), (4.3, s * 4.3, z) if w else (s * 4.3, 4.3, z), .024, 'steel', 8)
+    shell(False); z1 = Z1
+    box((0, 0, z1 + .22), (8.5, 8.5, .32), 'render', .03); box((0, 0, z1 + .42), (8.2, 8.2, .1), 'roof'); box((0, 0, z1 + .22), (8.53, 8.53, .11), 'band'); mesh([(-4.2, -4.2, z1 + .055), (-4.2, 4.2, z1 + .055), (4.2, 4.2, z1 + .055), (4.2, -4.2, z1 + .055)], [(0, 1, 2, 3)], 'render')
+    cyl((0, 0, z1 + .4), (0, 0, z1 + 1.3), .5, 'render', 8); cyl((0, 0, z1 + 1.3), (0, 0, z1 + 1.34), .3, 'steel', 20); cyl((2.8, 2.8, z1 + .4), (2.8, 2.8, z1 + 5.2), .03, 'steel', 8); cyl((-2.9, 2.6, z1 + .4), (-2.9, 2.6, z1 + 3.4), .03, 'steel', 8)
+    for i in range(4): cyl((-3.3, 2.6, z1 + 2 + i * .4), (-2.5, 2.6, z1 + 2 + i * .4), .018, 'steel', 6)
+    cyl((3, -2.8, z1 + .4), (3, -2.8, z1 + 2.2), .03, 'steel', 8); cyl((2.6, -2.8, z1 + 2.2), (3.4, -2.8, z1 + 2.2), .02, 'steel', 6)
+    GROUP[0] = 'beacon'; cyl((0, 0, z1 + 1.34), (0, 0, z1 + 1.75), .2, 'beacon', 16); GROUP[0] = 'outside'
+    def flight(x, y0, y1, za, zb, w=.95):
+        n = 14
+        for i in range(n): t = (i + .5) / n; box((x, y0 + (y1 - y0) * t, za + (zb - za) * (i + 1) / n), (w, .28, .04), 'steel')
+        for s in (-1, 1):
+            cyl((x + s * w / 2, y0, za + .02), (x + s * w / 2, y1, zb + .02), .05, 'dark', 8); cyl((x + s * w / 2, y0, za + 1), (x + s * w / 2, y1, zb + 1), .022, 'steel', 8)
+            for i in range(5): t = i / 4; cyl((x + s * w / 2, y0 + (y1 - y0) * t, za + (zb - za) * t), (x + s * w / 2, y0 + (y1 - y0) * t, za + (zb - za) * t + 1), .016, 'steel', 6)
+    z = 0
+    for i in range(4):
+        a, c = (-1.9, 1.5) if i % 2 == 0 else (1.5, -1.9); X = -3.2 if i % 2 == 0 else -4.25; flight(X, a, c, z, z + 2.95); z += 2.95; yy = c + (.55 if c > 0 else -.55); box((-3.72, yy, z), (2.1, 1.1, .06), 'steel')
+        for q in (-2.75, -4.7): cyl((q, yy + (.5 if c > 0 else -.5), 0), (q, yy + (.5 if c > 0 else -.5), min(z + 1, 11.8)), .04, 'dark', 8)
+    finish(); save('tower.glb')
+
+TOP = F + .74; Y = 2.72                  # the top of the desk, and how far north it stands
+def keyboard(e, x, y, m, k, w, z=.012):
+    box((x, y, z), (w, .155, .024), m, .006, par=e)
+    for r in range(5):
+        for c in range(15):
+            if r == 0 and 3 < c < 10: continue
+            box((x - w / 2 + .026 + c * (w - .052) / 14, y - .056 + r * .028, z + .016), ((w - .06) / 15.6, .022, .012), k, .002, par=e)
+    box((x - .01, y - .056, z + .016), (w * .38, .022, .012), k, .002, par=e)
+def room():
+    fresh(); GROUP[0] = 'room'
+    mesh([(-B - .02, -B - .02, F), (B + .02, -B - .02, F), (B + .02, B + .02, F), (-B - .02, B + .02, F)], [(0, 1, 2, 3)], 'lino'); mesh([(-TP, -TP, Z1), (-TP, TP, Z1), (TP, TP, Z1), (TP, -TP, Z1)], [(0, 1, 2, 3)], 'ceiling'); shell(True)
+    for i in range(1, 6): q = -TP + i * TP / 3; box((q, 0, Z1 - .006), (.05, TP * 2, .012), 'ceiling', .002); box((0, q, Z1 - .006), (TP * 2, .05, .012), 'ceiling', .002)
+    # the desk: one long board of oak on steel legs, a chest of drawers
+    box((0, Y - .02, TOP - .02), (5.4, .78, .04), 'oak', .006); box((0, Y - .385, TOP - .075), (5.36, .03, .07), 'dark', .004)
+    for x in (-2.65, -.95, .95, 2.65): box((x, Y - .33, F + .35), (.05, .05, .70), 'dark', .005); box((x, Y + .3, F + .35), (.05, .05, .70), 'dark', .005); box((x, Y - .02, F + .665), (.05, .6, .05), 'dark', .005); box((x, Y - .02, F + .03), (.05, .6, .05), 'dark', .005)
+    box((1.8, Y - .02, F + .37), (1.5, .62, .6), 'beige', .008)
+    for i in range(2): box((1.8, Y - .335, F + .225 + i * .29), (1.46, .02, .27), 'beige', .008); box((1.8, Y - .355, F + .25 + i * .29), (.3, .025, .03), 'steel', .006)
+    cyl((-2.3, Y + .3, TOP - .05), (2.5, Y + .3, TOP - .05), .03, 'dark', 8); box((.1, Y + .33, F + .3), (.42, .05, .05), 'beige', .006)      # cables and a row of sockets
+    for x in (-.5, .35, .9, 1.9): cyl((x, Y + .3, TOP - .05), (x + .05 - .1 * (x > .5), Y + .32, F + .32), .006, 'black', 6)
+    e = empty((-.1, Y - .16, TOP), .03); box((0, 0, .03), (.38, .29, .02), 'dark', .004, (.22, 0, 0), par=e); box((0, -.145, .008), (.38, .012, .03), 'dark', .003, par=e)                                                     # the board for the strips
+    e = empty((-1.5, Y - .02, TOP), .3); box((0, 0, .115), (.44, .14, .23), 'oak', .008, par=e); [cyl((s * .105, -.066, .12), (s * .105, -.085, .12), .096, 'black', 36, par=e) for s in (-1, 1)]; [quad([(s * .105 - .086, -.0862, .034), (s * .105 + .086, -.0862, .034), (s * .105 + .086, -.0862, .206), (s * .105 - .086, -.0862, .206)], m, par=e) for s, m in ((-1, 'face_dir'), (1, 'face_kt'))]
+    e = empty((2.0, Y - .05, TOP), -.45); box((0, 0, .07), (.52, .2, .14), 'grey', .008, par=e); quad([(-.25, -.1012, .005), (.25, -.1012, .005), (.25, -.1012, .135), (-.25, -.1012, .135)], 'face_lamps', par=e)
+    box((2.85, .5, F + .42), (.55, 1.5, .84), 'oak', .008); [box((2.565, .12 + i * .76, F + .42), (.02, .72, .76), 'oak', .006) for i in range(2)]; [box((2.55, .42 + i * .16, F + .5), (.02, .02, .1), 'steel', .004) for i in range(2)]      # cupboard
+    for i in range(9): box((-3.06, -.2 + i * .085, F + .38), (.13, .06, .55), 'radiator', .022)
+    cyl((-3.1, -.25, F + .16), (-3.1, .55, F + .16), .014, 'radiator', 8); cyl((-3.1, .5, F), (-3.1, .5, F + .2), .012, 'radiator', 8)
+    box((-.1, .95, F + .006), (2.3, 1.6, .012), 'rug', .004); box((-.1, .95, F + .0075), (2.0, 1.3, .012), 'rug2', .004)
+    # on the south side: shelf with binders, notice board, coat hooks, extinguisher
+    for s, x in ((-1, -2.0), (1, 2.05)): box((x, -B + .17, F + .44), (1.1, .3, .03), 'oak', .004); box((x, -B + .17, F + .85), (1.1, .3, .03), 'oak', .004); [box((x + q * .535, -B + .17, F + .44), (.03, .3, .86), 'oak', .004) for q in (-1, 1)]; box((x, -B + .17, F + .05), (1.1, .3, .03), 'oak', .004)
+    for s, x in ((0, -2.0), (1, 2.05)):
+        for r, z in enumerate((.065, .455)):
+            q = x - .5
+            while q < x + .36: w = random.uniform(.03, .065); h = random.uniform(.25, .31); box((q + w / 2, -B + .17, F + z + h / 2), (w - .003, .23, h), random.choice(['book_a', 'book_b', 'book_c', 'paper', 'grey']), .004, (0, 0 if random.random() < .9 else .12, 0)); q += w
+    cyl((.72, -B + .1, F + .02), (.72, -B + .1, F + .42), .065, 'red', 20); cyl((.72, -B + .1, F + .42), (.72, -B + .1, F + .48), .05, 'red', 20, .02); cyl((.72, -B + .1, F + .48), (.72, -B + .1, F + .54), .012, 'black', 8); box((.72, -B + .15, F + .535), (.02, .12, .015), 'black', .003)
+    cyl((0, .6, Z1), (0, .6, Z1 - .30), .006, 'black', 8); cyl((0, .6, Z1 - .44), (0, .6, Z1 - .30), .18, 'enamel', 32, .05, caps=False); cyl((0, .6, Z1 - .43), (0, .6, Z1 - .31), .17, 'enamel_in', 32, .045, caps=False); cyl((-1.05, 2.35, Z1), (-1.05, 2.35, F + 1.98), .003, 'black', 6)
+    big = ['room']; GROUP[0] = 'things'
+    # the tube monitor with its keyboard, and the laptop: the pictures on them are live (small/place.gd)
+    e = empty((.42, Y - .02, TOP), -.16); box((0, .0, .03), (.3, .26, .05), 'beige', .02, par=e); fr = .035
+    for (x, z, w, h) in ((0, .27 + .1425 + fr / 2 + .012, .47, fr + .02), (0, .27 - .1425 - fr / 2 - .018, .47, fr + .032), (-.19 - fr / 2 - .004, .27, fr + .01, .30), (.19 + fr / 2 + .004, .27, fr + .01, .30)): box((x, -.03, z), (w, .11, h), 'beige', .008, par=e)
+    mesh([(-.2, .02, .08), (.2, .02, .08), (.2, .02, .45), (-.2, .02, .45), (-.13, .34, .12), (.13, .34, .12), (.13, .34, .37), (-.13, .34, .37)], [(0, 4, 7, 3), (1, 2, 6, 5), (3, 7, 6, 2), (0, 1, 5, 4), (4, 5, 6, 7), (0, 3, 2, 1)], 'beige', par=e)
+    for i in range(7): box((0, .1 + i * .03, .4405 - .0115 * i * .8), (.2, .012, .004), 'dark', par=e)
+    box((.17, -.0862, .085), (.022, .006, .010), 'led', par=e); [cyl((-.16 + i * .03, -.084, .085), (-.16 + i * .03, -.091, .085), .008, 'beige', 12, par=e) for i in range(3)]; keyboard(e, 0, -.27, 'beige', 'keys', .44)
+    e = empty((-.62, Y - .1, TOP), .22); box((0, 0, .02), (.33, .27, .04), 'laptop', .008, par=e); keyboard(e, 0, .035, 'laptop', 'laptop_keys', .31, .032); box((0, -.085, .0415), (.09, .06, .003), 'laptop_keys', .001, par=e)
+    h = empty((0, .13, .04)); h.parent = e; h.rotation_euler = (-math.radians(17), 0, 0); box((0, .010, .128), (.33, .016, .255), 'laptop', .006, par=h)
+    for (x, z, w, q) in ((0, .24, .33, .03), (0, .012, .33, .022), (-.155, .128, .02, .2), (.155, .128, .02, .2)): box((x, 0, z), (w, .008, q), 'laptop', .002, par=h)
+    # radio, paper, mugs, kettle, waste paper, pencils
+    e = empty((1.0, Y - .16, TOP), -.3); box((0, 0, .02), (.1, .1, .04), 'black', .01, par=e); box((0, .005, .1), (.058, .036, .14), 'dark', .008, par=e); cyl((.018, .005, .17), (.018, .005, .33), .0055, 'black', 10, par=e); cyl((-.016, .005, .17), (-.016, .005, .182), .008, 'black', 14, par=e); box((.03, -.051, .022), (.006, .004, .006), 'led_amber', par=e); [box((0, -.0135, .05 + i * .008), (.036, .002, .003), 'black', par=e) for i in range(5)]
+    for i, (x, y, w, h, r) in enumerate(((-.55, 2.42, .21, .15, .3), (.94, 2.43, .2, .14, -.2), (1.62, 2.62, .21, .297, .12), (-2.25, 2.56, .21, .297, -.25))): box((x, y, TOP + .003 + .002 * i), (w, h, .006), 'paper', 0, (0, 0, r))
+    cyl((-.5, 2.37, TOP + .016), (-.62, 2.44, TOP + .016), .0038, 'pencil', 6); box((1.62, 2.62, TOP + .013), (.19, .27, .006), 'book_b', .002, (0, 0, .12))
+    for i, (x, y, z, m) in enumerate(((2.8, .5, F + .84, 'red'), (2.82, .37, F + .84, 'mug'))): cyl((x, y, z), (x, y, z + .095), .041, m, 28, .044); [cyl((x + .044 + .022 * math.sin(a), y, z + .048 - .03 * math.cos(a)), (x + .044 + .022 * math.sin(a + .5), y, z + .048 - .03 * math.cos(a + .5)), .005, m, 6) for a in [q * .5 for q in range(1, 6)]]
+    cyl((2.85, .9, F + .84), (2.85, .9, F + .86), .09, 'black', 28); cyl((2.85, .9, F + .86), (2.85, .9, F + 1.03), .085, 'steel', 32, .066); cyl((2.85, .9, F + 1.03), (2.85, .9, F + 1.05), .03, 'black', 12); box((2.85, .81, F + .96), (.025, .03, .16), 'black', .008); cyl((2.85, .98, F + .98), (2.85, 1.02, F + 1.01), .018, 'steel', 10, .012)
+    cyl((-1.25, 2.45, F), (-1.25, 2.45, F + .3), .11, 'steel', 24, .14, caps=False); cyl((-1.25, 2.45, F + .01), (-1.25, 2.45, F + .29), .105, 'dark', 24, .136, caps=False); [cyl((-1.25 + random.uniform(-.05, .05), 2.45 + random.uniform(-.05, .05), F + .06 + i * .04), (-1.25 + random.uniform(-.05, .05), 2.45 + random.uniform(-.05, .05), F + .11 + i * .04), .035, 'paper', 7, .03) for i in range(5)]
+    # whatever moves has a node of its own, with the point it turns about
+    def node(n, c): GROUP[0] = n; PIVOT[n] = tuple(c)
+    W = lambda loc, rz, p: tuple(Vector(loc) + Euler((0, 0, rz)).to_matrix() @ Vector(p))
+    L = ((-1.5, Y - .02, TOP), .3)
+    for s, n in ((-1, 'needle_dir'), (1, 'needle_kt')): node(n, W(*L, (s * .105, -.092, .12))); e = empty(*L); box((s * .105, -.092, .12 + .022), (.005, .003, .085), 'needle', .001, par=e); cyl((s * .105, -.086, .12), (s * .105, -.096, .12), .008, 'black', 14, par=e)
+    L = ((2.0, Y - .05, TOP), -.45)
+    for i in range(4): x = -.187 + i * .125; node('knob_%d' % i, W(*L, (x, -.1, .055))); e = empty(*L); cyl((x, -.1, .055), (x, -.128, .055), .021, 'black', 24, .018, par=e); box((x, -.13, .063), (.004, .005, .022), 'mug', par=e); node('lamp_%d' % i, W(*L, (x, -.1, .1))); cyl((x, -.1, .1), (x, -.107, .1), .007, 'pilot', 14, par=e)
+    L = ((1.38, Y - .1, TOP), -.35); GROUP[0] = 'things'; e = empty(*L); box((0, 0, .035), (.17, .2, .07), 'red', .016, par=e); [box((s * .05, .02, .078), (.02, .05, .02), 'red', .004, par=e) for s in (-1, 1)]; quad([(-.05, -.085, .0705), (.05, -.085, .0705), (.05, -.045, .0705), (-.05, -.045, .0705)], 'label_phone', par=e)
+    node('handset', W(*L, (0, .02, .1))); e = empty(*L); box((0, .02, .105), (.19, .04, .028), 'red', .012, par=e); [cyl((s * .085, .02, .075), (s * .085, .02, .112), .029, 'red', 22, .024, par=e) for s in (-1, 1)]
+    node('light_gun', (-1.05, 2.35, F + 1.98)); e = empty((-1.05, 2.35, F + 1.9), .5); cyl((0, -.13, 0), (0, .11, 0), .055, 'black', 28, par=e); cyl((0, .11, 0), (0, .16, 0), .055, 'steel', 28, .066, par=e, caps=False); cyl((0, .12, 0), (0, .125, 0), .054, 'lens', 28, par=e); box((0, -.05, -.1), (.035, .05, .13), 'black', .008, (.25, 0, 0), par=e); cyl((0, -.06, .05), (0, .08, .075), .01, 'black', 10, par=e)
+    node('mug', (-.93, 2.42, TOP)); cyl((-.93, 2.42, TOP), (-.93, 2.42, TOP + .095), .041, 'mug', 28, .044, caps=False); cyl((-.93, 2.42, TOP + .001), (-.93, 2.42, TOP + .085), .038, 'tea', 24, .041); [cyl((-.93 - .044 - .022 * math.sin(a), 2.42, TOP + .048 - .03 * math.cos(a)), (-.93 - .044 - .022 * math.sin(a + .5), 2.42, TOP + .048 - .03 * math.cos(a + .5)), .005, 'mug', 6) for a in [q * .5 for q in range(1, 6)]]
+    node('binoculars', (-1.95, 2.6, TOP)); e = empty((-1.95, 2.6, TOP), .9); [cyl((s * .036, -.07, .03), (s * .036, .07, .045), .024, 'black', 20, .032, par=e) for s in (-1, 1)]; [cyl((s * .036, -.071, .03), (s * .036, -.08, .029), .02, 'dark', 20, .018, par=e) for s in (-1, 1)]; box((0, 0, .045), (.05, .05, .02), 'black', .006, par=e)
+    node('chair', (0, 0, 0)); e = empty((0, 0, 0)); box((0, .02, .47), (.5, .48, .085), 'fabric', .035, par=e); box((0, -.25, .82), (.46, .075, .48), 'fabric', .035, (.10, 0, 0), par=e); cyl((0, 0, .1), (0, 0, .44), .028, 'black', 18, par=e); box((0, -.25, .55), (.05, .025, .32), 'black', .005, par=e); box((0, -.13, .41), (.05, .28, .02), 'black', .005, par=e); cyl((.2, .05, .41), (.3, .05, .40), .006, 'black', 8, par=e)
+    for i in range(5): a = i * math.tau / 5; cyl((0, 0, .11), (math.cos(a) * .3, math.sin(a) * .3, .065), .022, 'black', 10, .014, par=e); cyl((math.cos(a) * .3 - .016, math.sin(a) * .3, .03), (math.cos(a) * .3 + .016, math.sin(a) * .3, .03), .03, 'black', 16, par=e)
+    o = finish()
+    if '--sky' in sys.argv: sky(o)
+    else: unwrap(o['room'])
+    save('room.glb')
+
+def unwrap(o):
+    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; l = o.data.uv_layers.new(name='Sky'); o.data.uv_layers.active = l
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=.0015, area_weight=0, scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT')
+def sky(o):
+    """How much of an evenly bright sky every spot of the room sees, with the light that walls, floor and the field outside give back. The small things get it at their corners."""
+    S = bpy.context.scene; S.render.engine = 'CYCLES'; S.cycles.samples = 192; S.cycles.max_bounces = 6; S.cycles.diffuse_bounces = 5; S.render.threads_mode = 'AUTO'; w = D.worlds.new('w'); S.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (1, 1, 1, 1)
+    TONE = {'boards': .30, 'oak': .30, 'sill': .30, 'lino': .22, 'ceiling': .78, 'rug': .10, 'rug2': .12, 'blind': .55, 'beige': .55, 'radiator': .7, 'frame': .6, 'paper': .8, 'mug': .7, 'dark': .04, 'black': .03}
+    for n, m in M.items(): m.use_nodes = True; p = m.node_tree.nodes.get('Principled BSDF'); v = TONE.get(n, .2); p.inputs['Base Color'].default_value = (v, v, v, 1); p.inputs['Roughness'].default_value = 1; p.inputs['Specular IOR Level'].default_value = 0
+    g = mesh([(-400, -400, 0), (400, -400, 0), (400, 400, 0), (-400, 400, 0)], [(0, 1, 2, 3)], 'outside_ground'); m = mat('outside_ground'); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (.16, .16, .16, 1); mesh([(-4.2, -4.2, Z1 + .05), (-4.2, 4.2, Z1 + .05), (4.2, 4.2, Z1 + .05), (4.2, -4.2, Z1 + .05)], [(0, 1, 2, 3)], 'outside_ground')
+    o['door_glass'].hide_render = True; unwrap(o['room']); im = D.images.new('sky', 2048, 2048, float_buffer=True); im.colorspace_settings.name = 'Non-Color'
+    for s in o['room'].material_slots: t = s.material.node_tree; n = t.nodes.new('ShaderNodeTexImage'); n.image = im; t.nodes.active = n
+    b = S.render.bake; b.use_pass_direct = True; b.use_pass_indirect = True; b.use_pass_color = False; b.margin = 6; bpy.ops.object.select_all(action='DESELECT'); o['room'].select_set(True); bpy.context.view_layer.objects.active = o['room']
+    print('the light of the room ..', flush=True); bpy.ops.object.bake(type='DIFFUSE')
+    import numpy as np; from PIL import Image, ImageFilter
+    a = np.empty(2048 * 2048 * 4, 'f4'); im.pixels.foreach_get(a); a = a.reshape(2048, 2048, 4)[::-1, :, 0]; print('least, middle, most', a[a > 0].min(), np.median(a[a > 0]), a.max()); Image.fromarray((np.sqrt(np.clip(a, 0, 1)) * 255 + .5).astype('u1')).filter(ImageFilter.MedianFilter(3)).filter(ImageFilter.GaussianBlur(.8)).save(OUT + 'room_sky.png')
+    for n, q in o.items():
+        if n in ('room', 'door_glass'): continue
+        q.data.color_attributes.new('Sky', 'BYTE_COLOR', 'CORNER'); q.data.color_attributes.active_color = q.data.color_attributes['Sky']; bpy.ops.object.select_all(action='DESELECT'); q.select_set(True); bpy.context.view_layer.objects.active = q
+        if n == 'chair': q.location = (-.1, 1.15, F); bpy.context.view_layer.update()
+        S.render.bake.target = 'VERTEX_COLORS'; bpy.ops.object.bake(type='DIFFUSE')
+        if n == 'chair': q.location = (0, 0, 0)
+    for q in [q for q in D.objects if q.name.startswith('m')]: D.objects.remove(q, do_unlink=True)
+
+R0 = 176.0                               # the middle of the runway lies so far north of the tower
+def field():
+    """Here the middle of the runway is the origin, as in small/field.gd."""
+    fresh(); GROUP[0] = 'land'; n = 220; rows = []
+    def edge(t):
+        c, s = math.cos(t), math.sin(t); r = (abs(c / 1120.) ** 5 + abs((s) / 300.) ** 5) ** (-1 / 5); return r * (1 + .05 * noise.noise((c * 3.1, s * 3.1, 1.)) + .025 * noise.noise((c * 11, s * 11, 4.)) + .012 * noise.noise((c * 37, s * 37, 7.)))
+    V = []; Fc = []; steps = (0, .25, .5, .7, .82, .90, .95, .98, 1.0)
+    for j, k in enumerate(steps):
+        for i in range(n): t = i * math.tau / n; r = edge(t) * k; V.append((r * math.cos(t), r * math.sin(t) - 105, 0 if k < .97 else -.25 if k < .99 else -.9))
+    for (dr, z) in ((5, -2.3), (13, -4.2), (26, -5.6), (44, -6.6), (80, -9.5)):
+        for i in range(n): t = i * math.tau / n; r = edge(t) + dr * (1 + .5 * noise.noise((math.cos(t) * 23, math.sin(t) * 23, 2.))); V.append((r * math.cos(t), r * math.sin(t) - 105, z + .35 * noise.noise((math.cos(t) * 61, math.sin(t) * 61, z))))
+    for j in range(len(V) // n - 1):
+        for i in range(n): a, b = j * n + i, j * n + (i + 1) % n; Fc.append((a, a + n, b + n, b)) if j else Fc.append((a + n, b + n, a))
+    mesh(V, Fc, 'grass', smooth=True)
+    GROUP[0] = 'paved'; z = .04; flat(-920, -15, 920, 15, z, 'tar'); [flat(min(s * 920, s * 980), -15, max(s * 920, s * 980), 15, z - .005, 'tar_old') for s in (-1, 1)]
+    for x in (-157, 799): flat(x - 6, -105 + 6, x + 6, -15, z, 'tar')
+    flat(-163, -111, 805, -99, z - .004, 'tar'); flat(66, -142, 78, -111, z - .004, 'tar'); flat(0, -204, 200, -142, z, 'apron')
+    for x, s in ((-157, 1), (-157, -1), (799, 1), (799, -1)):         # round corners
+        for (cy, d) in ((-15, -1), (-99, 1)):
+            if abs(x + s * 6) > 804 and cy == -99: continue
+            c = (x + s * 18, cy + d * 12); p = [(x + s * 6, cy, z - .002)] + [(c[0] - s * 12 * math.cos(a), c[1] - d * 12 * math.sin(a), z - .002) for a in [q * math.pi / 2 / 8 for q in range(9)]]; mesh(p, [tuple(range(len(p))) if s * d > 0 else tuple(reversed(range(len(p))))], 'tar')
+    for s in (-1, 1): p = [(72 + s * 6, -111, z - .003)] + [(72 + s * 16 - s * 10 * math.cos(a), -121 + 10 * math.sin(a), z - .003) for a in [q * math.pi / 2 / 8 for q in range(9)]]; mesh(p, [tuple(range(len(p))) if s < 0 else tuple(reversed(range(len(p))))], 'tar')
+    flat(-150, -245, 330, -239, .03, 'tar_old'); flat(-64, -239, -56, -182, .03, 'tar_old'); flat(40, -262, 160, -245, .03, 'tar_old'); flat(-74, -190, -40, -179.5, .035, 'gravel')
+    GROUP[0] = 'paint'; w = z + .02
+    for s in (-1, 1): flat(-905, s * 14.1 - .45, 905, s * 14.1 + .45, w, 'white')
+    for i in range(-15, 16): flat(i * 50 - 15, -.45, i * 50 + 15, .45, w, 'white')
+    for s in (-1, 1):
+        for k in range(-6, 7):
+            if abs(k) > 0: y = k * 2.1; flat(min(s * 912, s * 882), y - .85, max(s * 912, s * 882), y + .85, w, 'white')
+        for k in (-1, 1):
+            flat(min(s * 640, s * 595), k * 6 - 2.2, max(s * 640, s * 595), k * 6 + 2.2, w, 'white')
+            for d in (760, 450):
+                for q in range(2): flat(min(s * d, s * (d - 22)), k * (6 + q * 3) - .9, max(s * d, s * (d - 22)), k * (6 + q * 3) + .9, w, 'white')
+    for txt, x, rz in (('27', 852, math.pi / 2), ('09', -852, -math.pi / 2)):
+        bpy.ops.object.text_add(location=(x, 0, w), rotation=(0, 0, rz)); o = bpy.context.object; o.data.body = txt; o.data.align_x = 'CENTER'; o.data.align_y = 'CENTER'; o.data.size = 20; o.scale = (.62, 1.05, 1); bpy.ops.object.convert(target='MESH'); o = bpy.context.object; o.data.materials.clear(); o.data.materials.append(mat('white')); own(o)
+    yl = lambda x0, y0, x1, y1: flat(x0, y0, x1, y1, w, 'yellow')
+    for x in (-157, 799): yl(x - .09, -105, x + .09, 0); [yl(x - 6, -55 + q, x + 6, -55 + q + .18) for q in (0, .36)]; [yl(x - 6 + i * 1.8, -55 + q, x - 6 + i * 1.8 + .9, -55 + q + .18) for i in range(7) for q in (.72, 1.08)]
+    yl(-157, -105.09, 799, -104.91); yl(71.91, -150, 72.09, -105); yl(12, -150.09, 184, -149.91)
+    for x in (18, 46, 96, 136, 176): yl(x - .09, -178, x + .09, -150); yl(x - 1.2, -178.3, x + 1.2, -178)
+    for i in range(1, 32): flat(i * 6.25 - .03, -204, i * 6.25 + .03, -142, z + .004, 'joint')
+    for i in range(1, 10): flat(0, -142 - i * 6.2 - .03, 200, -142 - i * 6.2 + .03, z + .004, 'joint')
+    for i in range(30): flat(44 + i * 3.8, -251, 44.1 + i * 3.8, -245.6, .05, 'white')
+    # the hall, a shed, the fence, the windsock, signs, the fuel tank
+    GROUP[0] = 'houses'; e = empty((100, -222, 0)); hx, hy = 21., 6.
+    box((0, 0, 2.1), (hx * 2, hy * 2, 4.2), 'render', .04, par=e); mesh([(-hx - .8, -hy - .8, 4.15), (hx + .8, -hy - .8, 4.15), (hx + .8, hy + .8, 4.15), (-hx - .8, hy + .8, 4.15), (-hx + 4, 0, 7.1), (hx - 4, 0, 7.1)], [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4), (3, 2, 1, 0)], 'tiles', par=e)
+    for s in (1, -1):
+        for i in range(10):
+            x = -18 + i * 4
+            if i == 4: box((x + 2, s * hy, 1.25), (3.2, .14, 2.5), 'frame', .01, par=e); box((x + 2, s * (hy + .03), 1.2), (2.9, .12, 2.3), 'pane', par=e)
+            elif i != 5: box((x, s * hy, 2.1), (2.3, .12, 1.7), 'frame', .01, par=e); [box((x + q * .56, s * (hy + .03), 2.1), (1.02, .1, 1.5), 'pane', par=e) for q in (-1, 1)]
+    box((0, hy + .07, 3.72), (hx * 2 - .2, .1, .34), 'band', par=e); box((9, -1, 7.0), (.8, .8, 1.6), 'brick', .02, par=e)
+    bpy.ops.object.text_add(location=(100, -222 + hy + .14, 3.58), rotation=(math.pi / 2, 0, math.pi)); o = bpy.context.object; o.data.body = 'Halden'; o.data.align_x = 'CENTER'; o.data.size = .55; o.data.extrude = .012; bpy.ops.object.convert(target='MESH'); o = bpy.context.object; o.data.materials.clear(); o.data.materials.append(mat('mug')); own(o)
+    box((-14, -214, 1.5), (7, 5, 3), 'render', .03); box((-14, -214, 3.1), (7.6, 5.6, .2), 'roof'); box((-14, -211.47, 1.2), (2.6, .1, 2.3), 'band', .01); box((226, -214, 2.6), (18, 14, 5.2), 'galva'); mesh([(216.5, -221.5, 5.2), (235.5, -221.5, 5.2), (235.5, -206.5, 5.2), (216.5, -206.5, 5.2), (216.5, -214, 7.4), (235.5, -214, 7.4)], [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)], 'galva'); box((226, -206.95, 2.3), (12, .12, 4.4), 'band', .01)
+    for x in (264, 271): cyl((x - 3, -214, 1.7), (x + 3, -214, 1.7), 1.3, 'render', 28); [box((x + q, -214, .5), (.3, 2, 1), 'concrete') for q in (-2, 2)]
+    for x0, y0, x1, y1 in ((-150, -236, -8, -236), (212, -236, 330, -236)):
+        k = int(abs(x1 - x0) / 3)
+        for i in range(k + 1): x = x0 + (x1 - x0) * i / k; cyl((x, y0, 0), (x, y0, 1.9), .03, 'steel', 6)
+        for q in (.15, .6, 1.05, 1.5, 1.85): cyl((x0, y0, q), (x1, y0, q), .008, 'steel', 4)
+    GROUP[0] = 'mast'; cyl((-120, -62, 0), (-120, -62, 7), .08, 'steel', 10); GROUP[0] = 'houses'
+    for x, y in ((-157 - 10, -58), (799 - 10, -58), (-157 - 9, -94), (72 - 10, -116)): box((x, y, .55), (1.9, .18, .8), 'sign', .01); [box((x + q, y, .1), (.06, .06, .3), 'steel') for q in (-.7, .7)]
+    finish(); save('field.glb')
+
+def faces():
+    """The printed faces: wind, wind speed, lamps, and the label on the red telephone."""
+    from PIL import Image, ImageDraw, ImageFont
+    f = lambda n, b=False: ImageFont.truetype(os.path.join(ROOT, 'assets/fonts', 'B612-Bold.ttf' if b else 'B612-Regular.ttf'), n); ink = '#1d1f1e'; pap = '#efece0'
+    for name, n, mark, step in (('face_dir', 36, {0: 'N', 9: 'E', 18: 'S', 27: 'W'}, 3), ('face_kt', 41, None, 5)):
+        im = Image.new('RGB', (1024, 1024), pap); d = ImageDraw.Draw(im); c = 512
+        for i in range(n):
+            a = math.radians(i * 10) if mark else math.radians(-135 + i * 270 / 40); big = i % step == 0; r = 395 if big else 430; d.line([(c + math.sin(a) * r, c - math.cos(a) * r), (c + math.sin(a) * 470, c - math.cos(a) * 470)], ink, 12 if big else 6)
+            if big: t = (mark.get(i) or str(i)) if mark else str(i); d.text((c + math.sin(a) * 320, c - math.cos(a) * 320), t, ink, f(92 if mark and i in mark else 64, bool(mark and i in mark)), anchor='mm')
+        d.text((c, 700), 'Wind' if mark else 'Knots', '#5c5c55', f(52), anchor='mm'); im.save(OUT + name + '.png')
+    im = Image.new('RGB', (1000, 260), '#7f8580'); d = ImageDraw.Draw(im)
+    for i, t in enumerate(('Runway', 'Taxiway', 'Apron', 'Beacon')): x = 126 + i * 250; d.text((x, 24), t, '#f2f1ea', f(36, True), anchor='mm'); d.ellipse([x - 62, 93, x + 62, 217], outline='#5d625e', width=5); d.text((x - 88, 205), '0', '#f2f1ea', f(30), anchor='mm'); d.text((x + 88, 205), '1', '#f2f1ea', f(30), anchor='mm')
+    im.save(OUT + 'face_lamps.png'); im = Image.new('RGB', (500, 200), '#f2f1ea'); d = ImageDraw.Draw(im); d.text((250, 66), 'Fire and rescue', '#a8281c', f(56, True), anchor='mm'); d.text((250, 140), 'lift to call', ink, f(42), anchor='mm'); im.save(OUT + 'label_phone.png')
+if 'faces' in WHAT or len(WHAT) == 3: faces()
+for w in WHAT:
+    if w in ('tower', 'room', 'field'): globals()[w]()
