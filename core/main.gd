@@ -40,6 +40,24 @@ func _build(m: String, quiet := false) -> void:
 	add_child(n); built[m] = Time.get_ticks_msec() - t
 func _dress() -> void:
 	if Game.tower != null: preload("res://guide/binder.gd").place_all(Game.tower); Game.tower.add_child(preload("res://tower/coat_hook.gd").new()); _indoors()
+	_order()
+
+## What lies near is drawn first, so that the card does not work out runways and hills which a desk hides a moment later. Without these numbers the order is that in which the shaders were loaded,
+## and that differs from start to start. The engine sorts solid surfaces by render_priority too, although its help speaks only of see-through ones: look again after an update of the engine.
+## Only solid surfaces may be in the list (tests/draw_order_test.gd): a see-through one with a number would be painted over the window panes. The scanned plants (airfield/plant) count as see-through
+## for the engine, because their edges are smoothed. What is not in the list, planes, vehicles and people, has 0 and comes between the room and the land.
+const FIRST := {"core/screen": -50, "systems/hardware/hw": -45, "tower/surf_wood": -40, "tower/surf_wood_f": -40, "tower/surf_metal": -30, "tower/surf_metal_f": -30, "tower/surf_thing": -30, "tower/surf_cloth": -30, "tower/surf_cloth_f": -30, "tower/surf_leaf": -30,
+	"tower/surf_in": -20, "tower/surf_in_f": -20, "tower/surf_carpet": -10, "airfield/tower_out": 10, "tower/surf_out": 10, "airfield/structures": 20, "world/trees": 20, "world/buildings": 20, "world/props": 20, "world/cars": 20,
+	"airfield/pavement": 30, "world/terrain": 40, "world/sea": 45, "world/range": 50}
+func _order() -> void:
+	for g: GeometryInstance3D in get_tree().root.find_children("*", "GeometryInstance3D", true, false):
+		var l: Array[Material] = [g.material_override]
+		if g is MeshInstance3D and g.mesh != null:
+			for i in g.mesh.get_surface_count(): l.append(g.get_active_material(i))
+		if g is MultiMeshInstance3D and g.multimesh != null and g.multimesh.mesh != null:
+			for i in g.multimesh.mesh.get_surface_count(): l.append(g.multimesh.mesh.surface_get_material(i))
+		for m in l:
+			if m is ShaderMaterial and m.shader != null and m.render_priority == 0: m.render_priority = FIRST.get(m.shader.resource_path.trim_prefix("res://").trim_suffix(".gdshader"), 0)
 
 ## Layer 2 is the inside of the tower: no shadows of clouds (decals on layer 1) and no lightning through the walls (world/weather_fx.gd). What the modules have put up in there belongs on it.
 func _indoors() -> void:
