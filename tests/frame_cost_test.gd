@@ -4,10 +4,12 @@ extends RefCounted
 ## order, but each gets a place of its own in it (process_priority), and after each group of nodes of one part a clock writes down the time. So nothing is called by hand and nothing twice.
 ## What the engine does after them (texts and lines drawn again, movements handed on) is counted as "drawing": per page of glass through its signal draw, and as a whole.
 ##   --cost=desk,boss,walk,rest   which ones     --pictures=900   how many of each     --cost_out=FILE   every part as JSON     --cost_top=30   lines to print     --cost_warm=1200 (boss, s)
+##   --cost=cab   standing in the cab with most of its screens in sight     --cost_turns   the pages wait for each other (core/turns.gd) as they do with a window: the peaks are then those of the real game
 ##   --cost=steps  takes the step of the simulation and the frame of the tower systems apart, by hand
-## Everything is the same in every run (seed), so two versions can be compared; what other programs take from this computer is left out as far as the kernel can tell.
+## Every situation starts with the same dice (an airport takes its number from randi(), and how often that was asked before depends on the computer), so two versions can be compared; what other programs take from this computer is left out as far as the kernel can tell.
 ## Not in here, because they need a window: the wheels and people on the airfield (field/world), voices.
 const Clock := preload("res://tests/frame_clock.gd")
+const Turns := preload("res://core/turns.gd")
 var tree: SceneTree
 var main: Node3D
 var a := {}
@@ -42,14 +44,18 @@ func warp(s: float) -> void:
 	if "_t" in air: air._t = Sim.time
 
 func desk() -> void:
-	Game.free.open({"day": 20000, "hour": 9.0, "weather": "fair", "traffic": 0.9, "events": true, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); Sim.cfg.seed = 21; warp(900.0)
+	seed(5); Game.free.open({"day": 20000, "hour": 9.0, "weather": "fair", "traffic": 0.9, "events": true, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); Sim.cfg.seed = 21; warp(900.0)
 	Game.player.sit(Game.tower.chairs[&"TWR"]); await wait(180); await measure("desk")
 func boss() -> void:
-	BossMode.open({"level": "hard", "day": 20000, "hour": 16.5, "weather": "fair", "traffic": 0.9}); await wait(5); warp(float(arg("cost_warm", "1200")))
+	seed(5); BossMode.open({"level": "hard", "day": 20000, "hour": 16.5, "weather": "fair", "traffic": 0.9}); await wait(5); warp(float(arg("cost_warm", "1200")))
 	if Game.player.seated == null: Game.player.sit(Game.tower.chairs[&"BOSS"])
 	await wait(180); await measure("boss")
+func cab() -> void:
+	seed(5); Game.free.open({"day": 20000, "hour": 9.0, "weather": "fair", "traffic": 0.9, "events": true, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); Sim.cfg.seed = 21; warp(900.0)
+	if Game.player.seated != null: Game.player.stand_up()
+	await wait(180); await measure("cab")
 func walk() -> void:
-	if Game.state != Game.State.SHIFT or BossMode.brain != null: Game.free.open({"day": 20000, "hour": 9.0, "weather": "fair", "traffic": 0.9, "events": true, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); warp(900.0)
+	if Game.state != Game.State.SHIFT or BossMode.brain != null: seed(5); Game.free.open({"day": 20000, "hour": 9.0, "weather": "fair", "traffic": 0.9, "events": true, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); warp(900.0)
 	var p: Node3D = Game.player; if p.seated != null: p.stand_up()
 	await wait(60); main.mods.floors.walk(&"9"); await wait(300)
 	if main.mods.floors.level != &"9": fails.append("the walk is on level %s, not on 9" % main.mods.floors.level)
@@ -57,9 +63,10 @@ func walk() -> void:
 
 func measure(what: String, n := 0) -> void:
 	if n == 0: n = int(arg("pictures", "900"))
+	Turns.on = a.has("cost_turns")
 	var c := Clock.new(); tree.root.add_child(c); c.eyes(main); await wait(30); c.start()
 	while c.pictures() < n: await tree.process_frame
-	c.stop(); var r: Dictionary = c.result(); out[what] = r; show(what, r); c.queue_free(); await tree.process_frame
+	c.stop(); Turns.on = DisplayServer.get_name() != "headless"; var r: Dictionary = c.result(); out[what] = r; show(what, r); c.queue_free(); await tree.process_frame
 
 func show(what: String, r: Dictionary) -> void:
 	print("\n=== %s: %d pictures, %d aircraft, %d nodes run _process, %d _physics_process (of %d); %d screens in sight" % [what, r.pictures, Sim.aircraft.size(), r.nodes_process, r.nodes_physics, r.nodes, r.seen])
@@ -77,7 +84,7 @@ func take(k: String, f: Callable) -> void:
 	if not _by.has(k): _by[k] = []
 	_by[k].append(t)
 func steps() -> void:
-	if Game.state != Game.State.SHIFT or BossMode.brain != null: Game.free.open({"day": 20000, "hour": 9.0, "weather": "fair", "traffic": 0.9, "events": true, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); warp(900.0); await wait(60)
+	if Game.state != Game.State.SHIFT or BossMode.brain != null: seed(5); Game.free.open({"day": 20000, "hour": 9.0, "weather": "fair", "traffic": 0.9, "events": true, "day_speed": 4.0, "flow": "WEST", "staffing": {&"TWR": "PLAYER"}}); await wait(5); warp(900.0); await wait(60)
 	for dt: float in [1.0 / 60.0, 0.1]:
 		_by.clear()
 		for n in 1200:

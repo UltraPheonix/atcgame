@@ -46,6 +46,8 @@ func _collect(n: Node) -> void:
 	if n is PanelScreen: _panels.append(n)
 	for c in n.get_children(): _collect(c)
 func _look() -> void:
+	if Engine.get_process_frames() - PanelScreen.lent_at < PanelScreen.LENT and not PanelScreen.stand_in.is_empty(): return      # a room shown for a security camera is not seen by the player
+	if Game.tower != null and Game.tower.has_method("_look"): Game.tower._look()      # the tower hides the room one cannot see before each picture, and without a window there are none
 	var cam := get_viewport().get_camera_3d(); var before := PanelScreen.stand_in; PanelScreen.stand_in = {self: true}; if cam == null: return
 	for p in _panels:
 		if not is_instance_valid(p) or not p.is_visible_in_tree(): continue
