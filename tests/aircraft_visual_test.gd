@@ -38,7 +38,7 @@ func run() -> Array:
 		if Liveries.material("A320", code, "N123AB", 0.4) == null: fails.append("no livery for " + code)
 	# the layer itself
 	var L = load("res://aircraft/aircraft_layer.gd").new(); tree.root.add_child(L)
-	Sim.running = false
+	Sim.running = false; Sim.wx = WeatherState.from_preset("fair")      # an earlier suite in the same run may have left fog, and in fog the far planes fade rightly
 	load("res://core/mock_traffic.gd").populate()
 	for i in 4: await tree.process_frame
 	if L.visuals.size() != Sim.aircraft.size(): fails.append("visuals %d for %d aircraft" % [L.visuals.size(), Sim.aircraft.size()])

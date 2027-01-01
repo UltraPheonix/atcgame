@@ -23,6 +23,8 @@ const SPOTS := {
 	"roof": [Airport.TOWER_POS + Vector3(0, 66, -7), Vector3(0, 20, -600), 62.0, false], "follow": [Airport.TOWER_POS + Vector3(0, 62, -13), Vector3(900, 0, -400), 12.0, true], "equipment": [Airport.TOWER_POS + Vector3(3.4, 48.05, 5.0), Airport.TOWER_POS + Vector3(-0.9, 46.4, 5.6), 80.0, false],
 }
 static var it: TowerCameras = null
+## One of them films in this picture: lamps are then lit for more than the player sees (aircraft/aircraft_layer.gd). Everything that is filmed has its turn before the cameras, so this is said one picture ahead.
+static var filming := false
 ## Cameras the boss desk turns itself (boss/panels/cameras.gd): "boss0" .. "boss6" -> {from, at, fov}
 var custom := {}
 
@@ -61,7 +63,7 @@ func _ready() -> void:
 		var a := AtlasTexture.new(); a.atlas = _wall.get_texture(); a.region = Rect2(Vector2(i % COLS, i / COLS) * Vector2(RES), Vector2(RES)); a.filter_clip = true; _tex[NAMES[i]] = a
 
 func _exit_tree() -> void:
-	if it == self: it = null
+	if it == self: it = null; filming = false
 
 # ================================================================== for the screens
 ## The newest picture of a camera. Calling it is what keeps the camera filming. Null for an unknown name.
@@ -97,17 +99,22 @@ func _process(d: float) -> void:
 	if not _pending.is_empty(): _hang(_pending); _pending = []
 	elif _wall.render_target_update_mode != SubViewport.UPDATE_DISABLED and _tiles.any(func(r): return r.visible):
 		for r in _tiles: r.visible = false
+	var told := filming; filming = false; var q := _first()
+	if told and not q.is_empty():
+		if q[0] == "equipment": _seen_there = _equipment()
+		_film(q[0], minf(q[1], 0.6)); q = _first()
+	filming = not q.is_empty() and q[1] + d >= q[2]
+
+## The camera that has waited longest: [name, for how long, how long it has to], [] when nobody looks at one
+func _first() -> Array:
 	var live := []
 	for c in _want: if _t - _want[c] < KEEP and not (state(c) == "frozen" and ready_to_show(c)) and (c != "equipment" or _due()): live.append(c)
-	if live.is_empty() or not signal_ok(): return
+	if live.is_empty() or not signal_ok(): return []
 	var best := ""; var age := -1.0
 	for c in live:
 		var a: float = _t - _done.get(c, -1e3)
 		if a > age: age = a; best = c
-	var gap := 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY
-	if age < gap: return
-	if best == "equipment": _seen_there = _equipment()
-	_film(best, minf(age, 0.6))
+	return [best, age, 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY]
 
 ## What one could notice in the picture of the equipment room: power, computers, smoke, the door, and who walks about in there
 var _seen_there := ""

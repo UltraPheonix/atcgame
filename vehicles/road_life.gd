@@ -138,7 +138,7 @@ func _point(c: Car, s: float) -> Vector3:
 
 func _drive(c: Car, dt: float) -> void:
 	c.late += dt; var every: int = 6 if not c.vis.visible else (8 if c.v <= 0.0 and c.want <= 0.0 else boss._pace(c.vis, maxf(c.v, 1.0), 6) if boss.layer.seen(c.vis.pos, 45.0) else 8)      # nobody sees the difference
-	if every > 1 and boss._rest(c.vis.get_instance_id(), every): boss._glow(c.vis, c.v > .3 or c.wait <= 0.0, c.kind, c.vis.get_index()); return
+	if every > 1 and boss._rest(c.vis.get_instance_id(), c.vis.pos, every): boss._glow(c.vis, c.v > .3 or c.wait <= 0.0, c.kind, c.vis.get_index()); return
 	dt = c.late; c.late = 0.0; c.due += dt
 	if c.due > 0.1: _decide(c, c.due); c.due = 0.0            # ten times a second is quick for a driver
 	if dt > 0.0:
@@ -263,7 +263,7 @@ func _stroll(w: Walker, dt: float) -> void:
 	var v := w.goal - w.pos; v.y = 0.0; var dist := v.length(); var sp := 0.0
 	if w.wait > 0.0:
 		w.wait -= dt
-		if w.sp < .01 and boss._rest(w.vis.get_instance_id()): return
+		if w.sp < .01 and boss._rest(w.vis.get_instance_id(), w.pos): return
 	elif dist < .3: w.wait = rng.randf_range(12.0, 70.0); w.goal = _spot(w.pos); if absf(w.goal.x - w.pos.x) > 110.0: w.goal = w.pos + Vector3(rng.randf_range(-14, 14), 0, 0)
 	else: sp = 1.4
 	w.sp = lerpf(w.sp, sp, 1.0 - exp(-dt * 5.0))

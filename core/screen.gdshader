@@ -16,18 +16,24 @@ uniform float smudge = 0.5;     // fingerprints: touchscreens collect them
 uniform int kind = 0;           // 0 modern LCD, 1 old LCD, 2 tube
 
 varying vec2 span;              // size of the glass in metres
-
-void vertex() { span = abs(VERTEX.xy) * 2.0; }
+varying flat vec4 tip[7];       // the fingertips: place, cosine and sine of their turn. The same for the whole glass, so not worked out again in every pixel
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21) + seed * 0.013); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+void vertex() {
+	span = abs(VERTEX.xy) * 2.0;
+	for (int i = 0; i < 7; i++) {
+		float a = hash(vec2(float(i), 9.0)) * 2.0 - 1.0; vec2 at = vec2(hash(vec2(float(i), 2.0)), 0.25 + 0.7 * hash(vec2(float(i), 5.0))) * vec2(res.x / res.y, 1.0);
+		tip[i] = vec4(at * 0.4, cos(a), sin(a));
+	}
+}
 // One fingertip: an oval of fine ridges.
-float finger(vec2 p, vec2 at, float ang) {
-	vec2 d = p - at; d = vec2(cos(ang) * d.x + sin(ang) * d.y, cos(ang) * d.y - sin(ang) * d.x);
-	float r = length(d * vec2(1.0, 0.72));
+float finger(vec2 p, vec4 f) {
+	vec2 d = p - f.xy; d = vec2(f.z * d.x + f.w * d.y, f.z * d.y - f.w * d.x);
+	float r = length(d * vec2(1.0, 0.72)); if (r >= 0.0075) return 0.0;      // no finger here, no ridges
 	return smoothstep(0.0075, 0.0045, r) * (0.55 + 0.45 * sin(length(d + vec2(0.0, 0.004)) * 9000.0));
 }
 
@@ -85,10 +91,7 @@ void fragment() {
 	vec2 m = UV * vec2(res.x / res.y, 1.0);
 	float prints = 0.0; float wipe = 0.0;
 	if (smudge > 0.01) {
-		for (int i = 0; i < 7; i++) {
-			vec2 at = vec2(hash(vec2(float(i), 2.0)), 0.25 + 0.7 * hash(vec2(float(i), 5.0))) * vec2(res.x / res.y, 1.0);
-			prints += finger(m * 0.4, at * 0.4, hash(vec2(float(i), 9.0)) * 2.0 - 1.0);
-		}
+		for (int i = 0; i < 7; i++) prints += finger(m * 0.4, tip[i]);
 		// short swipes, all leaning the way a right hand moves, and the broad bows of a cloth
 		vec2 w = mat2(vec2(0.940, 0.342), vec2(-0.342, 0.940)) * spot;
 		float swipe = smoothstep(0.70, 0.90, noise(w * vec2(75.0, 9.0) + 11.0)) * (0.5 + 0.5 * noise(w * vec2(900.0, 25.0)));
