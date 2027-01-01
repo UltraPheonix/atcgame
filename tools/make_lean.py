@@ -183,7 +183,15 @@ def rooms(path, feet, seats=()):
         t = tris(n).astype(float); was = len(t); y = t[:, :, 1]
         air = Air(t, [f for f in feet if y.min() - .5 < f[0] < y.max()], True); g = proof(t, unseen(t, air), air, suns); g &= ~behind(t, g, air)      # alone: the sun comes from outside, and much that hides a wall from us throws no shadow or is not drawn
         q = cut(out[n], g); p, i = light(q["POSITION"], q["i"]); out[n] = {"POSITION": p, "i": i}; print(f"    {n}: {was} -> {len(i) // 3}")
-    out = pieces(outside(out, whole, feet), feet, seats); extra["lean"] = 1; mm.save(path, js, out); print(f"    {won} faces out, {had // 1024} -> {os.path.getsize(path) // 1024} KB, {time.time() - t0:.0f} s")
+    out = pieces(quarters(outside(out, whole, feet)), feet, seats); extra["lean"] = 1; mm.save(path, js, out); print(f"    {won} faces out, {had // 1024} -> {os.path.getsize(path) // 1024} KB, {time.time() - t0:.0f} s")
+
+def quarters(out, n="cab__shade"):
+    """The shadow of the top room in four, north, east, south and west: each split of the sun's map leaves out what cannot throw its shadow into the picture. Every thing stays whole, and what is
+    longer than three metres (floor, ceiling, walls) is in the first: a cut through a wall would let the sun in."""
+    if n not in out: return out
+    p = out[n]; lo, hi = sizes(p["POSITION"], p["i"]); m = (lo + hi) / 2; k = (np.degrees(np.arctan2(m[:, 0], -m[:, 2])) + 45) // 90 % 4; k[(hi - lo).max(1) > 3] = 0
+    for s in range(4): out[n + (f"__{s + 1}" if s else "")] = cut(p, k != s)
+    return out
 
 def outside(out, whole, feet):
     """The outside of the tower: what hangs far below the cab is a mesh of its own, and three light ones throw the shadow."""
@@ -224,10 +232,10 @@ def main(what, again):
         if f.split("/")[0] in what or os.path.basename(f) in what: rooms(A + f, feet, SEATS.get(f, ()))
     if "tower" in what or "chair" in what: casts(A + "tower/tower.glb", {"dyn_chair"}, QUIET, again=again)
     if "out" in what: # nobody comes nearer than thirty metres to the building at the foot; what hangs on the tower is thin
-        dull = set(re.findall(r'"(\w+)"', re.search(r"const NO_SHADE := \[(.*?)\]", open(ROOT + "/airfield/af_tower_out.gd").read()).group(1))); casts(A + "tower_out/base.glb", None, dull, .05, again, "base", far); casts(A + "tower_out/skin.glb", None, dull, .006, again, "skin")
-    if "airfield" in what: # from tests/airfield_shade_test.gd; nobody comes nearer than fifty metres, where a dot of the shadow is 15 cm
+        dull = set(re.findall(r'"(\w+)"', re.search(r"const NO_SHADE := \[(.*?)\]", open(ROOT + "/airfield/af_tower_out.gd").read()).group(1))); casts(A + "tower_out/base.glb", None, dull, .02, again, "base", far); casts(A + "tower_out/skin.glb", None, dull, .006, again, "skin")
+    if "airfield" in what: # from tests/airfield_shade_test.gd; nobody comes nearer than fifty metres, where a dot of the shadow is 15 cm; a low sun makes five of every centimetre
         d = next(a.split("=")[1] for a in sys.argv if a.startswith("--from=")); out = {}
-        for f in sorted(f for f in os.listdir(d) if f.endswith(".points")): n = f[:-7]; i = np.fromfile(f"{d}/{n}.faces", np.int32).astype(np.uint32); q, j = far(np.fromfile(f"{d}/{n}.points", np.float32).reshape(-1, 3), i, .08); out[n + "__shade"] = {"POSITION": q, "i": j}; print(f"  {n}: {len(i) // 3} -> {len(j) // 3}")
+        for f in sorted(f for f in os.listdir(d) if f.endswith(".points")): n = f[:-7]; i = np.fromfile(f"{d}/{n}.faces", np.int32).astype(np.uint32); q, j = far(np.fromfile(f"{d}/{n}.points", np.float32).reshape(-1, 3), i, .03); out[n + "__shade"] = {"POSITION": q, "i": j}; print(f"  {n}: {len(i) // 3} -> {len(j) // 3}")
         mm.save(A + "airfield/shade.glb", {"asset": {"version": "2.0", "generator": "tools/make_lean.py"}}, out)
     if "desks" in what: casts(A + "tower/station_desk_two.glb", None, QUIET, again=again); casts(A + "boss/boss_desk.glb", {"desk", "chair", "handset", "handset_red", "stick"}, QUIET - {"steel"}, again=again)
 

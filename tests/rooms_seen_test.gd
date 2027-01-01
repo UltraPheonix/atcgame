@@ -8,7 +8,9 @@ var solid := {}
 func run() -> Array:
 	var tree: SceneTree = Engine.get_main_loop(); await tree.process_frame
 	var root: Node = load("res://assets/tower/tower.glb").instantiate(); var by := {}
-	for mi: MeshInstance3D in root.find_children("*__shade", "MeshInstance3D", true, false): solid[String(mi.name).get_slice("__", 0)] = mi.mesh.generate_triangle_mesh()
+	var thick := {}
+	for mi: MeshInstance3D in root.find_children("*__shade*", "MeshInstance3D", true, false): var g := String(mi.name).get_slice("__", 0); var v: PackedVector3Array = thick.get(g, PackedVector3Array()); v.append_array(mi.mesh.get_faces()); thick[g] = v
+	for g: String in thick: solid[g] = TriangleMesh.new(); solid[g].create_from_faces(thick[g])
 	for g in ["cab", "radar", "stair"]: if not solid.has(g): f.append("tower.glb has no shadow mesh for " + g + ": run tools/make_merge.py")
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false): var g := String(mi.name).get_slice("__", 0); if not by.has(g): by[g] = {}; by[g][String(mi.name).get_slice("__", 1)] = true
 	for g in by: for fam in TowerMaterials.FAMILY: for m in TowerMaterials.FAMILY[fam]: if by[g].has(m) and by[g].has("fam_" + fam): f.append("%s__%s is not in the mesh of its family" % [g, m])
