@@ -74,6 +74,7 @@ func _cab() -> void:
 	if a.has("q"): Settings.data["gfx/preset"] = a.q
 	RenderingServer.render_loop_enabled = false          # nothing is drawn while it waits (needs --fixed-fps; take it out if the game gets GPU particles)
 	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": a.get("mods", "world,airfield,aircraft,tower,systems,field,interior,player,boss")}; tree.root.add_child(main); for i in 6: await tree.process_frame
+	if a.has("lite"): await PictureLite.apply(tree, a.lite)
 	BossMode.demo(float(a.get("wait", "400")), {"seed": 3, "boss_bot": a.get("bot", "trust"), "hour": float(a.get("hour", "16.5"))}); Sim.running = false; p = Game.player; t = Game.tower; for i in 60: await tree.process_frame
 	p.go_to_position(&"BOSS"); for i in 90: await tree.process_frame
 	var c: TowerChair = t.chairs[&"BOSS"]; p.sit(c); for i in 90: await tree.process_frame
