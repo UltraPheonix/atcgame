@@ -32,7 +32,7 @@ func run() -> Array:
 		if TowerCameras.in_sight(a): continue
 		Game.selected = a; cams._watch("follow"); check(cams.target != a.callsign, "%s is selected but too far, and still followed" % a.callsign); break
 	Game.selected = null; Sim.wx.vis_sm = 0.1; check(TowerCameras._interesting() == null or TowerCameras.in_sight(TowerCameras._interesting()), "follows a plane inside the fog")
-	_often(cams)
+	_often(cams); await _light(cams, room)
 	main.queue_free(); await tree.process_frame
 	return f
 
@@ -46,5 +46,19 @@ func _often(c: TowerCameras) -> void:
 			c._process(1.0 / 60.0); t += 1.0 / 60.0
 		var per: float = (c.filmed.values().reduce(func(a: int, b: int) -> int: return a + b, 0) - was) / 20.0; print("FILMS %.1f a second for %s" % [per, q[0]])
 		check(per <= q[1] * 1.06 + 0.05 and per >= q[1] * 0.88 - 0.05, "%s: %.1f pictures a second instead of %.1f" % [q[0], per, q[1]])
+
+## The light of the equipment room in its last picture is the one that is there now: switched off by hand, after a power cut, and when the generator has taken over
+func _light(c: TowerCameras, room: SystemRoom) -> void:
+	var tree := Engine.get_main_loop() as SceneTree; var b: Building = Game.building; var shot := [Vector3.ZERO]; var now := func() -> Vector3: return Vector3(room._light.x, room._light.y, 0.0)
+	var wait := func(secs: float) -> void:
+		for i in int(secs * 60.0):
+			var n: int = c.filmed.get("equipment", 0); c.view("equipment"); c._process(1.0 / 60.0); if c.filmed.get("equipment", 0) != n: shot[0] = now.call()
+			await tree.process_frame
+	var same := func(what: String) -> void: check(shot[0].distance_to(now.call()) < 0.15, "%s: the picture of the equipment room shows the light %.1v, and it is %.1v" % [what, shot[0], now.call()])
+	await wait.call(12.0); same.call("at first"); var lit: Vector3 = now.call()
+	room.put("room_light", false); await wait.call(8.0); check(now.call().x < 0.1 and lit.x > 0.5, "the switch does nothing"); same.call("light switched off"); room.put("room_light", true); await wait.call(8.0); same.call("light switched on")
+	b.fail_mains(); await wait.call(8.0); same.call("power cut"); for i in 6: await wait.call(5.0)
+	check(b.on_gen, "the generator has not taken over"); same.call("on the generator"); b.restore_mains(); for i in 6: await wait.call(5.0)
+	same.call("electricity is back")
 
 func _state(room: SystemRoom) -> Array: return room._room_hw.filter(func(n: Node3D) -> bool: return n != room._probe).map(func(n: Node3D) -> bool: return n.is_visible_in_tree())

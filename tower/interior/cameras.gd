@@ -121,7 +121,7 @@ func _first() -> Array:
 	if best == "": return []
 	return [best, age, 1.0 / RATE if live.size() == 1 else live.size() / RATE_MANY]
 
-## What one could notice in the picture of the equipment room: power, computers, smoke, the door, and who walks about in there
+## What one could notice in the picture of the equipment room: power, light, computers, smoke, the door, and who walks about in there
 var _seen_there := ""
 ## The dearest picture of all, a room full of machines: only when something has changed there
 func _due() -> bool:
@@ -131,7 +131,7 @@ func _equipment() -> String:
 	var b: Building = Game.building; if b == null: return ""
 	var sys: Node = Game.main.mods.get("systems") if Game.main != null and "mods" in Game.main else null; var room: Variant = sys.get("room") if is_instance_valid(sys) else null; var o := [b.mains, b.main_breaker, b.gen_volts > 180.0, b.alarms.size()]
 	for s in b.SERVERS: o.append(b.servers[s].state)
-	if is_instance_valid(room): o.append(room.door_open())
+	if is_instance_valid(room): o.append_array([room.door_open(), roundi(room._light.x * 3.0), roundi(room._light.y * 3.0)])      # the tubes, which have a switch and a breaker of their own, and the emergency lamps
 	if People.it != null: for p: Coworker in People.it.all.values(): if p.at.distance_to(SPOTS.equipment[1] - Airport.TOWER_POS) < 6.0: o.append(Vector3i(p.at * 2.0))
 	return str(o)
 
