@@ -25,6 +25,7 @@ func _find(n: Node) -> void:
 func _text(p: PanelCommon) -> Array:
 	var l := [_once(words.get(p, [0, []])[1])]
 	if "board" in p and p.board != null: l.append(_once(words.get(p.board, [0, []])[1]))
+	for c in p.get_children(): if c is UiKit.Layer: l.append(_once(words.get(c, [0, []])[1]))      # rows that are drawn on their own (panels/voice.gd)
 	return l
 ## A page that is drawn twice within one frame has written all its words twice: that is the same page
 static func _once(l: Array) -> Array: var h := l.size() / 2; return l.slice(0, h) if h > 0 and l.size() % 2 == 0 and l.slice(0, h) == l.slice(h) else l

@@ -17,9 +17,12 @@ var _repeat := {}                        ## message that is played again
 var _repeat_t := 0.0
 var _speaker: RadioSpeaker
 var _key := ""
+var _glass := {}                         ## desk -> the layer of its row, and "log": the seconds until the next landing run in one row, the other five and the log stand still
+var _log_t := 0.0
+var _log_of := 0
 
 func build() -> void:
-	rate = 0.2; picked = position_id; own_clock()
+	rate = 0.2; picked = position_id; own_clock(); for n in [&"DEL", &"GND", &"TWR", &"APP", "guard", &"GUARD", "last", "log"]: _glass[n] = UiKit.Layer.on(self)      # one over the other: the frame of a chosen row ends under the next headline
 	mouse_exited.connect(func(): _hot = &""; tick(0.0)); Bus.radio_message.connect(func(_m): soon()); Bus.staffing_changed.connect(func(): tick(0.0))
 	if Radio.get("voices") != null and DisplayServer.get_name() != "headless": _speaker = RadioSpeaker.new(); _speaker.voices = Radio.voices; add_child(_speaker)
 
@@ -72,7 +75,11 @@ func guard_call() -> Dictionary:
 		if Sim.time - m.time > 90.0: break
 		if m.from == "PILOT" and _distress(m): return m
 	return {}
-static func _distress(m: Dictionary) -> bool: var t := str(m.text).to_lower(); return t.contains("mayday") or t.contains("pan-pan")
+static var _cries := {}                  ## text -> is it a cry for help: the log asks for some two hundred of them every time
+static func _distress(m: Dictionary) -> bool:
+	var s := str(m.text); if _cries.has(s): return _cries[s]
+	if _cries.size() > 600: _cries.clear()
+	var t := s.to_lower(); _cries[s] = t.contains("mayday") or t.contains("pan-pan"); return _cries[s]
 
 # ------------------------------------------------------------------ what is true now
 func tick(d: float) -> void:
@@ -84,6 +91,7 @@ func tick(d: float) -> void:
 			if not c.is_empty(): _speaker.open(_key, float(RadioCast.of_message(_repeat).get("pitch", 1.0)), c.length + 0.5, false, true, RadioCast.scene(Sim.by_id(int(_repeat.get("ac_id", -1))), _repeat.get("from", "") != "PILOT")); _key = ""; _repeat_t = 0.0
 			elif Radio.voices.has_failed(_key): _key = ""
 		if _repeat_t > maxf(3.0, float(_repeat.get("dur", 3.0))): _repeat = {}
+	_log_t -= d; if not _out_of_sight(): _look_at_rows()
 	again()
 
 ## The cells of one row: who, what happens there, how loud, and whether you hear it.
@@ -111,20 +119,25 @@ func said(most: int) -> Array:
 	for n in _notes.slice(-4): l.append({"time": n.time, "pos": n.pos, "text": n.text, "pilot": false, "id": -1, "note": true})
 	l.sort_custom(func(a, b): return a.time < b.time); return l.slice(-most)
 
-func look() -> Variant:
-	var l := [picked, says, _hot, Radio.log.size(), Radio.log[-1].time if not Radio.log.is_empty() else 0.0, _notes.size(), Game.selected, _repeat.get("time", -1.0), Game.active_position, _spare(), _in_room(), PanelCommon.radio_fault(position_id), Sim.aircraft.size()]
-	for p in ORDER: l.append(_cells(p))
-	return l
+func find() -> Variant: return [says, _spare(), _in_room(), PanelCommon.radio_fault(position_id), [&"DEL", &"GND", &"TWR", &"APP"].filter(hears).size()]
+func look() -> Variant: return found()
 
 # ------------------------------------------------------------------ the page
 func paint() -> void:
-	var n := [&"DEL", &"GND", &"TWR", &"APP"].filter(func(p): return hears(p)).size(); var dead := PanelCommon.radio_fault(position_id)
-	UiKit.top(self, size.x, "All radios", says if says != "" else (dead if dead != "" else "You hear %d of 4 desks" % n), 1.0, UiKit.WAIT if says != "" else (UiKit.BAD if dead != "" else UiKit.DIM)); var y := UiKit.TOP_H; _rows.clear()
+	var q: Array = found(); var note: String = q[0]; var dead: String = q[3]; var y := UiKit.TOP_H
+	UiKit.top(self, size.x, "All radios", note if note != "" else (dead if dead != "" else "You hear %d of 4 desks" % q[4]), 1.0, UiKit.WAIT if note != "" else (UiKit.BAD if dead != "" else UiKit.DIM))
+	UiKit.headline(self, y, size.x, "The four desks", "", "%s radio, %s" % ["standby" if q[1] else "main", "loudspeaker" if q[2] else "headset"])
+	_glass.guard.put(_headline, [y + UiKit.BAY_H + ROW * 4.0, size.x, "Emergency radio", ""]); _glass.last.put(_headline, [y + UiKit.BAY_H * 2.0 + ROW * 5.0, size.x, "Said last", "on every desk you hear"]); _log_t = 0.0; _look_at_rows()
+static func _headline(ci: CanvasItem, y: float, w: float, strong: String, word: String) -> void: UiKit.headline(ci, y, w, strong, word)
+## The rows and the log, each on its own layer: what has not changed is not drawn again
+func _look_at_rows() -> void:
+	_rows.clear(); var y := UiKit.TOP_H + UiKit.BAY_H
 	for p in ORDER:
-		if p == &"DEL": UiKit.headline(self, y, size.x, "The four desks", "", "%s radio, %s" % ["standby" if _spare() else "main", "loudspeaker" if _in_room() else "headset"]); y += UiKit.BAY_H
-		if p == &"GUARD": UiKit.headline(self, y, size.x, "Emergency radio"); y += UiKit.BAY_H
-		var r := Rect2(0, y, size.x, ROW); UiKit.row(self, r, _cells(p), {"side": UiKit.DEP if p == position_id else "", "on": p == picked, "hot": p == _hot}); _rows.append([r, p]); y += ROW
-	UiKit.headline(self, y, size.x, "Said last", "on every desk you hear"); y += UiKit.BAY_H; _log(y + 10.0, size.y - y - 16.0)
+		if p == &"GUARD": y += UiKit.BAY_H
+		var r := Rect2(0, y, size.x, ROW); _glass[p].put(UiKit.row, [r, _cells(p), {"side": UiKit.DEP if p == position_id else "", "on": p == picked, "hot": p == _hot}, 1.0]); _rows.append([r, p]); y += ROW
+	var of := hash([Radio.log.size(), Radio.log[-1].time if not Radio.log.is_empty() else 0.0, _notes.size(), Game.selected, _repeat.get("time", -1.0), ORDER.map(hears), size])      # something new: at once. Otherwise once a second, a plane may have another colour
+	if of == _log_of and _log_t > 0.0: return
+	_log_of = of; _log_t = 1.0; y += UiKit.BAY_H; _log(y + 10.0, size.y - y - 16.0)
 
 func _log(y: float, room: float) -> void:
 	var fs := UiKit.S_HEARD; var lh := fs * 1.33; var out := []; var w := size.x - 236.0; var l := said(16); l.reverse(); _lines.clear()
@@ -132,16 +145,21 @@ func _log(y: float, room: float) -> void:
 		var t := UiKit.wrap(PanelCommon.full_freqs(m.text), w, fs); var need := t.size() * lh + 8.0
 		if need > room: break
 		out.append([m, t]); room -= need
-	if out.is_empty(): UiKit.label(self, Rect2(UiKit.SIDE, y, 500, 32), "Nothing said yet", UiKit.S_FACT, UiKit.FAINT); return
+	var rows := []
 	for i in range(out.size() - 1, -1, -1):
 		var m: Dictionary = out[i][0]; var who: Aircraft = Sim.by_id(m.id) if m.id >= 0 else null; var col := UiKit.DIM; var h: float = out[i][1].size() * lh + 8.0
 		if m.note: col = UiKit.GO
 		elif m.pilot: col = UiKit.ON if i == 0 else (UiKit.ac_color(who).lerp(UiKit.TEXT, 0.25) if who != null else UiKit.TEXT)
 		elif i == 0: col = UiKit.TEXT
-		if who != null and who == Game.selected or not _repeat.is_empty() and m.get("m") == _repeat: draw_rect(Rect2(0, y - 3.0, size.x, h - 1.0), UiKit.UP2)
-		UiKit.text(self, Vector2(UiKit.SIDE, y + fs), PanelCommon.clock_at(m.time), UiKit.S_SMALL, UiKit.FAINT); UiKit.text(self, Vector2(88, y + fs), "Phone" if m.note else desk_name(m.pos), UiKit.S_SMALL, UiKit.DIM if m.pos == position_id and not m.note else UiKit.FAINT)
-		_lines.append([Rect2(0, y - 3.0, size.x, h), m.id]); for t in out[i][1]: UiKit.text(self, Vector2(184, y + fs), t, fs, col); y += lh
-		y += 8.0
+		rows.append([Rect2(0, y - 3.0, size.x, h), who != null and who == Game.selected or not _repeat.is_empty() and m.get("m") == _repeat, PanelCommon.clock_at(m.time), "Phone" if m.note else desk_name(m.pos), m.pos == position_id and not m.note, out[i][1], col]); _lines.append([rows[-1][0], m.id]); y += h
+	_glass.log.put(_draw_log, [y, rows])
+static func _draw_log(ci: CanvasItem, y0: float, rows: Array) -> void:
+	if rows.is_empty(): UiKit.label(ci, Rect2(UiKit.SIDE, y0, 500, 32), "Nothing said yet", UiKit.S_FACT, UiKit.FAINT); return
+	var fs := UiKit.S_HEARD; var lh := fs * 1.33
+	for q: Array in rows:
+		var r: Rect2 = q[0]; var y := r.position.y + 3.0; if q[1]: ci.draw_rect(Rect2(r.position, r.size - Vector2(0, 1)), UiKit.UP2)
+		UiKit.text(ci, Vector2(UiKit.SIDE, y + fs), q[2], UiKit.S_SMALL, UiKit.FAINT); UiKit.text(ci, Vector2(88, y + fs), q[3], UiKit.S_SMALL, UiKit.DIM if q[4] else UiKit.FAINT)
+		for t in q[5]: UiKit.text(ci, Vector2(184, y + fs), t, fs, q[6]); y += lh
 
 func _gui_input(e: InputEvent) -> void:
 	if not (e is InputEventMouse): return
