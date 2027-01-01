@@ -12,12 +12,17 @@ class More extends "res://core/bench.gd":
 		var sh: Shader = load(d[0]); if on: sh.code = _keep[d[0]]; return true
 		_keep[d[0]] = sh.code; var c := sh.code; for i in range(1, d.size(), 2): if not c.contains(d[i]): bad.append("not in %s: %s" % [d[0], d[i]]); c = c.replace(d[i], d[i + 1])
 		sh.code = c; return true
-	## --pairs=3: every switch is measured right beside its own "with", three times by turns, so that what drifts (the sun, a camera that films, the heat of the computer) falls out
+	## --pairs=3: every switch is measured right beside its own "with", three times by turns, so that what drifts (the sun, a camera that films, the heat of the computer) falls out; --shots=FOLDER keeps a picture of each
 	func _pairs(view: String, off: PackedStringArray) -> void:
 		for w in off:
 			var with := PackedFloat32Array(); var without := PackedFloat32Array(); var n := int(a.get("pictures", "40")); var m := Meter.new(vp)
-			for i in int(a.pairs): await m.run(n, 4); with.append_array(m.frame); _switch(w, false); await m.run(n, 4); without.append_array(m.frame); _switch(w, true)
+			for i in int(a.pairs):
+				await m.run(n, 4); with.append_array(m.frame); if i == 0: _shot(view + "__with");
+				_switch(w, false); await m.run(n, 4); without.append_array(m.frame); if i == 0: _shot(view + "__" + w);
+				_switch(w, true)
 			_say("PAIR %-8s %-52s %6.2f  %6.2f  (%+.2f)" % [view, w, Meter.at(with, 0.4), Meter.at(without, 0.4), Meter.at(without, 0.4) - Meter.at(with, 0.4)])
+	func _shot(n: String) -> void:
+		if a.has("shots"): DirAccess.make_dir_recursive_absolute(a.shots); vp.get_texture().get_image().save_png("%s/%s.png" % [a.shots, n.replace("*", "")])
 	func _views(level: String) -> void:
 		if not a.has("pairs"): await super(level); return
 		var off: String = a.get("off", ""); a.off = ""; var want: PackedStringArray = a.get("views", "tower").split(","); var was: String = a.get("pictures", "40")
