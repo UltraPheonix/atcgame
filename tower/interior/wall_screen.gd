@@ -69,13 +69,13 @@ func _process(d: float) -> void:
 	if mode == "cctv" and get_meta("panel_id", "") == "wall_cctv" and not grid and _clock - _touched > CCTV_REST:
 		_turned += d
 		if _turned > CCTV_TURN: _turned = 0.0; _step(1)
-	_t -= d
+	_t -= d; _slow -= d
 	if _t > 0.0 or (_screen and not _screen.seen()): return
 	if not Turns.may(_cost, _waits): _waits += d; return
 	_waits = 0.0; _t = {"wind": 0.12, "cctv": 0.1, "airspace": 0.25}.get(mode, 0.5)
 	if mode != "wind": queue_redraw(); return
 	_needle = Sim.wx.wind_dir if _needle < 0.0 else fposmod(_needle + Units.turn(_needle, Sim.wx.wind_dir) * 0.25, 360.0)
-	_slow -= 0.12; var all := _slow <= 0.0; if all: _slow = 0.5
+	var all := _slow <= 0.0; if all: _slow = 0.5      # counted by the clock and not by turns: a screen far away or just woken has few of them, and its warning must not be an old one
 	_see_wind(all)
 
 func _gui_input(e: InputEvent) -> void:

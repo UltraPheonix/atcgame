@@ -48,7 +48,7 @@ func low() -> float: return LOW[panel.position_id]
 
 ## All that the call depends on.
 func _key() -> Array:
-	var a: Aircraft = panel.ac(); return [a.id if a != null else -1, a.controller if a != null else &"", panel.mine(), hash(brain.stack), brain._sig, page(), brain.editing, brain.blank, brain.entry, _alone, brain.help()]
+	var a: Aircraft = panel.ac(); return [a.id if a != null else -1, a.controller if a != null else &"", panel.mine(), hash(brain.stack), brain._sig, page(), brain.editing, brain.blank, brain.entry, _alone, brain.help(), Game.is_player(panel.position_id)]
 func _low_shows() -> Array:
 	var a: Aircraft = panel.ac(); var gate: Array = [Gate.picked, Gate.said(), Gate.state(Gate.picked) if Gate.picked != "" else "", Gate.held(a), Gate.icy(a), Gate.shut(a.stand) if a != null and a.stand != "" else false] if panel.position_id in [&"GND", &"DEL"] else []
 	return [_key(), str(half), _from, _why[0], gate, PanelCommon.crew(a) if a != null else [], int(Sim.time * 0.5) if brain.current_slot().get("kind", "") == "traffic" or a == null else 0]
