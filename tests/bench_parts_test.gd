@@ -4,33 +4,6 @@ extends "res://tests/bench_test.gd"
 class More extends "res://core/bench.gd":
 	## another text for a shader while it is measured: [path, from, to, from, to ...]
 	const CODE := {
-		"trees_edge": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
-		"trees_solid": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", "", "ALPHA_SCISSOR_THRESHOLD = 0.42;", "", "ALPHA = ", "float al = ", "ALPHA *=", "al *=", "if (ALPHA < 0.42) discard;", ""],
-		"trees_none_drawn": ["res://world/trees.gdshader", "v_sun = cloud_shade(o.xz);", "v_sun = cloud_shade(o.xz); VERTEX = vec3(0.0, -900.0, 0.0);"],      # only the corners are worked out
-		"trees_gone": ["res://world/trees.gdshader", "vec2 gx = dFdx(UV)", "discard; vec2 gx = dFdx(UV)"],                             # every card is put on the screen, nothing is painted
-		"trees_unlit": ["res://world/trees.gdshader", "alpha_to_coverage, ", "unshaded, ", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
-		"trees_noshade": ["res://world/trees.gdshader", "specular_disabled;", "specular_disabled, shadows_disabled;"],
-		"trees_noamb": ["res://world/trees.gdshader", "specular_disabled;", "specular_disabled, ambient_light_disabled;"],
-		"trees_blank": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode world_vertex_coords; void vertex() { VERTEX = vec3(0.0, -900.0, 0.0); }"],
-		"trees_plain": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); }"],
-		"trees_nolod": ["res://world/trees.gdshader", "v_sun = cloud_shade(o.xz);", "v_sun = 1.0;"],
-		"p_light": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); } void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI; } "],
-		"p_vary": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; varying flat vec3 v_r; varying flat vec3 v_f; varying flat vec4 v_c; varying float v_h; varying vec3 v_s; void vertex() { v_r = VERTEX; v_f = VERTEX.zxy; v_c = INSTANCE_CUSTOM; v_h = UV.y; v_s = VERTEX.xxy; } void fragment() { ALBEDO = v_r * v_f + v_c.rgb + v_h + v_s; }"],
-		"p_scissor": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); ALPHA = UV.x; ALPHA_SCISSOR_THRESHOLD = 0.3; }"],
-		"p_cover": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled, alpha_to_coverage; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); ALPHA = UV.x; ALPHA_SCISSOR_THRESHOLD = 0.3; ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0); }"],
-		"p_discard": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); if (UV.x < 0.3) discard; }"],
-		"p_ao": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); AO = 0.6; AO_LIGHT_AFFECT = 0.5; }"],
-		"p_turn": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled, world_vertex_coords; void vertex() { vec3 o = MODEL_MATRIX[3].xyz; float w = length(MODEL_MATRIX[0].xyz); float h = length(MODEL_MATRIX[1].xyz); vec3 f = CAMERA_POSITION_WORLD - o; f.y = 0.0; f = normalize(f + vec3(1e-5, 0.0, 0.0)); vec3 r = vec3(f.z, 0.0, -f.x); VERTEX = o + r * (UV.x - 0.5) * w + vec3(0.0, 1.0 - UV.y, 0.0) * h; NORMAL = f; } void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); }"],
-		"t_nolight": ["res://world/trees.gdshader", "@light", ""],
-		"t_nolight_noedge": ["res://world/trees.gdshader", "@light", "", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
-		"e_same": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
-		"e_light_simple": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", "", "@light", "void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI; }"],
-		"e_light_sun": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", "", "@light", "void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI * (LIGHT_IS_DIRECTIONAL ? v_sun : 1.0); }"],
-		"e_light_noatt": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", "", "(LIGHT_IS_DIRECTIONAL ? mix(1.0, ATTENUATION, 0.85) : ATTENUATION)", "ATTENUATION"],
-		"e_nodiscard": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", "", "if (ALPHA < 0.42) discard;", ""],
-		"e_noao": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", "", "AO = 0.45 + 0.55 * smoothstep(0.0, 0.7, v_h); AO_LIGHT_AFFECT = 0.55;", ""],
-		"s_nodiscard": ["res://world/trees.gdshader", "if (ALPHA < 0.42) discard;", ""],
-		"s_nosway": ["res://world/trees.gdshader", "sin(sway * (1.3", "sin(3.0 * (1.3"],
 		"plant_edge": ["res://airfield/plant.gdshader", ", alpha_to_coverage", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * tex_px;", ""],
 	}
 	func _code(d: Array, on: bool) -> bool:

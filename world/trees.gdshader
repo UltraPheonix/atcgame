@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, world_vertex_coords, alpha_to_coverage, specular_disabled;
+render_mode cull_disabled, world_vertex_coords, specular_disabled;
 // Impostor trees and woodland edges (atlas from tools/make_world_trees.py). One quad each, turned to the viewer (or to the light in shadow passes).
 #include "res://world/land_common.gdshaderinc"
 global uniform float g_wetness;
@@ -30,7 +30,7 @@ void fragment() {
 	vec2 gx = dFdx(UV), gy = dFdy(UV); float gl = max(length(gx), length(gy)) * 2048.0; float lim = min(1.0, 14.0 / max(gl, 1e-4)); gx *= lim; gy *= lim;
 	vec4 c = textureGrad(atlas, UV, gx, gy);
 	vec2 dx = gx * 2048.0, dy = gy * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(dx, dx), dot(dy, dy)) + 1e-6));
-	ALPHA = clamp(c.a * (1.0 + mip * 0.30), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.42; ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);
+	ALPHA = clamp(c.a * (1.0 + mip * 0.30), 0.0, 1.0); ALPHA_SCISSOR_THRESHOLD = 0.42;      // no second smoothing of the edges (alpha_to_coverage): 1.3 ms of every picture on an M4 Max, and no difference to be seen
 	float crown = 1.0;
 	if (v_s.z > 0.5) { // woodland seen from afar: every crown keeps its own height, rounding and tone when the leaves are too small to draw
 		float far = smoothstep(1.0, 2.6, mip); float w = v_s.x / (v_s.z > 1.5 ? 0.26 : 0.44) + v_c.z * 61.0; float id = floor(w); float r = fract(sin(id * 12.9898 + v_c.z * 78.2) * 43758.5453); float f = abs(fract(w) * 2.0 - 1.0);
