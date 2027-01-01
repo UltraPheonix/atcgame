@@ -8,7 +8,7 @@ class Holder extends Node3D:             ## stands for core/panel_screen.gd
 	func in_sight() -> bool: return sight
 	func hidden() -> bool: return not sight
 const FAR := 42                           ## pictures in core/panel_screen.gd FAR_EVERY
-const TOUCH := ["hits", "_hits", "_rows", "_lines", "_targets", "targets", "_spots", "_keys"]
+const TOUCH := ["hits", "_hits", "_hits_c", "_hits_l", "hits_dock", "hits_still", "rows", "_rows", "_lines", "_targets", "targets", "_keys", "keys"]
 var fails: Array = []
 var tree: SceneTree
 var main: Node
