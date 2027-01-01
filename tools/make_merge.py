@@ -111,7 +111,7 @@ def save(path, j, out):
         if kind == "VEC3" and target == 34962: d["min"], d["max"] = a.min(0).tolist(), a.max(0).tolist()
         js["accessors"].append(d); return len(js["accessors"]) - 1
     for n, p in out.items():
-        i = p["i"].reshape(-1, 1).astype(np.uint16 if len(p["POSITION"]) < 65535 else np.uint32); m = n.partition("__")[2]; mats.setdefault(m, len(mats)); at = {k: put(np.ascontiguousarray(v), "VEC%d" % v.shape[1], 34962, k.startswith("COLOR") and v.dtype != np.float32) for k, v in p.items() if k != "i"}
+        i = p["i"].reshape(-1, 1).astype(np.uint16 if len(p["POSITION"]) < 65535 else np.uint32); m = n.split("__")[1]; mats.setdefault(m, len(mats)); at = {k: put(np.ascontiguousarray(v), "VEC%d" % v.shape[1], 34962, k.startswith("COLOR") and v.dtype != np.float32) for k, v in p.items() if k != "i"}
         js["meshes"].append({"name": n, "primitives": [{"attributes": at, "indices": put(i, "SCALAR", 34963), **({"material": mats[m]} if "materials" in j else {})}]}); js["nodes"].append({"name": n, "mesh": len(js["meshes"]) - 1})
     if "materials" in j: js["materials"] = [{"name": m, "doubleSided": True} for m in mats]
     else: del js["materials"]

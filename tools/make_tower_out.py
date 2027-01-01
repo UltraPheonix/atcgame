@@ -2,7 +2,7 @@
 shaft and the drum (fins, letters, aerials, cable tray, lights).
    python3 tools/make_tower_out.py      -> assets/tower_out/base.glb, assets/tower_out/skin.glb
 Origin = the foot of the tower on the ground, y up, -z north (the apron). Materials are only names: airfield/af_tower_out.gd dresses them.
-Afterwards: import, then godot --headless --script res://airfield/bake_shade.gd joins what throws a shadow into one mesh for each file."""
+tools/make_lean.py adds one light mesh to each file that throws the shadow of all of it."""
 import math, os, random, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from make_tower_lib import *
@@ -222,3 +222,4 @@ def export(name, fn):
     print(name, "tris", tri_count(obs), "parts", len(obs), os.path.getsize(path) // 1024, "KB", flush=True)
 
 export("base", building); export("skin", skin)
+import make_lean; make_lean.main(["out"], True)

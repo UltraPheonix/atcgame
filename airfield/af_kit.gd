@@ -125,10 +125,13 @@ func spread(nm: String) -> MeshInstance3D:
 	shade(); return node(nm, false)
 
 const SQUARE := 400.0
+const SHADES := "res://assets/airfield/shade.glb"
+static var gather := false              ## only tests/airfield_shade_test.gd puts the shade together, the game has it ready
 static var _shade := {}                ## square -> [points, indices, point -> index]
 
 ## Adds the triangles to the common shade, at every one of these places.
 func shade(at: Array = [Transform3D.IDENTITY]) -> void:
+	if not gather: return
 	for t: Transform3D in at:
 		var p := t * v
 		for i in range(0, ix.size(), 3):
@@ -138,14 +141,14 @@ func shade(at: Array = [Transform3D.IDENTITY]) -> void:
 				if k < 0: k = q[0].size(); q[0].append(o); q[2][o] = k
 				q[1].append(k)
 
-## Everything shade() has collected, as squares that only throw shadows. The sun's shadow reaches 1300 m in four steps: each step draws the few squares it covers
-## instead of every building, mast and trolley of the airport four times.
+## The shadow of everything that went into shade(), as squares that only throw shadows. The sun's shadow reaches 1300 m in four steps: each step draws the few squares it covers instead of every
+## building, mast and trolley of the airport four times. Ready in a file, lighter than the things themselves: no dot of the shadow map is smaller than 8 cm where they stand.
 static func shades() -> Node3D:
-	var root := Node3D.new(); root.name = "Shade"
-	for id: Vector2i in _shade:
-		var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = _shade[id][0]; a[Mesh.ARRAY_INDEX] = _shade[id][1]; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		var mi := MeshInstance3D.new(); mi.name = "Shade_%d_%d" % [id.x, id.y]; mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; root.add_child(mi)
-	_shade.clear(); return root
+	var root := Node3D.new(); root.name = "Shade"; if not ResourceLoader.exists(SHADES): push_warning("airfield: no " + SHADES); return root
+	var all: Node = (load(SHADES) as PackedScene).instantiate()
+	for mi: MeshInstance3D in all.find_children("*", "MeshInstance3D", true, false):
+		mi.owner = null; mi.get_parent().remove_child(mi); mi.name = String(mi.name).get_slice("__", 0); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; root.add_child(mi)
+	all.free(); return root
 
 ## Many copies of this mesh. xfs: Array[Transform3D], cols: tints (white = unchanged).
 func multi(nm: String, xfs: Array, cols := [], far := 0.0, shadow := true, shape: Mesh = null) -> MultiMeshInstance3D:
