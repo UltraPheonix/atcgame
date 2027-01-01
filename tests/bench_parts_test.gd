@@ -2,6 +2,16 @@ extends "res://tests/bench_test.gd"
 ## The speed test with many more things to switch, one step of the drawing each: --suite=bench_parts --blind --level=high --views=tower --off=aa_no_msaa,ssao_half,mod_aircraft,sh_glass
 ## a+b switches two at once, mod_X hides a whole module of core/main.gd, n_X the nodes with that name, sh_X everything whose shader has X in its path. Without a window it does nothing.
 class More extends "res://core/bench.gd":
+	## another text for a shader while it is measured: [path, from, to, from, to ...]
+	const CODE := {
+		"trees_edge": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
+		"trees_solid": ["res://world/trees.gdshader", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", "", "ALPHA_SCISSOR_THRESHOLD = 0.42;", "", "ALPHA = ", "float al = ", "ALPHA *=", "al *=", "if (ALPHA < 0.42) discard;", ""],
+		"plant_edge": ["res://airfield/plant.gdshader", ", alpha_to_coverage", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * tex_px;", ""],
+	}
+	func _code(d: Array, on: bool) -> bool:
+		var sh: Shader = load(d[0]); if on: sh.code = _keep[d[0]]; return true
+		_keep[d[0]] = sh.code; var c := sh.code; for i in range(1, d.size(), 2): if not c.contains(d[i]): bad.append("not in %s: %s" % [d[0], d[i]]); c = c.replace(d[i], d[i + 1])
+		sh.code = c; return true
 	## --pairs=3: every switch is measured right beside its own "with", three times by turns, so that what drifts (the sun, a camera that films, the heat of the computer) falls out
 	func _pairs(view: String, off: PackedStringArray) -> void:
 		for w in off:
@@ -23,6 +33,7 @@ class More extends "res://core/bench.gd":
 		if "+" in w:
 			var all := Array(w.split("+")); if on: all.reverse()
 			return all.all(func(x: String) -> bool: return _switch(x, on))
+		if CODE.has(w): return _code(CODE[w], on)
 		if w.begins_with("n_"): _set_all(Game.main.find_children(w.substr(2), "", true, false), "visible", false, on); return true
 		if w.begins_with("mod_"): _set_all(_mod(w.substr(4)), "visible", false, on); return true
 		if w.begins_with("sh_"): _set_all(_by(func(g: GeometryInstance3D) -> bool: return _shader(g, [w.substr(3)])), "visible", false, on); return true
