@@ -23,6 +23,7 @@ var want := ""                     ## what it waits for: "" or a key of SmallFie
 var want_at := 0.0
 var again_at := 0.0                ## then it asks once more
 var expect_at := -1.0              ## by then it should have said something
+var calling := false               ## wants to say something and waits until the frequency is free
 var cleared := false               ## to land, or for take-off
 var number := 0
 var long_way := false              ## flies on until somebody calls its turn

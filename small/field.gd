@@ -46,7 +46,7 @@ var _truck_at := 0.0
 
 # ================================================================== the day
 ## rate: planes in an hour. large: also the turboprops of Harborlink.
-func open(seed_no := 1, hour := 8.0, rate := 15.0, large := true) -> SmallField:
+func open(seed_no := 1, hour := 8.0, rate := 13.0, large := true) -> SmallField:
 	rng.seed = seed_no; t = hour * 3600.0; _wind_to = [wx.dir, wx.kt]; planes.clear(); plan.clear(); others.clear(); log.clear(); _queue.clear(); _soon.clear(); holder = ""; air_free = 0.0
 	_truck_at = t + rng.randf_range(900.0, 1500.0); var at := t + 240.0; var n := 0; var flight := 204
 	while at < (hour + 10.0) * 3600.0:
@@ -105,7 +105,7 @@ static func val(o: Dictionary, k: String) -> String:
 func _rwys() -> Array: return ["27", "09"]
 func _free_stands(a: SmallPlane) -> Array:
 	var size := 2 if a.turboprop else 1; var o := STANDS.keys().filter(func(s: String) -> bool: return STANDS[s][1] >= size and not planes.any(func(q: SmallPlane) -> bool: return q != a and q.stand == s))
-	return o if not o.is_empty() else STANDS.keys().filter(func(s: String) -> bool: return STANDS[s][1] >= size)
+	return o
 func _ahead(a: SmallPlane) -> Array: return planes.filter(func(q: SmallPlane) -> bool: return q != a and q.said.at >= 0.0 and q.phase in [&"join", &"downwind", &"base", &"final"])
 ## Behind a turboprop a small plane is told about the air it leaves behind.
 func _wake(a: SmallPlane) -> Variant:
@@ -136,7 +136,7 @@ func orders(id: String) -> Array:
 			if a.phase != &"downwind": o.append(_o("AROUND", "Go around", [c, "go around, climb to 1,000 feet, join %s downwind runway " % ("right" if a.rwy == "27" else "left"), slot("rwy", a.rwy, _rwys()), "."]))
 			o.append(where)
 		&"roll": o = [_o("EXIT", "Leave the runway at ..", [c, "leave the runway at ", slot("exit", a.exit, LINKS.keys()), "."]), _o("EXIT_FAST", "Hurry, one behind you", [c, "leave the runway at ", slot("exit", a.exit, LINKS.keys()), ", without delay, traffic behind you."])]
-		&"vacated": var s := _free_stands(a); o = [_o("PARK", "Taxi to a stand", [c, "taxi to stand ", slot("stand", s[0], s), " via A."]), stop]
+		&"vacated": var s := _free_stands(a); o = [_o("PARK", "Taxi to a stand", [c, "taxi to stand ", slot("stand", s[0], s), " via A."])] if not s.is_empty() else []; o.append(_o("NO_STAND", "No stand is free yet", [c, "hold position, no stand is free, expect ", slot("minutes", "5", ["5", "10", "15"]), " minutes."]))
 		&"taxi_in", &"taxi_out": o = [_o("MOVE", "Go on", [c, "continue taxi."]) if a.v < 0.1 and a.wait_until > t else stop, where]
 		&"parked":
 			if a.arriving: return []
@@ -174,16 +174,17 @@ func give(id: String, o: Dictionary) -> void:
 	if not x.is_empty(): x.want = ""
 
 ## One voice at a time. what follows: called when the sentence is over.
-func _say(who: String, text: String, kind: String, then := Callable()) -> void:
+func _say(who: String, text: String, kind: String, then := Callable(), sort := "") -> void:
 	var at := _queue.size()
 	if kind == "you": at = 0; while at < _queue.size() and _queue[at][2] == "you": at += 1      # who presses the button speaks before those who only want to
-	_queue.insert(at, [who, text, kind, then])
+	_queue.insert(at, [who, text, kind, then, sort])
 func _after(s: float, f: Callable) -> void: _soon.append([t + s, f])
 func _says(a: SmallPlane, text: String, want := "", what := "") -> void:
 	if a.deaf: return
+	_queue = _queue.filter(func(q: Array) -> bool: return not (q[0] == a.cs and q[4] == "news")); a.calling = true            # what he wanted to say before is out of date
 	_say(a.cs, text, "pilot", func() -> void:
-		a.said = {"p": a.p, "what": what if what != "" else where(a), "at": t}; a.expect_at = -1.0
-		if want != "" : a.want = want; a.want_at = t; a.again_at = t + rng.randf_range(55.0, 80.0))
+		a.calling = false; a.said = {"p": a.p, "what": what if what != "" else where(a), "at": t}; a.expect_at = -1.0
+		if want != "" : a.want = want; a.want_at = t; a.again_at = t + rng.randf_range(55.0, 80.0), "news")
 
 func where(a: SmallPlane) -> String:
 	match a.phase:
@@ -223,6 +224,7 @@ func _obey(a: SmallPlane, o: Dictionary) -> void:
 		"EXIT", "EXIT_FAST": a.exit = val(o, "exit"); a.path = [[Vector2(LINKS[a.exit], 0.0), "turn_off"], [Vector2(LINKS[a.exit], HOLD + 40.0), "clear"]]
 		"PARK": a.stand = val(o, "stand"); a.phase = &"taxi_in"; var x: float = STANDS[a.stand][0]; a.path = [[Vector2(LINKS[a.exit], TAXI), ""], [Vector2(GATEWAY, TAXI), ""], [Vector2(GATEWAY, LANE), ""], [Vector2(x, LANE), ""], [Vector2(x, LANE + 30.0), "parked"]]
 		"STOP": a.wait_until = t + 600.0
+		"NO_STAND": _after(float(val(o, "minutes")) * 60.0, func() -> void: if a.phase == &"vacated" and a.want == "": _says(a, "%s, is there a stand now?" % a.cs, "park"))
 		"MOVE": a.wait_until = 0.0
 		"CLEARANCE": a.clearance = true; _after(9.0, func() -> void: _says(a, "%s, ready to taxi." % a.cs, "taxi"))
 		"TAXI": a.rwy = r; a.exit = val(o, "hold"); a.phase = &"taxi_out"; var x: float = STANDS[a.stand][0]; a.path = [[Vector2(x, LANE), ""], [Vector2(GATEWAY, LANE), ""], [Vector2(GATEWAY, TAXI), ""], [Vector2(LINKS[a.exit], TAXI), ""], [Vector2(LINKS[a.exit], HOLD), "hold"]]; a.stand = ""
@@ -338,6 +340,7 @@ func _blow(d: float) -> void:
 
 func step(d: float) -> void:
 	t += d; _blow(d)
+	while not _queue.is_empty() and _queue[0][4] == "again" and (find(_queue[0][0]) == null or find(_queue[0][0]).want == ""): _queue.pop_front()        # he has got his answer meanwhile
 	if t >= air_free and not _queue.is_empty():
 		var q: Array = _queue.pop_front(); air_free = t + 0.8 + String(q[1]).length() / 15.0; var line := {"t": t, "who": q[0], "text": q[1], "kind": q[2]}; log.append(line); if log.size() > 300: log.pop_front()
 		spoke.emit(line); if (q[3] as Callable).is_valid(): _soon.append([air_free, q[3]])
@@ -359,24 +362,25 @@ func _arrivals() -> void:
 		var before: SmallPlane = find(a.get_meta("after", ""))
 		if before != null and before.phase == &"parked": a.stand = before.stand; before.phase = &"gone"
 		elif a.has_meta("after"): a.due += 300.0; plan.append(a); _sort(); break       # the plane it needs is not here yet
+		elif _free_stands(a).is_empty(): a.due += 240.0; plan.append(a); _sort(); break
 		else: a.stand = _free_stands(a)[0]
 		a.phase = &"parked"; a.p = Vector2(STANDS[a.stand][0], LANE + 30.0); planes.append(a)
 		_says(a, "Halden Tower, %s on stand %s, request clearance to %s." % [a.cs, a.stand, a.place] if a.ifr else "Halden Tower, %s, %s on stand %s, ready to taxi, going to %s." % [a.cs, a.name, a.stand, a.place], "clearance" if a.ifr else "taxi")
 
 func _fly(a: SmallPlane, d: float) -> void:
-	if a.want != "" and a.want != "silent" and t > a.again_at: a.again_at = t + rng.randf_range(60.0, 90.0); if not a.deaf: _say(a.cs, "%s, %s." % [a.cs, WANTS[a.want][1]], "pilot")
+	if a.want != "" and a.want != "silent" and t > a.again_at: a.again_at = t + rng.randf_range(60.0, 90.0); if not a.deaf: _say(a.cs, "%s, %s." % [a.cs, WANTS[a.want][1]], "pilot", Callable(), "again")
 	if a.orbit > 0.0:
 		a.orbit -= d; a.v = _speed(a); a.dir = a.dir.rotated(d * TAU / 120.0); a.p += a.dir * a.v * d
 		if a.orbit <= 0.0: _says(a, "%s, downwind again." % a.cs, "land")
 		return
-	if a.phase == &"outside" and a.path.is_empty() and t > a.wait_until and a.want == "": _says(a, "%s, over %s, may I come in?" % [a.cs, a.get_meta("spot", "the harbour")], "first")
+	if a.phase == &"outside" and a.path.is_empty() and t > a.wait_until and a.want == "" and not a.calling: _says(a, "%s, over %s, may I come in?" % [a.cs, a.get_meta("spot", "the harbour")], "first")
 	var still: bool = a.phase in [&"parked", &"holding"] or a.path.is_empty() or a.wait_until > t and a.phase in [&"taxi_in", &"taxi_out"]
 	var want_v := 0.0 if still else _speed(a); a.v = move_toward(a.v, want_v, d * (3.4 if a.phase == &"roll" else 2.2 if a.phase in [&"takeoff", &"climb"] else 1.5 if a.alt < 1.0 else 2.0))
 	if a.phase == &"final":
 		var far := (absf(a.p.x) - HALF); a.alt = maxf(far * 0.0524, 0.0)
 		if far < 700.0 and not a.cleared: _around(a, true, "no clearance to land"); return
 		if far < 420.0 and a.cleared: var who := on_runway(a); if who != "": marks.close += 1; happened.emit("close", "%s came in while %s was on the runway" % [a.cs, who]); _around(a, true, "somebody on the runway"); return
-	elif a.phase == &"takeoff" and a.v > (55.0 if a.turboprop else 31.0) or a.phase == &"climb": a.alt += d * 5.0
+	elif a.phase == &"takeoff" and a.v > (55.0 if a.turboprop else 31.0) or a.phase == &"climb" and a.alt < (2400.0 if a.turboprop else 900.0): a.alt += d * 5.0
 	elif a.phase in [&"join", &"downwind", &"base"]: a.alt = move_toward(a.alt, 300.0 if a.phase != &"base" else 200.0, d * 4.0)
 	elif a.phase in [&"inbound"]: a.alt = move_toward(a.alt, 460.0, d * 1.0)
 	if still or a.path.is_empty(): return
