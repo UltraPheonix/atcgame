@@ -1,7 +1,7 @@
 extends Control
 ## The live table: the whole airport as a dark plan on a 2 m touch table. You stand at the south side, so north is up.
 ## Touch a plane to select it, a runway to give orders for it (inspect, sweep, clear snow, scare birds, lights, close), a waiting team to let it on.
-## Four layers: a shader for the ground, a still plan, lights and runway condition (when something changed) and everything that moves (25 times a second).
+## Layers: a shader for the ground, a still plan, lights and runway condition (when something changed), the words and the planes at the gates, and everything that moves (25 times a second).
 ## Beyond the ends of the runways the scale is squeezed, so that the last 12 miles of a landing fit on the edge of the table: the ticks say how far.
 
 const C := preload("res://panels/airport_common.gd")
@@ -33,12 +33,15 @@ var hits_live := []              ## [[Rect2, Callable]] moving planes and teams,
 var hits_still := []             ## [[Rect2, Callable]] planes at the gates
 var _ground := ColorRect.new()
 var _plan := Layer.new()
+var _lamps := Layer.new()        ## the lights as they shine outside and the condition of the runways: hundreds of dots, drawn again only when _lit() says something new
+var _shown := {}
 var _cond := Layer.new()
 var _live := Layer.new()
 var _dock := Layer.new()
 var _names := Layer.new()        ## the letters of the taxiways and the miles: they step aside when a label must lie on them
 var _words := []
 var _words_for := ""             ## the runways in use for which _words was made
+var _solid_lamps := []           ## the part of _solid that was drawn with the lights
 var _solid := []                 ## [[Rect2, weight]] what the labels of the planes should leave free: runway numbers and lines of text ...
 var _pills := []                 ## ... and the signs at birds and crews, which move
 var _tags := Tags.new()
@@ -69,8 +72,8 @@ func _ready() -> void:
 		var t := GradientTexture2D.new(); t.gradient = g; t.width = 32; t.height = 32; t.fill = GradientTexture2D.FILL_RADIAL; t.fill_from = Vector2(0.5, 0.5); t.fill_to = Vector2(1.0, 0.5); _dot = t
 	var sh := Shader.new(); sh.code = GROUND; var mt := ShaderMaterial.new(); mt.shader = sh; mt.set_shader_parameter("size", size); _ground.material = mt
 	_ground.size = size; _ground.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_ground)
-	for l in [_plan, _cond, _names, _live, _dock]: l.size = size; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(l)
-	_plan.paint = _paint_plan; _cond.paint = _paint_cond; _live.paint = _paint_live; _names.paint = func(ci): Tags.write(ci, _words); _dock.paint = _paint_dock
+	for l in [_plan, _lamps, _cond, _names, _live, _dock]: l.size = size; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(l)
+	_plan.paint = _paint_plan; _lamps.paint = _paint_lamps; _cond.paint = _paint_cond; _live.paint = _paint_live; _names.paint = func(ci): Tags.write(ci, _words); _dock.paint = _paint_dock
 	Bus.lighting_changed.connect(_wake); Bus.selection_changed.connect(_selected); Bus.shift_started.connect(_restart)
 
 func _wake(_l = null) -> void: _slow = 0.0
@@ -84,7 +87,7 @@ func _process(d: float) -> void:
 	_t -= d; _slow -= d
 	if _t > 0.0 or (_screen and not _screen.seen()): return
 	_t = 0.04; _live.queue_redraw()
-	if _slow <= 0.0: _slow = 0.4; _weather(); _cond.queue_redraw(); _dock.queue_redraw()
+	if _slow <= 0.0: _slow = 0.4; _weather(); _light_up(); _cond.queue_redraw(); _dock.queue_redraw()
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion: mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _find(e.position).is_valid() else Control.CURSOR_ARROW
@@ -217,9 +220,17 @@ func _house(ci: Control, x0: float, x1: float, z0: float, z1: float, title: Stri
 # ================================================================== lights and conditions
 func glow(ci: CanvasItem, p: Vector2, r: float, col: Color) -> void: ci.draw_texture_rect(_dot, Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), false, col)
 
-func _paint_cond(ci: Control) -> void:
-	var f: AirportField = Game.field; var li: Dictionary = Game.lighting; _solid = []
-	var tl: int = li.get("twy", 0) if PanelCommon.powered("twy") else 0
+## Everything the lights and the condition of the runways show. _paint_lamps draws from this and from nothing else, and only when it is not the same as last time.
+func _lit() -> Dictionary:
+	var f: AirportField = Game.field; var li: Dictionary = Game.lighting; var o := {"twy": li.get("twy", 0) if PanelCommon.powered("twy") else 0, "sel": sel, "use": Sim.rwy_config.duplicate(true), "ways": {}}
+	for k in Airport.PAIRS:
+		o.ways[k] = {"closed": Sim.closed_runways.has(k), "lv": li.get("rwy", {}).get(k, 0) if PanelCommon.powered(k) else 0, "al": li.get("als", {}).get(k, 0) if PanelCommon.powered("als") else 0, "share": f.light(k) if f != null and f.lamps.has(k) else 1.0,
+			"thirds": range(3).map(func(i: int) -> Array: var c: int = f.code(k, i); return [c, f.surface_text(k, i) + ("" if c >= 5 else ", braking " + str(f.BRAKING[c])) if c < 6 else ""]) if f != null else []}
+	return o
+func _light_up() -> void: var o := _lit(); if o != _shown: _shown = o; _lamps.queue_redraw()
+func _paint_lamps(ci: Control) -> void:
+	if _shown.is_empty(): _shown = _lit()
+	_solid_lamps = []; var tl: int = _shown.twy
 	if tl > 0: # the green lights along the middle of the taxiways
 		var c := Color(0.36, 0.95, 0.60, 0.26 + 0.11 * tl)
 		for k in Airport.edges:
@@ -228,16 +239,15 @@ func _paint_cond(ci: Control) -> void:
 			var a := m(Airport.nodes[e.a].p); var b := m(Airport.nodes[e.b].p); var n := maxi(1, int(a.distance_to(b) / 24.0))
 			for i in n: glow(ci, a.lerp(b, (i + 0.5) / n), 3.6 + tl * 0.3, c)
 	for k in Airport.PAIRS:
-		var r := band(k); var closed: bool = Sim.closed_runways.has(k); var tw := r.size.x / 3.0
-		if f != null: # each third in the colour of its braking
-			for i in 3:
-				var c: int = f.code(k, i)
-				if c >= 6: continue
-				var words: String = f.surface_text(k, i) + ("" if c >= 5 else ", braking " + str(f.BRAKING[c])); var q := Rect2(r.position.x + tw * i, r.position.y, tw, BAND)
-				ci.draw_rect(q, Color(C.CODE_COL[c], 0.26)); ci.draw_line(q.position, q.position + Vector2(0, BAND), Color(1, 1, 1, 0.35), 2.0)
-				var w := UiKit.width(words, 22) + 24.0; var pr := Rect2(q.get_center().x - w * 0.5, q.get_center().y - 15, w, 30); _solid.append([pr, 30.0]); UiKit.box(ci, pr, Color(0.03, 0.06, 0.08, 0.86), 4); UiKit.label(ci, pr, words, 22, UiKit.TEXT, UiKit.CENTER)
+		var r := band(k); var w_: Dictionary = _shown.ways[k]; var closed: bool = w_.closed; var tw := r.size.x / 3.0
+		for i in w_.thirds.size(): # each third in the colour of its braking
+			var c: int = w_.thirds[i][0]
+			if c >= 6: continue
+			var words: String = w_.thirds[i][1]; var q := Rect2(r.position.x + tw * i, r.position.y, tw, BAND)
+			ci.draw_rect(q, Color(C.CODE_COL[c], 0.26)); ci.draw_line(q.position, q.position + Vector2(0, BAND), Color(1, 1, 1, 0.35), 2.0)
+			var w := UiKit.width(words, 22) + 24.0; var pr := Rect2(q.get_center().x - w * 0.5, q.get_center().y - 15, w, 30); _solid_lamps.append([pr, 30.0]); UiKit.box(ci, pr, Color(0.03, 0.06, 0.08, 0.86), 4); UiKit.label(ci, pr, words, 22, UiKit.TEXT, UiKit.CENTER)
 		# runway lights as they shine outside
-		var lv: int = li.get("rwy", {}).get(k, 0) if PanelCommon.powered(k) else 0; var al: int = li.get("als", {}).get(k, 0) if PanelCommon.powered("als") else 0; var share: float = f.light(k) if f != null and f.lamps.has(k) else 1.0
+		var lv: int = w_.lv; var al: int = w_.al; var share: float = w_.share
 		if lv > 0:
 			var x := r.position.x + 14.0; var i := 0
 			while x < r.end.x:
@@ -250,8 +260,11 @@ func _paint_cond(ci: Control) -> void:
 		for east in [false, true]: _final(ci, k, east, al, closed)
 		if closed:
 			ci.draw_rect(r, Color(0.45, 0.07, 0.05, 0.5)); for x in [0.08, 0.36, 0.64, 0.92]: UiKit.cross(ci, Vector2(lerpf(r.position.x, r.end.x, x), r.get_center().y), 16.0, UiKit.ALERT, 6.0)
-		if k == sel: UiKit.box(ci, r.grow(11), Color.TRANSPARENT, 4, UiKit.ACCENT, 3)
-		_caption(ci, k, r, closed)
+		if k == _shown.sel: UiKit.box(ci, r.grow(11), Color.TRANSPARENT, 4, UiKit.ACCENT, 3)
+
+## The words above the runways, the bars at the holding points, the planes at the gates and the title.
+func _paint_cond(ci: Control) -> void:
+	_solid = _solid_lamps.duplicate(); for k in Airport.PAIRS: _caption(ci, k, band(k), Sim.closed_runways.has(k))
 	if _words_for != str(Sim.rwy_config) + str(Sim.closed_runways): _words_for = str(Sim.rwy_config) + str(Sim.closed_runways); _make_words()
 	for k in Airport.PAIRS: _hot[k] = not Wall.on_runway(k).is_empty()
 	Surf.hold_bars(ci, self, _hot); _parked(ci); _head(ci)
@@ -290,7 +303,7 @@ func _final(ci: Control, pair: String, east: bool, als: int, closed: bool) -> vo
 			var x := thr + d * squeeze(n, absf(x1 - thr) - 24.0); ci.draw_line(Vector2(x, y - 10), Vector2(x, y + 10), Color(c, 0.6), 2.0, true)
 	if als > 0 and use:
 		for i in 6: for j in [-1, 0, 1]: glow(ci, Vector2(x0 + d * (8.0 + i * 11.0), y + j * (5.0 + (4.0 if i == 3 else 0.0))), 3.2 + als * 0.4, Color(1.0, 0.97, 0.88, 0.22 + 0.12 * als))
-	var q := Rect2(x0 + (4 if east else -72), y + 24, 68, 34); _solid.append([q, 90.0]); UiKit.label(ci, q, end, 30, UiKit.TEXT if use or _starts(pair, side) else UiKit.FAINT, UiKit.CENTER, true)
+	var q := Rect2(x0 + (4 if east else -72), y + 24, 68, 34); _solid_lamps.append([q, 90.0]); UiKit.label(ci, q, end, 30, UiKit.TEXT if use or _starts(pair, side) else UiKit.FAINT, UiKit.CENTER, true)
 	if _starts(pair, side) and not use: UiKit.tri(ci, Vector2(x0 + d * 38.0, y), 12.0, -90.0 if east else 90.0, UiKit.DEP)      # they start here, this way
 
 ## One line above each runway: its name, who is on it, who comes next.

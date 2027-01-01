@@ -86,15 +86,21 @@ func _process(d: float) -> void:
 
 func tick(_d: float) -> void:
 	for p in _close: var w := PanelCommon.closed_reason(p); _close[p].on = w != ""; _close[p].note = "Closed" if w != "" else "Open"
-	queue_redraw()
+	again()
 
 # ------------------------------------------------------------------ painting
+## Everything the page shows, put together once; what is below draws only from it.
+func find() -> Variant:
+	var l := in_trouble(); var a := subject(); var fire := trucks(); var rolling := fire == "Fire trucks rolling"
+	return {"clock": UiKit.clock(), "n": l.size(), "fire": fire, "rolling": rolling, "lit": rolling and UiKit.blink(1.6), "lift": lift, "press": _press, "shut": closures(), "rows": l.slice(0, 2).map(_facts), "details": details(l[0]) if l.size() == 1 else "",
+		"call": a.callsign if a != null else "", "table": known(a) if a != null else station()}
+func look() -> Variant: return found()
 func paint() -> void:
-	var l := in_trouble(); var hot := not l.is_empty()
-	var fire := trucks(); title_bar("Crash alarm", fire, UiKit.ALERT if fire in ["Fire trucks rolling", "No fire engine is ready"] else (UiKit.WARN if fire == "Trucks in position" or fire.contains("of 3") else UiKit.DIM))
-	_alarm_button()
+	var f: Dictionary = found(); var hot: bool = f.n > 0
+	var fire: String = f.fire; title_bar("Crash alarm", fire, UiKit.ALERT if fire in ["Fire trucks rolling", "No fire engine is ready"] else (UiKit.WARN if fire == "Trucks in position" or fire.contains("of 3") else UiKit.DIM))
+	_alarm_button(f)
 	var c := Rect2(14, 378, 282, 208); UiKit.box(self, c, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(28, 384, 250, 40), "Close a runway", 22, UiKit.TEXT, UiKit.LEFT, true)
-	var shut := closures(); var r := Rect2(308, 66, 478, 188); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.ALERT if hot else UiKit.WARN if not shut.is_empty() else UiKit.LINE, 2 if hot or not shut.is_empty() else 1); _rows.clear()
+	var shut: Array = f.shut; var r := Rect2(308, 66, 478, 188); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.ALERT if hot else UiKit.WARN if not shut.is_empty() else UiKit.LINE, 2 if hot or not shut.is_empty() else 1); _rows.clear()
 	if not hot and not shut.is_empty():
 		var y := r.position.y + 10
 		for q in shut:
@@ -102,14 +108,12 @@ func paint() -> void:
 		if shut.size() == 1: UiKit.label(self, Rect2(r.position.x + 18, r.end.y - 40, r.size.x - 36, 34), "No aircraft in distress", 21, UiKit.DIM)
 	elif not hot:
 		UiKit.label(self, Rect2(r.position + Vector2(0, 50), Vector2(r.size.x, 40)), "No emergencies", 26, UiKit.DIM, UiKit.CENTER); UiKit.label(self, Rect2(r.position + Vector2(0, 92), Vector2(r.size.x, 34)), "Aircraft in distress are listed here", 21, UiKit.FAINT, UiKit.CENTER)
-	for i in mini(l.size(), 2): _row(l[i], Rect2(r.position + Vector2(6, 6 + i * 88), Vector2(r.size.x - 12, 86)))
-	if l.size() == 1:
-		var y := para(r.position + Vector2(18, 98), r.size.x - 36, details(l[0]), 21, UiKit.TEXT, 1.25, 3)
+	for i in f.rows.size(): _row(f.rows[i], Rect2(r.position + Vector2(6, 6 + i * 88), Vector2(r.size.x - 12, 86)))
+	if f.n == 1:
+		var y := para(r.position + Vector2(18, 98), r.size.x - 36, f.details, 21, UiKit.TEXT, 1.25, 3)
 		if not shut.is_empty() and y < r.end.y - 30: UiKit.label(self, Rect2(r.position.x + 18, r.end.y - 34, r.size.x - 36, 28), shut[0][0] if shut.size() == 1 else "Both runways are closed", 21, UiKit.WARN)
-	if l.size() > 2: UiKit.label(self, Rect2(r.end.x - 90, r.position.y + 4, 80, 26), "+%d more" % (l.size() - 2), 20, UiKit.WARN, UiKit.RIGHT)
-	var a := subject()
-	if a != null: _table(FACTS, "What is known", a.callsign, known(a))
-	else: _table(FACTS, "Fire station", "", station())
+	if f.n > 2: UiKit.label(self, Rect2(r.end.x - 90, r.position.y + 4, 80, 26), "+%d more" % (f.n - 2), 20, UiKit.WARN, UiKit.RIGHT)
+	_table(FACTS, "What is known" if f.call != "" else "Fire station", f.call, f.table)
 
 ## What the crew has told us, in words.
 func details(a: Aircraft) -> String:
@@ -152,13 +156,15 @@ func station() -> Array:
 	else: out.append(["Engines", trucks()])
 	out.append(["Wind", PanelCommon.mean_wind()]); return out
 
-func _row(a: Aircraft, r: Rect2) -> void:
-	_rows.append([a, r]); var on := a == Game.selected; var b := UiKit.blink(1.2)
+func _facts(a: Aircraft) -> Dictionary:
+	return {"ac": a, "on": a == Game.selected, "blink": UiKit.blink(1.2), "call": a.callsign, "what": "Crashed" if a.phase == PH.CRASHED else ("Fire, " if a.on_fire else "") + str(StripLogic.EMERG.get(a.emergency, a.emergency.capitalize())), "where": "On the ground" if a.on_ground else place(a), "with": "with " + PanelCommon.desk_name(a.controller) if a.phase != PH.CRASHED else ""}
+func _row(q: Dictionary, r: Rect2) -> void:
+	_rows.append([q.ac, r]); var on: bool = q.on; var b: bool = q.blink
 	UiKit.box(self, r, Color(UiKit.ALERT, 0.20 if b else 0.11), 4, UiKit.ACCENT if on else Color(UiKit.ALERT, 0.5), 2 if on else 1); var x := r.position.x + 12
-	UiKit.label(self, Rect2(x, r.position.y + 4, 170, 38), a.callsign, 28, UiKit.TEXT, UiKit.LEFT, true)
-	UiKit.label(self, Rect2(x + 178, r.position.y + 4, r.size.x - 200, 38), "Crashed" if a.phase == PH.CRASHED else ("Fire, " if a.on_fire else "") + str(StripLogic.EMERG.get(a.emergency, a.emergency.capitalize())), 23, UiKit.ALERT.lightened(0.25), UiKit.RIGHT, true)
-	var y := r.position.y + 46; var who := "with " + PanelCommon.desk_name(a.controller)
-	UiKit.label(self, Rect2(x, y, 256, 32), "On the ground" if a.on_ground else place(a), 21, UiKit.TEXT); UiKit.label(self, Rect2(x + 262, y, r.size.x - 286, 32), who if a.phase != PH.CRASHED else "", 21, UiKit.TEXT, UiKit.RIGHT)
+	UiKit.label(self, Rect2(x, r.position.y + 4, 170, 38), q.call, 28, UiKit.TEXT, UiKit.LEFT, true)
+	UiKit.label(self, Rect2(x + 178, r.position.y + 4, r.size.x - 200, 38), q.what, 23, UiKit.ALERT.lightened(0.25), UiKit.RIGHT, true)
+	var y := r.position.y + 46
+	UiKit.label(self, Rect2(x, y, 256, 32), q.where, 21, UiKit.TEXT); UiKit.label(self, Rect2(x + 262, y, r.size.x - 286, 32), q.with, 21, UiKit.TEXT, UiKit.RIGHT)
 
 ## A card with one fact on each line. Long ones take two lines, and the lines share the height, so the card is never half empty.
 func _table(r: Rect2, head: String, side: String, rows: Array) -> void:
@@ -175,7 +181,7 @@ func _table(r: Rect2, head: String, side: String, rows: Array) -> void:
 		y += h
 
 ## A red mushroom button under a hinged, see-through cover with a hazard frame.
-func _alarm_button() -> void:
+func _alarm_button(f: Dictionary) -> void:
 	var r := BTN; UiKit.box(self, r, Color("1a1d1f"), 6, UiKit.LINE2, 1); var plate := Rect2(r.position + Vector2(26, 20), Vector2(r.size.x - 52, 238))
 	draw_rect(plate, Color("d9a520")); var x := plate.position.x - 240.0
 	draw_set_transform(Vector2.ZERO)
@@ -184,14 +190,14 @@ func _alarm_button() -> void:
 		for g in Geometry2D.intersect_polygons(pts, PackedVector2Array([plate.position, Vector2(plate.end.x, plate.position.y), plate.end, Vector2(plate.position.x, plate.end.y)])): draw_colored_polygon(g, Color("16181a"))
 		x += 36.0
 	var well := plate.grow(-16); UiKit.box(self, well, Color("2a2f33"), 5, Color("0a0c0d"), 2)
-	var c := _centre(); var rolling := trucks() == "Fire trucks rolling"; var lit := rolling and UiKit.blink(1.6); var dn := 5.0 * _press
+	var c := _centre(); var rolling: bool = f.rolling; var lit: bool = f.lit; var dn: float = 5.0 * f.press
 	draw_circle(c + Vector2(0, 8), 72, Color(0, 0, 0, 0.45), true, -1.0, true); draw_circle(c, 70, Color("3b4147"), true, -1.0, true); draw_arc(c, 69, 0, TAU, 64, Color(1, 1, 1, 0.12), 2.0, true)
 	var red := Color("c22a20") if not lit else Color("ff5240"); var o := c + Vector2(0, dn - 5)
 	if lit: draw_circle(o, 84, Color(1, 0.3, 0.2, 0.16), true, -1.0, true)
 	draw_circle(o + Vector2(0, 5), 56, red.darkened(0.5), true, -1.0, true); draw_circle(o, 56, red, true, -1.0, true); draw_circle(o, 47, red.lightened(0.07), true, -1.0, true); draw_arc(o, 50, PI * 1.12, PI * 1.88, 32, Color(1, 1, 1, 0.35), 3.0, true)
 	UiKit.label(self, Rect2(o - Vector2(50, 30), Vector2(100, 32)), "CRASH", 24, Color.WHITE, UiKit.CENTER, true); UiKit.label(self, Rect2(o - Vector2(50, 2), Vector2(100, 30)), "ALARM", 22, Color.WHITE, UiKit.CENTER, true)
 	# the cover swings up around its top edge
-	var k := cos(lift * PI * 0.55); var top := well.position.y + 2; var h := (well.size.y - 4) * k
+	var k := cos(f.lift * PI * 0.55); var top := well.position.y + 2; var h := (well.size.y - 4) * k
 	var cov := Rect2(well.position.x + 4, top if h >= 0.0 else top + h, well.size.x - 8, absf(h))
 	if cov.size.y > 3.0:
 		UiKit.box(self, cov, Color(0.75, 0.88, 0.95, 0.13 if h > 0 else 0.22), 6, Color(0.85, 0.94, 1.0, 0.55), 2)
@@ -199,5 +205,5 @@ func _alarm_button() -> void:
 			draw_line(cov.position + Vector2(18, 14), cov.position + Vector2(60, 14), Color(1, 1, 1, 0.35), 3.0, true); draw_colored_polygon(PackedVector2Array([cov.position + Vector2(20, cov.size.y * 0.75), cov.position + Vector2(76, 26), cov.position + Vector2(100, 26), cov.position + Vector2(34, cov.size.y * 0.8)]), Color(1, 1, 1, 0.05))
 			UiKit.box(self, Rect2(cov.get_center().x - 36, cov.end.y - 16, 72, 12), Color(0.85, 0.94, 1.0, 0.45), 4)
 	for s in [-1.0, 1.0]: UiKit.box(self, Rect2(well.get_center().x + s * 70 - 14, top - 7, 28, 11), Color("6b757d"), 3)
-	var a := subject(); var t := "Lift the cover" if lift < 0.5 else ("Press for " + a.callsign if a != null else "Press to call"); if rolling: t = trucks()
+	var t: String = f.fire if rolling else "Lift the cover" if f.lift < 0.5 else ("Press for " + f.call if f.call != "" else "Press to call")
 	UiKit.label(self, Rect2(r.position.x + 8, r.end.y - 38, r.size.x - 16, 32), t, 21, UiKit.WARN if rolling else UiKit.DIM, UiKit.CENTER)

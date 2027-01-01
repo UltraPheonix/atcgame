@@ -17,12 +17,16 @@ var _auto: PanelCommon.Rocker
 var _preset := {}
 var _use: UiKit.Btn
 var _field: Control              ## pavement, drawn once
-var _lights: Control             ## what burns, drawn every tick
+var _lights: Control             ## what burns steadily: hundreds of dots, drawn again only when _lit() says something new
+var _flash: Control              ## the running flashers and the beacon, drawn every tick while they shine
+var _shown := {}
 var _holds: Array = []           ## stop bars: [node id, position on the plan]
 
 func build() -> void:
 	_field = Control.new(); _field.position = PLAN.position; _field.size = PLAN.size; _field.clip_contents = true; _field.mouse_filter = Control.MOUSE_FILTER_IGNORE; _field.draw.connect(_draw_field); add_child(_field)
-	_lights = Control.new(); _lights.position = PLAN.position; _lights.size = PLAN.size; _lights.clip_contents = true; _lights.mouse_filter = Control.MOUSE_FILTER_IGNORE; _lights.draw.connect(_draw_lights); add_child(_lights)
+	_lights = Control.new(); _flash = Control.new()
+	for l: Control in [_lights, _flash]: l.position = PLAN.position; l.size = PLAN.size; l.clip_contents = true; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(l)
+	_lights.draw.connect(_draw_lights); _flash.draw.connect(_draw_flash)
 	for i in 2:
 		var x := 14.0 + i * 402.0
 		for q in [["rwy", "Edge"], ["als", "Approach"], ["papi", "PAPI"]]:
@@ -124,7 +128,8 @@ func tick(_d: float) -> void:
 	_auto.on = auto; _auto.text = "Automatic" if auto else "Manual"
 	for n in _preset: _preset[n].on = matches(PRESETS[n])
 	_use.set_disabled_soft(auto or matches(s))
-	_lights.queue_redraw(); queue_redraw()
+	if not _out_of_sight(): _light_up()
+	again()
 
 # ------------------------------------------------------------------ the plan
 func at(x: float, z: float) -> Vector2: return Vector2(PLAN.size.x * 0.5 + x * K, 36.0 + (z + 860.0) * K)
@@ -151,14 +156,26 @@ func _p(id: String) -> Vector2:
 
 static func _glow(lv: int) -> float: return [0.0, 0.25, 0.4, 0.6, 0.8, 1.0][clampi(lv, 0, 5)]
 
-func _dot(p: Vector2, c: Color, k: float, r := 1.6) -> void:
+static func _dot(ci: CanvasItem, p: Vector2, c: Color, k: float, r := 1.6) -> void:
 	if k <= 0.0: return
-	_lights.draw_circle(p, r * (1.8 + k * 2.2), Color(c, 0.12 + 0.14 * k), true, -1.0, true)
-	_lights.draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), Color(c, 0.35 + 0.65 * k))
+	ci.draw_circle(p, r * (1.8 + k * 2.2), Color(c, 0.12 + 0.14 * k), true, -1.0, true)
+	ci.draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), Color(c, 0.35 + 0.65 * k))
+
+## Everything that burns on the plan: the two drawings below show this and ask nobody else.
+func _lit() -> Dictionary:
+	var o := {"apron": shines("apron"), "twy": _glow(burning("twy")), "ways": {}, "bars": [], "rabbit": Game.lighting.get("rabbit", true), "beacon": shines("beacon")}
+	for p in PAIR_ORDER: o.ways[p] = {"edge": _glow(burning("rwy", p)), "als": _glow(burning("als", p)), "papi": _glow(burning("papi", p)), "west": StripLogic.active_end(p).begins_with("27")}
+	if shines("stopbars"): o.bars = _holds.map(func(h: Array) -> bool: return _bar_on(h[0]))
+	return o
+func _light_up() -> void:
+	var o := _lit(); var runs: bool = o.beacon or o.rabbit and o.ways.values().any(func(w: Dictionary) -> bool: return w.als > 0.0)
+	if o != _shown: _shown = o; _lights.queue_redraw(); _flash.queue_redraw()
+	elif runs: _flash.queue_redraw()
 
 func _draw_lights() -> void:
-	var t := Time.get_ticks_msec() / 1000.0; var warm := Color("fff0cf"); var green := Color("46e08a"); var red := Color("ff4a3c"); var amber := Color("ffc04a"); var g := _glow(burning("twy"))
-	if shines("apron"):
+	if _shown.is_empty(): _shown = _lit()
+	var warm := Color("fff0cf"); var green := Color("46e08a"); var red := Color("ff4a3c"); var amber := Color("ffc04a"); var g: float = _shown.twy
+	if _shown.apron:
 		for i in 13: for q in [16.0, 11.0, 6.0]: _lights.draw_circle(at(-1200 + i * 200, 20), q, Color(1.0, 0.86, 0.6, 0.07), true, -1.0, true)
 	if g > 0.0: # taxiway centreline lights
 		for k in Airport.edges:
@@ -167,29 +184,30 @@ func _draw_lights() -> void:
 			var a := _p(e.a); var b := _p(e.b); var n := maxi(1, int(a.distance_to(b) / 9.0))
 			for i in n: _lights.draw_rect(Rect2(a.lerp(b, (i + 0.5) / n) - Vector2(1.2, 1.2), Vector2(2.4, 2.4)), Color(green, 0.4 + 0.6 * g))
 	for p in PAIR_ORDER:
-		var q: Dictionary = Airport.PAIRS[p]; var e := _glow(burning("rwy", p)); var act := StripLogic.active_end(p); var west := act.begins_with("27")
+		var q: Dictionary = Airport.PAIRS[p]; var w: Dictionary = _shown.ways[p]; var e: float = w.edge; var west: bool = w.west
 		if e > 0.0:
 			var x: float = q.x0
 			while x <= q.x1 + 1.0:
 				var late: bool = (x - q.x0 < 600.0) if west else (q.x1 - x < 600.0) # the last 600 m burn yellow
-				for s in [-8.0, 8.0]: _dot(at(x, q.z) + Vector2(0, s), amber if late else warm, e, 1.6)
+				for s in [-8.0, 8.0]: _dot(_lights, at(x, q.z) + Vector2(0, s), amber if late else warm, e, 1.6)
 				x += 60.0
-			for s in [-5.0, -1.5, 2.0, 5.5]: _dot(at(q.x1 if west else q.x0, q.z) + Vector2(3 if west else -3, s), green, e, 1.5); _dot(at(q.x0 if west else q.x1, q.z) + Vector2(-3 if west else 3, s), red, e, 1.5)
-		var als := _glow(burning("als", p)); var thr: float = q.x1 if west else q.x0; var sg := 1.0 if west else -1.0
+			for s in [-5.0, -1.5, 2.0, 5.5]: _dot(_lights, at(q.x1 if west else q.x0, q.z) + Vector2(3 if west else -3, s), green, e, 1.5); _dot(_lights, at(q.x0 if west else q.x1, q.z) + Vector2(-3 if west else 3, s), red, e, 1.5)
+		var als: float = w.als; var thr: float = q.x1 if west else q.x0; var sg := 1.0 if west else -1.0
 		if als > 0.0:
 			for i in 15:
 				var c := at(thr + sg * (60.0 + i * 60.0), q.z); var h := 9.0 if i == 4 else (3.0 if i < 14 else 2.0)
-				for s in [-h, 0.0, h]: _dot(c + Vector2(0, s), warm, als, 1.2)
-			if Game.lighting.get("rabbit", true):
-				var i := 14 - int(fposmod(t * 2.0, 1.0) * 20.0)
-				if i >= 0: _dot(at(thr + sg * (60.0 + i * 60.0), q.z), Color.WHITE, 1.0, 3.2)
-		var pa := _glow(burning("papi", p))
-		for i in 4: _dot(at(thr - sg * 320.0, q.z) + Vector2(i * 5 - 7, 15 if west else -15), Color.WHITE if i < 2 else red, pa, 1.7)
-	if shines("stopbars"):
-		for h in _holds:
-			if _bar_on(h[0]): _lights.draw_rect(Rect2(h[1] - Vector2(5, 1.5), Vector2(10, 3)), red); _lights.draw_circle(h[1], 7.0, Color(red, 0.18))
-	if shines("beacon"):
-		var a := fposmod(t * 0.4, 1.0); var c := at(-20, 110); _dot(c, green if a < 0.5 else Color.WHITE, absf(sin(a * TAU)), 3.5)
+				for s in [-h, 0.0, h]: _dot(_lights, c + Vector2(0, s), warm, als, 1.2)
+		for i in 4: _dot(_lights, at(thr - sg * 320.0, q.z) + Vector2(i * 5 - 7, 15 if west else -15), Color.WHITE if i < 2 else red, w.papi, 1.7)
+	for i in _shown.bars.size(): if _shown.bars[i]: var h: Vector2 = _holds[i][1]; _lights.draw_rect(Rect2(h - Vector2(5, 1.5), Vector2(10, 3)), red); _lights.draw_circle(h, 7.0, Color(red, 0.18))
+
+func _draw_flash() -> void:
+	if _shown.is_empty(): return
+	var t := Time.get_ticks_msec() / 1000.0
+	for p in PAIR_ORDER:
+		var q: Dictionary = Airport.PAIRS[p]; var w: Dictionary = _shown.ways[p]; if not _shown.rabbit or w.als <= 0.0: continue
+		var i := 14 - int(fposmod(t * 2.0, 1.0) * 20.0); var thr: float = q.x1 if w.west else q.x0
+		if i >= 0: _dot(_flash, at(thr + (1.0 if w.west else -1.0) * (60.0 + i * 60.0), q.z), Color.WHITE, 1.0, 3.2)
+	if _shown.beacon: var a := fposmod(t * 0.4, 1.0); _dot(_flash, at(-20, 110), Color("46e08a") if a < 0.5 else Color.WHITE, absf(sin(a * TAU)), 3.5)
 
 func _bar_on(id: String) -> bool:
 	var p: Vector3 = Airport.nodes[id].p
@@ -198,21 +216,26 @@ func _bar_on(id: String) -> bool:
 	return true
 
 # ------------------------------------------------------------------ the rest of the panel
+## Everything the page shows, put together once; what is below draws only from it.
+func find() -> Variant:
+	var n := PanelCommon.night(); var ends := []
+	for p in PAIR_ORDER: var e := StripLogic.active_end(p); ends.append([not PanelCommon.powered(p), PanelCommon.closed_reason(p) != "", e, e in Sim.rwy_config.arr or e in Sim.rwy_config.dep])
+	return {"clock": UiKit.clock(), "auto": bool(Game.lighting.get("auto", true)), "bad": complaint(), "day": "night" if n > 0.6 else ("dusk" if n > 0.12 else "day"), "sight": "10+ miles" if Sim.wx.vis_sm >= 9.5 else PanelCommon.miles(Sim.wx.vis_sm), "best": suggested(), "ends": ends}
+func look() -> Variant: return found()
 func paint() -> void:
-	var auto: bool = Game.lighting.get("auto", true); var bad := complaint(); var n := PanelCommon.night()
+	var f: Dictionary = found(); var auto: bool = f.auto; var bad: String = f.bad
 	title_bar("Airfield lighting", "Automatic" if auto else "Manual", UiKit.ACCENT if auto else UiKit.WARN)
 	UiKit.box(self, PLAN.grow(1), Color.TRANSPARENT, 4, UiKit.LINE2, 1)
 	for i in 2:
-		var r := Rect2(14 + i * 402, 362, 392, 236); var end := StripLogic.active_end(PAIR_ORDER[i]); UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1)
+		var r := Rect2(14 + i * 402, 362, 392, 236); var dead: bool = f.ends[i][0]; var shut: bool = f.ends[i][1]; UiKit.box(self, r, PanelCommon.CARD, 6, UiKit.LINE, 1)
 		UiKit.label(self, Rect2(r.position + Vector2(16, 5), Vector2(200, 32)), "Runway " + PAIR_ORDER[i], 22, UiKit.TEXT, UiKit.LEFT, true)
-		var dead := not PanelCommon.powered(PAIR_ORDER[i]); var shut := PanelCommon.closed_reason(PAIR_ORDER[i]) != ""
-		UiKit.label(self, Rect2(r.position + Vector2(230, 5), Vector2(146, 32)), "no power" if dead else ("closed" if shut else (end + " in use" if end in Sim.rwy_config.arr or end in Sim.rwy_config.dep else "not in use")), 20, UiKit.ALERT if dead or shut else UiKit.DIM, UiKit.RIGHT)
+		UiKit.label(self, Rect2(r.position + Vector2(230, 5), Vector2(146, 32)), "no power" if dead else ("closed" if shut else (f.ends[i][2] + " in use" if f.ends[i][3] else "not in use")), 20, UiKit.ALERT if dead or shut else UiKit.DIM, UiKit.RIGHT)
 	var c := Rect2(818, 362, 448, 236); UiKit.box(self, c, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(c.position + Vector2(16, 5), Vector2(400, 32)), "Taxiways and field", 22, UiKit.TEXT, UiKit.LEFT, true)
 	var a := Rect2(14, 610, 392, 236); UiKit.box(self, a, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(a.position + Vector2(16, 6), Vector2(300, 34)), "Brightness", 22, UiKit.TEXT, UiKit.LEFT, true)
 	para(Vector2(30, 730), 360, "It follows daylight and visibility. Turn a knob to take over. A switch with a dark lamp waits for night or fog." if auto else "The knobs decide. An amber dot marks the best step. A switch with a dark lamp waits for night or fog.", 21, UiKit.DIM, 1.3, 4)
 	var b := Rect2(416, 610, 392, 236); UiKit.box(self, b, PanelCommon.CARD, 6, UiKit.LINE, 1); UiKit.label(self, Rect2(b.position + Vector2(16, 6), Vector2(300, 34)), "Presets", 22, UiKit.TEXT, UiKit.LEFT, true)
-	var d := Rect2(818, 610, 448, 236); UiKit.box(self, d, PanelCommon.CARD, 6, UiKit.WARN if bad != "" else UiKit.LINE, 1); var s := suggested()
-	UiKit.label(self, Rect2(d.position + Vector2(16, 6), Vector2(416, 34)), ("%s, visibility %s" if auto else "Best for %s, %s") % [("Night" if n > 0.6 else ("Dusk" if n > 0.12 else "Day")) if auto else ("night" if n > 0.6 else ("dusk" if n > 0.12 else "day")), "10+ miles" if Sim.wx.vis_sm >= 9.5 else PanelCommon.miles(Sim.wx.vis_sm)], 22, UiKit.TEXT, UiKit.LEFT, true)
+	var d := Rect2(818, 610, 448, 236); UiKit.box(self, d, PanelCommon.CARD, 6, UiKit.WARN if bad != "" else UiKit.LINE, 1); var s: Dictionary = f.best
+	UiKit.label(self, Rect2(d.position + Vector2(16, 6), Vector2(416, 34)), ("%s, visibility %s" if auto else "Best for %s, %s") % [f.day.capitalize() if auto else f.day, f.sight], 22, UiKit.TEXT, UiKit.LEFT, true)
 	var y := d.position.y + 44
 	for q in [["Edge", s.rwy], ["Approach", s.als], ["PAPI", s.papi], ["Taxiways", s.twy]]:
 		var ix: int = ["Edge", "Approach", "PAPI", "Taxiways"].find(q[0]); var p := Vector2(d.position.x + 16 + (ix % 2) * 212, y + (ix / 2) * 36)
