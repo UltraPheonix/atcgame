@@ -23,10 +23,10 @@ func _closed() -> void:
 	var a: RefCounted = m._ahead; tree.root.close_requested.emit(); ok(m.left == 0, "the game ends while the scripts are compiled")
 	while not over[0] and Time.get_ticks_msec() - t < 60000: await tree.process_frame
 	ok(over[0] and m.left == 1, "the window was closed while the scripts were compiled, and the game goes on"); ok(m.mods.is_empty(), "the window was closed and the airport is built all the same"); ok(tree.auto_accept_quit, "the window cannot be closed any more"); ok(a._thread == null and a.compiled < Ahead.SCRIPTS.size(), "the window was closed and %d of %d scripts are compiled all the same" % [a.compiled, Ahead.SCRIPTS.size()])
-	m.queue_free(); await tree.process_frame
+	m.queue_free(); await tree.process_frame; a.end()      # what was asked for and never fetched is held by the engine, and then _whole could not see that the game itself holds nothing
 	m = _start(); m._start(); t = Time.get_ticks_msec(); while (m._ahead == null or m._ahead._thread == null) and Time.get_ticks_msec() - t < 5000 and m.mods.is_empty(): await tree.process_frame      # and every other way out: the tree is taken down
 	a = m._ahead; ok(a != null and a._thread != null and a._thread.is_alive(), "the scripts are not compiled in the background"); if a == null: return
-	m.queue_free(); await tree.process_frame; await tree.process_frame; ok(a._thread == null, "the program ends while the scripts are compiled"); ok(tree.auto_accept_quit, "the window cannot be closed after that")
+	m.queue_free(); await tree.process_frame; await tree.process_frame; ok(a._thread == null, "the program ends while the scripts are compiled"); ok(tree.auto_accept_quit, "the window cannot be closed after that"); a.end()
 
 func _whole() -> void:
 	var m := _start(); var shown := {}; var later := [null]; m.later = func(n: Node3D) -> void: later[0] = weakref(n); _pairs(n, shown)
