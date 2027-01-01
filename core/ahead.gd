@@ -57,25 +57,22 @@ func _join() -> void:
 	_thread.wait_to_finish(); _thread = null
 ## The program ends. Not while a script is compiled or a file loads: what the threads work on would be taken away under them, and that is a crash, or an end that never comes (see _feed). So the script at hand and the
 ## one to four files that are on their way are finished, the others are never asked for. The longest of them is core/shaders.tres: a second or so, and some more when the graphics are prepared for the first time.
-func halt() -> void: _stop = true; _drop(); _join(); _fetch()
+func halt() -> void: _stop = true; _drop(); _join(); wait(); _held.clear()
 func _drop() -> void:
 	_lock.lock(); _todo.clear(); _lock.unlock()
 	if _feeder != null: _feeder.wait_to_finish(); _feeder = null
-## Fetches what was asked for, also what is asked for meanwhile. Not by asking for their state in a loop: some files may need the main thread to finish, and only load_threaded_get lets it help.
-func _fetch(hold := false) -> void:
+## Waits until all files are there, also what is asked for meanwhile, and holds them: nothing is thrown away while another one still loads (closed without a window, 3 of 279 runs crashed when each was let go at once, and 0 of 294 since). Not by asking for their
+## state in a loop: some files may need the main thread to finish, and only load_threaded_get lets it help.
+func wait() -> void:
 	while true:
 		_lock.lock(); var p := "" if _asked.is_empty() else _asked[0]; var more := not _todo.is_empty()
 		if p != "": _asked.remove_at(0)
 		_lock.unlock()
-		if p != "":
-			var r := ResourceLoader.load_threaded_get(p)
-			if hold: _held.append(r)
+		if p != "": _held.append(ResourceLoader.load_threaded_get(p))
 		elif more: OS.delay_usec(300)
 		else: return
-## Waits until all files are there and holds them (tests/start_time_test.gd)
-func wait() -> void: _fetch(true)
 ## Lets go of the files. What the airport uses stays, because the airport holds it. What is still waiting for its turn is not needed any more.
-func end() -> void: _drop(); _fetch(); _held.clear(); _code.clear()
+func end() -> void: _drop(); wait(); _held.clear(); _code.clear()
 ## The files of these people: their figures and photographs, and the cloth of what they carry
 static func people(ids: Array) -> PackedStringArray:
 	var o := PackedStringArray([PEOPLE + "cloth.png"])
