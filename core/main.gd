@@ -78,7 +78,7 @@ func _start() -> void:
 	get_tree().paused = true; var parts := _parts(); parts.push_front(later)
 	for n: Node3D in parts: n.visible = false
 	for m: String in mods: if mods[m] is Node3D: mods[m].visible = true
-	vp.disable_3d = false; await l.step(BUILT + 0.02, ""); if vp.get_camera_3d() != null: later.global_transform = vp.get_camera_3d().global_transform      # only now: until the first picture the camera is still the one of the player, in the tower
+	vp.disable_3d = false; await l.step(BUILT + 0.02, ""); if vp.get_camera_3d() != null: later.reparent(vp.get_camera_3d(), false)      # only now: until the first picture the camera is still the one of the player, in the tower. And it moves
 	var group := 5 if l.first else 60; var i := 0; var slow := []          # a few at a time where every new piece makes the graphics card prepare its programs, more as soon as it goes quickly
 	while i < parts.size():
 		var now: Array = parts.slice(i, i + group); i += now.size(); var w := Time.get_ticks_msec()
@@ -107,7 +107,7 @@ func _exit_tree() -> void: if _ahead != null: _ahead.halt(); get_tree().auto_acc
 func _later() -> Node3D:
 	var n := Node3D.new(); n.name = "Later"; add_child(n); var say := BossWords.new(); var rooms := BossRooms.new(null)
 	var disc := MeshInstance3D.new(); disc.mesh = AircraftVisual.rig_of("AT76").discs[0][0][0]; var m := ShaderMaterial.new(); m.shader = AircraftVisual.DISC; disc.material_override = m
-	for x: Node3D in [PeopleProps.mug(Color.WHITE), say, rooms, disc] + ([PeopleLook.build(SAMPLE).root] if PeopleLook.ready_to_use(SAMPLE) else []): n.add_child(x); x.transform = Transform3D(Basis(), Vector3(0, -1, -3))
+	for x: Node3D in [PeopleProps.mug(Color.WHITE), say, rooms, disc] + ([PeopleLook.build(SAMPLE).root] if PeopleLook.ready_to_use(SAMPLE) else []): n.add_child(x); x.transform = Transform3D(Basis(), Vector3(0, -1, -5))      # the menu looks through a narrow lens: nearer, the mug would be below the picture
 	rooms.release(); say.visible = true; for x: Node3D in rooms.get_children(): x.position = Vector3.UP
 	for x: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false): x.visible = true
 	for x: Node3D in rooms.get_children(): x.visible = true
