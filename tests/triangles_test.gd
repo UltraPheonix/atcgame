@@ -8,13 +8,13 @@ const Work := preload("res://tests/card_work.gd")
 const WIDTH := 1600.0
 ## view: [triangles seen, draw calls seen, triangles in all shadow maps, draw calls there]
 const LIMITS := {      # a twentieth above what it was when 0.4.5 was made, at medium
-	"twr": [1020000, 240, 1050000, 270],
-	"boss": [1410000, 385, 990000, 255],
-	"room": [1850000, 590, 980000, 265],
-	"walk": [1840000, 635, 2110000, 540],
+	"twr": [980000, 240, 870000, 265],
+	"boss": [1300000, 390, 860000, 245],
+	"room": [1660000, 595, 790000, 240],
+	"walk": [1590000, 640, 1590000, 465],
 	"south": [1540000, 190, 490000, 70],
-	"catwalk": [850000, 180, 480000, 155],
-	"l9": [930000, 150, 430000, 95],
+	"catwalk": [850000, 175, 480000, 155],
+	"l9": [930000, 150, 420000, 95],
 	"cam_gates": [960000, 275, 280000, 115],
 	"cam_terminal": [910000, 250, 320000, 95],
 	"cam_runway_n": [280000, 40, 150000, 70],
@@ -23,7 +23,7 @@ const LIMITS := {      # a twentieth above what it was when 0.4.5 was made, at m
 	"cam_east_end": [850000, 250, 170000, 75],
 	"cam_roof": [420000, 115, 410000, 135],
 	"cam_follow": [250000, 40, 10000, 5],
-	"cam_equipment": [550000, 160, 10000, 5],
+	"cam_equipment": [400000, 160, 10000, 5],
 	"cam_boss1": [350000, 55, 10000, 10],
 	"cam_boss2": [1000000, 265, 30000, 40],
 }

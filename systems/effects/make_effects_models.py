@@ -141,3 +141,4 @@ if __name__ == "__main__":
     which = sys.argv[1:]
     if not which or "emergency" in which: emergency()
     if not which or "wiper" in which: wiper()
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools")); import make_lean; make_lean.main(["effects"], False)      # plain meshes for their shadows

@@ -78,13 +78,15 @@ func _make_arms() -> void:
 	var root: Node = load("res://systems/effects/wiper.glb").instantiate(); var mats: TowerMaterials = Game.tower.mats; var parts := []
 	for mi in root.find_children("*", "MeshInstance3D", true, false): var bits := String(mi.name).split("__"); parts.append([mi.mesh, bits[0], bits[1]])
 	root.free()
+	var all := []
 	for i in FRONT:
 		for x in PIVOT_X:
 			var base := Node3D.new(); base.transform = glass_frame(i, 0.012) * Transform3D(Basis(), Vector3(x, PIVOT_S, 0)); add_child(base); var arm := Node3D.new(); base.add_child(arm); _arms.append(arm)
 			for q in parts:
-				var mi := MeshInstance3D.new(); mi.mesh = q[0]; mi.material_override = mats.get_mat(q[2], true); mi.visibility_range_end = 120.0; mi.layers = 1
+				var mi := MeshInstance3D.new(); mi.mesh = q[0]; mi.name = q[2]; mi.material_override = TowerShade.grey() if q[2] == "shade" else mats.get_mat(q[2], true); mi.visibility_range_end = 120.0; mi.layers = 1
 				(arm if q[1] == "arm" else base).add_child(mi)
-			TowerShade.join(arm, [], "wiper_arm"); TowerShade.join(base, [arm], "wiper_base")
+			TowerShade.brought(arm.get_children()); TowerShade.brought(base.find_children("*", "MeshInstance3D", false, false)); TowerShade.join(arm, [], "wiper_arm"); all.append(arm)
+	TowerShade.join(self, all)      # the six feet never move: one shadow
 	_pose()
 
 func _patch_rain() -> void:

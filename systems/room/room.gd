@@ -264,7 +264,7 @@ func _tick_slow() -> void:
 	if b == null: return
 	HwLamp.test_all = b.lamp_test > 0.0
 	for q in _lit: q[0].set_lit(q[1].call(null))
-	_watch(); _see()
+	_watch(); _see(); HwKit.near_lamp(get_tree(), parts.torch.beam.visible or b.emergency_lights() or tower != null and tower.get("glow") != null and tower.glow.lamp.visible and tower.glow.lamp.shadow_enabled)
 	for id in things: if SystemPlaces.THINGS[id].kind == "touch": things[id].prompt = SystemPlaces.THINGS[id].words[1 if state[SystemPlaces.THINGS[id].key] else 0]
 	if not _inside: return
 	_show_leds()
