@@ -1,6 +1,6 @@
 extends "res://tests/bench_test.gd"
 ## The speed test with many more things to switch, one step of the drawing each: --suite=bench_parts --blind --level=high --views=tower --off=aa_no_msaa,ssao_half,mod_aircraft,sh_glass
-## mod_X hides a whole module of core/main.gd, sh_X everything whose shader has X in its path. Without a window it does nothing.
+## a+b switches two at once, mod_X hides a whole module of core/main.gd, n_X the nodes with that name, sh_X everything whose shader has X in its path. Without a window it does nothing.
 class More extends "res://core/bench.gd":
 	func _mod(w: String) -> Array: var m: Node = Game.main.mods.get(w); return [m] if m != null else []
 	func _by(f: Callable) -> Array: return Game.main.find_children("*", "GeometryInstance3D", true, false).filter(f)
@@ -10,6 +10,10 @@ class More extends "res://core/bench.gd":
 		return false
 	func _switch(w: String, on: bool) -> bool:
 		var env: Environment = Game.world.env; var R := RenderingServer
+		if "+" in w:
+			var all := Array(w.split("+")); if on: all.reverse()
+			return all.all(func(x: String) -> bool: return _switch(x, on))
+		if w.begins_with("n_"): _set_all(Game.main.find_children(w.substr(2), "", true, false), "visible", false, on); return true
 		if w.begins_with("mod_"): _set_all(_mod(w.substr(4)), "visible", false, on); return true
 		if w.begins_with("sh_"): _set_all(_by(func(g: GeometryInstance3D) -> bool: return _shader(g, [w.substr(3)])), "visible", false, on); return true
 		match w:
@@ -38,6 +42,11 @@ class More extends "res://core/bench.gd":
 			"aniso": _set_all([vp], "anisotropic_filtering_level", Viewport.ANISOTROPY_2X, on)
 			"small": _set_all([vp], "scaling_3d_scale", 0.5, on)
 			"empty": _set_all(Game.main.mods.values().filter(func(m: Variant) -> bool: return m is Node3D and m != Game.world), "visible", false, on)
+			"rad_rest": _set_all([Game.world._sky], "process_mode", Sky.PROCESS_MODE_QUALITY, on)
+			"rad_small": _set_all([Game.world._sky], "radiance_size", Sky.RADIANCE_SIZE_32, on)
+			"world_rest": _set_all([Game.world], "process_mode", Node.PROCESS_MODE_DISABLED, on)
+			"no_sun": _set_all([Game.world.sun, Game.world.moon], "visible", false, on)
+			"views": for v: SubViewport in Game.main.find_children("*", "SubViewport", true, false): _set_all([v], "render_target_update_mode", SubViewport.UPDATE_DISABLED, on)
 			"cams": _set_all([TowerCameras.it], "process_mode", Node.PROCESS_MODE_DISABLED, on)
 			_: return super(w, on)
 		return true
