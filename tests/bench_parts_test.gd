@@ -14,12 +14,24 @@ class More extends "res://core/bench.gd":
 		"trees_blank": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode world_vertex_coords; void vertex() { VERTEX = vec3(0.0, -900.0, 0.0); }"],
 		"trees_plain": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); }"],
 		"trees_nolod": ["res://world/trees.gdshader", "v_sun = cloud_shade(o.xz);", "v_sun = 1.0;"],
+		"p_light": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); } void light() { DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI; } "],
+		"p_vary": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; varying flat vec3 v_r; varying flat vec3 v_f; varying flat vec4 v_c; varying float v_h; varying vec3 v_s; void vertex() { v_r = VERTEX; v_f = VERTEX.zxy; v_c = INSTANCE_CUSTOM; v_h = UV.y; v_s = VERTEX.xxy; } void fragment() { ALBEDO = v_r * v_f + v_c.rgb + v_h + v_s; }"],
+		"p_scissor": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); ALPHA = UV.x; ALPHA_SCISSOR_THRESHOLD = 0.3; }"],
+		"p_cover": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled, alpha_to_coverage; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); ALPHA = UV.x; ALPHA_SCISSOR_THRESHOLD = 0.3; ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0); }"],
+		"p_discard": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); if (UV.x < 0.3) discard; }"],
+		"p_ao": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled; void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); AO = 0.6; AO_LIGHT_AFFECT = 0.5; }"],
+		"p_turn": ["res://world/trees.gdshader", "*", "shader_type spatial; render_mode cull_disabled, world_vertex_coords; void vertex() { vec3 o = MODEL_MATRIX[3].xyz; float w = length(MODEL_MATRIX[0].xyz); float h = length(MODEL_MATRIX[1].xyz); vec3 f = CAMERA_POSITION_WORLD - o; f.y = 0.0; f = normalize(f + vec3(1e-5, 0.0, 0.0)); vec3 r = vec3(f.z, 0.0, -f.x); VERTEX = o + r * (UV.x - 0.5) * w + vec3(0.0, 1.0 - UV.y, 0.0) * h; NORMAL = f; } void fragment() { ALBEDO = vec3(1.0, 0.0, 0.0); }"],
+		"t_nolight": ["res://world/trees.gdshader", "@light", ""],
+		"t_nolight_noedge": ["res://world/trees.gdshader", "@light", "", "alpha_to_coverage, ", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * vec2(2048.0);", ""],
 		"plant_edge": ["res://airfield/plant.gdshader", ", alpha_to_coverage", "", "ALPHA_ANTIALIASING_EDGE = 0.30; ALPHA_TEXTURE_COORDINATE = UV * tex_px;", ""],
 	}
 	func _code(d: Array, on: bool) -> bool:
 		var sh: Shader = load(d[0]); if on: sh.code = _keep[d[0]]; return true
 		_keep[d[0]] = sh.code; if d[1] == "*": sh.code = d[2]; return true
-		var c := sh.code; for i in range(1, d.size(), 2): if not c.contains(d[i]): bad.append("not in %s: %s" % [d[0], d[i]]); c = c.replace(d[i], d[i + 1])
+		var c := sh.code; for i in range(1, d.size(), 2):
+			if d[i] == "@light": c = c.substr(0, c.find("void light()")); continue
+			if not c.contains(d[i]): bad.append("not in %s: %s" % [d[0], d[i]])
+			c = c.replace(d[i], d[i + 1])
 		sh.code = c; return true
 	## --pairs=3: every switch is measured right beside its own "with", three times by turns, so that what drifts (the sun, a camera that films, the heat of the computer) falls out; --shots=FOLDER keeps a picture of each
 	func _pairs(view: String, off: PackedStringArray) -> void:
