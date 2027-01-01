@@ -67,6 +67,8 @@ func windows() -> void:
 	Settings.data["gfx/known"] = {Best._here(LARGE): ["low", 1.0]}; Settings.data["gfx/steps"] = Best.STEPS - 1; ok(not Best.settle(LARGE), "keeps what an older search has found"); _found(START, N[6]); ok(Settings.data["gfx/known"].size() == 1, "what an older search has found stays: %s" % Settings.data["gfx/known"])
 	# the player picks: no size of the window changes that
 	_found(LARGE, N[4]); Settings.set_v("gfx/preset", "ultra", false); for px: Vector2i in [START, LARGE, WHOLE]: ok(Best.settle(px) and not Best.needed(px) and _now("ultra", 1.0), "the player chose ultra, and %s makes it %s" % [px, Settings.get_v("gfx/preset")])
+	# and the start asks for it in the same way, before anything is built for another level
+	ok(FileAccess.get_file_as_string("res://core/main.gd").contains('var search: bool = not args.has("bench") and not Best.settle(); if search: Best.take('), "core/main.gd does not take at the start what was found for this window")
 	Settings.data = had; Bus.settings_changed.emit()
 
 ## The picture of the whole game for the menu: it only counts how often it is asked to look
