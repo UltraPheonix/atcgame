@@ -37,11 +37,12 @@ func _still(ahead: RefCounted, bad: Array) -> void:
 		if ahead.compiled != at[0]: at[0] = ahead.compiled; at[1] = Time.get_ticks_msec()
 		elif Time.get_ticks_msec() - at[1] > STILL: at[2] = true; bad.append("compiling stops for ever in %s when no picture is drawn meanwhile: it waits for the main thread" % ahead.SCRIPTS[mini(at[0], ahead.SCRIPTS.size() - 1)])
 		RenderingServer.force_sync(); OS.delay_msec(2))
-	var open := Array(ahead._asked); var n := open.size(); var t := Time.get_ticks_msec()
-	while not open.is_empty() and Time.get_ticks_msec() - t < STILL:
-		RenderingServer.force_sync(); OS.delay_msec(5); var left := open.filter(func(p: String) -> bool: return ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_IN_PROGRESS); if left.size() < open.size(): t = Time.get_ticks_msec()
-		open = left
-	if not open.is_empty(): bad.append("%d of %d files of the start are never ready when no picture is drawn meanwhile, such as %s: load() of one of them in the main thread stops the game for ever" % [open.size(), n, open.slice(0, 3)])
+	var t := Time.get_ticks_msec(); var last := -1; var open := []
+	while Time.get_ticks_msec() - t < STILL:
+		ahead._lock.lock(); open = Array(ahead._asked).filter(func(p: String) -> bool: return ResourceLoader.load_threaded_get_status(p) == ResourceLoader.THREAD_LOAD_IN_PROGRESS) + Array(ahead._todo); ahead._lock.unlock(); if open.is_empty(): return
+		if open.size() != last: last = open.size(); t = Time.get_ticks_msec()
+		RenderingServer.force_sync(); OS.delay_msec(5)
+	bad.append("%d files of the start are never ready when no picture is drawn meanwhile, such as %s: load() of one of them in the main thread stops the game for ever" % [open.size(), open.slice(0, 3)])
 
 ## Files load on several cores while one thread compiles the scripts. Whoever compiles holds a lock until he is done. A file that needs a script waits for that lock, so a script that waits for such a file, or a
 ## file that waits for a script nobody has compiled yet, can stop the start for ever, and only on some computers on some days. So: a file of the start may need only scripts that are there before it all
