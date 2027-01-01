@@ -31,8 +31,10 @@ func setup(w: Node3D) -> void:
 	_bolt = _node(null, _sm("bolt.gdshader", 5))
 	_build_mist(cm); set_quality(Settings.quality())
 
+var _q := -1                       ## the level the drops were made for: making them takes 9 ms
 func set_quality(q: int) -> void:
-	_rain.mesh = _drops([2500, 4500, 8000, 14000][q]); _snow.mesh = _drops([2000, 4000, 7000, 12000][q])
+	if q == _q: return
+	_q = q; _rain.mesh = _drops([2500, 4500, 8000, 14000][q]); _snow.mesh = _drops([2000, 4000, 7000, 12000][q])
 
 ## n quads whose corners carry a random point of the unit cube; the shaders wrap them round the camera.
 func _drops(n: int) -> ArrayMesh:

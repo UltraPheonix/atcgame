@@ -1,7 +1,8 @@
 extends RefCounted
 ## Finds the level and the resolution that give 60 pictures a second in this window, by trying: the first guess comes from the kind of graphics card, then one to four short measurements from the Tower chair.
-## It runs at the first start on a computer, again when the graphics card or the size of the window is another one, and when the player asks for it on the settings page. As soon as the player picks a level or a
-## resolution himself it never runs by itself again (Settings: gfx/auto).
+## It runs at the first start on a computer, again when the graphics card or the size of the window is another one, and when the player asks for it on the settings page. What it finds is remembered for each
+## size: a window that is made large every day is looked at once (settle; ui/main_menu.gd watches the window). As soon as the player picks a level or a resolution himself it never runs by itself again
+## (Settings: gfx/auto).
 
 const Meter := preload("res://core/frame_meter.gd")
 ## [level, resolution, how much it costs next to "high" at full size (an estimate, only used to choose what is tried next)], from the lightest to the best. "ultra" is for people who ask for it.
@@ -12,6 +13,8 @@ const MANY := 3.2e6                ## points in the window from which on it is a
 const HUGE := 6.0e6                ## and on any other: 4K. 2560 x 1440 and the wide ones are usual monitors (it was the other way round, and the game was blurred there)
 const MOST := 14.0                 ## ms for one picture: 60 a second are 16.7, and a busy hour needs more than an empty airport
 const TRIES := 4
+const OTHER := 1.25                ## a window with so many times more or fewer points is another one. 1600 x 900 made as large as a usual screen has 1.35 times the points, and the picture takes nearly so much longer
+const KEPT := 8                    ## so many windows are remembered
 const STEPS := 2                   ## goes up when the steps above mean something else: what an older version had found is looked for again
 
 static func ladder(px: Vector2i, small := small_points()) -> Array: return DENSE if float(px.x) * px.y > (MANY if small else HUGE) else NORMAL
@@ -43,25 +46,55 @@ static func found(took: Dictionary) -> int:
 static func take(step: Array) -> void: Settings.data["gfx/preset"] = step[0]; Settings.data["gfx/render_scale"] = step[1]; Settings.data["gfx/auto"] = true; Bus.settings_changed.emit()
 
 ## The size the picture will have: the settings are read before the window becomes a full screen
-static func size() -> Vector2i: return DisplayServer.screen_get_size() if Settings.get_v("gfx/fullscreen") else DisplayServer.window_get_size()
+static func size() -> Vector2i: return DisplayServer.screen_get_size() if Settings.get_v("gfx/fullscreen") else (Engine.get_main_loop() as SceneTree).root.size
 static func _here(px: Vector2i) -> String: return "%s, %d x %d" % [RenderingServer.get_video_adapter_name(), px.x, px.y]
 ## Whether the game has to look for the best setting by itself: never after the player chose, else when the card is another one or the window much larger or smaller than the last time
-static func needed(px := size()) -> bool:
-	if not Settings.get_v("gfx/auto"): return false
-	if int(Settings.get_v("gfx/steps")) < STEPS: return true
-	var was: PackedStringArray = str(Settings.get_v("gfx/found")).rsplit(", ", true, 1); var d := was[-1].split(" x "); if was.size() < 2 or d.size() < 2 or was[0] != RenderingServer.get_video_adapter_name(): return true
-	var k := float(px.x) * px.y / maxf(float(d[0]) * float(d[1]), 1.0); return k > 1.4 or k < 0.7
+static func needed(px := size()) -> bool: return Settings.get_v("gfx/auto") and like(px) == ""
+
+## What is set now: [level, resolution]
+static func now() -> Array: return [Settings.get_v("gfx/preset"), Settings.get_v("gfx/render_scale")]
+static func _known() -> Dictionary: return Settings.get_v("gfx/known").duplicate() if int(Settings.get_v("gfx/steps")) >= STEPS else {}
+## All windows it has looked for, with what it found. An older version kept only the last one: while the game picks by itself, what is set belongs to that.
+static func _all() -> Dictionary:
+	var o := _known(); var last: String = Settings.get_v("gfx/found"); if last != "" and int(Settings.get_v("gfx/steps")) >= STEPS and not o.has(last): o[last] = now()
+	return o
+## The window nearest to this one for which it has looked with this card, "" = none. What was found must be a step for this window too: a large window on a screen with small points is no measure for one on a usual screen.
+static func like(px: Vector2i) -> String:
+	var o := ""; var off := OTHER; var l := ladder(px); var all := _all()
+	for k: Variant in all:
+		var was := str(k).rsplit(", ", true, 1); var d := was[-1].split(" x "); if was.size() < 2 or d.size() < 2 or was[0] != RenderingServer.get_video_adapter_name() or not all[k] is Array: continue
+		var r := maxf(float(px.x) * px.y, 1.0) / maxf(float(d[0]) * float(d[1]), 1.0); r = maxf(r, 1.0 / r)
+		if r <= off and l.any(func(s: Array) -> bool: return s.slice(0, 2) == all[k]): off = r; o = k
+	return o
+## Remembers what is set now as found for this window
+static func keep(px: Vector2i) -> void:
+	var all := _known(); var k := _here(px); all.erase(k); all[k] = now(); for old: Variant in all.keys().slice(0, maxi(all.size() - KEPT, 0)): all.erase(old)      # the oldest stand first
+	Settings.data["gfx/known"] = all; Settings.data["gfx/found"] = k; Settings.data["gfx/steps"] = STEPS
+## Takes at once what was found for a window like this one, without a search. False: it has never looked there and has to (search).
+static func settle(px := size()) -> bool:
+	if not Settings.get_v("gfx/auto"): return true
+	var all := _all(); var k := like(px); Settings.data["gfx/known"] = all; if k == "": return false
+	Settings.data["gfx/found"] = k; if all[k] != now(): take(all[k])
+	return true
+
+## Whether one can look out of the windows now: while the player is on one of the lower floors the top room is not drawn, and what a server hall takes is no measure for the airport
+static func up_there() -> bool: return Game.tower == null or TowerFloors.it == null or TowerFloors.it.level in [&"12", &"11", &"Roof"]
+## The window is minimized or lies behind another one: nothing is drawn, which looks the same as a computer that cannot draw at all
+static var away := func() -> bool: return DisplayServer.get_name() != "headless" and RenderingServer.render_loop_enabled and not DisplayServer.window_can_draw()
 
 ## Measures and keeps the best. Gives back {level, scale, ms}. tell(share, words) is awaited before each measurement.
 static func search(main: Node3D, tell: Callable) -> Dictionary:
-	var vp := main.get_viewport(); var had := vp.get_camera_3d(); var cam: Camera3D = null; var took := {}; var px := size(); var l := ladder(px); var i := guess(px)
+	var vp := main.get_viewport(); var had := vp.get_camera_3d(); var cam: Camera3D = null; var took := {}; var px: Vector2i = main.get_window().size; var l := ladder(px); var i := guess(px)
 	var menu: Node = main.mods.get("menu"); if menu != null: menu.set_process(false)      # it would take its camera back
-	if Game.tower != null and (TowerFloors.it == null or TowerFloors.it.level in [&"12", &"11", &"Roof"]): cam = Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; cam.fov = 50.0; main.add_child(cam); cam.global_transform = Game.tower.window_transform(&"TWR"); cam.make_current()
+	if Game.tower != null and up_there(): cam = Camera3D.new(); cam.near = 0.05; cam.far = 90000.0; cam.fov = 50.0; main.add_child(cam); cam.global_transform = Game.tower.window_transform(&"TWR"); cam.make_current()
 	while i >= 0:
 		await tell.call(took.size() / float(TRIES), "Finding the best picture for your computer"); take(l[i]); Engine.max_fps = 0; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); var m := Meter.new(vp); await m.run(60, 12, 3.0)
+		# what is found stays for good: only what this window has really shown may count
+		if main.get_window().size != px: px = main.get_window().size; l = ladder(px); i = guess(px); took = {}; continue      # made large meanwhile: from the beginning
+		if away.call(): continue                                                                                            # the player looks at something else: the same step again, until he is back
 		var ms := m.card_time(0.5); if not m.card_known() or _held(m, ms): ms = minf(ms, MOST)      # the processor or the screen is what takes the time: a lower level would not help
 		took[i] = ms if not m.frame.is_empty() else INF; print("Best setting: %s at %d %%: %s" % [l[i][0], roundi(l[i][1] * 100.0), "no picture in 3 s" if m.frame.is_empty() else "%.1f ms" % ms]); i = next(l, took)
-	i = maxi(found(took), 0); take(l[i]); Settings.data["gfx/found"] = _here(px); Settings.data["gfx/steps"] = STEPS; Settings.save_file(); WorldGraphics.apply_window()
+	i = maxi(found(took), 0); take(l[i]); keep(px); Settings.save_file(); WorldGraphics.apply_window()
 	if menu != null: menu.set_process(true)
 	if cam != null: cam.queue_free()
 	if is_instance_valid(had): had.make_current()

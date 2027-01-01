@@ -99,7 +99,7 @@ func _switch(w: String, on: bool) -> bool:
 		"people": var p: Node3D = Game.main.mods.get("people") if Game.main != null else null; _set_all([p], "visible", false, on); _set_all([p], "process_mode", Node.PROCESS_MODE_DISABLED, on)
 		"clouds":
 			if Game.world == null: return true
-			_set_all([Game.world], "process_mode", Node.PROCESS_MODE_DISABLED, on); _set_all(Game.world._decals, "visible", false, on); if on: Settings.data["gfx/preset"] = Settings.data["gfx/preset"]; Game.world._on_settings()
+			_set_all([Game.world], "process_mode", Node.PROCESS_MODE_DISABLED, on); _set_all(Game.world._decals, "visible", false, on); if on: Game.world._on_settings(true)
 			else: Game.world.sky_mat.set_shader_parameter("steps", 1)
 		_: return false
 	return true

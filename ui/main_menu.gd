@@ -80,6 +80,7 @@ func _ready() -> void:
 	Bus.shift_ended.connect(func(r): _report = r; if inquiry == null or not inquiry.holds_report(): show_page("report"))
 	if inquiry != null: inquiry.done.connect(func(_f): if Game.state == Game.State.REPORT: show_page("report"))
 	if Game.main and (Game.main.args.has("shift") or Game.main.args.has("shot") or Game.main.args.has("mock")) and not Game.main.args.has("menu"): hide_all(); return
+	if Game.main and Game.main.scene_file_path != "" and DisplayServer.get_name() != "headless" and not Game.main.args.has("bench"): _watch_window()      # started as the game, not by a test
 	if Updates.possible() and Settings.get_v("game/updates"):
 		var u := Updates.new(); u.name = "Updates"; add_child(u); u.found.connect(func(_v, _mb): if _page_name == "title" and in_menu(): show_page("title"))
 		u.moved.connect(func(): if is_instance_valid(_new): _new.sub = Updates.says(); _new.queue_redraw()); u.loaded.connect(func(): if in_menu(): u.press()); u.leave.connect(func(): get_tree().quit()); u.ask()
@@ -120,7 +121,7 @@ func _process(d: float) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE): return
-	get_viewport().set_input_as_handled()
+	get_viewport().set_input_as_handled(); if _covered(): return      # nobody goes back to work behind the picture of the tower
 	if Game.state == Game.State.SHIFT: Game.set_paused(true)
 	elif Game.state == Game.State.PAUSED:
 		if _page_name == "pause": Game.set_paused(false)
@@ -137,6 +138,7 @@ func show_page(n: String) -> void:
 	call("_page_" + n)
 	page.modulate.a = 0.0
 	create_tween().tween_property(page, "modulate:a", 1.0, 0.22)
+	if _unknown and n in LOOKS: _rested()
 
 func _col(x: float, y: float, w: float, sep := 8) -> VBoxContainer:
 	var v := VBoxContainer.new(); v.position = Vector2(x, y); v.custom_minimum_size.x = w; v.size.x = w; v.add_theme_constant_override("separation", sep); page.add_child(v); return v
@@ -358,10 +360,32 @@ func _toggles(p: Node, list: Array) -> void:
 		var b := UiKit.Btn.new(o[1], UiKit.Btn.NORMAL, 15, Vector2(0, 40)); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.on = Settings.get_v(o[0])
 		b.pressed.connect(func(): Settings.set_v(o[0], not Settings.get_v(o[0])); b.on = Settings.get_v(o[0]); if o[0] == "gfx/fullscreen": _other_size()); h.add_child(b)
 
-## Full screen has more points than the window: the level that was right for one is wrong for the other. The game looks again, unless the player has chosen himself.
+## A window made large has two to five times the points, and full screen has more than the window: the level that was right for one is wrong for the other, unless the player has chosen himself. What was
+## found for the new size before is taken at once (core/best.gd). Else the game looks, which covers the picture for a few seconds: on these pages, or when the next of them opens. Never while somebody works.
+const LOOKS := ["title", "pause", "settings"]
+var _unknown := false              ## the window has a size the game has never looked for
+var _rest: Timer
 func _other_size() -> void:
 	for i in 8: await get_tree().process_frame
-	if _page_name == "settings" and Game.main != null and Best.needed(DisplayServer.window_get_size()): _find_best()
+	if not _covered(): _rested()
+## A window that is being dragged says a new size with every picture: it counts when it has rested for a second. Also when it was only moved: the other screen may show more pictures a second.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_POSITION_CHANGED and _rest != null: _rest.start()
+func _watch_window() -> void:
+	_rest = Timer.new(); _rest.one_shot = true; _rest.wait_time = 1.0; _rest.timeout.connect(_rested); add_child(_rest); get_window().size_changed.connect(func() -> void: _rest.start())
+func _rested() -> void:
+	if _covered(): _rest.start(); return      # the game still starts, or is looking: afterwards
+	WorldGraphics.apply_window()
+	var was := Best.now(); _unknown = not Best.settle(get_window().size)
+	if _unknown and _page_name in LOOKS: _look()
+	elif _page_name == "settings" and was != Best.now(): show_page("settings")
+func _look() -> void:
+	if not Best.up_there(): return            # on a lower floor there is nothing to measure: with the next page after he has come up again
+	_unknown = false; if Game.main == null: return
+	if _page_name == "settings": _find_best()
+	else: Game.main.find_best()
+## The picture of the tower lies over everything (core/loading.gd) and is not yet on its way out
+func _covered() -> bool: return Game.main != null and Game.main.get_children().any(func(n: Node) -> bool: return n is LoadingScreen and n.share < 1.0)
 
 func _page_pause() -> void:
 	var free := DayCurve.on(Game.config); var boss: bool = BossMode.brain != null

@@ -8,12 +8,11 @@ static func apply(vp: Viewport, env: Environment, sun: DirectionalLight3D, moon:
 	# ---- resolution and antialiasing: temporal upscalers bring their own AA, MSAA covers the rest
 	var metal := RenderingServer.get_current_rendering_driver_name() == "metal"
 	vp.scaling_3d_scale = scale
-	vp.use_taa = false; vp.texture_mipmap_bias = 0.0
+	vp.use_taa = false
 	var temporal := metal and RenderingServer.get_rendering_device() != null and RenderingServer.get_rendering_device().has_feature(RenderingDevice.SUPPORTS_METALFX_TEMPORAL)
+	vp.texture_mipmap_bias = -0.5 if scale >= 0.995 and steady(temporal, q) else 0.0      # the frames average out the grain, so writing may be sampled sharper (the engine does this itself only below full size). Only once: each other value throws all 3D buffers away, and with them the frames put together so far
 	if scale < 0.995 or steady(temporal, q):
-		if temporal:
-			vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
-			if scale >= 0.995: vp.texture_mipmap_bias = -0.5      # the frames average out the grain, so writing may be sampled sharper (the engine does this itself only below full size)
+		if temporal: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_METALFX_TEMPORAL
 		else: vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q >= 1 and scale < 0.8 else Viewport.SCALING_3D_MODE_FSR; vp.fsr_sharpness = 0.2      # FSR 2 puts many pictures together: it pays only far below full size, near it the picture is soft and writing smears. The first FSR is nearly free
 		vp.msaa_3d = Viewport.MSAA_2X if not temporal and q >= 1 and scale >= 0.8 else Viewport.MSAA_DISABLED
 	else:
@@ -66,7 +65,8 @@ static func see_window() -> void:
 static func apply_window() -> void:
 	if DisplayServer.get_name() == "headless": return
 	var most: String = Settings.get_v("gfx/max_fps"); var vsync: bool = Settings.get_v("gfx/vsync") and most != "none"
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED); Engine.max_fps = limit(most, vsync, DisplayServer.screen_get_refresh_rate())
+	var sync := DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED; if DisplayServer.window_get_vsync_mode() != sync: DisplayServer.window_set_vsync_mode(sync)      # what the window really does, because core/best.gd switches it off for a moment. Vulkan does not compare: the same mode again makes it build the chain of pictures to the screen anew
+	Engine.max_fps = limit(most, vsync, DisplayServer.screen_get_refresh_rate())
 	var full: bool = Settings.get_v("gfx/fullscreen"); if int(full) == _full: return
 	_full = int(full)
 	# Windows puts a window over the whole screen together with everything behind it, which costs time and stumbles; the exclusive one goes straight to the screen

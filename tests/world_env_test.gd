@@ -43,6 +43,7 @@ func _module(f: Array) -> void:
 	for i in 200: w._process(0.05)
 	if w.flash > 0.05: f.append("the flash never ends")
 	for q in ["low", "high", "ultra", "medium"]: Settings.data["gfx/preset"] = q; Bus.settings_changed.emit(); await tree.process_frame
+	_trifles(f, w)
 	# nothing solid of ours stands on the airfield
 	var bad := 0; var dat: WorldData = load("res://assets/world/world.res")
 	for k in ["trees", "b_box", "b_gable", "lights"]:
@@ -52,3 +53,16 @@ func _module(f: Array) -> void:
 	if bad > 0: f.append("%d scenery instances inside the airfield" % bad)
 	w.queue_free(); await tree.process_frame
 	Sim.hour = hour0; Sim.wx = wx0; Game.state = state0; if preset0 != null: Settings.data["gfx/preset"] = preset0
+
+## A setting that has nothing to do with the picture sets nothing up again. Every counted call did: 10 ms, and on Windows the picture stood still while the chain of pictures to the screen was made anew.
+func _trifles(f: Array, w: Node3D) -> void:
+	var had := Settings.data.duplicate(true); var vp := w.get_viewport(); var rain: Mesh = w.fx._rain.mesh; var snow: Mesh = w.fx._snow.mesh
+	for k: Array in [["game/clean_calls", {"LAND": 3}], ["game/learnt", {"lean": 1}], ["audio/ambience", 0.31], ["gfx/fov", 71.0], ["gfx/show_fps", not had["gfx/show_fps"]]]:
+		vp.mesh_lod_threshold = 9.0; Settings.set_v(k[0], k[1], false); if vp.mesh_lod_threshold != 9.0: f.append("%s sets the whole picture up again" % k[0])
+	w._on_settings(true); if vp.mesh_lod_threshold == 9.0: f.append("the speed test cannot have the picture set up again")
+	vp.mesh_lod_threshold = 9.0; Settings.set_v("gfx/steady", not had["gfx/steady"], false); if vp.mesh_lod_threshold == 9.0: f.append("the steady picture is switched and nothing happens")
+	if w.fx._rain.mesh != rain or w.fx._snow.mesh != snow: f.append("rain and snow are made again although the level is the same")
+	Settings.set_v("gfx/render_scale", 0.7, false); if not is_equal_approx(vp.scaling_3d_scale, 0.7): f.append("the resolution scale does not arrive: %.2f" % vp.scaling_3d_scale)
+	Settings.set_v("gfx/preset", "low", false); if not is_equal_approx(vp.mesh_lod_threshold, 2.0) or w.env.ssil_enabled: f.append("another level does not arrive")
+	if w.fx._rain.mesh == rain or w.fx._snow.mesh == snow or w.fx._rain.mesh.surface_get_array_len(0) >= rain.surface_get_array_len(0): f.append("another level leaves the rain or the snow as it was")
+	Settings.data = had; Bus.settings_changed.emit(); if w.fx._rain.mesh.surface_get_array_len(0) != rain.surface_get_array_len(0): f.append("back at the old level the rain is another one")
