@@ -29,10 +29,10 @@ You need Windows 10 or 11 (64 bits, no ARM chip), about 3 GB of free space and a
 ## New in 0.4.8
 **Your company: the small tower.** Press "Your company" on the start page. You own a tiny airport on an island in the bay, and you do everything yourself, from one desk in one room.
 - **You talk to everybody.** Small planes join the circuit, airliners bring passengers, and Truck 1 wants to cross the runway. You give way, land them, send them to a stand and let them go.
-- **Old equipment.** A grey computer with big letters, a tired laptop, paper strips, a radio with a battery, a phone and a signal lamp for when the radio dies.
+- **Old equipment.** A grey computer with big letters, a tired laptop, paper strips, a radio with a battery, a phone, and a signal lamp for pilots who cannot hear you.
 - **Your money.** Every landing, every liter of fuel and every parked plane earns something. Airlines write you letters with offers, the bank lends you money and wants it back, and things wear out and have to be repaired.
 - **You build.** More stands, a cafe, a fuel station, a hangar for the flying club, runway lights and your own radar. You see them stand outside the window.
-- **Trouble.** Gulls on the runway, mist, a dead radio, a power cut, an engine that fails on the way in.
+- **Trouble.** Gulls on the runway, morning mist, a pilot whose radio is dead, somebody who falls ill on board, a burst tire, an engine that stops on the way in. Lift the red phone in time, and the fire engine comes.
 - **Days and nights.** In the evening you close, read the account book and lie down on your bed. The next morning goes on where you stopped. The airport is saved.
 - **Vera helps you on the first day.** Afterwards you are on your own.
 - Everything you do there counts for the big tower across the bay. Moving there, hiring people and paying wages come with one of the next versions. Free play and boss mode in the big tower are as before.
