@@ -151,6 +151,10 @@ static func wear(mi: MeshInstance3D, m: Mesh) -> void:
 static func near_lamp(tree: SceneTree, on: bool) -> void:
 	if on != _near: _near = on; tree.set_group("low_switch", "cast_shadow", GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 
+## A room that was out of the world comes back into it: near_lamp() did not reach its knobs there.
+static func came_back(room: Node) -> void:
+	for mi in room.find_children("*", "MeshInstance3D", true, false): if mi.is_in_group("low_switch"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 # ================================================================== printing
 static func width(s: String, cap: float, hand := false) -> float:
 	var f: Dictionary = HwFont.HAND if hand else HwFont.PRINT; var em := cap / (HwFont.HAND_CAP if hand else HwFont.CAP); var w := 0.0

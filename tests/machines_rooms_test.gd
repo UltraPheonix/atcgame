@@ -303,6 +303,14 @@ func _levels() -> void:
 		level_to(l); await tree.process_frame
 		ok((m.halls["10"].get_parent() != null) == (l == "10") and (m.halls["B"].get_parent() != null) == (l == "B"), "wrong rooms on level " + l); ok((m.halls["11"].get_parent() != null) == (l in ["11", "12"]), "the remote board on level " + l)
 	level_to("10"); var old := w; fresh(); ok(m.works != old and m.works == s.works, "the rooms still look at the old shift"); w.power.set_pick("B"); level_to("B"); hw("line_pick")._grace = 0.0; hw("line_pick").poll(false); ok(hw("line_pick").value == "B", "a switch does not follow the machine")
+	# the knobs throw shadows while a battery light burns (HwKit.near_lamp), also those of a room that was out of the world when it went on or off
+	var before := HwKit._near
+	for on in [false, true, false]:
+		level_to("12"); HwKit.near_lamp(tree, on)
+		for l in ["10", "B"]:
+			level_to(l); var low: Array = m.halls[l].find_children("*", "MeshInstance3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("low_switch")); var n := low.filter(func(mi: MeshInstance3D) -> bool: return mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON).size()
+			ok(low.size() > 5 and n == (low.size() if on else 0), "level %s, battery light %s: %d of %d knobs throw a shadow" % [l, on, n, low.size()])
+	HwKit.near_lamp(tree, before)
 
 ## What one sees: fans, cables, puddle, smoke
 func _looks() -> void:
