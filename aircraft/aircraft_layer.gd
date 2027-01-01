@@ -91,6 +91,8 @@ var _n := 0
 var _jump := true                    ## the eye has jumped: everything looks again now
 var _since := 0                      ## the picture in which the eye last took a step or zoomed: whatever is in sight looks again in that one, the rest within three when it is over
 var _eye := Vector4.ZERO
+var all_lamps := true                ## in this picture lamps are made for more than the player sees: a security camera films (TowerCameras.filming), or a mirror is renewed
+var _mirrors := {}                   ## ReflectionProbe -> [what it was like, pictures in which it may still take its own]
 
 func _ready() -> void:
 	process_priority = 10 # after Sim and the player camera
@@ -146,6 +148,7 @@ func _resync() -> void:
 	for ac in visuals.keys():
 		if not Sim.aircraft.has(ac): _remove(ac)
 	for ac in Sim.aircraft: _add(ac)
+	_find_mirrors()
 
 func _add(ac) -> void:
 	if ac == null or visuals.has(ac): return
@@ -185,7 +188,7 @@ func _process(delta: float) -> void:
 	vis_m = maxf(Sim.wx.vis_sm, 0.05) * 1609.0; light_dim = lerpf(0.10, 1.0, clampf(night * 1.15 + (0.35 if Sim.wx.vis_sm < 3.0 else 0.0), 0.0, 1.0))
 	eye = cp; var w: Node = Game.world if is_instance_valid(Game.world) else null
 	if w and "reach" in w: reach = w.reach; to_light = w.to_light
-	glare_n = 0; pool_n = 0
+	glare_n = 0; pool_n = 0; all_lamps = TowerCameras.filming; if _renewed(): all_lamps = true
 	puffs.advance(sdt, Sim.wx.wind_vec())
 	var lit := []
 	if Game.state == Game.State.SHIFT and _n > 120 and (_reading != "" or not _models.is_empty()): _read_ahead()
@@ -208,8 +211,23 @@ func _process(delta: float) -> void:
 	if vehicles: vehicles.update(dt, sdt, cp)
 	_flush()
 
+## The mirrors of the rooms photograph the airfield as well, once, when the light has changed or their room comes into sight: one after the other, and only while their room is in the picture.
+func _find_mirrors() -> void:
+	if not is_inside_tree(): return
+	var old := _mirrors; _mirrors = {}
+	for p: ReflectionProbe in get_tree().root.find_children("*", "ReflectionProbe", true, false): _mirrors[p] = old.get(p, [0.0, 0])
+
+func _renewed() -> bool:
+	var any := false
+	for p: Variant in _mirrors:
+		if not is_instance_valid(p): _find_mirrors.call_deferred(); continue
+		var m: Array = _mirrors[p]; var on: bool = p.is_visible_in_tree(); var key: float = p.max_distance + p.position.y * 1000.0 if on else 0.0
+		if key != m[0]: m[0] = key; if on: m[1] = 8 * _mirrors.size()      # one needs up to eight pictures, and the others wait for it
+		if m[1] > 0 and on and seen(p.global_position, p.size.length() * 0.5): m[1] -= 1; any = true
+	return any
+
 ## Could the player see something at p that is r metres big? A screen of the security cameras may show it all the same: what is not seen here still moves, only its
-## details are looked after less often.
+## details are looked after less often. Lamps are made for everybody in the pictures in which a camera films (all_lamps).
 func seen(p: Vector3, r: float) -> bool:
 	for q in _sides: if q.distance_to(p) > r: return false
 	return true
@@ -316,10 +334,17 @@ func add_pool(p: Vector3, dir: Vector3, length: float, width: float, col: Color,
 func haze_dim(dist: float) -> float: ## what fog leaves of a lamp
 	return exp(-1.7 * dist / vis_m * lerpf(1.35, 1.0, night))
 
+## How far from a plane, in metres, its lamps can still show in the picture. That of a distant one glares over up to 17 points of the screen (glare.gdshader), and landing and taxi lights
+## run ahead of the plane: as beams, and at night as a pool on the ground, the farther the higher it flies (at the end of _lamps).
+func _shine(ac: Aircraft, cp: Vector3) -> float:
+	var r := 60.0 + cp.distance_to(ac.pos) * fov_tan * 40.0 / view_h
+	if ac.lights.get("landing", false) or ac.lights.get("taxi", false): r += 110.0 + (12.5 * ac.pos.y if night > 0.05 and ac.pos.y < 90.0 else 0.0)
+	return r
+
 func _lamps(e: Entry, cp: Vector3) -> void:
 	var ac := e.ac; var l: Dictionary = ac.lights
 	if not (l.get("nav", false) or l.get("beacon", false) or l.get("strobe", false) or l.get("landing", false) or l.get("taxi", false)): return
-	if ac.phase == Aircraft.Phase.CRASHED: return
+	if ac.phase == Aircraft.Phase.CRASHED or not all_lamps and not seen(ac.pos, _shine(ac, cp)): return      # nobody looks there
 	var v := e.vis; var d: Dictionary = v.d; var g := v.model.global_transform; var o := Vector3(0, 0, -d.mlg); var b := g.basis; var dim := haze_dim(e.dist) * (e.fade if e.dist < vis_m * 1.6 and e.px >= 0.9 else _cloud(ac.pos.y))
 	if dim < 0.004: return
 	var small := 0.55 if d.L < 20.0 else 1.0

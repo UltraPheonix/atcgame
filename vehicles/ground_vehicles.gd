@@ -215,11 +215,11 @@ func _flash(kind: String, id: int) -> float:
 	return 1.0 if p < .10 else exp(-(p - .10) * 16.0)
 
 func _glow(g: Vis, on: bool, kind: String, id: int) -> void:
-	if not g.visible: return
+	var dist := cp.distance_to(g.pos); if not g.visible or not layer.all_lamps and not layer.seen(g.pos, 40.0 + dist * layer.fov_tan * 20.0 / layer.view_h): return      # nobody looks there (aircraft_layer.gd, _shine)
 	var n: float = layer.night; var f := _flash(kind, id) if on and g.d.has("beacon") else 0.0; var heads: bool = n > .15 and g.d.has("head") and (absf(g.speed) > .25 or kind == "fire" and on)
 	if on and g.px > 20.0 and g.d.has("beacon"): g.lamps(g._lamp.x, g._lamp.y, f, g._lamp.w)      # the lamp blinks between two looks at the vehicle, too
 	if f <= .05 and not heads: return
-	var dist := cp.distance_to(g.pos); var dim: float = layer.haze_dim(dist); var xf := g.global_transform
+	var dim: float = layer.haze_dim(dist); var xf := g.global_transform
 	if f > .05:
 		var col := Color(1, .06, .04) if kind == "fire" else Color(1, .50, .06)
 		for b in g.d.beacon: layer.add_glare(xf * Vector3(b[0], b[1], b[2]), col, 1.4 if kind == "fire" else .8, 2.6 if kind == "fire" else 1.8, f * dim * lerpf(.35, 1.0, layer.light_dim) * (1.3 if kind == "fire" else .7))
