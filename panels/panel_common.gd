@@ -56,6 +56,7 @@ func _process(d: float) -> void:
 
 func _draw() -> void:
 	var t0 := Time.get_ticks_usec(); draw_rect(Rect2(Vector2.ZERO, size), UiKit.BG)
+	_found_in = -1      # asked anew for the drawing: between the turn of the page and its drawing, in the same picture, a plane may have been chosen (tests/radio_bugs_test.gd)
 	var l: Variant = look(); if l != null: _looked = hash(l)      # what stands there now, and not what stood there when it last asked: something may have changed in between, and changed back later
 	paint(); _cost = maxf(_cost, _think + Time.get_ticks_usec() - t0)
 
