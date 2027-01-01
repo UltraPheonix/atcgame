@@ -67,7 +67,7 @@ static func _cause(t: float) -> float: return Game.free.traffic_factor(t) if Gam
 
 static func demand(tr, t: float, landings := true) -> float:
 	var m := moment(tr.sim, t); var x: float = share(m[0], m[1], landings) * _cause(t) * (1.0 + WAVE * sin(t / 2700.0 * TAU + tr._bank_phase))
-	return clampf(x, (LEAST if landings else 1.6) / maxf(tr.rate * 0.5, 1.0), FIELD_MAX / maxf(tr.rate, 1.0))
+	return Firm.demand(m[0], clampf(x, (LEAST if landings else 1.6) / maxf(tr.rate * 0.5, 1.0), FIELD_MAX / maxf(tr.rate, 1.0)))
 
 ## The moment after t when `need` more flights are due (1 = one, on average).
 static func after(tr, t: float, need: float, landings := true) -> float:
@@ -82,6 +82,7 @@ static func is_night(h: float) -> bool: return h >= NIGHT[0] or h < NIGHT[1]
 
 ## Which kind of flight is due at t: heavy cargo and the mail plane at night, light aircraft on fine days.
 static func kind(tr, t: float) -> Dictionary:
+	if Firm.live(): return Places.kind(Firm.it.co, tr.rng, moment(tr.sim, t)[0])
 	var m := moment(tr.sim, t); var h: float = m[0]; var r: float = tr.rng.randf(); var weekend: bool = m[1] in [0, 6]
 	if h >= 4.0 and h < 5.6 and Game.free != null and Game.free.mail_due(t): return {"cargo": true, "type": "AT76", "airline": "NVC"}
 	if h >= 23.0 or h < 5.0: return {"cargo": true, "sizes": [4]} if r < 0.72 else {}
@@ -110,13 +111,14 @@ static func fleet(tr) -> void:
 	var count := clampi(roundi(size * (0.62 if not night else 0.8)), 6 if night else 4, 19); var t: float = tr.sim.time + 60.0
 	for i in count:
 		var at := moment(tr.sim, t); var opts := {}
-		if at[0] >= 23.0 or at[0] < 5.0: opts = {"cargo": true}
+		if Firm.live(): opts = kind(tr, t)
+		elif at[0] >= 23.0 or at[0] < 5.0: opts = {"cargo": true}
 		elif i > 2: opts = kind(tr, t)
-		if opts.has("airline"): opts = {}
+		if opts.has("airline") and not Firm.live(): opts = {}
 		var ac: Aircraft = tr.add_departure(opts.merged({"clean": i < 2}), 0.0)
 		if ac == null: continue
 		ac.sched_time = t; ac.tags.call_at = maxf(tr.sim.time + tr.rng.randf_range(4.0, 14.0) + i * 22.0, t - tr.CALL_AHEAD * tr.rng.randf_range(0.8, 1.2))
 		t = maxf(t + 80.0, after(tr, t, tr.rng.randf_range(0.6, 1.25), false))
-	if not night: return
+	if not night or Firm.live(): return
 	for i in clampi(roundi(size * 2.4 / speed(tr.sim)), 4, 14):                       # and those that sleep here until the dawn wave
 		tr.add_departure({}, tr._dep_slot(morning(tr, tr.sim.time)))

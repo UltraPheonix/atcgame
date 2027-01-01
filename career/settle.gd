@@ -318,6 +318,10 @@ func _evening(out: Dictionary, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
 	for k in sum.by_kind:
 		if not k in ["project", "equipment", "staff", "prepare", "loan", "sale", "repayment", "start"]: earned += sum.by_kind[k]
 	s.history.append({"day": s.day, "worked": ctx.worked, "minutes": ctx.minutes, "grade": out.grade, "percent": out.percent, "movements": out.movements, "income": sum.income, "costs": sum.costs, "earned": earned, "cash": s.cash, "debt": co.bank.debt(), "reputation": s.reputation, "stage": s.stage})
-	out.earned = earned; led.close_day(); co.next_day()
+	out.earned = earned; s.last_page = _short(out); led.close_day(); co.next_day()
 	out.progress = co.growth.stage_progress(); out.next = {"day": s.day, "date": co.calendar.date_text(), "challenges": co.calendar.challenges(), "offers": co.contracts.open_offers(), "advice": co.advice()}
 	return out
+
+## The page of a day in a few numbers, kept in the file: the office and the laptop show it the next morning
+static func _short(o: Dictionary) -> Dictionary:
+	return {"date": o.date, "movements": o.movements, "ok": int(o.on_time.ok), "all": int(o.on_time.all), "income": int(o.money.income), "costs": int(o.money.costs), "net": int(o.money.net), "cash": int(o.cash_after), "away": o.get("away", {}), "rep": [o.rep_before, o.rep_after], "groups": o.money.groups.map(func(g: Dictionary) -> Dictionary: return {"name": g.name, "total": g.total, "kind": g.kind}), "other": o.get("other", {})}

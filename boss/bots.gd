@@ -17,16 +17,21 @@ const RIGHTS := ["tech_water", "tech_power", "ops_runway", "elec_power", "guard_
 var b: BossBrain
 var kind := ""
 var orders := 0
+var skill := 0.93                     ## how often the best way is chosen
+var hand := 1.0                       ## how slow the hands are. The manager of a company has other ones (career/firm_chief.gd)
 var _t := 6.0
 var _gave := false
 var _seen := {}
 
-func _init(brain: BossBrain, k: String) -> void: b = brain; kind = k
+func _init(brain: BossBrain, k: String) -> void: b = brain; kind = k; if k == "queue": skill = 0.8
+## May this be done without asking somebody? A manager has a limit
+func may(_i: Dictionary, _o: String) -> bool: return true
+func may_spend(_k: float, _what: String) -> bool: return true
 func tick(dt: float) -> void:
 	if kind == "nothing": return
 	if kind == "trust" and not _gave: _gave = true; for r in RIGHTS: b.trust.give(r)
 	_t -= dt; if _t > 0.0: return
-	_t = HAND_S * b.rng.randf_range(0.8, 1.25) * (3.2 if kind == "slow" else 1.0)
+	_t = HAND_S * b.rng.randf_range(0.8, 1.25) * (3.2 if kind == "slow" else hand)
 	if b.phones.requests != null and _asked(b.phones.requests): return      # who is on the line or stands there first gets his answer
 	var rings: Array = b.phones.waiting().filter(func(c: Dictionary) -> bool: return c.line != "desk") if kind in ["urgent", "trust"] else []
 	if not rings.is_empty() and rings[0].rings_s > 25.0: b.phones.pick_up(rings[0].id); _t += 8.0; return      # nobody lets it ring for a whole minute
@@ -38,11 +43,11 @@ func tick(dt: float) -> void:
 		return
 	if kind == "queue": l.sort_custom(func(x, y): return x.id < y.id); l = l.slice(0, 2)
 	else: l.sort_custom(func(x, y): return _worth(x) > _worth(y))
-	for i in l: if not i.get("asks", []).is_empty(): _answers(i, 0.8 if kind == "queue" else 0.93); return
+	for i in l: if not i.get("asks", []).is_empty(): _answers(i, skill); return
 	for i in l:
 		if i._handed != "" and (b.time - i.t0 < 25.0 or i.tasks.any(func(t): return t.state in ["going", "working"]) and i.waits != "you" and not i.large): continue      # his people are on it
 		if kind in ["urgent", "trust"] and b.incidents.hidden(i) and i._used.has("ask:it"): var y: String = b.incidents.found.unread(i.id); if y != "": b.incidents.found.glance(y); _t += 4.0; return      # he opens it on the Systems screen
-		var o: String = b.incidents.best_order(i, 0.8 if kind == "queue" else 0.93); if _useful(i, o): _do(i, o); return
+		var o: String = b.incidents.best_order(i, skill); if _useful(i, o) and may(i, o): _do(i, o); return
 	if not rings.is_empty(): b.phones.pick_up(rings[0].id); _t += 8.0; return
 	if kind in ["urgent", "trust"] and b.phones.requests != null and _keeps(b.phones.requests): return
 	if kind != "random" and not b.decisions.is_empty(): b.answer(b.decisions[0].id, b.decisions[0].options[0].id); orders += 1; return
@@ -77,7 +82,7 @@ func _useful(i: Dictionary, o: String) -> bool:
 func _do(i: Dictionary, o: String) -> void:
 	orders += 1; var a: Dictionary = b.incidents.order(i.id, o, kind != "queue")
 	# somebody has something against it and says what he would do: who is careful listens
-	if kind in ["urgent", "trust"] and a.get("sure", false): var his: String = str(i._x.get("ob", {}).get("instead", {}).get("order", "")); if his != "": orders += 1; b.incidents.order(i.id, his, true)
+	if kind in ["urgent", "trust"] and a.get("sure", false): var his: String = str(i._x.get("ob", {}).get("instead", {}).get("order", "")); if his != "" and may(i, his): orders += 1; b.incidents.order(i.id, his, true)
 ## How much it hurts to wait with this one
 func _worth(i: Dictionary) -> float:
 	if i.is_empty(): return 0.0
@@ -95,7 +100,7 @@ func _quiet() -> void:
 	for m in b.upkeep.list(true).slice(0, 4):
 		if m.slot != 0 or m.part_state == "ordered": continue
 		if m.part_state == "missing":
-			if b.upkeep.spent < b.upkeep.budget * 0.7: b.upkeep.order_part(m.part, true); orders += 1; return
+			if b.upkeep.spent < b.upkeep.budget * 0.7 and may_spend(BossUpkeep.PART[m.part][1], BossUpkeep.PART[m.part][0]): b.upkeep.order_part(m.part, true); orders += 1; return
 		else: var who := b.incidents.best_free(m.crew, m.place); if who != "" and b.upkeep.now(m.id, who, true).ok: orders += 1; return
 func _anything() -> void:
 	orders += 1; var who: Array = b.staff.p.keys(); var w: String = who[b.rng.randi() % who.size()]

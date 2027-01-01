@@ -24,6 +24,7 @@ func _no(t: String) -> Dictionary:
 
 # ------------------------------------------------------------------ the job market
 func refresh_pool(force := false) -> void:
+	if Places.here(co) == "bay": co.s.pool = FirmStaff.pool(co); co.touch("staff"); return      # at the big airport they are the people of its tower
 	if co.stage_data().people == 0 and not co.growth.has("small_tower"): co.s.pool = []; return
 	if not force and co.s.day - co.s.pool_day < POOL_DAYS and not co.s.pool.is_empty(): return
 	co.s.pool_day = co.s.day
@@ -41,7 +42,7 @@ func make_person(rng: RandomNumberGenerator) -> Dictionary:
 	var stage: int = maxi(co.s.stage, 2)
 	var mean: float = [0.0, 38.0, 42.0, 52.0, 61.0][stage] + co.s.reputation * 0.08
 	var p := {"id": co.new_id(), "name": nm, "traits": [], "level": 0, "skills": {}, "ratings": [], "speed": clampf(rng.randfn(52.0, 14.0), 12.0, 96.0), "accuracy": clampf(rng.randfn(56.0, 13.0), 15.0, 97.0), "nerves": clampf(rng.randfn(52.0, 17.0), 5.0, 98.0),
-		"tired": 0.0, "morale": rng.randf_range(62.0, 80.0), "raise": 1.0, "shifts": 0, "hired_day": 0, "training": {}, "day_off": false, "notice_day": 0, "wish": {}, "refused": 0, "unpaid": 0}
+		"tired": 0.0, "morale": rng.randf_range(62.0, 80.0), "raise": 1.0, "shifts": 0, "hired_day": 0, "training": {}, "day_off": false, "notice_day": 0, "wish": {}, "refused": 0, "unpaid": 0, "who": ""}
 	var keys: Array = N.TRAITS.keys(); p.traits.append(keys[rng.randi() % keys.size()])
 	if rng.randf() < 0.4:
 		var t2: String = keys[rng.randi() % keys.size()]
@@ -93,7 +94,7 @@ func dismiss(id: int) -> Dictionary:
 	co.touch("staff"); return {"ok": true, "text": "%s has left with %s." % [p.name, "two days' pay" if c == wage(p) * 2 else ("%s, all that was in the account" % Ledger.money(c) if c > 0 else "no last pay, because the account is empty")]}
 
 func _remove(p: Dictionary) -> void:
-	co.s.staff.erase(p)
+	co.s.staff.erase(p); FirmStaff.gone(co, p)
 	for d in co.s.roster:
 		if int(co.s.roster[d]) == int(p.id): co.s.roster[d] = 0
 
@@ -209,11 +210,13 @@ func set_day_off(id: int, off: bool) -> Dictionary:
 ## Fills the desks with the best rested people. keep: leave valid assignments as they are.
 func auto_roster(keep := false) -> void:
 	var desks: Array = co.growth.desks(); var used := {}
-	if not desks.has(co.s.player_desk): co.s.player_desk = "TWR"
+	if Places.here(co) == "bay": co.s.player_desk = ""          # there he sits down where he likes
+	elif not desks.has(co.s.player_desk): co.s.player_desk = "TWR"
 	for d in DESKS:
 		var p := find(int(co.s.roster.get(d, 0)))
 		if keep and desks.has(d) and d != co.s.player_desk and not p.is_empty() and available(p) and rated(p, d) and not used.has(int(p.id)): used[int(p.id)] = true
 		else: co.s.roster[d] = 0
+	if Places.here(co) == "bay": FirmStaff.fill(co, used); co.touch("staff"); return
 	var order := desks.filter(func(d): return d != co.s.player_desk and int(co.s.roster[d]) == 0)
 	order.reverse() # hardest desks first, but never take the only one who could do another
 	for d in order:

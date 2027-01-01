@@ -174,5 +174,5 @@ func call_in(n: int) -> Dictionary:
 		var o := air.ring(CALLS[n][1]); if not o.is_empty(): o.n = n; _last[n] = b.time; _used = b.time
 		return o
 	_last[n] = b.time; _used = b.time
-	var q: Array = CALLS[n]; var c := {"id": _id, "n": n, "who": q[0], "about": q[1], "text": q[2], "opts": q[3], "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c)
+	var q: Array = CALLS[n]; var c := {"id": _id, "n": n, "who": q[0], "about": q[1], "text": Firm.said(q[2]), "opts": q[3].map(func(o: Array) -> Array: return [o[0], o[1], str(o[2]).replace("2 thousand", Firm.price(2.0)), o[3]]), "t": b.time, "patience": b.rng.randf_range(PATIENCE[0], PATIENCE[1])}; _id += 1; _wait.append(c)
 	b.rang.emit(waiting()[-1]); b.touch("calls"); return c

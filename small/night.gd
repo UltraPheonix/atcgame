@@ -5,7 +5,7 @@ extends CanvasLayer
 
 const PAGE := Vector2(860, 900)
 var out := {}                            ## what the evening brought (SmallStation.close_day)
-var st: SmallStation
+var st: Node                             ## who keeps the day: small/station.gd, or career/firm.gd at the big airport
 var open := false                        ## the page can be read
 var _dark := 0.0
 var _up := false
@@ -18,7 +18,7 @@ const INK := Color("2a2f4c"); const RED := Color("9a2c22"); const GREEN := Color
 signal woke
 
 func _init() -> void: layer = 90; name = "Night"; process_mode = Node.PROCESS_MODE_ALWAYS
-func begin(s: SmallStation) -> SmallNight: st = s; return self
+func begin(s: Node) -> SmallNight: st = s; return self
 func _ready() -> void:
 	_black = ColorRect.new(); _black.color = Color(0, 0, 0, 0); _black.set_anchors_preset(Control.PRESET_FULL_RECT); _black.mouse_filter = Control.MOUSE_FILTER_STOP; add_child(_black)
 	_page = Control.new(); _page.set_anchors_preset(Control.PRESET_FULL_RECT); _page.mouse_filter = Control.MOUSE_FILTER_IGNORE; _page.draw.connect(_draw_page); _page.modulate.a = 0.0; add_child(_page)
@@ -53,6 +53,7 @@ func words() -> Array:
 	for h: Dictionary in out.highlights: o.append([h.text + ("" if str(h.text).ends_with(".") else "."), GREEN if h.good else RED])
 	if int(out.left) > 0: o.append(["%d more wanted to land, but I had gone to bed." % out.left, RED])
 	for c: Dictionary in out.contracts: o.append(["%s %s." % [c.party, str(c.text).trim_suffix(".")], GREEN if c.good else RED])
+	var g: Dictionary = out.get("other", {}); if not g.is_empty(): o.append(["The big airport %s %s." % ["sent me" if g.net >= 0 else "cost me", _money(absi(int(g.net)))], GREEN if g.net >= 0 else RED])
 	for p: Dictionary in out.projects: o.append(["The builders are done: %s." % (str(p.name).left(1).to_lower() + str(p.name).substr(1)), GREEN])
 	for b: String in out.bank: o.append([b, RED])
 	for e: Dictionary in out.equipment: o.append([str(e.text) + ("" if str(e.text).ends_with(".") else "."), GREEN if e.good else RED])
@@ -70,4 +71,4 @@ func _draw_page() -> void:
 	_pen(56, y, "Left over", 31, GREEN if m.net >= 0 else RED); _pen(PAGE.x - 60, y, _money(m.net), 31, GREEN if m.net >= 0 else RED, true); y += 46.0
 	_pen(56, y, "In the bank"); _pen(PAGE.x - 60, y, _money(out.cash_after), 27, INK if out.cash_after >= 0 else RED, true); y += 36.0; var owe: int = st.co.bank.debt(); if owe > 0: _pen(56, y, "I still owe the bank"); _pen(PAGE.x - 60, y, _money(owe), 27, INK, true); y += 36.0
 	var r: float = out.rep_after - out.rep_before; y = _write(56, y + 10, ("People speak better of this airport than yesterday." if r > 1.5 else "People like what they see here." if r > 0.2 else "Nobody speaks about this airport." if r > -0.3 else "People begin to talk about this airport, and not kindly."), PAGE.x - 120, 27, GREEN if r > 0.2 else INK if r > -0.3 else RED)
-	var t := "Press any key to wake up. It is %s." % st.co.calendar.date_text(); var s := 26; _page.draw_string(type, Vector2((PAGE.x - type.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x) * 0.5, PAGE.y + 58), t, HORIZONTAL_ALIGNMENT_LEFT, -1, s, Color(0.78, 0.74, 0.66))
+	var t: String = out.get("wake", "Press any key to wake up. It is %s." % st.co.calendar.date_text()); var s := 26; _page.draw_string(type, Vector2((PAGE.x - type.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x) * 0.5, PAGE.y + 58), t, HORIZONTAL_ALIGNMENT_LEFT, -1, s, Color(0.78, 0.74, 0.66))

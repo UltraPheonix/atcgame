@@ -117,7 +117,11 @@ func desk_load(d: String) -> float:
 	var q := desk_queue(d); var air_t: float = Sim.ai.load_of(StringName(d)) if Sim.ai != null else 0.0
 	return clampf(0.10 + 0.72 * q.planes / CAPACITY[d] + 0.22 * air_t + 0.03 * q.waiting + (0.08 if wx().vis_sm < 2.0 else 0.0), 0.05, 1.15)
 func any_callsign(d: String) -> String: var c: Array = desk_queue(d).cs; return c[b.rng.randi() % c.size()] if not c.is_empty() else ""
-func desk_empty(d: String, on: bool) -> void: if Sim.ai != null: Sim.ai.holds[StringName(d)] = on
+## An empty desk is silent, except in a company: there Bay Center works it from far away (career/firm_staff.gd)
+func desk_empty(d: String, on: bool) -> void:
+	if Firm.live() and b != null: if on: b.staff.seat[d] = "center"
+	if Sim.ai != null: Sim.ai.holds[StringName(d)] = on and not Firm.live()
+	if Firm.live() and Firm.it.crew != null: Firm.it.crew.pace()
 func desk_words(d: String) -> String:
 	var q := desk_queue(d); var n: int = q.planes
 	if n == 0: return "Nobody on the frequency. All yours."

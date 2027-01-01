@@ -24,7 +24,9 @@ func hit(f: String, points: float, text: String, incident := 0) -> void:
 	if points <= 0.0 or not fig.has(f): return
 	fig[f] = clampf(fig[f] - points * (0.35 + 0.65 * fig[f] / 90.0), 0.0, 100.0); entries.append({"t": b.time, "figure": f, "points": -points, "text": text, "incident": incident}); if entries.size() > 500: entries.pop_front()
 func good(f: String, points: float, text: String) -> void: fig[f] = clampf(fig[f] + points, 0.0, 100.0); entries.append({"t": b.time, "figure": f, "points": points, "text": text, "incident": 0})
-func spend(k: float, what: String) -> void: b.upkeep.spent += k; money.append({"t": b.time, "k": k, "text": what}); if b.upkeep.spent > b.upkeep.budget: hit("machines", k * 0.15, "Over budget: %s" % what)
+func spend(k: float, what: String) -> void:
+	if Firm.live() and not b.mute: Firm.it.spent(k, what)
+	b.upkeep.spent += k; money.append({"t": b.time, "k": k, "text": what}); if b.upkeep.spent > b.upkeep.budget: hit("machines", k * 0.15, "Over budget: %s" % what)
 func figures() -> Dictionary: var o := fig.duplicate(); o.total = (fig.safety + fig.on_time + fig.people + fig.machines) / 4.0; return o
 func mean() -> Dictionary:
 	var o := {}; var s := 0.0; for f in _mean: o[f] = _mean[f] / maxf(1.0, _n); s += o[f] / 4.0
@@ -46,7 +48,8 @@ func _late(n: float, i: Dictionary) -> void:
 	hit("on_time", n * 0.022, "Flights wait: %s" % i.title, i.id); var l := b.w.parked(["gate", "remote", "cargo"]).filter(func(a): return a.sched_time < Sim.time + 900.0)
 	if not l.is_empty(): var a: Aircraft = l[b.rng.randi() % l.size()]; b.w.delay(a, n * 3.0); b.gates.why[a.id] = i.title
 func _handover() -> void:
-	var r := report(); b.handover.emit(r); b.happened("note", "Handover. Day %d goes on" % number, "ops", "info"); number += int(Sim.hour < 12.0); b.upkeep.spent = 0.0; b.upkeep.budget = 60.0; entries.clear(); _t0 = b.time; _landed0 = Sim.landed; _dep0 = Sim.departed; b.save()
+	var r := report(); b.handover.emit(r); b.happened("note", "Handover. Day %d goes on" % number, "ops", "info"); number += int(Sim.hour < 12.0); b.upkeep.spent = 0.0; if not Firm.live(): b.upkeep.budget = 60.0
+	entries.clear(); _t0 = b.time; _landed0 = Sim.landed; _dep0 = Sim.departed; b.save()
 	b.incidents.done.clear(); for id in b.staff.p: var x: Dictionary = b.staff.p[id]; x.tired = maxf(5.0, x.tired - 45.0); if x.ill: x.ill = false
 func report() -> Dictionary:
 	var s := entries.duplicate(); s.sort_custom(func(l, r): return l.points > r.points); var kinds := {}; for i in b.incidents.done: kinds[i.title] = kinds.get(i.title, 0) + 1

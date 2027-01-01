@@ -23,7 +23,7 @@ const PAX := 6.0                         ## $ for every passenger, in and out
 const QUICK := 0.4                      ## of the fee: in the air on time, or down on time
 const LATE_S := 1500.0                   ## s behind the plan: the airline keeps a part of the fee back
 const LATE := 0.25
-const HELD_S := 420.0                    ## s in the holding pattern before the airline sends a bill
+const HELD_S := 420.0                    ## s with the engines running and not moving before the airline sends a bill
 ## Without him: others do the work and keep their share
 const AWAY_PLANES := 0.55                ## of the planes come
 const AWAY_SHARE := 0.35                 ## of the fee is his. Passengers, bonuses and shops only pay while somebody looks after them
@@ -58,7 +58,7 @@ static func buy(co) -> Dictionary:
 static func bay_fresh(co) -> Dictionary:
 	var f: Dictionary = co.fresh(); var o := {}; for k: String in KEYS: o[k] = f[k]
 	for k: String in o.equipment: o.equipment[k].model = 0; o.equipment[k].condition = 0.0      # the machines of the big tower are real ones: systems/ and boss/upkeep.gd look after them
-	o.stage = 3; o.projects_done = Projects.BAY_START.duplicate(); return o
+	o.stage = 3; o.projects_done = Projects.BAY_START.duplicate(); o.player_desk = ""; return o
 
 # ------------------------------------------------------------------ here and there
 static func swap(co, to: String) -> void:
@@ -149,7 +149,7 @@ static func type_of(o: Dictionary, rng: RandomNumberGenerator) -> String:
 	return _one({2: {"AT76": 5.0, "CRJ9": 4.0}, 3: {"A320": 4.0, "B738": 4.0, "E190": 2.0, "A321": 2.0}, 4: {"A333": 3.0, "B789": 3.0, "B77W": 2.0}}[int(o.sizes[0])], rng)
 
 # ------------------------------------------------------------------ money for one plane
-## late_s: behind the plan. held_s: in the holding pattern. Returns {fee, pax, bonus, cut, total, on_time, text}
+## late_s: behind the plan. held_s: stood on a taxiway with the engines running. Returns {fee, pax, bonus, cut, total, on_time, text}
 static func worth(co, type: String, landing: bool, late_s: float, pax: int, held_s := 0.0) -> Dictionary:
 	var fee: int = Ledger.fee(type, landing); var p := roundi(pax * PAX); var ok: bool = co.Settle.on_time(landing, late_s); var b := roundi(fee * QUICK) if ok else 0; var cut := roundi(fee * LATE) if late_s > LATE_S else 0
 	if held_s > HELD_S: cut += roundi(fee * 0.04 * minf((held_s - HELD_S) / 60.0, 10.0))

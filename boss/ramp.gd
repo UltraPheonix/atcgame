@@ -82,7 +82,7 @@ func first(key: String) -> Dictionary:
 ## People from home: they cost money and take a while
 func more(kind: String, sure := false) -> Dictionary:
 	if of_kind(kind).size() >= int(KINDS[kind][1]) + 2: return b.no("There's nobody left I could call in.", "ramp")
-	if not sure: return b.ask_sure("One more costs two thousand, and it takes ten minutes or so. Shall I call them?", "ramp")
+	if not sure: return b.ask_sure(Firm.said("One more costs two thousand, and it takes ten minutes or so. Shall I call them?"), "ramp")
 	var c := _crew(kind, of_kind(kind).size() + 1); c.state = "coming"; c.until = b.time + b.rng.randf_range(480.0, 840.0); b.day.spend(2.0, KINDS[kind][2]); b.touch("gates"); return b.yes("They're getting in the car. Ten minutes, maybe a bit more.", "ramp")
 ## The doors close: what is not on board yet stays here
 func shut_doors(id: int) -> void:

@@ -203,9 +203,19 @@ func _own_radar(f: SmallField) -> void:
 	if l.is_empty(): text(462, y, "Nobody is flying.", "sans12", SOFT)
 ## What the company works towards, under the map of the island.
 func _goal(s: SmallStation, x: float, y: float, w: float) -> float:
+	if s.co.s.bought > 0: return _two(s, x, y, w)
+	if Places.can_buy(s.co).is_empty():
+		y -= 8.0; plate(x - 4, y - 4, w, 82, PAPER, true); text(x + 4, y + 2, "The big airport is for sale", "sans12b"); para(x + 4, y + 20, "One runway and the eastern gates are open. The island stays yours.", w - 20)
+		button(x + 4, y + 50, 130, "Buy it, %s" % m(Places.goal(s.co).price), func() -> void: _buy(s), true); return y + 76.0
 	var g: Dictionary = preload("res://career/data/projects.gd").NEXT; y -= 8.0; plate(x - 4, y - 4, w, 82, PAPER, true); text(x + 4, y + 2, g.name, "sans12b"); y += 6.0; var rep: float = s.co.s.reputation
 	for q: Array in [["A good name", clampf(rep / g.reputation, 0.0, 1.0)], ["%d of %d planes" % [mini(s.co.s.stats.movements + s.field.moves.size(), g.planes), g.planes], clampf(float(s.co.s.stats.movements + s.field.moves.size()) / g.planes, 0.0, 1.0)], ["%s of %s" % [m(maxi(s.co.s.cash, 0)), m(g.cash)], clampf(float(s.co.s.cash) / g.cash, 0.0, 1.0)]]: y += 17.0; text(x + 4, y, q[0], "sans12", SOFT); meter(x + 150, y + 2, w - 166, q[1], GREEN if q[1] >= 1.0 else BLUE, 10)
 	return y
+func _buy(s: SmallStation) -> void: var r := Places.buy(s.co); if r.ok: s.co.s.tomorrow = "bay"; s.store(); _answer(r)
+## Two airports: what the other one brought yesterday, and where he works tomorrow
+func _two(s: SmallStation, x: float, y: float, w: float) -> float:
+	y -= 8.0; plate(x - 4, y - 4, w, 82, PAPER, true); var p: Dictionary = s.co.s.last_page.get("other", {}); text(x + 4, y + 2, "The big airport", "sans12b")
+	text(x + 4, y + 20, "It is yours from tomorrow on." if p.is_empty() else "Yesterday, without you: %d planes, %s" % [p.planes, m(p.net)], "sans12", SOFT); text(x + 4, y + 51, "Tomorrow you work", "sans12b"); var t: String = s.co.s.tomorrow
+	button(x + 122, y + 46, 76, "here", func() -> void: s.co.s.tomorrow = ""; s.store(), t != "bay"); button(x + 202, y + 46, 98, "over there", func() -> void: s.co.s.tomorrow = "bay"; s.store(), t == "bay"); return y + 76.0
 static func _silent(a: SmallPlane) -> bool: return not a.ifr and hash(a.cs) % 3 == 0
 func _look_up(f: SmallField, own := false) -> void:
 	_seen = []

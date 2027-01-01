@@ -9,6 +9,7 @@ const P := Aircraft.Phase
 var sim
 var approach: ApproachBrain
 var closed := {}                 ## runway pair -> reason, while nothing may use it (events.gd)
+var late := {}                   ## StringName pos -> s this desk takes longer between two instructions: who sits there is slow, or far away (career/firm_staff.gd)
 var holds := {}                  ## StringName pos -> bool: AI for that position is told to pause (tutorials)
 var sent_count := {&"DEL": 0, &"GND": 0, &"TWR": 0, &"APP": 0}
 var last := {}                   ## pos -> {time, ac, cmds, why}: what the AI said most recently, and its reason
@@ -91,7 +92,7 @@ func step(dt: float) -> void:
 		if Game.staffing.get(pos, "AI") == "PLAYER" or holds.get(pos, false) or not _quiet(pos) or Game.free.crew.mouth_full(pos): continue
 		var act := think(pos)
 		if act.is_empty(): continue
-		_send(pos, act)
+		_send(pos, act); _timer[pos] = 1.0 + float(late.get(pos, 0.0))
 	_supervise()
 
 func think(pos: StringName) -> Dictionary:
@@ -159,7 +160,7 @@ func _supervise() -> void:
 	else: _atis_due = -1.0
 
 static func config_for(flow: String) -> Dictionary:
-	return {"flow": "WEST", "arr": ["27R"], "dep": ["27L"]} if flow == "WEST" else {"flow": "EAST", "arr": ["09L"], "dep": ["09R"]}
+	return Firm.one({"flow": "WEST", "arr": ["27R"], "dep": ["27L"]} if flow == "WEST" else {"flow": "EAST", "arr": ["09L"], "dep": ["09R"]})
 
 var _before := {}        ## the runways in use before one of them closed
 var _instead := {}       ## what the Tower uses since then; when somebody else has chosen differently in the meantime, that stays

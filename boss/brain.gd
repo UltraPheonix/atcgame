@@ -22,6 +22,7 @@ const TICK := 0.5
 const LEVELS := {
 	"easy": {"speed": 1.0, "patience": 110.0, "chain": 0.5, "build": 116.0, "peak": 76.0, "work": 1.15, "many": 2.5, "most": 9, "large": [32.0, 44.0], "deputy": true, "bogus": 0.0, "snag": 0.06, "hurt": 1.0},
 	"normal": {"speed": 1.6, "patience": 150.0, "chain": 0.8, "build": 72.0, "peak": 43.0, "work": 1.5, "many": 4.0, "most": 15, "large": [16.0, 42.0], "deputy": false, "bogus": 0.30, "snag": 0.16, "hurt": 1.25},
+	"company": {"speed": 1.0, "patience": 140.0, "chain": 0.6, "build": 300.0, "peak": 190.0, "work": 1.2, "many": 1.0, "most": 7, "large": [44.0, 80.0], "deputy": false, "bogus": 0.15, "snag": 0.10, "hurt": 1.0},      # the company beside him: build, peak and many grow with his airport (career/firm.gd, _rate)
 	"hard": {"speed": 1.75, "patience": 170.0, "chain": 0.9, "build": 56.0, "peak": 33.0, "work": 1.6, "many": 6.5, "most": 18, "large": [12.0, 36.0], "deputy": false, "bogus": 0.38, "snag": 0.22, "hurt": 1.4},
 }
 const JOIN := {"controllers": 0.0, "technicians": 0.0, "airfield": 0.0, "fire": 180.0, "ramp": 330.0, "security": 480.0, "snow": 600.0, "liaison": 720.0}
@@ -82,7 +83,7 @@ var _hands := false
 var _mending := 0
 
 func _init(c := {}, world := {}) -> void:
-	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal); rng.seed = hash("boss") + int(c.get("seed", 1)); rng_next.seed = hash("director") + int(c.get("seed", 1)); rng_say.seed = hash("words") + int(c.get("seed", 1))
+	cfg = c; level = String(c.get("boss_level", "normal")); lv = LEVELS.get(level, LEVELS.normal).duplicate(); rng.seed = hash("boss") + int(c.get("seed", 1)); rng_next.seed = hash("director") + int(c.get("seed", 1)); rng_say.seed = hash("words") + int(c.get("seed", 1))
 	voice = BossVoice.new(self); after = BossAfter.new(self); w = BossWorld.new(self); w.attach(world); plants = BossPlants.new(self); upkeep = BossUpkeep.new(self); day = BossDay.new(self); staff = BossStaff.new(self); trust = BossTrust.new(self); incidents = BossIncidents.new(self); systems = BossSystems.new(self)
 	lines = BossLines.new(self)
 	gates = BossGates.new(self); runways = BossRunways.new(self); ramp = BossRamp.new(self); talk = BossTalk.new(self); phones = BossPhones.new(self); desk = BossDesk.new(self); director = BossDirector.new(self); lesson = BossLesson.new(self); channels = BossChannels.new(self)

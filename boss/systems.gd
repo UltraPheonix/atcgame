@@ -185,7 +185,7 @@ func controls(id: String) -> Array:
 			"fuel_farm": o = [_c("stop", "Fuel stop", "switch", a.fuel_stop, "Every plane stops taking fuel", [], true, "", true)]
 			"fire_station": o = [_c("alarm", "Engines", "choice", b.desk.alarm_level, "", _o([[0, "Stand down"], [1, "Stand ready"], [2, "All out"]]), true, "", true)]
 			"visibility": o = [_c("lowvis", "Fog rules", "switch", a.low_vis, "Slower, but landings go on")]
-			"deice_store": o = [_c("order", "Order a tanker", "press", false, "Costs 3 thousand, needs a while", [], a.deicing.fluid_l < 15000.0, "The store is full")]
+			"deice_store": o = [_c("order", "Order a tanker", "press", false, "Costs %s, needs a while" % Firm.price(3.0), [], a.deicing.fluid_l < 15000.0, "The store is full")]
 	if id.begins_with("ils_") and a != null: var e := id.trim_prefix("ils_"); o = [_c("tx", "Transmitter", "choice", a.ils[e].tx, "", _o([[1, "1"], [2, "2"]])), _c("on", "On the air", "switch", a.ils[e].on, "Only one end of a runway can send")]
 	if id == "fence": o = [_c("camera", "Point the west camera at it", "press", false), _c("guard", "Send the guard", "press", false)]
 	var no := remote_block(id); if no != "": for c in o: c.ok = false; c.why = no

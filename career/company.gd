@@ -69,7 +69,7 @@ var _events: Array = []
 var _dirty := 0.0
 
 # ------------------------------------------------------------------ state
-const PERSON := {"id": 0, "name": "", "traits": [], "level": 0, "skills": {"DEL": 0.0, "GND": 0.0, "TWR": 0.0, "APP": 0.0}, "ratings": [], "speed": 50.0, "accuracy": 50.0, "nerves": 50.0, "tired": 0.0, "morale": 65.0, "raise": 1.0, "shifts": 0, "hired_day": 0, "training": {}, "day_off": false, "notice_day": 0, "wish": {}, "refused": 0, "unpaid": 0}
+const PERSON := {"id": 0, "name": "", "who": "", "traits": [], "level": 0, "skills": {"DEL": 0.0, "GND": 0.0, "TWR": 0.0, "APP": 0.0}, "ratings": [], "speed": 50.0, "accuracy": 50.0, "nerves": 50.0, "tired": 0.0, "morale": 65.0, "raise": 1.0, "shifts": 0, "hired_day": 0, "training": {}, "day_off": false, "notice_day": 0, "wish": {}, "refused": 0, "unpaid": 0}
 const CONTRACT := {"id": 0, "key": "", "party": "", "kind": "", "day": 0, "days": 0, "days_left": 0, "pay_day": 0, "pay_flight": 0, "per_pax": 0.0, "per_dep": 0.0, "on_time": 0.0, "penalty": 0, "cost_day": 0, "recent": [], "ok": 0, "all": 0, "below": 0, "unserved": 0, "earned": 0, "expires": 0, "final": false, "renewal": false}
 const LINE := {"t": "", "kind": "", "text": "", "amount": 0}
 const ITEMS := {"staff": PERSON, "pool": PERSON, "contracts": CONTRACT, "offers": CONTRACT, "today": LINE, "lines": LINE,
@@ -83,7 +83,7 @@ func fresh() -> Dictionary:
 	var eq := {}
 	for k in Models.KINDS: eq[k] = {"model": Models.START[k], "condition": 82.0 if Models.START[k] > 0 else 0.0, "software": 0, "bought_day": -30, "serviced_day": 1}
 	return {"name": "Halden Airstrip", "owner": "", "difficulty": "standard", "seed": 1, "day": 1, "phase": "office", "stage": 1, "cash": 0, "reputation": 18.0, "next_id": 1,
-		"place": "", "small": {}, "other": {}, "bought": 0, "done_until": 0.0, "manager": {"who": "", "limit": 2000, "used": 0}, "bay": {}, "projects_done": [], "projects_active": [], "equipment": eq, "staff": [], "pool": [], "pool_day": -9, "roster": {"DEL": 0, "GND": 0, "TWR": 0, "APP": 0}, "player_desk": "TWR",
+		"place": "", "small": {}, "other": {}, "bought": 0, "tomorrow": "", "last_page": {}, "done_until": 0.0, "manager": {"who": "", "limit": 2000, "used": 0}, "bay": {}, "projects_done": [], "projects_active": [], "equipment": eq, "staff": [], "pool": [], "pool_day": -9, "roster": {"DEL": 0, "GND": 0, "TWR": 0, "APP": 0}, "player_desk": "TWR",
 		"contracts": [], "offers": [], "cooldown": {}, "loans": [], "bank": {"missed": 0, "missed_ever": 0, "good": 0, "condition": {}}, "challenges": [], "last_seen": {}, "trust_days": 0,
 		"options": {"slot": "morning", "minutes": 25.0, "workload": "normal"}, "today": [], "statements": [], "history": [], "news": [], "guide": {"on": true, "office": {}, "done": []},
 		"stats": {"bay_planes": 0, "turned": 0, "shifts": 0, "minutes": 0.0, "movements": 0, "landings": 0, "passengers": 0, "points": 0, "best_percent": 0.0, "best_day": 0, "safe_run": 0, "accidents": 0, "emergencies": 0, "faults": 0, "loans": 0, "borrowed": 0, "stage_days": {"1": 1}, "stage_minutes": {"1": 0.0}}}
@@ -121,7 +121,8 @@ func use_state(raw: Dictionary) -> void:
 	for p in s.staff + s.pool + s.contracts + s.offers + s.loans: s.next_id = maxi(s.next_id, int(p.id) + 1)
 	for p in s.staff + s.pool + s.contracts + s.offers + s.loans:
 		if p.id == 0: p.id = new_id()          # files from before everything had a number
-	if not growth.desks().has(s.player_desk): s.player_desk = "TWR"
+	if s.place == "bay": s.player_desk = ""
+	elif not growth.desks().has(s.player_desk): s.player_desk = "TWR"
 	active = true; shift = {}; last_result = {}; effects = equipment.effects()
 
 ## Nothing of a shift that was running in the career before may reach into this one.

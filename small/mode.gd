@@ -62,7 +62,13 @@ func lie_down() -> void:
 	var n := station.still_to_come(); var now := Time.get_ticks_msec() / 1000.0
 	if n > 0 and now - _sure > 12.0: _sure = now; Bus.toast.emit("%d plane%s still want%s to come today. Lie down again if they shall go somewhere else." % [n, "" if n == 1 else "s", "s" if n == 1 else ""], "info"); return
 	_sure = -99.0; Audio.play_ui("click"); night = SmallNight.new().begin(station); Game.main.add_child(night); night.woke.connect(_woke)
-func _woke() -> void: Audio.play_at("sys_alarm", place.room.node.clock_h.global_position)
+## He has chosen to work at the big airport tomorrow: the evening boat takes him over while he sleeps (career/firm.gd does the same the other way round)
+func _sail() -> void:
+	var co: Node = station.co; var dir: String = co.save_dir; leave(); Places.swap(co, "bay"); co.s["tomorrow"] = ""; co.save(); var r := Firm.go_on(dir, Firm.FILE if dir == Firm.DIR else Firm.bay_file(dir))
+	if r != "": Bus.toast.emit(r, "warn"); Game.to_menu()
+func _woke() -> void:
+	if station.days and station.co.s.tomorrow == "bay": _sail(); return
+	Audio.play_at("sys_alarm", place.room.node.clock_h.global_position)
 ## A new sky, and what was built overnight stands there.
 func _morning() -> void:
 	Sim.wx.preset = station.sky; for k: String in WeatherState.PRESETS[station.sky]: Sim.wx.set(k, WeatherState.PRESETS[station.sky][k])

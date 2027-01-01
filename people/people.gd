@@ -18,6 +18,7 @@ const WORKED: Array[StringName] = [&"DEL", &"GND", &"TWR", &"APP"]           ## 
 ## Each desk against its chair place: keyboard, trackball and mug across, how far away they are, height, front edge (measures of tools/make_tower.py and make_interior.py)
 const DESK := {
 	&"GND": [-0.18, 0.15, 0.44, -0.80, 0.68, -0.67], &"TWR": [-0.32, 0.01, 0.29, -0.80, 0.68, -0.67], &"DEL": [-0.25, 0.10, 0.38, -0.80, 0.68, -0.67], &"RAMP": [-0.06, 0.30, 0.52, -0.80, 0.68, -0.67],
+	&"BOSS": [-0.32, 0.01, 0.29, -0.80, 0.68, -0.67],          # only the manager of a company sits there
 	&"MON_FIELD": [-0.02, 0.32, 0.54, -0.81, 0.74, -0.62], &"APP": [-0.05, 0.34, 0.60, -0.75, 0.72, -0.60], &"FLOW": [0.0, 0.34, 0.62, -0.86, 0.74, -0.66], &"SYS": [0.0, 0.34, 0.62, -0.86, 0.74, -0.66],
 }
 const OUT := 0.14                            ## m behind its desk place: the chair pushed back far enough to stand up

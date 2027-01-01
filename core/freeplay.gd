@@ -108,7 +108,7 @@ func _start(at: Dictionary, more := {}) -> void:
 	_new_day()
 
 ## What the shift has to know when somebody sits at the desk of the boss
-func boss_config() -> Dictionary: return {} if setup.get("boss", "") == "" else {"boss": true, "boss_level": setup.boss, "boss_first": setup.boss_first, "boss_save": false, "events": false, "title": "Boss mode"}
+func boss_config() -> Dictionary: return {} if setup.get("boss", "") == "" else {"boss": true, "boss_level": setup.boss, "boss_first": setup.boss_first, "boss_save": false, "events": false, "title": "Boss mode" if setup.boss != "company" else "The big airport"}
 
 func saved(at := "") -> Dictionary:
 	var r := Keep.read(at if at != "" else path); if not r.ok: return {"damaged": true} if r.text != "" else {}
@@ -471,7 +471,7 @@ func _weather_later(s: Dictionary, ahead: float) -> Dictionary:
 
 ## The hours nobody played: movements as the curve would have had them, and the days they belong to. had = what the player did in the hour he left in.
 func _without_you(from: float, to: float, had := {}) -> Array:
-	var x := from; var rate := lerpf(12.0, 60.0, setup.traffic) / maxf(setup.day_speed, 1.0); var sum := 0
+	var x := from; var rate := lerpf(12.0, 60.0, setup.traffic) / maxf(setup.day_speed, 1.0)* (Places.AWAY_PLANES if Firm.live() else 1.0); var sum := 0
 	while x < to - 0.01:
 		var n := minf(floorf(x) + 1.0, to); var d := floori(x / 24.0); var h := x - d * 24.0; var wd := DayCurve.weekday_of(date_of(d)); var part := n - x; var e := CALM.merged({"day": d, "h": int(h), "wait": 0.0, "away": true})
 		e.landed = roundi(rate * 0.5 * part * DayCurve.share(h, wd, true) + _rng.randf_range(-0.4, 0.4)); e.departed = roundi(rate * 0.5 * part * DayCurve.share(h, wd, false) + _rng.randf_range(-0.4, 0.4)); e.landed = maxi(e.landed, 0); e.departed = maxi(e.departed, 0); sum += e.landed + e.departed

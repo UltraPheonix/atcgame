@@ -121,6 +121,7 @@ func taken_stands(except: Aircraft = null) -> Array:
 		if a.is_arrival or a.phase in [P.PARKED, P.PUSHBACK]: out.append(a.stand)
 	for p in pending:
 		if p.has("stand"): out.append(p.stand)
+	out.append_array(Firm.shut_stands())                                   # what the company has not built yet
 	return out
 
 func stand_free(id: String, except: Aircraft = null) -> bool:

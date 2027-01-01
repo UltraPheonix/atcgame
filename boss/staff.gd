@@ -38,7 +38,7 @@ func _init(brain: BossBrain) -> void:
 	for id in ["walter", "ingrid", "samuel", "noor"]: _sit(id, String(p[id].home).trim_prefix("desk:"))
 
 # ------------------------------------------------------------------ questions
-func name_of(id: String) -> String: return p[id].short if p.has(id) else {"boss": "You", "firm": "The firm", "tanker": "The tanker", "ambulance": "The ambulance", "police": "The police"}.get(id, id.capitalize())
+func name_of(id: String) -> String: return p[id].short if p.has(id) else {"boss": "You", "center": "Bay Center", "firm": "The firm", "tanker": "The tanker", "ambulance": "The ambulance", "police": "The police"}.get(id, id.capitalize())
 ## Inside a sentence: "the tow team", "Olav"
 func the(id: String) -> String: return "the " + String(p[id].short).to_lower() if p.has(id) and id in ["electric", "guard", "chief", "ramp", "tug", "snow"] else name_of(id)
 func The(id: String) -> String: return BossBrain.up(the(id))
@@ -66,11 +66,11 @@ func desks() -> Array:
 	for d in ["DEL", "GND", "TWR", "APP"]:
 		var who: String = seat.get(d, ""); var l := load_of(d); var x: Dictionary = p.get(who, {}); var sk: float = x.get("skills", {}).get(d, 0.4); var q := b.w.desk_queue(d)
 		o.append({"pos": d, "name": String(Airport.POSITION_NAMES[StringName(d)]), "who": who, "helper": helper[d], "joined": joined[d], "load": l, "planes": q.planes, "waiting": q.waiting, "longest_wait_s": q.wait, "reaction_s": lerpf(9.0, 2.0, sk) * (1.0 + x.get("tired", 0.0) / 120.0) * (1.0 + maxf(0.0, l - 0.7) * 2.0), "error": error(d),
-			"slips": slips.filter(func(s): return s.pos == d).size(), "boss": who == "boss", "state": "bad" if who == "" or l > 0.92 or x.get("ill", false) else ("watch" if l > 0.75 or x.get("tired", 0.0) > 70.0 else "good")})
+			"slips": slips.filter(func(s): return s.pos == d).size(), "boss": who == "boss", "state": "watch" if who == "center" else "bad" if who == "" or l > 0.92 or x.get("ill", false) else ("watch" if l > 0.75 or x.get("tired", 0.0) > 70.0 else "good")})
 	return o
 ## How likely a mistake at this desk is, for one busy minute
 func error(d: String) -> float:
-	var who: String = seat.get(d, ""); if who == "boss": return 0.0
+	var who: String = seat.get(d, ""); if who in ["boss", "center"]: return 0.0
 	if who == "": return 0.5
 	var x: Dictionary = p[who]; var e := 0.012 * (1.4 - float(x.skills.get(d, 0.35))) * (1.0 + pow(x.tired / 60.0, 3.0)) * (0.4 + 2.2 * pow(load_of(d), 3.0)) * (6.0 if x.ill else 1.0) / pow(heart(who), 2.0)
 	return e * b.talk.strain(d) * (0.45 if float(x.get("careful", 0.0)) > b.time else 1.0) * (0.5 if helper[d] != "" else 1.0) * (1.8 if joined[d] != "" else 1.0)
@@ -101,7 +101,7 @@ func go(id: String, place: String, then := Callable(), doing := "") -> float:
 func _arrive(id: String) -> void:
 	var x: Dictionary = p[id]; x.state = "free"; x.from = x.place; var c: Callable = x.then; x.then = Callable()
 	if c.is_valid(): c.call(); return
-	var d := String(x.home).trim_prefix("desk:"); if x.place == x.home and seat.get(d, "-") == "" and x.desk == "": _sit(id, d); b.w.desk_empty(d, false); b.incidents.desk_changed(d, id); b.touch("staff")      # back from the break, and the chair is empty
+	var d := String(x.home).trim_prefix("desk:"); if x.place == x.home and seat.get(d, "-") in ["", "center"] and x.desk == "": _sit(id, d); b.w.desk_empty(d, false); b.incidents.desk_changed(d, id); b.touch("staff")      # back from the break, and the chair is empty
 func _sit(id: String, d: String) -> void:
 	var old: String = seat.get(d, ""); if old != "" and old != id and p.has(old): p[old].desk = ""
 	seat[d] = id; if id != "boss" and p.has(id): var x: Dictionary = p[id]; x.desk = d; x.place = "desk:" + d; x.state = "work"; x.doing = ""; x.since = b.time
@@ -217,7 +217,7 @@ func minute() -> void:
 	for d: String in joined:                                                                                                       # and two desks are two people again
 		if joined[d] != "" and p.has(seat[d]) and b.time - p[seat[d]].since > 900.0 and reserves(d).any(func(c: Dictionary) -> bool: return c.desk == "" and c.state == "free" and not p[c.id].ill): split(d); break
 	for d in seat:
-		var who: String = seat[d]; if who == "boss" or who == "": continue
+		var who: String = seat[d]; if who in ["boss", "center", ""]: continue
 		if b.rng.randf() < error(d) * 4.0:
 			var x: Dictionary = p[who]; var cs := b.w.any_callsign(d); slips.append({"t": b.time, "pos": d, "who": who, "text": "A wrong word at %s" % d, "callsign": cs}); b.day.hit("safety", 0.8, "%s said something wrong at %s" % [x.short, Airport.POSITION_NAMES[StringName(d)]])
 			b.happened("slip", "%s corrected himself." % x.short if who in ["walter", "samuel", "jonas", "extra_controller"] else "%s corrected herself." % x.short, "desk:" + d, "warn")

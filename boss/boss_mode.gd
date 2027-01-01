@@ -42,7 +42,7 @@ static func open(setup: Dictionary) -> void:
 static func resume() -> String: return Game.free.resume(PATH)
 static func saved() -> Dictionary: return Game.free.saved(PATH)
 ## Is the airport of today one with a boss desk that works?
-static func mine() -> bool: return Game.free != null and Game.free.file == PATH
+static func mine() -> bool: return Game.free != null and (Game.free.file == PATH or Firm.live())
 
 ## Somebody sits down at the desk in an ordinary free game: from now on they report to him. What he worked on before goes to the others.
 func begin_here() -> void:

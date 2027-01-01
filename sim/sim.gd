@@ -115,7 +115,7 @@ func reset(config: Dictionary) -> void:
 	Bus.runway_config_changed.emit(rwy_config); Bus.weather_changed.emit(wx)
 
 static func _config_for(flow: String) -> Dictionary:
-	return {"flow": "WEST", "arr": ["27R"], "dep": ["27L"]} if flow != "EAST" else {"flow": "EAST", "arr": ["09L"], "dep": ["09R"]}
+	return Firm.one({"flow": "WEST", "arr": ["27R"], "dep": ["27L"]} if flow != "EAST" else {"flow": "EAST", "arr": ["09L"], "dep": ["09R"]})
 
 ## Wake-up call for modules that want to know which one is which.
 func module(file: String) -> RefCounted:

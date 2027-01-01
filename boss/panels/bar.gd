@@ -48,7 +48,7 @@ func _right() -> Array:
 	if b == null: return [["Boss desk", "Free", "sit down to run the airport", UiKit.ON]]
 	var q := b.bar_right(); var c := b.incidents.counts(); var said: Array = b.clerk.words(); var late: Array = Sim.aircraft.filter(func(x: Aircraft) -> bool: return x.phase == PH.PARKED and Sim.time - x.sched_time > 300.0); var mean := 0.0; for a: Aircraft in late: mean += (Sim.time - a.sched_time) / 60.0 / late.size()
 	var o := [["Fire cover", ["None left", "One engine", "Two engines", "All ready"][clampi(q.engines, 0, 3)], "" if q.engines == 3 else "small planes only" if q.engines == 1 else "", UiKit.WAIT if q.engines < 2 else UiKit.ON], ["Power", q.power, "", UiKit.WAIT if q.dark else UiKit.ON],
-		["Late planes", str(late.size()), "%d min on average" % int(mean) if not late.is_empty() else "", UiKit.WAIT if late.size() > 7 else UiKit.ON], ["Money today", "%d" % int(b.upkeep.spent), "of %d thousand" % int(b.upkeep.budget), UiKit.WAIT if b.upkeep.spent > b.upkeep.budget else UiKit.ON],
+		["Late planes", str(late.size()), "%d min on average" % int(mean) if not late.is_empty() else "", UiKit.WAIT if late.size() > 7 else UiKit.ON], ["Money today", "%d" % int(b.upkeep.spent) if not Firm.live() else Firm.price(b.upkeep.spent), "of %d thousand" % int(b.upkeep.budget) if not Firm.live() else "for repairs", UiKit.WAIT if b.upkeep.spent > b.upkeep.budget else UiKit.ON],
 		["Incidents", said[0] if c.open > 0 else "None", said[1], UiKit.BAD if c.danger > 0 else (UiKit.WAIT if said[1] != "" else UiKit.ON)]]
 	return o
 

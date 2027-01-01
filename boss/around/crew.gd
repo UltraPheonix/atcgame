@@ -6,7 +6,7 @@ extends RefCounted
 ##   spot(id)      where this person belongs now: {key, lv, what, stand, yaw, look, seat, desk}
 ##   at(system)    where one stands at a machine: [level, place, look at it, height, "kneel" | "stand"]
 
-const ROLE := {"walter": "controller", "ingrid": "controller", "samuel": "controller", "noor": "controller", "elif": "controller", "jonas": "controller", "bea": "technician", "olav": "technician", "liaison": "liaison", "electric": "technician", "extra_controller": "controller", "extra_technician": "technician", "extra_electrician": "technician"}
+const ROLE := {"walter": "controller", "ingrid": "controller", "samuel": "controller", "noor": "controller", "elif": "controller", "jonas": "controller", "bea": "technician", "olav": "technician", "liaison": "liaison", "electric": "technician", "extra_controller": "controller", "extra_technician": "technician", "extra_electrician": "technician", "helena": "duty"}
 ## machine -> [its panel in the tower, m to the side, height of the hands above the floor, how one works there]
 const WORK := {
 	"mains": ["transformer", 0.0, 1.15, "stand"], "lines": ["transformer", 0.5, 1.15, "stand"], "transformer": ["transformer", 0.0, 0.62, "kneel"], "gen1": ["generator", 0.0, 0.60, "kneel"], "gen2": ["gen2_panel", 0.0, 1.15, "stand"], "fuel_store": ["fuel", 0.7, 0.55, "kneel"], "batteries": ["strings", 0.0, 0.62, "kneel"],
@@ -64,6 +64,7 @@ func machine(x: Dictionary) -> String:
 
 func spot(id: String) -> Dictionary:
 	var x: Dictionary = b.staff.p[id]; var place: String = x.place; var lv := floor_of(place)
+	if Firm.live() and id == Firm.it.chief.id() and Firm.it.chief.who() != "" and x.task.is_empty() and x.state != "away": return {"key": "boss", "lv": &"12", "what": "boss"} if not Firm.it.chief.on else {"key": "desk:BOSS", "lv": &"12", "what": "desk", "desk": &"BOSS"}          # his manager has the table, or stands beside it
 	if x.state in ["away", "aside"] or lv == &"out": return {"key": "out", "lv": &"out", "what": "out"}
 	if x.desk != "" and place == "desk:" + x.desk: return {"key": place, "lv": lv, "what": "desk", "desk": StringName(x.desk)}
 	if not place.begins_with("level:"): x.erase("looks_for")
@@ -159,7 +160,7 @@ func tick(d: float) -> void:
 	if not _maps.is_empty(): _feel(); return                         # the floors are felt out first, a little every frame
 	_t -= d; if _t > 0.0: return
 	_t = 0.12
-	if P.all.has("helena") and P.all.helena.state != Coworker.AWAY and not born.has("helena"): P._body(P.all.helena, false); P.all.helena.leave_building()          # the duty officer is you, tonight
+	if P.all.has("helena") and not b.staff.p.has("helena") and P.all.helena.state != Coworker.AWAY and not born.has("helena"): P._body(P.all.helena, false); P.all.helena.leave_building()          # the duty officer is you, tonight
 	_doors()
 	for id: String in ROLE:
 		if not P.all.has(id):
@@ -325,8 +326,12 @@ func _pottering(p: Coworker, w: Dictionary) -> void:
 	p.act = "fix"; p.act_t = p.rnd(9.0, 20.0); p._enter_act(w.look + Vector3(0, -0.05, 0))
 
 # ================================================================== talking, taking a chair, the loudspeaker (people.gd asks)
-func words(p: Coworker) -> String: return BossAround.it.words_for(p) if BossAround.it != null else "Talk to %s" % p.short()
-func used(p: Coworker) -> void: if BossAround.it != null: BossAround.it.talk_to(p.id)
+func words(p: Coworker) -> String:
+	if p.desk == &"BOSS": return "Take over from %s" % p.short()
+	return BossAround.it.words_for(p) if BossAround.it != null else "Talk to %s" % p.short()
+func used(p: Coworker) -> void:
+	if p.desk == &"BOSS" and Game.player != null: Game.player.sit(P.tower.chairs[&"BOSS"]); return
+	if BossAround.it != null: BossAround.it.talk_to(p.id)
 ## Somebody was moved without an order of the brain: he is sent once more
 func redo(id: String) -> void: if want.has(id): want[id].key = ""
 func listen() -> void:

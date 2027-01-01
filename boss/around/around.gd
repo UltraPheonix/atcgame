@@ -123,6 +123,7 @@ func _announce(text: String) -> void:
 # ================================================================== telephones that stand elsewhere
 ## Calls ring at the desk, and where he is as well when a telephone stands there
 func _phones(d: float) -> void:
+	if Firm.live(): Firm.it.chief.ring(d, self); return
 	if phone_at != Vector3.INF: return
 	var w: Array = b.phones.waiting(); if w.is_empty() or not is_away(): _ring = 0.0; return
 	var p := nearest_phone(); _ring -= d
@@ -138,7 +139,8 @@ func nearest_phone() -> Vector3:
 ## He lifts a telephone on one of the lower floors (floors/things.gd). Somebody waits on the line, or Grace answers: she knows who wants something from him
 func phone(at_: Vector3) -> void:
 	if phone_at != Vector3.INF: hang_up(); return
-	talking = ""; phone_at = at_; Audio.play_at("click", at_); var w: Array = b.phones.waiting()
+	talking = ""; phone_at = at_; Audio.play_at("click", at_); if Firm.live(): Firm.it.chief.pick_up(self); return
+	var w: Array = b.phones.waiting()
 	if not w.is_empty():
 		var id: int = w[0].id; b.phones.pick_up(id); var de: Dictionary = {}; for x: Dictionary in b.decisions: if int(x.get("call", 0)) == id: de = x
 		if de.is_empty(): _done_soon(); return
@@ -265,6 +267,7 @@ func important() -> Array:
 	for x: Dictionary in b.decisions: if b.time - x.t > 15.0 and x.get("via", "") != "phone": return ["dec%d" % x.id, x.title, false]
 	return []
 func _call_back(d: float) -> void:
+	if Firm.live(): return                                                                # the telephone finds him (career/firm_chief.gd)
 	_callback -= d; if away_s < 40.0 or _callback > 0.0 or talking != "" or phone_at != Vector3.INF: return      # not into his ear while he talks to somebody
 	var m := important(); if m.is_empty() or b.time - float(_told.get(m[0], -9e9)) < 260.0: return
 	_told[m[0]] = b.time; _callback = 45.0; var who := b.tower()

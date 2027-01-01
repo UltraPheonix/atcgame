@@ -206,7 +206,7 @@ class View extends Control:
 		var py: float = y + 62.0 + hud.callers.slice(0, 6).size() * 30.0 + (26.0 if not hud.callers.is_empty() else 0.0)
 		for p in hud.pops:
 			var a := clampf(p.t, 0.0, 1.0); var c: Color = UiKit.GOOD if p.points > 0 else UiKit.ALERT
-			_shadow_text(Vector2(x + 4, py), "%+d" % p.points, 16, Color(c, a), true, true); _shadow_text(Vector2(x + 58, py), p.text, 15, Color(UiKit.TEXT, a)); py += 23.0
+			_shadow_text(Vector2(x + 4, py), "%+d" % p.points if not p.get("money", false) else "%s$%s" % ["+" if p.points >= 0 else "-", UiKit.thousands(absi(p.points))], 16, Color(c, a), true, true); _shadow_text(Vector2(x + (58 if not p.get("money", false) else 78), py), p.text, 15, Color(UiKit.TEXT, a)); py += 23.0
 
 	func _callers() -> void:
 		var l: Array = hud.callers.slice(0, 6)

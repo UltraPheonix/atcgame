@@ -81,7 +81,7 @@ func orders(id: int) -> Array:
 	if b.ops.of(i) != null: return b.ops.of(i).orders()
 	for w in i._ways:
 		if hidden(i) and i._used.get(w.id, "") in ["yes", "failed"]: continue      # what has been asked or tried stands in what we know
-		var g: String = String(w.id).get_slice(":", 0); var ok := way_ok(i, w); o.append({"id": w.id, "group": g if g in ["switch", "close", "call", "tell", "send"] else "tell", "who": "", "label": way_label(i, w), "note": (w.get("note", "") + ((". Costs %d thousand" % int(w.cost)) if w.get("cost", 0) > 0 and not "cost" in String(w.get("note", "")).to_lower() else "")) if b.lv.deputy else ("Costs %d thousand" % int(w.cost) if w.get("cost", 0) > 0 else ""), "ok": ok == "", "why": ok})
+		var g: String = String(w.id).get_slice(":", 0); var ok := way_ok(i, w); o.append({"id": w.id, "group": g if g in ["switch", "close", "call", "tell", "send"] else "tell", "who": "", "label": way_label(i, w), "note": (w.get("note", "") + ((". Costs %s" % Firm.price(w.cost)) if w.get("cost", 0) > 0 and not "cost" in String(w.get("note", "")).to_lower() else "")) if b.lv.deputy else ("Costs %d thousand" % int(w.cost) if w.get("cost", 0) > 0 else ""), "ok": ok == "", "why": ok})
 	for c in who_can(id): o.append({"id": "send:" + c.id, "group": "send", "who": c.id, "label": "Send %s" % b.staff.the(c.id), "note": "%s away" % b.mins(c.eta_s) if c.get("free", true) else _busy(c.id), "ok": true, "why": ""})
 	for nd in i._needs:
 		if nd.done or nd.service != "" or not nd.role in ["service", "outside"]: continue

@@ -77,7 +77,9 @@ func still_to_come() -> int: return field.plan.size() + field._offered.size()
 ## The day ends. Returns what the evening brought (career/settle.gd) together with what the day was.
 func close_day() -> Dictionary:
 	passing = false; var left := still_to_come(); var d := {"moves": field.moves.duplicate(true), "marks": field.marks.duplicate(), "news": field.news.duplicate(true), "left": left, "minutes": maxf(worked / 60.0, 1.0)}
-	var was: int = co.s.day; var out: Dictionary = co.settle.tower_day(d); out["left"] = left; out["day_no"] = was; co.s.small.erase("field"); _dawn(); store(); changed.emit(); new_day.emit(co.s.day); return out
+	var was: int = co.s.day; var out: Dictionary = co.settle.tower_day(d); out["left"] = left; out["day_no"] = was; co.s.small.erase("field"); _dawn(); store(); changed.emit(); new_day.emit(co.s.day)
+	if co.s.tomorrow == "bay": out["wake"] = "The evening boat is in. Press any key to wake up at the big airport."
+	return out
 
 # ------------------------------------------------------------------ time
 ## Nobody needs him now, and somebody comes later: then the time may run.
