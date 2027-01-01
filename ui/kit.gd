@@ -414,21 +414,28 @@ static func click(n := "click") -> void:
 ## Button with an optional second line, a key cap and an on state. Draws itself, scales with `fs`.
 class Btn extends BaseButton:
 	enum { NORMAL, PRIMARY, GHOST, DANGER, TAB }
+	# a page tells its buttons ten times a second what they are: only what is new is drawn
 	var text := "":
-		set(v): text = v; queue_redraw()
+		set(v):
+			if text != v: text = v; queue_redraw()
 	var note := "":
-		set(v): note = v; queue_redraw()
+		set(v):
+			if note != v: note = v; queue_redraw()
 	var key := "":        ## key cap shown on the right
-		set(v): key = v; queue_redraw()
+		set(v):
+			if key != v: key = v; queue_redraw()
 	var kind := NORMAL:
-		set(v): kind = v; queue_redraw()
+		set(v):
+			if kind != v: kind = v; queue_redraw()
 	var on := false:
 		set(v):
 			if on != v: on = v; queue_redraw()
 	var fs := 16:
-		set(v): fs = v; queue_redraw()
+		set(v):
+			if fs != v: fs = v; queue_redraw()
 	var accent := UiKit.ACCENT:
-		set(v): accent = v; queue_redraw()
+		set(v):
+			if accent != v: accent = v; queue_redraw()
 	var align := UiKit.CENTER
 	var bold := false
 	var note_fs := 0                                      ## size limit for the second line

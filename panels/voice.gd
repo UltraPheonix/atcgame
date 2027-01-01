@@ -112,9 +112,10 @@ func _loud(p: StringName) -> String: return _num(volume(p))
 
 ## What was said on everything you hear, newest at the end: [{time, pos, text, pilot, id, note}]
 func said(most: int) -> Array:
-	var l := []
+	var l := []; var ears := {}
 	for i in range(Radio.log.size() - 1, maxi(-1, Radio.log.size() - 200), -1):
-		var m: Dictionary = Radio.log[i]; if not hears(m.pos) and not (guard_on and _distress(m)): continue
+		var m: Dictionary = Radio.log[i]; if not ears.has(m.pos): ears[m.pos] = hears(m.pos)      # asked once for each desk and not for each word
+		if not ears[m.pos] and not (guard_on and _distress(m)): continue
 		l.append({"time": m.time, "pos": m.pos, "text": str(m.text), "pilot": m.from == "PILOT", "id": int(m.get("ac_id", -1)), "note": false, "m": m}); if l.size() >= most: break
 	for n in _notes.slice(-4): l.append({"time": n.time, "pos": n.pos, "text": n.text, "pilot": false, "id": -1, "note": true})
 	l.sort_custom(func(a, b): return a.time < b.time); return l.slice(-most)
