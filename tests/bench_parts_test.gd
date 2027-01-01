@@ -1,0 +1,50 @@
+extends "res://tests/bench_test.gd"
+## The speed test with many more things to switch, one step of the drawing each: --suite=bench_parts --blind --level=high --views=tower --off=aa_no_msaa,ssao_half,mod_aircraft,sh_glass
+## mod_X hides a whole module of core/main.gd, sh_X everything whose shader has X in its path. Without a window it does nothing.
+class More extends "res://core/bench.gd":
+	func _mod(w: String) -> Array: var m: Node = Game.main.mods.get(w); return [m] if m != null else []
+	func _by(f: Callable) -> Array: return Game.main.find_children("*", "GeometryInstance3D", true, false).filter(f)
+	func _shader(g: GeometryInstance3D, words: Array) -> bool:
+		var ms := [g.material_override]; if g is MeshInstance3D and g.mesh != null: for i in g.mesh.get_surface_count(): ms.append(g.get_active_material(i))
+		for m: Variant in ms: if m is ShaderMaterial and m.shader != null and words.any(func(x: String) -> bool: return m.shader.resource_path.contains(x)): return true
+		return false
+	func _switch(w: String, on: bool) -> bool:
+		var env: Environment = Game.world.env; var R := RenderingServer
+		if w.begins_with("mod_"): _set_all(_mod(w.substr(4)), "visible", false, on); return true
+		if w.begins_with("sh_"): _set_all(_by(func(g: GeometryInstance3D) -> bool: return _shader(g, [w.substr(3)])), "visible", false, on); return true
+		match w:
+			"aa_none": for p: Array in [["msaa_3d", Viewport.MSAA_DISABLED], ["screen_space_aa", Viewport.SCREEN_SPACE_AA_DISABLED]]: _set_all([vp], p[0], p[1], on)
+			"aa_no_smaa": _set_all([vp], "screen_space_aa", Viewport.SCREEN_SPACE_AA_DISABLED, on)
+			"aa_fxaa": _set_all([vp], "screen_space_aa", Viewport.SCREEN_SPACE_AA_FXAA, on)
+			"aa_no_msaa": _set_all([vp], "msaa_3d", Viewport.MSAA_DISABLED, on)
+			"aa_4x": _set_all([vp], "msaa_3d", Viewport.MSAA_4X, on)
+			"ssao_half": R.environment_set_ssao_quality(R.ENV_SSAO_QUALITY_MEDIUM, not on, 0.5, 2, 50.0, 300.0)
+			"ssao_low": R.environment_set_ssao_quality(R.ENV_SSAO_QUALITY_MEDIUM if on else R.ENV_SSAO_QUALITY_LOW, not on, 0.5, 2, 50.0, 300.0)
+			"ssil_low": R.environment_set_ssil_quality(R.ENV_SSIL_QUALITY_MEDIUM if on else R.ENV_SSIL_QUALITY_LOW, true, 0.5, 4, 50.0, 300.0)
+			"ssil_vlow": R.environment_set_ssil_quality(R.ENV_SSIL_QUALITY_MEDIUM if on else R.ENV_SSIL_QUALITY_VERY_LOW, true, 0.5, 2 if not on else 4, 50.0, 300.0)
+			"screen_all": for p in ["ssao_enabled", "ssil_enabled", "ssr_enabled"]: _set_all([env], p, false, on)
+			"ssr_half": R.environment_set_ssr_half_size(not on)
+			"ssr_20": _set_all([env], "ssr_max_steps", 20, on)
+			"atlas_4k": R.directional_shadow_atlas_set_size(8192 if on else 4096, true)
+			"filter_low": R.directional_soft_shadow_filter_set_quality(R.SHADOW_QUALITY_SOFT_HIGH if on else R.SHADOW_QUALITY_SOFT_LOW)
+			"filter_hard": R.directional_soft_shadow_filter_set_quality(R.SHADOW_QUALITY_SOFT_HIGH if on else R.SHADOW_QUALITY_HARD)
+			"blend_off": _set_all([Game.world.sun, Game.world.moon], "directional_shadow_blend_splits", false, on)
+			"splits_2": _set_all([Game.world.sun, Game.world.moon], "directional_shadow_mode", DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, on)
+			"sky_steps": Game.world.sky_mat.set_shader_parameter("steps", 46 if on else 23)
+			"sky_gone": _set_all([env], "background_mode", Environment.BG_COLOR, on)
+			"lod_2": _set_all([vp], "mesh_lod_threshold", 2.0, on)
+			"decals": _set_all(Game.world._decals, "visible", false, on)
+			"fog": _set_all([env], "fog_enabled", false, on)
+			"aniso": _set_all([vp], "anisotropic_filtering_level", Viewport.ANISOTROPY_2X, on)
+			"small": _set_all([vp], "scaling_3d_scale", 0.5, on)
+			"empty": _set_all(Game.main.mods.values().filter(func(m: Variant) -> bool: return m is Node3D and m != Game.world), "visible", false, on)
+			"cams": _set_all([TowerCameras.it], "process_mode", Node.PROCESS_MODE_DISABLED, on)
+			_: return super(w, on)
+		return true
+func run() -> Array:
+	var a := {}; for s in OS.get_cmdline_user_args(): var kv := s.trim_prefix("--").split("=", true, 1); a[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	var tree := Engine.get_main_loop() as SceneTree; await tree.process_frame; if DisplayServer.get_name() == "headless": return []
+	Settings.data["gfx/preset"] = a.get("level", "high").get_slice(",", 0); RenderingServer.render_loop_enabled = false
+	var main: Node3D = load("res://core/main.gd").new(); tree.root.add_child(main); if main.mods.has("menu"): main.mods.menu.hide_all()
+	for i in 3: await tree.process_frame
+	RenderingServer.render_loop_enabled = not a.has("blind"); var bad: Array = await More.new().run(main, a); main.queue_free(); await tree.process_frame; return bad
