@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://cxyussvit0s6c"
+path="res://.godot/imported/sans12b.fnt-3bc8b0a8644b8db3acd941c61f3513a0.fontdata"
+
+[deps]
+
+source_file="res://assets/fonts/old/sans12b.fnt"
+dest_files=["res://.godot/imported/sans12b.fnt-3bc8b0a8644b8db3acd941c61f3513a0.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://dga27c7i5ulhu"
+path="res://.godot/imported/sans18b.fnt-e86b2e0af2977e15b250cee18189c060.fontdata"
+
+[deps]
+
+source_file="res://assets/fonts/old/sans18b.fnt"
+dest_files=["res://.godot/imported/sans18b.fnt-e86b2e0af2977e15b250cee18189c060.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2

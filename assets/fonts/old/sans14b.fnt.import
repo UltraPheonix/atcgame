@@ -1,0 +1,17 @@
+[remap]
+
+importer="font_data_bmfont"
+type="FontFile"
+uid="uid://dladotjsn8v3v"
+path="res://.godot/imported/sans14b.fnt-ae41923cff9f9e71de46fd6aaa4953dc.fontdata"
+
+[deps]
+
+source_file="res://assets/fonts/old/sans14b.fnt"
+dest_files=["res://.godot/imported/sans14b.fnt-ae41923cff9f9e71de46fd6aaa4953dc.fontdata"]
+
+[params]
+
+fallbacks=[]
+compress=true
+scaling_mode=2
