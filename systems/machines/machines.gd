@@ -181,7 +181,7 @@ func show_level(l: Variant) -> void:
 	if not is_inside_tree(): return
 	for k in halls:
 		var on: bool = k == level or (k == "11" and level == "12")          # one looks down the stairs from the cab
-		if on and halls[k].get_parent() == null: add_child(halls[k])
+		if on and halls[k].get_parent() == null: add_child(halls[k]); HwKit.came_back(halls[k])
 		elif not on and halls[k].get_parent() == self: remove_child(halls[k])
 	light(); fx.level_changed(); _poll = 0.0
 
