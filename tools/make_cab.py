@@ -139,7 +139,7 @@ def columns(sc, gd):
     for i in range(8):
         a = math.radians(22.5 + 45 * i); c, s = math.cos(a), math.sin(a); p = lambda d, y: (d * k * c, y, d * k * s); y0, y1 = .98, 3.63; o = -.055
         beam(sc, p(gd(y0) + o, y0), p(gd(y1) + o, y1), .118, .130, "metal_dark", (c, 0, s), .016, tess=.25); beam(sc, p(gd(y0) + o - .066, y0 + .05), p(gd(y1) + o - .066, y1 - .04), .064, .016, "oak", (c, 0, s), .005, tess=.25)
-        for y in (y0 + .02, y1 - .02): beam(sc, p(gd(y - .02) + o, y - .02), p(gd(y + .02) + o, y + .02), .128, .144, "steel", (c, 0, s), .012, tess=0)
+        for y in (y0 + .02, y1 - .02): beam(sc, p(gd(y - .0205) + o, y - .0205), p(gd(y + .0205) + o, y + .0205), .128, .144, "steel", (c, 0, s), .012, tess=0)
         # thin steel lines that guide the shades of the two windows beside it
         for w in (-1, 1): t = Vector((-s, 0, c)) * w * .16; sc.rod(Vector(p(gd(.99) - .06, .99)) + t, Vector(p(gd(3.62) - .06, 3.62)) + t, .0022, "steel", 6, tess=0)
 
@@ -151,7 +151,7 @@ def sill(sc, gd):
         for a, b in rng:
             sc.ring([(d0 + .004, .73), (d0 + .004, y0 - .030)], [h], "walnut", a, b); sc.ring([(d1, y1), (gd(.76) - .012, .755)], [h], "metal_dark", a, b)
             sc.ring([(d0 + .012, y0 - .034), (d0 - .004, y0 - .034), (d0 - .010, y0 - .028), (d0 - .010, y0 - .006), (d0 - .004, y0 + .001), (d0 + .004, y0 + .001)], [h], "walnut", a, b)
-            for q in ([a] if a is not None else []) + ([b] if b is not None else []): sc.prism([(-d0, .76), (-d1 - .02, .76), (-d1 - .02, y1), (-d0, y0)], .012, "metal_dark", face(h) @ T(q, 0, 0) @ RY(90) @ S(-1, 1, -1), .002, tess=0)
+            for q in ([a] if a is not None else []) + ([b] if b is not None else []): sc.prism([(-d0, .76), (-d1 - .02, .76), (-d1 - .02, y1 - .0005), (-d0, y0 - .0005)], .012, "metal_dark", face(h) @ T(q, 0, 0) @ RY(90) @ S(-1, 1, -1), .002, tess=0)
         # the engraved face as a grid, cut at the corners, picture coordinates by place
         bm = bmesh.new(); lay = bm.loops.layers.uv.new("UVMap"); u0, v0, u1, v1 = uv3("sill%d" % h); half = d1 * T225; n = 24
         for a, b in rng:
@@ -308,7 +308,7 @@ def low_cabinets(sc):
                 else:
                     I.slat(sc, (y1 - y0, w - .005, .018), "walnut", T(c, (y0 + y1) / 2, -d0 - .009) @ RZ(90), .003, tess=.15)
                     if show: x = c + (1 if i % 2 else -1) * (w / 2 - .035); sc.rod((x, y1 - .20, -d0 + .030), (x, y1 - .07, -d0 + .030), .005, "brass", 10, tess=0); [sc.rod((x, q, -d0), (x, q, -d0 + .030), .0038, "brass", 8, tess=0) for q in (y1 - .19, y1 - .08)]
-            for q in ([x0] if a is not None else []) + ([x1] if b is not None else []): sc.boxa((q - .009, .02, -d1), (q + .009, H - .034, -d0 - .002), "walnut", .003, tess=.2)
+            for q in ([x0] if a is not None else []) + ([x1] if b is not None else []): sc.boxa((q - .009, .02, -d1), (q + .009, H - .034, -d0 - .0025), "walnut", .003, tess=.2)
             collide((x0, -.2, -7.2), (x1, H, -d0 + .02))
 
 def barograph(sc, m):
@@ -409,7 +409,7 @@ def wall(sc, z, x0, x1, whole):
         w = W1 - S0; dp = .235
         for x in (-w / 2, 0, w / 2): sc.boxa((x - .010, .09, -dp), (x + .010, 1.96, 0), "metal_dark", .003, tess=.25)
         sc.boxa((-w / 2, .09, -.012), (w / 2, 1.96, -.002), "felt_petrol", 0, tess=.2)
-        for i, y in enumerate(SHELVES): I.slat(sc, (w + .02, .026, dp + .012), "walnut", T(0, y, -dp / 2 - .002), .004, tess=.2)
+        for i, y in enumerate(SHELVES): I.slat(sc, (w + .021, .026, dp + .012), "walnut", T(0, y, -dp / 2 - .002), .004, tess=.2)
         for y in SHELVES[2:]: I.strip(sc, (-w / 2 + .03, y - .0145, -dp + .035), (w / 2 - .03, y - .0145, -dp + .035), .008, power=3.2)
         for s in (-1, 1): I.slat(sc, (w / 2 - .014, .40, .016), "walnut", T(s * w / 4, .30, -dp - .002), .003, tess=.15); sc.rod((s * .045, .40, -dp - .034), (s * .045, .48, -dp - .034), .005, "brass", 10, tess=0); [sc.rod((s * .045, yy, -dp - .008), (s * .045, yy, -dp - .034), .0038, "brass", 8, tess=0) for yy in (.41, .47)]
     return W1

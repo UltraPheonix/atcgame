@@ -210,7 +210,7 @@ def cab():
     with sc.at(face(180)):
         yt = 2.12
         for sx in (-1, 1):
-            zb, zt = -(gd(yt) + .06), -7.2
+            zb, zt = -(gd(yt) + .06), -7.2005      # half a millimetre behind the plaster beside it
             sc.prism([(zt, 0), (zt, yt + .06), (zb, yt + .06), (-(gd(SILL) + .20), SILL), (-7.47, SILL), (-7.47, 0)], 0.055, "metal_dark", T(sx * .575, 0, 0) @ RY(-90) @ S(1, 1, 1), 0.004)
         sc.boxa((-.60, yt, -(gd(yt) + .07)), (.60, yt + .06, -7.19), "metal_dark", 0.004)
         sc.boxa((-.55, -.02, -7.48), (.55, .012, -7.18), "steel", 0.004)
@@ -323,7 +323,7 @@ def radar():
             elif i == 12: x1 = XT - TREAD * 11; x0 = x1 - 1.0
             else: x1 = XT - TREAD * 11 - 1.0 - TREAD * (i - 13); x0 = x1 - TREAD
             y = stair_y(i); xs.append((x0, x1, y))
-            sc.boxa((x0 - .0, y - .035, SZ0 + .01), (x1 + .0, y, SZ1 - .01), "carpet", .002); sc.boxa((x0 - .018, y - .035, SZ0 + .01), (x0 + .03, y + .003, SZ1 - .01), "rubber", .003); sc.boxa((x1 - .02, y, SZ0 + .01), (x1, y + RISE - .03, SZ1 - .01), "metal_dark", .0)
+            sc.boxa((x0 - .0, y - .035, SZ0 + .01), (x1 + .0, y, SZ1 - .01), "carpet", .002); sc.boxa((x0 - .018, y - .0355, SZ0 + .0095), (x0 + .03, y + .003, SZ1 - .0095), "rubber", .003); sc.boxa((x1 - .02, y, SZ0 + .01), (x1, y + RISE - .03, SZ1 - .01), "metal_dark", .0)
             sc.boxa((x0 + .001, y + .0035, SZ0 + .1), (x0 + .012, y + .0045, SZ1 - .1), "glowstrip", 0)
         # smooth walking ramps under the feet: upper flight, landing, lower flight
         def ramp(xa, ya, xb, yb):

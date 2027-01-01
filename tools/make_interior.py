@@ -75,7 +75,7 @@ def ceiling(sc):
             while d < RIB1 - .06:
                 hl = d * T225 - .055; slat(sc, (hl * 2, .070, .030), "oak", T(0, YS, -d), .002, tess=.42); d += .118
             slat(sc, (2 * RIB1 * T225 - .02, .11, .045), "oak", T(0, YS + .005, -RIB1), .003, tess=.42); slat(sc, (2 * RIB0 * T225 - .02, .11, .045), "oak", T(0, YS + .005, -RIB0), .003, tess=.42)
-            L = 2 * RIB1 * T225 - .3; sc.boxa((-L / 2, 3.655, -5.655), (L / 2, 3.662, -5.625), "downlight", 0, tess=0)
+            L = 2 * RIB1 * T225 - .3; sc.boxa((-L / 2, 3.656, -5.655), (L / 2, 3.663, -5.625), "downlight", 0, tess=0)
             q = sc.M() @ Vector((0, 3.65, -5.62)); x = sc.M().to_3x3() @ Vector((1, 0, 0)); n = sc.M().to_3x3() @ Vector((0, .35, .94)); OUT["STRIPS"].append(["g", tuple(q), tuple(x), tuple(n), L, .03, 16.0])
     for i in range(8):      # ribs on the corners
         a = math.radians(22.5 + 45 * i); k = 1 / math.cos(math.radians(22.5)); c, s = math.cos(a), math.sin(a)
