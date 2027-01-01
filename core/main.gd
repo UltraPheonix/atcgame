@@ -58,7 +58,7 @@ const BUILT := 0.45                      ## share of the bar for building, the r
 ## Builds one part after the other while the picture stays alive. Nothing of the airport is drawn before all of it stands; then it is shown piece by piece, because every new piece makes the
 ## graphics card prepare its programs, and all at once would be minutes of a frozen black window on a computer that has never run the game.
 func _start() -> void:
-	var search: bool = Best.needed() and not args.has("bench"); if search: Best.take(Best.ladder(Best.size())[Best.guess(Best.size())])      # before anything is prepared, so that it is prepared for the right level
+	var search: bool = not args.has("bench") and not Best.settle(); if search: Best.take(Best.ladder(Best.size())[Best.guess(Best.size())])      # before anything is prepared, so that it is prepared for the right level
 	var l := LoadingScreen.new(); l.first = str(Settings.get_v("game/prepared")) != _this_build(); add_child(l); var vp := get_viewport(); vp.disable_3d = true; await l.step(0.01, "Good morning")
 	var ahead := Ahead.new(); if not args.has("no-ahead"): ahead.begin(["res://core/shaders.tres"])      # all files on several cores, and with the first one all graphics programs, while the scripts below build (--no-ahead: to measure what that wins)
 	var want := _wanted(); var t0 := Time.get_ticks_msec(); var last: Array = want.filter(func(m: String) -> bool: return m == "menu"); want = want.filter(func(m: String) -> bool: return m != "menu")

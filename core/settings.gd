@@ -10,6 +10,7 @@ const DEFAULTS := {
 	"gfx/auto": true,              # the game picks level and resolution (core/best.gd); false as soon as the player picks one himself
 	"gfx/steps": 0,                # of which version of the search (core/best.gd) that is
 	"gfx/found": "",               # the graphics card and the size of the window they were picked for
+	"gfx/known": {},               # such a card and window -> [level, resolution] that was found for it, the last few (core/best.gd): each size is looked for once
 	"gfx/fov": 60.0,               # upright, degrees, standing up; seated the eyes narrow to the runway (tower/player.gd)
 	"gfx/steady": true,            # picture put together from several frames (MetalFX): thin lines, clouds and shadows hold still
 	"gfx/show_fps": false,
