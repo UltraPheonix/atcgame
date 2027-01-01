@@ -26,6 +26,8 @@ func run() -> Array:
 		if k == null or seen.has(k): continue
 		seen[k] = 1; var mb := _mesh(k); msum += mb; m.append([mb, "%s %s" % [k.resource_path if k.resource_path != "" else "(made by a script)", str(g.get_path()).right(70)]])
 	_top("meshes %d, %.0f MB" % [m.size(), msum], m, n); print("  reflection probes %d, decals %d, lights %d" % [tree.root.find_children("*", "ReflectionProbe", true, false).size(), tree.root.find_children("*", "Decal", true, false).size(), tree.root.find_children("*", "Light3D", true, false).size()])
+	# Forward+ gives each reflection probe a place once and never takes it back: a probe too many does not wait for a free one, it never reflects anything at all
+	var probes := tree.root.find_children("*", "ReflectionProbe", true, false).size(); var places := int(ProjectSettings.get_setting("rendering/reflections/reflection_atlas/reflection_count")); if probes > places: bad.append("%d reflection probes and only %d places for them: raise reflection_count in project.godot" % [probes, places])
 	# a screen that goes and comes back: its picture is given back, taken again, and its content never notices
 	var p: PanelScreen = Game.tower.panels.values()[0]; var c: Vector2 = p.content.size; var fl := TowerFloors.it
 	fl._show(&"9"); if p.viewport.size != Vector2i(2, 2): bad.append("the screens of the cab keep their pictures while the player is on floor 9"); if p.content.size != c or p.content.get_viewport_rect().size != Vector2(p.res): bad.append("the content of %s changes its size: %s" % [p.id, p.content.get_viewport_rect().size])
