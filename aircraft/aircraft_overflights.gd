@@ -13,11 +13,15 @@ func _ready() -> void:
 	rng.randomize()
 	for i in 2: if rng.randf() < 0.6: _launch(rng.randf_range(0.2, 0.8))
 
+## The white line behind it, 26 km long, backwards from the aircraft
+static func trail() -> MeshInstance3D:
+	var t := MeshInstance3D.new(); var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var l := 26000.0
+	for tilt in [Vector3(1, 0, 0), Vector3(0, 1, 0)]: AircraftPuffs._quad(st, tilt * -28 + Vector3(0, 0, 90), tilt * 28 + Vector3(0, 0, 90), tilt * 210 + Vector3(0, -30, l), tilt * -210 + Vector3(0, -30, l), Color(1, 1, 1))
+	t.mesh = st.commit(); var m := ShaderMaterial.new(); m.shader = preload("res://aircraft/contrail.gdshader"); t.material_override = m; t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; return t
+
 func _launch(progress: float) -> void:
 	var h := rng.randf() * TAU; var dir := Vector3(sin(h), 0, -cos(h)); var side := Vector3(dir.z, 0, -dir.x) * rng.randf_range(-16000, 16000); var n := Node3D.new(); add_child(n)
-	var trail := MeshInstance3D.new(); var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var l := 26000.0
-	for tilt in [Vector3(1, 0, 0), Vector3(0, 1, 0)]: AircraftPuffs._quad(st, tilt * -28 + Vector3(0, 0, 90), tilt * 28 + Vector3(0, 0, 90), tilt * 210 + Vector3(0, -30, l), tilt * -210 + Vector3(0, -30, l), Color(1, 1, 1))
-	trail.mesh = st.commit(); var m := ShaderMaterial.new(); m.shader = preload("res://aircraft/contrail.gdshader"); trail.material_override = m; trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(trail)
+	var t := trail(); var m: ShaderMaterial = t.material_override; n.add_child(t)
 	var v := AircraftVisual.new(); v.setup(["B77W", "A333", "B789"][rng.randi() % 3], "", "", rng.randf()); v.set_lod(2); v.gear(0.0, 0.0); v.flush(); n.add_child(v); m.set_shader_parameter("seed", rng.randf() * 100.0)
 	n.basis = Basis(Vector3.UP, -h); items.append({"n": n, "m": m, "dir": dir, "from": side - dir * SPAN, "s": progress * SPAN * 2.0, "y": HEIGHT + rng.randf_range(-900, 1500)})
 

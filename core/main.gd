@@ -103,12 +103,12 @@ func _on_close() -> void: _closing = true
 func _leave() -> void: get_tree().quit()
 func _exit_tree() -> void: if _ahead != null: _ahead.halt(); get_tree().auto_accept_quit = true
 ## What one meets only later, once each, so that its graphics programs are made behind the loading picture as well and not in the middle of a shift: a colleague with hair and a mug, and from the evening with
-## the boss the plate behind what one can say, a lamp and the small display; and a turning propeller, which the airport behind the menu does not always have. A program belongs to a surface and a form of mesh, and it lives as long as somebody holds the surface: that is "surfaces".
+## the boss the plate behind what one can say, a lamp and the small display; and a turning propeller and the white line behind an airliner high up (turned round: it runs backwards), which the airport behind the menu does not always have. A program belongs to a surface and a form of mesh, and it lives as long as somebody holds the surface: that is "surfaces".
 func _later() -> Node3D:
 	var n := Node3D.new(); n.name = "Later"; add_child(n); var say := BossWords.new(); var rooms := BossRooms.new(null)
 	var disc := MeshInstance3D.new(); disc.mesh = AircraftVisual.rig_of("AT76").discs[0][0][0]; var m := ShaderMaterial.new(); m.shader = AircraftVisual.DISC; disc.material_override = m
-	for x: Node3D in [PeopleProps.mug(Color.WHITE), say, rooms, disc] + ([PeopleLook.build(SAMPLE).root] if PeopleLook.ready_to_use(SAMPLE) else []): n.add_child(x); x.transform = Transform3D(Basis(), Vector3(0, -1, -5))      # the menu looks through a narrow lens: nearer, the mug would be below the picture
-	rooms.release(); say.visible = true; for x: Node3D in rooms.get_children(): x.position = Vector3.UP
+	for x: Node3D in [PeopleProps.mug(Color.WHITE), say, rooms, disc, AircraftOverflights.trail()] + ([PeopleLook.build(SAMPLE).root] if PeopleLook.ready_to_use(SAMPLE) else []): n.add_child(x); x.transform = Transform3D(Basis(), Vector3(0, -1, -5))      # the menu looks through a narrow lens: nearer, the mug would be below the picture
+	n.get_child(4).rotation.y = PI; rooms.release(); say.visible = true; for x: Node3D in rooms.get_children(): x.position = Vector3.UP
 	for x: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false): x.visible = true
 	for x: Node3D in rooms.get_children(): x.visible = true
 	return n

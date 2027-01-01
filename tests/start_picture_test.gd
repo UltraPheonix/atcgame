@@ -29,7 +29,9 @@ func _closed() -> void:
 	m.queue_free(); await tree.process_frame; await tree.process_frame; ok(a._thread == null, "the program ends while the scripts are compiled"); ok(tree.auto_accept_quit, "the window cannot be closed after that"); a.end()
 
 func _whole() -> void:
-	var m := _start(); var shown := {}; var later := [null]; m.later = func(n: Node3D) -> void: later[0] = weakref(n); _pairs(n, shown)
+	var m := _start(); var shown := {}; var later := [null]; m.later = func(n: Node3D) -> void:
+		later[0] = weakref(n); _pairs(n, shown)
+		for f: String in [AircraftVisual.DISC.resource_path, "res://aircraft/contrail.gdshader"]: ok(shown.keys().any(func(k: String) -> bool: return k.begins_with(f)), "%s is not among what is shown once. The airport behind the menu has it only on some days" % f)
 	var seen := [0, 0]; var look := func() -> void:       # the samples stand in front of the camera that draws, as long as they can be seen
 		var n: Node3D = later[0].get_ref() if later[0] != null else null; var c := tree.root.get_camera_3d(); if n == null or not n.visible or tree.root.disable_3d or c == null: return
 		seen[0] += 1; for x: Node3D in n.get_children(): if x.global_position.distance_to(c.global_position) > 8.0 or not c.is_position_in_frustum(x.global_position): seen[1] += 1
