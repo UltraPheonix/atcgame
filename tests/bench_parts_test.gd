@@ -43,6 +43,11 @@ class More extends "res://core/bench.gd":
 		if "+" in w:
 			var all := Array(w.split("+")); if on: all.reverse()
 			return all.all(func(x: String) -> bool: return _switch(x, on))
+		if w.begins_with("some_"):      # some_50_trees_3: only so many per cent of that list
+			for n: MultiMeshInstance3D in Game.main.find_children(w.get_slice("_", 2) + "_" + w.get_slice("_", 3), "MultiMeshInstance3D", true, false): _set_all([n.multimesh], "visible_instance_count", int(n.multimesh.instance_count * float(w.get_slice("_", 1)) / 100.0), on)
+			return true
+		if w.begins_with("back_"): for n: GeometryInstance3D in Game.main.find_children(w.substr(5), "GeometryInstance3D", true, false): _set_all([n], "sorting_offset", -50000.0, on)
+		if w.begins_with("back_"): return true
 		if CODE.has(w): return _code(CODE[w], on)
 		if w.begins_with("n_"): _set_all(Game.main.find_children(w.substr(2), "", true, false), "visible", false, on); return true
 		if w.begins_with("mod_"): _set_all(_mod(w.substr(4)), "visible", false, on); return true
