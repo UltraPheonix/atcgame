@@ -4,6 +4,7 @@ extends RefCounted
 ##   - Every surface of the game is still held when the menu stands: a shader that nobody holds is thrown away with its graphics programs, and they are made again in the middle of play.
 ##   - What the first shift and the boss bring into the picture has been shown once behind the loading picture, and nothing of that is left over.
 ##   - The people of the first shift are loaded while the player looks at the menu.
+##   - The menu stands with the level that belongs to the window as it is then, not as it was when the game began to load.
 ##   - The window shows the picture from the first moment (project.godot, boot_splash), and it is the same one.
 const Time_ := preload("res://tests/start_time_test.gd")
 const Ahead := preload("res://core/ahead.gd")
@@ -12,7 +13,7 @@ var bad := []
 func ok(c: bool, t: String) -> void: if not c: bad.append(t)
 func run() -> Array:
 	tree = Engine.get_main_loop() as SceneTree; await tree.process_frame; RenderingServer.render_loop_enabled = false
-	_boot(); await _closed(); await _whole(); RenderingServer.render_loop_enabled = true; return bad
+	_boot(); await _closed(); await _whole(); await _large(); RenderingServer.render_loop_enabled = true; return bad
 
 func _start() -> Time_.Start: var m := Time_.Start.new(); m.args = {"bench": "1"}; tree.root.add_child(m); return m
 
@@ -54,7 +55,25 @@ func _whole() -> void:
 	ok(ResourceLoader.load_threaded_get_status(Ahead.PEOPLE + "olav.scn") == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE, "the files of the people are never let go")
 	_new(m, shown, "the first shift"); Game.to_menu(); await tree.process_frame
 	BossMode.open({"level": "hard", "day": 20000, "hour": 16.5, "weather": "fair", "traffic": 0.9}); for i in 60: await tree.process_frame
-	_new(m, shown, "the boss"); print("  %d pairs of surface and form of mesh at the menu, the press for the first shift takes %d ms" % [n, t]); Game.to_menu(); await tree.process_frame; m.queue_free(); await tree.process_frame
+	_new(m, shown, "the boss"); print("  %d pairs of surface and form of mesh at the menu, the press for the first shift takes %d ms" % [n, t]); Game.to_menu(); await tree.process_frame; m.queue_free(); await tree.process_frame; Game.player = null
+
+## The window shows its picture from the first moment, so the player makes it large from the first moment, long before there is a menu that watches it. The level that was found for the large one is taken all the
+## same, and behind the picture. Nothing is looked for again that is known: who does this every day would wait for it every day. And it is the window that counts, also when the settings say full screen and he has left that.
+## Last, and with --no-ahead: the scripts are there already, so files would load while the airport is built, and the renderer of a run without a window does not bear meshes from two threads at the same time.
+func _large() -> void:
+	var Best := preload("res://core/best.gd"); var small := Vector2i(1600, 900); var large := Vector2i(2560, 1369); var s: String = Best._here(small); var l: String = Best._here(large)
+	await _other(small, large, false, {s: ["high", 1.0], l: ["medium", 1.0]}, ["medium", 1.0], "the window is made large while the game loads")
+	await _other(small, large, false, {l: ["medium", 1.0]}, ["medium", 1.0], "the window is made large while the game loads, and the small one was never looked for")
+	await _other(large, small, true, {Best._here(DisplayServer.screen_get_size()): ["medium", 1.0], s: ["high", 1.0]}, ["high", 1.0], "full screen is left while the game loads")
+func _other(from: Vector2i, to: Vector2i, full: bool, known: Dictionary, want: Array, what: String) -> void:
+	var Best := preload("res://core/best.gd"); var had := Settings.data.duplicate(true); var was := tree.root.size; var m := Time_.Start.new(); m.args = {"no-ahead": "1"}; var k: String = known.keys()[0]
+	Settings.data.merge({"gfx/auto": true, "gfx/fullscreen": full, "gfx/steps": Best.STEPS, "gfx/found": k, "gfx/known": known, "gfx/preset": known[k][0], "gfx/render_scale": known[k][1], "game/prepared": m._this_build()}, true)
+	tree.root.size = from; var first: String = Best.like(Best.size()); tree.root.add_child(m); var over := [false]; var go := func() -> void: await m._start(); over[0] = true
+	go.call(); while not over[0] and m._ahead == null: await tree.process_frame
+	ok(not over[0] and not m.mods.has("menu"), "the window changes too late for this test"); ok(first == "" or Best.now() == known[first], "the start does not take what was found for the window: %s" % [Best.now()]); tree.root.size = to
+	while not over[0]: await tree.process_frame
+	ok(Best.now() == want, "%s, and the menu stands with %s instead of %s" % [what, Best.now(), want]); ok(Settings.get_v("gfx/known") == known, "%s, and the game looks for it again: %s" % [what, Settings.get_v("gfx/known")])
+	m.queue_free(); await tree.process_frame; Game.player = null; tree.root.size = was; Settings.data = had; Bus.settings_changed.emit(); await tree.process_frame
 
 ## Asked without loading the list itself, which would bring all of them back
 func _held() -> void:
