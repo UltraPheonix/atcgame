@@ -191,7 +191,7 @@ func _stuck() -> void:
 	await begin(); rig.go(30.0); i = b.incidents.start("big_spill"); o = b.ops.of(i); if o == null: ok(false, "stuck: no spill"); return
 	o.phase("clear"); for f: String in ["clean", "measured"]: o.put(f)
 	o.d.people.snow = {"place": "level:B", "what": "stands there", "then": "", "left": 0.0, "work": 0.0, "state": "working"}; ok(o.look("open") == "", "stuck: the stand is clean, the big machine still stands there, and the stand cannot be opened")
-# ------------------------------------------------------------------ nobody can know yet what it is: it grows more slowly than a trouble that says its name, and once more when somebody looks for it
+# ------------------------------------------------------------------ only a sign: it grows as fast as a trouble that says its name, and more slowly for a while once somebody has looked for the cause
 func _sign() -> void:
 	var r := {}
 	for way: String in ["named", "sign", "looked"]:
@@ -199,4 +199,4 @@ func _sign() -> void:
 		if way != "named": b.incidents.found.begin(i.id, i.kind, i.ref); b.incidents.found.veil(i); ok(b.incidents.hidden(i), "sign: everybody knows what it is")
 		if way == "looked": b.incidents.found.cases[i.id].clues.append({"t": b.time, "how": "gauge", "key": "x", "text": "", "who": "", "out": ["aerial_wet"], "band": "", "sure": true})
 		i.tasks.clear(); rig.go(2.0); r[way] = float(i._rate) / float(i._pace) / float(i._hold)
-	ok(r.sign < r.named * 0.8 and r.looked < r.sign * 0.8 and r.looked > 0.0, "sign: how fast it gets worse: %s" % r)
+	ok(absf(r.sign / r.named - 1.0) < 0.02 and r.looked < r.sign * 0.6 and r.looked > 0.0, "sign: how fast it gets worse: %s" % r)

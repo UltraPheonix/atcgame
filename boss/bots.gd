@@ -7,6 +7,8 @@ extends RefCounted
 ##   slow       sees what is urgent but needs a minute and a half for every decision, never looks ahead and lets the phone ring
 ##   urgent     what gets worse first, people in danger before everything
 ##   trust      the same, and has told his people beforehand what they may decide alone. So he has time for what comes next
+## The last two listen: when somebody has something against an order and says what he would do, they do that (_do). Before 31 December 2026 they always insisted, so the older numbers of these two are not
+## to be compared with the new ones. The rules of the game did not change with it.
 ## What somebody asks of them (boss/requests.gd): the last two say yes when there is nothing large to do and see to it, or give it to one of their own; queue and slow say yes to whoever is before them and think no more of it
 
 const HAND_S := 26.0
