@@ -427,6 +427,7 @@ def main():
         f, x, z = LAMP; F.write('const THINGS := {"lamp": %s, "lamp_head": %s, "book": %s, "mug": %s, "chair": %s, "mic": %s}\n' % (lay(f, x, z), x12(FACE[f] @ T(*LAMP_HEAD)), lay(*BOOK[:3]), lay(*MUG), x12(T(*CHAIR)), OUT_["mic_ring"]))
         F.write("## boxes for feet and chairs: size, middle, turn in degrees\nconst BOXES := [%s]\n" % ", ".join("[[%.3f, .72, .25], [%.4f, .36, %.4f], %s]" % ((.80, *(lambda v: (v.x, v.z))(FACE[f] @ Vector((0, 0, -.835))), {"L": TURN, "M": 0.0, "R": -TURN}[f])) for f in "LMR"))
         F.write("\nstatic func at(a: Array) -> Transform3D: return Transform3D(Basis(Vector3(a[3], a[4], a[5]), Vector3(a[6], a[7], a[8]), Vector3(a[9], a[10], a[11])), Vector3(a[0], a[1], a[2]))\n")
+    import make_lean; make_lean.main(["desks"], False)      # a light mesh for its shadow
     print("kB", os.path.getsize(OUT + "/boss_desk.glb") // 1024)
 
 if __name__ == "__main__": main()

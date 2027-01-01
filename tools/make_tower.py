@@ -625,6 +625,7 @@ def main():
     bpy.ops.export_scene.gltf(filepath=ROOT + "/assets/tower/tower.glb", export_format="GLB", export_yup=True, export_normals=True, export_tangents=False, export_texcoords=True, export_materials="EXPORT", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False, export_lights=False, export_cameras=False, export_image_format="NONE")
     import make_grain; make_grain.fix(ROOT + "/assets/tower/tower.glb")      # grain and brushing along every part
     import make_merge; make_merge.merge(ROOT + "/assets/tower/tower.glb")    # one mesh for each family of surfaces, one for all shadows
+    import make_lean; make_lean.main(["tower"], False)                        # without what nobody can see
     import make_station_desk; make_station_desk.patch_layout()                # the screens of the four curved desks
     print("done", round(time.time() - t), "s", os.path.getsize(ROOT + "/assets/tower/tower.glb") // 1024, "KB")
 
