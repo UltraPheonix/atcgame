@@ -30,7 +30,7 @@ func run() -> Array:
 	var hear := func(who, text): said.append("%s: %s" % [who, text])
 	Bus.staff_said.connect(hear)
 	await tree.process_frame
-	_files(); _opening(); _continue(); _home(); _crash(); _night(); _causes(); _break(); _damaged()
+	_files(); _opening(); _continue(); _behind(); _home(); _crash(); _night(); _causes(); _break(); _damaged()
 	Bus.staff_said.disconnect(hear); Game.to_menu(); Keep.erase(FILE); fp.path = FreePlay.PATH; Game.main = was; main.queue_free(); await tree.process_frame
 	return f
 
@@ -74,6 +74,31 @@ func _continue() -> void:
 	_need(fp.figures().today.landed == before.landed, "statistics were lost: %s" % fp.tally); _need(absf(Sim.wx.vis_sm - before.vis) < 1.5, "the weather jumped: %.1f to %.1f miles" % [before.vis, Sim.wx.vis_sm])
 	_need(Sim.aircraft.size() > 6 and Game.is_player(&"DEL"), "the airport is empty after Continue: %d" % Sim.aircraft.size()); _go(900.0); _need(Game.state == Game.State.SHIFT, "stopped after Continue"); _need(Sim.landed > 1, "nobody lands after Continue")
 	_need(not Game.field.faults.has("pump_A") or Game.field.faults.pump_A.fixing, "nobody looks after what was broken: %s" % Game.field.faults); _need(sys.works.water.pumps.well[2], "the spare water pump is never repaired")
+
+# ------------------------------------------------------------------ the save by itself, every five minutes: written in a thread, and nobody ever meets half of it
+func _behind() -> void:
+	var told := []; var hear := func(t: String) -> void: told.append(t)
+	fp.saved_now.connect(hear); fp._real = FreePlay.EVERY + 1.0; fp._process(0.1); _need(told.is_empty(), "the save by itself holds up the picture until it is written"); _need(fp._real < 1.0, "it saves again in the next picture")
+	_need(absf(fp.saved().get("hour", -1.0) - Sim.hour) < 0.001, "whoever looks for the saved airport while it is written does not find it: %s" % fp.saved()); fp._process(0.1); fp._process(0.1); _need(told == [""], "nobody hears how it went, or twice: %s" % [told])
+	print("     by itself: the picture waits %.1f ms, all at once %.1f ms" % [fp.save_ms, _once()]); _need(_odd(fp.collect()) == "", "what is given to the thread is no plain copy: %s" % _odd(fp.collect()))
+	# one save after the other: the newer one stays, whoever wrote it
+	fp.save_behind(); fp.totals.visits = 501; fp.save_behind(); _need(Keep.read(FILE).state.totals.visits == 501, "two saves by themselves: the older one stays"); fp.totals.visits = 502
+	fp.save_behind(); fp.totals.visits = 503; _need(fp.save_now() == "", "cannot save while it saves by itself"); _need(Keep.read(FILE).state.totals.visits == 503, "the save of the player is lost under the one by itself")
+	# what happens in the game after the save has begun is not in it
+	fp.save_behind(); fp.totals.visits = 999; Game.building.fuel -= 50.0; var s: Dictionary = Keep.read(FILE).state; _need(s.totals.visits == 503 and absf(s.machines.building.fuel - Game.building.fuel - 50.0) < 0.01, "the save changes while it is written"); Game.building.fuel += 50.0
+	# save and quit at once: the file is whole when the program ends
+	fp.totals.visits = 504; fp.save_behind(); fp._exit_tree(); var j := JSON.new(); _need(Keep._job < 0 and j.parse(FileAccess.get_file_as_string(FILE)) == OK and int(Keep.read(FILE).state.totals.visits) == 504 and not FileAccess.file_exists(FILE + ".tmp"), "quitting while it saves leaves half a file")
+	# and nothing comes back after it has been thrown away
+	fp.save_behind(); Keep.erase(FILE); OS.delay_msec(60); _need(not FileAccess.file_exists(FILE) and not FileAccess.file_exists(FILE + ".tmp") and fp.saved().is_empty(), "a deleted airport is written once more"); fp.totals.visits = 2; fp.saved_now.disconnect(hear); fp.save_now()
+func _once() -> float: fp.save_now(); return fp.save_ms
+## The first thing in there that is no plain value
+func _odd(v: Variant, at := "state") -> String:
+	if v is Dictionary:
+		for k: Variant in v: var o := _odd(v[k], "%s.%s" % [at, k]); if o != "": return o
+	elif v is Array:
+		for i: int in v.size(): var o := _odd(v[i], "%s[%d]" % [at, i]); if o != "": return o
+	elif typeof(v) in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]: return at
+	return ""
 
 # ------------------------------------------------------------------ go home and come back
 func _home() -> void:

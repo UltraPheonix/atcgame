@@ -5,6 +5,8 @@ extends RefCounted
 ##   Keep.into(object, data, skip)  puts them back: only variables that still exist, only values of the right kind
 ##   Keep.fit(default, value)       `value` in the shape of `default`; what is missing or of the wrong kind comes from `default`
 ##   Keep.write(path, head, state)  one file, written beside the old one first; the old one is kept as .bak. "" when it worked, else a sentence
+##   Keep.write_behind(path, head, state)   the same in a thread, while the game goes on. behind() says whether it is still at it, settle() waits for it and gives back what write() would have said.
+##                                  write, read and erase wait by themselves, so nobody meets a half written file. head and state must be copies: nobody may change them any more
 ##   Keep.read(path) -> {ok, head, state, text}     a damaged file gives the one before it, or ok = false. Never an error
 
 const MOST := 1e12                       ## no number in a tower comes near this
@@ -68,7 +70,16 @@ static func fit(d: Variant, v: Variant) -> Variant:
 static func only(d: Dictionary, known: Array) -> void: for k in d.keys(): if not k in known: d.erase(k)
 
 # ------------------------------------------------------------------ files
-static func write(path: String, head: Dictionary, state: Dictionary) -> String:
+static var _job := -1                    ## the save that is being written in a thread
+static var _said := [""]                 ## what it had to say
+static func write_behind(path: String, head: Dictionary, state: Dictionary) -> void:
+	settle(); var out := [""]; _said = out; _job = WorkerThreadPool.add_task(func() -> void: out[0] = _write(path, head, state), false, "save")
+static func behind() -> bool: return _job >= 0 and not WorkerThreadPool.is_task_completed(_job)
+static func settle() -> String:
+	if _job >= 0: WorkerThreadPool.wait_for_task_completion(_job); _job = -1
+	return _said[0]
+static func write(path: String, head: Dictionary, state: Dictionary) -> String: settle(); return _write(path, head, state)
+static func _write(path: String, head: Dictionary, state: Dictionary) -> String:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var body := JSON.stringify(JSON.from_native(state)); var text := JSON.stringify({"head": head, "sum": body.md5_text(), "state": body}, "", false)
 	var tmp := path + ".tmp"; var f := FileAccess.open(tmp, FileAccess.WRITE)
@@ -90,7 +101,7 @@ static func _parse(path: String) -> Dictionary:
 static func _whole(path: String) -> bool: return not _parse(path).is_empty()
 
 static func read(path: String) -> Dictionary:
-	var there := false
+	settle(); var there := false
 	for p in [path, path + ".bak"]:
 		if not FileAccess.file_exists(p): continue
 		there = true; var d := _parse(p); if d.is_empty(): continue
@@ -100,4 +111,5 @@ static func read(path: String) -> Dictionary:
 	return {"ok": false, "head": {}, "state": {}, "text": "The saved airport is damaged and cannot be opened." if there else ""}
 
 static func erase(path: String) -> void:
+	settle()
 	for x in ["", ".bak", ".tmp"]: if FileAccess.file_exists(path + x): DirAccess.remove_absolute(path + x)

@@ -4,7 +4,7 @@ extends Node
 ##   open(setup)            "Open the tower": a new airport. setup: {day, hour, weather, traffic, staffing, events, day_speed, flow, cold_start}
 ##   resume() -> ""         "Continue": the saved airport, or a sentence why it cannot be opened
 ##   saved() -> {}          what the first page shows: {day, hour, words, title}
-##   save_now()             date, time, weather, machines, field, people, statistics. By itself every 5 real minutes, on leaving and on quitting
+##   save_now()             date, time, weather, machines, field, people, statistics. On leaving and on quitting, and by itself every 5 real minutes (save_behind: then the file is written in a thread)
 ##   come_back(hour)        go home and return at that clock hour: weather, machines, wear, repairs and people have moved on
 ##   reopen()               after an accident: the airport opens again later the same day, with its consequences
 ##   set_day_speed(1|4|8)   how fast the clock of the world runs. Aircraft always move in real time
@@ -44,7 +44,8 @@ var path := PATH                         ## tests write somewhere else
 var file := ""                           ## "" = path, or the other file this airport lives in: boss mode has its own (boss/boss_mode.gd)
 var boss := {}                           ## the evening of the boss as it was left (boss/memory.gd), until his desk has read it
 var came := 0.0                          ## abs hour at which this visit began
-var save_ms := 0.0
+var save_ms := 0.0                       ## ms the last save held up the picture
+var _behind := false                     ## a save is being written in a thread, and nobody has said yet how it went
 
 var _day := 0
 var _planned := -1                       ## the calendar day whose cause has been chosen
@@ -192,9 +193,16 @@ func _head(s: Dictionary) -> Dictionary: return {"game": "halden-airport", "vers
 
 func save_now() -> String:
 	if not active() or _opening: return ""
-	var t := Time.get_ticks_usec(); var s := collect(); var text := Keep.write(file if file != "" else path, _head(s), s); save_ms = (Time.get_ticks_usec() - t) / 1000.0; _real = 0.0
+	var t := Time.get_ticks_usec(); var s := collect(); var text := Keep.write(file if file != "" else path, _head(s), s); save_ms = (Time.get_ticks_usec() - t) / 1000.0; _real = 0.0; _behind = false
+	return _saved(text)
+func _saved(text: String) -> String:
 	if text != "": Bus.toast.emit(text, "warn")
 	saved_now.emit(text); return text
+## The save nobody has asked for: only what has to be known is collected in this picture (the copy belongs to nobody else), the file is written and read again in a thread. Whoever wants a saved game meanwhile waits for it in Keep
+func save_behind() -> void:
+	if not active() or _opening: return
+	var t := Time.get_ticks_usec(); var s := collect(); Keep.write_behind(file if file != "" else path, _head(s), s); save_ms = (Time.get_ticks_usec() - t) / 1000.0; _real = 0.0; _behind = true
+func _exit_tree() -> void: Keep.settle()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED: if is_inside_tree() and Game.free == self: save_now()
@@ -243,9 +251,10 @@ static func when_words(day_: int, h: float) -> String: return "%s, %s" % [Almana
 # ================================================================== the clock of the world
 func _process(delta: float) -> void:
 	if _key != "": _speak_when_ready()
+	if _behind and not Keep.behind(): _behind = false; _saved(Keep.settle())
 	if Game.state != Game.State.SHIFT or not active(): return
 	_real += delta
-	if _real >= EVERY and not Sim.crashed: save_now()
+	if _real >= EVERY and not Sim.crashed: save_behind()
 
 ## Once every simulated second, from sim/score.gd: works in fast forward without a screen too.
 func second() -> void:
