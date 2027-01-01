@@ -54,6 +54,7 @@ func _letters(s: SmallStation) -> Array:
 	var o := []
 	for q: Dictionary in s.co.contracts.open_offers(): o.append({"id": "offer%d" % int(q.id), "from": q.party, "about": _about(q), "when": "today", "offer": q, "text": q.notice})
 	if s.co.s.loans.size() > 0: o.append({"id": "loan", "from": "Bay Credit Bank", "about": "Your loan", "when": "Sun", "text": "Your loan is in the account. We take %s on every working day. If there is not enough in it, we write again. After three letters the bank decides what you may build." % m(s.co.bank.daily_total())})
+	if s.days: o.append_array(s.letters()); return o
 	o.append({"id": "center", "from": "Bay Center", "about": "Who sends whom", "when": "Sat", "text": "Planes that fly by instruments come from us. We ring you before we send one.\n\nYou may keep us waiting, but not for long. And nobody of them leaves without a release: ring us, we give you ten minutes."})
 	o.append({"id": "club", "from": "Flying Club", "about": "Saturday circuits", "when": "Fri", "text": "Our pupils would like to practise again. Small planes, slow, and not all of them speak clearly. If one does not answer, look out of the window. Maybe the radio has failed."}); return o
 func _about(q: Dictionary) -> String: return "%d flights a day?" % q.flights if q.get("flights", 0) > 0 else "An offer"
@@ -80,7 +81,7 @@ func _menu(s: SmallStation) -> void:
 		_icon(22, y + 8, k); text(66, y + 6, k, "sans14b", Color.WHITE if on else DK); text(66, y + 25, about[k], "sans12", Color("dfe7ec") if on else SOFT)
 		if n > 0: box(268, y + 12, 36, 20, RED, DK); text(286, y + 14, str(n), "sans12b", Color.WHITE, "c")
 	plate(326, 34, 304, 408, PAPER, true); text(338, 42, "Good morning." if s.field.t < 43200.0 else "Good afternoon." if s.field.t < 64800.0 else "Good evening.", "sans18b"); var y := 76
-	for q: Array in [["The field closes", "%02d:00" % int(s.co.growth.hours()[1])], ["Landed and left today", str(s.field.marks.landings + s.field.marks.takeoffs)], ["Wind", s.field.wind()], ["Runway", s.field.rwy]]: text(338, y, q[0]); text(618, y, q[1], "sans12b", DK, "r"); box(338, y + 18, 280, 1, Color("cfcfc4")); y += 24
+	for q: Array in [["The field closes", "21:00"], ["Landed and left today", str(s.field.marks.landings + s.field.marks.takeoffs)], ["Wind", s.field.wind()], ["Runway", s.field.rwy]]: text(338, y, q[0]); text(618, y, q[1], "sans12b", DK, "r"); box(338, y + 18, 280, 1, Color("cfcfc4")); y += 24
 	text(338, y + 14, "In the bank"); text(338, y + 30, m(s.co.s.cash), "sans24b", RED if s.co.s.cash < 0 else DK); text(618, y + 38, "You owe " + m(s.co.bank.debt()), "sans12", DK, "r"); y += 78
 	text(338, y, "Not done yet", "sans14b"); y += 24; var w := _to_do(s)
 	for q: Array in w.slice(0, 5): box(338, y + 1, 13, 13, Color.WHITE, DK); fit(360, y, q[0], 258, "sans12b", RED if q[1] else DK); hit(334, y - 2, 290, 20, open.bind(q[2])); y += 22
@@ -141,21 +142,23 @@ func _bank(s: SmallStation) -> void:
 func _choice(x: float, y: float, w: float, t: String, on: bool, f: Callable) -> void: plate(x, y, w, 28, BLUE if on else FACE, on); text(x + w / 2, y + 6, t, "sans12b" if on else "sans12", Color.WHITE if on else DK, "c"); hit(x, y, w, 28, f, true)
 
 # ------------------------------------------------------------------ F4
-const PLACE := {"stands_remote": Rect2(262, 206, 58, 38), "stands_ga": Rect2(226, 248, 40, 30), "waiting_room": Rect2(212, 292, 28, 14), "fuel_farm": Rect2(276, 262, 38, 30), "ground_desk": Rect2(64, 244, 28, 28), "runway_long": Rect2(18, 180, 20, 26), "surface_radar": Rect2(108, 214, 26, 20), "ils_south": Rect2(304, 180, 26, 26), "terminal": Rect2(140, 282, 84, 24)}
+const PLACE := {"stands_remote": Rect2(262, 206, 58, 38), "stands_ga": Rect2(250, 253, 34, 28), "waiting_room": Rect2(212, 292, 16, 14), "fuel_farm": Rect2(262, 288, 20, 16), "isl_hangar": Rect2(290, 284, 26, 20), "isl_approach": Rect2(317, 186, 17, 14), "isl_radar": Rect2(84, 286, 14, 16), "ground_desk": Rect2(64, 244, 28, 28), "runway_long": Rect2(18, 180, 20, 26), "surface_radar": Rect2(108, 214, 26, 20), "ils_south": Rect2(304, 180, 26, 26), "terminal": Rect2(140, 282, 84, 24)}
 func _build(s: SmallStation) -> void:
 	plate(10, 34, 330, 408, WATER, true); fill(PackedVector2Array([Vector2(14, 172), Vector2(60, 128), Vector2(150, 112), Vector2(260, 116), Vector2(330, 140), Vector2(334, 250), Vector2(318, 312), Vector2(220, 334), Vector2(120, 326), Vector2(44, 300), Vector2(16, 252)]), LAND, Color("6c7a52"))
 	box(40, 184, 276, 18, Color("6d6d68"), DK); for i in 12: box(54 + i * 21, 192, 10, 2, Color("e8e8e0"))
 	for x: int in [150, 292]: box(x, 202, 9, 40, Color("85857e"))
 	box(150, 236, 151, 9, Color("85857e")); box(188, 245, 9, 8, Color("85857e")); box(140, 253, 110, 28, Color("85857e"), DK); for i in 6: box(150 + i * 18, 256, 1, 20, Color("e8e8e0"))
 	box(106, 258, 16, 16, PAPER, DK); box(110, 262, 8, 8, BLUE); text(114, 276, "Tower", "sans10", DK, "c"); box(166, 292, 44, 14, RED, DK); text(188, 308, "Hall", "sans10", DK, "c"); text(20, 44, "Halden", "sans14b"); text(20, 62, "Runway 1,840 m", "sans12", Color("34454e"))
+	for id: String in PLACE: if s.co.growth.has(id): var r: Rect2 = PLACE[id]; box(r.position.x, r.position.y, r.size.x, r.size.y, Color("85857e") if id == "stands_ga" else PAPER if id != "isl_hangar" else GREEN, DK)
 	var l: Array = s.co.growth.list().filter(func(g: Dictionary) -> bool: return g.status != "done"); l.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a.status == "locked") < (b.status == "locked") if (a.status == "locked") != (b.status == "locked") else a.price < b.price); l = l.slice(0, 6); pick = clampi(pick, 0, l.size() - 1)
 	plate(350, 34, 280, 408, PAPER, true); text(362, 42, "You can build", "sans14b"); var y := 66
 	for i in l.size():
 		var g: Dictionary = l[i]; var on := i == pick; if on: box(352, y - 3, 276, 38, BLUE)
-		var c: Color = Color.WHITE if on else DK if g.status != "locked" and g.affordable else FAINT; text(620, y, m(g.price), "sans12b", c, "r"); fit(362, y, g.name, 196, "sans12b", c); fit(362, y + 16, "%d day%s%s" % [g.days, "" if g.days == 1 else "s", ", is being built" if g.status == "active" else (", " + str(g.reasons[0]).trim_suffix(".").left(1).to_lower() + str(g.reasons[0]).trim_suffix(".").substr(1)) if not g.reasons.is_empty() else ""], 256, "sans10", c); hit(352, y - 3, 276, 38, func() -> void: pick = i); y += 40
-	if l.is_empty(): return
+		var c: Color = Color.WHITE if on else DK if g.status != "locked" and g.affordable else FAINT; text(620, y, m(g.price), "sans12b", c, "r"); fit(362, y, g.name, 196, "sans12b", c); fit(362, y + 16, "%d day%s%s" % [g.days, "" if g.days == 1 else "s", ", is being built" if g.status in ["active", "building"] else (", " + str(g.reasons[0]).trim_suffix(".").left(1).to_lower() + str(g.reasons[0]).trim_suffix(".").substr(1)) if not g.reasons.is_empty() else ""], 256, "sans10", c); hit(352, y - 3, 276, 38, func() -> void: pick = i); y += 40
+	if s.days: y = _goal(s, 20.0, 366.0, 310.0) if l.is_empty() else y; if not l.is_empty(): _goal(s, 20.0, 366.0, 310.0)
+	if l.is_empty(): para(362, 70, "Everything that fits on this island is built.", 256, "sans12", SOFT); return
 	var g: Dictionary = l[pick]; if PLACE.has(g.id): var r: Rect2 = PLACE[g.id]; box(r.position.x, r.position.y, r.size.x, r.size.y, Color("d8c987")); dashed([r.position, r.position + Vector2(r.size.x, 0), r.end, r.position + Vector2(0, r.size.y), r.position], RED, 4, 3, 2)
-	box(362, y + 2, 256, 1, LO); y = para(362, y + 10, "%s It costs %s a day to keep." % [g.text, m(g.upkeep)] if g.upkeep > 0 else g.text, 256, "sans12", DK, 17, 4); text(362, mini(int(y) + 4, 384), "After paying you have %s." % m(s.co.s.cash - g.price) if g.affordable else "You are %s short." % m(g.price - s.co.s.cash), "sans12b", DK if g.affordable else RED)
+	box(362, y + 2, 256, 1, LO); y = para(362, y + 10, "%s It costs %s a day to keep." % [g.text, m(g.upkeep)] if g.upkeep > 0 else g.text, 256, "sans12", DK, 17, 4); var work: bool = g.status in ["active", "building"]; text(362, mini(int(y) + 4, 384), "The builders are at work. It is paid." if work else "After paying you have %s." % m(s.co.s.cash - g.price) if g.affordable else "You are %s short." % m(g.price - s.co.s.cash), "sans12b", GREEN if work else DK if g.affordable else RED)
 	button(364, 408, 126, "Build it", func() -> void: _answer(s.co.growth.start(g.id)), true, g.status == "open" and g.affordable); if not g.affordable: button(506, 408, 112, "Ask the bank", open.bind("Bank"))
 
 # ------------------------------------------------------------------ F5
@@ -177,7 +180,8 @@ func _weather(s: SmallStation) -> void:
 # ------------------------------------------------------------------ F6
 func _planes(s: SmallStation) -> void:
 	var f := s.field
-	if f.t > _next_look or _seen.is_empty() and f.planes.size() > 0: _next_look = f.t + 14.0; _look_up(f)
+	if "isl_radar" in f.built: _look_up(f, true)
+	elif f.t > _next_look or _seen.is_empty() and f.planes.size() > 0: _next_look = f.t + 14.0; _look_up(f)
 	plate(10, 34, 432, 408, WATER, true); fill(PackedVector2Array([Vector2(12, 36), Vector2(150, 36), Vector2(120, 80), Vector2(60, 96), Vector2(12, 120)]), LAND, Color("6c7a52")); fill(PackedVector2Array([Vector2(12, 440), Vector2(12, 350), Vector2(110, 330), Vector2(220, 352), Vector2(300, 410), Vector2(310, 440)]), LAND, Color("6c7a52"))
 	var c := Vector2(230, 238); draw_colored_polygon(PackedVector2Array(range(24).map(func(i: int) -> Vector2: return c + Vector2(cos(i * TAU / 24) * 34, sin(i * TAU / 24) * 21))), LAND); box(c.x - 24, c.y - 4, 48, 4, Color("55554f")); text(c.x, c.y + 22, "Halden", "sans10", DK, "c")
 	for q: float in [5.0, 10.0]: ring(c, q * 17.0, Color("7f9dab")); text(c.x, c.y - q * 17.0 + 3, "%d miles" % q, "sans10", Color("4d6b79"), "c")
@@ -187,14 +191,25 @@ func _planes(s: SmallStation) -> void:
 		for p: Vector2 in q[4]: box(roundf(c.x + p.x / SmallField.NM * 17.0), roundf(c.y + p.y / SmallField.NM * 17.0), 3, 3, Color("4d6b79"))
 		box(at.x - 4, at.y - 1, 9, 3, RED); box(at.x - 1, at.y - 4, 3, 9, RED); var r := at.x > 330; while used.any(func(u: Rect2) -> bool: return u.intersects(Rect2(at.x, at.y - 9, 90, 26))) and at.y < 400.0: at.y += 7
 		used.append(Rect2(at.x, at.y - 9, 90, 26)); text(at.x + (-9 if r else 9), at.y - 9, q[0], "sans12b", DK, "r" if r else "l"); text(at.x + (-9 if r else 9), at.y + 6, "%s ft, %s" % [q[2], q[3]], "sans10", DK, "r" if r else "l")
+	if "isl_radar" in f.built: _own_radar(f); return
 	plate(452, 34, 178, 408); var old := 8.0 + 14.0 - (_next_look - f.t); text(462, 42, "Old picture", "sans14b", RED); text(462, 62, "The planes were here"); text(462, 78, "%d seconds ago." % maxi(int(old), 0)); text(462, 106, "Next picture"); meter(462, 126, 156, 1.0 - (_next_look - f.t) / 14.0); text(462, 142, "in %d seconds" % maxi(ceili(_next_look - f.t), 0), "sans10")
 	box(462, 166, 156, 1, LO); var flying := f.planes.filter(func(a: SmallPlane) -> bool: return a.alt > 5.0); var missing := flying.filter(func(a: SmallPlane) -> bool: return _silent(a)); text(462, 176, "In this picture", "sans12b"); text(618, 176, str(_seen.size()), "sans12b", DK, "r"); var y := 204.0
 	if not missing.is_empty(): y = para(462, y, "Some small planes send nothing and are not here. Look out of the window, or ask on the radio.", 158, "sans12", RED)
 	box(462, 340, 156, 1, LO); para(462, 350, "Do not use this page to keep planes apart.", 158, "sans12b"); button(464, 406, 152, "Load again", func() -> void: _next_look = 0.0)
+func _own_radar(f: SmallField) -> void:
+	plate(452, 34, 178, 408); text(462, 42, "Your own radar", "sans14b", GREEN); text(462, 64, "Everybody in the air,"); text(462, 80, "and where they are now."); box(462, 108, 156, 1, LO); var y := 118.0
+	var l := f.planes.filter(func(a: SmallPlane) -> bool: return a.alt > 5.0); l.sort_custom(func(a: SmallPlane, b: SmallPlane) -> bool: return a.p.length() < b.p.length()); text(462, y, "Nearest first", "sans12b"); y += 22
+	for a: SmallPlane in l.slice(0, 11): text(462, y, a.cs, "sans12b"); text(618, y, "%.1f miles" % (a.p.length() / SmallField.NM), "sans12", DK, "r"); y += 20
+	if l.is_empty(): text(462, y, "Nobody is flying.", "sans12", SOFT)
+## What the company works towards, under the map of the island.
+func _goal(s: SmallStation, x: float, y: float, w: float) -> float:
+	var g: Dictionary = preload("res://career/data/projects.gd").NEXT; y -= 8.0; plate(x - 4, y - 4, w, 82, PAPER, true); text(x + 4, y + 2, g.name, "sans12b"); y += 6.0; var rep: float = s.co.s.reputation
+	for q: Array in [["A good name", clampf(rep / g.reputation, 0.0, 1.0)], ["%d of %d planes" % [mini(s.co.s.stats.movements + s.field.moves.size(), g.planes), g.planes], clampf(float(s.co.s.stats.movements + s.field.moves.size()) / g.planes, 0.0, 1.0)], ["%s of %s" % [m(maxi(s.co.s.cash, 0)), m(g.cash)], clampf(float(s.co.s.cash) / g.cash, 0.0, 1.0)]]: y += 17.0; text(x + 4, y, q[0], "sans12", SOFT); meter(x + 150, y + 2, w - 166, q[1], GREEN if q[1] >= 1.0 else BLUE, 10)
+	return y
 static func _silent(a: SmallPlane) -> bool: return not a.ifr and hash(a.cs) % 3 == 0
-func _look_up(f: SmallField) -> void:
+func _look_up(f: SmallField, own := false) -> void:
 	_seen = []
-	for a in f.planes: if a.alt > 5.0 and not _silent(a): var was: Vector2 = a.p - a.dir * a.v * 8.0; _seen.append([a.cs, was, f._feet(a), "comes" if a.arriving else "leaves", [was - a.dir * 900.0, was - a.dir * 1800.0, was - a.dir * 2700.0]])
+	for a in f.planes: if a.alt > 5.0 and (own or not _silent(a)): var was: Vector2 = a.p if own else a.p - a.dir * a.v * 8.0; _seen.append([a.cs, was, f._feet(a), "comes" if a.arriving else "leaves", [was - a.dir * 900.0, was - a.dir * 1800.0, was - a.dir * 2700.0]])
 
 # ------------------------------------------------------------------ F7
 func _repairs(s: SmallStation) -> void:

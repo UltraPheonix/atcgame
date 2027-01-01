@@ -786,6 +786,7 @@ func drink_coffee() -> void:
 func crash_phone() -> void:
 	if _phone_t >= 0.0 or _tower == null: return
 	_phone_t = 0.0; Audio.play_ui("click")
+	if Game.small != null: Game.small.station.field.call_rescue(); return
 	var em: Aircraft = null
 	for ac in Sim.aircraft: if ac.emergency != "" and ac.emergency != "radio": em = ac
 	Bus.toast.emit("Rescue and Fire: " + (Sim.alert_rescue(em) if em else "line check loud and clear, standing by."), "good" if em else "info")

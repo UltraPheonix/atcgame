@@ -43,15 +43,17 @@ func make(key: String, better := 1.0) -> Dictionary:
 	return {"id": co.new_id(), "key": key, "party": t.party, "kind": t.kind, "day": co.s.day, "days": int(t.days), "days_left": int(t.days), "pay_day": roundi(pay), "pay_flight": roundi(t.get("pay_flight", 0) * better), "per_pax": t.get("per_pax", 0.0) * better, "per_dep": t.get("per_dep", 0.0) * better,
 		"on_time": t.get("on_time", 0.0), "penalty": int(t.get("penalty", 0)), "cost_day": 0, "recent": [], "ok": 0, "all": 0, "below": 0, "unserved": 0, "earned": 0, "expires": co.s.day + 5, "final": false, "renewal": false}
 
+## Whom the small airport can take at all: nobody with jets.
+const ISLE := ["flying_club", "cafe", "harborlink", "fuel_supply"]
 func eligible(key: String) -> bool:
-	var t: Dictionary = T[key]
+	var t: Dictionary = T[key]; if co.s.get("place", "") == "small" and not key in ISLE: return false
 	return co.s.stage >= t.stage and co.s.stage <= t.until and co.s.reputation >= t.rep and co.growth.has_all(t.needs) and active(key).is_empty() and not co.s.offers.any(func(o): return o.key == key) and int(co.s.cooldown.get(key, 0)) <= co.s.day
 
 ## Each morning: old offers lapse, sometimes a new one comes in. Suppliers can be called at any time, see suppliers().
 func morning() -> void:
 	for o in co.s.offers.duplicate():
 		if co.s.day > int(o.expires): co.s.offers.erase(o); co.s.cooldown[o.key] = co.s.day + 4
-	if co.s.day < 4 or co.s.offers.size() >= 3: return
+	if co.s.day < (4 if co.s.get("place", "") == "" else 2) or co.s.offers.size() >= 3: return
 	var pool := T.keys().filter(func(k): return T[k].kind != "supplier" and eligible(k))
 	if pool.is_empty(): return
 	var rng: RandomNumberGenerator = co.rng("offers", co.s.day)

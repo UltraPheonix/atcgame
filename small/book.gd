@@ -1,6 +1,6 @@
 class_name SmallBook
 extends Control
-## The account book of the small airport, written by hand: on the left what came in and went out today, on the right what everybody has earned.
+## The account book of the small airport, written by hand: on the left what came in and went out today, on the right what the last days left over.
 
 const W := 672.0          ## one page; the picture is two pages wide
 const H := 480.0
@@ -41,12 +41,10 @@ func _today(s: SmallStation) -> void:
 	if l.is_empty(): _pen(96, y, "Nothing yet")
 	_pen(96, 442, "So far today", 23); draw_line(Vector2(W - 134, 420), Vector2(W - 34, 418), INK, 1.5); _pen(W - 40, 442, sum(all), 23, RED if all < 0 else INK, true)
 
+## The last days, one line each. Nobody else works here: what is left over is his.
 func _pay(s: SmallStation) -> void:
-	_pen(W + 34, 50, "Wages", 27); _print(W + 40, 76, "planes"); _print(W + 96, 76, "who"); _print(W * 2.0 - 130, 76, "dollars"); var y := 104.0; var all := 0; var n: int = s.field.marks.landings + s.field.marks.takeoffs
-	for p: Dictionary in s.co.s.staff: var w: int = s.co.people.wage(p); all += w; _pen(W + 96, y, _cut(p.name, W - 250)); _pen(W * 2.0 - 40, y, sum(w), 21, INK, true); y += 26.0
-	_pen(W + 40, y, str(n)); _pen(W + 96, y, "Me, all of them"); _pen(W * 2.0 - 40, y, "what is left", 19, INK, true); y += 52.0
-	if s.co.s.staff.is_empty(): _pen(W + 96, y, "Nobody else works here yet.", 20); y += 26.0
-	_pen(W + 96, y + 26.0, "Bank: %s" % sum(s.co.s.cash), 21, INK if s.co.s.cash >= 0 else RED); var owed := 0
-	for q: Dictionary in s.co.s.loans: owed += int(q.get("left", q.get("owed", 0)))
-	if owed > 0: _pen(W + 96, y + 52.0, "Still owed to the bank: %s" % sum(owed), 21, RED)
-	if all > 0: _pen(W + 96, 442, "To pay tonight", 23); _pen(W * 2.0 - 40, 442, sum(all), 23, INK, true)
+	_pen(W + 34, 50, "The last days", 27); _print(W + 40, 76, "planes"); _print(W + 96, 76, "day"); _print(W * 2.0 - 130, 76, "left over"); var y := 104.0; var l: Array = s.co.s.history.slice(-9)
+	for q: Dictionary in l: _pen(W + 40, y, str(int(q.movements))); _pen(W + 96, y, _cut(s.co.calendar.date_text(int(q.day)), W - 250)); _pen(W * 2.0 - 40, y, sum(q.income - q.costs), 21, RED if q.income < q.costs else INK, true); y += 26.0
+	if l.is_empty(): _pen(W + 96, y, "This is the first one")
+	_pen(W + 96, 416, "In the bank", 21); _pen(W * 2.0 - 40, 416, sum(s.co.s.cash), 21, INK if s.co.s.cash >= 0 else RED, true); var owed: int = s.co.bank.debt()
+	if owed > 0: _pen(W + 96, 442, "I owe the bank", 21, RED); _pen(W * 2.0 - 40, 442, sum(owed), 21, RED, true)

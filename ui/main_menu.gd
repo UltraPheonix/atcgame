@@ -163,6 +163,7 @@ func _back(to: String) -> void:
 	b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); b.position += Vector2(84, -52)
 
 func _page_title() -> void:
+	_again = false
 	var v := _col(84, 96, 560, 0)
 	_lbl(v, "Halden Tower", 66, UiKit.TEXT, true)
 	_lbl(v, "Halden Bay International, KHDB", 18, UiKit.DIM)
@@ -170,15 +171,25 @@ func _page_title() -> void:
 	var done: bool = Settings.get_v("game/tutorial_done")
 	if not Updates.newest.is_empty(): _new = _strip(_col(640, 226 if saved.has("day") else 262, 500), "Update to version %s" % Updates.newest.version, Updates.says(), "NEW", UiKit.GOOD, _update, 62.0)      # beside the list: it comes a moment later and must not push the list away under the mouse
 	if saved.has("day"): _strip(m, "Continue", saved_words(saved), "OPEN", UiKit.GOOD, func(): _resume(), 72.0)
+	var firm := SmallStation.saved()
+	if firm.is_empty(): _strip(m, "Your company", "Start with a small airport on an island, and make it grow", "NEW", UiKit.GOOD, func(): SmallMode.company(true), 62.0)
+	else: _strip(m, "Your company", firm_words(firm), "OPEN", UiKit.GOOD, func(): show_page("firm"), 62.0)
 	if not done: _strip(m, "Your first shift", "Guided, about ten minutes", "START", UiKit.GOOD, func(): _launch(SCENARIOS[0]), 62.0)
 	_strip(m, "Free play", "An airport that never closes", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
 	_strip(m, "Boss mode", BossMenu.words(), "BOSS", UiKit.DEP, func(): show_page("boss"), 62.0)
-	_strip(m, "Small airport", "One room, one desk, one runway. First draft", "SMALL", UiKit.DEP, func(): SmallMode.open(), 62.0)
 	_strip(m, "Shifts", "Eight set pieces, from calm to chaos", "SHIFT", UiKit.DEP, func(): show_page("shifts"), 62.0)
 	_strip(m, "How to play", "Controls and the four positions", "BRIEF", UiKit.ARR, func(): show_page("help"), 62.0)
 	_strip(m, "Guidebook", "Every desk, switch and problem explained", "BOOK", UiKit.ARR, func(): show_page("guide"), 62.0)
 	_strip(m, "Settings", "", "SET", UiKit.ARR, func(): show_page("settings"), 48.0)
 	_strip(m, "Quit", "", "OFF", UiKit.FAINT, func(): get_tree().quit(), 48.0)
+
+static func firm_words(f: Dictionary) -> String: return "Day %d%s, %s in the bank" % [f.day, ", " + SmallField.clock(f.t) if f.t > 0.0 else "", preload("res://career/ledger.gd").money(f.cash)]
+## The company: go on, or begin again. Beginning again asks once more, because the old one is gone then.
+var _again := false
+func _page_firm() -> void:
+	_heading("Your company"); var f := SmallStation.saved(); var m := _col(84, 226, 500, 8)
+	_strip(m, "Go on", firm_words(f) if not f.is_empty() else "There is no company yet", "OPEN", UiKit.GOOD, func(): if SmallMode.company(f.is_empty()) == null: show_page("title"); _lbl(_col(84, 184, 560), "The file of your company could not be read.", 17, UiKit.WARN, false, 560), 72.0)
+	_strip(m, "Yes, start from nothing" if _again else "Start again from nothing", "Your company of today is gone then" if _again else "A new island, a new loan, and nobody knows you", "NEW", UiKit.WARN if _again else UiKit.DEP, func(): if _again: _again = false; SmallMode.company(true) else: _again = true; show_page("firm"), 62.0)
 
 static func saved_words(s: Dictionary) -> String:
 	return FreePlay.when_words(s.day, s.hour) + (". The airport reopens after the accident" if s.get("closed", false) else ", " + s.words if s.words != "" else "")

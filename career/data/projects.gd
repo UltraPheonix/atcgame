@@ -67,3 +67,24 @@ const P := {
 ## Open at the start of a career.
 const START := {"stands": ["41", "42"], "desks": ["TWR"], "types": ["C172"], "hours": [8.0, 18.0], "tower": "hut", "buildings": ["hut", "hangar"]}
 const TOWER := {"hut": {"name": "Hut", "floor_m": 0.4}, "small": {"name": "Small tower", "floor_m": 20.0}, "main": {"name": "Control tower", "floor_m": 50.0}}
+
+## The small airport on the island has a list of its own (the company of the small tower, co.s.place == "small"). Where an id is also in P, the contracts that need it work in both places.
+const ISLE := {
+	"runway_lights": P.runway_lights, "apron_regional": P.apron_regional, "small_tower": P.small_tower,
+	"stands_ga": {"name": "Two more small stands", "stage": 1, "cost": 700, "days": 1, "needs": [], "upkeep": 5,
+		"text": "Stands 6 and 7, at the east end of the apron. More small planes can stay, so more of them come.", "visible": "The apron is longer, with two new stands."},
+	"waiting_room": {"name": "A cafe beside the hall", "stage": 1, "cost": 1100, "days": 1, "needs": [], "upkeep": 8, "reputation": 2.0,
+		"text": "People who wait buy coffee, and so do pilots. It earns a little with everybody who lands.", "visible": "A glass room with tables beside the hall."},
+	"fuel_farm": {"name": "Fuel tank and pump", "stage": 1, "cost": 2300, "days": 2, "needs": [], "upkeep": 12,
+		"text": "Nobody can buy fuel here today. With a tank, everybody who leaves buys some from you.", "visible": "A white tank and a pump at the edge of the apron."},
+	"isl_approach": {"name": "Approach lamps, runway 27", "stage": 1, "cost": 1900, "days": 1, "needs": [], "upkeep": 9,
+		"text": "A row of lamps leads to the runway. In mist most pilots then see where they are going.", "visible": "A row of lamps in front of the east end of the runway."},
+	"isl_hangar": {"name": "Hangar for the flying club", "stage": 1, "cost": 3400, "days": 2, "needs": ["stands_ga"], "upkeep": 14, "reputation": 1.0,
+		"text": "The club pays you rent for it, and its members fly here before noon.", "visible": "A green hangar east of the apron."},
+	"isl_radar": {"name": "A radar of your own", "stage": 1, "cost": 5200, "days": 2, "needs": [], "upkeep": 22, "reputation": 2.0,
+		"text": "A small antenna on a mast. The Planes page then shows everybody, and where they are now.", "visible": "A mast with a turning antenna south of the tower."}}
+## What the company works towards. Moving there comes with a later version of the game: until then nothing has to be paid for it.
+const NEXT := {"name": "The big tower across the bay", "cash": 12000, "reputation": 45.0, "planes": 90}
+static func of(id: String, place := "") -> Dictionary: return ISLE[id] if place == "small" and ISLE.has(id) else P.get(id, ISLE.get(id, {}))
+static func known(id: String) -> bool: return P.has(id) or ISLE.has(id)
+static func ids(place := "") -> Array: return ISLE.keys() if place == "small" else P.keys()

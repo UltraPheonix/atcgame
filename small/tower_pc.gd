@@ -17,6 +17,7 @@ var _kind := ""
 var _spots := {}                         ## who -> where he is drawn
 
 func setup(_ctx := {}) -> void: pass
+func _st() -> SmallStation: return st if st != null else SmallStation.it
 func fld() -> SmallField: return (st if st != null else SmallStation.it).field if st != null or SmallStation.it != null else null
 
 # ------------------------------------------------------------------ the map
@@ -49,41 +50,47 @@ func _field(f: SmallField) -> void:
 	var busy := f.holder != ""; box(70, 238, 304, 16, Color("33301c") if busy else BG, COMES if busy else INK); box(40, 236, 27, 18, BG); text(64, 240, "09", "mono15b" if f.rwy == "09" else "mono13", INK if f.rwy == "09" else DIM, "r"); text(380, 256, "27", "mono15b" if f.rwy == "27" else "mono13", INK if f.rwy == "27" else DIM)
 	dashed([Vector2(84, 246), Vector2(360, 246)], Color("8a8a82"), 8, 7)
 	for k: String in SmallField.LINKS: var a := spot(Vector2(SmallField.LINKS[k], 0)); line(Vector2(a.x, 254), Vector2(a.x, 292), DIM); text(a.x - 5, 274, k, "mono13", DARK, "r")
-	line(spot(Vector2(SmallField.LINKS.A1, SmallField.TAXI)), spot(Vector2(SmallField.LINKS.A2, SmallField.TAXI)), DIM); var g := spot(Vector2(SmallField.GATEWAY, 0)).x; line(Vector2(g, 292), Vector2(g, 312), DIM); line(Vector2(178, 312), Vector2(342, 312), DIM)
-	for k: String in SmallField.STANDS: var x := spot(Vector2(SmallField.STANDS[k][0], SmallField.LANE)).x; line(Vector2(x, 312), Vector2(x, 320), DIM); if not f.planes.any(func(q: SmallPlane) -> bool: return q.stand == k): text(x, 322, k, "mono13", DARK, "c")
+	line(spot(Vector2(SmallField.LINKS.A1, SmallField.TAXI)), spot(Vector2(SmallField.LINKS.A2, SmallField.TAXI)), DIM); var g := spot(Vector2(SmallField.GATEWAY, 0)).x; line(Vector2(g, 292), Vector2(g, 312), DIM); line(Vector2(178, 312), Vector2(408 if "stands_ga" in f.built else 342, 312), DIM)
+	for k: String in SmallField.STANDS: if int(k) < 6 or "stands_ga" in f.built: var x := spot(Vector2(SmallField.STANDS[k][0], SmallField.LANE)).x; line(Vector2(x, 312), Vector2(x, 320), DIM); if not f.planes.any(func(q: SmallPlane) -> bool: return q.stand == k): text(x, 322, k, "mono13", DARK, "c")
 	var me := spot(SmallField.YOU); box(me.x - 4, me.y - 4, 9, 9, BG, INK); text(me.x, me.y + 8, "you", "mono13", INK, "c")
 	if busy: text(222, 222, "%s has the runway" % f.holder, "mono13", COMES, "c")
 
 func _colour(a: SmallPlane) -> Color: return BAD if a.want == "silent" else WAITS if a.want != "" else COMES if a.arriving else LEAVES
 
-## Everybody at the place he spoke of last. The older the word, the wider the ring around it.
+## Everybody at the place he spoke of last. The older the word, the wider the ring around it. Who is further out than this map stands at its edge.
 func _people(f: SmallField) -> void:
-	_spots = {}; var used: Array[Rect2] = [Rect2(spot(SmallField.YOU) - Vector2(16, 6), Vector2(32, 28)), Rect2(64, 236, 316, 20), Rect2(174, 272, 20, 16), Rect2(332, 272, 20, 16)]; for a in f.planes: if a.said.at >= 0.0: used.append(Rect2(spot(a.said.p) - Vector2(4, 4), Vector2(9, 9)))
+	_spots = {}; var used: Array[Rect2] = [Rect2(spot(SmallField.YOU) - Vector2(16, 6), Vector2(32, 28)), Rect2(64, 236, 316, 20), Rect2(174, 272, 20, 16), Rect2(332, 272, 20, 16)]; for a in f.planes: if a.said.at >= 0.0: used.append(Rect2(_edge(spot(a.said.p)) - Vector2(4, 4), Vector2(9, 9)))
 	for a in f.planes:
 		if a.said.at < 0.0: continue
-		var at := spot(a.said.p); var c := _colour(a); var old := f.t - float(a.said.at); var moving: bool = a.phase not in [&"parked", &"holding", &"vacated", &"lineup"]; _spots[a.cs] = at
-		if moving and old > 45.0: ring(at, clampf(old * 0.09, 6.0, 30.0), DARK)
+		var real := spot(a.said.p); var at := _edge(real); var c := _colour(a); var old := f.t - float(a.said.at); var moving: bool = a.phase not in [&"parked", &"holding", &"vacated", &"lineup", &"stuck"]; _spots[a.cs] = at
+		if moving and old > 45.0 and at == real: ring(at, clampf(old * 0.09, 6.0, 30.0), DARK)
 		box(at.x - 4, at.y - 4, 9, 9, c if old < 45.0 or not moving else BG, c); if a.cs == chosen: ring(at, 11, WHITE)
 		hit(at.x - 12, at.y - 12, 24, 24, choose.bind(a.cs)); if a.cs == chosen and _orders.size() > 0: continue
-		var w1 := wide(a.cs, "mono15b"); var say := (str(a.said.what) + (", %s ago" % SmallField.ago(old) if moving else "")) if a.want == "" or old > 45.0 and moving else str(SmallField.WANTS[a.want][0]); var w := maxi(w1, wide(say, "mono13")); var best := Vector2(at.x + 9, at.y - 12)
-		var near: Array = [Vector2(-w / 2, 10), Vector2(-w / 2, 38), Vector2(9, 3), Vector2(-9 - w, 3), Vector2(-w / 2, 66)] if at.y > 300 else []
-		for q: Vector2 in near + [Vector2(9, -12), Vector2(-9 - w, -12), Vector2(9, 5), Vector2(-9 - w, 5), Vector2(-w / 2, 8), Vector2(-w / 2, -36), Vector2(12, -30), Vector2(-12 - w, -30), Vector2(-w / 2, 24)]:
-			var b := at + q; var r := Rect2(b, Vector2(w, 27))
-			if b.x >= 3 and b.x + w < 444 and b.y > 24 and b.y < 372 and not used.any(func(u: Rect2) -> bool: return u.intersects(r)): best = b; break
-		used.append(Rect2(best, Vector2(w, 27))); box(best.x - 1, best.y + 1, w1 + 2, 13, BG); box(best.x - 1, best.y + 14, wide(say, "mono13") + 2, 13, BG); var left := best.x < at.x - w * 0.6; var tx := best.x + w if left else best.x
-		text(tx, best.y, a.cs, "mono15b", c, "r" if left else "l"); text(tx, best.y + 14, say, "mono13", WAITS if a.want != "" and a.want != "silent" else DIM, "r" if left else "l"); hit(best.x, best.y, w, 27, choose.bind(a.cs))
+		_tag(a, at, (str(a.said.what) + (", %s ago" % SmallField.ago(old) if moving and at == real else "")) if a.want == "" or old > 45.0 and moving else str(SmallField.WANTS[a.want][0]), used, at.y > 300)
+func _edge(p: Vector2) -> Vector2: return p.clamp(Vector2(12, 40), Vector2(432, 380)).round()
+## Name and a line below it, beside the mark, where nothing else is written.
+func _tag(a: SmallPlane, at: Vector2, say: String, used: Array[Rect2], below := false) -> void:
+	var c := _colour(a); var w1 := wide(a.cs, "mono15b"); var w := maxi(w1, wide(say, "mono13")); var best := Vector2(clampf(at.x + 9, 3, 443 - w), clampf(at.y - 12, 25, 370))
+	var near: Array = [Vector2(-w / 2, 10), Vector2(-w / 2, 38), Vector2(9, 3), Vector2(-9 - w, 3), Vector2(-w / 2, 66)] if below else []
+	for q: Vector2 in near + [Vector2(9, -12), Vector2(-9 - w, -12), Vector2(9, 5), Vector2(-9 - w, 5), Vector2(-w / 2, 8), Vector2(-w / 2, -36), Vector2(12, -30), Vector2(-12 - w, -30), Vector2(-w / 2, 24), Vector2(-w / 2, -52), Vector2(-w / 2, 52), Vector2(-w / 2, -66), Vector2(-w / 2, -80), Vector2(w + 24, -12), Vector2(-2 * w - 24, -12), Vector2(w / 2 + 20, -40)]:
+		var b := Vector2(clampf(at.x + q.x, 3, 443 - w), at.y + q.y); var r := Rect2(b, Vector2(w, 27))
+		if b.y > 24 and b.y < 373 and not used.any(func(u: Rect2) -> bool: return u.intersects(r)): best = b; break
+	used.append(Rect2(best, Vector2(w, 27))); box(best.x - 1, best.y + 1, w1 + 2, 13, BG); box(best.x - 1, best.y + 14, wide(say, "mono13") + 2, 13, BG); var left := best.x < at.x - w * 0.6; var tx := best.x + w if left else best.x
+	text(tx, best.y, a.cs, "mono15b", c, "r" if left else "l"); text(tx, best.y + 14, say, "mono13", WAITS if a.want != "" and a.want != "silent" else DIM, "r" if left else "l"); hit(best.x, best.y, w, 27, choose.bind(a.cs))
 
 # ------------------------------------------------------------------ the sky around
 func _air(f: SmallField) -> void:
-	_spots = {}; var c := Vector2(222, 219); var k := 15.5 / SmallField.NM
+	_spots = {}; var c := Vector2(222, 219); var k := 15.5 / SmallField.NM; var used: Array[Rect2] = [Rect2(c.x - 24, c.y - 4, 48, 24)]; for s: String in SmallField.OUTSIDE: var q: Vector2 = c + SmallField.OUTSIDE[s] * k; used.append(Rect2(q.x - 2, q.y - 6, 12 + wide(s.trim_prefix("the "), "mono13"), 13))
+	var up: Array = f.planes.filter(func(a: SmallPlane) -> bool: return a.said.at >= 0.0 and a.phase in [&"inbound", &"outside", &"join", &"downwind", &"base", &"final", &"climb"])
 	for m: int in [3, 6, 11]: ring(c, m * 15.5, DARK); text(c.x + 3, c.y + m * 15.5 - 14, "%d" % m, "mono13", DARK)
 	for s: String in SmallField.OUTSIDE: var q: Vector2 = c + SmallField.OUTSIDE[s] * k; box(q.x - 2, q.y - 2, 5, 5, SEA); text(q.x + 7, q.y - 6, s.trim_prefix("the "), "mono13", SEA)
 	box(c.x - 8, c.y - 1, 17, 3, INK); text(c.x, c.y + 6, "Halden", "mono13", INK, "c"); text(10, 30, "As the pilots said it. Miles around the field.", "mono13", DIM)
-	for a in f.planes:
-		if a.said.at < 0.0 or a.phase not in [&"inbound", &"outside", &"join", &"downwind", &"base", &"final", &"climb"]: continue
-		var at: Vector2 = (c + (a.said.p * k).limit_length(182.0)).round(); var old := f.t - float(a.said.at); _spots[a.cs] = at; var col := _colour(a); ring(at, clampf(old * 0.06, 5.0, 40.0), DARK); box(at.x - 4, at.y - 4, 9, 9, col if old < 45.0 else BG, col); hit(at.x - 12, at.y - 12, 24, 24, choose.bind(a.cs))
-		if a.cs == chosen: ring(at, 11, WHITE)
-		var say := "%s, %s ago" % [a.said.what, SmallField.ago(old)]; var w := wide(say, "mono13"); var r := at.x + 10 + w > 440; text(at.x + (-10 if r else 10), at.y - 12, a.cs, "mono15b", col, "r" if r else "l"); text(at.x + (-10 if r else 10), at.y + 2, say, "mono13", DIM, "r" if r else "l")
+	var where := func(a: SmallPlane) -> Vector2: return (c + (a.said.p * k).limit_length(182.0)).round()
+	for a: SmallPlane in up: used.append(Rect2(where.call(a) - Vector2(4, 4), Vector2(9, 9)))
+	for a: SmallPlane in up:
+		var at: Vector2 = where.call(a); var old := f.t - float(a.said.at); _spots[a.cs] = at; var col := _colour(a); ring(at, clampf(old * 0.06, 5.0, 40.0), DARK); box(at.x - 4, at.y - 4, 9, 9, col if old < 45.0 else BG, col); hit(at.x - 12, at.y - 12, 24, 24, choose.bind(a.cs))
+		if a.cs == chosen: ring(at, 11, WHITE); if _orders.size() > 0: continue
+		_tag(a, at, str(SmallField.WANTS[a.want][0]) if a.want != "" else "%s ago" % SmallField.ago(old), used)
 
 # ------------------------------------------------------------------ the plan of the day
 func _plans(f: SmallField) -> void:
@@ -109,7 +116,7 @@ func _side(f: SmallField) -> void:
 	y += 6; var quiet := f.planes.filter(func(a: SmallPlane) -> bool: return a.want == "" and a.phase != &"parked" and a.said.at >= 0.0)
 	if not quiet.is_empty() and y < 320:
 		text(456, y, "With you", "mono13", DIM); y += 16
-		for a: SmallPlane in quiet: if y < 350: text(456, y, a.cs, "mono15", _colour(a)); fit(632, y + 1, str(a.said.what), 166 - wide(a.cs, "mono15"), "mono13", DIM, "r"); hit(450, y - 1, 187, 17, choose.bind(a.cs)); y += 17
+		for a: SmallPlane in quiet: if y < 350: text(456, y, a.cs, "mono15", _colour(a)); fit(632, y + 1, str(a.said.what).replace(" miles", " mi") if str(a.said.what).length() > 12 else str(a.said.what), 166 - wide(a.cs, "mono15"), "mono13", DIM, "r"); hit(450, y - 1, 187, 17, choose.bind(a.cs)); y += 17
 		y += 6
 	if y < 352:
 		text(456, y, "Next", "mono13", DIM); y += 16
@@ -156,7 +163,11 @@ func _foot(f: SmallField) -> void:
 	if on:
 		text(70, 406, "click a marked word to change it" if not _slots().is_empty() else "", "mono13", DARK); box(506, 420, 126, 26, INK); text(569, 426, "Enter: say it", "mono15b", BG, "c"); hit(506, 420, 126, 26, say); _sentence(_orders[order])
 	elif f.air_free > f.t and not f.log.is_empty() and f.log[-1].kind == "you": para(8, 420, f.log[-1].text, 620, "mono15b", WHITE, 15, 2)
-	else: text(8, 420, "Click somebody, or press 1 to 9." if not f.waiting().is_empty() else "Nobody needs you right now.", "mono15b", WHITE)
+	else:
+		var s := _st(); var go := s != null and s.can_wait()
+		text(8, 420, "Click somebody, or press 1 to 9." if not f.waiting().is_empty() else "The time passes until somebody calls." if s != null and s.passing else "Nobody needs you right now.", "mono15b", WHITE)
+		if s != null and s.days and f.over(): text(8, 437, "Nobody else comes today. Time to go to bed.", "mono13", DIM)
+		elif go and not s.passing: box(506, 420, 126, 26, INK); text(569, 426, "Enter: wait", "mono15b", BG, "c"); hit(506, 420, 126, 26, s.wait); var n := f.next_call(); if n > 0.0 and f.idle(): text(8, 437, "The next one should call at about %s." % SmallField.clock(ceilf(n / 300.0) * 300.0), "mono13", DIM)
 	line(Vector2(0, 455), Vector2(640, 455), Color("33373a")); var heard := f.log.filter(func(l: Dictionary) -> bool: return l.kind != "you")
 	if heard.is_empty(): return
 	var l: Dictionary = heard[-1]; var a := f.find(l.who); var x := text(8, 461, l.who, "mono15b", (COMES if a.arriving else LEAVES) if a != null else LEAVES); fit(x + 12, 461, l.text, 620 - x, "mono15", INK)
@@ -186,7 +197,9 @@ func key(k: int) -> bool:
 			if chosen == "": return false
 			chosen = ""; _orders = []; return true
 		KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
-			if _orders.is_empty(): return false
+			if _orders.is_empty():
+				var s := _st(); if s == null or not s.can_wait(): return false
+				s.wait(); return true
 			say(); return true
 		KEY_LEFT, KEY_RIGHT:
 			var n := _slots().size(); if n == 0: return false

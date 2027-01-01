@@ -83,7 +83,7 @@ func fresh() -> Dictionary:
 	var eq := {}
 	for k in Models.KINDS: eq[k] = {"model": Models.START[k], "condition": 82.0 if Models.START[k] > 0 else 0.0, "software": 0, "bought_day": -30, "serviced_day": 1}
 	return {"name": "Halden Airstrip", "owner": "", "difficulty": "standard", "seed": 1, "day": 1, "phase": "office", "stage": 1, "cash": 0, "reputation": 18.0, "next_id": 1,
-		"projects_done": [], "projects_active": [], "equipment": eq, "staff": [], "pool": [], "pool_day": -9, "roster": {"DEL": 0, "GND": 0, "TWR": 0, "APP": 0}, "player_desk": "TWR",
+		"place": "", "small": {}, "projects_done": [], "projects_active": [], "equipment": eq, "staff": [], "pool": [], "pool_day": -9, "roster": {"DEL": 0, "GND": 0, "TWR": 0, "APP": 0}, "player_desk": "TWR",
 		"contracts": [], "offers": [], "cooldown": {}, "loans": [], "bank": {"missed": 0, "missed_ever": 0, "good": 0, "condition": {}}, "challenges": [], "last_seen": {}, "trust_days": 0,
 		"options": {"slot": "morning", "minutes": 25.0, "workload": "normal"}, "today": [], "statements": [], "history": [], "news": [], "guide": {"on": true, "office": {}, "done": []},
 		"stats": {"shifts": 0, "minutes": 0.0, "movements": 0, "landings": 0, "passengers": 0, "points": 0, "best_percent": 0.0, "best_day": 0, "safe_run": 0, "accidents": 0, "emergencies": 0, "faults": 0, "loans": 0, "borrowed": 0, "stage_days": {"1": 1}, "stage_minutes": {"1": 0.0}}}
@@ -158,10 +158,10 @@ func _repair() -> void:
 			for k in ["pay_day", "pay_flight", "penalty", "cost_day", "below", "unserved"]: c[k] = clampi(c[k], 0, 1000000)
 			c.per_pax = clampf(c.per_pax, 0.0, 100.0); c.per_dep = clampf(c.per_dep, 0.0, 10000.0); c.on_time = clampf(c.on_time, 0.0, 0.95)
 	s.challenges = s.challenges.filter(func(c): return calendar.C.C.has(c.id) and (c.id != "bulletin" or Models.KINDS.has(c.kind)))
-	var seen := []; s.projects_done = s.projects_done.filter(func(p): return p is String and growth.Projects.P.has(p))
+	var seen := []; s.projects_done = s.projects_done.filter(func(p): return p is String and growth.Projects.known(p))
 	for p in s.projects_done:
 		if not seen.has(p): seen.append(p)
-	s.projects_done = seen; s.projects_active = s.projects_active.filter(func(p): return growth.Projects.P.has(p.id) and not seen.has(p.id))
+	s.projects_done = seen; s.projects_active = s.projects_active.filter(func(p): return growth.Projects.known(p.id) and not seen.has(p.id))
 	for p in s.projects_active: p.days_left = clampi(p.days_left, 1, 60); p.days = maxi(p.days, p.days_left)
 	s.loans = s.loans.filter(func(l): return l.left > 0.0)
 	for l in s.loans: l.daily = maxi(l.daily, 1); l.days = maxi(l.days, 1); l.days_left = clampi(l.days_left, 1, maxi(l.days, 60)); l.rate = clampf(l.rate, 0.0, 0.05); l.soft = maxf(l.soft, 0.0)

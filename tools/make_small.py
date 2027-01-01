@@ -3,7 +3,7 @@ python3 tools/make_small.py [tower] [room] [field] [--sky]      --sky works the 
 Metres; here y is north and z is up, in the game -z is north and y is up. The places of runway, stands and desk are those of small/field.gd and small/place.gd."""
 import bpy, bmesh, math, random, sys, os
 from mathutils import Vector, Euler, noise
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'assets/small/'); WHAT = [a for a in sys.argv[1:] if not a.startswith('-')] or ['tower', 'room', 'field']; random.seed(3)
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = os.path.join(ROOT, 'assets/small/'); WHAT = [a for a in sys.argv[1:] if not a.startswith('-')] or ['tower', 'room', 'field', 'extra']; random.seed(3)
 D = bpy.data
 def fresh():
     global C; bpy.ops.wm.read_factory_settings(use_empty=True); C = bpy.context.scene.collection; M.clear()
@@ -144,18 +144,18 @@ def keyboard(e, x, y, m, k, w, z=.012):
             if r == 0 and 3 < c < 10: continue
             box((x - w / 2 + .026 + c * (w - .052) / 14, y - .056 + r * .028, z + .016), ((w - .06) / 15.6, .022, .012), k, .002, par=e)
     box((x - .01, y - .056, z + .016), (w * .38, .022, .012), k, .002, par=e)
-def cloth(w, L, top, drop, m, r=.05, foot=.0, seed=0, waves=.012, n=(64, 72), head=0.0):
+def cloth(w, L, top, drop, m, r=.05, foot=.0, seed=0, at=0.0, n=(64, 72), head=0.0):
     """A cover that lies on a bed and hangs over both long sides. Middle of the bed at the origin, head towards +y. w, L: what lies on top; head: how far its upper edge is from the head."""
-    rnd = random.Random(seed); ph = [rnd.uniform(0, 6.28) for _ in range(6)]; half = w / 2 - r; arc = r * math.pi / 2; S = half + arc + drop; V = []; Fc = []
+    rnd = random.Random(5); ph = [rnd.uniform(0, 6.28) for _ in range(6)]; half = w / 2 - r; arc = r * math.pi / 2; S = half + arc + drop; V = []; Fc = []
     for j in range(n[1] + 1):
         y = -L / 2 + (L - head) * j / n[1]
         for i in range(n[0] + 1):
             s = -S + 2 * S * i / n[0]; a = abs(s); q = 1 if s > 0 else -1
-            lie = .006 * math.sin(y * 7.1 + s * 3.0 + ph[0]) + .005 * math.sin(s * 11 + y * 4.3 + ph[1]) + .004 * math.sin((s + y) * 15 + ph[2])
+            yy = y + at; lie = .006 * math.sin(yy * 7.1 + s * 3.0 + ph[0]) + .005 * math.sin(s * 11 + yy * 4.3 + ph[1]) + .004 * math.sin((s + yy) * 15 + ph[2])
             if a <= half: x, z, nx, nz = s, top, 0, 1
             elif a <= half + arc: t = (a - half) / r; x, z, nx, nz = q * (half + r * math.sin(t)), top - r + r * math.cos(t), q * math.sin(t), math.cos(t)
-            else: d = a - half - arc; k = d / max(drop, .001); x, z, nx, nz = q * (half + r), top - r - d, q, 0; lie = lie * (1 - k) + k * waves * (1 + math.sin(y * 21 + ph[3] + q) + .6 * math.sin(y * 37 + ph[4]))
-            V.append((x + nx * lie, y, z + nz * lie))
+            else: d = a - half - arc; k = min(d / .2, 1); x, z, nx, nz = q * (half + r), top - r - d, q, 0; lie = lie * (1 - k) + k * .013 * (1.6 + math.sin(yy * 21 + ph[3] + q) + .6 * math.sin(yy * 37 + ph[4]))
+            V.append((x + nx * lie, yy, z + nz * lie))
     for j in range(n[1]):
         for i in range(n[0]): a = j * (n[0] + 1) + i; Fc.append((a, a + 1, a + n[0] + 2, a + n[0] + 1))
     return V, Fc
@@ -180,10 +180,10 @@ def bedroom():
         if q > 0: [box((i * .12, q * (BL / 2 - .025), .52), (.05, .018, .36), 'oak', .004, par=e) for i in range(-3, 4)]
     for s in (-1, 1): box((s * (hw - .02), 0, .29), (.026, BL - .06, .14), 'oak', .006, par=e)
     box((0, 0, .415), (BW - .07, BL - .09, .17), 'sheet', .045, par=e)
-    V, Q = cloth(BW - .02, BL - .12, .515, .19, 'sheet', .05, seed=3, head=.50); mesh(V, Q, 'sheet', smooth=True, par=e)
-    V, Q = cloth(BW + .004, BL - .11, .527, .235, 'blanket', .055, seed=5, waves=.014, head=.78); mesh(V, Q, 'blanket', smooth=True, par=e)
-    V, Q = cloth(BW + .012, .24, .537, .17, 'sheet', .058, seed=8, n=(64, 12)); o = mesh(V, Q, 'sheet', smooth=True, par=e); o.location = (0, BL / 2 - .74, 0)                   # the sheet is turned back over the blanket
-    V, Q = cloth(BW + .02, .46, .548, .22, 'plaid', .06, seed=12, waves=.018, n=(64, 24)); o = mesh(V, Q, 'plaid', smooth=True, par=e); o.location = (0, -BL / 2 + .36, 0); o.rotation_euler = (0, 0, .05)
+    V, Q = cloth(BW - .02, BL - .12, .515, .19, 'sheet', .05, head=.50); mesh(V, Q, 'sheet', smooth=True, par=e)
+    V, Q = cloth(BW + .004, BL - .11, .527, .235, 'blanket', .056, head=.78); mesh(V, Q, 'blanket', smooth=True, par=e)
+    V, Q = cloth(BW + .030, .24, .541, .17, 'sheet', .062, at=BL / 2 - .74, n=(64, 12)); mesh(V, Q, 'sheet', smooth=True, par=e)                   # the sheet is turned back over the blanket
+    V, Q = cloth(BW + .032, .46, .543, .22, 'plaid', .063, at=-BL / 2 + .36, n=(64, 24)); mesh(V, Q, 'plaid', smooth=True, par=e)
     pillow((.01, BL / 2 - .30, .575), (.66, .42, .15), 'sheet', 4, (.10, 0, .03), e); pillow((-.02, BL / 2 - .17, .66), (.62, .40, .14), 'pillow', 9, (.75, 0, -.04), e)
     # the table beside it: lamp, clock, a book with glasses on it, a glass of water
     tx, ty, th = -2.93, -.60, .52; [box((tx + a * .15, ty + b * .15, F + th / 2 - .02), (.03, .03, th - .04), 'oak', .004) for a in (-1, 1) for b in (-1, 1)]; box((tx, ty, F + th - .015), (.37, .37, .03), 'oak', .006); box((tx, ty, F + th - .10), (.32, .32, .11), 'oak', .004); cyl((tx + .165, ty, F + th - .10), (tx + .185, ty, F + th - .10), .011, 'steel', 12); box((tx, ty, F + .16), (.33, .33, .018), 'oak', .004); box((tx, ty, F + .185), (.15, .22, .03), 'book_c', .003, (0, 0, .2)); box((tx + .01, ty, F + .214), (.14, .2, .026), 'book_a', .003, (0, 0, -.1))
@@ -273,8 +273,8 @@ def room():
     node('light_gun', (-1.05, 2.35, F + 1.98)); e = empty((-1.05, 2.35, F + 1.9), .5); cyl((0, -.13, 0), (0, .11, 0), .055, 'black', 28, par=e); cyl((0, .11, 0), (0, .16, 0), .055, 'steel', 28, .066, par=e, caps=False); cyl((0, .12, 0), (0, .125, 0), .054, 'lens', 28, par=e); box((0, -.05, -.1), (.035, .05, .13), 'black', .008, (.25, 0, 0), par=e); cyl((0, -.06, .05), (0, .08, .075), .01, 'black', 10, par=e)
     node('mug', (-.93, 2.42, TOP)); cyl((-.93, 2.42, TOP), (-.93, 2.42, TOP + .095), .041, 'mug', 28, .044, caps=False); cyl((-.93, 2.42, TOP + .001), (-.93, 2.42, TOP + .085), .038, 'tea', 24, .041); [cyl((-.93 - .044 - .022 * math.sin(a), 2.42, TOP + .048 - .03 * math.cos(a)), (-.93 - .044 - .022 * math.sin(a + .5), 2.42, TOP + .048 - .03 * math.cos(a + .5)), .005, 'mug', 6) for a in [q * .5 for q in range(1, 6)]]
     node('binoculars', (-1.95, 2.6, TOP)); e = empty((-1.95, 2.6, TOP), .9); [cyl((s * .036, -.07, .03), (s * .036, .07, .045), .024, 'black', 20, .032, par=e) for s in (-1, 1)]; [cyl((s * .036, -.071, .03), (s * .036, -.08, .029), .02, 'dark', 20, .018, par=e) for s in (-1, 1)]; box((0, 0, .045), (.05, .05, .02), 'black', .006, par=e)
-    tx, ty, th = -2.93, -.60, F + .52; L = ((tx + .10, ty - .075, th), .95); GROUP[0] = 'things'; e = empty(*L); cyl((0, .022, .058), (0, -.022, .058), .05, 'red', 36, par=e); disc((0, -.0225, .058), .045, 'face_clock', par=e); [cyl((s * .03, 0, .098), (s * .036, 0, .112), .019, 'steel', 20, .012, par=e) for s in (-1, 1)]; [cyl((s * .028, 0, .018), (s * .036, 0, 0), .004, 'steel', 8, par=e) for s in (-1, 1)]; cyl((0, 0, .105), (0, 0, .118), .004, 'steel', 8, par=e)
-    for n, l, w in (('clock_h', .024, .004), ('clock_m', .035, .003)): node(n, W(*L, (0, -.024, .058))); e = empty(*L); box((0, -.0238 - .0006 * (n == 'clock_m'), .058 + l / 2 - .003), (w, .0008, l), 'black', par=e)
+    tx, ty, th = -2.93, -.60, F + .52; L = ((tx + .10, ty - .075, th), .95); GROUP[0] = 'things'; e = empty(*L); cyl((0, .022, .058), (0, -.022, .058), .05, 'red', 36, par=e); disc((0, -.0255, .058), .045, 'face_clock', par=e); [cyl((s * .03, 0, .098), (s * .036, 0, .112), .019, 'steel', 20, .012, par=e) for s in (-1, 1)]; [cyl((s * .028, 0, .018), (s * .036, 0, 0), .004, 'steel', 8, par=e) for s in (-1, 1)]; cyl((0, 0, .105), (0, 0, .118), .004, 'steel', 8, par=e)
+    for n, l, w in (('clock_h', .024, .004), ('clock_m', .035, .003)): node(n, W(*L, (0, -.027, .058))); e = empty(*L); box((0, -.0272 - .0008 * (n == 'clock_m'), .058 + l / 2 - .003), (w, .0008, l), 'black', par=e)
     node('stool', (0, 0, 0)); e = empty((0, 0, 0)); box((0, 0, .455), (.40, .40, .035), 'oak', .012, par=e); [cyl((a * .15, b * .15, .44), (a * .18, b * .18, 0), .017, 'oak', 12, .013, par=e) for a in (-1, 1) for b in (-1, 1)]; [box((0, b * .165, .20), (.32, .018, .03), 'oak', .004, par=e) for b in (-1, 1)]; [cyl((a * .16, -.18, .45), (a * .175, -.23, .86), .014, 'oak', 12, .012, par=e) for a in (-1, 1)]; box((0, -.225, .79), (.36, .02, .14), 'oak', .008, (.10, 0, 0), par=e); box((0, .005, .483), (.36, .36, .03), 'rug2', .012, par=e)
     node('chair', (0, 0, 0)); e = empty((0, 0, 0)); box((0, .02, .47), (.5, .48, .085), 'fabric', .035, par=e); box((0, -.25, .82), (.46, .075, .48), 'fabric', .035, (.10, 0, 0), par=e); cyl((0, 0, .1), (0, 0, .44), .028, 'black', 18, par=e); box((0, -.25, .55), (.05, .025, .32), 'black', .005, par=e); box((0, -.13, .41), (.05, .28, .02), 'black', .005, par=e); cyl((.2, .05, .41), (.3, .05, .40), .006, 'black', 8, par=e)
     for i in range(5): a = i * math.tau / 5; cyl((0, 0, .11), (math.cos(a) * .3, math.sin(a) * .3, .065), .022, 'black', 10, .014, par=e); cyl((math.cos(a) * .3 - .016, math.sin(a) * .3, .03), (math.cos(a) * .3 + .016, math.sin(a) * .3, .03), .03, 'black', 16, par=e)
@@ -357,7 +357,6 @@ def field():
     box((0, hy + .07, 3.72), (hx * 2 - .2, .1, .34), 'band', par=e); box((9, -1, 7.0), (.8, .8, 1.6), 'brick', .02, par=e)
     bpy.ops.object.text_add(location=(100, -222 + hy + .14, 3.58), rotation=(math.pi / 2, 0, math.pi)); o = bpy.context.object; o.data.body = 'Halden'; o.data.align_x = 'CENTER'; o.data.size = .55; o.data.extrude = .012; bpy.ops.object.convert(target='MESH'); o = bpy.context.object; o.data.materials.clear(); o.data.materials.append(mat('mug')); own(o)
     box((-14, -214, 1.5), (7, 5, 3), 'render', .03); box((-14, -214, 3.1), (7.6, 5.6, .2), 'roof'); box((-14, -211.47, 1.2), (2.6, .1, 2.3), 'band', .01); box((226, -214, 2.6), (18, 14, 5.2), 'galva'); mesh([(216.5, -221.5, 5.2), (235.5, -221.5, 5.2), (235.5, -206.5, 5.2), (216.5, -206.5, 5.2), (216.5, -214, 7.4), (235.5, -214, 7.4)], [(0, 1, 5, 4), (2, 3, 4, 5), (1, 2, 5), (3, 0, 4)], 'galva'); box((226, -206.95, 2.3), (12, .12, 4.4), 'band', .01)
-    for x in (264, 271): cyl((x - 3, -214, 1.7), (x + 3, -214, 1.7), 1.3, 'render', 28); [box((x + q, -214, .5), (.3, 2, 1), 'concrete') for q in (-2, 2)]
     for i in range(1, 31):                       # the lamps along runway and taxiway, by day small posts
         x = -920 + i * 1840 / 31
         for s in (-1, 1): cyl((x, s * 17, 0), (x, s * 17, .28), .05, 'yellow', 6); cyl((x, s * 17, .28), (x, s * 17, .38), .07, 'mug', 6)
@@ -376,6 +375,41 @@ def field():
     for x, y in ((-157 - 10, -58), (799 - 10, -58), (-157 - 9, -94), (72 - 10, -116)): box((x, y, .55), (1.9, .18, .8), 'sign', .01); [box((x + q, y, .1), (.06, .06, .3), 'steel') for q in (-.7, .7)]
     finish(); save('field.glb')
 
+def extra():
+    """What the company can build: every building is a node of its own and stands there from the morning on which it is ready."""
+    fresh(); z = .04; w = z + .02; yl = lambda x0, y0, x1, y1: flat(x0, y0, x1, y1, w, 'yellow')
+    GROUP[0] = 'stands_ga'; flat(200, -204, 262, -142, z, 'apron'); flat(200, -207, 265, -139, z - .022, 'shoulder'); yl(184, -150.09, 248, -149.91); [(yl(x - .09, -178, x + .09, -150), yl(x - 1.2, -178.3, x + 1.2, -178)) for x in (214, 240)]
+    GROUP[0] = 'waiting_room'; e = empty((129.2, -222, 0)); box((0, 0, .12), (13.2, 11.4, .24), 'concrete', .02, par=e); box((0, 0, 3.15), (14, 12.2, .22), 'band', .03, par=e); box((0, 0, 3.32), (13.4, 11.6, .14), 'roof', par=e)
+    for s in (-1, 1):
+        box((0, s * 5.5, 1.65), (12.8, .06, 2.8), 'pane', par=e); [box((-6.4 + i * 1.6, s * 5.5, 1.65), (.09, .14, 2.8), 'frame', .01, par=e) for i in range(9)]
+    box((6.4, 0, 1.65), (.06, 11, 2.8), 'pane', par=e); [box((6.4, -5.5 + i * 1.57, 1.65), (.14, .09, 2.8), 'frame', .01, par=e) for i in range(8)]
+    box((0, 1.5, .95), (4.6, .7, 1.1), 'wood', .02, par=e); box((0, 1.5, 1.52), (4.8, .85, .05), 'mug', .01, par=e)
+    def table(x, y, r, p=None):
+        cyl((x, y, 0), (x, y, .72), .035, 'steel', 8, par=p); cyl((x, y, .72), (x, y, .75), .42, 'mug', 20, par=p)
+        for a in (r, r + 2.1, r + 4.2): cx, cy = x + math.cos(a) * .78, y + math.sin(a) * .78; box((cx, cy, .45), (.4, .4, .04), 'wood', .01, (0, 0, a), par=p); box((cx + math.cos(a) * .19, cy + math.sin(a) * .19, .7), (.03, .38, .42), 'wood', .01, (0, 0, a), par=p); [box((cx + math.cos(a + q) * .24, cy + math.sin(a + q) * .24, .22), (.03, .03, .44), 'steel', par=p) for q in (.78, 2.36, 3.93, 5.5)]
+    [table(x, y, x * 1.7 + y, e) for x, y in ((-4.2, -2.8), (-1.2, -3.2), (2.2, -2.6), (4.6, .6))]
+    flat(122, -216, 138, -208, .036, 'paving')
+    for x, y, c in ((126, -212, 'red'), (131, -211, 'mug'), (135.6, -213, 'red')): table(x, y, x); cyl((x, y, 0), (x, y, 2.3), .03, 'steel', 8); cyl((x, y, 2.12), (x, y, 2.62), 1.45, c, 8, .02, caps=False)
+    box((129.2, -215.9, 3.15), (4.4, .08, .5), 'mug', .01); bpy.ops.object.text_add(location=(129.2, -215.84, 2.99), rotation=(math.pi / 2, 0, math.pi)); o = bpy.context.object; o.data.body = 'Cafe'; o.data.align_x = 'CENTER'; o.data.size = .46; o.data.extrude = .01; bpy.ops.object.convert(target='MESH'); o = bpy.context.object; o.data.materials.clear(); o.data.materials.append(mat('dark')); own(o)
+    GROUP[0] = 'fuel_farm'; flat(268, -222, 292, -206, .036, 'paving')
+    cyl((273.5, -214, 2.0), (284.5, -214, 2.0), 1.5, 'mug', 32); [cyl((x, -214, 2.0), (x + s * .35, -214, 2.0), 1.5, 'mug', 32, .9) for x, s in ((273.5, -1), (284.5, 1))]; [box((279 + q, -214, .45), (.35, 2.4, .9), 'concrete', .02) for q in (-3.6, 3.6)]; box((279, -212.46, 2.1), (11, .03, .30), 'red'); cyl((279, -214, 3.4), (279, -214, 3.75), .3, 'steel', 16)
+    [cyl((x, y, 0), (x, y, 1.05), .07, 'yellow', 10) for x in (271, 276.3, 281.7, 287) for y in (-209.6,)]; box((279, -208.2, .85), (1.5, .7, 1.7), 'red', .05); box((279, -207.83, 1.28), (.9, .03, .42), 'mug', .01); [cyl((279 + s * .84, -208.2, 1.3), (279 + s * .92, -208.2, .5), .03, 'dark', 8) for s in (-1, 1)]; cyl((284.5, -214, 1.0), (284.5, -208.2, .3), .05, 'steel', 8)
+    GROUP[0] = 'isl_hangar'; e = empty((322, -214, 0)); n = 18; R = 11.0; hh = 9.0; A = [(math.cos(math.pi * i / n) * R, 2.2 + math.sin(math.pi * i / n) * 5.4) for i in range(n + 1)]; V = [(x, s * hh, q) for x, q in A for s in (-1, 1)]; mesh(V, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)], 'club', par=e)
+    for s in (-1, 1): box((s * R, 0, 1.1), (.12, hh * 2, 2.2), 'club', par=e); mesh([(x, s * hh, q) for x, q in A] + [(-R, s * hh, 0), (R, s * hh, 0)], [tuple(range(n + 3)) if s < 0 else tuple(reversed(range(n + 3)))], 'club', par=e)
+    for i in range(6): box((-7.6 + i * 3.04, hh + .1 + .12 * (i % 2), 2.35), (2.98, .1, 4.7), 'mug', .02, par=e); [box((-7.6 + i * 3.04 + q, hh + .17 + .12 * (i % 2), 2.35), (.05, .05, 4.6), 'steel', par=e) for q in (-.9, 0, .9)]
+    box((0, hh + .2, 4.85), (18.6, .3, .22), 'steel', par=e); flat(262, -198, 334, -186, z - .004, 'taxi'); flat(311, -205, 333, -197, z - .006, 'taxi'); flat(262, -200.5, 336, -183.5, z - .016, 'shoulder')
+    bpy.ops.object.text_add(location=(322, -214 + hh + .16, 5.5), rotation=(math.pi / 2, 0, math.pi)); o = bpy.context.object; o.data.body = 'Flying club'; o.data.align_x = 'CENTER'; o.data.size = 1.0; o.data.extrude = .02; bpy.ops.object.convert(target='MESH'); o = bpy.context.object; o.data.materials.clear(); o.data.materials.append(mat('mug')); own(o)
+    GROUP[0] = 'isl_approach'
+    for k in range(1, 13):
+        x = 980 + k * 30; zz = 0 if x < 1090 else -6; cyl((x, 0, zz), (x, 0, .5 if x < 1040 else 1.6), .09, 'yellow', 8); box((x, 0, .55 if x < 1040 else 1.65), (.25, 5.2 if k != 10 else 30, .14), 'yellow', .02); [cyl((x, y, zz), (x, y, 1.6), .09, 'yellow', 8) for y in ((-12, -6, 6, 12) if k == 10 else ())]
+    GROUP[0] = 'isl_radar'; rx, ry = -104, -226; box((rx + 3.4, ry, 1.3), (3, 2.6, 2.6), 'render', .03); box((rx + 3.4, ry, 2.68), (3.4, 3, .14), 'roof'); hh = 13.0
+    for a in range(4):
+        c, s = ((-1, -1), (1, -1), (1, 1), (-1, 1))[a]; c2, s2 = ((1, -1), (1, 1), (-1, 1), (-1, -1))[a]; P = lambda q, u, v: (rx + u * (1.1 - .65 * q), ry + v * (1.1 - .65 * q), q * hh); cyl(P(0, c, s), P(1, c, s), .06, 'steel', 8)
+        for i in range(7): q0, q1 = i / 7, (i + 1) / 7; cyl(P(q0, c, s), P(q1, c2, s2), .03, 'steel', 6); cyl(P(q1, c, s), P(q1, c2, s2), .03, 'steel', 6)
+    box((rx, ry, hh + .1), (1.4, 1.4, .2), 'steel', .02); cyl((rx, ry, hh + .2), (rx, ry, hh + .7), .28, 'mug', 20)
+    GROUP[0] = 'radar_head'; PIVOT['radar_head'] = (rx, ry, hh + .7); N = 16; V = [(rx + math.sin((i / N - .5) * 1.25) * 2.9, ry + .62 * math.cos((i / N - .5) * 1.9) - .35 + .12 * q, hh + .85 + q * .95) for i in range(N + 1) for q in (0, 1)]; mesh(V, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(N)], 'red'); mesh(V, [(2 * i + 1, 2 * i + 3, 2 * i + 2, 2 * i) for i in range(N)], 'red'); cyl((rx, ry, hh + .7), (rx, ry, hh + 1.3), .09, 'steel', 12); cyl((rx, ry, hh + 1.3), (rx, ry - 1.3, hh + 1.2), .04, 'steel', 8); box((rx, ry - 1.35, hh + 1.2), (.5, .14, .2), 'dark', .02)
+    finish(); save('extra.glb')
+
 def faces():
     """The printed faces: wind, wind speed, lamps, and the label on the red telephone."""
     from PIL import Image, ImageDraw, ImageFont
@@ -391,6 +425,6 @@ def faces():
     im.save(OUT + 'face_lamps.png'); ck = Image.new('RGB', (512, 512), pap); d = ImageDraw.Draw(ck)
     for i in range(60): a = math.radians(i * 6); b = i % 5 == 0; d.line([(256 + math.sin(a) * (222 if b else 236), 256 - math.cos(a) * (222 if b else 236)), (256 + math.sin(a) * 248, 256 - math.cos(a) * 248)], ink, 8 if b else 3)
     [d.text((256 + math.sin(math.radians(i * 30)) * 184, 256 - math.cos(math.radians(i * 30)) * 184), str(i), ink, f(54, True), anchor='mm') for i in range(1, 13)]; ck.save(OUT + 'face_clock.png'); im = Image.new('RGB', (500, 200), '#f2f1ea'); d = ImageDraw.Draw(im); d.text((250, 66), 'Fire and rescue', '#a8281c', f(56, True), anchor='mm'); d.text((250, 140), 'lift to call', ink, f(42), anchor='mm'); im.save(OUT + 'label_phone.png')
-if 'faces' in WHAT or len(WHAT) == 3: faces()
+if 'faces' in WHAT or len(WHAT) == 4: faces()
 for w in WHAT:
-    if w in ('tower', 'room', 'field'): globals()[w]()
+    if w in ('tower', 'room', 'field', 'extra'): globals()[w]()

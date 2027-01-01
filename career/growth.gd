@@ -19,6 +19,9 @@ var _closed := []
 func setup(c) -> void:
 	co = c
 
+## A building project as it is meant at this airport.
+func of(id: String) -> Dictionary: return Projects.of(id, co.s.get("place", ""))
+
 func has(id: String) -> bool:
 	return id == "" or co.s.projects_done.has(id)
 
@@ -31,7 +34,7 @@ func active(id: String) -> Dictionary:
 	return {}
 
 func price(id: String) -> int:
-	return co.ledger.price(Projects.P[id].cost * (1.0 - fund(id)))
+	return co.ledger.price(of(id).cost * (1.0 - fund(id)))
 
 ## Public funds pay more of the key projects when a stage takes much longer than usual, so that a slow player keeps moving.
 ## Only hours worked at the desk count. Returns the extra share, 0..FUND_MOST.
@@ -41,15 +44,15 @@ const FUND_MOST := 0.4
 
 func fund(id: String) -> float:
 	var n: int = co.s.stage
-	if not Projects.P[id].get("key", false) or Projects.P[id].stage != n: return 0.0
+	if not of(id).get("key", false) or of(id).stage != n: return 0.0
 	var hours: float = (co.s.stats.minutes - co.s.stats.stage_minutes.get(str(n), 0.0)) / 60.0
 	return snappedf(clampf((hours - FUND_AFTER[n]) * FUND_STEP / n, 0.0, FUND_MOST), 0.01)
 
 ## Every project with its state for the building page: {id, name, text, visible, price, days, status: done|building|open|locked, days_left, reasons, key, upkeep, fund (0..1, extra public money), note}
 func list() -> Array:
 	var out := []
-	for id in Projects.P:
-		var p: Dictionary = Projects.P[id]
+	for id in Projects.ids(co.s.get("place", "")):
+		var p: Dictionary = of(id)
 		var e := {"id": id, "name": p.name, "stage": p.stage, "text": p.text, "visible": p.visible, "price": price(id), "days": p.days, "key": p.get("key", false), "upkeep": p.upkeep, "days_left": 0, "reasons": [], "fund": fund(id), "note": ""}
 		if e.fund > 0.0 and not has(id): e.note = "Public funds pay %d%% of your share, because the airfield is needed." % roundi(e.fund * 100.0)
 		if has(id): e.status = "done"
@@ -61,22 +64,22 @@ func list() -> Array:
 
 ## Why a project cannot start today, in plain sentences. The price is not part of it.
 func blockers(id: String) -> Array:
-	var p: Dictionary = Projects.P[id]; var r := []
+	var p: Dictionary = of(id); var r := []
 	if p.stage > co.s.stage: r.append("Possible from stage %d, %s." % [p.stage, String(Stages.S[p.stage].name).to_lower()])
 	for n in p.needs:
-		if not has(n): r.append("First: %s." % Projects.P[n].name)
-	if co.s.projects_active.size() >= co.stage_data().crews: r.append("The builders are busy. They can work on %s at a time." % ("one project" if co.stage_data().crews == 1 else "%d projects" % co.stage_data().crews))
+		if not has(n): r.append("First: %s." % of(n).name)
+	if co.s.projects_active.size() >= co.stage_data().crews: r.append("The builders are busy" if co.s.get("place", "") == "small" else "The builders are busy. They can work on %s at a time." % ("one project" if co.stage_data().crews == 1 else "%d projects" % co.stage_data().crews))
 	var b: String = co.bank.blocks_buying()
 	if b != "": r.append(b)
 	return r
 
 func start(id: String) -> Dictionary:
-	if not Projects.P.has(id): return {"ok": false, "text": "There is no such project."}
+	if of(id).is_empty() or not Projects.ids(co.s.get("place", "")).has(id): return {"ok": false, "text": "There is no such project."}
 	if has(id): return {"ok": false, "text": "This is already built."}
 	if not active(id).is_empty(): return {"ok": false, "text": "The builders are already working on it."}
 	var b := blockers(id)
 	if not b.is_empty(): return {"ok": false, "text": b[0]}
-	var c := price(id); var p: Dictionary = Projects.P[id]
+	var c := price(id); var p: Dictionary = of(id)
 	if not co.ledger.pay(c, "project", p.name): return {"ok": false, "text": co.ledger.lack("This costs", c), "need": c, "loan": co.bank.offers(c)}
 	co.s.projects_active.append({"id": id, "days_left": int(p.days), "days": int(p.days), "paid": c})
 	co.count("project"); co.project_started.emit(id); co.touch("projects")
@@ -93,7 +96,7 @@ func advance() -> Array:
 func finish(id: String) -> void:
 	if has(id): return
 	co.s.projects_done.append(id)
-	var p: Dictionary = Projects.P[id]
+	var p: Dictionary = of(id)
 	for k in p.get("installs", {}): co.equipment.install(k, p.installs[k])
 	co.add_reputation(p.get("reputation", 0.0))
 	co.news("%s: finished. %s" % [p.name, p.visible], "project")
@@ -103,7 +106,7 @@ func finish(id: String) -> void:
 func _collect(key: String) -> Array:
 	var out: Array = Projects.START.get(key, []).duplicate()
 	for id in co.s.projects_done:
-		for x in Projects.P.get(id, {}).get("opens", {}).get(key, []):
+		for x in of(id).get("opens", {}).get(key, []):
 			if not out.has(x): out.append(x)
 	return out
 
@@ -125,7 +128,7 @@ func tower() -> String:
 func hours() -> Array:
 	var h: Array = Projects.START.hours.duplicate()
 	for id in co.s.projects_done:
-		var o: Array = Projects.P.get(id, {}).get("opens", {}).get("hours", [])
+		var o: Array = of(id).get("opens", {}).get("hours", [])
 		if not o.is_empty(): h = [minf(h[0], o[0]), maxf(h[1], o[1])]
 	return h
 
@@ -139,12 +142,12 @@ func covers() -> Dictionary:
 
 func upkeep() -> int:
 	var t: float = co.stage_data().upkeep
-	for id in co.s.projects_done: t += Projects.P.get(id, {}).get("upkeep", 0)
+	for id in co.s.projects_done: t += of(id).get("upkeep", 0)
 	return roundi(t)
 
 func rate() -> float:
 	var t: float = co.stage_data().base_rate
-	for id in co.s.projects_done: t += Projects.P.get(id, {}).get("rate", 0.0)
+	for id in co.s.projects_done: t += of(id).get("rate", 0.0)
 	return t
 
 ## Everything the simulation, the airfield and the tower need to know about the present shape of the airport.
@@ -158,7 +161,7 @@ func layout() -> Dictionary:
 		span["09L/27R"] = [-1400.0, 1600.0]; ex += ["C1", "C3", "C4", "C5", "C6", "C8"]
 		for r in ["27R", "09L"]: ent[r] = ENTRIES[r].duplicate()
 	var ils := []
-	for id in co.s.projects_done: ils += Projects.P.get(id, {}).get("opens", {}).get("ils", [])
+	for id in co.s.projects_done: ils += of(id).get("opens", {}).get("ils", [])
 	return {"stage": co.s.stage, "runways": span.keys(), "runway_span": span, "entries": ent, "exits": ex, "ils": ils, "stands": stands(), "types": types(), "buildings": buildings(), "runway_config": conf,
 		"tower": Projects.TOWER[tower()].merged({"id": tower()}), "desks": desks(), "covers": covers(), "hours": hours(), "closed_nodes": closed_nodes(), "building_now": co.s.projects_active.map(func(p): return {"id": p.id, "progress": 1.0 - float(p.days_left) / maxf(p.days, 1.0)})}
 
@@ -194,9 +197,9 @@ func stage_progress() -> Dictionary:
 	var n: int = co.s.stage + 1
 	if n > 4:
 		var left: Array = Projects.P.keys().filter(func(i): return not has(i))
-		return {"next": 0, "name": "", "items": left.map(func(i): return {"id": i, "kind": "project", "text": Projects.P[i].name, "done": false}), "ready": false, "share": 1.0 - float(left.size()) / Projects.P.size()}
+		return {"next": 0, "name": "", "items": left.map(func(i): return {"id": i, "kind": "project", "text": of(i).name, "done": false}), "ready": false, "share": 1.0 - float(left.size()) / Projects.P.size()}
 	var g: Dictionary = Stages.GOALS[n]; var items := []
-	for p in g.projects: items.append({"id": p, "kind": "project", "text": Projects.P[p].name, "done": has(p)})
+	for p in g.projects: items.append({"id": p, "kind": "project", "text": of(p).name, "done": has(p)})
 	for k in g.equipment: items.append({"id": k, "kind": "equipment", "text": "%s: %s or better" % [Models.NAMES[k], Ledger.inside(Models.M[k][g.equipment[k]].name)], "done": co.s.equipment[k].model >= g.equipment[k], "now": co.s.equipment[k].model, "need": g.equipment[k]})
 	items.append({"id": "reputation", "kind": "reputation", "text": "Reputation %d" % int(g.reputation), "done": co.s.reputation >= g.reputation, "now": snappedf(co.s.reputation, 0.1), "need": g.reputation})
 	items.append({"id": "shifts", "kind": "shifts", "text": "%d shifts worked" % g.shifts, "done": co.s.stats.shifts >= g.shifts, "now": co.s.stats.shifts, "need": g.shifts})

@@ -60,7 +60,9 @@ func setup(c) -> void:
 	co = c
 
 # ------------------------------------------------------------------ dates
-func _doy(day: int) -> int: return (FIRST_DAY + (day - 1) * DAYS_APART) % 365
+## In the small tower one sleeps there and wakes up the next morning.
+func apart() -> int: return 1 if co.s.get("place", "") == "small" else DAYS_APART
+func _doy(day: int) -> int: return (FIRST_DAY + (day - 1) * apart()) % 365
 func month(day := 0) -> int: ## 1..12
 	var d := _doy(day if day > 0 else co.s.day)
 	for i in 12:
@@ -71,7 +73,7 @@ func date_text(day := 0) -> String:
 	var n: int = day if day > 0 else co.s.day
 	var d := _doy(n); var m := 0
 	while d >= MONTH_LEN[m]: d -= MONTH_LEN[m]; m += 1
-	return "%s %d %s" % [WEEKDAYS[((n - 1) * DAYS_APART) % 7], d + 1, MONTHS[m]]
+	return "%s %d %s" % [WEEKDAYS[((n - 1) * apart()) % 7], d + 1, MONTHS[m]]
 static func clock(h: float) -> String:
 	var m := roundi(fposmod(h, 24.0) * 60.0) % 1440
 	return "24:00" if h == 24.0 else "%02d:%02d" % [m / 60, m % 60]
@@ -136,7 +138,7 @@ func can_happen(id: String, day: int) -> bool:
 ## Each morning: perhaps something new is announced for a day that is still free.
 func schedule() -> void:
 	co.s.challenges = co.s.challenges.filter(func(c): return int(c.day) >= co.s.day - 1)
-	if co.s.day < 4: return
+	if co.s.day < 4 or co.s.get("place", "") != "": return        # the small tower has its own surprises (small/days.gd)
 	var rng: RandomNumberGenerator = co.rng("challenge", co.s.day)
 	if rng.randf() > 0.42: return
 	var pool := {}; var tot := 0.0
@@ -392,7 +394,7 @@ func _briefing(cfg: Dictionary, notes: Array, w: String) -> Array:
 		if cfg.staffing[pos] == "NONE": out.append("Nobody is at the %s desk. Aircraft wait there until you sit down." % co.people.N.DESK_NAMES[d])
 	for k in co.equipment.owned():
 		if co.equipment.risk(k) >= 0.12: out.append("%s: in poor condition. It may fail during the shift." % co.equipment.model(k).name)
-	for p in co.s.projects_active: out.append("%s: %s to go." % [co.growth.Projects.P[p.id].name, Ledger.count(p.days_left, "working day")])
+	for p in co.s.projects_active: out.append("%s: %s to go." % [co.growth.of(p.id).name, Ledger.count(p.days_left, "working day")])
 	return out
 
 ## The page the player sees before a shift.

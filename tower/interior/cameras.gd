@@ -170,7 +170,7 @@ func _peek(on: bool) -> void:
 	_peeking = on; if Game.tower != null and Game.tower.has_method("lend"): Game.tower.lend(on)
 	if on: for n in [sys.room, sys.get("boards")]: if n is Node3D and not n.visible: n.visible = true; _lent.append(n)
 	if not on:
-		var below: bool = Game.tower != null and Game.tower.floors != null and not Game.tower._rooms_shown      # else the player came up meanwhile: it stays
+		var below: bool = Game.tower != null and (Game.tower.floors if "floors" in Game.tower else null) != null and not Game.tower._rooms_shown      # else the player came up meanwhile: it stays
 		for n in _lent: if is_instance_valid(n) and below: n.visible = false
 		_lent.clear()
 	sys.room.film(on); if People.it != null: People.it.film(&"11" if on else &"")      # and whoever is in there

@@ -179,6 +179,32 @@ func away() -> Dictionary:
 	if id in ["inspection", "vip"]: _challenge(out, 0.0, 0.0, false, {}, false)       # visitors who come all the same
 	return _evening(out, {"worked": false, "counts": false, "from": 0.0, "to": 0.0, "moves": [], "on_time": 0.0, "pax": 0, "departures": 0, "minutes": 0.0, "percent": 0.0, "own": 0.0}, cfg)
 
+## The evening of the small tower. The fees were booked when somebody landed or left; here comes everything else.
+## d: {moves, marks, news: [{text, good, rep}], left: how many planes had to go elsewhere, minutes}
+func tower_day(d: Dictionary) -> Dictionary:
+	var s: Dictionary = co.s; var led = co.ledger; var sc: float = co.stage_data().scale; var out := _page(); var moves: Array = d.moves; var k: Dictionary = d.marks; var n := moves.size(); var all: int = n + int(d.left); var share := 1.0 if all == 0 else float(n) / all
+	var ok := 0; var good_fees := 0; var parking := 0; var pax := 0; var deps := 0; var small := 0; var large := 0
+	for m in moves:
+		pax += int(m.pax); small += int(m.type == "C172"); large += int(m.type != "C172")
+		if m.on_time: ok += 1; good_fees += Ledger.fee(m.type, m.landing)
+		if m.landing: parking += Ledger.parking_fee(m.type)
+		else: deps += 1; if co.growth.has("fuel_farm"): out["fuel"] = int(out.get("fuel", 0)) + (14 if m.type == "C172" else 78)
+	var on := 1.0 if n == 0 else float(ok) / n; out.movements = n; out.minutes = float(d.minutes); out.on_time = {"ok": ok, "all": n, "share": on}
+	led.book(parking, "parking", "Parking for %d plane%s" % [n - deps, "" if n - deps == 1 else "s"]); led.book(roundi(co.stage_data().service * 0.5 * share), "service", "The county, for a manned tower"); led.book(roundi(good_fees * ON_TIME_BONUS), "bonus", "%d of %d on time" % [ok, n])
+	if out.get("fuel", 0) > 0: led.book(out.fuel, "fuel", "Fuel sold")
+	if co.growth.has("waiting_room"): led.book(roundi(18.0 + pax * 0.55 + small * 3.0), "rent", "The cafe")
+	if co.growth.has("isl_hangar"): led.book(75, "rent", "Rent from the flying club")
+	out.percent = clampf(58.0 + 34.0 * on - 9.0 * int(k.get("close", 0)) - 14.0 * int(k.get("bad", 0)) - 2.0 * maxi(int(k.get("around", 0)) - 1, 0), 0.0, 100.0)
+	if n >= 3: _rep(out, clampf((out.percent - 55.0) / 15.0, 0.3, 2.4) * share, "%d of %d on time" % [ok, n])
+	if int(k.get("close", 0)) > 0: _rep(out, -0.9 * mini(k.close, 3), "Planes came too close on your runway")
+	if int(d.left) > 0: _rep(out, -0.35 * mini(d.left, 8), "%d plane%s had to land somewhere else" % [d.left, "" if int(d.left) == 1 else "s"])
+	for x in d.news:
+		out.highlights.append({"text": x.text, "good": x.good}); if x.rep != 0.0: _rep(out, x.rep, x.text)
+		if x.good and x.rep > 0.9: led.book(roundi(95.0 * x.rep), "bonus", "The county thanks you"); s.stats.emergencies += 1
+	s.stats.shifts += 1; s.stats.minutes += out.minutes; s.stats.movements += n; s.stats.landings += n - deps; s.stats.passengers += pax
+	s.stats.safe_run = 0 if int(k.get("close", 0)) + int(k.get("bad", 0)) > 0 else s.stats.safe_run + 1
+	return _evening(out, {"worked": true, "from": 7.0, "to": 21.0, "moves": moves, "on_time": on, "pax": pax, "departures": deps, "minutes": out.minutes, "percent": out.percent, "own": 1.0, "full": share, "counts": true, "quiet": n == 0}, {"hour": 7.0, "faults": []})
+
 func _page() -> Dictionary:
 	return {"ok": true, "day": co.s.day, "date": co.calendar.date_text(), "title": co.shift.get("title", ""), "grade": "", "percent": 0.0, "summary": "", "minutes": 0.0, "movements": 0, "points": 0, "on_time": {"ok": 0, "all": 0, "share": 0.0}, "cash_before": co.s.cash, "rep_before": co.s.reputation,
 		"reputation": [], "highlights": [], "contracts": [], "staff": [], "equipment": [], "projects": [], "bank": [], "stage_reached": 0}
@@ -238,7 +264,7 @@ func _evening(out: Dictionary, ctx: Dictionary, cfg: Dictionary) -> Dictionary:
 		if co.equipment.word(k) != before[k] and before[k] != "failing": out.equipment.append({"text": "%s: now in %s condition" % [co.equipment.model(k).name, co.equipment.word(k)] if co.equipment.word(k) != "worn" else "%s: worn, a service would help" % co.equipment.model(k).name, "good": false})
 	# ---- people, building work
 	out.staff = co.people.end_day({"worked": ctx.worked, "counts": ctx.counts, "minutes": ctx.minutes, "hour": cfg.get("hour", 10.0), "percent": ctx.percent, "paid": paid, "rush": co.calendar.challenge().get("id", "") == "rush", "overtime": co.calendar.prepared("overtime")})
-	for id in co.growth.advance(): out.projects.append({"id": id, "name": Projects.P[id].name, "text": Projects.P[id].visible})
+	for id in co.growth.advance(): out.projects.append({"id": id, "name": co.growth.of(id).name, "text": co.growth.of(id).visible})
 	out.stage_reached = co.growth.check_stage()
 	if s.trust_days > 0: s.trust_days -= 1
 	# ---- close the books. Only now is the challenge over: wear, tiredness and temperature above still belong to it.

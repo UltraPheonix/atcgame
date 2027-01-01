@@ -8,7 +8,14 @@ var station: SmallStation
 var room: SmallRoom
 var _shown := {}                         ## callsign -> [AircraftVisual, heading, bank, pitch, wheel way]
 var _truck: Node3D
-var _truck_p := Vector3(-157.0, 0.05, 50.0)
+var _engine: Node3D
+var _smoke: FieldPuffs
+var _puff := 0.0
+var _flock: MultiMeshInstance3D
+var _up := 0.0                           ## how far the birds have flown away, 0 they sit on the runway
+var _extra: Node3D
+var _head: Node3D                        ## the antenna that turns
+var _far_lamps: ShaderMaterial
 var _lamps: ShaderMaterial
 var _level := PackedFloat32Array()
 var plants: AfPlants
@@ -21,7 +28,19 @@ static func world(p: Vector2, h := 0.0) -> Vector3: return AT + Vector3(p.x, h, 
 func build(s: SmallStation) -> SmallPlace:
 	station = s; _land(); _plants(); _lights(); _sock()
 	room = SmallRoom.new(); room.position = Vector3(SmallField.YOU.x, -SmallRoom.UP, SmallField.YOU.y); add_child(room); room.build(s); room.switched.connect(func(i: int, k: bool) -> void: _level[i] = 1.0 if k else 0.0)
-	_truck = load("res://vehicles/ground_vehicle.gd").new(); add_child(_truck); _truck.setup("ops"); _truck.position = _truck_p; return self
+	_truck = load("res://vehicles/ground_vehicle.gd").new(); add_child(_truck); _truck.setup("ops"); _engine = load("res://vehicles/ground_vehicle.gd").new(); add_child(_engine); _engine.setup("fire")
+	for v: Array in [[_truck, SmallField.HOME, 0.0], [_engine, SmallField.GARAGE, 90.0]]: v[0].place(Vector3(v[1].x, 0.05, v[1].y), v[2], 0.0); v[0].stand()
+	_smoke = FieldPuffs.new(); add_child(_smoke); _birds(); _extra = load(SmallRoom.DIR + "extra.glb").instantiate(); add_child(_extra); SmallRoom.dress(_extra, func(m: String, _g: Node) -> Material: return SmallRoom.outside(m)); _head = _extra.find_child("radar_head", true, false); grown(); return self
+
+## What the company has built stands there from the morning on.
+func grown() -> void:
+	var b := station.field.built
+	for g: MeshInstance3D in _extra.find_children("*", "MeshInstance3D", true, false): g.visible = ("isl_radar" if g == _head else String(g.name)) in b
+	if "isl_approach" in b and _far_lamps == null: _far_lamps = _row(_approach())
+	if _far_lamps != null: _far_lamps.set_shader_parameter("level", _level)
+func _approach() -> Array:
+	var l := []; for k in range(1, 13): var x := SmallField.HALF + 60.0 + k * 30.0; for q in ([-2.2, -1.1, 0.0, 1.1, 2.2] if k != 10 else range(-7, 8).map(func(i: int) -> float: return i * 2.1)): l.append([Vector3(x, 0.7 if x < 1040.0 else 1.8, q), 0, 7.0, 0, 90.0, 3.0, -1, 0.0, 0.0])
+	return l
 
 func _land() -> void:
 	var n: Node3D = load(SmallRoom.DIR + "field.glb").instantiate(); add_child(n); var g := ShaderMaterial.new(); g.shader = load("res://small/ground.gdshader"); g.set_shader_parameter("mid", AT); g.set_shader_parameter("noise", load("res://assets/airfield/noise.png"))
@@ -67,10 +86,13 @@ func _lights() -> void:
 	for x: float in SmallField.LINKS.values(): for z: float in [30.0, 50.0, 70.0]: for s: float in [-8.0, 8.0]: l.append([Vector3(x + s, 0.3, z), B, 1.0, 1, 0.0, 0.0, -1, 0.0, 0.0])
 	for x: float in [2.0, 70.0, 138.0, 200.0]: l.append([Vector3(x, 9.0, 206.0), 7, 7.0, 2, 0.0, 1.2, -1, 0.0, 0.0])
 	l.append([Vector3(SmallField.YOU.x, 16.4, SmallField.YOU.y), 5, 9.0, 3, 0.0, 0.0, -1, 0.0, 6.0]); _level.resize(24); _level.fill(0.0)
+	_lamps = _row(l)
+
+func _row(l: Array) -> ShaderMaterial:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.use_custom_data = true; mm.mesh = _quad(); mm.instance_count = l.size()
 	for i in l.size(): var a: Array = l[i]; mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, a[0])); mm.set_instance_custom_data(i, Color(deg_to_rad(a[4]), a[5], a[7], a[8])); mm.set_instance_color(i, Color(a[1], a[6], a[2], a[3]))
-	_lamps = ShaderMaterial.new(); _lamps.shader = load("res://airfield/lamps.gdshader"); _lamps.render_priority = 20; _lamps.set_shader_parameter("level", _level)
-	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = _lamps; mi.name = "Lamps"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.custom_aabb = AABB(Vector3(-1200, -5, -100), Vector3(2400, 40, 400)); add_child(mi)
+	var lamps_ := ShaderMaterial.new(); lamps_.shader = load("res://airfield/lamps.gdshader"); lamps_.render_priority = 20; lamps_.set_shader_parameter("level", _level)
+	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = lamps_; mi.name = "Lamps"; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.custom_aabb = AABB(Vector3(-1200, -5, -100), Vector3(2400, 40, 400)); add_child(mi); return lamps_
 
 ## The same little sheet as the lamps of the big airport (airfield/af_lights.gd): the glow and its streak on wet ground.
 static func _quad() -> ArrayMesh:
@@ -94,7 +116,10 @@ func _sock() -> void:
 # ------------------------------------------------------------------ what moves
 func _process(d: float) -> void:
 	if station == null or Game.state == Game.State.PAUSED: return
-	var f := station.field; _lamps.set_shader_parameter("level", _level); _planes(f, d); _car(f, d); _gun(f, d)
+	var f := station.field; var on := _level.duplicate(); if f.out("lights"): on[0] = 0.0; on[1] = 0.0
+	_lamps.set_shader_parameter("level", on); if _far_lamps != null: _far_lamps.set_shader_parameter("level", on)
+	_planes(f, d); _cars(f, d); _gun(f, d); _fly(f, d); if _head.visible: _head.rotate_y(-d * 1.6)
+	_smoke.advance(d, Vector3(sin(deg_to_rad(f.wx.dir + 180.0)), 0.0, -cos(deg_to_rad(f.wx.dir + 180.0))) * f.wx.kt * 0.5); _puff -= d; if _puff < 0.0: _puff = 0.07; _smokes(f)
 
 func _planes(f: SmallField, d: float) -> void:
 	var here := {}
@@ -113,12 +138,40 @@ func _planes(f: SmallField, d: float) -> void:
 	for k: String in _shown.keys(): if not here.has(k): _shown[k][0].queue_free(); _shown.erase(k)
 static func _way(a: SmallPlane) -> float: return atan2(-a.dir.x, -a.dir.y) if a.phase != &"parked" else PI
 
-func _car(f: SmallField, d: float) -> void:
-	var x := f.other(SmallField.CARS); var to := Vector3(-150.0, 0.05, 88.0)
-	if not x.is_empty(): to = Vector3(-157.0, 0.05, 52.0)
-	if x.get("on", false): var left: float = x.until - f.t; to = Vector3(-157.0, 0.05, 2.0) if left > 160.0 or left < 24.0 and absf(_truck.position.x + 157.0) > 4.0 else Vector3(500.0, 0.05, 2.0) if left > 95.0 else Vector3(-157.0, 0.05, 2.0) if left > 24.0 else Vector3(-157.0, 0.05, 60.0)
-	var go := to - _truck.position; go.y = 0.0; var l := go.length(); if l < 0.5: return
-	var v := minf(14.0, l * 0.5 + 1.5); _truck.position += go / l * minf(v * d, l); _truck.rotation.y = lerp_angle(_truck.rotation.y, atan2(-go.x, -go.z), 1.0 - exp(-d * 3.0))
+func _cars(f: SmallField, d: float) -> void:
+	for v: Array in [[_truck, f.truck, 0.0], [_engine, f.engine, 90.0]]:
+		var n: Node3D = v[0]; var c: Dictionary = v[1]; var to := Vector3(c.p.x, 0.05, c.p.y); var go: Vector3 = to - n.position; go.y = 0.0; var hd: float = n.heading
+		if go.length() > 40.0: n.place(to, hd, 0.0); continue                       # time has run fast
+		if go.length() > 0.02: hd = fposmod(hd + clampf(Units.turn(hd, Units.hdg_of(go)), -95.0 * d, 95.0 * d), 360.0)
+		n.place(to, hd, d); var busy: bool = not c.way.is_empty(); n.lamps(1.0 if busy or room.night > 0.4 and busy else 0.0, 0.6 if busy else 0.0, n.braking, 1.0 if busy else 0.0); var cam := get_viewport().get_camera_3d(); if cam != null: n.set_close(cam.global_position.distance_to(n.global_position) < 260.0)
+
+## A failing engine smokes, one that has come down smokes until the fire engine is there, and a burst tyre leaves dust.
+func _smokes(f: SmallField) -> void:
+	for a in f.planes:
+		if a.trouble != "engine!" or a.phase == &"parked" or f.truck.hook == a.cs or a.p.length() > 9000.0: continue
+		var down: bool = a.phase == &"stuck"; if down and f.engine.p.distance_to(a.p) < 60.0: continue
+		var nose := Vector3(a.p.x + a.dir.x * 1.9, a.alt + 1.3, a.p.y + a.dir.y * 1.9); var k := randf_range(0.10, 0.20)
+		_smoke.spawn(nose, Vector3(a.dir.x, 0.0, a.dir.y) * (0.0 if down else a.v * 0.25) + Vector3(randf_range(-0.4, 0.4), 1.1 if down else 0.2, randf_range(-0.4, 0.4)), 4.5 if down else 3.2, 0.5, 4.5 if down else 3.4, Color(k, k, k, 0.50 if down else 0.38), FieldPuffs.SMOKE)
+
+## Gulls: two bent wings each. They sit in a loose crowd on the runway; when the truck comes they go up together and out over the water.
+const GULLS := 38
+func _birds() -> void:
+	var v := PackedVector3Array([Vector3(0, 0, -0.16), Vector3(0, 0, 0.14), Vector3(0.30, 0.07, -0.10), Vector3(0.28, 0.07, 0.07), Vector3(0.66, 0.0, 0.10), Vector3(0, 0, -0.16), Vector3(0, 0, 0.14), Vector3(-0.30, 0.07, -0.10), Vector3(-0.28, 0.07, 0.07), Vector3(-0.66, 0.0, 0.10), Vector3(0, -0.06, -0.27), Vector3(0.06, 0.0, 0.0), Vector3(-0.06, 0.0, 0.0), Vector3(0, -0.07, 0.02), Vector3(0, 0.02, 0.30)])
+	var ix := PackedInt32Array([0, 2, 1, 1, 2, 3, 2, 4, 3, 5, 6, 7, 6, 8, 7, 7, 8, 9, 10, 11, 12, 10, 13, 11, 10, 12, 13, 11, 14, 12, 13, 14, 11, 12, 14, 13]); var n := PackedVector3Array(); n.resize(v.size()); n.fill(Vector3.UP)
+	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_INDEX] = ix; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = GULLS
+	var white := StandardMaterial3D.new(); white.albedo_color = Color("cfcfc8"); white.roughness = 0.9; white.cull_mode = BaseMaterial3D.CULL_DISABLED; _flock = MultiMeshInstance3D.new(); _flock.multimesh = mm; _flock.material_override = white; _flock.visible = false; _flock.custom_aabb = AABB(Vector3(-1200, -2, -500), Vector3(2400, 200, 900)); add_child(_flock)
+func _fly(f: SmallField, d: float) -> void:
+	var here := f.birds_there(); if here: _up = 0.0
+	elif _flock.visible: _up += d / 26.0
+	if here and not _flock.visible: for i in 3: _cry(f)
+	if not here and _flock.visible and _up < d / 20.0: _cry(f)
+	_flock.visible = here or _up > 0.0 and _up < 1.0; if not _flock.visible: return
+	var t := Time.get_ticks_msec() * 0.001
+	for i in GULLS:
+		var k := fmod(i * 0.618, 1.0); var q := fmod(i * 0.381, 1.0); var p := Vector3(f.birds.x + (k - 0.5) * 46.0, 0.16, (q - 0.5) * 20.0); var u := clampf(_up * 1.35 - k * 0.35, 0.0, 1.0); var turn := k * TAU + t * 0.05 * (q - 0.5); var flap := 0.12
+		if u > 0.0: var w := u * u * (3.0 - 2.0 * u); p += Vector3((q - 0.5) * 190.0 * w + sin(t * 0.7 + i) * 9.0 * w, 34.0 * sin(minf(u * 2.0, 1.0) * PI * 0.5) + sin(t + i) * 2.0 * w, -330.0 * w); turn = (q - 0.5) * 0.9; flap = 1.0 + 0.55 * sin(t * (11.0 + 3.0 * q) + i * 1.7)
+		var s := 1.0 if u > 0.0 else 0.62; _flock.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, turn) * Basis.from_scale(Vector3(s if u > 0.0 else 0.34, flap * 2.2, s)), p))
+func _cry(f: SmallField) -> void: Audio.play_at("field_gull_%d" % randi_range(1, 5), AT + Vector3(f.birds.x + randf_range(-20, 20), 3.0, 0.0))
 
 ## The signal lamp: hold it on a plane for a moment. Green means cleared to land, red: go around.
 func _gun(f: SmallField, d: float) -> void:
