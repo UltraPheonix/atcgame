@@ -80,33 +80,64 @@ const WORDS := {"world": "Hills, sea and sky", "airfield": "Runways and taxiways
 const Best := preload("res://core/best.gd")
 const Ahead := preload("res://core/ahead.gd")
 const Meter := preload("res://core/frame_meter.gd")
-const BUILT := 0.45                      ## share of the bar for building, the rest is for showing it the first time
+const CODE := 0.16                       ## share of the bar until all scripts are ready,
+const BUILT := 0.45                      ## and for building; the rest is for showing it the first time
+const SURFACES := "res://core/shaders.tres"
+const SAMPLE := "walter"                 ## one of the colleagues of every day
+var surfaces: Resource                   ## every surface of the game, held as long as the game runs: a shader that nobody holds is thrown away with its graphics programs, and the next one who needs it waits for them again
 ## Builds one part after the other while the picture stays alive. Nothing of the airport is drawn before all of it stands; then it is shown piece by piece, because every new piece makes the
 ## graphics card prepare its programs, and all at once would be minutes of a frozen black window on a computer that has never run the game.
 func _start() -> void:
-	var search: bool = not args.has("bench") and not Best.settle(); if search: Best.take(Best.ladder(Best.size())[Best.guess(Best.size())])      # before anything is prepared, so that it is prepared for the right level
+	get_tree().root.close_requested.connect(_on_close); var search: bool = not args.has("bench") and not Best.settle(); if search: Best.take(Best.ladder(Best.size())[Best.guess(Best.size())])      # before anything is prepared, so that it is prepared for the right level
 	var l := LoadingScreen.new(); l.first = str(Settings.get_v("game/prepared")) != _this_build(); add_child(l); var vp := get_viewport(); vp.disable_3d = true; await l.step(0.01, "Good morning")
-	var ahead := Ahead.new(); if not args.has("no-ahead"): ahead.begin(["res://core/shaders.tres"])      # all files on several cores, and with the first one all graphics programs, while the scripts below build (--no-ahead: to measure what that wins)
-	var want := _wanted(); var t0 := Time.get_ticks_msec(); var last: Array = want.filter(func(m: String) -> bool: return m == "menu"); want = want.filter(func(m: String) -> bool: return m != "menu")
+	var ahead := Ahead.new(); _ahead = ahead; var t0 := Time.get_ticks_msec()
+	if not args.has("no-ahead"):             # --no-ahead: to measure what that wins, and a way in if a computer ever stops here
+		ahead.begin(PackedStringArray([SURFACES]) + Ahead.people([SAMPLE]))      # all files on several cores, and with the first one all graphics programs
+		if not await _compile(ahead, l): _leave(); return
+	get_tree().root.close_requested.disconnect(_on_close)
+	var t3 := Time.get_ticks_msec(); var want := _wanted(); var last: Array = want.filter(func(m: String) -> bool: return m == "menu"); want = want.filter(func(m: String) -> bool: return m != "menu")
 	var took := []
 	for i in want.size():
-		var w := Time.get_ticks_msec(); await l.step(lerpf(0.02, BUILT, i / float(want.size())), WORDS.get(want[i], "")); w = Time.get_ticks_msec() - w; _build(want[i], true); took.append("%s %.1f (picture %.1f)" % [want[i], built.get(want[i], 0) / 1000.0, w / 1000.0])
-	_dress(); ahead.end(); await l.step(BUILT, "Your Mac prepares the graphics" if OS.get_name() == "macOS" else "Preparing the graphics"); var t1 := Time.get_ticks_msec()
+		var w := Time.get_ticks_msec(); await l.step(lerpf(CODE, BUILT, i / float(want.size())), WORDS.get(want[i], "")); w = Time.get_ticks_msec() - w; _build(want[i], true); took.append("%s %.1f (picture %.1f)" % [want[i], built.get(want[i], 0) / 1000.0, w / 1000.0])
+	_dress(); surfaces = ahead.take(SURFACES); var later := _later(); ahead.end(); await l.step(BUILT, "Your Mac prepares the graphics" if OS.get_name() == "macOS" else "Preparing the graphics"); var t1 := Time.get_ticks_msec()
 	for m in last: _build(m)                  # its camera looks at the airport
-	get_tree().paused = true; var parts := _parts(); for n: Node3D in parts: n.visible = false
+	get_tree().paused = true; var parts := _parts(); parts.push_front(later)
+	for n: Node3D in parts: n.visible = false
 	for m: String in mods: if mods[m] is Node3D: mods[m].visible = true
-	vp.disable_3d = false; await l.step(BUILT + 0.02, "")
+	vp.disable_3d = false; await l.step(BUILT + 0.02, ""); if vp.get_camera_3d() != null: later.reparent(vp.get_camera_3d(), false)      # only now: until the first picture the camera is still the one of the player, in the tower. And it moves
 	var group := 5 if l.first else 60; var i := 0; var slow := []          # a few at a time where every new piece makes the graphics card prepare its programs, more as soon as it goes quickly
 	while i < parts.size():
 		var now: Array = parts.slice(i, i + group); i += now.size(); var w := Time.get_ticks_msec()
 		for n: Variant in now: if is_instance_valid(n): n.visible = true
 		await l.step(lerpf(BUILT + 0.03, 0.97, i / float(parts.size())), ""); w = Time.get_ticks_msec() - w; slow.append([w, "%d parts from %s/%s" % [now.size(), now[0].get_parent().name, now[0].name] if is_instance_valid(now[0]) else ""])
 		group = mini(group * 2, 120) if w < 80 else maxi(group / 2, 3) if w > 500 else group
-	get_tree().paused = false; if l.first: await _calm()
+	later.queue_free(); get_tree().paused = false; if l.first: await _calm()
 	var t2 := Time.get_ticks_msec(); if search: await Best.search(self, func(share: float, what: String) -> void: await l.step(lerpf(0.97, 1.0, share), what))
 	await l.step(1.0, "Welcome to the tower"); if l.first: Settings.data["game/prepared"] = _this_build(); Settings.save_file()
 	slow.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0]); print("Start: ", ", ".join(PackedStringArray(took))); print("Start: longest pictures ", ", ".join(PackedStringArray(slow.slice(0, 6).map(func(x: Array) -> String: return "%.1f s %s" % [x[0] / 1000.0, x[1]]))))
-	print("Start: built in %.1f s, shown after %.1f s, %d parts%s" % [(t1 - t0) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, parts.size(), ", of this %.1f s to find the best setting" % ((Time.get_ticks_msec() - t2) / 1000.0) if search else ""]); Radio.begin(); l.fade()
+	print("Start: built in %.1f s (scripts %.1f), shown after %.1f s, %d parts%s" % [(t1 - t0) / 1000.0, (t3 - t0) / 1000.0, (Time.get_ticks_msec() - t0) / 1000.0, parts.size(), ", of this %.1f s to find the best setting" % ((Time.get_ticks_msec() - t2) / 1000.0) if search else ""]); Radio.begin(); l.fade()
+	_ahead.ask(Ahead.people(People.ROLES.keys()))      # the people of the first shift, while the player looks at the menu. Whoever is faster waits only for the rest of them
+	Bus.shift_started.connect(func(_c: Dictionary) -> void: _ahead.end(), CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+## The scripts of all parts, compiled while the files load. To end the program in the middle of that was memory damage: whoever closes the window now is heard, and the game ends as soon as the script at hand is
+## ready. Every other way out goes through _exit_tree.
+func _compile(ahead: Ahead, l: LoadingScreen) -> bool:
+	var tree := get_tree(); if _closing: return false
+	tree.auto_accept_quit = false; await ahead.compile(func(share: float) -> bool: await l.step(lerpf(0.01, CODE, share), ""); return not _closing); tree.auto_accept_quit = true; return not _closing
+var _ahead: Ahead
+var _closing := false
+func _on_close() -> void: _closing = true
+func _leave() -> void: get_tree().quit()
+func _exit_tree() -> void: if _ahead != null: _ahead.halt(); get_tree().auto_accept_quit = true
+## What one meets only later, once each, so that its graphics programs are made behind the loading picture as well and not in the middle of a shift: a colleague with hair and a mug, and from the evening with
+## the boss the plate behind what one can say, a lamp and the small display; and a turning propeller and the white line behind an airliner high up (turned round: it runs backwards), which the airport behind the menu does not always have. A program belongs to a surface and a form of mesh, and it lives as long as somebody holds the surface: that is "surfaces".
+func _later() -> Node3D:
+	var n := Node3D.new(); n.name = "Later"; add_child(n); var say := BossWords.new(); var rooms := BossRooms.new(null)
+	var disc := MeshInstance3D.new(); disc.mesh = AircraftVisual.rig_of("AT76").discs[0][0][0]; var m := ShaderMaterial.new(); m.shader = AircraftVisual.DISC; disc.material_override = m
+	for x: Node3D in [PeopleProps.mug(Color.WHITE), say, rooms, disc, AircraftOverflights.trail()] + ([PeopleLook.build(SAMPLE).root] if PeopleLook.ready_to_use(SAMPLE) else []): n.add_child(x); x.transform = Transform3D(Basis(), Vector3(0, -1, -5))      # the menu looks through a narrow lens: nearer, the mug would be below the picture
+	n.get_child(4).rotation.y = PI; rooms.release(); say.visible = true; for x: Node3D in rooms.get_children(): x.position = Vector3.UP
+	for x: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false): x.visible = true
+	for x: Node3D in rooms.get_children(): x.visible = true
+	return n
 ## The graphics card still makes its best programs in the background while simpler ones already draw: the first start waits for them behind the picture, 8 s at most, so that nothing stumbles afterwards.
 func _calm() -> void:
 	var seen := -1; var calm := 0; var t := Time.get_ticks_msec()

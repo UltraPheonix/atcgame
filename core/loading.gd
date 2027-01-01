@@ -13,7 +13,8 @@ var _view: Control
 class View extends Control:
 	var s: LoadingScreen
 	func _draw() -> void:
-		var k := maxf(size.x / PICTURE.get_width(), size.y / PICTURE.get_height()); var w := PICTURE.get_size() * k; draw_texture_rect(PICTURE, Rect2((size - w) * Vector2(0.5, 0.4), w), false)
+		# in the middle, as the engine places assets/ui/boot.png, the same picture that stands here before the game runs: nothing may jump when this one takes over
+		var k := maxf(size.x / PICTURE.get_width(), size.y / PICTURE.get_height()); var w := PICTURE.get_size() * k; draw_texture_rect(PICTURE, Rect2((size - w) * 0.5, w), false)
 		var u := size.y / 900.0; var n := 10; var top := size.y * 0.52
 		for i in n:                   # one soft shade downwards; every strip begins with the colour the one above ends with
 			var y0 := top + i * (size.y - top) / n; var y1 := top + (i + 1) * (size.y - top) / n; var c0 := Color(0.02, 0.025, 0.03, 0.94 * smoothstep(0.0, 1.0, i / float(n))); var c1 := Color(0.02, 0.025, 0.03, 0.94 * smoothstep(0.0, 1.0, (i + 1.0) / n))
@@ -25,9 +26,11 @@ class View extends Control:
 
 func _ready() -> void:
 	layer = 120; process_mode = Node.PROCESS_MODE_ALWAYS; _view = View.new(); _view.s = self; _view.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(_view)
-## Says what comes next and lets the picture catch up before the work begins
+## Says what comes next and lets the picture catch up before the work begins: waits until one has been drawn. That is the very next one, unless the step begins outside of the pictures (_ready, a press).
+## A window that cannot draw (made small) does not hold up the start.
 func step(to: float, what: String) -> void:
 	share = to; if what != "": word = what
-	_shown = maxf(_shown, to); _view.queue_redraw(); for i in 2: await get_tree().process_frame
+	_shown = maxf(_shown, to); _view.queue_redraw(); var n := Engine.get_frames_drawn()
+	for i in 2: if Engine.get_frames_drawn() == n: await get_tree().process_frame
 func fade() -> void:
 	var t := create_tween(); t.tween_property(_view, "modulate:a", 0.0, 0.7); await t.finished; queue_free()
