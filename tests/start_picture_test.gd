@@ -12,7 +12,7 @@ var bad := []
 func ok(c: bool, t: String) -> void: if not c: bad.append(t)
 func run() -> Array:
 	tree = Engine.get_main_loop() as SceneTree; await tree.process_frame; RenderingServer.render_loop_enabled = false
-	_boot(); await _closed(); await _whole(); RenderingServer.render_loop_enabled = true; return bad
+	_boot(); await _closed(); await _large(); await _whole(); RenderingServer.render_loop_enabled = true; return bad
 
 func _start() -> Time_.Start: var m := Time_.Start.new(); m.args = {"bench": "1"}; tree.root.add_child(m); return m
 
@@ -34,6 +34,17 @@ func _queue(a: RefCounted) -> void:
 	var t := Time.get_ticks_msec(); var id := WorkerThreadPool.add_task(func() -> void: pass, false); while not WorkerThreadPool.is_task_completed(id) and Time.get_ticks_msec() - t < 30000: OS.delay_msec(1)
 	t = Time.get_ticks_msec() - t; WorkerThreadPool.wait_for_task_completion(id); ok(t < 400, "the program ends while files wait in the queue of the engine: %d ms until it is empty" % t)
 	ok(a._asked.is_empty(), "the program ends while files still load, such as %s" % [Array(a._asked).slice(0, 3)]); a.end()
+
+## The window shows its picture from the first moment, so the player makes it large from the first moment, long before there is a menu that watches it. The level that was found for the large one is taken all the
+## same, and behind the picture.
+func _large() -> void:
+	var Best := preload("res://core/best.gd"); var small := Vector2i(1600, 900); var large := Vector2i(2560, 1369); var had := Settings.data.duplicate(true); var was := tree.root.size; var m := Time_.Start.new()
+	Settings.data.merge({"gfx/auto": true, "gfx/fullscreen": false, "gfx/steps": Best.STEPS, "gfx/found": Best._here(small), "gfx/known": {Best._here(small): ["high", 1.0], Best._here(large): ["medium", 1.0]}, "gfx/preset": "high", "gfx/render_scale": 1.0, "game/prepared": m._this_build()}, true)
+	tree.root.size = small; tree.root.add_child(m); var over := [false]; var go := func() -> void: await m._start(); over[0] = true
+	go.call(); while not over[0] and m._ahead == null: await tree.process_frame
+	ok(Best.now() == ["high", 1.0], "the start does not take what was found for the window: %s" % [Best.now()]); tree.root.size = large; while not over[0]: await tree.process_frame
+	ok(Best.now() == ["medium", 1.0], "the window is made large while the scripts are compiled, and the menu stands with the level of the small one: %s" % [Best.now()])
+	m.queue_free(); await tree.process_frame; Game.player = null; tree.root.size = was; Settings.data = had; Bus.settings_changed.emit(); await tree.process_frame
 
 func _whole() -> void:
 	var m := _start(); var shown := {}; var later := [null]; m.later = func(n: Node3D) -> void:
