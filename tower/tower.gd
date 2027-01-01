@@ -171,8 +171,8 @@ func _load_model() -> void:
 		mi.owner = null; mi.get_parent().remove_child(mi); mi.transform = Transform3D.IDENTITY
 		if grp == "glass": _glass(mi, mat); continue
 		var outside := grp == "ext" or grp in ["dyn_radar", "dyn_beacon", "dyn_anemo", "dyn_vane"]
-		if mat == "shade": _shade(mi, grp); continue
-		mi.material_override = mats.get_mat(mat, outside)
+		if mat == "shade" and not grp.begins_with("dyn_"): _shade(mi, grp); continue
+		mi.material_override = TowerShade.grey() if mat == "shade" else mats.get_mat(mat, outside)
 		if mat in ["clear_glass", "case_glass", "sky_ceiling", "star", "water", "print", "print_gloss", "print_glow", "print_cab", "engraved", "engraved_floor", "downlight", "lamp_glow"] or mat.begins_with("led_"): mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if grp.begins_with("dyn_"):
 			var k := grp.substr(4)
@@ -251,7 +251,7 @@ func _lit(n: Node, level: Vector3) -> void:
 	for mi in n.find_children("*", "MeshInstance3D", true, false): mi.set_instance_shader_parameter("level", level)
 
 func _make_things() -> void:
-	for k in ["chair", "gun", "bino", "door", "radar", "beacon", "anemo", "vane"]: TowerShade.join(parts[k])
+	for k in ["chair", "gun", "bino", "door", "radar", "beacon", "anemo", "vane"]: TowerShade.brought(parts[k].get_children()); TowerShade.join(parts[k])
 	# chairs
 	for c in TowerLayout.CHAIRS:
 		var ch := TowerChair.new(); ch.setup(self, StringName(c[0]), parts.chair.duplicate(), xf(c[1]), xf(c[2])); add_child(ch); chairs[StringName(c[0])] = ch; belongs(ch)

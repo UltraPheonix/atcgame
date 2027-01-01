@@ -453,7 +453,7 @@ def guests():
     from mathutils import Matrix as Mx
     C = Mx(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))); out = []; m12 = lambda a: Mx(((a[3], a[6], a[9], a[0]), (a[4], a[7], a[10], a[1]), (a[5], a[8], a[11], a[2]), (0, 0, 0, 1)))
     def bring(path, places):
-        old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=ROOT + path); new = [o for o in bpy.data.objects if o not in old]; solid = [o for o in new if o.type == "MESH" and o.name.split("__")[0] == "desk" and not o.name.split("__")[1].startswith(("shadow", "opal"))]
+        old = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=ROOT + path); new = [o for o in bpy.data.objects if o not in old]; solid = [o for o in new if o.type == "MESH" and o.name.split("__")[0] == "desk" and not o.name.split("__")[1].startswith(("shadow", "opal", "shade"))]
         for a in places:
             for o in solid: c = o.copy(); bpy.context.collection.objects.link(c); c.matrix_world = C @ (m12(a) if isinstance(a, (list, tuple)) else a) @ C.inverted() @ o.matrix_world; out.append(c)
         for o in new: bpy.data.objects.remove(o)
