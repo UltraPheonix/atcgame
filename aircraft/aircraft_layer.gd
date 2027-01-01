@@ -91,7 +91,7 @@ var _n := 0
 var _jump := true                    ## the eye has jumped: everything looks again now
 var _since := 0                      ## the picture in which the eye last took a step or zoomed: whatever is in sight looks again in that one, the rest within three when it is over
 var _eye := Vector4.ZERO
-var all_lamps := true                ## in this picture lamps are made for more than the player sees: a security camera films (TowerCameras.filming), or a mirror is renewed
+var all_lamps := true                ## in this picture lamps are made for more than the player sees: a security camera films (TowerCameras.filming), a mirror is renewed, or nobody is at work yet
 var _mirrors := {}                   ## ReflectionProbe -> [what it was like, pictures in which it may still take its own]
 
 func _ready() -> void:
@@ -188,7 +188,7 @@ func _process(delta: float) -> void:
 	vis_m = maxf(Sim.wx.vis_sm, 0.05) * 1609.0; light_dim = lerpf(0.10, 1.0, clampf(night * 1.15 + (0.35 if Sim.wx.vis_sm < 3.0 else 0.0), 0.0, 1.0))
 	eye = cp; var w: Node = Game.world if is_instance_valid(Game.world) else null
 	if w and "reach" in w: reach = w.reach; to_light = w.to_light
-	glare_n = 0; pool_n = 0; all_lamps = TowerCameras.filming; if _renewed(): all_lamps = true
+	glare_n = 0; pool_n = 0; all_lamps = TowerCameras.filming or Game.state == Game.State.MENU; if _renewed(): all_lamps = true      # the mirrors are known from the first shift on: in the menu and behind the loading picture all lamps are made
 	puffs.advance(sdt, Sim.wx.wind_vec())
 	var lit := []
 	if Game.state == Game.State.SHIFT and _n > 120 and (_reading != "" or not _models.is_empty()): _read_ahead()

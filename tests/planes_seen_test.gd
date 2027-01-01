@@ -109,6 +109,7 @@ func _mirrored() -> void:
 		for i in n: L._process(0.0); k += int(L.all_lamps)
 		return k
 	lit.call(20); ok(lit.call(60) == 0, "all lamps are made although no mirror is renewed")
+	var st: int = Game.state; Game.state = Game.State.MENU; ok(lit.call(9) == 9, "the layer does not know the mirrors before the first shift, and lamps are missing"); Game.state = st
 	p.visible = true; ok(lit.call(30) == 0, "a mirror behind the player takes no picture"); _look(180.0, 0.0); L._process(0.0); ok(L.all_lamps, "a mirror comes into sight and misses the lamps"); ok(lit.call(99) < 60, "and there is no end to it")
 	for i in 3: p.max_distance = 401.0 + i; L._process(0.0); ok(L.all_lamps and lit.call(7) == 7, "a mirror is renewed and misses the lamps")
 	ok(lit.call(99) < 60, "and there is no end to it"); tree.root.remove_child(p); p.free(); L._find_mirrors()
