@@ -34,12 +34,12 @@ func look_at(what: String) -> void:
 		warp(rng.randf_range(0.5, 14.0)); await wait(20); _play(rng, n); await wait(3)
 		Engine.time_scale = 0.0; await wait(1); var before := {}; for p in pages: before[p] = words.get(p, [0])[0]
 		for p in pages: p.tick(0.0)
-		await wait(2); var was := {}; for p in pages: was[p] = _text(p).duplicate(true); asked += 1; again += int(words.get(p, [0])[0] != before[p])
+		await wait(2); var was := {}; var saw := {}; for p in pages: was[p] = _text(p).duplicate(true); saw[p] = str(p.look()); asked += 1; again += int(words.get(p, [0])[0] != before[p])
 		for p in pages:
 			p.queue_redraw(); if "board" in p and p.board != null: p.board.queue_redraw()
 		await wait(2)
 		for p in pages:
-			var now := _text(p); if now == was[p]: continue
+			var now := _text(p); if now == was[p] or str(p.look()) != saw[p]: continue      # somebody has begun to speak in between: it knows that it has something new
 			var k := "%s, %s (%s)" % [what, p.get_script().resource_path.get_file(), p._screen.id]; var d := ""
 			for i in now.size(): for j in maxi(now[i].size(), was[p][i].size()):
 				var x: String = was[p][i][j] if j < was[p][i].size() else "nothing"; var y: String = now[i][j] if j < now[i].size() else "nothing"
