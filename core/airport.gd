@@ -105,7 +105,7 @@ func rwy_local(id: String, p: Vector3) -> Vector2:
 func pair_of(p: Vector3, margin := 0.0) -> String:
 	for k in PAIRS:
 		var q: Dictionary = PAIRS[k]
-		if p.x >= q.x0 - margin and p.x <= q.x1 + margin and absf(p.z - q.z) <= 22.5 + margin: return k
+		if absf(p.z - q.z) <= 22.5 + margin and p.x >= q.x0 - margin and p.x <= q.x1 + margin: return k      # north and south first: that already leaves out nearly everybody
 	return ""
 
 # ------------------------------------------------------------------ construction

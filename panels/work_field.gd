@@ -30,6 +30,8 @@ var opt := {"tags": true, "routes": true}
 var occupied := {}                       ## runway pair -> what is on it
 var danger := {}                         ## {text, ac: {id: true}, pairs}: two that get too close now
 var _spots := {}                         ## plane id -> where it is drawn
+var _lens := {}                          ## and how long, in pixels
+var _out := []                           ## the cars that are on the field (_cars), asked once each turn
 var _still_sig := 0
 var _over_sig := 0
 var _press := {}
@@ -109,9 +111,9 @@ func _scan() -> void:
 func _ends() -> Dictionary:
 	var out := {}
 	for pair: String in Airport.PAIRS:
-		var e := StripLogic.active_end(pair); var st := StripLogic.runway_state(pair); var on: Array = occupied.get(pair, []); var t := "free"; var col := UiKit.GO; var sos: Aircraft = null
-		for a: Aircraft in Sim.aircraft: if PanelCommon.sos(a) and a.is_arrival and not a.on_ground and a.approach_runway in pair.split("/") and Flow.landing_eta(a) < 420.0: sos = a
-		if st.level == 3: t = "closed"; col = UiKit.BAD
+		var e := StripLogic.active_end(pair); var shut := PanelCommon.closed_reason(pair) != ""; var on: Array = occupied.get(pair, []); var t := "free"; var col := UiKit.GO; var sos: Aircraft = null
+		for a: Aircraft in Sim.aircraft: if a.is_arrival and not a.on_ground and PanelCommon.sos(a) and a.approach_runway in pair.split("/") and Flow.landing_eta(a) < 420.0: sos = a
+		if shut: t = "closed"; col = UiKit.BAD
 		elif PanelCommon.blocked.has(pair): t = "your note: closed"; col = UiKit.BAD
 		elif not on.is_empty():
 			var o: Variant = on[0]; col = UiKit.ARR; t = "a vehicle on it" if not o is Aircraft else o.callsign + (" takes off" if o.phase == P.TAKEOFF_ROLL else " on it"); if on.size() > 1: t = "%d on it" % on.size()
@@ -142,9 +144,9 @@ func _still_opt() -> Dictionary:
 # ------------------------------------------------------------------ now and then
 func tick(d: float) -> void:
 	if view == "follow": _follow_soft()
-	_scan(); f.planes = []; _spots.clear()
+	_scan(); f.planes = []; _spots.clear(); _lens.clear(); _out = _cars()
 	if not blind():
-		for a: Aircraft in Sim.aircraft: var p := place(a); if p != Vector2.INF: _spots[a.id] = p; f.planes.append([p, _len(a) * 0.45]); if a.request == &"CROSS" and a.controller == position_id: _beside(a, p)
+		for a: Aircraft in Sim.aircraft: var p := place(a); if p != Vector2.INF: _spots[a.id] = p; _lens[a.id] = _len(a); f.planes.append([p, _lens[a.id] * 0.45]); if a.request == &"CROSS" and a.controller == position_id: _beside(a, p)
 	var slip: Rect2 = house.card_on(self) if house != null else Rect2(); f.veil = slip      # no letter half under the card
 	var o := _still_opt(); var sig := hash([o, f.letters().map(func(n): return Vector2i(n[1])), f.s, f.mid, size]); if sig != _still_sig: _still_sig = sig; still.queue_redraw()
 	_label(maxf(d, 0.0), o); sig = _moving_sig(); if sig != _over_sig: _over_sig = sig; over.queue_redraw()
@@ -175,7 +177,7 @@ func _label(d: float, o: Dictionary) -> void:
 	var coming := []
 	for a: Aircraft in Sim.aircraft:
 		var p: Vector2 = _spots.get(a.id, Vector2.INF); if p == Vector2.INF or not room.grow(-4.0).has_point(p): continue
-		var sel := a == Game.selected; var hot := a == Game.hovered; var bad: bool = danger.get("ac", {}).has(a.id) or PanelCommon.sos(a); var r := _len(a) * 0.5; if slip.has_point(p) and not sel and not bad: continue      # it is under the card
+		var sel := a == Game.selected; var hot := a == Game.hovered; var bad: bool = danger.get("ac", {}).has(a.id) or PanelCommon.sos(a); var r: float = _lens[a.id] * 0.5; if slip.has_point(p) and not sel and not bad: continue      # it is under the card
 		if _quiet(a) and not sel and not hot and not bad or sel and slip.has_area() or not opt.tags and not sel and not hot and not bad: solid.append([Rect2(p, Vector2.ZERO).grow(r * (0.8 if not sel else 1.6)), 26.0 if not sel else 60.0]); continue
 		var far := a.controller != position_id and not sel and not bad and (a.on_ground or position_id == &"GND" and not a.is_arrival); var w := word_of(a) if not far else ["", UiKit.DIM]; var in_: Dictionary = way_in(a.approach_runway) if not a.on_ground else {}
 		if not in_.is_empty() and (p.x - in_.at.x) * in_.d > -4.0: coming.append([a, p, w, r, sel or hot, bad]); continue
@@ -210,7 +212,7 @@ func _beside(a: Aircraft, p: Vector2) -> void:
 ## Fire engines, airfield cars and tugs that are out on the taxiways or runways, and one name for several of a kind.
 func _cars() -> Array: return [] if blind() else Sim.vehicles.filter(func(v): return v.has("pos") and (v.pos.z < -105.0 or v.kind in ["fire", "ops", "follow"] and v.get("lights", false)))
 func _cars_named() -> Array:
-	var by := {}; for v in _cars(): by.get_or_add(v.kind, []).append(v)
+	var by := {}; for v in _out: by.get_or_add(v.kind, []).append(v)
 	var out := []
 	for k in by: var n: String = NAMES.get(k, "vehicle"); var v: Dictionary = by[k][0]; out.append({"id": -1000 - hash(k) % 900, "p": f.m(v.pos), "name": ("%d %ss" % [by[k].size(), n]) if by[k].size() > 1 else n})
 	return out
@@ -218,7 +220,7 @@ func _cars_named() -> Array:
 func _moving_sig() -> int:
 	var b := UiKit.composer(); var l := [Game.selected, Game.hovered, blind(), danger, opt, f.s, f.mid, b.stack if b != null and b.pos == position_id else [], Gate.picked]
 	for a: Aircraft in Sim.aircraft: if _spots.has(a.id): l.append([a.id, Vector2i(_spots[a.id] * 2.0), roundi(a.heading / 2.0), a.phase, a.request, a.controller, a.taxi_path.size(), a.luaw, a.cleared_takeoff])
-	for v in _cars(): l.append(Vector2i(f.m(v.pos) * 2.0))
+	for v in _out: l.append(Vector2i(f.m(v.pos) * 2.0))
 	for it in labels.items: l.append([it.key, it.call, it.text, it.o.get("col2", 0), Vector2i(labels.rects[it.key].position) if labels.rects.has(it.key) else 0])
 	return hash(l)
 

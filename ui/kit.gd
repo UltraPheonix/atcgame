@@ -355,9 +355,10 @@ static func shape(type: String) -> PackedVector2Array:
 ## A plane as a true silhouette. deg = where the nose points on the screen (0 = up), px = its length in pixels.
 static func plane(ci: CanvasItem, c: Vector2, deg: float, col: Color, px := 40.0, type := "A320", edge := Color.TRANSPARENT) -> void: Style.plane(ci, c, deg, col, px, type, edge)
 
+const PLANE_PX: Array[float] = [0.62, 0.62, 0.86, 1.0, 1.25]
 ## Length in pixels for a small sign of a plane on a map: big ones look bigger, small ones stay readable.
 static func plane_px(type: String, base := 40.0) -> float:
-	return base * [0.62, 0.62, 0.86, 1.0, 1.25][clampi(int(AircraftTypes.get_type(type).size), 0, 4)]
+	return base * PLANE_PX[clampi(int(AircraftTypes.get_type(type).size), 0, 4)]
 
 # ------------------------------------------------------------------ words about flights
 static func ac_color(ac: Aircraft) -> Color:
