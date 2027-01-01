@@ -53,7 +53,7 @@ def main():
     mac = sys.platform == "darwin"
     exe = os.path.join(host, "mac/voice_host.bin" if mac else "linux/voice_host")
     jobs = [(s, k % len(LINES)) for k, s in enumerate(speakers)] if "--all" not in sys.argv else [(s, k) for s in speakers for k in range(len(LINES))]
-    todo = "".join(f"say\ts{s}_{k}\t1\t{s}\t1.2\t{LINES[k]}\n" for s, k in jobs if not os.path.exists(f"{out}/s{s}_{k}.wav"))
+    todo = "".join(f"say\ts{s}_{k}\t1\t{s}\t1.2\t1\t1\t0.03\t0.10:0.25\t{LINES[k]}\n" for s, k in jobs if not os.path.exists(f"{out}/s{s}_{k}.wav"))
     subprocess.run([exe, "--model", os.path.join(host, "model"), "--out", out, "--words", lst, "--threads", "2", "--finish"], input=todo.encode(), stdout=subprocess.DEVNULL, check=False)
     env = dict(os.environ, LD_LIBRARY_PATH=os.path.join(host, "linux"))
     small = []

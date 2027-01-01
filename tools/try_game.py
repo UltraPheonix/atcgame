@@ -40,7 +40,7 @@ if bad: say("---- the last lines of the game"); say("\n".join(text.splitlines()[
 if not a.no_voices:
     out = os.path.join(home, "Zoë 测试"); os.mkdir(out)
     h = subprocess.Popen(pre + [os.path.join(voices, helper), "--model", there(voices), "--out", there(out), "--threads", "2", "--receipts"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    h.stdin.write("say\tone\t1\t16\t1.2\tMeridian two one four, Halden Tower, runway two seven left, cleared for takeoff.\n".encode()); h.stdin.flush(); t0 = time.time(); last = b""
+    h.stdin.write("say\tone\t1\t16\t1.2\t1\t1\t0.03\t0.10:0.25\tMeridian two one four, Halden Tower, runway two seven left, cleared for takeoff.\n".encode()); h.stdin.flush(); t0 = time.time(); last = b""
     while time.time() - t0 < 180:
         last = h.stdout.readline()
         if not last or last.startswith((b"done\t", b"fail\t", b"done ", b"fail ")): break
