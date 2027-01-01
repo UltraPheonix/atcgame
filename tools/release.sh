@@ -153,8 +153,8 @@ for f in ["Halden Tower.exe", "Halden Tower.pck", "CREDITS.md", "NOTICES.txt", "
     if A + f not in n: bad.append("missing: " + f)
 def pe(b):      # signature, machine, subsystem
     o = struct.unpack_from("<I", b, 60)[0]; return (b[o:o + 4], struct.unpack_from("<H", b, o + 4)[0], struct.unpack_from("<H", b, o + 24 + 68)[0])
-def says(b, key):      # a line of the version resource
-    k = (key + "\0").encode("utf-16-le"); i = b.find(k); return b[i + len(k):i + len(k) + 80].decode("utf-16-le", "replace").lstrip("\0").split("\0")[0] if i >= 0 else ""
+def says(b, key):      # a line of the version block: the engine has the same words somewhere else, too
+    k = (key + "\0").encode("utf-16-le"); i = b.find(k, max(0, b.rfind("StringFileInfo".encode("utf-16-le")))); return b[i + len(k):i + len(k) + 80].decode("utf-16-le", "replace").lstrip("\0").split("\0")[0] if i >= 0 else ""
 b = z.read(A + "Halden Tower.exe")
 if pe(b) != (b"PE\0\0", 0x8664, 2): bad.append("the game is not a program with a window for 64 bits")
 if pe(z.read(A + "voices/voice_host.exe"))[:2] != (b"PE\0\0", 0x8664): bad.append("the voices are not a program for 64 bits")

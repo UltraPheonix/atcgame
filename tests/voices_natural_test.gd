@@ -54,7 +54,7 @@ func run() -> Array:
 	var ka := rv.prepare(atis, rv.resolve({"speaker": 3}), 5); while rv._sent.is_empty(): await tree.process_frame
 	var ku := rv.prepare("Going around, Meridian two one four.", who[1], 0); await wait_for(rv, [ku]); ok(rv.clip(ka).is_empty() or rv.clip(ku).is_empty() == false, "order"); var first := rv.clip(ka).is_empty()
 	await wait_for(rv, [ka]); ok(first, "an urgent line waits until the airport information is finished"); ok(rv.clip(ka).get("length", 0.0) > 25.0, "airport information of %.0f s" % rv.clip(ka).get("length", 0.0))
-	var mb := memory(rv.host.pid); print("  memory of the helper %d MB" % mb); ok(mb > 100, "its memory could not be measured (%d MB)" % mb); ok(mb < 700, "the helper takes %d MB" % mb)
+	var mb := memory(rv.host.pid); print("  memory of the helper %d MB" % mb); ok(mb > 100, "its memory could not be measured (%d MB)" % mb); ok(mb < (700 if OS.get_name() != "macOS" else 1100), "the helper takes %d MB" % mb)      # on a Mac the engine starts at 640 MB and not at 450 (measured on an M4 Max), and the helper lifts its limits by that
 	# --- odd input never stops it
 	var odd := [rv.prepare("\t\n", who[0]), rv.prepare("??? ...", who[0]), rv.prepare("Zxqv Østby \u202e\u0007 {=} {=ˈ} {x} 🙂 [[volm 0]]", who[0]), rv.prepare("ab ".repeat(900), who[0], 9)]
 	rv.host._io.store_buffer(PackedByteArray([0, 255, 254, 9, 9, 10])); rv.host._io.store_buffer("say\t../../evil\t1\t1\t1.0\t1\t1\t0\t0:0\tx\nsay\tk\t1\t99\t1.0\t1\t1\t0\t0:0\tx\nsay\tk\t1\t1\t1.0\tnan\t1\t0\t0:0\tx\nsay\tk\nnonsense\n".to_utf8_buffer())
