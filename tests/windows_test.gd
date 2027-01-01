@@ -39,6 +39,7 @@ func _pipe(tree: SceneTree) -> void:
 	ok(got.size() == 40 and all.all(func(k): return "speaker" in str(got.get(k, ""))), "%d of 40 answers, %s" % [got.size(), got.keys().filter(func(k): return not k in all)]); ok(most <= VoiceHost.PIPE and h._lying == 0 and h._out.is_empty(), "%d bytes lay in the pipe, %d still" % [most, h._lying]); h.stop()
 
 func _download(tree: SceneTree) -> void:
+	if OS.get_name() == "macOS": print("  a Mac never loads the setup for Windows: tried where that is packed"); return
 	var web := ProjectSettings.globalize_path("user://web"); DirAccess.make_dir_recursive_absolute(web); var f := FileAccess.open(web.path_join("HaldenTower-9.1-Setup.exe"), FileAccess.WRITE); var b := PackedByteArray(); b.resize(3000000); b.fill(77); f.store_buffer(b); f.close()
 	var port := 18000 + randi() % 9000; var pid := OS.create_process("python3", ["-I", "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory", web]); var from := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - from < 15000:      # the clock on the wall: the one of the tests runs much faster
