@@ -195,7 +195,7 @@ publish() {
   # an earlier release with this number is in the way, finished or not
   n=$(gh api "repos/$REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"v$V\") | \"\(.id) \(.draft)\"") || die "GitHub does not answer"
   case "$n" in *false*) die "version $V is published already. Give the game a new number";; ?*) die "there is an unfinished release v$V from an earlier try. Delete it on GitHub first";; esac
-  id=$(gh api "repos/$REPO/releases" -f tag_name="v$V" -f target_commitish="$c" -f name="Halden Tower $V" -F body=@installer/notes.md -F draft=true --jq .id)
+  id=$(gh api "repos/$REPO/releases" -f tag_name="v$V" -f target_commitish="$c" -f name="Halden Tower $V${LABEL:+ $LABEL}" -F body=@installer/notes.md -F draft=true --jq .id)
   case "$id" in ''|*[!0-9]*) die "GitHub gave no number for the release";; esac
   want=""
   for f in "$ZIP" "$DMG" "$SETUP" "$WZIP" latest.txt; do

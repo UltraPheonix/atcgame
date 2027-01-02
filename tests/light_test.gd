@@ -77,7 +77,7 @@ func _lamps() -> void:
 
 ## Cups, telephones and bins: a patch under each, on the right level, and flat on what it stands on.
 func _contacts() -> void:
-	var all := TowerContacts.places(); var c: TowerContacts = Game.tower.get_node_or_null("Contacts"); ok(c != null and all.size() == 6, "contact patches are missing: %s" % [all.keys()]); if c == null: return
+	var all := TowerContacts.places(); var c: TowerContacts = Game.tower.get_node_or_null("Contacts"); ok(c != null and all.size() == 7, "contact patches are missing: %s" % [all.keys()]); if c == null: return
 	for k: String in TowerContacts.FLOOR:
 		var l: Array = all.get(k, []); ok(l.size() >= 25 and l.size() <= 70, "%d patches on level %s" % [l.size(), k])
 		for q: Array in l: ok(q[1] > TowerContacts.FLOOR[k] - 0.05 and q[1] < TowerContacts.FLOOR[k] + 2.2 and q[3] < 0.85 and q[4] < 0.85 and absf(q[0]) < 9.0 and absf(q[2]) < 9.0, "a patch on level %s lies at %s" % [k, q])

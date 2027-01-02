@@ -1,4 +1,4 @@
-**An early test version.** If something looks wrong or stops, please say what you did just before.
+**This is a beta, an early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update on a Mac
 **The easy way:** download `HaldenTower-0.4.9.dmg` below, open it, and drag Halden Tower onto the Applications folder. **You already have an older version?** Quit the game, do exactly the same and press **Replace**. Your saved airport and your settings stay.
