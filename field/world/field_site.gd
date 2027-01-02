@@ -70,11 +70,14 @@ func _build(live: bool) -> void:
 	spots.clear(); amber.clear(); signs.clear(); extra.clear(); var af: Node = Game.main.mods.get("airfield") if Game.main != null and "mods" in Game.main else null
 	if af != null and af.get("landside") != null: af.landside.share(FEW_CARS if live and not Firm.it.co.growth.has("car_park") else 1.0)
 	if not live: return
-	var rows := []; var shut := Firm.shut_stands(); var k := A.new()
+	var rows := []; var shut := Firm.shut_stands(); var k := A.new(); var last: Variant = null
 	for r: Array in ROWS:
 		if not r[0][0] in shut: continue
 		var a: Dictionary = Airport.stands[r[0][0]]; var b: Dictionary = Airport.stands[r[0][-1]]; var x0: float = minf(a.x, b.x) - r[2]; var x1: float = maxf(a.x, b.x) + r[2]; _row(rows, Vector3(x0, 0, r[1]), Vector3(x1, 0, r[1]))
-		for x: float in [x0, x1]: _row(rows, Vector3(x, 0, r[1] + PIECE), Vector3(x, 0, a.z - 12.0))
+		for e: Array in [[x0, last], [x1, null]]:      # its sides, but nothing between two closed rows that lie next to each other
+			if e[1] != null and absf(x0 - float(e[1])) < 12.0: _row(rows, Vector3(float(e[1]) + PIECE, 0, r[1]), Vector3(x0 - PIECE, 0, r[1])); rows = rows.filter(func(t: Transform3D) -> bool: return not (absf(t.origin.x - float(e[1])) < 0.1 and t.origin.z > r[1] + 1.0)); continue
+			_row(rows, Vector3(e[0], 0, r[1] + PIECE), Vector3(e[0], 0, a.z - 12.0))
+		last = x1
 	for p: String in Firm.shut_pairs():
 		for id: String in Airport.nodes:
 			var n: Dictionary = Airport.nodes[id]; if n.kind != "hold" or n.pair != p or n.p.z < Airport.PAIRS[p].z: continue
