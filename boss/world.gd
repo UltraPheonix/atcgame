@@ -3,8 +3,8 @@ extends RefCounted
 ## Everything boss mode reads from and does to the real simulations: Sim, the tower's systems and the airfield. The rest of boss/ asks only here.
 
 const P := Aircraft.Phase
-const LEVEL := {"12": 12, "11": 11, "10": 10, "9": 9, "8": 8, "G": 0, "B": -1}
-const LEVEL_Y := {12: 80.0, 11: 75.0, 10: 71.0, 9: 67.0, 8: 63.0, 0: 1.0, -1: -8.0}
+const LEVEL := {"12": 12, "11": 11, "10": 10, "9": 9, "8": 8, "7": 7, "G": 0, "B": -1}
+const LEVEL_Y := {12: 80.0, 11: 75.0, 10: 71.0, 9: 67.0, 8: 63.0, 7: 59.0, 0: 1.0, -1: -8.0}
 const INSIDE := {"boss": 12, "ops": 9, "break": 8, "stairs": 9, "workshop": -1}
 const OUTSIDE := {"station": Vector3(-820, 0, 60), "terminal": Vector3(-40, 0, 106), "bags": Vector3(-180, -4, 106), "farm": Vector3(900, 0, 40), "gate:west": Vector3(-980, 0, -40), "field": Vector3(60, 0, -300), "out": Vector3(-1500, 0, 420), "substation": Vector3(1000, 0, 120)}
 const CAPACITY := {"DEL": 7.0, "GND": 9.0, "TWR": 7.0, "APP": 10.0}
@@ -67,7 +67,7 @@ static func pos(place: String) -> Vector3:
 static func rw(pair: String) -> String: return pair if not "/" in pair else (pair.get_slice("/", 1) if Sim.rwy_config.get("flow", "WEST") == "WEST" else pair.get_slice("/", 0))
 func place_name(place: String) -> String:
 	if place.begins_with("desk:") or place.begins_with("beside:"): return "%s desk" % Airport.POSITION_NAMES.get(StringName(place.get_slice(":", 1)), "")
-	if place.begins_with("level:"): return {"B": "Plant hall, basement", "G": "Ground floor", "8": "Level 8"}.get(place.get_slice(":", 1), "Level " + place.get_slice(":", 1))
+	if place.begins_with("level:"): return {"B": "Plant hall, basement", "G": "Ground floor", "8": "Level 8", "7": "Your office"}.get(place.get_slice(":", 1), "Level " + place.get_slice(":", 1))
 	if place.begins_with("runway:"): return "Runway " + rw(place.trim_prefix("runway:"))
 	if place.begins_with("stand:"): return "Stand " + place.trim_prefix("stand:")
 	if place.begins_with("taxi:"): return "Taxiway " + place.trim_prefix("taxi:").left(1)
