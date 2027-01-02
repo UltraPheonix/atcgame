@@ -7,7 +7,7 @@ You begin alone, in a small tower on an island. Every plane that lands and leave
 3. The big airport opens with one runway and a few gates. Open the rest, part by part.
 4. Hire people for the desks. Work at any desk yourself, whenever you like.
 5. Save for the massive tower. You see its price on the wall of your office.
-> Free play has no money. Nothing you do there changes your company.
+> Free play has no money, on the island too. Nothing you do there changes your company.
 -> co_island
 -> co_money
 -> co_big

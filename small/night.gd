@@ -67,8 +67,16 @@ func _draw_page() -> void:
 	for i in 20: _page.draw_line(Vector2(50, 150 + i * 36.0), Vector2(PAGE.x - 50, 150 + i * 36.0), Color(0.35, 0.45, 0.55, 0.28), 1.5)
 	_pen(56, 92, str(out.date), 44); var y := 144.0
 	for w: Array in words().slice(0, 9): if y < 500.0: y = _write(56, y, w[0], PAGE.x - 120, 27, w[1])
-	y = maxf(y + 22.0, 432.0); var m: Dictionary = out.money; _pen(56, y, "Came in"); _pen(PAGE.x - 60, y, _money(m.income), 27, INK, true); y += 36.0; _pen(56, y, "Went out"); _pen(PAGE.x - 60, y, _money(m.costs), 27, INK, true); _page.draw_line(Vector2(PAGE.x - 230, y + 9), Vector2(PAGE.x - 52, y + 7), INK, 2.0); y += 40.0
-	_pen(56, y, "Left over", 31, GREEN if m.net >= 0 else RED); _pen(PAGE.x - 60, y, _money(m.net), 31, GREEN if m.net >= 0 else RED, true); y += 46.0
-	_pen(56, y, "In the bank"); _pen(PAGE.x - 60, y, _money(out.cash_after), 27, INK if out.cash_after >= 0 else RED, true); y += 36.0; var owe: int = st.co.bank.debt(); if owe > 0: _pen(56, y, "I still owe the bank"); _pen(PAGE.x - 60, y, _money(owe), 27, INK, true); y += 36.0
+	y = maxf(y + 22.0, 432.0)
+	y = _sums(y) if not out.get("free", false) else _count(y)
 	var r: float = out.rep_after - out.rep_before; y = _write(56, y + 10, ("People speak better of this airport than yesterday." if r > 1.5 else "People like what they see here." if r > 0.2 else "Nobody speaks about this airport." if r > -0.3 else "People begin to talk about this airport, and not kindly."), PAGE.x - 120, 27, GREEN if r > 0.2 else INK if r > -0.3 else RED)
 	var t: String = out.get("wake", "Press any key to wake up. It is %s." % st.co.calendar.date_text()); var s := 26; _page.draw_string(type, Vector2((PAGE.x - type.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x) * 0.5, PAGE.y + 58), t, HORIZONTAL_ALIGNMENT_LEFT, -1, s, Color(0.78, 0.74, 0.66))
+## What the day has earned, and what is in the bank.
+func _sums(y: float) -> float:
+	var m: Dictionary = out.money; _pen(56, y, "Came in"); _pen(PAGE.x - 60, y, _money(m.income), 27, INK, true); y += 36.0; _pen(56, y, "Went out"); _pen(PAGE.x - 60, y, _money(m.costs), 27, INK, true); _page.draw_line(Vector2(PAGE.x - 230, y + 9), Vector2(PAGE.x - 52, y + 7), INK, 2.0); y += 40.0
+	_pen(56, y, "Left over", 31, GREEN if m.net >= 0 else RED); _pen(PAGE.x - 60, y, _money(m.net), 31, GREEN if m.net >= 0 else RED, true); y += 46.0
+	_pen(56, y, "In the bank"); _pen(PAGE.x - 60, y, _money(out.cash_after), 27, INK if out.cash_after >= 0 else RED, true); y += 36.0; var owe: int = st.co.bank.debt(); if owe > 0: _pen(56, y, "I still owe the bank"); _pen(PAGE.x - 60, y, _money(owe), 27, INK, true); y += 36.0
+	return y
+## Free play: nobody counts the money, only the planes.
+func _count(y: float) -> float:
+	_pen(56, y, "Planes on this island so far"); _pen(PAGE.x - 60, y, str(int(out.get("all", 0))), 27, INK, true); return y + 46.0

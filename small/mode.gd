@@ -23,12 +23,18 @@ static func company(fresh: bool, seed_no := 0, dir := SmallStation.DIR) -> Small
 	if it != null: it.leave()
 	var m := SmallMode.new(); m.name = "SmallMode"; Game.main.add_child(m); m._dir = dir; m._begin(seed_no, 7.0, 1 if fresh else 2); return m if it == m else null
 var _dir := SmallStation.DIR
+## Free play: the island without money, with a file of its own. company(false, 0, SmallStation.FREE) goes on with it.
+static func play(o := {}, seed_no := 0, dir := SmallStation.FREE) -> SmallMode:
+	if it != null: it.leave()
+	var m := SmallMode.new(); m.name = "SmallMode"; Game.main.add_child(m); m._dir = dir; m._wish = o; m._begin(seed_no, 7.0, 3); return m
+var _wish := {}
 
-## what: 0 one shift, 1 a new company, 2 the company in the file
+## what: 0 one shift, 1 a new company, 2 the company (or the free play) in the file, 3 free play from the start
 func _begin(seed_no: int, hour: float, what := 0) -> void:
 	station = SmallStation.new(); add_child(station)
 	if what == 0: station.begin(seed_no, hour)
 	elif what == 1: station.found(seed_no, _dir)
+	elif what == 3: station.open_free(_wish, seed_no, _dir)
 	elif not station.go_on(_dir): station.queue_free(); queue_free(); return
 	it = self; Game.small = self; process_mode = Node.PROCESS_MODE_PAUSABLE; hour = station.field.t / 3600.0
 	for k: String in Game.main.mods:
@@ -40,9 +46,9 @@ func _begin(seed_no: int, hour: float, what := 0) -> void:
 	for a: Aircraft in Sim.aircraft.duplicate(): Bus.aircraft_removed.emit(a)
 	Sim.aircraft.clear()
 	place = SmallPlace.new(); add_child(place); place.build(station); talk = SmallTalk.new(); talk.setup(station); add_child(talk)
-	_tower = Game.tower; Game.tower = place.room; _sky(); Game.player.move_to(place.room); Game.set_state(Game.State.SHIFT); place.room.switch(0, station.field.lamps or what == 0 and station.field.dark())
+	_tower = Game.tower; Game.tower = place.room; _sky(); Game.player.move_to(place.room); Game.set_state(Game.State.SHIFT); place.room.switch(0, station.field.lamps or (what == 0 or what == 3) and station.field.dark())
 	station.new_day.connect(func(_n: int) -> void: _morning())
-	if station.days and station.co.s.day == 1: guide = SmallFirstDay.new(); guide.setup(self); add_child(guide)
+	if station.days and not station.carefree and station.co.s.day == 1: guide = SmallFirstDay.new(); guide.setup(self); add_child(guide)
 
 func leave() -> void:
 	if it != self: return

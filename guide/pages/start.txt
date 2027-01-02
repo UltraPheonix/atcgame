@@ -22,6 +22,7 @@ Your job sounds simple: planes leave, planes arrive, and no two of them are ever
 6. Listen to the answer. The pilot must repeat your order without a mistake.
 ## Then try more
 Choose *Free play* and pick one desk, clear weather and little traffic. Add a second desk only when the first one feels easy.
+For the small airport, touch *Small island* at the top of that page. There you have one runway and do everything yourself.
 " You | Meridian 214, wind 260 at 8, runway 27L, cleared for takeoff.
 " Pilot | 27L, cleared for takeoff, Meridian 214.
 -> desk

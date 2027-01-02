@@ -1,7 +1,7 @@
 **This is a beta, an early test version.** If something looks wrong or stops, please say what you did just before.
 
 ## Install or update on a Mac
-**The easy way:** download `HaldenTower-0.4.9.dmg` below, open it, and drag Halden Tower onto the Applications folder. **You already have an older version?** Quit the game, do exactly the same and press **Replace**. Your saved airport and your settings stay.
+**The easy way:** download `HaldenTower-0.4.10.dmg` below, open it, and drag Halden Tower onto the Applications folder. **You already have an older version?** Quit the game, do exactly the same and press **Replace**. Your saved airport and your settings stay.
 
 The game isn't registered with Apple, so your Mac blocks it the first time you open it. That's normal for a game like this. Open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. You only do this once.
 
@@ -20,11 +20,18 @@ At every start the game asks GitHub once whether there is a newer version. It se
 You need a Mac with an Apple chip (M1 or newer) and macOS 12 or newer.
 
 ## Install or update on Windows
-Download `HaldenTower-0.4.9-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
+Download `HaldenTower-0.4.10-Setup.exe` below and open it. Windows shows a blue window, **"Windows protected your PC"**, because the game isn't signed with a paid certificate. Press **More info**, then **Run anyway**. Do that only if you downloaded the file from this page. The setup needs no administrator, and the game is in the Start menu afterwards. For an update press the button on the start page of the game, or run the newer setup.
 
 You need Windows 10 or 11 (64 bits, no ARM chip), about 3 GB of free space and a graphics card that knows Vulkan or Direct3D 12, with a driver from the last few years. If the picture is wrong, use "Halden Tower (if the picture is wrong)" in the Start menu.
 
 **The Windows version has run on one PC so far.** Version 0.3.0 stuttered there and looked blurry in full screen. 0.4.0 and this version have many repairs for that, but nobody has measured them on a PC yet. Please say how it runs on yours.
+
+## New in 0.4.9B
+A small update for 0.4.9. Mac and Windows need a number here, so the files are called 0.4.10.
+
+- **Free play on the small island.** Choose *Free play* and touch *Small island* at the top. You run the whole airfield from one desk, without money and without bills.
+- **You choose how it begins:** how many planes come, the weather, the hour, emergencies or not, and whether everything is built already or the island is as on the first day.
+- **It goes on.** When the field has closed, your bed takes you to the next morning, with other planes and other weather. The island is saved, apart from your company. Nothing you do there changes your money.
 
 ## New in 0.4.9
 **Your company grows: from the island to the big tower.** The first stage of the company is complete. If you have a company from 0.4.8, it simply goes on.

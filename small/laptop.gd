@@ -4,7 +4,8 @@ extends OldKit
 ## and from the airfield. While one reads here nobody looks out of the window.
 
 const KEYS := ["Mail", "Money", "Bank", "Build", "Weather", "Planes", "Repairs", "Menu"]
-const TITLES := {"Menu": "Halden Airport", "Planes": "Planes near you", "Bank": "Bay Credit Bank"}
+const FREE_KEYS := ["Today", "Planes", "Weather", "Menu"]          ## free play has no letters, no bank and nothing to build
+const TITLES := {"Menu": "Halden Airport", "Today": "Today on the island", "Planes": "Planes near you", "Bank": "Bay Credit Bank"}
 ## What the things are called on the page where they are repaired, and what one is without.
 const THINGS := {"radio": ["Radio", "you hear nobody"], "lights": ["Runway lamps", "no planes after sunset"], "weather": ["Wind and weather mast", "you read the windsock"], "generator": ["Generator, started by hand", "a power cut stays dark"],
 	"display": ["This laptop", "no mail, no bank"], "phones": ["Telephones", "help comes 25 s later"], "surface": ["Ground radar", "look out of the window"], "ils": ["Landing beam", "no landings in fog"]}
@@ -21,6 +22,7 @@ var _next_look := 0.0
 
 func setup(_ctx := {}) -> void: pass
 func s_() -> SmallStation: return st if st != null else SmallStation.it
+func keys() -> Array: var s := s_(); return FREE_KEYS if s != null and s.carefree else KEYS
 func start() -> void: boot = 0.0; page = "Menu"
 func open(p: String) -> void: page = p; note = ""; queue_redraw()
 func _process(d: float) -> void:
@@ -28,7 +30,8 @@ func _process(d: float) -> void:
 	if boot >= 0.0: boot += d; if boot > 7.0: boot = -1.0
 func key(k: int) -> bool:
 	if boot >= 0.0: return true
-	if k >= KEY_F1 and k <= KEY_F8: open(KEYS[k - KEY_F1]); return true
+	if k >= KEY_F1 and k <= KEY_F8: var l := keys(); if k - KEY_F1 < l.size(): open(l[k - KEY_F1])
+	if k >= KEY_F1 and k <= KEY_F8: return true
 	return false
 func _answer(r: Dictionary) -> void: note = str(r.get("text", "")); _note_t = 9.0; queue_redraw()
 
@@ -46,9 +49,9 @@ func _date(s: SmallStation) -> String: var q: PackedStringArray = s.co.calendar.
 func _frame(s: SmallStation) -> void:
 	box(0, 0, W, 24, BLUE); text(8, 4, TITLES.get(page, page), "sans14b", Color.WHITE); var soft := Color("d5dfe6"); text(632, 5, SmallField.clock(s.field.t), "sans12b", Color.WHITE, "r"); text(586, 5, _date(s), "sans12", soft, "r")
 	frame(472, 7, 21, 10, soft); box(493, 10, 2, 4, soft); box(474, 9, int(17 * s.battery), 6, soft); text(467, 5, "%d%%" % int(s.battery * 100), "sans12", soft, "r")
-	for i in 8:
-		var x := 3 + i * 80; var on: bool = KEYS[i] == page; plate(x + 1, 453, 75, 23, PRESSED if on else FACE, on); text(x + 6, 457, "F%d" % (i + 1), "sans10", DK if on else LO); text(x + 25, 456, KEYS[i], "sans12b" if on else "sans12"); hit(x, 452, 78, 26, open.bind(KEYS[i]), true)
-		if _new(s, KEYS[i]) > 0 and not on: box(x + 68, 455, 6, 6, RED)
+	var l := keys(); for i in l.size():
+		var x := 3 + i * 80; var on: bool = l[i] == page; plate(x + 1, 453, 75, 23, PRESSED if on else FACE, on); text(x + 6, 457, "F%d" % (i + 1), "sans10", DK if on else LO); text(x + 25, 456, l[i], "sans12b" if on else "sans12"); hit(x, 452, 78, 26, open.bind(l[i]), true)
+		if _new(s, l[i]) > 0 and not on: box(x + 68, 455, 6, 6, RED)
 
 func _letters(s: SmallStation) -> Array:
 	var o := []
@@ -59,6 +62,7 @@ func _letters(s: SmallStation) -> Array:
 	o.append({"id": "club", "from": "Flying Club", "about": "Saturday circuits", "when": "Fri", "text": "Our pupils would like to practise again. Small planes, slow, and not all of them speak clearly. If one does not answer, look out of the window. Maybe the radio has failed."}); return o
 func _about(q: Dictionary) -> String: return "%d flights a day?" % q.flights if q.get("flights", 0) > 0 else "An offer"
 func _new(s: SmallStation, p: String) -> int:
+	if s.carefree: return 0
 	match p:
 		"Mail": return _letters(s).filter(func(l: Dictionary) -> bool: return not s.letters_read.has(l.id)).size()
 		"Repairs": return s.co.equipment.list().filter(func(e: Dictionary) -> bool: return e.model > 0 and e.condition < 50 or e.behind > 0).size()
@@ -69,19 +73,20 @@ func _starts(s: SmallStation) -> void:
 	box(0, 0, W, H, Color("0a0a0a")); var g := Color("c9c9c2"); var rows := [["Memory", "32 MB, good"], ["Disk", "2.1 GB, 310 MB free"], ["Battery", "%d%%, charging" % int((s.battery if s else 0.6) * 100)], ["Phone line", "found"], ["Clock", (_date(s) + ", " + SmallField.clock(s.field.t)) if s and s.co else "08:00"]]
 	text(24, 22, "Halvard 340C", "mono15b", Color.WHITE); var y := 62
 	for i in rows.size(): if boot > 0.5 + i * 0.55: text(24, y, rows[i][0], "mono15", g); text(150, y, rows[i][1], "mono15", g); y += 21
-	if boot > 3.4 and s and s.co: var late: bool = s.co.equipment.list().any(func(e: Dictionary) -> bool: return e.behind > 0); text(24, 180, "An update is waiting." if late else "No updates are waiting.", "mono15", YELLOW if late else g); text(24, 201, "You find it under Repairs (F7)." if late else "", "mono15", g)
+	if boot > 3.4 and s and s.co: var late: bool = not s.carefree and s.co.equipment.list().any(func(e: Dictionary) -> bool: return e.behind > 0); text(24, 180, "An update is waiting." if late else "No updates are waiting.", "mono15", YELLOW if late else g); text(24, 201, "You find it under Repairs (F7)." if late else "", "mono15", g)
 	if boot > 3.8: text(24, 250, "Starting Halvard Desk 2.1", "mono15b", Color.WHITE); box(24, 276, 400, 16, Color("0a0a0a"), g); for i in int(clampf((boot - 3.8) / 3.0, 0.0, 1.0) * 22.0): box(28 + i * 18, 280, 14, 8, g)
 	text(24, 446, "Made for one program at a time.", "mono15", Color("77776f"))
 
 # ------------------------------------------------------------------ F8
 func _menu(s: SmallStation) -> void:
-	plate(10, 34, 306, 408); text(20, 42, "Programs", "sans14b"); var about := {"Mail": "Letters and offers", "Money": "What came in, what went out", "Bank": "Borrow and pay back", "Build": "Make the airport bigger", "Weather": "Today and two days ahead", "Planes": "Who is near you", "Repairs": "Keep things working"}
-	for i in 7:
-		var k: String = KEYS[i]; var y := 66 + i * 53; var h := hit(14, y - 2, 298, 50, open.bind(k)); var on := over == h; var n := _new(s, k); if on: box(14, y - 2, 298, 50, BLUE)
+	plate(10, 34, 306, 408); text(20, 42, "Programs", "sans14b"); var about := {"Mail": "Letters and offers", "Money": "What came in, what went out", "Bank": "Borrow and pay back", "Build": "Make the airport bigger", "Weather": "Today and two days ahead", "Planes": "Who is near you", "Repairs": "Keep things working", "Today": "Who landed, who left"}; var l := keys()
+	for i in l.size() - 1:
+		var k: String = l[i]; var y := 66 + i * 53; var h := hit(14, y - 2, 298, 50, open.bind(k)); var on := over == h; var n := _new(s, k); if on: box(14, y - 2, 298, 50, BLUE)
 		_icon(22, y + 8, k); text(66, y + 6, k, "sans14b", Color.WHITE if on else DK); text(66, y + 25, about[k], "sans12", Color("dfe7ec") if on else SOFT)
 		if n > 0: box(268, y + 12, 36, 20, RED, DK); text(286, y + 14, str(n), "sans12b", Color.WHITE, "c")
 	plate(326, 34, 304, 408, PAPER, true); text(338, 42, "Good morning." if s.field.t < 43200.0 else "Good afternoon." if s.field.t < 64800.0 else "Good evening.", "sans18b"); var y := 76
 	for q: Array in [["The field closes", "21:00"], ["Landed and left today", str(s.field.marks.landings + s.field.marks.takeoffs)], ["Wind", s.field.wind()], ["Runway", s.field.rwy]]: text(338, y, q[0]); text(618, y, q[1], "sans12b", DK, "r"); box(338, y + 18, 280, 1, Color("cfcfc4")); y += 24
+	if s.carefree: text(338, y + 14, "Free play", "sans14b"); para(338, y + 38, "Nobody counts the money here. Everything on the island works, and it stays as you leave it.\n\nWhen the field has closed, your bed takes you to the next morning. Every day brings other planes and other weather.", 280); return
 	text(338, y + 14, "In the bank"); text(338, y + 30, m(s.co.s.cash), "sans24b", RED if s.co.s.cash < 0 else DK); text(618, y + 38, "You owe " + m(s.co.bank.debt()), "sans12", DK, "r"); y += 78
 	text(338, y, "Not done yet", "sans14b"); y += 24; var w := _to_do(s)
 	for q: Array in w.slice(0, 5): box(338, y + 1, 13, 13, Color.WHITE, DK); fit(360, y, q[0], 258, "sans12b", RED if q[1] else DK); hit(334, y - 2, 290, 20, open.bind(q[2])); y += 22
@@ -92,6 +97,15 @@ func _to_do(s: SmallStation) -> Array:
 	for l: Dictionary in _letters(s): if l.has("offer"): o.append(["%s waits for an answer" % l.from, false, "Mail"])
 	if s.co.growth.list().any(func(g: Dictionary) -> bool: return g.status == "open" and g.affordable): o.append(["You have money to build", false, "Build"])
 	return o
+
+# ------------------------------------------------------------------ free play: F1, who landed and who left
+func _today(s: SmallStation) -> void:
+	plate(10, 34, 408, 408, PAPER, true); text(22, 42, "Landed and left", "sans18b"); var l: Array = s.field.moves; var y := 74.0
+	for q: Dictionary in l.slice(-17): text(22, y, str(q.clock).left(5), "sans12", SOFT); text(76, y, q.callsign, "sans12b"); text(190, y, "landed" if q.landing else "took off"); text(406, y, "on time" if q.on_time else "%d minutes late" % maxi(roundi(float(q.late_s) / 60.0), 1), "sans12", GREEN if q.on_time else RED, "r"); y += 21
+	if l.is_empty(): text(22, y, "Nobody yet.", "sans12", SOFT)
+	plate(428, 34, 202, 408); text(440, 42, "The day so far", "sans14b"); y = 72.0; var k: Dictionary = s.field.marks
+	for q: Array in [["Landed", k.landings], ["Took off", k.takeoffs], ["On time", l.filter(func(m_: Dictionary) -> bool: return m_.on_time).size()], ["Flew around again", k.around], ["Too close", k.close], ["Still to come", s.still_to_come()]]: text(440, y, q[0]); text(618, y, str(int(q[1])), "sans12b", RED if q[0] == "Too close" and int(q[1]) > 0 else DK, "r"); box(440, y + 18, 178, 1, LO); y += 25
+	text(440, y + 16, "Day %d" % int(s.co.s.day), "sans14b"); para(440, y + 40, "%d planes on this island since you came." % (int(s.co.s.stats.movements) + l.size()), 176)
 
 # ------------------------------------------------------------------ F1
 func _mail(s: SmallStation) -> void:
@@ -239,6 +253,7 @@ func _repairs(s: SmallStation) -> void:
 
 func _icon(x: float, y: float, k: String) -> void:
 	match k:
+		"Today": box(x + 5, y + 4, 22, 24, PAPER, DK); for i in 4: box(x + 9, y + 9 + i * 4, 14, 1, DK)
 		"Mail": box(x + 2, y + 6, 28, 19, PAPER, DK); poly([Vector2(x + 2, y + 6), Vector2(x + 16, y + 17), Vector2(x + 29, y + 6)], DK)
 		"Money": box(x + 3, y + 8, 26, 16, Color("a9c29b"), DK); ring(Vector2(x + 16, y + 16), 5, DK)
 		"Bank": fill(PackedVector2Array([Vector2(x + 3, y + 11), Vector2(x + 16, y + 3), Vector2(x + 29, y + 11)]), PAPER, DK); box(x + 3, y + 23, 27, 4, PAPER, DK); for i in 3: box(x + 6 + i * 7, y + 12, 4, 11, PAPER, DK)

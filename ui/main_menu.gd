@@ -176,7 +176,7 @@ func _page_title() -> void:
 	if saved.has("day"): _strip(m, "Continue free play", saved_words(saved), "OPEN", UiKit.GOOD, func(): _resume(), 62.0)
 	if boss.has("day"): _strip(m, "Continue at the boss table", BossMenu.words(), "BOSS", UiKit.GOOD, func(): BossMenu.resume(self), 62.0)
 	if not done: _strip(m, "Your first shift", "Guided, about ten minutes", "START", UiKit.GOOD, func(): _launch(SCENARIOS[0]), 62.0)
-	_strip(m, "Free play", "Any desk you like, and no money to worry about", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
+	_strip(m, "Free play", "The big airport or the small island, and no money to worry about", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
 	_strip(m, "Shifts", "Eight set pieces, from calm to chaos", "SHIFT", UiKit.DEP, func(): show_page("shifts"), 62.0)
 	_strip(m, "How to play", "Controls and the four positions", "BRIEF", UiKit.ARR, func(): show_page("help"), 62.0)
 	_strip(m, "Guidebook", "Every desk, switch and problem explained", "BOOK", UiKit.ARR, func(): show_page("guide"), 62.0)
@@ -228,7 +228,7 @@ func _page_shifts() -> void:
 
 # ------------------------------------------------------------------ free play: an airport that never closes (core/freeplay.gd)
 func _page_setup() -> void:
-	_heading("Free play", "The airport is open day and night. Stay as long as you like, go home, come back.")
+	_heading("Free play", "The airport is open day and night. Stay as long as you like, go home, come back."); _which("setup")
 	var saved: Dictionary = Game.free.saved()
 	if _free.is_empty():
 		_free = {"hour": 8.5, "season": "autumn", "weather": "fair", "traffic": 0.45, "events": true, "day_speed": 4.0, "staffing": {&"DEL": "AI", &"GND": "AI", &"TWR": "PLAYER", &"APP": "AI"}}
@@ -243,6 +243,30 @@ func _page_setup() -> void:
 	else: go.custom_minimum_size.x = 640
 	go.pressed.connect(func(): Game.free.open(_setup.merged({"day": Almanac.start_day(_setup.season)}))); h.add_child(go)
 	_back("title")
+
+## Free play has two airports. The choice stands beside the heading, at the same place on both pages.
+func _which(now: String) -> void:
+	var s := UiKit.Seg.new([{"value": "setup", "label": "Big airport"}, {"value": "island", "label": "Small island"}], now, 17, 46); s.position = Vector2(384, 52); s.custom_minimum_size = Vector2(340, 46); s.size = s.custom_minimum_size
+	s.picked.connect(func(x: String) -> void: if x != _page_name: show_page.call_deferred(x)); page.add_child(s)
+
+var _isle := {"hour": 7.0, "weather": "fair", "planes": 1, "trouble": true, "full": true}
+func _page_island() -> void:
+	_heading("Free play", "One runway, one desk, and you do everything yourself. The island is saved when you leave."); _which("island"); var saved := SmallStation.saved(SmallStation.FREE); var v := _col(84, 164, 640, 12)
+	_lbl(v, "How many planes come. They come in waves, with quiet hours between them.", 15, UiKit.DIM); var n := UiKit.Seg.new([{"value": 0, "label": "A few"}, {"value": 1, "label": "Steady"}, {"value": 2, "label": "Many"}], _isle.planes, 16, 46); n.picked.connect(func(x: int) -> void: _isle.planes = x); v.add_child(n); _gap(v, 4)
+	_lbl(v, "Weather to start with. After that it changes by itself.", 15, UiKit.DIM)
+	var wx := UiKit.Seg.new([{"value": "clear", "label": "Clear"}, {"value": "fair", "label": "Fair"}, {"value": "overcast", "label": "Overcast"}, {"value": "rain", "label": "Rain"}, {"value": "mist", "label": "Morning mist"}], _isle.weather, 16, 46); wx.picked.connect(func(x: String) -> void: _isle.weather = x); v.add_child(wx); _gap(v, 4)
+	_lbl(v, "What stands on the island", 15, UiKit.DIM); var b := UiKit.Seg.new([{"value": true, "label": "Everything is built"}, {"value": false, "label": "As on the first day"}], _isle.full, 16, 46); b.picked.connect(func(x: bool) -> void: _isle.full = x); v.add_child(b); _gap(v, 4)
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); v.add_child(h); var hr := UiKit.Slide.new("Start", 0, 17); hr.lo = 7.0; hr.hi = 19.0; hr.step = 0.25; hr.value = _isle.hour; hr.fmt = func(x: float) -> String: return "%s, the field closes at 21:00" % UiKit.clock(x)
+	hr.changed.connect(func(x: float) -> void: _isle.hour = x); hr.custom_minimum_size = Vector2(476, 48); h.add_child(hr)
+	var t := UiKit.Btn.new("Emergencies", UiKit.Btn.NORMAL, 16, Vector2(150, 42)); t.on = _isle.trouble; t.pressed.connect(func() -> void: _isle.trouble = not _isle.trouble; t.on = _isle.trouble); h.add_child(t); _gap(v, 12)
+	var d := HBoxContainer.new(); d.add_theme_constant_override("separation", 8); v.add_child(d); var go := UiKit.Btn.new("Open the small tower", UiKit.Btn.PRIMARY, 20, Vector2(640 if saved.is_empty() else 316, 62)); go.sound = "confirm"
+	if not saved.is_empty():
+		var c := UiKit.Btn.new("Continue", UiKit.Btn.PRIMARY, 20, Vector2(316, 62)); c.note = "Day %d, %s" % [saved.day, SmallField.clock(saved.t) if saved.t > 0.0 else "morning"]; c.sound = "confirm"; d.add_child(c); go.kind = UiKit.Btn.NORMAL; go.note = "A new island replaces the saved one"
+		c.pressed.connect(func() -> void: if SmallMode.company(false, 0, SmallStation.FREE) == null: show_page("island"); _lbl(_col(84, 640, 640), "The saved island could not be read. Open a new one.", 17, UiKit.WARN, false, 640))
+	go.pressed.connect(_open_isle); d.add_child(go); _back("title")
+func _open_isle() -> void:
+	var o := _isle.duplicate(); if o.hour <= 7.0: o.hour = SmallDays.OPENS - 0.14
+	SmallMode.play(o)
 
 ## Where he works. A touch takes that desk and leaves the other one; "More than one desk" keeps those he has. There is always one, so the tower can always be opened.
 func _row_desks(v: Node) -> void:
@@ -411,6 +435,7 @@ func _page_pause() -> void:
 	var m := _col(84, 172, 500, 9)
 	_strip(m, "Back to the tower", "", "RESUME", UiKit.GOOD, func(): Game.set_paused(false), 56.0)
 	if Firm.live(): _pause_firm(m); return
+	if Game.small != null: _pause_small(m); return
 	if free: _strip(m, "Go home", "See your report, choose when you come back", "HOME", UiKit.WARN, func(): show_page("home"), 62.0); _strip(m, "The airport so far", "", "DAYS", UiKit.DEP, func(): show_page("days"), 56.0)
 	_strip(m, "How to play", "", "BRIEF", UiKit.ARR, func(): show_page("help"), 56.0)
 	_strip(m, "Guidebook", "", "BOOK", UiKit.ARR, func(): show_page("guide"), 56.0)
@@ -419,6 +444,11 @@ func _page_pause() -> void:
 	if free: _strip(m, "Leave", "The airport is saved", "MENU", UiKit.FAINT, func(): Game.to_menu(), 62.0); _pause_free(); return
 	_strip(m, "End shift", "See your report", "RELIEF", UiKit.WARN, func(): Game.end_shift(), 62.0)
 	_strip(m, "Leave without a report", "", "MENU", UiKit.FAINT, func(): Game.to_menu(), 56.0)
+
+## The small tower: the company or free play, both with a file; only a single shift has none
+func _pause_small(m: VBoxContainer) -> void:
+	var st: SmallStation = Game.small.station; _strip(m, "How to play", "", "BRIEF", UiKit.ARR, func(): show_page("help"), 56.0); _strip(m, "Guidebook", "", "BOOK", UiKit.ARR, func(): show_page("guide"), 56.0); _strip(m, "Settings", "", "SET", UiKit.ARR, func(): show_page("settings"), 56.0)
+	_strip(m, "Leave", "" if not st.days else "The island is saved" if st.carefree else "Your company is saved", "MENU", UiKit.FAINT, func(): Game.to_menu(), 62.0)
 
 ## The big airport of the company: nobody goes home here, he sleeps on floor 7
 func _pause_firm(m: VBoxContainer) -> void:

@@ -53,7 +53,7 @@ To remove the game, open **Settings**, **Apps**, **Installed apps**. It asks whe
 - **Your company:** you begin on an island with a tiny airport and do everything yourself from one desk. You earn money, build, repair and sleep. Then you buy the big tower across the bay, hire people, pay wages, open more runways and gates, and run it all from an office with a bedroom
 - **Four desks** in the top room of a tower, Delivery, Ground, Tower and Approach, each with five screens and real dials
 - **The boss table:** you run the whole airport from one curved desk: people, gates, repairs, runways and emergencies
-- **Free play** that never ends: the clock, the date and the weather move on, and the airport is saved
+- **Free play** that never ends: the clock, the date and the weather move on, and the airport is saved. Also on the small island, where you do everything yourself
 - A tower with seven floors to walk through, with power, computers, radios and machines that really work and fail
 - Different days, eight kinds of emergencies, and natural voices that work without the internet
 

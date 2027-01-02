@@ -95,7 +95,7 @@ func pages() -> void:
 	UiKit.spy = _heard; var was := tree.root.size
 	for s in [Vector2i(1600, 900), Vector2i(800, 600), Vector2i(3456, 2234), Vector2i(3440, 1080), Vector2i(640, 360)]:
 		tree.root.size = s; await frames(2); print("  window ", tree.root.size, " canvas ", menu.root.size)
-		for p in ["title", "shifts", "setup", "help", "settings"]: menu.show_page(p); await frames(4); fits()
+		for p in ["title", "shifts", "setup", "island", "help", "settings"]: menu.show_page(p); await frames(4); fits()
 		Updates.newest = {"version": "10.20.30", "mb": 1234}; menu.show_page("title"); await frames(4); fits(); ok(btn("Update to version 10.20.30") != null, "no update button on the start page")
 		for w in ["Downloading, 1234 of 1234 MB", "The game can't write to its folder. Click to try again", "Downloaded. The game closes and opens again by itself", "The setup can't start. Click for the download page", "About 3702 MB of free space are needed for a moment"]: Updates.words = w; menu.show_page("title"); await frames(2); fits()      # Windows
 		Updates.words = ""; Updates.newest = {}
