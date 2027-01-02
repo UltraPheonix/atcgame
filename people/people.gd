@@ -301,7 +301,7 @@ static func _level_of(place: Variant) -> StringName:
 	return {"ops": &"9", "break": &"8", "workshop": &"B", "plant": &"B", "servers": &"10", "out": &"out", "station": &"out", "terminal": &"out", "gate": &"out", "power": &"11", "racks": &"11", "desk:APP": &"11", "desk:SYS": &"11", "desk:FLOW": &"11"}.get(s, &"out" if s.begins_with("gate:") or s.begins_with("stand:") else &"12")
 
 static func level_of(p: Vector3) -> StringName:
-	return &"12" if p.y > 49.3 else (&"11" if p.y > 45.0 else (&"10" if p.y > 40.5 else (&"9" if p.y > 36.0 else (&"8" if p.y > 31.0 else &"B"))))
+	return &"12" if p.y > 49.3 else (&"11" if p.y > 45.0 else (&"10" if p.y > 40.5 else (&"9" if p.y > 36.0 else (&"8" if p.y > 31.0 else (&"7" if p.y > 26.7 else &"B")))))
 
 ## [where to stand, which way to look, what to look at]
 func _place(p: Coworker, place: Variant, lv: StringName) -> Array:
@@ -427,7 +427,7 @@ func plane_for(p: Coworker) -> Vector3:
 func light_at(q: Vector3) -> Vector3: return tower.light_at(q)
 ## Towards the windows; the closer they are, the more the light comes from one side.
 func window_at(q: Vector3) -> Vector3:
-	if q.y < 45.0 and level_of(q) != &"9" and level_of(q) != &"8": return Vector3.ZERO
+	if q.y < 45.0 and not level_of(q) in [&"9", &"8", &"7"]: return Vector3.ZERO
 	var v := Vector3(q.x, 0, q.z - 1.0); return (v / maxf(v.length(), 0.01) + Vector3(0, 0.15, 0)).normalized() * clampf(v.length() / 6.0, 0.15, 0.85)
 func lamp_at(p: Coworker) -> Vector3: return p.fwd() * 0.8 + Vector3(0, -0.5, 0)
 

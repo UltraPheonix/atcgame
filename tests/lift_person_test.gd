@@ -137,16 +137,16 @@ func _all_rides() -> void:
 ## Called while it stands on another floor.
 func _calls() -> void:
 	part("called from every stop while it is elsewhere")
-	for l: StringName in [&"10", &"9", &"8", &"B", &"11"]:
+	for l: StringName in [&"10", &"9", &"8", &"7", &"B", &"11"]:
 		await stairs(l); await walk(-4.95, 3.05); check(lift.at != l, "it is already on " + l); if not await call_and_enter(l): continue
-		var away: StringName = {&"10": &"8", &"9": &"B", &"8": &"10", &"B": &"9", &"11": &"9"}[l]; if await ride(away): await leave()
+		var away: StringName = {&"10": &"8", &"9": &"B", &"8": &"10", &"7": &"11", &"B": &"7", &"11": &"9"}[l]; if await ride(away): await leave()
 	where = "sent away, then called back"; await stairs(&"10"); if await call_and_enter(&"10"):
 		if await use(lift.buttons[&"8"], "the button for 8"): await walk(-5.15, 3.0)                 # pressed and got out again
 		check(await until(func() -> bool: return lift.at == &"8" and lift.state == "open", 20.0), "the empty lift does not go"); check(fl.level == &"10", "went along although outside"); safe("outside"); if await call_and_enter(&"10"): await leave()
 
 func _shut() -> void:
 	part("shut doors are shut")
-	for l: StringName in [&"11", &"10", &"9", &"8", &"B"]:
+	for l: StringName in [&"11", &"10", &"9", &"8", &"7", &"B"]:
 		await stairs(l); await walk(-5.15, 3.2); if not await until(func() -> bool: return lift.state == "shut" or lift.at != l, 25.0): check(false, "doors never shut on " + l)
 		await walk(-5.15, 4.9, 2.0, false); check(loc().z < 4.0, "walked through the shut doors on %s" % l); safe("in front of the shut doors on " + l); await walk(-5.15, 3.0)
 

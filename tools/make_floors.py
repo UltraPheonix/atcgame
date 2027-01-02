@@ -1,6 +1,6 @@
-"""Builds the floors below the cab and the radar room: 10 (computers), 9 (monitoring centre), 8 (break room), B (plant hall), the lift, the
+"""Builds the floors below the cab and the radar room: 10 (computers), 9 (monitoring centre), 8 (break room), 7 (office and bedroom), B (plant hall), the lift, the
 landing on 11, and the roof deck. Same kit, props and materials as tools/make_tower.py, with its own light bake.
-   python3 tools/make_floors.py [--only=9,8,lift] [--samples=64] [--nobake] [--tex]     -> assets/floors/*.glb, assets/floors/print.png, floors/layout.gd
+   python3 tools/make_floors.py [--only=9,8,lift] [--samples=64] [--nobake] [--rough] [--tex]     -> assets/floors/*.glb, assets/floors/print.png, floors/layout.gd
 Coordinates as in the tower: x east, z south, y up, metres from Airport.TOWER_POS. The plan is in ROOMS.md."""
 import json, math, os, random, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,19 +15,20 @@ from make_floors_print import RECT3, SIZE3, draw_atlas
 ROOT = mt.ROOT; sc = mt.sc; OUT = mt.OUT; pic, panel, spot, collide, g3 = mt.pic, mt.panel, mt.spot, mt.collide, mt.g3
 I.setup(vars(mt)); P.pic = pic
 R = random.Random(9)
-Y = {"10": 41.2, "9": 36.9, "8": 32.6, "B": -36.0, "11": 45.5}
+Y = {"10": 41.2, "9": 36.9, "8": 32.6, "7": 28.3, "B": -36.0, "11": 45.5}
 A = 7.20                                     # inner face of the outer wall
 W = .06                                      # half a partition
 LIFT_X, STAIR_X, LZ = -5.15, -3.2, 4.05      # lift and stairs doors in the wall z 4.05
 LW, LH = .92, 2.10
 CAR = (-5.78, -4.53, 4.17, 5.62, 2.30)       # inside of the cabin: x0, x1, z0, z1, height
-WIN = {"9": (1.25, 2.35), "8": (.85, 2.45)}
+WIN = {"9": (1.25, 2.35), "8": (.85, 2.45), "7": (.85, 2.45)}
 # windows: face -> [(t0, t1)]; face 90 looks east (t runs south), face 270 looks west (t runs north), 135 south-east
 PANES = {"9": {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]},
-         "8": {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 0: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]}}
+         "8": {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 0: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]},
+         "7": {270: [(-2.70, -1.62), (-1.18, 2.70)], 0: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]}}      # the north-west wall of the office carries the big screen
 mt.PSIZE.update({"mon_net": (.68, .425), "mon_power": (.74, .41625), "mon_cam": (.74, .4625), "mon_airport": (.72, .45), "mon_log": (.56, .35), "mon_sys": (.56, .35), "mon_list": (.56, .35), "mon_load": (.56, .35), "mon_cam2": (.56, .35), "mon_cam3": (.56, .35),
     "mon_wx": (.4667, .35), "mon_field": (.56, .35), "mon_line": (.24, .18), "vid_air": (2.56, .72), "vid_status": (2.56, .72), "vid_cctv": (1.28, .72), "vid_rwy": (1.28, .72), "vid_arr": (1.28, .72), "vid_wind": (1.28, .72),
-    "brief_wall": (2.0, 1.125), "arch_tape": (.62, .3875), "break_tv": (1.3, .73125), "train_desk": (.68, .425)})
+    "brief_wall": (2.0, 1.125), "arch_tape": (.62, .3875), "break_tv": (1.3, .73125), "train_desk": (.68, .425), "firm_money": (.60, .3375), "firm_people": (.60, .3375), "firm_wall": (2.40, 1.0125)})
 mt.ALBEDO.update({"lino": .30, "ceil_night": .12, "print3": .55, "oak_mid": .28, "soffit": .42, "felt_night": .02, "tile": .3, "leather_green": .06, "leather_tan": .16, "velvet": .06, "cabinet_green": .12, "wool": .2, "terracotta": .2, "oak_dark": .1, "concrete": .38, "strip_amber": .45, "fabric_blue": .12, "metal_dark": .07, "steel": .4})
 C8 = math.cos(math.radians(22.5)); OCTO = [(A / C8 * math.cos(math.radians(22.5 + 45 * i)), A / C8 * math.sin(math.radians(22.5 + 45 * i))) for i in range(-4, 4)]
 DOORS = {}; SITS = {}
@@ -209,10 +210,10 @@ def stairs_door(m, up, down, lit=True):
         sc.rbox((.22, .05, .045), .008, "metal_light", T(-w / 2 + .20, h - .06, .028), .003, tess=0)
 
 def lobby(lv, names, H=3.0):
-    """Lift lobby of floors 8 to 10. names: big room, south-east room, small room."""
+    """Lift lobby of floors 7 to 10. names: big room, south-east room, small room."""
     poly = cut(OCTO, x1=1 - W, z0=1.4 + W, z1=LZ); holes = [((LIFT_X - LW / 2, LZ), (LIFT_X + LW / 2, LZ), 0, LH, "door"), ((-1.6, 1.4), (-.4, 1.4), 0, 2.12, "door"), ((1, 2.25), (1, 3.15), 0, 2.12, "door"), ((-1.1, LZ), (-.1, LZ), 0, 2.12, "door")] + (pane_holes(lv) if lv in WIN else [])
     TESS[0] = .20; hflat(poly, 0, "laminate" if lv == "10" else "carpet"); room(poly, H, None, "soffit", "plaster", holes=holes)
-    lift_front(); call_plate(); stairs_door(T(STAIR_X, 0, LZ) @ RY(180), {"8": "9", "9": "10", "10": "11"}[lv], {"8": "B", "9": "8", "10": "9"}[lv])
+    lift_front(); call_plate(); stairs_door(T(STAIR_X, 0, LZ) @ RY(180), {"7": "8", "8": "9", "9": "10", "10": "11"}[lv], {"7": "B", "8": "7", "9": "8", "10": "9"}[lv])
     with sc.at(T(0, 0, LZ) @ RY(180)):                 # looking north, x runs west
         p3("directory", .40, T(4.02, 1.55, .010)); frame(sc, .40, h3("directory", .40), .012, .014, "brass", T(4.02, 1.55, .008), .003, .004, back=True, tess=0); spot("directory", T(4.02, 1.55, .012), w=.40, h=h3("directory", .40))
         p3("lv_" + lv, .46, T(2.12, 1.62, .012)); sc.box((.50, h3("lv_" + lv, .46) + .04, .012), "oak_dark", T(2.12, 1.62, .005), .003, tess=0)
@@ -308,8 +309,8 @@ def bench_window(h, t0, t1, id, words="Sit by the window"):
             fixed_seat("%s%d" % (id, i), T(a + w / 2, 0, -6.86), words, 1.16, (0, 0, -.78))
         P.cushion(sc, T(t0 + .25, .66, -7.03) @ RX(-14) @ RZ(6), "fabric_warm"); P.cushion(sc, T(t1 - .28, .655, -7.03) @ RX(-14) @ RZ(-9), "wool"); collide((t0, -.2, -7.2), (t1, .49, -6.67))
 
-def fern(x, z, h=1.25, seed=3, pot="terracotta", mat="leaf2"):
-    with sc.at(T(x, 0, z)): I.leafy(sc, T(0, .32, 0), h, 15, .50, mat, .20, .40, seed); sc.lathe([(0, 0), (.17, 0), (.18, .01), (.225, .36), (.215, .375), (.195, .36), (.18, .31), (0, .31)], pot, None, 36, tess=.12); sc.lathe([(0, .335), (.19, .33)], "soil", None, 24, tess=0); collide((-.2, 0, -.2), (.2, 1.0, .2))
+def fern(x, z, h=1.25, seed=3, pot="terracotta", mat="leaf2", fine=True):
+    with sc.at(T(x, 0, z)): I.leafy(sc, T(0, .32, 0), h, 15, .50, mat, .20, .40, seed, fine); sc.lathe([(0, 0), (.17, 0), (.18, .01), (.225, .36), (.215, .375), (.195, .36), (.18, .31), (0, .31)], pot, None, 36, tess=.12); sc.lathe([(0, .335), (.19, .33)], "soil", None, 24, tess=0); collide((-.2, 0, -.2), (.2, 1.0, .2))
 
 def pendant(x, z, H, y=1.62, r=.17, watt=5.0, mat="enamel_green"):
     """Enamel lamp hanging over a table."""
@@ -576,6 +577,385 @@ def lockers8():
     with sc.at(T(1 - W, 0, 0) @ RY(-90)): sc.boxa((4.74, 2.02, 0), (6.76, 2.06, .22), "oak_mid", .004, tess=.3); I.strip(sc, (4.80, 2.016, .19), (6.70, 2.016, .19), .024, power=10.0, mat="downlight", chan="g")      # over the coats
 
 
+# ================================================================== level 7: the office of the company, a bedroom, a bathroom
+def herringbone(poly, w=.115, q=6, y=.004, mats=("oak", "oak_mid", "oak_mid")):
+    """Oak blocks laid crosswise under 45 degrees, with a border of walnut along the walls. q: length of a block in widths."""
+    def inside(pts, a, b):                             # the part of a convex polygon on the right of the line from a to b
+        out = []; side = lambda p: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+        for p, r in zip(pts, pts[1:] + pts[:1]):
+            sp, sr = side(p), side(r)
+            if sp >= 0: out.append(p)
+            if (sp >= 0) != (sr >= 0): t = sp / (sp - sr); out.append((p[0] + (r[0] - p[0]) * t, p[1] + (r[1] - p[1]) * t))
+        return out
+    n = len(poly); E = [(Vector(poly[i]), (Vector(poly[(i + 1) % n]) - Vector(poly[i])).normalized()) for i in range(n)]; inner = []
+    for i in range(n):                                 # the same outline, .17 further in
+        (p, d), (r, e) = E[i - 1], E[i]; p = p + Vector((-d.y, d.x)) * .17; r = r + Vector((-e.y, e.x)) * .17; k = d.x * e.y - d.y * e.x; t = ((r.x - p.x) * e.y - (r.y - p.y) * e.x) / k; inner.append((p.x + d.x * t, p.y + d.y * t))
+    for i in range(n):
+        p, d = E[i]; m = T(p.x, 0, p.y) @ RY(math.degrees(math.atan2(-d.y, d.x))); k = m.inverted(); sc.push(m); pts = [k @ Vector((a, 0, b)) for a, b in (poly[i], poly[(i + 1) % n], inner[(i + 1) % n], inner[i])]; hflat([(v.x, v.z) for v in pts], y, "oak_dark", tess=.32); sc.pop()
+    rot = RY(45); back = rot.inverted(); pts = [back @ Vector((a, 0, b)) for a, b in inner]; loc = [(v.x / w, v.z / w) for v in pts]; lo, hi = math.floor(min(min(p) for p in loc)), math.ceil(max(max(p) for p in loc)); sc.push(rot)
+    for r in range(lo, hi):
+        for k in range((lo - hi) // (2 * q) - 2, (hi - lo) // (2 * q) + 3):
+            for x0, x1, z0, z1 in ((r + 2 * q * k, r + 2 * q * k + q, r, r + 1), (r, r + 1, r - 2 * q + 1 + 2 * q * k, r - q + 1 + 2 * q * k)):
+                g = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+                for a, b in zip(loc, loc[1:] + loc[:1]):
+                    if len(g) > 2: g = inside(g, a, b)
+                if len(g) > 2: ox, oz = R.uniform(0, 3), R.uniform(0, 3); sc.push(T(-ox, 0, -oz)); hflat([(a * w + ox, b * w + oz) for a, b in g], y, R.choice(mats), tess=.8); sc.pop()
+    sc.pop()
+
+def wainscot(m, x0, x1, h=.815, step=.72, mat="oak_dark"):
+    """Walnut panelling up to the window sills. m: frame of a wall, x along it, +z into the room."""
+    with sc.at(m):
+        n = max(1, round((x1 - x0) / step)); w = (x1 - x0) / n; f = h - .195; y = .11 + f / 2
+        I.slat(sc, (x1 - x0, .11, .024), mat, T((x0 + x1) / 2, .055, .014), .003, tess=.6); I.slat(sc, (x1 - x0, .063, .018), mat, T((x0 + x1) / 2, h - .0535, .011), .002, tess=.6); I.slat(sc, (x1 - x0, .024, .046), mat, T((x0 + x1) / 2, h - .012, .023), .005, tess=.6)
+        for i in range(n + 1): a, b = max(x0, x0 + i * w - .036), min(x1, x0 + i * w + .036); I.slat(sc, (f, b - a, .018), mat, T((a + b) / 2, y, .011) @ RZ(90), .002, tess=.6)
+        for i in range(n): c = x0 + (i + .5) * w; I.slat(sc, (f, w - .07, .006), mat, T(c, y, .004) @ RZ(90), 0, tess=.6); I.slat(sc, (f - .11, w - .18, .012), mat, T(c, y, .011) @ RZ(90), .006, tess=.6)
+
+def cornice(m, x0, x1, H=3.0):
+    with sc.at(m): sc.boxa((x0, H - .10, 0), (x1, H, .022), "plaster_dark", .004, seg=1, tess=.5); sc.boxa((x0, H - .045, 0), (x1, H, .060), "plaster_dark", .010, tess=.5)
+
+def sconce(m, watt=2.6):
+    """Wall light: a small linen shade on a brass arm."""
+    with sc.at(m):
+        sc.rbox((.078, .21, .014), .030, "brass", T(0, 0, .007), .003, 1, tess=0); sc.tube(smooth([(0, -.04, .012), (0, -.075, .055), (0, -.06, .105), (0, .01, .115)], 5), .0055, "brass", seg=8, tess=0); sc.lathe([(0, 0), (.022, 0), (.026, .006), (.010, .012), (.008, .05), (0, .05)], "brass", T(0, -.005, .115), 20, tess=0)
+        for p in ([(.082, .02), (.058, .20)], [(.0565, .20), (.0805, .02)]): sc.lathe(p, "linen", T(0, 0, .115), 24, tess=.10)
+        OUT["SHADES"].append(P.wpos(sc, 0, .115, .115) + [watt])
+
+def big_rug(m, w, d, field="rug_light", border="fabric_petrol", line="rug"):
+    """Woven rug with a broad border and a thin line inside it."""
+    with sc.at(m):
+        for a, h, c in ((0, .0100, border), (.34, .0106, line), (.40, .0112, border), (.46, .0118, field)): sc.box((w - a, h, d - a), c, T(0, .0062, 0), .002, 1, tess=.34)
+        for x in (-1, 1): sc.quads([[(x * (w / 2 + .046), .0015, z + .009), (x * w / 2, .0035, z + .009), (x * w / 2, .0035, z), (x * (w / 2 + .046), .0015, z)][::-1 if x > 0 else 1] for z in [-d / 2 + .016 + i * .030 for i in range(int((d - .03) / .030))]], "linen", None, tess=0)
+
+def curtain(t0, t1, y1=2.66, n=6, mat="linen", seed=1, z=-(A - .115)):
+    """Curtain that hangs in folds from the rail; in the frame of an outer wall, pushed together between t0 and t1."""
+    rr = random.Random(seed); ph = [rr.uniform(0, 6.3) for _ in range(4)]
+    def f(u, v): a = u * n * math.tau; k = .55 + .6 * v; return (t0 + (t1 - t0) * (u + .012 * math.sin(a * .5 + ph[0]) * v), y1 - (y1 - .025) * v, z + (.036 * math.sin(a + ph[1]) + .012 * math.sin(a * .37 + ph[2] + v * 1.5)) * k)
+    sc.surf(f, n * 7, 3, mat, None, .005, tess=0, smooth=80); [sc.tube([(t0 + (t1 - t0) * (i + .5) / n + .016 * math.cos(k), y1 + .022 + .016 * math.sin(k), z) for k in [j * math.tau / 8 for j in range(8)]], .0024, "brass", seg=4, closed=True, tess=0) for i in range(n)]
+
+def rail(t0, t1, y=2.685, z=-(A - .115)):
+    sc.rod((t0, y, z), (t1, y, z), .011, "brass", 14, tess=.4); [sc.lathe([(0, 0), (.016, .004), (.020, .018), (.012, .034), (0, .038)], "brass", T(t, y, z) @ RZ(s), 12, tess=0) for t, s in ((t0, 90), (t1, -90))]; [(sc.rod((t, y, z), (t, y, -A), .006, "brass", 8, tess=0), sc.cyl(.022, .006, "brass", T(t, y, -A + .004) @ RX(90), 12, 0, tess=0)) for t in (t0 + .05, (t0 + t1) / 2, t1 - .05)]
+
+def guest_chair(m, mat="leather_green"):
+    """Upholstered chair with arms on a walnut frame; the sitter looks along -z."""
+    with sc.at(m):
+        for s in (-1, 1):
+            x = s * .285; beam(sc, (x, 0, -.245), (x, .645, -.205), .034, .038, "oak_dark", (1, 0, 0)); beam(sc, (x, 0, .300), (x, .645, .225), .034, .038, "oak_dark", (1, 0, 0)); sc.boxa((x - .030, .640, -.265), (x + .030, .666, .275), "oak_dark", .009, tess=.3); beam(sc, (x * .90, .40, .205), (x * .90, .955, .310), .030, .036, "oak_dark", (1, 0, 0))
+        sc.boxa((-.272, .335, -.235), (.272, .385, .245), "oak_dark", .005, tess=.3); sc.boxa((-.262, .375, -.265), (.262, .475, .215), mat, .038, seg=4, tess=.14); sc.box((.46, .44, .070), mat, T(0, .735, .247) @ RX(10.5), .030, 4, tess=.14); sc.box((.53, .040, .040), "oak_dark", T(0, .965, .312) @ RX(10.5), .008, tess=0)
+        collide((-.31, 0, -.27), (.31, .47, .30)); collide((-.31, .47, .19), (.31, .98, .34))
+
+def chesterfield(m, w=2.15, mat="leather_tan", id=None, words="Sit on the sofa"):
+    """Old leather sofa with rolled arms and a buttoned back; the sitter looks along -z."""
+    with sc.at(m):
+        h = w / 2; b = w - .36; sc.boxa((-h + .03, .10, -.38), (h - .03, .27, .40), mat, .022, seg=3, tess=.12); [sc.lathe([(0, 0), (.022, 0), (.034, .03), (.030, .07), (.040, .10), (0, .10)], "oak_dark", T(x, 0, z), 20, tess=0) for x in (-h + .11, 0, h - .11) for z in (-.31, .33)]
+        for i in range(3): x = -b / 2 + (i + .5) * b / 3; sc.boxa((x - b / 6 + .003, .262, -.41), (x + b / 6 - .003, .435, .215), mat, .048, seg=4, tess=.11)
+        for s in (-1, 1):
+            x = s * (h - .095); sc.boxa((x - .075, .20, -.385), (x + .075, .60, .36), mat, .03, seg=3, tess=.12); sc.rod((x, .605, -.395), (x, .605, .40), .092, mat, 26, .012, tess=.14)
+            sc.tube([(x + .070 * math.cos(a), .605 + .070 * math.sin(a), -.3955) for a in [i * math.tau / 24 for i in range(24)]], .0042, "brass", seg=6, closed=True, tess=0)
+        sc.box((w - .30, .44, .12), mat, T(0, .46, .315) @ RX(7), .02, 2, tess=.14); sc.rod((-h + .05, .655, .365), (h - .05, .655, .365), .092, mat, 26, .012, tess=.14)
+        N = 11; knots = [(-b / 2 + (i + (.5 if r % 2 == 0 else 1.0)) * b / N, .47 + r * .085) for r in range(3) for i in range(N - r % 2)]
+        def f(u, v):                                   # the buttoned front of the back: every button pulls the leather in
+            x, y = -b / 2 + b * u, .40 + .29 * v; pull = max([math.exp(-((x - a) ** 2 + (y - c) ** 2) / .0011) for a, c in knots]); edge = min(1, 9 * min(u, 1 - u)); return (x, y, .222 + .30 * (y - .40) * .42 - .030 * edge * (1 - .95 * pull) * (.6 + .4 * math.sin(v * math.pi)))
+        sc.surf(f, 66, 10, mat, None, tess=0, smooth=80, flip=True); [sc.lathe([(.011, 0), (.009, .005), (0, .007)], mat, T(a, c, .224 + .126 * (c - .40)) @ RX(-90), 8, tess=0) for a, c in knots]
+        P.cushion(sc, T(-h + .40, .60, .03) @ RX(-22) @ RZ(9), "fabric_petrol"); P.cushion(sc, T(h - .41, .595, .03) @ RX(-22) @ RZ(-8), "wool"); collide((-h, 0, -.42), (h, .45, .46)); collide((-h, .45, .20), (h, .76, .46)); [collide((s * (h - .19), .45, -.40), (s * h, .70, .40)) for s in (-1, 1)]
+        if id: [fixed_seat("%s%d" % (id, i), T(-b / 2 + (i + .5) * b / 3, 0, -.06), words, stand=((.58 if i == 1 else 0), 0, .75)) for i in range(3)]
+
+def armchair(m, mat, id):
+    """Round armchair; the sitter looks along -z, which is where the chair is open."""
+    I.tub_chair(sc, m @ RY(180), mat); fixed_seat(id, m @ T(0, 0, -.05), "Sit in the armchair", 1.08)
+
+def bank_lamp(m, watt=4.5):
+    """Brass desk lamp with a green glass shade, like the one that stood by the bed in the small tower."""
+    with sc.at(m):
+        sc.rbox((.19, .12, .020), .035, "brass", T(0, .010, 0) @ RX(-90), .006, 3, tess=0); sc.lathe([(.020, .02), (.010, .035), (.008, .15), (.014, .165), (.008, .18), (.007, .335), (0, .345)], "brass", None, 18, tess=0)
+        def f(r, e): return lambda u, v: ((u - .5) * .27, .300 + r * .80 * math.sin(math.radians(-8 + 196 * v)) * (1 - .30 * abs(2 * u - 1) ** e), r * math.cos(math.radians(-8 + 196 * v)) * (1 - .30 * abs(2 * u - 1) ** e))
+        sc.surf(f(.068, 8), 16, 16, "glass_green", None, tess=0, smooth=80); sc.surf(f(.065, 8), 16, 16, "plastic_white", None, tess=0, smooth=80, flip=True); sc.rod((-.10, .315, 0), (.10, .315, 0), .011, "lamp_glow", 12, tess=0); sc.lathe([(0, 0), (.008, 0), (.010, .008), (0, .016)], "brass", T(0, .350, 0), 14, tess=0); sc.tube([(.05, .30, .03), (.05, .25, .032), (.05, .20, .032)], .0012, "brass", seg=5, tess=0)
+        OUT["LAMPS"].append(P.wpos(sc, 0, .262, .012) + [watt])
+
+def stand_pic(m, n, w, mat="brass"):
+    """Small framed photograph that stands on a desk or a shelf."""
+    h = h3(n, w)
+    with sc.at(m @ RX(-13)): sc.box((w + .028, h + .028, .012), mat, T(0, h / 2 + .014, 0), .003, tess=0); p3(n, w, T(0, h / 2 + .014, .0068))
+    sc.rod(m @ Vector((0, .5 * h, -.02)), m @ Vector((0, .003, -.075)), .003, "brass", 8, tess=0)
+
+def owner_desk():
+    """The desk of the company: walnut, two stacks of drawers, a green leather top; two screens. The owner sits at +z."""
+    H = .76; TESS[0] = .15
+    sc.prism(rrect(2.26, 1.02, .05, 5), .040, "oak_dark", T(0, H - .020, 0) @ RX(-90), .010, 3); sc.prism(rrect(2.16, .92, .03, 4), .022, "oak_dark", T(0, H - .051, 0) @ RX(-90), .006); sc.prism(rrect(1.46, .54, .018, 4), .003, "leather_green", T(0, H + .0008, .175) @ RX(-90), .001); frame(sc, 1.46, .54, .006, .003, "brass", T(0, H + .0012, .175) @ RX(-90), .018, .0015, .0006, back=False, tess=0)
+    for s in (-1, 1):
+        x = s * .83; sc.boxa((x - .23, .07, -.41), (x + .23, H - .062, .41), "oak_dark", .004); sc.boxa((x - .245, 0, -.425), (x + .245, .078, .425), "oak_dark", .008)
+        for y0, y1 in ((.092, .335), (.345, .520), (.530, .688)):
+            I.slat(sc, (.424, y1 - y0, .018), "oak_dark", T(x, (y0 + y1) / 2, .414), .004, tess=.35); c = (y0 + y1) / 2 + .02; sc.tube(smooth([(x - .055, c, .424), (x - .055, c - .006, .446), (x, c - .020, .452), (x + .055, c - .006, .446), (x + .055, c, .424)], 4), .0045, "brass", seg=8, tess=0); [sc.cyl(.011, .004, "brass", T(x + k * .055, c, .425) @ RX(90), 14, .001, tess=0) for k in (-1, 1)]
+        I.slat(sc, (.48, .33, .012), "oak_dark", T(x, .385, -.415) @ RZ(90), .006, tess=.35); I.slat(sc, (.48, .62, .012), "oak_dark", T(x + s * .234, .385, 0) @ RY(90) @ RZ(90), .006, tess=.35)
+    sc.boxa((-.61, .10, -.345), (.61, H - .060, -.320), "oak_dark", .003); [I.slat(sc, (.48, .52, .012), "oak_dark", T(k * .295, .385, -.349) @ RZ(90), .006, tess=.35) for k in (-1, 1)]; sc.boxa((-.590, .652, .36), (.590, H - .064, .424), "oak_dark", .003); [sc.cyl(.009, .018, "brass", T(k * .28, .675, .433) @ RX(90), 14, .003, tess=0) for k in (-1, 1)]
+    for p, x, a in (("firm_money", -.327, 9), ("firm_people", .327, -9)):
+        with sc.at(T(x, H + .270, -.165) @ RY(a)): panel(p, RX(-6), .011, .020, housing=.026); sc.rbox((.25, .17, .010), .030, "metal_dark", T(0, -.264, -.055) @ RX(-90), .003, tess=0); sc.boxa((-.024, -.262, -.092), (.024, .03, -.070), "metal_dark", .005, tess=0)
+    with sc.at(T(0, H, 0)):
+        P.keyboard(sc, T(-.03, .002, .27)); P.trackball(sc, T(.27, .002, .27)); P.phone(sc, T(-.86, 0, .10) @ RY(18)); spot("phone_OFFICE", T(-.86, .06, .10)); P.papers(sc, T(-.94, 0, -.29) @ RY(4)); bank_lamp(T(.93, 0, -.27) @ RY(-14)); P.mug(sc, T(.64, 0, .28), "marker_blue", 205); P.pad(sc, T(.88, 0, .20) @ RY(-9), "paper", .20); P.pen(sc, T(.90, .007, .23) @ RY(38), "marker_blue"); I.penpot(sc, T(.70, 0, -.02), "brass"); I.glasses(sc, T(-.56, 0, .30) @ RY(200)); stand_pic(T(-.73, 0, -.10) @ RY(20), "oldroom", .15)
+        sc.prism([(-.045, 0), (.045, 0), (.012, .070), (-.012, .070)], .35, "oak_dark", T(0, 0, -.43) @ RY(90), .003, tess=0); I.pic2(sc, "nameplate", .32, T(0, .037, -.4604) @ RY(180) @ RX(-25.2))
+    collide((-1.13, 0, -.51), (1.13, H, .51)); collide((-.66, H, -.30), (.66, H + .44, -.215)); seat("OFFICE", T(), idle=(.62, 1.50, -28), pitch=-3)
+
+def low_cupboard(x0, x1, H=.72, D=.44, n=4, mat="oak_dark"):
+    """Low cupboard against a wall (z = 0, +z into the room) with brass knobs."""
+    w = (x1 - x0) / n; sc.boxa((x0, .07, .01), (x1, H - .03, D - .02), mat, .004); sc.boxa((x0 - .012, H - .032, 0), (x1 + .012, H, D + .012), mat, .007, tess=.14); sc.boxa((x0 + .03, 0, .02), (x1 - .03, .08, D - .07), "rubber", 0); collide((x0, -.2, 0), (x1, H, D))
+    for i in range(n): a = x0 + (i + .5) * w; I.slat(sc, (H - .135, w - .008, .018), mat, T(a, .085 + (H - .135) / 2, D - .012) @ RZ(90), .003, tess=.4); I.slat(sc, (H - .25, w - .11, .008), mat, T(a, .085 + (H - .135) / 2, D - .001) @ RZ(90), .004, tess=.4); sc.lathe([(0, 0), (.006, 0), (.006, .010), (.013, .016), (.012, .023), (0, .026)], "brass", T(a + (w / 2 - .035) * (1 if i % 2 == 0 else -1), H * .62, D - .003) @ RX(90), 14, tess=0)
+
+CLOTH = ("book_green", "leather_tan", "fabric_blue", "leather_green", "rug", "linen", "fabric_dark", "leather", "fabric_petrol", "book_green", "wool", "leather_tan")
+def book_run(x0, x1, y, z, seed, hi=.28, lean=True):
+    """Old and new books side by side from x0 to x1 on a board at height y; z: where their backs stand."""
+    rr = random.Random(seed); x = x0
+    while x < x1 - .02:
+        w = min(rr.uniform(.020, .052), x1 - x); h = hi * rr.uniform(.70, 1.0); d = rr.uniform(.15, .19); c = rr.choice(CLOTH); last = lean and x + w > x1 - .06; q = T(x + w / 2 + (.03 if last else 0), y + h / 2 - (.002 if last else 0), z - d / 2) @ RZ(-9 if last else 0); sc.box((w - .0015, h, d), c, q, .0035, 1, tess=0)
+        if rr.random() < .55: sc.quads([[(-w / 2 + .001, k * h, 0), (w / 2 - .001, k * h, 0), (w / 2 - .001, k * h + .0035, 0), (-w / 2 + .001, k * h + .0035, 0)] for k in (.34, .28, -.36)], "brass", q @ T(0, 0, d / 2 + .0006), tess=0)
+        x += w
+
+def cup(m, s=1.0):
+    """A silver cup for something somebody was proud of."""
+    with sc.at(m @ S(s)): sc.boxa((-.045, 0, -.045), (.045, .045, .045), "oak_dark", .004, tess=0); sc.lathe([(.030, .045), (.032, .052), (.010, .066), (.008, .095), (.022, .110), (.048, .150), (.056, .205), (.052, .205), (.044, .155), (0, .120)], "brass", None, 20, tess=0); [sc.tube(smooth([(k * .050, .190, 0), (k * .084, .192, 0), (k * .078, .150, 0), (k * .040, .138, 0)], 5), .0035, "brass", seg=7, tess=0) for k in (-1, 1)]
+
+def bookcase(x0, L, bays=3, H=2.42, D=.34):
+    """Walnut bookcase over cupboards, as wide as the wall allows, with a line of light under its crown."""
+    low_cupboard(x0, x0 + L, .66, D + .09, bays * 2); w = L / bays; ys = [.66, 1.03, 1.40, 1.77]; top = H - .16; sc.boxa((x0, .66, .002), (x0 + L, top, .014), "oak_dark", 0, tess=.2)
+    for i in range(bays + 1): x = x0 + i * w; I.slat(sc, (top - .66, .032, D), "oak_dark", T(min(max(x, x0 + .016), x0 + L - .016), (.66 + top) / 2, D / 2) @ RZ(90), .003, tess=.2)
+    for y in ys[1:] + [top]: I.slat(sc, (L - .03, .026, D - .01), "oak_dark", T(x0 + L / 2, y - .013, D / 2), .003, tess=.18)
+    sc.boxa((x0 - .01, top, 0), (x0 + L + .01, H - .05, D + .015), "oak_dark", .004, tess=.25); sc.boxa((x0 - .035, H - .05, 0), (x0 + L + .035, H, D + .045), "oak_dark", .010, tess=.25); I.strip(sc, (x0 + .05, top - .028, D - .03), (x0 + L - .05, top - .028, D - .03), .010, power=6.0); collide((x0, .6, 0), (x0 + L, H, D))
+    return ys, w
+
+def owner_shelf(x0, L):
+    ys, w = bookcase(x0, L); z = .265; b = lambda i, a: x0 + i * w + .03 + a * (w - .06)
+    for i, j, a, c, sd in ((0, 0, 0, .62, 3), (0, 1, .30, 1, 4), (0, 2, 0, .55, 5), (0, 3, 0, 1, 6), (1, 0, 0, .40, 7), (1, 1, 0, .48, 8), (1, 2, .42, 1, 9), (1, 3, .32, 1, 10), (2, 0, .38, 1, 11), (2, 1, 0, 1, 12), (2, 2, 0, .48, 13), (2, 3, 0, .60, 14)): book_run(b(i, a), b(i, c) - .03, ys[j], z, sd, .30 if j < 3 else .32)
+    P.radio(sc, T(b(0, .82), ys[0], .17) @ RY(-6)); cup(T(b(0, .13), ys[1], .18)); cup(T(b(0, .80), ys[2], .19), 1.15); stand_pic(T(b(1, .72), ys[0], .16) @ RY(-6), "isle", .24, "oak_dark"); P.model_plane(sc, T(b(1, .76), ys[1], .18) @ RY(14)); I.succulent(sc, T(b(1, .15), ys[2] + .075, .18), .07); sc.lathe([(0, 0), (.045, 0), (.060, .075), (.055, .078), (.046, .068), (0, .068)], "terracotta", T(b(1, .15), ys[2], .18), 26, tess=0); P.headset(sc, T(b(1, .15), ys[3], .18) @ RY(25))
+    sc.box((.27, .20, .24), "cork", T(b(2, .17), ys[0] + .10, .17) @ RY(3), .008, tess=.2); sc.rod((b(2, .17) - .04, ys[0] + .13, .295), (b(2, .17) + .04, ys[0] + .13, .295), .005, "brass", 8, tess=0); I.leafy(sc, T(b(2, .76), ys[2] + .09, .17), .17, 9, .20, "leaf", .07, .17, 23, False); sc.lathe([(0, 0), (.055, 0), (.070, .105), (.062, .110), (.055, .095), (0, .095)], "glazed2", T(b(2, .76), ys[2], .17), 26, tess=0); I.book_pile(sc, T(b(2, .70), ys[3], .17) @ RY(8)); cup(T(b(2, .83), ys[3] + .072, .17) @ RY(20), .8)
+
+def safe(x):
+    """Heavy green safe with a brass dial: the first money of the company lay in a biscuit tin."""
+    with sc.at(T(x, 0, .31)):
+        sc.boxa((-.31, .05, -.29), (.31, .88, .29), "cabinet_green", .014, seg=3, tess=.15); [sc.lathe([(0, 0), (.04, 0), (.04, .035), (.028, .05), (0, .05)], "metal_dark", T(a * .24, 0, c * .22), 20, tess=0) for a in (-1, 1) for c in (-1, 1)]; frame(sc, .50, .70, .020, .010, "metal_dark", T(0, .465, .291), .010, .006, back=False, tess=0); sc.boxa((-.245, .12, .285), (.245, .81, .306), "cabinet_green", .006, tess=.15)
+        sc.cyl(.062, .016, "steel", T(-.02, .60, .313) @ RX(90), 40, .003, tess=0); sc.lathe([(.040, 0), (.036, .022), (.012, .026), (0, .026)], "brass", T(-.02, .60, .320) @ RX(90), 30, tess=0); [sc.box((.0016, .010, .0008), "rubber", T(-.02, .60, .3216) @ RZ(i * 15) @ T(0, .053, 0), 0, tess=0) for i in range(24)]
+        sc.cyl(.030, .030, "brass", T(-.02, .40, .318) @ RX(90), 24, .004, tess=0); [(sc.rod((-.02, .40, .332), (-.02 + .105 * math.cos(a), .40 + .105 * math.sin(a), .338), .009, "brass", 12, tess=0), sc.lathe([(0, -.014), (.013, 0), (0, .014)], "brass", T(-.02 + .110 * math.cos(a), .40 + .110 * math.sin(a), .338), 14, tess=0)) for a in (math.pi / 2, math.pi / 2 + math.tau / 3, math.pi / 2 - math.tau / 3)]
+        [sc.cyl(.015, .10, "steel", T(.262, y, .296), 16, .003, tess=0) for y in (.24, .69)]; sc.box((.15, .030, .003), "brass", T(0, .755, .3075), .001, tess=0); collide((-.31, 0, -.30), (.31, .88, .31))
+
+def file_cabinet(x, labels):
+    with sc.at(T(x, 0, 0)):
+        sc.boxa((-.22, .03, .01), (.22, 1.32, .56), "cabinet_green", .006, tess=.2); sc.boxa((-.20, 0, .03), (.20, .03, .52), "rubber", 0, tess=0); collide((-.22, 0, 0), (.22, 1.32, .58))
+        for j, k in enumerate(labels): y = .05 + j * .316; sc.boxa((-.207, y, .555), (.207, y + .306, .577), "cabinet_green", .004, tess=.2); frame(sc, .085, .027, .004, .004, "brass", T(0, y + .225, .5775), .002, .003, .001, back=False, tess=0); p3("drawer%d" % k, .085, T(0, y + .225, .5785)); sc.tube(smooth([(-.05, y + .165, .576), (-.048, y + .160, .598), (0, y + .157, .603), (.048, y + .160, .598), (.05, y + .165, .576)], 4), .0052, "brass", seg=8, tess=0)
+
+def pin_board(m, w=1.70, h=1.05):
+    """Cork board with plans, maps and notes, held together with pins and red thread."""
+    with sc.at(m):
+        sc.box((w, h, .014), "cork", T(0, 0, .007), 0, tess=.2); frame(sc, w, h, .030, .026, "oak_dark", T(0, 0, .016), .004, .010, back=False, tess=.3); z = .0152; pins = []
+        for n, own, x, y, pw, a in (("map", 1, -.42, .17, .74, -1.0), ("plan7", 1, .24, .10, .30, 2.2), ("isle", 1, .62, .30, .27, -3.0), ("deed", 0, 0, 0, 0, 0), ("calendar", 0, .61, -.16, .25, 1.5), ("roster", 0, -.62, -.34, .30, 2.0), ("notam", 0, -.25, -.32, .19, -3.5), ("stick_y", 0, .03, -.28, .085, 5), ("stick_g", 0, .15, -.34, .085, -6), ("stick_p", 0, .31, -.31, .085, 4), ("stick_b", 0, -.03, -.41, .085, -3)):
+            if not pw: continue
+            z += .0006; k = T(x, y, z) @ RZ(a); ph = h3(n, pw) if own else pw * mt.RECT[n][3] / mt.RECT[n][2]; (p3 if own else pic)(n, pw, k, .008 if n.startswith("stick") else 0.0); pins.append(k @ Vector((0, ph / 2 - .014, 0))); P.pin(sc, T(*pins[-1]))
+        for a, b in ((0, 1), (1, 2)): sc.rod(pins[a] + Vector((0, 0, .011)), pins[b] + Vector((0, 0, .011)), .0017, "red", 5, tess=0)
+
+def island_model(m):
+    """Model of the small island tower everything began with, 1 to 42, on a piece of its field. A toy plane flies round it (floors/things.gd)."""
+    with sc.at(m):
+        sc.boxa((-.30, 0, -.30), (.30, .05, .30), "oak_dark", .006, tess=.15); sc.boxa((-.34, .05, -.34), (.34, .88, .34), "oak_dark", .004, tess=.18); sc.boxa((-.37, .88, -.37), (.37, .915, .37), "oak_dark", .008, tess=.15)
+        for k in range(4):
+            with sc.at(RY(90 * k)): I.slat(sc, (.62, .50, .012), "oak_dark", T(0, .465, .343) @ RZ(90), .007, tess=.25)
+        sc.rbox((.20, .045, .003), .004, "brass", T(0, .80, .3515), .001, tess=0); collide((-.37, 0, -.37), (.37, .915, .37)); collide((-.11, .9, -.11), (.11, 1.35, .11))
+        with sc.at(T(0, .915, 0)):
+            sc.boxa((-.335, 0, -.335), (.335, .012, .335), "book_green", .003, tess=.12); sc.boxa((-.335, .012, .18), (.335, .0135, .27), "metal_dark", 0, tess=.2); [sc.boxa((-.31 + i * .062, .0135, .2235), (-.275 + i * .062, .0139, .2265), "plastic_white", 0, tess=0) for i in range(10)]; sc.boxa((-.12, .012, -.10), (.13, .0134, .10), "plastic_grey", 0, tess=.1); sc.boxa((.05, .012, .10), (.09, .0133, .18), "metal_dark", 0, tess=0)
+            k = 1 / 42.0; sc.boxa((-2.75 * k, .012, -2.75 * k), (2.75 * k, .026, 2.75 * k), "plastic_grey", .001, tess=0); sc.boxa((-2.6 * k, .012, -2.6 * k), (2.6 * k, 11.7 * k + .012, 2.6 * k), "plaster", .001, tess=.1); [sc.boxa((a * 2.61 * k - (.0005 if b else .011), y - .014, b * 2.61 * k - (.0005 if a else .011)), (a * 2.61 * k + (.0005 if b else .011), y + .014, b * 2.61 * k + (.0005 if a else .011)), "smoke_glass", 0, tess=0) for y in (.06, .12, .18, .245) for a, b in ((0, 1), (1, 0), (-1, 0), (0, -1))]
+            y = 11.7 * k + .012; sc.boxa((-4.4 * k, y, -4.4 * k), (4.4 * k, y + .006, 4.4 * k), "plaster", .001, tess=0); sc.prism([(-3.2 * k, 0), (3.2 * k, 0), (3.2 * k, 1.0 * k), (-3.2 * k, 1.0 * k)], 6.4 * k, "marker_blue", T(0, y + .006, 0), .0005, tess=0); q = y + .006 + k; a, b, t = 3.1 * k, 3.75 * k, 1.9 * k
+            sc.quads([[(-a, 0, a), (a, 0, a), (b, t, b), (-b, t, b)], [(a, 0, a), (a, 0, -a), (b, t, -b), (b, t, b)], [(a, 0, -a), (-a, 0, -a), (-b, t, -b), (b, t, -b)], [(-a, 0, -a), (-a, 0, a), (-b, t, b), (-b, t, -b)]], "smoke_glass", T(0, q, 0), tess=0); [sc.rod((u * a, q, v * a), (u * b, q + t, v * b), .0014, "plastic_white", 6, tess=0) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1), (0, 1), (1, 0), (0, -1), (-1, 0))]
+            q += t; sc.boxa((-4.25 * k, q, -4.25 * k), (4.25 * k, q + .009, 4.25 * k), "plaster", .001, tess=0); sc.boxa((-4.28 * k, q + .002, -4.28 * k), (4.28 * k, q + .005, 4.28 * k), "marker_blue", 0, tess=0); sc.cyl(.010, .018, "plaster", T(0, q + .018, 0), 8, .001, tess=0); sc.lathe([(0, 0), (.005, 0), (.005, .008), (0, .012)], "red", T(0, q + .027, 0), 12, tess=0); sc.rod((.06, q, .06), (.06, q + .11, .06), .0008, "steel", 5, tess=0)
+            e = 4.25 * k
+            for u in range(7): [sc.rod((a_, y + .006, b_), (a_, y + .030, b_), .0006, "steel", 4, tess=0) for a_, b_ in ((-e + u * e / 3, e), (-e + u * e / 3, -e), (e, -e + u * e / 3), (-e, -e + u * e / 3))]
+            for o in (.018, .030): [sc.rod((u[0] * e, y + o, u[1] * e), (v[0] * e, y + o, v[1] * e), .0007, "steel", 4, tess=0) for u, v in (((-1, 1), (1, 1)), ((1, 1), (1, -1)), ((1, -1), (-1, -1)), ((-1, -1), (-1, 1)))]
+            sc.boxa((.17, .012, -.16), (.29, .045, -.10), "cabinet", .001, tess=0); sc.prism([(-.036, 0), (.036, 0), (0, .022)], .126, "red", T(.23, .045, -.13) @ RY(90), .001, tess=0); [sc.boxa((.18 + i * .022, .022, -.0995), (.192 + i * .022, .036, -.0990), "smoke_glass", 0, tess=0) for i in range(5)]
+            rr = random.Random(8)
+            for i in range(17): x, z_ = (rr.uniform(-.31, .31), rr.uniform(-.31, -.20)) if i < 11 else (rr.choice((-1, 1)) * rr.uniform(.20, .31), rr.uniform(-.06, .14)); h = rr.uniform(.03, .065); sc.lathe([(0, 0), (.002, 0), (.002, h * .3), (h * .30, h * .36), (h * .22, h * .66), (0, h)], "leaf2" if i % 3 else "leaf", T(x, .012, z_), 9, tess=0) if not (x > .13 and z_ < -.06 and z_ > -.20) else None
+            spot("toy0", T(-.26, .020, 0))
+
+def green_box(m, L, seed=3):
+    """Long box of walnut with a brass edge under a window, full of plants."""
+    rr = random.Random(seed)
+    with sc.at(m):
+        sc.boxa((-L / 2, .05, -.19), (L / 2, .46, .19), "oak_dark", .006, tess=.2); sc.boxa((-L / 2 + .04, 0, -.15), (L / 2 - .04, .05, .15), "rubber", 0, tess=0); sc.boxa((-L / 2 - .004, .445, -.194), (L / 2 + .004, .468, .194), "brass", .002, tess=.3); sc.boxa((-L / 2 + .012, .460, -.178), (L / 2 - .012, .4695, .178), "soil", 0, tess=.15); k = max(2, round(L / .36)); collide((-L / 2, -.2, -.20), (L / 2, .95, .20))
+        for i in range(k): x = -L / 2 + (i + .5) * L / k; I.leafy(sc, T(x, .46, rr.uniform(-.05, .05)), .40 + .18 * (i % 2), 11, .25, "leaf" if i % 2 else "leaf2", .16 + .03 * (i % 3), .27, seed * 9 + i, False)
+        for i in range(k - 1):
+            for q in range(7): a = 51 * q; P.blade(sc, T(-L / 2 + (i + 1) * L / k + .035 * math.cos(a), .46, .035 * math.sin(a)) @ RY(a) @ RX(rr.uniform(3, 14)), rr.uniform(.45, .68), .05, rr.uniform(.05, .4), rr.uniform(-.7, .7))
+
+def telescope7(m):
+    """Brass telescope on three legs, pointed at the far end of the runway."""
+    with sc.at(m):
+        for a in (90, 210, 330): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); sc.rod((.04 * c, 1.12, .04 * s), (.38 * c, .015, .38 * s), .016, "oak_dark", 12, r2=.012, tess=.3); sc.rod((.37 * c, .045, .37 * s), (.384 * c, 0, .384 * s), .010, "brass", 10, r2=.003, tess=0); sc.rod((0, .50, 0), (.225 * c, .54, .225 * s), .005, "brass", 8, tess=0)
+        sc.lathe([(0, 1.08), (.056, 1.08), (.060, 1.10), (.056, 1.14), (.026, 1.155), (.017, 1.19), (.017, 1.25), (0, 1.25)], "brass", None, 28, tess=0)
+        with sc.at(T(0, 1.295, 0) @ RX(-4)): sc.lathe([(0, -.46), (.046, -.46), (.050, -.45), (.050, -.37), (.043, -.365), (.041, .05), (.044, .055), (.044, .075), (.033, .08), (.033, .24), (.036, .245), (.036, .26), (.025, .265), (.025, .36), (.029, .365), (.029, .39), (0, .40)], "brass", RX(90), 32, tess=0); sc.lathe([(.0422, -.32), (.0440, -.315), (.0440, .0), (.0422, .005)], "leather_green", RX(90), 32, tess=0); sc.lathe([(0, -.4605), (.040, -.4605)], "lens", RX(90), 28, tess=0); sc.box((.018, .05, .05), "brass", T(0, -.045, 0), .003, tess=0)
+        collide((-.22, 0, -.22), (.22, 1.4, .22))
+
+def level7():
+    mt.ALBEDO.update({"linen": .52, "glazed2": .60, "glazed": .05, "rug_light": .46, "rug": .10, "rug_dark": .05, "brass": .35, "chrome": .55, "cork": .20, "fabric_warm": .24, "print_white": .70, "book_green": .06, "leaf": .08, "leaf2": .10, "marker_blue": .08, "red": .15, "plastic_grey": .30, "leather": .08})
+    lobby("7", (("office", "Office"), ("bedroom", "Bedroom"), ("bath", "Bathroom")))
+    shells("7", {"floor": None, "side": "plaster", "top": "soffit"}, {"side": "plaster", "floor": "carpet_walk", "top": "soffit"}, {"side": "plaster", "floor": "lino", "top": "soffit"}); windows("7", "oak_dark"); TESS[0] = .22
+    out = [(-7.2, 1.34), (-7.2, -2.98), (-2.98, -7.2), (2.98, -7.2), (7.2, -2.98), (7.2, 1.34)]; herringbone(out); hflat(out, -.005, "oak_dark", tess=1.2); sc.boxa((-1.6, -.01, 1.32), (-.4, .008, 1.48), "alu", .001, tess=.3)
+    N = T(0, 0, 1.4 - W) @ RY(180); hl = A * math.tan(math.radians(22.5)); wf = lambda h: face(h) @ T(0, 0, -A)            # frames of the walls
+    for h, a, b in ((270, -1.34, hl), (0, -hl, hl), (45, -hl, hl), (90, -hl, 1.34)): wainscot(wf(h), a, b); cornice(wf(h), a, b)
+    for a, b in ((-7.2, .30), (1.70, 7.2)): wainscot(N, a, b)
+    cornice(N, -7.2, 7.2); cornice(wf(315), -hl, hl)
+    # ---- north-west: the wall with the big screen, the desk in front of it
+    with sc.at(face(315)):
+        battens((-hl, -A), (hl, -A), .03, 2.90, .098, "oak_dark"); sc.boxa((-1.27, 1.345, -7.155), (1.27, 2.515, -7.105), "oak_dark", .005); panel("firm_wall", T(0, 1.93, -7.085), .014, .030); I.strip(sc, (-1.18, 2.530, -7.110), (1.18, 2.530, -7.110), .012, power=3.0, m_down=True); [sconce(T(s * 1.95, 1.80, -7.155), 3.2) for s in (-1, 1)]
+        with sc.at(T(0, 0, -7.155)): low_cupboard(-1.56, 1.56, .64, .42, 6)
+        P.model_plane(sc, T(1.10, .64, -6.95) @ RY(22)); stand_pic(T(-.52, .64, -6.96) @ RY(8), "isle", .20); P.snake_plant(sc, T(-1.28, .64, -6.94), .62, 5); book_run(.34, .74, .64, -6.86, 31, .24); cup(T(-.05, .64, -6.95), 1.05); sc.rbox((.20, .14, .11), .01, "oak_mid", T(-.88, .695, -6.95) @ RY(6), .004, tess=0); TESS[0] = .22
+        big_rug(T(0, 0, -4.02), 3.7, 3.5, "rug_dark", "rug", "rug_light")
+        with sc.at(T(0, 0, -4.25)):
+            owner_desk(); TESS[0] = .2
+            for i, (x, a) in enumerate(((-.62, 169), (.62, -169))): guest_chair(T(x, .012, -1.18) @ RY(a)); fixed_seat("GUEST7%d" % i, T(x, 0, -1.18) @ RY(a), "Sit on the visitor's side", 1.14)
+        P.bin(sc, T(-1.42, 0, -4.05), "book_green"); collide((-1.58, 0, -4.21), (-1.26, .43, -3.89)); I.raft(sc, 0, -4.10, 3.5, 2.0, 2.70, 3.0)
+    # ---- west: cupboard under the window, a plant in the corner
+    with sc.at(wf(270)): low_cupboard(-.95, 2.15, .66, .42, 6); P.printer(sc, T(1.75, .66, .22)); P.snake_plant(sc, T(-.72, .66, .20), .72, 6); book_run(-.35, .28, .66, .32, 41, .25); P.shade_lamp(sc, T(.72, .66, .20), .40, .13, 3.0, False, 28); TESS[0] = .22
+    fern(-6.62, -2.45, 1.55, 15, fine=False)
+    # ---- wall to the lobby, west of the door: bookcase, safe, files
+    with sc.at(N):
+        owner_shelf(2.02, 2.85); TESS[0] = .2; safe(5.32); file_cabinet(5.90, (3, 2, 1, 0)); file_cabinet(6.36, (2, 3, 0, 1)); P.snake_plant(sc, T(5.34, .88, .30), .55, 7); I.book_pile(sc, T(5.80, 1.32, .28) @ RY(12)); sc.box((.34, .22, .28), "cork", T(6.34, 1.43, .27) @ RY(-4), .008, tess=.2); P.wall_clock(sc, T(5.60, 2.18, 0)); spot("clock7b", T(5.60, 2.18, .036))
+        frame_pic("poster_d", .44, T(6.50, 2.06, 0), "oak_dark")
+        # ---- east of the door: coats, the small tower in a golden frame, the county's paper, the coffee
+        P.coat_stand(sc, T(-.14, 0, .36)); collide((-.34, 0, .16), (.06, 1.8, .56)); frame_pic("island", 1.16, T(-1.98, 1.72, 0), "brass", .07); frame_pic("deed", .46, T(-.92, 1.82, 0)); frame_pic("oldroom", .36, T(-.92, 1.42, 0)); [sconce(T(x, 1.78, 0)) for x in (-.50, -2.88)]; I.strip(sc, (-2.42, 2.265, .10), (-1.54, 2.265, .10), .012, power=2.2); sc.rod((-2.44, 2.272, .10), (-1.52, 2.272, .10), .009, "brass", 12, tess=0); [sc.rod((x, 2.272, .10), (x, 2.24, 0), .005, "brass", 8, tess=0) for x in (-2.3, -1.66)]
+        low_cupboard(-3.02, -.62, .76, .44, 4); P.coffee_machine(sc, T(-2.72, .76, .20)); spot("coffee7", T(-2.72, .94, .32)); [P.mug(sc, T(-2.42 + i * .105, .76, .15 + (i % 2) * .09), c, 30 + i * 80, False) for i, c in enumerate(("plastic_white", "book_green", "plastic_white"))]; P.jar(sc, T(-2.08, .76, .14)); I.candy(sc, T(-1.86, .76, .18)); I.leafy(sc, T(-1.40, .95, .22), .48, 10, .24, "leaf2", .10, .24, 18, False); sc.lathe([(0, 0), (.085, 0), (.105, .17), (.096, .175), (.085, .155), (0, .155)], "glazed2", T(-1.40, .76, .22), 30, tess=0)
+        pin_board(T(-4.80, 1.62, 0)); I.strip(sc, (-5.55, 2.205, .09), (-4.05, 2.205, .09), .012, power=2.6); sc.boxa((-5.60, 2.208, 0), (-4.00, 2.235, .11), "oak_dark", .003, tess=.3); sconce(T(-6.12, 1.78, 0)); TESS[0] = .22
+    fern(6.60, .74, 1.45, 7, fine=False)
+    # ---- east: the table where the big things are decided
+    with sc.at(T(4.72, 0, -1.55) @ RY(90)):
+        big_rug(T(0, 0, 0), 3.3, 2.9, "fabric_petrol", "rug_dark", "rug_light"); meeting_table(T(0, .0, 0), 2.1, 1.02)
+        for i, (x, z, a) in enumerate(((-.52, .86, 4), (.50, .88, -5), (-.50, -.87, 176), (.53, -.85, -175))): guest_chair(T(x, .012, z) @ RY(a), "leather_tan" if i % 2 else "leather_green"); fixed_seat("MEET7%d" % i, T(x, 0, z) @ RY(a), "Sit at the table", 1.16)
+        I.pic2(sc, "roster2", .21, T(-.48, .7412, .30) @ RX(-90) @ RZ(6)); I.pic2(sc, "wx2", .21, T(.50, .7412, -.28) @ RX(-90) @ RZ(184)); P.pen(sc, T(-.28, .741, .27) @ RY(60)); P.mug(sc, T(.80, .74, -.12), "plastic_white", 160); P.fruit(sc, T(.02, .74, .0)); P.laptop(sc, T(.50, .74, .26) @ RY(4)); P.bottle(sc, T(-.24, .74, -.14)); pendant(-.55, 0, 3.0, 1.66, .20, 7.0); pendant(.55, 0, 3.0, 1.66, .20, 7.0)
+    # ---- north: sofa and armchairs with the whole airfield in front of them, the model of the first tower beside them
+    with sc.at(T(1.02, 0, -5.18)):
+        big_rug(T(0, 0, .06), 3.5, 2.5, "rug_light", "fabric_petrol", "rug"); chesterfield(T(0, .012, .86), 2.15, "leather_tan", "SOFA7"); TESS[0] = .22
+        for i, (x, a) in enumerate(((-1.62, -74), (1.62, 74))): armchair(T(x, .012, -.34) @ RY(a), "velvet", "TUB7%d" % i)
+        sc.lathe([(0, .385), (.44, .385), (.455, .395), (.455, .415), (.445, .42), (0, .42)], "oak_dark", T(0, .012, -.36), 56, tess=.1); sc.lathe([(.456, .392), (.460, .395), (.460, .413), (.456, .416)], "brass", T(0, .012, -.36), 56, tess=0); [sc.rod((.30 * math.cos(a), .012, -.36 + .30 * math.sin(a)), (.22 * math.cos(a), .395, -.36 + .22 * math.sin(a)), .015, "oak_dark", 12, r2=.018, tess=0) for a in (.6, 2.2, 3.75, 5.3)]; collide((-.40, 0, -.76), (.40, .43, .04))
+        P.books(sc, T(-.10, .432, -.50) @ RX(-90) @ RZ(20), 1); I.pic2(sc, "news", .25, T(-.16, .4328, -.26) @ RX(-90) @ RZ(18)); P.mug(sc, T(.24, .432, -.20), "marker_blue", 200); sc.lathe([(0, 0), (.05, 0), (.062, .05), (.050, .14), (.030, .18), (.034, .205), (.026, .20), (0, .14)], "glazed", T(.12, .432, -.52), 28, tess=0); I.leafy(sc, T(.12, .60, -.52), .30, 8, .15, "leaf2", .05, .15, 44, False)
+        P.shade_lamp(sc, T(1.52, 0, .92), 1.56, .21, 7.0, True, 28); collide((1.40, 0, .80), (1.64, 1.3, 1.04)); P.side_table(sc, T(-1.45, .0, .86), .52, .22); collide((-1.65, 0, .66), (-1.25, .52, 1.06)); I.plantlet(sc, T(-1.50, .52, .80)); P.mug(sc, T(-1.36, .52, .94), "plastic_white", 60)
+    island_model(T(-2.02, 0, -6.28) @ RY(18)); telescope7(T(4.55, 0, -4.62) @ RY(-38))
+    with sc.at(face(45)): green_box(T(-1.30, 0, -6.84), 1.9)
+    TESS[0] = .22
+    for h, l in ((0, ((-2.93, -2.50), (2.50, 2.93))), (45, ((-2.93, -2.50), (2.50, 2.93))), (90, ((-2.93, -2.52), (1.02, 1.30))), (270, ((-1.30, -1.02), (2.52, 2.93)))):
+        with sc.at(face(h)): rail(l[0][0] - .01, l[1][1] + .01); [curtain(a, b, seed=h + i, n=5) for i, (a, b) in enumerate(l)]
+    lights([(-5.7, .35), (-3.4, .35), (-1.0, .25), (1.3, .25), (3.4, .45), (5.9, .45), (-5.6, -1.9), (-1.0, -1.9), (1.3, -2.3), (2.9, -4.4), (-.9, -4.6), (5.3, -3.9)], 3.0, 26)
+    bedroom7(); bath7()
+
+def drape(w, L, top, drop, mat, r=.06, head=0.0, foot=True, puff=0.0, n=(56, 52), thick=.014, seed=1, folds=.014):
+    """A cover that lies on a bed and hangs over its sides and its foot. The head of the bed is at z = 0, the bed runs towards +z. head: where the cover begins; puff: how far it is quilted."""
+    rr = random.Random(seed); ph = [rr.uniform(0, 6.3) for _ in range(6)]; half = w / 2 - r; end = L - r; arc = r * math.pi / 2; U = half + arc + drop; Z = end + arc + drop if foot else L
+    def f(u, v):
+        s, t = -U + 2 * U * u, head + (Z - head) * v; ax, az = max(0, abs(s) - half), (max(0, t - end) if foot else 0); q = 1 if s > 0 else -1; d = max(ax, az); a = math.atan2(az, ax) if d > 0 else 0; x, z = max(-half, min(half, s)), min(t, end) if foot else t
+        soft = .006 * math.sin(z * 7.1 + s * 3 + ph[0]) + .005 * math.sin(s * 9 + z * 4.3 + ph[1]) + puff * (abs(math.sin(math.pi * s / .30) * math.sin(math.pi * (t - head) / .30))) ** .55
+        if d <= 0: return (x, top + soft, z)
+        k = max(0.0, min((d - arc) / .2, 1)); g = a / (math.pi / 2); fold = k * folds * (1.5 + (1 - g) * (math.sin(t * 21 + ph[3] + q) + .6 * math.sin(t * 37 + ph[4])) + g * (math.sin(s * 19 + ph[5]) + .6 * math.sin(s * 33 + ph[2]))); o = soft * (1 - k) + fold
+        if d < arc: b = d / r; R_, y, up = r * math.sin(b), top - r + r * math.cos(b), math.cos(b)
+        else: R_, y, up = r, top - r - (d - arc), 0
+        R_ += o * (1 - up); return (x + q * math.cos(a) * R_, y + o * up, z + math.sin(a) * R_)
+    sc.surf(f, n[0], n[1], mat, None, thick, tess=0, smooth=80, flip=True)
+
+def alarm_clock(m):
+    """The red alarm clock from the small tower. Its hands are put on by floors/things.gd."""
+    with sc.at(m):
+        sc.cyl(.050, .046, "red", T(0, .062, 0) @ RX(90), 36, .006, tess=0); sc.cyl(.043, .002, "plastic_white", T(0, .062, .0235) @ RX(90), 32, 0, tess=0); sc.tube([(.045 * math.cos(a), .062 + .045 * math.sin(a), .0245) for a in [i * math.tau / 32 for i in range(32)]], .0030, "brass", seg=6, closed=True, tess=0); [sc.box((.0016, .007, .0005), "rubber", T(0, .062, .0248) @ RZ(30 * i) @ T(0, .0365, 0), 0, tess=0) for i in range(12)]
+        for s in (-1, 1): sc.rod((s * .026, .022, 0), (s * .036, .0, .002), .004, "brass", 10, tess=0); sc.lathe([(.021, 0), (.019, .010), (.010, .017), (0, .019)], "brass", T(s * .028, .108, 0) @ RZ(-s * 24), 22, tess=0)
+        sc.tube(smooth([(-.022, .124, 0), (-.012, .140, 0), (.012, .140, 0), (.022, .124, 0)], 4), .0026, "brass", seg=7, tess=0); sc.rod((0, .108, 0), (0, .124, 0), .003, "brass", 8, tess=0); spot("clock7", T(0, .062, .0252))
+
+def bedside(m, w=.48):
+    with sc.at(m):
+        sc.boxa((-w / 2, .16, .0), (w / 2, .50, .40), "oak_dark", .006, tess=.15); sc.boxa((-w / 2 - .01, .50, 0), (w / 2 + .01, .525, .415), "oak_dark", .007, tess=.12); [sc.rod((a * (w / 2 - .05), .17, z), (a * (w / 2 - .035), 0, z + (.01 if z > .2 else 0)), .016, "oak_dark", 12, r2=.010, tess=0) for a in (-1, 1) for z in (.05, .35)]
+        for y in (.18, .345): I.slat(sc, (w - .03, .145, .016), "oak_dark", T(0, y + .0725, .402), .004, tess=.2); sc.lathe([(0, 0), (.006, 0), (.006, .010), (.014, .016), (.012, .024), (0, .027)], "brass", T(0, y + .078, .409) @ RX(90), 16, tess=0)
+        collide((-w / 2, 0, 0), (w / 2, .525, .42))
+
+def bed7():
+    """The bed: walnut and blue velvet at the head, a thick quilt, four pillows. Its head stands at z = 0, its middle at x = 0."""
+    TESS[0] = .15; B, L = 1.64, 2.06; z0 = .13
+    sc.boxa((-1.62, .10, .0), (1.62, 1.12, .035), "oak_dark", .004, tess=.2); [I.slat(sc, (1.00, .40, .012), "oak_dark", T(s * (1.02 + i * .405), .61, .041) @ RZ(90), .005, tess=.25) for s in (-1, 1) for i in range(2)]; sc.boxa((-1.64, 1.12, 0), (1.64, 1.155, .085), "oak_dark", .007, tess=.2)
+    for i in range(6): sc.box((B / 6 - .004, .78, .085), "velvet", T(-B / 2 + (i + .5) * B / 6, .735, .080), .036, 4, tess=.12)
+    sc.boxa((-B / 2, .09, z0 - .01), (B / 2, .30, z0 + L - .02), "oak_dark", .010, tess=.2); sc.boxa((-B / 2 + .10, 0, z0 + .1), (B / 2 - .10, .09, z0 + L - .14), "rubber", 0); sc.boxa((-B / 2 + .015, .29, z0 + .005), (B / 2 - .015, .535, z0 + L - .03), "linen", .05, seg=4, tess=.14)
+    with sc.at(T(0, 0, z0)):
+        drape(B + .01, L - .005, .565, .255, "linen", .060, .62, True, .016, (44, 40), .020, 3); drape(B + .055, .98, .600, .17, "linen", .066, .58, False, 0.0, (40, 5), .012, 7, .010); drape(B + .075, L + .024, .606, .235, "fabric_petrol", .070, 1.50, True, 0.0, (40, 18), .012, 5)
+        for x, a in ((-.40, 2), (.40, -3)): P.pillow(sc, T(x, .735, .165) @ RZ(a) @ RX(-66), .70, .46, .19, "linen"); P.pillow(sc, T(x + .01, .655, .385) @ RY(a * 2) @ RX(-82 - a), .68, .44, .18, "linen")
+        P.pillow(sc, T(-.13, .78, .44) @ RX(-58) @ RZ(6), .44, .44, .15, "wool"); P.pillow(sc, T(.21, .765, .47) @ RX(-55) @ RZ(-9), .38, .38, .14, "fabric_petrol")
+    spot("bed7", T(0, .45, z0 + L / 2)); collide((-B / 2, 0, 0), (B / 2, .50, z0 + L)); collide((-1.62, 0, 0), (1.62, 1.15, .06))
+
+def wardrobe(x0, x1, H=2.36, D=.60):
+    """Walnut wardrobe with four panelled doors and a shelf of luggage on top."""
+    n = 4; w = (x1 - x0) / n; sc.boxa((x0, .08, .0), (x1, H - .05, D - .03), "oak_dark", .004, tess=.35); sc.boxa((x0 + .03, 0, .02), (x1 - .03, .08, D - .07), "rubber", 0); sc.boxa((x0 - .025, H - .05, 0), (x1 + .025, H, D + .025), "oak_dark", .009, tess=.35); collide((x0, 0, 0), (x1, H, D))
+    for i in range(n):
+        c = x0 + (i + .5) * w; sc.boxa((c - w / 2 + .003, .095, D - .032), (c + w / 2 - .003, H - .062, D - .012), "oak_dark", .003, tess=.5)
+        for y0, y1 in ((.17, .98), (1.08, H - .14)): frame(sc, w - .15, y1 - y0, .016, .012, "oak_dark", T(c, (y0 + y1) / 2, D - .010), .002, .006, back=False, tess=.6); I.slat(sc, (y1 - y0 - .06, w - .21, .010), "oak_mid", T(c, (y0 + y1) / 2, D - .010) @ RZ(90), .005, tess=.5)
+        x = c + (w / 2 - .045) * (1 if i % 2 == 0 else -1); sc.rod((x, .92, D + .014), (x, 1.20, D + .014), .006, "brass", 12, .002, tess=0); [sc.rod((x, y, D - .012), (x, y, D + .014), .005, "brass", 8, tess=0) for y in (.95, 1.17)]
+    sc.box((.66, .21, .42), "leather_tan", T(x0 + .55, H + .105, .30) @ RY(4), .030, 3, tess=.14); [sc.box((.035, .214, .424), "leather", T(x0 + .55 + k * .18, H + .105, .30) @ RY(4), .004, tess=0) for k in (-1, 1)]; sc.box((.48, .17, .36), "fabric_blue", T(x1 - .55, H + .085, .30) @ RY(-5), .022, 3, tess=.14)
+
+def bedroom7():
+    TESS[0] = .2; nw, ww, sw = T(0, 0, 1.4 + W), T(1 + W, 0, 0) @ RY(90), T(0, 0, A) @ RY(180); hl = A * math.tan(math.radians(22.5)); wf = lambda h: face(h) @ T(0, 0, -A)
+    for m, a, b in ((nw, 1.06, 7.2), (ww, -7.2, -3.20), (ww, -2.2, -1.46), (sw, -2.98, -1.06), (wf(135), -hl, hl), (wf(90), 1.46, hl)): cornice(m, a, b); wainscot(m, a, b, .815, .78)
+    big_rug(T(4.22, 0, 3.72), 3.5, 2.5, "rug_light", "fabric_petrol", "wool")
+    with sc.at(nw @ T(4.22, 0, .027)):                 # the wall behind the bed
+        bed7(); TESS[0] = .2
+        for s in (-1, 1): bedside(T(s * 1.16, 0, .05)); P.shade_lamp(sc, T(s * 1.28, .525, .24), .40, .135, 3.6, False, 28)
+        alarm_clock(T(-1.02, .525, .29) @ RY(14)); I.book_pile(sc, T(1.00, .525, .22) @ RY(-10)); I.glasses(sc, T(1.06, .603, .25) @ RY(160)); sc.lathe([(0, .004), (.028, 0), (.032, .095), (.030, .095), (.027, .006), (0, .008)], "clear_glass", T(-1.00, .525, .13), 24, tess=0)
+        frame_pic("poster_b", .46, T(-.62, 1.74, -.022)); frame_pic("isle", .46, T(0, 1.66, -.022)); frame_pic("poster_c", .46, T(.62, 1.74, -.022))
+    # the red rug, the slippers and the folded red blanket came along from the small tower
+    with sc.at(T(2.74, 0, 2.80) @ RY(2)):
+        sc.box((.66, .010, 1.20), "rug", T(0, .006, 0), .003, tess=.15); sc.box((.56, .0106, 1.10), "rug_dark", T(0, .0062, 0), .002, tess=.15); sc.box((.52, .0112, 1.06), "rug", T(0, .0064, 0), .002, tess=.15)
+        for s in (-1, 1): sc.box((.088, .020, .26), "leather", T(.10 + s * .060, .022, -.10) @ RY(7 * s), .009, 3, tess=0); sc.surf(lambda u, v, s=s: (.045 * math.cos(math.pi * u), .030 + .042 * math.sin(math.pi * u) * (1 - .35 * v), -.125 + .145 * v), 12, 6, "fabric_petrol", T(.10 + s * .060, 0, -.10) @ RY(7 * s), .004, tess=0, smooth=80)
+    with sc.at(T(4.22, 0, 3.98)):                      # bench at the foot of the bed
+        [I.slat(sc, (1.30, .032, .074), "oak_dark", T(0, .43, -.16 + i * .08), .004, tess=.2) for i in range(5)]; [(beam(sc, (s * .56, 0, z), (s * .56, .415, z), .04, .04, "oak_dark", (1, 0, 0)), sc.boxa((s * .56 - .02, .375, -.18), (s * .56 + .02, .414, .18), "oak_dark", .003, tess=0)) for s in (-1, 1) for z in (-.16, .16)]; P.bag(sc, T(.36, .446, 0) @ RY(8)); collide((-.65, 0, -.20), (.65, .45, .20)); fixed_seat("BENCH7", T(-.26, 0, 0) @ RY(180), "Sit at the foot of the bed", 1.12)
+        for i in range(4): sc.box((.44 - i * .008, .030, .32 - i * .006), ("rug", "rug", "fabric_blue", "rug")[i], T(-.34, .462 + i * .030, 0) @ RY(3 - i * 2), .012, 3, tess=.14)
+    with sc.at(ww): wardrobe(-5.84, -3.56)
+    # the corner to read in
+    with sc.at(T(2.28, 0, 6.28)): armchair(RY(-40), "fabric_warm", "TUB72")
+    P.shade_lamp(sc, T(1.44, 0, 6.72), 1.50, .19, 5.5, True, 28); collide((1.32, 0, 6.60), (1.56, 1.3, 6.84)); P.side_table(sc, T(3.06, 0, 6.52), .50, .20); collide((2.88, 0, 6.34), (3.24, .50, 6.70)); P.mug(sc, T(3.02, .50, 6.48), "book_green", 20)
+    with sc.at(sw): frame_pic("clouds", .62, T(-2.10, 1.68, 0))
+    with sc.at(ww): frame_pic("phon", .34, T(-1.80, 1.66, 0))
+    with sc.at(face(135)): rail(-2.94, 2.94); curtain(-2.92, -2.28, n=7, seed=3, mat="fabric_petrol"); curtain(2.28, 2.92, n=7, seed=4, mat="fabric_petrol"); green_box(T(1.20, 0, -6.84), 1.5, 11)
+    with sc.at(face(90)): rail(1.50, 2.94); curtain(1.50, 1.74, n=3, seed=5, mat="fabric_petrol"); curtain(2.56, 2.92, n=4, seed=6, mat="fabric_petrol")
+    fern(6.50, 3.02, 1.25, 41, fine=False); lights([(1.95, 2.0), (4.2, 2.3), (6.3, 1.95), (1.95, 4.9), (3.4, 5.6), (5.4, 3.9)], 3.0, 20, fill=8)
+
+def wall_tiles(m, x0, x1, y0, y1, mat="glazed2", w=.20, h=.10, gap=.004):
+    """Glazed tiles in a running bond, every one a hair out of line so that the light breaks in them."""
+    rr = random.Random(int(abs(x0 * 91 + x1 * 37 + y1 * 13) * 10)); qs = []
+    for j in range(round((y1 - y0) / h)):
+        y = y0 + j * h; x = x0 - (w / 2 if j % 2 else 0)
+        while x < x1 - .01:
+            a, b = max(x0, x) + gap / 2, min(x1, x + w) - gap / 2; x += w
+            if b - a > .012: d = [.0060 + rr.uniform(-.0008, .0008) for _ in range(3)]; qs.append([(a, y + gap / 2, d[0]), (b, y + gap / 2, d[1]), (b, y + h - gap / 2, d[1] + d[2] - d[0]), (a, y + h - gap / 2, d[2])])
+    for i in range(0, len(qs), 400):
+        sc.quads(qs[i:i + 400], mat, m, tess=.21)
+
+def bath7():
+    """Bathroom: shower in the corner, a basin under a lit mirror, green tiles."""
+    TESS[0] = .26; Z0 = LZ + 2 * W; nw, ww, ew, sw = T(0, 0, Z0), T(-2.3, 0, 0) @ RY(90), T(1 - W, 0, 0) @ RY(-90), T(0, 0, A) @ RY(180); SX, SZ = -1.24, 6.10
+    for m, a, b in ((nw, -2.3, -1.15), (nw, -.05, .94), (ww, -SZ, -Z0), (ew, Z0, 7.2), (sw, -.94, -SX)): wall_tiles(m, a, b, .10, 1.20); sc.surf(lambda u, v, a=a, b=b: (a + (b - a) * u, 1.20 + .035 * v, .006 + .014 * math.sin(v * math.pi)), 2, 6, "glazed", m, tess=0, smooth=80); cornice(m, a, b)
+    wall_tiles(ww, -7.2, -SZ, .06, 2.46, "glazed"); wall_tiles(sw, -SX, 2.3, .06, 2.46, "glazed"); cornice(ww, -7.2, -SZ); cornice(sw, -SX, 2.3)
+    # ---- shower
+    sc.boxa((-2.3, 0, SZ), (SX, .055, 7.2), "plastic_white", .010, seg=3, tess=.15); sc.cyl(.045, .004, "chrome", T(-1.77, .056, 6.65), 26, .001, tess=0); sc.boxa((SX - .006, .055, SZ), (SX + .002, 2.06, 7.2), "clear_glass", 0, tess=0); sc.boxa((-2.3, .055, SZ - .002), (-1.82, 2.06, SZ + .006), "clear_glass", 0, tess=0)
+    for a, b in (((SX - .008, 2.05, SZ - .004), (SX + .004, 2.07, 7.2)), ((-2.3, 2.05, SZ - .006), (SX, 2.07, SZ + .008)), ((SX - .010, .05, SZ - .006), (SX + .006, 2.07, SZ + .010)), ((-1.826, .05, SZ - .004), (-1.814, 2.07, SZ + .008))): sc.boxa(a, b, "brass", .002, tess=.4)
+    collide((SX - .02, 0, SZ), (SX + .01, 2.07, 7.2), None, "glass"); collide((-2.3, 0, SZ - .01), (-1.82, 2.07, SZ + .01), None, "glass"); collide((-2.3, 0, SZ), (SX, .055, 7.2))
+    with sc.at(ww @ T(-6.65, 0, 0)):                   # pipes on the west wall: x runs north, z into the room
+        sc.tube(smooth([(0, 1.05, .05), (0, 2.16, .05), (0, 2.24, .10), (0, 2.24, .38)], 6), .010, "brass", seg=10, tess=0); sc.lathe([(0, .020), (.020, .020), (.11, .008), (.115, 0), (0, 0)], "brass", T(0, 2.205, .38), 36, tess=0); sc.rod((-.11, 1.05, .05), (.11, 1.05, .05), .020, "brass", 18, .004, tess=0); [sc.cyl(.027, .035, "brass", T(k * .125, 1.05, .05) @ RZ(90), 22, .004, tess=0) for k in (-1, 1)]; [sc.rod((k * .07, 1.05, .0), (k * .07, 1.05, .05), .012, "brass", 12, tess=0) for k in (-1, 1)]
+        sc.boxa((-.40, 1.30, .008), (-.16, 1.315, .11), "chrome", .002, tess=0); [sc.lathe([(0, 0), (.026, 0), (.028, .01), (.028, h_), (.012, h_ + .02), (.012, h_ + .04), (0, h_ + .04)], c, T(-.35 + i * .07, 1.315, .06), 20, tess=0) for i, (h_, c) in enumerate(((.13, "book_green"), (.16, "strip_amber"), (.11, "plastic_white")))]
+    # ---- basin under the mirror, straight ahead of the door
+    with sc.at(sw @ T(.13, 0, 0)):
+        L = .62; sc.boxa((-L, .40, .012), (L, .80, .46), "oak_dark", .005, tess=.2); [I.slat(sc, (L - .012, .185, .016), "oak_dark", T(s * L / 2, y, .464), .004, tess=.2) for s in (-1, 1) for y in (.50, .695)]; [sc.rod((s * L / 2 - .07, y, .488), (s * L / 2 + .07, y, .488), .005, "brass", 10, tess=0) for s in (-1, 1) for y in (.50, .695)]; [sc.rod((s * L / 2 + k * .06, y, .47), (s * L / 2 + k * .06, y, .488), .004, "brass", 8, tess=0) for s in (-1, 1) for y in (.50, .695) for k in (-1, 1)]
+        sc.boxa((-L - .012, .80, .008), (L + .012, .835, .49), "glazed2", .006, tess=.14); sc.lathe([(0, .012), (.10, .004), (.145, 0), (.200, .085), (.212, .130), (.204, .134), (.188, .088), (.120, .028), (0, .022)], "glazed2", T(0, .835, .25), 48, tess=0); sc.cyl(.018, .004, "brass", T(0, .860, .25), 20, .001, tess=0); sc.tube(smooth([(0, .835, .06), (0, 1.06, .06), (0, 1.10, .09), (0, 1.095, .17), (0, 1.07, .185)], 6), .010, "brass", seg=12, tess=0); [(sc.rod((k * .085, .835, .06), (k * .085, .885, .06), .012, "brass", 14, .002, tess=0), sc.rod((k * .085 - .03, .890, .06), (k * .085 + .03, .890, .06), .006, "brass", 10, tess=0)) for k in (-1, 1)]
+        sc.rbox((1.06, .84, .010), .05, "chrome", T(0, 1.66, .010), .002, rs=8, tess=.2); frame(sc, 1.06, .84, .020, .024, "brass", T(0, 1.66, .016), .05, .006, back=False, tess=0); I.strip(sc, (-.46, 2.165, .075), (.46, 2.165, .075), .020, power=8.0, mat="downlight", chan="g"); sc.boxa((-.50, 2.168, 0), (.50, 2.195, .095), "oak_dark", .004, tess=.3); collide((-L, 0, 0), (L, .96, .49))
+        sc.lathe([(0, 0), (.030, 0), (.033, .008), (.033, .085), (.029, .085), (.028, .008), (0, .008)], "glazed", T(-.40, .835, .15), 24, tess=0); [sc.rod((-.40, .845, .15), (-.40 + a, .985, .15 + b), .0035, c, 8, tess=0) for a, b, c in ((.018, .016, "marker_blue"), (-.020, .006, "red"))]; sc.lathe([(0, 0), (.030, 0), (.032, .010), (.032, .10), (.012, .115), (.010, .14), (0, .14)], "book_green", T(.36, .835, .14), 22, tess=0); sc.tube([(.36, .972, .14), (.36, .985, .14), (.36, .985, .175)], .0035, "brass", seg=7, tess=0); I.plantlet(sc, T(.50, .835, .16))
+    # ---- toilet against the west wall
+    with sc.at(ww @ T(-5.02, 0, 0)):
+        sc.boxa((-.34, 0, .0), (.34, 1.10, .15), "oak_dark", .004, tess=.2); sc.boxa((-.36, 1.10, 0), (.36, 1.125, .17), "oak_dark", .005, tess=.2); sc.rbox((.20, .13, .008), .02, "brass", T(0, .92, .153), .002, tess=0); [sc.cyl(.032, .006, "brass", T(k * .042, .92, .159) @ RX(90), 24, .002, tess=0) for k in (-1, 1)]
+        sc.lathe([(0, .13), (.085, .14), (.130, .22), (.172, .34), (.180, .395), (.176, .405), (.145, .405), (.135, .36), (.08, .25), (0, .22)], "glazed2", T(0, 0, .405) @ S(1, 1, 1.36), 40, tess=0); sc.boxa((-.15, .22, .15), (.15, .40, .30), "glazed2", .02, seg=3, tess=0); sc.lathe([(0, .408), (.180, .408), (.186, .414), (.186, .428), (.176, .436), (0, .438)], "plastic_white", T(0, 0, .405) @ S(1, 1, 1.36), 40, tess=0); collide((-.20, 0, .15), (.20, .44, .66)); collide((-.34, 0, 0), (.34, 1.12, .17))
+        P.snake_plant(sc, T(.20, 1.125, .085), .55, 6); sc.cyl(.052, .10, "print_white", T(.50, .70, .075) @ RZ(90), 26, .003, tess=0); sc.tube([(.44, .76, .008), (.44, .76, .06), (.44, .70, .075), (.56, .70, .075)], .005, "brass", seg=8, tess=0); frame_pic("poster_a", .40, T(0, 1.78, 0))
+    # ---- warm towels on the east wall, a robe beside the door, a mat on the floor
+    with sc.at(ew @ T(5.55, 0, 0)):
+        [sc.rod((x, .50, .07), (x, 1.74, .07), .014, "brass", 14, .004, tess=.3) for x in (-.27, .27)]; [sc.rod((-.27, .58 + i * .155, .07), (.27, .58 + i * .155, .07), .009, "brass", 12, tess=0) for i in range(8)]; [sc.rod((x, y, 0), (x, y, .07), .008, "brass", 10, tess=0) for x in (-.27, .27) for y in (.56, 1.68)]
+        def cloth(y, d0, d1, w, seed): return lambda u, v: ((u - .5) * w + .006 * math.sin(v * 9 + seed), (y - d0 * (1 - v / .46) if v < .46 else (y + .020 * math.sin((v - .46) / .08 * math.pi) if v < .54 else y - d1 * (v - .54) / .46)), .07 - .020 * math.cos(min(1, max(0, (v - .46) / .08)) * math.pi) + .006 * math.sin(u * 17 + seed) * abs(v - .5) * 2)
+        for y, d0, d1, c, sd in ((1.665, .30, .46, "linen", 1), (1.045, .22, .36, "fabric_petrol", 3)): sc.surf(cloth(y, d0, d1, .44, sd), 18, 26, c, None, .010, tess=0, smooth=80)
+        collide((-.30, .4, 0), (.30, 1.76, .12))
+    with sc.at(nw): [sc.tube(smooth([(x, 1.78, 0), (x, 1.77, .05), (x, 1.745, .065), (x, 1.775, .085)], 4), .0055, "brass", seg=8, tess=0) for x in (-2.02, -1.72)]; P.coat(sc, T(-1.72, 1.70, .095), "linen", .44, 1.02, 5)
+    with sc.at(T(.66, 0, 4.62)): sc.lathe([(0, 0), (.165, 0), (.170, .01), (.200, .46), (.204, .47), (.194, .47), (.180, .05), (0, .05)], "cork", None, 36, tess=.12); sc.lathe([(0, .50), (.10, .49), (.19, .45), (.19, .40)], "linen", None, 24, tess=0); collide((-.2, 0, -.2), (.2, .48, .2))
+    sc.box((.95, .014, .60), "fabric_petrol", T(-.13, .008, 6.28), .005, 3, tess=.15); sc.box((.85, .0146, .50), "rug_light", T(-.13, .0082, 6.28), .004, tess=.15)
+    lights([(-.5, 4.9), (-1.75, 5.0), (-.2, 6.1), (-1.77, 6.65)], 3.0, 30, fill=10)
+
+
 # ================================================================== level 10: shells only, the machines come from systems/machines
 def cable_tray(a, b, y, w=.42, H=3.0):
     """Wire basket under the ceiling with a bundle of cables."""
@@ -697,7 +1077,7 @@ def levelB():
     q = [(3 + W, 1 + W), (9, 1 + W), (9, 7), (3 + W, 7)]; [run(a, b, [shop] if a[0] == b[0] and a[0] < 4 else [], "plaster", "wall_blue") for a, b in zip(q, q[1:] + q[:1])]
     hflat([(3, 1), (9, 1), (9, 7), (3, 7)], .001, "epoxy")          # its ceiling is the one of the hall
     # lift lobby, lower
-    HL = 3.0; room([(-7.2, LZ), (-7.2, 2.2 + W), (-2.3 - W, 2.2 + W), (-2.3 - W, LZ)], HL, "epoxy", "soffit", "plaster", "wall_blue", 1.25, holes=[((LIFT_X - LW / 2, LZ), (LIFT_X + LW / 2, LZ), 0, LH, "door"), (lob[0], lob[1], 0, 2.4, "door")]); lift_front(); call_plate(); stairs_door(T(STAIR_X, 0, LZ) @ RY(180), "8", None); lights([(-5.8, 3.1), (-3.6, 3.1)], HL, 30)
+    HL = 3.0; room([(-7.2, LZ), (-7.2, 2.2 + W), (-2.3 - W, 2.2 + W), (-2.3 - W, LZ)], HL, "epoxy", "soffit", "plaster", "wall_blue", 1.25, holes=[((LIFT_X - LW / 2, LZ), (LIFT_X + LW / 2, LZ), 0, LH, "door"), (lob[0], lob[1], 0, 2.4, "door")]); lift_front(); call_plate(); stairs_door(T(STAIR_X, 0, LZ) @ RY(180), "7", None); lights([(-5.8, 3.1), (-3.6, 3.1)], HL, 30)
     sc.boxa((-4.9, -.01, 2.12), (-3.3, .008, 2.28), "alu", .001, tess=.3)      # the sill of the opening to the hall: the two floors end at the faces of the wall
     with sc.at(T(0, 0, LZ) @ RY(180)): p3("directory", .36, T(4.05, 1.62, .010)); spot("directory", T(4.05, 1.62, .012), w=.36, h=h3("directory", .36)); p3("volt", .24, T(6.55, 1.75, .004)); P.extinguisher(sc, T(6.95, 0, .13)); collide((6.85, 0, 0), (7.05, .55, .24))
     with sc.at(T(0, 0, 2.2 - W) @ RY(180)): p3("lv_B", .62, T(5.5, 1.95, .008)); p3("n_lift", .62, T(4.1, 2.62, .004))
@@ -872,8 +1252,8 @@ def lift():
     for x in (-.30, .30): P.downlight(sc, cx + x, H - .1155, cz); q = sc.M() @ Vector((cx + x, H - .13, cz)); OUT["DOWNLIGHTS"].append([q.x, q.y, q.z, 16])
     # button plate on the right-hand side as you walk in, floor list, display over the doors
     with sc.at(T(x1, 1.22, z0 + .32) @ RY(-90)):
-        sc.rbox((.20, .72, .014), .012, "steel", T(0, 0, .022), .003); sc.rbox((.15, .075, .006), .006, "plastic_black", T(0, .29, .030), .001, tess=0); spot("car_display", T(0, .29, .0335))
-        for i, k in enumerate(("11", "10", "9", "8", "B")): spot("btn_" + k, T(0, .19 - i * .078, .029))
+        sc.rbox((.20, .80, .014), .012, "steel", T(0, .01, .022), .003); sc.rbox((.15, .075, .006), .006, "plastic_black", T(0, .345, .030), .001, tess=0); spot("car_display", T(0, .345, .0335))
+        for i, k in enumerate(("11", "10", "9", "8", "7", "B")): spot("btn_" + k, T(0, .249 - i * .078, .029))
         for k, x in (("open", -.045), ("bell", .045)): spot("btn_" + k, T(x, -.25, .029))
         p3("carplate", .15, T(0, -.325, .0295))
     with sc.at(T(x1, 1.22, z0 + .62) @ RY(-90)): p3("lift_dir", .20, T(0, .16, .0185)); sc.box((.212, h3("lift_dir", .20) + .012, .004), "steel", T(0, .16, .0165), .001, tess=0)
@@ -913,7 +1293,7 @@ def roof():
     for a, b in (((-2.12, Y0, -.88), (2.12, Y0 + 1.1, .88)), ((-.88, Y0, -2.12), (.88, Y0 + 1.1, 2.12)), ((-1.55, Y0, -1.55), (1.55, Y0 + 1.1, 1.55)), ((-3.75, Y0, 1.25), (-3.05, Y0 + 3, 1.95)), ((2.5, Y0, 2.0), (4.3, Y0 + .9, 3.2)), ((2.5, Y0, 3.6), (4.3, Y0 + .9, 4.8)), ((-2.9, Y0, -5.3), (-1.5, Y0 + 1.1, -3.9)), ((-.7, Y0, 5.4), (.5, Y0 + .4, 6.4))): collide(a, b)
     for x, z in ((-6.2, -3.6), (-4.6, -5.4), (5.2, -5.0), (6.8, -1.8), (6.4, 3.8), (-6.9, .4), (3.2, 6.6), (4.0, -3.0), (4.0, -2.0), (1.6, -4.2)): collide((x - .1, Y0, z - .1), (x + .1, Y0 + 2.2, z + .1))
     for x, z, h_ in ((-7.7, -2.2, 3.4), (7.7, 2.2, 3.4), (2.2, 7.7, 3.4), (-2.2, -7.7, 3.4)): sc.rod((x, Y0, z), (x, Y0 + h_, z), .022, "steel_ext", 10, r2=.006, tess=0); sc.cyl(.09, .03, "steel_ext", T(x, Y0 + .015, z), 16, .005, tess=0); collide((x - .06, Y0, z - .06), (x + .06, Y0 + 2.2, z + .06))      # lightning rods
-    # the windows of floors 9 and 8 while nobody is there (floors/window.gdshader)
+    # the windows of floors 9, 8 and 7 while nobody is there (floors/window.gdshader)
     for lv in WIN:
         sc.group = "veil"
         for h, l in PANES[lv].items():
@@ -938,7 +1318,7 @@ def roof():
 
 
 # ================================================================== put it all together
-FILES = {"l9": ("9", level9), "l8": ("8", level8), "l10": ("10", level10), "lb": ("B", levelB), "lift": (None, lift), "land11": ("11", land11), "roof": (None, roof), "move": (None, movables)}
+FILES = {"l9": ("9", level9), "l8": ("8", level8), "l7": ("7", level7), "l10": ("10", level10), "lb": ("B", levelB), "lift": (None, lift), "land11": ("11", land11), "roof": (None, roof), "move": (None, movables)}
 LISTS = ("PANELS", "SEATS", "SPOTS", "BOXES", "CHAIRS", "LAMPS", "DOWNLIGHTS", "SHADES", "STRIPS", "COVES", "SCENES", "SHELF")
 
 SMOOTH = {"lino": .20, "ceil_night": .30, "soffit": .34, "felt_night": .26, "plaster": .20, "plaster_dark": .24, "laminate": .20, "epoxy": .24, "tile": .20, "wall_blue": .20, "concrete": .24, "fabric_warm": .08, "leather_tan": .08, "velvet": .08}
@@ -1009,7 +1389,7 @@ def main():
             part = {n: o for n, o in obs.items() if n not in pane}; bpy.context.scene.cycles.sample_clamp_indirect = 1.5; again = "--reuse" in sys.argv; (mt.reuse(part, f"{dst}/{f}.glb") if again else (mt.bake(part, int(arg("samples", 128))), mt.denoise(part), calm(part)))          # --reuse: the light of the last bake, for small changes
         flatcol(obs, {"move": (.8, .8, .8, 1), "land11": (.28, .52, .12, 1), "roof": (.9, .9, .9, 1)}.get(f, (.6, .5, .3, 1)))
         for o in obs.values(): o.hide_render = False
-        export(f"{dst}/{f}.glb"); mg.fix(f"{dst}/{f}.glb") if f != "roof" else None; (make_merge.merge(f"{dst}/{f}.glb"), make_lean.main([f + ".glb"], False)) if f in ("l10", "l9", "l8", "lb", "land11") else None; print("  ", f, "done in", round(time.time() - t), "s", os.path.getsize(f"{dst}/{f}.glb") // 1024, "KB", flush=True)
+        export(f"{dst}/{f}.glb"); mg.fix(f"{dst}/{f}.glb") if f != "roof" else None; (make_merge.merge(f"{dst}/{f}.glb"), make_lean.main([f + ".glb"], False) if "--rough" not in sys.argv else None) if f in ("l10", "l9", "l8", "l7", "lb", "land11") else None; print("  ", f, "done in", round(time.time() - t), "s", os.path.getsize(f"{dst}/{f}.glb") // 1024, "KB", flush=True)
         keep[f] = {k: json.loads(json.dumps(v)) for k, v in {**{k: OUT[k] for k in ("PANELS", "SEATS", "SPOTS", "BOXES", "CHAIRS", "LAMPS", "SHADES")}, "DOORS": DOORS, "SITS": SITS}.items()}
         for i, (tag, size, at) in enumerate(keep[f]["BOXES"]): assert min(size) > 0, (f, tag, size)
     json.dump(keep, open(side, "w"))

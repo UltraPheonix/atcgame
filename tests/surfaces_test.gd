@@ -2,7 +2,7 @@ extends RefCounted
 ## The materials inside the tower: every map is there, no colour is blacker than charcoal or whiter than fresh paint, the maps fit into graphics memory,
 ## and the models went through tools/make_grain.py (run it again after building them or taking them from another branch).
 const DARK := ["glass_green", "smoke_glass", "lens", "coffee", "leaf", "leaf2", "soil", "ball_blue"]      ## glass, liquids, leaves: allowed to be deep
-const MODELS := ["tower/tower", "floors/l8", "floors/l9", "floors/l10", "floors/lb", "floors/land11", "floors/lift", "floors/move"]
+const MODELS := ["tower/tower", "floors/l7", "floors/l8", "floors/l9", "floors/l10", "floors/lb", "floors/land11", "floors/lift", "floors/move"]
 const LIMIT_MB := 250.0
 
 func run() -> Array:

@@ -578,7 +578,7 @@ func _walk(mv: Vector2, d: float) -> void:
 ## Out of the building at a height where there is nothing to stand on.
 func _lost() -> bool:
 	var l := _tower.to_local(global_position); var r := maxf(absf(l.x), absf(l.z))
-	return l.y < -37.5 or (l.y > -31.0 and l.y < 32.0) or (l.y < 45.0 and l.y > 0.0 and r > 7.5)
+	return l.y < -37.5 or (l.y > -31.0 and l.y < 27.7) or (l.y < 45.0 and l.y > 0.0 and r > 7.5)
 
 ## Another floor by lift: everything the eyes and feet remember moves along.
 func shift(by: Vector3) -> void:
@@ -614,7 +614,7 @@ func _zone_sound() -> void:
 	var z: StringName = _tower.zone_of(camera.global_position)
 	if z != _zone: _zone = z
 	if Audio.has_method("set_inside"):
-		var m: float = {&"outside": 0.0, &"roof": 0.0, &"cab": 0.7, &"level8": 0.85, &"level9": 0.9}.get(z, 1.0)
+		var m: float = {&"outside": 0.0, &"roof": 0.0, &"cab": 0.7, &"level7": 0.85, &"level8": 0.85, &"level9": 0.9}.get(z, 1.0)
 		if z == &"cab" and _tower.door_open: m = lerpf(0.25, 0.6, clampf(_tower.to_local(camera.global_position).distance_to(Vector3(0, 51.5, 7.2)) / 7.0, 0.0, 1.0))
 		var cur: float = Audio.get("inside") if Audio.get("inside") != null else -1.0
 		if absf(cur - m) > 0.01: Audio.set_inside(move_toward(cur, m, get_process_delta_time() * 1.6))

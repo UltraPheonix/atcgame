@@ -258,13 +258,13 @@ def lift(sc, m):
 
 
 # ------------------------------------------------------------------ things that move: separate nodes around their own origin
-def shade_lamp(sc, m, h, r=.17, watt=4.0, floor=True):
-    """Lamp with a linen shade: brass stem, oak foot. The shade lets light through, so the bake makes it glow by itself."""
+def shade_lamp(sc, m, h, r=.17, watt=4.0, floor=True, seg=44):
+    """Lamp with a linen shade: brass stem, oak foot. The shade lets light through, so the bake makes it glow by itself. seg: how round it is; fewer where many of them stand in one room."""
     with sc.at(m):
         sc.lathe([(0, 0), (.13 if floor else .065, 0), (.135 if floor else .07, .006), (.13 if floor else .065, .022), (.02, .026)], "oak", None, 40, tess=0)
         sc.rod((0, .02, 0), (0, h - .10, 0), .008 if floor else .010, "brass", 14, tess=0); sc.lathe([(.012, h - .13), (.022, h - .125), (.022, h - .07), (.010, h - .065)], "brass", None, 20, tess=0)
-        sc.lathe([(r, h - .13), (r * .80, h + .13)], "linen", None, 44, tess=.05); sc.lathe([(r * .795, h + .13), (r * .995, h - .13)], "linen", None, 44, tess=.05)
-        for q, y in ((r, h - .13), (r * .80, h + .13)): sc.tube([(q * math.cos(a), y, q * math.sin(a)) for a in [2 * math.pi * i / 40 for i in range(40)]], .0022, "brass", seg=6, closed=True, tess=0)
+        sc.lathe([(r, h - .13), (r * .80, h + .13)], "linen", None, seg, tess=2.2 / seg); sc.lathe([(r * .795, h + .13), (r * .995, h - .13)], "linen", None, seg, tess=2.2 / seg)
+        for q, y in ((r, h - .13), (r * .80, h + .13)): sc.tube([(q * math.cos(a), y, q * math.sin(a)) for a in [2 * math.pi * i / (seg - 4) for i in range(seg - 4)]], .0022, "brass", seg=6 if seg > 30 else 4, closed=True, tess=0)
         OUT["SHADES"].append(wpos(sc, 0, h, 0) + [watt])
 
 def coat(sc, m, mat, w=.46, h=.78, seed=1, sleeves=True):

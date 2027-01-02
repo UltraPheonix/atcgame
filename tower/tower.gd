@@ -3,7 +3,7 @@ extends Node3D
 ## Geometry, light bake and positions come from tools/make_tower.py (assets/tower/tower.glb, tower/layout.gd).
 ##
 ##   panels: id -> PanelScreen            seat_transform(pos, seated := false), spawn_transform(): global eye points
-##   zone_of(p: Vector3) -> StringName    "cab" | "radar" | "outside" for a global position; with floors/ also "level10", "level9", "level8", "basement", "lift", "roof"
+##   zone_of(p: Vector3) -> StringName    "cab" | "radar" | "outside" for a global position; with floors/ also "level10", "level9", "level8", "level7", "basement", "lift", "roof"
 ##   add_panel(id, where, parent)         hangs a screen of core/panel_registry.gd anywhere; extra_seats, panel_seat: where one works at it (floors/)
 ##   show_rooms(bool)                     cab and radar room with everything in them; hidden while the player is on another floor
 ##   belongs(node, room := "")            a thing that stands in the "cab" or down in the "radar" and equipment room (found by its height): drawn only while that room can be seen from the eye
@@ -96,7 +96,7 @@ func zone_of(p: Vector3) -> StringName:
 	var l := to_local(p); var d := 0.0
 	for i in 8: d = maxf(d, l.x * sin(i * PI / 4.0) - l.z * cos(i * PI / 4.0))
 	if l.y < 49.1 and LIFT_CAR.has_point(Vector2(l.x, l.z)): return &"lift"
-	if l.y < 45.2: return &"basement" if l.y < -30.5 else (&"outside" if d > 7.32 else (&"level10" if l.y > 41.0 else (&"level9" if l.y > 36.7 else &"level8")))
+	if l.y < 45.2: return &"basement" if l.y < -30.5 else (&"outside" if d > 7.32 else (&"level10" if l.y > 41.0 else (&"level9" if l.y > 36.7 else (&"level8" if l.y > 32.4 else &"level7"))))
 	if l.y > 54.3: return &"roof"
 	if l.y < Airport.CAB_FLOOR_Y - 0.9 and d < 7.2: return &"radar"
 	return &"cab" if d < 7.32 else &"outside"

@@ -226,7 +226,7 @@ func technician_can(kind: String) -> bool:
 func send_technician(kind: String, who := "The technician", skill := 0.5) -> float:
 	if not technician_can(kind): return -1.0
 	var known := KINDS.has(kind); var level: String = MachineBook.INFO[kind].level if known else sys.works.find(kind).level
-	var s: float = {"12": 10.0, "11": 15.0, "10": 25.0, "9": 30.0, "8": 35.0, "B": 60.0}.get(level, 40.0) + (110.0 if known and KINDS[kind].large else 70.0) * lerpf(1.5, 0.65, clampf(skill, 0.0, 1.0))
+	var s: float = {"12": 10.0, "11": 15.0, "10": 25.0, "9": 30.0, "8": 35.0, "7": 40.0, "B": 60.0}.get(level, 40.0) + (110.0 if known and KINDS[kind].large else 70.0) * lerpf(1.5, 0.65, clampf(skill, 0.0, 1.0))
 	if known: get_running(kind).tech = {"who": who, "left": s}
 	else: sys.works.errands[kind] = {"who": who, "left": s}
 	return s

@@ -1,6 +1,6 @@
 class_name TowerLift
 extends Node3D
-## The lift: one cabin, five stops. Doors stay open for whoever stands in them; without electricity the cabin waits, then lets itself down to the
+## The lift: one cabin, six stops. Doors stay open for whoever stands in them; without electricity the cabin waits, then lets itself down to the
 ## nearest floor on its own battery and opens, so nobody is ever trapped. With the fire alarm on it finishes its journey, opens and stays there: a real
 ## lift does the same, and people take the stairs.
 ## The cabin really stands on the floor it shows. While it travels its doors are shut and nothing can be seen, so cabin and passenger change
@@ -11,8 +11,8 @@ extends Node3D
 
 signal arrived(level: StringName)
 
-const STOPS: Array[StringName] = [&"11", &"10", &"9", &"8", &"B"]
-const NUMBER := {&"11": 11, &"10": 10, &"9": 9, &"8": 8, &"B": 0}
+const STOPS: Array[StringName] = [&"11", &"10", &"9", &"8", &"7", &"B"]
+const NUMBER := {&"11": 11, &"10": 10, &"9": 9, &"8": 8, &"7": 7, &"B": 0}
 const DOORS_S := 1.4
 const STAYS := 9.0              ## s with open doors before an empty cabin shuts them
 const RESCUE := 5.0             ## s without electricity until the battery takes over
@@ -195,7 +195,7 @@ func _place_leaves() -> void:
 		t.origin.x += q[2] * smoothstep(0.0, 1.0, o); q[0].transform = t
 
 func _tell() -> void:
-	var n := number(); var w := "B" if n < 8 and at == &"B" and state not in ["moving", "stuck"] else ("B" if n <= 0 else str(n)); var way := 0
+	var n := number(); var w := "B" if n < 7 and at == &"B" and state not in ["moving", "stuck"] else ("B" if n <= 0 else str(n)); var way := 0
 	if state in ["moving", "stuck"]: way = signi(NUMBER[to] - NUMBER[_from])
 	var on := live()      # the numbers glow with the electricity of the lift
 	for x in _show: x.text = w; x.visible = on

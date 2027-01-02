@@ -181,31 +181,31 @@ def skin():
                 for y in (lo + .45, (lo + hi) / 2, hi - .45): sc.boxa((-3.05, y - .03, -D - .06), (3.05, y + .03, -D), "steel_dark", 0)
             else: sign("HALDEN", 1.12, 0, U + 42.35, D, "letters", .12); [sc.boxa((-2.9, y - .025, -D - .055), (2.9, y + .025, -D), "steel_dark", 0) for y in (U + 42.5, U + 43.3)]; sign("KHDB", .42, 0, U + 41.25, D, "sign_dark", .04)
             sc.boxa((-3.13, lo - .10, -D - .20), (3.13, lo - .04, -D), "alu", .004); sc.boxa((-3.13, hi + .02, -D - .20), (3.13, hi + .08, -D), "alu", .004)
-    for a in range(8): an = math.radians(22.5 + 45 * a); R = D / math.cos(math.radians(22.5)); c, s = math.cos(an), math.sin(an); beam(sc, (R * c, U + 32.05, R * s), (R * c, U + 47.2, R * s), .12, .05, "alu", (c, 0, s), .01)      # corner strips
-    sc.ring([(D - .30, U + 31.86), (D - .30, U + 31.80), (D - .42, U + 31.80)][::-1], ALL, "ring_lamp")                                      # a line of light under the foot of the drum
+    for a in range(8): an = math.radians(22.5 + 45 * a); R = D / math.cos(math.radians(22.5)); c, s = math.cos(an), math.sin(an); beam(sc, (R * c, U + 27.75, R * s), (R * c, U + 47.2, R * s), .12, .05, "alu", (c, 0, s), .01)      # corner strips
+    sc.ring([(D - .30, U + 27.56), (D - .30, U + 27.50), (D - .42, U + 27.50)][::-1], ALL, "ring_lamp")                                      # a line of light under the foot of the drum
     # window-cleaning rail under the catwalk
     for h in ALL:
         with sc.at(face(h)): sc.rod((-3.62 * 1.0, U + 48.60, -8.62), (3.62, U + 48.60, -8.62), .035, "steel", 8); [sc.rod((x, U + 48.60, -8.62), (x, U + 48.92, -8.62), .02, "steel", 5) for x in (-2.7, 0, 2.7)]
     # cable tray up the north-west side, ladder with hoops up the south-east side, clamps every 1.5 m
     with sc.at(face(315)):
-        for x in (-.32, .32): sc.boxa((x - .02, 26.4, -3.50), (x + .02, 58.4, -3.36), "galva", 0)
-        for k in range(22): y = 27.0 + 1.45 * k; sc.boxa((-.34, y, -3.47), (.34, y + .05, -3.36), "galva", 0)
-        for i, x in enumerate((-.22, -.13, -.05, .06, .15, .24)): sc.rod((x, 26.4, -3.44), (x, 58.4, -3.44), (.035, .022, .028, .04, .022, .03)[i], "rubber" if i % 3 else "steel_dark", 6)
+        for x in (-.32, .32): sc.boxa((x - .02, 26.4, -3.50), (x + .02, 54.1, -3.36), "galva", 0)
+        for k in range(19): y = 27.0 + 1.45 * k; sc.boxa((-.34, y, -3.47), (.34, y + .05, -3.36), "galva", 0)
+        for i, x in enumerate((-.22, -.13, -.05, .06, .15, .24)): sc.rod((x, 26.4, -3.44), (x, 54.1, -3.44), (.035, .022, .028, .04, .022, .03)[i], "rubber" if i % 3 else "steel_dark", 6)
     with sc.at(face(135)):
-        for x in (-.22, .22): sc.rod((x, 26.4, -3.62), (x, 58.0, -3.62), .025, "ladder", 6)
-        for k in range(105): sc.rod((-.22, 26.7 + .30 * k, -3.62), (.22, 26.7 + .30 * k, -3.62), .013, "ladder", 4)
-        for k in range(31):
+        for x in (-.22, .22): sc.rod((x, 26.4, -3.62), (x, 53.7, -3.62), .025, "ladder", 6)
+        for k in range(90): sc.rod((-.22, 26.7 + .30 * k, -3.62), (.22, 26.7 + .30 * k, -3.62), .013, "ladder", 4)
+        for k in range(26):
             y = 28.8 + .95 * k; pts = [(.36 * math.sin(t), y, -3.62 - .36 - .36 * math.cos(math.pi - t)) for t in [math.radians(-150 + 30 * j) for j in range(11)]]; pts = [(p[0], y, -3.62 - .34 + .36 * math.cos(math.radians(-150 + 30 * j)) * -1) for j, p in enumerate(pts)]
             for a, b in zip(pts, pts[1:]): beam(sc, a, b, .05, .008, "ladder", bevel=0)
-        for x, z in ((0, -4.32), (-.31, -4.14), (.31, -4.14)): sc.rod((x, 28.8, z), (x, 57.4, z), .010, "ladder", 4)
-        for k in range(16): y = 27.4 + 2.0 * k; [sc.rod((x, y, -3.62), (x, y, -3.34), .016, "ladder", 4) for x in (-.22, .22)]
+        for x, z in ((0, -4.32), (-.31, -4.14), (.31, -4.14)): sc.rod((x, 28.8, z), (x, 52.9, z), .010, "ladder", 4)
+        for k in range(14): y = 27.4 + 2.0 * k; [sc.rod((x, y, -3.62), (x, y, -3.34), .016, "ladder", 4) for x in (-.22, .22)]
     # two radio links with drums, floodlights, red lights half way up
-    for h, y, r_ in ((45, 55.6, .62), (0, 53.4, .46), (270, 54.6, .46)):
+    for h, y, r_ in ((45, 51.3, .62), (0, 49.1, .46), (270, 50.3, .46)):
         with sc.at(face(h)):
             sc.rod((0, y - .9, -3.75), (0, y + .9, -3.75), .057, "steel", 8); [sc.rod((0, y + s, -3.75), (0, y + s, -3.32), .045, "steel", 6) for s in (-.7, .7)]
             with sc.at(T(.0, y, -4.05) @ RX(-90)): sc.cyl(r_, .46, "white", T(0, .1, 0), 28, .03); sc.cyl(r_ * .97, .03, "drumskin", T(0, .345, 0), 28)
     for h in (22.5, 112.5, 202.5, 292.5):
-        with sc.at(face(h)): sc.boxa((-.10, 41.0, -4.25), (.10, 41.1, -3.55), "steel", 0); sc.cyl(.10, .20, "red_lamp", T(0, 41.2, -4.15), 12, .03); sc.boxa((-.16, 58.1, -4.55), (.16, 58.3, -4.30), "steel_dark", .01)
+        with sc.at(face(h)): sc.boxa((-.10, 41.0, -4.25), (.10, 41.1, -3.55), "steel", 0); sc.cyl(.10, .20, "red_lamp", T(0, 41.2, -4.15), 12, .03); sc.boxa((-.16, 53.8, -4.55), (.16, 54.0, -4.30), "steel_dark", .01)
     # aerials on the edge of the roof: folded dipoles on arms, lightning rods at every other corner
     y0 = U + 54.5
     for i in range(8):

@@ -60,7 +60,7 @@ func _view(v: String, shows: bool) -> void:
 		"walk": _stand(Vector3(-3.9, 51.68, 2.0), Vector3(2.6, 50.7, -6.0))
 		"south": _stand(Vector3(0.5, 51.68, 5.0), Vector3(12.0, 36.0, 60.0))      # over the car parks
 		"catwalk": _stand(Vector3(-4.2, 50.75, -8.2), Vector3(-60.0, 40.0, -40.0))
-		"l9", "l8", "l10", "lB": main.mods.floors.go(StringName(v.substr(1)))
+		"l9", "l8", "l7", "l10", "lB": main.mods.floors.go(StringName(v.substr(1)))
 	for i in 150: await tree.process_frame
 	var cam: Camera3D = p.camera; cam.make_current(); await tree.process_frame; await _count(v, cam, tree.root, WIDTH, 16.0 / 9.0, shows)
 

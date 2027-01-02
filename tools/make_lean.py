@@ -162,8 +162,8 @@ def pieces(out, feet, seats, least=4000):
         more += len(np.unique(ways[b])) - 1
     print(f"    {more} more pieces"); return new
 
-ROOM = {"cab": 0, "radar": 2, "l8": 0, "l9": 0, "l10": 0, "lb": 0}; DRAW = 6000                  # which of the floors in FEET it is
-OUTSIDE = ((-99, 28, .02), (28, 47.6, .006), (47.6, 99, .006))      # the shaft, the drum with the floors 8 to 10, the cab and its catwalk: from, to, by how much the shadow may be off
+ROOM = {"cab": 0, "radar": 2, "l7": 0, "l8": 0, "l9": 0, "l10": 0, "lb": 0}; DRAW = 6000                  # which of the floors in FEET it is
+OUTSIDE = ((-99, 23.7, .02), (23.7, 47.6, .006), (47.6, 99, .006))      # the shaft, the drum with the floors 7 to 10, the cab and its catwalk: from, to, by how much the shadow may be off
 
 def rooms(path, feet, seats=()):
     """One room or tower: unseen faces out, shadows light, large meshes in pieces."""
@@ -222,7 +222,7 @@ def casts(path, groups, quiet, err=.003, again=False, one=None, by=light):
 def flat(p): # tower/shade.gd flat(): too small or too flat to throw a shadow one could see
     l = np.sort(p.max(0) - p.min(0)); return l[2] < .052 or l[0] < .020 and l[1] < .125 or l[1] < .004 or l[0] < .0015
 
-FEET = {"tower/tower.glb": [(50.0, 7.2), (49.05, 9.2), (45.5, 7.0), (47.7, 4.0)], "floors/l10.glb": [(41.2, 7.2)], "floors/l9.glb": [(36.9, 7.2)], "floors/l8.glb": [(32.6, 7.2)], "floors/lb.glb": [(-36.0, 9.0)], "floors/land11.glb": [(45.5, 7.0)]}      # where one walks: height of the floor, how far from the middle
+FEET = {"tower/tower.glb": [(50.0, 7.2), (49.05, 9.2), (45.5, 7.0), (47.7, 4.0)], "floors/l10.glb": [(41.2, 7.2)], "floors/l9.glb": [(36.9, 7.2)], "floors/l8.glb": [(32.6, 7.2)], "floors/l7.glb": [(28.3, 7.2)], "floors/lb.glb": [(-36.0, 9.0)], "floors/land11.glb": [(45.5, 7.0)]}      # where one walks: height of the floor, how far from the middle
 SEATS = {"tower/tower.glb": [(1.1, 51.46, -5.48, 15), (-.11, 51.95, -2.2, 0), (-2.3, 51.46, -4.9, -25), (3.9, 51.46, -3.6, 45)]}      # eye and where he looks, degrees
 QUIET = {"shadow", "thread", "opal", "lamp_opal", "brass", "cable_tie", "steel", "clear_glass", "print", "print_brass", "white_line", "coffee"}      # tower/station_desk.gd QUIET, boss/desk_top.gd piece()
 

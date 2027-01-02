@@ -8,10 +8,13 @@ _L = [("directory", 400, 640), ("lift_dir", 230, 470), ("quick", 420, 560), ("me
       *[("n_" + k, 520, 84) for k in ("monitoring", "briefing", "archive", "break", "training", "lockers", "server", "telecom", "battery", "plant", "workshop", "lift", "phone_net", "phone_pow", "phone_cam", "phone_air")],
       *[("tape%d" % i, 240, 80) for i in range(6)], *[("name%d" % i, 150, 52) for i in range(8)], ("volt", 200, 200), ("book_row", 520, 200)]
 NAMES = {"monitoring": "MONITORING CENTRE", "briefing": "BRIEFING ROOM", "archive": "RECORDING ARCHIVE", "break": "BREAK ROOM", "training": "TRAINING ROOM", "lockers": "LOCKERS", "server": "SERVER HALL", "telecom": "TELEPHONE ROOM", "battery": "BATTERY ROOM",
-         "plant": "PLANT HALL", "workshop": "WORKSHOP", "lift": "LIFT", "phone_net": "COMPUTERS AND NETWORK", "phone_pow": "POWER AND BUILDING", "phone_cam": "CAMERAS AND DOORS", "phone_air": "AIRFIELD AND WEATHER"}
-FLOORS = [("Roof", "Aerials and radar", ""), ("12", "Control room", "Stairs from level 11"), ("11", "Radar room", "Equipment room"), ("10", "Server hall", "Telephone and battery rooms"), ("9", "Monitoring centre", "Briefing room, archive"), ("8", "Break room", "Training room, lockers"), ("B", "Plant hall", "Workshop")]
+         "plant": "PLANT HALL", "workshop": "WORKSHOP", "lift": "LIFT", "phone_net": "COMPUTERS AND NETWORK", "phone_pow": "POWER AND BUILDING", "phone_cam": "CAMERAS AND DOORS", "phone_air": "AIRFIELD AND WEATHER", "office": "THE OFFICE", "bedroom": "BEDROOM", "bath": "BATHROOM"}
+FLOORS = [("Roof", "Aerials and radar", ""), ("12", "Control room", "Stairs from level 11"), ("11", "Radar room", "Equipment room"), ("10", "Server hall", "Telephone and battery rooms"), ("9", "Monitoring centre", "Briefing room, archive"), ("8", "Break room", "Training room, lockers"), ("7", "Office", "Bedroom, bathroom"), ("B", "Plant hall", "Workshop")]
 
 _LATER = [("s_water", 420, 90), ("s_return", 420, 90), ("s_fire", 420, 90), ("s_keep", 420, 90), ("s_ears", 150, 180), ("s_flame", 150, 180), ("s_spare", 300, 130), ("s_esd", 300, 90)]
+# level 7 came last: its prints lie where the sheet was still empty. island, oldroom, isle: photographs of the small island airport (tools/floors_photos.dat)
+_SEVEN = {"island": (3536, 0, 556, 372), "deed": (3536, 382, 556, 254), "isle": (3808, 652, 284, 190), "plan7": (3808, 852, 284, 392), "n_office": (2506, 1765, 520, 84), "n_bedroom": (3034, 1765, 520, 84), "n_bath": (3562, 1765, 520, 84),
+          "lv_7": (2646, 1857, 420, 188), "up_7": (3074, 1857, 340, 104), "down_7": (3422, 1857, 340, 104), "oldroom": (3770, 1857, 278, 188), "drawer0": (3074, 1971, 160, 50), "drawer1": (3242, 1971, 160, 50), "drawer2": (3410, 1971, 160, 50), "drawer3": (3578, 1971, 160, 50)}
 
 
 def _place():
@@ -22,6 +25,9 @@ def _place():
     x, y = 0, y + row + 8                              # later signs in a row of their own, so that the older ones keep their place
     for n, w, h in _LATER: out[n] = (x, y, w, h); x += w + 8
     assert x <= SIZE3[0] and y + max(h for _, _, h in _LATER) <= SIZE3[1], (x, y)
+    for n, (x, y, w, h) in _SEVEN.items():
+        assert x + w <= SIZE3[0] and y + h <= SIZE3[1] and not any(x < a + c and a < x + w and y < b + e and b < y + h for a, b, c, e in out.values()), n
+        out[n] = (x, y, w, h)
     return out
 RECT3 = _place()
 
@@ -54,9 +60,9 @@ def draw_atlas(root, path):
         poly([(cx + (x * ca - y * sa) * s, cy + (x * sa + y * ca) * s) for x, y in P], c)
     # ---- building directory and lift list
     x, y, w, h = bg("directory", (34, 32, 31)); txt(x + 28, y + 26, "HALDEN BAY TOWER", "b", 24, BRASS); line([(x + 28, y + 62), (x + w - 28, y + 62)], BRASS, 1.4)
-    for i, (k, a, b) in enumerate(FLOORS): yy = y + 84 + i * 77; txt(x + 28, yy + 2, k, "b", 34 if len(k) < 3 else 20, CREAM); txt(x + 112, yy, a, "b", 20, CREAM); txt(x + 112, yy + 27, b, "r", 15, (176, 168, 156)); line([(x + 28, yy + 62), (x + w - 28, yy + 62)], (70, 66, 62), .8)
+    for i, (k, a, b) in enumerate(FLOORS): yy = y + 78 + i * 69; txt(x + 28, yy + 2, k, "b", 32 if len(k) < 3 else 20, CREAM); txt(x + 112, yy, a, "b", 20, CREAM); txt(x + 112, yy + 26, b, "r", 15, (176, 168, 156)); line([(x + 28, yy + 56), (x + w - 28, yy + 56)], (70, 66, 62), .8)
     x, y, w, h = bg("lift_dir", (196, 197, 196))
-    for i, (k, a, b) in enumerate(FLOORS[1:]): yy = y + 14 + i * 76; txt(x + 16, yy, k, "b", 30); txt(x + 66, yy + 2, a, "b", 14.5, w=156); txt(x + 66, yy + 22, b, "r", 11.5, (84, 82, 80), w=156)
+    for i, (k, a, b) in enumerate(FLOORS[1:]): yy = y + 12 + i * 65; txt(x + 16, yy, k, "b", 30); txt(x + 66, yy + 2, a, "b", 14.5, w=156); txt(x + 66, yy + 22, b, "r", 11.5, (84, 82, 80), w=156)
     # ---- level signs, stairs, room names
     for k, a, b in FLOORS[1:]:
         if k == "12": continue
@@ -140,6 +146,17 @@ def draw_atlas(root, path):
     x, y, w, h = bg("s_flame", CREAM); cx, cy = x + 75, y + 70; poly([(cx - 4, cy + 34), (cx - 24, cy + 14), (cx - 18, cy - 8), (cx - 6, cy + 2), (cx + 2, cy - 36), (cx + 22, cy - 4), (cx + 22, cy + 18), (cx + 8, cy + 34)], INK); disc(cx, cy, 56, None, (196, 36, 30), 11); line([(cx - 40, cy - 40), (cx + 40, cy + 40)], (196, 36, 30), 11); txt(cx, y + 146, "NO OPEN", "b", 16, INK, "mm"); txt(cx, y + 165, "FLAMES", "b", 16, INK, "mm")
     x, y, w, h = bg("s_spare", PAPER); box(x, y, x + w, y + 40, PETROL); txt(x + 16, y + 20, "SPARE MOTOR", "b", 24, CREAM, "lm"); txt(x + 16, y + 66, "for the cooling pumps", "r", 19, INK, "lm"); txt(x + 16, y + 98, "Turned by hand in June", "r", 16, (110, 104, 96), "lm")
     x, y, w, h = bg("s_esd", (246, 200, 40)); txt(x + w / 2, y + 32, "TEST BENCH", "b", 30, INK, "mm"); txt(x + w / 2, y + 66, "Wear the wrist strap", "r", 20, INK, "mm")
+    # ---- level 7: what hangs in the office of somebody who began with one small tower
+    ph = Image.open(root + "/tools/floors_photos.dat").convert("RGB")
+    for n, at in (("island", (0, 0, 1120, 748)), ("oldroom", (0, 756, 556, 1136)), ("isle", (564, 756, 1120, 1118))): x, y, w, h = bg(n, INK); q = ph.crop(at); im.paste(q.resize((w * S, h * S), Image.LANCZOS), (x * S, y * S))
+    x, y, w, h = bg("deed", (246, 238, 214)); box(x + 10, y + 10, x + w - 10, y + h - 10, None, (150, 112, 58), 2.4); box(x + 16, y + 16, x + w - 16, y + h - 16, None, (150, 112, 58), 1)
+    txt(x + w / 2, y + 42, "HALDEN COUNTY", "b", 19, (120, 84, 40), "mm"); txt(x + w / 2, y + 78, "PERMISSION TO RUN AN AIRPORT", "b", 29, INK, "mm"); txt(x + w / 2, y + 118, "One runway. One tower. One desk.", "r", 21, (70, 64, 56), "mm"); txt(x + w / 2, y + 146, "Given to somebody who stayed until the last plane was down.", "r", 15, (96, 88, 76), "mm")
+    line([(x + 60, y + 214), (x + 226, y + 214)], INK, 1); line([(x + 74 + i * 6, y + 204 - 13 * math.sin(i * 1.15) * (1 - i / 30)) for i in range(23)], (30, 46, 110), 2.4); txt(x + 60, y + 219, "for the county", "r", 11.5, (96, 88, 76))
+    disc(x + w - 104, y + 196, 34, (178, 44, 34)); disc(x + w - 104, y + 196, 27, None, (222, 120, 96), 1.6); txt(x + w - 104, y + 196, "H", "b", 27, (240, 190, 168), "mm"); txt(x + w / 2 + 8, y + 212, "Day 1", "b", 18, (30, 46, 110), "mm")
+    x, y, w, h = bg("plan7", (250, 246, 232)); [line([(x + 14, y + 74 + i * 33), (x + w - 14, y + 74 + i * 33)], (176, 200, 214), 1) for i in range(10)]; txt(x + 20, y + 28, "THE PLAN", "b", 27, (30, 46, 110))
+    for i, (t, ok) in enumerate((("One small tower", 1), ("A real runway", 1), ("Rent engines", 1), ("Hire good people", 1), ("The BIG tower", 1), ("An office with a bed", 1), ("More gates", 0), ("A second tower?", 0), ("Sleep in on Sunday", 0))):
+        yy = y + 82 + i * 33; box(x + 20, yy + 2, x + 38, yy + 20, None, (30, 46, 110), 1.8); line([(x + 22, yy + 10), (x + 28, yy + 18), (x + 42, yy - 4)], (196, 44, 36), 3.2) if ok else None; txt(x + 50, yy + 11, t, "r", 18.5, (30, 46, 110), "lm", w - 62)
+    for i, t in enumerate(("AIRLINES", "PEOPLE", "MACHINES", "OLD DAYS")): x, y, w, h = bg("drawer%d" % i, CREAM); txt(x + w / 2, y + h / 2, t, "b", 22, INK, "mm", w - 14)
     im = im.resize((W, H), Image.LANCZOS); os.makedirs(os.path.dirname(path), exist_ok=True); im.save(path, optimize=True)
 
 

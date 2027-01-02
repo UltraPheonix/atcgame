@@ -51,7 +51,7 @@ func run() -> Array:
 
 func _levels() -> void:
 	part("levels: only one is drawn")
-	for l: StringName in [&"11", &"10", &"9", &"8", &"B", &"Roof", &"12"]:
+	for l: StringName in [&"11", &"10", &"9", &"8", &"7", &"B", &"Roof", &"12"]:
 		fl.go(l); await frames(6); check(fl.level == l, "asked for %s, is on %s" % [l, fl.level]); check(absf(loc().y - TowerFloors.FLOOR[l]) < 0.06, "level %s stands at %.2f" % [l, loc().y])
 		for k in fl.roots: check(fl.roots[k].visible == (k == l or k == &"Roof" or (k == &"11" and l in [&"12", &"Roof"])), "on %s, floor %s is %s" % [l, k, "drawn" if fl.roots[k].visible else "hidden"])
 		var up := l in [&"12", &"11", &"Roof"]; check(t._rooms_shown == up, "on %s the cab is %s" % [l, "drawn" if t._rooms_shown else "hidden"])
@@ -59,7 +59,7 @@ func _levels() -> void:
 
 func _rooms() -> void:
 	part("sealed: walls, floor and ceiling everywhere"); var space := t.get_world_3d().direct_space_state
-	for l: StringName in [&"10", &"9", &"8", &"B"]:
+	for l: StringName in [&"10", &"9", &"8", &"7", &"B"]:
 		fl.go(l); await frames(4); var y: float = TowerFloors.FLOOR[l]; var holes := 0; var first := ""; var x := -9.0
 		while x <= 9.0:
 			var z := -7.0
@@ -79,7 +79,7 @@ func _in_room(l: StringName, at: Vector3) -> bool:
 
 func _doors() -> void:
 	part("doors and rooms")
-	for l: StringName in [&"10", &"9", &"8"]:
+	for l: StringName in [&"10", &"9", &"8", &"7"]:
 		fl.go(l); await frames(4); check(await walk(-3.2, 2.6), "lobby of %s" % l)
 		for q in [["big", Vector2(-1.0, 2.3), Vector2(-1.0, 0.3)], ["se", Vector2(0.2, 2.7), Vector2(1.9, 2.7)], ["sw", Vector2(-0.6, 3.2), Vector2(-0.6, 4.9)]]:
 			var key: String = "%s_%s" % [l, q[0]]; if not fl.things.doors.has(key): f.append("no door " + key); continue
@@ -102,7 +102,7 @@ func _lift() -> void:
 	part("the lift: every level and back"); fl.go(&"11"); await frames(4); await put(-5.15, 3.0)
 	check(not await walk(-5.15, 4.9, 1.2, false), "walked through the shut lift doors"); await put(-5.15, 3.0)
 	if not await _board(): return
-	for l: StringName in [&"10", &"9", &"8", &"B", &"11", &"B", &"9", &"11"]:
+	for l: StringName in [&"10", &"9", &"8", &"7", &"B", &"11", &"7", &"9", &"B", &"11"]:
 		var s := await _ride(l); check(fl.level == l, "lift: asked for %s, is on %s" % [l, fl.level]); check(s > 5.0 and s < 15.0, "ride to %s takes %.1f s" % [l, s]); check(absf(loc().y - TowerFloors.FLOOR[l]) < 0.08, "after the ride to %s feet are at %.2f" % [l, loc().y])
 		check(fl.lift.inside(), "fell out of the lift on %s: %s" % [l, loc()]); check(t.zone_of(p.camera.global_position) == &"lift", "zone in the lift: %s" % t.zone_of(p.camera.global_position))
 		if l in [&"10", &"B"]: await walk(-5.15, 3.2); check(fl.level == l, "stepped out on %s, level %s" % [l, fl.level]); await walk(-5.15, 4.95)
@@ -119,13 +119,13 @@ func _cut() -> void:
 
 func _stairs() -> void:
 	part("stairs and ladder")
-	for q in [[&"11", &"10"], [&"10", &"9"], [&"9", &"8"], [&"8", &"B"], [&"B", &"8"], [&"8", &"9"], [&"9", &"10"], [&"10", &"11"]]:
+	for q in [[&"11", &"10"], [&"10", &"9"], [&"9", &"8"], [&"8", &"7"], [&"7", &"B"], [&"B", &"7"], [&"7", &"8"], [&"8", &"9"], [&"9", &"10"], [&"10", &"11"]]:
 		fl.go(q[0]); await frames(5); fl.walk(q[1]); check(await until(func() -> bool: return fl.level == q[1] and not p._gliding, 9.0), "stairs %s to %s" % q); await frames(20); check(absf(loc().y - TowerFloors.FLOOR[q[1]]) < 0.06, "stairs to %s end at %.2f" % [q[1], loc().y]); check(await walk(-3.2, 2.7), "blocked at the stairs of %s" % q[1])
 	fl.climb(true); await until(func() -> bool: return fl.level == &"Roof" and not p._gliding, 6.0); await frames(20); check(absf(loc().y - 54.66) < 0.07, "roof at %.2f" % loc().y); check(t.zone_of(p.camera.global_position) == &"roof", "zone on the roof"); fl.climb(false); await until(func() -> bool: return fl.level == &"12" and not p._gliding, 6.0); await frames(20); check(absf(loc().y - 49.05) < 0.12, "walkway at %.2f" % loc().y)
 
 func _seats() -> void:
 	part("chairs and seats"); var n := 0; var rolls := 0
-	for l: StringName in [&"9", &"8", &"B", &"Roof"]:
+	for l: StringName in [&"9", &"8", &"7", &"B", &"Roof"]:
 		fl.go(l); await frames(4); var d: Dictionary = FloorLayout.F[TowerFloors.FILES[l]]
 		for id in d.CHAIRS.map(func(c: Array) -> String: return c[0]) + d.SITS.keys():
 			var ch: Node = t.chairs.get(StringName(id)); if ch == null: ch = fl.roots[l].get_node_or_null("Seat_" + String(id))
@@ -143,7 +143,7 @@ func _free() -> bool:
 
 func _screens() -> void:
 	part("screens from their chairs"); var space := t.get_world_3d().direct_space_state
-	for l: StringName in [&"9", &"8"]:
+	for l: StringName in [&"9", &"8", &"7"]:
 		fl.go(l); await frames(4); var d: Dictionary = FloorLayout.F[TowerFloors.FILES[l]]
 		for id in d.PANELS:
 			var pan: Node3D = t.panels[id]; var near: String = t.panel_seat.get(id, ""); check(near != "", "no place to look at " + id); p._place(t.seat_transform(near, not near.begins_with("VIEW_"))); await frames(2)
@@ -157,7 +157,7 @@ func _things() -> void:
 	for i in 4: th._throw(); await frames(30)
 	check(th.darts.size() == 0, "the fourth throw takes the darts out"); th._kick(); await frames(60 * 4); check(th.goals[0] + th.goals[1] == 1, "table football: %s" % [th.goals]); th._lock(); await frames(60); check(th.locker_open, "locker")
 	for q in [[Vector2(0, 0), 50], [Vector2(0, 0.20), 0], [Vector2(0, 0.177), 40], [Vector2(0, 0.108), 60], [Vector2(0.14, 0), 6], [Vector2(0, -0.14), 3]]: check(TowerThingsPoints(q[0]) == q[1], "darts: %s gives %d instead of %d" % [q[0], TowerThingsPoints(q[0]), q[1]])
-	for w in ["phone_MON_NET", "phone_MON_POWER", "phone_MON_CAM", "phone_MON_FIELD", "phone_TRAIN"]: th._phone(p, w)
+	for w in ["phone_MON_NET", "phone_MON_POWER", "phone_MON_CAM", "phone_MON_FIELD", "phone_TRAIN", "phone_OFFICE"]: th._phone(p, w)
 	var n := 0; for l in fl.roots: n += fl.roots[l].find_children("*", "Interactable", true, false).size()
 	print("things to touch: ", n)
 

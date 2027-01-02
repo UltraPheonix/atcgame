@@ -33,7 +33,7 @@ func _ready() -> void:
 		for n in s:
 			if n.begins_with("phone_"): _touch(l, n, "Pick up the phone: " + {"phone_MON_NET": "technician", "phone_MON_POWER": "electrician", "phone_MON_CAM": "the guard", "phone_MON_FIELD": "airport office", "phone_TRAIN": "the instructor"}.get(n, "reception"), Vector3(0.22, 0.07, 0.22), Vector3(0, 0.00, 0), _phone.bind(n))
 			elif n.begins_with("coffee"): _touch(l, n, "Make a coffee", Vector3(0.34, 0.46, 0.40), Vector3(0, 0.1, 0), func(p: Node) -> void: if p.has_method("drink_coffee"): p.drink_coffee())
-			elif n.begins_with("clock"): _clock(l, n)
+			elif n.begins_with("clock"): _clock(l, n, 0.28 if n == "clock7" else 1.0)      # clock7 is the alarm clock beside the bed
 			elif n.begins_with("reel_"): var r: Node3D = f.shown.reel.duplicate(); f.roots[l].add_child(r); r.transform = f.spot(l, n); f.lit(r, f.light_at(r.position)); _reels.append(r)
 			elif n.begins_with("toy"): _toy(l, n)
 		for p in d.LAMPS + d.SHADES:
@@ -45,6 +45,7 @@ func _ready() -> void:
 	_box(&"8", "Your locker", Transform3D.IDENTITY, Vector3(0.37, 1.73, 0.05), Vector3(0.185, 0.865, 0), func(_p: Node) -> void: _lock(), _locker)
 	_box(&"Roof", "Climb up to the roof", f.spot(&"Roof", "ladder_up"), Vector3(0.6, 2.2, 0.35), Vector3.ZERO, func(_p: Node) -> void: f.climb(true))
 	_box(&"Roof", "Climb down to the walkway", f.spot(&"Roof", "ladder_down"), Vector3(0.95, 1.1, 1.1), Vector3.ZERO, func(_p: Node) -> void: f.climb(false))
+	_touch(&"7", "bed7", "Lie down", Vector3(1.70, 0.62, 1.80), Vector3(0, 0.08, -0.13), func(_p: Node) -> void: Firm.bed())
 	reset()
 
 func reset() -> void:
@@ -74,8 +75,8 @@ func _stairs(l: StringName) -> void:
 	if up != &"": _box(l, say.call(up, "up"), t, Vector3(0.90, 0.66 if down != &"" else 2.08, 0.16), Vector3(0, 1.75 if down != &"" else 1.04, 0.06), func(_p: Node) -> void: f.walk(up))
 	if down != &"": _box(l, say.call(down, "down"), t, Vector3(0.90, 1.42 if up != &"" else 2.08, 0.16), Vector3(0, 0.71 if up != &"" else 1.04, 0.06), func(_p: Node) -> void: f.walk(down))
 
-func _clock(l: StringName, n: String) -> void:
-	var hands := []; var root := Node3D.new(); root.transform = f.spot(l, n); f.roots[l].add_child(root)
+func _clock(l: StringName, n: String, big := 1.0) -> void:
+	var hands := []; var root := Node3D.new(); root.transform = f.spot(l, n).scaled_local(Vector3(big, big, 1.0)); f.roots[l].add_child(root)
 	for k in 3:
 		var h := Node3D.new(); var m := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3([0.009, 0.006, 0.002][k], [0.085, 0.125, 0.14][k], 0.0015); m.mesh = b; m.material_override = f.mats.get_mat("red" if k == 2 else "rubber", false); m.layers = 2; m.position = Vector3(0, b.size.y * 0.42, 0.001 * k); h.add_child(m); root.add_child(h); hands.append(h)
 	f.lit(root, f.light_at(root.position)); _hands.append(hands)
@@ -167,7 +168,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if f.level == &"9" and (Game.building == null or Game.building.server_for("record") != ""): for i in _reels.size(): _reels[i].rotate_object_local(Vector3.UP, -dt * (1.1 if i % 2 == 0 else 1.35))
-	if f.level in [&"8", &"9"]:
+	if f.level in [&"7", &"8", &"9"]:
 		var s := Sim.hour * 3600.0
 		for h in _hands: h[0].rotation.z = -fmod(s / 43200.0, 1.0) * TAU; h[1].rotation.z = -fmod(s / 3600.0, 1.0) * TAU; h[2].rotation.z = -floorf(fmod(s, 60.0)) / 60.0 * TAU
 

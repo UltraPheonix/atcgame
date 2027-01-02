@@ -273,17 +273,17 @@ def tub_chair(sc, m, mat="velvet"):
         for a in (45, 135, 225, 315): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); sc.rod((.21 * c, .21, .21 * s), (.27 * c, .0, .27 * s), .017, "oak_dark", 12, r2=.011, tess=0)
         collide((-.33, 0, -.33), (.33, .60, .33))
 
-def leafy(sc, m, h, n, spread, mat="leaf", w=.13, L=.34, seed=1):
-    """A full plant: arching stems, each ending in a broad leaf."""
+def leafy(sc, m, h, n, spread, mat="leaf", w=.13, L=.34, seed=1, fine=True):
+    """A full plant: arching stems, each ending in a broad leaf. fine=False: a third of the triangles, for a room with many plants."""
     rr = random.Random(seed)
     with sc.at(m):
         for i in range(n):
             a = 360 / n * i * 2.4 + rr.uniform(-14, 14); t = rr.uniform(.35, 1.0); hh = h * (.45 + .55 * t); out = spread * (1.12 - .6 * t) * rr.uniform(.75, 1.15)
             with sc.at(RY(a)):
-                p = smooth([(0, 0, 0), (out * .18, hh * .55, 0), (out * .55, hh * .92, 0), (out, hh, 0)], 5); sc.tube(p, .0045, "leaf2", seg=6, tess=0); l = L * rr.uniform(.75, 1.15); ww = w * rr.uniform(.8, 1.15); droop = rr.uniform(.25, .75)
+                p = smooth([(0, 0, 0), (out * .18, hh * .55, 0), (out * .55, hh * .92, 0), (out, hh, 0)], 5 if fine else 2); sc.tube(p, .0045, "leaf2", seg=6 if fine else 4, tess=0); l = L * rr.uniform(.75, 1.15); ww = w * rr.uniform(.8, 1.15); droop = rr.uniform(.25, .75)
                 def f(u, v, l=l, ww=ww, droop=droop):
                     s = math.sin(math.pi * min(1, u * .96 + .04) ** .72) ** .8; x = l * u; k = v * 2 - 1; return (x * math.cos(droop * u), -l * droop * u * u * .8 + .05 * s * k * k, k * ww * .5 * s)
-                sc.surf(f, 10, 6, mat, T(out - .01, hh, 0) @ RX(rr.uniform(-25, 25)), .0, tess=0, smooth=80)
+                sc.surf(f, 10 if fine else 7, 6 if fine else 4, mat, T(out - .01, hh, 0) @ RX(rr.uniform(-25, 25)), .0, tess=0, smooth=80)
 
 def planter(sc, m, L=1.7):
     with sc.at(m):
@@ -435,8 +435,8 @@ def solar(sc):
     keep = sc.group; sc.group = "ext"; TESS[0] = 0
     for h in (135, 225):
         with sc.at(face(h)):
-            for t in (-1.22, 1.22): sc.boxa((t - .02, -14.6, -3.52), (t + .02, 27.0, -3.35), "steel_ext", .004)
-            for k in range(21):
+            for t in (-1.22, 1.22): sc.boxa((t - .02, -14.6, -3.52), (t + .02, 23.1, -3.35), "steel_ext", .004)
+            for k in range(19):
                 y = -14.3 + k * 1.96
                 for t in (-.60, .60):
                     m = T(t, y + .93, -3.56) @ RX(6); sc.box((1.14, 1.86, .035), "steel_ext", m, .004); sc.box((1.10, 1.82, .004), "solar", m @ T(0, 0, -.0185), 0)

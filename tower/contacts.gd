@@ -3,7 +3,7 @@ extends Node3D
 ## Soft dark patches where small things touch a desk, a shelf or the floor (assets/tower/contacts.json, made by tools/make_contacts.py), and under the chairs.
 ## The light of the rooms is baked without them, so cups and telephones looked pasted on. Only the level with the eye in it is shown.
 
-const FLOOR := {"12": 50.0, "11": 45.5, "10": 41.2, "9": 36.9, "8": 32.6, "B": -36.0}
+const FLOOR := {"12": 50.0, "11": 45.5, "10": 41.2, "9": 36.9, "8": 32.6, "7": 28.3, "B": -36.0}
 const THIN := 0.012                       ## m: how far a patch climbs up the thing itself
 static var _tex: ImageTexture
 

@@ -299,7 +299,7 @@ func _carry() -> void:
 	level_to("B"); m.touch("spare_battery_b"); ok(w.hand == "battery", "no battery from the workshop"); level_to("10"); m.touch("cells_1"); ok(w.hand == "battery", "a healthy string takes a new battery"); m.touch("spare_battery"); ok(w.hand == "", "cannot put it back on the other shelf")
 
 func _levels() -> void:
-	for l in ["12", "11", "10", "9", "8", "B", "Roof"]:
+	for l in ["12", "11", "10", "9", "8", "7", "B", "Roof"]:
 		level_to(l); await tree.process_frame
 		ok((m.halls["10"].get_parent() != null) == (l == "10") and (m.halls["B"].get_parent() != null) == (l == "B"), "wrong rooms on level " + l); ok((m.halls["11"].get_parent() != null) == (l in ["11", "12"]), "the remote board on level " + l)
 	level_to("10"); var old := w; fresh(); ok(m.works != old and m.works == s.works, "the rooms still look at the old shift"); w.power.set_pick("B"); level_to("B"); hw("line_pick")._grace = 0.0; hw("line_pick").poll(false); ok(hw("line_pick").value == "B", "a switch does not follow the machine")
