@@ -273,12 +273,13 @@ def tub_chair(sc, m, mat="velvet"):
         for a in (45, 135, 225, 315): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); sc.rod((.21 * c, .21, .21 * s), (.27 * c, .0, .27 * s), .017, "oak_dark", 12, r2=.011, tess=0)
         collide((-.33, 0, -.33), (.33, .60, .33))
 
-def leafy(sc, m, h, n, spread, mat="leaf", w=.13, L=.34, seed=1, fine=True):
-    """A full plant: arching stems, each ending in a broad leaf. fine=False: a third of the triangles, for a room with many plants."""
+def leafy(sc, m, h, n, spread, mat="leaf", w=.13, L=.34, seed=1, fine=True, wall=None):
+    """A full plant: arching stems, each ending in a broad leaf. fine=False: a third of the triangles, for a room with many plants. wall: says for (foot of the plant, a point) whether the point is still in the room, a leaf that would reach through a wall grows to the side."""
     rr = random.Random(seed)
     with sc.at(m):
         for i in range(n):
             a = 360 / n * i * 2.4 + rr.uniform(-14, 14); t = rr.uniform(.35, 1.0); hh = h * (.45 + .55 * t); out = spread * (1.12 - .6 * t) * rr.uniform(.75, 1.15)
+            if wall: M = sc.M(); far = out + L * 1.06; a = next((b for k in range(19) for b in (a + 10 * k, a - 10 * k) if all(wall(M.translation, M @ RY(b) @ Vector((far * c, 0, q * w * .5))) for c, q in ((1, 0), (.85, 1), (.85, -1)))), a)
             with sc.at(RY(a)):
                 p = smooth([(0, 0, 0), (out * .18, hh * .55, 0), (out * .55, hh * .92, 0), (out, hh, 0)], 5 if fine else 2); sc.tube(p, .0045, "leaf2", seg=6 if fine else 4, tess=0); l = L * rr.uniform(.75, 1.15); ww = w * rr.uniform(.8, 1.15); droop = rr.uniform(.25, .75)
                 def f(u, v, l=l, ww=ww, droop=droop):
