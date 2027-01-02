@@ -80,7 +80,10 @@ func _desk() -> void:
 func _table() -> void:
 	var f := Firm.it; var b := BossMode.brain; f.co.s.cash = maxi(f.co.s.cash, 9000); ok(Manager.hire(f.co, "helena").ok, "no manager"); go(4.0); ok(f.chief.on, "nobody has the table"); ok(b.staff.p.has("helena") and b.staff.p.helena.role == "manager", "she is not there")
 	var n0: int = f.chief.hands.orders; go(700.0); ok(f.chief.hands != null and f.chief.hands.orders > n0, "she does nothing"); print("  Helena: %d orders, %d open, spent today %d, asked %s" % [f.chief.hands.orders, b.incidents.for_boss().size(), f.co.s.bay.trouble, f.chief._said])
-	Manager.limit(f.co, 0); var t := 0; while f.chief.ask.is_empty() and t < 120: go(20.0); t += 1
+	Manager.limit(f.co, 0); var t := 0      # what cannot be solved for nothing, so that it does not hang on a quiet hour
+	while f.chief.ask.is_empty() and t < 120:
+		if t % 12 == 0: b.incidents.start(["lift_stuck", "crowd", "fence_hole", "deice_short"][(t / 12) % 4])
+		go(20.0); t += 1
 	ok(not f.chief.ask.is_empty(), "with no limit she never asks (40 min)"); if f.chief.ask.is_empty(): pass
 	else: print("  she asks: ", f.chief.ask.text, "  ", f.chief.matter().options.map(func(o: Dictionary) -> String: return o.label)); f.chief.matter().do.call("yes"); ok(f.chief.ask.is_empty(), "the question stays")
 	Manager.limit(f.co, 2000)
