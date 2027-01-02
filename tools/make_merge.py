@@ -11,7 +11,7 @@
 import json, os, re, struct, sys, time
 import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = ("tower/tower.glb", "floors/l10.glb", "floors/l9.glb", "floors/l8.glb", "floors/lb.glb", "floors/land11.glb")
+FILES = ("tower/tower.glb", "floors/l10.glb", "floors/l9.glb", "floors/l8.glb", "floors/l7.glb", "floors/lb.glb", "floors/land11.glb")
 NO_GROUP = ("ext", "glass", "veil", "dyn")
 # throws no shadow: the same list as in tower/tower.gd _load_model and floors/floors.gd _dress
 NO_SHADE = {"clear_glass", "case_glass", "sky_ceiling", "star", "water", "print", "print2", "print3", "print_gloss", "print_glow", "print_cab", "engraved", "engraved_floor", "downlight", "downlight_cove", "cove", "lamp_glow", "mug_print"}

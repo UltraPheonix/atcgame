@@ -1,9 +1,9 @@
 class_name TowerFloors
 extends Node3D
-## The floors below the radar room and the roof: lift, stairs, server hall, monitoring centre, break room, plant hall ...
+## The floors below the radar room and the roof: lift, stairs, server hall, monitoring centre, break room, office, plant hall ...
 ## Geometry, light bake and places come from tools/make_floors.py (assets/floors/*.glb, floors/layout.gd).
 ##
-##   level                 where the player is: &"12" cab, &"11" radar room, &"10", &"9", &"8", &"B", &"Roof"
+##   level                 where the player is: &"12" cab, &"11" radar room, &"10", &"9", &"8", &"7", &"B", &"Roof"
 ##   go(level)             puts the player there at once, in front of the stairs door (tests, maps, "go to" buttons)
 ##   lift                  floors/lift.gd        things       floors/things.gd: everything small that can be touched
 ##   machines              systems/machines/machines.gd, when it exists: the equipment on level 10 and in the basement
@@ -11,18 +11,18 @@ extends Node3D
 
 signal level_changed(id: StringName)
 
-const FLOOR := {&"Roof": 54.66, &"12": 50.0, &"11": 45.5, &"10": 41.2, &"9": 36.9, &"8": 32.6, &"B": -36.0}
-const FILES := {&"11": "land11", &"10": "l10", &"9": "l9", &"8": "l8", &"B": "lb", &"Roof": "roof"}
-const NAMES := {&"Roof": "the roof", &"12": "the cab", &"11": "the radar room", &"10": "the server hall", &"9": "the monitoring centre", &"8": "the break room", &"B": "the plant hall"}
-const UP := {&"B": &"8", &"8": &"9", &"9": &"10", &"10": &"11"}
-const DOWN := {&"11": &"10", &"10": &"9", &"9": &"8", &"8": &"B"}
+const FLOOR := {&"Roof": 54.66, &"12": 50.0, &"11": 45.5, &"10": 41.2, &"9": 36.9, &"8": 32.6, &"7": 28.3, &"B": -36.0}
+const FILES := {&"11": "land11", &"10": "l10", &"9": "l9", &"8": "l8", &"7": "l7", &"B": "lb", &"Roof": "roof"}
+const NAMES := {&"Roof": "the roof", &"12": "the cab", &"11": "the radar room", &"10": "the server hall", &"9": "the monitoring centre", &"8": "the break room", &"7": "the office", &"B": "the plant hall"}
+const UP := {&"B": &"7", &"7": &"8", &"8": &"9", &"9": &"10", &"10": &"11"}
+const DOWN := {&"11": &"10", &"10": &"9", &"9": &"8", &"8": &"7", &"7": &"B"}
 ## ceiling light: colour, strength; desk lamps by day. Every floor has its own temper.
-const LIGHT := {&"11": [Color(1.0, 0.94, 0.86), 0.70], &"10": [Color(0.88, 0.95, 1.0), 0.80], &"9": [Color(1.0, 0.94, 0.86), 1.00], &"8": [Color(1.0, 0.87, 0.70), 0.78], &"B": [Color(1.0, 0.93, 0.80), 0.80]}
-const FLOORS_OF := ["carpet", "lino", "laminate", "epoxy", "rug", "rug_dark", "tile", "concrete"]     ## what one walks on, for the light on loose things
+const LIGHT := {&"11": [Color(1.0, 0.94, 0.86), 0.70], &"10": [Color(0.88, 0.95, 1.0), 0.80], &"9": [Color(1.0, 0.94, 0.86), 1.00], &"8": [Color(1.0, 0.87, 0.70), 0.78], &"7": [Color(1.0, 0.86, 0.68), 0.80], &"B": [Color(1.0, 0.93, 0.80), 0.80]}
+const FLOORS_OF := ["carpet", "carpet_walk", "lino", "laminate", "epoxy", "rug", "rug_dark", "tile", "concrete"]     ## what one walks on, for the light on loose things
 ## battery lights: level -> [position above the floor, faces (degrees from north), fixed to]
 const EMERGENCY := {
 	&"10": [[Vector3(-3.2, 2.55, 4.03), 0.0, "wall"], [Vector3(0, 2.95, -3.0), 0.0, "ceiling"], [Vector3(4.0, 2.95, 4.3), 90.0, "ceiling"]], &"9": [[Vector3(-3.2, 2.55, 4.03), 0.0, "wall"], [Vector3(0.6, 2.95, -4.4), 0.0, "ceiling"], [Vector3(4.0, 2.95, 4.6), 90.0, "ceiling"]],
-	&"8": [[Vector3(-3.2, 2.55, 4.03), 0.0, "wall"], [Vector3(-0.4, 2.95, -4.2), 0.0, "ceiling"], [Vector3(4.0, 2.95, 5.4), 90.0, "ceiling"]], &"B": [[Vector3(-3.2, 2.7, 4.03), 0.0, "wall"], [Vector3(-2.0, 4.1, -1.2), 0.0, "ceiling"], [Vector3(5.6, 4.1, 4.0), 90.0, "ceiling"]],
+	&"8": [[Vector3(-3.2, 2.55, 4.03), 0.0, "wall"], [Vector3(-0.4, 2.95, -4.2), 0.0, "ceiling"], [Vector3(4.0, 2.95, 5.4), 90.0, "ceiling"]], &"7": [[Vector3(-3.2, 2.55, 4.03), 0.0, "wall"], [Vector3(0.9, 2.95, -1.0), 0.0, "ceiling"], [Vector3(2.6, 2.95, 4.2), 90.0, "ceiling"]], &"B": [[Vector3(-3.2, 2.7, 4.03), 0.0, "wall"], [Vector3(-2.0, 4.1, -1.2), 0.0, "ceiling"], [Vector3(5.6, 4.1, 4.0), 90.0, "ceiling"]],
 }
 static var it: TowerFloors
 
@@ -141,7 +141,7 @@ func _view_of(id: String, at: Transform3D, seats: Dictionary, l: StringName) -> 
 
 ## A window as people on the airfield see it while the player is somewhere else.
 func _veil(mi: MeshInstance3D, l: StringName) -> void:
-	var m := ShaderMaterial.new(); m.shader = load("res://floors/window.gdshader"); m.set_shader_parameter("seed", 0.37 if l == &"9" else 0.11); m.set_shader_parameter("floor_y", FLOOR[l]); mi.material_override = m; mi.layers = 1; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; veils[l] = mi
+	var m := ShaderMaterial.new(); m.shader = load("res://floors/window.gdshader"); m.set_shader_parameter("seed", {&"9": 0.37, &"7": 0.62}.get(l, 0.11)); m.set_shader_parameter("floor_y", FLOOR[l]); mi.material_override = m; mi.layers = 1; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; veils[l] = mi
 
 func _glass(mi: MeshInstance3D, kind: String) -> void:
 	var m := ShaderMaterial.new(); m.shader = load("res://tower/glass.gdshader"); mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.layers = 4
@@ -182,8 +182,8 @@ func light_at(local: Vector3) -> Vector3:
 static func level_at(p: Vector3) -> StringName:
 	if p.y < -20.0: return &"B"
 	if p.y > 54.3: return &"Roof"
-	for l: StringName in [&"12", &"11", &"10", &"9"]: if p.y > FLOOR[l] - 0.9: return l
-	return &"8"
+	for l: StringName in [&"12", &"11", &"10", &"9", &"8"]: if p.y > FLOOR[l] - 0.9: return l
+	return &"7"
 
 func _show(l: StringName) -> void:
 	level = l; var up := l in [&"12", &"11", &"Roof"]
@@ -246,7 +246,7 @@ func _process(dt: float) -> void:
 		for k in veils: var c: Color = LIGHT[k][0]; veils[k].material_override.set_shader_parameter("room", Vector3(c.r, c.g, c.b) * LIGHT[k][1] * (1.0 if on2 else 0.05)); veils[k].material_override.set_shader_parameter("day", 1.0 - tower.night)
 	if level in [&"12", &"Roof"]: return
 	var b: Building = Game.building; var on: float = 1.0 if b == null or b.board.MAIN else 0.0; var bat: float = 1.0 if b != null and b.emergency_lights() else 0.0; var was := Vector2(power, _battery)
-	var fl: float = tower._flash if level in [&"8", &"9"] else 0.0      # these two have windows
+	var fl: float = tower._flash if level in [&"7", &"8", &"9"] else 0.0      # these have windows
 	if fl != _flash: _flash = fl; mats.set_in("flash", fl)
 	power = move_toward(power, on, dt / (0.4 if on > power else 0.12)); _battery = move_toward(_battery, bat, dt / 0.5)
 	for u in _units.get(level, []): u.shine(_battery)

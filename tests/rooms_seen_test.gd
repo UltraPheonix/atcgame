@@ -43,7 +43,7 @@ func run() -> Array:
 	print("the radar room is left out for %d of %d places in the cab, the cab for %d of %d in the radar room" % [left[0], all[0], left[1], all[1]])
 	if left[0] < all[0] * 0.7 or left[1] < all[1] * 0.6: f.append("the rooms are hidden too rarely")
 	_sun("res://assets/tower/tower.glb", "cab", Airport.CAB_FLOOR_Y); _sun("res://assets/tower/tower.glb", "radar", 45.5); _sun("res://assets/tower/tower.glb", "ext", Airport.CAB_FLOOR_Y); _sun("res://assets/tower/tower.glb", "ext", 45.5)
-	for l in [["l10", 41.2], ["l9", 36.9], ["l8", 32.6], ["lb", -36.0]]: _sun("res://assets/floors/%s.glb" % l[0], l[0], l[1])
+	for l in [["l10", 41.2], ["l9", 36.9], ["l8", 32.6], ["l7", 28.3], ["lb", -36.0]]: _sun("res://assets/floors/%s.glb" % l[0], l[0], l[1])
 	return f.slice(0, 12)
 
 func _walk(y: float, look: Callable) -> void:

@@ -12,17 +12,18 @@ The owner: "make subsystems more complex, add many rooms, and many features", "e
 | 10 | 41.2 | **server hall**, **telecom room**, **battery room** |
 | 9 | 36.9 | **monitoring centre** (4 stations and a video wall), **briefing room**, **recording archive** |
 | 8 | 32.6 | **break room** with windows, **training room**, **lockers** |
+| 7 | 28.3 | **office** of the company with windows, **bedroom**, **bathroom** |
 | B | -36.0 | **plant hall** (transformer, generator 2, fuel, chillers, fire pump), **workshop** with spare parts |
 
-Clear height 3.0 on 8 to 10, 4.2 in the plant hall.
+Clear height 3.0 on 7 to 10, 4.2 in the plant hall.
 
-## One plan for levels 8, 9 and 10 (x east, z south; octagon with inner apothem 7.24, like the radar room)
+## One plan for levels 7, 8, 9 and 10 (x east, z south; octagon with inner apothem 7.24, like the radar room)
 - Lift doors: middle x -5.15, wall z 4.05, facing north (same spot as in the radar room). Stairs door: middle x -3.2, wall z 4.05, facing north.
 - Lobby: x -7.2..1.0, z 1.4..4.05.
 - Big room: everything north of z 1.4. Door from the lobby: middle x -1.0 in the wall z 1.4, 1.2 wide.
 - South-east room: x 1.0..7.2, z 1.4..7.2. Door from the lobby: middle z 2.7 in the wall x 1.0.
 - South-west small room: x -2.3..1.0, z 4.05..7.2. Door from the lobby: middle x -0.6 in the wall z 4.05.
-- Which is which: 10 = server hall / telecom / battery. 9 = monitoring / briefing / archive. 8 = break room / training / lockers.
+- Which is which: 10 = server hall / telecom / battery. 9 = monitoring / briefing / archive. 8 = break room / training / lockers. 7 = office / bedroom / bathroom.
 
 ## Plant hall (basement, rectangle x -9..9, z -7..7, no windows)
 Lift doors x -5.15, z 4.05 facing north, as everywhere; lift lobby x -7.2..-2.3, z 2.2..4.05. Workshop: x 3.0..9, z 1.0..7, door in the wall x 3.0 at z 2.5.

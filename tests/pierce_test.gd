@@ -41,7 +41,7 @@ func run() -> Array:
 	for c: Node3D in Game.tower.chairs.values():
 		c.set_physics_process(false); c.get_child(0).rotation.y = 0.0; if c.has_desk(): c.transform = c._desk * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.40 if c._desk.origin.y > 0.0 and People.DESK.has(c.pos_id) else 0.0))
 	await tree.process_frame; var t: Node3D = Game.tower; var known := {}; var told := {}
-	for l: StringName in [&"12", &"11", &"10", &"9", &"8", &"B"]:
+	for l: StringName in [&"12", &"11", &"10", &"9", &"8", &"7", &"B"]:
 		t.floors._show(l); for i in 3: await tree.process_frame
 		var list := []; var t0 := Time.get_ticks_msec()
 		for m: MeshInstance3D in tree.root.find_children("*", "MeshInstance3D", true, false):

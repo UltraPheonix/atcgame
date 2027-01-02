@@ -1,5 +1,7 @@
 """Builds the control tower (exterior, cab, radar room, props) and bakes its interior light into vertex colours.
    python3 tools/make_tower.py [--nobake] [--samples=N]     -> assets/tower/tower.glb and tower/layout.gd
+   python3 tools/make_tower.py --outside[=4.3]              only the walls that one sees from outside, in the tower.glb that is there: the rooms and their light stay as they are, number for number.
+                                                            The light of the walls comes from the old ones; what hangs below the windows of level 8 takes it from that many metres further up
 Vertex colour (stored as square root): r = daylight from the sky through the windows, g = ceiling lights, b = desk lamps.
 tower/layout.gd receives everything the game code needs to know: panels, seats, colliders, interactables, lamps."""
 import json, math, os, random, sys, time
@@ -49,7 +51,7 @@ def panel(id, m, border=0.016, depth=0.028, mat="plastic_black", housing=0.0, r=
 # ================================================================== exterior
 def exterior():
     sc.group = "ext"; TESS[0] = 1.4
-    sh = 3.35; DR = 32.0; FB = 28.5        # half width of the shaft, foot of the drum, foot of the flare
+    sh = 3.35; DR = 27.7; FB = 24.2        # half width of the shaft, foot of the drum, foot of the flare
     with sc.at(T(0, 0, 0)):
         sc.ring([(sh, FB + 1.0), (sh, FOOT)], ALL, "concrete")
         for i in range(8):   # corner fins
@@ -58,7 +60,7 @@ def exterior():
         for h in (0, 180):   # stair windows
             with sc.at(face(h)):
                 sc.boxa((-0.62, -10, -sh - 0.05), (0.62, FB - .2, -sh + 0.2), "clad_dark", 0.02)
-                for k in range(16): sc.boxa((-0.46, -9.4 + k * 2.3, -sh - 0.07), (0.46, -7.6 + k * 2.3, -sh), "slit", 0.01)
+                for k in range(14): sc.boxa((-0.46, -9.4 + k * 2.3, -sh - 0.07), (0.46, -7.6 + k * 2.3, -sh), "slit", 0.01)
         for h in (90, 270):
             with sc.at(face(h)): sc.boxa((-0.05, -11, -sh - 0.09), (0.05, FB + .4, -sh), "steel", 0.01)     # lightning conductor / cable duct
         # flare and drum
@@ -107,10 +109,11 @@ def exterior():
 
 # windows of the floors below, the same places as PANES and WIN in tools/make_floors.py: face -> [(from, to)], heights
 LOW_WIN = {39.25: (38.15, {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]}),
-           35.05: (33.45, {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 0: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]})}
+           35.05: (33.45, {270: [(-2.70, -1.62), (-1.18, 2.70)], 315: [(-2.70, 2.70)], 0: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]}),
+           30.75: (29.15, {270: [(-2.70, -1.62), (-1.18, 2.70)], 0: [(-2.70, 2.70)], 45: [(-2.70, 2.70)], 90: [(-2.70, 1.18), (1.62, 2.70)], 135: [(-2.5, 2.5)]})}
 
 def lower_drum(foot):
-    """Three floors under the radar room: cladding with two bands of windows, a dark joint at every floor."""
+    """Four floors under the radar room: cladding with three bands of windows, a dark joint at every floor."""
     D = 7.52; TESS[0] = 1.1; edges = [45.1] + [y for top, (low, _) in sorted(LOW_WIN.items(), reverse=True) for y in (top, low)] + [foot]
     for y1, y0 in zip(edges[::2], edges[1::2]): sc.ring([(D, y1), (D, y0)], ALL, "clad")
     for y1, (y0, faces) in LOW_WIN.items():
@@ -124,13 +127,13 @@ def lower_drum(foot):
                     n = max(1, round((t1 - t0) / 1.2))
                     for k in range(1, n): x_ = t0 + (t1 - t0) * k / n; sc.boxa((x_ - .025, y0, -D - .02), (x_ + .025, y1, -7.42), "clad_dark", .005, tess=0)
         sc.ring([(D + .30, y1 + .16), (D + .30, y1 + .11), (D, y1 + .09)], ALL, "clad_dark"); sc.ring([(D, y1 + .20), (D + .30, y1 + .16)][::-1], ALL, "clad")          # sunshade
-    for y in (41.0, 40.35, 36.72, 32.42): sc.ring([(D + .015, y + .02), (D + .015, y - .02)], ALL, "clad_dark")
+    for y in (41.0, 40.35, 36.72, 32.42, 28.12): sc.ring([(D + .015, y + .02), (D + .015, y - .02)], ALL, "clad_dark")
     sc.ring([(D + .04, foot + .24), (D + .04, foot), (D - .07, foot - .05)], ALL, "clad_dark")
 
 def lift_shaft():
     """The lift runs beside the shaft in the south-west: a slim pier with a ladder of shadow joints, tied to the shaft every ten metres."""
     x0, x1, z0, z1 = -6.14, -4.16, 4.05, 6.02; TESS[0] = 1.4; top = 48.70
-    IN = 31.8          # from here up the lift doors open into the building: the pier has no side towards the rooms
+    IN = 27.5          # from here up the lift doors open into the building: the pier has no side towards the rooms
     sc.boxa((x0, FOOT, z0), (x1, IN, z1), "concrete", .06); sc.boxa((x0 - .05, top, z0 - .05), (x1 + .05, top + .16, z1 + .05), "clad_dark", .02)
     def sides(y0, y1, o, mat):
         for a, b in (((x0 - o, z0), (x0 - o, z1 + o)), ((x0 - o, z1 + o), (x1 + o, z1 + o)), ((x1 + o, z1 + o), (x1 + o, z0))): sc.quads([[(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])]], mat)
@@ -139,7 +142,7 @@ def lift_shaft():
         if y < IN: sc.boxa((x0 - .006, y - .025, z0 - .006), (x1 + .006, y + .025, z1 + .006), "clad_dark", 0)
         else: sides(y - .025, y + .025, .006, "clad_dark")
         y += 3.0
-    for a, b in (((x0 - .03, FOOT + 3, 4.85), (x0 + .05, 31.4, 5.22)), ((-5.34, FOOT + 3, z1 - .05), (-4.97, 31.4, z1 + .03))): sc.boxa(a, b, "slit", .004)      # a strip of glass on the two outer sides
+    for a, b in (((x0 - .03, FOOT + 3, 4.85), (x0 + .05, 27.1, 5.22)), ((-5.34, FOOT + 3, z1 - .05), (-4.97, 27.1, z1 + .03))): sc.boxa(a, b, "slit", .004)      # a strip of glass on the two outer sides
     sc.boxa((x0 - .35, FOOT, 4.40), (x0 + .02, FOOT + 2.9, 5.70), "clad_dark", .02); sc.boxa((x0 - .37, FOOT, 4.62), (x0 - .34, FOOT + 2.3, 5.48), "slit", .004)     # door at the foot
     for y in (-20.0, -10.0, 0.0, 10.0, 20.0): beam(sc, (-4.35, y, 4.25), (-2.1, y, 2.1), .9, .34, "concrete", bevel=.03); beam(sc, (-4.35, y + .20, 4.25), (-2.1, y + .20, 2.1), .98, .05, "clad_dark", bevel=.01)
 
@@ -557,8 +560,8 @@ def denoise(obs):
         d, j = cKDTree(P).query(P, k=k, workers=2); w = np.exp(-(d / sig) ** 2); a[:, :3] = np.sqrt((V[j] * w[..., None]).sum(1) / w.sum(1)[:, None])[inv]; me.color_attributes[0].data.foreach_set("color", a.ravel())
 
 
-def reuse(obs, path):
-    """Copies the light of an earlier bake by nearest surface point: quick look at small changes without baking again."""
+def reuse(obs, path, up=0.0):
+    """Copies the light of an earlier bake by nearest surface point: quick look at small changes without baking again. up: what lies below 32.4 m takes it from that much further up."""
     from scipy.spatial import cKDTree
     import json, struct
     raw = open(path, "rb").read(); n = struct.unpack("<I", raw[12:16])[0]; js = json.loads(raw[20:20 + n]); body = raw[28 + n:]
@@ -581,7 +584,7 @@ def reuse(obs, path):
         for name, o in obs.items():
             if name.split("__")[0] != g and not (g == "radar" and name.split("__")[0] not in groups): continue      # a new moving part borrows the light of the radar room
             me = o.data; nl = len(me.loops); vi = np.empty(nl, np.int32); me.loops.foreach_get("vertex_index", vi); co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3)[vi]; nn = np.empty(nl * 3, np.float32); me.corner_normals.foreach_get("vector", nn); nn = nn.reshape(-1, 3)
-            f = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1); d, j = tree.query(np.hstack([f(co), f(nn) * .15]), workers=2); far += int((d > .05).sum())
+            f = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1); q = f(co); q[q[:, 1] < 32.4, 1] += up; d, j = tree.query(np.hstack([q, f(nn) * .15]), workers=2); far += int((d > .05).sum())
             a = np.ones((nl, 4), np.float32); a[:, 3] = paths(o); a[:, :3] = cc[j]; me.color_attributes.new("bake", "FLOAT_COLOR", "CORNER"); me.color_attributes[0].data.foreach_set("color", a.ravel()); me.color_attributes.active_color_index = 0; me.color_attributes.render_color_index = 0
     print("light reused; corners without a close match:", far)
 
@@ -594,8 +597,27 @@ def fmt(v):
     raise TypeError(v)
 
 
+def outside(up):
+    """New walls round the old rooms."""
+    import bpy, make_grain, make_lean, make_merge
+    dst = ROOT + "/assets/tower/tower.glb"; tmp = ROOT + "/assets/tower/_outside.glb"; bpy.ops.wm.read_factory_settings(use_empty=True); interior.setup(globals()); exterior(); interior.build_outside(sc)
+    for g in [g for g in sc.groups if g[0] != "ext"]: del sc.groups[g]
+    obs = build_objects(sc); print("outside:", tri_count(obs), "triangles"); reuse(obs, dst, up)
+    for ob in list(bpy.data.objects):
+        if ob.type != "MESH": bpy.data.objects.remove(ob)
+    for m in bpy.data.materials: m.use_nodes = True
+    bpy.ops.export_scene.gltf(filepath=tmp, export_format="GLB", export_yup=True, export_normals=True, export_tangents=False, export_texcoords=True, export_materials="EXPORT", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_skins=False, export_morph=False, export_lights=False, export_cameras=False, export_image_format="NONE")
+    make_grain.fix(tmp); make_merge.merge(tmp); make_lean.rooms(tmp, make_lean.FEET["tower/tower.glb"]); js, old = make_merge.load(dst); new = {k: v for k, v in make_merge.load(tmp)[1].items() if k.startswith("ext__")}; out = {}
+    for n, p in old.items():
+        if not n.startswith("ext__"): out[n] = p
+        elif n in new: out[n] = new.pop(n)
+    out.update(new); make_merge.save(dst, js, out); os.remove(tmp); print("done", os.path.getsize(dst) // 1024, "KB")
+
+
 def main():
     import bpy
+    far = next((a for a in sys.argv if a.startswith("--outside")), None)
+    if far: return outside(float((far.split("=") + ["0"])[1]))
     bpy.ops.wm.read_factory_settings(use_empty=True); t = time.time()
     interior.setup(globals()); exterior(); interior.build_outside(sc); radar(); interior.build_radar(sc); cab(); glazing(); props.dynamics(sc)
     print("modelled", round(time.time() - t), "s")

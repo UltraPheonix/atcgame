@@ -74,7 +74,7 @@ func run() -> Array:
 	Game.world = null; t = Game.tower; p = Game.player; fl = main.mods.floors; Game.start_shift({"seed": 3, "events": false, "minutes": 0.0}); Sim.running = false
 	for i in 12: await tree.physics_frame
 	p.set_process(false); p.set_physics_process(false); var all := 0; var good := 0
-	for l: StringName in [&"11", &"10", &"9", &"8", &"B", &"Roof"]:
+	for l: StringName in [&"11", &"10", &"9", &"8", &"7", &"B", &"Roof"]:
 		fl.go(l); p.camera.global_position = p.global_position + Vector3(0, 1.68, 0); await tree.process_frame; await tree.process_frame; fl.lift.reset()
 		if l != &"Roof": fl.lift.call_to(l); for i in 60 * 14: await tree.physics_frame; if fl.lift.at == l and fl.lift.state == "open": break
 		p.global_position = t.to_global(Vector3(0, 300, 0)); fl.set_process(false); var y: float = TowerFloors.FLOOR[l]

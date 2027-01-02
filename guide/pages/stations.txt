@@ -6,6 +6,9 @@ The tower has three rooms that matter most. The stairs join them.
 = Equipment room | Behind the door in the radar room. Generator, breakers, batteries, computer racks, radio transmitters and cooling.
 = Remote board | In the radar room, on the east wall beside power board 2. Switches for the machines on the other floors.
 = Level 10, one floor down | Server hall, telecom room and battery room.
+= Level 9 | Monitoring centre, briefing room and archive.
+= Level 8 | Break room, training room and lockers.
+= Level 7 | Your office: two screens and a wall screen about the money and the people of your company. Behind it your bedroom and a bathroom. Touch the bed to lie down.
 = Basement | Plant hall and workshop: transformer, water pumps, chillers, fuel.
 @plan cab | seat:DEL=Delivery, seat:GND=Ground, seat:TWR=Tower, seat:RAMP=Ramp, seat:BOSS=Owner, airport=Airfield, table=Live table, alarm_panel=Alarms
 @plan radar | seat:APP=Approach, seat:FLOW=Flow, seat:SYS=Systems, console=Station console, generator=Generator, distribution=Breakers, battery=Batteries, rack_a=Rack A, rack_b=Rack B, radio=Transmitters, cooling=Cooling

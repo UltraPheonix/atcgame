@@ -47,7 +47,7 @@ func run() -> Array:
 	for i in 64: ok(not _cov(Vector3(0, 81.7, 95), Vector3(cos(i), -0.02 + i * 0.0004, sin(i)).normalized()), "no sky at the horizon")
 	# nobody draws the cab while the player is on another floor. The replay "From the tower" looks out of it all the same, and there is no ceiling then
 	var eye := Vector3(Airport.TOWER_POS.x, Airport.CAB_WORLD_Y + 1.7, Airport.TOWER_POS.z); var roof: Array = Game.tower.in_room.cab.filter(func(x: Variant) -> bool: return x is MeshInstance3D)
-	for l: StringName in [&"9", &"B", &"11", &"Roof", &"8", &"12"]:
+	for l: StringName in [&"9", &"B", &"11", &"Roof", &"8", &"7", &"12"]:
 		TowerFloors.it._show(l); lid = m.get_shader_parameter("lid"); var drawn: bool = Game.tower._rooms_shown; ok(roof.size() > 0 and drawn == (l in [&"11", &"12", &"Roof"]), "floor %s: the cab is%s drawn" % [l, "" if drawn else " not"])
 		ok(_cov(eye, Vector3(0.0, 0.5, -1.0).normalized()) == drawn, "on floor %s the ceiling is %s and the sky behind it is%s drawn" % [l, "there" if drawn else "gone", " not" if not drawn else ""])
 	main.queue_free(); await tree.process_frame; RenderingServer.render_loop_enabled = true; return f.slice(0, 12)

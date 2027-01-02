@@ -13,7 +13,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 WOOD = {"oak", "oak_mid", "oak_dark", "walnut"}
 METAL = {"alu", "steel", "metal_light", "brass"}
 LEAVE = {"print", "print_cab", "engraved", "engraved_floor", "print2", "print3", "print_gloss", "print_glow", "mug_print", "leaf", "leaf2", "glass", "clear_glass", "water", "case_glass", "sky_ceiling", "star", "frosted", "bark"}
-FILES = ["tower/tower.glb"] + [f"floors/{k}.glb" for k in ("l8", "l9", "l10", "lb", "land11", "lift", "move")]
+FILES = ["tower/tower.glb"] + [f"floors/{k}.glb" for k in ("l7", "l8", "l9", "l10", "lb", "land11", "lift", "move")]
 
 def groups(n, a, b): return connected_components(coo_matrix((np.ones(len(a), np.int8), (a, b)), shape=(n, n)), directed=False)[1]
 

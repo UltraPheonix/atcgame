@@ -355,6 +355,7 @@ const FILES := [
 	"res://assets/floors/l10.glb",
 	"res://assets/floors/l9.glb",
 	"res://assets/floors/l8.glb",
+	"res://assets/floors/l7.glb",
 	"res://assets/floors/lb.glb",
 	"res://assets/photo/coated_a.webp",
 	"res://assets/photo/coated_n.webp",

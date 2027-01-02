@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Finds the small things that stand on desks, shelves and floors in the finished rooms and writes where they touch (assets/tower/contacts.json).
 tower/contacts.gd lays a soft dark patch under each of them: the baked light knows nothing of a cup on a desk.
-Run it again after tools/make_tower.py or tools/make_floors.py:  python3 tools/make_contacts.py   (needs numpy and scipy)"""
-import json, os, struct
+Run it again after tools/make_tower.py or tools/make_floors.py:  python3 tools/make_contacts.py [--only=floors/l7,...]   (needs numpy and scipy; the other levels keep what they have)"""
+import json, os, struct, sys
 import numpy as np
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 import make_merge
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-LEVELS = {"tower/tower": {"12": 50.0, "11": 45.5}, "floors/l10": {"10": 41.2}, "floors/l9": {"9": 36.9}, "floors/l8": {"8": 32.6}, "floors/lb": {"B": -36.0}}
-HIGH = {"12": 4.2, "11": 3.6, "10": 3.4, "9": 3.4, "8": 3.4, "B": 5.0}      # ceiling above the floor
+LEVELS = {"tower/tower": {"12": 50.0, "11": 45.5}, "floors/l10": {"10": 41.2}, "floors/l9": {"9": 36.9}, "floors/l8": {"8": 32.6}, "floors/l7": {"7": 28.3}, "floors/lb": {"B": -36.0}}
+HIGH = {"12": 4.2, "11": 3.6, "10": 3.4, "9": 3.4, "8": 3.4, "7": 3.4, "B": 5.0}      # ceiling above the floor
 SKIP = ("glass", "out", "sky", "ext", "roof", "shade")
 MOST = 70                                                                  # patches on one level
 
@@ -27,7 +27,7 @@ def meshes(path):
             v = acc(p["attributes"]["POSITION"]).astype(float) + off; t = acc(p["indices"]).astype(int).reshape(-1, 3)
             if "__fam_" not in nd["name"]: yield nd["name"], v, t; continue
             who = acc(p["attributes"]["COLOR_0"])[:, 3][t[:, 0]]                      # one by one the materials that tools/make_merge.py put together
-            room, fam = nd["name"].split("__fam_"); one = make_merge.families()[fam]; who = np.round(who * (255 if who.dtype.kind == "f" else 255 / np.iinfo(who.dtype).max)).astype(int)
+            room, fam = nd["name"].split("__fam_"); fam = fam.split("__")[0]; one = make_merge.families()[fam]; who = np.round(who * (255 if who.dtype.kind == "f" else 255 / np.iinfo(who.dtype).max)).astype(int)
             for k in np.unique(who): u, i = np.unique(t[who == k], return_inverse=True); yield room + "__" + one[k], v[u], i.reshape(-1, 3)
 
 def rect(p):
@@ -39,8 +39,9 @@ def rect(p):
     return best[1:]
 
 def run():
-    out = {}
+    dst = os.path.join(ROOT, "assets/tower/contacts.json"); only = next((a.split("=")[1].split(",") for a in sys.argv if a.startswith("--only=")), None); out = json.load(open(dst)) if only else {}
     for f, lv in LEVELS.items():
+        if only and f not in only: continue
         parts = []; tops = []
         for name, v, t in meshes(os.path.join(ROOT, "assets", f + ".glb")):
             if any(name.startswith(s) or ("__" + s) in name for s in SKIP): continue
@@ -79,6 +80,6 @@ def run():
                 if high < 0.012 or max(s) < 0.035: continue
                 edge = float(np.clip(0.22 * high, 0.010, 0.045)); l.append((float(np.prod(s + 0.03) * min(high, 0.3)), [round(float(q), 3) for q in (m[0], y, m[1], s[0] + 2 * edge, s[1] + 2 * edge, a, np.clip(0.30 + 0.9 * high, 0.35, 0.50))], name))
             l.sort(key=lambda q: -q[0]); out[lid] = [q[1] for q in l[:MOST]]; print(lid, len(l), "things,", len(out[lid]), "kept; smallest", out[lid][-1][3:5] if l else "", {q[2] for q in l[:MOST]})
-    json.dump(out, open(os.path.join(ROOT, "assets/tower/contacts.json"), "w"), separators=(",", ":"))
+    json.dump(out, open(dst, "w"), separators=(",", ":"))
 
 run()
