@@ -31,14 +31,14 @@ func tick(dt: float) -> void:
 	if _large <= 0.0:
 		_large = 45.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng_next.randf() < 0.3): return
 		var l := b.mixed(BossKinds.LARGE, b.rng_next); l.sort_custom(func(x, y): return _recent.get(x, -9e9) < _recent.get(y, -9e9))
-		for k in l: if b.incidents.can(k) and b.time - _recent.get(k, -9e9) > 2400.0 and b.rng_next.randf() < BossKinds.K[k].w: if not b.incidents.start(k).is_empty(): _recent[k] = b.time; _large = b.rng_next.randf_range(b.lv.large[0], b.lv.large[1]) * 95.0; return
+		for k in l: if b.incidents.can(k) and b.time - _recent.get(k, -9e9) > 2400.0 and b.rng_next.randf() < BossKinds.K[k].w * Firm.seldom(k): if not b.incidents.start(k).is_empty(): _recent[k] = b.time; _large = b.rng_next.randf_range(b.lv.large[0], b.lv.large[1]) * 95.0; return
 ## About one an hour. Which one: what weather, hour and machines ask for, and never the one of last time
 func _story_comes() -> void:
 	_story = 40.0; if b.incidents.list.any(func(i): return i.large) and not (b.level == "hard" and b.rng_next.randf() < 0.25): return
 	var pool := {}; var sum := 0.0
 	for k: String in BossKinds.STORY:
 		var d: Dictionary = BossKinds.K[k]; if b.time - float(_recent.get(k, -9e9)) < 9000.0 or not b.incidents.can(k): continue
-		var v: float = d.w * cause(d.get("when", "")); if k == "intruder" and (Sim.hour < 6.0 or Sim.hour > 19.0): v *= 1.8
+		var v: float = d.w * cause(d.get("when", "")) * Firm.seldom(k); if k == "intruder" and (Sim.hour < 6.0 or Sim.hour > 19.0): v *= 1.8
 		pool[k] = v; sum += v
 	var r := b.rng_next.randf() * sum
 	for k: String in pool: r -= pool[k]; if r <= 0.0: if not b.incidents.start(k).is_empty(): went(k); return
@@ -57,7 +57,7 @@ func choose() -> String:
 	var pool := {}; var sum := 0.0
 	for k in BossKinds.K:
 		var d: Dictionary = BossKinds.K[k]; if d.w <= 0.0 or k in BossKinds.LARGE or k in BossKinds.STORY or d.get("join", 0) > stage() or not b.reports(d.team, d.sys): continue
-		var v: float = d.w * cause(d.get("when", "")) * lerpf(0.6, 2.2, b.upkeep.risk(d.sys)) * (0.05 if b.time - _recent.get(k, -9e9) < 1500.0 else 1.0)
+		var v: float = d.w * cause(d.get("when", "")) * Firm.seldom(k) * lerpf(0.6, 2.2, b.upkeep.risk(d.sys)) * (0.05 if b.time - _recent.get(k, -9e9) < 1500.0 else 1.0)
 		if b.incidents.list.any(func(i): return i.get("_sys", i.system) == d.sys and d.sys != ""): v *= 0.15
 		if v <= 0.0 or not b.incidents.can(k): continue
 		pool[k] = v; sum += v

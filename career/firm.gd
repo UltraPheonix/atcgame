@@ -19,6 +19,7 @@ const STANDS := [Aircraft.Phase.TAXI_OUT, Aircraft.Phase.HOLD_SHORT, Aircraft.Ph
 const SWAP := {"27R": "27L", "27L": "27R", "09L": "09R", "09R": "09L"}
 
 static var it: Firm
+var guide: FirmGuide
 signal changed                           ## money, people, buildings: the screens of the office draw again
 signal day_closed(out)
 signal earned(amount, text, good)        ## one plane, for the small line on the screen
@@ -62,7 +63,7 @@ static func go_on(from := DIR, bay := FILE) -> String:
 	var f := Firm.new(); f.name = "Firm"; f.co = c; f.dir = from; f.file = bay; f.add_child(c); Game.main.add_child(f); return f._open()
 
 func _open() -> String:
-	it = self; process_mode = Node.PROCESS_MODE_ALWAYS; crew = FirmStaff.new(self); chief = FirmChief.new(); chief.setup(self); add_child(chief)
+	it = self; process_mode = Node.PROCESS_MODE_ALWAYS; crew = FirmStaff.new(self); chief = FirmChief.new(); chief.setup(self); add_child(chief); guide = FirmGuide.new(self)
 	co.changed.connect(_company); co.people.refresh_pool(); co.people.auto_roster(true); if co.s.offers.is_empty() and co.s.contracts.is_empty(): _first_offer()
 	_look(); Bus.shift_started.connect(_started); Bus.phase_changed.connect(_phase); Bus.score_event.connect(_score); Bus.game_state_changed.connect(_state)
 	var r := Keep.read(file); var now := date_no(co)
@@ -132,6 +133,13 @@ func _rate() -> void:
 	var on: int = Places.DESKS.filter(func(d: String) -> bool: return crew.who(d) != "center").size(); Sim.traffic.rate = Places.rate(co, on); var b := BossMode.brain; if b == null: return
 	var k := clampf((Sim.traffic.rate - 14.0) / 40.0, 0.0, 1.0); b.lv.build = lerpf(330.0, 130.0, k); b.lv.peak = lerpf(210.0, 75.0, k); b.lv.many = lerpf(1.0, 3.0, k); b.upkeep.budget = roundf(lerpf(8.0, 30.0, k))
 
+## One runway for everything: what lies on it stops the whole airport, and the money with it. So it happens less often than where there is a second one, and everybody who can clears it first.
+const BLOCKS := ["drone", "long_landing", "debris", "intruder"]
+static func single() -> bool: return live() and not shut_pairs().is_empty()
+const LONG := ["skid", "gear_stuck"]      ## half an hour with crews, buses and investigators: they belong to an airport that can go on meanwhile. They begin with the second runway
+static func seldom(k: String) -> float: return 1.0 if not single() else (0.0 if k in LONG else (0.3 if k in BLOCKS else 1.0))
+static func rush() -> float: return 2.6 if single() and Airport.PAIRS.keys().all(func(p: String) -> bool: return Sim.closed_runways.has(p)) else 1.0
+
 ## Landings and take-offs wait for the morning when nobody pays for the night
 static func demand(h: float, x: float) -> float:
 	if not live(): return x
@@ -147,6 +155,7 @@ func _process(d: float) -> void:
 func _second(s: float) -> void:
 	_min += s; if _min >= 20.0: _min = 0.0; _rate()
 	var d: Dictionary = co.s.bay; d["minutes"] = float(d.get("minutes", 0.0)) + s / 60.0
+	guide.tick(s)
 	for a: Aircraft in Sim.aircraft: if a.holding and a.phase in STANDS: a.tags.held_s = float(a.tags.get("held_s", 0.0)) + s
 	if Game.free.day() > date_no(co): books(); co.people.refresh_pool(); Bus.toast.emit("Midnight. The books of today are closed: %s." % words_of(last), "good" if last.money.net >= 0 else "warn")
 static func words_of(out: Dictionary) -> String: return "%s%s" % ["+" if out.money.net >= 0 else "-", preload("res://career/ledger.gd").money(absi(int(out.money.net)))]
@@ -235,7 +244,7 @@ func close_day() -> Dictionary:
 	desk = ""; var out := {}
 	if h >= MORNING - 1.0: Places.absent(co, today(), h, 24.0); out = books(); h = 0.0
 	else: out = last
-	Places.absent(co, today(), h, MORNING); co.people.refresh_pool(); out["left"] = 0; out["debt"] = co.bank.debt(); out["wake"] = "Press any key to wake up. It is %s." % co.calendar.date_text(); out["cash_after"] = co.s.cash
+	Places.absent(co, today(), h, MORNING); co.people.refresh_pool(); out["left"] = 0; out["debt"] = co.bank.debt(); out["wake"] = "Press any key to wake up. It is %s." % co.calendar.date_text(); out["cash_after"] = co.s.cash; out["goal"] = Places.goal(co).done
 	if leaves(): out["wake"] = "The evening boat is in. Press any key to wake up on the island."; return out
 	var ahead := fposmod(MORNING - Sim.hour, 24.0); Game.free._leave(Game.free.collect(), ahead); store(); return out
 ## After the page, still in the dark when he goes over to the island

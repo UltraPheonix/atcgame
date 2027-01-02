@@ -480,7 +480,7 @@ func _work(i: Dictionary, t: Dictionary, dt: float) -> void:
 		t.job = 0; t.left = 0.0
 	else:
 		var able: Dictionary = b.staff.able(i._needs[t.need].role) if t.need >= 0 else {}
-		t.left -= dt * _pace(i, t.who) * able.get(t.who, 1.0) * (0.6 if t.alone else 1.0) / t.slow
+		t.left -= dt * (Firm.rush() if BossKinds.K[i.kind].get("place", "") == "runway" else 1.0) * _pace(i, t.who) * able.get(t.who, 1.0) * (0.6 if t.alone else 1.0) / t.slow
 	if t.left > 0.0: return
 	if hidden(i) and t.need == 0: found.finds(i, t); return
 	if not _turns_out(i, t): return

@@ -20,6 +20,7 @@ func words() -> Array:
 	for h: Dictionary in out.highlights.slice(0, 3): o.append([h.text + ("" if str(h.text).ends_with(".") else "."), GREEN if h.good else RED])
 	for c: Dictionary in out.contracts: o.append(["%s %s." % [c.party, str(c.text).trim_suffix(".")], GREEN if c.good else RED])
 	for p: Dictionary in out.projects: o.append(["The builders are done: %s." % (str(p.name).left(1).to_lower() + str(p.name).substr(1)), GREEN])
+	if bool(out.get("goal", false)): o.append(["I have everything for the massive tower. Now it has to be built.", GREEN])
 	for p: Dictionary in out.staff: o.append(["%s %s." % [p.name, str(p.text).trim_suffix(".")], RED if p.get("left", false) else INK])
 	for b: String in out.bank: o.append([b, RED])
 	return o

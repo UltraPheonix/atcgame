@@ -187,7 +187,7 @@ func tick(i: Dictionary, dt: float) -> void:
 	var x: Dictionary = i._x
 	match i.kind:
 		"brownout": if bld().mains and i._hold > 0.0: bld().mains_volts = minf(bld().mains_volts, x.volts + 6.0 * sin(b.time * 2.3) + 4.0 * sin(b.time * 7.1))
-		"drone": if f() != null and not f().drone.is_empty(): f().drone.t = minf(f().drone.t, 300.0)
+		"drone": if f() != null and not f().drone.is_empty(): f().drone.t = minf(f().drone.t, 300.0) if not Firm.single() else maxf(f().drone.t, 220.0)      # over the only runway it is gone after four minutes at the latest
 		"deice_short": if f() != null: f()._said.erase("fluid")
 		"gate_blocked", "bridge", "tow_broken", "flight_crew", "flat_tyre": _stay(i, dt)
 		"fuel_spill", "stand_fire", "truck_crash": if f() != null and f().fuel_stop: _pressed(i, "switch:fuel_stop")
