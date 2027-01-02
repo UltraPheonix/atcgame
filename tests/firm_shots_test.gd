@@ -14,7 +14,7 @@ func run() -> Array:
 	RenderingServer.render_loop_enabled = false; T.wipe(); var co: Node = T.company(int(a.get("cash", "46000"))); tree.root.add_child(co); co.people.refresh_pool(); var n := 0
 	for p: Dictionary in co.s.pool.duplicate(): if n < 4 and co.people.hire(p.id).get("ok", false): n += 1
 	Manager.hire(co, str(a.get("who", "grace"))); co.growth.start("gates_west"); co.save(); co.queue_free(); await tree.process_frame
-	var main: Node3D = load("res://core/main.gd").new(); main.args = {"mods": "all"}; tree.root.add_child(main); for i in 5: await tree.process_frame
+	var main: Node3D = load("res://core/main.gd").new(); tree.root.add_child(main); for i in 5: await tree.process_frame
 	Firm.go_on(T.DIR, T.BAY); var g := 0
 	while not Firm.live() and g < 900: await tree.process_frame; g += 1
 	if not Firm.live(): return ["the company did not begin"]
