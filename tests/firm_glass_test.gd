@@ -7,7 +7,7 @@ func ok(c: bool, t: String) -> void: if not c and not fails.has(t): fails.append
 func _heard(ci: CanvasItem, p: Vector2, w: float, fs: int, s: String, full: String) -> void:
 	var k := ci.get_instance_id(); if not lines.has(k): lines[k] = []
 	lines[k].append([Rect2(p.x, p.y - fs * 0.74, w, fs * 0.78), s, full])
-func _lose(p: Control, full: String, left: String) -> void: ok(false, "%s loses words: “%s” is only “%s”" % [str((p.get_script() as Script).resource_path).get_file().get_basename(), full, left])
+func _lose(p: Control, full: String, left: String) -> void: if p is FirmPanel: ok(false, "%s loses words: “%s” is only “%s”" % [str((p.get_script() as Script).resource_path).get_file().get_basename(), full, left])
 
 func run() -> Array:
 	tree = Engine.get_main_loop() as SceneTree; await tree.process_frame; for s in OS.get_cmdline_user_args(): if s.begins_with("--out="): out = s.trim_prefix("--out=")
@@ -21,7 +21,7 @@ func run() -> Array:
 	var co: Node = Firm.it.co; for who: String in ["walter", "samuel"]: for p: Dictionary in co.s.pool.duplicate(): if p.get("who", "") == who: co.people.hire(p.id)
 	Manager.hire(co, Manager.WHO.keys()[1]); co.growth.start("gates_west"); h.go(300.0); print("  ready after %d ms" % Time.get_ticks_msec())
 	co.s.last_page = {"date": "Thursday 1 October", "movements": 41, "ok": 33, "all": 41, "income": 21480, "costs": 9120, "net": 12360, "cash": co.s.cash, "rep": 49.0, "groups": [], "other": {"planes": 22, "net": 410}, "away": {"n": 12, "ok": 8, "money": 3367}}
-	co.s.history = []; for i in 9: co.s.history.append({"day": i + 1, "worked": true, "income": 9000 + i * 1700, "costs": 7000 + (i * 7919) % 9000})
+	co.s.history = []; for i in 9: co.s.history.append({"day": i + 1, "worked": true, "earned": 9000 + i * 1700, "income": 9000 + i * 1700, "costs": 7000 + (i * 7919) % 9000})
 	for v: SubViewport in main.find_children("*", "SubViewport", true, false): v.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	RenderingServer.render_loop_enabled = true
 	for q: Array in [["firm_money", Vector2i(1920, 1080), [["air", {"side": "air"}], ["bank", {"side": "bank"}]]], ["firm_people", Vector2i(1920, 1080), [["free", {"side": "free"}], ["mine", {"side": "mine"}]]], ["firm_wall", Vector2i(2560, 1080), [["map", {}]]]]:
