@@ -16,12 +16,13 @@ func tick(d: float) -> void:
 		if q[0] in told or not q[1]: continue
 		told.append(q[0]); _quiet = PAUSE; b.say("liaison", q[2], "phone"); Bus.toast.emit(q[3], "info"); return
 
+func _near() -> bool: return is_instance_valid(Game.player) and is_instance_valid(Game.tower) and People.level_of(Game.tower.to_local(Game.player.global_position)) == &"7"
 func _all() -> Array:
 	var co: Node = firm.co; var s: Dictionary = co.s; var n: int = s.bay.get("moves", []).size(); var mine: bool = not s.staff.is_empty(); var ledger := preload("res://career/ledger.gd"); var first: String = str(s.staff[0].name).get_slice(" ", 0) if mine else ""
 	var goal := Places.goal(co)
 	return [
 		["hello", true, "Good morning, and welcome to the big tower. It's Grace. Bay Center works your four desks from far away, so planes can come right now.", "Bay Center works all four desks. That is slow, and costs %s a plane" % ledger.money(Places.REGION_PLANE)],
-		["office", s.told.has("hello") and not mine, "Your office is on floor seven. Take the lift. You find people there who are looking for work.", "Your office is on floor 7: money, people, and what you can build"],
+		["office", s.told.has("hello") and not mine, ("Your office is next door. You find people there who are looking for work." if _near() else "Your office is on floor seven. Take the lift. You find people there who are looking for work."), "Your office is on floor 7: money, people, and what you can build"],
 		["paid", n > 0, "There's your first money. They pay when they land, and again when they leave. On time, they pay more.", "On time pays %d%% more" % roundi(Places.QUICK * 100.0)],
 		["hired", mine, "Good choice. %s goes straight to the desk." % first, "%s works a desk now. Press a name under a desk to change it" % first],
 		["desk", firm.desk != "", "The desk is yours now. When you walk away, they take it back.", "Problems ring you here. %s picks up the telephone" % Controls.label("phone")],

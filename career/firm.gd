@@ -248,5 +248,13 @@ func close_day() -> Dictionary:
 	if leaves(): out["wake"] = "The evening boat is in. Press any key to wake up on the island."; return out
 	var ahead := fposmod(MORNING - Sim.hour, 24.0); Game.free._leave(Game.free.collect(), ahead); store(); return out
 ## After the page, still in the dark when he goes over to the island
+## The boat has brought him over in the night: he wakes in the bedroom of the tower, not at a desk
+static var by_boat := false      ## he came in the night: nobody puts him into the chair at the boss table (boss/boss_mode.gd _sit)
+func wake() -> void:
+	for i in 6: await get_tree().process_frame
+	by_boat = false
+	if it != self or Game.main == null: return
+	var fl: Node = Game.main.mods.get("floors"); if fl != null and Game.player != null: fl.wake()
+	Audio.play_ui("sys_alarm")
 func sail() -> void:
 	Game.free.save_now(); Places.swap(co, "small"); co.s["tomorrow"] = ""; co.save(); var from := dir; Game.to_menu(); SmallMode.company(false, 0, from)

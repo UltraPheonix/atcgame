@@ -14,7 +14,7 @@ func page() -> void:
 func _today(s: Dictionary, t: Dictionary, per: float) -> void:
 	var x := EDGE; var w := 590.0; var y := head(x, 84, w, "Today so far", "%s%s" % ["+" if t.net >= 0 else "", m(t.net)]); put(x, y, w, 82, m(s.cash), 66, UiKit.BAD if s.cash < 0 else UiKit.ON, true); y += 84
 	var d: Dictionary = s.bay; var n: int = d.get("moves", []).size(); var ok: int = d.get("moves", []).filter(func(q: Dictionary) -> bool: return q.on_time).size()
-	fit(x, y, w, 34, "%d planes, %d of them on time. About %d an hour come now." % [n, ok, roundi(per)], C, UiKit.DIM); y += 50
+	fit(x, y, w, 34, ("No plane yet. " if n == 0 else ("One plane, %s. " % ("on time" if ok == 1 else "late") if n == 1 else "%d planes, %d of them on time. " % [n, ok])) + "About %d an hour come now." % roundi(per), C, UiKit.DIM); y += 50
 	if t.groups.is_empty(): fit(x, y, w, 70, "Nothing yet. The first plane that lands pays.", M, UiKit.DIM); return
 	for g: Dictionary in t.groups.slice(0, 9): fit(x, y, w - 170, 44, g.name, 26, UiKit.TEXT); put(x, y, w, 44, "%s%s" % ["+" if g.total > 0 else "", m(g.total)], 26, UiKit.GO if g.total > 0 else UiKit.WAIT, false, UiKit.RIGHT); UiKit.hline(self, x, x + w, y + 46); y += 48
 
@@ -28,7 +28,8 @@ func _past(s: Dictionary) -> void:
 	_bars(Rect2(x, 498, w, 290), s.history.slice(-14))
 ## What was left of each of the last days: up is money won, down is money lost
 func _bars(r: Rect2, l: Array) -> void:
-	put(r.position.x, r.position.y, r.size.x, 36, "What the last days left over", C, UiKit.DIM); if l.is_empty(): return
+	if l.is_empty(): return
+	put(r.position.x, r.position.y, r.size.x, 36, "What the last days left over", C, UiKit.DIM)
 	var top_y := r.position.y + 52.0; var h := r.size.y - 100.0; var hi := 1.0; var lo := 0.0; for q: Dictionary in l: hi = maxf(hi, float(q.income) - float(q.costs)); lo = minf(lo, float(q.income) - float(q.costs))
 	var zero := top_y + h * hi / (hi - lo); var step := r.size.x / 14.0; UiKit.hline(self, r.position.x, r.end.x, zero, UiKit.LINE2)
 	for i in l.size():

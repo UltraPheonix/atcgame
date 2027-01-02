@@ -70,7 +70,7 @@ func _give_back() -> void:
 
 ## At the start he sits at the desk already
 func _sit() -> void:
-	var p: Node = Game.player; if not is_instance_valid(p) or not is_instance_valid(Game.tower) or not Game.tower.chairs.has(&"BOSS") or not mine(): return
+	var p: Node = Game.player; if Firm.by_boat or not is_instance_valid(p) or not is_instance_valid(Game.tower) or not Game.tower.chairs.has(&"BOSS") or not mine(): return
 	for k in 4: await get_tree().process_frame
 	if brain == null or not is_instance_valid(p) or p.seated != null: return
 	p.go_to_position(&"BOSS")

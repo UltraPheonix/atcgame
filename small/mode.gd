@@ -50,7 +50,7 @@ func leave() -> void:
 	for s: Array in _slept: if is_instance_valid(s[0]): s[0].process_mode = s[2]; if "visible" in s[0]: s[0].visible = s[1]
 	queue_free()
 
-func _process(_d: float) -> void: _sky()
+func _process(_d: float) -> void: if it == self: _sky()      # not once more when the big airport has begun already
 func _notification(w: int) -> void: if w == NOTIFICATION_WM_CLOSE_REQUEST and station != null: station.store()
 
 # ------------------------------------------------------------------ the bed
@@ -64,8 +64,10 @@ func lie_down() -> void:
 	_sure = -99.0; Audio.play_ui("click"); night = SmallNight.new().begin(station); Game.main.add_child(night); night.woke.connect(_woke)
 ## He has chosen to work at the big airport tomorrow: the evening boat takes him over while he sleeps (career/firm.gd does the same the other way round)
 func _sail() -> void:
-	var co: Node = station.co; var dir: String = co.save_dir; leave(); Places.swap(co, "bay"); co.s["tomorrow"] = ""; co.save(); var r := Firm.go_on(dir, Firm.FILE if dir == Firm.DIR else Firm.bay_file(dir))
+	var co: Node = station.co; var dir: String = co.save_dir; leave(); Places.swap(co, "bay"); co.s["tomorrow"] = ""; co.save(); Firm.by_boat = true; var r := Firm.go_on(dir, Firm.FILE if dir == Firm.DIR else Firm.bay_file(dir))
 	if r != "": Bus.toast.emit(r, "warn"); Game.to_menu()
+	elif Firm.live(): Firm.it.wake()
+	else: Firm.by_boat = false
 func _woke() -> void:
 	if station.days and station.co.s.tomorrow == "bay": _sail(); return
 	Audio.play_at("sys_alarm", place.room.node.clock_h.global_position)

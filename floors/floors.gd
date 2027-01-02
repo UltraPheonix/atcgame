@@ -216,6 +216,12 @@ func go(l: StringName) -> void:
 	else: p._place(global_transform * _at_stairs(l))
 	p._cam_t = 1.0; _show(l)
 
+## Out of the bed on level 7: between it and the window, with the morning in front of him
+func wake() -> void:
+	var p: Node3D = Game.player; if p == null: return
+	if p.seated != null: p.seated.occupied = false; p.seated = null
+	p._place(global_transform * Transform3D(Basis(Vector3.UP, -2.25), Vector3(5.75, FLOOR[&"7"] + 1.68, 2.95))); p._cam_t = 1.0; _show(&"7")
+
 func _at_stairs(l: StringName) -> Transform3D:
 	return spot(l, "stairs") * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.68, 0.85))
 
