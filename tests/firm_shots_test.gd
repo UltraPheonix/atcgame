@@ -5,7 +5,7 @@ extends RefCounted
 const VIEWS := {
 	"boss": [Vector3(1.9, 51.75, -0.9), Vector3(-0.2, 51.25, -2.6), 55], "boss2": [Vector3(-2.0, 51.9, -3.4), Vector3(-0.1, 51.2, -2.2), 55], "boss3": [Vector3(-0.95, 51.75, -1.35), Vector3(-0.05, 51.2, -2.55), 62],
 	"room": [Vector3(3.72, 51.68, 2.38), Vector3(-3.0, 50.6, -7.0), 75], "twr": [Vector3(1.05, 51.35, -4.4), Vector3(-1.6, 50.9, -5.5), 62],
-	"office": [Vector3(1.4, 29.98, 0.9), Vector3(-4.2, 29.2, -4.2), 72], "office2": [Vector3(-0.9, 29.9, -2.9), Vector3(-4.2, 29.5, -3.3), 62], "desk7": [Vector3(-1.9, 29.85, -1.9), Vector3(-3.9, 29.5, -3.9), 66],
+	"office": [Vector3(1.4, 29.98, 0.9), Vector3(-4.2, 29.2, -4.2), 72], "office2": [Vector3(-0.9, 29.9, -2.9), Vector3(-4.2, 29.5, -3.3), 62], "desk7": [Vector3(-2.2, 29.75, -2.2), Vector3(-3.9, 29.45, -3.9), 74],
 }
 func run() -> Array:
 	if DisplayServer.get_name() == "headless": return []
@@ -20,7 +20,7 @@ func run() -> Array:
 	if not Firm.live(): return ["the company did not begin"]
 	for i in 30: await tree.process_frame
 	Sim.hour = float(a.get("hour", "17.3")); var s := 0; while s < int(a.get("run", "240")): Sim.step(0.5); s += 1; if s % 2 == 0: Firm.it._second(1.0); Firm.it.chief.tick(1.0)
-	for i in 420: await tree.process_frame      # everybody walks to his desk and sits down
+	for i in 1100: await tree.process_frame      # everybody walks to his desk and sits down
 	if Game.player.seated != null: Game.player.stand_up() if Game.player.has_method("stand_up") else Game.player.stand()
 	for i in 200: await tree.process_frame
 	var cam := Camera3D.new(); cam.near = 0.04; cam.far = 90000.0; main.add_child(cam); var t: Node3D = Game.tower; var hud: Node = main.mods.get("hud")
@@ -31,6 +31,7 @@ func run() -> Array:
 			var w: Array = VIEWS.get(v, [])
 			if w.is_empty(): var q := v.replace("@", ">").split(">"); var x := q[0].split_floats("/"); var y := q[1].split_floats("/"); w = [Vector3(x[0], x[1], x[2]), Vector3(y[0], y[1], y[2]), float(q[2])]
 			cam.fov = w[2]; cam.global_position = t.to_global(w[0]); cam.look_at(t.to_global(w[1]))
+		var fl: Node = main.mods.get("floors"); if fl != null: fl.go(People.level_of(t.to_local(cam.global_position)))
 		Game.player.set_physics_process(false); Game.player.visible = false; Game.player.global_position = cam.global_position - Vector3(0, 1.68, 0); cam.make_current()
 		for i in 90: await tree.process_frame; cam.make_current()
 		RenderingServer.render_loop_enabled = true; for i in int(a.get("frames", "40")): await tree.process_frame; cam.make_current()
