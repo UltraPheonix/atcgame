@@ -13,7 +13,8 @@ func run() -> Array:
 	# the island, as it is after some weeks
 	var m := SmallMode.company(true, 5, DIR); await _wait(0.4); var co: Node = m.station.co; var goal := Places.goal(co); ok(goal.price == 12000, "the big tower costs %s" % goal.price)
 	var pc: Control = m.place.room.panels["small_laptop"].content; var can: Array = Places.can_buy(co); ok(not can.is_empty(), "he can buy it on the first day"); ok(not Places.buy(co).ok, "and really gets it")
-	co.s.cash = 13500; co.s.reputation = 46.0; co.s.stats.movements = 95; ok(Places.can_buy(co).is_empty(), "he has all of it and may not: %s" % [Places.can_buy(co)])
+	co.s.cash = 13500; co.s.reputation = 46.0; co.s.stats.movements = 95; var few := Places.can_buy(co); ok(few.size() == 1 and "built" in few[0], "who builds nothing may buy it: %s" % [few]); for id: String in ["stands_ga", "waiting_room", "fuel_farm", "isl_approach", "isl_radar"]: if not co.s.projects_done.has(id): co.s.projects_done.append(id)
+	ok(Places.can_buy(co).is_empty(), "he has all of it and may not: %s" % [Places.can_buy(co)])
 	# an older file has none of the new words in it
 	for k: String in ["tomorrow", "place", "bought", "other", "manager", "told", "bay"]: if k in ["tomorrow", "told"]: co.s.erase(k)
 	m.station.store(); Game.end_shift(); await _wait(0.4); m = SmallMode.company(false, 0, DIR); await _wait(0.4); co = m.station.co; ok(co.s.has("tomorrow") and co.s.has("told") and co.s.cash == 13500, "a file without the new entries: %s" % [co.s.keys()])

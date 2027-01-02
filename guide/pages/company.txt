@@ -21,7 +21,7 @@ One room, one runway, one desk, and nobody but you.
 = The book | On the small desk by the east window. Every dollar stands in it.
 = The bed | Behind you. Go to bed when the day is done: that closes the books.
 ## Ready for the big tower
-On the page *Build* you see what is still missing: the money, a good name, and planes you were there for yourself. When all three are green, press Buy it.
+On the page *Build* you see what is still missing: the money, a good name, enough planes, and five things you have built on the island. When all four are full, press Buy it.
 > You keep the island. Vera looks after it while you are away, and sends you a part of what it earns. What you have built there counts every day.
 === co_money | How a plane pays
 = It lands | The airline pays for the landing. A big plane pays much more than a small one.

@@ -113,7 +113,7 @@ const BAY := {
 ## What works there on the first day
 const BAY_START := ["runway_lights", "apron_regional", "small_tower", "stands_ga", "runway_long", "terminal", "ground_desk", "surface_radar", "ils_south", "main_tower", "radar_room", "gates_east", "fire_station"]
 ## What the company works towards: from the island the big tower, from there the massive one, which a later version of the game brings (until then nobody has to pay for it).
-const NEXT := {"name": "The big tower across the bay", "cash": 12000, "reputation": 45.0, "planes": 90}
+const NEXT := {"name": "The big tower across the bay", "cash": 12000, "reputation": 45.0, "planes": 90, "built": 5}      # built: who has only saved has not shown that he can run anything
 const NEXT_BAY := {"name": "The massive tower", "cash": 150000, "reputation": 65.0, "planes": 200}
 static func of(id: String, place := "") -> Dictionary:
 	if place == "bay" and BAY.has(id): return BAY[id]

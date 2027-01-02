@@ -40,15 +40,20 @@ static func goal(co) -> Dictionary:
 	var bay := here(co) == "bay"; var n: Dictionary = Projects.NEXT_BAY if bay or bought(co) else Projects.NEXT; var planes: int = int(co.s.stats.get("bay_planes", 0)) if n == Projects.NEXT_BAY else int(co.s.stats.movements)
 	var l := [{"id": "cash", "text": "Money", "now": maxi(int(co.s.cash), 0), "need": n.cash, "done": co.s.cash >= n.cash}, {"id": "reputation", "text": "Good name", "now": floori(co.s.reputation), "need": int(n.reputation), "done": co.s.reputation >= n.reputation},
 		{"id": "planes", "text": "Planes you were there for" if n == Projects.NEXT_BAY else "Planes", "now": planes, "need": n.planes, "done": planes >= n.planes}]
+	if n.has("built"): var b := built(co); l.append({"id": "built", "text": "Built on the island", "now": b, "need": n.built, "done": b >= n.built})
 	var x := 0.0; for i: Dictionary in l: x += clampf(float(i.now) / float(i.need), 0.0, 1.0) / l.size()
 	return {"name": n.name, "price": n.cash, "items": l, "done": l.all(func(i: Dictionary) -> bool: return i.done), "share": x, "later": n == Projects.NEXT_BAY}
+
+## What he has built on the island himself: three things stood there on the first day
+const ISLE_START := ["runway_lights", "apron_regional", "small_tower"]
+static func built(co) -> int: return (co.s.projects_done if here(co) != "bay" else co.s.other.get("projects_done", [])).filter(func(p: Variant) -> bool: return not p in ISLE_START).size()
 
 static func can_buy(co) -> Array:
 	if bought(co): return ["It is yours already."]
 	var o := []
 	for i: Dictionary in goal(co).items:
 		if i.done: continue
-		o.append({"cash": "%s are still missing." % Ledger.money(i.need - i.now), "reputation": "The county wants a good name of %d. Yours is %d." % [i.need, i.now], "planes": "The county wants to have seen %d planes. It has seen %d." % [i.need, i.now]}[i.id])
+		o.append({"cash": "%s are still missing." % Ledger.money(i.need - i.now), "reputation": "The county wants a good name of %d. Yours is %d." % [i.need, i.now], "planes": "The county wants to have seen %d planes. It has seen %d." % [i.need, i.now], "built": "The county wants to see %d things built on the island. You have built %d." % [i.need, i.now]}[i.id])
 	return o
 static func buy(co) -> Dictionary:
 	var no := can_buy(co); if not no.is_empty(): return {"ok": false, "text": no[0]}

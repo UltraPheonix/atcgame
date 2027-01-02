@@ -207,8 +207,8 @@ func _goal(s: SmallStation, x: float, y: float, w: float) -> float:
 	if Places.can_buy(s.co).is_empty():
 		y -= 8.0; plate(x - 4, y - 4, w, 82, PAPER, true); text(x + 4, y + 2, "The big airport is for sale", "sans12b"); para(x + 4, y + 20, "One runway and the eastern gates are open. The island stays yours.", w - 20)
 		button(x + 4, y + 50, 130, "Buy it, %s" % m(Places.goal(s.co).price), func() -> void: _buy(s), true); return y + 76.0
-	var g: Dictionary = preload("res://career/data/projects.gd").NEXT; y -= 8.0; plate(x - 4, y - 4, w, 82, PAPER, true); text(x + 4, y + 2, g.name, "sans12b"); y += 6.0; var rep: float = s.co.s.reputation
-	for q: Array in [["A good name", clampf(rep / g.reputation, 0.0, 1.0)], ["%d of %d planes" % [mini(s.co.s.stats.movements + s.field.moves.size(), g.planes), g.planes], clampf(float(s.co.s.stats.movements + s.field.moves.size()) / g.planes, 0.0, 1.0)], ["%s of %s" % [m(maxi(s.co.s.cash, 0)), m(g.cash)], clampf(float(s.co.s.cash) / g.cash, 0.0, 1.0)]]: y += 17.0; text(x + 4, y, q[0], "sans12", SOFT); meter(x + 150, y + 2, w - 166, q[1], GREEN if q[1] >= 1.0 else BLUE, 10)
+	var g: Dictionary = preload("res://career/data/projects.gd").NEXT; y -= 17.0; plate(x - 4, y - 4, w, 92, PAPER, true); text(x + 4, y + 2, g.name, "sans12b"); y += 3.0; var rep: float = s.co.s.reputation
+	for q: Array in [["A good name", clampf(rep / g.reputation, 0.0, 1.0)], ["%d of %d planes" % [mini(s.co.s.stats.movements + s.field.moves.size(), g.planes), g.planes], clampf(float(s.co.s.stats.movements + s.field.moves.size()) / g.planes, 0.0, 1.0)], ["%s of %s" % [m(maxi(s.co.s.cash, 0)), m(g.cash)], clampf(float(s.co.s.cash) / g.cash, 0.0, 1.0)], ["%d of %d things built" % [mini(Places.built(s.co), g.built), g.built], clampf(float(Places.built(s.co)) / g.built, 0.0, 1.0)]]: y += 17.0; text(x + 4, y, q[0], "sans12", SOFT); meter(x + 150, y + 2, w - 166, q[1], GREEN if q[1] >= 1.0 else BLUE, 10)
 	return y
 func _buy(s: SmallStation) -> void: var r := Places.buy(s.co); if r.ok: s.co.s.tomorrow = "bay"; s.store(); _answer(r)
 ## Two airports: what the other one brought yesterday, and where he works tomorrow

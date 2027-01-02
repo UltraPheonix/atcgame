@@ -7,14 +7,14 @@ func ok(c: bool, t: String) -> void: if not c: bad.append(t)
 func make(seed_no := 7) -> Node:
 	var co: Node = load("res://career/company.gd").new(); co.save_dir = "user://bay_test_"; co.autosave = false; co.set_process(false); Engine.get_main_loop().root.add_child(co); co.new_game(1, {"seed": seed_no, "guide": false})
 	co.s.stage = 2; co.s.projects_done = ["runway_lights", "apron_regional", "small_tower"]; co.s.place = "small"; co.s.guide.on = false; co.s.today = []; return co
-func rich(co: Node) -> void: co.s.cash = 14000; co.s.reputation = 48.0; co.s.stats.movements = 100
+func rich(co: Node) -> void: co.s.cash = 14000; co.s.reputation = 48.0; co.s.stats.movements = 100; for id: String in ["stands_ga", "waiting_room", "fuel_farm", "isl_approach", "isl_radar"]: if not co.s.projects_done.has(id): co.s.projects_done.append(id)
 func run() -> Array:
 	if OS.get_cmdline_user_args().has("--way"): for q in 3: way(11 + q * 7)
 	else: rules()
 	return bad
 
 func rules() -> void:
-	var co := make(); ok(not Places.buy(co).ok, "nobody buys a tower without money"); rich(co); co.ledger.charge(0, "fine", ""); co.s.projects_done.append("waiting_room"); co.contracts.add_offer("harborlink"); co.contracts.answer(co.s.offers[0].id, "accept")
+	var co := make(); ok(not Places.buy(co).ok, "nobody buys a tower without money"); rich(co); co.ledger.charge(0, "fine", ""); co.contracts.add_offer("harborlink"); co.contracts.answer(co.s.offers[0].id, "accept")
 	ok(Places.goal(co).done and not Places.goal(co).later, "the goal is reached"); var r := Places.buy(co); ok(r.ok and co.s.cash == 2000, "the tower costs 12,000: %s" % r.text); ok(not Places.buy(co).ok, "once")
 	var was: Array = co.s.projects_done.duplicate(); Places.swap(co, "bay"); ok(co.s.place == "bay" and co.s.stage == 3 and co.growth.has("main_tower") and not co.growth.has("waiting_room") and co.s.contracts.is_empty(), "over there are other buildings and contracts"); ok(co.s.cash == 2000, "one purse")
 	ok(co.growth.list().size() == co.growth.Projects.BAY.size() and co.growth.list().filter(func(x: Dictionary) -> bool: return x.status == "open").size() == 7, "seven things can be built at once: %s" % [co.growth.list().map(func(x: Dictionary) -> String: return x.id + " " + x.status)]); ok(Places.shut(co).has("1") and Places.shut(co).has("34") and not Places.shut(co).has("14") and Places.shut_runways(co) == ["09L/27R"], "what is closed")
@@ -36,7 +36,7 @@ func rules() -> void:
 
 ## Plays it with numbers: 24 minutes of every two hours... real time is planes: one hour of play = rate() planes, two hours of play = one day
 func way(seed_no: int) -> void:
-	var co := make(seed_no); rich(co); co.s.projects_done.append_array(["stands_ga", "waiting_room", "fuel_farm", "isl_approach"]); Places.buy(co); Places.swap(co, "bay"); var hours := 0.0; var rng: RandomNumberGenerator = co.rng("way", 1); var want := ["shops_hall", "stands_remote", "gates_west", "fuel_farm", "second_runway", "crew_rooms", "cargo_apron", "car_park", "gates_wide", "workshop", "tower_systems", "lounge"]; print("---- seed %d" % seed_no)
+	var co := make(seed_no); rich(co); Places.buy(co); Places.swap(co, "bay"); var hours := 0.0; var rng: RandomNumberGenerator = co.rng("way", 1); var want := ["shops_hall", "stands_remote", "gates_west", "fuel_farm", "second_runway", "crew_rooms", "cargo_apron", "car_park", "gates_wide", "workshop", "tower_systems", "lounge"]; print("---- seed %d" % seed_no)
 	for day in 40:
 		for o: Dictionary in co.s.offers.duplicate(): co.contracts.answer(o.id, "accept")
 		co.people.refresh_pool(); for p: Dictionary in co.s.pool.duplicate(): if co.s.cash > 6000 and co.s.staff.size() < 5: co.people.hire(p.id)

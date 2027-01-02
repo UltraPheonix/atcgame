@@ -23,7 +23,7 @@ func go(s: float, each := Callable()) -> void:
 
 static func company(cash := 9000) -> Node:
 	var co: Node = load("res://career/company.gd").new(); co.save_dir = DIR; co.autosave = false; co.set_process(false); co.new_game(1, {"seed": 7, "guide": false})
-	co.s.stage = 2; co.s.projects_done = ["runway_lights", "apron_regional", "small_tower"]; co.s.place = "small"; co.s.guide.on = false; co.s.today = []; co.s.cash = 12000 + cash; co.s.reputation = 48.0; co.s.stats.movements = 100; Places.buy(co); Places.swap(co, "bay"); co.save(); return co
+	co.s.stage = 2; co.s.projects_done = ["runway_lights", "apron_regional", "small_tower", "stands_ga", "waiting_room", "fuel_farm", "isl_approach", "isl_radar"]; co.s.place = "small"; co.s.guide.on = false; co.s.today = []; co.s.cash = 12000 + cash; co.s.reputation = 48.0; co.s.stats.movements = 100; Places.buy(co); Places.swap(co, "bay"); co.save(); return co
 static func wipe() -> void:
 	Keep.erase(BAY); for n: String in ["career.json", "career.json.bak"]: if FileAccess.file_exists(DIR.path_join(n)): DirAccess.remove_absolute(DIR.path_join(n))
 

@@ -3,10 +3,12 @@ extends RefCounted
 var f := []
 func check(ok: bool, what: String) -> void: if not ok and not what in f: f.append(what)
 const DIR := "user://test_company_"
+const START := 3        ## what stands on the island on the first day
 
 func run() -> Array:
 	var a := {"days": "9", "seeds": "3,8"}; for s in OS.get_cmdline_user_args(): if s.begins_with("--"): a[s.substr(2).get_slice("=", 0)] = s.get_slice("=", 1)
 	await (Engine.get_main_loop() as SceneTree).process_frame; Game.state = Game.State.SHIFT
+	if a.has("until"): for s: String in a.seeds.split(","): _until(int(s), int(a.until)); return f
 	for s: String in a.seeds.split(","): _life(int(s), int(a.days), a.has("log"))
 	if a.seeds == "3,8" or a.has("rest"): _early(); _broken()
 	Game.state = Game.State.MENU; return f
@@ -35,10 +37,24 @@ func _life(no: int, n: int, aloud: bool) -> void:
 	check(s.co.s.cash > 0, "a careful owner goes broke"); check(all / 60.0 / n > 20.0 and all / 60.0 / n < 75.0, "a day takes %d minutes" % (all / 60.0 / n)); s.free()
 
 ## Builds what it can pay with something left over, signs what is offered, keeps the things in order.
-func _office(s: SmallStation) -> void:
+## How long until he can buy the big tower, when he builds the first so many projects and then saves (--until=0 builds nothing)
+func _until(no: int, builds: int) -> void:
+	var s := _tree(SmallStation.new()); s.found(no, DIR); var all := 0.0; var line := ""
+	for day in 26:
+		var me := SmallPlayer.new(s.field); _office(s, builds); var was: int = s.co.s.cash
+		while not s.field.over() and s.field.t < 24.0 * 3600.0:
+			all += 0.1
+			if s.can_wait() and me.wait <= 0.0: s.wait(); s._pass(0.1); me.wait = 0.0
+			else: s.passing = false; me.step(0.1)
+			if s.field.dark() and not s.field.lamps: s.field.lamps = true
+		s.close_day(); line += " %d" % (s.co.s.cash - was)
+		if Places.can_buy(s.co).is_empty(): break
+	print("UNTIL builds %d seed %d: day %d, %.1f h, cash %d, name %.0f, planes %d, built %d, %s | a day:%s" % [builds, no, s.co.s.day, all / 3600.0, s.co.s.cash, s.co.s.reputation, s.co.s.stats.movements, s.co.s.projects_done.size(), "can buy" if Places.can_buy(s.co).is_empty() else str(Places.can_buy(s.co)), line]); s.free(); preload("res://career/save_file.gd").erase(DIR, 1)
+
+func _office(s: SmallStation, most := 99) -> void:
 	for o: Dictionary in s.co.s.offers.duplicate(): s.co.contracts.answer(int(o.id), "accept")
 	for e: Dictionary in s.co.equipment.list(): if e.model > 0 and e.condition < 45 and s.co.s.cash > e.service_price + 600: s.co.equipment.service(e.kind)
-	for g: Dictionary in s.co.growth.list(): if g.status == "open" and s.co.s.cash > g.price + 900: s.co.growth.start(g.id)
+	for g: Dictionary in s.co.growth.list(): if g.status == "open" and s.co.s.cash > g.price + 900 and s.co.s.projects_done.size() + s.co.s.projects_active.size() < most + (START if most < 99 else 0): s.co.growth.start(g.id)
 
 ## To bed at noon: the others land somewhere else, and that costs the name.
 func _early() -> void:
