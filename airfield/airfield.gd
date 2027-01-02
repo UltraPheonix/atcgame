@@ -86,11 +86,11 @@ func _update_lighting() -> void:
 	var a := auto_step(night, wx.vis_sm, wx.ceiling_ft); var auto: bool = L.get("auto", true)
 	var west: bool = Sim.rwy_config.get("flow", "WEST") == "WEST"
 	var t := lights.target; var S := AfLights.STEP
-	var pairs := ["09R/27L", "09L/27R"]
-	for i in 2: t[AfLights.RWY_S + i] = S[clampi(a if auto else L.rwy[pairs[i]], 0, 5)]
+	var pairs := ["09R/27L", "09L/27R"]; var shut := Firm.shut_pairs()      # a runway the company has not opened yet has no lamps
+	for i in 2: t[AfLights.RWY_S + i] = 0.0 if pairs[i] in shut else S[clampi(a if auto else L.rwy[pairs[i]], 0, 5)]
 	for i in 4:
 		var id: String = AfLights.ENDS[i]; var p: String = Airport.RWY[id].pair
-		var active := (id.begins_with("27")) == west
+		var active := (id.begins_with("27")) == west and not p in shut
 		var als: float = S[clampi(a if auto else L.als[p], 0, 5)] if active else 0.0
 		t[AfLights.ALS_27L + i] = als
 		t[AfLights.SEQ_27L + i] = als if L.get("rabbit", true) else 0.0

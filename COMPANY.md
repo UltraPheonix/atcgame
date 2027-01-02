@@ -6,14 +6,15 @@ planes you're landing and how many planes you're turning around, while keeping t
 
 ## The way up
 1. **The island** (small tower, alone). Everybody who lands pays by weight, pays again when leaving, and extra when on time. Every building brings planes or money.
-2. **Buying the big tower**: $12,000, a good name of 45, 90 planes. He pays it on the laptop, with the button under the goal.
+2. **Buying the big tower**: $12,000, a good name of 45, 90 planes, five things built on the island. He pays it on the laptop, with the button under the goal. In the night the boat takes him over, and he wakes in the bedroom on floor 7.
 3. **The big airport** is partly closed: runway 09R/27L, gates 14 to 21, a few stands. He opens the rest (BAY in career/data/projects.gd), hires people, signs airlines.
-4. **The next goal**, always in sight: the massive tower for $150,000, a good name of 70, 500 planes at the big airport. Reaching it brings a letter; the money stays his until that version comes.
+4. **The next goal**, always in sight: the massive tower for $150,000, a good name of 65, 200 planes he was there for at the big airport. Reaching it brings a letter; the money stays his until that version comes.
 
 ## What a plane brings (both airports)
-- Landing: $42 + $11 a tonne. Leaving: half of it. Parking by size. On time (landing within 4 minutes of the plan, in the air within 14 minutes after the planned push): 15% more at the island, 35% at
-  the big airport, where a quick turnaround is the business.
-- Hours without him (asleep, or in the other tower) bring 35% of it at the big airport and 50% at the island: others do the work and keep their share.
+- Landing: $42 + $11 a tonne. Leaving: half of it. Parking by size.
+- On time at the big airport: 40% more (Places.QUICK). More than 25 minutes late: a quarter of the fee stays with the airline (LATE). Seven minutes with running engines and not moving: a bill (HELD_S). $6 for
+  every passenger while he is there.
+- Hours without him (asleep, or in the other tower): at the big airport 55% of the planes come and 35% of the fee is his, without the extras; the island brings half under Vera.
 - Mistakes of his cost what they cost in career/settle.gd FINES.
 
 ## The big airport, by day
@@ -32,5 +33,11 @@ planes you're landing and how many planes you're turning around, while keeping t
 Every place knows until which hour of the day it is accounted for (`done_until`): hours lived are booked live, the others by `absent()`. The boat across the bay takes an hour.
 
 ## Files
-`career/places.gd` the two places. `career/firm.gd` the big airport while he is there. `career/manager.gd` the hired manager. `panels/firm_*.gd` the office. `small/` the island. Files of the player:
+`career/places.gd` the two places. `career/firm.gd` the big airport while he is there. `career/manager.gd` who can be hired as manager, `career/firm_chief.gd` the manager at work and the telephone at his own desk. `career/firm_staff.gd` the people at the desks and the
+handover. `career/firm_night.gd` the night. `career/firm_guide.gd` what Grace tells him in the first days. `tests/firm_trip_test.gd` walks the whole journey. `panels/firm_*.gd` the office. `small/` the island. Files of the player:
 `user://company_/career.json` (the company) and `user://company_bay.json` (the big airport as it stood, written by core/freeplay.gd).
+
+## Measured
+- The island until the big tower (`--suite=small_company --until=5`): 7 to 8 days, 3.4 to 4.1 hours for somebody who makes no mistakes. Who builds nothing may not buy it, however long he saves.
+- The big airport until $150,000 (`--suite=career_bay --way`): 6.4 to 7.6 hours of play. Thirty days only in bed: about $38,000 and a name of 30, so no shortcut.
+- One runway: what blocks it for long (a plane in the grass, a stuck gear) only happens with two runways; the rest is rarer and cleared faster (Firm.seldom, Firm.rush).

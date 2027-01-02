@@ -148,9 +148,13 @@ func car(kind: int, low := false, tiny := false) -> AfKit:
 ## The far version of a hatchback, for those who put cars somewhere else.
 static func car_far() -> AfKit: var o: AfLandside = AfLandside.new(null); return o.car(3, true)
 
+var _share := 1.0
+## Fewer cars, as long as the company has no car park worth the name (field/world/field_site.gd)
+func share(x: float) -> void:
+	if x != _share: _share = x; set_quality(Settings.quality())
 func set_quality(q: int) -> void:
 	for m in cars:
-		m.multimesh.visible_instance_count = m.get_meta("show")[clampi(q, 0, 2)]
+		m.multimesh.visible_instance_count = int(m.get_meta("show")[clampi(q, 0, 2)] * _share)
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q >= 3 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func _cars() -> void:

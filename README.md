@@ -50,14 +50,14 @@ If the picture is wrong or stays black, update the driver of your graphics card,
 To remove the game, open **Settings**, **Apps**, **Installed apps**. It asks whether your saved airport should go, too. If you don't want the setup, the file that ends in `-Windows.zip` holds the same game: unpack it and open `Halden Tower.exe`.
 
 ## What is in it
-- **Your company:** you own a tiny airport on an island and do everything yourself from one desk, with old computers, paper strips and a radio. You earn money, build, repair, sleep and go on the next day
+- **Your company:** you begin on an island with a tiny airport and do everything yourself from one desk. You earn money, build, repair and sleep. Then you buy the big tower across the bay, hire people, pay wages, open more runways and gates, and run it all from an office with a bedroom
 - **Four desks** in the top room of a tower, Delivery, Ground, Tower and Approach, each with five screens and real dials
-- **Boss mode:** you run the whole airport from one curved desk: people, gates, repairs, runways and emergencies
+- **The boss table:** you run the whole airport from one curved desk: people, gates, repairs, runways and emergencies
 - **Free play** that never ends: the clock, the date and the weather move on, and the airport is saved
-- A tower with six floors to walk through, with power, computers, radios and machines that really work and fail
+- A tower with seven floors to walk through, with power, computers, radios and machines that really work and fail
 - Different days, eight kinds of emergencies, and natural voices that work without the internet
 
-Still to come: the company in the big tower with employees and wages, and a very large airport.
+Still to come: the massive tower with four runways.
 
 ## Build it yourself
 Open the folder in Godot 4.7.2 and press Play. `tools/release.sh mac` and `tools/release.sh windows` build and check everything that belongs to a release; the Windows version can be built on a Mac or on Linux, too. `tools/get_tools.sh` fetches Godot, its templates and the program that makes the setup. GitHub does the same by itself (`.github/workflows/build.yml`) when a tag like `v0.3.0` is pushed.
