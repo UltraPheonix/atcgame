@@ -18,7 +18,7 @@ const WORKED: Array[StringName] = [&"DEL", &"GND", &"TWR", &"APP"]           ## 
 ## Each desk against its chair place: keyboard, trackball and mug across, how far away they are, height, front edge (measures of tools/make_tower.py and make_interior.py)
 const DESK := {
 	&"GND": [-0.18, 0.15, 0.44, -0.80, 0.68, -0.67], &"TWR": [-0.32, 0.01, 0.29, -0.80, 0.68, -0.67], &"DEL": [-0.25, 0.10, 0.38, -0.80, 0.68, -0.67], &"RAMP": [-0.06, 0.30, 0.52, -0.80, 0.68, -0.67],
-	&"BOSS": [-0.32, 0.01, 0.29, -0.80, 0.68, -0.67],          # only the manager of a company sits there
+	&"BOSS": [0.0, 0.245, 0.0, -0.57, 0.727, -0.45],          # only the manager of a company sits there (boss/desk_places.gd: keyboard, trackpad, the edge in front of them). A cup has no room on it
 	&"MON_FIELD": [-0.02, 0.32, 0.54, -0.81, 0.74, -0.62], &"APP": [-0.05, 0.34, 0.60, -0.75, 0.72, -0.60], &"FLOW": [0.0, 0.34, 0.62, -0.86, 0.74, -0.66], &"SYS": [0.0, 0.34, 0.62, -0.86, 0.74, -0.66],
 }
 const OUT := 0.14                            ## m behind its desk place: the chair pushed back far enough to stand up
@@ -205,7 +205,7 @@ func _stand_by(p: Coworker) -> void:
 	var q := _idle_place(p); p.job = "Has a break"; p.then([{"do": "walk", "to": q[0]}, {"do": "turn", "yaw": q[1]}, {"do": "act", "act": "stand", "secs": p.rnd(12.0, 30.0), "at": q[2]}])
 
 func _mug(d: StringName, p: Coworker) -> void:
-	if mugs.has(d): return
+	if mugs.has(d) or DESK[d][2] == 0.0: return
 	var m := PeopleProps.mug(p.who.mug); m.set_instance_shader_parameter("level", light_at(p.at)); m.set_instance_shader_parameter("window", window_at(p.at)); m.set_instance_shader_parameter("lamp", Vector3(0, -1, 0)); _root.add_child(m); mugs[d] = m; _set_mug(d, p)
 func _set_mug(d: StringName, p: Coworker) -> void: m_place(mugs[d], p.seat.get("mug", seat_of(d, p).mug), p.yaw)
 func m_place(m: MeshInstance3D, q: Vector3, yaw: float) -> void: var b := Basis(Vector3.UP, yaw + 0.9); m.global_transform = tower.global_transform * Transform3D(b, q + b * Vector3(0.066, 0.048, 0)); m.visible = true; _tint = -1
@@ -477,7 +477,7 @@ func _think(p: Coworker) -> void:
 	if boss != null and boss.think(p): return
 	if p.state == Coworker.AWAY: return                               # not in the house: no coffee for him, and no way to it
 	if p.state == Coworker.SIT and p.desk != &"":
-		p.busy = PanelCommon.workload(p.desk) if WORKED.has(p.desk) else 0.25; var calm := 1.0 - p.busy; var w := {"type": 2.5, "scan": 3.2, "window": 1.6 if level_of(p.at) == &"12" else 0.4, "touch": 1.2 + p.busy, "lounge": 1.6 * calm + p.tired, "stretch": 0.10 * calm + 0.35 * p.tired, "drink": 0.45 * calm if _alarm_t <= 0.0 else 0.0}
+		p.busy = PanelCommon.workload(p.desk) if WORKED.has(p.desk) else 0.25; var calm := 1.0 - p.busy; var w := {"type": 2.5, "scan": 3.2, "window": 1.6 if level_of(p.at) == &"12" else 0.4, "touch": 1.2 + p.busy, "lounge": 1.6 * calm + p.tired, "stretch": 0.10 * calm + 0.35 * p.tired, "drink": 0.45 * calm if _alarm_t <= 0.0 and mugs.has(p.desk) else 0.0}
 		var s := 0.0; for k: String in w: s += w[k]
 		var r := p.rnd(0.0, s); var a := "scan"
 		for k: String in w: r -= w[k]; if r <= 0.0: a = k; break
