@@ -38,6 +38,7 @@ Choose *Free play* and pick one desk, clear weather and little traffic. Add a se
 = [Q] and [E] | Point at a knob: Q turns it left, E turns it right. Hold the key to keep turning. With the mouse, click its left or right half.
 = [Pinch] or [+] [-] | Zoom in on a screen you lean in to. Two fingers move the picture.
 = [V] | Hold: look at the plane you have chosen, or at the next one to land. [Option] does the same while you write an order.
+= [P] | In your company: pick up the telephone on your desk, or put it down.
 = [B] | Binoculars. Pinch, two fingers or the mouse wheel zooms.
 = [R] | In the binoculars: show heading and distance.
 = [Q] | Put down what you hold.

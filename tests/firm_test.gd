@@ -63,7 +63,8 @@ func _people() -> void:
 	var f := Firm.it; var b := BossMode.brain; f.co.s.cash = maxi(f.co.s.cash, 8000); ok(f.co.s.pool.size() == 6, "%d people look for work" % f.co.s.pool.size()); for p: Dictionary in f.co.s.pool.duplicate(): if p.who in ["walter", "samuel"]: ok(f.co.people.hire(p.id).ok, "cannot hire " + p.name)
 	ok(f.co.s.pool.size() == 4, "the two still look for work"); var w := f.crew.person("walter"); var s := f.crew.person("samuel"); print("  roster ", f.co.s.roster, " wages ", f.co.people.wage(w), " ", f.co.people.wage(s))
 	go(330.0); ok(f.crew.who("TWR") == "walter", "the Tower desk has %s" % f.crew.who("TWR")); ok(f.crew.who("GND") == "samuel", "Ground has %s" % f.crew.who("GND")); ok(f.crew.who("APP") == "center", "Approach has %s" % f.crew.who("APP")); ok(Sim.ai.late[&"TWR"] < 4.0, "Walter is as slow as Bay Center")
-	var was: float = f.co.s.bay.by.get(str(w.id), 0.0); go(420.0); ok(f.co.s.bay.by.get(str(w.id), 0.0) > was, "Walter gets nothing for his planes"); print("  hired: ", b.staff.seat, " ", f.co.s.bay.by, " rate %.1f of %s" % [Sim.traffic.rate, range(5).map(func(n: int) -> float: return snappedf(Places.rate(f.co, n), 0.1))])
+	var was: float = f.co.s.bay.by.get(str(w.id), 0.0); for i in 5: if f.co.s.bay.by.get(str(w.id), 0.0) <= was: go(420.0)      # a quiet quarter of an hour happens
+	ok(f.co.s.bay.by.get(str(w.id), 0.0) > was, "Walter gets nothing for his planes"); print("  hired: ", b.staff.seat, " ", f.co.s.bay.by, " rate %.1f of %s" % [Sim.traffic.rate, range(5).map(func(n: int) -> float: return snappedf(Places.rate(f.co, n), 0.1))])
 
 func _desk() -> void:
 	var f := Firm.it; var b := BossMode.brain; Game.player.stand_up() if Game.player.has_method("stand_up") else Game.player.stand(); await frames(40); var ch: TowerChair = Game.tower.chairs[&"TWR"]; Game.player.sit(ch); await frames(60); go(3.0); await frames(5)

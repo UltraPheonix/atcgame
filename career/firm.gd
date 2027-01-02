@@ -80,6 +80,10 @@ func _first_offer() -> void:
 func _setup(day: int) -> Dictionary:
 	var w: String = co.calendar.weather(); var c := {}; for d: String in Places.DESKS: c[StringName(d)] = "AI"
 	return {"day": day, "hour": MORNING, "weather": w if WeatherState.PRESETS.has(w) else "fair", "traffic": traffic(), "staffing": c, "events": false, "day_speed": Places.SPEED, "flow": "WEST" if co.rng("flow", co.s.day).randf() < 0.62 else "EAST", "cold_start": false, "file": file, "boss": "company"}
+## For the pause page: what stands in the books right now
+func today_words() -> Array:
+	var t: Dictionary = preload("res://career/ledger.gd").sum_up(co.s.today); var mny := preload("res://career/ledger.gd"); var l: Array = co.s.bay.get("moves", [])
+	return [["In the bank", mny.money(co.s.cash)], ["Planes today", "%d, %d on time" % [l.size(), l.filter(func(q: Dictionary) -> bool: return q.on_time).size()]], ["Came in", mny.money(t.income)], ["Went out", mny.money(t.costs)], ["Wages tonight", mny.money(co.people.wages() + Manager.wage(co))]]
 func traffic() -> float: return clampf((Places.rate(co, Places.seats(co).size()) - 12.0) / 48.0, 0.05, 1.0)
 
 func store() -> void:

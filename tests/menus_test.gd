@@ -145,7 +145,7 @@ func switches() -> void:
 func on() -> Array: return ["Delivery", "Ground", "Tower", "Approach"].filter(func(x): return btn(x) != null and btn(x).on)
 func desks() -> void:
 	# the page of boss mode has its own choices and no desks: who looked in there first could not choose a job any more (the owner found it)
-	menu._free = {}; menu.show_page("boss"); await frames(2); press("Fog"); press("Back"); await frames(2); press("Free play"); await frames(2)
+	menu._free = {}; menu.show_page("boss"); await frames(2); press("Fog"); press("Back"); await frames(2)
 	ok(on() == ["Tower"] and menu._setup.weather == "fair", "free play after a look at boss mode: %s, %s" % [on(), menu._setup.get("weather")])
 	for x in ["Delivery", "Ground", "Approach", "Tower", "Tower"]: press(x); await frames(1); ok(on() == [x], "%s touched, chosen: %s" % [x, on()]); ok(not btn("Open the tower").disabled, "a desk is chosen and the tower cannot be opened")
 	press("More than one desk"); press("Ground"); await frames(1); ok(on() == ["Ground", "Tower"], "two desks: %s" % [on()]); press("Tower"); press("Ground"); await frames(1); ok(on() == ["Ground"], "the last desk can be given away: %s" % [on()])
@@ -165,8 +165,8 @@ func endless() -> void:
 	press("Carry on"); await frames(3); ok(Game.state == Game.State.SHIFT, "carry on does not carry on"); Game.end_shift(); await frames(3); ok(menu._page_name == "home", "End shift on the board does not lead home")
 	var h: float = Sim.hour; var d: int = Game.free.day(); var to: UiKit.Btn = all("BaseButton").filter(func(b): return "Come back" in str(b.get("text")))[0]; to.pressed.emit(); await frames(4)
 	ok(Game.state == Game.State.SHIFT and FreePlay.abs_hour(Game.free.day(), Sim.hour) > FreePlay.abs_hour(d, h) + 1.4, "nothing has moved on"); Sim.running = false; press_esc_and_leave(); await frames(4)
-	ok(menu._page_name == "title" and btn("Continue") != null, "no Continue on the title"); fits(); menu.show_page("setup"); await frames(3); fits(); ok(on() == ["Ground"], "the page does not know where he worked: %s" % [on()]); press("Approach"); press("Continue"); await frames(3); ok(Game.state == Game.State.SHIFT and Game.is_player(&"APP") and not Game.is_player(&"TWR") and Game.active_position == &"APP", "Continue with another job: he is still at the old desk")
-	Sim.running = false; press_esc_and_leave(); await frames(4); press("Continue"); await frames(3); ok(Game.is_player(&"APP") and not Game.is_player(&"TWR"), "the new job is forgotten"); Sim.running = false
+	ok(menu._page_name == "title" and btn("Continue free play") != null, "no Continue on the title"); ok(btn("Boss mode") == null and btn("Your company") != null, "the strips of the title"); fits(); menu.show_page("setup"); await frames(3); fits(); ok(on() == ["Ground"], "the page does not know where he worked: %s" % [on()]); press("Approach"); press("Continue"); await frames(3); ok(Game.state == Game.State.SHIFT and Game.is_player(&"APP") and not Game.is_player(&"TWR") and Game.active_position == &"APP", "Continue with another job: he is still at the old desk")
+	Sim.running = false; press_esc_and_leave(); await frames(4); press("Continue free play"); await frames(3); ok(Game.is_player(&"APP") and not Game.is_player(&"TWR"), "the new job is forgotten"); Sim.running = false
 	for i in 300: Sim.step(0.1)
 	var p := Sim.aircraft.filter(func(a): return a.is_airborne()); inq.enabled = false; Sim.crash(p[0], Sim.aircraft.filter(func(a): return a.on_ground)[0]); Game.end_shift(); await frames(3); inq.enabled = true
 	ok(menu._page_name == "report" and btn("Open the airport again") != null, "no way to open again after an accident"); press("Open the airport again"); await frames(3); ok(Game.state == Game.State.SHIFT and not Sim.crashed, "the airport stays closed")

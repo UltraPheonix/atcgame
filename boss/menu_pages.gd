@@ -11,7 +11,7 @@ static func words() -> String:
 	var n := int(s.get("open", 0)); return "%s, %s" % [FreePlay.when_words(s.day, s.hour), "nothing open" if n == 0 else ("one incident open" if n == 1 else "%d incidents open" % n)]
 
 static func setup(m: Node) -> void:
-	m._heading("Boss mode", "You run the whole airport: people, gates, machines, runways, and whatever goes wrong. You hear every channel, and you can speak on each of them.")
+	m._heading("The boss table", "You run the whole airport: people, gates, machines, runways, and whatever goes wrong. You hear every channel, and you can speak on each of them.")
 	if _s.is_empty(): _s = {"hour": 16.5, "season": "autumn", "weather": "fair", "traffic": 0.65, "day_speed": 1.0, "level": str(Settings.get_v("boss/level")), "first": not bool(Settings.get_v("boss/taught"))}
 	if bool(Settings.get_v("boss/taught")) and _s.get("asked", false) != true: _s.first = false          # she has shown it by now
 	m._setup = _s; var v: Node = m._col(84, 170, 640, 12); m._lbl(v, "How much happens at once", 15, UiKit.DIM); var row := HBoxContainer.new(); row.add_theme_constant_override("separation", 8); v.add_child(row); var tiles := []; var note: Label
@@ -26,7 +26,7 @@ static func setup(m: Node) -> void:
 	var saved: Dictionary = BossMode.saved(); var b := HBoxContainer.new(); b.add_theme_constant_override("separation", 8); v.add_child(b); var go := UiKit.Btn.new("Sit down at the desk", UiKit.Btn.PRIMARY, 20, Vector2(640, 62)); go.sound = "confirm"
 	if saved.has("day"):
 		var c := UiKit.Btn.new("Continue", UiKit.Btn.PRIMARY, 20, Vector2(316, 62)); c.note = words(); c.sound = "confirm"; c.pressed.connect(func() -> void: resume(m)); b.add_child(c); go.kind = UiKit.Btn.NORMAL; go.custom_minimum_size.x = 316; go.note = "A new evening replaces the saved one"
-	go.pressed.connect(func() -> void: BossMode.open(_s.merged({"day": Almanac.start_day(_s.season)}))); b.add_child(go); m._back("title")
+	go.pressed.connect(func() -> void: BossMode.open(_s.merged({"day": Almanac.start_day(_s.season)}))); b.add_child(go); m._back("setup")
 	var w: Node = m._col(800, 170, 430, 16)
 	if ResourceLoader.exists(PICTURE):                       # the desk as it really looks, from the chair
 		var f := TextureRect.new(); f.texture = load(PICTURE); f.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; f.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; f.custom_minimum_size = Vector2(430, 242); f.clip_contents = true; w.add_child(f)

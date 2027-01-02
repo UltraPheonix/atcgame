@@ -1,0 +1,96 @@
+# Your company
+=== company | You run an ATC company
+You begin alone, in a small tower on an island. Every plane that lands and leaves pays you. With that money you build, and the more you build, the more planes come. One day you buy the big tower across the bay.
+## The way up
+1. Work the island: clear the planes, build a little, get a good name.
+2. Save $[[big_price]]. Then buy the big tower on the laptop, on the page *Build*.
+3. The big airport opens with one runway and a few gates. Open the rest, part by part.
+4. Hire people for the desks. Work at any desk yourself, whenever you like.
+5. Save for the massive tower. You see its price on the wall of your office.
+> Free play has no money. Nothing you do there changes your company.
+-> co_island
+-> co_money
+-> co_big
+-> co_people
+-> co_manager
+-> co_build
+-> co_night
+=== co_island | The island
+One room, one runway, one desk, and nobody but you.
+= The laptop | Your letters, the bank, and everything you can build.
+= The book | On the small desk by the east window. Every dollar stands in it.
+= The bed | Behind you. Go to bed when the day is done: that closes the books.
+## Ready for the big tower
+On the page *Build* you see what is still missing: the money, a good name, and planes you were there for yourself. When all three are green, press Buy it.
+> You keep the island. Vera looks after it while you are away, and sends you a part of what it earns. What you have built there counts every day.
+=== co_money | How a plane pays
+= It lands | The airline pays for the landing. A big plane pays much more than a small one.
+= It leaves | The airline pays again, half as much.
+= It is on time | [[quick]]% more, for the landing and for the take-off.
+= It is very late | [[late]]% less.
+= It stands and waits | A plane with running engines burns fuel. After [[held]] minutes the airline sends you a bill.
+So a plane pays twice, and a quick turnaround pays best. Example: a Boeing 737 pays $911 for the landing and $456 when it leaves. On time both ways, that is $547 more.
+## What costs you money
+= Wages | Every evening, and $[[bonus]] for each plane somebody works.
+= Empty desks | Bay Center works them from far away, slowly, for $[[region]] a plane.
+= What you have built | Every part needs a little money each day.
+= Trouble | A burst pipe, a broken truck. Small things cost little if you are quick.
+-> co_people
+=== co_big | The big airport
+The same tower as in free play, but now it is yours, and most of it is closed.
+@plan cab | seat:BOSS=Your desk
+## Your first morning
+1. You begin at the boss table. Planes come from the first minute, and Bay Center works all four desks.
+2. Take the lift to floor 7. That is your office.
+3. Hire one or two people. Somebody at Tower helps most.
+4. Go back up and sit down at any desk. Whoever works there tells you what is going on and gets up.
+5. When you leave the desk, they sit down again.
+## Where you can be
+= A desk | You talk to the planes yourself. That is the best way to earn a good name.
+= The boss table | You look after everything else: machines, gates, people, trouble.
+= The office | Money, people, and what you build.
+> Problems ring you wherever you sit. Press [P] to pick up the telephone on your desk.
+-> co_manager
+-> boss
+=== co_people | Your people
+In the office, on the screen *Your people*.
+= *Looking for work* | Six people you know from the tower. Everybody is good at something else. The bars show how well they work each desk.
+= *Hire* | Costs a little once, then a wage every day.
+= The names under a desk | Press one, and that person works there.
+= *Working for you* | How tired and how happy they are, what they ask for, and courses.
+## Keep them
+1. Pay them. Who gets no money makes mistakes, and after a few days they leave.
+2. Let them sleep. Rest rooms on floor 8 help.
+3. Answer when somebody asks for more money or a free day.
+> Nobody at a desk? Bay Center does it. That works, but fewer planes come and each one costs more.
+=== co_manager | A manager for the boss table
+While you talk to planes, the boss table is empty, and its problems ring at your desk. A manager takes the table for you.
+= Emil | Young and careful. Asks you more often, and takes longer.
+= Grace | Knows everybody here, and everybody knows her.
+= Helena | Has run three airports. Sees trouble before it comes. Costs the most.
+## How much a manager may decide
+On the screen *Your people* you choose a sum beside *Decides alone up to*. What costs less, the manager simply does. What costs more, the manager rings you about.
+Example: your limit is $1,000. A pump for $500 is repaired and you never hear of it. A tanker for $1,750 rings you, and you say yes or no.
+> Sit down at the boss table, and the manager gets up at once.
+=== co_build | What you can build
+On the large screen in your office you see the whole airport. What is hatched is still closed.
+1. Touch a part, or its name in the list.
+2. Read what it brings and what it costs each day.
+3. Press *Build it*, and press again to say yes.
+4. The builders need a day or two. You see it from the window when it is ready.
+= Gates and stands | More planes can be here at the same time.
+= The second runway | Two planes can land and leave at once. The biggest step of all.
+= The cargo apron | The airport stays open at night.
+= Shops, lounge, car park | Passengers leave more money here.
+= The fuel tanks | You earn on every tonne that leaves.
+= Workshop, rest rooms, consoles | Less breaks, and your people stay fresh.
+> More planes are only worth it when somebody can handle them. Hire first, then build.
+=== co_night | The night, and the boat
+Your bed is on floor 7, beside the office. Lie down and the day is over.
+1. Your people go on without you until the night shift. That earns less than when you are there.
+2. The books are closed: wages, upkeep, what the island sends.
+3. You read one page about the day, and wake up at six.
+## Where you work tomorrow
+In the office, and on the laptop of the island, you choose where you work the next day. The boat goes in the evening, while you sleep.
+> The place you leave earns less until you are back. It never stops.
+-> co_money

@@ -50,7 +50,7 @@ static func saved(dir := DIR) -> Dictionary:
 	var r := Save.read(dir, 1); if not r.ok or not r.state is Dictionary or str(r.state.get("place", "")) != "small": return {}
 	return {"day": int(r.state.get("day", 1)), "cash": int(r.state.get("cash", 0)), "t": float(r.state.small.field.t) if r.state.get("small") is Dictionary and r.state.small.get("field") is Dictionary else 0.0}
 func found(seed_no := 0, dir := DIR) -> SmallStation:
-	days = true; _company(seed_no if seed_no > 0 else randi() % 900000 + 1, dir); co._morning(); co.s.offers = []; co.contracts.add_offer("harborlink"); _listen(); _dawn(); store(); return self
+	Keep.erase(Firm.bay_file(dir)); days = true; _company(seed_no if seed_no > 0 else randi() % 900000 + 1, dir); co._morning(); co.s.offers = []; co.contracts.add_offer("harborlink"); _listen(); _dawn(); store(); return self
 func go_on(dir := DIR) -> bool:
 	days = true; co = load("res://career/company.gd").new(); co.save_dir = dir; co.autosave = false; co.set_process(false); add_child(co); var r: Dictionary = co.load_game(1); if not r.ok or co.s.place != "small": co.queue_free(); co = null; return false
 	_listen(); var q: Dictionary = co.s.small; letters_read = {}; for k: Variant in q.get("read", []): letters_read[str(k)] = true

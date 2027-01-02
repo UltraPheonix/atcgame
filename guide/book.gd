@@ -15,7 +15,7 @@ extends RefCounted
 ## A new page needs only text here. A new trouble in SystemTrouble or FieldTrouble needs a page "t_<kind>" or "f_<kind>":
 ## the test tells you. @@machines makes one by itself for every trouble of SystemTrouble that has no text here but stands in systems/machines/book.gd.
 
-const CHAPTERS := [["start", "Start here", Color("2f6f9f")], ["stations", "Stations", Color("2e7d5b")], ["boss", "Boss mode", Color("8a4b2a")], ["machines", "Machines", Color("b0651d")], ["dark", "Start-up", Color("6a4c93")],
+const CHAPTERS := [["start", "Start here", Color("2f6f9f")], ["company", "Your company", Color("3f6b3a")], ["stations", "Stations", Color("2e7d5b")], ["boss", "Boss table", Color("8a4b2a")], ["machines", "Machines", Color("b0651d")], ["dark", "Start-up", Color("6a4c93")],
 	["trouble", "Trouble", Color("b8352f")], ["radio", "Radio talk", Color("1d7f87")], ["words", "Words", Color("6b6f3a")]]
 const GROUP := {"power": "Electricity", "computers": "Computers", "radios": "Radios", "weather": "Weather", "radar": "Radar", "lights": "Runway lights", "beams": "Landing beams", "checks": "Last checks"}
 const LEARN := {"power": ["power", "batteries"], "computers": ["computers", "cooling"], "radios": ["radios"], "weather": ["weather"], "radar": ["radar"], "lights": ["lights"], "beams": ["beams"], "checks": ["alarms"]}
@@ -44,6 +44,7 @@ static func facts() -> Dictionary:
 		"mains_kw": Building.MAINS_LIMIT, "gen_kw": Building.GEN_LIMIT, "gen2_kw": Building.GEN2_LIMIT, "solar_kw": Building.SOLAR_KW, "gen_tank": Building.TANK_L, "gen_lph": Building.FUEL_LPH, "gen_back": 10,
 		"kw_glass_heat": c.glass_heat[2], "kw_lift": c.lift[2], "kw_hvac_cab": c.hvac_cab[2], "hot_stop": 46, "hot_back": 34, "cat3": 600,
 		"boot_net": Building.SERVERS.net_a[2], "boot_radar": Building.SERVERS.radar_a[2], "radio_warm": Startup.RADIO_WARM, "radar_warm": Startup.RADAR_WARM, "rpm": Startup.RPM,
+		"big_price": Places.Ledger.money(Places.Projects.NEXT.cash).trim_prefix("$"), "quick": Places.QUICK * 100.0, "late": Places.LATE * 100.0, "held": Places.HELD_S / 60.0, "bonus": Places.BONUS_PLANE, "region": Places.REGION_PLANE,
 		"grace": minf(SystemTrouble.GRACE, FieldTrouble.GRACE) / 60.0}
 	return _facts
 

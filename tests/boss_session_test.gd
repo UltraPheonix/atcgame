@@ -28,7 +28,8 @@ func run() -> Array:
 	Game.to_menu(); Settings.data = had; Settings.save() if Settings.has_method("save") else null; Keep.erase(BossMode.PATH); Keep.erase(FreePlay.PATH); main.queue_free(); await tree.process_frame; RenderingServer.render_loop_enabled = true; return fails
 
 func _from_the_menu() -> void:
-	menu.show_page("title"); await tree.process_frame; if not press("Boss mode"): return
+	menu.show_page("title"); await tree.process_frame; if not press("Free play"): return
+	await tree.process_frame; if not press("Boss table"): return
 	await tree.process_frame; ok(menu._page_name == "boss", "the strip opens the page " + menu._page_name); ok(btn("Continue") == null, "Continue without a saved evening")
 	var show: BaseButton = btn("Grace shows me the desk"); ok(show != null and show.on, "a new boss is not offered the lesson"); press("Hard"); press("Normal"); press("Sit down at the desk"); await frames(200); var b := BossMode.brain
 	ok(b != null and Game.state == Game.State.SHIFT, "the desk does not open"); if b == null: return

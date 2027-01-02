@@ -2,6 +2,7 @@ extends FirmPanel
 ## Office on floor 7: who works for him. Left the boss table and the four desks with everybody who could sit there, right those who look for work and those who work here.
 
 var side := "free"
+var who := 0                              ## whom he has chosen among his own people
 func _title() -> String: return "Your people"
 func setup(ctx := {}) -> void: side = str(ctx.get("side", side))
 const DESKS := {"TWR": "Tower", "APP": "Approach", "GND": "Ground", "DEL": "Delivery"}
@@ -17,14 +18,14 @@ func page() -> void:
 func _table() -> void:
 	var x := EDGE; var w := 940.0; var y := 84.0; var now := str(co.s.manager.who); var i := Manager.of(co); var here := Firm.it.chief.on; put(x, y, 260, 44, "Boss table", 30, UiKit.TEXT, true)
 	fit(x + 250, y, w - 250, 44, "You do it yourself. Problems ring you at the desk where you sit." if i.is_empty() else "%s, %s a day. %s" % [i.name, m(Manager.wage(co)), "Has the table now." if here else "Takes over when you leave it."], C, UiKit.DIM, false, UiKit.RIGHT); y += 54
-	var l := [["", "Nobody", "%s" % ("only you" if now == "" else "you again")]]; for k: String in Manager.WHO: l.append([k, Manager.WHO[k].name, "%s a day" % m(co.ledger.price(Manager.WHO[k].wage)) if k == now else "%s, then %s a day" % [m(co.ledger.price(Manager.WHO[k].hire)), m(co.ledger.price(Manager.WHO[k].wage))]])
+	var l := [["", "Nobody", "%s" % ("you do it" if now == "" else "you do it again")]]; for k: String in Manager.WHO: l.append([k, Manager.WHO[k].name, "%s a day" % m(co.ledger.price(Manager.WHO[k].wage)) if k == now else "%s a day, %s once" % [m(co.ledger.price(Manager.WHO[k].wage)), m(co.ledger.price(Manager.WHO[k].hire))]])
 	var bw := (w - 30.0) / 4.0
 	for n in 4:
-		var q: Array = l[n]; var r := Rect2(x + n * (bw + 10), y, bw, 84); var on: bool = now == q[0]
+		var q: Array = l[n]; var r := Rect2(x + n * (bw + 10), y, bw, 106); var on: bool = now == q[0]
 		if on: button(r, q[1], func() -> void: pass, {"on": true, "sub": q[2], "sz": 25})
 		elif q[0] == "": twice(r, q[1], "Let %s go" % i.short, func() -> void: answer(Manager.dismiss(co)), {"sub": q[2], "sz": 25})
 		else: twice(r, q[1], "Hire, %s" % m(co.ledger.price(Manager.WHO[q[0]].hire)), func() -> void: answer(Manager.hire(co, q[0])), {"sub": q[2], "sz": 25, "dead": co.s.cash < co.ledger.price(Manager.WHO[q[0]].hire)})
-	y += 96
+	y += 120
 	if i.is_empty(): fit(x, y, w, 72, "A manager sees to everything at the boss table while you control planes, and rings you only for what costs more than your limit.", C, UiKit.DIM); return
 	put(x, y, 250, 56, "Decides alone up to", 25, UiKit.DIM); var lw := (w - 250.0 - 40.0) / 5.0
 	for n in Manager.LIMITS.size(): var v: int = Manager.LIMITS[n]; button(Rect2(x + 250 + n * (lw + 10), y + 2, lw, 52), m(v) if v > 0 else "Nothing", func() -> void: answer(Manager.limit(co, v)), {"on": int(co.s.manager.limit) == v, "sz": 23})
@@ -53,16 +54,21 @@ func _free(x: float, y: float, w: float) -> void:
 
 func _mine(x: float, y: float, w: float) -> void:
 	var l: Array = co.people.list(); if l.is_empty(): fit(x, y + 10, w, 80, "Nobody works for you yet. Look who is looking for work.", M, UiKit.DIM); return
+	if not l.any(func(c: Dictionary) -> bool: return c.id == who): who = l[0].id
+	var lw := w - 236.0; var h := 104.0
 	for c: Dictionary in l:
-		var p: Dictionary = co.people.find(c.id); var t := "%s, %s" % [c.tired_word, c.morale_word]; if not c.training.is_empty(): t = "On a course for %s, back in %d day%s" % [DESKS[c.training.desk], c.training.days_left, "" if c.training.days_left == 1 else "s"]
-		if c.leaving_day > 0: t = "Leaves in %d days" % maxi(1, c.leaving_day - co.s.day)
-		put(x, y, w, 38, c.name, 28, UiKit.ON, true); put(x, y, w, 38, "%s a day" % m(c.wage), 25, UiKit.TEXT, false, UiKit.RIGHT); fit(x, y + 36, w, 34, "%s, %s" % [c.level, t], C, UiKit.BAD if c.leaving_day > 0 else (UiKit.WAIT if c.morale < 35 or c.tired > 70 else UiKit.DIM)); _skills(x, y + 72, c); var by := y + 64; var bx := x + w - 216
-		if not c.wish.is_empty():
-			var raise: bool = c.wish.kind == "raise"; button(Rect2(bx - 226, by, 216, 52), "Pay %d%% more" % c.wish.percent if raise else "Give a free day", func() -> void: answer(co.people.answer_wish(c.id, true)), {"sz": 22, "tint": UiKit.WAIT}); button(Rect2(bx, by, 216, 52), "No", func() -> void: answer(co.people.answer_wish(c.id, false)), {"sz": 22})
-		else:
-			var tr: Array = co.people.train_options(p).filter(func(o: Dictionary) -> bool: return not o.rated); if tr.is_empty(): tr = co.people.train_options(p)
-			tr.sort_custom(func(a: Dictionary, b_: Dictionary) -> bool: return a.skill > b_.skill); var o: Dictionary = tr[0]
-			if c.promote == "": button(Rect2(x + w - 216, by, 216, 60), "Promote", func() -> void: answer(co.people.promote(c.id)), {"sz": 22, "sub": "earns more", "tint": UiKit.GO})
-			else: twice(Rect2(x + w - 216, by, 216, 60), "Course, %s" % DESKS[o.desk], "Yes, %s" % m(o.price), func() -> void: answer(co.people.train(c.id, o.desk)), {"sz": 22, "sub": "%s, %d day%s" % [m(o.price), o.days, "" if o.days == 1 else "s"], "dead": not c.training.is_empty() or co.s.cash < o.price})
-		y += 128; UiKit.hline(self, x, x + w, y); y += 10
-	if y < size.y - 90.0: var c0: Dictionary = l[-1]; twice(Rect2(x + w - 330, size.y - 84, 330, 56), "Let %s go" % str(c0.name).get_slice(" ", 0), "Yes, two days' pay", func() -> void: answer(co.people.dismiss(c0.id)), {"sz": 22})
+		var on: bool = c.id == who; var r := Rect2(x - 10, y, lw + 20, h - 2); var hot := touch(r, func() -> void: who = c.id); shown.append([c.name, func() -> void: who = c.id, true]); if on or hot: draw_rect(r, UiKit.UP2 if on else UiKit.UP)
+		if on: draw_rect(Rect2(r.position, Vector2(4, r.size.y)), UiKit.ON)
+		var t := "%s, %s" % [c.tired_word, c.morale_word]; if not c.training.is_empty(): t = "on a course for %s, back in %s" % [DESKS[c.training.desk], Ledger_.count(int(c.training.days_left), "day")]
+		if c.leaving_day > 0: t = "leaves in %s" % Ledger_.count(maxi(1, c.leaving_day - co.s.day), "day")
+		put(x, y + 2, lw, 36, c.name, 27, UiKit.ON, true); put(x, y + 2, lw, 36, "%s a day" % m(c.wage), 24, UiKit.TEXT, false, UiKit.RIGHT); fit(x, y + 34, lw, 30, "%s, %s" % [c.level, t], 23, UiKit.BAD if c.leaving_day > 0 else (UiKit.WAIT if c.morale < 35 or c.tired > 70 else UiKit.DIM)); _skills(x, y + 62, c); var bx := x + w - 216
+		if not c.wish.is_empty(): button(Rect2(bx, y + 4, 216, 46), "Pay %d%% more" % c.wish.percent if c.wish.kind == "raise" else "Give a free day", func() -> void: answer(co.people.answer_wish(c.id, true)), {"sz": 22, "tint": UiKit.WAIT}); button(Rect2(bx, y + 54, 216, 44), "No", func() -> void: answer(co.people.answer_wish(c.id, false)), {"sz": 22})
+		elif c.promote == "": button(Rect2(bx, y + 14, 216, 74), "Promote", func() -> void: answer(co.people.promote(c.id)), {"sz": 24, "sub": "works better, earns more", "tint": UiKit.GO})
+		UiKit.hline(self, x, x + w, y + h - 1); y += h
+	_chosen(x, 792.0, w, l.filter(func(c: Dictionary) -> bool: return c.id == who)[0])
+## The one he has chosen: courses, and goodbye
+func _chosen(x: float, y: float, w: float, c: Dictionary) -> void:
+	var p: Dictionary = co.people.find(c.id); var first := str(c.name).get_slice(" ", 0); y = head(x, y, w, "Send %s on a course" % first, ""); var l: Array = co.people.train_options(p); var bw := (w - 30.0) / 4.0; var away: bool = not c.training.is_empty()
+	for i in l.size():
+		var o: Dictionary = l[i]; twice(Rect2(x + i * (bw + 10), y, bw, 90), DESKS[o.desk], "Yes, %s" % m(o.price), func() -> void: answer(co.people.train(c.id, o.desk)), {"sz": 25, "sub": "%s, %s%s" % [m(o.price), Ledger_.count(int(o.days), "day"), "" if o.rated else ", new"], "dead": away or co.s.cash < o.price})
+	y += 106; fit(x, y, w - 320, 56, "A course makes them better at that desk. They are away until it is over.", C, UiKit.DIM); twice(Rect2(x + w - 300, y, 300, 56), "Let %s go" % first, "Yes, with two days' pay", func() -> void: answer(co.people.dismiss(c.id)), {"sz": 23})

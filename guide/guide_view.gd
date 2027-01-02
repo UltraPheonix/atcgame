@@ -334,12 +334,14 @@ func _ring(y: float) -> void:
 	draw_arc(Vector2(760, y + 1), 23, PI * 1.02, PI * 1.98, 28, Color(0, 0, 0, 0.35), 11.0, true); draw_arc(Vector2(760, y - 3), 23, PI, TAU, 28, Color("8f9aa1"), 9.0, true); draw_arc(Vector2(760, y - 5), 23, PI * 1.12, PI * 1.6, 20, Color("eef3f5"), 3.0, true)
 
 func _tabs() -> void:
-	var ch: String = Book.page(page_id).get("chapter", "start"); var y := 104.0
+	var ch: String = Book.page(page_id).get("chapter", "start"); var y := 104.0; var st := tab_step(); var h := st - 7.0
 	for c in Book.CHAPTERS:
-		var on: bool = c[0] == ch and not searching; var r := Rect2(1470, y, 124 if on else 114, 108); var hot := hit(Rect2(1484, y, r.size.x - 14, 108), open.bind("c_" + c[0]))
+		var on: bool = c[0] == ch and not searching; var r := Rect2(1470, y, 124 if on else 114, h); var hot := hit(Rect2(1484, y, r.size.x - 14, h), open.bind("c_" + c[0]))
 		UiKit.box(self, r, (c[2] as Color).lightened(0.14 if hot or on else 0.0), 12, Color(1, 1, 1, 0.5 if on else 0.12), 2); var l := UiKit.wrap(c[1], 98, 21, true)
-		for i in l.size(): fit(Rect2(1485, y + 54 - l.size() * 14 + i * 28, r.size.x - 17, 28), l[i], 21, Color.WHITE, UiKit.CENTER, true)
-		y += 115.0
+		for i in l.size(): fit(Rect2(1485, y + h * 0.5 - l.size() * 14 + i * 28, r.size.x - 17, 28), l[i], 21, Color.WHITE, UiKit.CENTER, true)
+		y += st
+## The tabs share the edge of the book, however many chapters it has
+static func tab_step() -> float: return minf(115.0, 944.0 / Book.CHAPTERS.size())
 
 func _head(col: Color) -> void:
 	fit(Rect2(48, 26, 400, 50), "TOWER GUIDEBOOK", 28, Color("f1ead8"), UiKit.LEFT, true)

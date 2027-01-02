@@ -1,6 +1,6 @@
-# Boss mode
+# Boss table
 === boss | Running the whole airport
-Somebody has to run the whole airport: people, gates, machines, runways, and whatever goes wrong. In *Boss mode* that is you. The controllers talk to the planes, but you can listen to all of them and step in. Choose it in the first menu, or sit down at the desk on the platform in a free game.
+Somebody has to run the whole airport: people, gates, machines, runways, and whatever goes wrong. At the *Boss table* that is you. The controllers talk to the planes, but you can listen to all of them and step in. Choose it under *Free play*, sit down at the desk on the platform in a free game, or run your own company.
 @plan cab | seat:BOSS=Your desk
 ## Your evening
 1. Things go wrong all the time, several at once. That is normal.

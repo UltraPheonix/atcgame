@@ -170,25 +170,30 @@ func _page_title() -> void:
 	var saved: Dictionary = Game.free.saved(); var m := _col(84, 226 if saved.has("day") else 262, 500, 8)
 	var done: bool = Settings.get_v("game/tutorial_done")
 	if not Updates.newest.is_empty(): _new = _strip(_col(640, 226 if saved.has("day") else 262, 500), "Update to version %s" % Updates.newest.version, Updates.says(), "NEW", UiKit.GOOD, _update, 62.0)      # beside the list: it comes a moment later and must not push the list away under the mouse
-	if saved.has("day"): _strip(m, "Continue", saved_words(saved), "OPEN", UiKit.GOOD, func(): _resume(), 72.0)
-	var firm := SmallStation.saved()
-	if firm.is_empty(): _strip(m, "Your company", "Start with a small airport on an island, and make it grow", "NEW", UiKit.GOOD, func(): SmallMode.company(true), 62.0)
-	else: _strip(m, "Your company", firm_words(firm), "OPEN", UiKit.GOOD, func(): show_page("firm"), 62.0)
+	var firm := Firm.saved(); var boss: Dictionary = BossMode.saved()
+	if firm.is_empty(): _strip(m, "Your company", "Start alone on a small island, and make it grow", "NEW", UiKit.GOOD, func(): SmallMode.company(true), 72.0)
+	else: _strip(m, "Your company", firm_words(firm), "OPEN", UiKit.GOOD, func(): show_page("firm"), 72.0)
+	if saved.has("day"): _strip(m, "Continue free play", saved_words(saved), "OPEN", UiKit.GOOD, func(): _resume(), 62.0)
+	if boss.has("day"): _strip(m, "Continue at the boss table", BossMenu.words(), "BOSS", UiKit.GOOD, func(): BossMenu.resume(self), 62.0)
 	if not done: _strip(m, "Your first shift", "Guided, about ten minutes", "START", UiKit.GOOD, func(): _launch(SCENARIOS[0]), 62.0)
-	_strip(m, "Free play", "An airport that never closes", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
-	_strip(m, "Boss mode", BossMenu.words(), "BOSS", UiKit.DEP, func(): show_page("boss"), 62.0)
+	_strip(m, "Free play", "Any desk you like, and no money to worry about", "FREE", UiKit.DEP, func(): show_page("setup"), 62.0)
 	_strip(m, "Shifts", "Eight set pieces, from calm to chaos", "SHIFT", UiKit.DEP, func(): show_page("shifts"), 62.0)
 	_strip(m, "How to play", "Controls and the four positions", "BRIEF", UiKit.ARR, func(): show_page("help"), 62.0)
 	_strip(m, "Guidebook", "Every desk, switch and problem explained", "BOOK", UiKit.ARR, func(): show_page("guide"), 62.0)
 	_strip(m, "Settings", "", "SET", UiKit.ARR, func(): show_page("settings"), 48.0)
 	_strip(m, "Quit", "", "OFF", UiKit.FAINT, func(): get_tree().quit(), 48.0)
 
-static func firm_words(f: Dictionary) -> String: return "Day %d%s, %s in the bank" % [f.day, ", " + SmallField.clock(f.t) if f.t > 0.0 else "", preload("res://career/ledger.gd").money(f.cash)]
+static func firm_words(f: Dictionary) -> String: return "Day %d%s%s, %s in the bank" % [f.day, " at the big airport" if f.get("place", "") == "bay" else " on the island", ", " + SmallField.clock(f.t) if f.t > 0.0 else "", preload("res://career/ledger.gd").money(f.cash)]
+## Into the company, wherever he is today
+func _go_firm(f: Dictionary) -> void:
+	var why := ""; if f.get("place", "") == "bay": why = Firm.go_on()
+	elif SmallMode.company(f.is_empty()) == null: why = "The file of your company could not be read."
+	if why != "": show_page("title"); _lbl(_col(84, 184, 560), why, 17, UiKit.WARN, false, 560)
 ## The company: go on, or begin again. Beginning again asks once more, because the old one is gone then.
 var _again := false
 func _page_firm() -> void:
-	_heading("Your company"); var f := SmallStation.saved(); var m := _col(84, 226, 500, 8)
-	_strip(m, "Go on", firm_words(f) if not f.is_empty() else "There is no company yet", "OPEN", UiKit.GOOD, func(): if SmallMode.company(f.is_empty()) == null: show_page("title"); _lbl(_col(84, 184, 560), "The file of your company could not be read.", 17, UiKit.WARN, false, 560), 72.0)
+	_heading("Your company"); var f := Firm.saved(); var m := _col(84, 226, 500, 8)
+	_strip(m, "Go on", firm_words(f) if not f.is_empty() else "There is no company yet", "OPEN", UiKit.GOOD, func(): _go_firm(f), 72.0)
 	_strip(m, "Yes, start from nothing" if _again else "Start again from nothing", "Your company of today is gone then" if _again else "A new island, a new loan, and nobody knows you", "NEW", UiKit.WARN if _again else UiKit.DEP, func(): if _again: _again = false; SmallMode.company(true) else: _again = true; show_page("firm"), 62.0)
 
 static func saved_words(s: Dictionary) -> String:
@@ -251,12 +256,13 @@ func _row_desks(v: Node) -> void:
 		for p in tiles: tiles[p].on = st[p] == "PLAYER"
 		more.on = _setup.many; said.text = desk_words(mine.call())
 	for p in Airport.POSITIONS:
-		var b := UiKit.Btn.new(Airport.POSITION_NAMES[p].replace("Clearance ", ""), UiKit.Btn.NORMAL, 17, Vector2(154, 58)); b.note = {&"DEL": "Flight plans", &"GND": "Push and taxi", &"TWR": "Runways", &"APP": "Radar"}[p]; row.add_child(b); tiles[p] = b
+		var b := UiKit.Btn.new(Airport.POSITION_NAMES[p].replace("Clearance ", ""), UiKit.Btn.NORMAL, 17, Vector2(121, 58)); b.note = {&"DEL": "Flight plans", &"GND": "Push and taxi", &"TWR": "Runways", &"APP": "Radar"}[p]; row.add_child(b); tiles[p] = b
 		b.pressed.connect(func():
 			if not _setup.many: for q in Airport.POSITIONS: st[q] = "PLAYER" if q == p else "AI"
 			elif st[p] != "PLAYER": st[p] = "PLAYER"
 			elif mine.call().size() > 1: st[p] = "AI"
 			show.call())
+	var boss := UiKit.Btn.new("Boss table", UiKit.Btn.NORMAL, 17, Vector2(124, 58)); boss.note = "All the rest"; boss.pressed.connect(func(): show_page("boss")); row.add_child(boss)
 	more.pressed.connect(func():
 		_setup.many = not _setup.many
 		if not _setup.many: var l: Array = mine.call(); for q in l.slice(1): st[q] = "AI"
@@ -404,6 +410,7 @@ func _page_pause() -> void:
 	_heading("Paused", "%s, %s local" % [Game.config.get("title", "Shift") if not free else Almanac.date_words(Game.free.day()), UiKit.clock()])
 	var m := _col(84, 172, 500, 9)
 	_strip(m, "Back to the tower", "", "RESUME", UiKit.GOOD, func(): Game.set_paused(false), 56.0)
+	if Firm.live(): _pause_firm(m); return
 	if free: _strip(m, "Go home", "See your report, choose when you come back", "HOME", UiKit.WARN, func(): show_page("home"), 62.0); _strip(m, "The airport so far", "", "DAYS", UiKit.DEP, func(): show_page("days"), 56.0)
 	_strip(m, "How to play", "", "BRIEF", UiKit.ARR, func(): show_page("help"), 56.0)
 	_strip(m, "Guidebook", "", "BOOK", UiKit.ARR, func(): show_page("guide"), 56.0)
@@ -412,6 +419,15 @@ func _page_pause() -> void:
 	if free: _strip(m, "Leave", "The airport is saved", "MENU", UiKit.FAINT, func(): Game.to_menu(), 62.0); _pause_free(); return
 	_strip(m, "End shift", "See your report", "RELIEF", UiKit.WARN, func(): Game.end_shift(), 62.0)
 	_strip(m, "Leave without a report", "", "MENU", UiKit.FAINT, func(): Game.to_menu(), 56.0)
+
+## The big airport of the company: nobody goes home here, he sleeps on floor 7
+func _pause_firm(m: VBoxContainer) -> void:
+	_strip(m, "How to play", "", "BRIEF", UiKit.ARR, func(): show_page("help"), 56.0); _strip(m, "Guidebook", "", "BOOK", UiKit.ARR, func(): show_page("guide"), 56.0); _strip(m, "Settings", "", "SET", UiKit.ARR, func(): show_page("settings"), 56.0)
+	_strip(m, "Leave", "Your company is saved", "MENU", UiKit.FAINT, func(): Game.to_menu(), 62.0)
+	var v := _col(660, 172, 480, 8); _lbl(v, "Your company today", 15, UiKit.DIM)
+	for q: Array in Firm.it.today_words():
+		var h := HBoxContainer.new(); h.custom_minimum_size.x = 480; v.add_child(h); _lbl(h, q[0], 18).size_flags_horizontal = Control.SIZE_EXPAND_FILL; _lbl(h, q[1], 18, UiKit.DIM)
+	_gap(v, 8); _lbl(v, "The office and your bed are on floor 7. Go to bed when the day is done: that closes the books.", 16, UiKit.DIM, false, 480)
 
 ## Beside the strips: how fast the day passes, and how the goals of this hour stand.
 func _pause_free() -> void:
